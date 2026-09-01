@@ -46,8 +46,6 @@ def test_graph_and_model():
     assert branches["Testbach"].kind == "tributary"
     assert branches["Testbach"].side == "left"
 
-    # Way 300 continues downstream from the target river's mouth and is modeled
-    # as the receiving river instead of an ordinary distributary branch.
     assert model.mouth_receiver is not None
     assert model.mouth_receiver.object_type == "way"
     assert model.mouth_receiver.osm_id == 300
@@ -91,8 +89,19 @@ def test_process_outputs(tmp_path):
     assert "event-weir" in svg
     assert "mouth-receiver-label" in svg
     assert "Testarm" in svg
+    assert "Quelle / oberes Ende" not in svg
 
-    # OSM objects are not linked in the normal presentation.
+    # Event group classes must not reuse symbol classes, otherwise SVG stroke
+    # properties leak into text and make labels look artificially bold.
+    assert 'class="event event-object event-object-weir"' in svg
+    assert 'class="event event-weir"' not in svg
+    assert "text{font-family:sans-serif;fill:#111;font-weight:normal;stroke:none}" in svg
+
+    # The mouth kilometre label is centered below the endpoint symbol, followed
+    # by the receiving-waterway name.
+    assert 'class="event-label event-label-mouth"' in svg
+    assert 'text-anchor="middle">0.0 km</text>' in svg
+
     assert "https://www.openstreetmap.org/way/200" not in svg
     assert "https://www.openstreetmap.org/node/2" not in svg
 
@@ -110,9 +119,13 @@ def test_debug_output_links_only_osm_ids(tmp_path):
     assert 'href="https://www.openstreetmap.org/node/2"' in svg
     assert '<a class="debug-link debug-way-link"' in svg
     assert '<a class="debug-link debug-node-link"' in svg
-
-    # Visible river/branch names themselves are plain text, not wrapped in links.
     assert '<a href="https://www.openstreetmap.org/way/200"' not in svg
+
+    # Mouth debug info is kept below the normal mouth labels and includes both
+    # the mouth node and receiving OSM object as individual links.
+    assert 'id="mouth-debug"' in svg
+    assert "OSM node 1" in svg
+    assert "OSM way 300" in svg
 
 
 def test_load_dataset_file_reports_progress():
