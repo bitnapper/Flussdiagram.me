@@ -32,6 +32,8 @@ RECEIVER_TITLES = {
     "water": "Gewässerfläche",
 }
 
+AREA_RECEIVERS = {"lake", "pond", "reservoir", "basin", "sea", "water"}
+
 
 def _side_sign(side, fallback):
     if side == "left":
@@ -121,28 +123,15 @@ def _render_mouth_receiver(model, x, mouth_y, debug):
         classes += f" receiver-bank-{receiver.bank}"
     out = [f'<g id="{object_id}" class="{classes}">']
 
-    directional = receiver.bank in {"left", "right"} and kind not in {
-        "lake",
-        "pond",
-        "reservoir",
-        "basin",
-        "sea",
-        "water",
-    }
-    if kind in {"lake", "pond", "reservoir", "basin", "sea", "water"}:
+    if kind in AREA_RECEIVERS:
         out.append(
             f'<rect id="mouth-receiver-shape" class="mouth-receiver-shape receiver-area" '
             f'x="{x - 120}" y="{mouth_y - 16:.2f}" width="240" height="32" rx="16"/>'
         )
     else:
-        if receiver.bank == "right":
-            x1, x2 = x + 120, x - 120
-        else:
-            x1, x2 = x - 120, x + 120
-        marker = ' marker-end="url(#receiver-flow-arrow)"' if directional else ""
         out.append(
             f'<line id="mouth-receiver-line" class="mouth-receiver-line" '
-            f'x1="{x1}" y1="{mouth_y:.2f}" x2="{x2}" y2="{mouth_y:.2f}"{marker}/>'
+            f'x1="{x - 120}" y1="{mouth_y:.2f}" x2="{x + 120}" y2="{mouth_y:.2f}"/>'
         )
 
     if receiver.name:
@@ -192,9 +181,14 @@ def render_svg(model, output, debug=False):
         '<?xml version="1.0" encoding="UTF-8"?>',
         f'<svg id="riverfahrplan" class="riverfahrplan" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {width} {height}">',
         """<defs>
-<marker id="receiver-flow-arrow" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto" markerUnits="strokeWidth">
-  <path class="receiver-flow-arrow" d="M 0 0 L 8 4 L 0 8 z"/>
-</marker>
+<!-- Repeating chevrons.  The paint servers contain no border line: the
+     direction is encoded only by the repeated blue chevrons. -->
+<pattern id="flow-chevron-right" class="flow-pattern flow-pattern-right" patternUnits="userSpaceOnUse" width="22" height="12" x="0" y="0">
+  <path class="flow-chevron" d="M2 1 L10 6 L2 11 L8 11 L16 6 L8 1 Z"/>
+</pattern>
+<pattern id="flow-chevron-left" class="flow-pattern flow-pattern-left" patternUnits="userSpaceOnUse" width="22" height="12" x="0" y="0">
+  <path class="flow-chevron" d="M20 1 L12 6 L20 11 L14 11 L6 6 L14 1 Z"/>
+</pattern>
 </defs>
 <style>
 text{font-family:sans-serif;fill:#111;font-weight:normal;stroke:none}
@@ -203,9 +197,17 @@ text{font-family:sans-serif;fill:#111;font-weight:normal;stroke:none}
 .river{stroke:#1769aa;stroke-width:10;fill:none;stroke-linecap:round}
 .main-stem{}
 .branch{stroke:#1769aa;stroke-width:5;fill:none;stroke-linecap:round;stroke-linejoin:round}
-.branch-tributary{}
-.branch-distributary{}
 .branch-side-stream{}
+/* Flow direction.  Tributaries point toward the main stem, distributaries
+   away from it.  The side class describes the geometric side of the branch. */
+.branch-object-tributary.side-left .branch-tributary,
+.branch-object-distributary.side-right .branch-distributary{stroke:url(#flow-chevron-right);stroke-width:12;stroke-linecap:butt}
+.branch-object-tributary.side-right .branch-tributary,
+.branch-object-distributary.side-left .branch-distributary{stroke:url(#flow-chevron-left);stroke-width:12;stroke-linecap:butt}
+/* Unknown-side branches remain solid rather than inventing a direction. */
+.branch-object-tributary.side-unknown .branch-tributary,
+.branch-object-distributary.side-unknown .branch-distributary{stroke:#1769aa;stroke-width:5}
+.flow-chevron{fill:#1769aa;stroke:none}
 .branch-label{font-size:13px;font-weight:normal;stroke:none}
 .event-symbol{fill:white;stroke:#111;stroke-width:2}
 .event-weir{fill:#fff;stroke:#111;stroke-width:2}
@@ -219,7 +221,8 @@ text{font-family:sans-serif;fill:#111;font-weight:normal;stroke:none}
 .event-label{font-size:13px;font-weight:normal;stroke:none}
 .event-label-mouth{text-anchor:middle}
 .mouth-receiver-line{stroke:#1769aa;stroke-width:8;fill:none;stroke-linecap:round}
-.receiver-flow-arrow{fill:#1769aa}
+.mouth-receiver.receiver-bank-left .mouth-receiver-line{stroke:url(#flow-chevron-right);stroke-width:12;stroke-linecap:butt}
+.mouth-receiver.receiver-bank-right .mouth-receiver-line{stroke:url(#flow-chevron-left);stroke-width:12;stroke-linecap:butt}
 .receiver-area{fill:#e7f3fb;stroke:#1769aa;stroke-width:3}
 .mouth-receiver-label{font-size:13px;font-weight:normal;stroke:none}
 .debug{font-size:11px;fill:#777;font-weight:normal;stroke:none}
@@ -331,7 +334,9 @@ text{font-family:sans-serif;fill:#111;font-weight:normal;stroke:none}
                 f'L {legend_x + 18} {yy + 12} L {legend_x} {yy + 12}"/>'
             )
         else:
-            out.append(f'<line class="branch branch-{kind}" x1="{legend_x}" y1="{yy}" x2="{legend_x + 55}" y2="{yy}"/>')
+            # The legend is deliberately neutral about left/right.  The labels
+            # explain the semantic kind; direction is visible on the map itself.
+            out.append(f'<line class="branch" x1="{legend_x}" y1="{yy}" x2="{legend_x + 55}" y2="{yy}"/>')
         out.append(f'<text class="legend-text" x="{legend_x + 70}" y="{yy + 4}">{branch_names.get(kind, kind)}</text>')
 
     for kind in legend_kinds:
@@ -345,7 +350,7 @@ text{font-family:sans-serif;fill:#111;font-weight:normal;stroke:none}
         yy = legend_y + row * 24
         receiver = model.mouth_receiver
         kind = receiver.kind or "unknown"
-        if kind in {"lake", "pond", "reservoir", "basin", "sea", "water"}:
+        if kind in AREA_RECEIVERS:
             out.append(f'<rect class="mouth-receiver-shape receiver-area" x="{legend_x}" y="{yy - 7}" width="55" height="14" rx="7"/>')
         else:
             out.append(f'<line class="mouth-receiver-line" x1="{legend_x}" y1="{yy}" x2="{legend_x + 55}" y2="{yy}"/>')
