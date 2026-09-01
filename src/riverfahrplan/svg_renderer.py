@@ -181,13 +181,19 @@ def render_svg(model, output, debug=False):
         '<?xml version="1.0" encoding="UTF-8"?>',
         f'<svg id="riverfahrplan" class="riverfahrplan" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {width} {height}">',
         """<defs>
-<!-- Repeating chevrons.  The paint servers contain no border line: the
-     direction is encoded only by the repeated blue chevrons. -->
-<pattern id="flow-chevron-right" class="flow-pattern flow-pattern-right" patternUnits="userSpaceOnUse" width="22" height="12" x="0" y="0">
-  <path class="flow-chevron" d="M2 1 L10 6 L2 11 L8 11 L16 6 L8 1 Z"/>
+<!-- Flow texture: mostly blue water line with narrow white chevron cuts.
+     There are deliberately no separate arrowheads at line ends. -->
+<pattern id="flow-right" class="flow-pattern flow-pattern-right" patternUnits="userSpaceOnUse" width="34" height="10">
+  <rect class="flow-water" x="0" y="0" width="34" height="10"/>
+  <path class="flow-gap" d="M25 1 L31 5 L25 9"/>
 </pattern>
-<pattern id="flow-chevron-left" class="flow-pattern flow-pattern-left" patternUnits="userSpaceOnUse" width="22" height="12" x="0" y="0">
-  <path class="flow-chevron" d="M20 1 L12 6 L20 11 L14 11 L6 6 L14 1 Z"/>
+<pattern id="flow-left" class="flow-pattern flow-pattern-left" patternUnits="userSpaceOnUse" width="34" height="10">
+  <rect class="flow-water" x="0" y="0" width="34" height="10"/>
+  <path class="flow-gap" d="M9 1 L3 5 L9 9"/>
+</pattern>
+<pattern id="flow-down" class="flow-pattern flow-pattern-down" patternUnits="userSpaceOnUse" width="10" height="34">
+  <rect class="flow-water" x="0" y="0" width="10" height="34"/>
+  <path class="flow-gap" d="M1 25 L5 31 L9 25"/>
 </pattern>
 </defs>
 <style>
@@ -195,19 +201,19 @@ text{font-family:sans-serif;fill:#111;font-weight:normal;stroke:none}
 .background{fill:white}
 .title{font-size:28px;font-weight:bold}
 .river{stroke:#1769aa;stroke-width:10;fill:none;stroke-linecap:round}
-.main-stem{}
+.main-stem{stroke:url(#flow-down);stroke-width:10;stroke-linecap:butt}
 .branch{stroke:#1769aa;stroke-width:5;fill:none;stroke-linecap:round;stroke-linejoin:round}
 .branch-side-stream{}
-/* Flow direction.  Tributaries point toward the main stem, distributaries
-   away from it.  The side class describes the geometric side of the branch. */
+/* Tributaries point toward the main stem, distributaries away from it. */
 .branch-object-tributary.side-left .branch-tributary,
-.branch-object-distributary.side-right .branch-distributary{stroke:url(#flow-chevron-right);stroke-width:12;stroke-linecap:butt}
+.branch-object-distributary.side-right .branch-distributary{stroke:url(#flow-right);stroke-width:5;stroke-linecap:butt}
 .branch-object-tributary.side-right .branch-tributary,
-.branch-object-distributary.side-left .branch-distributary{stroke:url(#flow-chevron-left);stroke-width:12;stroke-linecap:butt}
-/* Unknown-side branches remain solid rather than inventing a direction. */
+.branch-object-distributary.side-left .branch-distributary{stroke:url(#flow-left);stroke-width:5;stroke-linecap:butt}
+/* Unknown-side branches stay solid rather than inventing a direction. */
 .branch-object-tributary.side-unknown .branch-tributary,
 .branch-object-distributary.side-unknown .branch-distributary{stroke:#1769aa;stroke-width:5}
-.flow-chevron{fill:#1769aa;stroke:none}
+.flow-water{fill:#1769aa;stroke:none}
+.flow-gap{fill:none;stroke:white;stroke-width:2;stroke-linecap:butt;stroke-linejoin:miter}
 .branch-label{font-size:13px;font-weight:normal;stroke:none}
 .event-symbol{fill:white;stroke:#111;stroke-width:2}
 .event-weir{fill:#fff;stroke:#111;stroke-width:2}
@@ -221,8 +227,8 @@ text{font-family:sans-serif;fill:#111;font-weight:normal;stroke:none}
 .event-label{font-size:13px;font-weight:normal;stroke:none}
 .event-label-mouth{text-anchor:middle}
 .mouth-receiver-line{stroke:#1769aa;stroke-width:8;fill:none;stroke-linecap:round}
-.mouth-receiver.receiver-bank-left .mouth-receiver-line{stroke:url(#flow-chevron-right);stroke-width:12;stroke-linecap:butt}
-.mouth-receiver.receiver-bank-right .mouth-receiver-line{stroke:url(#flow-chevron-left);stroke-width:12;stroke-linecap:butt}
+.mouth-receiver.receiver-bank-left .mouth-receiver-line{stroke:url(#flow-right);stroke-width:8;stroke-linecap:butt}
+.mouth-receiver.receiver-bank-right .mouth-receiver-line{stroke:url(#flow-left);stroke-width:8;stroke-linecap:butt}
 .receiver-area{fill:#e7f3fb;stroke:#1769aa;stroke-width:3}
 .mouth-receiver-label{font-size:13px;font-weight:normal;stroke:none}
 .debug{font-size:11px;fill:#777;font-weight:normal;stroke:none}
@@ -232,7 +238,7 @@ text{font-family:sans-serif;fill:#111;font-weight:normal;stroke:none}
 </style>""",
         '<rect id="background" class="background" width="100%" height="100%"/>',
         f'<text id="river-title" class="title" x="60" y="48">{escape(model.name)}</text>',
-        f'<line id="main-stem" class="river main-stem" x1="{x}" y1="{y(0):.2f}" x2="{x}" y2="{y(model.main_length_km):.2f}"/>',
+        f'<line id="main-stem" class="river main-stem" x1="{x}" y1="{y(model.main_length_km):.2f}" x2="{x}" y2="{y(0):.2f}"/>',
     ]
 
     fallback_side = -1
@@ -321,7 +327,7 @@ text{font-family:sans-serif;fill:#111;font-weight:normal;stroke:none}
     out.append(f'<g id="legend" class="legend"><text class="legend-title" x="{legend_x}" y="{legend_y}">Legende</text>')
     row += 1
     yy = legend_y + row * 24
-    out.append(f'<line class="river main-stem" x1="{legend_x}" y1="{yy}" x2="{legend_x + 55}" y2="{yy}"/>')
+    out.append(f'<line class="river main-stem" x1="{legend_x}" y1="{yy - 12}" x2="{legend_x}" y2="{yy + 12}"/>')
     out.append(f'<text class="legend-text" x="{legend_x + 70}" y="{yy + 4}">Hauptlauf</text>')
 
     branch_names = {"tributary": "Zufluss", "distributary": "Abfluss", "side_stream": "Seitenarm"}
@@ -334,8 +340,6 @@ text{font-family:sans-serif;fill:#111;font-weight:normal;stroke:none}
                 f'L {legend_x + 18} {yy + 12} L {legend_x} {yy + 12}"/>'
             )
         else:
-            # The legend is deliberately neutral about left/right.  The labels
-            # explain the semantic kind; direction is visible on the map itself.
             out.append(f'<line class="branch" x1="{legend_x}" y1="{yy}" x2="{legend_x + 55}" y2="{yy}"/>')
         out.append(f'<text class="legend-text" x="{legend_x + 70}" y="{yy + 4}">{branch_names.get(kind, kind)}</text>')
 
