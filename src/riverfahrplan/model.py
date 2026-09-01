@@ -13,12 +13,14 @@ class RiverEvent:
 class RiverBranch:
     way_id: int
     kind: str
-    label: str
+    label: str | None
     junction_node_id: int
     junction_km: float
     side: str | None = None
     rejoin_node_id: int | None = None
     rejoin_km: float | None = None
+    waterway_type: str | None = None
+    ref: str | None = None
 
 
 @dataclass
