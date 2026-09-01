@@ -20,6 +20,28 @@ EVENT_TAGS = {
 
 
 def classify_branch(node_ids, main_nodes, main_index):
+    """Classify a connected waterway using the OSM way direction deliberately.
+
+    For waterways in OSM, the node order is expected to follow the direction of
+    water flow. We therefore intentionally use that order as source data rather
+    than trying to repair apparently implausible results in the renderer:
+
+    * the main-river junction is the LAST node of the way -> tributary, because
+      the way flows towards the main river;
+    * the junction is the FIRST node of the way -> distributary, because the
+      way flows away from the main river;
+    * a way touching the main stem at two or more nodes -> side stream between
+      the first and last main-stem connection.
+
+    If an OSM waterway is mapped in the wrong direction, the resulting diagram
+    should expose that data error so that it can be fixed in OSM. This is a
+    deliberate diagnostic property of the application, not something to hide
+    with geometric or plausibility heuristics.
+
+    A junction in the middle of a single way is ambiguous/incomplete input.
+    The existing node-count fallback is retained for now, but should likewise
+    be treated as a visible indication that the source topology deserves review.
+    """
     hits = list(dict.fromkeys(node for node in node_ids if node in main_nodes))
     if not hits:
         return None
