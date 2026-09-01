@@ -60,15 +60,17 @@ Zum Abgleich der Darstellung mit OpenStreetMap kann das SVG mit OSM-IDs erzeugt 
 riverfahrplan Q445057 --debug --svg-output oder-debug.svg
 ```
 
-Im Debug-Modus werden bei Punktereignissen die **OSM-Node-IDs** eingeblendet. Bei Zu-/Abflüssen und Seitenarmen erscheinen zusätzlich die **OSM-Way-ID** und der Anschluss-Node; bei Seitenarmen außerdem der Wiedereinmündungs-Node. Damit lässt sich eine auffällige Stelle im Fahrplan direkt den zugrunde liegenden OSM-Objekten zuordnen.
+Im Debug-Modus werden bei Punktereignissen die **OSM-Node-IDs** eingeblendet. Bei Zu-/Abflüssen und Seitenarmen erscheinen zusätzlich die **OSM-Way-ID** und der Anschluss-Node; bei Seitenarmen außerdem der Wiedereinmündungs-Node. Bei Gewässerästen werden im Debug-Modus außerdem Rohinformationen wie `waterway=*` und vorhandene `ref=*`-Tags ergänzt.
 
-Der Debug-Modus verändert weder Klassifikation noch Geometrie. Er ergänzt ausschließlich Identifikatoren in der SVG-Ausgabe.
+Der Debug-Modus verändert weder Klassifikation noch Geometrie. Er ergänzt ausschließlich Identifikatoren und Rohinformationen in der SVG-Ausgabe.
 
 ## SVG-Darstellung
 
 Der Hauptlauf wird als senkrechte Linie dargestellt; die Mündung liegt bei `0 km`, die Flusskilometer steigen flussaufwärts.
 
-Einfache Zu- und Abflüsse werden auf der Seite des Hauptlaufs gezeichnet, auf der sie anhand der lokalen OSM-Geometrie tatsächlich liegen. Ein Gewässerabschnitt, der den Hauptlauf verlässt und später wieder einmündet, wird als paralleler Seitenarm zwischen den beiden Anschluss-Flusskilometern dargestellt.
+Alle dargestellten OSM-Objekte sind im SVG mit dem entsprechenden Objekt auf `openstreetmap.org` verlinkt. Punktereignisse verlinken auf den OSM-Node, Gewässeräste auf den OSM-Way.
+
+Einfache Zu- und Abflüsse werden waagerecht auf der Seite des Hauptlaufs gezeichnet, auf der sie anhand der lokalen OSM-Geometrie tatsächlich liegen. Ein kleines Dreieck auf der Linie zeigt die Fließrichtung: zum Hauptlauf beim Zufluss, vom Hauptlauf weg beim Abfluss. Dadurch bleibt die Darstellung kreuzungsarm, ohne die Unterscheidung zwischen Zu- und Abfluss zu verlieren.
 
 Zu- und Abfluss werden bewusst aus der Richtung des OSM-Ways abgeleitet. Bei Gewässern soll die Node-Reihenfolge der Fließrichtung folgen:
 
@@ -80,9 +82,19 @@ Diese Auswertung ist absichtlich nicht „fehlertolerant“ im Sinne einer autom
 
 Ein Anschluss mitten in einem einzelnen Way ist derzeit nicht eindeutig. In diesem Sonderfall bleibt vorerst eine einfache Heuristik anhand der Way-Aufteilung bestehen; solche Fälle sollten als Hinweis verstanden werden, die OSM-Topologie zu prüfen.
 
+Unbenannte Zu- und Abflüsse erhalten keinen Ersatznamen aus `waterway=*`. Sichtbar bleiben nur ihre funktionale Kennzeichnung als Zu- bzw. Abfluss und die Flusskilometermarke. Der `waterway=*`-Typ wird nur im Debug-Modus angezeigt.
+
+Seitenarme werden als Ausleitung, paralleler Verlauf und Wiedereinmündung gezeichnet. Haben sie keinen eigenen Namen oder tragen lediglich denselben Namen wie der Hauptfluss, erscheint kein zusätzliches Flusslabel. Im normalen Modus genügt dann die Geometrie selbst; Debug-Informationen können weiterhin eingeblendet werden.
+
+Wehre, Furten und andere Punktereignisse werden als typisierte SVG-Symbole dargestellt. Die Art des Ereignisses steckt in CSS-Klassen wie `event-weir`, `event-ford`, `event-dam`, `event-mouth` oder `event-source` und kann dadurch im eingebetteten CSS angepasst werden. Die Flusskilometermarke wird immer angezeigt; ein Textlabel erscheint nur, wenn das OSM-Objekt einen Eigennamen besitzt.
+
+Quelle und Mündung werden als eigene, deutlichere Endpunktsymbole dargestellt. Ein fremder Waterway, der nur am Mündungsknoten des Ziel-Flusses anschließt, wird nicht mehr als normaler Zu- oder Abfluss gezeichnet; damit wird etwa der aufnehmende Fluss an der Mündung nicht fälschlich als Nebenast des Ziel-Flusses beschriftet.
+
+Alle sichtbaren Beschriftungen werden in einer einzigen Textzeile ausgegeben, um vertikale Überlagerungen durch mehrzeilige Labels zu vermeiden.
+
 Die frühere pauschale Beschriftung „Verzweigung“ allein aufgrund eines Graphgrades > 2 wurde entfernt, weil daraus keine verlässliche hydrologische Bedeutung folgt.
 
-Das SVG enthält eine Legende für Hauptlauf, Zu-/Abflüsse, parallele Seitenarme und Punktereignisse wie Wehr, Furt oder Quelle.
+Das SVG enthält eine Legende für Hauptlauf, Fließrichtung bei Zu-/Abflüssen, parallele Seitenarme sowie die CSS-basierten Ereignis- und Endpunktsymbole.
 
 ## Architektur
 
