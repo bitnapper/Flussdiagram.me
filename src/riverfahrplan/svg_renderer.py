@@ -33,6 +33,7 @@ RECEIVER_TITLES = {
 }
 
 AREA_RECEIVERS = {"lake", "pond", "reservoir", "basin", "sea", "water"}
+FLOW_SPACING = 28.0
 
 
 def _side_sign(side, fallback):
@@ -94,7 +95,13 @@ def _branch_label(branch, x, yy, anchor, debug):
         parts.append(_debug_object_link("node", branch.junction_node_id))
         if branch.rejoin_node_id is not None:
             parts.append('<tspan class="debug">; </tspan>')
-            parts.append(_debug_object_link("node", branch.rejoin_node_id, f"OSM node {branch.rejoin_node_id} rejoin"))
+            parts.append(
+                _debug_object_link(
+                    "node",
+                    branch.rejoin_node_id,
+                    f"OSM node {branch.rejoin_node_id} rejoin",
+                )
+            )
         parts.append('<tspan class="debug">]</tspan>')
         tags = []
         if branch.waterway_type:
@@ -109,6 +116,111 @@ def _branch_label(branch, x, yy, anchor, debug):
         f'class="branch-label branch-label-{branch.kind}" x="{x}" y="{yy:.2f}" '
         f'text-anchor="{anchor}">{"".join(parts)}</text>'
     )
+
+
+def _branch_is_visible(branch, show_unnamed_tributaries=False):
+    """Keep unnamed tributaries in the model, but hide them from SVG by default."""
+    if branch.kind == "tributary" and not branch.label:
+        return show_unnamed_tributaries
+    return True
+
+
+def _flow_positions(start, end, spacing=FLOW_SPACING):
+    low, high = sorted((start, end))
+    margin = spacing * 0.55
+    position = low + margin
+    positions = []
+    while position <= high - margin:
+        positions.append(position)
+        position += spacing
+    return positions
+
+
+def _horizontal_flow_indicator(
+    x1,
+    x2,
+    yy,
+    direction,
+    line_width,
+    object_id,
+    css_classes,
+):
+    if direction not in {"left", "right"}:
+        return ""
+
+    symbol = f"#flow-chevron-{direction}"
+    chevron_width = max(6.0, line_width * 1.35)
+    chevron_height = max(3.2, line_width * 0.78)
+    uses = []
+    for index, xx in enumerate(_flow_positions(x1, x2)):
+        uses.append(
+            f'<use id="{object_id}-chevron-{index}" class="flow-chevron" href="{symbol}" '
+            f'x="{xx - chevron_width / 2:.2f}" y="{yy - chevron_height / 2:.2f}" '
+            f'width="{chevron_width:.2f}" height="{chevron_height:.2f}"/>'
+        )
+    if not uses:
+        return ""
+    return (
+        f'<g id="{object_id}" class="flow-indicator flow-indicator-horizontal '
+        f'flow-{direction} {css_classes}">{"".join(uses)}</g>'
+    )
+
+
+def _vertical_flow_indicator(
+    xx,
+    y1,
+    y2,
+    direction,
+    line_width,
+    object_id,
+    css_classes,
+):
+    if direction not in {"up", "down"}:
+        return ""
+
+    symbol = f"#flow-chevron-{direction}"
+    chevron_width = max(4.0, line_width * 0.72)
+    chevron_height = max(5.0, line_width * 0.72)
+    uses = []
+    for index, yy in enumerate(_flow_positions(y1, y2)):
+        uses.append(
+            f'<use id="{object_id}-chevron-{index}" class="flow-chevron" href="{symbol}" '
+            f'x="{xx - chevron_width / 2:.2f}" y="{yy - chevron_height / 2:.2f}" '
+            f'width="{chevron_width:.2f}" height="{chevron_height:.2f}"/>'
+        )
+    if not uses:
+        return ""
+    return (
+        f'<g id="{object_id}" class="flow-indicator flow-indicator-vertical '
+        f'flow-{direction} {css_classes}">{"".join(uses)}</g>'
+    )
+
+
+def _branch_flow_direction(kind, rendered_sign):
+    """Return direction on the schematic horizontal branch.
+
+    Classification comes from OSM Way direction. Once a branch is placed on a
+    schematic side, a tributary always flows toward the main stem and a
+    distributary always flows away from it. This also works for branches whose
+    geographic side could not be determined and which therefore use the
+    renderer's fallback side.
+    """
+    if kind == "tributary":
+        return "right" if rendered_sign < 0 else "left"
+    if kind == "distributary":
+        return "left" if rendered_sign < 0 else "right"
+    return None
+
+
+def _receiver_flow_direction(receiver):
+    # _receiver_bank() derives the bank from the receiving Way's OSM direction:
+    # left bank means the receiving water flows left-to-right in our schematic,
+    # right bank means right-to-left.
+    if receiver.bank == "left":
+        return "right"
+    if receiver.bank == "right":
+        return "left"
+    return None
 
 
 def _render_mouth_receiver(model, x, mouth_y, debug):
@@ -129,10 +241,23 @@ def _render_mouth_receiver(model, x, mouth_y, debug):
             f'x="{x - 120}" y="{mouth_y - 16:.2f}" width="240" height="32" rx="16"/>'
         )
     else:
+        x1, x2 = x - 120, x + 120
         out.append(
             f'<line id="mouth-receiver-line" class="mouth-receiver-line" '
-            f'x1="{x - 120}" y1="{mouth_y:.2f}" x2="{x + 120}" y2="{mouth_y:.2f}"/>'
+            f'x1="{x1}" y1="{mouth_y:.2f}" x2="{x2}" y2="{mouth_y:.2f}"/>'
         )
+        direction = _receiver_flow_direction(receiver)
+        indicator = _horizontal_flow_indicator(
+            x1,
+            x2,
+            mouth_y,
+            direction,
+            8,
+            "flow-mouth-receiver",
+            "flow-indicator-mouth-receiver",
+        )
+        if indicator:
+            out.append(indicator)
 
     if receiver.name:
         out.append(
@@ -164,13 +289,42 @@ def _legend_symbol(kind, x, y):
     return _event_symbol(dummy, x, y, css_prefix=f"legend-{kind}")
 
 
-def render_svg(model, output, debug=False):
+def render_svg(
+    model,
+    output,
+    debug=False,
+    show_unnamed_tributaries=False,
+    legend=False,
+):
     output = Path(output)
     width = 1500
     top = 100
-    bottom = 310
     x = 750
-    plot = max(900, 300 + len(model.events) * 34 + len(model.branches) * 16)
+
+    visible_branches = [
+        branch
+        for branch in model.branches
+        if _branch_is_visible(branch, show_unnamed_tributaries)
+    ]
+
+    legend_kinds = []
+    for event in model.events:
+        if event.kind not in legend_kinds:
+            legend_kinds.append(event.kind)
+    branch_kinds = []
+    for branch in visible_branches:
+        if branch.kind not in branch_kinds:
+            branch_kinds.append(branch.kind)
+
+    if legend:
+        legend_rows = 1 + len(branch_kinds) + len(legend_kinds)
+        if model.mouth_receiver:
+            legend_rows += 1
+        bottom = max(150, 70 + legend_rows * 24)
+    else:
+        bottom = 110
+
+    plot = max(900, 300 + len(model.events) * 34 + len(visible_branches) * 16)
     height = top + plot + bottom
     max_km = max(model.main_length_km, 0.001)
 
@@ -181,39 +335,37 @@ def render_svg(model, output, debug=False):
         '<?xml version="1.0" encoding="UTF-8"?>',
         f'<svg id="riverfahrplan" class="riverfahrplan" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {width} {height}">',
         """<defs>
-<!-- Flow texture: mostly blue water line with narrow white chevron cuts.
-     There are deliberately no separate arrowheads at line ends. -->
-<pattern id="flow-right" class="flow-pattern flow-pattern-right" patternUnits="userSpaceOnUse" width="34" height="10">
-  <rect class="flow-water" x="0" y="0" width="34" height="10"/>
-  <path class="flow-gap" d="M25 1 L31 5 L25 9"/>
-</pattern>
-<pattern id="flow-left" class="flow-pattern flow-pattern-left" patternUnits="userSpaceOnUse" width="34" height="10">
-  <rect class="flow-water" x="0" y="0" width="34" height="10"/>
-  <path class="flow-gap" d="M9 1 L3 5 L9 9"/>
-</pattern>
-<pattern id="flow-down" class="flow-pattern flow-pattern-down" patternUnits="userSpaceOnUse" width="10" height="34">
-  <rect class="flow-water" x="0" y="0" width="10" height="34"/>
-  <path class="flow-gap" d="M1 25 L5 31 L9 25"/>
-</pattern>
+<!-- The base waterways stay solid blue. These symbols are only the narrow
+     white chevrons laid over them to show flow direction. -->
+<symbol id="flow-chevron-right" viewBox="0 0 8 6">
+  <polyline class="flow-chevron-shape" points="1,0.7 6.5,3 1,5.3"/>
+</symbol>
+<symbol id="flow-chevron-left" viewBox="0 0 8 6">
+  <polyline class="flow-chevron-shape" points="7,0.7 1.5,3 7,5.3"/>
+</symbol>
+<symbol id="flow-chevron-down" viewBox="0 0 6 8">
+  <polyline class="flow-chevron-shape" points="0.7,1 3,6.5 5.3,1"/>
+</symbol>
+<symbol id="flow-chevron-up" viewBox="0 0 6 8">
+  <polyline class="flow-chevron-shape" points="0.7,7 3,1.5 5.3,7"/>
+</symbol>
 </defs>
 <style>
 text{font-family:sans-serif;fill:#111;font-weight:normal;stroke:none}
 .background{fill:white}
 .title{font-size:28px;font-weight:bold}
 .river{stroke:#1769aa;stroke-width:10;fill:none;stroke-linecap:round}
-.main-stem{stroke:url(#flow-down);stroke-width:10;stroke-linecap:butt}
+.main-stem{}
 .branch{stroke:#1769aa;stroke-width:5;fill:none;stroke-linecap:round;stroke-linejoin:round}
 .branch-side-stream{}
-/* Tributaries point toward the main stem, distributaries away from it. */
-.branch-object-tributary.side-left .branch-tributary,
-.branch-object-distributary.side-right .branch-distributary{stroke:url(#flow-right);stroke-width:5;stroke-linecap:butt}
-.branch-object-tributary.side-right .branch-tributary,
-.branch-object-distributary.side-left .branch-distributary{stroke:url(#flow-left);stroke-width:5;stroke-linecap:butt}
-/* Unknown-side branches stay solid rather than inventing a direction. */
-.branch-object-tributary.side-unknown .branch-tributary,
-.branch-object-distributary.side-unknown .branch-distributary{stroke:#1769aa;stroke-width:5}
-.flow-water{fill:#1769aa;stroke:none}
-.flow-gap{fill:none;stroke:white;stroke-width:2;stroke-linecap:butt;stroke-linejoin:miter}
+.flow-indicator{pointer-events:none}
+.flow-indicator-main-stem{}
+.flow-indicator-tributary{}
+.flow-indicator-distributary{}
+.flow-indicator-mouth-receiver{}
+.flow-chevron-shape{fill:none;stroke:white;stroke-width:1.35;stroke-linecap:butt;stroke-linejoin:miter;vector-effect:non-scaling-stroke}
+/* To render the main stem without flow texture, use:
+   .flow-indicator-main-stem{display:none} */
 .branch-label{font-size:13px;font-weight:normal;stroke:none}
 .event-symbol{fill:white;stroke:#111;stroke-width:2}
 .event-weir{fill:#fff;stroke:#111;stroke-width:2}
@@ -227,8 +379,6 @@ text{font-family:sans-serif;fill:#111;font-weight:normal;stroke:none}
 .event-label{font-size:13px;font-weight:normal;stroke:none}
 .event-label-mouth{text-anchor:middle}
 .mouth-receiver-line{stroke:#1769aa;stroke-width:8;fill:none;stroke-linecap:round}
-.mouth-receiver.receiver-bank-left .mouth-receiver-line{stroke:url(#flow-right);stroke-width:8;stroke-linecap:butt}
-.mouth-receiver.receiver-bank-right .mouth-receiver-line{stroke:url(#flow-left);stroke-width:8;stroke-linecap:butt}
 .receiver-area{fill:#e7f3fb;stroke:#1769aa;stroke-width:3}
 .mouth-receiver-label{font-size:13px;font-weight:normal;stroke:none}
 .debug{font-size:11px;fill:#777;font-weight:normal;stroke:none}
@@ -237,21 +387,35 @@ text{font-family:sans-serif;fill:#111;font-weight:normal;stroke:none}
 .legend-text{font-size:12px;font-weight:normal;stroke:none}
 </style>""",
         '<rect id="background" class="background" width="100%" height="100%"/>',
-        f'<text id="river-title" class="title" x="60" y="48">{escape(model.name)}</text>',
+        f'<text id="river-title" class="title" x="{x}" y="48" text-anchor="middle">{escape(model.name)}</text>',
         f'<line id="main-stem" class="river main-stem" x1="{x}" y1="{y(model.main_length_km):.2f}" x2="{x}" y2="{y(0):.2f}"/>',
     ]
 
+    main_flow = _vertical_flow_indicator(
+        x,
+        y(model.main_length_km),
+        y(0),
+        "down",
+        10,
+        "flow-main-stem",
+        "flow-indicator-main-stem",
+    )
+    if main_flow:
+        out.append(main_flow)
+
     fallback_side = -1
-    for branch in model.branches:
+    for branch in visible_branches:
         sign = _side_sign(branch.side, fallback_side)
         fallback_side *= -1
+        rendered_side = "left" if sign < 0 else "right"
         branch_x = x + sign * 150
         junction_y = y(branch.junction_km)
         label_anchor = "end" if sign < 0 else "start"
         label_x = branch_x + sign * 12
         out.append(
             f'<g id="branch-way-{branch.way_id}" '
-            f'class="branch-object branch-object-{branch.kind} side-{branch.side or "unknown"}">'
+            f'class="branch-object branch-object-{branch.kind} '
+            f'side-{branch.side or "unknown"} render-side-{rendered_side}">'
         )
 
         if branch.kind == "side_stream" and branch.rejoin_km is not None:
@@ -269,6 +433,18 @@ text{font-family:sans-serif;fill:#111;font-weight:normal;stroke:none}
                 f'class="branch branch-{branch.kind}" '
                 f'd="M {branch_x} {junction_y:.2f} L {x} {junction_y:.2f}"/>'
             )
+            direction = _branch_flow_direction(branch.kind, sign)
+            indicator = _horizontal_flow_indicator(
+                branch_x,
+                x,
+                junction_y,
+                direction,
+                5,
+                f"flow-branch-way-{branch.way_id}",
+                f"flow-indicator-branch flow-indicator-{branch.kind}",
+            )
+            if indicator:
+                out.append(indicator)
             label = _branch_label(branch, label_x, junction_y + 5, label_anchor, debug)
         if label:
             out.append(label)
@@ -312,54 +488,113 @@ text{font-family:sans-serif;fill:#111;font-weight:normal;stroke:none}
     if debug:
         out.append(_mouth_debug(model, x, y(0)))
 
-    legend_kinds = []
-    for event in model.events:
-        if event.kind not in legend_kinds:
-            legend_kinds.append(event.kind)
-    branch_kinds = []
-    for branch in model.branches:
-        if branch.kind not in branch_kinds:
-            branch_kinds.append(branch.kind)
+    if legend:
+        legend_x = 60
+        legend_y = top + plot + 40
+        row = 0
+        out.append(
+            f'<g id="legend" class="legend"><text class="legend-title" '
+            f'x="{legend_x}" y="{legend_y}">Legende</text>'
+        )
 
-    legend_x = 60
-    legend_y = height - 250
-    row = 0
-    out.append(f'<g id="legend" class="legend"><text class="legend-title" x="{legend_x}" y="{legend_y}">Legende</text>')
-    row += 1
-    yy = legend_y + row * 24
-    out.append(f'<line class="river main-stem" x1="{legend_x}" y1="{yy - 12}" x2="{legend_x}" y2="{yy + 12}"/>')
-    out.append(f'<text class="legend-text" x="{legend_x + 70}" y="{yy + 4}">Hauptlauf</text>')
-
-    branch_names = {"tributary": "Zufluss", "distributary": "Abfluss", "side_stream": "Seitenarm"}
-    for kind in branch_kinds:
         row += 1
         yy = legend_y + row * 24
-        if kind == "side_stream":
+        out.append(
+            f'<line class="river main-stem" x1="{legend_x}" y1="{yy - 12}" '
+            f'x2="{legend_x}" y2="{yy + 12}"/>'
+        )
+        legend_main_flow = _vertical_flow_indicator(
+            legend_x,
+            yy - 12,
+            yy + 12,
+            "down",
+            10,
+            "legend-flow-main-stem",
+            "flow-indicator-main-stem legend-flow-indicator",
+        )
+        if legend_main_flow:
+            out.append(legend_main_flow)
+        out.append(
+            f'<text class="legend-text" x="{legend_x + 70}" y="{yy + 4}">Hauptlauf</text>'
+        )
+
+        branch_names = {
+            "tributary": "Zufluss",
+            "distributary": "Abfluss",
+            "side_stream": "Seitenarm",
+        }
+        for kind in branch_kinds:
+            row += 1
+            yy = legend_y + row * 24
+            if kind == "side_stream":
+                out.append(
+                    f'<path class="branch branch-side-stream" d="M {legend_x} {yy} '
+                    f'L {legend_x + 18} {yy} L {legend_x + 18} {yy + 12} '
+                    f'L {legend_x} {yy + 12}"/>'
+                )
+            else:
+                out.append(
+                    f'<line class="branch branch-{kind}" x1="{legend_x}" y1="{yy}" '
+                    f'x2="{legend_x + 55}" y2="{yy}"/>'
+                )
+                direction = "right" if kind == "tributary" else "left"
+                legend_branch_flow = _horizontal_flow_indicator(
+                    legend_x,
+                    legend_x + 55,
+                    yy,
+                    direction,
+                    5,
+                    f"legend-flow-{kind}",
+                    f"flow-indicator-{kind} legend-flow-indicator",
+                )
+                if legend_branch_flow:
+                    out.append(legend_branch_flow)
             out.append(
-                f'<path class="branch branch-side-stream" d="M {legend_x} {yy} L {legend_x + 18} {yy} '
-                f'L {legend_x + 18} {yy + 12} L {legend_x} {yy + 12}"/>'
+                f'<text class="legend-text" x="{legend_x + 70}" y="{yy + 4}">'
+                f'{branch_names.get(kind, kind)}</text>'
             )
-        else:
-            out.append(f'<line class="branch" x1="{legend_x}" y1="{yy}" x2="{legend_x + 55}" y2="{yy}"/>')
-        out.append(f'<text class="legend-text" x="{legend_x + 70}" y="{yy + 4}">{branch_names.get(kind, kind)}</text>')
 
-    for kind in legend_kinds:
-        row += 1
-        yy = legend_y + row * 24
-        out.append(_legend_symbol(kind, legend_x + 10, yy))
-        out.append(f'<text class="legend-text" x="{legend_x + 70}" y="{yy + 4}">{escape(EVENT_TITLES.get(kind, kind))}</text>')
+        for kind in legend_kinds:
+            row += 1
+            yy = legend_y + row * 24
+            out.append(_legend_symbol(kind, legend_x + 10, yy))
+            out.append(
+                f'<text class="legend-text" x="{legend_x + 70}" y="{yy + 4}">'
+                f'{escape(EVENT_TITLES.get(kind, kind))}</text>'
+            )
 
-    if model.mouth_receiver:
-        row += 1
-        yy = legend_y + row * 24
-        receiver = model.mouth_receiver
-        kind = receiver.kind or "unknown"
-        if kind in AREA_RECEIVERS:
-            out.append(f'<rect class="mouth-receiver-shape receiver-area" x="{legend_x}" y="{yy - 7}" width="55" height="14" rx="7"/>')
-        else:
-            out.append(f'<line class="mouth-receiver-line" x1="{legend_x}" y1="{yy}" x2="{legend_x + 55}" y2="{yy}"/>')
-        out.append(f'<text class="legend-text" x="{legend_x + 70}" y="{yy + 4}">Mündungsgewässer ({escape(RECEIVER_TITLES.get(kind, kind))})</text>')
-    out.append("</g>")
+        if model.mouth_receiver:
+            row += 1
+            yy = legend_y + row * 24
+            receiver = model.mouth_receiver
+            kind = receiver.kind or "unknown"
+            if kind in AREA_RECEIVERS:
+                out.append(
+                    f'<rect class="mouth-receiver-shape receiver-area" x="{legend_x}" '
+                    f'y="{yy - 7}" width="55" height="14" rx="7"/>'
+                )
+            else:
+                out.append(
+                    f'<line class="mouth-receiver-line" x1="{legend_x}" y1="{yy}" '
+                    f'x2="{legend_x + 55}" y2="{yy}"/>'
+                )
+                direction = _receiver_flow_direction(receiver)
+                legend_receiver_flow = _horizontal_flow_indicator(
+                    legend_x,
+                    legend_x + 55,
+                    yy,
+                    direction,
+                    8,
+                    "legend-flow-mouth-receiver",
+                    "flow-indicator-mouth-receiver legend-flow-indicator",
+                )
+                if legend_receiver_flow:
+                    out.append(legend_receiver_flow)
+            out.append(
+                f'<text class="legend-text" x="{legend_x + 70}" y="{yy + 4}">'
+                f'Mündungsgewässer ({escape(RECEIVER_TITLES.get(kind, kind))})</text>'
+            )
+        out.append("</g>")
 
     out.append("</svg>")
     output.parent.mkdir(parents=True, exist_ok=True)
