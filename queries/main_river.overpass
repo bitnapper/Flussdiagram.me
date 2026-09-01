@@ -1,0 +1,10 @@
+[out:json][timeout:180];
+(
+  relation["type"="waterway"]["wikidata"="{{WIKIDATA_ID}}"];
+  relation["waterway"]["wikidata"="{{WIKIDATA_ID}}"];
+)->.river_relations;
+way["waterway"]["wikidata"="{{WIKIDATA_ID}}"]->.direct_main_ways;
+way(r.river_relations)->.relation_member_ways;
+( way.direct_main_ways; way.relation_member_ways; )->.main_ways;
+( .river_relations; .main_ways; >; );
+out body;
