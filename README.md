@@ -52,6 +52,18 @@ Vorhandene Rohdaten ohne Netzwerk verarbeiten:
 riverfahrplan Q445057 --input-json cache/oder-osm.json
 ```
 
+Unbenannte Zuflüsse werden im SVG standardmäßig nicht gezeichnet. Für die Datenanalyse bleiben sie weiterhin im neutralen River-JSON erhalten. Zum Einblenden:
+
+```bash
+riverfahrplan Q445057 --show-unnamed-tributaries
+```
+
+Die Legende ist standardmäßig ausgeschaltet. Sie wird nur auf Wunsch erzeugt:
+
+```bash
+riverfahrplan Q445057 --legend
+```
+
 ### Debug-Modus
 
 Zum Abgleich der Darstellung mit OpenStreetMap kann das SVG mit OSM-IDs erzeugt werden:
@@ -68,9 +80,27 @@ Der Debug-Modus verändert weder Klassifikation noch Geometrie. Er ergänzt auss
 
 ## SVG-Darstellung
 
-Der Hauptlauf wird als senkrechte Linie dargestellt; die Mündung liegt bei `0 km`, die Flusskilometer steigen flussaufwärts. Ein zusätzlicher Untertitel wird derzeit bewusst nicht ausgegeben.
+Der Hauptlauf wird als senkrechte Linie dargestellt; die Mündung liegt bei `0 km`, die Flusskilometer steigen flussaufwärts. Die Überschrift steht standardmäßig mittig über Quelle und Hauptachse. Ein zusätzlicher Untertitel wird bewusst nicht ausgegeben.
 
-Einfache Zu- und Abflüsse werden waagerecht auf der Seite des Hauptlaufs gezeichnet, auf der sie anhand der lokalen OSM-Geometrie tatsächlich liegen. Die Labels enthalten weder „Zufluss“ noch „Abfluss“; bei benannten Ästen erscheinen nur Name und Flusskilometer, bei unbenannten nur der Flusskilometer. Die zuvor verwendeten Richtungsdreiecke wurden wieder entfernt, weil sie die Darstellung zu stark überladen haben.
+### Fließrichtung
+
+Die Fließrichtung wird nicht textuell an jedem Gewässerast angegeben, sondern durch schmale weiße Chevron-Einschnitte in der ansonsten durchgehend blauen Gewässerlinie. Die Linienbreiten selbst bleiben dabei unverändert.
+
+Der Hauptlauf zeigt die Fließrichtung von der Quelle zur Mündung. Zuflüsse zeigen mit ihren Chevrons zum Hauptlauf, Abflüsse vom Hauptlauf weg. Ein lineares Mündungsgewässer erhält dasselbe Muster, soweit seine Fließrichtung aus den OSM-Daten bestimmt werden kann. Zusätzliche Pfeilspitzen an den Linienenden werden nicht verwendet.
+
+Die Fließmarkierung ist von der eigentlichen Gewässerlinie getrennt und besitzt eigene CSS-Klassen. Für den Hauptlauf lautet sie insbesondere `.flow-indicator-main-stem`. Soll der Hauptlauf ohne Chevron-Muster dargestellt werden, genügt im CSS beispielsweise:
+
+```css
+.flow-indicator-main-stem {
+    display: none;
+}
+```
+
+Alle übrigen Fließmarkierungen lassen sich entsprechend über `.flow-indicator`, `.flow-indicator-tributary`, `.flow-indicator-distributary` und `.flow-indicator-mouth-receiver` anpassen.
+
+Einfache Zu- und Abflüsse werden waagerecht auf der Seite des Hauptlaufs gezeichnet, auf der sie anhand der lokalen OSM-Geometrie tatsächlich liegen. Falls diese Seite nicht sicher bestimmt werden kann, wählt der Renderer weiterhin eine schematische Seite; die Fließrichtung bleibt trotzdem eindeutig, weil ein Zufluss zum Hauptlauf und ein Abfluss vom Hauptlauf weg fließt.
+
+Die Labels enthalten weder „Zufluss“ noch „Abfluss“. Bei benannten Ästen erscheinen nur Name und Flusskilometer. Unbenannte Zuflüsse werden standardmäßig ausgeblendet und können mit `--show-unnamed-tributaries` zugeschaltet werden. Unbenannte Abflüsse erhalten keinen Ersatznamen aus `waterway=*`; der Roh-Typ wird nur im Debug-Modus angezeigt.
 
 Zu- und Abfluss werden weiterhin bewusst aus der Richtung des OSM-Ways abgeleitet. Bei Gewässern soll die Node-Reihenfolge der Fließrichtung folgen:
 
@@ -81,8 +111,6 @@ Zu- und Abfluss werden weiterhin bewusst aus der Richtung des OSM-Ways abgeleite
 Diese Auswertung ist absichtlich nicht „fehlertolerant“ im Sinne einer automatischen Plausibilitätskorrektur. Ist ein Gewässer in OSM entgegen seiner tatsächlichen Fließrichtung gemappt, soll sich dieser Datenfehler auch im erzeugten Fahrplan zeigen. Die Darstellung kann damit zugleich zur Qualitätskontrolle der OSM-Daten dienen.
 
 Ein Anschluss mitten in einem einzelnen Way ist derzeit nicht eindeutig. In diesem Sonderfall bleibt vorerst eine einfache Heuristik anhand der Way-Aufteilung bestehen; solche Fälle sollten als Hinweis verstanden werden, die OSM-Topologie zu prüfen.
-
-Unbenannte Zu- und Abflüsse erhalten keinen Ersatznamen aus `waterway=*`. Der `waterway=*`-Typ wird nur im Debug-Modus angezeigt.
 
 ### Seitenarme
 
@@ -100,7 +128,7 @@ Diese Fälle werden derzeit noch nicht vollständig als eigener Teilgraph modell
 
 Wehre, Furten und andere Punktereignisse werden als typisierte SVG-Symbole dargestellt. Die Art des Ereignisses steckt in CSS-Klassen wie `event-weir`, `event-ford`, `event-dam`, `event-mouth` oder `event-source`. Die Flusskilometermarke wird immer angezeigt; ein Textlabel erscheint nur, wenn das OSM-Objekt einen Eigennamen besitzt.
 
-Quelle und Mündung werden als eigene Endpunktsymbole dargestellt. Im Tooltip heißen sie schlicht „Quelle“ bzw. „Mündung“. An der Mündung versucht das Modell zusätzlich, das aufnehmende Gewässer zu bestimmen. Ein lineares aufnehmendes Gewässer wird waagerecht durch den Mündungspunkt gezeichnet und sein Name unterhalb der `0.0 km`-Marke angezeigt. Soweit sich aus der OSM-Way-Richtung eine Fließrichtung bestimmen lässt, wird sie am Mündungsgewässer dargestellt; daraus ergibt sich zugleich, ob der dargestellte Fluss orografisch links oder rechts einmündet.
+Quelle und Mündung werden als eigene Endpunktsymbole dargestellt. Im Tooltip heißen sie schlicht „Quelle“ bzw. „Mündung“. An der Mündung versucht das Modell zusätzlich, das aufnehmende Gewässer zu bestimmen. Ein lineares aufnehmendes Gewässer wird waagerecht durch den Mündungspunkt gezeichnet und sein Name unterhalb der `0.0 km`-Marke angezeigt. Soweit sich aus der OSM-Way-Richtung eine Fließrichtung bestimmen lässt, wird sie durch dieselbe Chevron-Textur dargestellt; daraus ergibt sich zugleich, ob der dargestellte Fluss orografisch links oder rechts einmündet.
 
 Bei einem See, Teich, Stausee, einer sonstigen Gewässerfläche oder dem Meer wird stattdessen eine richtungslose Gewässerfläche dargestellt. Die Anschluss-Abfrage berücksichtigt dafür auch `natural=water`, `water=*`, Wasser-Multipolygone und `natural=coastline`, soweit sie über die am Hauptlauf berührten OSM-Ways erreichbar sind.
 
@@ -113,15 +141,18 @@ Die frühere pauschale Beschriftung „Verzweigung“ allein aufgrund eines Grap
 Die SVG-Ausgabe ist so strukturiert, dass Darstellungselemente möglichst gezielt über CSS und stabile IDs angepasst werden können. Beispiele:
 
 - `#main-stem`, `.river`, `.main-stem`
+- `#flow-main-stem`, `.flow-indicator`, `.flow-indicator-main-stem`
 - `#branch-way-<OSM-ID>`, `.branch-object`, `.branch-tributary`, `.branch-distributary`, `.branch-side-stream`
+- `#flow-branch-way-<OSM-ID>`, `.flow-indicator-tributary`, `.flow-indicator-distributary`
 - `#event-node-<OSM-ID>`, `.event-object`, `.event-object-weir`, `.event-object-ford`; die eigentlichen Symbole tragen zusätzlich `.event-weir`, `.event-ford`, `.event-mouth`, `.event-source` usw.
 - `#mouth-receiver-…`, `.mouth-receiver`, `.mouth-receiver-line`, `.receiver-area`, `.receiver-bank-left`, `.receiver-bank-right`
+- `#flow-mouth-receiver`, `.flow-indicator-mouth-receiver`
 - `#legend`, `.legend-text`, `.legend-title`
 - `.debug`, `.debug-link`, `.debug-way-id`, `.debug-node-id`
 
 Die Trennung zwischen Objektgruppen und Symbolklassen ist bewusst: CSS-Eigenschaften wie `stroke` und `stroke-width` der Symbole dürfen nicht auf Textbeschriftungen vererbt werden.
 
-Die Legende verwendet für ihre Symbole dieselben Ereignis- und Gewässerklassen wie der eigentliche Verlauf. Dadurch wirken CSS-Anpassungen an einem Objekttyp automatisch auch auf seine Darstellung in der Legende. Die Legende führt die tatsächlich vorkommenden Objektarten einzeln auf.
+Die Legende wird nur mit `--legend` gerendert. Sie verwendet für ihre Symbole dieselben Ereignis- und Gewässerklassen wie der eigentliche Verlauf und führt die tatsächlich vorkommenden Objektarten einzeln auf.
 
 Eine spätere Option für ein gemeinsames externes Stylesheet ist vorgesehen. Standard soll weiterhin eingebettetes CSS für eigenständige SVG-Dateien bleiben; optional könnte eine erzeugte Kartenserie stattdessen auf dieselbe externe CSS-Datei verweisen.
 
