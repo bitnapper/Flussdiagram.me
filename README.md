@@ -62,7 +62,7 @@ riverfahrplan Q445057 --debug --svg-output oder-debug.svg
 
 Im Debug-Modus werden bei Punktereignissen die **OSM-Node-IDs** eingeblendet. Bei Zu-/Abflüssen und Seitenarmen erscheinen zusätzlich die **OSM-Way-ID** und der Anschluss-Node; bei Seitenarmen außerdem der Wiedereinmündungs-Node. Bei Gewässerästen werden im Debug-Modus außerdem Rohinformationen wie `waterway=*` und vorhandene `ref=*`-Tags ergänzt.
 
-Nur die eingeblendeten OSM-Identifikatoren selbst sind Links auf `openstreetmap.org`: `OSM way …` verlinkt auf den entsprechenden Way, `OSM node …` auf den entsprechenden Node. Namen, Kilometerangaben und sonstige Labels bleiben normaler Text.
+Nur die eigentlichen Debug-Bezeichner wie `OSM way 123` und `OSM node 456` sind mit den entsprechenden Objekten auf `openstreetmap.org` verlinkt. Namen, Kilometerangaben und reguläre Beschriftungen bleiben normaler Text.
 
 Der Debug-Modus verändert weder Klassifikation noch Geometrie. Er ergänzt ausschließlich Identifikatoren und Rohinformationen in der SVG-Ausgabe.
 
@@ -100,7 +100,7 @@ Diese Fälle werden derzeit noch nicht vollständig als eigener Teilgraph modell
 
 Wehre, Furten und andere Punktereignisse werden als typisierte SVG-Symbole dargestellt. Die Art des Ereignisses steckt in CSS-Klassen wie `event-weir`, `event-ford`, `event-dam`, `event-mouth` oder `event-source`. Die Flusskilometermarke wird immer angezeigt; ein Textlabel erscheint nur, wenn das OSM-Objekt einen Eigennamen besitzt.
 
-Quelle und Mündung werden als eigene Endpunktsymbole dargestellt. An der Mündung versucht das Modell zusätzlich, das aufnehmende Gewässer zu bestimmen. Ein lineares aufnehmendes Gewässer wird waagerecht durch den Mündungspunkt gezeichnet und sein Name unterhalb der Mündung angezeigt. Soweit sich aus der OSM-Way-Richtung eine Fließrichtung bestimmen lässt, wird sie am Mündungsgewässer dargestellt; daraus ergibt sich zugleich, ob der dargestellte Fluss orografisch links oder rechts einmündet.
+Quelle und Mündung werden als eigene Endpunktsymbole dargestellt. Im Tooltip heißen sie schlicht „Quelle“ bzw. „Mündung“. An der Mündung versucht das Modell zusätzlich, das aufnehmende Gewässer zu bestimmen. Ein lineares aufnehmendes Gewässer wird waagerecht durch den Mündungspunkt gezeichnet und sein Name unterhalb der `0.0 km`-Marke angezeigt. Soweit sich aus der OSM-Way-Richtung eine Fließrichtung bestimmen lässt, wird sie am Mündungsgewässer dargestellt; daraus ergibt sich zugleich, ob der dargestellte Fluss orografisch links oder rechts einmündet.
 
 Bei einem See, Teich, Stausee, einer sonstigen Gewässerfläche oder dem Meer wird stattdessen eine richtungslose Gewässerfläche dargestellt. Die Anschluss-Abfrage berücksichtigt dafür auch `natural=water`, `water=*`, Wasser-Multipolygone und `natural=coastline`, soweit sie über die am Hauptlauf berührten OSM-Ways erreichbar sind.
 
@@ -114,12 +114,16 @@ Die SVG-Ausgabe ist so strukturiert, dass Darstellungselemente möglichst geziel
 
 - `#main-stem`, `.river`, `.main-stem`
 - `#branch-way-<OSM-ID>`, `.branch-object`, `.branch-tributary`, `.branch-distributary`, `.branch-side-stream`
-- `#event-node-<OSM-ID>`, `.event`, `.event-weir`, `.event-ford`, `.event-mouth`, `.event-source`
+- `#event-node-<OSM-ID>`, `.event-object`, `.event-object-weir`, `.event-object-ford`; die eigentlichen Symbole tragen zusätzlich `.event-weir`, `.event-ford`, `.event-mouth`, `.event-source` usw.
 - `#mouth-receiver-…`, `.mouth-receiver`, `.mouth-receiver-line`, `.receiver-area`, `.receiver-bank-left`, `.receiver-bank-right`
 - `#legend`, `.legend-text`, `.legend-title`
 - `.debug`, `.debug-link`, `.debug-way-id`, `.debug-node-id`
 
+Die Trennung zwischen Objektgruppen und Symbolklassen ist bewusst: CSS-Eigenschaften wie `stroke` und `stroke-width` der Symbole dürfen nicht auf Textbeschriftungen vererbt werden.
+
 Die Legende verwendet für ihre Symbole dieselben Ereignis- und Gewässerklassen wie der eigentliche Verlauf. Dadurch wirken CSS-Anpassungen an einem Objekttyp automatisch auch auf seine Darstellung in der Legende. Die Legende führt die tatsächlich vorkommenden Objektarten einzeln auf.
+
+Eine spätere Option für ein gemeinsames externes Stylesheet ist vorgesehen. Standard soll weiterhin eingebettetes CSS für eigenständige SVG-Dateien bleiben; optional könnte eine erzeugte Kartenserie stattdessen auf dieselbe externe CSS-Datei verweisen.
 
 ## Architektur
 
@@ -137,7 +141,7 @@ River-JSON
 Standalone-SVG
 ```
 
-Die Overpass-Abfragen liegen separat in `queries/`. Der Cache enthält die Rohantworten und ist von den Queries getrennt. Die erzeugte SVG benötigt kein JavaScript, keine externe CSS-Datei und keine externen Daten.
+Die Overpass-Abfragen liegen separat in `queries/`. Der Cache enthält die Rohantworten und ist von den Queries getrennt. Die erzeugte SVG benötigt derzeit kein JavaScript, keine externe CSS-Datei und keine externen Daten.
 
 ## Tests
 
@@ -150,3 +154,5 @@ Die Tests arbeiten mit lokalen Fixtures und benötigen kein Netzwerk.
 ## Aktuelle Grenzen
 
 Die Bestimmung von Mündung und Hauptlauf ist derzeit heuristisch. Direkt angeschlossene Gewässer erster Ordnung werden berücksichtigt. Komplexe Deltas, echte Aufspaltungen des Hauptlaufs, verschachtelte bzw. mehrteilige Seitenarm-Teilgraphen und geometrische Kreuzungen ohne gemeinsamen OSM-Node sind weitere Ausbauschritte.
+
+Für später ist außerdem Internationalisierung vorgesehen: Zahlenformat und Dezimaltrennzeichen sollen über eine Locale gesteuert werden können, und bei mehrsprachigen OSM-Namen soll eine gewünschte Sprachvariante (`name:de`, `name:en` usw.) auswählbar sein. Das ist derzeit noch nicht implementiert.
