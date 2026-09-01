@@ -52,6 +52,18 @@ Vorhandene Rohdaten ohne Netzwerk verarbeiten:
 riverfahrplan Q445057 --input-json cache/oder-osm.json
 ```
 
+### Debug-Modus
+
+Zum Abgleich der Darstellung mit OpenStreetMap kann das SVG mit OSM-IDs erzeugt werden:
+
+```bash
+riverfahrplan Q445057 --debug --svg-output oder-debug.svg
+```
+
+Im Debug-Modus werden bei Punktereignissen die **OSM-Node-IDs** eingeblendet. Bei Zu-/Abflüssen und Seitenarmen erscheinen zusätzlich die **OSM-Way-ID** und der Anschluss-Node; bei Seitenarmen außerdem der Wiedereinmündungs-Node. Damit lässt sich eine auffällige Stelle im Fahrplan direkt den zugrunde liegenden OSM-Objekten zuordnen.
+
+Der Debug-Modus verändert weder Klassifikation noch Geometrie. Er ergänzt ausschließlich Identifikatoren in der SVG-Ausgabe.
+
 ## SVG-Darstellung
 
 Der Hauptlauf wird als senkrechte Linie dargestellt; die Mündung liegt bei `0 km`, die Flusskilometer steigen flussaufwärts.
