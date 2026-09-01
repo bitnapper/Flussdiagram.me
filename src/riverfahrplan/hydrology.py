@@ -1,7 +1,7 @@
 import math
 
 from .graph import choose_mouth, distances_from_mouth, main_component, main_path
-from .model import RiverBranch, RiverEvent, RiverModel
+from .model import MouthReceiver, RiverBranch, RiverEvent, RiverModel
 
 
 EVENT_TAGS = {
@@ -117,6 +117,121 @@ def _branch_side(dataset, path, junction, node_ids, main_nodes):
     return "left" if cross > 0 else "right"
 
 
+def _receiver_kind(tags):
+    if tags.get("natural") == "coastline":
+        return "sea"
+    if tags.get("natural") == "water":
+        return tags.get("water") or "water"
+    if tags.get("water"):
+        return tags.get("water")
+    if tags.get("waterway"):
+        return tags.get("waterway")
+    return None
+
+
+def _receiver_bank(dataset, mouth, target_upstream, way):
+    """Return the target river's orographic bank on a linear receiving waterway.
+
+    OSM waterway node order is used as the receiving flow direction. Looking
+    downstream, a positive cross product places the target river on the left
+    bank, a negative one on the right bank.
+    """
+    try:
+        index = way.node_ids.index(mouth)
+    except ValueError:
+        return None
+    if index + 1 >= len(way.node_ids):
+        return None
+    downstream_id = way.node_ids[index + 1]
+    if downstream_id not in dataset.nodes or target_upstream not in dataset.nodes:
+        return None
+
+    m = dataset.nodes[mouth]
+    d = dataset.nodes[downstream_id]
+    u = dataset.nodes[target_upstream]
+    scale = math.cos(math.radians(m.lat))
+    flow_x = (d.lon - m.lon) * scale
+    flow_y = d.lat - m.lat
+    target_x = (u.lon - m.lon) * scale
+    target_y = u.lat - m.lat
+    cross = flow_x * target_y - flow_y * target_x
+    if abs(cross) < 1e-15:
+        return None
+    return "left" if cross > 0 else "right"
+
+
+def _find_mouth_receiver(dataset, result, path):
+    """Find the OSM object that receives the target river at its mouth.
+
+    Linear waterways are preferred when they continue downstream from the mouth
+    node, because their OSM way direction also lets us determine the orographic
+    bank. Tagged water areas/coastlines are used as non-directional receivers.
+    Multipolygon water relations are considered when one of their member ways
+    contains the mouth node.
+    """
+    mouth = path[0]
+    target_upstream = path[1] if len(path) > 1 else None
+    candidates = []
+
+    for way in dataset.ways.values():
+        if way.osm_id in result.main_way_ids or mouth not in way.node_ids:
+            continue
+        kind = _receiver_kind(way.tags)
+        if not kind:
+            continue
+        index = way.node_ids.index(mouth)
+        is_linear = "waterway" in way.tags
+        continues_downstream = is_linear and index + 1 < len(way.node_ids)
+        is_area = way.tags.get("natural") == "water" or bool(way.tags.get("water"))
+        is_coastline = way.tags.get("natural") == "coastline"
+        if not (continues_downstream or is_area or is_coastline):
+            continue
+        priority = 0 if continues_downstream else 1
+        candidates.append(
+            (
+                priority,
+                0 if way.tags.get("name") else 1,
+                MouthReceiver(
+                    object_type="way",
+                    osm_id=way.osm_id,
+                    name=way.tags.get("name"),
+                    kind=kind,
+                    bank=(
+                        _receiver_bank(dataset, mouth, target_upstream, way)
+                        if continues_downstream and target_upstream is not None
+                        else None
+                    ),
+                ),
+            )
+        )
+
+    if candidates:
+        candidates.sort(key=lambda item: (item[0], item[1], item[2].osm_id))
+        return candidates[0][2]
+
+    for relation in dataset.relations.values():
+        tags = relation.tags
+        if tags.get("natural") != "water" and not tags.get("water"):
+            continue
+        member_way_ids = [
+            member.get("ref")
+            for member in relation.members
+            if member.get("type") == "way"
+        ]
+        if any(
+            way_id in dataset.ways and mouth in dataset.ways[way_id].node_ids
+            for way_id in member_way_ids
+        ):
+            return MouthReceiver(
+                object_type="relation",
+                osm_id=relation.osm_id,
+                name=tags.get("name"),
+                kind=_receiver_kind(tags),
+                bank=None,
+            )
+    return None
+
+
 def build_river_model(dataset, result, wikidata_id):
     main = main_component(result)
     mouth = choose_mouth(main, result.directed_votes)
@@ -156,6 +271,7 @@ def build_river_model(dataset, result, wikidata_id):
         if event:
             add(node, *event)
 
+    mouth_receiver = _find_mouth_receiver(dataset, result, path)
     branches = []
     suppressed_mouth_way_ids = []
     for way in dataset.ways.values():
@@ -168,17 +284,11 @@ def build_river_model(dataset, result, wikidata_id):
         if junction not in distances:
             continue
 
-        # A target river ends at its mouth. A foreign waterway sharing exactly
-        # that endpoint is commonly the receiving river, not a tributary of the
-        # target river. Do not render such a single-connection way as a normal
-        # branch; the mouth itself is represented by a dedicated endpoint symbol.
         if junction == mouth and rejoin is None:
             suppressed_mouth_way_ids.append(way.osm_id)
             continue
 
         raw_name = way.tags.get("name")
-        # Side streams that carry the same name as the main river are part of
-        # that river and do not need a duplicate visible river-name label.
         label = raw_name if raw_name and not (kind == "side_stream" and raw_name == name) else None
         side = _branch_side(dataset, path, junction, way.node_ids, main_nodes)
         rejoin_km = distances[rejoin] / 1000 if rejoin in distances else None
@@ -197,10 +307,6 @@ def build_river_model(dataset, result, wikidata_id):
             )
         )
 
-    # Do not infer a semantic "Verzweigung" merely from graph degree. A degree
-    # > 2 can also result from OSM way segmentation or partially loaded branch
-    # geometry. Meaningful branches are represented explicitly above.
-
     return RiverModel(
         wikidata_id=wikidata_id,
         name=name,
@@ -210,6 +316,7 @@ def build_river_model(dataset, result, wikidata_id):
         main_path=path,
         events=sorted(events.values(), key=lambda event: event.km),
         branches=sorted(branches, key=lambda branch: branch.junction_km),
+        mouth_receiver=mouth_receiver,
         metadata={
             "main_way_count": len(result.main_way_ids),
             "node_count": result.graph.number_of_nodes(),
