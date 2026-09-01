@@ -1,0 +1,471 @@
+# Projektübergabe: OSM River Fahrplan
+
+Dieses Dokument ist die Übergabe für neue Arbeitskontexte. Es hält **beschlossene Ziele**, den **aktuell implementierten Stand**, **bekannte Grenzen** und **bewusst aufgeschobene Themen** auseinander.
+
+## Arbeitsregel für einen neuen Chat
+
+1. Dieses `PROJECT.md` lesen.
+2. Vor jeder Codeänderung die betroffenen Dateien **aktuell aus dem GitHub-Repo** lesen. Der aktuelle Repo-Inhalt ist die technische Source of Truth.
+3. `SONDERFAELLE.md` ist Referenzmaterial für die Vielfalt realer Gewässertopologien, aber **kein pauschaler Implementierungsauftrag**.
+4. Nur ausdrücklich beauftragte Änderungen umsetzen. Keine beiläufigen Refactorings oder „Verbesserungen“.
+5. Nach Änderungen die tatsächlich geänderten Stellen prüfen und klar sagen, was getestet wurde und was nicht.
+
+Code-Basis vor Anlage dieses Übergabedokuments: `main` bei Commit `c38148dd6789caeaff0f7fc2c858dbd59e405bff`.
+
+---
+
+## 1. Ziel des Projekts
+
+Das Werkzeug erzeugt aus OpenStreetMap-Daten einen schematischen, eindimensionalen **Flussfahrplan** als SVG.
+
+Bevorzugte Eingabe ist eine Wikidata-ID; Standard-Testfall ist die Oder `Q445057`.
+
+Grundidee:
+
+```text
+Overpass-Queries
+       ↓
+Download + optionaler Cache
+       ↓
+OSM-Rohdaten
+       ↓
+Graph / hydrologische Interpretation
+       ↓
+neutrales River-JSON
+       ↓
+SVG-Renderer
+       ↓
+Standalone-SVG
+```
+
+Das SVG ist die kanonische visuelle Ausgabe. Es soll ohne JavaScript, externe Daten oder andere Laufzeitabhängigkeiten geöffnet und weitergegeben werden können.
+
+## 2. Zentrale fachliche Prinzipien
+
+### OSM-Daten nicht heimlich korrigieren
+
+OSM ist die maßgebliche Quelldatenbasis. Fehlerhafte OSM-Daten sollen sich möglichst in der Darstellung bemerkbar machen, damit sie in OSM korrigiert werden können.
+
+Insbesondere wird die Node-Reihenfolge von `waterway`-Ways bewusst als Fließrichtung interpretiert:
+
+- endet ein angeschlossener Way am Hauptlauf → `tributary` / Zufluss;
+- beginnt er am Hauptlauf → `distributary` / Abfluss;
+- berührt er den Hauptlauf an mindestens zwei Stellen → derzeit `side_stream` / Seitenarm.
+
+Eine falsch herum gemappte OSM-Way-Richtung soll **nicht** automatisch durch eine Plausibilitätsheuristik versteckt werden.
+
+### Entfernungen
+
+Kilometerangaben werden entlang des Gewässergraphen ab der Mündung berechnet, nicht als Luftlinie.
+
+- Mündung = `0 km`
+- Entfernung steigt flussaufwärts
+- Hauptlauf wird schematisch vertikal dargestellt
+- Quelle oben, Mündung unten
+
+### Topologie vor Geometrie
+
+Gemeinsame OSM-Nodes sind für echte Verbindungen maßgeblich. Eine bloße geometrische Nähe darf nicht als hydrologische Verbindung behandelt werden. Geometrische Kreuzungen ohne gemeinsamen Node sind ein eigenes späteres Thema.
+
+---
+
+## 3. Aktueller CLI-Stand
+
+Wichtige Optionen:
+
+```text
+--cache-dir
+--no-cache
+--refresh-cache
+--input-json
+--save-osm-json
+--json-output
+--svg-output
+--quiet
+--debug
+--show-unnamed-tributaries
+--legend
+```
+
+Besonders wichtig für den OSM-QA-Workflow:
+
+```bash
+riverfahrplan Q445057 --refresh-cache --debug --svg-output oder-debug.svg
+```
+
+`--refresh-cache` ignoriert vorhandene Query-Caches und fragt Overpass neu ab. Das ist ausdrücklich erwünscht, um nach OSM-Korrekturen einen neuen Datenstand zu prüfen.
+
+Der Cache enthält rohe Overpass-Antworten; Änderungen an einer Query führen durch den Query-Hash zu einem neuen Cache-Eintrag.
+
+---
+
+## 4. Aktuell beschlossene SVG-Darstellung
+
+### Hauptlauf
+
+- senkrechte blaue Linie;
+- Quelle oben, Mündung unten;
+- Überschrift standardmäßig **mittig über der Quelle/Hauptachse**;
+- derzeit Fließrichtungs-Chevrons auf dem Hauptlauf;
+- die Hauptlauf-Chevrons müssen rein per CSS leicht abschaltbar bleiben.
+
+Aktuell ist dafür eine eigene Klasse vorhanden:
+
+```css
+.flow-indicator-main-stem { display: none; }
+```
+
+Damit kann nur die Fließtextur des Hauptlaufs abgeschaltet werden, ohne Zu-/Abflüsse zu verändern.
+
+### Fließrichtungs-Chevrons
+
+Die Fließrichtung soll optisch und nicht durch Wörter wie „Zufluss“ oder „Abfluss“ erkennbar sein.
+
+Aktueller Designwunsch:
+
+- die ursprüngliche Linienbreite des jeweiligen Gewässers bleibt erhalten;
+- das Gewässer bleibt überwiegend blau;
+- schmale weiße, zusammenhängende Chevron-Einschnitte (`>`, `<`, `∨`, ggf. `∧`) zeigen die Fließrichtung;
+- keine zusätzlichen Pfeilspitzen am Ende der Linien;
+- der weiße Anteil soll klein gegenüber dem blauen Anteil sein.
+
+Richtung im Schema:
+
+- Hauptlauf: von der Quelle nach unten zur Mündung;
+- Zufluss links: nach rechts **zum** Hauptlauf;
+- Zufluss rechts: nach links **zum** Hauptlauf;
+- Abfluss links: nach links **vom** Hauptlauf weg;
+- Abfluss rechts: nach rechts **vom** Hauptlauf weg;
+- lineares Mündungsgewässer: entsprechend seiner aus OSM bestimmten Fließrichtung.
+
+Die zuletzt implementierte Chevron-Version wurde technisch korrigiert, benötigt aber noch die **visuelle Abnahme am echten Oder-SVG**. Frühere Varianten waren zu breit, hatten die falsche Richtung oder sahen wie getrennte `/ ​`-Fragmente aus. Nicht zu diesen früheren Varianten zurückkehren.
+
+### Zu- und Abflüsse
+
+- einfache Äste derzeit waagerecht;
+- Lage links/rechts wird soweit möglich aus der lokalen OSM-Geometrie bestimmt;
+- sichtbare Labels enthalten **nicht** die Wörter „Zufluss“ oder „Abfluss“;
+- bei benannten Ästen: Name + Kilometerangabe;
+- `waterway=*` ist kein Ersatzname;
+- unbenannte Zuflüsse werden im SVG standardmäßig **nicht** gerendert;
+- `--show-unnamed-tributaries` blendet sie ein;
+- die Äste bleiben unabhängig von der SVG-Sichtbarkeit im River-JSON erhalten.
+
+Die Option betrifft derzeit ausdrücklich `tributary`; unbenannte Abflüsse sind damit nicht pauschal ausgeblendet.
+
+### Seitenarme
+
+Der aktuelle `side_stream` ist nur eine vereinfachte Darstellung: Ausleitung → paralleler Abschnitt → Wiedereinmündung.
+
+Das ist **nicht** das endgültige Modell. Insbesondere können real vorkommen:
+
+1. echte Aufspaltung des Hauptflusses in gleichwertige Hauptarme;
+2. Seitenarm als Bestandteil derselben Wasserweg-Relation;
+3. eigenständiges Gewässer bzw. eigene Relation aus mehreren Ways, mit eigenen Wegpunkten oder weiteren Seitenarmen.
+
+Diese tieferen Fälle vorerst nicht ohne konkreten Auftrag „lösen“. Siehe auch `SONDERFAELLE.md`.
+
+### Mündung
+
+Die gewünschte vertikale Reihenfolge ist:
+
+```text
+Mündungssymbol
+0.0 km
+Name des Mündungsgewässers
+Debug-Information (nur --debug)
+```
+
+- `0.0 km` im selben normalen Labelstil wie andere Kilometerangaben;
+- Name des aufnehmenden Gewässers mittig darunter;
+- Debug-Info nochmals darunter;
+- keine Überlagerung mit dem eingezeichneten Mündungsgewässer.
+
+Bei einem linearen aufnehmenden Gewässer wird dessen Fließrichtung dargestellt. Die OSM-Way-Richtung wird dafür auch zur Bestimmung der orografischen Einmündungsseite benutzt.
+
+Bei See, Teich, Reservoir, sonstiger Wasserfläche oder Meer wird keine Fließrichtung erfunden; diese werden als richtungslose Gewässerfläche behandelt.
+
+### Quelle und Mündung
+
+SVG-Tooltip/Titel heißen schlicht:
+
+- `Quelle`
+- `Mündung`
+
+Nicht wieder „Quelle / oberes Ende“ verwenden.
+
+### Ereignisse / Wegpunkte
+
+Bekannte semantische Typen umfassen u. a.:
+
+- Wehr
+- Damm
+- Furt
+- Wasserfall
+- Stromschnellen
+- Schleusen-/Schütz-/Fluttor
+- Fischpass
+- Quelle
+- benannter Punkt
+
+Die Art des Objekts soll primär über Symbol und CSS-Klasse erkennbar sein. Bei Wehr/Furt usw. soll nicht unnötig der Typ als Text vor einen Eigennamen geschrieben werden.
+
+Die frühere generische Beschriftung **„Verzweigung“** aufgrund von Graphgrad > 2 ist entfernt und soll nicht wieder eingeführt werden; sie hatte keine eindeutige hydrologische Bedeutung.
+
+### Labels
+
+- sichtbare Labels möglichst einzeilig;
+- normales Schriftgewicht;
+- Text darf keinen `stroke` von Symbolklassen erben;
+- Objektgruppen und eigentliche Symbolklassen müssen deshalb getrennt bleiben.
+
+### Legende
+
+Die Legende ist **standardmäßig aus** und wird nur mit
+
+```bash
+--legend
+```
+
+gerendert.
+
+Die vom Nutzer positiv bewertete Designrichtung ist eine kompakte, klar gegliederte Legende wie in der visuellen Skizze aus der Entwicklungssitzung. Die aktuelle Implementierung ist funktional, aber diese Gestaltung ist noch nicht als endgültig abgenommen.
+
+Legenden-Symbole sollen möglichst dieselben semantischen CSS-Klassen wie die eigentlichen Kartenobjekte verwenden.
+
+---
+
+## 5. Debug-Modus als OSM-QA-Werkzeug
+
+`--debug` dient dem direkten Abgleich mit OSM.
+
+Angezeigt werden je nach Objekt u. a.:
+
+- OSM Node ID
+- OSM Way ID
+- bei Seitenarmen Wiedereinmündungs-Node
+- Rohinformationen wie `waterway=*` und `ref=*`
+
+**Nur der eigentliche OSM-ID-Text soll klickbar sein.** Namen, Kilometerangaben, Symbole und komplette Labels dürfen nicht pauschal zu OSM verlinkt werden.
+
+Zielworkflow:
+
+```text
+auffällige Darstellung
+→ Debug-ID anklicken
+→ OSM prüfen/korrigieren
+→ --refresh-cache
+→ erneut rendern
+```
+
+---
+
+## 6. Aktuelle Hydrologie- und Datenmodellierung
+
+### RiverModel
+
+Das neutrale Modell enthält derzeit im Wesentlichen:
+
+- Wikidata-ID und Name
+- Mouth/Source Node ID
+- Hauptlauflänge
+- `main_path`
+- Ereignisse
+- Nebenäste (`RiverBranch`)
+- optionales `mouth_receiver`
+- Metadaten
+
+### MouthReceiver
+
+Aktuell gespeichert werden:
+
+- `object_type` (`way` oder `relation`)
+- OSM-ID
+- Name
+- Art des Gewässers
+- bei linearen Gewässern ggf. `bank = left|right`
+
+### Mündungsgewässer
+
+Lineare `waterway=*`-Objekte werden bevorzugt, wenn sie vom Mündungsnode in OSM-Fließrichtung weiterlaufen. Wasserflächen bzw. Küstenlinien werden als richtungslose Empfänger berücksichtigt. Wasserrelationen werden als Fallback betrachtet.
+
+---
+
+## 7. Overpass-Aufteilung
+
+Die Abfragen liegen bewusst separat unter `queries/`, derzeit insbesondere:
+
+```text
+main_river.overpass
+connected_waterways.overpass
+features.overpass
+crossings.overpass
+```
+
+`connected_waterways.overpass` holt derzeit neben verbundenen `waterway`-Ways auch berührende Wasserflächen, `water=*`, `natural=water`, `natural=coastline` und zugehörige Wasserrelationen, damit ein Mündungsgewässer als Fluss oder Fläche erkannt werden kann.
+
+`crossings.overpass` bzw. die vollständige Behandlung geometrischer Kreuzungen ist noch Zukunftsarbeit.
+
+---
+
+## 8. Bekannte Grenzen und technische Schulden
+
+Diese Punkte nicht mit „funktioniert bereits“ verwechseln:
+
+### Mündungsunterdrückung ist noch zu breit
+
+In `build_river_model()` werden derzeit alle einzelnen angeschlossenen Wasserwege am exakt gleichen Mündungsnode unterdrückt:
+
+```python
+if junction == mouth and rejoin is None:
+    ...
+    continue
+```
+
+Das kann einen echten zusätzlichen Zufluss ausblenden, der zufällig genau an der Mündung einmündet. Besser wäre später, nur das tatsächlich identifizierte Mündungsgewässer bzw. eindeutig zugehörige Segmente zu unterdrücken.
+
+### Mündungsgewässer kann segmentiert sein
+
+Ein aufnehmender Fluss kann an der Mündung in mehrere Ways aufgeteilt sein. Name und Relation können auf einem anderen Segment liegen. Das aktuelle Modell gruppiert diese Segmente noch nicht zu einem vollständigen Mündungsgewässer-Teilgraphen.
+
+### Meer / Küstenlinie
+
+`natural=coastline` kann als `sea` erkannt werden, liefert aber nicht automatisch den Namen des Meeres. Für Namen wie „Ostsee“ wäre ggf. zusätzlicher räumlicher Kontext nötig.
+
+### Seitenarme / verzweigte Hauptläufe
+
+- `main_path` ist aktuell eine einzelne Node-Liste;
+- echte gleichwertige Hauptarm-Aufspaltungen brauchen später eher einen DAG/Korridor als einen einzelnen Pfad;
+- Seitenarme werden derzeit pro angeschlossenem Way vereinfacht modelliert;
+- verschachtelte Seitenarme und mehrteilige Seitenarm-Relationen fehlen.
+
+### Zuflüsse über mehrere Ways
+
+Die aktuelle Akquise und Klassifikation arbeitet stark auf direkt am Hauptlauf berührenden Ways. Ein kompletter Zufluss aus mehreren Ways bzw. eigener Relation wird noch nicht als vollständiges Unter-Flusssystem aufgebaut.
+
+### Mündungs- und Hauptlaufbestimmung
+
+Die Wahl von Mündung und Hauptpfad ist weiterhin heuristisch. Braided rivers, Schleifen, Deltas und unvollständige OSM-Relationen können problematisch sein. Ein späterer manueller Override ist sinnvoll.
+
+### Kreuzungen ohne gemeinsamen OSM-Node
+
+Noch nicht implementiert, z. B.:
+
+- Brücke
+- Straße/Bahn über Gewässer
+- Pipeline
+- Aquädukt
+- Tunnel/Culvert-Konstellationen
+
+Hierfür ist später geometrische Schnitt-/Projektionslogik nötig, ohne daraus hydrologische Graphverbindungen zu machen.
+
+### Label-Kollisionen
+
+Es gibt noch keine allgemeine Kollisionsvermeidung. Lange Namen oder viele nahe Ereignisse können sich überlagern.
+
+### Dynamische Legende
+
+Die Legende ist optional und wurde verbessert, ist aber gestalterisch und bezüglich vieler gleichzeitig vorkommender Objektarten noch nicht endgültig abgenommen.
+
+---
+
+## 9. Bewusst für später vorgemerkt
+
+### Locale und Sprache
+
+Noch **nicht implementiert**:
+
+- Locale-gerechtes Zahlenformat, z. B. deutsches `12,3 km` statt `12.3 km`;
+- Wahl der bevorzugten Namenssprache, z. B. `name:de`, `name:pl`, `name:en`;
+- sinnvolle Fallback-Regeln für mehrsprachige Namen.
+
+Das sollte später zentral gelöst werden, nicht als verstreute String-Ersetzungen im Renderer.
+
+### Externes gemeinsames CSS
+
+Gewünscht ist langfristig die Möglichkeit, mehrere generierte SVGs auf dasselbe externe Stylesheet zugreifen zu lassen.
+
+Dabei soll die bisherige **Standalone-SVG-Ausgabe Standard bleiben**. Eine spätere Option könnte eine externe CSS-Referenz erzeugen. Noch nicht implementieren, solange es nicht ausdrücklich beauftragt wird.
+
+### Komplexe Sonderfälle
+
+Siehe `SONDERFAELLE.md`. Diese Datei enthält frühere Überlegungen und ASCII-Skizzen zu Quellen, Zusammenflüssen, Ausleitungen, Gabelungen, Deltas, Querungen usw.
+
+---
+
+## 10. Projektstruktur und relevante Module
+
+Aktuell relevant:
+
+```text
+queries/
+    main_river.overpass
+    connected_waterways.overpass
+    features.overpass
+    crossings.overpass
+src/riverfahrplan/
+    cache.py
+    cli.py
+    graph.py
+    hydrology.py
+    model.py
+    osm.py
+    overpass.py
+    pipeline.py
+    query_loader.py
+    svg_renderer.py
+tests/
+```
+
+Grobe Verantwortlichkeiten:
+
+- `overpass.py`: HTTP-Abruf, Endpunkt-Fallback, Statusmeldungen
+- `cache.py`: Query-abhängiger JSON-Cache
+- `osm.py`: OSM-Rohdatenmodell
+- `graph.py`: Graphaufbau, Mündung/Hauptpfad/Distanzen
+- `hydrology.py`: fachliche Interpretation, Ereignisse, Nebenäste, Mündungsgewässer
+- `model.py`: neutrales River-Datenmodell
+- `svg_renderer.py`: ausschließlich Darstellung
+- `pipeline.py`: Orchestrierung
+- `cli.py`: Kommandozeile
+
+Hydrologische Fehler nicht im Renderer „reparieren“. Wenn eine fachliche Klassifikation falsch ist, gehört die Korrektur in Datenakquise/Graph/Hydrologie oder in OSM selbst.
+
+---
+
+## 11. Tests und Verifikationsstatus
+
+Es existieren lokale pytest-Tests mit synthetischen Fixtures.
+
+Wichtig für zukünftige Aussagen:
+
+- Im Repository ist derzeit keine GitHub-Actions-CI eingerichtet.
+- Ein früherer Stand hatte lokal `5 passed`; das ist **kein Nachweis für den aktuellen Stand**.
+- Nach den späteren Renderer-/CLI-Änderungen wurden Tests angepasst, aber kein vollständiger aktueller `pytest`-Lauf über den GitHub-Stand dokumentiert.
+- Die zuletzt implementierte Chevron-Richtungslogik wurde in der Entwicklungssitzung per lokalem SVG-Smoke-Test geprüft; die visuelle Abnahme am echten Oder-Datensatz steht noch aus.
+
+Nie behaupten „Tests bestehen“, wenn sie nicht tatsächlich für den betreffenden Commit ausgeführt wurden.
+
+---
+
+## 12. Kommunikations- und Änderungsregeln
+
+Für die weitere Zusammenarbeit besonders wichtig:
+
+- Bei einer **Frage** über eine mögliche Funktion nicht automatisch implementieren. Erst implementieren, wenn der Nutzer das ausdrücklich beauftragt.
+- Bestehendes Verhalten nicht nebenbei ändern.
+- Keine stillen Heuristiken einführen, die OSM-Fehler hübscher aussehen lassen.
+- Technische Aussagen gegen den aktuellen Repo-Stand prüfen.
+- Bei visuellen Änderungen möglichst klein und CSS-semantisch arbeiten.
+- Keine unnötige zusätzliche Komplexität oder Abhängigkeiten.
+- Wenn eine Anforderung mehrdeutig ist, die konkrete Mehrdeutigkeit benennen statt eine weitreichende Interpretation umzusetzen.
+
+---
+
+## 13. Sinnvoller Start im nächsten Arbeitskontext
+
+Ein neuer Chat kann mit etwa folgendem Auftrag beginnen:
+
+> Wir arbeiten am Repo `bitnapper/osm-river-fahrplan` weiter. Lies zuerst `PROJECT.md`. Das GitHub-Repo ist die technische Source of Truth. `SONDERFAELLE.md` ist Referenzmaterial, kein pauschaler Implementierungsauftrag. Lies vor Änderungen die betroffenen aktuellen Dateien und ändere nur das, was ich ausdrücklich beauftrage.
+
+Danach zuerst den aktuellen visuellen Oder-Stand beurteilen, insbesondere die Chevron-Darstellung auf Hauptlauf, Zu-/Abflüssen und linearem Mündungsgewässer.
