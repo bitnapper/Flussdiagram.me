@@ -134,7 +134,6 @@ def build_river_model(dataset, result, wikidata_id):
             add(node, *event)
 
     branches = []
-    branch_junction_nodes = set()
     for way in dataset.ways.values():
         if way.osm_id in result.main_way_ids or "waterway" not in way.tags:
             continue
@@ -165,9 +164,6 @@ def build_river_model(dataset, result, wikidata_id):
                 rejoin_km=rejoin_km,
             )
         )
-        branch_junction_nodes.add(junction)
-        if rejoin is not None:
-            branch_junction_nodes.add(rejoin)
 
         if kind == "tributary":
             add(junction, kind, "Zufluss: " + label)
@@ -176,10 +172,9 @@ def build_river_model(dataset, result, wikidata_id):
         else:
             add(junction, kind, "Seitenarm: " + label)
 
-    # A generic junction is useful only when no named/known branch already explains it.
-    for node in path:
-        if result.graph.degree(node) > 2 and node not in branch_junction_nodes:
-            add(node, "junction", "Verzweigung")
+    # Do not infer a semantic "Verzweigung" merely from graph degree. A degree
+    # > 2 can also result from OSM way segmentation or partially loaded branch
+    # geometry. Meaningful branches are represented explicitly above.
 
     return RiverModel(
         wikidata_id=wikidata_id,
