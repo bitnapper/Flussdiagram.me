@@ -1,0 +1,17 @@
+[out:json][timeout:180];
+(
+  relation["type"="waterway"]["wikidata"="{{WIKIDATA_ID}}"];
+  relation["waterway"]["wikidata"="{{WIKIDATA_ID}}"];
+)->.river_relations;
+way["waterway"]["wikidata"="{{WIKIDATA_ID}}"]->.direct_main_ways;
+way(r.river_relations)->.relation_member_ways;
+( way.direct_main_ways; way.relation_member_ways; )->.main_ways;
+node(w.main_ways)->.main_nodes;
+(
+ node.main_nodes[waterway~"^(weir|dam|waterfall|rapids|lock_gate|sluice_gate|floodgate|fish_pass)$"];
+ node.main_nodes["ford"];
+ node.main_nodes["barrier"~"^(weir|dam)$"];
+ node.main_nodes["natural"="spring"];
+ node.main_nodes["name"];
+);
+out body;
