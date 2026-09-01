@@ -17,7 +17,7 @@ def _side_sign(side, fallback):
     return fallback
 
 
-def render_svg(model, output):
+def render_svg(model, output, debug=False):
     output = Path(output)
     width = 1500
     top = 130
@@ -41,6 +41,7 @@ text{font-family:sans-serif;fill:#111}
 .event-dot{fill:white;stroke:#111;stroke-width:2}
 .km{font-size:12px;fill:#555}
 .branch-label{font-size:13px}
+.debug{font-size:11px;fill:#777}
 .legend-title{font-size:14px;font-weight:bold}
 .legend-text{font-size:12px}
 </style>""",
@@ -48,6 +49,9 @@ text{font-family:sans-serif;fill:#111}
         '<text x="60" y="74" font-size="13">Flusskilometer entlang des OSM-Gewässergraphen, Mündung = 0 km</text>',
         f'<line class="river" x1="{x}" y1="{y(0):.2f}" x2="{x}" y2="{y(model.main_length_km):.2f}"/>',
     ]
+
+    if debug:
+        out.append('<text class="debug" x="60" y="96">Debug-Modus: OSM-Node-/Way-IDs werden angezeigt</text>')
 
     # Draw branches first so event markers remain visible on top.
     fallback_side = -1
@@ -58,6 +62,11 @@ text{font-family:sans-serif;fill:#111}
         junction_y = y(branch.junction_km)
         label_anchor = "end" if sign < 0 else "start"
         label_x = branch_x + sign * 12
+        branch_debug = (
+            f" [OSM way {branch.way_id}; node {branch.junction_node_id}]"
+            if debug
+            else ""
+        )
 
         if branch.kind == "side_stream" and branch.rejoin_km is not None:
             rejoin_y = y(branch.rejoin_km)
@@ -73,14 +82,14 @@ text{font-family:sans-serif;fill:#111}
                 f'<text class="branch-label" x="{label_x}" y="{middle_y - 6:.2f}" '
                 f'text-anchor="{label_anchor}">{escape(branch.label)}</text>'
             )
+            details = f"Seitenarm {branch.junction_km:.1f}–{branch.rejoin_km:.1f} km{branch_debug}"
+            if debug and branch.rejoin_node_id is not None:
+                details += f"; rejoin node {branch.rejoin_node_id}"
             out.append(
                 f'<text class="km" x="{label_x}" y="{middle_y + 11:.2f}" '
-                f'text-anchor="{label_anchor}">Seitenarm {branch.junction_km:.1f}–{branch.rejoin_km:.1f} km</text>'
+                f'text-anchor="{label_anchor}">{escape(details)}</text>'
             )
         else:
-            # Simple tributaries/distributaries only encode the real side of the
-            # main stem. Their schematic angle must not imply flow direction,
-            # because alternating up/down diagonals quickly cross each other.
             out.append(
                 f'<path class="branch" d="M {branch_x} {junction_y:.2f} L {x} {junction_y:.2f}"/>'
             )
@@ -88,9 +97,13 @@ text{font-family:sans-serif;fill:#111}
                 f'<text class="branch-label" x="{label_x}" y="{junction_y - 5:.2f}" '
                 f'text-anchor="{label_anchor}">{escape(branch.label)}</text>'
             )
+            details = (
+                f"{BRANCH_LABELS.get(branch.kind, branch.kind)} · "
+                f"{branch.junction_km:.1f} km{branch_debug}"
+            )
             out.append(
                 f'<text class="km" x="{label_x}" y="{junction_y + 11:.2f}" '
-                f'text-anchor="{label_anchor}">{BRANCH_LABELS.get(branch.kind, branch.kind)} · {branch.junction_km:.1f} km</text>'
+                f'text-anchor="{label_anchor}">{escape(details)}</text>'
             )
 
     # Branch labels are drawn with their lines; do not repeat them as event text.
@@ -101,10 +114,11 @@ text{font-family:sans-serif;fill:#111}
         sign = -1 if index % 2 == 0 else 1
         text_x = x + sign * 24
         anchor = "end" if sign < 0 else "start"
+        debug_suffix = f" [OSM node {event.node_id}]" if debug else ""
         out += [
             f'<circle class="event-dot" cx="{x}" cy="{yy:.2f}" r="5"/>',
             f'<text x="{text_x}" y="{yy + 5:.2f}" font-size="13" text-anchor="{anchor}">'
-            f'{event.km:.1f} km — {escape(event.label)}</text>',
+            f'{event.km:.1f} km — {escape(event.label + debug_suffix)}</text>',
         ]
 
     legend_x = 60
