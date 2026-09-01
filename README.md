@@ -58,7 +58,17 @@ Der Hauptlauf wird als senkrechte Linie dargestellt; die Mündung liegt bei `0 k
 
 Einfache Zu- und Abflüsse werden auf der Seite des Hauptlaufs gezeichnet, auf der sie anhand der lokalen OSM-Geometrie tatsächlich liegen. Ein Gewässerabschnitt, der den Hauptlauf verlässt und später wieder einmündet, wird als paralleler Seitenarm zwischen den beiden Anschluss-Flusskilometern dargestellt.
 
-Ein bekannter Zu-/Abfluss wird nicht zusätzlich pauschal als „Verzweigung“ beschriftet. Eine generische Verzweigung erscheint nur, wenn der Graph an dieser Stelle tatsächlich verzweigt und kein bereits erkannter Seitenast die Stelle erklärt.
+Zu- und Abfluss werden bewusst aus der Richtung des OSM-Ways abgeleitet. Bei Gewässern soll die Node-Reihenfolge der Fließrichtung folgen:
+
+- endet der Way am Hauptlauf, wird er als **Zufluss** interpretiert;
+- beginnt der Way am Hauptlauf, wird er als **Abfluss** interpretiert;
+- berührt ein Way den Hauptlauf an mindestens zwei Stellen, wird er als **Seitenarm** zwischen dem ersten und letzten Anschluss dargestellt.
+
+Diese Auswertung ist absichtlich nicht „fehlertolerant“ im Sinne einer automatischen Plausibilitätskorrektur. Ist ein Gewässer in OSM entgegen seiner tatsächlichen Fließrichtung gemappt, soll sich dieser Datenfehler auch im erzeugten Fahrplan zeigen. Die Darstellung kann damit zugleich zur Qualitätskontrolle der OSM-Daten dienen.
+
+Ein Anschluss mitten in einem einzelnen Way ist derzeit nicht eindeutig. In diesem Sonderfall bleibt vorerst eine einfache Heuristik anhand der Way-Aufteilung bestehen; solche Fälle sollten als Hinweis verstanden werden, die OSM-Topologie zu prüfen.
+
+Die frühere pauschale Beschriftung „Verzweigung“ allein aufgrund eines Graphgrades > 2 wurde entfernt, weil daraus keine verlässliche hydrologische Bedeutung folgt.
 
 Das SVG enthält eine Legende für Hauptlauf, Zu-/Abflüsse, parallele Seitenarme und Punktereignisse wie Wehr, Furt oder Quelle.
 
