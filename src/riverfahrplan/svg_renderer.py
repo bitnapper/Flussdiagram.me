@@ -2,12 +2,6 @@ from html import escape
 from pathlib import Path
 
 
-BRANCH_LABELS = {
-    "tributary": "Zufluss",
-    "distributary": "Abfluss",
-    "side_stream": "Seitenarm",
-}
-
 EVENT_TITLES = {
     "weir": "Wehr",
     "dam": "Staudamm",
@@ -24,6 +18,20 @@ EVENT_TITLES = {
     "named_point": "Benannter Punkt",
 }
 
+RECEIVER_TITLES = {
+    "river": "Fluss",
+    "stream": "Bach",
+    "canal": "Kanal",
+    "drain": "Graben",
+    "ditch": "Graben",
+    "lake": "See",
+    "pond": "Teich",
+    "reservoir": "Stausee",
+    "basin": "Becken",
+    "sea": "Meer",
+    "water": "Gewässerfläche",
+}
+
 
 def _side_sign(side, fallback):
     if side == "left":
@@ -33,46 +41,137 @@ def _side_sign(side, fallback):
     return fallback
 
 
-def _node_url(node_id):
-    return f"https://www.openstreetmap.org/node/{node_id}"
+def _osm_url(object_type, osm_id):
+    return f"https://www.openstreetmap.org/{object_type}/{osm_id}"
 
 
-def _way_url(way_id):
-    return f"https://www.openstreetmap.org/way/{way_id}"
+def _debug_object_link(object_type, osm_id, label=None):
+    text = label or f"OSM {object_type} {osm_id}"
+    href = escape(_osm_url(object_type, osm_id), quote=True)
+    return (
+        f'<a class="debug-link debug-{object_type}-link" href="{href}" target="_blank">'
+        f'<tspan class="debug debug-{object_type}-id">{escape(text)}</tspan></a>'
+    )
 
 
-def _event_symbol(event, x, yy):
-    """Return a CSS-classed SVG symbol for a main-stem event."""
-    css = f"event-symbol event-{event.kind}"
+def _event_symbol(event, x, yy, css_prefix="event"):
+    css = f"event-symbol event-{event.kind} {css_prefix}-symbol"
     title = escape(EVENT_TITLES.get(event.kind, event.kind))
+    symbol_id = f"{css_prefix}-symbol-node-{event.node_id}"
     if event.kind == "ford":
         points = f"{x},{yy - 7:.2f} {x + 7},{yy:.2f} {x},{yy + 7:.2f} {x - 7},{yy:.2f}"
-        shape = f'<polygon class="{css}" points="{points}"/>'
+        shape = f'<polygon id="{symbol_id}" class="{css}" points="{points}"/>'
     elif event.kind == "weir":
-        shape = f'<rect class="{css}" x="{x - 10}" y="{yy - 4:.2f}" width="20" height="8"/>'
+        shape = f'<rect id="{symbol_id}" class="{css}" x="{x - 10}" y="{yy - 4:.2f}" width="20" height="8"/>'
     elif event.kind in {"mouth", "source"}:
         radius = 9 if event.kind == "mouth" else 7
-        shape = f'<circle class="{css}" cx="{x}" cy="{yy:.2f}" r="{radius}"/>'
+        shape = f'<circle id="{symbol_id}" class="{css}" cx="{x}" cy="{yy:.2f}" r="{radius}"/>'
     else:
-        shape = f'<circle class="{css}" cx="{x}" cy="{yy:.2f}" r="5"/>'
+        shape = f'<circle id="{symbol_id}" class="{css}" cx="{x}" cy="{yy:.2f}" r="5"/>'
     return f'<title>{title}</title>{shape}'
 
 
-def _flow_marker(x, yy, sign, kind):
-    """Small horizontal triangle: tributary points in, distributary points out."""
-    toward_main = -sign if kind == "distributary" else sign
-    center = x - sign * 28
-    apex_x = center + toward_main * 7
-    base_x = center - toward_main * 5
-    points = f"{apex_x},{yy:.2f} {base_x},{yy - 5:.2f} {base_x},{yy + 5:.2f}"
-    return f'<polygon class="flow-marker flow-{kind}" points="{points}"/>'
+def _branch_label(branch, x, yy, anchor, debug):
+    if branch.kind == "side_stream":
+        if branch.label:
+            base = f"{branch.label} — {branch.junction_km:.1f}–{branch.rejoin_km:.1f} km"
+        elif not debug:
+            return ""
+        else:
+            base = f"{branch.junction_km:.1f}–{branch.rejoin_km:.1f} km"
+    else:
+        base = f"{branch.junction_km:.1f} km"
+        if branch.label:
+            base = f"{branch.label} — {base}"
+
+    parts = [escape(base)]
+    if debug:
+        parts.append(' <tspan class="debug">[</tspan>')
+        parts.append(_debug_object_link("way", branch.way_id))
+        parts.append('<tspan class="debug">; </tspan>')
+        parts.append(_debug_object_link("node", branch.junction_node_id))
+        if branch.rejoin_node_id is not None:
+            parts.append('<tspan class="debug">; </tspan>')
+            parts.append(_debug_object_link("node", branch.rejoin_node_id, f"OSM node {branch.rejoin_node_id} rejoin"))
+        parts.append('<tspan class="debug">]</tspan>')
+        tags = []
+        if branch.waterway_type:
+            tags.append(f"waterway={branch.waterway_type}")
+        if branch.ref:
+            tags.append(f"ref={branch.ref}")
+        if tags:
+            parts.append(f' <tspan class="debug">({escape("; ".join(tags))})</tspan>')
+
+    return (
+        f'<text id="branch-label-way-{branch.way_id}" '
+        f'class="branch-label branch-label-{branch.kind}" x="{x}" y="{yy:.2f}" '
+        f'text-anchor="{anchor}">{"".join(parts)}</text>'
+    )
+
+
+def _render_mouth_receiver(model, x, mouth_y, debug):
+    receiver = model.mouth_receiver
+    if receiver is None:
+        return []
+
+    object_id = f"mouth-receiver-{receiver.object_type}-{receiver.osm_id}"
+    kind = receiver.kind or "unknown"
+    classes = f"mouth-receiver receiver-{kind}"
+    if receiver.bank:
+        classes += f" receiver-bank-{receiver.bank}"
+    out = [f'<g id="{object_id}" class="{classes}">']
+
+    directional = receiver.bank in {"left", "right"} and kind not in {
+        "lake",
+        "pond",
+        "reservoir",
+        "basin",
+        "sea",
+        "water",
+    }
+    if kind in {"lake", "pond", "reservoir", "basin", "sea", "water"}:
+        out.append(
+            f'<rect id="mouth-receiver-shape" class="mouth-receiver-shape receiver-area" '
+            f'x="{x - 120}" y="{mouth_y - 16:.2f}" width="240" height="32" rx="16"/>'
+        )
+    else:
+        if receiver.bank == "right":
+            x1, x2 = x + 120, x - 120
+        else:
+            x1, x2 = x - 120, x + 120
+        marker = ' marker-end="url(#receiver-flow-arrow)"' if directional else ""
+        out.append(
+            f'<line id="mouth-receiver-line" class="mouth-receiver-line" '
+            f'x1="{x1}" y1="{mouth_y:.2f}" x2="{x2}" y2="{mouth_y:.2f}"{marker}/>'
+        )
+
+    label = receiver.name or ""
+    if label:
+        out.append(
+            f'<text id="mouth-receiver-label" class="mouth-receiver-label" '
+            f'x="{x}" y="{mouth_y + 30:.2f}" text-anchor="middle">{escape(label)}</text>'
+        )
+    if debug:
+        prefix = f"{RECEIVER_TITLES.get(kind, kind)}: " if kind else ""
+        out.append(
+            f'<text id="mouth-receiver-debug" class="debug mouth-receiver-debug" '
+            f'x="{x}" y="{mouth_y + 46:.2f}" text-anchor="middle">{escape(prefix)}'
+            f'{_debug_object_link(receiver.object_type, receiver.osm_id)}</text>'
+        )
+    out.append("</g>")
+    return out
+
+
+def _legend_symbol(kind, x, y):
+    dummy = type("LegendEvent", (), {"kind": kind, "node_id": 0})()
+    return _event_symbol(dummy, x, y, css_prefix=f"legend-{kind}")
 
 
 def render_svg(model, output, debug=False):
     output = Path(output)
     width = 1500
-    top = 130
-    bottom = 230
+    top = 100
+    bottom = 310
     x = 750
     plot = max(900, 300 + len(model.events) * 34 + len(model.branches) * 16)
     height = top + plot + bottom
@@ -83,15 +182,23 @@ def render_svg(model, output, debug=False):
 
     out = [
         '<?xml version="1.0" encoding="UTF-8"?>',
-        f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {width} {height}">',
-        '<rect width="100%" height="100%" fill="white"/>',
-        """<style>
+        f'<svg id="riverfahrplan" class="riverfahrplan" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {width} {height}">',
+        """<defs>
+<marker id="receiver-flow-arrow" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto" markerUnits="strokeWidth">
+  <path class="receiver-flow-arrow" d="M 0 0 L 8 4 L 0 8 z"/>
+</marker>
+</defs>
+<style>
 text{font-family:sans-serif;fill:#111}
-a{text-decoration:none} a:hover text{text-decoration:underline}
+.background{fill:white}
+.title{font-size:28px;font-weight:bold}
 .river{stroke:#1769aa;stroke-width:10;fill:none;stroke-linecap:round}
+.main-stem{}
 .branch{stroke:#1769aa;stroke-width:5;fill:none;stroke-linecap:round;stroke-linejoin:round}
+.branch-tributary{}
+.branch-distributary{}
+.branch-side-stream{}
 .branch-label{font-size:13px}
-.flow-marker{fill:#1769aa;stroke:none}
 .event-symbol{fill:white;stroke:#111;stroke-width:2}
 .event-weir{fill:#fff;stroke:#111;stroke-width:2}
 .event-ford{fill:#fff;stroke:#111;stroke-width:2}
@@ -101,19 +208,22 @@ a{text-decoration:none} a:hover text{text-decoration:underline}
 .event-rapids{fill:#fff;stroke:#111;stroke-width:2;stroke-dasharray:2 2}
 .event-lock_gate,.event-sluice_gate,.event-floodgate{fill:#fff;stroke:#111;stroke-width:2}
 .event-fish_pass,.event-spring,.event-named_point{fill:#fff;stroke:#111;stroke-width:2}
+.event-label{font-size:13px}
+.mouth-receiver-line{stroke:#1769aa;stroke-width:8;fill:none;stroke-linecap:round}
+.receiver-flow-arrow{fill:#1769aa}
+.receiver-area{fill:#e7f3fb;stroke:#1769aa;stroke-width:3}
+.mouth-receiver-label{font-size:14px;font-weight:bold}
 .debug{font-size:11px;fill:#777}
+.debug-link{text-decoration:none}.debug-link:hover tspan{text-decoration:underline}
 .legend-title{font-size:14px;font-weight:bold}
 .legend-text{font-size:12px}
 </style>""",
-        f'<text x="60" y="48" font-size="28" font-weight="bold">{escape(model.name)}</text>',
-        '<text x="60" y="74" font-size="13">Flusskilometer entlang des OSM-Gewässergraphen, Mündung = 0 km</text>',
-        f'<line class="river" x1="{x}" y1="{y(0):.2f}" x2="{x}" y2="{y(model.main_length_km):.2f}"/>',
+        '<rect id="background" class="background" width="100%" height="100%"/>',
+        f'<text id="river-title" class="title" x="60" y="48">{escape(model.name)}</text>',
+        f'<line id="main-stem" class="river main-stem" x1="{x}" y1="{y(0):.2f}" x2="{x}" y2="{y(model.main_length_km):.2f}"/>',
     ]
 
-    if debug:
-        out.append('<text class="debug" x="60" y="96">Debug-Modus: OSM-Objekte und Roh-Tags werden angezeigt</text>')
-
-    # Draw branches first so event markers remain visible on top.
+    # Branches are drawn first so main-stem event symbols remain on top.
     fallback_side = -1
     for branch in model.branches:
         sign = _side_sign(branch.side, fallback_side)
@@ -122,106 +232,106 @@ a{text-decoration:none} a:hover text{text-decoration:underline}
         junction_y = y(branch.junction_km)
         label_anchor = "end" if sign < 0 else "start"
         label_x = branch_x + sign * 12
-        way_href = escape(_way_url(branch.way_id), quote=True)
+        out.append(
+            f'<g id="branch-way-{branch.way_id}" '
+            f'class="branch-object branch-object-{branch.kind} side-{branch.side or "unknown"}">'
+        )
 
         if branch.kind == "side_stream" and branch.rejoin_km is not None:
             rejoin_y = y(branch.rejoin_km)
             out.append(
-                f'<a href="{way_href}" target="_blank"><title>OSM way {branch.way_id}</title>'
-                f'<path class="branch branch-side-stream" d="M {x} {junction_y:.2f} '
-                f'L {branch_x} {junction_y:.2f} L {branch_x} {rejoin_y:.2f} '
-                f'L {x} {rejoin_y:.2f}"/></a>'
+                f'<path id="branch-path-way-{branch.way_id}" class="branch branch-side-stream" '
+                f'd="M {x} {junction_y:.2f} L {branch_x} {junction_y:.2f} '
+                f'L {branch_x} {rejoin_y:.2f} L {x} {rejoin_y:.2f}"/>'
             )
             middle_y = (junction_y + rejoin_y) / 2
-            visible_label = branch.label
-            if visible_label:
-                text = f"{visible_label} — {branch.junction_km:.1f}–{branch.rejoin_km:.1f} km"
-            elif debug:
-                text = f"Seitenarm {branch.junction_km:.1f}–{branch.rejoin_km:.1f} km"
-            else:
-                text = ""
-            if debug:
-                tags = []
-                if branch.waterway_type:
-                    tags.append(f"waterway={branch.waterway_type}")
-                if branch.ref:
-                    tags.append(f"ref={branch.ref}")
-                text += f" [OSM way {branch.way_id}; node {branch.junction_node_id}"
-                if branch.rejoin_node_id is not None:
-                    text += f"; rejoin node {branch.rejoin_node_id}"
-                text += "]"
-                if tags:
-                    text += " (" + "; ".join(tags) + ")"
-            if text:
-                out.append(
-                    f'<a href="{way_href}" target="_blank"><text class="branch-label" '
-                    f'x="{label_x}" y="{middle_y + 5:.2f}" text-anchor="{label_anchor}">'
-                    f'{escape(text)}</text></a>'
-                )
+            label = _branch_label(branch, label_x, middle_y + 5, label_anchor, debug)
         else:
             out.append(
-                f'<a href="{way_href}" target="_blank"><title>OSM way {branch.way_id}</title>'
-                f'<path class="branch branch-{branch.kind}" d="M {branch_x} {junction_y:.2f} L {x} {junction_y:.2f}"/></a>'
+                f'<path id="branch-path-way-{branch.way_id}" '
+                f'class="branch branch-{branch.kind}" '
+                f'd="M {branch_x} {junction_y:.2f} L {x} {junction_y:.2f}"/>'
             )
-            if branch.kind in {"tributary", "distributary"}:
-                out.append(_flow_marker(x, junction_y, sign, branch.kind))
-            text_parts = []
-            if branch.label:
-                text_parts.append(branch.label)
-            text_parts.append(f"{BRANCH_LABELS.get(branch.kind, branch.kind)} · {branch.junction_km:.1f} km")
-            if debug:
-                debug_parts = [f"OSM way {branch.way_id}", f"node {branch.junction_node_id}"]
-                tags = []
-                if branch.waterway_type:
-                    tags.append(f"waterway={branch.waterway_type}")
-                if branch.ref:
-                    tags.append(f"ref={branch.ref}")
-                text_parts.append("[" + "; ".join(debug_parts) + "]")
-                if tags:
-                    text_parts.append("(" + "; ".join(tags) + ")")
-            text = " — ".join(text_parts[:2])
-            if len(text_parts) > 2:
-                text += " " + " ".join(text_parts[2:])
-            out.append(
-                f'<a href="{way_href}" target="_blank"><text class="branch-label" '
-                f'x="{label_x}" y="{junction_y + 5:.2f}" text-anchor="{label_anchor}">'
-                f'{escape(text)}</text></a>'
-            )
+            label = _branch_label(branch, label_x, junction_y + 5, label_anchor, debug)
+        if label:
+            out.append(label)
+        out.append("</g>")
 
-    # Branches are represented separately; main-stem events remain point symbols.
+    # Render mouth receiver before endpoint symbols so the mouth remains visible.
+    out.extend(_render_mouth_receiver(model, x, y(0), debug))
+
     for index, event in enumerate(model.events):
         yy = y(event.km)
         sign = -1 if index % 2 == 0 else 1
         text_x = x + sign * 24
         anchor = "end" if sign < 0 else "start"
-        node_href = escape(_node_url(event.node_id), quote=True)
+        out.append(
+            f'<g id="event-node-{event.node_id}" class="event event-{event.kind}">'
+        )
+        out.append(_event_symbol(event, x, yy))
         label = f"{event.km:.1f} km"
         if event.label:
             label += f" — {event.label}"
+        text_parts = [escape(label)]
         if debug:
-            label += f" [OSM node {event.node_id}]"
+            text_parts.append(' <tspan class="debug">[</tspan>')
+            text_parts.append(_debug_object_link("node", event.node_id))
+            text_parts.append('<tspan class="debug">]</tspan>')
         out.append(
-            f'<a href="{node_href}" target="_blank">{_event_symbol(event, x, yy)}'
-            f'<text x="{text_x}" y="{yy + 5:.2f}" font-size="13" text-anchor="{anchor}">'
-            f'{escape(label)}</text></a>'
+            f'<text id="event-label-node-{event.node_id}" class="event-label event-label-{event.kind}" '
+            f'x="{text_x}" y="{yy + 5:.2f}" text-anchor="{anchor}">{"".join(text_parts)}</text>'
         )
+        out.append("</g>")
+
+    # Legend: only objects that occur in this diagram, using the same CSS classes.
+    legend_kinds = []
+    for event in model.events:
+        if event.kind not in legend_kinds:
+            legend_kinds.append(event.kind)
+    branch_kinds = []
+    for branch in model.branches:
+        if branch.kind not in branch_kinds:
+            branch_kinds.append(branch.kind)
 
     legend_x = 60
-    legend_y = height - 165
-    out += [
-        f'<text class="legend-title" x="{legend_x}" y="{legend_y}">Legende</text>',
-        f'<line class="river" x1="{legend_x}" y1="{legend_y + 28}" x2="{legend_x + 55}" y2="{legend_y + 28}"/>',
-        f'<text class="legend-text" x="{legend_x + 70}" y="{legend_y + 32}">Hauptlauf</text>',
-        f'<path class="branch" d="M {legend_x} {legend_y + 52} L {legend_x + 55} {legend_y + 52}"/>',
-        f'<polygon class="flow-marker" points="{legend_x + 48},{legend_y + 52} {legend_x + 38},{legend_y + 47} {legend_x + 38},{legend_y + 57}"/>',
-        f'<text class="legend-text" x="{legend_x + 70}" y="{legend_y + 56}">Zu-/Abfluss: waagerecht; Dreieck zeigt die Fließrichtung</text>',
-        f'<path class="branch" d="M {legend_x} {legend_y + 78} L {legend_x + 20} {legend_y + 78} L {legend_x + 20} {legend_y + 105} L {legend_x} {legend_y + 105}"/>',
-        f'<text class="legend-text" x="{legend_x + 70}" y="{legend_y + 96}">Seitenarm: Ausleitung, paralleler Lauf, Wiedereinmündung</text>',
-        f'<rect class="event-symbol event-weir" x="{legend_x}" y="{legend_y + 120}" width="20" height="8"/>',
-        f'<polygon class="event-symbol event-ford" points="{legend_x + 42},{legend_y + 124} {legend_x + 49},{legend_y + 131} {legend_x + 42},{legend_y + 138} {legend_x + 35},{legend_y + 131}"/>',
-        f'<circle class="event-symbol event-mouth" cx="{legend_x + 68}" cy="{legend_y + 130}" r="7"/>',
-        f'<text class="legend-text" x="{legend_x + 90}" y="{legend_y + 134}">CSS-Symbole für Ereignisse und Endpunkte</text>',
-    ]
+    legend_y = height - 250
+    row = 0
+    out.append(f'<g id="legend" class="legend"><text class="legend-title" x="{legend_x}" y="{legend_y}">Legende</text>')
+    row += 1
+    yy = legend_y + row * 24
+    out.append(f'<line class="river main-stem" x1="{legend_x}" y1="{yy}" x2="{legend_x + 55}" y2="{yy}"/>')
+    out.append(f'<text class="legend-text" x="{legend_x + 70}" y="{yy + 4}">Hauptlauf</text>')
+
+    branch_names = {"tributary": "Zufluss", "distributary": "Abfluss", "side_stream": "Seitenarm"}
+    for kind in branch_kinds:
+        row += 1
+        yy = legend_y + row * 24
+        if kind == "side_stream":
+            out.append(
+                f'<path class="branch branch-side-stream" d="M {legend_x} {yy} L {legend_x + 18} {yy} '
+                f'L {legend_x + 18} {yy + 12} L {legend_x} {yy + 12}"/>'
+            )
+        else:
+            out.append(f'<line class="branch branch-{kind}" x1="{legend_x}" y1="{yy}" x2="{legend_x + 55}" y2="{yy}"/>')
+        out.append(f'<text class="legend-text" x="{legend_x + 70}" y="{yy + 4}">{branch_names.get(kind, kind)}</text>')
+
+    for kind in legend_kinds:
+        row += 1
+        yy = legend_y + row * 24
+        out.append(_legend_symbol(kind, legend_x + 10, yy))
+        out.append(f'<text class="legend-text" x="{legend_x + 70}" y="{yy + 4}">{escape(EVENT_TITLES.get(kind, kind))}</text>')
+
+    if model.mouth_receiver:
+        row += 1
+        yy = legend_y + row * 24
+        receiver = model.mouth_receiver
+        kind = receiver.kind or "unknown"
+        if kind in {"lake", "pond", "reservoir", "basin", "sea", "water"}:
+            out.append(f'<rect class="mouth-receiver-shape receiver-area" x="{legend_x}" y="{yy - 7}" width="55" height="14" rx="7"/>')
+        else:
+            out.append(f'<line class="mouth-receiver-line" x1="{legend_x}" y1="{yy}" x2="{legend_x + 55}" y2="{yy}"/>')
+        out.append(f'<text class="legend-text" x="{legend_x + 70}" y="{yy + 4}">Mündungsgewässer ({escape(RECEIVER_TITLES.get(kind, kind))})</text>')
+    out.append("</g>")
 
     out.append("</svg>")
     output.parent.mkdir(parents=True, exist_ok=True)
