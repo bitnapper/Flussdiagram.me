@@ -5,17 +5,17 @@ from .model import RiverBranch, RiverEvent, RiverModel
 
 
 EVENT_TAGS = {
-    ("waterway", "weir"): "Wehr",
-    ("waterway", "dam"): "Staudamm",
-    ("waterway", "waterfall"): "Wasserfall",
-    ("waterway", "rapids"): "Stromschnellen",
-    ("waterway", "lock_gate"): "Schleusentor",
-    ("waterway", "sluice_gate"): "Schütz",
-    ("waterway", "floodgate"): "Fluttor",
-    ("waterway", "fish_pass"): "Fischpass",
-    ("barrier", "weir"): "Wehr",
-    ("barrier", "dam"): "Staudamm",
-    ("natural", "spring"): "Quelle",
+    ("waterway", "weir"): "weir",
+    ("waterway", "dam"): "dam",
+    ("waterway", "waterfall"): "waterfall",
+    ("waterway", "rapids"): "rapids",
+    ("waterway", "lock_gate"): "lock_gate",
+    ("waterway", "sluice_gate"): "sluice_gate",
+    ("waterway", "floodgate"): "floodgate",
+    ("waterway", "fish_pass"): "fish_pass",
+    ("barrier", "weir"): "weir",
+    ("barrier", "dam"): "dam",
+    ("natural", "spring"): "spring",
 }
 
 
@@ -61,12 +61,13 @@ def classify_branch(node_ids, main_nodes, main_index):
 
 
 def tagged_event(tags):
-    name = tags.get("name")
-    for (key, value), label in EVENT_TAGS.items():
+    """Return a semantic event kind and only an actual OSM name as label."""
+    name = tags.get("name", "")
+    for (key, value), kind in EVENT_TAGS.items():
         if tags.get(key) == value:
-            return label, f"{label}: {name}" if name else label
+            return kind, name
     if "ford" in tags:
-        return "ford", f"Furt: {name}" if name else "Furt"
+        return "ford", name
     if name:
         return "named_point", name
     return None
@@ -138,24 +139,25 @@ def build_river_model(dataset, result, wikidata_id):
 
     events = {}
 
-    def add(node, kind, label):
+    def add(node, kind, label=""):
         if node not in distances:
             return
         km = distances[node] / 1000
         if node in events:
-            if label not in events[node].label:
-                events[node].label += " · " + label
+            if label and label not in events[node].label:
+                events[node].label = " · ".join(part for part in (events[node].label, label) if part)
         else:
             events[node] = RiverEvent(node, km, kind, label)
 
-    add(path[0], "mouth", "Mündung")
-    add(path[-1], "source", "Quelle / oberes Ende")
+    add(path[0], "mouth")
+    add(path[-1], "source")
     for node in path:
         event = tagged_event(dataset.nodes[node].tags)
         if event:
             add(node, *event)
 
     branches = []
+    suppressed_mouth_way_ids = []
     for way in dataset.ways.values():
         if way.osm_id in result.main_way_ids or "waterway" not in way.tags:
             continue
@@ -166,12 +168,18 @@ def build_river_model(dataset, result, wikidata_id):
         if junction not in distances:
             continue
 
-        label = (
-            way.tags.get("name")
-            or way.tags.get("ref")
-            or way.tags.get("waterway")
-            or f"OSM-Way {way.osm_id}"
-        )
+        # A target river ends at its mouth. A foreign waterway sharing exactly
+        # that endpoint is commonly the receiving river, not a tributary of the
+        # target river. Do not render such a single-connection way as a normal
+        # branch; the mouth itself is represented by a dedicated endpoint symbol.
+        if junction == mouth and rejoin is None:
+            suppressed_mouth_way_ids.append(way.osm_id)
+            continue
+
+        raw_name = way.tags.get("name")
+        # Side streams that carry the same name as the main river are part of
+        # that river and do not need a duplicate visible river-name label.
+        label = raw_name if raw_name and not (kind == "side_stream" and raw_name == name) else None
         side = _branch_side(dataset, path, junction, way.node_ids, main_nodes)
         rejoin_km = distances[rejoin] / 1000 if rejoin in distances else None
         branches.append(
@@ -184,15 +192,10 @@ def build_river_model(dataset, result, wikidata_id):
                 side=side,
                 rejoin_node_id=rejoin,
                 rejoin_km=rejoin_km,
+                waterway_type=way.tags.get("waterway"),
+                ref=way.tags.get("ref"),
             )
         )
-
-        if kind == "tributary":
-            add(junction, kind, "Zufluss: " + label)
-        elif kind == "distributary":
-            add(junction, kind, "Abfluss: " + label)
-        else:
-            add(junction, kind, "Seitenarm: " + label)
 
     # Do not infer a semantic "Verzweigung" merely from graph degree. A degree
     # > 2 can also result from OSM way segmentation or partially loaded branch
@@ -211,5 +214,6 @@ def build_river_model(dataset, result, wikidata_id):
             "main_way_count": len(result.main_way_ids),
             "node_count": result.graph.number_of_nodes(),
             "edge_count": result.graph.number_of_edges(),
+            "suppressed_mouth_way_ids": suppressed_mouth_way_ids,
         },
     )
