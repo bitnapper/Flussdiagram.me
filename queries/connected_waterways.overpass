@@ -7,6 +7,20 @@ way["waterway"]["wikidata"="{{WIKIDATA_ID}}"]->.direct_main_ways;
 way(r.river_relations)->.relation_member_ways;
 ( way.direct_main_ways; way.relation_member_ways; )->.main_ways;
 node(w.main_ways)->.main_nodes;
-way(bn.main_nodes)["waterway"]->.connected;
-( .connected; >; );
+way(bn.main_nodes)->.touching_ways;
+(
+  way.touching_ways["waterway"];
+  way.touching_ways["natural"="water"];
+  way.touching_ways["water"];
+  way.touching_ways["natural"="coastline"];
+)->.connected;
+(
+  rel(bw.touching_ways)["natural"="water"];
+  rel(bw.touching_ways)["water"];
+)->.water_relations;
+(
+  .connected;
+  .water_relations;
+  >;
+);
 out body;
