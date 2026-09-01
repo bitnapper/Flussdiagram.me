@@ -46,8 +46,14 @@ def test_graph_and_model():
     assert branches["Testbach"].kind == "tributary"
     assert branches["Testbach"].side == "left"
 
-    # Way 300 begins at the target river's mouth. It is treated as the receiving
-    # waterway context and is not rendered as an ordinary distributary branch.
+    # Way 300 continues downstream from the target river's mouth and is modeled
+    # as the receiving river instead of an ordinary distributary branch.
+    assert model.mouth_receiver is not None
+    assert model.mouth_receiver.object_type == "way"
+    assert model.mouth_receiver.osm_id == 300
+    assert model.mouth_receiver.name == "Testarm"
+    assert model.mouth_receiver.kind == "river"
+    assert model.mouth_receiver.bank == "left"
     assert 300 in model.metadata["suppressed_mouth_way_ids"]
     assert all(branch.way_id != 300 for branch in model.branches)
 
@@ -68,29 +74,45 @@ def test_process_outputs(tmp_path):
     svg_output = tmp_path / "river.svg"
     process("QTEST", dataset, json_output, svg_output)
 
-    assert json.loads(json_output.read_text())["wikidata_id"] == "QTEST"
+    data = json.loads(json_output.read_text())
+    assert data["wikidata_id"] == "QTEST"
+    assert data["mouth_receiver"]["name"] == "Testarm"
+
     svg = svg_output.read_text()
-    assert '<svg xmlns="http://www.w3.org/2000/svg"' in svg
+    assert '<svg id="riverfahrplan"' in svg
     assert "Legende" in svg
-    assert "Dreieck zeigt die Fließrichtung" in svg
-    assert "Testbach" in svg
+    assert "Testbach —" in svg
     assert "Testwehr" in svg
     assert "Wehr: Testwehr" not in svg
-    assert "https://www.openstreetmap.org/way/200" in svg
-    assert "https://www.openstreetmap.org/node/2" in svg
+    assert "Flusskilometer entlang" not in svg
+    assert "flow-marker" not in svg
+    assert "branch-tributary" in svg
+    assert "branch-distributary" in svg
     assert "event-weir" in svg
-    assert "Testarm" not in svg
+    assert "mouth-receiver-label" in svg
+    assert "Testarm" in svg
+
+    # OSM objects are not linked in the normal presentation.
+    assert "https://www.openstreetmap.org/way/200" not in svg
+    assert "https://www.openstreetmap.org/node/2" not in svg
 
 
-def test_debug_output_contains_raw_osm_metadata(tmp_path):
+def test_debug_output_links_only_osm_ids(tmp_path):
     dataset = load_dataset_file(FIXTURE)
     svg_output = tmp_path / "debug.svg"
     process("QTEST", dataset, tmp_path / "river.json", svg_output, debug=True)
     svg = svg_output.read_text()
+
     assert "OSM way 200" in svg
-    assert "node 2" in svg
-    assert "waterway=stream" in svg
     assert "OSM node 2" in svg
+    assert "waterway=stream" in svg
+    assert 'href="https://www.openstreetmap.org/way/200"' in svg
+    assert 'href="https://www.openstreetmap.org/node/2"' in svg
+    assert '<a class="debug-link debug-way-link"' in svg
+    assert '<a class="debug-link debug-node-link"' in svg
+
+    # Visible river/branch names themselves are plain text, not wrapped in links.
+    assert '<a href="https://www.openstreetmap.org/way/200"' not in svg
 
 
 def test_load_dataset_file_reports_progress():
