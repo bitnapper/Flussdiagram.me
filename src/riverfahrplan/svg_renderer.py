@@ -13,7 +13,7 @@ EVENT_TITLES = {
     "floodgate": "Fluttor",
     "fish_pass": "Fischpass",
     "spring": "Quelle",
-    "source": "Quelle / oberes Ende",
+    "source": "Quelle",
     "mouth": "Mündung",
     "named_point": "Benannter Punkt",
 }
@@ -145,21 +145,29 @@ def _render_mouth_receiver(model, x, mouth_y, debug):
             f'x1="{x1}" y1="{mouth_y:.2f}" x2="{x2}" y2="{mouth_y:.2f}"{marker}/>'
         )
 
-    label = receiver.name or ""
-    if label:
+    if receiver.name:
         out.append(
             f'<text id="mouth-receiver-label" class="mouth-receiver-label" '
-            f'x="{x}" y="{mouth_y + 30:.2f}" text-anchor="middle">{escape(label)}</text>'
-        )
-    if debug:
-        prefix = f"{RECEIVER_TITLES.get(kind, kind)}: " if kind else ""
-        out.append(
-            f'<text id="mouth-receiver-debug" class="debug mouth-receiver-debug" '
-            f'x="{x}" y="{mouth_y + 46:.2f}" text-anchor="middle">{escape(prefix)}'
-            f'{_debug_object_link(receiver.object_type, receiver.osm_id)}</text>'
+            f'x="{x}" y="{mouth_y + 48:.2f}" text-anchor="middle">{escape(receiver.name)}</text>'
         )
     out.append("</g>")
     return out
+
+
+def _mouth_debug(model, x, mouth_y):
+    parts = ['<tspan class="debug">[</tspan>']
+    parts.append(_debug_object_link("node", model.mouth_node_id))
+    if model.mouth_receiver is not None:
+        receiver = model.mouth_receiver
+        parts.append('<tspan class="debug">; </tspan>')
+        parts.append(_debug_object_link(receiver.object_type, receiver.osm_id))
+        kind = receiver.kind or "unknown"
+        parts.append(f'<tspan class="debug">; {escape(RECEIVER_TITLES.get(kind, kind))}</tspan>')
+    parts.append('<tspan class="debug">]</tspan>')
+    return (
+        f'<text id="mouth-debug" class="debug mouth-debug" x="{x}" '
+        f'y="{mouth_y + 68:.2f}" text-anchor="middle">{"".join(parts)}</text>'
+    )
 
 
 def _legend_symbol(kind, x, y):
@@ -189,7 +197,7 @@ def render_svg(model, output, debug=False):
 </marker>
 </defs>
 <style>
-text{font-family:sans-serif;fill:#111}
+text{font-family:sans-serif;fill:#111;font-weight:normal;stroke:none}
 .background{fill:white}
 .title{font-size:28px;font-weight:bold}
 .river{stroke:#1769aa;stroke-width:10;fill:none;stroke-linecap:round}
@@ -198,7 +206,7 @@ text{font-family:sans-serif;fill:#111}
 .branch-tributary{}
 .branch-distributary{}
 .branch-side-stream{}
-.branch-label{font-size:13px}
+.branch-label{font-size:13px;font-weight:normal;stroke:none}
 .event-symbol{fill:white;stroke:#111;stroke-width:2}
 .event-weir{fill:#fff;stroke:#111;stroke-width:2}
 .event-ford{fill:#fff;stroke:#111;stroke-width:2}
@@ -208,22 +216,22 @@ text{font-family:sans-serif;fill:#111}
 .event-rapids{fill:#fff;stroke:#111;stroke-width:2;stroke-dasharray:2 2}
 .event-lock_gate,.event-sluice_gate,.event-floodgate{fill:#fff;stroke:#111;stroke-width:2}
 .event-fish_pass,.event-spring,.event-named_point{fill:#fff;stroke:#111;stroke-width:2}
-.event-label{font-size:13px}
+.event-label{font-size:13px;font-weight:normal;stroke:none}
+.event-label-mouth{text-anchor:middle}
 .mouth-receiver-line{stroke:#1769aa;stroke-width:8;fill:none;stroke-linecap:round}
 .receiver-flow-arrow{fill:#1769aa}
 .receiver-area{fill:#e7f3fb;stroke:#1769aa;stroke-width:3}
-.mouth-receiver-label{font-size:14px;font-weight:bold}
-.debug{font-size:11px;fill:#777}
+.mouth-receiver-label{font-size:13px;font-weight:normal;stroke:none}
+.debug{font-size:11px;fill:#777;font-weight:normal;stroke:none}
 .debug-link{text-decoration:none}.debug-link:hover tspan{text-decoration:underline}
 .legend-title{font-size:14px;font-weight:bold}
-.legend-text{font-size:12px}
+.legend-text{font-size:12px;font-weight:normal;stroke:none}
 </style>""",
         '<rect id="background" class="background" width="100%" height="100%"/>',
         f'<text id="river-title" class="title" x="60" y="48">{escape(model.name)}</text>',
         f'<line id="main-stem" class="river main-stem" x1="{x}" y1="{y(0):.2f}" x2="{x}" y2="{y(model.main_length_km):.2f}"/>',
     ]
 
-    # Branches are drawn first so main-stem event symbols remain on top.
     fallback_side = -1
     for branch in model.branches:
         sign = _side_sign(branch.side, fallback_side)
@@ -257,33 +265,44 @@ text{font-family:sans-serif;fill:#111}
             out.append(label)
         out.append("</g>")
 
-    # Render mouth receiver before endpoint symbols so the mouth remains visible.
     out.extend(_render_mouth_receiver(model, x, y(0), debug))
 
     for index, event in enumerate(model.events):
         yy = y(event.km)
-        sign = -1 if index % 2 == 0 else 1
-        text_x = x + sign * 24
-        anchor = "end" if sign < 0 else "start"
+        is_mouth = event.kind == "mouth"
+        if is_mouth:
+            text_x = x
+            text_y = yy + 26
+            anchor = "middle"
+        else:
+            sign = -1 if index % 2 == 0 else 1
+            text_x = x + sign * 24
+            text_y = yy + 5
+            anchor = "end" if sign < 0 else "start"
+
         out.append(
-            f'<g id="event-node-{event.node_id}" class="event event-{event.kind}">'
+            f'<g id="event-node-{event.node_id}" '
+            f'class="event event-object event-object-{event.kind}">'
         )
         out.append(_event_symbol(event, x, yy))
+
         label = f"{event.km:.1f} km"
         if event.label:
             label += f" — {event.label}"
         text_parts = [escape(label)]
-        if debug:
+        if debug and not is_mouth:
             text_parts.append(' <tspan class="debug">[</tspan>')
             text_parts.append(_debug_object_link("node", event.node_id))
             text_parts.append('<tspan class="debug">]</tspan>')
         out.append(
             f'<text id="event-label-node-{event.node_id}" class="event-label event-label-{event.kind}" '
-            f'x="{text_x}" y="{yy + 5:.2f}" text-anchor="{anchor}">{"".join(text_parts)}</text>'
+            f'x="{text_x}" y="{text_y:.2f}" text-anchor="{anchor}">{"".join(text_parts)}</text>'
         )
         out.append("</g>")
 
-    # Legend: only objects that occur in this diagram, using the same CSS classes.
+    if debug:
+        out.append(_mouth_debug(model, x, y(0)))
+
     legend_kinds = []
     for event in model.events:
         if event.kind not in legend_kinds:
