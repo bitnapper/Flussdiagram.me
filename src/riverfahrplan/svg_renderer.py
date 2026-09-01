@@ -45,7 +45,7 @@ text{font-family:sans-serif;fill:#111}
 .legend-text{font-size:12px}
 </style>""",
         f'<text x="60" y="48" font-size="28" font-weight="bold">{escape(model.name)}</text>',
-        f'<text x="60" y="74" font-size="13">Flusskilometer entlang des OSM-Gewässergraphen, Mündung = 0 km</text>',
+        '<text x="60" y="74" font-size="13">Flusskilometer entlang des OSM-Gewässergraphen, Mündung = 0 km</text>',
         f'<line class="river" x1="{x}" y1="{y(0):.2f}" x2="{x}" y2="{y(model.main_length_km):.2f}"/>',
     ]
 
@@ -78,16 +78,18 @@ text{font-family:sans-serif;fill:#111}
                 f'text-anchor="{label_anchor}">Seitenarm {branch.junction_km:.1f}–{branch.rejoin_km:.1f} km</text>'
             )
         else:
-            end_y = junction_y + (26 if branch.kind == "tributary" else -26)
+            # Simple tributaries/distributaries only encode the real side of the
+            # main stem. Their schematic angle must not imply flow direction,
+            # because alternating up/down diagonals quickly cross each other.
             out.append(
-                f'<path class="branch" d="M {x} {junction_y:.2f} L {branch_x} {end_y:.2f}"/>'
+                f'<path class="branch" d="M {branch_x} {junction_y:.2f} L {x} {junction_y:.2f}"/>'
             )
             out.append(
-                f'<text class="branch-label" x="{label_x}" y="{end_y - 5:.2f}" '
+                f'<text class="branch-label" x="{label_x}" y="{junction_y - 5:.2f}" '
                 f'text-anchor="{label_anchor}">{escape(branch.label)}</text>'
             )
             out.append(
-                f'<text class="km" x="{label_x}" y="{end_y + 11:.2f}" '
+                f'<text class="km" x="{label_x}" y="{junction_y + 11:.2f}" '
                 f'text-anchor="{label_anchor}">{BRANCH_LABELS.get(branch.kind, branch.kind)} · {branch.junction_km:.1f} km</text>'
             )
 
@@ -105,15 +107,14 @@ text{font-family:sans-serif;fill:#111}
             f'{event.km:.1f} km — {escape(event.label)}</text>',
         ]
 
-    # Legend. This replaces unexplained schematic guide lines with explicit meaning.
     legend_x = 60
     legend_y = height - 145
     out += [
         f'<text class="legend-title" x="{legend_x}" y="{legend_y}">Legende</text>',
         f'<line class="river" x1="{legend_x}" y1="{legend_y + 28}" x2="{legend_x + 55}" y2="{legend_y + 28}"/>',
         f'<text class="legend-text" x="{legend_x + 70}" y="{legend_y + 32}">Hauptlauf</text>',
-        f'<path class="branch" d="M {legend_x} {legend_y + 57} L {legend_x + 55} {legend_y + 42}"/>',
-        f'<text class="legend-text" x="{legend_x + 70}" y="{legend_y + 53}">Zu-/Abfluss; Seite folgt der OSM-Geometrie</text>',
+        f'<path class="branch" d="M {legend_x} {legend_y + 52} L {legend_x + 55} {legend_y + 52}"/>',
+        f'<text class="legend-text" x="{legend_x + 70}" y="{legend_y + 56}">Zu-/Abfluss; Seite folgt der OSM-Geometrie</text>',
         f'<path class="branch" d="M {legend_x} {legend_y + 78} L {legend_x + 20} {legend_y + 78} L {legend_x + 20} {legend_y + 105} L {legend_x} {legend_y + 105}"/>',
         f'<text class="legend-text" x="{legend_x + 70}" y="{legend_y + 96}">Seitenarm: Ausleitung, paralleler Lauf, Wiedereinmündung</text>',
         f'<circle class="event-dot" cx="{legend_x + 7}" cy="{legend_y + 126}" r="5"/>',
