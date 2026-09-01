@@ -1,12 +1,15 @@
 import json
 from pathlib import Path
+from types import SimpleNamespace
 
 from riverfahrplan.cache import JsonCache
+from riverfahrplan.cli import make_parser
 from riverfahrplan.graph import build_graph
 from riverfahrplan.hydrology import build_river_model, classify_branch
 from riverfahrplan.overpass import DEFAULT_ENDPOINTS
 from riverfahrplan.pipeline import load_dataset_file, process
 from riverfahrplan.query_loader import QueryLoader
+from riverfahrplan.svg_renderer import _branch_is_visible
 
 
 FIXTURE = Path(__file__).parent / "fixtures" / "simple_river.json"
@@ -26,6 +29,29 @@ def test_cache_roundtrip(tmp_path):
 
 def test_overpass_api_de_is_first_endpoint():
     assert DEFAULT_ENDPOINTS[0] == "https://overpass-api.de/api/interpreter"
+
+
+def test_cli_presentation_options_default_off():
+    args = make_parser().parse_args(["QTEST"])
+    assert not args.show_unnamed_tributaries
+    assert not args.legend
+
+    args = make_parser().parse_args(
+        ["QTEST", "--show-unnamed-tributaries", "--legend"]
+    )
+    assert args.show_unnamed_tributaries
+    assert args.legend
+
+
+def test_unnamed_tributaries_hidden_by_default():
+    unnamed_tributary = SimpleNamespace(kind="tributary", label=None)
+    named_tributary = SimpleNamespace(kind="tributary", label="Testbach")
+    unnamed_distributary = SimpleNamespace(kind="distributary", label=None)
+
+    assert not _branch_is_visible(unnamed_tributary)
+    assert _branch_is_visible(unnamed_tributary, show_unnamed_tributaries=True)
+    assert _branch_is_visible(named_tributary)
+    assert _branch_is_visible(unnamed_distributary)
 
 
 def test_graph_and_model():
@@ -78,18 +104,32 @@ def test_process_outputs(tmp_path):
 
     svg = svg_output.read_text()
     assert '<svg id="riverfahrplan"' in svg
-    assert "Legende" in svg
+    assert 'id="legend"' not in svg
+    assert '<text id="river-title" class="title" x="750" y="48" text-anchor="middle">' in svg
     assert "Testbach —" in svg
     assert "Testwehr" in svg
     assert "Wehr: Testwehr" not in svg
     assert "Flusskilometer entlang" not in svg
     assert "flow-marker" not in svg
+    assert "marker-end" not in svg
     assert "branch-tributary" in svg
-    assert "branch-distributary" in svg
     assert "event-weir" in svg
     assert "mouth-receiver-label" in svg
     assert "Testarm" in svg
     assert "Quelle / oberes Ende" not in svg
+
+    # Base line widths remain unchanged; direction is an overlay of narrow white
+    # chevrons rather than a wider replacement stroke.
+    assert '.river{stroke:#1769aa;stroke-width:10;' in svg
+    assert '.branch{stroke:#1769aa;stroke-width:5;' in svg
+    assert '.mouth-receiver-line{stroke:#1769aa;stroke-width:8;' in svg
+    assert 'id="flow-main-stem"' in svg
+    assert 'href="#flow-chevron-down"' in svg
+    assert 'id="flow-branch-way-200"' in svg
+    # Testbach is a left-side tributary, therefore it flows right toward the stem.
+    assert 'id="flow-branch-way-200" class="flow-indicator flow-indicator-horizontal flow-right' in svg
+    assert 'id="flow-mouth-receiver" class="flow-indicator flow-indicator-horizontal flow-right' in svg
+    assert '.flow-indicator-main-stem{display:none}' in svg
 
     # Event group classes must not reuse symbol classes, otherwise SVG stroke
     # properties leak into text and make labels look artificially bold.
@@ -104,6 +144,21 @@ def test_process_outputs(tmp_path):
 
     assert "https://www.openstreetmap.org/way/200" not in svg
     assert "https://www.openstreetmap.org/node/2" not in svg
+
+
+def test_legend_is_opt_in(tmp_path):
+    dataset = load_dataset_file(FIXTURE)
+    svg_output = tmp_path / "river-with-legend.svg"
+    process(
+        "QTEST",
+        dataset,
+        tmp_path / "river.json",
+        svg_output,
+        legend=True,
+    )
+    svg = svg_output.read_text()
+    assert 'id="legend"' in svg
+    assert "Legende" in svg
 
 
 def test_debug_output_links_only_osm_ids(tmp_path):
