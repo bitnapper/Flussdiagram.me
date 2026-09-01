@@ -37,17 +37,19 @@ def test_graph_and_model():
     assert model.source_node_id == 3
     assert model.main_length_km > 2
 
-    labels = " ".join(event.label for event in model.events)
-    assert "Testwehr" in labels
-    assert "Zufluss: Testbach" in labels
-    assert "Abfluss: Testarm" in labels
-    assert "Verzweigung" not in labels
+    events = {event.node_id: event for event in model.events}
+    assert events[2].kind == "weir"
+    assert events[2].label == "Testwehr"
+    assert all("Verzweigung" not in event.label for event in model.events)
 
-    branches = {branch.label: branch for branch in model.branches}
+    branches = {branch.label: branch for branch in model.branches if branch.label}
     assert branches["Testbach"].kind == "tributary"
     assert branches["Testbach"].side == "left"
-    assert branches["Testarm"].kind == "distributary"
-    assert branches["Testarm"].side == "right"
+
+    # Way 300 begins at the target river's mouth. It is treated as the receiving
+    # waterway context and is not rendered as an ordinary distributary branch.
+    assert 300 in model.metadata["suppressed_mouth_way_ids"]
+    assert all(branch.way_id != 300 for branch in model.branches)
 
 
 def test_side_stream_has_two_main_connections():
@@ -70,9 +72,25 @@ def test_process_outputs(tmp_path):
     svg = svg_output.read_text()
     assert '<svg xmlns="http://www.w3.org/2000/svg"' in svg
     assert "Legende" in svg
-    assert "Seite folgt der OSM-Geometrie" in svg
+    assert "Dreieck zeigt die Fließrichtung" in svg
     assert "Testbach" in svg
-    assert "Testarm" in svg
+    assert "Testwehr" in svg
+    assert "Wehr: Testwehr" not in svg
+    assert "https://www.openstreetmap.org/way/200" in svg
+    assert "https://www.openstreetmap.org/node/2" in svg
+    assert "event-weir" in svg
+    assert "Testarm" not in svg
+
+
+def test_debug_output_contains_raw_osm_metadata(tmp_path):
+    dataset = load_dataset_file(FIXTURE)
+    svg_output = tmp_path / "debug.svg"
+    process("QTEST", dataset, tmp_path / "river.json", svg_output, debug=True)
+    svg = svg_output.read_text()
+    assert "OSM way 200" in svg
+    assert "node 2" in svg
+    assert "waterway=stream" in svg
+    assert "OSM node 2" in svg
 
 
 def test_load_dataset_file_reports_progress():
