@@ -24,6 +24,15 @@ class RiverBranch:
 
 
 @dataclass
+class MouthReceiver:
+    object_type: str
+    osm_id: int
+    name: str | None
+    kind: str | None
+    bank: str | None = None
+
+
+@dataclass
 class RiverModel:
     wikidata_id: str
     name: str
@@ -33,6 +42,7 @@ class RiverModel:
     main_path: list[int]
     events: list[RiverEvent] = field(default_factory=list)
     branches: list[RiverBranch] = field(default_factory=list)
+    mouth_receiver: MouthReceiver | None = None
     metadata: dict = field(default_factory=dict)
 
     def as_dict(self):
