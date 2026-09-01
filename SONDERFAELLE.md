@@ -1,0 +1,186 @@
+<!--
+Referenzmaterial aus einer früheren Projektnotiz des Nutzers.
+Die folgenden Inhalte wurden bewusst in ihrer ursprünglichen Form übernommen.
+Sie dokumentieren mögliche Sonderfälle und sind kein pauschaler Implementierungsauftrag.
+-->
+
+# Waterway Browser
+
+## Abfragen in Overpass-QL
+
+### Schneidende Objekte
+
+```
+[out:json][timeout:25];
+/*
+ * Relation inkl. enthaltener Objekte abrufen.
+relation(2404874);
+(._;>;);
+
+/*
+ * Schneidene Objekte (Radius 0)
+ * /
+way(around:0);
+(._;>;);
+
+/*
+ * Schneidende Objekte auf Position auf der 'Linie' reduzieren?
+ * Schwierig. Kein Ansatz.
+ * 
+ * Reduzieren auf type(nwr), id, name, alt_name,
+ * typ(straße, wasserweg, ...), layer ...
+ */
+
+out;
+```
+
+### Wasserwege in einer Bounding-Box als Liste inkl. Metadaten anzeigen
+
+## Länge eines Wasserweges ausgeben
+
+Problem: Parallele Strecken werden addidert.
+
+```
+[out:json][timeout:25];
+relation(2388485);
+(._;>;);
+make stat number=count(ways),length=sum(length());
+(._;>;);
+out;
+```
+
+## Beginn eines Waserweges
+
+### Quelle
+
+```
+* Freibierquelle
+|
+| Sperrlutter
+|
+```
+
+### Zusammenfluss zweier Gewässer
+
+```
+Werra | | Fulda
+      \ /
+       |
+       | Weser
+       |
+```
+
+### Ausleitung aus Fließgewässer
+
+```
+| Sperrlutter
+|
+|\
+| \ Hüttengraben
+|  \
+|   \
+```
+
+### Ausleitung aus Standgewässer
+
+```
+   ___
+ /     \
+|       | Teich/See
+ \_____/
+    |
+    | Fluss
+    |
+```
+
+### Quellgebiet
+
+- Moor
+- Mehrere Quellbäche, ggf. mit mehreren Quellen.  vgl. Delta?
+
+## Verlauf
+
+- Durchfließendes Gewässer (Teich oder See)
+- Furt
+  - gemeinsamer POI von Wasserweg und kreuzendem Weg
+  - kreuzende Linie des Wasserweges ohne gemeinamen Punkt
+- Brücke, kreuzende Linie des Wasserweges ohne gemeinamen Punkt
+- Aqueduct
+  - Teil des Verlaufs (linie) über einem anderen Objekt
+  - kreuzender Weg ohne gemeinsamen Punkt über dem Wasserweg
+  - im Wasserweg mündendes Aqueduct
+- culvert / tunnel
+  - way: Abschnitt des Wasserweges
+  - way: intersecting other waterway or street
+
+### Gabelung
+
+Gabelung mit gleichwertigen Armen (both: main_stream)
+
+```
+main_stream  |
+            / \
+main_stream | | main_stream
+            \ /
+main_stream  |
+```
+
+Gabelung mit ungleichwertigen Armen (main_stream, side_stram)
+
+```
+main_stream | 
+            | \
+main_stream | | side_stream
+            | /
+main_stream |
+```
+
+Komplexere Gabelungen?
+
+```
+   |       |
+   |\      |\
+  /| |     | |\
+ | |/      | |/
+  \|       | /
+   |       |/
+```
+
+## Mündung
+
+### Stehendes Gewässer
+
+```
+    |
+   _|_
+ /     \
+|       | Teich/See/Meer
+```
+
+### Fließgewässer
+
+```
+            |   /
+            |  /
+Sperrlutter | / Hüttengraben
+            |/
+            |
+```
+
+### Delta
+
+OMG.
+
+```
+     |
+    / \
+   /|  \
+  / |   \
+ /  |\   \
+/  /| | /|\
+| / | \/ | \
+```
+
+# Probleme im Mapping
+
+Welche Probleme falscher Daten könnten auftreten. Ggf. können auch Fehler keine formalen Fehler sein.
