@@ -1,0 +1,2 @@
+[console_scripts]
+riverfahrplan = riverfahrplan.cli:main
