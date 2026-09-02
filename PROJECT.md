@@ -10,7 +10,7 @@ Dieses Dokument ist die Übergabe für neue Arbeitskontexte. Es hält **beschlos
 4. Nur ausdrücklich beauftragte Änderungen umsetzen. Keine beiläufigen Refactorings oder „Verbesserungen“.
 5. Nach Änderungen die tatsächlich geänderten Stellen prüfen und klar sagen, was getestet wurde und was nicht.
 
-Aktueller Entwicklungszweig: `codex/two-color-chevron-pattern`, Pull Request [#1](https://github.com/bitnapper/osm-river-fahrplan/pull/1). Dieser Zweig enthält neben den Chevron- und Mündungsgewässerkorrekturen nun auch die graphweite Seitenarmerkennung und die erste Label-Kollisionsvermeidung. Vor einer Fortsetzung immer den tatsächlichen Stand dieses Zweigs beziehungsweise des daraus gemergten `main` abrufen.
+Aktueller Entwicklungszweig: `codex/two-color-chevron-pattern`, Pull Request [#4](https://github.com/bitnapper/osm-river-fahrplan/pull/4). Die früheren Chevron- und Mündungsgewässerkorrekturen sind bereits über die Pull Requests #1 bis #3 in `main`; PR #4 enthält die graphweite Seitenarmerkennung und die erste Label-Kollisionsvermeidung. Vor einer Fortsetzung immer den tatsächlichen Stand dieses Zweigs beziehungsweise des daraus gemergten `main` abrufen.
 
 ---
 
