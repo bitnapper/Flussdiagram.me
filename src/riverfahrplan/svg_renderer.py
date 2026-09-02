@@ -33,7 +33,7 @@ RECEIVER_TITLES = {
 }
 
 AREA_RECEIVERS = {"lake", "pond", "reservoir", "basin", "sea", "water"}
-FLOW_SPACING = 28.0
+FLOW_CHEVRON_ANGLE = 35
 
 
 def _side_sign(side, fallback):
@@ -125,17 +125,6 @@ def _branch_is_visible(branch, show_unnamed_tributaries=False):
     return True
 
 
-def _flow_positions(start, end, spacing=FLOW_SPACING):
-    low, high = sorted((start, end))
-    margin = spacing * 0.55
-    position = low + margin
-    positions = []
-    while position <= high - margin:
-        positions.append(position)
-        position += spacing
-    return positions
-
-
 def _horizontal_flow_indicator(
     x1,
     x2,
@@ -148,21 +137,31 @@ def _horizontal_flow_indicator(
     if direction not in {"left", "right"}:
         return ""
 
-    symbol = f"#flow-chevron-{direction}"
-    chevron_width = max(6.0, line_width * 1.35)
-    chevron_height = max(3.2, line_width * 0.78)
-    uses = []
-    for index, xx in enumerate(_flow_positions(x1, x2)):
-        uses.append(
-            f'<use id="{object_id}-chevron-{index}" class="flow-chevron" href="{symbol}" '
-            f'x="{xx - chevron_width / 2:.2f}" y="{yy - chevron_height / 2:.2f}" '
-            f'width="{chevron_width:.2f}" height="{chevron_height:.2f}"/>'
-        )
-    if not uses:
-        return ""
+    low, high = sorted((x1, x2))
+    half_width = line_width / 2
+    overshoot = max(30.0, line_width * 4)
+    top_angle = -FLOW_CHEVRON_ANGLE if direction == "right" else FLOW_CHEVRON_ANGLE
+    bottom_angle = -top_angle
+    top_clip = f"{object_id}-clip-top"
+    bottom_clip = f"{object_id}-clip-bottom"
     return (
         f'<g id="{object_id}" class="flow-indicator flow-indicator-horizontal '
-        f'flow-{direction} {css_classes}">{"".join(uses)}</g>'
+        f'flow-{direction} {css_classes}">'
+        f'<clipPath id="{top_clip}"><rect x="{low:.2f}" y="{yy - half_width:.2f}" '
+        f'width="{high - low:.2f}" height="{half_width:.2f}"/></clipPath>'
+        f'<clipPath id="{bottom_clip}"><rect x="{low:.2f}" y="{yy:.2f}" '
+        f'width="{high - low:.2f}" height="{half_width:.2f}"/></clipPath>'
+        f'<line class="flow-chevron-band flow-chevron-band-top" '
+        f'x1="{low - overshoot:.2f}" y1="{yy:.2f}" '
+        f'x2="{high + overshoot:.2f}" y2="{yy:.2f}" '
+        f'stroke-width="{line_width}" clip-path="url(#{top_clip})" '
+        f'transform="translate(0 {yy:.2f}) skewX({top_angle}) translate(0 {-yy:.2f})"/>'
+        f'<line class="flow-chevron-band flow-chevron-band-bottom" '
+        f'x1="{low - overshoot:.2f}" y1="{yy:.2f}" '
+        f'x2="{high + overshoot:.2f}" y2="{yy:.2f}" '
+        f'stroke-width="{line_width}" clip-path="url(#{bottom_clip})" '
+        f'transform="translate(0 {yy:.2f}) skewX({bottom_angle}) translate(0 {-yy:.2f})"/>'
+        f'</g>'
     )
 
 
@@ -178,21 +177,31 @@ def _vertical_flow_indicator(
     if direction not in {"up", "down"}:
         return ""
 
-    symbol = f"#flow-chevron-{direction}"
-    chevron_width = max(4.0, line_width * 0.72)
-    chevron_height = max(5.0, line_width * 0.72)
-    uses = []
-    for index, yy in enumerate(_flow_positions(y1, y2)):
-        uses.append(
-            f'<use id="{object_id}-chevron-{index}" class="flow-chevron" href="{symbol}" '
-            f'x="{xx - chevron_width / 2:.2f}" y="{yy - chevron_height / 2:.2f}" '
-            f'width="{chevron_width:.2f}" height="{chevron_height:.2f}"/>'
-        )
-    if not uses:
-        return ""
+    low, high = sorted((y1, y2))
+    half_width = line_width / 2
+    overshoot = max(30.0, line_width * 4)
+    left_angle = -FLOW_CHEVRON_ANGLE if direction == "up" else FLOW_CHEVRON_ANGLE
+    right_angle = -left_angle
+    left_clip = f"{object_id}-clip-left"
+    right_clip = f"{object_id}-clip-right"
     return (
         f'<g id="{object_id}" class="flow-indicator flow-indicator-vertical '
-        f'flow-{direction} {css_classes}">{"".join(uses)}</g>'
+        f'flow-{direction} {css_classes}">'
+        f'<clipPath id="{left_clip}"><rect x="{xx - half_width:.2f}" y="{low:.2f}" '
+        f'width="{half_width:.2f}" height="{high - low:.2f}"/></clipPath>'
+        f'<clipPath id="{right_clip}"><rect x="{xx:.2f}" y="{low:.2f}" '
+        f'width="{half_width:.2f}" height="{high - low:.2f}"/></clipPath>'
+        f'<line class="flow-chevron-band flow-chevron-band-left" '
+        f'x1="{xx:.2f}" y1="{low - overshoot:.2f}" '
+        f'x2="{xx:.2f}" y2="{high + overshoot:.2f}" '
+        f'stroke-width="{line_width}" clip-path="url(#{left_clip})" '
+        f'transform="translate({xx:.2f} 0) skewY({left_angle}) translate({-xx:.2f} 0)"/>'
+        f'<line class="flow-chevron-band flow-chevron-band-right" '
+        f'x1="{xx:.2f}" y1="{low - overshoot:.2f}" '
+        f'x2="{xx:.2f}" y2="{high + overshoot:.2f}" '
+        f'stroke-width="{line_width}" clip-path="url(#{right_clip})" '
+        f'transform="translate({xx:.2f} 0) skewY({right_angle}) translate({-xx:.2f} 0)"/>'
+        f'</g>'
     )
 
 
@@ -334,36 +343,23 @@ def render_svg(
     out = [
         '<?xml version="1.0" encoding="UTF-8"?>',
         f'<svg id="riverfahrplan" class="riverfahrplan" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {width} {height}">',
-        """<defs>
-<!-- The base waterways stay solid blue. These symbols are only the narrow
-     white chevrons laid over them to show flow direction. -->
-<symbol id="flow-chevron-right" viewBox="0 0 8 6">
-  <polyline class="flow-chevron-shape" points="1,0.7 6.5,3 1,5.3"/>
-</symbol>
-<symbol id="flow-chevron-left" viewBox="0 0 8 6">
-  <polyline class="flow-chevron-shape" points="7,0.7 1.5,3 7,5.3"/>
-</symbol>
-<symbol id="flow-chevron-down" viewBox="0 0 6 8">
-  <polyline class="flow-chevron-shape" points="0.7,1 3,6.5 5.3,1"/>
-</symbol>
-<symbol id="flow-chevron-up" viewBox="0 0 6 8">
-  <polyline class="flow-chevron-shape" points="0.7,7 3,1.5 5.3,7"/>
-</symbol>
-</defs>
-<style>
+        """<style>
 text{font-family:sans-serif;fill:#111;font-weight:normal;stroke:none}
 .background{fill:white}
 .title{font-size:28px;font-weight:bold}
-.river{stroke:#1769aa;stroke-width:10;fill:none;stroke-linecap:round}
+.river,.branch,.mouth-receiver-line{stroke:#1769aa;fill:none;stroke-linecap:butt}
+.river{stroke-width:10}
 .main-stem{}
-.branch{stroke:#1769aa;stroke-width:5;fill:none;stroke-linecap:round;stroke-linejoin:round}
+.branch{stroke-width:5;stroke-linejoin:round}
 .branch-side-stream{}
 .flow-indicator{pointer-events:none}
 .flow-indicator-main-stem{}
 .flow-indicator-tributary{}
 .flow-indicator-distributary{}
 .flow-indicator-mouth-receiver{}
-.flow-chevron-shape{fill:none;stroke:white;stroke-width:1.35;stroke-linecap:butt;stroke-linejoin:miter;vector-effect:non-scaling-stroke}
+.flow-chevron-band{fill:none;stroke:#8fd0ee;stroke-dasharray:12 12;stroke-linecap:butt}
+/* In stroke-dasharray, the first value is the width of #8fd0ee and the
+   second value is the width of #1769aa. */
 /* To render the main stem without flow texture, use:
    .flow-indicator-main-stem{display:none} */
 .branch-label{font-size:13px;font-weight:normal;stroke:none}
@@ -378,7 +374,7 @@ text{font-family:sans-serif;fill:#111;font-weight:normal;stroke:none}
 .event-fish_pass,.event-spring,.event-named_point{fill:#fff;stroke:#111;stroke-width:2}
 .event-label{font-size:13px;font-weight:normal;stroke:none}
 .event-label-mouth{text-anchor:middle}
-.mouth-receiver-line{stroke:#1769aa;stroke-width:8;fill:none;stroke-linecap:round}
+.mouth-receiver-line{stroke-width:8}
 .receiver-area{fill:#e7f3fb;stroke:#1769aa;stroke-width:3}
 .mouth-receiver-label{font-size:13px;font-weight:normal;stroke:none}
 .debug{font-size:11px;fill:#777;font-weight:normal;stroke:none}

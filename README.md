@@ -84,7 +84,7 @@ Der Hauptlauf wird als senkrechte Linie dargestellt; die Mündung liegt bei `0 k
 
 ### Fließrichtung
 
-Die Fließrichtung wird nicht textuell an jedem Gewässerast angegeben, sondern durch schmale weiße Chevron-Einschnitte in der ansonsten durchgehend blauen Gewässerlinie. Die Linienbreiten selbst bleiben dabei unverändert.
+Die Fließrichtung wird nicht textuell an jedem Gewässerast angegeben, sondern durch ein durchgehendes zweifarbiges Chevronmuster über die volle Breite der Gewässerlinie. Eine zusätzliche Randlinie wird nicht gezeichnet.
 
 Der Hauptlauf zeigt die Fließrichtung von der Quelle zur Mündung. Zuflüsse zeigen mit ihren Chevrons zum Hauptlauf, Abflüsse vom Hauptlauf weg. Ein lineares Mündungsgewässer erhält dasselbe Muster, soweit seine Fließrichtung aus den OSM-Daten bestimmt werden kann. Zusätzliche Pfeilspitzen an den Linienenden werden nicht verwendet.
 
@@ -97,6 +97,21 @@ Die Fließmarkierung ist von der eigentlichen Gewässerlinie getrennt und besitz
 ```
 
 Alle übrigen Fließmarkierungen lassen sich entsprechend über `.flow-indicator`, `.flow-indicator-tributary`, `.flow-indicator-distributary` und `.flow-indicator-mouth-receiver` anpassen.
+
+Farben und Abschnittsbreiten des Musters werden zentral im CSS festgelegt:
+
+```css
+.river,.branch,.mouth-receiver-line {
+    stroke: #1769aa; /* erste Farbe */
+}
+
+.flow-chevron-band {
+    stroke: #8fd0ee;          /* zweite Farbe */
+    stroke-dasharray: 12 12;  /* Breite zweite Farbe, Breite erste Farbe */
+}
+```
+
+Die überlagerte zweite Farbe wird auf exakt dieselbe Linienbreite wie das jeweilige Gewässer begrenzt. Dadurch bleibt das Muster bei Hauptlauf, Zu- und Abflüssen sowie beim linearen Mündungsgewässer randlos.
 
 Einfache Zu- und Abflüsse werden waagerecht auf der Seite des Hauptlaufs gezeichnet, auf der sie anhand der lokalen OSM-Geometrie tatsächlich liegen. Falls diese Seite nicht sicher bestimmt werden kann, wählt der Renderer weiterhin eine schematische Seite; die Fließrichtung bleibt trotzdem eindeutig, weil ein Zufluss zum Hauptlauf und ein Abfluss vom Hauptlauf weg fließt.
 

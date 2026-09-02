@@ -124,10 +124,10 @@ Die Fließrichtung soll optisch und nicht durch Wörter wie „Zufluss“ oder �
 Aktueller Designwunsch:
 
 - die ursprüngliche Linienbreite des jeweiligen Gewässers bleibt erhalten;
-- das Gewässer bleibt überwiegend blau;
-- schmale weiße, zusammenhängende Chevron-Einschnitte (`>`, `<`, `∨`, ggf. `∧`) zeigen die Fließrichtung;
+- zwei im CSS einstellbare Farben wechseln sich als durchgehende Chevronbänder ab;
+- beide Farbanteile füllen die komplette Linienbreite, ohne zusätzliche Randlinie;
+- die Breite beider Farbabschnitte wird über `stroke-dasharray` im CSS eingestellt;
 - keine zusätzlichen Pfeilspitzen am Ende der Linien;
-- der weiße Anteil soll klein gegenüber dem blauen Anteil sein.
 
 Richtung im Schema:
 
@@ -138,7 +138,7 @@ Richtung im Schema:
 - Abfluss rechts: nach rechts **vom** Hauptlauf weg;
 - lineares Mündungsgewässer: entsprechend seiner aus OSM bestimmten Fließrichtung.
 
-Die zuletzt implementierte Chevron-Version wurde technisch korrigiert, benötigt aber noch die **visuelle Abnahme am echten Oder-SVG**. Frühere Varianten waren zu breit, hatten die falsche Richtung oder sahen wie getrennte `/ ​`-Fragmente aus. Nicht zu diesen früheren Varianten zurückkehren.
+Die aktuelle zweifarbige Chevron-Version wurde mit dem synthetischen Testfluss lokal gerendert und geprüft, benötigt aber noch die **visuelle Abnahme am echten Oder-SVG**.
 
 ### Zu- und Abflüsse
 
@@ -442,7 +442,7 @@ Wichtig für zukünftige Aussagen:
 - Im Repository ist derzeit keine GitHub-Actions-CI eingerichtet.
 - Ein früherer Stand hatte lokal `5 passed`; das ist **kein Nachweis für den aktuellen Stand**.
 - Nach den späteren Renderer-/CLI-Änderungen wurden Tests angepasst, aber kein vollständiger aktueller `pytest`-Lauf über den GitHub-Stand dokumentiert.
-- Die zuletzt implementierte Chevron-Richtungslogik wurde in der Entwicklungssitzung per lokalem SVG-Smoke-Test geprüft; die visuelle Abnahme am echten Oder-Datensatz steht noch aus.
+- Für die aktuelle zweifarbige Chevron-Richtungslogik liefen lokal alle 11 Tests erfolgreich; zusätzlich wurde das synthetische SVG mit Inkscape gerendert. Die visuelle Abnahme am echten Oder-Datensatz steht noch aus.
 
 Nie behaupten „Tests bestehen“, wenn sie nicht tatsächlich für den betreffenden Commit ausgeführt wurden.
 
