@@ -10,7 +10,7 @@ Dieses Dokument ist die Übergabe für neue Arbeitskontexte. Es hält **beschlos
 4. Nur ausdrücklich beauftragte Änderungen umsetzen. Keine beiläufigen Refactorings oder „Verbesserungen“.
 5. Nach Änderungen die tatsächlich geänderten Stellen prüfen und klar sagen, was getestet wurde und was nicht.
 
-Aktueller Entwicklungszweig: `codex/two-color-chevron-pattern`, Pull Request [#5](https://github.com/bitnapper/osm-river-fahrplan/pull/5). Die Pull Requests #1 bis #4 sind bereits in `main`; PR #5 ersetzt die ungerichtete Seitenarmerkennung aus PR #4 durch gerichtete Mehrport-Seitennetze und einen gezielten zweistufigen Relationsabruf. Vor einer Fortsetzung immer den tatsächlichen Stand dieses Zweigs beziehungsweise des daraus gemergten `main` abrufen.
+Aktueller Entwicklungszweig: `codex/two-color-chevron-pattern`, Pull Request [#6](https://github.com/bitnapper/osm-river-fahrplan/pull/6). Die Pull Requests #1 bis #5 sind bereits in `main`; PR #6 enthält die kompakte SVG-Geometrie, explizite Rendering-Ebenen, durchgängige Seitennetzpfade und deren Richtungs-Chevrons. Vor einer Fortsetzung immer den tatsächlichen Stand dieses Zweigs beziehungsweise des daraus gemergten `main` abrufen.
 
 ---
 
@@ -85,6 +85,7 @@ Wichtige Optionen:
 --debug
 --show-unnamed-tributaries
 --legend
+--layout-preset {compact,wide}
 ```
 
 Besonders wichtig für den OSM-QA-Workflow:
@@ -171,9 +172,26 @@ Mehrteilige anonyme Pfade ohne Relation, Wikidata-ID oder Name am Auslass werden
 
 Darstellung:
 
-- genau zwei Anschlüsse mit weniger als 48 SVG-Einheiten Abstand: kompakte Bézier-Schleife (`.branch-side-stream-short`);
-- sonst: äußere parallele Linie mit einem waagerechten Anschluss pro Port (`.branch-side-stream-long`, `.branch-side-network`);
+- die äußeren Ports und der Parallelverlauf bilden einen einzigen U-förmigen Pfad mit runden Ecken;
+- weitere Ports stoßen mit runder Linienkappe an den Parallelpfad;
+- genau zwei Anschlüsse mit weniger als 48 SVG-Einheiten Abstand verwenden die kurze Ausladung des Presets (`.branch-side-stream-short`);
+- sonst gilt die normale Ausladung (`.branch-side-stream-long`, `.branch-side-network`);
+- jeder Port erhält Chevrons gemäß `outlet`/`inlet`; der Parallelverlauf folgt dem repräsentativen gerichteten Kernpfad;
 - alle Anschlusskoordinaten bleiben exakt auf ihren Flusskilometern.
+
+Ein-Way-Seitenarme erhalten ebenfalls zwei gerichtete `connections`, abgeleitet aus erstem und letztem Hauptlaufkontakt in OSM-Way-Reihenfolge. Damit besitzen auch die kurzen Fälle eine ausdrückliche Fließrichtung im River-JSON und SVG.
+
+### SVG-Ebenen und horizontale Presets
+
+Die Zeichenreihenfolge ist explizit:
+
+1. `#branch-layer`: Mündungsgewässer, Zu-/Abflüsse und Seitennetze;
+2. `#main-stem-layer`: Hauptlauf und Hauptlauf-Chevrons;
+3. `#event-layer`: Quelle, Mündung, Wehre und alle übrigen Wegmarken.
+
+Nebenlinien enden damit optisch unter dem Hauptlauf und können dessen Muster nicht überdecken. Wegmarken bleiben vollständig auf der Hauptachse sichtbar.
+
+`SVG_LAYOUT_PRESETS` in `svg_renderer.py` ist die zentrale Konfiguration. `compact` ist Standard mit 1100 Einheiten Dokumentbreite, Hauptachse bei x=550, 75 Einheiten normaler Astlänge und 35 Einheiten kurzer Seitennetz-Ausladung. `wide` bewahrt die bisherigen Werte 1500/750/150/70. `--layout-preset` wählt das Preset; die vertikale Kilometerpositionierung bleibt davon unabhängig.
 
 Noch nicht gelöst sind gleichwertige Hauptarme, die Darstellung innerer Verzweigungen, alternative Parallelpfade sowie Zuflüsse und Ereignisse innerhalb eines Seitennetzes. Pro Portpaar wird derzeit der kürzeste gerichtete Pfad verwendet. Siehe auch `SONDERFAELLE.md`.
 
@@ -399,7 +417,7 @@ Eine erste vertikale Kollisionsvermeidung für einzeilige Ereignis- und Astlabel
 
 ### Teststand des aktuellen Entwicklungszweigs
 
-- `uv run pytest -q`: 19 Tests bestanden;
+- `uv run pytest -q`: 22 Tests bestanden;
 - neue Fixture `tests/fixtures/multiway_side_stream.json`: drei Ways plus eigene Wasserweg-Relation werden als ein Seitenarm erkannt;
 - Richtungsregression: zwei nur ungerichtet verbundene Zuflüsse bilden kein Seitennetz;
 - Mehrportregression: eine Ausleitung und zwei Wiedereinleitungen werden zu einem Netz mit drei `connections` gruppiert;
@@ -407,6 +425,8 @@ Eine erste vertikale Kollisionsvermeidung für einzeilige Ereignis- und Astlabel
 - synthetisches SVG mit zwölf eng benachbarten Ereignissen visuell geprüft: Labels werden verteilt, Anker bleiben unverändert;
 - bereitgestellte Oder-Caches analysiert: falscher Sieber-Seitenarm beseitigt, gerichtete Mühlengraben-Netze mit einem oder mehreren Rückläufen erhalten;
 - gezielt simulierter Oder-Abruf mit 163 Ways gerendert und visuell mit Inkscape geprüft;
+- bereitgestellte Oder-Rohdaten im neuen `compact`-Preset gerendert: Ebenenabschluss, kurze und lange Seitennetze, runde Ecken sowie Richtungs-Chevrons visuell geprüft;
+- SVG-Regressionen prüfen die Ebenenreihenfolge, beide Layout-Presets, halbierte Astlängen, den durchgängigen Kurzpfad sowie Port-/Spine-Chevrons;
 - ein echter neuer Overpass-Lauf der zweistufigen Query muss nach dem Merge noch mit `--refresh-cache` abgenommen werden.
 
 ### Dynamische Legende

@@ -64,6 +64,21 @@ Die Legende ist standardmäßig ausgeschaltet. Sie wird nur auf Wunsch erzeugt:
 riverfahrplan Q445057 --legend
 ```
 
+### Layout-Presets
+
+Der Renderer verwendet standardmäßig das kompaktere Preset `compact`. Das bisherige breite Layout bleibt als `wide` verfügbar:
+
+```bash
+riverfahrplan Q445057 --layout-preset wide
+```
+
+| Preset | SVG-Breite | Hauptachse x | normale Astlänge | kurzer Seitenarm | halbe Breite Mündungsgewässer |
+|---|---:|---:|---:|---:|---:|
+| `compact` (Standard) | 1100 | 550 | 75 | 35 | 90 |
+| `wide` | 1500 | 750 | 150 | 70 | 120 |
+
+Die Werte sind zentral in `SVG_LAYOUT_PRESETS` in `src/riverfahrplan/svg_renderer.py` definiert. Dort kann ein Preset angepasst oder ein weiteres benanntes Preset ergänzt werden; die CLI übernimmt die verfügbaren Namen automatisch. Die vertikale Diagrammhöhe und die metrische `y(km)`-Skalierung werden von diesen horizontalen Presets nicht verändert.
+
 ### Debug-Modus
 
 Zum Abgleich der Darstellung mit OpenStreetMap kann das SVG mit OSM-IDs erzeugt werden:
@@ -96,7 +111,7 @@ Die Mündung liegt damit am unteren Ende der Hauptachse und die Quelle am oberen
 
 Die Fließrichtung wird nicht textuell an jedem Gewässerast angegeben, sondern durch ein durchgehendes zweifarbiges Chevronmuster über die volle Breite der Gewässerlinie. Eine zusätzliche Randlinie wird nicht gezeichnet.
 
-Der Hauptlauf zeigt die Fließrichtung von der Quelle zur Mündung. Zuflüsse zeigen mit ihren Chevrons zum Hauptlauf, Abflüsse vom Hauptlauf weg. Ein lineares Mündungsgewässer erhält dasselbe Muster, soweit seine Fließrichtung aus den OSM-Daten bestimmt werden kann. Zusätzliche Pfeilspitzen an den Linienenden werden nicht verwendet.
+Der Hauptlauf zeigt die Fließrichtung von der Quelle zur Mündung. Zuflüsse zeigen mit ihren Chevrons zum Hauptlauf, Abflüsse vom Hauptlauf weg. Seitennetze zeigen die Richtung an jedem Hauptlaufport entsprechend dessen Rolle `outlet` oder `inlet`; das äußere Parallelstück folgt dem repräsentativen gerichteten Kernpfad. Ein lineares Mündungsgewässer erhält dasselbe Muster, soweit seine Fließrichtung aus den OSM-Daten bestimmt werden kann. Zusätzliche Pfeilspitzen an den Linienenden werden nicht verwendet.
 
 Die Fließmarkierung ist von der eigentlichen Gewässerlinie getrennt und besitzt eigene CSS-Klassen. Für den Hauptlauf lautet sie insbesondere `.flow-indicator-main-stem`. Soll der Hauptlauf ohne Chevron-Muster dargestellt werden, genügt im CSS beispielsweise:
 
@@ -106,7 +121,7 @@ Die Fließmarkierung ist von der eigentlichen Gewässerlinie getrennt und besitz
 }
 ```
 
-Alle übrigen Fließmarkierungen lassen sich entsprechend über `.flow-indicator`, `.flow-indicator-tributary`, `.flow-indicator-distributary` und `.flow-indicator-mouth-receiver` anpassen.
+Alle übrigen Fließmarkierungen lassen sich entsprechend über `.flow-indicator`, `.flow-indicator-tributary`, `.flow-indicator-distributary`, `.flow-indicator-side-stream` und `.flow-indicator-mouth-receiver` anpassen. Seitennetze besitzen zusätzlich `.flow-indicator-side-stream-outlet`, `.flow-indicator-side-stream-inlet` und `.flow-indicator-side-stream-spine`.
 
 Farben und Abschnittsbreiten des Musters werden zentral im CSS festgelegt:
 
@@ -149,7 +164,9 @@ Die Benennung wird vom Ausleitungsweg her bestimmt: bevorzugt über eine passend
 
 Der Abruf erfolgt zweistufig. `connected_waterways.overpass` lädt die unmittelbare Umgebung, zwei begrenzte Way-Nachbarschaftsstufen und nur die Körper berührender Wasserweg-Relationen. Python bestimmt daraus die tatsächlich vom Hauptlauf weg gerichteten Ways. Nur für Relationen, die einen solchen Ausleitungs-Way enthalten, lädt `side_stream_relations.overpass` anschließend sämtliche Mitglieds-Ways und Nodes. Dadurch werden vollständige Kanäle erfasst, ohne zugleich alle Relationen zufällig erreichter Nebenflüsse vollständig herunterzuladen.
 
-Lange Seitennetze werden als äußere parallele Linie mit einem waagerechten Anschluss für jeden `outlet` und `inlet` gezeichnet. Ein Netz mit genau zwei weniger als 48 SVG-Einheiten auseinanderliegenden Anschlüssen wird als kompakte Bézier-Schleife dargestellt. Alle Anschlusspositionen bleiben exakt auf ihren Flusskilometern. Die Klassen `.branch-side-stream-short`, `.branch-side-stream-long` und `.branch-side-network` erlauben getrennte CSS-Anpassungen.
+Seitennetze werden als zusammenhängender U-förmiger Pfad aus den beiden äußeren Hauptlaufports und dem parallelen Verlauf gezeichnet. `stroke-linecap: round` und `stroke-linejoin: round` erzeugen durchgängige abgerundete Ecken; weitere Ports stoßen als einzelne Querarme mit runder Kappe überlappungsfrei an den Parallelpfad. Ein Netz mit genau zwei weniger als 48 SVG-Einheiten auseinanderliegenden Anschlüssen verwendet die kürzere Ausladung des Presets, aber dieselbe robuste Pfadgeometrie. Alle Anschlusspositionen bleiben exakt auf ihren Flusskilometern. Die Klassen `.branch-side-stream-short`, `.branch-side-stream-long` und `.branch-side-network` erlauben getrennte CSS-Anpassungen.
+
+Auch einteilige Seitenarme erhalten im River-JSON gerichtete `connections`, die aus dem ersten und letzten Hauptlaufkontakt in OSM-Way-Reihenfolge entstehen. Dadurch gilt das Chevron-Muster ebenso für die sehr kurzen, nicht relationsbasierten Fälle.
 
 Noch nicht dargestellt werden Zuflüsse, die ausschließlich in das Seitennetz statt in den Hauptlauf münden, sowie innere Verzweigungen und Ereignisse des Seitennetzes. Für jedes Ausleitungs-/Wiedereinleitungs-Paar wird derzeit nur der kürzeste gerichtete Pfad verwendet; alternative interne Parallelrouten werden zusammengefasst.
 
@@ -175,6 +192,7 @@ Die SVG-Ausgabe ist so strukturiert, dass Darstellungselemente möglichst geziel
 - `#flow-main-stem`, `.flow-indicator`, `.flow-indicator-main-stem`
 - `#branch-way-<OSM-ID>`, `.branch-object`, `.branch-tributary`, `.branch-distributary`, `.branch-side-stream`, `.branch-side-stream-short`, `.branch-side-stream-long`, `.branch-side-network`
 - `#flow-branch-way-<OSM-ID>`, `.flow-indicator-tributary`, `.flow-indicator-distributary`
+- `#flow-side-stream-way-<OSM-ID>-port-<N>`, `#flow-side-stream-way-<OSM-ID>-spine`, `.flow-indicator-side-stream`
 - `#event-node-<OSM-ID>`, `.event-object`, `.event-object-weir`, `.event-object-ford`; die eigentlichen Symbole tragen zusätzlich `.event-weir`, `.event-ford`, `.event-mouth`, `.event-source` usw.
 - `#mouth-receiver-…`, `.mouth-receiver`, `.mouth-receiver-line`, `.receiver-area`, `.receiver-bank-left`, `.receiver-bank-right`
 - `#flow-mouth-receiver`, `.flow-indicator-mouth-receiver`
@@ -183,6 +201,8 @@ Die SVG-Ausgabe ist so strukturiert, dass Darstellungselemente möglichst geziel
 - `.label-leader`, `.event-label-leader`, `.branch-label-leader`
 
 Die Trennung zwischen Objektgruppen und Symbolklassen ist bewusst: CSS-Eigenschaften wie `stroke` und `stroke-width` der Symbole dürfen nicht auf Textbeschriftungen vererbt werden.
+
+Die sichtbaren Objekte liegen in drei expliziten SVG-Ebenen: `#branch-layer` enthält Mündungsgewässer, Zu-/Abflüsse und Seitennetze; darüber liegt `#main-stem-layer` mit Hauptlauf und dessen Chevron-Muster; `#event-layer` legt Quelle, Mündung, Wehre und andere Wegmarken zuletzt auf den Hauptlauf. Dadurch können Nebenlinien das Hauptlaufmuster an ihren Anschlüssen nicht mehr überdecken.
 
 Die Legende wird nur mit `--legend` gerendert. Sie verwendet für ihre Symbole dieselben Ereignis- und Gewässerklassen wie der eigentliche Verlauf und führt die tatsächlich vorkommenden Objektarten einzeln auf.
 

@@ -2,6 +2,7 @@ import argparse
 from pathlib import Path
 
 from .pipeline import load_dataset_file, load_osm_data, process, write_dataset_file
+from .svg_renderer import DEFAULT_LAYOUT_PRESET, SVG_LAYOUT_PRESETS
 
 
 DEFAULT_WIKIDATA_ID = "Q445057"
@@ -40,6 +41,12 @@ def make_parser():
         action="store_true",
         help="Legende im SVG anzeigen",
     )
+    parser.add_argument(
+        "--layout-preset",
+        choices=sorted(SVG_LAYOUT_PRESETS),
+        default=DEFAULT_LAYOUT_PRESET,
+        help="SVG-Abmessungen und Astlängen (Standard: compact)",
+    )
     return parser
 
 
@@ -76,6 +83,7 @@ def main():
             debug=args.debug,
             show_unnamed_tributaries=args.show_unnamed_tributaries,
             legend=args.legend,
+            layout_preset=args.layout_preset,
         )
         print(
             f"Fertig: {model.name} ({model.wikidata_id}), "
