@@ -21,6 +21,10 @@ class RiverBranch:
     rejoin_km: float | None = None
     waterway_type: str | None = None
     ref: str | None = None
+    way_ids: list[int] = field(default_factory=list)
+    relation_id: int | None = None
+    path_node_ids: list[int] = field(default_factory=list)
+    path_length_km: float | None = None
 
 
 @dataclass

@@ -90,7 +90,14 @@ def _branch_label(branch, x, yy, anchor, debug):
     parts = [escape(base)]
     if debug:
         parts.append(' <tspan class="debug">[</tspan>')
-        parts.append(_debug_object_link("way", branch.way_id))
+        way_ids = branch.way_ids or [branch.way_id]
+        for index, way_id in enumerate(way_ids):
+            if index:
+                parts.append('<tspan class="debug">; </tspan>')
+            parts.append(_debug_object_link("way", way_id))
+        if branch.relation_id is not None:
+            parts.append('<tspan class="debug">; </tspan>')
+            parts.append(_debug_object_link("relation", branch.relation_id))
         parts.append('<tspan class="debug">; </tspan>')
         parts.append(_debug_object_link("node", branch.junction_node_id))
         if branch.rejoin_node_id is not None:
@@ -115,6 +122,48 @@ def _branch_label(branch, x, yy, anchor, debug):
         f'<text id="branch-label-way-{branch.way_id}" '
         f'class="branch-label branch-label-{branch.kind}" x="{x}" y="{yy:.2f}" '
         f'text-anchor="{anchor}">{"".join(parts)}</text>'
+    )
+
+
+def _spread_label_positions(items, minimum_gap, low, high):
+    """Spread label baselines on one side while keeping anchors unchanged."""
+    if not items:
+        return {}
+    ordered = sorted(items, key=lambda item: (item[1], str(item[0])))
+    if len(ordered) > 1:
+        minimum_gap = min(minimum_gap, (high - low) / (len(ordered) - 1))
+
+    positions = []
+    for _key, desired in ordered:
+        position = max(low, min(high, desired))
+        if positions:
+            position = max(position, positions[-1] + minimum_gap)
+        positions.append(position)
+
+    if positions[-1] > high:
+        overflow = positions[-1] - high
+        positions = [position - overflow for position in positions]
+    for index in range(len(positions) - 2, -1, -1):
+        positions[index] = min(
+            positions[index],
+            positions[index + 1] - minimum_gap,
+        )
+    if positions[0] < low:
+        shift = low - positions[0]
+        positions = [position + shift for position in positions]
+
+    return {
+        key: position
+        for (key, _desired), position in zip(ordered, positions)
+    }
+
+
+def _label_leader(object_id, x1, y1, x2, y2, css_class):
+    if abs(y2 - y1) < 0.5:
+        return ""
+    return (
+        f'<path id="{object_id}" class="label-leader {css_class}" '
+        f'd="M {x1:.2f} {y1:.2f} L {x2:.2f} {y2:.2f}"/>'
     )
 
 
@@ -342,6 +391,44 @@ def render_svg(
     def y(km):
         return top + plot * (1 - km / max_km)
 
+    label_candidates = {-1: [], 1: []}
+    event_label_sides = {}
+    for index, event in enumerate(model.events):
+        if event.kind == "mouth":
+            continue
+        sign = -1 if index % 2 == 0 else 1
+        event_label_sides[event.node_id] = sign
+        label_candidates[sign].append(
+            (("event", event.node_id), y(event.km) + 5)
+        )
+
+    branch_signs = {}
+    fallback_side = -1
+    for branch in visible_branches:
+        sign = _side_sign(branch.side, fallback_side)
+        fallback_side *= -1
+        branch_signs[branch.way_id] = sign
+        has_label = branch.kind != "side_stream" or branch.label or debug
+        if not has_label:
+            continue
+        anchor_y = y(branch.junction_km)
+        if branch.kind == "side_stream" and branch.rejoin_km is not None:
+            anchor_y = (anchor_y + y(branch.rejoin_km)) / 2
+        label_candidates[sign].append(
+            (("branch", branch.way_id), anchor_y + 5)
+        )
+
+    label_positions = {}
+    for sign in (-1, 1):
+        label_positions.update(
+            _spread_label_positions(
+                label_candidates[sign],
+                minimum_gap=18,
+                low=top + 5,
+                high=top + plot - 22,
+            )
+        )
+
     out = [
         '<?xml version="1.0" encoding="UTF-8"?>',
         f'<svg id="riverfahrplan" class="riverfahrplan" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {width} {height}">',
@@ -354,6 +441,7 @@ text{font-family:sans-serif;fill:#111;font-weight:normal;stroke:none}
 .main-stem{}
 .branch{stroke-width:5;stroke-linejoin:round}
 .branch-side-stream{}
+.branch-side-stream-short{}
 .flow-indicator{pointer-events:none}
 .flow-indicator-main-stem{}
 .flow-indicator-tributary{}
@@ -365,6 +453,9 @@ text{font-family:sans-serif;fill:#111;font-weight:normal;stroke:none}
 /* To render the main stem without flow texture, use:
    .flow-indicator-main-stem{display:none} */
 .branch-label{font-size:13px;font-weight:normal;stroke:none}
+.label-leader{fill:none;stroke:#777;stroke-width:1;stroke-linecap:round}
+.event-label-leader{}
+.branch-label-leader{}
 .event-symbol{fill:white;stroke:#111;stroke-width:2}
 .event-weir{fill:#fff;stroke:#111;stroke-width:2}
 .event-ford{fill:#fff;stroke:#111;stroke-width:2}
@@ -401,13 +492,15 @@ text{font-family:sans-serif;fill:#111;font-weight:normal;stroke:none}
     if main_flow:
         out.append(main_flow)
 
-    fallback_side = -1
     for branch in visible_branches:
-        sign = _side_sign(branch.side, fallback_side)
-        fallback_side *= -1
+        sign = branch_signs[branch.way_id]
         rendered_side = "left" if sign < 0 else "right"
-        branch_x = x + sign * 150
         junction_y = y(branch.junction_km)
+        side_stream_span = None
+        if branch.kind == "side_stream" and branch.rejoin_km is not None:
+            side_stream_span = abs(y(branch.rejoin_km) - junction_y)
+        branch_offset = 70 if side_stream_span is not None and side_stream_span < 48 else 150
+        branch_x = x + sign * branch_offset
         label_anchor = "end" if sign < 0 else "start"
         label_x = branch_x + sign * 12
         out.append(
@@ -418,13 +511,47 @@ text{font-family:sans-serif;fill:#111;font-weight:normal;stroke:none}
 
         if branch.kind == "side_stream" and branch.rejoin_km is not None:
             rejoin_y = y(branch.rejoin_km)
-            out.append(
-                f'<path id="branch-path-way-{branch.way_id}" class="branch branch-side-stream" '
-                f'd="M {x} {junction_y:.2f} L {branch_x} {junction_y:.2f} '
-                f'L {branch_x} {rejoin_y:.2f} L {x} {rejoin_y:.2f}"/>'
-            )
             middle_y = (junction_y + rejoin_y) / 2
-            label = _branch_label(branch, label_x, middle_y + 5, label_anchor, debug)
+            if side_stream_span < 48:
+                # A cubic curve reaches 75% of an equal pair of control-point
+                # offsets at its midpoint. Compensate so its visible outer edge
+                # lands exactly at branch_x without moving either attachment.
+                control_x = x + sign * (branch_offset / 0.75)
+                out.append(
+                    f'<path id="branch-path-way-{branch.way_id}" '
+                    f'class="branch branch-side-stream branch-side-stream-short" '
+                    f'd="M {x} {junction_y:.2f} C {control_x:.2f} {junction_y:.2f} '
+                    f'{control_x:.2f} {rejoin_y:.2f} {x} {rejoin_y:.2f}"/>'
+                )
+            else:
+                out.append(
+                    f'<path id="branch-path-way-{branch.way_id}" '
+                    f'class="branch branch-side-stream branch-side-stream-long" '
+                    f'd="M {x} {junction_y:.2f} L {branch_x} {junction_y:.2f} '
+                    f'L {branch_x} {rejoin_y:.2f} L {x} {rejoin_y:.2f}"/>'
+                )
+            base_label_y = middle_y + 5
+            rendered_label_y = label_positions.get(
+                ("branch", branch.way_id),
+                base_label_y,
+            )
+            leader = _label_leader(
+                f"branch-label-leader-way-{branch.way_id}",
+                branch_x,
+                middle_y,
+                label_x - sign * 4,
+                rendered_label_y - 5,
+                "branch-label-leader",
+            )
+            if leader:
+                out.append(leader)
+            label = _branch_label(
+                branch,
+                label_x,
+                rendered_label_y,
+                label_anchor,
+                debug,
+            )
         else:
             out.append(
                 f'<path id="branch-path-way-{branch.way_id}" '
@@ -443,7 +570,28 @@ text{font-family:sans-serif;fill:#111;font-weight:normal;stroke:none}
             )
             if indicator:
                 out.append(indicator)
-            label = _branch_label(branch, label_x, junction_y + 5, label_anchor, debug)
+            base_label_y = junction_y + 5
+            rendered_label_y = label_positions.get(
+                ("branch", branch.way_id),
+                base_label_y,
+            )
+            leader = _label_leader(
+                f"branch-label-leader-way-{branch.way_id}",
+                branch_x,
+                junction_y,
+                label_x - sign * 4,
+                rendered_label_y - 5,
+                "branch-label-leader",
+            )
+            if leader:
+                out.append(leader)
+            label = _branch_label(
+                branch,
+                label_x,
+                rendered_label_y,
+                label_anchor,
+                debug,
+            )
         if label:
             out.append(label)
         out.append("</g>")
@@ -458,9 +606,9 @@ text{font-family:sans-serif;fill:#111;font-weight:normal;stroke:none}
             text_y = yy + 26
             anchor = "middle"
         else:
-            sign = -1 if index % 2 == 0 else 1
+            sign = event_label_sides[event.node_id]
             text_x = x + sign * 24
-            text_y = yy + 5
+            text_y = label_positions.get(("event", event.node_id), yy + 5)
             anchor = "end" if sign < 0 else "start"
 
         out.append(
@@ -468,6 +616,18 @@ text{font-family:sans-serif;fill:#111;font-weight:normal;stroke:none}
             f'class="event event-object event-object-{event.kind}">'
         )
         out.append(_event_symbol(event, x, yy))
+
+        if not is_mouth:
+            leader = _label_leader(
+                f"event-label-leader-node-{event.node_id}",
+                x + sign * 10,
+                yy,
+                text_x - sign * 4,
+                text_y - 5,
+                "event-label-leader",
+            )
+            if leader:
+                out.append(leader)
 
         label = f"{event.km:.1f} km"
         if event.label:

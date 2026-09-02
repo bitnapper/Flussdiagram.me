@@ -10,7 +10,7 @@ Dieses Dokument ist die Übergabe für neue Arbeitskontexte. Es hält **beschlos
 4. Nur ausdrücklich beauftragte Änderungen umsetzen. Keine beiläufigen Refactorings oder „Verbesserungen“.
 5. Nach Änderungen die tatsächlich geänderten Stellen prüfen und klar sagen, was getestet wurde und was nicht.
 
-Code-Basis vor Anlage dieses Übergabedokuments: `main` bei Commit `c38148dd6789caeaff0f7fc2c858dbd59e405bff`.
+Aktueller Entwicklungszweig: `codex/two-color-chevron-pattern`, Pull Request [#1](https://github.com/bitnapper/osm-river-fahrplan/pull/1). Dieser Zweig enthält neben den Chevron- und Mündungsgewässerkorrekturen nun auch die graphweite Seitenarmerkennung und die erste Label-Kollisionsvermeidung. Vor einer Fortsetzung immer den tatsächlichen Stand dieses Zweigs beziehungsweise des daraus gemergten `main` abrufen.
 
 ---
 
@@ -155,15 +155,21 @@ Die Option betrifft derzeit ausdrücklich `tributary`; unbenannte Abflüsse sind
 
 ### Seitenarme
 
-Der aktuelle `side_stream` ist nur eine vereinfachte Darstellung: Ausleitung → paralleler Abschnitt → Wiedereinmündung.
+`side_stream` wird nicht mehr nur pro einzelnem Way bestimmt. `hydrology.py` baut aus allen abgerufenen Nicht-Hauptlauf-Wasserwegen einen ungerichteten Teilgraphen und betrachtet dessen zusammenhängende Komponenten:
 
-Das ist **nicht** das endgültige Modell. Insbesondere können real vorkommen:
+- genau zwei Hauptlaufkontakte: kürzester Gewässerpfad zwischen den Kontakten wird als ein Seitenarm modelliert;
+- ein Kontakt: bleibt in der bisherigen Einzel-Way-Klassifikation als Zu-/Abfluss;
+- mehr als zwei Kontakte: keine automatische Vereinfachung; Eintrag in `metadata.unresolved_side_stream_components`.
 
-1. echte Aufspaltung des Hauptflusses in gleichwertige Hauptarme;
-2. Seitenarm als Bestandteil derselben Wasserweg-Relation;
-3. eigenständiges Gewässer bzw. eigene Relation aus mehreren Ways, mit eigenen Wegpunkten oder weiteren Seitenarmen.
+Ein erkannter Seitenarm kann aus mehreren Ways bestehen. Eine ihn vollständig abdeckende Wasserweg-Relation liefert bevorzugt Name, `ref` und `waterway=*`; die Erkennung selbst ist topologisch. Im River-JSON stehen dafür `way_ids`, `relation_id`, `path_node_ids` und `path_length_km`.
 
-Diese tieferen Fälle vorerst nicht ohne konkreten Auftrag „lösen“. Siehe auch `SONDERFAELLE.md`.
+Darstellung:
+
+- mindestens 48 SVG-Einheiten vertikaler Abstand: eckiger paralleler Verlauf (`.branch-side-stream-long`);
+- weniger als 48 SVG-Einheiten: kompakte Bézier-Schleife (`.branch-side-stream-short`);
+- die beiden Anschlusskoordinaten bleiben in beiden Fällen exakt auf ihren Flusskilometern.
+
+Noch nicht gelöst sind gleichwertige Hauptarme, Teilgraphen mit mehr als zwei Hauptlaufkontakten, mehrere alternative Pfade innerhalb derselben Komponente sowie Zuflüsse/Ereignisse innerhalb eines Seitenarms. Siehe auch `SONDERFAELLE.md`.
 
 ### Mündung
 
@@ -218,6 +224,11 @@ Die frühere generische Beschriftung **„Verzweigung“** aufgrund von Graphgra
 - normales Schriftgewicht;
 - Text darf keinen `stroke` von Symbolklassen erben;
 - Objektgruppen und eigentliche Symbolklassen müssen deshalb getrennt bleiben.
+- Ereignis- und Astlabels werden je Darstellungsseite gemeinsam sortiert und auf mindestens 18 SVG-Einheiten Abstand verteilt;
+- das Ereignissymbol beziehungsweise der Anschluss bleibt am metrisch korrekten `y(km)`;
+- verschobene Labels erhalten eine Führungslinie mit `.label-leader`;
+- Ereignissymbole selbst werden nicht verschoben und können bei fast identischen Kilometern weiterhin überlappen;
+- echte Textbreiten werden noch nicht gemessen.
 
 ### Legende
 
@@ -275,6 +286,13 @@ Das neutrale Modell enthält derzeit im Wesentlichen:
 - optionales `mouth_receiver`
 - Metadaten
 
+`RiverBranch` besitzt weiterhin `way_id` als stabile repräsentative ID für vorhandene SVG-IDs. Zusätzlich enthält es:
+
+- `way_ids`: alle Ways des tatsächlich verwendeten Pfads;
+- `relation_id`: die passendste vollständig abdeckende Wasserweg-Relation, falls vorhanden;
+- `path_node_ids`: Node-Folge des erkannten Pfads;
+- `path_length_km`: Länge dieses Pfads, soweit graphweit ermittelt.
+
 ### MouthReceiver
 
 Aktuell gespeichert werden:
@@ -303,6 +321,8 @@ crossings.overpass
 ```
 
 `connected_waterways.overpass` holt derzeit neben verbundenen `waterway`-Ways auch berührende Wasserflächen, `water=*`, `natural=water`, `natural=coastline` und zugehörige Wasserrelationen, damit ein Mündungsgewässer als Fluss oder Fläche erkannt werden kann.
+
+Für mehrteilige lineare Gewässer werden zwei begrenzte Way-Nachbarschaftsstufen ab den direkt am Hauptlauf liegenden Waterways geladen. Zusätzlich werden Wasserweg-Relationen gesucht, die einen der so gefundenen Ways enthalten; alle Way-Mitglieder dieser Relationen werden vollständig mit Nodes ausgegeben. Die Begrenzung ist absichtlich: Eine unbeschränkte topologische Rekursion könnte vom Hauptlauf aus ein sehr großes zusammenhängendes Gewässernetz laden.
 
 `crossings.overpass` bzw. die vollständige Behandlung geometrischer Kreuzungen ist noch Zukunftsarbeit.
 
@@ -336,8 +356,11 @@ Ein aufnehmender Fluss kann an der Mündung in mehrere Ways aufgeteilt sein. Nam
 
 - `main_path` ist aktuell eine einzelne Node-Liste;
 - echte gleichwertige Hauptarm-Aufspaltungen brauchen später eher einen DAG/Korridor als einen einzelnen Pfad;
-- Seitenarme werden derzeit pro angeschlossenem Way vereinfacht modelliert;
-- verschachtelte Seitenarme und mehrteilige Seitenarm-Relationen fehlen.
+- Seitenarme mit genau zwei Hauptlaufkontakten werden als mehrteiliger Teilgraph erkannt;
+- bei mehreren möglichen Routen durch dieselbe Komponente wird derzeit nur der nach `length_m` kürzeste Pfad verwendet;
+- Komponenten mit mehr als zwei Hauptlaufkontakten werden nur in `metadata.unresolved_side_stream_components` protokolliert und nicht gerendert;
+- verschachtelte Seitenarme, Ereignisse auf Seitenarmen und deren eigene Zuflüsse fehlen;
+- lange unrelationierte Way-Ketten außerhalb der zwei abgefragten Nachbarschaftsstufen können unvollständig bleiben.
 
 ### Zuflüsse über mehrere Ways
 
@@ -361,7 +384,15 @@ Hierfür ist später geometrische Schnitt-/Projektionslogik nötig, ohne daraus 
 
 ### Label-Kollisionen
 
-Es gibt noch keine allgemeine Kollisionsvermeidung. Lange Namen oder viele nahe Ereignisse können sich überlagern.
+Eine erste vertikale Kollisionsvermeidung für einzeilige Ereignis- und Astlabels ist implementiert. Sie arbeitet getrennt für die linke und rechte Seite, hält mindestens 18 SVG-Einheiten Abstand und zeichnet bei Verschiebungen Führungslinien. Sie berücksichtigt noch keine gemessenen Textrechtecke, Debug-Texte über den verfügbaren horizontalen Rand oder überlappende Ereignissymbole.
+
+### Teststand des aktuellen Entwicklungszweigs
+
+- `uv run pytest -q`: 16 Tests bestanden;
+- neue Fixture `tests/fixtures/multiway_side_stream.json`: drei Ways plus eigene Wasserweg-Relation werden als ein Seitenarm erkannt;
+- synthetisches SVG für sehr kurze Seitenarme visuell mit Inkscape geprüft;
+- synthetisches SVG mit zwölf eng benachbarten Ereignissen visuell geprüft: Labels werden verteilt, Anker bleiben unverändert;
+- echte Oder-Ausgabe mit frischem Overpass-Datensatz nach dieser Erweiterung noch nicht abgenommen.
 
 ### Dynamische Legende
 

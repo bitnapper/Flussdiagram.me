@@ -8,8 +8,24 @@ way(r.river_relations)->.relation_member_ways;
 ( way.direct_main_ways; way.relation_member_ways; )->.main_ways;
 node(w.main_ways)->.main_nodes;
 way(bn.main_nodes)->.touching_ways;
+way.touching_ways["waterway"]->.touching_waterways;
+node(w.touching_waterways)->.waterway_nodes_1;
+way(bn.waterway_nodes_1)["waterway"]->.neighbor_waterways_1;
+node(w.neighbor_waterways_1)->.waterway_nodes_2;
+way(bn.waterway_nodes_2)["waterway"]->.neighbor_waterways_2;
 (
-  way.touching_ways["waterway"];
+  way.touching_waterways;
+  way.neighbor_waterways_1;
+  way.neighbor_waterways_2;
+)->.connected_waterways;
+(
+  rel(bw.connected_waterways)["type"="waterway"];
+  rel(bw.connected_waterways)["waterway"];
+)->.waterway_relations;
+way(r.waterway_relations)->.relation_member_waterways;
+(
+  way.connected_waterways;
+  way.relation_member_waterways;
   way.touching_ways["natural"="water"];
   way.touching_ways["water"];
   way.touching_ways["natural"="coastline"];
@@ -20,6 +36,7 @@ way(bn.main_nodes)->.touching_ways;
 )->.water_relations;
 (
   .connected;
+  .waterway_relations;
   .water_relations;
 );
 (._;>;);

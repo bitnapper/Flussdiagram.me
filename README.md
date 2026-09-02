@@ -82,6 +82,16 @@ Der Debug-Modus verändert weder Klassifikation noch Geometrie. Er ergänzt auss
 
 Der Hauptlauf wird als senkrechte Linie dargestellt; die Mündung liegt bei `0 km`, die Flusskilometer steigen flussaufwärts. Die Überschrift steht standardmäßig mittig über Quelle und Hauptachse. Ein zusätzlicher Untertitel wird bewusst nicht ausgegeben.
 
+### Vertikale Kilometerskalierung
+
+Punktereignisse und Anschlüsse werden linear nach ihrer Entfernung entlang des Hauptlaufgraphen positioniert. Für die interne SVG-Koordinate gilt:
+
+```text
+y(km) = oberer Rand + Diagrammhöhe × (1 - km / Hauptlauflänge)
+```
+
+Die Mündung liegt damit am unteren Ende der Hauptachse und die Quelle am oberen Ende. Die Diagrammhöhe beträgt mindestens 900 SVG-Einheiten und wächst mit der Gesamtzahl der Ereignisse und Nebenäste. Deshalb ist die Skala innerhalb eines SVG linear, zwischen verschiedenen erzeugten SVGs aber nicht konstant. Horizontale Astlängen sind rein schematisch und besitzen keinen geografischen Maßstab.
+
 ### Fließrichtung
 
 Die Fließrichtung wird nicht textuell an jedem Gewässerast angegeben, sondern durch ein durchgehendes zweifarbiges Chevronmuster über die volle Breite der Gewässerlinie. Eine zusätzliche Randlinie wird nicht gezeichnet.
@@ -121,7 +131,7 @@ Zu- und Abfluss werden weiterhin bewusst aus der Richtung des OSM-Ways abgeleite
 
 - endet der Way am Hauptlauf, wird er als **Zufluss** interpretiert;
 - beginnt der Way am Hauptlauf, wird er als **Abfluss** interpretiert;
-- berührt ein Way den Hauptlauf an mindestens zwei Stellen, wird er als **Seitenarm** zwischen dem ersten und letzten Hauptlaufkontakt dargestellt.
+- verbindet ein zusammenhängender Nicht-Hauptlauf-Teilgraph genau zwei Stellen des Hauptlaufs, wird er als **Seitenarm** dargestellt.
 
 Diese Auswertung ist absichtlich nicht „fehlertolerant“ im Sinne einer automatischen Plausibilitätskorrektur. Ist ein Gewässer in OSM entgegen seiner tatsächlichen Fließrichtung gemappt, soll sich dieser Datenfehler auch im erzeugten Fahrplan zeigen. Die Darstellung kann damit zugleich zur Qualitätskontrolle der OSM-Daten dienen.
 
@@ -129,15 +139,15 @@ Ein Anschluss mitten in einem einzelnen Way ist derzeit nicht eindeutig. In dies
 
 ### Seitenarme
 
-Seitenarme werden vorerst schematisch als Ausleitung, paralleler Verlauf und Wiedereinmündung gezeichnet. Haben sie keinen eigenen Namen oder tragen lediglich denselben Namen wie der Hauptfluss, erscheint kein zusätzliches Flusslabel; die Geometrie selbst genügt dann als Kennzeichnung.
+Seitenarme werden als zusammenhängende Gewässer-Teilgraphen außerhalb der Hauptlauf-Ways erkannt. Berührt eine solche Komponente den Hauptlauf an genau zwei Nodes, wird der kürzeste Gewässerpfad zwischen diesen Anschlüssen als ein Seitenarm modelliert. Er darf aus beliebig vielen der tatsächlich abgerufenen Ways bestehen. Eine passende `type=waterway`-Relation wird ergänzend für Name, `ref`, Gewässerart und Debug-Verknüpfung verwendet; die topologische Erkennung hängt aber nicht von einer Relation ab.
 
-Die OSM-Modellierung von Seitenarmen ist wesentlich komplexer als diese erste Darstellung. Insbesondere sind für spätere Ausbaustufen mindestens folgende Fälle zu unterscheiden:
+`connected_waterways.overpass` verfolgt verbundene Ways derzeit zwei Stufen über den unmittelbaren Hauptlaufkontakt hinaus. Wenn ein berührender Way Mitglied einer Wasserweg-Relation ist, werden außerdem alle Way-Mitglieder dieser Relation geladen. Das deckt kurze unrelationierte Way-Ketten und beliebig lange vollständig erfasste Relationen ab, ohne unbeschränkt das gesamte verbundene Gewässernetz abzurufen.
 
-- ein Fluss teilt sich tatsächlich in zwei gleichwertige Arme; dann müsste auch der schematische Hauptlauf selbst aufgesplittet werden;
-- ein sauber als Seitenarm erfasster Verlauf ist Bestandteil derselben Wasserweg-Relation;
-- ein abzweigendes Gewässer ist ein eigenständiges Gewässer, idealerweise mit eigener Relation, kann aus mehreren Ways bestehen und selbst weitere Seitenarme oder Wegpunkte besitzen.
+Lange Seitenarme werden schematisch als Ausleitung, paralleler Verlauf und Wiedereinmündung gezeichnet. Liegen ihre beiden Hauptlaufanschlüsse im fertigen SVG weniger als 48 Einheiten auseinander, wird stattdessen eine kompakte Bézier-Schleife verwendet. Beide Anschlusspositionen bleiben dabei exakt auf ihren Flusskilometern. Die Klassen `.branch-side-stream-short` und `.branch-side-stream-long` erlauben getrennte CSS-Anpassungen.
 
-Diese Fälle werden derzeit noch nicht vollständig als eigener Teilgraph modelliert. Die aktuelle vereinfachte Behandlung soll deshalb nicht als endgültiges hydrologisches Modell verstanden werden.
+Haben Seitenarme keinen eigenen Namen oder tragen lediglich denselben Namen wie der Hauptfluss, erscheint kein zusätzliches Flusslabel. Mehrteilige Arme enthalten im River-JSON zusätzlich `way_ids`, `relation_id`, `path_node_ids` und `path_length_km`. Im Debug-Modus werden alle beteiligten Ways, eine erkannte Relation und beide Anschluss-Nodes einzeln verlinkt.
+
+Komponenten mit mehr als zwei Hauptlaufkontakten werden bewusst nicht zu einem einzigen Seitenarm vereinfacht. Sie erscheinen derzeit unter `metadata.unresolved_side_stream_components` im River-JSON und benötigen später ein Modell für verzweigte beziehungsweise gleichwertige Hauptarme. Ebenso werden Zuflüsse, die in einen Seitenarm münden, noch nicht als eigenes untergeordnetes System gerendert.
 
 ### Wegpunkte und Ereignisse
 
@@ -147,7 +157,9 @@ Quelle und Mündung werden als eigene Endpunktsymbole dargestellt. Im Tooltip he
 
 Bei einem See, Teich, Stausee, einer sonstigen Gewässerfläche oder dem Meer wird stattdessen eine richtungslose Gewässerfläche dargestellt. Die Anschluss-Abfrage berücksichtigt dafür auch `natural=water`, `water=*`, Wasser-Multipolygone und `natural=coastline`, soweit sie über die am Hauptlauf berührten OSM-Ways erreichbar sind.
 
-Alle sichtbaren Beschriftungen werden in einer einzigen Textzeile ausgegeben, um vertikale Überlagerungen durch mehrzeilige Labels zu vermeiden.
+Alle sichtbaren Beschriftungen werden in einer einzigen Textzeile ausgegeben. Ereignis- und Astlabels werden auf jeder Seite der Hauptachse gemeinsam nach ihrer gewünschten Kilometerposition sortiert und bei Bedarf auf mindestens 18 SVG-Einheiten Abstand verteilt. Das zugehörige Symbol beziehungsweise der Gewässeranschluss bleibt an der metrisch korrekten Position; bei einer Verschiebung verbindet eine Führungslinie (`.label-leader`) Label und Anker.
+
+Die Kollisionsvermeidung misst derzeit keine tatsächlichen Textbreiten und verschiebt keine Ereignissymbole. Mehrere nahezu punktgleiche Symbole können sich deshalb weiterhin überdecken, während ihre Labels lesbar bleiben.
 
 Die frühere pauschale Beschriftung „Verzweigung“ allein aufgrund eines Graphgrades > 2 wurde entfernt, weil daraus keine verlässliche hydrologische Bedeutung folgt.
 
@@ -157,13 +169,14 @@ Die SVG-Ausgabe ist so strukturiert, dass Darstellungselemente möglichst geziel
 
 - `#main-stem`, `.river`, `.main-stem`
 - `#flow-main-stem`, `.flow-indicator`, `.flow-indicator-main-stem`
-- `#branch-way-<OSM-ID>`, `.branch-object`, `.branch-tributary`, `.branch-distributary`, `.branch-side-stream`
+- `#branch-way-<OSM-ID>`, `.branch-object`, `.branch-tributary`, `.branch-distributary`, `.branch-side-stream`, `.branch-side-stream-short`, `.branch-side-stream-long`
 - `#flow-branch-way-<OSM-ID>`, `.flow-indicator-tributary`, `.flow-indicator-distributary`
 - `#event-node-<OSM-ID>`, `.event-object`, `.event-object-weir`, `.event-object-ford`; die eigentlichen Symbole tragen zusätzlich `.event-weir`, `.event-ford`, `.event-mouth`, `.event-source` usw.
 - `#mouth-receiver-…`, `.mouth-receiver`, `.mouth-receiver-line`, `.receiver-area`, `.receiver-bank-left`, `.receiver-bank-right`
 - `#flow-mouth-receiver`, `.flow-indicator-mouth-receiver`
 - `#legend`, `.legend-text`, `.legend-title`
 - `.debug`, `.debug-link`, `.debug-way-id`, `.debug-node-id`
+- `.label-leader`, `.event-label-leader`, `.branch-label-leader`
 
 Die Trennung zwischen Objektgruppen und Symbolklassen ist bewusst: CSS-Eigenschaften wie `stroke` und `stroke-width` der Symbole dürfen nicht auf Textbeschriftungen vererbt werden.
 
@@ -199,6 +212,6 @@ Die Tests arbeiten mit lokalen Fixtures und benötigen kein Netzwerk.
 
 ## Aktuelle Grenzen
 
-Die Bestimmung von Mündung und Hauptlauf ist derzeit heuristisch. Direkt angeschlossene Gewässer erster Ordnung werden berücksichtigt. Komplexe Deltas, echte Aufspaltungen des Hauptlaufs, verschachtelte bzw. mehrteilige Seitenarm-Teilgraphen und geometrische Kreuzungen ohne gemeinsamen OSM-Node sind weitere Ausbauschritte.
+Die Bestimmung von Mündung und Hauptlauf ist derzeit heuristisch. Mehrteilige Seitenarme mit genau zwei Hauptlaufkontakten werden unterstützt, soweit ihre Ways durch die begrenzte Nachbarschaftsabfrage oder eine Wasserweg-Relation im Datensatz enthalten sind. Komplexe Deltas, Komponenten mit mehr als zwei Hauptlaufkontakten, hierarchische Nebengewässersysteme und geometrische Kreuzungen ohne gemeinsamen OSM-Node sind weitere Ausbauschritte.
 
 Für später ist außerdem Internationalisierung vorgesehen: Zahlenformat und Dezimaltrennzeichen sollen über eine Locale gesteuert werden können, und bei mehrsprachigen OSM-Namen soll eine gewünschte Sprachvariante (`name:de`, `name:en` usw.) auswählbar sein. Das ist derzeit noch nicht implementiert.
