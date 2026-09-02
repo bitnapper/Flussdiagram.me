@@ -124,7 +124,7 @@ def test_process_outputs(tmp_path):
     assert '.river{stroke-width:10}' in svg
     assert '.branch{stroke-width:5;' in svg
     assert '.mouth-receiver-line{stroke-width:8}' in svg
-    assert '.flow-chevron-band{fill:none;stroke:#8fd0ee;stroke-dasharray:12 12;' in svg
+    assert '.flow-chevron-band{fill:none;stroke:#8fd0ee;stroke-dasharray:4 16;' in svg
     assert 'id="flow-main-stem"' in svg
     assert 'class="flow-chevron-band flow-chevron-band-left"' in svg
     assert 'class="flow-chevron-band flow-chevron-band-right"' in svg
