@@ -21,6 +21,6 @@ way(bn.main_nodes)->.touching_ways;
 (
   .connected;
   .water_relations;
-  >;
 );
+(._;>;);
 out body;

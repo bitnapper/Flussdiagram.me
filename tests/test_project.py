@@ -13,11 +13,20 @@ from riverfahrplan.svg_renderer import _branch_is_visible
 
 
 FIXTURE = Path(__file__).parent / "fixtures" / "simple_river.json"
+QUERY_DIR = Path(__file__).parents[1] / "queries"
 
 
 def test_query_template(tmp_path):
     (tmp_path / "q.overpass").write_text("{{WIKIDATA_ID}}", encoding="utf-8")
     assert QueryLoader(tmp_path).render("q.overpass", WIKIDATA_ID="Q445057") == "Q445057"
+
+
+def test_connected_waterways_expands_collected_objects():
+    query = QueryLoader(QUERY_DIR).render(
+        "connected_waterways.overpass",
+        WIKIDATA_ID="Q445057",
+    )
+    assert "  .water_relations;\n);\n(._;>;);\nout body;" in query
 
 
 def test_cache_roundtrip(tmp_path):
