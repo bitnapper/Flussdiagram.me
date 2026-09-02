@@ -118,17 +118,24 @@ def test_process_outputs(tmp_path):
     assert "Testarm" in svg
     assert "Quelle / oberes Ende" not in svg
 
-    # Base line widths remain unchanged; direction is an overlay of narrow white
-    # chevrons rather than a wider replacement stroke.
-    assert '.river{stroke:#1769aa;stroke-width:10;' in svg
-    assert '.branch{stroke:#1769aa;stroke-width:5;' in svg
-    assert '.mouth-receiver-line{stroke:#1769aa;stroke-width:8;' in svg
+    # The second color is clipped to the full waterway width. Its dash lengths
+    # and both colors are editable in CSS, without a separate border stroke.
+    assert '.river,.branch,.mouth-receiver-line{stroke:#1769aa;' in svg
+    assert '.river{stroke-width:10}' in svg
+    assert '.branch{stroke-width:5;' in svg
+    assert '.mouth-receiver-line{stroke-width:8}' in svg
+    assert '.flow-chevron-band{fill:none;stroke:#8fd0ee;stroke-dasharray:12 12;' in svg
     assert 'id="flow-main-stem"' in svg
-    assert 'href="#flow-chevron-down"' in svg
+    assert 'class="flow-chevron-band flow-chevron-band-left"' in svg
+    assert 'class="flow-chevron-band flow-chevron-band-right"' in svg
+    assert 'flow-chevron-shape' not in svg
+    assert 'flow-chevron-down' not in svg
     assert 'id="flow-branch-way-200"' in svg
     # Testbach is a left-side tributary, therefore it flows right toward the stem.
     assert 'id="flow-branch-way-200" class="flow-indicator flow-indicator-horizontal flow-right' in svg
     assert 'id="flow-mouth-receiver" class="flow-indicator flow-indicator-horizontal flow-right' in svg
+    assert 'class="flow-chevron-band flow-chevron-band-top"' in svg
+    assert 'class="flow-chevron-band flow-chevron-band-bottom"' in svg
     assert '.flow-indicator-main-stem{display:none}' in svg
 
     # Event group classes must not reuse symbol classes, otherwise SVG stroke
