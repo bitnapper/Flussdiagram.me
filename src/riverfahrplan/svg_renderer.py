@@ -98,17 +98,28 @@ def _branch_label(branch, x, yy, anchor, debug):
         if branch.relation_id is not None:
             parts.append('<tspan class="debug">; </tspan>')
             parts.append(_debug_object_link("relation", branch.relation_id))
-        parts.append('<tspan class="debug">; </tspan>')
-        parts.append(_debug_object_link("node", branch.junction_node_id))
-        if branch.rejoin_node_id is not None:
-            parts.append('<tspan class="debug">; </tspan>')
-            parts.append(
-                _debug_object_link(
-                    "node",
-                    branch.rejoin_node_id,
-                    f"OSM node {branch.rejoin_node_id} rejoin",
+        if branch.connections:
+            for connection in branch.connections:
+                parts.append('<tspan class="debug">; </tspan>')
+                parts.append(
+                    _debug_object_link(
+                        "node",
+                        connection["node_id"],
+                        f'OSM node {connection["node_id"]} {connection["role"]}',
+                    )
                 )
-            )
+        else:
+            parts.append('<tspan class="debug">; </tspan>')
+            parts.append(_debug_object_link("node", branch.junction_node_id))
+            if branch.rejoin_node_id is not None:
+                parts.append('<tspan class="debug">; </tspan>')
+                parts.append(
+                    _debug_object_link(
+                        "node",
+                        branch.rejoin_node_id,
+                        f"OSM node {branch.rejoin_node_id} rejoin",
+                    )
+                )
         parts.append('<tspan class="debug">]</tspan>')
         tags = []
         if branch.waterway_type:
@@ -442,6 +453,7 @@ text{font-family:sans-serif;fill:#111;font-weight:normal;stroke:none}
 .branch{stroke-width:5;stroke-linejoin:round}
 .branch-side-stream{}
 .branch-side-stream-short{}
+.branch-side-network{}
 .flow-indicator{pointer-events:none}
 .flow-indicator-main-stem{}
 .flow-indicator-tributary{}
@@ -496,9 +508,14 @@ text{font-family:sans-serif;fill:#111;font-weight:normal;stroke:none}
         sign = branch_signs[branch.way_id]
         rendered_side = "left" if sign < 0 else "right"
         junction_y = y(branch.junction_km)
+        side_connections = branch.connections or []
+        connection_ys = [y(connection["km"]) for connection in side_connections]
         side_stream_span = None
         if branch.kind == "side_stream" and branch.rejoin_km is not None:
-            side_stream_span = abs(y(branch.rejoin_km) - junction_y)
+            if connection_ys:
+                side_stream_span = max(connection_ys) - min(connection_ys)
+            else:
+                side_stream_span = abs(y(branch.rejoin_km) - junction_y)
         branch_offset = 70 if side_stream_span is not None and side_stream_span < 48 else 150
         branch_x = x + sign * branch_offset
         label_anchor = "end" if sign < 0 else "start"
@@ -511,8 +528,9 @@ text{font-family:sans-serif;fill:#111;font-weight:normal;stroke:none}
 
         if branch.kind == "side_stream" and branch.rejoin_km is not None:
             rejoin_y = y(branch.rejoin_km)
-            middle_y = (junction_y + rejoin_y) / 2
-            if side_stream_span < 48:
+            all_connection_ys = connection_ys or [junction_y, rejoin_y]
+            middle_y = (min(all_connection_ys) + max(all_connection_ys)) / 2
+            if side_stream_span < 48 and len(all_connection_ys) == 2:
                 # A cubic curve reaches 75% of an equal pair of control-point
                 # offsets at its midpoint. Compensate so its visible outer edge
                 # lands exactly at branch_x without moving either attachment.
@@ -524,11 +542,18 @@ text{font-family:sans-serif;fill:#111;font-weight:normal;stroke:none}
                     f'{control_x:.2f} {rejoin_y:.2f} {x} {rejoin_y:.2f}"/>'
                 )
             else:
+                path_parts = [
+                    f"M {x} {connection_y:.2f} L {branch_x} {connection_y:.2f}"
+                    for connection_y in all_connection_ys
+                ]
+                path_parts.append(
+                    f"M {branch_x} {min(all_connection_ys):.2f} "
+                    f"L {branch_x} {max(all_connection_ys):.2f}"
+                )
                 out.append(
                     f'<path id="branch-path-way-{branch.way_id}" '
-                    f'class="branch branch-side-stream branch-side-stream-long" '
-                    f'd="M {x} {junction_y:.2f} L {branch_x} {junction_y:.2f} '
-                    f'L {branch_x} {rejoin_y:.2f} L {x} {rejoin_y:.2f}"/>'
+                    f'class="branch branch-side-stream branch-side-stream-long '
+                    f'branch-side-network" d="{" ".join(path_parts)}"/>'
                 )
             base_label_y = middle_y + 5
             rendered_label_y = label_positions.get(

@@ -235,13 +235,8 @@ def _find_mouth_receiver(dataset, result, path):
 
 
 def _non_main_waterway_graph(dataset, result):
-    """Return all fetched waterway edges except Ways belonging to the main river.
-
-    This graph deliberately keeps the main-stem nodes as possible attachment
-    points. Removing only the main Ways lets a component connect two separate
-    places on the main stem and therefore represent a multi-Way side stream.
-    """
-    graph = nx.Graph()
+    """Return fetched non-main waterways in their mapped OSM flow direction."""
+    graph = nx.DiGraph()
     for way in dataset.ways.values():
         if way.osm_id in result.main_way_ids or "waterway" not in way.tags:
             continue
@@ -265,9 +260,14 @@ def _non_main_waterway_graph(dataset, result):
     return graph
 
 
-def _relation_for_branch(dataset, way_ids):
-    """Find the most specific fetched waterway relation covering a branch."""
+def _relation_for_outlet_ways(dataset, way_ids):
+    """Find the best waterway relation containing a side network's outlets."""
     candidates = []
+    way_wikidata = {
+        dataset.ways[way_id].tags.get("wikidata")
+        for way_id in way_ids
+        if way_id in dataset.ways and dataset.ways[way_id].tags.get("wikidata")
+    }
     for relation in dataset.relations.values():
         if relation.tags.get("type") != "waterway" and "waterway" not in relation.tags:
             continue
@@ -276,11 +276,13 @@ def _relation_for_branch(dataset, way_ids):
             for member in relation.members
             if member.get("type") == "way" and member.get("ref") is not None
         }
-        if not way_ids.issubset(member_ids):
+        overlap = way_ids.intersection(member_ids)
+        if not overlap:
             continue
         candidates.append(
             (
-                len(member_ids - way_ids),
+                0 if relation.tags.get("wikidata") in way_wikidata else 1,
+                -len(overlap),
                 0 if relation.tags.get("name") else 1,
                 relation.osm_id,
                 relation,
@@ -288,8 +290,8 @@ def _relation_for_branch(dataset, way_ids):
         )
     if not candidates:
         return None
-    candidates.sort(key=lambda item: item[:3])
-    return candidates[0][3]
+    candidates.sort(key=lambda item: item[:4])
+    return candidates[0][4]
 
 
 def _path_way_ids(graph, node_ids):
@@ -303,57 +305,135 @@ def _path_length_m(graph, node_ids):
     return sum(graph[a][b]["length_m"] for a, b in zip(node_ids, node_ids[1:]))
 
 
-def _multiway_side_streams(dataset, result, path, distances, river_name):
-    """Build one side stream for each non-main component with two attachments.
+def _directed_side_paths(graph, main_nodes):
+    """Return downstream paths from main-river outlets to later main inlets."""
+    interior_nodes = set(graph).difference(main_nodes)
+    interior = graph.subgraph(interior_nodes)
+    outlets = []
+    inlets = []
+    direct_paths = []
 
-    Components with more than two main-stem contacts are left unresolved: they
-    may be braided networks or several interacting side streams and must not be
-    silently flattened into one schematic branch.
+    for a, b in graph.edges:
+        if a in main_nodes and b in main_nodes:
+            direct_paths.append([a, b])
+        elif a in main_nodes:
+            outlets.append((a, b))
+        elif b in main_nodes:
+            inlets.append((a, b))
+
+    candidates = []
+    for node_ids in direct_paths:
+        candidates.append(
+            {
+                "nodes": node_ids,
+                "outlet": node_ids[0],
+                "inlet": node_ids[-1],
+                "length_m": _path_length_m(graph, node_ids),
+            }
+        )
+    for outlet, first_inner in outlets:
+        for last_inner, inlet in inlets:
+            try:
+                if first_inner == last_inner:
+                    middle = [first_inner]
+                else:
+                    middle = nx.shortest_path(
+                        interior,
+                        first_inner,
+                        last_inner,
+                        weight="length_m",
+                    )
+            except (nx.NetworkXNoPath, nx.NodeNotFound):
+                continue
+            node_ids = [outlet, *middle, inlet]
+            candidates.append(
+                {
+                    "nodes": node_ids,
+                    "outlet": outlet,
+                    "inlet": inlet,
+                    "length_m": _path_length_m(graph, node_ids),
+                }
+            )
+
+    shortest_by_ports = {}
+    for candidate in candidates:
+        ports = (candidate["outlet"], candidate["inlet"])
+        previous = shortest_by_ports.get(ports)
+        if previous is None or candidate["length_m"] < previous["length_m"]:
+            shortest_by_ports[ports] = candidate
+    return list(shortest_by_ports.values())
+
+
+def _group_overlapping_paths(candidates):
+    """Group branches of the same directed side network by shared nodes."""
+    groups = []
+    for candidate in candidates:
+        candidate_nodes = set(candidate["nodes"])
+        matches = [
+            index
+            for index, group in enumerate(groups)
+            if candidate_nodes.intersection(group["nodes"])
+        ]
+        if not matches:
+            groups.append({"paths": [candidate], "nodes": candidate_nodes})
+            continue
+        target = matches[0]
+        groups[target]["paths"].append(candidate)
+        groups[target]["nodes"].update(candidate_nodes)
+        for index in reversed(matches[1:]):
+            groups[target]["paths"].extend(groups[index]["paths"])
+            groups[target]["nodes"].update(groups[index]["nodes"])
+            del groups[index]
+    return groups
+
+
+def _multiway_side_streams(dataset, result, path, distances, river_name):
+    """Build directed side networks from main-river outlets to main inlets.
+
+    Purely undirected connections are deliberately ignored. A tributary such
+    as the Sieber may be topologically connected to an upstream ditch system,
+    but it is not a side stream unless the mapped Way directions form one
+    continuous downstream route from and back to the main river.
     """
     graph = _non_main_waterway_graph(dataset, result)
     main_nodes = set(path)
     main_index = {node: index for index, node in enumerate(path)}
     branches = []
     consumed_way_ids = set()
-    unresolved = []
+    candidates = _directed_side_paths(graph, main_nodes)
 
-    for component_nodes in nx.connected_components(graph):
-        attachments = sorted(
-            main_nodes.intersection(component_nodes),
-            key=main_index.get,
-        )
-        if len(attachments) > 2:
-            component_way_ids = {
-                way_id
-                for a, b in graph.subgraph(component_nodes).edges
-                for way_id in graph[a][b]["way_ids"]
-            }
-            consumed_way_ids.update(component_way_ids)
-            unresolved.append(
-                {
-                    "attachment_node_ids": attachments,
-                    "way_ids": sorted(component_way_ids),
-                }
-            )
-            continue
-        if len(attachments) != 2:
-            continue
-
-        junction, rejoin = attachments
-        node_ids = nx.shortest_path(
-            graph,
-            junction,
-            rejoin,
-            weight="length_m",
-        )
-        way_ids = _path_way_ids(graph, node_ids)
+    for group in _group_overlapping_paths(candidates):
+        paths = group["paths"]
+        way_ids = set()
+        for candidate in paths:
+            way_ids.update(_path_way_ids(graph, candidate["nodes"]))
         consumed_way_ids.update(way_ids)
-        relation = _relation_for_branch(dataset, way_ids)
+        outlet_way_ids = set()
+        for candidate in paths:
+            nodes = candidate["nodes"]
+            outlet_way_ids.update(graph[nodes[0]][nodes[1]]["way_ids"])
+        relation = _relation_for_outlet_ways(dataset, outlet_way_ids)
+
+        outlet_identity = any(
+            dataset.ways[way_id].tags.get("wikidata")
+            or dataset.ways[way_id].tags.get("name")
+            for way_id in outlet_way_ids
+        )
+        if relation is None and not outlet_identity and len(way_ids) > 1:
+            # Do not turn an arbitrary directed route through a large fetched
+            # network into one anonymous side channel. The individual main
+            # contacts remain available to the normal tributary/distributary
+            # classification below.
+            continue
 
         ordered_ways = [dataset.ways[way_id] for way_id in sorted(way_ids)]
         relation_name = relation.tags.get("name") if relation else None
         way_name = next(
-            (way.tags.get("name") for way in ordered_ways if way.tags.get("name")),
+            (
+                dataset.ways[way_id].tags.get("name")
+                for way_id in sorted(outlet_way_ids)
+                if dataset.ways[way_id].tags.get("name")
+            ),
             None,
         )
         raw_name = relation_name or way_name
@@ -369,26 +449,53 @@ def _multiway_side_streams(dataset, result, path, distances, river_name):
             None,
         )
 
+        connections = []
+        for role in ("outlet", "inlet"):
+            for node_id in sorted(
+                {candidate[role] for candidate in paths},
+                key=main_index.get,
+            ):
+                connections.append(
+                    {
+                        "node_id": node_id,
+                        "km": distances[node_id] / 1000,
+                        "role": role,
+                    }
+                )
+        connections.sort(key=lambda item: (item["km"], item["role"]))
+        junction = connections[0]["node_id"]
+        rejoin = connections[-1]["node_id"]
+        representative_path = max(paths, key=lambda item: item["length_m"])
+        side_path = next(
+            (
+                candidate["nodes"]
+                for candidate in paths
+                if junction in candidate["nodes"]
+            ),
+            representative_path["nodes"],
+        )
+
         branches.append(
             RiverBranch(
-                way_id=min(way_ids),
+                way_id=min(outlet_way_ids or way_ids),
                 way_ids=sorted(way_ids),
                 relation_id=relation.osm_id if relation else None,
                 kind="side_stream",
                 label=label,
                 junction_node_id=junction,
                 junction_km=distances[junction] / 1000,
-                side=_branch_side(dataset, path, junction, node_ids, main_nodes),
+                side=_branch_side(dataset, path, junction, side_path, main_nodes),
                 rejoin_node_id=rejoin,
                 rejoin_km=distances[rejoin] / 1000,
                 waterway_type=waterway_type,
                 ref=ref,
-                path_node_ids=node_ids,
-                path_length_km=_path_length_m(graph, node_ids) / 1000,
+                path_node_ids=representative_path["nodes"],
+                path_length_km=representative_path["length_m"] / 1000,
+                connections=connections,
             )
         )
 
-    return branches, consumed_way_ids, unresolved
+    return branches, consumed_way_ids, []
 
 
 def build_river_model(dataset, result, wikidata_id):

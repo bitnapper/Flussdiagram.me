@@ -72,7 +72,7 @@ Zum Abgleich der Darstellung mit OpenStreetMap kann das SVG mit OSM-IDs erzeugt 
 riverfahrplan Q445057 --debug --svg-output oder-debug.svg
 ```
 
-Im Debug-Modus werden bei Punktereignissen die **OSM-Node-IDs** eingeblendet. Bei Zu-/Abflüssen und Seitenarmen erscheinen zusätzlich die **OSM-Way-ID** und der Anschluss-Node; bei Seitenarmen außerdem der Wiedereinmündungs-Node. Bei Gewässerästen werden im Debug-Modus außerdem Rohinformationen wie `waterway=*` und vorhandene `ref=*`-Tags ergänzt.
+Im Debug-Modus werden bei Punktereignissen die **OSM-Node-IDs** eingeblendet. Bei Zu-/Abflüssen und Seitennetzen erscheinen zusätzlich die beteiligten OSM-Ways. Seitennetze zeigen außerdem ihre Relation sowie alle Hauptlaufanschlüsse mit der Rolle `outlet` (Ausleitung) oder `inlet` (Wiedereinleitung), soweit vorhanden. Bei Gewässerästen werden im Debug-Modus außerdem Rohinformationen wie `waterway=*` und vorhandene `ref=*`-Tags ergänzt.
 
 Nur die eigentlichen Debug-Bezeichner wie `OSM way 123` und `OSM node 456` sind mit den entsprechenden Objekten auf `openstreetmap.org` verlinkt. Namen, Kilometerangaben und reguläre Beschriftungen bleiben normaler Text.
 
@@ -131,23 +131,27 @@ Zu- und Abfluss werden weiterhin bewusst aus der Richtung des OSM-Ways abgeleite
 
 - endet der Way am Hauptlauf, wird er als **Zufluss** interpretiert;
 - beginnt der Way am Hauptlauf, wird er als **Abfluss** interpretiert;
-- verbindet ein zusammenhängender Nicht-Hauptlauf-Teilgraph genau zwei Stellen des Hauptlaufs, wird er als **Seitenarm** dargestellt.
+- führt ein in OSM-Richtung durchgängiger Nicht-Hauptlauf-Pfad von einer Ausleitung zurück zu mindestens einer Wiedereinleitung, wird er als **Seitennetz** dargestellt.
 
 Diese Auswertung ist absichtlich nicht „fehlertolerant“ im Sinne einer automatischen Plausibilitätskorrektur. Ist ein Gewässer in OSM entgegen seiner tatsächlichen Fließrichtung gemappt, soll sich dieser Datenfehler auch im erzeugten Fahrplan zeigen. Die Darstellung kann damit zugleich zur Qualitätskontrolle der OSM-Daten dienen.
 
 Ein Anschluss mitten in einem einzelnen Way ist derzeit nicht eindeutig. In diesem Sonderfall bleibt vorerst eine einfache Heuristik anhand der Way-Aufteilung bestehen; solche Fälle sollten als Hinweis verstanden werden, die OSM-Topologie zu prüfen.
 
-### Seitenarme
+### Gerichtete Seitennetze
 
-Seitenarme werden als zusammenhängende Gewässer-Teilgraphen außerhalb der Hauptlauf-Ways erkannt. Berührt eine solche Komponente den Hauptlauf an genau zwei Nodes, wird der kürzeste Gewässerpfad zwischen diesen Anschlüssen als ein Seitenarm modelliert. Er darf aus beliebig vielen der tatsächlich abgerufenen Ways bestehen. Eine passende `type=waterway`-Relation wird ergänzend für Name, `ref`, Gewässerart und Debug-Verknüpfung verwendet; die topologische Erkennung hängt aber nicht von einer Relation ab.
+Seitennetze werden aus der in OSM vorgegebenen Way-Richtung abgeleitet. Eine Nicht-Hauptlauf-Kante vom Hauptlauf weg bildet einen `outlet`, eine zum Hauptlauf gerichtete Kante einen `inlet`. Nur wenn zwischen beiden ein vollständig gerichteter Pfad existiert, entsteht ein Seitennetz. Eine bloße ungerichtete Verbindung genügt nicht.
 
-`connected_waterways.overpass` verfolgt verbundene Ways derzeit zwei Stufen über den unmittelbaren Hauptlaufkontakt hinaus. Wenn ein berührender Way Mitglied einer Wasserweg-Relation ist, werden außerdem alle Way-Mitglieder dieser Relation geladen. Das deckt kurze unrelationierte Way-Ketten und beliebig lange vollständig erfasste Relationen ab, ohne unbeschränkt das gesamte verbundene Gewässernetz abzurufen.
+Damit wird beispielsweise die Sieber nicht mehr fälschlich als 40 km langer Seitenarm der Oder interpretiert: Zwar existiert über mehrere Gräben ein ungerichteter Graphpfad zu einem weit oberhalb liegenden Oder-Node, dessen Teilstücke besitzen aber entgegengesetzte Fließrichtungen. Die Sieber bleibt daher ein normaler Zufluss an ihrem einzigen gerichteten Oder-Anschluss.
 
-Lange Seitenarme werden schematisch als Ausleitung, paralleler Verlauf und Wiedereinmündung gezeichnet. Liegen ihre beiden Hauptlaufanschlüsse im fertigen SVG weniger als 48 Einheiten auseinander, wird stattdessen eine kompakte Bézier-Schleife verwendet. Beide Anschlusspositionen bleiben dabei exakt auf ihren Flusskilometern. Die Klassen `.branch-side-stream-short` und `.branch-side-stream-long` erlauben getrennte CSS-Anpassungen.
+Ein Seitennetz darf mehrere Ausleitungen und mehrere Wiedereinleitungen besitzen. Gerichtete Pfade, die gemeinsame Nodes verwenden, werden zu einem Netz gruppiert. Für jedes Anschluss-Node steht im River-JSON unter `connections` die Rolle `outlet` oder `inlet` sowie sein Flusskilometer. `way_ids`, `relation_id`, `path_node_ids` und `path_length_km` beschreiben weiterhin die verwendeten Kernpfade.
 
-Haben Seitenarme keinen eigenen Namen oder tragen lediglich denselben Namen wie der Hauptfluss, erscheint kein zusätzliches Flusslabel. Mehrteilige Arme enthalten im River-JSON zusätzlich `way_ids`, `relation_id`, `path_node_ids` und `path_length_km`. Im Debug-Modus werden alle beteiligten Ways, eine erkannte Relation und beide Anschluss-Nodes einzeln verlinkt.
+Die Benennung wird vom Ausleitungsweg her bestimmt: bevorzugt über eine passende Wasserweg-Relation, danach über `wikidata=*` beziehungsweise `name=*`. Ein anders benanntes Endstück darf den Kanal nicht umbenennen; so kann der Mühlengraben über ein kurzes Beber-Stück in die Oder zurückführen. Mehrteilige anonyme Routen ohne Relation, Wikidata-ID oder Namen am Auslass werden nicht als ein großes anonymes Seitennetz zusammengezogen. Ihre einzelnen Hauptlaufkontakte bleiben normale Zu-/Abflüsse.
 
-Komponenten mit mehr als zwei Hauptlaufkontakten werden bewusst nicht zu einem einzigen Seitenarm vereinfacht. Sie erscheinen derzeit unter `metadata.unresolved_side_stream_components` im River-JSON und benötigen später ein Modell für verzweigte beziehungsweise gleichwertige Hauptarme. Ebenso werden Zuflüsse, die in einen Seitenarm münden, noch nicht als eigenes untergeordnetes System gerendert.
+Der Abruf erfolgt zweistufig. `connected_waterways.overpass` lädt die unmittelbare Umgebung, zwei begrenzte Way-Nachbarschaftsstufen und nur die Körper berührender Wasserweg-Relationen. Python bestimmt daraus die tatsächlich vom Hauptlauf weg gerichteten Ways. Nur für Relationen, die einen solchen Ausleitungs-Way enthalten, lädt `side_stream_relations.overpass` anschließend sämtliche Mitglieds-Ways und Nodes. Dadurch werden vollständige Kanäle erfasst, ohne zugleich alle Relationen zufällig erreichter Nebenflüsse vollständig herunterzuladen.
+
+Lange Seitennetze werden als äußere parallele Linie mit einem waagerechten Anschluss für jeden `outlet` und `inlet` gezeichnet. Ein Netz mit genau zwei weniger als 48 SVG-Einheiten auseinanderliegenden Anschlüssen wird als kompakte Bézier-Schleife dargestellt. Alle Anschlusspositionen bleiben exakt auf ihren Flusskilometern. Die Klassen `.branch-side-stream-short`, `.branch-side-stream-long` und `.branch-side-network` erlauben getrennte CSS-Anpassungen.
+
+Noch nicht dargestellt werden Zuflüsse, die ausschließlich in das Seitennetz statt in den Hauptlauf münden, sowie innere Verzweigungen und Ereignisse des Seitennetzes. Für jedes Ausleitungs-/Wiedereinleitungs-Paar wird derzeit nur der kürzeste gerichtete Pfad verwendet; alternative interne Parallelrouten werden zusammengefasst.
 
 ### Wegpunkte und Ereignisse
 
@@ -169,7 +173,7 @@ Die SVG-Ausgabe ist so strukturiert, dass Darstellungselemente möglichst geziel
 
 - `#main-stem`, `.river`, `.main-stem`
 - `#flow-main-stem`, `.flow-indicator`, `.flow-indicator-main-stem`
-- `#branch-way-<OSM-ID>`, `.branch-object`, `.branch-tributary`, `.branch-distributary`, `.branch-side-stream`, `.branch-side-stream-short`, `.branch-side-stream-long`
+- `#branch-way-<OSM-ID>`, `.branch-object`, `.branch-tributary`, `.branch-distributary`, `.branch-side-stream`, `.branch-side-stream-short`, `.branch-side-stream-long`, `.branch-side-network`
 - `#flow-branch-way-<OSM-ID>`, `.flow-indicator-tributary`, `.flow-indicator-distributary`
 - `#event-node-<OSM-ID>`, `.event-object`, `.event-object-weir`, `.event-object-ford`; die eigentlichen Symbole tragen zusätzlich `.event-weir`, `.event-ford`, `.event-mouth`, `.event-source` usw.
 - `#mouth-receiver-…`, `.mouth-receiver`, `.mouth-receiver-line`, `.receiver-area`, `.receiver-bank-left`, `.receiver-bank-right`
@@ -212,6 +216,6 @@ Die Tests arbeiten mit lokalen Fixtures und benötigen kein Netzwerk.
 
 ## Aktuelle Grenzen
 
-Die Bestimmung von Mündung und Hauptlauf ist derzeit heuristisch. Mehrteilige Seitenarme mit genau zwei Hauptlaufkontakten werden unterstützt, soweit ihre Ways durch die begrenzte Nachbarschaftsabfrage oder eine Wasserweg-Relation im Datensatz enthalten sind. Komplexe Deltas, Komponenten mit mehr als zwei Hauptlaufkontakten, hierarchische Nebengewässersysteme und geometrische Kreuzungen ohne gemeinsamen OSM-Node sind weitere Ausbauschritte.
+Die Bestimmung von Mündung und Hauptlauf ist derzeit heuristisch. Mehrteilige gerichtete Seitennetze mit mehreren Hauptlaufanschlüssen werden unterstützt, soweit ihre Ausleitungsrelationen vollständig oder ihre Ways innerhalb der begrenzten Nachbarschaftsabfrage vorliegen. Komplexe Deltas, gleichwertige Hauptarme, innere Verzweigungen und Ereignisse der Seitennetze, hierarchische Nebengewässersysteme und geometrische Kreuzungen ohne gemeinsamen OSM-Node sind weitere Ausbauschritte.
 
 Für später ist außerdem Internationalisierung vorgesehen: Zahlenformat und Dezimaltrennzeichen sollen über eine Locale gesteuert werden können, und bei mehrsprachigen OSM-Namen soll eine gewünschte Sprachvariante (`name:de`, `name:en` usw.) auswählbar sein. Das ist derzeit noch nicht implementiert.

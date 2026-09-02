@@ -19,13 +19,15 @@ way(bn.waterway_nodes_2)["waterway"]->.neighbor_waterways_2;
   way.neighbor_waterways_2;
 )->.connected_waterways;
 (
-  rel(bw.connected_waterways)["type"="waterway"];
-  rel(bw.connected_waterways)["waterway"];
+  way.touching_waterways;
+  - way.main_ways;
+)->.direct_waterways;
+(
+  rel(bw.direct_waterways)["type"="waterway"];
+  rel(bw.direct_waterways)["waterway"];
 )->.waterway_relations;
-way(r.waterway_relations)->.relation_member_waterways;
 (
   way.connected_waterways;
-  way.relation_member_waterways;
   way.touching_ways["natural"="water"];
   way.touching_ways["water"];
   way.touching_ways["natural"="coastline"];
@@ -34,9 +36,11 @@ way(r.waterway_relations)->.relation_member_waterways;
   rel(bw.touching_ways)["natural"="water"];
   rel(bw.touching_ways)["water"];
 )->.water_relations;
+/* Relation bodies provide identity and membership without expanding every
+   tributary relation into its complete upstream geometry. */
+.waterway_relations out body;
 (
   .connected;
-  .waterway_relations;
   .water_relations;
 );
 (._;>;);
