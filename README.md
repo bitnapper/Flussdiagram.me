@@ -107,7 +107,7 @@ Farben und Abschnittsbreiten des Musters werden zentral im CSS festgelegt:
 
 .flow-chevron-band {
     stroke: #8fd0ee;          /* zweite Farbe */
-    stroke-dasharray: 12 12;  /* Breite zweite Farbe, Breite erste Farbe */
+    stroke-dasharray: 4 16;   /* Breite zweite Farbe, Breite erste Farbe */
 }
 ```
 

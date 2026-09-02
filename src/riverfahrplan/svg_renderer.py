@@ -139,6 +139,7 @@ def _horizontal_flow_indicator(
 
     low, high = sorted((x1, x2))
     half_width = line_width / 2
+    seam_overlap = 0.15
     overshoot = max(30.0, line_width * 4)
     top_angle = -FLOW_CHEVRON_ANGLE if direction == "right" else FLOW_CHEVRON_ANGLE
     bottom_angle = -top_angle
@@ -148,9 +149,9 @@ def _horizontal_flow_indicator(
         f'<g id="{object_id}" class="flow-indicator flow-indicator-horizontal '
         f'flow-{direction} {css_classes}">'
         f'<clipPath id="{top_clip}"><rect x="{low:.2f}" y="{yy - half_width:.2f}" '
-        f'width="{high - low:.2f}" height="{half_width:.2f}"/></clipPath>'
-        f'<clipPath id="{bottom_clip}"><rect x="{low:.2f}" y="{yy:.2f}" '
-        f'width="{high - low:.2f}" height="{half_width:.2f}"/></clipPath>'
+        f'width="{high - low:.2f}" height="{half_width + seam_overlap:.2f}"/></clipPath>'
+        f'<clipPath id="{bottom_clip}"><rect x="{low:.2f}" y="{yy - seam_overlap:.2f}" '
+        f'width="{high - low:.2f}" height="{half_width + seam_overlap:.2f}"/></clipPath>'
         f'<line class="flow-chevron-band flow-chevron-band-top" '
         f'x1="{low - overshoot:.2f}" y1="{yy:.2f}" '
         f'x2="{high + overshoot:.2f}" y2="{yy:.2f}" '
@@ -179,6 +180,7 @@ def _vertical_flow_indicator(
 
     low, high = sorted((y1, y2))
     half_width = line_width / 2
+    seam_overlap = 0.15
     overshoot = max(30.0, line_width * 4)
     left_angle = -FLOW_CHEVRON_ANGLE if direction == "up" else FLOW_CHEVRON_ANGLE
     right_angle = -left_angle
@@ -188,9 +190,9 @@ def _vertical_flow_indicator(
         f'<g id="{object_id}" class="flow-indicator flow-indicator-vertical '
         f'flow-{direction} {css_classes}">'
         f'<clipPath id="{left_clip}"><rect x="{xx - half_width:.2f}" y="{low:.2f}" '
-        f'width="{half_width:.2f}" height="{high - low:.2f}"/></clipPath>'
-        f'<clipPath id="{right_clip}"><rect x="{xx:.2f}" y="{low:.2f}" '
-        f'width="{half_width:.2f}" height="{high - low:.2f}"/></clipPath>'
+        f'width="{half_width + seam_overlap:.2f}" height="{high - low:.2f}"/></clipPath>'
+        f'<clipPath id="{right_clip}"><rect x="{xx - seam_overlap:.2f}" y="{low:.2f}" '
+        f'width="{half_width + seam_overlap:.2f}" height="{high - low:.2f}"/></clipPath>'
         f'<line class="flow-chevron-band flow-chevron-band-left" '
         f'x1="{xx:.2f}" y1="{low - overshoot:.2f}" '
         f'x2="{xx:.2f}" y2="{high + overshoot:.2f}" '
@@ -357,7 +359,7 @@ text{font-family:sans-serif;fill:#111;font-weight:normal;stroke:none}
 .flow-indicator-tributary{}
 .flow-indicator-distributary{}
 .flow-indicator-mouth-receiver{}
-.flow-chevron-band{fill:none;stroke:#8fd0ee;stroke-dasharray:12 12;stroke-linecap:butt}
+.flow-chevron-band{fill:none;stroke:#8fd0ee;stroke-dasharray:4 16;stroke-linecap:butt}
 /* In stroke-dasharray, the first value is the width of #8fd0ee and the
    second value is the width of #1769aa. */
 /* To render the main stem without flow texture, use:
