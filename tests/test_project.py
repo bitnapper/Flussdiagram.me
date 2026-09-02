@@ -9,7 +9,7 @@ from riverfahrplan.hydrology import build_river_model, classify_branch
 from riverfahrplan.overpass import DEFAULT_ENDPOINTS
 from riverfahrplan.pipeline import load_dataset_file, process
 from riverfahrplan.query_loader import QueryLoader
-from riverfahrplan.svg_renderer import _branch_is_visible
+from riverfahrplan.svg_renderer import _branch_is_visible, _horizontal_flow_indicator
 
 
 FIXTURE = Path(__file__).parent / "fixtures" / "simple_river.json"
@@ -61,6 +61,23 @@ def test_unnamed_tributaries_hidden_by_default():
     assert _branch_is_visible(unnamed_tributary, show_unnamed_tributaries=True)
     assert _branch_is_visible(named_tributary)
     assert _branch_is_visible(unnamed_distributary)
+
+
+def test_horizontal_chevron_geometry_matches_flow_direction():
+    right = _horizontal_flow_indicator(0, 100, 50, "right", 5, "right", "test")
+    left = _horizontal_flow_indicator(0, 100, 50, "left", 5, "left", "test")
+
+    assert 'flow-right' in right
+    assert 'flow-chevron-band-top' in right
+    assert 'skewX(35)' in right
+    assert 'flow-chevron-band-bottom' in right
+    assert 'skewX(-35)' in right
+
+    assert 'flow-left' in left
+    assert 'flow-chevron-band-top' in left
+    assert 'skewX(-35)' in left
+    assert 'flow-chevron-band-bottom' in left
+    assert 'skewX(35)' in left
 
 
 def test_graph_and_model():

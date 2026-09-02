@@ -141,7 +141,7 @@ def _horizontal_flow_indicator(
     half_width = line_width / 2
     seam_overlap = 0.15
     overshoot = max(30.0, line_width * 4)
-    top_angle = -FLOW_CHEVRON_ANGLE if direction == "right" else FLOW_CHEVRON_ANGLE
+    top_angle = FLOW_CHEVRON_ANGLE if direction == "right" else -FLOW_CHEVRON_ANGLE
     bottom_angle = -top_angle
     top_clip = f"{object_id}-clip-top"
     bottom_clip = f"{object_id}-clip-bottom"
