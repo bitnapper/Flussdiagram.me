@@ -8,7 +8,7 @@ from riverfahrplan.graph import build_graph
 from riverfahrplan.hydrology import build_river_model, classify_branch
 from riverfahrplan.model import RiverBranch, RiverEvent, RiverModel
 from riverfahrplan.overpass import DEFAULT_ENDPOINTS
-from riverfahrplan.pipeline import load_dataset_file, process
+from riverfahrplan.pipeline import load_dataset_file, process, side_stream_relation_ids
 from riverfahrplan.query_loader import QueryLoader
 from riverfahrplan.svg_renderer import (
     _branch_is_visible,
@@ -33,10 +33,20 @@ def test_connected_waterways_expands_collected_objects():
         "connected_waterways.overpass",
         WIKIDATA_ID="Q445057",
     )
-    assert 'rel(bw.connected_waterways)["type"="waterway"]' in query
-    assert "way(r.waterway_relations)->.relation_member_waterways;" in query
+    assert 'rel(bw.direct_waterways)["type"="waterway"]' in query
+    assert "way(r.waterway_relations)->.relation_member_waterways;" not in query
     assert "way(bn.waterway_nodes_2)" in query
+    assert ".waterway_relations out body;" in query
     assert "  .water_relations;\n);\n(._;>;);\nout body;" in query
+
+
+def test_side_stream_relation_query_is_targeted():
+    query = QueryLoader(QUERY_DIR).render(
+        "side_stream_relations.overpass",
+        RELATION_IDS="901,902",
+    )
+    assert "relation(id:901,902)" in query
+    assert "way(r.side_stream_relations)" in query
 
 
 def test_cache_roundtrip(tmp_path):
@@ -141,9 +151,116 @@ def test_multiway_relation_is_one_side_stream():
     assert branch.relation_id == 901
     assert branch.junction_node_id == 2
     assert branch.rejoin_node_id == 4
-    assert branch.path_node_ids == [2, 10, 11, 4]
+    assert branch.path_node_ids == [4, 11, 10, 2]
     assert branch.path_length_km > 1
+    assert branch.connections == [
+        {"node_id": 2, "km": branch.junction_km, "role": "inlet"},
+        {"node_id": 4, "km": branch.rejoin_km, "role": "outlet"},
+    ]
     assert not model.metadata["unresolved_side_stream_components"]
+    dataset.merge_json(
+        {
+            "elements": [
+                {"type": "node", "id": 20, "lon": 10.01, "lat": 50.001},
+                {
+                    "type": "way",
+                    "id": 204,
+                    "nodes": [20, 2],
+                    "tags": {"waterway": "stream", "name": "Nur Zufluss"},
+                },
+                {
+                    "type": "relation",
+                    "id": 902,
+                    "tags": {"type": "waterway", "waterway": "stream"},
+                    "members": [{"type": "way", "ref": 204, "role": ""}],
+                },
+            ]
+        }
+    )
+    assert side_stream_relation_ids(dataset, "QTEST") == [901]
+
+
+def test_reversed_connection_does_not_create_side_stream(tmp_path):
+    data = {
+        "elements": [
+            {"type": "node", "id": 1, "lon": 10.0, "lat": 50.000},
+            {"type": "node", "id": 2, "lon": 10.0, "lat": 50.001},
+            {"type": "node", "id": 3, "lon": 10.0, "lat": 50.002},
+            {"type": "node", "id": 10, "lon": 9.99, "lat": 50.001},
+            {
+                "type": "way",
+                "id": 100,
+                "nodes": [3, 2, 1],
+                "tags": {"waterway": "river", "wikidata": "QREV"},
+            },
+            {
+                "type": "way",
+                "id": 200,
+                "nodes": [10, 2],
+                "tags": {"waterway": "river", "name": "Sieber-Test"},
+            },
+            {
+                "type": "way",
+                "id": 201,
+                "nodes": [10, 3],
+                "tags": {"waterway": "ditch", "name": "Gegenrichtung"},
+            },
+        ]
+    }
+    fixture = tmp_path / "reverse.json"
+    fixture.write_text(json.dumps(data), encoding="utf-8")
+    dataset = load_dataset_file(fixture)
+    model = build_river_model(dataset, build_graph(dataset, "QREV"), "QREV")
+    assert all(branch.kind != "side_stream" for branch in model.branches)
+    assert {branch.kind for branch in model.branches} == {"tributary"}
+
+
+def test_directed_side_network_groups_multiple_inlets(tmp_path):
+    elements = [
+        {"type": "node", "id": node, "lon": 10.0, "lat": 50 + node / 1000}
+        for node in (1, 2, 3, 4, 5)
+    ]
+    elements.extend(
+        [
+            {"type": "node", "id": 10, "lon": 9.99, "lat": 50.005},
+            {"type": "node", "id": 11, "lon": 9.99, "lat": 50.003},
+            {
+                "type": "way",
+                "id": 100,
+                "nodes": [5, 4, 3, 2, 1],
+                "tags": {"waterway": "river", "wikidata": "QNET"},
+            },
+            {
+                "type": "way",
+                "id": 200,
+                "nodes": [5, 10, 11],
+                "tags": {"waterway": "canal", "name": "Netzkanal"},
+            },
+            {
+                "type": "way",
+                "id": 201,
+                "nodes": [11, 3],
+                "tags": {"waterway": "canal", "name": "Netzkanal"},
+            },
+            {
+                "type": "way",
+                "id": 202,
+                "nodes": [11, 2],
+                "tags": {"waterway": "canal", "name": "Netzkanal"},
+            },
+        ]
+    )
+    fixture = tmp_path / "network.json"
+    fixture.write_text(json.dumps({"elements": elements}), encoding="utf-8")
+    dataset = load_dataset_file(fixture)
+    model = build_river_model(dataset, build_graph(dataset, "QNET"), "QNET")
+    side_streams = [branch for branch in model.branches if branch.kind == "side_stream"]
+    assert len(side_streams) == 1
+    assert [(item["node_id"], item["role"]) for item in side_streams[0].connections] == [
+        (2, "inlet"),
+        (3, "inlet"),
+        (5, "outlet"),
+    ]
 
 
 def test_label_positions_keep_minimum_gap_and_bounds():

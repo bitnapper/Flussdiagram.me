@@ -2,7 +2,7 @@ import json
 from pathlib import Path
 
 from .cache import JsonCache
-from .graph import build_graph
+from .graph import build_graph, determine_main_way_ids
 from .hydrology import build_river_model
 from .osm import OsmDataset
 from .overpass import OverpassClient
@@ -15,6 +15,39 @@ QUERY_FILES = (
     "connected_waterways.overpass",
     "features.overpass",
 )
+
+
+def side_stream_relation_ids(dataset, wikidata_id):
+    """Return relations attached to Ways that flow away from the main river."""
+    main_way_ids = determine_main_way_ids(dataset, wikidata_id)
+    main_nodes = {
+        node_id
+        for way_id in main_way_ids
+        if way_id in dataset.ways
+        for node_id in dataset.ways[way_id].node_ids
+    }
+    outlet_way_ids = set()
+    for way in dataset.ways.values():
+        if way.osm_id in main_way_ids or "waterway" not in way.tags:
+            continue
+        if any(
+            a in main_nodes and b not in main_nodes
+            for a, b in zip(way.node_ids, way.node_ids[1:])
+        ):
+            outlet_way_ids.add(way.osm_id)
+
+    relation_ids = set()
+    for relation in dataset.relations.values():
+        if relation.tags.get("type") != "waterway" and "waterway" not in relation.tags:
+            continue
+        if any(
+            member.get("type") == "way"
+            and member.get("ref") is not None
+            and int(member["ref"]) in outlet_way_ids
+            for member in relation.members
+        ):
+            relation_ids.add(relation.osm_id)
+    return sorted(relation_ids)
 
 
 def _noop(_message):
@@ -58,6 +91,43 @@ def load_osm_data(
             if use_cache:
                 progress(f"  Cache: gespeichert als {cache.save(wikidata_id, name, query, data)}")
 
+        dataset.merge_json(data)
+        progress(
+            f"  Datensatz: {len(dataset.nodes)} Nodes, {len(dataset.ways)} Ways, "
+            f"{len(dataset.relations)} Relationen"
+        )
+
+    relation_ids = side_stream_relation_ids(dataset, wikidata_id)
+    if relation_ids:
+        name = "side_stream_relations.overpass"
+        progress(
+            f"[zusätzlich] Query: {name} "
+            f"({len(relation_ids)} Ausleitungsrelationen)"
+        )
+        query = loader.render(
+            name,
+            RELATION_IDS=",".join(str(relation_id) for relation_id in relation_ids),
+        )
+        data = None
+        if use_cache and not refresh_cache:
+            data = cache.load(wikidata_id, name, query)
+            progress(
+                f"  Cache: Treffer ({len(data.get('elements', []))} Elemente)"
+                if data is not None
+                else "  Cache: kein Treffer"
+            )
+        elif refresh_cache:
+            progress("  Cache: Aktualisierung erzwungen")
+        else:
+            progress("  Cache: deaktiviert")
+
+        if data is None:
+            progress("  Download: starte gezielte Overpass-Abfrage …")
+            data = client.query(query)
+            if use_cache:
+                progress(
+                    f"  Cache: gespeichert als {cache.save(wikidata_id, name, query, data)}"
+                )
         dataset.merge_json(data)
         progress(
             f"  Datensatz: {len(dataset.nodes)} Nodes, {len(dataset.ways)} Ways, "

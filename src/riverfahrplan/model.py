@@ -25,6 +25,7 @@ class RiverBranch:
     relation_id: int | None = None
     path_node_ids: list[int] = field(default_factory=list)
     path_length_km: float | None = None
+    connections: list[dict] = field(default_factory=list)
 
 
 @dataclass

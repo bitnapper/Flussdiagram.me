@@ -1,0 +1,9 @@
+[out:json][timeout:180];
+relation(id:{{RELATION_IDS}})->.side_stream_relations;
+way(r.side_stream_relations)->.side_stream_ways;
+(
+  .side_stream_relations;
+  .side_stream_ways;
+);
+(._;>;);
+out body;

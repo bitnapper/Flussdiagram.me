@@ -10,7 +10,7 @@ Dieses Dokument ist die Übergabe für neue Arbeitskontexte. Es hält **beschlos
 4. Nur ausdrücklich beauftragte Änderungen umsetzen. Keine beiläufigen Refactorings oder „Verbesserungen“.
 5. Nach Änderungen die tatsächlich geänderten Stellen prüfen und klar sagen, was getestet wurde und was nicht.
 
-Aktueller Entwicklungszweig: `codex/two-color-chevron-pattern`, Pull Request [#4](https://github.com/bitnapper/osm-river-fahrplan/pull/4). Die früheren Chevron- und Mündungsgewässerkorrekturen sind bereits über die Pull Requests #1 bis #3 in `main`; PR #4 enthält die graphweite Seitenarmerkennung und die erste Label-Kollisionsvermeidung. Vor einer Fortsetzung immer den tatsächlichen Stand dieses Zweigs beziehungsweise des daraus gemergten `main` abrufen.
+Aktueller Entwicklungszweig: `codex/two-color-chevron-pattern`, Pull Request [#5](https://github.com/bitnapper/osm-river-fahrplan/pull/5). Die Pull Requests #1 bis #4 sind bereits in `main`; PR #5 ersetzt die ungerichtete Seitenarmerkennung aus PR #4 durch gerichtete Mehrport-Seitennetze und einen gezielten zweistufigen Relationsabruf. Vor einer Fortsetzung immer den tatsächlichen Stand dieses Zweigs beziehungsweise des daraus gemergten `main` abrufen.
 
 ---
 
@@ -50,7 +50,7 @@ Insbesondere wird die Node-Reihenfolge von `waterway`-Ways bewusst als Fließric
 
 - endet ein angeschlossener Way am Hauptlauf → `tributary` / Zufluss;
 - beginnt er am Hauptlauf → `distributary` / Abfluss;
-- berührt er den Hauptlauf an mindestens zwei Stellen → derzeit `side_stream` / Seitenarm.
+- bildet die gerichtete Nicht-Hauptlauf-Topologie einen Weg von einer Ausleitung zu mindestens einer Wiedereinleitung → `side_stream` / Seitennetz.
 
 Eine falsch herum gemappte OSM-Way-Richtung soll **nicht** automatisch durch eine Plausibilitätsheuristik versteckt werden.
 
@@ -155,21 +155,27 @@ Die Option betrifft derzeit ausdrücklich `tributary`; unbenannte Abflüsse sind
 
 ### Seitenarme
 
-`side_stream` wird nicht mehr nur pro einzelnem Way bestimmt. `hydrology.py` baut aus allen abgerufenen Nicht-Hauptlauf-Wasserwegen einen ungerichteten Teilgraphen und betrachtet dessen zusammenhängende Komponenten:
+`side_stream` wird als gerichtetes Seitennetz modelliert. `hydrology.py` baut aus den Nicht-Hauptlauf-Ways einen `nx.DiGraph` in OSM-Node-Reihenfolge:
 
-- genau zwei Hauptlaufkontakte: kürzester Gewässerpfad zwischen den Kontakten wird als ein Seitenarm modelliert;
-- ein Kontakt: bleibt in der bisherigen Einzel-Way-Klassifikation als Zu-/Abfluss;
-- mehr als zwei Kontakte: keine automatische Vereinfachung; Eintrag in `metadata.unresolved_side_stream_components`.
+- Hauptlauf → Nicht-Hauptlauf = `outlet` / Ausleitung;
+- Nicht-Hauptlauf → Hauptlauf = `inlet` / Wiedereinleitung;
+- nur ein gerichteter Pfad von `outlet` zu `inlet` bildet ein Seitennetz;
+- gerichtete Pfade mit gemeinsamen Nodes werden zu einem Netz gruppiert;
+- ein Netz darf mehrere `outlet`- und `inlet`-Ports besitzen.
 
-Ein erkannter Seitenarm kann aus mehreren Ways bestehen. Eine ihn vollständig abdeckende Wasserweg-Relation liefert bevorzugt Name, `ref` und `waterway=*`; die Erkennung selbst ist topologisch. Im River-JSON stehen dafür `way_ids`, `relation_id`, `path_node_ids` und `path_length_km`.
+Diese Richtungsbedingung ist zwingend. In den Oder-Testdaten existiert ein ungerichteter Weg von der oberen Oder über Clausthaler Flutgraben, Sonnenkappe und Rotenbeek durch die Sieber zu deren Odermündung. Die verbindenden Gräben laufen jedoch entgegengesetzt zum Sieber-Abschnitt. Die alte ungerichtete Erkennung erzeugte daraus fälschlich „Sieber — 10,9–51,0 km“; die gerichtete Erkennung lässt die Sieber korrekt als einfachen Zufluss bei 10,9 km stehen.
+
+Die Identität wird vom Ausleitungs-Way bestimmt: passende Wasserweg-Relation vor `wikidata=*` vor `name=*`. Ein anders benanntes, in gleicher Richtung liegendes Endstück ist erlaubt. Beim Mühlengraben `Q137864357` führt der gerichtete Kernpfad über zehn Mühlengraben-Ways und den ab der Einmündung gemeinsam genutzten unteren Teil eines Beber-Ways zurück zur Oder. Die Relation des Auslasses liefert trotzdem den Namen Mühlengraben.
+
+Mehrteilige anonyme Pfade ohne Relation, Wikidata-ID oder Name am Auslass werden nicht zu einem großen Netz zusammengezogen. Ein-Way-Seitenarme bleiben möglich. Im River-JSON stehen `way_ids`, `relation_id`, `path_node_ids`, `path_length_km` und zusätzlich `connections` mit `node_id`, `km` und `role`.
 
 Darstellung:
 
-- mindestens 48 SVG-Einheiten vertikaler Abstand: eckiger paralleler Verlauf (`.branch-side-stream-long`);
-- weniger als 48 SVG-Einheiten: kompakte Bézier-Schleife (`.branch-side-stream-short`);
-- die beiden Anschlusskoordinaten bleiben in beiden Fällen exakt auf ihren Flusskilometern.
+- genau zwei Anschlüsse mit weniger als 48 SVG-Einheiten Abstand: kompakte Bézier-Schleife (`.branch-side-stream-short`);
+- sonst: äußere parallele Linie mit einem waagerechten Anschluss pro Port (`.branch-side-stream-long`, `.branch-side-network`);
+- alle Anschlusskoordinaten bleiben exakt auf ihren Flusskilometern.
 
-Noch nicht gelöst sind gleichwertige Hauptarme, Teilgraphen mit mehr als zwei Hauptlaufkontakten, mehrere alternative Pfade innerhalb derselben Komponente sowie Zuflüsse/Ereignisse innerhalb eines Seitenarms. Siehe auch `SONDERFAELLE.md`.
+Noch nicht gelöst sind gleichwertige Hauptarme, die Darstellung innerer Verzweigungen, alternative Parallelpfade sowie Zuflüsse und Ereignisse innerhalb eines Seitennetzes. Pro Portpaar wird derzeit der kürzeste gerichtete Pfad verwendet. Siehe auch `SONDERFAELLE.md`.
 
 ### Mündung
 
@@ -254,7 +260,7 @@ Angezeigt werden je nach Objekt u. a.:
 
 - OSM Node ID
 - OSM Way ID
-- bei Seitenarmen Wiedereinmündungs-Node
+- bei Seitennetzen alle Ausleitungs- und Wiedereinleitungs-Nodes samt Rolle
 - Rohinformationen wie `waterway=*` und `ref=*`
 
 **Nur der eigentliche OSM-ID-Text soll klickbar sein.** Namen, Kilometerangaben, Symbole und komplette Labels dürfen nicht pauschal zu OSM verlinkt werden.
@@ -289,9 +295,10 @@ Das neutrale Modell enthält derzeit im Wesentlichen:
 `RiverBranch` besitzt weiterhin `way_id` als stabile repräsentative ID für vorhandene SVG-IDs. Zusätzlich enthält es:
 
 - `way_ids`: alle Ways des tatsächlich verwendeten Pfads;
-- `relation_id`: die passendste vollständig abdeckende Wasserweg-Relation, falls vorhanden;
+- `relation_id`: die passendste Wasserweg-Relation des Ausleitungs-Ways, falls vorhanden;
 - `path_node_ids`: Node-Folge des erkannten Pfads;
 - `path_length_km`: Länge dieses Pfads, soweit graphweit ermittelt.
+- `connections`: alle Hauptlaufports mit `node_id`, `km` und `role = outlet|inlet`.
 
 ### MouthReceiver
 
@@ -316,13 +323,16 @@ Die Abfragen liegen bewusst separat unter `queries/`, derzeit insbesondere:
 ```text
 main_river.overpass
 connected_waterways.overpass
+side_stream_relations.overpass
 features.overpass
 crossings.overpass
 ```
 
 `connected_waterways.overpass` holt derzeit neben verbundenen `waterway`-Ways auch berührende Wasserflächen, `water=*`, `natural=water`, `natural=coastline` und zugehörige Wasserrelationen, damit ein Mündungsgewässer als Fluss oder Fläche erkannt werden kann.
 
-Für mehrteilige lineare Gewässer werden zwei begrenzte Way-Nachbarschaftsstufen ab den direkt am Hauptlauf liegenden Waterways geladen. Zusätzlich werden Wasserweg-Relationen gesucht, die einen der so gefundenen Ways enthalten; alle Way-Mitglieder dieser Relationen werden vollständig mit Nodes ausgegeben. Die Begrenzung ist absichtlich: Eine unbeschränkte topologische Rekursion könnte vom Hauptlauf aus ein sehr großes zusammenhängendes Gewässernetz laden.
+Für mehrteilige lineare Gewässer werden zunächst zwei begrenzte Way-Nachbarschaftsstufen ab den direkt am Hauptlauf liegenden Waterways geladen. `connected_waterways.overpass` gibt berührende Wasserweg-Relationen nur als Relationskörper mit Tags und Mitglieds-IDs aus; es expandiert nicht mehr sämtliche Relationen vollständig.
+
+Nach diesen drei Standardabfragen bestimmt `pipeline.side_stream_relation_ids()` anhand der Way-Richtung, welche direkt berührenden Ways tatsächlich vom Hauptlauf wegführen. Nur Wasserweg-Relationen, die einen solchen Ausleitungs-Way enthalten, werden anschließend durch `side_stream_relations.overpass` vollständig mit Mitglieds-Ways und Nodes nachgeladen. In den bereitgestellten Oder-Daten sinkt der reproduzierte Bestand dadurch von 841 auf 163 Ways und von 47 vollständig expandierten auf 7 gezielt ausgewählte Ausleitungsrelationen. `--refresh-cache` ist nach dieser Query-Änderung erforderlich; durch den Query-Hash entstehen automatisch neue Cache-Dateien.
 
 `crossings.overpass` bzw. die vollständige Behandlung geometrischer Kreuzungen ist noch Zukunftsarbeit.
 
@@ -356,11 +366,12 @@ Ein aufnehmender Fluss kann an der Mündung in mehrere Ways aufgeteilt sein. Nam
 
 - `main_path` ist aktuell eine einzelne Node-Liste;
 - echte gleichwertige Hauptarm-Aufspaltungen brauchen später eher einen DAG/Korridor als einen einzelnen Pfad;
-- Seitenarme mit genau zwei Hauptlaufkontakten werden als mehrteiliger Teilgraph erkannt;
-- bei mehreren möglichen Routen durch dieselbe Komponente wird derzeit nur der nach `length_m` kürzeste Pfad verwendet;
-- Komponenten mit mehr als zwei Hauptlaufkontakten werden nur in `metadata.unresolved_side_stream_components` protokolliert und nicht gerendert;
-- verschachtelte Seitenarme, Ereignisse auf Seitenarmen und deren eigene Zuflüsse fehlen;
-- lange unrelationierte Way-Ketten außerhalb der zwei abgefragten Nachbarschaftsstufen können unvollständig bleiben.
+- Seitennetze werden als gerichtete Ausleitungs-/Wiedereinleitungspfade erkannt und können mehrere Hauptlaufports besitzen;
+- bei mehreren Routen pro Portpaar wird nur der nach `length_m` kürzeste Pfad verwendet;
+- überlappende Pfade werden zwar als ein Netz gruppiert, ihre innere Verzweigungsgeometrie wird im SVG noch nicht gezeigt;
+- verschachtelte Seitenarme, Ereignisse auf Seitenarmen und Zuflüsse, die nur in das Seitennetz münden, fehlen;
+- lange unrelationierte Way-Ketten außerhalb der zwei abgefragten Nachbarschaftsstufen können unvollständig bleiben;
+- `metadata.unresolved_side_stream_components` bleibt vorerst aus JSON-Kompatibilitätsgründen vorhanden, wird von der gerichteten Erkennung aber aktuell leer ausgegeben.
 
 ### Zuflüsse über mehrere Ways
 
@@ -388,11 +399,15 @@ Eine erste vertikale Kollisionsvermeidung für einzeilige Ereignis- und Astlabel
 
 ### Teststand des aktuellen Entwicklungszweigs
 
-- `uv run pytest -q`: 16 Tests bestanden;
+- `uv run pytest -q`: 19 Tests bestanden;
 - neue Fixture `tests/fixtures/multiway_side_stream.json`: drei Ways plus eigene Wasserweg-Relation werden als ein Seitenarm erkannt;
+- Richtungsregression: zwei nur ungerichtet verbundene Zuflüsse bilden kein Seitennetz;
+- Mehrportregression: eine Ausleitung und zwei Wiedereinleitungen werden zu einem Netz mit drei `connections` gruppiert;
 - synthetisches SVG für sehr kurze Seitenarme visuell mit Inkscape geprüft;
 - synthetisches SVG mit zwölf eng benachbarten Ereignissen visuell geprüft: Labels werden verteilt, Anker bleiben unverändert;
-- echte Oder-Ausgabe mit frischem Overpass-Datensatz nach dieser Erweiterung noch nicht abgenommen.
+- bereitgestellte Oder-Caches analysiert: falscher Sieber-Seitenarm beseitigt, gerichtete Mühlengraben-Netze mit einem oder mehreren Rückläufen erhalten;
+- gezielt simulierter Oder-Abruf mit 163 Ways gerendert und visuell mit Inkscape geprüft;
+- ein echter neuer Overpass-Lauf der zweistufigen Query muss nach dem Merge noch mit `--refresh-cache` abgenommen werden.
 
 ### Dynamische Legende
 
@@ -432,6 +447,7 @@ Aktuell relevant:
 queries/
     main_river.overpass
     connected_waterways.overpass
+    side_stream_relations.overpass
     features.overpass
     crossings.overpass
 src/riverfahrplan/
