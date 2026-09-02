@@ -5,7 +5,11 @@ from types import SimpleNamespace
 from riverfahrplan.cache import JsonCache
 from riverfahrplan.cli import make_parser
 from riverfahrplan.graph import build_graph
-from riverfahrplan.hydrology import build_river_model, classify_branch
+from riverfahrplan.hydrology import (
+    _directed_side_stream_connections,
+    build_river_model,
+    classify_branch,
+)
 from riverfahrplan.model import RiverBranch, RiverEvent, RiverModel
 from riverfahrplan.overpass import DEFAULT_ENDPOINTS
 from riverfahrplan.pipeline import load_dataset_file, process, side_stream_relation_ids
@@ -64,12 +68,20 @@ def test_cli_presentation_options_default_off():
     args = make_parser().parse_args(["QTEST"])
     assert not args.show_unnamed_tributaries
     assert not args.legend
+    assert args.layout_preset == "compact"
 
     args = make_parser().parse_args(
-        ["QTEST", "--show-unnamed-tributaries", "--legend"]
+        [
+            "QTEST",
+            "--show-unnamed-tributaries",
+            "--legend",
+            "--layout-preset",
+            "wide",
+        ]
     )
     assert args.show_unnamed_tributaries
     assert args.legend
+    assert args.layout_preset == "wide"
 
 
 def test_unnamed_tributaries_hidden_by_default():
@@ -180,6 +192,18 @@ def test_multiway_relation_is_one_side_stream():
     assert side_stream_relation_ids(dataset, "QTEST") == [901]
 
 
+def test_single_way_side_stream_has_directed_connections():
+    connections = _directed_side_stream_connections(
+        [30, 40, 20],
+        {10, 20, 30},
+        {20: 1_000, 30: 3_000},
+    )
+    assert connections == [
+        {"node_id": 20, "km": 1.0, "role": "inlet"},
+        {"node_id": 30, "km": 3.0, "role": "outlet"},
+    ]
+
+
 def test_reversed_connection_does_not_create_side_stream(tmp_path):
     data = {
         "elements": [
@@ -277,7 +301,7 @@ def test_label_positions_keep_minimum_gap_and_bounds():
     assert ordered[2] - ordered[1] >= 18
 
 
-def test_short_side_stream_uses_curved_lobe(tmp_path):
+def test_short_side_stream_uses_continuous_rounded_path(tmp_path):
     model = RiverModel(
         wikidata_id="QSHORT",
         name="Kurzer Testfluss",
@@ -307,8 +331,25 @@ def test_short_side_stream_uses_curved_lobe(tmp_path):
     render_svg(model, output)
     svg = output.read_text()
     assert "branch-side-stream-short" in svg
-    assert 'd="M 750 ' in svg
-    assert " C 656.67 " in svg
+    assert 'd="M 550 ' in svg
+    assert " L 515 " in svg
+    assert " C " not in svg
+    assert ".branch-side-stream{stroke-linecap:round;stroke-linejoin:round}" in svg
+
+
+def test_directed_side_stream_has_port_and_spine_chevrons(tmp_path):
+    dataset = load_dataset_file(MULTIWAY_FIXTURE)
+    model = build_river_model(dataset, build_graph(dataset, "QTEST"), "QTEST")
+    output = tmp_path / "directed-side-stream.svg"
+    render_svg(model, output)
+    svg = output.read_text()
+
+    assert 'id="flow-side-stream-way-201-port-0"' in svg
+    assert 'id="flow-side-stream-way-201-port-1"' in svg
+    assert 'flow-indicator-side-stream-inlet' in svg
+    assert 'flow-indicator-side-stream-outlet' in svg
+    assert 'id="flow-side-stream-way-201-spine"' in svg
+    assert 'flow-indicator-side-stream-spine' in svg
 
 
 def test_process_outputs(tmp_path):
@@ -323,8 +364,9 @@ def test_process_outputs(tmp_path):
 
     svg = svg_output.read_text()
     assert '<svg id="riverfahrplan"' in svg
+    assert 'viewBox="0 0 1100 ' in svg
     assert 'id="legend"' not in svg
-    assert '<text id="river-title" class="title" x="750" y="48" text-anchor="middle">' in svg
+    assert '<text id="river-title" class="title" x="550" y="48" text-anchor="middle">' in svg
     assert "Testbach —" in svg
     assert "Testwehr" in svg
     assert "Wehr: Testwehr" not in svg
@@ -336,6 +378,12 @@ def test_process_outputs(tmp_path):
     assert "mouth-receiver-label" in svg
     assert "Testarm" in svg
     assert "Quelle / oberes Ende" not in svg
+
+    # Branch water lines are rendered first, the main stem covers their ends,
+    # and event symbols remain on top of both waterway layers.
+    assert svg.index('id="branch-path-way-200"') < svg.index('id="main-stem"')
+    assert svg.index('id="main-stem"') < svg.index('id="event-symbol-node-2"')
+    assert 'd="M 475 ' in svg and ' L 550 ' in svg
 
     # The second color is clipped to the full waterway width. Its dash lengths
     # and both colors are editable in CSS, without a separate border stroke.
@@ -370,6 +418,18 @@ def test_process_outputs(tmp_path):
 
     assert "https://www.openstreetmap.org/way/200" not in svg
     assert "https://www.openstreetmap.org/node/2" not in svg
+
+
+def test_wide_layout_preset_preserves_original_dimensions(tmp_path):
+    dataset = load_dataset_file(FIXTURE)
+    model = build_river_model(dataset, build_graph(dataset, "QTEST"), "QTEST")
+    output = tmp_path / "wide.svg"
+    render_svg(model, output, layout_preset="wide")
+    svg = output.read_text()
+
+    assert 'viewBox="0 0 1500 ' in svg
+    assert '<text id="river-title" class="title" x="750"' in svg
+    assert 'd="M 600 ' in svg and ' L 750 ' in svg
 
 
 def test_legend_is_opt_in(tmp_path):

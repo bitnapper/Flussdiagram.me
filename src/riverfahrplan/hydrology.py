@@ -75,6 +75,20 @@ def tagged_event(tags):
     return None
 
 
+def _directed_side_stream_connections(node_ids, main_nodes, distances):
+    """Describe the first and last main-stem hit in OSM flow direction."""
+    directed_hits = list(dict.fromkeys(node for node in node_ids if node in main_nodes))
+    if len(directed_hits) < 2:
+        return []
+    outlet, inlet = directed_hits[0], directed_hits[-1]
+    connections = [
+        {"node_id": outlet, "km": distances[outlet] / 1000, "role": "outlet"},
+        {"node_id": inlet, "km": distances[inlet] / 1000, "role": "inlet"},
+    ]
+    connections.sort(key=lambda item: (item["km"], item["role"]))
+    return connections
+
+
 def _branch_outer_node(node_ids, junction, main_nodes):
     try:
         index = node_ids.index(junction)
@@ -564,6 +578,13 @@ def build_river_model(dataset, result, wikidata_id):
         label = raw_name if raw_name and not (kind == "side_stream" and raw_name == name) else None
         side = _branch_side(dataset, path, junction, way.node_ids, main_nodes)
         rejoin_km = distances[rejoin] / 1000 if rejoin in distances else None
+        connections = []
+        if kind == "side_stream":
+            connections = _directed_side_stream_connections(
+                way.node_ids,
+                main_nodes,
+                distances,
+            )
         branches.append(
             RiverBranch(
                 way_id=way.osm_id,
@@ -578,6 +599,7 @@ def build_river_model(dataset, result, wikidata_id):
                 ref=way.tags.get("ref"),
                 way_ids=[way.osm_id],
                 path_node_ids=list(way.node_ids),
+                connections=connections,
             )
         )
 

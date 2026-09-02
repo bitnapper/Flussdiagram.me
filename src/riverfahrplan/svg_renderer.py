@@ -1,3 +1,4 @@
+from dataclasses import dataclass
 from html import escape
 from pathlib import Path
 
@@ -34,6 +35,35 @@ RECEIVER_TITLES = {
 
 AREA_RECEIVERS = {"lake", "pond", "reservoir", "basin", "sea", "water"}
 FLOW_CHEVRON_ANGLE = 35
+
+
+@dataclass(frozen=True)
+class SvgLayout:
+    width: int
+    main_x: int
+    branch_length: int
+    short_side_stream_length: int
+    mouth_receiver_half_width: int
+    top: int = 100
+
+
+DEFAULT_LAYOUT_PRESET = "compact"
+SVG_LAYOUT_PRESETS = {
+    "compact": SvgLayout(
+        width=1100,
+        main_x=550,
+        branch_length=75,
+        short_side_stream_length=35,
+        mouth_receiver_half_width=90,
+    ),
+    "wide": SvgLayout(
+        width=1500,
+        main_x=750,
+        branch_length=150,
+        short_side_stream_length=70,
+        mouth_receiver_half_width=120,
+    ),
+}
 
 
 def _side_sign(side, fallback):
@@ -283,6 +313,26 @@ def _branch_flow_direction(kind, rendered_sign):
     return None
 
 
+def _side_stream_connection_direction(role, rendered_sign):
+    """Return the schematic flow direction for a side-network port."""
+    if role == "outlet":
+        return "left" if rendered_sign < 0 else "right"
+    if role == "inlet":
+        return "right" if rendered_sign < 0 else "left"
+    return None
+
+
+def _side_stream_spine_direction(branch, connection_ys_by_node):
+    """Follow the representative directed OSM path on the vertical spine."""
+    if len(branch.path_node_ids) < 2:
+        return None
+    start_y = connection_ys_by_node.get(branch.path_node_ids[0])
+    end_y = connection_ys_by_node.get(branch.path_node_ids[-1])
+    if start_y is None or end_y is None or start_y == end_y:
+        return None
+    return "down" if end_y > start_y else "up"
+
+
 def _receiver_flow_direction(receiver):
     # _receiver_bank() derives the bank from the receiving Way's OSM direction:
     # left bank means the receiving water flows left-to-right in our schematic,
@@ -294,7 +344,7 @@ def _receiver_flow_direction(receiver):
     return None
 
 
-def _render_mouth_receiver(model, x, mouth_y, debug):
+def _render_mouth_receiver(model, x, mouth_y, debug, half_width):
     receiver = model.mouth_receiver
     if receiver is None:
         return []
@@ -309,10 +359,11 @@ def _render_mouth_receiver(model, x, mouth_y, debug):
     if kind in AREA_RECEIVERS:
         out.append(
             f'<rect id="mouth-receiver-shape" class="mouth-receiver-shape receiver-area" '
-            f'x="{x - 120}" y="{mouth_y - 16:.2f}" width="240" height="32" rx="16"/>'
+            f'x="{x - half_width}" y="{mouth_y - 16:.2f}" '
+            f'width="{half_width * 2}" height="32" rx="16"/>'
         )
     else:
-        x1, x2 = x - 120, x + 120
+        x1, x2 = x - half_width, x + half_width
         out.append(
             f'<line id="mouth-receiver-line" class="mouth-receiver-line" '
             f'x1="{x1}" y1="{mouth_y:.2f}" x2="{x2}" y2="{mouth_y:.2f}"/>'
@@ -366,11 +417,19 @@ def render_svg(
     debug=False,
     show_unnamed_tributaries=False,
     legend=False,
+    layout_preset=DEFAULT_LAYOUT_PRESET,
 ):
     output = Path(output)
-    width = 1500
-    top = 100
-    x = 750
+    try:
+        layout = SVG_LAYOUT_PRESETS[layout_preset]
+    except KeyError as exc:
+        choices = ", ".join(sorted(SVG_LAYOUT_PRESETS))
+        raise ValueError(
+            f"Unbekanntes SVG-Layout-Preset {layout_preset!r}; verfügbar: {choices}"
+        ) from exc
+    width = layout.width
+    top = layout.top
+    x = layout.main_x
 
     visible_branches = [
         branch
@@ -451,13 +510,15 @@ text{font-family:sans-serif;fill:#111;font-weight:normal;stroke:none}
 .river{stroke-width:10}
 .main-stem{}
 .branch{stroke-width:5;stroke-linejoin:round}
-.branch-side-stream{}
+.branch-side-stream{stroke-linecap:round;stroke-linejoin:round}
 .branch-side-stream-short{}
+.branch-side-stream-long{}
 .branch-side-network{}
 .flow-indicator{pointer-events:none}
 .flow-indicator-main-stem{}
 .flow-indicator-tributary{}
 .flow-indicator-distributary{}
+.flow-indicator-side-stream{}
 .flow-indicator-mouth-receiver{}
 .flow-chevron-band{fill:none;stroke:#8fd0ee;stroke-dasharray:4 16;stroke-linecap:butt}
 /* In stroke-dasharray, the first value is the width of #8fd0ee and the
@@ -489,20 +550,18 @@ text{font-family:sans-serif;fill:#111;font-weight:normal;stroke:none}
 </style>""",
         '<rect id="background" class="background" width="100%" height="100%"/>',
         f'<text id="river-title" class="title" x="{x}" y="48" text-anchor="middle">{escape(model.name)}</text>',
-        f'<line id="main-stem" class="river main-stem" x1="{x}" y1="{y(model.main_length_km):.2f}" x2="{x}" y2="{y(0):.2f}"/>',
+        '<g id="branch-layer" class="svg-layer branch-layer">',
     ]
 
-    main_flow = _vertical_flow_indicator(
-        x,
-        y(model.main_length_km),
-        y(0),
-        "down",
-        10,
-        "flow-main-stem",
-        "flow-indicator-main-stem",
+    out.extend(
+        _render_mouth_receiver(
+            model,
+            x,
+            y(0),
+            debug,
+            layout.mouth_receiver_half_width,
+        )
     )
-    if main_flow:
-        out.append(main_flow)
 
     for branch in visible_branches:
         sign = branch_signs[branch.way_id]
@@ -516,7 +575,11 @@ text{font-family:sans-serif;fill:#111;font-weight:normal;stroke:none}
                 side_stream_span = max(connection_ys) - min(connection_ys)
             else:
                 side_stream_span = abs(y(branch.rejoin_km) - junction_y)
-        branch_offset = 70 if side_stream_span is not None and side_stream_span < 48 else 150
+        branch_offset = (
+            layout.short_side_stream_length
+            if side_stream_span is not None and side_stream_span < 48
+            else layout.branch_length
+        )
         branch_x = x + sign * branch_offset
         label_anchor = "end" if sign < 0 else "start"
         label_x = branch_x + sign * 12
@@ -528,33 +591,70 @@ text{font-family:sans-serif;fill:#111;font-weight:normal;stroke:none}
 
         if branch.kind == "side_stream" and branch.rejoin_km is not None:
             rejoin_y = y(branch.rejoin_km)
-            all_connection_ys = connection_ys or [junction_y, rejoin_y]
+            all_connection_ys = sorted(set(connection_ys or [junction_y, rejoin_y]))
             middle_y = (min(all_connection_ys) + max(all_connection_ys)) / 2
-            if side_stream_span < 48 and len(all_connection_ys) == 2:
-                # A cubic curve reaches 75% of an equal pair of control-point
-                # offsets at its midpoint. Compensate so its visible outer edge
-                # lands exactly at branch_x without moving either attachment.
-                control_x = x + sign * (branch_offset / 0.75)
-                out.append(
-                    f'<path id="branch-path-way-{branch.way_id}" '
-                    f'class="branch branch-side-stream branch-side-stream-short" '
-                    f'd="M {x} {junction_y:.2f} C {control_x:.2f} {junction_y:.2f} '
-                    f'{control_x:.2f} {rejoin_y:.2f} {x} {rejoin_y:.2f}"/>'
+            short_class = (
+                "branch-side-stream-short"
+                if side_stream_span < 48 and len(all_connection_ys) == 2
+                else "branch-side-stream-long"
+            )
+            # The two outer ports and the parallel spine are one continuous
+            # polyline. Additional ports end with a rounded cap on that spine.
+            path_parts = [
+                f"M {x} {all_connection_ys[0]:.2f} "
+                f"L {branch_x} {all_connection_ys[0]:.2f} "
+                f"L {branch_x} {all_connection_ys[-1]:.2f} "
+                f"L {x} {all_connection_ys[-1]:.2f}"
+            ]
+            path_parts.extend(
+                f"M {x} {connection_y:.2f} L {branch_x} {connection_y:.2f}"
+                for connection_y in all_connection_ys[1:-1]
+            )
+            out.append(
+                f'<path id="branch-path-way-{branch.way_id}" '
+                f'class="branch branch-side-stream {short_class} '
+                f'branch-side-network" d="{" ".join(path_parts)}"/>'
+            )
+
+            connection_ys_by_node = {
+                connection["node_id"]: y(connection["km"])
+                for connection in side_connections
+            }
+            for connection_index, connection in enumerate(side_connections):
+                connection_y = connection_ys_by_node[connection["node_id"]]
+                direction = _side_stream_connection_direction(
+                    connection.get("role"),
+                    sign,
                 )
-            else:
-                path_parts = [
-                    f"M {x} {connection_y:.2f} L {branch_x} {connection_y:.2f}"
-                    for connection_y in all_connection_ys
-                ]
-                path_parts.append(
-                    f"M {branch_x} {min(all_connection_ys):.2f} "
-                    f"L {branch_x} {max(all_connection_ys):.2f}"
+                indicator = _horizontal_flow_indicator(
+                    x,
+                    branch_x,
+                    connection_y,
+                    direction,
+                    5,
+                    f"flow-side-stream-way-{branch.way_id}-port-{connection_index}",
+                    "flow-indicator-branch flow-indicator-side-stream "
+                    f'flow-indicator-side-stream-{connection.get("role", "unknown")}',
                 )
-                out.append(
-                    f'<path id="branch-path-way-{branch.way_id}" '
-                    f'class="branch branch-side-stream branch-side-stream-long '
-                    f'branch-side-network" d="{" ".join(path_parts)}"/>'
-                )
+                if indicator:
+                    out.append(indicator)
+
+            spine_direction = _side_stream_spine_direction(
+                branch,
+                connection_ys_by_node,
+            )
+            spine_indicator = _vertical_flow_indicator(
+                branch_x,
+                all_connection_ys[0],
+                all_connection_ys[-1],
+                spine_direction,
+                5,
+                f"flow-side-stream-way-{branch.way_id}-spine",
+                "flow-indicator-branch flow-indicator-side-stream "
+                "flow-indicator-side-stream-spine",
+            )
+            if spine_indicator:
+                out.append(spine_indicator)
             base_label_y = middle_y + 5
             rendered_label_y = label_positions.get(
                 ("branch", branch.way_id),
@@ -621,7 +721,26 @@ text{font-family:sans-serif;fill:#111;font-weight:normal;stroke:none}
             out.append(label)
         out.append("</g>")
 
-    out.extend(_render_mouth_receiver(model, x, y(0), debug))
+    out.append("</g>")
+    out.append('<g id="main-stem-layer" class="svg-layer main-stem-layer">')
+    out.append(
+        f'<line id="main-stem" class="river main-stem" '
+        f'x1="{x}" y1="{y(model.main_length_km):.2f}" '
+        f'x2="{x}" y2="{y(0):.2f}"/>'
+    )
+    main_flow = _vertical_flow_indicator(
+        x,
+        y(model.main_length_km),
+        y(0),
+        "down",
+        10,
+        "flow-main-stem",
+        "flow-indicator-main-stem",
+    )
+    if main_flow:
+        out.append(main_flow)
+    out.append("</g>")
+    out.append('<g id="event-layer" class="svg-layer event-layer">')
 
     for index, event in enumerate(model.events):
         yy = y(event.km)
@@ -670,6 +789,8 @@ text{font-family:sans-serif;fill:#111;font-weight:normal;stroke:none}
 
     if debug:
         out.append(_mouth_debug(model, x, y(0)))
+
+    out.append("</g>")
 
     if legend:
         legend_x = 60
