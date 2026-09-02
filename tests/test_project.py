@@ -6,13 +6,20 @@ from riverfahrplan.cache import JsonCache
 from riverfahrplan.cli import make_parser
 from riverfahrplan.graph import build_graph
 from riverfahrplan.hydrology import build_river_model, classify_branch
+from riverfahrplan.model import RiverBranch, RiverEvent, RiverModel
 from riverfahrplan.overpass import DEFAULT_ENDPOINTS
 from riverfahrplan.pipeline import load_dataset_file, process
 from riverfahrplan.query_loader import QueryLoader
-from riverfahrplan.svg_renderer import _branch_is_visible, _horizontal_flow_indicator
+from riverfahrplan.svg_renderer import (
+    _branch_is_visible,
+    _horizontal_flow_indicator,
+    _spread_label_positions,
+    render_svg,
+)
 
 
 FIXTURE = Path(__file__).parent / "fixtures" / "simple_river.json"
+MULTIWAY_FIXTURE = Path(__file__).parent / "fixtures" / "multiway_side_stream.json"
 QUERY_DIR = Path(__file__).parents[1] / "queries"
 
 
@@ -26,6 +33,9 @@ def test_connected_waterways_expands_collected_objects():
         "connected_waterways.overpass",
         WIKIDATA_ID="Q445057",
     )
+    assert 'rel(bw.connected_waterways)["type"="waterway"]' in query
+    assert "way(r.waterway_relations)->.relation_member_waterways;" in query
+    assert "way(bn.waterway_nodes_2)" in query
     assert "  .water_relations;\n);\n(._;>;);\nout body;" in query
 
 
@@ -116,6 +126,72 @@ def test_side_stream_has_two_main_connections():
         2,
         4,
     )
+
+
+def test_multiway_relation_is_one_side_stream():
+    dataset = load_dataset_file(MULTIWAY_FIXTURE)
+    result = build_graph(dataset, "QTEST")
+    model = build_river_model(dataset, result, "QTEST")
+
+    assert len(model.branches) == 1
+    branch = model.branches[0]
+    assert branch.kind == "side_stream"
+    assert branch.label == "Mühlkanal"
+    assert branch.way_ids == [201, 202, 203]
+    assert branch.relation_id == 901
+    assert branch.junction_node_id == 2
+    assert branch.rejoin_node_id == 4
+    assert branch.path_node_ids == [2, 10, 11, 4]
+    assert branch.path_length_km > 1
+    assert not model.metadata["unresolved_side_stream_components"]
+
+
+def test_label_positions_keep_minimum_gap_and_bounds():
+    positions = _spread_label_positions(
+        [("a", 100), ("b", 102), ("c", 104)],
+        minimum_gap=18,
+        low=90,
+        high=150,
+    )
+    ordered = [positions[key] for key in ("a", "b", "c")]
+    assert ordered[0] >= 90
+    assert ordered[-1] <= 150
+    assert ordered[1] - ordered[0] >= 18
+    assert ordered[2] - ordered[1] >= 18
+
+
+def test_short_side_stream_uses_curved_lobe(tmp_path):
+    model = RiverModel(
+        wikidata_id="QSHORT",
+        name="Kurzer Testfluss",
+        mouth_node_id=1,
+        source_node_id=2,
+        main_length_km=100,
+        main_path=[1, 2],
+        events=[
+            RiverEvent(1, 0, "mouth", ""),
+            RiverEvent(2, 100, "source", ""),
+        ],
+        branches=[
+            RiverBranch(
+                way_id=201,
+                way_ids=[201, 202],
+                kind="side_stream",
+                label="Kurzer Kanal",
+                junction_node_id=10,
+                junction_km=50,
+                rejoin_node_id=11,
+                rejoin_km=51,
+                side="left",
+            )
+        ],
+    )
+    output = tmp_path / "short-side-stream.svg"
+    render_svg(model, output)
+    svg = output.read_text()
+    assert "branch-side-stream-short" in svg
+    assert 'd="M 750 ' in svg
+    assert " C 656.67 " in svg
 
 
 def test_process_outputs(tmp_path):

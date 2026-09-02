@@ -1,5 +1,7 @@
 import math
 
+import networkx as nx
+
 from .graph import choose_mouth, distances_from_mouth, main_component, main_path
 from .model import MouthReceiver, RiverBranch, RiverEvent, RiverModel
 
@@ -232,6 +234,163 @@ def _find_mouth_receiver(dataset, result, path):
     return None
 
 
+def _non_main_waterway_graph(dataset, result):
+    """Return all fetched waterway edges except Ways belonging to the main river.
+
+    This graph deliberately keeps the main-stem nodes as possible attachment
+    points. Removing only the main Ways lets a component connect two separate
+    places on the main stem and therefore represent a multi-Way side stream.
+    """
+    graph = nx.Graph()
+    for way in dataset.ways.values():
+        if way.osm_id in result.main_way_ids or "waterway" not in way.tags:
+            continue
+        for a, b in zip(way.node_ids, way.node_ids[1:]):
+            if not result.graph.has_edge(a, b):
+                continue
+            length_m = result.graph[a][b]["length_m"]
+            if graph.has_edge(a, b):
+                graph[a][b]["way_ids"].add(way.osm_id)
+                graph[a][b]["length_m"] = min(
+                    graph[a][b]["length_m"],
+                    length_m,
+                )
+            else:
+                graph.add_edge(
+                    a,
+                    b,
+                    length_m=length_m,
+                    way_ids={way.osm_id},
+                )
+    return graph
+
+
+def _relation_for_branch(dataset, way_ids):
+    """Find the most specific fetched waterway relation covering a branch."""
+    candidates = []
+    for relation in dataset.relations.values():
+        if relation.tags.get("type") != "waterway" and "waterway" not in relation.tags:
+            continue
+        member_ids = {
+            int(member["ref"])
+            for member in relation.members
+            if member.get("type") == "way" and member.get("ref") is not None
+        }
+        if not way_ids.issubset(member_ids):
+            continue
+        candidates.append(
+            (
+                len(member_ids - way_ids),
+                0 if relation.tags.get("name") else 1,
+                relation.osm_id,
+                relation,
+            )
+        )
+    if not candidates:
+        return None
+    candidates.sort(key=lambda item: item[:3])
+    return candidates[0][3]
+
+
+def _path_way_ids(graph, node_ids):
+    way_ids = set()
+    for a, b in zip(node_ids, node_ids[1:]):
+        way_ids.update(graph[a][b]["way_ids"])
+    return way_ids
+
+
+def _path_length_m(graph, node_ids):
+    return sum(graph[a][b]["length_m"] for a, b in zip(node_ids, node_ids[1:]))
+
+
+def _multiway_side_streams(dataset, result, path, distances, river_name):
+    """Build one side stream for each non-main component with two attachments.
+
+    Components with more than two main-stem contacts are left unresolved: they
+    may be braided networks or several interacting side streams and must not be
+    silently flattened into one schematic branch.
+    """
+    graph = _non_main_waterway_graph(dataset, result)
+    main_nodes = set(path)
+    main_index = {node: index for index, node in enumerate(path)}
+    branches = []
+    consumed_way_ids = set()
+    unresolved = []
+
+    for component_nodes in nx.connected_components(graph):
+        attachments = sorted(
+            main_nodes.intersection(component_nodes),
+            key=main_index.get,
+        )
+        if len(attachments) > 2:
+            component_way_ids = {
+                way_id
+                for a, b in graph.subgraph(component_nodes).edges
+                for way_id in graph[a][b]["way_ids"]
+            }
+            consumed_way_ids.update(component_way_ids)
+            unresolved.append(
+                {
+                    "attachment_node_ids": attachments,
+                    "way_ids": sorted(component_way_ids),
+                }
+            )
+            continue
+        if len(attachments) != 2:
+            continue
+
+        junction, rejoin = attachments
+        node_ids = nx.shortest_path(
+            graph,
+            junction,
+            rejoin,
+            weight="length_m",
+        )
+        way_ids = _path_way_ids(graph, node_ids)
+        consumed_way_ids.update(way_ids)
+        relation = _relation_for_branch(dataset, way_ids)
+
+        ordered_ways = [dataset.ways[way_id] for way_id in sorted(way_ids)]
+        relation_name = relation.tags.get("name") if relation else None
+        way_name = next(
+            (way.tags.get("name") for way in ordered_ways if way.tags.get("name")),
+            None,
+        )
+        raw_name = relation_name or way_name
+        label = raw_name if raw_name and raw_name != river_name else None
+        waterway_type = (
+            relation.tags.get("waterway") if relation else None
+        ) or next(
+            (way.tags.get("waterway") for way in ordered_ways if way.tags.get("waterway")),
+            None,
+        )
+        ref = (relation.tags.get("ref") if relation else None) or next(
+            (way.tags.get("ref") for way in ordered_ways if way.tags.get("ref")),
+            None,
+        )
+
+        branches.append(
+            RiverBranch(
+                way_id=min(way_ids),
+                way_ids=sorted(way_ids),
+                relation_id=relation.osm_id if relation else None,
+                kind="side_stream",
+                label=label,
+                junction_node_id=junction,
+                junction_km=distances[junction] / 1000,
+                side=_branch_side(dataset, path, junction, node_ids, main_nodes),
+                rejoin_node_id=rejoin,
+                rejoin_km=distances[rejoin] / 1000,
+                waterway_type=waterway_type,
+                ref=ref,
+                path_node_ids=node_ids,
+                path_length_km=_path_length_m(graph, node_ids) / 1000,
+            )
+        )
+
+    return branches, consumed_way_ids, unresolved
+
+
 def build_river_model(dataset, result, wikidata_id):
     main = main_component(result)
     mouth = choose_mouth(main, result.directed_votes)
@@ -272,10 +431,16 @@ def build_river_model(dataset, result, wikidata_id):
             add(node, *event)
 
     mouth_receiver = _find_mouth_receiver(dataset, result, path)
-    branches = []
+    branches, side_stream_way_ids, unresolved_side_stream_components = (
+        _multiway_side_streams(dataset, result, path, distances, name)
+    )
     suppressed_mouth_way_ids = []
     for way in dataset.ways.values():
-        if way.osm_id in result.main_way_ids or "waterway" not in way.tags:
+        if (
+            way.osm_id in result.main_way_ids
+            or way.osm_id in side_stream_way_ids
+            or "waterway" not in way.tags
+        ):
             continue
         classification = classify_branch(way.node_ids, main_nodes, main_index)
         if not classification:
@@ -304,6 +469,8 @@ def build_river_model(dataset, result, wikidata_id):
                 rejoin_km=rejoin_km,
                 waterway_type=way.tags.get("waterway"),
                 ref=way.tags.get("ref"),
+                way_ids=[way.osm_id],
+                path_node_ids=list(way.node_ids),
             )
         )
 
@@ -322,5 +489,6 @@ def build_river_model(dataset, result, wikidata_id):
             "node_count": result.graph.number_of_nodes(),
             "edge_count": result.graph.number_of_edges(),
             "suppressed_mouth_way_ids": suppressed_mouth_way_ids,
+            "unresolved_side_stream_components": unresolved_side_stream_components,
         },
     )
