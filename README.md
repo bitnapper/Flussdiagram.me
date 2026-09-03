@@ -89,7 +89,9 @@ riverfahrplan Q445057 --debug --svg-output oder-debug.svg
 
 Im Debug-Modus werden bei Punktereignissen die **OSM-Node-IDs** eingeblendet. Bei Zu-/Abflüssen und Seitennetzen erscheinen zusätzlich die beteiligten OSM-Ways. Seitennetze zeigen außerdem ihre Relation sowie alle Hauptlaufanschlüsse mit der Rolle `outlet` (Ausleitung) oder `inlet` (Wiedereinleitung), soweit vorhanden. Bei Gewässerästen werden im Debug-Modus außerdem Rohinformationen wie `waterway=*` und vorhandene `ref=*`-Tags ergänzt.
 
-Normale Zu- und Abflüsse berücksichtigen passende `type=waterway`-Relationen bereits aus dem vorhandenen Relationskörper der Anschlussabfrage. `name=*` am direkt einmündenden Way hat Vorrang; fehlt es dort, dient `name=*` der Relation als Label. In diesem Fall verlinkt der Debug-Modus Way und Relation und ergänzt den farblich hervorgehobenen Text `[QA-Hinweis: Way ohne name=*; Name aus Relation]`. Das ist ein Prüfhinweis, kein automatisches Urteil über einen OSM-Fehler: Eine zentrale Namensangabe auf der Wasserweg-Relation kann beabsichtigt und ausreichend sein.
+Normale Zu- und Abflüsse berücksichtigen passende `type=waterway`-Relationen bereits aus dem vorhandenen Relationskörper der Anschlussabfrage. `name=*` am direkt einmündenden Way hat Vorrang; fehlt es dort, dient `name=*` der Relation als Label. Das Debug-SVG verlinkt weiterhin Way und Relation, enthält aber keinen zusätzlichen QA-Text.
+
+Stattdessen erscheint während der normalen Konsolenausgabe beispielsweise `QA-Hinweis: Zufluss 'Relationsbach': OSM-Way 200 ohne name=*; Name aus OSM-Relation 901`. Das ist ein Prüfhinweis, kein automatisches Urteil über einen OSM-Fehler: Eine zentrale Namensangabe auf der Wasserweg-Relation kann beabsichtigt und ausreichend sein. Wie alle Statusmeldungen wird er mit `--quiet` unterdrückt.
 
 Im River-JSON dokumentieren `name_source = way|relation` und `qa_flags = [name_from_relation_missing_way_name]` die Herkunft maschinenlesbar. Dafür wird weder der weitere Verlauf des Zuflusses noch eines seiner Untergewässer geladen oder dargestellt.
 

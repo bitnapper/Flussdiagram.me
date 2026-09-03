@@ -158,11 +158,6 @@ def _branch_label(branch, x, yy, anchor, debug):
             tags.append(f"ref={branch.ref}")
         if tags:
             parts.append(f' <tspan class="debug">({escape("; ".join(tags))})</tspan>')
-        if "name_from_relation_missing_way_name" in branch.qa_flags:
-            parts.append(
-                ' <tspan class="debug debug-warning">'
-                '[QA-Hinweis: Way ohne name=*; Name aus Relation]</tspan>'
-            )
 
     return (
         f'<text id="branch-label-way-{branch.way_id}" '
@@ -549,7 +544,6 @@ text{font-family:sans-serif;fill:#111;font-weight:normal;stroke:none}
 .receiver-area{fill:#e7f3fb;stroke:#1769aa;stroke-width:3}
 .mouth-receiver-label{font-size:13px;font-weight:normal;stroke:none}
 .debug{font-size:11px;fill:#777;font-weight:normal;stroke:none}
-.debug-warning{fill:#a33;font-weight:bold}
 .debug-link{text-decoration:none}.debug-link:hover tspan{text-decoration:underline}
 .legend-title{font-size:14px;font-weight:bold}
 .legend-text{font-size:12px;font-weight:normal;stroke:none}

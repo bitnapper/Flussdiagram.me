@@ -198,14 +198,31 @@ def test_inflow_and_outflow_use_relation_name_when_direct_way_is_unnamed(tmp_pat
     assert outflow.qa_flags == ["name_from_relation_missing_way_name"]
 
     output = tmp_path / "relation-named-tributary.svg"
-    render_svg(model, output, debug=True)
+    messages = []
+    process(
+        "QTEST",
+        dataset,
+        tmp_path / "relation-named-tributary.json",
+        output,
+        progress=messages.append,
+        debug=True,
+    )
     svg = output.read_text()
     assert "Relationsbach" in svg
     assert "Relationskanal" in svg
     assert 'href="https://www.openstreetmap.org/relation/901"' in svg
     assert 'href="https://www.openstreetmap.org/relation/902"' in svg
-    assert "[QA-Hinweis: Way ohne name=*; Name aus Relation]" in svg
-    assert 'class="debug debug-warning"' in svg
+    assert "QA-Hinweis" not in svg
+    assert any(
+        "QA-Hinweis: Zufluss 'Relationsbach': OSM-Way 200 ohne name=*; "
+        "Name aus OSM-Relation 901" in message
+        for message in messages
+    )
+    assert any(
+        "QA-Hinweis: Abfluss 'Relationskanal': OSM-Way 400 ohne name=*; "
+        "Name aus OSM-Relation 902" in message
+        for message in messages
+    )
 
 
 def test_direct_way_name_takes_precedence_over_relation_name(tmp_path):

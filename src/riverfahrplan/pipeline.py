@@ -186,6 +186,19 @@ def process(
         f"Hydrologie: Hauptlauf {model.main_length_km:.1f} km, "
         f"{len(model.events)} Ereignisse, {len(model.branches)} Nebenäste"
     )
+    branch_kind_titles = {
+        "tributary": "Zufluss",
+        "distributary": "Abfluss",
+        "side_stream": "Seitennetz",
+    }
+    for branch in model.branches:
+        if "name_from_relation_missing_way_name" not in branch.qa_flags:
+            continue
+        kind = branch_kind_titles.get(branch.kind, branch.kind)
+        progress(
+            f"QA-Hinweis: {kind} {branch.label!r}: OSM-Way {branch.way_id} "
+            f"ohne name=*; Name aus OSM-Relation {branch.relation_id}"
+        )
 
     river_json_path = Path(river_json_path)
     river_json_path.parent.mkdir(parents=True, exist_ok=True)

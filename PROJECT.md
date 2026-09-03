@@ -160,7 +160,7 @@ Für den Flussfahrplan ist nur das Gewässer relevant, das unmittelbar in den da
 
 Mehrere OSM-Ways sind bei einem normalen Zufluss nur dann von Interesse, wenn sie gemeinsam dasselbe einmündende Gewässer repräsentieren und ausschließlich zur Ermittlung seiner Identität benötigt werden. Für ein namenloses direktes Mündungssegment wird deshalb eine bereits geladene passende `type=waterway`-Relation berücksichtigt: `name=*` am Way hat Vorrang, andernfalls liefert `name=*` der Relation das Label. Dafür wird keine weitere Geometrie geladen. Eigene Nebenflüsse des Zuflusses dürfen dadurch nicht in das Modell gelangen.
 
-`RiverBranch.name_source` hält `way` oder `relation` fest. Wurde der Name nur von der Relation übernommen, enthält `qa_flags` den Wert `name_from_relation_missing_way_name`. Der Debug-Modus zeigt dann Way und Relation als getrennte OSM-Links sowie `[QA-Hinweis: Way ohne name=*; Name aus Relation]`. Dieser Hinweis fordert zur Prüfung auf, behauptet aber nicht automatisch einen OSM-Fehler, weil die zentrale Namenspflege auf einer Wasserweg-Relation zulässig sein kann.
+`RiverBranch.name_source` hält `way` oder `relation` fest. Wurde der Name nur von der Relation übernommen, enthält `qa_flags` den Wert `name_from_relation_missing_way_name`. Das Debug-SVG zeigt Way und Relation weiterhin als getrennte OSM-Links, enthält aber bewusst keinen zusätzlichen QA-Text. Stattdessen gibt die Pipeline einmal pro betroffenem Ast einen Konsolenhinweis mit Asttyp, Name, Way-ID und Relations-ID aus. `--quiet` unterdrückt ihn zusammen mit den übrigen Statusmeldungen. Der Hinweis fordert zur Prüfung auf, behauptet aber nicht automatisch einen OSM-Fehler, weil die zentrale Namenspflege auf einer Wasserweg-Relation zulässig sein kann.
 
 ### Seitenarme
 
@@ -433,7 +433,7 @@ Eine erste vertikale Kollisionsvermeidung für einzeilige Ereignis- und Astlabel
 - gezielt simulierter Oder-Abruf mit 163 Ways gerendert und visuell mit Inkscape geprüft;
 - bereitgestellte Oder-Rohdaten im neuen `compact`-Preset gerendert: Ebenenabschluss, kurze und lange Seitennetze, runde Ecken sowie Richtungs-Chevrons visuell geprüft;
 - SVG-Regressionen prüfen die Ebenenreihenfolge, beide Layout-Presets, halbierte Astlängen, den durchgängigen Kurzpfad sowie Port-/Spine-Chevrons;
-- Relationsnamen-Regressionsfälle prüfen den Fallback für einen namenlosen Anschluss-Way, den Vorrang eines vorhandenen Way-Namens, Relation-ID, Namensherkunft und Debug-QA-Hinweis;
+- Relationsnamen-Regressionsfälle prüfen den Fallback für namenlose Zu- und Abfluss-Ways, den Vorrang eines vorhandenen Way-Namens, Relation-ID, Namensherkunft, Konsolen-QA-Hinweise und deren Abwesenheit im SVG;
 - die zweistufige Abfrage und der daraus erzeugte Oder-Datensatz wurden bereits anhand der bereitgestellten aktuellen Query-Caches, Rohdaten und SVG-Ausgabe geprüft; ein weiterer Lauf ist kein ausstehender Abnahmepunkt.
 
 ### Dynamische Legende
