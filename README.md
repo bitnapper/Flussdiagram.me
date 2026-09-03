@@ -70,6 +70,8 @@ Beginnt der ermittelte Hauptlauf an einem Node auf einer kartierten Wasserfläch
 
 Das River-JSON enthält das erkannte Objekt unter `source_waterbody`. Im Debugmodus verlinkt die Infobox des Quellpunkts den OSM-Way beziehungsweise die OSM-Relation. Unbenannte oder mehrere konkurrierende Wasserflächen werden nur als QA-Hinweis auf der Konsole ausgegeben, nicht im SVG.
 
+Für die Hauptlauf-Auswahl haben explizite Rollen der Wasserweg-Relation Vorrang vor Tags am einzelnen Way. Ein Relationsmitglied mit `role=side_stream`, `role=anabranch` oder `role=tributary` gehört daher auch dann nicht zum Hauptgraphen, wenn der Way selbst dieselbe Wikidata-ID wie der Hauptfluss trägt.
+
 ### Testserie rendern
 
 `scripts/render-test-series.sh` rendert zehn überschaubare Testgewässer jeweils
