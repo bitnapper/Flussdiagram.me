@@ -91,7 +91,7 @@ abgerufen; der anschließende Debuglauf verwendet bereits diesen neuen Cache.
 Fehler eines einzelnen Testfalls brechen die Serie nicht ab, führen aber zu
 einem von null verschiedenen Exitstatus am Ende.
 
-Wenn `uv` verfügbar ist, startet das Skript ausdrücklich `uv run --project ...` und verwendet dadurch immer den ausgecheckten Projektstand. Ein möglicherweise veraltetes, global installiertes `riverfahrplan` dient nur als Fallback, wenn `uv` fehlt.
+Wenn `uv` verfügbar ist, startet das Skript ausdrücklich `uv run --project ...`. Ohne `uv` verwendet es das installierte `riverfahrplan`, setzt dabei aber `PYTHONPATH` auf das lokale `src/`-Verzeichnis. In beiden Fällen wird dadurch der ausgecheckte Projektstand ausgeführt und nicht versehentlich der Python-Code einer älteren Installation.
 
 Die Liste steht direkt am Ende des Skripts im Format
 `slug|Wikidata-ID|Anzeigename` und kann dort leicht geändert werden. Enthalten
