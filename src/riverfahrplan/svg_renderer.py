@@ -199,6 +199,24 @@ def _event_debug_card(event, width, model=None):
                 + RECEIVER_TITLES.get(receiver.kind or "unknown", receiver.kind or "unknown")
             )
         )
+    if event.kind == "source" and model is not None and model.source_waterbody is not None:
+        waterbody = model.source_waterbody
+        rows.append(
+            _debug_object_link(
+                waterbody.object_type,
+                waterbody.osm_id,
+                f"Quellgewässer: OSM {waterbody.object_type} {waterbody.osm_id}",
+            )
+        )
+        rows.append(
+            escape(
+                "Art: "
+                + RECEIVER_TITLES.get(
+                    waterbody.kind or "unknown",
+                    waterbody.kind or "unknown",
+                )
+            )
+        )
     return card_id, _debug_card(card_id, title, rows, width)
 
 
@@ -481,6 +499,30 @@ def _render_mouth_receiver(model, x, mouth_y, debug, half_width):
     return out
 
 
+def _render_source_waterbody(model, x, source_y, half_width):
+    waterbody = model.source_waterbody
+    if waterbody is None:
+        return []
+
+    object_id = f"source-waterbody-{waterbody.object_type}-{waterbody.osm_id}"
+    kind = waterbody.kind or "unknown"
+    out = [
+        f'<g id="{object_id}" class="source-waterbody receiver-{kind}">',
+        f'<rect id="source-waterbody-shape" '
+        f'class="source-waterbody-shape receiver-area" '
+        f'x="{x - half_width}" y="{source_y - 16:.2f}" '
+        f'width="{half_width * 2}" height="32" rx="16"/>',
+    ]
+    if waterbody.name:
+        out.append(
+            f'<text id="source-waterbody-label" class="source-waterbody-label" '
+            f'x="{x}" y="{source_y - 27:.2f}" text-anchor="middle">'
+            f'{escape(waterbody.name)}</text>'
+        )
+    out.append("</g>")
+    return out
+
+
 def _legend_symbol(kind, x, y):
     dummy = type("LegendEvent", (), {"kind": kind, "node_id": 0})()
     return _event_symbol(dummy, x, y, css_prefix=f"legend-{kind}")
@@ -505,7 +547,7 @@ def render_svg(
             f"Unbekanntes SVG-Layout-Preset {layout_preset!r}; verfügbar: {choices}"
         ) from exc
     width = layout.width
-    top = layout.top
+    top = layout.top + (25 if model.source_waterbody else 0)
     x = layout.main_x
     if stylesheet_path is not None and stylesheet_reference is not None:
         raise ValueError(
@@ -535,6 +577,8 @@ def render_svg(
     if legend:
         legend_rows = 1 + len(branch_kinds) + len(legend_kinds)
         if model.mouth_receiver:
+            legend_rows += 1
+        if model.source_waterbody:
             legend_rows += 1
         bottom = max(150, 70 + legend_rows * 24)
     else:
@@ -615,6 +659,14 @@ def render_svg(
             x,
             y(0),
             debug,
+            layout.mouth_receiver_half_width,
+        )
+    )
+    out.extend(
+        _render_source_waterbody(
+            model,
+            x,
+            y(model.main_length_km),
             layout.mouth_receiver_half_width,
         )
     )
@@ -953,6 +1005,19 @@ def render_svg(
             out.append(
                 f'<text class="legend-text" x="{legend_x + 70}" y="{yy + 4}">'
                 f'Mündungsgewässer ({escape(RECEIVER_TITLES.get(kind, kind))})</text>'
+            )
+        if model.source_waterbody:
+            row += 1
+            yy = legend_y + row * 24
+            waterbody = model.source_waterbody
+            kind = waterbody.kind or "unknown"
+            out.append(
+                f'<rect class="source-waterbody-shape receiver-area" x="{legend_x}" '
+                f'y="{yy - 7}" width="55" height="14" rx="7"/>'
+            )
+            out.append(
+                f'<text class="legend-text" x="{legend_x + 70}" y="{yy + 4}">'
+                f'Quellgewässer ({escape(RECEIVER_TITLES.get(kind, kind))})</text>'
             )
         out.append("</g>")
 
