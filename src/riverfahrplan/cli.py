@@ -47,6 +47,16 @@ def make_parser():
         default=DEFAULT_LAYOUT_PRESET,
         help="SVG-Abmessungen und Astlängen (Standard: compact)",
     )
+    stylesheet_group = parser.add_mutually_exclusive_group()
+    stylesheet_group.add_argument(
+        "--stylesheet",
+        type=Path,
+        help="alternative CSS-Vorlage, die in das Standalone-SVG eingebettet wird",
+    )
+    stylesheet_group.add_argument(
+        "--stylesheet-reference",
+        help="CSS-Pfad oder -URL referenzieren, statt CSS in das SVG einzubetten",
+    )
     return parser
 
 
@@ -84,6 +94,8 @@ def main():
             show_unnamed_tributaries=args.show_unnamed_tributaries,
             legend=args.legend,
             layout_preset=args.layout_preset,
+            stylesheet_path=args.stylesheet,
+            stylesheet_reference=args.stylesheet_reference,
         )
         print(
             f"Fertig: {model.name} ({model.wikidata_id}), "

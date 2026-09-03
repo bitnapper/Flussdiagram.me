@@ -10,7 +10,7 @@ Dieses Dokument ist die Übergabe für neue Arbeitskontexte. Es hält **beschlos
 4. Nur ausdrücklich beauftragte Änderungen umsetzen. Keine beiläufigen Refactorings oder „Verbesserungen“.
 5. Nach Änderungen die tatsächlich geänderten Stellen prüfen und klar sagen, was getestet wurde und was nicht.
 
-Aktueller Entwicklungszweig: `codex/two-color-chevron-pattern`, Pull Request [#8](https://github.com/bitnapper/osm-river-fahrplan/pull/8). Die Pull Requests #6 und #7 sind bereits gemergt; `main` enthält damit die kompakte SVG-Geometrie, die ergänzten Beispiele und den korrigierten Projektstand. PR #8 ergänzt Relationsnamen sowie QA-Hinweise für normale Zu-/Abflüsse. Vor einer Fortsetzung immer den tatsächlichen Stand dieses Zweigs beziehungsweise des daraus gemergten `main` abrufen.
+Aktueller Entwicklungszweig: `codex/two-color-chevron-pattern`, Pull Request [#9](https://github.com/bitnapper/osm-river-fahrplan/pull/9). Die Pull Requests #6 bis #8 sind bereits gemergt; `main` enthält damit auch Relationsnamen und Konsolen-QA-Hinweise für normale Zu-/Abflüsse. PR #9 lagert die CSS-Vorlage aus, verbessert die Label-Seitenwahl und ersetzt lange Debug-Texte durch anklickbare SVG-Infoboxen. Vor einer Fortsetzung immer den tatsächlichen Stand dieses Zweigs beziehungsweise des daraus gemergten `main` abrufen.
 
 ---
 
@@ -86,6 +86,8 @@ Wichtige Optionen:
 --show-unnamed-tributaries
 --legend
 --layout-preset {compact,wide}
+--stylesheet DATEI.css
+--stylesheet-reference PFAD_ODER_URL
 ```
 
 Besonders wichtig für den OSM-QA-Workflow:
@@ -211,13 +213,13 @@ Die gewünschte vertikale Reihenfolge ist:
 Mündungssymbol
 0.0 km
 Name des Mündungsgewässers
-Debug-Information (nur --debug)
 ```
 
 - `0.0 km` im selben normalen Labelstil wie andere Kilometerangaben;
 - Name des aufnehmenden Gewässers mittig darunter;
-- Debug-Info nochmals darunter;
 - keine Überlagerung mit dem eingezeichneten Mündungsgewässer.
+
+Im Debug-Modus steht neben `0.0 km` ein Info-Symbol. Die Mündungs-Node und das aufnehmende OSM-Objekt erscheinen erst in der anklickbaren Infobox und beanspruchen keinen zusätzlichen Platz unter der Mündung.
 
 Bei einem linearen aufnehmenden Gewässer wird dessen Fließrichtung dargestellt. Die OSM-Way-Richtung wird dafür auch zur Bestimmung der orografischen Einmündungsseite benutzt.
 
@@ -257,6 +259,7 @@ Die frühere generische Beschriftung **„Verzweigung“** aufgrund von Graphgra
 - Text darf keinen `stroke` von Symbolklassen erben;
 - Objektgruppen und eigentliche Symbolklassen müssen deshalb getrennt bleiben.
 - Ereignis- und Astlabels werden je Darstellungsseite gemeinsam sortiert und auf mindestens 18 SVG-Einheiten Abstand verteilt;
+- Astseiten stammen weiterhin aus der lokalen Gewässergeometrie; Ereignislabels wählen anhand bereits vorhandener Labels die lokal weniger belastete Seite statt einer starren Abwechslung;
 - das Ereignissymbol beziehungsweise der Anschluss bleibt am metrisch korrekten `y(km)`;
 - verschobene Labels erhalten eine Führungslinie mit `.label-leader`;
 - Ereignissymbole selbst werden nicht verschoben und können bei fast identischen Kilometern weiterhin überlappen;
@@ -280,7 +283,7 @@ Legenden-Symbole sollen möglichst dieselben semantischen CSS-Klassen wie die ei
 
 ## 5. Debug-Modus als OSM-QA-Werkzeug
 
-`--debug` dient dem direkten Abgleich mit OSM.
+`--debug` dient dem direkten Abgleich mit OSM. Normale Labels enthalten dabei nur ein kleines `ⓘ`. Es öffnet über einen SVG-Anker und CSS `:target` eine Infobox oberhalb des Diagramms; `×` oder ein Klick auf den abgedunkelten Hintergrund schließt sie. Dafür wird kein JavaScript verwendet.
 
 Angezeigt werden je nach Objekt u. a.:
 
@@ -289,7 +292,7 @@ Angezeigt werden je nach Objekt u. a.:
 - bei Seitennetzen alle Ausleitungs- und Wiedereinleitungs-Nodes samt Rolle
 - Rohinformationen wie `waterway=*` und `ref=*`
 
-**Nur der eigentliche OSM-ID-Text soll klickbar sein.** Namen, Kilometerangaben, Symbole und komplette Labels dürfen nicht pauschal zu OSM verlinkt werden.
+**Nur das Info-Symbol und der eigentliche OSM-ID-Text innerhalb der Infobox sollen klickbar sein.** Namen, Kilometerangaben, Symbole und komplette Labels dürfen nicht pauschal zu OSM verlinkt werden.
 
 Zielworkflow:
 
@@ -419,11 +422,11 @@ Hierfür ist später geometrische Schnitt-/Projektionslogik nötig, ohne daraus 
 
 ### Label-Kollisionen
 
-Eine erste vertikale Kollisionsvermeidung für einzeilige Ereignis- und Astlabels ist implementiert. Sie arbeitet getrennt für die linke und rechte Seite, hält mindestens 18 SVG-Einheiten Abstand und zeichnet bei Verschiebungen Führungslinien. Sie berücksichtigt noch keine gemessenen Textrechtecke, Debug-Texte über den verfügbaren horizontalen Rand oder überlappende Ereignissymbole.
+Die Kollisionsvermeidung für einzeilige Ereignis- und Astlabels arbeitet getrennt für die linke und rechte Seite, hält mindestens 18 SVG-Einheiten Abstand und zeichnet bei Verschiebungen Führungslinien. Ereignislabels werden zunächst anhand des lokalen Belegungsdrucks auf die weniger belastete Seite gesetzt. Sie berücksichtigt noch keine gemessenen Textrechtecke oder überlappende Ereignissymbole. Lange Debug-Texte beeinflussen das Layout nicht mehr, da sie nur in anklickbaren Infoboxen erscheinen.
 
 ### Teststand des aktuellen Entwicklungszweigs
 
-- `uv run pytest -q`: 24 Tests bestanden;
+- `uv run pytest -q`: 28 Tests bestanden;
 - neue Fixture `tests/fixtures/multiway_side_stream.json`: drei Ways plus eigene Wasserweg-Relation werden als ein Seitenarm erkannt;
 - Richtungsregression: zwei nur ungerichtet verbundene Zuflüsse bilden kein Seitennetz;
 - Mehrportregression: eine Ausleitung und zwei Wiedereinleitungen werden zu einem Netz mit drei `connections` gruppiert;
@@ -434,6 +437,7 @@ Eine erste vertikale Kollisionsvermeidung für einzeilige Ereignis- und Astlabel
 - bereitgestellte Oder-Rohdaten im neuen `compact`-Preset gerendert: Ebenenabschluss, kurze und lange Seitennetze, runde Ecken sowie Richtungs-Chevrons visuell geprüft;
 - SVG-Regressionen prüfen die Ebenenreihenfolge, beide Layout-Presets, halbierte Astlängen, den durchgängigen Kurzpfad sowie Port-/Spine-Chevrons;
 - Relationsnamen-Regressionsfälle prüfen den Fallback für namenlose Zu- und Abfluss-Ways, den Vorrang eines vorhandenen Way-Namens, Relation-ID, Namensherkunft, Konsolen-QA-Hinweise und deren Abwesenheit im SVG;
+- CSS-/Debug-Regressionsfälle prüfen die mitinstallierte Standardvorlage, eine benutzerdefinierte eingebettete Vorlage, eine korrekt maskierte externe Stylesheet-Referenz, den Ausschluss widersprüchlicher CSS-Optionen, belegungsabhängige Labelseiten und die reine SVG-Infoboxstruktur;
 - die zweistufige Abfrage und der daraus erzeugte Oder-Datensatz wurden bereits anhand der bereitgestellten aktuellen Query-Caches, Rohdaten und SVG-Ausgabe geprüft; ein weiterer Lauf ist kein ausstehender Abnahmepunkt.
 
 ### Dynamische Legende
@@ -454,11 +458,9 @@ Noch **nicht implementiert**:
 
 Das sollte später zentral gelöst werden, nicht als verstreute String-Ersetzungen im Renderer.
 
-### Externes gemeinsames CSS
+### Separate CSS-Vorlage – umgesetzt
 
-Gewünscht ist langfristig die Möglichkeit, mehrere generierte SVGs auf dasselbe externe Stylesheet zugreifen zu lassen.
-
-Dabei soll die bisherige **Standalone-SVG-Ausgabe Standard bleiben**. Eine spätere Option könnte eine externe CSS-Referenz erzeugen. Noch nicht implementieren, solange es nicht ausdrücklich beauftragt wird.
+Das Standard-CSS liegt unter `src/riverfahrplan/styles/default.css` und wird als Paketdatei installiert. Ohne CSS-Option liest der Renderer diese Datei beim Erzeugen automatisch und bettet sie in das Standalone-SVG ein. `--stylesheet DATEI.css` ersetzt die vollständige eingebettete Vorlage für einen Lauf. `--stylesheet-reference PFAD_ODER_URL` erzeugt stattdessen eine XML-Stylesheet-Referenz; dieser Modus ist nicht standalone. Beide Optionen schließen sich gegenseitig aus.
 
 ### Komplexe Sonderfälle
 
@@ -514,9 +516,9 @@ Es existieren lokale pytest-Tests mit synthetischen Fixtures.
 Wichtig für zukünftige Aussagen:
 
 - Im Repository ist derzeit keine GitHub-Actions-CI eingerichtet.
-- Für den Stand von PR #8 liefen lokal `uv run pytest -q` mit 24 bestandenen Tests.
+- Für den Stand von PR #9 liefen lokal `uv run pytest -q` mit 28 bestandenen Tests.
 - Die SVG-Ausgabe wurde mit synthetischen Fixtures und den bereitgestellten Oder-Daten in Inkscape geprüft.
-- Geprüft wurden insbesondere Chevron-Richtungen, gerichtete Mehrport-Seitennetze, Sieber als Gegenbeispiel, Mühlengraben, Ebenenreihenfolge, kompakte und breite Layout-Presets, kurze abgerundete Seitenarme sowie Relationsnamen für normale Zu-/Abflüsse.
+- Geprüft wurden insbesondere Chevron-Richtungen, gerichtete Mehrport-Seitennetze, Sieber als Gegenbeispiel, Mühlengraben, Ebenenreihenfolge, kompakte und breite Layout-Presets, kurze abgerundete Seitenarme, Relationsnamen für normale Zu-/Abflüsse, CSS-Vorlagen, Label-Seitenwahl und Debug-Infoboxen.
 - Ältere Angaben wie `5 passed` oder `11 Tests` beziehen sich auf überholte Zwischenstände und dürfen nicht als aktueller Status wiederholt werden.
 
 Nie behaupten „Tests bestehen“, wenn sie nicht tatsächlich für den betreffenden Commit ausgeführt wurden.

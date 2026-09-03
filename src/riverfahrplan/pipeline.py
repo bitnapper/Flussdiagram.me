@@ -171,6 +171,8 @@ def process(
     show_unnamed_tributaries=False,
     legend=False,
     layout_preset="compact",
+    stylesheet_path=None,
+    stylesheet_reference=None,
 ):
     progress = progress or _noop
     progress("Graph: baue Gewässergraph …")
@@ -216,6 +218,8 @@ def process(
         show_unnamed_tributaries=show_unnamed_tributaries,
         legend=legend,
         layout_preset=layout_preset,
+        stylesheet_path=stylesheet_path,
+        stylesheet_reference=stylesheet_reference,
     )
     progress(f"SVG: geschrieben nach {Path(svg_path)}")
     return model
