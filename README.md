@@ -64,6 +64,30 @@ Die Legende ist standardmäßig ausgeschaltet. Sie wird nur auf Wunsch erzeugt:
 riverfahrplan Q445057 --legend
 ```
 
+### Testserie rendern
+
+`scripts/render-test-series.sh` rendert zehn überschaubare Testgewässer jeweils
+im normalen und im Debugmodus. Die SVG-, River-JSON- und Logdateien landen
+standardmäßig getrennt nach Gewässer unter `test-output/`; `summary.tsv` zeigt
+auf einen Blick, welche Läufe erfolgreich waren.
+
+```bash
+scripts/render-test-series.sh
+scripts/render-test-series.sh --refresh-cache
+scripts/render-test-series.sh --output-dir /tmp/river-tests
+```
+
+Ohne `--refresh-cache` werden vorhandene Query-Caches verwendet und fehlende
+Daten geladen. Mit der Option wird jedes Gewässer beim normalen Lauf frisch
+abgerufen; der anschließende Debuglauf verwendet bereits diesen neuen Cache.
+Fehler eines einzelnen Testfalls brechen die Serie nicht ab, führen aber zu
+einem von null verschiedenen Exitstatus am Ende.
+
+Die Liste steht direkt am Ende des Skripts im Format
+`slug|Wikidata-ID|Anzeigename` und kann dort leicht geändert werden. Enthalten
+sind Oder (Harz), Oker, Sieber, Söse, Radau, Ecker, Ilse, Rehberger Graben,
+Sieberstollen und Grünhirscher Stollen.
+
 ### Layout-Presets
 
 Der Renderer verwendet standardmäßig das kompaktere Preset `compact`. Das bisherige breite Layout bleibt als `wide` verfügbar:
