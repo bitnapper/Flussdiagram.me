@@ -116,7 +116,7 @@ riverfahrplan Q445057 --layout-preset wide
 
 | Preset | SVG-Breite | Hauptachse x | normale Astlänge | kurzer Seitenarm | halbe Breite Mündungsgewässer |
 |---|---:|---:|---:|---:|---:|
-| `compact` (Standard) | 1100 | 550 | 75 | 35 | 90 |
+| `compact` (Standard) | 800 | 550 | 75 | 35 | 90 |
 | `wide` | 1500 | 750 | 150 | 70 | 120 |
 
 Die Werte sind zentral in `SVG_LAYOUT_PRESETS` in `src/riverfahrplan/svg_renderer.py` definiert. Dort kann ein Preset angepasst oder ein weiteres benanntes Preset ergänzt werden; die CLI übernimmt die verfügbaren Namen automatisch. Die vertikale Diagrammhöhe und die metrische `y(km)`-Skalierung werden von diesen horizontalen Presets nicht verändert.
