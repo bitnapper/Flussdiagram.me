@@ -198,6 +198,109 @@ def test_graph_and_model():
     assert all(branch.way_id != 300 for branch in model.branches)
 
 
+def test_closed_water_area_at_source_is_rendered_as_source_waterbody(tmp_path):
+    data = json.loads(FIXTURE.read_text(encoding="utf-8"))
+    data["elements"].extend(
+        [
+            {"type": "node", "id": 30, "lon": 9.99, "lat": 50.025},
+            {"type": "node", "id": 31, "lon": 10.01, "lat": 50.025},
+            {
+                "type": "way",
+                "id": 500,
+                "nodes": [3, 30, 31, 3],
+                "tags": {
+                    "natural": "water",
+                    "water": "reservoir",
+                    "name": "Testteich",
+                    "wikidata": "QWATER",
+                },
+            },
+            {
+                "type": "way",
+                "id": 501,
+                "nodes": [32, 3],
+                "tags": {"waterway": "stream", "name": "Kein Quellgewässer"},
+            },
+            {"type": "node", "id": 32, "lon": 10.0, "lat": 50.03},
+        ]
+    )
+    fixture = tmp_path / "source-waterbody.json"
+    fixture.write_text(json.dumps(data), encoding="utf-8")
+
+    dataset = load_dataset_file(fixture)
+    model = build_river_model(dataset, build_graph(dataset, "QTEST"), "QTEST")
+
+    assert model.source_waterbody is not None
+    assert model.source_waterbody.object_type == "way"
+    assert model.source_waterbody.osm_id == 500
+    assert model.source_waterbody.name == "Testteich"
+    assert model.source_waterbody.kind == "reservoir"
+    assert model.metadata["source_waterbody_candidates"] == [
+        {
+            "object_type": "way",
+            "osm_id": 500,
+            "name": "Testteich",
+            "kind": "reservoir",
+        }
+    ]
+
+    output = tmp_path / "source-waterbody.svg"
+    render_svg(model, output, debug=True, legend=True)
+    svg = output.read_text(encoding="utf-8")
+    assert 'id="source-waterbody-way-500"' in svg
+    assert 'id="source-waterbody-label"' in svg
+    assert "Testteich" in svg
+    assert "Quellgewässer (Stausee)" in svg
+    assert 'href="https://www.openstreetmap.org/way/500"' in svg
+    assert svg.index('id="source-waterbody-way-500"') < svg.index('id="main-stem"')
+    assert svg.index('id="main-stem"') < svg.index('id="event-symbol-node-3"')
+
+
+def test_water_multipolygon_at_source_uses_relation_identity(tmp_path):
+    data = json.loads(FIXTURE.read_text(encoding="utf-8"))
+    data["elements"].extend(
+        [
+            {"type": "node", "id": 30, "lon": 9.99, "lat": 50.025},
+            {"type": "node", "id": 31, "lon": 10.01, "lat": 50.025},
+            {
+                "type": "way",
+                "id": 500,
+                "nodes": [3, 30, 31, 3],
+                "tags": {"natural": "water", "name": "Rand-Way"},
+            },
+            {
+                "type": "relation",
+                "id": 950,
+                "tags": {
+                    "type": "multipolygon",
+                    "natural": "water",
+                    "water": "lake",
+                    "name": "Relationssee",
+                },
+                "members": [{"type": "way", "ref": 500, "role": "outer"}],
+            },
+        ]
+    )
+    fixture = tmp_path / "source-water-relation.json"
+    fixture.write_text(json.dumps(data), encoding="utf-8")
+
+    dataset = load_dataset_file(fixture)
+    model = build_river_model(dataset, build_graph(dataset, "QTEST"), "QTEST")
+
+    assert model.source_waterbody is not None
+    assert model.source_waterbody.object_type == "relation"
+    assert model.source_waterbody.osm_id == 950
+    assert model.source_waterbody.name == "Relationssee"
+    assert model.metadata["source_waterbody_candidates"] == [
+        {
+            "object_type": "relation",
+            "osm_id": 950,
+            "name": "Relationssee",
+            "kind": "lake",
+        }
+    ]
+
+
 def test_inflow_and_outflow_use_relation_name_when_direct_way_is_unnamed(tmp_path):
     data = json.loads(FIXTURE.read_text(encoding="utf-8"))
     tributary = next(
