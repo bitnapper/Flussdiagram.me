@@ -35,6 +35,13 @@ RECEIVER_TITLES = {
 
 AREA_RECEIVERS = {"lake", "pond", "reservoir", "basin", "sea", "water"}
 FLOW_CHEVRON_ANGLE = 35
+DEFAULT_STYLESHEET = Path(__file__).with_name("styles") / "default.css"
+
+BRANCH_TITLES = {
+    "tributary": "Zufluss",
+    "distributary": "Abfluss",
+    "side_stream": "Seitennetz",
+}
 
 
 @dataclass(frozen=True)
@@ -87,6 +94,114 @@ def _debug_object_link(object_type, osm_id, label=None):
     )
 
 
+def _debug_trigger(card_id):
+    return (
+        f' <a class="debug-trigger" href="#{card_id}">'
+        '<tspan class="debug-trigger-text">ⓘ</tspan></a>'
+    )
+
+
+def _debug_card(card_id, title, rows, width):
+    panel_x = 40
+    panel_y = 68
+    panel_width = width - 80
+    row_height = 19
+    panel_height = 58 + max(1, len(rows)) * row_height
+    out = [
+        f'<g id="{card_id}" class="debug-card">',
+        '<a class="debug-card-dismiss" href="#">'
+        '<rect class="debug-card-backdrop" width="100%" height="100%"/></a>',
+        f'<rect class="debug-card-panel" x="{panel_x}" y="{panel_y}" '
+        f'width="{panel_width}" height="{panel_height}" rx="10"/>',
+        f'<text class="debug-card-title" x="{panel_x + 18}" y="{panel_y + 28}">'
+        f'{escape(title)}</text>',
+        '<a class="debug-card-close" href="#">'
+        f'<text class="debug-card-close-text" x="{panel_x + panel_width - 18}" '
+        f'y="{panel_y + 28}" text-anchor="end">×</text></a>',
+    ]
+    for index, row in enumerate(rows):
+        out.append(
+            f'<text class="debug-card-text" x="{panel_x + 18}" '
+            f'y="{panel_y + 52 + index * row_height}">{row}</text>'
+        )
+    out.append("</g>")
+    return "".join(out)
+
+
+def _branch_debug_card(branch, width):
+    card_id = f"debug-card-branch-way-{branch.way_id}"
+    title = BRANCH_TITLES.get(branch.kind, branch.kind)
+    if branch.label:
+        title += f": {branch.label}"
+    rows = [f"Flusskilometer: {branch.junction_km:.1f} km"]
+    for way_id in branch.way_ids or [branch.way_id]:
+        rows.append(_debug_object_link("way", way_id))
+    if branch.relation_id is not None:
+        rows.append(_debug_object_link("relation", branch.relation_id))
+    if branch.connections:
+        for connection in branch.connections:
+            rows.append(
+                _debug_object_link(
+                    "node",
+                    connection["node_id"],
+                    f'OSM node {connection["node_id"]} – {connection["role"]}',
+                )
+            )
+    else:
+        rows.append(
+            _debug_object_link(
+                "node",
+                branch.junction_node_id,
+                f"OSM node {branch.junction_node_id} – Anschluss",
+            )
+        )
+        if branch.rejoin_node_id is not None:
+            rows.append(
+                _debug_object_link(
+                    "node",
+                    branch.rejoin_node_id,
+                    f"OSM node {branch.rejoin_node_id} – Wiedereinleitung",
+                )
+            )
+    tags = []
+    if branch.waterway_type:
+        tags.append(f"waterway={branch.waterway_type}")
+    if branch.ref:
+        tags.append(f"ref={branch.ref}")
+    if branch.name_source:
+        tags.append(f"name_source={branch.name_source}")
+    if tags:
+        rows.append(escape(" · ".join(tags)))
+    if branch.qa_flags:
+        rows.append(escape("QA: " + ", ".join(branch.qa_flags)))
+    return card_id, _debug_card(card_id, title, rows, width)
+
+
+def _event_debug_card(event, width, model=None):
+    card_id = f"debug-card-event-node-{event.node_id}"
+    title = EVENT_TITLES.get(event.kind, event.kind)
+    if event.label:
+        title += f": {event.label}"
+    rows = [f"Flusskilometer: {event.km:.1f} km"]
+    rows.append(_debug_object_link("node", event.node_id))
+    if event.kind == "mouth" and model is not None and model.mouth_receiver is not None:
+        receiver = model.mouth_receiver
+        rows.append(
+            _debug_object_link(
+                receiver.object_type,
+                receiver.osm_id,
+                f"Mündungsgewässer: OSM {receiver.object_type} {receiver.osm_id}",
+            )
+        )
+        rows.append(
+            escape(
+                "Art: "
+                + RECEIVER_TITLES.get(receiver.kind or "unknown", receiver.kind or "unknown")
+            )
+        )
+    return card_id, _debug_card(card_id, title, rows, width)
+
+
 def _event_symbol(event, x, yy, css_prefix="event"):
     css = f"event-symbol event-{event.kind} {css_prefix}-symbol"
     title = escape(EVENT_TITLES.get(event.kind, event.kind))
@@ -119,45 +234,7 @@ def _branch_label(branch, x, yy, anchor, debug):
 
     parts = [escape(base)]
     if debug:
-        parts.append(' <tspan class="debug">[</tspan>')
-        way_ids = branch.way_ids or [branch.way_id]
-        for index, way_id in enumerate(way_ids):
-            if index:
-                parts.append('<tspan class="debug">; </tspan>')
-            parts.append(_debug_object_link("way", way_id))
-        if branch.relation_id is not None:
-            parts.append('<tspan class="debug">; </tspan>')
-            parts.append(_debug_object_link("relation", branch.relation_id))
-        if branch.connections:
-            for connection in branch.connections:
-                parts.append('<tspan class="debug">; </tspan>')
-                parts.append(
-                    _debug_object_link(
-                        "node",
-                        connection["node_id"],
-                        f'OSM node {connection["node_id"]} {connection["role"]}',
-                    )
-                )
-        else:
-            parts.append('<tspan class="debug">; </tspan>')
-            parts.append(_debug_object_link("node", branch.junction_node_id))
-            if branch.rejoin_node_id is not None:
-                parts.append('<tspan class="debug">; </tspan>')
-                parts.append(
-                    _debug_object_link(
-                        "node",
-                        branch.rejoin_node_id,
-                        f"OSM node {branch.rejoin_node_id} rejoin",
-                    )
-                )
-        parts.append('<tspan class="debug">]</tspan>')
-        tags = []
-        if branch.waterway_type:
-            tags.append(f"waterway={branch.waterway_type}")
-        if branch.ref:
-            tags.append(f"ref={branch.ref}")
-        if tags:
-            parts.append(f' <tspan class="debug">({escape("; ".join(tags))})</tspan>')
+        parts.append(_debug_trigger(f"debug-card-branch-way-{branch.way_id}"))
 
     return (
         f'<text id="branch-label-way-{branch.way_id}" '
@@ -197,6 +274,20 @@ def _spread_label_positions(items, minimum_gap, low, high):
         key: position
         for (key, _desired), position in zip(ordered, positions)
     }
+
+
+def _choose_label_side(label_candidates, desired_y, preferred_side):
+    """Choose the less crowded side near a point label's desired position."""
+    scores = {}
+    for side in (-1, 1):
+        nearby_pressure = sum(
+            max(0, 54 - abs(desired_y - candidate_y))
+            for _key, candidate_y in label_candidates[side]
+        )
+        scores[side] = (nearby_pressure, len(label_candidates[side]))
+    if scores[-1] == scores[1]:
+        return preferred_side
+    return min(scores, key=scores.get)
 
 
 def _label_leader(object_id, x1, y1, x2, y2, css_class):
@@ -390,22 +481,6 @@ def _render_mouth_receiver(model, x, mouth_y, debug, half_width):
     return out
 
 
-def _mouth_debug(model, x, mouth_y):
-    parts = ['<tspan class="debug">[</tspan>']
-    parts.append(_debug_object_link("node", model.mouth_node_id))
-    if model.mouth_receiver is not None:
-        receiver = model.mouth_receiver
-        parts.append('<tspan class="debug">; </tspan>')
-        parts.append(_debug_object_link(receiver.object_type, receiver.osm_id))
-        kind = receiver.kind or "unknown"
-        parts.append(f'<tspan class="debug">; {escape(RECEIVER_TITLES.get(kind, kind))}</tspan>')
-    parts.append('<tspan class="debug">]</tspan>')
-    return (
-        f'<text id="mouth-debug" class="debug mouth-debug" x="{x}" '
-        f'y="{mouth_y + 68:.2f}" text-anchor="middle">{"".join(parts)}</text>'
-    )
-
-
 def _legend_symbol(kind, x, y):
     dummy = type("LegendEvent", (), {"kind": kind, "node_id": 0})()
     return _event_symbol(dummy, x, y, css_prefix=f"legend-{kind}")
@@ -418,6 +493,7 @@ def render_svg(
     show_unnamed_tributaries=False,
     legend=False,
     layout_preset=DEFAULT_LAYOUT_PRESET,
+    stylesheet_path=None,
 ):
     output = Path(output)
     try:
@@ -430,6 +506,8 @@ def render_svg(
     width = layout.width
     top = layout.top
     x = layout.main_x
+    stylesheet = Path(stylesheet_path) if stylesheet_path else DEFAULT_STYLESHEET
+    css = stylesheet.read_text(encoding="utf-8")
 
     visible_branches = [
         branch
@@ -462,16 +540,6 @@ def render_svg(
         return top + plot * (1 - km / max_km)
 
     label_candidates = {-1: [], 1: []}
-    event_label_sides = {}
-    for index, event in enumerate(model.events):
-        if event.kind == "mouth":
-            continue
-        sign = -1 if index % 2 == 0 else 1
-        event_label_sides[event.node_id] = sign
-        label_candidates[sign].append(
-            (("event", event.node_id), y(event.km) + 5)
-        )
-
     branch_signs = {}
     fallback_side = -1
     for branch in visible_branches:
@@ -488,6 +556,23 @@ def render_svg(
             (("branch", branch.way_id), anchor_y + 5)
         )
 
+    event_label_sides = {}
+    preferred_event_side = -1
+    for event in model.events:
+        if event.kind == "mouth":
+            continue
+        desired_y = y(event.km) + 5
+        sign = _choose_label_side(
+            label_candidates,
+            desired_y,
+            preferred_event_side,
+        )
+        preferred_event_side *= -1
+        event_label_sides[event.node_id] = sign
+        label_candidates[sign].append(
+            (("event", event.node_id), desired_y)
+        )
+
     label_positions = {}
     for sign in (-1, 1):
         label_positions.update(
@@ -499,55 +584,12 @@ def render_svg(
             )
         )
 
+    debug_cards = []
+
     out = [
         '<?xml version="1.0" encoding="UTF-8"?>',
         f'<svg id="riverfahrplan" class="riverfahrplan" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {width} {height}">',
-        """<style>
-text{font-family:sans-serif;fill:#111;font-weight:normal;stroke:none}
-.background{fill:white}
-.title{font-size:28px;font-weight:bold}
-.river,.branch,.mouth-receiver-line{stroke:#1769aa;fill:none;stroke-linecap:butt}
-.river{stroke-width:10}
-.main-stem{}
-.branch{stroke-width:5;stroke-linejoin:round}
-.branch-side-stream{stroke-linecap:round;stroke-linejoin:round}
-.branch-side-stream-short{}
-.branch-side-stream-long{}
-.branch-side-network{}
-.flow-indicator{pointer-events:none}
-.flow-indicator-main-stem{}
-.flow-indicator-tributary{}
-.flow-indicator-distributary{}
-.flow-indicator-side-stream{}
-.flow-indicator-mouth-receiver{}
-.flow-chevron-band{fill:none;stroke:#8fd0ee;stroke-dasharray:4 16;stroke-linecap:butt}
-/* In stroke-dasharray, the first value is the width of #8fd0ee and the
-   second value is the width of #1769aa. */
-/* To render the main stem without flow texture, use:
-   .flow-indicator-main-stem{display:none} */
-.branch-label{font-size:13px;font-weight:normal;stroke:none}
-.label-leader{fill:none;stroke:#777;stroke-width:1;stroke-linecap:round}
-.event-label-leader{}
-.branch-label-leader{}
-.event-symbol{fill:white;stroke:#111;stroke-width:2}
-.event-weir{fill:#fff;stroke:#111;stroke-width:2}
-.event-ford{fill:#fff;stroke:#111;stroke-width:2}
-.event-mouth,.event-source{fill:white;stroke:#1769aa;stroke-width:4}
-.event-dam{fill:#ddd;stroke:#111;stroke-width:2}
-.event-waterfall{fill:#fff;stroke:#111;stroke-width:3}
-.event-rapids{fill:#fff;stroke:#111;stroke-width:2;stroke-dasharray:2 2}
-.event-lock_gate,.event-sluice_gate,.event-floodgate{fill:#fff;stroke:#111;stroke-width:2}
-.event-fish_pass,.event-spring,.event-named_point{fill:#fff;stroke:#111;stroke-width:2}
-.event-label{font-size:13px;font-weight:normal;stroke:none}
-.event-label-mouth{text-anchor:middle}
-.mouth-receiver-line{stroke-width:8}
-.receiver-area{fill:#e7f3fb;stroke:#1769aa;stroke-width:3}
-.mouth-receiver-label{font-size:13px;font-weight:normal;stroke:none}
-.debug{font-size:11px;fill:#777;font-weight:normal;stroke:none}
-.debug-link{text-decoration:none}.debug-link:hover tspan{text-decoration:underline}
-.legend-title{font-size:14px;font-weight:bold}
-.legend-text{font-size:12px;font-weight:normal;stroke:none}
-</style>""",
+        f"<style>\n{css}\n</style>",
         '<rect id="background" class="background" width="100%" height="100%"/>',
         f'<text id="river-title" class="title" x="{x}" y="48" text-anchor="middle">{escape(model.name)}</text>',
         '<g id="branch-layer" class="svg-layer branch-layer">',
@@ -719,6 +761,9 @@ text{font-family:sans-serif;fill:#111;font-weight:normal;stroke:none}
             )
         if label:
             out.append(label)
+        if debug:
+            _card_id, card = _branch_debug_card(branch, width)
+            debug_cards.append(card)
         out.append("</g>")
 
     out.append("</g>")
@@ -777,18 +822,15 @@ text{font-family:sans-serif;fill:#111;font-weight:normal;stroke:none}
         if event.label:
             label += f" — {event.label}"
         text_parts = [escape(label)]
-        if debug and not is_mouth:
-            text_parts.append(' <tspan class="debug">[</tspan>')
-            text_parts.append(_debug_object_link("node", event.node_id))
-            text_parts.append('<tspan class="debug">]</tspan>')
+        if debug:
+            card_id, card = _event_debug_card(event, width, model=model)
+            text_parts.append(_debug_trigger(card_id))
+            debug_cards.append(card)
         out.append(
             f'<text id="event-label-node-{event.node_id}" class="event-label event-label-{event.kind}" '
             f'x="{text_x}" y="{text_y:.2f}" text-anchor="{anchor}">{"".join(text_parts)}</text>'
         )
         out.append("</g>")
-
-    if debug:
-        out.append(_mouth_debug(model, x, y(0)))
 
     out.append("</g>")
 
@@ -898,6 +940,11 @@ text{font-family:sans-serif;fill:#111;font-weight:normal;stroke:none}
                 f'<text class="legend-text" x="{legend_x + 70}" y="{yy + 4}">'
                 f'Mündungsgewässer ({escape(RECEIVER_TITLES.get(kind, kind))})</text>'
             )
+        out.append("</g>")
+
+    if debug_cards:
+        out.append('<g id="debug-card-layer" class="debug-card-layer">')
+        out.extend(debug_cards)
         out.append("</g>")
 
     out.append("</svg>")

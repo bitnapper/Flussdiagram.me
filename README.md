@@ -79,6 +79,18 @@ riverfahrplan Q445057 --layout-preset wide
 
 Die Werte sind zentral in `SVG_LAYOUT_PRESETS` in `src/riverfahrplan/svg_renderer.py` definiert. Dort kann ein Preset angepasst oder ein weiteres benanntes Preset ergänzt werden; die CLI übernimmt die verfügbaren Namen automatisch. Die vertikale Diagrammhöhe und die metrische `y(km)`-Skalierung werden von diesen horizontalen Presets nicht verändert.
 
+### CSS-Vorlage
+
+Das vollständige Standard-Stylesheet liegt separat unter `src/riverfahrplan/styles/default.css`. Der Renderer liest diese Datei erst beim Erzeugen und bettet ihren Inhalt in das SVG ein. Farben, Linienbreiten, Chevron-Verhältnis, Infobox und übrige Darstellung können damit direkt im Repository geändert werden, während die erzeugte Datei weiterhin ein eigenständiges Standalone-SVG bleibt.
+
+Eine alternative Vorlage wird mitgegeben über:
+
+```bash
+riverfahrplan Q445057 --stylesheet mein-stil.css
+```
+
+Eine alternative Datei ersetzt das vollständige Standard-Stylesheet und sollte daher alle benötigten Klassen definieren. Die Standardvorlage wird als Paketdatei mitinstalliert.
+
 ### Debug-Modus
 
 Zum Abgleich der Darstellung mit OpenStreetMap kann das SVG mit OSM-IDs erzeugt werden:
@@ -87,7 +99,9 @@ Zum Abgleich der Darstellung mit OpenStreetMap kann das SVG mit OSM-IDs erzeugt 
 riverfahrplan Q445057 --debug --svg-output oder-debug.svg
 ```
 
-Im Debug-Modus werden bei Punktereignissen die **OSM-Node-IDs** eingeblendet. Bei Zu-/Abflüssen und Seitennetzen erscheinen zusätzlich die beteiligten OSM-Ways. Seitennetze zeigen außerdem ihre Relation sowie alle Hauptlaufanschlüsse mit der Rolle `outlet` (Ausleitung) oder `inlet` (Wiedereinleitung), soweit vorhanden. Bei Gewässerästen werden im Debug-Modus außerdem Rohinformationen wie `waterway=*` und vorhandene `ref=*`-Tags ergänzt.
+Im Debug-Modus erhält jedes Ereignis- und Astlabel ein kleines anklickbares `ⓘ`. Der Klick öffnet eine Infobox über dem Diagramm. Sie enthält die OSM-Node-/Way-/Relations-IDs, bei Seitennetzen alle Hauptlaufanschlüsse mit der Rolle `outlet` oder `inlet` sowie Rohinformationen wie `waterway=*`, `ref=*`, Namensherkunft und vorhandene QA-Kennzeichen. Ein Klick auf `×` oder den abgedunkelten Hintergrund schließt die Box wieder.
+
+Die Infobox verwendet ausschließlich SVG-Anker und den CSS-Selektor `:target`; sie benötigt weder JavaScript noch externe Laufzeitdaten. Die umfangreichen Debug-Angaben bleiben dadurch aus den normalen Labels und aus deren Kollisionsberechnung heraus.
 
 Normale Zu- und Abflüsse berücksichtigen passende `type=waterway`-Relationen bereits aus dem vorhandenen Relationskörper der Anschlussabfrage. `name=*` am direkt einmündenden Way hat Vorrang; fehlt es dort, dient `name=*` der Relation als Label. Das Debug-SVG verlinkt weiterhin Way und Relation, enthält aber keinen zusätzlichen QA-Text.
 
@@ -95,7 +109,7 @@ Stattdessen erscheint während der normalen Konsolenausgabe beispielsweise `QA-H
 
 Im River-JSON dokumentieren `name_source = way|relation` und `qa_flags = [name_from_relation_missing_way_name]` die Herkunft maschinenlesbar. Dafür wird weder der weitere Verlauf des Zuflusses noch eines seiner Untergewässer geladen oder dargestellt.
 
-Nur die eigentlichen Debug-Bezeichner wie `OSM way 123` und `OSM node 456` sind mit den entsprechenden Objekten auf `openstreetmap.org` verlinkt. Namen, Kilometerangaben und reguläre Beschriftungen bleiben normaler Text.
+Nur das kleine Info-Symbol und die eigentlichen OSM-Bezeichner innerhalb der Infobox sind klickbar. Namen, Kilometerangaben und reguläre Beschriftungen bleiben normaler Text.
 
 Der Debug-Modus verändert weder Klassifikation noch Geometrie. Er ergänzt ausschließlich Identifikatoren und Rohinformationen in der SVG-Ausgabe.
 
@@ -184,7 +198,7 @@ Quelle und Mündung werden als eigene Endpunktsymbole dargestellt. Im Tooltip he
 
 Bei einem See, Teich, Stausee, einer sonstigen Gewässerfläche oder dem Meer wird stattdessen eine richtungslose Gewässerfläche dargestellt. Die Anschluss-Abfrage berücksichtigt dafür auch `natural=water`, `water=*`, Wasser-Multipolygone und `natural=coastline`, soweit sie über die am Hauptlauf berührten OSM-Ways erreichbar sind.
 
-Alle sichtbaren Beschriftungen werden in einer einzigen Textzeile ausgegeben. Ereignis- und Astlabels werden auf jeder Seite der Hauptachse gemeinsam nach ihrer gewünschten Kilometerposition sortiert und bei Bedarf auf mindestens 18 SVG-Einheiten Abstand verteilt. Das zugehörige Symbol beziehungsweise der Gewässeranschluss bleibt an der metrisch korrekten Position; bei einer Verschiebung verbindet eine Führungslinie (`.label-leader`) Label und Anker.
+Alle sichtbaren Beschriftungen werden in einer einzigen Textzeile ausgegeben. Astlabels belegen zunächst die durch ihre Gewässerseite vorgegebene Seite. Ereignislabels werden anschließend nicht mehr starr abwechselnd verteilt, sondern anhand des lokalen Belegungsdrucks auf die weniger dicht belegte Seite gesetzt. Danach werden Ereignis- und Astlabels auf jeder Seite gemeinsam nach ihrer gewünschten Kilometerposition sortiert und bei Bedarf auf mindestens 18 SVG-Einheiten Abstand verteilt. Das zugehörige Symbol beziehungsweise der Gewässeranschluss bleibt an der metrisch korrekten Position; bei einer Verschiebung verbindet eine Führungslinie (`.label-leader`) Label und Anker.
 
 Die Kollisionsvermeidung misst derzeit keine tatsächlichen Textbreiten und verschiebt keine Ereignissymbole. Mehrere nahezu punktgleiche Symbole können sich deshalb weiterhin überdecken, während ihre Labels lesbar bleiben.
 
@@ -204,6 +218,7 @@ Die SVG-Ausgabe ist so strukturiert, dass Darstellungselemente möglichst geziel
 - `#flow-mouth-receiver`, `.flow-indicator-mouth-receiver`
 - `#legend`, `.legend-text`, `.legend-title`
 - `.debug`, `.debug-link`, `.debug-way-id`, `.debug-node-id`
+- `.debug-trigger`, `.debug-card`, `.debug-card-panel`, `.debug-card-backdrop`, `.debug-card-close`
 - `.label-leader`, `.event-label-leader`, `.branch-label-leader`
 
 Die Trennung zwischen Objektgruppen und Symbolklassen ist bewusst: CSS-Eigenschaften wie `stroke` und `stroke-width` der Symbole dürfen nicht auf Textbeschriftungen vererbt werden.
@@ -212,7 +227,7 @@ Die sichtbaren Objekte liegen in drei expliziten SVG-Ebenen: `#branch-layer` ent
 
 Die Legende wird nur mit `--legend` gerendert. Sie verwendet für ihre Symbole dieselben Ereignis- und Gewässerklassen wie der eigentliche Verlauf und führt die tatsächlich vorkommenden Objektarten einzeln auf.
 
-Eine spätere Option für ein gemeinsames externes Stylesheet ist vorgesehen. Standard soll weiterhin eingebettetes CSS für eigenständige SVG-Dateien bleiben; optional könnte eine erzeugte Kartenserie stattdessen auf dieselbe externe CSS-Datei verweisen.
+Das eingebettete CSS stammt aus `src/riverfahrplan/styles/default.css` oder der mit `--stylesheet` gewählten Datei. Änderungen an der Vorlage wirken auf anschließend erzeugte SVGs; bestehende SVG-Dateien bleiben vollständig eigenständig.
 
 ## Architektur
 
@@ -230,7 +245,7 @@ River-JSON
 Standalone-SVG
 ```
 
-Die Overpass-Abfragen liegen separat in `queries/`. Der Cache enthält die Rohantworten und ist von den Queries getrennt. Die erzeugte SVG benötigt derzeit kein JavaScript, keine externe CSS-Datei und keine externen Daten.
+Die Overpass-Abfragen liegen separat in `queries/`. Der Cache enthält die Rohantworten und ist von den Queries getrennt. Die CSS-Quelle liegt separat im Repository, wird aber beim Erzeugen eingebettet. Die fertige SVG benötigt kein JavaScript, keine externe CSS-Datei und keine externen Daten.
 
 ## Tests
 

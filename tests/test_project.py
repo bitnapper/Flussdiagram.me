@@ -15,7 +15,9 @@ from riverfahrplan.overpass import DEFAULT_ENDPOINTS
 from riverfahrplan.pipeline import load_dataset_file, process, side_stream_relation_ids
 from riverfahrplan.query_loader import QueryLoader
 from riverfahrplan.svg_renderer import (
+    DEFAULT_STYLESHEET,
     _branch_is_visible,
+    _choose_label_side,
     _horizontal_flow_indicator,
     _spread_label_positions,
     render_svg,
@@ -69,6 +71,7 @@ def test_cli_presentation_options_default_off():
     assert not args.show_unnamed_tributaries
     assert not args.legend
     assert args.layout_preset == "compact"
+    assert args.stylesheet is None
 
     args = make_parser().parse_args(
         [
@@ -77,11 +80,26 @@ def test_cli_presentation_options_default_off():
             "--legend",
             "--layout-preset",
             "wide",
+            "--stylesheet",
+            "custom.css",
         ]
     )
     assert args.show_unnamed_tributaries
     assert args.legend
     assert args.layout_preset == "wide"
+    assert args.stylesheet == Path("custom.css")
+
+
+def test_event_label_side_prefers_less_crowded_area():
+    candidates = {
+        -1: [("left-a", 100), ("left-b", 125)],
+        1: [("right-far-away", 400)],
+    }
+    assert _choose_label_side(candidates, 112, -1) == 1
+
+    empty = {-1: [], 1: []}
+    assert _choose_label_side(empty, 112, -1) == -1
+    assert _choose_label_side(empty, 112, 1) == 1
 
 
 def test_unnamed_tributaries_hidden_by_default():
@@ -532,6 +550,26 @@ def test_process_outputs(tmp_path):
     assert "https://www.openstreetmap.org/node/2" not in svg
 
 
+def test_default_and_custom_stylesheets_are_embedded(tmp_path):
+    assert DEFAULT_STYLESHEET.is_file()
+    assert ".flow-chevron-band" in DEFAULT_STYLESHEET.read_text(encoding="utf-8")
+
+    custom = tmp_path / "custom.css"
+    custom.write_text(".river{stroke:#123456}\n", encoding="utf-8")
+    dataset = load_dataset_file(FIXTURE)
+    output = tmp_path / "custom-style.svg"
+    process(
+        "QTEST",
+        dataset,
+        tmp_path / "custom-style.json",
+        output,
+        stylesheet_path=custom,
+    )
+    svg = output.read_text()
+    assert "<style>\n.river{stroke:#123456}\n\n</style>" in svg
+    assert ".flow-chevron-band" not in svg
+
+
 def test_wide_layout_preset_preserves_original_dimensions(tmp_path):
     dataset = load_dataset_file(FIXTURE)
     model = build_river_model(dataset, build_graph(dataset, "QTEST"), "QTEST")
@@ -574,9 +612,17 @@ def test_debug_output_links_only_osm_ids(tmp_path):
     assert '<a class="debug-link debug-node-link"' in svg
     assert '<a href="https://www.openstreetmap.org/way/200"' not in svg
 
-    # Mouth debug info is kept below the normal mouth labels and includes both
-    # the mouth node and receiving OSM object as individual links.
-    assert 'id="mouth-debug"' in svg
+    # Compact labels contain only an info trigger. Full metadata lives in
+    # pure-SVG :target cards above the drawing and remains individually linked.
+    assert 'href="#debug-card-branch-way-200"' in svg
+    assert 'id="debug-card-branch-way-200" class="debug-card"' in svg
+    assert 'id="debug-card-event-node-1" class="debug-card"' in svg
+    assert '.debug-card:target{display:inline;pointer-events:all}' in svg
+    assert 'class="debug-card-close" href="#"' in svg
+    assert 'id="debug-card-layer"' in svg
+    branch_label = svg.split('id="branch-label-way-200"', 1)[1].split("</text>", 1)[0]
+    assert "OSM way 200" not in branch_label
+    assert "ⓘ" in branch_label
     assert "OSM node 1" in svg
     assert "OSM way 300" in svg
 

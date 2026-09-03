@@ -1,0 +1,56 @@
+text{font-family:sans-serif;fill:#111;font-weight:normal;stroke:none}
+.background{fill:white}
+.title{font-size:28px;font-weight:bold}
+.river,.branch,.mouth-receiver-line{stroke:#1769aa;fill:none;stroke-linecap:butt}
+.river{stroke-width:10}
+.main-stem{}
+.branch{stroke-width:5;stroke-linejoin:round}
+.branch-side-stream{stroke-linecap:round;stroke-linejoin:round}
+.branch-side-stream-short{}
+.branch-side-stream-long{}
+.branch-side-network{}
+.flow-indicator{pointer-events:none}
+.flow-indicator-main-stem{}
+.flow-indicator-tributary{}
+.flow-indicator-distributary{}
+.flow-indicator-side-stream{}
+.flow-indicator-mouth-receiver{}
+.flow-chevron-band{fill:none;stroke:#8fd0ee;stroke-dasharray:4 16;stroke-linecap:butt}
+/* In stroke-dasharray, the first value is the width of #8fd0ee and the
+   second value is the width of #1769aa. */
+/* To render the main stem without flow texture, use:
+   .flow-indicator-main-stem{display:none} */
+.branch-label{font-size:13px;font-weight:normal;stroke:none}
+.label-leader{fill:none;stroke:#777;stroke-width:1;stroke-linecap:round}
+.event-label-leader{}
+.branch-label-leader{}
+.event-symbol{fill:white;stroke:#111;stroke-width:2}
+.event-weir{fill:#fff;stroke:#111;stroke-width:2}
+.event-ford{fill:#fff;stroke:#111;stroke-width:2}
+.event-mouth,.event-source{fill:white;stroke:#1769aa;stroke-width:4}
+.event-dam{fill:#ddd;stroke:#111;stroke-width:2}
+.event-waterfall{fill:#fff;stroke:#111;stroke-width:3}
+.event-rapids{fill:#fff;stroke:#111;stroke-width:2;stroke-dasharray:2 2}
+.event-lock_gate,.event-sluice_gate,.event-floodgate{fill:#fff;stroke:#111;stroke-width:2}
+.event-fish_pass,.event-spring,.event-named_point{fill:#fff;stroke:#111;stroke-width:2}
+.event-label{font-size:13px;font-weight:normal;stroke:none}
+.event-label-mouth{text-anchor:middle}
+.mouth-receiver-line{stroke-width:8}
+.receiver-area{fill:#e7f3fb;stroke:#1769aa;stroke-width:3}
+.mouth-receiver-label{font-size:13px;font-weight:normal;stroke:none}
+.debug{font-size:11px;fill:#777;font-weight:normal;stroke:none}
+.debug-link{text-decoration:none}
+.debug-link:hover tspan{text-decoration:underline}
+.debug-trigger{text-decoration:none;cursor:pointer}
+.debug-trigger-text{font-size:12px;fill:#1769aa;font-weight:bold}
+.debug-card{display:none;pointer-events:none}
+.debug-card:target{display:inline;pointer-events:all}
+.debug-card-backdrop{fill:#000;fill-opacity:.18}
+.debug-card-panel{fill:#fff;stroke:#1769aa;stroke-width:2}
+.debug-card-title{font-size:16px;font-weight:bold}
+.debug-card-text{font-size:12px}
+.debug-card .debug-link tspan{fill:#1769aa;font-size:12px}
+.debug-card-close{text-decoration:none;cursor:pointer}
+.debug-card-close-text{font-size:24px;font-weight:bold;fill:#555}
+.legend-title{font-size:14px;font-weight:bold}
+.legend-text{font-size:12px;font-weight:normal;stroke:none}

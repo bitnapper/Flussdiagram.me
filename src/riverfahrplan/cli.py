@@ -47,6 +47,11 @@ def make_parser():
         default=DEFAULT_LAYOUT_PRESET,
         help="SVG-Abmessungen und Astlängen (Standard: compact)",
     )
+    parser.add_argument(
+        "--stylesheet",
+        type=Path,
+        help="alternative CSS-Vorlage, die in das Standalone-SVG eingebettet wird",
+    )
     return parser
 
 
@@ -84,6 +89,7 @@ def main():
             show_unnamed_tributaries=args.show_unnamed_tributaries,
             legend=args.legend,
             layout_preset=args.layout_preset,
+            stylesheet_path=args.stylesheet,
         )
         print(
             f"Fertig: {model.name} ({model.wikidata_id}), "
