@@ -14,6 +14,7 @@ text{font-family:sans-serif;fill:#111;font-weight:normal;stroke:none}
 .flow-indicator-tributary{}
 .flow-indicator-distributary{}
 .flow-indicator-side-stream{}
+.flow-indicator-source-branch{}
 .flow-indicator-mouth-receiver{}
 .flow-chevron-band{fill:none;stroke:#8fd0ee;stroke-dasharray:4 16;stroke-linecap:butt}
 /* In stroke-dasharray, the first value is the width of #8fd0ee and the
@@ -27,7 +28,7 @@ text{font-family:sans-serif;fill:#111;font-weight:normal;stroke:none}
 .event-symbol{fill:white;stroke:#111;stroke-width:2}
 .event-weir{fill:#fff;stroke:#111;stroke-width:2}
 .event-ford{fill:#fff;stroke:#111;stroke-width:2}
-.event-mouth,.event-source{fill:white;stroke:#1769aa;stroke-width:4}
+.event-mouth,.event-source,.event-formation{fill:white;stroke:#1769aa;stroke-width:4}
 .event-dam{fill:#ddd;stroke:#111;stroke-width:2}
 .event-waterfall{fill:#fff;stroke:#111;stroke-width:3}
 .event-rapids{fill:#fff;stroke:#111;stroke-width:2;stroke-dasharray:2 2}
@@ -39,6 +40,8 @@ text{font-family:sans-serif;fill:#111;font-weight:normal;stroke:none}
 .receiver-area{fill:#e7f3fb;stroke:#1769aa;stroke-width:3}
 .mouth-receiver-label{font-size:13px;font-weight:normal;stroke:none}
 .source-waterbody-label{font-size:13px;font-weight:normal;stroke:none}
+.source-branch{stroke-linecap:round;stroke-linejoin:round}
+.source-branch-label{font-size:13px;font-weight:normal;stroke:none}
 .debug{font-size:11px;fill:#777;font-weight:normal;stroke:none}
 .debug-link{text-decoration:none}
 .debug-link:hover tspan{text-decoration:underline}

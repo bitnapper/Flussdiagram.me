@@ -391,6 +391,142 @@ def test_river_area_at_source_is_not_a_source_waterbody(tmp_path):
     assert model.metadata["source_waterbody_candidates"] == []
 
 
+def _source_formation_data(first_headwater_name="Kleine Oker"):
+    return {
+        "elements": [
+            {"type": "node", "id": 1, "lon": 10.0, "lat": 50.000},
+            {"type": "node", "id": 2, "lon": 10.0, "lat": 50.010},
+            {"type": "node", "id": 3, "lon": 9.99, "lat": 50.020},
+            {"type": "node", "id": 4, "lon": 10.01, "lat": 50.020},
+            {
+                "type": "way",
+                "id": 100,
+                "nodes": [2, 1],
+                "tags": {"waterway": "river", "name": "Oker"},
+            },
+            {
+                "type": "way",
+                "id": 200,
+                "nodes": [3, 2],
+                "tags": {"waterway": "stream", "name": first_headwater_name},
+            },
+            {
+                "type": "way",
+                "id": 300,
+                "nodes": [4, 2],
+                "tags": {"waterway": "river", "name": "Große Oker"},
+            },
+            {
+                "type": "relation",
+                "id": 900,
+                "tags": {
+                    "type": "waterway",
+                    "waterway": "river",
+                    "name": "Oker",
+                    "wikidata": "QOKER",
+                },
+                "members": [{"type": "way", "ref": 100, "role": "main_stream"}],
+            },
+            {
+                "type": "relation",
+                "id": 901,
+                "tags": {
+                    "type": "waterway",
+                    "waterway": "stream",
+                    "name": first_headwater_name,
+                    "wikidata": "QSMALL",
+                    "destination": "Oker",
+                },
+                "members": [{"type": "way", "ref": 200, "role": "main_stream"}],
+            },
+            {
+                "type": "relation",
+                "id": 902,
+                "tags": {
+                    "type": "waterway",
+                    "waterway": "river",
+                    "name": "Große Oker",
+                    "wikidata": "QBIG",
+                    "destination": "Oker",
+                },
+                "members": [{"type": "way", "ref": 300, "role": "main_stream"}],
+            },
+        ]
+    }
+
+
+def test_named_headwaters_form_main_river_at_source(tmp_path):
+    fixture = tmp_path / "source-formation.json"
+    fixture.write_text(json.dumps(_source_formation_data()), encoding="utf-8")
+    dataset = load_dataset_file(fixture)
+    model = build_river_model(dataset, build_graph(dataset, "QOKER"), "QOKER")
+
+    assert model.source_node_id == 2
+    assert model.source_kind == "confluence"
+    assert model.source_waterbody is None
+    assert {branch.name for branch in model.source_branches} == {
+        "Kleine Oker",
+        "Große Oker",
+    }
+    assert {branch.relation_id for branch in model.source_branches} == {901, 902}
+    assert {branch.wikidata_id for branch in model.source_branches} == {
+        "QSMALL",
+        "QBIG",
+    }
+    assert not model.branches
+    assert next(event for event in model.events if event.node_id == 2).kind == "formation"
+
+    output = tmp_path / "source-formation.svg"
+    render_svg(model, output, debug=True, legend=True)
+    svg = output.read_text(encoding="utf-8")
+    assert 'id="source-formation"' in svg
+    assert 'id="source-branch-path-way-200"' in svg
+    assert 'id="source-branch-path-way-300"' in svg
+    assert 'flow-indicator-source-branch' in svg
+    assert "Kleine Oker" in svg and "Große Oker" in svg
+    assert 'class="event-symbol event-formation' in svg
+    assert 'href="https://www.openstreetmap.org/relation/901"' in svg
+    assert 'href="https://www.openstreetmap.org/relation/902"' in svg
+    assert svg.index('id="source-formation"') < svg.index('id="main-stem"')
+    assert svg.index('id="main-stem"') < svg.index('id="event-symbol-node-2"')
+
+
+def test_main_river_continuation_prevents_false_source_formation(tmp_path):
+    data = _source_formation_data(first_headwater_name="Oker")
+    first_relation = next(
+        element
+        for element in data["elements"]
+        if element["type"] == "relation" and element["id"] == 901
+    )
+    first_relation["tags"]["wikidata"] = "QOKER"
+    first_relation["members"][0]["role"] = "tributary"
+    fixture = tmp_path / "source-continuation.json"
+    fixture.write_text(json.dumps(data), encoding="utf-8")
+    dataset = load_dataset_file(fixture)
+    model = build_river_model(dataset, build_graph(dataset, "QOKER"), "QOKER")
+
+    assert model.source_kind == "point"
+    assert not model.source_branches
+    assert next(event for event in model.events if event.node_id == 2).kind == "source"
+    assert model.metadata["source_formation_rejected_reason"] == "target_continuation"
+
+    messages = []
+    output = tmp_path / "source-continuation.svg"
+    process(
+        "QOKER",
+        dataset,
+        tmp_path / "source-continuation-output.json",
+        output,
+        progress=messages.append,
+        debug=True,
+    )
+    assert any(
+        "keine Entstehung aus gleichrangigen Quellflüssen angenommen" in message
+        for message in messages
+    )
+    assert "QA-Hinweis" not in output.read_text(encoding="utf-8")
+
+
 def test_inflow_and_outflow_use_relation_name_when_direct_way_is_unnamed(tmp_path):
     data = json.loads(FIXTURE.read_text(encoding="utf-8"))
     tributary = next(
