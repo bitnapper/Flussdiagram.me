@@ -10,7 +10,7 @@ Dieses Dokument ist die Übergabe für neue Arbeitskontexte. Es hält **beschlos
 4. Nur ausdrücklich beauftragte Änderungen umsetzen. Keine beiläufigen Refactorings oder „Verbesserungen“.
 5. Nach Änderungen die tatsächlich geänderten Stellen prüfen und klar sagen, was getestet wurde und was nicht.
 
-Aktueller Entwicklungszweig: `codex/no-uv-project-runner`, Pull Request [#15](https://github.com/bitnapper/osm-river-fahrplan/pull/15). Die Pull Requests #6 bis #14 sind bereits gemergt; `main` enthält damit auch die korrigierte Hauptlaufberechnung für die Oker. PR #15 sorgt dafür, dass die Render-Testserie auch ohne `uv` den Python-Code aus dem ausgecheckten Projekt verwendet. Vor einer Fortsetzung immer den tatsächlichen Stand dieses Zweigs beziehungsweise des daraus gemergten `main` abrufen.
+Aktueller Entwicklungszweig: `codex/source-formation`, Pull Request [#16](https://github.com/bitnapper/osm-river-fahrplan/pull/16). Die Pull Requests #6 bis #15 sind bereits gemergt; `main` enthält damit auch die korrigierte Hauptlaufberechnung für die Oker und den Projekt-Runner ohne `uv`. PR #16 ergänzt die fachlich getrennte und gleichrangige Darstellung einer Flussentstehung aus mehreren Quellflüssen. Vor einer Fortsetzung immer den tatsächlichen Stand dieses Zweigs beziehungsweise des daraus gemergten `main` abrufen.
 
 ---
 
