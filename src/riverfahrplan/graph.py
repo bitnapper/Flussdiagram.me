@@ -6,12 +6,19 @@ GEOD=Geod(ellps="WGS84")
 class GraphResult: graph:nx.Graph; directed_votes:nx.DiGraph; main_way_ids:set[int]; main_edge_keys:set[tuple[int,int]]
 def edge_key(a,b): return (a,b) if a<b else (b,a)
 def determine_main_way_ids(dataset,wikidata_id):
- ids={w.osm_id for w in dataset.ways.values() if w.tags.get("wikidata")==wikidata_id}
+ direct_ids={w.osm_id for w in dataset.ways.values() if w.tags.get("wikidata")==wikidata_id}
+ included_relation_ids=set(); excluded_relation_ids=set()
  for rel in dataset.relations.values():
   if rel.tags.get("wikidata")!=wikidata_id or (rel.tags.get("type")!="waterway" and "waterway" not in rel.tags): continue
   for m in rel.members:
-   if m.get("type")=="way" and (m.get("role","") or "") not in {"side_stream","anabranch","tributary"}: ids.add(int(m["ref"]))
- return ids
+   if m.get("type")!="way": continue
+   way_id=int(m["ref"]); role=m.get("role","") or ""
+   if role in {"side_stream","anabranch","tributary"}: excluded_relation_ids.add(way_id)
+   else: included_relation_ids.add(way_id)
+ # An explicit non-main relation role overrides wikidata=* on the Way itself.
+ # If inconsistent relation memberships contain both roles, an explicit main
+ # membership wins so that valid main-stream geometry is not discarded.
+ return (direct_ids-excluded_relation_ids)|included_relation_ids
 def build_graph(dataset,wikidata_id):
  main_ids=determine_main_way_ids(dataset,wikidata_id); g=nx.Graph(); d=nx.DiGraph(); main_edges=set()
  for w in dataset.ways.values():
