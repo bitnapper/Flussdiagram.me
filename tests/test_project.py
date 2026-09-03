@@ -13,7 +13,7 @@ from riverfahrplan.hydrology import (
     build_river_model,
     classify_branch,
 )
-from riverfahrplan.model import RiverBranch, RiverEvent, RiverModel
+from riverfahrplan.model import RiverBranch, RiverEvent, RiverModel, RiverPassage
 from riverfahrplan.overpass import DEFAULT_ENDPOINTS
 from riverfahrplan.pipeline import load_dataset_file, process, side_stream_relation_ids
 from riverfahrplan.query_loader import QueryLoader
@@ -68,6 +68,18 @@ def test_connected_waterways_expands_collected_objects():
     assert "way(bn.waterway_nodes_2)" in query
     assert ".waterway_relations out body;" in query
     assert "  .water_relations;\n);\n(._;>;);\nout body;" in query
+
+
+def test_feature_query_loads_linear_features_and_water_areas():
+    query = QueryLoader(QUERY_DIR).render(
+        "features.overpass",
+        WIKIDATA_ID="Q445057",
+    )
+    assert 'way(bn.main_nodes)["waterway"~"^(weir|dam|rapids)$"]' in query
+    assert 'way(bn.main_nodes)["barrier"~"^(weir|dam)$"]' in query
+    assert 'way(bn.main_nodes)["natural"="water"]' in query
+    assert 'rel(bw.features)["type"="multipolygon"]["natural"="water"]' in query
+    assert "(._;>;);\nout body;" in query
 
 
 def test_side_stream_relation_query_is_targeted():
@@ -393,6 +405,177 @@ def test_river_area_at_source_is_not_a_source_waterbody(tmp_path):
 
     assert model.source_waterbody is None
     assert model.metadata["source_waterbody_candidates"] == []
+
+
+def _linear_feature_fixture(tmp_path):
+    data = json.loads(FIXTURE.read_text(encoding="utf-8"))
+    main_way = next(
+        element
+        for element in data["elements"]
+        if element["type"] == "way" and element["id"] == 100
+    )
+    main_way["nodes"] = [3, 6, 2, 1]
+    data["elements"].extend(
+        [
+            {"type": "node", "id": 6, "lon": 10.0, "lat": 50.019},
+            {"type": "node", "id": 30, "lon": 9.99, "lat": 50.0195},
+            {"type": "node", "id": 31, "lon": 10.01, "lat": 50.0195},
+            {
+                "type": "way",
+                "id": 500,
+                "nodes": [3, 30, 6, 31, 3],
+                "tags": {"waterway": "dam", "name": "Vorstaumauer"},
+            },
+            {
+                "type": "way",
+                "id": 600,
+                "nodes": [2, 30, 6, 31, 2],
+                "tags": {
+                    "natural": "water",
+                    "water": "reservoir",
+                    "name": "Vorsperre",
+                },
+            },
+        ]
+    )
+    fixture = tmp_path / "linear-features.json"
+    fixture.write_text(json.dumps(data), encoding="utf-8")
+    return fixture
+
+
+def test_dam_way_is_projected_event_and_not_a_waterway_branch(tmp_path):
+    dataset = load_dataset_file(_linear_feature_fixture(tmp_path))
+    result = build_graph(dataset, "QTEST")
+    model = build_river_model(dataset, result, "QTEST")
+
+    assert all(
+        500 not in edge_data["way_ids"]
+        for _a, _b, edge_data in result.graph.edges(data=True)
+    )
+    assert all(branch.way_id != 500 for branch in model.branches)
+    dam = next(event for event in model.events if event.osm_id == 500)
+    assert dam.node_id is None
+    assert dam.object_type == "way"
+    assert dam.kind == "dam"
+    assert dam.label == "Vorstaumauer"
+    assert dam.match_method == "shared_main_nodes"
+    assert dam.matched_node_ids == [6, 3]
+    assert dam.km == pytest.approx(sum(dam.matched_km_range) / 2)
+
+    output = tmp_path / "dam.svg"
+    render_svg(model, output, debug=True)
+    svg = output.read_text(encoding="utf-8")
+    assert 'id="event-way-500"' in svg
+    assert 'id="event-symbol-way-500"' in svg
+    assert 'id="debug-card-event-way-500"' in svg
+    assert 'href="https://www.openstreetmap.org/way/500"' in svg
+    assert "Trefferintervall:" in svg
+    assert 'id="branch-way-500"' not in svg
+
+
+def test_through_waterbody_is_a_passage_behind_main_stem(tmp_path):
+    dataset = load_dataset_file(_linear_feature_fixture(tmp_path))
+    model = build_river_model(dataset, build_graph(dataset, "QTEST"), "QTEST")
+
+    passage = next(item for item in model.passages if item.osm_id == 600)
+    assert passage.object_type == "way"
+    assert passage.kind == "reservoir"
+    assert passage.label == "Vorsperre"
+    assert passage.downstream_node_id == 2
+    assert passage.upstream_node_id == 6
+    assert passage.downstream_km < passage.upstream_km
+    assert passage.matched_node_ids == [2, 6]
+
+    output = tmp_path / "passage.svg"
+    render_svg(model, output, debug=True, legend=True)
+    svg = output.read_text(encoding="utf-8")
+    assert 'id="passage-layer"' in svg
+    assert 'id="passage-way-600"' in svg
+    assert 'class="passage-shape passage-shape-reservoir"' in svg
+    assert "Vorsperre" in svg
+    assert 'id="debug-card-passage-way-600"' in svg
+    assert 'href="https://www.openstreetmap.org/way/600"' in svg
+    assert "Durchflossen: Stausee" in svg
+    assert svg.index('id="passage-way-600"') < svg.index('id="main-stem"')
+    assert svg.index('id="main-stem"') < svg.index('id="event-symbol-way-500"')
+
+
+def test_linear_rapids_are_a_passage_not_a_graph_edge(tmp_path):
+    data = json.loads(_linear_feature_fixture(tmp_path).read_text(encoding="utf-8"))
+    data["elements"] = [
+        element
+        for element in data["elements"]
+        if not (element["type"] == "way" and element["id"] in {500, 600})
+    ]
+    data["elements"].append(
+        {
+            "type": "way",
+            "id": 700,
+            "nodes": [6, 2],
+            "tags": {"waterway": "rapids", "name": "Wilde Strecke"},
+        }
+    )
+    fixture = tmp_path / "rapids.json"
+    fixture.write_text(json.dumps(data), encoding="utf-8")
+    dataset = load_dataset_file(fixture)
+    result = build_graph(dataset, "QTEST")
+    model = build_river_model(dataset, result, "QTEST")
+
+    assert all(
+        700 not in edge_data["way_ids"]
+        for _a, _b, edge_data in result.graph.edges(data=True)
+    )
+    assert all(branch.way_id != 700 for branch in model.branches)
+    rapids = next(item for item in model.passages if item.osm_id == 700)
+    assert rapids.kind == "rapids"
+    assert rapids.label == "Wilde Strecke"
+
+
+def test_nested_passages_use_narrower_inner_shape(tmp_path):
+    model = RiverModel(
+        wikidata_id="QNESTED",
+        name="Verschachtelter Testfluss",
+        mouth_node_id=1,
+        source_node_id=2,
+        main_length_km=100,
+        main_path=[1, 2],
+        events=[
+            RiverEvent(1, 0, "mouth", ""),
+            RiverEvent(2, 100, "source", ""),
+        ],
+        passages=[
+            RiverPassage(
+                object_type="relation",
+                osm_id=800,
+                kind="reservoir",
+                label="Außenspeicher",
+                downstream_node_id=10,
+                upstream_node_id=13,
+                downstream_km=20,
+                upstream_km=80,
+            ),
+            RiverPassage(
+                object_type="way",
+                osm_id=801,
+                kind="pond",
+                label="Innenteich",
+                downstream_node_id=11,
+                upstream_node_id=12,
+                downstream_km=30,
+                upstream_km=70,
+            ),
+        ],
+    )
+    output = tmp_path / "nested-passages.svg"
+    render_svg(model, output)
+    svg = output.read_text(encoding="utf-8")
+
+    outer = svg.split('id="passage-relation-800"', 1)[1].split("</g>", 1)[0]
+    inner = svg.split('id="passage-way-801"', 1)[1].split("</g>", 1)[0]
+    assert 'passage-depth-0' in outer
+    assert 'width="74.00"' in outer
+    assert 'passage-depth-1' in inner
+    assert 'width="60.00"' in inner
 
 
 def _source_formation_data(first_headwater_name="Kleine Oker"):
@@ -867,7 +1050,7 @@ def test_process_outputs(tmp_path):
 
     svg = svg_output.read_text()
     assert '<svg id="riverfahrplan"' in svg
-    assert 'viewBox="0 0 1100 ' in svg
+    assert 'viewBox="0 0 800 ' in svg
     assert 'id="legend"' not in svg
     assert '<text id="river-title" class="title" x="550" y="48" text-anchor="middle">' in svg
     assert "Testbach —" in svg

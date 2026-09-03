@@ -9,6 +9,11 @@ text{font-family:sans-serif;fill:#111;font-weight:normal;stroke:none}
 .branch-side-stream-short{}
 .branch-side-stream-long{}
 .branch-side-network{}
+.passage-shape{fill:#e7f3fb;stroke:#1769aa;stroke-width:2}
+.passage-shape-rapids{fill:#fff;fill-opacity:.85;stroke:#1769aa;stroke-width:2;stroke-dasharray:3 3}
+.passage-label{font-size:13px;font-weight:normal;stroke:none}
+.passage-label-leader{}
+.passage-layer{}
 .flow-indicator{pointer-events:none}
 .flow-indicator-main-stem{}
 .flow-indicator-tributary{}

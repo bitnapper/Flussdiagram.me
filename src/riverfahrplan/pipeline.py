@@ -2,7 +2,7 @@ import json
 from pathlib import Path
 
 from .cache import JsonCache
-from .graph import build_graph, determine_main_way_ids
+from .graph import build_graph, determine_main_way_ids, is_flowing_waterway
 from .hydrology import build_river_model
 from .osm import OsmDataset
 from .overpass import OverpassClient
@@ -28,7 +28,7 @@ def side_stream_relation_ids(dataset, wikidata_id):
     }
     outlet_way_ids = set()
     for way in dataset.ways.values():
-        if way.osm_id in main_way_ids or "waterway" not in way.tags:
+        if way.osm_id in main_way_ids or not is_flowing_waterway(way.tags):
             continue
         if any(
             a in main_nodes and b not in main_nodes
@@ -187,7 +187,8 @@ def process(
     model = build_river_model(dataset, result, wikidata_id)
     progress(
         f"Hydrologie: Hauptlauf {model.main_length_km:.1f} km, "
-        f"{len(model.events)} Ereignisse, {len(model.branches)} Nebenäste"
+        f"{len(model.events)} Ereignisse, {len(model.branches)} Nebenäste, "
+        f"{len(model.passages)} durchflossene Abschnitte"
     )
     branch_kind_titles = {
         "tributary": "Zufluss",

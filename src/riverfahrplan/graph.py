@@ -2,6 +2,8 @@ from dataclasses import dataclass
 import networkx as nx
 from pyproj import Geod
 GEOD=Geod(ellps="WGS84")
+FLOWING_WATERWAYS=frozenset({"river","stream","canal","drain","ditch","tidal_channel","fairway","fish_pass","wadi"})
+def is_flowing_waterway(tags): return tags.get("waterway") in FLOWING_WATERWAYS
 @dataclass
 class GraphResult: graph:nx.Graph; directed_votes:nx.DiGraph; main_way_ids:set[int]; main_edge_keys:set[tuple[int,int]]
 def edge_key(a,b): return (a,b) if a<b else (b,a)
@@ -22,7 +24,7 @@ def determine_main_way_ids(dataset,wikidata_id):
 def build_graph(dataset,wikidata_id):
  main_ids=determine_main_way_ids(dataset,wikidata_id); g=nx.Graph(); d=nx.DiGraph(); main_edges=set()
  for w in dataset.ways.values():
-  if "waterway" not in w.tags: continue
+  if not is_flowing_waterway(w.tags): continue
   for a_id,b_id in zip(w.node_ids,w.node_ids[1:]):
    a,b=dataset.nodes.get(a_id),dataset.nodes.get(b_id)
    if not a or not b or a_id==b_id: continue

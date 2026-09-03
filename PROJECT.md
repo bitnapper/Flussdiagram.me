@@ -10,7 +10,7 @@ Dieses Dokument ist die Übergabe für neue Arbeitskontexte. Es hält **beschlos
 4. Nur ausdrücklich beauftragte Änderungen umsetzen. Keine beiläufigen Refactorings oder „Verbesserungen“.
 5. Nach Änderungen die tatsächlich geänderten Stellen prüfen und klar sagen, was getestet wurde und was nicht.
 
-Aktueller Entwicklungszweig: `codex/uniform-vertical-scale`, Pull Request [#17](https://github.com/bitnapper/osm-river-fahrplan/pull/17). Die Pull Requests #6 bis #16 sind bereits gemergt; `main` enthält damit auch die Entstehung aus gleichrangigen Quellflüssen. PR #17 macht gleiche Abstände zwischen sichtbaren Hauptlaufpunkten zum Standard und erhält die bisherige proportionale Darstellung als Option. Vor einer Fortsetzung immer den tatsächlichen Stand dieses Zweigs beziehungsweise des daraus gemergten `main` abrufen.
+Aktueller Entwicklungszweig: `codex/linear-features-and-passages`, Pull Request [#18](https://github.com/bitnapper/osm-river-fahrplan/pull/18). Ausgangsbasis ist der in `main` gemergte PR #17 einschließlich der danach direkt auf 800 gesetzten kompakten SVG-Breite. PR #18 ergänzt linienförmige Dämme und Wehre als projizierte Wegpunkte sowie durchflossene Wasserflächen und Stromschnellen als Abschnitte. Vor einer Fortsetzung immer den tatsächlichen Stand dieses Pull Requests beziehungsweise des daraus gemergten `main` abrufen.
 
 ---
 
@@ -201,7 +201,7 @@ Die Zeichenreihenfolge ist explizit:
 
 Nebenlinien enden damit optisch unter dem Hauptlauf und können dessen Muster nicht überdecken. Wegmarken bleiben vollständig auf der Hauptachse sichtbar.
 
-`SVG_LAYOUT_PRESETS` in `svg_renderer.py` ist die zentrale Konfiguration. `compact` ist Standard mit 1100 Einheiten Dokumentbreite, Hauptachse bei x=550, 75 Einheiten normaler Astlänge und 35 Einheiten kurzer Seitennetz-Ausladung. `wide` bewahrt die bisherigen Werte 1500/750/150/70. `--layout-preset` wählt das Preset; die vertikale Kilometerpositionierung bleibt davon unabhängig.
+`SVG_LAYOUT_PRESETS` in `svg_renderer.py` ist die zentrale Konfiguration. `compact` ist Standard mit 800 Einheiten Dokumentbreite, Hauptachse bei x=550, 75 Einheiten normaler Astlänge und 35 Einheiten kurzer Seitennetz-Ausladung. `wide` bewahrt die bisherigen Werte 1500/750/150/70. `--layout-preset` wählt das Preset; die vertikale Kilometerpositionierung bleibt davon unabhängig.
 
 Noch nicht gelöst sind gleichwertige Hauptarme, die Darstellung innerer Verzweigungen, alternative Parallelpfade sowie Zuflüsse und Ereignisse innerhalb eines Seitennetzes. Pro Portpaar wird derzeit der kürzeste gerichtete Pfad verwendet. Siehe auch `SONDERFAELLE.md`.
 
@@ -251,6 +251,14 @@ Bekannte semantische Typen umfassen u. a.:
 Die Art des Objekts soll primär über Symbol und CSS-Klasse erkennbar sein. Bei Wehr/Furt usw. soll nicht unnötig der Typ als Text vor einen Eigennamen geschrieben werden.
 
 Die frühere generische Beschriftung **„Verzweigung“** aufgrund von Graphgrad > 2 ist entfernt und soll nicht wieder eingeführt werden; sie hatte keine eindeutige hydrologische Bedeutung.
+
+Der Graph verwendet eine Positivliste tatsächlicher Fließgewässer. Dadurch werden `waterway=dam`, `waterway=weir` und `waterway=rapids` nicht mehr als Zu- oder Abflüsse interpretiert. Damm- und Wehr-Ways werden stattdessen anhand gemeinsamer Nodes auf den Hauptpfad projiziert und zu genau einem Ereignis reduziert. Mehrere Treffer ergeben den Mittelpunkt des betroffenen Kilometerintervalls. River-JSON und Debug-Infobox bewahren Objekttyp, OSM-ID, Match-Methode, Treffernodes und Kilometerintervall. Referenzfall ist die Vorstaumauer der Oker, Way `26199693`.
+
+### Durchflossene Abschnitte
+
+Geschlossene Wasser-Ways und Wasser-Multipolygone werden bei mindestens zwei gemeinsamen Hauptpfad-Nodes als `RiverPassage` mit Eintritts- und Austrittskilometer modelliert. Dasselbe gilt für lineare `waterway=rapids`-Ways. Flussbetten mit `water=river` oder `waterway=riverbank` sind ausgeschlossen. Multipolygon-Relationen unterdrücken doppelte Darstellungen ihrer Mitglieds-Ways. Das SVG zeichnet diese Abschnitte als abgerundete Flächen in einer eigenen Ebene hinter Ästen und Hauptlauf; vollständig enthaltene Abschnitte werden schmaler verschachtelt. Referenzfall ist der Okerstausee, Way `4933680`, mit der Vorstaumauer als darüberliegendem Ereignis.
+
+Die Zuordnung ist vorerst rein topologisch und verlangt gemeinsame OSM-Nodes. Eine spätere geometrische Projektion ist für korrekt kreuzende oder überlagernde Objekte ohne gemeinsamen Node nötig, darf aber keine hydrologischen Graphkanten erzeugen.
 
 ### Labels
 
@@ -365,7 +373,7 @@ features.overpass
 crossings.overpass
 ```
 
-`connected_waterways.overpass` holt derzeit neben verbundenen `waterway`-Ways auch berührende Wasserflächen, `water=*`, `natural=water`, `natural=coastline` und zugehörige Wasserrelationen, damit ein Mündungsgewässer als Fluss oder Fläche erkannt werden kann.
+`connected_waterways.overpass` holt derzeit neben verbundenen `waterway`-Ways auch berührende Wasserflächen, `water=*`, `natural=water`, `natural=coastline` und zugehörige Wasserrelationen, damit ein Mündungsgewässer als Fluss oder Fläche erkannt werden kann. `features.overpass` lädt zusätzlich Ways für Dämme, Wehre, Stromschnellen und Wasserflächen an Hauptlauf-Nodes sowie deren Wasser-Multipolygone und vollständige Mitgliedsgeometrie.
 
 Für mehrteilige lineare Gewässer werden zunächst zwei begrenzte Way-Nachbarschaftsstufen ab den direkt am Hauptlauf liegenden Waterways geladen. `connected_waterways.overpass` gibt berührende Wasserweg-Relationen nur als Relationskörper mit Tags und Mitglieds-IDs aus; es expandiert nicht mehr sämtliche Relationen vollständig.
 
@@ -464,7 +472,7 @@ die zugehörige OSM-Wasserweg-Relation `534574` trägt dieselbe Wikidata-ID.
 
 ### Teststand des aktuellen Entwicklungszweigs
 
-- `uv run pytest -q`: 37 Tests bestanden;
+- `uv run pytest -q`: 42 Tests bestanden;
 - neue Fixture `tests/fixtures/multiway_side_stream.json`: drei Ways plus eigene Wasserweg-Relation werden als ein Seitenarm erkannt;
 - Richtungsregression: zwei nur ungerichtet verbundene Zuflüsse bilden kein Seitennetz;
 - Mehrportregression: eine Ausleitung und zwei Wiedereinleitungen werden zu einem Netz mit drei `connections` gruppiert;
@@ -479,6 +487,9 @@ die zugehörige OSM-Wasserweg-Relation `534574` trägt dieselbe Wikidata-ID.
 - Quellgewässer-Regressionsfälle prüfen geschlossene Wasserflächen, Multipolygon-Relationen, den Ausschluss linearer Gewässer und flächenhafter Flussbetten sowie die Ebenenreihenfolge und Debugverlinkung;
 - Quellfluss-Regressionsfälle prüfen die Erkennung zweier benannter, gerichteter Quellflüsse, Relations- und Wikidata-Identitäten, SVG-Ebenen und Chevrons sowie die Sperre durch eine Hauptfluss-Fortsetzung;
 - Hauptlauf-Regressionsfall: Eine explizite Relationsrolle `side_stream`, `anabranch` oder `tributary` überstimmt eine identische Wikidata-Kennung am Way; solche Ways werden nicht mehr irrtümlich in den Hauptgraphen aufgenommen;
+- Linienmerkmal-Regressionsfälle prüfen, dass Damm- und Wehr-Ways nicht in den hydrologischen Graph gelangen, als einzelnes Ereignis auf den Hauptlauf projiziert werden und ihre Match-Metadaten in JSON und Debug-SVG erhalten bleiben;
+- Passage-Regressionsfälle prüfen Wasserflächen, lineare Stromschnellen, verschachtelte Breiten, die Ebenenreihenfolge hinter dem Hauptlauf und den Ausschluss aus dem hydrologischen Graph;
+- Reale Oker-Daten wurden gegen Way `26199693` (Vorstaumauer) und Way `4933680` (Okerstausee) geprüft: Der Damm liegt als Ereignis innerhalb des durchflossenen Abschnitts, ohne als Nebenfluss aufzutreten;
 - CSS-/Debug-Regressionsfälle prüfen die mitinstallierte Standardvorlage, eine benutzerdefinierte eingebettete Vorlage, eine korrekt maskierte externe Stylesheet-Referenz, den Ausschluss widersprüchlicher CSS-Optionen, belegungsabhängige Labelseiten und die reine SVG-Infoboxstruktur;
 - die zweistufige Abfrage und der daraus erzeugte Oder-Datensatz wurden bereits anhand der bereitgestellten aktuellen Query-Caches, Rohdaten und SVG-Ausgabe geprüft; ein weiterer Lauf ist kein ausstehender Abnahmepunkt.
 
@@ -541,7 +552,7 @@ Grobe Verantwortlichkeiten:
 - `cache.py`: Query-abhängiger JSON-Cache
 - `osm.py`: OSM-Rohdatenmodell
 - `graph.py`: Graphaufbau, Mündung/Hauptpfad/Distanzen
-- `hydrology.py`: fachliche Interpretation, Ereignisse, Nebenäste, Mündungsgewässer
+- `hydrology.py`: fachliche Interpretation, Ereignisse, durchflossene Abschnitte, Nebenäste, Mündungsgewässer
 - `model.py`: neutrales River-Datenmodell
 - `svg_renderer.py`: ausschließlich Darstellung
 - `pipeline.py`: Orchestrierung
@@ -558,9 +569,9 @@ Es existieren lokale pytest-Tests mit synthetischen Fixtures.
 Wichtig für zukünftige Aussagen:
 
 - Im Repository ist derzeit keine GitHub-Actions-CI eingerichtet.
-- Für den aktuellen lokalen Stand liefen `uv run pytest -q` mit 37 bestandenen Tests.
+- Für den aktuellen lokalen Stand liefen `uv run pytest -q` mit 42 bestandenen Tests.
 - Die SVG-Ausgabe wurde mit synthetischen Fixtures und den bereitgestellten Oder-Daten in Inkscape geprüft.
-- Geprüft wurden insbesondere Chevron-Richtungen, gerichtete Mehrport-Seitennetze, Sieber als Gegenbeispiel, Mühlengraben, Ebenenreihenfolge, kompakte und breite Layout-Presets, gleichmäßige und proportionale Vertikalskalierung, kurze abgerundete Seitenarme, Relationsnamen für normale Zu-/Abflüsse, Quellgewässer, die Oker-Entstehung aus Großer und Kleiner Oker, CSS-Vorlagen, Label-Seitenwahl und Debug-Infoboxen.
+- Geprüft wurden insbesondere Chevron-Richtungen, gerichtete Mehrport-Seitennetze, Sieber als Gegenbeispiel, Mühlengraben, Ebenenreihenfolge, kompakte und breite Layout-Presets, gleichmäßige und proportionale Vertikalskalierung, kurze abgerundete Seitenarme, Relationsnamen für normale Zu-/Abflüsse, Quellgewässer, die Oker-Entstehung aus Großer und Kleiner Oker, projizierte Damm-Ways, durchflossene und verschachtelte Abschnitte, CSS-Vorlagen, Label-Seitenwahl und Debug-Infoboxen.
 - Ältere Angaben wie `5 passed` oder `11 Tests` beziehen sich auf überholte Zwischenstände und dürfen nicht als aktueller Status wiederholt werden.
 
 Nie behaupten „Tests bestehen“, wenn sie nicht tatsächlich für den betreffenden Commit ausgeführt wurden.

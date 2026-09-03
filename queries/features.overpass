@@ -13,5 +13,18 @@ node(w.main_ways)->.main_nodes;
  node.main_nodes["barrier"~"^(weir|dam)$"];
  node.main_nodes["natural"="spring"];
  node.main_nodes["name"];
+ way(bn.main_nodes)["waterway"~"^(weir|dam|rapids)$"];
+ way(bn.main_nodes)["barrier"~"^(weir|dam)$"];
+ way(bn.main_nodes)["natural"="water"];
+ way(bn.main_nodes)["water"];
+)->.features;
+(
+ rel(bw.features)["type"="multipolygon"]["natural"="water"];
+ rel(bw.features)["type"="multipolygon"]["water"];
+)->.water_relations;
+(
+ .features;
+ .water_relations;
 );
+(._;>;);
 out body;

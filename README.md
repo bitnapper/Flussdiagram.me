@@ -268,6 +268,14 @@ Noch nicht dargestellt werden Zuflüsse, die ausschließlich in das Seitennetz s
 
 Wehre, Furten und andere Punktereignisse werden als typisierte SVG-Symbole dargestellt. Die Art des Ereignisses steckt in CSS-Klassen wie `event-weir`, `event-ford`, `event-dam`, `event-mouth`, `event-source` oder `event-formation`. Die Flusskilometermarke wird immer angezeigt; ein Textlabel erscheint nur, wenn das OSM-Objekt einen Eigennamen besitzt.
 
+Der hydrologische Graph nimmt nur tatsächliche Fließgewässer auf (`river`, `stream`, `canal`, `drain`, `ditch`, `tidal_channel`, `fairway`, `fish_pass`, `wadi`). Andere Werte von `waterway=*` sind Merkmale am Verlauf und keine Nebenflüsse. Insbesondere werden geschlossene oder linienförmige Ways mit `waterway=dam`, `barrier=dam`, `waterway=weir` oder `barrier=weir` auf den Hauptlauf projiziert: Berührt ein solcher Way den Hauptpfad an mindestens einem Node, entsteht genau ein Ereignis. Bei mehreren Treffern liegt es in der Mitte ihres Kilometerintervalls. Im River-JSON bleiben `object_type`, `osm_id`, `match_method`, `matched_node_ids` und `matched_km_range` für Debugging und OSM-QA erhalten.
+
+### Durchflossene Abschnitte
+
+Durchflossene Seen, Teiche, Stauseen und andere Wasserflächen werden nicht zu einem Punkt reduziert. Wenn ein geschlossener Wasser-Way oder ein Wasser-Multipolygon den Hauptpfad an mindestens zwei Nodes berührt, speichert das Modell einen Abschnitt unter `passages` mit Ein- und Austrittskilometer. Auch ein linienförmig gemappter Abschnitt mit `waterway=rapids` wird so behandelt. `water=river` und `waterway=riverbank` bleiben ausgeschlossen, damit das flächenhafte Bett des Hauptflusses nicht als durchflossenes Gewässer erscheint. Bei Multipolygonen ist die Relation die Identität; ihre Mitglieds-Ways werden nicht zusätzlich dargestellt.
+
+Im SVG liegt jeder Abschnitt als abgerundete Fläche hinter dem Hauptlauf. Verschachtelte Abschnitte werden schmaler innerhalb des äußeren Abschnitts gezeichnet; der Hauptlauf mit seinem Chevron-Muster und punktförmige Ereignisse bleiben darüber sichtbar. Die Erkennung ist derzeit bewusst topologisch: Das Objekt und der Hauptpfad müssen gemeinsame OSM-Nodes besitzen. Reine geometrische Überschneidungen ohne gemeinsamen Node werden noch nicht projiziert.
+
 Quelle und Mündung werden als eigene Endpunktsymbole dargestellt. Im Tooltip heißen sie schlicht „Quelle“ bzw. „Mündung“. An der Mündung versucht das Modell zusätzlich, das aufnehmende Gewässer zu bestimmen. Ein lineares aufnehmendes Gewässer wird waagerecht durch den Mündungspunkt gezeichnet und sein Name unterhalb der `0.0 km`-Marke angezeigt. Soweit sich aus der OSM-Way-Richtung eine Fließrichtung bestimmen lässt, wird sie durch dieselbe Chevron-Textur dargestellt; daraus ergibt sich zugleich, ob der dargestellte Fluss orografisch links oder rechts einmündet.
 
 Bei einem See, Teich, Stausee, einer sonstigen Gewässerfläche oder dem Meer wird stattdessen eine richtungslose Gewässerfläche dargestellt. Die Anschluss-Abfrage berücksichtigt dafür auch `natural=water`, `water=*`, Wasser-Multipolygone und `natural=coastline`, soweit sie über die am Hauptlauf berührten OSM-Ways erreichbar sind.
@@ -288,7 +296,8 @@ Die SVG-Ausgabe ist so strukturiert, dass Darstellungselemente möglichst geziel
 - `#flow-branch-way-<OSM-ID>`, `.flow-indicator-tributary`, `.flow-indicator-distributary`
 - `#flow-side-stream-way-<OSM-ID>-port-<N>`, `#flow-side-stream-way-<OSM-ID>-spine`, `.flow-indicator-side-stream`
 - `#source-formation`, `#source-branch-path-way-<OSM-ID>`, `.source-branch`, `.source-branch-label`, `.flow-indicator-source-branch`
-- `#event-node-<OSM-ID>`, `.event-object`, `.event-object-weir`, `.event-object-ford`; die eigentlichen Symbole tragen zusätzlich `.event-weir`, `.event-ford`, `.event-mouth`, `.event-source` usw.
+- `#event-node-<OSM-ID>` beziehungsweise `#event-way-<OSM-ID>`, `.event-object`, `.event-object-weir`, `.event-object-ford`; die eigentlichen Symbole tragen zusätzlich `.event-weir`, `.event-ford`, `.event-mouth`, `.event-source` usw.
+- `#passage-way-<OSM-ID>` beziehungsweise `#passage-relation-<OSM-ID>`, `.passage`, `.passage-shape`, `.passage-label`
 - `#mouth-receiver-…`, `.mouth-receiver`, `.mouth-receiver-line`, `.receiver-area`, `.receiver-bank-left`, `.receiver-bank-right`
 - `#flow-mouth-receiver`, `.flow-indicator-mouth-receiver`
 - `#legend`, `.legend-text`, `.legend-title`
@@ -298,7 +307,7 @@ Die SVG-Ausgabe ist so strukturiert, dass Darstellungselemente möglichst geziel
 
 Die Trennung zwischen Objektgruppen und Symbolklassen ist bewusst: CSS-Eigenschaften wie `stroke` und `stroke-width` der Symbole dürfen nicht auf Textbeschriftungen vererbt werden.
 
-Die sichtbaren Objekte liegen in drei expliziten SVG-Ebenen: `#branch-layer` enthält Mündungsgewässer, Zu-/Abflüsse und Seitennetze; darüber liegt `#main-stem-layer` mit Hauptlauf und dessen Chevron-Muster; `#event-layer` legt Quelle, Mündung, Wehre und andere Wegmarken zuletzt auf den Hauptlauf. Dadurch können Nebenlinien das Hauptlaufmuster an ihren Anschlüssen nicht mehr überdecken.
+Die sichtbaren Objekte liegen in vier expliziten SVG-Ebenen: `#passage-layer` enthält durchflossene Abschnitte, `#branch-layer` Mündungsgewässer, Zu-/Abflüsse und Seitennetze; darüber liegt `#main-stem-layer` mit Hauptlauf und dessen Chevron-Muster; `#event-layer` legt Quelle, Mündung, Wehre und andere Wegmarken zuletzt auf den Hauptlauf. Dadurch können Nebenlinien und Flächen das Hauptlaufmuster nicht überdecken.
 
 Die Legende wird nur mit `--legend` gerendert. Sie verwendet für ihre Symbole dieselben Ereignis- und Gewässerklassen wie der eigentliche Verlauf und führt die tatsächlich vorkommenden Objektarten einzeln auf.
 
@@ -332,6 +341,6 @@ Die Tests arbeiten mit lokalen Fixtures und benötigen kein Netzwerk.
 
 ## Aktuelle Grenzen
 
-Die Bestimmung von Mündung und Hauptlauf ist derzeit heuristisch. Mehrteilige gerichtete Seitennetze mit mehreren Hauptlaufanschlüssen werden unterstützt, soweit ihre Ausleitungsrelationen vollständig oder ihre Ways innerhalb der begrenzten Nachbarschaftsabfrage vorliegen. Komplexe Deltas, gleichwertige Hauptarme, innere Verzweigungen und Ereignisse der Seitennetze, hierarchische Nebengewässersysteme und geometrische Kreuzungen ohne gemeinsamen OSM-Node sind weitere Ausbauschritte.
+Die Bestimmung von Mündung und Hauptlauf ist derzeit heuristisch. Mehrteilige gerichtete Seitennetze mit mehreren Hauptlaufanschlüssen werden unterstützt, soweit ihre Ausleitungsrelationen vollständig oder ihre Ways innerhalb der begrenzten Nachbarschaftsabfrage vorliegen. Komplexe Deltas, gleichwertige Hauptarme, innere Verzweigungen und Ereignisse der Seitennetze, hierarchische Nebengewässersysteme sowie die Projektion von Merkmalen und Wasserflächen ohne gemeinsamen OSM-Node sind weitere Ausbauschritte.
 
 Für später ist außerdem Internationalisierung vorgesehen: Zahlenformat und Dezimaltrennzeichen sollen über eine Locale gesteuert werden können, und bei mehrsprachigen OSM-Namen soll eine gewünschte Sprachvariante (`name:de`, `name:en` usw.) auswählbar sein. Das ist derzeit noch nicht implementiert.
