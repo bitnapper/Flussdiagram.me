@@ -255,6 +255,21 @@ def test_closed_water_area_at_source_is_rendered_as_source_waterbody(tmp_path):
     assert svg.index('id="source-waterbody-way-500"') < svg.index('id="main-stem"')
     assert svg.index('id="main-stem"') < svg.index('id="event-symbol-node-3"')
 
+    data["elements"] = [
+        element
+        for element in data["elements"]
+        if not (element["type"] == "way" and element["id"] == 500)
+    ]
+    linear_only_fixture = tmp_path / "linear-source-waterway.json"
+    linear_only_fixture.write_text(json.dumps(data), encoding="utf-8")
+    linear_only_dataset = load_dataset_file(linear_only_fixture)
+    linear_only_model = build_river_model(
+        linear_only_dataset,
+        build_graph(linear_only_dataset, "QTEST"),
+        "QTEST",
+    )
+    assert linear_only_model.source_waterbody is None
+
 
 def test_water_multipolygon_at_source_uses_relation_identity(tmp_path):
     data = json.loads(FIXTURE.read_text(encoding="utf-8"))
