@@ -10,7 +10,7 @@ Dieses Dokument ist die Übergabe für neue Arbeitskontexte. Es hält **beschlos
 4. Nur ausdrücklich beauftragte Änderungen umsetzen. Keine beiläufigen Refactorings oder „Verbesserungen“.
 5. Nach Änderungen die tatsächlich geänderten Stellen prüfen und klar sagen, was getestet wurde und was nicht.
 
-Aktueller Entwicklungszweig: `codex/source-waterbody`, Pull Request [#12](https://github.com/bitnapper/osm-river-fahrplan/pull/12). Die Pull Requests #6 bis #11 sind bereits gemergt; `main` enthält damit auch die topologische Erkennung und Darstellung von Quellgewässern. PR #12 schließt Flussflächen mit `water=river` beziehungsweise `waterway=riverbank` als vermeintliche Quellgewässer aus. Vor einer Fortsetzung immer den tatsächlichen Stand dieses Zweigs beziehungsweise des daraus gemergten `main` abrufen.
+Aktueller Entwicklungszweig: `codex/prefer-project-runner`, Pull Request [#13](https://github.com/bitnapper/osm-river-fahrplan/pull/13). Die Pull Requests #6 bis #12 sind bereits gemergt; `main` enthält damit auch die Quellgewässer-Erkennung und den Ausschluss von Flussflächen mit `water=river` beziehungsweise `waterway=riverbank`. PR #13 sorgt dafür, dass die Render-Testserie den ausgecheckten Projektstand statt einer möglicherweise veralteten globalen Installation verwendet. Vor einer Fortsetzung immer den tatsächlichen Stand dieses Zweigs beziehungsweise des daraus gemergten `main` abrufen.
 
 ---
 
@@ -439,6 +439,8 @@ Gewässers ausdrücklich aktualisieren; der nachfolgende Debuglauf verwendet den
 soeben aufgebauten Cache. Einzelfehler werden in `summary.tsv` festgehalten und
 stoppen die restliche Serie nicht.
 
+Das Skript bevorzugt `uv run --project "$repo_root" riverfahrplan` vor einem global installierten Programm. Damit rendert es nach einem Git-Update tatsächlich den ausgecheckten Quellstand und nicht versehentlich eine ältere Installation.
+
 Die Liste ist direkt im Skript editierbar. Sie enthält `Q445057`, `Q701512`,
 `Q884175`, `Q728884`, `Q2125403`, `Q1281562`, `Q451537`, `Q2138905`,
 `Q19921168` und `Q21707224`. `Q2138905` ist der Rehberger Graben;
@@ -478,8 +480,6 @@ Noch **nicht implementiert**:
 - sinnvolle Fallback-Regeln für mehrsprachige Namen.
 
 Das sollte später zentral gelöst werden, nicht als verstreute String-Ersetzungen im Renderer.
-
-Option für waagerechte Darstellung.
 
 ### Separate CSS-Vorlage – umgesetzt
 
