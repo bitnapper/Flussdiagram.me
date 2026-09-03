@@ -89,6 +89,8 @@ abgerufen; der anschließende Debuglauf verwendet bereits diesen neuen Cache.
 Fehler eines einzelnen Testfalls brechen die Serie nicht ab, führen aber zu
 einem von null verschiedenen Exitstatus am Ende.
 
+Wenn `uv` verfügbar ist, startet das Skript ausdrücklich `uv run --project ...` und verwendet dadurch immer den ausgecheckten Projektstand. Ein möglicherweise veraltetes, global installiertes `riverfahrplan` dient nur als Fallback, wenn `uv` fehlt.
+
 Die Liste steht direkt am Ende des Skripts im Format
 `slug|Wikidata-ID|Anzeigename` und kann dort leicht geändert werden. Enthalten
 sind Oder (Harz), Oker, Sieber, Söse, Radau, Ecker, Ilse, Rehberger Graben,
