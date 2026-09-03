@@ -171,6 +171,7 @@ def process(
     show_unnamed_tributaries=False,
     legend=False,
     layout_preset="compact",
+    vertical_scale="uniform",
     stylesheet_path=None,
     stylesheet_reference=None,
 ):
@@ -241,6 +242,7 @@ def process(
         show_unnamed_tributaries=show_unnamed_tributaries,
         legend=legend,
         layout_preset=layout_preset,
+        vertical_scale=vertical_scale,
         stylesheet_path=stylesheet_path,
         stylesheet_reference=stylesheet_reference,
     )
