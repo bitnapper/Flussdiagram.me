@@ -10,7 +10,7 @@ Dieses Dokument ist die Übergabe für neue Arbeitskontexte. Es hält **beschlos
 4. Nur ausdrücklich beauftragte Änderungen umsetzen. Keine beiläufigen Refactorings oder „Verbesserungen“.
 5. Nach Änderungen die tatsächlich geänderten Stellen prüfen und klar sagen, was getestet wurde und was nicht.
 
-Aktueller Dokumentationszweig: `codex/two-color-chevron-pattern`, Pull Request [#7](https://github.com/bitnapper/osm-river-fahrplan/pull/7). Pull Request [#6](https://github.com/bitnapper/osm-river-fahrplan/pull/6) ist bereits gemergt; `main` enthält damit die kompakte SVG-Geometrie, explizite Rendering-Ebenen, durchgängige Seitennetzpfade und deren Richtungs-Chevrons. Danach wurden außerdem Beispiele ergänzt. PR #7 korrigiert ausschließlich den dokumentierten Projektstand und die Abgrenzung normaler Zuflüsse. Vor einer Fortsetzung immer den tatsächlichen Stand dieses Zweigs beziehungsweise des daraus gemergten `main` abrufen.
+Aktueller Entwicklungszweig: `codex/two-color-chevron-pattern`, Pull Request [#8](https://github.com/bitnapper/osm-river-fahrplan/pull/8). Die Pull Requests #6 und #7 sind bereits gemergt; `main` enthält damit die kompakte SVG-Geometrie, die ergänzten Beispiele und den korrigierten Projektstand. PR #8 ergänzt Relationsnamen sowie QA-Hinweise für normale Zu-/Abflüsse. Vor einer Fortsetzung immer den tatsächlichen Stand dieses Zweigs beziehungsweise des daraus gemergten `main` abrufen.
 
 ---
 
@@ -158,7 +158,9 @@ Die Option betrifft derzeit ausdrücklich `tributary`; unbenannte Abflüsse sind
 
 Für den Flussfahrplan ist nur das Gewässer relevant, das unmittelbar in den dargestellten Hauptfluss einmündet. Es wird als einzelner schematischer Anschluss am korrekten Flusskilometer dargestellt. Seine eigenen Zuflüsse, sein Einzugsgebiet und weitere Untergewässer sollen **nicht** rekursiv geladen, modelliert oder gerendert werden. Ein „vollständiges Unter-Flusssystem“ eines Zuflusses ist daher kein offener Projektpunkt.
 
-Mehrere OSM-Ways sind bei einem normalen Zufluss nur dann von Interesse, wenn sie gemeinsam dasselbe einmündende Gewässer repräsentieren und ausschließlich zur Ermittlung seiner Identität benötigt werden. Ein denkbarer Randfall wäre ein namenloses direktes Mündungssegment, dessen Name nur auf einer Wasserweg-Relation oder einem benachbarten Segment desselben Gewässers steht. Dafür existiert derzeit kein konkret beobachteter Fehler und keine beauftragte Erweiterung. Sollte ein realer Fall auftreten, darf eine Lösung lediglich Name beziehungsweise Identität desselben Zuflusses auflösen und nicht dessen eigene Nebenflüsse in das Modell hineinziehen.
+Mehrere OSM-Ways sind bei einem normalen Zufluss nur dann von Interesse, wenn sie gemeinsam dasselbe einmündende Gewässer repräsentieren und ausschließlich zur Ermittlung seiner Identität benötigt werden. Für ein namenloses direktes Mündungssegment wird deshalb eine bereits geladene passende `type=waterway`-Relation berücksichtigt: `name=*` am Way hat Vorrang, andernfalls liefert `name=*` der Relation das Label. Dafür wird keine weitere Geometrie geladen. Eigene Nebenflüsse des Zuflusses dürfen dadurch nicht in das Modell gelangen.
+
+`RiverBranch.name_source` hält `way` oder `relation` fest. Wurde der Name nur von der Relation übernommen, enthält `qa_flags` den Wert `name_from_relation_missing_way_name`. Der Debug-Modus zeigt dann Way und Relation als getrennte OSM-Links sowie `[QA-Hinweis: Way ohne name=*; Name aus Relation]`. Dieser Hinweis fordert zur Prüfung auf, behauptet aber nicht automatisch einen OSM-Fehler, weil die zentrale Namenspflege auf einer Wasserweg-Relation zulässig sein kann.
 
 ### Seitenarme
 
@@ -323,6 +325,8 @@ Das neutrale Modell enthält derzeit im Wesentlichen:
 - `path_node_ids`: Node-Folge des erkannten Pfads;
 - `path_length_km`: Länge dieses Pfads, soweit graphweit ermittelt.
 - `connections`: alle Hauptlaufports mit `node_id`, `km` und `role = outlet|inlet`.
+- `name_source`: Herkunft des sichtbaren Namens (`way` oder `relation`);
+- `qa_flags`: maschinenlesbare Prüfhinweise, derzeit insbesondere `name_from_relation_missing_way_name`.
 
 ### MouthReceiver
 
@@ -419,7 +423,7 @@ Eine erste vertikale Kollisionsvermeidung für einzeilige Ereignis- und Astlabel
 
 ### Teststand des aktuellen Entwicklungszweigs
 
-- `uv run pytest -q`: 22 Tests bestanden;
+- `uv run pytest -q`: 24 Tests bestanden;
 - neue Fixture `tests/fixtures/multiway_side_stream.json`: drei Ways plus eigene Wasserweg-Relation werden als ein Seitenarm erkannt;
 - Richtungsregression: zwei nur ungerichtet verbundene Zuflüsse bilden kein Seitennetz;
 - Mehrportregression: eine Ausleitung und zwei Wiedereinleitungen werden zu einem Netz mit drei `connections` gruppiert;
@@ -429,6 +433,7 @@ Eine erste vertikale Kollisionsvermeidung für einzeilige Ereignis- und Astlabel
 - gezielt simulierter Oder-Abruf mit 163 Ways gerendert und visuell mit Inkscape geprüft;
 - bereitgestellte Oder-Rohdaten im neuen `compact`-Preset gerendert: Ebenenabschluss, kurze und lange Seitennetze, runde Ecken sowie Richtungs-Chevrons visuell geprüft;
 - SVG-Regressionen prüfen die Ebenenreihenfolge, beide Layout-Presets, halbierte Astlängen, den durchgängigen Kurzpfad sowie Port-/Spine-Chevrons;
+- Relationsnamen-Regressionsfälle prüfen den Fallback für einen namenlosen Anschluss-Way, den Vorrang eines vorhandenen Way-Namens, Relation-ID, Namensherkunft und Debug-QA-Hinweis;
 - die zweistufige Abfrage und der daraus erzeugte Oder-Datensatz wurden bereits anhand der bereitgestellten aktuellen Query-Caches, Rohdaten und SVG-Ausgabe geprüft; ein weiterer Lauf ist kein ausstehender Abnahmepunkt.
 
 ### Dynamische Legende
@@ -509,9 +514,9 @@ Es existieren lokale pytest-Tests mit synthetischen Fixtures.
 Wichtig für zukünftige Aussagen:
 
 - Im Repository ist derzeit keine GitHub-Actions-CI eingerichtet.
-- Für den in PR #6 gemergten Stand liefen lokal `uv run pytest -q` mit 22 bestandenen Tests.
+- Für den Stand von PR #8 liefen lokal `uv run pytest -q` mit 24 bestandenen Tests.
 - Die SVG-Ausgabe wurde mit synthetischen Fixtures und den bereitgestellten Oder-Daten in Inkscape geprüft.
-- Geprüft wurden insbesondere Chevron-Richtungen, gerichtete Mehrport-Seitennetze, Sieber als Gegenbeispiel, Mühlengraben, Ebenenreihenfolge, kompakte und breite Layout-Presets sowie kurze abgerundete Seitenarme.
+- Geprüft wurden insbesondere Chevron-Richtungen, gerichtete Mehrport-Seitennetze, Sieber als Gegenbeispiel, Mühlengraben, Ebenenreihenfolge, kompakte und breite Layout-Presets, kurze abgerundete Seitenarme sowie Relationsnamen für normale Zu-/Abflüsse.
 - Ältere Angaben wie `5 passed` oder `11 Tests` beziehen sich auf überholte Zwischenstände und dürfen nicht als aktueller Status wiederholt werden.
 
 Nie behaupten „Tests bestehen“, wenn sie nicht tatsächlich für den betreffenden Commit ausgeführt wurden.
