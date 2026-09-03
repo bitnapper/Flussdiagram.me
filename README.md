@@ -258,7 +258,7 @@ River-JSON
 Standalone-SVG
 ```
 
-Die Overpass-Abfragen liegen separat in `queries/`. Der Cache enthält die Rohantworten und ist von den Queries getrennt. Die CSS-Quelle liegt separat im Repository, wird aber beim Erzeugen eingebettet. Die fertige SVG benötigt kein JavaScript, keine externe CSS-Datei und keine externen Daten.
+Die Overpass-Abfragen liegen separat in `queries/`. Der Cache enthält die Rohantworten und ist von den Queries getrennt. Die CSS-Quelle liegt separat im Repository und wird standardmäßig beim Erzeugen eingebettet. Die fertige SVG benötigt kein JavaScript und keine externen Daten; nur bei ausdrücklich gewähltem `--stylesheet-reference` hängt sie zusätzlich von der angegebenen CSS-Ressource ab.
 
 ## Tests
 
