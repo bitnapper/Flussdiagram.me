@@ -62,7 +62,7 @@ VERTICAL_SCALE_MODES = ("proportional", "uniform")
 UNIFORM_POINT_GAP = 54
 SVG_LAYOUT_PRESETS = {
     "compact": SvgLayout(
-        width=1100,
+        width=800,
         main_x=550,
         branch_length=75,
         short_side_stream_length=35,
