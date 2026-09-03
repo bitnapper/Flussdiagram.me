@@ -95,6 +95,7 @@ def test_cli_presentation_options_default_off():
     assert not args.show_unnamed_tributaries
     assert not args.legend
     assert args.layout_preset == "compact"
+    assert args.vertical_scale == "uniform"
     assert args.stylesheet is None
     assert args.stylesheet_reference is None
 
@@ -105,6 +106,8 @@ def test_cli_presentation_options_default_off():
             "--legend",
             "--layout-preset",
             "wide",
+            "--vertical-scale",
+            "proportional",
             "--stylesheet",
             "custom.css",
         ]
@@ -112,6 +115,7 @@ def test_cli_presentation_options_default_off():
     assert args.show_unnamed_tributaries
     assert args.legend
     assert args.layout_preset == "wide"
+    assert args.vertical_scale == "proportional"
     assert args.stylesheet == Path("custom.css")
     assert args.stylesheet_reference is None
 
@@ -980,6 +984,60 @@ def test_wide_layout_preset_preserves_original_dimensions(tmp_path):
     assert 'viewBox="0 0 1500 ' in svg
     assert '<text id="river-title" class="title" x="750"' in svg
     assert 'd="M 600 ' in svg and ' L 750 ' in svg
+
+
+def test_uniform_vertical_scale_is_default_and_proportional_remains_available(tmp_path):
+    model = RiverModel(
+        wikidata_id="QSCALE",
+        name="Skalierungstest",
+        mouth_node_id=1,
+        source_node_id=4,
+        main_length_km=100,
+        main_path=[1, 2, 3, 4],
+        events=[
+            RiverEvent(1, 0, "mouth", ""),
+            RiverEvent(2, 2, "weir", "Nahes Wehr"),
+            RiverEvent(4, 100, "source", ""),
+        ],
+        branches=[
+            RiverBranch(
+                way_id=200,
+                kind="tributary",
+                label="Testbach",
+                junction_node_id=3,
+                junction_km=10,
+                side="left",
+            )
+        ],
+    )
+
+    uniform_output = tmp_path / "uniform.svg"
+    render_svg(model, uniform_output)
+    uniform = uniform_output.read_text(encoding="utf-8")
+    assert 'data-vertical-scale="uniform"' in uniform
+    assert 'id="event-symbol-node-1" class="event-symbol event-mouth' in uniform
+    assert 'cy="400.00"' in uniform
+    assert 'id="event-symbol-node-2" class="event-symbol event-weir' in uniform
+    assert 'x="540" y="296.00" width="20" height="8"' in uniform
+    assert 'd="M 475 200.00 L 550 200.00"' in uniform
+    assert 'id="event-symbol-node-4" class="event-symbol event-source' in uniform
+    assert 'cy="100.00"' in uniform
+
+    proportional_output = tmp_path / "proportional.svg"
+    render_svg(model, proportional_output, vertical_scale="proportional")
+    proportional = proportional_output.read_text(encoding="utf-8")
+    assert 'data-vertical-scale="proportional"' in proportional
+    assert 'cy="1000.00"' in proportional
+    assert 'x="540" y="978.00" width="20" height="8"' in proportional
+    assert 'd="M 475 910.00 L 550 910.00"' in proportional
+    assert 'cy="100.00"' in proportional
+
+
+def test_unknown_vertical_scale_is_rejected(tmp_path):
+    dataset = load_dataset_file(FIXTURE)
+    model = build_river_model(dataset, build_graph(dataset, "QTEST"), "QTEST")
+    with pytest.raises(ValueError, match="Unbekannte vertikale Skalierung"):
+        render_svg(model, tmp_path / "invalid-scale.svg", vertical_scale="geographic")
 
 
 def test_legend_is_opt_in(tmp_path):

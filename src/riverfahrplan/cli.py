@@ -2,7 +2,12 @@ import argparse
 from pathlib import Path
 
 from .pipeline import load_dataset_file, load_osm_data, process, write_dataset_file
-from .svg_renderer import DEFAULT_LAYOUT_PRESET, SVG_LAYOUT_PRESETS
+from .svg_renderer import (
+    DEFAULT_LAYOUT_PRESET,
+    DEFAULT_VERTICAL_SCALE,
+    SVG_LAYOUT_PRESETS,
+    VERTICAL_SCALE_MODES,
+)
 
 
 DEFAULT_WIKIDATA_ID = "Q445057"
@@ -46,6 +51,12 @@ def make_parser():
         choices=sorted(SVG_LAYOUT_PRESETS),
         default=DEFAULT_LAYOUT_PRESET,
         help="SVG-Abmessungen und Astlängen (Standard: compact)",
+    )
+    parser.add_argument(
+        "--vertical-scale",
+        choices=VERTICAL_SCALE_MODES,
+        default=DEFAULT_VERTICAL_SCALE,
+        help="vertikale Punktverteilung (Standard: uniform)",
     )
     stylesheet_group = parser.add_mutually_exclusive_group()
     stylesheet_group.add_argument(
@@ -94,6 +105,7 @@ def main():
             show_unnamed_tributaries=args.show_unnamed_tributaries,
             legend=args.legend,
             layout_preset=args.layout_preset,
+            vertical_scale=args.vertical_scale,
             stylesheet_path=args.stylesheet,
             stylesheet_reference=args.stylesheet_reference,
         )

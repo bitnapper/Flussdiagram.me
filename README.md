@@ -121,6 +121,23 @@ riverfahrplan Q445057 --layout-preset wide
 
 Die Werte sind zentral in `SVG_LAYOUT_PRESETS` in `src/riverfahrplan/svg_renderer.py` definiert. Dort kann ein Preset angepasst oder ein weiteres benanntes Preset ergänzt werden; die CLI übernimmt die verfügbaren Namen automatisch. Die vertikale Diagrammhöhe und die metrische `y(km)`-Skalierung werden von diesen horizontalen Presets nicht verändert.
 
+### Vertikale Punktverteilung
+
+Standardmäßig verwendet der Renderer eine fahrplanartige gleichmäßige Verteilung: Jede unterschiedliche sichtbare Position auf dem Hauptlauf erhält denselben vertikalen Abstand zur nächsten. Dazu gehören Quelle beziehungsweise Entstehung, Mündung, Wegmarken, Zu- und Abflussanschlüsse sowie alle Ports von Seitennetzen. Mehrere Objekte am exakt selben Flusskilometer bleiben am selben Punkt. Ausgeblendete unbenannte Zuflüsse reservieren keinen Platz. Die tatsächlichen Flusskilometer bleiben unverändert in Modell, Debugdaten und Beschriftungen erhalten.
+
+Die frühere längenproportionale Darstellung bleibt verfügbar:
+
+```bash
+riverfahrplan Q445057 --vertical-scale proportional
+```
+
+| Wert | Wirkung |
+|---|---|
+| `uniform` (Standard) | gleicher Abstand zwischen allen unterschiedlichen sichtbaren Hauptlaufpunkten |
+| `proportional` | Abstand linear proportional zur Entfernung entlang des Hauptlaufs |
+
+Das SVG dokumentiert den gewählten Modus zusätzlich mit `data-vertical-scale="uniform"` beziehungsweise `data-vertical-scale="proportional"` am Wurzelelement. Die Erkennung physisch kurzer Seitennetze bleibt von der Darstellungsskala unabhängig, damit diese weiterhin die kompakte horizontale Ausladung des Layout-Presets verwenden.
+
 ### CSS-Vorlage
 
 Das vollständige Standard-Stylesheet liegt separat unter `src/riverfahrplan/styles/default.css`. Der Renderer liest diese Datei erst beim Erzeugen und bettet ihren Inhalt in das SVG ein. Farben, Linienbreiten, Chevron-Verhältnis, Infobox und übrige Darstellung können damit direkt im Repository geändert werden, während die erzeugte Datei weiterhin ein eigenständiges Standalone-SVG bleibt.
@@ -174,13 +191,15 @@ Der Hauptlauf wird als senkrechte Linie dargestellt; die Mündung liegt bei `0 k
 
 ### Vertikale Kilometerskalierung
 
-Punktereignisse und Anschlüsse werden linear nach ihrer Entfernung entlang des Hauptlaufgraphen positioniert. Für die interne SVG-Koordinate gilt:
+Im Standardmodus `uniform` werden die unterschiedlichen sichtbaren Hauptlaufpositionen nach ihrem Flusskilometer sortiert und anschließend in gleich großen Schritten angeordnet. Die Kilometrierung bestimmt damit die Reihenfolge und Beschriftung, nicht aber den Abstand.
+
+Nur im optionalen Modus `proportional` werden Punktereignisse und Anschlüsse linear nach ihrer Entfernung entlang des Hauptlaufgraphen positioniert. Dann gilt für die interne SVG-Koordinate:
 
 ```text
 y(km) = oberer Rand + Diagrammhöhe × (1 - km / Hauptlauflänge)
 ```
 
-Die Mündung liegt damit am unteren Ende der Hauptachse und die Quelle am oberen Ende. Die Diagrammhöhe beträgt mindestens 900 SVG-Einheiten und wächst mit der Gesamtzahl der Ereignisse und Nebenäste. Deshalb ist die Skala innerhalb eines SVG linear, zwischen verschiedenen erzeugten SVGs aber nicht konstant. Horizontale Astlängen sind rein schematisch und besitzen keinen geografischen Maßstab.
+Die Mündung liegt in beiden Modi am unteren Ende der Hauptachse und der obere Ursprung am oberen Ende. Im gleichmäßigen Modus wächst die Diagrammhöhe mit der Zahl unterschiedlicher sichtbarer Hauptlaufpunkte; im proportionalen Modus beträgt sie mindestens 900 SVG-Einheiten und wächst mit der Gesamtzahl der Ereignisse und Nebenäste. Horizontale Astlängen sind in beiden Fällen rein schematisch und besitzen keinen geografischen Maßstab.
 
 ### Fließrichtung
 

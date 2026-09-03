@@ -57,6 +57,9 @@ class SvgLayout:
 
 
 DEFAULT_LAYOUT_PRESET = "compact"
+DEFAULT_VERTICAL_SCALE = "uniform"
+VERTICAL_SCALE_MODES = ("proportional", "uniform")
+UNIFORM_POINT_GAP = 54
 SVG_LAYOUT_PRESETS = {
     "compact": SvgLayout(
         width=1100,
@@ -347,6 +350,56 @@ def _branch_is_visible(branch, show_unnamed_tributaries=False):
     return True
 
 
+def _main_stem_anchor_kms(model, visible_branches):
+    """Return every distinct position that is visibly anchored to the stem."""
+    anchors = {0.0, model.main_length_km}
+    anchors.update(event.km for event in model.events)
+    for branch in visible_branches:
+        anchors.add(branch.junction_km)
+        if branch.rejoin_km is not None:
+            anchors.add(branch.rejoin_km)
+        anchors.update(
+            connection["km"]
+            for connection in branch.connections
+            if connection.get("km") is not None
+        )
+    return sorted(anchors)
+
+
+def _vertical_geometry(model, visible_branches, top, vertical_scale):
+    if vertical_scale not in VERTICAL_SCALE_MODES:
+        choices = ", ".join(VERTICAL_SCALE_MODES)
+        raise ValueError(
+            f"Unbekannte vertikale Skalierung {vertical_scale!r}; verfügbar: {choices}"
+        )
+
+    anchors = _main_stem_anchor_kms(model, visible_branches)
+    if vertical_scale == "proportional":
+        plot = max(900, 300 + len(model.events) * 34 + len(visible_branches) * 16)
+        max_km = max(model.main_length_km, 0.001)
+
+        def y(km):
+            return top + plot * (1 - km / max_km)
+
+        return plot, y
+
+    plot = max(300, (len(anchors) - 1) * UNIFORM_POINT_GAP)
+    if len(anchors) == 1:
+
+        def y(_km):
+            return top + plot / 2
+
+        return plot, y
+
+    rank_by_km = {km: index for index, km in enumerate(anchors)}
+    last_rank = len(anchors) - 1
+
+    def y(km):
+        return top + plot * (1 - rank_by_km[km] / last_rank)
+
+    return plot, y
+
+
 def _horizontal_flow_indicator(
     x1,
     x2,
@@ -635,6 +688,7 @@ def render_svg(
     show_unnamed_tributaries=False,
     legend=False,
     layout_preset=DEFAULT_LAYOUT_PRESET,
+    vertical_scale=DEFAULT_VERTICAL_SCALE,
     stylesheet_path=None,
     stylesheet_reference=None,
 ):
@@ -686,12 +740,18 @@ def render_svg(
     else:
         bottom = 110
 
-    plot = max(900, 300 + len(model.events) * 34 + len(visible_branches) * 16)
-    height = top + plot + bottom
+    plot, y = _vertical_geometry(
+        model,
+        visible_branches,
+        top,
+        vertical_scale,
+    )
+    proportional_reference_plot = max(
+        900,
+        300 + len(model.events) * 34 + len(visible_branches) * 16,
+    )
     max_km = max(model.main_length_km, 0.001)
-
-    def y(km):
-        return top + plot * (1 - km / max_km)
+    height = top + plot + bottom
 
     label_candidates = {-1: [], 1: []}
     branch_signs = {}
@@ -747,7 +807,9 @@ def render_svg(
             f'href="{escape(str(stylesheet_reference), quote=True)}"?>'
         )
     out.extend([
-        f'<svg id="riverfahrplan" class="riverfahrplan" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {width} {height}">',
+        f'<svg id="riverfahrplan" class="riverfahrplan" '
+        f'data-vertical-scale="{vertical_scale}" xmlns="http://www.w3.org/2000/svg" '
+        f'viewBox="0 0 {width} {height}">',
         '<rect id="background" class="background" width="100%" height="100%"/>',
         f'<text id="river-title" class="title" x="{x}" y="48" text-anchor="middle">{escape(model.name)}</text>',
         '<g id="branch-layer" class="svg-layer branch-layer">',
@@ -788,14 +850,23 @@ def render_svg(
         side_connections = branch.connections or []
         connection_ys = [y(connection["km"]) for connection in side_connections]
         side_stream_span = None
+        short_side_stream = False
         if branch.kind == "side_stream" and branch.rejoin_km is not None:
             if connection_ys:
                 side_stream_span = max(connection_ys) - min(connection_ys)
+                connection_kms = [connection["km"] for connection in side_connections]
+                side_stream_span_km = max(connection_kms) - min(connection_kms)
             else:
                 side_stream_span = abs(y(branch.rejoin_km) - junction_y)
+                side_stream_span_km = abs(branch.rejoin_km - branch.junction_km)
+            # Keep the compact horizontal treatment of physically short side
+            # streams independent of the selected vertical presentation mode.
+            short_side_stream = (
+                proportional_reference_plot * side_stream_span_km / max_km < 48
+            )
         branch_offset = (
             layout.short_side_stream_length
-            if side_stream_span is not None and side_stream_span < 48
+            if short_side_stream
             else layout.branch_length
         )
         branch_x = x + sign * branch_offset
@@ -813,7 +884,7 @@ def render_svg(
             middle_y = (min(all_connection_ys) + max(all_connection_ys)) / 2
             short_class = (
                 "branch-side-stream-short"
-                if side_stream_span < 48 and len(all_connection_ys) == 2
+                if short_side_stream and len(all_connection_ys) == 2
                 else "branch-side-stream-long"
             )
             # The two outer ports and the parallel spine are one continuous

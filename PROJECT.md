@@ -10,7 +10,7 @@ Dieses Dokument ist die Übergabe für neue Arbeitskontexte. Es hält **beschlos
 4. Nur ausdrücklich beauftragte Änderungen umsetzen. Keine beiläufigen Refactorings oder „Verbesserungen“.
 5. Nach Änderungen die tatsächlich geänderten Stellen prüfen und klar sagen, was getestet wurde und was nicht.
 
-Aktueller Entwicklungszweig: `codex/source-formation`, Pull Request [#16](https://github.com/bitnapper/osm-river-fahrplan/pull/16). Die Pull Requests #6 bis #15 sind bereits gemergt; `main` enthält damit auch die korrigierte Hauptlaufberechnung für die Oker und den Projekt-Runner ohne `uv`. PR #16 ergänzt die fachlich getrennte und gleichrangige Darstellung einer Flussentstehung aus mehreren Quellflüssen. Vor einer Fortsetzung immer den tatsächlichen Stand dieses Zweigs beziehungsweise des daraus gemergten `main` abrufen.
+Aktueller Entwicklungszweig: `codex/uniform-vertical-scale`, Pull Request [#17](https://github.com/bitnapper/osm-river-fahrplan/pull/17). Die Pull Requests #6 bis #16 sind bereits gemergt; `main` enthält damit auch die Entstehung aus gleichrangigen Quellflüssen. PR #17 macht gleiche Abstände zwischen sichtbaren Hauptlaufpunkten zum Standard und erhält die bisherige proportionale Darstellung als Option. Vor einer Fortsetzung immer den tatsächlichen Stand dieses Zweigs beziehungsweise des daraus gemergten `main` abrufen.
 
 ---
 
@@ -263,6 +263,12 @@ Die frühere generische Beschriftung **„Verzweigung“** aufgrund von Graphgra
 - das Ereignissymbol beziehungsweise der Anschluss bleibt am metrisch korrekten `y(km)`;
 - verschobene Labels erhalten eine Führungslinie mit `.label-leader`;
 - Ereignissymbole selbst werden nicht verschoben und können bei fast identischen Kilometern weiterhin überlappen;
+
+### Vertikale Punktverteilung
+
+Der Standardmodus ist `uniform`: Alle unterschiedlichen sichtbaren Hauptlaufpositionen werden nach Flusskilometer sortiert und mit gleichen vertikalen Schritten gezeichnet. Als Positionen zählen Endpunkte, Ereignisse, normale Astanschlüsse sowie sämtliche Seitennetz-Ports. Mehrere Objekte am exakt selben Kilometer teilen weiterhin einen Anker; ausgeblendete unbenannte Zuflüsse beeinflussen die Geometrie nicht. Die Kilometerwerte bleiben reale Distanzen entlang des Hauptlaufgraphen und werden nur von der visuellen Abstandsberechnung entkoppelt.
+
+Mit `--vertical-scale proportional` bleibt die bisherige lineare Formel `y(km)` verfügbar. Der gewählte Modus erscheint am SVG-Wurzelelement als `data-vertical-scale`. Horizontale Presets bleiben davon unabhängig. Die Einstufung eines physisch kurzen Seitennetzes wird weiterhin aus seinem Kilometerabstand in der proportionalen Referenzgeometrie abgeleitet, damit der Wechsel zu `uniform` nicht versehentlich dessen kompakte horizontale Ausladung entfernt.
 - echte Textbreiten werden noch nicht gemessen.
 
 ### Legende
@@ -458,7 +464,7 @@ die zugehörige OSM-Wasserweg-Relation `534574` trägt dieselbe Wikidata-ID.
 
 ### Teststand des aktuellen Entwicklungszweigs
 
-- `uv run pytest -q`: 35 Tests bestanden;
+- `uv run pytest -q`: 37 Tests bestanden;
 - neue Fixture `tests/fixtures/multiway_side_stream.json`: drei Ways plus eigene Wasserweg-Relation werden als ein Seitenarm erkannt;
 - Richtungsregression: zwei nur ungerichtet verbundene Zuflüsse bilden kein Seitennetz;
 - Mehrportregression: eine Ausleitung und zwei Wiedereinleitungen werden zu einem Netz mit drei `connections` gruppiert;
@@ -468,6 +474,7 @@ die zugehörige OSM-Wasserweg-Relation `534574` trägt dieselbe Wikidata-ID.
 - gezielt simulierter Oder-Abruf mit 163 Ways gerendert und visuell mit Inkscape geprüft;
 - bereitgestellte Oder-Rohdaten im neuen `compact`-Preset gerendert: Ebenenabschluss, kurze und lange Seitennetze, runde Ecken sowie Richtungs-Chevrons visuell geprüft;
 - SVG-Regressionen prüfen die Ebenenreihenfolge, beide Layout-Presets, halbierte Astlängen, den durchgängigen Kurzpfad sowie Port-/Spine-Chevrons;
+- Skalierungsregressionen prüfen `uniform` als Standard, gleiche Abstände für ungleich verteilte Kilometerwerte, den weiterhin verfügbaren Modus `proportional`, die CLI-Auswahl und die Ablehnung unbekannter Werte;
 - Relationsnamen-Regressionsfälle prüfen den Fallback für namenlose Zu- und Abfluss-Ways, den Vorrang eines vorhandenen Way-Namens, Relation-ID, Namensherkunft, Konsolen-QA-Hinweise und deren Abwesenheit im SVG;
 - Quellgewässer-Regressionsfälle prüfen geschlossene Wasserflächen, Multipolygon-Relationen, den Ausschluss linearer Gewässer und flächenhafter Flussbetten sowie die Ebenenreihenfolge und Debugverlinkung;
 - Quellfluss-Regressionsfälle prüfen die Erkennung zweier benannter, gerichteter Quellflüsse, Relations- und Wikidata-Identitäten, SVG-Ebenen und Chevrons sowie die Sperre durch eine Hauptfluss-Fortsetzung;
@@ -551,9 +558,9 @@ Es existieren lokale pytest-Tests mit synthetischen Fixtures.
 Wichtig für zukünftige Aussagen:
 
 - Im Repository ist derzeit keine GitHub-Actions-CI eingerichtet.
-- Für den aktuellen lokalen Stand liefen `uv run pytest -q` mit 35 bestandenen Tests.
+- Für den aktuellen lokalen Stand liefen `uv run pytest -q` mit 37 bestandenen Tests.
 - Die SVG-Ausgabe wurde mit synthetischen Fixtures und den bereitgestellten Oder-Daten in Inkscape geprüft.
-- Geprüft wurden insbesondere Chevron-Richtungen, gerichtete Mehrport-Seitennetze, Sieber als Gegenbeispiel, Mühlengraben, Ebenenreihenfolge, kompakte und breite Layout-Presets, kurze abgerundete Seitenarme, Relationsnamen für normale Zu-/Abflüsse, Quellgewässer, die Oker-Entstehung aus Großer und Kleiner Oker, CSS-Vorlagen, Label-Seitenwahl und Debug-Infoboxen.
+- Geprüft wurden insbesondere Chevron-Richtungen, gerichtete Mehrport-Seitennetze, Sieber als Gegenbeispiel, Mühlengraben, Ebenenreihenfolge, kompakte und breite Layout-Presets, gleichmäßige und proportionale Vertikalskalierung, kurze abgerundete Seitenarme, Relationsnamen für normale Zu-/Abflüsse, Quellgewässer, die Oker-Entstehung aus Großer und Kleiner Oker, CSS-Vorlagen, Label-Seitenwahl und Debug-Infoboxen.
 - Ältere Angaben wie `5 passed` oder `11 Tests` beziehen sich auf überholte Zwischenstände und dürfen nicht als aktueller Status wiederholt werden.
 
 Nie behaupten „Tests bestehen“, wenn sie nicht tatsächlich für den betreffenden Commit ausgeführt wurden.
