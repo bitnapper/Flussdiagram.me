@@ -64,6 +64,12 @@ Die Legende ist standardmäßig ausgeschaltet. Sie wird nur auf Wunsch erzeugt:
 riverfahrplan Q445057 --legend
 ```
 
+### Quellgewässer
+
+Beginnt der ermittelte Hauptlauf an einem Node auf einer kartierten Wasserfläche, wird diese als Quellgewässer dargestellt. Berücksichtigt werden geschlossene Ways und Multipolygon-Relationen mit `natural=water` oder `water=*`. Bloß anschließende lineare Wasserwege sowie Dämme werden bewusst nicht als Quellgewässer interpretiert. Dadurch erscheint beispielsweise beim Rehberger Graben der Oderteich, ohne einen angrenzenden Quellfluss zu erraten.
+
+Das River-JSON enthält das erkannte Objekt unter `source_waterbody`. Im Debugmodus verlinkt die Infobox des Quellpunkts den OSM-Way beziehungsweise die OSM-Relation. Unbenannte oder mehrere konkurrierende Wasserflächen werden nur als QA-Hinweis auf der Konsole ausgegeben, nicht im SVG.
+
 ### Testserie rendern
 
 `scripts/render-test-series.sh` rendert zehn überschaubare Testgewässer jeweils

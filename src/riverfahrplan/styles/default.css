@@ -38,6 +38,7 @@ text{font-family:sans-serif;fill:#111;font-weight:normal;stroke:none}
 .mouth-receiver-line{stroke-width:8}
 .receiver-area{fill:#e7f3fb;stroke:#1769aa;stroke-width:3}
 .mouth-receiver-label{font-size:13px;font-weight:normal;stroke:none}
+.source-waterbody-label{font-size:13px;font-weight:normal;stroke:none}
 .debug{font-size:11px;fill:#777;font-weight:normal;stroke:none}
 .debug-link{text-decoration:none}
 .debug-link:hover tspan{text-decoration:underline}

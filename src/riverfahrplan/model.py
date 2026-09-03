@@ -50,6 +50,7 @@ class RiverModel:
     events: list[RiverEvent] = field(default_factory=list)
     branches: list[RiverBranch] = field(default_factory=list)
     mouth_receiver: MouthReceiver | None = None
+    source_waterbody: MouthReceiver | None = None
     metadata: dict = field(default_factory=dict)
 
     def as_dict(self):

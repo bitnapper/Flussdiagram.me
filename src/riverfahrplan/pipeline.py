@@ -201,6 +201,23 @@ def process(
             f"QA-Hinweis: {kind} {branch.label!r}: OSM-Way {branch.way_id} "
             f"ohne name=*; Name aus OSM-Relation {branch.relation_id}"
         )
+    source_candidates = model.metadata.get("source_waterbody_candidates", [])
+    if model.source_waterbody is not None and not model.source_waterbody.name:
+        progress(
+            "QA-Hinweis: Unbenannte Wasserfläche am Quellknoten "
+            f"{model.source_node_id}: OSM-{model.source_waterbody.object_type} "
+            f"{model.source_waterbody.osm_id}"
+        )
+    if len(source_candidates) > 1:
+        objects = ", ".join(
+            f"OSM-{candidate['object_type']} {candidate['osm_id']}"
+            for candidate in source_candidates
+        )
+        progress(
+            f"QA-Hinweis: Mehrere Wasserflächen am Quellknoten "
+            f"{model.source_node_id}; gewählt wurde {objects.split(', ', 1)[0]}; "
+            f"Kandidaten: {objects}"
+        )
 
     river_json_path = Path(river_json_path)
     river_json_path.parent.mkdir(parents=True, exist_ok=True)
