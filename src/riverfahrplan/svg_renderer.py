@@ -45,6 +45,11 @@ BRANCH_TITLES = {
     "side_stream": "Seitennetz",
 }
 
+PASSAGE_TITLES = {
+    **RECEIVER_TITLES,
+    "rapids": "Stromschnellen",
+}
+
 
 @dataclass(frozen=True)
 class SvgLayout:
@@ -182,13 +187,43 @@ def _branch_debug_card(branch, width):
     return card_id, _debug_card(card_id, title, rows, width)
 
 
+def _event_identity(event):
+    object_type = getattr(event, "object_type", None) or "node"
+    event_osm_id = getattr(event, "osm_id", None)
+    osm_id = event_osm_id if event_osm_id is not None else event.node_id
+    return object_type, osm_id
+
+
+def _event_slug(event):
+    object_type, osm_id = _event_identity(event)
+    return f"{object_type}-{osm_id}"
+
+
 def _event_debug_card(event, width, model=None):
-    card_id = f"debug-card-event-node-{event.node_id}"
+    object_type, osm_id = _event_identity(event)
+    card_id = f"debug-card-event-{object_type}-{osm_id}"
     title = EVENT_TITLES.get(event.kind, event.kind)
     if event.label:
         title += f": {event.label}"
     rows = [f"Flusskilometer: {event.km:.1f} km"]
-    rows.append(_debug_object_link("node", event.node_id))
+    rows.append(_debug_object_link(object_type, osm_id))
+    if event.match_method:
+        rows.append(escape(f"Zuordnung: {event.match_method}"))
+    if len(event.matched_km_range) == 2:
+        rows.append(
+            escape(
+                f"Trefferintervall: {event.matched_km_range[0]:.4f}–"
+                f"{event.matched_km_range[1]:.4f} km"
+            )
+        )
+    for node_id in event.matched_node_ids:
+        rows.append(
+            _debug_object_link(
+                "node",
+                node_id,
+                f"OSM node {node_id} – Hauptlauftreffer",
+            )
+        )
     if event.kind == "mouth" and model is not None and model.mouth_receiver is not None:
         receiver = model.mouth_receiver
         rows.append(
@@ -249,12 +284,14 @@ def _event_debug_card(event, width, model=None):
 def _event_symbol(event, x, yy, css_prefix="event"):
     css = f"event-symbol event-{event.kind} {css_prefix}-symbol"
     title = escape(EVENT_TITLES.get(event.kind, event.kind))
-    symbol_id = f"{css_prefix}-symbol-node-{event.node_id}"
+    symbol_id = f"{css_prefix}-symbol-{_event_slug(event)}"
     if event.kind == "ford":
         points = f"{x},{yy - 7:.2f} {x + 7},{yy:.2f} {x},{yy + 7:.2f} {x - 7},{yy:.2f}"
         shape = f'<polygon id="{symbol_id}" class="{css}" points="{points}"/>'
     elif event.kind == "weir":
         shape = f'<rect id="{symbol_id}" class="{css}" x="{x - 10}" y="{yy - 4:.2f}" width="20" height="8"/>'
+    elif event.kind == "dam":
+        shape = f'<rect id="{symbol_id}" class="{css}" x="{x - 13}" y="{yy - 5:.2f}" width="26" height="10" rx="2"/>'
     elif event.kind in {"mouth", "source", "formation"}:
         radius = 9 if event.kind == "mouth" else 7
         shape = f'<circle id="{symbol_id}" class="{css}" cx="{x}" cy="{yy:.2f}" r="{radius}"/>'
@@ -354,6 +391,9 @@ def _main_stem_anchor_kms(model, visible_branches):
     """Return every distinct position that is visibly anchored to the stem."""
     anchors = {0.0, model.main_length_km}
     anchors.update(event.km for event in model.events)
+    for passage in model.passages:
+        anchors.add(passage.downstream_km)
+        anchors.add(passage.upstream_km)
     for branch in visible_branches:
         anchors.add(branch.junction_km)
         if branch.rejoin_km is not None:
@@ -364,6 +404,116 @@ def _main_stem_anchor_kms(model, visible_branches):
             if connection.get("km") is not None
         )
     return sorted(anchors)
+
+
+def _passage_debug_card(passage, width):
+    card_id = f"debug-card-passage-{passage.object_type}-{passage.osm_id}"
+    title = PASSAGE_TITLES.get(passage.kind, passage.kind)
+    if passage.label:
+        title += f": {passage.label}"
+    rows = [
+        f"Flusskilometer: {passage.downstream_km:.1f}–{passage.upstream_km:.1f} km",
+        _debug_object_link(passage.object_type, passage.osm_id),
+        escape(f"Zuordnung: {passage.match_method}"),
+    ]
+    for node_id in passage.matched_node_ids:
+        rows.append(
+            _debug_object_link(
+                "node",
+                node_id,
+                f"OSM node {node_id} – Hauptlauftreffer",
+            )
+        )
+    return card_id, _debug_card(card_id, title, rows, width)
+
+
+def _passage_depth(passage, passages):
+    return sum(
+        1
+        for other in passages
+        if other is not passage
+        and other.downstream_km <= passage.downstream_km
+        and other.upstream_km >= passage.upstream_km
+        and (
+            other.downstream_km < passage.downstream_km
+            or other.upstream_km > passage.upstream_km
+        )
+    )
+
+
+def _render_passages(model, x, y, debug, width):
+    out = []
+    cards = []
+    ordered = sorted(
+        model.passages,
+        key=lambda item: (
+            -(item.upstream_km - item.downstream_km),
+            item.object_type,
+            item.osm_id,
+        ),
+    )
+    placements = []
+    label_candidates = {-1: [], 1: []}
+    for passage in ordered:
+        depth = _passage_depth(passage, model.passages)
+        passage_width = max(34, 74 - depth * 14)
+        top_y = y(passage.upstream_km)
+        bottom_y = y(passage.downstream_km)
+        sign = 1 if depth % 2 == 0 else -1
+        key = (passage.object_type, passage.osm_id)
+        desired_label_y = (top_y + bottom_y) / 2 + 4
+        label_candidates[sign].append((key, desired_label_y))
+        placements.append(
+            (passage, depth, passage_width, top_y, bottom_y, sign, key)
+        )
+
+    label_positions = {}
+    for sign in (-1, 1):
+        label_positions.update(
+            _spread_label_positions(
+                label_candidates[sign],
+                minimum_gap=18,
+                low=y(model.main_length_km) + 5,
+                high=y(0) - 12,
+            )
+        )
+
+    for passage, depth, passage_width, top_y, bottom_y, sign, key in placements:
+        passage_height = max(1, bottom_y - top_y)
+        card_id = f"debug-card-passage-{passage.object_type}-{passage.osm_id}"
+        label = passage.label or PASSAGE_TITLES.get(passage.kind, passage.kind)
+        label_parts = [escape(label)]
+        if debug:
+            label_parts.append(_debug_trigger(card_id))
+            _card_id, card = _passage_debug_card(passage, width)
+            cards.append(card)
+        label_x = x + sign * (passage_width / 2 + 12)
+        label_y = label_positions.get(key, (top_y + bottom_y) / 2 + 4)
+        anchor = "start" if sign > 0 else "end"
+        leader = _label_leader(
+            f"passage-label-leader-{passage.object_type}-{passage.osm_id}",
+            x + sign * passage_width / 2,
+            (top_y + bottom_y) / 2,
+            label_x - sign * 4,
+            label_y - 4,
+            "passage-label-leader",
+        )
+        out.extend(
+            [
+                f'<g id="passage-{passage.object_type}-{passage.osm_id}" '
+                f'class="passage passage-{passage.kind} passage-depth-{depth}">',
+                f'<rect class="passage-shape passage-shape-{passage.kind}" '
+                f'x="{x - passage_width / 2:.2f}" y="{top_y:.2f}" '
+                f'width="{passage_width:.2f}" height="{passage_height:.2f}" '
+                f'rx="{min(18, passage_height / 2):.2f}"/>',
+                leader,
+                f'<text class="passage-label passage-label-{passage.kind}" '
+                f'x="{label_x:.2f}" y="{label_y:.2f}" text-anchor="{anchor}">'
+                f'{"".join(label_parts)}</text>',
+                "</g>",
+            ]
+        )
+    return out, cards
 
 
 def _vertical_geometry(model, visible_branches, top, vertical_scale):
@@ -729,9 +879,13 @@ def render_svg(
     for branch in visible_branches:
         if branch.kind not in branch_kinds:
             branch_kinds.append(branch.kind)
+    passage_kinds = []
+    for passage in model.passages:
+        if passage.kind not in passage_kinds:
+            passage_kinds.append(passage.kind)
 
     if legend:
-        legend_rows = 1 + len(branch_kinds) + len(legend_kinds)
+        legend_rows = 1 + len(branch_kinds) + len(legend_kinds) + len(passage_kinds)
         if model.mouth_receiver:
             legend_rows += 1
         if model.source_waterbody:
@@ -782,9 +936,10 @@ def render_svg(
             preferred_event_side,
         )
         preferred_event_side *= -1
-        event_label_sides[event.node_id] = sign
+        event_key = _event_identity(event)
+        event_label_sides[event_key] = sign
         label_candidates[sign].append(
-            (("event", event.node_id), desired_y)
+            (("event", event_key), desired_y)
         )
 
     label_positions = {}
@@ -812,6 +967,13 @@ def render_svg(
         f'viewBox="0 0 {width} {height}">',
         '<rect id="background" class="background" width="100%" height="100%"/>',
         f'<text id="river-title" class="title" x="{x}" y="48" text-anchor="middle">{escape(model.name)}</text>',
+        '<g id="passage-layer" class="svg-layer passage-layer">',
+    ])
+    passage_output, passage_cards = _render_passages(model, x, y, debug, width)
+    out.extend(passage_output)
+    debug_cards.extend(passage_cards)
+    out.extend([
+        '</g>',
         '<g id="branch-layer" class="svg-layer branch-layer">',
     ])
     if css is not None:
@@ -1036,26 +1198,28 @@ def render_svg(
 
     for index, event in enumerate(model.events):
         yy = y(event.km)
+        event_key = _event_identity(event)
+        event_slug = _event_slug(event)
         is_mouth = event.kind == "mouth"
         if is_mouth:
             text_x = x
             text_y = yy + 26
             anchor = "middle"
         else:
-            sign = event_label_sides[event.node_id]
+            sign = event_label_sides[event_key]
             text_x = x + sign * 24
-            text_y = label_positions.get(("event", event.node_id), yy + 5)
+            text_y = label_positions.get(("event", event_key), yy + 5)
             anchor = "end" if sign < 0 else "start"
 
         out.append(
-            f'<g id="event-node-{event.node_id}" '
+            f'<g id="event-{event_slug}" '
             f'class="event event-object event-object-{event.kind}">'
         )
         out.append(_event_symbol(event, x, yy))
 
         if not is_mouth:
             leader = _label_leader(
-                f"event-label-leader-node-{event.node_id}",
+                f"event-label-leader-{event_slug}",
                 x + sign * 10,
                 yy,
                 text_x - sign * 4,
@@ -1074,7 +1238,7 @@ def render_svg(
             text_parts.append(_debug_trigger(card_id))
             debug_cards.append(card)
         out.append(
-            f'<text id="event-label-node-{event.node_id}" class="event-label event-label-{event.kind}" '
+            f'<text id="event-label-{event_slug}" class="event-label event-label-{event.kind}" '
             f'x="{text_x}" y="{text_y:.2f}" text-anchor="{anchor}">{"".join(text_parts)}</text>'
         )
         out.append("</g>")
@@ -1145,6 +1309,18 @@ def render_svg(
             out.append(
                 f'<text class="legend-text" x="{legend_x + 70}" y="{yy + 4}">'
                 f'{branch_names.get(kind, kind)}</text>'
+            )
+
+        for kind in passage_kinds:
+            row += 1
+            yy = legend_y + row * 24
+            out.append(
+                f'<rect class="passage-shape passage-shape-{kind}" '
+                f'x="{legend_x}" y="{yy - 8}" width="55" height="16" rx="8"/>'
+            )
+            out.append(
+                f'<text class="legend-text" x="{legend_x + 70}" y="{yy + 4}">'
+                f'Durchflossen: {escape(PASSAGE_TITLES.get(kind, kind))}</text>'
             )
 
         for kind in legend_kinds:

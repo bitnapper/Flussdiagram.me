@@ -3,10 +3,29 @@ from dataclasses import asdict, dataclass, field
 
 @dataclass
 class RiverEvent:
-    node_id: int
+    node_id: int | None
     km: float
     kind: str
     label: str
+    object_type: str = "node"
+    osm_id: int | None = None
+    match_method: str | None = None
+    matched_node_ids: list[int] = field(default_factory=list)
+    matched_km_range: list[float] = field(default_factory=list)
+
+
+@dataclass
+class RiverPassage:
+    object_type: str
+    osm_id: int
+    kind: str
+    label: str | None
+    downstream_node_id: int
+    upstream_node_id: int
+    downstream_km: float
+    upstream_km: float
+    match_method: str = "shared_main_nodes"
+    matched_node_ids: list[int] = field(default_factory=list)
 
 
 @dataclass
@@ -65,6 +84,7 @@ class RiverModel:
     source_waterbody: MouthReceiver | None = None
     source_kind: str = "point"
     source_branches: list[SourceBranch] = field(default_factory=list)
+    passages: list[RiverPassage] = field(default_factory=list)
     metadata: dict = field(default_factory=dict)
 
     def as_dict(self):

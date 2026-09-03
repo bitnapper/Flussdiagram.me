@@ -2,8 +2,21 @@ import math
 
 import networkx as nx
 
-from .graph import choose_mouth, distances_from_mouth, main_component, main_path
-from .model import MouthReceiver, RiverBranch, RiverEvent, RiverModel, SourceBranch
+from .graph import (
+    choose_mouth,
+    distances_from_mouth,
+    is_flowing_waterway,
+    main_component,
+    main_path,
+)
+from .model import (
+    MouthReceiver,
+    RiverBranch,
+    RiverEvent,
+    RiverModel,
+    RiverPassage,
+    SourceBranch,
+)
 
 
 EVENT_TAGS = {
@@ -73,6 +86,164 @@ def tagged_event(tags):
     if name:
         return "named_point", name
     return None
+
+
+def _way_point_event(tags):
+    """Return infrastructure Ways that reduce to one main-stem event."""
+    name = tags.get("name", "")
+    for key in ("waterway", "barrier"):
+        if tags.get(key) in {"dam", "weir"}:
+            return tags[key], name
+    return None
+
+
+def _is_water_area(tags):
+    is_area = tags.get("natural") == "water" or bool(tags.get("water"))
+    is_river_area = (
+        tags.get("water") == "river" or tags.get("waterway") == "riverbank"
+    )
+    return is_area and not is_river_area
+
+
+def _main_hits(node_ids, main_index):
+    return sorted(
+        {node_id for node_id in node_ids if node_id in main_index},
+        key=main_index.get,
+    )
+
+
+def _projected_way_events(dataset, path, distances, node_events):
+    """Reduce a linear/area-shaped dam or weir to its main-stem midpoint."""
+    main_index = {node_id: index for index, node_id in enumerate(path)}
+    projected = []
+    for way in dataset.ways.values():
+        semantic = _way_point_event(way.tags)
+        if semantic is None:
+            continue
+        kind, label = semantic
+        hits = _main_hits(way.node_ids, main_index)
+        if not hits:
+            continue
+        if any(
+            node_id in node_events and node_events[node_id].kind == kind
+            for node_id in hits
+        ):
+            continue
+        km_values = [distances[node_id] / 1000 for node_id in hits]
+        downstream_km = min(km_values)
+        upstream_km = max(km_values)
+        projected.append(
+            RiverEvent(
+                node_id=None,
+                km=(downstream_km + upstream_km) / 2,
+                kind=kind,
+                label=label,
+                object_type="way",
+                osm_id=way.osm_id,
+                match_method="shared_main_nodes",
+                matched_node_ids=hits,
+                matched_km_range=[downstream_km, upstream_km],
+            )
+        )
+    return projected
+
+
+def _passage_from_hits(object_type, osm_id, tags, hits, distances, kind=None):
+    if len(hits) < 2:
+        return None
+    by_km = sorted(hits, key=lambda node_id: distances[node_id])
+    downstream_node_id = by_km[0]
+    upstream_node_id = by_km[-1]
+    downstream_km = distances[downstream_node_id] / 1000
+    upstream_km = distances[upstream_node_id] / 1000
+    if upstream_km <= downstream_km:
+        return None
+    return RiverPassage(
+        object_type=object_type,
+        osm_id=osm_id,
+        kind=kind or tags.get("water") or "water",
+        label=tags.get("name"),
+        downstream_node_id=downstream_node_id,
+        upstream_node_id=upstream_node_id,
+        downstream_km=downstream_km,
+        upstream_km=upstream_km,
+        matched_node_ids=by_km,
+    )
+
+
+def _find_passages(dataset, path, distances, source_waterbody):
+    """Find topologically matched areas and linear features along the stem."""
+    main_index = {node_id: index for index, node_id in enumerate(path)}
+    source_identity = (
+        (source_waterbody.object_type, source_waterbody.osm_id)
+        if source_waterbody is not None
+        else None
+    )
+    passages = []
+    relation_member_way_ids = set()
+
+    for relation in dataset.relations.values():
+        if relation.tags.get("type") != "multipolygon" or not _is_water_area(
+            relation.tags
+        ):
+            continue
+        member_way_ids = {
+            int(member["ref"])
+            for member in relation.members
+            if member.get("type") == "way" and member.get("ref") is not None
+        }
+        hits = _main_hits(
+            [
+                node_id
+                for way_id in member_way_ids
+                if way_id in dataset.ways
+                for node_id in dataset.ways[way_id].node_ids
+            ],
+            main_index,
+        )
+        passage = _passage_from_hits(
+            "relation",
+            relation.osm_id,
+            relation.tags,
+            hits,
+            distances,
+        )
+        relation_member_way_ids.update(member_way_ids)
+        if passage is not None and ("relation", relation.osm_id) != source_identity:
+            passages.append(passage)
+
+    for way in dataset.ways.values():
+        tags = way.tags
+        is_rapids = tags.get("waterway") == "rapids"
+        is_area = (
+            way.osm_id not in relation_member_way_ids
+            and len(way.node_ids) >= 4
+            and way.node_ids[0] == way.node_ids[-1]
+            and _is_water_area(tags)
+        )
+        if not is_rapids and not is_area:
+            continue
+        hits = _main_hits(way.node_ids, main_index)
+        passage = _passage_from_hits(
+            "way",
+            way.osm_id,
+            tags,
+            hits,
+            distances,
+            kind="rapids" if is_rapids else None,
+        )
+        if passage is not None and ("way", way.osm_id) != source_identity:
+            passages.append(passage)
+
+    return sorted(
+        passages,
+        key=lambda passage: (
+            passage.downstream_km,
+            -passage.upstream_km,
+            passage.object_type,
+            passage.osm_id,
+        ),
+    )
 
 
 def _directed_side_stream_connections(node_ids, main_nodes, distances):
@@ -196,7 +367,7 @@ def _find_mouth_receiver(dataset, result, path):
         if not kind:
             continue
         index = way.node_ids.index(mouth)
-        is_linear = "waterway" in way.tags
+        is_linear = is_flowing_waterway(way.tags)
         continues_downstream = is_linear and index + 1 < len(way.node_ids)
         is_area = way.tags.get("natural") == "water" or bool(way.tags.get("water"))
         is_coastline = way.tags.get("natural") == "coastline"
@@ -338,7 +509,7 @@ def _non_main_waterway_graph(dataset, result):
     """Return fetched non-main waterways in their mapped OSM flow direction."""
     graph = nx.DiGraph()
     for way in dataset.ways.values():
-        if way.osm_id in result.main_way_ids or "waterway" not in way.tags:
+        if way.osm_id in result.main_way_ids or not is_flowing_waterway(way.tags):
             continue
         for a, b in zip(way.node_ids, way.node_ids[1:]):
             if not result.graph.has_edge(a, b):
@@ -742,7 +913,7 @@ def build_river_model(dataset, result, wikidata_id):
             if label and label not in events[node].label:
                 events[node].label = " · ".join(part for part in (events[node].label, label) if part)
         else:
-            events[node] = RiverEvent(node, km, kind, label)
+            events[node] = RiverEvent(node, km, kind, label, osm_id=node)
 
     add(path[0], "mouth")
     add(path[-1], "source")
@@ -751,12 +922,15 @@ def build_river_model(dataset, result, wikidata_id):
         if event:
             add(node, *event)
 
+    projected_events = _projected_way_events(dataset, path, distances, events)
+
     mouth_receiver = _find_mouth_receiver(dataset, result, path)
     source_waterbody, source_waterbody_candidates = _find_source_waterbody(
         dataset,
         result,
         path,
     )
+    passages = _find_passages(dataset, path, distances, source_waterbody)
     branches, side_stream_way_ids, unresolved_side_stream_components = (
         _multiway_side_streams(dataset, result, path, distances, name)
     )
@@ -765,7 +939,7 @@ def build_river_model(dataset, result, wikidata_id):
         if (
             way.osm_id in result.main_way_ids
             or way.osm_id in side_stream_way_ids
-            or "waterway" not in way.tags
+            or not is_flowing_waterway(way.tags)
         ):
             continue
         classification = classify_branch(way.node_ids, main_nodes, main_index)
@@ -851,12 +1025,16 @@ def build_river_model(dataset, result, wikidata_id):
         source_node_id=path[-1],
         main_length_km=distances[path[-1]] / 1000,
         main_path=path,
-        events=sorted(events.values(), key=lambda event: event.km),
+        events=sorted(
+            [*events.values(), *projected_events],
+            key=lambda event: (event.km, event.object_type, event.osm_id or 0),
+        ),
         branches=sorted(branches, key=lambda branch: branch.junction_km),
         mouth_receiver=mouth_receiver,
         source_waterbody=source_waterbody,
         source_kind=source_kind,
         source_branches=source_branches,
+        passages=passages,
         metadata={
             "main_way_count": len(result.main_way_ids),
             "node_count": result.graph.number_of_nodes(),

@@ -102,7 +102,9 @@ Implementierter Spezialfall am oberen Ende des Hauptflusses: Enden dort mindeste
 
 ## Verlauf
 
-- Durchfließendes Gewässer (Teich oder See)
+- Durchfließendes Gewässer (Teich oder See): umgesetzt für geschlossene Wasser-Ways und Wasser-Multipolygone mit mindestens zwei gemeinsamen Nodes des Hauptpfads. Ein- und Austritt bilden einen Abschnitt hinter dem Hauptlauf; vollständig enthaltene Abschnitte werden schmaler verschachtelt. Flussbetten (`water=river`, `waterway=riverbank`) sind ausgeschlossen. Ohne gemeinsamen OSM-Node ist später geometrische Projektion nötig.
+- Linienförmiges Wehr oder Damm: umgesetzt für `waterway=weir|dam` und `barrier=weir|dam`. Gemeinsame Hauptpfad-Nodes reduzieren den Way auf ein einzelnes Ereignis in der Mitte des Trefferintervalls. Referenz: Vorstaumauer der Oker, Way `26199693`.
+- Stromschnellen: `waterway=rapids` wird bei mindestens zwei gemeinsamen Hauptpfad-Nodes als durchflossener Abschnitt statt als hydrologischer Ast dargestellt.
 - Furt
   - gemeinsamer POI von Wasserweg und kreuzendem Weg
   - kreuzende Linie des Wasserweges ohne gemeinamen Punkt
