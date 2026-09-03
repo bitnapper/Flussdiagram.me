@@ -274,8 +274,8 @@ def _non_main_waterway_graph(dataset, result):
     return graph
 
 
-def _relation_for_outlet_ways(dataset, way_ids):
-    """Find the best waterway relation containing a side network's outlets."""
+def _waterway_relation_for_ways(dataset, way_ids):
+    """Find the best waterway relation containing one of the given Ways."""
     candidates = []
     way_wikidata = {
         dataset.ways[way_id].tags.get("wikidata")
@@ -426,7 +426,7 @@ def _multiway_side_streams(dataset, result, path, distances, river_name):
         for candidate in paths:
             nodes = candidate["nodes"]
             outlet_way_ids.update(graph[nodes[0]][nodes[1]]["way_ids"])
-        relation = _relation_for_outlet_ways(dataset, outlet_way_ids)
+        relation = _waterway_relation_for_ways(dataset, outlet_way_ids)
 
         outlet_identity = any(
             dataset.ways[way_id].tags.get("wikidata")
@@ -452,6 +452,7 @@ def _multiway_side_streams(dataset, result, path, distances, river_name):
         )
         raw_name = relation_name or way_name
         label = raw_name if raw_name and raw_name != river_name else None
+        name_source = "relation" if relation_name else ("way" if way_name else None)
         waterway_type = (
             relation.tags.get("waterway") if relation else None
         ) or next(
@@ -506,6 +507,7 @@ def _multiway_side_streams(dataset, result, path, distances, river_name):
                 path_node_ids=representative_path["nodes"],
                 path_length_km=representative_path["length_m"] / 1000,
                 connections=connections,
+                name_source=name_source,
             )
         )
 
@@ -574,8 +576,15 @@ def build_river_model(dataset, result, wikidata_id):
             suppressed_mouth_way_ids.append(way.osm_id)
             continue
 
-        raw_name = way.tags.get("name")
+        relation = _waterway_relation_for_ways(dataset, {way.osm_id})
+        way_name = way.tags.get("name")
+        relation_name = relation.tags.get("name") if relation else None
+        raw_name = way_name or relation_name
         label = raw_name if raw_name and not (kind == "side_stream" and raw_name == name) else None
+        name_source = "way" if way_name else ("relation" if relation_name else None)
+        qa_flags = []
+        if relation_name and not way_name:
+            qa_flags.append("name_from_relation_missing_way_name")
         side = _branch_side(dataset, path, junction, way.node_ids, main_nodes)
         rejoin_km = distances[rejoin] / 1000 if rejoin in distances else None
         connections = []
@@ -598,8 +607,11 @@ def build_river_model(dataset, result, wikidata_id):
                 waterway_type=way.tags.get("waterway"),
                 ref=way.tags.get("ref"),
                 way_ids=[way.osm_id],
+                relation_id=relation.osm_id if relation else None,
                 path_node_ids=list(way.node_ids),
                 connections=connections,
+                name_source=name_source,
+                qa_flags=qa_flags,
             )
         )
 

@@ -140,6 +140,118 @@ def test_graph_and_model():
     assert all(branch.way_id != 300 for branch in model.branches)
 
 
+def test_inflow_and_outflow_use_relation_name_when_direct_way_is_unnamed(tmp_path):
+    data = json.loads(FIXTURE.read_text(encoding="utf-8"))
+    tributary = next(
+        element
+        for element in data["elements"]
+        if element["type"] == "way" and element["id"] == 200
+    )
+    tributary["tags"].pop("name")
+    data["elements"].extend(
+        [
+            {"type": "node", "id": 6, "lon": 10.01, "lat": 50.01},
+            {
+                "type": "way",
+                "id": 400,
+                "nodes": [2, 6],
+                "tags": {"waterway": "canal"},
+            },
+            {
+                "type": "relation",
+                "id": 901,
+                "tags": {
+                    "type": "waterway",
+                    "waterway": "stream",
+                    "name": "Relationsbach",
+                },
+                "members": [{"type": "way", "ref": 200, "role": ""}],
+            },
+            {
+                "type": "relation",
+                "id": 902,
+                "tags": {
+                    "type": "waterway",
+                    "waterway": "canal",
+                    "name": "Relationskanal",
+                },
+                "members": [{"type": "way", "ref": 400, "role": ""}],
+            },
+        ]
+    )
+    fixture = tmp_path / "relation-named-tributary.json"
+    fixture.write_text(json.dumps(data), encoding="utf-8")
+
+    dataset = load_dataset_file(fixture)
+    model = build_river_model(dataset, build_graph(dataset, "QTEST"), "QTEST")
+    branch = next(branch for branch in model.branches if branch.way_id == 200)
+
+    assert branch.label == "Relationsbach"
+    assert branch.relation_id == 901
+    assert branch.name_source == "relation"
+    assert branch.qa_flags == ["name_from_relation_missing_way_name"]
+    outflow = next(branch for branch in model.branches if branch.way_id == 400)
+    assert outflow.kind == "distributary"
+    assert outflow.label == "Relationskanal"
+    assert outflow.relation_id == 902
+    assert outflow.name_source == "relation"
+    assert outflow.qa_flags == ["name_from_relation_missing_way_name"]
+
+    output = tmp_path / "relation-named-tributary.svg"
+    messages = []
+    process(
+        "QTEST",
+        dataset,
+        tmp_path / "relation-named-tributary.json",
+        output,
+        progress=messages.append,
+        debug=True,
+    )
+    svg = output.read_text()
+    assert "Relationsbach" in svg
+    assert "Relationskanal" in svg
+    assert 'href="https://www.openstreetmap.org/relation/901"' in svg
+    assert 'href="https://www.openstreetmap.org/relation/902"' in svg
+    assert "QA-Hinweis" not in svg
+    assert any(
+        "QA-Hinweis: Zufluss 'Relationsbach': OSM-Way 200 ohne name=*; "
+        "Name aus OSM-Relation 901" in message
+        for message in messages
+    )
+    assert any(
+        "QA-Hinweis: Abfluss 'Relationskanal': OSM-Way 400 ohne name=*; "
+        "Name aus OSM-Relation 902" in message
+        for message in messages
+    )
+
+
+def test_direct_way_name_takes_precedence_over_relation_name(tmp_path):
+    data = json.loads(FIXTURE.read_text(encoding="utf-8"))
+    data["elements"].append(
+        {
+            "type": "relation",
+            "id": 901,
+            "tags": {
+                "type": "waterway",
+                "waterway": "stream",
+                "name": "Abweichender Relationsname",
+            },
+            "members": [{"type": "way", "ref": 200, "role": ""}],
+        }
+    )
+    fixture = tmp_path / "way-and-relation-named-tributary.json"
+    fixture.write_text(json.dumps(data), encoding="utf-8")
+
+    dataset = load_dataset_file(fixture)
+    model = build_river_model(dataset, build_graph(dataset, "QTEST"), "QTEST")
+    branch = next(branch for branch in model.branches if branch.way_id == 200)
+
+    assert branch.label == "Testbach"
+    assert branch.relation_id == 901
+    assert branch.name_source == "way"
+    assert not branch.qa_flags
+
+
 def test_side_stream_has_two_main_connections():
     main_nodes = {1, 2, 3, 4}
     main_index = {1: 0, 2: 1, 3: 2, 4: 3}
