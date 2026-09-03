@@ -262,7 +262,9 @@ def _find_source_waterbody(dataset, result, path):
 
     for relation in dataset.relations.values():
         tags = relation.tags
-        if tags.get("natural") != "water" and not tags.get("water"):
+        if tags.get("type") != "multipolygon" or (
+            tags.get("natural") != "water" and not tags.get("water")
+        ):
             continue
         member_way_ids = {
             int(member["ref"])
