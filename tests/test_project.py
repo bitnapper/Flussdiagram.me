@@ -1,5 +1,6 @@
 import json
 from pathlib import Path
+import subprocess
 from types import SimpleNamespace
 
 import pytest
@@ -29,11 +30,29 @@ from riverfahrplan.svg_renderer import (
 FIXTURE = Path(__file__).parent / "fixtures" / "simple_river.json"
 MULTIWAY_FIXTURE = Path(__file__).parent / "fixtures" / "multiway_side_stream.json"
 QUERY_DIR = Path(__file__).parents[1] / "queries"
+TEST_SERIES_SCRIPT = Path(__file__).parents[1] / "scripts" / "render-test-series.sh"
 
 
 def test_query_template(tmp_path):
     (tmp_path / "q.overpass").write_text("{{WIKIDATA_ID}}", encoding="utf-8")
     assert QueryLoader(tmp_path).render("q.overpass", WIKIDATA_ID="Q445057") == "Q445057"
+
+
+def test_render_test_series_script_is_valid_and_has_ten_cases():
+    subprocess.run(["bash", "-n", TEST_SERIES_SCRIPT], check=True)
+    script = TEST_SERIES_SCRIPT.read_text(encoding="utf-8")
+    case_lines = [
+        line
+        for line in script.splitlines()
+        if line
+        and not line[0].isspace()
+        and line.count("|") == 2
+        and line.split("|", 2)[1].startswith("Q")
+    ]
+    assert len(case_lines) == 10
+    assert "sieberstollen|Q19921168|Sieberstollen" in case_lines
+    assert "gruenhirscher-stollen|Q21707224|Grünhirscher Stollen" in case_lines
+    assert "Rehberger Graben" in script
 
 
 def test_connected_waterways_expands_collected_objects():

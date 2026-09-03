@@ -424,9 +424,23 @@ Hierfür ist später geometrische Schnitt-/Projektionslogik nötig, ohne daraus 
 
 Die Kollisionsvermeidung für einzeilige Ereignis- und Astlabels arbeitet getrennt für die linke und rechte Seite, hält mindestens 18 SVG-Einheiten Abstand und zeichnet bei Verschiebungen Führungslinien. Ereignislabels werden zunächst anhand des lokalen Belegungsdrucks auf die weniger belastete Seite gesetzt. Sie berücksichtigt noch keine gemessenen Textrechtecke oder überlappende Ereignissymbole. Lange Debug-Texte beeinflussen das Layout nicht mehr, da sie nur in anklickbaren Infoboxen erscheinen.
 
+### Render-Testserie
+
+`scripts/render-test-series.sh` erzeugt für zehn regionale Testfälle jeweils
+Normal- und Debug-SVG samt River-JSON und Log. Es verwendet vorhandene Caches,
+lädt fehlende Daten und kann mit `--refresh-cache` den normalen Lauf jedes
+Gewässers ausdrücklich aktualisieren; der nachfolgende Debuglauf verwendet den
+soeben aufgebauten Cache. Einzelfehler werden in `summary.tsv` festgehalten und
+stoppen die restliche Serie nicht.
+
+Die Liste ist direkt im Skript editierbar. Sie enthält `Q445057`, `Q701512`,
+`Q884175`, `Q728884`, `Q2125403`, `Q1281562`, `Q451537`, `Q708857`,
+`Q19921168` und `Q21707224`. Der Rehberger Graben bleibt dort kommentiert, weil
+er derzeit keine Wikidata-ID als möglichen Programmeinstieg besitzt.
+
 ### Teststand des aktuellen Entwicklungszweigs
 
-- `uv run pytest -q`: 28 Tests bestanden;
+- `uv run pytest -q`: 29 Tests bestanden;
 - neue Fixture `tests/fixtures/multiway_side_stream.json`: drei Ways plus eigene Wasserweg-Relation werden als ein Seitenarm erkannt;
 - Richtungsregression: zwei nur ungerichtet verbundene Zuflüsse bilden kein Seitennetz;
 - Mehrportregression: eine Ausleitung und zwei Wiedereinleitungen werden zu einem Netz mit drei `connections` gruppiert;
@@ -516,7 +530,7 @@ Es existieren lokale pytest-Tests mit synthetischen Fixtures.
 Wichtig für zukünftige Aussagen:
 
 - Im Repository ist derzeit keine GitHub-Actions-CI eingerichtet.
-- Für den Stand von PR #9 liefen lokal `uv run pytest -q` mit 28 bestandenen Tests.
+- Für den Stand von PR #9 liefen lokal `uv run pytest -q` mit 29 bestandenen Tests.
 - Die SVG-Ausgabe wurde mit synthetischen Fixtures und den bereitgestellten Oder-Daten in Inkscape geprüft.
 - Geprüft wurden insbesondere Chevron-Richtungen, gerichtete Mehrport-Seitennetze, Sieber als Gegenbeispiel, Mühlengraben, Ebenenreihenfolge, kompakte und breite Layout-Presets, kurze abgerundete Seitenarme, Relationsnamen für normale Zu-/Abflüsse, CSS-Vorlagen, Label-Seitenwahl und Debug-Infoboxen.
 - Ältere Angaben wie `5 passed` oder `11 Tests` beziehen sich auf überholte Zwischenstände und dürfen nicht als aktueller Status wiederholt werden.
