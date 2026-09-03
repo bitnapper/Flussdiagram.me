@@ -10,7 +10,7 @@ Dieses Dokument ist die Übergabe für neue Arbeitskontexte. Es hält **beschlos
 4. Nur ausdrücklich beauftragte Änderungen umsetzen. Keine beiläufigen Refactorings oder „Verbesserungen“.
 5. Nach Änderungen die tatsächlich geänderten Stellen prüfen und klar sagen, was getestet wurde und was nicht.
 
-Aktueller Entwicklungszweig: `codex/two-color-chevron-pattern`, Pull Request [#10](https://github.com/bitnapper/osm-river-fahrplan/pull/10). Die Pull Requests #6 bis #9 sind bereits gemergt; `main` enthält damit auch CSS-Vorlagen, die verbesserte Label-Seitenwahl und anklickbare SVG-Debug-Infoboxen. PR #10 ergänzt die reproduzierbare Render-Testserie für zehn Gewässer. Vor einer Fortsetzung immer den tatsächlichen Stand dieses Zweigs beziehungsweise des daraus gemergten `main` abrufen.
+Aktueller Entwicklungszweig: `codex/source-waterbody`, Pull Request [#11](https://github.com/bitnapper/osm-river-fahrplan/pull/11). Die Pull Requests #6 bis #10 sind bereits gemergt; `main` enthält damit auch CSS-Vorlagen, die verbesserte Label-Seitenwahl, anklickbare SVG-Debug-Infoboxen und die reproduzierbare Render-Testserie. PR #11 ergänzt die topologische Erkennung und Darstellung von Quellgewässern. Vor einer Fortsetzung immer den tatsächlichen Stand dieses Zweigs beziehungsweise des daraus gemergten `main` abrufen.
 
 ---
 
@@ -537,7 +537,7 @@ Es existieren lokale pytest-Tests mit synthetischen Fixtures.
 Wichtig für zukünftige Aussagen:
 
 - Im Repository ist derzeit keine GitHub-Actions-CI eingerichtet.
-- Für den Stand nach PR #10 liefen lokal `uv run pytest -q` mit 31 bestandenen Tests.
+- Für den Stand von PR #11 liefen lokal `uv run pytest -q` mit 31 bestandenen Tests.
 - Die SVG-Ausgabe wurde mit synthetischen Fixtures und den bereitgestellten Oder-Daten in Inkscape geprüft.
 - Geprüft wurden insbesondere Chevron-Richtungen, gerichtete Mehrport-Seitennetze, Sieber als Gegenbeispiel, Mühlengraben, Ebenenreihenfolge, kompakte und breite Layout-Presets, kurze abgerundete Seitenarme, Relationsnamen für normale Zu-/Abflüsse, CSS-Vorlagen, Label-Seitenwahl und Debug-Infoboxen.
 - Ältere Angaben wie `5 passed` oder `11 Tests` beziehen sich auf überholte Zwischenstände und dürfen nicht als aktueller Status wiederholt werden.
