@@ -70,6 +70,8 @@ Werra | | Fulda
        |
 ```
 
+Implementierter Spezialfall am oberen Ende des Hauptflusses: Enden dort mindestens zwei eigenständige, benannte und gerichtet zufließende Gewässer, werden sie als gleichrangige Quellflüsse und der gemeinsame Node als `Entstehung` dargestellt. Wasserweg-Relationen bilden die bevorzugte Identität über mehrere Ways hinweg. Eine Wasserfläche hat Vorrang; ein Kandidat mit Name oder Wikidata-ID des Hauptflusses verhindert die Erkennung, weil dann eine unvollständige Hauptlauf-Fortsetzung wahrscheinlicher ist. Referenz: Oker aus Großer und Kleiner Oker am Node `2331912573`.
+
 ### Ausleitung aus Fließgewässer
 
 ```

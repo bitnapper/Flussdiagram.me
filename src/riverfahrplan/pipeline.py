@@ -218,6 +218,12 @@ def process(
             f"{model.source_node_id}; gewählt wurde {objects.split(', ', 1)[0]}; "
             f"Kandidaten: {objects}"
         )
+    if model.metadata.get("source_formation_rejected_reason") == "target_continuation":
+        progress(
+            "QA-Hinweis: Gewässer mit der Identität des Hauptflusses endet am "
+            f"oberen Endpunkt {model.source_node_id}; keine Entstehung aus "
+            "gleichrangigen Quellflüssen angenommen"
+        )
 
     river_json_path = Path(river_json_path)
     river_json_path.parent.mkdir(parents=True, exist_ok=True)

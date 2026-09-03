@@ -70,6 +70,14 @@ Beginnt der ermittelte Hauptlauf an einem Node auf einer kartierten Wasserfläch
 
 Das River-JSON enthält das erkannte Objekt unter `source_waterbody`. Im Debugmodus verlinkt die Infobox des Quellpunkts den OSM-Way beziehungsweise die OSM-Relation. Unbenannte oder mehrere konkurrierende Wasserflächen werden nur als QA-Hinweis auf der Konsole ausgegeben, nicht im SVG.
 
+### Entstehung aus Quellflüssen
+
+Liegt am oberen Ende keine geeignete Wasserfläche, prüft das Modell, ob dort mindestens zwei gerichtete, eigenständige und benannte Gewässer in den Hauptfluss münden. Zusammengehörige Way-Teilstücke werden dabei über ihre Wasserweg-Relation gruppiert; ohne Relation dient der durchgängige Name als Identität. Die Quellflüsse werden nicht willkürlich als linker oder rechter normaler Zufluss behandelt, sondern gleichrangig als zwei diagonale Arme oberhalb des mit `Entstehung` bezeichneten Zusammenflusses gezeichnet. Ihr Chevronmuster läuft zum Zusammenfluss. Die Kilometrierung des Hauptflusses endet am Zusammenfluss und umfasst nicht die Längen der Quellflüsse.
+
+Eine Wasserfläche hat Vorrang vor dieser Erkennung. Trägt außerdem auch nur einer der anschließenden Kandidaten denselben Namen oder dieselbe Wikidata-ID wie der Hauptfluss, gilt er als mögliche Fortsetzung des Hauptlaufs: Dann wird keine Entstehung aus gleichrangigen Quellflüssen angenommen und ein QA-Hinweis ausschließlich auf der Konsole ausgegeben. So bleibt eine unvollständige oder falsch ausgezeichnete Hauptfluss-Relation von einem echten Zusammenfluss unterscheidbar.
+
+Im River-JSON steht die Unterscheidung in `source_kind` (`point`, `waterbody` oder `confluence`). Bei einer Entstehung enthält `source_branches` die Namen, Way- und Relations-IDs, Wikidata-IDs und weitere verfügbare Attribute der Quellflüsse; das Ereignis am oberen Endpunkt hat den Typ `formation`. Referenzfall ist die Oker: Große und Kleine Oker enden gerichtet am Beginn der Oker-Relation und werden als gleichrangige Quellflüsse dargestellt.
+
 Für die Hauptlauf-Auswahl haben explizite Rollen der Wasserweg-Relation Vorrang vor Tags am einzelnen Way. Ein Relationsmitglied mit `role=side_stream`, `role=anabranch` oder `role=tributary` gehört daher auch dann nicht zum Hauptgraphen, wenn der Way selbst dieselbe Wikidata-ID wie der Hauptfluss trägt.
 
 ### Testserie rendern
@@ -178,7 +186,7 @@ Die Mündung liegt damit am unteren Ende der Hauptachse und die Quelle am oberen
 
 Die Fließrichtung wird nicht textuell an jedem Gewässerast angegeben, sondern durch ein durchgehendes zweifarbiges Chevronmuster über die volle Breite der Gewässerlinie. Eine zusätzliche Randlinie wird nicht gezeichnet.
 
-Der Hauptlauf zeigt die Fließrichtung von der Quelle zur Mündung. Zuflüsse zeigen mit ihren Chevrons zum Hauptlauf, Abflüsse vom Hauptlauf weg. Seitennetze zeigen die Richtung an jedem Hauptlaufport entsprechend dessen Rolle `outlet` oder `inlet`; das äußere Parallelstück folgt dem repräsentativen gerichteten Kernpfad. Ein lineares Mündungsgewässer erhält dasselbe Muster, soweit seine Fließrichtung aus den OSM-Daten bestimmt werden kann. Zusätzliche Pfeilspitzen an den Linienenden werden nicht verwendet.
+Der Hauptlauf zeigt die Fließrichtung vom oberen Ursprung zur Mündung. Quellflüsse zeigen zum Entstehungspunkt, Zuflüsse zum Hauptlauf und Abflüsse vom Hauptlauf weg. Seitennetze zeigen die Richtung an jedem Hauptlaufport entsprechend dessen Rolle `outlet` oder `inlet`; das äußere Parallelstück folgt dem repräsentativen gerichteten Kernpfad. Ein lineares Mündungsgewässer erhält dasselbe Muster, soweit seine Fließrichtung aus den OSM-Daten bestimmt werden kann. Zusätzliche Pfeilspitzen an den Linienenden werden nicht verwendet.
 
 Die Fließmarkierung ist von der eigentlichen Gewässerlinie getrennt und besitzt eigene CSS-Klassen. Für den Hauptlauf lautet sie insbesondere `.flow-indicator-main-stem`. Soll der Hauptlauf ohne Chevron-Muster dargestellt werden, genügt im CSS beispielsweise:
 
@@ -239,7 +247,7 @@ Noch nicht dargestellt werden Zuflüsse, die ausschließlich in das Seitennetz s
 
 ### Wegpunkte und Ereignisse
 
-Wehre, Furten und andere Punktereignisse werden als typisierte SVG-Symbole dargestellt. Die Art des Ereignisses steckt in CSS-Klassen wie `event-weir`, `event-ford`, `event-dam`, `event-mouth` oder `event-source`. Die Flusskilometermarke wird immer angezeigt; ein Textlabel erscheint nur, wenn das OSM-Objekt einen Eigennamen besitzt.
+Wehre, Furten und andere Punktereignisse werden als typisierte SVG-Symbole dargestellt. Die Art des Ereignisses steckt in CSS-Klassen wie `event-weir`, `event-ford`, `event-dam`, `event-mouth`, `event-source` oder `event-formation`. Die Flusskilometermarke wird immer angezeigt; ein Textlabel erscheint nur, wenn das OSM-Objekt einen Eigennamen besitzt.
 
 Quelle und Mündung werden als eigene Endpunktsymbole dargestellt. Im Tooltip heißen sie schlicht „Quelle“ bzw. „Mündung“. An der Mündung versucht das Modell zusätzlich, das aufnehmende Gewässer zu bestimmen. Ein lineares aufnehmendes Gewässer wird waagerecht durch den Mündungspunkt gezeichnet und sein Name unterhalb der `0.0 km`-Marke angezeigt. Soweit sich aus der OSM-Way-Richtung eine Fließrichtung bestimmen lässt, wird sie durch dieselbe Chevron-Textur dargestellt; daraus ergibt sich zugleich, ob der dargestellte Fluss orografisch links oder rechts einmündet.
 
@@ -260,6 +268,7 @@ Die SVG-Ausgabe ist so strukturiert, dass Darstellungselemente möglichst geziel
 - `#branch-way-<OSM-ID>`, `.branch-object`, `.branch-tributary`, `.branch-distributary`, `.branch-side-stream`, `.branch-side-stream-short`, `.branch-side-stream-long`, `.branch-side-network`
 - `#flow-branch-way-<OSM-ID>`, `.flow-indicator-tributary`, `.flow-indicator-distributary`
 - `#flow-side-stream-way-<OSM-ID>-port-<N>`, `#flow-side-stream-way-<OSM-ID>-spine`, `.flow-indicator-side-stream`
+- `#source-formation`, `#source-branch-path-way-<OSM-ID>`, `.source-branch`, `.source-branch-label`, `.flow-indicator-source-branch`
 - `#event-node-<OSM-ID>`, `.event-object`, `.event-object-weir`, `.event-object-ford`; die eigentlichen Symbole tragen zusätzlich `.event-weir`, `.event-ford`, `.event-mouth`, `.event-source` usw.
 - `#mouth-receiver-…`, `.mouth-receiver`, `.mouth-receiver-line`, `.receiver-area`, `.receiver-bank-left`, `.receiver-bank-right`
 - `#flow-mouth-receiver`, `.flow-indicator-mouth-receiver`

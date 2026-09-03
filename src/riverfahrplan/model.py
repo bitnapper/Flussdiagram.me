@@ -40,6 +40,18 @@ class MouthReceiver:
 
 
 @dataclass
+class SourceBranch:
+    name: str
+    way_id: int
+    way_ids: list[int] = field(default_factory=list)
+    relation_id: int | None = None
+    wikidata_id: str | None = None
+    destination: str | None = None
+    waterway_type: str | None = None
+    side: str | None = None
+
+
+@dataclass
 class RiverModel:
     wikidata_id: str
     name: str
@@ -51,6 +63,8 @@ class RiverModel:
     branches: list[RiverBranch] = field(default_factory=list)
     mouth_receiver: MouthReceiver | None = None
     source_waterbody: MouthReceiver | None = None
+    source_kind: str = "point"
+    source_branches: list[SourceBranch] = field(default_factory=list)
     metadata: dict = field(default_factory=dict)
 
     def as_dict(self):

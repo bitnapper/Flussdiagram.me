@@ -1,3 +1,4 @@
+import math
 from dataclasses import dataclass
 from html import escape
 from pathlib import Path
@@ -15,6 +16,7 @@ EVENT_TITLES = {
     "fish_pass": "Fischpass",
     "spring": "Quelle",
     "source": "Quelle",
+    "formation": "Entstehung",
     "mouth": "Mündung",
     "named_point": "Benannter Punkt",
 }
@@ -217,6 +219,27 @@ def _event_debug_card(event, width, model=None):
                 )
             )
         )
+    if event.kind == "formation" and model is not None:
+        rows.append(escape(f"Art: Entstehung aus {len(model.source_branches)} Quellflüssen"))
+        for branch in model.source_branches:
+            if branch.relation_id is not None:
+                rows.append(
+                    _debug_object_link(
+                        "relation",
+                        branch.relation_id,
+                        f"Quellfluss {branch.name}: OSM relation {branch.relation_id}",
+                    )
+                )
+            else:
+                rows.append(
+                    _debug_object_link(
+                        "way",
+                        branch.way_id,
+                        f"Quellfluss {branch.name}: OSM way {branch.way_id}",
+                    )
+                )
+            if branch.wikidata_id:
+                rows.append(escape(f"Wikidata: {branch.wikidata_id}"))
     return card_id, _debug_card(card_id, title, rows, width)
 
 
@@ -229,7 +252,7 @@ def _event_symbol(event, x, yy, css_prefix="event"):
         shape = f'<polygon id="{symbol_id}" class="{css}" points="{points}"/>'
     elif event.kind == "weir":
         shape = f'<rect id="{symbol_id}" class="{css}" x="{x - 10}" y="{yy - 4:.2f}" width="20" height="8"/>'
-    elif event.kind in {"mouth", "source"}:
+    elif event.kind in {"mouth", "source", "formation"}:
         radius = 9 if event.kind == "mouth" else 7
         shape = f'<circle id="{symbol_id}" class="{css}" cx="{x}" cy="{yy:.2f}" r="{radius}"/>'
     else:
@@ -406,6 +429,36 @@ def _vertical_flow_indicator(
     )
 
 
+def _diagonal_flow_indicator(
+    x1,
+    y1,
+    x2,
+    y2,
+    line_width,
+    object_id,
+    css_classes,
+):
+    """Rotate the horizontal Chevron renderer onto an arbitrary directed line."""
+    length = math.hypot(x2 - x1, y2 - y1)
+    if length <= 0:
+        return ""
+    angle = math.degrees(math.atan2(y2 - y1, x2 - x1))
+    indicator = _horizontal_flow_indicator(
+        0,
+        length,
+        0,
+        "right",
+        line_width,
+        object_id,
+        css_classes,
+    )
+    return (
+        f'<g class="flow-indicator-transform" '
+        f'transform="translate({x1:.2f} {y1:.2f}) rotate({angle:.4f})">'
+        f'{indicator}</g>'
+    )
+
+
 def _branch_flow_direction(kind, rendered_sign):
     """Return direction on the schematic horizontal branch.
 
@@ -523,6 +576,53 @@ def _render_source_waterbody(model, x, source_y, half_width):
     return out
 
 
+def _render_source_formation(model, x, source_y, arm_span):
+    branches = model.source_branches
+    if len(branches) < 2:
+        return []
+
+    rise = 58
+    if len(branches) == 2:
+        offsets = (-arm_span, arm_span)
+    else:
+        step = arm_span * 2 / (len(branches) - 1)
+        offsets = tuple(-arm_span + index * step for index in range(len(branches)))
+
+    out = ['<g id="source-formation" class="source-formation">']
+    for index, (branch, offset) in enumerate(zip(branches, offsets)):
+        start_x = x + offset
+        start_y = source_y - rise
+        out.append(
+            f'<g id="source-branch-way-{branch.way_id}" '
+            f'class="source-branch-object source-branch-{index}">'
+        )
+        out.append(
+            f'<path id="source-branch-path-way-{branch.way_id}" '
+            f'class="branch source-branch" '
+            f'd="M {start_x:.2f} {start_y:.2f} L {x:.2f} {source_y:.2f}"/>'
+        )
+        out.append(
+            _diagonal_flow_indicator(
+                start_x,
+                start_y,
+                x,
+                source_y,
+                5,
+                f"flow-source-branch-way-{branch.way_id}",
+                "flow-indicator-branch flow-indicator-source-branch",
+            )
+        )
+        out.append(
+            f'<text id="source-branch-label-way-{branch.way_id}" '
+            f'class="source-branch-label" x="{start_x:.2f}" '
+            f'y="{start_y - 11:.2f}" text-anchor="middle">'
+            f'{escape(branch.name)}</text>'
+        )
+        out.append("</g>")
+    out.append("</g>")
+    return out
+
+
 def _legend_symbol(kind, x, y):
     dummy = type("LegendEvent", (), {"kind": kind, "node_id": 0})()
     return _event_symbol(dummy, x, y, css_prefix=f"legend-{kind}")
@@ -547,7 +647,9 @@ def render_svg(
             f"Unbekanntes SVG-Layout-Preset {layout_preset!r}; verfügbar: {choices}"
         ) from exc
     width = layout.width
-    top = layout.top + (25 if model.source_waterbody else 0)
+    top = layout.top + (
+        80 if model.source_branches else 25 if model.source_waterbody else 0
+    )
     x = layout.main_x
     if stylesheet_path is not None and stylesheet_reference is not None:
         raise ValueError(
@@ -668,6 +770,14 @@ def render_svg(
             x,
             y(model.main_length_km),
             layout.mouth_receiver_half_width,
+        )
+    )
+    out.extend(
+        _render_source_formation(
+            model,
+            x,
+            y(model.main_length_km),
+            layout.branch_length + 35,
         )
     )
 

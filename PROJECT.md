@@ -430,6 +430,16 @@ Neben dem Mündungsgewässer kann das Modell unter `source_waterbody` nun eine W
 
 Das SVG zeichnet die Wasserfläche in der hinteren Gewässerebene, den Hauptlauf darüber und zuletzt den exakten Quellmarker. Die Quellpunkt-Infobox verlinkt das OSM-Objekt. Mehrdeutige oder unbenannte Kandidaten erzeugen ausschließlich Konsolen-QA-Hinweise. Der Rehberger Graben ist der reale Referenzfall: Sein Quellnode `6419404663` liegt auf dem Oderteich-Way `896062955`.
 
+### Entstehung aus gleichrangigen Quellflüssen
+
+Wenn am oberen Hauptlauf-Endpunkt keine geeignete Wasserfläche liegt, kann das Modell stattdessen eine Entstehung aus Quellflüssen erkennen. Voraussetzungen sind mindestens zwei gerichtete Zuflüsse, die genau an diesem Node enden, eigenständige Namen tragen und verschiedene Gewässeridentitäten bilden. Way-Fragmente werden bevorzugt über eine Wasserweg-Relation, sonst über den normalisierten Namen gruppiert. Die normale Astliste wird anschließend um diese Quellflüsse bereinigt.
+
+Ein Kandidat mit dem Namen oder der Wikidata-ID des Ziel-Hauptflusses sperrt die Erkennung vollständig. Der Fall gilt dann als mögliche unvollständige Hauptlauf-Fortsetzung und erzeugt nur einen Konsolen-QA-Hinweis. Diese Sperre ist entscheidend, um den früheren Oker-Sonderfall mit einem fehlenden Relationsmitglied nicht als echte Entstehung zu kaschieren. Die Reihenfolge lautet damit: Quellgewässer vor Quellfluss-Zusammenfluss vor einfachem Quellpunkt.
+
+Das neutrale Modell verwendet `source_kind = point|waterbody|confluence`. Für `confluence` stehen die gleichrangigen Arme in `source_branches`; das Endpunktereignis heißt `formation`. Das SVG zeichnet sie symmetrisch und hinter dem Hauptlauf, mit diagonalen Chevrons zum gemeinsamen Node. Die Hauptflusskilometer enden dort, die Längen der Quellflüsse werden nicht aufgeschlagen. Die Debug-Infobox verlinkt deren Relationen beziehungsweise Ways und nennt vorhandene Wikidata-IDs.
+
+Realer Referenzfall ist die Oker `Q701512`: Am Node `2331912573` enden die Große Oker (Relation `1657787`, Way `4999027`) und die Kleine Oker (Relation `2405418`, Way `224377527`). Der geprüfte Oker-Hauptlauf bleibt bis zu diesem Zusammenfluss rund `124,274 km` lang.
+
 ### Render-Testserie
 
 `scripts/render-test-series.sh` erzeugt für zehn regionale Testfälle jeweils
@@ -448,7 +458,7 @@ die zugehörige OSM-Wasserweg-Relation `534574` trägt dieselbe Wikidata-ID.
 
 ### Teststand des aktuellen Entwicklungszweigs
 
-- `uv run pytest -q`: 33 Tests bestanden;
+- `uv run pytest -q`: 35 Tests bestanden;
 - neue Fixture `tests/fixtures/multiway_side_stream.json`: drei Ways plus eigene Wasserweg-Relation werden als ein Seitenarm erkannt;
 - Richtungsregression: zwei nur ungerichtet verbundene Zuflüsse bilden kein Seitennetz;
 - Mehrportregression: eine Ausleitung und zwei Wiedereinleitungen werden zu einem Netz mit drei `connections` gruppiert;
@@ -460,6 +470,7 @@ die zugehörige OSM-Wasserweg-Relation `534574` trägt dieselbe Wikidata-ID.
 - SVG-Regressionen prüfen die Ebenenreihenfolge, beide Layout-Presets, halbierte Astlängen, den durchgängigen Kurzpfad sowie Port-/Spine-Chevrons;
 - Relationsnamen-Regressionsfälle prüfen den Fallback für namenlose Zu- und Abfluss-Ways, den Vorrang eines vorhandenen Way-Namens, Relation-ID, Namensherkunft, Konsolen-QA-Hinweise und deren Abwesenheit im SVG;
 - Quellgewässer-Regressionsfälle prüfen geschlossene Wasserflächen, Multipolygon-Relationen, den Ausschluss linearer Gewässer und flächenhafter Flussbetten sowie die Ebenenreihenfolge und Debugverlinkung;
+- Quellfluss-Regressionsfälle prüfen die Erkennung zweier benannter, gerichteter Quellflüsse, Relations- und Wikidata-Identitäten, SVG-Ebenen und Chevrons sowie die Sperre durch eine Hauptfluss-Fortsetzung;
 - Hauptlauf-Regressionsfall: Eine explizite Relationsrolle `side_stream`, `anabranch` oder `tributary` überstimmt eine identische Wikidata-Kennung am Way; solche Ways werden nicht mehr irrtümlich in den Hauptgraphen aufgenommen;
 - CSS-/Debug-Regressionsfälle prüfen die mitinstallierte Standardvorlage, eine benutzerdefinierte eingebettete Vorlage, eine korrekt maskierte externe Stylesheet-Referenz, den Ausschluss widersprüchlicher CSS-Optionen, belegungsabhängige Labelseiten und die reine SVG-Infoboxstruktur;
 - die zweistufige Abfrage und der daraus erzeugte Oder-Datensatz wurden bereits anhand der bereitgestellten aktuellen Query-Caches, Rohdaten und SVG-Ausgabe geprüft; ein weiterer Lauf ist kein ausstehender Abnahmepunkt.
@@ -540,9 +551,9 @@ Es existieren lokale pytest-Tests mit synthetischen Fixtures.
 Wichtig für zukünftige Aussagen:
 
 - Im Repository ist derzeit keine GitHub-Actions-CI eingerichtet.
-- Für den Stand von PR #14 liefen lokal `uv run pytest -q` mit 33 bestandenen Tests.
+- Für den aktuellen lokalen Stand liefen `uv run pytest -q` mit 35 bestandenen Tests.
 - Die SVG-Ausgabe wurde mit synthetischen Fixtures und den bereitgestellten Oder-Daten in Inkscape geprüft.
-- Geprüft wurden insbesondere Chevron-Richtungen, gerichtete Mehrport-Seitennetze, Sieber als Gegenbeispiel, Mühlengraben, Ebenenreihenfolge, kompakte und breite Layout-Presets, kurze abgerundete Seitenarme, Relationsnamen für normale Zu-/Abflüsse, CSS-Vorlagen, Label-Seitenwahl und Debug-Infoboxen.
+- Geprüft wurden insbesondere Chevron-Richtungen, gerichtete Mehrport-Seitennetze, Sieber als Gegenbeispiel, Mühlengraben, Ebenenreihenfolge, kompakte und breite Layout-Presets, kurze abgerundete Seitenarme, Relationsnamen für normale Zu-/Abflüsse, Quellgewässer, die Oker-Entstehung aus Großer und Kleiner Oker, CSS-Vorlagen, Label-Seitenwahl und Debug-Infoboxen.
 - Ältere Angaben wie `5 passed` oder `11 Tests` beziehen sich auf überholte Zwischenstände und dürfen nicht als aktueller Status wiederholt werden.
 
 Nie behaupten „Tests bestehen“, wenn sie nicht tatsächlich für den betreffenden Commit ausgeführt wurden.

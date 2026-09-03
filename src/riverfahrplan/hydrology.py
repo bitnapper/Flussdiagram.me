@@ -3,7 +3,7 @@ import math
 import networkx as nx
 
 from .graph import choose_mouth, distances_from_mouth, main_component, main_path
-from .model import MouthReceiver, RiverBranch, RiverEvent, RiverModel
+from .model import MouthReceiver, RiverBranch, RiverEvent, RiverModel, SourceBranch
 
 
 EVENT_TAGS = {
@@ -600,6 +600,118 @@ def _multiway_side_streams(dataset, result, path, distances, river_name):
     return branches, consumed_way_ids, []
 
 
+def _find_source_formation(dataset, path, river_name, wikidata_id, branches):
+    """Recognize equally ranked named headwaters at the main stem's start.
+
+    A formation requires at least two directed tributaries ending at the source
+    node. Relation identity groups fragmented Ways. Any candidate carrying the
+    target river's own name or Wikidata identity makes the situation an
+    incomplete main-stem continuation instead of a confluence.
+    """
+    source = path[-1]
+    incoming = [
+        branch
+        for branch in branches
+        if branch.kind == "tributary"
+        and branch.junction_node_id == source
+        and branch.rejoin_node_id is None
+    ]
+    groups = {}
+    target_continuation = False
+
+    for branch in incoming:
+        relation = (
+            dataset.relations.get(branch.relation_id)
+            if branch.relation_id is not None
+            else None
+        )
+        relation_tags = relation.tags if relation else {}
+        way_ids = set(branch.way_ids or [branch.way_id])
+        way_wikidata = next(
+            (
+                dataset.ways[way_id].tags.get("wikidata")
+                for way_id in sorted(way_ids)
+                if way_id in dataset.ways
+                and dataset.ways[way_id].tags.get("wikidata")
+            ),
+            None,
+        )
+        branch_wikidata = relation_tags.get("wikidata") or way_wikidata
+        branch_name = branch.label
+        if branch_wikidata == wikidata_id or (
+            branch_name and branch_name.casefold() == river_name.casefold()
+        ):
+            target_continuation = True
+            continue
+        if not branch_name:
+            continue
+
+        identity = (
+            ("relation", branch.relation_id)
+            if branch.relation_id is not None
+            else ("name", branch_name.casefold())
+        )
+        group = groups.setdefault(
+            identity,
+            {
+                "name": branch_name,
+                "way_id": branch.way_id,
+                "way_ids": set(),
+                "relation_id": branch.relation_id,
+                "wikidata_id": branch_wikidata,
+                "destination": relation_tags.get("destination"),
+                "waterway_type": (
+                    relation_tags.get("waterway") or branch.waterway_type
+                ),
+                "side": branch.side,
+                "branch_way_ids": set(),
+            },
+        )
+        group["way_ids"].update(way_ids)
+        group["branch_way_ids"].add(branch.way_id)
+
+    candidate_rows = [
+        {
+            "name": group["name"],
+            "way_ids": sorted(group["way_ids"]),
+            "relation_id": group["relation_id"],
+            "wikidata_id": group["wikidata_id"],
+            "destination": group["destination"],
+        }
+        for group in groups.values()
+    ]
+    distinct_names = {group["name"].casefold() for group in groups.values()}
+    if target_continuation or len(groups) < 2 or len(distinct_names) < 2:
+        reason = "target_continuation" if target_continuation else None
+        return [], set(), candidate_rows, reason
+
+    ordered_groups = sorted(
+        groups.values(),
+        key=lambda group: (
+            {"left": 0, "right": 2}.get(group["side"], 1),
+            group["name"].casefold(),
+            group["way_id"],
+        ),
+    )
+    source_branches = [
+        SourceBranch(
+            name=group["name"],
+            way_id=group["way_id"],
+            way_ids=sorted(group["way_ids"]),
+            relation_id=group["relation_id"],
+            wikidata_id=group["wikidata_id"],
+            destination=group["destination"],
+            waterway_type=group["waterway_type"],
+            side=group["side"],
+        )
+        for group in ordered_groups
+    ]
+    consumed_branch_way_ids = set().union(
+        *(group["branch_way_ids"] for group in ordered_groups)
+    )
+    return source_branches, consumed_branch_way_ids, candidate_rows, None
+
+
 def build_river_model(dataset, result, wikidata_id):
     main = main_component(result)
     mouth = choose_mouth(main, result.directed_votes)
@@ -706,6 +818,32 @@ def build_river_model(dataset, result, wikidata_id):
             )
         )
 
+    source_branches = []
+    source_formation_candidates = []
+    source_formation_rejected_reason = None
+    if source_waterbody is None:
+        (
+            source_branches,
+            consumed_source_branch_way_ids,
+            source_formation_candidates,
+            source_formation_rejected_reason,
+        ) = _find_source_formation(dataset, path, name, wikidata_id, branches)
+        if source_branches:
+            branches = [
+                branch
+                for branch in branches
+                if branch.way_id not in consumed_source_branch_way_ids
+            ]
+            events[path[-1]].kind = "formation"
+
+    source_kind = (
+        "waterbody"
+        if source_waterbody is not None
+        else "confluence"
+        if source_branches
+        else "point"
+    )
+
     return RiverModel(
         wikidata_id=wikidata_id,
         name=name,
@@ -717,6 +855,8 @@ def build_river_model(dataset, result, wikidata_id):
         branches=sorted(branches, key=lambda branch: branch.junction_km),
         mouth_receiver=mouth_receiver,
         source_waterbody=source_waterbody,
+        source_kind=source_kind,
+        source_branches=source_branches,
         metadata={
             "main_way_count": len(result.main_way_ids),
             "node_count": result.graph.number_of_nodes(),
@@ -732,5 +872,7 @@ def build_river_model(dataset, result, wikidata_id):
                 }
                 for candidate in source_waterbody_candidates
             ],
+            "source_formation_candidates": source_formation_candidates,
+            "source_formation_rejected_reason": source_formation_rejected_reason,
         },
     )
