@@ -260,11 +260,16 @@ def _find_source_waterbody(dataset, result, path):
     candidates = []
     relation_member_way_ids = set()
 
+    def is_source_waterbody(tags):
+        is_water_area = tags.get("natural") == "water" or bool(tags.get("water"))
+        is_river_area = (
+            tags.get("water") == "river" or tags.get("waterway") == "riverbank"
+        )
+        return is_water_area and not is_river_area
+
     for relation in dataset.relations.values():
         tags = relation.tags
-        if tags.get("type") != "multipolygon" or (
-            tags.get("natural") != "water" and not tags.get("water")
-        ):
+        if tags.get("type") != "multipolygon" or not is_source_waterbody(tags):
             continue
         member_way_ids = {
             int(member["ref"])
@@ -300,7 +305,7 @@ def _find_source_waterbody(dataset, result, path):
         ):
             continue
         tags = way.tags
-        if tags.get("natural") != "water" and not tags.get("water"):
+        if not is_source_waterbody(tags):
             continue
         candidates.append(
             (

@@ -316,6 +316,45 @@ def test_water_multipolygon_at_source_uses_relation_identity(tmp_path):
     ]
 
 
+def test_river_area_at_source_is_not_a_source_waterbody(tmp_path):
+    data = json.loads(FIXTURE.read_text(encoding="utf-8"))
+    data["elements"].extend(
+        [
+            {"type": "node", "id": 30, "lon": 9.99, "lat": 50.025},
+            {"type": "node", "id": 31, "lon": 10.01, "lat": 50.025},
+            {
+                "type": "way",
+                "id": 500,
+                "nodes": [3, 30, 31, 3],
+                "tags": {
+                    "natural": "water",
+                    "water": "river",
+                    "name": "Flussbett",
+                },
+            },
+            {
+                "type": "relation",
+                "id": 950,
+                "tags": {
+                    "type": "multipolygon",
+                    "natural": "water",
+                    "water": "river",
+                    "name": "Flussbett-Relation",
+                },
+                "members": [{"type": "way", "ref": 500, "role": "outer"}],
+            },
+        ]
+    )
+    fixture = tmp_path / "source-river-area.json"
+    fixture.write_text(json.dumps(data), encoding="utf-8")
+
+    dataset = load_dataset_file(fixture)
+    model = build_river_model(dataset, build_graph(dataset, "QTEST"), "QTEST")
+
+    assert model.source_waterbody is None
+    assert model.metadata["source_waterbody_candidates"] == []
+
+
 def test_inflow_and_outflow_use_relation_name_when_direct_way_is_unnamed(tmp_path):
     data = json.loads(FIXTURE.read_text(encoding="utf-8"))
     tributary = next(

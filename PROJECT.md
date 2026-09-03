@@ -10,7 +10,7 @@ Dieses Dokument ist die Übergabe für neue Arbeitskontexte. Es hält **beschlos
 4. Nur ausdrücklich beauftragte Änderungen umsetzen. Keine beiläufigen Refactorings oder „Verbesserungen“.
 5. Nach Änderungen die tatsächlich geänderten Stellen prüfen und klar sagen, was getestet wurde und was nicht.
 
-Aktueller Entwicklungszweig: `codex/source-waterbody`, Pull Request [#11](https://github.com/bitnapper/osm-river-fahrplan/pull/11). Die Pull Requests #6 bis #10 sind bereits gemergt; `main` enthält damit auch CSS-Vorlagen, die verbesserte Label-Seitenwahl, anklickbare SVG-Debug-Infoboxen und die reproduzierbare Render-Testserie. PR #11 ergänzt die topologische Erkennung und Darstellung von Quellgewässern. Vor einer Fortsetzung immer den tatsächlichen Stand dieses Zweigs beziehungsweise des daraus gemergten `main` abrufen.
+Aktueller Entwicklungszweig: `codex/source-waterbody`, Pull Request [#12](https://github.com/bitnapper/osm-river-fahrplan/pull/12). Die Pull Requests #6 bis #11 sind bereits gemergt; `main` enthält damit auch die topologische Erkennung und Darstellung von Quellgewässern. PR #12 schließt Flussflächen mit `water=river` beziehungsweise `waterway=riverbank` als vermeintliche Quellgewässer aus. Vor einer Fortsetzung immer den tatsächlichen Stand dieses Zweigs beziehungsweise des daraus gemergten `main` abrufen.
 
 ---
 
@@ -426,7 +426,7 @@ Die Kollisionsvermeidung für einzeilige Ereignis- und Astlabels arbeitet getren
 
 ### Quellgewässer am oberen Ende
 
-Neben dem Mündungsgewässer kann das Modell unter `source_waterbody` nun eine Wasserfläche am Quellknoten führen. Die Erkennung ist rein topologisch: Der oberste Node des Hauptpfads muss unmittelbar zu einem geschlossenen Way oder einer Multipolygon-Relation mit `natural=water` beziehungsweise `water=*` gehören. Lineare Wasserwege und Dämme sind absichtlich ausgeschlossen, damit kein vermeintlicher Quellfluss geraten wird. Bei Multipolygonen wird die Relation als Identität verwendet und ihr Mitglieds-Way nicht zusätzlich als Kandidat gezählt.
+Neben dem Mündungsgewässer kann das Modell unter `source_waterbody` nun eine Wasserfläche am Quellknoten führen. Die Erkennung ist rein topologisch: Der oberste Node des Hauptpfads muss unmittelbar zu einem geschlossenen Way oder einer Multipolygon-Relation mit `natural=water` beziehungsweise `water=*` gehören. Flussflächen mit `water=river` und dem älteren `waterway=riverbank`, lineare Wasserwege sowie Dämme sind absichtlich ausgeschlossen, damit weder das Flussbett des Hauptlaufs noch ein vermeintlicher Quellfluss als Quellgewässer erscheint. Bei Multipolygonen wird die Relation als Identität verwendet und ihr Mitglieds-Way nicht zusätzlich als Kandidat gezählt.
 
 Das SVG zeichnet die Wasserfläche in der hinteren Gewässerebene, den Hauptlauf darüber und zuletzt den exakten Quellmarker. Die Quellpunkt-Infobox verlinkt das OSM-Objekt. Mehrdeutige oder unbenannte Kandidaten erzeugen ausschließlich Konsolen-QA-Hinweise. Der Rehberger Graben ist der reale Referenzfall: Sein Quellnode `6419404663` liegt auf dem Oderteich-Way `896062955`.
 
@@ -446,7 +446,7 @@ die zugehörige OSM-Wasserweg-Relation `534574` trägt dieselbe Wikidata-ID.
 
 ### Teststand des aktuellen Entwicklungszweigs
 
-- `uv run pytest -q`: 31 Tests bestanden;
+- `uv run pytest -q`: 32 Tests bestanden;
 - neue Fixture `tests/fixtures/multiway_side_stream.json`: drei Ways plus eigene Wasserweg-Relation werden als ein Seitenarm erkannt;
 - Richtungsregression: zwei nur ungerichtet verbundene Zuflüsse bilden kein Seitennetz;
 - Mehrportregression: eine Ausleitung und zwei Wiedereinleitungen werden zu einem Netz mit drei `connections` gruppiert;
@@ -457,7 +457,7 @@ die zugehörige OSM-Wasserweg-Relation `534574` trägt dieselbe Wikidata-ID.
 - bereitgestellte Oder-Rohdaten im neuen `compact`-Preset gerendert: Ebenenabschluss, kurze und lange Seitennetze, runde Ecken sowie Richtungs-Chevrons visuell geprüft;
 - SVG-Regressionen prüfen die Ebenenreihenfolge, beide Layout-Presets, halbierte Astlängen, den durchgängigen Kurzpfad sowie Port-/Spine-Chevrons;
 - Relationsnamen-Regressionsfälle prüfen den Fallback für namenlose Zu- und Abfluss-Ways, den Vorrang eines vorhandenen Way-Namens, Relation-ID, Namensherkunft, Konsolen-QA-Hinweise und deren Abwesenheit im SVG;
-- Quellgewässer-Regressionsfälle prüfen geschlossene Wasserflächen, Multipolygon-Relationen, den Ausschluss linearer Gewässer sowie die Ebenenreihenfolge und Debugverlinkung;
+- Quellgewässer-Regressionsfälle prüfen geschlossene Wasserflächen, Multipolygon-Relationen, den Ausschluss linearer Gewässer und flächenhafter Flussbetten sowie die Ebenenreihenfolge und Debugverlinkung;
 - CSS-/Debug-Regressionsfälle prüfen die mitinstallierte Standardvorlage, eine benutzerdefinierte eingebettete Vorlage, eine korrekt maskierte externe Stylesheet-Referenz, den Ausschluss widersprüchlicher CSS-Optionen, belegungsabhängige Labelseiten und die reine SVG-Infoboxstruktur;
 - die zweistufige Abfrage und der daraus erzeugte Oder-Datensatz wurden bereits anhand der bereitgestellten aktuellen Query-Caches, Rohdaten und SVG-Ausgabe geprüft; ein weiterer Lauf ist kein ausstehender Abnahmepunkt.
 
@@ -539,7 +539,7 @@ Es existieren lokale pytest-Tests mit synthetischen Fixtures.
 Wichtig für zukünftige Aussagen:
 
 - Im Repository ist derzeit keine GitHub-Actions-CI eingerichtet.
-- Für den Stand von PR #11 liefen lokal `uv run pytest -q` mit 31 bestandenen Tests.
+- Für den Stand von PR #12 liefen lokal `uv run pytest -q` mit 32 bestandenen Tests.
 - Die SVG-Ausgabe wurde mit synthetischen Fixtures und den bereitgestellten Oder-Daten in Inkscape geprüft.
 - Geprüft wurden insbesondere Chevron-Richtungen, gerichtete Mehrport-Seitennetze, Sieber als Gegenbeispiel, Mühlengraben, Ebenenreihenfolge, kompakte und breite Layout-Presets, kurze abgerundete Seitenarme, Relationsnamen für normale Zu-/Abflüsse, CSS-Vorlagen, Label-Seitenwahl und Debug-Infoboxen.
 - Ältere Angaben wie `5 passed` oder `11 Tests` beziehen sich auf überholte Zwischenstände und dürfen nicht als aktueller Status wiederholt werden.
