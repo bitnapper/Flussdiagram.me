@@ -10,7 +10,7 @@ Dieses Dokument ist die Übergabe für neue Arbeitskontexte. Es hält **beschlos
 4. Nur ausdrücklich beauftragte Änderungen umsetzen. Keine beiläufigen Refactorings oder „Verbesserungen“.
 5. Nach Änderungen die tatsächlich geänderten Stellen prüfen und klar sagen, was getestet wurde und was nicht.
 
-Aktueller Entwicklungszweig: `codex/prefer-project-runner`, Pull Request [#13](https://github.com/bitnapper/osm-river-fahrplan/pull/13). Die Pull Requests #6 bis #12 sind bereits gemergt; `main` enthält damit auch die Quellgewässer-Erkennung und den Ausschluss von Flussflächen mit `water=river` beziehungsweise `waterway=riverbank`. PR #13 sorgt dafür, dass die Render-Testserie den ausgecheckten Projektstand statt einer möglicherweise veralteten globalen Installation verwendet. Vor einer Fortsetzung immer den tatsächlichen Stand dieses Zweigs beziehungsweise des daraus gemergten `main` abrufen.
+Aktueller Entwicklungszweig: `codex/honor-main-stream-roles`, Pull Request [#14](https://github.com/bitnapper/osm-river-fahrplan/pull/14). Die Pull Requests #6 bis #13 sind bereits gemergt; `main` enthält damit auch die Quellgewässer-Erkennung, den Ausschluss flächenhafter Flussbetten und die sichere Verwendung des ausgecheckten Projektstands durch die Render-Testserie. PR #14 gibt expliziten Nebenlaufrollen der Wasserweg-Relation Vorrang vor `wikidata=*` am einzelnen Way und behebt dadurch das verfrühte Ende der Oker. Vor einer Fortsetzung immer den tatsächlichen Stand dieses Zweigs beziehungsweise des daraus gemergten `main` abrufen.
 
 ---
 
@@ -448,7 +448,7 @@ die zugehörige OSM-Wasserweg-Relation `534574` trägt dieselbe Wikidata-ID.
 
 ### Teststand des aktuellen Entwicklungszweigs
 
-- `uv run pytest -q`: 32 Tests bestanden;
+- `uv run pytest -q`: 33 Tests bestanden;
 - neue Fixture `tests/fixtures/multiway_side_stream.json`: drei Ways plus eigene Wasserweg-Relation werden als ein Seitenarm erkannt;
 - Richtungsregression: zwei nur ungerichtet verbundene Zuflüsse bilden kein Seitennetz;
 - Mehrportregression: eine Ausleitung und zwei Wiedereinleitungen werden zu einem Netz mit drei `connections` gruppiert;
@@ -460,6 +460,7 @@ die zugehörige OSM-Wasserweg-Relation `534574` trägt dieselbe Wikidata-ID.
 - SVG-Regressionen prüfen die Ebenenreihenfolge, beide Layout-Presets, halbierte Astlängen, den durchgängigen Kurzpfad sowie Port-/Spine-Chevrons;
 - Relationsnamen-Regressionsfälle prüfen den Fallback für namenlose Zu- und Abfluss-Ways, den Vorrang eines vorhandenen Way-Namens, Relation-ID, Namensherkunft, Konsolen-QA-Hinweise und deren Abwesenheit im SVG;
 - Quellgewässer-Regressionsfälle prüfen geschlossene Wasserflächen, Multipolygon-Relationen, den Ausschluss linearer Gewässer und flächenhafter Flussbetten sowie die Ebenenreihenfolge und Debugverlinkung;
+- Hauptlauf-Regressionsfall: Eine explizite Relationsrolle `side_stream`, `anabranch` oder `tributary` überstimmt eine identische Wikidata-Kennung am Way; solche Ways werden nicht mehr irrtümlich in den Hauptgraphen aufgenommen;
 - CSS-/Debug-Regressionsfälle prüfen die mitinstallierte Standardvorlage, eine benutzerdefinierte eingebettete Vorlage, eine korrekt maskierte externe Stylesheet-Referenz, den Ausschluss widersprüchlicher CSS-Optionen, belegungsabhängige Labelseiten und die reine SVG-Infoboxstruktur;
 - die zweistufige Abfrage und der daraus erzeugte Oder-Datensatz wurden bereits anhand der bereitgestellten aktuellen Query-Caches, Rohdaten und SVG-Ausgabe geprüft; ein weiterer Lauf ist kein ausstehender Abnahmepunkt.
 
@@ -539,7 +540,7 @@ Es existieren lokale pytest-Tests mit synthetischen Fixtures.
 Wichtig für zukünftige Aussagen:
 
 - Im Repository ist derzeit keine GitHub-Actions-CI eingerichtet.
-- Für den Stand von PR #12 liefen lokal `uv run pytest -q` mit 32 bestandenen Tests.
+- Für den Stand von PR #14 liefen lokal `uv run pytest -q` mit 33 bestandenen Tests.
 - Die SVG-Ausgabe wurde mit synthetischen Fixtures und den bereitgestellten Oder-Daten in Inkscape geprüft.
 - Geprüft wurden insbesondere Chevron-Richtungen, gerichtete Mehrport-Seitennetze, Sieber als Gegenbeispiel, Mühlengraben, Ebenenreihenfolge, kompakte und breite Layout-Presets, kurze abgerundete Seitenarme, Relationsnamen für normale Zu-/Abflüsse, CSS-Vorlagen, Label-Seitenwahl und Debug-Infoboxen.
 - Ältere Angaben wie `5 passed` oder `11 Tests` beziehen sich auf überholte Zwischenstände und dürfen nicht als aktueller Status wiederholt werden.

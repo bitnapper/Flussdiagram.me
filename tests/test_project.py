@@ -7,7 +7,7 @@ import pytest
 
 from riverfahrplan.cache import JsonCache
 from riverfahrplan.cli import make_parser
-from riverfahrplan.graph import build_graph
+from riverfahrplan.graph import build_graph, determine_main_way_ids
 from riverfahrplan.hydrology import (
     _directed_side_stream_connections,
     build_river_model,
@@ -198,6 +198,39 @@ def test_graph_and_model():
     assert model.mouth_receiver.bank == "left"
     assert 300 in model.metadata["suppressed_mouth_way_ids"]
     assert all(branch.way_id != 300 for branch in model.branches)
+
+
+def test_relation_side_stream_role_overrides_way_wikidata(tmp_path):
+    data = json.loads(FIXTURE.read_text(encoding="utf-8"))
+    data["elements"].extend(
+        [
+            {"type": "node", "id": 30, "lon": 9.99, "lat": 50.02},
+            {
+                "type": "way",
+                "id": 500,
+                "nodes": [3, 30],
+                "tags": {
+                    "waterway": "river",
+                    "name": "Seitenlauf",
+                    "wikidata": "QTEST",
+                },
+            },
+        ]
+    )
+    relation = next(
+        element
+        for element in data["elements"]
+        if element["type"] == "relation" and element["id"] == 900
+    )
+    relation["members"].append(
+        {"type": "way", "ref": 500, "role": "side_stream"}
+    )
+    fixture = tmp_path / "wikidata-side-stream.json"
+    fixture.write_text(json.dumps(data), encoding="utf-8")
+
+    dataset = load_dataset_file(fixture)
+
+    assert determine_main_way_ids(dataset, "QTEST") == {100}
 
 
 def test_closed_water_area_at_source_is_rendered_as_source_waterbody(tmp_path):
