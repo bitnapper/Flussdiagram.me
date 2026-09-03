@@ -434,9 +434,9 @@ soeben aufgebauten Cache. Einzelfehler werden in `summary.tsv` festgehalten und
 stoppen die restliche Serie nicht.
 
 Die Liste ist direkt im Skript editierbar. Sie enthält `Q445057`, `Q701512`,
-`Q884175`, `Q728884`, `Q2125403`, `Q1281562`, `Q451537`, `Q708857`,
-`Q19921168` und `Q21707224`. Der Rehberger Graben bleibt dort kommentiert, weil
-er derzeit keine Wikidata-ID als möglichen Programmeinstieg besitzt.
+`Q884175`, `Q728884`, `Q2125403`, `Q1281562`, `Q451537`, `Q2138905`,
+`Q19921168` und `Q21707224`. `Q2138905` ist der Rehberger Graben;
+die zugehörige OSM-Wasserweg-Relation `534574` trägt dieselbe Wikidata-ID.
 
 ### Teststand des aktuellen Entwicklungszweigs
 

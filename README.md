@@ -85,10 +85,8 @@ einem von null verschiedenen Exitstatus am Ende.
 
 Die Liste steht direkt am Ende des Skripts im Format
 `slug|Wikidata-ID|Anzeigename` und kann dort leicht geändert werden. Enthalten
-sind Oder (Harz), Oker, Sieber, Söse, Radau, Ecker, Ilse, Innerste,
-Sieberstollen und Grünhirscher Stollen. Der Rehberger Graben ist als derzeit
-nicht ausführbarer Kandidat kommentiert, weil ihm noch die für den Programmeinstieg
-benötigte Wikidata-ID fehlt.
+sind Oder (Harz), Oker, Sieber, Söse, Radau, Ecker, Ilse, Rehberger Graben,
+Sieberstollen und Grünhirscher Stollen.
 
 ### Layout-Presets
 

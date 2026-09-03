@@ -119,11 +119,9 @@ soese|Q728884|Söse
 radau|Q2125403|Radau
 ecker|Q1281562|Ecker
 ilse|Q451537|Ilse
-innerste|Q708857|Innerste
+rehberger-graben|Q2138905|Rehberger Graben
 sieberstollen|Q19921168|Sieberstollen
 gruenhirscher-stollen|Q21707224|Grünhirscher Stollen
-
-# Rehberger Graben: derzeit nicht ausführbar, da noch ohne Wikidata-ID.
 EOF
 
 echo

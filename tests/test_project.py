@@ -50,9 +50,9 @@ def test_render_test_series_script_is_valid_and_has_ten_cases():
         and line.split("|", 2)[1].startswith("Q")
     ]
     assert len(case_lines) == 10
+    assert "rehberger-graben|Q2138905|Rehberger Graben" in case_lines
     assert "sieberstollen|Q19921168|Sieberstollen" in case_lines
     assert "gruenhirscher-stollen|Q21707224|Grünhirscher Stollen" in case_lines
-    assert "Rehberger Graben" in script
 
 
 def test_connected_waterways_expands_collected_objects():
