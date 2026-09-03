@@ -10,7 +10,7 @@ Dieses Dokument ist die Übergabe für neue Arbeitskontexte. Es hält **beschlos
 4. Nur ausdrücklich beauftragte Änderungen umsetzen. Keine beiläufigen Refactorings oder „Verbesserungen“.
 5. Nach Änderungen die tatsächlich geänderten Stellen prüfen und klar sagen, was getestet wurde und was nicht.
 
-Aktueller Entwicklungszweig: `codex/two-color-chevron-pattern`, Pull Request [#6](https://github.com/bitnapper/osm-river-fahrplan/pull/6). Die Pull Requests #1 bis #5 sind bereits in `main`; PR #6 enthält die kompakte SVG-Geometrie, explizite Rendering-Ebenen, durchgängige Seitennetzpfade und deren Richtungs-Chevrons. Vor einer Fortsetzung immer den tatsächlichen Stand dieses Zweigs beziehungsweise des daraus gemergten `main` abrufen.
+Aktueller Dokumentationszweig: `codex/two-color-chevron-pattern`, Pull Request [#7](https://github.com/bitnapper/osm-river-fahrplan/pull/7). Pull Request [#6](https://github.com/bitnapper/osm-river-fahrplan/pull/6) ist bereits gemergt; `main` enthält damit die kompakte SVG-Geometrie, explizite Rendering-Ebenen, durchgängige Seitennetzpfade und deren Richtungs-Chevrons. Danach wurden außerdem Beispiele ergänzt. PR #7 korrigiert ausschließlich den dokumentierten Projektstand und die Abgrenzung normaler Zuflüsse. Vor einer Fortsetzung immer den tatsächlichen Stand dieses Zweigs beziehungsweise des daraus gemergten `main` abrufen.
 
 ---
 
@@ -139,7 +139,7 @@ Richtung im Schema:
 - Abfluss rechts: nach rechts **vom** Hauptlauf weg;
 - lineares Mündungsgewässer: entsprechend seiner aus OSM bestimmten Fließrichtung.
 
-Die aktuelle zweifarbige Chevron-Version wurde mit dem synthetischen Testfluss lokal gerendert und geprüft, benötigt aber noch die **visuelle Abnahme am echten Oder-SVG**.
+Die aktuelle zweifarbige Chevron-Version wurde sowohl mit synthetischen Testflüssen als auch mit den bereitgestellten echten Oder-Daten gerendert und visuell geprüft.
 
 ### Zu- und Abflüsse
 
@@ -153,6 +153,12 @@ Die aktuelle zweifarbige Chevron-Version wurde mit dem synthetischen Testfluss l
 - die Äste bleiben unabhängig von der SVG-Sichtbarkeit im River-JSON erhalten.
 
 Die Option betrifft derzeit ausdrücklich `tributary`; unbenannte Abflüsse sind damit nicht pauschal ausgeblendet.
+
+#### Bewusster Umfang eines Zuflusses
+
+Für den Flussfahrplan ist nur das Gewässer relevant, das unmittelbar in den dargestellten Hauptfluss einmündet. Es wird als einzelner schematischer Anschluss am korrekten Flusskilometer dargestellt. Seine eigenen Zuflüsse, sein Einzugsgebiet und weitere Untergewässer sollen **nicht** rekursiv geladen, modelliert oder gerendert werden. Ein „vollständiges Unter-Flusssystem“ eines Zuflusses ist daher kein offener Projektpunkt.
+
+Mehrere OSM-Ways sind bei einem normalen Zufluss nur dann von Interesse, wenn sie gemeinsam dasselbe einmündende Gewässer repräsentieren und ausschließlich zur Ermittlung seiner Identität benötigt werden. Ein denkbarer Randfall wäre ein namenloses direktes Mündungssegment, dessen Name nur auf einer Wasserweg-Relation oder einem benachbarten Segment desselben Gewässers steht. Dafür existiert derzeit kein konkret beobachteter Fehler und keine beauftragte Erweiterung. Sollte ein realer Fall auftreten, darf eine Lösung lediglich Name beziehungsweise Identität desselben Zuflusses auflösen und nicht dessen eigene Nebenflüsse in das Modell hineinziehen.
 
 ### Seitenarme
 
@@ -391,10 +397,6 @@ Ein aufnehmender Fluss kann an der Mündung in mehrere Ways aufgeteilt sein. Nam
 - lange unrelationierte Way-Ketten außerhalb der zwei abgefragten Nachbarschaftsstufen können unvollständig bleiben;
 - `metadata.unresolved_side_stream_components` bleibt vorerst aus JSON-Kompatibilitätsgründen vorhanden, wird von der gerichteten Erkennung aber aktuell leer ausgegeben.
 
-### Zuflüsse über mehrere Ways
-
-Die aktuelle Akquise und Klassifikation arbeitet stark auf direkt am Hauptlauf berührenden Ways. Ein kompletter Zufluss aus mehreren Ways bzw. eigener Relation wird noch nicht als vollständiges Unter-Flusssystem aufgebaut.
-
 ### Mündungs- und Hauptlaufbestimmung
 
 Die Wahl von Mündung und Hauptpfad ist weiterhin heuristisch. Braided rivers, Schleifen, Deltas und unvollständige OSM-Relationen können problematisch sein. Ein späterer manueller Override ist sinnvoll.
@@ -427,7 +429,7 @@ Eine erste vertikale Kollisionsvermeidung für einzeilige Ereignis- und Astlabel
 - gezielt simulierter Oder-Abruf mit 163 Ways gerendert und visuell mit Inkscape geprüft;
 - bereitgestellte Oder-Rohdaten im neuen `compact`-Preset gerendert: Ebenenabschluss, kurze und lange Seitennetze, runde Ecken sowie Richtungs-Chevrons visuell geprüft;
 - SVG-Regressionen prüfen die Ebenenreihenfolge, beide Layout-Presets, halbierte Astlängen, den durchgängigen Kurzpfad sowie Port-/Spine-Chevrons;
-- ein echter neuer Overpass-Lauf der zweistufigen Query muss nach dem Merge noch mit `--refresh-cache` abgenommen werden.
+- die zweistufige Abfrage und der daraus erzeugte Oder-Datensatz wurden bereits anhand der bereitgestellten aktuellen Query-Caches, Rohdaten und SVG-Ausgabe geprüft; ein weiterer Lauf ist kein ausstehender Abnahmepunkt.
 
 ### Dynamische Legende
 
@@ -507,9 +509,10 @@ Es existieren lokale pytest-Tests mit synthetischen Fixtures.
 Wichtig für zukünftige Aussagen:
 
 - Im Repository ist derzeit keine GitHub-Actions-CI eingerichtet.
-- Ein früherer Stand hatte lokal `5 passed`; das ist **kein Nachweis für den aktuellen Stand**.
-- Nach den späteren Renderer-/CLI-Änderungen wurden Tests angepasst, aber kein vollständiger aktueller `pytest`-Lauf über den GitHub-Stand dokumentiert.
-- Für die aktuelle zweifarbige Chevron-Richtungslogik liefen lokal alle 11 Tests erfolgreich; zusätzlich wurde das synthetische SVG mit Inkscape gerendert. Die visuelle Abnahme am echten Oder-Datensatz steht noch aus.
+- Für den in PR #6 gemergten Stand liefen lokal `uv run pytest -q` mit 22 bestandenen Tests.
+- Die SVG-Ausgabe wurde mit synthetischen Fixtures und den bereitgestellten Oder-Daten in Inkscape geprüft.
+- Geprüft wurden insbesondere Chevron-Richtungen, gerichtete Mehrport-Seitennetze, Sieber als Gegenbeispiel, Mühlengraben, Ebenenreihenfolge, kompakte und breite Layout-Presets sowie kurze abgerundete Seitenarme.
+- Ältere Angaben wie `5 passed` oder `11 Tests` beziehen sich auf überholte Zwischenstände und dürfen nicht als aktueller Status wiederholt werden.
 
 Nie behaupten „Tests bestehen“, wenn sie nicht tatsächlich für den betreffenden Commit ausgeführt wurden.
 
