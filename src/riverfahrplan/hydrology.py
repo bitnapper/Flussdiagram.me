@@ -248,6 +248,85 @@ def _find_mouth_receiver(dataset, result, path):
     return None
 
 
+def _find_source_waterbody(dataset, result, path):
+    """Find a mapped water area directly touching the main stem's source.
+
+    Only actual water areas are considered. Linear waterways, dams and other
+    objects that merely share the source node must not replace the source with
+    a guessed upstream waterway. If a water multipolygon touches the source,
+    its relation is used instead of a separately tagged member Way.
+    """
+    source = path[-1]
+    candidates = []
+    relation_member_way_ids = set()
+
+    for relation in dataset.relations.values():
+        tags = relation.tags
+        if tags.get("natural") != "water" and not tags.get("water"):
+            continue
+        member_way_ids = {
+            int(member["ref"])
+            for member in relation.members
+            if member.get("type") == "way" and member.get("ref") is not None
+        }
+        if not any(
+            way_id in dataset.ways and source in dataset.ways[way_id].node_ids
+            for way_id in member_way_ids
+        ):
+            continue
+        relation_member_way_ids.update(member_way_ids)
+        candidates.append(
+            (
+                tags,
+                MouthReceiver(
+                    object_type="relation",
+                    osm_id=relation.osm_id,
+                    name=tags.get("name"),
+                    kind=_receiver_kind(tags),
+                    bank=None,
+                ),
+            )
+        )
+
+    for way in dataset.ways.values():
+        if (
+            way.osm_id in result.main_way_ids
+            or way.osm_id in relation_member_way_ids
+            or source not in way.node_ids
+            or len(way.node_ids) < 4
+            or way.node_ids[0] != way.node_ids[-1]
+        ):
+            continue
+        tags = way.tags
+        if tags.get("natural") != "water" and not tags.get("water"):
+            continue
+        candidates.append(
+            (
+                tags,
+                MouthReceiver(
+                    object_type="way",
+                    osm_id=way.osm_id,
+                    name=tags.get("name"),
+                    kind=_receiver_kind(tags),
+                    bank=None,
+                ),
+            )
+        )
+
+    candidates.sort(
+        key=lambda item: (
+            0 if item[1].name else 1,
+            0 if item[0].get("wikidata") else 1,
+            0 if item[1].object_type == "relation" else 1,
+            item[1].osm_id,
+        )
+    )
+    return (
+        candidates[0][1] if candidates else None,
+        [candidate for _tags, candidate in candidates],
+    )
+
+
 def _non_main_waterway_graph(dataset, result):
     """Return fetched non-main waterways in their mapped OSM flow direction."""
     graph = nx.DiGraph()
@@ -554,6 +633,11 @@ def build_river_model(dataset, result, wikidata_id):
             add(node, *event)
 
     mouth_receiver = _find_mouth_receiver(dataset, result, path)
+    source_waterbody, source_waterbody_candidates = _find_source_waterbody(
+        dataset,
+        result,
+        path,
+    )
     branches, side_stream_way_ids, unresolved_side_stream_components = (
         _multiway_side_streams(dataset, result, path, distances, name)
     )
@@ -625,11 +709,21 @@ def build_river_model(dataset, result, wikidata_id):
         events=sorted(events.values(), key=lambda event: event.km),
         branches=sorted(branches, key=lambda branch: branch.junction_km),
         mouth_receiver=mouth_receiver,
+        source_waterbody=source_waterbody,
         metadata={
             "main_way_count": len(result.main_way_ids),
             "node_count": result.graph.number_of_nodes(),
             "edge_count": result.graph.number_of_edges(),
             "suppressed_mouth_way_ids": suppressed_mouth_way_ids,
             "unresolved_side_stream_components": unresolved_side_stream_components,
+            "source_waterbody_candidates": [
+                {
+                    "object_type": candidate.object_type,
+                    "osm_id": candidate.osm_id,
+                    "name": candidate.name,
+                    "kind": candidate.kind,
+                }
+                for candidate in source_waterbody_candidates
+            ],
         },
     )
