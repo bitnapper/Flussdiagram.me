@@ -10,7 +10,7 @@ Dieses Dokument ist die Übergabe für neue Arbeitskontexte. Es hält **beschlos
 4. Nur ausdrücklich beauftragte Änderungen umsetzen. Keine beiläufigen Refactorings oder „Verbesserungen“.
 5. Nach Änderungen die tatsächlich geänderten Stellen prüfen und klar sagen, was getestet wurde und was nicht.
 
-Aktueller Entwicklungszweig: `codex/source-formation`, Pull Request [#16](https://github.com/bitnapper/osm-river-fahrplan/pull/16). Die Pull Requests #6 bis #15 sind bereits gemergt; `main` enthält damit auch die korrigierte Hauptlaufberechnung für die Oker und den Projekt-Runner ohne `uv`. PR #16 ergänzt die fachlich getrennte und gleichrangige Darstellung einer Flussentstehung aus mehreren Quellflüssen. Vor einer Fortsetzung immer den tatsächlichen Stand dieses Zweigs beziehungsweise des daraus gemergten `main` abrufen.
+Aktueller Entwicklungszweig: `codex/uniform-vertical-scale`, Pull Request [#17](https://github.com/bitnapper/osm-river-fahrplan/pull/17). Die Pull Requests #6 bis #16 sind bereits gemergt; `main` enthält damit auch die Entstehung aus gleichrangigen Quellflüssen. PR #17 macht gleiche Abstände zwischen sichtbaren Hauptlaufpunkten zum Standard und erhält die bisherige proportionale Darstellung als Option. Vor einer Fortsetzung immer den tatsächlichen Stand dieses Zweigs beziehungsweise des daraus gemergten `main` abrufen.
 
 ---
 
