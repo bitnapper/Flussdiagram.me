@@ -479,6 +479,8 @@ Noch **nicht implementiert**:
 
 Das sollte später zentral gelöst werden, nicht als verstreute String-Ersetzungen im Renderer.
 
+Option für waagerechte Darstellung.
+
 ### Separate CSS-Vorlage – umgesetzt
 
 Das Standard-CSS liegt unter `src/riverfahrplan/styles/default.css` und wird als Paketdatei installiert. Ohne CSS-Option liest der Renderer diese Datei beim Erzeugen automatisch und bettet sie in das Standalone-SVG ein. `--stylesheet DATEI.css` ersetzt die vollständige eingebettete Vorlage für einen Lauf. `--stylesheet-reference PFAD_ODER_URL` erzeugt stattdessen eine XML-Stylesheet-Referenz; dieser Modus ist nicht standalone. Beide Optionen schließen sich gegenseitig aus.
