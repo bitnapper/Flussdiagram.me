@@ -494,6 +494,7 @@ def render_svg(
     legend=False,
     layout_preset=DEFAULT_LAYOUT_PRESET,
     stylesheet_path=None,
+    stylesheet_reference=None,
 ):
     output = Path(output)
     try:
@@ -506,8 +507,15 @@ def render_svg(
     width = layout.width
     top = layout.top
     x = layout.main_x
-    stylesheet = Path(stylesheet_path) if stylesheet_path else DEFAULT_STYLESHEET
-    css = stylesheet.read_text(encoding="utf-8")
+    if stylesheet_path is not None and stylesheet_reference is not None:
+        raise ValueError(
+            "stylesheet_path und stylesheet_reference schließen sich gegenseitig aus"
+        )
+    if stylesheet_reference is None:
+        stylesheet = Path(stylesheet_path) if stylesheet_path else DEFAULT_STYLESHEET
+        css = stylesheet.read_text(encoding="utf-8")
+    else:
+        css = None
 
     visible_branches = [
         branch
@@ -586,14 +594,20 @@ def render_svg(
 
     debug_cards = []
 
-    out = [
-        '<?xml version="1.0" encoding="UTF-8"?>',
+    out = ['<?xml version="1.0" encoding="UTF-8"?>']
+    if stylesheet_reference is not None:
+        out.append(
+            '<?xml-stylesheet type="text/css" '
+            f'href="{escape(str(stylesheet_reference), quote=True)}"?>'
+        )
+    out.extend([
         f'<svg id="riverfahrplan" class="riverfahrplan" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {width} {height}">',
-        f"<style>\n{css}\n</style>",
         '<rect id="background" class="background" width="100%" height="100%"/>',
         f'<text id="river-title" class="title" x="{x}" y="48" text-anchor="middle">{escape(model.name)}</text>',
         '<g id="branch-layer" class="svg-layer branch-layer">',
-    ]
+    ])
+    if css is not None:
+        out.insert(2, f"<style>\n{css}\n</style>")
 
     out.extend(
         _render_mouth_receiver(

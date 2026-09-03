@@ -2,6 +2,8 @@ import json
 from pathlib import Path
 from types import SimpleNamespace
 
+import pytest
+
 from riverfahrplan.cache import JsonCache
 from riverfahrplan.cli import make_parser
 from riverfahrplan.graph import build_graph
@@ -72,6 +74,7 @@ def test_cli_presentation_options_default_off():
     assert not args.legend
     assert args.layout_preset == "compact"
     assert args.stylesheet is None
+    assert args.stylesheet_reference is None
 
     args = make_parser().parse_args(
         [
@@ -88,6 +91,24 @@ def test_cli_presentation_options_default_off():
     assert args.legend
     assert args.layout_preset == "wide"
     assert args.stylesheet == Path("custom.css")
+    assert args.stylesheet_reference is None
+
+    referenced = make_parser().parse_args(
+        ["QTEST", "--stylesheet-reference", "https://example.org/river.css"]
+    )
+    assert referenced.stylesheet is None
+    assert referenced.stylesheet_reference == "https://example.org/river.css"
+
+    with pytest.raises(SystemExit):
+        make_parser().parse_args(
+            [
+                "QTEST",
+                "--stylesheet",
+                "custom.css",
+                "--stylesheet-reference",
+                "river.css",
+            ]
+        )
 
 
 def test_event_label_side_prefers_less_crowded_area():
@@ -568,6 +589,37 @@ def test_default_and_custom_stylesheets_are_embedded(tmp_path):
     svg = output.read_text()
     assert "<style>\n.river{stroke:#123456}\n\n</style>" in svg
     assert ".flow-chevron-band" not in svg
+
+
+def test_external_stylesheet_is_referenced_instead_of_embedded(tmp_path):
+    dataset = load_dataset_file(FIXTURE)
+    output = tmp_path / "referenced-style.svg"
+    reference = "https://example.org/river.css?theme=blue&width=compact"
+    process(
+        "QTEST",
+        dataset,
+        tmp_path / "referenced-style.json",
+        output,
+        stylesheet_reference=reference,
+    )
+    svg = output.read_text()
+    assert (
+        '<?xml-stylesheet type="text/css" '
+        'href="https://example.org/river.css?theme=blue&amp;width=compact"?>'
+    ) in svg
+    assert "<style>" not in svg
+
+
+def test_renderer_rejects_two_stylesheet_modes(tmp_path):
+    dataset = load_dataset_file(FIXTURE)
+    model = build_river_model(dataset, build_graph(dataset, "QTEST"), "QTEST")
+    with pytest.raises(ValueError, match="schließen sich gegenseitig aus"):
+        render_svg(
+            model,
+            tmp_path / "invalid.svg",
+            stylesheet_path=tmp_path / "custom.css",
+            stylesheet_reference="river.css",
+        )
 
 
 def test_wide_layout_preset_preserves_original_dimensions(tmp_path):

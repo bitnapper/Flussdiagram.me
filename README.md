@@ -91,6 +91,19 @@ riverfahrplan Q445057 --stylesheet mein-stil.css
 
 Eine alternative Datei ersetzt das vollständige Standard-Stylesheet und sollte daher alle benötigten Klassen definieren. Die Standardvorlage wird als Paketdatei mitinstalliert.
 
+Alternativ kann das SVG mit einem Pfad oder einer URL auf ein externes Stylesheet
+verweisen, ohne dessen Inhalt einzubetten:
+
+```bash
+riverfahrplan Q445057 --stylesheet-reference river.css
+riverfahrplan Q445057 --stylesheet-reference https://example.org/river.css
+```
+
+`--stylesheet` und `--stylesheet-reference` schließen sich gegenseitig aus. Im
+Referenzmodus muss der Pfad aus Sicht des SVG-Dokuments auflösbar beziehungsweise
+die URL erreichbar sein; das erzeugte SVG ist dann nicht mehr vollständig
+eigenständig.
+
 ### Debug-Modus
 
 Zum Abgleich der Darstellung mit OpenStreetMap kann das SVG mit OSM-IDs erzeugt werden:
@@ -227,7 +240,7 @@ Die sichtbaren Objekte liegen in drei expliziten SVG-Ebenen: `#branch-layer` ent
 
 Die Legende wird nur mit `--legend` gerendert. Sie verwendet für ihre Symbole dieselben Ereignis- und Gewässerklassen wie der eigentliche Verlauf und führt die tatsächlich vorkommenden Objektarten einzeln auf.
 
-Das eingebettete CSS stammt aus `src/riverfahrplan/styles/default.css` oder der mit `--stylesheet` gewählten Datei. Änderungen an der Vorlage wirken auf anschließend erzeugte SVGs; bestehende SVG-Dateien bleiben vollständig eigenständig.
+Das eingebettete CSS stammt standardmäßig aus `src/riverfahrplan/styles/default.css` oder aus der mit `--stylesheet` gewählten Datei. Änderungen an der Vorlage wirken auf anschließend erzeugte SVGs; bestehende SVG-Dateien bleiben vollständig eigenständig. Nur `--stylesheet-reference` erzeugt stattdessen eine externe CSS-Abhängigkeit.
 
 ## Architektur
 
