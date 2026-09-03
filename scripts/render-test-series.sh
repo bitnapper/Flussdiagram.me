@@ -48,10 +48,12 @@ while (($#)); do
     esac
 done
 
-if command -v riverfahrplan >/dev/null 2>&1; then
+if command -v uv >/dev/null 2>&1; then
+    # Immer den ausgecheckten Projektstand verwenden. Ein global installiertes
+    # riverfahrplan kann älter sein, obwohl das Repository bereits aktuell ist.
+    runner=(uv run --project "$repo_root" riverfahrplan)
+elif command -v riverfahrplan >/dev/null 2>&1; then
     runner=(riverfahrplan)
-elif command -v uv >/dev/null 2>&1; then
-    runner=(uv run riverfahrplan)
 else
     echo "Fehler: Weder riverfahrplan noch uv wurde gefunden." >&2
     exit 127
