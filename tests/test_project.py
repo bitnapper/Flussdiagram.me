@@ -54,6 +54,7 @@ def test_render_test_series_script_is_valid_and_has_ten_cases():
     assert "sieberstollen|Q19921168|Sieberstollen" in case_lines
     assert "gruenhirscher-stollen|Q21707224|Grünhirscher Stollen" in case_lines
     assert 'runner=(uv run --project "$repo_root" riverfahrplan)' in script
+    assert 'runner=(env "PYTHONPATH=$repo_root/src${PYTHONPATH:+:$PYTHONPATH}" riverfahrplan)' in script
     assert script.index("command -v uv") < script.index("command -v riverfahrplan")
 
 

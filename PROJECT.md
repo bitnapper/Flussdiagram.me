@@ -10,7 +10,7 @@ Dieses Dokument ist die Übergabe für neue Arbeitskontexte. Es hält **beschlos
 4. Nur ausdrücklich beauftragte Änderungen umsetzen. Keine beiläufigen Refactorings oder „Verbesserungen“.
 5. Nach Änderungen die tatsächlich geänderten Stellen prüfen und klar sagen, was getestet wurde und was nicht.
 
-Aktueller Entwicklungszweig: `codex/honor-main-stream-roles`, Pull Request [#14](https://github.com/bitnapper/osm-river-fahrplan/pull/14). Die Pull Requests #6 bis #13 sind bereits gemergt; `main` enthält damit auch die Quellgewässer-Erkennung, den Ausschluss flächenhafter Flussbetten und die sichere Verwendung des ausgecheckten Projektstands durch die Render-Testserie. PR #14 gibt expliziten Nebenlaufrollen der Wasserweg-Relation Vorrang vor `wikidata=*` am einzelnen Way und behebt dadurch das verfrühte Ende der Oker. Vor einer Fortsetzung immer den tatsächlichen Stand dieses Zweigs beziehungsweise des daraus gemergten `main` abrufen.
+Aktueller Entwicklungszweig: `codex/no-uv-project-runner`, Pull Request [#15](https://github.com/bitnapper/osm-river-fahrplan/pull/15). Die Pull Requests #6 bis #14 sind bereits gemergt; `main` enthält damit auch die korrigierte Hauptlaufberechnung für die Oker. PR #15 sorgt dafür, dass die Render-Testserie auch ohne `uv` den Python-Code aus dem ausgecheckten Projekt verwendet. Vor einer Fortsetzung immer den tatsächlichen Stand dieses Zweigs beziehungsweise des daraus gemergten `main` abrufen.
 
 ---
 
@@ -439,7 +439,7 @@ Gewässers ausdrücklich aktualisieren; der nachfolgende Debuglauf verwendet den
 soeben aufgebauten Cache. Einzelfehler werden in `summary.tsv` festgehalten und
 stoppen die restliche Serie nicht.
 
-Das Skript bevorzugt `uv run --project "$repo_root" riverfahrplan` vor einem global installierten Programm. Damit rendert es nach einem Git-Update tatsächlich den ausgecheckten Quellstand und nicht versehentlich eine ältere Installation.
+Das Skript bevorzugt `uv run --project "$repo_root" riverfahrplan`. Wenn `uv` fehlt, startet es die installierte Kommandohülle mit `PYTHONPATH=$repo_root/src`, sodass deren Python-Umgebung und Abhängigkeiten, aber der Code aus dem aktuellen Checkout verwendet werden. Damit rendert es nach einem Git-Update tatsächlich den ausgecheckten Quellstand und nicht versehentlich eine ältere Installation.
 
 Die Liste ist direkt im Skript editierbar. Sie enthält `Q445057`, `Q701512`,
 `Q884175`, `Q728884`, `Q2125403`, `Q1281562`, `Q451537`, `Q2138905`,

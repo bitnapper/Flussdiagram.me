@@ -53,9 +53,11 @@ if command -v uv >/dev/null 2>&1; then
     # riverfahrplan kann älter sein, obwohl das Repository bereits aktuell ist.
     runner=(uv run --project "$repo_root" riverfahrplan)
 elif command -v riverfahrplan >/dev/null 2>&1; then
-    runner=(riverfahrplan)
+    # Die installierte Kommandohülle liefert Python und Abhängigkeiten; über
+    # PYTHONPATH wird trotzdem der Code aus diesem Checkout importiert.
+    runner=(env "PYTHONPATH=$repo_root/src${PYTHONPATH:+:$PYTHONPATH}" riverfahrplan)
 else
-    echo "Fehler: Weder riverfahrplan noch uv wurde gefunden." >&2
+    echo "Fehler: Weder uv noch riverfahrplan wurde gefunden." >&2
     exit 127
 fi
 
