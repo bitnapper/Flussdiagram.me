@@ -10,7 +10,7 @@ Dieses Dokument ist die Übergabe für neue Arbeitskontexte. Es hält **beschlos
 4. Nur ausdrücklich beauftragte Änderungen umsetzen. Keine beiläufigen Refactorings oder „Verbesserungen“.
 5. Nach Änderungen die tatsächlich geänderten Stellen prüfen und klar sagen, was getestet wurde und was nicht.
 
-Ausgangsbasis ist der in `main` gemergte Pull Request [#17](https://github.com/bitnapper/osm-river-fahrplan/pull/17). Der aktuelle Entwicklungszweig ergänzt linienförmige Dämme und Wehre als projizierte Wegpunkte sowie durchflossene Wasserflächen und Stromschnellen als Abschnitte. Vor einer Fortsetzung immer den tatsächlichen Stand des unten verlinkten aktuellen Pull Requests beziehungsweise des daraus gemergten `main` abrufen.
+Aktueller Entwicklungszweig: `codex/linear-features-and-passages`, Pull Request [#18](https://github.com/bitnapper/osm-river-fahrplan/pull/18). Ausgangsbasis ist der in `main` gemergte PR #17 einschließlich der danach direkt auf 800 gesetzten kompakten SVG-Breite. PR #18 ergänzt linienförmige Dämme und Wehre als projizierte Wegpunkte sowie durchflossene Wasserflächen und Stromschnellen als Abschnitte. Vor einer Fortsetzung immer den tatsächlichen Stand dieses Pull Requests beziehungsweise des daraus gemergten `main` abrufen.
 
 ---
 
