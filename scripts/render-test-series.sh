@@ -76,23 +76,36 @@ render_one() {
     local case_dir="$output_dir/$slug"
     mkdir -p -- "$case_dir"
 
-    local -a args=(
-        "$wikidata_id"
-        --cache-dir "$repo_root/cache"
-        --json-output "$case_dir/$mode.json"
-        --svg-output "$case_dir/$mode.svg"
-        "$@"
-    )
+    local -a args
+    if [[ "$mode" == normal ]]; then
+        args=(
+            "$wikidata_id"
+            --cache-dir "$repo_root/cache"
+            --river-json-output "$case_dir/river.json"
+            --svg-output "$case_dir/normal.svg"
+            "$@"
+        )
+    else
+        # Das bereits berechnete Modell wird nur erneut gerendert. Dieser Lauf
+        # greift weder auf den Query-Cache noch auf eine Overpass-API zu.
+        args=(
+            --river-json-input "$case_dir/river.json"
+            --svg-output "$case_dir/debug.svg"
+            "$@"
+        )
+    fi
 
     echo
     echo "=== $name ($wikidata_id) — $mode ==="
     if "${runner[@]}" "${args[@]}" 2>&1 | tee "$case_dir/$mode.log"; then
         printf '%s\t%s\t%s\tok\t%s\n' \
             "$name" "$wikidata_id" "$mode" "$case_dir/$mode.log" >>"$summary"
+        return 0
     else
         printf '%s\t%s\t%s\tFEHLER\t%s\n' \
             "$name" "$wikidata_id" "$mode" "$case_dir/$mode.log" >>"$summary"
         ((failures += 1))
+        return 1
     fi
 }
 
@@ -106,10 +119,14 @@ while IFS='|' read -r slug wikidata_id name; do
         normal_options+=(--refresh-cache)
     fi
 
-    # Der normale Lauf lädt die Daten. Der Debug-Lauf verwendet anschließend
-    # denselben Query-Cache und erzeugt deshalb keine zweite Downloadserie.
-    render_one "$slug" "$wikidata_id" "$name" normal "${normal_options[@]}"
-    render_one "$slug" "$wikidata_id" "$name" debug --debug
+    # Der normale Lauf lädt und berechnet einmalig. Der Debug-Lauf liest nur
+    # dessen River-JSON und kann deshalb keine zweite Overpass-Abfrage starten.
+    if render_one "$slug" "$wikidata_id" "$name" normal "${normal_options[@]}"; then
+        render_one "$slug" "$wikidata_id" "$name" debug --debug
+    else
+        printf '%s\t%s\t%s\tAUSGELASSEN\t%s\n' \
+            "$name" "$wikidata_id" debug "$case_dir/debug.log" >>"$summary"
+    fi
 
     # Kleine Pause zwischen Gewässern, damit eine neu aufgebaute Serie den
     # öffentlichen Overpass-Dienst nicht unnötig in schneller Folge belastet.

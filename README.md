@@ -19,8 +19,8 @@ Danach kann das Programm direkt mit `riverfahrplan` aufgerufen werden.
 
 ```bash
 riverfahrplan Q445057 \
-  --save-osm-json cache/oder-osm.json \
-  --json-output oder.json \
+  --osm-output cache/oder-osm.json \
+  --river-json-output oder.json \
   --svg-output oder.svg
 ```
 
@@ -49,13 +49,27 @@ riverfahrplan Q445057 --no-cache
 Vorhandene Rohdaten ohne Netzwerk verarbeiten:
 
 ```bash
-riverfahrplan Q445057 --input-json cache/oder-osm.json
+riverfahrplan Q445057 --osm-input cache/oder-osm.json
 ```
+
+Ein bereits berechnetes River-Modell kann ohne OSM-Auswertung, Cachezugriff oder Overpass-Abfrage erneut gerendert werden:
+
+```bash
+riverfahrplan --river-json-input oder.json --svg-output oder-debug.svg --debug
+```
+
+`--osm-input` und `--osm-output` bezeichnen OSM-/Overpass-Rohdaten mit Nodes, Ways und Relationen. `--river-json-input` und `--river-json-output` bezeichnen dagegen das daraus berechnete neutrale River-Modell. Die bisherigen Namen `--input-json`, `--save-osm-json` und `--json-output` bleiben als rückwärtskompatible Aliase erhalten.
 
 Unbenannte Zuflüsse werden im SVG standardmäßig nicht gezeichnet. Für die Datenanalyse bleiben sie weiterhin im neutralen River-JSON erhalten. Zum Einblenden:
 
 ```bash
 riverfahrplan Q445057 --show-unnamed-tributaries
+```
+
+Fischpässe (`waterway=fish_pass`) bleiben ebenfalls im River-Modell erhalten, werden aber unabhängig von ihrem Namen standardmäßig nicht gezeichnet. Sie lassen sich mit eigener Linienklasse und einem Vektorsymbol zuschalten:
+
+```bash
+riverfahrplan Q445057 --show-fish-passes
 ```
 
 Die Legende ist standardmäßig ausgeschaltet. Sie wird nur auf Wunsch erzeugt:
@@ -268,7 +282,7 @@ Noch nicht dargestellt werden Zuflüsse, die ausschließlich in das Seitennetz s
 
 Wehre, Furten und andere Punktereignisse werden als typisierte SVG-Symbole dargestellt. Die Art des Ereignisses steckt in CSS-Klassen wie `event-weir`, `event-ford`, `event-dam`, `event-mouth`, `event-source` oder `event-formation`. Die Flusskilometermarke wird immer angezeigt; ein Textlabel erscheint nur, wenn das OSM-Objekt einen Eigennamen besitzt.
 
-Der hydrologische Graph nimmt nur tatsächliche Fließgewässer auf (`river`, `stream`, `canal`, `drain`, `ditch`, `tidal_channel`, `fairway`, `fish_pass`, `wadi`). Andere Werte von `waterway=*` sind Merkmale am Verlauf und keine Nebenflüsse. Insbesondere werden geschlossene oder linienförmige Ways mit `waterway=dam`, `barrier=dam`, `waterway=weir` oder `barrier=weir` auf den Hauptlauf projiziert: Berührt ein solcher Way den Hauptpfad an mindestens einem Node, entsteht genau ein Ereignis. Bei mehreren Treffern liegt es in der Mitte ihres Kilometerintervalls. Im River-JSON bleiben `object_type`, `osm_id`, `match_method`, `matched_node_ids` und `matched_km_range` für Debugging und OSM-QA erhalten.
+Der hydrologische Graph nimmt nur tatsächliche Fließgewässer auf (`river`, `stream`, `canal`, `drain`, `ditch`, `tidal_channel`, `fairway`, `fish_pass`, `wadi`). Andere Werte von `waterway=*` sind Merkmale am Verlauf und keine Nebenflüsse. Insbesondere werden geschlossene oder linienförmige Ways mit `waterway=dam`, `barrier=dam`, `waterway=weir` oder `barrier=weir` auf den Hauptlauf projiziert: Berührt ein solcher Way den Hauptpfad an mindestens einem Node, entsteht genau ein Ereignis. Bei mehreren Treffern liegt es zunächst in der Mitte ihres Kilometerintervalls. Gehört einer der Treffernodes zugleich zum unteren Rand eines durchflossenen Gewässers, hat diese stärkere topologische Zuordnung Vorrang und ein Damm wird exakt auf dessen Abschnittsgrenze gesetzt. Im River-JSON bleiben `object_type`, `osm_id`, `match_method`, `matched_node_ids`, `matched_km_range` und gegebenenfalls die Identität des begrenzten Gewässers für Debugging und OSM-QA erhalten.
 
 ### Durchflossene Abschnitte
 

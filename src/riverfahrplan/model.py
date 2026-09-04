@@ -12,6 +12,8 @@ class RiverEvent:
     match_method: str | None = None
     matched_node_ids: list[int] = field(default_factory=list)
     matched_km_range: list[float] = field(default_factory=list)
+    boundary_object_type: str | None = None
+    boundary_osm_id: int | None = None
 
 
 @dataclass
@@ -89,3 +91,22 @@ class RiverModel:
 
     def as_dict(self):
         return asdict(self)
+
+    @classmethod
+    def from_dict(cls, data):
+        """Restore the neutral model written by :meth:`as_dict`."""
+        values = dict(data)
+        values["events"] = [RiverEvent(**item) for item in values.get("events", [])]
+        values["branches"] = [
+            RiverBranch(**item) for item in values.get("branches", [])
+        ]
+        values["source_branches"] = [
+            SourceBranch(**item) for item in values.get("source_branches", [])
+        ]
+        values["passages"] = [
+            RiverPassage(**item) for item in values.get("passages", [])
+        ]
+        for key in ("mouth_receiver", "source_waterbody"):
+            if values.get(key) is not None:
+                values[key] = MouthReceiver(**values[key])
+        return cls(**values)

@@ -246,6 +246,45 @@ def _find_passages(dataset, path, distances, source_waterbody):
     )
 
 
+def _snap_dams_to_passage_boundaries(events, passages):
+    """Place a dam on the downstream boundary of the waterbody it closes.
+
+    A dam Way may intersect the main stem at more than one nearby Node. Its
+    midpoint is a useful fallback, but creates a separate diagram position
+    when one of those Nodes is already the downstream boundary of a passage.
+    The shared boundary Node is the stronger topological match.
+    """
+    passages_by_downstream_node = {}
+    for passage in passages:
+        passages_by_downstream_node.setdefault(
+            passage.downstream_node_id,
+            [],
+        ).append(passage)
+
+    for event in events:
+        if event.kind != "dam":
+            continue
+        candidates = [
+            passage
+            for node_id in event.matched_node_ids
+            for passage in passages_by_downstream_node.get(node_id, [])
+        ]
+        if not candidates:
+            continue
+        passage = min(
+            candidates,
+            key=lambda item: (
+                item.upstream_km - item.downstream_km,
+                item.object_type,
+                item.osm_id,
+            ),
+        )
+        event.km = passage.downstream_km
+        event.match_method = "passage_downstream_boundary"
+        event.boundary_object_type = passage.object_type
+        event.boundary_osm_id = passage.osm_id
+
+
 def _directed_side_stream_connections(node_ids, main_nodes, distances):
     """Describe the first and last main-stem hit in OSM flow direction."""
     directed_hits = list(dict.fromkeys(node for node in node_ids if node in main_nodes))
@@ -710,9 +749,14 @@ def _multiway_side_streams(dataset, result, path, distances, river_name):
         raw_name = relation_name or way_name
         label = raw_name if raw_name and raw_name != river_name else None
         name_source = "relation" if relation_name else ("way" if way_name else None)
-        waterway_type = (
-            relation.tags.get("waterway") if relation else None
-        ) or next(
+        waterway_type = next(
+            (
+                way.tags.get("waterway")
+                for way in ordered_ways
+                if way.tags.get("waterway") == "fish_pass"
+            ),
+            None,
+        ) or (relation.tags.get("waterway") if relation else None) or next(
             (way.tags.get("waterway") for way in ordered_ways if way.tags.get("waterway")),
             None,
         )
@@ -922,8 +966,6 @@ def build_river_model(dataset, result, wikidata_id):
         if event:
             add(node, *event)
 
-    projected_events = _projected_way_events(dataset, path, distances, events)
-
     mouth_receiver = _find_mouth_receiver(dataset, result, path)
     source_waterbody, source_waterbody_candidates = _find_source_waterbody(
         dataset,
@@ -931,6 +973,8 @@ def build_river_model(dataset, result, wikidata_id):
         path,
     )
     passages = _find_passages(dataset, path, distances, source_waterbody)
+    projected_events = _projected_way_events(dataset, path, distances, events)
+    _snap_dams_to_passage_boundaries(projected_events, passages)
     branches, side_stream_way_ids, unresolved_side_stream_components = (
         _multiway_side_streams(dataset, result, path, distances, name)
     )

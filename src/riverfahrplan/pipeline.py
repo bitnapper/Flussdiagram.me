@@ -4,6 +4,7 @@ from pathlib import Path
 from .cache import JsonCache
 from .graph import build_graph, determine_main_way_ids, is_flowing_waterway
 from .hydrology import build_river_model
+from .model import RiverModel
 from .osm import OsmDataset
 from .overpass import OverpassClient
 from .query_loader import QueryLoader
@@ -149,6 +150,18 @@ def load_dataset_file(path, progress=None):
     return dataset
 
 
+def load_river_model_file(path, progress=None):
+    progress = progress or _noop
+    path = Path(path)
+    progress(f"River-JSON: lese {path}")
+    model = RiverModel.from_dict(json.loads(path.read_text(encoding="utf-8")))
+    progress(
+        f"River-JSON: {len(model.events)} Ereignisse, "
+        f"{len(model.branches)} Nebenäste, {len(model.passages)} Abschnitte"
+    )
+    return model
+
+
 def write_dataset_file(dataset, path, progress=None):
     progress = progress or _noop
     path = Path(path)
@@ -169,6 +182,7 @@ def process(
     progress=None,
     debug=False,
     show_unnamed_tributaries=False,
+    show_fish_passes=False,
     legend=False,
     layout_preset="compact",
     vertical_scale="uniform",
@@ -241,6 +255,7 @@ def process(
         svg_path,
         debug=debug,
         show_unnamed_tributaries=show_unnamed_tributaries,
+        show_fish_passes=show_fish_passes,
         legend=legend,
         layout_preset=layout_preset,
         vertical_scale=vertical_scale,
