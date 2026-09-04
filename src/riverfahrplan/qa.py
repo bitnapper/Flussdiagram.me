@@ -22,6 +22,109 @@ def _target_waterway_relations(dataset, wikidata_id):
     ]
 
 
+def _relation_way_ids(relation):
+    return {
+        int(member["ref"])
+        for member in relation.members
+        if member.get("type") == "way" and member.get("ref") is not None
+    }
+
+
+def _named_waterway_candidates(model):
+    """Yield rendered hydrologic objects that can reasonably have Wikidata."""
+    for branch in model.branches:
+        if branch.label and branch.waterway_type != "fish_pass":
+            yield branch.label, branch.relation_id, set(
+                branch.way_ids or [branch.way_id]
+            )
+
+    for branch in model.source_branches:
+        if branch.name and branch.waterway_type != "fish_pass":
+            yield branch.name, branch.relation_id, set(
+                branch.way_ids or [branch.way_id]
+            )
+
+    for passage in model.passages:
+        if passage.label:
+            if passage.object_type == "relation":
+                yield passage.label, passage.osm_id, set()
+            elif passage.object_type == "way":
+                yield passage.label, None, {passage.osm_id}
+
+    for waterbody in (model.source_waterbody, model.mouth_receiver):
+        if waterbody is None or not waterbody.name:
+            continue
+        if waterbody.object_type == "relation":
+            yield waterbody.name, waterbody.osm_id, set()
+        elif waterbody.object_type == "way":
+            yield waterbody.name, None, {waterbody.osm_id}
+
+
+def _missing_wikidata_findings(dataset, model):
+    findings = []
+    seen = set()
+    for name, relation_id, way_ids in _named_waterway_candidates(model):
+        relation = (
+            dataset.relations.get(relation_id)
+            if relation_id is not None
+            else None
+        )
+        if relation is not None:
+            identity = ("relation", relation.osm_id)
+            if identity in seen:
+                continue
+            seen.add(identity)
+            member_way_ids = _relation_way_ids(relation)
+            all_way_ids = way_ids | member_way_ids
+            # A partial relation download cannot prove that no member Way has
+            # wikidata=* and therefore must not create a candidate warning.
+            if member_way_ids - set(dataset.ways):
+                continue
+            tags = [relation.tags] + [
+                dataset.ways[way_id].tags
+                for way_id in sorted(all_way_ids)
+                if way_id in dataset.ways
+            ]
+            if any(item.get("wikidata") for item in tags):
+                continue
+            object_label = f"OSM-Relation {relation.osm_id}"
+            scope = "weder an der Relation noch an ihren Way-Mitgliedern"
+        else:
+            loaded_way_ids = sorted(way_ids & set(dataset.ways))
+            if not loaded_way_ids:
+                continue
+            identity = ("ways", tuple(loaded_way_ids))
+            if identity in seen:
+                continue
+            seen.add(identity)
+            if any(
+                dataset.ways[way_id].tags.get("wikidata")
+                for way_id in loaded_way_ids
+            ):
+                continue
+            if len(loaded_way_ids) == 1:
+                object_label = f"OSM-Way {loaded_way_ids[0]}"
+            else:
+                object_label = "OSM-Ways " + ", ".join(map(str, loaded_way_ids))
+            findings.append(
+                QaFinding(
+                    "named_waterway_without_wikidata",
+                    f"Benanntes Gewässer '{name}' ({object_label}) besitzt kein "
+                    "wikidata=*; möglicher Wikidata-Kandidat",
+                )
+            )
+            continue
+
+        findings.append(
+            QaFinding(
+                "named_waterway_without_wikidata",
+                f"Benanntes Gewässer '{name}' ({object_label}) besitzt {scope} "
+                "wikidata=*; möglicher Wikidata-Kandidat",
+            )
+        )
+    return findings
+
+
 def collect_osm_qa_findings(dataset, result, model):
     """Return high-confidence OSM topology findings for console reporting."""
     findings = []
@@ -125,4 +228,5 @@ def collect_osm_qa_findings(dataset, result, model):
                 )
             )
 
+    findings.extend(_missing_wikidata_findings(dataset, model))
     return findings
