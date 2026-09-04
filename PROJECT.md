@@ -10,7 +10,7 @@ Dieses Dokument ist die Übergabe für neue Arbeitskontexte. Es hält **beschlos
 4. Nur ausdrücklich beauftragte Änderungen umsetzen. Keine beiläufigen Refactorings oder „Verbesserungen“.
 5. Nach Änderungen die tatsächlich geänderten Stellen prüfen und klar sagen, was getestet wurde und was nicht.
 
-Ausgangsbasis ist der in `main` gemergte Pull Request [#19](https://github.com/bitnapper/osm-river-fahrplan/pull/19). Der aktuelle Entwicklungsstand ergänzt SVG-Dokumenttitel und konservative OSM-Topologieprüfungen mit reinen Konsolenhinweisen. Vor einer Fortsetzung immer den tatsächlichen Stand des unten verlinkten aktuellen Pull Requests beziehungsweise des daraus gemergten `main` abrufen.
+Aktueller Entwicklungszweig: `codex/svg-title-and-osm-qa`, Pull Request [#20](https://github.com/bitnapper/osm-river-fahrplan/pull/20). Ausgangsbasis ist der in `main` gemergte PR #19. PR #20 ergänzt SVG-Dokumenttitel und konservative OSM-Topologieprüfungen mit reinen Konsolenhinweisen. Vor einer Fortsetzung immer den tatsächlichen Stand dieses Pull Requests beziehungsweise des daraus gemergten `main` abrufen.
 
 ---
 
