@@ -88,6 +88,11 @@ def test_feature_query_loads_linear_features_and_water_areas():
     assert 'way(bn.main_nodes)["barrier"~"^(weir|dam)$"]' in query
     assert 'way(bn.main_nodes)["natural"="water"]' in query
     assert 'rel(bw.features)["type"="multipolygon"]["natural"="water"]' in query
+    assert ".main_nodes is_in->.containing_areas;" in query
+    assert 'way(pivot.containing_areas)["natural"="water"]' in query
+    assert 'way(bn.water_boundary_nodes)["waterway"~"^(weir|dam)$"]' in query
+    assert ".containing_waters;" in query
+    assert ".water_boundary_features;" in query
     assert "(._;>;);\nout body;" in query
 
 
@@ -565,6 +570,65 @@ def test_main_path_crosses_reservoir_flowline_and_pressurised_ways(tmp_path):
     assert "waterway=unbekannter_typ" in unsupported[0].message
 
 
+def test_main_path_continues_from_flowline_into_underground_river_pipeline(tmp_path):
+    """A Söse-style flowline/pipeline transition must not become the source."""
+    elements = [
+        {"type": "node", "id": node_id, "lon": 10.0, "lat": 50 + node_id / 100}
+        for node_id in range(1, 5)
+    ]
+    elements.extend(
+        [
+            {
+                "type": "way",
+                "id": 100,
+                "nodes": [2, 1],
+                "tags": {"waterway": "river", "name": "Testfluss"},
+            },
+            {
+                "type": "way",
+                "id": 101,
+                "nodes": [3, 2],
+                "tags": {"waterway": "flowline", "name": "Testfluss"},
+            },
+            {
+                "type": "way",
+                "id": 102,
+                "nodes": [4, 3],
+                "tags": {
+                    "waterway": "river",
+                    "man_made": "pipeline",
+                    "location": "underground",
+                    "name": "Testfluss",
+                },
+            },
+            {
+                "type": "relation",
+                "id": 900,
+                "tags": {
+                    "type": "waterway",
+                    "waterway": "river",
+                    "wikidata": "QTEST",
+                    "name": "Testfluss",
+                },
+                "members": [
+                    {"type": "way", "ref": way_id, "role": "main_stream"}
+                    for way_id in (100, 101, 102)
+                ],
+            },
+        ]
+    )
+    fixture = tmp_path / "flowline-underground-river.json"
+    fixture.write_text(json.dumps({"elements": elements}), encoding="utf-8")
+
+    dataset = load_dataset_file(fixture)
+    result = build_graph(dataset, "QTEST")
+    model = build_river_model(dataset, result, "QTEST")
+
+    assert model.source_node_id == 4
+    assert {100, 101, 102} == result.main_way_ids
+    assert len(model.main_path) == 4
+
+
 def test_closed_water_area_at_source_is_rendered_as_source_waterbody(tmp_path):
     data = json.loads(FIXTURE.read_text(encoding="utf-8"))
     data["elements"].extend(
@@ -821,6 +885,71 @@ def test_through_waterbody_is_a_passage_behind_main_stem(tmp_path):
     assert "Durchflossen: Stausee" in svg
     assert svg.index('id="passage-way-600"') < svg.index('id="main-stem"')
     assert svg.index('id="main-stem"') < svg.index('id="event-symbol-way-500"')
+
+
+def test_containing_waterbody_and_boundary_dam_match_without_main_nodes(tmp_path):
+    elements = [
+        {"type": "node", "id": 1, "lon": 10.0, "lat": 50.00},
+        {"type": "node", "id": 2, "lon": 10.0, "lat": 50.01},
+        {"type": "node", "id": 3, "lon": 10.0, "lat": 50.02},
+        {"type": "node", "id": 4, "lon": 10.0, "lat": 50.03},
+        {"type": "node", "id": 10, "lon": 9.99, "lat": 50.005},
+        {"type": "node", "id": 11, "lon": 10.01, "lat": 50.005},
+        {"type": "node", "id": 12, "lon": 9.99, "lat": 50.025},
+        {"type": "node", "id": 13, "lon": 10.01, "lat": 50.025},
+        {
+            "type": "way",
+            "id": 100,
+            "nodes": [4, 3, 2, 1],
+            "tags": {"waterway": "river", "name": "Testfluss"},
+        },
+        {
+            "type": "way",
+            "id": 600,
+            "nodes": [10, 12, 13, 11, 10],
+            "tags": {
+                "natural": "water",
+                "water": "reservoir",
+                "name": "Umschließender Stausee",
+            },
+        },
+        {
+            "type": "way",
+            "id": 500,
+            "nodes": [10, 11],
+            "tags": {"waterway": "dam", "name": "Abschlussdamm"},
+        },
+        {
+            "type": "relation",
+            "id": 900,
+            "tags": {
+                "type": "waterway",
+                "waterway": "river",
+                "wikidata": "QTEST",
+                "name": "Testfluss",
+            },
+            "members": [{"type": "way", "ref": 100, "role": "main_stream"}],
+        },
+    ]
+    fixture = tmp_path / "containing-waterbody.json"
+    fixture.write_text(json.dumps({"elements": elements}), encoding="utf-8")
+
+    dataset = load_dataset_file(fixture)
+    model = build_river_model(dataset, build_graph(dataset, "QTEST"), "QTEST")
+
+    passage = next(item for item in model.passages if item.osm_id == 600)
+    assert passage.match_method == "contained_main_nodes"
+    assert passage.matched_node_ids == [2, 3]
+    assert passage.downstream_node_id == 2
+    assert passage.upstream_node_id == 3
+
+    dam = next(event for event in model.events if event.osm_id == 500)
+    assert dam.kind == "dam"
+    assert dam.match_method == "waterbody_boundary"
+    assert dam.matched_node_ids == [10, 11]
+    assert dam.km == passage.downstream_km
+    assert dam.boundary_object_type == "way"
+    assert dam.boundary_osm_id == 600
 
 
 def test_reservoir_closing_dam_shares_its_downstream_boundary(tmp_path):

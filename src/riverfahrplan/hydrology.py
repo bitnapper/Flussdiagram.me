@@ -112,8 +112,74 @@ def _main_hits(node_ids, main_index):
     )
 
 
-def _projected_way_events(dataset, path, distances, node_events):
-    """Reduce a linear/area-shaped dam or weir to its main-stem midpoint."""
+def _distance_squared(dataset, first_node_id, second_node_id):
+    first = dataset.nodes[first_node_id]
+    second = dataset.nodes[second_node_id]
+    longitude_scale = math.cos(math.radians((first.lat + second.lat) / 2))
+    return (
+        ((first.lon - second.lon) * longitude_scale) ** 2
+        + (first.lat - second.lat) ** 2
+    )
+
+
+def _passage_boundary_way_ids(dataset, passage):
+    if passage.object_type == "way":
+        return {passage.osm_id}
+    relation = dataset.relations.get(passage.osm_id)
+    if relation is None:
+        return set()
+    return {
+        int(member["ref"])
+        for member in relation.members
+        if member.get("type") == "way" and member.get("ref") is not None
+    }
+
+
+def _dam_waterbody_boundary_match(dataset, way, passages):
+    candidates = []
+    for passage in passages:
+        boundary_way_ids = _passage_boundary_way_ids(dataset, passage)
+        boundary_nodes = {
+            node_id
+            for way_id in boundary_way_ids
+            if way_id in dataset.ways
+            for node_id in dataset.ways[way_id].node_ids
+        }
+        shared_nodes = sorted(set(way.node_ids) & boundary_nodes)
+        if not shared_nodes:
+            continue
+        downstream_distance = min(
+            _distance_squared(dataset, node_id, passage.downstream_node_id)
+            for node_id in shared_nodes
+        )
+        upstream_distance = min(
+            _distance_squared(dataset, node_id, passage.upstream_node_id)
+            for node_id in shared_nodes
+        )
+        if downstream_distance <= upstream_distance:
+            boundary_km = passage.downstream_km
+            boundary_distance = downstream_distance
+        else:
+            boundary_km = passage.upstream_km
+            boundary_distance = upstream_distance
+        candidates.append(
+            (boundary_distance, passage, boundary_km, shared_nodes)
+        )
+    if not candidates:
+        return None
+    return min(
+        candidates,
+        key=lambda item: (
+            item[0],
+            item[1].upstream_km - item[1].downstream_km,
+            item[1].object_type,
+            item[1].osm_id,
+        ),
+    )[1:]
+
+
+def _projected_way_events(dataset, path, distances, node_events, passages):
+    """Reduce a linear/area-shaped dam or weir to one main-stem event."""
     main_index = {node_id: index for index, node_id in enumerate(path)}
     projected = []
     for way in dataset.ways.values():
@@ -123,6 +189,29 @@ def _projected_way_events(dataset, path, distances, node_events):
         kind, label = semantic
         hits = _main_hits(way.node_ids, main_index)
         if not hits:
+            boundary_match = (
+                _dam_waterbody_boundary_match(dataset, way, passages)
+                if kind == "dam"
+                else None
+            )
+            if boundary_match is None:
+                continue
+            passage, boundary_km, boundary_nodes = boundary_match
+            projected.append(
+                RiverEvent(
+                    node_id=None,
+                    km=boundary_km,
+                    kind=kind,
+                    label=label,
+                    object_type="way",
+                    osm_id=way.osm_id,
+                    match_method="waterbody_boundary",
+                    matched_node_ids=boundary_nodes,
+                    matched_km_range=[boundary_km, boundary_km],
+                    boundary_object_type=passage.object_type,
+                    boundary_osm_id=passage.osm_id,
+                )
+            )
             continue
         if any(
             node_id in node_events and node_events[node_id].kind == kind
@@ -148,7 +237,15 @@ def _projected_way_events(dataset, path, distances, node_events):
     return projected
 
 
-def _passage_from_hits(object_type, osm_id, tags, hits, distances, kind=None):
+def _passage_from_hits(
+    object_type,
+    osm_id,
+    tags,
+    hits,
+    distances,
+    kind=None,
+    match_method="shared_main_nodes",
+):
     if len(hits) < 2:
         return None
     by_km = sorted(hits, key=lambda node_id: distances[node_id])
@@ -167,12 +264,63 @@ def _passage_from_hits(object_type, osm_id, tags, hits, distances, kind=None):
         upstream_node_id=upstream_node_id,
         downstream_km=downstream_km,
         upstream_km=upstream_km,
+        match_method=match_method,
         matched_node_ids=by_km,
     )
 
 
+def _point_in_closed_way(dataset, node_id, way):
+    if (
+        len(way.node_ids) < 4
+        or way.node_ids[0] != way.node_ids[-1]
+        or node_id not in dataset.nodes
+        or any(item not in dataset.nodes for item in way.node_ids)
+    ):
+        return False
+    point = dataset.nodes[node_id]
+    inside = False
+    for first_id, second_id in zip(way.node_ids, way.node_ids[1:]):
+        first = dataset.nodes[first_id]
+        second = dataset.nodes[second_id]
+        crosses_latitude = (first.lat > point.lat) != (second.lat > point.lat)
+        if not crosses_latitude:
+            continue
+        crossing_lon = (
+            (second.lon - first.lon)
+            * (point.lat - first.lat)
+            / (second.lat - first.lat)
+            + first.lon
+        )
+        if point.lon < crossing_lon:
+            inside = not inside
+    return inside
+
+
+def _water_area_main_hits(dataset, path, main_index, outer_ways, inner_ways=()):
+    boundary_hits = {
+        node_id
+        for way in (*outer_ways, *inner_ways)
+        for node_id in way.node_ids
+        if node_id in main_index
+    }
+    contained_hits = {
+        node_id
+        for node_id in path
+        if any(
+            _point_in_closed_way(dataset, node_id, way)
+            for way in outer_ways
+        )
+        and not any(
+            _point_in_closed_way(dataset, node_id, way)
+            for way in inner_ways
+        )
+    }
+    hits = sorted(boundary_hits | contained_hits, key=main_index.get)
+    return hits, bool(contained_hits - boundary_hits)
+
+
 def _find_passages(dataset, path, distances, source_waterbody):
-    """Find topologically matched areas and linear features along the stem."""
+    """Find water areas containing the stem and matched linear features."""
     main_index = {node_id: index for index, node_id in enumerate(path)}
     source_identity = (
         (source_waterbody.object_type, source_waterbody.osm_id)
@@ -192,14 +340,28 @@ def _find_passages(dataset, path, distances, source_waterbody):
             for member in relation.members
             if member.get("type") == "way" and member.get("ref") is not None
         }
-        hits = _main_hits(
-            [
-                node_id
-                for way_id in member_way_ids
-                if way_id in dataset.ways
-                for node_id in dataset.ways[way_id].node_ids
-            ],
+        outer_ways = tuple(
+            dataset.ways[int(member["ref"])]
+            for member in relation.members
+            if member.get("type") == "way"
+            and member.get("ref") is not None
+            and member.get("role") != "inner"
+            and int(member["ref"]) in dataset.ways
+        )
+        inner_ways = tuple(
+            dataset.ways[int(member["ref"])]
+            for member in relation.members
+            if member.get("type") == "way"
+            and member.get("ref") is not None
+            and member.get("role") == "inner"
+            and int(member["ref"]) in dataset.ways
+        )
+        hits, used_containment = _water_area_main_hits(
+            dataset,
+            path,
             main_index,
+            outer_ways,
+            inner_ways,
         )
         passage = _passage_from_hits(
             "relation",
@@ -207,6 +369,9 @@ def _find_passages(dataset, path, distances, source_waterbody):
             relation.tags,
             hits,
             distances,
+            match_method=(
+                "contained_main_nodes" if used_containment else "shared_main_nodes"
+            ),
         )
         relation_member_way_ids.update(member_way_ids)
         if passage is not None and ("relation", relation.osm_id) != source_identity:
@@ -223,7 +388,12 @@ def _find_passages(dataset, path, distances, source_waterbody):
         )
         if not is_rapids and not is_area:
             continue
-        hits = _main_hits(way.node_ids, main_index)
+        hits, used_containment = _water_area_main_hits(
+            dataset,
+            path,
+            main_index,
+            (way,),
+        ) if is_area else (_main_hits(way.node_ids, main_index), False)
         passage = _passage_from_hits(
             "way",
             way.osm_id,
@@ -231,6 +401,9 @@ def _find_passages(dataset, path, distances, source_waterbody):
             hits,
             distances,
             kind="rapids" if is_rapids else None,
+            match_method=(
+                "contained_main_nodes" if used_containment else "shared_main_nodes"
+            ),
         )
         if passage is not None and ("way", way.osm_id) != source_identity:
             passages.append(passage)
@@ -973,7 +1146,13 @@ def build_river_model(dataset, result, wikidata_id):
         path,
     )
     passages = _find_passages(dataset, path, distances, source_waterbody)
-    projected_events = _projected_way_events(dataset, path, distances, events)
+    projected_events = _projected_way_events(
+        dataset,
+        path,
+        distances,
+        events,
+        passages,
+    )
     _snap_dams_to_passage_boundaries(projected_events, passages)
     branches, side_stream_way_ids, unresolved_side_stream_components = (
         _multiway_side_streams(dataset, result, path, distances, name)
