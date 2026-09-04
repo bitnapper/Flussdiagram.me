@@ -353,6 +353,8 @@ Das neutrale Modell enthält derzeit im Wesentlichen:
 
 `qa.collect_osm_qa_findings()` erzeugt ausschließlich Konsolenhinweise für hochgradig belastbare Topologieauffälligkeiten: mehrere Relationen mit der Wikidata-ID des Hauptflusses, fehlende oder doppelte Way-Mitglieder der Hauptrelation, fehlende Nodes in Hauptlauf-Ways, mehrere unverbundene Hauptlaufkomponenten sowie einzelne umgekehrt oder innerhalb desselben Ways gemischt gerichtete Segmente des erkannten Hauptpfads. Zusätzlich meldet die Pipeline `junction_in_way_interior`, wenn ein Neben-Way den Hauptlauf nur an einem inneren Way-Node berührt und die Klassifikation als Zu- oder Abfluss deshalb auf einer Heuristik beruht. Die Meldungen verändern weder Modell noch SVG und werden mit `--quiet` unterdrückt.
 
+`named_waterway_without_wikidata` ist bewusst kein Fehlerurteil, sondern eine Kandidatenliste für Wikidata-Arbeit. Geprüft werden benannte Gewässer, die als Zu- oder Abfluss, Seitenkanal, Quellfluss, durchflossenes Gewässer oder Quell-/Mündungsgewässer in das Modell gelangt sind. Für eine Wasserweg-Relation zählen ihre eigenen Tags und die Tags aller geladenen Way-Mitglieder gemeinsam; sobald irgendwo `wikidata=*` vorhanden ist, entfällt der Hinweis. Unvollständig geladene Relationen und Fischpässe werden nicht gemeldet. Reale Referenz ist der Schmidtstalbach, OSM-Relation `19145558`.
+
 Bewusste Grenze: Ist die gesamte Hauptrelation konsistent, aber vollständig gegen die reale Fließrichtung gemappt, kann dies ohne unabhängigen Mündungsbeleg nicht aus derselben Way-Richtung erkannt werden. Namensabweichungen, fehlende Namen, ungewöhnliche Längen und komplexe Verzweigungen werden ebenfalls nicht pauschal als Fehler gemeldet, da sie zulässige Modellierung oder reale Hydrologie darstellen können.
 
 ### MouthReceiver
@@ -482,7 +484,7 @@ die zugehörige OSM-Wasserweg-Relation `534574` trägt dieselbe Wikidata-ID.
 
 ### Teststand des aktuellen Entwicklungszweigs
 
-- `uv run pytest -q`: 47 Tests bestanden;
+- `uv run pytest -q`: 48 Tests bestanden;
 - neue Fixture `tests/fixtures/multiway_side_stream.json`: drei Ways plus eigene Wasserweg-Relation werden als ein Seitenarm erkannt;
 - Richtungsregression: zwei nur ungerichtet verbundene Zuflüsse bilden kein Seitennetz;
 - Mehrportregression: eine Ausleitung und zwei Wiedereinleitungen werden zu einem Netz mit drei `connections` gruppiert;
