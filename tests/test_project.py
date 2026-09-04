@@ -184,6 +184,52 @@ def test_osm_qa_finds_clear_main_relation_topology_errors(tmp_path):
     )
 
 
+def test_osm_qa_reports_named_waterway_without_wikidata(tmp_path):
+    data = json.loads(FIXTURE.read_text(encoding="utf-8"))
+    next(
+        element
+        for element in data["elements"]
+        if element["type"] == "way" and element["id"] == 200
+    )["tags"]["name"] = "Schmidtstalbach"
+    data["elements"].append(
+        {
+            "type": "relation",
+            "id": 19145558,
+            "tags": {
+                "type": "waterway",
+                "waterway": "stream",
+                "name": "Schmidtstalbach",
+            },
+            "members": [{"type": "way", "ref": 200, "role": ""}],
+        }
+    )
+    fixture = tmp_path / "schmidtstalbach.json"
+    fixture.write_text(json.dumps(data), encoding="utf-8")
+    dataset = load_dataset_file(fixture)
+    result = build_graph(dataset, "QTEST")
+    model = build_river_model(dataset, result, "QTEST")
+
+    findings = collect_osm_qa_findings(dataset, result, model)
+    candidates = [
+        finding
+        for finding in findings
+        if finding.code == "named_waterway_without_wikidata"
+    ]
+    schmidtstalbach = [
+        finding for finding in candidates if "Schmidtstalbach" in finding.message
+    ]
+    assert len(schmidtstalbach) == 1
+    assert "OSM-Relation 19145558" in schmidtstalbach[0].message
+
+    dataset.ways[200].tags["wikidata"] = "Q123456"
+    findings = collect_osm_qa_findings(dataset, result, model)
+    assert not any(
+        finding.code == "named_waterway_without_wikidata"
+        and "Schmidtstalbach" in finding.message
+        for finding in findings
+    )
+
+
 def test_overpass_api_de_is_first_endpoint():
     assert DEFAULT_ENDPOINTS[0] == "https://overpass-api.de/api/interpreter"
 
