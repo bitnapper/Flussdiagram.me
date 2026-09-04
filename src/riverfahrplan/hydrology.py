@@ -1006,6 +1006,12 @@ def build_river_model(dataset, result, wikidata_id):
         qa_flags = []
         if relation_name and not way_name:
             qa_flags.append("name_from_relation_missing_way_name")
+        main_hits = [node_id for node_id in way.node_ids if node_id in main_nodes]
+        if (
+            len(set(main_hits)) == 1
+            and way.node_ids.index(main_hits[0]) not in {0, len(way.node_ids) - 1}
+        ):
+            qa_flags.append("junction_in_way_interior")
         side = _branch_side(dataset, path, junction, way.node_ids, main_nodes)
         rejoin_km = distances[rejoin] / 1000 if rejoin in distances else None
         connections = []

@@ -22,6 +22,7 @@ from riverfahrplan.pipeline import (
     side_stream_relation_ids,
 )
 from riverfahrplan.query_loader import QueryLoader
+from riverfahrplan.qa import collect_osm_qa_findings
 from riverfahrplan.svg_renderer import (
     DEFAULT_STYLESHEET,
     _branch_is_visible,
@@ -120,6 +121,67 @@ def test_river_model_json_roundtrip_can_be_rendered_without_osm(tmp_path):
     output = tmp_path / "debug.svg"
     render_svg(restored, output, debug=True)
     assert 'id="debug-card-layer"' in output.read_text(encoding="utf-8")
+
+
+def test_osm_qa_finds_clear_main_relation_topology_errors(tmp_path):
+    elements = [
+        {"type": "node", "id": 1, "lon": 10.0, "lat": 50.00},
+        {"type": "node", "id": 2, "lon": 10.0, "lat": 50.01},
+        {"type": "node", "id": 3, "lon": 10.0, "lat": 50.02},
+        {"type": "node", "id": 4, "lon": 10.0, "lat": 50.03},
+        {"type": "node", "id": 10, "lon": 11.0, "lat": 51.00},
+        {"type": "node", "id": 11, "lon": 11.0, "lat": 51.001},
+        {"type": "way", "id": 100, "nodes": [4, 3], "tags": {"waterway": "river"}},
+        # This middle segment is ordered upstream while its neighbours point
+        # downstream, so the relation still supplies an unambiguous mouth.
+        {"type": "way", "id": 101, "nodes": [2, 3], "tags": {"waterway": "river"}},
+        {"type": "way", "id": 102, "nodes": [2, 1], "tags": {"waterway": "river"}},
+        {"type": "way", "id": 200, "nodes": [10, 11, 9999], "tags": {"waterway": "river"}},
+        {
+            "type": "relation",
+            "id": 900,
+            "tags": {
+                "type": "waterway",
+                "waterway": "river",
+                "wikidata": "QQA",
+                "name": "QA-Fluss",
+            },
+            "members": [
+                {"type": "way", "ref": 100, "role": "main_stream"},
+                {"type": "way", "ref": 101, "role": "main_stream"},
+                {"type": "way", "ref": 102, "role": "main_stream"},
+                {"type": "way", "ref": 200, "role": "main_stream"},
+                {"type": "way", "ref": 100, "role": "main_stream"},
+                {"type": "way", "ref": 999, "role": "main_stream"},
+            ],
+        },
+    ]
+    fixture = tmp_path / "qa-errors.json"
+    fixture.write_text(json.dumps({"elements": elements}), encoding="utf-8")
+    dataset = load_dataset_file(fixture)
+    result = build_graph(dataset, "QQA")
+    model = build_river_model(dataset, result, "QQA")
+    findings = collect_osm_qa_findings(dataset, result, model)
+    codes = {finding.code for finding in findings}
+
+    assert "missing_main_relation_members" in codes
+    assert "duplicate_main_relation_members" in codes
+    assert "missing_main_way_nodes" in codes
+    assert "disconnected_main_relation" in codes
+    assert "reversed_main_way" in codes
+
+    messages = []
+    process(
+        "QQA",
+        dataset,
+        tmp_path / "qa-river.json",
+        tmp_path / "qa.svg",
+        progress=messages.append,
+    )
+    assert any(
+        message.startswith("QA-Hinweis [disconnected_main_relation]:")
+        for message in messages
+    )
 
 
 def test_overpass_api_de_is_first_endpoint():
@@ -1211,6 +1273,7 @@ def test_process_outputs(tmp_path):
 
     svg = svg_output.read_text()
     assert '<svg id="riverfahrplan"' in svg
+    assert '<title id="document-title">Testfluss</title>' in svg
     assert 'viewBox="0 0 800 ' in svg
     assert 'id="legend"' not in svg
     assert '<text id="river-title" class="title" x="550" y="48" text-anchor="middle">' in svg

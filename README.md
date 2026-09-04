@@ -199,9 +199,15 @@ Nur das kleine Info-Symbol und die eigentlichen OSM-Bezeichner innerhalb der Inf
 
 Der Debug-Modus verändert weder Klassifikation noch Geometrie. Er ergänzt ausschließlich Identifikatoren und Rohinformationen in der SVG-Ausgabe.
 
+### Konsolen-QA für OSM
+
+Unabhängig vom Debug-SVG prüft die Pipeline einige eindeutige Topologieauffälligkeiten und gibt sie ausschließlich als `QA-Hinweis [code]: …` auf der Konsole aus. Erkannt werden derzeit fehlende oder doppelte Way-Mitglieder der Hauptflussrelation, fehlende Nodes in Hauptlauf-Ways, mehrere unverbundene Komponenten der Hauptrelation, einzelne gegenüber dem insgesamt erkannten Hauptlauf umgekehrt gerichtete Ways sowie ein Neben-Way, der den Hauptlauf nur an einem inneren statt an einem Endnode berührt. Der letzte Fall macht die automatische Unterscheidung zwischen Zu- und Abfluss uneindeutig.
+
+Die Hinweise ändern weder OSM-Daten noch das hydrologische Ergebnis und erscheinen nicht im SVG. `--quiet` unterdrückt sie zusammen mit den übrigen Statusmeldungen. Eine vollständig in Gegenrichtung gemappte Relation kann allein aus ihrer eigenen Way-Reihenfolge nicht sicher erkannt werden, weil daraus zugleich die vermeintliche Mündung abgeleitet würde; zuverlässig erkennbar sind Richtungsbrüche einzelner Segmente innerhalb eines ansonsten konsistenten Hauptlaufs.
+
 ## SVG-Darstellung
 
-Der Hauptlauf wird als senkrechte Linie dargestellt; die Mündung liegt bei `0 km`, die Flusskilometer steigen flussaufwärts. Die Überschrift steht standardmäßig mittig über Quelle und Hauptachse. Ein zusätzlicher Untertitel wird bewusst nicht ausgegeben.
+Der Hauptlauf wird als senkrechte Linie dargestellt; die Mündung liegt bei `0 km`, die Flusskilometer steigen flussaufwärts. Die Überschrift steht standardmäßig mittig über Quelle und Hauptachse. Zusätzlich enthält jedes SVG ein Wurzel-`<title>` mit dem Gewässernamen, damit Browser und andere SVG-Betrachter einen sinnvollen Dokumenttitel verwenden können. Ein zusätzlicher sichtbarer Untertitel wird bewusst nicht ausgegeben.
 
 ### Vertikale Kilometerskalierung
 
