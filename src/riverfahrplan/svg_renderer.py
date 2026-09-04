@@ -209,6 +209,15 @@ def _event_debug_card(event, width, model=None):
     rows.append(_debug_object_link(object_type, osm_id))
     if event.match_method:
         rows.append(escape(f"Zuordnung: {event.match_method}"))
+    if event.boundary_object_type and event.boundary_osm_id is not None:
+        rows.append(
+            _debug_object_link(
+                event.boundary_object_type,
+                event.boundary_osm_id,
+                "Unterer Rand des durchflossenen Gewässers: "
+                f"OSM {event.boundary_object_type} {event.boundary_osm_id}",
+            )
+        )
     if len(event.matched_km_range) == 2:
         rows.append(
             escape(
@@ -285,6 +294,8 @@ def _event_symbol(event, x, yy, css_prefix="event"):
     css = f"event-symbol event-{event.kind} {css_prefix}-symbol"
     title = escape(EVENT_TITLES.get(event.kind, event.kind))
     symbol_id = f"{css_prefix}-symbol-{_event_slug(event)}"
+    if event.kind == "fish_pass":
+        return _fish_pass_symbol(symbol_id, x, yy, "right", css)
     if event.kind == "ford":
         points = f"{x},{yy - 7:.2f} {x + 7},{yy:.2f} {x},{yy + 7:.2f} {x - 7},{yy:.2f}"
         shape = f'<polygon id="{symbol_id}" class="{css}" points="{points}"/>'
@@ -298,6 +309,21 @@ def _event_symbol(event, x, yy, css_prefix="event"):
     else:
         shape = f'<circle id="{symbol_id}" class="{css}" cx="{x}" cy="{yy:.2f}" r="5"/>'
     return f'<title>{title}</title>{shape}'
+
+
+def _fish_pass_symbol(symbol_id, x, y, direction, css_class=""):
+    """Render a small vector fish; flow chevrons still carry the direction."""
+    angle = {"right": 0, "down": 90, "left": 180, "up": -90}.get(direction, 0)
+    css = f"fish-pass-symbol {css_class}".strip()
+    return (
+        f'<g id="{symbol_id}" class="{css}" '
+        f'transform="translate({x:.2f} {y:.2f}) rotate({angle})">'
+        '<title>Fischpass</title>'
+        '<path class="fish-pass-symbol-tail" d="M -7 0 L -13 -6 L -13 6 Z"/>'
+        '<ellipse class="fish-pass-symbol-body" cx="1" cy="0" rx="9" ry="5"/>'
+        '<circle class="fish-pass-symbol-eye" cx="5" cy="-1.5" r="1"/>'
+        '</g>'
+    )
 
 
 def _branch_label(branch, x, yy, anchor, debug):
@@ -380,17 +406,23 @@ def _label_leader(object_id, x1, y1, x2, y2, css_class):
     )
 
 
-def _branch_is_visible(branch, show_unnamed_tributaries=False):
-    """Keep unnamed tributaries in the model, but hide them from SVG by default."""
+def _branch_is_visible(
+    branch,
+    show_unnamed_tributaries=False,
+    show_fish_passes=False,
+):
+    """Keep optional minor waterways in the model, but hide them by default."""
+    if getattr(branch, "waterway_type", None) == "fish_pass":
+        return show_fish_passes
     if branch.kind == "tributary" and not branch.label:
         return show_unnamed_tributaries
     return True
 
 
-def _main_stem_anchor_kms(model, visible_branches):
+def _main_stem_anchor_kms(model, visible_branches, visible_events):
     """Return every distinct position that is visibly anchored to the stem."""
     anchors = {0.0, model.main_length_km}
-    anchors.update(event.km for event in model.events)
+    anchors.update(event.km for event in visible_events)
     for passage in model.passages:
         anchors.add(passage.downstream_km)
         anchors.add(passage.upstream_km)
@@ -516,16 +548,16 @@ def _render_passages(model, x, y, debug, width):
     return out, cards
 
 
-def _vertical_geometry(model, visible_branches, top, vertical_scale):
+def _vertical_geometry(model, visible_branches, visible_events, top, vertical_scale):
     if vertical_scale not in VERTICAL_SCALE_MODES:
         choices = ", ".join(VERTICAL_SCALE_MODES)
         raise ValueError(
             f"Unbekannte vertikale Skalierung {vertical_scale!r}; verfügbar: {choices}"
         )
 
-    anchors = _main_stem_anchor_kms(model, visible_branches)
+    anchors = _main_stem_anchor_kms(model, visible_branches, visible_events)
     if vertical_scale == "proportional":
-        plot = max(900, 300 + len(model.events) * 34 + len(visible_branches) * 16)
+        plot = max(900, 300 + len(visible_events) * 34 + len(visible_branches) * 16)
         max_km = max(model.main_length_km, 0.001)
 
         def y(km):
@@ -836,6 +868,7 @@ def render_svg(
     output,
     debug=False,
     show_unnamed_tributaries=False,
+    show_fish_passes=False,
     legend=False,
     layout_preset=DEFAULT_LAYOUT_PRESET,
     vertical_scale=DEFAULT_VERTICAL_SCALE,
@@ -868,17 +901,29 @@ def render_svg(
     visible_branches = [
         branch
         for branch in model.branches
-        if _branch_is_visible(branch, show_unnamed_tributaries)
+        if _branch_is_visible(
+            branch,
+            show_unnamed_tributaries,
+            show_fish_passes,
+        )
+    ]
+    visible_events = [
+        event
+        for event in model.events
+        if show_fish_passes or event.kind != "fish_pass"
     ]
 
     legend_kinds = []
-    for event in model.events:
+    for event in visible_events:
         if event.kind not in legend_kinds:
             legend_kinds.append(event.kind)
     branch_kinds = []
     for branch in visible_branches:
-        if branch.kind not in branch_kinds:
-            branch_kinds.append(branch.kind)
+        display_kind = (
+            "fish_pass" if branch.waterway_type == "fish_pass" else branch.kind
+        )
+        if display_kind not in branch_kinds:
+            branch_kinds.append(display_kind)
     passage_kinds = []
     for passage in model.passages:
         if passage.kind not in passage_kinds:
@@ -897,12 +942,13 @@ def render_svg(
     plot, y = _vertical_geometry(
         model,
         visible_branches,
+        visible_events,
         top,
         vertical_scale,
     )
     proportional_reference_plot = max(
         900,
-        300 + len(model.events) * 34 + len(visible_branches) * 16,
+        300 + len(visible_events) * 34 + len(visible_branches) * 16,
     )
     max_km = max(model.main_length_km, 0.001)
     height = top + plot + bottom
@@ -926,7 +972,7 @@ def render_svg(
 
     event_label_sides = {}
     preferred_event_side = -1
-    for event in model.events:
+    for event in visible_events:
         if event.kind == "mouth":
             continue
         desired_y = y(event.km) + 5
@@ -1007,6 +1053,8 @@ def render_svg(
 
     for branch in visible_branches:
         sign = branch_signs[branch.way_id]
+        is_fish_pass = branch.waterway_type == "fish_pass"
+        fish_pass_class = " branch-object-fish-pass" if is_fish_pass else ""
         rendered_side = "left" if sign < 0 else "right"
         junction_y = y(branch.junction_km)
         side_connections = branch.connections or []
@@ -1037,7 +1085,8 @@ def render_svg(
         out.append(
             f'<g id="branch-way-{branch.way_id}" '
             f'class="branch-object branch-object-{branch.kind} '
-            f'side-{branch.side or "unknown"} render-side-{rendered_side}">'
+            f'side-{branch.side or "unknown"} render-side-{rendered_side}'
+            f'{fish_pass_class}">'
         )
 
         if branch.kind == "side_stream" and branch.rejoin_km is not None:
@@ -1064,7 +1113,8 @@ def render_svg(
             out.append(
                 f'<path id="branch-path-way-{branch.way_id}" '
                 f'class="branch branch-side-stream {short_class} '
-                f'branch-side-network" d="{" ".join(path_parts)}"/>'
+                f'branch-side-network{" branch-fish-pass" if is_fish_pass else ""}" '
+                f'd="{" ".join(path_parts)}"/>'
             )
 
             connection_ys_by_node = {
@@ -1106,6 +1156,15 @@ def render_svg(
             )
             if spine_indicator:
                 out.append(spine_indicator)
+            if is_fish_pass:
+                out.append(
+                    _fish_pass_symbol(
+                        f"fish-pass-symbol-way-{branch.way_id}",
+                        branch_x,
+                        middle_y,
+                        spine_direction,
+                    )
+                )
             base_label_y = middle_y + 5
             rendered_label_y = label_positions.get(
                 ("branch", branch.way_id),
@@ -1131,7 +1190,8 @@ def render_svg(
         else:
             out.append(
                 f'<path id="branch-path-way-{branch.way_id}" '
-                f'class="branch branch-{branch.kind}" '
+                f'class="branch branch-{branch.kind}'
+                f'{" branch-fish-pass" if is_fish_pass else ""}" '
                 f'd="M {branch_x} {junction_y:.2f} L {x} {junction_y:.2f}"/>'
             )
             direction = _branch_flow_direction(branch.kind, sign)
@@ -1146,6 +1206,15 @@ def render_svg(
             )
             if indicator:
                 out.append(indicator)
+            if is_fish_pass:
+                out.append(
+                    _fish_pass_symbol(
+                        f"fish-pass-symbol-way-{branch.way_id}",
+                        (branch_x + x) / 2,
+                        junction_y,
+                        direction,
+                    )
+                )
             base_label_y = junction_y + 5
             rendered_label_y = label_positions.get(
                 ("branch", branch.way_id),
@@ -1196,7 +1265,7 @@ def render_svg(
     out.append("</g>")
     out.append('<g id="event-layer" class="svg-layer event-layer">')
 
-    for index, event in enumerate(model.events):
+    for index, event in enumerate(visible_events):
         yy = y(event.km)
         event_key = _event_identity(event)
         event_slug = _event_slug(event)
@@ -1279,11 +1348,25 @@ def render_svg(
             "tributary": "Zufluss",
             "distributary": "Abfluss",
             "side_stream": "Seitenarm",
+            "fish_pass": "Fischpass",
         }
         for kind in branch_kinds:
             row += 1
             yy = legend_y + row * 24
-            if kind == "side_stream":
+            if kind == "fish_pass":
+                out.append(
+                    f'<line class="branch branch-fish-pass" '
+                    f'x1="{legend_x}" y1="{yy}" x2="{legend_x + 55}" y2="{yy}"/>'
+                )
+                out.append(
+                    _fish_pass_symbol(
+                        "legend-fish-pass-symbol",
+                        legend_x + 28,
+                        yy,
+                        "right",
+                    )
+                )
+            elif kind == "side_stream":
                 out.append(
                     f'<path class="branch branch-side-stream" d="M {legend_x} {yy} '
                     f'L {legend_x + 18} {yy} L {legend_x + 18} {yy + 12} '

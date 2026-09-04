@@ -10,7 +10,7 @@ Dieses Dokument ist die Übergabe für neue Arbeitskontexte. Es hält **beschlos
 4. Nur ausdrücklich beauftragte Änderungen umsetzen. Keine beiläufigen Refactorings oder „Verbesserungen“.
 5. Nach Änderungen die tatsächlich geänderten Stellen prüfen und klar sagen, was getestet wurde und was nicht.
 
-Aktueller Entwicklungszweig: `codex/linear-features-and-passages`, Pull Request [#18](https://github.com/bitnapper/osm-river-fahrplan/pull/18). Ausgangsbasis ist der in `main` gemergte PR #17 einschließlich der danach direkt auf 800 gesetzten kompakten SVG-Breite. PR #18 ergänzt linienförmige Dämme und Wehre als projizierte Wegpunkte sowie durchflossene Wasserflächen und Stromschnellen als Abschnitte. Vor einer Fortsetzung immer den tatsächlichen Stand dieses Pull Requests beziehungsweise des daraus gemergten `main` abrufen.
+Aktueller Entwicklungszweig: `codex/fish-pass-and-model-rendering`, Pull Request [#19](https://github.com/bitnapper/osm-river-fahrplan/pull/19). Ausgangsbasis ist der in `main` gemergte PR #18. PR #19 ergänzt die nach dessen Merge fertiggestellte Ausrichtung von Abschlussdämmen, standardmäßig ausgeblendete Fischpässe und das erneute SVG-Rendering aus einem gemeinsamen River-JSON ohne OSM-/Overpass-Zugriff. Vor einer Fortsetzung immer den tatsächlichen Stand dieses Pull Requests beziehungsweise des daraus gemergten `main` abrufen.
 
 ---
 
@@ -77,13 +77,15 @@ Wichtige Optionen:
 --cache-dir
 --no-cache
 --refresh-cache
---input-json
---save-osm-json
---json-output
+--osm-input (Alias: --input-json)
+--osm-output (Alias: --save-osm-json)
+--river-json-input
+--river-json-output (Alias: --json-output)
 --svg-output
 --quiet
 --debug
 --show-unnamed-tributaries
+--show-fish-passes
 --legend
 --layout-preset {compact,wide}
 --stylesheet DATEI.css
@@ -252,7 +254,9 @@ Die Art des Objekts soll primär über Symbol und CSS-Klasse erkennbar sein. Bei
 
 Die frühere generische Beschriftung **„Verzweigung“** aufgrund von Graphgrad > 2 ist entfernt und soll nicht wieder eingeführt werden; sie hatte keine eindeutige hydrologische Bedeutung.
 
-Der Graph verwendet eine Positivliste tatsächlicher Fließgewässer. Dadurch werden `waterway=dam`, `waterway=weir` und `waterway=rapids` nicht mehr als Zu- oder Abflüsse interpretiert. Damm- und Wehr-Ways werden stattdessen anhand gemeinsamer Nodes auf den Hauptpfad projiziert und zu genau einem Ereignis reduziert. Mehrere Treffer ergeben den Mittelpunkt des betroffenen Kilometerintervalls. River-JSON und Debug-Infobox bewahren Objekttyp, OSM-ID, Match-Methode, Treffernodes und Kilometerintervall. Referenzfall ist die Vorstaumauer der Oker, Way `26199693`.
+Fischpässe (`waterway=fish_pass`) bleiben als durchströmte Wege Bestandteil des neutralen River-Modells, sind im SVG aber unabhängig von ihrem Namen standardmäßig ausgeblendet. `--show-fish-passes` aktiviert sie mit `.branch-fish-pass`, `.branch-object-fish-pass` und einem kleinen Vektorfisch. Auch punktförmige Fischpass-Ereignisse werden erst mit dieser Option sichtbar. `--show-unnamed-tributaries` hat darauf keinen Einfluss.
+
+Der Graph verwendet eine Positivliste tatsächlicher Fließgewässer. Dadurch werden `waterway=dam`, `waterway=weir` und `waterway=rapids` nicht mehr als Zu- oder Abflüsse interpretiert. Damm- und Wehr-Ways werden stattdessen anhand gemeinsamer Nodes auf den Hauptpfad projiziert und zu genau einem Ereignis reduziert. Mehrere Treffer ergeben zunächst den Mittelpunkt des betroffenen Kilometerintervalls. Teilt ein Damm jedoch einen Treffernode mit dem unteren Rand eines durchflossenen Gewässers, wird er exakt auf diese Abschnittsgrenze gesetzt. River-JSON und Debug-Infobox bewahren Objekttyp, OSM-ID, Match-Methode, Treffernodes, Kilometerintervall und die Identität des begrenzten Gewässers. Referenzfälle sind die Vorstaumauer der Oker, Way `26199693`, sowie die abschließende Okertalsperre, Way `24866840`, am unteren Rand des Okerstausees, Way `4933680`.
 
 ### Durchflossene Abschnitte
 
@@ -457,10 +461,10 @@ Realer Referenzfall ist die Oker `Q701512`: Am Node `2331912573` enden die Groß
 ### Render-Testserie
 
 `scripts/render-test-series.sh` erzeugt für zehn regionale Testfälle jeweils
-Normal- und Debug-SVG samt River-JSON und Log. Es verwendet vorhandene Caches,
+ein gemeinsames `river.json`, Normal- und Debug-SVG sowie getrennte Logs. Es verwendet vorhandene Caches,
 lädt fehlende Daten und kann mit `--refresh-cache` den normalen Lauf jedes
 Gewässers ausdrücklich aktualisieren; der nachfolgende Debuglauf verwendet den
-soeben aufgebauten Cache. Einzelfehler werden in `summary.tsv` festgehalten und
+soeben berechneten `river.json` direkt als `--river-json-input`. Er startet daher weder die OSM-Auswertung noch eine weitere Overpass-Abfrage. Schlägt der normale Lauf fehl, wird der Debug-Lauf übersprungen. Einzelfehler werden in `summary.tsv` festgehalten und
 stoppen die restliche Serie nicht.
 
 Das Skript bevorzugt `uv run --project "$repo_root" riverfahrplan`. Wenn `uv` fehlt, startet es die installierte Kommandohülle mit `PYTHONPATH=$repo_root/src`, sodass deren Python-Umgebung und Abhängigkeiten, aber der Code aus dem aktuellen Checkout verwendet werden. Damit rendert es nach einem Git-Update tatsächlich den ausgecheckten Quellstand und nicht versehentlich eine ältere Installation.
@@ -472,7 +476,7 @@ die zugehörige OSM-Wasserweg-Relation `534574` trägt dieselbe Wikidata-ID.
 
 ### Teststand des aktuellen Entwicklungszweigs
 
-- `uv run pytest -q`: 42 Tests bestanden;
+- `uv run pytest -q`: 46 Tests bestanden;
 - neue Fixture `tests/fixtures/multiway_side_stream.json`: drei Ways plus eigene Wasserweg-Relation werden als ein Seitenarm erkannt;
 - Richtungsregression: zwei nur ungerichtet verbundene Zuflüsse bilden kein Seitennetz;
 - Mehrportregression: eine Ausleitung und zwei Wiedereinleitungen werden zu einem Netz mit drei `connections` gruppiert;
@@ -490,6 +494,9 @@ die zugehörige OSM-Wasserweg-Relation `534574` trägt dieselbe Wikidata-ID.
 - Linienmerkmal-Regressionsfälle prüfen, dass Damm- und Wehr-Ways nicht in den hydrologischen Graph gelangen, als einzelnes Ereignis auf den Hauptlauf projiziert werden und ihre Match-Metadaten in JSON und Debug-SVG erhalten bleiben;
 - Passage-Regressionsfälle prüfen Wasserflächen, lineare Stromschnellen, verschachtelte Breiten, die Ebenenreihenfolge hinter dem Hauptlauf und den Ausschluss aus dem hydrologischen Graph;
 - Reale Oker-Daten wurden gegen Way `26199693` (Vorstaumauer) und Way `4933680` (Okerstausee) geprüft: Der Damm liegt als Ereignis innerhalb des durchflossenen Abschnitts, ohne als Nebenfluss aufzutreten;
+- Grenzfall-Regressions- und Realtest: Ein Abschlussdamm mit einem gemeinsamen unteren Abschnittsnode teilt exakt den Anker des Gewässerrandes. Bei der Okertalsperre, Way `24866840`, und dem Okerstausee, Way `4933680`, beträgt er in beiden Modellen `116.99866355825593 km`;
+- Fischpass-Regressionsfall: benannte und unbenannte Fischpässe bleiben standardmäßig unsichtbar, werden nur mit `--show-fish-passes` gerendert und tragen dann eine eigene Linienklasse und ein Vektorsymbol;
+- JSON-/CLI-Regressionsfälle prüfen eindeutige OSM- und River-Optionsnamen, die rückwärtskompatiblen Aliase sowie das erneute Debug-Rendering aus einem gespeicherten River-Modell ohne OSM-Auswertung;
 - CSS-/Debug-Regressionsfälle prüfen die mitinstallierte Standardvorlage, eine benutzerdefinierte eingebettete Vorlage, eine korrekt maskierte externe Stylesheet-Referenz, den Ausschluss widersprüchlicher CSS-Optionen, belegungsabhängige Labelseiten und die reine SVG-Infoboxstruktur;
 - die zweistufige Abfrage und der daraus erzeugte Oder-Datensatz wurden bereits anhand der bereitgestellten aktuellen Query-Caches, Rohdaten und SVG-Ausgabe geprüft; ein weiterer Lauf ist kein ausstehender Abnahmepunkt.
 
@@ -569,7 +576,7 @@ Es existieren lokale pytest-Tests mit synthetischen Fixtures.
 Wichtig für zukünftige Aussagen:
 
 - Im Repository ist derzeit keine GitHub-Actions-CI eingerichtet.
-- Für den aktuellen lokalen Stand liefen `uv run pytest -q` mit 42 bestandenen Tests.
+- Für den aktuellen lokalen Stand liefen `uv run pytest -q` mit 46 bestandenen Tests.
 - Die SVG-Ausgabe wurde mit synthetischen Fixtures und den bereitgestellten Oder-Daten in Inkscape geprüft.
 - Geprüft wurden insbesondere Chevron-Richtungen, gerichtete Mehrport-Seitennetze, Sieber als Gegenbeispiel, Mühlengraben, Ebenenreihenfolge, kompakte und breite Layout-Presets, gleichmäßige und proportionale Vertikalskalierung, kurze abgerundete Seitenarme, Relationsnamen für normale Zu-/Abflüsse, Quellgewässer, die Oker-Entstehung aus Großer und Kleiner Oker, projizierte Damm-Ways, durchflossene und verschachtelte Abschnitte, CSS-Vorlagen, Label-Seitenwahl und Debug-Infoboxen.
 - Ältere Angaben wie `5 passed` oder `11 Tests` beziehen sich auf überholte Zwischenstände und dürfen nicht als aktueller Status wiederholt werden.

@@ -15,7 +15,12 @@ from riverfahrplan.hydrology import (
 )
 from riverfahrplan.model import RiverBranch, RiverEvent, RiverModel, RiverPassage
 from riverfahrplan.overpass import DEFAULT_ENDPOINTS
-from riverfahrplan.pipeline import load_dataset_file, process, side_stream_relation_ids
+from riverfahrplan.pipeline import (
+    load_dataset_file,
+    load_river_model_file,
+    process,
+    side_stream_relation_ids,
+)
 from riverfahrplan.query_loader import QueryLoader
 from riverfahrplan.svg_renderer import (
     DEFAULT_STYLESHEET,
@@ -56,6 +61,9 @@ def test_render_test_series_script_is_valid_and_has_ten_cases():
     assert 'runner=(uv run --project "$repo_root" riverfahrplan)' in script
     assert 'runner=(env "PYTHONPATH=$repo_root/src${PYTHONPATH:+:$PYTHONPATH}" riverfahrplan)' in script
     assert script.index("command -v uv") < script.index("command -v riverfahrplan")
+    assert '--river-json-output "$case_dir/river.json"' in script
+    assert '--river-json-input "$case_dir/river.json"' in script
+    assert "$case_dir/$mode.json" not in script
 
 
 def test_connected_waterways_expands_collected_objects():
@@ -98,6 +106,22 @@ def test_cache_roundtrip(tmp_path):
     assert cache.load("Q1", "q", "abc") == data
 
 
+def test_river_model_json_roundtrip_can_be_rendered_without_osm(tmp_path):
+    dataset = load_dataset_file(FIXTURE)
+    model = build_river_model(dataset, build_graph(dataset, "QTEST"), "QTEST")
+    model_path = tmp_path / "river.json"
+    model_path.write_text(
+        json.dumps(model.as_dict(), ensure_ascii=False),
+        encoding="utf-8",
+    )
+
+    restored = load_river_model_file(model_path)
+    assert restored == model
+    output = tmp_path / "debug.svg"
+    render_svg(restored, output, debug=True)
+    assert 'id="debug-card-layer"' in output.read_text(encoding="utf-8")
+
+
 def test_overpass_api_de_is_first_endpoint():
     assert DEFAULT_ENDPOINTS[0] == "https://overpass-api.de/api/interpreter"
 
@@ -105,6 +129,7 @@ def test_overpass_api_de_is_first_endpoint():
 def test_cli_presentation_options_default_off():
     args = make_parser().parse_args(["QTEST"])
     assert not args.show_unnamed_tributaries
+    assert not args.show_fish_passes
     assert not args.legend
     assert args.layout_preset == "compact"
     assert args.vertical_scale == "uniform"
@@ -115,6 +140,7 @@ def test_cli_presentation_options_default_off():
         [
             "QTEST",
             "--show-unnamed-tributaries",
+            "--show-fish-passes",
             "--legend",
             "--layout-preset",
             "wide",
@@ -125,6 +151,7 @@ def test_cli_presentation_options_default_off():
         ]
     )
     assert args.show_unnamed_tributaries
+    assert args.show_fish_passes
     assert args.legend
     assert args.layout_preset == "wide"
     assert args.vertical_scale == "proportional"
@@ -149,6 +176,44 @@ def test_cli_presentation_options_default_off():
         )
 
 
+def test_cli_json_names_are_explicit_and_old_names_remain_aliases():
+    explicit = make_parser().parse_args(
+        [
+            "QTEST",
+            "--osm-input",
+            "osm.json",
+            "--osm-output",
+            "merged-osm.json",
+            "--river-json-output",
+            "river.json",
+        ]
+    )
+    assert explicit.osm_input == Path("osm.json")
+    assert explicit.osm_output == Path("merged-osm.json")
+    assert explicit.river_json_output == Path("river.json")
+
+    legacy = make_parser().parse_args(
+        [
+            "QTEST",
+            "--input-json",
+            "osm.json",
+            "--save-osm-json",
+            "merged-osm.json",
+            "--json-output",
+            "river.json",
+        ]
+    )
+    assert legacy.osm_input == explicit.osm_input
+    assert legacy.osm_output == explicit.osm_output
+    assert legacy.river_json_output == explicit.river_json_output
+
+    rendered = make_parser().parse_args(
+        ["--river-json-input", "river.json", "--svg-output", "debug.svg"]
+    )
+    assert rendered.river_json_input == Path("river.json")
+    assert rendered.svg_output == Path("debug.svg")
+
+
 def test_event_label_side_prefers_less_crowded_area():
     candidates = {
         -1: [("left-a", 100), ("left-b", 125)],
@@ -162,14 +227,75 @@ def test_event_label_side_prefers_less_crowded_area():
 
 
 def test_unnamed_tributaries_hidden_by_default():
-    unnamed_tributary = SimpleNamespace(kind="tributary", label=None)
-    named_tributary = SimpleNamespace(kind="tributary", label="Testbach")
-    unnamed_distributary = SimpleNamespace(kind="distributary", label=None)
+    unnamed_tributary = SimpleNamespace(
+        kind="tributary", label=None, waterway_type="stream"
+    )
+    named_tributary = SimpleNamespace(
+        kind="tributary", label="Testbach", waterway_type="stream"
+    )
+    unnamed_distributary = SimpleNamespace(
+        kind="distributary", label=None, waterway_type="canal"
+    )
 
     assert not _branch_is_visible(unnamed_tributary)
     assert _branch_is_visible(unnamed_tributary, show_unnamed_tributaries=True)
     assert _branch_is_visible(named_tributary)
     assert _branch_is_visible(unnamed_distributary)
+
+
+def test_fish_passes_hidden_by_default_and_use_vector_symbol_when_enabled(tmp_path):
+    fish_pass = RiverBranch(
+        way_id=900,
+        kind="side_stream",
+        label="Fischtreppe",
+        junction_node_id=2,
+        junction_km=4,
+        side="right",
+        rejoin_node_id=3,
+        rejoin_km=6,
+        waterway_type="fish_pass",
+        connections=[
+            {"node_id": 2, "km": 4, "role": "outlet"},
+            {"node_id": 3, "km": 6, "role": "inlet"},
+        ],
+        path_node_ids=[2, 20, 3],
+    )
+    model = RiverModel(
+        wikidata_id="QFISH",
+        name="Fischpasstest",
+        mouth_node_id=1,
+        source_node_id=4,
+        main_length_km=10,
+        main_path=[1, 2, 3, 4],
+        events=[
+            RiverEvent(1, 0, "mouth", "", osm_id=1),
+            RiverEvent(5, 5, "fish_pass", "Fischaufstieg", osm_id=5),
+            RiverEvent(4, 10, "source", "", osm_id=4),
+        ],
+        branches=[fish_pass],
+    )
+
+    assert not _branch_is_visible(fish_pass)
+    assert _branch_is_visible(fish_pass, show_fish_passes=True)
+
+    hidden_output = tmp_path / "fish-pass-hidden.svg"
+    render_svg(model, hidden_output)
+    hidden = hidden_output.read_text(encoding="utf-8")
+    assert 'id="branch-way-900"' not in hidden
+    assert 'id="event-node-5"' not in hidden
+    assert "Fischtreppe" not in hidden
+    assert "Fischaufstieg" not in hidden
+
+    visible_output = tmp_path / "fish-pass-visible.svg"
+    render_svg(model, visible_output, show_fish_passes=True, legend=True)
+    visible = visible_output.read_text(encoding="utf-8")
+    assert 'id="branch-way-900"' in visible
+    assert "branch-fish-pass" in visible
+    assert 'id="fish-pass-symbol-way-900"' in visible
+    assert 'id="event-node-5"' in visible
+    assert 'id="event-symbol-node-5"' in visible
+    assert 'class="fish-pass-symbol-body"' in visible
+    assert ">Fischpass</text>" in visible
 
 
 def test_horizontal_chevron_geometry_matches_flow_direction():
@@ -498,6 +624,41 @@ def test_through_waterbody_is_a_passage_behind_main_stem(tmp_path):
     assert "Durchflossen: Stausee" in svg
     assert svg.index('id="passage-way-600"') < svg.index('id="main-stem"')
     assert svg.index('id="main-stem"') < svg.index('id="event-symbol-way-500"')
+
+
+def test_reservoir_closing_dam_shares_its_downstream_boundary(tmp_path):
+    data = json.loads(_linear_feature_fixture(tmp_path).read_text(encoding="utf-8"))
+    data["elements"].extend(
+        [
+            {"type": "node", "id": 32, "lon": 9.99, "lat": 50.005},
+            {"type": "node", "id": 33, "lon": 10.01, "lat": 50.005},
+            {
+                "type": "way",
+                "id": 501,
+                "nodes": [1, 32, 2, 33, 1],
+                "tags": {"waterway": "dam", "name": "Abschlussdamm"},
+            },
+        ]
+    )
+    fixture = tmp_path / "reservoir-closing-dam.json"
+    fixture.write_text(json.dumps(data), encoding="utf-8")
+    dataset = load_dataset_file(fixture)
+    model = build_river_model(dataset, build_graph(dataset, "QTEST"), "QTEST")
+
+    passage = next(item for item in model.passages if item.osm_id == 600)
+    dam = next(event for event in model.events if event.osm_id == 501)
+    assert passage.downstream_node_id == 2
+    assert 2 in dam.matched_node_ids
+    assert dam.km == passage.downstream_km
+    assert dam.match_method == "passage_downstream_boundary"
+    assert dam.boundary_object_type == "way"
+    assert dam.boundary_osm_id == 600
+
+    output = tmp_path / "reservoir-closing-dam.svg"
+    render_svg(model, output, debug=True)
+    svg = output.read_text(encoding="utf-8")
+    assert "Unterer Rand des durchflossenen Gewässers" in svg
+    assert 'href="https://www.openstreetmap.org/way/600"' in svg
 
 
 def test_linear_rapids_are_a_passage_not_a_graph_edge(tmp_path):
