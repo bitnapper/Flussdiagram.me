@@ -10,7 +10,7 @@ Dieses Dokument ist die Übergabe für neue Arbeitskontexte. Es hält **beschlos
 4. Nur ausdrücklich beauftragte Änderungen umsetzen. Keine beiläufigen Refactorings oder „Verbesserungen“.
 5. Nach Änderungen die tatsächlich geänderten Stellen prüfen und klar sagen, was getestet wurde und was nicht.
 
-Aktueller Entwicklungszweig: `codex/fish-pass-and-model-rendering`, Pull Request [#19](https://github.com/bitnapper/osm-river-fahrplan/pull/19). Ausgangsbasis ist der in `main` gemergte PR #18. PR #19 ergänzt die nach dessen Merge fertiggestellte Ausrichtung von Abschlussdämmen, standardmäßig ausgeblendete Fischpässe und das erneute SVG-Rendering aus einem gemeinsamen River-JSON ohne OSM-/Overpass-Zugriff. Vor einer Fortsetzung immer den tatsächlichen Stand dieses Pull Requests beziehungsweise des daraus gemergten `main` abrufen.
+Aktueller Entwicklungszweig: `codex/svg-title-and-osm-qa`, Pull Request [#20](https://github.com/bitnapper/osm-river-fahrplan/pull/20). Ausgangsbasis ist der in `main` gemergte PR #19. PR #20 ergänzt SVG-Dokumenttitel und konservative OSM-Topologieprüfungen mit reinen Konsolenhinweisen. Vor einer Fortsetzung immer den tatsächlichen Stand dieses Pull Requests beziehungsweise des daraus gemergten `main` abrufen.
 
 ---
 
@@ -347,7 +347,15 @@ Das neutrale Modell enthält derzeit im Wesentlichen:
 - `path_length_km`: Länge dieses Pfads, soweit graphweit ermittelt.
 - `connections`: alle Hauptlaufports mit `node_id`, `km` und `role = outlet|inlet`.
 - `name_source`: Herkunft des sichtbaren Namens (`way` oder `relation`);
-- `qa_flags`: maschinenlesbare Prüfhinweise, derzeit insbesondere `name_from_relation_missing_way_name`.
+- `qa_flags`: maschinenlesbare Prüfhinweise, derzeit insbesondere `name_from_relation_missing_way_name` und `junction_in_way_interior`.
+
+### Konsolen-QA
+
+`qa.collect_osm_qa_findings()` erzeugt ausschließlich Konsolenhinweise für hochgradig belastbare Topologieauffälligkeiten: mehrere Relationen mit der Wikidata-ID des Hauptflusses, fehlende oder doppelte Way-Mitglieder der Hauptrelation, fehlende Nodes in Hauptlauf-Ways, mehrere unverbundene Hauptlaufkomponenten sowie einzelne umgekehrt oder innerhalb desselben Ways gemischt gerichtete Segmente des erkannten Hauptpfads. Zusätzlich meldet die Pipeline `junction_in_way_interior`, wenn ein Neben-Way den Hauptlauf nur an einem inneren Way-Node berührt und die Klassifikation als Zu- oder Abfluss deshalb auf einer Heuristik beruht. Die Meldungen verändern weder Modell noch SVG und werden mit `--quiet` unterdrückt.
+
+`named_waterway_without_wikidata` ist bewusst kein Fehlerurteil, sondern eine Kandidatenliste für Wikidata-Arbeit. Geprüft werden benannte Gewässer, die als Zu- oder Abfluss, Seitenkanal, Quellfluss, durchflossenes Gewässer oder Quell-/Mündungsgewässer in das Modell gelangt sind. Für eine Wasserweg-Relation zählen ihre eigenen Tags und die Tags aller geladenen Way-Mitglieder gemeinsam; sobald irgendwo `wikidata=*` vorhanden ist, entfällt der Hinweis. Unvollständig geladene Relationen und Fischpässe werden nicht gemeldet. Reale Referenz ist der Schmidtstalbach, OSM-Relation `19145558`.
+
+Bewusste Grenze: Ist die gesamte Hauptrelation konsistent, aber vollständig gegen die reale Fließrichtung gemappt, kann dies ohne unabhängigen Mündungsbeleg nicht aus derselben Way-Richtung erkannt werden. Namensabweichungen, fehlende Namen, ungewöhnliche Längen und komplexe Verzweigungen werden ebenfalls nicht pauschal als Fehler gemeldet, da sie zulässige Modellierung oder reale Hydrologie darstellen können.
 
 ### MouthReceiver
 
@@ -476,7 +484,7 @@ die zugehörige OSM-Wasserweg-Relation `534574` trägt dieselbe Wikidata-ID.
 
 ### Teststand des aktuellen Entwicklungszweigs
 
-- `uv run pytest -q`: 46 Tests bestanden;
+- `uv run pytest -q`: 48 Tests bestanden;
 - neue Fixture `tests/fixtures/multiway_side_stream.json`: drei Ways plus eigene Wasserweg-Relation werden als ein Seitenarm erkannt;
 - Richtungsregression: zwei nur ungerichtet verbundene Zuflüsse bilden kein Seitennetz;
 - Mehrportregression: eine Ausleitung und zwei Wiedereinleitungen werden zu einem Netz mit drei `connections` gruppiert;
@@ -497,6 +505,8 @@ die zugehörige OSM-Wasserweg-Relation `534574` trägt dieselbe Wikidata-ID.
 - Grenzfall-Regressions- und Realtest: Ein Abschlussdamm mit einem gemeinsamen unteren Abschnittsnode teilt exakt den Anker des Gewässerrandes. Bei der Okertalsperre, Way `24866840`, und dem Okerstausee, Way `4933680`, beträgt er in beiden Modellen `116.99866355825593 km`;
 - Fischpass-Regressionsfall: benannte und unbenannte Fischpässe bleiben standardmäßig unsichtbar, werden nur mit `--show-fish-passes` gerendert und tragen dann eine eigene Linienklasse und ein Vektorsymbol;
 - JSON-/CLI-Regressionsfälle prüfen eindeutige OSM- und River-Optionsnamen, die rückwärtskompatiblen Aliase sowie das erneute Debug-Rendering aus einem gespeicherten River-Modell ohne OSM-Auswertung;
+- OSM-QA-Regressionsfälle prüfen fehlende und doppelte Relationsmitglieder, fehlende Hauptlauf-Nodes, unverbundene Hauptlaufkomponenten und einen gegenüber dem übrigen Lauf umgekehrt gerichteten Way; die realen Oker-Hauptdaten erzeugen keinen dieser Hinweise;
+- SVG-Dokumenttitel-Regressionsfall: Der Gewässername steht als Wurzel-`<title>` im erzeugten SVG;
 - CSS-/Debug-Regressionsfälle prüfen die mitinstallierte Standardvorlage, eine benutzerdefinierte eingebettete Vorlage, eine korrekt maskierte externe Stylesheet-Referenz, den Ausschluss widersprüchlicher CSS-Optionen, belegungsabhängige Labelseiten und die reine SVG-Infoboxstruktur;
 - die zweistufige Abfrage und der daraus erzeugte Oder-Datensatz wurden bereits anhand der bereitgestellten aktuellen Query-Caches, Rohdaten und SVG-Ausgabe geprüft; ein weiterer Lauf ist kein ausstehender Abnahmepunkt.
 
@@ -576,9 +586,9 @@ Es existieren lokale pytest-Tests mit synthetischen Fixtures.
 Wichtig für zukünftige Aussagen:
 
 - Im Repository ist derzeit keine GitHub-Actions-CI eingerichtet.
-- Für den aktuellen lokalen Stand liefen `uv run pytest -q` mit 46 bestandenen Tests.
+- Für den aktuellen lokalen Stand liefen `uv run pytest -q` mit 47 bestandenen Tests.
 - Die SVG-Ausgabe wurde mit synthetischen Fixtures und den bereitgestellten Oder-Daten in Inkscape geprüft.
-- Geprüft wurden insbesondere Chevron-Richtungen, gerichtete Mehrport-Seitennetze, Sieber als Gegenbeispiel, Mühlengraben, Ebenenreihenfolge, kompakte und breite Layout-Presets, gleichmäßige und proportionale Vertikalskalierung, kurze abgerundete Seitenarme, Relationsnamen für normale Zu-/Abflüsse, Quellgewässer, die Oker-Entstehung aus Großer und Kleiner Oker, projizierte Damm-Ways, durchflossene und verschachtelte Abschnitte, CSS-Vorlagen, Label-Seitenwahl und Debug-Infoboxen.
+- Geprüft wurden insbesondere Chevron-Richtungen, gerichtete Mehrport-Seitennetze, Sieber als Gegenbeispiel, Mühlengraben, Ebenenreihenfolge, kompakte und breite Layout-Presets, gleichmäßige und proportionale Vertikalskalierung, kurze abgerundete Seitenarme, Relationsnamen für normale Zu-/Abflüsse, Quellgewässer, die Oker-Entstehung aus Großer und Kleiner Oker, projizierte Damm-Ways, durchflossene und verschachtelte Abschnitte, Fischpassfilterung, River-JSON-Wiedereinlesen, OSM-QA, SVG-Dokumenttitel, CSS-Vorlagen, Label-Seitenwahl und Debug-Infoboxen.
 - Ältere Angaben wie `5 passed` oder `11 Tests` beziehen sich auf überholte Zwischenstände und dürfen nicht als aktueller Status wiederholt werden.
 
 Nie behaupten „Tests bestehen“, wenn sie nicht tatsächlich für den betreffenden Commit ausgeführt wurden.

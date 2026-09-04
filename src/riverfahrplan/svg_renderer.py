@@ -1011,6 +1011,7 @@ def render_svg(
         f'<svg id="riverfahrplan" class="riverfahrplan" '
         f'data-vertical-scale="{vertical_scale}" xmlns="http://www.w3.org/2000/svg" '
         f'viewBox="0 0 {width} {height}">',
+        f'<title id="document-title">{escape(model.name)}</title>',
         '<rect id="background" class="background" width="100%" height="100%"/>',
         f'<text id="river-title" class="title" x="{x}" y="48" text-anchor="middle">{escape(model.name)}</text>',
         '<g id="passage-layer" class="svg-layer passage-layer">',

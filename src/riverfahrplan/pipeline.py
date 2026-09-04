@@ -8,6 +8,7 @@ from .model import RiverModel
 from .osm import OsmDataset
 from .overpass import OverpassClient
 from .query_loader import QueryLoader
+from .qa import collect_osm_qa_findings
 from .svg_renderer import render_svg
 
 
@@ -204,19 +205,27 @@ def process(
         f"{len(model.events)} Ereignisse, {len(model.branches)} Nebenäste, "
         f"{len(model.passages)} durchflossene Abschnitte"
     )
+    for finding in collect_osm_qa_findings(dataset, result, model):
+        progress(f"QA-Hinweis [{finding.code}]: {finding.message}")
     branch_kind_titles = {
         "tributary": "Zufluss",
         "distributary": "Abfluss",
         "side_stream": "Seitennetz",
     }
     for branch in model.branches:
-        if "name_from_relation_missing_way_name" not in branch.qa_flags:
-            continue
-        kind = branch_kind_titles.get(branch.kind, branch.kind)
-        progress(
-            f"QA-Hinweis: {kind} {branch.label!r}: OSM-Way {branch.way_id} "
-            f"ohne name=*; Name aus OSM-Relation {branch.relation_id}"
-        )
+        if "name_from_relation_missing_way_name" in branch.qa_flags:
+            kind = branch_kind_titles.get(branch.kind, branch.kind)
+            progress(
+                f"QA-Hinweis: {kind} {branch.label!r}: OSM-Way {branch.way_id} "
+                f"ohne name=*; Name aus OSM-Relation {branch.relation_id}"
+            )
+        if "junction_in_way_interior" in branch.qa_flags:
+            progress(
+                f"QA-Hinweis [junction_in_way_interior]: OSM-Way "
+                f"{branch.way_id} berührt den Hauptlauf am inneren Node "
+                f"{branch.junction_node_id}; Zu-/Abflussrichtung ist dadurch "
+                "nicht eindeutig"
+            )
     source_candidates = model.metadata.get("source_waterbody_candidates", [])
     if model.source_waterbody is not None and not model.source_waterbody.name:
         progress(
