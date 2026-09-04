@@ -10,7 +10,7 @@ Dieses Dokument ist die Übergabe für neue Arbeitskontexte. Es hält **beschlos
 4. Nur ausdrücklich beauftragte Änderungen umsetzen. Keine beiläufigen Refactorings oder „Verbesserungen“.
 5. Nach Änderungen die tatsächlich geänderten Stellen prüfen und klar sagen, was getestet wurde und was nicht.
 
-Aktueller Entwicklungszweig: `codex/source-waterbody-and-main-connectors`, Pull Request [#21](https://github.com/bitnapper/osm-river-fahrplan/pull/21). Ausgangsbasis ist der in `main` gemergte PR #20. PR #21 führt Hauptläufe über `flowline` und zielgewässergebundene `pressurised`-Ways fort, ergänzt dafür einen neuen Konsolen-QA-Hinweis und setzt den Hauptlauf am unteren Rand eines nach oben offenen Quellgewässers an. Vor einer Fortsetzung immer den tatsächlichen Stand dieses Pull Requests beziehungsweise des daraus gemergten `main` abrufen.
+Aktueller Entwicklungszweig: `codex/reservoir-boundaries-and-soese-regression`, Pull Request [#22](https://github.com/bitnapper/osm-river-fahrplan/pull/22). Ausgangsbasis ist der in `main` gemergte PR #21. PR #22 lädt auch Wasserflächen, die Hauptlauf-Nodes geometrisch enthalten, ordnet Dämme über gemeinsame Gewässerrand-Nodes der richtigen Passagegrenze zu und sichert den durchgängigen Söse-Verlauf am Node `11460875414` als Regression ab. Vor einer Fortsetzung immer den tatsächlichen Stand dieses Pull Requests beziehungsweise des daraus gemergten `main` abrufen.
 
 ---
 
