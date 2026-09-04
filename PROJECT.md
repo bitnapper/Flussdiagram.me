@@ -10,7 +10,7 @@ Dieses Dokument ist die Übergabe für neue Arbeitskontexte. Es hält **beschlos
 4. Nur ausdrücklich beauftragte Änderungen umsetzen. Keine beiläufigen Refactorings oder „Verbesserungen“.
 5. Nach Änderungen die tatsächlich geänderten Stellen prüfen und klar sagen, was getestet wurde und was nicht.
 
-Ausgangsbasis ist der in `main` gemergte Pull Request [#18](https://github.com/bitnapper/osm-river-fahrplan/pull/18). Der aktuelle Entwicklungsstand ergänzt die nach dem Merge fertiggestellte Ausrichtung von Abschlussdämmen, standardmäßig ausgeblendete Fischpässe und das erneute SVG-Rendering aus einem gemeinsamen River-JSON ohne OSM-/Overpass-Zugriff. Vor einer Fortsetzung immer den tatsächlichen Stand des unten verlinkten aktuellen Pull Requests beziehungsweise des daraus gemergten `main` abrufen.
+Aktueller Entwicklungszweig: `codex/fish-pass-and-model-rendering`, Pull Request [#19](https://github.com/bitnapper/osm-river-fahrplan/pull/19). Ausgangsbasis ist der in `main` gemergte PR #18. PR #19 ergänzt die nach dessen Merge fertiggestellte Ausrichtung von Abschlussdämmen, standardmäßig ausgeblendete Fischpässe und das erneute SVG-Rendering aus einem gemeinsamen River-JSON ohne OSM-/Overpass-Zugriff. Vor einer Fortsetzung immer den tatsächlichen Stand dieses Pull Requests beziehungsweise des daraus gemergten `main` abrufen.
 
 ---
 
