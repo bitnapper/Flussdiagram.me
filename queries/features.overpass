@@ -7,6 +7,20 @@ way["waterway"]["wikidata"="{{WIKIDATA_ID}}"]->.direct_main_ways;
 way(r.river_relations)->.relation_member_ways;
 ( way.direct_main_ways; way.relation_member_ways; )->.main_ways;
 node(w.main_ways)->.main_nodes;
+.main_nodes is_in->.containing_areas;
+(
+ way(pivot.containing_areas)["natural"="water"];
+ way(pivot.containing_areas)["water"];
+ rel(pivot.containing_areas)["type"="multipolygon"]["natural"="water"];
+ rel(pivot.containing_areas)["type"="multipolygon"]["water"];
+)->.containing_waters;
+way(r.containing_waters)->.containing_water_members;
+( way.containing_waters; way.containing_water_members; )->.water_boundary_ways;
+node(w.water_boundary_ways)->.water_boundary_nodes;
+(
+ way(bn.water_boundary_nodes)["waterway"~"^(weir|dam)$"];
+ way(bn.water_boundary_nodes)["barrier"~"^(weir|dam)$"];
+)->.water_boundary_features;
 (
  node.main_nodes[waterway~"^(weir|dam|waterfall|rapids|lock_gate|sluice_gate|floodgate|fish_pass)$"];
  node.main_nodes["ford"];
@@ -25,6 +39,8 @@ node(w.main_ways)->.main_nodes;
 (
  .features;
  .water_relations;
+ .containing_waters;
+ .water_boundary_features;
 );
 (._;>;);
 out body;
