@@ -794,12 +794,13 @@ def _render_source_waterbody(model, x, source_y, half_width):
 
     object_id = f"source-waterbody-{waterbody.object_type}-{waterbody.osm_id}"
     kind = waterbody.kind or "unknown"
+    rim_y = source_y - 16
     out = [
         f'<g id="{object_id}" class="source-waterbody receiver-{kind}">',
-        f'<rect id="source-waterbody-shape" '
+        f'<path id="source-waterbody-shape" '
         f'class="source-waterbody-shape receiver-area" '
-        f'x="{x - half_width}" y="{source_y - 16:.2f}" '
-        f'width="{half_width * 2}" height="32" rx="16"/>',
+        f'd="M {x - half_width} {rim_y:.2f} '
+        f'A {half_width} 16 0 0 0 {x + half_width} {rim_y:.2f}"/>',
     ]
     if waterbody.name:
         out.append(
@@ -1453,8 +1454,9 @@ def render_svg(
             waterbody = model.source_waterbody
             kind = waterbody.kind or "unknown"
             out.append(
-                f'<rect class="source-waterbody-shape receiver-area" x="{legend_x}" '
-                f'y="{yy - 7}" width="55" height="14" rx="7"/>'
+                f'<path class="source-waterbody-shape receiver-area" '
+                f'd="M {legend_x} {yy - 7} A 27.5 7 0 0 0 '
+                f'{legend_x + 55} {yy - 7}"/>'
             )
             out.append(
                 f'<text class="legend-text" x="{legend_x + 70}" y="{yy + 4}">'

@@ -82,7 +82,7 @@ riverfahrplan Q445057 --legend
 
 Beginnt der ermittelte Hauptlauf an einem Node auf einer kartierten Wasserfläche, wird diese als Quellgewässer dargestellt. Berücksichtigt werden geschlossene Ways und Multipolygon-Relationen mit `natural=water` oder `water=*`. Flussflächen mit `water=river` sowie dem älteren `waterway=riverbank` sind ausgeschlossen, da sie nur das Flussbett des Hauptlaufs beschreiben. Auch bloß anschließende lineare Wasserwege und Dämme werden nicht als Quellgewässer interpretiert. Dadurch erscheint beispielsweise beim Rehberger Graben der Oderteich, ohne bei der Oker deren eigene Flussfläche als Quelle anzuzeigen.
 
-Das River-JSON enthält das erkannte Objekt unter `source_waterbody`. Im Debugmodus verlinkt die Infobox des Quellpunkts den OSM-Way beziehungsweise die OSM-Relation. Unbenannte oder mehrere konkurrierende Wasserflächen werden nur als QA-Hinweis auf der Konsole ausgegeben, nicht im SVG.
+Das River-JSON enthält das erkannte Objekt unter `source_waterbody`. Im SVG erscheint das Quellgewässer als nach oben offene untere Ovalhälfte; der Hauptfluss beginnt am tiefsten Punkt ihres unteren Randes und läuft nicht durch die Gewässerfläche. Die optionale Legende verwendet dasselbe Symbol. Im Debugmodus verlinkt die Infobox des Quellpunkts den OSM-Way beziehungsweise die OSM-Relation. Unbenannte oder mehrere konkurrierende Wasserflächen werden nur als QA-Hinweis auf der Konsole ausgegeben, nicht im SVG.
 
 ### Entstehung aus Quellflüssen
 
@@ -93,6 +93,8 @@ Eine Wasserfläche hat Vorrang vor dieser Erkennung. Trägt außerdem auch nur e
 Im River-JSON steht die Unterscheidung in `source_kind` (`point`, `waterbody` oder `confluence`). Bei einer Entstehung enthält `source_branches` die Namen, Way- und Relations-IDs, Wikidata-IDs und weitere verfügbare Attribute der Quellflüsse; das Ereignis am oberen Endpunkt hat den Typ `formation`. Referenzfall ist die Oker: Große und Kleine Oker enden gerichtet am Beginn der Oker-Relation und werden als gleichrangige Quellflüsse dargestellt.
 
 Für die Hauptlauf-Auswahl haben explizite Rollen der Wasserweg-Relation Vorrang vor Tags am einzelnen Way. Ein Relationsmitglied mit `role=side_stream`, `role=anabranch` oder `role=tributary` gehört daher auch dann nicht zum Hauptgraphen, wenn der Way selbst dieselbe Wikidata-ID wie der Hauptfluss trägt.
+
+`waterway=flowline` wird als reguläre hydrologische Verbindung berücksichtigt, insbesondere für den Verlauf durch Seen und Stauseen. `waterway=pressurised` wird nur dann in den Hauptgraphen aufgenommen, wenn der Way bereits durch die Ziel-Wikidata-ID oder die Hauptflussrelation als Teil des Zielgewässers identifiziert ist. Damit kann ein Hauptfluss durch Druckleitungen oder Druckstollen fortgesetzt werden, ohne beliebige angeschlossene Rohrleitungen als normale Zu- oder Abflüsse zu behandeln. Referenzfall ist die Oder in der Odertalsperre: Die Hauptrelations-Ways `282387085`, `1299443559`, `310689869` und `310685316` verbinden `flowline`- und `pressurised`-Abschnitte.
 
 ### Testserie rendern
 
@@ -201,7 +203,7 @@ Der Debug-Modus verändert weder Klassifikation noch Geometrie. Er ergänzt auss
 
 ### Konsolen-QA für OSM
 
-Unabhängig vom Debug-SVG prüft die Pipeline einige eindeutige Topologieauffälligkeiten und gibt sie ausschließlich als `QA-Hinweis [code]: …` auf der Konsole aus. Erkannt werden derzeit fehlende oder doppelte Way-Mitglieder der Hauptflussrelation, fehlende Nodes in Hauptlauf-Ways, mehrere unverbundene Komponenten der Hauptrelation, einzelne gegenüber dem insgesamt erkannten Hauptlauf umgekehrt gerichtete Ways sowie ein Neben-Way, der den Hauptlauf nur an einem inneren statt an einem Endnode berührt. Der letzte Fall macht die automatische Unterscheidung zwischen Zu- und Abfluss uneindeutig.
+Unabhängig vom Debug-SVG prüft die Pipeline einige eindeutige Topologieauffälligkeiten und gibt sie ausschließlich als `QA-Hinweis [code]: …` auf der Konsole aus. Erkannt werden derzeit fehlende oder doppelte Way-Mitglieder der Hauptflussrelation, fehlende Nodes in Hauptlauf-Ways, mehrere unverbundene Komponenten der Hauptrelation, einzelne gegenüber dem insgesamt erkannten Hauptlauf umgekehrt gerichtete Ways sowie ein Neben-Way, der den Hauptlauf nur an einem inneren statt an einem Endnode berührt. Der letzte Fall macht die automatische Unterscheidung zwischen Zu- und Abfluss uneindeutig. `unsupported_main_waterway_type` meldet ein als Hauptlauf identifiziertes Way, dessen `waterway=*`-Wert nicht als hydrologische Linie unterstützt wird und den Hauptpfad deshalb vorzeitig abschneiden kann.
 
 Zusätzlich meldet `named_waterway_without_wikidata` benannte, im Modell tatsächlich erkannte Gewässer ohne `wikidata=*` als mögliche Wikidata-Kandidaten. Bei Wasserweg-Relationen werden Relation und sämtliche geladenen Way-Mitglieder gemeinsam geprüft; eine ID auf einer dieser Ebenen genügt. Ist ein Relationsmitglied nicht geladen, wird vorsichtshalber kein Hinweis erzeugt. Fischpässe sind von dieser Kandidatenprüfung ausgenommen. Beispiel: `Schmidtstalbach` wird als `OSM-Relation 19145558` ausgegeben, solange weder die Relation noch eines ihrer Way-Mitglieder eine Wikidata-ID trägt.
 

@@ -484,6 +484,87 @@ def test_relation_side_stream_role_overrides_way_wikidata(tmp_path):
     assert determine_main_way_ids(dataset, "QTEST") == {100}
 
 
+def test_main_path_crosses_reservoir_flowline_and_pressurised_ways(tmp_path):
+    elements = [
+        {"type": "node", "id": node_id, "lon": 10.0, "lat": 50 + node_id / 100}
+        for node_id in range(1, 7)
+    ]
+    elements.extend(
+        [
+            {
+                "type": "way",
+                "id": 100,
+                "nodes": [2, 1],
+                "tags": {"waterway": "river", "name": "Testfluss"},
+            },
+            {
+                "type": "way",
+                "id": 101,
+                "nodes": [3, 2],
+                "tags": {"waterway": "flowline", "name": "Testfluss"},
+            },
+            {
+                "type": "way",
+                "id": 102,
+                "nodes": [4, 3],
+                "tags": {
+                    "waterway": "pressurised",
+                    "man_made": "pipeline",
+                    "name": "Testfluss",
+                },
+            },
+            {
+                "type": "way",
+                "id": 103,
+                "nodes": [5, 4],
+                "tags": {"waterway": "river", "name": "Testfluss"},
+            },
+            {
+                "type": "way",
+                "id": 104,
+                "nodes": [6, 5],
+                "tags": {"waterway": "unbekannter_typ", "name": "Testfluss"},
+            },
+            {
+                "type": "relation",
+                "id": 900,
+                "tags": {
+                    "type": "waterway",
+                    "waterway": "river",
+                    "wikidata": "QTEST",
+                    "name": "Testfluss",
+                },
+                "members": [
+                    {"type": "way", "ref": way_id, "role": "main_stream"}
+                    for way_id in range(100, 105)
+                ],
+            },
+        ]
+    )
+    fixture = tmp_path / "reservoir-main-connectors.json"
+    fixture.write_text(json.dumps({"elements": elements}), encoding="utf-8")
+
+    dataset = load_dataset_file(fixture)
+    result = build_graph(dataset, "QTEST")
+    model = build_river_model(dataset, result, "QTEST")
+
+    assert model.source_node_id == 5
+    assert {101, 102}.issubset(result.main_way_ids)
+    assert all(
+        any(way_id in result.graph[a][b]["way_ids"] for a, b in result.main_edge_keys)
+        for way_id in (101, 102)
+    )
+    findings = collect_osm_qa_findings(dataset, result, model)
+    unsupported = [
+        finding
+        for finding in findings
+        if finding.code == "unsupported_main_waterway_type"
+    ]
+    assert len(unsupported) == 1
+    assert "OSM-Way 104" in unsupported[0].message
+    assert "waterway=unbekannter_typ" in unsupported[0].message
+
+
 def test_closed_water_area_at_source_is_rendered_as_source_waterbody(tmp_path):
     data = json.loads(FIXTURE.read_text(encoding="utf-8"))
     data["elements"].extend(
@@ -538,6 +619,14 @@ def test_closed_water_area_at_source_is_rendered_as_source_waterbody(tmp_path):
     assert "Testteich" in svg
     assert "Quellgewässer (Stausee)" in svg
     assert 'href="https://www.openstreetmap.org/way/500"' in svg
+    assert '<path id="source-waterbody-shape"' in svg
+    assert 'd="M 460 109.00 A 90 16 0 0 0 640 109.00"' in svg
+    assert '<rect id="source-waterbody-shape"' not in svg
+    assert 'id="main-stem" class="river main-stem" x1="550" y1="125.00"' in svg
+    assert (
+        'class="source-waterbody-shape receiver-area" '
+        'd="M 60 626 A 27.5 7 0 0 0 115 626"' in svg
+    )
     assert svg.index('id="source-waterbody-way-500"') < svg.index('id="main-stem"')
     assert svg.index('id="main-stem"') < svg.index('id="event-symbol-node-3"')
 

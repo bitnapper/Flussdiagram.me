@@ -3,6 +3,8 @@ from dataclasses import dataclass
 
 import networkx as nx
 
+from .graph import is_flowing_waterway
+
 
 @dataclass(frozen=True)
 class QaFinding:
@@ -173,6 +175,16 @@ def collect_osm_qa_findings(dataset, result, model):
         way = dataset.ways.get(way_id)
         if way is None:
             continue
+        if not is_flowing_waterway(way.tags, is_main=True):
+            waterway_type = way.tags.get("waterway", "<fehlt>")
+            findings.append(
+                QaFinding(
+                    "unsupported_main_waterway_type",
+                    f"OSM-Way {way_id} ist als Hauptlauf identifiziert, wird mit "
+                    f"waterway={waterway_type} aber nicht als hydrologische Linie "
+                    "unterstützt; der Hauptlauf kann dadurch vorzeitig enden",
+                )
+            )
         missing_nodes = sorted(set(way.node_ids) - set(dataset.nodes))
         if missing_nodes:
             findings.append(
