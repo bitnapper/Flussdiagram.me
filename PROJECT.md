@@ -10,7 +10,7 @@ Dieses Dokument ist die Übergabe für neue Arbeitskontexte. Es hält **beschlos
 4. Nur ausdrücklich beauftragte Änderungen umsetzen. Keine beiläufigen Refactorings oder „Verbesserungen“.
 5. Nach Änderungen die tatsächlich geänderten Stellen prüfen und klar sagen, was getestet wurde und was nicht.
 
-Aktueller Entwicklungszweig: `codex/svg-title-and-osm-qa`, Pull Request [#20](https://github.com/bitnapper/osm-river-fahrplan/pull/20). Ausgangsbasis ist der in `main` gemergte PR #19. PR #20 ergänzt SVG-Dokumenttitel und konservative OSM-Topologieprüfungen mit reinen Konsolenhinweisen. Vor einer Fortsetzung immer den tatsächlichen Stand dieses Pull Requests beziehungsweise des daraus gemergten `main` abrufen.
+Aktueller Entwicklungszweig: `codex/source-waterbody-and-main-connectors`, Pull Request [#21](https://github.com/bitnapper/osm-river-fahrplan/pull/21). Ausgangsbasis ist der in `main` gemergte PR #20. PR #21 führt Hauptläufe über `flowline` und zielgewässergebundene `pressurised`-Ways fort, ergänzt dafür einen neuen Konsolen-QA-Hinweis und setzt den Hauptlauf am unteren Rand eines nach oben offenen Quellgewässers an. Vor einer Fortsetzung immer den tatsächlichen Stand dieses Pull Requests beziehungsweise des daraus gemergten `main` abrufen.
 
 ---
 
@@ -256,7 +256,7 @@ Die frühere generische Beschriftung **„Verzweigung“** aufgrund von Graphgra
 
 Fischpässe (`waterway=fish_pass`) bleiben als durchströmte Wege Bestandteil des neutralen River-Modells, sind im SVG aber unabhängig von ihrem Namen standardmäßig ausgeblendet. `--show-fish-passes` aktiviert sie mit `.branch-fish-pass`, `.branch-object-fish-pass` und einem kleinen Vektorfisch. Auch punktförmige Fischpass-Ereignisse werden erst mit dieser Option sichtbar. `--show-unnamed-tributaries` hat darauf keinen Einfluss.
 
-Der Graph verwendet eine Positivliste tatsächlicher Fließgewässer. Dadurch werden `waterway=dam`, `waterway=weir` und `waterway=rapids` nicht mehr als Zu- oder Abflüsse interpretiert. Damm- und Wehr-Ways werden stattdessen anhand gemeinsamer Nodes auf den Hauptpfad projiziert und zu genau einem Ereignis reduziert. Mehrere Treffer ergeben zunächst den Mittelpunkt des betroffenen Kilometerintervalls. Teilt ein Damm jedoch einen Treffernode mit dem unteren Rand eines durchflossenen Gewässers, wird er exakt auf diese Abschnittsgrenze gesetzt. River-JSON und Debug-Infobox bewahren Objekttyp, OSM-ID, Match-Methode, Treffernodes, Kilometerintervall und die Identität des begrenzten Gewässers. Referenzfälle sind die Vorstaumauer der Oker, Way `26199693`, sowie die abschließende Okertalsperre, Way `24866840`, am unteren Rand des Okerstausees, Way `4933680`.
+Der Graph verwendet eine Positivliste tatsächlicher Fließgewässer. `waterway=flowline` zählt als reguläre hydrologische Verbindung, insbesondere durch Seen und Stauseen. `waterway=pressurised` wird dagegen nur aufgenommen, wenn der Way bereits über die Ziel-Wikidata-ID oder die Hauptflussrelation als Teil des Zielgewässers bestimmt ist; beliebige angeschlossene Druckleitungen werden damit nicht zu normalen Nebenästen. Referenzfall ist die Oder in der Odertalsperre: Die Hauptrelations-Ways `282387085`, `1299443559`, `310689869` und `310685316` bilden eine durchgängige Folge aus `flowline` und `pressurised`. Dadurch werden `waterway=dam`, `waterway=weir` und `waterway=rapids` weiterhin nicht als Zu- oder Abflüsse interpretiert. Damm- und Wehr-Ways werden stattdessen anhand gemeinsamer Nodes auf den Hauptpfad projiziert und zu genau einem Ereignis reduziert. Mehrere Treffer ergeben zunächst den Mittelpunkt des betroffenen Kilometerintervalls. Teilt ein Damm jedoch einen Treffernode mit dem unteren Rand eines durchflossenen Gewässers, wird er exakt auf diese Abschnittsgrenze gesetzt. River-JSON und Debug-Infobox bewahren Objekttyp, OSM-ID, Match-Methode, Treffernodes, Kilometerintervall und die Identität des begrenzten Gewässers. Referenzfälle sind die Vorstaumauer der Oker, Way `26199693`, sowie die abschließende Okertalsperre, Way `24866840`, am unteren Rand des Okerstausees, Way `4933680`.
 
 ### Durchflossene Abschnitte
 
@@ -351,7 +351,7 @@ Das neutrale Modell enthält derzeit im Wesentlichen:
 
 ### Konsolen-QA
 
-`qa.collect_osm_qa_findings()` erzeugt ausschließlich Konsolenhinweise für hochgradig belastbare Topologieauffälligkeiten: mehrere Relationen mit der Wikidata-ID des Hauptflusses, fehlende oder doppelte Way-Mitglieder der Hauptrelation, fehlende Nodes in Hauptlauf-Ways, mehrere unverbundene Hauptlaufkomponenten sowie einzelne umgekehrt oder innerhalb desselben Ways gemischt gerichtete Segmente des erkannten Hauptpfads. Zusätzlich meldet die Pipeline `junction_in_way_interior`, wenn ein Neben-Way den Hauptlauf nur an einem inneren Way-Node berührt und die Klassifikation als Zu- oder Abfluss deshalb auf einer Heuristik beruht. Die Meldungen verändern weder Modell noch SVG und werden mit `--quiet` unterdrückt.
+`qa.collect_osm_qa_findings()` erzeugt ausschließlich Konsolenhinweise für hochgradig belastbare Topologieauffälligkeiten: mehrere Relationen mit der Wikidata-ID des Hauptflusses, fehlende oder doppelte Way-Mitglieder der Hauptrelation, fehlende Nodes in Hauptlauf-Ways, mehrere unverbundene Hauptlaufkomponenten sowie einzelne umgekehrt oder innerhalb desselben Ways gemischt gerichtete Segmente des erkannten Hauptpfads. `unsupported_main_waterway_type` weist auf ein als Hauptlauf identifiziertes Way hin, dessen `waterway=*`-Wert nicht als hydrologische Linie unterstützt wird und das den Hauptpfad daher vorzeitig abschneiden kann. Zusätzlich meldet die Pipeline `junction_in_way_interior`, wenn ein Neben-Way den Hauptlauf nur an einem inneren Way-Node berührt und die Klassifikation als Zu- oder Abfluss deshalb auf einer Heuristik beruht. Die Meldungen verändern weder Modell noch SVG und werden mit `--quiet` unterdrückt.
 
 `named_waterway_without_wikidata` ist bewusst kein Fehlerurteil, sondern eine Kandidatenliste für Wikidata-Arbeit. Geprüft werden benannte Gewässer, die als Zu- oder Abfluss, Seitenkanal, Quellfluss, durchflossenes Gewässer oder Quell-/Mündungsgewässer in das Modell gelangt sind. Für eine Wasserweg-Relation zählen ihre eigenen Tags und die Tags aller geladenen Way-Mitglieder gemeinsam; sobald irgendwo `wikidata=*` vorhanden ist, entfällt der Hinweis. Unvollständig geladene Relationen und Fischpässe werden nicht gemeldet. Reale Referenz ist der Schmidtstalbach, OSM-Relation `19145558`.
 
@@ -454,7 +454,7 @@ Die Kollisionsvermeidung für einzeilige Ereignis- und Astlabels arbeitet getren
 
 Neben dem Mündungsgewässer kann das Modell unter `source_waterbody` nun eine Wasserfläche am Quellknoten führen. Die Erkennung ist rein topologisch: Der oberste Node des Hauptpfads muss unmittelbar zu einem geschlossenen Way oder einer Multipolygon-Relation mit `natural=water` beziehungsweise `water=*` gehören. Flussflächen mit `water=river` und dem älteren `waterway=riverbank`, lineare Wasserwege sowie Dämme sind absichtlich ausgeschlossen, damit weder das Flussbett des Hauptlaufs noch ein vermeintlicher Quellfluss als Quellgewässer erscheint. Bei Multipolygonen wird die Relation als Identität verwendet und ihr Mitglieds-Way nicht zusätzlich als Kandidat gezählt.
 
-Das SVG zeichnet die Wasserfläche in der hinteren Gewässerebene, den Hauptlauf darüber und zuletzt den exakten Quellmarker. Die Quellpunkt-Infobox verlinkt das OSM-Objekt. Mehrdeutige oder unbenannte Kandidaten erzeugen ausschließlich Konsolen-QA-Hinweise. Der Rehberger Graben ist der reale Referenzfall: Sein Quellnode `6419404663` liegt auf dem Oderteich-Way `896062955`.
+Das SVG zeichnet das Quellgewässer in der hinteren Gewässerebene als nach oben offene untere Ovalhälfte. Ihr tiefster Punkt liegt exakt am Quellnode; der Hauptlauf beginnt dort und reicht nicht in die Gewässerfläche hinein. Die optionale Legende verwendet dieselbe U-förmige Kontur. Der Quellmarker liegt zuletzt über beiden Ebenen, und seine Infobox verlinkt das OSM-Objekt. Mehrdeutige oder unbenannte Kandidaten erzeugen ausschließlich Konsolen-QA-Hinweise. Der Rehberger Graben ist der reale Referenzfall: Sein Quellnode `6419404663` liegt auf dem Oderteich-Way `896062955`.
 
 ### Entstehung aus gleichrangigen Quellflüssen
 
@@ -484,7 +484,7 @@ die zugehörige OSM-Wasserweg-Relation `534574` trägt dieselbe Wikidata-ID.
 
 ### Teststand des aktuellen Entwicklungszweigs
 
-- `uv run pytest -q`: 48 Tests bestanden;
+- `.venv/bin/pytest -q`: 49 Tests bestanden;
 - neue Fixture `tests/fixtures/multiway_side_stream.json`: drei Ways plus eigene Wasserweg-Relation werden als ein Seitenarm erkannt;
 - Richtungsregression: zwei nur ungerichtet verbundene Zuflüsse bilden kein Seitennetz;
 - Mehrportregression: eine Ausleitung und zwei Wiedereinleitungen werden zu einem Netz mit drei `connections` gruppiert;
@@ -496,7 +496,7 @@ die zugehörige OSM-Wasserweg-Relation `534574` trägt dieselbe Wikidata-ID.
 - SVG-Regressionen prüfen die Ebenenreihenfolge, beide Layout-Presets, halbierte Astlängen, den durchgängigen Kurzpfad sowie Port-/Spine-Chevrons;
 - Skalierungsregressionen prüfen `uniform` als Standard, gleiche Abstände für ungleich verteilte Kilometerwerte, den weiterhin verfügbaren Modus `proportional`, die CLI-Auswahl und die Ablehnung unbekannter Werte;
 - Relationsnamen-Regressionsfälle prüfen den Fallback für namenlose Zu- und Abfluss-Ways, den Vorrang eines vorhandenen Way-Namens, Relation-ID, Namensherkunft, Konsolen-QA-Hinweise und deren Abwesenheit im SVG;
-- Quellgewässer-Regressionsfälle prüfen geschlossene Wasserflächen, Multipolygon-Relationen, den Ausschluss linearer Gewässer und flächenhafter Flussbetten sowie die Ebenenreihenfolge und Debugverlinkung;
+- Quellgewässer-Regressionsfälle prüfen geschlossene Wasserflächen, Multipolygon-Relationen, den Ausschluss linearer Gewässer und flächenhafter Flussbetten, die nach oben offene untere Ovalhälfte mit Hauptlaufanschluss am unteren Rand, das passende Legendensymbol sowie Ebenenreihenfolge und Debugverlinkung;
 - Quellfluss-Regressionsfälle prüfen die Erkennung zweier benannter, gerichteter Quellflüsse, Relations- und Wikidata-Identitäten, SVG-Ebenen und Chevrons sowie die Sperre durch eine Hauptfluss-Fortsetzung;
 - Hauptlauf-Regressionsfall: Eine explizite Relationsrolle `side_stream`, `anabranch` oder `tributary` überstimmt eine identische Wikidata-Kennung am Way; solche Ways werden nicht mehr irrtümlich in den Hauptgraphen aufgenommen;
 - Linienmerkmal-Regressionsfälle prüfen, dass Damm- und Wehr-Ways nicht in den hydrologischen Graph gelangen, als einzelnes Ereignis auf den Hauptlauf projiziert werden und ihre Match-Metadaten in JSON und Debug-SVG erhalten bleiben;
@@ -505,7 +505,8 @@ die zugehörige OSM-Wasserweg-Relation `534574` trägt dieselbe Wikidata-ID.
 - Grenzfall-Regressions- und Realtest: Ein Abschlussdamm mit einem gemeinsamen unteren Abschnittsnode teilt exakt den Anker des Gewässerrandes. Bei der Okertalsperre, Way `24866840`, und dem Okerstausee, Way `4933680`, beträgt er in beiden Modellen `116.99866355825593 km`;
 - Fischpass-Regressionsfall: benannte und unbenannte Fischpässe bleiben standardmäßig unsichtbar, werden nur mit `--show-fish-passes` gerendert und tragen dann eine eigene Linienklasse und ein Vektorsymbol;
 - JSON-/CLI-Regressionsfälle prüfen eindeutige OSM- und River-Optionsnamen, die rückwärtskompatiblen Aliase sowie das erneute Debug-Rendering aus einem gespeicherten River-Modell ohne OSM-Auswertung;
-- OSM-QA-Regressionsfälle prüfen fehlende und doppelte Relationsmitglieder, fehlende Hauptlauf-Nodes, unverbundene Hauptlaufkomponenten und einen gegenüber dem übrigen Lauf umgekehrt gerichteten Way; die realen Oker-Hauptdaten erzeugen keinen dieser Hinweise;
+- OSM-QA-Regressionsfälle prüfen fehlende und doppelte Relationsmitglieder, fehlende Hauptlauf-Nodes, unverbundene Hauptlaufkomponenten, einen gegenüber dem übrigen Lauf umgekehrt gerichteten Way sowie unbekannte Hauptlauf-Wasserwegtypen; die realen Oker-Hauptdaten erzeugen keinen dieser Hinweise;
+- Odertalsperren-Regressions- und Realtest: `flowline`- und zielgewässergebundene `pressurised`-Ways bleiben Teil des Hauptgraphen. Im bereitgestellten Oder-Datensatz endet der Hauptpfad nicht mehr am Node `3680923304`, sondern läuft über vier solche Ways bis zum vorhandenen oberen Ende `440433842` weiter;
 - SVG-Dokumenttitel-Regressionsfall: Der Gewässername steht als Wurzel-`<title>` im erzeugten SVG;
 - CSS-/Debug-Regressionsfälle prüfen die mitinstallierte Standardvorlage, eine benutzerdefinierte eingebettete Vorlage, eine korrekt maskierte externe Stylesheet-Referenz, den Ausschluss widersprüchlicher CSS-Optionen, belegungsabhängige Labelseiten und die reine SVG-Infoboxstruktur;
 - die zweistufige Abfrage und der daraus erzeugte Oder-Datensatz wurden bereits anhand der bereitgestellten aktuellen Query-Caches, Rohdaten und SVG-Ausgabe geprüft; ein weiterer Lauf ist kein ausstehender Abnahmepunkt.
@@ -586,7 +587,7 @@ Es existieren lokale pytest-Tests mit synthetischen Fixtures.
 Wichtig für zukünftige Aussagen:
 
 - Im Repository ist derzeit keine GitHub-Actions-CI eingerichtet.
-- Für den aktuellen lokalen Stand liefen `uv run pytest -q` mit 47 bestandenen Tests.
+- Für den aktuellen lokalen Stand liefen `.venv/bin/pytest -q` mit 49 bestandenen Tests.
 - Die SVG-Ausgabe wurde mit synthetischen Fixtures und den bereitgestellten Oder-Daten in Inkscape geprüft.
 - Geprüft wurden insbesondere Chevron-Richtungen, gerichtete Mehrport-Seitennetze, Sieber als Gegenbeispiel, Mühlengraben, Ebenenreihenfolge, kompakte und breite Layout-Presets, gleichmäßige und proportionale Vertikalskalierung, kurze abgerundete Seitenarme, Relationsnamen für normale Zu-/Abflüsse, Quellgewässer, die Oker-Entstehung aus Großer und Kleiner Oker, projizierte Damm-Ways, durchflossene und verschachtelte Abschnitte, Fischpassfilterung, River-JSON-Wiedereinlesen, OSM-QA, SVG-Dokumenttitel, CSS-Vorlagen, Label-Seitenwahl und Debug-Infoboxen.
 - Ältere Angaben wie `5 passed` oder `11 Tests` beziehen sich auf überholte Zwischenstände und dürfen nicht als aktueller Status wiederholt werden.
