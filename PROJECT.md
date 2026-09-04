@@ -260,9 +260,9 @@ Der Graph verwendet eine Positivliste tatsächlicher Fließgewässer. `waterway=
 
 ### Durchflossene Abschnitte
 
-Geschlossene Wasser-Ways und Wasser-Multipolygone werden bei mindestens zwei gemeinsamen Hauptpfad-Nodes als `RiverPassage` mit Eintritts- und Austrittskilometer modelliert. Dasselbe gilt für lineare `waterway=rapids`-Ways. Flussbetten mit `water=river` oder `waterway=riverbank` sind ausgeschlossen. Multipolygon-Relationen unterdrücken doppelte Darstellungen ihrer Mitglieds-Ways. Das SVG zeichnet diese Abschnitte als abgerundete Flächen in einer eigenen Ebene hinter Ästen und Hauptlauf; vollständig enthaltene Abschnitte werden schmaler verschachtelt. Referenzfall ist der Okerstausee, Way `4933680`, mit der Vorstaumauer als darüberliegendem Ereignis.
+Geschlossene Wasser-Ways und Wasser-Multipolygone werden bei mindestens zwei gemeinsamen Hauptpfad-Nodes oder mindestens zwei innerhalb ihrer vollständig geladenen Fläche liegenden Hauptpfad-Nodes als `RiverPassage` mit Eintritts- und Austrittskilometer modelliert. Innere Multipolygonringe werden von der Flächenprüfung ausgenommen. Dasselbe Modell gilt für lineare `waterway=rapids`-Ways, die weiterhin gemeinsame Nodes benötigen. Flussbetten mit `water=river` oder `waterway=riverbank` sind ausgeschlossen. Multipolygon-Relationen unterdrücken doppelte Darstellungen ihrer Mitglieds-Ways. Das SVG zeichnet diese Abschnitte als abgerundete Flächen in einer eigenen Ebene hinter Ästen und Hauptlauf; vollständig enthaltene Abschnitte werden schmaler verschachtelt. Referenzfälle sind der Okerstausee, Way `4933680`, sowie Ausgleichsbecken Odertalsperre, Odertalsperre und Oderteich.
 
-Die Zuordnung ist vorerst rein topologisch und verlangt gemeinsame OSM-Nodes. Eine spätere geometrische Projektion ist für korrekt kreuzende oder überlagernde Objekte ohne gemeinsamen Node nötig, darf aber keine hydrologischen Graphkanten erzeugen.
+Ein Damm-Way ohne gemeinsamen Hauptlauf-Node kann über gemeinsame Nodes mit dem Rand einer erkannten Passage zugeordnet werden. Der Vergleich seiner Entfernung zum unteren und oberen Passageanker bestimmt die nähere Grenze; dort wird er als einzelnes Ereignis positioniert. River-JSON und Debug-Infobox kennzeichnen diese Zuordnung als `waterbody_boundary` und bewahren die Identität der begrenzten Wasserfläche. Eine weitergehende geometrische Projektion für andere korrekt kreuzende oder überlagernde Objekte ohne gemeinsamen Node bleibt Zukunftsarbeit und darf keine hydrologischen Graphkanten erzeugen.
 
 ### Labels
 
@@ -385,7 +385,7 @@ features.overpass
 crossings.overpass
 ```
 
-`connected_waterways.overpass` holt derzeit neben verbundenen `waterway`-Ways auch berührende Wasserflächen, `water=*`, `natural=water`, `natural=coastline` und zugehörige Wasserrelationen, damit ein Mündungsgewässer als Fluss oder Fläche erkannt werden kann. `features.overpass` lädt zusätzlich Ways für Dämme, Wehre, Stromschnellen und Wasserflächen an Hauptlauf-Nodes sowie deren Wasser-Multipolygone und vollständige Mitgliedsgeometrie.
+`connected_waterways.overpass` holt derzeit neben verbundenen `waterway`-Ways auch berührende Wasserflächen, `water=*`, `natural=water`, `natural=coastline` und zugehörige Wasserrelationen, damit ein Mündungsgewässer als Fluss oder Fläche erkannt werden kann. `features.overpass` lädt zusätzlich Ways für Dämme, Wehre, Stromschnellen und Wasserflächen an Hauptlauf-Nodes sowie deren Wasser-Multipolygone und vollständige Mitgliedsgeometrie. Über `is_in` werden außerdem Wasserflächen ermittelt, die Hauptlauf-Nodes räumlich enthalten, ohne Rand-Nodes mit dem Hauptlauf zu teilen; anschließend werden Damm- und Wehr-Ways an deren geladenen Grenzen ergänzt.
 
 Für mehrteilige lineare Gewässer werden zunächst zwei begrenzte Way-Nachbarschaftsstufen ab den direkt am Hauptlauf liegenden Waterways geladen. `connected_waterways.overpass` gibt berührende Wasserweg-Relationen nur als Relationskörper mit Tags und Mitglieds-IDs aus; es expandiert nicht mehr sämtliche Relationen vollständig.
 
@@ -484,7 +484,7 @@ die zugehörige OSM-Wasserweg-Relation `534574` trägt dieselbe Wikidata-ID.
 
 ### Teststand des aktuellen Entwicklungszweigs
 
-- `.venv/bin/pytest -q`: 49 Tests bestanden;
+- `.venv/bin/pytest -q`: 51 Tests bestanden;
 - neue Fixture `tests/fixtures/multiway_side_stream.json`: drei Ways plus eigene Wasserweg-Relation werden als ein Seitenarm erkannt;
 - Richtungsregression: zwei nur ungerichtet verbundene Zuflüsse bilden kein Seitennetz;
 - Mehrportregression: eine Ausleitung und zwei Wiedereinleitungen werden zu einem Netz mit drei `connections` gruppiert;
@@ -500,13 +500,15 @@ die zugehörige OSM-Wasserweg-Relation `534574` trägt dieselbe Wikidata-ID.
 - Quellfluss-Regressionsfälle prüfen die Erkennung zweier benannter, gerichteter Quellflüsse, Relations- und Wikidata-Identitäten, SVG-Ebenen und Chevrons sowie die Sperre durch eine Hauptfluss-Fortsetzung;
 - Hauptlauf-Regressionsfall: Eine explizite Relationsrolle `side_stream`, `anabranch` oder `tributary` überstimmt eine identische Wikidata-Kennung am Way; solche Ways werden nicht mehr irrtümlich in den Hauptgraphen aufgenommen;
 - Linienmerkmal-Regressionsfälle prüfen, dass Damm- und Wehr-Ways nicht in den hydrologischen Graph gelangen, als einzelnes Ereignis auf den Hauptlauf projiziert werden und ihre Match-Metadaten in JSON und Debug-SVG erhalten bleiben;
-- Passage-Regressionsfälle prüfen Wasserflächen, lineare Stromschnellen, verschachtelte Breiten, die Ebenenreihenfolge hinter dem Hauptlauf und den Ausschluss aus dem hydrologischen Graph;
+- Passage-Regressionsfälle prüfen Wasserflächen mit gemeinsamen oder enthaltenen Hauptpfad-Nodes, innere Multipolygonringe, lineare Stromschnellen, verschachtelte Breiten, die Ebenenreihenfolge hinter dem Hauptlauf und den Ausschluss aus dem hydrologischen Graph;
 - Reale Oker-Daten wurden gegen Way `26199693` (Vorstaumauer) und Way `4933680` (Okerstausee) geprüft: Der Damm liegt als Ereignis innerhalb des durchflossenen Abschnitts, ohne als Nebenfluss aufzutreten;
 - Grenzfall-Regressions- und Realtest: Ein Abschlussdamm mit einem gemeinsamen unteren Abschnittsnode teilt exakt den Anker des Gewässerrandes. Bei der Okertalsperre, Way `24866840`, und dem Okerstausee, Way `4933680`, beträgt er in beiden Modellen `116.99866355825593 km`;
 - Fischpass-Regressionsfall: benannte und unbenannte Fischpässe bleiben standardmäßig unsichtbar, werden nur mit `--show-fish-passes` gerendert und tragen dann eine eigene Linienklasse und ein Vektorsymbol;
 - JSON-/CLI-Regressionsfälle prüfen eindeutige OSM- und River-Optionsnamen, die rückwärtskompatiblen Aliase sowie das erneute Debug-Rendering aus einem gespeicherten River-Modell ohne OSM-Auswertung;
 - OSM-QA-Regressionsfälle prüfen fehlende und doppelte Relationsmitglieder, fehlende Hauptlauf-Nodes, unverbundene Hauptlaufkomponenten, einen gegenüber dem übrigen Lauf umgekehrt gerichteten Way sowie unbekannte Hauptlauf-Wasserwegtypen; die realen Oker-Hauptdaten erzeugen keinen dieser Hinweise;
 - Odertalsperren-Regressions- und Realtest: `flowline`- und zielgewässergebundene `pressurised`-Ways bleiben Teil des Hauptgraphen. Im bereitgestellten Oder-Datensatz endet der Hauptpfad nicht mehr am Node `3680923304`, sondern läuft über vier solche Ways bis zum vorhandenen oberen Ende `440433842` weiter;
+- Söse-Regressions- und Realtest: Der Wechsel am Node `11460875414` vom `flowline`-Relations-Way `265083800` in den unterirdischen `river`-Pipeline-Way `42802326` bleibt durchgängiger Hauptlauf. Mit aktuellen OSM-Daten endet das Modell erst am Quellnode `1069202473` und erkennt Sösestausee sowie Sösetal-Vorsperre als durchflossene Abschnitte;
+- Wasserflächen-/Damm-Realtest mit der aktuellen ergänzenden `is_in`-Abfrage: Ausgleichsbecken Odertalsperre (`15517021`), Odertalsperre (`15517024`) und Oderteich (`896062955`) werden als Passagen erkannt. Die Dämme `1034559980`, `1034559981` und `832480450` liegen über gemeinsame Gewässerrand-Nodes exakt an der jeweils näheren Passagegrenze;
 - SVG-Dokumenttitel-Regressionsfall: Der Gewässername steht als Wurzel-`<title>` im erzeugten SVG;
 - CSS-/Debug-Regressionsfälle prüfen die mitinstallierte Standardvorlage, eine benutzerdefinierte eingebettete Vorlage, eine korrekt maskierte externe Stylesheet-Referenz, den Ausschluss widersprüchlicher CSS-Optionen, belegungsabhängige Labelseiten und die reine SVG-Infoboxstruktur;
 - die zweistufige Abfrage und der daraus erzeugte Oder-Datensatz wurden bereits anhand der bereitgestellten aktuellen Query-Caches, Rohdaten und SVG-Ausgabe geprüft; ein weiterer Lauf ist kein ausstehender Abnahmepunkt.
@@ -587,7 +589,7 @@ Es existieren lokale pytest-Tests mit synthetischen Fixtures.
 Wichtig für zukünftige Aussagen:
 
 - Im Repository ist derzeit keine GitHub-Actions-CI eingerichtet.
-- Für den aktuellen lokalen Stand liefen `.venv/bin/pytest -q` mit 49 bestandenen Tests.
+- Für den aktuellen lokalen Stand liefen `.venv/bin/pytest -q` mit 51 bestandenen Tests.
 - Die SVG-Ausgabe wurde mit synthetischen Fixtures und den bereitgestellten Oder-Daten in Inkscape geprüft.
 - Geprüft wurden insbesondere Chevron-Richtungen, gerichtete Mehrport-Seitennetze, Sieber als Gegenbeispiel, Mühlengraben, Ebenenreihenfolge, kompakte und breite Layout-Presets, gleichmäßige und proportionale Vertikalskalierung, kurze abgerundete Seitenarme, Relationsnamen für normale Zu-/Abflüsse, Quellgewässer, die Oker-Entstehung aus Großer und Kleiner Oker, projizierte Damm-Ways, durchflossene und verschachtelte Abschnitte, Fischpassfilterung, River-JSON-Wiedereinlesen, OSM-QA, SVG-Dokumenttitel, CSS-Vorlagen, Label-Seitenwahl und Debug-Infoboxen.
 - Ältere Angaben wie `5 passed` oder `11 Tests` beziehen sich auf überholte Zwischenstände und dürfen nicht als aktueller Status wiederholt werden.
