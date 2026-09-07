@@ -10,7 +10,7 @@ Dieses Dokument ist die Übergabe für neue Arbeitskontexte. Es hält **beschlos
 4. Nur ausdrücklich beauftragte Änderungen umsetzen. Keine beiläufigen Refactorings oder „Verbesserungen“.
 5. Nach Änderungen die tatsächlich geänderten Stellen prüfen und klar sagen, was getestet wurde und was nicht.
 
-Aktueller Entwicklungszweig: `codex/reservoir-boundaries-and-soese-regression`, Pull Request [#22](https://github.com/bitnapper/osm-river-fahrplan/pull/22). Ausgangsbasis ist der in `main` gemergte PR #21. PR #22 lädt auch Wasserflächen, die Hauptlauf-Nodes geometrisch enthalten, ordnet Dämme über gemeinsame Gewässerrand-Nodes der richtigen Passagegrenze zu und sichert den durchgängigen Söse-Verlauf am Node `11460875414` als Regression ab. Vor einer Fortsetzung immer den tatsächlichen Stand dieses Pull Requests beziehungsweise des daraus gemergten `main` abrufen.
+Aktueller Entwicklungszweig: `codex/global-label-layout`, Pull Request [#28](https://github.com/bitnapper/osm-river-fahrplan/pull/28). Ausgangsbasis ist der in `main` gemergte PR #22. PR #28 verteilt Ast-, Passage- und Ereignislabels in einem gemeinsamen Layout-Durchlauf, erlaubt Passage- und Punktereignislabels die Wahl der weniger belasteten Seite und lässt alle hydrologischen Anker unverändert. Vor einer Fortsetzung immer den tatsächlichen Stand dieses Pull Requests beziehungsweise des daraus gemergten `main` abrufen.
 
 ---
 
@@ -270,8 +270,8 @@ Ein Damm-Way ohne gemeinsamen Hauptlauf-Node kann über gemeinsame Nodes mit dem
 - normales Schriftgewicht;
 - Text darf keinen `stroke` von Symbolklassen erben;
 - Objektgruppen und eigentliche Symbolklassen müssen deshalb getrennt bleiben.
-- Ereignis- und Astlabels werden je Darstellungsseite gemeinsam sortiert und auf mindestens 18 SVG-Einheiten Abstand verteilt;
-- Astseiten stammen weiterhin aus der lokalen Gewässergeometrie; Ereignislabels wählen anhand bereits vorhandener Labels die lokal weniger belastete Seite statt einer starren Abwechslung;
+- Ast-, Passage- und Ereignislabels werden vor dem Rendern gemeinsam gesammelt, je Darstellungsseite sortiert und auf mindestens 18 SVG-Einheiten Abstand verteilt;
+- Astseiten stammen weiterhin aus der lokalen Gewässergeometrie; Passage- und Ereignislabels wählen anhand aller bereits belegten Labelpositionen die lokal weniger belastete Seite;
 - das Ereignissymbol beziehungsweise der Anschluss bleibt am metrisch korrekten `y(km)`;
 - verschobene Labels erhalten eine Führungslinie mit `.label-leader`;
 - Ereignissymbole selbst werden nicht verschoben und können bei fast identischen Kilometern weiterhin überlappen;
@@ -448,7 +448,7 @@ Hierfür ist später geometrische Schnitt-/Projektionslogik nötig, ohne daraus 
 
 ### Label-Kollisionen
 
-Die Kollisionsvermeidung für einzeilige Ereignis- und Astlabels arbeitet getrennt für die linke und rechte Seite, hält mindestens 18 SVG-Einheiten Abstand und zeichnet bei Verschiebungen Führungslinien. Ereignislabels werden zunächst anhand des lokalen Belegungsdrucks auf die weniger belastete Seite gesetzt. Sie berücksichtigt noch keine gemessenen Textrechtecke oder überlappende Ereignissymbole. Lange Debug-Texte beeinflussen das Layout nicht mehr, da sie nur in anklickbaren Infoboxen erscheinen.
+Die Kollisionsvermeidung sammelt einzeilige Ast-, Passage- und Ereignislabels in einem globalen Durchlauf. Astlabels behalten ihre aus der Gewässergeometrie abgeleitete Seite; Passage- und Ereignislabels wählen die lokal weniger belastete Seite. Anschließend werden alle Labels getrennt für links und rechts gemeinsam verteilt, halten mindestens 18 SVG-Einheiten Abstand und erhalten bei Verschiebungen Führungslinien. Die Logik berücksichtigt noch keine gemessenen Textbreiten oder überlappende Ereignissymbole. Lange Debug-Texte beeinflussen das Layout nicht, da sie nur in anklickbaren Infoboxen erscheinen.
 
 ### Quellgewässer am oberen Ende
 
@@ -484,12 +484,13 @@ die zugehörige OSM-Wasserweg-Relation `534574` trägt dieselbe Wikidata-ID.
 
 ### Teststand des aktuellen Entwicklungszweigs
 
-- `.venv/bin/pytest -q`: 51 Tests bestanden;
+- `.venv/bin/pytest -q`: 52 Tests bestanden;
 - neue Fixture `tests/fixtures/multiway_side_stream.json`: drei Ways plus eigene Wasserweg-Relation werden als ein Seitenarm erkannt;
 - Richtungsregression: zwei nur ungerichtet verbundene Zuflüsse bilden kein Seitennetz;
 - Mehrportregression: eine Ausleitung und zwei Wiedereinleitungen werden zu einem Netz mit drei `connections` gruppiert;
 - synthetisches SVG für sehr kurze Seitenarme visuell mit Inkscape geprüft;
 - synthetisches SVG mit zwölf eng benachbarten Ereignissen visuell geprüft: Labels werden verteilt, Anker bleiben unverändert;
+- globaler Label-Regressionsfall und Inkscape-Sichtprüfung: Ein Zufluss, eine Passage und ein Wehr auf praktisch gleicher Höhe werden seitenübergreifend verteilt; Labels derselben Seite halten 18 SVG-Einheiten Abstand, während ihre Anker unverändert bleiben;
 - bereitgestellte Oder-Caches analysiert: falscher Sieber-Seitenarm beseitigt, gerichtete Mühlengraben-Netze mit einem oder mehreren Rückläufen erhalten;
 - gezielt simulierter Oder-Abruf mit 163 Ways gerendert und visuell mit Inkscape geprüft;
 - bereitgestellte Oder-Rohdaten im neuen `compact`-Preset gerendert: Ebenenabschluss, kurze und lange Seitennetze, runde Ecken sowie Richtungs-Chevrons visuell geprüft;
@@ -589,7 +590,7 @@ Es existieren lokale pytest-Tests mit synthetischen Fixtures.
 Wichtig für zukünftige Aussagen:
 
 - Im Repository ist derzeit keine GitHub-Actions-CI eingerichtet.
-- Für den aktuellen lokalen Stand liefen `.venv/bin/pytest -q` mit 51 bestandenen Tests.
+- Für den aktuellen lokalen Stand liefen `.venv/bin/pytest -q` mit 52 bestandenen Tests.
 - Die SVG-Ausgabe wurde mit synthetischen Fixtures und den bereitgestellten Oder-Daten in Inkscape geprüft.
 - Geprüft wurden insbesondere Chevron-Richtungen, gerichtete Mehrport-Seitennetze, Sieber als Gegenbeispiel, Mühlengraben, Ebenenreihenfolge, kompakte und breite Layout-Presets, gleichmäßige und proportionale Vertikalskalierung, kurze abgerundete Seitenarme, Relationsnamen für normale Zu-/Abflüsse, Quellgewässer, die Oker-Entstehung aus Großer und Kleiner Oker, projizierte Damm-Ways, durchflossene und verschachtelte Abschnitte, Fischpassfilterung, River-JSON-Wiedereinlesen, OSM-QA, SVG-Dokumenttitel, CSS-Vorlagen, Label-Seitenwahl und Debug-Infoboxen.
 - Ältere Angaben wie `5 passed` oder `11 Tests` beziehen sich auf überholte Zwischenstände und dürfen nicht als aktueller Status wiederholt werden.
