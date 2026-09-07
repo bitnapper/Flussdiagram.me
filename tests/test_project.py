@@ -2,6 +2,7 @@ import json
 from pathlib import Path
 import subprocess
 from types import SimpleNamespace
+import xml.etree.ElementTree as ET
 
 import pytest
 
@@ -1472,6 +1473,77 @@ def test_label_positions_keep_minimum_gap_and_bounds():
     assert ordered[-1] <= 150
     assert ordered[1] - ordered[0] >= 18
     assert ordered[2] - ordered[1] >= 18
+
+
+def test_global_label_layout_separates_branch_passage_and_event(tmp_path):
+    model = RiverModel(
+        wikidata_id="QLABELS",
+        name="Beschriftungstest",
+        mouth_node_id=1,
+        source_node_id=2,
+        main_length_km=100,
+        main_path=[1, 2],
+        events=[
+            RiverEvent(1, 0, "mouth", ""),
+            RiverEvent(10, 50, "weir", "Testwehr"),
+            RiverEvent(2, 100, "source", ""),
+        ],
+        branches=[
+            RiverBranch(
+                way_id=200,
+                kind="tributary",
+                label="Testbach",
+                junction_node_id=10,
+                junction_km=50,
+                side="left",
+            )
+        ],
+        passages=[
+            RiverPassage(
+                object_type="way",
+                osm_id=600,
+                kind="reservoir",
+                label="Teststausee",
+                downstream_node_id=11,
+                upstream_node_id=12,
+                downstream_km=49,
+                upstream_km=51,
+            )
+        ],
+    )
+    output = tmp_path / "global-label-layout.svg"
+    render_svg(model, output)
+    root = ET.parse(output).getroot()
+
+    branch_label = root.find(".//*[@id='branch-label-way-200']")
+    passage_label = root.find(".//*[@id='passage-label-way-600']")
+    event_label = root.find(".//*[@id='event-label-node-10']")
+    assert branch_label is not None
+    assert passage_label is not None
+    assert event_label is not None
+
+    # The branch keeps its mapped left side. Passage and event labels may use
+    # either side, and every pair assigned to the same side is spread apart.
+    assert branch_label.attrib["text-anchor"] == "end"
+    assert passage_label.attrib["text-anchor"] == "start"
+    labels = [branch_label, passage_label, event_label]
+    for anchor in ("start", "end"):
+        positions = sorted(
+            float(label.attrib["y"])
+            for label in labels
+            if label.attrib["text-anchor"] == anchor
+        )
+        assert all(
+            following - preceding >= 18
+            for preceding, following in zip(positions, positions[1:])
+        )
+
+    svg = output.read_text(encoding="utf-8")
+    assert 'class="passage passage-reservoir passage-depth-0 render-side-right"' in svg
+    assert (
+        'id="event-label-leader-node-10"' in svg
+        or 'id="branch-label-leader-way-200"' in svg
+    )
 
 
 def test_short_side_stream_uses_continuous_rounded_path(tmp_path):
