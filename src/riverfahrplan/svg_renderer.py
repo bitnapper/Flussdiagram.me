@@ -473,44 +473,45 @@ def _passage_depth(passage, passages):
     )
 
 
-def _render_passages(model, x, y, debug, width):
-    out = []
-    cards = []
-    ordered = sorted(
+def _passage_placements(model, y):
+    """Prepare passage geometry before the global label layout pass."""
+    placements = []
+    for passage in sorted(
         model.passages,
         key=lambda item: (
             -(item.upstream_km - item.downstream_km),
             item.object_type,
             item.osm_id,
         ),
-    )
-    placements = []
-    label_candidates = {-1: [], 1: []}
-    for passage in ordered:
+    ):
         depth = _passage_depth(passage, model.passages)
-        passage_width = max(34, 74 - depth * 14)
         top_y = y(passage.upstream_km)
         bottom_y = y(passage.downstream_km)
-        sign = 1 if depth % 2 == 0 else -1
-        key = (passage.object_type, passage.osm_id)
-        desired_label_y = (top_y + bottom_y) / 2 + 4
-        label_candidates[sign].append((key, desired_label_y))
         placements.append(
-            (passage, depth, passage_width, top_y, bottom_y, sign, key)
+            {
+                "passage": passage,
+                "depth": depth,
+                "width": max(34, 74 - depth * 14),
+                "top_y": top_y,
+                "bottom_y": bottom_y,
+                "desired_label_y": (top_y + bottom_y) / 2 + 4,
+                "key": (passage.object_type, passage.osm_id),
+            }
         )
+    return placements
 
-    label_positions = {}
-    for sign in (-1, 1):
-        label_positions.update(
-            _spread_label_positions(
-                label_candidates[sign],
-                minimum_gap=18,
-                low=y(model.main_length_km) + 5,
-                high=y(0) - 12,
-            )
-        )
 
-    for passage, depth, passage_width, top_y, bottom_y, sign, key in placements:
+def _render_passages(placements, label_sides, label_positions, x, debug, width):
+    out = []
+    cards = []
+    for placement in placements:
+        passage = placement["passage"]
+        depth = placement["depth"]
+        passage_width = placement["width"]
+        top_y = placement["top_y"]
+        bottom_y = placement["bottom_y"]
+        key = placement["key"]
+        sign = label_sides[("passage", key)]
         passage_height = max(1, bottom_y - top_y)
         card_id = f"debug-card-passage-{passage.object_type}-{passage.osm_id}"
         label = passage.label or PASSAGE_TITLES.get(passage.kind, passage.kind)
@@ -520,8 +521,12 @@ def _render_passages(model, x, y, debug, width):
             _card_id, card = _passage_debug_card(passage, width)
             cards.append(card)
         label_x = x + sign * (passage_width / 2 + 12)
-        label_y = label_positions.get(key, (top_y + bottom_y) / 2 + 4)
+        label_y = label_positions.get(
+            ("passage", key),
+            placement["desired_label_y"],
+        )
         anchor = "start" if sign > 0 else "end"
+        rendered_side = "right" if sign > 0 else "left"
         leader = _label_leader(
             f"passage-label-leader-{passage.object_type}-{passage.osm_id}",
             x + sign * passage_width / 2,
@@ -533,13 +538,15 @@ def _render_passages(model, x, y, debug, width):
         out.extend(
             [
                 f'<g id="passage-{passage.object_type}-{passage.osm_id}" '
-                f'class="passage passage-{passage.kind} passage-depth-{depth}">',
+                f'class="passage passage-{passage.kind} passage-depth-{depth} '
+                f'render-side-{rendered_side}">',
                 f'<rect class="passage-shape passage-shape-{passage.kind}" '
                 f'x="{x - passage_width / 2:.2f}" y="{top_y:.2f}" '
                 f'width="{passage_width:.2f}" height="{passage_height:.2f}" '
                 f'rx="{min(18, passage_height / 2):.2f}"/>',
                 leader,
-                f'<text class="passage-label passage-label-{passage.kind}" '
+                f'<text id="passage-label-{passage.object_type}-{passage.osm_id}" '
+                f'class="passage-label passage-label-{passage.kind}" '
                 f'x="{label_x:.2f}" y="{label_y:.2f}" text-anchor="{anchor}">'
                 f'{"".join(label_parts)}</text>',
                 "</g>",
@@ -954,6 +961,11 @@ def render_svg(
     max_km = max(model.main_length_km, 0.001)
     height = top + plot + bottom
 
+    # Collect every movable one-line label before rendering any SVG layer.
+    # Branch labels keep their hydrologically/geographically chosen side;
+    # passage and point-event labels may use either side.  All labels on a
+    # side are then spread together, so a passage can no longer overlap a
+    # tributary, dam, weir, or other point label unnoticed.
     label_candidates = {-1: [], 1: []}
     branch_signs = {}
     fallback_side = -1
@@ -971,23 +983,47 @@ def render_svg(
             (("branch", branch.way_id), anchor_y + 5)
         )
 
+    passage_placements = _passage_placements(model, y)
+    flexible_labels = []
+    for placement in passage_placements:
+        preferred_side = 1 if placement["depth"] % 2 == 0 else -1
+        flexible_labels.append(
+            (
+                placement["desired_label_y"],
+                "passage",
+                placement["key"],
+                preferred_side,
+            )
+        )
+
     event_label_sides = {}
     preferred_event_side = -1
     for event in visible_events:
         if event.kind == "mouth":
             continue
         desired_y = y(event.km) + 5
+        event_key = _event_identity(event)
+        flexible_labels.append(
+            (desired_y, "event", event_key, preferred_event_side)
+        )
+        preferred_event_side *= -1
+
+    flexible_label_sides = {}
+    for desired_y, label_kind, object_key, preferred_side in sorted(
+        flexible_labels,
+        key=lambda item: (item[0], item[1], str(item[2])),
+    ):
         sign = _choose_label_side(
             label_candidates,
             desired_y,
-            preferred_event_side,
+            preferred_side,
         )
-        preferred_event_side *= -1
-        event_key = _event_identity(event)
-        event_label_sides[event_key] = sign
+        flexible_label_sides[(label_kind, object_key)] = sign
         label_candidates[sign].append(
-            (("event", event_key), desired_y)
+            ((label_kind, object_key), desired_y)
         )
+        if label_kind == "event":
+            event_label_sides[object_key] = sign
 
     label_positions = {}
     for sign in (-1, 1):
@@ -1017,7 +1053,14 @@ def render_svg(
         f'<text id="river-title" class="title" x="{x}" y="48" text-anchor="middle">{escape(model.name)}</text>',
         '<g id="passage-layer" class="svg-layer passage-layer">',
     ])
-    passage_output, passage_cards = _render_passages(model, x, y, debug, width)
+    passage_output, passage_cards = _render_passages(
+        passage_placements,
+        flexible_label_sides,
+        label_positions,
+        x,
+        debug,
+        width,
+    )
     out.extend(passage_output)
     debug_cards.extend(passage_cards)
     out.extend([
