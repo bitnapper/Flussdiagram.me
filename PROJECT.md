@@ -10,7 +10,7 @@ Dieses Dokument ist die Übergabe für neue Arbeitskontexte. Es hält **beschlos
 4. Nur ausdrücklich beauftragte Änderungen umsetzen. Keine beiläufigen Refactorings oder „Verbesserungen“.
 5. Nach Änderungen die tatsächlich geänderten Stellen prüfen und klar sagen, was getestet wurde und was nicht.
 
-Aktueller Entwicklungszweig: `codex/global-label-layout`, Pull Request [#28](https://github.com/bitnapper/osm-river-fahrplan/pull/28). Ausgangsbasis ist der in `main` gemergte PR #22. PR #28 verteilt Ast-, Passage- und Ereignislabels in einem gemeinsamen Layout-Durchlauf, erlaubt Passage- und Punktereignislabels die Wahl der weniger belasteten Seite und lässt alle hydrologischen Anker unverändert. Vor einer Fortsetzung immer den tatsächlichen Stand dieses Pull Requests beziehungsweise des daraus gemergten `main` abrufen.
+Aktueller Stand: Pull Request [#28](https://github.com/bitnapper/osm-river-fahrplan/pull/28) ist in `main` gemergt. Er verteilt Ast-, Passage- und Ereignislabels in einem gemeinsamen Layout-Durchlauf, erlaubt Passage- und Punktereignislabels die Wahl der weniger belasteten Seite und lässt alle hydrologischen Anker unverändert. Vor einer Fortsetzung immer den tatsächlichen Stand von `main` abrufen.
 
 ---
 
@@ -39,6 +39,14 @@ Standalone-SVG
 ```
 
 Das SVG ist die kanonische visuelle Ausgabe. Es soll ohne JavaScript, externe Daten oder andere Laufzeitabhängigkeiten geöffnet und weitergegeben werden können.
+
+### Rahmenbedingung für eine spätere Kartenanwendung
+
+Die SVGs sollen später auch inline in einem DIV neben einem Kartenhintergrund verwendet werden. Klickt der Nutzer dort auf ein anderes Gewässer, steuert nicht das SVG selbst die Navigation. Die umgebende Webseite soll anhand der Gewässeridentität den vollständigen Verlauf auf der Karte zentrieren und hervorheben sowie das zugehörige Fahrplan-SVG im benachbarten DIV laden.
+
+Darstellung, Identität und Navigation müssen deshalb getrennt bleiben. Interaktive Gewässerobjekte benötigen stabile Wikidata-Kennungen in `data-*`-Attributen; vorhandene OSM-Identitäten bleiben ebenfalls maschinenlesbar. Das SVG enthält weder Kartenbibliothek noch Kartenlogik oder vollständige Karten-Geometrien. Im Standalone-Modus kann ein relatives `href` auf `Q1234.svg` als direkte Navigation dienen. Im Embedded-/Host-Modus wertet die Elternseite Klicks per Event-Delegation aus und verhindert eine direkte SVG-Navigation; ein dritter Modus muss Gewässerverlinkungen vollständig abschalten können. Das Wurzel-`<title>` bleibt in allen Modi erhalten, während nur die sichtbare Überschrift im Embedded-Modus entfällt.
+
+Der bevorzugte Einbindungsweg ist inline in das DOM eingesetztes SVG. Bei `<img>` sind die internen Objekte für die Elternseite nicht interaktiv; `<object>` erfordert eine gesonderte Ereignisbehandlung. Issue [#26](https://github.com/bitnapper/osm-river-fahrplan/issues/26) führt diese Vorgabe für Dateinamen, Links und Ausgabemodi weiter aus.
 
 ## 2. Zentrale fachliche Prinzipien
 
