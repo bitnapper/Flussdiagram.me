@@ -63,6 +63,8 @@ class SvgLayout:
 
 DEFAULT_LAYOUT_PRESET = "compact"
 DEFAULT_VERTICAL_SCALE = "uniform"
+DEFAULT_WATERWAY_LINK_MODE = "direct"
+WATERWAY_LINK_MODES = ("direct", "host", "none")
 VERTICAL_SCALE_MODES = ("proportional", "uniform")
 UNIFORM_POINT_GAP = 54
 SVG_LAYOUT_PRESETS = {
@@ -109,6 +111,20 @@ def _debug_trigger(card_id):
         f' <a class="debug-trigger" href="#{card_id}">'
         '<tspan class="debug-trigger-text">ⓘ</tspan></a>'
     )
+
+
+def _waterway_link(content, wikidata_id, link_mode):
+    """Wrap SVG content for direct navigation or host-side interaction."""
+    if not wikidata_id or link_mode == "none":
+        return content
+    wikidata = escape(wikidata_id, quote=True)
+    attributes = (
+        f'class="waterway-link waterway-link-{link_mode}" '
+        f'data-wikidata-id="{wikidata}" data-svg-href="{wikidata}.svg"'
+    )
+    if link_mode == "direct":
+        return f'<a {attributes} href="{wikidata}.svg">{content}</a>'
+    return f'<g {attributes} role="link" tabindex="0">{content}</g>'
 
 
 def _debug_card(card_id, title, rows, width):
@@ -326,7 +342,7 @@ def _fish_pass_symbol(symbol_id, x, y, direction, css_class=""):
     )
 
 
-def _branch_label(branch, x, yy, anchor, debug):
+def _branch_label(branch, x, yy, anchor, debug, link_mode):
     if branch.kind == "side_stream":
         if branch.label:
             base = f"{branch.label} — {branch.junction_km:.1f}–{branch.rejoin_km:.1f} km"
@@ -343,11 +359,12 @@ def _branch_label(branch, x, yy, anchor, debug):
     if debug:
         parts.append(_debug_trigger(f"debug-card-branch-way-{branch.way_id}"))
 
-    return (
+    text = (
         f'<text id="branch-label-way-{branch.way_id}" '
         f'class="branch-label branch-label-{branch.kind}" x="{x}" y="{yy:.2f}" '
         f'text-anchor="{anchor}">{"".join(parts)}</text>'
     )
+    return _waterway_link(text, branch.wikidata_id, link_mode)
 
 
 def _spread_label_positions(items, minimum_gap, low, high):
@@ -819,7 +836,7 @@ def _render_source_waterbody(model, x, source_y, half_width):
     return out
 
 
-def _render_source_formation(model, x, source_y, arm_span):
+def _render_source_formation(model, x, source_y, arm_span, link_mode):
     branches = model.source_branches
     if len(branches) < 2:
         return []
@@ -855,12 +872,13 @@ def _render_source_formation(model, x, source_y, arm_span):
                 "flow-indicator-branch flow-indicator-source-branch",
             )
         )
-        out.append(
+        label = (
             f'<text id="source-branch-label-way-{branch.way_id}" '
             f'class="source-branch-label" x="{start_x:.2f}" '
             f'y="{start_y - 11:.2f}" text-anchor="middle">'
             f'{escape(branch.name)}</text>'
         )
+        out.append(_waterway_link(label, branch.wikidata_id, link_mode))
         out.append("</g>")
     out.append("</g>")
     return out
@@ -882,6 +900,8 @@ def render_svg(
     vertical_scale=DEFAULT_VERTICAL_SCALE,
     stylesheet_path=None,
     stylesheet_reference=None,
+    embedded=False,
+    waterway_link_mode=DEFAULT_WATERWAY_LINK_MODE,
 ):
     output = Path(output)
     try:
@@ -892,7 +912,13 @@ def render_svg(
             f"Unbekanntes SVG-Layout-Preset {layout_preset!r}; verfügbar: {choices}"
         ) from exc
     width = layout.width
-    top = layout.top + (
+    if waterway_link_mode not in WATERWAY_LINK_MODES:
+        choices = ", ".join(WATERWAY_LINK_MODES)
+        raise ValueError(
+            f"Unbekannter Gewässer-Linkmodus {waterway_link_mode!r}; "
+            f"verfügbar: {choices}"
+        )
+    top = (52 if embedded else layout.top) + (
         80 if model.source_branches else 25 if model.source_waterbody else 0
     )
     x = layout.main_x
@@ -1046,13 +1072,20 @@ def render_svg(
         )
     out.extend([
         f'<svg id="riverfahrplan" class="riverfahrplan" '
+        f'data-wikidata-id="{escape(model.wikidata_id, quote=True)}" '
+        f'data-embedded="{str(bool(embedded)).lower()}" '
+        f'data-waterway-link-mode="{waterway_link_mode}" '
         f'data-vertical-scale="{vertical_scale}" xmlns="http://www.w3.org/2000/svg" '
         f'viewBox="0 0 {width} {height}">',
         f'<title id="document-title">{escape(model.name)}</title>',
         '<rect id="background" class="background" width="100%" height="100%"/>',
-        f'<text id="river-title" class="title" x="{x}" y="48" text-anchor="middle">{escape(model.name)}</text>',
-        '<g id="passage-layer" class="svg-layer passage-layer">',
     ])
+    if not embedded:
+        out.append(
+            f'<text id="river-title" class="title" x="{x}" y="48" '
+            f'text-anchor="middle">{escape(model.name)}</text>'
+        )
+    out.append('<g id="passage-layer" class="svg-layer passage-layer">')
     passage_output, passage_cards = _render_passages(
         passage_placements,
         flexible_label_sides,
@@ -1093,6 +1126,7 @@ def render_svg(
             x,
             y(model.main_length_km),
             layout.branch_length + 35,
+            waterway_link_mode,
         )
     )
 
@@ -1131,7 +1165,18 @@ def render_svg(
             f'<g id="branch-way-{branch.way_id}" '
             f'class="branch-object branch-object-{branch.kind} '
             f'side-{branch.side or "unknown"} render-side-{rendered_side}'
-            f'{fish_pass_class}">'
+            f'{fish_pass_class}" data-osm-way-id="{branch.way_id}"'
+            + (
+                f' data-osm-relation-id="{branch.relation_id}"'
+                if branch.relation_id is not None
+                else ""
+            )
+            + (
+                f' data-wikidata-id="{escape(branch.wikidata_id, quote=True)}"'
+                if branch.wikidata_id
+                else ""
+            )
+            + ">"
         )
 
         if branch.kind == "side_stream" and branch.rejoin_km is not None:
@@ -1231,6 +1276,7 @@ def render_svg(
                 rendered_label_y,
                 label_anchor,
                 debug,
+                waterway_link_mode,
             )
         else:
             out.append(
@@ -1281,6 +1327,7 @@ def render_svg(
                 rendered_label_y,
                 label_anchor,
                 debug,
+                waterway_link_mode,
             )
         if label:
             out.append(label)
