@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 
-# Rendert eine kleine Vergleichsserie jeweils normal und mit Debug-Infoboxen.
+# Rendert eine kleine Vergleichsserie als Standalone-, Debug-, Embedded- und
+# unverlinktes SVG. Nur der erste Lauf fragt OSM/Overpass ab.
 # Die Testfälle stehen absichtlich direkt am Ende dieser Datei, damit sie ohne
 # weitere Konfiguration ergänzt oder ausgetauscht werden können.
 
@@ -77,12 +78,12 @@ render_one() {
     mkdir -p -- "$case_dir"
 
     local -a args
-    if [[ "$mode" == normal ]]; then
+    if [[ "$mode" == standalone ]]; then
         args=(
             "$wikidata_id"
             --cache-dir "$repo_root/cache"
             --river-json-output "$case_dir/river.json"
-            --svg-output "$case_dir/normal.svg"
+            --svg-output "$case_dir/$wikidata_id.svg"
             "$@"
         )
     else
@@ -90,7 +91,7 @@ render_one() {
         # greift weder auf den Query-Cache noch auf eine Overpass-API zu.
         args=(
             --river-json-input "$case_dir/river.json"
-            --svg-output "$case_dir/debug.svg"
+            --svg-output "$case_dir/$wikidata_id-$mode.svg"
             "$@"
         )
     fi
@@ -119,13 +120,18 @@ while IFS='|' read -r slug wikidata_id name; do
         normal_options+=(--refresh-cache)
     fi
 
-    # Der normale Lauf lädt und berechnet einmalig. Der Debug-Lauf liest nur
-    # dessen River-JSON und kann deshalb keine zweite Overpass-Abfrage starten.
-    if render_one "$slug" "$wikidata_id" "$name" normal "${normal_options[@]}"; then
+    # Der Standalone-Lauf lädt und berechnet einmalig. Alle weiteren Modi
+    # lesen nur dessen River-JSON und starten keine weitere Overpass-Abfrage.
+    if render_one "$slug" "$wikidata_id" "$name" standalone "${normal_options[@]}"; then
         render_one "$slug" "$wikidata_id" "$name" debug --debug
+        render_one "$slug" "$wikidata_id" "$name" embedded --embedded
+        render_one "$slug" "$wikidata_id" "$name" unlinked --waterway-link-mode none
     else
-        printf '%s\t%s\t%s\tAUSGELASSEN\t%s\n' \
-            "$name" "$wikidata_id" debug "$case_dir/debug.log" >>"$summary"
+        for skipped_mode in debug embedded unlinked; do
+            printf '%s\t%s\t%s\tAUSGELASSEN\t%s\n' \
+                "$name" "$wikidata_id" "$skipped_mode" \
+                "$case_dir/$skipped_mode.log" >>"$summary"
+        done
     fi
 
     # Kleine Pause zwischen Gewässern, damit eine neu aufgebaute Serie den
