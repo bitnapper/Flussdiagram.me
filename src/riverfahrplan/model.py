@@ -44,6 +44,7 @@ class RiverBranch:
     ref: str | None = None
     way_ids: list[int] = field(default_factory=list)
     relation_id: int | None = None
+    wikidata_id: str | None = None
     path_node_ids: list[int] = field(default_factory=list)
     path_length_km: float | None = None
     connections: list[dict] = field(default_factory=list)
