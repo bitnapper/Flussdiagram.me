@@ -1,13 +1,14 @@
 import json
 from pathlib import Path
 import subprocess
+import sys
 from types import SimpleNamespace
 import xml.etree.ElementTree as ET
 
 import pytest
 
 from riverfahrplan.cache import JsonCache
-from riverfahrplan.cli import make_parser
+from riverfahrplan.cli import default_svg_output, main, make_parser
 from riverfahrplan.graph import build_graph, determine_main_way_ids
 from riverfahrplan.hydrology import (
     _directed_side_stream_connections,
@@ -65,6 +66,10 @@ def test_render_test_series_script_is_valid_and_has_ten_cases():
     assert script.index("command -v uv") < script.index("command -v riverfahrplan")
     assert '--river-json-output "$case_dir/river.json"' in script
     assert '--river-json-input "$case_dir/river.json"' in script
+    assert '--svg-output "$case_dir/$wikidata_id.svg"' in script
+    assert '--svg-output "$case_dir/$wikidata_id-$mode.svg"' in script
+    assert 'embedded --embedded' in script
+    assert 'unlinked --waterway-link-mode none' in script
     assert "$case_dir/$mode.json" not in script
 
 
@@ -326,6 +331,54 @@ def test_cli_json_names_are_explicit_and_old_names_remain_aliases():
     )
     assert rendered.river_json_input == Path("river.json")
     assert rendered.svg_output == Path("debug.svg")
+
+
+def test_default_svg_names_use_wikidata_id_and_render_mode():
+    assert default_svg_output("Q1234") == Path("Q1234.svg")
+    assert default_svg_output("Q1234", debug=True) == Path("Q1234-debug.svg")
+    assert default_svg_output("Q1234", embedded=True, link_mode="host") == Path(
+        "Q1234-embedded.svg"
+    )
+    assert default_svg_output("Q1234", link_mode="none") == Path(
+        "Q1234-unlinked.svg"
+    )
+
+
+def test_cli_uses_model_wikidata_id_for_default_svg_name(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setattr(
+        sys,
+        "argv",
+        [
+            "riverfahrplan",
+            "QTEST",
+            "--osm-input",
+            str(FIXTURE),
+            "--quiet",
+        ],
+    )
+    assert main() == 0
+    assert (tmp_path / "QTEST.svg").exists()
+    assert (tmp_path / "river.json").exists()
+
+    monkeypatch.setattr(
+        sys,
+        "argv",
+        [
+            "riverfahrplan",
+            "--river-json-input",
+            "river.json",
+            "--embedded",
+            "--quiet",
+        ],
+    )
+    assert main() == 0
+    embedded = tmp_path / "QTEST-embedded.svg"
+    assert embedded.exists()
+    svg = embedded.read_text(encoding="utf-8")
+    assert 'data-embedded="true"' in svg
+    assert 'data-waterway-link-mode="host"' in svg
+    assert 'id="river-title"' not in svg
 
 
 def test_event_label_side_prefers_less_crowded_area():
@@ -1226,6 +1279,7 @@ def test_inflow_and_outflow_use_relation_name_when_direct_way_is_unnamed(tmp_pat
                     "type": "waterway",
                     "waterway": "stream",
                     "name": "Relationsbach",
+                    "wikidata": "QRELATIONSBACH",
                 },
                 "members": [{"type": "way", "ref": 200, "role": ""}],
             },
@@ -1236,6 +1290,7 @@ def test_inflow_and_outflow_use_relation_name_when_direct_way_is_unnamed(tmp_pat
                     "type": "waterway",
                     "waterway": "canal",
                     "name": "Relationskanal",
+                    "wikidata": "QRELATIONSKANAL",
                 },
                 "members": [{"type": "way", "ref": 400, "role": ""}],
             },
@@ -1250,12 +1305,14 @@ def test_inflow_and_outflow_use_relation_name_when_direct_way_is_unnamed(tmp_pat
 
     assert branch.label == "Relationsbach"
     assert branch.relation_id == 901
+    assert branch.wikidata_id == "QRELATIONSBACH"
     assert branch.name_source == "relation"
     assert branch.qa_flags == ["name_from_relation_missing_way_name"]
     outflow = next(branch for branch in model.branches if branch.way_id == 400)
     assert outflow.kind == "distributary"
     assert outflow.label == "Relationskanal"
     assert outflow.relation_id == 902
+    assert outflow.wikidata_id == "QRELATIONSKANAL"
     assert outflow.name_source == "relation"
     assert outflow.qa_flags == ["name_from_relation_missing_way_name"]
 
@@ -1274,6 +1331,8 @@ def test_inflow_and_outflow_use_relation_name_when_direct_way_is_unnamed(tmp_pat
     assert "Relationskanal" in svg
     assert 'href="https://www.openstreetmap.org/relation/901"' in svg
     assert 'href="https://www.openstreetmap.org/relation/902"' in svg
+    assert 'href="QRELATIONSBACH.svg"' in svg
+    assert 'href="QRELATIONSKANAL.svg"' in svg
     assert "QA-Hinweis" not in svg
     assert any(
         "QA-Hinweis: Zufluss 'Relationsbach': OSM-Way 200 ohne name=*; "
@@ -1544,6 +1603,68 @@ def test_global_label_layout_separates_branch_passage_and_event(tmp_path):
         'id="event-label-leader-node-10"' in svg
         or 'id="branch-label-leader-way-200"' in svg
     )
+
+
+def test_waterway_links_support_direct_host_and_none_modes(tmp_path):
+    model = RiverModel(
+        wikidata_id="QMAIN",
+        name="Hauptfluss",
+        mouth_node_id=1,
+        source_node_id=2,
+        main_length_km=10,
+        main_path=[1, 2],
+        events=[
+            RiverEvent(1, 0, "mouth", ""),
+            RiverEvent(2, 10, "source", ""),
+        ],
+        branches=[
+            RiverBranch(
+                way_id=200,
+                kind="tributary",
+                label="Nebenfluss",
+                junction_node_id=10,
+                junction_km=5,
+                side="left",
+                relation_id=300,
+                wikidata_id="QBRANCH",
+            )
+        ],
+    )
+
+    direct_output = tmp_path / "direct.svg"
+    render_svg(model, direct_output, waterway_link_mode="direct")
+    direct = direct_output.read_text(encoding="utf-8")
+    assert 'data-wikidata-id="QMAIN"' in direct
+    assert 'data-wikidata-id="QBRANCH"' in direct
+    assert 'data-osm-way-id="200"' in direct
+    assert 'data-osm-relation-id="300"' in direct
+    assert 'class="waterway-link waterway-link-direct"' in direct
+    assert 'href="QBRANCH.svg"' in direct
+    assert 'id="river-title"' in direct
+
+    host_output = tmp_path / "host.svg"
+    render_svg(
+        model,
+        host_output,
+        embedded=True,
+        waterway_link_mode="host",
+    )
+    host = host_output.read_text(encoding="utf-8")
+    assert 'data-embedded="true"' in host
+    assert 'class="waterway-link waterway-link-host"' in host
+    assert 'role="link" tabindex="0"' in host
+    assert 'data-svg-href="QBRANCH.svg"' in host
+    assert '<a class="waterway-link waterway-link-host"' not in host
+    assert 'id="river-title"' not in host
+    assert '<title id="document-title">Hauptfluss</title>' in host
+
+    none_output = tmp_path / "none.svg"
+    render_svg(model, none_output, waterway_link_mode="none")
+    unlinked = none_output.read_text(encoding="utf-8")
+    assert 'data-waterway-link-mode="none"' in unlinked
+    assert 'class="waterway-link' not in unlinked
+    assert 'data-svg-href="QBRANCH.svg"' not in unlinked
+    assert 'data-wikidata-id="QBRANCH"' in unlinked
 
 
 def test_short_side_stream_uses_continuous_rounded_path(tmp_path):
