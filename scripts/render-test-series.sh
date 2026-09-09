@@ -53,6 +53,10 @@ if command -v uv >/dev/null 2>&1; then
     # Immer den ausgecheckten Projektstand verwenden. Ein global installiertes
     # riverfahrplan kann älter sein, obwohl das Repository bereits aktuell ist.
     runner=(uv run --project "$repo_root" riverfahrplan)
+elif [[ -x "$repo_root/.venv/bin/riverfahrplan" ]]; then
+    # Eine lokale Standard-venv funktioniert auch auf Systemen ohne uv und
+    # benötigt keine globale Installation.
+    runner=(env "PYTHONPATH=$repo_root/src${PYTHONPATH:+:$PYTHONPATH}" "$repo_root/.venv/bin/riverfahrplan")
 elif command -v riverfahrplan >/dev/null 2>&1; then
     # Die installierte Kommandohülle liefert Python und Abhängigkeiten; über
     # PYTHONPATH wird trotzdem der Code aus diesem Checkout importiert.
@@ -83,6 +87,7 @@ render_one() {
             "$wikidata_id"
             --cache-dir "$repo_root/cache"
             --river-json-output "$case_dir/river.json"
+            --geojson-output "$case_dir/$wikidata_id.geojson"
             --svg-output "$case_dir/$wikidata_id.svg"
             "$@"
         )
@@ -114,6 +119,7 @@ case_number=0
 while IFS='|' read -r slug wikidata_id name; do
     [[ -z "$slug" || "$slug" == \#* ]] && continue
     ((case_number += 1))
+    case_dir="$output_dir/$slug"
 
     normal_options=()
     if ((refresh_cache)); then
