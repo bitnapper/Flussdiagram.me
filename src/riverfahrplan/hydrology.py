@@ -937,6 +937,16 @@ def _multiway_side_streams(dataset, result, path, distances, river_name):
             (way.tags.get("ref") for way in ordered_ways if way.tags.get("ref")),
             None,
         )
+        branch_wikidata_id = (
+            relation.tags.get("wikidata") if relation else None
+        ) or next(
+            (
+                way.tags.get("wikidata")
+                for way in ordered_ways
+                if way.tags.get("wikidata")
+            ),
+            None,
+        )
 
         connections = []
         for role in ("outlet", "inlet"):
@@ -969,6 +979,7 @@ def _multiway_side_streams(dataset, result, path, distances, river_name):
                 way_id=min(outlet_way_ids or way_ids),
                 way_ids=sorted(way_ids),
                 relation_id=relation.osm_id if relation else None,
+                wikidata_id=branch_wikidata_id,
                 kind="side_stream",
                 label=label,
                 junction_node_id=junction,
@@ -1214,6 +1225,10 @@ def build_river_model(dataset, result, wikidata_id):
                 ref=way.tags.get("ref"),
                 way_ids=[way.osm_id],
                 relation_id=relation.osm_id if relation else None,
+                wikidata_id=(
+                    relation.tags.get("wikidata") if relation else None
+                )
+                or way.tags.get("wikidata"),
                 path_node_ids=list(way.node_ids),
                 connections=connections,
                 name_source=name_source,

@@ -13,11 +13,26 @@ from .svg_renderer import (
     DEFAULT_VERTICAL_SCALE,
     SVG_LAYOUT_PRESETS,
     VERTICAL_SCALE_MODES,
+    WATERWAY_LINK_MODES,
     render_svg,
 )
 
 
 DEFAULT_WIKIDATA_ID = "Q445057"
+
+
+def default_svg_output(wikidata_id, debug=False, embedded=False, link_mode="direct"):
+    suffixes = []
+    if embedded:
+        suffixes.append("embedded")
+    elif link_mode == "host":
+        suffixes.append("host")
+    elif link_mode == "none":
+        suffixes.append("unlinked")
+    if debug:
+        suffixes.append("debug")
+    suffix = "" if not suffixes else "-" + "-".join(suffixes)
+    return Path(f"{wikidata_id}{suffix}.svg")
 
 
 def project_root():
@@ -26,7 +41,7 @@ def project_root():
 
 def make_parser():
     parser = argparse.ArgumentParser(
-        description="OSM-Flusssystem als eigenständigen SVG-Fahrplan erzeugen"
+        description="OSM-Flusssystem als schematischen SVG-Fahrplan erzeugen"
     )
     parser.add_argument("wikidata_id", nargs="?", default=DEFAULT_WIKIDATA_ID)
     parser.add_argument("--queries", type=Path, default=project_root() / "queries")
@@ -61,12 +76,29 @@ def make_parser():
         default=Path("river.json"),
         help="berechnetes River-Modell speichern (Standard: river.json)",
     )
-    parser.add_argument("--svg-output", type=Path, default=Path("river.svg"))
+    parser.add_argument(
+        "--svg-output",
+        type=Path,
+        help="SVG-Zieldatei (Standard aus Wikidata-ID und Modus)",
+    )
     parser.add_argument("--quiet", action="store_true", help="Statusmeldungen unterdrücken")
     parser.add_argument(
         "--debug",
         action="store_true",
         help="OSM-Node-/Way-IDs im SVG anzeigen",
+    )
+    parser.add_argument(
+        "--embedded",
+        action="store_true",
+        help="sichtbare SVG-Überschrift ausblenden und standardmäßig Host-Links verwenden",
+    )
+    parser.add_argument(
+        "--waterway-link-mode",
+        choices=WATERWAY_LINK_MODES,
+        help=(
+            "Gewässernavigation: direct, host oder none "
+            "(Standard: direct; mit --embedded: host)"
+        ),
     )
     parser.add_argument(
         "--show-unnamed-tributaries",
@@ -117,6 +149,9 @@ def main():
             print(message, flush=True)
 
     try:
+        link_mode = args.waterway_link_mode or (
+            "host" if args.embedded else "direct"
+        )
         if args.river_json_input:
             if args.osm_output or args.no_cache or args.refresh_cache:
                 parser.error(
@@ -124,6 +159,13 @@ def main():
                     "kombiniert werden"
                 )
             model = load_river_model_file(args.river_json_input, progress=progress)
+            if args.svg_output is None:
+                args.svg_output = default_svg_output(
+                    model.wikidata_id,
+                    debug=args.debug,
+                    embedded=args.embedded,
+                    link_mode=link_mode,
+                )
             progress("SVG: rendere gespeichertes River-Modell …")
             render_svg(
                 model,
@@ -136,10 +178,19 @@ def main():
                 vertical_scale=args.vertical_scale,
                 stylesheet_path=args.stylesheet,
                 stylesheet_reference=args.stylesheet_reference,
+                embedded=args.embedded,
+                waterway_link_mode=link_mode,
             )
             progress(f"SVG: geschrieben nach {args.svg_output}")
         else:
             progress(f"Fluss: {args.wikidata_id}")
+            if args.svg_output is None:
+                args.svg_output = default_svg_output(
+                    args.wikidata_id,
+                    debug=args.debug,
+                    embedded=args.embedded,
+                    link_mode=link_mode,
+                )
             dataset = (
                 load_dataset_file(args.osm_input, progress=progress)
                 if args.osm_input
@@ -169,6 +220,8 @@ def main():
                 vertical_scale=args.vertical_scale,
                 stylesheet_path=args.stylesheet,
                 stylesheet_reference=args.stylesheet_reference,
+                embedded=args.embedded,
+                waterway_link_mode=link_mode,
             )
         print(
             f"Fertig: {model.name} ({model.wikidata_id}), "

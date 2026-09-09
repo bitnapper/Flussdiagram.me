@@ -31,6 +31,9 @@ text{font-family:sans-serif;fill:#111;font-weight:normal;stroke:none}
 /* To render the main stem without flow texture, use:
    .flow-indicator-main-stem{display:none} */
 .branch-label{font-size:13px;font-weight:normal;stroke:none}
+.waterway-link{cursor:pointer;text-decoration:none}
+.waterway-link-host{}
+.waterway-link-direct{}
 .label-leader{fill:none;stroke:#777;stroke-width:1;stroke-linecap:round}
 .event-label-leader{}
 .branch-label-leader{}

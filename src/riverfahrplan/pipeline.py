@@ -189,6 +189,8 @@ def process(
     vertical_scale="uniform",
     stylesheet_path=None,
     stylesheet_reference=None,
+    embedded=False,
+    waterway_link_mode="direct",
 ):
     progress = progress or _noop
     progress("Graph: baue Gewässergraph …")
@@ -270,6 +272,8 @@ def process(
         vertical_scale=vertical_scale,
         stylesheet_path=stylesheet_path,
         stylesheet_reference=stylesheet_reference,
+        embedded=embedded,
+        waterway_link_mode=waterway_link_mode,
     )
     progress(f"SVG: geschrieben nach {Path(svg_path)}")
     return model

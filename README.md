@@ -18,11 +18,10 @@ Danach kann das Programm direkt mit `riverfahrplan` aufgerufen werden.
 ## Nutzung
 
 ```bash
-riverfahrplan Q445057 \
-  --osm-output cache/oder-osm.json \
-  --river-json-output oder.json \
-  --svg-output oder.svg
+riverfahrplan Q445057
 ```
+
+Ohne explizites `--svg-output` wird der Dateiname aus der Wikidata-ID gebildet. Der normale Lauf schreibt daher `Q445057.svg`, mit `--debug` entsteht `Q445057-debug.svg`. `--svg-output` bleibt für frei gewählte Namen und Pfade verfügbar. Das neutrale Modell wird weiterhin standardmäßig als `river.json` gespeichert.
 
 Während des Laufs werden Query, Cache-Status, Overpass-Endpunkt und Verarbeitungsschritte angezeigt. Mit `--quiet` lässt sich diese Ausgabe abschalten; `Ctrl-C` bricht einen laufenden Abruf sauber ab.
 
@@ -55,8 +54,10 @@ riverfahrplan Q445057 --osm-input cache/oder-osm.json
 Ein bereits berechnetes River-Modell kann ohne OSM-Auswertung, Cachezugriff oder Overpass-Abfrage erneut gerendert werden:
 
 ```bash
-riverfahrplan --river-json-input oder.json --svg-output oder-debug.svg --debug
+riverfahrplan --river-json-input river.json --debug
 ```
+
+Auch dabei stammt der Standardname des SVG aus der im River-JSON gespeicherten Wikidata-ID.
 
 `--osm-input` und `--osm-output` bezeichnen OSM-/Overpass-Rohdaten mit Nodes, Ways und Relationen. `--river-json-input` und `--river-json-output` bezeichnen dagegen das daraus berechnete neutrale River-Modell. Die bisherigen Namen `--input-json`, `--save-osm-json` und `--json-output` bleiben als rückwärtskompatible Aliase erhalten.
 
@@ -98,10 +99,7 @@ Für die Hauptlauf-Auswahl haben explizite Rollen der Wasserweg-Relation Vorrang
 
 ### Testserie rendern
 
-`scripts/render-test-series.sh` rendert zehn überschaubare Testgewässer jeweils
-im normalen und im Debugmodus. Die SVG-, River-JSON- und Logdateien landen
-standardmäßig getrennt nach Gewässer unter `test-output/`; `summary.tsv` zeigt
-auf einen Blick, welche Läufe erfolgreich waren.
+`scripts/render-test-series.sh` rendert zehn überschaubare Testgewässer jeweils als direkt verlinktes Standalone-SVG, Debug-SVG, Embedded-/Host-SVG und unverlinktes SVG. Für `Q445057` heißen die Dateien entsprechend `Q445057.svg`, `Q445057-debug.svg`, `Q445057-embedded.svg` und `Q445057-unlinked.svg`. SVGs, das gemeinsame River-JSON und die Logdateien landen standardmäßig getrennt nach Gewässer unter `test-output/`; `summary.tsv` zeigt auf einen Blick, welche Läufe erfolgreich waren.
 
 ```bash
 scripts/render-test-series.sh
@@ -109,11 +107,7 @@ scripts/render-test-series.sh --refresh-cache
 scripts/render-test-series.sh --output-dir /tmp/river-tests
 ```
 
-Ohne `--refresh-cache` werden vorhandene Query-Caches verwendet und fehlende
-Daten geladen. Mit der Option wird jedes Gewässer beim normalen Lauf frisch
-abgerufen; der anschließende Debuglauf verwendet bereits diesen neuen Cache.
-Fehler eines einzelnen Testfalls brechen die Serie nicht ab, führen aber zu
-einem von null verschiedenen Exitstatus am Ende.
+Ohne `--refresh-cache` werden vorhandene Query-Caches verwendet und fehlende Daten geladen. Mit der Option wird jedes Gewässer beim Standalone-Lauf frisch abgerufen. Debug-, Embedded- und unverlinkter Lauf lesen anschließend dasselbe gerade berechnete `river.json`; sie erzeugen daher keine zusätzliche Overpass-Abfrage. Fehler eines einzelnen Testfalls brechen die Serie nicht ab, führen aber zu einem von null verschiedenen Exitstatus am Ende.
 
 Wenn `uv` verfügbar ist, startet das Skript ausdrücklich `uv run --project ...`. Ohne `uv` verwendet es das installierte `riverfahrplan`, setzt dabei aber `PYTHONPATH` auf das lokale `src/`-Verzeichnis. In beiden Fällen wird dadurch der ausgecheckte Projektstand ausgeführt und nicht versehentlich der Python-Code einer älteren Installation.
 
@@ -184,7 +178,7 @@ eigenständig.
 Zum Abgleich der Darstellung mit OpenStreetMap kann das SVG mit OSM-IDs erzeugt werden:
 
 ```bash
-riverfahrplan Q445057 --debug --svg-output oder-debug.svg
+riverfahrplan Q445057 --debug
 ```
 
 Im Debug-Modus erhält jedes Ereignis- und Astlabel ein kleines anklickbares `ⓘ`. Der Klick öffnet eine Infobox über dem Diagramm. Sie enthält die OSM-Node-/Way-/Relations-IDs, bei Seitennetzen alle Hauptlaufanschlüsse mit der Rolle `outlet` oder `inlet` sowie Rohinformationen wie `waterway=*`, `ref=*`, Namensherkunft und vorhandene QA-Kennzeichen. Ein Klick auf `×` oder den abgedunkelten Hintergrund schließt die Box wieder.
@@ -200,6 +194,26 @@ Im River-JSON dokumentieren `name_source = way|relation` und `qa_flags = [name_f
 Nur das kleine Info-Symbol und die eigentlichen OSM-Bezeichner innerhalb der Infobox sind klickbar. Namen, Kilometerangaben und reguläre Beschriftungen bleiben normaler Text.
 
 Der Debug-Modus verändert weder Klassifikation noch Geometrie. Er ergänzt ausschließlich Identifikatoren und Rohinformationen in der SVG-Ausgabe.
+
+### Standalone-, Embedded- und Linkmodus
+
+Der normale Modus zeigt die Überschrift und verlinkt Namen von Zu-, Abflüssen, Seitennetzen und Quellflüssen mit bekannter Wikidata-ID direkt relativ auf `Q1234.svg`. Der Linkmodus wird mit `--waterway-link-mode direct|host|none` gewählt; ohne Option gilt `direct`.
+
+```bash
+riverfahrplan Q445057 --waterway-link-mode direct
+riverfahrplan Q445057 --waterway-link-mode host
+riverfahrplan Q445057 --waterway-link-mode none
+```
+
+`host` erzeugt kein direktes SVG-`href`. Stattdessen tragen die interaktiven Gruppen `data-wikidata-id`, `data-svg-href`, `role="link"` und `tabindex="0"`, sodass eine umgebende Webseite Klick und Tastaturereignisse per Event-Delegation behandeln kann. `none` erzeugt weder Link noch interaktive Linkgruppe; die Objektgruppen behalten ihre Wikidata- und OSM-Datenattribute für eine rein maschinenlesbare Zuordnung.
+
+`--embedded` blendet die sichtbare Überschrift aus, reduziert den oberen Leerraum und verwendet ohne ausdrückliche Linkoption automatisch `host`. Das semantische Wurzel-`<title>` bleibt erhalten. Der Standarddateiname lautet dann `Q445057-embedded.svg`.
+
+```bash
+riverfahrplan Q445057 --embedded
+```
+
+Beide Einstellungen sind absichtlich getrennt: Beispielsweise erzeugt `--embedded --waterway-link-mode none` ein eingebettetes SVG ohne Interaktion. Das SVG-Wurzelelement dokumentiert die Auswahl mit `data-embedded` und `data-waterway-link-mode`. Für die Kartenanwendung ist eine Inline-Einbindung in ein DIV vorgesehen; die Webseite verwendet die Wikidata-ID, um Kartengeometrie und nächstes SVG selbst zu laden.
 
 ### Konsolen-QA für OSM
 

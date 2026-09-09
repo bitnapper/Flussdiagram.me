@@ -10,7 +10,7 @@ Dieses Dokument ist die Übergabe für neue Arbeitskontexte. Es hält **beschlos
 4. Nur ausdrücklich beauftragte Änderungen umsetzen. Keine beiläufigen Refactorings oder „Verbesserungen“.
 5. Nach Änderungen die tatsächlich geänderten Stellen prüfen und klar sagen, was getestet wurde und was nicht.
 
-Aktueller Stand: Pull Request [#28](https://github.com/bitnapper/osm-river-fahrplan/pull/28) ist in `main` gemergt. Er verteilt Ast-, Passage- und Ereignislabels in einem gemeinsamen Layout-Durchlauf, erlaubt Passage- und Punktereignislabels die Wahl der weniger belasteten Seite und lässt alle hydrologischen Anker unverändert. Vor einer Fortsetzung immer den tatsächlichen Stand von `main` abrufen.
+Aktueller Entwicklungszweig: `codex/implement-output-link-modes`, Pull Request [#30](https://github.com/bitnapper/osm-river-fahrplan/pull/30). Ausgangsbasis ist der in `main` gemergte PR #29. PR #30 implementiert Wikidata-basierte Standarddateinamen, direkte, hostgesteuerte und deaktivierte Gewässerverlinkung, den Embedded-Modus sowie die vier entsprechenden Varianten der Render-Testserie. Vor einer Fortsetzung immer den tatsächlichen Stand dieses Pull Requests beziehungsweise des daraus gemergten `main` abrufen.
 
 ---
 
@@ -44,9 +44,9 @@ Das SVG ist die kanonische visuelle Ausgabe. Es soll ohne JavaScript, externe Da
 
 Die SVGs sollen später auch inline in einem DIV neben einem Kartenhintergrund verwendet werden. Klickt der Nutzer dort auf ein anderes Gewässer, steuert nicht das SVG selbst die Navigation. Die umgebende Webseite soll anhand der Gewässeridentität den vollständigen Verlauf auf der Karte zentrieren und hervorheben sowie das zugehörige Fahrplan-SVG im benachbarten DIV laden.
 
-Darstellung, Identität und Navigation müssen deshalb getrennt bleiben. Interaktive Gewässerobjekte benötigen stabile Wikidata-Kennungen in `data-*`-Attributen; vorhandene OSM-Identitäten bleiben ebenfalls maschinenlesbar. Das SVG enthält weder Kartenbibliothek noch Kartenlogik oder vollständige Karten-Geometrien. Im Standalone-Modus kann ein relatives `href` auf `Q1234.svg` als direkte Navigation dienen. Im Embedded-/Host-Modus wertet die Elternseite Klicks per Event-Delegation aus und verhindert eine direkte SVG-Navigation; ein dritter Modus muss Gewässerverlinkungen vollständig abschalten können. Das Wurzel-`<title>` bleibt in allen Modi erhalten, während nur die sichtbare Überschrift im Embedded-Modus entfällt.
+Darstellung, Identität und Navigation bleiben deshalb getrennt. Interaktive Gewässerobjekte tragen stabile Wikidata-Kennungen in `data-*`-Attributen; vorhandene OSM-Identitäten bleiben ebenfalls maschinenlesbar. Das SVG enthält weder Kartenbibliothek noch Kartenlogik oder vollständige Karten-Geometrien. `--waterway-link-mode direct` erzeugt relative `href`-Links auf `Q1234.svg`, `host` erzeugt datenbasierte Interaktionsziele ohne direkte Navigation und `none` schaltet Gewässerverlinkungen vollständig ab. `--embedded` blendet die sichtbare Überschrift aus und wählt ohne expliziten Linkmodus automatisch `host`. Das Wurzel-`<title>` bleibt in allen Modi erhalten.
 
-Der bevorzugte Einbindungsweg ist inline in das DOM eingesetztes SVG. Bei `<img>` sind die internen Objekte für die Elternseite nicht interaktiv; `<object>` erfordert eine gesonderte Ereignisbehandlung. Issue [#26](https://github.com/bitnapper/osm-river-fahrplan/issues/26) führt diese Vorgabe für Dateinamen, Links und Ausgabemodi weiter aus.
+Der bevorzugte Einbindungsweg ist inline in das DOM eingesetztes SVG. Bei `<img>` sind die internen Objekte für die Elternseite nicht interaktiv; `<object>` erfordert eine gesonderte Ereignisbehandlung. Issue [#26](https://github.com/bitnapper/osm-river-fahrplan/issues/26) dokumentiert die Vorgabe und ihre Abnahmekriterien.
 
 ## 2. Zentrale fachliche Prinzipien
 
@@ -92,6 +92,8 @@ Wichtige Optionen:
 --svg-output
 --quiet
 --debug
+--embedded
+--waterway-link-mode {direct,host,none}
 --show-unnamed-tributaries
 --show-fish-passes
 --legend
@@ -103,7 +105,7 @@ Wichtige Optionen:
 Besonders wichtig für den OSM-QA-Workflow:
 
 ```bash
-riverfahrplan Q445057 --refresh-cache --debug --svg-output oder-debug.svg
+riverfahrplan Q445057 --refresh-cache --debug
 ```
 
 `--refresh-cache` ignoriert vorhandene Query-Caches und fragt Overpass neu ab. Das ist ausdrücklich erwünscht, um nach OSM-Korrekturen einen neuen Datenstand zu prüfen.
@@ -476,12 +478,7 @@ Realer Referenzfall ist die Oker `Q701512`: Am Node `2331912573` enden die Groß
 
 ### Render-Testserie
 
-`scripts/render-test-series.sh` erzeugt für zehn regionale Testfälle jeweils
-ein gemeinsames `river.json`, Normal- und Debug-SVG sowie getrennte Logs. Es verwendet vorhandene Caches,
-lädt fehlende Daten und kann mit `--refresh-cache` den normalen Lauf jedes
-Gewässers ausdrücklich aktualisieren; der nachfolgende Debuglauf verwendet den
-soeben berechneten `river.json` direkt als `--river-json-input`. Er startet daher weder die OSM-Auswertung noch eine weitere Overpass-Abfrage. Schlägt der normale Lauf fehl, wird der Debug-Lauf übersprungen. Einzelfehler werden in `summary.tsv` festgehalten und
-stoppen die restliche Serie nicht.
+`scripts/render-test-series.sh` erzeugt für zehn regionale Testfälle jeweils ein gemeinsames `river.json`, ein direkt verlinktes Standalone-SVG, ein Debug-SVG, ein Embedded-/Host-SVG und ein unverlinktes SVG sowie getrennte Logs. Die Dateinamen verwenden die Wikidata-ID: `Q1234.svg`, `Q1234-debug.svg`, `Q1234-embedded.svg` und `Q1234-unlinked.svg`. Das Skript verwendet vorhandene Caches, lädt fehlende Daten und kann mit `--refresh-cache` den Standalone-Lauf jedes Gewässers ausdrücklich aktualisieren; alle drei nachfolgenden Renderläufe verwenden dasselbe soeben berechnete `river.json` direkt als `--river-json-input`. Sie starten daher weder die OSM-Auswertung noch eine weitere Overpass-Abfrage. Schlägt der Standalone-Lauf fehl, werden die anderen Modi übersprungen. Einzelfehler werden in `summary.tsv` festgehalten und stoppen die restliche Serie nicht.
 
 Das Skript bevorzugt `uv run --project "$repo_root" riverfahrplan`. Wenn `uv` fehlt, startet es die installierte Kommandohülle mit `PYTHONPATH=$repo_root/src`, sodass deren Python-Umgebung und Abhängigkeiten, aber der Code aus dem aktuellen Checkout verwendet werden. Damit rendert es nach einem Git-Update tatsächlich den ausgecheckten Quellstand und nicht versehentlich eine ältere Installation.
 
@@ -492,7 +489,7 @@ die zugehörige OSM-Wasserweg-Relation `534574` trägt dieselbe Wikidata-ID.
 
 ### Teststand des aktuellen Entwicklungszweigs
 
-- `.venv/bin/pytest -q`: 52 Tests bestanden;
+- `.venv/bin/pytest -q`: 55 Tests bestanden;
 - neue Fixture `tests/fixtures/multiway_side_stream.json`: drei Ways plus eigene Wasserweg-Relation werden als ein Seitenarm erkannt;
 - Richtungsregression: zwei nur ungerichtet verbundene Zuflüsse bilden kein Seitennetz;
 - Mehrportregression: eine Ausleitung und zwei Wiedereinleitungen werden zu einem Netz mit drei `connections` gruppiert;
@@ -520,6 +517,7 @@ die zugehörige OSM-Wasserweg-Relation `534574` trägt dieselbe Wikidata-ID.
 - Wasserflächen-/Damm-Realtest mit der aktuellen ergänzenden `is_in`-Abfrage: Ausgleichsbecken Odertalsperre (`15517021`), Odertalsperre (`15517024`) und Oderteich (`896062955`) werden als Passagen erkannt. Die Dämme `1034559980`, `1034559981` und `832480450` liegen über gemeinsame Gewässerrand-Nodes exakt an der jeweils näheren Passagegrenze;
 - SVG-Dokumenttitel-Regressionsfall: Der Gewässername steht als Wurzel-`<title>` im erzeugten SVG;
 - CSS-/Debug-Regressionsfälle prüfen die mitinstallierte Standardvorlage, eine benutzerdefinierte eingebettete Vorlage, eine korrekt maskierte externe Stylesheet-Referenz, den Ausschluss widersprüchlicher CSS-Optionen, belegungsabhängige Labelseiten und die reine SVG-Infoboxstruktur;
+- Ausgabe-/Link-Regressionsfälle prüfen die von der Wikidata-ID abgeleiteten Standarddateinamen, direkte relative Links, datenbasierte Host-Interaktion, vollständig deaktivierte Links, Embedded-SVGs ohne sichtbare Überschrift und die Weitergabe von Wikidata-IDs aus Way beziehungsweise Wasserweg-Relation in das River-Modell;
 - die zweistufige Abfrage und der daraus erzeugte Oder-Datensatz wurden bereits anhand der bereitgestellten aktuellen Query-Caches, Rohdaten und SVG-Ausgabe geprüft; ein weiterer Lauf ist kein ausstehender Abnahmepunkt.
 
 ### Dynamische Legende
@@ -598,7 +596,7 @@ Es existieren lokale pytest-Tests mit synthetischen Fixtures.
 Wichtig für zukünftige Aussagen:
 
 - Im Repository ist derzeit keine GitHub-Actions-CI eingerichtet.
-- Für den aktuellen lokalen Stand liefen `.venv/bin/pytest -q` mit 52 bestandenen Tests.
+- Für den aktuellen lokalen Stand liefen `.venv/bin/pytest -q` mit 55 bestandenen Tests.
 - Die SVG-Ausgabe wurde mit synthetischen Fixtures und den bereitgestellten Oder-Daten in Inkscape geprüft.
 - Geprüft wurden insbesondere Chevron-Richtungen, gerichtete Mehrport-Seitennetze, Sieber als Gegenbeispiel, Mühlengraben, Ebenenreihenfolge, kompakte und breite Layout-Presets, gleichmäßige und proportionale Vertikalskalierung, kurze abgerundete Seitenarme, Relationsnamen für normale Zu-/Abflüsse, Quellgewässer, die Oker-Entstehung aus Großer und Kleiner Oker, projizierte Damm-Ways, durchflossene und verschachtelte Abschnitte, Fischpassfilterung, River-JSON-Wiedereinlesen, OSM-QA, SVG-Dokumenttitel, CSS-Vorlagen, Label-Seitenwahl und Debug-Infoboxen.
 - Ältere Angaben wie `5 passed` oder `11 Tests` beziehen sich auf überholte Zwischenstände und dürfen nicht als aktueller Status wiederholt werden.
