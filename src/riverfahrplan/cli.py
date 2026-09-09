@@ -81,6 +81,14 @@ def make_parser():
         type=Path,
         help="SVG-Zieldatei (Standard aus Wikidata-ID und Modus)",
     )
+    parser.add_argument(
+        "--geojson-output",
+        type=Path,
+        help=(
+            "Geometrie des ermittelten Hauptlaufs als GeoJSON speichern; "
+            "benötigt OSM-Rohdaten"
+        ),
+    )
     parser.add_argument("--quiet", action="store_true", help="Statusmeldungen unterdrücken")
     parser.add_argument(
         "--debug",
@@ -153,10 +161,15 @@ def main():
             "host" if args.embedded else "direct"
         )
         if args.river_json_input:
-            if args.osm_output or args.no_cache or args.refresh_cache:
+            if (
+                args.osm_output
+                or args.geojson_output
+                or args.no_cache
+                or args.refresh_cache
+            ):
                 parser.error(
-                    "--river-json-input kann nicht mit OSM-/Cache-Optionen "
-                    "kombiniert werden"
+                    "--river-json-input kann nicht mit OSM-, GeoJSON- oder "
+                    "Cache-Optionen kombiniert werden"
                 )
             model = load_river_model_file(args.river_json_input, progress=progress)
             if args.svg_output is None:
@@ -222,15 +235,18 @@ def main():
                 stylesheet_reference=args.stylesheet_reference,
                 embedded=args.embedded,
                 waterway_link_mode=link_mode,
+                geojson_path=args.geojson_output,
             )
-        print(
+        outputs = [
             f"Fertig: {model.name} ({model.wikidata_id}), "
-            f"{model.main_length_km:.1f} km Hauptlauf\n"
-            f"River-JSON: "
-            f"{(args.river_json_input or args.river_json_output).resolve()}\n"
+            f"{model.main_length_km:.1f} km Hauptlauf",
+            "River-JSON: "
+            f"{(args.river_json_input or args.river_json_output).resolve()}",
             f"SVG: {args.svg_output.resolve()}",
-            flush=True,
-        )
+        ]
+        if args.geojson_output:
+            outputs.append(f"GeoJSON: {args.geojson_output.resolve()}")
+        print("\n".join(outputs), flush=True)
         return 0
     except KeyboardInterrupt:
         print("\nAbgebrochen.", flush=True)

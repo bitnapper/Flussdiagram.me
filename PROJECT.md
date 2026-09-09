@@ -562,6 +562,7 @@ queries/
 src/riverfahrplan/
     cache.py
     cli.py
+    geojson.py
     graph.py
     hydrology.py
     model.py
@@ -578,6 +579,7 @@ Grobe Verantwortlichkeiten:
 - `overpass.py`: HTTP-Abruf, Endpunkt-Fallback, Statusmeldungen
 - `cache.py`: Query-abhängiger JSON-Cache
 - `osm.py`: OSM-Rohdatenmodell
+- `geojson.py`: Kartenexport des ausgewerteten Hauptlaufs aus Modell und Rohkoordinaten
 - `graph.py`: Graphaufbau, Mündung/Hauptpfad/Distanzen
 - `hydrology.py`: fachliche Interpretation, Ereignisse, durchflossene Abschnitte, Nebenäste, Mündungsgewässer
 - `model.py`: neutrales River-Datenmodell
@@ -595,8 +597,11 @@ Es existieren lokale pytest-Tests mit synthetischen Fixtures.
 
 Wichtig für zukünftige Aussagen:
 
-- Im Repository ist derzeit keine GitHub-Actions-CI eingerichtet.
-- Für den aktuellen lokalen Stand liefen `.venv/bin/pytest -q` mit 55 bestandenen Tests.
+- Eine minimale GitHub-Actions-CI führt pytest und die Bash-Syntaxprüfung der Testserie aus.
+- Für den GeoJSON-/Architekturstand liefen `.venv/bin/python -m pytest -q`
+  mit 57 bestandenen Tests; davor bestand der zusammengeführte Ausgangsstand
+  55 Tests. Der jeweils aktuelle Teststand ist am Ende eines Arbeitspakets neu
+  zu dokumentieren.
 - Die SVG-Ausgabe wurde mit synthetischen Fixtures und den bereitgestellten Oder-Daten in Inkscape geprüft.
 - Geprüft wurden insbesondere Chevron-Richtungen, gerichtete Mehrport-Seitennetze, Sieber als Gegenbeispiel, Mühlengraben, Ebenenreihenfolge, kompakte und breite Layout-Presets, gleichmäßige und proportionale Vertikalskalierung, kurze abgerundete Seitenarme, Relationsnamen für normale Zu-/Abflüsse, Quellgewässer, die Oker-Entstehung aus Großer und Kleiner Oker, projizierte Damm-Ways, durchflossene und verschachtelte Abschnitte, Fischpassfilterung, River-JSON-Wiedereinlesen, OSM-QA, SVG-Dokumenttitel, CSS-Vorlagen, Label-Seitenwahl und Debug-Infoboxen.
 - Ältere Angaben wie `5 passed` oder `11 Tests` beziehen sich auf überholte Zwischenstände und dürfen nicht als aktueller Status wiederholt werden.

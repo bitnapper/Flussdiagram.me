@@ -3,6 +3,7 @@ from pathlib import Path
 
 from .cache import JsonCache
 from .graph import build_graph, determine_main_way_ids, is_flowing_waterway
+from .geojson import write_river_geojson
 from .hydrology import build_river_model
 from .model import RiverModel
 from .osm import OsmDataset
@@ -191,6 +192,7 @@ def process(
     stylesheet_reference=None,
     embedded=False,
     waterway_link_mode="direct",
+    geojson_path=None,
 ):
     progress = progress or _noop
     progress("Graph: baue Gewässergraph …")
@@ -259,6 +261,9 @@ def process(
         encoding="utf-8",
     )
     progress(f"River-JSON: geschrieben nach {river_json_path}")
+
+    if geojson_path is not None:
+        write_river_geojson(model, dataset, geojson_path, progress=progress)
 
     progress("SVG: rendere Fahrplan …")
     render_svg(

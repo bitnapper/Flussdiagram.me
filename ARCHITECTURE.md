@@ -1,0 +1,104 @@
+# Architektur und Konsolidierungsstand
+
+Stand: September 2026. Dieses Dokument hält die technischen Grenzen fest, an
+denen weitere Funktionen und die geplante Karten-Webseite ansetzen sollen.
+`README.md` bleibt die Nutzungsanleitung, `PROJECT.md` die ausführliche fachliche
+Übergabe und `SONDERFAELLE.md` die Sammlung hydrologischer Sonderfälle.
+
+## Datenfluss
+
+```text
+Overpass oder gespeicherte OSM-Rohdaten
+                  |
+                  v
+             OsmDataset
+                  |
+          Graph und Hydrologie
+                  |
+                  v
+             RiverModel
+            /     |      \
+           v      v       v
+         SVG   River-JSON GeoJSON
+```
+
+Das `OsmDataset` ist die normalisierte Rohdatenebene mit Nodes, Ways,
+Relationen und Koordinaten. Das `RiverModel` enthält die fachlich ausgewertete,
+von der Darstellung unabhängige Flusssicht. SVG und GeoJSON sind gleichrangige
+Ausgabeformate und dürfen keine voneinander abweichenden hydrologischen
+Entscheidungen treffen.
+
+## Stabil zu haltende Verträge
+
+- Wikidata-IDs sind die öffentliche Identität und Basis der Standarddateinamen.
+- `RiverModel.main_path` ist intern von der Mündung zur Quelle geordnet, weil
+  die Kilometrierung an der Mündung beginnt.
+- Die GeoJSON-LineString-Koordinaten stehen dagegen in Fließrichtung von der
+  Quelle zur Mündung. `coordinate_order=source_to_mouth` dokumentiert dies.
+- River-JSON bleibt ohne Rohkoordinaten erneut als SVG renderbar.
+- GeoJSON wird aus `RiverModel` und `OsmDataset` gemeinsam erzeugt. Ein
+  River-JSON allein reicht dafür absichtlich nicht aus.
+- Die drei SVG-Linkmodi `direct`, `host` und `none` bleiben voneinander
+  getrennt. Die spätere Webseite verwendet `host`.
+- Browsercode fragt weder Overpass noch die OSM-Editing-API live ab. Er lädt
+  vorbereitete Artefakte.
+
+Das GeoJSON verwendet zunächst `schema_version: 1` und enthält eine
+`FeatureCollection` mit dem ermittelten Hauptlauf. Die Collection erlaubt es,
+später weitere klar typisierte Geometrien zu ergänzen, ohne den Dateityp zu
+ändern.
+
+## Geplante Veröffentlichung
+
+Generierte Dateien gehören nicht in den Quellbaum. Die vorgesehene Trennung ist:
+
+```text
+build/                  lokale Zwischenstände, Cache und Prüfberichte
+dist/                   vollständig auslieferbarer Stand
+  manifest.json
+  svg/Q445057.svg
+  geometry/Q445057.geojson
+  data/Q445057.json
+```
+
+Debug-Ausgaben und die komplette Testserie bleiben unter `build/` oder
+`test-output/`. Rohdaten werden nicht als Webartefakt veröffentlicht. Ein
+späteres `manifest.json` soll Namen, QID, Artefaktpfade, Bounding Box sowie
+Generator- und Schemaversion verbinden; die Webseite darf Dateipfade nicht aus
+Namen erraten.
+
+## Datenquellen
+
+Die Analyse arbeitet nur gegen `OsmDataset`. Heute wird dieses Modell durch
+Overpass oder `--osm-input` gefüllt. Für einzelne Flüsse und Entwicklung bleibt
+Overpass geeignet. Für eine Gebietsserie soll später ein PBF-Adapter dieselbe
+Schnittstelle beliefern; die Hydrologie und die Renderer dürfen davon nicht
+abhängen.
+
+Die OSM-API `relation/{id}/full` kann als gezielter Fallback für eine bekannte
+Relation dienen, aber nicht als räumliche Such- oder Massendatenquelle. Ein
+PBF-Gebietsextrakt muss mit Puffer verarbeitet werden, damit Flüsse an der
+Gebietsgrenze nicht abgeschnitten werden.
+
+## Reviewbefund und Folgearbeiten
+
+Unmittelbar bereinigt wurden generierte `*.egg-info`-Dateien. `analysis/`,
+`build/` und `dist/` sind Arbeits- beziehungsweise Ausgabeordner und werden
+ignoriert. Eine kleine CI führt pytest und die Bash-Syntaxprüfung aus.
+
+Vor größeren neuen Funktionen sind folgende Umbauten sinnvoll, jeweils als
+eigenständige Änderung mit unveränderten Regressionstests:
+
+1. `tests/test_project.py` nach CLI/Pipeline, Hydrologie, QA und SVG aufteilen.
+2. `hydrology.py` entlang der bereits erkennbaren Fachbereiche Quellbildung,
+   Seitennetze und Passagen zerlegen.
+3. `svg_renderer.py` in Layout, Labelplatzierung und SVG-Serialisierung teilen.
+4. Den Platzhalter `queries/crossings.overpass` erst mit der Implementierung
+   von Querungen vervollständigen; bis dahin bleibt er sichtbar als reservierter
+   Vertrag, wird aber nicht in `QUERY_FILES` ausgeführt.
+5. Vor dem Web-Prototyp `manifest.json` definieren und für zwei bis drei Flüsse
+   erzeugen.
+
+Nicht empfohlen ist eine große Umschreibung aller drei Bereiche in einem Zug.
+Die vorhandenen fachlichen Regressionstests bilden inzwischen wertvolle
+Sicherungsnetze und sollten jeden kleinen Modulschnitt einzeln begleiten.

@@ -10,6 +10,7 @@ import pytest
 from riverfahrplan.cache import JsonCache
 from riverfahrplan.cli import default_svg_output, main, make_parser
 from riverfahrplan.graph import build_graph, determine_main_way_ids
+from riverfahrplan.geojson import GEOJSON_SCHEMA_VERSION, river_geojson
 from riverfahrplan.hydrology import (
     _directed_side_stream_connections,
     build_river_model,
@@ -62,9 +63,11 @@ def test_render_test_series_script_is_valid_and_has_ten_cases():
     assert "sieberstollen|Q19921168|Sieberstollen" in case_lines
     assert "gruenhirscher-stollen|Q21707224|Grünhirscher Stollen" in case_lines
     assert 'runner=(uv run --project "$repo_root" riverfahrplan)' in script
+    assert '"$repo_root/.venv/bin/riverfahrplan"' in script
     assert 'runner=(env "PYTHONPATH=$repo_root/src${PYTHONPATH:+:$PYTHONPATH}" riverfahrplan)' in script
     assert script.index("command -v uv") < script.index("command -v riverfahrplan")
     assert '--river-json-output "$case_dir/river.json"' in script
+    assert '--geojson-output "$case_dir/$wikidata_id.geojson"' in script
     assert '--river-json-input "$case_dir/river.json"' in script
     assert '--svg-output "$case_dir/$wikidata_id.svg"' in script
     assert '--svg-output "$case_dir/$wikidata_id-$mode.svg"' in script
@@ -254,6 +257,7 @@ def test_cli_presentation_options_default_off():
     assert args.vertical_scale == "uniform"
     assert args.stylesheet is None
     assert args.stylesheet_reference is None
+    assert args.geojson_output is None
 
     args = make_parser().parse_args(
         [
@@ -305,11 +309,14 @@ def test_cli_json_names_are_explicit_and_old_names_remain_aliases():
             "merged-osm.json",
             "--river-json-output",
             "river.json",
+            "--geojson-output",
+            "river.geojson",
         ]
     )
     assert explicit.osm_input == Path("osm.json")
     assert explicit.osm_output == Path("merged-osm.json")
     assert explicit.river_json_output == Path("river.json")
+    assert explicit.geojson_output == Path("river.geojson")
 
     legacy = make_parser().parse_args(
         [
@@ -1716,6 +1723,42 @@ def test_directed_side_stream_has_port_and_spine_chevrons(tmp_path):
     assert 'flow-indicator-side-stream-outlet' in svg
     assert 'id="flow-side-stream-way-201-spine"' in svg
     assert 'flow-indicator-side-stream-spine' in svg
+
+
+def test_geojson_uses_main_path_in_flow_direction():
+    dataset = load_dataset_file(FIXTURE)
+    model = build_river_model(dataset, build_graph(dataset, "QTEST"), "QTEST")
+
+    data = river_geojson(model, dataset)
+    feature = data["features"][0]
+
+    assert data["type"] == "FeatureCollection"
+    assert data["schema_version"] == GEOJSON_SCHEMA_VERSION
+    assert data["bbox"] == [10.0, 50.0, 10.0, 50.02]
+    assert feature["id"] == "river-QTEST"
+    assert feature["properties"]["wikidata_id"] == "QTEST"
+    assert feature["properties"]["osm_relation_ids"] == [900]
+    assert feature["properties"]["coordinate_order"] == "source_to_mouth"
+    assert feature["geometry"] == {
+        "type": "LineString",
+        "coordinates": [[10.0, 50.02], [10.0, 50.01], [10.0, 50.0]],
+    }
+
+
+def test_process_can_write_geojson_without_another_data_request(tmp_path):
+    dataset = load_dataset_file(FIXTURE)
+    geojson_output = tmp_path / "geometry" / "QTEST.geojson"
+
+    process(
+        "QTEST",
+        dataset,
+        tmp_path / "river.json",
+        tmp_path / "river.svg",
+        geojson_path=geojson_output,
+    )
+
+    data = json.loads(geojson_output.read_text(encoding="utf-8"))
+    assert data["features"][0]["properties"]["name"] == "Testfluss"
 
 
 def test_process_outputs(tmp_path):

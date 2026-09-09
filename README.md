@@ -2,6 +2,9 @@
 
 Modularer Python-Prototyp zur Erzeugung eines eigenständigen schematischen SVG-Flussfahrplans aus OpenStreetMap-Daten. Standard-Testfall ist die Oder (`Q445057`).
 
+Die technischen Modulgrenzen, Ausgabeformate und die Vorbereitung der
+Karten-Webseite sind in [`ARCHITECTURE.md`](ARCHITECTURE.md) festgehalten.
+
 ## Repository klonen und installieren
 
 ```bash
@@ -61,6 +64,31 @@ Auch dabei stammt der Standardname des SVG aus der im River-JSON gespeicherten W
 
 `--osm-input` und `--osm-output` bezeichnen OSM-/Overpass-Rohdaten mit Nodes, Ways und Relationen. `--river-json-input` und `--river-json-output` bezeichnen dagegen das daraus berechnete neutrale River-Modell. Die bisherigen Namen `--input-json`, `--save-osm-json` und `--json-output` bleiben als rückwärtskompatible Aliase erhalten.
 
+### GeoJSON für die Kartenansicht
+
+Die tatsächlich ermittelte Geometrie des Hauptlaufs kann ohne weitere
+Overpass-Abfrage zusammen mit SVG und River-JSON ausgegeben werden:
+
+```bash
+riverfahrplan Q445057 --geojson-output Q445057.geojson
+```
+
+Der Export verbindet den fachlich ausgewerteten `main_path` mit den bereits im
+`OsmDataset` vorhandenen Node-Koordinaten. Die LineString-Koordinaten laufen in
+Fließrichtung von der Quelle zur Mündung; `bbox`, Wikidata-ID, Name,
+Quell-/Mündungsnode, Länge und passende OSM-Wasserwegrelations-IDs werden als
+Metadaten mitgegeben. Das Format beginnt mit `schema_version: 1`.
+
+Ein reines River-JSON enthält absichtlich keine OSM-Rohkoordinaten. Deshalb kann
+`--geojson-output` nicht mit `--river-json-input` kombiniert werden. Für einen
+netzwerkfreien Export werden stattdessen gespeicherte Rohdaten verwendet:
+
+```bash
+riverfahrplan Q445057 \
+  --osm-input cache/oder-osm.json \
+  --geojson-output Q445057.geojson
+```
+
 Unbenannte Zuflüsse werden im SVG standardmäßig nicht gezeichnet. Für die Datenanalyse bleiben sie weiterhin im neutralen River-JSON erhalten. Zum Einblenden:
 
 ```bash
@@ -99,7 +127,7 @@ Für die Hauptlauf-Auswahl haben explizite Rollen der Wasserweg-Relation Vorrang
 
 ### Testserie rendern
 
-`scripts/render-test-series.sh` rendert zehn überschaubare Testgewässer jeweils als direkt verlinktes Standalone-SVG, Debug-SVG, Embedded-/Host-SVG und unverlinktes SVG. Für `Q445057` heißen die Dateien entsprechend `Q445057.svg`, `Q445057-debug.svg`, `Q445057-embedded.svg` und `Q445057-unlinked.svg`. SVGs, das gemeinsame River-JSON und die Logdateien landen standardmäßig getrennt nach Gewässer unter `test-output/`; `summary.tsv` zeigt auf einen Blick, welche Läufe erfolgreich waren.
+`scripts/render-test-series.sh` rendert zehn überschaubare Testgewässer jeweils als direkt verlinktes Standalone-SVG, Debug-SVG, Embedded-/Host-SVG und unverlinktes SVG. Für `Q445057` heißen die Dateien entsprechend `Q445057.svg`, `Q445057-debug.svg`, `Q445057-embedded.svg` und `Q445057-unlinked.svg`. Der Standalone-Lauf erzeugt zusätzlich `Q445057.geojson`. SVGs, GeoJSON, das gemeinsame River-JSON und die Logdateien landen standardmäßig getrennt nach Gewässer unter `test-output/`; `summary.tsv` zeigt auf einen Blick, welche Läufe erfolgreich waren.
 
 ```bash
 scripts/render-test-series.sh
@@ -109,7 +137,12 @@ scripts/render-test-series.sh --output-dir /tmp/river-tests
 
 Ohne `--refresh-cache` werden vorhandene Query-Caches verwendet und fehlende Daten geladen. Mit der Option wird jedes Gewässer beim Standalone-Lauf frisch abgerufen. Debug-, Embedded- und unverlinkter Lauf lesen anschließend dasselbe gerade berechnete `river.json`; sie erzeugen daher keine zusätzliche Overpass-Abfrage. Fehler eines einzelnen Testfalls brechen die Serie nicht ab, führen aber zu einem von null verschiedenen Exitstatus am Ende.
 
-Wenn `uv` verfügbar ist, startet das Skript ausdrücklich `uv run --project ...`. Ohne `uv` verwendet es das installierte `riverfahrplan`, setzt dabei aber `PYTHONPATH` auf das lokale `src/`-Verzeichnis. In beiden Fällen wird dadurch der ausgecheckte Projektstand ausgeführt und nicht versehentlich der Python-Code einer älteren Installation.
+Wenn `uv` verfügbar ist, startet das Skript ausdrücklich `uv run --project ...`.
+Ohne `uv` verwendet es zuerst `.venv/bin/riverfahrplan` aus dem Repository und
+danach gegebenenfalls ein global installiertes `riverfahrplan`; dabei wird
+`PYTHONPATH` auf das lokale `src/`-Verzeichnis gesetzt. In allen Fällen wird der
+ausgecheckte Projektstand ausgeführt und nicht versehentlich der Python-Code
+einer älteren Installation.
 
 Die Liste steht direkt am Ende des Skripts im Format
 `slug|Wikidata-ID|Anzeigename` und kann dort leicht geändert werden. Enthalten
