@@ -594,6 +594,11 @@ Grobe Verantwortlichkeiten:
 - `cli.py`: Kommandozeile
 - `web/`: buildless Leaflet client copied into the deployable test-series output
 
+Planned web interaction: hovering or keyboard-focusing a diagram event should
+highlight the corresponding geographic point or object on the map. Implement
+this only after River JSON and GeoJSON provide an explicit OSM-ID-based mapping;
+do not match objects by their visible labels.
+
 Hydrologische Fehler nicht im Renderer „reparieren“. Wenn eine fachliche Klassifikation falsch ist, gehört die Korrektur in Datenakquise/Graph/Hydrologie oder in OSM selbst.
 
 ---

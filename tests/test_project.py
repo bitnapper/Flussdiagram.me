@@ -91,6 +91,7 @@ def test_render_test_series_script_is_valid_and_has_ten_cases():
 def test_static_web_app_uses_local_oss_assets_and_generated_indexes():
     html = (WEB_DIR / "index.html").read_text(encoding="utf-8")
     app = (WEB_DIR / "app.js").read_text(encoding="utf-8")
+    css = (WEB_DIR / "app.css").read_text(encoding="utf-8")
     config = (WEB_DIR / "config.js").read_text(encoding="utf-8")
 
     assert 'href="vendor/leaflet.css"' in html
@@ -102,6 +103,15 @@ def test_static_web_app_uses_local_oss_assets_and_generated_indexes():
     assert "map.fitBounds" in app
     assert "data-wikidata-id" in app
     assert "DOMParser" in app
+    assert 'id="river-qid"' not in html
+    assert 'class="close-button"' in html
+    assert 'aria-label="Diagramm schließen"' in html
+    assert "https://www.wikidata.org/wiki/" in app
+    assert "wikidataLink(river.wikidata_id)" in app
+    assert "--diagram-min-width: 720px" in css
+    assert ".diagram svg .event-label" in css
+    assert "font-size: 16px" in css
+    assert "body.river-selected .workspace" in css
     assert (WEB_DIR / "vendor" / "leaflet.js").is_file()
     assert (WEB_DIR / "vendor" / "leaflet.css").is_file()
     licence = (WEB_DIR / "vendor" / "LEAFLET-LICENSE").read_text(

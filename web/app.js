@@ -21,7 +21,6 @@
     errorMessage: document.getElementById("error-message"),
     overviewButton: document.getElementById("overview-button"),
     riverName: document.getElementById("river-name"),
-    riverQid: document.getElementById("river-qid"),
     diagram: document.getElementById("diagram"),
     riverMetadata: document.getElementById("river-metadata"),
     objectSection: document.getElementById("object-section"),
@@ -196,9 +195,22 @@
     return fragment;
   }
 
+  function wikidataLink(qid) {
+    const link = document.createElement("a");
+    link.href = `https://www.wikidata.org/wiki/${encodeURIComponent(qid)}`;
+    link.target = "_blank";
+    link.rel = "noreferrer";
+    link.textContent = qid;
+    return link;
+  }
+
   function renderRiverMetadata(entry, river) {
     elements.riverMetadata.replaceChildren();
-    addMetadataRow(elements.riverMetadata, "Wikidata-ID", river.wikidata_id);
+    addMetadataRow(
+      elements.riverMetadata,
+      "Wikidata-ID",
+      wikidataLink(river.wikidata_id)
+    );
     addMetadataRow(elements.riverMetadata, "Länge des Hauptlaufs", `${river.main_length_km.toFixed(2)} km`);
     addMetadataRow(elements.riverMetadata, "Quelltyp", river.source_kind);
     if (entry.osm_relation_ids && entry.osm_relation_ids.length) {
@@ -313,12 +325,12 @@
 
     const requestId = ++state.requestId;
     state.mode = "river";
+    document.body.classList.add("river-selected");
     elements.errorView.hidden = true;
     elements.overviewView.hidden = true;
     elements.riverView.hidden = false;
     elements.objectSection.hidden = true;
     elements.riverName.textContent = entry.name;
-    elements.riverQid.textContent = qid;
     elements.diagram.textContent = "Diagramm wird geladen …";
     setStatus(`${entry.name} wird geladen …`);
     if (updateHistory) {
@@ -363,6 +375,7 @@
   function showOverview(updateHistory) {
     ++state.requestId;
     state.mode = "overview";
+    document.body.classList.remove("river-selected");
     state.selectedRiver = null;
     elements.riverView.hidden = true;
     elements.errorView.hidden = true;
@@ -380,6 +393,7 @@
 
   function showError(error) {
     state.mode = "error";
+    document.body.classList.remove("river-selected");
     elements.overviewView.hidden = true;
     elements.riverView.hidden = true;
     elements.errorView.hidden = false;
