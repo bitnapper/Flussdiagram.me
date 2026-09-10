@@ -1,0 +1,78 @@
+# Static web prototype
+
+The `web/` directory contains a dependency-light browser application for the
+generated river artefacts. It uses plain HTML, CSS, and JavaScript with a local
+copy of Leaflet 1.9.4. It has no server-side component, package manager, build
+step, framework, or CDN dependency.
+
+## Deployable output
+
+`scripts/render-test-series.sh` copies the complete web application into its
+output directory after generating `manifest.json` and `catalogue.geojson`. The
+resulting directory can be copied unchanged to any ordinary static web server:
+
+```text
+test-output/
+  index.html
+  app.js
+  app.css
+  config.js
+  vendor/
+  manifest.json
+  catalogue.geojson
+  oder/
+  oker/
+  ...
+```
+
+A web server is required because browsers normally do not allow `fetch()` to
+read sibling JSON and SVG files from a `file://` URL. No special routing,
+rewrites, executable code, or application server is required.
+
+For a local check with Python installed:
+
+```bash
+python3 -m http.server --directory test-output 8000
+```
+
+Then open `http://localhost:8000/`.
+
+## Runtime data flow
+
+The application loads `catalogue.geojson` and `manifest.json` once. At the
+configured minimum zoom it lists catalogue features intersecting the current
+viewport. A catalogue feature without a manifest entry remains visible but is
+marked as not having a diagram.
+
+Selecting an available waterway loads its detailed GeoJSON, River JSON, and
+embedded SVG through the relative paths in the manifest. Leaflet highlights and
+fits the detailed geometry. The SVG is parsed and inserted inline so host-mode
+elements can delegate QID navigation back to the application. Selecting a
+non-navigation diagram object shows the corresponding River JSON record when a
+matching OSM identifier is available.
+
+The current river is reflected as `#river=<QID>` in the URL, providing browser
+back/forward navigation and linkable selections without a router.
+
+## Configuration
+
+All deployment-specific values live in `config.js`:
+
+- catalogue and manifest URLs;
+- initial map centre and zoom;
+- minimum zoom for catalogue discovery;
+- tile URL and Leaflet tile options.
+
+The default raster tiles use the OpenStreetMap standard tile service and retain
+the required attribution. This is suitable only where the deployment follows
+the service's usage policy. A different provider or self-hosted tile URL can be
+configured without changing `app.js`.
+
+## Dependency policy
+
+Leaflet is vendored under `web/vendor/` so deploying the application does not
+depend on a JavaScript CDN. Its BSD 2-Clause licence is included alongside the
+files. The application does not use Leaflet's marker or layer-control images;
+their dormant URL declarations are removed from the vendored CSS so the static
+directory contains no unresolved asset references. Only tile and GeoJSON layers
+are required.

@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Interaktive Übersicht und schematische Darstellung von Fließgewässern">
+  <title>Flussfahrplan</title>
+  <link rel="stylesheet" href="vendor/leaflet.css">
+  <link rel="stylesheet" href="app.css">
+  <script src="config.js"></script>
+  <script src="vendor/leaflet.js" defer></script>
+  <script src="app.js" defer></script>
+</head>
+<body>
+  <header class="site-header">
+    <div>
+      <p class="eyebrow">OSM · Wikidata</p>
+      <span class="site-title">Flussfahrplan</span>
+    </div>
+    <p id="app-status" class="app-status" role="status" aria-live="polite">Daten werden geladen …</p>
+  </header>
+
+  <main class="workspace">
+    <section class="map-panel" aria-label="Karte">
+      <div id="map"></div>
+    </section>
+
+    <aside class="side-panel" aria-live="polite">
+      <section id="overview-view">
+        <header class="panel-header">
+          <p class="section-label">Kartenausschnitt</p>
+          <h1>Gewässer</h1>
+          <p id="overview-hint" class="panel-hint">Zoome in die Karte, um Gewässer auszuwählen.</p>
+        </header>
+        <ul id="river-list" class="river-list"></ul>
+      </section>
+
+      <section id="river-view" hidden>
+        <header class="river-header">
+          <button id="overview-button" class="back-button" type="button">← Zur Übersicht</button>
+          <p id="river-qid" class="section-label"></p>
+          <h1 id="river-name"></h1>
+        </header>
+
+        <div id="diagram" class="diagram" aria-label="Flussdiagramm"></div>
+
+        <section class="metadata-section" aria-labelledby="river-data-heading">
+          <h2 id="river-data-heading">Gewässerdaten</h2>
+          <dl id="river-metadata" class="metadata-list"></dl>
+        </section>
+
+        <section id="object-section" class="metadata-section" aria-labelledby="object-data-heading" hidden>
+          <h2 id="object-data-heading">Ausgewähltes Objekt</h2>
+          <div id="object-metadata"></div>
+        </section>
+      </section>
+
+      <section id="error-view" class="error-view" role="alert" hidden>
+        <h1>Daten konnten nicht geladen werden</h1>
+        <p id="error-message"></p>
+      </section>
+    </aside>
+  </main>
+
+  <noscript>Diese Ansicht benötigt JavaScript.</noscript>
+</body>
+</html>
