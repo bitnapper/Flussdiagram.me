@@ -8,6 +8,7 @@ import xml.etree.ElementTree as ET
 import pytest
 
 from riverfahrplan.cache import JsonCache
+from riverfahrplan.catalogue import CATALOGUE_SCHEMA_VERSION, build_catalogue
 from riverfahrplan.cli import default_svg_output, main, make_parser
 from riverfahrplan.graph import build_graph, determine_main_way_ids
 from riverfahrplan.geojson import GEOJSON_SCHEMA_VERSION, river_geojson
@@ -68,10 +69,15 @@ def test_render_test_series_script_is_valid_and_has_ten_cases():
     assert 'runner=(env "PYTHONPATH=$repo_root/src${PYTHONPATH:+:$PYTHONPATH}" riverfahrplan)' in script
     assert script.index("command -v uv") < script.index("command -v riverfahrplan")
     assert '--river-json-output "$case_dir/river.json"' in script
+    assert '--osm-output "$case_dir/osm.json"' in script
     assert '--geojson-output "$case_dir/$wikidata_id.geojson"' in script
     assert 'manifest_runner=' in script
+    assert 'catalogue_runner=' in script
     assert '--output "$output_dir/manifest.json"' in script
     assert 'manifest_case_dirs+=("$case_dir")' in script
+    assert 'catalogue_osm_args+=(--osm-input "$case_dir/osm.json")' in script
+    assert '--output "$output_dir/catalogue.geojson"' in script
+    assert 'catalogue_args+=(--manifest "$output_dir/manifest.json")' in script
     assert '--river-json-input "$case_dir/river.json"' in script
     assert '--svg-output "$case_dir/$wikidata_id.svg"' in script
     assert '--svg-output "$case_dir/$wikidata_id-$mode.svg"' in script
@@ -1833,6 +1839,56 @@ def test_manifest_rejects_mismatched_wikidata_id(tmp_path):
 
     with pytest.raises(ValueError, match="QID stimmt"):
         write_manifest([case_dir], tmp_path / "manifest.json")
+
+
+def test_catalogue_groups_qid_waterways_and_marks_diagram_availability():
+    dataset = load_dataset_file(FIXTURE)
+    # A QID on a member way must not create a duplicate feature beside its
+    # parent waterway relation.
+    dataset.ways[100].tags["wikidata"] = "QTEST"
+    relation_type = type(dataset.relations[900])
+    dataset.relations[901] = relation_type(
+        901,
+        {"type": "waterway", "waterway": "stream", "name": "Testbach"},
+        [{"type": "way", "ref": 200, "role": "main_stream"}],
+    )
+    dataset.relations[900].members.append(
+        {"type": "relation", "ref": 901, "role": "tributary"}
+    )
+
+    catalogue = build_catalogue(dataset, {"QTEST"})
+
+    assert catalogue["schema_version"] == CATALOGUE_SCHEMA_VERSION
+    assert catalogue["bbox"] == [10.0, 50.0, 10.0, 50.02]
+    assert len(catalogue["features"]) == 1
+    feature = catalogue["features"][0]
+    assert feature["id"] == "waterway-QTEST"
+    assert feature["bbox"] == [10.0, 50.0, 10.0, 50.02]
+    assert feature["properties"] == {
+        "feature_type": "waterway",
+        "wikidata_id": "QTEST",
+        "name": "Testfluss",
+        "waterway_types": ["river"],
+        "osm_relation_ids": [900],
+        "geometry_complete": True,
+        "diagram_available": True,
+    }
+    assert feature["geometry"] == {
+        "type": "LineString",
+        "coordinates": [[10.0, 50.02], [10.0, 50.01], [10.0, 50.0]],
+    }
+
+
+def test_catalogue_keeps_partial_qid_waterway_visible():
+    dataset = load_dataset_file(FIXTURE)
+    del dataset.nodes[2]
+
+    catalogue = build_catalogue(dataset, set())
+
+    feature = catalogue["features"][0]
+    assert feature["properties"]["geometry_complete"] is False
+    assert feature["properties"]["diagram_available"] is False
+    assert feature["geometry"] is None
 
 
 def test_process_outputs(tmp_path):

@@ -56,6 +56,7 @@ Generierte Dateien gehören nicht in den Quellbaum. Die vorgesehene Trennung ist
 build/                  lokale Zwischenstände, Cache und Prüfberichte
 dist/                   vollständig auslieferbarer Stand
   manifest.json
+  catalogue.geojson
   svg/Q445057.svg
   geometry/Q445057.geojson
   data/Q445057.json
@@ -72,6 +73,11 @@ Der Webvertrag eines Flusses besteht zunächst aus Standalone-SVG, Embedded-SVG,
 River-JSON und GeoJSON. Debug- und unverlinkte SVGs dienen der Prüfung und stehen
 nicht im Manifest. Das Manifest enthält keinen Laufzeitstempel und bleibt bei
 gleichen Eingaben reproduzierbar.
+
+`catalogue.geojson` is the separate spatial discovery index. It contains one
+feature per Wikidata ID found in the supplied area data, including waterways
+without a rendered diagram. `diagram_available` is derived from the manifest.
+The schema and generation rules are documented in [`CATALOGUE.md`](CATALOGUE.md).
 
 ## Datenquellen
 
@@ -102,8 +108,8 @@ eigenständige Änderung mit unveränderten Regressionstests:
 4. Den Platzhalter `queries/crossings.overpass` erst mit der Implementierung
    von Querungen vervollständigen; bis dahin bleibt er sichtbar als reservierter
    Vertrag, wird aber nicht in `QUERY_FILES` ausgeführt.
-5. Als nächsten vertikalen Schnitt das vorhandene `manifest.json` mit zwei bis
-   drei Flüssen in einem kleinen Karten-/SVG-Prototyp verwenden.
+5. Use `manifest.json` and `catalogue.geojson` with two or three rivers in a
+   small map/SVG prototype as the next vertical slice.
 
 Nicht empfohlen ist eine große Umschreibung aller drei Bereiche in einem Zug.
 Die vorhandenen fachlichen Regressionstests bilden inzwischen wertvolle
