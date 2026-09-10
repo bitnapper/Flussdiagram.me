@@ -42,6 +42,7 @@ FIXTURE = Path(__file__).parent / "fixtures" / "simple_river.json"
 MULTIWAY_FIXTURE = Path(__file__).parent / "fixtures" / "multiway_side_stream.json"
 QUERY_DIR = Path(__file__).parents[1] / "queries"
 TEST_SERIES_SCRIPT = Path(__file__).parents[1] / "scripts" / "render-test-series.sh"
+WEB_DIR = Path(__file__).parents[1] / "web"
 
 
 def test_query_template(tmp_path):
@@ -78,12 +79,35 @@ def test_render_test_series_script_is_valid_and_has_ten_cases():
     assert 'catalogue_osm_args+=(--osm-input "$case_dir/osm.json")' in script
     assert '--output "$output_dir/catalogue.geojson"' in script
     assert 'catalogue_args+=(--manifest "$output_dir/manifest.json")' in script
+    assert 'cp -R -- "$repo_root/web/." "$output_dir/"' in script
     assert '--river-json-input "$case_dir/river.json"' in script
     assert '--svg-output "$case_dir/$wikidata_id.svg"' in script
     assert '--svg-output "$case_dir/$wikidata_id-$mode.svg"' in script
     assert 'embedded --embedded' in script
     assert 'unlinked --waterway-link-mode none' in script
     assert "$case_dir/$mode.json" not in script
+
+
+def test_static_web_app_uses_local_oss_assets_and_generated_indexes():
+    html = (WEB_DIR / "index.html").read_text(encoding="utf-8")
+    app = (WEB_DIR / "app.js").read_text(encoding="utf-8")
+    config = (WEB_DIR / "config.js").read_text(encoding="utf-8")
+
+    assert 'href="vendor/leaflet.css"' in html
+    assert 'src="vendor/leaflet.js"' in html
+    assert "cdn" not in html.lower()
+    assert "manifest.json" in config
+    assert "catalogue.geojson" in config
+    assert "L.geoJSON" in app
+    assert "map.fitBounds" in app
+    assert "data-wikidata-id" in app
+    assert "DOMParser" in app
+    assert (WEB_DIR / "vendor" / "leaflet.js").is_file()
+    assert (WEB_DIR / "vendor" / "leaflet.css").is_file()
+    licence = (WEB_DIR / "vendor" / "LEAFLET-LICENSE").read_text(
+        encoding="utf-8"
+    )
+    assert "BSD 2-Clause License" in licence
 
 
 def test_connected_waterways_expands_collected_objects():

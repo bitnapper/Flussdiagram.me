@@ -574,6 +574,7 @@ src/riverfahrplan/
     query_loader.py
     svg_renderer.py
 tests/
+web/
 ```
 
 Grobe Verantwortlichkeiten:
@@ -590,6 +591,7 @@ Grobe Verantwortlichkeiten:
 - `svg_renderer.py`: ausschließlich Darstellung
 - `pipeline.py`: Orchestrierung
 - `cli.py`: Kommandozeile
+- `web/`: buildless Leaflet client copied into the deployable test-series output
 
 Hydrologische Fehler nicht im Renderer „reparieren“. Wenn eine fachliche Klassifikation falsch ist, gehört die Korrektur in Datenakquise/Graph/Hydrologie oder in OSM selbst.
 
@@ -602,9 +604,9 @@ Es existieren lokale pytest-Tests mit synthetischen Fixtures.
 Wichtig für zukünftige Aussagen:
 
 - Eine minimale GitHub-Actions-CI führt pytest und die Bash-Syntaxprüfung der Testserie aus.
-- The catalogue milestone passed 61 tests with `.venv/bin/python -m pytest -q`;
-  the preceding manifest milestone passed 59. Record a fresh result at the end
-  of every work package.
+- The static web prototype milestone passed 62 tests with
+  `.venv/bin/python -m pytest -q`; the preceding catalogue milestone passed 61.
+  Record a fresh result at the end of every work package.
 - Die SVG-Ausgabe wurde mit synthetischen Fixtures und den bereitgestellten Oder-Daten in Inkscape geprüft.
 - Geprüft wurden insbesondere Chevron-Richtungen, gerichtete Mehrport-Seitennetze, Sieber als Gegenbeispiel, Mühlengraben, Ebenenreihenfolge, kompakte und breite Layout-Presets, gleichmäßige und proportionale Vertikalskalierung, kurze abgerundete Seitenarme, Relationsnamen für normale Zu-/Abflüsse, Quellgewässer, die Oker-Entstehung aus Großer und Kleiner Oker, projizierte Damm-Ways, durchflossene und verschachtelte Abschnitte, Fischpassfilterung, River-JSON-Wiedereinlesen, OSM-QA, SVG-Dokumenttitel, CSS-Vorlagen, Label-Seitenwahl und Debug-Infoboxen.
 - Ältere Angaben wie `5 passed` oder `11 Tests` beziehen sich auf überholte Zwischenstände und dürfen nicht als aktueller Status wiederholt werden.

@@ -79,6 +79,11 @@ feature per Wikidata ID found in the supplied area data, including waterways
 without a rendered diagram. `diagram_available` is derived from the manifest.
 The schema and generation rules are documented in [`CATALOGUE.md`](CATALOGUE.md).
 
+The first browser client is a static application using plain HTML, CSS,
+JavaScript, and a vendored copy of Leaflet. The generated output directory is
+directly deployable on a normal web server. It requires neither server-side code
+nor a package manager or build step. See [`WEB.md`](WEB.md).
+
 ## Datenquellen
 
 Die Analyse arbeitet nur gegen `OsmDataset`. Heute wird dieses Modell durch

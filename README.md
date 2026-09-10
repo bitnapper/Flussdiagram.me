@@ -195,6 +195,23 @@ relations, or nodes are exposed as `geometry_complete: false`. The detailed
 format and future PBF integration are described in
 [`CATALOGUE.md`](CATALOGUE.md).
 
+### Static web prototype
+
+The test-series output is a complete static website: the script copies the
+plain HTML, CSS, JavaScript, and locally bundled Leaflet files beside the
+generated indexes and river directories. The whole `test-output/` directory can
+therefore be copied to an ordinary web server without a build step or
+server-side code.
+
+For a local preview:
+
+```bash
+python3 -m http.server --directory test-output 8000
+```
+
+Open `http://localhost:8000/`. Deployment layout, configuration, interaction
+flow, and dependency choices are documented in [`WEB.md`](WEB.md).
+
 ### Layout-Presets
 
 Der Renderer verwendet standardmäßig das kompaktere Preset `compact`. Das bisherige breite Layout bleibt als `wide` verfügbar:

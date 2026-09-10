@@ -184,10 +184,16 @@ if ! "${catalogue_runner[@]}" "${catalogue_args[@]}"; then
     ((failures += 1))
 fi
 
+if ! cp -R -- "$repo_root/web/." "$output_dir/"; then
+    echo "Fehler: Die statische Weboberfläche konnte nicht kopiert werden." >&2
+    ((failures += 1))
+fi
+
 echo
 echo "Fertig: $case_number Testfälle, $failures fehlgeschlagene Renderings."
 echo "Übersicht: $summary"
 echo "Web-Manifest: $output_dir/manifest.json"
 echo "Gewässerkatalog: $output_dir/catalogue.geojson"
+echo "Weboberfläche: $output_dir/index.html"
 
 ((failures == 0))

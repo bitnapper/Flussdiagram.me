@@ -1,0 +1,12 @@
+window.RIVERFAHRPLAN_CONFIG = {
+  manifestUrl: "manifest.json",
+  catalogueUrl: "catalogue.geojson",
+  initialCentre: [51.75, 10.5],
+  initialZoom: 9,
+  catalogueMinZoom: 8,
+  tileUrl: "https://tile.openstreetmap.org/{z}/{x}/{y}.png",
+  tileOptions: {
+    maxZoom: 19,
+    attribution: "&copy; <a href=\"https://www.openstreetmap.org/copyright\">OpenStreetMap-Mitwirkende</a>"
+  }
+};
