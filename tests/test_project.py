@@ -547,8 +547,50 @@ def test_graph_and_model():
     assert model.mouth_receiver.name == "Testarm"
     assert model.mouth_receiver.kind == "river"
     assert model.mouth_receiver.bank == "left"
+    assert model.mouth_receiver.wikidata_id is None
     assert 300 in model.metadata["suppressed_mouth_way_ids"]
     assert all(branch.way_id != 300 for branch in model.branches)
+
+
+def test_mouth_receiver_uses_waterway_relation_for_name_and_link(tmp_path):
+    dataset = load_dataset_file(FIXTURE)
+    dataset.ways[300].tags.pop("name")
+    relation_type = type(dataset.relations[900])
+    dataset.relations[901] = relation_type(
+        901,
+        {
+            "type": "waterway",
+            "waterway": "river",
+            "name": "Empfängerfluss",
+            "wikidata": "QRECEIVER",
+        },
+        [{"type": "way", "ref": 300, "role": "main_stream"}],
+    )
+
+    model = build_river_model(dataset, build_graph(dataset, "QTEST"), "QTEST")
+
+    assert model.mouth_receiver is not None
+    assert model.mouth_receiver.name == "Empfängerfluss"
+    assert model.mouth_receiver.wikidata_id == "QRECEIVER"
+
+    direct_output = tmp_path / "direct.svg"
+    render_svg(model, direct_output)
+    direct = direct_output.read_text(encoding="utf-8")
+    assert 'data-wikidata-id="QRECEIVER"' in direct
+    assert 'href="QRECEIVER.svg"' in direct
+    assert 'data-osm-way-id="300"' in direct
+
+    host_output = tmp_path / "host.svg"
+    render_svg(
+        model,
+        host_output,
+        embedded=True,
+        waterway_link_mode="host",
+    )
+    host = host_output.read_text(encoding="utf-8")
+    assert 'class="waterway-link waterway-link-host"' in host
+    assert 'data-wikidata-id="QRECEIVER"' in host
+    assert 'role="link" tabindex="0"' in host
 
 
 def test_relation_side_stream_role_overrides_way_wikidata(tmp_path):
@@ -779,9 +821,9 @@ def test_closed_water_area_at_source_is_rendered_as_source_waterbody(tmp_path):
     assert "Quellgewässer (Stausee)" in svg
     assert 'href="https://www.openstreetmap.org/way/500"' in svg
     assert '<path id="source-waterbody-shape"' in svg
-    assert 'd="M 460 109.00 A 90 16 0 0 0 640 109.00"' in svg
+    assert 'd="M 310 109.00 A 90 16 0 0 0 490 109.00"' in svg
     assert '<rect id="source-waterbody-shape"' not in svg
-    assert 'id="main-stem" class="river main-stem" x1="550" y1="125.00"' in svg
+    assert 'id="main-stem" class="river main-stem" x1="400" y1="125.00"' in svg
     assert (
         'class="source-waterbody-shape receiver-area" '
         'd="M 60 626 A 27.5 7 0 0 0 115 626"' in svg
@@ -1738,8 +1780,8 @@ def test_short_side_stream_uses_continuous_rounded_path(tmp_path):
     render_svg(model, output)
     svg = output.read_text()
     assert "branch-side-stream-short" in svg
-    assert 'd="M 550 ' in svg
-    assert " L 515 " in svg
+    assert 'd="M 400 ' in svg
+    assert " L 365 " in svg
     assert " C " not in svg
     assert ".branch-side-stream{stroke-linecap:round;stroke-linejoin:round}" in svg
 
@@ -1930,7 +1972,7 @@ def test_process_outputs(tmp_path):
     assert '<title id="document-title">Testfluss</title>' in svg
     assert 'viewBox="0 0 800 ' in svg
     assert 'id="legend"' not in svg
-    assert '<text id="river-title" class="title" x="550" y="48" text-anchor="middle">' in svg
+    assert '<text id="river-title" class="title" x="400" y="48" text-anchor="middle">' in svg
     assert "Testbach —" in svg
     assert "Testwehr" in svg
     assert "Wehr: Testwehr" not in svg
@@ -1947,7 +1989,7 @@ def test_process_outputs(tmp_path):
     # and event symbols remain on top of both waterway layers.
     assert svg.index('id="branch-path-way-200"') < svg.index('id="main-stem"')
     assert svg.index('id="main-stem"') < svg.index('id="event-symbol-node-2"')
-    assert 'd="M 475 ' in svg and ' L 550 ' in svg
+    assert 'd="M 325 ' in svg and ' L 400 ' in svg
 
     # The second color is clipped to the full waterway width. Its dash lengths
     # and both colors are editable in CSS, without a separate border stroke.
@@ -2079,8 +2121,8 @@ def test_uniform_vertical_scale_is_default_and_proportional_remains_available(tm
     assert 'id="event-symbol-node-1" class="event-symbol event-mouth' in uniform
     assert 'cy="400.00"' in uniform
     assert 'id="event-symbol-node-2" class="event-symbol event-weir' in uniform
-    assert 'x="540" y="296.00" width="20" height="8"' in uniform
-    assert 'd="M 475 200.00 L 550 200.00"' in uniform
+    assert 'x="390" y="296.00" width="20" height="8"' in uniform
+    assert 'd="M 325 200.00 L 400 200.00"' in uniform
     assert 'id="event-symbol-node-4" class="event-symbol event-source' in uniform
     assert 'cy="100.00"' in uniform
 
@@ -2089,8 +2131,8 @@ def test_uniform_vertical_scale_is_default_and_proportional_remains_available(tm
     proportional = proportional_output.read_text(encoding="utf-8")
     assert 'data-vertical-scale="proportional"' in proportional
     assert 'cy="1000.00"' in proportional
-    assert 'x="540" y="978.00" width="20" height="8"' in proportional
-    assert 'd="M 475 910.00 L 550 910.00"' in proportional
+    assert 'x="390" y="978.00" width="20" height="8"' in proportional
+    assert 'd="M 325 910.00 L 400 910.00"' in proportional
     assert 'cy="100.00"' in proportional
 
 

@@ -70,7 +70,7 @@ UNIFORM_POINT_GAP = 54
 SVG_LAYOUT_PRESETS = {
     "compact": SvgLayout(
         width=800,
-        main_x=550,
+        main_x=400,
         branch_length=75,
         short_side_stream_length=35,
         mouth_receiver_half_width=90,
@@ -765,7 +765,14 @@ def _receiver_flow_direction(receiver):
     return None
 
 
-def _render_mouth_receiver(model, x, mouth_y, debug, half_width):
+def _render_mouth_receiver(
+    model,
+    x,
+    mouth_y,
+    debug,
+    half_width,
+    waterway_link_mode,
+):
     receiver = model.mouth_receiver
     if receiver is None:
         return []
@@ -775,7 +782,10 @@ def _render_mouth_receiver(model, x, mouth_y, debug, half_width):
     classes = f"mouth-receiver receiver-{kind}"
     if receiver.bank:
         classes += f" receiver-bank-{receiver.bank}"
-    out = [f'<g id="{object_id}" class="{classes}">']
+    out = [
+        f'<g id="{object_id}" class="{classes}" '
+        f'data-osm-{receiver.object_type}-id="{receiver.osm_id}">'
+    ]
 
     if kind in AREA_RECEIVERS:
         out.append(
@@ -808,7 +818,13 @@ def _render_mouth_receiver(model, x, mouth_y, debug, half_width):
             f'x="{x}" y="{mouth_y + 48:.2f}" text-anchor="middle">{escape(receiver.name)}</text>'
         )
     out.append("</g>")
-    return out
+    return [
+        _waterway_link(
+            "".join(out),
+            receiver.wikidata_id,
+            waterway_link_mode,
+        )
+    ]
 
 
 def _render_source_waterbody(model, x, source_y, half_width):
@@ -1110,6 +1126,7 @@ def render_svg(
             y(0),
             debug,
             layout.mouth_receiver_half_width,
+            waterway_link_mode,
         )
     )
     out.extend(

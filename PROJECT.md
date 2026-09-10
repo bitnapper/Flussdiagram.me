@@ -213,7 +213,7 @@ Die Zeichenreihenfolge ist explizit:
 
 Nebenlinien enden damit optisch unter dem Hauptlauf und können dessen Muster nicht überdecken. Wegmarken bleiben vollständig auf der Hauptachse sichtbar.
 
-`SVG_LAYOUT_PRESETS` in `svg_renderer.py` ist die zentrale Konfiguration. `compact` ist Standard mit 800 Einheiten Dokumentbreite, Hauptachse bei x=550, 75 Einheiten normaler Astlänge und 35 Einheiten kurzer Seitennetz-Ausladung. `wide` bewahrt die bisherigen Werte 1500/750/150/70. `--layout-preset` wählt das Preset; die vertikale Kilometerpositionierung bleibt davon unabhängig.
+`SVG_LAYOUT_PRESETS` in `svg_renderer.py` ist die zentrale Konfiguration. `compact` ist Standard mit 800 Einheiten Dokumentbreite, mittiger Hauptachse bei x=400, 75 Einheiten normaler Astlänge und 35 Einheiten kurzer Seitennetz-Ausladung. `wide` verwendet 1500/750/150/70 und besitzt damit ebenfalls eine mittige Hauptachse. `--layout-preset` wählt das Preset; die vertikale Kilometerpositionierung bleibt davon unabhängig.
 
 Noch nicht gelöst sind gleichwertige Hauptarme, die Darstellung innerer Verzweigungen, alternative Parallelpfade sowie Zuflüsse und Ereignisse innerhalb eines Seitennetzes. Pro Portpaar wird derzeit der kürzeste gerichtete Pfad verwendet. Siehe auch `SONDERFAELLE.md`.
 
@@ -376,6 +376,7 @@ Aktuell gespeichert werden:
 - Name
 - Art des Gewässers
 - bei linearen Gewässern ggf. `bank = left|right`
+- `wikidata_id`, direkt vom Objekt oder aus seiner Wasserweg-Relation
 
 ### Mündungsgewässer
 
@@ -604,9 +605,10 @@ Es existieren lokale pytest-Tests mit synthetischen Fixtures.
 Wichtig für zukünftige Aussagen:
 
 - Eine minimale GitHub-Actions-CI führt pytest und die Bash-Syntaxprüfung der Testserie aus.
-- The static web prototype milestone passed 62 tests with
-  `.venv/bin/python -m pytest -q`; the preceding catalogue milestone passed 61.
-  Record a fresh result at the end of every work package.
+- The centred-layout and mouth-receiver-link milestone contains 63 tests; its
+  GitHub Actions result is the authoritative full-suite check. The preceding
+  static web prototype milestone passed 62 tests. Record a fresh result at the
+  end of every work package.
 - Die SVG-Ausgabe wurde mit synthetischen Fixtures und den bereitgestellten Oder-Daten in Inkscape geprüft.
 - Geprüft wurden insbesondere Chevron-Richtungen, gerichtete Mehrport-Seitennetze, Sieber als Gegenbeispiel, Mühlengraben, Ebenenreihenfolge, kompakte und breite Layout-Presets, gleichmäßige und proportionale Vertikalskalierung, kurze abgerundete Seitenarme, Relationsnamen für normale Zu-/Abflüsse, Quellgewässer, die Oker-Entstehung aus Großer und Kleiner Oker, projizierte Damm-Ways, durchflossene und verschachtelte Abschnitte, Fischpassfilterung, River-JSON-Wiedereinlesen, OSM-QA, SVG-Dokumenttitel, CSS-Vorlagen, Label-Seitenwahl und Debug-Infoboxen.
 - Ältere Angaben wie `5 passed` oder `11 Tests` beziehen sich auf überholte Zwischenstände und dürfen nicht als aktueller Status wiederholt werden.
