@@ -63,6 +63,12 @@ All deployment-specific values live in `config.js`:
 - minimum zoom for catalogue discovery;
 - tile URL and Leaflet tile options.
 
+Visual styling lives in `app.css`. In particular, `.metadata-section`,
+`.metadata-list`, and `.raw-data` control the metadata block. The
+`--diagram-min-width` custom property and the `.diagram svg …-label` selectors
+control diagram readability inside the web application without changing the
+standalone SVG stylesheet.
+
 The default raster tiles use the OpenStreetMap standard tile service and retain
 the required attribution. This is suitable only where the deployment follows
 the service's usage policy. A different provider or self-hosted tile URL can be
@@ -76,3 +82,12 @@ files. The application does not use Leaflet's marker or layer-control images;
 their dormant URL declarations are removed from the vendored CSS so the static
 directory contains no unresolved asset references. Only tile and GeoJSON layers
 are required.
+
+## Planned interaction
+
+Event-to-map highlighting is intentionally deferred until the River JSON and
+GeoJSON expose an explicit mapping between diagram objects and geographic
+geometry. Hovering or keyboard-focusing a diagram event should then highlight
+its point or object on the map, and the highlight must be cleared on pointer or
+focus exit. This should use the existing OSM identifiers rather than infer a
+match from labels.
