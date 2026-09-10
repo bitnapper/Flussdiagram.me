@@ -16,6 +16,7 @@ from riverfahrplan.hydrology import (
     build_river_model,
     classify_branch,
 )
+from riverfahrplan.manifest import MANIFEST_SCHEMA_VERSION, write_manifest
 from riverfahrplan.model import RiverBranch, RiverEvent, RiverModel, RiverPassage
 from riverfahrplan.overpass import DEFAULT_ENDPOINTS
 from riverfahrplan.pipeline import (
@@ -68,6 +69,9 @@ def test_render_test_series_script_is_valid_and_has_ten_cases():
     assert script.index("command -v uv") < script.index("command -v riverfahrplan")
     assert '--river-json-output "$case_dir/river.json"' in script
     assert '--geojson-output "$case_dir/$wikidata_id.geojson"' in script
+    assert 'manifest_runner=' in script
+    assert '--output "$output_dir/manifest.json"' in script
+    assert 'manifest_case_dirs+=("$case_dir")' in script
     assert '--river-json-input "$case_dir/river.json"' in script
     assert '--svg-output "$case_dir/$wikidata_id.svg"' in script
     assert '--svg-output "$case_dir/$wikidata_id-$mode.svg"' in script
@@ -1759,6 +1763,76 @@ def test_process_can_write_geojson_without_another_data_request(tmp_path):
 
     data = json.loads(geojson_output.read_text(encoding="utf-8"))
     assert data["features"][0]["properties"]["name"] == "Testfluss"
+
+
+def test_manifest_connects_validated_web_artifacts(tmp_path):
+    case_dir = tmp_path / "testfluss"
+    dataset = load_dataset_file(FIXTURE)
+    model = process(
+        "QTEST",
+        dataset,
+        case_dir / "river.json",
+        case_dir / "QTEST.svg",
+        geojson_path=case_dir / "QTEST.geojson",
+    )
+    render_svg(
+        model,
+        case_dir / "QTEST-embedded.svg",
+        embedded=True,
+        waterway_link_mode="host",
+    )
+
+    manifest_path, manifest = write_manifest(
+        [case_dir], tmp_path / "manifest.json"
+    )
+    written = json.loads(manifest_path.read_text(encoding="utf-8"))
+
+    assert written == manifest
+    assert written["schema_version"] == MANIFEST_SCHEMA_VERSION
+    assert written["generator"]["name"] == "osm-river-fahrplan"
+    assert written["rivers"] == [
+        {
+            "wikidata_id": "QTEST",
+            "name": "Testfluss",
+            "length_km": model.main_length_km,
+            "source_kind": "point",
+            "bbox": [10.0, 50.0, 10.0, 50.02],
+            "osm_relation_ids": [900],
+            "geojson_schema_version": 1,
+            "artifacts": {
+                "svg": "testfluss/QTEST.svg",
+                "embedded_svg": "testfluss/QTEST-embedded.svg",
+                "river_json": "testfluss/river.json",
+                "geojson": "testfluss/QTEST.geojson",
+            },
+        }
+    ]
+
+
+def test_manifest_rejects_mismatched_wikidata_id(tmp_path):
+    case_dir = tmp_path / "testfluss"
+    dataset = load_dataset_file(FIXTURE)
+    model = process(
+        "QTEST",
+        dataset,
+        case_dir / "river.json",
+        case_dir / "QTEST.svg",
+        geojson_path=case_dir / "QTEST.geojson",
+    )
+    render_svg(
+        model,
+        case_dir / "QTEST-embedded.svg",
+        embedded=True,
+        waterway_link_mode="host",
+    )
+    geojson = json.loads((case_dir / "QTEST.geojson").read_text(encoding="utf-8"))
+    geojson["features"][0]["properties"]["wikidata_id"] = "QOTHER"
+    (case_dir / "QTEST.geojson").write_text(
+        json.dumps(geojson), encoding="utf-8"
+    )
+
+    with pytest.raises(ValueError, match="QID stimmt"):
+        write_manifest([case_dir], tmp_path / "manifest.json")
 
 
 def test_process_outputs(tmp_path):

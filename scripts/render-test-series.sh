@@ -53,14 +53,17 @@ if command -v uv >/dev/null 2>&1; then
     # Immer den ausgecheckten Projektstand verwenden. Ein global installiertes
     # riverfahrplan kann älter sein, obwohl das Repository bereits aktuell ist.
     runner=(uv run --project "$repo_root" riverfahrplan)
+    manifest_runner=(uv run --project "$repo_root" riverfahrplan-manifest)
 elif [[ -x "$repo_root/.venv/bin/riverfahrplan" ]]; then
     # Eine lokale Standard-venv funktioniert auch auf Systemen ohne uv und
     # benötigt keine globale Installation.
     runner=(env "PYTHONPATH=$repo_root/src${PYTHONPATH:+:$PYTHONPATH}" "$repo_root/.venv/bin/riverfahrplan")
+    manifest_runner=(env "PYTHONPATH=$repo_root/src${PYTHONPATH:+:$PYTHONPATH}" "$repo_root/.venv/bin/python" -m riverfahrplan.manifest)
 elif command -v riverfahrplan >/dev/null 2>&1; then
     # Die installierte Kommandohülle liefert Python und Abhängigkeiten; über
     # PYTHONPATH wird trotzdem der Code aus diesem Checkout importiert.
     runner=(env "PYTHONPATH=$repo_root/src${PYTHONPATH:+:$PYTHONPATH}" riverfahrplan)
+    manifest_runner=(env "PYTHONPATH=$repo_root/src${PYTHONPATH:+:$PYTHONPATH}" python3 -m riverfahrplan.manifest)
 else
     echo "Fehler: Weder uv noch riverfahrplan wurde gefunden." >&2
     exit 127
@@ -70,6 +73,7 @@ mkdir -p -- "$output_dir"
 summary="$output_dir/summary.tsv"
 printf 'name\twikidata\tmode\tstatus\tlog\n' >"$summary"
 failures=0
+manifest_case_dirs=()
 
 render_one() {
     local slug=$1
@@ -130,7 +134,9 @@ while IFS='|' read -r slug wikidata_id name; do
     # lesen nur dessen River-JSON und starten keine weitere Overpass-Abfrage.
     if render_one "$slug" "$wikidata_id" "$name" standalone "${normal_options[@]}"; then
         render_one "$slug" "$wikidata_id" "$name" debug --debug
-        render_one "$slug" "$wikidata_id" "$name" embedded --embedded
+        if render_one "$slug" "$wikidata_id" "$name" embedded --embedded; then
+            manifest_case_dirs+=("$case_dir")
+        fi
         render_one "$slug" "$wikidata_id" "$name" unlinked --waterway-link-mode none
     else
         for skipped_mode in debug embedded unlinked; do
@@ -157,8 +163,16 @@ sieberstollen|Q19921168|Sieberstollen
 gruenhirscher-stollen|Q21707224|Grünhirscher Stollen
 EOF
 
+if ! "${manifest_runner[@]}" \
+    --output "$output_dir/manifest.json" \
+    "${manifest_case_dirs[@]}"; then
+    echo "Fehler: manifest.json konnte nicht erzeugt werden." >&2
+    ((failures += 1))
+fi
+
 echo
 echo "Fertig: $case_number Testfälle, $failures fehlgeschlagene Renderings."
 echo "Übersicht: $summary"
+echo "Web-Manifest: $output_dir/manifest.json"
 
 ((failures == 0))
