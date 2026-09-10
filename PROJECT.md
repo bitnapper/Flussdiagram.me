@@ -561,6 +561,7 @@ queries/
     crossings.overpass
 src/riverfahrplan/
     cache.py
+    catalogue.py
     cli.py
     geojson.py
     graph.py
@@ -579,6 +580,7 @@ Grobe Verantwortlichkeiten:
 
 - `overpass.py`: HTTP-Abruf, Endpunkt-Fallback, Statusmeldungen
 - `cache.py`: Query-abhängiger JSON-Cache
+- `catalogue.py`: spatial GeoJSON discovery index grouped by Wikidata ID
 - `osm.py`: OSM-Rohdatenmodell
 - `geojson.py`: Kartenexport des ausgewerteten Hauptlaufs aus Modell und Rohkoordinaten
 - `graph.py`: Graphaufbau, Mündung/Hauptpfad/Distanzen
@@ -600,7 +602,9 @@ Es existieren lokale pytest-Tests mit synthetischen Fixtures.
 Wichtig für zukünftige Aussagen:
 
 - Eine minimale GitHub-Actions-CI führt pytest und die Bash-Syntaxprüfung der Testserie aus.
-- Für den Manifeststand liefen `.venv/bin/python -m pytest -q` mit 59 bestandenen Tests; davor bestand der GeoJSON-/Architekturstand 57 Tests. Der jeweils aktuelle Teststand ist am Ende eines Arbeitspakets neu zu dokumentieren.
+- The catalogue milestone passed 61 tests with `.venv/bin/python -m pytest -q`;
+  the preceding manifest milestone passed 59. Record a fresh result at the end
+  of every work package.
 - Die SVG-Ausgabe wurde mit synthetischen Fixtures und den bereitgestellten Oder-Daten in Inkscape geprüft.
 - Geprüft wurden insbesondere Chevron-Richtungen, gerichtete Mehrport-Seitennetze, Sieber als Gegenbeispiel, Mühlengraben, Ebenenreihenfolge, kompakte und breite Layout-Presets, gleichmäßige und proportionale Vertikalskalierung, kurze abgerundete Seitenarme, Relationsnamen für normale Zu-/Abflüsse, Quellgewässer, die Oker-Entstehung aus Großer und Kleiner Oker, projizierte Damm-Ways, durchflossene und verschachtelte Abschnitte, Fischpassfilterung, River-JSON-Wiedereinlesen, OSM-QA, SVG-Dokumenttitel, CSS-Vorlagen, Label-Seitenwahl und Debug-Infoboxen.
 - Ältere Angaben wie `5 passed` oder `11 Tests` beziehen sich auf überholte Zwischenstände und dürfen nicht als aktueller Status wiederholt werden.

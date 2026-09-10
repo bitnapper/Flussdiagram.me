@@ -137,7 +137,17 @@ scripts/render-test-series.sh --output-dir /tmp/river-tests
 
 Ohne `--refresh-cache` werden vorhandene Query-Caches verwendet und fehlende Daten geladen. Mit der Option wird jedes Gewässer beim Standalone-Lauf frisch abgerufen. Debug-, Embedded- und unverlinkter Lauf lesen anschließend dasselbe gerade berechnete `river.json`; sie erzeugen daher keine zusätzliche Overpass-Abfrage. Fehler eines einzelnen Testfalls brechen die Serie nicht ab, führen aber zu einem von null verschiedenen Exitstatus am Ende.
 
-Nach der Serie wird `test-output/manifest.json` erzeugt. Es enthält nur Gewässer, für die Standalone-SVG, Embedded-SVG, River-JSON und GeoJSON im aktuellen Lauf erfolgreich vorliegen. Debug- und unverlinkte SVGs sind Prüfvarianten und deshalb kein Bestandteil des Webvertrags.
+The test series creates two indexes:
+
+- `test-output/manifest.json` contains only waterways for which the standalone
+  SVG, embedded SVG, River JSON, and GeoJSON were generated successfully;
+- `test-output/catalogue.geojson` contains every QID-linked waterway found in
+  the OSM data already loaded. `diagram_available` indicates whether the
+  manifest contains a matching diagram.
+
+Debug and unlinked SVGs are test variants rather than web artefacts. The
+standalone run stores its OSM source data as `osm.json` and reuses it for the
+catalogue, so this step does not add another Overpass request.
 
 Wenn `uv` verfügbar ist, startet das Skript ausdrücklich `uv run --project ...`.
 Ohne `uv` verwendet es zuerst `.venv/bin/riverfahrplan` aus dem Repository und
@@ -165,6 +175,25 @@ riverfahrplan-manifest \
 ```
 
 Alle Artefaktpfade werden relativ zum Verzeichnis des Manifests geschrieben. Die Einträge werden nach Wikidata-ID sortiert; doppelte QIDs, fehlende Dateien, ungültige Bounding Boxes und voneinander abweichende QIDs in River-JSON und GeoJSON führen zu einem Fehler. Das Manifest enthält absichtlich keinen Erzeugungszeitpunkt, damit dieselben Eingaben eine unveränderte Datei ergeben.
+
+### Spatial river catalogue
+
+The catalogue supports waterway discovery in the future overview map and is
+deliberately separate from the artefact manifest. It can merge any number of
+stored OSM/Overpass JSON files:
+
+```bash
+riverfahrplan-catalogue \
+  --osm-input test-output/oder/osm.json \
+  --osm-input test-output/oker/osm.json \
+  --manifest test-output/manifest.json \
+  --output test-output/catalogue.geojson
+```
+
+Exactly one GeoJSON feature is emitted per Wikidata ID. Missing referenced ways,
+relations, or nodes are exposed as `geometry_complete: false`. The detailed
+format and future PBF integration are described in
+[`CATALOGUE.md`](CATALOGUE.md).
 
 ### Layout-Presets
 

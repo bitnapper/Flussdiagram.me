@@ -1,0 +1,268 @@
+import argparse
+import json
+from pathlib import Path
+
+from . import __version__
+from .graph import FLOWING_WATERWAYS, MAIN_CONNECTOR_WATERWAYS
+from .osm import OsmDataset
+
+
+CATALOGUE_SCHEMA_VERSION = 1
+CATALOGUE_WATERWAYS = (
+    FLOWING_WATERWAYS.difference({"fish_pass"}) | MAIN_CONNECTOR_WATERWAYS
+)
+
+
+def _is_waterway_relation(relation):
+    return (
+        relation.tags.get("type") == "waterway"
+        or relation.tags.get("waterway") is not None
+    )
+
+
+def _relation_way_ids(dataset, relation, seen_relation_ids=None):
+    seen_relation_ids = set(seen_relation_ids or ())
+    if relation.osm_id in seen_relation_ids:
+        return set(), set()
+    seen_relation_ids.add(relation.osm_id)
+
+    way_ids = set()
+    missing_relation_ids = set()
+    for member in relation.members:
+        member_type = member.get("type")
+        member_id = member.get("ref")
+        if member_id is None:
+            continue
+        if (member.get("role") or "") == "tributary":
+            continue
+        member_id = int(member_id)
+        if member_type == "way":
+            way_ids.add(member_id)
+        elif member_type == "relation":
+            nested = dataset.relations.get(member_id)
+            if nested is None:
+                missing_relation_ids.add(member_id)
+                continue
+            nested_way_ids, nested_missing = _relation_way_ids(
+                dataset, nested, seen_relation_ids
+            )
+            way_ids.update(nested_way_ids)
+            missing_relation_ids.update(nested_missing)
+    return way_ids, missing_relation_ids
+
+
+def _way_segments(dataset, way_ids):
+    segments = []
+    missing_way_ids = []
+    missing_node_ids = set()
+
+    for way_id in sorted(way_ids):
+        way = dataset.ways.get(way_id)
+        if way is None:
+            missing_way_ids.append(way_id)
+            continue
+        current_segment = []
+        for node_id in way.node_ids:
+            node = dataset.nodes.get(node_id)
+            if node is None:
+                missing_node_ids.add(node_id)
+                if len(current_segment) >= 2:
+                    segments.append(current_segment)
+                current_segment = []
+                continue
+            current_segment.append([node.lon, node.lat])
+        if len(current_segment) >= 2:
+            segments.append(current_segment)
+
+    return segments, missing_way_ids, sorted(missing_node_ids)
+
+
+def _feature_geometry(segments):
+    if not segments:
+        return None
+    if len(segments) == 1:
+        return {"type": "LineString", "coordinates": segments[0]}
+    return {"type": "MultiLineString", "coordinates": segments}
+
+
+def _bbox(segments):
+    coordinates = [coordinate for segment in segments for coordinate in segment]
+    if not coordinates:
+        return None
+    longitudes = [coordinate[0] for coordinate in coordinates]
+    latitudes = [coordinate[1] for coordinate in coordinates]
+    return [
+        min(longitudes),
+        min(latitudes),
+        max(longitudes),
+        max(latitudes),
+    ]
+
+
+def build_catalogue(dataset, diagram_wikidata_ids=None):
+    groups = {}
+
+    for relation in sorted(dataset.relations.values(), key=lambda item: item.osm_id):
+        wikidata_id = relation.tags.get("wikidata")
+        if not wikidata_id or not _is_waterway_relation(relation):
+            continue
+        group = groups.setdefault(
+            wikidata_id,
+            {
+                "relations": [],
+                "direct_ways": [],
+                "way_ids": set(),
+                "missing_relation_ids": set(),
+            },
+        )
+        group["relations"].append(relation)
+        way_ids, missing_relation_ids = _relation_way_ids(dataset, relation)
+        group["way_ids"].update(way_ids)
+        group["missing_relation_ids"].update(missing_relation_ids)
+
+    for way in sorted(dataset.ways.values(), key=lambda item: item.osm_id):
+        wikidata_id = way.tags.get("wikidata")
+        if not wikidata_id or way.tags.get("waterway") not in CATALOGUE_WATERWAYS:
+            continue
+        group = groups.setdefault(
+            wikidata_id,
+            {
+                "relations": [],
+                "direct_ways": [],
+                "way_ids": set(),
+                "missing_relation_ids": set(),
+            },
+        )
+        group["direct_ways"].append(way)
+        group["way_ids"].add(way.osm_id)
+
+    features = []
+    for wikidata_id, group in sorted(groups.items()):
+        segments, missing_way_ids, missing_node_ids = _way_segments(
+            dataset, group["way_ids"]
+        )
+        names = []
+        waterway_types = set()
+        for element in [*group["relations"], *group["direct_ways"]]:
+            name = element.tags.get("name")
+            if name and name not in names:
+                names.append(name)
+            waterway_type = element.tags.get("waterway")
+            if waterway_type:
+                waterway_types.add(waterway_type)
+
+        missing_relation_ids = sorted(group["missing_relation_ids"])
+        properties = {
+            "feature_type": "waterway",
+            "wikidata_id": wikidata_id,
+            "name": names[0] if names else None,
+            "waterway_types": sorted(waterway_types),
+            "osm_relation_ids": sorted(
+                relation.osm_id for relation in group["relations"]
+            ),
+            "geometry_complete": not (
+                missing_way_ids or missing_node_ids or missing_relation_ids
+            ),
+        }
+        if diagram_wikidata_ids is not None:
+            properties["diagram_available"] = (
+                wikidata_id in diagram_wikidata_ids
+            )
+
+        feature = {
+            "type": "Feature",
+            "id": f"waterway-{wikidata_id}",
+            "properties": properties,
+            "geometry": _feature_geometry(segments),
+        }
+        bbox = _bbox(segments)
+        if bbox is not None:
+            feature["bbox"] = bbox
+        features.append(feature)
+
+    catalogue = {
+        "type": "FeatureCollection",
+        "schema_version": CATALOGUE_SCHEMA_VERSION,
+        "generator": {
+            "name": "osm-river-fahrplan",
+            "version": __version__,
+        },
+        "features": features,
+    }
+    feature_bboxes = [feature.get("bbox") for feature in features if feature.get("bbox")]
+    if feature_bboxes:
+        catalogue["bbox"] = [
+            min(bbox[0] for bbox in feature_bboxes),
+            min(bbox[1] for bbox in feature_bboxes),
+            max(bbox[2] for bbox in feature_bboxes),
+            max(bbox[3] for bbox in feature_bboxes),
+        ]
+    return catalogue
+
+
+def manifest_wikidata_ids(path):
+    manifest = json.loads(Path(path).read_text(encoding="utf-8"))
+    return {
+        entry["wikidata_id"]
+        for entry in manifest.get("rivers", [])
+        if entry.get("wikidata_id")
+    }
+
+
+def write_catalogue(dataset, path, diagram_wikidata_ids=None):
+    path = Path(path)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    catalogue = build_catalogue(dataset, diagram_wikidata_ids)
+    path.write_text(
+        json.dumps(catalogue, ensure_ascii=False, indent=2) + "\n",
+        encoding="utf-8",
+    )
+    return path, catalogue
+
+
+def make_parser():
+    parser = argparse.ArgumentParser(
+        description="Räumlichen Katalog der Gewässer mit Wikidata-ID erzeugen"
+    )
+    parser.add_argument(
+        "--osm-input",
+        action="append",
+        type=Path,
+        default=[],
+        help="OSM-Rohdatendatei; kann mehrfach angegeben werden",
+    )
+    parser.add_argument(
+        "--manifest",
+        type=Path,
+        help="optionales Artefaktmanifest für diagram_available",
+    )
+    parser.add_argument("--output", type=Path, required=True)
+    return parser
+
+
+def main():
+    args = make_parser().parse_args()
+    try:
+        dataset = OsmDataset()
+        for path in args.osm_input:
+            dataset.merge_json(json.loads(path.read_text(encoding="utf-8")))
+        available = (
+            manifest_wikidata_ids(args.manifest) if args.manifest else None
+        )
+        path, catalogue = write_catalogue(dataset, args.output, available)
+        incomplete = sum(
+            not feature["properties"]["geometry_complete"]
+            for feature in catalogue["features"]
+        )
+        print(
+            f"Gewässerkatalog: {len(catalogue['features'])} Gewässer nach {path}; "
+            f"{incomplete} unvollständige Geometrien"
+        )
+        return 0
+    except (OSError, ValueError, json.JSONDecodeError) as exc:
+        print(f"Fehler: {exc}")
+        return 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
