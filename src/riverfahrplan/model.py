@@ -59,6 +59,7 @@ class MouthReceiver:
     name: str | None
     kind: str | None
     bank: str | None = None
+    wikidata_id: str | None = None
 
 
 @dataclass

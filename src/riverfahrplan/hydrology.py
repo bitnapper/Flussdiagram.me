@@ -575,7 +575,9 @@ def _find_mouth_receiver(dataset, result, path):
     for way in dataset.ways.values():
         if way.osm_id in result.main_way_ids or mouth not in way.node_ids:
             continue
-        kind = _receiver_kind(way.tags)
+        relation = _waterway_relation_for_ways(dataset, {way.osm_id})
+        relation_tags = relation.tags if relation else {}
+        kind = _receiver_kind(way.tags) or _receiver_kind(relation_tags)
         if not kind:
             continue
         index = way.node_ids.index(mouth)
@@ -585,20 +587,25 @@ def _find_mouth_receiver(dataset, result, path):
         is_coastline = way.tags.get("natural") == "coastline"
         if not (continues_downstream or is_area or is_coastline):
             continue
+        name = way.tags.get("name") or relation_tags.get("name")
         priority = 0 if continues_downstream else 1
         candidates.append(
             (
                 priority,
-                0 if way.tags.get("name") else 1,
+                0 if name else 1,
                 MouthReceiver(
                     object_type="way",
                     osm_id=way.osm_id,
-                    name=way.tags.get("name"),
+                    name=name,
                     kind=kind,
                     bank=(
                         _receiver_bank(dataset, mouth, target_upstream, way)
                         if continues_downstream and target_upstream is not None
                         else None
+                    ),
+                    wikidata_id=(
+                        relation_tags.get("wikidata")
+                        or way.tags.get("wikidata")
                     ),
                 ),
             )
@@ -627,6 +634,7 @@ def _find_mouth_receiver(dataset, result, path):
                 name=tags.get("name"),
                 kind=_receiver_kind(tags),
                 bank=None,
+                wikidata_id=tags.get("wikidata"),
             )
     return None
 
@@ -674,6 +682,7 @@ def _find_source_waterbody(dataset, result, path):
                     name=tags.get("name"),
                     kind=_receiver_kind(tags),
                     bank=None,
+                    wikidata_id=tags.get("wikidata"),
                 ),
             )
         )
@@ -699,6 +708,7 @@ def _find_source_waterbody(dataset, result, path):
                     name=tags.get("name"),
                     kind=_receiver_kind(tags),
                     bank=None,
+                    wikidata_id=tags.get("wikidata"),
                 ),
             )
         )
@@ -765,6 +775,7 @@ def _waterway_relation_for_ways(dataset, way_ids):
         candidates.append(
             (
                 0 if relation.tags.get("wikidata") in way_wikidata else 1,
+                0 if relation.tags.get("wikidata") else 1,
                 -len(overlap),
                 0 if relation.tags.get("name") else 1,
                 relation.osm_id,
@@ -773,8 +784,8 @@ def _waterway_relation_for_ways(dataset, way_ids):
         )
     if not candidates:
         return None
-    candidates.sort(key=lambda item: item[:4])
-    return candidates[0][4]
+    candidates.sort(key=lambda item: item[:5])
+    return candidates[0][5]
 
 
 def _path_way_ids(graph, node_ids):
