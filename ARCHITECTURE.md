@@ -62,10 +62,16 @@ dist/                   vollständig auslieferbarer Stand
 ```
 
 Debug-Ausgaben und die komplette Testserie bleiben unter `build/` oder
-`test-output/`. Rohdaten werden nicht als Webartefakt veröffentlicht. Ein
-späteres `manifest.json` soll Namen, QID, Artefaktpfade, Bounding Box sowie
-Generator- und Schemaversion verbinden; die Webseite darf Dateipfade nicht aus
-Namen erraten.
+`test-output/`. Rohdaten werden nicht als Webartefakt veröffentlicht.
+`manifest.json` verbindet Namen, QID, Artefaktpfade, Bounding Box sowie
+Generator- und Schemaversion; die Webseite darf Dateipfade nicht aus Namen
+erraten. Der Generator schreibt Pfade relativ zum Manifest und nimmt nur
+explizit übergebene, vollständig validierte Fallverzeichnisse auf.
+
+Der Webvertrag eines Flusses besteht zunächst aus Standalone-SVG, Embedded-SVG,
+River-JSON und GeoJSON. Debug- und unverlinkte SVGs dienen der Prüfung und stehen
+nicht im Manifest. Das Manifest enthält keinen Laufzeitstempel und bleibt bei
+gleichen Eingaben reproduzierbar.
 
 ## Datenquellen
 
@@ -96,8 +102,8 @@ eigenständige Änderung mit unveränderten Regressionstests:
 4. Den Platzhalter `queries/crossings.overpass` erst mit der Implementierung
    von Querungen vervollständigen; bis dahin bleibt er sichtbar als reservierter
    Vertrag, wird aber nicht in `QUERY_FILES` ausgeführt.
-5. Vor dem Web-Prototyp `manifest.json` definieren und für zwei bis drei Flüsse
-   erzeugen.
+5. Als nächsten vertikalen Schnitt das vorhandene `manifest.json` mit zwei bis
+   drei Flüssen in einem kleinen Karten-/SVG-Prototyp verwenden.
 
 Nicht empfohlen ist eine große Umschreibung aller drei Bereiche in einem Zug.
 Die vorhandenen fachlichen Regressionstests bilden inzwischen wertvolle

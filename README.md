@@ -137,6 +137,8 @@ scripts/render-test-series.sh --output-dir /tmp/river-tests
 
 Ohne `--refresh-cache` werden vorhandene Query-Caches verwendet und fehlende Daten geladen. Mit der Option wird jedes Gewässer beim Standalone-Lauf frisch abgerufen. Debug-, Embedded- und unverlinkter Lauf lesen anschließend dasselbe gerade berechnete `river.json`; sie erzeugen daher keine zusätzliche Overpass-Abfrage. Fehler eines einzelnen Testfalls brechen die Serie nicht ab, führen aber zu einem von null verschiedenen Exitstatus am Ende.
 
+Nach der Serie wird `test-output/manifest.json` erzeugt. Es enthält nur Gewässer, für die Standalone-SVG, Embedded-SVG, River-JSON und GeoJSON im aktuellen Lauf erfolgreich vorliegen. Debug- und unverlinkte SVGs sind Prüfvarianten und deshalb kein Bestandteil des Webvertrags.
+
 Wenn `uv` verfügbar ist, startet das Skript ausdrücklich `uv run --project ...`.
 Ohne `uv` verwendet es zuerst `.venv/bin/riverfahrplan` aus dem Repository und
 danach gegebenenfalls ein global installiertes `riverfahrplan`; dabei wird
@@ -148,6 +150,21 @@ Die Liste steht direkt am Ende des Skripts im Format
 `slug|Wikidata-ID|Anzeigename` und kann dort leicht geändert werden. Enthalten
 sind Oder (Harz), Oker, Sieber, Söse, Radau, Ecker, Ilse, Rehberger Graben,
 Sieberstollen und Grünhirscher Stollen.
+
+### Web-Manifest
+
+Das versionierte Manifest ist der Einstiegspunkt für eine Karten-Webseite. Es enthält pro Fluss QID, Namen, Länge, Quelltyp, Bounding Box, OSM-Relations-IDs, GeoJSON-Schemaversion und explizite relative Pfade zu den vier Webartefakten. Der Browser muss daher weder Dateinamen erraten noch OSM oder Overpass abfragen.
+
+Ein Manifest kann unabhängig von der Testserie aus bereits vollständig gerenderten Fallverzeichnissen erzeugt werden:
+
+```bash
+riverfahrplan-manifest \
+  --output test-output/manifest.json \
+  test-output/oder \
+  test-output/oker
+```
+
+Alle Artefaktpfade werden relativ zum Verzeichnis des Manifests geschrieben. Die Einträge werden nach Wikidata-ID sortiert; doppelte QIDs, fehlende Dateien, ungültige Bounding Boxes und voneinander abweichende QIDs in River-JSON und GeoJSON führen zu einem Fehler. Das Manifest enthält absichtlich keinen Erzeugungszeitpunkt, damit dieselben Eingaben eine unveränderte Datei ergeben.
 
 ### Layout-Presets
 
