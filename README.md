@@ -149,6 +149,27 @@ Debug and unlinked SVGs are test variants rather than web artefacts. The
 standalone run stores its OSM source data as `osm.json` and reuses it for the
 catalogue, so this step does not add another Overpass request.
 
+For a regional catalogue, a local `.osm.pbf` extract can be processed with
+`osmium-tool` instead. This avoids an area-wide series of Overpass requests:
+
+```bash
+riverfahrplan-catalogue \
+  --pbf-input data/harz.osm.pbf \
+  --manifest test-output/manifest.json \
+  --output test-output/catalogue.geojson
+```
+
+After the diagram cases and manifest have been generated, this command also
+copies the static web client and prepares the existing output directory for a
+normal web server:
+
+```bash
+scripts/build-regional-site.sh data/harz.osm.pbf test-output
+```
+
+See [`CATALOGUE.md`](CATALOGUE.md) for extraction scope, boundary handling, and
+the optional `--osmium-command` setting.
+
 Wenn `uv` verfügbar ist, startet das Skript ausdrücklich `uv run --project ...`.
 Ohne `uv` verwendet es zuerst `.venv/bin/riverfahrplan` aus dem Repository und
 danach gegebenenfalls ein global installiertes `riverfahrplan`; dabei wird
@@ -192,7 +213,7 @@ riverfahrplan-catalogue \
 
 Exactly one GeoJSON feature is emitted per Wikidata ID. Missing referenced ways,
 relations, or nodes are exposed as `geometry_complete: false`. The detailed
-format and future PBF integration are described in
+format and regional PBF integration are described in
 [`CATALOGUE.md`](CATALOGUE.md).
 
 ### Static web prototype

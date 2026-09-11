@@ -8,7 +8,7 @@ denen weitere Funktionen und die geplante Karten-Webseite ansetzen sollen.
 ## Datenfluss
 
 ```text
-Overpass oder gespeicherte OSM-Rohdaten
+Overpass, gespeicherte OSM-Rohdaten oder regionaler PBF-Extrakt
                   |
                   v
              OsmDataset
@@ -86,11 +86,12 @@ nor a package manager or build step. See [`WEB.md`](WEB.md).
 
 ## Datenquellen
 
-Die Analyse arbeitet nur gegen `OsmDataset`. Heute wird dieses Modell durch
-Overpass oder `--osm-input` gefüllt. Für einzelne Flüsse und Entwicklung bleibt
-Overpass geeignet. Für eine Gebietsserie soll später ein PBF-Adapter dieselbe
-Schnittstelle beliefern; die Hydrologie und die Renderer dürfen davon nicht
-abhängen.
+Die Analyse arbeitet nur gegen `OsmDataset`. Dieses Modell wird durch Overpass,
+`--osm-input` oder den regionalen `--pbf-input`-Adapter gefüllt. Für einzelne
+Flüsse und Entwicklung bleibt Overpass geeignet. Der PBF-Adapter verwendet
+beim Build das externe OSS-Werkzeug `osmium-tool`, streamt dessen OSM-XML-Ausgabe
+und lässt Hydrologie und Renderer unverändert. Im Browser und auf dem Webserver
+wird `osmium` nicht benötigt.
 
 Die OSM-API `relation/{id}/full` kann als gezielter Fallback für eine bekannte
 Relation dienen, aber nicht als räumliche Such- oder Massendatenquelle. Ein
@@ -113,8 +114,8 @@ eigenständige Änderung mit unveränderten Regressionstests:
 4. Den Platzhalter `queries/crossings.overpass` erst mit der Implementierung
    von Querungen vervollständigen; bis dahin bleibt er sichtbar als reservierter
    Vertrag, wird aber nicht in `QUERY_FILES` ausgeführt.
-5. Use `manifest.json` and `catalogue.geojson` with two or three rivers in a
-   small map/SVG prototype as the next vertical slice.
+5. Partition or tile `catalogue.geojson` only when measurements with a larger
+   area show that the single regional file is too large for the browser.
 
 Nicht empfohlen ist eine große Umschreibung aller drei Bereiche in einem Zug.
 Die vorhandenen fachlichen Regressionstests bilden inzwischen wertvolle

@@ -1,0 +1,79 @@
+from pathlib import Path
+import subprocess
+import tempfile
+
+from .osm import OsmDataset
+
+
+# Osmium expressions are ORed. QID-tagged ways and relations form catalogue
+# candidates; all waterway relations are also retained so their identity and
+# complete member geometry remain available when the QID sits on a member way.
+OSMIUM_FILTER_EXPRESSIONS = (
+    "wr/wikidata",
+    "r/type=waterway",
+    "r/waterway",
+)
+
+
+def osmium_filter_command(path, osmium_command="osmium"):
+    return [
+        str(osmium_command),
+        "tags-filter",
+        "--no-progress",
+        "-f",
+        "osm",
+        "-o",
+        "-",
+        str(Path(path)),
+        *OSMIUM_FILTER_EXPRESSIONS,
+    ]
+
+
+def load_pbf_dataset(path, osmium_command="osmium"):
+    """Extract catalogue candidates from a PBF and return an OsmDataset."""
+    path = Path(path)
+    if not path.is_file():
+        raise OSError(f"PBF input does not exist: {path}")
+
+    command = osmium_filter_command(path, osmium_command)
+    dataset = OsmDataset()
+    with tempfile.TemporaryFile() as stderr:
+        try:
+            process = subprocess.Popen(
+                command,
+                stdout=subprocess.PIPE,
+                stderr=stderr,
+            )
+        except FileNotFoundError as exc:
+            raise OSError(
+                f"osmium executable not found: {osmium_command}"
+            ) from exc
+
+        try:
+            if process.stdout is None:
+                raise OSError("osmium did not provide an output stream")
+            dataset.merge_xml(process.stdout)
+            process.stdout.close()
+            return_code = process.wait()
+        except BaseException as exc:
+            if process.poll() is None:
+                process.kill()
+            return_code = process.wait()
+            stderr.seek(0)
+            error_text = stderr.read().decode(
+                "utf-8", errors="replace"
+            ).strip()
+            if return_code and isinstance(exc, Exception):
+                detail = f": {error_text}" if error_text else ""
+                raise OSError(
+                    f"osmium tags-filter failed ({return_code}){detail}"
+                ) from exc
+            raise
+
+        stderr.seek(0)
+        error_text = stderr.read().decode("utf-8", errors="replace").strip()
+        if return_code:
+            detail = f": {error_text}" if error_text else ""
+            raise OSError(f"osmium tags-filter failed ({return_code}){detail}")
+
+    return dataset

@@ -49,8 +49,51 @@ The test-series script performs this step automatically. Its standalone runs
 store the OSM datasets they already fetched, then reuse those files for the
 catalogue. This does not add Overpass requests.
 
-The current JSON reader is intentionally an input adapter. A future regional
-PBF pipeline should populate the same `OsmDataset` model and reuse the catalogue
-builder. For a modest regional dataset, the browser can filter the GeoJSON by
-the current map bounds. A national or larger deployment should partition or
-tile the same logical catalogue rather than sending one large file.
+## Regional PBF input
+
+For an area-wide catalogue, use a local `.osm.pbf` extract instead of issuing
+one Overpass request per river. The build machine needs the OSS
+[`osmium-tool`](https://osmcode.org/osmium-tool/) command; it is not required by
+the browser or web server.
+
+```bash
+riverfahrplan-catalogue \
+  --pbf-input data/harz.osm.pbf \
+  --manifest test-output/manifest.json \
+  --output test-output/catalogue.geojson
+```
+
+`--pbf-input` may be repeated and can be combined with `--osm-input`.
+`--osmium-command` selects a non-default executable path. The adapter streams
+OSM XML from `osmium tags-filter` into the existing `OsmDataset`; it does not
+convert waterway relations to generic GeoJSON and therefore retains their
+members and roles.
+
+The extraction keeps QID-tagged ways and relations plus waterway relations and
+their referenced members. The Python catalogue builder then applies the same
+waterway and QID rules as for Overpass JSON. Boundary-spanning relations can
+still be incomplete when the source PBF itself is clipped, so area extracts
+should include a suitable buffer. Such entries remain visible with
+`geometry_complete: false`.
+
+For a modest regional dataset, the browser can filter the GeoJSON by the
+current map bounds. A national or larger deployment should partition or tile
+the same logical catalogue rather than sending one large file.
+
+## Deployable static directory
+
+Once diagram case directories and their `manifest.json` exist in an output
+directory, the helper below generates the regional catalogue and copies the
+buildless web client into the same directory:
+
+```bash
+scripts/build-regional-site.sh data/harz.osm.pbf test-output
+```
+
+The result can be served as static files. The helper does not fetch from
+Overpass and does not add server-side runtime code. For local testing, use an
+HTTP server rather than opening `index.html` through a `file:` URL:
+
+```bash
+python -m http.server --directory test-output 8000
+```

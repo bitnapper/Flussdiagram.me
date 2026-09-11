@@ -5,6 +5,7 @@ from pathlib import Path
 from . import __version__
 from .graph import FLOWING_WATERWAYS, MAIN_CONNECTOR_WATERWAYS
 from .osm import OsmDataset
+from .pbf import load_pbf_dataset
 
 
 CATALOGUE_SCHEMA_VERSION = 1
@@ -232,6 +233,18 @@ def make_parser():
         help="OSM-Rohdatendatei; kann mehrfach angegeben werden",
     )
     parser.add_argument(
+        "--pbf-input",
+        action="append",
+        type=Path,
+        default=[],
+        help="regionaler OSM-PBF-Extrakt; kann mehrfach angegeben werden",
+    )
+    parser.add_argument(
+        "--osmium-command",
+        default="osmium",
+        help="Pfad zum osmium-Executable (Standard: osmium)",
+    )
+    parser.add_argument(
         "--manifest",
         type=Path,
         help="optionales Artefaktmanifest für diagram_available",
@@ -246,6 +259,11 @@ def main():
         dataset = OsmDataset()
         for path in args.osm_input:
             dataset.merge_json(json.loads(path.read_text(encoding="utf-8")))
+        for path in args.pbf_input:
+            pbf_dataset = load_pbf_dataset(path, args.osmium_command)
+            dataset.nodes.update(pbf_dataset.nodes)
+            dataset.ways.update(pbf_dataset.ways)
+            dataset.relations.update(pbf_dataset.relations)
         available = (
             manifest_wikidata_ids(args.manifest) if args.manifest else None
         )

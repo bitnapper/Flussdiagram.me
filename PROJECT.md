@@ -10,7 +10,13 @@ Dieses Dokument ist die Übergabe für neue Arbeitskontexte. Es hält **beschlos
 4. Nur ausdrücklich beauftragte Änderungen umsetzen. Keine beiläufigen Refactorings oder „Verbesserungen“.
 5. Nach Änderungen die tatsächlich geänderten Stellen prüfen und klar sagen, was getestet wurde und was nicht.
 
-Aktueller Entwicklungszweig: `codex/implement-output-link-modes`, Pull Request [#30](https://github.com/bitnapper/osm-river-fahrplan/pull/30). Ausgangsbasis ist der in `main` gemergte PR #29. PR #30 implementiert Wikidata-basierte Standarddateinamen, direkte, hostgesteuerte und deaktivierte Gewässerverlinkung, den Embedded-Modus sowie die vier entsprechenden Varianten der Render-Testserie. Vor einer Fortsetzung immer den tatsächlichen Stand dieses Pull Requests beziehungsweise des daraus gemergten `main` abrufen.
+Aktueller konsolidierter Stand: Die drei SVG-Linkmodi, GeoJSON- und
+Manifest-Ausgabe, der QID-basierte Spatial Catalogue sowie die buildless
+Leaflet-Webseite sind implementiert. Ein regionaler PBF-Adapter erzeugt den
+Catalogue offline über `osmium-tool`; `scripts/build-regional-site.sh` fügt ihn
+mit dem statischen Client in einem bereits gerenderten Ausgabeordner zusammen.
+Vor einer Fortsetzung immer den tatsächlichen Stand von `main` und offener Pull
+Requests abrufen.
 
 ---
 
