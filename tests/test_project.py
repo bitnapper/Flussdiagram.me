@@ -1,4 +1,5 @@
 import json
+from io import BytesIO
 from pathlib import Path
 import subprocess
 import sys
@@ -26,6 +27,11 @@ from riverfahrplan.pipeline import (
     process,
     side_stream_relation_ids,
 )
+from riverfahrplan.pbf import (
+    OSMIUM_FILTER_EXPRESSIONS,
+    load_pbf_dataset,
+    osmium_filter_command,
+)
 from riverfahrplan.query_loader import QueryLoader
 from riverfahrplan.qa import collect_osm_qa_findings
 from riverfahrplan.svg_renderer import (
@@ -43,6 +49,9 @@ MULTIWAY_FIXTURE = Path(__file__).parent / "fixtures" / "multiway_side_stream.js
 QUERY_DIR = Path(__file__).parents[1] / "queries"
 TEST_SERIES_SCRIPT = Path(__file__).parents[1] / "scripts" / "render-test-series.sh"
 WEB_DIR = Path(__file__).parents[1] / "web"
+REGIONAL_SITE_SCRIPT = (
+    Path(__file__).parents[1] / "scripts" / "build-regional-site.sh"
+)
 
 
 def test_query_template(tmp_path):
@@ -118,6 +127,76 @@ def test_static_web_app_uses_local_oss_assets_and_generated_indexes():
         encoding="utf-8"
     )
     assert "BSD 2-Clause License" in licence
+
+
+def test_osm_dataset_merges_streamed_osm_xml():
+    dataset = load_dataset_file(FIXTURE)
+    dataset.nodes.clear()
+    dataset.ways.clear()
+    dataset.relations.clear()
+    dataset.merge_xml(BytesIO(b"""<?xml version='1.0' encoding='UTF-8'?>
+<osm version='0.6'>
+  <node id='1' lat='51.0' lon='10.0'><tag k='name' v='Quelle'/></node>
+  <node id='2' lat='50.9' lon='10.1'/>
+  <way id='10'><nd ref='1'/><nd ref='2'/><tag k='waterway' v='river'/></way>
+  <relation id='20'>
+    <member type='way' ref='10' role='main_stream'/>
+    <tag k='type' v='waterway'/><tag k='wikidata' v='QXML'/>
+  </relation>
+</osm>"""))
+
+    assert dataset.nodes[1].tags == {"name": "Quelle"}
+    assert dataset.ways[10].node_ids == [1, 2]
+    assert dataset.ways[10].tags == {"waterway": "river"}
+    assert dataset.relations[20].members == [
+        {"type": "way", "ref": 10, "role": "main_stream"}
+    ]
+
+
+def test_pbf_adapter_streams_osmium_output_into_catalogue(tmp_path):
+    pbf_path = tmp_path / "region.osm.pbf"
+    pbf_path.write_bytes(b"placeholder")
+    fake_osmium = tmp_path / "osmium"
+    fake_osmium.write_text(
+        """#!/usr/bin/env python3
+print(\"\"\"<osm version='0.6'>
+<node id='1' lat='51.0' lon='10.0'/>
+<node id='2' lat='50.9' lon='10.1'/>
+<way id='10'><nd ref='1'/><nd ref='2'/><tag k='waterway' v='river'/></way>
+<relation id='20'><member type='way' ref='10' role='main_stream'/>
+<tag k='type' v='waterway'/><tag k='waterway' v='river'/>
+<tag k='name' v='XML River'/><tag k='wikidata' v='QXML'/></relation>
+</osm>\"\"\")
+""",
+        encoding="utf-8",
+    )
+    fake_osmium.chmod(0o755)
+
+    dataset = load_pbf_dataset(pbf_path, fake_osmium)
+    catalogue = build_catalogue(dataset)
+
+    assert catalogue["features"][0]["properties"]["wikidata_id"] == "QXML"
+    assert catalogue["features"][0]["properties"]["geometry_complete"] is True
+    command = osmium_filter_command(pbf_path, fake_osmium)
+    assert command[-3:] == list(OSMIUM_FILTER_EXPRESSIONS)
+    assert command[1:3] == ["tags-filter", "--no-progress"]
+
+
+def test_pbf_adapter_reports_missing_osmium(tmp_path):
+    pbf_path = tmp_path / "region.osm.pbf"
+    pbf_path.write_bytes(b"placeholder")
+
+    with pytest.raises(OSError, match="osmium executable not found"):
+        load_pbf_dataset(pbf_path, tmp_path / "missing-osmium")
+
+
+def test_regional_site_script_builds_deployable_directory():
+    subprocess.run(["bash", "-n", REGIONAL_SITE_SCRIPT], check=True)
+    script = REGIONAL_SITE_SCRIPT.read_text(encoding="utf-8")
+    assert '--pbf-input "$pbf_input"' in script
+    assert '--manifest "$output_dir/manifest.json"' in script
+    assert '--output "$output_dir/catalogue.geojson"' in script
+    assert 'cp -R -- "$repo_root/web/." "$output_dir/"' in script
 
 
 def test_connected_waterways_expands_collected_objects():

@@ -1,0 +1,44 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+repo_root=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)
+
+usage() {
+  echo "Usage: $0 REGION.osm.pbf OUTPUT_DIR [--osmium-command PATH]" >&2
+}
+
+if (( $# < 2 )); then
+  usage
+  exit 2
+fi
+
+pbf_input=$1
+output_dir=$2
+shift 2
+
+if [[ ! -f "$pbf_input" ]]; then
+  echo "PBF input not found: $pbf_input" >&2
+  exit 1
+fi
+if [[ ! -f "$output_dir/manifest.json" ]]; then
+  echo "Manifest not found: $output_dir/manifest.json" >&2
+  echo "Render the diagram cases into OUTPUT_DIR before building the regional site." >&2
+  exit 1
+fi
+
+if [[ -x "$repo_root/.venv/bin/riverfahrplan-catalogue" ]]; then
+  catalogue_runner=("$repo_root/.venv/bin/riverfahrplan-catalogue")
+elif command -v riverfahrplan-catalogue >/dev/null 2>&1; then
+  catalogue_runner=(env "PYTHONPATH=$repo_root/src${PYTHONPATH:+:$PYTHONPATH}" riverfahrplan-catalogue)
+else
+  catalogue_runner=(env "PYTHONPATH=$repo_root/src${PYTHONPATH:+:$PYTHONPATH}" python -m riverfahrplan.catalogue)
+fi
+
+"${catalogue_runner[@]}" \
+  --pbf-input "$pbf_input" \
+  --manifest "$output_dir/manifest.json" \
+  --output "$output_dir/catalogue.geojson" \
+  "$@"
+
+cp -R -- "$repo_root/web/." "$output_dir/"
+echo "Static regional site prepared in $output_dir"
