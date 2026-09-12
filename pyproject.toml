@@ -20,6 +20,7 @@ dev = ["pytest>=8"]
 riverfahrplan = "riverfahrplan.cli:main"
 riverfahrplan-manifest = "riverfahrplan.manifest:main"
 riverfahrplan-catalogue = "riverfahrplan.catalogue:main"
+riverfahrplan-regional-build = "riverfahrplan.regional:main"
 
 [tool.setuptools.packages.find]
 where = ["src"]

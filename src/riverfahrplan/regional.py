@@ -1,0 +1,527 @@
+import argparse
+import json
+from pathlib import Path
+import re
+import shutil
+
+from . import __version__
+from .catalogue import build_catalogue, write_catalogue
+from .graph import is_flowing_waterway
+from .manifest import write_manifest
+from .osm import OsmDataset
+from .pbf import REGIONAL_FILTER_EXPRESSIONS, load_pbf_dataset
+from .pipeline import process
+from .svg_renderer import (
+    DEFAULT_LAYOUT_PRESET,
+    DEFAULT_VERTICAL_SCALE,
+    SVG_LAYOUT_PRESETS,
+    VERTICAL_SCALE_MODES,
+    render_svg,
+)
+
+
+REGIONAL_REPORT_SCHEMA_VERSION = 1
+NETWORK_HOPS = 3
+SAFE_WIKIDATA_ID = re.compile(r"^Q[0-9A-Za-z_-]+$")
+
+
+def _bbox_for_way(dataset, way):
+    nodes = [
+        dataset.nodes[node_id]
+        for node_id in way.node_ids
+        if node_id in dataset.nodes
+    ]
+    if not nodes:
+        return None
+    return (
+        min(node.lon for node in nodes),
+        min(node.lat for node in nodes),
+        max(node.lon for node in nodes),
+        max(node.lat for node in nodes),
+    )
+
+
+def _bbox_intersects(left, right):
+    return not (
+        left[2] < right[0]
+        or left[0] > right[2]
+        or left[3] < right[1]
+        or left[1] > right[3]
+    )
+
+
+def _is_water_area(tags):
+    return tags.get("natural") == "water" or bool(tags.get("water"))
+
+
+def _is_waterway_relation(relation):
+    return relation.tags.get("type") == "waterway" or "waterway" in relation.tags
+
+
+def _is_linear_feature(tags):
+    return (
+        bool(tags.get("waterway"))
+        or tags.get("barrier") in {"weir", "dam"}
+        or tags.get("natural") in {"water", "coastline"}
+        or bool(tags.get("water"))
+    )
+
+
+class RegionalDatasetIndex:
+    """Create small per-river datasets from one regional OSM dataset."""
+
+    def __init__(self, dataset):
+        self.dataset = dataset
+        self.node_to_way_ids = {}
+        self.way_to_relation_ids = {}
+        self.direct_way_ids_by_qid = {}
+        self.relation_ids_by_qid = {}
+        self.included_relation_way_ids_by_qid = {}
+        self.excluded_relation_way_ids_by_qid = {}
+        for way in dataset.ways.values():
+            wikidata_id = way.tags.get("wikidata")
+            if wikidata_id:
+                self.direct_way_ids_by_qid.setdefault(wikidata_id, set()).add(
+                    way.osm_id
+                )
+            for node_id in way.node_ids:
+                self.node_to_way_ids.setdefault(node_id, set()).add(way.osm_id)
+        for relation in dataset.relations.values():
+            wikidata_id = relation.tags.get("wikidata")
+            if wikidata_id:
+                self.relation_ids_by_qid.setdefault(wikidata_id, set()).add(
+                    relation.osm_id
+                )
+            for member in relation.members:
+                if member.get("type") != "way" or member.get("ref") is None:
+                    continue
+                way_id = int(member["ref"])
+                self.way_to_relation_ids.setdefault(way_id, set()).add(
+                    relation.osm_id
+                )
+                if wikidata_id and _is_waterway_relation(relation):
+                    role = member.get("role") or ""
+                    destination = (
+                        self.excluded_relation_way_ids_by_qid
+                        if role in {"side_stream", "anabranch", "tributary"}
+                        else self.included_relation_way_ids_by_qid
+                    )
+                    destination.setdefault(wikidata_id, set()).add(way_id)
+
+        self.water_area_way_bboxes = {}
+        for way in dataset.ways.values():
+            if (
+                len(way.node_ids) >= 4
+                and way.node_ids[0] == way.node_ids[-1]
+                and _is_water_area(way.tags)
+            ):
+                bbox = _bbox_for_way(dataset, way)
+                if bbox is not None:
+                    self.water_area_way_bboxes[way.osm_id] = bbox
+
+        self.water_area_relation_bboxes = {}
+        for relation in dataset.relations.values():
+            if relation.tags.get("type") != "multipolygon" or not _is_water_area(
+                relation.tags
+            ):
+                continue
+            member_bboxes = [
+                _bbox_for_way(dataset, dataset.ways[int(member["ref"])])
+                for member in relation.members
+                if member.get("type") == "way"
+                and member.get("ref") is not None
+                and int(member["ref"]) in dataset.ways
+            ]
+            member_bboxes = [bbox for bbox in member_bboxes if bbox is not None]
+            if member_bboxes:
+                self.water_area_relation_bboxes[relation.osm_id] = (
+                    min(bbox[0] for bbox in member_bboxes),
+                    min(bbox[1] for bbox in member_bboxes),
+                    max(bbox[2] for bbox in member_bboxes),
+                    max(bbox[3] for bbox in member_bboxes),
+                )
+
+    def _ways_at_nodes(self, node_ids):
+        return {
+            way_id
+            for node_id in node_ids
+            for way_id in self.node_to_way_ids.get(node_id, ())
+        }
+
+    def _main_way_ids(self, wikidata_id):
+        direct_ids = self.direct_way_ids_by_qid.get(wikidata_id, set())
+        included_ids = self.included_relation_way_ids_by_qid.get(
+            wikidata_id, set()
+        )
+        excluded_ids = self.excluded_relation_way_ids_by_qid.get(
+            wikidata_id, set()
+        )
+        return (direct_ids - excluded_ids) | included_ids
+
+    def _add_relation_members(self, relation_id, way_ids, relation_ids, seen=None):
+        seen = set(seen or ())
+        if relation_id in seen or relation_id not in self.dataset.relations:
+            return
+        seen.add(relation_id)
+        relation_ids.add(relation_id)
+        for member in self.dataset.relations[relation_id].members:
+            member_id = member.get("ref")
+            if member_id is None:
+                continue
+            member_id = int(member_id)
+            if member.get("type") == "way":
+                way_ids.add(member_id)
+            elif member.get("type") == "relation":
+                self._add_relation_members(
+                    member_id, way_ids, relation_ids, seen
+                )
+
+    def subset_for(self, wikidata_id):
+        main_way_ids = self._main_way_ids(wikidata_id)
+        selected_way_ids = set(main_way_ids)
+        selected_relation_ids = set(
+            self.relation_ids_by_qid.get(wikidata_id, ())
+        )
+        main_node_ids = {
+            node_id
+            for way_id in main_way_ids
+            if way_id in self.dataset.ways
+            for node_id in self.dataset.ways[way_id].node_ids
+        }
+
+        frontier_nodes = set(main_node_ids)
+        for _ in range(NETWORK_HOPS):
+            candidates = self._ways_at_nodes(frontier_nodes)
+            waterway_ids = {
+                way_id
+                for way_id in candidates
+                if way_id in self.dataset.ways
+                and self.dataset.ways[way_id].tags.get("waterway")
+            }
+            selected_way_ids.update(waterway_ids)
+            frontier_nodes = {
+                node_id
+                for way_id in waterway_ids
+                for node_id in self.dataset.ways[way_id].node_ids
+            }
+
+        selected_way_ids.update(
+            way_id
+            for way_id in self._ways_at_nodes(main_node_ids)
+            if way_id in self.dataset.ways
+            and _is_linear_feature(self.dataset.ways[way_id].tags)
+        )
+
+        main_bbox = None
+        main_nodes = [
+            self.dataset.nodes[node_id]
+            for node_id in main_node_ids
+            if node_id in self.dataset.nodes
+        ]
+        if main_nodes:
+            main_bbox = (
+                min(node.lon for node in main_nodes),
+                min(node.lat for node in main_nodes),
+                max(node.lon for node in main_nodes),
+                max(node.lat for node in main_nodes),
+            )
+            selected_way_ids.update(
+                way_id
+                for way_id, bbox in self.water_area_way_bboxes.items()
+                if _bbox_intersects(main_bbox, bbox)
+            )
+            for relation_id, bbox in self.water_area_relation_bboxes.items():
+                if _bbox_intersects(main_bbox, bbox):
+                    self._add_relation_members(
+                        relation_id, selected_way_ids, selected_relation_ids
+                    )
+
+        for way_id in tuple(selected_way_ids):
+            for relation_id in self.way_to_relation_ids.get(way_id, ()):
+                relation = self.dataset.relations[relation_id]
+                if _is_waterway_relation(relation):
+                    selected_relation_ids.add(relation_id)
+
+        outlet_way_ids = set()
+        for way_id in selected_way_ids.difference(main_way_ids):
+            way = self.dataset.ways.get(way_id)
+            if way is None or not is_flowing_waterway(way.tags):
+                continue
+            if any(
+                left in main_node_ids and right not in main_node_ids
+                for left, right in zip(way.node_ids, way.node_ids[1:])
+            ):
+                outlet_way_ids.add(way_id)
+        for way_id in outlet_way_ids:
+            for relation_id in self.way_to_relation_ids.get(way_id, ()):
+                relation = self.dataset.relations[relation_id]
+                if _is_waterway_relation(relation):
+                    self._add_relation_members(
+                        relation_id, selected_way_ids, selected_relation_ids
+                    )
+
+        boundary_way_ids = {
+            way_id
+            for way_id in selected_way_ids
+            if way_id in self.water_area_way_bboxes
+        }
+        boundary_way_ids.update(
+            int(member["ref"])
+            for relation_id in selected_relation_ids
+            if relation_id in self.water_area_relation_bboxes
+            for member in self.dataset.relations[relation_id].members
+            if member.get("type") == "way" and member.get("ref") is not None
+        )
+        boundary_node_ids = {
+            node_id
+            for way_id in boundary_way_ids
+            if way_id in self.dataset.ways
+            for node_id in self.dataset.ways[way_id].node_ids
+        }
+        selected_way_ids.update(
+            way_id
+            for way_id in self._ways_at_nodes(boundary_node_ids)
+            if way_id in self.dataset.ways
+            and (
+                self.dataset.ways[way_id].tags.get("waterway") in {"weir", "dam"}
+                or self.dataset.ways[way_id].tags.get("barrier") in {"weir", "dam"}
+            )
+        )
+
+        subset = OsmDataset()
+        subset.ways = {
+            way_id: self.dataset.ways[way_id]
+            for way_id in selected_way_ids
+            if way_id in self.dataset.ways
+        }
+        node_ids = {
+            node_id for way in subset.ways.values() for node_id in way.node_ids
+        }
+        subset.nodes = {
+            node_id: self.dataset.nodes[node_id]
+            for node_id in node_ids
+            if node_id in self.dataset.nodes
+        }
+        subset.relations = {
+            relation_id: self.dataset.relations[relation_id]
+            for relation_id in selected_relation_ids
+            if relation_id in self.dataset.relations
+        }
+        return subset
+
+
+def build_regional_site(
+    dataset,
+    output_dir,
+    web_dir,
+    wikidata_ids=None,
+    source_names=(),
+    progress=None,
+    layout_preset=DEFAULT_LAYOUT_PRESET,
+    vertical_scale=DEFAULT_VERTICAL_SCALE,
+    stylesheet_path=None,
+):
+    progress = progress or (lambda _message: None)
+    output_dir = Path(output_dir)
+    output_dir.mkdir(parents=True, exist_ok=True)
+
+    initial_catalogue = build_catalogue(dataset)
+    names = {
+        feature["properties"]["wikidata_id"]: feature["properties"].get("name")
+        for feature in initial_catalogue["features"]
+    }
+    available_ids = sorted(names)
+    requested_ids = sorted(set(wikidata_ids or available_ids))
+    index = RegionalDatasetIndex(dataset)
+    successful_dirs = []
+    results = []
+
+    for position, wikidata_id in enumerate(requested_ids, start=1):
+        name = names.get(wikidata_id) or wikidata_id
+        progress(f"[{position}/{len(requested_ids)}] {name} ({wikidata_id})")
+        if not SAFE_WIKIDATA_ID.fullmatch(wikidata_id):
+            message = "Ungültige Wikidata-ID; kein sicheres Ausgabeverzeichnis"
+            progress(f"  Fehler: {message}")
+            results.append(
+                {
+                    "wikidata_id": wikidata_id,
+                    "name": name,
+                    "status": "error",
+                    "error_type": "ValueError",
+                    "message": message,
+                }
+            )
+            continue
+        case_dir = output_dir / "rivers" / wikidata_id
+        case_dir.mkdir(parents=True, exist_ok=True)
+        try:
+            river_dataset = index.subset_for(wikidata_id)
+            model = process(
+                wikidata_id,
+                river_dataset,
+                case_dir / "river.json",
+                case_dir / f"{wikidata_id}.svg",
+                progress=progress,
+                layout_preset=layout_preset,
+                vertical_scale=vertical_scale,
+                stylesheet_path=stylesheet_path,
+                waterway_link_mode="direct",
+                geojson_path=case_dir / f"{wikidata_id}.geojson",
+            )
+            render_svg(
+                model,
+                case_dir / f"{wikidata_id}-embedded.svg",
+                layout_preset=layout_preset,
+                vertical_scale=vertical_scale,
+                stylesheet_path=stylesheet_path,
+                embedded=True,
+                waterway_link_mode="host",
+            )
+            successful_dirs.append(case_dir)
+            results.append(
+                {"wikidata_id": wikidata_id, "name": model.name, "status": "ok"}
+            )
+        except Exception as exc:
+            progress(f"  Fehler: {exc}")
+            results.append(
+                {
+                    "wikidata_id": wikidata_id,
+                    "name": name,
+                    "status": "error",
+                    "error_type": type(exc).__name__,
+                    "message": str(exc),
+                }
+            )
+
+    manifest_path, _ = write_manifest(
+        successful_dirs, output_dir / "manifest.json"
+    )
+    successful_ids = {
+        result["wikidata_id"] for result in results if result["status"] == "ok"
+    }
+    catalogue_path, catalogue = write_catalogue(
+        dataset,
+        output_dir / "catalogue.geojson",
+        successful_ids,
+    )
+    shutil.copytree(web_dir, output_dir, dirs_exist_ok=True)
+
+    failures = [result for result in results if result["status"] == "error"]
+    report = {
+        "schema_version": REGIONAL_REPORT_SCHEMA_VERSION,
+        "generator": {"name": "osm-river-fahrplan", "version": __version__},
+        "sources": list(source_names),
+        "summary": {
+            "catalogue_rivers": len(catalogue["features"]),
+            "requested_rivers": len(requested_ids),
+            "rendered_rivers": len(successful_ids),
+            "failed_rivers": len(failures),
+            "incomplete_catalogue_geometries": sum(
+                not feature["properties"]["geometry_complete"]
+                for feature in catalogue["features"]
+            ),
+        },
+        "rivers": results,
+    }
+    report_path = output_dir / "build-report.json"
+    report_path.write_text(
+        json.dumps(report, ensure_ascii=False, indent=2) + "\n",
+        encoding="utf-8",
+    )
+    progress(f"Manifest: {manifest_path}")
+    progress(f"Catalogue: {catalogue_path}")
+    progress(f"Build report: {report_path}")
+    return report
+
+
+def project_root():
+    return Path(__file__).resolve().parents[2]
+
+
+def make_parser():
+    parser = argparse.ArgumentParser(
+        description="Regionale statische Fluss-Webseite aus OSM-PBFs erzeugen"
+    )
+    parser.add_argument(
+        "--pbf-input",
+        action="append",
+        type=Path,
+        required=True,
+        help="regionaler OSM-PBF-Extrakt; kann mehrfach angegeben werden",
+    )
+    parser.add_argument("--output", type=Path, required=True)
+    parser.add_argument("--osmium-command", default="osmium")
+    parser.add_argument(
+        "--wikidata-id",
+        action="append",
+        dest="wikidata_ids",
+        help="nur diese QID rendern; kann mehrfach angegeben werden",
+    )
+    parser.add_argument(
+        "--layout-preset",
+        choices=sorted(SVG_LAYOUT_PRESETS),
+        default=DEFAULT_LAYOUT_PRESET,
+    )
+    parser.add_argument(
+        "--vertical-scale",
+        choices=VERTICAL_SCALE_MODES,
+        default=DEFAULT_VERTICAL_SCALE,
+    )
+    parser.add_argument("--stylesheet", type=Path)
+    parser.add_argument("--quiet", action="store_true")
+    parser.add_argument("--fail-on-render-error", action="store_true")
+    return parser
+
+
+def main():
+    args = make_parser().parse_args()
+
+    def progress(message):
+        if not args.quiet:
+            print(message, flush=True)
+
+    try:
+        dataset = OsmDataset()
+        for position, path in enumerate(args.pbf_input, start=1):
+            progress(f"[{position}/{len(args.pbf_input)}] PBF: {path}")
+            dataset.merge_dataset(
+                load_pbf_dataset(
+                    path,
+                    args.osmium_command,
+                    REGIONAL_FILTER_EXPRESSIONS,
+                )
+            )
+            progress(
+                f"  Datensatz: {len(dataset.nodes)} Nodes, "
+                f"{len(dataset.ways)} Ways, "
+                f"{len(dataset.relations)} Relationen"
+            )
+        report = build_regional_site(
+            dataset,
+            args.output,
+            project_root() / "web",
+            wikidata_ids=args.wikidata_ids,
+            source_names=[path.name for path in args.pbf_input],
+            progress=progress,
+            layout_preset=args.layout_preset,
+            vertical_scale=args.vertical_scale,
+            stylesheet_path=args.stylesheet,
+        )
+        summary = report["summary"]
+        print(
+            f"Fertig: {summary['rendered_rivers']} Diagramme, "
+            f"{summary['failed_rivers']} Fehler, "
+            f"{summary['catalogue_rivers']} Gewässer im Catalogue",
+            flush=True,
+        )
+        return int(args.fail_on_render_error and summary["failed_rivers"] > 0)
+    except KeyboardInterrupt:
+        print("\nAbgebrochen.", flush=True)
+        return 130
+    except Exception as exc:
+        print(f"Fehler: {exc}", flush=True)
+        return 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

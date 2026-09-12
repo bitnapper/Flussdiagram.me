@@ -97,3 +97,8 @@ HTTP server rather than opening `index.html` through a `file:` URL:
 ```bash
 python -m http.server --directory test-output 8000
 ```
+
+For an end-to-end batch that also renders every QID-linked waterway from the
+same PBF data, use `riverfahrplan-regional-build`. Its broader extraction,
+per-river scoping, partial-failure report, and deployable output are documented
+in [`REGIONAL.md`](REGIONAL.md).

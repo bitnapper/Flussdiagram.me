@@ -14,8 +14,24 @@ OSMIUM_FILTER_EXPRESSIONS = (
     "r/waterway",
 )
 
+# The regional renderer additionally needs the nearby network, water areas and
+# linear structures that the per-river Overpass queries would normally return.
+REGIONAL_FILTER_EXPRESSIONS = (
+    "w/waterway",
+    "r/type=waterway",
+    "r/waterway",
+    "wr/natural=water",
+    "wr/water",
+    "w/natural=coastline",
+    "w/barrier=weir,dam",
+)
 
-def osmium_filter_command(path, osmium_command="osmium"):
+
+def osmium_filter_command(
+    path,
+    osmium_command="osmium",
+    expressions=OSMIUM_FILTER_EXPRESSIONS,
+):
     return [
         str(osmium_command),
         "tags-filter",
@@ -25,17 +41,21 @@ def osmium_filter_command(path, osmium_command="osmium"):
         "-o",
         "-",
         str(Path(path)),
-        *OSMIUM_FILTER_EXPRESSIONS,
+        *expressions,
     ]
 
 
-def load_pbf_dataset(path, osmium_command="osmium"):
-    """Extract catalogue candidates from a PBF and return an OsmDataset."""
+def load_pbf_dataset(
+    path,
+    osmium_command="osmium",
+    expressions=OSMIUM_FILTER_EXPRESSIONS,
+):
+    """Extract selected OSM objects from a PBF and return an OsmDataset."""
     path = Path(path)
     if not path.is_file():
         raise OSError(f"PBF input does not exist: {path}")
 
-    command = osmium_filter_command(path, osmium_command)
+    command = osmium_filter_command(path, osmium_command, expressions)
     dataset = OsmDataset()
     with tempfile.TemporaryFile() as stderr:
         try:

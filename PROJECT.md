@@ -13,8 +13,11 @@ Dieses Dokument ist die Übergabe für neue Arbeitskontexte. Es hält **beschlos
 Aktueller konsolidierter Stand: Die drei SVG-Linkmodi, GeoJSON- und
 Manifest-Ausgabe, der QID-basierte Spatial Catalogue sowie die buildless
 Leaflet-Webseite sind implementiert. Ein regionaler PBF-Adapter erzeugt den
-Catalogue offline über `osmium-tool`; `scripts/build-regional-site.sh` fügt ihn
-mit dem statischen Client in einem bereits gerenderten Ausgabeordner zusammen.
+Catalogue offline über `osmium-tool`. `riverfahrplan-regional-build` verarbeitet
+mehrere PBFs in einem Lauf, rendert QID-Gewässer fehlertolerant aus kleinen
+indizierten Teildatensätzen und erzeugt Manifest, Catalogue, Build-Report und
+den vollständig statischen Webordner. `scripts/build-regional-site.sh` bleibt
+für bereits separat gerenderte Ausgabeordner erhalten.
 Vor einer Fortsetzung immer den tatsächlichen Stand von `main` und offener Pull
 Requests abrufen.
 
@@ -577,8 +580,10 @@ src/riverfahrplan/
     model.py
     osm.py
     overpass.py
+    pbf.py
     pipeline.py
     query_loader.py
+    regional.py
     svg_renderer.py
 tests/
 web/
@@ -590,6 +595,7 @@ Grobe Verantwortlichkeiten:
 - `cache.py`: Query-abhängiger JSON-Cache
 - `catalogue.py`: spatial GeoJSON discovery index grouped by Wikidata ID
 - `osm.py`: OSM-Rohdatenmodell
+- `pbf.py`: build-time `osmium-tool` adapters and extraction profiles
 - `geojson.py`: Kartenexport des ausgewerteten Hauptlaufs aus Modell und Rohkoordinaten
 - `graph.py`: Graphaufbau, Mündung/Hauptpfad/Distanzen
 - `hydrology.py`: fachliche Interpretation, Ereignisse, durchflossene Abschnitte, Nebenäste, Mündungsgewässer
@@ -598,6 +604,7 @@ Grobe Verantwortlichkeiten:
 - `svg_renderer.py`: ausschließlich Darstellung
 - `pipeline.py`: Orchestrierung
 - `cli.py`: Kommandozeile
+- `regional.py`: indexed, failure-isolated multi-PBF batch and static-site build
 - `web/`: buildless Leaflet client copied into the deployable test-series output
 
 Planned web interaction: hovering or keyboard-focusing a diagram event should
@@ -616,10 +623,10 @@ Es existieren lokale pytest-Tests mit synthetischen Fixtures.
 Wichtig für zukünftige Aussagen:
 
 - Eine minimale GitHub-Actions-CI führt pytest und die Bash-Syntaxprüfung der Testserie aus.
-- The centred-layout and mouth-receiver-link milestone contains 63 tests; its
-  GitHub Actions result is the authoritative full-suite check. The preceding
-  static web prototype milestone passed 62 tests. Record a fresh result at the
-  end of every work package.
+- The regional offline batch milestone contains 70 tests; GitHub Actions run
+  28 passed all of them on 12 September 2026. The CI result remains the
+  authoritative full-suite check. Record a fresh result at the end of every
+  work package.
 - Die SVG-Ausgabe wurde mit synthetischen Fixtures und den bereitgestellten Oder-Daten in Inkscape geprüft.
 - Geprüft wurden insbesondere Chevron-Richtungen, gerichtete Mehrport-Seitennetze, Sieber als Gegenbeispiel, Mühlengraben, Ebenenreihenfolge, kompakte und breite Layout-Presets, gleichmäßige und proportionale Vertikalskalierung, kurze abgerundete Seitenarme, Relationsnamen für normale Zu-/Abflüsse, Quellgewässer, die Oker-Entstehung aus Großer und Kleiner Oker, projizierte Damm-Ways, durchflossene und verschachtelte Abschnitte, Fischpassfilterung, River-JSON-Wiedereinlesen, OSM-QA, SVG-Dokumenttitel, CSS-Vorlagen, Label-Seitenwahl und Debug-Infoboxen.
 - Ältere Angaben wie `5 passed` oder `11 Tests` beziehen sich auf überholte Zwischenstände und dürfen nicht als aktueller Status wiederholt werden.

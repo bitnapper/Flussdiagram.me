@@ -9,6 +9,11 @@ class OsmRelation: osm_id:int; tags:dict[str,str]; members:list[dict]
 @dataclass
 class OsmDataset:
     nodes:dict[int,OsmNode]=field(default_factory=dict); ways:dict[int,OsmWay]=field(default_factory=dict); relations:dict[int,OsmRelation]=field(default_factory=dict)
+    def merge_dataset(self,other):
+        """Merge another normalised dataset by stable OSM object identity."""
+        self.nodes.update(other.nodes)
+        self.ways.update(other.ways)
+        self.relations.update(other.relations)
     def merge_json(self,data):
         for e in data.get("elements",[]):
             typ,oid=e.get("type"),int(e["id"])

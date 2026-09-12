@@ -4,7 +4,7 @@ set -euo pipefail
 repo_root=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)
 
 usage() {
-  echo "Usage: $0 REGION.osm.pbf OUTPUT_DIR [--osmium-command PATH]" >&2
+  echo "Usage: $0 REGION.osm.pbf OUTPUT_DIR [--pbf-input OTHER.osm.pbf ...] [--osmium-command PATH]" >&2
 }
 
 if (( $# < 2 )); then

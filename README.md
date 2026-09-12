@@ -5,7 +5,19 @@ Modularer Python-Prototyp zur Erzeugung eines eigenständigen schematischen SVG-
 Die technischen Modulgrenzen, Ausgabeformate und die Vorbereitung der
 Karten-Webseite sind in [`ARCHITECTURE.md`](ARCHITECTURE.md) festgehalten.
 
-## Repository klonen und installieren
+## Installation for normal CLI use
+
+`pipx` is the preferred installation method when the commands should be
+available to the current user without maintaining a project virtual
+environment:
+
+```bash
+git clone git@github.com:bitnapper/osm-river-fahrplan.git
+cd osm-river-fahrplan
+pipx install .
+```
+
+## Development installation
 
 ```bash
 git clone git@github.com:bitnapper/osm-river-fahrplan.git
@@ -17,6 +29,9 @@ pip install -e '.[dev]'
 ```
 
 Danach kann das Programm direkt mit `riverfahrplan` aufgerufen werden.
+
+`osmium-tool` is an additional system package required only for PBF and
+regional builds. `python-osmium` does not replace its `osmium` executable.
 
 ## Nutzung
 
@@ -215,6 +230,25 @@ Exactly one GeoJSON feature is emitted per Wikidata ID. Missing referenced ways,
 relations, or nodes are exposed as `geometry_complete: false`. The detailed
 format and regional PBF integration are described in
 [`CATALOGUE.md`](CATALOGUE.md).
+
+### Regional offline build
+
+One command can reuse multiple neighbouring PBF extracts, render every
+QID-linked waterway that can be processed, create the indexes and build report,
+and copy the static browser client:
+
+```bash
+riverfahrplan-regional-build \
+  --pbf-input ../var/pbf/niedersachsen-latest.osm.pbf \
+  --pbf-input ../var/pbf/sachsen-anhalt-latest.osm.pbf \
+  --pbf-input ../var/pbf/thueringen-latest.osm.pbf \
+  --output dist
+```
+
+Individual failures are recorded in `dist/build-report.json` without stopping
+the remaining rivers. A smaller validation run can repeat `--wikidata-id` for
+selected cases. Details, output layout, strict exit behaviour, and resource
+considerations are documented in [`REGIONAL.md`](REGIONAL.md).
 
 ### Static web prototype
 
