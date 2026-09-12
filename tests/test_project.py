@@ -41,7 +41,10 @@ from riverfahrplan.pbf import (
     osmium_filter_command,
 )
 from riverfahrplan.query_loader import QueryLoader
-from riverfahrplan.qa import collect_osm_qa_findings
+from riverfahrplan.qa import (
+    collect_osm_qa_findings,
+    collect_structural_qa_findings,
+)
 from riverfahrplan.regional import RegionalDatasetIndex, build_regional_site
 from riverfahrplan.svg_renderer import (
     DEFAULT_STYLESHEET,
@@ -251,9 +254,14 @@ def test_regional_build_writes_partial_static_site_and_report(tmp_path):
         "incomplete_catalogue_geometries": 0,
     }
     assert report["sources"] == ["fixture.osm.pbf"]
+    assert report["schema_version"] == 2
     assert report["selection"] == {
         "region_bbox": [9.9, 49.9, 10.1, 50.1],
         "source_catalogue_rivers": 1,
+    }
+    assert report["qa"] == {
+        "summary": {"findings": 0, "errors": 0, "warnings": 0},
+        "findings": [],
     }
     assert [result["status"] for result in report["rivers"]] == ["error", "ok"]
     assert (output_dir / "manifest.json").is_file()
@@ -448,6 +456,128 @@ def test_osm_qa_reports_named_waterway_without_wikidata(tmp_path):
         finding.code == "named_waterway_without_wikidata"
         and "Schmidtstalbach" in finding.message
         for finding in findings
+    )
+
+
+def test_structural_qa_reports_relation_without_main_stream(tmp_path):
+    data = json.loads(FIXTURE.read_text(encoding="utf-8"))
+    relation = next(
+        element
+        for element in data["elements"]
+        if element["type"] == "relation" and element["id"] == 900
+    )
+    relation["members"][0]["role"] = "side_stream"
+    fixture = tmp_path / "only-side-stream.json"
+    fixture.write_text(json.dumps(data), encoding="utf-8")
+    dataset = load_dataset_file(fixture)
+
+    findings = collect_structural_qa_findings(dataset, {"QTEST"})
+
+    assert len(findings) == 1
+    assert findings[0].as_dict() == {
+        "code": "waterway_relation_without_main_stream",
+        "severity": "error",
+        "message": (
+            "OSM-Relation 900 besitzt 1 Nebenlauf-Way-Mitglieder "
+            "(1 side_stream), aber keinen Hauptlauf mit leerer Rolle oder "
+            "role=main_stream"
+        ),
+        "wikidata_id": "QTEST",
+        "object_type": "relation",
+        "osm_id": 900,
+        "details": {
+            "main_way_members": 0,
+            "side_way_members": 1,
+            "member_roles": {"side_stream": 1},
+        },
+    }
+
+
+def test_structural_qa_reports_member_integrity_problems(tmp_path):
+    elements = [
+        {"type": "node", "id": 1, "lon": 10.0, "lat": 50.0},
+        {"type": "node", "id": 2, "lon": 10.0, "lat": 50.01},
+        {
+            "type": "way",
+            "id": 100,
+            "nodes": [2, 1],
+            "tags": {"waterway": "river"},
+        },
+        {
+            "type": "way",
+            "id": 101,
+            "nodes": [2, 999],
+            "tags": {"highway": "service"},
+        },
+        {
+            "type": "way",
+            "id": 102,
+            "nodes": [2, 1],
+            "tags": {"waterway": "stream"},
+        },
+        {
+            "type": "relation",
+            "id": 900,
+            "tags": {
+                "type": "waterway",
+                "waterway": "river",
+                "wikidata": "QQA",
+                "name": "QA-Fluss",
+            },
+            "members": [
+                {"type": "way", "ref": 100, "role": "main_stream"},
+                {"type": "way", "ref": 100, "role": "main_stream"},
+                {"type": "way", "ref": 101, "role": "main_stream"},
+                {"type": "way", "ref": 102, "role": "mystery"},
+                {"type": "way", "ref": 999, "role": "side_stream"},
+            ],
+        },
+    ]
+    fixture = tmp_path / "structural-errors.json"
+    fixture.write_text(json.dumps({"elements": elements}), encoding="utf-8")
+    dataset = load_dataset_file(fixture)
+
+    findings = collect_structural_qa_findings(dataset, {"QQA"})
+    codes = {finding.code for finding in findings}
+
+    assert codes == {
+        "duplicate_main_relation_members",
+        "missing_main_relation_members",
+        "missing_main_way_nodes",
+        "unknown_waterway_member_role",
+        "unsupported_main_waterway_type",
+    }
+
+
+def test_regional_report_keeps_preflight_finding_for_failed_river(tmp_path):
+    data = json.loads(FIXTURE.read_text(encoding="utf-8"))
+    relation = next(
+        element
+        for element in data["elements"]
+        if element["type"] == "relation" and element["id"] == 900
+    )
+    relation["members"][0]["role"] = "side_stream"
+    fixture = tmp_path / "failed-side-stream.json"
+    fixture.write_text(json.dumps(data), encoding="utf-8")
+    dataset = load_dataset_file(fixture)
+
+    report = build_regional_site(
+        dataset,
+        tmp_path / "dist",
+        WEB_DIR,
+        wikidata_ids=["QTEST"],
+    )
+
+    assert report["summary"]["rendered_rivers"] == 0
+    assert report["summary"]["failed_rivers"] == 1
+    assert report["rivers"][0]["message"] == "No main-river edges were found"
+    assert report["qa"]["summary"] == {
+        "findings": 1,
+        "errors": 1,
+        "warnings": 0,
+    }
+    assert report["qa"]["findings"][0]["code"] == (
+        "waterway_relation_without_main_stream"
     )
 
 

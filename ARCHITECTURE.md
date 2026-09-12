@@ -105,6 +105,12 @@ the complete three-state dataset in every graph and hydrology pass. Failed QIDs
 are isolated in `build-report.json`; successful artefacts still form a valid
 partial manifest and static site.
 
+Before per-river rendering, the regional build performs a single Structural QA
+pass over the indexed Waterway relations. Build-report schema 2 stores its
+machine-readable summary and findings, including stable QID and OSM object
+identity, independently of render success. The pass is offline, linear in the
+selected relation members, and never changes inferred topology or source data.
+
 An optional `--region-bbox` restricts the default regional batch and spatial
 Catalogue by testing actual river segments. It is a publication selector, not
 a geometry clip: selected rivers keep their complete course from the supplied

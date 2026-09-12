@@ -10,6 +10,23 @@ from .graph import is_flowing_waterway
 class QaFinding:
     code: str
     message: str
+    severity: str = "warning"
+    wikidata_id: str | None = None
+    object_type: str | None = None
+    osm_id: int | None = None
+    details: dict | None = None
+
+    def as_dict(self):
+        result = {
+            "code": self.code,
+            "severity": self.severity,
+            "message": self.message,
+        }
+        for key in ("wikidata_id", "object_type", "osm_id", "details"):
+            value = getattr(self, key)
+            if value is not None:
+                result[key] = value
+        return result
 
 
 def _target_waterway_relations(dataset, wikidata_id):
@@ -30,6 +47,250 @@ def _relation_way_ids(relation):
         for member in relation.members
         if member.get("type") == "way" and member.get("ref") is not None
     }
+
+
+KNOWN_WATERWAY_MEMBER_ROLES = {
+    "",
+    "main_stream",
+    "side_stream",
+    "anabranch",
+    "tributary",
+    "distributary",
+    "spring",
+    "mouth",
+}
+MAIN_STREAM_ROLES = {"", "main_stream"}
+SIDE_STREAM_ROLES = {"side_stream", "anabranch", "tributary", "distributary"}
+
+
+def collect_structural_qa_findings(dataset, wikidata_ids=None):
+    """Return cheap relation findings that do not require a rendered model."""
+    selected_ids = set(wikidata_ids) if wikidata_ids is not None else None
+    relations = [
+        relation
+        for relation in dataset.relations.values()
+        if relation.tags.get("wikidata")
+        and (selected_ids is None or relation.tags["wikidata"] in selected_ids)
+        and (
+            relation.tags.get("type") == "waterway"
+            or "waterway" in relation.tags
+        )
+    ]
+    findings = []
+    available_by_type = {
+        "node": dataset.nodes,
+        "way": dataset.ways,
+        "relation": dataset.relations,
+    }
+    relations_by_qid = {}
+    for relation in relations:
+        relations_by_qid.setdefault(relation.tags["wikidata"], []).append(relation)
+
+    for wikidata_id, matching in sorted(relations_by_qid.items()):
+        if len(matching) > 1:
+            relation_ids = sorted(relation.osm_id for relation in matching)
+            findings.append(
+                QaFinding(
+                    "multiple_main_relations",
+                    f"Mehrere Wasserweg-Relationen tragen {wikidata_id}: "
+                    f"{', '.join(map(str, relation_ids))}; bitte auf doppelte "
+                    "oder aufgeteilte Relation prüfen",
+                    wikidata_id=wikidata_id,
+                    details={"relation_ids": relation_ids},
+                )
+            )
+
+    for relation in sorted(relations, key=lambda item: item.osm_id):
+        wikidata_id = relation.tags["wikidata"]
+        members = [
+            member for member in relation.members if member.get("ref") is not None
+        ]
+        way_members = [member for member in members if member.get("type") == "way"]
+        main_way_members = [
+            member
+            for member in way_members
+            if (member.get("role") or "") in MAIN_STREAM_ROLES
+        ]
+        side_way_members = [
+            member
+            for member in way_members
+            if (member.get("role") or "") in SIDE_STREAM_ROLES
+        ]
+        nested_main_members = [
+            member
+            for member in members
+            if member.get("type") == "relation"
+            and (member.get("role") or "") in MAIN_STREAM_ROLES
+        ]
+
+        if not main_way_members and not nested_main_members:
+            role_counts = Counter((member.get("role") or "") for member in way_members)
+            role_summary = ", ".join(
+                f"{count} {role or '<leer>'}"
+                for role, count in sorted(role_counts.items())
+            )
+            if side_way_members:
+                message = (
+                    f"OSM-Relation {relation.osm_id} besitzt "
+                    f"{len(side_way_members)} Nebenlauf-Way-Mitglieder "
+                    f"({role_summary}), aber keinen Hauptlauf mit leerer Rolle "
+                    "oder role=main_stream"
+                )
+            else:
+                message = (
+                    f"OSM-Relation {relation.osm_id} besitzt keine "
+                    "Hauptlauf-Way-Mitglieder mit leerer Rolle oder "
+                    "role=main_stream"
+                )
+            findings.append(
+                QaFinding(
+                    "waterway_relation_without_main_stream",
+                    message,
+                    severity="error",
+                    wikidata_id=wikidata_id,
+                    object_type="relation",
+                    osm_id=relation.osm_id,
+                    details={
+                        "main_way_members": 0,
+                        "side_way_members": len(side_way_members),
+                        "member_roles": dict(sorted(role_counts.items())),
+                    },
+                )
+            )
+        elif not main_way_members and nested_main_members:
+            nested_ids = sorted(int(member["ref"]) for member in nested_main_members)
+            findings.append(
+                QaFinding(
+                    "nested_main_relation_unsupported",
+                    f"OSM-Relation {relation.osm_id} verwendet ausschließlich "
+                    "verschachtelte Relationen als Hauptlauf; dieser Aufbau wird "
+                    "noch nicht als Hauptgraph unterstützt",
+                    severity="error",
+                    wikidata_id=wikidata_id,
+                    object_type="relation",
+                    osm_id=relation.osm_id,
+                    details={"nested_relation_ids": nested_ids},
+                )
+            )
+
+        unknown_roles = sorted(
+            {
+                member.get("role") or ""
+                for member in members
+                if (member.get("role") or "") not in KNOWN_WATERWAY_MEMBER_ROLES
+            }
+        )
+        if unknown_roles:
+            findings.append(
+                QaFinding(
+                    "unknown_waterway_member_role",
+                    f"OSM-Relation {relation.osm_id} verwendet unbekannte "
+                    f"Member-Rollen: {', '.join(unknown_roles)}",
+                    wikidata_id=wikidata_id,
+                    object_type="relation",
+                    osm_id=relation.osm_id,
+                    details={"roles": unknown_roles},
+                )
+            )
+
+        identities = [
+            (member.get("type"), int(member["ref"])) for member in members
+        ]
+        duplicates = sorted(
+            identity
+            for identity, count in Counter(identities).items()
+            if count > 1
+        )
+        if duplicates:
+            findings.append(
+                QaFinding(
+                    "duplicate_main_relation_members",
+                    f"OSM-Relation {relation.osm_id} enthält Mitglieder mehrfach: "
+                    + ", ".join(f"{kind} {osm_id}" for kind, osm_id in duplicates),
+                    wikidata_id=wikidata_id,
+                    object_type="relation",
+                    osm_id=relation.osm_id,
+                    details={
+                        "members": [
+                            {"object_type": kind, "osm_id": osm_id}
+                            for kind, osm_id in duplicates
+                        ]
+                    },
+                )
+            )
+
+        missing = sorted(
+            {
+                (kind, osm_id)
+                for kind, osm_id in identities
+                if kind in available_by_type
+                and osm_id not in available_by_type[kind]
+            }
+        )
+        if missing:
+            findings.append(
+                QaFinding(
+                    "missing_main_relation_members",
+                    f"OSM-Relation {relation.osm_id} verweist auf nicht geladene "
+                    "Mitglieder: "
+                    + ", ".join(f"{kind} {osm_id}" for kind, osm_id in missing),
+                    severity="error",
+                    wikidata_id=wikidata_id,
+                    object_type="relation",
+                    osm_id=relation.osm_id,
+                    details={
+                        "members": [
+                            {"object_type": kind, "osm_id": osm_id}
+                            for kind, osm_id in missing
+                        ]
+                    },
+                )
+            )
+
+        for way_id in sorted({int(member["ref"]) for member in main_way_members}):
+            way = dataset.ways.get(way_id)
+            if way is None:
+                continue
+            if not is_flowing_waterway(way.tags, is_main=True):
+                waterway_type = way.tags.get("waterway")
+                findings.append(
+                    QaFinding(
+                        "unsupported_main_waterway_type",
+                        f"OSM-Way {way_id} ist Hauptlauf-Mitglied von Relation "
+                        f"{relation.osm_id}, wird mit waterway="
+                        f"{waterway_type or '<fehlt>'} aber nicht als "
+                        "hydrologische Linie unterstützt",
+                        severity="error",
+                        wikidata_id=wikidata_id,
+                        object_type="way",
+                        osm_id=way_id,
+                        details={
+                            "relation_id": relation.osm_id,
+                            "waterway": waterway_type,
+                        },
+                    )
+                )
+            missing_nodes = sorted(
+                {node_id for node_id in way.node_ids if node_id not in dataset.nodes}
+            )
+            if missing_nodes:
+                findings.append(
+                    QaFinding(
+                        "missing_main_way_nodes",
+                        f"OSM-Way {way_id} des Hauptflusses enthält nicht "
+                        f"geladene Nodes: {', '.join(map(str, missing_nodes))}",
+                        severity="error",
+                        wikidata_id=wikidata_id,
+                        object_type="way",
+                        osm_id=way_id,
+                        details={
+                            "relation_id": relation.osm_id,
+                            "node_ids": missing_nodes,
+                        },
+                    )
+                )
+
+    return findings
 
 
 def _named_waterway_candidates(model):

@@ -375,6 +375,15 @@ Unabhängig vom Debug-SVG prüft die Pipeline einige eindeutige Topologieauffäl
 
 Zusätzlich meldet `named_waterway_without_wikidata` benannte, im Modell tatsächlich erkannte Gewässer ohne `wikidata=*` als mögliche Wikidata-Kandidaten. Bei Wasserweg-Relationen werden Relation und sämtliche geladenen Way-Mitglieder gemeinsam geprüft; eine ID auf einer dieser Ebenen genügt. Ist ein Relationsmitglied nicht geladen, wird vorsichtshalber kein Hinweis erzeugt. Fischpässe sind von dieser Kandidatenprüfung ausgenommen. Beispiel: `Schmidtstalbach` wird als `OSM-Relation 19145558` ausgegeben, solange weder die Relation noch eines ihrer Way-Mitglieder eine Wikidata-ID trägt.
 
+Der regionale Build führt zusätzlich vor dem Rendering eine günstige Structural
+QA über die bereits geladenen Waterway-Relations aus. Ihre strukturierten
+Findings stehen ab Build-Report-Schema 2 unter `qa.summary` und `qa.findings` und
+bleiben auch erhalten, wenn der Graphaufbau für das Gewässer scheitert. Erkannt
+werden unter anderem Relations ohne Main Members, ausschließlich als
+`side_stream` markierte Ways, unbekannte Member Roles sowie fehlende, doppelte
+oder nicht unterstützte Main Members. Die Prüfung löst keine weitere Datenabfrage
+aus und verändert die OSM-Daten nicht.
+
 Die Hinweise ändern weder OSM-Daten noch das hydrologische Ergebnis und erscheinen nicht im SVG. `--quiet` unterdrückt sie zusammen mit den übrigen Statusmeldungen. Eine vollständig in Gegenrichtung gemappte Relation kann allein aus ihrer eigenen Way-Reihenfolge nicht sicher erkannt werden, weil daraus zugleich die vermeintliche Mündung abgeleitet würde; zuverlässig erkennbar sind Richtungsbrüche einzelner Segmente innerhalb eines ansonsten konsistenten Hauptlaufs.
 
 ## SVG-Darstellung

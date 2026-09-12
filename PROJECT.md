@@ -19,6 +19,9 @@ indizierten Teildatensätzen und erzeugt Manifest, Catalogue, Build-Report und
 den vollständig statischen Webordner. `--region-bbox` kann den Standard-Batch
 und Catalogue anhand echter Linienüberschneidungen auf ein Veröffentlichungs-
 gebiet begrenzen, ohne ausgewählte Flussgeometrien abzuschneiden.
+Build-Report-Schema 2 enthält außerdem eine einmalige Structural QA über die
+bereits geladenen Waterway-Relations; ihre Findings bleiben unabhängig vom
+Rendererfolg erhalten.
 `scripts/build-regional-site.sh` bleibt
 für bereits separat gerenderte Ausgabeordner erhalten.
 Vor einer Fortsetzung immer den tatsächlichen Stand von `main` und offener Pull
@@ -553,13 +556,15 @@ der stabilen OSM-Identität direkt zu iD, zur OSM-Objektseite oder optional übe
 JOSM Remote Control führen. Rein clientseitiges Ausblenden ist kein Zugriffsschutz;
 ein privates Deployment muss das Artefakt auf Ebene des Webservers schützen.
 
-Preiswerte Structural QA wird ohne zusätzlichen PBF- oder Overpass-Abruf während
-des ohnehin nötigen Relation-Indexings gesammelt und soll keinen eigenen
-Performance-Switch benötigen. Dazu gehören insbesondere Waterway-Relations ohne
-Main Members, ausschließlich als `side_stream` markierte Members, unbekannte
-Member Roles, fehlende oder doppelte Members und nicht unterstützte
-`waterway=*`-Typen. Findings müssen auch dann in `build-report.json` gelangen,
-wenn das betreffende Diagramm anschließend nicht gerendert werden kann. Der
+Preiswerte Structural QA wird seit Build-Report-Schema 2 ohne zusätzlichen PBF-
+oder Overpass-Abruf vor dem Rendering gesammelt und benötigt keinen eigenen
+Performance-Switch. Dazu gehören Waterway-Relations ohne Main Members,
+ausschließlich als `side_stream` markierte Members, unbekannte Member Roles,
+fehlende oder doppelte Members, fehlende Nodes, nicht unterstützte
+`waterway=*`-Typen, mehrere Hauptrelationen für dieselbe QID und noch nicht
+unterstützte verschachtelte Hauptrelationen. Die strukturierten Findings stehen
+unter `qa.summary` und `qa.findings` und bleiben auch erhalten, wenn das
+betreffende Diagramm anschließend nicht gerendert werden kann. Der
 Mühlengraben `Q137864357`, Relation `20132815`, war der reale Referenzfall für
 `waterway_relation_without_main_stream`: Alle zehn Ways waren versehentlich als
 `side_stream` eingetragen. Die Software darf daraus nicht stillschweigend einen
@@ -661,6 +666,12 @@ highlight the corresponding geographic point or object on the map. Implement
 this only after River JSON and GeoJSON provide an explicit OSM-ID-based mapping;
 do not match objects by their visible labels.
 
+Vorgemerkter kleiner UI-Fix: Beim Wechsel zwischen Übersicht und Flussansicht
+ändert CSS Grid die Breite der Kartenfläche. Vor `fitBounds()` muss Leaflet nach
+dem Layoutwechsel mit `invalidateSize()` aktualisiert werden; andernfalls kann
+der Fluss rechts aus dem sichtbaren Kartenausschnitt laufen, obwohl oben, unten
+und links ausreichend Padding vorhanden ist.
+
 Hydrologische Fehler nicht im Renderer „reparieren“. Wenn eine fachliche Klassifikation falsch ist, gehört die Korrektur in Datenakquise/Graph/Hydrologie oder in OSM selbst.
 
 ---
@@ -672,8 +683,8 @@ Es existieren lokale pytest-Tests mit synthetischen Fixtures.
 Wichtig für zukünftige Aussagen:
 
 - Eine minimale GitHub-Actions-CI führt pytest und die Bash-Syntaxprüfung der Testserie aus.
-- The regional bounding-box milestone contains 72 tests; GitHub Actions run
-  34 passed all of them on 12 September 2026. The CI result remains the
+- The regional Structural-QA milestone contains 75 tests; GitHub Actions run
+  44 passed all of them on 12 September 2026. The CI result remains the
   authoritative full-suite check. Record a fresh result at the end of every
   work package.
 - Die SVG-Ausgabe wurde mit synthetischen Fixtures und den bereitgestellten Oder-Daten in Inkscape geprüft.
