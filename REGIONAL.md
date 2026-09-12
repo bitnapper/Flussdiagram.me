@@ -106,8 +106,22 @@ dist/
 
 `build-report.json` records source filenames, spatial selection and unfiltered
 source count, total Catalogue entries, requested, successful, and failed
-renders, incomplete Catalogue geometries, and the exception for every failed
-QID. Local source paths are not published.
+renders, incomplete Catalogue geometries, Structural QA, and the exception for
+every failed QID. Local source paths are not published. Report schema version 2
+adds the `qa.summary` and `qa.findings` members.
+
+Structural QA runs once over the already loaded relation data before rendering.
+It does not issue another PBF or Overpass request and remains available for a
+river whose graph or diagram later fails. Every finding provides a stable code,
+severity, message and, where available, QID, OSM object identity and structured
+details. It currently detects Waterway relations without a main stream,
+unsupported nested main relations, unknown member roles, duplicate or missing
+members, missing main-Way nodes, unsupported main-Way types, and multiple main
+relations for one QID. Findings do not change or repair the source data.
+
+```bash
+jq '.qa' dist/build-report.json
+```
 
 A failed river does not stop later rivers and does not enter `manifest.json`.
 The command normally exits successfully once the partial static site and report

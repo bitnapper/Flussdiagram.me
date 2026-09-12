@@ -92,6 +92,12 @@ its point or object on the map, and the highlight must be cleared on pointer or
 focus exit. This should use the existing OSM identifiers rather than infer a
 match from labels.
 
+The map size must also be invalidated after switching between overview and
+river layout before calling `fitBounds()`. The CSS Grid changes the map column
+width; without a subsequent Leaflet `invalidateSize()` the selected river can
+extend beyond the visible right edge even though the requested padding appears
+correct on the other three sides.
+
 ## Planned private curation layer
 
 A future optional QA GeoJSON may expose high-confidence structural OSM

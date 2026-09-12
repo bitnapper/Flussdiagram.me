@@ -1,4 +1,5 @@
 import argparse
+from collections import Counter
 import json
 from pathlib import Path
 import re
@@ -16,6 +17,7 @@ from .manifest import write_manifest
 from .osm import OsmDataset
 from .pbf import REGIONAL_FILTER_EXPRESSIONS, load_pbf_dataset
 from .pipeline import process
+from .qa import collect_structural_qa_findings
 from .svg_renderer import (
     DEFAULT_LAYOUT_PRESET,
     DEFAULT_VERTICAL_SCALE,
@@ -25,7 +27,7 @@ from .svg_renderer import (
 )
 
 
-REGIONAL_REPORT_SCHEMA_VERSION = 1
+REGIONAL_REPORT_SCHEMA_VERSION = 2
 NETWORK_HOPS = 3
 SAFE_WIKIDATA_ID = re.compile(r"^Q[0-9A-Za-z_-]+$")
 
@@ -339,6 +341,22 @@ def build_regional_site(
     }
     available_ids = sorted(names)
     requested_ids = sorted(set(wikidata_ids or available_ids))
+    structural_findings = collect_structural_qa_findings(
+        dataset,
+        set(available_ids) | set(requested_ids),
+    )
+    finding_codes_by_qid = {}
+    for finding in structural_findings:
+        finding_codes_by_qid.setdefault(finding.wikidata_id, set()).add(
+            finding.code
+        )
+        progress(
+            f"QA-Hinweis [{finding.code}] {finding.wikidata_id}: "
+            f"{finding.message}"
+        )
+    severity_counts = Counter(
+        finding.severity for finding in structural_findings
+    )
     index = RegionalDatasetIndex(dataset)
     successful_dirs = []
     results = []
@@ -363,12 +381,20 @@ def build_regional_site(
         case_dir.mkdir(parents=True, exist_ok=True)
         try:
             river_dataset = index.subset_for(wikidata_id)
+
+            def river_progress(message):
+                if message.startswith("QA-Hinweis ["):
+                    code = message.partition("[")[2].partition("]")[0]
+                    if code in finding_codes_by_qid.get(wikidata_id, set()):
+                        return
+                progress(message)
+
             model = process(
                 wikidata_id,
                 river_dataset,
                 case_dir / "river.json",
                 case_dir / f"{wikidata_id}.svg",
-                progress=progress,
+                progress=river_progress,
                 layout_preset=layout_preset,
                 vertical_scale=vertical_scale,
                 stylesheet_path=stylesheet_path,
@@ -423,6 +449,14 @@ def build_regional_site(
             "region_bbox": list(region_bbox) if region_bbox else None,
             "source_catalogue_rivers": len(source_catalogue["features"]),
         },
+        "qa": {
+            "summary": {
+                "findings": len(structural_findings),
+                "errors": severity_counts["error"],
+                "warnings": severity_counts["warning"],
+            },
+            "findings": [finding.as_dict() for finding in structural_findings],
+        },
         "summary": {
             "catalogue_rivers": len(catalogue["features"]),
             "requested_rivers": len(requested_ids),
@@ -442,6 +476,11 @@ def build_regional_site(
     )
     progress(f"Manifest: {manifest_path}")
     progress(f"Catalogue: {catalogue_path}")
+    progress(
+        f"Structural QA: {len(structural_findings)} Findings "
+        f"({severity_counts['error']} Fehler, "
+        f"{severity_counts['warning']} Warnungen)"
+    )
     progress(f"Build report: {report_path}")
     return report
 
