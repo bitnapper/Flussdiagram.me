@@ -508,7 +508,7 @@ die zugehörige OSM-Wasserweg-Relation `534574` trägt dieselbe Wikidata-ID.
 
 ### Teststand des aktuellen Entwicklungszweigs
 
-- `.venv/bin/pytest -q`: 55 Tests bestanden;
+- `uv run --extra dev pytest -q`: 76 Tests bestanden;
 - neue Fixture `tests/fixtures/multiway_side_stream.json`: drei Ways plus eigene Wasserweg-Relation werden als ein Seitenarm erkannt;
 - Richtungsregression: zwei nur ungerichtet verbundene Zuflüsse bilden kein Seitennetz;
 - Mehrportregression: eine Ausleitung und zwei Wiedereinleitungen werden zu einem Netz mit drei `connections` gruppiert;
@@ -536,6 +536,8 @@ die zugehörige OSM-Wasserweg-Relation `534574` trägt dieselbe Wikidata-ID.
 - Wasserflächen-/Damm-Realtest mit der aktuellen ergänzenden `is_in`-Abfrage: Ausgleichsbecken Odertalsperre (`15517021`), Odertalsperre (`15517024`) und Oderteich (`896062955`) werden als Passagen erkannt. Die Dämme `1034559980`, `1034559981` und `832480450` liegen über gemeinsame Gewässerrand-Nodes exakt an der jeweils näheren Passagegrenze;
 - SVG-Dokumenttitel-Regressionsfall: Der Gewässername steht als Wurzel-`<title>` im erzeugten SVG;
 - CSS-/Debug-Regressionsfälle prüfen die mitinstallierte Standardvorlage, eine benutzerdefinierte eingebettete Vorlage, eine korrekt maskierte externe Stylesheet-Referenz, den Ausschluss widersprüchlicher CSS-Optionen, belegungsabhängige Labelseiten und die reine SVG-Infoboxstruktur;
+- CSS-Regressionsfälle prüfen zusätzlich die halbtransparente Wasserflächenfüllung und den dünnen, voll deckenden Rand über zentrale Custom Properties;
+- Web-Regressionsfälle prüfen `zoomSnap: 0.25` als konfigurierbaren Standard und dessen Übergabe an die Leaflet-Karte;
 - Ausgabe-/Link-Regressionsfälle prüfen die von der Wikidata-ID abgeleiteten Standarddateinamen, direkte relative Links, datenbasierte Host-Interaktion, vollständig deaktivierte Links, Embedded-SVGs ohne sichtbare Überschrift und die Weitergabe von Wikidata-IDs aus Way beziehungsweise Wasserweg-Relation in das River-Modell;
 - die zweistufige Abfrage und der daraus erzeugte Oder-Datensatz wurden bereits anhand der bereitgestellten aktuellen Query-Caches, Rohdaten und SVG-Ausgabe geprüft; ein weiterer Lauf ist kein ausstehender Abnahmepunkt.
 
@@ -608,6 +610,23 @@ Das sollte später zentral gelöst werden, nicht als verstreute String-Ersetzung
 ### Separate CSS-Vorlage – umgesetzt
 
 Das Standard-CSS liegt unter `src/riverfahrplan/styles/default.css` und wird als Paketdatei installiert. Ohne CSS-Option liest der Renderer diese Datei beim Erzeugen automatisch und bettet sie in das Standalone-SVG ein. `--stylesheet DATEI.css` ersetzt die vollständige eingebettete Vorlage für einen Lauf. `--stylesheet-reference PFAD_ODER_URL` erzeugt stattdessen eine XML-Stylesheet-Referenz; dieser Modus ist nicht standalone. Beide Optionen schließen sich gegenseitig aus.
+
+Die Wasserflächendarstellung verwendet dort die zentralen Variablen
+`--water-area-fill`, `--water-area-fill-opacity`, `--water-area-stroke`,
+`--water-area-stroke-opacity` und `--water-area-stroke-width`. Standard sind
+eine halbtransparente Füllung und ein dünner, voll deckender Rand. Passagen und
+flächenhafte Mündungsgewässer verwenden dieselben Variablen; Stromschnellen
+behalten ihre eigene gestrichelte Darstellung.
+
+### Karten-Zoom – umgesetzt
+
+Leaflet rundet das von `fitBounds()` berechnete Ergebnis mit dem Standardwert
+`zoomSnap: 1` auf eine ganze Zoomstufe nach unten. Dadurch konnte der sichtbare
+Ausschnitt trotz korrekter Hauptlauf-Bounding-Box nahezu doppelt so groß wie
+nötig werden. Die statische Webanwendung verwendet nun den konfigurierbaren
+Standard `zoomSnap: 0.25`. Der vollständige Hauptlauf und das bestehende
+Padding bleiben sichtbar; echte Geometrieausreißer werden nicht abgeschnitten
+und müssen weiterhin anhand des GeoJSON untersucht werden.
 
 ### Komplexe Sonderfälle
 

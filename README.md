@@ -311,6 +311,14 @@ Das SVG dokumentiert den gewählten Modus zusätzlich mit `data-vertical-scale="
 
 Das vollständige Standard-Stylesheet liegt separat unter `src/riverfahrplan/styles/default.css`. Der Renderer liest diese Datei erst beim Erzeugen und bettet ihren Inhalt in das SVG ein. Farben, Linienbreiten, Chevron-Verhältnis, Infobox und übrige Darstellung können damit direkt im Repository geändert werden, während die erzeugte Datei weiterhin ein eigenständiges Standalone-SVG bleibt.
 
+Die Darstellung von Seen, Talsperren und anderen Wasserflächen wird am Anfang
+der Vorlage über die Variablen `--water-area-fill`,
+`--water-area-fill-opacity`, `--water-area-stroke`,
+`--water-area-stroke-opacity` und `--water-area-stroke-width` gesteuert. Die
+Standardfüllung ist halbtransparent; der deutlich dünnere Rand bleibt voll
+deckend. Die abweichende gestrichelte Darstellung von Stromschnellen wird
+davon nicht überschrieben.
+
 Eine alternative Vorlage wird mitgegeben über:
 
 ```bash
@@ -547,6 +555,6 @@ Die Tests arbeiten mit lokalen Fixtures und benötigen kein Netzwerk.
 
 ## Aktuelle Grenzen
 
-Die Bestimmung von Mündung und Hauptlauf ist derzeit heuristisch. Mehrteilige gerichtete Seitennetze mit mehreren Hauptlaufanschlüssen werden unterstützt, soweit ihre Ausleitungsrelationen vollständig oder ihre Ways innerhalb der begrenzten Nachbarschaftsabfrage vorliegen. Komplexe Deltas, gleichwertige Hauptarme, innere Verzweigungen und Ereignisse der Seitennetze, hierarchische Nebengewässersysteme sowie die Projektion von Merkmalen und Wasserflächen ohne gemeinsamen OSM-Node sind weitere Ausbauschritte.
+Die Bestimmung von Mündung und Hauptlauf ist derzeit heuristisch. Mehrteilige gerichtete Seitennetze mit mehreren Hauptlaufanschlüssen werden unterstützt, soweit ihre Ausleitungsrelationen vollständig oder ihre Ways innerhalb der begrenzten Nachbarschaftsabfrage vorliegen. Wasserflächen können bereits über enthaltene Hauptlauf-Nodes und Dämme über ihre Zugehörigkeit zu einem erkannten Gewässerrand zugeordnet werden. Komplexe Deltas, gleichwertige Hauptarme, innere Verzweigungen und Ereignisse der Seitennetze, hierarchische Nebengewässersysteme sowie die allgemeine räumliche Projektion anderer Merkmale ohne gemeinsamen OSM-Node sind weitere Ausbauschritte.
 
 Für später ist außerdem Internationalisierung vorgesehen: Zahlenformat und Dezimaltrennzeichen sollen über eine Locale gesteuert werden können, und bei mehrsprachigen OSM-Namen soll eine gewünschte Sprachvariante (`name:de`, `name:en` usw.) auswählbar sein. Das ist derzeit noch nicht implementiert.

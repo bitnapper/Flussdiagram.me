@@ -63,6 +63,7 @@ All deployment-specific values live in `config.js`:
 
 - catalogue and manifest URLs;
 - initial map centre and zoom;
+- Leaflet zoom snapping (0.25 by default for tighter `fitBounds()` results);
 - minimum zoom for catalogue discovery;
 - tile URL and Leaflet tile options.
 
@@ -117,7 +118,11 @@ target for linked waterways rather than creating a duplicate tab stop.
 After any view switch the application invalidates Leaflet's cached container
 size on the next animation frame. Selected-river `fitBounds()` runs only after
 that refresh, preventing the geometry from extending beyond the visible right
-edge due to stale map dimensions.
+edge due to stale map dimensions. Leaflet otherwise rounds a fitted view down
+to its default whole zoom levels, which can show nearly twice the necessary
+extent. The configurable `zoomSnap: 0.25` keeps the complete river and padding
+visible while allowing `fitBounds()` to choose a substantially tighter
+fractional zoom level.
 
 ## Planned private curation layer
 

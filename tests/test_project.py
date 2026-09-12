@@ -120,6 +120,8 @@ def test_static_web_app_uses_local_oss_assets_and_generated_indexes():
     assert "cdn" not in html.lower()
     assert "manifest.json" in config
     assert "catalogue.geojson" in config
+    assert "zoomSnap: 0.25" in config
+    assert "zoomSnap: config.zoomSnap" in app
     assert "L.geoJSON" in app
     assert "map.fitBounds" in app
     assert "map.invalidateSize" in app
@@ -2447,6 +2449,11 @@ def test_process_outputs(tmp_path):
     assert '.river{stroke-width:10}' in svg
     assert '.branch{stroke-width:5;' in svg
     assert '.mouth-receiver-line{stroke-width:8}' in svg
+    assert '--water-area-fill-opacity:.5' in svg
+    assert '--water-area-stroke-opacity:1' in svg
+    assert '--water-area-stroke-width:1' in svg
+    assert 'fill-opacity:var(--water-area-fill-opacity)' in svg
+    assert 'stroke-width:var(--water-area-stroke-width)' in svg
     assert '.flow-chevron-band{fill:none;stroke:#8fd0ee;stroke-dasharray:4 16;' in svg
     assert 'id="flow-main-stem"' in svg
     assert 'class="flow-chevron-band flow-chevron-band-left"' in svg

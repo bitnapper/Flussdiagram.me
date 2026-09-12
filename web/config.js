@@ -3,6 +3,7 @@ window.RIVERFAHRPLAN_CONFIG = {
   catalogueUrl: "catalogue.geojson",
   initialCentre: [51.75, 10.5],
   initialZoom: 9,
+  zoomSnap: 0.25,
   catalogueMinZoom: 8,
   tileUrl: "https://tile.openstreetmap.org/{z}/{x}/{y}.png",
   tileOptions: {
