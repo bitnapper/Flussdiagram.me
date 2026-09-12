@@ -91,3 +91,19 @@ geometry. Hovering or keyboard-focusing a diagram event should then highlight
 its point or object on the map, and the highlight must be cleared on pointer or
 focus exit. This should use the existing OSM identifiers rather than infer a
 match from labels.
+
+## Planned private curation layer
+
+A future optional QA GeoJSON may expose high-confidence structural OSM
+findings, named waterways without a linked QID, and graph-derived Wikidata
+tributary candidates. Each feature must carry stable OSM object identities and,
+where applicable, the confluence node and river kilometre. The map can then
+offer explicit links to the OSM object, iD, JOSM Remote Control, or a Wikidata
+curation view without deriving targets from display labels.
+
+This layer is not part of the public default output. Its data file and UI must
+be enabled only for a separate curation deployment. Hiding a control in
+JavaScript is not access control; if the data is private, the web server must
+protect the curation files. Wikidata comparison and writes remain a separate,
+explicit workflow. Missing `wikidata=*` in OSM means “unlinked candidate”, not
+proof that a Wikidata item does not exist.

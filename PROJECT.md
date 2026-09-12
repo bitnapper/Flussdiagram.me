@@ -541,6 +541,52 @@ Die Legende ist optional und wurde verbessert, ist aber gestalterisch und bezüg
 
 ## 9. Bewusst für später vorgemerkt
 
+### Private Curation Map für OSM und Wikidata
+
+Eine spätere, getrennt aktivierte Curation-Ausgabe soll die bereits aus PBF und
+Gewässergraph gewonnenen Erkenntnisse kartierbar machen. Sie ist kein Bestandteil
+des öffentlichen Standard-Builds. Ein optionales, maschinenlesbares QA-GeoJSON
+soll Findings mit `code`, `severity`, QID, OSM-Objekttyp und -ID, Geometrie oder
+repräsentativem Punkt sowie einer menschenlesbaren Erläuterung enthalten. Ein
+privater Map Layer kann daraus Marker beziehungsweise Linien anzeigen und anhand
+der stabilen OSM-Identität direkt zu iD, zur OSM-Objektseite oder optional über
+JOSM Remote Control führen. Rein clientseitiges Ausblenden ist kein Zugriffsschutz;
+ein privates Deployment muss das Artefakt auf Ebene des Webservers schützen.
+
+Preiswerte Structural QA wird ohne zusätzlichen PBF- oder Overpass-Abruf während
+des ohnehin nötigen Relation-Indexings gesammelt und soll keinen eigenen
+Performance-Switch benötigen. Dazu gehören insbesondere Waterway-Relations ohne
+Main Members, ausschließlich als `side_stream` markierte Members, unbekannte
+Member Roles, fehlende oder doppelte Members und nicht unterstützte
+`waterway=*`-Typen. Findings müssen auch dann in `build-report.json` gelangen,
+wenn das betreffende Diagramm anschließend nicht gerendert werden kann. Der
+Mühlengraben `Q137864357`, Relation `20132815`, war der reale Referenzfall für
+`waterway_relation_without_main_stream`: Alle zehn Ways waren versehentlich als
+`side_stream` eingetragen. Die Software darf daraus nicht stillschweigend einen
+Hauptlauf konstruieren.
+
+Aus den ausgewerteten Graphen soll außerdem eine Curation-Candidate-Liste für
+Wikidata entstehen. Für jeden sicher erkannten direkten Zufluss soll sie
+mindestens QID und Name von Hauptfluss und Zufluss, Klassifikation, OSM-Way- und
+Relations-IDs, Confluence Node, River Kilometre am Hauptfluss sowie die verwendete
+PBF-/OSM-Provenance enthalten. Eigene Zuflüsse des Zuflusses werden weiterhin
+nicht rekursiv aufgenommen. Ein separater, ausdrücklich gestarteter
+Wikidata-Abgleich prüft anschließend, ob die entsprechende Tributary-Aussage
+bereits vorhanden ist; dies gehört wegen Netzwerkzugriff und möglicher
+Mehrdeutigkeit nicht in den normalen Renderer. OSM Node und Objekt-URLs dienen
+als überprüfbare Evidence für die manuelle Curation. Vor automatisierten oder
+systematischen Wikidata-Schreibvorgängen müssen Provenance, Reference-Modell und
+Licence-Kompatibilität ausdrücklich geklärt werden. Zunächst werden nur
+Vorschläge exportiert, niemals automatische Änderungen vorgenommen.
+
+Benannte Gewässer ohne `wikidata=*` werden im selben privaten Layer als
+`unlinked_waterway_candidate` dargestellt. Das bedeutet nicht automatisch,
+dass kein Wikidata Item existiert: Vor dem Anlegen muss nach Name, Lage und
+hydrologischem Zusammenhang auf mögliche bestehende Items und Dubletten geprüft
+werden. Bei einem bestätigten neuen Item soll der Workflow anschließend das
+OSM-Objekt mit der QID verknüpfen können. Reale Referenz bleibt der
+Schmidtstalbach, OSM-Relation `19145558`.
+
 ### Locale und Sprache
 
 Noch **nicht implementiert**:

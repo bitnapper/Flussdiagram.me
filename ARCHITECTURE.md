@@ -134,6 +134,12 @@ eigenständige Änderung mit unveränderten Regressionstests:
    Vertrag, wird aber nicht in `QUERY_FILES` ausgeführt.
 5. Partition or tile `catalogue.geojson` only when measurements with a larger
    area show that the single regional file is too large for the browser.
+6. Add an optional curation export, separate from the public `dist/`, for
+   structural OSM QA, unlinked named-waterway candidates, and graph-derived
+   Wikidata tributary candidates. Preserve OSM object identity, confluence node,
+   river kilometre, geometry and provenance so a protected map deployment can
+   link to editors without label matching. Keep Wikidata comparison and any
+   write operation outside the renderer as an explicit, reviewable workflow.
 
 Nicht empfohlen ist eine große Umschreibung aller drei Bereiche in einem Zug.
 Die vorhandenen fachlichen Regressionstests bilden inzwischen wertvolle
