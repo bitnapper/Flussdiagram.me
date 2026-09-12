@@ -6,6 +6,7 @@
     catalogueUrl: "catalogue.geojson",
     initialCentre: [51.75, 10.5],
     initialZoom: 9,
+    zoomSnap: 0.25,
     catalogueMinZoom: 8,
     tileUrl: "https://tile.openstreetmap.org/{z}/{x}/{y}.png",
     tileOptions: {}
@@ -48,7 +49,10 @@
     "[data-osm-relation-id]"
   ].join(", ");
 
-  const map = L.map("map", { zoomControl: true }).setView(
+  const map = L.map("map", {
+    zoomControl: true,
+    zoomSnap: config.zoomSnap
+  }).setView(
     config.initialCentre,
     config.initialZoom
   );

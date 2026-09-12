@@ -85,7 +85,7 @@ def make_parser():
         "--geojson-output",
         type=Path,
         help=(
-            "Geometrie des ermittelten Hauptlaufs als GeoJSON speichern; "
+            "Karten-Geometrien für Hauptlauf und Diagrammobjekte als GeoJSON speichern; "
             "benötigt OSM-Rohdaten"
         ),
     )

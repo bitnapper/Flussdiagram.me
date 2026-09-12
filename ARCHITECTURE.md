@@ -127,29 +127,69 @@ Gebietsgrenze nicht abgeschnitten werden.
 
 ## Reviewbefund und Folgearbeiten
 
-Unmittelbar bereinigt wurden generierte `*.egg-info`-Dateien. `analysis/`,
-`build/` und `dist/` sind Arbeits- beziehungsweise Ausgabeordner und werden
-ignoriert. Eine kleine CI führt pytest und die Bash-Syntaxprüfung aus.
+The September 2026 review found a simple, acyclic module dependency graph and
+no reason for a framework rewrite. The pipeline remains the orchestrator and
+the static browser client should stay buildless. The review did identify the
+following concrete pressure points:
 
-Vor größeren neuen Funktionen sind folgende Umbauten sinnvoll, jeweils als
-eigenständige Änderung mit unveränderten Regressionstests:
+- `svg_renderer.py` has 1,592 lines; `render_svg()` alone has 676 and currently
+  combines layout, global label placement, layer serialisation, legend and
+  debug cards.
+- `hydrology.py` has 1,311 lines. Its source formation, passages and directed
+  side-network algorithms are already separate concepts, but still share one
+  large module.
+- `tests/test_project.py` has 2,645 lines. The coverage is valuable, while the
+  single file makes ownership and focused changes increasingly difficult.
+- the console entry points are installable, but default queries are read from
+  the repository-level `queries/` directory and the regional builder copies
+  repository-level `web/` assets. Only `styles/*.css` is currently package
+  data. A non-editable wheel or `pipx` installation therefore needs an explicit
+  resource-packaging smoke test.
+- River-GeoJSON schema 2 is checked when a manifest is built, but the validator
+  does not yet reject an unsupported schema version or malformed identity
+  arrays on `diagram_object` features. Relation geometry also handles only
+  direct member Ways, unlike the recursive Catalogue traversal.
+- `web/app.js` still assigns the unused `state.manifest` value and toggles the
+  obsolete `river-selected` body class. These are safe cleanup candidates, not
+  a reason to introduce a JavaScript framework or build system.
 
-1. `tests/test_project.py` nach CLI/Pipeline, Hydrologie, QA und SVG aufteilen.
-2. `hydrology.py` entlang der bereits erkennbaren Fachbereiche Quellbildung,
-   Seitennetze und Passagen zerlegen.
-3. `svg_renderer.py` in Layout, Labelplatzierung und SVG-Serialisierung teilen.
-4. Den Platzhalter `queries/crossings.overpass` erst mit der Implementierung
-   von Querungen vervollständigen; bis dahin bleibt er sichtbar als reservierter
-   Vertrag, wird aber nicht in `QUERY_FILES` ausgeführt.
-5. Partition or tile `catalogue.geojson` only when measurements with a larger
+Similar-looking helpers must not be merged without checking their semantics.
+For example, regional extraction deliberately accepts a broader set of water
+areas than hydrological passage detection, and QA deliberately inspects direct
+relation members where Catalogue geometry traverses nested relations. Naming
+those intents more explicitly should precede any deduplication.
+
+Recommended follow-up packages, each independently reviewable and protected by
+unchanged output tests, are:
+
+1. Package the default queries and static web assets as install-safe resources,
+   then smoke-test a built, non-editable wheel and `pipx`-style execution.
+2. Split `tests/test_project.py` by CLI/pipeline, graph/hydrology, SVG,
+   GeoJSON/manifest/web and regional QA, retaining shared fixtures.
+3. Extract an SVG render plan and small layer serializers from `render_svg()`
+   without changing generated markup.
+4. Separate passage, source/source-formation and directed-side-network logic
+   behind internal hydrology interfaces, one domain at a time.
+5. Add strict River-GeoJSON schema-2 validation and support nested relation
+   geometry through a shared, narrowly scoped traversal helper.
+6. Remove the two dead browser state paths and only split `web/app.js` when a
+   concrete feature benefits from a few plain modules.
+7. Complete `queries/crossings.overpass` only with the implementation of
+   crossings; until then it remains an intentional placeholder outside
+   `QUERY_FILES`.
+8. Partition or tile `catalogue.geojson` only when measurements with a larger
    area show that the single regional file is too large for the browser.
-6. Add an optional curation export, separate from the public `dist/`, for
-   structural OSM QA, unlinked named-waterway candidates, and graph-derived
-   Wikidata tributary candidates. Preserve OSM object identity, confluence node,
-   river kilometre, geometry and provenance so a protected map deployment can
-   link to editors without label matching. Keep Wikidata comparison and any
-   write operation outside the renderer as an explicit, reviewable workflow.
+9. Add an optional curation export, separate from public `dist/`, for structural
+   OSM QA, unlinked named-waterway candidates and graph-derived Wikidata
+   tributary candidates. Preserve OSM identity, confluence node, river
+   kilometre, geometry and provenance, and keep all write operations outside
+   the renderer.
 
-Nicht empfohlen ist eine große Umschreibung aller drei Bereiche in einem Zug.
-Die vorhandenen fachlichen Regressionstests bilden inzwischen wertvolle
-Sicherungsnetze und sollten jeden kleinen Modulschnitt einzeln begleiten.
+The compatibility aliases `--input-json`, `--save-osm-json` and
+`--json-output` remain documented and tested; they are not dead paths and
+should only be removed through an explicit deprecation policy. Broad
+per-river exception handling in the regional build likewise remains deliberate
+failure isolation.
+
+Do not combine these packages into one large rewrite. The existing domain
+regressions are the safety net for each small module boundary.

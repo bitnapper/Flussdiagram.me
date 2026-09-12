@@ -1,3 +1,4 @@
+:root{--water-area-fill:#e7f3fb;--water-area-fill-opacity:.5;--water-area-stroke:#1769aa;--water-area-stroke-opacity:1;--water-area-stroke-width:1}
 text{font-family:sans-serif;fill:#111;font-weight:normal;stroke:none}
 .background{fill:white}
 .title{font-size:28px;font-weight:bold}
@@ -13,8 +14,8 @@ text{font-family:sans-serif;fill:#111;font-weight:normal;stroke:none}
 .branch-object-fish-pass{}
 .fish-pass-symbol-tail,.fish-pass-symbol-body{fill:white;stroke:#1769aa;stroke-width:1.5;stroke-linejoin:round}
 .fish-pass-symbol-eye{fill:#1769aa;stroke:none}
-.passage-shape{fill:#e7f3fb;stroke:#1769aa;stroke-width:2}
-.passage-shape-rapids{fill:#fff;fill-opacity:.85;stroke:#1769aa;stroke-width:2;stroke-dasharray:3 3}
+.passage-shape{fill:var(--water-area-fill);fill-opacity:var(--water-area-fill-opacity);stroke:var(--water-area-stroke);stroke-opacity:var(--water-area-stroke-opacity);stroke-width:var(--water-area-stroke-width)}
+.passage-shape-rapids{fill:#fff;fill-opacity:.85;stroke:#1769aa;stroke-opacity:1;stroke-width:2;stroke-dasharray:3 3}
 .passage-label{font-size:13px;font-weight:normal;stroke:none}
 .passage-label-leader{}
 .passage-layer{}
@@ -49,7 +50,7 @@ text{font-family:sans-serif;fill:#111;font-weight:normal;stroke:none}
 .event-label{font-size:13px;font-weight:normal;stroke:none}
 .event-label-mouth{text-anchor:middle}
 .mouth-receiver-line{stroke-width:8}
-.receiver-area{fill:#e7f3fb;stroke:#1769aa;stroke-width:3}
+.receiver-area{fill:var(--water-area-fill);fill-opacity:var(--water-area-fill-opacity);stroke:var(--water-area-stroke);stroke-opacity:var(--water-area-stroke-opacity);stroke-width:var(--water-area-stroke-width)}
 .mouth-receiver-label{font-size:13px;font-weight:normal;stroke:none}
 .source-waterbody-label{font-size:13px;font-weight:normal;stroke:none}
 .source-branch{stroke-linecap:round;stroke-linejoin:round}
