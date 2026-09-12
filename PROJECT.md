@@ -22,6 +22,9 @@ gebiet begrenzen, ohne ausgewählte Flussgeometrien abzuschneiden.
 Build-Report-Schema 2 enthält außerdem eine einmalige Structural QA über die
 bereits geladenen Waterway-Relations; ihre Findings bleiben unabhängig vom
 Rendererfolg erhalten.
+River-GeoJSON-Schema 2 liefert zusätzlich OSM-ID-basierte Geometrien für
+Diagrammobjekte; die statische Webanwendung hebt diese bei Hover und
+Tastaturfokus auf der Karte hervor.
 `scripts/build-regional-site.sh` bleibt
 für bereits separat gerenderte Ausgabeordner erhalten.
 Vor einer Fortsetzung immer den tatsächlichen Stand von `main` und offener Pull
@@ -650,7 +653,7 @@ Grobe Verantwortlichkeiten:
 - `catalogue.py`: spatial GeoJSON discovery index grouped by Wikidata ID
 - `osm.py`: OSM-Rohdatenmodell
 - `pbf.py`: build-time `osmium-tool` adapters and extraction profiles
-- `geojson.py`: Kartenexport des ausgewerteten Hauptlaufs aus Modell und Rohkoordinaten
+- `geojson.py`: Kartenexport von Hauptlauf und interaktiven Diagrammobjekten aus Modell und Rohkoordinaten
 - `graph.py`: Graphaufbau, Mündung/Hauptpfad/Distanzen
 - `hydrology.py`: fachliche Interpretation, Ereignisse, durchflossene Abschnitte, Nebenäste, Mündungsgewässer
 - `manifest.py`: validierter, versionierter Webkatalog mit relativen Artefaktpfaden
@@ -661,10 +664,13 @@ Grobe Verantwortlichkeiten:
 - `regional.py`: indexed, failure-isolated multi-PBF batch and static-site build
 - `web/`: buildless Leaflet client copied into the deployable test-series output
 
-Planned web interaction: hovering or keyboard-focusing a diagram event should
-highlight the corresponding geographic point or object on the map. Implement
-this only after River JSON and GeoJSON provide an explicit OSM-ID-based mapping;
-do not match objects by their visible labels.
+Die Diagramm-Karten-Interaktion ist OSM-ID-basiert umgesetzt. River-GeoJSON
+Schema 2 enthält neben dem Hauptlauf explizit typisierte Geometrien für Events,
+Nebenarme, Passagen, Quellarme sowie Quell- und Mündungsgewässer. Beim Hover oder
+Tastaturfokus hebt die Webanwendung die zugehörige Geometrie temporär auf der
+Karte hervor und entfernt sie beim Verlassen oder Ansichtswechsel. Die Zuordnung
+verwendet ausschließlich `data-osm-*-id` und die korrespondierenden ID-Arrays im
+GeoJSON; sichtbare Labels und räumliche Nähe sind keine Matching-Heuristik.
 
 Die Webansicht verwendet für Übersicht und Flussdiagramm dieselbe Panelbreite:
 höchstens 50 % des Arbeitsbereichs und auf großen Bildschirmen durch

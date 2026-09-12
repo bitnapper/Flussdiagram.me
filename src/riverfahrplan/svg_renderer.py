@@ -556,7 +556,8 @@ def _render_passages(placements, label_sides, label_positions, x, debug, width):
             [
                 f'<g id="passage-{passage.object_type}-{passage.osm_id}" '
                 f'class="passage passage-{passage.kind} passage-depth-{depth} '
-                f'render-side-{rendered_side}">',
+                f'render-side-{rendered_side}" '
+                f'data-osm-{passage.object_type}-id="{passage.osm_id}">',
                 f'<rect class="passage-shape passage-shape-{passage.kind}" '
                 f'x="{x - passage_width / 2:.2f}" y="{top_y:.2f}" '
                 f'width="{passage_width:.2f}" height="{passage_height:.2f}" '
@@ -836,7 +837,8 @@ def _render_source_waterbody(model, x, source_y, half_width):
     kind = waterbody.kind or "unknown"
     rim_y = source_y - 16
     out = [
-        f'<g id="{object_id}" class="source-waterbody receiver-{kind}">',
+        f'<g id="{object_id}" class="source-waterbody receiver-{kind}" '
+        f'data-osm-{waterbody.object_type}-id="{waterbody.osm_id}">',
         f'<path id="source-waterbody-shape" '
         f'class="source-waterbody-shape receiver-area" '
         f'd="M {x - half_width} {rim_y:.2f} '
@@ -870,7 +872,14 @@ def _render_source_formation(model, x, source_y, arm_span, link_mode):
         start_y = source_y - rise
         out.append(
             f'<g id="source-branch-way-{branch.way_id}" '
-            f'class="source-branch-object source-branch-{index}">'
+            f'class="source-branch-object source-branch-{index}" '
+            f'data-osm-way-id="{branch.way_id}"'
+            + (
+                f' data-osm-relation-id="{branch.relation_id}"'
+                if branch.relation_id is not None
+                else ""
+            )
+            + ">"
         )
         out.append(
             f'<path id="source-branch-path-way-{branch.way_id}" '
@@ -1391,7 +1400,8 @@ def render_svg(
 
         out.append(
             f'<g id="event-{event_slug}" '
-            f'class="event event-object event-object-{event.kind}">'
+            f'class="event event-object event-object-{event.kind}" '
+            f'data-osm-{event_key[0]}-id="{event_key[1]}">'
         )
         out.append(_event_symbol(event, x, yy))
 

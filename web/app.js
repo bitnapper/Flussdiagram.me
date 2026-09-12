@@ -34,9 +34,19 @@
     manifestByQid: new Map(),
     overviewLayer: null,
     selectedLayer: null,
+    diagramHighlightLayer: null,
+    diagramFeatureIndex: new Map(),
+    hoveredDiagramObject: null,
+    focusedDiagramObject: null,
     selectedRiver: null,
     requestId: 0
   };
+
+  const diagramObjectSelector = [
+    "[data-osm-node-id]",
+    "[data-osm-way-id]",
+    "[data-osm-relation-id]"
+  ].join(", ");
 
   const map = L.map("map", { zoomControl: true }).setView(
     config.initialCentre,
@@ -107,6 +117,111 @@
       opacity: available ? 0.8 : 0.55,
       dashArray: available ? null : "5 6"
     };
+  }
+
+  function diagramObjectFromTarget(target) {
+    if (!(target instanceof Element)) {
+      return null;
+    }
+    const objectElement = target.closest(diagramObjectSelector) ||
+      target.querySelector(diagramObjectSelector);
+    return objectElement && elements.diagram.contains(objectElement)
+      ? objectElement
+      : null;
+  }
+
+  function osmIdentityKeys(objectElement) {
+    if (!objectElement) {
+      return [];
+    }
+    return [
+      ["node", objectElement.dataset.osmNodeId],
+      ["way", objectElement.dataset.osmWayId],
+      ["relation", objectElement.dataset.osmRelationId]
+    ]
+      .filter((entry) => entry[1])
+      .map((entry) => `${entry[0]}/${entry[1]}`);
+  }
+
+  function indexDiagramFeatures(collection) {
+    const index = new Map();
+    const identityProperties = [
+      ["osm_node_ids", "node"],
+      ["osm_way_ids", "way"],
+      ["osm_relation_ids", "relation"]
+    ];
+    for (const feature of collection.features || []) {
+      if (feature.properties?.feature_type !== "diagram_object") {
+        continue;
+      }
+      for (const [property, objectType] of identityProperties) {
+        for (const osmId of feature.properties[property] || []) {
+          const key = `${objectType}/${osmId}`;
+          const features = index.get(key) || [];
+          if (!features.includes(feature)) {
+            features.push(feature);
+          }
+          index.set(key, features);
+        }
+      }
+    }
+    state.diagramFeatureIndex = index;
+  }
+
+  function clearDiagramHighlight() {
+    if (state.diagramHighlightLayer) {
+      state.diagramHighlightLayer.remove();
+      state.diagramHighlightLayer = null;
+    }
+  }
+
+  function updateDiagramHighlight() {
+    clearDiagramHighlight();
+    const objectElement = state.hoveredDiagramObject || state.focusedDiagramObject;
+    if (!objectElement || state.mode !== "river") {
+      return;
+    }
+    const features = [];
+    for (const key of osmIdentityKeys(objectElement)) {
+      for (const feature of state.diagramFeatureIndex.get(key) || []) {
+        if (!features.includes(feature)) {
+          features.push(feature);
+        }
+      }
+    }
+    if (!features.length) {
+      return;
+    }
+    state.diagramHighlightLayer = L.geoJSON(
+      { type: "FeatureCollection", features },
+      {
+        interactive: false,
+        style: {
+          color: "#e16b36",
+          weight: 10,
+          opacity: 1,
+          fillColor: "#f4a261",
+          fillOpacity: 0.28
+        },
+        pointToLayer(_feature, latlng) {
+          return L.circleMarker(latlng, {
+            radius: 9,
+            color: "#ffffff",
+            weight: 3,
+            fillColor: "#e16b36",
+            fillOpacity: 1,
+            interactive: false
+          });
+        }
+      }
+    ).addTo(map);
+  }
+
+  function resetDiagramInteraction() {
+    state.hoveredDiagramObject = null;
+    state.focusedDiagramObject = null;
+    state.diagramFeatureIndex = new Map();
+    clearDiagramHighlight();
   }
 
   function renderOverview() {
@@ -252,6 +367,15 @@
     if (viewBox.length === 4 && Number.isFinite(viewBox[2]) && viewBox[2] > 0) {
       svg.style.setProperty("--diagram-native-width", `${viewBox[2]}px`);
     }
+    svg.querySelectorAll(diagramObjectSelector).forEach((objectElement) => {
+      if (!objectElement.closest("[tabindex]") && !objectElement.querySelector("[tabindex]")) {
+        objectElement.setAttribute("tabindex", "0");
+        const label = objectElement.querySelector("text")?.textContent?.trim();
+        if (label) {
+          objectElement.setAttribute("aria-label", label);
+        }
+      }
+    });
     return document.importNode(svg, true);
   }
 
@@ -272,13 +396,26 @@
       way: target.dataset.osmWayId,
       relation: target.dataset.osmRelationId
     };
-    return objectCandidates(river).find((candidate) =>
-      (identifiers.node && String(candidate.node_id) === identifiers.node) ||
-      (identifiers.way && [candidate.way_id, candidate.osm_id]
-        .filter((value) => value !== undefined)
-        .some((value) => String(value) === identifiers.way)) ||
-      (identifiers.relation && String(candidate.relation_id) === identifiers.relation)
-    );
+    return objectCandidates(river).find((candidate) => {
+      const genericMatch = candidate.object_type && candidate.osm_id !== undefined &&
+        identifiers[candidate.object_type] &&
+        String(candidate.osm_id) === identifiers[candidate.object_type];
+      const nodeMatch = identifiers.node &&
+        [candidate.node_id]
+          .filter((value) => value !== undefined && value !== null)
+          .some((value) => String(value) === identifiers.node);
+      const wayMatch = identifiers.way &&
+        [
+          candidate.way_id,
+          ...(candidate.way_ids || []),
+          ...(candidate.object_type === "way" ? [candidate.osm_id] : [])
+        ]
+          .filter((value) => value !== undefined && value !== null)
+          .some((value) => String(value) === identifiers.way);
+      const relationMatch = identifiers.relation &&
+        String(candidate.relation_id) === identifiers.relation;
+      return genericMatch || nodeMatch || wayMatch || relationMatch;
+    });
   }
 
   function showObjectMetadata(record) {
@@ -304,9 +441,7 @@
       selectRiver(link.dataset.wikidataId, true);
       return;
     }
-    const objectElement = event.target.closest(
-      "[data-osm-node-id], [data-osm-way-id], [data-osm-relation-id]"
-    );
+    const objectElement = diagramObjectFromTarget(event.target);
     if (!objectElement || !state.selectedRiver) {
       return;
     }
@@ -341,6 +476,7 @@
 
     const requestId = ++state.requestId;
     state.mode = "river";
+    resetDiagramInteraction();
     document.body.classList.add("river-selected");
     elements.errorView.hidden = true;
     elements.overviewView.hidden = true;
@@ -364,6 +500,7 @@
       }
 
       state.selectedRiver = river;
+      indexDiagramFeatures(geometry);
       if (state.overviewLayer) {
         state.overviewLayer.remove();
         state.overviewLayer = null;
@@ -372,6 +509,9 @@
         state.selectedLayer.remove();
       }
       state.selectedLayer = L.geoJSON(geometry, {
+        filter(feature) {
+          return feature.properties?.feature_type === "main_stem";
+        },
         style: { color: "#064e71", weight: 8, opacity: 0.95 }
       }).addTo(map);
       if (state.selectedLayer.getBounds().isValid()) {
@@ -396,6 +536,7 @@
   function showOverview(updateHistory) {
     ++state.requestId;
     state.mode = "overview";
+    resetDiagramInteraction();
     document.body.classList.remove("river-selected");
     state.selectedRiver = null;
     elements.riverView.hidden = true;
@@ -414,6 +555,7 @@
 
   function showError(error) {
     state.mode = "error";
+    resetDiagramInteraction();
     document.body.classList.remove("river-selected");
     elements.overviewView.hidden = true;
     elements.riverView.hidden = true;
@@ -457,8 +599,37 @@
   map.on("moveend zoomend", renderOverview);
   elements.overviewButton.addEventListener("click", () => showOverview(true));
   elements.diagram.addEventListener("click", diagramActivation);
+  elements.diagram.addEventListener("pointerover", (event) => {
+    const objectElement = diagramObjectFromTarget(event.target);
+    if (objectElement !== state.hoveredDiagramObject) {
+      state.hoveredDiagramObject = objectElement;
+      updateDiagramHighlight();
+    }
+  });
+  elements.diagram.addEventListener("pointerout", (event) => {
+    const objectElement = diagramObjectFromTarget(event.relatedTarget);
+    if (objectElement !== state.hoveredDiagramObject) {
+      state.hoveredDiagramObject = objectElement;
+      updateDiagramHighlight();
+    }
+  });
+  elements.diagram.addEventListener("focusin", (event) => {
+    const objectElement = diagramObjectFromTarget(event.target);
+    if (objectElement !== state.focusedDiagramObject) {
+      state.focusedDiagramObject = objectElement;
+      updateDiagramHighlight();
+    }
+  });
+  elements.diagram.addEventListener("focusout", (event) => {
+    const objectElement = diagramObjectFromTarget(event.relatedTarget);
+    if (objectElement !== state.focusedDiagramObject) {
+      state.focusedDiagramObject = objectElement;
+      updateDiagramHighlight();
+    }
+  });
   elements.diagram.addEventListener("keydown", (event) => {
     if (event.key === "Enter" || event.key === " ") {
+      event.preventDefault();
       diagramActivation(event);
     }
   });

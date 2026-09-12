@@ -92,7 +92,12 @@ Der Export verbindet den fachlich ausgewerteten `main_path` mit den bereits im
 `OsmDataset` vorhandenen Node-Koordinaten. Die LineString-Koordinaten laufen in
 Fließrichtung von der Quelle zur Mündung; `bbox`, Wikidata-ID, Name,
 Quell-/Mündungsnode, Länge und passende OSM-Wasserwegrelations-IDs werden als
-Metadaten mitgegeben. Das Format beginnt mit `schema_version: 1`.
+Metadaten mitgegeben. Ab `schema_version: 2` folgen auf den Hauptlauf zusätzlich
+als `diagram_object` typisierte Geometrien für sichtbare Ereignisse, Nebenarme,
+durchflossene Gewässer, Quellarme sowie Quell- und Mündungsgewässer. Sie tragen
+explizite `osm_node_ids`, `osm_way_ids` und `osm_relation_ids`, damit die
+Webanwendung Diagramm und Karte ohne Namens- oder Positionsvergleich verbinden
+kann. Die `bbox` bleibt auf den Hauptlauf bezogen.
 
 Ein reines River-JSON enthält absichtlich keine OSM-Rohkoordinaten. Deshalb kann
 `--geojson-output` nicht mit `--river-json-input` kombiniert werden. Für einen

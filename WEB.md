@@ -49,7 +49,10 @@ embedded SVG through the relative paths in the manifest. Leaflet highlights and
 fits the detailed geometry. The SVG is parsed and inserted inline so host-mode
 elements can delegate QID navigation back to the application. Selecting a
 non-navigation diagram object shows the corresponding River JSON record when a
-matching OSM identifier is available.
+matching OSM identifier is available. Hovering or keyboard-focusing an
+identified diagram object temporarily highlights its exported geometry on the
+map. Point events use a circle marker; lines and water-area boundaries use a
+contrasting non-interactive overlay.
 
 The current river is reflected as `#river=<QID>` in the URL, providing browser
 back/forward navigation and linkable selections without a router.
@@ -93,14 +96,23 @@ their dormant URL declarations are removed from the vendored CSS so the static
 directory contains no unresolved asset references. Only tile and GeoJSON layers
 are required.
 
-## Planned interaction
+## Diagram-to-map interaction
 
-Event-to-map highlighting is intentionally deferred until the River JSON and
-GeoJSON expose an explicit mapping between diagram objects and geographic
-geometry. Hovering or keyboard-focusing a diagram event should then highlight
-its point or object on the map, and the highlight must be cleared on pointer or
-focus exit. This should use the existing OSM identifiers rather than infer a
-match from labels.
+River GeoJSON schema 2 keeps the main stem as its first feature and adds
+`feature_type=diagram_object` features for events, branches, passages, source
+branches, the source waterbody, and the mouth receiver when their loaded OSM
+objects have usable coordinates. Each feature carries explicit arrays of OSM
+Node, Way, and Relation IDs. The browser indexes those IDs and matches them to
+the SVG's `data-osm-*-id` attributes; labels and spatial proximity are never
+used as fallback keys. The normal selected-river layer filters for
+`feature_type=main_stem`, so interaction features are drawn only while their
+diagram object is hovered or focused. Leaving the object, changing view, or
+loading another river removes the overlay.
+
+When an embedded SVG object has no existing keyboard target, the browser makes
+its identified group focusable and uses its visible label as the accessible
+name where available. Existing QID navigation targets remain the keyboard
+target for linked waterways rather than creating a duplicate tab stop.
 
 After any view switch the application invalidates Leaflet's cached container
 size on the next animation frame. Selected-river `fitBounds()` runs only after
