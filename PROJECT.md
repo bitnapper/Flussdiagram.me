@@ -626,8 +626,8 @@ Es existieren lokale pytest-Tests mit synthetischen Fixtures.
 Wichtig für zukünftige Aussagen:
 
 - Eine minimale GitHub-Actions-CI führt pytest und die Bash-Syntaxprüfung der Testserie aus.
-- The regional offline batch milestone contains 70 tests; GitHub Actions run
-  28 passed all of them on 12 September 2026. The CI result remains the
+- The regional bounding-box milestone contains 72 tests; GitHub Actions run
+  34 passed all of them on 12 September 2026. The CI result remains the
   authoritative full-suite check. Record a fresh result at the end of every
   work package.
 - Die SVG-Ausgabe wurde mit synthetischen Fixtures und den bereitgestellten Oder-Daten in Inkscape geprüft.
