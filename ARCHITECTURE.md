@@ -43,10 +43,13 @@ Entscheidungen treffen.
 - Browsercode fragt weder Overpass noch die OSM-Editing-API live ab. Er lädt
   vorbereitete Artefakte.
 
-Das GeoJSON verwendet zunächst `schema_version: 1` und enthält eine
-`FeatureCollection` mit dem ermittelten Hauptlauf. Die Collection erlaubt es,
-später weitere klar typisierte Geometrien zu ergänzen, ohne den Dateityp zu
-ändern.
+Das River-GeoJSON verwendet `schema_version: 2`. Das erste Feature bleibt der
+ermittelte Hauptlauf; zusätzliche `diagram_object`-Features enthalten die
+Geometrien der im Diagramm interaktiven Objekte. Jedes dieser Features nennt
+seine OSM-Identitäten getrennt als Node-, Way- und Relation-IDs. Die Anwendung
+indexiert ausschließlich diese Identitäten und leitet keine Verbindung aus
+Labels oder räumlicher Nähe ab. Die Collection-`bbox` beschreibt weiterhin nur
+den Hauptlauf und bleibt damit die Grundlage für `fitBounds()` und Manifest.
 
 ## Geplante Veröffentlichung
 

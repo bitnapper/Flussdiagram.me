@@ -271,6 +271,12 @@ h2 {
   font-size: 16px;
 }
 
+.diagram [data-osm-node-id],
+.diagram [data-osm-way-id],
+.diagram [data-osm-relation-id] {
+  cursor: pointer;
+}
+
 .metadata-section + .metadata-section {
   border-top: 1px solid var(--line);
 }

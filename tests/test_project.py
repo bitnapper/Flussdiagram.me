@@ -123,6 +123,12 @@ def test_static_web_app_uses_local_oss_assets_and_generated_indexes():
     assert "L.geoJSON" in app
     assert "map.fitBounds" in app
     assert "map.invalidateSize" in app
+    assert 'feature.properties?.feature_type === "main_stem"' in app
+    assert "diagramHighlightLayer" in app
+    assert "indexDiagramFeatures(geometry)" in app
+    assert 'elements.diagram.addEventListener("pointerover"' in app
+    assert 'elements.diagram.addEventListener("focusin"' in app
+    assert "pointToLayer" in app
     assert "data-wikidata-id" in app
     assert "DOMParser" in app
     assert 'svg.style.setProperty("--diagram-native-width"' in app
@@ -1124,6 +1130,7 @@ def test_closed_water_area_at_source_is_rendered_as_source_waterbody(tmp_path):
     render_svg(model, output, debug=True, legend=True)
     svg = output.read_text(encoding="utf-8")
     assert 'id="source-waterbody-way-500"' in svg
+    assert 'data-osm-way-id="500"' in svg
     assert 'id="source-waterbody-label"' in svg
     assert "Testteich" in svg
     assert "Quellgewässer (Stausee)" in svg
@@ -1138,6 +1145,25 @@ def test_closed_water_area_at_source_is_rendered_as_source_waterbody(tmp_path):
     )
     assert svg.index('id="source-waterbody-way-500"') < svg.index('id="main-stem"')
     assert svg.index('id="main-stem"') < svg.index('id="event-symbol-node-3"')
+
+    geojson = river_geojson(model, dataset)
+    source_feature = next(
+        feature
+        for feature in geojson["features"]
+        if feature["id"] == "diagram-source-waterbody-way-500"
+    )
+    assert source_feature["properties"]["osm_way_ids"] == [500]
+    assert source_feature["geometry"] == {
+        "type": "Polygon",
+        "coordinates": [
+            [
+                [10.0, 50.02],
+                [9.99, 50.025],
+                [10.01, 50.025],
+                [10.0, 50.02],
+            ]
+        ],
+    }
 
     data["elements"] = [
         element
@@ -1198,6 +1224,15 @@ def test_water_multipolygon_at_source_uses_relation_identity(tmp_path):
             "kind": "lake",
         }
     ]
+
+    geojson = river_geojson(model, dataset)
+    source_feature = next(
+        feature
+        for feature in geojson["features"]
+        if feature["id"] == "diagram-source-waterbody-relation-950"
+    )
+    assert source_feature["properties"]["osm_relation_ids"] == [950]
+    assert source_feature["geometry"]["type"] == "Polygon"
 
 
 def test_river_area_at_source_is_not_a_source_waterbody(tmp_path):
@@ -1504,6 +1539,8 @@ def test_nested_passages_use_narrower_inner_shape(tmp_path):
 
     outer = svg.split('id="passage-relation-800"', 1)[1].split("</g>", 1)[0]
     inner = svg.split('id="passage-way-801"', 1)[1].split("</g>", 1)[0]
+    assert 'data-osm-relation-id="800"' in outer
+    assert 'data-osm-way-id="801"' in inner
     assert 'passage-depth-0' in outer
     assert 'width="74.00"' in outer
     assert 'passage-depth-1' in inner
@@ -1601,6 +1638,8 @@ def test_named_headwaters_form_main_river_at_source(tmp_path):
     assert 'id="source-formation"' in svg
     assert 'id="source-branch-path-way-200"' in svg
     assert 'id="source-branch-path-way-300"' in svg
+    assert 'data-osm-way-id="200" data-osm-relation-id="901"' in svg
+    assert 'data-osm-way-id="300" data-osm-relation-id="902"' in svg
     assert 'flow-indicator-source-branch' in svg
     assert "Kleine Oker" in svg and "Große Oker" in svg
     assert 'class="event-symbol event-formation' in svg
@@ -2029,6 +2068,8 @@ def test_waterway_links_support_direct_host_and_none_modes(tmp_path):
     assert 'data-wikidata-id="QBRANCH"' in direct
     assert 'data-osm-way-id="200"' in direct
     assert 'data-osm-relation-id="300"' in direct
+    assert 'data-osm-node-id="1"' in direct
+    assert 'data-osm-node-id="2"' in direct
     assert 'class="waterway-link waterway-link-direct"' in direct
     assert 'href="QBRANCH.svg"' in direct
     assert 'id="river-title"' in direct
@@ -2109,6 +2150,25 @@ def test_directed_side_stream_has_port_and_spine_chevrons(tmp_path):
     assert 'flow-indicator-side-stream-spine' in svg
 
 
+def test_geojson_maps_multiway_side_stream_to_all_osm_identities():
+    dataset = load_dataset_file(MULTIWAY_FIXTURE)
+    model = build_river_model(dataset, build_graph(dataset, "QTEST"), "QTEST")
+
+    data = river_geojson(model, dataset)
+    feature = next(
+        feature
+        for feature in data["features"]
+        if feature["id"] == "diagram-branch-way-201"
+    )
+
+    assert feature["properties"]["diagram_object_type"] == "branch"
+    assert feature["properties"]["kind"] == "side_stream"
+    assert feature["properties"]["osm_way_ids"] == [201, 202, 203]
+    assert feature["properties"]["osm_relation_ids"] == [901]
+    assert feature["geometry"]["type"] == "MultiLineString"
+    assert len(feature["geometry"]["coordinates"]) == 3
+
+
 def test_geojson_uses_main_path_in_flow_direction():
     dataset = load_dataset_file(FIXTURE)
     model = build_river_model(dataset, build_graph(dataset, "QTEST"), "QTEST")
@@ -2126,6 +2186,41 @@ def test_geojson_uses_main_path_in_flow_direction():
     assert feature["geometry"] == {
         "type": "LineString",
         "coordinates": [[10.0, 50.02], [10.0, 50.01], [10.0, 50.0]],
+    }
+
+    diagram_features = {feature["id"]: feature for feature in data["features"][1:]}
+    assert set(diagram_features) == {
+        "diagram-event-node-1",
+        "diagram-event-node-2",
+        "diagram-event-node-3",
+        "diagram-branch-way-200",
+        "diagram-mouth-receiver-way-300",
+    }
+    weir = diagram_features["diagram-event-node-2"]
+    assert weir["properties"] == {
+        "feature_type": "diagram_object",
+        "diagram_object_type": "event",
+        "kind": "weir",
+        "label": "Testwehr",
+        "osm_node_ids": [2],
+        "osm_way_ids": [],
+        "osm_relation_ids": [],
+    }
+    assert weir["geometry"] == {
+        "type": "Point",
+        "coordinates": [10.0, 50.01],
+    }
+    tributary = diagram_features["diagram-branch-way-200"]
+    assert tributary["properties"]["osm_way_ids"] == [200]
+    assert tributary["geometry"] == {
+        "type": "LineString",
+        "coordinates": [[9.99, 50.015], [10.0, 50.01]],
+    }
+    receiver = diagram_features["diagram-mouth-receiver-way-300"]
+    assert receiver["properties"]["osm_way_ids"] == [300]
+    assert receiver["geometry"] == {
+        "type": "LineString",
+        "coordinates": [[10.0, 50.0], [10.01, 50.005]],
     }
 
 
@@ -2178,7 +2273,7 @@ def test_manifest_connects_validated_web_artifacts(tmp_path):
             "source_kind": "point",
             "bbox": [10.0, 50.0, 10.0, 50.02],
             "osm_relation_ids": [900],
-            "geojson_schema_version": 1,
+            "geojson_schema_version": GEOJSON_SCHEMA_VERSION,
             "artifacts": {
                 "svg": "testfluss/QTEST.svg",
                 "embedded_svg": "testfluss/QTEST-embedded.svg",
