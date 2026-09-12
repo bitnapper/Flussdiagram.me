@@ -50,16 +50,19 @@ später weitere klar typisierte Geometrien zu ergänzen, ohne den Dateityp zu
 
 ## Geplante Veröffentlichung
 
-Generierte Dateien gehören nicht in den Quellbaum. Die vorgesehene Trennung ist:
+Generierte Dateien gehören nicht in den Quellbaum. Der regionale Batch-Build
+verwendet folgende Trennung:
 
 ```text
 build/                  lokale Zwischenstände, Cache und Prüfberichte
 dist/                   vollständig auslieferbarer Stand
   manifest.json
   catalogue.geojson
-  svg/Q445057.svg
-  geometry/Q445057.geojson
-  data/Q445057.json
+  build-report.json
+  rivers/Q445057/Q445057.svg
+  rivers/Q445057/Q445057-embedded.svg
+  rivers/Q445057/Q445057.geojson
+  rivers/Q445057/river.json
 ```
 
 Debug-Ausgaben und die komplette Testserie bleiben unter `build/` oder
@@ -92,6 +95,15 @@ Flüsse und Entwicklung bleibt Overpass geeignet. Der PBF-Adapter verwendet
 beim Build das externe OSS-Werkzeug `osmium-tool`, streamt dessen OSM-XML-Ausgabe
 und lässt Hydrologie und Renderer unverändert. Im Browser und auf dem Webserver
 wird `osmium` nicht benötigt.
+
+`riverfahrplan-regional-build` uses a broader PBF filter than the Catalogue-only
+command. A `RegionalDatasetIndex` is constructed once and creates a bounded
+per-QID dataset resembling the current Overpass acquisition: main ways, three
+connected-waterway hops, relation identity, complete side-channel relations,
+intersecting water areas, and their boundary structures. This avoids scanning
+the complete three-state dataset in every graph and hydrology pass. Failed QIDs
+are isolated in `build-report.json`; successful artefacts still form a valid
+partial manifest and static site.
 
 Die OSM-API `relation/{id}/full` kann als gezielter Fallback für eine bekannte
 Relation dienen, aber nicht als räumliche Such- oder Massendatenquelle. Ein

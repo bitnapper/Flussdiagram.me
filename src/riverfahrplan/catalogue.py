@@ -261,9 +261,7 @@ def main():
             dataset.merge_json(json.loads(path.read_text(encoding="utf-8")))
         for path in args.pbf_input:
             pbf_dataset = load_pbf_dataset(path, args.osmium_command)
-            dataset.nodes.update(pbf_dataset.nodes)
-            dataset.ways.update(pbf_dataset.ways)
-            dataset.relations.update(pbf_dataset.relations)
+            dataset.merge_dataset(pbf_dataset)
         available = (
             manifest_wikidata_ids(args.manifest) if args.manifest else None
         )

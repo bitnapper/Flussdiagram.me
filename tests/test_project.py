@@ -20,6 +20,7 @@ from riverfahrplan.hydrology import (
 )
 from riverfahrplan.manifest import MANIFEST_SCHEMA_VERSION, write_manifest
 from riverfahrplan.model import RiverBranch, RiverEvent, RiverModel, RiverPassage
+from riverfahrplan.osm import OsmNode, OsmWay
 from riverfahrplan.overpass import DEFAULT_ENDPOINTS
 from riverfahrplan.pipeline import (
     load_dataset_file,
@@ -29,11 +30,13 @@ from riverfahrplan.pipeline import (
 )
 from riverfahrplan.pbf import (
     OSMIUM_FILTER_EXPRESSIONS,
+    REGIONAL_FILTER_EXPRESSIONS,
     load_pbf_dataset,
     osmium_filter_command,
 )
 from riverfahrplan.query_loader import QueryLoader
 from riverfahrplan.qa import collect_osm_qa_findings
+from riverfahrplan.regional import RegionalDatasetIndex, build_regional_site
 from riverfahrplan.svg_renderer import (
     DEFAULT_STYLESHEET,
     _branch_is_visible,
@@ -190,10 +193,79 @@ def test_pbf_adapter_reports_missing_osmium(tmp_path):
         load_pbf_dataset(pbf_path, tmp_path / "missing-osmium")
 
 
+def test_regional_pbf_filter_loads_analysis_objects():
+    command = osmium_filter_command(
+        Path("region.osm.pbf"),
+        expressions=REGIONAL_FILTER_EXPRESSIONS,
+    )
+
+    assert command[-len(REGIONAL_FILTER_EXPRESSIONS):] == list(
+        REGIONAL_FILTER_EXPRESSIONS
+    )
+    assert "w/waterway" in command
+    assert "wr/natural=water" in command
+    assert "w/barrier=weir,dam" in command
+
+
+def test_regional_index_excludes_unconnected_waterways():
+    dataset = load_dataset_file(FIXTURE)
+    dataset.nodes[9991] = OsmNode(9991, 12.0, 52.0)
+    dataset.nodes[9992] = OsmNode(9992, 12.1, 52.1)
+    dataset.ways[999] = OsmWay(
+        999,
+        [9991, 9992],
+        {"waterway": "stream", "name": "Unconnected"},
+    )
+
+    subset = RegionalDatasetIndex(dataset).subset_for("QTEST")
+
+    assert 100 in subset.ways
+    assert 999 not in subset.ways
+    assert 9991 not in subset.nodes
+
+
+def test_regional_build_writes_partial_static_site_and_report(tmp_path):
+    dataset = load_dataset_file(FIXTURE)
+    output_dir = tmp_path / "dist"
+
+    report = build_regional_site(
+        dataset,
+        output_dir,
+        WEB_DIR,
+        wikidata_ids=["QTEST", "QMISSING"],
+        source_names=["fixture.osm.pbf"],
+    )
+
+    assert report["summary"] == {
+        "catalogue_rivers": 1,
+        "requested_rivers": 2,
+        "rendered_rivers": 1,
+        "failed_rivers": 1,
+        "incomplete_catalogue_geometries": 0,
+    }
+    assert report["sources"] == ["fixture.osm.pbf"]
+    assert [result["status"] for result in report["rivers"]] == ["error", "ok"]
+    assert (output_dir / "manifest.json").is_file()
+    assert (output_dir / "catalogue.geojson").is_file()
+    assert (output_dir / "build-report.json").is_file()
+    assert (output_dir / "index.html").is_file()
+    assert (output_dir / "vendor" / "leaflet.js").is_file()
+    case_dir = output_dir / "rivers" / "QTEST"
+    assert (case_dir / "river.json").is_file()
+    assert (case_dir / "QTEST.geojson").is_file()
+    assert (case_dir / "QTEST.svg").is_file()
+    assert (case_dir / "QTEST-embedded.svg").is_file()
+    manifest = json.loads((output_dir / "manifest.json").read_text())
+    assert manifest["rivers"][0]["wikidata_id"] == "QTEST"
+    catalogue = json.loads((output_dir / "catalogue.geojson").read_text())
+    assert catalogue["features"][0]["properties"]["diagram_available"] is True
+
+
 def test_regional_site_script_builds_deployable_directory():
     subprocess.run(["bash", "-n", REGIONAL_SITE_SCRIPT], check=True)
     script = REGIONAL_SITE_SCRIPT.read_text(encoding="utf-8")
     assert '--pbf-input "$pbf_input"' in script
+    assert "--pbf-input OTHER.osm.pbf" in script
     assert '--manifest "$output_dir/manifest.json"' in script
     assert '--output "$output_dir/catalogue.geojson"' in script
     assert 'cp -R -- "$repo_root/web/." "$output_dir/"' in script

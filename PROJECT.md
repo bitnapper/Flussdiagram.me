@@ -13,8 +13,11 @@ Dieses Dokument ist die Übergabe für neue Arbeitskontexte. Es hält **beschlos
 Aktueller konsolidierter Stand: Die drei SVG-Linkmodi, GeoJSON- und
 Manifest-Ausgabe, der QID-basierte Spatial Catalogue sowie die buildless
 Leaflet-Webseite sind implementiert. Ein regionaler PBF-Adapter erzeugt den
-Catalogue offline über `osmium-tool`; `scripts/build-regional-site.sh` fügt ihn
-mit dem statischen Client in einem bereits gerenderten Ausgabeordner zusammen.
+Catalogue offline über `osmium-tool`. `riverfahrplan-regional-build` verarbeitet
+mehrere PBFs in einem Lauf, rendert QID-Gewässer fehlertolerant aus kleinen
+indizierten Teildatensätzen und erzeugt Manifest, Catalogue, Build-Report und
+den vollständig statischen Webordner. `scripts/build-regional-site.sh` bleibt
+für bereits separat gerenderte Ausgabeordner erhalten.
 Vor einer Fortsetzung immer den tatsächlichen Stand von `main` und offener Pull
 Requests abrufen.
 
@@ -577,8 +580,10 @@ src/riverfahrplan/
     model.py
     osm.py
     overpass.py
+    pbf.py
     pipeline.py
     query_loader.py
+    regional.py
     svg_renderer.py
 tests/
 web/
@@ -590,6 +595,7 @@ Grobe Verantwortlichkeiten:
 - `cache.py`: Query-abhängiger JSON-Cache
 - `catalogue.py`: spatial GeoJSON discovery index grouped by Wikidata ID
 - `osm.py`: OSM-Rohdatenmodell
+- `pbf.py`: build-time `osmium-tool` adapters and extraction profiles
 - `geojson.py`: Kartenexport des ausgewerteten Hauptlaufs aus Modell und Rohkoordinaten
 - `graph.py`: Graphaufbau, Mündung/Hauptpfad/Distanzen
 - `hydrology.py`: fachliche Interpretation, Ereignisse, durchflossene Abschnitte, Nebenäste, Mündungsgewässer
@@ -598,6 +604,7 @@ Grobe Verantwortlichkeiten:
 - `svg_renderer.py`: ausschließlich Darstellung
 - `pipeline.py`: Orchestrierung
 - `cli.py`: Kommandozeile
+- `regional.py`: indexed, failure-isolated multi-PBF batch and static-site build
 - `web/`: buildless Leaflet client copied into the deployable test-series output
 
 Planned web interaction: hovering or keyboard-focusing a diagram event should

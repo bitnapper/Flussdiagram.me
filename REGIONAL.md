@@ -1,0 +1,117 @@
+# Regional offline build
+
+`riverfahrplan-regional-build` creates a complete static site from one or more
+local OSM PBF extracts. It does not contact Overpass and does not require
+server-side code after the build.
+
+## Build dependency
+
+The build machine needs the `osmium` executable from `osmium-tool`. The Python
+package `python-osmium` is a separate API and does not provide this executable.
+On Arch-based systems, including CachyOS, `osmium-tool` is available from the
+AUR. Verify the installation before starting a large build:
+
+```bash
+command -v osmium
+osmium --version
+```
+
+The browser and the destination web server do not need `osmium-tool`.
+
+## Full regional build
+
+Every `--pbf-input` is filtered once and merged by stable OSM object ID. This
+allows neighbouring extracts to complete cross-boundary waterways:
+
+```bash
+riverfahrplan-regional-build \
+  --pbf-input data/niedersachsen-latest.osm.pbf \
+  --pbf-input data/sachsen-anhalt-latest.osm.pbf \
+  --pbf-input data/thueringen-latest.osm.pbf \
+  --output dist
+```
+
+The PBF adapter extracts waterway ways and relations, water areas, coastlines,
+weirs, dams, and their referenced objects. It builds one regional index and
+then creates a small per-river dataset containing the main ways, three
+waterway-connection hops, relevant relation bodies, complete side-channel
+relations, intersecting water areas, and waterbody boundary structures. The
+existing graph, hydrology, QA, GeoJSON, and SVG code then processes that subset.
+
+The connection depth intentionally mirrors the current Overpass acquisition.
+It is not a recursive expansion of every tributary system.
+
+## Small validation build
+
+Use repeatable `--wikidata-id` options to validate a few known rivers before a
+full regional run:
+
+```bash
+riverfahrplan-regional-build \
+  --pbf-input data/niedersachsen-latest.osm.pbf \
+  --pbf-input data/sachsen-anhalt-latest.osm.pbf \
+  --pbf-input data/thueringen-latest.osm.pbf \
+  --wikidata-id Q445057 \
+  --wikidata-id Q701512 \
+  --output dist-check
+```
+
+The Catalogue still contains every QID-linked waterway in the supplied PBFs;
+`diagram_available` is true only for successfully rendered requested rivers.
+
+## Output
+
+```text
+dist/
+  index.html
+  app.css
+  app.js
+  config.js
+  manifest.json
+  catalogue.geojson
+  build-report.json
+  vendor/
+  rivers/
+    Q445057/
+      river.json
+      Q445057.geojson
+      Q445057.svg
+      Q445057-embedded.svg
+```
+
+`build-report.json` records source filenames, total Catalogue entries,
+requested, successful, and failed renders, incomplete Catalogue geometries,
+and the exception for every failed QID. Local source paths are not published.
+
+A failed river does not stop later rivers and does not enter `manifest.json`.
+The command normally exits successfully once the partial static site and report
+have been written. Use `--fail-on-render-error` in strict automation or CI when
+any failed diagram should produce a non-zero exit status.
+
+Existing output files are updated in place. The manifest is rebuilt only from
+successful rivers in the current run, so stale partial directories are not
+advertised to the browser.
+
+## Preview and deployment
+
+Serve the output through HTTP for local testing:
+
+```bash
+python -m http.server --directory dist 8000
+```
+
+The complete `dist/` directory can then be copied to an ordinary static web
+server. See [`WEB.md`](WEB.md) for browser configuration and interaction rules.
+
+## Boundaries and resource use
+
+Merging neighbouring state extracts helps reconstruct waterways crossing those
+state boundaries. It cannot restore objects clipped outside every supplied
+extract. The Catalogue exposes missing referenced objects through
+`geometry_complete: false`; diagram failures remain in `build-report.json`.
+
+The analysis extraction is deliberately broader than the Catalogue-only
+extraction because diagrams need nearby waterways and water structures. Large
+state files therefore require more build memory and temporary XML I/O than
+`riverfahrplan-catalogue` alone. The browser still receives only the compact
+generated artefacts.
