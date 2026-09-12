@@ -49,6 +49,15 @@
     elements.status.textContent = message;
   }
 
+  function refreshMapLayout(callback) {
+    window.requestAnimationFrame(() => {
+      map.invalidateSize({ pan: false, animate: false });
+      if (callback) {
+        callback();
+      }
+    });
+  }
+
   async function fetchText(url) {
     const response = await fetch(url);
     if (!response.ok) {
@@ -236,6 +245,13 @@
     });
     svg.removeAttribute("width");
     svg.removeAttribute("height");
+    const viewBox = (svg.getAttribute("viewBox") || "")
+      .trim()
+      .split(/[\s,]+/)
+      .map(Number);
+    if (viewBox.length === 4 && Number.isFinite(viewBox[2]) && viewBox[2] > 0) {
+      svg.style.setProperty("--diagram-native-width", `${viewBox[2]}px`);
+    }
     return document.importNode(svg, true);
   }
 
@@ -359,7 +375,12 @@
         style: { color: "#064e71", weight: 8, opacity: 0.95 }
       }).addTo(map);
       if (state.selectedLayer.getBounds().isValid()) {
-        map.fitBounds(state.selectedLayer.getBounds(), { padding: [34, 34] });
+        const bounds = state.selectedLayer.getBounds();
+        refreshMapLayout(() => {
+          if (requestId === state.requestId && state.mode === "river") {
+            map.fitBounds(bounds, { padding: [34, 34] });
+          }
+        });
       }
 
       elements.diagram.replaceChildren(sanitiseSvg(svgText));
@@ -387,7 +408,7 @@
     if (updateHistory) {
       clearRiverHash();
     }
-    renderOverview();
+    refreshMapLayout(renderOverview);
     setStatus("Übersicht");
   }
 
@@ -398,6 +419,7 @@
     elements.riverView.hidden = true;
     elements.errorView.hidden = false;
     elements.errorMessage.textContent = error.message;
+    refreshMapLayout();
     setStatus("Fehler beim Laden der Daten");
   }
 

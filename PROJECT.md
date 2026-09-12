@@ -666,11 +666,15 @@ highlight the corresponding geographic point or object on the map. Implement
 this only after River JSON and GeoJSON provide an explicit OSM-ID-based mapping;
 do not match objects by their visible labels.
 
-Vorgemerkter kleiner UI-Fix: Beim Wechsel zwischen Übersicht und Flussansicht
-ändert CSS Grid die Breite der Kartenfläche. Vor `fitBounds()` muss Leaflet nach
-dem Layoutwechsel mit `invalidateSize()` aktualisiert werden; andernfalls kann
-der Fluss rechts aus dem sichtbaren Kartenausschnitt laufen, obwohl oben, unten
-und links ausreichend Padding vorhanden ist.
+Die Webansicht verwendet für Übersicht und Flussdiagramm dieselbe Panelbreite:
+höchstens 50 % des Arbeitsbereichs und auf großen Bildschirmen durch
+`--side-panel-max-width` begrenzt. Außen gibt es keinen Gutter; die abgerundeten
+Kanten bleiben an der inneren Trennfuge erhalten. Eingebettete SVGs werden in
+ihrer nativen `viewBox`-Breite dargestellt, damit die in Pixeln gesetzten Labels
+nicht mit der Fensterbreite skalieren; bei Bedarf scrollt das Diagramm
+horizontal. Nach jedem Ansichtswechsel aktualisiert `invalidateSize()` im
+nächsten Animation Frame die Leaflet-Kartengröße. Das anschließende
+`fitBounds()` verwendet dadurch die tatsächlich sichtbare Kartenfläche.
 
 Hydrologische Fehler nicht im Renderer „reparieren“. Wenn eine fachliche Klassifikation falsch ist, gehört die Korrektur in Datenakquise/Graph/Hydrologie oder in OSM selbst.
 
