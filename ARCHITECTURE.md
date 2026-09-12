@@ -138,8 +138,10 @@ following concrete pressure points:
 - `hydrology.py` has 1,311 lines. Its source formation, passages and directed
   side-network algorithms are already separate concepts, but still share one
   large module.
-- `tests/test_project.py` has 2,645 lines. The coverage is valuable, while the
-  single file makes ownership and focused changes increasingly difficult.
+- the former 2,678-line `tests/test_project.py` has been split without changing
+  its test bodies. CLI/pipeline, graph/hydrology, SVG, GeoJSON/manifest/web and
+  regional QA now have separate modules; shared fixture JSON remains under
+  `tests/fixtures/`.
 - default queries and the static web client now live below
   `riverfahrplan.resources` and are package data. `importlib.resources` keeps
   both normal wheels and editable source installations independent of assumed
@@ -163,22 +165,20 @@ those intents more explicitly should precede any deduplication.
 Recommended follow-up packages, each independently reviewable and protected by
 unchanged output tests, are:
 
-1. Split `tests/test_project.py` by CLI/pipeline, graph/hydrology, SVG,
-   GeoJSON/manifest/web and regional QA, retaining shared fixtures.
-2. Extract an SVG render plan and small layer serializers from `render_svg()`
+1. Extract an SVG render plan and small layer serializers from `render_svg()`
    without changing generated markup.
-3. Separate passage, source/source-formation and directed-side-network logic
+2. Separate passage, source/source-formation and directed-side-network logic
    behind internal hydrology interfaces, one domain at a time.
-4. Add strict River-GeoJSON schema-2 validation and support nested relation
+3. Add strict River-GeoJSON schema-2 validation and support nested relation
    geometry through a shared, narrowly scoped traversal helper.
-5. Remove the two dead browser state paths and only split `resources/web/app.js` when a
+4. Remove the two dead browser state paths and only split `resources/web/app.js` when a
    concrete feature benefits from a few plain modules.
-6. Complete `resources/queries/crossings.overpass` only with the implementation of
+5. Complete `resources/queries/crossings.overpass` only with the implementation of
    crossings; until then it remains an intentional placeholder outside
    `QUERY_FILES`.
-7. Partition or tile `catalogue.geojson` only when measurements with a larger
+6. Partition or tile `catalogue.geojson` only when measurements with a larger
    area show that the single regional file is too large for the browser.
-8. Add an optional curation export, separate from public `dist/`, for structural
+7. Add an optional curation export, separate from public `dist/`, for structural
    OSM QA, unlinked named-waterway candidates and graph-derived Wikidata
    tributary candidates. Preserve OSM identity, confluence node, river
    kilometre, geometry and provenance, and keep all write operations outside

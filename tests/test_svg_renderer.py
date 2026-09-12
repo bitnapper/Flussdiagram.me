@@ -1,0 +1,564 @@
+import json
+from pathlib import Path
+from types import SimpleNamespace
+import xml.etree.ElementTree as ET
+
+import pytest
+
+from riverfahrplan.graph import build_graph
+from riverfahrplan.hydrology import build_river_model
+from riverfahrplan.model import (
+    RiverBranch,
+    RiverEvent,
+    RiverModel,
+    RiverPassage,
+)
+from riverfahrplan.pipeline import load_dataset_file, process
+from riverfahrplan.svg_renderer import (
+    DEFAULT_STYLESHEET,
+    _branch_is_visible,
+    _choose_label_side,
+    _horizontal_flow_indicator,
+    _spread_label_positions,
+    render_svg,
+)
+
+FIXTURE = Path(__file__).parent / "fixtures" / "simple_river.json"
+MULTIWAY_FIXTURE = Path(__file__).parent / "fixtures" / "multiway_side_stream.json"
+
+
+def test_event_label_side_prefers_less_crowded_area():
+    candidates = {
+        -1: [("left-a", 100), ("left-b", 125)],
+        1: [("right-far-away", 400)],
+    }
+    assert _choose_label_side(candidates, 112, -1) == 1
+
+    empty = {-1: [], 1: []}
+    assert _choose_label_side(empty, 112, -1) == -1
+    assert _choose_label_side(empty, 112, 1) == 1
+
+
+def test_unnamed_tributaries_hidden_by_default():
+    unnamed_tributary = SimpleNamespace(
+        kind="tributary", label=None, waterway_type="stream"
+    )
+    named_tributary = SimpleNamespace(
+        kind="tributary", label="Testbach", waterway_type="stream"
+    )
+    unnamed_distributary = SimpleNamespace(
+        kind="distributary", label=None, waterway_type="canal"
+    )
+
+    assert not _branch_is_visible(unnamed_tributary)
+    assert _branch_is_visible(unnamed_tributary, show_unnamed_tributaries=True)
+    assert _branch_is_visible(named_tributary)
+    assert _branch_is_visible(unnamed_distributary)
+
+
+def test_fish_passes_hidden_by_default_and_use_vector_symbol_when_enabled(tmp_path):
+    fish_pass = RiverBranch(
+        way_id=900,
+        kind="side_stream",
+        label="Fischtreppe",
+        junction_node_id=2,
+        junction_km=4,
+        side="right",
+        rejoin_node_id=3,
+        rejoin_km=6,
+        waterway_type="fish_pass",
+        connections=[
+            {"node_id": 2, "km": 4, "role": "outlet"},
+            {"node_id": 3, "km": 6, "role": "inlet"},
+        ],
+        path_node_ids=[2, 20, 3],
+    )
+    model = RiverModel(
+        wikidata_id="QFISH",
+        name="Fischpasstest",
+        mouth_node_id=1,
+        source_node_id=4,
+        main_length_km=10,
+        main_path=[1, 2, 3, 4],
+        events=[
+            RiverEvent(1, 0, "mouth", "", osm_id=1),
+            RiverEvent(5, 5, "fish_pass", "Fischaufstieg", osm_id=5),
+            RiverEvent(4, 10, "source", "", osm_id=4),
+        ],
+        branches=[fish_pass],
+    )
+
+    assert not _branch_is_visible(fish_pass)
+    assert _branch_is_visible(fish_pass, show_fish_passes=True)
+
+    hidden_output = tmp_path / "fish-pass-hidden.svg"
+    render_svg(model, hidden_output)
+    hidden = hidden_output.read_text(encoding="utf-8")
+    assert 'id="branch-way-900"' not in hidden
+    assert 'id="event-node-5"' not in hidden
+    assert "Fischtreppe" not in hidden
+    assert "Fischaufstieg" not in hidden
+
+    visible_output = tmp_path / "fish-pass-visible.svg"
+    render_svg(model, visible_output, show_fish_passes=True, legend=True)
+    visible = visible_output.read_text(encoding="utf-8")
+    assert 'id="branch-way-900"' in visible
+    assert "branch-fish-pass" in visible
+    assert 'id="fish-pass-symbol-way-900"' in visible
+    assert 'id="event-node-5"' in visible
+    assert 'id="event-symbol-node-5"' in visible
+    assert 'class="fish-pass-symbol-body"' in visible
+    assert ">Fischpass</text>" in visible
+
+
+def test_horizontal_chevron_geometry_matches_flow_direction():
+    right = _horizontal_flow_indicator(0, 100, 50, "right", 5, "right", "test")
+    left = _horizontal_flow_indicator(0, 100, 50, "left", 5, "left", "test")
+
+    assert 'flow-right' in right
+    assert 'flow-chevron-band-top' in right
+    assert 'skewX(35)' in right
+    assert 'flow-chevron-band-bottom' in right
+    assert 'skewX(-35)' in right
+
+    assert 'flow-left' in left
+    assert 'flow-chevron-band-top' in left
+    assert 'skewX(-35)' in left
+    assert 'flow-chevron-band-bottom' in left
+    assert 'skewX(35)' in left
+
+
+def test_label_positions_keep_minimum_gap_and_bounds():
+    positions = _spread_label_positions(
+        [("a", 100), ("b", 102), ("c", 104)],
+        minimum_gap=18,
+        low=90,
+        high=150,
+    )
+    ordered = [positions[key] for key in ("a", "b", "c")]
+    assert ordered[0] >= 90
+    assert ordered[-1] <= 150
+    assert ordered[1] - ordered[0] >= 18
+    assert ordered[2] - ordered[1] >= 18
+
+
+def test_global_label_layout_separates_branch_passage_and_event(tmp_path):
+    model = RiverModel(
+        wikidata_id="QLABELS",
+        name="Beschriftungstest",
+        mouth_node_id=1,
+        source_node_id=2,
+        main_length_km=100,
+        main_path=[1, 2],
+        events=[
+            RiverEvent(1, 0, "mouth", ""),
+            RiverEvent(10, 50, "weir", "Testwehr"),
+            RiverEvent(2, 100, "source", ""),
+        ],
+        branches=[
+            RiverBranch(
+                way_id=200,
+                kind="tributary",
+                label="Testbach",
+                junction_node_id=10,
+                junction_km=50,
+                side="left",
+            )
+        ],
+        passages=[
+            RiverPassage(
+                object_type="way",
+                osm_id=600,
+                kind="reservoir",
+                label="Teststausee",
+                downstream_node_id=11,
+                upstream_node_id=12,
+                downstream_km=49,
+                upstream_km=51,
+            )
+        ],
+    )
+    output = tmp_path / "global-label-layout.svg"
+    render_svg(model, output)
+    root = ET.parse(output).getroot()
+
+    branch_label = root.find(".//*[@id='branch-label-way-200']")
+    passage_label = root.find(".//*[@id='passage-label-way-600']")
+    event_label = root.find(".//*[@id='event-label-node-10']")
+    assert branch_label is not None
+    assert passage_label is not None
+    assert event_label is not None
+
+    # The branch keeps its mapped left side. Passage and event labels may use
+    # either side, and every pair assigned to the same side is spread apart.
+    assert branch_label.attrib["text-anchor"] == "end"
+    assert passage_label.attrib["text-anchor"] == "start"
+    labels = [branch_label, passage_label, event_label]
+    for anchor in ("start", "end"):
+        positions = sorted(
+            float(label.attrib["y"])
+            for label in labels
+            if label.attrib["text-anchor"] == anchor
+        )
+        assert all(
+            following - preceding >= 18
+            for preceding, following in zip(positions, positions[1:])
+        )
+
+    svg = output.read_text(encoding="utf-8")
+    assert 'class="passage passage-reservoir passage-depth-0 render-side-right"' in svg
+    assert (
+        'id="event-label-leader-node-10"' in svg
+        or 'id="branch-label-leader-way-200"' in svg
+    )
+
+
+def test_waterway_links_support_direct_host_and_none_modes(tmp_path):
+    model = RiverModel(
+        wikidata_id="QMAIN",
+        name="Hauptfluss",
+        mouth_node_id=1,
+        source_node_id=2,
+        main_length_km=10,
+        main_path=[1, 2],
+        events=[
+            RiverEvent(1, 0, "mouth", ""),
+            RiverEvent(2, 10, "source", ""),
+        ],
+        branches=[
+            RiverBranch(
+                way_id=200,
+                kind="tributary",
+                label="Nebenfluss",
+                junction_node_id=10,
+                junction_km=5,
+                side="left",
+                relation_id=300,
+                wikidata_id="QBRANCH",
+            )
+        ],
+    )
+
+    direct_output = tmp_path / "direct.svg"
+    render_svg(model, direct_output, waterway_link_mode="direct")
+    direct = direct_output.read_text(encoding="utf-8")
+    assert 'data-wikidata-id="QMAIN"' in direct
+    assert 'data-wikidata-id="QBRANCH"' in direct
+    assert 'data-osm-way-id="200"' in direct
+    assert 'data-osm-relation-id="300"' in direct
+    assert 'data-osm-node-id="1"' in direct
+    assert 'data-osm-node-id="2"' in direct
+    assert 'class="waterway-link waterway-link-direct"' in direct
+    assert 'href="QBRANCH.svg"' in direct
+    assert 'id="river-title"' in direct
+
+    host_output = tmp_path / "host.svg"
+    render_svg(
+        model,
+        host_output,
+        embedded=True,
+        waterway_link_mode="host",
+    )
+    host = host_output.read_text(encoding="utf-8")
+    assert 'data-embedded="true"' in host
+    assert 'class="waterway-link waterway-link-host"' in host
+    assert 'role="link" tabindex="0"' in host
+    assert 'data-svg-href="QBRANCH.svg"' in host
+    assert '<a class="waterway-link waterway-link-host"' not in host
+    assert 'id="river-title"' not in host
+    assert '<title id="document-title">Hauptfluss</title>' in host
+
+    none_output = tmp_path / "none.svg"
+    render_svg(model, none_output, waterway_link_mode="none")
+    unlinked = none_output.read_text(encoding="utf-8")
+    assert 'data-waterway-link-mode="none"' in unlinked
+    assert 'class="waterway-link' not in unlinked
+    assert 'data-svg-href="QBRANCH.svg"' not in unlinked
+    assert 'data-wikidata-id="QBRANCH"' in unlinked
+
+
+def test_short_side_stream_uses_continuous_rounded_path(tmp_path):
+    model = RiverModel(
+        wikidata_id="QSHORT",
+        name="Kurzer Testfluss",
+        mouth_node_id=1,
+        source_node_id=2,
+        main_length_km=100,
+        main_path=[1, 2],
+        events=[
+            RiverEvent(1, 0, "mouth", ""),
+            RiverEvent(2, 100, "source", ""),
+        ],
+        branches=[
+            RiverBranch(
+                way_id=201,
+                way_ids=[201, 202],
+                kind="side_stream",
+                label="Kurzer Kanal",
+                junction_node_id=10,
+                junction_km=50,
+                rejoin_node_id=11,
+                rejoin_km=51,
+                side="left",
+            )
+        ],
+    )
+    output = tmp_path / "short-side-stream.svg"
+    render_svg(model, output)
+    svg = output.read_text()
+    assert "branch-side-stream-short" in svg
+    assert 'd="M 400 ' in svg
+    assert " L 365 " in svg
+    assert " C " not in svg
+    assert ".branch-side-stream{stroke-linecap:round;stroke-linejoin:round}" in svg
+
+
+def test_directed_side_stream_has_port_and_spine_chevrons(tmp_path):
+    dataset = load_dataset_file(MULTIWAY_FIXTURE)
+    model = build_river_model(dataset, build_graph(dataset, "QTEST"), "QTEST")
+    output = tmp_path / "directed-side-stream.svg"
+    render_svg(model, output)
+    svg = output.read_text()
+
+    assert 'id="flow-side-stream-way-201-port-0"' in svg
+    assert 'id="flow-side-stream-way-201-port-1"' in svg
+    assert 'flow-indicator-side-stream-inlet' in svg
+    assert 'flow-indicator-side-stream-outlet' in svg
+    assert 'id="flow-side-stream-way-201-spine"' in svg
+    assert 'flow-indicator-side-stream-spine' in svg
+
+
+def test_process_outputs(tmp_path):
+    dataset = load_dataset_file(FIXTURE)
+    json_output = tmp_path / "river.json"
+    svg_output = tmp_path / "river.svg"
+    process("QTEST", dataset, json_output, svg_output)
+
+    data = json.loads(json_output.read_text())
+    assert data["wikidata_id"] == "QTEST"
+    assert data["mouth_receiver"]["name"] == "Testarm"
+
+    svg = svg_output.read_text()
+    assert '<svg id="riverfahrplan"' in svg
+    assert '<title id="document-title">Testfluss</title>' in svg
+    assert 'viewBox="0 0 800 ' in svg
+    assert 'id="legend"' not in svg
+    assert '<text id="river-title" class="title" x="400" y="48" text-anchor="middle">' in svg
+    assert "Testbach —" in svg
+    assert "Testwehr" in svg
+    assert "Wehr: Testwehr" not in svg
+    assert "Flusskilometer entlang" not in svg
+    assert "flow-marker" not in svg
+    assert "marker-end" not in svg
+    assert "branch-tributary" in svg
+    assert "event-weir" in svg
+    assert "mouth-receiver-label" in svg
+    assert "Testarm" in svg
+    assert "Quelle / oberes Ende" not in svg
+
+    # Branch water lines are rendered first, the main stem covers their ends,
+    # and event symbols remain on top of both waterway layers.
+    assert svg.index('id="branch-path-way-200"') < svg.index('id="main-stem"')
+    assert svg.index('id="main-stem"') < svg.index('id="event-symbol-node-2"')
+    assert 'd="M 325 ' in svg and ' L 400 ' in svg
+
+    # The second color is clipped to the full waterway width. Its dash lengths
+    # and both colors are editable in CSS, without a separate border stroke.
+    assert '.river,.branch,.mouth-receiver-line{stroke:#1769aa;' in svg
+    assert '.river{stroke-width:10}' in svg
+    assert '.branch{stroke-width:5;' in svg
+    assert '.mouth-receiver-line{stroke-width:8}' in svg
+    assert '--water-area-fill-opacity:.5' in svg
+    assert '--water-area-stroke-opacity:1' in svg
+    assert '--water-area-stroke-width:1' in svg
+    assert 'fill-opacity:var(--water-area-fill-opacity)' in svg
+    assert 'stroke-width:var(--water-area-stroke-width)' in svg
+    assert '.flow-chevron-band{fill:none;stroke:#8fd0ee;stroke-dasharray:4 16;' in svg
+    assert 'id="flow-main-stem"' in svg
+    assert 'class="flow-chevron-band flow-chevron-band-left"' in svg
+    assert 'class="flow-chevron-band flow-chevron-band-right"' in svg
+    assert 'flow-chevron-shape' not in svg
+    assert 'flow-chevron-down' not in svg
+    assert 'id="flow-branch-way-200"' in svg
+    # Testbach is a left-side tributary, therefore it flows right toward the stem.
+    assert 'id="flow-branch-way-200" class="flow-indicator flow-indicator-horizontal flow-right' in svg
+    assert 'id="flow-mouth-receiver" class="flow-indicator flow-indicator-horizontal flow-right' in svg
+    assert 'class="flow-chevron-band flow-chevron-band-top"' in svg
+    assert 'class="flow-chevron-band flow-chevron-band-bottom"' in svg
+    assert '.flow-indicator-main-stem{display:none}' in svg
+
+    # Event group classes must not reuse symbol classes, otherwise SVG stroke
+    # properties leak into text and make labels look artificially bold.
+    assert 'class="event event-object event-object-weir"' in svg
+    assert 'class="event event-weir"' not in svg
+    assert "text{font-family:sans-serif;fill:#111;font-weight:normal;stroke:none}" in svg
+
+    # The mouth kilometre label is centered below the endpoint symbol, followed
+    # by the receiving-waterway name.
+    assert 'class="event-label event-label-mouth"' in svg
+    assert 'text-anchor="middle">0.0 km</text>' in svg
+
+    assert "https://www.openstreetmap.org/way/200" not in svg
+    assert "https://www.openstreetmap.org/node/2" not in svg
+
+
+def test_default_and_custom_stylesheets_are_embedded(tmp_path):
+    assert DEFAULT_STYLESHEET.is_file()
+    assert ".flow-chevron-band" in DEFAULT_STYLESHEET.read_text(encoding="utf-8")
+
+    custom = tmp_path / "custom.css"
+    custom.write_text(".river{stroke:#123456}\n", encoding="utf-8")
+    dataset = load_dataset_file(FIXTURE)
+    output = tmp_path / "custom-style.svg"
+    process(
+        "QTEST",
+        dataset,
+        tmp_path / "custom-style.json",
+        output,
+        stylesheet_path=custom,
+    )
+    svg = output.read_text()
+    assert "<style>\n.river{stroke:#123456}\n\n</style>" in svg
+    assert ".flow-chevron-band" not in svg
+
+
+def test_external_stylesheet_is_referenced_instead_of_embedded(tmp_path):
+    dataset = load_dataset_file(FIXTURE)
+    output = tmp_path / "referenced-style.svg"
+    reference = "https://example.org/river.css?theme=blue&width=compact"
+    process(
+        "QTEST",
+        dataset,
+        tmp_path / "referenced-style.json",
+        output,
+        stylesheet_reference=reference,
+    )
+    svg = output.read_text()
+    assert (
+        '<?xml-stylesheet type="text/css" '
+        'href="https://example.org/river.css?theme=blue&amp;width=compact"?>'
+    ) in svg
+    assert "<style>" not in svg
+
+
+def test_renderer_rejects_two_stylesheet_modes(tmp_path):
+    dataset = load_dataset_file(FIXTURE)
+    model = build_river_model(dataset, build_graph(dataset, "QTEST"), "QTEST")
+    with pytest.raises(ValueError, match="schließen sich gegenseitig aus"):
+        render_svg(
+            model,
+            tmp_path / "invalid.svg",
+            stylesheet_path=tmp_path / "custom.css",
+            stylesheet_reference="river.css",
+        )
+
+
+def test_wide_layout_preset_preserves_original_dimensions(tmp_path):
+    dataset = load_dataset_file(FIXTURE)
+    model = build_river_model(dataset, build_graph(dataset, "QTEST"), "QTEST")
+    output = tmp_path / "wide.svg"
+    render_svg(model, output, layout_preset="wide")
+    svg = output.read_text()
+
+    assert 'viewBox="0 0 1500 ' in svg
+    assert '<text id="river-title" class="title" x="750"' in svg
+    assert 'd="M 600 ' in svg and ' L 750 ' in svg
+
+
+def test_uniform_vertical_scale_is_default_and_proportional_remains_available(tmp_path):
+    model = RiverModel(
+        wikidata_id="QSCALE",
+        name="Skalierungstest",
+        mouth_node_id=1,
+        source_node_id=4,
+        main_length_km=100,
+        main_path=[1, 2, 3, 4],
+        events=[
+            RiverEvent(1, 0, "mouth", ""),
+            RiverEvent(2, 2, "weir", "Nahes Wehr"),
+            RiverEvent(4, 100, "source", ""),
+        ],
+        branches=[
+            RiverBranch(
+                way_id=200,
+                kind="tributary",
+                label="Testbach",
+                junction_node_id=3,
+                junction_km=10,
+                side="left",
+            )
+        ],
+    )
+
+    uniform_output = tmp_path / "uniform.svg"
+    render_svg(model, uniform_output)
+    uniform = uniform_output.read_text(encoding="utf-8")
+    assert 'data-vertical-scale="uniform"' in uniform
+    assert 'id="event-symbol-node-1" class="event-symbol event-mouth' in uniform
+    assert 'cy="400.00"' in uniform
+    assert 'id="event-symbol-node-2" class="event-symbol event-weir' in uniform
+    assert 'x="390" y="296.00" width="20" height="8"' in uniform
+    assert 'd="M 325 200.00 L 400 200.00"' in uniform
+    assert 'id="event-symbol-node-4" class="event-symbol event-source' in uniform
+    assert 'cy="100.00"' in uniform
+
+    proportional_output = tmp_path / "proportional.svg"
+    render_svg(model, proportional_output, vertical_scale="proportional")
+    proportional = proportional_output.read_text(encoding="utf-8")
+    assert 'data-vertical-scale="proportional"' in proportional
+    assert 'cy="1000.00"' in proportional
+    assert 'x="390" y="978.00" width="20" height="8"' in proportional
+    assert 'd="M 325 910.00 L 400 910.00"' in proportional
+    assert 'cy="100.00"' in proportional
+
+
+def test_unknown_vertical_scale_is_rejected(tmp_path):
+    dataset = load_dataset_file(FIXTURE)
+    model = build_river_model(dataset, build_graph(dataset, "QTEST"), "QTEST")
+    with pytest.raises(ValueError, match="Unbekannte vertikale Skalierung"):
+        render_svg(model, tmp_path / "invalid-scale.svg", vertical_scale="geographic")
+
+
+def test_legend_is_opt_in(tmp_path):
+    dataset = load_dataset_file(FIXTURE)
+    svg_output = tmp_path / "river-with-legend.svg"
+    process(
+        "QTEST",
+        dataset,
+        tmp_path / "river.json",
+        svg_output,
+        legend=True,
+    )
+    svg = svg_output.read_text()
+    assert 'id="legend"' in svg
+    assert "Legende" in svg
+
+
+def test_debug_output_links_only_osm_ids(tmp_path):
+    dataset = load_dataset_file(FIXTURE)
+    svg_output = tmp_path / "debug.svg"
+    process("QTEST", dataset, tmp_path / "river.json", svg_output, debug=True)
+    svg = svg_output.read_text()
+
+    assert "OSM way 200" in svg
+    assert "OSM node 2" in svg
+    assert "waterway=stream" in svg
+    assert 'href="https://www.openstreetmap.org/way/200"' in svg
+    assert 'href="https://www.openstreetmap.org/node/2"' in svg
+    assert '<a class="debug-link debug-way-link"' in svg
+    assert '<a class="debug-link debug-node-link"' in svg
+    assert '<a href="https://www.openstreetmap.org/way/200"' not in svg
+
+    # Compact labels contain only an info trigger. Full metadata lives in
+    # pure-SVG :target cards above the drawing and remains individually linked.
+    assert 'href="#debug-card-branch-way-200"' in svg
+    assert 'id="debug-card-branch-way-200" class="debug-card"' in svg
+    assert 'id="debug-card-event-node-1" class="debug-card"' in svg
+    assert '.debug-card:target{display:inline;pointer-events:all}' in svg
+    assert 'class="debug-card-close" href="#"' in svg
+    assert 'id="debug-card-layer"' in svg
+    branch_label = svg.split('id="branch-label-way-200"', 1)[1].split("</text>", 1)[0]
+    assert "OSM way 200" not in branch_label
+    assert "ⓘ" in branch_label
+    assert "OSM node 1" in svg
+    assert "OSM way 300" in svg

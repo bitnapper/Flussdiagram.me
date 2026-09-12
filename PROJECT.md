@@ -510,6 +510,9 @@ die zugehörige OSM-Wasserweg-Relation `534574` trägt dieselbe Wikidata-ID.
 ### Teststand des aktuellen Entwicklungszweigs
 
 - `uv run --extra dev pytest -q`: 79 Tests bestanden;
+- die frühere Sammeldatei `tests/test_project.py` ist ohne Änderungen an den
+  Testkörpern in fünf fachliche Module für CLI/Pipeline, Graph/Hydrologie, SVG,
+  GeoJSON/Manifest/Web und Regional/QA aufgeteilt;
 - neue Fixture `tests/fixtures/multiway_side_stream.json`: drei Ways plus eigene Wasserweg-Relation werden als ein Seitenarm erkannt;
 - Richtungsregression: zwei nur ungerichtet verbundene Zuflüsse bilden kein Seitennetz;
 - Mehrportregression: eine Ausleitung und zwei Wiedereinleitungen werden zu einem Netz mit drei `connections` gruppiert;
@@ -666,6 +669,12 @@ src/riverfahrplan/
             vendor/
     svg_renderer.py
 tests/
+    fixtures/
+    test_cli_pipeline.py
+    test_geojson_manifest_web.py
+    test_graph_hydrology.py
+    test_regional_qa.py
+    test_svg_renderer.py
 scripts/
 ```
 
