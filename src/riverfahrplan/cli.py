@@ -1,4 +1,5 @@
 import argparse
+import os
 from pathlib import Path
 
 from .pipeline import (
@@ -8,6 +9,7 @@ from .pipeline import (
     process,
     write_dataset_file,
 )
+from .resources import default_query_dir
 from .svg_renderer import (
     DEFAULT_LAYOUT_PRESET,
     DEFAULT_VERTICAL_SCALE,
@@ -39,13 +41,21 @@ def project_root():
     return Path(__file__).resolve().parents[2]
 
 
+def default_cache_dir():
+    root = project_root()
+    if (root / "pyproject.toml").is_file():
+        return root / "cache"
+    cache_home = Path(os.environ.get("XDG_CACHE_HOME", Path.home() / ".cache"))
+    return cache_home / "osm-river-fahrplan"
+
+
 def make_parser():
     parser = argparse.ArgumentParser(
         description="OSM-Flusssystem als schematischen SVG-Fahrplan erzeugen"
     )
     parser.add_argument("wikidata_id", nargs="?", default=DEFAULT_WIKIDATA_ID)
-    parser.add_argument("--queries", type=Path, default=project_root() / "queries")
-    parser.add_argument("--cache-dir", type=Path, default=project_root() / "cache")
+    parser.add_argument("--queries", type=Path, default=default_query_dir())
+    parser.add_argument("--cache-dir", type=Path, default=default_cache_dir())
     parser.add_argument("--no-cache", action="store_true")
     parser.add_argument("--refresh-cache", action="store_true")
     input_group = parser.add_mutually_exclusive_group()

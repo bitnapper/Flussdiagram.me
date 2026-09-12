@@ -20,5 +20,6 @@ jobs:
           riverfahrplan-catalogue --help
           riverfahrplan-regional-build --help
       - run: python -m pytest -q
+      - run: scripts/smoke-test-wheel.sh
       - run: bash -n scripts/render-test-series.sh
       - run: bash -n scripts/build-regional-site.sh

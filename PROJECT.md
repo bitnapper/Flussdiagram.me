@@ -404,7 +404,8 @@ Lineare `waterway=*`-Objekte werden bevorzugt, wenn sie vom Mündungsnode in OSM
 
 ## 7. Overpass-Aufteilung
 
-Die Abfragen liegen bewusst separat unter `queries/`, derzeit insbesondere:
+Die Abfragen liegen bewusst separat unter
+`src/riverfahrplan/resources/queries/`, derzeit insbesondere:
 
 ```text
 main_river.overpass
@@ -508,7 +509,7 @@ die zugehörige OSM-Wasserweg-Relation `534574` trägt dieselbe Wikidata-ID.
 
 ### Teststand des aktuellen Entwicklungszweigs
 
-- `uv run --extra dev pytest -q`: 76 Tests bestanden;
+- `uv run --extra dev pytest -q`: 79 Tests bestanden;
 - neue Fixture `tests/fixtures/multiway_side_stream.json`: drei Ways plus eigene Wasserweg-Relation werden als ein Seitenarm erkannt;
 - Richtungsregression: zwei nur ungerichtet verbundene Zuflüsse bilden kein Seitennetz;
 - Mehrportregression: eine Ausleitung und zwei Wiedereinleitungen werden zu einem Netz mit drei `connections` gruppiert;
@@ -639,12 +640,6 @@ Siehe `SONDERFAELLE.md`. Diese Datei enthält frühere Überlegungen und ASCII-S
 Aktuell relevant:
 
 ```text
-queries/
-    main_river.overpass
-    connected_waterways.overpass
-    side_stream_relations.overpass
-    features.overpass
-    crossings.overpass
 src/riverfahrplan/
     cache.py
     catalogue.py
@@ -660,9 +655,18 @@ src/riverfahrplan/
     pipeline.py
     query_loader.py
     regional.py
+    resources/
+        queries/
+            *.overpass
+        web/
+            index.html
+            app.js
+            app.css
+            config.js
+            vendor/
     svg_renderer.py
 tests/
-web/
+scripts/
 ```
 
 Grobe Verantwortlichkeiten:
@@ -681,7 +685,8 @@ Grobe Verantwortlichkeiten:
 - `pipeline.py`: Orchestrierung
 - `cli.py`: Kommandozeile
 - `regional.py`: indexed, failure-isolated multi-PBF batch and static-site build
-- `web/`: buildless Leaflet client copied into the deployable test-series output
+- `resources/`: installierte Standard-Queries und buildless Leaflet-Client;
+  der Regional-Build kopiert die Webressourcen in den auslieferbaren Ordner
 
 Die Diagramm-Karten-Interaktion ist OSM-ID-basiert umgesetzt. River-GeoJSON
 Schema 2 enthält neben dem Hauptlauf explizit typisierte Geometrien für Events,
@@ -712,10 +717,12 @@ Es existieren lokale pytest-Tests mit synthetischen Fixtures.
 Wichtig für zukünftige Aussagen:
 
 - Eine minimale GitHub-Actions-CI führt pytest und die Bash-Syntaxprüfung der Testserie aus.
-- The diagram-to-map interaction milestone contains 76 tests; GitHub Actions
-  run 54 passed all of them on 12 September 2026. The CI result remains the
-  authoritative full-suite check. Record a fresh result at the end of every
-  work package.
+- The install-safe resource milestone contains 79 tests. The CI result remains
+  the authoritative full-suite check. Record its fresh run number at the end of
+  the work package.
+- CI additionally builds a non-editable wheel, installs it in a fresh virtual
+  environment and verifies the bundled default query, static web tree and CLI
+  entry points from outside the repository.
 - Die SVG-Ausgabe wurde mit synthetischen Fixtures und den bereitgestellten Oder-Daten in Inkscape geprüft.
 - Geprüft wurden insbesondere Chevron-Richtungen, gerichtete Mehrport-Seitennetze, Sieber als Gegenbeispiel, Mühlengraben, Ebenenreihenfolge, kompakte und breite Layout-Presets, gleichmäßige und proportionale Vertikalskalierung, kurze abgerundete Seitenarme, Relationsnamen für normale Zu-/Abflüsse, Quellgewässer, die Oker-Entstehung aus Großer und Kleiner Oker, projizierte Damm-Ways, durchflossene und verschachtelte Abschnitte, Fischpassfilterung, River-JSON-Wiedereinlesen, OSM-QA, SVG-Dokumenttitel, CSS-Vorlagen, Label-Seitenwahl, Debug-Infoboxen und die OSM-ID-basierte Diagramm-Karten-Zuordnung in River-GeoJSON Schema 2.
 - Ältere Angaben wie `5 passed` oder `11 Tests` beziehen sich auf überholte Zwischenstände und dürfen nicht als aktueller Status wiederholt werden.
