@@ -1,3 +1,4 @@
+import argparse
 import json
 from io import BytesIO
 from pathlib import Path
@@ -9,7 +10,12 @@ import xml.etree.ElementTree as ET
 import pytest
 
 from riverfahrplan.cache import JsonCache
-from riverfahrplan.catalogue import CATALOGUE_SCHEMA_VERSION, build_catalogue
+from riverfahrplan.catalogue import (
+    CATALOGUE_SCHEMA_VERSION,
+    build_catalogue,
+    filter_catalogue,
+    parse_region_bbox,
+)
 from riverfahrplan.cli import default_svg_output, main, make_parser
 from riverfahrplan.graph import build_graph, determine_main_way_ids
 from riverfahrplan.geojson import GEOJSON_SCHEMA_VERSION, river_geojson
@@ -234,6 +240,7 @@ def test_regional_build_writes_partial_static_site_and_report(tmp_path):
         WEB_DIR,
         wikidata_ids=["QTEST", "QMISSING"],
         source_names=["fixture.osm.pbf"],
+        region_bbox=(9.9, 49.9, 10.1, 50.1),
     )
 
     assert report["summary"] == {
@@ -244,6 +251,10 @@ def test_regional_build_writes_partial_static_site_and_report(tmp_path):
         "incomplete_catalogue_geometries": 0,
     }
     assert report["sources"] == ["fixture.osm.pbf"]
+    assert report["selection"] == {
+        "region_bbox": [9.9, 49.9, 10.1, 50.1],
+        "source_catalogue_rivers": 1,
+    }
     assert [result["status"] for result in report["rivers"]] == ["error", "ok"]
     assert (output_dir / "manifest.json").is_file()
     assert (output_dir / "catalogue.geojson").is_file()
@@ -258,6 +269,7 @@ def test_regional_build_writes_partial_static_site_and_report(tmp_path):
     manifest = json.loads((output_dir / "manifest.json").read_text())
     assert manifest["rivers"][0]["wikidata_id"] == "QTEST"
     catalogue = json.loads((output_dir / "catalogue.geojson").read_text())
+    assert catalogue["region_bbox"] == [9.9, 49.9, 10.1, 50.1]
     assert catalogue["features"][0]["properties"]["diagram_available"] is True
 
 
@@ -2116,6 +2128,53 @@ def test_catalogue_keeps_partial_qid_waterway_visible():
     assert feature["properties"]["geometry_complete"] is False
     assert feature["properties"]["diagram_available"] is False
     assert feature["geometry"] is None
+
+
+def test_catalogue_region_filter_uses_actual_line_intersection():
+    catalogue = {
+        "type": "FeatureCollection",
+        "features": [
+            {
+                "type": "Feature",
+                "id": "waterway-QCROSSING",
+                "bbox": [9.0, 50.0, 11.0, 50.0],
+                "properties": {"wikidata_id": "QCROSSING"},
+                "geometry": {
+                    "type": "LineString",
+                    "coordinates": [[9.0, 50.0], [11.0, 50.0]],
+                },
+            },
+            {
+                "type": "Feature",
+                "id": "waterway-QOUTSIDE",
+                "bbox": [9.0, 51.0, 11.0, 51.0],
+                "properties": {"wikidata_id": "QOUTSIDE"},
+                "geometry": {
+                    "type": "LineString",
+                    "coordinates": [[9.0, 51.0], [11.0, 51.0]],
+                },
+            },
+        ],
+    }
+
+    filtered = filter_catalogue(catalogue, (9.9, 49.9, 10.1, 50.1))
+
+    assert filtered["region_bbox"] == [9.9, 49.9, 10.1, 50.1]
+    assert [feature["id"] for feature in filtered["features"]] == [
+        "waterway-QCROSSING"
+    ]
+    assert filtered["bbox"] == [9.0, 50.0, 11.0, 50.0]
+
+
+def test_parse_region_bbox_validates_coordinate_order():
+    assert parse_region_bbox("9.8, 51.3, 11.7, 52.1") == (
+        9.8,
+        51.3,
+        11.7,
+        52.1,
+    )
+    with pytest.raises(argparse.ArgumentTypeError, match="MIN_LON < MAX_LON"):
+        parse_region_bbox("11.7,51.3,9.8,52.1")
 
 
 def test_process_outputs(tmp_path):

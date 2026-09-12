@@ -242,12 +242,15 @@ riverfahrplan-regional-build \
   --pbf-input ../var/pbf/niedersachsen-latest.osm.pbf \
   --pbf-input ../var/pbf/sachsen-anhalt-latest.osm.pbf \
   --pbf-input ../var/pbf/thueringen-latest.osm.pbf \
+  --region-bbox 9.8,51.3,11.7,52.1 \
   --output dist
 ```
 
 Individual failures are recorded in `dist/build-report.json` without stopping
 the remaining rivers. A smaller validation run can repeat `--wikidata-id` for
-selected cases. Details, output layout, strict exit behaviour, and resource
+selected cases. `--region-bbox` limits the default batch and Catalogue to
+waterways crossing a publication rectangle while retaining their complete PBF
+geometry. Details, output layout, strict exit behaviour, and resource
 considerations are documented in [`REGIONAL.md`](REGIONAL.md).
 
 ### Static web prototype
