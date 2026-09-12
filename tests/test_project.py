@@ -122,17 +122,22 @@ def test_static_web_app_uses_local_oss_assets_and_generated_indexes():
     assert "catalogue.geojson" in config
     assert "L.geoJSON" in app
     assert "map.fitBounds" in app
+    assert "map.invalidateSize" in app
     assert "data-wikidata-id" in app
     assert "DOMParser" in app
+    assert 'svg.style.setProperty("--diagram-native-width"' in app
     assert 'id="river-qid"' not in html
     assert 'class="close-button"' in html
     assert 'aria-label="Diagramm schließen"' in html
     assert "https://www.wikidata.org/wiki/" in app
     assert "wikidataLink(river.wikidata_id)" in app
-    assert "--diagram-min-width: 720px" in css
+    assert "--side-panel-max-width: 52rem" in css
+    assert "clamp(var(--side-panel-min-width), 50%, var(--side-panel-max-width))" in css
+    assert "--diagram-fallback-width: 800px" in css
+    assert "width: var(--diagram-native-width, var(--diagram-fallback-width))" in css
     assert ".diagram svg .event-label" in css
     assert "font-size: 16px" in css
-    assert "body.river-selected .workspace" in css
+    assert "body.river-selected .workspace" not in css
     assert (WEB_DIR / "vendor" / "leaflet.js").is_file()
     assert (WEB_DIR / "vendor" / "leaflet.css").is_file()
     licence = (WEB_DIR / "vendor" / "LEAFLET-LICENSE").read_text(

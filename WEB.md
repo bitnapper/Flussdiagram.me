@@ -65,9 +65,19 @@ All deployment-specific values live in `config.js`:
 
 Visual styling lives in `app.css`. In particular, `.metadata-section`,
 `.metadata-list`, and `.raw-data` control the metadata block. The
-`--diagram-min-width` custom property and the `.diagram svg …-label` selectors
-control diagram readability inside the web application without changing the
-standalone SVG stylesheet.
+`--side-panel-min-width` and `--side-panel-max-width` custom properties control
+the stable map/panel split. The side panel uses at most half of the workspace
+and stops growing at its configured maximum, so list and river views do not
+move the divider. The workspace has no outer gutter; `--workspace-gap` keeps a
+small separation with rounded inner panel edges.
+
+Embedded diagrams are shown at their native SVG `viewBox` width instead of
+being stretched to the panel width. `app.js` exposes that width through the
+`--diagram-native-width` custom property; `--diagram-fallback-width` is used
+only for SVGs without a valid `viewBox`. Consequently the 16 px application
+label override remains the same visual size across window sizes. A diagram
+wider than its panel scrolls horizontally, while spare panel width is placed
+equally on both sides.
 
 The default raster tiles use the OpenStreetMap standard tile service and retain
 the required attribution. This is suitable only where the deployment follows
@@ -92,11 +102,10 @@ its point or object on the map, and the highlight must be cleared on pointer or
 focus exit. This should use the existing OSM identifiers rather than infer a
 match from labels.
 
-The map size must also be invalidated after switching between overview and
-river layout before calling `fitBounds()`. The CSS Grid changes the map column
-width; without a subsequent Leaflet `invalidateSize()` the selected river can
-extend beyond the visible right edge even though the requested padding appears
-correct on the other three sides.
+After any view switch the application invalidates Leaflet's cached container
+size on the next animation frame. Selected-river `fitBounds()` runs only after
+that refresh, preventing the geometry from extending beyond the visible right
+edge due to stale map dimensions.
 
 ## Planned private curation layer
 
