@@ -3,7 +3,6 @@ from collections import Counter
 import json
 from pathlib import Path
 import re
-import shutil
 
 from . import __version__
 from .catalogue import (
@@ -18,6 +17,7 @@ from .osm import OsmDataset
 from .pbf import REGIONAL_FILTER_EXPRESSIONS, load_pbf_dataset
 from .pipeline import process
 from .qa import collect_structural_qa_findings
+from .resources import copy_resource_tree, default_web_dir
 from .svg_renderer import (
     DEFAULT_LAYOUT_PRESET,
     DEFAULT_VERTICAL_SCALE,
@@ -438,7 +438,7 @@ def build_regional_site(
         successful_ids,
         region_bbox,
     )
-    shutil.copytree(web_dir, output_dir, dirs_exist_ok=True)
+    copy_resource_tree(web_dir, output_dir)
 
     failures = [result for result in results if result["status"] == "error"]
     report = {
@@ -483,10 +483,6 @@ def build_regional_site(
     )
     progress(f"Build report: {report_path}")
     return report
-
-
-def project_root():
-    return Path(__file__).resolve().parents[2]
 
 
 def make_parser():
@@ -556,7 +552,7 @@ def main():
         report = build_regional_site(
             dataset,
             args.output,
-            project_root() / "web",
+            default_web_dir(),
             wikidata_ids=args.wikidata_ids,
             source_names=[path.name for path in args.pbf_input],
             progress=progress,

@@ -140,16 +140,17 @@ following concrete pressure points:
   large module.
 - `tests/test_project.py` has 2,645 lines. The coverage is valuable, while the
   single file makes ownership and focused changes increasingly difficult.
-- the console entry points are installable, but default queries are read from
-  the repository-level `queries/` directory and the regional builder copies
-  repository-level `web/` assets. Only `styles/*.css` is currently package
-  data. A non-editable wheel or `pipx` installation therefore needs an explicit
-  resource-packaging smoke test.
+- default queries and the static web client now live below
+  `riverfahrplan.resources` and are package data. `importlib.resources` keeps
+  both normal wheels and editable source installations independent of assumed
+  repository-relative paths. A wheel smoke test installs the built artefact in
+  a fresh environment, loads a query, copies the web tree and invokes both main
+  CLI entry points outside the checkout.
 - River-GeoJSON schema 2 is checked when a manifest is built, but the validator
   does not yet reject an unsupported schema version or malformed identity
   arrays on `diagram_object` features. Relation geometry also handles only
   direct member Ways, unlike the recursive Catalogue traversal.
-- `web/app.js` still assigns the unused `state.manifest` value and toggles the
+- `resources/web/app.js` still assigns the unused `state.manifest` value and toggles the
   obsolete `river-selected` body class. These are safe cleanup candidates, not
   a reason to introduce a JavaScript framework or build system.
 
@@ -162,24 +163,22 @@ those intents more explicitly should precede any deduplication.
 Recommended follow-up packages, each independently reviewable and protected by
 unchanged output tests, are:
 
-1. Package the default queries and static web assets as install-safe resources,
-   then smoke-test a built, non-editable wheel and `pipx`-style execution.
-2. Split `tests/test_project.py` by CLI/pipeline, graph/hydrology, SVG,
+1. Split `tests/test_project.py` by CLI/pipeline, graph/hydrology, SVG,
    GeoJSON/manifest/web and regional QA, retaining shared fixtures.
-3. Extract an SVG render plan and small layer serializers from `render_svg()`
+2. Extract an SVG render plan and small layer serializers from `render_svg()`
    without changing generated markup.
-4. Separate passage, source/source-formation and directed-side-network logic
+3. Separate passage, source/source-formation and directed-side-network logic
    behind internal hydrology interfaces, one domain at a time.
-5. Add strict River-GeoJSON schema-2 validation and support nested relation
+4. Add strict River-GeoJSON schema-2 validation and support nested relation
    geometry through a shared, narrowly scoped traversal helper.
-6. Remove the two dead browser state paths and only split `web/app.js` when a
+5. Remove the two dead browser state paths and only split `resources/web/app.js` when a
    concrete feature benefits from a few plain modules.
-7. Complete `queries/crossings.overpass` only with the implementation of
+6. Complete `resources/queries/crossings.overpass` only with the implementation of
    crossings; until then it remains an intentional placeholder outside
    `QUERY_FILES`.
-8. Partition or tile `catalogue.geojson` only when measurements with a larger
+7. Partition or tile `catalogue.geojson` only when measurements with a larger
    area show that the single regional file is too large for the browser.
-9. Add an optional curation export, separate from public `dist/`, for structural
+8. Add an optional curation export, separate from public `dist/`, for structural
    OSM QA, unlinked named-waterway candidates and graph-derived Wikidata
    tributary candidates. Preserve OSM identity, confluence node, river
    kilometre, geometry and provenance, and keep all write operations outside

@@ -1,9 +1,10 @@
 # Static web prototype
 
-The `web/` directory contains a dependency-light browser application for the
-generated river artefacts. It uses plain HTML, CSS, and JavaScript with a local
-copy of Leaflet 1.9.4. It has no server-side component, package manager, build
-step, framework, or CDN dependency.
+The `src/riverfahrplan/resources/web/` directory contains the dependency-light
+browser application for the generated river artefacts. It is shipped in the
+Python wheel and uses plain HTML, CSS, and JavaScript with a local copy of
+Leaflet 1.9.4. It has no server-side component, package manager, build step,
+framework, or CDN dependency.
 
 ## Deployable output
 
@@ -90,12 +91,12 @@ configured without changing `app.js`.
 
 ## Dependency policy
 
-Leaflet is vendored under `web/vendor/` so deploying the application does not
-depend on a JavaScript CDN. Its BSD 2-Clause licence is included alongside the
-files. The application does not use Leaflet's marker or layer-control images;
-their dormant URL declarations are removed from the vendored CSS so the static
-directory contains no unresolved asset references. Only tile and GeoJSON layers
-are required.
+Leaflet is vendored under `src/riverfahrplan/resources/web/vendor/` so deploying
+the application does not depend on a JavaScript CDN. Its BSD 2-Clause licence
+is included alongside the files. The application does not use Leaflet's marker
+or layer-control images; their dormant URL declarations are removed from the
+vendored CSS so the static directory contains no unresolved asset references.
+Only tile and GeoJSON layers are required.
 
 ## Diagram-to-map interaction
 

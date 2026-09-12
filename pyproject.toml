@@ -26,4 +26,9 @@ riverfahrplan-regional-build = "riverfahrplan.regional:main"
 where = ["src"]
 
 [tool.setuptools.package-data]
-riverfahrplan = ["styles/*.css"]
+riverfahrplan = [
+    "styles/*.css",
+    "resources/queries/*.overpass",
+    "resources/web/*",
+    "resources/web/vendor/*",
+]

@@ -184,7 +184,7 @@ if ! "${catalogue_runner[@]}" "${catalogue_args[@]}"; then
     ((failures += 1))
 fi
 
-if ! cp -R -- "$repo_root/web/." "$output_dir/"; then
+if ! cp -R -- "$repo_root/src/riverfahrplan/resources/web/." "$output_dir/"; then
     echo "Fehler: Die statische Weboberfläche konnte nicht kopiert werden." >&2
     ((failures += 1))
 fi

@@ -16,7 +16,7 @@ from riverfahrplan.catalogue import (
     filter_catalogue,
     parse_region_bbox,
 )
-from riverfahrplan.cli import default_svg_output, main, make_parser
+from riverfahrplan.cli import default_cache_dir, default_svg_output, main, make_parser
 from riverfahrplan.graph import build_graph, determine_main_way_ids
 from riverfahrplan.geojson import GEOJSON_SCHEMA_VERSION, river_geojson
 from riverfahrplan.hydrology import (
@@ -46,6 +46,7 @@ from riverfahrplan.qa import (
     collect_structural_qa_findings,
 )
 from riverfahrplan.regional import RegionalDatasetIndex, build_regional_site
+from riverfahrplan.resources import default_query_dir, default_web_dir
 from riverfahrplan.svg_renderer import (
     DEFAULT_STYLESHEET,
     _branch_is_visible,
@@ -58,17 +59,30 @@ from riverfahrplan.svg_renderer import (
 
 FIXTURE = Path(__file__).parent / "fixtures" / "simple_river.json"
 MULTIWAY_FIXTURE = Path(__file__).parent / "fixtures" / "multiway_side_stream.json"
-QUERY_DIR = Path(__file__).parents[1] / "queries"
+QUERY_DIR = default_query_dir()
 TEST_SERIES_SCRIPT = Path(__file__).parents[1] / "scripts" / "render-test-series.sh"
-WEB_DIR = Path(__file__).parents[1] / "web"
+WEB_DIR = default_web_dir()
 REGIONAL_SITE_SCRIPT = (
     Path(__file__).parents[1] / "scripts" / "build-regional-site.sh"
 )
+WHEEL_SMOKE_SCRIPT = Path(__file__).parents[1] / "scripts" / "smoke-test-wheel.sh"
 
 
 def test_query_template(tmp_path):
     (tmp_path / "q.overpass").write_text("{{WIKIDATA_ID}}", encoding="utf-8")
     assert QueryLoader(tmp_path).render("q.overpass", WIKIDATA_ID="Q445057") == "Q445057"
+
+
+def test_default_queries_are_packaged_resources():
+    query = QueryLoader(QUERY_DIR).render(
+        "main_river.overpass", WIKIDATA_ID="Q445057"
+    )
+    assert "Q445057" in query
+    assert "{{WIKIDATA_ID}}" not in query
+
+
+def test_development_cache_default_stays_in_checkout():
+    assert default_cache_dir() == Path(__file__).parents[1] / "cache"
 
 
 def test_render_test_series_script_is_valid_and_has_ten_cases():
@@ -100,13 +114,24 @@ def test_render_test_series_script_is_valid_and_has_ten_cases():
     assert 'catalogue_osm_args+=(--osm-input "$case_dir/osm.json")' in script
     assert '--output "$output_dir/catalogue.geojson"' in script
     assert 'catalogue_args+=(--manifest "$output_dir/manifest.json")' in script
-    assert 'cp -R -- "$repo_root/web/." "$output_dir/"' in script
+    assert 'cp -R -- "$repo_root/src/riverfahrplan/resources/web/." "$output_dir/"' in script
     assert '--river-json-input "$case_dir/river.json"' in script
     assert '--svg-output "$case_dir/$wikidata_id.svg"' in script
     assert '--svg-output "$case_dir/$wikidata_id-$mode.svg"' in script
     assert 'embedded --embedded' in script
     assert 'unlinked --waterway-link-mode none' in script
     assert "$case_dir/$mode.json" not in script
+
+
+def test_wheel_smoke_script_checks_installed_resources():
+    subprocess.run(["bash", "-n", WHEEL_SMOKE_SCRIPT], check=True)
+    script = WHEEL_SMOKE_SCRIPT.read_text(encoding="utf-8")
+    assert "pip wheel --no-deps" in script
+    assert "pip install --no-deps" in script
+    assert "default_query_dir" in script
+    assert "default_web_dir" in script
+    assert "module_path.is_relative_to(repository)" in script
+    assert "module_path.is_relative_to(environment)" in script
 
 
 def test_static_web_app_uses_local_oss_assets_and_generated_indexes():
@@ -301,7 +326,7 @@ def test_regional_site_script_builds_deployable_directory():
     assert "--pbf-input OTHER.osm.pbf" in script
     assert '--manifest "$output_dir/manifest.json"' in script
     assert '--output "$output_dir/catalogue.geojson"' in script
-    assert 'cp -R -- "$repo_root/web/." "$output_dir/"' in script
+    assert 'cp -R -- "$repo_root/src/riverfahrplan/resources/web/." "$output_dir/"' in script
 
 
 def test_connected_waterways_expands_collected_objects():

@@ -40,5 +40,5 @@ fi
   --output "$output_dir/catalogue.geojson" \
   "$@"
 
-cp -R -- "$repo_root/web/." "$output_dir/"
+cp -R -- "$repo_root/src/riverfahrplan/resources/web/." "$output_dir/"
 echo "Static regional site prepared in $output_dir"

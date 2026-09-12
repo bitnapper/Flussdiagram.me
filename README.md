@@ -17,6 +17,13 @@ cd osm-river-fahrplan
 pipx install .
 ```
 
+The installed wheel contains the default Overpass queries and the complete
+static web client. The commands therefore do not depend on the cloned
+repository after installation. In a source checkout the default cache remains
+`cache/`; an installed wheel uses
+`$XDG_CACHE_HOME/osm-river-fahrplan` or
+`~/.cache/osm-river-fahrplan`.
+
 ## Development installation
 
 ```bash
@@ -543,7 +550,7 @@ River-JSON
 Standalone-SVG
 ```
 
-Die Overpass-Abfragen liegen separat in `queries/`. Der Cache enthält die Rohantworten und ist von den Queries getrennt. Die CSS-Quelle liegt separat im Repository und wird standardmäßig beim Erzeugen eingebettet. Die fertige SVG benötigt kein JavaScript und keine externen Daten; nur bei ausdrücklich gewähltem `--stylesheet-reference` hängt sie zusätzlich von der angegebenen CSS-Ressource ab.
+Die Overpass-Abfragen liegen separat unter `src/riverfahrplan/resources/queries/` und werden mit dem Python-Paket installiert. Der Cache enthält die Rohantworten und ist von den Queries getrennt. Die CSS-Quelle liegt separat im Repository und wird standardmäßig beim Erzeugen eingebettet. Die fertige SVG benötigt kein JavaScript und keine externen Daten; nur bei ausdrücklich gewähltem `--stylesheet-reference` hängt sie zusätzlich von der angegebenen CSS-Ressource ab.
 
 ## Tests
 
