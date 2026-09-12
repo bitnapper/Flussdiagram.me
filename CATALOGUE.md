@@ -19,7 +19,8 @@ The root object is a GeoJSON `FeatureCollection` with these additional members:
 
 - `schema_version`: catalogue schema version;
 - `generator`: generator name and version;
-- `bbox`: bounds of every available feature geometry.
+- `bbox`: bounds of every available feature geometry;
+- optional `region_bbox`: requested publication extent.
 
 Each feature uses `waterway-<QID>` as its stable ID and provides:
 
@@ -75,6 +76,22 @@ waterway and QID rules as for Overpass JSON. Boundary-spanning relations can
 still be incomplete when the source PBF itself is clipped, so area extracts
 should include a suitable buffer. Such entries remain visible with
 `geometry_complete: false`.
+
+The output can be restricted to waterways that actually intersect a
+publication rectangle:
+
+```bash
+riverfahrplan-catalogue \
+  --pbf-input data/niedersachsen-latest.osm.pbf \
+  --pbf-input data/sachsen-anhalt-latest.osm.pbf \
+  --pbf-input data/thueringen-latest.osm.pbf \
+  --region-bbox 9.8,51.3,11.7,52.1 \
+  --output test-output/catalogue.geojson
+```
+
+Selection checks the actual LineString segments rather than only each river's
+overall bounding box. A selected river retains its full geometry from the
+source PBFs; `--region-bbox` selects features but does not clip them.
 
 For a modest regional dataset, the browser can filter the GeoJSON by the
 current map bounds. A national or larger deployment should partition or tile

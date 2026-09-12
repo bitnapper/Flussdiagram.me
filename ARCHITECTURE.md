@@ -105,6 +105,12 @@ the complete three-state dataset in every graph and hydrology pass. Failed QIDs
 are isolated in `build-report.json`; successful artefacts still form a valid
 partial manifest and static site.
 
+An optional `--region-bbox` restricts the default regional batch and spatial
+Catalogue by testing actual river segments. It is a publication selector, not
+a geometry clip: selected rivers keep their complete course from the supplied
+PBF extracts. This allows buffered or neighbouring source extracts without
+publishing every QID-linked waterway they contain.
+
 Die OSM-API `relation/{id}/full` kann als gezielter Fallback für eine bekannte
 Relation dienen, aber nicht als räumliche Such- oder Massendatenquelle. Ein
 PBF-Gebietsextrakt muss mit Puffer verarbeitet werden, damit Flüsse an der

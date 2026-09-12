@@ -16,7 +16,10 @@ Leaflet-Webseite sind implementiert. Ein regionaler PBF-Adapter erzeugt den
 Catalogue offline über `osmium-tool`. `riverfahrplan-regional-build` verarbeitet
 mehrere PBFs in einem Lauf, rendert QID-Gewässer fehlertolerant aus kleinen
 indizierten Teildatensätzen und erzeugt Manifest, Catalogue, Build-Report und
-den vollständig statischen Webordner. `scripts/build-regional-site.sh` bleibt
+den vollständig statischen Webordner. `--region-bbox` kann den Standard-Batch
+und Catalogue anhand echter Linienüberschneidungen auf ein Veröffentlichungs-
+gebiet begrenzen, ohne ausgewählte Flussgeometrien abzuschneiden.
+`scripts/build-regional-site.sh` bleibt
 für bereits separat gerenderte Ausgabeordner erhalten.
 Vor einer Fortsetzung immer den tatsächlichen Stand von `main` und offener Pull
 Requests abrufen.

@@ -59,6 +59,31 @@ riverfahrplan-regional-build \
 The Catalogue still contains every QID-linked waterway in the supplied PBFs;
 `diagram_available` is true only for successfully rendered requested rivers.
 
+## Limit the published region
+
+Several large neighbouring PBF extracts can be used for complete source data
+while the published site is limited to a smaller working area:
+
+```bash
+riverfahrplan-regional-build \
+  --pbf-input data/niedersachsen-latest.osm.pbf \
+  --pbf-input data/sachsen-anhalt-latest.osm.pbf \
+  --pbf-input data/thueringen-latest.osm.pbf \
+  --region-bbox 9.8,51.3,11.7,52.1 \
+  --output dist-harz
+```
+
+The rectangle is a practical publication extent, not an administrative
+boundary. A waterway is selected only when an actual LineString segment
+intersects it; a large overall feature bounding box is not sufficient. The
+selected feature keeps its complete geometry from the supplied PBFs so a river
+is not clipped at the publication boundary. Incomplete entries without usable
+geometry cannot be selected spatially.
+
+The bounding box limits the default batch and the Catalogue. Explicit
+`--wikidata-id` options remain diagnostic overrides and can request a river
+outside it; such an artefact is not advertised by the bounded Catalogue.
+
 ## Output
 
 ```text
@@ -79,9 +104,10 @@ dist/
       Q445057-embedded.svg
 ```
 
-`build-report.json` records source filenames, total Catalogue entries,
-requested, successful, and failed renders, incomplete Catalogue geometries,
-and the exception for every failed QID. Local source paths are not published.
+`build-report.json` records source filenames, spatial selection and unfiltered
+source count, total Catalogue entries, requested, successful, and failed
+renders, incomplete Catalogue geometries, and the exception for every failed
+QID. Local source paths are not published.
 
 A failed river does not stop later rivers and does not enter `manifest.json`.
 The command normally exits successfully once the partial static site and report

@@ -5,7 +5,12 @@ import re
 import shutil
 
 from . import __version__
-from .catalogue import build_catalogue, write_catalogue
+from .catalogue import (
+    build_catalogue,
+    filter_catalogue,
+    parse_region_bbox,
+    write_catalogue,
+)
 from .graph import is_flowing_waterway
 from .manifest import write_manifest
 from .osm import OsmDataset
@@ -320,12 +325,14 @@ def build_regional_site(
     layout_preset=DEFAULT_LAYOUT_PRESET,
     vertical_scale=DEFAULT_VERTICAL_SCALE,
     stylesheet_path=None,
+    region_bbox=None,
 ):
     progress = progress or (lambda _message: None)
     output_dir = Path(output_dir)
     output_dir.mkdir(parents=True, exist_ok=True)
 
-    initial_catalogue = build_catalogue(dataset)
+    source_catalogue = build_catalogue(dataset)
+    initial_catalogue = filter_catalogue(source_catalogue, region_bbox)
     names = {
         feature["properties"]["wikidata_id"]: feature["properties"].get("name")
         for feature in initial_catalogue["features"]
@@ -403,6 +410,7 @@ def build_regional_site(
         dataset,
         output_dir / "catalogue.geojson",
         successful_ids,
+        region_bbox,
     )
     shutil.copytree(web_dir, output_dir, dirs_exist_ok=True)
 
@@ -411,6 +419,10 @@ def build_regional_site(
         "schema_version": REGIONAL_REPORT_SCHEMA_VERSION,
         "generator": {"name": "osm-river-fahrplan", "version": __version__},
         "sources": list(source_names),
+        "selection": {
+            "region_bbox": list(region_bbox) if region_bbox else None,
+            "source_catalogue_rivers": len(source_catalogue["features"]),
+        },
         "summary": {
             "catalogue_rivers": len(catalogue["features"]),
             "requested_rivers": len(requested_ids),
@@ -456,6 +468,12 @@ def make_parser():
         action="append",
         dest="wikidata_ids",
         help="nur diese QID rendern; kann mehrfach angegeben werden",
+    )
+    parser.add_argument(
+        "--region-bbox",
+        type=parse_region_bbox,
+        metavar="MIN_LON,MIN_LAT,MAX_LON,MAX_LAT",
+        help="nur Gewässer rendern und veröffentlichen, die den Bereich schneiden",
     )
     parser.add_argument(
         "--layout-preset",
@@ -506,6 +524,7 @@ def main():
             layout_preset=args.layout_preset,
             vertical_scale=args.vertical_scale,
             stylesheet_path=args.stylesheet,
+            region_bbox=args.region_bbox,
         )
         summary = report["summary"]
         print(

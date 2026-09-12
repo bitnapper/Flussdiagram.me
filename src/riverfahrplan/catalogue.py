@@ -14,6 +14,24 @@ CATALOGUE_WATERWAYS = (
 )
 
 
+def parse_region_bbox(value):
+    try:
+        bbox = tuple(float(part.strip()) for part in value.split(","))
+    except ValueError as exc:
+        raise argparse.ArgumentTypeError(
+            "Bounding Box muss vier kommagetrennte Zahlen enthalten"
+        ) from exc
+    if len(bbox) != 4:
+        raise argparse.ArgumentTypeError(
+            "Bounding Box muss MIN_LON,MIN_LAT,MAX_LON,MAX_LAT enthalten"
+        )
+    if bbox[0] >= bbox[2] or bbox[1] >= bbox[3]:
+        raise argparse.ArgumentTypeError(
+            "Bounding Box benötigt MIN_LON < MAX_LON und MIN_LAT < MAX_LAT"
+        )
+    return bbox
+
+
 def _is_waterway_relation(relation):
     return (
         relation.tags.get("type") == "waterway"
@@ -100,7 +118,102 @@ def _bbox(segments):
     ]
 
 
-def build_catalogue(dataset, diagram_wikidata_ids=None):
+def _bbox_intersects(left, right):
+    return not (
+        left[2] < right[0]
+        or left[0] > right[2]
+        or left[3] < right[1]
+        or left[1] > right[3]
+    )
+
+
+def _point_in_bbox(point, bbox):
+    return bbox[0] <= point[0] <= bbox[2] and bbox[1] <= point[1] <= bbox[3]
+
+
+def _segment_intersects_bbox(start, end, bbox):
+    """Return whether a line segment intersects a closed rectangle."""
+    if _point_in_bbox(start, bbox) or _point_in_bbox(end, bbox):
+        return True
+    delta_x = end[0] - start[0]
+    delta_y = end[1] - start[1]
+    lower = 0.0
+    upper = 1.0
+    for denominator, numerator in (
+        (-delta_x, start[0] - bbox[0]),
+        (delta_x, bbox[2] - start[0]),
+        (-delta_y, start[1] - bbox[1]),
+        (delta_y, bbox[3] - start[1]),
+    ):
+        if denominator == 0:
+            if numerator < 0:
+                return False
+            continue
+        ratio = numerator / denominator
+        if denominator < 0:
+            lower = max(lower, ratio)
+        else:
+            upper = min(upper, ratio)
+        if lower > upper:
+            return False
+    return True
+
+
+def _feature_intersects_bbox(feature, bbox):
+    feature_bbox = feature.get("bbox")
+    if not feature_bbox or not _bbox_intersects(feature_bbox, bbox):
+        return False
+    geometry = feature.get("geometry") or {}
+    if geometry.get("type") == "LineString":
+        segments = [geometry.get("coordinates", [])]
+    elif geometry.get("type") == "MultiLineString":
+        segments = geometry.get("coordinates", [])
+    else:
+        return False
+    return any(
+        _point_in_bbox(segment[0], bbox)
+        if len(segment) == 1
+        else any(
+            _segment_intersects_bbox(start, end, bbox)
+            for start, end in zip(segment, segment[1:])
+        )
+        for segment in segments
+        if segment
+    )
+
+
+def filter_catalogue(catalogue, region_bbox):
+    """Return a Catalogue containing waterways that cross the region."""
+    if region_bbox is None:
+        return catalogue
+    region_bbox = tuple(region_bbox)
+    filtered = {
+        key: value
+        for key, value in catalogue.items()
+        if key not in {"features", "bbox", "region_bbox"}
+    }
+    filtered["region_bbox"] = list(region_bbox)
+    filtered["features"] = [
+        feature
+        for feature in catalogue["features"]
+        if _feature_intersects_bbox(feature, region_bbox)
+    ]
+    feature_bboxes = [
+        feature["bbox"]
+        for feature in filtered["features"]
+        if feature.get("bbox")
+    ]
+    if feature_bboxes:
+        filtered["bbox"] = [
+            min(bbox[0] for bbox in feature_bboxes),
+            min(bbox[1] for bbox in feature_bboxes),
+            max(bbox[2] for bbox in feature_bboxes),
+            max(bbox[3] for bbox in feature_bboxes),
+        ]
+    return filtered
+
+
+def build_catalogue(dataset, diagram_wikidata_ids=None, region_bbox=None):
     groups = {}
 
     for relation in sorted(dataset.relations.values(), key=lambda item: item.osm_id):
@@ -198,7 +311,7 @@ def build_catalogue(dataset, diagram_wikidata_ids=None):
             max(bbox[2] for bbox in feature_bboxes),
             max(bbox[3] for bbox in feature_bboxes),
         ]
-    return catalogue
+    return filter_catalogue(catalogue, region_bbox)
 
 
 def manifest_wikidata_ids(path):
@@ -210,10 +323,15 @@ def manifest_wikidata_ids(path):
     }
 
 
-def write_catalogue(dataset, path, diagram_wikidata_ids=None):
+def write_catalogue(
+    dataset,
+    path,
+    diagram_wikidata_ids=None,
+    region_bbox=None,
+):
     path = Path(path)
     path.parent.mkdir(parents=True, exist_ok=True)
-    catalogue = build_catalogue(dataset, diagram_wikidata_ids)
+    catalogue = build_catalogue(dataset, diagram_wikidata_ids, region_bbox)
     path.write_text(
         json.dumps(catalogue, ensure_ascii=False, indent=2) + "\n",
         encoding="utf-8",
@@ -249,6 +367,12 @@ def make_parser():
         type=Path,
         help="optionales Artefaktmanifest für diagram_available",
     )
+    parser.add_argument(
+        "--region-bbox",
+        type=parse_region_bbox,
+        metavar="MIN_LON,MIN_LAT,MAX_LON,MAX_LAT",
+        help="nur Gewässer mit tatsächlicher Geometrie in diesem Bereich",
+    )
     parser.add_argument("--output", type=Path, required=True)
     return parser
 
@@ -265,7 +389,12 @@ def main():
         available = (
             manifest_wikidata_ids(args.manifest) if args.manifest else None
         )
-        path, catalogue = write_catalogue(dataset, args.output, available)
+        path, catalogue = write_catalogue(
+            dataset,
+            args.output,
+            available,
+            args.region_bbox,
+        )
         incomplete = sum(
             not feature["properties"]["geometry_complete"]
             for feature in catalogue["features"]
