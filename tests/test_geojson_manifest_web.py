@@ -1,0 +1,325 @@
+import argparse
+import json
+from pathlib import Path
+
+import pytest
+
+from riverfahrplan.catalogue import (
+    CATALOGUE_SCHEMA_VERSION,
+    build_catalogue,
+    filter_catalogue,
+    parse_region_bbox,
+)
+from riverfahrplan.graph import build_graph
+from riverfahrplan.geojson import GEOJSON_SCHEMA_VERSION, river_geojson
+from riverfahrplan.hydrology import build_river_model
+from riverfahrplan.manifest import MANIFEST_SCHEMA_VERSION, write_manifest
+from riverfahrplan.pipeline import load_dataset_file, process
+from riverfahrplan.resources import default_web_dir
+from riverfahrplan.svg_renderer import render_svg
+
+FIXTURE = Path(__file__).parent / "fixtures" / "simple_river.json"
+MULTIWAY_FIXTURE = Path(__file__).parent / "fixtures" / "multiway_side_stream.json"
+WEB_DIR = default_web_dir()
+
+
+def test_static_web_app_uses_local_oss_assets_and_generated_indexes():
+    html = (WEB_DIR / "index.html").read_text(encoding="utf-8")
+    app = (WEB_DIR / "app.js").read_text(encoding="utf-8")
+    css = (WEB_DIR / "app.css").read_text(encoding="utf-8")
+    config = (WEB_DIR / "config.js").read_text(encoding="utf-8")
+
+    assert 'href="vendor/leaflet.css"' in html
+    assert 'src="vendor/leaflet.js"' in html
+    assert "cdn" not in html.lower()
+    assert "manifest.json" in config
+    assert "catalogue.geojson" in config
+    assert "zoomSnap: 0.25" in config
+    assert "zoomSnap: config.zoomSnap" in app
+    assert "L.geoJSON" in app
+    assert "map.fitBounds" in app
+    assert "map.invalidateSize" in app
+    assert 'feature.properties?.feature_type === "main_stem"' in app
+    assert "diagramHighlightLayer" in app
+    assert "indexDiagramFeatures(geometry)" in app
+    assert 'elements.diagram.addEventListener("pointerover"' in app
+    assert 'elements.diagram.addEventListener("focusin"' in app
+    assert "pointToLayer" in app
+    assert "data-wikidata-id" in app
+    assert "DOMParser" in app
+    assert 'svg.style.setProperty("--diagram-native-width"' in app
+    assert 'id="river-qid"' not in html
+    assert 'class="close-button"' in html
+    assert 'aria-label="Diagramm schließen"' in html
+    assert "https://www.wikidata.org/wiki/" in app
+    assert "wikidataLink(river.wikidata_id)" in app
+    assert "--side-panel-max-width: 52rem" in css
+    assert "clamp(var(--side-panel-min-width), 50%, var(--side-panel-max-width))" in css
+    assert "--diagram-fallback-width: 800px" in css
+    assert "width: var(--diagram-native-width, var(--diagram-fallback-width))" in css
+    assert ".diagram svg .event-label" in css
+    assert "font-size: 16px" in css
+    assert "body.river-selected .workspace" not in css
+    assert (WEB_DIR / "vendor" / "leaflet.js").is_file()
+    assert (WEB_DIR / "vendor" / "leaflet.css").is_file()
+    licence = (WEB_DIR / "vendor" / "LEAFLET-LICENSE").read_text(
+        encoding="utf-8"
+    )
+    assert "BSD 2-Clause License" in licence
+
+
+def test_geojson_maps_multiway_side_stream_to_all_osm_identities():
+    dataset = load_dataset_file(MULTIWAY_FIXTURE)
+    model = build_river_model(dataset, build_graph(dataset, "QTEST"), "QTEST")
+
+    data = river_geojson(model, dataset)
+    feature = next(
+        feature
+        for feature in data["features"]
+        if feature["id"] == "diagram-branch-way-201"
+    )
+
+    assert feature["properties"]["diagram_object_type"] == "branch"
+    assert feature["properties"]["kind"] == "side_stream"
+    assert feature["properties"]["osm_way_ids"] == [201, 202, 203]
+    assert feature["properties"]["osm_relation_ids"] == [901]
+    assert feature["geometry"]["type"] == "MultiLineString"
+    assert len(feature["geometry"]["coordinates"]) == 3
+
+
+def test_geojson_uses_main_path_in_flow_direction():
+    dataset = load_dataset_file(FIXTURE)
+    model = build_river_model(dataset, build_graph(dataset, "QTEST"), "QTEST")
+
+    data = river_geojson(model, dataset)
+    feature = data["features"][0]
+
+    assert data["type"] == "FeatureCollection"
+    assert data["schema_version"] == GEOJSON_SCHEMA_VERSION
+    assert data["bbox"] == [10.0, 50.0, 10.0, 50.02]
+    assert feature["id"] == "river-QTEST"
+    assert feature["properties"]["wikidata_id"] == "QTEST"
+    assert feature["properties"]["osm_relation_ids"] == [900]
+    assert feature["properties"]["coordinate_order"] == "source_to_mouth"
+    assert feature["geometry"] == {
+        "type": "LineString",
+        "coordinates": [[10.0, 50.02], [10.0, 50.01], [10.0, 50.0]],
+    }
+
+    diagram_features = {feature["id"]: feature for feature in data["features"][1:]}
+    assert set(diagram_features) == {
+        "diagram-event-node-1",
+        "diagram-event-node-2",
+        "diagram-event-node-3",
+        "diagram-branch-way-200",
+        "diagram-mouth-receiver-way-300",
+    }
+    weir = diagram_features["diagram-event-node-2"]
+    assert weir["properties"] == {
+        "feature_type": "diagram_object",
+        "diagram_object_type": "event",
+        "kind": "weir",
+        "label": "Testwehr",
+        "osm_node_ids": [2],
+        "osm_way_ids": [],
+        "osm_relation_ids": [],
+    }
+    assert weir["geometry"] == {
+        "type": "Point",
+        "coordinates": [10.0, 50.01],
+    }
+    tributary = diagram_features["diagram-branch-way-200"]
+    assert tributary["properties"]["osm_way_ids"] == [200]
+    assert tributary["geometry"] == {
+        "type": "LineString",
+        "coordinates": [[9.99, 50.015], [10.0, 50.01]],
+    }
+    receiver = diagram_features["diagram-mouth-receiver-way-300"]
+    assert receiver["properties"]["osm_way_ids"] == [300]
+    assert receiver["geometry"] == {
+        "type": "LineString",
+        "coordinates": [[10.0, 50.0], [10.01, 50.005]],
+    }
+
+
+def test_process_can_write_geojson_without_another_data_request(tmp_path):
+    dataset = load_dataset_file(FIXTURE)
+    geojson_output = tmp_path / "geometry" / "QTEST.geojson"
+
+    process(
+        "QTEST",
+        dataset,
+        tmp_path / "river.json",
+        tmp_path / "river.svg",
+        geojson_path=geojson_output,
+    )
+
+    data = json.loads(geojson_output.read_text(encoding="utf-8"))
+    assert data["features"][0]["properties"]["name"] == "Testfluss"
+
+
+def test_manifest_connects_validated_web_artifacts(tmp_path):
+    case_dir = tmp_path / "testfluss"
+    dataset = load_dataset_file(FIXTURE)
+    model = process(
+        "QTEST",
+        dataset,
+        case_dir / "river.json",
+        case_dir / "QTEST.svg",
+        geojson_path=case_dir / "QTEST.geojson",
+    )
+    render_svg(
+        model,
+        case_dir / "QTEST-embedded.svg",
+        embedded=True,
+        waterway_link_mode="host",
+    )
+
+    manifest_path, manifest = write_manifest(
+        [case_dir], tmp_path / "manifest.json"
+    )
+    written = json.loads(manifest_path.read_text(encoding="utf-8"))
+
+    assert written == manifest
+    assert written["schema_version"] == MANIFEST_SCHEMA_VERSION
+    assert written["generator"]["name"] == "osm-river-fahrplan"
+    assert written["rivers"] == [
+        {
+            "wikidata_id": "QTEST",
+            "name": "Testfluss",
+            "length_km": model.main_length_km,
+            "source_kind": "point",
+            "bbox": [10.0, 50.0, 10.0, 50.02],
+            "osm_relation_ids": [900],
+            "geojson_schema_version": GEOJSON_SCHEMA_VERSION,
+            "artifacts": {
+                "svg": "testfluss/QTEST.svg",
+                "embedded_svg": "testfluss/QTEST-embedded.svg",
+                "river_json": "testfluss/river.json",
+                "geojson": "testfluss/QTEST.geojson",
+            },
+        }
+    ]
+
+
+def test_manifest_rejects_mismatched_wikidata_id(tmp_path):
+    case_dir = tmp_path / "testfluss"
+    dataset = load_dataset_file(FIXTURE)
+    model = process(
+        "QTEST",
+        dataset,
+        case_dir / "river.json",
+        case_dir / "QTEST.svg",
+        geojson_path=case_dir / "QTEST.geojson",
+    )
+    render_svg(
+        model,
+        case_dir / "QTEST-embedded.svg",
+        embedded=True,
+        waterway_link_mode="host",
+    )
+    geojson = json.loads((case_dir / "QTEST.geojson").read_text(encoding="utf-8"))
+    geojson["features"][0]["properties"]["wikidata_id"] = "QOTHER"
+    (case_dir / "QTEST.geojson").write_text(
+        json.dumps(geojson), encoding="utf-8"
+    )
+
+    with pytest.raises(ValueError, match="QID stimmt"):
+        write_manifest([case_dir], tmp_path / "manifest.json")
+
+
+def test_catalogue_groups_qid_waterways_and_marks_diagram_availability():
+    dataset = load_dataset_file(FIXTURE)
+    # A QID on a member way must not create a duplicate feature beside its
+    # parent waterway relation.
+    dataset.ways[100].tags["wikidata"] = "QTEST"
+    relation_type = type(dataset.relations[900])
+    dataset.relations[901] = relation_type(
+        901,
+        {"type": "waterway", "waterway": "stream", "name": "Testbach"},
+        [{"type": "way", "ref": 200, "role": "main_stream"}],
+    )
+    dataset.relations[900].members.append(
+        {"type": "relation", "ref": 901, "role": "tributary"}
+    )
+
+    catalogue = build_catalogue(dataset, {"QTEST"})
+
+    assert catalogue["schema_version"] == CATALOGUE_SCHEMA_VERSION
+    assert catalogue["bbox"] == [10.0, 50.0, 10.0, 50.02]
+    assert len(catalogue["features"]) == 1
+    feature = catalogue["features"][0]
+    assert feature["id"] == "waterway-QTEST"
+    assert feature["bbox"] == [10.0, 50.0, 10.0, 50.02]
+    assert feature["properties"] == {
+        "feature_type": "waterway",
+        "wikidata_id": "QTEST",
+        "name": "Testfluss",
+        "waterway_types": ["river"],
+        "osm_relation_ids": [900],
+        "geometry_complete": True,
+        "diagram_available": True,
+    }
+    assert feature["geometry"] == {
+        "type": "LineString",
+        "coordinates": [[10.0, 50.02], [10.0, 50.01], [10.0, 50.0]],
+    }
+
+
+def test_catalogue_keeps_partial_qid_waterway_visible():
+    dataset = load_dataset_file(FIXTURE)
+    del dataset.nodes[2]
+
+    catalogue = build_catalogue(dataset, set())
+
+    feature = catalogue["features"][0]
+    assert feature["properties"]["geometry_complete"] is False
+    assert feature["properties"]["diagram_available"] is False
+    assert feature["geometry"] is None
+
+
+def test_catalogue_region_filter_uses_actual_line_intersection():
+    catalogue = {
+        "type": "FeatureCollection",
+        "features": [
+            {
+                "type": "Feature",
+                "id": "waterway-QCROSSING",
+                "bbox": [9.0, 50.0, 11.0, 50.0],
+                "properties": {"wikidata_id": "QCROSSING"},
+                "geometry": {
+                    "type": "LineString",
+                    "coordinates": [[9.0, 50.0], [11.0, 50.0]],
+                },
+            },
+            {
+                "type": "Feature",
+                "id": "waterway-QOUTSIDE",
+                "bbox": [9.0, 51.0, 11.0, 51.0],
+                "properties": {"wikidata_id": "QOUTSIDE"},
+                "geometry": {
+                    "type": "LineString",
+                    "coordinates": [[9.0, 51.0], [11.0, 51.0]],
+                },
+            },
+        ],
+    }
+
+    filtered = filter_catalogue(catalogue, (9.9, 49.9, 10.1, 50.1))
+
+    assert filtered["region_bbox"] == [9.9, 49.9, 10.1, 50.1]
+    assert [feature["id"] for feature in filtered["features"]] == [
+        "waterway-QCROSSING"
+    ]
+    assert filtered["bbox"] == [9.0, 50.0, 11.0, 50.0]
+
+
+def test_parse_region_bbox_validates_coordinate_order():
+    assert parse_region_bbox("9.8, 51.3, 11.7, 52.1") == (
+        9.8,
+        51.3,
+        11.7,
+        52.1,
+    )
+    with pytest.raises(argparse.ArgumentTypeError, match="MIN_LON < MAX_LON"):
+        parse_region_bbox("11.7,51.3,9.8,52.1")
