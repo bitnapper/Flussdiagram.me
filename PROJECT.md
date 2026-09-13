@@ -15,8 +15,11 @@ Manifest-Ausgabe, der QID-basierte Spatial Catalogue sowie die buildless
 Leaflet-Webseite **Flussdiagram.me – World Wide Waterways** sind implementiert.
 Ihre kanonische Basis-URL ist `https://flussdiagram.me/`; die gleichwertige
 `www`-Subdomain wird auf Hosting-Ebene bereitgestellt. OSM und Wikidata sind im
-Webseitenkopf direkt mit den jeweiligen Projekten verlinkt. Ein regionaler PBF-Adapter erzeugt den
-Catalogue offline über `osmium-tool`. `riverfahrplan-regional-build` verarbeitet
+Webseitenkopf direkt mit den jeweiligen Projekten verlinkt. Ab Zoomstufe 14
+werden nur Gewässer im aktuellen Kartenausschnitt gelistet und ihre
+Detail-GeoJSON-Daten im Hintergrund vorgeladen. Ein regionaler PBF-Adapter
+erzeugt den Catalogue offline über `osmium-tool`.
+`riverfahrplan-regional-build` verarbeitet
 mehrere PBFs in einem Lauf, rendert QID-Gewässer fehlertolerant aus kleinen
 indizierten Teildatensätzen und erzeugt Manifest, Catalogue, Build-Report und
 den vollständig statischen Webordner. `--region-bbox` kann den Standard-Batch
@@ -571,6 +574,9 @@ die zugehörige OSM-Wasserweg-Relation `534574` trägt dieselbe Wikidata-ID.
 - Web-Regressionsfälle prüfen `zoomSnap: 0.25` als konfigurierbaren Standard und dessen Übergabe an die Leaflet-Karte;
 - Web-Regressionsfälle prüfen außerdem den sichtbaren Namen Flussdiagram.me,
   die kanonische Basis-URL sowie die OSM- und Wikidata-Links im Seitenkopf;
+- Web-Regressionsfälle prüfen Zoomstufe 14, die tatsächliche
+  Linienüberschneidung und das sitzungsweite Vorladen und Caching der
+  Detail-GeoJSON-Daten;
 - Ausgabe-/Link-Regressionsfälle prüfen die von der Wikidata-ID abgeleiteten Standarddateinamen, direkte relative Links, datenbasierte Host-Interaktion, vollständig deaktivierte Links, Embedded-SVGs ohne sichtbare Überschrift und die Weitergabe von Wikidata-IDs aus Way beziehungsweise Wasserweg-Relation in das River-Modell;
 - die zweistufige Abfrage und der daraus erzeugte Oder-Datensatz wurden bereits anhand der bereitgestellten aktuellen Query-Caches, Rohdaten und SVG-Ausgabe geprüft; ein weiterer Lauf ist kein ausstehender Abnahmepunkt.
 
@@ -660,6 +666,14 @@ nötig werden. Die statische Webanwendung verwendet nun den konfigurierbaren
 Standard `zoomSnap: 0.25`. Der vollständige Hauptlauf und das bestehende
 Padding bleiben sichtbar; echte Geometrieausreißer werden nicht abgeschnitten
 und müssen weiterhin anhand des GeoJSON untersucht werden.
+
+Ab Zoomstufe 14 schneidet die Übersicht den Catalogue anhand der tatsächlichen
+LineString-Segmente mit dem aktuellen Kartenausschnitt. Für sichtbare Flüsse mit
+Diagramm lädt sie das Detail-GeoJSON im Hintergrund. Bereits laufende und
+erfolgreiche Requests bleiben während der Browsersitzung im Cache, auch wenn
+die Karte verschoben wird; fehlgeschlagene Requests können später erneut
+versucht werden. River-JSON und SVG werden weiterhin erst bei Auswahl geladen.
+Eine relationale Datenbank ist dafür nicht erforderlich.
 
 ### Komplexe Sonderfälle
 

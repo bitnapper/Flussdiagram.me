@@ -65,11 +65,18 @@ def test_static_web_app_uses_local_oss_assets_and_generated_indexes():
     assert "Flussfahrplan" not in html
     assert "manifest.json" in config
     assert "catalogue.geojson" in config
+    assert "catalogueMinZoom: 14" in config
+    assert "catalogueMinZoom: 14" in app
     assert "zoomSnap: 0.25" in config
     assert "zoomSnap: config.zoomSnap" in app
     assert "L.geoJSON" in app
     assert "map.fitBounds" in app
     assert "map.invalidateSize" in app
+    assert "featureIntersectsBounds(feature, viewport)" in app
+    assert "riverGeometryByQid: new Map()" in app
+    assert "prefetchVisibleRiverGeometry(features)" in app
+    assert "loadRiverGeometry(entry)" in app
+    assert "state.riverGeometryByQid.delete(qid)" in app
     assert 'feature.properties?.feature_type === "main_stem"' in app
     assert "diagramHighlightLayer" in app
     assert "indexDiagramFeatures(geometry)" in app

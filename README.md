@@ -275,6 +275,11 @@ generated indexes and river directories. The whole `test-output/` directory can
 therefore be copied to an ordinary web server without a build step or
 server-side code.
 
+From zoom level 14, the overview lists only rivers whose Catalogue geometry
+actually intersects the viewport. Detailed River GeoJSON for those visible
+rivers is prefetched and retained in a session-wide browser cache; River JSON
+and embedded SVG remain on-demand artefacts.
+
 For a local preview:
 
 ```bash

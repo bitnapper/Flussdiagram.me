@@ -42,13 +42,17 @@ Then open `http://localhost:8000/`.
 
 ## Runtime data flow
 
-The application loads `catalogue.geojson` and `manifest.json` once. At the
-configured minimum zoom it lists catalogue features intersecting the current
-viewport. A catalogue feature without a manifest entry remains visible but is
-marked as not having a diagram.
+The application loads `catalogue.geojson` and `manifest.json` once. From the
+configured minimum zoom (14 by default), it lists only Catalogue features whose
+actual line geometry intersects the current viewport. A feature without a
+manifest entry remains visible but is marked as not having a diagram. Detailed
+River GeoJSON for visible features with a manifest entry is prefetched in the
+background. Resolved and in-flight requests remain in a session-wide cache when
+the map moves; failed requests are removed so later navigation can retry them.
 
-Selecting an available waterway loads its detailed GeoJSON, River JSON, and
-embedded SVG through the relative paths in the manifest. Leaflet highlights and
+Selecting an available waterway reuses its cached detailed GeoJSON when
+available and loads its River JSON and embedded SVG through the relative paths
+in the manifest. Leaflet highlights and
 fits the detailed geometry. The SVG is parsed and inserted inline so host-mode
 elements can delegate QID navigation back to the application. Selecting a
 non-navigation diagram object shows the corresponding River JSON record when a
@@ -67,7 +71,7 @@ All deployment-specific values live in `config.js`:
 - catalogue and manifest URLs;
 - initial map centre and zoom;
 - Leaflet zoom snapping (0.25 by default for tighter `fitBounds()` results);
-- minimum zoom for catalogue discovery;
+- minimum zoom for catalogue discovery and River-GeoJSON prefetch (14 by default);
 - tile URL and Leaflet tile options.
 
 Visual styling lives in `app.css`. In particular, `.metadata-section`,
