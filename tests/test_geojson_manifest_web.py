@@ -115,7 +115,15 @@ def test_static_web_app_uses_local_oss_assets_and_generated_indexes():
     assert "https://www.wikidata.org/wiki/" in app
     assert "wikidataLink(river.wikidata_id)" in app
     assert "river.metadata?.osm_objects" in app
-    assert '"Namen in OSM"' in app
+    assert '"Namen in OSM"' not in app
+    assert "osmRiverNameObjects(river)" in app
+    assert "metadataApi.differingNames(osmEntries, wikidataEntries)" in app
+    assert '"Abweichende Namen (OSM)"' in app
+    assert '"Abweichende Namen (Wikidata)"' in app
+    assert 'id="river-name-summary"' in html
+    assert '"Quelle", sourceDescription(river)' in app
+    assert '"Zusammenfluss von"' in app
+    assert '"Feuchtgebiet"' in app
     assert "osmRecordsForObject(river, record)" in app
     assert ".metadata-values" in css
     assert "wikidataClient.load(river.wikidata_id)" in app
