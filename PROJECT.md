@@ -391,6 +391,13 @@ Das neutrale Modell enthält derzeit im Wesentlichen:
 - optionales `mouth_receiver`
 - Metadaten
 
+`metadata.osm_objects` bewahrt für alle in der öffentlichen Flussansicht
+referenzierten Nodes, Ways und Relationen die exakten OSM-Tags sowie ihre Rollen
+im Modell (`main`, `event`, `branch`, `passage`, `source_branch`,
+`source_waterbody` oder `mouth_receiver`). Die statische Webansicht nutzt diese
+Daten, um Namens-Tags mit dem jeweiligen OSM-Ursprungsobjekt zu zeigen. Ältere
+River-JSON-Dateien ohne diese optionale Sammlung bleiben darstellbar.
+
 `RiverBranch` besitzt weiterhin `way_id` als stabile repräsentative ID für vorhandene SVG-IDs. Zusätzlich enthält es:
 
 - `way_ids`: alle Ways des tatsächlich verwendeten Pfads;
@@ -577,6 +584,8 @@ die zugehörige OSM-Wasserweg-Relation `534574` trägt dieselbe Wikidata-ID.
 - Web-Regressionsfälle prüfen Zoomstufe 14, die tatsächliche
   Linienüberschneidung und das sitzungsweite Vorladen und Caching der
   Detail-GeoJSON-Daten;
+- Metadaten-Regressionsfälle prüfen die Rollen und unveränderten Tags der im
+  River-JSON referenzierten OSM-Objekte sowie deren Namensdarstellung im Browser;
 - Ausgabe-/Link-Regressionsfälle prüfen die von der Wikidata-ID abgeleiteten Standarddateinamen, direkte relative Links, datenbasierte Host-Interaktion, vollständig deaktivierte Links, Embedded-SVGs ohne sichtbare Überschrift und die Weitergabe von Wikidata-IDs aus Way beziehungsweise Wasserweg-Relation in das River-Modell;
 - die zweistufige Abfrage und der daraus erzeugte Oder-Datensatz wurden bereits anhand der bereitgestellten aktuellen Query-Caches, Rohdaten und SVG-Ausgabe geprüft; ein weiterer Lauf ist kein ausstehender Abnahmepunkt.
 

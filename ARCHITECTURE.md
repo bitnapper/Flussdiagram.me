@@ -90,6 +90,12 @@ JavaScript, and a vendored copy of Leaflet. The generated output directory is
 directly deployable on a normal web server. It requires neither server-side code
 nor a package manager or build step. See [`WEB.md`](WEB.md).
 
+River JSON optionally exposes referenced OSM nodes, ways and relations under
+`metadata.osm_objects`. Each record keeps the original tags and the roles that
+connect it to the public model. Browser metadata is therefore traceable to its
+OSM source without a second Overpass request, while older River JSON remains a
+valid input.
+
 The spatial Catalogue remains the lightweight index loaded once at start-up.
 From zoom level 14, the browser lists only rivers whose actual line geometry
 intersects the viewport and prefetches their detailed River GeoJSON. Resolved

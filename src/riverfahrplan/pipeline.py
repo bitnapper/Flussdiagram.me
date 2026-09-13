@@ -5,6 +5,7 @@ from .cache import JsonCache
 from .graph import build_graph, determine_main_way_ids, is_flowing_waterway
 from .geojson import write_river_geojson
 from .hydrology import build_river_model
+from .metadata import collect_osm_metadata
 from .model import RiverModel
 from .osm import OsmDataset
 from .overpass import OverpassClient
@@ -204,6 +205,9 @@ def process(
 
     progress("Hydrologie: bestimme Hauptlauf, Mündung, Distanzen und Ereignisse …")
     model = build_river_model(dataset, result, wikidata_id)
+    model.metadata["osm_objects"] = collect_osm_metadata(
+        dataset, model, result.main_way_ids
+    )
     progress(
         f"Hydrologie: Hauptlauf {model.main_length_km:.1f} km, "
         f"{len(model.events)} Ereignisse, {len(model.branches)} Nebenäste, "
