@@ -31,9 +31,10 @@ kleine Serializer ausgegeben. Das erzeugte SVG-Markup bleibt unverändert.
 Passage detection and the closely related projection and boundary snapping of
 dam and weir Ways live in `passages.py`; `hydrology.py` retains the model-build
 orchestration.
-Named-headwater formation lives in `sources.py` and consumes only the already
-classified first-order branches. Main-stem selection and source-waterbody
-detection remain outside that module.
+Named-headwater formation and source-waterbody detection live in `sources.py`.
+They consume the already classified first-order branches and the selected main
+path respectively. The shared tag-only water-kind classification lives in
+`water_features.py`; source and mouth selection remain separate.
 `scripts/build-regional-site.sh` bleibt
 für bereits separat gerenderte Ausgabeordner erhalten.
 Vor einer Fortsetzung immer den tatsächlichen Stand von `main` und offener Pull
@@ -679,6 +680,7 @@ src/riverfahrplan/
             vendor/
     sources.py
     svg_renderer.py
+    water_features.py
 tests/
     fixtures/
     test_cli_pipeline.py
@@ -694,15 +696,16 @@ Grobe Verantwortlichkeiten:
 - `overpass.py`: HTTP-Abruf, Endpunkt-Fallback, Statusmeldungen
 - `passages.py`: detection of traversed water areas and rapids plus projection
   and boundary snapping of dam and weir Ways
-- `sources.py`: recognition and grouping of named headwaters that form the main
-  river at its source node
+- `sources.py`: recognition of source waterbodies and grouping of named
+  headwaters that form the main river at its source node
+- `water_features.py`: shared tag-only classification of OSM water features
 - `cache.py`: Query-abhängiger JSON-Cache
 - `catalogue.py`: spatial GeoJSON discovery index grouped by Wikidata ID
 - `osm.py`: OSM-Rohdatenmodell
 - `pbf.py`: build-time `osmium-tool` adapters and extraction profiles
 - `geojson.py`: Kartenexport von Hauptlauf und interaktiven Diagrammobjekten aus Modell und Rohkoordinaten
 - `graph.py`: Graphaufbau, Mündung/Hauptpfad/Distanzen
-- `hydrology.py`: fachliche Interpretation, Ereignisse, durchflossene Abschnitte, Nebenäste, Mündungsgewässer
+- `hydrology.py`: fachliche Orchestrierung, Ereignisse, Nebenäste und Mündungsgewässer
 - `manifest.py`: validierter, versionierter Webkatalog mit relativen Artefaktpfaden
 - `model.py`: neutrales River-Datenmodell
 - `svg_renderer.py`: ausschließlich Darstellung

@@ -1,6 +1,7 @@
-"""Recognition of named headwaters that form a main river."""
+"""Source-waterbody and named-headwater recognition."""
 
-from .model import SourceBranch
+from .model import MouthReceiver, SourceBranch
+from .water_features import water_kind
 
 
 def find_source_formation(dataset, path, river_name, wikidata_id, branches):
@@ -114,3 +115,90 @@ def find_source_formation(dataset, path, river_name, wikidata_id, branches):
     )
     return source_branches, consumed_branch_way_ids, candidate_rows, None
 
+
+def find_source_waterbody(dataset, result, path):
+    """Find a mapped water area directly touching the main stem's source.
+
+    Only actual water areas are considered. Linear waterways, dams and other
+    objects that merely share the source node must not replace the source with
+    a guessed upstream waterway. If a water multipolygon touches the source,
+    its relation is used instead of a separately tagged member Way.
+    """
+    source = path[-1]
+    candidates = []
+    relation_member_way_ids = set()
+
+    def is_source_waterbody(tags):
+        is_water_area = tags.get("natural") == "water" or bool(tags.get("water"))
+        is_river_area = (
+            tags.get("water") == "river" or tags.get("waterway") == "riverbank"
+        )
+        return is_water_area and not is_river_area
+
+    for relation in dataset.relations.values():
+        tags = relation.tags
+        if tags.get("type") != "multipolygon" or not is_source_waterbody(tags):
+            continue
+        member_way_ids = {
+            int(member["ref"])
+            for member in relation.members
+            if member.get("type") == "way" and member.get("ref") is not None
+        }
+        if not any(
+            way_id in dataset.ways and source in dataset.ways[way_id].node_ids
+            for way_id in member_way_ids
+        ):
+            continue
+        relation_member_way_ids.update(member_way_ids)
+        candidates.append(
+            (
+                tags,
+                MouthReceiver(
+                    object_type="relation",
+                    osm_id=relation.osm_id,
+                    name=tags.get("name"),
+                    kind=water_kind(tags),
+                    bank=None,
+                    wikidata_id=tags.get("wikidata"),
+                ),
+            )
+        )
+
+    for way in dataset.ways.values():
+        if (
+            way.osm_id in result.main_way_ids
+            or way.osm_id in relation_member_way_ids
+            or source not in way.node_ids
+            or len(way.node_ids) < 4
+            or way.node_ids[0] != way.node_ids[-1]
+        ):
+            continue
+        tags = way.tags
+        if not is_source_waterbody(tags):
+            continue
+        candidates.append(
+            (
+                tags,
+                MouthReceiver(
+                    object_type="way",
+                    osm_id=way.osm_id,
+                    name=tags.get("name"),
+                    kind=water_kind(tags),
+                    bank=None,
+                    wikidata_id=tags.get("wikidata"),
+                ),
+            )
+        )
+
+    candidates.sort(
+        key=lambda item: (
+            0 if item[1].name else 1,
+            0 if item[0].get("wikidata") else 1,
+            0 if item[1].object_type == "relation" else 1,
+            item[1].osm_id,
+        )
+    )
+    return (
+        candidates[0][1] if candidates else None,
+        [candidate for _tags, candidate in candidates],
+    )

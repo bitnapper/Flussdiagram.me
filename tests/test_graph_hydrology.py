@@ -452,6 +452,25 @@ def test_river_area_at_source_is_not_a_source_waterbody(tmp_path):
                 },
                 "members": [{"type": "way", "ref": 500, "role": "outer"}],
             },
+            {
+                "type": "way",
+                "id": 501,
+                "nodes": [3, 30, 31, 3],
+                "tags": {
+                    "waterway": "riverbank",
+                    "name": "Altes Flussbett",
+                },
+            },
+            {
+                "type": "relation",
+                "id": 951,
+                "tags": {
+                    "type": "multipolygon",
+                    "waterway": "riverbank",
+                    "name": "Alte Flussbett-Relation",
+                },
+                "members": [{"type": "way", "ref": 501, "role": "outer"}],
+            },
         ]
     )
     fixture = tmp_path / "source-river-area.json"
