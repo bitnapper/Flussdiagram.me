@@ -25,6 +25,9 @@ Rendererfolg erhalten.
 River-GeoJSON-Schema 2 liefert zusätzlich OSM-ID-basierte Geometrien für
 Diagrammobjekte; die statische Webanwendung hebt diese bei Hover und
 Tastaturfokus auf der Karte hervor.
+Der SVG-Renderer berechnet Sichtbarkeit, Geometrie und globale Labelplatzierung
+in einem internen `SvgRenderPlan`; Hauptlauf- und Ereignisebene werden durch
+kleine Serializer ausgegeben. Das erzeugte SVG-Markup bleibt unverändert.
 `scripts/build-regional-site.sh` bleibt
 für bereits separat gerenderte Ausgabeordner erhalten.
 Vor einer Fortsetzung immer den tatsächlichen Stand von `main` und offener Pull
