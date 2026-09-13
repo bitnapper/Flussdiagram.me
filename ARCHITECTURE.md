@@ -162,10 +162,10 @@ following concrete pressure points:
   repository-relative paths. A wheel smoke test installs the built artefact in
   a fresh environment, loads a query, copies the web tree and invokes both main
   CLI entry points outside the checkout.
-- River-GeoJSON schema 2 is checked when a manifest is built, but the validator
-  does not yet reject an unsupported schema version or malformed identity
-  arrays on `diagram_object` features. Relation geometry also handles only
-  direct member Ways, unlike the recursive Catalogue traversal.
+- manifest construction now strictly validates River-GeoJSON schema 2,
+  including main-stem position, diagram-object structure and complete,
+  positive, duplicate-free OSM identity arrays. Relation geometry still
+  handles only direct member Ways, unlike the recursive Catalogue traversal.
 - `resources/web/app.js` still assigns the unused `state.manifest` value and toggles the
   obsolete `river-selected` body class. These are safe cleanup candidates, not
   a reason to introduce a JavaScript framework or build system.
@@ -182,8 +182,8 @@ unchanged output tests, are:
 1. Continue the established SVG seam only when a concrete renderer change
    benefits from another small layer serializer; do not reorganise markup for
    its own sake.
-2. Add strict River-GeoJSON schema-2 validation and support nested relation
-   geometry through a shared, narrowly scoped traversal helper.
+2. Support nested relation geometry through a shared, narrowly scoped
+   traversal helper.
 3. Remove the two dead browser state paths and only split `resources/web/app.js` when a
    concrete feature benefits from a few plain modules.
 4. Complete `resources/queries/crossings.overpass` only with the implementation of

@@ -3,9 +3,15 @@ import json
 from pathlib import Path
 
 from . import __version__
+from .geojson import GEOJSON_SCHEMA_VERSION
 
 
 MANIFEST_SCHEMA_VERSION = 1
+DIAGRAM_IDENTITY_KEYS = (
+    "osm_node_ids",
+    "osm_way_ids",
+    "osm_relation_ids",
+)
 
 
 def _read_json(path):
@@ -21,6 +27,78 @@ def _relative_path(path, base_dir):
         raise ValueError(
             f"Artefakt liegt außerhalb des Manifestverzeichnisses: {path}"
         ) from exc
+
+
+def _validate_diagram_identities(properties, feature_id, path):
+    identity_count = 0
+    for key in DIAGRAM_IDENTITY_KEYS:
+        values = properties.get(key)
+        if not isinstance(values, list):
+            raise ValueError(
+                f"GeoJSON-Diagrammobjekt {feature_id} benötigt {key} als Liste: "
+                f"{path}"
+            )
+        if any(type(osm_id) is not int or osm_id <= 0 for osm_id in values):
+            raise ValueError(
+                f"GeoJSON-Diagrammobjekt {feature_id} enthält ungültige "
+                f"OSM-IDs in {key}: {path}"
+            )
+        if len(values) != len(set(values)):
+            raise ValueError(
+                f"GeoJSON-Diagrammobjekt {feature_id} enthält doppelte "
+                f"OSM-IDs in {key}: {path}"
+            )
+        identity_count += len(values)
+    if identity_count == 0:
+        raise ValueError(
+            f"GeoJSON-Diagrammobjekt {feature_id} enthält keine OSM-Identität: "
+            f"{path}"
+        )
+
+
+def _validate_river_geojson(geojson, path):
+    if not isinstance(geojson, dict):
+        raise ValueError(f"Ungültige GeoJSON-Collection: {path}")
+    if geojson.get("schema_version") != GEOJSON_SCHEMA_VERSION:
+        raise ValueError(
+            f"Nicht unterstützte River-GeoJSON-Schemaversion: "
+            f"{geojson.get('schema_version')!r}; erwartet "
+            f"{GEOJSON_SCHEMA_VERSION}: {path}"
+        )
+    features = geojson.get("features")
+    if geojson.get("type") != "FeatureCollection" or not isinstance(
+        features, list
+    ) or not features:
+        raise ValueError(f"Ungültige GeoJSON-Collection: {path}")
+
+    for index, feature in enumerate(features):
+        if not isinstance(feature, dict) or feature.get("type") != "Feature":
+            raise ValueError(f"Ungültiges GeoJSON-Feature an Position {index}: {path}")
+        feature_id = feature.get("id")
+        if not isinstance(feature_id, str) or not feature_id:
+            raise ValueError(f"GeoJSON-Feature ohne gültige ID an Position {index}: {path}")
+        properties = feature.get("properties")
+        if not isinstance(properties, dict):
+            raise ValueError(f"GeoJSON-Feature {feature_id} ohne Properties: {path}")
+        expected_type = "main_stem" if index == 0 else "diagram_object"
+        if properties.get("feature_type") != expected_type:
+            raise ValueError(
+                f"GeoJSON-Feature {feature_id} benötigt feature_type="
+                f"{expected_type}: {path}"
+            )
+        if expected_type == "diagram_object":
+            object_type = properties.get("diagram_object_type")
+            if not isinstance(object_type, str) or not object_type:
+                raise ValueError(
+                    f"GeoJSON-Diagrammobjekt {feature_id} ohne gültigen "
+                    f"diagram_object_type: {path}"
+                )
+            _validate_diagram_identities(properties, feature_id, path)
+
+    bbox = geojson.get("bbox")
+    if not isinstance(bbox, list) or len(bbox) != 4:
+        raise ValueError(f"GeoJSON ohne gültige bbox: {path}")
+    return features[0]["properties"], bbox
 
 
 def manifest_entry(case_dir, base_dir):
@@ -49,18 +127,12 @@ def manifest_entry(case_dir, base_dir):
         )
 
     geojson = _read_json(paths["geojson"])
-    if geojson.get("type") != "FeatureCollection" or not geojson.get("features"):
-        raise ValueError(f"Ungültige GeoJSON-Collection: {paths['geojson']}")
-    feature = geojson["features"][0]
-    properties = feature.get("properties", {})
+    properties, bbox = _validate_river_geojson(geojson, paths["geojson"])
     if properties.get("wikidata_id") != wikidata_id:
         raise ValueError(
             f"QID stimmt zwischen River-JSON und GeoJSON nicht überein: "
             f"{wikidata_id} != {properties.get('wikidata_id')}"
         )
-    bbox = geojson.get("bbox")
-    if not isinstance(bbox, list) or len(bbox) != 4:
-        raise ValueError(f"GeoJSON ohne gültige bbox: {paths['geojson']}")
 
     return {
         "wikidata_id": wikidata_id,

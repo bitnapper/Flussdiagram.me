@@ -23,6 +23,29 @@ MULTIWAY_FIXTURE = Path(__file__).parent / "fixtures" / "multiway_side_stream.js
 WEB_DIR = default_web_dir()
 
 
+def _complete_manifest_case(tmp_path):
+    case_dir = tmp_path / "testfluss"
+    dataset = load_dataset_file(FIXTURE)
+    model = process(
+        "QTEST",
+        dataset,
+        case_dir / "river.json",
+        case_dir / "QTEST.svg",
+        geojson_path=case_dir / "QTEST.geojson",
+    )
+    render_svg(
+        model,
+        case_dir / "QTEST-embedded.svg",
+        embedded=True,
+        waterway_link_mode="host",
+    )
+    return case_dir, case_dir / "QTEST.geojson"
+
+
+def _rewrite_json(path, data):
+    path.write_text(json.dumps(data), encoding="utf-8")
+
+
 def test_static_web_app_uses_local_oss_assets_and_generated_indexes():
     html = (WEB_DIR / "index.html").read_text(encoding="utf-8")
     app = (WEB_DIR / "app.js").read_text(encoding="utf-8")
@@ -225,6 +248,81 @@ def test_manifest_rejects_mismatched_wikidata_id(tmp_path):
     )
 
     with pytest.raises(ValueError, match="QID stimmt"):
+        write_manifest([case_dir], tmp_path / "manifest.json")
+
+
+def test_manifest_rejects_unsupported_geojson_schema_version(tmp_path):
+    case_dir, geojson_path = _complete_manifest_case(tmp_path)
+    geojson = json.loads(geojson_path.read_text(encoding="utf-8"))
+    geojson["schema_version"] = 3
+    _rewrite_json(geojson_path, geojson)
+
+    with pytest.raises(ValueError, match="Schemaversion"):
+        write_manifest([case_dir], tmp_path / "manifest.json")
+
+
+def test_manifest_requires_main_stem_as_first_geojson_feature(tmp_path):
+    case_dir, geojson_path = _complete_manifest_case(tmp_path)
+    geojson = json.loads(geojson_path.read_text(encoding="utf-8"))
+    geojson["features"][0]["properties"]["feature_type"] = "diagram_object"
+    _rewrite_json(geojson_path, geojson)
+
+    with pytest.raises(ValueError, match="feature_type=main_stem"):
+        write_manifest([case_dir], tmp_path / "manifest.json")
+
+
+def test_manifest_requires_diagram_object_type(tmp_path):
+    case_dir, geojson_path = _complete_manifest_case(tmp_path)
+    geojson = json.loads(geojson_path.read_text(encoding="utf-8"))
+    del geojson["features"][1]["properties"]["diagram_object_type"]
+    _rewrite_json(geojson_path, geojson)
+
+    with pytest.raises(ValueError, match="diagram_object_type"):
+        write_manifest([case_dir], tmp_path / "manifest.json")
+
+
+def test_manifest_requires_all_diagram_identity_arrays(tmp_path):
+    case_dir, geojson_path = _complete_manifest_case(tmp_path)
+    geojson = json.loads(geojson_path.read_text(encoding="utf-8"))
+    del geojson["features"][1]["properties"]["osm_way_ids"]
+    _rewrite_json(geojson_path, geojson)
+
+    with pytest.raises(ValueError, match="osm_way_ids als Liste"):
+        write_manifest([case_dir], tmp_path / "manifest.json")
+
+
+@pytest.mark.parametrize(
+    ("values", "message"),
+    [
+        ("2", "als Liste"),
+        ([0], "ungültige OSM-IDs"),
+        ([-1], "ungültige OSM-IDs"),
+        ([True], "ungültige OSM-IDs"),
+        (["2"], "ungültige OSM-IDs"),
+        ([2, 2], "doppelte OSM-IDs"),
+    ],
+)
+def test_manifest_rejects_malformed_diagram_identity_arrays(
+    tmp_path, values, message
+):
+    case_dir, geojson_path = _complete_manifest_case(tmp_path)
+    geojson = json.loads(geojson_path.read_text(encoding="utf-8"))
+    geojson["features"][1]["properties"]["osm_node_ids"] = values
+    _rewrite_json(geojson_path, geojson)
+
+    with pytest.raises(ValueError, match=message):
+        write_manifest([case_dir], tmp_path / "manifest.json")
+
+
+def test_manifest_requires_diagram_object_identity(tmp_path):
+    case_dir, geojson_path = _complete_manifest_case(tmp_path)
+    geojson = json.loads(geojson_path.read_text(encoding="utf-8"))
+    properties = geojson["features"][1]["properties"]
+    for key in ("osm_node_ids", "osm_way_ids", "osm_relation_ids"):
+        properties[key] = []
+    _rewrite_json(geojson_path, geojson)
+
+    with pytest.raises(ValueError, match="keine OSM-Identität"):
         write_manifest([case_dir], tmp_path / "manifest.json")
 
 
