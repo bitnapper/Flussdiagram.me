@@ -27,6 +27,7 @@
     riverImage: document.getElementById("river-image"),
     riverIdentifiers: document.getElementById("river-identifiers"),
     riverMetadata: document.getElementById("river-metadata"),
+    riverNameSummary: document.getElementById("river-name-summary"),
     wikidataMetadata: document.getElementById("wikidata-metadata"),
     objectSection: document.getElementById("object-section"),
     objectMetadata: document.getElementById("object-metadata")
@@ -451,21 +452,33 @@
     return metadataApi.osmNames(records);
   }
 
-  function osmNamesList(records) {
-    const names = osmNameTags(records);
-    if (!names.length) {
-      return null;
+  function osmRiverNameObjects(river) {
+    const endpointNodeIds = new Set([
+      river.source_node_id,
+      river.mouth_node_id
+    ]);
+    return osmMetadataObjects(river, "main").filter((record) =>
+      record.object_type !== "node" || !endpointNodeIds.has(record.osm_id)
+    );
+  }
+
+  function renderNameSummary(osmEntries, wikidataEntries) {
+    elements.riverNameSummary.replaceChildren();
+    const differences = metadataApi.differingNames(osmEntries, wikidataEntries);
+    if (differences.osm.length) {
+      addMetadataRow(
+        elements.riverNameSummary,
+        "Abweichende Namen (OSM)",
+        differences.osm.join("; ")
+      );
     }
-    const list = document.createElement("ul");
-    list.className = "metadata-values";
-    names.forEach(({ key, value, record }) => {
-      const item = document.createElement("li");
-      const tag = document.createElement("code");
-      tag.textContent = `${key}=`;
-      item.append(tag, String(value), " · ", osmObjectLink(record));
-      list.append(item);
-    });
-    return list;
+    if (differences.wikidata.length) {
+      addMetadataRow(
+        elements.riverNameSummary,
+        "Abweichende Namen (Wikidata)",
+        differences.wikidata.join("; ")
+      );
+    }
   }
 
   function osmRecordsForObject(river, record) {
@@ -489,6 +502,7 @@
   function renderRiverMetadata(entry, river) {
     elements.riverIdentifiers.replaceChildren();
     elements.riverMetadata.replaceChildren();
+    elements.riverNameSummary.replaceChildren();
     addMetadataRow(
       elements.riverIdentifiers,
       "Wikidata-ID",
@@ -502,11 +516,7 @@
       );
     }
     addMetadataRow(elements.riverMetadata, "Länge des Hauptlaufs", `${river.main_length_km.toFixed(2)} km`);
-    addMetadataRow(elements.riverMetadata, "Quelltyp", river.source_kind);
-    const names = osmNamesList(osmMetadataObjects(river, "main"));
-    if (names) {
-      addMetadataRow(elements.riverMetadata, "Namen in OSM", names);
-    }
+    addMetadataRow(elements.riverMetadata, "Quelle", sourceDescription(river));
     addMetadataRow(elements.riverMetadata, "Erfasste Wegpunkte", river.events.length);
     addMetadataRow(elements.riverMetadata, "Nebengewässer", river.branches.length);
   }
@@ -640,20 +650,90 @@
     return wikidataLink(item.qid, label);
   }
 
+  const sourceKindLabels = {
+    spring: "Quelle",
+    hot_spring: "Quelle",
+    confluence: "Zusammenfluss",
+    lake: "See",
+    reservoir: "Stausee",
+    pond: "Teich",
+    basin: "Becken",
+    water: "Gewässer",
+    wetland: "Feuchtgebiet",
+    bog: "Moor",
+    fen: "Niedermoor",
+    marsh: "Sumpf",
+    swamp: "Sumpf",
+    reedbed: "Röhricht",
+    wet_meadow: "Feuchtwiese"
+  };
+
+  function sourceNodeRecord(river) {
+    return osmMetadataObjects(river).find((record) =>
+      record.object_type === "node" &&
+      record.osm_id === river.source_node_id
+    ) || null;
+  }
+
+  function sourceObjectKind(kind, tags = {}) {
+    if (tags.natural === "spring") {
+      return "spring";
+    }
+    if (tags.natural === "wetland") {
+      return tags.wetland || "wetland";
+    }
+    return kind;
+  }
+
+  function sourceKindLabel(kind, tags = {}) {
+    const resolvedKind = sourceObjectKind(kind, tags);
+    return sourceKindLabels[resolvedKind] ||
+      (resolvedKind ? String(resolvedKind) : "Quellpunkt");
+  }
+
+  function sourceDescription(river) {
+    if (river.source_branches?.length) {
+      const names = river.source_branches
+        .map((branch) => branch.name)
+        .filter(Boolean);
+      return names.length
+        ? `Zusammenfluss von ${new Intl.ListFormat("de", {
+          style: "long",
+          type: "conjunction"
+        }).format(names)}`
+        : "Zusammenfluss mehrerer Quellflüsse";
+    }
+    if (river.source_waterbody) {
+      const type = sourceKindLabel(river.source_waterbody.kind);
+      return river.source_waterbody.name
+        ? `${type}: ${river.source_waterbody.name}`
+        : type;
+    }
+    const record = sourceNodeRecord(river);
+    const tags = record?.tags || {};
+    const type = sourceKindLabel(sourceObjectKind(null, tags), tags);
+    return tags.name ? `${type}: ${tags.name}` : type;
+  }
+
   function modelSourceFacts(river) {
     if (river.source_waterbody) {
       return [{
-        label: river.source_waterbody.name || "Quellgewässer",
+        label: sourceDescription(river),
         qid: river.source_waterbody.wikidata_id || null
       }];
     }
     if (river.source_branches?.length) {
       return river.source_branches.map((branch) => ({
-        label: branch.name || "Quellfluss",
+        label: branch.name ? `Quellfluss: ${branch.name}` : "Quellfluss",
         qid: branch.wikidata_id || null
       }));
     }
-    return [{ label: "Quellpunkt", qid: null }];
+    const record = sourceNodeRecord(river);
+    const qid = record?.tags?.wikidata;
+    return [{
+      label: sourceDescription(river),
+      qid: /^Q[1-9]\d*$/.test(qid || "") ? qid : null
+    }];
   }
 
   function modelMouthFacts(river) {
@@ -811,7 +891,8 @@
     const note = document.createElement("p");
     note.className = "metadata-note";
     note.textContent = "Wikidata-Daten wurden beim Öffnen dieser Ansicht live geladen.";
-    const osmEntries = osmNameTags(osmMetadataObjects(river, "main"));
+    const osmEntries = osmNameTags(osmRiverNameObjects(river));
+    renderNameSummary(osmEntries, data.names);
     renderWikidataIdentifiers(data.facts);
     const image = renderWikidataImage(river, data.facts);
     elements.riverImage.replaceChildren(...(image ? [image] : []));
