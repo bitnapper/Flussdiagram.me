@@ -733,6 +733,7 @@ src/riverfahrplan/
             app.js
             app.css
             config.js
+            fonts/
             vendor/
     sources.py
     svg_renderer.py
@@ -775,6 +776,11 @@ Grobe Verantwortlichkeiten:
 - `regional.py`: indexed, failure-isolated multi-PBF batch and static-site build
 - `resources/`: installierte Standard-Queries und buildless Leaflet-Client;
   der Regional-Build kopiert die Webressourcen in den auslieferbaren Ordner
+
+Der Webclient liefert B612 Regular und Bold als lokale Paketressourcen aus.
+Er bindet keine externen Font-Dienste ein und fällt bei Ladefehlern auf lokale
+Systemschriften zurück. Herkunft und Lizenz der Schriftdateien sind im
+Font-Verzeichnis dokumentiert.
 
 Die Diagramm-Karten-Interaktion ist OSM-ID-basiert umgesetzt. River-GeoJSON
 Schema 2 enthält neben dem Hauptlauf explizit typisierte Geometrien für Events,

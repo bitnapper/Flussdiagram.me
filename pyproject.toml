@@ -30,5 +30,6 @@ riverfahrplan = [
     "styles/*.css",
     "resources/queries/*.overpass",
     "resources/web/*",
+    "resources/web/fonts/*",
     "resources/web/vendor/*",
 ]
