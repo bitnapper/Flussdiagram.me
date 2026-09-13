@@ -117,9 +117,9 @@ def find_source_formation(dataset, path, river_name, wikidata_id, branches):
 
 
 def find_source_waterbody(dataset, result, path):
-    """Find a mapped water area directly touching the main stem's source.
+    """Find a mapped water or wetland area touching the main stem's source.
 
-    Only actual water areas are considered. Linear waterways, dams and other
+    Only actual areas are considered. Linear waterways, dams and other
     objects that merely share the source node must not replace the source with
     a guessed upstream waterway. If a water multipolygon touches the source,
     its relation is used instead of a separately tagged member Way.
@@ -128,16 +128,22 @@ def find_source_waterbody(dataset, result, path):
     candidates = []
     relation_member_way_ids = set()
 
-    def is_source_waterbody(tags):
+    def source_area_kind(tags):
+        if tags.get("natural") == "wetland":
+            return tags.get("wetland") or "wetland"
+        return water_kind(tags)
+
+    def is_source_area(tags):
         is_water_area = tags.get("natural") == "water" or bool(tags.get("water"))
+        is_wetland_area = tags.get("natural") == "wetland"
         is_river_area = (
             tags.get("water") == "river" or tags.get("waterway") == "riverbank"
         )
-        return is_water_area and not is_river_area
+        return (is_water_area or is_wetland_area) and not is_river_area
 
     for relation in dataset.relations.values():
         tags = relation.tags
-        if tags.get("type") != "multipolygon" or not is_source_waterbody(tags):
+        if tags.get("type") != "multipolygon" or not is_source_area(tags):
             continue
         member_way_ids = {
             int(member["ref"])
@@ -157,7 +163,7 @@ def find_source_waterbody(dataset, result, path):
                     object_type="relation",
                     osm_id=relation.osm_id,
                     name=tags.get("name"),
-                    kind=water_kind(tags),
+                    kind=source_area_kind(tags),
                     bank=None,
                     wikidata_id=tags.get("wikidata"),
                 ),
@@ -174,7 +180,7 @@ def find_source_waterbody(dataset, result, path):
         ):
             continue
         tags = way.tags
-        if not is_source_waterbody(tags):
+        if not is_source_area(tags):
             continue
         candidates.append(
             (
@@ -183,7 +189,7 @@ def find_source_waterbody(dataset, result, path):
                     object_type="way",
                     osm_id=way.osm_id,
                     name=tags.get("name"),
-                    kind=water_kind(tags),
+                    kind=source_area_kind(tags),
                     bank=None,
                     wikidata_id=tags.get("wikidata"),
                 ),
