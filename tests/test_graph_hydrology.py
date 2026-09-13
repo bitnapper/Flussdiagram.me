@@ -1157,3 +1157,35 @@ def test_directed_side_network_groups_multiple_inlets(tmp_path):
         (3, "inlet"),
         (5, "outlet"),
     ]
+
+
+def test_named_wetland_at_source_is_recognised(tmp_path):
+    data = json.loads(FIXTURE.read_text(encoding="utf-8"))
+    data["elements"].extend(
+        [
+            {"type": "node", "id": 6, "lon": 9.99, "lat": 50.021},
+            {"type": "node", "id": 7, "lon": 10.01, "lat": 50.021},
+            {
+                "type": "way",
+                "id": 400,
+                "nodes": [3, 6, 7, 3],
+                "tags": {
+                    "natural": "wetland",
+                    "wetland": "bog",
+                    "name": "Testmoor",
+                    "wikidata": "QBOG",
+                },
+            },
+        ]
+    )
+    fixture = tmp_path / "wetland-source.json"
+    fixture.write_text(json.dumps(data), encoding="utf-8")
+
+    dataset = load_dataset_file(fixture)
+    model = build_river_model(dataset, build_graph(dataset, "QTEST"), "QTEST")
+
+    assert model.source_kind == "waterbody"
+    assert model.source_waterbody is not None
+    assert model.source_waterbody.kind == "bog"
+    assert model.source_waterbody.name == "Testmoor"
+    assert model.source_waterbody.wikidata_id == "QBOG"
