@@ -782,6 +782,13 @@ Er bindet keine externen Font-Dienste ein und fällt bei Ladefehlern auf lokale
 Systemschriften zurück. Herkunft und Lizenz der Schriftdateien sind im
 Font-Verzeichnis dokumentiert.
 
+`impressum.html` und `datenschutz.html` sind eigenständige statische Seiten ohne
+JavaScript-Abhängigkeit und aus dem Kopf der Anwendung dauerhaft erreichbar.
+Die Datenschutzerklärung nennt die technisch bedingte Übertragung der
+IP-Adresse an den Webserver, an die OpenStreetMap-Kachelserver und beim
+Öffnen eines Gewässers an die Wikidata-API. Sie hält außerdem fest, dass B612
+lokal ausgeliefert wird und kein externer Font-Dienst beteiligt ist.
+
 Die Diagramm-Karten-Interaktion ist OSM-ID-basiert umgesetzt. River-GeoJSON
 Schema 2 enthält neben dem Hauptlauf explizit typisierte Geometrien für Events,
 Nebenarme, Passagen, Quellarme sowie Quell- und Mündungsgewässer. Beim Hover oder
