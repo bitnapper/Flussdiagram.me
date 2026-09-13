@@ -6,6 +6,7 @@ window.RIVERFAHRPLAN_CONFIG = {
   zoomSnap: 0.25,
   catalogueMinZoom: 14,
   wikidataApiUrl: "https://www.wikidata.org/w/api.php",
+  commonsApiUrl: "https://commons.wikimedia.org/w/api.php",
   tileUrl: "https://tile.openstreetmap.org/{z}/{x}/{y}.png",
   tileOptions: {
     maxZoom: 19,
