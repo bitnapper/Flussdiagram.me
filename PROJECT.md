@@ -34,7 +34,9 @@ orchestration.
 Named-headwater formation and source-waterbody detection live in `sources.py`.
 They consume the already classified first-order branches and the selected main
 path respectively. The shared tag-only water-kind classification lives in
-`water_features.py`; source and mouth selection remain separate.
+`water_features.py`; source and mouth selection remain separate. Directed
+side-network recognition lives in `side_networks.py` and preserves OSM Way
+order as the authoritative flow direction.
 `scripts/build-regional-site.sh` bleibt
 für bereits separat gerenderte Ausgabeordner erhalten.
 Vor einer Fortsetzung immer den tatsächlichen Stand von `main` und offener Pull
@@ -206,7 +208,7 @@ Mehrere OSM-Ways sind bei einem normalen Zufluss nur dann von Interesse, wenn si
 
 ### Seitenarme
 
-`side_stream` wird als gerichtetes Seitennetz modelliert. `hydrology.py` baut aus den Nicht-Hauptlauf-Ways einen `nx.DiGraph` in OSM-Node-Reihenfolge:
+`side_stream` wird als gerichtetes Seitennetz modelliert. `side_networks.py` baut aus den Nicht-Hauptlauf-Ways einen `nx.DiGraph` in OSM-Node-Reihenfolge; `hydrology.py` übernimmt nur das Ergebnis in das Flussmodell:
 
 - Hauptlauf → Nicht-Hauptlauf = `outlet` / Ausleitung;
 - Nicht-Hauptlauf → Hauptlauf = `inlet` / Wiedereinleitung;
@@ -669,6 +671,7 @@ src/riverfahrplan/
     pipeline.py
     query_loader.py
     regional.py
+    side_networks.py
     resources/
         queries/
             *.overpass
@@ -698,14 +701,16 @@ Grobe Verantwortlichkeiten:
   and boundary snapping of dam and weir Ways
 - `sources.py`: recognition of source waterbodies and grouping of named
   headwaters that form the main river at its source node
-- `water_features.py`: shared tag-only classification of OSM water features
+- `side_networks.py`: directed recognition and grouping of side networks
+- `water_features.py`: shared classification and waterway-relation selection
+  for OSM water features
 - `cache.py`: Query-abhängiger JSON-Cache
 - `catalogue.py`: spatial GeoJSON discovery index grouped by Wikidata ID
 - `osm.py`: OSM-Rohdatenmodell
 - `pbf.py`: build-time `osmium-tool` adapters and extraction profiles
 - `geojson.py`: Kartenexport von Hauptlauf und interaktiven Diagrammobjekten aus Modell und Rohkoordinaten
 - `graph.py`: Graphaufbau, Mündung/Hauptpfad/Distanzen
-- `hydrology.py`: fachliche Orchestrierung, Ereignisse, Nebenäste und Mündungsgewässer
+- `hydrology.py`: fachliche Orchestrierung, Ereignisse, einfache Nebenäste und Mündungsgewässer
 - `manifest.py`: validierter, versionierter Webkatalog mit relativen Artefaktpfaden
 - `model.py`: neutrales River-Datenmodell
 - `svg_renderer.py`: ausschließlich Darstellung

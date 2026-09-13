@@ -1,4 +1,4 @@
-"""Shared classification of OSM water feature tags."""
+"""Shared OSM water feature classification and relation selection."""
 
 
 def water_kind(tags):
@@ -12,3 +12,37 @@ def water_kind(tags):
         return tags.get("waterway")
     return None
 
+
+def waterway_relation_for_ways(dataset, way_ids):
+    """Find the best waterway relation containing one of the given Ways."""
+    candidates = []
+    way_wikidata = {
+        dataset.ways[way_id].tags.get("wikidata")
+        for way_id in way_ids
+        if way_id in dataset.ways and dataset.ways[way_id].tags.get("wikidata")
+    }
+    for relation in dataset.relations.values():
+        if relation.tags.get("type") != "waterway" and "waterway" not in relation.tags:
+            continue
+        member_ids = {
+            int(member["ref"])
+            for member in relation.members
+            if member.get("type") == "way" and member.get("ref") is not None
+        }
+        overlap = way_ids.intersection(member_ids)
+        if not overlap:
+            continue
+        candidates.append(
+            (
+                0 if relation.tags.get("wikidata") in way_wikidata else 1,
+                0 if relation.tags.get("wikidata") else 1,
+                -len(overlap),
+                0 if relation.tags.get("name") else 1,
+                relation.osm_id,
+                relation,
+            )
+        )
+    if not candidates:
+        return None
+    candidates.sort(key=lambda item: item[:5])
+    return candidates[0][5]
