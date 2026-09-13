@@ -115,7 +115,8 @@ def test_static_web_app_uses_local_oss_assets_and_generated_indexes():
     assert "https://www.wikidata.org/wiki/" in app
     assert "wikidataLink(river.wikidata_id)" in app
     assert "river.metadata?.osm_objects" in app
-    assert '"Namen in OSM"' not in app
+    assert "osmNamesList(" not in app
+    assert 'addMetadataRow(elements.riverMetadata, "Namen in OSM"' not in app
     assert "osmRiverNameObjects(river)" in app
     assert "metadataApi.differingNames(osmEntries, wikidataEntries)" in app
     assert '"Abweichende Namen (OSM)"' in app
