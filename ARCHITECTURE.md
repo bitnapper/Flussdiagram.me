@@ -90,6 +90,10 @@ JavaScript, and a vendored copy of Leaflet. The generated output directory is
 directly deployable on a normal web server. It requires neither server-side code
 nor a package manager or build step. See [`WEB.md`](WEB.md).
 
+The client serves B612 Regular and Bold from its own `fonts/` resource directory
+with system-font fallbacks. No font CDN or other third-party font service is
+part of the runtime path.
+
 River JSON optionally exposes referenced OSM nodes, ways and relations under
 `metadata.osm_objects`. Each record keeps the original tags and the roles that
 connect it to the public model. Browser metadata is therefore traceable to its

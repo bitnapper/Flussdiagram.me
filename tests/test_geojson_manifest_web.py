@@ -59,6 +59,8 @@ def test_static_web_app_uses_local_oss_assets_and_generated_indexes():
     assert 'src="metadata.js"' in html
     assert html.index('src="metadata.js"') < html.index('src="app.js"')
     assert "cdn" not in html.lower()
+    assert "fonts.googleapis.com" not in html.lower()
+    assert "fonts.gstatic.com" not in html.lower()
     assert '<link rel="canonical" href="https://flussdiagram.me/">' in html
     assert "<title>Flussdiagram.me – World Wide Waterways</title>" in html
     assert 'href="https://flussdiagram.me/"' in html
@@ -111,6 +113,12 @@ def test_static_web_app_uses_local_oss_assets_and_generated_indexes():
     assert "width: var(--diagram-native-width, var(--diagram-fallback-width))" in css
     assert ".diagram svg .event-label" in css
     assert "font-size: 16px" in css
+    assert 'font-family: "B612"' in css
+    assert 'url("fonts/B612-Regular.ttf")' in css
+    assert 'url("fonts/B612-Bold.ttf")' in css
+    assert css.count("font-display: swap") == 2
+    assert "fonts.googleapis.com" not in css.lower()
+    assert "fonts.gstatic.com" not in css.lower()
     assert ".site-tagline" in css
     assert ".eyebrow a:hover" in css
     assert "body.river-selected .workspace" not in css
