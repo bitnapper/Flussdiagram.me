@@ -6,6 +6,7 @@ from . import __version__
 from .graph import FLOWING_WATERWAYS, MAIN_CONNECTOR_WATERWAYS
 from .osm import OsmDataset
 from .pbf import load_pbf_dataset
+from .relation_members import relation_way_ids
 
 
 CATALOGUE_SCHEMA_VERSION = 1
@@ -39,35 +40,8 @@ def _is_waterway_relation(relation):
     )
 
 
-def _relation_way_ids(dataset, relation, seen_relation_ids=None):
-    seen_relation_ids = set(seen_relation_ids or ())
-    if relation.osm_id in seen_relation_ids:
-        return set(), set()
-    seen_relation_ids.add(relation.osm_id)
-
-    way_ids = set()
-    missing_relation_ids = set()
-    for member in relation.members:
-        member_type = member.get("type")
-        member_id = member.get("ref")
-        if member_id is None:
-            continue
-        if (member.get("role") or "") == "tributary":
-            continue
-        member_id = int(member_id)
-        if member_type == "way":
-            way_ids.add(member_id)
-        elif member_type == "relation":
-            nested = dataset.relations.get(member_id)
-            if nested is None:
-                missing_relation_ids.add(member_id)
-                continue
-            nested_way_ids, nested_missing = _relation_way_ids(
-                dataset, nested, seen_relation_ids
-            )
-            way_ids.update(nested_way_ids)
-            missing_relation_ids.update(nested_missing)
-    return way_ids, missing_relation_ids
+def _is_catalogue_geometry_member(member):
+    return (member.get("role") or "") != "tributary"
 
 
 def _way_segments(dataset, way_ids):
@@ -230,7 +204,11 @@ def build_catalogue(dataset, diagram_wikidata_ids=None, region_bbox=None):
             },
         )
         group["relations"].append(relation)
-        way_ids, missing_relation_ids = _relation_way_ids(dataset, relation)
+        way_ids, missing_relation_ids = relation_way_ids(
+            dataset,
+            relation,
+            include_member=_is_catalogue_geometry_member,
+        )
         group["way_ids"].update(way_ids)
         group["missing_relation_ids"].update(missing_relation_ids)
 

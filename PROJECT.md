@@ -27,6 +27,10 @@ Diagrammobjekte; die statische Webanwendung hebt diese bei Hover und
 Tastaturfokus auf der Karte hervor. Der Manifest-Build akzeptiert ausschließlich
 Schema 2 und validiert Struktur sowie OSM-Identitätsarrays dieser Objekte
 vollständig, bevor er einen Fall veröffentlicht.
+Die Geometrieauflösung für River-GeoJSON und Catalogue folgt verschachtelten
+Relationsmitgliedern zyklussicher über einen gemeinsamen Helfer. Der Catalogue
+behält dabei seinen gezielten Ausschluss von Mitgliedern mit der Rolle
+`tributary`; die direkte Relationsprüfung der Structural QA bleibt unverändert.
 Der SVG-Renderer berechnet Sichtbarkeit, Geometrie und globale Labelplatzierung
 in einem internen `SvgRenderPlan`; Hauptlauf- und Ereignisebene werden durch
 kleine Serializer ausgegeben. Das erzeugte SVG-Markup bleibt unverändert.
@@ -523,13 +527,16 @@ die zugehörige OSM-Wasserweg-Relation `534574` trägt dieselbe Wikidata-ID.
 
 ### Teststand des aktuellen Entwicklungszweigs
 
-- `uv run --extra dev pytest -q`: 90 Tests bestanden;
+- `uv run --extra dev pytest -q`: 93 Tests bestanden;
 - die frühere Sammeldatei `tests/test_project.py` ist ohne Änderungen an den
   Testkörpern in fünf fachliche Module für CLI/Pipeline, Graph/Hydrologie, SVG,
   GeoJSON/Manifest/Web und Regional/QA aufgeteilt;
 - River-GeoJSON-Schema-2-Regressionsfälle prüfen eine fremde Schemaversion,
   Hauptlauf- und Diagrammobjekt-Struktur sowie fehlende, falsch typisierte,
   nicht-positive, boolesche, doppelte und insgesamt leere OSM-Identitätsarrays;
+- Relationsgeometrie-Regressionsfälle prüfen verschachtelte Mitglieder in
+  stabiler Reihenfolge, Zyklusschutz, fehlende Unterrelationen und den
+  Catalogue-spezifischen Ausschluss der Rolle `tributary`;
 - neue Fixture `tests/fixtures/multiway_side_stream.json`: drei Ways plus eigene Wasserweg-Relation werden als ein Seitenarm erkannt;
 - Richtungsregression: zwei nur ungerichtet verbundene Zuflüsse bilden kein Seitennetz;
 - Mehrportregression: eine Ausleitung und zwei Wiedereinleitungen werden zu einem Netz mit drei `connections` gruppiert;
@@ -675,6 +682,7 @@ src/riverfahrplan/
     pbf.py
     pipeline.py
     query_loader.py
+    relation_members.py
     regional.py
     side_networks.py
     resources/
@@ -711,6 +719,8 @@ Grobe Verantwortlichkeiten:
   for OSM water features
 - `cache.py`: Query-abhängiger JSON-Cache
 - `catalogue.py`: spatial GeoJSON discovery index grouped by Wikidata ID
+- `relation_members.py`: cycle-safe nested-relation traversal shared by
+  River-GeoJSON and Catalogue geometry, with consumer-specific member filters
 - `osm.py`: OSM-Rohdatenmodell
 - `pbf.py`: build-time `osmium-tool` adapters and extraction profiles
 - `geojson.py`: Kartenexport von Hauptlauf und interaktiven Diagrammobjekten aus Modell und Rohkoordinaten

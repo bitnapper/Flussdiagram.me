@@ -1,6 +1,8 @@
 import json
 from pathlib import Path
 
+from .relation_members import relation_way_ids
+
 
 GEOJSON_SCHEMA_VERSION = 2
 
@@ -66,11 +68,7 @@ def _object_geometry(dataset, object_type, osm_id):
         relation = dataset.relations.get(osm_id)
         if relation is None:
             return None
-        member_way_ids = [
-            int(member["ref"])
-            for member in relation.members
-            if member.get("type") == "way" and member.get("ref") is not None
-        ]
+        member_way_ids, _ = relation_way_ids(dataset, relation)
         return _ways_geometry(dataset, member_way_ids)
     return None
 
