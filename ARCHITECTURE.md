@@ -145,8 +145,13 @@ following concrete pressure points:
   identities, curation candidates and an explicit rejection reason without
   changing main-stem selection.
 - source-waterbody detection now also lives in `sources.py`. The shared,
-  tag-only `water_kind()` classifier lives in `water_features.py`; both source
-  and mouth recognition use it without sharing their selection logic.
+  tag-only `water_kind()` classifier and shared waterway-relation selection
+  live in `water_features.py`; source and mouth recognition retain separate
+  selection logic.
+- directed side-network recognition now lives in `side_networks.py`. It
+  preserves OSM Way order as flow direction and returns classified branches,
+  consumed Way identities and compatibility metadata to the hydrology
+  orchestrator.
 - the former 2,678-line `tests/test_project.py` has been split without changing
   its test bodies. CLI/pipeline, graph/hydrology, SVG, GeoJSON/manifest/web and
   regional QA now have separate modules; shared fixture JSON remains under
@@ -177,19 +182,16 @@ unchanged output tests, are:
 1. Continue the established SVG seam only when a concrete renderer change
    benefits from another small layer serializer; do not reorganise markup for
    its own sake.
-2. Continue separating directed-side-network logic behind an internal
-   hydrology interface. Passage, named-headwater formation and source-waterbody
-   detection are already separated.
-3. Add strict River-GeoJSON schema-2 validation and support nested relation
+2. Add strict River-GeoJSON schema-2 validation and support nested relation
    geometry through a shared, narrowly scoped traversal helper.
-4. Remove the two dead browser state paths and only split `resources/web/app.js` when a
+3. Remove the two dead browser state paths and only split `resources/web/app.js` when a
    concrete feature benefits from a few plain modules.
-5. Complete `resources/queries/crossings.overpass` only with the implementation of
+4. Complete `resources/queries/crossings.overpass` only with the implementation of
    crossings; until then it remains an intentional placeholder outside
    `QUERY_FILES`.
-6. Partition or tile `catalogue.geojson` only when measurements with a larger
+5. Partition or tile `catalogue.geojson` only when measurements with a larger
    area show that the single regional file is too large for the browser.
-7. Add an optional curation export, separate from public `dist/`, for structural
+6. Add an optional curation export, separate from public `dist/`, for structural
    OSM QA, unlinked named-waterway candidates and graph-derived Wikidata
    tributary candidates. Preserve OSM identity, confluence node, river
    kilometre, geometry and provenance, and keep all write operations outside
