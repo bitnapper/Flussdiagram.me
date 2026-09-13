@@ -56,6 +56,13 @@ def test_static_web_app_uses_local_oss_assets_and_generated_indexes():
     assert 'href="vendor/leaflet.css"' in html
     assert 'src="vendor/leaflet.js"' in html
     assert "cdn" not in html.lower()
+    assert '<link rel="canonical" href="https://flussdiagram.me/">' in html
+    assert "<title>Flussdiagram.me – World Wide Waterways</title>" in html
+    assert 'href="https://flussdiagram.me/"' in html
+    assert 'href="https://www.openstreetmap.org/">OSM</a>' in html
+    assert 'href="https://www.wikidata.org/">Wikidata</a>' in html
+    assert "World Wide Waterways:" in html
+    assert "Flussfahrplan" not in html
     assert "manifest.json" in config
     assert "catalogue.geojson" in config
     assert "zoomSnap: 0.25" in config
@@ -83,6 +90,8 @@ def test_static_web_app_uses_local_oss_assets_and_generated_indexes():
     assert "width: var(--diagram-native-width, var(--diagram-fallback-width))" in css
     assert ".diagram svg .event-label" in css
     assert "font-size: 16px" in css
+    assert ".site-tagline" in css
+    assert ".eyebrow a:hover" in css
     assert "body.river-selected .workspace" not in css
     assert (WEB_DIR / "vendor" / "leaflet.js").is_file()
     assert (WEB_DIR / "vendor" / "leaflet.css").is_file()

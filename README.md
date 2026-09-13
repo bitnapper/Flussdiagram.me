@@ -1,6 +1,8 @@
-# OSM River Fahrplan
+# Flussdiagram.me – World Wide Waterways
 
 Modularer Python-Prototyp zur Erzeugung eines eigenständigen schematischen SVG-Flussfahrplans aus OpenStreetMap-Daten. Standard-Testfall ist die Oder (`Q445057`).
+
+Die veröffentlichte Kartenanwendung heißt **Flussdiagram.me – World Wide Waterways**. Ihre kanonische Adresse ist [flussdiagram.me](https://flussdiagram.me/); [www.flussdiagram.me](https://www.flussdiagram.me/) ist eine gleichwertige Subdomain. Die technischen Paket-, Modul- und CLI-Namen bleiben aus Kompatibilitätsgründen unverändert.
 
 Die technischen Modulgrenzen, Ausgabeformate und die Vorbereitung der
 Karten-Webseite sind in [`ARCHITECTURE.md`](ARCHITECTURE.md) festgehalten.

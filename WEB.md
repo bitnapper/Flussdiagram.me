@@ -6,6 +6,8 @@ Python wheel and uses plain HTML, CSS, and JavaScript with a local copy of
 Leaflet 1.9.4. It has no server-side component, package manager, build step,
 framework, or CDN dependency.
 
+The public application is branded **Flussdiagram.me – World Wide Waterways**. Its canonical production URL is `https://flussdiagram.me/`; `https://www.flussdiagram.me/` is an equivalent hostname provided by the hosting configuration. The HTML canonical link always points to the non-`www` origin.
+
 ## Deployable output
 
 `scripts/render-test-series.sh` copies the complete web application into its
