@@ -127,6 +127,25 @@
     });
   }
 
+  function differingNames(osmEntries, wikidataEntries) {
+    const result = { osm: [], wikidata: [] };
+    const seen = { osm: new Set(), wikidata: new Set() };
+    compareNames(osmEntries, wikidataEntries)
+      .filter((group) => group.status !== "exact")
+      .forEach((group) => {
+        ["osm", "wikidata"].forEach((source) => {
+          group[source].forEach((entry) => {
+            const key = foldedName(entry.value);
+            if (!seen[source].has(key)) {
+              seen[source].add(key);
+              result[source].push(entry.value);
+            }
+          });
+        });
+      });
+    return result;
+  }
+
   function sitelinkUrl(sitelink, host) {
     if (!sitelink) {
       return null;
@@ -396,6 +415,7 @@
     compareLength,
     compareNames,
     createClient,
+    differingNames,
     normaliseEntity,
     osmNames,
     preferredLanguages
