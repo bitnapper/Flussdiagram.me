@@ -24,7 +24,9 @@ bereits geladenen Waterway-Relations; ihre Findings bleiben unabhängig vom
 Rendererfolg erhalten.
 River-GeoJSON-Schema 2 liefert zusätzlich OSM-ID-basierte Geometrien für
 Diagrammobjekte; die statische Webanwendung hebt diese bei Hover und
-Tastaturfokus auf der Karte hervor.
+Tastaturfokus auf der Karte hervor. Der Manifest-Build akzeptiert ausschließlich
+Schema 2 und validiert Struktur sowie OSM-Identitätsarrays dieser Objekte
+vollständig, bevor er einen Fall veröffentlicht.
 Der SVG-Renderer berechnet Sichtbarkeit, Geometrie und globale Labelplatzierung
 in einem internen `SvgRenderPlan`; Hauptlauf- und Ereignisebene werden durch
 kleine Serializer ausgegeben. Das erzeugte SVG-Markup bleibt unverändert.
@@ -521,10 +523,13 @@ die zugehörige OSM-Wasserweg-Relation `534574` trägt dieselbe Wikidata-ID.
 
 ### Teststand des aktuellen Entwicklungszweigs
 
-- `uv run --extra dev pytest -q`: 79 Tests bestanden;
+- `uv run --extra dev pytest -q`: 90 Tests bestanden;
 - die frühere Sammeldatei `tests/test_project.py` ist ohne Änderungen an den
   Testkörpern in fünf fachliche Module für CLI/Pipeline, Graph/Hydrologie, SVG,
   GeoJSON/Manifest/Web und Regional/QA aufgeteilt;
+- River-GeoJSON-Schema-2-Regressionsfälle prüfen eine fremde Schemaversion,
+  Hauptlauf- und Diagrammobjekt-Struktur sowie fehlende, falsch typisierte,
+  nicht-positive, boolesche, doppelte und insgesamt leere OSM-Identitätsarrays;
 - neue Fixture `tests/fixtures/multiway_side_stream.json`: drei Ways plus eigene Wasserweg-Relation werden als ein Seitenarm erkannt;
 - Richtungsregression: zwei nur ungerichtet verbundene Zuflüsse bilden kein Seitennetz;
 - Mehrportregression: eine Ausleitung und zwei Wiedereinleitungen werden zu einem Netz mit drei `connections` gruppiert;
@@ -711,7 +716,8 @@ Grobe Verantwortlichkeiten:
 - `geojson.py`: Kartenexport von Hauptlauf und interaktiven Diagrammobjekten aus Modell und Rohkoordinaten
 - `graph.py`: Graphaufbau, Mündung/Hauptpfad/Distanzen
 - `hydrology.py`: fachliche Orchestrierung, Ereignisse, einfache Nebenäste und Mündungsgewässer
-- `manifest.py`: validierter, versionierter Webkatalog mit relativen Artefaktpfaden
+- `manifest.py`: strict River-GeoJSON validation and a versioned web index
+  with relative artefact paths
 - `model.py`: neutrales River-Datenmodell
 - `svg_renderer.py`: ausschließlich Darstellung
 - `pipeline.py`: Orchestrierung
