@@ -94,6 +94,11 @@ The client serves B612 Regular and Bold from its own `fonts/` resource directory
 with system-font fallbacks. No font CDN or other third-party font service is
 part of the runtime path.
 
+The imprint and privacy notice are plain HTML resources without a JavaScript
+dependency. The application header links both pages permanently. The privacy
+notice mirrors the actual runtime boundaries: same-origin static artefacts and
+fonts, OpenStreetMap tile requests, and lazy Wikidata API requests.
+
 River JSON optionally exposes referenced OSM nodes, ways and relations under
 `metadata.osm_objects`. Each record keeps the original tags and the roles that
 connect it to the public model. Browser metadata is therefore traceable to its

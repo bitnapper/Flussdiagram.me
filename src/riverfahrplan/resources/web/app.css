@@ -120,6 +120,30 @@ a:focus-visible,
   text-align: right;
 }
 
+.header-meta {
+  display: grid;
+  justify-items: end;
+  gap: 0.35rem;
+}
+
+.legal-nav {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 0.4rem 0.9rem;
+  font-size: 0.75rem;
+}
+
+.legal-nav a {
+  color: #cce7f0;
+  text-underline-offset: 0.2em;
+}
+
+.legal-nav a:hover,
+.legal-nav a[aria-current="page"] {
+  color: #8ee4ff;
+}
+
 .workspace {
   height: calc(100% - 4.5rem);
   display: grid;
@@ -475,6 +499,50 @@ h2 {
   font-weight: 700;
 }
 
+.legal-page {
+  height: auto;
+  min-height: 100%;
+}
+
+.legal-content {
+  width: min(100% - 2rem, 52rem);
+  margin: 2rem auto 4rem;
+  padding: clamp(1.25rem, 3vw, 2.5rem);
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 1rem;
+  box-shadow: var(--shadow);
+}
+
+.legal-content h1 {
+  margin-bottom: 1.5rem;
+}
+
+.legal-content h2 {
+  margin-top: 2rem;
+  margin-bottom: 0.65rem;
+  font-size: 1.15rem;
+  letter-spacing: 0;
+}
+
+.legal-content p,
+.legal-content li {
+  line-height: 1.65;
+}
+
+.legal-content a {
+  color: var(--river);
+}
+
+.legal-content code {
+  overflow-wrap: anywhere;
+}
+
+.legal-note {
+  color: var(--muted);
+  font-size: 0.9rem;
+}
+
 @media (max-width: 800px) {
   .site-header {
     height: auto;
@@ -484,6 +552,14 @@ h2 {
 
   .app-status {
     display: none;
+  }
+
+  .header-meta {
+    flex: 0 0 auto;
+  }
+
+  .legal-nav {
+    max-width: 9rem;
   }
 
   .workspace {

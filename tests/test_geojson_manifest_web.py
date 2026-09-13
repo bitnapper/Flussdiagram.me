@@ -49,6 +49,8 @@ def _rewrite_json(path, data):
 
 def test_static_web_app_uses_local_oss_assets_and_generated_indexes():
     html = (WEB_DIR / "index.html").read_text(encoding="utf-8")
+    imprint = (WEB_DIR / "impressum.html").read_text(encoding="utf-8")
+    privacy = (WEB_DIR / "datenschutz.html").read_text(encoding="utf-8")
     app = (WEB_DIR / "app.js").read_text(encoding="utf-8")
     metadata = (WEB_DIR / "metadata.js").read_text(encoding="utf-8")
     css = (WEB_DIR / "app.css").read_text(encoding="utf-8")
@@ -67,6 +69,19 @@ def test_static_web_app_uses_local_oss_assets_and_generated_indexes():
     assert 'href="https://www.openstreetmap.org/">OSM</a>' in html
     assert 'href="https://www.wikidata.org/">Wikidata</a>' in html
     assert "World Wide Waterways:" in html
+    assert 'href="impressum.html"' in html
+    assert 'href="datenschutz.html"' in html
+    assert '<script' not in imprint.lower()
+    assert '<script' not in privacy.lower()
+    assert "@bitnapper:datenburg.org" in imprint
+    assert "@bitnapper:datenburg.org" in privacy
+    assert "privates, nicht-kommerzielles Projekt" in imprint
+    assert "https://tile.openstreetmap.org/" in privacy
+    assert "https://www.wikidata.org/w/api.php" in privacy
+    assert "IP-Adresse" in privacy
+    assert "kein externer Font-Dienst" in privacy
+    assert 'aria-current="page"' in imprint
+    assert 'aria-current="page"' in privacy
     assert "Flussfahrplan" not in html
     assert "manifest.json" in config
     assert "catalogue.geojson" in config
@@ -120,6 +135,8 @@ def test_static_web_app_uses_local_oss_assets_and_generated_indexes():
     assert "fonts.googleapis.com" not in css.lower()
     assert "fonts.gstatic.com" not in css.lower()
     assert ".site-tagline" in css
+    assert ".legal-content" in css
+    assert ".legal-nav" in css
     assert ".eyebrow a:hover" in css
     assert "body.river-selected .workspace" not in css
     assert (WEB_DIR / "vendor" / "leaflet.js").is_file()
