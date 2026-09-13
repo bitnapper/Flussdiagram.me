@@ -31,6 +31,9 @@ kleine Serializer ausgegeben. Das erzeugte SVG-Markup bleibt unverändert.
 Passage detection and the closely related projection and boundary snapping of
 dam and weir Ways live in `passages.py`; `hydrology.py` retains the model-build
 orchestration.
+Named-headwater formation lives in `sources.py` and consumes only the already
+classified first-order branches. Main-stem selection and source-waterbody
+detection remain outside that module.
 `scripts/build-regional-site.sh` bleibt
 für bereits separat gerenderte Ausgabeordner erhalten.
 Vor einer Fortsetzung immer den tatsächlichen Stand von `main` und offener Pull
@@ -674,6 +677,7 @@ src/riverfahrplan/
             app.css
             config.js
             vendor/
+    sources.py
     svg_renderer.py
 tests/
     fixtures/
@@ -690,6 +694,8 @@ Grobe Verantwortlichkeiten:
 - `overpass.py`: HTTP-Abruf, Endpunkt-Fallback, Statusmeldungen
 - `passages.py`: detection of traversed water areas and rapids plus projection
   and boundary snapping of dam and weir Ways
+- `sources.py`: recognition and grouping of named headwaters that form the main
+  river at its source node
 - `cache.py`: Query-abhängiger JSON-Cache
 - `catalogue.py`: spatial GeoJSON discovery index grouped by Wikidata ID
 - `osm.py`: OSM-Rohdatenmodell

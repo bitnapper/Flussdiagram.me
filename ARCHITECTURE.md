@@ -140,6 +140,10 @@ following concrete pressure points:
   live in `passages.py`. `hydrology.py` retains orchestration and calls the
   internal `find_passages()`, `project_way_events()` and
   `snap_dams_to_passage_boundaries()` interfaces.
+- named-headwater formation now lives in `sources.py`. It consumes the already
+  classified first-order branches and returns source branches, consumed branch
+  identities, curation candidates and an explicit rejection reason without
+  changing main-stem selection.
 - the former 2,678-line `tests/test_project.py` has been split without changing
   its test bodies. CLI/pipeline, graph/hydrology, SVG, GeoJSON/manifest/web and
   regional QA now have separate modules; shared fixture JSON remains under
@@ -170,9 +174,9 @@ unchanged output tests, are:
 1. Continue the established SVG seam only when a concrete renderer change
    benefits from another small layer serializer; do not reorganise markup for
    its own sake.
-2. Continue separating source/source-formation and directed-side-network logic
-   behind internal hydrology interfaces, one domain at a time. Passage logic is
-   already separated.
+2. Continue separating source-waterbody and directed-side-network logic behind
+   internal hydrology interfaces, one domain at a time. Passage and
+   named-headwater formation logic are already separated.
 3. Add strict River-GeoJSON schema-2 validation and support nested relation
    geometry through a shared, narrowly scoped traversal helper.
 4. Remove the two dead browser state paths and only split `resources/web/app.js` when a
