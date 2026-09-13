@@ -15,6 +15,7 @@ from riverfahrplan.geojson import GEOJSON_SCHEMA_VERSION, river_geojson
 from riverfahrplan.hydrology import build_river_model
 from riverfahrplan.manifest import MANIFEST_SCHEMA_VERSION, write_manifest
 from riverfahrplan.pipeline import load_dataset_file, process
+from riverfahrplan.relation_members import relation_way_ids
 from riverfahrplan.resources import default_web_dir
 from riverfahrplan.svg_renderer import render_svg
 
@@ -108,6 +109,64 @@ def test_geojson_maps_multiway_side_stream_to_all_osm_identities():
     assert feature["properties"]["osm_relation_ids"] == [901]
     assert feature["geometry"]["type"] == "MultiLineString"
     assert len(feature["geometry"]["coordinates"]) == 3
+
+
+def test_geojson_maps_nested_relation_geometry_in_member_order():
+    dataset = load_dataset_file(MULTIWAY_FIXTURE)
+    model = build_river_model(dataset, build_graph(dataset, "QTEST"), "QTEST")
+    relation_type = type(dataset.relations[901])
+    dataset.relations[902] = relation_type(
+        902,
+        {"type": "waterway", "waterway": "canal"},
+        [
+            {"type": "way", "ref": 202, "role": ""},
+            {"type": "way", "ref": 203, "role": ""},
+        ],
+    )
+    dataset.relations[901].members = [
+        {"type": "way", "ref": 201, "role": ""},
+        {"type": "relation", "ref": 902, "role": ""},
+    ]
+
+    data = river_geojson(model, dataset)
+    feature = next(
+        feature
+        for feature in data["features"]
+        if feature["id"] == "diagram-branch-way-201"
+    )
+
+    assert feature["geometry"]["type"] == "MultiLineString"
+    assert feature["geometry"]["coordinates"] == [
+        [[10.0, 50.003], [9.99, 50.003]],
+        [[9.99, 50.003], [9.99, 50.001]],
+        [[9.99, 50.001], [10.0, 50.001]],
+    ]
+
+
+def test_relation_way_ids_handles_cycles_and_missing_relations():
+    dataset = load_dataset_file(MULTIWAY_FIXTURE)
+    relation_type = type(dataset.relations[901])
+    dataset.relations[902] = relation_type(
+        902,
+        {},
+        [
+            {"type": "way", "ref": 202, "role": ""},
+            {"type": "relation", "ref": 901, "role": ""},
+            {"type": "relation", "ref": 999, "role": ""},
+        ],
+    )
+    dataset.relations[901].members = [
+        {"type": "way", "ref": 201, "role": ""},
+        {"type": "relation", "ref": 902, "role": ""},
+        {"type": "way", "ref": 201, "role": ""},
+    ]
+
+    way_ids, missing_relation_ids = relation_way_ids(
+        dataset, dataset.relations[901]
+    )
+
+    assert way_ids == [201, 202]
+    assert missing_relation_ids == {999}
 
 
 def test_geojson_uses_main_path_in_flow_direction():
@@ -374,6 +433,22 @@ def test_catalogue_keeps_partial_qid_waterway_visible():
     assert feature["properties"]["geometry_complete"] is False
     assert feature["properties"]["diagram_available"] is False
     assert feature["geometry"] is None
+
+
+def test_catalogue_marks_missing_nested_relation_as_incomplete():
+    dataset = load_dataset_file(FIXTURE)
+    dataset.relations[900].members.append(
+        {"type": "relation", "ref": 999, "role": "main_stream"}
+    )
+
+    catalogue = build_catalogue(dataset, set())
+
+    feature = catalogue["features"][0]
+    assert feature["properties"]["geometry_complete"] is False
+    assert feature["geometry"] == {
+        "type": "LineString",
+        "coordinates": [[10.0, 50.02], [10.0, 50.01], [10.0, 50.0]],
+    }
 
 
 def test_catalogue_region_filter_uses_actual_line_intersection():

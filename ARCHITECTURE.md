@@ -164,8 +164,11 @@ following concrete pressure points:
   CLI entry points outside the checkout.
 - manifest construction now strictly validates River-GeoJSON schema 2,
   including main-stem position, diagram-object structure and complete,
-  positive, duplicate-free OSM identity arrays. Relation geometry still
-  handles only direct member Ways, unlike the recursive Catalogue traversal.
+  positive, duplicate-free OSM identity arrays.
+- `relation_members.py` provides the cycle-safe nested-relation walk used by
+  River-GeoJSON and Catalogue geometry. It preserves first-seen Way order and
+  reports missing nested relations. Catalogue retains its own `tributary`
+  exclusion through a consumer-specific member predicate.
 - `resources/web/app.js` still assigns the unused `state.manifest` value and toggles the
   obsolete `river-selected` body class. These are safe cleanup candidates, not
   a reason to introduce a JavaScript framework or build system.
@@ -173,7 +176,7 @@ following concrete pressure points:
 Similar-looking helpers must not be merged without checking their semantics.
 For example, regional extraction deliberately accepts a broader set of water
 areas than hydrological passage detection, and QA deliberately inspects direct
-relation members where Catalogue geometry traverses nested relations. Naming
+relation members where geometry exports traverse nested relations. Naming
 those intents more explicitly should precede any deduplication.
 
 Recommended follow-up packages, each independently reviewable and protected by
@@ -182,16 +185,14 @@ unchanged output tests, are:
 1. Continue the established SVG seam only when a concrete renderer change
    benefits from another small layer serializer; do not reorganise markup for
    its own sake.
-2. Support nested relation geometry through a shared, narrowly scoped
-   traversal helper.
-3. Remove the two dead browser state paths and only split `resources/web/app.js` when a
+2. Remove the two dead browser state paths and only split `resources/web/app.js` when a
    concrete feature benefits from a few plain modules.
-4. Complete `resources/queries/crossings.overpass` only with the implementation of
+3. Complete `resources/queries/crossings.overpass` only with the implementation of
    crossings; until then it remains an intentional placeholder outside
    `QUERY_FILES`.
-5. Partition or tile `catalogue.geojson` only when measurements with a larger
+4. Partition or tile `catalogue.geojson` only when measurements with a larger
    area show that the single regional file is too large for the browser.
-6. Add an optional curation export, separate from public `dist/`, for structural
+5. Add an optional curation export, separate from public `dist/`, for structural
    OSM QA, unlinked named-waterway candidates and graph-derived Wikidata
    tributary candidates. Preserve OSM identity, confluence node, river
    kilometre, geometry and provenance, and keep all write operations outside
