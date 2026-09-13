@@ -136,9 +136,10 @@ following concrete pressure points:
   Visibility, geometry and global label placement are therefore separated from
   markup emission. Main-stem and event layers have small serializers; the
   remaining branch and legend emission still lives in `render_svg()`.
-- `hydrology.py` has 1,311 lines. Its source formation, passages and directed
-  side-network algorithms are already separate concepts, but still share one
-  large module.
+- passage detection and the closely coupled projection of dam and weir Ways now
+  live in `passages.py`. `hydrology.py` retains orchestration and calls the
+  internal `find_passages()`, `project_way_events()` and
+  `snap_dams_to_passage_boundaries()` interfaces.
 - the former 2,678-line `tests/test_project.py` has been split without changing
   its test bodies. CLI/pipeline, graph/hydrology, SVG, GeoJSON/manifest/web and
   regional QA now have separate modules; shared fixture JSON remains under
@@ -169,8 +170,9 @@ unchanged output tests, are:
 1. Continue the established SVG seam only when a concrete renderer change
    benefits from another small layer serializer; do not reorganise markup for
    its own sake.
-2. Separate passage, source/source-formation and directed-side-network logic
-   behind internal hydrology interfaces, one domain at a time.
+2. Continue separating source/source-formation and directed-side-network logic
+   behind internal hydrology interfaces, one domain at a time. Passage logic is
+   already separated.
 3. Add strict River-GeoJSON schema-2 validation and support nested relation
    geometry through a shared, narrowly scoped traversal helper.
 4. Remove the two dead browser state paths and only split `resources/web/app.js` when a
