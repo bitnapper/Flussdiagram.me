@@ -4,7 +4,8 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="description" content="Interaktive Übersicht und schematische Darstellung von Fließgewässern">
-  <title>Flussfahrplan</title>
+  <link rel="canonical" href="https://flussdiagram.me/">
+  <title>Flussdiagram.me – World Wide Waterways</title>
   <link rel="stylesheet" href="vendor/leaflet.css">
   <link rel="stylesheet" href="app.css">
   <script src="config.js"></script>
@@ -14,8 +15,15 @@
 <body>
   <header class="site-header">
     <div>
-      <p class="eyebrow">OSM · Wikidata</p>
-      <span class="site-title">Flussfahrplan</span>
+      <p class="eyebrow">
+        <a href="https://www.openstreetmap.org/">OSM</a>
+        <span aria-hidden="true">·</span>
+        <a href="https://www.wikidata.org/">Wikidata</a>
+      </p>
+      <a class="site-title" href="https://flussdiagram.me/">
+        <span class="site-tagline">World Wide Waterways:</span>
+        Flussdiagram.me
+      </a>
     </div>
     <p id="app-status" class="app-status" role="status" aria-live="polite">Daten werden geladen …</p>
   </header>

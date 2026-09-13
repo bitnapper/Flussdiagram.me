@@ -12,7 +12,10 @@ Dieses Dokument ist die Übergabe für neue Arbeitskontexte. Es hält **beschlos
 
 Aktueller konsolidierter Stand: Die drei SVG-Linkmodi, GeoJSON- und
 Manifest-Ausgabe, der QID-basierte Spatial Catalogue sowie die buildless
-Leaflet-Webseite sind implementiert. Ein regionaler PBF-Adapter erzeugt den
+Leaflet-Webseite **Flussdiagram.me – World Wide Waterways** sind implementiert.
+Ihre kanonische Basis-URL ist `https://flussdiagram.me/`; die gleichwertige
+`www`-Subdomain wird auf Hosting-Ebene bereitgestellt. OSM und Wikidata sind im
+Webseitenkopf direkt mit den jeweiligen Projekten verlinkt. Ein regionaler PBF-Adapter erzeugt den
 Catalogue offline über `osmium-tool`. `riverfahrplan-regional-build` verarbeitet
 mehrere PBFs in einem Lauf, rendert QID-Gewässer fehlertolerant aus kleinen
 indizierten Teildatensätzen und erzeugt Manifest, Catalogue, Build-Report und
@@ -566,6 +569,8 @@ die zugehörige OSM-Wasserweg-Relation `534574` trägt dieselbe Wikidata-ID.
 - CSS-/Debug-Regressionsfälle prüfen die mitinstallierte Standardvorlage, eine benutzerdefinierte eingebettete Vorlage, eine korrekt maskierte externe Stylesheet-Referenz, den Ausschluss widersprüchlicher CSS-Optionen, belegungsabhängige Labelseiten und die reine SVG-Infoboxstruktur;
 - CSS-Regressionsfälle prüfen zusätzlich die halbtransparente Wasserflächenfüllung und den dünnen, voll deckenden Rand über zentrale Custom Properties;
 - Web-Regressionsfälle prüfen `zoomSnap: 0.25` als konfigurierbaren Standard und dessen Übergabe an die Leaflet-Karte;
+- Web-Regressionsfälle prüfen außerdem den sichtbaren Namen Flussdiagram.me,
+  die kanonische Basis-URL sowie die OSM- und Wikidata-Links im Seitenkopf;
 - Ausgabe-/Link-Regressionsfälle prüfen die von der Wikidata-ID abgeleiteten Standarddateinamen, direkte relative Links, datenbasierte Host-Interaktion, vollständig deaktivierte Links, Embedded-SVGs ohne sichtbare Überschrift und die Weitergabe von Wikidata-IDs aus Way beziehungsweise Wasserweg-Relation in das River-Modell;
 - die zweistufige Abfrage und der daraus erzeugte Oder-Datensatz wurden bereits anhand der bereitgestellten aktuellen Query-Caches, Rohdaten und SVG-Ausgabe geprüft; ein weiterer Lauf ist kein ausstehender Abnahmepunkt.
 
