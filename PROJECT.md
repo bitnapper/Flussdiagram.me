@@ -28,6 +28,9 @@ Tastaturfokus auf der Karte hervor.
 Der SVG-Renderer berechnet Sichtbarkeit, Geometrie und globale Labelplatzierung
 in einem internen `SvgRenderPlan`; Hauptlauf- und Ereignisebene werden durch
 kleine Serializer ausgegeben. Das erzeugte SVG-Markup bleibt unverändert.
+Passage detection and the closely related projection and boundary snapping of
+dam and weir Ways live in `passages.py`; `hydrology.py` retains the model-build
+orchestration.
 `scripts/build-regional-site.sh` bleibt
 für bereits separat gerenderte Ausgabeordner erhalten.
 Vor einer Fortsetzung immer den tatsächlichen Stand von `main` und offener Pull
@@ -657,6 +660,7 @@ src/riverfahrplan/
     model.py
     osm.py
     overpass.py
+    passages.py
     pbf.py
     pipeline.py
     query_loader.py
@@ -684,6 +688,8 @@ scripts/
 Grobe Verantwortlichkeiten:
 
 - `overpass.py`: HTTP-Abruf, Endpunkt-Fallback, Statusmeldungen
+- `passages.py`: detection of traversed water areas and rapids plus projection
+  and boundary snapping of dam and weir Ways
 - `cache.py`: Query-abhängiger JSON-Cache
 - `catalogue.py`: spatial GeoJSON discovery index grouped by Wikidata ID
 - `osm.py`: OSM-Rohdatenmodell
