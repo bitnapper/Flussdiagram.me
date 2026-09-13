@@ -197,6 +197,13 @@
     });
   }
 
+  function itemFacts(entity, property) {
+    return Array.from(new Set(itemClaims(entity, property))).map((qid) => ({
+      qid,
+      label: qid
+    }));
+  }
+
   function quantityClaims(entity, property) {
     return bestStatements(entity, property).flatMap((statement) => {
       const value = statement.mainsnak.datavalue.value;
@@ -240,6 +247,16 @@
       differencePercent,
       wikidataKilometres: closest.kilometres
     };
+  }
+
+  function compareCounts(modelCount, wikidataItems) {
+    if (!Array.isArray(wikidataItems) || !wikidataItems.length) {
+      return "missing";
+    }
+    if (!Number.isInteger(modelCount) || modelCount < 0) {
+      return "unverified";
+    }
+    return modelCount === wikidataItems.length ? "exact" : "different";
   }
 
   function compareEntityIds(modelIds, wikidataItems) {
@@ -299,14 +316,10 @@
       commons,
       facts: {
         lengths: quantityClaims(entity, "P2043"),
-        sources: itemClaims(entity, "P885").map((sourceQid) => ({
-          qid: sourceQid,
-          label: sourceQid
-        })),
-        mouths: itemClaims(entity, "P403").map((mouthQid) => ({
-          qid: mouthQid,
-          label: mouthQid
-        })),
+        sources: itemFacts(entity, "P885"),
+        mouths: itemFacts(entity, "P403"),
+        tributaries: itemFacts(entity, "P974"),
+        throughWaterbodies: itemFacts(entity, "P469"),
         images: stringClaims(entity, "P18").slice(0, 1),
         waterbodyIds: stringClaims(entity, "P3866")
       }
@@ -484,6 +497,7 @@
   }
 
   root.RIVERFAHRPLAN_METADATA = {
+    compareCounts,
     compareEntityIds,
     compareLength,
     compareNames,
