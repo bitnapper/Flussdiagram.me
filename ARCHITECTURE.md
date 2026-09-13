@@ -132,9 +132,10 @@ no reason for a framework rewrite. The pipeline remains the orchestrator and
 the static browser client should stay buildless. The review did identify the
 following concrete pressure points:
 
-- `svg_renderer.py` has 1,592 lines; `render_svg()` alone has 676 and currently
-  combines layout, global label placement, layer serialisation, legend and
-  debug cards.
+- `svg_renderer.py` now builds an explicit `SvgRenderPlan` before serialisation.
+  Visibility, geometry and global label placement are therefore separated from
+  markup emission. Main-stem and event layers have small serializers; the
+  remaining branch and legend emission still lives in `render_svg()`.
 - `hydrology.py` has 1,311 lines. Its source formation, passages and directed
   side-network algorithms are already separate concepts, but still share one
   large module.
@@ -165,8 +166,9 @@ those intents more explicitly should precede any deduplication.
 Recommended follow-up packages, each independently reviewable and protected by
 unchanged output tests, are:
 
-1. Extract an SVG render plan and small layer serializers from `render_svg()`
-   without changing generated markup.
+1. Continue the established SVG seam only when a concrete renderer change
+   benefits from another small layer serializer; do not reorganise markup for
+   its own sake.
 2. Separate passage, source/source-formation and directed-side-network logic
    behind internal hydrology interfaces, one domain at a time.
 3. Add strict River-GeoJSON schema-2 validation and support nested relation
