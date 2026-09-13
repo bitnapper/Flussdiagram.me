@@ -621,6 +621,32 @@
       row.append(osm, wikidata, result);
       body.append(row);
     });
+    const countLabels = {
+      exact: "stimmt überein",
+      different: "abweichend",
+      missing: "fehlt in Wikidata",
+      unverified: "nicht vergleichbar"
+    };
+    [
+      ["Direkte Nebenflüsse", directTributaryCount(river), facts?.tributaries || []],
+      [
+        "Durchflossene Gewässer",
+        throughWaterbodyCount(river),
+        facts?.throughWaterbodies || []
+      ]
+    ].forEach(([label, modelCount, wikidataItems]) => {
+      const status = metadataApi.compareCounts(modelCount, wikidataItems);
+      addFactRow(
+        body,
+        label,
+        document.createTextNode(String(modelCount)),
+        document.createTextNode(
+          wikidataItems.length ? String(wikidataItems.length) : "—"
+        ),
+        factStatus(status, countLabels[status])
+      );
+    });
+
     table.append(caption, head, body);
     return table;
   }
@@ -771,6 +797,25 @@
     comparison.append(result);
     row.append(heading, model, wikidata, comparison);
     body.append(row);
+  }
+
+  function directTributaryCount(river) {
+    return (river.branches || []).filter((branch) =>
+      branch.kind === "tributary"
+    ).length;
+  }
+
+  function throughWaterbodyCount(river) {
+    const waterbodyKinds = new Set([
+      "lake",
+      "pond",
+      "reservoir",
+      "basin",
+      "water"
+    ]);
+    return (river.passages || []).filter((passage) =>
+      waterbodyKinds.has(passage.kind)
+    ).length;
   }
 
   function renderFactComparison(river, facts) {
