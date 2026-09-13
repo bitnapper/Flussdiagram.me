@@ -7,7 +7,7 @@
     initialCentre: [51.75, 10.5],
     initialZoom: 9,
     zoomSnap: 0.25,
-    catalogueMinZoom: 8,
+    catalogueMinZoom: 14,
     tileUrl: "https://tile.openstreetmap.org/{z}/{x}/{y}.png",
     tileOptions: {}
   }, window.RIVERFAHRPLAN_CONFIG || {});
@@ -33,6 +33,7 @@
     catalogue: null,
     manifest: null,
     manifestByQid: new Map(),
+    riverGeometryByQid: new Map(),
     overviewLayer: null,
     selectedLayer: null,
     diagramHighlightLayer: null,
@@ -98,6 +99,62 @@
     );
   }
 
+  function pointInBounds(point, bounds) {
+    return point[0] >= bounds.getWest() && point[0] <= bounds.getEast() &&
+      point[1] >= bounds.getSouth() && point[1] <= bounds.getNorth();
+  }
+
+  function segmentIntersectsBounds(start, end, bounds) {
+    if (pointInBounds(start, bounds) || pointInBounds(end, bounds)) {
+      return true;
+    }
+    const deltaX = end[0] - start[0];
+    const deltaY = end[1] - start[1];
+    let lower = 0;
+    let upper = 1;
+    const edges = [
+      [-deltaX, start[0] - bounds.getWest()],
+      [deltaX, bounds.getEast() - start[0]],
+      [-deltaY, start[1] - bounds.getSouth()],
+      [deltaY, bounds.getNorth() - start[1]]
+    ];
+    for (const [denominator, numerator] of edges) {
+      if (denominator === 0) {
+        if (numerator < 0) {
+          return false;
+        }
+        continue;
+      }
+      const ratio = numerator / denominator;
+      if (denominator < 0) {
+        lower = Math.max(lower, ratio);
+      } else {
+        upper = Math.min(upper, ratio);
+      }
+      if (lower > upper) {
+        return false;
+      }
+    }
+    return true;
+  }
+
+  function featureIntersectsBounds(feature, bounds) {
+    const geometry = feature.geometry || {};
+    const lines = geometry.type === "LineString"
+      ? [geometry.coordinates || []]
+      : geometry.type === "MultiLineString"
+        ? geometry.coordinates || []
+        : [];
+    return lines.some((line) => {
+      if (line.length === 1) {
+        return pointInBounds(line[0], bounds);
+      }
+      return line.slice(1).some((end, index) =>
+        segmentIntersectsBounds(line[index], end, bounds)
+      );
+    });
+  }
+
   function visibleFeatures() {
     if (!state.catalogue || map.getZoom() < config.catalogueMinZoom) {
       return [];
@@ -105,8 +162,32 @@
     const viewport = map.getBounds();
     return state.catalogue.features.filter((feature) => {
       const bounds = featureBounds(feature);
-      return bounds && viewport.intersects(bounds);
+      return bounds && viewport.intersects(bounds) &&
+        featureIntersectsBounds(feature, viewport);
     });
+  }
+
+  function loadRiverGeometry(entry) {
+    const qid = entry.wikidata_id;
+    if (!state.riverGeometryByQid.has(qid)) {
+      const request = fetchJson(
+        resolveFromManifest(entry.artifacts.geojson)
+      ).catch((error) => {
+        state.riverGeometryByQid.delete(qid);
+        throw error;
+      });
+      state.riverGeometryByQid.set(qid, request);
+    }
+    return state.riverGeometryByQid.get(qid);
+  }
+
+  function prefetchVisibleRiverGeometry(features) {
+    for (const feature of features) {
+      const entry = state.manifestByQid.get(feature.properties.wikidata_id);
+      if (entry) {
+        loadRiverGeometry(entry).catch(() => {});
+      }
+    }
   }
 
   function featureName(feature) {
@@ -236,6 +317,7 @@
     const features = visibleFeatures().sort((left, right) =>
       featureName(left).localeCompare(featureName(right), "de")
     );
+    prefetchVisibleRiverGeometry(features);
     elements.riverList.replaceChildren();
 
     if (map.getZoom() < config.catalogueMinZoom) {
@@ -495,7 +577,7 @@
 
     try {
       const [geometry, river, svgText] = await Promise.all([
-        fetchJson(resolveFromManifest(entry.artifacts.geojson)),
+        loadRiverGeometry(entry),
         fetchJson(resolveFromManifest(entry.artifacts.river_json)),
         fetchText(resolveFromManifest(entry.artifacts.embedded_svg))
       ]);

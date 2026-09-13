@@ -90,6 +90,13 @@ JavaScript, and a vendored copy of Leaflet. The generated output directory is
 directly deployable on a normal web server. It requires neither server-side code
 nor a package manager or build step. See [`WEB.md`](WEB.md).
 
+The spatial Catalogue remains the lightweight index loaded once at start-up.
+From zoom level 14, the browser lists only rivers whose actual line geometry
+intersects the viewport and prefetches their detailed River GeoJSON. Resolved
+and in-flight requests remain in a session-wide cache when the map moves; failed
+requests are removed so a later selection can retry them. River JSON and SVG
+are still loaded only after selection. This requires no relational database.
+
 ## Datenquellen
 
 Die Analyse arbeitet nur gegen `OsmDataset`. Dieses Modell wird durch Overpass,
