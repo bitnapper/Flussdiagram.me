@@ -9,6 +9,10 @@
     "short_name",
     "loc_name"
   ];
+  const lengthUnitsInKilometres = {
+    Q11573: 0.001,
+    Q828224: 1
+  };
 
   function preferredLanguages(browserLanguages, documentLanguage) {
     const result = [];
@@ -133,17 +137,116 @@
     return `https://${host}/wiki/${encodeURIComponent(sitelink.title.replace(/ /g, "_"))}`;
   }
 
+  function bestStatements(entity, property) {
+    const statements = (entity.claims?.[property] || []).filter((statement) =>
+      statement.rank !== "deprecated" &&
+      statement.mainsnak?.snaktype !== "novalue" &&
+      statement.mainsnak?.snaktype !== "somevalue" &&
+      statement.mainsnak?.datavalue
+    );
+    const preferred = statements.filter((statement) => statement.rank === "preferred");
+    return preferred.length ? preferred : statements;
+  }
+
+  function entityId(value) {
+    if (typeof value === "string") {
+      const match = value.match(/(?:^|\/)(Q[1-9]\d*)$/);
+      return match ? match[1] : null;
+    }
+    const id = value?.id;
+    return /^Q[1-9]\d*$/.test(id || "") ? id : null;
+  }
+
   function stringClaim(entity, property) {
-    for (const statement of entity.claims?.[property] || []) {
-      if (statement.rank === "deprecated") {
-        continue;
-      }
-      const value = statement.mainsnak?.datavalue?.value;
+    for (const statement of bestStatements(entity, property)) {
+      const value = statement.mainsnak.datavalue.value;
       if (typeof value === "string" && value) {
         return value;
       }
     }
     return null;
+  }
+
+  function itemClaims(entity, property) {
+    return bestStatements(entity, property).flatMap((statement) => {
+      const qid = entityId(statement.mainsnak.datavalue.value);
+      return qid ? [qid] : [];
+    });
+  }
+
+  function quantityClaims(entity, property) {
+    return bestStatements(entity, property).flatMap((statement) => {
+      const value = statement.mainsnak.datavalue.value;
+      const amount = Number(value?.amount);
+      if (!Number.isFinite(amount)) {
+        return [];
+      }
+      const unitQid = entityId(value.unit);
+      const factor = lengthUnitsInKilometres[unitQid];
+      return [{
+        amount,
+        unitQid,
+        kilometres: factor === undefined ? null : amount * factor
+      }];
+    });
+  }
+
+  function compareLength(osmKilometres, wikidataLengths) {
+    if (!wikidataLengths?.length) {
+      return { status: "missing", differencePercent: null };
+    }
+    if (!Number.isFinite(osmKilometres) || osmKilometres <= 0) {
+      return { status: "unverified", differencePercent: null };
+    }
+    const comparable = wikidataLengths.filter((entry) =>
+      Number.isFinite(entry.kilometres) && entry.kilometres >= 0
+    );
+    if (!comparable.length) {
+      return { status: "unsupported", differencePercent: null };
+    }
+    const closest = comparable.reduce((current, entry) =>
+      Math.abs(entry.kilometres - osmKilometres) <
+        Math.abs(current.kilometres - osmKilometres)
+        ? entry
+        : current
+    );
+    const differencePercent = Math.abs(closest.kilometres - osmKilometres) /
+      osmKilometres * 100;
+    return {
+      status: differencePercent <= 5 ? "close" : "different",
+      differencePercent,
+      wikidataKilometres: closest.kilometres
+    };
+  }
+
+  function compareEntityIds(modelIds, wikidataItems) {
+    const model = new Set((modelIds || []).filter((qid) => /^Q[1-9]\d*$/.test(qid)));
+    const wikidata = new Set((wikidataItems || []).map((item) => item.qid));
+    if (!wikidata.size) {
+      return "missing";
+    }
+    if (!model.size) {
+      return "unverified";
+    }
+    const matching = Array.from(model).filter((qid) => wikidata.has(qid)).length;
+    if (!matching) {
+      return "different";
+    }
+    if (matching === model.size && matching === wikidata.size) {
+      return "exact";
+    }
+    return "partial";
+  }
+
+  function preferredLabel(entity, languages, fallback) {
+    for (const language of languages || []) {
+      const label = entity?.labels?.[language]?.value;
+      if (label) {
+        return label;
+      }
+    }
+    const anyLabel = Object.values(entity?.labels || {}).find((label) => label.value);
+    return anyLabel?.value || fallback;
   }
 
   function normaliseEntity(payload, qid, languages) {
@@ -170,7 +273,46 @@
       revision: entity.lastrevid || null,
       names: wikidataNames(entity, languages),
       wikipedia,
-      commons
+      commons,
+      facts: {
+        lengths: quantityClaims(entity, "P2043"),
+        sources: itemClaims(entity, "P885").map((sourceQid) => ({
+          qid: sourceQid,
+          label: sourceQid
+        })),
+        mouths: itemClaims(entity, "P403").map((mouthQid) => ({
+          qid: mouthQid,
+          label: mouthQid
+        }))
+      }
+    };
+  }
+
+  function relatedEntityIds(data) {
+    return Array.from(new Set([
+      ...(data.facts?.sources || []).map((item) => item.qid),
+      ...(data.facts?.mouths || []).map((item) => item.qid)
+    ])).slice(0, 50);
+  }
+
+  function applyRelatedLabels(data, payload, languages) {
+    const labels = new Map();
+    Object.entries(payload.entities || {}).forEach(([qid, entity]) => {
+      if (!Object.prototype.hasOwnProperty.call(entity, "missing")) {
+        labels.set(qid, preferredLabel(entity, languages, qid));
+      }
+    });
+    const labelItems = (items) => items.map((item) => ({
+      ...item,
+      label: labels.get(item.qid) || item.qid
+    }));
+    return {
+      ...data,
+      facts: {
+        ...data.facts,
+        sources: labelItems(data.facts.sources),
+        mouths: labelItems(data.facts.mouths)
+      }
     };
   }
 
@@ -180,6 +322,32 @@
     const fetchImpl = options.fetchImpl || root.fetch.bind(root);
     const cache = new Map();
 
+    function requestUrl(ids, props) {
+      const url = new URL(endpoint);
+      url.search = new URLSearchParams({
+        action: "wbgetentities",
+        ids: ids.join("|"),
+        props,
+        languages: languages.join("|"),
+        format: "json",
+        origin: "*"
+      });
+      return url;
+    }
+
+    function requestJson(url) {
+      return fetchImpl(url, {
+        credentials: "omit",
+        referrerPolicy: "no-referrer",
+        headers: { Accept: "application/json" }
+      }).then((response) => {
+        if (!response.ok) {
+          throw new Error(`${response.status} ${response.statusText}`);
+        }
+        return response.json();
+      });
+    }
+
     function load(qid) {
       if (!/^Q[1-9]\d*$/.test(qid)) {
         return Promise.reject(new Error(`Ungültige Wikidata-ID: ${qid}`));
@@ -187,27 +355,23 @@
       if (cache.has(qid)) {
         return cache.get(qid);
       }
-      const url = new URL(endpoint);
-      url.search = new URLSearchParams({
-        action: "wbgetentities",
-        ids: qid,
-        props: "labels|aliases|claims|info|sitelinks/urls",
-        languages: languages.join("|"),
-        format: "json",
-        origin: "*"
-      });
-      const request = fetchImpl(url, {
-        credentials: "omit",
-        referrerPolicy: "no-referrer",
-        headers: { Accept: "application/json" }
-      })
-        .then((response) => {
-          if (!response.ok) {
-            throw new Error(`${response.status} ${response.statusText}`);
-          }
-          return response.json();
-        })
+      const request = requestJson(requestUrl(
+        [qid],
+        "labels|aliases|claims|info|sitelinks/urls"
+      ))
         .then((payload) => normaliseEntity(payload, qid, languages))
+        .then(async (data) => {
+          const relatedIds = relatedEntityIds(data);
+          if (!relatedIds.length) {
+            return data;
+          }
+          try {
+            const payload = await requestJson(requestUrl(relatedIds, "labels|info"));
+            return applyRelatedLabels(data, payload, languages);
+          } catch (error) {
+            return data;
+          }
+        })
         .catch((error) => {
           if (cache.get(qid) === request) {
             cache.delete(qid);
@@ -222,6 +386,8 @@
   }
 
   root.RIVERFAHRPLAN_METADATA = {
+    compareEntityIds,
+    compareLength,
     compareNames,
     createClient,
     normaliseEntity,

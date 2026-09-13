@@ -115,3 +115,107 @@ def test_metadata_client_caches_inflight_requests_and_allows_retry():
         "revision": 42,
         "label": "Testfluss",
     }
+
+
+@pytest.mark.skipif(NODE is None, reason="Node.js is not available")
+def test_metadata_client_normalises_length_source_and_mouth():
+    module = json.dumps(str(METADATA_JS))
+    result = _run_node(
+        f"""
+        require({module});
+        const api = globalThis.RIVERFAHRPLAN_METADATA;
+        let calls = 0;
+        const fetchImpl = async (url) => {{
+          calls += 1;
+          const ids = url.searchParams.get("ids");
+          if (ids === "Q1") {{
+            return {{
+              ok: true,
+              json: async () => ({{
+                entities: {{
+                  Q1: {{
+                    lastrevid: 43,
+                    labels: {{ de: {{ value: "Testfluss" }} }},
+                    aliases: {{}},
+                    claims: {{
+                      P2043: [{{
+                        rank: "normal",
+                        mainsnak: {{
+                          snaktype: "value",
+                          datavalue: {{ value: {{
+                            amount: "+102.5",
+                            unit: "http://www.wikidata.org/entity/Q828224"
+                          }} }}
+                        }}
+                      }}],
+                      P885: [{{
+                        rank: "preferred",
+                        mainsnak: {{
+                          snaktype: "value",
+                          datavalue: {{ value: {{ id: "Q2" }} }}
+                        }}
+                      }}],
+                      P403: [{{
+                        rank: "normal",
+                        mainsnak: {{
+                          snaktype: "value",
+                          datavalue: {{ value: {{ id: "Q3" }} }}
+                        }}
+                      }}]
+                    }},
+                    sitelinks: {{}}
+                  }}
+                }}
+              }})
+            }};
+          }}
+          return {{
+            ok: true,
+            json: async () => ({{
+              entities: {{
+                Q2: {{ labels: {{ de: {{ value: "Testquelle" }} }} }},
+                Q3: {{ labels: {{ de: {{ value: "Testsee" }} }} }}
+              }}
+            }})
+          }};
+        }};
+        const client = api.createClient({{
+          endpoint: "https://www.wikidata.org/w/api.php",
+          languages: ["de", "en"],
+          fetchImpl
+        }});
+        (async () => {{
+          const data = await client.load("Q1");
+          console.log(JSON.stringify({{
+            calls,
+            lengths: data.facts.lengths,
+            sources: data.facts.sources,
+            mouths: data.facts.mouths,
+            close: api.compareLength(100, data.facts.lengths),
+            different: api.compareLength(80, data.facts.lengths).status,
+            sourceMatch: api.compareEntityIds(["Q2"], data.facts.sources),
+            mouthMismatch: api.compareEntityIds(["Q4"], data.facts.mouths)
+          }}));
+        }})().catch((error) => {{
+          console.error(error);
+          process.exit(1);
+        }});
+        """
+    )
+
+    assert result == {
+        "calls": 2,
+        "lengths": [
+            {"amount": 102.5, "unitQid": "Q828224", "kilometres": 102.5}
+        ],
+        "sources": [{"qid": "Q2", "label": "Testquelle"}],
+        "mouths": [{"qid": "Q3", "label": "Testsee"}],
+        "close": {
+            "status": "close",
+            "differencePercent": 2.5,
+            "wikidataKilometres": 102.5,
+        },
+        "different": "different",
+        "sourceMatch": "exact",
+        "mouthMismatch": "different",
+    }
