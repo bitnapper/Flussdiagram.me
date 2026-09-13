@@ -140,7 +140,9 @@ def test_static_web_app_uses_local_oss_assets_and_generated_indexes():
     assert 'stringClaims(entity, "P18")' in metadata
     assert 'stringClaims(entity, "P3866")' in metadata
     assert "renderFactComparison(river, data.facts)" in app
-    assert "renderWikidataImage(river, data.facts)" in app
+    assert "loadWikidataImage(river, data.facts, requestId)" in app
+    assert "renderWikidataImage(river, imageData)" in app
+    assert "createCommonsClient" in metadata
     assert 'id="river-image"' in html
     assert 'id="river-identifiers"' in html
     assert "elements.riverImage.replaceChildren" in app
