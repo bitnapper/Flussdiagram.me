@@ -64,6 +64,11 @@ contrasting non-interactive overlay.
 The current river is reflected as `#river=<QID>` in the URL, providing browser
 back/forward navigation and linkable selections without a router.
 
+If Wikidata provides a `P18` image, its Commons preview appears directly below
+the diagram while its source remains visible in the caption. Wikidata ID, OSM
+relation ID, and the optional LAWA waterbody identifier from `P3866` share one
+visually grouped identity block above the remaining river metadata.
+
 ## Configuration
 
 All deployment-specific values live in `config.js`:

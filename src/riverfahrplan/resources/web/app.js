@@ -24,6 +24,8 @@
     overviewButton: document.getElementById("overview-button"),
     riverName: document.getElementById("river-name"),
     diagram: document.getElementById("diagram"),
+    riverImage: document.getElementById("river-image"),
+    riverIdentifiers: document.getElementById("river-identifiers"),
     riverMetadata: document.getElementById("river-metadata"),
     wikidataMetadata: document.getElementById("wikidata-metadata"),
     objectSection: document.getElementById("object-section"),
@@ -485,17 +487,22 @@
   }
 
   function renderRiverMetadata(entry, river) {
+    elements.riverIdentifiers.replaceChildren();
     elements.riverMetadata.replaceChildren();
     addMetadataRow(
-      elements.riverMetadata,
+      elements.riverIdentifiers,
       "Wikidata-ID",
       wikidataLink(river.wikidata_id)
     );
+    if (entry.osm_relation_ids && entry.osm_relation_ids.length) {
+      addMetadataRow(
+        elements.riverIdentifiers,
+        "OSM-Relation",
+        osmRelationLinks(entry.osm_relation_ids)
+      );
+    }
     addMetadataRow(elements.riverMetadata, "Länge des Hauptlaufs", `${river.main_length_km.toFixed(2)} km`);
     addMetadataRow(elements.riverMetadata, "Quelltyp", river.source_kind);
-    if (entry.osm_relation_ids && entry.osm_relation_ids.length) {
-      addMetadataRow(elements.riverMetadata, "OSM-Relation", osmRelationLinks(entry.osm_relation_ids));
-    }
     const names = osmNamesList(osmMetadataObjects(river, "main"));
     if (names) {
       addMetadataRow(elements.riverMetadata, "Namen in OSM", names);
@@ -750,18 +757,15 @@
   function renderWikidataIdentifiers(facts) {
     const identifiers = facts?.waterbodyIds || [];
     if (!identifiers.length) {
-      return null;
+      return;
     }
-    const list = document.createElement("dl");
-    list.className = "metadata-list wikidata-identifiers";
     addMetadataRow(
-      list,
+      elements.riverIdentifiers,
       "LAWA-Gewässerkennzahl",
       metadataValueList(identifiers, (identifier) =>
         document.createTextNode(identifier)
       )
     );
-    return list;
   }
 
   function commonsFileUrl(filename) {
@@ -808,21 +812,15 @@
     note.className = "metadata-note";
     note.textContent = "Wikidata-Daten wurden beim Öffnen dieser Ansicht live geladen.";
     const osmEntries = osmNameTags(osmMetadataObjects(river, "main"));
-    const content = [
+    renderWikidataIdentifiers(data.facts);
+    const image = renderWikidataImage(river, data.facts);
+    elements.riverImage.replaceChildren(...(image ? [image] : []));
+    elements.wikidataMetadata.append(
       note,
       renderMetadataLinks(data),
       renderFactComparison(river, data.facts),
       renderNameComparison(osmEntries, data.names)
-    ];
-    const identifiers = renderWikidataIdentifiers(data.facts);
-    if (identifiers) {
-      content.splice(3, 0, identifiers);
-    }
-    const image = renderWikidataImage(river, data.facts);
-    if (image) {
-      content.push(image);
-    }
-    elements.wikidataMetadata.append(...content);
+    );
   }
 
   function renderWikidataError(river, requestId) {
@@ -839,6 +837,7 @@
   }
 
   async function loadWikidataMetadata(river, requestId) {
+    elements.riverImage.replaceChildren();
     const loading = document.createElement("p");
     loading.className = "metadata-note";
     loading.textContent = "Wikidata-Daten werden geladen …";
