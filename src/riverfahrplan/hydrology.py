@@ -20,7 +20,8 @@ from .passages import (
     project_way_events,
     snap_dams_to_passage_boundaries,
 )
-from .sources import find_source_formation
+from .sources import find_source_formation, find_source_waterbody
+from .water_features import water_kind
 
 
 EVENT_TAGS = {
@@ -152,18 +153,6 @@ def _branch_side(dataset, path, junction, node_ids, main_nodes):
     return "left" if cross > 0 else "right"
 
 
-def _receiver_kind(tags):
-    if tags.get("natural") == "coastline":
-        return "sea"
-    if tags.get("natural") == "water":
-        return tags.get("water") or "water"
-    if tags.get("water"):
-        return tags.get("water")
-    if tags.get("waterway"):
-        return tags.get("waterway")
-    return None
-
-
 def _receiver_bank(dataset, mouth, target_upstream, way):
     """Return the target river's orographic bank on a linear receiving waterway.
 
@@ -213,7 +202,7 @@ def _find_mouth_receiver(dataset, result, path):
             continue
         relation = _waterway_relation_for_ways(dataset, {way.osm_id})
         relation_tags = relation.tags if relation else {}
-        kind = _receiver_kind(way.tags) or _receiver_kind(relation_tags)
+        kind = water_kind(way.tags) or water_kind(relation_tags)
         if not kind:
             continue
         index = way.node_ids.index(mouth)
@@ -268,99 +257,11 @@ def _find_mouth_receiver(dataset, result, path):
                 object_type="relation",
                 osm_id=relation.osm_id,
                 name=tags.get("name"),
-                kind=_receiver_kind(tags),
+                kind=water_kind(tags),
                 bank=None,
                 wikidata_id=tags.get("wikidata"),
             )
     return None
-
-
-def _find_source_waterbody(dataset, result, path):
-    """Find a mapped water area directly touching the main stem's source.
-
-    Only actual water areas are considered. Linear waterways, dams and other
-    objects that merely share the source node must not replace the source with
-    a guessed upstream waterway. If a water multipolygon touches the source,
-    its relation is used instead of a separately tagged member Way.
-    """
-    source = path[-1]
-    candidates = []
-    relation_member_way_ids = set()
-
-    def is_source_waterbody(tags):
-        is_water_area = tags.get("natural") == "water" or bool(tags.get("water"))
-        is_river_area = (
-            tags.get("water") == "river" or tags.get("waterway") == "riverbank"
-        )
-        return is_water_area and not is_river_area
-
-    for relation in dataset.relations.values():
-        tags = relation.tags
-        if tags.get("type") != "multipolygon" or not is_source_waterbody(tags):
-            continue
-        member_way_ids = {
-            int(member["ref"])
-            for member in relation.members
-            if member.get("type") == "way" and member.get("ref") is not None
-        }
-        if not any(
-            way_id in dataset.ways and source in dataset.ways[way_id].node_ids
-            for way_id in member_way_ids
-        ):
-            continue
-        relation_member_way_ids.update(member_way_ids)
-        candidates.append(
-            (
-                tags,
-                MouthReceiver(
-                    object_type="relation",
-                    osm_id=relation.osm_id,
-                    name=tags.get("name"),
-                    kind=_receiver_kind(tags),
-                    bank=None,
-                    wikidata_id=tags.get("wikidata"),
-                ),
-            )
-        )
-
-    for way in dataset.ways.values():
-        if (
-            way.osm_id in result.main_way_ids
-            or way.osm_id in relation_member_way_ids
-            or source not in way.node_ids
-            or len(way.node_ids) < 4
-            or way.node_ids[0] != way.node_ids[-1]
-        ):
-            continue
-        tags = way.tags
-        if not is_source_waterbody(tags):
-            continue
-        candidates.append(
-            (
-                tags,
-                MouthReceiver(
-                    object_type="way",
-                    osm_id=way.osm_id,
-                    name=tags.get("name"),
-                    kind=_receiver_kind(tags),
-                    bank=None,
-                    wikidata_id=tags.get("wikidata"),
-                ),
-            )
-        )
-
-    candidates.sort(
-        key=lambda item: (
-            0 if item[1].name else 1,
-            0 if item[0].get("wikidata") else 1,
-            0 if item[1].object_type == "relation" else 1,
-            item[1].osm_id,
-        )
-    )
-    return (
-        candidates[0][1] if candidates else None,
-        [candidate for _tags, candidate in candidates],
-    )
 
 
 def _non_main_waterway_graph(dataset, result):
@@ -688,7 +589,7 @@ def build_river_model(dataset, result, wikidata_id):
             add(node, *event)
 
     mouth_receiver = _find_mouth_receiver(dataset, result, path)
-    source_waterbody, source_waterbody_candidates = _find_source_waterbody(
+    source_waterbody, source_waterbody_candidates = find_source_waterbody(
         dataset,
         result,
         path,

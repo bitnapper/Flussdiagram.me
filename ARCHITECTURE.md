@@ -144,6 +144,9 @@ following concrete pressure points:
   classified first-order branches and returns source branches, consumed branch
   identities, curation candidates and an explicit rejection reason without
   changing main-stem selection.
+- source-waterbody detection now also lives in `sources.py`. The shared,
+  tag-only `water_kind()` classifier lives in `water_features.py`; both source
+  and mouth recognition use it without sharing their selection logic.
 - the former 2,678-line `tests/test_project.py` has been split without changing
   its test bodies. CLI/pipeline, graph/hydrology, SVG, GeoJSON/manifest/web and
   regional QA now have separate modules; shared fixture JSON remains under
@@ -174,9 +177,9 @@ unchanged output tests, are:
 1. Continue the established SVG seam only when a concrete renderer change
    benefits from another small layer serializer; do not reorganise markup for
    its own sake.
-2. Continue separating source-waterbody and directed-side-network logic behind
-   internal hydrology interfaces, one domain at a time. Passage and
-   named-headwater formation logic are already separated.
+2. Continue separating directed-side-network logic behind an internal
+   hydrology interface. Passage, named-headwater formation and source-waterbody
+   detection are already separated.
 3. Add strict River-GeoJSON schema-2 validation and support nested relation
    geometry through a shared, narrowly scoped traversal helper.
 4. Remove the two dead browser state paths and only split `resources/web/app.js` when a
