@@ -121,7 +121,17 @@ def test_static_web_app_uses_local_oss_assets_and_generated_indexes():
     assert 'credentials: "omit"' in metadata
     assert 'referrerPolicy: "no-referrer"' in metadata
     assert "compareNames" in metadata
+    assert "compareLength" in metadata
+    assert "compareEntityIds" in metadata
     assert "preferredLanguages" in metadata
+    assert 'quantityClaims(entity, "P2043")' in metadata
+    assert 'itemClaims(entity, "P885")' in metadata
+    assert 'itemClaims(entity, "P403")' in metadata
+    assert "renderFactComparison(river, data.facts)" in app
+    assert 'caption.textContent = "Faktenabgleich"' in app
+    assert '"Länge"' in app
+    assert '["Quelle", modelSourceFacts(river)' in app
+    assert '["Mündung", modelMouthFacts(river)' in app
     assert "--side-panel-max-width: 52rem" in css
     assert "clamp(var(--side-panel-min-width), 50%, var(--side-panel-max-width))" in css
     assert "--diagram-fallback-width: 800px" in css

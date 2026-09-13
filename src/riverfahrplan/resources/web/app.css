@@ -460,6 +460,26 @@ h2 {
   background: #fff0c7;
 }
 
+.fact-comparison {
+  margin-bottom: 1.25rem;
+}
+
+.comparison-status-close,
+.comparison-status-exact {
+  background: #dceedd;
+}
+
+.comparison-status-partial,
+.comparison-status-different {
+  background: #fff0c7;
+}
+
+.comparison-status-missing,
+.comparison-status-unverified,
+.comparison-status-unsupported {
+  color: var(--muted);
+}
+
 .raw-data {
   margin-top: 1rem;
 }

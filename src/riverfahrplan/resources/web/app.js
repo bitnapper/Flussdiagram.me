@@ -417,12 +417,12 @@
     return fragment;
   }
 
-  function wikidataLink(qid) {
+  function wikidataLink(qid, label = qid) {
     const link = document.createElement("a");
     link.href = `https://www.wikidata.org/wiki/${encodeURIComponent(qid)}`;
     link.target = "_blank";
     link.rel = "noreferrer";
-    link.textContent = qid;
+    link.textContent = label;
     return link;
   }
 
@@ -603,6 +603,150 @@
     return table;
   }
 
+  function formatNumber(value, maximumFractionDigits = 2) {
+    return new Intl.NumberFormat("de-DE", {
+      maximumFractionDigits
+    }).format(value);
+  }
+
+  function metadataValueList(items, formatter) {
+    if (!items.length) {
+      return document.createTextNode("—");
+    }
+    const list = document.createElement("ul");
+    list.className = "comparison-values";
+    items.forEach((item) => {
+      const row = document.createElement("li");
+      row.append(formatter(item));
+      list.append(row);
+    });
+    return list;
+  }
+
+  function linkedFact(item) {
+    if (!item.qid) {
+      return document.createTextNode(item.label);
+    }
+    const label = item.label === item.qid
+      ? item.qid
+      : `${item.label} (${item.qid})`;
+    return wikidataLink(item.qid, label);
+  }
+
+  function modelSourceFacts(river) {
+    if (river.source_waterbody) {
+      return [{
+        label: river.source_waterbody.name || "Quellgewässer",
+        qid: river.source_waterbody.wikidata_id || null
+      }];
+    }
+    if (river.source_branches?.length) {
+      return river.source_branches.map((branch) => ({
+        label: branch.name || "Quellfluss",
+        qid: branch.wikidata_id || null
+      }));
+    }
+    return [{ label: "Quellpunkt", qid: null }];
+  }
+
+  function modelMouthFacts(river) {
+    if (!river.mouth_receiver) {
+      return [{ label: "Mündungspunkt", qid: null }];
+    }
+    return [{
+      label: river.mouth_receiver.name || "Mündungsgewässer",
+      qid: river.mouth_receiver.wikidata_id || null
+    }];
+  }
+
+  function factStatus(status, label) {
+    const badge = document.createElement("span");
+    badge.className = `comparison-status comparison-status-${status}`;
+    badge.textContent = label;
+    return badge;
+  }
+
+  function addFactRow(body, label, modelValue, wikidataValue, result) {
+    const row = document.createElement("tr");
+    const heading = document.createElement("th");
+    heading.scope = "row";
+    heading.textContent = label;
+    const model = document.createElement("td");
+    const wikidata = document.createElement("td");
+    const comparison = document.createElement("td");
+    model.append(modelValue);
+    wikidata.append(wikidataValue);
+    comparison.append(result);
+    row.append(heading, model, wikidata, comparison);
+    body.append(row);
+  }
+
+  function renderFactComparison(river, facts) {
+    const table = document.createElement("table");
+    table.className = "name-comparison fact-comparison";
+    const caption = document.createElement("caption");
+    caption.textContent = "Faktenabgleich";
+    const head = document.createElement("thead");
+    const headingRow = document.createElement("tr");
+    ["Merkmal", "OSM-Modell", "Wikidata", "Ergebnis"].forEach((label) => {
+      const heading = document.createElement("th");
+      heading.scope = "col";
+      heading.textContent = label;
+      headingRow.append(heading);
+    });
+    head.append(headingRow);
+    const body = document.createElement("tbody");
+
+    const lengths = facts?.lengths || [];
+    const lengthComparison = metadataApi.compareLength(river.main_length_km, lengths);
+    const lengthLabels = {
+      missing: "fehlt in Wikidata",
+      unverified: "nicht vergleichbar",
+      unsupported: "Einheit nicht vergleichbar"
+    };
+    const lengthResult = lengthComparison.differencePercent === null
+      ? lengthLabels[lengthComparison.status]
+      : `${formatNumber(lengthComparison.differencePercent, 1)} % Unterschied`;
+    addFactRow(
+      body,
+      "Länge",
+      document.createTextNode(`${formatNumber(river.main_length_km)} km`),
+      metadataValueList(lengths, (entry) => document.createTextNode(
+        entry.kilometres === null
+          ? `${formatNumber(entry.amount)} ${entry.unitQid || "unbekannte Einheit"}`
+          : `${formatNumber(entry.kilometres)} km`
+      )),
+      factStatus(lengthComparison.status, lengthResult)
+    );
+
+    const entityLabels = {
+      exact: "stimmt überein",
+      partial: "teilweise übereinstimmend",
+      different: "abweichend",
+      missing: "fehlt in Wikidata",
+      unverified: "kein Wikidata-Bezug im OSM-Modell"
+    };
+    [
+      ["Quelle", modelSourceFacts(river), facts?.sources || []],
+      ["Mündung", modelMouthFacts(river), facts?.mouths || []]
+    ].forEach(([label, modelItems, wikidataItems]) => {
+      const status = metadataApi.compareEntityIds(
+        modelItems.map((item) => item.qid),
+        wikidataItems
+      );
+      addFactRow(
+        body,
+        label,
+        metadataValueList(modelItems, linkedFact),
+        metadataValueList(wikidataItems, linkedFact),
+        factStatus(status, entityLabels[status])
+      );
+    });
+
+    table.append(caption, head, body);
+    return table;
+  }
+
   function renderWikidataResult(river, data) {
     elements.wikidataMetadata.replaceChildren();
     const note = document.createElement("p");
@@ -612,6 +756,7 @@
     elements.wikidataMetadata.append(
       note,
       renderMetadataLinks(data),
+      renderFactComparison(river, data.facts),
       renderNameComparison(osmEntries, data.names)
     );
   }

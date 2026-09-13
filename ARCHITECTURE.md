@@ -110,6 +110,11 @@ The buildless client caches in-flight and resolved requests by Wikidata ID for
 the current session. A failed request is removed from the cache and remains a
 non-fatal metadata state, so the static map, diagram and OSM data continue to
 work independently. Requests omit credentials and referrer information.
+Length, source and mouth claims are normalised from `P2043`, `P885` and `P403`.
+Related source and mouth labels use one bounded follow-up request and fall back
+to linked QIDs if that request fails. Length comparison supports metre and
+kilometre values, exposes a documented five-percent display threshold and never
+feeds its result back into hydrological classification or geometry.
 
 The spatial Catalogue remains the lightweight index loaded once at start-up.
 From zoom level 14, the browser lists only rivers whose actual line geometry
