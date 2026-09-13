@@ -42,7 +42,8 @@ def test_metadata_helpers_compare_names_conservatively():
         console.log(JSON.stringify({{
           languages,
           osmValues: osm.map((entry) => entry.value),
-          statuses: api.compareNames(osm, wikidata).map((group) => group.status)
+          statuses: api.compareNames(osm, wikidata).map((group) => group.status),
+          differences: api.differingNames(osm, wikidata)
         }}));
         """
     )
@@ -51,6 +52,10 @@ def test_metadata_helpers_compare_names_conservatively():
         "languages": ["de-de", "de", "pl", "en"],
         "osmValues": ["Zillier-Bach", "Altfluss", "Alter Fluss"],
         "statuses": ["variant", "osm_only", "osm_only", "wikidata_only"],
+        "differences": {
+            "osm": ["Zillier-Bach", "Altfluss", "Alter Fluss"],
+            "wikidata": ["Zillierbach", "Neufluss"],
+        },
     }
 
 
