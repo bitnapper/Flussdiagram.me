@@ -111,6 +111,9 @@ the current session. A failed request is removed from the cache and remains a
 non-fatal metadata state, so the static map, diagram and OSM data continue to
 work independently. Requests omit credentials and referrer information.
 Length, source and mouth claims are normalised from `P2043`, `P885` and `P403`.
+Direct tributary and traversed-waterbody counts compare rendered tributaries
+and water areas with the selected item's direct `P974` and `P469` statements;
+rapids, side streams and distributaries are deliberately outside that count.
 Related source and mouth labels use one bounded follow-up request and fall back
 to linked QIDs if that request fails. Length comparison supports metre and
 kilometre values, exposes a documented five-percent display threshold and never
