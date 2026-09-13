@@ -9,6 +9,9 @@ from riverfahrplan.resources import default_web_dir
 
 
 METADATA_JS = default_web_dir() / "metadata.js"
+APP_JS = default_web_dir() / "app.js"
+CONFIG_JS = default_web_dir() / "config.js"
+PRIVACY_HTML = default_web_dir() / "datenschutz.html"
 NODE = shutil.which("node")
 
 
@@ -336,3 +339,20 @@ def test_commons_client_loads_attribution_and_caches_requests():
             "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0/",
         },
     }
+
+
+def test_commons_attribution_is_rendered_safely_and_documented():
+    app = APP_JS.read_text(encoding="utf-8")
+    config = CONFIG_JS.read_text(encoding="utf-8")
+    privacy = PRIVACY_HTML.read_text(encoding="utf-8")
+
+    assert 'commonsApiUrl: "https://commons.wikimedia.org/w/api.php"' in config
+    assert "metadataApi.createCommonsClient" in app
+    assert "appendSafeAttribution" in app
+    assert 'url.protocol === "https:"' in app
+    assert '["SCRIPT", "STYLE"].includes(node.tagName)' in app
+    assert '"Foto: "' in app
+    assert "imageData.licenseName" in app
+    assert 'image.referrerPolicy = "no-referrer"' in app
+    assert "https://commons.wikimedia.org/w/api.php" in privacy
+    assert "Angaben zu Urheber und Lizenz" in privacy
