@@ -337,6 +337,25 @@ def test_process_outputs(tmp_path):
     data = json.loads(json_output.read_text())
     assert data["wikidata_id"] == "QTEST"
     assert data["mouth_receiver"]["name"] == "Testarm"
+    metadata = {
+        (record["object_type"], record["osm_id"]): record
+        for record in data["metadata"]["osm_objects"]
+    }
+    assert metadata[("relation", 900)] == {
+        "object_type": "relation",
+        "osm_id": 900,
+        "roles": ["main"],
+        "tags": {
+            "type": "waterway",
+            "waterway": "river",
+            "wikidata": "QTEST",
+            "name": "Testfluss",
+        },
+    }
+    assert metadata[("way", 100)]["roles"] == ["main"]
+    assert metadata[("way", 200)]["roles"] == ["branch"]
+    assert metadata[("node", 2)]["roles"] == ["event"]
+    assert metadata[("way", 300)]["roles"] == ["mouth_receiver"]
 
     svg = svg_output.read_text()
     assert '<svg id="riverfahrplan"' in svg

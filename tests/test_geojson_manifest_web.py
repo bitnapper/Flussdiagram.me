@@ -91,6 +91,10 @@ def test_static_web_app_uses_local_oss_assets_and_generated_indexes():
     assert 'aria-label="Diagramm schließen"' in html
     assert "https://www.wikidata.org/wiki/" in app
     assert "wikidataLink(river.wikidata_id)" in app
+    assert "river.metadata?.osm_objects" in app
+    assert '"Namen in OSM"' in app
+    assert "osmRecordsForObject(river, record)" in app
+    assert ".metadata-values" in css
     assert "--side-panel-max-width: 52rem" in css
     assert "clamp(var(--side-panel-min-width), 50%, var(--side-panel-max-width))" in css
     assert "--diagram-fallback-width: 800px" in css

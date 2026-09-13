@@ -414,6 +414,67 @@
     return link;
   }
 
+  function osmObjectLink(record) {
+    const link = document.createElement("a");
+    link.href = `https://www.openstreetmap.org/${record.object_type}/${record.osm_id}`;
+    link.target = "_blank";
+    link.rel = "noreferrer";
+    link.textContent = `${record.object_type} ${record.osm_id}`;
+    return link;
+  }
+
+  function osmMetadataObjects(river, role) {
+    const records = river.metadata?.osm_objects;
+    if (!Array.isArray(records)) {
+      return [];
+    }
+    return role
+      ? records.filter((record) => record.roles?.includes(role))
+      : records;
+  }
+
+  function osmNameTags(records) {
+    const keys = ["name", "official_name", "alt_name", "old_name", "short_name", "loc_name"];
+    return records.flatMap((record) => Object.entries(record.tags || {})
+      .filter(([key, value]) => value && (keys.includes(key) || key.startsWith("name:")))
+      .map(([key, value]) => ({ key, value, record })));
+  }
+
+  function osmNamesList(records) {
+    const names = osmNameTags(records);
+    if (!names.length) {
+      return null;
+    }
+    const list = document.createElement("ul");
+    list.className = "metadata-values";
+    names.forEach(({ key, value, record }) => {
+      const item = document.createElement("li");
+      const tag = document.createElement("code");
+      tag.textContent = `${key}=`;
+      item.append(tag, String(value), " · ", osmObjectLink(record));
+      list.append(item);
+    });
+    return list;
+  }
+
+  function osmRecordsForObject(river, record) {
+    const identities = new Set();
+    const add = (type, id) => {
+      if (type && id !== undefined && id !== null) {
+        identities.add(`${type}/${id}`);
+      }
+    };
+    add(record.object_type, record.osm_id);
+    add("node", record.node_id);
+    add("way", record.way_id);
+    (record.way_ids || []).forEach((id) => add("way", id));
+    add("relation", record.relation_id);
+    add(record.boundary_object_type, record.boundary_osm_id);
+    return osmMetadataObjects(river).filter((candidate) =>
+      identities.has(`${candidate.object_type}/${candidate.osm_id}`)
+    );
+  }
+
   function renderRiverMetadata(entry, river) {
     elements.riverMetadata.replaceChildren();
     addMetadataRow(
@@ -425,6 +486,10 @@
     addMetadataRow(elements.riverMetadata, "Quelltyp", river.source_kind);
     if (entry.osm_relation_ids && entry.osm_relation_ids.length) {
       addMetadataRow(elements.riverMetadata, "OSM-Relation", osmRelationLinks(entry.osm_relation_ids));
+    }
+    const names = osmNamesList(osmMetadataObjects(river, "main"));
+    if (names) {
+      addMetadataRow(elements.riverMetadata, "Namen in OSM", names);
     }
     addMetadataRow(elements.riverMetadata, "Erfasste Wegpunkte", river.events.length);
     addMetadataRow(elements.riverMetadata, "Nebengewässer", river.branches.length);
@@ -504,10 +569,27 @@
     });
   }
 
-  function showObjectMetadata(record) {
+  function showObjectMetadata(record, river) {
     elements.objectMetadata.replaceChildren();
     const summary = document.createElement("p");
     summary.textContent = record.label || record.name || record.kind || "OSM-Objekt";
+    const metadata = document.createElement("dl");
+    metadata.className = "metadata-list";
+    const osmRecords = osmRecordsForObject(river, record);
+    const names = osmNamesList(osmRecords);
+    if (names) {
+      addMetadataRow(metadata, "Namen in OSM", names);
+    }
+    if (osmRecords.length) {
+      const objects = document.createDocumentFragment();
+      osmRecords.forEach((osmRecord, index) => {
+        if (index) {
+          objects.append(", ");
+        }
+        objects.append(osmObjectLink(osmRecord));
+      });
+      addMetadataRow(metadata, "OSM-Objekte", objects);
+    }
     const details = document.createElement("details");
     details.className = "raw-data";
     const heading = document.createElement("summary");
@@ -515,7 +597,7 @@
     const pre = document.createElement("pre");
     pre.textContent = JSON.stringify(record, null, 2);
     details.append(heading, pre);
-    elements.objectMetadata.append(summary, details);
+    elements.objectMetadata.append(summary, metadata, details);
     elements.objectSection.hidden = false;
     elements.objectSection.scrollIntoView({ block: "nearest" });
   }
@@ -533,7 +615,7 @@
     }
     const record = findObject(state.selectedRiver, objectElement);
     if (record) {
-      showObjectMetadata(record);
+      showObjectMetadata(record, state.selectedRiver);
     }
   }
 
