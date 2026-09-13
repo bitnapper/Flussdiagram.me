@@ -157,14 +157,18 @@
     return /^Q[1-9]\d*$/.test(id || "") ? id : null;
   }
 
-  function stringClaim(entity, property) {
-    for (const statement of bestStatements(entity, property)) {
+  function stringClaims(entity, property) {
+    return bestStatements(entity, property).flatMap((statement) => {
       const value = statement.mainsnak.datavalue.value;
       if (typeof value === "string" && value) {
-        return value;
+        return [value];
       }
-    }
-    return null;
+      return [];
+    });
+  }
+
+  function stringClaim(entity, property) {
+    return stringClaims(entity, property)[0] || null;
   }
 
   function itemClaims(entity, property) {
@@ -283,7 +287,9 @@
         mouths: itemClaims(entity, "P403").map((mouthQid) => ({
           qid: mouthQid,
           label: mouthQid
-        }))
+        })),
+        images: stringClaims(entity, "P18").slice(0, 1),
+        waterbodyIds: stringClaims(entity, "P3866")
       }
     };
   }

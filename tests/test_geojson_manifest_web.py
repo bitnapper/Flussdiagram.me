@@ -78,6 +78,8 @@ def test_static_web_app_uses_local_oss_assets_and_generated_indexes():
     assert "privates, nicht-kommerzielles Projekt" in imprint
     assert "https://tile.openstreetmap.org/" in privacy
     assert "https://www.wikidata.org/w/api.php" in privacy
+    assert "https://commons.wikimedia.org/" in privacy
+    assert "https://upload.wikimedia.org/" in privacy
     assert "IP-Adresse" in privacy
     assert "kein externer Font-Dienst" in privacy
     assert 'aria-current="page"' in imprint
@@ -127,7 +129,13 @@ def test_static_web_app_uses_local_oss_assets_and_generated_indexes():
     assert 'quantityClaims(entity, "P2043")' in metadata
     assert 'itemClaims(entity, "P885")' in metadata
     assert 'itemClaims(entity, "P403")' in metadata
+    assert 'stringClaims(entity, "P18")' in metadata
+    assert 'stringClaims(entity, "P3866")' in metadata
     assert "renderFactComparison(river, data.facts)" in app
+    assert "renderWikidataImage(river, data.facts)" in app
+    assert 'image.referrerPolicy = "no-referrer"' in app
+    assert 'image.loading = "lazy"' in app
+    assert "LAWA-Gewässerkennzahl" in app
     assert 'caption.textContent = "Faktenabgleich"' in app
     assert '"Länge"' in app
     assert '["Quelle", modelSourceFacts(river)' in app

@@ -418,6 +418,14 @@ neutral als Abweichung markiert und verändern das Modell nicht. Quell- und
 Mündungswerte werden nur über vorhandene Wikidata-IDs verglichen, nie über
 Namensähnlichkeit.
 
+Zusätzlich zeigt die Metadatenansicht die LAWA-Gewässerkennzahl aus `P3866` und
+höchstens das erste best-rank Bild aus `P18`. Die größenbegrenzte Bildvorschau
+wird erst nach Auswahl eines Gewässers von Wikimedia Commons geladen, verwendet
+Lazy Loading und übermittelt keinen Referrer. Dateiname und Commons-Dateiseite
+bleiben als Herkunft sichtbar; ein Ladefehler entfernt nur die defekte
+Vorschau. Die Datenschutzerklärung nennt Commons und den Wikimedia-Medienserver
+als zusätzliche externe Bildziele.
+
 `RiverBranch` besitzt weiterhin `way_id` als stabile repräsentative ID für vorhandene SVG-IDs. Zusätzlich enthält es:
 
 - `way_ids`: alle Ways des tatsächlich verwendeten Pfads;

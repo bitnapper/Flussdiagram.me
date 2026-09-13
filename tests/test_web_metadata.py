@@ -161,6 +161,20 @@ def test_metadata_client_normalises_length_source_and_mouth():
                           snaktype: "value",
                           datavalue: {{ value: {{ id: "Q3" }} }}
                         }}
+                      }}],
+                      P18: [{{
+                        rank: "normal",
+                        mainsnak: {{
+                          snaktype: "value",
+                          datavalue: {{ value: "Testfluss.jpg" }}
+                        }}
+                      }}],
+                      P3866: [{{
+                        rank: "normal",
+                        mainsnak: {{
+                          snaktype: "value",
+                          datavalue: {{ value: "123456" }}
+                        }}
                       }}]
                     }},
                     sitelinks: {{}}
@@ -191,6 +205,8 @@ def test_metadata_client_normalises_length_source_and_mouth():
             lengths: data.facts.lengths,
             sources: data.facts.sources,
             mouths: data.facts.mouths,
+            images: data.facts.images,
+            waterbodyIds: data.facts.waterbodyIds,
             close: api.compareLength(100, data.facts.lengths),
             different: api.compareLength(80, data.facts.lengths).status,
             sourceMatch: api.compareEntityIds(["Q2"], data.facts.sources),
@@ -210,6 +226,8 @@ def test_metadata_client_normalises_length_source_and_mouth():
         ],
         "sources": [{"qid": "Q2", "label": "Testquelle"}],
         "mouths": [{"qid": "Q3", "label": "Testsee"}],
+        "images": ["Testfluss.jpg"],
+        "waterbodyIds": ["123456"],
         "close": {
             "status": "close",
             "differencePercent": 2.5,

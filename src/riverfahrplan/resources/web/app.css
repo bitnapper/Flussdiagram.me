@@ -464,6 +464,42 @@ h2 {
   margin-bottom: 1.25rem;
 }
 
+.wikidata-identifiers {
+  margin-bottom: 1.25rem;
+  padding: 0.75rem;
+  background: var(--surface-soft);
+  border-radius: 0.5rem;
+}
+
+.wikidata-image {
+  margin: 1.25rem 0 0;
+}
+
+.wikidata-image-link,
+.wikidata-image img {
+  display: block;
+  width: 100%;
+}
+
+.wikidata-image img {
+  max-height: 18rem;
+  object-fit: cover;
+  background: var(--surface-soft);
+  border: 1px solid var(--line);
+  border-radius: 0.5rem;
+}
+
+.wikidata-image figcaption {
+  margin-top: 0.45rem;
+  color: var(--muted);
+  font-size: 0.78rem;
+  line-height: 1.4;
+}
+
+.wikidata-image figcaption a {
+  color: var(--river);
+}
+
 .comparison-status-close,
 .comparison-status-exact {
   background: #dceedd;
