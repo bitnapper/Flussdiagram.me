@@ -747,18 +747,82 @@
     return table;
   }
 
+  function renderWikidataIdentifiers(facts) {
+    const identifiers = facts?.waterbodyIds || [];
+    if (!identifiers.length) {
+      return null;
+    }
+    const list = document.createElement("dl");
+    list.className = "metadata-list wikidata-identifiers";
+    addMetadataRow(
+      list,
+      "LAWA-Gewässerkennzahl",
+      metadataValueList(identifiers, (identifier) =>
+        document.createTextNode(identifier)
+      )
+    );
+    return list;
+  }
+
+  function commonsFileUrl(filename) {
+    return `https://commons.wikimedia.org/wiki/File:${encodeURIComponent(
+      filename.replace(/ /g, "_")
+    )}`;
+  }
+
+  function commonsThumbnailUrl(filename) {
+    return `https://commons.wikimedia.org/wiki/Special:Redirect/file/${encodeURIComponent(
+      filename.replace(/ /g, "_")
+    )}?width=720`;
+  }
+
+  function renderWikidataImage(river, facts) {
+    const filename = facts?.images?.[0];
+    if (!filename) {
+      return null;
+    }
+    const figure = document.createElement("figure");
+    figure.className = "wikidata-image";
+    const link = externalLink(commonsFileUrl(filename), filename);
+    link.className = "wikidata-image-link";
+    const image = document.createElement("img");
+    image.src = commonsThumbnailUrl(filename);
+    image.alt = `${river.name}: Bild aus Wikimedia Commons`;
+    image.loading = "lazy";
+    image.decoding = "async";
+    image.referrerPolicy = "no-referrer";
+    image.addEventListener("error", () => figure.remove(), { once: true });
+    link.replaceChildren(image);
+    const caption = document.createElement("figcaption");
+    caption.append("Bild aus Wikidata · ", externalLink(
+      commonsFileUrl(filename),
+      "Dateiseite auf Wikimedia Commons"
+    ));
+    figure.append(link, caption);
+    return figure;
+  }
+
   function renderWikidataResult(river, data) {
     elements.wikidataMetadata.replaceChildren();
     const note = document.createElement("p");
     note.className = "metadata-note";
     note.textContent = "Wikidata-Daten wurden beim Öffnen dieser Ansicht live geladen.";
     const osmEntries = osmNameTags(osmMetadataObjects(river, "main"));
-    elements.wikidataMetadata.append(
+    const content = [
       note,
       renderMetadataLinks(data),
       renderFactComparison(river, data.facts),
       renderNameComparison(osmEntries, data.names)
-    );
+    ];
+    const identifiers = renderWikidataIdentifiers(data.facts);
+    if (identifiers) {
+      content.splice(3, 0, identifiers);
+    }
+    const image = renderWikidataImage(river, data.facts);
+    if (image) {
+      content.push(image);
+    }
+    elements.wikidataMetadata.append(...content);
   }
 
   function renderWikidataError(river, requestId) {
