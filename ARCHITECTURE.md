@@ -96,6 +96,12 @@ connect it to the public model. Browser metadata is therefore traceable to its
 OSM source without a second Overpass request, while older River JSON remains a
 valid input.
 
+Wikidata metadata is loaded lazily in the browser only after a river is opened.
+The buildless client caches in-flight and resolved requests by Wikidata ID for
+the current session. A failed request is removed from the cache and remains a
+non-fatal metadata state, so the static map, diagram and OSM data continue to
+work independently. Requests omit credentials and referrer information.
+
 The spatial Catalogue remains the lightweight index loaded once at start-up.
 From zoom level 14, the browser lists only rivers whose actual line geometry
 intersects the viewport and prefetches their detailed River GeoJSON. Resolved

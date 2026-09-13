@@ -50,11 +50,14 @@ def _rewrite_json(path, data):
 def test_static_web_app_uses_local_oss_assets_and_generated_indexes():
     html = (WEB_DIR / "index.html").read_text(encoding="utf-8")
     app = (WEB_DIR / "app.js").read_text(encoding="utf-8")
+    metadata = (WEB_DIR / "metadata.js").read_text(encoding="utf-8")
     css = (WEB_DIR / "app.css").read_text(encoding="utf-8")
     config = (WEB_DIR / "config.js").read_text(encoding="utf-8")
 
     assert 'href="vendor/leaflet.css"' in html
     assert 'src="vendor/leaflet.js"' in html
+    assert 'src="metadata.js"' in html
+    assert html.index('src="metadata.js"') < html.index('src="app.js"')
     assert "cdn" not in html.lower()
     assert '<link rel="canonical" href="https://flussdiagram.me/">' in html
     assert "<title>Flussdiagram.me – World Wide Waterways</title>" in html
@@ -66,6 +69,7 @@ def test_static_web_app_uses_local_oss_assets_and_generated_indexes():
     assert "manifest.json" in config
     assert "catalogue.geojson" in config
     assert "catalogueMinZoom: 14" in config
+    assert "https://www.wikidata.org/w/api.php" in config
     assert "catalogueMinZoom: 14" in app
     assert "zoomSnap: 0.25" in config
     assert "zoomSnap: config.zoomSnap" in app
@@ -95,6 +99,12 @@ def test_static_web_app_uses_local_oss_assets_and_generated_indexes():
     assert '"Namen in OSM"' in app
     assert "osmRecordsForObject(river, record)" in app
     assert ".metadata-values" in css
+    assert "wikidataClient.load(river.wikidata_id)" in app
+    assert 'link.referrerPolicy = "no-referrer"' in app
+    assert 'credentials: "omit"' in metadata
+    assert 'referrerPolicy: "no-referrer"' in metadata
+    assert "compareNames" in metadata
+    assert "preferredLanguages" in metadata
     assert "--side-panel-max-width: 52rem" in css
     assert "clamp(var(--side-panel-min-width), 50%, var(--side-panel-max-width))" in css
     assert "--diagram-fallback-width: 800px" in css
