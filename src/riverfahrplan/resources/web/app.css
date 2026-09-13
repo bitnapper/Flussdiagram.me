@@ -374,6 +374,12 @@ h2 {
   font-size: 0.85em;
 }
 
+.river-name-summary:not(:empty) {
+  margin-top: 0.65rem;
+  padding-top: 0.65rem;
+  border-top: 1px solid var(--line);
+}
+
 .wikidata-metadata {
   margin-top: 1rem;
 }
