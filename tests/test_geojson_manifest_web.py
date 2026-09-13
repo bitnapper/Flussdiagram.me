@@ -133,6 +133,12 @@ def test_static_web_app_uses_local_oss_assets_and_generated_indexes():
     assert 'stringClaims(entity, "P3866")' in metadata
     assert "renderFactComparison(river, data.facts)" in app
     assert "renderWikidataImage(river, data.facts)" in app
+    assert 'id="river-image"' in html
+    assert 'id="river-identifiers"' in html
+    assert "elements.riverImage.replaceChildren" in app
+    assert '"Wikidata-ID"' in app
+    assert '"OSM-Relation"' in app
+    assert ".river-identifiers" in css
     assert 'image.referrerPolicy = "no-referrer"' in app
     assert 'image.loading = "lazy"' in app
     assert "LAWA-Gewässerkennzahl" in app
