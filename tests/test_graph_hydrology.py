@@ -6,7 +6,6 @@ import pytest
 from riverfahrplan.graph import build_graph, determine_main_way_ids
 from riverfahrplan.geojson import river_geojson
 from riverfahrplan.hydrology import (
-    _directed_side_stream_connections,
     build_river_model,
     classify_branch,
 )
@@ -21,6 +20,7 @@ from riverfahrplan.pipeline import (
     side_stream_relation_ids,
 )
 from riverfahrplan.qa import collect_osm_qa_findings
+from riverfahrplan.side_networks import directed_side_stream_connections
 from riverfahrplan.svg_renderer import render_svg
 
 FIXTURE = Path(__file__).parent / "fixtures" / "simple_river.json"
@@ -1065,7 +1065,7 @@ def test_multiway_relation_is_one_side_stream():
 
 
 def test_single_way_side_stream_has_directed_connections():
-    connections = _directed_side_stream_connections(
+    connections = directed_side_stream_connections(
         [30, 40, 20],
         {10, 20, 30},
         {20: 1_000, 30: 3_000},
