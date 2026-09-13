@@ -64,8 +64,12 @@ contrasting non-interactive overlay.
 The current river is reflected as `#river=<QID>` in the URL, providing browser
 back/forward navigation and linkable selections without a router.
 
-If Wikidata provides a `P18` image, its Commons preview appears directly below
-the diagram while its source remains visible in the caption. Wikidata ID, OSM
+If Wikidata provides a `P18` image, the browser asks the configured Commons API
+for its thumbnail, creator, licence, and file-description URL. The preview
+appears directly below the diagram with linked creator, licence, and Commons
+source in the caption. Commons HTML metadata is reduced to text and HTTPS links
+before it enters the document; a preview is omitted if its attribution metadata
+cannot be loaded. Wikidata ID, OSM
 relation ID, and the optional LAWA waterbody identifier from `P3866` share one
 visually grouped identity block above the remaining river metadata. The compact
 river-data block lists only names that differ between OSM and Wikidata, grouped
@@ -82,6 +86,7 @@ All deployment-specific values live in `config.js`:
 - initial map centre and zoom;
 - Leaflet zoom snapping (0.25 by default for tighter `fitBounds()` results);
 - minimum zoom for catalogue discovery and River-GeoJSON prefetch (14 by default);
+- Wikidata and Wikimedia Commons API URLs;
 - tile URL and Leaflet tile options.
 
 Visual styling lives in `app.css`. In particular, `.metadata-section`,
