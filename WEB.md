@@ -67,7 +67,12 @@ back/forward navigation and linkable selections without a router.
 If Wikidata provides a `P18` image, its Commons preview appears directly below
 the diagram while its source remains visible in the caption. Wikidata ID, OSM
 relation ID, and the optional LAWA waterbody identifier from `P3866` share one
-visually grouped identity block above the remaining river metadata.
+visually grouped identity block above the remaining river metadata. The compact
+river-data block lists only names that differ between OSM and Wikidata, grouped
+as plain summaries by source; the detailed evidence remains in the name
+comparison table. Names attached to source or mouth nodes are excluded from the
+river-name comparison. The source row instead describes a named spring,
+waterbody or wetland, or lists the headwaters forming the river at a confluence.
 
 ## Configuration
 
