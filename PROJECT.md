@@ -398,6 +398,15 @@ im Modell (`main`, `event`, `branch`, `passage`, `source_branch`,
 Daten, um Namens-Tags mit dem jeweiligen OSM-Ursprungsobjekt zu zeigen. Ältere
 River-JSON-Dateien ohne diese optionale Sammlung bleiben darstellbar.
 
+Die Webansicht lädt Wikidata-Metadaten erst beim Öffnen eines Gewässers direkt
+von der Wikibase-API. Laufende und abgeschlossene Anfragen werden pro QID für die
+Browser-Sitzung wiederverwendet; Fehler bleiben auf den Metadatenbereich
+beschränkt und können erneut versucht werden. Die Sprachreihenfolge folgt den
+Browsersprachen und enthält zusätzlich immer Deutsch und Englisch. Der
+Namensabgleich unterscheidet nur sichere Gleichheit, einfache typografische
+Varianten sowie einseitig vorhandene Namen; eine unscharfe Ähnlichkeitssuche ist
+bewusst ausgeschlossen.
+
 `RiverBranch` besitzt weiterhin `way_id` als stabile repräsentative ID für vorhandene SVG-IDs. Zusätzlich enthält es:
 
 - `way_ids`: alle Ways des tatsächlich verwendeten Pfads;
@@ -540,7 +549,7 @@ die zugehörige OSM-Wasserweg-Relation `534574` trägt dieselbe Wikidata-ID.
 
 ### Teststand des aktuellen Entwicklungszweigs
 
-- `uv run --extra dev pytest -q`: 93 Tests bestanden;
+- `uv run --extra dev pytest -q`: 95 Tests bestanden;
 - die frühere Sammeldatei `tests/test_project.py` ist ohne Änderungen an den
   Testkörpern in fünf fachliche Module für CLI/Pipeline, Graph/Hydrologie, SVG,
   GeoJSON/Manifest/Web und Regional/QA aufgeteilt;
@@ -586,6 +595,9 @@ die zugehörige OSM-Wasserweg-Relation `534574` trägt dieselbe Wikidata-ID.
   Detail-GeoJSON-Daten;
 - Metadaten-Regressionsfälle prüfen die Rollen und unveränderten Tags der im
   River-JSON referenzierten OSM-Objekte sowie deren Namensdarstellung im Browser;
+- Browser-Metadaten-Regressionsfälle prüfen Sprachfallbacks, Semikolon-getrennte
+  OSM-Namen, konservative Schreibvarianten, den Promise-Cache und Wiederholungen
+  nach fehlgeschlagenen Wikidata-Anfragen;
 - Ausgabe-/Link-Regressionsfälle prüfen die von der Wikidata-ID abgeleiteten Standarddateinamen, direkte relative Links, datenbasierte Host-Interaktion, vollständig deaktivierte Links, Embedded-SVGs ohne sichtbare Überschrift und die Weitergabe von Wikidata-IDs aus Way beziehungsweise Wasserweg-Relation in das River-Modell;
 - die zweistufige Abfrage und der daraus erzeugte Oder-Datensatz wurden bereits anhand der bereitgestellten aktuellen Query-Caches, Rohdaten und SVG-Ausgabe geprüft; ein weiterer Lauf ist kein ausstehender Abnahmepunkt.
 

@@ -8,6 +8,7 @@
     initialZoom: 9,
     zoomSnap: 0.25,
     catalogueMinZoom: 14,
+    wikidataApiUrl: "https://www.wikidata.org/w/api.php",
     tileUrl: "https://tile.openstreetmap.org/{z}/{x}/{y}.png",
     tileOptions: {}
   }, window.RIVERFAHRPLAN_CONFIG || {});
@@ -24,6 +25,7 @@
     riverName: document.getElementById("river-name"),
     diagram: document.getElementById("diagram"),
     riverMetadata: document.getElementById("river-metadata"),
+    wikidataMetadata: document.getElementById("wikidata-metadata"),
     objectSection: document.getElementById("object-section"),
     objectMetadata: document.getElementById("object-metadata")
   };
@@ -49,6 +51,16 @@
     "[data-osm-way-id]",
     "[data-osm-relation-id]"
   ].join(", ");
+
+  const metadataApi = window.RIVERFAHRPLAN_METADATA;
+  const metadataLanguages = metadataApi.preferredLanguages(
+    navigator.languages,
+    document.documentElement.lang
+  );
+  const wikidataClient = metadataApi.createClient({
+    endpoint: config.wikidataApiUrl,
+    languages: metadataLanguages
+  });
 
   const map = L.map("map", {
     zoomControl: true,
@@ -434,10 +446,7 @@
   }
 
   function osmNameTags(records) {
-    const keys = ["name", "official_name", "alt_name", "old_name", "short_name", "loc_name"];
-    return records.flatMap((record) => Object.entries(record.tags || {})
-      .filter(([key, value]) => value && (keys.includes(key) || key.startsWith("name:")))
-      .map(([key, value]) => ({ key, value, record })));
+    return metadataApi.osmNames(records);
   }
 
   function osmNamesList(records) {
@@ -493,6 +502,148 @@
     }
     addMetadataRow(elements.riverMetadata, "Erfasste Wegpunkte", river.events.length);
     addMetadataRow(elements.riverMetadata, "Nebengewässer", river.branches.length);
+  }
+
+  function externalLink(url, label) {
+    const link = document.createElement("a");
+    link.href = url;
+    link.target = "_blank";
+    link.rel = "noreferrer";
+    link.referrerPolicy = "no-referrer";
+    link.textContent = label;
+    return link;
+  }
+
+  function renderMetadataLinks(data) {
+    const links = document.createElement("nav");
+    links.className = "metadata-links";
+    links.setAttribute("aria-label", "Projekt- und Wissenslinks");
+    links.append(externalLink(
+      `https://www.wikidata.org/wiki/${encodeURIComponent(data.qid)}`,
+      "Wikidata"
+    ));
+    data.wikipedia.forEach((entry) => {
+      links.append(externalLink(entry.url, `Wikipedia (${entry.language})`));
+    });
+    if (data.commons) {
+      links.append(externalLink(data.commons, "Wikimedia Commons"));
+    }
+    return links;
+  }
+
+  function osmComparisonCell(entries) {
+    const list = document.createElement("ul");
+    list.className = "comparison-values";
+    entries.forEach((entry) => {
+      const item = document.createElement("li");
+      const tag = document.createElement("code");
+      tag.textContent = `${entry.key}=`;
+      item.append(tag, entry.value, " · ", osmObjectLink(entry.record));
+      list.append(item);
+    });
+    return list;
+  }
+
+  function wikidataComparisonCell(entries) {
+    const list = document.createElement("ul");
+    list.className = "comparison-values";
+    entries.forEach((entry) => {
+      const item = document.createElement("li");
+      const kind = entry.kind === "label" ? "Label" : "Alias";
+      item.textContent = `${entry.value} · ${kind} (${entry.language})`;
+      list.append(item);
+    });
+    return list;
+  }
+
+  function renderNameComparison(osmEntries, wikidataEntries) {
+    const statuses = {
+      exact: "identisch",
+      variant: "Schreibvariante",
+      osm_only: "nur OSM",
+      wikidata_only: "nur Wikidata"
+    };
+    const table = document.createElement("table");
+    table.className = "name-comparison";
+    const caption = document.createElement("caption");
+    caption.textContent = "Namensabgleich";
+    const head = document.createElement("thead");
+    const headingRow = document.createElement("tr");
+    ["OpenStreetMap", "Wikidata", "Ergebnis"].forEach((label) => {
+      const heading = document.createElement("th");
+      heading.scope = "col";
+      heading.textContent = label;
+      headingRow.append(heading);
+    });
+    head.append(headingRow);
+    const body = document.createElement("tbody");
+    metadataApi.compareNames(osmEntries, wikidataEntries).forEach((group) => {
+      const row = document.createElement("tr");
+      const osm = document.createElement("td");
+      const wikidata = document.createElement("td");
+      const result = document.createElement("td");
+      if (group.osm.length) {
+        osm.append(osmComparisonCell(group.osm));
+      } else {
+        osm.textContent = "—";
+      }
+      if (group.wikidata.length) {
+        wikidata.append(wikidataComparisonCell(group.wikidata));
+      } else {
+        wikidata.textContent = "—";
+      }
+      const badge = document.createElement("span");
+      badge.className = `comparison-status comparison-status-${group.status}`;
+      badge.textContent = statuses[group.status];
+      result.append(badge);
+      row.append(osm, wikidata, result);
+      body.append(row);
+    });
+    table.append(caption, head, body);
+    return table;
+  }
+
+  function renderWikidataResult(river, data) {
+    elements.wikidataMetadata.replaceChildren();
+    const note = document.createElement("p");
+    note.className = "metadata-note";
+    note.textContent = "Wikidata-Daten wurden beim Öffnen dieser Ansicht live geladen.";
+    const osmEntries = osmNameTags(osmMetadataObjects(river, "main"));
+    elements.wikidataMetadata.append(
+      note,
+      renderMetadataLinks(data),
+      renderNameComparison(osmEntries, data.names)
+    );
+  }
+
+  function renderWikidataError(river, requestId) {
+    elements.wikidataMetadata.replaceChildren();
+    const message = document.createElement("p");
+    message.className = "metadata-note metadata-error";
+    message.textContent = "Wikidata-Daten sind derzeit nicht verfügbar.";
+    const retry = document.createElement("button");
+    retry.className = "metadata-retry";
+    retry.type = "button";
+    retry.textContent = "Erneut versuchen";
+    retry.addEventListener("click", () => loadWikidataMetadata(river, requestId));
+    elements.wikidataMetadata.append(message, retry);
+  }
+
+  async function loadWikidataMetadata(river, requestId) {
+    const loading = document.createElement("p");
+    loading.className = "metadata-note";
+    loading.textContent = "Wikidata-Daten werden geladen …";
+    elements.wikidataMetadata.replaceChildren(loading);
+    try {
+      const data = await wikidataClient.load(river.wikidata_id);
+      if (requestId === state.requestId && state.selectedRiver === river) {
+        renderWikidataResult(river, data);
+      }
+    } catch (error) {
+      if (requestId === state.requestId && state.selectedRiver === river) {
+        renderWikidataError(river, requestId);
+      }
+    }
   }
 
   function sanitiseSvg(svgText) {
@@ -650,6 +801,7 @@
     elements.overviewView.hidden = true;
     elements.riverView.hidden = false;
     elements.objectSection.hidden = true;
+    elements.wikidataMetadata.replaceChildren();
     elements.riverName.textContent = entry.name;
     elements.diagram.textContent = "Diagramm wird geladen …";
     setStatus(`${entry.name} wird geladen …`);
@@ -693,6 +845,7 @@
 
       elements.diagram.replaceChildren(sanitiseSvg(svgText));
       renderRiverMetadata(entry, river);
+      loadWikidataMetadata(river, requestId);
       setStatus(`${entry.name} · ${river.main_length_km.toFixed(2)} km`);
     } catch (error) {
       if (requestId === state.requestId) {

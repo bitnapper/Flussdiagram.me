@@ -10,6 +10,7 @@
   <link rel="stylesheet" href="app.css">
   <script src="config.js"></script>
   <script src="vendor/leaflet.js" defer></script>
+  <script src="metadata.js" defer></script>
   <script src="app.js" defer></script>
 </head>
 <body>
@@ -55,6 +56,7 @@
         <section class="metadata-section" aria-labelledby="river-data-heading">
           <h2 id="river-data-heading">Gewässerdaten</h2>
           <dl id="river-metadata" class="metadata-list"></dl>
+          <div id="wikidata-metadata" class="wikidata-metadata" aria-live="polite"></div>
         </section>
 
         <section id="object-section" class="metadata-section" aria-labelledby="object-data-heading" hidden>

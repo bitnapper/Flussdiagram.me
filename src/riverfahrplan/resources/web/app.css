@@ -333,6 +333,92 @@ h2 {
   font-size: 0.85em;
 }
 
+.wikidata-metadata {
+  margin-top: 1rem;
+}
+
+.metadata-note {
+  margin: 0 0 0.75rem;
+  color: var(--muted);
+  font-size: 0.9rem;
+}
+
+.metadata-error {
+  color: #8a2f22;
+}
+
+.metadata-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.45rem;
+  margin-bottom: 1rem;
+}
+
+.metadata-links a,
+.metadata-retry {
+  padding: 0.35rem 0.55rem;
+  border: 1px solid var(--line);
+  border-radius: 0.35rem;
+  color: var(--river);
+  background: var(--surface);
+  font: inherit;
+  text-decoration: none;
+}
+
+.metadata-retry {
+  cursor: pointer;
+}
+
+.metadata-links a:hover,
+.metadata-links a:focus-visible,
+.metadata-retry:hover,
+.metadata-retry:focus-visible {
+  border-color: var(--river);
+}
+
+.name-comparison {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.88rem;
+}
+
+.name-comparison caption {
+  margin-bottom: 0.5rem;
+  color: var(--ink);
+  font-weight: 700;
+  text-align: left;
+}
+
+.name-comparison th,
+.name-comparison td {
+  padding: 0.45rem;
+  border-top: 1px solid var(--line);
+  text-align: left;
+  vertical-align: top;
+}
+
+.comparison-values {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.comparison-status {
+  display: inline-block;
+  padding: 0.15rem 0.35rem;
+  border-radius: 999px;
+  background: #e8eef1;
+  white-space: nowrap;
+}
+
+.comparison-status-exact {
+  background: #dceedd;
+}
+
+.comparison-status-variant {
+  background: #fff0c7;
+}
+
 .raw-data {
   margin-top: 1rem;
 }
