@@ -122,7 +122,7 @@ def test_static_web_app_uses_local_oss_assets_and_generated_indexes():
     assert '"Abweichende Namen (Wikidata)"' in app
     assert 'id="river-name-summary"' in html
     assert '"Quelle", sourceDescription(river)' in app
-    assert '"Zusammenfluss von"' in app
+    assert "Zusammenfluss von" in app
     assert '"Feuchtgebiet"' in app
     assert "osmRecordsForObject(river, record)" in app
     assert ".metadata-values" in css
