@@ -61,6 +61,32 @@ class SvgLayout:
     top: int = 100
 
 
+@dataclass(frozen=True)
+class SvgRenderPlan:
+    """Precomputed layout decisions consumed by the SVG serializers."""
+
+    layout: SvgLayout
+    width: int
+    top: int
+    x: int
+    bottom: int
+    plot: float
+    height: float
+    y: object
+    proportional_reference_plot: float
+    max_km: float
+    visible_branches: tuple
+    visible_events: tuple
+    legend_kinds: tuple
+    branch_kinds: tuple
+    passage_kinds: tuple
+    branch_signs: dict
+    passage_placements: tuple
+    flexible_label_sides: dict
+    event_label_sides: dict
+    label_positions: dict
+
+
 DEFAULT_LAYOUT_PRESET = "compact"
 DEFAULT_VERTICAL_SCALE = "uniform"
 DEFAULT_WATERWAY_LINK_MODE = "direct"
@@ -914,50 +940,24 @@ def _legend_symbol(kind, x, y):
     return _event_symbol(dummy, x, y, css_prefix=f"legend-{kind}")
 
 
-def render_svg(
+def _build_render_plan(
     model,
-    output,
-    debug=False,
-    show_unnamed_tributaries=False,
-    show_fish_passes=False,
-    legend=False,
-    layout_preset=DEFAULT_LAYOUT_PRESET,
-    vertical_scale=DEFAULT_VERTICAL_SCALE,
-    stylesheet_path=None,
-    stylesheet_reference=None,
-    embedded=False,
-    waterway_link_mode=DEFAULT_WATERWAY_LINK_MODE,
+    layout,
+    *,
+    debug,
+    embedded,
+    legend,
+    show_unnamed_tributaries,
+    show_fish_passes,
+    vertical_scale,
 ):
-    output = Path(output)
-    try:
-        layout = SVG_LAYOUT_PRESETS[layout_preset]
-    except KeyError as exc:
-        choices = ", ".join(sorted(SVG_LAYOUT_PRESETS))
-        raise ValueError(
-            f"Unbekanntes SVG-Layout-Preset {layout_preset!r}; verfügbar: {choices}"
-        ) from exc
+    """Resolve visibility, geometry and global label placement once."""
     width = layout.width
-    if waterway_link_mode not in WATERWAY_LINK_MODES:
-        choices = ", ".join(WATERWAY_LINK_MODES)
-        raise ValueError(
-            f"Unbekannter Gewässer-Linkmodus {waterway_link_mode!r}; "
-            f"verfügbar: {choices}"
-        )
     top = (52 if embedded else layout.top) + (
         80 if model.source_branches else 25 if model.source_waterbody else 0
     )
     x = layout.main_x
-    if stylesheet_path is not None and stylesheet_reference is not None:
-        raise ValueError(
-            "stylesheet_path und stylesheet_reference schließen sich gegenseitig aus"
-        )
-    if stylesheet_reference is None:
-        stylesheet = Path(stylesheet_path) if stylesheet_path else DEFAULT_STYLESHEET
-        css = stylesheet.read_text(encoding="utf-8")
-    else:
-        css = None
-
-    visible_branches = [
+    visible_branches = tuple(
         branch
         for branch in model.branches
         if _branch_is_visible(
@@ -965,28 +965,21 @@ def render_svg(
             show_unnamed_tributaries,
             show_fish_passes,
         )
-    ]
-    visible_events = [
+    )
+    visible_events = tuple(
         event
         for event in model.events
         if show_fish_passes or event.kind != "fish_pass"
-    ]
+    )
 
-    legend_kinds = []
-    for event in visible_events:
-        if event.kind not in legend_kinds:
-            legend_kinds.append(event.kind)
-    branch_kinds = []
-    for branch in visible_branches:
-        display_kind = (
+    legend_kinds = tuple(dict.fromkeys(event.kind for event in visible_events))
+    branch_kinds = tuple(
+        dict.fromkeys(
             "fish_pass" if branch.waterway_type == "fish_pass" else branch.kind
+            for branch in visible_branches
         )
-        if display_kind not in branch_kinds:
-            branch_kinds.append(display_kind)
-    passage_kinds = []
-    for passage in model.passages:
-        if passage.kind not in passage_kinds:
-            passage_kinds.append(passage.kind)
+    )
+    passage_kinds = tuple(dict.fromkeys(passage.kind for passage in model.passages))
 
     if legend:
         legend_rows = 1 + len(branch_kinds) + len(legend_kinds) + len(passage_kinds)
@@ -1012,11 +1005,9 @@ def render_svg(
     max_km = max(model.main_length_km, 0.001)
     height = top + plot + bottom
 
-    # Collect every movable one-line label before rendering any SVG layer.
-    # Branch labels keep their hydrologically/geographically chosen side;
-    # passage and point-event labels may use either side.  All labels on a
-    # side are then spread together, so a passage can no longer overlap a
-    # tributary, dam, weir, or other point label unnoticed.
+    # Collect every movable one-line label before serializing any SVG layer.
+    # Branch labels keep their chosen side; passage and point-event labels may
+    # use either side. All labels on a side are then spread together.
     label_candidates = {-1: [], 1: []}
     branch_signs = {}
     fallback_side = -1
@@ -1030,11 +1021,9 @@ def render_svg(
         anchor_y = y(branch.junction_km)
         if branch.kind == "side_stream" and branch.rejoin_km is not None:
             anchor_y = (anchor_y + y(branch.rejoin_km)) / 2
-        label_candidates[sign].append(
-            (("branch", branch.way_id), anchor_y + 5)
-        )
+        label_candidates[sign].append((("branch", branch.way_id), anchor_y + 5))
 
-    passage_placements = _passage_placements(model, y)
+    passage_placements = tuple(_passage_placements(model, y))
     flexible_labels = []
     for placement in passage_placements:
         preferred_side = 1 if placement["depth"] % 2 == 0 else -1
@@ -1054,9 +1043,7 @@ def render_svg(
             continue
         desired_y = y(event.km) + 5
         event_key = _event_identity(event)
-        flexible_labels.append(
-            (desired_y, "event", event_key, preferred_event_side)
-        )
+        flexible_labels.append((desired_y, "event", event_key, preferred_event_side))
         preferred_event_side *= -1
 
     flexible_label_sides = {}
@@ -1064,15 +1051,9 @@ def render_svg(
         flexible_labels,
         key=lambda item: (item[0], item[1], str(item[2])),
     ):
-        sign = _choose_label_side(
-            label_candidates,
-            desired_y,
-            preferred_side,
-        )
+        sign = _choose_label_side(label_candidates, desired_y, preferred_side)
         flexible_label_sides[(label_kind, object_key)] = sign
-        label_candidates[sign].append(
-            ((label_kind, object_key), desired_y)
-        )
+        label_candidates[sign].append(((label_kind, object_key), desired_y))
         if label_kind == "event":
             event_label_sides[object_key] = sign
 
@@ -1086,6 +1067,179 @@ def render_svg(
                 high=top + plot - 22,
             )
         )
+
+    return SvgRenderPlan(
+        layout=layout,
+        width=width,
+        top=top,
+        x=x,
+        bottom=bottom,
+        plot=plot,
+        height=height,
+        y=y,
+        proportional_reference_plot=proportional_reference_plot,
+        max_km=max_km,
+        visible_branches=visible_branches,
+        visible_events=visible_events,
+        legend_kinds=legend_kinds,
+        branch_kinds=branch_kinds,
+        passage_kinds=passage_kinds,
+        branch_signs=branch_signs,
+        passage_placements=passage_placements,
+        flexible_label_sides=flexible_label_sides,
+        event_label_sides=event_label_sides,
+        label_positions=label_positions,
+    )
+
+
+def _render_main_stem_layer(model, plan):
+    x = plan.x
+    y = plan.y
+    out = ['<g id="main-stem-layer" class="svg-layer main-stem-layer">']
+    out.append(
+        f'<line id="main-stem" class="river main-stem" '
+        f'x1="{x}" y1="{y(model.main_length_km):.2f}" '
+        f'x2="{x}" y2="{y(0):.2f}"/>'
+    )
+    main_flow = _vertical_flow_indicator(
+        x,
+        y(model.main_length_km),
+        y(0),
+        "down",
+        10,
+        "flow-main-stem",
+        "flow-indicator-main-stem",
+    )
+    if main_flow:
+        out.append(main_flow)
+    out.append("</g>")
+    return out
+
+
+def _render_event_layer(model, plan, debug):
+    x = plan.x
+    y = plan.y
+    out = ['<g id="event-layer" class="svg-layer event-layer">']
+    debug_cards = []
+
+    for event in plan.visible_events:
+        yy = y(event.km)
+        event_key = _event_identity(event)
+        event_slug = _event_slug(event)
+        is_mouth = event.kind == "mouth"
+        if is_mouth:
+            text_x = x
+            text_y = yy + 26
+            anchor = "middle"
+        else:
+            sign = plan.event_label_sides[event_key]
+            text_x = x + sign * 24
+            text_y = plan.label_positions.get(("event", event_key), yy + 5)
+            anchor = "end" if sign < 0 else "start"
+
+        out.append(
+            f'<g id="event-{event_slug}" '
+            f'class="event event-object event-object-{event.kind}" '
+            f'data-osm-{event_key[0]}-id="{event_key[1]}">'
+        )
+        out.append(_event_symbol(event, x, yy))
+
+        if not is_mouth:
+            leader = _label_leader(
+                f"event-label-leader-{event_slug}",
+                x + sign * 10,
+                yy,
+                text_x - sign * 4,
+                text_y - 5,
+                "event-label-leader",
+            )
+            if leader:
+                out.append(leader)
+
+        label = f"{event.km:.1f} km"
+        if event.label:
+            label += f" — {event.label}"
+        text_parts = [escape(label)]
+        if debug:
+            card_id, card = _event_debug_card(event, plan.width, model=model)
+            text_parts.append(_debug_trigger(card_id))
+            debug_cards.append(card)
+        out.append(
+            f'<text id="event-label-{event_slug}" class="event-label event-label-{event.kind}" '
+            f'x="{text_x}" y="{text_y:.2f}" text-anchor="{anchor}">{"".join(text_parts)}</text>'
+        )
+        out.append("</g>")
+
+    out.append("</g>")
+    return out, debug_cards
+
+
+def render_svg(
+    model,
+    output,
+    debug=False,
+    show_unnamed_tributaries=False,
+    show_fish_passes=False,
+    legend=False,
+    layout_preset=DEFAULT_LAYOUT_PRESET,
+    vertical_scale=DEFAULT_VERTICAL_SCALE,
+    stylesheet_path=None,
+    stylesheet_reference=None,
+    embedded=False,
+    waterway_link_mode=DEFAULT_WATERWAY_LINK_MODE,
+):
+    output = Path(output)
+    try:
+        layout = SVG_LAYOUT_PRESETS[layout_preset]
+    except KeyError as exc:
+        choices = ", ".join(sorted(SVG_LAYOUT_PRESETS))
+        raise ValueError(
+            f"Unbekanntes SVG-Layout-Preset {layout_preset!r}; verfügbar: {choices}"
+        ) from exc
+    if waterway_link_mode not in WATERWAY_LINK_MODES:
+        choices = ", ".join(WATERWAY_LINK_MODES)
+        raise ValueError(
+            f"Unbekannter Gewässer-Linkmodus {waterway_link_mode!r}; "
+            f"verfügbar: {choices}"
+        )
+    if stylesheet_path is not None and stylesheet_reference is not None:
+        raise ValueError(
+            "stylesheet_path und stylesheet_reference schließen sich gegenseitig aus"
+        )
+    if stylesheet_reference is None:
+        stylesheet = Path(stylesheet_path) if stylesheet_path else DEFAULT_STYLESHEET
+        css = stylesheet.read_text(encoding="utf-8")
+    else:
+        css = None
+
+    plan = _build_render_plan(
+        model,
+        layout,
+        debug=debug,
+        embedded=embedded,
+        legend=legend,
+        show_unnamed_tributaries=show_unnamed_tributaries,
+        show_fish_passes=show_fish_passes,
+        vertical_scale=vertical_scale,
+    )
+    width = plan.width
+    top = plan.top
+    x = plan.x
+    plot = plan.plot
+    height = plan.height
+    y = plan.y
+    proportional_reference_plot = plan.proportional_reference_plot
+    max_km = plan.max_km
+    visible_branches = plan.visible_branches
+    visible_events = plan.visible_events
+    legend_kinds = plan.legend_kinds
+    branch_kinds = plan.branch_kinds
+    passage_kinds = plan.passage_kinds
+    branch_signs = plan.branch_signs
+    passage_placements = plan.passage_placements
+    flexible_label_sides = plan.flexible_label_sides
+    event_label_sides = plan.event_label_sides
+    label_positions = plan.label_positions
 
     debug_cards = []
 
@@ -1363,75 +1517,10 @@ def render_svg(
         out.append("</g>")
 
     out.append("</g>")
-    out.append('<g id="main-stem-layer" class="svg-layer main-stem-layer">')
-    out.append(
-        f'<line id="main-stem" class="river main-stem" '
-        f'x1="{x}" y1="{y(model.main_length_km):.2f}" '
-        f'x2="{x}" y2="{y(0):.2f}"/>'
-    )
-    main_flow = _vertical_flow_indicator(
-        x,
-        y(model.main_length_km),
-        y(0),
-        "down",
-        10,
-        "flow-main-stem",
-        "flow-indicator-main-stem",
-    )
-    if main_flow:
-        out.append(main_flow)
-    out.append("</g>")
-    out.append('<g id="event-layer" class="svg-layer event-layer">')
-
-    for index, event in enumerate(visible_events):
-        yy = y(event.km)
-        event_key = _event_identity(event)
-        event_slug = _event_slug(event)
-        is_mouth = event.kind == "mouth"
-        if is_mouth:
-            text_x = x
-            text_y = yy + 26
-            anchor = "middle"
-        else:
-            sign = event_label_sides[event_key]
-            text_x = x + sign * 24
-            text_y = label_positions.get(("event", event_key), yy + 5)
-            anchor = "end" if sign < 0 else "start"
-
-        out.append(
-            f'<g id="event-{event_slug}" '
-            f'class="event event-object event-object-{event.kind}" '
-            f'data-osm-{event_key[0]}-id="{event_key[1]}">'
-        )
-        out.append(_event_symbol(event, x, yy))
-
-        if not is_mouth:
-            leader = _label_leader(
-                f"event-label-leader-{event_slug}",
-                x + sign * 10,
-                yy,
-                text_x - sign * 4,
-                text_y - 5,
-                "event-label-leader",
-            )
-            if leader:
-                out.append(leader)
-
-        label = f"{event.km:.1f} km"
-        if event.label:
-            label += f" — {event.label}"
-        text_parts = [escape(label)]
-        if debug:
-            card_id, card = _event_debug_card(event, width, model=model)
-            text_parts.append(_debug_trigger(card_id))
-            debug_cards.append(card)
-        out.append(
-            f'<text id="event-label-{event_slug}" class="event-label event-label-{event.kind}" '
-            f'x="{text_x}" y="{text_y:.2f}" text-anchor="{anchor}">{"".join(text_parts)}</text>'
-        )
-        out.append("</g>")
-
-    out.append("</g>")
+    out.extend(_render_main_stem_layer(model, plan))
+    event_output, event_cards = _render_event_layer(model, plan, debug)
+    out.extend(event_output)
+    debug_cards.extend(event_cards)
 
     if legend:
         legend_x = 60
