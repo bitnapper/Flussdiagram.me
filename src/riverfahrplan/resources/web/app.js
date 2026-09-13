@@ -621,32 +621,6 @@
       row.append(osm, wikidata, result);
       body.append(row);
     });
-    const countLabels = {
-      exact: "stimmt überein",
-      different: "abweichend",
-      missing: "fehlt in Wikidata",
-      unverified: "nicht vergleichbar"
-    };
-    [
-      ["Direkte Nebenflüsse", directTributaryCount(river), facts?.tributaries || []],
-      [
-        "Durchflossene Gewässer",
-        throughWaterbodyCount(river),
-        facts?.throughWaterbodies || []
-      ]
-    ].forEach(([label, modelCount, wikidataItems]) => {
-      const status = metadataApi.compareCounts(modelCount, wikidataItems);
-      addFactRow(
-        body,
-        label,
-        document.createTextNode(String(modelCount)),
-        document.createTextNode(
-          wikidataItems.length ? String(wikidataItems.length) : "—"
-        ),
-        factStatus(status, countLabels[status])
-      );
-    });
-
     table.append(caption, head, body);
     return table;
   }
@@ -877,6 +851,32 @@
         metadataValueList(modelItems, linkedFact),
         metadataValueList(wikidataItems, linkedFact),
         factStatus(status, entityLabels[status])
+      );
+    });
+
+    const countLabels = {
+      exact: "stimmt überein",
+      different: "abweichend",
+      missing: "fehlt in Wikidata",
+      unverified: "nicht vergleichbar"
+    };
+    [
+      ["Direkte Nebenflüsse", directTributaryCount(river), facts?.tributaries || []],
+      [
+        "Durchflossene Gewässer",
+        throughWaterbodyCount(river),
+        facts?.throughWaterbodies || []
+      ]
+    ].forEach(([label, modelCount, wikidataItems]) => {
+      const status = metadataApi.compareCounts(modelCount, wikidataItems);
+      addFactRow(
+        body,
+        label,
+        document.createTextNode(String(modelCount)),
+        document.createTextNode(
+          wikidataItems.length ? String(wikidataItems.length) : "—"
+        ),
+        factStatus(status, countLabels[status])
       );
     });
 
