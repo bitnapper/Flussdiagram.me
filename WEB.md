@@ -112,6 +112,12 @@ label override remains the same visual size across window sizes. A diagram
 wider than its panel scrolls horizontally, while spare panel width is placed
 equally on both sides.
 
+The application follows the operating system's preferred colour scheme.
+Embedded SVG diagrams inherit the application palette for their background,
+labels, guide lines, water features, event symbols, and debug cards, keeping
+their text and controls legible in dark mode. Standalone SVG files retain their
+self-contained light presentation because no host page stylesheet is present.
+
 The default raster tiles use the OpenStreetMap standard tile service and retain
 the required attribution. This is suitable only where the deployment follows
 the service's usage policy. A different provider or self-hosted tile URL can be
