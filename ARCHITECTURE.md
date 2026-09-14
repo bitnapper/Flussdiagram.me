@@ -114,6 +114,10 @@ Length, source and mouth claims are normalised from `P2043`, `P885` and `P403`.
 Direct tributary and traversed-waterbody counts compare rendered tributaries
 and water areas with the selected item's direct `P974` and `P469` statements;
 rapids, side streams and distributaries are deliberately outside that count.
+Area and volume claims from `P2046` and `P2234` use a small explicit unit
+table. Unknown units retain their amount and QID; they are never guessed or
+included in an OSM comparison because the public model exposes no corresponding
+area or volume value.
 Related source and mouth labels use one bounded follow-up request and fall back
 to linked QIDs if that request fails. Length comparison supports metre and
 kilometre values, exposes a documented five-percent display threshold and never
