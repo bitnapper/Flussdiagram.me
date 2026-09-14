@@ -69,8 +69,11 @@ for its thumbnail, creator, licence, and file-description URL. The preview
 appears directly below the diagram with linked creator, licence, and Commons
 source in the caption. Commons HTML metadata is reduced to text and HTTPS links
 before it enters the document; a preview is omitted if its attribution metadata
-cannot be loaded. Wikidata ID, OSM
-relation ID, and the optional LAWA waterbody identifier from `P3866` share one
+cannot be loaded. The knowledge links use locally constructed inline SVG
+symbols, so no icon host is contacted; available Wikipedia sitelinks carry
+visible language badges in browser-language order, followed by German and
+English where available. Wikidata ID, OSM relation ID, and the optional LAWA
+waterbody identifier from `P3866` share one
 visually grouped identity block above the remaining river metadata. The compact
 river-data block lists only names that differ between OSM and Wikidata, grouped
 as plain summaries by source; the detailed evidence remains in the name
