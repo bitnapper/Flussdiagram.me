@@ -13,6 +13,15 @@
     Q11573: 0.001,
     Q828224: 1
   };
+  const areaUnitsInSquareMetres = {
+    Q25343: 1,
+    Q35852: 10000,
+    Q712226: 1000000
+  };
+  const volumeUnitsInCubicMetres = {
+    Q25517: 1,
+    Q4243638: 1000000000
+  };
 
   function preferredLanguages(browserLanguages, documentLanguage) {
     const result = [];
@@ -221,6 +230,23 @@
     });
   }
 
+  function measurementClaims(entity, property, units, valueKey) {
+    return bestStatements(entity, property).flatMap((statement) => {
+      const value = statement.mainsnak.datavalue.value;
+      const amount = Number(value?.amount);
+      if (!Number.isFinite(amount)) {
+        return [];
+      }
+      const unitQid = entityId(value.unit);
+      const factor = units[unitQid];
+      return [{
+        amount,
+        unitQid,
+        [valueKey]: factor === undefined ? null : amount * factor
+      }];
+    });
+  }
+
   function compareLength(osmKilometres, wikidataLengths) {
     if (!wikidataLengths?.length) {
       return { status: "missing", differencePercent: null };
@@ -320,6 +346,18 @@
         mouths: itemFacts(entity, "P403"),
         tributaries: itemFacts(entity, "P974"),
         throughWaterbodies: itemFacts(entity, "P469"),
+        areas: measurementClaims(
+          entity,
+          "P2046",
+          areaUnitsInSquareMetres,
+          "squareMetres"
+        ),
+        volumes: measurementClaims(
+          entity,
+          "P2234",
+          volumeUnitsInCubicMetres,
+          "cubicMetres"
+        ),
         images: stringClaims(entity, "P18").slice(0, 1),
         waterbodyIds: stringClaims(entity, "P3866")
       }
