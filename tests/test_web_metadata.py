@@ -356,3 +356,63 @@ def test_commons_attribution_is_rendered_safely_and_documented():
     assert 'image.referrerPolicy = "no-referrer"' in app
     assert "https://commons.wikimedia.org/w/api.php" in privacy
     assert "Angaben zu Urheber und Lizenz" in privacy
+
+
+@pytest.mark.skipif(NODE is None, reason="Node.js is not available")
+def test_metadata_normalises_and_compares_waterway_counts():
+    module = json.dumps(str(METADATA_JS))
+    result = _run_node(
+        f"""
+        require({module});
+        const api = globalThis.RIVERFAHRPLAN_METADATA;
+        const statement = (qid) => ({{
+          rank: "normal",
+          mainsnak: {{
+            snaktype: "value",
+            datavalue: {{ value: {{ id: qid }} }}
+          }}
+        }});
+        const data = api.normaliseEntity({{
+          entities: {{
+            Q1: {{
+              labels: {{}},
+              aliases: {{}},
+              sitelinks: {{}},
+              claims: {{
+                P974: [statement("Q10"), statement("Q11"), statement("Q10")],
+                P469: [statement("Q20")]
+              }}
+            }}
+          }}
+        }}, "Q1", ["de", "en"]);
+        console.log(JSON.stringify({{
+          tributaries: data.facts.tributaries,
+          throughWaterbodies: data.facts.throughWaterbodies,
+          exact: api.compareCounts(2, data.facts.tributaries),
+          different: api.compareCounts(3, data.facts.tributaries),
+          missing: api.compareCounts(0, [])
+        }}));
+        """
+    )
+
+    assert result == {
+        "tributaries": [
+            {"qid": "Q10", "label": "Q10"},
+            {"qid": "Q11", "label": "Q11"},
+        ],
+        "throughWaterbodies": [{"qid": "Q20", "label": "Q20"}],
+        "exact": "exact",
+        "different": "different",
+        "missing": "missing",
+    }
+
+
+def test_web_app_counts_only_rendered_tributaries_and_waterbodies():
+    app = APP_JS.read_text(encoding="utf-8")
+
+    assert 'branch.kind === "tributary"' in app
+    for kind in ("lake", "pond", "reservoir", "basin", "water"):
+        assert f'"{kind}"' in app
+    assert '"Direkte Nebenflüsse"' in app
+    assert '"Durchflossene Gewässer"' in app
+    assert "metadataApi.compareCounts" in app
