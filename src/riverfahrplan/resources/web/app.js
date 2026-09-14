@@ -536,19 +536,87 @@
     return link;
   }
 
+  function svgNode(name, attributes = {}) {
+    const node = document.createElementNS("http://www.w3.org/2000/svg", name);
+    Object.entries(attributes).forEach(([key, value]) =>
+      node.setAttribute(key, value)
+    );
+    return node;
+  }
+
+  function projectIcon(project) {
+    const svg = svgNode("svg", {
+      viewBox: "0 0 24 24",
+      "aria-hidden": "true",
+      focusable: "false"
+    });
+    svg.classList.add("metadata-project-icon", `metadata-project-icon-${project}`);
+    if (project === "wikidata") {
+      [
+        [2, 4, 2, 16, "#990000"],
+        [6, 4, 1.5, 16, "#339966"],
+        [9.5, 4, 3, 16, "#006699"],
+        [14.5, 4, 1.5, 16, "#990000"],
+        [18, 4, 4, 16, "#339966"]
+      ].forEach(([x, y, width, height, fill]) =>
+        svg.append(svgNode("rect", { x, y, width, height, fill }))
+      );
+    } else if (project === "wikipedia") {
+      const letter = svgNode("text", {
+        x: "12",
+        y: "18",
+        "text-anchor": "middle"
+      });
+      letter.textContent = "W";
+      svg.append(letter);
+    } else {
+      svg.append(
+        svgNode("circle", { cx: "12", cy: "13", r: "7" }),
+        svgNode("path", { d: "M12 2 7.5 8h3v5h3V8h3z" })
+      );
+    }
+    return svg;
+  }
+
+  function projectLink(url, label, project, language) {
+    const link = externalLink(url, label);
+    const text = document.createElement("span");
+    text.textContent = label;
+    link.replaceChildren(projectIcon(project), text);
+    if (language) {
+      const badge = document.createElement("span");
+      badge.className = "metadata-link-language";
+      badge.textContent = language;
+      badge.setAttribute("lang", language);
+      link.append(badge);
+      link.setAttribute("aria-label", `${label} (${language})`);
+    }
+    return link;
+  }
+
   function renderMetadataLinks(data) {
     const links = document.createElement("nav");
     links.className = "metadata-links";
     links.setAttribute("aria-label", "Projekt- und Wissenslinks");
-    links.append(externalLink(
+    links.append(projectLink(
       `https://www.wikidata.org/wiki/${encodeURIComponent(data.qid)}`,
-      "Wikidata"
+      "Wikidata",
+      "wikidata"
     ));
     data.wikipedia.forEach((entry) => {
-      links.append(externalLink(entry.url, `Wikipedia (${entry.language})`));
+      links.append(projectLink(
+        entry.url,
+        "Wikipedia",
+        "wikipedia",
+        entry.language
+      ));
     });
     if (data.commons) {
-      links.append(externalLink(data.commons, "Wikimedia Commons"));
+      links.append(projectLink(
+        data.commons,
+        "Wikimedia Commons",
+        "commons"
+      ));
     }
     return links;
   }
