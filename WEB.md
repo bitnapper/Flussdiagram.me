@@ -85,11 +85,14 @@ areas and compares them with direct Wikidata `P974` and `P469` statements.
 Rapids and side/distributary branches are excluded because those properties do
 not describe them.
 The tributary-orientation row compares the model's `mouth_receiver.bank` with
-the selected watercourse's Wikidata `P3871` value. It maps left bank
-(`Q27834806`) and right bank (`Q25303601`) explicitly and always describes
-the side relative to the receiving watercourse's downstream direction. Missing,
-unsupported, ambiguous, and conflicting values remain distinct non-fatal
-comparison states.
+Wikidata `P3871`. The client accepts a direct `P3871` value and a `P3871`
+qualifier on the selected watercourse's `P403` mouth statement. It also reads
+the qualifier from the matching `P974` tributary statement on the mouth
+receiver loaded by the existing bounded follow-up request. It maps left bank
+(`Q27834806`) and right bank
+(`Q25303601`) explicitly and always describes the side relative to the
+receiving watercourse's downstream direction. Missing, unsupported, ambiguous,
+and conflicting values remain distinct non-fatal comparison states.
 Area (`P2046`) and volume (`P2234`) claims are shown in a separate
 Wikidata-only block because the River JSON model has no equivalent measurement.
 Known area units are normalised to square metres and displayed as square

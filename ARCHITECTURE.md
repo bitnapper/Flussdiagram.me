@@ -122,15 +122,19 @@ and water areas with the selected item's direct `P974` and `P469` statements;
 rapids, side streams and distributaries are deliberately outside that count.
 The selected watercourse's Wikidata tributary orientation (`P3871`) is
 compared with `mouth_receiver.bank`, which is derived from OSM topology and
-the receiving Way's downstream node order. Only the explicit left-bank
+the receiving Way's downstream node order. The browser accepts a direct
+`P3871` value, the qualifier on its `P403` mouth statement, and the
+qualifier on the matching `P974` statement of the already loaded mouth
+receiver. Only the explicit left-bank
 (`Q27834806`) and right-bank (`Q25303601`) items are normalised; unknown or
 ambiguous values are reported rather than guessed.
 Area and volume claims from `P2046` and `P2234` use a small explicit unit
 table. Unknown units retain their amount and QID; they are never guessed or
 included in an OSM comparison because the public model exposes no corresponding
 area or volume value.
-Related source and mouth labels use one bounded follow-up request and fall back
-to linked QIDs if that request fails. Length comparison supports metre and
+Related source and mouth labels and the mouth receiver's tributary qualifiers
+use one bounded follow-up request and fall back to linked QIDs if that request
+fails. Length comparison supports metre and
 kilometre values, exposes a documented five-percent display threshold and never
 feeds its result back into hydrological classification or geometry.
 The same normalisation step exposes the LAWA waterbody identifier from `P3866`
