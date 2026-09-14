@@ -143,6 +143,11 @@ def test_static_web_app_uses_local_oss_assets_and_generated_indexes():
     assert "loadWikidataImage(river, data.facts, requestId)" in app
     assert "renderWikidataImage(river, imageData)" in app
     assert "createCommonsClient" in metadata
+    assert "projectIcon(project)" in app
+    assert 'document.createElementNS("http://www.w3.org/2000/svg"' in app
+    assert '"metadata-link-language"' in app
+    assert ".metadata-project-icon" in css
+    assert ".metadata-link-language" in css
     assert 'id="river-image"' in html
     assert 'id="river-identifiers"' in html
     assert "elements.riverImage.replaceChildren" in app
