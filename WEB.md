@@ -84,6 +84,13 @@ The facts table also counts rendered direct tributaries and traversed water
 areas and compares them with direct Wikidata `P974` and `P469` statements.
 Rapids and side/distributary branches are excluded because those properties do
 not describe them.
+Area (`P2046`) and volume (`P2234`) claims are shown in a separate
+Wikidata-only block because the River JSON model has no equivalent measurement.
+Known area units are normalised to square metres and displayed as square
+kilometres, hectares, or square metres; known volume units are normalised to
+cubic metres and displayed as cubic kilometres or cubic metres. Unsupported
+units remain visible with their Wikidata unit ID instead of being converted
+incorrectly.
 
 ## Configuration
 
