@@ -112,6 +112,10 @@ def test_static_web_app_uses_local_oss_assets_and_generated_indexes():
     assert 'id="river-qid"' not in html
     assert 'class="close-button"' in html
     assert 'aria-label="Diagramm schließen"' in html
+    assert 'id="debug-button"' in html
+    assert 'aria-pressed="false"' in html
+    assert 'id="debug-section"' in html
+    assert 'id="debug-findings"' in html
     assert "https://www.wikidata.org/wiki/" in app
     assert "wikidataLink(river.wikidata_id)" in app
     assert "river.metadata?.osm_objects" in app
@@ -125,6 +129,15 @@ def test_static_web_app_uses_local_oss_assets_and_generated_indexes():
     assert "Zusammenfluss von" in app
     assert '"Feuchtgebiet"' in app
     assert "osmRecordsForObject(river, record)" in app
+    assert "river.metadata?.qa_findings" in app
+    assert "branch.qa_flags" in app
+    assert "renderQaLayer(findings)" in app
+    assert "state.debugMode" in app
+    assert "setDebugMode(!state.debugMode)" in app
+    assert "https://www.openstreetmap.org/edit?" in app
+    assert "osmObjectReference(osmRecord, state.debugMode)" in app
+    assert ".debug-finding" in css
+    assert ".debug-button[aria-pressed=\"true\"]" in css
     assert ".metadata-values" in css
     assert "wikidataClient.load(river.wikidata_id)" in app
     assert 'link.referrerPolicy = "no-referrer"' in app

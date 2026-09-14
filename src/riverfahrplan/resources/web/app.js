@@ -23,6 +23,7 @@
     errorView: document.getElementById("error-view"),
     errorMessage: document.getElementById("error-message"),
     overviewButton: document.getElementById("overview-button"),
+    debugButton: document.getElementById("debug-button"),
     riverName: document.getElementById("river-name"),
     diagram: document.getElementById("diagram"),
     riverImage: document.getElementById("river-image"),
@@ -31,7 +32,9 @@
     riverNameSummary: document.getElementById("river-name-summary"),
     wikidataMetadata: document.getElementById("wikidata-metadata"),
     objectSection: document.getElementById("object-section"),
-    objectMetadata: document.getElementById("object-metadata")
+    objectMetadata: document.getElementById("object-metadata"),
+    debugSection: document.getElementById("debug-section"),
+    debugFindings: document.getElementById("debug-findings")
   };
 
   const state = {
@@ -42,11 +45,15 @@
     riverGeometryByQid: new Map(),
     overviewLayer: null,
     selectedLayer: null,
+    qaLayer: null,
     diagramHighlightLayer: null,
     diagramFeatureIndex: new Map(),
     hoveredDiagramObject: null,
     focusedDiagramObject: null,
     selectedRiver: null,
+    selectedGeometry: null,
+    selectedObject: null,
+    debugMode: false,
     requestId: 0
   };
 
@@ -273,6 +280,196 @@
     state.diagramFeatureIndex = index;
   }
 
+  function featureIdentityKeys(feature) {
+    const properties = feature.properties || {};
+    return [
+      ["node", properties.osm_node_ids],
+      ["way", properties.osm_way_ids],
+      ["relation", properties.osm_relation_ids]
+    ].flatMap(([objectType, ids]) =>
+      (Array.isArray(ids) ? ids : []).map((osmId) => `${objectType}/${osmId}`)
+    );
+  }
+
+  function findingIdentities(finding) {
+    const identities = [];
+    const add = (objectType, osmId) => {
+      if (
+        ["node", "way", "relation"].includes(objectType) &&
+        Number.isInteger(Number(osmId)) &&
+        Number(osmId) > 0
+      ) {
+        const identity = {
+          object_type: objectType,
+          osm_id: Number(osmId)
+        };
+        if (!identities.some((item) =>
+          item.object_type === identity.object_type &&
+          item.osm_id === identity.osm_id
+        )) {
+          identities.push(identity);
+        }
+      }
+    };
+    add(finding.object_type, finding.osm_id);
+    [
+      ["node_ids", "node"],
+      ["way_ids", "way"],
+      ["relation_ids", "relation"]
+    ].forEach(([key, objectType]) => {
+      (finding.details?.[key] || []).forEach((osmId) => add(objectType, osmId));
+    });
+    (finding.details?.members || []).forEach((member) =>
+      add(member.object_type, member.osm_id)
+    );
+    return identities;
+  }
+
+  const branchQaMessages = {
+    name_from_relation_missing_way_name:
+      "Der Name stammt aus der OSM-Relation; am zugehörigen Way fehlt name=*.",
+    junction_in_way_interior:
+      "Der Anschluss liegt im Inneren eines Ways; die Zu- oder Abflussrichtung ist nicht eindeutig."
+  };
+
+  function riverQaFindings(river) {
+    const findings = Array.isArray(river.metadata?.qa_findings)
+      ? river.metadata.qa_findings.slice()
+      : [];
+    (river.branches || []).forEach((branch) => {
+      (branch.qa_flags || []).forEach((code) => {
+        findings.push({
+          code,
+          severity: "warning",
+          message: branchQaMessages[code] || `Prüfhinweis am Gewässerast: ${code}`,
+          wikidata_id: river.wikidata_id,
+          object_type: "way",
+          osm_id: branch.way_id,
+          details: {
+            relation_ids: branch.relation_id ? [branch.relation_id] : [],
+            node_ids: branch.junction_node_id ? [branch.junction_node_id] : []
+          }
+        });
+      });
+    });
+    const seen = new Set();
+    return findings.filter((finding) => {
+      const key = [
+        finding.code,
+        finding.object_type || "",
+        finding.osm_id || "",
+        finding.message
+      ].join("|");
+      if (seen.has(key)) {
+        return false;
+      }
+      seen.add(key);
+      return true;
+    });
+  }
+
+  function qaFeatures(collection, findings) {
+    const findingsByIdentity = new Map();
+    const mainStemFindings = [];
+    const mainStemCodes = new Set([
+      "multiple_main_relations",
+      "missing_main_relation_members",
+      "duplicate_main_relation_members",
+      "unsupported_main_waterway_type",
+      "missing_main_way_nodes",
+      "disconnected_main_relation",
+      "reversed_main_way",
+      "mixed_main_way_direction"
+    ]);
+    findings.forEach((finding) => {
+      const identities = findingIdentities(finding);
+      identities.forEach((identity) => {
+        const key = `${identity.object_type}/${identity.osm_id}`;
+        const matching = findingsByIdentity.get(key) || [];
+        matching.push(finding);
+        findingsByIdentity.set(key, matching);
+      });
+      if (mainStemCodes.has(finding.code)) {
+        mainStemFindings.push(finding);
+      }
+    });
+    return (collection?.features || []).flatMap((feature) => {
+      const matches = [];
+      featureIdentityKeys(feature).forEach((key) => {
+        (findingsByIdentity.get(key) || []).forEach((finding) => {
+          if (!matches.includes(finding)) {
+            matches.push(finding);
+          }
+        });
+      });
+      if (feature.properties?.feature_type === "main_stem") {
+        mainStemFindings.forEach((finding) => {
+          if (!matches.includes(finding)) {
+            matches.push(finding);
+          }
+        });
+      }
+      if (!matches.length) {
+        return [];
+      }
+      return [{
+        ...feature,
+        properties: {
+          ...feature.properties,
+          qa_severity: matches.some((finding) => finding.severity === "error")
+            ? "error"
+            : "warning"
+        }
+      }];
+    });
+  }
+
+  function clearQaLayer() {
+    if (state.qaLayer) {
+      state.qaLayer.remove();
+      state.qaLayer = null;
+    }
+  }
+
+  function renderQaLayer(findings) {
+    clearQaLayer();
+    if (!state.debugMode || state.mode !== "river" || !state.selectedGeometry) {
+      return;
+    }
+    const features = qaFeatures(state.selectedGeometry, findings);
+    if (!features.length) {
+      return;
+    }
+    state.qaLayer = L.geoJSON(
+      { type: "FeatureCollection", features },
+      {
+        interactive: false,
+        style(feature) {
+          const error = feature.properties?.qa_severity === "error";
+          return {
+            color: error ? "#b42318" : "#e16b36",
+            weight: 11,
+            opacity: 0.88,
+            dashArray: error ? null : "7 6",
+            fillColor: error ? "#b42318" : "#e16b36",
+            fillOpacity: 0.3
+          };
+        },
+        pointToLayer(feature, latlng) {
+          const error = feature.properties?.qa_severity === "error";
+          return L.circleMarker(latlng, {
+            radius: 10,
+            color: "#ffffff",
+            weight: 3,
+            fillColor: error ? "#b42318" : "#e16b36",
+            fillOpacity: 1,
+            interactive: false
+          });
+        }
+      }
+    ).addTo(map);
+  }
+
   function clearDiagramHighlight() {
     if (state.diagramHighlightLayer) {
       state.diagramHighlightLayer.remove();
@@ -441,6 +638,33 @@
     link.rel = "noreferrer";
     link.textContent = `${record.object_type} ${record.osm_id}`;
     return link;
+  }
+
+  function osmEditLink(record) {
+    if (
+      !["node", "way", "relation"].includes(record.object_type) ||
+      !Number.isInteger(Number(record.osm_id)) ||
+      Number(record.osm_id) <= 0
+    ) {
+      return null;
+    }
+    const link = externalLink(
+      `https://www.openstreetmap.org/edit?${record.object_type}=${record.osm_id}`,
+      "bearbeiten"
+    );
+    link.className = "osm-edit-link";
+    link.title = "Im bevorzugten OpenStreetMap-Editor bearbeiten";
+    return link;
+  }
+
+  function osmObjectReference(record, editable = false) {
+    const fragment = document.createDocumentFragment();
+    fragment.append(osmObjectLink(record));
+    const editLink = editable ? osmEditLink(record) : null;
+    if (editLink) {
+      fragment.append(" · ", editLink);
+    }
+    return fragment;
   }
 
   function osmMetadataObjects(river, role) {
@@ -1283,7 +1507,78 @@
     });
   }
 
-  function showObjectMetadata(record, river) {
+  function renderDebugFindings(river) {
+    const findings = riverQaFindings(river);
+    elements.debugFindings.replaceChildren();
+    if (!findings.length) {
+      const empty = document.createElement("p");
+      empty.className = "debug-empty";
+      empty.textContent = "Für dieses Gewässer liegen keine Prüfhinweise vor.";
+      elements.debugFindings.append(empty);
+      renderQaLayer(findings);
+      return;
+    }
+    const summary = document.createElement("p");
+    summary.className = "debug-summary";
+    summary.textContent = `${findings.length} Prüfhinweis${findings.length === 1 ? "" : "e"}`;
+    const list = document.createElement("ul");
+    list.className = "debug-finding-list";
+    findings.forEach((finding) => {
+      const item = document.createElement("li");
+      item.className = `debug-finding debug-finding-${
+        finding.severity === "error" ? "error" : "warning"
+      }`;
+      const header = document.createElement("div");
+      header.className = "debug-finding-header";
+      const severity = document.createElement("span");
+      severity.className = "debug-severity";
+      severity.textContent = finding.severity === "error" ? "Fehler" : "Hinweis";
+      const code = document.createElement("code");
+      code.textContent = finding.code;
+      header.append(severity, code);
+      const message = document.createElement("p");
+      message.textContent = finding.message;
+      item.append(header, message);
+
+      const identities = findingIdentities(finding);
+      if (identities.length) {
+        const objects = document.createElement("p");
+        objects.className = "debug-osm-objects";
+        identities.forEach((identity, index) => {
+          if (index) {
+            objects.append(", ");
+          }
+          objects.append(osmObjectReference(identity, true));
+        });
+        item.append(objects);
+      }
+      list.append(item);
+    });
+    elements.debugFindings.append(summary, list);
+    renderQaLayer(findings);
+  }
+
+  function setDebugMode(enabled) {
+    state.debugMode = Boolean(enabled);
+    elements.debugButton.setAttribute("aria-pressed", String(state.debugMode));
+    elements.debugSection.hidden = !state.debugMode || state.mode !== "river";
+    document.body.classList.toggle("debug-mode", state.debugMode);
+    if (state.selectedRiver && state.mode === "river") {
+      if (state.selectedObject) {
+        showObjectMetadata(state.selectedObject, state.selectedRiver, false);
+      }
+      if (state.debugMode) {
+        renderDebugFindings(state.selectedRiver);
+      } else {
+        clearQaLayer();
+      }
+    } else {
+      clearQaLayer();
+    }
+  }
+
+  function showObjectMetadata(record, river, scroll = true) {
+    state.selectedObject = record;
     elements.objectMetadata.replaceChildren();
     const summary = document.createElement("p");
     summary.textContent = record.label || record.name || record.kind || "OSM-Objekt";
@@ -1300,7 +1595,7 @@
         if (index) {
           objects.append(", ");
         }
-        objects.append(osmObjectLink(osmRecord));
+        objects.append(osmObjectReference(osmRecord, state.debugMode));
       });
       addMetadataRow(metadata, "OSM-Objekte", objects);
     }
@@ -1313,7 +1608,9 @@
     details.append(heading, pre);
     elements.objectMetadata.append(summary, metadata, details);
     elements.objectSection.hidden = false;
-    elements.objectSection.scrollIntoView({ block: "nearest" });
+    if (scroll) {
+      elements.objectSection.scrollIntoView({ block: "nearest" });
+    }
   }
 
   function diagramActivation(event) {
@@ -1359,11 +1656,16 @@
     const requestId = ++state.requestId;
     state.mode = "river";
     resetDiagramInteraction();
+    clearQaLayer();
+    state.selectedRiver = null;
+    state.selectedGeometry = null;
+    state.selectedObject = null;
     document.body.classList.add("river-selected");
     elements.errorView.hidden = true;
     elements.overviewView.hidden = true;
     elements.riverView.hidden = false;
     elements.objectSection.hidden = true;
+    elements.debugSection.hidden = true;
     elements.wikidataMetadata.replaceChildren();
     elements.riverName.textContent = entry.name;
     elements.diagram.textContent = "Diagramm wird geladen …";
@@ -1383,6 +1685,7 @@
       }
 
       state.selectedRiver = river;
+      state.selectedGeometry = geometry;
       indexDiagramFeatures(geometry);
       if (state.overviewLayer) {
         state.overviewLayer.remove();
@@ -1408,6 +1711,10 @@
 
       elements.diagram.replaceChildren(sanitiseSvg(svgText));
       renderRiverMetadata(entry, river);
+      if (state.debugMode) {
+        elements.debugSection.hidden = false;
+        renderDebugFindings(river);
+      }
       loadWikidataMetadata(river, requestId);
       setStatus(`${entry.name} · ${river.main_length_km.toFixed(2)} km`);
     } catch (error) {
@@ -1421,8 +1728,11 @@
     ++state.requestId;
     state.mode = "overview";
     resetDiagramInteraction();
+    clearQaLayer();
     document.body.classList.remove("river-selected");
     state.selectedRiver = null;
+    state.selectedGeometry = null;
+    state.selectedObject = null;
     elements.riverView.hidden = true;
     elements.errorView.hidden = true;
     elements.overviewView.hidden = false;
@@ -1440,6 +1750,9 @@
   function showError(error) {
     state.mode = "error";
     resetDiagramInteraction();
+    clearQaLayer();
+    state.selectedGeometry = null;
+    state.selectedObject = null;
     document.body.classList.remove("river-selected");
     elements.overviewView.hidden = true;
     elements.riverView.hidden = true;
@@ -1482,6 +1795,9 @@
 
   map.on("moveend zoomend", renderOverview);
   elements.overviewButton.addEventListener("click", () => showOverview(true));
+  elements.debugButton.addEventListener("click", () =>
+    setDebugMode(!state.debugMode)
+  );
   elements.diagram.addEventListener("click", diagramActivation);
   elements.diagram.addEventListener("pointerover", (event) => {
     const objectElement = diagramObjectFromTarget(event.target);

@@ -276,6 +276,25 @@ def test_osm_qa_finds_clear_main_relation_topology_errors(tmp_path):
         message.startswith("QA-Hinweis [disconnected_main_relation]:")
         for message in messages
     )
+    river_json = json.loads(
+        (tmp_path / "qa-river.json").read_text(encoding="utf-8")
+    )
+    stored_findings = river_json["metadata"]["qa_findings"]
+    assert {finding["code"] for finding in stored_findings} >= {
+        "missing_main_relation_members",
+        "duplicate_main_relation_members",
+        "missing_main_way_nodes",
+        "disconnected_main_relation",
+        "reversed_main_way",
+    }
+    reversed_way = next(
+        finding
+        for finding in stored_findings
+        if finding["code"] == "reversed_main_way"
+    )
+    assert reversed_way["wikidata_id"] == "QQA"
+    assert reversed_way["object_type"] == "way"
+    assert isinstance(reversed_way["osm_id"], int)
 
 
 def test_osm_qa_reports_named_waterway_without_wikidata(tmp_path):

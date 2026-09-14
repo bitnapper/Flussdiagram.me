@@ -213,7 +213,11 @@ def process(
         f"{len(model.events)} Ereignisse, {len(model.branches)} Nebenäste, "
         f"{len(model.passages)} durchflossene Abschnitte"
     )
-    for finding in collect_osm_qa_findings(dataset, result, model):
+    qa_findings = collect_osm_qa_findings(dataset, result, model)
+    model.metadata["qa_findings"] = [
+        finding.as_dict() for finding in qa_findings
+    ]
+    for finding in qa_findings:
         progress(f"QA-Hinweis [{finding.code}]: {finding.message}")
     branch_kind_titles = {
         "tributary": "Zufluss",
