@@ -9,6 +9,9 @@ from riverfahrplan.resources import default_web_dir
 
 
 METADATA_JS = default_web_dir() / "metadata.js"
+APP_JS = default_web_dir() / "app.js"
+CONFIG_JS = default_web_dir() / "config.js"
+PRIVACY_HTML = default_web_dir() / "datenschutz.html"
 NODE = shutil.which("node")
 
 
@@ -242,3 +245,114 @@ def test_metadata_client_normalises_length_source_and_mouth():
         "sourceMatch": "exact",
         "mouthMismatch": "different",
     }
+
+
+@pytest.mark.skipif(NODE is None, reason="Node.js is not available")
+def test_commons_client_loads_attribution_and_caches_requests():
+    module = json.dumps(str(METADATA_JS))
+    result = _run_node(
+        f"""
+        require({module});
+        const api = globalThis.RIVERFAHRPLAN_METADATA;
+        let calls = 0;
+        let request = null;
+        const fetchImpl = async (url, options) => {{
+          calls += 1;
+          request = {{
+            action: url.searchParams.get("action"),
+            prop: url.searchParams.get("prop"),
+            titles: url.searchParams.get("titles"),
+            width: url.searchParams.get("iiurlwidth"),
+            language: url.searchParams.get("iiextmetadatalanguage"),
+            filter: url.searchParams.get("iiextmetadatafilter"),
+            origin: url.searchParams.get("origin"),
+            credentials: options.credentials,
+            referrerPolicy: options.referrerPolicy
+          }};
+          return {{
+            ok: true,
+            json: async () => ({{
+              query: {{
+                pages: {{
+                  12: {{
+                    imageinfo: [{{
+                      thumburl: "https://upload.wikimedia.org/thumb.jpg",
+                      descriptionurl: "https://commons.wikimedia.org/wiki/File:Testfluss.jpg",
+                      extmetadata: {{
+                        Artist: {{ value: "<a href=\\\"/wiki/User:River\\\">River</a>" }},
+                        Credit: {{ value: "Eigenes Werk" }},
+                        LicenseShortName: {{ value: "CC BY-SA 4.0" }},
+                        LicenseUrl: {{ value: "https://creativecommons.org/licenses/by-sa/4.0/" }}
+                      }}
+                    }}]
+                  }}
+                }}
+              }}
+            }})
+          }};
+        }};
+        const client = api.createCommonsClient({{
+          endpoint: "https://commons.wikimedia.org/w/api.php",
+          language: "de",
+          fetchImpl
+        }});
+        (async () => {{
+          const first = client.load("Testfluss.jpg");
+          const second = client.load("Testfluss.jpg");
+          const image = await first;
+          console.log(JSON.stringify({{
+            calls,
+            samePromise: first === second,
+            request,
+            image
+          }}));
+        }})().catch((error) => {{
+          console.error(error);
+          process.exit(1);
+        }});
+        """
+    )
+
+    assert result == {
+        "calls": 1,
+        "samePromise": True,
+        "request": {
+            "action": "query",
+            "prop": "imageinfo",
+            "titles": "File:Testfluss.jpg",
+            "width": "720",
+            "language": "de",
+            "filter": "Artist|Credit|LicenseShortName|LicenseUrl",
+            "origin": "*",
+            "credentials": "omit",
+            "referrerPolicy": "no-referrer",
+        },
+        "image": {
+            "filename": "Testfluss.jpg",
+            "thumbUrl": "https://upload.wikimedia.org/thumb.jpg",
+            "descriptionUrl": (
+                "https://commons.wikimedia.org/wiki/File:Testfluss.jpg"
+            ),
+            "artistHtml": '<a href="/wiki/User:River">River</a>',
+            "creditHtml": "Eigenes Werk",
+            "licenseName": "CC BY-SA 4.0",
+            "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0/",
+        },
+    }
+
+
+def test_commons_attribution_is_rendered_safely_and_documented():
+    app = APP_JS.read_text(encoding="utf-8")
+    config = CONFIG_JS.read_text(encoding="utf-8")
+    privacy = PRIVACY_HTML.read_text(encoding="utf-8")
+
+    assert 'commonsApiUrl: "https://commons.wikimedia.org/w/api.php"' in config
+    assert "metadataApi.createCommonsClient" in app
+    assert "appendSafeAttribution" in app
+    assert 'url.protocol === "https:"' in app
+    assert '["SCRIPT", "STYLE"].includes(node.tagName)' in app
+    assert '"Foto: "' in app
+    assert "imageData.licenseName" in app
+    assert 'image.referrerPolicy = "no-referrer"' in app
+    assert "https://commons.wikimedia.org/w/api.php" in privacy
+    assert "Angaben zu Urheber und Lizenz" in privacy

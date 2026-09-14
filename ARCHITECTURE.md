@@ -116,10 +116,12 @@ to linked QIDs if that request fails. Length comparison supports metre and
 kilometre values, exposes a documented five-percent display threshold and never
 feeds its result back into hydrological classification or geometry.
 The same normalisation step exposes the LAWA waterbody identifier from `P3866`
-and at most one best-rank `P18` image. Its bounded Commons preview is created
-only for an opened river, uses lazy loading without a referrer and remains
-non-fatal if the media request fails. The privacy notice names both the Commons
-redirect and Wikimedia media hosts.
+and at most one best-rank `P18` image. A separate session-cached Commons API
+request resolves the thumbnail, creator, licence, and file-description URL.
+Only text and HTTPS links from the returned attribution markup enter the
+document. The lazy preview remains non-fatal if either metadata or media loading
+fails. Both requests omit referrer information, and the privacy notice names
+the Commons API and Wikimedia media host.
 
 The spatial Catalogue remains the lightweight index loaded once at start-up.
 From zoom level 14, the browser lists only rivers whose actual line geometry

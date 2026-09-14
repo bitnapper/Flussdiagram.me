@@ -9,6 +9,7 @@
     zoomSnap: 0.25,
     catalogueMinZoom: 14,
     wikidataApiUrl: "https://www.wikidata.org/w/api.php",
+    commonsApiUrl: "https://commons.wikimedia.org/w/api.php",
     tileUrl: "https://tile.openstreetmap.org/{z}/{x}/{y}.png",
     tileOptions: {}
   }, window.RIVERFAHRPLAN_CONFIG || {});
@@ -63,6 +64,10 @@
   const wikidataClient = metadataApi.createClient({
     endpoint: config.wikidataApiUrl,
     languages: metadataLanguages
+  });
+  const commonsClient = metadataApi.createCommonsClient({
+    endpoint: config.commonsApiUrl,
+    language: metadataLanguages[0]
   });
 
   const map = L.map("map", {
@@ -848,45 +853,104 @@
     );
   }
 
-  function commonsFileUrl(filename) {
-    return `https://commons.wikimedia.org/wiki/File:${encodeURIComponent(
-      filename.replace(/ /g, "_")
-    )}`;
-  }
-
-  function commonsThumbnailUrl(filename) {
-    return `https://commons.wikimedia.org/wiki/Special:Redirect/file/${encodeURIComponent(
-      filename.replace(/ /g, "_")
-    )}?width=720`;
-  }
-
-  function renderWikidataImage(river, facts) {
-    const filename = facts?.images?.[0];
-    if (!filename) {
+  function safeHttpsUrl(value, baseUrl) {
+    try {
+      const url = new URL(value, baseUrl);
+      return url.protocol === "https:" ? url.href : null;
+    } catch (error) {
       return null;
     }
+  }
+
+  function appendSafeAttribution(target, html) {
+    if (!html) {
+      return false;
+    }
+    const source = new DOMParser().parseFromString(html, "text/html").body;
+    const appendNode = (parent, node) => {
+      if (node.nodeType === 3) {
+        parent.append(document.createTextNode(node.textContent));
+        return;
+      }
+      if (node.nodeType !== 1 || ["SCRIPT", "STYLE"].includes(node.tagName)) {
+        return;
+      }
+      if (node.tagName === "BR") {
+        parent.append(" ");
+        return;
+      }
+      if (node.tagName === "A") {
+        const href = safeHttpsUrl(
+          node.getAttribute("href"),
+          "https://commons.wikimedia.org/"
+        );
+        if (href) {
+          const link = externalLink(href, "");
+          Array.from(node.childNodes).forEach((child) => appendNode(link, child));
+          parent.append(link);
+          return;
+        }
+      }
+      Array.from(node.childNodes).forEach((child) => appendNode(parent, child));
+    };
+    Array.from(source.childNodes).forEach((node) => appendNode(target, node));
+    return Boolean(target.textContent.trim());
+  }
+
+  function renderWikidataImage(river, imageData) {
     const figure = document.createElement("figure");
     figure.className = "wikidata-image";
-    const link = externalLink(commonsFileUrl(filename), filename);
+    const link = externalLink(imageData.descriptionUrl, imageData.filename);
     link.className = "wikidata-image-link";
     const image = document.createElement("img");
-    image.src = commonsThumbnailUrl(filename);
+    image.src = imageData.thumbUrl;
     image.alt = `${river.name}: Bild aus Wikimedia Commons`;
     image.loading = "lazy";
     image.decoding = "async";
     image.referrerPolicy = "no-referrer";
     image.addEventListener("error", () => figure.remove(), { once: true });
     link.replaceChildren(image);
+
     const caption = document.createElement("figcaption");
-    caption.append("Bild aus Wikidata · ", externalLink(
-      commonsFileUrl(filename),
-      "Dateiseite auf Wikimedia Commons"
+    caption.append("Foto: ");
+    const author = document.createElement("span");
+    if (!appendSafeAttribution(author, imageData.artistHtml) &&
+        !appendSafeAttribution(author, imageData.creditHtml)) {
+      author.textContent = "Urheber nicht angegeben";
+    }
+    caption.append(author, " · ");
+    const licenseUrl = safeHttpsUrl(imageData.licenseUrl);
+    if (imageData.licenseName && licenseUrl) {
+      caption.append(externalLink(licenseUrl, imageData.licenseName), " · ");
+    } else if (imageData.licenseName) {
+      caption.append(imageData.licenseName, " · ");
+    }
+    caption.append(externalLink(
+      imageData.descriptionUrl,
+      "Wikimedia Commons"
     ));
     figure.append(link, caption);
     return figure;
   }
 
-  function renderWikidataResult(river, data) {
+  async function loadWikidataImage(river, facts, requestId) {
+    const filename = facts?.images?.[0];
+    if (!filename) {
+      return;
+    }
+    try {
+      const imageData = await commonsClient.load(filename);
+      if (requestId === state.requestId && state.selectedRiver === river) {
+        elements.riverImage.replaceChildren(renderWikidataImage(river, imageData));
+      }
+    } catch (error) {
+      if (requestId === state.requestId && state.selectedRiver === river) {
+        elements.riverImage.replaceChildren();
+      }
+    }
+  }
+
+  function renderWikidataResult(river, data, requestId) {
     elements.wikidataMetadata.replaceChildren();
     const note = document.createElement("p");
     note.className = "metadata-note";
@@ -894,8 +958,7 @@
     const osmEntries = osmNameTags(osmRiverNameObjects(river));
     renderNameSummary(osmEntries, data.names);
     renderWikidataIdentifiers(data.facts);
-    const image = renderWikidataImage(river, data.facts);
-    elements.riverImage.replaceChildren(...(image ? [image] : []));
+    loadWikidataImage(river, data.facts, requestId);
     elements.wikidataMetadata.append(
       note,
       renderMetadataLinks(data),
@@ -926,7 +989,7 @@
     try {
       const data = await wikidataClient.load(river.wikidata_id);
       if (requestId === state.requestId && state.selectedRiver === river) {
-        renderWikidataResult(river, data);
+        renderWikidataResult(river, data, requestId);
       }
     } catch (error) {
       if (requestId === state.requestId && state.selectedRiver === river) {

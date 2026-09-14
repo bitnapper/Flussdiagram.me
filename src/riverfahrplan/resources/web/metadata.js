@@ -341,6 +341,79 @@
     };
   }
 
+  function normaliseCommonsImage(payload, filename) {
+    if (payload.error) {
+      throw new Error(`Commons-Fehler: ${payload.error.code || "unbekannt"}`);
+    }
+    const page = Object.values(payload.query?.pages || {})[0];
+    const imageInfo = page?.imageinfo?.[0];
+    if (!imageInfo?.thumburl || !imageInfo?.descriptionurl) {
+      throw new Error(`Commons-Datei ${filename} wurde nicht gefunden.`);
+    }
+    const metadata = imageInfo.extmetadata || {};
+    const value = (key) => metadata[key]?.value || null;
+    return {
+      filename,
+      thumbUrl: imageInfo.thumburl,
+      descriptionUrl: imageInfo.descriptionurl,
+      artistHtml: value("Artist"),
+      creditHtml: value("Credit"),
+      licenseName: value("LicenseShortName"),
+      licenseUrl: value("LicenseUrl")
+    };
+  }
+
+  function createCommonsClient(options) {
+    const endpoint = options.endpoint;
+    const language = options.language || "de";
+    const fetchImpl = options.fetchImpl || root.fetch.bind(root);
+    const cache = new Map();
+
+    function load(filename) {
+      const normalisedFilename = String(filename || "").trim();
+      if (!normalisedFilename) {
+        return Promise.reject(new Error("Ungültiger Commons-Dateiname."));
+      }
+      if (cache.has(normalisedFilename)) {
+        return cache.get(normalisedFilename);
+      }
+      const url = new URL(endpoint);
+      url.search = new URLSearchParams({
+        action: "query",
+        prop: "imageinfo",
+        titles: `File:${normalisedFilename}`,
+        iiprop: "url|extmetadata",
+        iiurlwidth: "720",
+        iiextmetadatalanguage: language,
+        iiextmetadatafilter: "Artist|Credit|LicenseShortName|LicenseUrl",
+        format: "json",
+        origin: "*"
+      });
+      const request = fetchImpl(url, {
+        credentials: "omit",
+        referrerPolicy: "no-referrer",
+        headers: { Accept: "application/json" }
+      })
+        .then((response) => {
+          if (!response.ok) {
+            throw new Error(`${response.status} ${response.statusText}`);
+          }
+          return response.json();
+        })
+        .then((payload) => normaliseCommonsImage(payload, normalisedFilename))
+        .catch((error) => {
+          if (cache.get(normalisedFilename) === request) {
+            cache.delete(normalisedFilename);
+          }
+          throw error;
+        });
+      cache.set(normalisedFilename, request);
+      return request;
+    }
+
+    return { load };
+  }
+
   function createClient(options) {
     const endpoint = options.endpoint;
     const languages = options.languages;
@@ -415,7 +488,9 @@
     compareLength,
     compareNames,
     createClient,
+    createCommonsClient,
     differingNames,
+    normaliseCommonsImage,
     normaliseEntity,
     osmNames,
     preferredLanguages
