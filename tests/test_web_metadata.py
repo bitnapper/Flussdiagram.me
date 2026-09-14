@@ -133,6 +133,7 @@ def test_metadata_client_normalises_length_source_and_mouth():
         require({module});
         const api = globalThis.RIVERFAHRPLAN_METADATA;
         let calls = 0;
+        let relatedProps = null;
         const fetchImpl = async (url) => {{
           calls += 1;
           const ids = url.searchParams.get("ids");
@@ -191,12 +192,45 @@ def test_metadata_client_normalises_length_source_and_mouth():
               }})
             }};
           }}
+          relatedProps = url.searchParams.get("props");
           return {{
             ok: true,
             json: async () => ({{
               entities: {{
                 Q2: {{ labels: {{ de: {{ value: "Testquelle" }} }} }},
-                Q3: {{ labels: {{ de: {{ value: "Testsee" }} }} }}
+                Q3: {{
+                  labels: {{ de: {{ value: "Testsee" }} }},
+                  claims: {{
+                    P974: [
+                      {{
+                        rank: "preferred",
+                        mainsnak: {{
+                          snaktype: "value",
+                          datavalue: {{ value: {{ id: "Q9" }} }}
+                        }},
+                        qualifiers: {{
+                          P3871: [{{
+                            snaktype: "value",
+                            datavalue: {{ value: {{ id: "Q27834806" }} }}
+                          }}]
+                        }}
+                      }},
+                      {{
+                        rank: "normal",
+                        mainsnak: {{
+                          snaktype: "value",
+                          datavalue: {{ value: {{ id: "Q1" }} }}
+                        }},
+                        qualifiers: {{
+                          P3871: [{{
+                            snaktype: "value",
+                            datavalue: {{ value: {{ id: "Q25303601" }} }}
+                          }}]
+                        }}
+                      }}
+                    ]
+                  }}
+                }}
               }}
             }})
           }};
@@ -210,11 +244,13 @@ def test_metadata_client_normalises_length_source_and_mouth():
           const data = await client.load("Q1");
           console.log(JSON.stringify({{
             calls,
+            relatedProps,
             lengths: data.facts.lengths,
             sources: data.facts.sources,
             mouths: data.facts.mouths,
             images: data.facts.images,
             waterbodyIds: data.facts.waterbodyIds,
+            tributarySides: data.facts.tributarySides,
             close: api.compareLength(100, data.facts.lengths),
             different: api.compareLength(80, data.facts.lengths).status,
             sourceMatch: api.compareEntityIds(["Q2"], data.facts.sources),
@@ -229,6 +265,7 @@ def test_metadata_client_normalises_length_source_and_mouth():
 
     assert result == {
         "calls": 2,
+        "relatedProps": "labels|claims|info",
         "lengths": [
             {"amount": 102.5, "unitQid": "Q828224", "kilometres": 102.5}
         ],
@@ -236,6 +273,7 @@ def test_metadata_client_normalises_length_source_and_mouth():
         "mouths": [{"qid": "Q3", "label": "Testsee"}],
         "images": ["Testfluss.jpg"],
         "waterbodyIds": ["123456"],
+        "tributarySides": [{"qid": "Q25303601", "side": "right"}],
         "close": {
             "status": "close",
             "differencePercent": 2.5,
@@ -513,8 +551,29 @@ def test_metadata_normalises_and_compares_tributary_orientation():
             }}
           }}
         }}, "Q1", ["de"]);
+        const mouthData = api.normaliseEntity({{
+          entities: {{
+            Q2: {{
+              labels: {{}},
+              aliases: {{}},
+              sitelinks: {{}},
+              claims: {{
+                P403: [{{
+                  ...statement("Q3"),
+                  qualifiers: {{
+                    P3871: [{{
+                      snaktype: "value",
+                      datavalue: {{ value: {{ id: "Q27834806" }} }}
+                    }}]
+                  }}
+                }}]
+              }}
+            }}
+          }}
+        }}, "Q2", ["de"]);
         console.log(JSON.stringify({{
           sides: data.facts.tributarySides,
+          mouthSides: mouthData.facts.tributarySides,
           exact: api.compareTributarySide("left", [
             {{ qid: "Q27834806", side: "left" }}
           ]),
@@ -537,6 +596,7 @@ def test_metadata_normalises_and_compares_tributary_orientation():
             {"qid": "Q25303601", "side": "right"},
             {"qid": "Q999", "side": None},
         ],
+        "mouthSides": [{"qid": "Q27834806", "side": "left"}],
         "exact": "exact",
         "different": "different",
         "partial": "partial",
