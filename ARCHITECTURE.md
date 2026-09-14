@@ -121,7 +121,9 @@ request resolves the thumbnail, creator, licence, and file-description URL.
 Only text and HTTPS links from the returned attribution markup enter the
 document. The lazy preview remains non-fatal if either metadata or media loading
 fails. Both requests omit referrer information, and the privacy notice names
-the Commons API and Wikimedia media host.
+the Commons API and Wikimedia media host. The metadata link bar constructs its
+Wikidata, Wikipedia, and Commons symbols as inert inline SVG and therefore adds
+no external icon request.
 
 The spatial Catalogue remains the lightweight index loaded once at start-up.
 From zoom level 14, the browser lists only rivers whose actual line geometry
