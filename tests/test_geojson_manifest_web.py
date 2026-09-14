@@ -141,6 +141,14 @@ def test_static_web_app_uses_local_oss_assets_and_generated_indexes():
     assert 'stringClaims(entity, "P3866")' in metadata
     assert 'itemFacts(entity, "P974")' in metadata
     assert 'itemFacts(entity, "P469")' in metadata
+    assert '"P2046"' in metadata
+    assert '"P2234"' in metadata
+    assert '"squareMetres"' in metadata
+    assert '"cubicMetres"' in metadata
+    assert '"Fläche (Wikidata)"' in app
+    assert '"Volumen (Wikidata)"' in app
+    assert "renderWikidataMeasurements(data.facts)" in app
+    assert ".wikidata-measurements" in css
     assert "compareCounts" in metadata
     assert "renderFactComparison(river, data.facts)" in app
     assert "loadWikidataImage(river, data.facts, requestId)" in app
