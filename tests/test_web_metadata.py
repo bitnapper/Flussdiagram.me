@@ -416,3 +416,68 @@ def test_web_app_counts_only_rendered_tributaries_and_waterbodies():
     assert '"Direkte Nebenflüsse"' in app
     assert '"Durchflossene Gewässer"' in app
     assert "metadataApi.compareCounts" in app
+
+
+@pytest.mark.skipif(NODE is None, reason="Node.js is not available")
+def test_metadata_normalises_area_and_volume_units():
+    module = json.dumps(str(METADATA_JS))
+    result = _run_node(
+        f"""
+        require({module});
+        const api = globalThis.RIVERFAHRPLAN_METADATA;
+        const quantity = (amount, unit) => ({{
+          rank: "normal",
+          mainsnak: {{
+            snaktype: "value",
+            datavalue: {{
+              value: {{
+                amount,
+                unit: `http://www.wikidata.org/entity/${{unit}}`
+              }}
+            }}
+          }}
+        }});
+        const data = api.normaliseEntity({{
+          entities: {{
+            Q1: {{
+              labels: {{}},
+              aliases: {{}},
+              sitelinks: {{}},
+              claims: {{
+                P2046: [
+                  quantity("+1250000", "Q25343"),
+                  quantity("+25", "Q35852"),
+                  quantity("+1.5", "Q712226")
+                ],
+                P2234: [
+                  quantity("+24000000", "Q25517"),
+                  quantity("+0.5", "Q4243638"),
+                  quantity("+7", "Q999")
+                ]
+              }}
+            }}
+          }}
+        }}, "Q1", ["de"]);
+        console.log(JSON.stringify({{
+          areas: data.facts.areas,
+          volumes: data.facts.volumes
+        }}));
+        """
+    )
+
+    assert result == {
+        "areas": [
+            {"amount": 1250000, "unitQid": "Q25343", "squareMetres": 1250000},
+            {"amount": 25, "unitQid": "Q35852", "squareMetres": 250000},
+            {"amount": 1.5, "unitQid": "Q712226", "squareMetres": 1500000},
+        ],
+        "volumes": [
+            {"amount": 24000000, "unitQid": "Q25517", "cubicMetres": 24000000},
+            {
+                "amount": 0.5,
+                "unitQid": "Q4243638",
+                "cubicMetres": 500000000,
+            },
+            {"amount": 7, "unitQid": "Q999", "cubicMetres": None},
+        ],
+    }
