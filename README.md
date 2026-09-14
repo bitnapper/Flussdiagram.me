@@ -559,6 +559,30 @@ Standalone-SVG
 
 Die Overpass-Abfragen liegen separat unter `src/riverfahrplan/resources/queries/` und werden mit dem Python-Paket installiert. Der Cache enthält die Rohantworten und ist von den Queries getrennt. Die CSS-Quelle liegt separat im Repository und wird standardmäßig beim Erzeugen eingebettet. Die fertige SVG benötigt kein JavaScript und keine externen Daten; nur bei ausdrücklich gewähltem `--stylesheet-reference` hängt sie zusätzlich von der angegebenen CSS-Ressource ab.
 
+## Privater Wikidata-Importvorschlag
+
+Aus einem bereits berechneten River-JSON kann ein lokaler, prüfbarer
+Importvorschlag erzeugt werden:
+
+```bash
+riverfahrplan-wikidata-import river.json \
+  --output private/wikidata-import.json \
+  --retrieved 2026-09-14
+```
+
+Der Export enthält ausschließlich als Zufluss klassifizierte Nebenäste. Für
+jeden Zufluss dokumentiert er die OSM-Relation oder den OSM-Way, den gemeinsamen
+Mündungs-Node, die Entfernung von der Mündung (`P2148`), die orografische Seite
+(`P3871`) und das Abrufdatum. Vorgeschlagen werden sowohl `P974` am
+aufnehmenden Fluss als auch die inverse `P403`-Aussage am Zufluss. Fehlt eine
+Wikidata-ID, enthält die Datei vor den Aussagen einen prüfbaren
+`create_item`-Schritt mit temporärer ID.
+
+Das Kommando führt **keine Wikidata-Schreiboperationen** aus. Die Zieldatei muss
+explizit angegeben werden und wird weder vom Regional-Build erzeugt noch nach
+`dist/` kopiert. Unklare Zuflussseiten und fehlende Namen werden als Warnungen
+erhalten statt geraten.
+
 ## Tests
 
 ```bash
