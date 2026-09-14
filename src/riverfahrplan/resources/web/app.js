@@ -872,6 +872,23 @@
     }];
   }
 
+  function tributarySideLabel(side) {
+    return {
+      left: "links",
+      right: "rechts"
+    }[side] || null;
+  }
+
+  function tributarySideValue(entry) {
+    const label = tributarySideLabel(entry.side);
+    if (label) {
+      return document.createTextNode(
+        `${label} (in Fließrichtung des Mündungsgewässers)`
+      );
+    }
+    return wikidataLink(entry.qid, `nicht unterstützt (${entry.qid})`);
+  }
+
   function factStatus(status, label) {
     const badge = document.createElement("span");
     badge.className = `comparison-status comparison-status-${status}`;
@@ -974,6 +991,32 @@
         factStatus(status, entityLabels[status])
       );
     });
+
+    const modelSide = river.mouth_receiver?.bank || null;
+    const wikidataSides = facts?.tributarySides || [];
+    const sideStatus = metadataApi.compareTributarySide(
+      modelSide,
+      wikidataSides
+    );
+    const sideLabels = {
+      exact: "stimmt überein",
+      partial: "mehrdeutige Wikidata-Angabe",
+      different: "abweichend",
+      missing: "fehlt in Wikidata",
+      unsupported: "Wikidata-Wert nicht unterstützt",
+      unverified: "nicht aus OSM ermittelbar"
+    };
+    addFactRow(
+      body,
+      "Zuflussseite",
+      document.createTextNode(
+        modelSide
+          ? `${tributarySideLabel(modelSide)} (in Fließrichtung des Mündungsgewässers)`
+          : "—"
+      ),
+      metadataValueList(wikidataSides, tributarySideValue),
+      factStatus(sideStatus, sideLabels[sideStatus])
+    );
 
     const countLabels = {
       exact: "stimmt überein",
