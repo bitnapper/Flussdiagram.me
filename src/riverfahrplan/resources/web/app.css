@@ -446,7 +446,7 @@ h2 {
   padding: 0.05rem 0.25rem;
   border-radius: 0.25rem;
   color: var(--muted);
-  background: var(--surface-muted);
+  background: var(--surface-soft);
   font-size: 0.7rem;
   font-weight: 700;
   line-height: 1.25;
