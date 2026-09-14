@@ -178,6 +178,13 @@ def test_static_web_app_uses_local_oss_assets_and_generated_indexes():
     assert "width: var(--diagram-native-width, var(--diagram-fallback-width))" in css
     assert ".diagram svg .event-label" in css
     assert "font-size: 16px" in css
+    assert "@media (prefers-color-scheme: dark)" in css
+    assert "color-scheme: light dark" in css
+    assert ".diagram svg .background" in css
+    assert ".diagram svg text" in css
+    assert "fill: var(--diagram-ink)" in css
+    assert "--diagram-symbol-fill" in css
+    assert "linear-gradient(#fff, #f7fbfc)" not in css
     assert 'font-family: "B612"' in css
     assert 'url("fonts/B612-Regular.ttf")' in css
     assert 'url("fonts/B612-Bold.ttf")' in css

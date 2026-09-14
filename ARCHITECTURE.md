@@ -92,7 +92,9 @@ nor a package manager or build step. See [`WEB.md`](WEB.md).
 
 The client serves B612 Regular and Bold from its own `fonts/` resource directory
 with system-font fallbacks. No font CDN or other third-party font service is
-part of the runtime path.
+part of the runtime path. The host stylesheet applies the selected light or
+dark application palette to embedded SVG diagrams; standalone SVG output
+remains self-contained and unchanged.
 
 The imprint and privacy notice are plain HTML resources without a JavaScript
 dependency. The application header links both pages permanently. The privacy

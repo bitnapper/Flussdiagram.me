@@ -15,7 +15,7 @@
 }
 
 :root {
-  color-scheme: light;
+  color-scheme: light dark;
   --ink: #142a36;
   --muted: #60727b;
   --surface: #ffffff;
@@ -30,6 +30,13 @@
   --side-panel-max-width: 52rem;
   --workspace-gap: 0.5rem;
   --diagram-fallback-width: 800px;
+  --diagram-background: #ffffff;
+  --diagram-background-soft: #f7fbfc;
+  --diagram-ink: #111111;
+  --diagram-muted: #777777;
+  --diagram-symbol-fill: #ffffff;
+  --diagram-symbol-stroke: #111111;
+  --diagram-dam-fill: #dddddd;
   font-family: "B612", ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
   font-size: 16px;
 }
@@ -311,17 +318,84 @@ h2 {
   min-height: 16rem;
   padding: 0.75rem;
   overflow: auto;
-  background: linear-gradient(#fff, #f7fbfc);
+  background: linear-gradient(var(--diagram-background), var(--diagram-background-soft));
   border-bottom: 1px solid var(--line);
 }
 
 .diagram svg {
+  --water-area-fill: var(--river-pale);
+  --water-area-stroke: var(--river);
   display: block;
   width: var(--diagram-native-width, var(--diagram-fallback-width));
   min-width: var(--diagram-native-width, var(--diagram-fallback-width));
   max-width: none;
   height: auto;
   margin-inline: auto;
+}
+
+.diagram svg .background {
+  fill: var(--diagram-background);
+}
+
+.diagram svg text {
+  fill: var(--diagram-ink);
+}
+
+.diagram svg .river,
+.diagram svg .branch,
+.diagram svg .mouth-receiver-line {
+  stroke: var(--river);
+}
+
+.diagram svg .flow-chevron-band {
+  stroke: var(--river-bright);
+}
+
+.diagram svg .label-leader {
+  stroke: var(--diagram-muted);
+}
+
+.diagram svg .event-symbol,
+.diagram svg .fish-pass-symbol-tail,
+.diagram svg .fish-pass-symbol-body,
+.diagram svg .passage-shape-rapids {
+  fill: var(--diagram-symbol-fill);
+  stroke: var(--diagram-symbol-stroke);
+}
+
+.diagram svg .event-mouth,
+.diagram svg .event-source,
+.diagram svg .event-formation,
+.diagram svg .fish-pass-symbol-tail,
+.diagram svg .fish-pass-symbol-body,
+.diagram svg .passage-shape-rapids {
+  stroke: var(--river);
+}
+
+.diagram svg .fish-pass-symbol-eye {
+  fill: var(--river);
+}
+
+.diagram svg .event-dam {
+  fill: var(--diagram-dam-fill);
+}
+
+.diagram svg .debug {
+  fill: var(--diagram-muted);
+}
+
+.diagram svg .debug-trigger-text,
+.diagram svg .debug-card .debug-link tspan {
+  fill: var(--river);
+}
+
+.diagram svg .debug-card-panel {
+  fill: var(--surface);
+  stroke: var(--river);
+}
+
+.diagram svg .debug-card-close-text {
+  fill: var(--diagram-muted);
 }
 
 .diagram svg .passage-label,
@@ -656,6 +730,57 @@ h2 {
 .legal-note {
   color: var(--muted);
   font-size: 0.9rem;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    color-scheme: dark;
+    --ink: #e6f0f4;
+    --muted: #a9bcc5;
+    --surface: #102833;
+    --surface-soft: #091d26;
+    --line: #38525d;
+    --river: #65c8ee;
+    --river-bright: #83d8f4;
+    --river-pale: #173f50;
+    --focus: #ff9a68;
+    --shadow: 0 14px 34px rgba(0, 0, 0, 0.35);
+    --diagram-background: #102833;
+    --diagram-background-soft: #0b2029;
+    --diagram-ink: #e6f0f4;
+    --diagram-muted: #a9bcc5;
+    --diagram-symbol-fill: #102833;
+    --diagram-symbol-stroke: #e6f0f4;
+    --diagram-dam-fill: #52646c;
+  }
+
+  #map {
+    background: #18343e;
+  }
+
+  .comparison-status {
+    background: #263c45;
+  }
+
+  .comparison-status-exact,
+  .comparison-status-close {
+    background: #214a35;
+  }
+
+  .comparison-status-variant,
+  .comparison-status-partial,
+  .comparison-status-different {
+    background: #594a20;
+  }
+
+  .error-view {
+    color: #ffb4a8;
+    background: #3a201d;
+  }
+
+  .diagram svg .debug-card-backdrop {
+    fill-opacity: 0.55;
+  }
 }
 
 @media (max-width: 800px) {
