@@ -412,6 +412,47 @@ h2 {
   text-decoration: none;
 }
 
+.metadata-links a {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  min-height: 2rem;
+}
+
+.metadata-project-icon {
+  width: 1.15rem;
+  height: 1.15rem;
+  flex: 0 0 auto;
+}
+
+.metadata-project-icon-wikipedia text {
+  fill: currentColor;
+  font-family: Georgia, "Times New Roman", serif;
+  font-size: 20px;
+  font-weight: 700;
+}
+
+.metadata-project-icon-commons circle {
+  fill: none;
+  stroke: #1672b8;
+  stroke-width: 2.5;
+}
+
+.metadata-project-icon-commons path {
+  fill: #1672b8;
+}
+
+.metadata-link-language {
+  padding: 0.05rem 0.25rem;
+  border-radius: 0.25rem;
+  color: var(--muted);
+  background: var(--surface-muted);
+  font-size: 0.7rem;
+  font-weight: 700;
+  line-height: 1.25;
+  text-transform: uppercase;
+}
+
 .metadata-retry {
   cursor: pointer;
 }
