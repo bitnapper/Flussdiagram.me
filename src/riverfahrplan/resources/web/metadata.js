@@ -22,6 +22,10 @@
     Q25517: 1,
     Q4243638: 1000000000
   };
+  const tributarySideByQid = {
+    Q27834806: "left",
+    Q25303601: "right"
+  };
 
   function preferredLanguages(browserLanguages, documentLanguage) {
     const result = [];
@@ -213,6 +217,13 @@
     }));
   }
 
+  function tributarySideClaims(entity) {
+    return Array.from(new Set(itemClaims(entity, "P3871"))).map((qid) => ({
+      qid,
+      side: tributarySideByQid[qid] || null
+    }));
+  }
+
   function quantityClaims(entity, property) {
     return bestStatements(entity, property).flatMap((statement) => {
       const value = statement.mainsnak.datavalue.value;
@@ -285,6 +296,29 @@
     return modelCount === wikidataItems.length ? "exact" : "different";
   }
 
+  function compareTributarySide(modelSide, wikidataSides) {
+    if (!["left", "right"].includes(modelSide)) {
+      return "unverified";
+    }
+    if (!wikidataSides?.length) {
+      return "missing";
+    }
+    const supported = Array.from(new Set(
+      wikidataSides
+        .map((entry) => entry.side)
+        .filter((side) => ["left", "right"].includes(side))
+    ));
+    if (!supported.length) {
+      return "unsupported";
+    }
+    if (!supported.includes(modelSide)) {
+      return "different";
+    }
+    return supported.length === 1 && supported.length === wikidataSides.length
+      ? "exact"
+      : "partial";
+  }
+
   function compareEntityIds(modelIds, wikidataItems) {
     const model = new Set((modelIds || []).filter((qid) => /^Q[1-9]\d*$/.test(qid)));
     const wikidata = new Set((wikidataItems || []).map((item) => item.qid));
@@ -344,6 +378,7 @@
         lengths: quantityClaims(entity, "P2043"),
         sources: itemFacts(entity, "P885"),
         mouths: itemFacts(entity, "P403"),
+        tributarySides: tributarySideClaims(entity),
         tributaries: itemFacts(entity, "P974"),
         throughWaterbodies: itemFacts(entity, "P469"),
         areas: measurementClaims(
@@ -539,6 +574,7 @@
     compareEntityIds,
     compareLength,
     compareNames,
+    compareTributarySide,
     createClient,
     createCommonsClient,
     differingNames,

@@ -481,3 +481,66 @@ def test_metadata_normalises_area_and_volume_units():
             {"amount": 7, "unitQid": "Q999", "cubicMetres": None},
         ],
     }
+
+
+@pytest.mark.skipif(NODE is None, reason="Node.js is not available")
+def test_metadata_normalises_and_compares_tributary_orientation():
+    module = json.dumps(str(METADATA_JS))
+    result = _run_node(
+        f"""
+        require({module});
+        const api = globalThis.RIVERFAHRPLAN_METADATA;
+        const statement = (qid) => ({{
+          rank: "normal",
+          mainsnak: {{
+            snaktype: "value",
+            datavalue: {{ value: {{ id: qid }} }}
+          }}
+        }});
+        const data = api.normaliseEntity({{
+          entities: {{
+            Q1: {{
+              labels: {{}},
+              aliases: {{}},
+              sitelinks: {{}},
+              claims: {{
+                P3871: [
+                  statement("Q27834806"),
+                  statement("Q25303601"),
+                  statement("Q999")
+                ]
+              }}
+            }}
+          }}
+        }}, "Q1", ["de"]);
+        console.log(JSON.stringify({{
+          sides: data.facts.tributarySides,
+          exact: api.compareTributarySide("left", [
+            {{ qid: "Q27834806", side: "left" }}
+          ]),
+          different: api.compareTributarySide("right", [
+            {{ qid: "Q27834806", side: "left" }}
+          ]),
+          partial: api.compareTributarySide("left", data.facts.tributarySides),
+          unsupported: api.compareTributarySide("left", [
+            {{ qid: "Q999", side: null }}
+          ]),
+          missing: api.compareTributarySide("left", []),
+          unverified: api.compareTributarySide(null, data.facts.tributarySides)
+        }}));
+        """
+    )
+
+    assert result == {
+        "sides": [
+            {"qid": "Q27834806", "side": "left"},
+            {"qid": "Q25303601", "side": "right"},
+            {"qid": "Q999", "side": None},
+        ],
+        "exact": "exact",
+        "different": "different",
+        "partial": "partial",
+        "unsupported": "unsupported",
+        "missing": "missing",
+        "unverified": "unverified",
+    }

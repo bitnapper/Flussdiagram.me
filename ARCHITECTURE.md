@@ -116,6 +116,11 @@ Length, source and mouth claims are normalised from `P2043`, `P885` and `P403`.
 Direct tributary and traversed-waterbody counts compare rendered tributaries
 and water areas with the selected item's direct `P974` and `P469` statements;
 rapids, side streams and distributaries are deliberately outside that count.
+The selected watercourse's Wikidata tributary orientation (`P3871`) is
+compared with `mouth_receiver.bank`, which is derived from OSM topology and
+the receiving Way's downstream node order. Only the explicit left-bank
+(`Q27834806`) and right-bank (`Q25303601`) items are normalised; unknown or
+ambiguous values are reported rather than guessed.
 Area and volume claims from `P2046` and `P2234` use a small explicit unit
 table. Unknown units retain their amount and QID; they are never guessed or
 included in an OSM comparison because the public model exposes no corresponding
