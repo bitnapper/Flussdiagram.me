@@ -53,8 +53,12 @@
       <section id="river-view" hidden>
         <header class="river-header">
           <h1 id="river-name"></h1>
-          <button id="overview-button" class="close-button" type="button"
-                  aria-label="Diagramm schließen" title="Diagramm schließen">×</button>
+          <div class="river-actions">
+            <button id="debug-button" class="debug-button" type="button"
+                    aria-pressed="false" title="Debug- und QA-Ansicht umschalten">Debug</button>
+            <button id="overview-button" class="close-button" type="button"
+                    aria-label="Diagramm schließen" title="Diagramm schließen">×</button>
+          </div>
         </header>
 
         <div id="diagram" class="diagram" aria-label="Flussdiagramm"></div>
@@ -71,6 +75,16 @@
         <section id="object-section" class="metadata-section" aria-labelledby="object-data-heading" hidden>
           <h2 id="object-data-heading">Ausgewähltes Objekt</h2>
           <div id="object-metadata"></div>
+        </section>
+
+        <section id="debug-section" class="metadata-section debug-section"
+                 aria-labelledby="debug-heading" hidden>
+          <h2 id="debug-heading">Debug und QA</h2>
+          <p class="metadata-note">
+            Automatisch erkannte Hinweise zur Prüfung; sie verändern weder
+            Geometrie noch Klassifikation.
+          </p>
+          <div id="debug-findings" aria-live="polite"></div>
         </section>
       </section>
 

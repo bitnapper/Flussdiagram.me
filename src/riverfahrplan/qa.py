@@ -367,13 +367,23 @@ def _missing_wikidata_findings(dataset, model):
                 continue
             if len(loaded_way_ids) == 1:
                 object_label = f"OSM-Way {loaded_way_ids[0]}"
+                object_type = "way"
+                osm_id = loaded_way_ids[0]
+                details = None
             else:
                 object_label = "OSM-Ways " + ", ".join(map(str, loaded_way_ids))
+                object_type = None
+                osm_id = None
+                details = {"way_ids": loaded_way_ids}
             findings.append(
                 QaFinding(
                     "named_waterway_without_wikidata",
                     f"Benanntes Gewässer '{name}' ({object_label}) besitzt kein "
                     "wikidata=*; möglicher Wikidata-Kandidat",
+                    wikidata_id=model.wikidata_id,
+                    object_type=object_type,
+                    osm_id=osm_id,
+                    details=details,
                 )
             )
             continue
@@ -383,6 +393,9 @@ def _missing_wikidata_findings(dataset, model):
                 "named_waterway_without_wikidata",
                 f"Benanntes Gewässer '{name}' ({object_label}) besitzt {scope} "
                 "wikidata=*; möglicher Wikidata-Kandidat",
+                wikidata_id=model.wikidata_id,
+                object_type="relation",
+                osm_id=relation.osm_id,
             )
         )
     return findings
@@ -394,12 +407,15 @@ def collect_osm_qa_findings(dataset, result, model):
     relations = _target_waterway_relations(dataset, model.wikidata_id)
 
     if len(relations) > 1:
-        relation_ids = ", ".join(str(item.osm_id) for item in relations)
+        relation_ids = sorted(item.osm_id for item in relations)
         findings.append(
             QaFinding(
                 "multiple_main_relations",
                 f"Mehrere Wasserweg-Relationen tragen {model.wikidata_id}: "
-                f"{relation_ids}; bitte auf doppelte oder aufgeteilte Relation prüfen",
+                f"{', '.join(map(str, relation_ids))}; bitte auf doppelte oder "
+                "aufgeteilte Relation prüfen",
+                wikidata_id=model.wikidata_id,
+                details={"relation_ids": relation_ids},
             )
         )
 
@@ -416,6 +432,11 @@ def collect_osm_qa_findings(dataset, result, model):
                     "missing_main_relation_members",
                     f"OSM-Relation {relation.osm_id} verweist auf nicht geladene "
                     f"Way-Mitglieder: {', '.join(map(str, missing))}",
+                    severity="error",
+                    wikidata_id=model.wikidata_id,
+                    object_type="relation",
+                    osm_id=relation.osm_id,
+                    details={"way_ids": missing},
                 )
             )
         duplicates = sorted(
@@ -429,6 +450,10 @@ def collect_osm_qa_findings(dataset, result, model):
                     "duplicate_main_relation_members",
                     f"OSM-Relation {relation.osm_id} enthält Way-Mitglieder "
                     f"mehrfach: {', '.join(map(str, duplicates))}",
+                    wikidata_id=model.wikidata_id,
+                    object_type="relation",
+                    osm_id=relation.osm_id,
+                    details={"way_ids": duplicates},
                 )
             )
 
@@ -444,6 +469,10 @@ def collect_osm_qa_findings(dataset, result, model):
                     f"OSM-Way {way_id} ist als Hauptlauf identifiziert, wird mit "
                     f"waterway={waterway_type} aber nicht als hydrologische Linie "
                     "unterstützt; der Hauptlauf kann dadurch vorzeitig enden",
+                    severity="error",
+                    wikidata_id=model.wikidata_id,
+                    object_type="way",
+                    osm_id=way_id,
                 )
             )
         missing_nodes = sorted(set(way.node_ids) - set(dataset.nodes))
@@ -453,6 +482,11 @@ def collect_osm_qa_findings(dataset, result, model):
                     "missing_main_way_nodes",
                     f"OSM-Way {way_id} des Hauptflusses enthält nicht geladene "
                     f"Nodes: {', '.join(map(str, missing_nodes))}",
+                    severity="error",
+                    wikidata_id=model.wikidata_id,
+                    object_type="way",
+                    osm_id=way_id,
+                    details={"node_ids": missing_nodes},
                 )
             )
 
@@ -465,6 +499,8 @@ def collect_osm_qa_findings(dataset, result, model):
                 "disconnected_main_relation",
                 f"Der Hauptfluss zerfällt in {component_count} unverbundene "
                 "Komponenten; nur die längste kann als Hauptlauf verwendet werden",
+                severity="error",
+                wikidata_id=model.wikidata_id,
             )
         )
 
@@ -490,6 +526,9 @@ def collect_osm_qa_findings(dataset, result, model):
                     "reversed_main_way",
                     f"OSM-Way {way_id} verläuft auf dem erkannten Hauptlauf "
                     "vollständig entgegen der Fließrichtung",
+                    wikidata_id=model.wikidata_id,
+                    object_type="way",
+                    osm_id=way_id,
                 )
             )
         elif upstream_pairs and downstream_pairs:
@@ -498,6 +537,9 @@ def collect_osm_qa_findings(dataset, result, model):
                     "mixed_main_way_direction",
                     f"OSM-Way {way_id} wechselt innerhalb des erkannten "
                     "Hauptlaufs seine Richtung",
+                    wikidata_id=model.wikidata_id,
+                    object_type="way",
+                    osm_id=way_id,
                 )
             )
 

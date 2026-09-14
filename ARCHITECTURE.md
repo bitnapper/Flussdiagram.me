@@ -105,7 +105,11 @@ River JSON optionally exposes referenced OSM nodes, ways and relations under
 `metadata.osm_objects`. Each record keeps the original tags and the roles that
 connect it to the public model. Browser metadata is therefore traceable to its
 OSM source without a second Overpass request, while older River JSON remains a
-valid input.
+valid input. The generator also persists its non-mutating, per-river QA results
+under `metadata.qa_findings`. Stable OSM identities allow the optional browser
+Debug view to highlight matching GeoJSON features and construct exact OSM view
+and edit links. Branch-local `qa_flags` are displayed by the same view. These
+diagnostics never feed back into hydrological classification or geometry.
 
 Wikidata metadata is loaded lazily in the browser only after a river is opened.
 The buildless client caches in-flight and resolved requests by Wikidata ID for

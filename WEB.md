@@ -172,18 +172,26 @@ extent. The configurable `zoomSnap: 0.25` keeps the complete river and padding
 visible while allowing `fitBounds()` to choose a substantially tighter
 fractional zoom level.
 
-## Planned private curation layer
+## Debug and QA view
 
-A future optional QA GeoJSON may expose high-confidence structural OSM
-findings, named waterways without a linked QID, and graph-derived Wikidata
-tributary candidates. Each feature must carry stable OSM object identities and,
-where applicable, the confluence node and river kilometre. The map can then
-offer explicit links to the OSM object, iD, JOSM Remote Control, or a Wikidata
-curation view without deriving targets from display labels.
+The river header exposes an optional Debug control. It displays the selected
+river's high-confidence generator findings from
+`metadata.qa_findings`, supplements them with branch-local `qa_flags`, and
+draws every finding with a matching stable OSM identity as a red or orange map
+overlay. The view is diagnostic only: it neither corrects source data nor
+changes classification or geometry.
 
-This layer is not part of the public default output. Its data file and UI must
-be enabled only for a separate curation deployment. Hiding a control in
-JavaScript is not access control; if the data is private, the web server must
-protect the curation files. Wikidata comparison and writes remain a separate,
-explicit workflow. Missing `wikidata=*` in OSM means “unlinked candidate”, not
-proof that a Wikidata item does not exist.
+OSM objects listed in the selected-object metadata and QA cards gain a
+`/edit?node=…`, `/edit?way=…`, or `/edit?relation=…` link only while Debug
+mode is active. No `editor` query parameter is supplied, so OpenStreetMap can
+use the logged-in user's preferred editor. Normal diagram labels, names, and
+kilometre values remain plain navigation and display content.
+
+The included findings are already part of the public River JSON and must not
+contain private curation data. A future optional curation export may additionally
+expose named waterways without a linked QID and graph-derived Wikidata
+tributary candidates. Such data must remain outside public `dist/` and be
+protected by the web server; hiding a control in JavaScript is not access
+control. Wikidata comparison and writes remain a separate, explicit workflow.
+Missing `wikidata=*` in OSM means “unlinked candidate”, not proof that a
+Wikidata item does not exist.
