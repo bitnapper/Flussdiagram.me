@@ -142,8 +142,8 @@ def test_static_web_app_uses_local_oss_assets_and_generated_indexes():
     assert 'itemFacts(entity, "P974")' in metadata
     assert 'itemFacts(entity, "P469")' in metadata
     assert '"P3871"' in metadata
-    assert '"Q27834806"' in metadata
-    assert '"Q25303601"' in metadata
+    assert 'Q27834806: "left"' in metadata
+    assert 'Q25303601: "right"' in metadata
     assert "compareTributarySide" in metadata
     assert '"Zuflussseite"' in app
     assert "river.mouth_receiver?.bank" in app
