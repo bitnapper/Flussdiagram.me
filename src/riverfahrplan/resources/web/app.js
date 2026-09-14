@@ -553,6 +553,59 @@
     return links;
   }
 
+  function formatArea(entry) {
+    if (entry.squareMetres === null) {
+      return `${formatNumber(entry.amount)} ${entry.unitQid || "unbekannte Einheit"}`;
+    }
+    if (entry.squareMetres >= 1000000) {
+      return `${formatNumber(entry.squareMetres / 1000000, 3)} km²`;
+    }
+    if (entry.squareMetres >= 10000) {
+      return `${formatNumber(entry.squareMetres / 10000, 3)} ha`;
+    }
+    return `${formatNumber(entry.squareMetres, 3)} m²`;
+  }
+
+  function formatVolume(entry) {
+    if (entry.cubicMetres === null) {
+      return `${formatNumber(entry.amount)} ${entry.unitQid || "unbekannte Einheit"}`;
+    }
+    if (entry.cubicMetres >= 1000000000) {
+      return `${formatNumber(entry.cubicMetres / 1000000000, 3)} km³`;
+    }
+    return `${formatNumber(entry.cubicMetres, 3)} m³`;
+  }
+
+  function renderWikidataMeasurements(facts) {
+    const areas = facts?.areas || [];
+    const volumes = facts?.volumes || [];
+    if (!areas.length && !volumes.length) {
+      return null;
+    }
+    const list = document.createElement("dl");
+    list.className = "metadata-list wikidata-measurements";
+    list.setAttribute("aria-label", "Weitere Wikidata-Angaben");
+    if (areas.length) {
+      addMetadataRow(
+        list,
+        "Fläche (Wikidata)",
+        metadataValueList(areas, (entry) =>
+          document.createTextNode(formatArea(entry))
+        )
+      );
+    }
+    if (volumes.length) {
+      addMetadataRow(
+        list,
+        "Volumen (Wikidata)",
+        metadataValueList(volumes, (entry) =>
+          document.createTextNode(formatVolume(entry))
+        )
+      );
+    }
+    return list;
+  }
+
   function osmComparisonCell(entries) {
     const list = document.createElement("ul");
     list.className = "comparison-values";
@@ -1004,9 +1057,11 @@
     renderNameSummary(osmEntries, data.names);
     renderWikidataIdentifiers(data.facts);
     loadWikidataImage(river, data.facts, requestId);
+    const measurements = renderWikidataMeasurements(data.facts);
     elements.wikidataMetadata.append(
       note,
       renderMetadataLinks(data),
+      ...(measurements ? [measurements] : []),
       renderFactComparison(river, data.facts),
       renderNameComparison(osmEntries, data.names)
     );
