@@ -77,6 +77,10 @@ as plain summaries by source; the detailed evidence remains in the name
 comparison table. Names attached to source or mouth nodes are excluded from the
 river-name comparison. The source row instead describes a named spring,
 waterbody or wetland, or lists the headwaters forming the river at a confluence.
+The facts table also counts rendered direct tributaries and traversed water
+areas and compares them with direct Wikidata `P974` and `P469` statements.
+Rapids and side/distributary branches are excluded because those properties do
+not describe them.
 
 ## Configuration
 
