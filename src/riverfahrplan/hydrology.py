@@ -7,6 +7,7 @@ from .graph import (
     main_component,
     main_path,
 )
+from .crossings import find_crossings
 from .model import (
     MouthReceiver,
     RiverBranch,
@@ -260,6 +261,7 @@ def build_river_model(dataset, result, wikidata_id):
         events,
         passages,
     )
+    projected_events.extend(find_crossings(dataset, path, distances, result.main_way_ids))
     snap_dams_to_passage_boundaries(projected_events, passages)
     branches, side_stream_way_ids, unresolved_side_stream_components = (
         find_side_networks(dataset, result, path, distances, name)
