@@ -1578,9 +1578,6 @@
       }
       if (state.debugMode) {
         renderDebugFindings(state.selectedRiver);
-        if (window.matchMedia("(min-width: 801px)").matches) {
-          elements.debugSection.scrollIntoView({ block: "start" });
-        }
       } else {
         clearQaLayer();
       }
