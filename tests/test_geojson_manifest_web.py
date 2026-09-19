@@ -59,7 +59,9 @@ def test_static_web_app_uses_local_oss_assets_and_generated_indexes():
     assert 'href="vendor/leaflet.css"' in html
     assert 'src="vendor/leaflet.js"' in html
     assert 'src="metadata.js"' in html
-    assert html.index('src="metadata.js"') < html.index('src="app.js"')
+    assert html.index('src="metadata.js"') < html.index('src="app.js?')
+    assert 'href="app.css?v=99"' in html
+    assert 'src="app.js?v=99"' in html
     assert "cdn" not in html.lower()
     assert "fonts.googleapis.com" not in html.lower()
     assert "fonts.gstatic.com" not in html.lower()
@@ -115,6 +117,9 @@ def test_static_web_app_uses_local_oss_assets_and_generated_indexes():
     assert 'id="debug-button"' in html
     assert 'aria-pressed="false"' in html
     assert 'id="debug-section"' in html
+    assert html.index('id="object-section"') < html.index('id="debug-section"')
+    assert "@media (min-width: 801px)" in css
+    assert "#river-view > .debug-section" in css
     assert 'id="debug-findings"' in html
     assert "https://www.wikidata.org/wiki/" in app
     assert "wikidataLink(river.wikidata_id)" in app
