@@ -1,6 +1,7 @@
 import math
 
 from .graph import (
+    GEOD,
     choose_mouth,
     distances_from_mouth,
     is_flowing_waterway,
@@ -40,6 +41,43 @@ EVENT_TAGS = {
     ("barrier", "dam"): "dam",
     ("natural", "spring"): "spring",
 }
+
+
+MIN_UNDERGROUND_KM = 0.15
+
+
+def _is_underground(tags):
+    return tags.get("tunnel") in {"yes", "culvert", "flooded"} or tags.get("covered") == "yes" or tags.get("location") == "underground"
+
+
+def _main_underground_sections(dataset, result, path, distances):
+    """Group adjacent underground main-path edges; omit short culverts."""
+    runs = []
+    start = None
+    for a, b in zip(path, path[1:]):
+        edge = result.graph[a][b]
+        underground = any(
+            way_id in result.main_way_ids
+            and _is_underground(dataset.ways[way_id].tags)
+            for way_id in edge["way_ids"]
+        )
+        if underground and start is None:
+            start = a
+        if not underground and start is not None:
+            if (distances[a] - distances[start]) / 1000 >= MIN_UNDERGROUND_KM:
+                runs.append([distances[start] / 1000, distances[a] / 1000])
+            start = None
+    if start is not None and (distances[path[-1]] - distances[start]) / 1000 >= MIN_UNDERGROUND_KM:
+        runs.append([distances[start] / 1000, distances[path[-1]] / 1000])
+    return runs
+
+
+def _long_underground_way(dataset, way):
+    if not _is_underground(way.tags):
+        return False
+    nodes = [dataset.nodes[node] for node in way.node_ids if node in dataset.nodes]
+    length = sum(abs(GEOD.inv(a.lon, a.lat, b.lon, b.lat)[2]) for a, b in zip(nodes, nodes[1:]))
+    return length / 1000 >= MIN_UNDERGROUND_KM
 
 
 def classify_branch(node_ids, main_nodes, main_index):
@@ -329,6 +367,7 @@ def build_river_model(dataset, result, wikidata_id):
                 connections=connections,
                 name_source=name_source,
                 qa_flags=qa_flags,
+                underground=_long_underground_way(dataset, way),
             )
         )
 
@@ -377,6 +416,7 @@ def build_river_model(dataset, result, wikidata_id):
         passages=passages,
         metadata={
             "main_way_count": len(result.main_way_ids),
+            "underground_main_sections": _main_underground_sections(dataset, result, path, distances),
             "node_count": result.graph.number_of_nodes(),
             "edge_count": result.graph.number_of_edges(),
             "suppressed_mouth_way_ids": suppressed_mouth_way_ids,
