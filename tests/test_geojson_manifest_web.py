@@ -61,7 +61,7 @@ def test_static_web_app_uses_local_oss_assets_and_generated_indexes():
     assert 'src="metadata.js"' in html
     assert html.index('src="metadata.js"') < html.index('src="app.js?')
     assert 'href="app.css?v=111"' in html
-    assert 'src="app.js?v=112"' in html
+    assert 'src="app.js?v=114"' in html
     assert 'window.location.pathname.endsWith("/index.html")' in app
     assert 'history.replaceState(history.state, "", url)' in app
     assert 'href="./"' in imprint
