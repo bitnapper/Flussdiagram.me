@@ -14,6 +14,7 @@ class RiverEvent:
     matched_km_range: list[float] = field(default_factory=list)
     boundary_object_type: str | None = None
     boundary_osm_id: int | None = None
+    side_distance_km: float | None = None
 
 
 @dataclass
@@ -51,6 +52,9 @@ class RiverBranch:
     name_source: str | None = None
     qa_flags: list[str] = field(default_factory=list)
     underground: bool = False
+    side_distance_km: float | None = None
+    side_tributaries: list["RiverBranch"] = field(default_factory=list)
+    side_events: list[RiverEvent] = field(default_factory=list)
 
 
 @dataclass
@@ -100,9 +104,17 @@ class RiverModel:
         """Restore the neutral model written by :meth:`as_dict`."""
         values = dict(data)
         values["events"] = [RiverEvent(**item) for item in values.get("events", [])]
-        values["branches"] = [
-            RiverBranch(**item) for item in values.get("branches", [])
-        ]
+        def restore_branch(item):
+            record = dict(item)
+            record["side_tributaries"] = [
+                restore_branch(child) for child in record.get("side_tributaries", [])
+            ]
+            record["side_events"] = [
+                RiverEvent(**event) for event in record.get("side_events", [])
+            ]
+            return RiverBranch(**record)
+
+        values["branches"] = [restore_branch(item) for item in values.get("branches", [])]
         values["source_branches"] = [
             SourceBranch(**item) for item in values.get("source_branches", [])
         ]

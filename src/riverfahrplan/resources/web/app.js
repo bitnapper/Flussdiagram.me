@@ -792,6 +792,12 @@
       "Nebengewässer",
       `${river.branches.length} (${sideCounts.join(", ")})`
     );
+    const sideTributaries = river.branches.reduce(
+      (count, branch) => count + (branch.side_tributaries || []).length, 0
+    );
+    if (sideTributaries) {
+      addMetadataRow(elements.riverMetadata, "Zuflüsse zu Seitenarmen", sideTributaries);
+    }
   }
 
   function externalLink(url, label) {

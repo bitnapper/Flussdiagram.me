@@ -188,7 +188,9 @@ def _branch_debug_card(branch, width):
     title = BRANCH_TITLES.get(branch.kind, branch.kind)
     if branch.label:
         title += f": {branch.label}"
-    rows = [f"Flusskilometer: {branch.junction_km:.1f} km"]
+    rows = ([f"Seitenarm ab Ausleitung: {branch.side_distance_km:.1f} km"]
+            if branch.side_distance_km is not None else
+            [f"Flusskilometer: {branch.junction_km:.1f} km"])
     for way_id in branch.way_ids or [branch.way_id]:
         rows.append(_debug_object_link("way", way_id))
     if branch.relation_id is not None:
@@ -250,7 +252,9 @@ def _event_debug_card(event, width, model=None):
     title = EVENT_TITLES.get(event.kind, event.kind)
     if event.label:
         title += f": {event.label}"
-    rows = [f"Flusskilometer: {event.km:.1f} km"]
+    rows = ([f"Seitenarm ab Ausleitung: {event.side_distance_km:.1f} km"]
+            if event.side_distance_km is not None else
+            [f"Flusskilometer: {event.km:.1f} km"])
     rows.append(_debug_object_link(object_type, osm_id))
     if event.match_method:
         rows.append(escape(f"Zuordnung: {event.match_method}"))
@@ -275,7 +279,8 @@ def _event_debug_card(event, width, model=None):
             _debug_object_link(
                 "node",
                 node_id,
-                f"OSM node {node_id} – Hauptlauftreffer",
+                f"OSM node {node_id} – "
+                f'{"Seitenarmtreffer" if event.side_distance_km is not None else "Hauptlauftreffer"}',
             )
         )
     if event.kind == "mouth" and model is not None and model.mouth_receiver is not None:
@@ -418,7 +423,8 @@ def _branch_label(branch, x, yy, anchor, debug, link_mode):
         else:
             base = f"{branch.junction_km:.1f}–{branch.rejoin_km:.1f} km"
     else:
-        base = f"{branch.junction_km:.1f} km"
+        base = ("am Seitenarm" if branch.side_distance_km is not None
+                else f"{branch.junction_km:.1f} km")
         if branch.label:
             base = f"{branch.label} — {base}"
 
@@ -432,6 +438,78 @@ def _branch_label(branch, x, yy, anchor, debug, link_mode):
         f'text-anchor="{anchor}">{"".join(parts)}</text>'
     )
     return _waterway_link(text, branch.wikidata_id, link_mode)
+
+
+def _render_side_details(branch, branch_x, sign, y, width, debug, link_mode,
+                         show_unnamed_tributaries, show_fish_passes):
+    """Draw features attached to the side spine, not to the main stem."""
+    output = []
+    cards = []
+    for child in branch.side_tributaries:
+        if not _branch_is_visible(child, show_unnamed_tributaries, show_fish_passes):
+            continue
+        yy = y(child.junction_km)
+        outer_x = branch_x + sign * 58
+        label_x = outer_x + sign * 10
+        anchor = "end" if sign < 0 else "start"
+        output.append(
+            f'<g id="branch-way-{child.way_id}" '
+            f'class="branch-object branch-object-tributary side-tributary" '
+            f'data-osm-way-id="{child.way_id}"'
+            + (f' data-osm-relation-id="{child.relation_id}"'
+               if child.relation_id is not None else "")
+            + (f' data-wikidata-id="{escape(child.wikidata_id, quote=True)}"'
+               if child.wikidata_id else "") + ">"
+        )
+        output.append(
+            f'<path id="branch-path-way-{child.way_id}" '
+            f'class="branch branch-tributary branch-side-tributary" '
+            f'd="M {outer_x:.2f} {yy:.2f} L {branch_x:.2f} {yy:.2f}"/>'
+        )
+        indicator = _horizontal_flow_indicator(
+            outer_x, branch_x, yy,
+            _branch_flow_direction("tributary", sign), 5,
+            f"flow-branch-way-{child.way_id}",
+            "flow-indicator-branch flow-indicator-tributary",
+        )
+        if indicator:
+            output.append(indicator)
+        output.append(_branch_label(
+            child, label_x, yy + 5, anchor, debug, link_mode,
+        ))
+        output.append("</g>")
+        if debug:
+            _card_id, card = _branch_debug_card(child, width)
+            cards.append(card)
+
+    for event in branch.side_events:
+        if event.kind == "fish_pass" and not show_fish_passes:
+            continue
+        yy = y(event.km)
+        object_type, osm_id = _event_identity(event)
+        slug = _event_slug(event)
+        output.append(
+            f'<g id="event-{slug}" '
+            f'class="event event-object event-object-{event.kind} side-event" '
+            f'data-osm-{object_type}-id="{osm_id}">'
+        )
+        output.append(_event_symbol(event, branch_x, yy))
+        label = EVENT_TITLES.get(event.kind, event.kind)
+        if event.label:
+            label += f": {event.label}"
+        label_parts = [escape(label)]
+        if debug:
+            card_id, card = _event_debug_card(event, width)
+            label_parts.append(_debug_trigger(card_id))
+            cards.append(card)
+        output.append(
+            f'<text id="event-label-{slug}" class="event-label side-event-label" '
+            f'x="{branch_x - sign * 18:.2f}" y="{yy + 5:.2f}" '
+            f'text-anchor="{("start" if sign < 0 else "end")}">'
+            f'{"".join(label_parts)}</text>'
+        )
+        output.append("</g>")
+    return output, cards
 
 
 def _spread_label_positions(items, minimum_gap, low, high):
@@ -503,7 +581,8 @@ def _branch_is_visible(
     return True
 
 
-def _main_stem_anchor_kms(model, visible_branches, visible_events):
+def _main_stem_anchor_kms(model, visible_branches, visible_events,
+                          show_unnamed_tributaries, show_fish_passes):
     """Return every distinct position that is visibly anchored to the stem."""
     anchors = {0.0, model.main_length_km}
     anchors.update(event.km for event in visible_events)
@@ -512,6 +591,11 @@ def _main_stem_anchor_kms(model, visible_branches, visible_events):
         anchors.add(passage.upstream_km)
     for branch in visible_branches:
         anchors.add(branch.junction_km)
+        anchors.update(child.junction_km for child in branch.side_tributaries
+                       if _branch_is_visible(child, show_unnamed_tributaries,
+                                             show_fish_passes))
+        anchors.update(event.km for event in branch.side_events
+                       if show_fish_passes or event.kind != "fish_pass")
         if branch.rejoin_km is not None:
             anchors.add(branch.rejoin_km)
         anchors.update(
@@ -640,14 +724,18 @@ def _render_passages(placements, label_sides, label_positions, x, debug, width):
     return out, cards
 
 
-def _vertical_geometry(model, visible_branches, visible_events, top, vertical_scale):
+def _vertical_geometry(model, visible_branches, visible_events, top, vertical_scale,
+                       show_unnamed_tributaries, show_fish_passes):
     if vertical_scale not in VERTICAL_SCALE_MODES:
         choices = ", ".join(VERTICAL_SCALE_MODES)
         raise ValueError(
             f"Unbekannte vertikale Skalierung {vertical_scale!r}; verfügbar: {choices}"
         )
 
-    anchors = _main_stem_anchor_kms(model, visible_branches, visible_events)
+    anchors = _main_stem_anchor_kms(
+        model, visible_branches, visible_events,
+        show_unnamed_tributaries, show_fish_passes,
+    )
     if vertical_scale == "proportional":
         plot = max(900, 300 + len(visible_events) * 34 + len(visible_branches) * 16)
         max_km = max(model.main_length_km, 0.001)
@@ -1044,6 +1132,8 @@ def _build_render_plan(
         visible_events,
         top,
         vertical_scale,
+        show_unnamed_tributaries,
+        show_fish_passes,
     )
     proportional_reference_plot = max(
         900,
@@ -1574,6 +1664,13 @@ def render_svg(
             )
         if label:
             out.append(label)
+        if branch.kind == "side_stream":
+            detail_output, detail_cards = _render_side_details(
+                branch, branch_x, sign, y, width, debug, waterway_link_mode,
+                show_unnamed_tributaries, show_fish_passes,
+            )
+            out.extend(detail_output)
+            debug_cards.extend(detail_cards)
         if debug:
             _card_id, card = _branch_debug_card(branch, width)
             debug_cards.append(card)
