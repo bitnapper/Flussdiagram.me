@@ -408,6 +408,32 @@ h2 {
   fill: var(--diagram-dam-fill);
 }
 
+.diagram svg .event-symbol .symbol-backdrop {
+  fill: var(--diagram-symbol-fill);
+  stroke: var(--diagram-symbol-stroke);
+}
+
+.diagram svg .event-symbol .symbol-line {
+  fill: none;
+  stroke: var(--diagram-symbol-stroke);
+}
+
+.diagram svg .event-symbol .symbol-stone,
+.diagram svg .event-symbol .symbol-solid {
+  fill: var(--diagram-symbol-stroke);
+  stroke: none;
+}
+
+.diagram svg .event-symbol .symbol-water {
+  fill: none;
+  stroke: var(--river);
+}
+
+.diagram svg .event-symbol .symbol-spill {
+  fill: none;
+  stroke: var(--diagram-symbol-fill);
+}
+
 .diagram svg .debug {
   fill: var(--diagram-muted);
 }
