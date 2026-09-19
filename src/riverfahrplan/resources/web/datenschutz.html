@@ -6,15 +6,19 @@
   <meta name="description" content="Datenschutzerklärung für Flussdiagram.me">
   <link rel="canonical" href="https://flussdiagram.me/datenschutz.html">
   <title>Datenschutz – Flussdiagram.me</title>
-  <link rel="stylesheet" href="app.css">
+  <link rel="icon" type="image/svg+xml" href="logo.svg">
+  <link rel="stylesheet" href="app.css?v=108">
 </head>
 <body class="legal-page">
   <header class="site-header">
     <div>
       <p class="eyebrow">Privates, nicht-kommerzielles Projekt</p>
       <a class="site-title" href="index.html">
-        <span class="site-tagline">World Wide Waterways:</span>
-        Flussdiagram.me
+        <img class="site-logo" src="logo.svg" alt="" width="40" height="40">
+        <span class="site-wordmark">
+          <span class="site-tagline">World Wide Waterways:</span>
+          Flussdiagram.me
+        </span>
       </a>
     </div>
     <nav class="legal-nav" aria-label="Rechtliches">
@@ -39,7 +43,7 @@
     <h2>Wikidata-Metadaten</h2>
     <p>Wikidata-Daten werden nicht schon beim Aufruf der Startseite geladen. Erst wenn du ein Gewässer öffnest, fragt dein Browser dessen Metadaten über <code>https://www.wikidata.org/w/api.php</code> bei der Wikimedia Foundation ab. Dabei werden deine IP-Adresse, die angefragte Wikidata-ID, die gewünschten Sprachen und die üblichen technischen Angaben deines Browsers an die Wikimedia Foundation übermittelt.</p>
     <p>Die Anwendung sendet bei diesem Abruf keine Zugangsdaten und keine Referrer-Information. Erfolgreiche Antworten werden nur im Arbeitsspeicher der aktuellen Browser-Sitzung zwischengespeichert und nicht durch Flussdiagram.me dauerhaft im Browser abgelegt.</p>
-    <p>Enthält Wikidata ein Bild zum ausgewählten Gewässer, fragt dein Browser zunächst über <code>https://commons.wikimedia.org/w/api.php</code> die Bildadresse sowie Angaben zu Urheber und Lizenz ab. Anschließend lädt er eine größenbegrenzte Vorschau vom Wikimedia-Medienserver <code>https://upload.wikimedia.org/</code>. Dabei werden deine IP-Adresse, der angeforderte Dateiname und die üblichen technischen Angaben deines Browsers an die Wikimedia Foundation übermittelt. Flussdiagram.me sendet dabei keine Referrer-Information. Die Commons-Antwort wird nur im Arbeitsspeicher der aktuellen Browser-Sitzung zwischengespeichert.</p>
+    <p>Enthält Wikidata ein Bild zum ausgewählten Gewässer, lädt dein Browser anschließend eine größenbegrenzte Vorschau über <code>https://commons.wikimedia.org/</code> und den Wikimedia-Medienserver <code>https://upload.wikimedia.org/</code>. Dabei werden deine IP-Adresse, die angeforderte Bilddatei und die üblichen technischen Angaben deines Browsers an die Wikimedia Foundation übermittelt. Flussdiagram.me sendet dabei keine Referrer-Information.</p>
     <p>Weitere Informationen enthält die <a href="https://foundation.wikimedia.org/wiki/Policy:Privacy_policy/de" rel="noreferrer">Datenschutzerklärung der Wikimedia Foundation</a>.</p>
 
     <h2>Lokal ausgelieferte Inhalte und Schriftarten</h2>
