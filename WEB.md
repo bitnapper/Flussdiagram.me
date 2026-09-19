@@ -40,6 +40,23 @@ python3 -m http.server --directory test-output 8000
 
 Then open `http://localhost:8000/`.
 
+On nginx, serve the directory with `index index.html;` so the public start URL
+is `/`. To redirect existing external `/index.html` links without catching
+nginx's internal `index` redirect, place this rule in the site's `server` block:
+
+```nginx
+index index.html;
+if ($request_uri ~ "^/index\.html(?:\?|$)") {
+    return 301 /$is_args$args;
+}
+```
+
+Keep the site's existing `root` and `location` configuration. Test and reload
+nginx after changing its configuration (`nginx -t` and `nginx -s reload`). The
+browser retains a river fragment in links such as `/index.html#river=Q884175`;
+the web application also normalizes already loaded links to `/#river=Q884175`
+without adding an extra history entry. The legal-page home links use `./`.
+
 ## Runtime data flow
 
 The application loads `catalogue.geojson` and `manifest.json` once. From the
@@ -85,14 +102,11 @@ areas and compares them with direct Wikidata `P974` and `P469` statements.
 Rapids and side/distributary branches are excluded because those properties do
 not describe them.
 The tributary-orientation row compares the model's `mouth_receiver.bank` with
-Wikidata `P3871`. The client accepts a direct `P3871` value and a `P3871`
-qualifier on the selected watercourse's `P403` mouth statement. It also reads
-the qualifier from the matching `P974` tributary statement on the mouth
-receiver loaded by the existing bounded follow-up request. It maps left bank
-(`Q27834806`) and right bank
-(`Q25303601`) explicitly and always describes the side relative to the
-receiving watercourse's downstream direction. Missing, unsupported, ambiguous,
-and conflicting values remain distinct non-fatal comparison states.
+the selected watercourse's Wikidata `P3871` value. It maps left bank
+(`Q27834806`) and right bank (`Q25303601`) explicitly and always describes
+the side relative to the receiving watercourse's downstream direction. Missing,
+unsupported, ambiguous, and conflicting values remain distinct non-fatal
+comparison states.
 Area (`P2046`) and volume (`P2234`) claims are shown in a separate
 Wikidata-only block because the River JSON model has no equivalent measurement.
 Known area units are normalised to square metres and displayed as square
