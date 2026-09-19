@@ -61,6 +61,16 @@
           </div>
         </header>
 
+        <section id="debug-section" class="metadata-section debug-section"
+                 aria-labelledby="debug-heading" hidden>
+          <h2 id="debug-heading">Debug und QA</h2>
+          <p class="metadata-note">
+            Automatisch erkannte Hinweise zur Prüfung; sie verändern weder
+            Geometrie noch Klassifikation.
+          </p>
+          <div id="debug-findings" aria-live="polite"></div>
+        </section>
+
         <div id="diagram" class="diagram" aria-label="Flussdiagramm"></div>
         <div id="river-image" class="river-image" aria-live="polite"></div>
 
@@ -77,15 +87,7 @@
           <div id="object-metadata"></div>
         </section>
 
-        <section id="debug-section" class="metadata-section debug-section"
-                 aria-labelledby="debug-heading" hidden>
-          <h2 id="debug-heading">Debug und QA</h2>
-          <p class="metadata-note">
-            Automatisch erkannte Hinweise zur Prüfung; sie verändern weder
-            Geometrie noch Klassifikation.
-          </p>
-          <div id="debug-findings" aria-live="polite"></div>
-        </section>
+
       </section>
 
       <section id="error-view" class="error-view" role="alert" hidden>

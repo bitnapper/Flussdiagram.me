@@ -745,7 +745,8 @@ h2 {
 
 .debug-section {
   background: color-mix(in srgb, var(--surface-soft) 55%, var(--surface));
-  scroll-margin-top: 5rem;
+  max-height: min(45vh, 24rem);
+  overflow-y: auto;
 }
 
 .debug-summary,
