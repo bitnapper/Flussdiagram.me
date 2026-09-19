@@ -341,14 +341,44 @@ def _event_symbol(event, x, yy, css_prefix="event"):
     symbol_id = f"{css_prefix}-symbol-{_event_slug(event)}"
     if event.kind == "fish_pass":
         return _fish_pass_symbol(symbol_id, x, yy, "right", css)
-    if event.kind in {"bridge", "aqueduct"}:
-        shape = (
-            f'<path id="{symbol_id}" class="{css}" '
-            f'd="M {x - 13} {yy + 5:.2f} L {x - 13} {yy - 5:.2f} '
-            f'Q {x} {yy - 15:.2f} {x + 13} {yy - 5:.2f} '
-            f'L {x + 13} {yy + 5:.2f}"/>'
+    pictograms = {
+        "waterfall": (
+            '<path class="symbol-line" d="M -9 -6 H 9 M -6 -3 V 4 M 0 -3 V 7 M 6 -3 V 4"/>'
+            '<path class="symbol-water" d="M -9 8 H 9"/>'
+        ),
+        "weir": (
+            '<path class="symbol-line" d="M -9 -5 H 9 V -1 L 5 3 L 1 -1 L -3 3 L -7 -1 L -9 1 Z"/>'
+            '<path class="symbol-water" d="M -8 7 H 8"/>'
+        ),
+        "ford": (
+            '<path class="symbol-water" d="M -9 -6 H 9 M -9 6 H 9"/>'
+            '<circle class="symbol-stone" cx="-6" cy="1" r="1.6"/>'
+            '<circle class="symbol-stone" cx="0" cy="-1" r="1.6"/>'
+            '<circle class="symbol-stone" cx="6" cy="1" r="1.6"/>'
+        ),
+        "bridge": (
+            '<path class="symbol-line" d="M -10 -5 H 10 M -9 -5 V 6 '
+            'M 9 -5 V 6 M -9 6 Q 0 -4 9 6"/>'
+        ),
+        "dam": (
+            '<path class="symbol-solid" d="M -9 -6 H 9 L 7 6 H -7 Z"/>'
+            '<path class="symbol-spill" d="M 0 -4 V 4"/>'
+        ),
+        "aqueduct": (
+            '<path class="symbol-line" d="M -10 -6 V 0 H 10 V -6 '
+            'M -9 7 Q 0 -4 9 7 M -9 0 V 7 M 9 0 V 7"/>'
+            '<path class="symbol-water" d="M -8 -3 Q -5 -5 -2 -3 '
+            'T 4 -3 T 10 -3"/>'
+        ),
+    }
+    if event.kind in pictograms:
+        return (
+            f'<g id="{symbol_id}" class="{css}" '
+            f'transform="translate({x} {yy:.2f})">'
+            f'<title>{title}</title>'
+            '<circle class="symbol-backdrop" r="12"/>'
+            f'{pictograms[event.kind]}</g>'
         )
-        return f'<title>{title}</title>{shape}'
     if event.kind == "ford":
         points = f"{x},{yy - 7:.2f} {x + 7},{yy:.2f} {x},{yy + 7:.2f} {x - 7},{yy:.2f}"
         shape = f'<polygon id="{symbol_id}" class="{css}" points="{points}"/>'
