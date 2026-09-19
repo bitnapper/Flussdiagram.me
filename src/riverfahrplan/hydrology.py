@@ -135,6 +135,104 @@ def tagged_event(tags):
     return None
 
 
+def attach_side_features(dataset, result, branches, main_nodes, main_events):
+    """Place directly connected tributaries and mapped events on side spines.
+
+    The main-stem km is only a layout coordinate here. Physical distances on
+    the side path are kept separately, so they are never presented as main km.
+    """
+    side_way_ids = {
+        way_id for branch in branches if branch.kind == "side_stream"
+        for way_id in branch.way_ids
+    }
+    assigned_ways = set()
+    assigned_events = {
+        (event.object_type, event.osm_id if event.osm_id is not None else event.node_id)
+        for event in main_events
+    }
+    for parent in branches:
+        if parent.kind != "side_stream" or len(parent.path_node_ids) < 3:
+            continue
+        path = parent.path_node_ids
+        side_nodes = set(path[1:-1])
+        if not side_nodes:
+            continue
+        distances = {path[0]: 0.0}
+        for a, b in zip(path, path[1:]):
+            distances[b] = distances[a] + result.graph[a][b]["length_m"]
+        total = distances[path[-1]]
+        ports = {item["role"]: item["km"] for item in parent.connections
+                 if item["node_id"] in (path[0], path[-1])}
+        if not total or "outlet" not in ports or "inlet" not in ports:
+            continue
+
+        def project(side_km):
+            return ports["outlet"] + side_km * 1000 / total * (
+                ports["inlet"] - ports["outlet"]
+            )
+
+        node_events = {}
+        for node_id in path[1:-1]:
+            if ("node", node_id) in assigned_events:
+                continue
+            event = tagged_event(dataset.nodes[node_id].tags)
+            if event:
+                side_km = distances[node_id] / 1000
+                node_events[node_id] = RiverEvent(
+                    node_id=node_id, km=project(side_km), kind=event[0],
+                    label=event[1], osm_id=node_id, side_distance_km=side_km,
+                )
+                assigned_events.add(("node", node_id))
+        parent.side_events.extend(node_events.values())
+        for event in [
+            *project_way_events(dataset, path, distances, node_events, []),
+            *find_crossings(dataset, path, distances, set(parent.way_ids)),
+        ]:
+            identity = (event.object_type, event.osm_id)
+            if identity in assigned_events or (
+                event.matched_node_ids and not side_nodes.intersection(event.matched_node_ids)
+            ):
+                continue
+            event.side_distance_km = event.km
+            event.km = project(event.side_distance_km)
+            parent.side_events.append(event)
+            assigned_events.add(identity)
+
+        for way in dataset.ways.values():
+            if (way.osm_id in result.main_way_ids or
+                    way.osm_id in side_way_ids or way.osm_id in assigned_ways or
+                    not is_flowing_waterway(way.tags) or
+                    main_nodes.intersection(way.node_ids)):
+                continue
+            hits = side_nodes.intersection(way.node_ids)
+            if len(hits) != 1 or way.node_ids[-1] not in hits:
+                continue
+            junction = way.node_ids[-1]
+            relation = waterway_relation_for_ways(dataset, {way.osm_id})
+            if relation and relation.osm_id == parent.relation_id:
+                relation = None
+            label = way.tags.get("name") or (
+                relation.tags.get("name") if relation else None
+            )
+            side_km = distances[junction] / 1000
+            parent.side_tributaries.append(RiverBranch(
+                way_id=way.osm_id, kind="tributary", label=label,
+                junction_node_id=junction, junction_km=project(side_km),
+                side_distance_km=side_km, way_ids=[way.osm_id],
+                relation_id=relation.osm_id if relation else None,
+                wikidata_id=(relation.tags.get("wikidata") if relation else None)
+                or way.tags.get("wikidata"),
+                waterway_type=way.tags.get("waterway"),
+                path_node_ids=list(way.node_ids),
+                name_source="way" if way.tags.get("name") else (
+                    "relation" if label else None
+                ),
+            ))
+            assigned_ways.add(way.osm_id)
+        parent.side_events.sort(key=lambda event: event.km)
+        parent.side_tributaries.sort(key=lambda child: child.junction_km)
+
+
 def _receiver_bank(dataset, mouth, target_upstream, way):
     """Return the target river's orographic bank on a linear receiving waterway.
 
@@ -372,6 +470,10 @@ def build_river_model(dataset, result, wikidata_id):
                 underground=_long_underground_way(dataset, way),
             )
         )
+
+    attach_side_features(
+        dataset, result, branches, main_nodes, [*events.values(), *projected_events],
+    )
 
     source_branches = []
     source_formation_candidates = []
