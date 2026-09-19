@@ -61,7 +61,7 @@ def test_static_web_app_uses_local_oss_assets_and_generated_indexes():
     assert 'src="metadata.js"' in html
     assert html.index('src="metadata.js"') < html.index('src="app.js?')
     assert 'href="app.css?v=103"' in html
-    assert 'src="app.js?v=104"' in html
+    assert 'src="app.js?v=105"' in html
     assert "cdn" not in html.lower()
     assert "fonts.googleapis.com" not in html.lower()
     assert "fonts.gstatic.com" not in html.lower()
