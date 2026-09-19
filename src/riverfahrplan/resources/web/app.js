@@ -18,8 +18,10 @@
     status: document.getElementById("app-status"),
     overviewView: document.getElementById("overview-view"),
     overviewHint: document.getElementById("overview-hint"),
+    overviewLoading: document.getElementById("overview-loading"),
     riverList: document.getElementById("river-list"),
     riverView: document.getElementById("river-view"),
+    riverLoading: document.getElementById("river-loading"),
     errorView: document.getElementById("error-view"),
     errorMessage: document.getElementById("error-message"),
     overviewButton: document.getElementById("overview-button"),
@@ -1426,7 +1428,7 @@
   async function loadWikidataMetadata(river, requestId) {
     elements.riverImage.replaceChildren();
     const loading = document.createElement("p");
-    loading.className = "metadata-note";
+    loading.className = "metadata-note metadata-loading";
     loading.textContent = "Wikidata-Daten werden geladen …";
     elements.wikidataMetadata.replaceChildren(loading);
     try {
@@ -1673,11 +1675,13 @@
     elements.errorView.hidden = true;
     elements.overviewView.hidden = true;
     elements.riverView.hidden = false;
+    elements.overviewLoading.hidden = true;
+    elements.riverLoading.hidden = false;
     elements.objectSection.hidden = true;
     elements.debugSection.hidden = true;
     elements.wikidataMetadata.replaceChildren();
     elements.riverName.textContent = entry.name;
-    elements.diagram.textContent = "Diagramm wird geladen …";
+    elements.diagram.replaceChildren();
     setStatus(`${entry.name} wird geladen …`);
     if (updateHistory) {
       setRiverHash(qid);
@@ -1719,6 +1723,7 @@
       }
 
       elements.diagram.replaceChildren(sanitiseSvg(svgText));
+      elements.riverLoading.hidden = true;
       renderRiverMetadata(entry, river);
       if (state.debugMode) {
         elements.debugSection.hidden = false;
@@ -1743,6 +1748,8 @@
     state.selectedGeometry = null;
     state.selectedObject = null;
     elements.riverView.hidden = true;
+    elements.riverLoading.hidden = true;
+    elements.overviewLoading.hidden = true;
     elements.errorView.hidden = true;
     elements.overviewView.hidden = false;
     if (state.selectedLayer) {
@@ -1765,6 +1772,8 @@
     document.body.classList.remove("river-selected");
     elements.overviewView.hidden = true;
     elements.riverView.hidden = true;
+    elements.riverLoading.hidden = true;
+    elements.overviewLoading.hidden = true;
     elements.errorView.hidden = false;
     elements.errorMessage.textContent = error.message;
     refreshMapLayout();
@@ -1782,6 +1791,7 @@
       state.manifestByQid = new Map(
         manifest.rivers.map((entry) => [entry.wikidata_id, entry])
       );
+      elements.overviewLoading.hidden = true;
 
       const initialQid = qidFromHash();
       if (!initialQid && Array.isArray(catalogue.bbox) && catalogue.bbox.length === 4) {
