@@ -883,11 +883,28 @@ h2 {
 
 .leaflet-tooltip.river-tooltip {
   color: var(--ink);
+  background-color: var(--surface);
   border: 1px solid var(--line);
   box-shadow: var(--shadow);
   font-family: inherit;
   font-size: 0.85rem;
   font-weight: 700;
+}
+
+.leaflet-tooltip.river-tooltip.leaflet-tooltip-top::before {
+  border-top-color: var(--surface);
+}
+
+.leaflet-tooltip.river-tooltip.leaflet-tooltip-bottom::before {
+  border-bottom-color: var(--surface);
+}
+
+.leaflet-tooltip.river-tooltip.leaflet-tooltip-left::before {
+  border-left-color: var(--surface);
+}
+
+.leaflet-tooltip.river-tooltip.leaflet-tooltip-right::before {
+  border-right-color: var(--surface);
 }
 
 .legal-page {
