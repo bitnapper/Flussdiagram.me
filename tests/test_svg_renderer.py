@@ -516,7 +516,7 @@ def test_uniform_vertical_scale_is_default_and_proportional_remains_available(tm
     assert 'id="event-symbol-node-1" class="event-symbol event-mouth' in uniform
     assert 'cy="400.00"' in uniform
     assert 'id="event-symbol-node-2" class="event-symbol event-weir' in uniform
-    assert 'x="390" y="296.00" width="20" height="8"' in uniform
+    assert 'transform="translate(400 300.00)"' in uniform
     assert 'd="M 325 200.00 L 400 200.00"' in uniform
     assert 'id="event-symbol-node-4" class="event-symbol event-source' in uniform
     assert 'cy="100.00"' in uniform
@@ -526,7 +526,7 @@ def test_uniform_vertical_scale_is_default_and_proportional_remains_available(tm
     proportional = proportional_output.read_text(encoding="utf-8")
     assert 'data-vertical-scale="proportional"' in proportional
     assert 'cy="1000.00"' in proportional
-    assert 'x="390" y="978.00" width="20" height="8"' in proportional
+    assert 'transform="translate(400 982.00)"' in proportional
     assert 'd="M 325 910.00 L 400 910.00"' in proportional
     assert 'cy="100.00"' in proportional
 
