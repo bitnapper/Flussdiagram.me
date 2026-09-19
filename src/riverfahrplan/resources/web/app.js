@@ -750,7 +750,23 @@
     addMetadataRow(elements.riverMetadata, "Länge des Hauptlaufs", `${river.main_length_km.toFixed(2)} km`);
     addMetadataRow(elements.riverMetadata, "Quelle", sourceDescription(river));
     addMetadataRow(elements.riverMetadata, "Erfasste Wegpunkte", river.events.length);
-    addMetadataRow(elements.riverMetadata, "Nebengewässer", river.branches.length);
+    const sides = { left: 0, right: 0, unknown: 0 };
+    river.branches.forEach((branch) => {
+      if (branch.side === "left" || branch.side === "right") {
+        sides[branch.side] += 1;
+      } else {
+        sides.unknown += 1;
+      }
+    });
+    const sideCounts = [`links: ${sides.left}`, `rechts: ${sides.right}`];
+    if (sides.unknown) {
+      sideCounts.push(`Seite unbekannt: ${sides.unknown}`);
+    }
+    addMetadataRow(
+      elements.riverMetadata,
+      "Nebengewässer",
+      `${river.branches.length} (${sideCounts.join(", ")})`
+    );
   }
 
   function externalLink(url, label) {
