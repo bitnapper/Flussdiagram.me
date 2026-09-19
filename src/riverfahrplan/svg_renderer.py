@@ -1,4 +1,5 @@
 import math
+from bisect import bisect_left
 from dataclasses import dataclass
 from html import escape
 from pathlib import Path
@@ -628,7 +629,13 @@ def _vertical_geometry(model, visible_branches, visible_events, top, vertical_sc
     last_rank = len(anchors) - 1
 
     def y(km):
-        return top + plot * (1 - rank_by_km[km] / last_rank)
+        if km in rank_by_km:
+            rank = rank_by_km[km]
+        else:
+            upper = min(max(bisect_left(anchors, km), 1), last_rank)
+            lower = upper - 1
+            rank = lower + (km - anchors[lower]) / (anchors[upper] - anchors[lower])
+        return top + plot * (1 - rank / last_rank)
 
     return plot, y
 
