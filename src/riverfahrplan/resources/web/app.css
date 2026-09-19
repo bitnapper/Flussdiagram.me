@@ -779,27 +779,6 @@ h2 {
   white-space: pre-wrap;
 }
 
-.debug-section {
-  background: color-mix(in srgb, var(--surface-soft) 55%, var(--surface));
-  max-height: min(45vh, 24rem);
-  overflow-y: auto;
-}
-
-@media (min-width: 801px) {
-  #river-view:not([hidden]) {
-    display: flex;
-    flex-direction: column;
-  }
-
-  #river-view > .river-header {
-    order: -2;
-  }
-
-  #river-view > .debug-section {
-    order: -1;
-  }
-}
-
 .debug-summary,
 .debug-empty {
   margin: 0;
