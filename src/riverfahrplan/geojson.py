@@ -148,6 +148,35 @@ def _diagram_features(model, dataset):
         if feature is not None:
             features.append(feature)
 
+        for child in branch.side_tributaries:
+            child_way_ids = list(dict.fromkeys([child.way_id, *child.way_ids]))
+            child_relation_ids = ([child.relation_id]
+                                  if child.relation_id is not None else [])
+            child_geometry = (
+                _object_geometry(dataset, "relation", child.relation_id)
+                if child.relation_id is not None else None
+            ) or _ways_geometry(dataset, child_way_ids, force_line=True)
+            child_feature = _diagram_feature(
+                f"diagram-branch-way-{child.way_id}", "branch", child.kind,
+                child.label, child_geometry, way_ids=child_way_ids,
+                relation_ids=child_relation_ids,
+            )
+            if child_feature is not None:
+                features.append(child_feature)
+
+        for event in branch.side_events:
+            object_type = event.object_type or "node"
+            osm_id = event.osm_id if event.osm_id is not None else event.node_id
+            if osm_id is None:
+                continue
+            event_feature = _diagram_feature(
+                f"diagram-event-{object_type}-{osm_id}", "event", event.kind,
+                event.label, _object_geometry(dataset, object_type, osm_id),
+                **{f"{object_type}_ids": [osm_id]},
+            )
+            if event_feature is not None:
+                features.append(event_feature)
+
     for passage in model.passages:
         identities = {f"{passage.object_type}_ids": [passage.osm_id]}
         feature = _diagram_feature(
