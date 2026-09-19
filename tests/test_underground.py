@@ -12,7 +12,7 @@ def test_long_tunnel_and_short_culvert(tmp_path):
         *({"type": "node", "id": i, "lon": 10, "lat": 50 + i * 0.003}
           for i in range(1, 8)),
         {"type": "node", "id": 8, "lon": 10.004, "lat": 50.009},
-        {"type": "node", "id": 9, "lon": 10.0001, "lat": 50.009},
+        {"type": "node", "id": 9, "lon": 10.0001, "lat": 50.01195},
         {"type": "way", "id": 10, "nodes": [7, 6, 5, 4],
          "tags": {"waterway": "river", "wikidata": "Q1", "name": "Fluss"}},
         {"type": "way", "id": 11, "nodes": [4, 3],
