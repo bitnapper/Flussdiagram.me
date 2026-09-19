@@ -85,9 +85,7 @@ a:focus-visible,
 }
 
 .site-title {
-  display: flex;
-  align-items: center;
-  gap: 0.7rem;
+  display: block;
   min-width: 0;
   color: inherit;
   font-family: inherit;
@@ -95,17 +93,6 @@ a:focus-visible,
   font-size: 1.55rem;
   line-height: 1;
   text-decoration: none;
-}
-
-.site-logo {
-  width: 2.5rem;
-  height: 2.5rem;
-  flex: 0 0 auto;
-}
-
-.site-wordmark {
-  display: block;
-  min-width: 0;
 }
 
 .site-tagline {
@@ -1013,11 +1000,6 @@ h2 {
   .site-title {
     font-size: clamp(1.1rem, 5vw, 1.55rem);
     overflow-wrap: anywhere;
-  }
-
-  .site-logo {
-    width: 2rem;
-    height: 2rem;
   }
 
   .app-status {
