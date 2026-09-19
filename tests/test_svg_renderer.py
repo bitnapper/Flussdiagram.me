@@ -553,6 +553,32 @@ def test_legend_is_opt_in(tmp_path):
     assert "Legende" in svg
 
 
+def test_waterway_event_pictograms_are_distinct_and_reused_in_legend():
+    from types import SimpleNamespace
+    from xml.etree import ElementTree
+
+    from riverfahrplan.svg_renderer import _event_symbol, _legend_symbol
+
+    kinds = ("waterfall", "weir", "ford", "bridge", "dam", "aqueduct")
+    drawings = set()
+    for kind in kinds:
+        event = SimpleNamespace(kind=kind, node_id=20, object_type="node", osm_id=20)
+        symbol = ElementTree.fromstring(_event_symbol(event, 400, 100))
+        legend = ElementTree.fromstring(_legend_symbol(kind, 10, 10))
+        assert symbol.attrib["id"] == "event-symbol-node-20"
+        assert symbol.find("title") is not None
+        assert symbol.find("circle[@class='symbol-backdrop']") is not None
+        assert [node.attrib.get("class") for node in symbol] == [
+            node.attrib.get("class") for node in legend
+        ]
+        drawing = tuple(
+            (node.tag, tuple(sorted(node.attrib.items())))
+            for node in symbol if node.tag != "title" and node.attrib.get("class") != "symbol-backdrop"
+        )
+        drawings.add(drawing)
+    assert len(drawings) == len(kinds)
+
+
 def test_debug_output_links_only_osm_ids(tmp_path):
     dataset = load_dataset_file(FIXTURE)
     svg_output = tmp_path / "debug.svg"
