@@ -1569,6 +1569,7 @@
   function setDebugMode(enabled) {
     state.debugMode = Boolean(enabled);
     elements.debugButton.setAttribute("aria-pressed", String(state.debugMode));
+    elements.debugButton.textContent = state.debugMode ? "Debug an" : "Debug";
     elements.debugSection.hidden = !state.debugMode || state.mode !== "river";
     document.body.classList.toggle("debug-mode", state.debugMode);
     if (state.selectedRiver && state.mode === "river") {
@@ -1577,6 +1578,9 @@
       }
       if (state.debugMode) {
         renderDebugFindings(state.selectedRiver);
+        if (window.matchMedia("(min-width: 801px)").matches) {
+          elements.debugSection.scrollIntoView({ block: "start" });
+        }
       } else {
         clearQaLayer();
       }
