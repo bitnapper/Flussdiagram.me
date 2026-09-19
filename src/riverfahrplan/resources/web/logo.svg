@@ -1,9 +1,0 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-labelledby="title">
-  <title id="title">Flussdiagram.me</title>
-  <rect width="64" height="64" rx="14" fill="#102f3e"/>
-  <path d="M27 7 C20 20 36 25 33 35 C30 44 26 49 32 57" fill="none" stroke="#20a6d6" stroke-width="7" stroke-linecap="round"/>
-  <path d="M54 19 C45 21 44 29 34 32" fill="none" stroke="#8ee4ff" stroke-width="4" stroke-linecap="round"/>
-  <circle cx="27" cy="9" r="3" fill="#fff"/>
-  <circle cx="33" cy="34" r="3" fill="#fff"/>
-  <circle cx="32" cy="55" r="3" fill="#fff"/>
-</svg>
