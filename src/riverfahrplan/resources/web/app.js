@@ -1713,7 +1713,7 @@
         const bounds = state.selectedLayer.getBounds();
         refreshMapLayout(() => {
           if (requestId === state.requestId && state.mode === "river") {
-            map.fitBounds(bounds, { padding: [34, 34] });
+            map.fitBounds(bounds, { padding: [34, 34], animate: false });
           }
         });
       }
@@ -1783,7 +1783,8 @@
         manifest.rivers.map((entry) => [entry.wikidata_id, entry])
       );
 
-      if (Array.isArray(catalogue.bbox) && catalogue.bbox.length === 4) {
+      const initialQid = qidFromHash();
+      if (!initialQid && Array.isArray(catalogue.bbox) && catalogue.bbox.length === 4) {
         const bounds = L.latLngBounds(
           [catalogue.bbox[1], catalogue.bbox[0]],
           [catalogue.bbox[3], catalogue.bbox[2]]
@@ -1791,7 +1792,6 @@
         map.fitBounds(bounds, { padding: [30, 30], maxZoom: config.initialZoom });
       }
 
-      const initialQid = qidFromHash();
       if (initialQid) {
         await selectRiver(initialQid, false);
       } else {

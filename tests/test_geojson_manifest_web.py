@@ -61,7 +61,7 @@ def test_static_web_app_uses_local_oss_assets_and_generated_indexes():
     assert 'src="metadata.js"' in html
     assert html.index('src="metadata.js"') < html.index('src="app.js?')
     assert 'href="app.css?v=99"' in html
-    assert 'src="app.js?v=99"' in html
+    assert 'src="app.js?v=100"' in html
     assert "cdn" not in html.lower()
     assert "fonts.googleapis.com" not in html.lower()
     assert "fonts.gstatic.com" not in html.lower()
@@ -96,6 +96,8 @@ def test_static_web_app_uses_local_oss_assets_and_generated_indexes():
     assert "zoomSnap: config.zoomSnap" in app
     assert "L.geoJSON" in app
     assert "map.fitBounds" in app
+    assert "if (!initialQid && Array.isArray(catalogue.bbox)" in app
+    assert "map.fitBounds(bounds, { padding: [34, 34], animate: false })" in app
     assert "map.invalidateSize" in app
     assert "featureIntersectsBounds(feature, viewport)" in app
     assert "riverGeometryByQid: new Map()" in app
