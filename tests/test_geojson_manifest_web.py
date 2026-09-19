@@ -158,9 +158,12 @@ def test_static_web_app_uses_local_oss_assets_and_generated_indexes():
     assert 'Q27834806: "left"' in metadata
     assert 'Q25303601: "right"' in metadata
     assert "compareTributarySide" in metadata
-    assert '"Zuflussseite"' in app
+    assert '"Orografische Zuflussseite"' in app
     assert "river.mouth_receiver?.bank" in app
-    assert "in Fließrichtung des Mündungsgewässers" in app
+    assert "Links und rechts beziehen sich auf die Fließrichtung des Mündungsgewässers" in app
+    assert 'term.title = explanation' in app
+    assert 'term.tabIndex = 0' in app
+    assert '.fact-term:focus-visible' in css
     assert '"P2046"' in metadata
     assert '"P2234"' in metadata
     assert '"squareMetres"' in metadata
