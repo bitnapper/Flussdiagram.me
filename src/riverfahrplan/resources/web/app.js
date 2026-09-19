@@ -1,6 +1,13 @@
 (function () {
   "use strict";
 
+  // Keep older /index.html links working without exposing the filename in the URL.
+  if (window.location.protocol !== "file:" && window.location.pathname.endsWith("/index.html")) {
+    const url = new URL(window.location.href);
+    url.pathname = url.pathname.slice(0, -"index.html".length);
+    history.replaceState(history.state, "", url);
+  }
+
   const config = Object.assign({
     manifestUrl: "manifest.json",
     catalogueUrl: "catalogue.geojson",
