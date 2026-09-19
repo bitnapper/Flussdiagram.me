@@ -1098,17 +1098,15 @@
 
   function tributarySideLabel(side) {
     return {
-      left: "links",
-      right: "rechts"
+      left: "Links",
+      right: "Rechts"
     }[side] || null;
   }
 
   function tributarySideValue(entry) {
     const label = tributarySideLabel(entry.side);
     if (label) {
-      return document.createTextNode(
-        `${label} (in Fließrichtung des Mündungsgewässers)`
-      );
+      return document.createTextNode(label);
     }
     return wikidataLink(entry.qid, `nicht unterstützt (${entry.qid})`);
   }
@@ -1120,11 +1118,20 @@
     return badge;
   }
 
-  function addFactRow(body, label, modelValue, wikidataValue, result) {
+  function addFactRow(body, label, modelValue, wikidataValue, result, explanation = null) {
     const row = document.createElement("tr");
     const heading = document.createElement("th");
     heading.scope = "row";
-    heading.textContent = label;
+    if (explanation) {
+      const term = document.createElement("abbr");
+      term.textContent = label;
+      term.title = explanation;
+      term.tabIndex = 0;
+      term.className = "fact-term";
+      heading.append(term);
+    } else {
+      heading.textContent = label;
+    }
     const model = document.createElement("td");
     const wikidata = document.createElement("td");
     const comparison = document.createElement("td");
@@ -1232,14 +1239,15 @@
     };
     addFactRow(
       body,
-      "Zuflussseite",
+      "Orografische Zuflussseite",
       document.createTextNode(
         modelSide
-          ? `${tributarySideLabel(modelSide)} (in Fließrichtung des Mündungsgewässers)`
+          ? tributarySideLabel(modelSide)
           : "—"
       ),
       metadataValueList(wikidataSides, tributarySideValue),
-      factStatus(sideStatus, sideLabels[sideStatus])
+      factStatus(sideStatus, sideLabels[sideStatus]),
+      "Links und rechts beziehen sich auf die Fließrichtung des Mündungsgewässers: flussabwärts blickend mündet der Zufluss auf der linken oder rechten Seite."
     );
 
     const countLabels = {
