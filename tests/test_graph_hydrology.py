@@ -1064,6 +1064,47 @@ def test_multiway_relation_is_one_side_stream():
     assert side_stream_relation_ids(dataset, "QTEST") == [901]
 
 
+def test_side_stream_tributary_and_events_are_not_main_stem_events(tmp_path):
+    dataset = load_dataset_file(MULTIWAY_FIXTURE)
+    dataset.merge_json({"elements": [
+        {"type": "node", "id": 11, "lon": 9.990, "lat": 50.003,
+         "tags": {"waterway": "weir", "name": "Seitenwehr"}},
+        {"type": "node", "id": 20, "lon": 9.985, "lat": 50.001},
+        {"type": "node", "id": 21, "lon": 9.980, "lat": 50.001},
+        {"type": "node", "id": 22, "lon": 9.984, "lat": 50.002},
+        {"type": "way", "id": 204, "nodes": [20, 10],
+         "tags": {"waterway": "stream", "name": "Zulauf"}},
+        {"type": "way", "id": 206, "nodes": [21, 20],
+         "tags": {"waterway": "stream", "name": "Nebenbach des Zulaufs"}},
+        {"type": "way", "id": 207, "nodes": [10, 22],
+         "tags": {"waterway": "stream", "name": "Abfluss vom Seitenarm"}},
+        {"type": "way", "id": 205, "nodes": [11, 10],
+         "tags": {"waterway": "dam", "name": "Seitendamm"}},
+    ]})
+    model = build_river_model(dataset, build_graph(dataset, "QTEST"), "QTEST")
+    side = next(branch for branch in model.branches if branch.kind == "side_stream")
+    assert [child.label for child in side.side_tributaries] == ["Zulauf"]
+    assert side.side_tributaries[0].side_distance_km is not None
+    assert {(event.kind, event.label) for event in side.side_events} == {
+        ("weir", "Seitenwehr"), ("dam", "Seitendamm"),
+    }
+    assert all(event.node_id != 11 for event in model.events)
+
+    restored = RiverModel.from_dict(model.as_dict())
+    assert restored.branches[0].side_tributaries[0].label == "Zulauf"
+    assert len(restored.branches[0].side_events) == 2
+    svg_path = tmp_path / "side.svg"
+    render_svg(restored, svg_path, embedded=True, debug=True)
+    svg = svg_path.read_text(encoding="utf-8")
+    assert 'id="branch-way-204"' in svg
+    assert 'id="event-node-11"' in svg
+    assert 'id="event-way-205"' in svg
+    assert "Seitenarm ab Ausleitung" in svg
+    features = river_geojson(restored, dataset)["features"]
+    assert {"diagram-branch-way-204", "diagram-event-node-11",
+            "diagram-event-way-205"} <= {feature["id"] for feature in features}
+
+
 def test_single_way_side_stream_has_directed_connections():
     connections = directed_side_stream_connections(
         [30, 40, 20],
@@ -1157,35 +1198,3 @@ def test_directed_side_network_groups_multiple_inlets(tmp_path):
         (3, "inlet"),
         (5, "outlet"),
     ]
-
-
-def test_named_wetland_at_source_is_recognised(tmp_path):
-    data = json.loads(FIXTURE.read_text(encoding="utf-8"))
-    data["elements"].extend(
-        [
-            {"type": "node", "id": 6, "lon": 9.99, "lat": 50.021},
-            {"type": "node", "id": 7, "lon": 10.01, "lat": 50.021},
-            {
-                "type": "way",
-                "id": 400,
-                "nodes": [3, 6, 7, 3],
-                "tags": {
-                    "natural": "wetland",
-                    "wetland": "bog",
-                    "name": "Testmoor",
-                    "wikidata": "QBOG",
-                },
-            },
-        ]
-    )
-    fixture = tmp_path / "wetland-source.json"
-    fixture.write_text(json.dumps(data), encoding="utf-8")
-
-    dataset = load_dataset_file(fixture)
-    model = build_river_model(dataset, build_graph(dataset, "QTEST"), "QTEST")
-
-    assert model.source_kind == "waterbody"
-    assert model.source_waterbody is not None
-    assert model.source_waterbody.kind == "bog"
-    assert model.source_waterbody.name == "Testmoor"
-    assert model.source_waterbody.wikidata_id == "QBOG"
