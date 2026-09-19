@@ -7,11 +7,11 @@
   <link rel="canonical" href="https://flussdiagram.me/">
   <title>Flussdiagram.me – World Wide Waterways</title>
   <link rel="stylesheet" href="vendor/leaflet.css">
-  <link rel="stylesheet" href="app.css?v=103">
+  <link rel="stylesheet" href="app.css?v=107">
   <script src="config.js"></script>
   <script src="vendor/leaflet.js" defer></script>
   <script src="metadata.js" defer></script>
-  <script src="app.js?v=105" defer></script>
+  <script src="app.js?v=107" defer></script>
 </head>
 <body>
   <header class="site-header">
@@ -45,12 +45,17 @@
         <header class="panel-header">
           <p class="section-label">Kartenausschnitt</p>
           <h1>Gewässer</h1>
+          <p class="overview-intro">Erkunde Flüsse auf der Karte: Zoome näher heran und wähle ein Gewässer aus, um sein Flussdiagramm und seine Daten zu sehen.</p>
           <p id="overview-hint" class="panel-hint">Zoome in die Karte, um Gewässer auszuwählen.</p>
         </header>
         <p id="overview-loading" class="loading-state" role="status">
           <span class="loading-spinner" aria-hidden="true"></span>
           Gewässerdaten werden geladen …
         </p>
+        <section id="example-rivers" class="example-rivers" aria-labelledby="example-heading" hidden>
+          <h2 id="example-heading">Zum Ausprobieren</h2>
+          <div id="example-river-links" class="example-river-links"></div>
+        </section>
         <ul id="river-list" class="river-list"></ul>
       </section>
 
