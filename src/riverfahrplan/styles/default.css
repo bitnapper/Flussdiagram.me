@@ -39,6 +39,8 @@ text{font-family:sans-serif;fill:#111;font-weight:normal;stroke:none}
 .event-label-leader{}
 .branch-label-leader{}
 .event-symbol{fill:white;stroke:#111;stroke-width:2}
+.event-bridge,.event-aqueduct{fill:none;stroke:#263b52;stroke-width:2.5;stroke-linejoin:round}
+.event-aqueduct{stroke-dasharray:4 2}
 .event-weir{fill:#fff;stroke:#111;stroke-width:2}
 .event-ford{fill:#fff;stroke:#111;stroke-width:2}
 .event-mouth,.event-source,.event-formation{fill:white;stroke:#1769aa;stroke-width:4}
