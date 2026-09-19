@@ -18,6 +18,8 @@
     status: document.getElementById("app-status"),
     overviewView: document.getElementById("overview-view"),
     overviewHint: document.getElementById("overview-hint"),
+    exampleRivers: document.getElementById("example-rivers"),
+    exampleRiverLinks: document.getElementById("example-river-links"),
     overviewLoading: document.getElementById("overview-loading"),
     riverList: document.getElementById("river-list"),
     riverView: document.getElementById("river-view"),
@@ -592,6 +594,22 @@
         }
       }
     ).addTo(map);
+  }
+
+  function renderExampleRivers() {
+    elements.exampleRiverLinks.replaceChildren();
+    for (const name of ["Sperrlutter", "Sieber"]) {
+      const entry = state.manifest.rivers.find((river) => river.name === name);
+      if (!entry) {
+        continue;
+      }
+      const button = document.createElement("button");
+      button.type = "button";
+      button.textContent = name;
+      button.addEventListener("click", () => selectRiver(entry.wikidata_id, true));
+      elements.exampleRiverLinks.append(button);
+    }
+    elements.exampleRivers.hidden = !elements.exampleRiverLinks.childElementCount;
   }
 
   function addMetadataRow(list, term, value) {
@@ -1813,6 +1831,7 @@
       state.manifestByQid = new Map(
         manifest.rivers.map((entry) => [entry.wikidata_id, entry])
       );
+      renderExampleRivers();
       elements.overviewLoading.hidden = true;
 
       const initialQid = qidFromHash();
