@@ -7,6 +7,8 @@ way["waterway"]["wikidata"="{{WIKIDATA_ID}}"]->.direct_main_ways;
 way(r.river_relations)->.relation_member_ways;
 ( way.direct_main_ways; way.relation_member_ways; )->.main_ways;
 node(w.main_ways)->.main_nodes;
+/* Nearby grade-separated ways need not share a river node. */
+way(around.main_ways:20)["bridge"]->.crossing_ways;
 .main_nodes is_in->.containing_areas;
 (
  way(pivot.containing_areas)["natural"="water"];
@@ -40,7 +42,8 @@ node(w.water_boundary_ways)->.water_boundary_nodes;
  .features;
  .water_relations;
  .containing_waters;
- .water_boundary_features;
+  .water_boundary_features;
+  .crossing_ways;
 );
 (._;>;);
 out body;

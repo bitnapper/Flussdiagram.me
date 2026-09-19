@@ -20,6 +20,8 @@ EVENT_TITLES = {
     "formation": "Entstehung",
     "mouth": "Mündung",
     "named_point": "Benannter Punkt",
+    "bridge": "Brücke",
+    "aqueduct": "Aquädukt",
 }
 
 RECEIVER_TITLES = {
@@ -339,6 +341,14 @@ def _event_symbol(event, x, yy, css_prefix="event"):
     symbol_id = f"{css_prefix}-symbol-{_event_slug(event)}"
     if event.kind == "fish_pass":
         return _fish_pass_symbol(symbol_id, x, yy, "right", css)
+    if event.kind in {"bridge", "aqueduct"}:
+        shape = (
+            f'<path id="{symbol_id}" class="{css}" '
+            f'd="M {x - 13} {yy + 5:.2f} L {x - 13} {yy - 5:.2f} '
+            f'Q {x} {yy - 15:.2f} {x + 13} {yy - 5:.2f} '
+            f'L {x + 13} {yy + 5:.2f}"/>'
+        )
+        return f'<title>{title}</title>{shape}'
     if event.kind == "ford":
         points = f"{x},{yy - 7:.2f} {x + 7},{yy:.2f} {x},{yy + 7:.2f} {x - 7},{yy:.2f}"
         shape = f'<polygon id="{symbol_id}" class="{css}" points="{points}"/>'
