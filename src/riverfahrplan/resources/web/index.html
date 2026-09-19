@@ -7,11 +7,11 @@
   <link rel="canonical" href="https://flussdiagram.me/">
   <title>Flussdiagram.me – World Wide Waterways</title>
   <link rel="stylesheet" href="vendor/leaflet.css">
-  <link rel="stylesheet" href="app.css">
+  <link rel="stylesheet" href="app.css?v=99">
   <script src="config.js"></script>
   <script src="vendor/leaflet.js" defer></script>
   <script src="metadata.js" defer></script>
-  <script src="app.js" defer></script>
+  <script src="app.js?v=99" defer></script>
 </head>
 <body>
   <header class="site-header">
@@ -61,16 +61,6 @@
           </div>
         </header>
 
-        <section id="debug-section" class="metadata-section debug-section"
-                 aria-labelledby="debug-heading" hidden>
-          <h2 id="debug-heading">Debug und QA</h2>
-          <p class="metadata-note">
-            Automatisch erkannte Hinweise zur Prüfung; sie verändern weder
-            Geometrie noch Klassifikation.
-          </p>
-          <div id="debug-findings" aria-live="polite"></div>
-        </section>
-
         <div id="diagram" class="diagram" aria-label="Flussdiagramm"></div>
         <div id="river-image" class="river-image" aria-live="polite"></div>
 
@@ -87,6 +77,15 @@
           <div id="object-metadata"></div>
         </section>
 
+        <section id="debug-section" class="metadata-section debug-section"
+                 aria-labelledby="debug-heading" hidden>
+          <h2 id="debug-heading">Debug und QA</h2>
+          <p class="metadata-note">
+            Automatisch erkannte Hinweise zur Prüfung; sie verändern weder
+            Geometrie noch Klassifikation.
+          </p>
+          <div id="debug-findings" aria-live="polite"></div>
+        </section>
 
       </section>
 
