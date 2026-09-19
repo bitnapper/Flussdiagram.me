@@ -50,6 +50,7 @@ class RiverBranch:
     connections: list[dict] = field(default_factory=list)
     name_source: str | None = None
     qa_flags: list[str] = field(default_factory=list)
+    underground: bool = False
 
 
 @dataclass

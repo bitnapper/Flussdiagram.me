@@ -1,4 +1,5 @@
 import math
+from bisect import bisect_left
 from dataclasses import dataclass
 from html import escape
 from pathlib import Path
@@ -628,7 +629,13 @@ def _vertical_geometry(model, visible_branches, visible_events, top, vertical_sc
     last_rank = len(anchors) - 1
 
     def y(km):
-        return top + plot * (1 - rank_by_km[km] / last_rank)
+        if km in rank_by_km:
+            rank = rank_by_km[km]
+        else:
+            upper = min(max(bisect_left(anchors, km), 1), last_rank)
+            lower = upper - 1
+            rank = lower + (km - anchors[lower]) / (anchors[upper] - anchors[lower])
+        return top + plot * (1 - rank / last_rank)
 
     return plot, y
 
@@ -1096,6 +1103,11 @@ def _render_main_stem_layer(model, plan):
     x = plan.x
     y = plan.y
     out = ['<g id="main-stem-layer" class="svg-layer main-stem-layer">']
+    for index, (lower_km, upper_km) in enumerate(model.metadata.get("underground_main_sections", [])):
+        out.append(
+            f'<line id="underground-main-{index}" class="underground-outline underground-main" '
+            f'x1="{x}" y1="{y(upper_km):.2f}" x2="{x}" y2="{y(lower_km):.2f}"/>'
+        )
     out.append(
         f'<line id="main-stem" class="river main-stem" '
         f'x1="{x}" y1="{y(model.main_length_km):.2f}" '
@@ -1314,6 +1326,7 @@ def render_svg(
         sign = branch_signs[branch.way_id]
         is_fish_pass = branch.waterway_type == "fish_pass"
         fish_pass_class = " branch-object-fish-pass" if is_fish_pass else ""
+        underground_class = " branch-object-underground" if branch.underground else ""
         rendered_side = "left" if sign < 0 else "right"
         junction_y = y(branch.junction_km)
         side_connections = branch.connections or []
@@ -1345,7 +1358,7 @@ def render_svg(
             f'<g id="branch-way-{branch.way_id}" '
             f'class="branch-object branch-object-{branch.kind} '
             f'side-{branch.side or "unknown"} render-side-{rendered_side}'
-            f'{fish_pass_class}" data-osm-way-id="{branch.way_id}"'
+            f'{fish_pass_class}{underground_class}" data-osm-way-id="{branch.way_id}"'
             + (
                 f' data-osm-relation-id="{branch.relation_id}"'
                 if branch.relation_id is not None
@@ -1380,6 +1393,11 @@ def render_svg(
                 f"M {x} {connection_y:.2f} L {branch_x} {connection_y:.2f}"
                 for connection_y in all_connection_ys[1:-1]
             )
+            if branch.underground:
+                out.append(
+                    f'<path id="underground-branch-way-{branch.way_id}" class="underground-outline underground-branch" '
+                    f'd="{" ".join(path_parts)}"/>'
+                )
             out.append(
                 f'<path id="branch-path-way-{branch.way_id}" '
                 f'class="branch branch-side-stream {short_class} '
@@ -1459,6 +1477,11 @@ def render_svg(
                 waterway_link_mode,
             )
         else:
+            if branch.underground:
+                out.append(
+                    f'<path id="underground-branch-way-{branch.way_id}" class="underground-outline underground-branch" '
+                    f'd="M {branch_x} {junction_y:.2f} L {x} {junction_y:.2f}"/>'
+                )
             out.append(
                 f'<path id="branch-path-way-{branch.way_id}" '
                 f'class="branch branch-{branch.kind}'
