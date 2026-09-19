@@ -749,6 +749,21 @@ h2 {
   overflow-y: auto;
 }
 
+@media (min-width: 801px) {
+  #river-view:not([hidden]) {
+    display: flex;
+    flex-direction: column;
+  }
+
+  #river-view > .river-header {
+    order: -2;
+  }
+
+  #river-view > .debug-section {
+    order: -1;
+  }
+}
+
 .debug-summary,
 .debug-empty {
   margin: 0;
