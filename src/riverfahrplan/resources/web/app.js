@@ -36,7 +36,8 @@
     objectSection: document.getElementById("object-section"),
     objectMetadata: document.getElementById("object-metadata"),
     debugSection: document.getElementById("debug-section"),
-    debugFindings: document.getElementById("debug-findings")
+    debugFindings: document.getElementById("debug-findings"),
+    debugNameComparison: document.getElementById("debug-name-comparison")
   };
 
   const state = {
@@ -1400,6 +1401,9 @@
     note.textContent = "Wikidata-Daten wurden beim Öffnen dieser Ansicht live geladen.";
     const osmEntries = osmNameTags(osmRiverNameObjects(river));
     renderNameSummary(osmEntries, data.names);
+    elements.debugNameComparison.replaceChildren(
+      renderNameComparison(osmEntries, data.names)
+    );
     renderWikidataIdentifiers(data.facts);
     loadWikidataImage(river, data.facts, requestId);
     const measurements = renderWikidataMeasurements(data.facts);
@@ -1407,13 +1411,13 @@
       note,
       renderMetadataLinks(data),
       ...(measurements ? [measurements] : []),
-      renderFactComparison(river, data.facts),
-      renderNameComparison(osmEntries, data.names)
+      renderFactComparison(river, data.facts)
     );
   }
 
   function renderWikidataError(river, requestId) {
     elements.wikidataMetadata.replaceChildren();
+    elements.debugNameComparison.textContent = "Namensabgleich derzeit nicht verfügbar.";
     const message = document.createElement("p");
     message.className = "metadata-note metadata-error";
     message.textContent = "Wikidata-Daten sind derzeit nicht verfügbar.";
@@ -1427,6 +1431,7 @@
 
   async function loadWikidataMetadata(river, requestId) {
     elements.riverImage.replaceChildren();
+    elements.debugNameComparison.textContent = "Namensabgleich wird geladen …";
     const loading = document.createElement("p");
     loading.className = "metadata-note metadata-loading";
     loading.textContent = "Wikidata-Daten werden geladen …";
@@ -1679,6 +1684,7 @@
     elements.riverLoading.hidden = false;
     elements.objectSection.hidden = true;
     elements.debugSection.hidden = true;
+    elements.debugNameComparison.textContent = "Namensabgleich wird geladen …";
     elements.wikidataMetadata.replaceChildren();
     elements.riverName.textContent = entry.name;
     elements.diagram.replaceChildren();
