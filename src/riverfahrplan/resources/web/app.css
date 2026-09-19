@@ -266,6 +266,40 @@ h2 {
   line-height: 1.5;
 }
 
+.overview-intro {
+  margin: 0 0 0.85rem;
+  line-height: 1.55;
+}
+
+.example-rivers {
+  padding: 1.25rem 1.5rem;
+  border-bottom: 1px solid var(--line);
+}
+
+.example-rivers h2 {
+  margin-bottom: 0.7rem;
+}
+
+.example-river-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.example-river-links button {
+  padding: 0.5rem 0.8rem;
+  color: var(--river);
+  background: var(--surface-soft);
+  border: 1px solid var(--line);
+  border-radius: 0.5rem;
+  cursor: pointer;
+}
+
+.example-river-links button:hover {
+  border-color: var(--river);
+  background: var(--river-pale);
+}
+
 .river-list {
   display: grid;
   gap: 0;
