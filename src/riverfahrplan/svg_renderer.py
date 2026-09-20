@@ -1196,6 +1196,10 @@ def _build_render_plan(
         anchor_y = y(branch.junction_km)
         if branch.kind == "side_stream" and branch.rejoin_km is not None:
             anchor_y = (anchor_y + y(branch.rejoin_km)) / 2
+        elif sign > 0:
+            # On the right, tributary/distributary text runs back beneath its
+            # horizontal branch rather than out toward the SVG edge.
+            anchor_y += 18
         label_candidates[sign].append((("branch", branch.way_id), anchor_y + 5))
 
     passage_placements = tuple(_passage_placements(model, y))
@@ -1490,6 +1494,7 @@ def render_svg(
         )
     )
 
+    deferred_branch_labels = []
     for branch in visible_branches:
         sign = branch_signs[branch.way_id]
         is_fish_pass = branch.waterway_type == "fish_pass"
@@ -1525,6 +1530,9 @@ def render_svg(
         branch_x = x + sign * branch_offset
         label_anchor = "end" if sign < 0 else "start"
         label_x = branch_x + sign * 12
+        if sign > 0 and branch.kind != "side_stream":
+            label_anchor = "end"
+            label_x = branch_x - 10
         out.append(
             f'<g id="branch-way-{branch.way_id}" '
             f'class="branch-object branch-object-{branch.kind} '
@@ -1688,7 +1696,7 @@ def render_svg(
                         direction,
                     )
                 )
-            base_label_y = junction_y + 5
+            base_label_y = junction_y + (23 if sign > 0 else 5)
             rendered_label_y = label_positions.get(
                 ("branch", branch.way_id),
                 base_label_y,
@@ -1712,7 +1720,19 @@ def render_svg(
                 waterway_link_mode,
             )
         if label:
-            out.append(label)
+            if sign > 0 and branch.kind != "side_stream":
+                deferred_branch_labels.extend([
+                    f'<g id="branch-label-object-way-{branch.way_id}" '
+                    f'class="branch-object branch-label-overlay" '
+                    f'data-osm-way-id="{branch.way_id}"'
+                    + (f' data-osm-relation-id="{branch.relation_id}"'
+                       if branch.relation_id is not None else "")
+                    + ">",
+                    label,
+                    "</g>",
+                ])
+            else:
+                out.append(label)
         if branch.kind == "side_stream":
             detail_output, detail_cards = _render_side_details(
                 branch, branch_x, sign, y, width, debug, waterway_link_mode,
@@ -1727,6 +1747,7 @@ def render_svg(
 
     out.append("</g>")
     out.extend(_render_main_stem_layer(model, plan))
+    out.extend(deferred_branch_labels)
     event_output, event_cards = _render_event_layer(model, plan, debug)
     out.extend(event_output)
     debug_cards.extend(event_cards)
