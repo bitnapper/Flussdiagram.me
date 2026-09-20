@@ -24,6 +24,7 @@ REGIONAL_FILTER_EXPRESSIONS = (
     "wr/water",
     "w/natural=coastline",
     "w/barrier=weir,dam",
+    "w/bridge",
 )
 
 # Extract boundaries separately: their member geometries must not be copied
