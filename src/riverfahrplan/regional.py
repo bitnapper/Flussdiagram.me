@@ -3,6 +3,13 @@ from collections import Counter
 import json
 from pathlib import Path
 import re
+import sys
+import time
+
+try:
+    import resource
+except ImportError:  # Windows has no resource module.
+    resource = None
 
 from . import __version__
 from .catalogue import (
@@ -30,6 +37,16 @@ from .svg_renderer import (
 REGIONAL_REPORT_SCHEMA_VERSION = 2
 NETWORK_HOPS = 3
 SAFE_WIKIDATA_ID = re.compile(r"^Q[0-9A-Za-z_-]+$")
+
+
+def _peak_rss_mib():
+    """Process peak resident memory in MiB, when the platform exposes it."""
+    if resource is None:
+        return None
+    raw = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss
+    # Linux reports KiB; FreeBSD and macOS report bytes.
+    unit = 1024 if sys.platform.startswith("linux") else 1024 * 1024
+    return round(raw / unit, 2)
 
 
 def _bbox_for_way(dataset, way):
@@ -328,13 +345,18 @@ def build_regional_site(
     vertical_scale=DEFAULT_VERTICAL_SCALE,
     stylesheet_path=None,
     region_bbox=None,
+    pbf_load_seconds=None,
 ):
     progress = progress or (lambda _message: None)
+    build_started = time.perf_counter()
+    stage_times = {}
     output_dir = Path(output_dir)
     output_dir.mkdir(parents=True, exist_ok=True)
 
     source_catalogue = build_catalogue(dataset)
     initial_catalogue = filter_catalogue(source_catalogue, region_bbox)
+    stage_times["catalogue_seconds"] = round(time.perf_counter() - build_started, 3)
+    stage_started = time.perf_counter()
     names = {
         feature["properties"]["wikidata_id"]: feature["properties"].get("name")
         for feature in initial_catalogue["features"]
@@ -357,11 +379,17 @@ def build_regional_site(
     severity_counts = Counter(
         finding.severity for finding in structural_findings
     )
+    stage_times["structural_qa_seconds"] = round(time.perf_counter() - stage_started, 3)
+    stage_started = time.perf_counter()
     index = RegionalDatasetIndex(dataset)
+    stage_times["index_seconds"] = round(time.perf_counter() - stage_started, 3)
+    stage_started = time.perf_counter()
     successful_dirs = []
     results = []
+    river_times = []
 
     for position, wikidata_id in enumerate(requested_ids, start=1):
+        river_started = time.perf_counter()
         name = names.get(wikidata_id) or wikidata_id
         progress(f"[{position}/{len(requested_ids)}] {name} ({wikidata_id})")
         if not SAFE_WIKIDATA_ID.fullmatch(wikidata_id):
@@ -376,6 +404,8 @@ def build_regional_site(
                     "message": message,
                 }
             )
+            river_times.append({"wikidata_id": wikidata_id,
+                                "seconds": round(time.perf_counter() - river_started, 3)})
             continue
         case_dir = output_dir / "rivers" / wikidata_id
         case_dir.mkdir(parents=True, exist_ok=True)
@@ -425,6 +455,12 @@ def build_regional_site(
                     "message": str(exc),
                 }
             )
+        finally:
+            river_times.append({"wikidata_id": wikidata_id,
+                                "seconds": round(time.perf_counter() - river_started, 3)})
+
+    stage_times["rivers_seconds"] = round(time.perf_counter() - stage_started, 3)
+    stage_started = time.perf_counter()
 
     manifest_path, _ = write_manifest(
         successful_dirs, output_dir / "manifest.json"
@@ -474,6 +510,20 @@ def build_regional_site(
         json.dumps(report, ensure_ascii=False, indent=2) + "\n",
         encoding="utf-8",
     )
+    stage_times["finalization_seconds"] = round(time.perf_counter() - stage_started, 3)
+    metrics = {
+        "pbf_load_seconds": (round(pbf_load_seconds, 3)
+                             if pbf_load_seconds is not None else None),
+        **stage_times,
+        "total_build_seconds": round(time.perf_counter() - build_started, 3),
+        "parent_peak_rss_mib": _peak_rss_mib(),
+        "rivers": river_times,
+    }
+    metrics_path = output_dir / "build-metrics.json"
+    metrics_path.write_text(
+        json.dumps(metrics, ensure_ascii=False, indent=2) + "\n",
+        encoding="utf-8",
+    )
     progress(f"Manifest: {manifest_path}")
     progress(f"Catalogue: {catalogue_path}")
     progress(
@@ -482,6 +532,7 @@ def build_regional_site(
         f"{severity_counts['warning']} Warnungen)"
     )
     progress(f"Build report: {report_path}")
+    progress(f"Build metrics: {metrics_path}")
     return report
 
 
@@ -534,6 +585,7 @@ def main():
             print(message, flush=True)
 
     try:
+        pbf_started = time.perf_counter()
         dataset = OsmDataset()
         for position, path in enumerate(args.pbf_input, start=1):
             progress(f"[{position}/{len(args.pbf_input)}] PBF: {path}")
@@ -560,6 +612,7 @@ def main():
             vertical_scale=args.vertical_scale,
             stylesheet_path=args.stylesheet,
             region_bbox=args.region_bbox,
+            pbf_load_seconds=time.perf_counter() - pbf_started,
         )
         summary = report["summary"]
         print(
