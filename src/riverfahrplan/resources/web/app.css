@@ -223,6 +223,27 @@ a:focus-visible,
   background: #d9e5e4;
 }
 
+.osm-map-link {
+  position: absolute;
+  z-index: 1000;
+  top: 0.75rem;
+  right: 0.75rem;
+  padding: 0.5rem 0.75rem;
+  border: 1px solid var(--line);
+  border-radius: 0.45rem;
+  color: var(--ink);
+  background: var(--surface);
+  box-shadow: 0 2px 8px rgba(18, 54, 70, 0.16);
+  font-size: 0.875rem;
+  font-weight: 700;
+  text-decoration: none;
+}
+
+.osm-map-link:hover {
+  color: var(--river);
+  text-decoration: underline;
+}
+
 .side-panel {
   overflow-y: auto;
   border-radius: 1.15rem 0 0 1.15rem;
