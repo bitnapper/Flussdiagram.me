@@ -169,15 +169,22 @@
     return `https://${host}/wiki/${encodeURIComponent(sitelink.title.replace(/ /g, "_"))}`;
   }
 
-  function bestStatements(entity, property) {
-    const statements = (entity.claims?.[property] || []).filter((statement) =>
+  function usableStatements(entity, property) {
+    return (entity.claims?.[property] || []).filter((statement) =>
       statement.rank !== "deprecated" &&
       statement.mainsnak?.snaktype !== "novalue" &&
       statement.mainsnak?.snaktype !== "somevalue" &&
       statement.mainsnak?.datavalue
     );
+  }
+
+  function preferredStatements(statements) {
     const preferred = statements.filter((statement) => statement.rank === "preferred");
     return preferred.length ? preferred : statements;
+  }
+
+  function bestStatements(entity, property) {
+    return preferredStatements(usableStatements(entity, property));
   }
 
   function entityId(value) {
@@ -217,11 +224,48 @@
     }));
   }
 
+  function tributarySideQualifiers(statements) {
+    return statements.flatMap((statement) =>
+      (statement.qualifiers?.P3871 || []).flatMap((qualifier) => {
+        if (
+          qualifier.snaktype === "novalue" ||
+          qualifier.snaktype === "somevalue" ||
+          !qualifier.datavalue
+        ) {
+          return [];
+        }
+        const qid = entityId(qualifier.datavalue.value);
+        return qid ? [{
+          qid,
+          side: tributarySideByQid[qid] || null
+        }] : [];
+      })
+    );
+  }
+
+  function uniqueTributarySides(entries) {
+    return Array.from(new Map(
+      entries.map((entry) => [`${entry.qid}/${entry.side || ""}`, entry])
+    ).values());
+  }
+
   function tributarySideClaims(entity) {
-    return Array.from(new Set(itemClaims(entity, "P3871"))).map((qid) => ({
-      qid,
-      side: tributarySideByQid[qid] || null
-    }));
+    const direct = Array.from(new Set(itemClaims(entity, "P3871")))
+      .map((qid) => ({
+        qid,
+        side: tributarySideByQid[qid] || null
+      }));
+    const mouthQualifiers = tributarySideQualifiers(
+      bestStatements(entity, "P403")
+    );
+    return uniqueTributarySides([...direct, ...mouthQualifiers]);
+  }
+
+  function tributarySideClaimsFromReceiver(entity, tributaryQid) {
+    const statements = usableStatements(entity, "P974").filter((statement) =>
+      entityId(statement.mainsnak.datavalue.value) === tributaryQid
+    );
+    return tributarySideQualifiers(preferredStatements(statements));
   }
 
   function quantityClaims(entity, property) {
@@ -407,7 +451,7 @@
     ])).slice(0, 50);
   }
 
-  function applyRelatedLabels(data, payload, languages) {
+  function applyRelatedEntities(data, payload, languages) {
     const labels = new Map();
     Object.entries(payload.entities || {}).forEach(([qid, entity]) => {
       if (!Object.prototype.hasOwnProperty.call(entity, "missing")) {
@@ -418,12 +462,24 @@
       ...item,
       label: labels.get(item.qid) || item.qid
     }));
+    const receiverSides = (data.facts?.mouths || []).flatMap((mouth) => {
+      const receiver = payload.entities?.[mouth.qid];
+      if (!receiver || Object.prototype.hasOwnProperty.call(receiver, "missing")) {
+        return [];
+      }
+      return tributarySideClaimsFromReceiver(receiver, data.qid);
+    });
+    const tributarySides = uniqueTributarySides([
+      ...(data.facts?.tributarySides || []),
+      ...receiverSides
+    ]);
     return {
       ...data,
       facts: {
         ...data.facts,
         sources: labelItems(data.facts.sources),
-        mouths: labelItems(data.facts.mouths)
+        mouths: labelItems(data.facts.mouths),
+        tributarySides
       }
     };
   }
@@ -551,8 +607,11 @@
             return data;
           }
           try {
-            const payload = await requestJson(requestUrl(relatedIds, "labels|info"));
-            return applyRelatedLabels(data, payload, languages);
+            const payload = await requestJson(requestUrl(
+              relatedIds,
+              "labels|claims|info"
+            ));
+            return applyRelatedEntities(data, payload, languages);
           } catch (error) {
             return data;
           }
