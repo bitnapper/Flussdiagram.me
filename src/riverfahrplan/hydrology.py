@@ -155,12 +155,26 @@ def attach_side_features(dataset, result, branches, main_nodes, main_events):
             continue
         path = parent.path_node_ids
         side_nodes = set(path[1:-1])
+        side_nodes.update(node for route in parent.side_paths
+                          for node in route["node_ids"][1:-1])
         if not side_nodes:
             continue
         distances = {path[0]: 0.0}
         for a, b in zip(path, path[1:]):
             distances[b] = distances[a] + result.graph[a][b]["length_m"]
         total = distances[path[-1]]
+        for route in parent.side_paths:
+            nodes = route["node_ids"]
+            length = sum(result.graph[a][b]["length_m"]
+                         for a, b in zip(nodes, nodes[1:]))
+            if not length:
+                continue
+            start = route["start_distance_km"] * 1000
+            span = (route["end_distance_km"] - route["start_distance_km"]) * 1000
+            walked = 0.0
+            for a, b in zip(nodes, nodes[1:]):
+                walked += result.graph[a][b]["length_m"]
+                distances.setdefault(b, start + span * walked / length)
         ports = {item["role"]: item["km"] for item in parent.connections
                  if item["node_id"] in (path[0], path[-1])}
         if not total or "outlet" not in ports or "inlet" not in ports:
@@ -171,8 +185,12 @@ def attach_side_features(dataset, result, branches, main_nodes, main_events):
                 ports["inlet"] - ports["outlet"]
             )
 
+        def route_index(node_id):
+            return next((index for index, route in enumerate(parent.side_paths)
+                         if node_id in route["node_ids"][1:-1]), None)
+
         node_events = {}
-        for node_id in path[1:-1]:
+        for node_id in side_nodes:
             if ("node", node_id) in assigned_events:
                 continue
             event = tagged_event(dataset.nodes[node_id].tags)
@@ -181,19 +199,29 @@ def attach_side_features(dataset, result, branches, main_nodes, main_events):
                 node_events[node_id] = RiverEvent(
                     node_id=node_id, km=project(side_km), kind=event[0],
                     label=event[1], osm_id=node_id, side_distance_km=side_km,
+                    side_route_index=route_index(node_id),
                 )
                 assigned_events.add(("node", node_id))
         parent.side_events.extend(node_events.values())
-        for event in [
-            *project_way_events(dataset, path, distances, node_events, []),
-            *find_crossings(dataset, path, distances, set(parent.way_ids)),
-        ]:
+        projected = []
+        for route_nodes in [path, *(route["node_ids"] for route in parent.side_paths)]:
+            projected.extend(project_way_events(
+                dataset, route_nodes, distances, node_events, [],
+            ))
+            projected.extend(find_crossings(
+                dataset, route_nodes, distances, set(parent.way_ids),
+            ))
+        for event in projected:
             identity = (event.object_type, event.osm_id)
             if identity in assigned_events or (
                 event.matched_node_ids and not side_nodes.intersection(event.matched_node_ids)
             ):
                 continue
             event.side_distance_km = event.km
+            event.side_route_index = next((
+                route_index(node_id) for node_id in event.matched_node_ids
+                if route_index(node_id) is not None
+            ), None)
             event.km = project(event.side_distance_km)
             parent.side_events.append(event)
             assigned_events.add(identity)
@@ -219,6 +247,7 @@ def attach_side_features(dataset, result, branches, main_nodes, main_events):
                 way_id=way.osm_id, kind="tributary", label=label,
                 junction_node_id=junction, junction_km=project(side_km),
                 side_distance_km=side_km, way_ids=[way.osm_id],
+                side_route_index=route_index(junction),
                 relation_id=relation.osm_id if relation else None,
                 wikidata_id=(relation.tags.get("wikidata") if relation else None)
                 or way.tags.get("wikidata"),
