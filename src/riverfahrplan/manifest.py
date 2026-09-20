@@ -101,6 +101,26 @@ def _validate_river_geojson(geojson, path):
     return features[0]["properties"], bbox
 
 
+def _main_osm_objects(model):
+    return (
+        record for record in model.get("metadata", {}).get("osm_objects", [])
+        if "main" in record.get("roles", [])
+    )
+
+
+def _lawa_ids(model):
+    """Index OSM ref:fgkz values belonging to the main watercourse."""
+    values = set()
+    for record in _main_osm_objects(model):
+        if record["object_type"] not in {"way", "relation"}:
+            continue
+        for value in record.get("tags", {}).get("ref:fgkz", "").split(";"):
+            value = value.strip()
+            if value:
+                values.add(value)
+    return sorted(values)
+
+
 def manifest_entry(case_dir, base_dir):
     """Build and validate one manifest entry from a rendered case directory."""
     case_dir = Path(case_dir)
@@ -140,7 +160,12 @@ def manifest_entry(case_dir, base_dir):
         "length_km": model.get("main_length_km"),
         "source_kind": model.get("source_kind"),
         "bbox": bbox,
+        "osm_way_ids": sorted(
+            record["osm_id"] for record in _main_osm_objects(model)
+            if record["object_type"] == "way"
+        ),
         "osm_relation_ids": properties.get("osm_relation_ids", []),
+        "lawa_ids": _lawa_ids(model),
         "geojson_schema_version": geojson.get("schema_version"),
         "artifacts": {
             key: _relative_path(path, base_dir) for key, path in paths.items()

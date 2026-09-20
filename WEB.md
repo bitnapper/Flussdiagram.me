@@ -53,8 +53,8 @@ if ($request_uri ~ "^/index\.html(?:\?|$)") {
 
 Keep the site's existing `root` and `location` configuration. Test and reload
 nginx after changing its configuration (`nginx -t` and `nginx -s reload`). The
-browser retains a river fragment in links such as `/index.html#river=Q884175`;
-the web application also normalizes already loaded links to `/#river=Q884175`
+browser retains a river fragment in links such as `/index.html#wikidata=Q884175`;
+the web application also normalizes already loaded links to `/#wikidata=Q884175`
 without adding an extra history entry. The legal-page home links use `./`.
 
 ## Runtime data flow
@@ -78,8 +78,7 @@ identified diagram object temporarily highlights its exported geometry on the
 map. Point events use a circle marker; lines and water-area boundaries use a
 contrasting non-interactive overlay.
 
-The current river is reflected as `#river=<QID>` in the URL, providing browser
-back/forward navigation and linkable selections without a router.
+The current watercourse is linked with `#wikidata=<QID>`. Existing `#river=<QID>` links still resolve. Links can also use `#osm=relation/<ID>`, `#osm=way/<ID>`, or `#lawa=<Kennzahl>`. OSM aliases come from the main-stem identities in `manifest.json`; LAWA aliases come from `ref:fgkz` on main-course OSM Ways and relations. LAWA values known only through Wikidata P3866 are displayed in metadata but do not have a build-time alias. A shared OSM or LAWA identifier is not assigned to an arbitrary river: the overview reports the matching QIDs. These aliases require a regenerated manifest; site-only updates retain the aliases in the existing manifest.
 
 If Wikidata provides a `P18` image, the browser asks the configured Commons API
 for its thumbnail, creator, licence, and file-description URL. The preview

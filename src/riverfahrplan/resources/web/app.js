@@ -66,6 +66,7 @@
     selectedRiver: null,
     selectedGeometry: null,
     selectedObject: null,
+    referenceError: null,
     debugMode: false,
     requestId: 0
   };
@@ -77,6 +78,7 @@
   ].join(", ");
 
   const metadataApi = window.RIVERFAHRPLAN_METADATA;
+  const riverIds = window.RIVERFAHRPLAN_RIVER_IDS;
   const metadataLanguages = metadataApi.preferredLanguages(
     navigator.languages,
     document.documentElement.lang
@@ -584,6 +586,10 @@
     } else {
       elements.overviewHint.textContent =
         `${features.length} Gewässer im aktuellen Kartenausschnitt.`;
+    }
+    if (state.referenceError) {
+      elements.overviewHint.textContent =
+        `${state.referenceError} ${elements.overviewHint.textContent}`;
     }
 
     for (const feature of features) {
@@ -1761,7 +1767,7 @@
 
   function setRiverHash(qid) {
     const url = new URL(window.location.href);
-    url.hash = `river=${encodeURIComponent(qid)}`;
+    url.hash = riverIds.wikidataHash(qid);
     history.pushState({ qid }, "", url);
   }
 
@@ -1771,8 +1777,28 @@
     history.pushState({}, "", url.pathname + url.search);
   }
 
-  function qidFromHash() {
-    return new URLSearchParams(window.location.hash.slice(1)).get("river");
+  function hashSelection() {
+    return riverIds.resolveHash(window.location.hash, state.manifest.rivers);
+  }
+
+  function selectFromHash() {
+    if (!state.manifest) return;
+    const selection = hashSelection();
+    if (selection.status === "found") {
+      return selectRiver(selection.qid, false);
+    }
+    showOverview(false);
+    if (selection.status === "ambiguous") {
+      state.referenceError =
+        `Kennung ${selection.reference.value} gehört zu mehreren Gewässern: ${selection.qids.join(", ")}.`;
+    } else if (selection.status === "missing") {
+      state.referenceError =
+        `Kennung ${selection.reference.value} ist im Gewässerkatalog nicht vorhanden.`;
+    }
+    if (state.referenceError) {
+      setStatus(state.referenceError);
+      renderOverview();
+    }
   }
 
   async function selectRiver(qid, updateHistory) {
@@ -1783,6 +1809,7 @@
     }
 
     const requestId = ++state.requestId;
+    state.referenceError = null;
     state.mode = "river";
     resetDiagramInteraction();
     clearQaLayer();
@@ -1860,6 +1887,7 @@
 
   function showOverview(updateHistory) {
     ++state.requestId;
+    state.referenceError = null;
     state.mode = "overview";
     resetDiagramInteraction();
     clearQaLayer();
@@ -1916,20 +1944,16 @@
       renderExampleRivers();
       elements.overviewLoading.hidden = true;
 
-      const initialQid = qidFromHash();
+      const selection = hashSelection();
       const bounds = catalogueBounds(catalogue.bbox);
       if (bounds) {
         map.setMaxBounds(bounds);
       }
-      if (!initialQid && bounds) {
+      if (selection.status !== "found" && bounds) {
         map.fitBounds(bounds, { padding: [30, 30], maxZoom: config.initialZoom });
       }
 
-      if (initialQid) {
-        await selectRiver(initialQid, false);
-      } else {
-        showOverview(false);
-      }
+      await selectFromHash();
     } catch (error) {
       showError(error);
     }
@@ -1981,12 +2005,7 @@
     }
   });
   window.addEventListener("popstate", () => {
-    const qid = qidFromHash();
-    if (qid) {
-      selectRiver(qid, false);
-    } else {
-      showOverview(false);
-    }
+    selectFromHash();
   });
 
   initialise();

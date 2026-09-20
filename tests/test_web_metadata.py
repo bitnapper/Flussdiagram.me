@@ -11,6 +11,7 @@ from riverfahrplan.resources import default_web_dir
 METADATA_JS = default_web_dir() / "metadata.js"
 APP_JS = default_web_dir() / "app.js"
 OSM_MAP_LINK_JS = default_web_dir() / "osm-map-link.js"
+RIVER_IDS_JS = default_web_dir() / "river-ids.js"
 CONFIG_JS = default_web_dir() / "config.js"
 PRIVACY_HTML = default_web_dir() / "datenschutz.html"
 NODE = shutil.which("node")
@@ -24,6 +25,56 @@ def _run_node(source):
         text=True,
     )
     return json.loads(completed.stdout)
+
+
+@pytest.mark.skipif(NODE is None, reason="Node.js is not available")
+def test_river_links_resolve_identifiers_and_reject_ambiguity():
+    module = json.dumps(str(RIVER_IDS_JS))
+    result = _run_node(
+        f"""
+        const ids = require({module});
+        const entries = [
+          {{ wikidata_id: "Q1", osm_relation_ids: [100], osm_way_ids: [200], lawa_ids: ["0042"] }},
+          {{ wikidata_id: "Q2", osm_relation_ids: [101], osm_way_ids: [200], lawa_ids: ["0171"] }}
+        ];
+        const resolve = (hash) => ids.resolveHash(hash, entries);
+        console.log(JSON.stringify({{
+          canonical: ids.wikidataHash("Q1"),
+          qid: resolve("#wikidata=Q1"),
+          legacy: resolve("#river=Q1"),
+          relation: resolve("#osm=relation/100"),
+          way: resolve("#osm=way/200"),
+          lawa: resolve("#lawa=0042"),
+          invalid: resolve("#osm=way/nope"),
+          missing: resolve("#lawa=42"),
+          overview: resolve("")
+        }}));
+        """
+    )
+    found = {"status": "found", "qid": "Q1"}
+    assert result == {
+        "canonical": "wikidata=Q1",
+        "qid": found,
+        "legacy": found,
+        "relation": found,
+        "way": {
+            "status": "ambiguous",
+            "reference": {"kind": "osm", "value": "way/200"},
+            "qids": ["Q1", "Q2"],
+        },
+        "lawa": found,
+        "invalid": {
+            "status": "missing",
+            "reference": {"kind": "osm", "value": "way/nope"},
+            "qids": [],
+        },
+        "missing": {
+            "status": "missing",
+            "reference": {"kind": "lawa", "value": "42"},
+            "qids": [],
+        },
+        "overview": {"status": "overview"},
+    }
 
 
 @pytest.mark.skipif(NODE is None, reason="Node.js is not available")
