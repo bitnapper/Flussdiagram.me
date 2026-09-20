@@ -13,7 +13,7 @@ from riverfahrplan.catalogue import (
 from riverfahrplan.graph import build_graph
 from riverfahrplan.geojson import GEOJSON_SCHEMA_VERSION, river_geojson
 from riverfahrplan.hydrology import build_river_model
-from riverfahrplan.manifest import MANIFEST_SCHEMA_VERSION, write_manifest
+from riverfahrplan.manifest import MANIFEST_SCHEMA_VERSION, manifest_entry, write_manifest
 from riverfahrplan.pipeline import load_dataset_file, process
 from riverfahrplan.relation_members import relation_way_ids
 from riverfahrplan.resources import default_web_dir
@@ -61,7 +61,11 @@ def test_static_web_app_uses_local_oss_assets_and_generated_indexes():
     assert 'src="metadata.js"' in html
     assert html.index('src="metadata.js"') < html.index('src="app.js?')
     assert 'href="app.css?v=112"' in html
-    assert 'src="app.js?v=116"' in html
+    assert 'src="app.js?v=117"' in html
+    assert 'src="river-ids.js"' in html
+    assert html.index('src="river-ids.js"') < html.index('src="app.js?')
+    assert 'riverIds.wikidataHash(qid)' in app
+    assert 'riverIds.resolveHash(window.location.hash, state.manifest.rivers)' in app
     assert 'src="osm-map-link.js"' in html
     assert html.index('src="osm-map-link.js"') < html.index('src="app.js?')
     assert 'id="osm-map-link"' in html
@@ -428,7 +432,9 @@ def test_manifest_connects_validated_web_artifacts(tmp_path):
             "length_km": model.main_length_km,
             "source_kind": "point",
             "bbox": [10.0, 50.0, 10.0, 50.02],
+            "osm_way_ids": [100],
             "osm_relation_ids": [900],
+            "lawa_ids": [],
             "geojson_schema_version": GEOJSON_SCHEMA_VERSION,
             "artifacts": {
                 "svg": "testfluss/QTEST.svg",
@@ -438,6 +444,25 @@ def test_manifest_connects_validated_web_artifacts(tmp_path):
             },
         }
     ]
+
+
+def test_manifest_indexes_main_osm_lawa_ids_only(tmp_path):
+    case_dir, _ = _complete_manifest_case(tmp_path)
+    model_path = case_dir / "river.json"
+    model = json.loads(model_path.read_text(encoding="utf-8"))
+    records = model["metadata"]["osm_objects"]
+    next(record for record in records if record["object_type"] == "way" and
+         record["osm_id"] == 100)["tags"]["ref:fgkz"] = "0042; 0171"
+    next(record for record in records if record["object_type"] == "relation" and
+         record["osm_id"] == 900)["tags"]["ref:fgkz"] = "0042"
+    next(record for record in records if record["object_type"] == "way" and
+         record["osm_id"] == 200)["tags"]["ref:fgkz"] = "9999"
+    model_path.write_text(json.dumps(model), encoding="utf-8")
+
+    entry = manifest_entry(case_dir, tmp_path)
+    assert entry["osm_way_ids"] == [100]
+    assert entry["osm_relation_ids"] == [900]
+    assert entry["lawa_ids"] == ["0042", "0171"]
 
 
 def test_manifest_rejects_mismatched_wikidata_id(tmp_path):
