@@ -262,8 +262,8 @@ def test_side_arm_events_and_tributaries_are_labeled_outward_with_spacing(tmp_pa
                 way_id=20, kind="side_stream", label="Rechter Arm",
                 junction_node_id=3, junction_km=4, rejoin_node_id=4,
                 rejoin_km=6, side="right",
-                side_events=[RiverEvent(50, 5, "weir", ""),
-                             RiverEvent(51, 5, "ford", "")],
+                side_events=[RiverEvent(50, 5, "weir", "Oberes Wehr"),
+                             RiverEvent(51, 5, "ford", "Alte Furt")],
                 side_tributaries=[RiverBranch(
                     way_id=30, kind="tributary", label="Seitenzufluss",
                     junction_node_id=5, junction_km=5,
@@ -273,7 +273,7 @@ def test_side_arm_events_and_tributaries_are_labeled_outward_with_spacing(tmp_pa
                 way_id=21, kind="side_stream", label="Linker Arm",
                 junction_node_id=6, junction_km=7, rejoin_node_id=7,
                 rejoin_km=8, side="left",
-                side_events=[RiverEvent(52, 7.5, "weir", "")],
+                side_events=[RiverEvent(52, 7.5, "weir", "Unteres Wehr")],
             ),
         ],
     )
@@ -291,6 +291,43 @@ def test_side_arm_events_and_tributaries_are_labeled_outward_with_spacing(tmp_pa
     left = root.find(".//*[@id='event-label-node-52']")
     assert left.get("text-anchor") == "end" and float(left.get("x")) < 325
     assert root.find(".//*[@id='event-label-leader-node-51']") is not None
+
+
+def test_ford_and_weir_labels_require_osm_names_and_generic_names_flagged(tmp_path):
+    model = RiverModel(
+        wikidata_id="QEVENTS", name="Ereignistest",
+        mouth_node_id=1, source_node_id=2, main_length_km=10,
+        main_path=[1, 2],
+        events=[RiverEvent(1, 0, "mouth", ""),
+                RiverEvent(3, 3, "weir", "Wehr"),
+                RiverEvent(2, 10, "source", "")],
+        branches=[RiverBranch(
+            way_id=20, kind="side_stream", label="Seitenarm",
+            junction_node_id=4, junction_km=4, rejoin_node_id=5,
+            rejoin_km=8, side="right",
+            side_events=[RiverEvent(50, 5, "ford", ""),
+                         RiverEvent(51, 6, "weir", "Mühlenwehr"),
+                         RiverEvent(52, 7, "ford", "Furt")],
+        )],
+    )
+    output = tmp_path / "events.svg"
+    render_svg(model, output)
+    root = ET.parse(output).getroot()
+    assert root.find(".//*[@id='event-node-50']") is not None
+    assert root.find(".//*[@id='event-label-node-50']") is None
+    assert root.find(".//*[@id='event-label-leader-node-50']") is None
+    assert "".join(root.find(".//*[@id='event-label-node-51']").itertext()) == "Mühlenwehr"
+    assert "".join(root.find(".//*[@id='event-label-node-52']").itertext()) == "Furt"
+    assert "3.0 km — Wehr" in "".join(root.find(".//*[@id='event-label-node-3']").itertext())
+
+    render_svg(model, output, debug=True)
+    debug = output.read_text(encoding="utf-8")
+    root = ET.parse(output).getroot()
+    assert root.find(".//*[@id='event-label-node-50']") is not None
+    assert "ⓘ" in "".join(root.find(".//*[@id='event-label-node-50']").itertext())
+    assert "QA: name=Furt bezeichnet nur die Objektart" in debug
+    assert "QA: name=Wehr bezeichnet nur die Objektart" in debug
+    assert "QA: name=Mühlenwehr" not in debug
 
 
 def test_waterway_links_support_direct_host_and_none_modes(tmp_path):
