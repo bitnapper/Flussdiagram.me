@@ -61,7 +61,7 @@ def test_static_web_app_uses_local_oss_assets_and_generated_indexes():
     assert 'src="metadata.js"' in html
     assert html.index('src="metadata.js"') < html.index('src="app.js?')
     assert 'href="app.css?v=112"' in html
-    assert 'src="app.js?v=115"' in html
+    assert 'src="app.js?v=116"' in html
     assert 'src="osm-map-link.js"' in html
     assert html.index('src="osm-map-link.js"') < html.index('src="app.js?')
     assert 'id="osm-map-link"' in html
@@ -106,7 +106,9 @@ def test_static_web_app_uses_local_oss_assets_and_generated_indexes():
     assert "zoomSnap: config.zoomSnap" in app
     assert "L.geoJSON" in app
     assert "map.fitBounds" in app
-    assert "if (!initialQid && Array.isArray(catalogue.bbox)" in app
+    assert "const bounds = catalogueBounds(catalogue.bbox)" in app
+    assert "map.setMaxBounds(bounds)" in app
+    assert "maxBoundsViscosity: 1.0" in app
     assert "map.fitBounds(bounds, { padding: [34, 34], animate: false })" in app
     assert "map.invalidateSize" in app
     assert "featureIntersectsBounds(feature, viewport)" in app
