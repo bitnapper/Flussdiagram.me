@@ -60,8 +60,14 @@ def test_static_web_app_uses_local_oss_assets_and_generated_indexes():
     assert 'src="vendor/leaflet.js"' in html
     assert 'src="metadata.js"' in html
     assert html.index('src="metadata.js"') < html.index('src="app.js?')
-    assert 'href="app.css?v=111"' in html
-    assert 'src="app.js?v=114"' in html
+    assert 'href="app.css?v=112"' in html
+    assert 'src="app.js?v=115"' in html
+    assert 'src="osm-map-link.js"' in html
+    assert html.index('src="osm-map-link.js"') < html.index('src="app.js?')
+    assert 'id="osm-map-link"' in html
+    assert 'target="_blank" rel="noopener noreferrer"' in html
+    assert 'map.on("moveend zoomend"' in app
+    assert 'updateOsmMapLink();' in app
     assert 'window.location.pathname.endsWith("/index.html")' in app
     assert 'history.replaceState(history.state, "", url)' in app
     assert 'href="./"' in imprint
