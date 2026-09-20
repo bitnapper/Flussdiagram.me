@@ -177,6 +177,40 @@ def test_regional_build_writes_partial_static_site_and_report(tmp_path):
     assert catalogue["features"][0]["properties"]["diagram_available"] is True
 
 
+def test_regional_parallel_build_matches_serial_artifacts(tmp_path):
+    dataset = load_dataset_file(FIXTURE)
+    other = json.loads(FIXTURE.read_text(encoding="utf-8"))
+    for element in other["elements"]:
+        element["id"] += 1000
+        if element["type"] == "way":
+            element["nodes"] = [node_id + 1000 for node_id in element["nodes"]]
+        if element["type"] == "relation":
+            for member in element["members"]:
+                member["ref"] += 1000
+        if element.get("tags", {}).get("wikidata") == "QTEST":
+            element["tags"]["wikidata"] = "QSECOND"
+    dataset.merge_json(other)
+    serial_dir = tmp_path / "serial"
+    parallel_dir = tmp_path / "parallel"
+    options = {"wikidata_ids": ["QTEST", "QSECOND", "QMISSING"]}
+    serial = build_regional_site(dataset, serial_dir, WEB_DIR, jobs=1, **options)
+    parallel = build_regional_site(dataset, parallel_dir, WEB_DIR, jobs=2, **options)
+    assert serial == parallel
+    assert serial["summary"]["rendered_rivers"] == 2
+    assert serial["summary"]["failed_rivers"] == 1
+    for path in serial_dir.rglob("*"):
+        if path.is_file() and path.name != "build-metrics.json":
+            assert path.read_bytes() == (parallel_dir / path.relative_to(serial_dir)).read_bytes()
+    metrics = json.loads((parallel_dir / "build-metrics.json").read_text())
+    assert metrics["jobs"] == 2
+    assert [item["wikidata_id"] for item in metrics["rivers"]] == [
+        "QMISSING", "QSECOND", "QTEST",
+    ]
+    assert all(item["seconds"] >= 0 for item in metrics["rivers"])
+    with pytest.raises(ValueError, match="jobs"):
+        build_regional_site(dataset, tmp_path / "invalid", WEB_DIR, jobs=0)
+
+
 def test_regional_site_script_builds_deployable_directory():
     subprocess.run(["bash", "-n", REGIONAL_SITE_SCRIPT], check=True)
     script = REGIONAL_SITE_SCRIPT.read_text(encoding="utf-8")
