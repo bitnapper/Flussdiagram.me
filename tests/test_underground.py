@@ -77,3 +77,15 @@ def test_multiway_canal_marks_only_mapped_underground_section(tmp_path):
     covered = build_river_model(covered_canal, build_graph(covered_canal, "QTEST"), "QTEST")
     assert covered.branches[0].underground
     assert len(covered.branches[0].underground_sections) == 1
+
+
+def test_canal_accepts_other_tunnel_values_but_not_tunnel_no():
+    fixture = Path(__file__).parent / "fixtures" / "multiway_side_stream.json"
+    for tunnel, expected in (("building_passage", True), ("no", False)):
+        dataset = load_dataset_file(fixture)
+        dataset.merge_json({"elements": [
+            {"type": "way", "id": 202, "nodes": [11, 10],
+             "tags": {"waterway": "canal", "tunnel": tunnel}},
+        ]})
+        branch = build_river_model(dataset, build_graph(dataset, "QTEST"), "QTEST").branches[0]
+        assert bool(branch.underground_sections) is expected
