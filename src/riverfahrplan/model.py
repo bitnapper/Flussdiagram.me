@@ -15,6 +15,7 @@ class RiverEvent:
     boundary_object_type: str | None = None
     boundary_osm_id: int | None = None
     side_distance_km: float | None = None
+    side_route_index: int | None = None
 
 
 @dataclass
@@ -53,8 +54,10 @@ class RiverBranch:
     qa_flags: list[str] = field(default_factory=list)
     underground: bool = False
     side_distance_km: float | None = None
+    side_route_index: int | None = None
     side_tributaries: list["RiverBranch"] = field(default_factory=list)
     side_events: list[RiverEvent] = field(default_factory=list)
+    side_paths: list[dict] = field(default_factory=list)
 
 
 @dataclass
