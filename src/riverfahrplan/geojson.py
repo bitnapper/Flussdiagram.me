@@ -148,6 +148,16 @@ def _diagram_features(model, dataset):
         if feature is not None:
             features.append(feature)
 
+        for index, route in enumerate(branch.side_paths):
+            route_feature = _diagram_feature(
+                f"diagram-side-route-{branch.way_id}-{index}",
+                "branch", "side_route", branch.label,
+                _ways_geometry(dataset, route["way_ids"], force_line=True),
+                way_ids=route["way_ids"],
+            )
+            if route_feature is not None:
+                features.append(route_feature)
+
         for child in branch.side_tributaries:
             child_way_ids = list(dict.fromkeys([child.way_id, *child.way_ids]))
             child_relation_ids = ([child.relation_id]

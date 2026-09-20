@@ -160,6 +160,44 @@ def _directed_side_paths(graph, main_nodes):
         previous = shortest_by_ports.get(ports)
         if previous is None or candidate["length_m"] < previous["length_m"]:
             shortest_by_ports[ports] = candidate
+    # A second route between the same ports is part of the side network too.
+    # Restrict the search to small acyclic interiors; mapped cycles and very
+    # large fetched networks must not cause unbounded simple-path enumeration.
+    for (outlet, inlet), primary in list(shortest_by_ports.items()):
+        starts = [b for a, b in outlets if a == outlet]
+        ends = [a for a, b in inlets if b == inlet]
+        relevant = set()
+        for start in starts:
+            if start in interior:
+                relevant.update(nx.descendants(interior, start) | {start})
+        reachable = set()
+        reverse = interior.reverse(copy=False)
+        for end in ends:
+            if end in interior:
+                reachable.update(nx.descendants(reverse, end) | {end})
+        inner = interior.subgraph(relevant & reachable)
+        if len(inner) > 80 or not nx.is_directed_acyclic_graph(inner):
+            continue
+        alternatives = []
+        for start in starts:
+            for end in ends:
+                if start not in inner or end not in inner:
+                    continue
+                for middle in nx.all_simple_paths(inner, start, end, cutoff=80):
+                    nodes = [outlet, *middle, inlet]
+                    if nodes == primary["nodes"] or nodes in (item["nodes"] for item in alternatives):
+                        continue
+                    alternatives.append({
+                        "nodes": nodes, "outlet": outlet, "inlet": inlet,
+                        "length_m": _path_length_m(graph, nodes),
+                    })
+                    if len(alternatives) >= 16:
+                        break
+                if len(alternatives) >= 16:
+                    break
+            if len(alternatives) >= 16:
+                break
+        primary["alternatives"] = alternatives
     return list(shortest_by_ports.values())
 
 
@@ -203,15 +241,32 @@ def find_side_networks(dataset, result, path, distances, river_name):
 
     for group in _group_overlapping_paths(candidates):
         paths = group["paths"]
-        way_ids = set()
+        primary_way_ids = set().union(*(
+            _path_way_ids(graph, candidate["nodes"]) for candidate in paths
+        ))
+        outlet_way_ids = set().union(*(
+            graph[candidate["nodes"][0]][candidate["nodes"][1]]["way_ids"]
+            for candidate in paths
+        ))
+        relation = waterway_relation_for_ways(dataset, outlet_way_ids)
+        relation_ways = ({member["ref"] for member in relation.members
+                          if member.get("type") == "way"} if relation else set())
+        # Only routes sharing the identified side waterway may join it.
+        # A crossing tributary from the downloaded neighborhood is not an
+        # alternate branch merely because it reaches the same two ports.
+        alternatives = []
         for candidate in paths:
+            for alternate in candidate.get("alternatives", []):
+                alt_ways = _path_way_ids(graph, alternate["nodes"])
+                if relation_ways and not alt_ways <= relation_ways:
+                    continue
+                if not relation_ways and not alt_ways <= primary_way_ids:
+                    continue
+                alternatives.append(alternate)
+        way_ids = set()
+        for candidate in [*paths, *alternatives]:
             way_ids.update(_path_way_ids(graph, candidate["nodes"]))
         consumed_way_ids.update(way_ids)
-        outlet_way_ids = set()
-        for candidate in paths:
-            nodes = candidate["nodes"]
-            outlet_way_ids.update(graph[nodes[0]][nodes[1]]["way_ids"])
-        relation = waterway_relation_for_ways(dataset, outlet_way_ids)
 
         outlet_identity = any(
             dataset.ways[way_id].tags.get("wikidata")
@@ -289,6 +344,41 @@ def find_side_networks(dataset, result, path, distances, river_name):
             ),
             representative_path["nodes"],
         )
+        representative_nodes = representative_path["nodes"]
+        representative_distances = {representative_nodes[0]: 0.0}
+        for a, b in zip(representative_nodes, representative_nodes[1:]):
+            representative_distances[b] = (representative_distances[a]
+                                            + graph[a][b]["length_m"])
+        side_paths = []
+        seen = set()
+        for alternate in alternatives:
+            nodes = alternate["nodes"]
+            different = [index for index, node in enumerate(nodes)
+                         if node not in representative_distances]
+            if not different or different[0] == 0 or different[-1] == len(nodes) - 1:
+                continue
+            start, end = nodes[different[0] - 1], nodes[different[-1] + 1]
+            if start not in representative_distances or end not in representative_distances:
+                continue
+            if representative_distances[start] >= representative_distances[end]:
+                continue
+            segment = nodes[nodes.index(start):nodes.index(end) + 1]
+            primary_segment = representative_nodes[
+                representative_nodes.index(start):representative_nodes.index(end) + 1
+            ]
+            if segment == primary_segment:
+                continue
+            ids = sorted(_path_way_ids(graph, segment))
+            identity = (start, end, tuple(ids))
+            if identity in seen:
+                continue
+            seen.add(identity)
+            side_paths.append({
+                "node_ids": segment, "way_ids": ids,
+                "start_node_id": start, "end_node_id": end,
+                "start_distance_km": representative_distances[start] / 1000,
+                "end_distance_km": representative_distances[end] / 1000,
+            })
 
         branches.append(
             RiverBranch(
@@ -307,6 +397,7 @@ def find_side_networks(dataset, result, path, distances, river_name):
                 ref=ref,
                 path_node_ids=representative_path["nodes"],
                 path_length_km=representative_path["length_m"] / 1000,
+                side_paths=side_paths,
                 connections=connections,
                 name_source=name_source,
             )

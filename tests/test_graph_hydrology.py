@@ -1,5 +1,6 @@
 import json
 from pathlib import Path
+from xml.etree import ElementTree
 
 import pytest
 
@@ -1062,6 +1063,63 @@ def test_multiway_relation_is_one_side_stream():
         }
     )
     assert side_stream_relation_ids(dataset, "QTEST") == [901]
+
+
+def test_side_network_keeps_directed_inner_fork_and_its_features(tmp_path):
+    dataset = load_dataset_file(MULTIWAY_FIXTURE)
+    dataset.merge_json({"elements": [
+        {"type": "node", "id": 12, "lon": 9.985, "lat": 50.002,
+         "tags": {"waterway": "weir", "name": "Wehr am zweiten Lauf"}},
+        {"type": "node", "id": 20, "lon": 9.980, "lat": 50.002},
+        {"type": "node", "id": 23, "lon": 9.980, "lat": 50.003},
+        {"type": "way", "id": 210, "nodes": [11, 12],
+         "tags": {"waterway": "canal"}},
+        {"type": "way", "id": 211, "nodes": [12, 10],
+         "tags": {"waterway": "canal"}},
+        {"type": "way", "id": 212, "nodes": [20, 12],
+         "tags": {"waterway": "stream", "name": "Zulauf zweiter Lauf"}},
+        {"type": "way", "id": 213, "nodes": [11, 23, 10],
+         "tags": {"waterway": "stream", "name": "Anderer Wasserlauf"}},
+        {"type": "relation", "id": 901,
+         "tags": {"type": "waterway", "waterway": "canal", "name": "Mühlkanal"},
+         "members": [{"type": "way", "ref": way_id, "role": ""}
+                     for way_id in (201, 202, 203, 210, 211)]},
+    ]})
+    model = build_river_model(dataset, build_graph(dataset, "QTEST"), "QTEST")
+    assert len(model.branches) == 1
+    branch = model.branches[0]
+    assert set(branch.way_ids) == {201, 202, 203, 210, 211}
+    assert len(branch.side_paths) == 1
+    assert branch.side_paths[0]["node_ids"] == [11, 12, 10], branch.path_node_ids
+    assert branch.side_paths[0]["way_ids"] == [210, 211]
+    assert 213 not in branch.way_ids
+    assert [event.label for event in branch.side_events] == ["Wehr am zweiten Lauf"]
+    assert [child.label for child in branch.side_tributaries] == ["Zulauf zweiter Lauf"]
+    assert branch.side_events[0].side_route_index == 0
+    assert branch.side_tributaries[0].side_route_index == 0
+    restored = RiverModel.from_dict(model.as_dict())
+    assert restored.branches[0].side_paths == branch.side_paths
+    svg_path = tmp_path / "fork.svg"
+    render_svg(restored, svg_path, embedded=True, debug=True)
+    svg = svg_path.read_text(encoding="utf-8")
+    root = ElementTree.fromstring(svg)
+    route_element = next(element for element in root.iter()
+                         if element.get("id") == "side-route-201-0")
+    event_element = next(element for element in root.iter()
+                         if element.get("id") == "event-symbol-node-12")
+    assert route_element.get("d").startswith("M ")
+    assert event_element is not None
+    assert 'id="side-route-201-0"' in svg
+    assert 'data-osm-way-ids="210,211"' in svg
+    assert 'data-osm-way-id="210"' in svg
+    assert 'id="event-node-12"' in svg
+    assert 'id="branch-way-212"' in svg
+    diagram = next(feature for feature in river_geojson(restored, dataset)["features"]
+                   if feature["id"] == "diagram-branch-way-201")
+    assert {210, 211} <= set(diagram["properties"]["osm_way_ids"])
+    route_feature = next(feature for feature in river_geojson(restored, dataset)["features"]
+                         if feature["id"] == "diagram-side-route-201-0")
+    assert route_feature["properties"]["osm_way_ids"] == [210, 211]
 
 
 def test_side_stream_tributary_and_events_are_not_main_stem_events(tmp_path):
