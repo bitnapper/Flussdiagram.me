@@ -1,5 +1,6 @@
 import argparse
 from collections import Counter
+from concurrent.futures import ProcessPoolExecutor, as_completed
 import json
 from pathlib import Path
 import re
@@ -47,6 +48,36 @@ def _peak_rss_mib():
     # Linux reports KiB; FreeBSD and macOS report bytes.
     unit = 1024 if sys.platform.startswith("linux") else 1024 * 1024
     return round(raw / unit, 2)
+
+
+def _render_river_case(wikidata_id, river_dataset, case_dir, layout_preset,
+                       vertical_scale, stylesheet_path):
+    """Render one isolated river; return messages for ordered parent output."""
+    started = time.perf_counter()
+    messages = []
+    case_dir = Path(case_dir)
+    case_dir.mkdir(parents=True, exist_ok=True)
+    try:
+        model = process(
+            wikidata_id, river_dataset, case_dir / "river.json",
+            case_dir / f"{wikidata_id}.svg", progress=messages.append,
+            layout_preset=layout_preset, vertical_scale=vertical_scale,
+            stylesheet_path=stylesheet_path, waterway_link_mode="direct",
+            geojson_path=case_dir / f"{wikidata_id}.geojson",
+        )
+        render_svg(
+            model, case_dir / f"{wikidata_id}-embedded.svg",
+            layout_preset=layout_preset, vertical_scale=vertical_scale,
+            stylesheet_path=stylesheet_path, embedded=True,
+            waterway_link_mode="host",
+        )
+        result = {"wikidata_id": wikidata_id, "name": model.name, "status": "ok"}
+    except Exception as exc:
+        messages.append(f"  Fehler: {exc}")
+        result = {"wikidata_id": wikidata_id, "name": wikidata_id,
+                  "status": "error", "error_type": type(exc).__name__,
+                  "message": str(exc)}
+    return result, messages, round(time.perf_counter() - started, 3), _peak_rss_mib()
 
 
 def _bbox_for_way(dataset, way):
@@ -346,7 +377,10 @@ def build_regional_site(
     stylesheet_path=None,
     region_bbox=None,
     pbf_load_seconds=None,
+    jobs=1,
 ):
+    if jobs < 1:
+        raise ValueError("jobs muss mindestens 1 sein")
     progress = progress or (lambda _message: None)
     build_started = time.perf_counter()
     stage_times = {}
@@ -388,76 +422,94 @@ def build_regional_site(
     results = []
     river_times = []
 
-    for position, wikidata_id in enumerate(requested_ids, start=1):
-        river_started = time.perf_counter()
-        name = names.get(wikidata_id) or wikidata_id
-        progress(f"[{position}/{len(requested_ids)}] {name} ({wikidata_id})")
+    def prepare(wikidata_id):
         if not SAFE_WIKIDATA_ID.fullmatch(wikidata_id):
-            message = "Ungültige Wikidata-ID; kein sicheres Ausgabeverzeichnis"
-            progress(f"  Fehler: {message}")
-            results.append(
-                {
-                    "wikidata_id": wikidata_id,
-                    "name": name,
-                    "status": "error",
-                    "error_type": "ValueError",
-                    "message": message,
-                }
-            )
-            river_times.append({"wikidata_id": wikidata_id,
-                                "seconds": round(time.perf_counter() - river_started, 3)})
-            continue
-        case_dir = output_dir / "rivers" / wikidata_id
-        case_dir.mkdir(parents=True, exist_ok=True)
-        try:
-            river_dataset = index.subset_for(wikidata_id)
+            raise ValueError("Ungültige Wikidata-ID; kein sicheres Ausgabeverzeichnis")
+        return index.subset_for(wikidata_id)
 
-            def river_progress(message):
-                if message.startswith("QA-Hinweis ["):
-                    code = message.partition("[")[2].partition("]")[0]
-                    if code in finding_codes_by_qid.get(wikidata_id, set()):
-                        return
-                progress(message)
+    def failed(wikidata_id, exc):
+        message = str(exc)
+        return (
+            {"wikidata_id": wikidata_id, "name": names.get(wikidata_id) or wikidata_id,
+             "status": "error", "error_type": type(exc).__name__, "message": message},
+            [f"  Fehler: {message}"], 0.0, None,
+        )
 
-            model = process(
-                wikidata_id,
-                river_dataset,
-                case_dir / "river.json",
-                case_dir / f"{wikidata_id}.svg",
-                progress=river_progress,
-                layout_preset=layout_preset,
-                vertical_scale=vertical_scale,
-                stylesheet_path=stylesheet_path,
-                waterway_link_mode="direct",
-                geojson_path=case_dir / f"{wikidata_id}.geojson",
-            )
-            render_svg(
-                model,
-                case_dir / f"{wikidata_id}-embedded.svg",
-                layout_preset=layout_preset,
-                vertical_scale=vertical_scale,
-                stylesheet_path=stylesheet_path,
-                embedded=True,
-                waterway_link_mode="host",
-            )
-            successful_dirs.append(case_dir)
-            results.append(
-                {"wikidata_id": wikidata_id, "name": model.name, "status": "ok"}
-            )
-        except Exception as exc:
-            progress(f"  Fehler: {exc}")
-            results.append(
-                {
-                    "wikidata_id": wikidata_id,
-                    "name": name,
-                    "status": "error",
-                    "error_type": type(exc).__name__,
-                    "message": str(exc),
-                }
-            )
-        finally:
-            river_times.append({"wikidata_id": wikidata_id,
-                                "seconds": round(time.perf_counter() - river_started, 3)})
+    def record(wikidata_id, payload, preparation_seconds):
+        result, messages, render_seconds, worker_peak = payload
+        if result["status"] == "error":
+            result["name"] = names.get(wikidata_id) or wikidata_id
+        for message in messages:
+            if message.startswith("QA-Hinweis ["):
+                code = message.partition("[")[2].partition("]")[0]
+                if code in finding_codes_by_qid.get(wikidata_id, set()):
+                    continue
+            progress(message)
+        if result["status"] == "ok":
+            successful_dirs.append(output_dir / "rivers" / wikidata_id)
+        results.append(result)
+        river_times.append({
+            "wikidata_id": wikidata_id,
+            "seconds": round(preparation_seconds + render_seconds, 3),
+            "worker_process_peak_rss_mib": worker_peak,
+        })
+
+    if jobs == 1:
+        for position, wikidata_id in enumerate(requested_ids, start=1):
+            progress(f"[{position}/{len(requested_ids)}] "
+                     f"{names.get(wikidata_id) or wikidata_id} ({wikidata_id})")
+            started = time.perf_counter()
+            try:
+                river_dataset = prepare(wikidata_id)
+                preparation = time.perf_counter() - started
+                payload = _render_river_case(
+                    wikidata_id, river_dataset, output_dir / "rivers" / wikidata_id,
+                    layout_preset, vertical_scale, stylesheet_path,
+                )
+            except Exception as exc:
+                preparation = time.perf_counter() - started
+                payload = failed(wikidata_id, exc)
+            record(wikidata_id, payload, preparation)
+    else:
+        # Submit only one compact river subset per worker. The full regional
+        # dataset stays in the parent, avoiding one copy per process.
+        completed = {}
+        pending = {}
+        with ProcessPoolExecutor(max_workers=jobs) as pool:
+            for position, wikidata_id in enumerate(requested_ids, start=1):
+                progress(f"[{position}/{len(requested_ids)}] "
+                         f"{names.get(wikidata_id) or wikidata_id} ({wikidata_id})")
+                started = time.perf_counter()
+                try:
+                    river_dataset = prepare(wikidata_id)
+                    preparation = time.perf_counter() - started
+                    future = pool.submit(
+                        _render_river_case, wikidata_id, river_dataset,
+                        output_dir / "rivers" / wikidata_id,
+                        layout_preset, vertical_scale, stylesheet_path,
+                    )
+                    pending[future] = (position, wikidata_id, preparation)
+                except Exception as exc:
+                    completed[position] = (wikidata_id, failed(wikidata_id, exc),
+                                           time.perf_counter() - started)
+                if len(pending) >= jobs:
+                    future = next(as_completed(pending))
+                    task_position, task_id, preparation = pending.pop(future)
+                    try:
+                        payload = future.result()
+                    except Exception as exc:
+                        payload = failed(task_id, exc)
+                    completed[task_position] = (task_id, payload, preparation)
+            for future in as_completed(pending):
+                task_position, task_id, preparation = pending[future]
+                try:
+                    payload = future.result()
+                except Exception as exc:
+                    payload = failed(task_id, exc)
+                completed[task_position] = (task_id, payload, preparation)
+        for position in sorted(completed):
+            task_id, payload, preparation = completed[position]
+            record(task_id, payload, preparation)
 
     stage_times["rivers_seconds"] = round(time.perf_counter() - stage_started, 3)
     stage_started = time.perf_counter()
@@ -517,6 +569,7 @@ def build_regional_site(
         **stage_times,
         "total_build_seconds": round(time.perf_counter() - build_started, 3),
         "parent_peak_rss_mib": _peak_rss_mib(),
+        "jobs": jobs,
         "rivers": river_times,
     }
     metrics_path = output_dir / "build-metrics.json"
@@ -572,6 +625,8 @@ def make_parser():
         default=DEFAULT_VERTICAL_SCALE,
     )
     parser.add_argument("--stylesheet", type=Path)
+    parser.add_argument("--jobs", type=int, default=1,
+                        help="Anzahl paralleler Flussprozesse (Standard: 1)")
     parser.add_argument("--quiet", action="store_true")
     parser.add_argument("--fail-on-render-error", action="store_true")
     return parser
@@ -613,6 +668,7 @@ def main():
             stylesheet_path=args.stylesheet,
             region_bbox=args.region_bbox,
             pbf_load_seconds=time.perf_counter() - pbf_started,
+            jobs=args.jobs,
         )
         summary = report["summary"]
         print(
