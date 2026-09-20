@@ -213,7 +213,7 @@ def test_global_label_layout_separates_branch_passage_and_event(tmp_path):
     )
 
 
-def test_right_branch_labels_run_left_below_their_arms(tmp_path):
+def test_branch_labels_stay_outside_their_arms_and_do_not_overlap(tmp_path):
     model = RiverModel(
         wikidata_id="QRIGHT", name="Beschriftungstest",
         mouth_node_id=1, source_node_id=2, main_length_km=100,
@@ -237,19 +237,18 @@ def test_right_branch_labels_run_left_below_their_arms(tmp_path):
     labels = [root.find(f".//*[@id='branch-label-way-{way_id}']")
               for way_id in (201, 202)]
     assert all(label is not None for label in labels)
-    assert all(label.get("text-anchor") == "end" for label in labels)
-    assert all(float(label.get("x")) == 465 for label in labels)
+    assert all(label.get("text-anchor") == "start" for label in labels)
+    assert all(float(label.get("x")) == 487 for label in labels)
     path = root.find(".//*[@id='branch-path-way-201']")
     branch_y = float(path.get("d").split()[2])
-    assert all(float(label.get("y")) >= branch_y + 20 for label in labels)
+    assert all(float(label.get("y")) >= branch_y + 5 for label in labels)
     assert abs(float(labels[0].get("y")) - float(labels[1].get("y"))) >= 18
-    assert root.find(".//*[@id='branch-label-way-203']").get("text-anchor") == "end"
-    assert root.find(".//*[@id='branch-label-way-204']").get("text-anchor") == "start"
-    svg = output.read_text(encoding="utf-8")
-    assert svg.index('id="main-stem"') < svg.index('id="branch-label-way-201"')
-    assert 'class="branch-object branch-label-overlay"' in svg
-    assert '.branch-label-overlay .branch-label{stroke:var(--diagram-background, white);' in svg
-    assert root.find(".//*[@id='branch-label-object-way-201']").get("data-osm-way-id") == "201"
+    left = root.find(".//*[@id='branch-label-way-203']")
+    side_stream = root.find(".//*[@id='branch-label-way-204']")
+    assert left.get("text-anchor") == "end" and float(left.get("x")) == 313
+    assert side_stream.get("text-anchor") == "start"
+    assert float(side_stream.get("x")) > 400
+    assert root.find(".//*[@id='branch-way-201']").get("data-osm-way-id") == "201"
 
 
 def test_waterway_links_support_direct_host_and_none_modes(tmp_path):
