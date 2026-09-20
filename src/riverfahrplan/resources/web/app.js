@@ -92,7 +92,8 @@
 
   const map = L.map("map", {
     zoomControl: true,
-    zoomSnap: config.zoomSnap
+    zoomSnap: config.zoomSnap,
+    maxBoundsViscosity: 1.0
   }).setView(
     config.initialCentre,
     config.initialZoom
@@ -144,6 +145,23 @@
     return L.latLngBounds(
       [feature.bbox[1], feature.bbox[0]],
       [feature.bbox[3], feature.bbox[2]]
+    );
+  }
+
+  function catalogueBounds(bbox) {
+    if (!Array.isArray(bbox) || bbox.length !== 4 || !bbox.every(Number.isFinite)) {
+      return null;
+    }
+    const [west, south, east, north] = bbox;
+    if (west > east || south > north) {
+      return null;
+    }
+    // Leave room around the data, including point-like or very narrow extents.
+    const lonMargin = Math.max((east - west) * 0.1, 0.02);
+    const latMargin = Math.max((north - south) * 0.1, 0.02);
+    return L.latLngBounds(
+      [south - latMargin, west - lonMargin],
+      [north + latMargin, east + lonMargin]
     );
   }
 
@@ -1899,11 +1917,11 @@
       elements.overviewLoading.hidden = true;
 
       const initialQid = qidFromHash();
-      if (!initialQid && Array.isArray(catalogue.bbox) && catalogue.bbox.length === 4) {
-        const bounds = L.latLngBounds(
-          [catalogue.bbox[1], catalogue.bbox[0]],
-          [catalogue.bbox[3], catalogue.bbox[2]]
-        );
+      const bounds = catalogueBounds(catalogue.bbox);
+      if (bounds) {
+        map.setMaxBounds(bounds);
+      }
+      if (!initialQid && bounds) {
         map.fitBounds(bounds, { padding: [30, 30], maxZoom: config.initialZoom });
       }
 
