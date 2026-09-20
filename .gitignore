@@ -10,3 +10,4 @@ cache/*.json
 river.json
 river.svg
 test-output/
+dist-*/
