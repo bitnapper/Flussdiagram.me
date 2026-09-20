@@ -1,9 +1,12 @@
 from pathlib import Path
+from xml.etree import ElementTree
 
 from riverfahrplan.graph import build_graph
 from riverfahrplan.hydrology import build_river_model
 from riverfahrplan.osm import OsmDataset
 from riverfahrplan.svg_renderer import render_svg
+from riverfahrplan.pipeline import load_dataset_file
+from riverfahrplan.model import RiverModel
 
 
 def test_long_tunnel_and_short_culvert(tmp_path):
@@ -35,3 +38,42 @@ def test_long_tunnel_and_short_culvert(tmp_path):
     assert 'id="underground-main-0"' in svg
     assert 'id="underground-branch-way-13"' in svg
     assert 'id="underground-branch-way-14"' not in svg
+
+
+def test_multiway_canal_marks_only_mapped_underground_section(tmp_path):
+    fixture = Path(__file__).parent / "fixtures" / "multiway_side_stream.json"
+    dataset = load_dataset_file(fixture)
+    # The other canal ways stay open. A canal tag by itself is no tunnel.
+    dataset.merge_json({"elements": [
+        {"type": "way", "id": 202, "nodes": [11, 10],
+         "tags": {"waterway": "canal", "tunnel": "yes"}},
+    ]})
+    model = build_river_model(dataset, build_graph(dataset, "QTEST"), "QTEST")
+    branch = model.branches[0]
+    assert not branch.underground
+    assert len(branch.underground_sections) == 1
+    start, end = branch.underground_sections[0]
+    assert branch.junction_km < end < start < branch.rejoin_km
+    assert RiverModel.from_dict(model.as_dict()).branches[0].underground_sections == branch.underground_sections
+    svg_path = tmp_path / "canal.svg"
+    render_svg(model, svg_path)
+    root = ElementTree.fromstring(svg_path.read_text(encoding="utf-8"))
+    outlines = [element for element in root.iter()
+                if element.get("id", "").startswith("underground-branch-way-")]
+    assert [element.get("id") for element in outlines] == ["underground-branch-way-201-0"]
+    assert outlines[0].get("d").count("L ") == 1
+
+    open_canal = load_dataset_file(fixture)
+    exposed = build_river_model(open_canal, build_graph(open_canal, "QTEST"), "QTEST")
+    assert not exposed.branches[0].underground_sections
+    assert not exposed.branches[0].underground
+
+    covered_canal = load_dataset_file(fixture)
+    covered_canal.merge_json({"elements": [
+        {"type": "way", "id": way_id, "nodes": nodes,
+         "tags": {"waterway": "canal", "covered": "yes"}}
+        for way_id, nodes in ((201, [4, 11]), (202, [11, 10]), (203, [10, 2]))
+    ]})
+    covered = build_river_model(covered_canal, build_graph(covered_canal, "QTEST"), "QTEST")
+    assert covered.branches[0].underground
+    assert len(covered.branches[0].underground_sections) == 1

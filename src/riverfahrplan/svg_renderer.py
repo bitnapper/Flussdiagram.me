@@ -1494,7 +1494,10 @@ def render_svg(
         sign = branch_signs[branch.way_id]
         is_fish_pass = branch.waterway_type == "fish_pass"
         fish_pass_class = " branch-object-fish-pass" if is_fish_pass else ""
-        underground_class = " branch-object-underground" if branch.underground else ""
+        underground_class = (
+            " branch-object-underground"
+            if branch.underground or branch.underground_sections else ""
+        )
         rendered_side = "left" if sign < 0 else "right"
         junction_y = y(branch.junction_km)
         side_connections = branch.connections or []
@@ -1566,6 +1569,14 @@ def render_svg(
                     f'<path id="underground-branch-way-{branch.way_id}" class="underground-outline underground-branch" '
                     f'd="{" ".join(path_parts)}"/>'
                 )
+            else:
+                for index, (start_km, end_km) in enumerate(branch.underground_sections):
+                    out.append(
+                        f'<path id="underground-branch-way-{branch.way_id}-{index}" '
+                        f'class="underground-outline underground-branch" '
+                        f'd="M {branch_x:.2f} {y(start_km):.2f} '
+                        f'L {branch_x:.2f} {y(end_km):.2f}"/>'
+                    )
             out.append(
                 f'<path id="branch-path-way-{branch.way_id}" '
                 f'class="branch branch-side-stream {short_class} '
