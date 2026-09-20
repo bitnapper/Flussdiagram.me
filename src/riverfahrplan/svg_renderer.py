@@ -445,11 +445,47 @@ def _render_side_details(branch, branch_x, sign, y, width, debug, link_mode,
     """Draw features attached to the side spine, not to the main stem."""
     output = []
     cards = []
+    if branch.side_paths and branch.connections:
+        ports = {item["role"]: item["km"] for item in branch.connections
+                 if item["node_id"] in (branch.path_node_ids[0],
+                                        branch.path_node_ids[-1])}
+        if "outlet" in ports and "inlet" in ports and branch.path_length_km:
+            for index, route in enumerate(branch.side_paths):
+                start_km = ports["outlet"] + (
+                    ports["inlet"] - ports["outlet"]
+                ) * route["start_distance_km"] / branch.path_length_km
+                end_km = ports["outlet"] + (
+                    ports["inlet"] - ports["outlet"]
+                ) * route["end_distance_km"] / branch.path_length_km
+                outer_x = branch_x + sign * (32 + index * 18)
+                start_y, end_y = y(start_km), y(end_km)
+                route_id = f'{branch.way_id}-{index}'
+                way_ids = ",".join(str(way_id) for way_id in route["way_ids"])
+                output.append(
+                    f'<path id="side-route-{route_id}" '
+                    f'class="branch branch-side-stream side-route" '
+                    f'data-osm-way-id="{route["way_ids"][0]}" '
+                    f'data-osm-way-ids="{way_ids}" '
+                    f'd="M {branch_x:.2f} {start_y:.2f} '
+                    f'L {outer_x:.2f} {start_y:.2f} '
+                    f'L {outer_x:.2f} {end_y:.2f} '
+                    f'L {branch_x:.2f} {end_y:.2f}"/>'
+                )
+                indicator = _vertical_flow_indicator(
+                    outer_x, start_y, end_y,
+                    "down" if end_y > start_y else "up", 5,
+                    f"flow-side-route-{route_id}",
+                    "flow-indicator-branch flow-indicator-side-stream",
+                )
+                if indicator:
+                    output.append(indicator)
     for child in branch.side_tributaries:
         if not _branch_is_visible(child, show_unnamed_tributaries, show_fish_passes):
             continue
         yy = y(child.junction_km)
-        outer_x = branch_x + sign * 58
+        attachment_x = (branch_x + sign * (32 + child.side_route_index * 18)
+                        if child.side_route_index is not None else branch_x)
+        outer_x = attachment_x + sign * 58
         label_x = outer_x + sign * 10
         anchor = "end" if sign < 0 else "start"
         output.append(
@@ -464,10 +500,10 @@ def _render_side_details(branch, branch_x, sign, y, width, debug, link_mode,
         output.append(
             f'<path id="branch-path-way-{child.way_id}" '
             f'class="branch branch-tributary branch-side-tributary" '
-            f'd="M {outer_x:.2f} {yy:.2f} L {branch_x:.2f} {yy:.2f}"/>'
+            f'd="M {outer_x:.2f} {yy:.2f} L {attachment_x:.2f} {yy:.2f}"/>'
         )
         indicator = _horizontal_flow_indicator(
-            outer_x, branch_x, yy,
+            outer_x, attachment_x, yy,
             _branch_flow_direction("tributary", sign), 5,
             f"flow-branch-way-{child.way_id}",
             "flow-indicator-branch flow-indicator-tributary",
@@ -486,6 +522,8 @@ def _render_side_details(branch, branch_x, sign, y, width, debug, link_mode,
         if event.kind == "fish_pass" and not show_fish_passes:
             continue
         yy = y(event.km)
+        attachment_x = (branch_x + sign * (32 + event.side_route_index * 18)
+                        if event.side_route_index is not None else branch_x)
         object_type, osm_id = _event_identity(event)
         slug = _event_slug(event)
         output.append(
@@ -493,7 +531,7 @@ def _render_side_details(branch, branch_x, sign, y, width, debug, link_mode,
             f'class="event event-object event-object-{event.kind} side-event" '
             f'data-osm-{object_type}-id="{osm_id}">'
         )
-        output.append(_event_symbol(event, branch_x, yy))
+        output.append(_event_symbol(event, attachment_x, yy))
         label = EVENT_TITLES.get(event.kind, event.kind)
         if event.label:
             label += f": {event.label}"
@@ -504,7 +542,7 @@ def _render_side_details(branch, branch_x, sign, y, width, debug, link_mode,
             cards.append(card)
         output.append(
             f'<text id="event-label-{slug}" class="event-label side-event-label" '
-            f'x="{branch_x - sign * 18:.2f}" y="{yy + 5:.2f}" '
+            f'x="{attachment_x - sign * 18:.2f}" y="{yy + 5:.2f}" '
             f'text-anchor="{("start" if sign < 0 else "end")}">'
             f'{"".join(label_parts)}</text>'
         )
