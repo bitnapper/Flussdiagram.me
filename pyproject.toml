@@ -22,6 +22,7 @@ riverfahrplan = "riverfahrplan.cli:main"
 riverfahrplan-manifest = "riverfahrplan.manifest:main"
 riverfahrplan-catalogue = "riverfahrplan.catalogue:main"
 riverfahrplan-regional-build = "riverfahrplan.regional:main"
+riverfahrplan-wikidata-import = "riverfahrplan.wikidata_import:main"
 
 [tool.setuptools.packages.find]
 where = ["src"]
