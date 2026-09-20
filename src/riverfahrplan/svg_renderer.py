@@ -441,7 +441,8 @@ def _branch_label(branch, x, yy, anchor, debug, link_mode):
 
 
 def _render_side_details(branch, branch_x, sign, y, width, debug, link_mode,
-                         show_unnamed_tributaries, show_fish_passes):
+                         show_unnamed_tributaries, show_fish_passes,
+                         label_positions):
     """Draw features attached to the side spine, not to the main stem."""
     output = []
     cards = []
@@ -510,9 +511,14 @@ def _render_side_details(branch, branch_x, sign, y, width, debug, link_mode,
         )
         if indicator:
             output.append(indicator)
-        output.append(_branch_label(
-            child, label_x, yy + 5, anchor, debug, link_mode,
-        ))
+        label_y = label_positions.get(("side_tributary", branch.way_id, child.way_id), yy + 5)
+        leader = _label_leader(
+            f"branch-label-leader-way-{child.way_id}", outer_x, yy,
+            label_x - sign * 4, label_y - 5, "branch-label-leader",
+        )
+        if leader:
+            output.append(leader)
+        output.append(_branch_label(child, label_x, label_y, anchor, debug, link_mode))
         output.append("</g>")
         if debug:
             _card_id, card = _branch_debug_card(child, width)
@@ -540,10 +546,20 @@ def _render_side_details(branch, branch_x, sign, y, width, debug, link_mode,
             card_id, card = _event_debug_card(event, width)
             label_parts.append(_debug_trigger(card_id))
             cards.append(card)
+        label_x = attachment_x + sign * 18
+        label_y = label_positions.get(
+            ("side_event", branch.way_id, object_type, osm_id), yy + 5,
+        )
+        leader = _label_leader(
+            f"event-label-leader-{slug}", attachment_x + sign * 10, yy,
+            label_x - sign * 4, label_y - 5, "event-label-leader",
+        )
+        if leader:
+            output.append(leader)
         output.append(
             f'<text id="event-label-{slug}" class="event-label side-event-label" '
-            f'x="{attachment_x - sign * 18:.2f}" y="{yy + 5:.2f}" '
-            f'text-anchor="{("start" if sign < 0 else "end")}">'
+            f'x="{label_x:.2f}" y="{label_y:.2f}" '
+            f'text-anchor="{("end" if sign < 0 else "start")}">'
             f'{"".join(label_parts)}</text>'
         )
         output.append("</g>")
@@ -1198,6 +1214,24 @@ def _build_render_plan(
             anchor_y = (anchor_y + y(branch.rejoin_km)) / 2
         label_candidates[sign].append((("branch", branch.way_id), anchor_y + 5))
 
+    for branch in visible_branches:
+        if branch.kind != "side_stream":
+            continue
+        sign = branch_signs[branch.way_id]
+        for child in branch.side_tributaries:
+            if _branch_is_visible(child, show_unnamed_tributaries, show_fish_passes):
+                label_candidates[sign].append((
+                    ("side_tributary", branch.way_id, child.way_id),
+                    y(child.junction_km) + 5,
+                ))
+        for event in branch.side_events:
+            if event.kind != "fish_pass" or show_fish_passes:
+                object_type, osm_id = _event_identity(event)
+                label_candidates[sign].append((
+                    ("side_event", branch.way_id, object_type, osm_id),
+                    y(event.km) + 5,
+                ))
+
     passage_placements = tuple(_passage_placements(model, y))
     flexible_labels = []
     for placement in passage_placements:
@@ -1716,7 +1750,7 @@ def render_svg(
         if branch.kind == "side_stream":
             detail_output, detail_cards = _render_side_details(
                 branch, branch_x, sign, y, width, debug, waterway_link_mode,
-                show_unnamed_tributaries, show_fish_passes,
+                show_unnamed_tributaries, show_fish_passes, label_positions,
             )
             out.extend(detail_output)
             debug_cards.extend(detail_cards)
