@@ -11,6 +11,7 @@ dependencies = [
     "requests>=2.31",
     "networkx>=3.2",
     "pyproj>=3.6",
+    "shapely>=2.0",
 ]
 
 [project.optional-dependencies]
@@ -21,7 +22,6 @@ riverfahrplan = "riverfahrplan.cli:main"
 riverfahrplan-manifest = "riverfahrplan.manifest:main"
 riverfahrplan-catalogue = "riverfahrplan.catalogue:main"
 riverfahrplan-regional-build = "riverfahrplan.regional:main"
-riverfahrplan-wikidata-import = "riverfahrplan.wikidata_import:main"
 
 [tool.setuptools.packages.find]
 where = ["src"]
