@@ -798,6 +798,27 @@
     if (sideTributaries) {
       addMetadataRow(elements.riverMetadata, "Zuflüsse zu Seitenarmen", sideTributaries);
     }
+    const areas = river.metadata && river.metadata.traversed_areas;
+    if (Array.isArray(areas)) {
+      [["administrative", "Durchflossene Verwaltungsgebiete"],
+        ["protected", "Durchflossene Schutzgebiete"]].forEach(([category, label]) => {
+        const selected = areas.filter((area) => area.category === category);
+        if (!selected.length) return;
+        const links = document.createDocumentFragment();
+        selected.forEach((area, index) => {
+          if (index) links.append(", ");
+          const name = area.name || `${area.object_type}/${area.osm_id}`;
+          links.append(externalLink(
+            `https://www.openstreetmap.org/${area.object_type}/${area.osm_id}`,
+            name
+          ));
+          if (area.wikidata_id) {
+            links.append(" (", wikidataLink(area.wikidata_id), ")");
+          }
+        });
+        addMetadataRow(elements.riverMetadata, label, links);
+      });
+    }
   }
 
   function externalLink(url, label) {
@@ -1226,6 +1247,23 @@
     });
     head.append(headingRow);
     const body = document.createElement("tbody");
+
+    const administrativeIds = new Set((facts?.administrativeEntities || []).map(
+      (entity) => entity.qid
+    ));
+    const confirmedAreas = (river.metadata?.traversed_areas || []).filter(
+      (area) => area.category === "administrative" &&
+        area.wikidata_id && administrativeIds.has(area.wikidata_id)
+    );
+    if (confirmedAreas.length) {
+      addFactRow(
+        body, "Verwaltungsgebiete",
+        document.createTextNode(confirmedAreas.map((area) => area.name || area.wikidata_id).join(", ")),
+        document.createTextNode("P131"),
+        factStatus("exact", "auch in Wikidata angegeben"),
+        "P131 ist keine vollständige Liste aller durchflossenen Verwaltungsgebiete. Fehlende Angaben werden nicht als Abweichung gewertet."
+      );
+    }
 
     const lengths = facts?.lengths || [];
     const lengthComparison = metadataApi.compareLength(river.main_length_km, lengths);

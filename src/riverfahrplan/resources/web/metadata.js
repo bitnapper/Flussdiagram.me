@@ -438,7 +438,8 @@
           "cubicMetres"
         ),
         images: stringClaims(entity, "P18").slice(0, 1),
-        waterbodyIds: stringClaims(entity, "P3866")
+        waterbodyIds: stringClaims(entity, "P3866"),
+        administrativeEntities: itemFacts(entity, "P131")
       }
     };
   }

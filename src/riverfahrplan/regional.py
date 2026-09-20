@@ -13,6 +13,7 @@ except ImportError:  # Windows has no resource module.
     resource = None
 
 from . import __version__
+from .areas import AreaIndex
 from .catalogue import (
     build_catalogue,
     filter_catalogue,
@@ -22,7 +23,7 @@ from .catalogue import (
 from .graph import is_flowing_waterway
 from .manifest import write_manifest
 from .osm import OsmDataset
-from .pbf import REGIONAL_FILTER_EXPRESSIONS, load_pbf_dataset
+from .pbf import BOUNDARY_FILTER_EXPRESSIONS, REGIONAL_FILTER_EXPRESSIONS, load_pbf_dataset
 from .pipeline import process
 from .qa import collect_structural_qa_findings
 from .resources import copy_resource_tree, default_web_dir
@@ -378,6 +379,7 @@ def build_regional_site(
     region_bbox=None,
     pbf_load_seconds=None,
     jobs=1,
+    boundary_dataset=None,
 ):
     if jobs < 1:
         raise ValueError("jobs muss mindestens 1 sein")
@@ -514,6 +516,18 @@ def build_regional_site(
     stage_times["rivers_seconds"] = round(time.perf_counter() - stage_started, 3)
     stage_started = time.perf_counter()
 
+    if boundary_dataset is not None:
+        area_index = AreaIndex(boundary_dataset)
+        for case_dir in successful_dirs:
+            river_path = case_dir / "river.json"
+            river = json.loads(river_path.read_text(encoding="utf-8"))
+            areas = area_index.intersect(river["main_path"], dataset.nodes)
+            river.setdefault("metadata", {})["traversed_areas"] = areas
+            river_path.write_text(json.dumps(river, ensure_ascii=False, indent=2),
+                                  encoding="utf-8")
+        stage_times["areas_seconds"] = round(time.perf_counter() - stage_started, 3)
+        stage_started = time.perf_counter()
+
     manifest_path, _ = write_manifest(
         successful_dirs, output_dir / "manifest.json"
     )
@@ -642,6 +656,7 @@ def main():
     try:
         pbf_started = time.perf_counter()
         dataset = OsmDataset()
+        boundary_dataset = OsmDataset()
         for position, path in enumerate(args.pbf_input, start=1):
             progress(f"[{position}/{len(args.pbf_input)}] PBF: {path}")
             dataset.merge_dataset(
@@ -650,6 +665,10 @@ def main():
                     args.osmium_command,
                     REGIONAL_FILTER_EXPRESSIONS,
                 )
+            )
+            boundary_dataset.merge_dataset(
+                load_pbf_dataset(path, args.osmium_command,
+                                 BOUNDARY_FILTER_EXPRESSIONS)
             )
             progress(
                 f"  Datensatz: {len(dataset.nodes)} Nodes, "
@@ -669,6 +688,7 @@ def main():
             region_bbox=args.region_bbox,
             pbf_load_seconds=time.perf_counter() - pbf_started,
             jobs=args.jobs,
+            boundary_dataset=boundary_dataset,
         )
         summary = report["summary"]
         print(

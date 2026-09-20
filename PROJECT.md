@@ -886,3 +886,10 @@ Ein neuer Chat kann mit etwa folgendem Auftrag beginnen:
 > Wir arbeiten am Repo `bitnapper/osm-river-fahrplan` weiter. Lies zuerst `PROJECT.md`. Das GitHub-Repo ist die technische Source of Truth. `SONDERFAELLE.md` ist Referenzmaterial, kein pauschaler Implementierungsauftrag. Lies vor Änderungen die betroffenen aktuellen Dateien und ändere nur das, was ich ausdrücklich beauftrage.
 
 Danach zuerst den aktuellen visuellen Oder-Stand beurteilen, insbesondere die Chevron-Darstellung auf Hauptlauf, Zu-/Abflüssen und linearem Mündungsgewässer.
+
+
+## Durchflossene Gebiete im regionalen PBF-Build
+
+Der regionale Build liest Verwaltungsgrenzen (`boundary=administrative`, außer `admin_level=2` und `4`) und Schutzgebiete (`boundary=protected_area` oder `national_park`) in einem zweiten `osmium tags-filter`-Lauf aus den PBF-Dateien. Er baut daraus Polygone und schneidet sie mit dem berechneten Hauptlauf. Nur Abschnitte mit positiver Länge im Inneren zählen; bloße Berührungen und Grenzverläufe zählen nicht. Relationen mit fehlenden Mitgliedern, offenen Außenringen, verschachtelten Relationen oder ungültigen Polygonen werden übersprungen. Damit können abgeschnittene PBF-Extrakte unvollständige Ergebnisse liefern. Die Treffer stehen in `river.json` unter `metadata.traversed_areas` und erscheinen unter Gewässerdaten.
+
+Für den regionalen Build ist Shapely erforderlich (`pip install -e .`). Eine leere Trefferliste bedeutet, dass in den geladenen PBF-Dateien keine passenden vollständigen Gebiete nachgewiesen wurden; sie belegt nicht, dass der Fluss außerhalb aller Verwaltungs- oder Schutzgebiete liegt. Wikidata-P131 wird nur auf positive Übereinstimmungen geprüft.
