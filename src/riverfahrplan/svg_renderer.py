@@ -256,6 +256,10 @@ def _event_debug_card(event, width, model=None):
             if event.side_distance_km is not None else
             [f"Flusskilometer: {event.km:.1f} km"])
     rows.append(_debug_object_link(object_type, osm_id))
+    if event.kind in {"ford", "weir"} and event.label and (
+        event.label.strip().casefold() == EVENT_TITLES[event.kind].casefold()
+    ):
+        rows.append(escape(f"QA: name={event.label} bezeichnet nur die Objektart; OSM-Benennung prüfen"))
     if event.match_method:
         rows.append(escape(f"Zuordnung: {event.match_method}"))
     if event.boundary_object_type and event.boundary_osm_id is not None:
@@ -538,14 +542,18 @@ def _render_side_details(branch, branch_x, sign, y, width, debug, link_mode,
             f'data-osm-{object_type}-id="{osm_id}">'
         )
         output.append(_event_symbol(event, attachment_x, yy))
-        label = EVENT_TITLES.get(event.kind, event.kind)
-        if event.label:
-            label += f": {event.label}"
-        label_parts = [escape(label)]
+        label = (event.label or "").strip() if event.kind in {"ford", "weir"} else (
+            EVENT_TITLES.get(event.kind, event.kind)
+            + (f": {event.label}" if event.label else "")
+        )
+        label_parts = [escape(label)] if label else []
         if debug:
             card_id, card = _event_debug_card(event, width)
             label_parts.append(_debug_trigger(card_id))
             cards.append(card)
+        if not label_parts:
+            output.append("</g>")
+            continue
         label_x = attachment_x + sign * 18
         label_y = label_positions.get(
             ("side_event", branch.way_id, object_type, osm_id), yy + 5,
@@ -1225,7 +1233,9 @@ def _build_render_plan(
                     y(child.junction_km) + 5,
                 ))
         for event in branch.side_events:
-            if event.kind != "fish_pass" or show_fish_passes:
+            if (event.kind != "fish_pass" or show_fish_passes) and (
+                event.kind not in {"ford", "weir"} or event.label or debug
+            ):
                 object_type, osm_id = _event_identity(event)
                 label_candidates[sign].append((
                     ("side_event", branch.way_id, object_type, osm_id),
