@@ -23,6 +23,7 @@
 
   const elements = {
     status: document.getElementById("app-status"),
+    osmMapLink: document.getElementById("osm-map-link"),
     overviewView: document.getElementById("overview-view"),
     overviewHint: document.getElementById("overview-hint"),
     exampleRivers: document.getElementById("example-rivers"),
@@ -98,6 +99,14 @@
   );
   L.tileLayer(config.tileUrl, config.tileOptions).addTo(map);
   L.control.scale({ imperial: false }).addTo(map);
+
+  function updateOsmMapLink() {
+    const centre = map.getCenter();
+    elements.osmMapLink.href = window.RIVERFAHRPLAN_OSM_MAP_LINK.mapUrl(
+      map.getZoom(), centre.lat, centre.lng,
+      state.mode === "river" ? state.selectedObject : null
+    );
+  }
 
   function setStatus(message) {
     elements.status.textContent = message;
@@ -1680,6 +1689,7 @@
 
   function showObjectMetadata(record, river, scroll = true) {
     state.selectedObject = record;
+    updateOsmMapLink();
     elements.objectMetadata.replaceChildren();
     const summary = document.createElement("p");
     summary.textContent = record.label || record.name || record.kind || "OSM-Objekt";
@@ -1761,6 +1771,7 @@
     state.selectedRiver = null;
     state.selectedGeometry = null;
     state.selectedObject = null;
+    updateOsmMapLink();
     document.body.classList.add("river-selected");
     elements.errorView.hidden = true;
     elements.overviewView.hidden = true;
@@ -1838,6 +1849,7 @@
     state.selectedRiver = null;
     state.selectedGeometry = null;
     state.selectedObject = null;
+    updateOsmMapLink();
     elements.riverView.hidden = true;
     elements.riverLoading.hidden = true;
     elements.overviewLoading.hidden = true;
@@ -1860,6 +1872,7 @@
     clearQaLayer();
     state.selectedGeometry = null;
     state.selectedObject = null;
+    updateOsmMapLink();
     document.body.classList.remove("river-selected");
     elements.overviewView.hidden = true;
     elements.riverView.hidden = true;
@@ -1904,7 +1917,12 @@
     }
   }
 
-  map.on("moveend zoomend", renderOverview);
+  map.on("moveend zoomend", () => {
+    updateOsmMapLink();
+    renderOverview();
+  });
+  elements.osmMapLink.addEventListener("click", updateOsmMapLink);
+  updateOsmMapLink();
   elements.overviewButton.addEventListener("click", () => showOverview(true));
   elements.debugButton.addEventListener("click", () =>
     setDebugMode(!state.debugMode)

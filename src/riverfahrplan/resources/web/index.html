@@ -7,11 +7,12 @@
   <link rel="canonical" href="https://flussdiagram.me/">
   <title>Flussdiagram.me – World Wide Waterways</title>
   <link rel="stylesheet" href="vendor/leaflet.css">
-  <link rel="stylesheet" href="app.css?v=111">
+  <link rel="stylesheet" href="app.css?v=112">
   <script src="config.js"></script>
   <script src="vendor/leaflet.js" defer></script>
   <script src="metadata.js" defer></script>
-  <script src="app.js?v=114" defer></script>
+  <script src="osm-map-link.js" defer></script>
+  <script src="app.js?v=115" defer></script>
 </head>
 <body>
   <header class="site-header">
@@ -38,6 +39,8 @@
   <main class="workspace">
     <section class="map-panel" aria-label="Karte">
       <div id="map"></div>
+      <a id="osm-map-link" class="osm-map-link" href="https://www.openstreetmap.org/"
+         target="_blank" rel="noopener noreferrer">In OSM ansehen ↗</a>
     </section>
 
     <aside class="side-panel" aria-live="polite">

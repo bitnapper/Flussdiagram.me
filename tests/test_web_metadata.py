@@ -10,6 +10,7 @@ from riverfahrplan.resources import default_web_dir
 
 METADATA_JS = default_web_dir() / "metadata.js"
 APP_JS = default_web_dir() / "app.js"
+OSM_MAP_LINK_JS = default_web_dir() / "osm-map-link.js"
 CONFIG_JS = default_web_dir() / "config.js"
 PRIVACY_HTML = default_web_dir() / "datenschutz.html"
 NODE = shutil.which("node")
@@ -23,6 +24,32 @@ def _run_node(source):
         text=True,
     )
     return json.loads(completed.stdout)
+
+
+@pytest.mark.skipif(NODE is None, reason="Node.js is not available")
+def test_osm_map_link_tracks_view_and_selected_object():
+    module = json.dumps(str(OSM_MAP_LINK_JS))
+    result = _run_node(
+        f"""
+        const links = require({module});
+        const view = [13.75, 51.6812345, 10.1212345];
+        console.log(JSON.stringify({{
+          overview: links.mapUrl(...view, null),
+          event: links.mapUrl(...view, {{ object_type: "node", osm_id: 123 }}),
+          wayEvent: links.mapUrl(...view, {{ object_type: "way", osm_id: 456 }}),
+          relation: links.mapUrl(...view, {{ relation_id: 789 }}),
+          invalid: links.mapUrl(...view, {{ object_type: "node", osm_id: "bad" }})
+        }}));
+        """
+    )
+    view = "#map=14/51.68123/10.12123"
+    assert result == {
+        "overview": "https://www.openstreetmap.org/" + view,
+        "event": "https://www.openstreetmap.org/node/123" + view,
+        "wayEvent": "https://www.openstreetmap.org/way/456" + view,
+        "relation": "https://www.openstreetmap.org/relation/789" + view,
+        "invalid": "https://www.openstreetmap.org/" + view,
+    }
 
 
 @pytest.mark.skipif(NODE is None, reason="Node.js is not available")
