@@ -2,6 +2,10 @@
 
 import math
 
+from shapely.geometry import LineString, Point, Polygon
+
+from .areas import _relation_polygon
+
 from .model import RiverEvent, RiverPassage
 
 
@@ -186,6 +190,51 @@ def _passage_from_hits(
     )
 
 
+def _passage_from_polygon(dataset, path, distances, object_type, osm_id, tags,
+                          polygon):
+    """Detect a water area crossed between river vertices without shared nodes."""
+    if polygon is None or polygon.is_empty or not polygon.is_valid:
+        return None
+    segments = []
+    for downstream_id, upstream_id in zip(path, path[1:]):
+        if downstream_id not in dataset.nodes or upstream_id not in dataset.nodes:
+            continue
+        downstream = dataset.nodes[downstream_id]
+        upstream = dataset.nodes[upstream_id]
+        line = LineString([(downstream.lon, downstream.lat),
+                           (upstream.lon, upstream.lat)])
+        if not line.length:
+            continue
+        interior = line.intersection(polygon).difference(polygon.boundary)
+        pieces = ([interior] if interior.geom_type == "LineString" else
+                  list(interior.geoms) if hasattr(interior, "geoms") else [])
+        for piece in pieces:
+            if piece.geom_type != "LineString" or piece.length <= 0:
+                continue
+            fractions = [line.project(Point(endpoint)) / line.length
+                         for endpoint in (piece.coords[0], piece.coords[-1])]
+            start_km, end_km = sorted(
+                (distances[downstream_id] + fraction *
+                 (distances[upstream_id] - distances[downstream_id])) / 1000
+                for fraction in fractions
+            )
+            segments.append((start_km, end_km, downstream_id, upstream_id))
+    if not segments:
+        return None
+    start = min(segments, key=lambda item: item[0])
+    end = max(segments, key=lambda item: item[1])
+    return RiverPassage(
+        object_type=object_type, osm_id=osm_id,
+        kind=tags.get("water") or "water", label=tags.get("name"),
+        downstream_node_id=start[2], upstream_node_id=end[3],
+        downstream_km=start[0], upstream_km=end[1],
+        match_method="polygon_intersection",
+        matched_node_ids=[node_id for node_id in path
+                          if node_id in dataset.nodes and polygon.covers(Point(
+                              dataset.nodes[node_id].lon, dataset.nodes[node_id].lat))],
+    )
+
+
 def _point_in_closed_way(dataset, node_id, way):
     if (
         len(way.node_ids) < 4
@@ -290,6 +339,11 @@ def find_passages(dataset, path, distances, source_waterbody):
                 "contained_main_nodes" if used_containment else "shared_main_nodes"
             ),
         )
+        if passage is None:
+            passage = _passage_from_polygon(
+                dataset, path, distances, "relation", relation.osm_id,
+                relation.tags, _relation_polygon(dataset, relation),
+            )
         relation_member_way_ids.update(member_way_ids)
         if passage is not None and ("relation", relation.osm_id) != source_identity:
             passages.append(passage)
@@ -322,6 +376,15 @@ def find_passages(dataset, path, distances, source_waterbody):
                 "contained_main_nodes" if used_containment else "shared_main_nodes"
             ),
         )
+        if passage is None and is_area:
+            if all(node_id in dataset.nodes for node_id in way.node_ids):
+                polygon = Polygon([
+                    (dataset.nodes[node_id].lon, dataset.nodes[node_id].lat)
+                    for node_id in way.node_ids
+                ])
+                passage = _passage_from_polygon(
+                    dataset, path, distances, "way", way.osm_id, tags, polygon,
+                )
         if passage is not None and ("way", way.osm_id) != source_identity:
             passages.append(passage)
 
@@ -373,4 +436,3 @@ def snap_dams_to_passage_boundaries(events, passages):
         event.match_method = "passage_downstream_boundary"
         event.boundary_object_type = passage.object_type
         event.boundary_osm_id = passage.osm_id
-
