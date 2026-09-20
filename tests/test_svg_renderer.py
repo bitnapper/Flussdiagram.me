@@ -251,6 +251,48 @@ def test_branch_labels_stay_outside_their_arms_and_do_not_overlap(tmp_path):
     assert root.find(".//*[@id='branch-way-201']").get("data-osm-way-id") == "201"
 
 
+def test_side_arm_events_and_tributaries_are_labeled_outward_with_spacing(tmp_path):
+    model = RiverModel(
+        wikidata_id="QSIDE", name="Seitenarm-Test",
+        mouth_node_id=1, source_node_id=2, main_length_km=10,
+        main_path=[1, 2],
+        events=[RiverEvent(1, 0, "mouth", ""), RiverEvent(2, 10, "source", "")],
+        branches=[
+            RiverBranch(
+                way_id=20, kind="side_stream", label="Rechter Arm",
+                junction_node_id=3, junction_km=4, rejoin_node_id=4,
+                rejoin_km=6, side="right",
+                side_events=[RiverEvent(50, 5, "weir", ""),
+                             RiverEvent(51, 5, "ford", "")],
+                side_tributaries=[RiverBranch(
+                    way_id=30, kind="tributary", label="Seitenzufluss",
+                    junction_node_id=5, junction_km=5,
+                )],
+            ),
+            RiverBranch(
+                way_id=21, kind="side_stream", label="Linker Arm",
+                junction_node_id=6, junction_km=7, rejoin_node_id=7,
+                rejoin_km=8, side="left",
+                side_events=[RiverEvent(52, 7.5, "weir", "")],
+            ),
+        ],
+    )
+    output = tmp_path / "side-labels.svg"
+    render_svg(model, output)
+    root = ET.parse(output).getroot()
+    right_ids = ["branch-label-way-20", "branch-label-way-30",
+                 "event-label-node-50", "event-label-node-51"]
+    right = [root.find(f".//*[@id='{label_id}']") for label_id in right_ids]
+    assert all(label is not None for label in right)
+    assert all(label.get("text-anchor") == "start" for label in right)
+    assert all(float(label.get("x")) > 475 for label in right)
+    positions = sorted(float(label.get("y")) for label in right)
+    assert all(b - a >= 18 for a, b in zip(positions, positions[1:]))
+    left = root.find(".//*[@id='event-label-node-52']")
+    assert left.get("text-anchor") == "end" and float(left.get("x")) < 325
+    assert root.find(".//*[@id='event-label-leader-node-51']") is not None
+
+
 def test_waterway_links_support_direct_host_and_none_modes(tmp_path):
     model = RiverModel(
         wikidata_id="QMAIN",
