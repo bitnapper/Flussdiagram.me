@@ -48,7 +48,8 @@ MIN_UNDERGROUND_KM = 0.15
 
 
 def _is_underground(tags):
-    return tags.get("tunnel") in {"yes", "culvert", "flooded"} or tags.get("covered") == "yes" or tags.get("location") == "underground"
+    tunnel = tags.get("tunnel", "").strip().lower()
+    return (bool(tunnel) and tunnel not in {"no", "false", "0"}) or tags.get("covered") == "yes" or tags.get("location") == "underground"
 
 
 def _main_underground_sections(dataset, result, path, distances):
