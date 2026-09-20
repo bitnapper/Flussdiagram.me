@@ -58,6 +58,7 @@ class RiverBranch:
     side_tributaries: list["RiverBranch"] = field(default_factory=list)
     side_events: list[RiverEvent] = field(default_factory=list)
     side_paths: list[dict] = field(default_factory=list)
+    underground_sections: list[list[float]] = field(default_factory=list)
 
 
 @dataclass
