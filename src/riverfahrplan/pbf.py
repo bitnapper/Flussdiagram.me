@@ -26,6 +26,12 @@ REGIONAL_FILTER_EXPRESSIONS = (
     "w/barrier=weir,dam",
 )
 
+# Extract boundaries separately: their member geometries must not be copied
+# into each river's network subset.
+BOUNDARY_FILTER_EXPRESSIONS = (
+    "wr/boundary=administrative,national_park,protected_area",
+)
+
 
 def osmium_filter_command(
     path,
