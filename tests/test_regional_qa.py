@@ -155,6 +155,14 @@ def test_regional_build_writes_partial_static_site_and_report(tmp_path):
     assert (output_dir / "manifest.json").is_file()
     assert (output_dir / "catalogue.geojson").is_file()
     assert (output_dir / "build-report.json").is_file()
+    metrics = json.loads((output_dir / "build-metrics.json").read_text())
+    assert metrics["pbf_load_seconds"] is None
+    assert set(metrics) >= {"catalogue_seconds", "structural_qa_seconds",
+                             "index_seconds", "rivers_seconds",
+                             "finalization_seconds", "total_build_seconds",
+                             "parent_peak_rss_mib"}
+    assert [item["wikidata_id"] for item in metrics["rivers"]] == ["QMISSING", "QTEST"]
+    assert all(item["seconds"] >= 0 for item in metrics["rivers"])
     assert (output_dir / "index.html").is_file()
     assert (output_dir / "vendor" / "leaflet.js").is_file()
     case_dir = output_dir / "rivers" / "QTEST"
