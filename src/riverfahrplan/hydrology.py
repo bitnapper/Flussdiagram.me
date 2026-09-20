@@ -81,6 +81,44 @@ def _long_underground_way(dataset, way):
     return length / 1000 >= MIN_UNDERGROUND_KM
 
 
+def _side_underground_sections(dataset, result, branch):
+    """Return long mapped underground runs on a multiway side path.
+
+    Positions are projected onto the parallel side spine. The physical
+    threshold is evaluated on the original OSM geometry before projection.
+    """
+    nodes = branch.path_node_ids
+    if len(nodes) < 2 or not branch.path_length_km:
+        return [], False
+    ports = {item["role"]: item["km"] for item in branch.connections
+             if item["node_id"] in (nodes[0], nodes[-1])}
+    if "outlet" not in ports or "inlet" not in ports:
+        return [], False
+    total_m = branch.path_length_km * 1000
+    walked = 0.0
+    start = None
+    runs = []
+    for a, b in zip(nodes, nodes[1:]):
+        edge = result.graph[a][b]
+        underground = any(
+            way_id in branch.way_ids and _is_underground(dataset.ways[way_id].tags)
+            for way_id in edge["way_ids"]
+        )
+        if underground and start is None:
+            start = walked
+        if not underground and start is not None:
+            if walked - start >= MIN_UNDERGROUND_KM * 1000:
+                runs.append((start, walked))
+            start = None
+        walked += edge["length_m"]
+    if start is not None and walked - start >= MIN_UNDERGROUND_KM * 1000:
+        runs.append((start, walked))
+    full = len(runs) == 1 and runs[0][0] == 0 and abs(runs[0][1] - total_m) < 1
+    def project(distance_m):
+        return ports["outlet"] + (ports["inlet"] - ports["outlet"]) * distance_m / total_m
+    return [[project(a), project(b)] for a, b in runs], full
+
+
 def classify_branch(node_ids, main_nodes, main_index):
     """Classify a connected waterway using the OSM way direction deliberately.
 
@@ -431,6 +469,10 @@ def build_river_model(dataset, result, wikidata_id):
     branches, side_stream_way_ids, unresolved_side_stream_components = (
         find_side_networks(dataset, result, path, distances, name)
     )
+    for branch in branches:
+        branch.underground_sections, branch.underground = (
+            _side_underground_sections(dataset, result, branch)
+        )
     suppressed_mouth_way_ids = []
     for way in dataset.ways.values():
         if (
