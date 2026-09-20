@@ -22,7 +22,11 @@ erzeugt den Catalogue offline über `osmium-tool`.
 `riverfahrplan-regional-build` verarbeitet
 mehrere PBFs in einem Lauf, rendert QID-Gewässer fehlertolerant aus kleinen
 indizierten Teildatensätzen und erzeugt Manifest, Catalogue, Build-Report und
-den vollständig statischen Webordner. `--region-bbox` kann den Standard-Batch
+den vollständig statischen Webordner. `build-metrics.json` misst separat
+PBF-Import, Katalog, Structural QA, Index, einzelne Flüsse und Finalisierung
+und enthält den maximalen residenten Speicher des Hauptprozesses in MiB.
+Bei direktem Aufruf mit geladenem Datensatz ist die PBF-Zeit `null`.
+`--region-bbox` kann den Standard-Batch
 und Catalogue anhand echter Linienüberschneidungen auf ein Veröffentlichungs-
 gebiet begrenzen, ohne ausgewählte Flussgeometrien abzuschneiden.
 Build-Report-Schema 2 enthält außerdem eine einmalige Structural QA über die
