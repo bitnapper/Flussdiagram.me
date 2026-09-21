@@ -106,6 +106,8 @@ def _path_length_m(graph, node_ids):
 
 def _directed_side_paths(graph, main_nodes):
     """Return downstream paths from main-river outlets to later main inlets."""
+    alternative_limit = 16
+    diagnostics = []
     interior_nodes = set(graph).difference(main_nodes)
     interior = graph.subgraph(interior_nodes)
     outlets = []
@@ -176,9 +178,24 @@ def _directed_side_paths(graph, main_nodes):
             if end in interior:
                 reachable.update(nx.descendants(reverse, end) | {end})
         inner = interior.subgraph(relevant & reachable)
-        if len(inner) > 80 or not nx.is_directed_acyclic_graph(inner):
+        diagnostic = {
+            "outlet_node_id": outlet,
+            "inlet_node_id": inlet,
+            "node_count": len(inner),
+            "node_ids": sorted({outlet, inlet, *inner.nodes}),
+            "way_ids": sorted(set().union(*(
+                graph[a][b]["way_ids"]
+                for a, b in graph.subgraph({outlet, inlet, *inner.nodes}).edges
+            ))),
+        }
+        if len(inner) > 80:
+            diagnostics.append({**diagnostic, "reason": "too_large", "limit": 80})
+            continue
+        if not nx.is_directed_acyclic_graph(inner):
+            diagnostics.append({**diagnostic, "reason": "cycle"})
             continue
         alternatives = []
+        truncated = False
         for start in starts:
             for end in ends:
                 if start not in inner or end not in inner:
@@ -187,18 +204,25 @@ def _directed_side_paths(graph, main_nodes):
                     nodes = [outlet, *middle, inlet]
                     if nodes == primary["nodes"] or nodes in (item["nodes"] for item in alternatives):
                         continue
+                    if len(alternatives) >= alternative_limit:
+                        truncated = True
+                        break
                     alternatives.append({
                         "nodes": nodes, "outlet": outlet, "inlet": inlet,
                         "length_m": _path_length_m(graph, nodes),
                     })
-                    if len(alternatives) >= 16:
-                        break
-                if len(alternatives) >= 16:
+                if truncated:
                     break
-            if len(alternatives) >= 16:
+            if truncated:
                 break
         primary["alternatives"] = alternatives
-    return list(shortest_by_ports.values())
+        if truncated:
+            diagnostics.append({
+                **diagnostic,
+                "reason": "path_limit",
+                "limit": alternative_limit,
+            })
+    return list(shortest_by_ports.values()), diagnostics
 
 
 def _group_overlapping_paths(candidates):
@@ -237,7 +261,7 @@ def find_side_networks(dataset, result, path, distances, river_name):
     main_index = {node: index for index, node in enumerate(path)}
     branches = []
     consumed_way_ids = set()
-    candidates = _directed_side_paths(graph, main_nodes)
+    candidates, unresolved_components = _directed_side_paths(graph, main_nodes)
 
     for group in _group_overlapping_paths(candidates):
         paths = group["paths"]
@@ -403,4 +427,4 @@ def find_side_networks(dataset, result, path, distances, river_name):
             )
         )
 
-    return branches, consumed_way_ids, []
+    return branches, consumed_way_ids, unresolved_components

@@ -2,6 +2,7 @@ import json
 from pathlib import Path
 from xml.etree import ElementTree
 
+import networkx as nx
 import pytest
 
 from riverfahrplan.graph import build_graph, determine_main_way_ids
@@ -21,7 +22,10 @@ from riverfahrplan.pipeline import (
     side_stream_relation_ids,
 )
 from riverfahrplan.qa import collect_osm_qa_findings
-from riverfahrplan.side_networks import directed_side_stream_connections
+from riverfahrplan.side_networks import (
+    _directed_side_paths,
+    directed_side_stream_connections,
+)
 from riverfahrplan.svg_renderer import render_svg
 
 FIXTURE = Path(__file__).parent / "fixtures" / "simple_river.json"
@@ -1089,6 +1093,7 @@ def test_side_network_keeps_directed_inner_fork_and_its_features(tmp_path):
     ]})
     model = build_river_model(dataset, build_graph(dataset, "QTEST"), "QTEST")
     assert model.main_length_km == pytest.approx(baseline.main_length_km)
+    assert not model.metadata["unresolved_side_stream_components"]
     assert len(model.branches) == 1
     branch = model.branches[0]
     assert set(branch.way_ids) == {201, 202, 203, 210, 211}
@@ -1128,6 +1133,52 @@ def test_side_network_keeps_directed_inner_fork_and_its_features(tmp_path):
     route_feature = next(feature for feature in river_geojson(restored, dataset)["features"]
                          if feature["id"] == "diagram-side-route-201-0")
     assert route_feature["properties"]["osm_way_ids"] == [210, 211]
+
+
+def _side_path_test_graph(routes):
+    graph = nx.DiGraph()
+    for way_id, nodes in enumerate(routes, start=1000):
+        for first, second in zip(nodes, nodes[1:]):
+            graph.add_edge(first, second, length_m=1, way_ids={way_id})
+    return graph
+
+
+@pytest.mark.parametrize(
+    ("routes", "reason"),
+    [
+        ([[1, 3, 4, 2], [4, 3]], "cycle"),
+        ([[1, *range(3, 84), 2]], "too_large"),
+        ([[1, node, 2] for node in range(3, 21)], "path_limit"),
+    ],
+)
+def test_side_network_reports_bounded_alternative_search(routes, reason):
+    _paths, diagnostics = _directed_side_paths(
+        _side_path_test_graph(routes),
+        {1, 2},
+    )
+
+    assert [item["reason"] for item in diagnostics] == [reason]
+    assert diagnostics[0]["way_ids"]
+
+
+def test_side_network_diagnostics_become_qa_findings():
+    dataset = load_dataset_file(MULTIWAY_FIXTURE)
+    result = build_graph(dataset, "QTEST")
+    model = build_river_model(dataset, result, "QTEST")
+    model.metadata["unresolved_side_stream_components"] = [{
+        "reason": "path_limit",
+        "outlet_node_id": 4,
+        "inlet_node_id": 2,
+        "node_count": 18,
+        "node_ids": [2, 4, 10, 11],
+        "way_ids": [201, 202, 203],
+        "limit": 16,
+    }]
+
+    findings = collect_osm_qa_findings(dataset, result, model)
+    finding = next(item for item in findings if item.code == "side_network_path_limit")
+    assert "mehr als 16 alternative Pfade" in finding.message
+    assert finding.details["way_ids"] == [201, 202, 203]
 
 
 def test_side_stream_tributary_and_events_are_not_main_stem_events(tmp_path):

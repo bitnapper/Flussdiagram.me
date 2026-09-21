@@ -504,6 +504,42 @@ def collect_osm_qa_findings(dataset, result, model):
             )
         )
 
+    side_network_messages = {
+        "cycle": (
+            "Das innere Seitennetz zwischen den Nodes {outlet_node_id} und "
+            "{inlet_node_id} enthält einen gerichteten Zyklus; zusätzliche "
+            "Pfade werden nicht dargestellt"
+        ),
+        "too_large": (
+            "Das innere Seitennetz zwischen den Nodes {outlet_node_id} und "
+            "{inlet_node_id} umfasst {node_count} Knoten und überschreitet "
+            "das Prüflimit von {limit}; zusätzliche Pfade werden nicht dargestellt"
+        ),
+        "path_limit": (
+            "Das innere Seitennetz zwischen den Nodes {outlet_node_id} und "
+            "{inlet_node_id} besitzt mehr als {limit} alternative Pfade; "
+            "weitere Pfade werden nicht dargestellt"
+        ),
+    }
+    for diagnostic in model.metadata.get("unresolved_side_stream_components", []):
+        reason = diagnostic.get("reason")
+        message = side_network_messages.get(reason)
+        if message is None:
+            continue
+        details = {
+            key: diagnostic[key]
+            for key in ("node_ids", "way_ids", "node_count", "limit")
+            if key in diagnostic
+        }
+        findings.append(
+            QaFinding(
+                f"side_network_{reason}",
+                message.format(**diagnostic),
+                wikidata_id=model.wikidata_id,
+                details=details,
+            )
+        )
+
     main_index = {node_id: index for index, node_id in enumerate(model.main_path)}
     for way_id in sorted(result.main_way_ids):
         way = dataset.ways.get(way_id)
