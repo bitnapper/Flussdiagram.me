@@ -23,6 +23,7 @@
   --line: #cfdee3;
   --river: #0d6f9f;
   --river-bright: #20a6d6;
+  --river-chevron: #20a6d6;
   --river-pale: #d8f0f7;
   --focus: #e16b36;
   --qa-warning: #9a4b18;
@@ -472,7 +473,7 @@ h2 {
 }
 
 .diagram svg .flow-chevron-band {
-  stroke: var(--river-bright);
+  stroke: var(--river-chevron);
 }
 
 .diagram svg .label-leader {
@@ -982,6 +983,7 @@ h2 {
     --line: #38525d;
     --river: #65c8ee;
     --river-bright: #83d8f4;
+    --river-chevron: #173f50;
     --river-pale: #173f50;
     --focus: #ff9a68;
     --qa-warning: #ffad72;
