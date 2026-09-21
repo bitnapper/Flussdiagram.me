@@ -1067,6 +1067,7 @@ def test_multiway_relation_is_one_side_stream():
 
 def test_side_network_keeps_directed_inner_fork_and_its_features(tmp_path):
     dataset = load_dataset_file(MULTIWAY_FIXTURE)
+    baseline = build_river_model(dataset, build_graph(dataset, "QTEST"), "QTEST")
     dataset.merge_json({"elements": [
         {"type": "node", "id": 12, "lon": 9.985, "lat": 50.002,
          "tags": {"waterway": "weir", "name": "Wehr am zweiten Lauf"}},
@@ -1086,6 +1087,7 @@ def test_side_network_keeps_directed_inner_fork_and_its_features(tmp_path):
                      for way_id in (201, 202, 203, 210, 211)]},
     ]})
     model = build_river_model(dataset, build_graph(dataset, "QTEST"), "QTEST")
+    assert model.main_length_km == pytest.approx(baseline.main_length_km)
     assert len(model.branches) == 1
     branch = model.branches[0]
     assert set(branch.way_ids) == {201, 202, 203, 210, 211}
@@ -1114,6 +1116,11 @@ def test_side_network_keeps_directed_inner_fork_and_its_features(tmp_path):
     assert 'data-osm-way-id="210"' in svg
     assert 'id="event-node-12"' in svg
     assert 'id="branch-way-212"' in svg
+    child_path = next(element for element in root.iter()
+                      if element.get("id") == "branch-path-way-212")
+    child_coordinates = [float(value) for value in child_path.get("d").split()
+                         if value not in {"M", "L"}]
+    assert abs(child_coordinates[0] - child_coordinates[2]) == 32
     diagram = next(feature for feature in river_geojson(restored, dataset)["features"]
                    if feature["id"] == "diagram-branch-way-201")
     assert {210, 211} <= set(diagram["properties"]["osm_way_ids"])
