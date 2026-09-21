@@ -631,15 +631,18 @@ def _spread_label_positions(items, minimum_gap, low, high):
     }
 
 
-def _choose_label_side(label_candidates, desired_y, preferred_side):
+def _choose_label_side(label_candidates, desired_y, preferred_side,
+                       allowed_sides=(-1, 1)):
     """Choose the less crowded side near a point label's desired position."""
     scores = {}
-    for side in (-1, 1):
+    for side in allowed_sides:
         nearby_pressure = sum(
             max(0, 54 - abs(desired_y - candidate_y))
             for _key, candidate_y in label_candidates[side]
         )
         scores[side] = (nearby_pressure, len(label_candidates[side]))
+    if len(scores) == 1:
+        return next(iter(scores))
     if scores[-1] == scores[1]:
         return preferred_side
     return min(scores, key=scores.get)
@@ -755,6 +758,28 @@ def _passage_placements(model, y):
     return placements
 
 
+def _passage_blocked_sides(placement, branches, branch_signs):
+    """Return sides occupied by branch geometry across a passage."""
+    passage = placement["passage"]
+    blocked = set()
+    for branch in branches:
+        branch_kms = [branch.junction_km]
+        if branch.rejoin_km is not None:
+            branch_kms.append(branch.rejoin_km)
+        branch_kms.extend(
+            connection["km"]
+            for connection in branch.connections
+            if connection.get("km") is not None
+        )
+        branch_low, branch_high = min(branch_kms), max(branch_kms)
+        if (
+            branch_low <= passage.upstream_km
+            and branch_high >= passage.downstream_km
+        ):
+            blocked.add(branch_signs[branch.way_id])
+    return blocked
+
+
 def _render_passages(placements, label_sides, label_positions, x, debug, width):
     out = []
     cards = []
@@ -774,7 +799,8 @@ def _render_passages(placements, label_sides, label_positions, x, debug, width):
             label_parts.append(_debug_trigger(card_id))
             _card_id, card = _passage_debug_card(passage, width)
             cards.append(card)
-        label_x = x + sign * (passage_width / 2 + 12)
+        label_offset = placement.get("label_offset", passage_width / 2 + 12)
+        label_x = x + sign * label_offset
         label_y = label_positions.get(
             ("passage", key),
             placement["desired_label_y"],
@@ -1267,15 +1293,29 @@ def _build_render_plan(
                 ))
 
     passage_placements = tuple(_passage_placements(model, y))
+    passage_placements_by_key = {
+        placement["key"]: placement
+        for placement in passage_placements
+    }
     flexible_labels = []
     for placement in passage_placements:
         preferred_side = 1 if placement["depth"] % 2 == 0 else -1
+        blocked_sides = _passage_blocked_sides(
+            placement,
+            visible_branches,
+            branch_signs,
+        )
+        placement["blocked_sides"] = blocked_sides
+        allowed_sides = tuple(
+            side for side in (-1, 1) if side not in blocked_sides
+        ) or (-1, 1)
         flexible_labels.append(
             (
                 placement["desired_label_y"],
                 "passage",
                 placement["key"],
                 preferred_side,
+                allowed_sides,
             )
         )
 
@@ -1286,17 +1326,35 @@ def _build_render_plan(
             continue
         desired_y = y(event.km) + 5
         event_key = _event_identity(event)
-        flexible_labels.append((desired_y, "event", event_key, preferred_event_side))
+        flexible_labels.append((
+            desired_y,
+            "event",
+            event_key,
+            preferred_event_side,
+            (-1, 1),
+        ))
         preferred_event_side *= -1
 
     flexible_label_sides = {}
-    for desired_y, label_kind, object_key, preferred_side in sorted(
+    for desired_y, label_kind, object_key, preferred_side, allowed_sides in sorted(
         flexible_labels,
         key=lambda item: (item[0], item[1], str(item[2])),
     ):
-        sign = _choose_label_side(label_candidates, desired_y, preferred_side)
+        sign = _choose_label_side(
+            label_candidates,
+            desired_y,
+            preferred_side,
+            allowed_sides,
+        )
         flexible_label_sides[(label_kind, object_key)] = sign
         label_candidates[sign].append(((label_kind, object_key), desired_y))
+        if label_kind == "passage":
+            placement = passage_placements_by_key[object_key]
+            if sign in placement["blocked_sides"]:
+                placement["label_offset"] = max(
+                    placement["width"] / 2 + 12,
+                    layout.branch_length + 12,
+                )
         if label_kind == "event":
             event_label_sides[object_key] = sign
 
@@ -1512,21 +1570,7 @@ def render_svg(
             f'<text id="river-title" class="title" x="{x}" y="48" '
             f'text-anchor="middle">{escape(model.name)}</text>'
         )
-    out.append('<g id="passage-layer" class="svg-layer passage-layer">')
-    passage_output, passage_cards = _render_passages(
-        passage_placements,
-        flexible_label_sides,
-        label_positions,
-        x,
-        debug,
-        width,
-    )
-    out.extend(passage_output)
-    debug_cards.extend(passage_cards)
-    out.extend([
-        '</g>',
-        '<g id="branch-layer" class="svg-layer branch-layer">',
-    ])
+    out.append('<g id="branch-layer" class="svg-layer branch-layer">')
     if css is not None:
         out.insert(2, f"<style>\n{css}\n</style>")
 
@@ -1793,6 +1837,20 @@ def render_svg(
             debug_cards.append(card)
         out.append("</g>")
 
+    out.extend([
+        "</g>",
+        '<g id="passage-layer" class="svg-layer passage-layer">',
+    ])
+    passage_output, passage_cards = _render_passages(
+        passage_placements,
+        flexible_label_sides,
+        label_positions,
+        x,
+        debug,
+        width,
+    )
+    out.extend(passage_output)
+    debug_cards.extend(passage_cards)
     out.append("</g>")
     out.extend(_render_main_stem_layer(model, plan))
     event_output, event_cards = _render_event_layer(model, plan, debug)
