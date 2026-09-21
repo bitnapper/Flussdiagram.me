@@ -574,7 +574,7 @@ def test_process_outputs(tmp_path):
     }
     assert metadata[("way", 100)]["roles"] == ["main"]
     assert metadata[("way", 200)]["roles"] == ["branch"]
-    assert metadata[("node", 2)]["roles"] == ["event"]
+    assert metadata[("node", 2)]["roles"] == ["branch_junction", "event"]
     assert metadata[("way", 300)]["roles"] == ["mouth_receiver"]
 
     svg = svg_output.read_text()
