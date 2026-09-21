@@ -444,12 +444,20 @@ def _branch_label(branch, x, yy, anchor, debug, link_mode):
     return _waterway_link(text, branch.wikidata_id, link_mode)
 
 
+def _side_route_offset(index, start_y, end_y):
+    """Return a compact lane offset for an inner side-network route."""
+    visible_span = abs(end_y - start_y)
+    base_offset = min(32, max(16, visible_span * 0.35))
+    return base_offset + index * 12
+
+
 def _render_side_details(branch, branch_x, sign, y, width, debug, link_mode,
                          show_unnamed_tributaries, show_fish_passes,
                          label_positions):
     """Draw features attached to the side spine, not to the main stem."""
     output = []
     cards = []
+    route_offsets = {}
     if branch.side_paths and branch.connections:
         ports = {item["role"]: item["km"] for item in branch.connections
                  if item["node_id"] in (branch.path_node_ids[0],
@@ -462,8 +470,10 @@ def _render_side_details(branch, branch_x, sign, y, width, debug, link_mode,
                 end_km = ports["outlet"] + (
                     ports["inlet"] - ports["outlet"]
                 ) * route["end_distance_km"] / branch.path_length_km
-                outer_x = branch_x + sign * (32 + index * 18)
                 start_y, end_y = y(start_km), y(end_km)
+                route_offset = _side_route_offset(index, start_y, end_y)
+                route_offsets[index] = route_offset
+                outer_x = branch_x + sign * route_offset
                 route_id = f'{branch.way_id}-{index}'
                 way_ids = ",".join(str(way_id) for way_id in route["way_ids"])
                 output.append(
@@ -488,9 +498,17 @@ def _render_side_details(branch, branch_x, sign, y, width, debug, link_mode,
         if not _branch_is_visible(child, show_unnamed_tributaries, show_fish_passes):
             continue
         yy = y(child.junction_km)
-        attachment_x = (branch_x + sign * (32 + child.side_route_index * 18)
-                        if child.side_route_index is not None else branch_x)
-        outer_x = attachment_x + sign * 58
+        if child.side_route_index is None:
+            attachment_x = branch_x
+            tributary_length = 58
+        else:
+            route_offset = route_offsets.get(
+                child.side_route_index,
+                32 + child.side_route_index * 18,
+            )
+            attachment_x = branch_x + sign * route_offset
+            tributary_length = 32
+        outer_x = attachment_x + sign * tributary_length
         label_x = outer_x + sign * 10
         anchor = "end" if sign < 0 else "start"
         output.append(
@@ -532,8 +550,14 @@ def _render_side_details(branch, branch_x, sign, y, width, debug, link_mode,
         if event.kind == "fish_pass" and not show_fish_passes:
             continue
         yy = y(event.km)
-        attachment_x = (branch_x + sign * (32 + event.side_route_index * 18)
-                        if event.side_route_index is not None else branch_x)
+        if event.side_route_index is None:
+            attachment_x = branch_x
+        else:
+            route_offset = route_offsets.get(
+                event.side_route_index,
+                32 + event.side_route_index * 18,
+            )
+            attachment_x = branch_x + sign * route_offset
         object_type, osm_id = _event_identity(event)
         slug = _event_slug(event)
         output.append(
