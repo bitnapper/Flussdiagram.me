@@ -19,6 +19,7 @@ from riverfahrplan.svg_renderer import (
     _branch_is_visible,
     _choose_label_side,
     _horizontal_flow_indicator,
+    _side_route_offset,
     _spread_label_positions,
     render_svg,
 )
@@ -126,6 +127,12 @@ def test_horizontal_chevron_geometry_matches_flow_direction():
     assert 'skewX(-35)' in left
     assert 'flow-chevron-band-bottom' in left
     assert 'skewX(35)' in left
+
+
+def test_short_inner_side_routes_use_compact_separate_lanes():
+    assert _side_route_offset(0, 100, 110) == 16
+    assert _side_route_offset(1, 100, 110) == 28
+    assert _side_route_offset(0, 100, 300) == 32
 
 
 def test_label_positions_keep_minimum_gap_and_bounds():
