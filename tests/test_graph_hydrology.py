@@ -573,6 +573,7 @@ def test_through_waterbody_is_a_passage_behind_main_stem(tmp_path):
     assert 'id="debug-card-passage-way-600"' in svg
     assert 'href="https://www.openstreetmap.org/way/600"' in svg
     assert "Durchflossen: Stausee" in svg
+    assert svg.index('id="branch-layer"') < svg.index('id="passage-way-600"')
     assert svg.index('id="passage-way-600"') < svg.index('id="main-stem"')
     assert svg.index('id="main-stem"') < svg.index('id="event-symbol-way-500"')
 
