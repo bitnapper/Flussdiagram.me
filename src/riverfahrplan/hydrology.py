@@ -285,6 +285,8 @@ def attach_side_features(dataset, result, branches, main_nodes, main_events):
             parent.side_tributaries.append(RiverBranch(
                 way_id=way.osm_id, kind="tributary", label=label,
                 junction_node_id=junction, junction_km=project(side_km),
+                junction_lon=dataset.nodes[junction].lon,
+                junction_lat=dataset.nodes[junction].lat,
                 side_distance_km=side_km, way_ids=[way.osm_id],
                 side_route_index=route_index(junction),
                 relation_id=relation.osm_id if relation else None,
@@ -524,6 +526,8 @@ def build_river_model(dataset, result, wikidata_id):
                 label=label,
                 junction_node_id=junction,
                 junction_km=distances[junction] / 1000,
+                junction_lon=dataset.nodes[junction].lon,
+                junction_lat=dataset.nodes[junction].lat,
                 side=side,
                 rejoin_node_id=rejoin,
                 rejoin_km=rejoin_km,
