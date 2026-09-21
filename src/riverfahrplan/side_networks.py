@@ -414,6 +414,8 @@ def find_side_networks(dataset, result, path, distances, river_name):
                 label=label,
                 junction_node_id=junction,
                 junction_km=distances[junction] / 1000,
+                junction_lon=dataset.nodes[junction].lon,
+                junction_lat=dataset.nodes[junction].lat,
                 side=branch_side(dataset, path, junction, side_path, main_nodes),
                 rejoin_node_id=rejoin,
                 rejoin_km=distances[rejoin] / 1000,
