@@ -2,7 +2,11 @@ import json
 from datetime import date
 
 from riverfahrplan.model import MouthReceiver, RiverBranch, RiverModel
-from riverfahrplan.wikidata_import import build_import_proposal, main
+from riverfahrplan.wikidata_import import (
+    build_import_proposal,
+    main,
+    proposal_to_quickstatements,
+)
 
 
 def model_with_tributaries():
@@ -31,7 +35,36 @@ def model_with_tributaries():
                 label="Neuer Bach",
                 junction_node_id=6,
                 junction_km=7.0,
-                side=None,
+                junction_lon=10.25,
+                junction_lat=51.5,
+                side="left",
+                waterway_type="stream",
+                junction_areas=[
+                    {
+                        "object_type": "relation", "osm_id": 501,
+                        "category": "administrative", "name": "Landkreis",
+                        "wikidata_id": "Q501", "admin_level": "6",
+                        "boundary": "administrative", "match": "interior",
+                    },
+                    {
+                        "object_type": "relation", "osm_id": 502,
+                        "category": "administrative", "name": "Gemeinde",
+                        "wikidata_id": "Q502", "admin_level": "8",
+                        "boundary": "administrative", "match": "interior",
+                    },
+                    {
+                        "object_type": "relation", "osm_id": 600,
+                        "category": "protected", "name": "Auenwald",
+                        "wikidata_id": "Q600", "admin_level": None,
+                        "boundary": "protected_area", "match": "interior",
+                    },
+                    {
+                        "object_type": "relation", "osm_id": 601,
+                        "category": "protected", "name": "Grenzschutzgebiet",
+                        "wikidata_id": "Q601", "admin_level": None,
+                        "boundary": "protected_area", "match": "boundary",
+                    },
+                ],
             ),
             RiverBranch(
                 way_id=302,
@@ -41,88 +74,143 @@ def model_with_tributaries():
                 junction_km=8.0,
             ),
         ],
+        metadata={
+            "osm_objects": [{
+                "object_type": "way",
+                "osm_id": 301,
+                "roles": ["branch"],
+                "tags": {
+                    "waterway": "stream",
+                    "name": "Neuer Bach",
+                    "alt_name": "Mühlenbach;Bach an der Mühle",
+                    "old_name": "Alter Mühlenbach",
+                    "ref:fgkz": "1234",
+                },
+            }],
+        },
     )
 
 
-def test_proposal_contains_reciprocal_statements_and_provenance():
+def test_proposal_contains_only_new_tributaries_with_available_context():
     proposal = build_import_proposal(model_with_tributaries(), date(2026, 9, 14))
 
     assert proposal["writes_performed"] is False
+    assert proposal["schema_version"] == 2
     assert proposal["retrieved"] == "2026-09-14"
-    assert len(proposal["tributaries"]) == 2
+    assert len(proposal["tributaries"]) == 1
+    assert proposal["skipped_existing_tributaries"][0]["wikidata_id"] == "Q300"
 
-    known = proposal["tributaries"][0]
-    assert known["osm"] == {
-        "object_type": "relation",
-        "osm_id": 900,
-        "url": "https://www.openstreetmap.org/relation/900",
-        "confluence_node_id": 5,
-        "confluence_url": "https://www.openstreetmap.org/node/5",
+    tributary = proposal["tributaries"][0]
+    assert tributary["osm"] == {
+        "object_type": "way",
+        "osm_id": 301,
+        "url": "https://www.openstreetmap.org/way/301",
+        "way_ids": [301],
+        "confluence_node_id": 6,
+        "confluence_url": "https://www.openstreetmap.org/node/6",
     }
-    assert [operation["property"] for operation in known["operations"]] == [
-        "P974",
-        "P403",
-    ]
-    receiver_claim = known["operations"][0]
-    assert receiver_claim["subject"] == "Q100"
-    assert receiver_claim["value"] == "Q300"
-    assert receiver_claim["qualifiers"] == [
-        {"property": "P2148", "value": 3.457, "unit": "Q828224"},
-        {"property": "P3871", "value": "Q25303601"},
-    ]
-    assert receiver_claim["references"][0]["reference_url"]["value"].endswith(
-        "/node/5"
-    )
-
-    reverse_claim = known["operations"][1]
-    assert reverse_claim["subject"] == "Q300"
-    assert reverse_claim["property"] == "P403"
-    assert reverse_claim["value"] == "Q100"
-    assert reverse_claim["qualifiers"] == [
-        {"property": "P3871", "value": "Q25303601"}
+    assert tributary["coordinate"] == {
+        "latitude": 51.5,
+        "longitude": 10.25,
+        "precision": 0.00001,
+    }
+    assert tributary["source_tags"]["ref:fgkz"] == "1234"
+    create = tributary["operations"][0]
+    assert create["status"] == "ready"
+    assert create["aliases"] == [
+        "Mühlenbach", "Bach an der Mühle", "Alter Mühlenbach",
     ]
 
 
-def test_missing_qid_becomes_reviewable_create_item_operation():
+def test_proposal_maps_wikidata_properties_and_osm_references():
     proposal = build_import_proposal(model_with_tributaries(), "2026-09-14")
-    new = proposal["tributaries"][1]
-
-    assert new["operations"][0] == {
-        "action": "create_item",
-        "temporary_id": "NEW-2",
-        "label": "Neuer Bach",
-        "status": "ready",
-        "osm": new["osm"],
-    }
-    assert new["operations"][1]["value"] == "NEW-2"
-    assert new["operations"][2]["subject"] == "NEW-2"
-    assert proposal["warnings"] == [
-        {
-            "code": "missing_tributary_side",
-            "subject": "NEW-2",
-            "osm": new["osm"],
-        }
+    operations = proposal["tributaries"][0]["operations"][1:]
+    assert [operation["property"] for operation in operations] == [
+        "P31", "P10689", "P625", "P403", "P131", "P3018", "P974",
     ]
+    assert operations[0]["value"] == "Q47521"
+    assert operations[1]["value"] == "301"
+    assert operations[2]["qualifiers"] == [
+        {"property": "P518", "value": "Q1233637"},
+    ]
+    assert operations[3]["qualifiers"] == [
+        {"property": "P3871", "value": "Q27834806"},
+    ]
+    assert operations[4]["value"] == "Q502"
+    assert operations[5]["value"] == "Q600"
+    receiver = operations[6]
+    assert receiver["subject"] == "Q100"
+    assert receiver["value"] == "NEW-1"
+    assert receiver["qualifiers"] == [
+        {"property": "P2148", "value": 7.0, "unit": "Q828224"},
+        {"property": "P3871", "value": "Q27834806"},
+    ]
+    assert operations[4]["references"][0]["reference_urls"] == [
+        {"property": "P854", "value": "https://www.openstreetmap.org/node/6"},
+        {"property": "P854", "value": "https://www.openstreetmap.org/relation/502"},
+    ]
+    assert operations[4]["references"][0]["osm_node_id"] == {
+        "property": "P11693", "value": "6",
+    }
+    assert proposal["warnings"][0]["code"] == "protected_area_boundary_match"
 
 
-def test_cli_writes_private_proposal(tmp_path, monkeypatch):
+def test_missing_label_or_coordinates_blocks_quickstatements():
+    model = model_with_tributaries()
+    branch = model.branches[1]
+    branch.label = None
+    branch.junction_lon = None
+    branch.junction_lat = None
+    model.metadata["osm_objects"] = []
+
+    proposal = build_import_proposal(model, "2026-09-14")
+    create = proposal["tributaries"][0]["operations"][0]
+    assert create["status"] == "blocked"
+    assert create["blocked_reasons"] == [
+        "missing_label_for_new_item",
+        "missing_confluence_coordinates",
+    ]
+    assert proposal_to_quickstatements(proposal) == ""
+
+
+def test_quickstatements_contains_new_item_statements_and_sources():
+    proposal = build_import_proposal(model_with_tributaries(), "2026-09-14")
+    assert proposal_to_quickstatements(proposal) == ""
+    output = proposal_to_quickstatements(proposal, allow_unverified=True)
+
+    assert output.startswith('CREATE\nLAST|Lde|"Neuer Bach"\n')
+    assert 'LAST|P10689|"301"' in output
+    assert "LAST|P625|@51.5/10.25" in output
+    assert "P518|Q1233637" in output
+    assert "LAST|P131|Q502" in output
+    assert "LAST|P3018|Q600" in output
+    assert "Q100|P974|LAST|P2148|+7.0UQ828224|P3871|Q27834806" in output
+    assert "S248|Q936" in output
+    assert 'S11693|"6"' in output
+    assert 'S854|"https://www.openstreetmap.org/node/6"' in output
+    assert "S813|+2026-09-14T00:00:00Z/11" in output
+
+
+def test_cli_writes_review_and_quickstatements(tmp_path, monkeypatch):
     model_path = tmp_path / "river.json"
     model_path.write_text(
         json.dumps(model_with_tributaries().as_dict()),
         encoding="utf-8",
     )
     output = tmp_path / "private" / "proposal.json"
+    quickstatements = tmp_path / "private" / "proposal.qs"
     monkeypatch.setattr(
         "sys.argv",
         [
             "riverfahrplan-wikidata-import",
             str(model_path),
-            "--output",
-            str(output),
-            "--retrieved",
-            "2026-09-14",
+            "--output", str(output),
+            "--quickstatements-output", str(quickstatements),
+            "--allow-unverified-new-items",
+            "--retrieved", "2026-09-14",
         ],
     )
 
     assert main() == 0
     assert json.loads(output.read_text(encoding="utf-8"))["writes_performed"] is False
+    assert quickstatements.read_text(encoding="utf-8").startswith("CREATE\n")
