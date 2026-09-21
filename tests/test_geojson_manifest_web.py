@@ -252,6 +252,13 @@ def test_static_web_app_uses_local_oss_assets_and_generated_indexes():
     assert "BSD 2-Clause License" in licence
 
 
+def test_darkmode_chevrons_use_a_dedicated_high_contrast_colour():
+    css = (WEB_DIR / "app.css").read_text(encoding="utf-8")
+    assert "--river-chevron: #20a6d6" in css
+    assert "--river-chevron: #173f50" in css
+    assert "stroke: var(--river-chevron)" in css
+
+
 def test_geojson_maps_multiway_side_stream_to_all_osm_identities():
     dataset = load_dataset_file(MULTIWAY_FIXTURE)
     model = build_river_model(dataset, build_graph(dataset, "QTEST"), "QTEST")
