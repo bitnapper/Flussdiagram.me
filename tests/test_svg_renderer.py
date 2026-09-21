@@ -220,6 +220,102 @@ def test_global_label_layout_separates_branch_passage_and_event(tmp_path):
     )
 
 
+def test_passage_avoids_branch_geometry_and_covers_branch_lines(tmp_path):
+    model = RiverModel(
+        wikidata_id="QPASSAGEBRANCH",
+        name="Gewässer-und-Seitenarm-Test",
+        mouth_node_id=1,
+        source_node_id=2,
+        main_length_km=100,
+        main_path=[1, 2],
+        events=[
+            RiverEvent(1, 0, "mouth", ""),
+            RiverEvent(2, 100, "source", ""),
+        ],
+        branches=[
+            RiverBranch(
+                way_id=210,
+                kind="side_stream",
+                label=None,
+                junction_node_id=10,
+                junction_km=49,
+                side="right",
+                rejoin_node_id=11,
+                rejoin_km=51,
+            )
+        ],
+        passages=[
+            RiverPassage(
+                object_type="way",
+                osm_id=610,
+                kind="pond",
+                label="Seitenteich",
+                downstream_node_id=12,
+                upstream_node_id=13,
+                downstream_km=49.5,
+                upstream_km=50.5,
+            )
+        ],
+    )
+    output = tmp_path / "passage-over-branch.svg"
+    render_svg(model, output)
+    root = ET.parse(output).getroot()
+    label = root.find(".//*[@id='passage-label-way-610']")
+    assert label is not None
+    assert label.attrib["text-anchor"] == "end"
+
+    svg = output.read_text(encoding="utf-8")
+    assert svg.index('id="branch-layer"') < svg.index('id="passage-layer"')
+    assert svg.index('id="passage-layer"') < svg.index('id="main-stem-layer"')
+
+
+def test_passage_label_moves_beyond_branches_when_both_sides_are_occupied(tmp_path):
+    branches = [
+        RiverBranch(
+            way_id=way_id,
+            kind="side_stream",
+            label=None,
+            junction_node_id=way_id,
+            junction_km=49,
+            side=side,
+            rejoin_node_id=way_id + 10,
+            rejoin_km=51,
+        )
+        for way_id, side in ((220, "left"), (221, "right"))
+    ]
+    model = RiverModel(
+        wikidata_id="QBLOCKEDPASSAGE",
+        name="Beidseitig belegter Gewässer-Test",
+        mouth_node_id=1,
+        source_node_id=2,
+        main_length_km=100,
+        main_path=[1, 2],
+        events=[
+            RiverEvent(1, 0, "mouth", ""),
+            RiverEvent(2, 100, "source", ""),
+        ],
+        branches=branches,
+        passages=[
+            RiverPassage(
+                object_type="way",
+                osm_id=620,
+                kind="pond",
+                label="Mittelteich",
+                downstream_node_id=12,
+                upstream_node_id=13,
+                downstream_km=49.5,
+                upstream_km=50.5,
+            )
+        ],
+    )
+    output = tmp_path / "passage-beyond-branches.svg"
+    render_svg(model, output)
+    root = ET.parse(output).getroot()
+    label = root.find(".//*[@id='passage-label-way-620']")
+    assert label is not None
+    assert abs(float(label.attrib["x"]) - 400) == 87
+
+
 def test_branch_labels_stay_outside_their_arms_and_do_not_overlap(tmp_path):
     model = RiverModel(
         wikidata_id="QRIGHT", name="Beschriftungstest",
