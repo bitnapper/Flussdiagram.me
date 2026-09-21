@@ -523,6 +523,11 @@ def build_regional_site(
             river = json.loads(river_path.read_text(encoding="utf-8"))
             areas = area_index.intersect(river["main_path"], dataset.nodes)
             river.setdefault("metadata", {})["traversed_areas"] = areas
+            for branch in river.get("branches", []):
+                branch["junction_areas"] = area_index.containing_point(
+                    branch.get("junction_lon"),
+                    branch.get("junction_lat"),
+                )
             river_path.write_text(json.dumps(river, ensure_ascii=False, indent=2),
                                   encoding="utf-8")
         stage_times["areas_seconds"] = round(time.perf_counter() - stage_started, 3)
