@@ -1,6 +1,6 @@
 """Intersect rendered river paths with OSM boundary polygons from PBF extracts."""
 
-from shapely.geometry import LineString
+from shapely.geometry import LineString, Point
 from shapely.ops import polygonize, unary_union
 from shapely.strtree import STRtree
 
@@ -99,6 +99,24 @@ class AreaIndex:
             interior = polygon.intersection(line).difference(polygon.boundary)
             if interior.length > 0:
                 matches.append(self.areas[int(index)])
+        return sorted(matches, key=lambda area: (
+            area["category"], area["admin_level"] or "", area["name"] or "",
+            area["object_type"], area["osm_id"]))
+
+    def containing_point(self, lon, lat):
+        """Return areas covering a point, retaining boundary-only matches."""
+        if self.tree is None or lon is None or lat is None:
+            return []
+        point = Point(lon, lat)
+        matches = []
+        for index in self.tree.query(point):
+            polygon = self.geometries[int(index)]
+            if not polygon.covers(point):
+                continue
+            matches.append({
+                **self.areas[int(index)],
+                "match": "interior" if polygon.contains(point) else "boundary",
+            })
         return sorted(matches, key=lambda area: (
             area["category"], area["admin_level"] or "", area["name"] or "",
             area["object_type"], area["osm_id"]))
