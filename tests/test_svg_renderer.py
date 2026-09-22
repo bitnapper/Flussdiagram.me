@@ -779,7 +779,15 @@ def test_waterway_event_pictograms_are_distinct_and_reused_in_legend():
 
     from riverfahrplan.svg_renderer import _event_symbol, _legend_symbol
 
-    kinds = ("waterfall", "weir", "ford", "bridge", "dam", "aqueduct")
+    kinds = (
+        "waterfall",
+        "weir",
+        "ford",
+        "bridge",
+        "dam",
+        "aqueduct",
+        "air_shaft",
+    )
     drawings = set()
     for kind in kinds:
         event = SimpleNamespace(kind=kind, node_id=20, object_type="node", osm_id=20)

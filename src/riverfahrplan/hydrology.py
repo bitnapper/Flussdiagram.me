@@ -217,6 +217,13 @@ def classify_branch(node_ids, main_nodes, main_index):
 def tagged_event(tags):
     """Return a semantic event kind and only an actual OSM name as label."""
     name = tags.get("name", "")
+    if (
+        tags.get("man_made") == "mineshaft"
+        and tags.get("mineshaft_type") == "air"
+    ):
+        # ``disused=yes`` describes the operating state, not the physical
+        # existence of the shaft. Keep these visible in the diagram.
+        return "air_shaft", name
     for (key, value), kind in EVENT_TAGS.items():
         if tags.get(key) == value:
             return kind, name
@@ -225,6 +232,90 @@ def tagged_event(tags):
     if name:
         return "named_point", name
     return None
+
+
+def _project_relation_air_shafts(dataset, result, path, distances, assigned_nodes):
+    """Project air-shaft node members of the target relation onto its path.
+
+    Mine ventilation shafts are commonly relation members without also being
+    vertices of the underground waterway Way. Relation membership supplies
+    the semantic association; the nearest main-path segment supplies the
+    schematic river kilometre.
+    """
+    events = []
+    seen = set(assigned_nodes)
+    segments = [
+        (a_id, b_id)
+        for a_id, b_id in zip(path, path[1:])
+        if a_id in dataset.nodes and b_id in dataset.nodes
+    ]
+    if not segments:
+        return events
+
+    for relation in dataset.relations.values():
+        member_way_ids = {
+            int(member["ref"])
+            for member in relation.members
+            if member.get("type") == "way" and member.get("ref") is not None
+        }
+        if not member_way_ids.intersection(result.main_way_ids):
+            continue
+        for member in relation.members:
+            if member.get("type") != "node" or member.get("ref") is None:
+                continue
+            node_id = int(member["ref"])
+            if node_id in seen or node_id not in dataset.nodes:
+                continue
+            node = dataset.nodes[node_id]
+            semantic = tagged_event(node.tags)
+            if semantic is None or semantic[0] != "air_shaft":
+                continue
+
+            best = None
+            for a_id, b_id in segments:
+                a = dataset.nodes[a_id]
+                b = dataset.nodes[b_id]
+                latitude = math.radians((a.lat + b.lat + node.lat) / 3)
+                scale = math.cos(latitude)
+                ax, ay = a.lon * scale, a.lat
+                bx, by = b.lon * scale, b.lat
+                px, py = node.lon * scale, node.lat
+                dx, dy = bx - ax, by - ay
+                length_squared = dx * dx + dy * dy
+                if not length_squared:
+                    fraction = 0.0
+                else:
+                    fraction = max(
+                        0.0,
+                        min(
+                            1.0,
+                            ((px - ax) * dx + (py - ay) * dy) / length_squared,
+                        ),
+                    )
+                projected_x = ax + fraction * dx
+                projected_y = ay + fraction * dy
+                offset_squared = (
+                    (px - projected_x) ** 2 + (py - projected_y) ** 2
+                )
+                candidate = (offset_squared, a_id, b_id, fraction)
+                if best is None or candidate < best:
+                    best = candidate
+
+            _offset, a_id, b_id, fraction = best
+            segment_length = result.graph[a_id][b_id]["length_m"]
+            events.append(
+                RiverEvent(
+                    node_id=node_id,
+                    km=(distances[a_id] + fraction * segment_length) / 1000,
+                    kind="air_shaft",
+                    label=semantic[1],
+                    object_type="node",
+                    osm_id=node_id,
+                    match_method="relation_member_projection",
+                )
+            )
+            seen.add(node_id)
+    return events
 
 
 def attach_side_features(dataset, result, branches, main_nodes, main_events):
@@ -514,13 +605,20 @@ def build_river_model(dataset, result, wikidata_id):
         path,
     )
     passages = find_passages(dataset, path, distances, source_waterbody)
-    projected_events = project_way_events(
+    projected_events = _project_relation_air_shafts(
+        dataset,
+        result,
+        path,
+        distances,
+        events,
+    )
+    projected_events.extend(project_way_events(
         dataset,
         path,
         distances,
         events,
         passages,
-    )
+    ))
     projected_events.extend(find_crossings(dataset, path, distances, result.main_way_ids))
     snap_dams_to_passage_boundaries(projected_events, passages)
     branches, side_stream_way_ids, unresolved_side_stream_components = (
