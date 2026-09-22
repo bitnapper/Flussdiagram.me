@@ -268,6 +268,7 @@ def test_darkmode_underground_outline_uses_a_high_contrast_colour():
     assert "--diagram-underground-outline: #273744" in css
     assert "--diagram-underground-outline: #d9e5ea" in css
     assert "--underground-outline: var(--diagram-underground-outline)" in css
+    assert "stroke: var(--diagram-underground-outline)" in css
     assert "stroke:var(--underground-outline,#273744)" in svg_css
 
 
