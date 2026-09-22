@@ -32,6 +32,9 @@ def test_area_index_uses_interior_and_excludes_holes_and_boundary_lines():
     assert hits([(-1, 0), (3, 0)]) == []
     assert hits([(0.8, 1), (1.2, 1)]) == []
     assert hits([(-1, -1), (0, 0)]) == []
+    assert index.containing_point(0.5, 0.5)[0]["match"] == "interior"
+    assert index.containing_point(0, 0.5)[0]["match"] == "boundary"
+    assert index.containing_point(1, 1) == []
 
 
 def test_unclosed_boundary_does_not_create_a_partial_area():
@@ -69,4 +72,15 @@ def test_regional_build_persists_areas_without_copying_boundaries_to_workers(tmp
         "object_type": "way", "osm_id": 100, "category": "administrative",
         "name": "Teststadt", "wikidata_id": None, "admin_level": "8",
         "boundary": "administrative",
+    }]
+    tributary = next(
+        branch for branch in model["branches"]
+        if branch["kind"] == "tributary"
+    )
+    assert tributary["junction_lon"] is not None
+    assert tributary["junction_lat"] is not None
+    assert tributary["junction_areas"] == [{
+        "object_type": "way", "osm_id": 100, "category": "administrative",
+        "name": "Teststadt", "wikidata_id": None, "admin_level": "8",
+        "boundary": "administrative", "match": "interior",
     }]

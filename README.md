@@ -562,26 +562,55 @@ Die Overpass-Abfragen liegen separat unter `src/riverfahrplan/resources/queries/
 ## Privater Wikidata-Importvorschlag
 
 Aus einem bereits berechneten River-JSON kann ein lokaler, prüfbarer
-Importvorschlag erzeugt werden:
+Importvorschlag für direkte Zuflüsse erzeugt werden, die noch keine
+`wikidata=*`-Zuordnung besitzen:
 
 ```bash
 riverfahrplan-wikidata-import river.json \
   --output private/wikidata-import.json \
-  --retrieved 2026-09-14
+  --retrieved 2026-09-21
 ```
 
-Der Export enthält ausschließlich als Zufluss klassifizierte Nebenäste. Für
-jeden Zufluss dokumentiert er die OSM-Relation oder den OSM-Way, den gemeinsamen
-Mündungs-Node, die Entfernung von der Mündung (`P2148`), die orografische Seite
-(`P3871`) und das Abrufdatum. Vorgeschlagen werden sowohl `P974` am
-aufnehmenden Fluss als auch die inverse `P403`-Aussage am Zufluss. Fehlt eine
-Wikidata-ID, enthält die Datei vor den Aussagen einen prüfbaren
-`create_item`-Schritt mit temporärer ID.
+Der Review-Export enthält die verfügbaren OSM-Quellobjekte und Tags sowie den
+gemeinsamen Mündungs-Node. Für neue Objekte werden insbesondere folgende
+Aussagen vorgeschlagen:
 
-Das Kommando führt **keine Wikidata-Schreiboperationen** aus. Die Zieldatei muss
-explizit angegeben werden und wird weder vom Regional-Build erzeugt noch nach
-`dist/` kopiert. Unklare Zuflussseiten und fehlende Namen werden als Warnungen
-erhalten statt geraten.
+- Gewässertyp (`P31`) und OSM-Relation (`P402`) oder OSM-Way (`P10689`)
+- Mündungsposition (`P625`) mit »gilt für: Flussmündung« (`P518`)
+- aufnehmender Fluss (`P403`) und orografische Seite (`P3871`)
+- kleinste eindeutige Verwaltungseinheit am Mündungspunkt (`P131`)
+- Schutzgebiete am Mündungspunkt (`P3018`)
+- Rückverweis vom Hauptfluss als Zufluss (`P974`) mit Entfernung von der
+  Mündung (`P2148`) und orografischer Seite
+
+Die OSM-Knoten-ID der Mündung (`P11693`), die beteiligten OSM-Objekte und das
+Abrufdatum werden als Quellen dokumentiert. Verwaltungs- und Schutzgebiete
+stammen aus der Punkt-in-Fläche-Prüfung am Mündungs-Node. Dafür muss das
+River-JSON durch einen Regional-Build mit eingelesenen Grenzrelationen erzeugt
+worden sein. Reine Grenztreffer bei Schutzgebieten werden zur manuellen Prüfung
+markiert und nicht automatisch vorgeschlagen.
+
+Optional kann zusätzlich eine QuickStatements-Datei geschrieben werden:
+
+```bash
+riverfahrplan-wikidata-import river.json \
+  --output private/wikidata-import.json \
+  --quickstatements-output private/wikidata-import.qs \
+  --retrieved 2026-09-21 \
+  --allow-unverified-new-items
+```
+
+Eine fehlende `wikidata=*`-Zuordnung in OSM beweist nicht, dass noch kein
+Wikidata-Objekt existiert. Deshalb bleibt die QuickStatements-Datei
+standardmäßig leer, bis die Dublettenprüfung erfolgt ist. Die Option
+`--allow-unverified-new-items` ist nur nach dieser manuellen Prüfung zu
+verwenden. Fehlende Namen oder Mündungskoordinaten blockieren den jeweiligen
+Eintrag; mehrdeutige Gebiete und unklare Zuflussseiten werden als Warnungen
+ausgegeben.
+
+Das Kommando führt **keine Wikidata-Schreiboperationen** aus. Die Zieldateien
+müssen explizit angegeben werden, bleiben privat und werden weder vom
+Regional-Build erzeugt noch nach `dist/` kopiert.
 
 ## Tests
 
