@@ -245,6 +245,8 @@ def test_feature_query_loads_linear_features_and_water_areas():
     assert ".main_nodes is_in->.containing_areas;" in query
     assert 'way(pivot.containing_areas)["natural"="water"]' in query
     assert 'way(bn.water_boundary_nodes)["waterway"~"^(weir|dam)$"]' in query
+    assert 'node.main_nodes["man_made"="mineshaft"]["mineshaft_type"="air"]' in query
+    assert 'node(r.river_relations)["man_made"="mineshaft"]["mineshaft_type"="air"]' in query
     assert ".containing_waters;" in query
     assert ".water_boundary_features;" in query
     assert "(._;>;);\nout body;" in query
