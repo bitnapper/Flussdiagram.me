@@ -60,8 +60,8 @@ def test_static_web_app_uses_local_oss_assets_and_generated_indexes():
     assert 'src="vendor/leaflet.js"' in html
     assert 'src="metadata.js"' in html
     assert html.index('src="metadata.js"') < html.index('src="app.js?')
-    assert 'href="app.css?v=112"' in html
-    assert 'src="app.js?v=117"' in html
+    assert 'href="app.css?v=113"' in html
+    assert 'src="app.js?v=118"' in html
     assert 'src="river-ids.js"' in html
     assert html.index('src="river-ids.js"') < html.index('src="app.js?')
     assert 'riverIds.wikidataHash(qid)' in app
