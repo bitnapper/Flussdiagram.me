@@ -478,6 +478,10 @@ h2 {
   stroke: var(--river-chevron);
 }
 
+.diagram svg .underground-outline {
+  stroke: var(--diagram-underground-outline);
+}
+
 .diagram svg .label-leader {
   stroke: var(--diagram-muted);
 }
