@@ -100,6 +100,7 @@ def test_regional_pbf_filter_loads_analysis_objects():
         REGIONAL_FILTER_EXPRESSIONS
     )
     assert "w/waterway" in command
+    assert "n/man_made=mineshaft" in command
     assert "wr/natural=water" in command
     assert "w/barrier=weir,dam" in command
 
@@ -119,6 +120,34 @@ def test_regional_index_excludes_unconnected_waterways():
     assert 100 in subset.ways
     assert 999 not in subset.ways
     assert 9991 not in subset.nodes
+
+
+def test_regional_index_keeps_relation_air_shafts_and_underground_sections():
+    dataset = load_dataset_file(FIXTURE)
+    dataset.nodes[50] = OsmNode(
+        50,
+        10.001,
+        50.015,
+        {
+            "man_made": "mineshaft",
+            "mineshaft_type": "air",
+            "disused": "yes",
+        },
+    )
+    dataset.relations[900].members.append(
+        {"type": "node", "ref": 50, "role": "air_shaft"}
+    )
+    dataset.ways[100].tags["tunnel"] = "yes"
+
+    subset = RegionalDatasetIndex(dataset).subset_for("QTEST")
+    model = build_river_model(subset, build_graph(subset, "QTEST"), "QTEST")
+
+    assert subset.nodes[50].tags["mineshaft_type"] == "air"
+    assert any(
+        event.osm_id == 50 and event.kind == "air_shaft"
+        for event in model.events
+    )
+    assert model.metadata["underground_main_sections"]
 
 
 def test_regional_build_writes_partial_static_site_and_report(tmp_path):
