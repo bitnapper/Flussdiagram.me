@@ -17,6 +17,7 @@ OSMIUM_FILTER_EXPRESSIONS = (
 # The regional renderer additionally needs the nearby network, water areas and
 # linear structures that the per-river Overpass queries would normally return.
 REGIONAL_FILTER_EXPRESSIONS = (
+    "n/man_made=mineshaft",
     "w/waterway",
     "r/type=waterway",
     "r/waterway",
@@ -24,7 +25,6 @@ REGIONAL_FILTER_EXPRESSIONS = (
     "wr/water",
     "w/natural=coastline",
     "w/barrier=weir,dam",
-    "w/bridge",
 )
 
 # Extract boundaries separately: their member geometries must not be copied
