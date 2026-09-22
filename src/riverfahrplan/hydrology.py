@@ -1,5 +1,7 @@
 import math
 
+import networkx as nx
+
 from .graph import (
     GEOD,
     choose_mouth,
@@ -80,6 +82,57 @@ def _long_underground_way(dataset, way):
     nodes = [dataset.nodes[node] for node in way.node_ids if node in dataset.nodes]
     length = sum(abs(GEOD.inv(a.lon, a.lat, b.lon, b.lat)[2]) for a, b in zip(nodes, nodes[1:]))
     return length / 1000 >= MIN_UNDERGROUND_KM
+
+
+def _long_underground_relation_section(dataset, relation):
+    """Return whether a waterway relation contains a long tunnel run.
+
+    Direct tributaries are rendered as a short schematic stub at their mouth.
+    The Way touching the receiving river may itself be short or exposed while
+    an upstream member of the same waterway relation carries the actual long
+    tunnel. Inspect connected main-stream members instead of treating the
+    mouth Way as the complete tributary.
+    """
+    if relation is None:
+        return False
+    graph = nx.Graph()
+    for member in relation.members:
+        if (
+            member.get("type") != "way"
+            or (member.get("role") or "")
+            in {"side_stream", "anabranch", "tributary"}
+        ):
+            continue
+        way = dataset.ways.get(int(member["ref"]))
+        if way is None or not _is_underground(way.tags):
+            continue
+        for a_id, b_id in zip(way.node_ids, way.node_ids[1:]):
+            a = dataset.nodes.get(a_id)
+            b = dataset.nodes.get(b_id)
+            if a is None or b is None or a_id == b_id:
+                continue
+            length = abs(GEOD.inv(a.lon, a.lat, b.lon, b.lat)[2])
+            if graph.has_edge(a_id, b_id):
+                graph[a_id][b_id]["length_m"] = min(
+                    graph[a_id][b_id]["length_m"], length
+                )
+            else:
+                graph.add_edge(a_id, b_id, length_m=length)
+    return any(
+        sum(
+            data["length_m"]
+            for _, _, data in graph.subgraph(nodes).edges(data=True)
+        )
+        / 1000
+        >= MIN_UNDERGROUND_KM
+        for nodes in nx.connected_components(graph)
+    )
+
+
+def _branch_is_underground(dataset, way, relation):
+    return _long_underground_way(
+        dataset, way
+    ) or _long_underground_relation_section(dataset, relation)
 
 
 def _side_underground_sections(dataset, result, branch):
@@ -295,6 +348,7 @@ def attach_side_features(dataset, result, branches, main_nodes, main_events):
                 name_source="way" if way.tags.get("name") else (
                     "relation" if label else None
                 ),
+                underground=_branch_is_underground(dataset, way, relation),
             ))
             assigned_ways.add(way.osm_id)
         parent.side_events.sort(key=lambda event: event.km)
@@ -539,7 +593,7 @@ def build_river_model(dataset, result, wikidata_id):
                 connections=connections,
                 name_source=name_source,
                 qa_flags=qa_flags,
-                underground=_long_underground_way(dataset, way),
+                underground=_branch_is_underground(dataset, way, relation),
             )
         )
 
