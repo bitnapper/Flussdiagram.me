@@ -353,6 +353,13 @@ class RegionalDatasetIndex:
         node_ids = {
             node_id for way in subset.ways.values() for node_id in way.node_ids
         }
+        node_ids.update(
+            int(member["ref"])
+            for relation_id in selected_relation_ids
+            if relation_id in self.dataset.relations
+            for member in self.dataset.relations[relation_id].members
+            if member.get("type") == "node" and member.get("ref") is not None
+        )
         subset.nodes = {
             node_id: self.dataset.nodes[node_id]
             for node_id in node_ids
