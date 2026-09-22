@@ -820,10 +820,14 @@
     if (sides.unknown) {
       sideCounts.push(`Seite unbekannt: ${sides.unknown}`);
     }
+    let branchSummary = `${river.branches.length}`;
+    if (river.branches.length) {
+      branchSummary += ` (${sideCounts.join(", ")})`;
+    }
     addMetadataRow(
       elements.riverMetadata,
       "Nebengewässer",
-      `${river.branches.length} (${sideCounts.join(", ")})`
+      branchSummary
     );
     const sideTributaries = river.branches.reduce(
       (count, branch) => count + (branch.side_tributaries || []).length, 0

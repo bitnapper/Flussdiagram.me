@@ -534,6 +534,15 @@ def test_web_app_counts_only_rendered_tributaries_and_waterbodies():
     assert "metadataApi.compareCounts" in app
 
 
+def test_web_app_omits_side_breakdown_without_branches():
+    app = APP_JS.read_text(encoding="utf-8")
+
+    assert "let branchSummary = `${river.branches.length}`" in app
+    assert "if (river.branches.length)" in app
+    assert 'branchSummary += ` (${sideCounts.join(", ")})`' in app
+    assert '"Nebengewässer",\n      branchSummary' in app
+
+
 @pytest.mark.skipif(NODE is None, reason="Node.js is not available")
 def test_metadata_normalises_area_and_volume_units():
     module = json.dumps(str(METADATA_JS))

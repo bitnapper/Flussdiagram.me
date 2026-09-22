@@ -60,8 +60,8 @@ def test_static_web_app_uses_local_oss_assets_and_generated_indexes():
     assert 'src="vendor/leaflet.js"' in html
     assert 'src="metadata.js"' in html
     assert html.index('src="metadata.js"') < html.index('src="app.js?')
-    assert 'href="app.css?v=112"' in html
-    assert 'src="app.js?v=117"' in html
+    assert 'href="app.css?v=113"' in html
+    assert 'src="app.js?v=118"' in html
     assert 'src="river-ids.js"' in html
     assert html.index('src="river-ids.js"') < html.index('src="app.js?')
     assert 'riverIds.wikidataHash(qid)' in app
@@ -257,6 +257,19 @@ def test_darkmode_chevrons_use_a_dedicated_high_contrast_colour():
     assert "--river-chevron: #20a6d6" in css
     assert "--river-chevron: #173f50" in css
     assert "stroke: var(--river-chevron)" in css
+
+
+def test_darkmode_underground_outline_uses_a_high_contrast_colour():
+    css = (WEB_DIR / "app.css").read_text(encoding="utf-8")
+    svg_css = (
+        Path(__file__).parents[1]
+        / "src" / "riverfahrplan" / "styles" / "default.css"
+    ).read_text(encoding="utf-8")
+    assert "--diagram-underground-outline: #273744" in css
+    assert "--diagram-underground-outline: #d9e5ea" in css
+    assert "--underground-outline: var(--diagram-underground-outline)" in css
+    assert "stroke: var(--diagram-underground-outline)" in css
+    assert "stroke:var(--underground-outline,#273744)" in svg_css
 
 
 def test_geojson_maps_multiway_side_stream_to_all_osm_identities():

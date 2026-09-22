@@ -42,6 +42,7 @@
   --diagram-symbol-fill: #ffffff;
   --diagram-symbol-stroke: #111111;
   --diagram-dam-fill: #dddddd;
+  --diagram-underground-outline: #273744;
   font-family: "B612", ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
   font-size: 16px;
 }
@@ -450,6 +451,7 @@ h2 {
 .diagram svg {
   --water-area-fill: var(--river-pale);
   --water-area-stroke: var(--river);
+  --underground-outline: var(--diagram-underground-outline);
   display: block;
   width: var(--diagram-native-width, var(--diagram-fallback-width));
   min-width: var(--diagram-native-width, var(--diagram-fallback-width));
@@ -474,6 +476,10 @@ h2 {
 
 .diagram svg .flow-chevron-band {
   stroke: var(--river-chevron);
+}
+
+.diagram svg .underground-outline {
+  stroke: var(--diagram-underground-outline);
 }
 
 .diagram svg .label-leader {
@@ -998,6 +1004,7 @@ h2 {
     --diagram-symbol-fill: #102833;
     --diagram-symbol-stroke: #e6f0f4;
     --diagram-dam-fill: #52646c;
+    --diagram-underground-outline: #d9e5ea;
   }
 
   #map {
