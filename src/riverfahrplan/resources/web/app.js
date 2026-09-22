@@ -125,7 +125,9 @@
   }
 
   async function fetchText(url) {
-    const response = await fetch(url);
+    // Generated artefacts keep stable filenames. Revalidate them so a new
+    // regional build cannot continue showing an older River JSON or SVG.
+    const response = await fetch(url, { cache: "no-cache" });
     if (!response.ok) {
       throw new Error(`${response.status} ${response.statusText}: ${url}`);
     }
