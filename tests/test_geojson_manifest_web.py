@@ -259,6 +259,18 @@ def test_darkmode_chevrons_use_a_dedicated_high_contrast_colour():
     assert "stroke: var(--river-chevron)" in css
 
 
+def test_darkmode_underground_outline_uses_a_high_contrast_colour():
+    css = (WEB_DIR / "app.css").read_text(encoding="utf-8")
+    svg_css = (
+        Path(__file__).parents[1]
+        / "src" / "riverfahrplan" / "styles" / "default.css"
+    ).read_text(encoding="utf-8")
+    assert "--diagram-underground-outline: #273744" in css
+    assert "--diagram-underground-outline: #d9e5ea" in css
+    assert "--underground-outline: var(--diagram-underground-outline)" in css
+    assert "stroke:var(--underground-outline,#273744)" in svg_css
+
+
 def test_geojson_maps_multiway_side_stream_to_all_osm_identities():
     dataset = load_dataset_file(MULTIWAY_FIXTURE)
     model = build_river_model(dataset, build_graph(dataset, "QTEST"), "QTEST")
