@@ -89,3 +89,36 @@ def test_canal_accepts_other_tunnel_values_but_not_tunnel_no():
         ]})
         branch = build_river_model(dataset, build_graph(dataset, "QTEST"), "QTEST").branches[0]
         assert bool(branch.underground_sections) is expected
+
+def test_direct_tributary_uses_long_tunnel_run_from_waterway_relation(tmp_path):
+    dataset = OsmDataset()
+    dataset.merge_json({"elements": [
+        *({"type": "node", "id": i, "lon": 10, "lat": 50 + i * 0.003}
+          for i in range(1, 9)),
+        {"type": "node", "id": 104, "lon": 10.003, "lat": 50.009},
+        {"type": "node", "id": 105, "lon": 10.006, "lat": 50.012},
+        {"type": "node", "id": 106, "lon": 10.009, "lat": 50.015},
+        {"type": "way", "id": 10, "nodes": [8, 7, 6, 5, 4, 3, 2, 1],
+         "tags": {"waterway": "river", "wikidata": "Q1", "name": "Fluss"}},
+        {"type": "way", "id": 20, "nodes": [104, 3],
+         "tags": {"waterway": "ditch"}},
+        {"type": "way", "id": 21, "nodes": [106, 105, 104],
+         "tags": {"waterway": "canal", "tunnel": "yes"}},
+        {"type": "relation", "id": 3409489, "members": [
+            {"type": "way", "ref": 21, "role": "main_stream"},
+            {"type": "way", "ref": 20, "role": "main_stream"},
+        ], "tags": {
+            "type": "waterway", "waterway": "canal",
+            "name": "Stollen", "wikidata": "Q2",
+        }},
+    ]})
+
+    model = build_river_model(dataset, build_graph(dataset, "Q1"), "Q1")
+    branch = next(item for item in model.branches if item.relation_id == 3409489)
+    assert branch.way_id == 20
+    assert branch.underground
+
+    output = tmp_path / "river.svg"
+    render_svg(model, output)
+    svg = output.read_text(encoding="utf-8")
+    assert 'id="underground-branch-way-20"' in svg
