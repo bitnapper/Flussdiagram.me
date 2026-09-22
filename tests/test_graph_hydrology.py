@@ -61,6 +61,50 @@ def test_graph_and_model():
     assert all(branch.way_id != 300 for branch in model.branches)
 
 
+def test_relation_air_shaft_is_projected_and_rendered_when_disused(tmp_path):
+    dataset = load_dataset_file(FIXTURE)
+    node_type = type(dataset.nodes[1])
+    dataset.nodes[50] = node_type(
+        50,
+        10.001,
+        50.015,
+        {
+            "man_made": "mineshaft",
+            "mineshaft_type": "air",
+            "disused": "yes",
+        },
+    )
+    dataset.relations[900].members.append(
+        {"type": "node", "ref": 50, "role": "air_shaft"}
+    )
+
+    model = build_river_model(dataset, build_graph(dataset, "QTEST"), "QTEST")
+
+    shaft = next(event for event in model.events if event.osm_id == 50)
+    assert shaft.kind == "air_shaft"
+    assert shaft.label == ""
+    assert shaft.match_method == "relation_member_projection"
+    assert 0 < shaft.km < model.main_length_km
+
+    output = tmp_path / "air-shaft.svg"
+    render_svg(model, output)
+    svg = output.read_text(encoding="utf-8")
+    assert 'class="event event-object event-object-air_shaft"' in svg
+    assert 'id="event-symbol-node-50" class="event-symbol event-air_shaft' in svg
+    assert "Luftschacht" in svg
+
+    feature = next(
+        item
+        for item in river_geojson(model, dataset)["features"]
+        if item["id"] == "diagram-event-node-50"
+    )
+    assert feature["properties"]["kind"] == "air_shaft"
+    assert feature["geometry"] == {
+        "type": "Point",
+        "coordinates": [10.001, 50.015],
+    }
+
+
 def test_mouth_receiver_uses_waterway_relation_for_name_and_link(tmp_path):
     dataset = load_dataset_file(FIXTURE)
     dataset.ways[300].tags.pop("name")
