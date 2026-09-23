@@ -1,5 +1,0 @@
-/*
-Reserviert für spätere geometrische Querungen ohne gemeinsamen OSM-Node.
-Denkbare Klassen: highway=*, railway=*, bridge=*, man_made=pipeline.
-Die Suchregion soll später aus der bereits geladenen Gewässergeometrie abgeleitet werden.
-*/

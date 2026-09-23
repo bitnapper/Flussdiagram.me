@@ -88,7 +88,8 @@ The schema and generation rules are documented in [`CATALOGUE.md`](CATALOGUE.md)
 The first browser client is a static application using plain HTML, CSS,
 JavaScript, and a vendored copy of Leaflet. The generated output directory is
 directly deployable on a normal web server. It requires neither server-side code
-nor a package manager or build step. See [`WEB.md`](WEB.md).
+nor a package manager. A small Python staging step adds content-derived versions
+to local asset URLs. See [`WEB.md`](WEB.md).
 
 The client serves B612 Regular and Bold from its own `fonts/` resource directory
 with system-font fallbacks. No font CDN or other third-party font service is
@@ -112,7 +113,7 @@ and edit links. Branch-local `qa_flags` are displayed by the same view. These
 diagnostics never feed back into hydrological classification or geometry.
 
 Wikidata metadata is loaded lazily in the browser only after a river is opened.
-The buildless client caches in-flight and resolved requests by Wikidata ID for
+The static client caches in-flight and resolved requests by Wikidata ID for
 the current session. A failed request is removed from the cache and remains a
 non-fatal metadata state, so the static map, diagram and OSM data continue to
 work independently. Requests omit credentials and referrer information.
@@ -193,7 +194,7 @@ Gebietsgrenze nicht abgeschnitten werden.
 
 The September 2026 review found a simple, acyclic module dependency graph and
 no reason for a framework rewrite. The pipeline remains the orchestrator and
-the static browser client should stay buildless. The review did identify the
+the browser client should stay dependency-light and framework-free. The review did identify the
 following concrete pressure points:
 
 - `svg_renderer.py` now builds an explicit `SvgRenderPlan` before serialisation.
@@ -224,8 +225,8 @@ following concrete pressure points:
   `riverfahrplan.resources` and are package data. `importlib.resources` keeps
   both normal wheels and editable source installations independent of assumed
   repository-relative paths. A wheel smoke test installs the built artefact in
-  a fresh environment, loads a query, copies the web tree and invokes both main
-  CLI entry points outside the checkout.
+  a fresh environment, loads a query, prepares the content-versioned web tree
+  and invokes the relevant CLI entry points outside the checkout.
 - manifest construction now strictly validates River-GeoJSON schema 2,
   including main-stem position, diagram-object structure and complete,
   positive, duplicate-free OSM identity arrays.
@@ -233,9 +234,9 @@ following concrete pressure points:
   River-GeoJSON and Catalogue geometry. It preserves first-seen Way order and
   reports missing nested relations. Catalogue retains its own `tributary`
   exclusion through a consumer-specific member predicate.
-- `resources/web/app.js` still assigns the unused `state.manifest` value and toggles the
-  obsolete `river-selected` body class. These are safe cleanup candidates, not
-  a reason to introduce a JavaScript framework or build system.
+- `resources/web/app.js` previously toggled the obsolete `river-selected` body
+  class. The dead state path has been removed; `state.manifest` remains required
+  for hash resolution, name lookup and initial selection.
 
 Similar-looking helpers must not be merged without checking their semantics.
 For example, regional extraction deliberately accepts a broader set of water
@@ -249,14 +250,11 @@ unchanged output tests, are:
 1. Continue the established SVG seam only when a concrete renderer change
    benefits from another small layer serializer; do not reorganise markup for
    its own sake.
-2. Remove the two dead browser state paths and only split `resources/web/app.js` when a
-   concrete feature benefits from a few plain modules.
-3. Complete `resources/queries/crossings.overpass` only with the implementation of
-   crossings; until then it remains an intentional placeholder outside
-   `QUERY_FILES`.
-4. Partition or tile `catalogue.geojson` only when measurements with a larger
+2. Only split `resources/web/app.js` when a concrete feature benefits from a
+   few plain modules.
+3. Partition or tile `catalogue.geojson` only when measurements with a larger
    area show that the single regional file is too large for the browser.
-5. Add an optional curation export, separate from public `dist/`, for structural
+4. Add an optional curation export, separate from public `dist/`, for structural
    OSM QA, unlinked named-waterway candidates and graph-derived Wikidata
    tributary candidates. Preserve OSM identity, confluence node, river
    kilometre, geometry and provenance, and keep all write operations outside

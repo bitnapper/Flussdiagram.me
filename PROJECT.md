@@ -11,7 +11,7 @@ Dieses Dokument ist die Übergabe für neue Arbeitskontexte. Es hält **beschlos
 5. Nach Änderungen die tatsächlich geänderten Stellen prüfen und klar sagen, was getestet wurde und was nicht.
 
 Aktueller konsolidierter Stand: Die drei SVG-Linkmodi, GeoJSON- und
-Manifest-Ausgabe, der QID-basierte Spatial Catalogue sowie die buildless
+Manifest-Ausgabe, der QID-basierte Spatial Catalogue sowie die statische
 Leaflet-Webseite **Flussdiagram.me – World Wide Waterways** sind implementiert.
 Ihre kanonische Basis-URL ist `https://flussdiagram.me/`; die gleichwertige
 `www`-Subdomain wird auf Hosting-Ebene bereitgestellt. OSM und Wikidata sind im
@@ -128,7 +128,7 @@ Kilometerangaben werden entlang des Gewässergraphen ab der Mündung berechnet, 
 
 ### Topologie vor Geometrie
 
-Gemeinsame OSM-Nodes sind für echte Verbindungen maßgeblich. Eine bloße geometrische Nähe darf nicht als hydrologische Verbindung behandelt werden. Geometrische Kreuzungen ohne gemeinsamen Node sind ein eigenes späteres Thema.
+Gemeinsame OSM-Nodes sind für echte hydrologische Verbindungen maßgeblich. Eine bloße geometrische Nähe darf nicht als Verbindung behandelt werden. Geladene, als Brücke oder Aquädukt getaggte Ways können den Hauptlauf dagegen als rein visuelle Ereignisse geometrisch kreuzen, ohne Teil des Gewässergraphen zu werden.
 
 ---
 
@@ -484,16 +484,13 @@ main_river.overpass
 connected_waterways.overpass
 side_stream_relations.overpass
 features.overpass
-crossings.overpass
 ```
 
-`connected_waterways.overpass` holt derzeit neben verbundenen `waterway`-Ways auch berührende Wasserflächen, `water=*`, `natural=water`, `natural=coastline` und zugehörige Wasserrelationen, damit ein Mündungsgewässer als Fluss oder Fläche erkannt werden kann. `features.overpass` lädt zusätzlich Ways für Dämme, Wehre, Stromschnellen und Wasserflächen an Hauptlauf-Nodes sowie deren Wasser-Multipolygone und vollständige Mitgliedsgeometrie. Über `is_in` werden außerdem Wasserflächen ermittelt, die Hauptlauf-Nodes räumlich enthalten, ohne Rand-Nodes mit dem Hauptlauf zu teilen; anschließend werden Damm- und Wehr-Ways an deren geladenen Grenzen ergänzt.
+`connected_waterways.overpass` holt derzeit neben verbundenen `waterway`-Ways auch berührende Wasserflächen, `water=*`, `natural=water`, `natural=coastline` und zugehörige Wasserrelationen, damit ein Mündungsgewässer als Fluss oder Fläche erkannt werden kann. `features.overpass` lädt zusätzlich Ways für Dämme, Wehre, Stromschnellen und Wasserflächen an Hauptlauf-Nodes sowie deren Wasser-Multipolygone und vollständige Mitgliedsgeometrie. Über `is_in` werden außerdem Wasserflächen ermittelt, die Hauptlauf-Nodes räumlich enthalten, ohne Rand-Nodes mit dem Hauptlauf zu teilen; anschließend werden Damm- und Wehr-Ways an deren geladenen Grenzen ergänzt. Brücken-Ways im Umkreis von 20 Metern um die Hauptlauf-Ways werden ebenfalls geladen. `crossings.py` prüft ihre Segmente auf echte geometrische Schnitte ohne gemeinsamen OSM-Node und projiziert erkannte Straßen-/Bahnbrücken und Aquädukte als Ereignisse auf den Flusskilometer, ohne eine Graphverbindung zu erzeugen.
 
 Für mehrteilige lineare Gewässer werden zunächst zwei begrenzte Way-Nachbarschaftsstufen ab den direkt am Hauptlauf liegenden Waterways geladen. `connected_waterways.overpass` gibt berührende Wasserweg-Relationen nur als Relationskörper mit Tags und Mitglieds-IDs aus; es expandiert nicht mehr sämtliche Relationen vollständig.
 
 Nach diesen drei Standardabfragen bestimmt `pipeline.side_stream_relation_ids()` anhand der Way-Richtung, welche direkt berührenden Ways tatsächlich vom Hauptlauf wegführen. Nur Wasserweg-Relationen, die einen solchen Ausleitungs-Way enthalten, werden anschließend durch `side_stream_relations.overpass` vollständig mit Mitglieds-Ways und Nodes nachgeladen. In den bereitgestellten Oder-Daten sinkt der reproduzierte Bestand dadurch von 841 auf 163 Ways und von 47 vollständig expandierten auf 7 gezielt ausgewählte Ausleitungsrelationen. `--refresh-cache` ist nach dieser Query-Änderung erforderlich; durch den Query-Hash entstehen automatisch neue Cache-Dateien.
-
-`crossings.overpass` bzw. die vollständige Behandlung geometrischer Kreuzungen ist noch Zukunftsarbeit.
 
 ---
 
@@ -538,15 +535,11 @@ Die Wahl von Mündung und Hauptpfad ist weiterhin heuristisch. Braided rivers, S
 
 ### Kreuzungen ohne gemeinsamen OSM-Node
 
-Noch nicht implementiert, z. B.:
-
-- Brücke
-- Straße/Bahn über Gewässer
-- Pipeline
-- Aquädukt
-- Tunnel/Culvert-Konstellationen
-
-Hierfür ist später geometrische Schnitt-/Projektionslogik nötig, ohne daraus hydrologische Graphverbindungen zu machen.
+Für geladene Ways mit `bridge=*` ist die geometrische Schnitt- und
+Projektionslogik implementiert. Straßen- und Bahnbrücken sowie als Wasserweg
+erkennbare Aquädukte erscheinen als Ereignisse, ohne eine hydrologische
+Graphverbindung zu erzeugen. Noch nicht abgedeckt sind insbesondere ungetaggte
+Querungen, Pipelines und weitere Tunnel-/Culvert-Konstellationen.
 
 ### Label-Kollisionen
 
@@ -807,8 +800,9 @@ Grobe Verantwortlichkeiten:
 - `pipeline.py`: Orchestrierung
 - `cli.py`: Kommandozeile
 - `regional.py`: indexed, failure-isolated multi-PBF batch and static-site build
-- `resources/`: installierte Standard-Queries und buildless Leaflet-Client;
-  der Regional-Build kopiert die Webressourcen in den auslieferbaren Ordner
+- `resources/`: installierte Standard-Queries und statischer Leaflet-Client;
+  der Regional-Build bereitet die Webressourcen mit inhaltsbasierten
+  Asset-Versionen im auslieferbaren Ordner auf
 
 Der Webclient liefert B612 Regular und Bold als lokale Paketressourcen aus.
 Er bindet keine externen Font-Dienste ein und fällt bei Ladefehlern auf lokale
@@ -833,10 +827,10 @@ GeoJSON; sichtbare Labels und räumliche Nähe sind keine Matching-Heuristik.
 Die Webansicht verwendet für Übersicht und Flussdiagramm dieselbe Panelbreite:
 höchstens 50 % des Arbeitsbereichs und auf großen Bildschirmen durch
 `--side-panel-max-width` begrenzt. Außen gibt es keinen Gutter; die abgerundeten
-Kanten bleiben an der inneren Trennfuge erhalten. Eingebettete SVGs werden in
-ihrer nativen `viewBox`-Breite dargestellt, damit die in Pixeln gesetzten Labels
-nicht mit der Fensterbreite skalieren; bei Bedarf scrollt das Diagramm
-horizontal. Nach jedem Ansichtswechsel aktualisiert `invalidateSize()` im
+Kanten bleiben an der inneren Trennfuge erhalten. Eingebettete SVGs verwenden
+ihre native `viewBox`-Breite als Obergrenze, schrumpfen in schmaleren Panels
+aber unter Beibehaltung ihres Seitenverhältnisses auf die verfügbare Breite.
+Dadurch entsteht kein horizontaler Scrollbalken. Nach jedem Ansichtswechsel aktualisiert `invalidateSize()` im
 nächsten Animation Frame die Leaflet-Kartengröße. Das anschließende
 `fitBounds()` verwendet dadurch die tatsächlich sichtbare Kartenfläche.
 

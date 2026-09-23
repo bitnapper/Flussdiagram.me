@@ -255,7 +255,7 @@ def test_static_web_app_uses_local_oss_assets_and_generated_indexes():
     assert ".legal-content" in css
     assert ".legal-nav" in css
     assert ".eyebrow a:hover" in css
-    assert "body.river-selected .workspace" not in css
+    assert "river-selected" not in app
     assert (WEB_DIR / "vendor" / "leaflet.js").is_file()
     assert (WEB_DIR / "vendor" / "leaflet.css").is_file()
     licence = (WEB_DIR / "vendor" / "LEAFLET-LICENSE").read_text(

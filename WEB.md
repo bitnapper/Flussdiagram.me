@@ -48,6 +48,12 @@ the rivers again, run:
 uv run riverfahrplan-web-assets dist-harz
 ```
 
+Without `uv`, use the command from the project's virtual environment:
+
+```bash
+.venv/bin/riverfahrplan-web-assets dist-harz
+```
+
 The command derives twelve-character SHA-256 versions from the exact asset
 bytes. It updates the references in `index.html` and the font references in
 `app.css`; deployment-specific `config.js` and generated river artefacts keep
@@ -179,13 +185,12 @@ and stops growing at its configured maximum, so list and river views do not
 move the divider. The workspace has no outer gutter; `--workspace-gap` keeps a
 small separation with rounded inner panel edges.
 
-Embedded diagrams are shown at their native SVG `viewBox` width instead of
-being stretched to the panel width. `app.js` exposes that width through the
+Embedded diagrams use their native SVG `viewBox` width as a maximum rather than
+being stretched beyond it. `app.js` exposes that width through the
 `--diagram-native-width` custom property; `--diagram-fallback-width` is used
-only for SVGs without a valid `viewBox`. Consequently the 16 px application
-label override remains the same visual size across window sizes. A diagram
-wider than its panel scrolls horizontally, while spare panel width is placed
-equally on both sides.
+only for SVGs without a valid `viewBox`. Within a narrower panel the SVG shrinks
+to the available width and keeps its aspect ratio, so the page does not gain a
+horizontal scrollbar. Spare panel width is placed equally on both sides.
 
 The application follows the operating system's preferred colour scheme.
 Embedded SVG diagrams inherit the application palette for their background,
