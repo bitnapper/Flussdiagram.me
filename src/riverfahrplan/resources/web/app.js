@@ -1033,6 +1033,27 @@
     return list;
   }
 
+  function comparisonStatus(status, label) {
+    const symbols = {
+      exact: "✓",
+      close: "✓",
+      variant: "≈",
+      partial: "≈",
+      different: "≠",
+      missing: "∅",
+      unverified: "?",
+      unsupported: "!",
+      osm_only: "O",
+      wikidata_only: "W"
+    };
+    const badge = document.createElement("span");
+    badge.className = `comparison-status comparison-status-${status}`;
+    badge.textContent = symbols[status] || "?";
+    badge.title = label;
+    badge.setAttribute("aria-label", label);
+    return badge;
+  }
+
   function renderNameComparison(osmEntries, wikidataEntries) {
     const statuses = {
       exact: "identisch",
@@ -1046,10 +1067,13 @@
     caption.textContent = "Namensabgleich";
     const head = document.createElement("thead");
     const headingRow = document.createElement("tr");
-    ["OpenStreetMap", "Wikidata", "Ergebnis"].forEach((label) => {
+    ["OpenStreetMap", "Wikidata", "Ergebnis"].forEach((label, index) => {
       const heading = document.createElement("th");
       heading.scope = "col";
       heading.textContent = label;
+      if (index === 2) {
+        heading.className = "comparison-result";
+      }
       headingRow.append(heading);
     });
     head.append(headingRow);
@@ -1059,6 +1083,7 @@
       const osm = document.createElement("td");
       const wikidata = document.createElement("td");
       const result = document.createElement("td");
+      result.className = "comparison-result";
       if (group.osm.length) {
         osm.append(osmComparisonCell(group.osm));
       } else {
@@ -1069,10 +1094,7 @@
       } else {
         wikidata.textContent = "—";
       }
-      const badge = document.createElement("span");
-      badge.className = `comparison-status comparison-status-${group.status}`;
-      badge.textContent = statuses[group.status];
-      result.append(badge);
+      result.append(comparisonStatus(group.status, statuses[group.status]));
       row.append(osm, wikidata, result);
       body.append(row);
     });
@@ -1222,10 +1244,7 @@
   }
 
   function factStatus(status, label) {
-    const badge = document.createElement("span");
-    badge.className = `comparison-status comparison-status-${status}`;
-    badge.textContent = label;
-    return badge;
+    return comparisonStatus(status, label);
   }
 
   function addFactRow(body, label, modelValue, wikidataValue, result, explanation = null) {
@@ -1245,6 +1264,7 @@
     const model = document.createElement("td");
     const wikidata = document.createElement("td");
     const comparison = document.createElement("td");
+    comparison.className = "comparison-result";
     model.append(modelValue);
     wikidata.append(wikidataValue);
     comparison.append(result);
@@ -1278,10 +1298,13 @@
     caption.textContent = "Faktenabgleich";
     const head = document.createElement("thead");
     const headingRow = document.createElement("tr");
-    ["Merkmal", "OSM-Modell", "Wikidata", "Ergebnis"].forEach((label) => {
+    ["Merkmal", "OSM-Modell", "Wikidata", "Ergebnis"].forEach((label, index) => {
       const heading = document.createElement("th");
       heading.scope = "col";
       heading.textContent = label;
+      if (index === 3) {
+        heading.className = "comparison-result";
+      }
       headingRow.append(heading);
     });
     head.append(headingRow);

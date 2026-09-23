@@ -351,7 +351,34 @@ def test_branch_labels_stay_outside_their_arms_and_do_not_overlap(tmp_path):
     assert left.get("text-anchor") == "end" and float(left.get("x")) == 313
     assert side_stream.get("text-anchor") == "start"
     assert float(side_stream.get("x")) > 400
+    assert "".join(labels[0].itertext()).startswith("50.0 km — Rechter Bach")
+    assert "".join(left.itertext()).endswith("— 60.0 km")
+    assert "".join(side_stream.itertext()).startswith("30.0–40.0 km — Seitenarm")
     assert root.find(".//*[@id='branch-way-201']").get("data-osm-way-id") == "201"
+
+
+def test_long_branch_label_wraps_after_dash_and_keeps_kilometre_inside(tmp_path):
+    model = RiverModel(
+        wikidata_id="QWRAP", name="Umbruchtest",
+        mouth_node_id=1, source_node_id=2, main_length_km=10,
+        main_path=[1, 2],
+        events=[RiverEvent(1, 0, "mouth", ""), RiverEvent(2, 10, "source", "")],
+        branches=[RiverBranch(
+            way_id=210, kind="tributary",
+            label="Sehr langer Name eines schmalen zufließenden Gewässers",
+            junction_node_id=10, junction_km=5, side="right",
+        )],
+    )
+    output = tmp_path / "wrapped-label.svg"
+    render_svg(model, output)
+    root = ET.parse(output).getroot()
+    label = root.find(".//*[@id='branch-label-way-210']")
+    tspans = list(label)
+
+    assert "label-wrapped" in label.get("class")
+    assert label.get("text-anchor") == "start"
+    assert tspans[0].text == "5.0 km — "
+    assert tspans[1].text == "Sehr langer Name eines schmalen zufließenden Gewässers"
 
 
 def test_side_arm_events_and_tributaries_are_labeled_outward_with_spacing(tmp_path):
@@ -421,7 +448,9 @@ def test_ford_and_weir_labels_require_osm_names_and_generic_names_flagged(tmp_pa
     assert root.find(".//*[@id='event-label-leader-node-50']") is None
     assert "".join(root.find(".//*[@id='event-label-node-51']").itertext()) == "Mühlenwehr"
     assert "".join(root.find(".//*[@id='event-label-node-52']").itertext()) == "Furt"
-    assert "3.0 km — Wehr" in "".join(root.find(".//*[@id='event-label-node-3']").itertext())
+    event_label = root.find(".//*[@id='event-label-node-3']")
+    assert event_label.get("text-anchor") == "end"
+    assert "Wehr — 3.0 km" in "".join(event_label.itertext())
 
     render_svg(model, output, debug=True)
     debug = output.read_text(encoding="utf-8")

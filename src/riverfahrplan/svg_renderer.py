@@ -158,6 +158,27 @@ def _waterway_link(content, wikidata_id, link_mode):
     return f'<g {attributes} role="link" tabindex="0">{content}</g>'
 
 
+def _inside_label_parts(label, kilometre, anchor):
+    """Order label text so the kilometre stays nearest the main stem."""
+    if anchor == "start":
+        return kilometre, label
+    return label, kilometre
+
+
+def _joined_label_markup(first, second, x, anchor, width):
+    """Render a combined label, wrapping after the em dash only when needed."""
+    combined = f"{first} — {second}"
+    available_width = (
+        width - x - 12 if anchor == "start" else x - 12
+    )
+    if len(combined) * 7.5 <= max(140, available_width):
+        return escape(combined), False
+    safe_x = f"{x:.2f}" if isinstance(x, float) else str(x)
+    return (
+        f'<tspan x="{safe_x}" dy="-0.35em">{escape(first)} — </tspan>'
+        f'<tspan x="{safe_x}" dy="1.1em">{escape(second)}</tspan>',
+        True,
+    )
 def _debug_card(card_id, title, rows, width):
     panel_x = 40
     panel_y = 68
@@ -428,27 +449,47 @@ def _fish_pass_symbol(symbol_id, x, y, direction, css_class=""):
     )
 
 
-def _branch_label(branch, x, yy, anchor, debug, link_mode):
+def _branch_label(branch, x, yy, anchor, debug, link_mode, width):
     if branch.kind == "side_stream":
         if branch.label:
-            base = f"{branch.label} — {branch.junction_km:.1f}–{branch.rejoin_km:.1f} km"
+            kilometre = (
+                f"{branch.junction_km:.1f}–{branch.rejoin_km:.1f} km"
+            )
+            first, second = _inside_label_parts(
+                branch.label, kilometre, anchor
+            )
+            markup, wrapped = _joined_label_markup(
+                first, second, x, anchor, width
+            )
         elif not debug:
             return ""
         else:
-            base = f"{branch.junction_km:.1f}–{branch.rejoin_km:.1f} km"
+            markup = escape(
+                f"{branch.junction_km:.1f}–{branch.rejoin_km:.1f} km"
+            )
+            wrapped = False
     else:
-        base = ("am Seitenarm" if branch.side_distance_km is not None
-                else f"{branch.junction_km:.1f} km")
+        kilometre = ("am Seitenarm" if branch.side_distance_km is not None
+                      else f"{branch.junction_km:.1f} km")
         if branch.label:
-            base = f"{branch.label} — {base}"
+            first, second = _inside_label_parts(
+                branch.label, kilometre, anchor
+            )
+            markup, wrapped = _joined_label_markup(
+                first, second, x, anchor, width
+            )
+        else:
+            markup = escape(kilometre)
+            wrapped = False
 
-    parts = [escape(base)]
+    parts = [markup]
     if debug:
         parts.append(_debug_trigger(f"debug-card-branch-way-{branch.way_id}"))
 
     text = (
         f'<text id="branch-label-way-{branch.way_id}" '
-        f'class="branch-label branch-label-{branch.kind}" x="{x}" y="{yy:.2f}" '
+        f'class="branch-label branch-label-{branch.kind}'
+        f'{" label-wrapped" if wrapped else ""}" x="{x}" y="{yy:.2f}" '
         f'text-anchor="{anchor}">{"".join(parts)}</text>'
     )
     return _waterway_link(text, branch.wikidata_id, link_mode)
@@ -550,7 +591,9 @@ def _render_side_details(branch, branch_x, sign, y, width, debug, link_mode,
         )
         if leader:
             output.append(leader)
-        output.append(_branch_label(child, label_x, label_y, anchor, debug, link_mode))
+        output.append(_branch_label(
+            child, label_x, label_y, anchor, debug, link_mode, width
+        ))
         output.append("</g>")
         if debug:
             _card_id, card = _branch_debug_card(child, width)
@@ -1472,16 +1515,25 @@ def _render_event_layer(model, plan, debug):
             if leader:
                 out.append(leader)
 
-        label = f"{event.km:.1f} km"
+        kilometre = f"{event.km:.1f} km"
         if event.label:
-            label += f" — {event.label}"
-        text_parts = [escape(label)]
+            first, second = _inside_label_parts(
+                event.label, kilometre, anchor
+            )
+            label_markup, wrapped = _joined_label_markup(
+                first, second, text_x, anchor, plan.width
+            )
+        else:
+            label_markup = escape(kilometre)
+            wrapped = False
+        text_parts = [label_markup]
         if debug:
             card_id, card = _event_debug_card(event, plan.width, model=model)
             text_parts.append(_debug_trigger(card_id))
             debug_cards.append(card)
         out.append(
-            f'<text id="event-label-{event_slug}" class="event-label event-label-{event.kind}" '
+            f'<text id="event-label-{event_slug}" class="event-label event-label-{event.kind}'
+            f'{" label-wrapped" if wrapped else ""}" '
             f'x="{text_x}" y="{text_y:.2f}" text-anchor="{anchor}">{"".join(text_parts)}</text>'
         )
         out.append("</g>")
@@ -1776,6 +1828,7 @@ def render_svg(
                 label_anchor,
                 debug,
                 waterway_link_mode,
+                width,
             )
         else:
             if branch.underground:
@@ -1832,6 +1885,7 @@ def render_svg(
                 label_anchor,
                 debug,
                 waterway_link_mode,
+                width,
             )
         if label:
             out.append(label)
