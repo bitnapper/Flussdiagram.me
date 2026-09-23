@@ -76,8 +76,15 @@ nginx does not read per-directory configuration such as Apache `.htaccess`
 files. Cache headers must be configured in nginx itself. The repository contains
 the ready-to-include `deploy/nginx-cache.conf` snippet. Install it outside the
 document root, for example as
-`/usr/local/etc/nginx/snippets/riverfahrplan-cache.conf` on FreeBSD, and include
-it inside the site's `server` block:
+`/usr/local/etc/nginx/snippets/riverfahrplan-cache.conf` on FreeBSD:
+
+```bash
+doas install -d -m 0755 /usr/local/etc/nginx/snippets
+doas install -m 0644 deploy/nginx-cache.conf \
+  /usr/local/etc/nginx/snippets/riverfahrplan-cache.conf
+```
+
+Then include it inside the site's `server` block:
 
 ```nginx
 include /usr/local/etc/nginx/snippets/riverfahrplan-cache.conf;
@@ -86,8 +93,14 @@ include /usr/local/etc/nginx/snippets/riverfahrplan-cache.conf;
 The snippet caches automatically versioned CSS, JavaScript, fonts, and vendored
 assets for one year with `immutable`. HTML, JSON, GeoJSON, SVG, and `config.js`
 are stored but revalidated before reuse; unchanged files can therefore use an
-ETag-backed `304 Not Modified` response. After installing or changing it, run
-`nginx -t` and reload nginx. Do not copy the snippet into the public web
+ETag-backed `304 Not Modified` response. After installing or changing it, run:
+
+```bash
+doas nginx -t
+doas service nginx reload
+```
+
+Do not copy the snippet into the public web
 directory: nginx would serve it as a file rather than apply it as configuration.
 
 ## Runtime data flow
