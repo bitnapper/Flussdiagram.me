@@ -1,6 +1,7 @@
 import argparse
 import json
 from pathlib import Path
+import re
 
 import pytest
 
@@ -18,6 +19,7 @@ from riverfahrplan.pipeline import load_dataset_file, process
 from riverfahrplan.relation_members import relation_way_ids
 from riverfahrplan.resources import default_web_dir
 from riverfahrplan.svg_renderer import render_svg
+from riverfahrplan.web_assets import copy_web_assets
 
 FIXTURE = Path(__file__).parent / "fixtures" / "simple_river.json"
 MULTIWAY_FIXTURE = Path(__file__).parent / "fixtures" / "multiway_side_stream.json"
@@ -59,16 +61,16 @@ def test_static_web_app_uses_local_oss_assets_and_generated_indexes():
     assert 'href="vendor/leaflet.css"' in html
     assert 'src="vendor/leaflet.js"' in html
     assert 'src="metadata.js"' in html
-    assert html.index('src="metadata.js"') < html.index('src="app.js?')
-    assert 'href="app.css?v=115"' in html
-    assert 'src="app.js?v=120"' in html
-    assert 'src="river-ids.js?v=2"' in html
-    assert html.index('src="river-ids.js?') < html.index('src="app.js?')
+    assert html.index('src="metadata.js"') < html.index('src="app.js"')
+    assert 'href="app.css"' in html
+    assert 'src="app.js"' in html
+    assert 'src="river-ids.js"' in html
+    assert html.index('src="river-ids.js"') < html.index('src="app.js"')
     assert 'fetch(url, { cache: "no-cache" })' in app
     assert 'riverIds.wikidataHash(qid)' in app
     assert 'riverIds.resolveHash(window.location.hash, state.manifest.rivers)' in app
     assert 'src="osm-map-link.js"' in html
-    assert html.index('src="osm-map-link.js"') < html.index('src="app.js?')
+    assert html.index('src="osm-map-link.js"') < html.index('src="app.js"')
     assert 'id="osm-map-link"' in html
     assert 'target="_blank" rel="noopener noreferrer"' in html
     assert 'map.on("moveend zoomend"' in app
@@ -256,6 +258,34 @@ def test_static_web_app_uses_local_oss_assets_and_generated_indexes():
         encoding="utf-8"
     )
     assert "BSD 2-Clause License" in licence
+
+
+def test_web_asset_copy_adds_content_versions(tmp_path):
+    versions = copy_web_assets(WEB_DIR, tmp_path)
+    html = (tmp_path / "index.html").read_text(encoding="utf-8")
+    css = (tmp_path / "app.css").read_text(encoding="utf-8")
+
+    for asset in (
+        "vendor/leaflet.css",
+        "app.css",
+        "vendor/leaflet.js",
+        "metadata.js",
+        "osm-map-link.js",
+        "river-ids.js",
+        "app.js",
+    ):
+        assert f'{asset}?v={versions[asset]}' in html
+        assert re.fullmatch(r"[0-9a-f]{12}", versions[asset])
+
+    for font in ("fonts/B612-Regular.ttf", "fonts/B612-Bold.ttf"):
+        assert f'{font}?v={versions[font]}' in css
+        assert re.fullmatch(r"[0-9a-f]{12}", versions[font])
+
+    assert 'src="config.js"' in html
+    assert 'src="config.js?v=' not in html
+    assert (tmp_path / "vendor" / "leaflet.js").read_bytes() == (
+        WEB_DIR / "vendor" / "leaflet.js"
+    ).read_bytes()
 
 
 def test_darkmode_chevrons_use_a_dedicated_high_contrast_colour():

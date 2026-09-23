@@ -283,7 +283,8 @@ def test_regional_site_script_builds_deployable_directory():
     assert "--pbf-input OTHER.osm.pbf" in script
     assert '--manifest "$output_dir/manifest.json"' in script
     assert '--output "$output_dir/catalogue.geojson"' in script
-    assert 'cp -R -- "$repo_root/src/riverfahrplan/resources/web/." "$output_dir/"' in script
+    assert "web_runner=" in script
+    assert '"${web_runner[@]}" "$output_dir"' in script
 
 
 def test_connected_waterways_expands_collected_objects():

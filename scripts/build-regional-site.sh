@@ -28,10 +28,13 @@ fi
 
 if [[ -x "$repo_root/.venv/bin/riverfahrplan-catalogue" ]]; then
   catalogue_runner=("$repo_root/.venv/bin/riverfahrplan-catalogue")
+  web_runner=(env "PYTHONPATH=$repo_root/src${PYTHONPATH:+:$PYTHONPATH}" "$repo_root/.venv/bin/python" -m riverfahrplan.web_assets)
 elif command -v riverfahrplan-catalogue >/dev/null 2>&1; then
   catalogue_runner=(env "PYTHONPATH=$repo_root/src${PYTHONPATH:+:$PYTHONPATH}" riverfahrplan-catalogue)
+  web_runner=(env "PYTHONPATH=$repo_root/src${PYTHONPATH:+:$PYTHONPATH}" python3 -m riverfahrplan.web_assets)
 else
   catalogue_runner=(env "PYTHONPATH=$repo_root/src${PYTHONPATH:+:$PYTHONPATH}" python -m riverfahrplan.catalogue)
+  web_runner=(env "PYTHONPATH=$repo_root/src${PYTHONPATH:+:$PYTHONPATH}" python -m riverfahrplan.web_assets)
 fi
 
 "${catalogue_runner[@]}" \
@@ -40,5 +43,6 @@ fi
   --output "$output_dir/catalogue.geojson" \
   "$@"
 
-cp -R -- "$repo_root/src/riverfahrplan/resources/web/." "$output_dir/"
+"${web_runner[@]}" "$output_dir"
 echo "Static regional site prepared in $output_dir"
+
