@@ -24,6 +24,7 @@ FIXTURE = Path(__file__).parent / "fixtures" / "simple_river.json"
 QUERY_DIR = default_query_dir()
 TEST_SERIES_SCRIPT = Path(__file__).parents[1] / "scripts" / "render-test-series.sh"
 WHEEL_SMOKE_SCRIPT = Path(__file__).parents[1] / "scripts" / "smoke-test-wheel.sh"
+NGINX_CACHE_CONFIG = Path(__file__).parents[1] / "deploy" / "nginx-cache.conf"
 
 
 def test_query_template(tmp_path):
@@ -72,7 +73,8 @@ def test_render_test_series_script_is_valid_and_has_ten_cases():
     assert 'catalogue_osm_args+=(--osm-input "$case_dir/osm.json")' in script
     assert '--output "$output_dir/catalogue.geojson"' in script
     assert 'catalogue_args+=(--manifest "$output_dir/manifest.json")' in script
-    assert 'cp -R -- "$repo_root/src/riverfahrplan/resources/web/." "$output_dir/"' in script
+    assert "web_runner=" in script
+    assert '"${web_runner[@]}" "$output_dir"' in script
     assert '--river-json-input "$case_dir/river.json"' in script
     assert '--svg-output "$case_dir/$wikidata_id.svg"' in script
     assert '--svg-output "$case_dir/$wikidata_id-$mode.svg"' in script
@@ -90,6 +92,16 @@ def test_wheel_smoke_script_checks_installed_resources():
     assert "default_web_dir" in script
     assert "module_path.is_relative_to(repository)" in script
     assert "module_path.is_relative_to(environment)" in script
+
+
+def test_nginx_cache_config_separates_versioned_assets_from_runtime_data():
+    config = NGINX_CACHE_CONFIG.read_text(encoding="utf-8")
+    assert "etag on;" in config
+    assert "location = /config.js" in config
+    assert "html|json|geojson|svg" in config
+    assert 'Cache-Control "no-cache"' in config
+    assert "css|js|ttf|woff2" in config
+    assert 'Cache-Control "public, max-age=31536000, immutable"' in config
 
 
 def test_cache_roundtrip(tmp_path):

@@ -26,7 +26,7 @@ from .osm import OsmDataset
 from .pbf import BOUNDARY_FILTER_EXPRESSIONS, REGIONAL_FILTER_EXPRESSIONS, load_pbf_dataset
 from .pipeline import process
 from .qa import collect_structural_qa_findings
-from .resources import copy_resource_tree, default_web_dir
+from .resources import default_web_dir
 from .svg_renderer import (
     DEFAULT_LAYOUT_PRESET,
     DEFAULT_VERTICAL_SCALE,
@@ -34,6 +34,7 @@ from .svg_renderer import (
     VERTICAL_SCALE_MODES,
     render_svg,
 )
+from .web_assets import copy_web_assets
 
 
 REGIONAL_REPORT_SCHEMA_VERSION = 2
@@ -552,7 +553,7 @@ def build_regional_site(
         successful_ids,
         region_bbox,
     )
-    copy_resource_tree(web_dir, output_dir)
+    copy_web_assets(web_dir, output_dir)
 
     failures = [result for result in results if result["status"] == "error"]
     report = {

@@ -3,14 +3,15 @@
 The `src/riverfahrplan/resources/web/` directory contains the dependency-light
 browser application for the generated river artefacts. It is shipped in the
 Python wheel and uses plain HTML, CSS, and JavaScript with a local copy of
-Leaflet 1.9.4. It has no server-side component, package manager, build step,
-framework, or CDN dependency.
+Leaflet 1.9.4. It has no server-side component, package manager, framework, or
+CDN dependency. A small Python staging step adds content-derived versions to
+the local asset URLs before deployment.
 
 The public application is branded **Flussdiagram.me – World Wide Waterways**. Its canonical production URL is `https://flussdiagram.me/`; `https://www.flussdiagram.me/` is an equivalent hostname provided by the hosting configuration. The HTML canonical link always points to the non-`www` origin.
 
 ## Deployable output
 
-`scripts/render-test-series.sh` copies the complete web application into its
+`scripts/render-test-series.sh` prepares the complete web application in its
 output directory after generating `manifest.json` and `catalogue.geojson`. The
 resulting directory can be copied unchanged to any ordinary static web server:
 
@@ -40,6 +41,18 @@ python3 -m http.server --directory test-output 8000
 
 Then open `http://localhost:8000/`.
 
+To update only the web client in an existing output directory without rendering
+the rivers again, run:
+
+```bash
+uv run riverfahrplan-web-assets dist-harz
+```
+
+The command derives twelve-character SHA-256 versions from the exact asset
+bytes. It updates the references in `index.html` and the font references in
+`app.css`; deployment-specific `config.js` and generated river artefacts keep
+their stable URLs. Manual `?v=...` increments are therefore unnecessary.
+
 On nginx, serve the directory with `index index.html;` so the public start URL
 is `/`. To redirect existing external `/index.html` links without catching
 nginx's internal `index` redirect, place this rule in the site's `server` block:
@@ -56,6 +69,26 @@ nginx after changing its configuration (`nginx -t` and `nginx -s reload`). The
 browser retains a river fragment in links such as `/index.html#wikidata=Q884175`;
 the web application also normalizes already loaded links to `/#wikidata=Q884175`
 without adding an extra history entry. The legal-page home links use `./`.
+
+### HTTP caching with nginx
+
+nginx does not read per-directory configuration such as Apache `.htaccess`
+files. Cache headers must be configured in nginx itself. The repository contains
+the ready-to-include `deploy/nginx-cache.conf` snippet. Install it outside the
+document root, for example as
+`/usr/local/etc/nginx/snippets/riverfahrplan-cache.conf` on FreeBSD, and include
+it inside the site's `server` block:
+
+```nginx
+include /usr/local/etc/nginx/snippets/riverfahrplan-cache.conf;
+```
+
+The snippet caches automatically versioned CSS, JavaScript, fonts, and vendored
+assets for one year with `immutable`. HTML, JSON, GeoJSON, SVG, and `config.js`
+are stored but revalidated before reuse; unchanged files can therefore use an
+ETag-backed `304 Not Modified` response. After installing or changing it, run
+`nginx -t` and reload nginx. Do not copy the snippet into the public web
+directory: nginx would serve it as a file rather than apply it as configuration.
 
 ## Runtime data flow
 

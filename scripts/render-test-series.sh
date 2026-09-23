@@ -53,17 +53,20 @@ if command -v uv >/dev/null 2>&1; then
     runner=(uv run --project "$repo_root" riverfahrplan)
     manifest_runner=(uv run --project "$repo_root" riverfahrplan-manifest)
     catalogue_runner=(uv run --project "$repo_root" riverfahrplan-catalogue)
+    web_runner=(uv run --project "$repo_root" riverfahrplan-web-assets)
 elif [[ -x "$repo_root/.venv/bin/riverfahrplan" ]]; then
     # A conventional local virtual environment works without uv or a global install.
     runner=(env "PYTHONPATH=$repo_root/src${PYTHONPATH:+:$PYTHONPATH}" "$repo_root/.venv/bin/riverfahrplan")
     manifest_runner=(env "PYTHONPATH=$repo_root/src${PYTHONPATH:+:$PYTHONPATH}" "$repo_root/.venv/bin/python" -m riverfahrplan.manifest)
     catalogue_runner=(env "PYTHONPATH=$repo_root/src${PYTHONPATH:+:$PYTHONPATH}" "$repo_root/.venv/bin/python" -m riverfahrplan.catalogue)
+    web_runner=(env "PYTHONPATH=$repo_root/src${PYTHONPATH:+:$PYTHONPATH}" "$repo_root/.venv/bin/python" -m riverfahrplan.web_assets)
 elif command -v riverfahrplan >/dev/null 2>&1; then
     # The installed command supplies Python and dependencies; PYTHONPATH still
     # ensures that imports come from this checkout.
     runner=(env "PYTHONPATH=$repo_root/src${PYTHONPATH:+:$PYTHONPATH}" riverfahrplan)
     manifest_runner=(env "PYTHONPATH=$repo_root/src${PYTHONPATH:+:$PYTHONPATH}" python3 -m riverfahrplan.manifest)
     catalogue_runner=(env "PYTHONPATH=$repo_root/src${PYTHONPATH:+:$PYTHONPATH}" python3 -m riverfahrplan.catalogue)
+    web_runner=(env "PYTHONPATH=$repo_root/src${PYTHONPATH:+:$PYTHONPATH}" python3 -m riverfahrplan.web_assets)
 else
     echo "Fehler: Weder uv noch riverfahrplan wurde gefunden." >&2
     exit 127
@@ -184,7 +187,7 @@ if ! "${catalogue_runner[@]}" "${catalogue_args[@]}"; then
     ((failures += 1))
 fi
 
-if ! cp -R -- "$repo_root/src/riverfahrplan/resources/web/." "$output_dir/"; then
+if ! "${web_runner[@]}" "$output_dir"; then
     echo "Fehler: Die statische Weboberfläche konnte nicht kopiert werden." >&2
     ((failures += 1))
 fi
@@ -197,3 +200,4 @@ echo "Gewässerkatalog: $output_dir/catalogue.geojson"
 echo "Weboberfläche: $output_dir/index.html"
 
 ((failures == 0))
+
