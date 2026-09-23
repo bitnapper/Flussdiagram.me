@@ -787,6 +787,7 @@ def test_waterway_event_pictograms_are_distinct_and_reused_in_legend():
         "dam",
         "aqueduct",
         "air_shaft",
+        "mine_shaft",
     )
     drawings = set()
     for kind in kinds:
