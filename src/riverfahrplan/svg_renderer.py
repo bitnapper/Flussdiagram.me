@@ -23,6 +23,7 @@ EVENT_TITLES = {
     "bridge": "Brücke",
     "aqueduct": "Aquädukt",
     "air_shaft": "Luftschacht",
+    "mine_shaft": "Schacht",
 }
 
 RECEIVER_TITLES = {
@@ -383,6 +384,10 @@ def _event_symbol(event, x, yy, css_prefix="event"):
         "air_shaft": (
             '<path class="symbol-line" d="M -6 7 V -3 H 6 V 7 '
             'M -9 -3 H 9 M -4 -7 V -11 M 0 -7 V -12 M 4 -7 V -11"/>'
+        ),
+        "mine_shaft": (
+            '<path class="symbol-line" d="M -6 7 V -3 H 6 V 7 '
+            'M -9 -3 H 9 M -5 -7 H 5"/>'
         ),
     }
     if event.kind in pictograms:

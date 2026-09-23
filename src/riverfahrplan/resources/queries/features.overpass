@@ -28,8 +28,7 @@ node(w.water_boundary_ways)->.water_boundary_nodes;
  node.main_nodes["ford"];
  node.main_nodes["barrier"~"^(weir|dam)$"];
  node.main_nodes["natural"="spring"];
- node.main_nodes["man_made"="mineshaft"]["mineshaft_type"="air"];
- node(r.river_relations)["man_made"="mineshaft"]["mineshaft_type"="air"];
+{{NETWORK_NODE_FEATURES}}
  node.main_nodes["name"];
  way(bn.main_nodes)["waterway"~"^(weir|dam|rapids)$"];
  way(bn.main_nodes)["barrier"~"^(weir|dam)$"];

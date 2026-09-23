@@ -61,7 +61,7 @@ def test_graph_and_model():
     assert all(branch.way_id != 300 for branch in model.branches)
 
 
-def test_relation_air_shaft_is_projected_and_rendered_when_disused(tmp_path):
+def test_member_way_air_shaft_is_rendered_when_disused(tmp_path):
     dataset = load_dataset_file(FIXTURE)
     node_type = type(dataset.nodes[1])
     dataset.nodes[50] = node_type(
@@ -74,16 +74,14 @@ def test_relation_air_shaft_is_projected_and_rendered_when_disused(tmp_path):
             "disused": "yes",
         },
     )
-    dataset.relations[900].members.append(
-        {"type": "node", "ref": 50, "role": "air_shaft"}
-    )
+    dataset.ways[100].node_ids.insert(1, 50)
 
     model = build_river_model(dataset, build_graph(dataset, "QTEST"), "QTEST")
 
     shaft = next(event for event in model.events if event.osm_id == 50)
     assert shaft.kind == "air_shaft"
     assert shaft.label == ""
-    assert shaft.match_method == "relation_member_projection"
+    assert shaft.match_method is None
     assert 0 < shaft.km < model.main_length_km
 
     output = tmp_path / "air-shaft.svg"
@@ -103,6 +101,46 @@ def test_relation_air_shaft_is_projected_and_rendered_when_disused(tmp_path):
         "type": "Point",
         "coordinates": [10.001, 50.015],
     }
+
+
+def test_other_mineshaft_type_is_kept_as_generic_shaft():
+    dataset = load_dataset_file(FIXTURE)
+    node_type = type(dataset.nodes[1])
+    dataset.nodes[50] = node_type(
+        50,
+        10.0,
+        50.015,
+        {
+            "man_made": "mineshaft",
+            "mineshaft_type": "access",
+        },
+    )
+    dataset.ways[100].node_ids.insert(1, 50)
+
+    model = build_river_model(dataset, build_graph(dataset, "QTEST"), "QTEST")
+
+    shaft = next(event for event in model.events if event.osm_id == 50)
+    assert shaft.kind == "mine_shaft"
+
+
+def test_direct_relation_mineshaft_node_remains_supported_by_projection():
+    dataset = load_dataset_file(FIXTURE)
+    node_type = type(dataset.nodes[1])
+    dataset.nodes[50] = node_type(
+        50,
+        10.001,
+        50.015,
+        {"man_made": "mineshaft", "mineshaft_type": "air"},
+    )
+    dataset.relations[900].members.append(
+        {"type": "node", "ref": 50, "role": "air_shaft"}
+    )
+
+    model = build_river_model(dataset, build_graph(dataset, "QTEST"), "QTEST")
+
+    shaft = next(event for event in model.events if event.osm_id == 50)
+    assert shaft.kind == "air_shaft"
+    assert shaft.match_method == "relation_node_projection"
 
 
 def test_mouth_receiver_uses_waterway_relation_for_name_and_link(tmp_path):
