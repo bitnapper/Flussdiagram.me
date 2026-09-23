@@ -90,6 +90,9 @@ def test_wheel_smoke_script_checks_installed_resources():
     assert "pip install --no-deps" in script
     assert "default_query_dir" in script
     assert "default_web_dir" in script
+    assert "copy_web_assets" in script
+    assert "riverfahrplan-web-assets" in script
+    assert 'app.css?v={versions["app.css"]}' in script
     assert "module_path.is_relative_to(repository)" in script
     assert "module_path.is_relative_to(environment)" in script
 

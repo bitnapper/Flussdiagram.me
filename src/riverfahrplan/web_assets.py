@@ -40,14 +40,14 @@ def _replace_css_url(css, asset, version):
     return updated
 
 
-def _replace_html_asset(html, asset, version):
+def _replace_html_asset(html, asset, version, required=False):
     pattern = re.compile(
         rf'(?P<prefix>(?:href|src)=")({re.escape(asset)})'
         rf'(?:\?v=[^"]+)?(?P<suffix>")'
     )
     replacement = rf"\g<prefix>{asset}?v={version}\g<suffix>"
     updated, count = pattern.subn(replacement, html)
-    if count != 1:
+    if required and count != 1:
         raise ValueError(f"Expected one HTML reference to {asset}, found {count}")
     return updated
 
@@ -89,10 +89,18 @@ def copy_web_assets(source, destination):
     versions.update(
         {asset: content_version(files[asset]) for asset in VERSIONED_ASSETS}
     )
-    html = files["index.html"].decode("utf-8")
-    for asset in VERSIONED_ASSETS:
-        html = _replace_html_asset(html, asset, versions[asset])
-    files["index.html"] = html.encode("utf-8")
+    for relative_path in sorted(files):
+        if not relative_path.endswith(".html"):
+            continue
+        html = files[relative_path].decode("utf-8")
+        for asset in VERSIONED_ASSETS:
+            html = _replace_html_asset(
+                html,
+                asset,
+                versions[asset],
+                required=relative_path == "index.html",
+            )
+        files[relative_path] = html.encode("utf-8")
 
     for relative_path, content in files.items():
         target = destination / relative_path

@@ -63,6 +63,10 @@ def test_static_web_app_uses_local_oss_assets_and_generated_indexes():
     assert 'src="metadata.js"' in html
     assert html.index('src="metadata.js"') < html.index('src="app.js"')
     assert 'href="app.css"' in html
+    assert 'href="app.css"' in imprint
+    assert 'href="app.css"' in privacy
+    assert "app.css?v=" not in imprint
+    assert "app.css?v=" not in privacy
     assert 'src="app.js"' in html
     assert 'src="river-ids.js"' in html
     assert html.index('src="river-ids.js"') < html.index('src="app.js"')
@@ -264,6 +268,8 @@ def test_web_asset_copy_adds_content_versions(tmp_path):
     versions = copy_web_assets(WEB_DIR, tmp_path)
     html = (tmp_path / "index.html").read_text(encoding="utf-8")
     css = (tmp_path / "app.css").read_text(encoding="utf-8")
+    imprint = (tmp_path / "impressum.html").read_text(encoding="utf-8")
+    privacy = (tmp_path / "datenschutz.html").read_text(encoding="utf-8")
 
     for asset in (
         "vendor/leaflet.css",
@@ -283,6 +289,10 @@ def test_web_asset_copy_adds_content_versions(tmp_path):
 
     assert 'src="config.js"' in html
     assert 'src="config.js?v=' not in html
+    assert f'app.css?v={versions["app.css"]}' in imprint
+    assert f'app.css?v={versions["app.css"]}' in privacy
+    assert "app.css?v=110" not in imprint
+    assert "app.css?v=110" not in privacy
     assert (tmp_path / "vendor" / "leaflet.js").read_bytes() == (
         WEB_DIR / "vendor" / "leaflet.js"
     ).read_bytes()

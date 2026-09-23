@@ -28,11 +28,8 @@ import sys
 import riverfahrplan
 from riverfahrplan.cli import make_parser
 from riverfahrplan.query_loader import QueryLoader
-from riverfahrplan.resources import (
-    copy_resource_tree,
-    default_query_dir,
-    default_web_dir,
-)
+from riverfahrplan.resources import default_query_dir, default_web_dir
+from riverfahrplan.web_assets import copy_web_assets
 
 repository = Path(sys.argv[1]).resolve()
 environment = Path(sys.argv[2]).resolve()
@@ -50,12 +47,16 @@ query = QueryLoader(default_query_dir()).render(
 assert "Q445057" in query
 assert "{{WIKIDATA_ID}}" not in query
 
-copy_resource_tree(default_web_dir(), "site")
+versions = copy_web_assets(default_web_dir(), "site")
 assert Path("site/index.html").is_file()
 assert Path("site/vendor/leaflet.js").is_file()
 assert Path("site/vendor/LEAFLET-LICENSE").is_file()
+assert f'app.css?v={versions["app.css"]}' in Path("site/index.html").read_text()
+assert f'app.css?v={versions["app.css"]}' in Path("site/impressum.html").read_text()
+assert f'app.css?v={versions["app.css"]}' in Path("site/datenschutz.html").read_text()
 PY
 
 "$smoke_root/venv/bin/riverfahrplan" --help >/dev/null
 "$smoke_root/venv/bin/riverfahrplan-regional-build" --help >/dev/null
+"$smoke_root/venv/bin/riverfahrplan-web-assets" --help >/dev/null
 echo "Wheel smoke test passed."
