@@ -60,8 +60,8 @@ def test_static_web_app_uses_local_oss_assets_and_generated_indexes():
     assert 'src="vendor/leaflet.js"' in html
     assert 'src="metadata.js"' in html
     assert html.index('src="metadata.js"') < html.index('src="app.js?')
-    assert 'href="app.css?v=114"' in html
-    assert 'src="app.js?v=119"' in html
+    assert 'href="app.css?v=115"' in html
+    assert 'src="app.js?v=120"' in html
     assert 'src="river-ids.js?v=2"' in html
     assert html.index('src="river-ids.js?') < html.index('src="app.js?')
     assert 'fetch(url, { cache: "no-cache" })' in app
@@ -224,7 +224,12 @@ def test_static_web_app_uses_local_oss_assets_and_generated_indexes():
     assert "--side-panel-max-width: 52rem" in css
     assert "clamp(var(--side-panel-min-width), 50%, var(--side-panel-max-width))" in css
     assert "--diagram-fallback-width: 800px" in css
-    assert "width: var(--diagram-native-width, var(--diagram-fallback-width))" in css
+    assert "max-width: var(--diagram-native-width, var(--diagram-fallback-width))" in css
+    assert "width: 100%" in css
+    assert "overflow-x: hidden" in css
+    assert ".name-comparison .comparison-result" in css
+    assert 'badge.setAttribute("aria-label", label)' in app
+    assert "badge.title = label" in app
     assert ".diagram svg .event-label" in css
     assert "font-size: 16px" in css
     assert "@media (prefers-color-scheme: dark)" in css
