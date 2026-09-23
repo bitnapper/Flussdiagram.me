@@ -2,6 +2,7 @@ from pathlib import Path
 import subprocess
 import tempfile
 
+from .feature_specs import regional_pbf_feature_filters
 from .osm import OsmDataset
 
 
@@ -17,7 +18,7 @@ OSMIUM_FILTER_EXPRESSIONS = (
 # The regional renderer additionally needs the nearby network, water areas and
 # linear structures that the per-river Overpass queries would normally return.
 REGIONAL_FILTER_EXPRESSIONS = (
-    "n/man_made=mineshaft",
+    *regional_pbf_feature_filters(),
     "w/waterway",
     "r/type=waterway",
     "r/waterway",
