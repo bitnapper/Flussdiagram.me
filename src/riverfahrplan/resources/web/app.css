@@ -443,7 +443,8 @@ h2 {
 .diagram {
   min-height: 16rem;
   padding: 0.75rem;
-  overflow: auto;
+  overflow-x: hidden;
+  overflow-y: auto;
   background: linear-gradient(var(--diagram-background), var(--diagram-background-soft));
   border-bottom: 1px solid var(--line);
 }
@@ -453,9 +454,9 @@ h2 {
   --water-area-stroke: var(--river);
   --underground-outline: var(--diagram-underground-outline);
   display: block;
-  width: var(--diagram-native-width, var(--diagram-fallback-width));
-  min-width: var(--diagram-native-width, var(--diagram-fallback-width));
-  max-width: none;
+  width: 100%;
+  min-width: 0;
+  max-width: var(--diagram-native-width, var(--diagram-fallback-width));
   height: auto;
   margin-inline: auto;
 }
@@ -727,6 +728,12 @@ h2 {
   vertical-align: top;
 }
 
+.name-comparison .comparison-result {
+  width: 1%;
+  text-align: center;
+  white-space: nowrap;
+}
+
 .comparison-values {
   margin: 0;
   padding: 0;
@@ -734,10 +741,15 @@ h2 {
 }
 
 .comparison-status {
-  display: inline-block;
-  padding: 0.15rem 0.35rem;
-  border-radius: 999px;
+  display: inline-grid;
+  width: 1.65rem;
+  height: 1.65rem;
+  place-items: center;
+  padding: 0;
+  border-radius: 50%;
   background: #e8eef1;
+  font-weight: 700;
+  line-height: 1;
   white-space: nowrap;
 }
 
