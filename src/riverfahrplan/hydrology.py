@@ -2,6 +2,7 @@ import math
 
 import networkx as nx
 
+from .feature_specs import classify_network_node_feature
 from .graph import (
     GEOD,
     choose_mouth,
@@ -217,13 +218,11 @@ def classify_branch(node_ids, main_nodes, main_index):
 def tagged_event(tags):
     """Return a semantic event kind and only an actual OSM name as label."""
     name = tags.get("name", "")
-    if (
-        tags.get("man_made") == "mineshaft"
-        and tags.get("mineshaft_type") == "air"
-    ):
+    network_kind = classify_network_node_feature(tags)
+    if network_kind is not None:
         # ``disused=yes`` describes the operating state, not the physical
-        # existence of the shaft. Keep these visible in the diagram.
-        return "air_shaft", name
+        # existence of the mapped structure. Keep these visible.
+        return network_kind, name
     for (key, value), kind in EVENT_TAGS.items():
         if tags.get(key) == value:
             return kind, name
@@ -234,13 +233,13 @@ def tagged_event(tags):
     return None
 
 
-def _project_relation_air_shafts(dataset, result, path, distances, assigned_nodes):
-    """Project air-shaft node members of the target relation onto its path.
+def _project_network_node_features(dataset, result, path, distances, assigned_nodes):
+    """Project tagged nodes associated with target-relation Ways onto its path.
 
-    Mine ventilation shafts are commonly relation members without also being
-    vertices of the underground waterway Way. Relation membership supplies
-    the semantic association; the nearest main-path segment supplies the
-    schematic river kilometre.
+    The normal mapping is Relation -> member Way -> referenced feature Node.
+    Direct node relation members remain supported as an alternative mapping.
+    Nodes already on the selected main path were assigned before this function
+    and are deliberately skipped.
     """
     events = []
     seen = set(assigned_nodes)
@@ -260,15 +259,23 @@ def _project_relation_air_shafts(dataset, result, path, distances, assigned_node
         }
         if not member_way_ids.intersection(result.main_way_ids):
             continue
-        for member in relation.members:
-            if member.get("type") != "node" or member.get("ref") is None:
-                continue
-            node_id = int(member["ref"])
+        way_node_ids = {
+            node_id
+            for way_id in member_way_ids
+            if way_id in dataset.ways
+            for node_id in dataset.ways[way_id].node_ids
+        }
+        direct_node_ids = {
+            int(member["ref"])
+            for member in relation.members
+            if member.get("type") == "node" and member.get("ref") is not None
+        }
+        for node_id in sorted(way_node_ids | direct_node_ids):
             if node_id in seen or node_id not in dataset.nodes:
                 continue
             node = dataset.nodes[node_id]
             semantic = tagged_event(node.tags)
-            if semantic is None or semantic[0] != "air_shaft":
+            if classify_network_node_feature(node.tags) is None:
                 continue
 
             best = None
@@ -307,11 +314,15 @@ def _project_relation_air_shafts(dataset, result, path, distances, assigned_node
                 RiverEvent(
                     node_id=node_id,
                     km=(distances[a_id] + fraction * segment_length) / 1000,
-                    kind="air_shaft",
+                    kind=semantic[0],
                     label=semantic[1],
                     object_type="node",
                     osm_id=node_id,
-                    match_method="relation_member_projection",
+                    match_method=(
+                        "network_node_projection"
+                        if node_id in way_node_ids
+                        else "relation_node_projection"
+                    ),
                 )
             )
             seen.add(node_id)
@@ -605,7 +616,7 @@ def build_river_model(dataset, result, wikidata_id):
         path,
     )
     passages = find_passages(dataset, path, distances, source_waterbody)
-    projected_events = _project_relation_air_shafts(
+    projected_events = _project_network_node_features(
         dataset,
         result,
         path,
