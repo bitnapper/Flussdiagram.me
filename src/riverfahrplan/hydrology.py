@@ -2,7 +2,10 @@ import math
 
 import networkx as nx
 
-from .feature_specs import classify_network_node_feature
+from .feature_specs import (
+    classify_network_node_feature,
+    classify_point_feature,
+)
 from .graph import (
     GEOD,
     choose_mouth,
@@ -30,21 +33,6 @@ from .side_networks import (
 )
 from .sources import find_source_formation, find_source_waterbody
 from .water_features import water_kind, waterway_relation_for_ways
-
-
-EVENT_TAGS = {
-    ("waterway", "weir"): "weir",
-    ("waterway", "dam"): "dam",
-    ("waterway", "waterfall"): "waterfall",
-    ("waterway", "rapids"): "rapids",
-    ("waterway", "lock_gate"): "lock_gate",
-    ("waterway", "sluice_gate"): "sluice_gate",
-    ("waterway", "floodgate"): "floodgate",
-    ("waterway", "fish_pass"): "fish_pass",
-    ("barrier", "weir"): "weir",
-    ("barrier", "dam"): "dam",
-    ("natural", "spring"): "spring",
-}
 
 
 MIN_UNDERGROUND_KM = 0.15
@@ -218,18 +206,11 @@ def classify_branch(node_ids, main_nodes, main_index):
 def tagged_event(tags):
     """Return a semantic event kind and only an actual OSM name as label."""
     name = tags.get("name", "")
-    network_kind = classify_network_node_feature(tags)
-    if network_kind is not None:
+    kind = classify_point_feature(tags)
+    if kind is not None:
         # ``disused=yes`` describes the operating state, not the physical
         # existence of the mapped structure. Keep these visible.
-        return network_kind, name
-    for (key, value), kind in EVENT_TAGS.items():
-        if tags.get(key) == value:
-            return kind, name
-    if "ford" in tags:
-        return "ford", name
-    if name:
-        return "named_point", name
+        return kind, name
     return None
 
 
