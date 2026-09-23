@@ -122,7 +122,7 @@ def test_regional_index_excludes_unconnected_waterways():
     assert 9991 not in subset.nodes
 
 
-def test_regional_index_keeps_relation_air_shafts_and_underground_sections():
+def test_regional_index_keeps_member_way_shafts_and_underground_sections():
     dataset = load_dataset_file(FIXTURE)
     dataset.nodes[50] = OsmNode(
         50,
@@ -134,9 +134,7 @@ def test_regional_index_keeps_relation_air_shafts_and_underground_sections():
             "disused": "yes",
         },
     )
-    dataset.relations[900].members.append(
-        {"type": "node", "ref": 50, "role": "air_shaft"}
-    )
+    dataset.ways[100].node_ids.insert(1, 50)
     dataset.ways[100].tags["tunnel"] = "yes"
 
     subset = RegionalDatasetIndex(dataset).subset_for("QTEST")
@@ -148,6 +146,40 @@ def test_regional_index_keeps_relation_air_shafts_and_underground_sections():
         for event in model.events
     )
     assert model.metadata["underground_main_sections"]
+
+
+def test_raw_and_regional_paths_have_same_network_feature_semantics():
+    dataset = load_dataset_file(FIXTURE)
+    dataset.nodes[50] = OsmNode(
+        50,
+        10.0,
+        50.015,
+        {"man_made": "mineshaft", "mineshaft_type": "air", "disused": "yes"},
+    )
+    dataset.nodes[51] = OsmNode(
+        51,
+        10.0,
+        50.017,
+        {"man_made": "mineshaft", "mineshaft_type": "access"},
+    )
+    dataset.ways[100].node_ids[1:1] = [51, 50]
+
+    direct = build_river_model(dataset, build_graph(dataset, "QTEST"), "QTEST")
+    subset = RegionalDatasetIndex(dataset).subset_for("QTEST")
+    regional = build_river_model(subset, build_graph(subset, "QTEST"), "QTEST")
+
+    def semantics(model):
+        return sorted(
+            (event.osm_id, event.kind, round(event.km, 6))
+            for event in model.events
+            if event.osm_id in {50, 51}
+        )
+
+    assert semantics(direct) == semantics(regional)
+    assert {(event.osm_id, event.kind) for event in direct.events} >= {
+        (50, "air_shaft"),
+        (51, "mine_shaft"),
+    }
 
 
 def test_regional_build_writes_partial_static_site_and_report(tmp_path):
@@ -274,8 +306,9 @@ def test_feature_query_loads_linear_features_and_water_areas():
     assert ".main_nodes is_in->.containing_areas;" in query
     assert 'way(pivot.containing_areas)["natural"="water"]' in query
     assert 'way(bn.water_boundary_nodes)["waterway"~"^(weir|dam)$"]' in query
-    assert 'node.main_nodes["man_made"="mineshaft"]["mineshaft_type"="air"]' in query
-    assert 'node(r.river_relations)["man_made"="mineshaft"]["mineshaft_type"="air"]' in query
+    assert 'node.main_nodes["man_made"="mineshaft"]' in query
+    assert 'node(r.river_relations)["man_made"="mineshaft"]' in query
+    assert "mineshaft_type" not in query
     assert ".containing_waters;" in query
     assert ".water_boundary_features;" in query
     assert "(._;>;);\nout body;" in query
