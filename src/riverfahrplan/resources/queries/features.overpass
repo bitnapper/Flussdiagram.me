@@ -24,12 +24,7 @@ node(w.water_boundary_ways)->.water_boundary_nodes;
  way(bn.water_boundary_nodes)["barrier"~"^(weir|dam)$"];
 )->.water_boundary_features;
 (
- node.main_nodes[waterway~"^(weir|dam|waterfall|rapids|lock_gate|sluice_gate|floodgate|fish_pass)$"];
- node.main_nodes["ford"];
- node.main_nodes["barrier"~"^(weir|dam)$"];
- node.main_nodes["natural"="spring"];
-{{NETWORK_NODE_FEATURES}}
- node.main_nodes["name"];
+{{POINT_FEATURES}}
  way(bn.main_nodes)["waterway"~"^(weir|dam|rapids)$"];
  way(bn.main_nodes)["barrier"~"^(weir|dam)$"];
  way(bn.main_nodes)["natural"="water"];
