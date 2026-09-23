@@ -101,6 +101,10 @@ def test_regional_pbf_filter_loads_analysis_objects():
     )
     assert "w/waterway" in command
     assert "n/man_made=mineshaft" in command
+    assert "n/waterway=waterfall" in command
+    assert "n/barrier=weir" in command
+    assert "n/natural=spring" in command
+    assert "n/ford" in command
     assert "wr/natural=water" in command
     assert "w/barrier=weir,dam" in command
 
@@ -308,6 +312,11 @@ def test_feature_query_loads_linear_features_and_water_areas():
     assert 'way(bn.water_boundary_nodes)["waterway"~"^(weir|dam)$"]' in query
     assert 'node.main_nodes["man_made"="mineshaft"]' in query
     assert 'node(r.river_relations)["man_made"="mineshaft"]' in query
+    assert 'node.main_nodes["waterway"="waterfall"]' in query
+    assert 'node.main_nodes["barrier"="weir"]' in query
+    assert 'node.main_nodes["ford"]' in query
+    assert 'node.main_nodes["name"]' in query
+    assert 'node(r.river_relations)["waterway"="waterfall"]' not in query
     assert "mineshaft_type" not in query
     assert ".containing_waters;" in query
     assert ".water_boundary_features;" in query
