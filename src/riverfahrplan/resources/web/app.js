@@ -1846,7 +1846,6 @@
     state.selectedGeometry = null;
     state.selectedObject = null;
     updateOsmMapLink();
-    document.body.classList.add("river-selected");
     elements.errorView.hidden = true;
     elements.overviewView.hidden = true;
     elements.riverView.hidden = false;
@@ -1920,7 +1919,6 @@
     state.mode = "overview";
     resetDiagramInteraction();
     clearQaLayer();
-    document.body.classList.remove("river-selected");
     state.selectedRiver = null;
     state.selectedGeometry = null;
     state.selectedObject = null;
@@ -1948,7 +1946,6 @@
     state.selectedGeometry = null;
     state.selectedObject = null;
     updateOsmMapLink();
-    document.body.classList.remove("river-selected");
     elements.overviewView.hidden = true;
     elements.riverView.hidden = true;
     elements.riverLoading.hidden = true;

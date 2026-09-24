@@ -100,8 +100,8 @@ the same logical catalogue rather than sending one large file.
 ## Deployable static directory
 
 Once diagram case directories and their `manifest.json` exist in an output
-directory, the helper below generates the regional catalogue and copies the
-buildless web client into the same directory:
+directory, the helper below generates the regional catalogue and prepares the
+static web client with content-versioned local asset URLs in the same directory:
 
 ```bash
 scripts/build-regional-site.sh data/harz.osm.pbf test-output
