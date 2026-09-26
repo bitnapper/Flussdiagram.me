@@ -121,6 +121,27 @@ Length, source and mouth claims are normalised from `P2043`, `P885` and `P403`.
 Direct tributary and traversed-waterbody counts compare rendered tributaries
 and water areas with the selected item's direct `P974` and `P469` statements;
 rapids, side streams and distributaries are deliberately outside that count.
+
+Cross-system water transfers are represented as top-level `transfer` branches.
+Recognition requires a directed relation component from the selected main stem
+to a separate, actually connected flowing waterway; relation membership and
+`destination=*` alone are not proof. `transfer_role` records whether the
+selected river is the source or destination. `transfer_connections` preserves
+only the directly opposite OSM/Wikidata identities and connection nodes. The
+foreign river graph and its tributaries are never attached recursively, and a
+transfer does not affect main-path selection or main-stem length.
+
+The targeted Overpass expansion and `RegionalDatasetIndex` use the same
+acquisition rule. Relations leaving the main stem are expanded as before;
+`destination=*`, `side_stream` and `anabranch` roles additionally allow an
+incoming candidate to be expanded. Only waterway Ways touching these hinted
+relations and their relation bodies are loaded at the far end. Hydrology then
+performs the stricter topology check above. Real identity references are
+Stimmecke (`relation/15703979`, Ecker `Q1281562` → Ilse `Q451537`), Eckergraben
+(`relation/15704005`, Ecker → Oker `Q701512`) and Ableitung zur Odertalsperre
+(`relation/21416416`, Sperrlutter `Q1770286` and Breitenbeek `Q906188` → Oder
+`Q445057`). OSM Way order remains authoritative for every direction.
+
 Administrative areas deliberately use asymmetric semantics: OSM supplies the
 complete set of crossed boundaries, while Wikidata `P131` supplies assignments,
 not an exhaustive traversal list. The browser matches only identical QIDs and

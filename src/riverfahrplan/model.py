@@ -62,6 +62,8 @@ class RiverBranch:
     junction_lon: float | None = None
     junction_lat: float | None = None
     junction_areas: list[dict] = field(default_factory=list)
+    transfer_role: str | None = None
+    transfer_connections: list[dict] = field(default_factory=list)
 
 
 @dataclass

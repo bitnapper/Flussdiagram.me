@@ -131,4 +131,7 @@ def overpass_point_feature_selectors():
 
 
 def query_placeholders():
-    return {"POINT_FEATURES": overpass_point_feature_selectors()}
+    return {
+        "POINT_FEATURES": overpass_point_feature_selectors(),
+        "TRANSFER_RELATION_IDS": "0",
+    }

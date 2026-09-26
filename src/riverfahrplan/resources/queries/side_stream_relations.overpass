@@ -1,9 +1,27 @@
 [out:json][timeout:180];
-relation(id:{{RELATION_IDS}})->.side_stream_relations;
-way(r.side_stream_relations)->.side_stream_ways;
+relation(id:{{RELATION_IDS}})->.selected;
+relation(id:{{TRANSFER_RELATION_IDS}})->.transfer_candidates;
+way(r.selected)->.selected_ways;
+way(r.transfer_candidates)->.transfer_ways;
+node(w.transfer_ways)->.transfer_nodes;
+way(bn.transfer_nodes)["waterway"]->.transfer_neighbors;
 (
-  .side_stream_relations;
-  .side_stream_ways;
+  rel(bw.transfer_neighbors)["type"="waterway"];
+  rel(bw.transfer_neighbors)["waterway"];
+)->.neighbor_relations;
+(
+  .selected;
+  .neighbor_relations;
 );
-(._;>;);
+out body;
+(
+  way.selected_ways;
+  way.transfer_neighbors;
+);
+out body;
+(
+  way.selected_ways;
+  way.transfer_neighbors;
+);
+>;
 out body;

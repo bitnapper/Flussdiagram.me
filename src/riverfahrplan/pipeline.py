@@ -22,7 +22,7 @@ QUERY_FILES = (
 
 
 def side_stream_relation_ids(dataset, wikidata_id):
-    """Return relations attached to Ways that flow away from the main river."""
+    """Return side-network and transfer relations that need full geometry."""
     main_way_ids = determine_main_way_ids(dataset, wikidata_id)
     main_nodes = {
         node_id
@@ -31,9 +31,12 @@ def side_stream_relation_ids(dataset, wikidata_id):
         for node_id in dataset.ways[way_id].node_ids
     }
     outlet_way_ids = set()
+    touching_way_ids = set()
     for way in dataset.ways.values():
         if way.osm_id in main_way_ids or not is_flowing_waterway(way.tags):
             continue
+        if set(way.node_ids).intersection(main_nodes):
+            touching_way_ids.add(way.osm_id)
         if any(
             a in main_nodes and b not in main_nodes
             for a, b in zip(way.node_ids, way.node_ids[1:])
@@ -44,14 +47,44 @@ def side_stream_relation_ids(dataset, wikidata_id):
     for relation in dataset.relations.values():
         if relation.tags.get("type") != "waterway" and "waterway" not in relation.tags:
             continue
-        if any(
-            member.get("type") == "way"
-            and member.get("ref") is not None
-            and int(member["ref"]) in outlet_way_ids
+        member_way_ids = {
+            int(member["ref"])
             for member in relation.members
+            if member.get("type") == "way" and member.get("ref") is not None
+        }
+        has_transfer_hint = bool(relation.tags.get("destination")) or any(
+            member.get("type") == "way"
+            and (member.get("role") or "") in {"side_stream", "anabranch"}
+            for member in relation.members
+        )
+        if member_way_ids.intersection(outlet_way_ids) or (
+            has_transfer_hint and member_way_ids.intersection(touching_way_ids)
         ):
             relation_ids.add(relation.osm_id)
     return sorted(relation_ids)
+
+
+def transfer_hint_relation_ids(dataset, relation_ids):
+    """Return selected relations that may connect two river systems.
+
+    The hints only control acquisition of waterways touching the expanded
+    relation.  Hydrology still requires a complete directed connection and
+    never promotes a relation from tags alone.
+    """
+    selected = set(relation_ids)
+    return sorted(
+        relation.osm_id
+        for relation in dataset.relations.values()
+        if relation.osm_id in selected
+        and (
+            relation.tags.get("destination")
+            or any(
+                member.get("type") == "way"
+                and (member.get("role") or "") in {"side_stream", "anabranch"}
+                for member in relation.members
+            )
+        )
+    )
 
 
 def _noop(_message):
@@ -111,6 +144,10 @@ def load_osm_data(
         query = loader.render(
             name,
             RELATION_IDS=",".join(str(relation_id) for relation_id in relation_ids),
+            TRANSFER_RELATION_IDS=",".join(
+                str(relation_id)
+                for relation_id in transfer_hint_relation_ids(dataset, relation_ids)
+            ) or "0",
         )
         data = None
         if use_cache and not refresh_cache:
@@ -223,6 +260,7 @@ def process(
         "tributary": "Zufluss",
         "distributary": "Abfluss",
         "side_stream": "Seitennetz",
+        "transfer": "Überleitung",
     }
     for branch in model.branches:
         if "name_from_relation_missing_way_name" in branch.qa_flags:
