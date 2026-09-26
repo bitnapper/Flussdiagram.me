@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-labelledby="title desc">
+  <title id="title">Flussdiagram.me – Logoentwurf Zusammenfluss</title>
+  <desc id="desc">Eine schematische Flusslinie mit zwei Zuflüssen und vier Knoten auf dunklem Grund.</desc>
+  <rect width="64" height="64" rx="13" fill="#102f3e"/>
+  <g fill="none" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M32 9 V55" stroke="#25b9e5" stroke-width="6"/>
+    <path d="M10 20 H18 Q22 20 25 24 L32 31" stroke="#8ee4ff" stroke-width="5"/>
+    <path d="M54 40 H46 Q42 40 39 44 L32 51" stroke="#8ee4ff" stroke-width="5"/>
+  </g>
+  <g fill="#fff">
+    <circle cx="32" cy="10" r="3.5"/>
+    <circle cx="12" cy="20" r="3.5"/>
+    <circle cx="52" cy="40" r="3.5"/>
+    <circle cx="32" cy="54" r="3.5"/>
+  </g>
+</svg>

@@ -9,6 +9,7 @@ from .resources import default_web_dir
 
 
 VERSIONED_ASSETS = (
+    "favicon.svg",
     "vendor/leaflet.css",
     "app.css",
     "vendor/leaflet.js",
