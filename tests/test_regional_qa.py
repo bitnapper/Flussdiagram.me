@@ -302,6 +302,18 @@ def test_auto_jobs_are_bounded_by_memory_cpu_and_tasks(monkeypatch):
     assert limits["memory_limit"] is None
 
 
+def test_available_memory_honours_cgroup_limit(tmp_path):
+    from riverfahrplan.regional import _available_memory_mib
+
+    meminfo = tmp_path / "meminfo"
+    meminfo.write_text("MemAvailable: 8388608 kB\n", encoding="ascii")
+    cgroup = tmp_path / "cgroup"
+    cgroup.mkdir()
+    (cgroup / "memory.max").write_text(str(2 * 1024 ** 3), encoding="ascii")
+    (cgroup / "memory.current").write_text(str(512 * 1024 ** 2), encoding="ascii")
+    assert _available_memory_mib(meminfo, cgroup) == 1536
+
+
 def test_auto_jobs_are_recorded_in_build_metrics(tmp_path, monkeypatch):
     monkeypatch.setattr("riverfahrplan.regional.os.cpu_count", lambda: 8)
     dataset = load_dataset_file(FIXTURE)
