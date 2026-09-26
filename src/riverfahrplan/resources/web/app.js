@@ -1655,12 +1655,9 @@
     svg.querySelectorAll(diagramObjectSelector).forEach((objectElement) => {
       if (!objectElement.closest("[tabindex]") && !objectElement.querySelector("[tabindex]")) {
         objectElement.setAttribute("tabindex", "0");
-        if (!objectElement.hasAttribute("aria-label")) {
-          const label = objectElement.querySelector(":scope > title")?.textContent?.trim() ||
-            objectElement.querySelector("text")?.textContent?.trim();
-          if (label) {
-            objectElement.setAttribute("aria-label", label);
-          }
+        const label = objectElement.querySelector("text")?.textContent?.trim();
+        if (label) {
+          objectElement.setAttribute("aria-label", label);
         }
       }
     });
