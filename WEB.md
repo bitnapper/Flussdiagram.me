@@ -152,6 +152,13 @@ The facts table also counts rendered direct tributaries and traversed water
 areas and compares them with direct Wikidata `P974` and `P469` statements.
 Rapids and side/distributary branches are excluded because those properties do
 not describe them.
+Administrative boundaries are not compared as complete lists. OSM records all
+administrative areas traversed by the rendered course, whereas Wikidata `P131`
+expresses an administrative assignment and need not enumerate every crossed
+boundary. The facts table therefore checks only whether each `P131` item has
+the same Wikidata ID on a traversed OSM area. The full OSM list remains in the
+river-data block; resolved labels and links replace an opaque `P131` marker in
+the comparison.
 The tributary-orientation row compares the model's `mouth_receiver.bank` with
 the selected watercourse's Wikidata `P3871` value. It maps left bank
 (`Q27834806`) and right bank (`Q25303601`) explicitly and always describes
