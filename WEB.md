@@ -132,8 +132,12 @@ contrasting non-interactive overlay.
 
 The current watercourse is linked with `#wikidata=<QID>`. Existing `#river=<QID>` links still resolve. Links can also use `#osm=relation/<ID>`, `#osm=way/<ID>`, or `#lawa=<Kennzahl>`. OSM aliases come from the main-stem identities in `manifest.json`; LAWA aliases come from `ref:fgkz` on main-course OSM Ways and relations. LAWA values known only through Wikidata P3866 are displayed in metadata but do not have a build-time alias. A shared OSM or LAWA identifier is not assigned to an arbitrary river: the overview reports the matching QIDs. These aliases require a regenerated manifest; site-only updates retain the aliases in the existing manifest.
 
-If Wikidata provides a `P18` image, the browser asks the configured Commons API
-for its thumbnail, creator, licence, and file-description URL. The preview
+If Wikidata provides one or more `P18` images, the browser asks the configured
+Commons API for their dimensions plus thumbnail, creator, licence, and
+file-description URL in one request. It prefers the first landscape or square
+image and falls back to the first available image if all candidates are
+portrait. A language-matched `P2096` media legend is used as the visible image
+description and alternative text. The preview
 appears directly below the diagram with linked creator, licence, and Commons
 source in the caption. Commons HTML metadata is reduced to text and HTTPS links
 before it enters the document; a preview is omitted if its attribution metadata
