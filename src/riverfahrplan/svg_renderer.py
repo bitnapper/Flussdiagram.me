@@ -177,6 +177,17 @@ def _waterway_link(content, wikidata_id, link_mode, accessible_name=None):
     return f'<g {attributes} role="link" tabindex="0">{content}</g>'
 
 
+def _interaction_hitbox(object_id, path_d, css_class=""):
+    """Return an invisible pointer target joining an object and its label."""
+    classes = "interaction-hitbox"
+    if css_class:
+        classes += f" {css_class}"
+    return (
+        f'<path id="{object_id}" class="{classes}" '
+        f'd="{path_d}" aria-hidden="true"/>'
+    )
+
+
 def _inside_label_parts(label, kilometre, anchor):
     """Order label text so the kilometre stays nearest the main stem."""
     if anchor == "start":
@@ -468,7 +479,16 @@ def _fish_pass_symbol(symbol_id, x, y, direction, css_class=""):
     )
 
 
-def _branch_label(branch, x, yy, anchor, debug, link_mode, width):
+def _branch_label(
+    branch,
+    x,
+    yy,
+    anchor,
+    debug,
+    link_mode,
+    width,
+    hitbox="",
+):
     if branch.kind == "side_stream":
         if branch.label:
             kilometre = (
@@ -517,7 +537,7 @@ def _branch_label(branch, x, yy, anchor, debug, link_mode, width):
         BRANCH_TITLES,
     )
     return _waterway_link(
-        text,
+        hitbox + text,
         branch.wikidata_id,
         link_mode,
         accessible_name,
@@ -632,8 +652,22 @@ def _render_side_details(branch, branch_x, sign, y, width, debug, link_mode,
         )
         if leader:
             output.append(leader)
+        hitbox = _interaction_hitbox(
+            f"branch-hitbox-way-{child.way_id}",
+            f"M {attachment_x:.2f} {yy:.2f} "
+            f"L {outer_x:.2f} {yy:.2f} "
+            f"L {label_x:.2f} {label_y - 5:.2f}",
+            "branch-hitbox",
+        )
         output.append(_branch_label(
-            child, label_x, label_y, anchor, debug, link_mode, width
+            child,
+            label_x,
+            label_y,
+            anchor,
+            debug,
+            link_mode,
+            width,
+            hitbox,
         ))
         output.append("</g>")
         if debug:
@@ -682,6 +716,14 @@ def _render_side_details(branch, branch_x, sign, y, width, debug, link_mode,
         )
         if leader:
             output.append(leader)
+        output.append(
+            _interaction_hitbox(
+                f"event-hitbox-{slug}",
+                f"M {attachment_x:.2f} {yy:.2f} "
+                f"L {label_x:.2f} {label_y - 5:.2f}",
+                "event-hitbox",
+            )
+        )
         output.append(
             f'<text id="event-label-{slug}" class="event-label side-event-label" '
             f'x="{label_x:.2f}" y="{label_y:.2f}" '
@@ -927,6 +969,13 @@ def _render_passages(placements, label_sides, label_positions, x, debug, width):
                 f'width="{passage_width:.2f}" height="{passage_height:.2f}" '
                 f'rx="{min(18, passage_height / 2):.2f}"/>',
                 leader,
+                _interaction_hitbox(
+                    f"passage-hitbox-{passage.object_type}-{passage.osm_id}",
+                    f"M {x + sign * passage_width / 2:.2f} "
+                    f"{(top_y + bottom_y) / 2:.2f} "
+                    f"L {label_x:.2f} {label_y - 4:.2f}",
+                    "passage-hitbox",
+                ),
                 f'<text id="passage-label-{passage.object_type}-{passage.osm_id}" '
                 f'class="passage-label passage-label-{passage.kind}" '
                 f'x="{label_x:.2f}" y="{label_y:.2f}" text-anchor="{anchor}">'
@@ -1192,6 +1241,15 @@ def _render_mouth_receiver(
 
     if receiver.name:
         out.append(
+            _interaction_hitbox(
+                "mouth-receiver-hitbox",
+                f"M {x - half_width:.2f} {mouth_y:.2f} "
+                f"L {x + half_width:.2f} {mouth_y:.2f} "
+                f"M {x:.2f} {mouth_y:.2f} L {x:.2f} {mouth_y + 43:.2f}",
+                "receiver-hitbox",
+            )
+        )
+        out.append(
             f'<text id="mouth-receiver-label" class="mouth-receiver-label" '
             f'x="{x}" y="{mouth_y + 48:.2f}" text-anchor="middle">{escape(receiver.name)}</text>'
         )
@@ -1206,7 +1264,7 @@ def _render_mouth_receiver(
     ]
 
 
-def _render_source_waterbody(model, x, source_y, half_width):
+def _render_source_waterbody(model, x, source_y, half_width, waterway_link_mode):
     waterbody = model.source_waterbody
     if waterbody is None:
         return []
@@ -1218,7 +1276,7 @@ def _render_source_waterbody(model, x, source_y, half_width):
     out = [
         f'<g id="{object_id}" class="source-waterbody receiver-{kind}" '
         f'data-osm-{waterbody.object_type}-id="{waterbody.osm_id}" '
-        f'{_accessibility_attributes(accessible_name)}>',
+        f'{_accessibility_attributes(accessible_name, focusable=not waterbody.wikidata_id or waterway_link_mode == "none")}>',
         _accessible_title(accessible_name),
         f'<path id="source-waterbody-shape" '
         f'class="source-waterbody-shape receiver-area" '
@@ -1227,12 +1285,28 @@ def _render_source_waterbody(model, x, source_y, half_width):
     ]
     if waterbody.name:
         out.append(
+            _interaction_hitbox(
+                "source-waterbody-hitbox",
+                f"M {x - half_width:.2f} {rim_y:.2f} "
+                f"L {x + half_width:.2f} {rim_y:.2f} "
+                f"M {x:.2f} {rim_y:.2f} L {x:.2f} {source_y - 32:.2f}",
+                "receiver-hitbox",
+            )
+        )
+        out.append(
             f'<text id="source-waterbody-label" class="source-waterbody-label" '
             f'x="{x}" y="{source_y - 27:.2f}" text-anchor="middle">'
             f'{escape(waterbody.name)}</text>'
         )
     out.append("</g>")
-    return out
+    return [
+        _waterway_link(
+            "".join(out),
+            waterbody.wikidata_id,
+            waterway_link_mode,
+            accessible_name,
+        )
+    ]
 
 
 def _render_source_formation(model, x, source_y, arm_span, link_mode):
@@ -1291,9 +1365,16 @@ def _render_source_formation(model, x, source_y, arm_span, link_mode):
             f'y="{start_y - 11:.2f}" text-anchor="middle">'
             f'{escape(branch.name)}</text>'
         )
+        hitbox = _interaction_hitbox(
+            f"source-branch-hitbox-way-{branch.way_id}",
+            f"M {x:.2f} {source_y:.2f} "
+            f"L {start_x:.2f} {start_y:.2f} "
+            f"L {start_x:.2f} {start_y - 11:.2f}",
+            "branch-hitbox",
+        )
         out.append(
             _waterway_link(
-                label,
+                hitbox + label,
                 branch.wikidata_id,
                 link_mode,
                 accessible_name,
@@ -1584,6 +1665,14 @@ def _render_event_layer(model, plan, debug):
             if leader:
                 out.append(leader)
 
+        out.append(
+            _interaction_hitbox(
+                f"event-hitbox-{event_slug}",
+                f"M {x:.2f} {yy:.2f} L {text_x:.2f} {text_y - 5:.2f}",
+                "event-hitbox",
+            )
+        )
+
         kilometre = f"{event.km:.1f} km"
         if event.label:
             first, second = _inside_label_parts(
@@ -1721,6 +1810,7 @@ def render_svg(
             x,
             y(model.main_length_km),
             layout.mouth_receiver_half_width,
+            waterway_link_mode,
         )
     )
     out.extend(
@@ -1909,6 +1999,13 @@ def render_svg(
                 debug,
                 waterway_link_mode,
                 width,
+                _interaction_hitbox(
+                    f"branch-hitbox-way-{branch.way_id}",
+                    " ".join(path_parts)
+                    + f" M {branch_x:.2f} {middle_y:.2f} "
+                    f"L {label_x:.2f} {rendered_label_y - 5:.2f}",
+                    "branch-hitbox",
+                ),
             )
         else:
             if branch.underground:
@@ -1966,6 +2063,13 @@ def render_svg(
                 debug,
                 waterway_link_mode,
                 width,
+                _interaction_hitbox(
+                    f"branch-hitbox-way-{branch.way_id}",
+                    f"M {x:.2f} {junction_y:.2f} "
+                    f"L {branch_x:.2f} {junction_y:.2f} "
+                    f"L {label_x:.2f} {rendered_label_y - 5:.2f}",
+                    "branch-hitbox",
+                ),
             )
         if label:
             out.append(label)
