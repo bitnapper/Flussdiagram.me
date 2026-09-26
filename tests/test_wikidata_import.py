@@ -122,6 +122,22 @@ def test_proposal_contains_only_new_tributaries_with_available_context():
     ]
 
 
+def test_way_wikidata_tag_suppresses_new_item_for_legacy_model():
+    model = model_with_tributaries()
+    branch = model.branches[1]
+    assert branch.relation_id is None
+    assert branch.wikidata_id is None
+    model.metadata["osm_objects"][0]["tags"]["wikidata"] = "Q141505112"
+
+    proposal = build_import_proposal(model, "2026-09-26")
+
+    assert proposal["tributaries"] == []
+    skipped = proposal["skipped_existing_tributaries"]
+    assert skipped[-1]["wikidata_id"] == "Q141505112"
+    assert skipped[-1]["osm"]["object_type"] == "way"
+    assert skipped[-1]["osm"]["osm_id"] == 301
+
+
 def test_proposal_maps_wikidata_properties_and_osm_references():
     proposal = build_import_proposal(model_with_tributaries(), "2026-09-14")
     operations = proposal["tributaries"][0]["operations"][1:]
