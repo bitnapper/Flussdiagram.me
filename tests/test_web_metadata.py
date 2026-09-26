@@ -254,6 +254,15 @@ def test_metadata_client_normalises_length_source_and_mouth():
                         mainsnak: {{
                           snaktype: "value",
                           datavalue: {{ value: "Testfluss.jpg" }}
+                        }},
+                        qualifiers: {{
+                          P2096: [{{
+                            snaktype: "value",
+                            datavalue: {{ value: {{
+                              text: "Testfluss am Wehr",
+                              language: "de"
+                            }} }}
+                          }}]
                         }}
                       }}],
                       P3866: [{{
@@ -349,7 +358,9 @@ def test_metadata_client_normalises_length_source_and_mouth():
         ],
         "sources": [{"qid": "Q2", "label": "Testquelle"}],
         "mouths": [{"qid": "Q3", "label": "Testsee"}],
-        "images": ["Testfluss.jpg"],
+        "images": [
+            {"filename": "Testfluss.jpg", "caption": "Testfluss am Wehr"}
+        ],
         "waterbodyIds": ["123456"],
         "tributarySides": [{"qid": "Q25303601", "side": "right"}],
         "close": {
@@ -377,6 +388,7 @@ def test_commons_client_loads_attribution_and_caches_requests():
           request = {{
             action: url.searchParams.get("action"),
             prop: url.searchParams.get("prop"),
+            properties: url.searchParams.get("iiprop"),
             titles: url.searchParams.get("titles"),
             width: url.searchParams.get("iiurlwidth"),
             language: url.searchParams.get("iiextmetadatalanguage"),
@@ -391,7 +403,10 @@ def test_commons_client_loads_attribution_and_caches_requests():
               query: {{
                 pages: {{
                   12: {{
+                    title: "File:Testfluss.jpg",
                     imageinfo: [{{
+                      width: 1200,
+                      height: 800,
                       thumburl: "https://upload.wikimedia.org/thumb.jpg",
                       descriptionurl: "https://commons.wikimedia.org/wiki/File:Testfluss.jpg",
                       extmetadata: {{
@@ -435,6 +450,7 @@ def test_commons_client_loads_attribution_and_caches_requests():
         "request": {
             "action": "query",
             "prop": "imageinfo",
+            "properties": "url|size|extmetadata",
             "titles": "File:Testfluss.jpg",
             "width": "720",
             "language": "de",
@@ -445,6 +461,9 @@ def test_commons_client_loads_attribution_and_caches_requests():
         },
         "image": {
             "filename": "Testfluss.jpg",
+            "caption": None,
+            "width": 1200,
+            "height": 800,
             "thumbUrl": "https://upload.wikimedia.org/thumb.jpg",
             "descriptionUrl": (
                 "https://commons.wikimedia.org/wiki/File:Testfluss.jpg"
@@ -455,6 +474,70 @@ def test_commons_client_loads_attribution_and_caches_requests():
             "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0/",
         },
     }
+
+
+@pytest.mark.skipif(NODE is None, reason="Node.js is not available")
+def test_commons_client_batches_candidates_and_prefers_landscape():
+    module = json.dumps(str(METADATA_JS))
+    result = _run_node(
+        f"""
+        require({module});
+        const api = globalThis.RIVERFAHRPLAN_METADATA;
+        let calls = 0;
+        const fetchImpl = async (url) => {{
+          calls += 1;
+          return {{
+            ok: true,
+            json: async () => ({{
+              query: {{ pages: {{
+                1: {{
+                  title: "File:Portrait.jpg",
+                  imageinfo: [{{
+                    width: 800, height: 1200,
+                    thumburl: "https://upload.wikimedia.org/portrait.jpg",
+                    descriptionurl: "https://commons.wikimedia.org/wiki/File:Portrait.jpg",
+                    extmetadata: {{}}
+                  }}]
+                }},
+                2: {{
+                  title: "File:Landscape.jpg",
+                  imageinfo: [{{
+                    width: 1600, height: 900,
+                    thumburl: "https://upload.wikimedia.org/landscape.jpg",
+                    descriptionurl: "https://commons.wikimedia.org/wiki/File:Landscape.jpg",
+                    extmetadata: {{}}
+                  }}]
+                }}
+              }} }}
+            }})
+          }};
+        }};
+        const client = api.createCommonsClient({{
+          endpoint: "https://commons.wikimedia.org/w/api.php",
+          language: "de",
+          fetchImpl
+        }});
+        (async () => {{
+          const images = await client.loadMany([
+            {{ filename: "Portrait.jpg", caption: "Hochformat" }},
+            {{ filename: "Landscape.jpg", caption: "Querformat" }}
+          ]);
+          console.log(JSON.stringify({{
+            calls,
+            order: images.map((image) => image.filename),
+            selected: api.choosePreferredImage(images)
+          }}));
+        }})().catch((error) => {{
+          console.error(error);
+          process.exit(1);
+        }});
+        """
+    )
+
+    assert result["calls"] == 1
+    assert result["order"] == ["Portrait.jpg", "Landscape.jpg"]
+    assert result["selected"]["filename"] == "Landscape.jpg"
+    assert result["selected"]["caption"] == "Querformat"
 
 
 def test_commons_attribution_is_rendered_safely_and_documented():
