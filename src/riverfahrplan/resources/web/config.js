@@ -4,7 +4,7 @@ window.RIVERFAHRPLAN_CONFIG = {
   initialCentre: [51.75, 10.5],
   initialZoom: 9,
   zoomSnap: 0.25,
-  catalogueMinZoom: 14,
+  catalogueMinZoom: 13,
   wikidataApiUrl: "https://www.wikidata.org/w/api.php",
   commonsApiUrl: "https://commons.wikimedia.org/w/api.php",
   tileUrl: "https://tile.openstreetmap.org/{z}/{x}/{y}.png",
