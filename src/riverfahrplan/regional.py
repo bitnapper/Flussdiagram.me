@@ -2,6 +2,7 @@ import argparse
 from collections import Counter
 from concurrent.futures import ProcessPoolExecutor, as_completed
 import json
+import os
 from pathlib import Path
 import re
 import sys
@@ -40,6 +41,103 @@ from .web_assets import copy_web_assets
 REGIONAL_REPORT_SCHEMA_VERSION = 2
 NETWORK_HOPS = 3
 SAFE_WIKIDATA_ID = re.compile(r"^Q[0-9A-Za-z_-]+$")
+AUTO_JOBS_MAX = 4
+AUTO_WORKER_MEMORY_MIB = 512
+AUTO_MEMORY_RESERVE_MIB = 1024
+
+
+def _available_memory_mib(meminfo_path=Path("/proc/meminfo"),
+                          cgroup_root=Path("/sys/fs/cgroup")):
+    """Best-effort available physical memory without another dependency."""
+    candidates = []
+    try:
+        values = {}
+        for line in meminfo_path.read_text(encoding="ascii").splitlines():
+            key, separator, value = line.partition(":")
+            if separator:
+                values[key] = int(value.strip().split()[0]) / 1024
+        if "MemAvailable" in values:
+            candidates.append(values["MemAvailable"])
+    except (OSError, ValueError, IndexError):
+        pass
+
+    try:
+        pages = os.sysconf("SC_AVPHYS_PAGES")
+        page_size = os.sysconf("SC_PAGE_SIZE")
+        if pages > 0 and page_size > 0:
+            candidates.append(pages * page_size / (1024 * 1024))
+    except (AttributeError, OSError, ValueError):
+        pass
+
+    for limit_path, usage_path in (
+        (cgroup_root / "memory.max", cgroup_root / "memory.current"),
+        (cgroup_root / "memory" / "memory.limit_in_bytes",
+         cgroup_root / "memory" / "memory.usage_in_bytes"),
+    ):
+        try:
+            limit_text = limit_path.read_text(encoding="ascii").strip()
+            if limit_text == "max":
+                continue
+            limit = int(limit_text)
+            usage = int(usage_path.read_text(encoding="ascii").strip())
+            # Some cgroup-v1 hosts expose an enormous sentinel for no limit.
+            if 0 < limit < 1 << 60:
+                candidates.append(max(0, limit - usage) / (1024 * 1024))
+                break
+        except (OSError, ValueError):
+            continue
+    return round(min(candidates), 2) if candidates else None
+
+
+def _parse_jobs(value):
+    if value == "auto":
+        return value
+    try:
+        jobs = int(value)
+    except (TypeError, ValueError) as exc:
+        raise argparse.ArgumentTypeError(
+            "jobs muss 'auto' oder mindestens 1 sein"
+        ) from exc
+    if jobs < 1:
+        raise argparse.ArgumentTypeError(
+            "jobs muss 'auto' oder mindestens 1 sein"
+        )
+    return jobs
+
+
+def _resolve_jobs(jobs, task_count, available_memory_mib=None,
+                  worker_memory_mib=AUTO_WORKER_MEMORY_MIB):
+    """Resolve a bounded worker count and expose every limiting factor."""
+    if jobs != "auto":
+        if not isinstance(jobs, int) or jobs < 1:
+            raise ValueError("jobs muss 'auto' oder mindestens 1 sein")
+        return min(jobs, max(1, task_count)), {
+            "mode": "explicit",
+            "requested": jobs,
+        }
+    if worker_memory_mib < 1:
+        raise ValueError("worker_memory_mib muss mindestens 1 sein")
+
+    cpu_count = os.cpu_count()
+    cpu_limit = max(1, (cpu_count or 1) - 1)
+    memory_limit = None
+    if available_memory_mib is not None:
+        usable = max(0, available_memory_mib - AUTO_MEMORY_RESERVE_MIB)
+        memory_limit = max(1, int(usable // worker_memory_mib))
+    limits = [AUTO_JOBS_MAX, cpu_limit, max(1, task_count)]
+    if memory_limit is not None:
+        limits.append(memory_limit)
+    return min(limits), {
+        "mode": "auto",
+        "cpu_count": cpu_count,
+        "cpu_limit": cpu_limit,
+        "task_limit": max(1, task_count),
+        "hard_limit": AUTO_JOBS_MAX,
+        "available_memory_mib": available_memory_mib,
+        "memory_reserve_mib": AUTO_MEMORY_RESERVE_MIB,
+        "worker_memory_mib": worker_memory_mib,
+        "memory_limit": memory_limit,
+    }
 
 
 def _peak_rss_mib():
@@ -388,9 +486,9 @@ def build_regional_site(
     pbf_load_seconds=None,
     jobs=1,
     boundary_dataset=None,
+    available_memory_mib=None,
+    worker_memory_mib=AUTO_WORKER_MEMORY_MIB,
 ):
-    if jobs < 1:
-        raise ValueError("jobs muss mindestens 1 sein")
     progress = progress or (lambda _message: None)
     build_started = time.perf_counter()
     stage_times = {}
@@ -407,6 +505,20 @@ def build_regional_site(
     }
     available_ids = sorted(names)
     requested_ids = sorted(set(wikidata_ids or available_ids))
+    if jobs == "auto" and available_memory_mib is None:
+        available_memory_mib = _available_memory_mib()
+    effective_jobs, job_limits = _resolve_jobs(
+        jobs,
+        len(requested_ids),
+        available_memory_mib,
+        worker_memory_mib,
+    )
+    if jobs == "auto":
+        memory = (
+            f", {available_memory_mib:.0f} MiB verfügbar"
+            if available_memory_mib is not None else ", RAM unbekannt"
+        )
+        progress(f"Parallelität: auto -> {effective_jobs} Prozesse{memory}")
     structural_findings = collect_structural_qa_findings(
         dataset,
         set(available_ids) | set(requested_ids),
@@ -464,7 +576,7 @@ def build_regional_site(
             "worker_process_peak_rss_mib": worker_peak,
         })
 
-    if jobs == 1:
+    if effective_jobs == 1:
         for position, wikidata_id in enumerate(requested_ids, start=1):
             progress(f"[{position}/{len(requested_ids)}] "
                      f"{names.get(wikidata_id) or wikidata_id} ({wikidata_id})")
@@ -485,7 +597,7 @@ def build_regional_site(
         # dataset stays in the parent, avoiding one copy per process.
         completed = {}
         pending = {}
-        with ProcessPoolExecutor(max_workers=jobs) as pool:
+        with ProcessPoolExecutor(max_workers=effective_jobs) as pool:
             for position, wikidata_id in enumerate(requested_ids, start=1):
                 progress(f"[{position}/{len(requested_ids)}] "
                          f"{names.get(wikidata_id) or wikidata_id} ({wikidata_id})")
@@ -502,7 +614,7 @@ def build_regional_site(
                 except Exception as exc:
                     completed[position] = (wikidata_id, failed(wikidata_id, exc),
                                            time.perf_counter() - started)
-                if len(pending) >= jobs:
+                if len(pending) >= effective_jobs:
                     future = next(as_completed(pending))
                     task_position, task_id, preparation = pending.pop(future)
                     try:
@@ -596,7 +708,9 @@ def build_regional_site(
         **stage_times,
         "total_build_seconds": round(time.perf_counter() - build_started, 3),
         "parent_peak_rss_mib": _peak_rss_mib(),
-        "jobs": jobs,
+        "jobs": effective_jobs,
+        "jobs_requested": jobs,
+        "job_limits": job_limits,
         "rivers": river_times,
     }
     metrics_path = output_dir / "build-metrics.json"
@@ -652,8 +766,11 @@ def make_parser():
         default=DEFAULT_VERTICAL_SCALE,
     )
     parser.add_argument("--stylesheet", type=Path)
-    parser.add_argument("--jobs", type=int, default=1,
-                        help="Anzahl paralleler Flussprozesse (Standard: 1)")
+    parser.add_argument(
+        "--jobs", type=_parse_jobs, default="auto", metavar="N|auto",
+        help=("parallele Flussprozesse; 'auto' reserviert 1 GiB RAM, rechnet "
+              "mit 512 MiB je Worker und verwendet höchstens 4 (Standard: auto)"),
+    )
     parser.add_argument("--quiet", action="store_true")
     parser.add_argument("--fail-on-render-error", action="store_true")
     return parser

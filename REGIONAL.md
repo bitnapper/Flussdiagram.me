@@ -143,6 +143,37 @@ python -m http.server --directory dist 8000
 The complete `dist/` directory can then be copied to an ordinary static web
 server. See [`WEB.md`](WEB.md) for browser configuration and interaction rules.
 
+## Parallel builds
+
+The command uses `--jobs auto` by default. Automatic mode leaves one CPU core
+and 1 GiB of currently available memory unused, budgets 512 MiB for each render
+worker, and never starts more than four workers. Linux cgroup v1/v2 limits are
+included, so a container cannot accidentally use the host's larger RAM value. It also
+cannot start more workers than there are selected rivers. If available memory cannot be detected,
+the CPU, river-count, and four-worker limits still apply.
+
+Use an explicit value to override that conservative choice:
+
+```bash
+riverfahrplan-regional-build \
+  --pbf-input data/region.osm.pbf \
+  --jobs 2 \
+  --output dist
+```
+
+Only compact per-river datasets are submitted, and at most the resolved worker
+count is pending at once. The complete regional dataset stays in the parent
+process. PBF loading, regional indexing, area enrichment, and finalisation are
+still serial because copying their full datasets into workers would increase
+peak memory substantially.
+
+`build-metrics.json` records `jobs_requested`, the effective `jobs`, and
+`job_limits` with the CPU, task, memory, and hard limits used by automatic
+mode. Compare `--jobs 1`, `--jobs 2`, and `--jobs auto` on the target machine;
+worker peak RSS is reported per river and is not a simultaneous total. If real
+worker peaks are consistently above 512 MiB, use an explicit lower process
+count.
+
 ## Boundaries and resource use
 
 Merging neighbouring state extracts helps reconstruct waterways crossing those

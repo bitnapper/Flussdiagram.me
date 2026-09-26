@@ -1,3 +1,4 @@
+import argparse
 import json
 from io import BytesIO
 from pathlib import Path
@@ -18,7 +19,13 @@ from riverfahrplan.pbf import (
 )
 from riverfahrplan.query_loader import QueryLoader
 from riverfahrplan.qa import collect_osm_qa_findings, collect_structural_qa_findings
-from riverfahrplan.regional import RegionalDatasetIndex, build_regional_site
+from riverfahrplan.regional import (
+    RegionalDatasetIndex,
+    _parse_jobs,
+    _resolve_jobs,
+    build_regional_site,
+    make_parser,
+)
 from riverfahrplan.resources import default_query_dir, default_web_dir
 
 FIXTURE = Path(__file__).parent / "fixtures" / "simple_river.json"
@@ -268,12 +275,70 @@ def test_regional_parallel_build_matches_serial_artifacts(tmp_path):
             assert path.read_bytes() == (parallel_dir / path.relative_to(serial_dir)).read_bytes()
     metrics = json.loads((parallel_dir / "build-metrics.json").read_text())
     assert metrics["jobs"] == 2
+    assert metrics["jobs_requested"] == 2
+    assert metrics["job_limits"] == {"mode": "explicit", "requested": 2}
     assert [item["wikidata_id"] for item in metrics["rivers"]] == [
         "QMISSING", "QSECOND", "QTEST",
     ]
     assert all(item["seconds"] >= 0 for item in metrics["rivers"])
     with pytest.raises(ValueError, match="jobs"):
         build_regional_site(dataset, tmp_path / "invalid", WEB_DIR, jobs=0)
+
+
+def test_auto_jobs_are_bounded_by_memory_cpu_and_tasks(monkeypatch):
+    monkeypatch.setattr("riverfahrplan.regional.os.cpu_count", lambda: 16)
+    jobs, limits = _resolve_jobs(
+        "auto", task_count=20, available_memory_mib=2048,
+        worker_memory_mib=512,
+    )
+    assert jobs == 2
+    assert limits["memory_limit"] == 2
+    assert limits["hard_limit"] == 4
+
+    jobs, limits = _resolve_jobs(
+        "auto", task_count=2, available_memory_mib=None,
+    )
+    assert jobs == 2
+    assert limits["memory_limit"] is None
+
+
+def test_available_memory_honours_cgroup_limit(tmp_path):
+    from riverfahrplan.regional import _available_memory_mib
+
+    meminfo = tmp_path / "meminfo"
+    meminfo.write_text("MemAvailable: 8388608 kB\n", encoding="ascii")
+    cgroup = tmp_path / "cgroup"
+    cgroup.mkdir()
+    (cgroup / "memory.max").write_text(str(2 * 1024 ** 3), encoding="ascii")
+    (cgroup / "memory.current").write_text(str(512 * 1024 ** 2), encoding="ascii")
+    assert _available_memory_mib(meminfo, cgroup) == 1536
+
+
+def test_auto_jobs_are_recorded_in_build_metrics(tmp_path, monkeypatch):
+    monkeypatch.setattr("riverfahrplan.regional.os.cpu_count", lambda: 8)
+    dataset = load_dataset_file(FIXTURE)
+    output_dir = tmp_path / "auto"
+    build_regional_site(
+        dataset, output_dir, WEB_DIR, jobs="auto",
+        available_memory_mib=1536,
+    )
+    metrics = json.loads((output_dir / "build-metrics.json").read_text())
+    assert metrics["jobs"] == 1
+    assert metrics["jobs_requested"] == "auto"
+    assert metrics["job_limits"]["memory_limit"] == 1
+    assert metrics["job_limits"]["available_memory_mib"] == 1536
+
+
+def test_jobs_cli_accepts_auto_and_positive_numbers():
+    assert _parse_jobs("auto") == "auto"
+    assert _parse_jobs("3") == 3
+    with pytest.raises(argparse.ArgumentTypeError):
+        _parse_jobs("0")
+    with pytest.raises(argparse.ArgumentTypeError):
+        _parse_jobs("many")
+    action = next(action for action in make_parser()._actions
+                  if action.dest == "jobs")
+    assert action.default == "auto"
 
 
 def test_regional_site_script_builds_deployable_directory():
