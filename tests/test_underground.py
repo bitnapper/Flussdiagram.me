@@ -52,6 +52,7 @@ def test_long_culvert_is_not_an_underground_section():
         }},
         {"type": "way", "id": 11, "nodes": [3, 2, 1], "tags": {
             "waterway": "river", "wikidata": "Q1", "tunnel": "culvert",
+            "covered": "yes", "location": "underground",
         }},
     ]})
 
