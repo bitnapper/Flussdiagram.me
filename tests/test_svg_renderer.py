@@ -8,6 +8,7 @@ import pytest
 from riverfahrplan.graph import build_graph
 from riverfahrplan.hydrology import build_river_model
 from riverfahrplan.model import (
+    MouthReceiver,
     RiverBranch,
     RiverEvent,
     RiverModel,
@@ -524,6 +525,101 @@ def test_waterway_links_support_direct_host_and_none_modes(tmp_path):
     assert 'class="waterway-link' not in unlinked
     assert 'data-svg-href="QBRANCH.svg"' not in unlinked
     assert 'data-wikidata-id="QBRANCH"' in unlinked
+
+
+@pytest.mark.parametrize(
+    ("embedded", "link_mode"),
+    ((False, "direct"), (True, "host")),
+)
+def test_connected_waterways_and_water_areas_have_own_accessible_names(
+    tmp_path,
+    embedded,
+    link_mode,
+):
+    model = RiverModel(
+        wikidata_id="QMAIN",
+        name="Hauptfluss",
+        mouth_node_id=1,
+        source_node_id=2,
+        main_length_km=10,
+        main_path=[1, 2],
+        events=[
+            RiverEvent(1, 0, "mouth", ""),
+            RiverEvent(2, 10, "source", ""),
+        ],
+        branches=[
+            RiverBranch(
+                way_id=200,
+                kind="tributary",
+                label="Nebenfluss",
+                junction_node_id=20,
+                junction_km=4,
+                wikidata_id="QTRIBUTARY",
+            ),
+            RiverBranch(
+                way_id=201,
+                kind="distributary",
+                label="Rückkanal",
+                junction_node_id=21,
+                junction_km=6,
+            ),
+        ],
+        passages=[
+            RiverPassage(
+                object_type="way",
+                osm_id=400,
+                kind="pond",
+                label="Mühlenteich",
+                downstream_node_id=30,
+                upstream_node_id=31,
+                downstream_km=7,
+                upstream_km=8,
+            ),
+        ],
+        mouth_receiver=MouthReceiver(
+            object_type="relation",
+            osm_id=300,
+            name="Untersee",
+            kind="lake",
+            wikidata_id="QRECEIVER",
+        ),
+        source_waterbody=MouthReceiver(
+            object_type="way",
+            osm_id=401,
+            name="Oberteich",
+            kind="pond",
+        ),
+    )
+    output = tmp_path / f"accessible-{link_mode}.svg"
+    render_svg(
+        model,
+        output,
+        embedded=embedded,
+        waterway_link_mode=link_mode,
+    )
+    root = ET.parse(output).getroot()
+
+    expected_names = {
+        "branch-way-200": "Zufluss: Nebenfluss",
+        "branch-way-201": "Abfluss: Rückkanal",
+        "passage-way-400": "Teich: Mühlenteich",
+        "mouth-receiver-relation-300": "See: Untersee",
+        "source-waterbody-way-401": "Teich: Oberteich",
+    }
+    for object_id, expected_name in expected_names.items():
+        element = root.find(f".//*[@id='{object_id}']")
+        assert element is not None
+        assert element.get("aria-label") == expected_name
+        assert element.get("role") == "group"
+        assert element.find("{http://www.w3.org/2000/svg}title").text == expected_name
+        assert element.get("aria-label") != model.name
+
+    links = root.findall(".//*[@data-svg-href]")
+    assert {link.get("aria-label") for link in links} == {
+        "Zufluss: Nebenfluss",
+        "See: Untersee",
+    }
+    assert all(link.get("aria-label") != model.name for link in links)
 
 
 def test_short_side_stream_uses_continuous_rounded_path(tmp_path):
