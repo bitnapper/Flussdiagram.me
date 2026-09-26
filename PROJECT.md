@@ -27,19 +27,14 @@ PBF-Import, Katalog, Structural QA, Index, einzelne Flüsse und Finalisierung
 und enthält den maximalen residenten Speicher des Hauptprozesses in MiB.
 Bei direktem Aufruf mit geladenem Datensatz ist die PBF-Zeit `null`.
 Mit `riverfahrplan-regional-build --jobs 2` werden zwei Gewässer zugleich
-in eigenen Prozessen berechnet. Standard ist `--jobs auto`: Der Build lässt
-einen CPU-Kern und 1 GiB verfügbaren Arbeitsspeicher frei, kalkuliert 512 MiB
-je Worker und verwendet höchstens vier Prozesse. Bei unbekanntem RAM gelten
-nur CPU-, Flusszahl- und Vier-Prozess-Grenze. Jeder Prozess
+in eigenen Prozessen berechnet. `--jobs 1` bleibt der Standard. Jeder Prozess
 erhält nur den indizierten Teildatensatz eines Flusses; maximal `--jobs`
 solcher Aufträge liegen gleichzeitig an. Manifest, Catalogue und Build-Report
 werden anschließend geordnet im Hauptprozess erstellt. Die Messdatei enthält
 bei Parallelbetrieb auch den maximalen residenten Speicher jedes
 Workerprozesses; diese Prozesswerte sind weder addiert noch eine Messung des
 gesamten Speichers zu einem Zeitpunkt. Eine sinnvolle Prozesszahl hängt vom
-verfügbaren RAM und den Größen der Gewässer-Teildatensätze ab. Deshalb hält
-`build-metrics.json` neben der tatsächlich verwendeten Prozesszahl auch den
-angeforderten Modus und alle Grenzen der automatischen Auswahl fest.
+verfügbaren RAM und den Größen der Gewässer-Teildatensätze ab.
 `--region-bbox` kann den Standard-Batch
 und Catalogue anhand echter Linienüberschneidungen auf ein Veröffentlichungs-
 gebiet begrenzen, ohne ausgewählte Flussgeometrien abzuschneiden.
