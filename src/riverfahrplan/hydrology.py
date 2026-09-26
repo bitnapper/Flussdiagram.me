@@ -40,8 +40,10 @@ MIN_UNDERGROUND_KM = 0.15
 
 def _is_underground(tags):
     tunnel = tags.get("tunnel", "").strip().lower()
+    if tunnel == "culvert":
+        return False
     return (
-        (bool(tunnel) and tunnel not in {"no", "false", "0", "culvert"})
+        (bool(tunnel) and tunnel not in {"no", "false", "0"})
         or tags.get("covered") == "yes"
         or tags.get("location") == "underground"
     )
