@@ -490,6 +490,17 @@ features.overpass
 
 Für mehrteilige lineare Gewässer werden zunächst zwei begrenzte Way-Nachbarschaftsstufen ab den direkt am Hauptlauf liegenden Waterways geladen. `connected_waterways.overpass` gibt berührende Wasserweg-Relationen nur als Relationskörper mit Tags und Mitglieds-IDs aus; es expandiert nicht mehr sämtliche Relationen vollständig.
 
+Kleine Gewässer benötigen keine `type=waterway`-Relation. Ein linearer Way mit
+unterstütztem `waterway=*` und `wikidata=*` ist deshalb in Overpass- und
+Regional-PBF-Build ein vollständiger Hauptgewässer-Kandidat: Katalog,
+Hauptgraph, River-Modell und Metadaten verwenden seine Way-ID unmittelbar. Der
+Katalog führt dafür neben `osm_relation_ids` auch `osm_way_ids`. Bei Zuflüssen
+wird eine Wikidata-ID vom Way auch ohne Relation in `RiverBranch.wikidata_id`
+übernommen. Der private Wikidata-Import prüft zusätzlich die im River-JSON
+bewahrten Tags aller Quellobjekte; dadurch erzeugen auch ältere Modelle mit
+noch leerem Branch-Feld keinen Vorschlag zur Neuanlage, wenn am Way bereits
+`wikidata=*` steht. Referenzfall ist der Hornungstalbach, OSM-Way `335590941`.
+
 Nach diesen drei Standardabfragen bestimmt `pipeline.side_stream_relation_ids()` anhand der Way-Richtung, welche direkt berührenden Ways tatsächlich vom Hauptlauf wegführen. Nur Wasserweg-Relationen, die einen solchen Ausleitungs-Way enthalten, werden anschließend durch `side_stream_relations.overpass` vollständig mit Mitglieds-Ways und Nodes nachgeladen. In den bereitgestellten Oder-Daten sinkt der reproduzierte Bestand dadurch von 841 auf 163 Ways und von 47 vollständig expandierten auf 7 gezielt ausgewählte Ausleitungsrelationen. `--refresh-cache` ist nach dieser Query-Änderung erforderlich; durch den Query-Hash entstehen automatisch neue Cache-Dateien.
 
 ---

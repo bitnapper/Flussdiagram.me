@@ -100,6 +100,32 @@ def _split_names(value):
     return [name.strip() for name in (value or "").split(";") if name.strip()]
 
 
+def _split_wikidata_ids(value):
+    """Return all non-empty OSM wikidata=* values without trusting syntax."""
+    return {
+        wikidata_id.strip()
+        for wikidata_id in (value or "").split(";")
+        if wikidata_id.strip()
+    }
+
+
+def _existing_wikidata_ids(model, branch):
+    """Resolve existing identities from both the model and preserved OSM tags.
+
+    Older River JSON files and uncommon branch construction paths may not have
+    copied a Way's ``wikidata=*`` value into ``RiverBranch.wikidata_id``.  The
+    import review must fail safe in that case: an identity on any source Way or
+    relation is enough to suppress a new-item proposal.
+    """
+    identities = _split_wikidata_ids(branch.wikidata_id)
+    osm = osm_identity(branch)
+    for source in _source_objects(model, osm):
+        identities.update(
+            _split_wikidata_ids(source.get("tags", {}).get("wikidata"))
+        )
+    return identities
+
+
 def _specific_administrative_areas(areas):
     candidates = [
         area for area in areas
@@ -139,10 +165,32 @@ def build_import_proposal(model, retrieved, language="de"):
     warnings = []
     skipped_existing = []
 
-    new_tributaries = [
-        branch for branch in model.branches
-        if branch.kind == "tributary" and not branch.wikidata_id
-    ]
+    new_tributaries = []
+    for branch in model.branches:
+        if branch.kind != "tributary":
+            continue
+        wikidata_ids = sorted(_existing_wikidata_ids(model, branch))
+        if not wikidata_ids:
+            new_tributaries.append(branch)
+            continue
+        skipped = {
+            "name": branch.label,
+            "wikidata_id": (
+                branch.wikidata_id
+                if branch.wikidata_id in wikidata_ids
+                else wikidata_ids[0] if len(wikidata_ids) == 1 else None
+            ),
+            "osm": osm_identity(branch),
+        }
+        if len(wikidata_ids) > 1:
+            skipped["wikidata_ids"] = wikidata_ids
+            warnings.append({
+                "code": "ambiguous_existing_wikidata_ids",
+                "osm": skipped["osm"],
+                "wikidata_ids": wikidata_ids,
+            })
+        skipped_existing.append(skipped)
+
     for index, branch in enumerate(new_tributaries, start=1):
         osm = osm_identity(branch)
         subject = f"NEW-{index}"
@@ -326,14 +374,6 @@ def build_import_proposal(model, retrieved, language="de"):
             },
             "operations": operations,
         })
-
-    for branch in model.branches:
-        if branch.kind == "tributary" and branch.wikidata_id:
-            skipped_existing.append({
-                "name": branch.label,
-                "wikidata_id": branch.wikidata_id,
-                "osm": osm_identity(branch),
-            })
 
     return {
         "schema_version": 2,
