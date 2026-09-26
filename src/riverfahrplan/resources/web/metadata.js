@@ -409,7 +409,7 @@
     return {
       status: matchedQids.length === wikidataQids.length
         ? "exact"
-        : matchedQids.length ? "partial" : "different",
+        : matchedQids.length ? "partial" : "unverified",
       matchedQids,
       unmatchedQids
     };
