@@ -144,7 +144,24 @@ def _debug_trigger(card_id):
     )
 
 
-def _waterway_link(content, wikidata_id, link_mode):
+def _accessible_object_name(kind, name, titles):
+    """Return a stable accessible name independent of visible label layout."""
+    object_type = titles.get(kind or "unknown", kind or "Gewässer")
+    return f"{object_type}: {name}" if name else object_type
+
+
+def _accessibility_attributes(name, role="group", focusable=True):
+    attributes = f'role="{role}" aria-label="{escape(name, quote=True)}"'
+    if focusable:
+        attributes += ' tabindex="0"'
+    return attributes
+
+
+def _accessible_title(name):
+    return f"<title>{escape(name)}</title>"
+
+
+def _waterway_link(content, wikidata_id, link_mode, accessible_name=None):
     """Wrap SVG content for direct navigation or host-side interaction."""
     if not wikidata_id or link_mode == "none":
         return content
@@ -153,6 +170,8 @@ def _waterway_link(content, wikidata_id, link_mode):
         f'class="waterway-link waterway-link-{link_mode}" '
         f'data-wikidata-id="{wikidata}" data-svg-href="{wikidata}.svg"'
     )
+    if accessible_name:
+        attributes += f' aria-label="{escape(accessible_name, quote=True)}"'
     if link_mode == "direct":
         return f'<a {attributes} href="{wikidata}.svg">{content}</a>'
     return f'<g {attributes} role="link" tabindex="0">{content}</g>'
@@ -492,7 +511,17 @@ def _branch_label(branch, x, yy, anchor, debug, link_mode, width):
         f'{" label-wrapped" if wrapped else ""}" x="{x}" y="{yy:.2f}" '
         f'text-anchor="{anchor}">{"".join(parts)}</text>'
     )
-    return _waterway_link(text, branch.wikidata_id, link_mode)
+    accessible_name = _accessible_object_name(
+        branch.kind,
+        branch.label,
+        BRANCH_TITLES,
+    )
+    return _waterway_link(
+        text,
+        branch.wikidata_id,
+        link_mode,
+        accessible_name,
+    )
 
 
 def _side_route_offset(index, start_y, end_y):
@@ -562,6 +591,11 @@ def _render_side_details(branch, branch_x, sign, y, width, debug, link_mode,
         outer_x = attachment_x + sign * tributary_length
         label_x = outer_x + sign * 10
         anchor = "end" if sign < 0 else "start"
+        accessible_name = _accessible_object_name(
+            child.kind,
+            child.label,
+            BRANCH_TITLES,
+        )
         output.append(
             f'<g id="branch-way-{child.way_id}" '
             f'class="branch-object branch-object-tributary side-tributary" '
@@ -569,8 +603,15 @@ def _render_side_details(branch, branch_x, sign, y, width, debug, link_mode,
             + (f' data-osm-relation-id="{child.relation_id}"'
                if child.relation_id is not None else "")
             + (f' data-wikidata-id="{escape(child.wikidata_id, quote=True)}"'
-               if child.wikidata_id else "") + ">"
+               if child.wikidata_id else "")
+            + " "
+            + _accessibility_attributes(
+                accessible_name,
+                focusable=not child.wikidata_id or link_mode == "none",
+            )
+            + ">"
         )
+        output.append(_accessible_title(accessible_name))
         output.append(
             f'<path id="branch-path-way-{child.way_id}" '
             f'class="branch branch-tributary branch-side-tributary" '
@@ -847,6 +888,11 @@ def _render_passages(placements, label_sides, label_positions, x, debug, width):
         passage_height = max(1, bottom_y - top_y)
         card_id = f"debug-card-passage-{passage.object_type}-{passage.osm_id}"
         label = passage.label or PASSAGE_TITLES.get(passage.kind, passage.kind)
+        accessible_name = _accessible_object_name(
+            passage.kind,
+            passage.label,
+            PASSAGE_TITLES,
+        )
         label_parts = [escape(label)]
         if debug:
             label_parts.append(_debug_trigger(card_id))
@@ -873,7 +919,9 @@ def _render_passages(placements, label_sides, label_positions, x, debug, width):
                 f'<g id="passage-{passage.object_type}-{passage.osm_id}" '
                 f'class="passage passage-{passage.kind} passage-depth-{depth} '
                 f'render-side-{rendered_side}" '
-                f'data-osm-{passage.object_type}-id="{passage.osm_id}">',
+                f'data-osm-{passage.object_type}-id="{passage.osm_id}" '
+                f'{_accessibility_attributes(accessible_name)}>',
+                _accessible_title(accessible_name),
                 f'<rect class="passage-shape passage-shape-{passage.kind}" '
                 f'x="{x - passage_width / 2:.2f}" y="{top_y:.2f}" '
                 f'width="{passage_width:.2f}" height="{passage_height:.2f}" '
@@ -1106,12 +1154,15 @@ def _render_mouth_receiver(
 
     object_id = f"mouth-receiver-{receiver.object_type}-{receiver.osm_id}"
     kind = receiver.kind or "unknown"
+    accessible_name = _accessible_object_name(kind, receiver.name, RECEIVER_TITLES)
     classes = f"mouth-receiver receiver-{kind}"
     if receiver.bank:
         classes += f" receiver-bank-{receiver.bank}"
     out = [
         f'<g id="{object_id}" class="{classes}" '
-        f'data-osm-{receiver.object_type}-id="{receiver.osm_id}">'
+        f'data-osm-{receiver.object_type}-id="{receiver.osm_id}" '
+        f'{_accessibility_attributes(accessible_name, focusable=not receiver.wikidata_id or waterway_link_mode == "none")}>',
+        _accessible_title(accessible_name),
     ]
 
     if kind in AREA_RECEIVERS:
@@ -1150,6 +1201,7 @@ def _render_mouth_receiver(
             "".join(out),
             receiver.wikidata_id,
             waterway_link_mode,
+            accessible_name,
         )
     ]
 
@@ -1161,10 +1213,13 @@ def _render_source_waterbody(model, x, source_y, half_width):
 
     object_id = f"source-waterbody-{waterbody.object_type}-{waterbody.osm_id}"
     kind = waterbody.kind or "unknown"
+    accessible_name = _accessible_object_name(kind, waterbody.name, RECEIVER_TITLES)
     rim_y = source_y - 16
     out = [
         f'<g id="{object_id}" class="source-waterbody receiver-{kind}" '
-        f'data-osm-{waterbody.object_type}-id="{waterbody.osm_id}">',
+        f'data-osm-{waterbody.object_type}-id="{waterbody.osm_id}" '
+        f'{_accessibility_attributes(accessible_name)}>',
+        _accessible_title(accessible_name),
         f'<path id="source-waterbody-shape" '
         f'class="source-waterbody-shape receiver-area" '
         f'd="M {x - half_width} {rim_y:.2f} '
@@ -1196,6 +1251,7 @@ def _render_source_formation(model, x, source_y, arm_span, link_mode):
     for index, (branch, offset) in enumerate(zip(branches, offsets)):
         start_x = x + offset
         start_y = source_y - rise
+        accessible_name = f"Quellfluss: {branch.name}"
         out.append(
             f'<g id="source-branch-way-{branch.way_id}" '
             f'class="source-branch-object source-branch-{index}" '
@@ -1205,8 +1261,14 @@ def _render_source_formation(model, x, source_y, arm_span, link_mode):
                 if branch.relation_id is not None
                 else ""
             )
+            + " "
+            + _accessibility_attributes(
+                accessible_name,
+                focusable=not branch.wikidata_id or link_mode == "none",
+            )
             + ">"
         )
+        out.append(_accessible_title(accessible_name))
         out.append(
             f'<path id="source-branch-path-way-{branch.way_id}" '
             f'class="branch source-branch" '
@@ -1229,7 +1291,14 @@ def _render_source_formation(model, x, source_y, arm_span, link_mode):
             f'y="{start_y - 11:.2f}" text-anchor="middle">'
             f'{escape(branch.name)}</text>'
         )
-        out.append(_waterway_link(label, branch.wikidata_id, link_mode))
+        out.append(
+            _waterway_link(
+                label,
+                branch.wikidata_id,
+                link_mode,
+                accessible_name,
+            )
+        )
         out.append("</g>")
     out.append("</g>")
     return out
@@ -1699,6 +1768,11 @@ def render_svg(
         branch_x = x + sign * branch_offset
         label_anchor = "end" if sign < 0 else "start"
         label_x = branch_x + sign * 12
+        accessible_name = _accessible_object_name(
+            branch.kind,
+            branch.label,
+            BRANCH_TITLES,
+        )
         out.append(
             f'<g id="branch-way-{branch.way_id}" '
             f'class="branch-object branch-object-{branch.kind} '
@@ -1714,8 +1788,14 @@ def render_svg(
                 if branch.wikidata_id
                 else ""
             )
+            + " "
+            + _accessibility_attributes(
+                accessible_name,
+                focusable=not branch.wikidata_id or waterway_link_mode == "none",
+            )
             + ">"
         )
+        out.append(_accessible_title(accessible_name))
 
         if branch.kind == "side_stream" and branch.rejoin_km is not None:
             rejoin_y = y(branch.rejoin_km)
