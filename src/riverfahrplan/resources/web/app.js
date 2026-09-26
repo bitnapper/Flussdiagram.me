@@ -1291,6 +1291,25 @@
     ).length;
   }
 
+  function administrativeAreaCell(areas, matchedQids) {
+    const matches = (areas || []).filter((area) =>
+      area.category === "administrative" &&
+        matchedQids.includes(area.wikidata_id)
+    );
+    if (!matches.length) {
+      const count = (areas || []).filter(
+        (area) => area.category === "administrative"
+      ).length;
+      return document.createTextNode(
+        count ? `${count} durchflossene Gebiete erfasst` : "keine Gebiete erfasst"
+      );
+    }
+    return metadataValueList(matches, (area) => externalLink(
+      `https://www.openstreetmap.org/${area.object_type}/${area.osm_id}`,
+      area.name || area.wikidata_id
+    ));
+  }
+
   function renderFactComparison(river, facts) {
     const table = document.createElement("table");
     table.className = "name-comparison fact-comparison";
@@ -1310,22 +1329,37 @@
     head.append(headingRow);
     const body = document.createElement("tbody");
 
-    const administrativeIds = new Set((facts?.administrativeEntities || []).map(
-      (entity) => entity.qid
-    ));
-    const confirmedAreas = (river.metadata?.traversed_areas || []).filter(
-      (area) => area.category === "administrative" &&
-        area.wikidata_id && administrativeIds.has(area.wikidata_id)
+    const administrativeAreas = river.metadata?.traversed_areas || [];
+    const administrativeEntities = facts?.administrativeEntities || [];
+    const administrativeComparison = metadataApi.compareAdministrativeEntities(
+      administrativeAreas,
+      administrativeEntities
     );
-    if (confirmedAreas.length) {
-      addFactRow(
-        body, "Verwaltungsgebiete",
-        document.createTextNode(confirmedAreas.map((area) => area.name || area.wikidata_id).join(", ")),
-        document.createTextNode("P131"),
-        factStatus("exact", "auch in Wikidata angegeben"),
-        "P131 ist keine vollständige Liste aller durchflossenen Verwaltungsgebiete. Fehlende Angaben werden nicht als Abweichung gewertet."
-      );
-    }
+    const administrativeLabels = {
+      exact: "P131-Zuordnung bestätigt",
+      partial: "P131 teilweise bestätigt",
+      different: "keine P131-Übereinstimmung",
+      missing: "keine P131-Angabe",
+      unverified: "nicht prüfbar"
+    };
+    addFactRow(
+      body,
+      "Gebietszuordnung",
+      administrativeAreaCell(
+        administrativeAreas,
+        administrativeComparison.matchedQids
+      ),
+      administrativeEntities.length
+        ? metadataValueList(administrativeEntities, (entity) =>
+          wikidataLink(entity.qid, entity.label)
+        )
+        : document.createTextNode("keine P131-Angabe"),
+      factStatus(
+        administrativeComparison.status,
+        administrativeLabels[administrativeComparison.status]
+      ),
+      "Wikidata P131 beschreibt eine Gebietszuordnung, nicht alle vom Gewässer durchflossenen Verwaltungsgebiete. Verglichen werden deshalb nur identische Wikidata-IDs; die vollständige OSM-Liste steht in den Gewässerdaten."
+    );
 
     const lengths = facts?.lengths || [];
     const lengthComparison = metadataApi.compareLength(river.main_length_km, lengths);
@@ -1621,9 +1655,12 @@
     svg.querySelectorAll(diagramObjectSelector).forEach((objectElement) => {
       if (!objectElement.closest("[tabindex]") && !objectElement.querySelector("[tabindex]")) {
         objectElement.setAttribute("tabindex", "0");
-        const label = objectElement.querySelector("text")?.textContent?.trim();
-        if (label) {
-          objectElement.setAttribute("aria-label", label);
+        if (!objectElement.hasAttribute("aria-label")) {
+          const label = objectElement.querySelector(":scope > title")?.textContent?.trim() ||
+            objectElement.querySelector("text")?.textContent?.trim();
+          if (label) {
+            objectElement.setAttribute("aria-label", label);
+          }
         }
       }
     });
