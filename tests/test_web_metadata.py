@@ -544,6 +544,122 @@ def test_web_app_omits_side_breakdown_without_branches():
 
 
 @pytest.mark.skipif(NODE is None, reason="Node.js is not available")
+def test_metadata_compares_p131_only_with_linked_osm_areas():
+    module = json.dumps(str(METADATA_JS))
+    result = _run_node(
+        f"""
+        require({module});
+        const api = globalThis.RIVERFAHRPLAN_METADATA;
+        const areas = [
+          {{ category: "administrative", wikidata_id: "Q10" }},
+          {{ category: "administrative", wikidata_id: "Q12" }},
+          {{ category: "protected", wikidata_id: "Q11" }}
+        ];
+        const item = (qid) => ({{ qid, label: qid }});
+        console.log(JSON.stringify({{
+          exact: api.compareAdministrativeEntities(areas, [item("Q10")]),
+          partial: api.compareAdministrativeEntities(
+            areas, [item("Q10"), item("Q11")]
+          ),
+          unmatched: api.compareAdministrativeEntities(areas, [item("Q11")]),
+          unverified: api.compareAdministrativeEntities(
+            [{{ category: "administrative", wikidata_id: null }}],
+            [item("Q10")]
+          ),
+          missing: api.compareAdministrativeEntities(areas, [])
+        }}));
+        """
+    )
+
+    assert result == {
+        "exact": {
+            "status": "exact",
+            "matchedQids": ["Q10"],
+            "unmatchedQids": [],
+        },
+        "partial": {
+            "status": "partial",
+            "matchedQids": ["Q10"],
+            "unmatchedQids": ["Q11"],
+        },
+        "unmatched": {
+            "status": "unverified",
+            "matchedQids": [],
+            "unmatchedQids": ["Q11"],
+        },
+        "unverified": {
+            "status": "unverified",
+            "matchedQids": [],
+            "unmatchedQids": ["Q10"],
+        },
+        "missing": {
+            "status": "missing",
+            "matchedQids": [],
+            "unmatchedQids": [],
+        },
+    }
+
+
+@pytest.mark.skipif(NODE is None, reason="Node.js is not available")
+def test_metadata_client_resolves_p131_labels():
+    module = json.dumps(str(METADATA_JS))
+    result = _run_node(
+        f"""
+        require({module});
+        const api = globalThis.RIVERFAHRPLAN_METADATA;
+        const statement = (qid) => ({{
+          rank: "normal",
+          mainsnak: {{
+            snaktype: "value",
+            datavalue: {{ value: {{ id: qid }} }}
+          }}
+        }});
+        const requests = [];
+        const fetchImpl = async (url) => {{
+          const ids = url.searchParams.get("ids");
+          requests.push(ids);
+          return {{
+            ok: true,
+            json: async () => ids === "Q1" ? ({{ entities: {{ Q1: {{
+              labels: {{}}, aliases: {{}}, sitelinks: {{}},
+              claims: {{ P131: [statement("Q10")] }}
+            }} }} }}) : ({{ entities: {{ Q10: {{
+              labels: {{ de: {{ value: "Teststadt" }} }}, claims: {{}}
+            }} }} }})
+          }};
+        }};
+        const client = api.createClient({{
+          endpoint: "https://www.wikidata.org/w/api.php",
+          languages: ["de", "en"],
+          fetchImpl
+        }});
+        client.load("Q1").then((data) => console.log(JSON.stringify({{
+          requests,
+          administrativeEntities: data.facts.administrativeEntities
+        }}))).catch((error) => {{
+          console.error(error);
+          process.exit(1);
+        }});
+        """
+    )
+
+    assert result == {
+        "requests": ["Q1", "Q10"],
+        "administrativeEntities": [{"qid": "Q10", "label": "Teststadt"}],
+    }
+
+
+def test_web_app_explains_asymmetric_administrative_comparison():
+    app = APP_JS.read_text(encoding="utf-8")
+
+    assert '"Gebietszuordnung"' in app
+    assert "metadataApi.compareAdministrativeEntities" in app
+    assert 'wikidataLink(entity.qid, entity.label)' in app
+    assert "P131 beschreibt eine Gebietszuordnung" in app
+    assert "administrativeIds" not in app
+
+
+@pytest.mark.skipif(NODE is None, reason="Node.js is not available")
 def test_metadata_normalises_area_and_volume_units():
     module = json.dumps(str(METADATA_JS))
     result = _run_node(
