@@ -40,6 +40,25 @@ def test_long_tunnel_and_short_culvert(tmp_path):
     assert 'id="underground-branch-way-14"' not in svg
 
 
+def test_long_culvert_is_not_an_underground_section():
+    dataset = OsmDataset()
+    dataset.merge_json({"elements": [
+        {"type": "node", "id": 1, "lon": 10, "lat": 50.000},
+        {"type": "node", "id": 2, "lon": 10, "lat": 50.003},
+        {"type": "node", "id": 3, "lon": 10, "lat": 50.006},
+        {"type": "node", "id": 4, "lon": 10, "lat": 50.009},
+        {"type": "way", "id": 10, "nodes": [4, 3], "tags": {
+            "waterway": "river", "wikidata": "Q1", "name": "Fluss",
+        }},
+        {"type": "way", "id": 11, "nodes": [3, 2, 1], "tags": {
+            "waterway": "river", "wikidata": "Q1", "tunnel": "culvert",
+        }},
+    ]})
+
+    model = build_river_model(dataset, build_graph(dataset, "Q1"), "Q1")
+    assert model.metadata["underground_main_sections"] == []
+
+
 def test_multiway_canal_marks_only_mapped_underground_section(tmp_path):
     fixture = Path(__file__).parent / "fixtures" / "multiway_side_stream.json"
     dataset = load_dataset_file(fixture)
