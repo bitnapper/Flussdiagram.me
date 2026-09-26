@@ -252,6 +252,7 @@ def build_catalogue(dataset, diagram_wikidata_ids=None, region_bbox=None):
             "osm_relation_ids": sorted(
                 relation.osm_id for relation in group["relations"]
             ),
+            "osm_way_ids": sorted(group["way_ids"]),
             "geometry_complete": not (
                 missing_way_ids or missing_node_ids or missing_relation_ids
             ),
