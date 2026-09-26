@@ -67,11 +67,15 @@ def branch_side(dataset, path, junction, node_ids, main_nodes):
     return "left" if cross > 0 else "right"
 
 
-def _non_main_waterway_graph(dataset, result):
+def _non_main_waterway_graph(dataset, result, excluded_way_ids=()):
     """Return fetched non-main waterways in their mapped OSM flow direction."""
     graph = nx.DiGraph()
     for way in dataset.ways.values():
-        if way.osm_id in result.main_way_ids or not is_flowing_waterway(way.tags):
+        if (
+            way.osm_id in result.main_way_ids
+            or way.osm_id in excluded_way_ids
+            or not is_flowing_waterway(way.tags)
+        ):
             continue
         for a, b in zip(way.node_ids, way.node_ids[1:]):
             if not result.graph.has_edge(a, b):
@@ -248,7 +252,14 @@ def _group_overlapping_paths(candidates):
     return groups
 
 
-def find_side_networks(dataset, result, path, distances, river_name):
+def find_side_networks(
+    dataset,
+    result,
+    path,
+    distances,
+    river_name,
+    excluded_way_ids=(),
+):
     """Build directed side networks from main-river outlets to main inlets.
 
     Purely undirected connections are deliberately ignored. A tributary such
@@ -256,7 +267,7 @@ def find_side_networks(dataset, result, path, distances, river_name):
     but it is not a side stream unless the mapped Way directions form one
     continuous downstream route from and back to the main river.
     """
-    graph = _non_main_waterway_graph(dataset, result)
+    graph = _non_main_waterway_graph(dataset, result, excluded_way_ids)
     main_nodes = set(path)
     main_index = {node: index for index, node in enumerate(path)}
     branches = []

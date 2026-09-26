@@ -32,6 +32,7 @@ from .side_networks import (
     find_side_networks,
 )
 from .sources import find_source_formation, find_source_waterbody
+from .transfers import find_transfers
 from .water_features import water_kind, waterway_relation_for_ways
 
 
@@ -619,9 +620,20 @@ def build_river_model(dataset, result, wikidata_id):
     ))
     projected_events.extend(find_crossings(dataset, path, distances, result.main_way_ids))
     snap_dams_to_passage_boundaries(projected_events, passages)
-    branches, side_stream_way_ids, unresolved_side_stream_components = (
-        find_side_networks(dataset, result, path, distances, name)
+    transfer_branches, transfer_way_ids = find_transfers(
+        dataset, result, path, distances, name
     )
+    branches, side_stream_way_ids, unresolved_side_stream_components = (
+        find_side_networks(
+            dataset,
+            result,
+            path,
+            distances,
+            name,
+            excluded_way_ids=transfer_way_ids,
+        )
+    )
+    branches.extend(transfer_branches)
     for branch in branches:
         branch.underground_sections, branch.underground = (
             _side_underground_sections(dataset, result, branch)
@@ -631,6 +643,7 @@ def build_river_model(dataset, result, wikidata_id):
         if (
             way.osm_id in result.main_way_ids
             or way.osm_id in side_stream_way_ids
+            or way.osm_id in transfer_way_ids
             or not is_flowing_waterway(way.tags)
         ):
             continue

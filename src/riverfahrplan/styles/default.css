@@ -13,6 +13,7 @@ text{font-family:sans-serif;fill:#111;font-weight:normal;stroke:none}
 .branch-side-stream-short{}
 .branch-side-stream-long{}
 .branch-side-network{}
+.branch-transfer{stroke-dasharray:12 3}
 .branch-fish-pass{stroke-dasharray:7 3}
 .branch-object-fish-pass{}
 .fish-pass-symbol-tail,.fish-pass-symbol-body{fill:white;stroke:#1769aa;stroke-width:1.5;stroke-linejoin:round}
@@ -27,6 +28,7 @@ text{font-family:sans-serif;fill:#111;font-weight:normal;stroke:none}
 .flow-indicator-tributary{}
 .flow-indicator-distributary{}
 .flow-indicator-side-stream{}
+.flow-indicator-transfer{}
 .flow-indicator-source-branch{}
 .flow-indicator-mouth-receiver{}
 .flow-chevron-band{fill:none;stroke:#8fd0ee;stroke-dasharray:4 16;stroke-linecap:butt}

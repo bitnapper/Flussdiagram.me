@@ -48,6 +48,7 @@ BRANCH_TITLES = {
     "tributary": "Zufluss",
     "distributary": "Abfluss",
     "side_stream": "Seitennetz",
+    "transfer": "Überleitung",
 }
 
 PASSAGE_TITLES = {
@@ -273,6 +274,19 @@ def _branch_debug_card(branch, width):
                     f"OSM node {branch.rejoin_node_id} – Wiedereinleitung",
                 )
             )
+    for connection in branch.transfer_connections:
+        role = {
+            "source": "Ausgangsgewässer",
+            "destination": "Zielgewässer",
+        }.get(connection.get("role"), connection.get("role", "Verbindung"))
+        name = connection.get("name") or "unbenannt"
+        rows.append(
+            _debug_object_link(
+                connection.get("object_type") or "way",
+                connection["osm_id"],
+                f"{role}: {name}",
+            )
+        )
     tags = []
     if branch.waterway_type:
         tags.append(f"waterway={branch.waterway_type}")
@@ -510,9 +524,10 @@ def _branch_label(
     else:
         kilometre = ("am Seitenarm" if branch.side_distance_km is not None
                       else f"{branch.junction_km:.1f} km")
-        if branch.label:
+        display_label = _transfer_display_label(branch)
+        if display_label:
             first, second = _inside_label_parts(
-                branch.label, kilometre, anchor
+                display_label, kilometre, anchor
             )
             markup, wrapped = _joined_label_markup(
                 first, second, x, anchor, width
@@ -533,7 +548,7 @@ def _branch_label(
     )
     accessible_name = _accessible_object_name(
         branch.kind,
-        branch.label,
+        _transfer_display_label(branch),
         BRANCH_TITLES,
     )
     return _waterway_link(
@@ -1156,6 +1171,32 @@ def _branch_flow_direction(kind, rendered_sign):
     if kind == "distributary":
         return "left" if rendered_sign < 0 else "right"
     return None
+
+
+def _transfer_display_label(branch):
+    """Include the connected river system in a transfer's label."""
+    if branch.kind != "transfer":
+        return branch.label
+    opposite_role = "destination" if branch.transfer_role == "source" else "source"
+    names = list(dict.fromkeys(
+        item.get("name")
+        for item in branch.transfer_connections
+        if item.get("role") == opposite_role and item.get("name")
+    ))
+    other = ", ".join(names)
+    if branch.transfer_role == "source":
+        return " → ".join(part for part in (branch.label, other) if part)
+    return " → ".join(part for part in (other, branch.label) if part)
+
+
+def _branch_direction(branch, rendered_sign):
+    if branch.kind == "transfer":
+        if branch.transfer_role == "source":
+            return "left" if rendered_sign < 0 else "right"
+        if branch.transfer_role == "destination":
+            return "right" if rendered_sign < 0 else "left"
+        return None
+    return _branch_flow_direction(branch.kind, rendered_sign)
 
 
 def _side_stream_connection_direction(role, rendered_sign):
@@ -1860,7 +1901,7 @@ def render_svg(
         label_x = branch_x + sign * 12
         accessible_name = _accessible_object_name(
             branch.kind,
-            branch.label,
+            _transfer_display_label(branch),
             BRANCH_TITLES,
         )
         out.append(
@@ -2019,7 +2060,7 @@ def render_svg(
                 f'{" branch-fish-pass" if is_fish_pass else ""}" '
                 f'd="M {branch_x} {junction_y:.2f} L {x} {junction_y:.2f}"/>'
             )
-            direction = _branch_flow_direction(branch.kind, sign)
+            direction = _branch_direction(branch, sign)
             indicator = _horizontal_flow_indicator(
                 branch_x,
                 x,
@@ -2139,6 +2180,7 @@ def render_svg(
             "tributary": "Zufluss",
             "distributary": "Abfluss",
             "side_stream": "Seitenarm",
+            "transfer": "Überleitung",
             "fish_pass": "Fischpass",
         }
         for kind in branch_kinds:
@@ -2168,7 +2210,7 @@ def render_svg(
                     f'<line class="branch branch-{kind}" x1="{legend_x}" y1="{yy}" '
                     f'x2="{legend_x + 55}" y2="{yy}"/>'
                 )
-                direction = "right" if kind == "tributary" else "left"
+                direction = "left" if kind == "distributary" else "right"
                 legend_branch_flow = _horizontal_flow_indicator(
                     legend_x,
                     legend_x + 55,

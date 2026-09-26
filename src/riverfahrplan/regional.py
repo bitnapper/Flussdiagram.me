@@ -25,7 +25,7 @@ from .graph import is_flowing_waterway
 from .manifest import write_manifest
 from .osm import OsmDataset
 from .pbf import BOUNDARY_FILTER_EXPRESSIONS, REGIONAL_FILTER_EXPRESSIONS, load_pbf_dataset
-from .pipeline import process
+from .pipeline import process, transfer_hint_relation_ids
 from .qa import collect_structural_qa_findings
 from .resources import default_web_dir
 from .svg_renderer import (
@@ -422,22 +422,67 @@ class RegionalDatasetIndex:
                     selected_relation_ids.add(relation_id)
 
         outlet_way_ids = set()
+        touching_way_ids = set()
         for way_id in selected_way_ids.difference(main_way_ids):
             way = self.dataset.ways.get(way_id)
             if way is None or not is_flowing_waterway(way.tags):
                 continue
+            if set(way.node_ids).intersection(main_node_ids):
+                touching_way_ids.add(way_id)
             if any(
                 left in main_node_ids and right not in main_node_ids
                 for left, right in zip(way.node_ids, way.node_ids[1:])
             ):
                 outlet_way_ids.add(way_id)
-        for way_id in outlet_way_ids:
-            for relation_id in self.way_to_relation_ids.get(way_id, ()):
-                relation = self.dataset.relations[relation_id]
-                if _is_waterway_relation(relation):
-                    self._add_relation_members(
-                        relation_id, selected_way_ids, selected_relation_ids
-                    )
+        outlet_relation_ids = {
+            relation_id
+            for way_id in outlet_way_ids
+            for relation_id in self.way_to_relation_ids.get(way_id, ())
+            if _is_waterway_relation(self.dataset.relations[relation_id])
+        }
+        touching_relation_ids = {
+            relation_id
+            for way_id in touching_way_ids
+            for relation_id in self.way_to_relation_ids.get(way_id, ())
+            if _is_waterway_relation(self.dataset.relations[relation_id])
+        }
+        transfer_relation_ids = set(transfer_hint_relation_ids(
+            self.dataset,
+            touching_relation_ids,
+        ))
+        for relation_id in outlet_relation_ids | transfer_relation_ids:
+            self._add_relation_members(
+                relation_id, selected_way_ids, selected_relation_ids
+            )
+
+        # Transfer geometry may end far beyond NETWORK_HOPS. Keep only the
+        # waterway Ways touching a hinted relation and their relation bodies;
+        # do not expand the foreign river or its tributary system recursively.
+        transfer_member_way_ids = {
+            int(member["ref"])
+            for relation_id in transfer_relation_ids
+            for member in self.dataset.relations[relation_id].members
+            if member.get("type") == "way" and member.get("ref") is not None
+        }
+        transfer_node_ids = {
+            node_id
+            for way_id in transfer_member_way_ids
+            if way_id in self.dataset.ways
+            for node_id in self.dataset.ways[way_id].node_ids
+        }
+        transfer_neighbor_way_ids = {
+            way_id
+            for way_id in self._ways_at_nodes(transfer_node_ids)
+            if way_id in self.dataset.ways
+            and self.dataset.ways[way_id].tags.get("waterway")
+        }
+        selected_way_ids.update(transfer_neighbor_way_ids)
+        selected_relation_ids.update(
+            relation_id
+            for way_id in transfer_neighbor_way_ids
+            for relation_id in self.way_to_relation_ids.get(way_id, ())
+            if _is_waterway_relation(self.dataset.relations[relation_id])
+        )
 
         boundary_way_ids = {
             way_id
