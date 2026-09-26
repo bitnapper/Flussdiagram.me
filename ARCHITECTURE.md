@@ -121,6 +121,11 @@ Length, source and mouth claims are normalised from `P2043`, `P885` and `P403`.
 Direct tributary and traversed-waterbody counts compare rendered tributaries
 and water areas with the selected item's direct `P974` and `P469` statements;
 rapids, side streams and distributaries are deliberately outside that count.
+Administrative areas deliberately use asymmetric semantics: OSM supplies the
+complete set of crossed boundaries, while Wikidata `P131` supplies assignments,
+not an exhaustive traversal list. The browser matches only identical QIDs and
+reports confirmed, partial, missing, unverified, and conflicting assignments;
+it never treats additional OSM areas as a discrepancy.
 The selected watercourse's Wikidata tributary orientation (`P3871`) is
 compared with `mouth_receiver.bank`, which is derived from OSM topology and
 the receiving Way's downstream node order. The browser accepts a direct
