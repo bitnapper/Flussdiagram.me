@@ -561,7 +561,7 @@ def test_metadata_compares_p131_only_with_linked_osm_areas():
           partial: api.compareAdministrativeEntities(
             areas, [item("Q10"), item("Q11")]
           ),
-          different: api.compareAdministrativeEntities(areas, [item("Q11")]),
+          unmatched: api.compareAdministrativeEntities(areas, [item("Q11")]),
           unverified: api.compareAdministrativeEntities(
             [{{ category: "administrative", wikidata_id: null }}],
             [item("Q10")]
@@ -582,8 +582,8 @@ def test_metadata_compares_p131_only_with_linked_osm_areas():
             "matchedQids": ["Q10"],
             "unmatchedQids": ["Q11"],
         },
-        "different": {
-            "status": "different",
+        "unmatched": {
+            "status": "unverified",
             "matchedQids": [],
             "unmatchedQids": ["Q11"],
         },
