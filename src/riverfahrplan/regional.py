@@ -46,16 +46,18 @@ AUTO_WORKER_MEMORY_MIB = 512
 AUTO_MEMORY_RESERVE_MIB = 1024
 
 
-def _available_memory_mib():
+def _available_memory_mib(meminfo_path=Path("/proc/meminfo"),
+                          cgroup_root=Path("/sys/fs/cgroup")):
     """Best-effort available physical memory without another dependency."""
+    candidates = []
     try:
         values = {}
-        for line in Path("/proc/meminfo").read_text(encoding="ascii").splitlines():
+        for line in meminfo_path.read_text(encoding="ascii").splitlines():
             key, separator, value = line.partition(":")
             if separator:
                 values[key] = int(value.strip().split()[0]) / 1024
         if "MemAvailable" in values:
-            return round(values["MemAvailable"], 2)
+            candidates.append(values["MemAvailable"])
     except (OSError, ValueError, IndexError):
         pass
 
@@ -63,10 +65,28 @@ def _available_memory_mib():
         pages = os.sysconf("SC_AVPHYS_PAGES")
         page_size = os.sysconf("SC_PAGE_SIZE")
         if pages > 0 and page_size > 0:
-            return round(pages * page_size / (1024 * 1024), 2)
+            candidates.append(pages * page_size / (1024 * 1024))
     except (AttributeError, OSError, ValueError):
         pass
-    return None
+
+    for limit_path, usage_path in (
+        (cgroup_root / "memory.max", cgroup_root / "memory.current"),
+        (cgroup_root / "memory" / "memory.limit_in_bytes",
+         cgroup_root / "memory" / "memory.usage_in_bytes"),
+    ):
+        try:
+            limit_text = limit_path.read_text(encoding="ascii").strip()
+            if limit_text == "max":
+                continue
+            limit = int(limit_text)
+            usage = int(usage_path.read_text(encoding="ascii").strip())
+            # Some cgroup-v1 hosts expose an enormous sentinel for no limit.
+            if 0 < limit < 1 << 60:
+                candidates.append(max(0, limit - usage) / (1024 * 1024))
+                break
+        except (OSError, ValueError):
+            continue
+    return round(min(candidates), 2) if candidates else None
 
 
 def _parse_jobs(value):
