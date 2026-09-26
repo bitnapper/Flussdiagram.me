@@ -264,7 +264,12 @@ class RegionalDatasetIndex:
                     destination.setdefault(wikidata_id, set()).add(way_id)
 
         self.water_area_way_bboxes = {}
+        self.bridge_way_bboxes = {}
         for way in dataset.ways.values():
+            if way.tags.get("bridge") and way.tags.get("bridge") != "no":
+                bbox = _bbox_for_way(dataset, way)
+                if bbox is not None:
+                    self.bridge_way_bboxes[way.osm_id] = bbox
             if (
                 len(way.node_ids) >= 4
                 and way.node_ids[0] == way.node_ids[-1]
@@ -374,6 +379,14 @@ class RegionalDatasetIndex:
             if node_id in self.dataset.nodes
         ]
         if main_nodes:
+            main_way_bboxes = [
+                _bbox_for_way(self.dataset, self.dataset.ways[way_id])
+                for way_id in main_way_ids
+                if way_id in self.dataset.ways
+            ]
+            main_way_bboxes = [
+                bbox for bbox in main_way_bboxes if bbox is not None
+            ]
             main_bbox = (
                 min(node.lon for node in main_nodes),
                 min(node.lat for node in main_nodes),
@@ -384,6 +397,17 @@ class RegionalDatasetIndex:
                 way_id
                 for way_id, bbox in self.water_area_way_bboxes.items()
                 if _bbox_intersects(main_bbox, bbox)
+            )
+            # A bridge normally crosses the waterway without sharing an OSM
+            # node. Select candidates geometrically; find_crossings() performs
+            # the precise segment intersection after the subset is built.
+            selected_way_ids.update(
+                way_id
+                for way_id, bbox in self.bridge_way_bboxes.items()
+                if any(
+                    _bbox_intersects(main_way_bbox, bbox)
+                    for main_way_bbox in main_way_bboxes
+                )
             )
             for relation_id, bbox in self.water_area_relation_bboxes.items():
                 if _bbox_intersects(main_bbox, bbox):
