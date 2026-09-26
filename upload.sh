@@ -1,7 +1,9 @@
 #!/bin/sh
 
-rsync -avre ssh --delete \
+rsync -are ssh --delete \
     ./dist-harz/* \
     burnus.net:/jails/flussdiagramme/usr/local/www/
 
-apprise --title "Upload finished" --body "Upload finished"
+apprise \
+    --title "Upload finished" \
+    --body "Uploading Flussdiagram.me via rsync to burnus.net net finished."

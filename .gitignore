@@ -11,3 +11,5 @@ river.json
 river.svg
 test-output/
 dist-*/
+private/
+var/
