@@ -182,7 +182,7 @@ def test_static_web_app_uses_local_oss_assets_and_generated_indexes():
     assert 'quantityClaims(entity, "P2043")' in metadata
     assert 'itemFacts(entity, "P885")' in metadata
     assert 'itemFacts(entity, "P403")' in metadata
-    assert 'stringClaims(entity, "P18")' in metadata
+    assert 'imageClaims(entity, languages)' in metadata
     assert 'stringClaims(entity, "P3866")' in metadata
     assert 'itemFacts(entity, "P974")' in metadata
     assert 'itemFacts(entity, "P469")' in metadata
@@ -209,6 +209,8 @@ def test_static_web_app_uses_local_oss_assets_and_generated_indexes():
     assert "loadWikidataImage(river, data.facts, requestId)" in app
     assert "renderWikidataImage(river, imageData)" in app
     assert "createCommonsClient" in metadata
+    assert "commonsClient.loadMany(candidates)" in app
+    assert "metadataApi.choosePreferredImage(images)" in app
     assert "projectIcon(project)" in app
     assert 'document.createElementNS("http://www.w3.org/2000/svg"' in app
     assert '"metadata-link-language"' in app
