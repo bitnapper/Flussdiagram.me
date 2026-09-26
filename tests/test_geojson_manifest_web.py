@@ -661,6 +661,7 @@ def test_catalogue_groups_qid_waterways_and_marks_diagram_availability():
         "name": "Testfluss",
         "waterway_types": ["river"],
         "osm_relation_ids": [900],
+        "osm_way_ids": [100],
         "geometry_complete": True,
         "diagram_available": True,
     }
