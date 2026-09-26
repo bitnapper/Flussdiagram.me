@@ -382,6 +382,39 @@
     return "partial";
   }
 
+  function compareAdministrativeEntities(osmAreas, wikidataItems) {
+    const wikidataQids = Array.from(new Set(
+      (wikidataItems || [])
+        .map((item) => item.qid)
+        .filter((qid) => /^Q[1-9]\d*$/.test(qid || ""))
+    ));
+    if (!wikidataQids.length) {
+      return { status: "missing", matchedQids: [], unmatchedQids: [] };
+    }
+    const osmQids = new Set(
+      (osmAreas || [])
+        .filter((area) => area.category === "administrative")
+        .map((area) => area.wikidata_id)
+        .filter((qid) => /^Q[1-9]\d*$/.test(qid || ""))
+    );
+    if (!osmQids.size) {
+      return {
+        status: "unverified",
+        matchedQids: [],
+        unmatchedQids: wikidataQids
+      };
+    }
+    const matchedQids = wikidataQids.filter((qid) => osmQids.has(qid));
+    const unmatchedQids = wikidataQids.filter((qid) => !osmQids.has(qid));
+    return {
+      status: matchedQids.length === wikidataQids.length
+        ? "exact"
+        : matchedQids.length ? "partial" : "different",
+      matchedQids,
+      unmatchedQids
+    };
+  }
+
   function preferredLabel(entity, languages, fallback) {
     for (const language of languages || []) {
       const label = entity?.labels?.[language]?.value;
@@ -447,7 +480,8 @@
   function relatedEntityIds(data) {
     return Array.from(new Set([
       ...(data.facts?.sources || []).map((item) => item.qid),
-      ...(data.facts?.mouths || []).map((item) => item.qid)
+      ...(data.facts?.mouths || []).map((item) => item.qid),
+      ...(data.facts?.administrativeEntities || []).map((item) => item.qid)
     ])).slice(0, 50);
   }
 
@@ -479,6 +513,9 @@
         ...data.facts,
         sources: labelItems(data.facts.sources),
         mouths: labelItems(data.facts.mouths),
+        administrativeEntities: labelItems(
+          data.facts.administrativeEntities
+        ),
         tributarySides
       }
     };
@@ -630,6 +667,7 @@
   }
 
   root.RIVERFAHRPLAN_METADATA = {
+    compareAdministrativeEntities,
     compareCounts,
     compareEntityIds,
     compareLength,
