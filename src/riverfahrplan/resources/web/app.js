@@ -1338,9 +1338,8 @@
     const administrativeLabels = {
       exact: "P131-Zuordnung bestätigt",
       partial: "P131 teilweise bestätigt",
-      different: "keine P131-Übereinstimmung",
       missing: "keine P131-Angabe",
-      unverified: "nicht prüfbar"
+      unverified: "P131 nicht zuordenbar"
     };
     addFactRow(
       body,
