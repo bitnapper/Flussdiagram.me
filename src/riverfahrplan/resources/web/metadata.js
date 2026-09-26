@@ -589,17 +589,22 @@
       if (!imageInfo?.thumburl || !imageInfo?.descriptionurl) {
         return;
       }
-      const candidate = byFilename.get(normalisedFilename(page.title));
+      const candidate = byFilename.get(normalisedFilename(page.title)) ||
+        (requested.length === 1 ? requested[0] : null);
       if (!candidate) {
         return;
       }
       const metadata = imageInfo.extmetadata || {};
       const value = (key) => metadata[key]?.value || null;
+      const dimension = (raw) => {
+        const number = Number(raw);
+        return Number.isFinite(number) && number > 0 ? number : null;
+      };
       available.set(normalisedFilename(candidate.filename), {
         filename: candidate.filename,
         caption: candidate.caption,
-        width: Number.isFinite(Number(imageInfo.width)) ? Number(imageInfo.width) : null,
-        height: Number.isFinite(Number(imageInfo.height)) ? Number(imageInfo.height) : null,
+        width: dimension(imageInfo.width),
+        height: dimension(imageInfo.height),
         thumbUrl: imageInfo.thumburl,
         descriptionUrl: imageInfo.descriptionurl,
         artistHtml: value("Artist"),
