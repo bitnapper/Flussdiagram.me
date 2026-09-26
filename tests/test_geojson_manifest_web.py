@@ -110,9 +110,9 @@ def test_static_web_app_uses_local_oss_assets_and_generated_indexes():
     assert "Flussfahrplan" not in html
     assert "manifest.json" in config
     assert "catalogue.geojson" in config
-    assert "catalogueMinZoom: 14" in config
+    assert "catalogueMinZoom: 13" in config
     assert "https://www.wikidata.org/w/api.php" in config
-    assert "catalogueMinZoom: 14" in app
+    assert "catalogueMinZoom: 13" in app
     assert "zoomSnap: 0.25" in config
     assert "zoomSnap: config.zoomSnap" in app
     assert "L.geoJSON" in app

@@ -26,6 +26,9 @@ REGIONAL_FILTER_EXPRESSIONS = (
     "wr/water",
     "w/natural=coastline",
     "w/barrier=weir,dam",
+    # Grade-separated ways usually have no shared node with the waterway.
+    # Keep their geometry so the per-river subset can test real crossings.
+    "w/bridge",
 )
 
 # Extract boundaries separately: their member geometries must not be copied

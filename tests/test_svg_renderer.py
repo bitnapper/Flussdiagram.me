@@ -501,6 +501,13 @@ def test_waterway_links_support_direct_host_and_none_modes(tmp_path):
     assert 'class="waterway-link waterway-link-direct"' in direct
     assert 'href="QBRANCH.svg"' in direct
     assert 'id="river-title"' in direct
+    direct_root = ET.parse(direct_output).getroot()
+    direct_branch = direct_root.find(".//*[@id='branch-way-200']")
+    direct_link = direct_branch.find(".//*[@data-svg-href='QBRANCH.svg']")
+    assert direct_link.tag == "{http://www.w3.org/2000/svg}a"
+    assert direct_link.find(".//*[@id='branch-hitbox-way-200']") is not None
+    assert direct_link.find(".//*[@id='branch-label-way-200']") is not None
+    assert direct_link.get("tabindex") is None
 
     host_output = tmp_path / "host.svg"
     render_svg(
@@ -517,6 +524,15 @@ def test_waterway_links_support_direct_host_and_none_modes(tmp_path):
     assert '<a class="waterway-link waterway-link-host"' not in host
     assert 'id="river-title"' not in host
     assert '<title id="document-title">Hauptfluss</title>' in host
+    host_root = ET.parse(host_output).getroot()
+    host_branch = host_root.find(".//*[@id='branch-way-200']")
+    host_link = host_branch.find(".//*[@data-svg-href='QBRANCH.svg']")
+    assert host_link.tag == "{http://www.w3.org/2000/svg}g"
+    assert host_link.get("role") == "link"
+    assert host_link.get("tabindex") == "0"
+    assert host_link.find(".//*[@id='branch-hitbox-way-200']") is not None
+    assert host_link.find(".//*[@id='branch-label-way-200']") is not None
+    assert host_branch.get("tabindex") is None
 
     none_output = tmp_path / "none.svg"
     render_svg(model, none_output, waterway_link_mode="none")
@@ -525,6 +541,92 @@ def test_waterway_links_support_direct_host_and_none_modes(tmp_path):
     assert 'class="waterway-link' not in unlinked
     assert 'data-svg-href="QBRANCH.svg"' not in unlinked
     assert 'data-wikidata-id="QBRANCH"' in unlinked
+    none_root = ET.parse(none_output).getroot()
+    none_branch = none_root.find(".//*[@id='branch-way-200']")
+    assert none_branch.get("role") == "group"
+    assert none_branch.get("tabindex") == "0"
+    assert none_branch.find(".//*[@id='branch-hitbox-way-200']") is not None
+
+
+def test_interaction_hitboxes_join_objects_to_their_labels(tmp_path):
+    model = RiverModel(
+        wikidata_id="QMAIN",
+        name="Hauptfluss",
+        mouth_node_id=1,
+        source_node_id=2,
+        main_length_km=10,
+        main_path=[1, 2],
+        events=[
+            RiverEvent(1, 0, "mouth", "Mündung"),
+            RiverEvent(3, 5, "weir", "Mühlenwehr"),
+            RiverEvent(2, 10, "source", "Quelle"),
+        ],
+        branches=[
+            RiverBranch(
+                way_id=200,
+                kind="tributary",
+                label="Nebenfluss",
+                junction_node_id=20,
+                junction_km=4,
+                wikidata_id="QBRANCH",
+            ),
+        ],
+        passages=[
+            RiverPassage(
+                object_type="way",
+                osm_id=400,
+                kind="pond",
+                label="Mühlenteich",
+                downstream_node_id=30,
+                upstream_node_id=31,
+                downstream_km=7,
+                upstream_km=8,
+            ),
+        ],
+        mouth_receiver=MouthReceiver(
+            object_type="relation",
+            osm_id=300,
+            name="Untersee",
+            kind="lake",
+            wikidata_id="QRECEIVER",
+        ),
+        source_waterbody=MouthReceiver(
+            object_type="way",
+            osm_id=401,
+            name="Oberteich",
+            kind="pond",
+            wikidata_id="QSOURCE",
+        ),
+    )
+    output = tmp_path / "hitboxes.svg"
+    render_svg(model, output, waterway_link_mode="direct")
+    root = ET.parse(output).getroot()
+
+    hitbox_ids = {
+        "branch-hitbox-way-200",
+        "event-hitbox-node-3",
+        "passage-hitbox-way-400",
+        "mouth-receiver-hitbox",
+        "source-waterbody-hitbox",
+    }
+    for hitbox_id in hitbox_ids:
+        hitbox = root.find(f".//*[@id='{hitbox_id}']")
+        assert hitbox is not None
+        assert "interaction-hitbox" in hitbox.get("class").split()
+        assert hitbox.get("aria-hidden") == "true"
+        assert "L" in hitbox.get("d")
+
+    branch_link = root.find(".//*[@data-svg-href='QBRANCH.svg']")
+    assert branch_link.find(".//*[@id='branch-hitbox-way-200']") is not None
+    assert branch_link.find(".//*[@id='branch-label-way-200']") is not None
+    receiver_link = root.find(".//*[@data-svg-href='QRECEIVER.svg']")
+    assert receiver_link.find(".//*[@id='mouth-receiver-hitbox']") is not None
+    source_link = root.find(".//*[@data-svg-href='QSOURCE.svg']")
+    assert source_link.find(".//*[@id='source-waterbody-hitbox']") is not None
+
+    svg = output.read_text(encoding="utf-8")
+    assert ".interaction-hitbox{" in svg
+    assert "pointer-events:stroke" in svg
 
 
 @pytest.mark.parametrize(
@@ -588,6 +690,7 @@ def test_connected_waterways_and_water_areas_have_own_accessible_names(
             osm_id=401,
             name="Oberteich",
             kind="pond",
+            wikidata_id="QSOURCE",
         ),
     )
     output = tmp_path / f"accessible-{link_mode}.svg"
@@ -618,6 +721,7 @@ def test_connected_waterways_and_water_areas_have_own_accessible_names(
     assert {link.get("aria-label") for link in links} == {
         "Zufluss: Nebenfluss",
         "See: Untersee",
+        "Teich: Oberteich",
     }
     assert all(link.get("aria-label") != model.name for link in links)
 

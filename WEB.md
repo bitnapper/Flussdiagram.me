@@ -112,7 +112,7 @@ directory: nginx would serve it as a file rather than apply it as configuration.
 ## Runtime data flow
 
 The application loads `catalogue.geojson` and `manifest.json` once. From the
-configured minimum zoom (14 by default), it lists only Catalogue features whose
+configured minimum zoom (13 by default), it lists only Catalogue features whose
 actual line geometry intersects the current viewport. A feature without a
 manifest entry remains visible but is marked as not having a diagram. Detailed
 River GeoJSON for visible features with a manifest entry is prefetched in the
@@ -184,7 +184,7 @@ All deployment-specific values live in `config.js`:
 - catalogue and manifest URLs;
 - initial map centre and zoom;
 - Leaflet zoom snapping (0.25 by default for tighter `fitBounds()` results);
-- minimum zoom for catalogue discovery and River-GeoJSON prefetch (14 by default);
+- minimum zoom for catalogue discovery and River-GeoJSON prefetch (13 by default);
 - Wikidata and Wikimedia Commons API URLs;
 - tile URL and Leaflet tile options.
 
