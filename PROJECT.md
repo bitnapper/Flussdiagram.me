@@ -27,14 +27,19 @@ PBF-Import, Katalog, Structural QA, Index, einzelne Flüsse und Finalisierung
 und enthält den maximalen residenten Speicher des Hauptprozesses in MiB.
 Bei direktem Aufruf mit geladenem Datensatz ist die PBF-Zeit `null`.
 Mit `riverfahrplan-regional-build --jobs 2` werden zwei Gewässer zugleich
-in eigenen Prozessen berechnet. `--jobs 1` bleibt der Standard. Jeder Prozess
+in eigenen Prozessen berechnet. Standard ist `--jobs auto`: Der Build lässt
+einen CPU-Kern und 1 GiB verfügbaren Arbeitsspeicher frei, kalkuliert 512 MiB
+je Worker und verwendet höchstens vier Prozesse. Bei unbekanntem RAM gelten
+nur CPU-, Flusszahl- und Vier-Prozess-Grenze. Jeder Prozess
 erhält nur den indizierten Teildatensatz eines Flusses; maximal `--jobs`
 solcher Aufträge liegen gleichzeitig an. Manifest, Catalogue und Build-Report
 werden anschließend geordnet im Hauptprozess erstellt. Die Messdatei enthält
 bei Parallelbetrieb auch den maximalen residenten Speicher jedes
 Workerprozesses; diese Prozesswerte sind weder addiert noch eine Messung des
 gesamten Speichers zu einem Zeitpunkt. Eine sinnvolle Prozesszahl hängt vom
-verfügbaren RAM und den Größen der Gewässer-Teildatensätze ab.
+verfügbaren RAM und den Größen der Gewässer-Teildatensätze ab. Deshalb hält
+`build-metrics.json` neben der tatsächlich verwendeten Prozesszahl auch den
+angeforderten Modus und alle Grenzen der automatischen Auswahl fest.
 `--region-bbox` kann den Standard-Batch
 und Catalogue anhand echter Linienüberschneidungen auf ein Veröffentlichungs-
 gebiet begrenzen, ohne ausgewählte Flussgeometrien abzuschneiden.
@@ -489,6 +494,17 @@ features.overpass
 `connected_waterways.overpass` holt derzeit neben verbundenen `waterway`-Ways auch berührende Wasserflächen, `water=*`, `natural=water`, `natural=coastline` und zugehörige Wasserrelationen, damit ein Mündungsgewässer als Fluss oder Fläche erkannt werden kann. `features.overpass` lädt zusätzlich Ways für Dämme, Wehre, Stromschnellen und Wasserflächen an Hauptlauf-Nodes sowie deren Wasser-Multipolygone und vollständige Mitgliedsgeometrie. Über `is_in` werden außerdem Wasserflächen ermittelt, die Hauptlauf-Nodes räumlich enthalten, ohne Rand-Nodes mit dem Hauptlauf zu teilen; anschließend werden Damm- und Wehr-Ways an deren geladenen Grenzen ergänzt. Brücken-Ways im Umkreis von 20 Metern um die Hauptlauf-Ways werden ebenfalls geladen. `crossings.py` prüft ihre Segmente auf echte geometrische Schnitte ohne gemeinsamen OSM-Node und projiziert erkannte Straßen-/Bahnbrücken und Aquädukte als Ereignisse auf den Flusskilometer, ohne eine Graphverbindung zu erzeugen.
 
 Für mehrteilige lineare Gewässer werden zunächst zwei begrenzte Way-Nachbarschaftsstufen ab den direkt am Hauptlauf liegenden Waterways geladen. `connected_waterways.overpass` gibt berührende Wasserweg-Relationen nur als Relationskörper mit Tags und Mitglieds-IDs aus; es expandiert nicht mehr sämtliche Relationen vollständig.
+
+Kleine Gewässer benötigen keine `type=waterway`-Relation. Ein linearer Way mit
+unterstütztem `waterway=*` und `wikidata=*` ist deshalb in Overpass- und
+Regional-PBF-Build ein vollständiger Hauptgewässer-Kandidat: Katalog,
+Hauptgraph, River-Modell und Metadaten verwenden seine Way-ID unmittelbar. Der
+Katalog führt dafür neben `osm_relation_ids` auch `osm_way_ids`. Bei Zuflüssen
+wird eine Wikidata-ID vom Way auch ohne Relation in `RiverBranch.wikidata_id`
+übernommen. Der private Wikidata-Import prüft zusätzlich die im River-JSON
+bewahrten Tags aller Quellobjekte; dadurch erzeugen auch ältere Modelle mit
+noch leerem Branch-Feld keinen Vorschlag zur Neuanlage, wenn am Way bereits
+`wikidata=*` steht. Referenzfall ist der Hornungstalbach, OSM-Way `335590941`.
 
 Nach diesen drei Standardabfragen bestimmt `pipeline.side_stream_relation_ids()` anhand der Way-Richtung, welche direkt berührenden Ways tatsächlich vom Hauptlauf wegführen. Nur Wasserweg-Relationen, die einen solchen Ausleitungs-Way enthalten, werden anschließend durch `side_stream_relations.overpass` vollständig mit Mitglieds-Ways und Nodes nachgeladen. In den bereitgestellten Oder-Daten sinkt der reproduzierte Bestand dadurch von 841 auf 163 Ways und von 47 vollständig expandierten auf 7 gezielt ausgewählte Ausleitungsrelationen. `--refresh-cache` ist nach dieser Query-Änderung erforderlich; durch den Query-Hash entstehen automatisch neue Cache-Dateien.
 
