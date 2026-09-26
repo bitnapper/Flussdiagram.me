@@ -33,7 +33,13 @@ def find_crossings(dataset, path, distances, main_way_ids):
     main_segments = [(a, b) for a, b in zip(path, path[1:])
                      if a in dataset.nodes and b in dataset.nodes]
     for way in dataset.ways.values():
-        if way.osm_id in main_way_ids or not way.tags.get("bridge") or way.tags.get("bridge") == "no":
+        tunnel = way.tags.get("tunnel", "").strip().lower()
+        if (
+            way.osm_id in main_way_ids
+            or not way.tags.get("bridge")
+            or way.tags.get("bridge") == "no"
+            or tunnel == "culvert"
+        ):
             continue
         kind = "aqueduct" if way.tags.get("waterway") or way.tags.get("bridge") == "aqueduct" else "bridge"
         if kind == "bridge" and not any(key in way.tags for key in ("highway", "railway")):

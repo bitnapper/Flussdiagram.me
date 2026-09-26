@@ -554,8 +554,9 @@ Die Wahl von Mündung und Hauptpfad ist weiterhin heuristisch. Braided rivers, S
 Für geladene Ways mit `bridge=*` ist die geometrische Schnitt- und
 Projektionslogik implementiert. Straßen- und Bahnbrücken sowie als Wasserweg
 erkennbare Aquädukte erscheinen als Ereignisse, ohne eine hydrologische
-Graphverbindung zu erzeugen. Noch nicht abgedeckt sind insbesondere ungetaggte
-Querungen, Pipelines und weitere Tunnel-/Culvert-Konstellationen.
+Graphverbindung zu erzeugen. Wasserwegabschnitte mit `tunnel=culvert` werden
+bewusst weder als Kreuzungsereignis noch als unterirdischer Verlauf dargestellt.
+Noch nicht abgedeckt sind insbesondere ungetaggte Querungen und Pipelines.
 
 ### Label-Kollisionen
 
