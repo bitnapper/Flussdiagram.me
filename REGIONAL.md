@@ -147,7 +147,8 @@ server. See [`WEB.md`](WEB.md) for browser configuration and interaction rules.
 
 The command uses `--jobs auto` by default. Automatic mode leaves one CPU core
 and 1 GiB of currently available memory unused, budgets 512 MiB for each render
-worker, and never starts more than four workers. It also cannot start more
+worker, and never starts more than four workers. Linux cgroup v1/v2 limits are
+included, so a container cannot accidentally use the host's larger RAM value. It also cannot start more
 workers than there are selected rivers. If available memory cannot be detected,
 the CPU, river-count, and four-worker limits still apply.
 
