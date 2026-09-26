@@ -210,6 +210,42 @@
     return stringClaims(entity, property)[0] || null;
   }
 
+  function preferredMonolingualQualifier(statement, property, languages) {
+    const values = (statement.qualifiers?.[property] || []).flatMap((qualifier) => {
+      if (
+        qualifier.snaktype === "novalue" ||
+        qualifier.snaktype === "somevalue" ||
+        !qualifier.datavalue
+      ) {
+        return [];
+      }
+      const value = qualifier.datavalue.value;
+      return typeof value?.text === "string" && value.text
+        ? [{ text: value.text, language: String(value.language || "").toLowerCase() }]
+        : [];
+    });
+    for (const language of languages || []) {
+      const match = values.find((value) => value.language === language);
+      if (match) {
+        return match.text;
+      }
+    }
+    return values[0]?.text || null;
+  }
+
+  function imageClaims(entity, languages) {
+    return bestStatements(entity, "P18").slice(0, 50).flatMap((statement) => {
+      const filename = statement.mainsnak.datavalue.value;
+      if (typeof filename !== "string" || !filename) {
+        return [];
+      }
+      return [{
+        filename,
+        caption: preferredMonolingualQualifier(statement, "P2096", languages)
+      }];
+    });
+  }
+
   function itemClaims(entity, property) {
     return bestStatements(entity, property).flatMap((statement) => {
       const qid = entityId(statement.mainsnak.datavalue.value);
@@ -470,7 +506,7 @@
           volumeUnitsInCubicMetres,
           "cubicMetres"
         ),
-        images: stringClaims(entity, "P18").slice(0, 1),
+        images: imageClaims(entity, languages),
         waterbodyIds: stringClaims(entity, "P3866"),
         administrativeEntities: itemFacts(entity, "P131")
       }
@@ -521,26 +557,78 @@
     };
   }
 
-  function normaliseCommonsImage(payload, filename) {
+  function normalisedFilename(value) {
+    return String(value || "")
+      .replace(/^File:/i, "")
+      .replace(/_/g, " ")
+      .trim()
+      .toLocaleLowerCase("und");
+  }
+
+  function imageCandidate(value) {
+    if (typeof value === "string") {
+      return { filename: value, caption: null };
+    }
+    return {
+      filename: String(value?.filename || "").trim(),
+      caption: value?.caption || null
+    };
+  }
+
+  function normaliseCommonsImages(payload, candidates) {
     if (payload.error) {
       throw new Error(`Commons-Fehler: ${payload.error.code || "unbekannt"}`);
     }
-    const page = Object.values(payload.query?.pages || {})[0];
-    const imageInfo = page?.imageinfo?.[0];
-    if (!imageInfo?.thumburl || !imageInfo?.descriptionurl) {
+    const requested = (candidates || []).map(imageCandidate);
+    const byFilename = new Map(requested.map((candidate) => [
+      normalisedFilename(candidate.filename), candidate
+    ]));
+    const available = new Map();
+    Object.values(payload.query?.pages || {}).forEach((page) => {
+      const imageInfo = page?.imageinfo?.[0];
+      if (!imageInfo?.thumburl || !imageInfo?.descriptionurl) {
+        return;
+      }
+      const candidate = byFilename.get(normalisedFilename(page.title));
+      if (!candidate) {
+        return;
+      }
+      const metadata = imageInfo.extmetadata || {};
+      const value = (key) => metadata[key]?.value || null;
+      available.set(normalisedFilename(candidate.filename), {
+        filename: candidate.filename,
+        caption: candidate.caption,
+        width: Number.isFinite(Number(imageInfo.width)) ? Number(imageInfo.width) : null,
+        height: Number.isFinite(Number(imageInfo.height)) ? Number(imageInfo.height) : null,
+        thumbUrl: imageInfo.thumburl,
+        descriptionUrl: imageInfo.descriptionurl,
+        artistHtml: value("Artist"),
+        creditHtml: value("Credit"),
+        licenseName: value("LicenseShortName"),
+        licenseUrl: value("LicenseUrl")
+      });
+    });
+    return requested.flatMap((candidate) => {
+      const image = available.get(normalisedFilename(candidate.filename));
+      return image ? [image] : [];
+    });
+  }
+
+  function normaliseCommonsImage(payload, filename) {
+    const images = normaliseCommonsImages(payload, [filename]);
+    if (!images.length) {
       throw new Error(`Commons-Datei ${filename} wurde nicht gefunden.`);
     }
-    const metadata = imageInfo.extmetadata || {};
-    const value = (key) => metadata[key]?.value || null;
-    return {
-      filename,
-      thumbUrl: imageInfo.thumburl,
-      descriptionUrl: imageInfo.descriptionurl,
-      artistHtml: value("Artist"),
-      creditHtml: value("Credit"),
-      licenseName: value("LicenseShortName"),
-      licenseUrl: value("LicenseUrl")
-    };
+    return images[0];
+  }
+
+  function choosePreferredImage(images) {
+    if (!images?.length) {
+      return null;
+    }
+    return images.find((image) =>
+      image.width !== null && image.height !== null && image.width >= image.height
+    ) || images[0];
   }
 
   function createCommonsClient(options) {
@@ -549,27 +637,20 @@
     const fetchImpl = options.fetchImpl || root.fetch.bind(root);
     const cache = new Map();
 
-    function load(filename) {
-      const normalisedFilename = String(filename || "").trim();
-      if (!normalisedFilename) {
-        return Promise.reject(new Error("Ungültiger Commons-Dateiname."));
-      }
-      if (cache.has(normalisedFilename)) {
-        return cache.get(normalisedFilename);
-      }
+    function requestImages(candidates) {
       const url = new URL(endpoint);
       url.search = new URLSearchParams({
         action: "query",
         prop: "imageinfo",
-        titles: `File:${normalisedFilename}`,
-        iiprop: "url|extmetadata",
+        titles: candidates.map((candidate) => `File:${candidate.filename}`).join("|"),
+        iiprop: "url|size|extmetadata",
         iiurlwidth: "720",
         iiextmetadatalanguage: language,
         iiextmetadatafilter: "Artist|Credit|LicenseShortName|LicenseUrl",
         format: "json",
         origin: "*"
       });
-      const request = fetchImpl(url, {
+      return fetchImpl(url, {
         credentials: "omit",
         referrerPolicy: "no-referrer",
         headers: { Accept: "application/json" }
@@ -580,7 +661,48 @@
           }
           return response.json();
         })
-        .then((payload) => normaliseCommonsImage(payload, normalisedFilename))
+        .then((payload) => normaliseCommonsImages(payload, candidates));
+    }
+
+    function loadMany(values) {
+      const candidates = (values || [])
+        .map(imageCandidate)
+        .filter((candidate) => candidate.filename)
+        .slice(0, 50);
+      if (!candidates.length) {
+        return Promise.resolve([]);
+      }
+      const key = candidates.map((candidate) =>
+        `${candidate.filename}\u0000${candidate.caption || ""}`
+      ).join("\u0001");
+      if (cache.has(key)) {
+        return cache.get(key);
+      }
+      const request = requestImages(candidates).catch((error) => {
+        if (cache.get(key) === request) {
+          cache.delete(key);
+        }
+        throw error;
+      });
+      cache.set(key, request);
+      return request;
+    }
+
+    function load(filename) {
+      const normalisedFilename = String(filename || "").trim();
+      if (!normalisedFilename) {
+        return Promise.reject(new Error("Ungültiger Commons-Dateiname."));
+      }
+      if (cache.has(normalisedFilename)) {
+        return cache.get(normalisedFilename);
+      }
+      const request = requestImages([imageCandidate(normalisedFilename)])
+        .then((images) => {
+          if (!images.length) {
+            throw new Error(`Commons-Datei ${normalisedFilename} wurde nicht gefunden.`);
+          }
+          return images[0];
+        })
         .catch((error) => {
           if (cache.get(normalisedFilename) === request) {
             cache.delete(normalisedFilename);
@@ -591,7 +713,7 @@
       return request;
     }
 
-    return { load };
+    return { load, loadMany };
   }
 
   function createClient(options) {
@@ -673,10 +795,12 @@
     compareLength,
     compareNames,
     compareTributarySide,
+    choosePreferredImage,
     createClient,
     createCommonsClient,
     differingNames,
     normaliseCommonsImage,
+    normaliseCommonsImages,
     normaliseEntity,
     osmNames,
     preferredLanguages
