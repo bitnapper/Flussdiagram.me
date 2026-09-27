@@ -221,6 +221,99 @@ def test_global_label_layout_separates_branch_passage_and_event(tmp_path):
     )
 
 
+def test_event_label_avoids_unlabelled_branch_geometry_at_same_point(tmp_path):
+    model = RiverModel(
+        wikidata_id="QEVENTBRANCH",
+        name="Ereignis-am-Seitenarm-Test",
+        mouth_node_id=1,
+        source_node_id=2,
+        main_length_km=10,
+        main_path=[1, 2],
+        events=[
+            RiverEvent(1, 0, "mouth", ""),
+            RiverEvent(10, 5, "weir", "Testwehr"),
+            RiverEvent(2, 10, "source", ""),
+        ],
+        branches=[RiverBranch(
+            way_id=200,
+            kind="side_stream",
+            label=None,
+            junction_node_id=10,
+            junction_km=5,
+            rejoin_node_id=11,
+            rejoin_km=7,
+            side="left",
+        )],
+    )
+    output = tmp_path / "event-avoids-unlabelled-branch.svg"
+    render_svg(model, output)
+    root = ET.parse(output).getroot()
+
+    label = root.find(".//*[@id='event-label-node-10']")
+    assert label is not None
+    assert label.get("text-anchor") == "start"
+    assert float(label.get("x")) == 424
+
+
+def test_event_label_moves_beyond_branches_when_both_sides_are_blocked(tmp_path):
+    model = RiverModel(
+        wikidata_id="QEVENTTWOBRANCHES",
+        name="Beidseitiger-Ereignis-Test",
+        mouth_node_id=1,
+        source_node_id=2,
+        main_length_km=10,
+        main_path=[1, 2],
+        events=[
+            RiverEvent(1, 0, "mouth", ""),
+            RiverEvent(10, 5, "weir", "Testwehr"),
+            RiverEvent(2, 10, "source", ""),
+        ],
+        branches=[
+            RiverBranch(200, "tributary", None, 10, 5, side="left"),
+            RiverBranch(201, "tributary", None, 10, 5, side="right"),
+        ],
+    )
+    output = tmp_path / "event-beyond-two-branches.svg"
+    render_svg(model, output, show_unnamed_tributaries=True)
+    root = ET.parse(output).getroot()
+
+    label = root.find(".//*[@id='event-label-node-10']")
+    assert label is not None
+    assert abs(float(label.get("x")) - 400) == 87
+
+
+def test_source_waterbody_and_colocated_feature_share_one_kilometre_label(tmp_path):
+    model = RiverModel(
+        wikidata_id="QSOURCEDAM",
+        name="Quellstausee-Test",
+        mouth_node_id=1,
+        source_node_id=2,
+        main_length_km=10,
+        main_path=[1, 2],
+        events=[
+            RiverEvent(1, 0, "mouth", ""),
+            RiverEvent(None, 10, "dam", "Staumauer", object_type="way", osm_id=700),
+            RiverEvent(2, 10, "source", ""),
+        ],
+        source_waterbody=MouthReceiver(
+            object_type="way",
+            osm_id=701,
+            name="Quellstausee",
+            kind="reservoir",
+        ),
+    )
+    output = tmp_path / "source-dam-single-kilometre.svg"
+    render_svg(model, output)
+    root = ET.parse(output).getroot()
+
+    assert root.find(".//*[@id='event-symbol-node-2']") is not None
+    assert root.find(".//*[@id='event-label-node-2']") is None
+    dam_label = root.find(".//*[@id='event-label-way-700']")
+    assert dam_label is not None
+    assert "Staumauer — 10.0 km" in "".join(dam_label.itertext())
+    assert output.read_text(encoding="utf-8").count("10.0 km") == 1
+
+
 def test_passage_avoids_branch_geometry_and_covers_branch_lines(tmp_path):
     model = RiverModel(
         wikidata_id="QPASSAGEBRANCH",
@@ -417,10 +510,15 @@ def test_side_arm_events_and_tributaries_are_labeled_outward_with_spacing(tmp_pa
     assert all(label is not None for label in right)
     assert all(label.get("text-anchor") == "start" for label in right)
     assert all(float(label.get("x")) > 475 for label in right)
+    assert {
+        float(root.find(f".//*[@id='event-label-node-{node_id}']").get("x"))
+        for node_id in (50, 51)
+    } == {499}
     positions = sorted(float(label.get("y")) for label in right)
     assert all(b - a >= 18 for a, b in zip(positions, positions[1:]))
     left = root.find(".//*[@id='event-label-node-52']")
     assert left.get("text-anchor") == "end" and float(left.get("x")) < 325
+    assert float(left.get("x")) == 301
     assert root.find(".//*[@id='event-label-leader-node-51']") is not None
 
 
