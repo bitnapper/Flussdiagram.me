@@ -39,11 +39,40 @@ from .web_assets import copy_web_assets
 
 
 REGIONAL_REPORT_SCHEMA_VERSION = 2
+BUILD_METRICS_SCHEMA_VERSION = 1
 NETWORK_HOPS = 3
 SAFE_WIKIDATA_ID = re.compile(r"^Q[0-9A-Za-z_-]+$")
 AUTO_JOBS_MAX = 4
 AUTO_WORKER_MEMORY_MIB = 512
 AUTO_MEMORY_RESERVE_MIB = 1024
+
+
+def _format_duration(seconds):
+    """Format measured seconds compactly without losing short build times."""
+    if seconds < 60:
+        return f"{seconds:.3f} s"
+    minutes, remaining = divmod(seconds, 60)
+    if minutes < 60:
+        return f"{int(minutes)} min {remaining:.1f} s"
+    hours, minutes = divmod(int(minutes), 60)
+    return f"{hours} h {minutes} min {remaining:.1f} s"
+
+
+def _slowest_rivers(river_times, limit=5):
+    """Return stable, compact summaries of the slowest river builds."""
+    ordered = sorted(
+        river_times,
+        key=lambda item: (-item["seconds"], item["wikidata_id"]),
+    )
+    return [
+        {
+            "wikidata_id": item["wikidata_id"],
+            "name": item["name"],
+            "status": item["status"],
+            "seconds": item["seconds"],
+        }
+        for item in ordered[:limit]
+    ]
 
 
 def _available_memory_mib(meminfo_path=Path("/proc/meminfo"),
@@ -639,11 +668,28 @@ def build_regional_site(
         if result["status"] == "ok":
             successful_dirs.append(output_dir / "rivers" / wikidata_id)
         results.append(result)
+        preparation_seconds = round(preparation_seconds, 3)
+        render_seconds = round(render_seconds, 3)
         river_times.append({
             "wikidata_id": wikidata_id,
+            "name": result["name"],
+            "status": result["status"],
+            "preparation_seconds": preparation_seconds,
+            "render_seconds": render_seconds,
             "seconds": round(preparation_seconds + render_seconds, 3),
             "worker_process_peak_rss_mib": worker_peak,
         })
+
+    def report_completion(wikidata_id, payload, preparation_seconds):
+        result, _messages, render_seconds, _worker_peak = payload
+        state = "Fertig" if result["status"] == "ok" else "Fehlgeschlagen"
+        name = (result.get("name") if result["status"] == "ok"
+                else names.get(wikidata_id)) or wikidata_id
+        elapsed = round(preparation_seconds + render_seconds, 3)
+        progress(
+            f"  {state}: {name} ({wikidata_id}) – "
+            f"{_format_duration(elapsed)}"
+        )
 
     if effective_jobs == 1:
         for position, wikidata_id in enumerate(requested_ids, start=1):
@@ -661,6 +707,7 @@ def build_regional_site(
                 preparation = time.perf_counter() - started
                 payload = failed(wikidata_id, exc)
             record(wikidata_id, payload, preparation)
+            report_completion(wikidata_id, payload, preparation)
     else:
         # Submit only one compact river subset per worker. The full regional
         # dataset stays in the parent, avoiding one copy per process.
@@ -681,8 +728,10 @@ def build_regional_site(
                     )
                     pending[future] = (position, wikidata_id, preparation)
                 except Exception as exc:
-                    completed[position] = (wikidata_id, failed(wikidata_id, exc),
-                                           time.perf_counter() - started)
+                    preparation = time.perf_counter() - started
+                    payload = failed(wikidata_id, exc)
+                    report_completion(wikidata_id, payload, preparation)
+                    completed[position] = (wikidata_id, payload, preparation)
                 if len(pending) >= effective_jobs:
                     future = next(as_completed(pending))
                     task_position, task_id, preparation = pending.pop(future)
@@ -690,6 +739,7 @@ def build_regional_site(
                         payload = future.result()
                     except Exception as exc:
                         payload = failed(task_id, exc)
+                    report_completion(task_id, payload, preparation)
                     completed[task_position] = (task_id, payload, preparation)
             for future in as_completed(pending):
                 task_position, task_id, preparation = pending[future]
@@ -697,6 +747,7 @@ def build_regional_site(
                     payload = future.result()
                 except Exception as exc:
                     payload = failed(task_id, exc)
+                report_completion(task_id, payload, preparation)
                 completed[task_position] = (task_id, payload, preparation)
         for position in sorted(completed):
             task_id, payload, preparation = completed[position]
@@ -771,16 +822,24 @@ def build_regional_site(
         encoding="utf-8",
     )
     stage_times["finalization_seconds"] = round(time.perf_counter() - stage_started, 3)
+    site_build_seconds = round(time.perf_counter() - build_started, 3)
+    total_run_seconds = round(
+        site_build_seconds + (pbf_load_seconds or 0.0), 3
+    )
+    slowest_rivers = _slowest_rivers(river_times)
     metrics = {
+        "schema_version": BUILD_METRICS_SCHEMA_VERSION,
         "pbf_load_seconds": (round(pbf_load_seconds, 3)
                              if pbf_load_seconds is not None else None),
         **stage_times,
-        "total_build_seconds": round(time.perf_counter() - build_started, 3),
+        "total_build_seconds": site_build_seconds,
+        "total_run_seconds": total_run_seconds,
         "parent_peak_rss_mib": _peak_rss_mib(),
         "jobs": effective_jobs,
         "jobs_requested": jobs,
         "job_limits": job_limits,
         "rivers": river_times,
+        "slowest_rivers": slowest_rivers,
     }
     metrics_path = output_dir / "build-metrics.json"
     metrics_path.write_text(
@@ -796,6 +855,14 @@ def build_regional_site(
     )
     progress(f"Build report: {report_path}")
     progress(f"Build metrics: {metrics_path}")
+    progress(f"Gesamtzeit: {_format_duration(total_run_seconds)}")
+    if slowest_rivers:
+        progress("Langsamste Gewässer:")
+        for position, item in enumerate(slowest_rivers, start=1):
+            progress(
+                f"  {position}. {item['name']} ({item['wikidata_id']}) – "
+                f"{_format_duration(item['seconds'])}"
+            )
     return report
 
 
