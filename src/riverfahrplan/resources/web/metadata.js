@@ -528,6 +528,12 @@
         tributarySides: tributarySideClaims(entity),
         tributaries: itemFacts(entity, "P974"),
         throughWaterbodies: itemFacts(entity, "P469"),
+        watershedAreas: measurementClaims(
+          entity,
+          "P2053",
+          areaUnitsInSquareMetres,
+          "squareMetres"
+        ),
         areas: measurementClaims(
           entity,
           "P2046",
