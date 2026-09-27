@@ -68,6 +68,7 @@
     selectedObject: null,
     referenceError: null,
     debugMode: false,
+    expertMode: false,
     requestId: 0
   };
 
@@ -79,6 +80,7 @@
 
   const metadataApi = window.RIVERFAHRPLAN_METADATA;
   const riverIds = window.RIVERFAHRPLAN_RIVER_IDS;
+  const osmEditor = window.RIVERFAHRPLAN_OSM_EDITOR;
   const metadataLanguages = metadataApi.preferredLanguages(
     navigator.languages,
     document.documentElement.lang
@@ -704,15 +706,12 @@
   }
 
   function osmEditLink(record) {
-    if (
-      !["node", "way", "relation"].includes(record.object_type) ||
-      !Number.isInteger(Number(record.osm_id)) ||
-      Number(record.osm_id) <= 0
-    ) {
+    const url = osmEditor.webEditUrl(record);
+    if (!url) {
       return null;
     }
     const link = externalLink(
-      `https://www.openstreetmap.org/edit?${record.object_type}=${record.osm_id}`,
+      url,
       "bearbeiten"
     );
     link.className = "osm-edit-link";
@@ -728,6 +727,54 @@
       fragment.append(" · ", editLink);
     }
     return fragment;
+  }
+
+  function osmObjectLabel(record) {
+    const labels = { node: "Node", way: "Way", relation: "Relation" };
+    return `${labels[record.object_type] || record.object_type} ${record.osm_id}`;
+  }
+
+  function expertEditLink(url, label, symbol, className) {
+    const link = externalLink(url, "");
+    link.className = `expert-edit-link ${className}`;
+    link.title = label;
+    link.setAttribute("aria-label", label);
+    const icon = document.createElement("span");
+    icon.setAttribute("aria-hidden", "true");
+    icon.textContent = symbol;
+    link.append(icon);
+    return link;
+  }
+
+  function expertNameEditLinks(records) {
+    const controls = document.createElement("span");
+    controls.className = "expert-edit-links";
+    controls.setAttribute("role", "group");
+    controls.setAttribute("aria-label", "Bearbeitungslinks für abweichende OSM-Namen");
+    const seen = new Set();
+    records.forEach((record) => {
+      const object = osmEditor.validObject(record);
+      if (!object) return;
+      const key = `${object.objectType}/${object.objectId}`;
+      if (seen.has(key)) return;
+      seen.add(key);
+      const objectLabel = osmObjectLabel(record);
+      controls.append(
+        expertEditLink(
+          osmEditor.webEditUrl(record),
+          `${objectLabel} über OpenStreetMap bearbeiten`,
+          "✎",
+          "expert-edit-link-osm"
+        ),
+        expertEditLink(
+          osmEditor.josmRemoteUrl(record),
+          `${objectLabel} in JOSM öffnen`,
+          "J",
+          "expert-edit-link-josm"
+        )
+      );
+    });
+    return controls.childElementCount ? controls : null;
   }
 
   function osmMetadataObjects(river, role) {
@@ -762,10 +809,19 @@
     elements.riverNameSummary.replaceChildren();
     const differences = metadataApi.differingNames(osmEntries, wikidataEntries);
     if (differences.osm.length) {
+      const value = document.createDocumentFragment();
+      value.append(differences.osm.join("; "));
+      if (state.expertMode) {
+        const records = metadataApi.compareNames(osmEntries, wikidataEntries)
+          .filter((group) => group.status !== "exact")
+          .flatMap((group) => group.osm.map((entry) => entry.record));
+        const editLinks = expertNameEditLinks(records);
+        if (editLinks) value.append(" ", editLinks);
+      }
       addMetadataRow(
         elements.riverNameSummary,
         "Abweichende Namen (OSM)",
-        differences.osm.join("; ")
+        value
       );
     }
     if (differences.wikidata.length) {
@@ -1896,14 +1952,14 @@
 
   function setRiverHash(qid) {
     const url = new URL(window.location.href);
-    url.hash = riverIds.wikidataHash(qid);
+    url.hash = riverIds.wikidataHash(qid, window.location.hash);
     history.pushState({ qid }, "", url);
   }
 
   function clearRiverHash() {
     const url = new URL(window.location.href);
-    url.hash = "";
-    history.pushState({}, "", url.pathname + url.search);
+    url.hash = riverIds.hashWithoutRiver(window.location.hash);
+    history.pushState({}, "", url);
   }
 
   function hashSelection() {
@@ -1912,6 +1968,10 @@
 
   function selectFromHash() {
     if (!state.manifest) return;
+    state.expertMode = riverIds.optionEnabled(
+      window.location.search, window.location.hash, "expert"
+    );
+    document.body.classList.toggle("expert-mode", state.expertMode);
     const selection = hashSelection();
     if (selection.status === "found") {
       return selectRiver(selection.qid, false);

@@ -612,6 +612,36 @@ h2 {
   border-top: 1px solid var(--line);
 }
 
+.expert-edit-links {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 0.3rem;
+  vertical-align: middle;
+}
+
+.expert-edit-link {
+  display: inline-grid;
+  place-items: center;
+  min-width: 1.65rem;
+  min-height: 1.65rem;
+  border: 1px solid currentColor;
+  border-radius: 0.35rem;
+  font-weight: 700;
+  line-height: 1;
+  text-decoration: none;
+}
+
+.expert-edit-link:hover,
+.expert-edit-link:focus-visible {
+  color: var(--surface);
+  background: var(--river);
+}
+
+.expert-edit-link-josm {
+  font-family: sans-serif;
+  font-size: 0.8rem;
+}
+
 .wikidata-metadata {
   margin-top: 1rem;
   min-width: 0;
