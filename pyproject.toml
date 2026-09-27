@@ -16,6 +16,7 @@ dependencies = [
 
 [project.optional-dependencies]
 dev = ["pytest>=8"]
+elevation = ["rasterio>=1.3"]
 
 [project.scripts]
 riverfahrplan = "riverfahrplan.cli:main"
@@ -24,6 +25,7 @@ riverfahrplan-catalogue = "riverfahrplan.catalogue:main"
 riverfahrplan-regional-build = "riverfahrplan.regional:main"
 riverfahrplan-wikidata-import = "riverfahrplan.wikidata_import:main"
 riverfahrplan-web-assets = "riverfahrplan.web_assets:main"
+riverfahrplan-elevation = "riverfahrplan.elevation:main"
 
 [tool.setuptools.packages.find]
 where = ["src"]
