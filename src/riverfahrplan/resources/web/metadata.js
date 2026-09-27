@@ -68,6 +68,22 @@
       }))));
   }
 
+  function osmWaterbodyIds(records) {
+    return (records || []).flatMap((record) => {
+      if (
+        !["relation", "way"].includes(record.object_type) ||
+        !record.roles?.includes("main")
+      ) {
+        return [];
+      }
+      return splitNames(record.tags?.["ref:fgkz"]).map((value) => ({
+        value,
+        key: "ref:fgkz",
+        record
+      }));
+    });
+  }
+
   function wikidataNames(entity, languages) {
     const result = [];
     (languages || []).forEach((language) => {
@@ -374,6 +390,24 @@
       return "unverified";
     }
     return modelCount === wikidataItems.length ? "exact" : "different";
+  }
+
+  function compareWaterbodyIds(osmEntries, wikidataIds) {
+    const osm = new Set((osmEntries || []).map((entry) => entry.value));
+    const wikidata = new Set((wikidataIds || []).filter(Boolean));
+    if (!wikidata.size) {
+      return "missing";
+    }
+    if (!osm.size) {
+      return "unverified";
+    }
+    const matching = Array.from(osm).filter((value) => wikidata.has(value)).length;
+    if (!matching) {
+      return "different";
+    }
+    return matching === osm.size && matching === wikidata.size
+      ? "exact"
+      : "partial";
   }
 
   function compareTributarySide(modelSide, wikidataSides) {
@@ -800,6 +834,7 @@
     compareLength,
     compareNames,
     compareTributarySide,
+    compareWaterbodyIds,
     choosePreferredImage,
     createClient,
     createCommonsClient,
@@ -808,6 +843,7 @@
     normaliseCommonsImages,
     normaliseEntity,
     osmNames,
+    osmWaterbodyIds,
     preferredLanguages
   };
 }(typeof window === "undefined" ? globalThis : window));

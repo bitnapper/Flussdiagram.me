@@ -141,6 +141,56 @@ def test_metadata_helpers_compare_names_conservatively():
 
 
 @pytest.mark.skipif(NODE is None, reason="Node.js is not available")
+def test_metadata_helpers_keep_osm_waterbody_id_provenance_and_compare_sources():
+    module = json.dumps(str(METADATA_JS))
+    result = _run_node(
+        f"""
+        require({module});
+        const api = globalThis.RIVERFAHRPLAN_METADATA;
+        const records = [
+          {{ object_type: "relation", osm_id: 1, roles: ["main"],
+             tags: {{ "ref:fgkz": "0042; 0171" }} }},
+          {{ object_type: "way", osm_id: 2, roles: ["main"],
+             tags: {{ "ref:fgkz": "0042" }} }},
+          {{ object_type: "way", osm_id: 3, roles: ["branch"],
+             tags: {{ "ref:fgkz": "9999" }} }},
+          {{ object_type: "node", osm_id: 4, roles: ["main"],
+             tags: {{ "ref:fgkz": "8888" }} }}
+        ];
+        const osm = api.osmWaterbodyIds(records);
+        console.log(JSON.stringify({{
+          values: osm.map((entry) => entry.value),
+          sources: osm.map((entry) => `${{entry.record.object_type}}/${{entry.record.osm_id}}`),
+          exact: api.compareWaterbodyIds(osm, ["0042", "0171"]),
+          partial: api.compareWaterbodyIds(osm, ["0042"]),
+          different: api.compareWaterbodyIds(osm, ["9999"]),
+          missing: api.compareWaterbodyIds(osm, []),
+          fallback: api.compareWaterbodyIds([], ["0042"])
+        }}));
+        """
+    )
+
+    assert result == {
+        "values": ["0042", "0171", "0042"],
+        "sources": ["relation/1", "relation/1", "way/2"],
+        "exact": "exact",
+        "partial": "partial",
+        "different": "different",
+        "missing": "missing",
+        "fallback": "unverified",
+    }
+
+
+def test_app_displays_osm_waterbody_ids_with_wikidata_fallback_and_comparison():
+    app = APP_JS.read_text(encoding="utf-8")
+
+    assert '"LAWA-Gewässerkennzahl (OSM)"' in app
+    assert '"LAWA-Gewässerkennzahl (Wikidata)"' in app
+    assert "metadataApi.compareWaterbodyIds" in app
+    assert "P3866=${identifier}" in app
+
+
+@pytest.mark.skipif(NODE is None, reason="Node.js is not available")
 def test_metadata_client_caches_inflight_requests_and_allows_retry():
     module = json.dumps(str(METADATA_JS))
     result = _run_node(

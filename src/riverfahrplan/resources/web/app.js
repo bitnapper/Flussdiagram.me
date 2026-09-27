@@ -754,6 +754,10 @@
     );
   }
 
+  function osmWaterbodyIdentifiers(river) {
+    return metadataApi.osmWaterbodyIds(osmMetadataObjects(river));
+  }
+
   function renderNameSummary(osmEntries, wikidataEntries) {
     elements.riverNameSummary.replaceChildren();
     const differences = metadataApi.differingNames(osmEntries, wikidataEntries);
@@ -805,6 +809,14 @@
         elements.riverIdentifiers,
         "OSM-Relation",
         osmRelationLinks(entry.osm_relation_ids)
+      );
+    }
+    const osmWaterbodyIds = osmWaterbodyIdentifiers(river);
+    if (osmWaterbodyIds.length) {
+      addMetadataRow(
+        elements.riverIdentifiers,
+        "LAWA-Gewässerkennzahl (OSM)",
+        osmComparisonCell(osmWaterbodyIds)
       );
     }
     addMetadataRow(elements.riverMetadata, "Länge des Hauptlaufs", `${river.main_length_km.toFixed(2)} km`);
@@ -1439,6 +1451,31 @@
       missing: "fehlt in Wikidata",
       unverified: "nicht vergleichbar"
     };
+    const osmWaterbodyIds = osmWaterbodyIdentifiers(river);
+    const wikidataWaterbodyIds = facts?.waterbodyIds || [];
+    const waterbodyIdStatus = metadataApi.compareWaterbodyIds(
+      osmWaterbodyIds,
+      wikidataWaterbodyIds
+    );
+    const waterbodyIdLabels = {
+      exact: "stimmt überein",
+      partial: "teilweise übereinstimmend",
+      different: "abweichend",
+      missing: "fehlt in Wikidata",
+      unverified: "fehlt in OSM"
+    };
+    addFactRow(
+      body,
+      "LAWA-Gewässerkennzahl",
+      osmWaterbodyIds.length
+        ? osmComparisonCell(osmWaterbodyIds)
+        : document.createTextNode("—"),
+      metadataValueList(wikidataWaterbodyIds, (identifier) =>
+        document.createTextNode(`P3866=${identifier}`)
+      ),
+      factStatus(waterbodyIdStatus, waterbodyIdLabels[waterbodyIdStatus])
+    );
+
     [
       ["Direkte Nebenflüsse", directTributaryCount(river), facts?.tributaries || []],
       [
@@ -1463,14 +1500,14 @@
     return table;
   }
 
-  function renderWikidataIdentifiers(facts) {
+  function renderWikidataIdentifiers(river, facts) {
     const identifiers = facts?.waterbodyIds || [];
-    if (!identifiers.length) {
+    if (!identifiers.length || osmWaterbodyIdentifiers(river).length) {
       return;
     }
     addMetadataRow(
       elements.riverIdentifiers,
-      "LAWA-Gewässerkennzahl",
+      "LAWA-Gewässerkennzahl (Wikidata)",
       metadataValueList(identifiers, (identifier) =>
         document.createTextNode(identifier)
       )
@@ -1591,7 +1628,7 @@
     elements.debugNameComparison.replaceChildren(
       renderNameComparison(osmEntries, data.names)
     );
-    renderWikidataIdentifiers(data.facts);
+    renderWikidataIdentifiers(river, data.facts);
     loadWikidataImage(river, data.facts, requestId);
     const measurements = renderWikidataMeasurements(data.facts);
     elements.wikidataMetadata.append(
