@@ -89,6 +89,23 @@ class SourceBranch:
 
 
 @dataclass
+class RiverSource:
+    """Explicit source description derived from the selected main-path end.
+
+    ``kind`` distinguishes a plain endpoint, a named endpoint, a mapped spring,
+    a confluence and a source area.  ``subtype`` preserves the more specific OSM
+    area or spring value without making it part of that stable classification.
+    """
+
+    kind: str
+    object_type: str
+    osm_id: int
+    name: str | None = None
+    subtype: str | None = None
+    wikidata_id: str | None = None
+
+
+@dataclass
 class RiverModel:
     wikidata_id: str
     name: str
@@ -104,6 +121,7 @@ class RiverModel:
     source_branches: list[SourceBranch] = field(default_factory=list)
     passages: list[RiverPassage] = field(default_factory=list)
     metadata: dict = field(default_factory=dict)
+    source: RiverSource | None = None
 
     def as_dict(self):
         return asdict(self)
@@ -127,6 +145,8 @@ class RiverModel:
         values["source_branches"] = [
             SourceBranch(**item) for item in values.get("source_branches", [])
         ]
+        if values.get("source") is not None:
+            values["source"] = RiverSource(**values["source"])
         values["passages"] = [
             RiverPassage(**item) for item in values.get("passages", [])
         ]

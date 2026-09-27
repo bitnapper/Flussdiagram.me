@@ -31,7 +31,7 @@ from .side_networks import (
     directed_side_stream_connections,
     find_side_networks,
 )
-from .sources import find_source_formation, find_source_waterbody
+from .sources import describe_source, find_source_formation, find_source_waterbody
 from .transfers import find_transfers
 from .water_features import water_kind, waterway_relation_for_ways
 
@@ -739,6 +739,7 @@ def build_river_model(dataset, result, wikidata_id):
         if source_branches
         else "point"
     )
+    source = describe_source(dataset, path, source_waterbody, source_branches)
 
     return RiverModel(
         wikidata_id=wikidata_id,
@@ -757,6 +758,7 @@ def build_river_model(dataset, result, wikidata_id):
         source_kind=source_kind,
         source_branches=source_branches,
         passages=passages,
+        source=source,
         metadata={
             "main_way_count": len(result.main_way_ids),
             "underground_main_sections": _main_underground_sections(dataset, result, path, distances),

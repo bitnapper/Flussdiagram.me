@@ -240,6 +240,11 @@ following concrete pressure points:
   tag-only `water_kind()` classifier and shared waterway-relation selection
   live in `water_features.py`; source and mouth recognition retain separate
   selection logic.
+- `RiverModel.source` is the generation-mode-independent source description.
+  `sources.describe_source()` distinguishes plain or named endpoints, explicit
+  springs, headwater confluences and source areas. Areas require boundary
+  contact or polygon containment; nearest-area guesses are intentionally not
+  used.
 - directed side-network recognition now lives in `side_networks.py`. It
   preserves OSM Way order as flow direction and returns classified branches,
   consumed Way identities and compatibility metadata to the hydrology
