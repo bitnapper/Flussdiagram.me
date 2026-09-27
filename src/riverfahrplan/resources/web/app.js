@@ -1,6 +1,11 @@
 (function () {
   "use strict";
 
+  document.documentElement.classList.toggle(
+    "font-preview-libertinus",
+    new URLSearchParams(window.location.search).get("heading-font") === "libertinus"
+  );
+
   // Keep older /index.html links working without exposing the filename in the URL.
   if (window.location.protocol !== "file:" && window.location.pathname.endsWith("/index.html")) {
     const url = new URL(window.location.href);
