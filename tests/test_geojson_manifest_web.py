@@ -254,7 +254,8 @@ def test_static_web_app_uses_local_oss_assets_and_generated_indexes():
     assert 'font-family: "B612"' in css
     assert 'url("fonts/B612-Regular.ttf")' in css
     assert 'url("fonts/B612-Bold.ttf")' in css
-    assert css.count("font-display: swap") == 2
+    assert css.count("font-display: swap") == 4
+    assert 'font-family: "Libertinus Serif Preview"' in css
     assert "fonts.googleapis.com" not in css.lower()
     assert "fonts.gstatic.com" not in css.lower()
     assert ".site-tagline" in css
