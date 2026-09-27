@@ -2,8 +2,12 @@
 
 import argparse
 from hashlib import sha256
+from html import escape
+import json
 from pathlib import Path
 import re
+from urllib.parse import quote, urljoin, urlsplit, urlunsplit
+from xml.sax.saxutils import escape as xml_escape
 
 from .resources import default_web_dir
 
@@ -18,6 +22,8 @@ VERSIONED_ASSETS = (
     "river-ids.js",
     "app.js",
 )
+DEFAULT_SITE_URL = "https://flussdiagram.me/"
+
 FONT_ASSETS = (
     "fonts/B612-Regular.ttf",
     "fonts/B612-Bold.ttf",
@@ -110,18 +116,231 @@ def copy_web_assets(source, destination):
     return versions
 
 
+def _site_url(value):
+    """Validate and normalise the public root URL used in canonical metadata."""
+    parts = urlsplit(value)
+    if parts.scheme not in {"http", "https"} or not parts.netloc:
+        raise ValueError("Site URL must be an absolute HTTP(S) URL")
+    if parts.query or parts.fragment:
+        raise ValueError("Site URL must not contain a query or fragment")
+    path = parts.path.rstrip("/") + "/"
+    return urlunsplit((parts.scheme, parts.netloc, path, "", ""))
+
+
+def _river_page_path(entry, destination):
+    qid = entry.get("wikidata_id")
+    if not isinstance(qid, str) or not re.fullmatch(r"Q[0-9A-Za-z_-]+", qid):
+        raise ValueError(f"Invalid Wikidata ID in manifest: {qid!r}")
+    return Path(destination) / "rivers" / f"{qid}.html"
+
+
+def _description(entry):
+    name = str(entry["name"])
+    length = entry.get("length_km")
+    if isinstance(length, (int, float)) and not isinstance(length, bool):
+        return f"Flussdiagramm und verfügbare Gewässerdaten zu {name} ({length:.2f} km)."
+    return f"Flussdiagramm und verfügbare Gewässerdaten zu {name}."
+
+
+def _json_ld(data):
+    return json.dumps(data, ensure_ascii=False).replace("</", "<\\/")
+
+
+def _river_page(entry, *, site_url, stylesheet, favicon):
+    qid = entry["wikidata_id"]
+    name = str(entry["name"])
+    description = _description(entry)
+    canonical = urljoin(site_url, f"rivers/{quote(qid)}.html")
+    app_url = urljoin(site_url, f"#wikidata={quote(qid)}")
+    wikidata_url = f"https://www.wikidata.org/wiki/{quote(qid)}"
+    structured = {
+        "@context": "https://schema.org",
+        "@type": "WebPage",
+        "url": canonical,
+        "name": f"{name} – Flussdiagramm",
+        "description": description,
+        "inLanguage": "de",
+        "isPartOf": {
+            "@type": "WebSite",
+            "url": site_url,
+            "name": "Flussdiagram.me – World Wide Waterways",
+        },
+        "mainEntity": {
+            "@type": "Place",
+            "name": name,
+            "identifier": qid,
+            "sameAs": wikidata_url,
+        },
+    }
+    length = entry.get("length_km")
+    length_html = ""
+    if isinstance(length, (int, float)) and not isinstance(length, bool):
+        length_html = f"\n      <dt>Länge des Hauptlaufs</dt><dd>{length:.2f} km</dd>"
+    return f"""<!doctype html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="{escape(description, quote=True)}">
+  <meta name="robots" content="index,follow,max-image-preview:large">
+  <link rel="canonical" href="{escape(canonical, quote=True)}">
+  <title>{escape(name)} – Flussdiagram.me</title>
+  <meta property="og:type" content="article">
+  <meta property="og:site_name" content="Flussdiagram.me – World Wide Waterways">
+  <meta property="og:title" content="{escape(name, quote=True)} – Flussdiagramm">
+  <meta property="og:description" content="{escape(description, quote=True)}">
+  <meta property="og:url" content="{escape(canonical, quote=True)}">
+  <meta property="og:locale" content="de_DE">
+  <link rel="icon" type="image/svg+xml" sizes="any" href="{escape(favicon, quote=True)}">
+  <link rel="stylesheet" href="{escape(stylesheet, quote=True)}">
+  <script type="application/ld+json">{_json_ld(structured)}</script>
+</head>
+<body class="legal-page">
+  <main class="legal-content">
+    <p class="eyebrow"><a href="{escape(site_url, quote=True)}">Flussdiagram.me</a></p>
+    <h1>{escape(name)}</h1>
+    <p>{escape(description)}</p>
+    <dl class="metadata-list">
+      <dt>Wikidata</dt><dd><a href="{wikidata_url}">{escape(qid)}</a></dd>{length_html}
+    </dl>
+    <p><a href="{escape(app_url, quote=True)}">{escape(name)} in der interaktiven Karte öffnen</a></p>
+    <p><a href="../rivers.html">Alle Gewässer</a></p>
+  </main>
+</body>
+</html>
+"""
+
+
+def build_seo_files(destination, versions, site_url=DEFAULT_SITE_URL):
+    """Create crawlable pages and discovery files from an existing manifest."""
+    destination = Path(destination)
+    manifest_path = destination / "manifest.json"
+    if not manifest_path.is_file():
+        raise ValueError(f"Manifest not found: {manifest_path}")
+    manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+    rivers = manifest.get("rivers")
+    if not isinstance(rivers, list):
+        raise ValueError(f"Manifest has no river list: {manifest_path}")
+    site_url = _site_url(site_url)
+    stylesheet = f"../app.css?v={versions['app.css']}"
+    favicon = f"../favicon.svg?v={versions['favicon.svg']}"
+
+    # The source templates name the documented production origin. An explicit
+    # --site-url must consistently replace it in copied canonical, Open Graph,
+    # navigation and JSON-LD URLs as well as in generated pages.
+    for page_name in ("index.html", "impressum.html", "datenschutz.html"):
+        page_path = destination / page_name
+        html = page_path.read_text(encoding="utf-8")
+        page_path.write_text(
+            html.replace(DEFAULT_SITE_URL, site_url), encoding="utf-8"
+        )
+
+    river_dir = destination / "rivers"
+    river_dir.mkdir(parents=True, exist_ok=True)
+    generated_names = set()
+    entries = sorted(
+        rivers,
+        key=lambda item: (
+            str(item.get("name", "")).casefold(),
+            item.get("wikidata_id", ""),
+        ),
+    )
+    links = []
+    sitemap_urls = [
+        site_url,
+        urljoin(site_url, "rivers.html"),
+        urljoin(site_url, "impressum.html"),
+        urljoin(site_url, "datenschutz.html"),
+    ]
+    for entry in entries:
+        page_path = _river_page_path(entry, destination)
+        generated_names.add(page_path.name)
+        page_path.write_text(
+            _river_page(
+                entry,
+                site_url=site_url,
+                stylesheet=stylesheet,
+                favicon=favicon,
+            ),
+            encoding="utf-8",
+        )
+        qid = entry["wikidata_id"]
+        links.append(
+            f'      <li><a href="rivers/{quote(qid)}.html">'
+            f'{escape(str(entry["name"]))}</a> <small>({escape(qid)})</small></li>'
+        )
+        sitemap_urls.append(urljoin(site_url, f"rivers/{quote(qid)}.html"))
+
+    for old_page in river_dir.glob("Q*.html"):
+        if old_page.name not in generated_names and old_page.is_file():
+            old_page.unlink()
+
+    index_url = urljoin(site_url, "rivers.html")
+    river_index = f"""<!doctype html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Verzeichnis der verfügbaren Flussdiagramme und Gewässerdaten">
+  <meta name="robots" content="index,follow">
+  <link rel="canonical" href="{escape(index_url, quote=True)}">
+  <title>Gewässerverzeichnis – Flussdiagram.me</title>
+  <link rel="icon" type="image/svg+xml" sizes="any" href="favicon.svg?v={versions['favicon.svg']}">
+  <link rel="stylesheet" href="app.css?v={versions['app.css']}">
+</head>
+<body class="legal-page">
+  <main class="legal-content">
+    <p class="eyebrow"><a href="{escape(site_url, quote=True)}">Flussdiagram.me</a></p>
+    <h1>Gewässerverzeichnis</h1>
+    <p>Verfügbare schematische Flussdiagramme und Gewässerdaten.</p>
+    <ul>
+{chr(10).join(links)}
+    </ul>
+  </main>
+</body>
+</html>
+"""
+    (destination / "rivers.html").write_text(river_index, encoding="utf-8")
+
+    sitemap = "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<urlset xmlns=\"http://www.sitemaps.org/schemas/sitemap/0.9\">\n"
+    sitemap += "".join(
+        f"  <url><loc>{xml_escape(url)}</loc></url>\n" for url in sitemap_urls
+    )
+    sitemap += "</urlset>\n"
+    (destination / "sitemap.xml").write_text(sitemap, encoding="utf-8")
+    (destination / "robots.txt").write_text(
+        f"User-agent: *\nAllow: /\nSitemap: {urljoin(site_url, 'sitemap.xml')}\n",
+        encoding="utf-8",
+    )
+    return len(entries)
+
+
+def prepare_web_site(source, destination, site_url=DEFAULT_SITE_URL):
+    """Stage assets and generate every manifest-derived discovery page."""
+    versions = copy_web_assets(source, destination)
+    river_count = build_seo_files(destination, versions, site_url)
+    return versions, river_count
+
+
 def make_parser():
     parser = argparse.ArgumentParser(
         description="Copy and content-version the static riverfahrplan web client"
     )
     parser.add_argument("output", type=Path, help="deployable output directory")
+    parser.add_argument("--site-url", default=DEFAULT_SITE_URL,
+                        help="öffentliche Basis-URL für Canonicals und Sitemap")
     return parser
 
 
 def main(argv=None):
     args = make_parser().parse_args(argv)
-    copy_web_assets(default_web_dir(), args.output)
-    print(f"Weboberfläche vorbereitet: {args.output / 'index.html'}")
+    try:
+        _versions, count = prepare_web_site(default_web_dir(), args.output, args.site_url)
+    except (OSError, ValueError, json.JSONDecodeError) as exc:
+        print(f"Fehler: {exc}")
+        return 1
+    print(f"Weboberfläche vorbereitet: {args.output / 'index.html'} ({count} Gewässerseiten)")
+    return 0
 
 
 if __name__ == "__main__":

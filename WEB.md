@@ -9,6 +9,23 @@ the local asset URLs before deployment.
 
 The public application is branded **Flussdiagram.me – World Wide Waterways**. Its canonical production URL is `https://flussdiagram.me/`; `https://www.flussdiagram.me/` is an equivalent hostname provided by the hosting configuration. The HTML canonical link always points to the non-`www` origin.
 
+## Auffindbarkeit
+
+Der Build erzeugt aus dem vorhandenen `manifest.json` ein statisches
+`rivers.html`, je Gewässer eine lesbare Seite unter `rivers/<QID>.html`,
+`sitemap.xml` und `robots.txt`. Die Gewässerseiten verlinken auf die
+interaktive Ansicht mit `#wikidata=<QID>`; Suchmaschinen können Namen und
+Länge auch ohne JavaScript lesen. Die Erzeugung erfolgt beim Regional-Build
+und beim Website-only-Befehl nach dem Manifest. Bereits entfernte QIDs
+werden aus dem erzeugten `rivers/`-Verzeichnis gelöscht.
+
+Standardmäßig wird die bestehende kanonische Produktionsadresse
+`https://flussdiagram.me/` verwendet. Für einen anderen Host oder ein
+Unterverzeichnis ist beim Build `--site-url https://example.org/water/`
+anzugeben; dies setzt Canonicals und Sitemap konsistent. Die Seiten
+enthalten nur Fakten aus dem generierten Manifest, keine live abgefragten
+Wikidata-Inhalte.
+
 ## Deployable output
 
 `scripts/render-test-series.sh` prepares the complete web application in its
