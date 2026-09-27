@@ -55,6 +55,7 @@ def test_static_web_app_uses_local_oss_assets_and_generated_indexes():
     privacy = (WEB_DIR / "datenschutz.html").read_text(encoding="utf-8")
     app = (WEB_DIR / "app.js").read_text(encoding="utf-8")
     metadata = (WEB_DIR / "metadata.js").read_text(encoding="utf-8")
+    osm_editor = (WEB_DIR / "osm-editor.js").read_text(encoding="utf-8")
     css = (WEB_DIR / "app.css").read_text(encoding="utf-8")
     config = (WEB_DIR / "config.js").read_text(encoding="utf-8")
 
@@ -71,7 +72,7 @@ def test_static_web_app_uses_local_oss_assets_and_generated_indexes():
     assert 'src="river-ids.js"' in html
     assert html.index('src="river-ids.js"') < html.index('src="app.js"')
     assert 'fetch(url, { cache: "no-cache" })' in app
-    assert 'riverIds.wikidataHash(qid)' in app
+    assert 'riverIds.wikidataHash(qid, window.location.hash)' in app
     assert 'riverIds.resolveHash(window.location.hash, state.manifest.rivers)' in app
     assert 'src="osm-map-link.js"' in html
     assert html.index('src="osm-map-link.js"') < html.index('src="app.js"')
@@ -166,7 +167,10 @@ def test_static_web_app_uses_local_oss_assets_and_generated_indexes():
     assert "renderQaLayer(findings)" in app
     assert "state.debugMode" in app
     assert "setDebugMode(!state.debugMode)" in app
-    assert "https://www.openstreetmap.org/edit?" in app
+    assert "https://www.openstreetmap.org/edit?" in osm_editor
+    assert "RIVERFAHRPLAN_OSM_EDITOR" in app
+    assert "expertNameEditLinks(records)" in app
+    assert 'src="osm-editor.js"' in html
     assert "osmObjectReference(osmRecord, state.debugMode)" in app
     assert ".debug-finding" in css
     assert ".debug-button[aria-pressed=\"true\"]" in css

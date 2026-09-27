@@ -132,6 +132,14 @@ contrasting non-interactive overlay.
 
 The current watercourse is linked with `#wikidata=<QID>`. Existing `#river=<QID>` links still resolve. Links can also use `#osm=relation/<ID>`, `#osm=way/<ID>`, or `#lawa=<Kennzahl>`. OSM aliases come from the main-stem identities in `manifest.json`; LAWA aliases come from `ref:fgkz` on main-course OSM Ways and relations. LAWA values known only through Wikidata P3866 are displayed in metadata but do not have a build-time alias. A shared OSM or LAWA identifier is not assigned to an arbitrary river: the overview reports the matching QIDs. These aliases require a regenerated manifest; site-only updates retain the aliases in the existing manifest.
 
+For OSM name differences, `?expert=true`, `?expert=yes`,
+`#wikidata=<QID>&expert=true` or `...&expert=yes` reveals edit icons
+beside the summary. The OpenStreetMap link opens the editor configured in the
+user account. A separate JOSM link points to local Remote Control at
+`127.0.0.1:8111` and sends no request until activated; JOSM Remote Control
+must be enabled locally. The expert flag remains in the fragment when the
+user selects another river or returns to the overview.
+
 If Wikidata provides one or more `P18` images, the browser asks the configured
 Commons API for their dimensions plus thumbnail, creator, licence, and
 file-description URL in one request. It prefers the first landscape or square

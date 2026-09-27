@@ -15,6 +15,7 @@ VERSIONED_ASSETS = (
     "vendor/leaflet.js",
     "metadata.js",
     "osm-map-link.js",
+    "osm-editor.js",
     "river-ids.js",
     "app.js",
 )

@@ -40,11 +40,40 @@
     };
   }
 
-  function wikidataHash(qid) {
-    return `wikidata=${encodeURIComponent(qid)}`;
+  function optionEnabled(search, hash, key) {
+    const enabled = (params) => {
+      const value = params.get(key);
+      return value !== null && ["true", "yes"].includes(value.trim().toLowerCase());
+    };
+    return enabled(new URLSearchParams(String(search).replace(/^\?/, ""))) ||
+      enabled(new URLSearchParams(String(hash).replace(/^#/, "")));
   }
 
-  const api = { parseHash, resolveHash, wikidataHash };
+  function hashWithoutRiver(hash) {
+    const input = new URLSearchParams(String(hash).replace(/^#/, ""));
+    const result = new URLSearchParams();
+    input.forEach((value, key) => {
+      if (!["wikidata", "osm", "lawa", "river"].includes(key)) {
+        result.append(key, value);
+      }
+    });
+    return result.toString();
+  }
+
+  function wikidataHash(qid, currentHash = "") {
+    const result = new URLSearchParams({ wikidata: qid });
+    const remaining = new URLSearchParams(hashWithoutRiver(currentHash));
+    remaining.forEach((value, key) => result.append(key, value));
+    return result.toString();
+  }
+
+  const api = {
+    parseHash,
+    resolveHash,
+    optionEnabled,
+    hashWithoutRiver,
+    wikidataHash
+  };
   root.RIVERFAHRPLAN_RIVER_IDS = api;
   if (typeof module !== "undefined" && module.exports) {
     module.exports = api;
