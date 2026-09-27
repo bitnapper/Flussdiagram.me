@@ -1203,6 +1203,23 @@
         ? `${type}: ${river.source_waterbody.name}`
         : type;
     }
+    if (river.source) {
+      const source = river.source;
+      if (source.kind === "spring") {
+        return source.name ? `Quelle: ${source.name}` : "Quelle";
+      }
+      if (source.kind === "named_source") {
+        return source.name ? `Quellpunkt: ${source.name}` : "Quellpunkt";
+      }
+      if (source.kind === "source_area") {
+        const type = sourceKindLabel(source.subtype);
+        return source.name ? `${type}: ${source.name}` : type;
+      }
+      if (source.kind === "confluence") {
+        return "Zusammenfluss mehrerer Quellflüsse";
+      }
+      return source.name ? `Quellpunkt: ${source.name}` : "Quellpunkt";
+    }
     const record = sourceNodeRecord(river);
     const tags = record?.tags || {};
     const type = sourceKindLabel(sourceObjectKind(null, tags), tags);
@@ -1221,6 +1238,12 @@
         label: branch.name ? `Quellfluss: ${branch.name}` : "Quellfluss",
         qid: branch.wikidata_id || null
       }));
+    }
+    if (river.source) {
+      return [{
+        label: sourceDescription(river),
+        qid: river.source.wikidata_id || null
+      }];
     }
     const record = sourceNodeRecord(river);
     const qid = record?.tags?.wikidata;

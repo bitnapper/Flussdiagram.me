@@ -562,7 +562,21 @@ Noch nicht abgedeckt sind insbesondere ungetaggte Querungen und Pipelines.
 
 Die Kollisionsvermeidung sammelt einzeilige Ast-, Passage- und Ereignislabels in einem globalen Durchlauf. Astlabels behalten ihre aus der Gewässergeometrie abgeleitete Seite; Passage- und Ereignislabels wählen die lokal weniger belastete Seite. Anschließend werden alle Labels getrennt für links und rechts gemeinsam verteilt, halten mindestens 18 SVG-Einheiten Abstand und erhalten bei Verschiebungen Führungslinien. Die Logik berücksichtigt noch keine gemessenen Textbreiten oder überlappende Ereignissymbole. Lange Debug-Texte beeinflussen das Layout nicht, da sie nur in anklickbaren Infoboxen erscheinen.
 
-### Quellgewässer am oberen Ende
+### Quellen und Quellgebiete
+
+Das neutrale Modell hält unter `source` eine eigenständige, von der Webansicht
+unabhängige Quellenbeschreibung. `kind` unterscheidet `point`, `named_source`,
+`spring`, `confluence` und `source_area`; OSM-Objekttyp, ID, Name, Wikidata-ID
+und ein genauerer `subtype` bleiben dabei erhalten. Ein ungetaggtes oberes Ende
+ist lediglich ein Quellpunkt. Ein Name macht daraus einen benannten Quellpunkt,
+`natural=spring` eine explizit gemappte Quelle. Der Zusammenfluss gleichrangiger
+Quellflüsse wird weiterhin durch `source_branches` belegt.
+
+Ein Quellgebiet wird niemals über räumliche Nähe geraten. Eine Wasser- oder
+Feuchtgebietsfläche muss den obersten Node des Hauptpfads auf ihrer Grenze
+führen oder ihn geometrisch enthalten. So kann beispielsweise ein explizit
+angeschlossenes `natural=wetland` + `wetland=bog` als Moor erscheinen, während
+ein bloß benachbartes Moor unberücksichtigt bleibt.
 
 Neben dem Mündungsgewässer kann das Modell unter `source_waterbody` nun eine Wasserfläche am Quellknoten führen. Die Erkennung ist rein topologisch: Der oberste Node des Hauptpfads muss unmittelbar zu einem geschlossenen Way oder einer Multipolygon-Relation mit `natural=water` beziehungsweise `water=*` gehören. Flussflächen mit `water=river` und dem älteren `waterway=riverbank`, lineare Wasserwege sowie Dämme sind absichtlich ausgeschlossen, damit weder das Flussbett des Hauptlaufs noch ein vermeintlicher Quellfluss als Quellgewässer erscheint. Bei Multipolygonen wird die Relation als Identität verwendet und ihr Mitglieds-Way nicht zusätzlich als Kandidat gezählt.
 
@@ -574,7 +588,7 @@ Wenn am oberen Hauptlauf-Endpunkt keine geeignete Wasserfläche liegt, kann das 
 
 Ein Kandidat mit dem Namen oder der Wikidata-ID des Ziel-Hauptflusses sperrt die Erkennung vollständig. Der Fall gilt dann als mögliche unvollständige Hauptlauf-Fortsetzung und erzeugt nur einen Konsolen-QA-Hinweis. Diese Sperre ist entscheidend, um den früheren Oker-Sonderfall mit einem fehlenden Relationsmitglied nicht als echte Entstehung zu kaschieren. Die Reihenfolge lautet damit: Quellgewässer vor Quellfluss-Zusammenfluss vor einfachem Quellpunkt.
 
-Das neutrale Modell verwendet `source_kind = point|waterbody|confluence`. Für `confluence` stehen die gleichrangigen Arme in `source_branches`; das Endpunktereignis heißt `formation`. Das SVG zeichnet sie symmetrisch und hinter dem Hauptlauf, mit diagonalen Chevrons zum gemeinsamen Node. Die Hauptflusskilometer enden dort, die Längen der Quellflüsse werden nicht aufgeschlagen. Die Debug-Infobox verlinkt deren Relationen beziehungsweise Ways und nennt vorhandene Wikidata-IDs.
+Das ältere Kompatibilitätsfeld verwendet weiterhin `source_kind = point|waterbody|confluence`. Die genauere Klassifikation steht in `source.kind`. Für `confluence` stehen die gleichrangigen Arme in `source_branches`; das Endpunktereignis heißt `formation`. Das SVG zeichnet sie symmetrisch und hinter dem Hauptlauf, mit diagonalen Chevrons zum gemeinsamen Node. Die Hauptflusskilometer enden dort, die Längen der Quellflüsse werden nicht aufgeschlagen. Die Debug-Infobox verlinkt deren Relationen beziehungsweise Ways und nennt vorhandene Wikidata-IDs.
 
 Realer Referenzfall ist die Oker `Q701512`: Am Node `2331912573` enden die Große Oker (Relation `1657787`, Way `4999027`) und die Kleine Oker (Relation `2405418`, Way `224377527`). Der geprüfte Oker-Hauptlauf bleibt bis zu diesem Zusammenfluss rund `124,274 km` lang.
 

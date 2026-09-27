@@ -38,6 +38,13 @@ RECEIVER_TITLES = {
     "basin": "Becken",
     "sea": "Meer",
     "water": "Gewässerfläche",
+    "wetland": "Feuchtgebiet",
+    "bog": "Moor",
+    "fen": "Niedermoor",
+    "marsh": "Sumpf",
+    "swamp": "Sumpf",
+    "reedbed": "Röhricht",
+    "wet_meadow": "Feuchtwiese",
 }
 
 AREA_RECEIVERS = {"lake", "pond", "reservoir", "basin", "sea", "water"}
@@ -387,6 +394,23 @@ def _event_debug_card(event, width, model=None):
                 )
             )
         )
+    if event.kind == "source" and model is not None and model.source is not None:
+        source = model.source
+        source_titles = {
+            "point": "Quellpunkt",
+            "named_source": "Benannter Quellpunkt",
+            "spring": "Quelle",
+            "source_area": RECEIVER_TITLES.get(
+                source.subtype or "wetland", source.subtype or "Quellgebiet"
+            ),
+            "confluence": "Zusammenfluss",
+        }
+        rows.append(escape(f"Quelltyp: {source_titles.get(source.kind, source.kind)}"))
+        if source.name and (
+            model.source_waterbody is None
+            or source.name != model.source_waterbody.name
+        ):
+            rows.append(escape(f"Name: {source.name}"))
     if event.kind == "formation" and model is not None:
         rows.append(escape(f"Art: Entstehung aus {len(model.source_branches)} Quellflüssen"))
         for branch in model.source_branches:

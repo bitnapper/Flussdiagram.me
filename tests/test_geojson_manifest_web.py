@@ -514,6 +514,17 @@ def test_manifest_connects_validated_web_artifacts(tmp_path):
     ]
 
 
+def test_web_source_description_prefers_neutral_source_model():
+    app = (default_web_dir() / "app.js").read_text(encoding="utf-8")
+
+    assert 'if (source.kind === "spring")' in app
+    assert '`Quelle: ${source.name}`' in app
+    assert 'if (source.kind === "named_source")' in app
+    assert '`Quellpunkt: ${source.name}`' in app
+    assert 'if (source.kind === "source_area")' in app
+    assert "sourceKindLabel(source.subtype)" in app
+
+
 def test_manifest_indexes_main_osm_lawa_ids_only(tmp_path):
     case_dir, _ = _complete_manifest_case(tmp_path)
     model_path = case_dir / "river.json"

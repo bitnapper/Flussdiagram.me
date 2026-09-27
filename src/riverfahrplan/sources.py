@@ -1,7 +1,99 @@
 """Source-waterbody and named-headwater recognition."""
 
-from .model import MouthReceiver, SourceBranch
+from .model import MouthReceiver, RiverSource, SourceBranch
 from .water_features import water_kind
+
+
+def _point_on_segment(point, start, end, tolerance=1e-12):
+    px, py = point
+    ax, ay = start
+    bx, by = end
+    cross = (px - ax) * (by - ay) - (py - ay) * (bx - ax)
+    if abs(cross) > tolerance:
+        return False
+    return (
+        min(ax, bx) - tolerance <= px <= max(ax, bx) + tolerance
+        and min(ay, by) - tolerance <= py <= max(ay, by) + tolerance
+    )
+
+
+def _point_in_ring(point, ring):
+    """Return whether a lon/lat point lies inside or on a closed ring."""
+    if len(ring) < 4 or ring[0] != ring[-1]:
+        return False
+    inside = False
+    px, py = point
+    for start, end in zip(ring, ring[1:]):
+        if _point_on_segment(point, start, end):
+            return True
+        ax, ay = start
+        bx, by = end
+        if (ay > py) != (by > py):
+            intersection_x = ax + (py - ay) * (bx - ax) / (by - ay)
+            if intersection_x > px:
+                inside = not inside
+    return inside
+
+
+def _closed_rings(dataset, way_ids):
+    """Join multipolygon member Ways into closed coordinate rings."""
+    remaining = [
+        list(dataset.ways[way_id].node_ids)
+        for way_id in way_ids
+        if way_id in dataset.ways and len(dataset.ways[way_id].node_ids) >= 2
+    ]
+    rings = []
+    while remaining:
+        node_ids = remaining.pop(0)
+        while node_ids[0] != node_ids[-1]:
+            match = next(
+                (
+                    (index, reverse)
+                    for index, candidate in enumerate(remaining)
+                    for reverse in (False, True)
+                    if (candidate[-1] if reverse else candidate[0]) == node_ids[-1]
+                ),
+                None,
+            )
+            if match is None:
+                break
+            index, reverse = match
+            candidate = remaining.pop(index)
+            if reverse:
+                candidate.reverse()
+            node_ids.extend(candidate[1:])
+        if node_ids[0] != node_ids[-1]:
+            continue
+        coordinates = [
+            (dataset.nodes[node_id].lon, dataset.nodes[node_id].lat)
+            for node_id in node_ids
+            if node_id in dataset.nodes
+        ]
+        if len(coordinates) == len(node_ids):
+            rings.append(coordinates)
+    return rings
+
+
+def _relation_contains_node(dataset, relation, node_id):
+    node = dataset.nodes[node_id]
+    point = (node.lon, node.lat)
+    outer_ids = []
+    inner_ids = []
+    for member in relation.members:
+        if member.get("type") != "way" or member.get("ref") is None:
+            continue
+        role = member.get("role") or "outer"
+        if role == "outer":
+            outer_ids.append(int(member["ref"]))
+        elif role == "inner":
+            inner_ids.append(int(member["ref"]))
+    return (
+        any(_point_in_ring(point, ring) for ring in _closed_rings(dataset, outer_ids))
+        and not any(
+            _point_in_ring(point, ring)
+            for ring in _closed_rings(dataset, inner_ids)
+        )
+    )
 
 
 def find_source_formation(dataset, path, river_name, wikidata_id, branches):
@@ -117,12 +209,14 @@ def find_source_formation(dataset, path, river_name, wikidata_id, branches):
 
 
 def find_source_waterbody(dataset, result, path):
-    """Find a mapped water or wetland area touching the main stem's source.
+    """Find a mapped water or wetland area at the main stem's source.
 
-    Only actual areas are considered. Linear waterways, dams and other
-    objects that merely share the source node must not replace the source with
-    a guessed upstream waterway. If a water multipolygon touches the source,
-    its relation is used instead of a separately tagged member Way.
+    A source area may share the source node or contain it. Only actual areas
+    are considered. Linear waterways, dams and other nearby objects must not
+    replace the source with a guessed upstream waterway. If a water or wetland
+    multipolygon contains the source, its relation is used instead of a
+    separately tagged member Way. Relation membership roles are deliberately
+    not interpreted as evidence that an area is the river's source.
     """
     source = path[-1]
     candidates = []
@@ -150,9 +244,12 @@ def find_source_waterbody(dataset, result, path):
             for member in relation.members
             if member.get("type") == "way" and member.get("ref") is not None
         }
-        if not any(
+        touches_source = any(
             way_id in dataset.ways and source in dataset.ways[way_id].node_ids
             for way_id in member_way_ids
+        )
+        if not touches_source and not _relation_contains_node(
+            dataset, relation, source
         ):
             continue
         relation_member_way_ids.update(member_way_ids)
@@ -174,13 +271,22 @@ def find_source_waterbody(dataset, result, path):
         if (
             way.osm_id in result.main_way_ids
             or way.osm_id in relation_member_way_ids
-            or source not in way.node_ids
             or len(way.node_ids) < 4
             or way.node_ids[0] != way.node_ids[-1]
         ):
             continue
         tags = way.tags
         if not is_source_area(tags):
+            continue
+        coordinates = [
+            (dataset.nodes[node_id].lon, dataset.nodes[node_id].lat)
+            for node_id in way.node_ids
+            if node_id in dataset.nodes
+        ]
+        source_node = dataset.nodes[source]
+        if source not in way.node_ids and not _point_in_ring(
+            (source_node.lon, source_node.lat), coordinates
+        ):
             continue
         candidates.append(
             (
@@ -207,4 +313,49 @@ def find_source_waterbody(dataset, result, path):
     return (
         candidates[0][1] if candidates else None,
         [candidate for _tags, candidate in candidates],
+    )
+
+
+def describe_source(dataset, path, source_waterbody, source_branches):
+    """Build a self-contained source description from explicit topology.
+
+    Source areas have already passed :func:`find_source_waterbody`: their
+    boundary touches the source node or their polygon contains it.  This helper
+    deliberately performs no distance/nearest-object matching.
+    """
+    source_node_id = path[-1]
+    node_tags = dataset.nodes[source_node_id].tags
+    if source_branches:
+        return RiverSource(
+            kind="confluence",
+            object_type="node",
+            osm_id=source_node_id,
+        )
+    if source_waterbody is not None:
+        return RiverSource(
+            kind="source_area",
+            object_type=source_waterbody.object_type,
+            osm_id=source_waterbody.osm_id,
+            name=source_waterbody.name,
+            subtype=source_waterbody.kind,
+            wikidata_id=source_waterbody.wikidata_id,
+        )
+
+    natural = node_tags.get("natural")
+    if natural in {"spring", "hot_spring"}:
+        kind = "spring"
+        subtype = node_tags.get("spring:type") or natural
+    elif node_tags.get("name"):
+        kind = "named_source"
+        subtype = None
+    else:
+        kind = "point"
+        subtype = None
+    return RiverSource(
+        kind=kind,
+        object_type="node",
+        osm_id=source_node_id,
+        name=node_tags.get("name"),
+        subtype=subtype,
+        wikidata_id=node_tags.get("wikidata"),
     )
