@@ -21,8 +21,10 @@ from riverfahrplan.query_loader import QueryLoader
 from riverfahrplan.qa import collect_osm_qa_findings, collect_structural_qa_findings
 from riverfahrplan.regional import (
     RegionalDatasetIndex,
+    _format_duration,
     _parse_jobs,
     _resolve_jobs,
+    _slowest_rivers,
     build_regional_site,
     make_parser,
 )
@@ -196,6 +198,7 @@ def test_raw_and_regional_paths_have_same_network_feature_semantics():
 def test_regional_build_writes_partial_static_site_and_report(tmp_path):
     dataset = load_dataset_file(FIXTURE)
     output_dir = tmp_path / "dist"
+    messages = []
 
     report = build_regional_site(
         dataset,
@@ -204,6 +207,7 @@ def test_regional_build_writes_partial_static_site_and_report(tmp_path):
         wikidata_ids=["QTEST", "QMISSING"],
         source_names=["fixture.osm.pbf"],
         region_bbox=(9.9, 49.9, 10.1, 50.1),
+        progress=messages.append,
     )
 
     assert report["summary"] == {
@@ -228,13 +232,32 @@ def test_regional_build_writes_partial_static_site_and_report(tmp_path):
     assert (output_dir / "catalogue.geojson").is_file()
     assert (output_dir / "build-report.json").is_file()
     metrics = json.loads((output_dir / "build-metrics.json").read_text())
+    assert metrics["schema_version"] == 1
     assert metrics["pbf_load_seconds"] is None
+    assert metrics["total_run_seconds"] == metrics["total_build_seconds"]
     assert set(metrics) >= {"catalogue_seconds", "structural_qa_seconds",
                              "index_seconds", "rivers_seconds",
                              "finalization_seconds", "total_build_seconds",
                              "parent_peak_rss_mib"}
     assert [item["wikidata_id"] for item in metrics["rivers"]] == ["QMISSING", "QTEST"]
-    assert all(item["seconds"] >= 0 for item in metrics["rivers"])
+    assert all(
+        set(item) >= {
+            "wikidata_id", "name", "status", "preparation_seconds",
+            "render_seconds", "seconds", "worker_process_peak_rss_mib",
+        }
+        for item in metrics["rivers"]
+    )
+    assert [item["wikidata_id"] for item in metrics["slowest_rivers"]] == [
+        item["wikidata_id"]
+        for item in sorted(
+            metrics["rivers"],
+            key=lambda item: (-item["seconds"], item["wikidata_id"]),
+        )
+    ]
+    assert sum(message.startswith("  Fertig:") for message in messages) == 1
+    assert sum(message.startswith("  Fehlgeschlagen:") for message in messages) == 1
+    assert any(message.startswith("Gesamtzeit: ") for message in messages)
+    assert "Langsamste Gewässer:" in messages
     assert (output_dir / "index.html").is_file()
     assert (output_dir / "vendor" / "leaflet.js").is_file()
     case_dir = output_dir / "rivers" / "QTEST"
@@ -283,6 +306,28 @@ def test_regional_parallel_build_matches_serial_artifacts(tmp_path):
     assert all(item["seconds"] >= 0 for item in metrics["rivers"])
     with pytest.raises(ValueError, match="jobs"):
         build_regional_site(dataset, tmp_path / "invalid", WEB_DIR, jobs=0)
+
+
+def test_slowest_rivers_are_limited_and_deterministic():
+    rivers = [
+        {
+            "wikidata_id": qid,
+            "name": f"River {qid}",
+            "status": "ok",
+            "seconds": seconds,
+        }
+        for qid, seconds in (
+            ("Q6", 1.0), ("Q5", 2.0), ("Q4", 3.0),
+            ("Q3", 4.0), ("Q2", 5.0), ("Q1", 5.0),
+        )
+    ]
+
+    assert [item["wikidata_id"] for item in _slowest_rivers(rivers)] == [
+        "Q1", "Q2", "Q3", "Q4", "Q5",
+    ]
+    assert _format_duration(4.125) == "4.125 s"
+    assert _format_duration(65.25) == "1 min 5.2 s"
+    assert _format_duration(3725.25) == "1 h 2 min 5.2 s"
 
 
 def test_auto_jobs_are_bounded_by_memory_cpu_and_tasks(monkeypatch):
