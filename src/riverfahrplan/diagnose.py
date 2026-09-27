@@ -5,7 +5,30 @@ import json
 from pathlib import Path
 
 
-def diagnose(report, catalogue, manifest, *, wikidata_id=None, osm_relation_id=None, osm_way_id=None):
+def _diagram_matches(manifest, output_dir, key, value):
+    """Look up OSM objects rendered within another river's diagram."""
+    if output_dir is None:
+        return []
+    matches = []
+    root = Path(output_dir).resolve()
+    for river in manifest.get("rivers", []):
+        relative = river.get("artifacts", {}).get("geojson")
+        if not relative:
+            continue
+        path = (root / relative).resolve()
+        if not path.is_relative_to(root):
+            raise ValueError(f"GeoJSON-Pfad außerhalb des Builds: {relative}")
+        for feature in json.loads(path.read_text(encoding="utf-8")).get("features", []):
+            properties = feature.get("properties", {})
+            if properties.get("feature_type") == "diagram_object" and value in properties.get(key, []):
+                matches.append({"wikidata_id": river["wikidata_id"],
+                                "name": river.get("name"),
+                                "kind": properties.get("kind"),
+                                "label": properties.get("label")})
+    return matches
+
+
+def diagnose(report, catalogue, manifest, *, output_dir=None, wikidata_id=None, osm_relation_id=None, osm_way_id=None):
     """Classify the build stage reached by one QID or OSM object."""
     if sum(value is not None for value in (wikidata_id, osm_relation_id, osm_way_id)) != 1:
         raise ValueError("Genau eine QID oder OSM-ID angeben")
@@ -18,6 +41,11 @@ def diagnose(report, catalogue, manifest, *, wikidata_id=None, osm_relation_id=N
                 if (feature.get("properties", {}).get(key) == value if key == "wikidata_id"
                     else value in feature.get("properties", {}).get(key, []))]
     if not features and wikidata_id is None:
+        matches = _diagram_matches(manifest, output_dir, key, value)
+        if matches:
+            return {"status": "rendered_as_branch", "query": {key: value},
+                    "diagrams": matches,
+                    "detail": "OSM-Objekt erscheint in einem Gewässerdiagramm; Darstellung dort prüfen."}
         return {"status": "not_in_catalogue", "query": {key: value},
                 "detail": "OSM-Objekt fehlt im veröffentlichten Katalog; PBF-Abdeckung, Wikidata-Tag und Regionsfilter prüfen."}
     qid = wikidata_id or features[0]["properties"]["wikidata_id"]
@@ -53,7 +81,7 @@ def main(argv=None):
     try:
         data = [json.loads((args.output_dir / name).read_text(encoding="utf-8"))
                 for name in ("build-report.json", "catalogue.geojson", "manifest.json")]
-        result = diagnose(*data, wikidata_id=args.wikidata_id,
+        result = diagnose(*data, output_dir=args.output_dir, wikidata_id=args.wikidata_id,
                           osm_relation_id=args.osm_relation_id, osm_way_id=args.osm_way_id)
     except (OSError, ValueError, KeyError, json.JSONDecodeError) as exc:
         parser.error(str(exc))
