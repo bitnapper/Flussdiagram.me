@@ -1047,14 +1047,24 @@
   }
 
   function renderWikidataMeasurements(facts) {
+    const watershedAreas = facts?.watershedAreas || [];
     const areas = facts?.areas || [];
     const volumes = facts?.volumes || [];
-    if (!areas.length && !volumes.length) {
+    if (!watershedAreas.length && !areas.length && !volumes.length) {
       return null;
     }
     const list = document.createElement("dl");
     list.className = "metadata-list wikidata-measurements";
     list.setAttribute("aria-label", "Weitere Wikidata-Angaben");
+    if (watershedAreas.length) {
+      addMetadataRow(
+        list,
+        "Einzugsgebietsfläche (Wikidata)",
+        metadataValueList(watershedAreas, (entry) =>
+          document.createTextNode(formatArea(entry))
+        )
+      );
+    }
     if (areas.length) {
       addMetadataRow(
         list,

@@ -198,6 +198,11 @@ the selected watercourse's Wikidata `P3871` value. It maps left bank
 the side relative to the receiving watercourse's downstream direction. Missing,
 unsupported, ambiguous, and conflicting values remain distinct non-fatal
 comparison states.
+Watershed area (`P2053`) is shown separately from general area (`P2046`),
+so the catchment is never mistaken for the surface of the mapped water body.
+It is displayed as a Wikidata claim, not as a calculated area. Computing a
+catchment boundary requires a suitable elevation model, an outlet definition,
+and flow routing; that work remains tracked in issue #182.
 Area (`P2046`) and volume (`P2234`) claims are shown in a separate
 Wikidata-only block because the River JSON model has no equivalent measurement.
 Known area units are normalised to square metres and displayed as square

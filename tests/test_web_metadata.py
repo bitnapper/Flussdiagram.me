@@ -818,6 +818,10 @@ def test_metadata_normalises_area_and_volume_units():
               aliases: {{}},
               sitelinks: {{}},
               claims: {{
+                P2053: [
+                  quantity("+42", "Q712226"),
+                  quantity("+3", "Q999")
+                ],
                 P2046: [
                   quantity("+1250000", "Q25343"),
                   quantity("+25", "Q35852"),
@@ -833,6 +837,7 @@ def test_metadata_normalises_area_and_volume_units():
           }}
         }}, "Q1", ["de"]);
         console.log(JSON.stringify({{
+          watershedAreas: data.facts.watershedAreas,
           areas: data.facts.areas,
           volumes: data.facts.volumes
         }}));
@@ -840,6 +845,10 @@ def test_metadata_normalises_area_and_volume_units():
     )
 
     assert result == {
+        "watershedAreas": [
+            {"amount": 42, "unitQid": "Q712226", "squareMetres": 42000000},
+            {"amount": 3, "unitQid": "Q999", "squareMetres": None},
+        ],
         "areas": [
             {"amount": 1250000, "unitQid": "Q25343", "squareMetres": 1250000},
             {"amount": 25, "unitQid": "Q35852", "squareMetres": 250000},
