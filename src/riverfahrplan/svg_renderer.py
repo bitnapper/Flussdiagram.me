@@ -90,6 +90,8 @@ class SvgRenderPlan:
     passage_placements: tuple
     flexible_label_sides: dict
     event_label_sides: dict
+    event_label_offsets: dict
+    suppressed_event_labels: frozenset
     label_positions: dict
 
 
@@ -721,7 +723,9 @@ def _render_side_details(branch, branch_x, sign, y, width, debug, link_mode,
         if not label_parts:
             output.append("</g>")
             continue
-        label_x = attachment_x + sign * 18
+        # Match the clearance used for main-stem events. The 12-unit symbol
+        # backdrop otherwise leaves only six units before a side-event label.
+        label_x = attachment_x + sign * 24
         label_y = label_positions.get(
             ("side_event", branch.way_id, object_type, osm_id), yy + 5,
         )
@@ -797,6 +801,42 @@ def _choose_label_side(label_candidates, desired_y, preferred_side,
     if scores[-1] == scores[1]:
         return preferred_side
     return min(scores, key=scores.get)
+
+
+def _event_blocked_sides(event, branches, branch_signs, y, clearance=16):
+    """Return sides where horizontal branch geometry crosses an event label."""
+    event_y = y(event.km)
+    blocked = set()
+    for branch in branches:
+        attachment_kms = [branch.junction_km]
+        if branch.kind == "side_stream":
+            if branch.rejoin_km is not None:
+                attachment_kms.append(branch.rejoin_km)
+            attachment_kms.extend(
+                connection["km"]
+                for connection in branch.connections
+                if connection.get("km") is not None
+            )
+        if any(abs(event_y - y(km)) < clearance for km in attachment_kms):
+            blocked.add(branch_signs[branch.way_id])
+    return blocked
+
+
+def _suppressed_source_labels(model, events):
+    """Hide a duplicate source kilometre when a source feature labels it."""
+    if model.source_waterbody is None:
+        return frozenset()
+    feature_kms = [
+        event.km
+        for event in events
+        if event.kind not in {"mouth", "source"}
+    ]
+    return frozenset(
+        _event_identity(event)
+        for event in events
+        if event.kind == "source"
+        and any(math.isclose(event.km, km, abs_tol=1e-6) for km in feature_kms)
+    )
 
 
 def _label_leader(object_id, x1, y1, x2, y2, css_class):
@@ -1564,19 +1604,35 @@ def _build_render_plan(
         )
 
     event_label_sides = {}
+    event_label_offsets = {}
+    suppressed_event_labels = _suppressed_source_labels(model, visible_events)
     preferred_event_side = -1
     for event in visible_events:
-        if event.kind == "mouth":
+        event_key = _event_identity(event)
+        if event.kind == "mouth" or event_key in suppressed_event_labels:
             continue
         desired_y = y(event.km) + 5
-        event_key = _event_identity(event)
+        blocked_sides = _event_blocked_sides(
+            event,
+            visible_branches,
+            branch_signs,
+            y,
+        )
+        allowed_sides = tuple(
+            side for side in (-1, 1) if side not in blocked_sides
+        ) or (-1, 1)
         flexible_labels.append((
             desired_y,
             "event",
             event_key,
             preferred_event_side,
-            (-1, 1),
+            allowed_sides,
         ))
+        event_label_offsets[event_key] = (
+            layout.branch_length + 12
+            if blocked_sides == {-1, 1}
+            else 24
+        )
         preferred_event_side *= -1
 
     flexible_label_sides = {}
@@ -1633,6 +1689,8 @@ def _build_render_plan(
         passage_placements=passage_placements,
         flexible_label_sides=flexible_label_sides,
         event_label_sides=event_label_sides,
+        event_label_offsets=event_label_offsets,
+        suppressed_event_labels=suppressed_event_labels,
         label_positions=label_positions,
     )
 
@@ -1681,9 +1739,11 @@ def _render_event_layer(model, plan, debug):
             text_x = x
             text_y = yy + 26
             anchor = "middle"
+        elif event_key in plan.suppressed_event_labels:
+            text_x = text_y = anchor = None
         else:
             sign = plan.event_label_sides[event_key]
-            text_x = x + sign * 24
+            text_x = x + sign * plan.event_label_offsets[event_key]
             text_y = plan.label_positions.get(("event", event_key), yy + 5)
             anchor = "end" if sign < 0 else "start"
 
@@ -1693,6 +1753,10 @@ def _render_event_layer(model, plan, debug):
             f'data-osm-{event_key[0]}-id="{event_key[1]}">'
         )
         out.append(_event_symbol(event, x, yy))
+
+        if event_key in plan.suppressed_event_labels:
+            out.append("</g>")
+            continue
 
         if not is_mouth:
             leader = _label_leader(
