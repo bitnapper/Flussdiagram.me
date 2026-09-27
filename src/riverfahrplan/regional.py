@@ -35,7 +35,7 @@ from .svg_renderer import (
     VERTICAL_SCALE_MODES,
     render_svg,
 )
-from .web_assets import copy_web_assets
+from .web_assets import DEFAULT_SITE_URL, prepare_web_site
 
 
 REGIONAL_REPORT_SCHEMA_VERSION = 2
@@ -586,6 +586,7 @@ def build_regional_site(
     boundary_dataset=None,
     available_memory_mib=None,
     worker_memory_mib=AUTO_WORKER_MEMORY_MIB,
+    site_url=DEFAULT_SITE_URL,
 ):
     progress = progress or (lambda _message: None)
     build_started = time.perf_counter()
@@ -785,7 +786,8 @@ def build_regional_site(
         successful_ids,
         region_bbox,
     )
-    copy_web_assets(web_dir, output_dir)
+    _versions, seo_river_count = prepare_web_site(web_dir, output_dir, site_url)
+    progress(f"SEO-Seiten: {seo_river_count} Gewässer")
 
     failures = [result for result in results if result["status"] == "error"]
     report = {
@@ -902,6 +904,8 @@ def make_parser():
         default=DEFAULT_VERTICAL_SCALE,
     )
     parser.add_argument("--stylesheet", type=Path)
+    parser.add_argument("--site-url", default=DEFAULT_SITE_URL,
+                        help="öffentliche Basis-URL für Canonicals und Sitemap")
     parser.add_argument(
         "--jobs", type=_parse_jobs, default="auto", metavar="N|auto",
         help=("parallele Flussprozesse; 'auto' reserviert 1 GiB RAM, rechnet "
@@ -955,6 +959,7 @@ def main():
             pbf_load_seconds=time.perf_counter() - pbf_started,
             jobs=args.jobs,
             boundary_dataset=boundary_dataset,
+            site_url=args.site_url,
         )
         summary = report["summary"]
         print(
