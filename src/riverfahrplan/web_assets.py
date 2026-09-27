@@ -129,7 +129,7 @@ def _site_url(value):
 
 def _river_page_path(entry, destination):
     qid = entry.get("wikidata_id")
-    if not isinstance(qid, str) or not re.fullmatch(r"Q[1-9][0-9]*", qid):
+    if not isinstance(qid, str) or not re.fullmatch(r"Q[0-9A-Za-z_-]+", qid):
         raise ValueError(f"Invalid Wikidata ID in manifest: {qid!r}")
     return Path(destination) / "rivers" / f"{qid}.html"
 
