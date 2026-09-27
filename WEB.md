@@ -26,6 +26,16 @@ anzugeben; dies setzt Canonicals und Sitemap konsistent. Die Seiten
 enthalten nur Fakten aus dem generierten Manifest, keine live abgefragten
 Wikidata-Inhalte.
 
+## Überschriftenschrift vergleichen
+
+`?heading-font=libertinus#wikidata=<QID>` zeigt Überschriften und
+Seitentitel probeweise in lokal ausgelieferter Libertinus Serif; Text und
+Bedienelemente bleiben in B612. Ohne den Parameter wird die bisherige
+Typografie verwendet. Die Vorschau lädt zwei zusätzliche Fontdateien nur,
+wenn die Schrift tatsächlich genutzt wird. Bei der Entscheidung #181
+insbesondere Umbrüche von langen Gewässernamen bei schmalen Ansichten
+prüfen. Quelle und OFL-Lizenz liegen bei den Fontdateien.
+
 ## Deployable output
 
 `scripts/render-test-series.sh` prepares the complete web application in its
