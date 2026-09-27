@@ -144,9 +144,13 @@ before it enters the document; a preview is omitted if its attribution metadata
 cannot be loaded. The knowledge links use locally constructed inline SVG
 symbols, so no icon host is contacted; available Wikipedia sitelinks carry
 visible language badges in browser-language order, followed by German and
-English where available. Wikidata ID, OSM relation ID, and the optional LAWA
-waterbody identifier from `P3866` share one
-visually grouped identity block above the remaining river metadata. The compact
+English where available. Wikidata ID, OSM relation ID, and an optional LAWA
+waterbody identifier share one visually grouped identity block above the
+remaining river metadata. The identifier is read from `ref:fgkz` on main-course
+OSM relations and Ways. Only when OSM has no such value does the identity block
+fall back to Wikidata `P3866`; the label always names the source. The facts
+table lists both sources separately and compares their values, so the fallback
+never hides a mismatch. The compact
 river-data block lists only names that differ between OSM and Wikidata, grouped
 as plain summaries by source; the detailed evidence remains in the name
 comparison table. Names attached to source or mouth nodes are excluded from the
