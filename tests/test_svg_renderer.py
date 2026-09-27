@@ -510,10 +510,15 @@ def test_side_arm_events_and_tributaries_are_labeled_outward_with_spacing(tmp_pa
     assert all(label is not None for label in right)
     assert all(label.get("text-anchor") == "start" for label in right)
     assert all(float(label.get("x")) > 475 for label in right)
+    assert {
+        float(root.find(f".//*[@id='event-label-node-{node_id}']").get("x"))
+        for node_id in (50, 51)
+    } == {499}
     positions = sorted(float(label.get("y")) for label in right)
     assert all(b - a >= 18 for a, b in zip(positions, positions[1:]))
     left = root.find(".//*[@id='event-label-node-52']")
     assert left.get("text-anchor") == "end" and float(left.get("x")) < 325
+    assert float(left.get("x")) == 301
     assert root.find(".//*[@id='event-label-leader-node-51']") is not None
 
 
