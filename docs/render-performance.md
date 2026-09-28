@@ -25,3 +25,9 @@ riverfahrplan-regional-build \
 ```
 
 Der Befehl lädt denselben PBF, rendert jedoch nur Elbe und schreibt `build-metrics.json` in den separaten Ausgabeordner. Wenn der ursprüngliche Build mehrere PBFs verwendet hat, müssen alle ursprünglichen `--pbf-input`-Argumente wiederholt werden. Zuerst anhand des größten Modellschritts die Ursache eingrenzen; erst danach den betroffenen Algorithmus optimieren. Die bereits erzeugten SVGs lassen sich ohne erneuten PBF-Durchlauf nur für die SVG-Phase separat analysieren, nicht für die Graph- und Hydrologiephasen.
+
+## Abgebrochenen Regional-Build fortsetzen
+
+Wenn die Diagramme fertig sind, aber die abschließende Erzeugung der Webdateien oder Reports scheitert, kann derselbe Befehl mit `--resume` erneut laufen. Dabei müssen **dieselben PBF-Dateien und Renderoptionen** verwendet werden. Vollständige Fälle (River-JSON, GeoJSON und beide SVGs) werden geprüft und wiederverwendet; unvollständige Fälle werden gerendert. Die PBFs und strukturelle QA werden erneut eingelesen, Katalog, Manifest, Webdateien, Build-Report und Metriken neu geschrieben. `reused_rivers` in Report und Metriken zählt die übernommenen Fälle. Zeitwerte der übernommenen Gewässer messen nur die Prüfung der Artefakte, nicht die ursprüngliche Renderzeit.
+
+`--resume` nicht nach einem Wechsel des PBF-Datenstands oder der Renderoptionen verwenden: Die bestehenden Diagramme werden nicht gegen den Inhalt der PBFs verglichen. Ohne `--resume` baut der Befehl wie bisher alles neu.

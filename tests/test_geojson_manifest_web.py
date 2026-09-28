@@ -774,6 +774,50 @@ def test_named_way_without_relation_renders_in_regional_site(tmp_path):
     assert "https://www.openstreetmap.org/way/200" in page
 
 
+def test_regional_site_sorts_same_named_wikidata_and_way_only_rivers(tmp_path):
+    from riverfahrplan.regional import build_regional_site
+
+    dataset = load_dataset_file(FIXTURE)
+    dataset.ways[100].tags["name"] = "Testbach"
+    dataset.relations[900].tags["name"] = "Testbach"
+    output = tmp_path / "dist"
+    report = build_regional_site(
+        dataset, output, WEB_DIR, wikidata_ids=["QTEST", "W200"], jobs=1,
+    )
+    assert report["summary"]["rendered_rivers"] == 2
+    assert (output / "build-report.json").is_file()
+    assert (output / "build-metrics.json").is_file()
+    listing = (output / "rivers.html").read_text(encoding="utf-8")
+    assert "rivers/QTEST.html" in listing
+    assert "rivers/W200.html" in listing
+
+
+@pytest.mark.parametrize("jobs", [1, 2])
+def test_regional_resume_after_site_finalization_failure(tmp_path, monkeypatch, jobs):
+    import riverfahrplan.regional as regional
+
+    dataset = load_dataset_file(FIXTURE)
+    output = tmp_path / "dist"
+    options = {"wikidata_ids": ["QTEST", "W200"], "jobs": jobs}
+    with monkeypatch.context() as patch:
+        patch.setattr(regional, "prepare_web_site", lambda *args: 1 / 0)
+        with pytest.raises(ZeroDivisionError):
+            regional.build_regional_site(dataset, output, WEB_DIR, **options)
+    assert (output / "manifest.json").is_file()
+    assert not (output / "build-report.json").exists()
+
+    with monkeypatch.context() as patch:
+        patch.setattr(regional, "_render_river_case", lambda *args: 1 / 0)
+        report = regional.build_regional_site(
+            dataset, output, WEB_DIR, resume=True, **options,
+        )
+    assert report["summary"]["rendered_rivers"] == 2
+    assert report["summary"]["reused_rivers"] == 2
+    assert (output / "build-report.json").is_file()
+    metrics = json.loads((output / "build-metrics.json").read_text(encoding="utf-8"))
+    assert metrics["reused_rivers"] == 2
+
+
 @pytest.mark.parametrize("jobs", [1, 2])
 def test_way_only_branch_links_to_full_component_in_regional_site(tmp_path, jobs):
     from riverfahrplan.osm import OsmNode, OsmWay
