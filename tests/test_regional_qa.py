@@ -137,7 +137,7 @@ def test_structure_relation_is_one_event_and_not_a_catalogue_river(tmp_path):
         ],
     )
 
-    assert [feature["properties"]["wikidata_id"] for feature in build_catalogue(dataset)["features"]] == ["QTEST"]
+    assert [feature["properties"]["wikidata_id"] for feature in build_catalogue(dataset)["features"] if feature["properties"]["wikidata_id"]] == ["QTEST"]
     assert not any(finding.wikidata_id == "QWEIR" for finding in collect_structural_qa_findings(dataset))
     subset = RegionalDatasetIndex(dataset).subset_for("QTEST")
     assert 820 in subset.relations
@@ -263,7 +263,7 @@ def test_regional_build_writes_partial_static_site_and_report(tmp_path):
     )
 
     assert report["summary"] == {
-        "catalogue_rivers": 1,
+        "catalogue_rivers": 3,
         "requested_rivers": 2,
         "rendered_rivers": 1,
         "failed_rivers": 1,
@@ -273,7 +273,7 @@ def test_regional_build_writes_partial_static_site_and_report(tmp_path):
     assert report["schema_version"] == 2
     assert report["selection"] == {
         "region_bbox": [9.9, 49.9, 10.1, 50.1],
-        "source_catalogue_rivers": 1,
+        "source_catalogue_rivers": 3,
     }
     assert report["qa"] == {
         "summary": {"findings": 0, "errors": 0, "warnings": 0},

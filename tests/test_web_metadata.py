@@ -47,6 +47,24 @@ def test_osm_only_river_hash_resolves_to_internal_diagram_id():
 
 
 @pytest.mark.skipif(NODE is None, reason="Node.js is not available")
+def test_osm_only_way_hash_resolves_to_grouped_diagram():
+    module = json.dumps(str(RIVER_IDS_JS))
+    result = _run_node(
+        f"""
+        const ids = require({module});
+        const entries = [{{ river_id: "W200", wikidata_id: null,
+          osm_way_ids: [200, 201] }}];
+        const hash = ids.osmHash(201, "#expert=yes", "way");
+        console.log(JSON.stringify({{ hash, match: ids.resolveHash(`#${{hash}}`, entries) }}));
+        """
+    )
+    assert result == {
+        "hash": "osm=way%2F201&expert=yes",
+        "match": {"status": "found", "qid": "W200"},
+    }
+
+
+@pytest.mark.skipif(NODE is None, reason="Node.js is not available")
 def test_river_links_resolve_identifiers_and_reject_ambiguity():
     module = json.dumps(str(RIVER_IDS_JS))
     result = _run_node(

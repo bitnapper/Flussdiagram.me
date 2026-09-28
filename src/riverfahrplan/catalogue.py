@@ -8,7 +8,7 @@ from .osm import OsmDataset
 from .pbf import load_pbf_dataset
 from .relation_members import relation_way_ids
 from .structure_relations import is_waterway_relation
-from .river_identity import relation_river_id, actual_wikidata_id
+from .river_identity import relation_river_id, actual_wikidata_id, way_only_components
 
 
 CATALOGUE_SCHEMA_VERSION = 1
@@ -226,6 +226,14 @@ def build_catalogue(dataset, diagram_wikidata_ids=None, region_bbox=None):
         )
         group["direct_ways"].append(way)
         group["way_ids"].add(way.osm_id)
+
+    for river_id, way_ids in way_only_components(dataset, CATALOGUE_WATERWAYS).items():
+        groups[river_id] = {
+            "relations": [],
+            "direct_ways": [dataset.ways[way_id] for way_id in sorted(way_ids)],
+            "way_ids": way_ids,
+            "missing_relation_ids": set(),
+        }
 
     features = []
     for wikidata_id, group in sorted(groups.items()):

@@ -662,8 +662,8 @@ def test_catalogue_groups_qid_waterways_and_marks_diagram_availability():
     catalogue = build_catalogue(dataset, {"QTEST"})
 
     assert catalogue["schema_version"] == CATALOGUE_SCHEMA_VERSION
-    assert catalogue["bbox"] == [9.99, 50.0, 10.0, 50.02]
-    assert len(catalogue["features"]) == 2
+    assert catalogue["bbox"] == [9.99, 50.0, 10.01, 50.02]
+    assert len(catalogue["features"]) == 3
     feature = next(item for item in catalogue["features"] if item["properties"]["wikidata_id"] == "QTEST")
     assert feature["id"] == "waterway-QTEST"
     assert feature["bbox"] == [10.0, 50.0, 10.0, 50.02]
@@ -685,6 +685,8 @@ def test_catalogue_groups_qid_waterways_and_marks_diagram_availability():
     assert osm_only["properties"]["wikidata_id"] is None
     assert osm_only["properties"]["osm_relation_ids"] == [901]
     assert osm_only["properties"]["diagram_available"] is False
+    way_only = next(item for item in catalogue["features"] if item["properties"].get("river_id") == "W300")
+    assert way_only["properties"]["osm_way_ids"] == [300]
 
 
 def test_catalogue_keeps_partial_qid_waterway_visible():
@@ -728,6 +730,48 @@ def test_osm_only_relation_has_own_renderable_diagram(tmp_path):
     result = diagnose(report, catalogue, {"rivers": [entry]},
                       osm_relation_id=900)
     assert result["status"] == "rendered"
+
+
+def test_way_only_components_group_connected_names_without_merging_distant_ways():
+    from riverfahrplan.osm import OsmNode, OsmWay
+
+    dataset = load_dataset_file(FIXTURE)
+    dataset.nodes[6] = OsmNode(6, 9.98, 50.015)
+    dataset.nodes[7] = OsmNode(7, 9.97, 50.015)
+    dataset.nodes[8] = OsmNode(8, 9.97, 50.017)
+    dataset.ways[201] = OsmWay(201, [6, 4], {"name": "Testbach", "waterway": "stream"})
+    dataset.ways[202] = OsmWay(202, [7, 8], {"name": "Testbach", "waterway": "stream"})
+    catalogue = build_catalogue(dataset)
+    by_id = {feature["properties"].get("river_id"): feature
+             for feature in catalogue["features"]}
+    assert by_id["W200"]["properties"]["osm_way_ids"] == [200, 201]
+    assert by_id["W202"]["properties"]["osm_way_ids"] == [202]
+    assert by_id["W200"]["properties"]["wikidata_id"] is None
+    assert "W100" not in by_id  # Way 100 belongs to the QTEST relation.
+
+    from riverfahrplan.regional import RegionalDatasetIndex
+    from riverfahrplan.graph import determine_main_way_ids
+    subset = RegionalDatasetIndex(dataset).subset_for("W200")
+    assert determine_main_way_ids(subset, "W200") == {200, 201}
+
+
+def test_named_way_without_relation_renders_in_regional_site(tmp_path):
+    from riverfahrplan.regional import build_regional_site
+    from riverfahrplan.diagnose import diagnose
+
+    dataset = load_dataset_file(FIXTURE)
+    output = tmp_path / "dist"
+    report = build_regional_site(dataset, output, WEB_DIR, wikidata_ids=["W200"])
+    manifest = json.loads((output / "manifest.json").read_text(encoding="utf-8"))
+    catalogue = json.loads((output / "catalogue.geojson").read_text(encoding="utf-8"))
+    entry = manifest["rivers"][0]
+    assert (entry["river_id"], entry["wikidata_id"], entry["name"]) == (
+        "W200", None, "Testbach"
+    )
+    assert diagnose(report, catalogue, manifest, osm_way_id=200)["status"] == "rendered"
+    page = (output / "rivers" / "W200.html").read_text(encoding="utf-8")
+    assert "#osm=way/200" in page
+    assert "https://www.openstreetmap.org/way/200" in page
 
 
 def test_catalogue_marks_missing_nested_relation_as_incomplete():

@@ -2,7 +2,7 @@ from dataclasses import dataclass
 import networkx as nx
 from pyproj import Geod
 from .structure_relations import is_waterway_relation
-from .river_identity import matching_relation
+from .river_identity import matching_relation, OSM_WAY_ID, way_only_components
 GEOD=Geod(ellps="WGS84")
 FLOWING_WATERWAYS=frozenset({"river","stream","canal","drain","ditch","tidal_channel","fairway","fish_pass","wadi","flowline"})
 MAIN_CONNECTOR_WATERWAYS=frozenset({"pressurised"})
@@ -12,6 +12,8 @@ def is_flowing_waterway(tags,is_main=False):
 class GraphResult: graph:nx.Graph; directed_votes:nx.DiGraph; main_way_ids:set[int]; main_edge_keys:set[tuple[int,int]]
 def edge_key(a,b): return (a,b) if a<b else (b,a)
 def determine_main_way_ids(dataset,wikidata_id):
+ if OSM_WAY_ID.fullmatch(wikidata_id):
+  return way_only_components(dataset,FLOWING_WATERWAYS|MAIN_CONNECTOR_WATERWAYS).get(wikidata_id,set())
  direct_ids={w.osm_id for w in dataset.ways.values() if w.tags.get("wikidata")==wikidata_id}
  included_relation_ids=set(); excluded_relation_ids=set()
  for rel in dataset.relations.values():
