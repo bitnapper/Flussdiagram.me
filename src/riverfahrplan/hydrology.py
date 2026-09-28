@@ -595,7 +595,8 @@ def _find_mouth_receiver(dataset, result, path, relation_index=None):
     return None
 
 
-def build_river_model(dataset, result, wikidata_id, stage_timings=None):
+def build_river_model(dataset, result, wikidata_id, stage_timings=None,
+                      way_river_ids=None):
     stage_started = time.perf_counter()
 
     def mark(stage):
@@ -828,6 +829,17 @@ def build_river_model(dataset, result, wikidata_id, stage_timings=None):
             osm_id=source_donor.osm_id, name=source_donor.name,
             wikidata_id=source_donor.wikidata_id,
         )
+
+    if way_river_ids:
+        for branch in branches:
+            if branch.river_id or branch.wikidata_id or branch.relation_id is not None:
+                continue
+            identities = {
+                way_river_ids.get(way_id)
+                for way_id in (branch.way_ids or [branch.way_id])
+            }
+            if len(identities) == 1 and None not in identities:
+                branch.river_id = identities.pop()
 
     model = RiverModel(
         wikidata_id=wikidata_id,
