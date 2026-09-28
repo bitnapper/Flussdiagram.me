@@ -612,14 +612,21 @@ def build_river_model(dataset, result, wikidata_id, stage_timings=None):
             add(node, *event)
     mark("main_path_seconds")
 
+    waterbody_started = time.perf_counter()
     mouth_receiver = _find_mouth_receiver(dataset, result, path, relation_index)
+    mark("mouth_receiver_seconds")
     source_waterbody, source_waterbody_candidates = find_source_waterbody(
         dataset,
         result,
         path,
     )
+    mark("source_waterbody_seconds")
     passages = find_passages(dataset, path, distances, source_waterbody)
-    mark("waterbodies_and_passages_seconds")
+    mark("passages_seconds")
+    if stage_timings is not None:
+        stage_timings["waterbodies_and_passages_seconds"] = round(
+            time.perf_counter() - waterbody_started, 3
+        )
     projected_events = _project_network_node_features(
         dataset,
         result,

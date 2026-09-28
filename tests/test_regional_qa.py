@@ -257,11 +257,18 @@ def test_regional_build_writes_partial_static_site_and_report(tmp_path):
     assert set(successful["phase_seconds"]["model_stages_seconds"]) == {
         "relation_index_seconds", "main_path_seconds",
         "waterbodies_and_passages_seconds", "events_and_crossings_seconds",
+        "mouth_receiver_seconds", "source_waterbody_seconds", "passages_seconds",
         "side_networks_seconds", "branch_classification_seconds",
         "side_features_seconds", "source_and_finalize_seconds",
     }
     assert all(value >= 0 for key, value in successful["phase_seconds"].items()
                if key != "model_stages_seconds")
+    subphases = successful["phase_seconds"]["model_stages_seconds"]
+    assert abs(subphases["waterbodies_and_passages_seconds"] - sum(
+        subphases[key] for key in (
+            "mouth_receiver_seconds", "source_waterbody_seconds", "passages_seconds"
+        )
+    )) <= 0.003
     assert [item["wikidata_id"] for item in metrics["slowest_rivers"]] == [
         item["wikidata_id"]
         for item in sorted(
