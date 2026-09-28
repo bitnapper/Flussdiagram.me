@@ -33,7 +33,7 @@ def test_missing_members_are_matched_against_each_source_pbf(tmp_path):
         "#!/usr/bin/env python3\n"
         "import pathlib, sys\n"
         "wanted = set(pathlib.Path(sys.argv[sys.argv.index('-i') + 1]).read_text().split())\n"
-        "available = {'a.osm.pbf': ['w1', 'n4'], 'b.osm.pbf': ['w2']}\n"
+        "available = {'a.osm.pbf': ['w1', 'n4', 'r10'], 'b.osm.pbf': ['w2', 'r20']}\n"
         "for osm_id in available[pathlib.Path(sys.argv[-1]).name]:\n"
         "    if osm_id in wanted: print(f'{osm_id} v1')\n"
         "sys.exit(1 if wanted - set(available[pathlib.Path(sys.argv[-1]).name]) else 0)\n",
@@ -55,6 +55,7 @@ def test_missing_members_are_matched_against_each_source_pbf(tmp_path):
         "present_in_source": 3,
         "absent_from_sources": 1,
         "rivers_with_present_members": 2,
+        "control_relations_found": 2,
     }
     assert audit["rivers"][0]["present_in_source"] == {"w1": ["a.osm.pbf"]}
     assert audit["rivers"][0]["absent_from_sources"] == ["w3"]
@@ -102,3 +103,24 @@ def test_getid_processing_error_is_not_classified_as_missing_ids(tmp_path):
     import pytest
     with pytest.raises(RuntimeError, match="corrupt input"):
         script["find_in_pbf"](str(fake_osmium), pbf, ids_file, {"w1"})
+
+
+def test_audit_rejects_zero_matches_without_a_positive_control(tmp_path):
+    import runpy
+
+    script = runpy.run_path(str(SCRIPT), run_name="audit_test")
+    pbf = tmp_path / "source.osm.pbf"
+    pbf.write_bytes(b"test")
+    fake_osmium = tmp_path / "osmium"
+    fake_osmium.write_text("#!/bin/sh\nexit 1\n", encoding="utf-8")
+    fake_osmium.chmod(0o755)
+    report = {
+        "sources": [pbf.name],
+        "qa": {"findings": [{"code": "missing_main_relation_members",
+                             "wikidata_id": "Q1", "osm_id": 10,
+                             "details": {"members": [{"object_type": "way", "osm_id": 1}]}}]},
+    }
+
+    import pytest
+    with pytest.raises(RuntimeError, match="No known relation IDs"):
+        script["audit"](report, [pbf], str(fake_osmium))
