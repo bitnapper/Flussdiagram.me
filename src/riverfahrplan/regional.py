@@ -22,7 +22,7 @@ from .catalogue import (
     parse_region_bbox,
     write_catalogue,
 )
-from .graph import determine_main_way_ids, is_flowing_waterway
+from .graph import determine_main_way_ids, inferred_main_way_ids, is_flowing_waterway
 from .manifest import manifest_entry, write_manifest
 from .river_identity import relation_river_id, way_only_components
 from .structure_relations import is_waterway_relation, structure_event_kind
@@ -185,6 +185,7 @@ def _peak_rss_mib():
 def _missing_main_edges_details(dataset, river_id):
     """Explain why the selected main Ways could not produce graph edges."""
     main_ids = determine_main_way_ids(dataset, river_id)
+    inferred_ids = inferred_main_way_ids(dataset, river_id)
     way_details = []
     totals = Counter()
     for way_id in sorted(main_ids):
@@ -193,13 +194,14 @@ def _missing_main_edges_details(dataset, river_id):
             totals["missing_ways"] += 1
             continue
         missing_nodes = sum(node_id not in dataset.nodes for node_id in way.node_ids)
+        supported = is_flowing_waterway(way.tags, is_main=True) or way_id in inferred_ids
         usable_edges = sum(
             first != second and first in dataset.nodes and second in dataset.nodes
             for first, second in zip(way.node_ids, way.node_ids[1:])
-        ) if is_flowing_waterway(way.tags, is_main=True) else 0
+        ) if supported else 0
         totals["missing_nodes"] += missing_nodes
         totals["usable_edges"] += usable_edges
-        if not is_flowing_waterway(way.tags, is_main=True):
+        if not supported:
             totals["unsupported_ways"] += 1
         if len(way_details) < 20:
             way_details.append({
