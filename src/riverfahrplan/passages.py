@@ -219,6 +219,13 @@ def project_structure_relation_events(dataset, path, distances, node_events):
                 if c is None or d is None:
                     continue
                 for a_id, b_id, a, b in main_segments:
+                    if (
+                        max(a.lon, b.lon) < min(c.lon, d.lon)
+                        or min(a.lon, b.lon) > max(c.lon, d.lon)
+                        or max(a.lat, b.lat) < min(c.lat, d.lat)
+                        or min(a.lat, b.lat) > max(c.lat, d.lat)
+                    ):
+                        continue
                     if {a_id, b_id} & {c_id, d_id}:
                         continue
                     fraction = _intersection(a, b, c, d)
