@@ -80,7 +80,14 @@ def audit(report, pbfs, osmium):
             f"received {dict(actual)}"
         )
     cases = missing_members(report)
-    requested = set().union(*cases.values()) if cases else set()
+    missing_ids = set().union(*cases.values()) if cases else set()
+    # The report inspected these existing relations. Look them up as positive
+    # controls so an all-zero result cannot hide an invalid PBF or OPL parser.
+    control_ids = {
+        f"r{relation_id}" for _, relation_id in cases
+        if isinstance(relation_id, int) and relation_id > 0
+    }
+    requested = missing_ids | control_ids
     locations = defaultdict(list)
     if requested:
         with tempfile.TemporaryDirectory() as directory:
@@ -89,6 +96,12 @@ def audit(report, pbfs, osmium):
             for pbf in pbfs:
                 for osm_id in find_in_pbf(osmium, pbf, ids_file, requested):
                     locations[osm_id].append(pbf.name)
+    controls_found = {osm_id for osm_id in control_ids if locations[osm_id]}
+    if control_ids and not controls_found:
+        raise RuntimeError(
+            "No known relation IDs from the build report were found in the PBFs; "
+            "check the PBF files and osmium output before trusting zero matches"
+        )
 
     names = {river["wikidata_id"]: river.get("name") for river in report.get("rivers", [])}
     entries = []
@@ -102,14 +115,15 @@ def audit(report, pbfs, osmium):
             "present_in_source": {osm_id: sorted(locations[osm_id]) for osm_id in present},
             "absent_from_sources": absent,
         })
-    present_ids = {osm_id for osm_id in requested if locations[osm_id]}
+    present_ids = {osm_id for osm_id in missing_ids if locations[osm_id]}
     return {
         "sources": [pbf.name for pbf in pbfs],
         "summary": {
             "affected_rivers": len({entry["wikidata_id"] for entry in entries}),
-            "missing_members": len(requested),
+            "missing_members": len(missing_ids),
             "present_in_source": len(present_ids),
-            "absent_from_sources": len(requested - present_ids),
+            "absent_from_sources": len(missing_ids - present_ids),
+            "control_relations_found": len(controls_found),
             "rivers_with_present_members": len({
                 entry["wikidata_id"] for entry in entries if entry["present_in_source"]
             }),
