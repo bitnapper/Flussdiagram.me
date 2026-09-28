@@ -876,7 +876,7 @@
     if (osmWaterbodyIds.length) {
       addMetadataRow(
         elements.riverIdentifiers,
-        "LAWA-Gewässerkennzahl (OSM)",
+        "LAWA-Gewässerkennzahl",
         waterbodyIdentifierCell(osmWaterbodyIds)
       );
     }
@@ -1606,7 +1606,7 @@
     }
     addMetadataRow(
       elements.riverIdentifiers,
-      "LAWA-Gewässerkennzahl (Wikidata)",
+      "LAWA-Gewässerkennzahl",
       waterbodyIdentifierCell(identifiers)
     );
   }
