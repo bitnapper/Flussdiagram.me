@@ -439,6 +439,7 @@ def attach_side_features(dataset, result, branches, main_nodes, main_events,
                 relation_id=relation.osm_id if relation else None,
                 wikidata_id=(relation.tags.get("wikidata") if relation else None)
                 or way.tags.get("wikidata"),
+                river_id=(relation.tags.get("wikidata") or way.tags.get("wikidata") or f"R{relation.osm_id}") if relation else way.tags.get("wikidata"),
                 waterway_type=way.tags.get("waterway"),
                 path_node_ids=list(way.node_ids),
                 name_source="way" if way.tags.get("name") else (
@@ -728,6 +729,7 @@ def build_river_model(dataset, result, wikidata_id, stage_timings=None):
                     relation.tags.get("wikidata") if relation else None
                 )
                 or way.tags.get("wikidata"),
+                river_id=(relation.tags.get("wikidata") or way.tags.get("wikidata") or f"R{relation.osm_id}") if relation else way.tags.get("wikidata"),
                 path_node_ids=list(way.node_ids),
                 connections=connections,
                 name_source=name_source,
