@@ -877,7 +877,7 @@
       addMetadataRow(
         elements.riverIdentifiers,
         "LAWA-Gewässerkennzahl (OSM)",
-        osmComparisonCell(osmWaterbodyIds)
+        waterbodyIdentifierCell(osmWaterbodyIds)
       );
     }
     addMetadataRow(elements.riverMetadata, "Länge des Hauptlaufs", `${river.main_length_km.toFixed(2)} km`);
@@ -1102,6 +1102,13 @@
       list.append(item);
     });
     return list;
+  }
+
+  function waterbodyIdentifierCell(identifiers) {
+    const values = [...new Set(identifiers.map((entry) =>
+      typeof entry === "string" ? entry : entry.value
+    ))];
+    return metadataValueList(values, (value) => document.createTextNode(value));
   }
 
   function wikidataComparisonCell(entries) {
@@ -1562,11 +1569,9 @@
       body,
       "LAWA-Gewässerkennzahl",
       osmWaterbodyIds.length
-        ? osmComparisonCell(osmWaterbodyIds)
+        ? waterbodyIdentifierCell(osmWaterbodyIds)
         : document.createTextNode("—"),
-      metadataValueList(wikidataWaterbodyIds, (identifier) =>
-        document.createTextNode(`P3866=${identifier}`)
-      ),
+      waterbodyIdentifierCell(wikidataWaterbodyIds),
       factStatus(waterbodyIdStatus, waterbodyIdLabels[waterbodyIdStatus])
     );
 
@@ -1602,9 +1607,7 @@
     addMetadataRow(
       elements.riverIdentifiers,
       "LAWA-Gewässerkennzahl (Wikidata)",
-      metadataValueList(identifiers, (identifier) =>
-        document.createTextNode(identifier)
-      )
+      waterbodyIdentifierCell(identifiers)
     );
   }
 
