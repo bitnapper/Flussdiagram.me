@@ -244,7 +244,7 @@ def build_seo_files(destination, versions, site_url=DEFAULT_SITE_URL):
         rivers,
         key=lambda item: (
             str(item.get("name", "")).casefold(),
-            item.get("wikidata_id", ""),
+            item.get("river_id") or item.get("wikidata_id") or "",
         ),
     )
     links = []
