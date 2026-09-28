@@ -13,6 +13,7 @@ OSMIUM_FILTER_EXPRESSIONS = (
     "wr/wikidata",
     "r/type=waterway",
     "r/waterway",
+    "r/barrier=weir,dam",
 )
 
 # The regional renderer additionally needs the nearby network, water areas and
@@ -22,6 +23,7 @@ REGIONAL_FILTER_EXPRESSIONS = (
     "w/waterway",
     "r/type=waterway",
     "r/waterway",
+    "r/barrier=weir,dam",
     "wr/natural=water",
     "wr/water",
     "w/natural=coastline",
