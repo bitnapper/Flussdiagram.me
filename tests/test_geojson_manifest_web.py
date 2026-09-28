@@ -774,6 +774,33 @@ def test_named_way_without_relation_renders_in_regional_site(tmp_path):
     assert "https://www.openstreetmap.org/way/200" in page
 
 
+@pytest.mark.parametrize("jobs", [1, 2])
+def test_way_only_branch_links_to_full_component_in_regional_site(tmp_path, jobs):
+    from riverfahrplan.osm import OsmNode, OsmWay
+    from riverfahrplan.regional import build_regional_site
+    import xml.etree.ElementTree as ET
+
+    dataset = load_dataset_file(FIXTURE)
+    dataset.nodes[6] = OsmNode(6, 9.98, 50.015)
+    dataset.ways[201] = OsmWay(201, [6, 4], {
+        "name": "Testbach", "waterway": "stream",
+    })
+    output = tmp_path / "dist"
+    report = build_regional_site(
+        dataset, output, WEB_DIR, wikidata_ids=["QTEST", "W200"], jobs=jobs,
+    )
+    assert report["summary"]["rendered_rivers"] == 2
+    root = ET.parse(output / "rivers" / "QTEST" / "QTEST.svg").getroot()
+    branch = root.find(".//*[@id='branch-way-200']")
+    assert branch.get("data-river-id") == "W200"
+    assert branch.find(".//*[@data-svg-href='W200.svg']") is not None
+    assert branch.find(".//*[@href='W200.svg']") is not None
+    embedded = ET.parse(output / "rivers" / "QTEST" / "QTEST-embedded.svg").getroot()
+    link = embedded.find(".//*[@data-svg-href='W200.svg']")
+    assert link.get("data-river-id") == "W200"
+    assert link.get("role") == "link"
+
+
 def test_catalogue_marks_missing_nested_relation_as_incomplete():
     dataset = load_dataset_file(FIXTURE)
     dataset.relations[900].members.append(

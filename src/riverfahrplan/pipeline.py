@@ -234,6 +234,7 @@ def process(
     waterway_link_mode="direct",
     geojson_path=None,
     phase_timings=None,
+    way_river_ids=None,
 ):
     progress = progress or _noop
     phase_started = time.perf_counter()
@@ -249,7 +250,10 @@ def process(
     phase_started = time.perf_counter()
     progress("Hydrologie: bestimme Hauptlauf, Mündung, Distanzen und Ereignisse …")
     model_stages = {} if phase_timings is not None else None
-    model = build_river_model(dataset, result, wikidata_id, stage_timings=model_stages)
+    model = build_river_model(
+        dataset, result, wikidata_id, stage_timings=model_stages,
+        way_river_ids=way_river_ids,
+    )
     if phase_timings is not None:
         phase_timings["model_stages_seconds"] = model_stages
     metadata_started = time.perf_counter()

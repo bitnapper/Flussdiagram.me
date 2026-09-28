@@ -1925,7 +1925,7 @@ def render_svg(
             )
             + (
                 f' data-river-id="{escape(branch.river_id, quote=True)}"'
-                if branch.river_id and branch.river_id.startswith("R") else
+                if branch.river_id and branch.river_id.startswith(("R", "W")) else
                 f' data-wikidata-id="{escape(branch.wikidata_id, quote=True)}"'
                 if branch.wikidata_id else ""
             )
