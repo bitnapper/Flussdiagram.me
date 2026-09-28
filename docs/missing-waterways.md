@@ -21,6 +21,8 @@ Die JSON-Antwort enthält `status` und eine kurze Erklärung:
 
 Die Referenzfälle #169 (Stimmecke, Eckergraben und Ableitung zur Odertalsperre) sowie #170 (Hornungstalbach, Way 335590941) wurden bereits in eigenen Änderungen behandelt. Für einen weiterhin fehlenden Fall bitte die OSM-ID, den Stand des verwendeten PBF und die JSON-Antwort an Issue #164 hängen. Bei einem nur teilweise fehlenden Gewässer zusätzlich dessen Hauptgewässer nennen; dieser Befehl prüft den Buildstatus und ersetzt keine Segmentprüfung in `river.json` oder SVG.
 
+Wasserweg-Relationen ohne Wikidata-ID erhalten im Regional-Build eine eigene interne Kennung `R<OSM-Relations-ID>` (beispielsweise `R15704005` für den Eckergraben). Sie bekommen ein eigenes Diagramm und sind über `#osm=relation/15704005` auswählbar; die Metadaten zeigen dabei keine erfundene Wikidata-ID. Bei gezielten Regional-Builds lässt sich `--wikidata-id R15704005` verwenden. Bereits erzeugte Builds müssen neu erstellt werden, damit der neue Katalogeintrag und das Diagramm vorhanden sind. Eigenständige Ways ohne Relation und ohne Wikidata-ID benötigen eine gesonderte Gruppierung zusammenhängender Segmente.
+
 ## Nicht geladene Relationsmitglieder (#164)
 
 Im vollständigen Build-Report vom 28. September wurden alle 104 Gewässer mit `missing_main_relation_members` trotzdem gerendert. Diese Hinweise belegen unvollständige Geometrien, aber keinen Renderfehler. Ohne die ursprünglichen PBFs ist nicht erkennbar, ob die Mitglieder schon in der Quelle fehlten oder erst beim Laden verloren gingen.
