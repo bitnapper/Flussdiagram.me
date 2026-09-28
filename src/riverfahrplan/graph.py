@@ -1,6 +1,7 @@
 from dataclasses import dataclass
 import networkx as nx
 from pyproj import Geod
+from .structure_relations import is_waterway_relation
 GEOD=Geod(ellps="WGS84")
 FLOWING_WATERWAYS=frozenset({"river","stream","canal","drain","ditch","tidal_channel","fairway","fish_pass","wadi","flowline"})
 MAIN_CONNECTOR_WATERWAYS=frozenset({"pressurised"})
@@ -13,7 +14,7 @@ def determine_main_way_ids(dataset,wikidata_id):
  direct_ids={w.osm_id for w in dataset.ways.values() if w.tags.get("wikidata")==wikidata_id}
  included_relation_ids=set(); excluded_relation_ids=set()
  for rel in dataset.relations.values():
-  if rel.tags.get("wikidata")!=wikidata_id or (rel.tags.get("type")!="waterway" and "waterway" not in rel.tags): continue
+  if rel.tags.get("wikidata")!=wikidata_id or not is_waterway_relation(rel): continue
   for m in rel.members:
    if m.get("type")!="way": continue
    way_id=int(m["ref"]); role=m.get("role","") or ""
