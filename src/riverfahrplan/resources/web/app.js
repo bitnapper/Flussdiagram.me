@@ -612,7 +612,10 @@
       name.textContent = featureName(feature);
       const qid = document.createElement("span");
       qid.className = "river-id";
-      qid.textContent = feature.properties.wikidata_id || `OSM-Relation ${feature.properties.osm_relation_ids[0]}`;
+      qid.textContent = feature.properties.wikidata_id ||
+        (feature.properties.river_id?.startsWith("W")
+          ? `OSM-Way ${feature.properties.river_id.slice(1)}`
+          : `OSM-Relation ${feature.properties.osm_relation_ids[0]}`);
       identity.append(name, qid);
 
       const badge = document.createElement("span");
@@ -864,6 +867,15 @@
         "OSM-Relation",
         osmRelationLinks(entry.osm_relation_ids)
       );
+    }
+    if (entry.river_id?.startsWith("W") && entry.osm_way_ids?.length) {
+      const wayId = Number(entry.river_id.slice(1));
+      const link = document.createElement("a");
+      link.href = `https://www.openstreetmap.org/way/${wayId}`;
+      link.target = "_blank";
+      link.rel = "noreferrer";
+      link.textContent = String(wayId);
+      addMetadataRow(elements.riverIdentifiers, "OSM-Way", link);
     }
     const osmWaterbodyIds = osmWaterbodyIdentifiers(river);
     if (osmWaterbodyIds.length) {
@@ -1948,8 +1960,9 @@
 
   function setRiverHash(qid) {
     const url = new URL(window.location.href);
-    url.hash = qid.startsWith("R")
-      ? riverIds.osmHash(qid.slice(1), window.location.hash)
+    url.hash = qid.startsWith("R") || qid.startsWith("W")
+      ? riverIds.osmHash(qid.slice(1), window.location.hash,
+          qid.startsWith("R") ? "relation" : "way")
       : riverIds.wikidataHash(qid, window.location.hash);
     history.pushState({ qid }, "", url);
   }
