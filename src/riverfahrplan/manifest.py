@@ -129,7 +129,7 @@ def manifest_entry(case_dir, base_dir):
         raise ValueError(f"River-JSON fehlt: {model_path}")
 
     model = _read_json(model_path)
-    wikidata_id = model.get("wikidata_id")
+    wikidata_id = model.get("river_id") or model.get("wikidata_id")
     name = model.get("name")
     if not wikidata_id or not name:
         raise ValueError(f"River-JSON ohne wikidata_id oder name: {model_path}")
@@ -148,14 +148,14 @@ def manifest_entry(case_dir, base_dir):
 
     geojson = _read_json(paths["geojson"])
     properties, bbox = _validate_river_geojson(geojson, paths["geojson"])
-    if properties.get("wikidata_id") != wikidata_id:
+    if (properties.get("river_id") or properties.get("wikidata_id")) != wikidata_id:
         raise ValueError(
             f"QID stimmt zwischen River-JSON und GeoJSON nicht überein: "
             f"{wikidata_id} != {properties.get('wikidata_id')}"
         )
 
-    return {
-        "wikidata_id": wikidata_id,
+    entry = {
+        "wikidata_id": model.get("wikidata_id"),
         "name": name,
         "length_km": model.get("main_length_km"),
         "source_kind": model.get("source_kind"),
@@ -171,12 +171,15 @@ def manifest_entry(case_dir, base_dir):
             key: _relative_path(path, base_dir) for key, path in paths.items()
         },
     }
+    if model.get("river_id"):
+        entry["river_id"] = wikidata_id
+    return entry
 
 
 def build_manifest(case_dirs, base_dir):
     entries = [manifest_entry(case_dir, base_dir) for case_dir in case_dirs]
-    entries.sort(key=lambda entry: entry["wikidata_id"])
-    wikidata_ids = [entry["wikidata_id"] for entry in entries]
+    entries.sort(key=lambda entry: entry.get("river_id") or entry["wikidata_id"])
+    wikidata_ids = [entry.get("river_id") or entry["wikidata_id"] for entry in entries]
     duplicates = sorted(
         wikidata_id
         for wikidata_id in set(wikidata_ids)
