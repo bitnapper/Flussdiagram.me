@@ -3,7 +3,7 @@ from dataclasses import dataclass
 
 import networkx as nx
 
-from .graph import is_flowing_waterway
+from .graph import is_flowing_waterway, untyped_waterway_member
 from .structure_relations import is_waterway_relation
 from .river_identity import relation_river_id
 
@@ -246,7 +246,11 @@ def collect_structural_qa_findings(dataset, wikidata_ids=None):
             way = dataset.ways.get(way_id)
             if way is None:
                 continue
-            if not is_flowing_waterway(way.tags, is_main=True):
+            inherited_type = (
+                untyped_waterway_member(way.tags)
+                and is_flowing_waterway(relation.tags, is_main=True)
+            )
+            if not is_flowing_waterway(way.tags, is_main=True) and not inherited_type:
                 waterway_type = way.tags.get("waterway")
                 findings.append(
                     QaFinding(
