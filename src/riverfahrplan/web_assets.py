@@ -28,8 +28,6 @@ DEFAULT_SITE_URL = "https://flussdiagram.me/"
 FONT_ASSETS = (
     "fonts/B612-Regular.ttf",
     "fonts/B612-Bold.ttf",
-    "fonts/LibertinusSerif-Regular.ttf",
-    "fonts/LibertinusSerif-Bold.ttf",
 )
 
 
@@ -131,10 +129,10 @@ def _site_url(value):
 
 
 def _river_page_path(entry, destination):
-    qid = entry.get("wikidata_id")
-    if not isinstance(qid, str) or not re.fullmatch(r"Q[0-9A-Za-z_-]+", qid):
-        raise ValueError(f"Invalid Wikidata ID in manifest: {qid!r}")
-    return Path(destination) / "rivers" / f"{qid}.html"
+    river_id = entry.get("river_id") or entry.get("wikidata_id")
+    if not isinstance(river_id, str) or not re.fullmatch(r"(?:Q[0-9A-Za-z_-]+|R[1-9][0-9]*)", river_id):
+        raise ValueError(f"Invalid river ID in manifest: {river_id!r}")
+    return Path(destination) / "rivers" / f"{river_id}.html"
 
 
 def _description(entry):
@@ -150,12 +148,12 @@ def _json_ld(data):
 
 
 def _river_page(entry, *, site_url, stylesheet, favicon):
-    qid = entry["wikidata_id"]
+    qid = entry.get("river_id") or entry["wikidata_id"]
     name = str(entry["name"])
     description = _description(entry)
     canonical = urljoin(site_url, f"rivers/{quote(qid)}.html")
-    app_url = urljoin(site_url, f"#wikidata={quote(qid)}")
-    wikidata_url = f"https://www.wikidata.org/wiki/{quote(qid)}"
+    app_url = urljoin(site_url, f"#wikidata={quote(qid)}" if entry.get("wikidata_id") else f"#osm=relation/{qid[1:]}")
+    wikidata_url = f"https://www.wikidata.org/wiki/{quote(qid)}" if entry.get("wikidata_id") else None
     structured = {
         "@context": "https://schema.org",
         "@type": "WebPage",
@@ -204,7 +202,7 @@ def _river_page(entry, *, site_url, stylesheet, favicon):
     <h1>{escape(name)}</h1>
     <p>{escape(description)}</p>
     <dl class="metadata-list">
-      <dt>Wikidata</dt><dd><a href="{wikidata_url}">{escape(qid)}</a></dd>{length_html}
+      {f'<dt>Wikidata</dt><dd><a href="{wikidata_url}">{escape(qid)}</a></dd>' if wikidata_url else f'<dt>OSM-Relation</dt><dd><a href="https://www.openstreetmap.org/relation/{qid[1:]}">{escape(qid[1:])}</a></dd>'}{length_html}
     </dl>
     <p><a href="{escape(app_url, quote=True)}">{escape(name)} in der interaktiven Karte öffnen</a></p>
     <p><a href="../rivers.html">Alle Gewässer</a></p>
@@ -267,15 +265,17 @@ def build_seo_files(destination, versions, site_url=DEFAULT_SITE_URL):
             ),
             encoding="utf-8",
         )
-        qid = entry["wikidata_id"]
+        qid = entry.get("river_id") or entry["wikidata_id"]
+        display_id = qid if entry.get("wikidata_id") else f"OSM r/{qid[1:]}"
         links.append(
             f'      <li><a href="rivers/{quote(qid)}.html">'
-            f'{escape(str(entry["name"]))}</a> <small>({escape(qid)})</small></li>'
+            f'{escape(str(entry["name"]))}</a> <small>({escape(display_id)})</small></li>'
         )
         sitemap_urls.append(urljoin(site_url, f"rivers/{quote(qid)}.html"))
 
-    for old_page in river_dir.glob("Q*.html"):
-        if old_page.name not in generated_names and old_page.is_file():
+    for old_page in river_dir.glob("*.html"):
+        if (re.fullmatch(r"(?:Q[0-9A-Za-z_-]+|R[1-9][0-9]*)\.html", old_page.name)
+                and old_page.name not in generated_names and old_page.is_file()):
             old_page.unlink()
 
     index_url = urljoin(site_url, "rivers.html")

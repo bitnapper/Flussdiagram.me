@@ -48,9 +48,9 @@ def diagnose(report, catalogue, manifest, *, output_dir=None, wikidata_id=None, 
                     "detail": "OSM-Objekt erscheint in einem Gewässerdiagramm; Darstellung dort prüfen."}
         return {"status": "not_in_catalogue", "query": {key: value},
                 "detail": "OSM-Objekt fehlt im veröffentlichten Katalog; PBF-Abdeckung, Wikidata-Tag und Regionsfilter prüfen."}
-    qid = wikidata_id or features[0]["properties"]["wikidata_id"]
+    qid = wikidata_id or features[0]["properties"].get("river_id") or features[0]["properties"]["wikidata_id"]
     result = next((item for item in report.get("rivers", []) if item.get("wikidata_id") == qid), None)
-    feature = next((item for item in features if item["properties"].get("wikidata_id") == qid), None)
+    feature = next((item for item in features if (item["properties"].get("river_id") or item["properties"].get("wikidata_id")) == qid), None)
     response = {"wikidata_id": qid, "query": {key: value}}
     if result and result.get("status") == "error":
         return {**response, "status": "render_failed", "error_type": result.get("error_type"),
@@ -62,7 +62,7 @@ def diagnose(report, catalogue, manifest, *, output_dir=None, wikidata_id=None, 
     if result is None:
         return {**response, "status": "not_selected",
                 "detail": "Im Katalog vorhanden, aber in diesem Lauf nicht zum Rendern ausgewählt."}
-    entry = next((item for item in manifest.get("rivers", []) if item.get("wikidata_id") == qid), None)
+    entry = next((item for item in manifest.get("rivers", []) if (item.get("river_id") or item.get("wikidata_id")) == qid), None)
     if entry is None:
         return {**response, "status": "missing_manifest_entry",
                 "detail": "Renderlauf erfolgreich, aber Gewässer fehlt im Manifest."}

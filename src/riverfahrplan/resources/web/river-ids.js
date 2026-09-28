@@ -31,12 +31,12 @@
     }
 
     if (matches.length === 1) {
-      return { status: "found", qid: matches[0].wikidata_id };
+      return { status: "found", qid: matches[0].river_id || matches[0].wikidata_id };
     }
     return {
       status: matches.length > 1 ? "ambiguous" : "missing",
       reference,
-      qids: matches.map((entry) => entry.wikidata_id)
+      qids: matches.map((entry) => entry.river_id || entry.wikidata_id)
     };
   }
 
@@ -67,12 +67,20 @@
     return result.toString();
   }
 
+  function osmHash(relationId, currentHash = "") {
+    const result = new URLSearchParams({ osm: `relation/${relationId}` });
+    const remaining = new URLSearchParams(hashWithoutRiver(currentHash));
+    remaining.forEach((value, key) => result.append(key, value));
+    return result.toString();
+  }
+
   const api = {
     parseHash,
     resolveHash,
     optionEnabled,
     hashWithoutRiver,
-    wikidataHash
+    wikidataHash,
+    osmHash
   };
   root.RIVERFAHRPLAN_RIVER_IDS = api;
   if (typeof module !== "undefined" && module.exports) {

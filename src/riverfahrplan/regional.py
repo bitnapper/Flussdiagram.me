@@ -279,7 +279,9 @@ class RegionalDatasetIndex:
             for node_id in way.node_ids:
                 self.node_to_way_ids.setdefault(node_id, set()).add(way.osm_id)
         for relation in dataset.relations.values():
-            wikidata_id = relation.tags.get("wikidata")
+            wikidata_id = relation.tags.get("wikidata") or (
+                f"R{relation.osm_id}" if _is_waterway_relation(relation) else None
+            )
             if wikidata_id:
                 self.relation_ids_by_qid.setdefault(wikidata_id, set()).add(
                     relation.osm_id
@@ -632,7 +634,7 @@ def build_regional_site(
     stage_times["catalogue_seconds"] = round(time.perf_counter() - build_started, 3)
     stage_started = time.perf_counter()
     names = {
-        feature["properties"]["wikidata_id"]: feature["properties"].get("name")
+        (feature["properties"].get("river_id") or feature["properties"]["wikidata_id"]): feature["properties"].get("name")
         for feature in initial_catalogue["features"]
     }
     available_ids = sorted(names)
@@ -677,7 +679,8 @@ def build_regional_site(
     river_times = []
 
     def prepare(wikidata_id):
-        if not SAFE_WIKIDATA_ID.fullmatch(wikidata_id):
+        if not (SAFE_WIKIDATA_ID.fullmatch(wikidata_id) or
+                re.fullmatch(r"R[1-9][0-9]*", wikidata_id)):
             raise ValueError("Ungültige Wikidata-ID; kein sicheres Ausgabeverzeichnis")
         return index.subset_for(wikidata_id)
 
@@ -919,7 +922,7 @@ def make_parser():
         "--wikidata-id",
         action="append",
         dest="wikidata_ids",
-        help="nur diese QID rendern; kann mehrfach angegeben werden",
+        help="nur diese QID oder OSM-Relationskennung R123 rendern; kann mehrfach angegeben werden",
     )
     parser.add_argument(
         "--region-bbox",

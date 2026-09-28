@@ -32,7 +32,9 @@ def collect_osm_metadata(dataset, model, main_way_ids):
     for way_id in main_way_ids:
         add("way", way_id, "main")
     for relation in dataset.relations.values():
-        if relation.tags.get("wikidata") == model.wikidata_id:
+        if relation.tags.get("wikidata") == model.wikidata_id or (
+            f"R{relation.osm_id}" == model.wikidata_id
+        ):
             add("relation", relation.osm_id, "main")
     add("node", model.mouth_node_id, "main")
     add("node", model.source_node_id, "main")

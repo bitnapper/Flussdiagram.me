@@ -582,7 +582,7 @@ def build_river_model(dataset, result, wikidata_id, stage_timings=None):
 
     name = wikidata_id
     for relation in dataset.relations.values():
-        if relation.tags.get("wikidata") == wikidata_id:
+        if relation.tags.get("wikidata") == wikidata_id or f"R{relation.osm_id}" == wikidata_id:
             name = relation.tags.get("name", name)
             break
     if name == wikidata_id:

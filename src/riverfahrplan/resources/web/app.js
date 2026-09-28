@@ -1,11 +1,6 @@
 (function () {
   "use strict";
 
-  document.documentElement.classList.toggle(
-    "font-preview-libertinus",
-    new URLSearchParams(window.location.search).get("heading-font") === "libertinus"
-  );
-
   // Keep older /index.html links working without exposing the filename in the URL.
   if (window.location.protocol !== "file:" && window.location.pathname.endsWith("/index.html")) {
     const url = new URL(window.location.href);
@@ -245,7 +240,7 @@
   }
 
   function loadRiverGeometry(entry) {
-    const qid = entry.wikidata_id;
+    const qid = entry.river_id || entry.wikidata_id;
     if (!state.riverGeometryByQid.has(qid)) {
       const request = fetchJson(
         resolveFromManifest(entry.artifacts.geojson)
@@ -260,7 +255,7 @@
 
   function prefetchVisibleRiverGeometry(features) {
     for (const feature of features) {
-      const entry = state.manifestByQid.get(feature.properties.wikidata_id);
+      const entry = state.manifestByQid.get(feature.properties.river_id || feature.properties.wikidata_id);
       if (entry) {
         loadRiverGeometry(entry).catch(() => {});
       }
@@ -268,7 +263,7 @@
   }
 
   function featureName(feature) {
-    return feature.properties.name || feature.properties.wikidata_id;
+    return feature.properties.name || feature.properties.river_id || feature.properties.wikidata_id;
   }
 
   function overviewStyle(feature) {
@@ -286,7 +281,6 @@
       return null;
     }
     const objectElement = target.closest(diagramObjectSelector) ||
-      target.closest("#main-stem-layer") ||
       target.querySelector(diagramObjectSelector);
     return objectElement && elements.diagram.contains(objectElement)
       ? objectElement
@@ -297,11 +291,9 @@
     if (!objectElement) {
       return [];
     }
-    const wayIds = (objectElement.dataset.osmWayIds || "").split(",");
     return [
       ["node", objectElement.dataset.osmNodeId],
       ["way", objectElement.dataset.osmWayId],
-      ...wayIds.map((id) => ["way", id.trim()]),
       ["relation", objectElement.dataset.osmRelationId]
     ]
       .filter((entry) => entry[1])
@@ -536,21 +528,8 @@
     if (!objectElement || state.mode !== "river") {
       return;
     }
-    const wikidataId = objectElement.dataset.wikidataId ||
-      (objectElement.id === "main-stem-layer"
-        ? state.selectedRiver?.wikidata_id
-        : null);
-    const catalogueFeature = wikidataId && state.catalogue?.features?.find(
-      (feature) => feature.properties?.wikidata_id === wikidataId && feature.geometry
-    );
-    const features = catalogueFeature ? [catalogueFeature] : [];
-    if (!features.length && objectElement.id === "main-stem-layer") {
-      const mainStem = state.selectedGeometry?.features?.find(
-        (feature) => feature.properties?.feature_type === "main_stem"
-      );
-      if (mainStem) features.push(mainStem);
-    }
-    for (const key of features.length ? [] : osmIdentityKeys(objectElement)) {
+    const features = [];
+    for (const key of osmIdentityKeys(objectElement)) {
       for (const feature of state.diagramFeatureIndex.get(key) || []) {
         if (!features.includes(feature)) {
           features.push(feature);
@@ -624,7 +603,7 @@
       control.className = available ? "river-button" : "river-unavailable";
       if (available) {
         control.type = "button";
-        control.addEventListener("click", () => selectRiver(feature.properties.wikidata_id, true));
+        control.addEventListener("click", () => selectRiver(feature.properties.river_id || feature.properties.wikidata_id, true));
       }
 
       const identity = document.createElement("span");
@@ -633,7 +612,7 @@
       name.textContent = featureName(feature);
       const qid = document.createElement("span");
       qid.className = "river-id";
-      qid.textContent = feature.properties.wikidata_id;
+      qid.textContent = feature.properties.wikidata_id || `OSM-Relation ${feature.properties.osm_relation_ids[0]}`;
       identity.append(name, qid);
 
       const badge = document.createElement("span");
@@ -654,7 +633,7 @@
         onEachFeature(feature, layer) {
           layer.bindTooltip(featureName(feature), { className: "river-tooltip" });
           if (feature.properties.diagram_available) {
-            layer.on("click", () => selectRiver(feature.properties.wikidata_id, true));
+            layer.on("click", () => selectRiver(feature.properties.river_id || feature.properties.wikidata_id, true));
           }
         }
       }
@@ -671,7 +650,7 @@
       const button = document.createElement("button");
       button.type = "button";
       button.textContent = name;
-      button.addEventListener("click", () => selectRiver(entry.wikidata_id, true));
+      button.addEventListener("click", () => selectRiver(entry.river_id || entry.wikidata_id, true));
       elements.exampleRiverLinks.append(button);
     }
     elements.exampleRivers.hidden = !elements.exampleRiverLinks.childElementCount;
@@ -876,11 +855,9 @@
     elements.riverIdentifiers.replaceChildren();
     elements.riverMetadata.replaceChildren();
     elements.riverNameSummary.replaceChildren();
-    addMetadataRow(
-      elements.riverIdentifiers,
-      "Wikidata-ID",
-      wikidataLink(river.wikidata_id)
-    );
+    if (river.wikidata_id) {
+      addMetadataRow(elements.riverIdentifiers, "Wikidata-ID", wikidataLink(river.wikidata_id));
+    }
     if (entry.osm_relation_ids && entry.osm_relation_ids.length) {
       addMetadataRow(
         elements.riverIdentifiers,
@@ -1065,26 +1042,6 @@
       return `${formatNumber(entry.cubicMetres / 1000000000, 3)} km³`;
     }
     return `${formatNumber(entry.cubicMetres, 3)} m³`;
-  }
-
-  function renderWikidataWatershed(facts) {
-    const previous = elements.riverMetadata.querySelector("[data-wikidata-watershed]");
-    if (previous) {
-      previous.nextElementSibling?.remove();
-      previous.remove();
-    }
-    const areas = facts?.watershedAreas || [];
-    if (!areas.length) {
-      return;
-    }
-    const term = document.createElement("dt");
-    term.dataset.wikidataWatershed = "";
-    term.textContent = "Einzugsgebietsfläche";
-    const value = document.createElement("dd");
-    value.append(metadataValueList(areas, (entry) =>
-      document.createTextNode(formatArea(entry))
-    ));
-    elements.riverMetadata.append(term, value);
   }
 
   function renderWikidataMeasurements(facts) {
@@ -1307,23 +1264,6 @@
         ? `${type}: ${river.source_waterbody.name}`
         : type;
     }
-    if (river.source) {
-      const source = river.source;
-      if (source.kind === "spring") {
-        return source.name ? `Quelle: ${source.name}` : "Quelle";
-      }
-      if (source.kind === "named_source") {
-        return source.name ? `Quellpunkt: ${source.name}` : "Quellpunkt";
-      }
-      if (source.kind === "source_area") {
-        const type = sourceKindLabel(source.subtype);
-        return source.name ? `${type}: ${source.name}` : type;
-      }
-      if (source.kind === "confluence") {
-        return "Zusammenfluss mehrerer Quellflüsse";
-      }
-      return source.name ? `Quellpunkt: ${source.name}` : "Quellpunkt";
-    }
     const record = sourceNodeRecord(river);
     const tags = record?.tags || {};
     const type = sourceKindLabel(sourceObjectKind(null, tags), tags);
@@ -1342,12 +1282,6 @@
         label: branch.name ? `Quellfluss: ${branch.name}` : "Quellfluss",
         qid: branch.wikidata_id || null
       }));
-    }
-    if (river.source) {
-      return [{
-        label: sourceDescription(river),
-        qid: river.source.wikidata_id || null
-      }];
     }
     const record = sourceNodeRecord(river);
     const qid = record?.tags?.wikidata;
@@ -1578,6 +1512,7 @@
       missing: "fehlt in Wikidata",
       unverified: "nicht vergleichbar"
     };
+
     const osmWaterbodyIds = osmWaterbodyIdentifiers(river);
     const wikidataWaterbodyIds = facts?.waterbodyIds || [];
     const waterbodyIdStatus = metadataApi.compareWaterbodyIds(
@@ -1752,7 +1687,6 @@
       renderNameComparison(osmEntries, data.names)
     );
     renderWikidataIdentifiers(river, data.facts);
-    renderWikidataWatershed(data.facts);
     loadWikidataImage(river, data.facts, requestId);
     const measurements = renderWikidataMeasurements(data.facts);
     elements.wikidataMetadata.append(
@@ -1779,6 +1713,11 @@
 
   async function loadWikidataMetadata(river, requestId) {
     elements.riverImage.replaceChildren();
+    if (!river.wikidata_id) {
+      elements.wikidataMetadata.replaceChildren();
+      elements.debugNameComparison.textContent = "Keine Wikidata-ID vorhanden.";
+      return;
+    }
     elements.debugNameComparison.textContent = "Namensabgleich wird geladen …";
     const loading = document.createElement("p");
     loading.className = "metadata-note metadata-loading";
@@ -1997,7 +1936,9 @@
 
   function setRiverHash(qid) {
     const url = new URL(window.location.href);
-    url.hash = riverIds.wikidataHash(qid, window.location.hash);
+    url.hash = qid.startsWith("R")
+      ? riverIds.osmHash(qid.slice(1), window.location.hash)
+      : riverIds.wikidataHash(qid, window.location.hash);
     history.pushState({ qid }, "", url);
   }
 
@@ -2014,7 +1955,9 @@
   function selectFromHash() {
     if (!state.manifest) return;
     state.expertMode = riverIds.optionEnabled(
-      window.location.search, window.location.hash, "expert"
+      window.location.search,
+      window.location.hash,
+      "expert"
     );
     document.body.classList.toggle("expert-mode", state.expertMode);
     const selection = hashSelection();
@@ -2170,7 +2113,7 @@
       state.manifest = manifest;
       state.catalogue = catalogue;
       state.manifestByQid = new Map(
-        manifest.rivers.map((entry) => [entry.wikidata_id, entry])
+        manifest.rivers.map((entry) => [entry.river_id || entry.wikidata_id, entry])
       );
       renderExampleRivers();
       elements.overviewLoading.hidden = true;

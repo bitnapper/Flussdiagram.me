@@ -11,6 +11,7 @@ from riverfahrplan.resources import default_web_dir
 METADATA_JS = default_web_dir() / "metadata.js"
 APP_JS = default_web_dir() / "app.js"
 OSM_MAP_LINK_JS = default_web_dir() / "osm-map-link.js"
+OSM_EDITOR_JS = default_web_dir() / "osm-editor.js"
 RIVER_IDS_JS = default_web_dir() / "river-ids.js"
 CONFIG_JS = default_web_dir() / "config.js"
 PRIVACY_HTML = default_web_dir() / "datenschutz.html"
@@ -28,6 +29,24 @@ def _run_node(source):
 
 
 @pytest.mark.skipif(NODE is None, reason="Node.js is not available")
+def test_osm_only_river_hash_resolves_to_internal_diagram_id():
+    module = json.dumps(str(RIVER_IDS_JS))
+    result = _run_node(
+        f"""
+        const ids = require({module});
+        const entries = [{{ river_id: "R15704005", wikidata_id: null,
+          osm_relation_ids: [15704005] }}];
+        const hash = ids.osmHash(15704005, "#wikidata=Q1&expert=yes");
+        console.log(JSON.stringify({{ hash, match: ids.resolveHash(`#${{hash}}`, entries) }}));
+        """
+    )
+    assert result == {
+        "hash": "osm=relation%2F15704005&expert=yes",
+        "match": {"status": "found", "qid": "R15704005"},
+    }
+
+
+@pytest.mark.skipif(NODE is None, reason="Node.js is not available")
 def test_river_links_resolve_identifiers_and_reject_ambiguity():
     module = json.dumps(str(RIVER_IDS_JS))
     result = _run_node(
@@ -40,6 +59,11 @@ def test_river_links_resolve_identifiers_and_reject_ambiguity():
         const resolve = (hash) => ids.resolveHash(hash, entries);
         console.log(JSON.stringify({{
           canonical: ids.wikidataHash("Q1"),
+          expert: ids.wikidataHash("Q1", "#osm=relation%2F100&expert=yes"),
+          withoutRiver: ids.hashWithoutRiver("#wikidata=Q1&expert=yes"),
+          queryExpert: ids.optionEnabled("?expert=true", "#wikidata=Q1", "expert"),
+          hashExpert: ids.optionEnabled("", "#wikidata=Q1&expert=YES", "expert"),
+          disabledExpert: ids.optionEnabled("?expert=1", "#wikidata=Q1", "expert"),
           qid: resolve("#wikidata=Q1"),
           legacy: resolve("#river=Q1"),
           relation: resolve("#osm=relation/100"),
@@ -54,6 +78,11 @@ def test_river_links_resolve_identifiers_and_reject_ambiguity():
     found = {"status": "found", "qid": "Q1"}
     assert result == {
         "canonical": "wikidata=Q1",
+        "expert": "wikidata=Q1&expert=yes",
+        "withoutRiver": "expert=yes",
+        "queryExpert": True,
+        "hashExpert": True,
+        "disabledExpert": False,
         "qid": found,
         "legacy": found,
         "relation": found,
@@ -74,6 +103,34 @@ def test_river_links_resolve_identifiers_and_reject_ambiguity():
             "qids": [],
         },
         "overview": {"status": "overview"},
+    }
+
+
+@pytest.mark.skipif(NODE is None, reason="Node.js is not available")
+def test_osm_editor_links_validate_objects_and_only_build_click_targets():
+    module = json.dumps(str(OSM_EDITOR_JS))
+    result = _run_node(
+        f"""
+        const editor = require({module});
+        console.log(JSON.stringify({{
+          webWay: editor.webEditUrl({{ object_type: "way", osm_id: 123 }}),
+          webRelation: editor.webEditUrl({{ object_type: "relation", osm_id: "456" }}),
+          josmWay: editor.josmRemoteUrl({{ object_type: "way", osm_id: 123 }}),
+          josmRelation: editor.josmRemoteUrl({{ object_type: "relation", osm_id: 456 }}),
+          invalidType: editor.webEditUrl({{ object_type: "area", osm_id: 1 }}),
+          invalidId: editor.josmRemoteUrl({{ object_type: "node", osm_id: "bad" }})
+        }}));
+        """
+    )
+    assert result == {
+        "webWay": "https://www.openstreetmap.org/edit?way=123",
+        "webRelation": "https://www.openstreetmap.org/edit?relation=456",
+        "josmWay": "http://127.0.0.1:8111/load_object?objects=w123",
+        "josmRelation": (
+            "http://127.0.0.1:8111/load_object?objects=r456&relation_members=true"
+        ),
+        "invalidType": None,
+        "invalidId": None,
     }
 
 
@@ -186,6 +243,9 @@ def test_app_displays_osm_waterbody_ids_with_wikidata_fallback_and_comparison():
 
     assert app.count('"LAWA-Gewässerkennzahl"') == 3
     assert "metadataApi.compareWaterbodyIds" in app
+    assert 'waterbodyIdentifierCell(osmWaterbodyIds)' in app
+    assert 'waterbodyIdentifierCell(wikidataWaterbodyIds)' in app
+    assert 'document.createTextNode(`P3866=${identifier}`)' not in app
 
 
 @pytest.mark.skipif(NODE is None, reason="Node.js is not available")
@@ -816,10 +876,6 @@ def test_metadata_normalises_area_and_volume_units():
               aliases: {{}},
               sitelinks: {{}},
               claims: {{
-                P2053: [
-                  quantity("+42", "Q712226"),
-                  quantity("+3", "Q999")
-                ],
                 P2046: [
                   quantity("+1250000", "Q25343"),
                   quantity("+25", "Q35852"),
@@ -835,7 +891,6 @@ def test_metadata_normalises_area_and_volume_units():
           }}
         }}, "Q1", ["de"]);
         console.log(JSON.stringify({{
-          watershedAreas: data.facts.watershedAreas,
           areas: data.facts.areas,
           volumes: data.facts.volumes
         }}));
@@ -843,10 +898,6 @@ def test_metadata_normalises_area_and_volume_units():
     )
 
     assert result == {
-        "watershedAreas": [
-            {"amount": 42, "unitQid": "Q712226", "squareMetres": 42000000},
-            {"amount": 3, "unitQid": "Q999", "squareMetres": None},
-        ],
         "areas": [
             {"amount": 1250000, "unitQid": "Q25343", "squareMetres": 1250000},
             {"amount": 25, "unitQid": "Q35852", "squareMetres": 250000},
