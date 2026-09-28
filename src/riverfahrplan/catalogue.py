@@ -8,6 +8,7 @@ from .osm import OsmDataset
 from .pbf import load_pbf_dataset
 from .relation_members import relation_way_ids
 from .structure_relations import is_waterway_relation
+from .river_identity import relation_river_id, actual_wikidata_id
 
 
 CATALOGUE_SCHEMA_VERSION = 1
@@ -189,9 +190,9 @@ def build_catalogue(dataset, diagram_wikidata_ids=None, region_bbox=None):
     groups = {}
 
     for relation in sorted(dataset.relations.values(), key=lambda item: item.osm_id):
-        wikidata_id = relation.tags.get("wikidata")
-        if not wikidata_id or not _is_waterway_relation(relation):
+        if not _is_waterway_relation(relation):
             continue
+        wikidata_id = relation_river_id(relation)
         group = groups.setdefault(
             wikidata_id,
             {
@@ -244,7 +245,7 @@ def build_catalogue(dataset, diagram_wikidata_ids=None, region_bbox=None):
         missing_relation_ids = sorted(group["missing_relation_ids"])
         properties = {
             "feature_type": "waterway",
-            "wikidata_id": wikidata_id,
+            "wikidata_id": actual_wikidata_id(wikidata_id),
             "name": names[0] if names else None,
             "waterway_types": sorted(waterway_types),
             "osm_relation_ids": sorted(
@@ -255,6 +256,8 @@ def build_catalogue(dataset, diagram_wikidata_ids=None, region_bbox=None):
                 missing_way_ids or missing_node_ids or missing_relation_ids
             ),
         }
+        if actual_wikidata_id(wikidata_id) is None:
+            properties["river_id"] = wikidata_id
         if diagram_wikidata_ids is not None:
             properties["diagram_available"] = (
                 wikidata_id in diagram_wikidata_ids
@@ -294,7 +297,7 @@ def build_catalogue(dataset, diagram_wikidata_ids=None, region_bbox=None):
 def manifest_wikidata_ids(path):
     manifest = json.loads(Path(path).read_text(encoding="utf-8"))
     return {
-        entry["wikidata_id"]
+        entry.get("river_id") or entry["wikidata_id"]
         for entry in manifest.get("rivers", [])
         if entry.get("wikidata_id")
     }
