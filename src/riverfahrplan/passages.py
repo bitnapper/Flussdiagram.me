@@ -195,12 +195,18 @@ def _passage_from_polygon(dataset, path, distances, object_type, osm_id, tags,
     """Detect a water area crossed between river vertices without shared nodes."""
     if polygon is None or polygon.is_empty or not polygon.is_valid:
         return None
+    min_lon, min_lat, max_lon, max_lat = polygon.bounds
     segments = []
     for downstream_id, upstream_id in zip(path, path[1:]):
         if downstream_id not in dataset.nodes or upstream_id not in dataset.nodes:
             continue
         downstream = dataset.nodes[downstream_id]
         upstream = dataset.nodes[upstream_id]
+        if (max(downstream.lon, upstream.lon) < min_lon
+                or min(downstream.lon, upstream.lon) > max_lon
+                or max(downstream.lat, upstream.lat) < min_lat
+                or min(downstream.lat, upstream.lat) > max_lat):
+            continue
         line = LineString([(downstream.lon, downstream.lat),
                            (upstream.lon, upstream.lat)])
         if not line.length:
@@ -230,7 +236,10 @@ def _passage_from_polygon(dataset, path, distances, object_type, osm_id, tags,
         downstream_km=start[0], upstream_km=end[1],
         match_method="polygon_intersection",
         matched_node_ids=[node_id for node_id in path
-                          if node_id in dataset.nodes and polygon.covers(Point(
+                          if node_id in dataset.nodes
+                          and min_lon <= dataset.nodes[node_id].lon <= max_lon
+                          and min_lat <= dataset.nodes[node_id].lat <= max_lat
+                          and polygon.covers(Point(
                               dataset.nodes[node_id].lon, dataset.nodes[node_id].lat))],
     )
 
@@ -262,6 +271,21 @@ def _point_in_closed_way(dataset, node_id, way):
     return inside
 
 
+def _closed_way_bounds(dataset, way):
+    """Return a closed boundary's bounds, or None when containment is impossible."""
+    if (len(way.node_ids) < 4 or way.node_ids[0] != way.node_ids[-1]
+            or any(node_id not in dataset.nodes for node_id in way.node_ids)):
+        return None
+    nodes = [dataset.nodes[node_id] for node_id in way.node_ids]
+    return (min(node.lon for node in nodes), min(node.lat for node in nodes),
+            max(node.lon for node in nodes), max(node.lat for node in nodes))
+
+
+def _bounds_contain(bounds, node):
+    return (bounds[0] <= node.lon <= bounds[2]
+            and bounds[1] <= node.lat <= bounds[3])
+
+
 def _water_area_main_hits(dataset, path, main_index, outer_ways, inner_ways=()):
     boundary_hits = {
         node_id
@@ -269,16 +293,23 @@ def _water_area_main_hits(dataset, path, main_index, outer_ways, inner_ways=()):
         for node_id in way.node_ids
         if node_id in main_index
     }
+    outer_bounds = [(way, bounds) for way in outer_ways
+                    if (bounds := _closed_way_bounds(dataset, way)) is not None]
+    inner_bounds = [(way, bounds) for way in inner_ways
+                    if (bounds := _closed_way_bounds(dataset, way)) is not None]
     contained_hits = {
         node_id
         for node_id in path
+        if node_id in dataset.nodes
         if any(
-            _point_in_closed_way(dataset, node_id, way)
-            for way in outer_ways
+            _bounds_contain(bounds, dataset.nodes[node_id])
+            and _point_in_closed_way(dataset, node_id, way)
+            for way, bounds in outer_bounds
         )
         and not any(
-            _point_in_closed_way(dataset, node_id, way)
-            for way in inner_ways
+            _bounds_contain(bounds, dataset.nodes[node_id])
+            and _point_in_closed_way(dataset, node_id, way)
+            for way, bounds in inner_bounds
         )
     }
     hits = sorted(boundary_hits | contained_hits, key=main_index.get)
