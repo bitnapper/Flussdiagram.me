@@ -270,7 +270,8 @@ def river_geojson(model, dataset):
     relation_ids = sorted(
         relation.osm_id
         for relation in dataset.relations.values()
-        if relation.tags.get("wikidata") == model.wikidata_id
+        if (relation.tags.get("wikidata") == model.wikidata_id
+            or f"R{relation.osm_id}" == model.wikidata_id)
         and (
             relation.tags.get("type") == "waterway"
             or relation.tags.get("waterway") is not None
@@ -295,7 +296,8 @@ def river_geojson(model, dataset):
                 "properties": {
                     "feature_type": "main_stem",
                     "name": model.name,
-                    "wikidata_id": model.wikidata_id,
+                    "wikidata_id": model.wikidata_id if model.wikidata_id.startswith("Q") else None,
+                    **({"river_id": model.wikidata_id} if model.wikidata_id.startswith("R") else {}),
                     "osm_relation_ids": relation_ids,
                     "source_node_id": model.source_node_id,
                     "mouth_node_id": model.mouth_node_id,
