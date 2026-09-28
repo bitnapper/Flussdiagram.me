@@ -124,12 +124,18 @@ class RiverModel:
     source: RiverSource | None = None
 
     def as_dict(self):
-        return asdict(self)
+        data = asdict(self)
+        if self.wikidata_id.startswith("R"):
+            data["river_id"] = self.wikidata_id
+            data["wikidata_id"] = None
+        return data
 
     @classmethod
     def from_dict(cls, data):
         """Restore the neutral model written by :meth:`as_dict`."""
         values = dict(data)
+        values["wikidata_id"] = values.get("wikidata_id") or values.pop("river_id", None)
+        values.pop("river_id", None)
         values["events"] = [RiverEvent(**item) for item in values.get("events", [])]
         def restore_branch(item):
             record = dict(item)
