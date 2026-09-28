@@ -297,7 +297,7 @@ def river_geojson(model, dataset):
                     "feature_type": "main_stem",
                     "name": model.name,
                     "wikidata_id": model.wikidata_id if model.wikidata_id.startswith("Q") else None,
-                    **({"river_id": model.wikidata_id} if model.wikidata_id.startswith("R") else {}),
+                    **({"river_id": model.wikidata_id} if model.wikidata_id.startswith(("R", "W")) else {}),
                     "osm_relation_ids": relation_ids,
                     "source_node_id": model.source_node_id,
                     "mouth_node_id": model.mouth_node_id,
