@@ -1312,6 +1312,36 @@ def _render_source_waterbody(model, x, source_y, half_width, waterway_link_mode)
     ]
 
 
+def _render_source_donor(model, x, source_y, half_width, link_mode):
+    donor = model.source_donor
+    if donor is None:
+        return []
+    accessible_name = f"Quellfluss: {donor.name}" if donor.name else "Quellfluss"
+    out = [
+        f'<g id="source-donor-{donor.object_type}-{donor.osm_id}" '
+        f'class="source-donor receiver-{escape(donor.kind or "river", quote=True)}" '
+        f'data-osm-{donor.object_type}-id="{donor.osm_id}" '
+        f'{_accessibility_attributes(accessible_name, focusable=not donor.wikidata_id or link_mode == "none")}>',
+        _accessible_title(accessible_name),
+        f'<line id="source-donor-line" class="mouth-receiver-line source-donor-line" '
+        f'x1="{x - half_width}" y1="{source_y:.2f}" '
+        f'x2="{x + half_width}" y2="{source_y:.2f}"/>',
+        _interaction_hitbox(
+            "source-donor-hitbox",
+            f"M {x - half_width:.2f} {source_y:.2f} "
+            f"L {x + half_width:.2f} {source_y:.2f} "
+            f"M {x:.2f} {source_y:.2f} L {x:.2f} {source_y - 35:.2f}",
+            "receiver-hitbox",
+        ),
+        f'<text id="source-donor-label" class="mouth-receiver-label source-donor-label" '
+        f'x="{x}" y="{source_y - 39:.2f}" text-anchor="middle">'
+        f'{escape(donor.name or "Quellfluss")}</text>',
+        "</g>",
+    ]
+    return [_waterway_link("".join(out), donor.wikidata_id, link_mode,
+                           accessible_name)]
+
+
 def _render_source_formation(model, x, source_y, arm_span, link_mode):
     branches = model.source_branches
     if len(branches) < 2:
@@ -1407,7 +1437,7 @@ def _build_render_plan(
     """Resolve visibility, geometry and global label placement once."""
     width = layout.width
     top = (52 if embedded else layout.top) + (
-        80 if model.source_branches else 25 if model.source_waterbody else 0
+        80 if model.source_branches else 55 if model.source_donor else 25 if model.source_waterbody else 0
     )
     x = layout.main_x
     visible_branches = tuple(
@@ -1439,6 +1469,8 @@ def _build_render_plan(
         if model.mouth_receiver:
             legend_rows += 1
         if model.source_waterbody:
+            legend_rows += 1
+        if model.source_donor:
             legend_rows += 1
         bottom = max(150, 70 + legend_rows * 24)
     else:
@@ -1814,6 +1846,12 @@ def render_svg(
             y(model.main_length_km),
             layout.mouth_receiver_half_width,
             waterway_link_mode,
+        )
+    )
+    out.extend(
+        _render_source_donor(
+            model, x, y(model.main_length_km),
+            layout.mouth_receiver_half_width, waterway_link_mode,
         )
     )
     out.extend(
@@ -2254,6 +2292,17 @@ def render_svg(
             out.append(
                 f'<text class="legend-text" x="{legend_x + 70}" y="{yy + 4}">'
                 f'Quellgewässer ({escape(RECEIVER_TITLES.get(kind, kind))})</text>'
+            )
+        if model.source_donor:
+            row += 1
+            yy = legend_y + row * 24
+            out.append(
+                f'<line class="mouth-receiver-line source-donor-line" '
+                f'x1="{legend_x}" y1="{yy}" x2="{legend_x + 55}" y2="{yy}"/>'
+            )
+            out.append(
+                f'<text class="legend-text" x="{legend_x + 70}" y="{yy + 4}">'
+                'Quellfluss (Ausleitung)</text>'
             )
         out.append("</g>")
 
