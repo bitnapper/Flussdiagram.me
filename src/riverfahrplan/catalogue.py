@@ -7,6 +7,7 @@ from .graph import FLOWING_WATERWAYS, MAIN_CONNECTOR_WATERWAYS
 from .osm import OsmDataset
 from .pbf import load_pbf_dataset
 from .relation_members import relation_way_ids
+from .structure_relations import is_waterway_relation
 
 
 CATALOGUE_SCHEMA_VERSION = 1
@@ -34,10 +35,7 @@ def parse_region_bbox(value):
 
 
 def _is_waterway_relation(relation):
-    return (
-        relation.tags.get("type") == "waterway"
-        or relation.tags.get("waterway") is not None
-    )
+    return is_waterway_relation(relation)
 
 
 def _is_catalogue_geometry_member(member):
