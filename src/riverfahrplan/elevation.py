@@ -97,7 +97,7 @@ def build_profile(geojson, raster, source, spacing_m=100, vertical_datum=None):
     }
 
 
-def main(argv=None):
+def make_parser():
     parser = argparse.ArgumentParser(description="Geländeprofil entlang des generierten Hauptlaufs")
     parser.add_argument("geojson", type=Path, help="Generierte river.geojson")
     parser.add_argument("--dem", type=Path, required=True, help="Lokales Georeferenz-Höhenraster")
@@ -105,6 +105,11 @@ def main(argv=None):
     parser.add_argument("--vertical-datum", help="Höhenbezug laut Datenquelle")
     parser.add_argument("--spacing-m", type=float, default=100, help="Messabstand in Metern (Standard: 100)")
     parser.add_argument("--output", type=Path, required=True, help="Ziel für separates JSON-Profil")
+    return parser
+
+
+def main(argv=None):
+    parser = make_parser()
     args = parser.parse_args(argv)
     try:
         import rasterio
