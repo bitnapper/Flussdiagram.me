@@ -183,7 +183,7 @@ def _peak_rss_mib():
 
 
 def _render_river_case(wikidata_id, river_dataset, case_dir, layout_preset,
-                       vertical_scale, stylesheet_path):
+                       vertical_scale, stylesheet_path, way_river_ids=None):
     """Render one isolated river; return messages for ordered parent output."""
     started = time.perf_counter()
     messages = []
@@ -198,6 +198,7 @@ def _render_river_case(wikidata_id, river_dataset, case_dir, layout_preset,
             stylesheet_path=stylesheet_path, waterway_link_mode="direct",
             geojson_path=case_dir / f"{wikidata_id}.geojson",
             phase_timings=phase_seconds,
+            way_river_ids=way_river_ids,
         )
         embedded_started = time.perf_counter()
         render_svg(
@@ -269,11 +270,13 @@ class RegionalDatasetIndex:
         self.node_to_way_ids = {}
         self.way_to_relation_ids = {}
         self.direct_way_ids_by_qid = {}
+        self.way_river_ids = {}
         self.relation_ids_by_qid = {}
         self.included_relation_way_ids_by_qid = {}
         self.excluded_relation_way_ids_by_qid = {}
         for river_id, way_ids in way_only_components(dataset, CATALOGUE_WATERWAYS).items():
             self.direct_way_ids_by_qid[river_id] = set(way_ids)
+            self.way_river_ids.update({way_id: river_id for way_id in way_ids})
         for way in dataset.ways.values():
             wikidata_id = way.tags.get("wikidata")
             if wikidata_id:
@@ -686,7 +689,14 @@ def build_regional_site(
         if not (SAFE_WIKIDATA_ID.fullmatch(wikidata_id) or
                 re.fullmatch(r"[RW][1-9][0-9]*", wikidata_id)):
             raise ValueError("Ungültige Wikidata-ID; kein sicheres Ausgabeverzeichnis")
-        return index.subset_for(wikidata_id)
+        river_dataset = index.subset_for(wikidata_id)
+        way_river_ids = {
+            way_id: index.way_river_ids[way_id]
+            for way_id in river_dataset.ways
+            if way_id in index.way_river_ids
+            and index.way_river_ids[way_id] in requested_ids
+        }
+        return river_dataset, way_river_ids
 
     def failed(wikidata_id, exc):
         message = str(exc)
@@ -739,11 +749,11 @@ def build_regional_site(
                      f"{names.get(wikidata_id) or wikidata_id} ({wikidata_id})")
             started = time.perf_counter()
             try:
-                river_dataset = prepare(wikidata_id)
+                river_dataset, way_river_ids = prepare(wikidata_id)
                 preparation = time.perf_counter() - started
                 payload = _render_river_case(
                     wikidata_id, river_dataset, output_dir / "rivers" / wikidata_id,
-                    layout_preset, vertical_scale, stylesheet_path,
+                    layout_preset, vertical_scale, stylesheet_path, way_river_ids,
                 )
             except Exception as exc:
                 preparation = time.perf_counter() - started
@@ -761,12 +771,12 @@ def build_regional_site(
                          f"{names.get(wikidata_id) or wikidata_id} ({wikidata_id})")
                 started = time.perf_counter()
                 try:
-                    river_dataset = prepare(wikidata_id)
+                    river_dataset, way_river_ids = prepare(wikidata_id)
                     preparation = time.perf_counter() - started
                     future = pool.submit(
                         _render_river_case, wikidata_id, river_dataset,
                         output_dir / "rivers" / wikidata_id,
-                        layout_preset, vertical_scale, stylesheet_path,
+                        layout_preset, vertical_scale, stylesheet_path, way_river_ids,
                     )
                     pending[future] = (position, wikidata_id, preparation)
                 except Exception as exc:
