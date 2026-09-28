@@ -22,9 +22,9 @@ from .catalogue import (
     parse_region_bbox,
     write_catalogue,
 )
-from .graph import is_flowing_waterway
+from .graph import determine_main_way_ids, is_flowing_waterway
 from .manifest import manifest_entry, write_manifest
-from .river_identity import way_only_components
+from .river_identity import relation_river_id, way_only_components
 from .structure_relations import is_waterway_relation, structure_event_kind
 from .osm import OsmDataset
 from .pbf import BOUNDARY_FILTER_EXPRESSIONS, REGIONAL_FILTER_EXPRESSIONS, load_pbf_dataset
@@ -182,6 +182,55 @@ def _peak_rss_mib():
     return round(raw / unit, 2)
 
 
+def _missing_main_edges_details(dataset, river_id):
+    """Explain why the selected main Ways could not produce graph edges."""
+    main_ids = determine_main_way_ids(dataset, river_id)
+    way_details = []
+    totals = Counter()
+    for way_id in sorted(main_ids):
+        way = dataset.ways.get(way_id)
+        if way is None:
+            totals["missing_ways"] += 1
+            continue
+        missing_nodes = sum(node_id not in dataset.nodes for node_id in way.node_ids)
+        usable_edges = sum(
+            first != second and first in dataset.nodes and second in dataset.nodes
+            for first, second in zip(way.node_ids, way.node_ids[1:])
+        ) if is_flowing_waterway(way.tags, is_main=True) else 0
+        totals["missing_nodes"] += missing_nodes
+        totals["usable_edges"] += usable_edges
+        if not is_flowing_waterway(way.tags, is_main=True):
+            totals["unsupported_ways"] += 1
+        if len(way_details) < 20:
+            way_details.append({
+                "osm_way_id": way_id,
+                "waterway": way.tags.get("waterway"),
+                "node_count": len(way.node_ids),
+                "missing_node_count": missing_nodes,
+                "usable_edge_count": usable_edges,
+            })
+    relations = []
+    for relation in sorted(dataset.relations.values(), key=lambda item: item.osm_id):
+        if relation_river_id(relation) != river_id or not is_waterway_relation(relation):
+            continue
+        roles = Counter(
+            f"{member.get('type')}:{member.get('role') or '<leer>'}"
+            for member in relation.members
+        )
+        relations.append({"osm_relation_id": relation.osm_id,
+                          "waterway": relation.tags.get("waterway"),
+                          "member_roles": dict(sorted(roles.items()))})
+    return {
+        "selected_main_way_count": len(main_ids),
+        "missing_way_count": totals["missing_ways"],
+        "unsupported_way_count": totals["unsupported_ways"],
+        "missing_node_count": totals["missing_nodes"],
+        "usable_edge_count": totals["usable_edges"],
+        "main_ways_sample": way_details,
+        "relations": relations,
+    }
+
+
 def _render_river_case(wikidata_id, river_dataset, case_dir, layout_preset,
                        vertical_scale, stylesheet_path, way_river_ids=None):
     """Render one isolated river; return messages for ordered parent output."""
@@ -216,6 +265,10 @@ def _render_river_case(wikidata_id, river_dataset, case_dir, layout_preset,
         result = {"wikidata_id": wikidata_id, "name": wikidata_id,
                   "status": "error", "error_type": type(exc).__name__,
                   "message": str(exc)}
+        if isinstance(exc, ValueError) and str(exc) == "No main-river edges were found":
+            result["diagnostics"] = _missing_main_edges_details(
+                river_dataset, wikidata_id,
+            )
     return (result, messages, round(time.perf_counter() - started, 3),
             _peak_rss_mib(), phase_seconds)
 

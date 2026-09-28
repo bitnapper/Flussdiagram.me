@@ -5,6 +5,7 @@ import networkx as nx
 
 from .graph import is_flowing_waterway
 from .structure_relations import is_waterway_relation
+from .river_identity import relation_river_id
 
 
 @dataclass(frozen=True)
@@ -67,9 +68,8 @@ def collect_structural_qa_findings(dataset, wikidata_ids=None):
     relations = [
         relation
         for relation in dataset.relations.values()
-        if relation.tags.get("wikidata")
-        and (selected_ids is None or relation.tags["wikidata"] in selected_ids)
-        and is_waterway_relation(relation)
+        if is_waterway_relation(relation)
+        and (selected_ids is None or relation_river_id(relation) in selected_ids)
     ]
     findings = []
     available_by_type = {
@@ -79,7 +79,7 @@ def collect_structural_qa_findings(dataset, wikidata_ids=None):
     }
     relations_by_qid = {}
     for relation in relations:
-        relations_by_qid.setdefault(relation.tags["wikidata"], []).append(relation)
+        relations_by_qid.setdefault(relation_river_id(relation), []).append(relation)
 
     for wikidata_id, matching in sorted(relations_by_qid.items()):
         if len(matching) > 1:
@@ -96,7 +96,7 @@ def collect_structural_qa_findings(dataset, wikidata_ids=None):
             )
 
     for relation in sorted(relations, key=lambda item: item.osm_id):
-        wikidata_id = relation.tags["wikidata"]
+        wikidata_id = relation_river_id(relation)
         members = [
             member for member in relation.members if member.get("ref") is not None
         ]
