@@ -741,6 +741,9 @@ def test_way_only_components_group_connected_names_without_merging_distant_ways(
     dataset.nodes[8] = OsmNode(8, 9.97, 50.017)
     dataset.ways[201] = OsmWay(201, [6, 4], {"name": "Testbach", "waterway": "stream"})
     dataset.ways[202] = OsmWay(202, [7, 8], {"name": "Testbach", "waterway": "stream"})
+    dataset.ways[10] = OsmWay(10, [4, 2], {
+        "name": "Testbach", "waterway": "fish_pass",
+    })
     catalogue = build_catalogue(dataset)
     by_id = {feature["properties"].get("river_id"): feature
              for feature in catalogue["features"]}
@@ -772,6 +775,42 @@ def test_named_way_without_relation_renders_in_regional_site(tmp_path):
     page = (output / "rivers" / "W200.html").read_text(encoding="utf-8")
     assert "#osm=way/200" in page
     assert "https://www.openstreetmap.org/way/200" in page
+
+
+def test_osm_only_relation_inherits_flowing_type_from_untagged_main_ways(tmp_path):
+    from riverfahrplan.osm import OsmRelation, OsmWay
+    from riverfahrplan.regional import build_regional_site
+
+    dataset = load_dataset_file(FIXTURE)
+    dataset.ways[501] = OsmWay(501, [4, 5], {"name": "Graben", "source": "survey"})
+    dataset.relations[951] = OsmRelation(
+        951, {"type": "waterway", "waterway": "ditch", "name": "Graben"},
+        [{"type": "way", "ref": 501, "role": ""}],
+    )
+    dataset.relations[952] = OsmRelation(
+        952, {"type": "waterway", "waterway": "river", "name": "Seitenteil"},
+        [{"type": "way", "ref": 200, "role": "side_stream"}],
+    )
+    dataset.relations[953] = OsmRelation(
+        953, {"type": "waterway", "waterway": "derelict_canal", "name": "See"},
+        [{"type": "way", "ref": 501, "role": "outer"}],
+    )
+    catalogue_ids = {
+        feature["properties"].get("river_id")
+        for feature in build_catalogue(dataset)["features"]
+    }
+    assert "R951" in catalogue_ids
+    assert "R952" not in catalogue_ids
+    assert "R953" not in catalogue_ids
+    report = build_regional_site(
+        dataset, tmp_path / "dist", WEB_DIR, wikidata_ids=["R951"], jobs=1,
+    )
+    assert report["summary"]["rendered_rivers"] == 1
+    assert not any(
+        finding["code"] == "unsupported_main_waterway_type"
+        and finding.get("wikidata_id") == "R951"
+        for finding in report["qa"]["findings"]
+    )
 
 
 def test_regional_site_sorts_same_named_wikidata_and_way_only_rivers(tmp_path):
