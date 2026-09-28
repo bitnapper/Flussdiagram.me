@@ -166,7 +166,7 @@ def _waterway_link(content, wikidata_id, link_mode, accessible_name=None):
     if not wikidata_id or link_mode == "none":
         return content
     wikidata = escape(wikidata_id, quote=True)
-    identity_attribute = "data-river-id" if wikidata.startswith("R") else "data-wikidata-id"
+    identity_attribute = "data-river-id" if wikidata.startswith(("R", "W")) else "data-wikidata-id"
     attributes = (
         f'class="waterway-link waterway-link-{link_mode}" '
         f'{identity_attribute}="{wikidata}" data-svg-href="{wikidata}.svg"'
@@ -1821,7 +1821,7 @@ def render_svg(
         )
     out.extend([
         f'<svg id="riverfahrplan" class="riverfahrplan" '
-        f'{"data-river-id" if model.wikidata_id.startswith("R") else "data-wikidata-id"}="{escape(model.wikidata_id, quote=True)}" '
+        f'{"data-river-id" if model.wikidata_id.startswith(("R", "W")) else "data-wikidata-id"}="{escape(model.wikidata_id, quote=True)}" '
         f'data-embedded="{str(bool(embedded)).lower()}" '
         f'data-waterway-link-mode="{waterway_link_mode}" '
         f'data-vertical-scale="{vertical_scale}" xmlns="http://www.w3.org/2000/svg" '
