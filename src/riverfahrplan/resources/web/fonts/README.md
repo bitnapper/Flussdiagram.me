@@ -10,3 +10,8 @@ This directory contains the unmodified B612 Regular and Bold TrueType fonts.
 
 The browser serves these files from the same origin as the application. The CSS
 keeps system-font fallbacks for clients that cannot load the bundled files.
+
+Libertinus Serif Regular, Semibold and Bold are used for headings and the site
+title. Source: <https://github.com/alerque/libertinus>, release `v6.12`, root
+paths `LibertinusSerif-{Regular,Semibold,Bold}.otf`. These files are also
+distributed under the SIL Open Font License 1.1; see `Libertinus-OFL.txt`.
