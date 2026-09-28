@@ -251,9 +251,17 @@ def test_regional_build_writes_partial_static_site_and_report(tmp_path):
     successful = next(item for item in metrics["rivers"] if item["status"] == "ok")
     assert set(successful["phase_seconds"]) == {
         "graph_seconds", "model_and_qa_seconds", "data_export_seconds",
-        "svg_seconds", "embedded_svg_seconds",
+        "svg_seconds", "embedded_svg_seconds", "model_stages_seconds",
+        "metadata_seconds", "qa_seconds",
     }
-    assert all(value >= 0 for value in successful["phase_seconds"].values())
+    assert set(successful["phase_seconds"]["model_stages_seconds"]) == {
+        "relation_index_seconds", "main_path_seconds",
+        "waterbodies_and_passages_seconds", "events_and_crossings_seconds",
+        "side_networks_seconds", "branch_classification_seconds",
+        "side_features_seconds", "source_and_finalize_seconds",
+    }
+    assert all(value >= 0 for key, value in successful["phase_seconds"].items()
+               if key != "model_stages_seconds")
     assert [item["wikidata_id"] for item in metrics["slowest_rivers"]] == [
         item["wikidata_id"]
         for item in sorted(

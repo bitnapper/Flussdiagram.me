@@ -10,6 +10,8 @@
 | `svg_seconds` | Eigenständiges SVG erstellen |
 | `embedded_svg_seconds` | Eingebettetes SVG erstellen |
 
+Innerhalb von `model_and_qa_seconds` zeigen `metadata_seconds` und `qa_seconds` die beiden Nacharbeiten. `model_stages_seconds` zerlegt die eigentliche Modellbildung in Relationsindex, Hauptpfad, Wasserflächen/Passagen, Ereignisse/Kreuzungen, Seitennetze, Nebenarm-Klassifikation, Seitenarm-Ereignisse und Quell-/Abschlussverarbeitung. Alle Werte sind Sekunden; die vorhandenen aggregierten Felder bleiben erhalten. Rundung und Logausgabe können kleine Unterschiede zwischen den Summen verursachen.
+
 Der Beispiel-Build für #210 enthielt 1333 Gewässer, lief 3320,551 Sekunden mit 14 Workern und verbrachte 3251,614 Sekunden in der Gewässerphase. Elbe (`Q1644`) benötigte 3174,944 Sekunden `render_seconds` bei 1033,67 MiB Worker-Spitzenwert; Aller (`Q1967803`) und Leine (`Q161051`) je rund 1900 Sekunden. `build-metrics.json` dieses Builds enthält noch keine Phasenwerte innerhalb eines Gewässers. Die Summen einzelner Workerzeiten sind wegen paralleler Ausführung nicht mit der gesamten Laufzeit gleichzusetzen.
 
 Für einen gezielten Vergleich mit demselben PBF und ohne Neubau aller Gewässer:
@@ -22,4 +24,4 @@ riverfahrplan-regional-build \
   --jobs 1
 ```
 
-Der Befehl lädt denselben PBF, rendert jedoch nur Elbe und schreibt `build-metrics.json` in den separaten Ausgabeordner. Er kann für dieses Gewässer entsprechend lange dauern. Zuerst anhand des größten `phase_seconds`-Werts die Ursache eingrenzen; erst danach den betroffenen Algorithmus optimieren. Die bereits erzeugten SVGs lassen sich ohne erneuten PBF-Durchlauf nur für die SVG-Phase separat analysieren, nicht für die Graph- und Hydrologiephasen.
+Der Befehl lädt denselben PBF, rendert jedoch nur Elbe und schreibt `build-metrics.json` in den separaten Ausgabeordner. Wenn der ursprüngliche Build mehrere PBFs verwendet hat, müssen alle ursprünglichen `--pbf-input`-Argumente wiederholt werden. Zuerst anhand des größten Modellschritts die Ursache eingrenzen; erst danach den betroffenen Algorithmus optimieren. Die bereits erzeugten SVGs lassen sich ohne erneuten PBF-Durchlauf nur für die SVG-Phase separat analysieren, nicht für die Graph- und Hydrologiephasen.
