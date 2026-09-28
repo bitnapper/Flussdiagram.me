@@ -196,6 +196,7 @@ def find_transfers(dataset, result, path, distances, river_name):
                 way_ids=sorted(component_way_ids),
                 relation_id=relation.osm_id,
                 wikidata_id=relation.tags.get("wikidata") or way.tags.get("wikidata"),
+                river_id=relation.tags.get("wikidata") or way.tags.get("wikidata") or f"R{relation.osm_id}",
                 kind="transfer",
                 label=label,
                 junction_node_id=target_node,
