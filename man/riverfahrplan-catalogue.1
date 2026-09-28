@@ -1,0 +1,37 @@
+.TH RIVERFAHRPLAN-CATALOGUE 1 "2026-09-28" "osm-river-fahrplan 0.1.0"
+.SH NAME
+riverfahrplan\-catalogue \- Räumlichen Gewässerkatalog erzeugen
+.SH SYNOPSIS
+.nf
+riverfahrplan\-catalogue \-\-pbf\-input REGION.osm.pbf \-\-output KATALOG.geojson [OPTIONEN]
+.fi
+.SH DESCRIPTION
+Liest OSM\-Rohdaten oder einen regionalen PBF\-Extrakt und erzeugt einen GeoJSON\-Katalog. Mit \-\-manifest werden die vorhandenen Diagramme als verfügbar gekennzeichnet.
+.SH OPTIONS
+.TP
+.B \-h, \-\-help
+show this help message and exit
+.TP
+.B \-\-osm\-input OSM\-INPUT
+OSM\-Rohdatendatei; kann mehrfach angegeben werden
+.TP
+.B \-\-pbf\-input PBF\-INPUT
+regionaler OSM\-PBF\-Extrakt; kann mehrfach angegeben werden
+.TP
+.B \-\-osmium\-command OSMIUM\-COMMAND
+Pfad zum osmium\-Executable (Standard: osmium)
+.TP
+.B \-\-manifest MANIFEST
+optionales Artefaktmanifest für diagram_available
+.TP
+.B \-\-region\-bbox MIN_LON,MIN_LAT,MAX_LON,MAX_LAT
+nur Gewässer mit tatsächlicher Geometrie in diesem Bereich
+.TP
+.B \-\-output OUTPUT
+Pfad der GeoJSON\-Ausgabedatei.
+.SH EXAMPLE
+.nf
+riverfahrplan\-catalogue \-\-pbf\-input region.osm.pbf \-\-manifest dist/manifest.json \-\-output dist/catalogue.geojson
+.fi
+.SH SEE ALSO
+riverfahrplan(1), riverfahrplan\-regional\-build(1), riverfahrplan\-manifest(1), riverfahrplan\-diagnose(1), riverfahrplan\-web\-assets(1), riverfahrplan\-wikidata\-import(1), riverfahrplan\-elevation(1)
