@@ -6,7 +6,6 @@
   <meta name="description" content="Impressum des privaten Projekts Flussdiagram.me">
   <link rel="canonical" href="https://flussdiagram.me/impressum.html">
   <title>Impressum – Flussdiagram.me</title>
-  <link rel="icon" type="image/svg+xml" sizes="any" href="favicon.svg">
   <link rel="stylesheet" href="app.css">
 </head>
 <body class="legal-page">
@@ -32,41 +31,89 @@
     <dl>
       <dt>Matrix</dt>
       <dd><code>@bitnapper:datenburg.org</code></dd>
-      <dd><code><a href="https://matrix.to/#/%23Flussdiagram.me:datenburg.org">#Flussdiagram.me:datenburg.org</a></code></dd>
+      <dd><code><a href="https://matrix.to/#/%23Flussdiagram.me:datenburg.org">#23Flussdiagram.me:datenburg.org</a></code></dd>
       <dt>Mastodon</dt>
-      <dd><code><a href="https://en.osm.town/@Ogmios">@Ogmios@en.osm.town</a></code></dd>
+      <dd><code><a href="https://en.osm.town/@Ogmios">@Ogmo@en.osm.town</a></code></dd>
     </dl>
 
     <h2>Daten und Medien</h2>
     <ul>
-      <li>Die Gewässer, Bauwerke, Verwaltungsgebiete und Schutzgebiete beruhen auf Daten von
-        <a href="https://www.openstreetmap.org/copyright" rel="noreferrer">OpenStreetMap-Mitwirkenden</a>
-        (<a href="https://opendatacommons.org/licenses/odbl/1-0/" rel="noreferrer">Open Database License 1.0</a>). Je nach Build werden OSM-Daten aus regionalen PBF-Dateien oder
-        über die <a href="https://wiki.openstreetmap.org/wiki/Overpass_API" rel="noreferrer">Overpass API</a> bezogen.</li>
-      <li>Die Hintergrundkarte lädt Kacheln der OpenStreetMap Foundation. Die Attribution wird
-        zusätzlich unmittelbar in der Karte angezeigt; es gilt die
-        <a href="https://operations.osmfoundation.org/policies/tiles/" rel="noreferrer">Nutzungsrichtlinie für Kartenkacheln</a>.</li>
-      <li>Ergänzende strukturierte Metadaten stammen aus
-        <a href="https://www.wikidata.org/" rel="noreferrer">Wikidata</a>
-        (<a href="https://creativecommons.org/publicdomain/zero/1.0/" rel="noreferrer">CC0 1.0</a>).</li>
-      <li>Vorschaubilder stammen aus Wikimedia Commons. Urheber, Quelle und die jeweilige Lizenz
-        werden unmittelbar beim einzelnen Bild ausgewiesen; es gibt keine einheitliche Lizenz für alle Bilder.</li>
+      <li>
+        Gewässerverläufe, OSM-Objekte, Verwaltungsgrenzen und Schutzgebiete
+        stammen von <a href="https://www.openstreetmap.org/copyright"
+        rel="noreferrer">OpenStreetMap-Mitwirkenden</a>. Die
+        OpenStreetMap-Datenbank steht unter der
+        <a href="https://opendatacommons.org/licenses/odbl/1-0/"
+        rel="noreferrer">Open Database License 1.0 (ODbL)</a>. Der Abruf für
+        die Diagrammerzeugung erfolgt je nach Build aus PBF-Dateien oder über
+        die Overpass API.
+      </li>
+      <li>
+        Die Hintergrundkarte verwendet den Standard-Kacheldienst der
+        OpenStreetMap Foundation. Für dessen Nutzung gilt die
+        <a href="https://operations.osmfoundation.org/policies/tiles/"
+        rel="noreferrer">Tile Usage Policy</a>; die Attribution bleibt auch
+        direkt in der Karte sichtbar.
+      </li>
+      <li>
+        Ergänzende Gewässermetadaten stammen aus
+        <a href="https://www.wikidata.org/" rel="noreferrer">Wikidata</a> und
+        sind als strukturierte Daten unter
+        <a href="https://creativecommons.org/publicdomain/zero/1.0/"
+        rel="noreferrer">CC0 1.0</a> verfügbar.
+      </li>
+      <li>
+        Vorschaubilder werden von Wikimedia Commons geladen. Urheber, Quelle
+        und die jeweils dateispezifische Lizenz stehen unmittelbar an jedem
+        angezeigten Bild; für Commons-Medien wird deshalb keine einheitliche
+        Lizenz behauptet.
+      </li>
     </ul>
 
-    <h2>Software und Schrift</h2>
+    <h2>Browser-Komponenten und Schrift</h2>
     <ul>
-      <li><a href="https://leafletjs.com/" rel="noreferrer">Leaflet 1.9.4</a> für die Karte,
-        Copyright © 2010–2023 Volodymyr Agafonkin und © 2010–2011 CloudMade,
-        <a href="vendor/LEAFLET-LICENSE">BSD-2-Clause-Lizenz</a>.</li>
-      <li><a href="https://github.com/polarsys/b612" rel="noreferrer">B612 Regular und Bold</a>,
-        Copyright © 2012 The B612 Project Authors,
-        <a href="fonts/OFL.txt">SIL Open Font License 1.1</a>. Die Schriften werden lokal ausgeliefert.</li>
-      <li>Für die optionale Überschriftenschrift-Vorschau: <a href="https://github.com/googlefonts/libertinus" rel="noreferrer">Libertinus Serif 7.051</a>,
-        <a href="fonts/LIBERTINUS-OFL.txt">SIL Open Font License 1.1</a>. Die zwei Schriftschnitte werden lokal bereitgestellt.</li>
-      <li>Die Diagramme werden mit Python, Requests, NetworkX, pyproj/PROJ und Shapely/GEOS erzeugt.
-        Regionale PBF-Builds verwenden osmium-tool. Die jeweiligen Projektlizenzen und Abhängigkeiten
-        sind im <a href="https://github.com/bitnapper/osm-river-fahrplan" rel="noreferrer">Quellcode</a> dokumentiert.</li>
-      <li>Die statische Website wird mit <a href="https://nginx.org/" rel="noreferrer">nginx</a> bereitgestellt.</li>
+      <li>
+        <a href="https://leafletjs.com/" rel="noreferrer">Leaflet 1.9.4</a>,
+        Copyright © 2010–2023 Volodymyr Agafonkin, Copyright © 2010–2011
+        CloudMade,
+        <a href="vendor/LEAFLET-LICENSE">BSD-2-Clause-Lizenz</a>.
+      </li>
+      <li>
+        <a href="https://github.com/polarsys/b612" rel="noreferrer">B612</a>
+        Regular und Bold, Copyright © 2012 The B612 Project Authors,
+        <a href="fonts/OFL.txt">SIL Open Font License 1.1</a>. Die Schriften
+        werden lokal ausgeliefert; ein externer Font-Dienst wird nicht
+        verwendet.
+      </li>
+      <li>
+        <a href="https://github.com/alerque/libertinus" rel="noreferrer">Libertinus Serif</a>
+        Regular, Semibold und Bold, Copyright © The Libertinus Project Authors,
+        <a href="fonts/Libertinus-OFL.txt">SIL Open Font License 1.1</a>.
+        Die Überschriftenschrift wird lokal ausgeliefert.
+      </li>
+    </ul>
+
+    <h2>Erzeugung und Bereitstellung</h2>
+    <p>Die statischen Diagramme und Webdateien werden mit folgenden freien
+      Komponenten erzeugt beziehungsweise bereitgestellt; sie werden nicht als
+      Laufzeitcode in den Browser geladen:</p>
+    <ul>
+      <li><a href="https://www.python.org/" rel="noreferrer">Python</a>
+        (PSF License Version 2),</li>
+      <li><a href="https://requests.readthedocs.io/" rel="noreferrer">Requests</a>
+        (Apache License 2.0),</li>
+      <li><a href="https://networkx.org/" rel="noreferrer">NetworkX</a>
+        (BSD-3-Clause-Lizenz),</li>
+      <li><a href="https://pyproj4.github.io/pyproj/" rel="noreferrer">pyproj</a>
+        und <a href="https://proj.org/" rel="noreferrer">PROJ</a>
+        (MIT-Lizenz),</li>
+      <li><a href="https://shapely.readthedocs.io/" rel="noreferrer">Shapely</a>
+        (BSD-3-Clause-Lizenz) und <a href="https://libgeos.org/"
+        rel="noreferrer">GEOS</a> (LGPL-2.1),</li>
+      <li><a href="https://osmcode.org/osmium-tool/" rel="noreferrer">osmium-tool</a>
+        für regionale PBF-Builds (GPL-3.0),</li>
+      <li><a href="https://nginx.org/" rel="noreferrer">nginx</a>
+        als Webserver (2-Clause-BSD-Lizenz).</li>
     </ul>
   </main>
 </body>
