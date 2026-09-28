@@ -184,8 +184,7 @@ def test_metadata_helpers_keep_osm_waterbody_id_provenance_and_compare_sources()
 def test_app_displays_osm_waterbody_ids_with_wikidata_fallback_and_comparison():
     app = APP_JS.read_text(encoding="utf-8")
 
-    assert '"LAWA-Gewässerkennzahl (OSM)"' in app
-    assert '"LAWA-Gewässerkennzahl (Wikidata)"' in app
+    assert app.count('"LAWA-Gewässerkennzahl"') == 3
     assert "metadataApi.compareWaterbodyIds" in app
 
 
