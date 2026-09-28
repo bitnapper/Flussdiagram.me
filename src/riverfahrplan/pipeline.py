@@ -247,16 +247,25 @@ def process(
 
     phase_started = time.perf_counter()
     progress("Hydrologie: bestimme Hauptlauf, Mündung, Distanzen und Ereignisse …")
-    model = build_river_model(dataset, result, wikidata_id)
+    model_stages = {} if phase_timings is not None else None
+    model = build_river_model(dataset, result, wikidata_id, stage_timings=model_stages)
+    if phase_timings is not None:
+        phase_timings["model_stages_seconds"] = model_stages
+    metadata_started = time.perf_counter()
     model.metadata["osm_objects"] = collect_osm_metadata(
         dataset, model, result.main_way_ids
     )
+    if phase_timings is not None:
+        phase_timings["metadata_seconds"] = round(time.perf_counter() - metadata_started, 3)
     progress(
         f"Hydrologie: Hauptlauf {model.main_length_km:.1f} km, "
         f"{len(model.events)} Ereignisse, {len(model.branches)} Nebenäste, "
         f"{len(model.passages)} durchflossene Abschnitte"
     )
+    qa_started = time.perf_counter()
     qa_findings = collect_osm_qa_findings(dataset, result, model)
+    if phase_timings is not None:
+        phase_timings["qa_seconds"] = round(time.perf_counter() - qa_started, 3)
     model.metadata["qa_findings"] = [
         finding.as_dict() for finding in qa_findings
     ]

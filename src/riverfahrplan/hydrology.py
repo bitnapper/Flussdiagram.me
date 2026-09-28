@@ -1,4 +1,5 @@
 import math
+import time
 
 import networkx as nx
 
@@ -561,8 +562,17 @@ def _find_mouth_receiver(dataset, result, path, relation_index=None):
     return None
 
 
-def build_river_model(dataset, result, wikidata_id):
+def build_river_model(dataset, result, wikidata_id, stage_timings=None):
+    stage_started = time.perf_counter()
+
+    def mark(stage):
+        nonlocal stage_started
+        if stage_timings is not None:
+            stage_timings[stage] = round(time.perf_counter() - stage_started, 3)
+        stage_started = time.perf_counter()
+
     relation_index = waterway_relation_index(dataset)
+    mark("relation_index_seconds")
     main = main_component(result)
     mouth = choose_mouth(main, result.directed_votes)
     path = main_path(main, mouth)
@@ -600,6 +610,7 @@ def build_river_model(dataset, result, wikidata_id):
         event = tagged_event(dataset.nodes[node].tags)
         if event:
             add(node, *event)
+    mark("main_path_seconds")
 
     mouth_receiver = _find_mouth_receiver(dataset, result, path, relation_index)
     source_waterbody, source_waterbody_candidates = find_source_waterbody(
@@ -608,6 +619,7 @@ def build_river_model(dataset, result, wikidata_id):
         path,
     )
     passages = find_passages(dataset, path, distances, source_waterbody)
+    mark("waterbodies_and_passages_seconds")
     projected_events = _project_network_node_features(
         dataset,
         result,
@@ -624,6 +636,7 @@ def build_river_model(dataset, result, wikidata_id):
     ))
     projected_events.extend(find_crossings(dataset, path, distances, result.main_way_ids))
     snap_dams_to_passage_boundaries(projected_events, passages)
+    mark("events_and_crossings_seconds")
     transfer_branches, transfer_way_ids = find_transfers(
         dataset, result, path, distances, name
     )
@@ -639,6 +652,7 @@ def build_river_model(dataset, result, wikidata_id):
         )
     )
     branches.extend(transfer_branches)
+    mark("side_networks_seconds")
     for branch in branches:
         branch.underground_sections, branch.underground = (
             _side_underground_sections(dataset, result, branch)
@@ -715,10 +729,12 @@ def build_river_model(dataset, result, wikidata_id):
             )
         )
 
+    mark("branch_classification_seconds")
     attach_side_features(
         dataset, result, branches, main_nodes, [*events.values(), *projected_events],
         relation_index=relation_index,
     )
+    mark("side_features_seconds")
 
     source_branches = []
     source_formation_candidates = []
@@ -747,7 +763,7 @@ def build_river_model(dataset, result, wikidata_id):
     )
     source = describe_source(dataset, path, source_waterbody, source_branches)
 
-    return RiverModel(
+    model = RiverModel(
         wikidata_id=wikidata_id,
         name=name,
         mouth_node_id=path[0],
@@ -785,3 +801,5 @@ def build_river_model(dataset, result, wikidata_id):
             "source_formation_rejected_reason": source_formation_rejected_reason,
         },
     )
+    mark("source_and_finalize_seconds")
+    return model
