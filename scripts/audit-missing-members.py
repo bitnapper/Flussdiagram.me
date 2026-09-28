@@ -56,11 +56,17 @@ def find_in_pbf(osmium, pbf, ids_file, requested):
         finally:
             if process.stdout is not None:
                 process.stdout.close()
-        if process.wait():
+        return_code = process.wait()
+        if return_code:
             errors.seek(0)
+            detail = errors.read().decode("utf-8", errors="replace").strip()
+            # getid also returns 1 when any requested ID is absent. That is
+            # expected when checking each regional PBF against all IDs.
+            if return_code == 1 and not detail:
+                return found
             raise RuntimeError(
-                f"osmium getid failed for {pbf}: "
-                + errors.read().decode("utf-8", errors="replace")[-2000:]
+                f"osmium getid failed for {pbf} (exit {return_code}): "
+                + (detail[-2000:] if detail else "no error message")
             )
     return found
 
