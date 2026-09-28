@@ -1247,6 +1247,11 @@
   }
 
   function sourceDescription(river) {
+    if (river.source_donor) {
+      return river.source_donor.name
+        ? `Ausleitung aus ${river.source_donor.name}`
+        : "Ausleitung aus einem Quellfluss";
+    }
     if (river.source_branches?.length) {
       const names = river.source_branches
         .map((branch) => branch.name)
@@ -1271,6 +1276,12 @@
   }
 
   function modelSourceFacts(river) {
+    if (river.source_donor) {
+      return [{
+        label: sourceDescription(river),
+        qid: river.source_donor.wikidata_id || null
+      }];
+    }
     if (river.source_waterbody) {
       return [{
         label: sourceDescription(river),
@@ -1777,7 +1788,8 @@
       ...river.passages,
       ...river.source_branches,
       river.mouth_receiver,
-      river.source_waterbody
+      river.source_waterbody,
+      river.source_donor
     ].filter(Boolean);
   }
 

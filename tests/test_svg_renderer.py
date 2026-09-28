@@ -570,6 +570,27 @@ def test_osm_only_relation_branch_links_to_its_own_diagram(tmp_path):
     assert link.get("role") == "link"
 
 
+def test_terminal_diversion_draws_linked_horizontal_source_and_mouth(tmp_path):
+    model = RiverModel(
+        wikidata_id="R15704005", name="Eckergraben",
+        mouth_node_id=1, source_node_id=2, main_length_km=12,
+        main_path=[1, 2], branches=[],
+        events=[RiverEvent(1, 0, "mouth", ""), RiverEvent(2, 12, "source", "")],
+        mouth_receiver=MouthReceiver("way", 1496235990, "Oker", "river", "right", "Q701512"),
+        source_donor=MouthReceiver("relation", 297028, "Ecker", "river", None, "Q1281562"),
+        source_kind="diversion",
+    )
+    output = tmp_path / "R15704005.svg"
+    render_svg(model, output, embedded=True, waterway_link_mode="host")
+    root = ET.parse(output).getroot()
+    assert root.find(".//*[@id='source-donor-line']") is not None
+    assert root.find(".//*[@id='mouth-receiver-line']") is not None
+    source = root.find(".//*[@id='source-donor-relation-297028']")
+    assert source.get("data-osm-relation-id") == "297028"
+    assert "Ecker" in "".join(source.itertext())
+    assert root.find(".//*[@data-svg-href='Q1281562.svg']") is not None
+
+
 def test_interaction_hitboxes_join_objects_to_their_labels(tmp_path):
     model = RiverModel(
         wikidata_id="QMAIN",

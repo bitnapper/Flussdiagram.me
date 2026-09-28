@@ -53,6 +53,7 @@ def collect_osm_metadata(dataset, model, main_way_ids):
     for role, waterbody in (
         ("mouth_receiver", model.mouth_receiver),
         ("source_waterbody", model.source_waterbody),
+        ("source_donor", model.source_donor),
     ):
         if waterbody is not None:
             add(waterbody.object_type, waterbody.osm_id, role)
