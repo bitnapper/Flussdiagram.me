@@ -447,7 +447,9 @@ def test_side_stream_relation_query_is_targeted():
         RELATION_IDS="901,902",
     )
     assert "relation(id:901,902)" in query
-    assert "way(r.side_stream_relations)" in query
+    assert "relation(id:0)->.transfer_candidates" in query
+    assert "way(r.selected)" in query
+    assert "way(bn.transfer_nodes)" in query
 
 
 def test_osm_qa_finds_clear_main_relation_topology_errors(tmp_path):
