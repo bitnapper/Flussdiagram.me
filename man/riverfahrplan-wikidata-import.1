@@ -1,0 +1,37 @@
+.TH RIVERFAHRPLAN-WIKIDATA-IMPORT 1 "2026-09-28" "osm-river-fahrplan 0.1.0"
+.SH NAME
+riverfahrplan\-wikidata\-import \- Wikidata\-Importvorschläge für Zuflüsse erstellen
+.SH SYNOPSIS
+.nf
+riverfahrplan\-wikidata\-import RIVER.json \-\-output ENTWURF.json [OPTIONEN]
+.fi
+.SH DESCRIPTION
+Erzeugt einen privaten, prüfbaren Entwurf für bislang nicht in Wikidata verzeichnete Nebenflüsse. QuickStatements müssen vor dem Import auf Dubletten und Quellen geprüft werden.
+.SH OPTIONS
+.TP
+.B \-h, \-\-help
+show this help message and exit
+.TP
+.B RIVER_JSON
+Berechnetes River\-JSON des betrachteten Gewässers.
+.TP
+.B \-\-output OUTPUT
+Pfad zum prüfbaren JSON\-Entwurf.
+.TP
+.B \-\-quickstatements\-output QUICKSTATEMENTS\-OUTPUT
+zusätzlich ausführbare QuickStatements für nicht blockierte Einträge
+.TP
+.B \-\-allow\-unverified\-new\-items
+QuickStatements auch erzeugen, wenn die manuelle Dublettenprüfung noch nicht als bestätigt markiert ist
+.TP
+.B \-\-language LANGUAGE
+Sprache für Wikidata\-Beschriftungen (Standard: de).
+.TP
+.B \-\-retrieved RETRIEVED
+OSM\-Abrufdatum als YYYY\-MM\-DD (Standard: heute)
+.SH EXAMPLE
+.nf
+riverfahrplan\-wikidata\-import dist/rivers/Q445057/river.json \-\-output import.json
+.fi
+.SH SEE ALSO
+riverfahrplan(1), riverfahrplan\-regional\-build(1), riverfahrplan\-catalogue(1), riverfahrplan\-manifest(1), riverfahrplan\-diagnose(1), riverfahrplan\-web\-assets(1), riverfahrplan\-elevation(1)
