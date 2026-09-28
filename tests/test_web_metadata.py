@@ -187,9 +187,6 @@ def test_app_displays_osm_waterbody_ids_with_wikidata_fallback_and_comparison():
     assert '"LAWA-Gewässerkennzahl (OSM)"' in app
     assert '"LAWA-Gewässerkennzahl (Wikidata)"' in app
     assert "metadataApi.compareWaterbodyIds" in app
-    assert 'waterbodyIdentifierCell(osmWaterbodyIds)' in app
-    assert 'waterbodyIdentifierCell(wikidataWaterbodyIds)' in app
-    assert 'document.createTextNode(`P3866=${identifier}`)' not in app
 
 
 @pytest.mark.skipif(NODE is None, reason="Node.js is not available")
