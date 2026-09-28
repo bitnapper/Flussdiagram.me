@@ -22,6 +22,7 @@ from .catalogue import (
     write_catalogue,
 )
 from .graph import is_flowing_waterway
+from .structure_relations import is_waterway_relation, structure_event_kind
 from .manifest import write_manifest
 from .osm import OsmDataset
 from .pbf import BOUNDARY_FILTER_EXPRESSIONS, REGIONAL_FILTER_EXPRESSIONS, load_pbf_dataset
@@ -246,7 +247,7 @@ def _is_water_area(tags):
 
 
 def _is_waterway_relation(relation):
-    return relation.tags.get("type") == "waterway" or "waterway" in relation.tags
+    return is_waterway_relation(relation)
 
 
 def _is_linear_feature(tags):
@@ -316,7 +317,24 @@ class RegionalDatasetIndex:
                     self.water_area_way_bboxes[way.osm_id] = bbox
 
         self.water_area_relation_bboxes = {}
+        self.structure_relation_bboxes = {}
         for relation in dataset.relations.values():
+            if structure_event_kind(relation.tags):
+                member_bboxes = [
+                    _bbox_for_way(dataset, dataset.ways[int(member["ref"])])
+                    for member in relation.members
+                    if member.get("type") == "way"
+                    and member.get("ref") is not None
+                    and int(member["ref"]) in dataset.ways
+                ]
+                member_bboxes = [bbox for bbox in member_bboxes if bbox is not None]
+                if member_bboxes:
+                    self.structure_relation_bboxes[relation.osm_id] = (
+                        min(bbox[0] for bbox in member_bboxes),
+                        min(bbox[1] for bbox in member_bboxes),
+                        max(bbox[2] for bbox in member_bboxes),
+                        max(bbox[3] for bbox in member_bboxes),
+                    )
             if relation.tags.get("type") != "multipolygon" or not _is_water_area(
                 relation.tags
             ):
@@ -447,6 +465,14 @@ class RegionalDatasetIndex:
             )
             for relation_id, bbox in self.water_area_relation_bboxes.items():
                 if _bbox_intersects(main_bbox, bbox):
+                    self._add_relation_members(
+                        relation_id, selected_way_ids, selected_relation_ids
+                    )
+            for relation_id, bbox in self.structure_relation_bboxes.items():
+                if any(
+                    _bbox_intersects(main_way_bbox, bbox)
+                    for main_way_bbox in main_way_bboxes
+                ):
                     self._add_relation_members(
                         relation_id, selected_way_ids, selected_relation_ids
                     )

@@ -4,6 +4,7 @@ from pathlib import Path
 
 from .cache import JsonCache
 from .graph import build_graph, determine_main_way_ids, is_flowing_waterway
+from .structure_relations import is_waterway_relation
 from .geojson import write_river_geojson
 from .hydrology import build_river_model
 from .metadata import collect_osm_metadata
@@ -46,7 +47,7 @@ def side_stream_relation_ids(dataset, wikidata_id):
 
     relation_ids = set()
     for relation in dataset.relations.values():
-        if relation.tags.get("type") != "waterway" and "waterway" not in relation.tags:
+        if not is_waterway_relation(relation):
             continue
         member_way_ids = {
             int(member["ref"])

@@ -4,6 +4,7 @@ from dataclasses import dataclass
 import networkx as nx
 
 from .graph import is_flowing_waterway
+from .structure_relations import is_waterway_relation
 
 
 @dataclass(frozen=True)
@@ -34,10 +35,7 @@ def _target_waterway_relations(dataset, wikidata_id):
         relation
         for relation in dataset.relations.values()
         if relation.tags.get("wikidata") == wikidata_id
-        and (
-            relation.tags.get("type") == "waterway"
-            or "waterway" in relation.tags
-        )
+        and is_waterway_relation(relation)
     ]
 
 
@@ -71,10 +69,7 @@ def collect_structural_qa_findings(dataset, wikidata_ids=None):
         for relation in dataset.relations.values()
         if relation.tags.get("wikidata")
         and (selected_ids is None or relation.tags["wikidata"] in selected_ids)
-        and (
-            relation.tags.get("type") == "waterway"
-            or "waterway" in relation.tags
-        )
+        and is_waterway_relation(relation)
     ]
     findings = []
     available_by_type = {

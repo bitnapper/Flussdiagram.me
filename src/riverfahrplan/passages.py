@@ -7,6 +7,9 @@ from shapely.geometry import LineString, Point, Polygon
 from .areas import _relation_polygon
 
 from .model import RiverEvent, RiverPassage
+from .graph import GEOD
+from .crossings import _intersection
+from .structure_relations import structure_event_kind
 
 
 def _way_point_event(tags):
@@ -155,6 +158,94 @@ def project_way_events(dataset, path, distances, node_events, passages):
                 matched_km_range=[downstream_km, upstream_km],
             )
         )
+    relation_events = project_structure_relation_events(
+        dataset, path, distances, node_events
+    )
+    if relation_events:
+        represented_way_ids = {
+            int(member["ref"])
+            for event in relation_events
+            for member in dataset.relations[event.osm_id].members
+            if member.get("type") == "way" and member.get("ref") is not None
+        }
+        projected = [
+            event for event in projected if event.osm_id not in represented_way_ids
+        ]
+    return [*projected, *relation_events]
+
+
+def project_structure_relation_events(dataset, path, distances, node_events):
+    """Collapse all members of a water-control structure into one crossing."""
+    main_index = {node_id: index for index, node_id in enumerate(path)}
+    main_segments = [
+        (a_id, b_id, dataset.nodes[a_id], dataset.nodes[b_id])
+        for a_id, b_id in zip(path, path[1:])
+        if a_id in dataset.nodes and b_id in dataset.nodes
+    ]
+    projected = []
+    for relation in dataset.relations.values():
+        kind = structure_event_kind(relation.tags)
+        if kind is None:
+            continue
+        member_ways = [
+            dataset.ways[int(member["ref"])]
+            for member in relation.members
+            if member.get("type") == "way"
+            and member.get("ref") is not None
+            and int(member["ref"]) in dataset.ways
+        ]
+        hits = _main_hits(
+            [
+                node_id
+                for way in member_ways
+                for node_id in way.node_ids
+            ] + [
+                int(member["ref"])
+                for member in relation.members
+                if member.get("type") == "node" and member.get("ref") is not None
+            ],
+            main_index,
+        )
+        # An already mapped main-path node describes the same structure.
+        if any(
+            node_id in node_events and node_events[node_id].kind == kind
+            for node_id in hits
+        ):
+            continue
+        km_values = [distances[node_id] / 1000 for node_id in hits]
+        for way in member_ways:
+            for c_id, d_id in zip(way.node_ids, way.node_ids[1:]):
+                c, d = dataset.nodes.get(c_id), dataset.nodes.get(d_id)
+                if c is None or d is None:
+                    continue
+                for a_id, b_id, a, b in main_segments:
+                    if (
+                        max(a.lon, b.lon) < min(c.lon, d.lon)
+                        or min(a.lon, b.lon) > max(c.lon, d.lon)
+                        or max(a.lat, b.lat) < min(c.lat, d.lat)
+                        or min(a.lat, b.lat) > max(c.lat, d.lat)
+                    ):
+                        continue
+                    if {a_id, b_id} & {c_id, d_id}:
+                        continue
+                    fraction = _intersection(a, b, c, d)
+                    if fraction is not None:
+                        length_m = abs(GEOD.inv(a.lon, a.lat, b.lon, b.lat)[2])
+                        km_values.append((distances[a_id] + fraction * length_m) / 1000)
+        if not km_values:
+            continue
+        lower, upper = min(km_values), max(km_values)
+        projected.append(RiverEvent(
+            node_id=None,
+            km=(lower + upper) / 2,
+            kind=kind,
+            label=relation.tags.get("name", ""),
+            object_type="relation",
+            osm_id=relation.osm_id,
+            match_method="shared_main_nodes" if hits else "geometric_intersection",
+            matched_node_ids=hits,
+            matched_km_range=[lower, upper],
+        ))
     return projected
 
 

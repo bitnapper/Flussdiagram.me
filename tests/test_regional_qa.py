@@ -9,7 +9,7 @@ import pytest
 from riverfahrplan.catalogue import build_catalogue
 from riverfahrplan.graph import build_graph
 from riverfahrplan.hydrology import build_river_model
-from riverfahrplan.osm import OsmNode, OsmWay
+from riverfahrplan.osm import OsmNode, OsmWay, OsmRelation
 from riverfahrplan.pipeline import load_dataset_file, process
 from riverfahrplan.pbf import (
     OSMIUM_FILTER_EXPRESSIONS,
@@ -29,6 +29,7 @@ from riverfahrplan.regional import (
     make_parser,
 )
 from riverfahrplan.resources import default_query_dir, default_web_dir
+from riverfahrplan.svg_renderer import render_svg
 
 FIXTURE = Path(__file__).parent / "fixtures" / "simple_river.json"
 QUERY_DIR = default_query_dir()
@@ -87,7 +88,7 @@ print(\"\"\"<osm version='0.6'>
     assert catalogue["features"][0]["properties"]["wikidata_id"] == "QXML"
     assert catalogue["features"][0]["properties"]["geometry_complete"] is True
     command = osmium_filter_command(pbf_path, fake_osmium)
-    assert command[-3:] == list(OSMIUM_FILTER_EXPRESSIONS)
+    assert command[-len(OSMIUM_FILTER_EXPRESSIONS):] == list(OSMIUM_FILTER_EXPRESSIONS)
     assert command[1:3] == ["tags-filter", "--no-progress"]
 
 
@@ -116,6 +117,57 @@ def test_regional_pbf_filter_loads_analysis_objects():
     assert "n/ford" in command
     assert "wr/natural=water" in command
     assert "w/barrier=weir,dam" in command
+    assert "r/barrier=weir,dam" in command
+
+
+def test_structure_relation_is_one_event_and_not_a_catalogue_river(tmp_path):
+    dataset = load_dataset_file(FIXTURE)
+    dataset.nodes[800] = OsmNode(800, 9.99, 50.005)
+    dataset.nodes[801] = OsmNode(801, 10.01, 50.005)
+    dataset.nodes[802] = OsmNode(802, 9.99, 50.006)
+    dataset.nodes[803] = OsmNode(803, 10.01, 50.006)
+    dataset.ways[810] = OsmWay(810, [800, 801], {"building": "yes"})
+    dataset.ways[811] = OsmWay(811, [802, 803], {"barrier": "weir"})
+    dataset.relations[820] = OsmRelation(
+        820,
+        {"type": "waterway", "waterway": "weir", "wikidata": "QWEIR", "name": "Sperrwerk"},
+        [
+            {"type": "way", "ref": 810, "role": "building"},
+            {"type": "way", "ref": 811, "role": "wall"},
+        ],
+    )
+
+    assert [feature["properties"]["wikidata_id"] for feature in build_catalogue(dataset)["features"]] == ["QTEST"]
+    assert not any(finding.wikidata_id == "QWEIR" for finding in collect_structural_qa_findings(dataset))
+    subset = RegionalDatasetIndex(dataset).subset_for("QTEST")
+    assert 820 in subset.relations
+    assert {810, 811} <= subset.ways.keys()
+    model = build_river_model(subset, build_graph(subset, "QTEST"), "QTEST")
+    structures = [event for event in model.events if event.kind == "weir" and event.osm_id in {811, 820}]
+    assert len(structures) == 1
+    assert structures[0].object_type == "relation"
+    assert structures[0].osm_id == 820
+    assert structures[0].label == "Sperrwerk"
+    assert structures[0].match_method == "geometric_intersection"
+    svg_path = tmp_path / "structure.svg"
+    render_svg(model, svg_path, debug=True)
+    svg = svg_path.read_text(encoding="utf-8")
+    assert 'id="event-symbol-relation-820"' in svg
+    assert 'href="https://www.openstreetmap.org/relation/820"' in svg
+
+
+def test_structure_relation_without_crossing_is_not_projected():
+    dataset = load_dataset_file(FIXTURE)
+    dataset.nodes[800] = OsmNode(800, 10.1, 50.005)
+    dataset.nodes[801] = OsmNode(801, 10.2, 50.005)
+    dataset.ways[810] = OsmWay(810, [800, 801], {"building": "yes"})
+    dataset.relations[820] = OsmRelation(
+        820, {"waterway": "security_lock", "wikidata": "QWEIR"},
+        [{"type": "way", "ref": 810, "role": "building"}],
+    )
+    model = build_river_model(dataset, build_graph(dataset, "QTEST"), "QTEST")
+    assert not any(event.osm_id == 820 for event in model.events)
+    assert all(feature["properties"]["wikidata_id"] != "QWEIR" for feature in build_catalogue(dataset)["features"])
 
 
 def test_regional_index_excludes_unconnected_waterways():
