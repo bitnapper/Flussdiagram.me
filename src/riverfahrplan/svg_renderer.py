@@ -38,13 +38,6 @@ RECEIVER_TITLES = {
     "basin": "Becken",
     "sea": "Meer",
     "water": "Gewässerfläche",
-    "wetland": "Feuchtgebiet",
-    "bog": "Moor",
-    "fen": "Niedermoor",
-    "marsh": "Sumpf",
-    "swamp": "Sumpf",
-    "reedbed": "Röhricht",
-    "wet_meadow": "Feuchtwiese",
 }
 
 AREA_RECEIVERS = {"lake", "pond", "reservoir", "basin", "sea", "water"}
@@ -55,7 +48,6 @@ BRANCH_TITLES = {
     "tributary": "Zufluss",
     "distributary": "Abfluss",
     "side_stream": "Seitennetz",
-    "transfer": "Überleitung",
 }
 
 PASSAGE_TITLES = {
@@ -97,8 +89,6 @@ class SvgRenderPlan:
     passage_placements: tuple
     flexible_label_sides: dict
     event_label_sides: dict
-    event_label_offsets: dict
-    suppressed_event_labels: frozenset
     label_positions: dict
 
 
@@ -176,9 +166,10 @@ def _waterway_link(content, wikidata_id, link_mode, accessible_name=None):
     if not wikidata_id or link_mode == "none":
         return content
     wikidata = escape(wikidata_id, quote=True)
+    identity_attribute = "data-river-id" if wikidata.startswith("R") else "data-wikidata-id"
     attributes = (
         f'class="waterway-link waterway-link-{link_mode}" '
-        f'data-wikidata-id="{wikidata}" data-svg-href="{wikidata}.svg"'
+        f'{identity_attribute}="{wikidata}" data-svg-href="{wikidata}.svg"'
     )
     if accessible_name:
         attributes += f' aria-label="{escape(accessible_name, quote=True)}"'
@@ -283,19 +274,6 @@ def _branch_debug_card(branch, width):
                     f"OSM node {branch.rejoin_node_id} – Wiedereinleitung",
                 )
             )
-    for connection in branch.transfer_connections:
-        role = {
-            "source": "Ausgangsgewässer",
-            "destination": "Zielgewässer",
-        }.get(connection.get("role"), connection.get("role", "Verbindung"))
-        name = connection.get("name") or "unbenannt"
-        rows.append(
-            _debug_object_link(
-                connection.get("object_type") or "way",
-                connection["osm_id"],
-                f"{role}: {name}",
-            )
-        )
     tags = []
     if branch.waterway_type:
         tags.append(f"waterway={branch.waterway_type}")
@@ -396,23 +374,6 @@ def _event_debug_card(event, width, model=None):
                 )
             )
         )
-    if event.kind == "source" and model is not None and model.source is not None:
-        source = model.source
-        source_titles = {
-            "point": "Quellpunkt",
-            "named_source": "Benannter Quellpunkt",
-            "spring": "Quelle",
-            "source_area": RECEIVER_TITLES.get(
-                source.subtype or "wetland", source.subtype or "Quellgebiet"
-            ),
-            "confluence": "Zusammenfluss",
-        }
-        rows.append(escape(f"Quelltyp: {source_titles.get(source.kind, source.kind)}"))
-        if source.name and (
-            model.source_waterbody is None
-            or source.name != model.source_waterbody.name
-        ):
-            rows.append(escape(f"Name: {source.name}"))
     if event.kind == "formation" and model is not None:
         rows.append(escape(f"Art: Entstehung aus {len(model.source_branches)} Quellflüssen"))
         for branch in model.source_branches:
@@ -550,10 +511,9 @@ def _branch_label(
     else:
         kilometre = ("am Seitenarm" if branch.side_distance_km is not None
                       else f"{branch.junction_km:.1f} km")
-        display_label = _transfer_display_label(branch)
-        if display_label:
+        if branch.label:
             first, second = _inside_label_parts(
-                display_label, kilometre, anchor
+                branch.label, kilometre, anchor
             )
             markup, wrapped = _joined_label_markup(
                 first, second, x, anchor, width
@@ -574,12 +534,12 @@ def _branch_label(
     )
     accessible_name = _accessible_object_name(
         branch.kind,
-        _transfer_display_label(branch),
+        branch.label,
         BRANCH_TITLES,
     )
     return _waterway_link(
         hitbox + text,
-        branch.wikidata_id,
+        branch.river_id or branch.wikidata_id,
         link_mode,
         accessible_name,
     )
@@ -663,12 +623,14 @@ def _render_side_details(branch, branch_x, sign, y, width, debug, link_mode,
             f'data-osm-way-id="{child.way_id}"'
             + (f' data-osm-relation-id="{child.relation_id}"'
                if child.relation_id is not None else "")
-            + (f' data-wikidata-id="{escape(child.wikidata_id, quote=True)}"'
+            + (f' data-river-id="{escape(child.river_id, quote=True)}"'
+               if child.river_id and child.river_id.startswith("R") else
+               f' data-wikidata-id="{escape(child.wikidata_id, quote=True)}"'
                if child.wikidata_id else "")
             + " "
             + _accessibility_attributes(
                 accessible_name,
-                focusable=not child.wikidata_id or link_mode == "none",
+                focusable=not (child.river_id or child.wikidata_id) or link_mode == "none",
             )
             + ">"
         )
@@ -747,9 +709,7 @@ def _render_side_details(branch, branch_x, sign, y, width, debug, link_mode,
         if not label_parts:
             output.append("</g>")
             continue
-        # Match the clearance used for main-stem events. The 12-unit symbol
-        # backdrop otherwise leaves only six units before a side-event label.
-        label_x = attachment_x + sign * 24
+        label_x = attachment_x + sign * 18
         label_y = label_positions.get(
             ("side_event", branch.way_id, object_type, osm_id), yy + 5,
         )
@@ -825,42 +785,6 @@ def _choose_label_side(label_candidates, desired_y, preferred_side,
     if scores[-1] == scores[1]:
         return preferred_side
     return min(scores, key=scores.get)
-
-
-def _event_blocked_sides(event, branches, branch_signs, y, clearance=16):
-    """Return sides where horizontal branch geometry crosses an event label."""
-    event_y = y(event.km)
-    blocked = set()
-    for branch in branches:
-        attachment_kms = [branch.junction_km]
-        if branch.kind == "side_stream":
-            if branch.rejoin_km is not None:
-                attachment_kms.append(branch.rejoin_km)
-            attachment_kms.extend(
-                connection["km"]
-                for connection in branch.connections
-                if connection.get("km") is not None
-            )
-        if any(abs(event_y - y(km)) < clearance for km in attachment_kms):
-            blocked.add(branch_signs[branch.way_id])
-    return blocked
-
-
-def _suppressed_source_labels(model, events):
-    """Hide a duplicate source kilometre when a source feature labels it."""
-    if model.source_waterbody is None:
-        return frozenset()
-    feature_kms = [
-        event.km
-        for event in events
-        if event.kind not in {"mouth", "source"}
-    ]
-    return frozenset(
-        _event_identity(event)
-        for event in events
-        if event.kind == "source"
-        and any(math.isclose(event.km, km, abs_tol=1e-6) for km in feature_kms)
-    )
 
 
 def _label_leader(object_id, x1, y1, x2, y2, css_class):
@@ -1237,32 +1161,6 @@ def _branch_flow_direction(kind, rendered_sign):
     return None
 
 
-def _transfer_display_label(branch):
-    """Include the connected river system in a transfer's label."""
-    if branch.kind != "transfer":
-        return branch.label
-    opposite_role = "destination" if branch.transfer_role == "source" else "source"
-    names = list(dict.fromkeys(
-        item.get("name")
-        for item in branch.transfer_connections
-        if item.get("role") == opposite_role and item.get("name")
-    ))
-    other = ", ".join(names)
-    if branch.transfer_role == "source":
-        return " → ".join(part for part in (branch.label, other) if part)
-    return " → ".join(part for part in (other, branch.label) if part)
-
-
-def _branch_direction(branch, rendered_sign):
-    if branch.kind == "transfer":
-        if branch.transfer_role == "source":
-            return "left" if rendered_sign < 0 else "right"
-        if branch.transfer_role == "destination":
-            return "right" if rendered_sign < 0 else "left"
-        return None
-    return _branch_flow_direction(branch.kind, rendered_sign)
-
-
 def _side_stream_connection_direction(role, rendered_sign):
     """Return the schematic flow direction for a side-network port."""
     if role == "outlet":
@@ -1628,35 +1526,19 @@ def _build_render_plan(
         )
 
     event_label_sides = {}
-    event_label_offsets = {}
-    suppressed_event_labels = _suppressed_source_labels(model, visible_events)
     preferred_event_side = -1
     for event in visible_events:
-        event_key = _event_identity(event)
-        if event.kind == "mouth" or event_key in suppressed_event_labels:
+        if event.kind == "mouth":
             continue
         desired_y = y(event.km) + 5
-        blocked_sides = _event_blocked_sides(
-            event,
-            visible_branches,
-            branch_signs,
-            y,
-        )
-        allowed_sides = tuple(
-            side for side in (-1, 1) if side not in blocked_sides
-        ) or (-1, 1)
+        event_key = _event_identity(event)
         flexible_labels.append((
             desired_y,
             "event",
             event_key,
             preferred_event_side,
-            allowed_sides,
+            (-1, 1),
         ))
-        event_label_offsets[event_key] = (
-            layout.branch_length + 12
-            if blocked_sides == {-1, 1}
-            else 24
-        )
         preferred_event_side *= -1
 
     flexible_label_sides = {}
@@ -1713,8 +1595,6 @@ def _build_render_plan(
         passage_placements=passage_placements,
         flexible_label_sides=flexible_label_sides,
         event_label_sides=event_label_sides,
-        event_label_offsets=event_label_offsets,
-        suppressed_event_labels=suppressed_event_labels,
         label_positions=label_positions,
     )
 
@@ -1763,11 +1643,9 @@ def _render_event_layer(model, plan, debug):
             text_x = x
             text_y = yy + 26
             anchor = "middle"
-        elif event_key in plan.suppressed_event_labels:
-            text_x = text_y = anchor = None
         else:
             sign = plan.event_label_sides[event_key]
-            text_x = x + sign * plan.event_label_offsets[event_key]
+            text_x = x + sign * 24
             text_y = plan.label_positions.get(("event", event_key), yy + 5)
             anchor = "end" if sign < 0 else "start"
 
@@ -1777,10 +1655,6 @@ def _render_event_layer(model, plan, debug):
             f'data-osm-{event_key[0]}-id="{event_key[1]}">'
         )
         out.append(_event_symbol(event, x, yy))
-
-        if event_key in plan.suppressed_event_labels:
-            out.append("</g>")
-            continue
 
         if not is_mouth:
             leader = _label_leader(
@@ -1906,7 +1780,7 @@ def render_svg(
         )
     out.extend([
         f'<svg id="riverfahrplan" class="riverfahrplan" '
-        f'data-wikidata-id="{escape(model.wikidata_id, quote=True)}" '
+        f'{"data-river-id" if model.wikidata_id.startswith("R") else "data-wikidata-id"}="{escape(model.wikidata_id, quote=True)}" '
         f'data-embedded="{str(bool(embedded)).lower()}" '
         f'data-waterway-link-mode="{waterway_link_mode}" '
         f'data-vertical-scale="{vertical_scale}" xmlns="http://www.w3.org/2000/svg" '
@@ -1989,7 +1863,7 @@ def render_svg(
         label_x = branch_x + sign * 12
         accessible_name = _accessible_object_name(
             branch.kind,
-            _transfer_display_label(branch),
+            branch.label,
             BRANCH_TITLES,
         )
         out.append(
@@ -2003,14 +1877,15 @@ def render_svg(
                 else ""
             )
             + (
+                f' data-river-id="{escape(branch.river_id, quote=True)}"'
+                if branch.river_id and branch.river_id.startswith("R") else
                 f' data-wikidata-id="{escape(branch.wikidata_id, quote=True)}"'
-                if branch.wikidata_id
-                else ""
+                if branch.wikidata_id else ""
             )
             + " "
             + _accessibility_attributes(
                 accessible_name,
-                focusable=not branch.wikidata_id or waterway_link_mode == "none",
+                focusable=not (branch.river_id or branch.wikidata_id) or waterway_link_mode == "none",
             )
             + ">"
         )
@@ -2148,7 +2023,7 @@ def render_svg(
                 f'{" branch-fish-pass" if is_fish_pass else ""}" '
                 f'd="M {branch_x} {junction_y:.2f} L {x} {junction_y:.2f}"/>'
             )
-            direction = _branch_direction(branch, sign)
+            direction = _branch_flow_direction(branch.kind, sign)
             indicator = _horizontal_flow_indicator(
                 branch_x,
                 x,
@@ -2268,7 +2143,6 @@ def render_svg(
             "tributary": "Zufluss",
             "distributary": "Abfluss",
             "side_stream": "Seitenarm",
-            "transfer": "Überleitung",
             "fish_pass": "Fischpass",
         }
         for kind in branch_kinds:
@@ -2298,7 +2172,7 @@ def render_svg(
                     f'<line class="branch branch-{kind}" x1="{legend_x}" y1="{yy}" '
                     f'x2="{legend_x + 55}" y2="{yy}"/>'
                 )
-                direction = "left" if kind == "distributary" else "right"
+                direction = "right" if kind == "tributary" else "left"
                 legend_branch_flow = _horizontal_flow_indicator(
                     legend_x,
                     legend_x + 55,
