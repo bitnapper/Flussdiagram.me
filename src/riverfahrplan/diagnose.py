@@ -70,13 +70,18 @@ def diagnose(report, catalogue, manifest, *, output_dir=None, wikidata_id=None, 
             "detail": "Im Katalog, Buildbericht und Manifest vorhanden; Darstellung im Frontend prüfen."}
 
 
-def main(argv=None):
+def make_parser():
     parser = argparse.ArgumentParser(description="Fehlende Gewässer in einem bestehenden Regional-Build eingrenzen")
     parser.add_argument("--output-dir", type=Path, required=True, help="Verzeichnis mit build-report.json")
     group = parser.add_mutually_exclusive_group(required=True)
     group.add_argument("--wikidata-id")
     group.add_argument("--osm-relation-id", type=int)
     group.add_argument("--osm-way-id", type=int)
+    return parser
+
+
+def main(argv=None):
+    parser = make_parser()
     args = parser.parse_args(argv)
     try:
         data = [json.loads((args.output_dir / name).read_text(encoding="utf-8"))
