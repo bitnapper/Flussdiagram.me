@@ -67,8 +67,8 @@
     return result.toString();
   }
 
-  function osmHash(relationId, currentHash = "") {
-    const result = new URLSearchParams({ osm: `relation/${relationId}` });
+  function osmHash(osmId, currentHash = "", objectType = "relation") {
+    const result = new URLSearchParams({ osm: `${objectType}/${osmId}` });
     const remaining = new URLSearchParams(hashWithoutRiver(currentHash));
     remaining.forEach((value, key) => result.append(key, value));
     return result.toString();
