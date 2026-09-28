@@ -1,0 +1,80 @@
+#!/usr/bin/env bash
+# Notify about the actual exit status of a build or upload command.
+set -u -o pipefail
+
+usage() {
+  echo "Usage: $0 --label NAME [--report BUILD_REPORT_JSON] -- COMMAND [ARG ...]" >&2
+  exit 2
+}
+
+label=
+report=
+while (( $# )); do
+  case "$1" in
+    --label) (( $# >= 2 )) || usage; label=$2; shift 2 ;;
+    --report) (( $# >= 2 )) || usage; report=$2; shift 2 ;;
+    --) shift; break ;;
+    *) usage ;;
+  esac
+done
+[[ -n "$label" && $# -gt 0 ]] || usage
+
+log_file=$(mktemp) || exit 1
+start_marker=$(mktemp) || { rm -f "$log_file"; exit 1; }
+trap 'rm -f "$log_file" "$start_marker"' EXIT
+started=$SECONDS
+
+"$@" 2>&1 | tee "$log_file"
+status=${PIPESTATUS[0]}
+elapsed=$((SECONDS - started))
+report_summary=
+render_errors=0
+
+if (( status == 0 )) && [[ -n "$report" ]]; then
+  if [[ ! -f "$report" || ! "$report" -nt "$start_marker" ]]; then
+    status=1
+    printf 'Fehler: Build-Report wurde nicht neu geschrieben: %s\n' "$report" | tee -a "$log_file" >&2
+  else
+    report_summary=$(python3 - "$report" <<'PY'
+import json
+import sys
+
+with open(sys.argv[1], encoding="utf-8") as stream:
+    summary = json.load(stream)["summary"]
+print(f"{summary['rendered_rivers']} Diagramme, "
+      f"{summary['failed_rivers']} Gewässerfehler, "
+      f"{summary['requested_rivers']} verarbeitet")
+print(summary["failed_rivers"])
+PY
+    ) || status=1
+    if (( status == 0 )); then
+      render_errors=${report_summary##*$'\n'}
+      report_summary=${report_summary%$'\n'*}
+    else
+      printf 'Fehler: Build-Report lässt sich nicht auswerten: %s\n' "$report" | tee -a "$log_file" >&2
+    fi
+  fi
+fi
+
+if (( status != 0 )); then
+  title="$label fehlgeschlagen (Exit $status)"
+  detail=$(tail -n 8 "$log_file")
+  if (( ${#detail} > 1500 )); then
+    detail=${detail: -1500}
+  fi
+  body="Laufzeit: ${elapsed} s. Letzte Ausgabe:"$'\n'"${detail}"
+elif (( render_errors > 0 )); then
+  title="$label mit $render_errors Gewässerfehlern"
+  body="Laufzeit: ${elapsed} s. ${report_summary}. Details: ${report}"
+else
+  title="$label erfolgreich"
+  detail=${report_summary:-$(tail -n 3 "$log_file")}
+  body="Laufzeit: ${elapsed} s. ${detail}"
+fi
+
+# Keep notification bodies bounded even if a command prints a long traceback.
+body=${body:0:1800}
+if ! apprise --title "$title" --body "$body"; then
+  echo "Warnung: Apprise-Benachrichtigung fehlgeschlagen" >&2
+fi
+exit "$status"
