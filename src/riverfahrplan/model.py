@@ -75,6 +75,7 @@ class MouthReceiver:
     kind: str | None
     bank: str | None = None
     wikidata_id: str | None = None
+    flow_direction: str | None = None
 
 
 @dataclass
