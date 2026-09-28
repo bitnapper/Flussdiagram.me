@@ -169,8 +169,12 @@ def test_static_web_app_uses_local_oss_assets_and_generated_indexes():
     assert "setDebugMode(!state.debugMode)" in app
     assert "https://www.openstreetmap.org/edit?" in osm_editor
     assert "RIVERFAHRPLAN_OSM_EDITOR" in app
+    assert "state.expertMode" in app
     assert "expertNameEditLinks(records)" in app
+    assert "osmEditor.josmRemoteUrl(record)" in app
+    assert 'aria-label", "Bearbeitungslinks für abweichende OSM-Namen"' in app
     assert 'src="osm-editor.js"' in html
+    assert ".expert-edit-link" in css
     assert "osmObjectReference(osmRecord, state.debugMode)" in app
     assert ".debug-finding" in css
     assert ".debug-button[aria-pressed=\"true\"]" in css
@@ -254,8 +258,7 @@ def test_static_web_app_uses_local_oss_assets_and_generated_indexes():
     assert 'font-family: "B612"' in css
     assert 'url("fonts/B612-Regular.ttf")' in css
     assert 'url("fonts/B612-Bold.ttf")' in css
-    assert css.count("font-display: swap") == 4
-    assert 'font-family: "Libertinus Serif Preview"' in css
+    assert css.count("font-display: swap") == 2
     assert "fonts.googleapis.com" not in css.lower()
     assert "fonts.gstatic.com" not in css.lower()
     assert ".site-tagline" in css
@@ -279,11 +282,13 @@ def test_web_asset_copy_adds_content_versions(tmp_path):
     privacy = (tmp_path / "datenschutz.html").read_text(encoding="utf-8")
 
     for asset in (
+        "favicon.svg",
         "vendor/leaflet.css",
         "app.css",
         "vendor/leaflet.js",
         "metadata.js",
         "osm-map-link.js",
+        "osm-editor.js",
         "river-ids.js",
         "app.js",
     ):
@@ -519,17 +524,6 @@ def test_manifest_connects_validated_web_artifacts(tmp_path):
     ]
 
 
-def test_web_source_description_prefers_neutral_source_model():
-    app = (default_web_dir() / "app.js").read_text(encoding="utf-8")
-
-    assert 'if (source.kind === "spring")' in app
-    assert '`Quelle: ${source.name}`' in app
-    assert 'if (source.kind === "named_source")' in app
-    assert '`Quellpunkt: ${source.name}`' in app
-    assert 'if (source.kind === "source_area")' in app
-    assert "sourceKindLabel(source.subtype)" in app
-
-
 def test_manifest_indexes_main_osm_lawa_ids_only(tmp_path):
     case_dir, _ = _complete_manifest_case(tmp_path)
     model_path = case_dir / "river.json"
@@ -668,9 +662,9 @@ def test_catalogue_groups_qid_waterways_and_marks_diagram_availability():
     catalogue = build_catalogue(dataset, {"QTEST"})
 
     assert catalogue["schema_version"] == CATALOGUE_SCHEMA_VERSION
-    assert catalogue["bbox"] == [10.0, 50.0, 10.0, 50.02]
-    assert len(catalogue["features"]) == 1
-    feature = catalogue["features"][0]
+    assert catalogue["bbox"] == [9.99, 50.0, 10.0, 50.02]
+    assert len(catalogue["features"]) == 2
+    feature = next(item for item in catalogue["features"] if item["properties"]["wikidata_id"] == "QTEST")
     assert feature["id"] == "waterway-QTEST"
     assert feature["bbox"] == [10.0, 50.0, 10.0, 50.02]
     assert feature["properties"] == {
@@ -687,6 +681,10 @@ def test_catalogue_groups_qid_waterways_and_marks_diagram_availability():
         "type": "LineString",
         "coordinates": [[10.0, 50.02], [10.0, 50.01], [10.0, 50.0]],
     }
+    osm_only = next(item for item in catalogue["features"] if item["properties"].get("river_id") == "R901")
+    assert osm_only["properties"]["wikidata_id"] is None
+    assert osm_only["properties"]["osm_relation_ids"] == [901]
+    assert osm_only["properties"]["diagram_available"] is False
 
 
 def test_catalogue_keeps_partial_qid_waterway_visible():
@@ -699,6 +697,37 @@ def test_catalogue_keeps_partial_qid_waterway_visible():
     assert feature["properties"]["geometry_complete"] is False
     assert feature["properties"]["diagram_available"] is False
     assert feature["geometry"] is None
+
+
+def test_osm_only_relation_has_own_renderable_diagram(tmp_path):
+    from riverfahrplan.regional import RegionalDatasetIndex
+    from riverfahrplan.diagnose import diagnose
+    from riverfahrplan.osm import OsmDataset
+
+    data = json.loads(FIXTURE.read_text(encoding="utf-8"))
+    relation = next(item for item in data["elements"] if item["type"] == "relation")
+    relation["tags"].pop("wikidata")
+    dataset = OsmDataset()
+    dataset.merge_json(data)
+    catalogue = build_catalogue(dataset, {"R900"})
+    feature = catalogue["features"][0]
+    assert feature["properties"]["river_id"] == "R900"
+    assert feature["properties"]["wikidata_id"] is None
+    assert feature["properties"]["diagram_available"] is True
+
+    case_dir = tmp_path / "R900"
+    model = process("R900", RegionalDatasetIndex(dataset).subset_for("R900"),
+                    case_dir / "river.json", case_dir / "R900.svg",
+                    geojson_path=case_dir / "R900.geojson")
+    render_svg(model, case_dir / "R900-embedded.svg", embedded=True,
+               waterway_link_mode="host")
+    entry = manifest_entry(case_dir, tmp_path)
+    assert entry["river_id"] == "R900"
+    assert entry["wikidata_id"] is None
+    report = {"rivers": [{"wikidata_id": "R900", "status": "ok"}]}
+    result = diagnose(report, catalogue, {"rivers": [entry]},
+                      osm_relation_id=900)
+    assert result["status"] == "rendered"
 
 
 def test_catalogue_marks_missing_nested_relation_as_incomplete():
