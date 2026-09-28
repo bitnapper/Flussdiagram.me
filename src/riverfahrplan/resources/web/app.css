@@ -15,16 +15,24 @@
 }
 
 @font-face {
-  font-family: "Libertinus Serif Preview";
-  src: url("fonts/LibertinusSerif-Regular.ttf") format("truetype");
+  font-family: "Libertinus Serif";
+  src: url("fonts/LibertinusSerif-Regular.otf") format("opentype");
   font-style: normal;
   font-weight: 400;
   font-display: swap;
 }
 
 @font-face {
-  font-family: "Libertinus Serif Preview";
-  src: url("fonts/LibertinusSerif-Bold.ttf") format("truetype");
+  font-family: "Libertinus Serif";
+  src: url("fonts/LibertinusSerif-Semibold.otf") format("opentype");
+  font-style: normal;
+  font-weight: 600;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "Libertinus Serif";
+  src: url("fonts/LibertinusSerif-Bold.otf") format("opentype");
   font-style: normal;
   font-weight: 700;
   font-display: swap;
@@ -106,7 +114,7 @@ a:focus-visible,
   display: block;
   min-width: 0;
   color: inherit;
-  font-family: inherit;
+  font-family: "Libertinus Serif", Georgia, serif;
   font-weight: 700;
   font-size: 1.55rem;
   line-height: 1;
@@ -114,7 +122,7 @@ a:focus-visible,
 }
 
 .site-tagline {
-  font-family: inherit;
+  font-family: "B612", ui-sans-serif, system-ui, sans-serif;
   font-size: 0.72rem;
   font-weight: 650;
   letter-spacing: 0.04em;
@@ -285,9 +293,13 @@ p {
   margin-top: 0;
 }
 
+h1,
+h2 {
+  font-family: "Libertinus Serif", Georgia, serif;
+}
+
 h1 {
   margin-bottom: 0.55rem;
-  font-family: inherit;
   font-size: clamp(1.75rem, 3vw, 2.4rem);
   font-weight: 600;
   line-height: 1.08;
@@ -1035,17 +1047,6 @@ h2 {
 .legal-note {
   color: var(--muted);
   font-size: 0.9rem;
-}
-
-/* Optional typography comparison for issue #181. Body copy keeps B612. */
-html.font-preview-libertinus .site-title,
-html.font-preview-libertinus h1,
-html.font-preview-libertinus h2 {
-  font-family: "Libertinus Serif Preview", Georgia, serif;
-}
-
-html.font-preview-libertinus h2 {
-  letter-spacing: normal;
 }
 
 @media (prefers-color-scheme: dark) {
