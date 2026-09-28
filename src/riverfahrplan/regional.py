@@ -184,6 +184,7 @@ def _render_river_case(wikidata_id, river_dataset, case_dir, layout_preset,
     """Render one isolated river; return messages for ordered parent output."""
     started = time.perf_counter()
     messages = []
+    phase_seconds = {}
     case_dir = Path(case_dir)
     case_dir.mkdir(parents=True, exist_ok=True)
     try:
@@ -193,12 +194,17 @@ def _render_river_case(wikidata_id, river_dataset, case_dir, layout_preset,
             layout_preset=layout_preset, vertical_scale=vertical_scale,
             stylesheet_path=stylesheet_path, waterway_link_mode="direct",
             geojson_path=case_dir / f"{wikidata_id}.geojson",
+            phase_timings=phase_seconds,
         )
+        embedded_started = time.perf_counter()
         render_svg(
             model, case_dir / f"{wikidata_id}-embedded.svg",
             layout_preset=layout_preset, vertical_scale=vertical_scale,
             stylesheet_path=stylesheet_path, embedded=True,
             waterway_link_mode="host",
+        )
+        phase_seconds["embedded_svg_seconds"] = round(
+            time.perf_counter() - embedded_started, 3
         )
         result = {"wikidata_id": wikidata_id, "name": model.name, "status": "ok"}
     except Exception as exc:
@@ -206,7 +212,8 @@ def _render_river_case(wikidata_id, river_dataset, case_dir, layout_preset,
         result = {"wikidata_id": wikidata_id, "name": wikidata_id,
                   "status": "error", "error_type": type(exc).__name__,
                   "message": str(exc)}
-    return result, messages, round(time.perf_counter() - started, 3), _peak_rss_mib()
+    return (result, messages, round(time.perf_counter() - started, 3),
+            _peak_rss_mib(), phase_seconds)
 
 
 def _bbox_for_way(dataset, way):
@@ -653,11 +660,11 @@ def build_regional_site(
         return (
             {"wikidata_id": wikidata_id, "name": names.get(wikidata_id) or wikidata_id,
              "status": "error", "error_type": type(exc).__name__, "message": message},
-            [f"  Fehler: {message}"], 0.0, None,
+            [f"  Fehler: {message}"], 0.0, None, {},
         )
 
     def record(wikidata_id, payload, preparation_seconds):
-        result, messages, render_seconds, worker_peak = payload
+        result, messages, render_seconds, worker_peak, phase_seconds = payload
         if result["status"] == "error":
             result["name"] = names.get(wikidata_id) or wikidata_id
         for message in messages:
@@ -679,10 +686,11 @@ def build_regional_site(
             "render_seconds": render_seconds,
             "seconds": round(preparation_seconds + render_seconds, 3),
             "worker_process_peak_rss_mib": worker_peak,
+            "phase_seconds": phase_seconds,
         })
 
     def report_completion(wikidata_id, payload, preparation_seconds):
-        result, _messages, render_seconds, _worker_peak = payload
+        result, _messages, render_seconds, _worker_peak, _phase_seconds = payload
         state = "Fertig" if result["status"] == "ok" else "Fehlgeschlagen"
         name = (result.get("name") if result["status"] == "ok"
                 else names.get(wikidata_id)) or wikidata_id

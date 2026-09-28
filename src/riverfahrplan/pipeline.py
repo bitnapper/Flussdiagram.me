@@ -1,4 +1,5 @@
 import json
+import time
 from pathlib import Path
 
 from .cache import JsonCache
@@ -231,15 +232,20 @@ def process(
     embedded=False,
     waterway_link_mode="direct",
     geojson_path=None,
+    phase_timings=None,
 ):
     progress = progress or _noop
+    phase_started = time.perf_counter()
     progress("Graph: baue Gewässergraph …")
     result = build_graph(dataset, wikidata_id)
+    if phase_timings is not None:
+        phase_timings["graph_seconds"] = round(time.perf_counter() - phase_started, 3)
     progress(
         f"Graph: {result.graph.number_of_nodes()} Knoten, "
         f"{result.graph.number_of_edges()} Kanten"
     )
 
+    phase_started = time.perf_counter()
     progress("Hydrologie: bestimme Hauptlauf, Mündung, Distanzen und Ereignisse …")
     model = build_river_model(dataset, result, wikidata_id)
     model.metadata["osm_objects"] = collect_osm_metadata(
@@ -300,6 +306,9 @@ def process(
             "gleichrangigen Quellflüssen angenommen"
         )
 
+    if phase_timings is not None:
+        phase_timings["model_and_qa_seconds"] = round(time.perf_counter() - phase_started, 3)
+    phase_started = time.perf_counter()
     river_json_path = Path(river_json_path)
     river_json_path.parent.mkdir(parents=True, exist_ok=True)
     river_json_path.write_text(
@@ -311,6 +320,9 @@ def process(
     if geojson_path is not None:
         write_river_geojson(model, dataset, geojson_path, progress=progress)
 
+    if phase_timings is not None:
+        phase_timings["data_export_seconds"] = round(time.perf_counter() - phase_started, 3)
+    phase_started = time.perf_counter()
     progress("SVG: rendere Fahrplan …")
     render_svg(
         model,
@@ -327,4 +339,6 @@ def process(
         waterway_link_mode=waterway_link_mode,
     )
     progress(f"SVG: geschrieben nach {Path(svg_path)}")
+    if phase_timings is not None:
+        phase_timings["svg_seconds"] = round(time.perf_counter() - phase_started, 3)
     return model

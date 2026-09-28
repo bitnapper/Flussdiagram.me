@@ -244,9 +244,16 @@ def test_regional_build_writes_partial_static_site_and_report(tmp_path):
         set(item) >= {
             "wikidata_id", "name", "status", "preparation_seconds",
             "render_seconds", "seconds", "worker_process_peak_rss_mib",
+            "phase_seconds",
         }
         for item in metrics["rivers"]
     )
+    successful = next(item for item in metrics["rivers"] if item["status"] == "ok")
+    assert set(successful["phase_seconds"]) == {
+        "graph_seconds", "model_and_qa_seconds", "data_export_seconds",
+        "svg_seconds", "embedded_svg_seconds",
+    }
+    assert all(value >= 0 for value in successful["phase_seconds"].values())
     assert [item["wikidata_id"] for item in metrics["slowest_rivers"]] == [
         item["wikidata_id"]
         for item in sorted(
@@ -440,9 +447,7 @@ def test_side_stream_relation_query_is_targeted():
         RELATION_IDS="901,902",
     )
     assert "relation(id:901,902)" in query
-    assert "relation(id:0)->.transfer_candidates" in query
-    assert "way(r.selected)" in query
-    assert "way(bn.transfer_nodes)" in query
+    assert "way(r.side_stream_relations)" in query
 
 
 def test_osm_qa_finds_clear_main_relation_topology_errors(tmp_path):
