@@ -247,6 +247,34 @@ def test_raw_and_regional_paths_have_same_network_feature_semantics():
     }
 
 
+def test_osm_only_render_failures_include_main_way_diagnostics(tmp_path):
+    dataset = load_dataset_file(FIXTURE)
+    dataset.ways[200].node_ids = [991, 992]
+    dataset.ways[401] = OsmWay(401, [4, 5], {"waterway": "weir"})
+    dataset.relations[901] = OsmRelation(
+        901, {"type": "waterway", "waterway": "stream", "name": "Ghost"},
+        [{"type": "way", "ref": 401, "role": "main_stream"}],
+    )
+    report = build_regional_site(
+        dataset, tmp_path / "dist", WEB_DIR,
+        wikidata_ids=["R901", "W200"], jobs=1,
+    )
+    failures = {item["wikidata_id"]: item for item in report["rivers"]}
+    assert report["summary"]["failed_rivers"] == 2
+    assert failures["R901"]["diagnostics"]["selected_main_way_count"] == 1
+    assert failures["R901"]["diagnostics"]["unsupported_way_count"] == 1
+    assert failures["R901"]["diagnostics"]["relations"][0]["member_roles"] == {
+        "way:main_stream": 1,
+    }
+    assert failures["W200"]["diagnostics"]["missing_node_count"] == 2
+    assert failures["W200"]["diagnostics"]["usable_edge_count"] == 0
+    assert any(
+        finding["wikidata_id"] == "R901"
+        and finding["code"] == "unsupported_main_waterway_type"
+        for finding in report["qa"]["findings"]
+    )
+
+
 def test_regional_build_writes_partial_static_site_and_report(tmp_path):
     dataset = load_dataset_file(FIXTURE)
     output_dir = tmp_path / "dist"
