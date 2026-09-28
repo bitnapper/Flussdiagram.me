@@ -1,0 +1,31 @@
+.TH RIVERFAHRPLAN-DIAGNOSE 1 "2026-09-28" "osm-river-fahrplan 0.1.0"
+.SH NAME
+riverfahrplan\-diagnose \- Fehlendes Gewässer im Regional\-Build untersuchen
+.SH SYNOPSIS
+.nf
+riverfahrplan\-diagnose \-\-output\-dir DIR (\-\-wikidata\-id QID | \-\-osm\-relation\-id ID | \-\-osm\-way\-id ID)
+.fi
+.SH DESCRIPTION
+Vergleicht Build\-Report, Katalog und Manifest und gibt den Status eines OSM\-Objekts oder einer Wikidata\-ID als JSON aus. Es wird kein Gewässer neu gerendert.
+.SH OPTIONS
+.TP
+.B \-h, \-\-help
+show this help message and exit
+.TP
+.B \-\-output\-dir OUTPUT\-DIR
+Verzeichnis mit build\-report.json
+.TP
+.B \-\-wikidata\-id WIKIDATA\-ID
+Gesuchte Wikidata\-ID.
+.TP
+.B \-\-osm\-relation\-id OSM\-RELATION\-ID
+Gesuchte OSM\-Relations\-ID.
+.TP
+.B \-\-osm\-way\-id OSM\-WAY\-ID
+Gesuchte OSM\-Way\-ID.
+.SH EXAMPLE
+.nf
+riverfahrplan\-diagnose \-\-output\-dir dist \-\-osm\-relation\-id 15704005
+.fi
+.SH SEE ALSO
+riverfahrplan(1), riverfahrplan\-regional\-build(1), riverfahrplan\-catalogue(1), riverfahrplan\-manifest(1), riverfahrplan\-web\-assets(1), riverfahrplan\-wikidata\-import(1), riverfahrplan\-elevation(1)
