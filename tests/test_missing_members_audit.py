@@ -35,7 +35,8 @@ def test_missing_members_are_matched_against_each_source_pbf(tmp_path):
         "wanted = set(pathlib.Path(sys.argv[sys.argv.index('-i') + 1]).read_text().split())\n"
         "available = {'a.osm.pbf': ['w1', 'n4'], 'b.osm.pbf': ['w2']}\n"
         "for osm_id in available[pathlib.Path(sys.argv[-1]).name]:\n"
-        "    if osm_id in wanted: print(f'{osm_id} v1')\n",
+        "    if osm_id in wanted: print(f'{osm_id} v1')\n"
+        "sys.exit(1 if wanted - set(available[pathlib.Path(sys.argv[-1]).name]) else 0)\n",
         encoding="utf-8",
     )
     fake_osmium.chmod(0o755)
@@ -79,3 +80,25 @@ def test_audit_rejects_pbf_names_that_do_not_match_build_report(tmp_path):
     assert result.returncode == 1
     assert "do not match" in result.stderr
     assert not output.exists()
+
+
+def test_getid_processing_error_is_not_classified_as_missing_ids(tmp_path):
+    import runpy
+
+    pbf = tmp_path / "source.osm.pbf"
+    pbf.write_bytes(b"test")
+    ids_file = tmp_path / "ids.txt"
+    ids_file.write_text("w1\n", encoding="ascii")
+    fake_osmium = tmp_path / "osmium"
+    fake_osmium.write_text(
+        "#!/usr/bin/env python3\nimport sys\n"
+        "print('corrupt input', file=sys.stderr)\n"
+        "sys.exit(1)\n",
+        encoding="utf-8",
+    )
+    fake_osmium.chmod(0o755)
+
+    script = runpy.run_path(str(SCRIPT), run_name="audit_test")
+    import pytest
+    with pytest.raises(RuntimeError, match="corrupt input"):
+        script["find_in_pbf"](str(fake_osmium), pbf, ids_file, {"w1"})
