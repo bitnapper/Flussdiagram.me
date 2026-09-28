@@ -128,7 +128,7 @@ class RiverModel:
 
     def as_dict(self):
         data = asdict(self)
-        if self.wikidata_id.startswith("R"):
+        if self.wikidata_id.startswith(("R", "W")):
             data["river_id"] = self.wikidata_id
             data["wikidata_id"] = None
         return data
