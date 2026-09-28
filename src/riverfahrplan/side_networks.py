@@ -422,6 +422,7 @@ def find_side_networks(
                 way_ids=sorted(way_ids),
                 relation_id=relation.osm_id if relation else None,
                 wikidata_id=branch_wikidata_id,
+                river_id=branch_wikidata_id or (f"R{relation.osm_id}" if relation else None),
                 kind="side_stream",
                 label=label,
                 junction_node_id=junction,
