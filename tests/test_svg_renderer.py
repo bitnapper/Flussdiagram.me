@@ -577,7 +577,7 @@ def test_terminal_diversion_draws_linked_horizontal_source_and_mouth(tmp_path):
         main_path=[1, 2], branches=[],
         events=[RiverEvent(1, 0, "mouth", ""), RiverEvent(2, 12, "source", "")],
         mouth_receiver=MouthReceiver("way", 1496235990, "Oker", "river", "right", "Q701512"),
-        source_donor=MouthReceiver("relation", 297028, "Ecker", "river", None, "Q1281562"),
+        source_donor=MouthReceiver("relation", 297028, "Ecker", "river", None, "Q1281562", "right"),
         source_kind="diversion",
     )
     output = tmp_path / "R15704005.svg"
@@ -585,6 +585,9 @@ def test_terminal_diversion_draws_linked_horizontal_source_and_mouth(tmp_path):
     root = ET.parse(output).getroot()
     assert root.find(".//*[@id='source-donor-line']") is not None
     assert root.find(".//*[@id='mouth-receiver-line']") is not None
+    assert root.find(".//*[@id='flow-source-donor']").get("class").find("flow-right") != -1
+    source_label = root.find(".//*[@id='event-label-node-2']")
+    assert abs(float(source_label.get("x")) - 400) > 90
     source = root.find(".//*[@id='source-donor-relation-297028']")
     assert source.get("data-osm-relation-id") == "297028"
     assert "Ecker" in "".join(source.itertext())

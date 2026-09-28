@@ -1326,6 +1326,11 @@ def _render_source_donor(model, x, source_y, half_width, link_mode):
         f'<line id="source-donor-line" class="mouth-receiver-line source-donor-line" '
         f'x1="{x - half_width}" y1="{source_y:.2f}" '
         f'x2="{x + half_width}" y2="{source_y:.2f}"/>',
+        _horizontal_flow_indicator(
+            x - half_width, x + half_width, source_y,
+            donor.flow_direction, 8, "flow-source-donor",
+            "flow-indicator-source-donor",
+        ),
         _interaction_hitbox(
             "source-donor-hitbox",
             f"M {x - half_width:.2f} {source_y:.2f} "
@@ -1677,7 +1682,11 @@ def _render_event_layer(model, plan, debug):
             anchor = "middle"
         else:
             sign = plan.event_label_sides[event_key]
-            text_x = x + sign * 24
+            source_donor_label = (model.source_donor is not None
+                                  and event.kind == "source"
+                                  and event.node_id == model.source_node_id)
+            offset = plan.layout.mouth_receiver_half_width + 16 if source_donor_label else 24
+            text_x = x + sign * offset
             text_y = plan.label_positions.get(("event", event_key), yy + 5)
             anchor = "end" if sign < 0 else "start"
 

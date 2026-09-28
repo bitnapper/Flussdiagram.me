@@ -806,6 +806,8 @@ def build_river_model(dataset, result, wikidata_id, stage_timings=None):
                 name=donor_branch.label,
                 kind=donor_branch.waterway_type or "river", bank=None,
                 wikidata_id=donor_branch.wikidata_id,
+                flow_direction=(donor_branch.side
+                                if donor_branch.side in {"left", "right"} else None),
             )
             branches = [branch for branch in branches if branch is not donor_branch]
 
