@@ -31,6 +31,18 @@ riverfahrplan-diagnose = "riverfahrplan.diagnose:main"
 [tool.setuptools.packages.find]
 where = ["src"]
 
+[tool.setuptools.data-files]
+"share/man/man1" = [
+    "man/riverfahrplan.1",
+    "man/riverfahrplan-regional-build.1",
+    "man/riverfahrplan-catalogue.1",
+    "man/riverfahrplan-manifest.1",
+    "man/riverfahrplan-diagnose.1",
+    "man/riverfahrplan-web-assets.1",
+    "man/riverfahrplan-wikidata-import.1",
+    "man/riverfahrplan-elevation.1",
+]
+
 [tool.setuptools.package-data]
 riverfahrplan = [
     "styles/*.css",
