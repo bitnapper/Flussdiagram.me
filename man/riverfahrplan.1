@@ -1,0 +1,85 @@
+.TH RIVERFAHRPLAN 1 "2026-09-28" "osm-river-fahrplan 0.1.0"
+.SH NAME
+riverfahrplan \- Schematisches SVG für ein Gewässer erzeugen
+.SH SYNOPSIS
+.nf
+riverfahrplan [QID] [OPTIONEN]
+.fi
+.SH DESCRIPTION
+Lädt OSM\-Daten aus Overpass oder einer lokalen Rohdatendatei, baut das Gewässermodell und schreibt River\-JSON und SVG. Mit \-\-river\-json\-input wird nur das SVG erneut gerendert.
+.SH OPTIONS
+.TP
+.B \-h, \-\-help
+show this help message and exit
+.TP
+.B WIKIDATA_ID
+Wikidata\-ID des Gewässers; Standard: Q445057 (Oder).
+.TP
+.B \-\-queries QUERIES
+Verzeichnis der Overpass\-Abfragevorlagen.
+.TP
+.B \-\-cache\-dir CACHE\-DIR
+Verzeichnis für zwischengespeicherte Overpass\-Antworten.
+.TP
+.B \-\-no\-cache
+Overpass\-Abfragen ohne Zwischenspeicherung ausführen.
+.TP
+.B \-\-refresh\-cache
+Zwischengespeicherte Antworten neu laden.
+.TP
+.B \-\-osm\-input, \-\-input\-json OSM\-INPUT
+gespeicherte OSM\-/Overpass\-Rohdaten einlesen
+.TP
+.B \-\-river\-json\-input RIVER\-JSON\-INPUT
+berechnetes River\-Modell ohne OSM\-Auswertung nur rendern
+.TP
+.B \-\-osm\-output, \-\-save\-osm\-json OSM\-OUTPUT
+zusammengeführte OSM\-/Overpass\-Rohdaten speichern
+.TP
+.B \-\-river\-json\-output, \-\-json\-output RIVER\-JSON\-OUTPUT
+berechnetes River\-Modell speichern (Standard: river.json)
+.TP
+.B \-\-svg\-output SVG\-OUTPUT
+SVG\-Zieldatei (Standard aus Wikidata\-ID und Modus)
+.TP
+.B \-\-geojson\-output GEOJSON\-OUTPUT
+Karten\-Geometrien für Hauptlauf und Diagrammobjekte als GeoJSON speichern; benötigt OSM\-Rohdaten
+.TP
+.B \-\-quiet
+Statusmeldungen unterdrücken
+.TP
+.B \-\-debug
+OSM\-Node\-/Way\-IDs im SVG anzeigen
+.TP
+.B \-\-embedded
+sichtbare SVG\-Überschrift ausblenden und standardmäßig Host\-Links verwenden
+.TP
+.B \-\-waterway\-link\-mode WATERWAY\-LINK\-MODE
+Gewässernavigation: direct, host oder none (Standard: direct; mit \-\-embedded: host)
+.TP
+.B \-\-show\-unnamed\-tributaries
+auch unbenannte Zuflüsse im SVG anzeigen
+.TP
+.B \-\-show\-fish\-passes
+Fischpässe im SVG anzeigen (standardmäßig ausgeblendet)
+.TP
+.B \-\-legend
+Legende im SVG anzeigen
+.TP
+.B \-\-layout\-preset LAYOUT\-PRESET
+SVG\-Abmessungen und Astlängen (Standard: compact)
+.TP
+.B \-\-vertical\-scale VERTICAL\-SCALE
+vertikale Punktverteilung (Standard: uniform)
+.TP
+.B \-\-stylesheet STYLESHEET
+alternative CSS\-Vorlage, die in das Standalone\-SVG eingebettet wird
+.TP
+.B \-\-stylesheet\-reference STYLESHEET\-REFERENCE
+CSS\-Pfad oder \-URL referenzieren, statt CSS in das SVG einzubetten
+.SH EXAMPLE
+.nf
+riverfahrplan Q445057 \-\-osm\-input oder.json \-\-svg\-output oder.svg
+.fi
+.SH SEE ALSO
+riverfahrplan\-regional\-build(1), riverfahrplan\-catalogue(1), riverfahrplan\-manifest(1), riverfahrplan\-diagnose(1), riverfahrplan\-web\-assets(1), riverfahrplan\-wikidata\-import(1), riverfahrplan\-elevation(1)
