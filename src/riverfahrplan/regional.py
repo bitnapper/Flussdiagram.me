@@ -23,9 +23,9 @@ from .catalogue import (
     write_catalogue,
 )
 from .graph import is_flowing_waterway
+from .manifest import manifest_entry, write_manifest
 from .river_identity import way_only_components
 from .structure_relations import is_waterway_relation, structure_event_kind
-from .manifest import write_manifest
 from .osm import OsmDataset
 from .pbf import BOUNDARY_FILTER_EXPRESSIONS, REGIONAL_FILTER_EXPRESSIONS, load_pbf_dataset
 from .pipeline import process, transfer_hint_relation_ids
@@ -629,6 +629,7 @@ def build_regional_site(
     available_memory_mib=None,
     worker_memory_mib=AUTO_WORKER_MEMORY_MIB,
     site_url=DEFAULT_SITE_URL,
+    resume=False,
 ):
     progress = progress or (lambda _message: None)
     build_started = time.perf_counter()
@@ -684,6 +685,24 @@ def build_regional_site(
     successful_dirs = []
     results = []
     river_times = []
+    reused_count = 0
+
+    def cached(wikidata_id):
+        if not resume:
+            return None
+        case_dir = output_dir / "rivers" / wikidata_id
+        try:
+            entry = manifest_entry(case_dir, output_dir)
+        except (OSError, ValueError, KeyError, TypeError):
+            return None
+        if (entry.get("river_id") or entry["wikidata_id"]) != wikidata_id:
+            return None
+        return (
+            {"wikidata_id": wikidata_id, "name": entry["name"],
+             "status": "ok", "reused": True},
+            [f"  Wiederverwendet: {entry['name']} ({wikidata_id})"],
+            0.0, None, {},
+        )
 
     def prepare(wikidata_id):
         if not (SAFE_WIKIDATA_ID.fullmatch(wikidata_id) or
@@ -707,7 +726,9 @@ def build_regional_site(
         )
 
     def record(wikidata_id, payload, preparation_seconds):
+        nonlocal reused_count
         result, messages, render_seconds, worker_peak, phase_seconds = payload
+        reused_count += bool(result.get("reused"))
         if result["status"] == "error":
             result["name"] = names.get(wikidata_id) or wikidata_id
         for message in messages:
@@ -730,6 +751,7 @@ def build_regional_site(
             "seconds": round(preparation_seconds + render_seconds, 3),
             "worker_process_peak_rss_mib": worker_peak,
             "phase_seconds": phase_seconds,
+            **({"reused": True} if result.get("reused") else {}),
         })
 
     def report_completion(wikidata_id, payload, preparation_seconds):
@@ -749,12 +771,16 @@ def build_regional_site(
                      f"{names.get(wikidata_id) or wikidata_id} ({wikidata_id})")
             started = time.perf_counter()
             try:
-                river_dataset, way_river_ids = prepare(wikidata_id)
-                preparation = time.perf_counter() - started
-                payload = _render_river_case(
-                    wikidata_id, river_dataset, output_dir / "rivers" / wikidata_id,
-                    layout_preset, vertical_scale, stylesheet_path, way_river_ids,
-                )
+                payload = cached(wikidata_id)
+                if payload is None:
+                    river_dataset, way_river_ids = prepare(wikidata_id)
+                    preparation = time.perf_counter() - started
+                    payload = _render_river_case(
+                        wikidata_id, river_dataset, output_dir / "rivers" / wikidata_id,
+                        layout_preset, vertical_scale, stylesheet_path, way_river_ids,
+                    )
+                else:
+                    preparation = time.perf_counter() - started
             except Exception as exc:
                 preparation = time.perf_counter() - started
                 payload = failed(wikidata_id, exc)
@@ -771,14 +797,20 @@ def build_regional_site(
                          f"{names.get(wikidata_id) or wikidata_id} ({wikidata_id})")
                 started = time.perf_counter()
                 try:
-                    river_dataset, way_river_ids = prepare(wikidata_id)
-                    preparation = time.perf_counter() - started
-                    future = pool.submit(
-                        _render_river_case, wikidata_id, river_dataset,
-                        output_dir / "rivers" / wikidata_id,
-                        layout_preset, vertical_scale, stylesheet_path, way_river_ids,
-                    )
-                    pending[future] = (position, wikidata_id, preparation)
+                    payload = cached(wikidata_id)
+                    if payload is not None:
+                        preparation = time.perf_counter() - started
+                        report_completion(wikidata_id, payload, preparation)
+                        completed[position] = (wikidata_id, payload, preparation)
+                    else:
+                        river_dataset, way_river_ids = prepare(wikidata_id)
+                        preparation = time.perf_counter() - started
+                        future = pool.submit(
+                            _render_river_case, wikidata_id, river_dataset,
+                            output_dir / "rivers" / wikidata_id,
+                            layout_preset, vertical_scale, stylesheet_path, way_river_ids,
+                        )
+                        pending[future] = (position, wikidata_id, preparation)
                 except Exception as exc:
                     preparation = time.perf_counter() - started
                     payload = failed(wikidata_id, exc)
@@ -869,6 +901,8 @@ def build_regional_site(
         },
         "rivers": results,
     }
+    if resume:
+        report["summary"]["reused_rivers"] = reused_count
     report_path = output_dir / "build-report.json"
     report_path.write_text(
         json.dumps(report, ensure_ascii=False, indent=2) + "\n",
@@ -894,6 +928,8 @@ def build_regional_site(
         "rivers": river_times,
         "slowest_rivers": slowest_rivers,
     }
+    if resume:
+        metrics["reused_rivers"] = reused_count
     metrics_path = output_dir / "build-metrics.json"
     metrics_path.write_text(
         json.dumps(metrics, ensure_ascii=False, indent=2) + "\n",
@@ -963,6 +999,10 @@ def make_parser():
               "mit 512 MiB je Worker und verwendet höchstens 4 (Standard: auto)"),
     )
     parser.add_argument("--quiet", action="store_true")
+    parser.add_argument(
+        "--resume", action="store_true",
+        help="vollständige vorhandene Diagramme im Ausgabeordner wiederverwenden; nur mit denselben PBFs und Renderoptionen",
+    )
     parser.add_argument("--fail-on-render-error", action="store_true")
     return parser
 
@@ -1011,6 +1051,7 @@ def main():
             jobs=args.jobs,
             boundary_dataset=boundary_dataset,
             site_url=args.site_url,
+            resume=args.resume,
         )
         summary = report["summary"]
         print(
