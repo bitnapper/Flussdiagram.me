@@ -6,14 +6,37 @@ from .river_identity import matching_relation, OSM_WAY_ID, way_only_components
 GEOD=Geod(ellps="WGS84")
 FLOWING_WATERWAYS=frozenset({"river","stream","canal","drain","ditch","tidal_channel","fairway","fish_pass","wadi","flowline"})
 MAIN_CONNECTOR_WATERWAYS=frozenset({"pressurised"})
+CATALOGUE_WATERWAYS=FLOWING_WATERWAYS.difference({"fish_pass"})|MAIN_CONNECTOR_WATERWAYS
+NON_WATERWAY_GEOMETRY_KEYS=frozenset({
+ "highway","railway","aeroway","building","barrier","natural", "landuse",
+ "area","water","power","boundary",
+})
 def is_flowing_waterway(tags,is_main=False):
  return tags.get("waterway") in FLOWING_WATERWAYS or (is_main and tags.get("waterway") in MAIN_CONNECTOR_WATERWAYS)
+
+
+def untyped_waterway_member(tags):
+ return not tags.get("waterway") and not NON_WATERWAY_GEOMETRY_KEYS.intersection(tags)
+
+
+def inferred_main_way_ids(dataset, river_id):
+ """Untagged Ways may inherit a flowing type from an explicit main relation."""
+ ids=set()
+ for relation in dataset.relations.values():
+  if not matching_relation(relation,river_id) or not is_waterway_relation(relation): continue
+  if not is_flowing_waterway(relation.tags,is_main=True): continue
+  for member in relation.members:
+   if (member.get("type")!="way" or member.get("ref") is None
+       or (member.get("role") or "") not in {"","main_stream"}): continue
+   way=dataset.ways.get(int(member["ref"]))
+   if way and untyped_waterway_member(way.tags): ids.add(way.osm_id)
+ return ids
 @dataclass
 class GraphResult: graph:nx.Graph; directed_votes:nx.DiGraph; main_way_ids:set[int]; main_edge_keys:set[tuple[int,int]]
 def edge_key(a,b): return (a,b) if a<b else (b,a)
 def determine_main_way_ids(dataset,wikidata_id):
  if OSM_WAY_ID.fullmatch(wikidata_id):
-  return way_only_components(dataset,FLOWING_WATERWAYS|MAIN_CONNECTOR_WATERWAYS).get(wikidata_id,set())
+  return way_only_components(dataset,CATALOGUE_WATERWAYS).get(wikidata_id,set())
  direct_ids={w.osm_id for w in dataset.ways.values() if w.tags.get("wikidata")==wikidata_id}
  included_relation_ids=set(); excluded_relation_ids=set()
  for rel in dataset.relations.values():
@@ -28,10 +51,10 @@ def determine_main_way_ids(dataset,wikidata_id):
  # membership wins so that valid main-stream geometry is not discarded.
  return (direct_ids-excluded_relation_ids)|included_relation_ids
 def build_graph(dataset,wikidata_id):
- main_ids=determine_main_way_ids(dataset,wikidata_id); g=nx.Graph(); d=nx.DiGraph(); main_edges=set()
+ main_ids=determine_main_way_ids(dataset,wikidata_id); inferred_ids=inferred_main_way_ids(dataset,wikidata_id); g=nx.Graph(); d=nx.DiGraph(); main_edges=set()
  for w in dataset.ways.values():
   is_main=w.osm_id in main_ids
-  if not is_flowing_waterway(w.tags,is_main=is_main): continue
+  if not (is_flowing_waterway(w.tags,is_main=is_main) or (is_main and w.osm_id in inferred_ids)): continue
   for a_id,b_id in zip(w.node_ids,w.node_ids[1:]):
    a,b=dataset.nodes.get(a_id),dataset.nodes.get(b_id)
    if not a or not b or a_id==b_id: continue

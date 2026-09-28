@@ -3,7 +3,7 @@ import json
 from pathlib import Path
 
 from . import __version__
-from .graph import FLOWING_WATERWAYS, MAIN_CONNECTOR_WATERWAYS
+from .graph import CATALOGUE_WATERWAYS, is_flowing_waterway, untyped_waterway_member
 from .osm import OsmDataset
 from .pbf import load_pbf_dataset
 from .relation_members import relation_way_ids
@@ -12,11 +12,6 @@ from .river_identity import relation_river_id, actual_wikidata_id, way_only_comp
 
 
 CATALOGUE_SCHEMA_VERSION = 1
-CATALOGUE_WATERWAYS = (
-    FLOWING_WATERWAYS.difference({"fish_pass"}) | MAIN_CONNECTOR_WATERWAYS
-)
-
-
 def parse_region_bbox(value):
     try:
         bbox = tuple(float(part.strip()) for part in value.split(","))
@@ -37,6 +32,27 @@ def parse_region_bbox(value):
 
 def _is_waterway_relation(relation):
     return is_waterway_relation(relation)
+
+
+def _renderable_osm_only_relation(dataset, relation):
+    """An OSM-only diagram needs at least one supported, loaded main edge."""
+    for member in relation.members:
+        if (member.get("type") != "way" or member.get("ref") is None
+                or (member.get("role") or "") not in {"", "main_stream"}):
+            continue
+        way = dataset.ways.get(int(member["ref"]))
+        if way is None or not (
+            is_flowing_waterway(way.tags, is_main=True)
+            or (untyped_waterway_member(way.tags)
+                and is_flowing_waterway(relation.tags, is_main=True))
+        ):
+            continue
+        if any(
+            a != b and a in dataset.nodes and b in dataset.nodes
+            for a, b in zip(way.node_ids, way.node_ids[1:])
+        ):
+            return True
+    return False
 
 
 def _is_catalogue_geometry_member(member):
@@ -191,6 +207,9 @@ def build_catalogue(dataset, diagram_wikidata_ids=None, region_bbox=None):
 
     for relation in sorted(dataset.relations.values(), key=lambda item: item.osm_id):
         if not _is_waterway_relation(relation):
+            continue
+        if (not relation.tags.get("wikidata")
+                and not _renderable_osm_only_relation(dataset, relation)):
             continue
         wikidata_id = relation_river_id(relation)
         group = groups.setdefault(
