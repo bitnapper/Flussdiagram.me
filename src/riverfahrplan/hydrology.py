@@ -21,6 +21,7 @@ from .model import (
     RiverBranch,
     RiverEvent,
     RiverModel,
+    RiverSource,
 )
 from .passages import (
     find_passages,
@@ -40,6 +41,37 @@ from .water_features import (
 
 
 MIN_UNDERGROUND_KM = 0.15
+
+
+def terminal_diversion_donor(branches, source_node_id, mouth_node_id,
+                             mouth_receiver, river_name):
+    """Identify a donor conflated with a full-length side network.
+
+    A separately named waterway that runs between *both* terminal nodes and
+    includes the already identified mouth receiver must not become a parallel
+    branch along the whole diagram.  Only an unambiguous directed match is
+    promoted; intermediate contacts remain ordinary side networks.
+    """
+    if (mouth_receiver is None or mouth_receiver.object_type != "way"
+            or not mouth_receiver.name or source_node_id == mouth_node_id):
+        return None
+    matches = []
+    for branch in branches:
+        if (branch.kind != "side_stream" or branch.relation_id is None
+                or not branch.label or branch.label in {river_name, mouth_receiver.name}
+                or branch.junction_node_id != mouth_node_id
+                or branch.rejoin_node_id != source_node_id
+                or mouth_receiver.osm_id not in branch.way_ids
+                or not branch.path_node_ids
+                or {branch.path_node_ids[0], branch.path_node_ids[-1]}
+                   != {source_node_id, mouth_node_id}):
+            continue
+        roles = {(item.get("node_id"), item.get("role"))
+                 for item in branch.connections}
+        if ((source_node_id, "outlet") in roles
+                and (mouth_node_id, "inlet") in roles):
+            matches.append(branch)
+    return matches[0] if len(matches) == 1 else None
 
 
 def _is_underground(tags):
@@ -763,7 +795,24 @@ def build_river_model(dataset, result, wikidata_id, stage_timings=None):
             ]
             events[path[-1]].kind = "formation"
 
+    source_donor = None
+    if source_waterbody is None and not source_branches:
+        donor_branch = terminal_diversion_donor(
+            branches, path[-1], path[0], mouth_receiver, name
+        )
+        if donor_branch is not None:
+            source_donor = MouthReceiver(
+                object_type="relation", osm_id=donor_branch.relation_id,
+                name=donor_branch.label,
+                kind=donor_branch.waterway_type or "river", bank=None,
+                wikidata_id=donor_branch.wikidata_id,
+            )
+            branches = [branch for branch in branches if branch is not donor_branch]
+
     source_kind = (
+        "diversion"
+        if source_donor is not None
+        else
         "waterbody"
         if source_waterbody is not None
         else "confluence"
@@ -771,6 +820,12 @@ def build_river_model(dataset, result, wikidata_id, stage_timings=None):
         else "point"
     )
     source = describe_source(dataset, path, source_waterbody, source_branches)
+    if source_donor is not None:
+        source = RiverSource(
+            kind="diversion", object_type="relation",
+            osm_id=source_donor.osm_id, name=source_donor.name,
+            wikidata_id=source_donor.wikidata_id,
+        )
 
     model = RiverModel(
         wikidata_id=wikidata_id,
@@ -786,6 +841,7 @@ def build_river_model(dataset, result, wikidata_id, stage_timings=None):
         branches=sorted(branches, key=lambda branch: branch.junction_km),
         mouth_receiver=mouth_receiver,
         source_waterbody=source_waterbody,
+        source_donor=source_donor,
         source_kind=source_kind,
         source_branches=source_branches,
         passages=passages,
