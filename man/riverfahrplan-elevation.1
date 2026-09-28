@@ -1,0 +1,37 @@
+.TH RIVERFAHRPLAN-ELEVATION 1 "2026-09-28" "osm-river-fahrplan 0.1.0"
+.SH NAME
+riverfahrplan\-elevation \- Geländeprofil entlang des Hauptlaufs berechnen
+.SH SYNOPSIS
+.nf
+riverfahrplan\-elevation GEWAESSER.geojson \-\-dem RASTER \-\-source BESCHREIBUNG \-\-output PROFIL.json
+.fi
+.SH DESCRIPTION
+Liest das Hauptlauf\-GeoJSON und tastet ein lokales georeferenziertes Höhenraster entlang des Wasserwegs ab. Benötigt die optionale Rasterio\-Abhängigkeit.
+.SH OPTIONS
+.TP
+.B \-h, \-\-help
+show this help message and exit
+.TP
+.B GEOJSON
+Generierte river.geojson
+.TP
+.B \-\-dem DEM
+Lokales Georeferenz\-Höhenraster
+.TP
+.B \-\-source SOURCE
+Name und Herkunft des Höhenmodells
+.TP
+.B \-\-vertical\-datum VERTICAL\-DATUM
+Höhenbezug laut Datenquelle
+.TP
+.B \-\-spacing\-m SPACING\-M
+Messabstand in Metern (Standard: 100)
+.TP
+.B \-\-output OUTPUT
+Ziel für separates JSON\-Profil
+.SH EXAMPLE
+.nf
+riverfahrplan\-elevation river.geojson \-\-dem terrain.tif \-\-source 'Lokales DGM' \-\-output profile.json
+.fi
+.SH SEE ALSO
+riverfahrplan(1), riverfahrplan\-regional\-build(1), riverfahrplan\-catalogue(1), riverfahrplan\-manifest(1), riverfahrplan\-diagnose(1), riverfahrplan\-web\-assets(1), riverfahrplan\-wikidata\-import(1)
