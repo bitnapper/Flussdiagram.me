@@ -286,6 +286,7 @@
       return null;
     }
     const objectElement = target.closest(diagramObjectSelector) ||
+      target.closest("#main-stem-layer") ||
       target.querySelector(diagramObjectSelector);
     return objectElement && elements.diagram.contains(objectElement)
       ? objectElement
@@ -296,9 +297,11 @@
     if (!objectElement) {
       return [];
     }
+    const wayIds = (objectElement.dataset.osmWayIds || "").split(",");
     return [
       ["node", objectElement.dataset.osmNodeId],
       ["way", objectElement.dataset.osmWayId],
+      ...wayIds.map((id) => ["way", id.trim()]),
       ["relation", objectElement.dataset.osmRelationId]
     ]
       .filter((entry) => entry[1])
@@ -533,8 +536,21 @@
     if (!objectElement || state.mode !== "river") {
       return;
     }
-    const features = [];
-    for (const key of osmIdentityKeys(objectElement)) {
+    const wikidataId = objectElement.dataset.wikidataId ||
+      (objectElement.id === "main-stem-layer"
+        ? state.selectedRiver?.wikidata_id
+        : null);
+    const catalogueFeature = wikidataId && state.catalogue?.features?.find(
+      (feature) => feature.properties?.wikidata_id === wikidataId && feature.geometry
+    );
+    const features = catalogueFeature ? [catalogueFeature] : [];
+    if (!features.length && objectElement.id === "main-stem-layer") {
+      const mainStem = state.selectedGeometry?.features?.find(
+        (feature) => feature.properties?.feature_type === "main_stem"
+      );
+      if (mainStem) features.push(mainStem);
+    }
+    for (const key of features.length ? [] : osmIdentityKeys(objectElement)) {
       for (const feature of state.diagramFeatureIndex.get(key) || []) {
         if (!features.includes(feature)) {
           features.push(feature);
