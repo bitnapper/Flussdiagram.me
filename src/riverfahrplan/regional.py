@@ -6,6 +6,7 @@ import os
 from pathlib import Path
 import re
 import sys
+import threading
 import time
 
 try:
@@ -59,6 +60,40 @@ def _format_duration(seconds):
         return f"{int(minutes)} min {remaining:.1f} s"
     hours, minutes = divmod(int(minutes), 60)
     return f"{hours} h {minutes} min {remaining:.1f} s"
+
+
+class _QuietStatus:
+    """Keep an interactive build visibly alive without emitting one line per river."""
+
+    def __init__(self, stream=None):
+        self.stream = stream if stream is not None else sys.stderr
+        self.done = threading.Event()
+        self.worker = None
+        self.started = None
+
+    def start(self):
+        self.started = time.monotonic()
+        if self.stream.isatty():
+            self.worker = threading.Thread(target=self._animate, daemon=True)
+            self.worker.start()
+
+    def _animate(self):
+        frames = "|/-\\"
+        index = 0
+        while not self.done.is_set():
+            elapsed = _format_duration(time.monotonic() - self.started)
+            self.stream.write(f"\rBuild läuft {frames[index % len(frames)]} {elapsed}")
+            self.stream.flush()
+            index += 1
+            self.done.wait(0.2)
+
+    def stop(self):
+        self.done.set()
+        if self.worker is not None:
+            self.worker.join()
+            self.stream.write("\r\033[K")
+            self.stream.flush()
+            self.worker = None
 
 
 def _slowest_rivers(river_times, limit=5):
@@ -1064,12 +1099,20 @@ def make_parser():
 
 def main():
     args = make_parser().parse_args()
+    quiet_status = _QuietStatus() if args.quiet else None
+    started = time.perf_counter()
 
     def progress(message):
         if not args.quiet:
             print(message, flush=True)
 
     try:
+        if quiet_status is not None:
+            print(
+                f"Starte Regional-Build: {len(args.pbf_input)} PBF-Dateien, "
+                f"Ausgabe {args.output}", flush=True,
+            )
+            quiet_status.start()
         pbf_started = time.perf_counter()
         dataset = OsmDataset()
         boundary_dataset = OsmDataset()
@@ -1109,18 +1152,50 @@ def main():
             resume=args.resume,
         )
         summary = report["summary"]
+        if quiet_status is not None:
+            quiet_status.stop()
         print(
             f"Fertig: {summary['rendered_rivers']} Diagramme, "
             f"{summary['failed_rivers']} Fehler, "
-            f"{summary['catalogue_rivers']} Gewässer im Catalogue",
+            f"{summary['requested_rivers']} verarbeitet, "
+            f"{summary['catalogue_rivers']} Gewässer im Katalog",
             flush=True,
         )
+        if quiet_status is not None:
+            metrics = json.loads(
+                (args.output / "build-metrics.json").read_text(encoding="utf-8")
+            )
+            print(f"Gesamtzeit: {_format_duration(metrics['total_run_seconds'])}", flush=True)
+            if metrics.get("reused_rivers"):
+                print(f"Wiederverwendet: {metrics['reused_rivers']} Diagramme", flush=True)
+            failures = [river for river in report["rivers"] if river["status"] == "error"]
+            for river in failures[:5]:
+                print(
+                    f"  Fehler {river['name']} ({river['wikidata_id']}): "
+                    f"{river['message']}", flush=True,
+                )
+            if len(failures) > 5:
+                print(f"  Weitere Fehler: {len(failures) - 5} (siehe build-report.json)", flush=True)
+            if metrics["slowest_rivers"]:
+                print("Langsamste Gewässer:", flush=True)
+                for river in metrics["slowest_rivers"]:
+                    print(
+                        f"  {river['name']} ({river['wikidata_id']}): "
+                        f"{_format_duration(river['seconds'])}",
+                        flush=True,
+                    )
+                if metrics.get("reused_rivers"):
+                    print("Laufzeiten wiederverwendeter Gewässer enthalten nur die Prüfung der Dateien.", flush=True)
         return int(args.fail_on_render_error and summary["failed_rivers"] > 0)
     except KeyboardInterrupt:
-        print("\nAbgebrochen.", flush=True)
+        if quiet_status is not None:
+            quiet_status.stop()
+        print(f"\nAbgebrochen nach {_format_duration(time.perf_counter() - started)}.", flush=True)
         return 130
     except Exception as exc:
-        print(f"Fehler: {exc}", flush=True)
+        if quiet_status is not None:
+            quiet_status.stop()
+        print(f"Fehler nach {_format_duration(time.perf_counter() - started)}: {exc}", flush=True)
         return 1
 
 

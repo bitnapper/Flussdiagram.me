@@ -3,13 +3,15 @@ import json
 from io import BytesIO
 from pathlib import Path
 import subprocess
+import sys
+import threading
 
 import pytest
 
 from riverfahrplan.catalogue import build_catalogue
 from riverfahrplan.graph import build_graph
 from riverfahrplan.hydrology import build_river_model
-from riverfahrplan.osm import OsmNode, OsmWay, OsmRelation
+from riverfahrplan.osm import OsmDataset, OsmNode, OsmWay, OsmRelation
 from riverfahrplan.pipeline import load_dataset_file, process
 from riverfahrplan.pbf import (
     OSMIUM_FILTER_EXPRESSIONS,
@@ -21,6 +23,7 @@ from riverfahrplan.query_loader import QueryLoader
 from riverfahrplan.qa import collect_osm_qa_findings, collect_structural_qa_findings
 from riverfahrplan.regional import (
     RegionalDatasetIndex,
+    _QuietStatus,
     _format_duration,
     _parse_jobs,
     _resolve_jobs,
@@ -273,6 +276,57 @@ def test_osm_only_render_failures_include_main_way_diagnostics(tmp_path):
         and finding["code"] == "unsupported_main_waterway_type"
         for finding in report["qa"]["findings"]
     )
+
+
+def test_quiet_status_animates_only_in_a_terminal():
+    class Terminal:
+        def __init__(self):
+            self.parts = []
+            self.wrote = threading.Event()
+
+        def isatty(self):
+            return True
+
+        def write(self, value):
+            self.parts.append(value)
+            self.wrote.set()
+
+        def flush(self):
+            pass
+
+    terminal = Terminal()
+    status = _QuietStatus(terminal)
+    status.start()
+    assert terminal.wrote.wait(timeout=1)
+    status.stop()
+    assert any(part.startswith("\rBuild läuft") for part in terminal.parts)
+    assert terminal.parts[-1] == "\r\033[K"
+    assert status.worker is None
+
+
+def test_regional_quiet_cli_prints_summary_without_river_logs(tmp_path, monkeypatch, capsys):
+    import riverfahrplan.regional as regional
+
+    def load_fixture(_path, _osmium, expressions):
+        if expressions == regional.REGIONAL_FILTER_EXPRESSIONS:
+            return load_dataset_file(FIXTURE)
+        return OsmDataset()
+
+    monkeypatch.setattr(regional, "load_pbf_dataset", load_fixture)
+    monkeypatch.setattr(sys, "argv", [
+        "riverfahrplan-regional-build", "--quiet", "--jobs", "1",
+        "--pbf-input", "region.osm.pbf", "--wikidata-id", "QTEST",
+        "--output", str(tmp_path / "dist"),
+    ])
+    assert regional.main() == 0
+    output = capsys.readouterr()
+    assert "Starte Regional-Build:" in output.out
+    assert "Fertig: 1 Diagramme, 0 Fehler, 1 verarbeitet" in output.out
+    assert "Gesamtzeit:" in output.out
+    assert "Langsamste Gewässer:" in output.out
+    assert "Testfluss (QTEST)" in output.out
+    assert "Graph: baue" not in output.out
+    assert "Build läuft" not in output.err  # Kein animiertes Log ohne TTY.
 
 
 def test_regional_build_writes_partial_static_site_and_report(tmp_path):
