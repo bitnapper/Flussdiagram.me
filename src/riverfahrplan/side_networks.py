@@ -259,6 +259,7 @@ def find_side_networks(
     distances,
     river_name,
     excluded_way_ids=(),
+    relation_index=None,
 ):
     """Build directed side networks from main-river outlets to main inlets.
 
@@ -283,7 +284,7 @@ def find_side_networks(
             graph[candidate["nodes"][0]][candidate["nodes"][1]]["way_ids"]
             for candidate in paths
         ))
-        relation = waterway_relation_for_ways(dataset, outlet_way_ids)
+        relation = waterway_relation_for_ways(dataset, outlet_way_ids, relation_index)
         relation_ways = ({member["ref"] for member in relation.members
                           if member.get("type") == "way"} if relation else set())
         # Only routes sharing the identified side waterway may join it.

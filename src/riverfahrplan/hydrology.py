@@ -33,7 +33,9 @@ from .side_networks import (
 )
 from .sources import describe_source, find_source_formation, find_source_waterbody
 from .transfers import find_transfers
-from .water_features import water_kind, waterway_relation_for_ways
+from .water_features import (
+    water_kind, waterway_relation_for_ways, waterway_relation_index,
+)
 
 
 MIN_UNDERGROUND_KM = 0.15
@@ -317,7 +319,8 @@ def _project_network_node_features(dataset, result, path, distances, assigned_no
     return events
 
 
-def attach_side_features(dataset, result, branches, main_nodes, main_events):
+def attach_side_features(dataset, result, branches, main_nodes, main_events,
+                         relation_index=None):
     """Place directly connected tributaries and mapped events on side spines.
 
     The main-stem km is only a layout coordinate here. Physical distances on
@@ -418,7 +421,7 @@ def attach_side_features(dataset, result, branches, main_nodes, main_events):
             if len(hits) != 1 or way.node_ids[-1] not in hits:
                 continue
             junction = way.node_ids[-1]
-            relation = waterway_relation_for_ways(dataset, {way.osm_id})
+            relation = waterway_relation_for_ways(dataset, {way.osm_id}, relation_index)
             if relation and relation.osm_id == parent.relation_id:
                 relation = None
             label = way.tags.get("name") or (
@@ -478,7 +481,7 @@ def _receiver_bank(dataset, mouth, target_upstream, way):
     return "left" if cross > 0 else "right"
 
 
-def _find_mouth_receiver(dataset, result, path):
+def _find_mouth_receiver(dataset, result, path, relation_index=None):
     """Find the OSM object that receives the target river at its mouth.
 
     Linear waterways are preferred when they continue downstream from the mouth
@@ -494,7 +497,7 @@ def _find_mouth_receiver(dataset, result, path):
     for way in dataset.ways.values():
         if way.osm_id in result.main_way_ids or mouth not in way.node_ids:
             continue
-        relation = waterway_relation_for_ways(dataset, {way.osm_id})
+        relation = waterway_relation_for_ways(dataset, {way.osm_id}, relation_index)
         relation_tags = relation.tags if relation else {}
         kind = water_kind(way.tags) or water_kind(relation_tags)
         if not kind:
@@ -559,6 +562,7 @@ def _find_mouth_receiver(dataset, result, path):
 
 
 def build_river_model(dataset, result, wikidata_id):
+    relation_index = waterway_relation_index(dataset)
     main = main_component(result)
     mouth = choose_mouth(main, result.directed_votes)
     path = main_path(main, mouth)
@@ -597,7 +601,7 @@ def build_river_model(dataset, result, wikidata_id):
         if event:
             add(node, *event)
 
-    mouth_receiver = _find_mouth_receiver(dataset, result, path)
+    mouth_receiver = _find_mouth_receiver(dataset, result, path, relation_index)
     source_waterbody, source_waterbody_candidates = find_source_waterbody(
         dataset,
         result,
@@ -631,6 +635,7 @@ def build_river_model(dataset, result, wikidata_id):
             distances,
             name,
             excluded_way_ids=transfer_way_ids,
+            relation_index=relation_index,
         )
     )
     branches.extend(transfer_branches)
@@ -658,7 +663,7 @@ def build_river_model(dataset, result, wikidata_id):
             suppressed_mouth_way_ids.append(way.osm_id)
             continue
 
-        relation = waterway_relation_for_ways(dataset, {way.osm_id})
+        relation = waterway_relation_for_ways(dataset, {way.osm_id}, relation_index)
         way_name = way.tags.get("name")
         relation_name = relation.tags.get("name") if relation else None
         raw_name = way_name or relation_name
@@ -712,6 +717,7 @@ def build_river_model(dataset, result, wikidata_id):
 
     attach_side_features(
         dataset, result, branches, main_nodes, [*events.values(), *projected_events],
+        relation_index=relation_index,
     )
 
     source_branches = []
