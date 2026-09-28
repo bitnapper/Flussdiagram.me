@@ -20,3 +20,21 @@ Die JSON-Antwort enthält `status` und eine kurze Erklärung:
 | `rendered` | Web-Index, Browser und Darstellung der gesuchten Teilobjekte prüfen. |
 
 Die Referenzfälle #169 (Stimmecke, Eckergraben und Ableitung zur Odertalsperre) sowie #170 (Hornungstalbach, Way 335590941) wurden bereits in eigenen Änderungen behandelt. Für einen weiterhin fehlenden Fall bitte die OSM-ID, den Stand des verwendeten PBF und die JSON-Antwort an Issue #164 hängen. Bei einem nur teilweise fehlenden Gewässer zusätzlich dessen Hauptgewässer nennen; dieser Befehl prüft den Buildstatus und ersetzt keine Segmentprüfung in `river.json` oder SVG.
+
+## Nicht geladene Relationsmitglieder (#164)
+
+Im vollständigen Build-Report vom 28. September wurden alle 104 Gewässer mit `missing_main_relation_members` trotzdem gerendert. Diese Hinweise belegen unvollständige Geometrien, aber keinen Renderfehler. Ohne die ursprünglichen PBFs ist nicht erkennbar, ob die Mitglieder schon in der Quelle fehlten oder erst beim Laden verloren gingen.
+
+Der folgende Abgleich liest **nur die im Report fehlenden OSM-IDs** aus denselben PBFs wie beim Build. Er rendert kein Gewässer neu. Die Dateinamen müssen mit `sources` im Report übereinstimmen; die PBFs sollten auch denselben Datenstand haben.
+
+```sh
+python3 scripts/audit-missing-members.py \
+  --report dist-harz/build-report.json \
+  --pbf-input /pfad/hamburg-latest.osm.pbf \
+  --pbf-input /pfad/niedersachsen-latest.osm.pbf \
+  --pbf-input /pfad/sachsen-anhalt-latest.osm.pbf \
+  --pbf-input /pfad/thueringen-latest.osm.pbf \
+  --output missing-members-audit.json
+```
+
+Die Zusammenfassung nennt die Anzahl unterschiedlicher fehlender Objekte. In `rivers` stehen pro Gewässer die Objekte unter `present_in_source` (möglicher Lade- oder Filterfehler, auch bei inzwischen aktualisierten PBFs) und `absent_from_sources` (außerhalb der Eingabe oder veralteter Relationsverweis). Für die weitere Untersuchung von #164 ist die erzeugte JSON-Datei ausreichend; die PBFs müssen nicht hochgeladen werden.
