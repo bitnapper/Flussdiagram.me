@@ -28,6 +28,9 @@ DEFAULT_SITE_URL = "https://flussdiagram.me/"
 FONT_ASSETS = (
     "fonts/B612-Regular.ttf",
     "fonts/B612-Bold.ttf",
+    "fonts/LibertinusSerif-Regular.otf",
+    "fonts/LibertinusSerif-Semibold.otf",
+    "fonts/LibertinusSerif-Bold.otf",
 )
 
 
