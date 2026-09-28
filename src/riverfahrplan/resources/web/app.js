@@ -1051,25 +1051,35 @@
     return `${formatNumber(entry.cubicMetres, 3)} m³`;
   }
 
+  function renderWikidataWatershed(facts) {
+    const previous = elements.riverMetadata.querySelector("[data-wikidata-watershed]");
+    if (previous) {
+      previous.nextElementSibling?.remove();
+      previous.remove();
+    }
+    const areas = facts?.watershedAreas || [];
+    if (!areas.length) {
+      return;
+    }
+    const term = document.createElement("dt");
+    term.dataset.wikidataWatershed = "";
+    term.textContent = "Einzugsgebietsfläche";
+    const value = document.createElement("dd");
+    value.append(metadataValueList(areas, (entry) =>
+      document.createTextNode(formatArea(entry))
+    ));
+    elements.riverMetadata.append(term, value);
+  }
+
   function renderWikidataMeasurements(facts) {
-    const watershedAreas = facts?.watershedAreas || [];
     const areas = facts?.areas || [];
     const volumes = facts?.volumes || [];
-    if (!watershedAreas.length && !areas.length && !volumes.length) {
+    if (!areas.length && !volumes.length) {
       return null;
     }
     const list = document.createElement("dl");
     list.className = "metadata-list wikidata-measurements";
     list.setAttribute("aria-label", "Weitere Wikidata-Angaben");
-    if (watershedAreas.length) {
-      addMetadataRow(
-        list,
-        "Einzugsgebietsfläche (Wikidata)",
-        metadataValueList(watershedAreas, (entry) =>
-          document.createTextNode(formatArea(entry))
-        )
-      );
-    }
     if (areas.length) {
       addMetadataRow(
         list,
@@ -1726,6 +1736,7 @@
       renderNameComparison(osmEntries, data.names)
     );
     renderWikidataIdentifiers(river, data.facts);
+    renderWikidataWatershed(data.facts);
     loadWikidataImage(river, data.facts, requestId);
     const measurements = renderWikidataMeasurements(data.facts);
     elements.wikidataMetadata.append(
