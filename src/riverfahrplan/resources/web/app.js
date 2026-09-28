@@ -1918,10 +1918,10 @@
   }
 
   function diagramActivation(event) {
-    const link = event.target.closest("[data-wikidata-id][role='link']");
+    const link = event.target.closest("[data-wikidata-id][role='link'], [data-river-id][role='link']");
     if (link) {
       event.preventDefault();
-      selectRiver(link.dataset.wikidataId, true);
+      selectRiver(link.dataset.riverId || link.dataset.wikidataId, true);
       return;
     }
     const objectElement = diagramObjectFromTarget(event.target);
