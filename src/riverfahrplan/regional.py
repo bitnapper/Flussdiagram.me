@@ -16,12 +16,14 @@ except ImportError:  # Windows has no resource module.
 from . import __version__
 from .areas import AreaIndex
 from .catalogue import (
+    CATALOGUE_WATERWAYS,
     build_catalogue,
     filter_catalogue,
     parse_region_bbox,
     write_catalogue,
 )
 from .graph import is_flowing_waterway
+from .river_identity import way_only_components
 from .structure_relations import is_waterway_relation, structure_event_kind
 from .manifest import write_manifest
 from .osm import OsmDataset
@@ -270,6 +272,8 @@ class RegionalDatasetIndex:
         self.relation_ids_by_qid = {}
         self.included_relation_way_ids_by_qid = {}
         self.excluded_relation_way_ids_by_qid = {}
+        for river_id, way_ids in way_only_components(dataset, CATALOGUE_WATERWAYS).items():
+            self.direct_way_ids_by_qid[river_id] = set(way_ids)
         for way in dataset.ways.values():
             wikidata_id = way.tags.get("wikidata")
             if wikidata_id:
@@ -680,7 +684,7 @@ def build_regional_site(
 
     def prepare(wikidata_id):
         if not (SAFE_WIKIDATA_ID.fullmatch(wikidata_id) or
-                re.fullmatch(r"R[1-9][0-9]*", wikidata_id)):
+                re.fullmatch(r"[RW][1-9][0-9]*", wikidata_id)):
             raise ValueError("Ungültige Wikidata-ID; kein sicheres Ausgabeverzeichnis")
         return index.subset_for(wikidata_id)
 
@@ -922,7 +926,7 @@ def make_parser():
         "--wikidata-id",
         action="append",
         dest="wikidata_ids",
-        help="nur diese QID oder OSM-Relationskennung R123 rendern; kann mehrfach angegeben werden",
+        help="nur diese QID oder OSM-Kennung R123/W123 rendern; kann mehrfach angegeben werden",
     )
     parser.add_argument(
         "--region-bbox",
