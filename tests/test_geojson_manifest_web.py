@@ -258,7 +258,8 @@ def test_static_web_app_uses_local_oss_assets_and_generated_indexes():
     assert 'font-family: "B612"' in css
     assert 'url("fonts/B612-Regular.ttf")' in css
     assert 'url("fonts/B612-Bold.ttf")' in css
-    assert css.count("font-display: swap") == 2
+    assert css.count("font-display: swap") == 5
+    assert 'font-family: "Libertinus Serif", Georgia, serif;' in css
     assert "fonts.googleapis.com" not in css.lower()
     assert "fonts.gstatic.com" not in css.lower()
     assert ".site-tagline" in css
@@ -295,7 +296,13 @@ def test_web_asset_copy_adds_content_versions(tmp_path):
         assert f'{asset}?v={versions[asset]}' in html
         assert re.fullmatch(r"[0-9a-f]{12}", versions[asset])
 
-    for font in ("fonts/B612-Regular.ttf", "fonts/B612-Bold.ttf"):
+    for font in (
+        "fonts/B612-Regular.ttf",
+        "fonts/B612-Bold.ttf",
+        "fonts/LibertinusSerif-Regular.otf",
+        "fonts/LibertinusSerif-Semibold.otf",
+        "fonts/LibertinusSerif-Bold.otf",
+    ):
         assert f'{font}?v={versions[font]}' in css
         assert re.fullmatch(r"[0-9a-f]{12}", versions[font])
 
