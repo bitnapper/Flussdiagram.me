@@ -13,14 +13,9 @@ def water_kind(tags):
     return None
 
 
-def waterway_relation_for_ways(dataset, way_ids):
-    """Find the best waterway relation containing one of the given Ways."""
-    candidates = []
-    way_wikidata = {
-        dataset.ways[way_id].tags.get("wikidata")
-        for way_id in way_ids
-        if way_id in dataset.ways and dataset.ways[way_id].tags.get("wikidata")
-    }
+def waterway_relation_index(dataset):
+    """Index waterway relations by member Way once for a river model."""
+    index = {}
     for relation in dataset.relations.values():
         if relation.tags.get("type") != "waterway" and "waterway" not in relation.tags:
             continue
@@ -29,14 +24,34 @@ def waterway_relation_for_ways(dataset, way_ids):
             for member in relation.members
             if member.get("type") == "way" and member.get("ref") is not None
         }
-        overlap = way_ids.intersection(member_ids)
-        if not overlap:
-            continue
+        for way_id in member_ids:
+            index.setdefault(way_id, []).append(relation)
+    return index
+
+
+def waterway_relation_for_ways(dataset, way_ids, relation_index=None):
+    """Find the best waterway relation containing one of the given Ways."""
+    candidates = []
+    way_wikidata = {
+        dataset.ways[way_id].tags.get("wikidata")
+        for way_id in way_ids
+        if way_id in dataset.ways and dataset.ways[way_id].tags.get("wikidata")
+    }
+    if relation_index is None:
+        relation_index = waterway_relation_index(dataset)
+    overlap_by_relation = {}
+    for way_id in way_ids:
+        for relation in relation_index.get(way_id, ()):
+            if relation.osm_id in overlap_by_relation:
+                overlap_by_relation[relation.osm_id][1] += 1
+            else:
+                overlap_by_relation[relation.osm_id] = [relation, 1]
+    for relation, overlap_count in overlap_by_relation.values():
         candidates.append(
             (
                 0 if relation.tags.get("wikidata") in way_wikidata else 1,
                 0 if relation.tags.get("wikidata") else 1,
-                -len(overlap),
+                -overlap_count,
                 0 if relation.tags.get("name") else 1,
                 relation.osm_id,
                 relation,
