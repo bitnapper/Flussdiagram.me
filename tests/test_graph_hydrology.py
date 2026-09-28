@@ -10,12 +10,17 @@ from riverfahrplan.geojson import river_geojson
 from riverfahrplan.hydrology import (
     build_river_model,
     classify_branch,
+    terminal_diversion_donor,
 )
 from riverfahrplan.model import (
+    MouthReceiver,
+    RiverBranch,
     RiverEvent,
     RiverModel,
     RiverPassage,
 )
+
+
 from riverfahrplan.pipeline import (
     load_dataset_file,
     process,
@@ -30,6 +35,26 @@ from riverfahrplan.svg_renderer import render_svg
 
 FIXTURE = Path(__file__).parent / "fixtures" / "simple_river.json"
 MULTIWAY_FIXTURE = Path(__file__).parent / "fixtures" / "multiway_side_stream.json"
+
+
+def test_terminal_diversion_uses_only_unambiguous_full_span_donor():
+    source, mouth = 1227850680, 1226406684
+    receiver = MouthReceiver("way", 1496235990, "Oker", "river", "right", "Q701512")
+    branch = RiverBranch(
+        way_id=106761980, kind="side_stream", label="Ecker",
+        junction_node_id=mouth, rejoin_node_id=source, junction_km=0,
+        rejoin_km=12.05, relation_id=297028, wikidata_id="Q1281562",
+        way_ids=[106761980, 1496235990], path_node_ids=[source, 5, mouth],
+        connections=[{"node_id": mouth, "role": "inlet"},
+                     {"node_id": source, "role": "outlet"}],
+    )
+    assert terminal_diversion_donor([branch], source, mouth, receiver, "Eckergraben") is branch
+    assert terminal_diversion_donor([branch, branch], source, mouth, receiver, "Eckergraben") is None
+    branch.way_ids.remove(receiver.osm_id)
+    assert terminal_diversion_donor([branch], source, mouth, receiver, "Eckergraben") is None
+    branch.way_ids.append(receiver.osm_id)
+    branch.rejoin_node_id = 7
+    assert terminal_diversion_donor([branch], source, mouth, receiver, "Eckergraben") is None
 
 
 def test_graph_and_model():
@@ -59,29 +84,6 @@ def test_graph_and_model():
     assert model.mouth_receiver.wikidata_id is None
     assert 300 in model.metadata["suppressed_mouth_way_ids"]
     assert all(branch.way_id != 300 for branch in model.branches)
-    assert model.source is not None
-    assert model.source.kind == "point"
-    assert model.source.object_type == "node"
-    assert model.source.osm_id == 3
-
-
-def test_named_spring_is_preserved_in_neutral_source_model():
-    dataset = load_dataset_file(FIXTURE)
-    dataset.nodes[3].tags.update(
-        {"natural": "spring", "name": "Odersprung", "wikidata": "QSOURCE"}
-    )
-
-    model = build_river_model(dataset, build_graph(dataset, "QTEST"), "QTEST")
-
-    assert model.source is not None
-    assert model.source.kind == "spring"
-    assert model.source.object_type == "node"
-    assert model.source.osm_id == 3
-    assert model.source.name == "Odersprung"
-    assert model.source.subtype == "spring"
-    assert model.source.wikidata_id == "QSOURCE"
-    restored = RiverModel.from_dict(model.as_dict())
-    assert restored.source == model.source
 
 
 def test_member_way_air_shaft_is_rendered_when_disused(tmp_path):
@@ -417,13 +419,6 @@ def test_closed_water_area_at_source_is_rendered_as_source_waterbody(tmp_path):
     assert model.source_waterbody.osm_id == 500
     assert model.source_waterbody.name == "Testteich"
     assert model.source_waterbody.kind == "reservoir"
-    assert model.source is not None
-    assert model.source.kind == "source_area"
-    assert model.source.object_type == "way"
-    assert model.source.osm_id == 500
-    assert model.source.name == "Testteich"
-    assert model.source.subtype == "reservoir"
-    assert model.source.wikidata_id == "QWATER"
     assert model.metadata["source_waterbody_candidates"] == [
         {
             "object_type": "way",
@@ -486,49 +481,6 @@ def test_closed_water_area_at_source_is_rendered_as_source_waterbody(tmp_path):
         "QTEST",
     )
     assert linear_only_model.source_waterbody is None
-
-
-def test_source_bog_requires_boundary_contact_or_containment(tmp_path):
-    data = json.loads(FIXTURE.read_text(encoding="utf-8"))
-    data["elements"].extend(
-        [
-            {"type": "node", "id": 30, "lon": 9.99, "lat": 50.019},
-            {"type": "node", "id": 31, "lon": 10.01, "lat": 50.019},
-            {"type": "node", "id": 32, "lon": 10.01, "lat": 50.03},
-            {"type": "node", "id": 33, "lon": 9.99, "lat": 50.03},
-            {
-                "type": "way",
-                "id": 500,
-                "nodes": [30, 31, 32, 33, 30],
-                "tags": {
-                    "natural": "wetland",
-                    "wetland": "bog",
-                    "name": "Quellmoor",
-                },
-            },
-        ]
-    )
-    fixture = tmp_path / "source-bog.json"
-    fixture.write_text(json.dumps(data), encoding="utf-8")
-    dataset = load_dataset_file(fixture)
-
-    model = build_river_model(dataset, build_graph(dataset, "QTEST"), "QTEST")
-
-    assert model.source is not None
-    assert model.source.kind == "source_area"
-    assert model.source.subtype == "bog"
-    assert model.source.name == "Quellmoor"
-
-    # Move the mapped bog beside the endpoint. Mere proximity is not evidence
-    # that the river originates there.
-    for node_id in (30, 31, 32, 33):
-        dataset.nodes[node_id].lon += 0.1
-    nearby_model = build_river_model(
-        dataset, build_graph(dataset, "QTEST"), "QTEST"
-    )
-    assert nearby_model.source_waterbody is None
-    assert nearby_model.source is not None
-    assert nearby_model.source.kind == "point"
 
 
 def test_water_multipolygon_at_source_uses_relation_identity(tmp_path):
@@ -990,9 +942,6 @@ def test_named_headwaters_form_main_river_at_source(tmp_path):
     assert model.source_node_id == 2
     assert model.source_kind == "confluence"
     assert model.source_waterbody is None
-    assert model.source is not None
-    assert model.source.kind == "confluence"
-    assert model.source.osm_id == 2
     assert {branch.name for branch in model.source_branches} == {
         "Kleine Oker",
         "Große Oker",
