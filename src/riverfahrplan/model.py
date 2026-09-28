@@ -118,6 +118,7 @@ class RiverModel:
     branches: list[RiverBranch] = field(default_factory=list)
     mouth_receiver: MouthReceiver | None = None
     source_waterbody: MouthReceiver | None = None
+    source_donor: MouthReceiver | None = None
     source_kind: str = "point"
     source_branches: list[SourceBranch] = field(default_factory=list)
     passages: list[RiverPassage] = field(default_factory=list)
@@ -157,7 +158,7 @@ class RiverModel:
         values["passages"] = [
             RiverPassage(**item) for item in values.get("passages", [])
         ]
-        for key in ("mouth_receiver", "source_waterbody"):
+        for key in ("mouth_receiver", "source_waterbody", "source_donor"):
             if values.get(key) is not None:
                 values[key] = MouthReceiver(**values[key])
         return cls(**values)
