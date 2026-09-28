@@ -1,0 +1,25 @@
+.TH RIVERFAHRPLAN-WEB-ASSETS 1 "2026-09-28" "osm-river-fahrplan 0.1.0"
+.SH NAME
+riverfahrplan\-web\-assets \- Weboberfläche aus vorhandenem Manifest aktualisieren
+.SH SYNOPSIS
+.nf
+riverfahrplan\-web\-assets AUSGABEVERZEICHNIS [\-\-site\-url URL]
+.fi
+.SH DESCRIPTION
+Kopiert und versioniert die Webdateien und erzeugt SEO\-Seiten und Sitemap aus dem vorhandenen Manifest, ohne Gewässerdiagramme neu zu rendern.
+.SH OPTIONS
+.TP
+.B \-h, \-\-help
+show this help message and exit
+.TP
+.B OUTPUT
+deployable output directory
+.TP
+.B \-\-site\-url SITE\-URL
+öffentliche Basis\-URL für Canonicals und Sitemap
+.SH EXAMPLE
+.nf
+riverfahrplan\-web\-assets dist
+.fi
+.SH SEE ALSO
+riverfahrplan(1), riverfahrplan\-regional\-build(1), riverfahrplan\-catalogue(1), riverfahrplan\-manifest(1), riverfahrplan\-diagnose(1), riverfahrplan\-wikidata\-import(1), riverfahrplan\-elevation(1)
