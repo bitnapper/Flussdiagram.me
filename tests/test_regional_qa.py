@@ -244,9 +244,16 @@ def test_regional_build_writes_partial_static_site_and_report(tmp_path):
         set(item) >= {
             "wikidata_id", "name", "status", "preparation_seconds",
             "render_seconds", "seconds", "worker_process_peak_rss_mib",
+            "phase_seconds",
         }
         for item in metrics["rivers"]
     )
+    successful = next(item for item in metrics["rivers"] if item["status"] == "ok")
+    assert set(successful["phase_seconds"]) == {
+        "graph_seconds", "model_and_qa_seconds", "data_export_seconds",
+        "svg_seconds", "embedded_svg_seconds",
+    }
+    assert all(value >= 0 for value in successful["phase_seconds"].values())
     assert [item["wikidata_id"] for item in metrics["slowest_rivers"]] == [
         item["wikidata_id"]
         for item in sorted(
