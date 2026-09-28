@@ -1,0 +1,58 @@
+.TH RIVERFAHRPLAN-REGIONAL-BUILD 1 "2026-09-28" "osm-river-fahrplan 0.1.0"
+.SH NAME
+riverfahrplan\-regional\-build \- Regionale Gewässerseite aus OSM\-PBFs erstellen
+.SH SYNOPSIS
+.nf
+riverfahrplan\-regional\-build \-\-pbf\-input REGION.osm.pbf \-\-output DIR [OPTIONEN]
+.fi
+.SH DESCRIPTION
+Erstellt Gewässerdiagramme, Katalog, Manifest, Weboberfläche und Build\-Reports. Mehrere \-\-pbf\-input\-Argumente werden zu einem Datensatz zusammengeführt. \-\-resume übernimmt vollständige vorhandene Diagramme nur bei unveränderten PBFs und Renderoptionen.
+.SH OPTIONS
+.TP
+.B \-h, \-\-help
+show this help message and exit
+.TP
+.B \-\-pbf\-input PBF\-INPUT
+regionaler OSM\-PBF\-Extrakt; kann mehrfach angegeben werden
+.TP
+.B \-\-output OUTPUT
+Verzeichnis für Weboberfläche, Diagramme und Build\-Reports.
+.TP
+.B \-\-osmium\-command OSMIUM\-COMMAND
+Ausführbare osmium\-Datei (Standard: osmium).
+.TP
+.B \-\-wikidata\-id WIKIDATA\-IDS
+nur diese QID oder OSM\-Kennung R123/W123 rendern; kann mehrfach angegeben werden
+.TP
+.B \-\-region\-bbox MIN_LON,MIN_LAT,MAX_LON,MAX_LAT
+nur Gewässer rendern und veröffentlichen, die den Bereich schneiden
+.TP
+.B \-\-layout\-preset LAYOUT\-PRESET
+SVG\-Layout auswählen (Standard: compact).
+.TP
+.B \-\-vertical\-scale VERTICAL\-SCALE
+Vertikale Abstände der Ereignisse (uniform oder proportional).
+.TP
+.B \-\-stylesheet STYLESHEET
+Eigene CSS\-Datei für die erzeugten SVGs.
+.TP
+.B \-\-site\-url SITE\-URL
+öffentliche Basis\-URL für Canonicals und Sitemap
+.TP
+.B \-\-jobs N|auto
+parallele Flussprozesse; 'auto' reserviert 1 GiB RAM, rechnet mit 512 MiB je Worker und verwendet höchstens 4 (Standard: auto)
+.TP
+.B \-\-quiet
+Nur Start, laufende Terminalanimation und Abschlussbericht ausgeben.
+.TP
+.B \-\-resume
+vollständige vorhandene Diagramme im Ausgabeordner wiederverwenden; nur mit denselben PBFs und Renderoptionen
+.TP
+.B \-\-fail\-on\-render\-error
+Exit\-Status 1, falls mindestens ein Gewässer nicht gerendert wurde.
+.SH EXAMPLE
+.nf
+riverfahrplan\-regional\-build \-\-pbf\-input region.osm.pbf \-\-output dist \-\-jobs auto \-\-quiet
+.fi
+.SH SEE ALSO
+riverfahrplan(1), riverfahrplan\-catalogue(1), riverfahrplan\-manifest(1), riverfahrplan\-diagnose(1), riverfahrplan\-web\-assets(1), riverfahrplan\-wikidata\-import(1), riverfahrplan\-elevation(1)
