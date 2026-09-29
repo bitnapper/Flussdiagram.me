@@ -1,6 +1,6 @@
 window.RIVERFAHRPLAN_CONFIG = {
   manifestUrl: "manifest.json",
-  catalogueUrl: "catalogue.geojson",
+  webIndexUrl: "web-index.json",
   initialCentre: [51.75, 10.5],
   initialZoom: 9,
   zoomSnap: 0.25,
