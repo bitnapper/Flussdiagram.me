@@ -16,3 +16,16 @@ Wichtige nächste Entscheidungen anhand der Messung:
 - Große Startdateien: Katalog räumlich aufteilen und Manifest erst bei Bedarf laden.
 - Viele gleichzeitig geladene Einzeldateien: Vorladen sichtbarer Gewässer begrenzen und den Cache im Browser beschränken.
 - Relevanter SVG-Anteil: Eigenständige Exporte optional erzeugen; das erfordert Änderungen am Build und am Manifestvertrag.
+
+## JSON ohne Neuberechnung verkleinern
+
+Ab der nächsten Erzeugung schreibt der Build Katalog, Manifest, River-JSON und Gewässer-GeoJSON kompakt. Einen bereits vollständig erzeugten Build kannst du nach dem Update direkt umformatieren:
+
+```sh
+python3 scripts/compact-build-json.py dist-harz
+python3 scripts/analyze-build-size.py dist-harz --gzip-startup
+```
+
+Das Skript arbeitet Datei für Datei mit begrenztem Arbeitsspeicher und ersetzt jede Datei atomar. Es entfernt ausschließlich JSON-Leerraum außerhalb von Zeichenketten; alle Werte, Koordinaten und Identitäten bleiben erhalten. Währenddessen weder den Build noch den Upload für denselben Ausgabeordner starten. Für Deutschland entsprechend `dist-germany` angeben. Die frei gewordenen Bytes auf dem Datenträger sind messbar; gzip-Übertragung kann deutlich weniger profitieren, weil gzip den Leerraum schon gut komprimiert.
+
+Das Frontend lädt Gewässer-GeoJSON künftig erst bei der Auswahl eines Gewässers. Zuvor löste jeder Kartenausschnitt Vorladeanfragen für alle sichtbaren Gewässer aus. Damit entfallen unerwartete Downloads und ein mit jeder Kartenbewegung wachsender Cache. Der vollständige Katalog wird weiterhin beim Start geladen; eine räumliche Aufteilung ist die nächste größere Optimierung.

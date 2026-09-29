@@ -942,7 +942,7 @@ def build_regional_site(
                     branch.get("junction_lon"),
                     branch.get("junction_lat"),
                 )
-            river_path.write_text(json.dumps(river, ensure_ascii=False, indent=2),
+            river_path.write_text(json.dumps(river, ensure_ascii=False, separators=(",", ":")),
                                   encoding="utf-8")
         stage_times["areas_seconds"] = round(time.perf_counter() - stage_started, 3)
         stage_started = time.perf_counter()

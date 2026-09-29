@@ -125,7 +125,7 @@ def test_static_web_app_uses_local_oss_assets_and_generated_indexes():
     assert "map.invalidateSize" in app
     assert "featureIntersectsBounds(feature, viewport)" in app
     assert "riverGeometryByQid: new Map()" in app
-    assert "prefetchVisibleRiverGeometry(features)" in app
+    assert "prefetchVisibleRiverGeometry" not in app
     assert "loadRiverGeometry(entry)" in app
     assert "state.riverGeometryByQid.delete(qid)" in app
     assert 'feature.properties?.feature_type === "main_stem"' in app

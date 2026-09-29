@@ -340,7 +340,7 @@ def write_catalogue(
     path.parent.mkdir(parents=True, exist_ok=True)
     catalogue = build_catalogue(dataset, diagram_wikidata_ids, region_bbox)
     path.write_text(
-        json.dumps(catalogue, ensure_ascii=False, indent=2) + "\n",
+        json.dumps(catalogue, ensure_ascii=False, separators=(",", ":")) + "\n",
         encoding="utf-8",
     )
     return path, catalogue

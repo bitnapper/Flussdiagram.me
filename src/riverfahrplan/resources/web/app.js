@@ -253,15 +253,6 @@
     return state.riverGeometryByQid.get(qid);
   }
 
-  function prefetchVisibleRiverGeometry(features) {
-    for (const feature of features) {
-      const entry = state.manifestByQid.get(feature.properties.river_id || feature.properties.wikidata_id);
-      if (entry) {
-        loadRiverGeometry(entry).catch(() => {});
-      }
-    }
-  }
-
   function featureName(feature) {
     return feature.properties.name || feature.properties.river_id || feature.properties.wikidata_id;
   }
@@ -579,7 +570,6 @@
     const features = visibleFeatures().sort((left, right) =>
       featureName(left).localeCompare(featureName(right), "de")
     );
-    prefetchVisibleRiverGeometry(features);
     elements.riverList.replaceChildren();
 
     if (map.getZoom() < config.catalogueMinZoom) {

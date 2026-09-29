@@ -326,7 +326,7 @@ def process(
     river_json_path = Path(river_json_path)
     river_json_path.parent.mkdir(parents=True, exist_ok=True)
     river_json_path.write_text(
-        json.dumps(model.as_dict(), ensure_ascii=False, indent=2),
+        json.dumps(model.as_dict(), ensure_ascii=False, separators=(",", ":")),
         encoding="utf-8",
     )
     progress(f"River-JSON: geschrieben nach {river_json_path}")
