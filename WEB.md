@@ -9,33 +9,6 @@ the local asset URLs before deployment.
 
 The public application is branded **Flussdiagram.me – World Wide Waterways**. Its canonical production URL is `https://flussdiagram.me/`; `https://www.flussdiagram.me/` is an equivalent hostname provided by the hosting configuration. The HTML canonical link always points to the non-`www` origin.
 
-## Auffindbarkeit
-
-Der Build erzeugt aus dem vorhandenen `manifest.json` ein statisches
-`rivers.html`, je Gewässer eine lesbare Seite unter `rivers/<QID>.html`,
-`sitemap.xml` und `robots.txt`. Die Gewässerseiten verlinken auf die
-interaktive Ansicht mit `#wikidata=<QID>`; Suchmaschinen können Namen und
-Länge auch ohne JavaScript lesen. Die Erzeugung erfolgt beim Regional-Build
-und beim Website-only-Befehl nach dem Manifest. Bereits entfernte QIDs
-werden aus dem erzeugten `rivers/`-Verzeichnis gelöscht.
-
-Standardmäßig wird die bestehende kanonische Produktionsadresse
-`https://flussdiagram.me/` verwendet. Für einen anderen Host oder ein
-Unterverzeichnis ist beim Build `--site-url https://example.org/water/`
-anzugeben; dies setzt Canonicals und Sitemap konsistent. Die Seiten
-enthalten nur Fakten aus dem generierten Manifest, keine live abgefragten
-Wikidata-Inhalte.
-
-## Überschriftenschrift vergleichen
-
-`?heading-font=libertinus#wikidata=<QID>` zeigt Überschriften und
-Seitentitel probeweise in lokal ausgelieferter Libertinus Serif; Text und
-Bedienelemente bleiben in B612. Ohne den Parameter wird die bisherige
-Typografie verwendet. Die Vorschau lädt zwei zusätzliche Fontdateien nur,
-wenn die Schrift tatsächlich genutzt wird. Bei der Entscheidung #181
-insbesondere Umbrüche von langen Gewässernamen bei schmalen Ansichten
-prüfen. Quelle und OFL-Lizenz liegen bei den Fontdateien.
-
 ## Deployable output
 
 `scripts/render-test-series.sh` prepares the complete web application in its
@@ -142,12 +115,12 @@ The application loads `catalogue.geojson` and `manifest.json` once. From the
 configured minimum zoom (13 by default), it lists only Catalogue features whose
 actual line geometry intersects the current viewport. A feature without a
 manifest entry remains visible but is marked as not having a diagram. Detailed
-River GeoJSON for visible features with a manifest entry is prefetched in the
-background. Resolved and in-flight requests remain in a session-wide cache when
-the map moves; failed requests are removed so later navigation can retry them.
+Detailed River GeoJSON is fetched only after selecting a waterway. Resolved and
+in-flight requests remain in a session-wide cache; failed requests are removed
+so later navigation can retry them.
 
 Selecting an available waterway reuses its cached detailed GeoJSON when
-available and loads its River JSON and embedded SVG through the relative paths
+available and loads its River JSON and web SVG (`<ID>.svg`) through the relative paths
 in the manifest. Leaflet highlights and
 fits the detailed geometry. The SVG is parsed and inserted inline so host-mode
 elements can delegate QID navigation back to the application. Selecting a
@@ -159,13 +132,15 @@ contrasting non-interactive overlay.
 
 The current watercourse is linked with `#wikidata=<QID>`. Existing `#river=<QID>` links still resolve. Links can also use `#osm=relation/<ID>`, `#osm=way/<ID>`, or `#lawa=<Kennzahl>`. OSM aliases come from the main-stem identities in `manifest.json`; LAWA aliases come from `ref:fgkz` on main-course OSM Ways and relations. LAWA values known only through Wikidata P3866 are displayed in metadata but do not have a build-time alias. A shared OSM or LAWA identifier is not assigned to an arbitrary river: the overview reports the matching QIDs. These aliases require a regenerated manifest; site-only updates retain the aliases in the existing manifest.
 
-For OSM name differences, `?expert=true`, `?expert=yes`,
-`#wikidata=<QID>&expert=true` or `...&expert=yes` reveals edit icons
-beside the summary. The OpenStreetMap link opens the editor configured in the
-user account. A separate JOSM link points to local Remote Control at
-`127.0.0.1:8111` and sends no request until activated; JOSM Remote Control
-must be enabled locally. The expert flag remains in the fragment when the
-user selects another river or returns to the overview.
+Add `expert=true` or `expert=yes` to the query string or fragment to show edit
+controls next to differing OSM names, for example
+`/#wikidata=Q884175&expert=true`. The OpenStreetMap control opens
+`openstreetmap.org/edit` and therefore respects the editor selected in the
+user's OSM account. The optional JOSM control points to the local Remote
+Control endpoint at `127.0.0.1:8111`; it is a normal link and no request to
+JOSM is made until the user activates it. JOSM Remote Control must be enabled
+locally. The expert flag is preserved when selecting another river or returning
+to the overview.
 
 If Wikidata provides one or more `P18` images, the browser asks the configured
 Commons API for their dimensions plus thumbnail, creator, licence, and
@@ -208,11 +183,6 @@ the selected watercourse's Wikidata `P3871` value. It maps left bank
 the side relative to the receiving watercourse's downstream direction. Missing,
 unsupported, ambiguous, and conflicting values remain distinct non-fatal
 comparison states.
-Watershed area (`P2053`) is shown separately from general area (`P2046`),
-so the catchment is never mistaken for the surface of the mapped water body.
-It is displayed as a Wikidata claim, not as a calculated area. Computing a
-catchment boundary requires a suitable elevation model, an outlet definition,
-and flow routing; that work remains tracked in issue #182.
 Area (`P2046`) and volume (`P2234`) claims are shown in a separate
 Wikidata-only block because the River JSON model has no equivalent measurement.
 Known area units are normalised to square metres and displayed as square
