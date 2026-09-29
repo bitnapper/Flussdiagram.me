@@ -33,10 +33,10 @@ def test_crossing_line_is_clipped_and_deduplicable_across_tiles(tmp_path):
     assert count == 4
     assert index["rivers"] == [["Q1", "Grenzfluss", [10], [20], ["42"]],
                                ["R3", "Stollen", [3], [], [], "stollen"]]
-    assert index["tiles"] == [[-1, 0], [0, 0], [1, 0], [2, 0]]
+    assert [tile[:2] for tile in index["tiles"]] == [[-1, 0], [0, 0], [1, 0], [2, 0]]
     ids = set()
-    for x, y in index["tiles"]:
-        tile = json.loads((tmp_path / "catalogue-tiles" / f"{x}_{y}.geojson").read_text())
+    for x, y, filename in index["tiles"]:
+        tile = json.loads((tmp_path / "catalogue-tiles" / filename).read_text())
         assert len(tile["features"]) == 1
         feature = tile["features"][0]
         ids.add(feature["id"])
@@ -51,9 +51,18 @@ def test_rebuild_removes_obsolete_tiles(tmp_path):
         "geometry": {"type": "LineString", "coordinates": [[0, 0], [0.1, 0.1]]},
     }]}
     write_web_catalogue(catalogue, manifest, tmp_path)
-    assert (tmp_path / "catalogue-tiles" / "0_0.geojson").exists()
+    old_tile = next((tmp_path / "catalogue-tiles").glob("*.geojson"))
+    assert len(list((tmp_path / "catalogue-tiles").glob("*.geojson"))) == 1
+    catalogue["features"][0]["properties"]["name"] = "Neuer Name"
+    write_web_catalogue(catalogue, manifest, tmp_path)
+    new_name = json.loads((tmp_path / "web-index.json").read_text())["tiles"][0][2]
+    new_tile = tmp_path / "catalogue-tiles" / new_name
+    assert new_tile != old_tile
+    assert old_tile.exists()  # clients with the preceding index may still request it
     write_web_catalogue({"bbox": None, "features": []}, manifest, tmp_path)
-    assert not (tmp_path / "catalogue-tiles" / "0_0.geojson").exists()
+    assert new_tile.exists()
+    write_web_catalogue({"bbox": None, "features": []}, manifest, tmp_path)
+    assert not list((tmp_path / "catalogue-tiles").glob("*.geojson"))
 
 
 def test_site_only_update_migrates_old_svg_layout(tmp_path):
