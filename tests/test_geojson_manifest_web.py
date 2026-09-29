@@ -19,7 +19,7 @@ from riverfahrplan.pipeline import load_dataset_file, process
 from riverfahrplan.relation_members import relation_way_ids
 from riverfahrplan.resources import default_web_dir
 from riverfahrplan.svg_renderer import render_svg
-from riverfahrplan.web_assets import copy_web_assets
+from riverfahrplan.web_assets import copy_web_assets, prepare_web_site
 
 FIXTURE = Path(__file__).parent / "fixtures" / "simple_river.json"
 MULTIWAY_FIXTURE = Path(__file__).parent / "fixtures" / "multiway_side_stream.json"
@@ -66,7 +66,7 @@ def test_static_web_app_uses_local_oss_assets_and_generated_indexes():
     assert 'src="app.js"' in html
     assert 'src="river-ids.js"' in html
     assert html.index('src="river-ids.js"') < html.index('src="app.js"')
-    assert 'fetch(url, { cache: "no-cache" })' in app
+    assert 'fetch(url, { cache: "no-cache", ...options })' in app
     assert 'riverIds.wikidataHash(qid, window.location.hash)' in app
     assert 'riverIds.resolveHash(window.location.hash, state.manifest.rivers)' in app
     assert 'src="osm-map-link.js"' in html
@@ -105,7 +105,7 @@ def test_static_web_app_uses_local_oss_assets_and_generated_indexes():
     assert 'aria-current="page"' in privacy
     assert "Flussfahrplan" not in html
     assert "manifest.json" in config
-    assert "catalogue.geojson" in config
+    assert "web-index.json" in config
     assert "catalogueMinZoom: 13" in config
     assert "https://www.wikidata.org/w/api.php" in config
     assert "catalogueMinZoom: 13" in app
@@ -113,7 +113,7 @@ def test_static_web_app_uses_local_oss_assets_and_generated_indexes():
     assert "zoomSnap: config.zoomSnap" in app
     assert "L.geoJSON" in app
     assert "map.fitBounds" in app
-    assert "const bounds = catalogueBounds(catalogue.bbox)" in app
+    assert "const bounds = catalogueBounds(index.bbox)" in app
     assert "map.setMaxBounds(bounds)" in app
     assert "maxBoundsViscosity: 1.0" in app
     assert "map.fitBounds(bounds, { padding: [34, 34], animate: false })" in app
@@ -816,6 +816,14 @@ def test_regional_site_sorts_same_named_wikidata_and_way_only_rivers(tmp_path):
     assert report["summary"]["rendered_rivers"] == 2
     assert (output / "build-report.json").is_file()
     assert (output / "build-metrics.json").is_file()
+    index_path = output / "web-index.json"
+    index = json.loads(index_path.read_text(encoding="utf-8"))
+    assert index["rivers"]
+    assert index["tiles"]
+    assert (output / "catalogue-tiles").is_dir()
+    index_path.unlink()
+    prepare_web_site(WEB_DIR, output)
+    assert json.loads(index_path.read_text(encoding="utf-8")) == index
     listing = (output / "rivers.html").read_text(encoding="utf-8")
     assert "rivers/QTEST.html" in listing
     assert "rivers/W200.html" in listing

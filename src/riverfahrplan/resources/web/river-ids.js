@@ -40,6 +40,19 @@
     };
   }
 
+  function entriesFromWebIndex(index) {
+    return index.rivers.map(([qid, name, relations, ways, lawa, directory]) => ({
+      wikidata_id: qid.startsWith("Q") ? qid : null,
+      ...(qid.startsWith("Q") ? {} : { river_id: qid }),
+      name, osm_relation_ids: relations, osm_way_ids: ways, lawa_ids: lawa,
+      artifacts: {
+        geojson: `${directory || `rivers/${qid}`}/${qid}.geojson`,
+        river_json: `${directory || `rivers/${qid}`}/river.json`,
+        svg: `${directory || `rivers/${qid}`}/${qid}.svg`
+      }
+    }));
+  }
+
   function optionEnabled(search, hash, key) {
     const enabled = (params) => {
       const value = params.get(key);
@@ -77,6 +90,7 @@
   const api = {
     parseHash,
     resolveHash,
+    entriesFromWebIndex,
     optionEnabled,
     hashWithoutRiver,
     wikidataHash,

@@ -24,6 +24,8 @@ test-output/
   vendor/
   manifest.json
   catalogue.geojson
+  web-index.json
+  catalogue-tiles/
   oder/
   oker/
   ...
@@ -111,10 +113,10 @@ directory: nginx would serve it as a file rather than apply it as configuration.
 
 ## Runtime data flow
 
-The application loads `catalogue.geojson` and `manifest.json` once. From the
-configured minimum zoom (13 by default), it lists only Catalogue features whose
-actual line geometry intersects the current viewport. A feature without a
-manifest entry remains visible but is marked as not having a diagram. Detailed
+The application loads `web-index.json` at startup. From the configured
+minimum zoom (13 by default), it loads clipped catalogue tiles for the
+viewport and lists each waterway once. A feature without a diagram remains
+visible but is marked as unavailable. Detailed
 Detailed River GeoJSON is fetched only after selecting a waterway. Resolved and
 in-flight requests remain in a session-wide cache; failed requests are removed
 so later navigation can retry them.
@@ -130,7 +132,7 @@ identified diagram object temporarily highlights its exported geometry on the
 map. Point events use a circle marker; lines and water-area boundaries use a
 contrasting non-interactive overlay.
 
-The current watercourse is linked with `#wikidata=<QID>`. Existing `#river=<QID>` links still resolve. Links can also use `#osm=relation/<ID>`, `#osm=way/<ID>`, or `#lawa=<Kennzahl>`. OSM aliases come from the main-stem identities in `manifest.json`; LAWA aliases come from `ref:fgkz` on main-course OSM Ways and relations. LAWA values known only through Wikidata P3866 are displayed in metadata but do not have a build-time alias. A shared OSM or LAWA identifier is not assigned to an arbitrary river: the overview reports the matching QIDs. These aliases require a regenerated manifest; site-only updates retain the aliases in the existing manifest.
+The current watercourse is linked with `#wikidata=<QID>`. Existing `#river=<QID>` links still resolve. Links can also use `#osm=relation/<ID>`, `#osm=way/<ID>`, or `#lawa=<Kennzahl>`. OSM aliases come from the main-stem identities in `web-index.json`; LAWA aliases come from `ref:fgkz` on main-course OSM Ways and relations. LAWA values known only through Wikidata P3866 are displayed in metadata but do not have a build-time alias. A shared OSM or LAWA identifier is not assigned to an arbitrary river: the overview reports the matching QIDs. These aliases require a regenerated Web index; site-only updates rebuild it from the existing manifest when necessary.
 
 Add `expert=true` or `expert=yes` to the query string or fragment to show edit
 controls next to differing OSM names, for example
@@ -195,10 +197,10 @@ incorrectly.
 
 All deployment-specific values live in `config.js`:
 
-- catalogue and manifest URLs;
+- Web-index and manifest base URLs;
 - initial map centre and zoom;
 - Leaflet zoom snapping (0.25 by default for tighter `fitBounds()` results);
-- minimum zoom for catalogue discovery and River-GeoJSON prefetch (13 by default);
+- minimum zoom for spatial catalogue tiles (13 by default);
 - Wikidata and Wikimedia Commons API URLs;
 - tile URL and Leaflet tile options.
 

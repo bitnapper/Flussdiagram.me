@@ -61,6 +61,8 @@ build/                  lokale Zwischenstände, Cache und Prüfberichte
 dist/                   vollständig auslieferbarer Stand
   manifest.json
   catalogue.geojson
+  web-index.json
+  catalogue-tiles/40_204-<Inhaltshash>.geojson
   build-report.json
   rivers/Q445057/Q445057.svg
   # optional: rivers/Q445057/Q445057-standalone.svg
@@ -154,12 +156,11 @@ the Commons API and Wikimedia media host. The metadata link bar constructs its
 Wikidata, Wikipedia, and Commons symbols as inert inline SVG and therefore adds
 no external icon request.
 
-The spatial Catalogue remains the lightweight index loaded once at start-up.
-From zoom level 14, the browser lists only rivers whose actual line geometry
-intersects the viewport and prefetches their detailed River GeoJSON. Resolved
-and in-flight requests remain in a session-wide cache when the map moves; failed
-requests are removed so a later selection can retry them. River JSON and SVG
-are still loaded only after selection. This requires no relational database.
+The complete spatial Catalogue remains available for QA and tooling. The browser
+loads a compact Web index at start-up and clipped catalogue tiles for the visible
+viewport from zoom level 13. It deduplicates rivers that cross tile borders and
+loads detailed River GeoJSON, River JSON and SVG only after selection. This
+requires no relational database.
 
 ## Datenquellen
 
@@ -258,8 +259,6 @@ unchanged output tests, are:
    its own sake.
 2. Only split `resources/web/app.js` when a concrete feature benefits from a
    few plain modules.
-3. Partition or tile `catalogue.geojson` only when measurements with a larger
-   area show that the single regional file is too large for the browser.
 4. Add an optional curation export, separate from public `dist/`, for structural
    OSM QA, unlinked named-waterway candidates and graph-derived Wikidata
    tributary candidates. Preserve OSM identity, confluence node, river

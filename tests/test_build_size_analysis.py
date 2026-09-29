@@ -12,6 +12,8 @@ def test_size_analysis_keeps_embedded_svg_and_geojson_separate(tmp_path):
     files = {
         "manifest.json": b'{}',
         "catalogue.geojson": b'{"features":[]}' * 10,
+        "web-index.json": b'{"rivers":[]}' * 10,
+        "catalogue-tiles/1_2.geojson": b'{"features":[]}',
         "rivers/Q1/Q1.geojson": b"x" * 101,
         "rivers/Q1/Q1.svg": b"y" * 50,
         "rivers/Q1/Q1-embedded.svg": b"z" * 75,
@@ -30,4 +32,6 @@ def test_size_analysis_keeps_embedded_svg_and_geojson_separate(tmp_path):
     assert result["largest_river_geojson"] == [
         {"path": "rivers/Q1/Q1.geojson", "bytes": 101}
     ]
-    assert result["startup_files"]["catalogue.geojson"]["gzip_bytes"] < len(files["catalogue.geojson"])
+    assert result["startup_files"]["web-index.json"]["gzip_bytes"] < len(files["web-index.json"])
+    assert result["full_index_files"]["catalogue.geojson"] == len(files["catalogue.geojson"])
+    assert result["categories"]["catalogue tiles"]["files"] == 1

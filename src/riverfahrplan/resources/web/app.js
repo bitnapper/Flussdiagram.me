@@ -10,7 +10,7 @@
 
   const config = Object.assign({
     manifestUrl: "manifest.json",
-    catalogueUrl: "catalogue.geojson",
+    webIndexUrl: "web-index.json",
     initialCentre: [51.75, 10.5],
     initialZoom: 9,
     zoomSnap: 0.25,
@@ -53,6 +53,13 @@
   const state = {
     mode: "overview",
     catalogue: null,
+    tileIndex: new Map(),
+    tileCache: new Map(),
+    tileControllers: new Map(),
+    tileViewKey: null,
+    tileActiveKeys: [],
+    tileGeneration: 0,
+    tileError: null,
     manifest: null,
     manifestByQid: new Map(),
     riverGeometryByQid: new Map(),
@@ -126,18 +133,18 @@
     });
   }
 
-  async function fetchText(url) {
+  async function fetchText(url, options = {}) {
     // Generated artefacts keep stable filenames. Revalidate them so a new
     // regional build cannot continue showing an older River JSON or SVG.
-    const response = await fetch(url, { cache: "no-cache" });
+    const response = await fetch(url, { cache: "no-cache", ...options });
     if (!response.ok) {
       throw new Error(`${response.status} ${response.statusText}: ${url}`);
     }
     return response.text();
   }
 
-  async function fetchJson(url) {
-    return JSON.parse(await fetchText(url));
+  async function fetchJson(url, options = {}) {
+    return JSON.parse(await fetchText(url, options));
   }
 
   function resolveFromManifest(path) {
@@ -232,11 +239,76 @@
       return [];
     }
     const viewport = map.getBounds();
-    return state.catalogue.features.filter((feature) => {
+    const pieces = state.tileActiveKeys.flatMap((key) =>
+      state.tileCache.get(key)?.features || []
+    );
+    return pieces.filter((feature) => {
       const bounds = featureBounds(feature);
       return bounds && viewport.intersects(bounds) &&
         featureIntersectsBounds(feature, viewport);
     });
+  }
+
+  function visibleTileKeys() {
+    if (!state.catalogue || map.getZoom() < config.catalogueMinZoom) return [];
+    const bounds = map.getBounds();
+    const size = state.catalogue.tile_size;
+    const keys = [];
+    for (let x = Math.floor(bounds.getWest() / size); x <= Math.floor(bounds.getEast() / size); x++) {
+      for (let y = Math.floor(bounds.getSouth() / size); y <= Math.floor(bounds.getNorth() / size); y++) {
+        const key = `${x}_${y}`;
+        if (state.tileIndex.has(key)) keys.push(key);
+      }
+    }
+    return keys;
+  }
+
+  function ensureVisibleTiles() {
+    const keys = visibleTileKeys();
+    const viewKey = keys.join(",");
+    if (viewKey === state.tileViewKey) return;
+    state.tileViewKey = viewKey;
+    state.tileActiveKeys = keys;
+    state.tileError = null;
+    const generation = ++state.tileGeneration;
+    for (const controller of state.tileControllers.values()) controller.abort();
+    state.tileControllers.clear();
+    const queue = keys.filter((key) => !state.tileCache.has(key));
+    async function worker() {
+      while (queue.length && generation === state.tileGeneration) {
+        const key = queue.shift();
+        const controller = new AbortController();
+        state.tileControllers.set(key, controller);
+        try {
+          const tile = await fetchJson(`catalogue-tiles/${state.tileIndex.get(key)}`, { signal: controller.signal });
+          if (generation !== state.tileGeneration) return;
+          state.tileCache.delete(key);
+          state.tileCache.set(key, tile);
+          while (state.tileCache.size > 24) {
+            const oldest = [...state.tileCache.keys()].find((candidate) => !keys.includes(candidate));
+            if (!oldest) break;
+            state.tileCache.delete(oldest);
+          }
+          renderOverview();
+        } catch (error) {
+          if (error.name !== "AbortError" && generation === state.tileGeneration) {
+            state.tileError = `Kartendaten konnten nicht geladen werden: ${error.message}`;
+            renderOverview();
+          }
+        } finally {
+          if (state.tileControllers.get(key) === controller) state.tileControllers.delete(key);
+        }
+      }
+    }
+    const workerCount = Math.min(6, queue.length);
+    for (let index = 0; index < workerCount; index++) worker();
+  }
+
+  function cancelTileLoads() {
+    ++state.tileGeneration;
+    for (const controller of state.tileControllers.values()) controller.abort();
+    state.tileControllers.clear();
+    state.tileViewKey = null;
   }
 
   function loadRiverGeometry(entry) {
@@ -567,26 +639,31 @@
       return;
     }
 
+    ensureVisibleTiles();
     const features = visibleFeatures().sort((left, right) =>
       featureName(left).localeCompare(featureName(right), "de")
     );
+    const listed = [...new Map(features.map((feature) => [feature.id, feature])).values()];
     elements.riverList.replaceChildren();
 
     if (map.getZoom() < config.catalogueMinZoom) {
       elements.overviewHint.textContent =
         `Zoome mindestens auf Stufe ${config.catalogueMinZoom}, um Gewässer auszuwählen.`;
-    } else if (!features.length) {
+    } else if (state.tileActiveKeys.some((key) => !state.tileCache.has(key)) && !state.tileError) {
+      elements.overviewHint.textContent = "Gewässer im Kartenausschnitt werden geladen …";
+    } else if (!listed.length) {
       elements.overviewHint.textContent = "In diesem Kartenausschnitt wurden keine Gewässer gefunden.";
     } else {
       elements.overviewHint.textContent =
-        `${features.length} Gewässer im aktuellen Kartenausschnitt.`;
+        `${listed.length} Gewässer im aktuellen Kartenausschnitt.`;
     }
     if (state.referenceError) {
       elements.overviewHint.textContent =
         `${state.referenceError} ${elements.overviewHint.textContent}`;
     }
+    if (state.tileError) elements.overviewHint.textContent = state.tileError;
 
-    for (const feature of features) {
+    for (const feature of listed) {
       const item = document.createElement("li");
       const available = Boolean(feature.properties.diagram_available);
       const control = document.createElement(available ? "button" : "div");
@@ -2001,6 +2078,7 @@
     }
 
     const requestId = ++state.requestId;
+    cancelTileLoads();
     state.referenceError = null;
     state.mode = "river";
     resetDiagramInteraction();
@@ -2121,20 +2199,23 @@
 
   async function initialise() {
     try {
-      const [manifest, catalogue] = await Promise.all([
-        fetchJson(config.manifestUrl),
-        fetchJson(config.catalogueUrl)
-      ]);
-      state.manifest = manifest;
-      state.catalogue = catalogue;
+      const index = await fetchJson(config.webIndexUrl);
+      if (index.schema_version !== 1 || !Array.isArray(index.rivers) ||
+          !Array.isArray(index.tiles) || !(index.tile_size > 0)) {
+        throw new Error("Unbekanntes Web-Index-Format");
+      }
+      const rivers = riverIds.entriesFromWebIndex(index);
+      state.manifest = { rivers };
+      state.catalogue = index;
+      state.tileIndex = new Map(index.tiles.map(([x, y, filename]) => [`${x}_${y}`, filename]));
       state.manifestByQid = new Map(
-        manifest.rivers.map((entry) => [entry.river_id || entry.wikidata_id, entry])
+        rivers.map((entry) => [entry.river_id || entry.wikidata_id, entry])
       );
       renderExampleRivers();
       elements.overviewLoading.hidden = true;
 
       const selection = hashSelection();
-      const bounds = catalogueBounds(catalogue.bbox);
+      const bounds = catalogueBounds(index.bbox);
       if (bounds) {
         map.setMaxBounds(bounds);
       }

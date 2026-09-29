@@ -324,6 +324,44 @@ def build_seo_files(destination, versions, site_url=DEFAULT_SITE_URL):
 
 def prepare_web_site(source, destination, site_url=DEFAULT_SITE_URL):
     """Stage assets and generate every manifest-derived discovery page."""
+    destination = Path(destination)
+    index = destination / "web-index.json"
+    catalogue = destination / "catalogue.geojson"
+    manifest = destination / "manifest.json"
+    if manifest.is_file():
+        data = json.loads(manifest.read_text(encoding="utf-8"))
+        migrated = False
+        for entry in data.get("rivers", []):
+            artifacts = entry.get("artifacts", {})
+            old_path = artifacts.get("embedded_svg")
+            if not old_path:
+                continue
+            legacy = destination / old_path
+            web_svg = destination / artifacts["svg"]
+            if legacy.is_file():
+                legacy.replace(web_svg)
+            elif web_svg.is_file():
+                with web_svg.open("rb") as source_svg:
+                    if b'data-embedded="true"' not in source_svg.read(1024 * 1024):
+                        raise ValueError(f"Altes Web-SVG fehlt: {legacy}")
+            else:
+                raise ValueError(f"Altes Web-SVG fehlt: {legacy}")
+            del artifacts["embedded_svg"]
+            migrated = True
+        if migrated:
+            temporary = manifest.with_suffix(".json.tmp")
+            temporary.write_text(json.dumps(data, ensure_ascii=False, separators=(",", ":")) + "\n",
+                                 encoding="utf-8")
+            temporary.replace(manifest)
+    if catalogue.is_file() and manifest.is_file() and (
+        not index.is_file() or
+        index.stat().st_mtime_ns < max(catalogue.stat().st_mtime_ns, manifest.stat().st_mtime_ns)
+    ):
+        from .catalogue_tiles import write_web_catalogue
+        write_web_catalogue(
+            json.loads(catalogue.read_text(encoding="utf-8")),
+            data, destination
+        )
     versions = copy_web_assets(source, destination)
     river_count = build_seo_files(destination, versions, site_url)
     return versions, river_count

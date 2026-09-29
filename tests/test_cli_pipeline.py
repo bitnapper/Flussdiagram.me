@@ -76,8 +76,9 @@ def test_render_test_series_script_is_valid_and_has_ten_cases():
     assert "web_runner=" in script
     assert '"${web_runner[@]}" "$output_dir"' in script
     assert '--river-json-input "$case_dir/river.json"' in script
-    assert '--svg-output "$case_dir/$wikidata_id.svg"' in script
-    assert '--svg-output "$case_dir/$wikidata_id-$mode.svg"' in script
+    assert '--svg-output "$case_dir/$wikidata_id-standalone.svg"' in script
+    assert 'svg_path="$case_dir/$wikidata_id.svg"' in script
+    assert '--svg-output "$svg_path"' in script
     assert 'embedded --embedded' in script
     assert 'unlinked --waterway-link-mode none' in script
     assert "$case_dir/$mode.json" not in script
