@@ -318,7 +318,7 @@ def write_river_geojson(model, dataset, path, progress=None):
     path = Path(path)
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(
-        json.dumps(river_geojson(model, dataset), ensure_ascii=False, indent=2),
+        json.dumps(river_geojson(model, dataset), ensure_ascii=False, separators=(",", ":")),
         encoding="utf-8",
     )
     if progress is not None:
