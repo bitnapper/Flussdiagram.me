@@ -25,8 +25,8 @@ def test_size_analysis_keeps_embedded_svg_and_geojson_separate(tmp_path):
     result = module["analyse"](tmp_path, measure_gzip=True)
     assert result["total_bytes"] == sum(map(len, files.values()))
     assert result["categories"]["river GeoJSON"] == {"files": 1, "bytes": 101}
-    assert result["categories"]["river embedded SVG"]["bytes"] == 75
-    assert result["categories"]["river export SVG"]["bytes"] == 50
+    assert result["categories"]["legacy embedded SVG"]["bytes"] == 75
+    assert result["categories"]["river web SVG"]["bytes"] == 50
     assert result["largest_river_geojson"] == [
         {"path": "rivers/Q1/Q1.geojson", "bytes": 101}
     ]
