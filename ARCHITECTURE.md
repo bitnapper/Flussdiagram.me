@@ -62,7 +62,7 @@ dist/                   vollständig auslieferbarer Stand
   manifest.json
   catalogue.geojson
   web-index.json
-  catalogue-tiles/40_204.geojson
+  catalogue-tiles/40_204-<Inhaltshash>.geojson
   build-report.json
   rivers/Q445057/Q445057.svg
   # optional: rivers/Q445057/Q445057-standalone.svg
