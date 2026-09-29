@@ -53,7 +53,7 @@
   const state = {
     mode: "overview",
     catalogue: null,
-    tileIndex: new Set(),
+    tileIndex: new Map(),
     tileCache: new Map(),
     tileControllers: new Map(),
     tileViewKey: null,
@@ -280,7 +280,7 @@
         const controller = new AbortController();
         state.tileControllers.set(key, controller);
         try {
-          const tile = await fetchJson(`catalogue-tiles/${key}.geojson`, { signal: controller.signal });
+          const tile = await fetchJson(`catalogue-tiles/${state.tileIndex.get(key)}`, { signal: controller.signal });
           if (generation !== state.tileGeneration) return;
           state.tileCache.delete(key);
           state.tileCache.set(key, tile);
@@ -2207,7 +2207,7 @@
       const rivers = riverIds.entriesFromWebIndex(index);
       state.manifest = { rivers };
       state.catalogue = index;
-      state.tileIndex = new Set(index.tiles.map(([x, y]) => `${x}_${y}`));
+      state.tileIndex = new Map(index.tiles.map(([x, y, filename]) => [`${x}_${y}`, filename]));
       state.manifestByQid = new Map(
         rivers.map((entry) => [entry.river_id || entry.wikidata_id, entry])
       );
