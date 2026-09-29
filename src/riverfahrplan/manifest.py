@@ -136,7 +136,6 @@ def manifest_entry(case_dir, base_dir):
 
     paths = {
         "svg": case_dir / f"{wikidata_id}.svg",
-        "embedded_svg": case_dir / f"{wikidata_id}-embedded.svg",
         "river_json": model_path,
         "geojson": case_dir / f"{wikidata_id}.geojson",
     }
@@ -145,6 +144,13 @@ def manifest_entry(case_dir, base_dir):
         raise ValueError(
             f"Unvollständige Artefakte für {wikidata_id}: {', '.join(missing)}"
         )
+    # The web always needs the embedded variant at the unsuffixed URL.
+    with paths["svg"].open("rb") as svg_file:
+        if b'data-embedded="true"' not in svg_file.read(1024 * 1024):
+            raise ValueError(f"Web-SVG ist nicht eingebettet: {paths['svg']}")
+    standalone = case_dir / f"{wikidata_id}-standalone.svg"
+    if standalone.is_file():
+        paths["standalone_svg"] = standalone
 
     geojson = _read_json(paths["geojson"])
     properties, bbox = _validate_river_geojson(geojson, paths["geojson"])
