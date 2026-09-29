@@ -1515,7 +1515,7 @@
         ? metadataValueList(administrativeEntities, (entity) =>
           wikidataLink(entity.qid, entity.label)
         )
-        : document.createTextNode("keine P131-Angabe"),
+        : document.createTextNode("—"),
       factStatus(
         administrativeComparison.status,
         administrativeLabels[administrativeComparison.status]
