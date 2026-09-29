@@ -97,14 +97,19 @@ render_one() {
             --osm-output "$case_dir/osm.json"
             --river-json-output "$case_dir/river.json"
             --geojson-output "$case_dir/$wikidata_id.geojson"
-            --svg-output "$case_dir/$wikidata_id.svg"
+            --svg-output "$case_dir/$wikidata_id-standalone.svg"
+            --waterway-link-mode standalone
             "$@"
         )
     else
         # Re-render the existing model without touching the query cache or API.
+        local svg_path="$case_dir/$wikidata_id-$mode.svg"
+        if [[ "$mode" == embedded ]]; then
+            svg_path="$case_dir/$wikidata_id.svg"
+        fi
         args=(
             --river-json-input "$case_dir/river.json"
-            --svg-output "$case_dir/$wikidata_id-$mode.svg"
+            --svg-output "$svg_path"
             "$@"
         )
     fi
@@ -200,4 +205,3 @@ echo "Gewässerkatalog: $output_dir/catalogue.geojson"
 echo "Weboberfläche: $output_dir/index.html"
 
 ((failures == 0))
-
