@@ -1,0 +1,18 @@
+# Größe eines Regional-Builds messen
+
+Nach einem abgeschlossenen Build vom Repository aus:
+
+```sh
+python3 scripts/analyze-build-size.py dist-harz --gzip-startup
+```
+
+Das Skript zählt alle Dateien im Ausgabeordner und gruppiert die Gewässerartefakte nach GeoJSON, River-JSON, eigenständigem SVG und eingebettetem SVG. Es zeigt die zehn größten Gewässer-GeoJSON-Dateien und `manifest.json` sowie `catalogue.geojson` einzeln an. Mit `--gzip-startup` wird deren mögliche gzip-Übertragungsgröße tatsächlich gemessen; das erzeugt keine weiteren Dateien. Für Auswertungen lässt sich `--json` ergänzen.
+
+Die Gesamtgröße auf dem Datenträger ist **nicht** die Startmenge im Browser: Beim Aufruf werden Manifest und Katalog geladen, die einzelnen Gewässerdateien erst nach Bedarf. Die gzip-Größe ist ebenfalls nur ein Vergleichswert. Ob die Website komprimiert ausliefert, im Browser-Netzwerkpanel anhand von `Content-Encoding` und `Transferred` prüfen. Einen harten Reload bei geöffnetem Netzwerkpanel ausführen und zusätzlich die Zeit bis zur fertigen Übersicht sowie den Speicherverbrauch des Tabs beachten.
+
+Wichtige nächste Entscheidungen anhand der Messung:
+
+- Hoher GeoJSON-Anteil: Kompakte Serialisierung und vereinfachte Objektgeometrien mit Erhalt der Karten- und Highlight-Funktionen prüfen.
+- Große Startdateien: Katalog räumlich aufteilen und Manifest erst bei Bedarf laden.
+- Viele gleichzeitig geladene Einzeldateien: Vorladen sichtbarer Gewässer begrenzen und den Cache im Browser beschränken.
+- Relevanter SVG-Anteil: Eigenständige Exporte optional erzeugen; das erfordert Änderungen am Build und am Manifestvertrag.
