@@ -8,7 +8,7 @@ import json
 from pathlib import Path
 
 
-START_FILES = ("manifest.json", "catalogue.geojson")
+FULL_INDEX_FILES = ("manifest.json", "catalogue.geojson")
 
 
 def category(relative):
@@ -25,8 +25,12 @@ def category(relative):
         if name == "river.json":
             return "river JSON"
         return "river other"
-    if relative.as_posix() in START_FILES:
+    if relative.as_posix() == "web-index.json":
         return "startup data"
+    if relative.as_posix() in FULL_INDEX_FILES:
+        return "full build indexes"
+    if relative.parts[0] == "catalogue-tiles":
+        return "catalogue tiles"
     return "site and other"
 
 
@@ -71,7 +75,8 @@ def analyse(root, top=10, measure_gzip=False):
     groups, files = inventory(root)
     by_name = dict(files)
     startup = {}
-    for name in START_FILES:
+    startup_names = ("web-index.json",) if "web-index.json" in by_name else FULL_INDEX_FILES
+    for name in startup_names:
         if name in by_name:
             startup[name] = {"bytes": by_name[name]}
             if measure_gzip:
@@ -86,6 +91,14 @@ def analyse(root, top=10, measure_gzip=False):
         "file_count": len(files),
         "categories": dict(sorted(groups.items())),
         "startup_files": startup,
+        "full_index_files": {name: by_name[name] for name in FULL_INDEX_FILES if name in by_name},
+        "largest_catalogue_tiles": [
+            {"path": name, "bytes": size}
+            for name, size in sorted(
+                ((name, size) for name, size in files if name.startswith("catalogue-tiles/")),
+                key=lambda item: (-item[1], item[0]),
+            )[:top]
+        ],
         "largest_river_geojson": [
             {"path": name, "bytes": size} for name, size in river_geojson[:top]
         ],
@@ -124,6 +137,13 @@ def main(argv=None):
     for name, sizes in result["startup_files"].items():
         gzip_note = f", gzip {human(sizes['gzip_bytes'])}" if "gzip_bytes" in sizes else ""
         print(f"  {name}: {human(sizes['bytes'])}{gzip_note}")
+    if "web-index.json" in result["startup_files"]:
+        print("Vollständige Build-Indizes (nicht beim Seitenstart geladen):")
+        for name, size in result["full_index_files"].items():
+            print(f"  {name}: {human(size)}")
+        print("Größte Katalogkacheln:")
+        for item in result["largest_catalogue_tiles"]:
+            print(f"  {human(item['bytes']):>12}  {item['path']}")
     print("Größte Gewässer-GeoJSON-Dateien:")
     for item in result["largest_river_geojson"]:
         print(f"  {human(item['bytes']):>12}  {item['path']}")
