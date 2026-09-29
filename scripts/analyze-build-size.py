@@ -14,10 +14,12 @@ START_FILES = ("manifest.json", "catalogue.geojson")
 def category(relative):
     if len(relative.parts) >= 3 and relative.parts[0] == "rivers":
         name = relative.name
-        if name.endswith("-embedded.svg"):
-            return "river embedded SVG"
-        if name.endswith(".svg"):
+        if name.endswith("-standalone.svg"):
             return "river export SVG"
+        if name.endswith("-embedded.svg"):
+            return "legacy embedded SVG"
+        if name.endswith(".svg"):
+            return "river web SVG"
         if name.endswith(".geojson"):
             return "river GeoJSON"
         if name == "river.json":
