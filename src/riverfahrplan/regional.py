@@ -23,6 +23,7 @@ from .catalogue import (
     parse_region_bbox,
     write_catalogue,
 )
+from .catalogue_tiles import write_web_catalogue
 from .graph import determine_main_way_ids, inferred_main_way_ids, is_flowing_waterway
 from .manifest import manifest_entry, write_manifest
 from .river_identity import relation_river_id, way_only_components
@@ -969,7 +970,7 @@ def build_regional_site(
         stage_times["areas_seconds"] = round(time.perf_counter() - stage_started, 3)
         stage_started = time.perf_counter()
 
-    manifest_path, _ = write_manifest(
+    manifest_path, manifest = write_manifest(
         successful_dirs, output_dir / "manifest.json"
     )
     successful_ids = {
@@ -981,6 +982,8 @@ def build_regional_site(
         successful_ids,
         region_bbox,
     )
+    web_index_path, tile_count = write_web_catalogue(catalogue, manifest, output_dir)
+    progress(f"Web-Index: {web_index_path}; {tile_count} Katalogkacheln")
     _versions, seo_river_count = prepare_web_site(web_dir, output_dir, site_url)
     progress(f"SEO-Seiten: {seo_river_count} Gewässer")
 
