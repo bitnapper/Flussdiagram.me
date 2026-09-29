@@ -35,12 +35,7 @@ def _complete_manifest_case(tmp_path):
         case_dir / "river.json",
         case_dir / "QTEST.svg",
         geojson_path=case_dir / "QTEST.geojson",
-    )
-    render_svg(
-        model,
-        case_dir / "QTEST-embedded.svg",
-        embedded=True,
-        waterway_link_mode="host",
+        embedded=True, waterway_link_mode="host",
     )
     return case_dir, case_dir / "QTEST.geojson"
 
@@ -494,12 +489,7 @@ def test_manifest_connects_validated_web_artifacts(tmp_path):
         case_dir / "river.json",
         case_dir / "QTEST.svg",
         geojson_path=case_dir / "QTEST.geojson",
-    )
-    render_svg(
-        model,
-        case_dir / "QTEST-embedded.svg",
-        embedded=True,
-        waterway_link_mode="host",
+        embedded=True, waterway_link_mode="host",
     )
 
     manifest_path, manifest = write_manifest(
@@ -523,7 +513,6 @@ def test_manifest_connects_validated_web_artifacts(tmp_path):
             "geojson_schema_version": GEOJSON_SCHEMA_VERSION,
             "artifacts": {
                 "svg": "testfluss/QTEST.svg",
-                "embedded_svg": "testfluss/QTEST-embedded.svg",
                 "river_json": "testfluss/river.json",
                 "geojson": "testfluss/QTEST.geojson",
             },
@@ -559,12 +548,7 @@ def test_manifest_rejects_mismatched_wikidata_id(tmp_path):
         case_dir / "river.json",
         case_dir / "QTEST.svg",
         geojson_path=case_dir / "QTEST.geojson",
-    )
-    render_svg(
-        model,
-        case_dir / "QTEST-embedded.svg",
-        embedded=True,
-        waterway_link_mode="host",
+        embedded=True, waterway_link_mode="host",
     )
     geojson = json.loads((case_dir / "QTEST.geojson").read_text(encoding="utf-8"))
     geojson["features"][0]["properties"]["wikidata_id"] = "QOTHER"
@@ -727,9 +711,8 @@ def test_osm_only_relation_has_own_renderable_diagram(tmp_path):
     case_dir = tmp_path / "R900"
     model = process("R900", RegionalDatasetIndex(dataset).subset_for("R900"),
                     case_dir / "river.json", case_dir / "R900.svg",
-                    geojson_path=case_dir / "R900.geojson")
-    render_svg(model, case_dir / "R900-embedded.svg", embedded=True,
-               waterway_link_mode="host")
+                    geojson_path=case_dir / "R900.geojson", embedded=True,
+                    waterway_link_mode="host")
     entry = manifest_entry(case_dir, tmp_path)
     assert entry["river_id"] == "R900"
     assert entry["wikidata_id"] is None
@@ -884,9 +867,8 @@ def test_way_only_branch_links_to_full_component_in_regional_site(tmp_path, jobs
     branch = root.find(".//*[@id='branch-way-200']")
     assert branch.get("data-river-id") == "W200"
     assert branch.find(".//*[@data-svg-href='W200.svg']") is not None
-    assert branch.find(".//*[@href='W200.svg']") is not None
-    embedded = ET.parse(output / "rivers" / "QTEST" / "QTEST-embedded.svg").getroot()
-    link = embedded.find(".//*[@data-svg-href='W200.svg']")
+    assert branch.find(".//*[@href='W200.svg']") is None
+    link = branch.find(".//*[@data-svg-href='W200.svg']")
     assert link.get("data-river-id") == "W200"
     assert link.get("role") == "link"
 

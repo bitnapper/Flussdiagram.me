@@ -385,7 +385,7 @@ def test_regional_build_writes_partial_static_site_and_report(tmp_path):
     successful = next(item for item in metrics["rivers"] if item["status"] == "ok")
     assert set(successful["phase_seconds"]) == {
         "graph_seconds", "model_and_qa_seconds", "data_export_seconds",
-        "svg_seconds", "embedded_svg_seconds", "model_stages_seconds",
+        "svg_seconds", "model_stages_seconds",
         "metadata_seconds", "qa_seconds",
     }
     assert set(successful["phase_seconds"]["model_stages_seconds"]) == {
@@ -420,12 +420,38 @@ def test_regional_build_writes_partial_static_site_and_report(tmp_path):
     assert (case_dir / "river.json").is_file()
     assert (case_dir / "QTEST.geojson").is_file()
     assert (case_dir / "QTEST.svg").is_file()
-    assert (case_dir / "QTEST-embedded.svg").is_file()
+    assert not (case_dir / "QTEST-embedded.svg").exists()
+    assert 'data-embedded="true"' in (case_dir / "QTEST.svg").read_text()
+    assert not (case_dir / "QTEST-standalone.svg").exists()
     manifest = json.loads((output_dir / "manifest.json").read_text())
     assert manifest["rivers"][0]["wikidata_id"] == "QTEST"
     catalogue = json.loads((output_dir / "catalogue.geojson").read_text())
     assert catalogue["region_bbox"] == [9.9, 49.9, 10.1, 50.1]
     assert catalogue["features"][0]["properties"]["diagram_available"] is True
+
+
+def test_standalone_svg_is_optional_and_old_pair_is_migrated_on_resume(tmp_path):
+    dataset = load_dataset_file(FIXTURE)
+    output = tmp_path / "dist"
+    build_regional_site(dataset, output, WEB_DIR, wikidata_ids=["QTEST"],
+                        standalone_svg=True)
+    case = output / "rivers" / "QTEST"
+    web = case / "QTEST.svg"
+    export = case / "QTEST-standalone.svg"
+    assert 'data-embedded="false"' in export.read_text()
+    assert 'data-embedded="true"' in web.read_text()
+    assert 'data-waterway-link-mode="standalone"' in export.read_text()
+    assert json.loads((output / "manifest.json").read_text())["rivers"][0]["artifacts"]["standalone_svg"].endswith("-standalone.svg")
+
+    web.replace(case / "QTEST-embedded.svg")
+    export.replace(web)  # simulate an existing build from the old layout
+    report = build_regional_site(dataset, output, WEB_DIR, wikidata_ids=["QTEST"],
+                                 resume=True)
+    assert report["summary"]["rendered_rivers"] == 1
+    assert not (case / "QTEST-embedded.svg").exists()
+    assert not export.exists()
+    assert 'data-embedded="true"' in web.read_text()
+    assert "standalone_svg" not in json.loads((output / "manifest.json").read_text())["rivers"][0]["artifacts"]
 
 
 def test_regional_parallel_build_matches_serial_artifacts(tmp_path):

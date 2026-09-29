@@ -2029,7 +2029,7 @@
       const [geometry, river, svgText] = await Promise.all([
         loadRiverGeometry(entry),
         fetchJson(resolveFromManifest(entry.artifacts.river_json)),
-        fetchText(resolveFromManifest(entry.artifacts.embedded_svg))
+        fetchText(resolveFromManifest(entry.artifacts.svg))
       ]);
       if (requestId !== state.requestId) {
         return;

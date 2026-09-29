@@ -95,7 +95,7 @@ class SvgRenderPlan:
 DEFAULT_LAYOUT_PRESET = "compact"
 DEFAULT_VERTICAL_SCALE = "uniform"
 DEFAULT_WATERWAY_LINK_MODE = "direct"
-WATERWAY_LINK_MODES = ("direct", "host", "none")
+WATERWAY_LINK_MODES = ("direct", "host", "none", "standalone")
 VERTICAL_SCALE_MODES = ("proportional", "uniform")
 UNIFORM_POINT_GAP = 54
 SVG_LAYOUT_PRESETS = {
@@ -167,14 +167,15 @@ def _waterway_link(content, wikidata_id, link_mode, accessible_name=None):
         return content
     wikidata = escape(wikidata_id, quote=True)
     identity_attribute = "data-river-id" if wikidata.startswith(("R", "W")) else "data-wikidata-id"
+    svg_name = f"{wikidata}-standalone.svg" if link_mode == "standalone" else f"{wikidata}.svg"
     attributes = (
         f'class="waterway-link waterway-link-{link_mode}" '
-        f'{identity_attribute}="{wikidata}" data-svg-href="{wikidata}.svg"'
+        f'{identity_attribute}="{wikidata}" data-svg-href="{svg_name}"'
     )
     if accessible_name:
         attributes += f' aria-label="{escape(accessible_name, quote=True)}"'
-    if link_mode == "direct":
-        return f'<a {attributes} href="{wikidata}.svg">{content}</a>'
+    if link_mode in {"direct", "standalone"}:
+        return f'<a {attributes} href="{svg_name}">{content}</a>'
     return f'<g {attributes} role="link" tabindex="0">{content}</g>'
 
 

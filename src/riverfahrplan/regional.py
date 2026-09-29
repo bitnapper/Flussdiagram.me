@@ -269,7 +269,8 @@ def _missing_main_edges_details(dataset, river_id):
 
 
 def _render_river_case(wikidata_id, river_dataset, case_dir, layout_preset,
-                       vertical_scale, stylesheet_path, way_river_ids=None):
+                       vertical_scale, stylesheet_path, way_river_ids=None,
+                       standalone_svg=False):
     """Render one isolated river; return messages for ordered parent output."""
     started = time.perf_counter()
     messages = []
@@ -281,21 +282,25 @@ def _render_river_case(wikidata_id, river_dataset, case_dir, layout_preset,
             wikidata_id, river_dataset, case_dir / "river.json",
             case_dir / f"{wikidata_id}.svg", progress=messages.append,
             layout_preset=layout_preset, vertical_scale=vertical_scale,
-            stylesheet_path=stylesheet_path, waterway_link_mode="direct",
+            stylesheet_path=stylesheet_path, embedded=True,
+            waterway_link_mode="host",
             geojson_path=case_dir / f"{wikidata_id}.geojson",
             phase_timings=phase_seconds,
             way_river_ids=way_river_ids,
         )
-        embedded_started = time.perf_counter()
-        render_svg(
-            model, case_dir / f"{wikidata_id}-embedded.svg",
-            layout_preset=layout_preset, vertical_scale=vertical_scale,
-            stylesheet_path=stylesheet_path, embedded=True,
-            waterway_link_mode="host",
-        )
-        phase_seconds["embedded_svg_seconds"] = round(
-            time.perf_counter() - embedded_started, 3
-        )
+        (case_dir / f"{wikidata_id}-embedded.svg").unlink(missing_ok=True)
+        if standalone_svg:
+            standalone_started = time.perf_counter()
+            render_svg(
+                model, case_dir / f"{wikidata_id}-standalone.svg",
+                layout_preset=layout_preset, vertical_scale=vertical_scale,
+                stylesheet_path=stylesheet_path, waterway_link_mode="standalone",
+            )
+            phase_seconds["standalone_svg_seconds"] = round(
+                time.perf_counter() - standalone_started, 3
+            )
+        else:
+            (case_dir / f"{wikidata_id}-standalone.svg").unlink(missing_ok=True)
         result = {"wikidata_id": wikidata_id, "name": model.name, "status": "ok"}
     except Exception as exc:
         messages.append(f"  Fehler: {exc}")
@@ -720,6 +725,7 @@ def build_regional_site(
     worker_memory_mib=AUTO_WORKER_MEMORY_MIB,
     site_url=DEFAULT_SITE_URL,
     resume=False,
+    standalone_svg=False,
 ):
     progress = progress or (lambda _message: None)
     build_started = time.perf_counter()
@@ -781,6 +787,20 @@ def build_regional_site(
         if not resume:
             return None
         case_dir = output_dir / "rivers" / wikidata_id
+        # Migrate the previous pair without recalculating the river. Never
+        # interpret the old standalone ID.svg as the new embedded web SVG.
+        legacy = case_dir / f"{wikidata_id}-embedded.svg"
+        web_svg = case_dir / f"{wikidata_id}.svg"
+        export = case_dir / f"{wikidata_id}-standalone.svg"
+        if legacy.is_file():
+            if standalone_svg:
+                # Old direct links point to ID.svg and need a fresh export.
+                return None
+            legacy.replace(web_svg)
+        if standalone_svg and not export.is_file():
+            return None
+        if not standalone_svg and export.is_file():
+            export.unlink()
         try:
             entry = manifest_entry(case_dir, output_dir)
         except (OSError, ValueError, KeyError, TypeError):
@@ -868,6 +888,7 @@ def build_regional_site(
                     payload = _render_river_case(
                         wikidata_id, river_dataset, output_dir / "rivers" / wikidata_id,
                         layout_preset, vertical_scale, stylesheet_path, way_river_ids,
+                        standalone_svg,
                     )
                 else:
                     preparation = time.perf_counter() - started
@@ -899,6 +920,7 @@ def build_regional_site(
                             _render_river_case, wikidata_id, river_dataset,
                             output_dir / "rivers" / wikidata_id,
                             layout_preset, vertical_scale, stylesheet_path, way_river_ids,
+                            standalone_svg,
                         )
                         pending[future] = (position, wikidata_id, preparation)
                 except Exception as exc:
@@ -1094,6 +1116,8 @@ def make_parser():
         help="vollständige vorhandene Diagramme im Ausgabeordner wiederverwenden; nur mit denselben PBFs und Renderoptionen",
     )
     parser.add_argument("--fail-on-render-error", action="store_true")
+    parser.add_argument("--standalone-svg", action="store_true",
+                        help="zusätzlich eigenständige SVG-Exporte mit direkten Links erzeugen")
     return parser
 
 
@@ -1150,6 +1174,7 @@ def main():
             boundary_dataset=boundary_dataset,
             site_url=args.site_url,
             resume=args.resume,
+            standalone_svg=args.standalone_svg,
         )
         summary = report["summary"]
         if quiet_status is not None:

@@ -1,14 +1,14 @@
 # Langsame Gewässer gezielt messen (#210)
 
-`build-metrics.json` im Ausgabeordner enthält die Laufzeiten des gesamten Regional-Builds und für jedes Gewässer `preparation_seconds` sowie `render_seconds`. `render_seconds` schließt Graph, Modellbildung, QA, JSON/GeoJSON und beide SVG-Versionen ein. Neue Builds schreiben zusätzlich `phase_seconds` je Gewässer:
+`build-metrics.json` im Ausgabeordner enthält die Laufzeiten des gesamten Regional-Builds und für jedes Gewässer `preparation_seconds` sowie `render_seconds`. `render_seconds` schließt Graph, Modellbildung, QA, JSON/GeoJSON und das Web-SVG ein; mit `--standalone-svg` zusätzlich den eigenständigen Export. Neue Builds schreiben zusätzlich `phase_seconds` je Gewässer:
 
 | Feld | Inhalt |
 | --- | --- |
 | `graph_seconds` | Gewässergraph aufbauen |
 | `model_and_qa_seconds` | Hauptlauf, Nebenarme, Ereignisse, OSM-Metadaten und QA |
 | `data_export_seconds` | River-JSON und GeoJSON schreiben |
-| `svg_seconds` | Eigenständiges SVG erstellen |
-| `embedded_svg_seconds` | Eingebettetes SVG erstellen |
+| `svg_seconds` | Web-SVG erstellen |
+| `standalone_svg_seconds` | Optionales eigenständiges SVG erstellen (`--standalone-svg`) |
 
 Innerhalb von `model_and_qa_seconds` zeigen `metadata_seconds` und `qa_seconds` die beiden Nacharbeiten. `model_stages_seconds` zerlegt die eigentliche Modellbildung in Relationsindex, Hauptpfad, Wasserflächen/Passagen, Ereignisse/Kreuzungen, Seitennetze, Nebenarm-Klassifikation, Seitenarm-Ereignisse und Quell-/Abschlussverarbeitung. Alle Werte sind Sekunden; die vorhandenen aggregierten Felder bleiben erhalten. Rundung und Logausgabe können kleine Unterschiede zwischen den Summen verursachen.
 
@@ -28,7 +28,7 @@ Der Befehl lädt denselben PBF, rendert jedoch nur Elbe und schreibt `build-metr
 
 ## Abgebrochenen Regional-Build fortsetzen
 
-Wenn die Diagramme fertig sind, aber die abschließende Erzeugung der Webdateien oder Reports scheitert, kann derselbe Befehl mit `--resume` erneut laufen. Dabei müssen **dieselben PBF-Dateien und Renderoptionen** verwendet werden. Vollständige Fälle (River-JSON, GeoJSON und beide SVGs) werden geprüft und wiederverwendet; unvollständige Fälle werden gerendert. Die PBFs und strukturelle QA werden erneut eingelesen, Katalog, Manifest, Webdateien, Build-Report und Metriken neu geschrieben. `reused_rivers` in Report und Metriken zählt die übernommenen Fälle. Zeitwerte der übernommenen Gewässer messen nur die Prüfung der Artefakte, nicht die ursprüngliche Renderzeit.
+Wenn die Diagramme fertig sind, aber die abschließende Erzeugung der Webdateien oder Reports scheitert, kann derselbe Befehl mit `--resume` erneut laufen. Dabei müssen **dieselben PBF-Dateien und Renderoptionen** verwendet werden. Vollständige Fälle (River-JSON, GeoJSON und Web-SVG sowie bei Bedarf eigenständigem SVG) werden geprüft und wiederverwendet; alte `-embedded.svg`-Dateien werden auf den neuen Webnamen umgestellt. Unvollständige Fälle werden gerendert. Die PBFs und strukturelle QA werden erneut eingelesen, Katalog, Manifest, Webdateien, Build-Report und Metriken neu geschrieben. `reused_rivers` in Report und Metriken zählt die übernommenen Fälle. Zeitwerte der übernommenen Gewässer messen nur die Prüfung der Artefakte, nicht die ursprüngliche Renderzeit.
 
 `--resume` nicht nach einem Wechsel des PBF-Datenstands oder der Renderoptionen verwenden: Die bestehenden Diagramme werden nicht gegen den Inhalt der PBFs verglichen. Ohne `--resume` baut der Befehl wie bisher alles neu.
 
