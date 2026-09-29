@@ -204,7 +204,7 @@ def write_manifest(case_dirs, path):
     path.parent.mkdir(parents=True, exist_ok=True)
     manifest = build_manifest(case_dirs, path.parent)
     path.write_text(
-        json.dumps(manifest, ensure_ascii=False, indent=2) + "\n",
+        json.dumps(manifest, ensure_ascii=False, separators=(",", ":")) + "\n",
         encoding="utf-8",
     )
     return path, manifest
