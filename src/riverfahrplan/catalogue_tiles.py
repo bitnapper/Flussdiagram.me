@@ -1,6 +1,7 @@
 """Static clipped catalogue tiles and a compact browser lookup index."""
 
 from collections import defaultdict
+from hashlib import sha256
 import json
 from math import floor
 from pathlib import Path
@@ -64,14 +65,27 @@ def write_web_catalogue(catalogue, manifest, output_dir):
     output_dir = Path(output_dir)
     tile_dir = output_dir / "catalogue-tiles"
     tile_dir.mkdir(parents=True, exist_ok=True)
+    index_path = output_dir / "web-index.json"
+    previous_tiles = set()
+    if index_path.is_file():
+        previous_index = json.loads(index_path.read_text(encoding="utf-8"))
+        previous_tiles = {
+            entry[2] for entry in previous_index.get("tiles", [])
+            if len(entry) == 3 and Path(entry[2]).name == entry[2]
+        }
     tiles = _tile_features(catalogue)
     keys = sorted(tiles)
+    tile_entries = []
     for x, y in keys:
-        path = tile_dir / f"{x}_{y}.geojson"
-        path.write_text(json.dumps({"type": "FeatureCollection", "features": tiles[x, y]},
-                                   ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
-    # Remove tiles from previous builds that no longer belong to the region.
-    expected = {f"{x}_{y}.geojson" for x, y in keys}
+        content = json.dumps({"type": "FeatureCollection", "features": tiles[x, y]},
+                             ensure_ascii=False, separators=(",", ":")).encode("utf-8")
+        filename = f"{x}_{y}-{sha256(content).hexdigest()[:12]}.geojson"
+        path = tile_dir / filename
+        if not path.is_file():
+            path.write_bytes(content)
+        tile_entries.append([x, y, filename])
+    # Keep the immediately preceding version for browsers that still use its index.
+    expected = {entry[2] for entry in tile_entries} | previous_tiles
     for path in tile_dir.glob("*.geojson"):
         if path.name not in expected:
             path.unlink()
@@ -88,9 +102,10 @@ def write_web_catalogue(catalogue, manifest, output_dir):
         rivers.append(row)
     index = {
         "schema_version": 1, "bbox": catalogue.get("bbox"),
-        "tile_size": TILE_SIZE, "tiles": keys, "rivers": rivers,
+        "tile_size": TILE_SIZE, "tiles": tile_entries, "rivers": rivers,
     }
-    path = output_dir / "web-index.json"
-    path.write_text(json.dumps(index, ensure_ascii=False, separators=(",", ":")) + "\n",
-                    encoding="utf-8")
-    return path, len(keys)
+    temporary = index_path.with_suffix(".json.tmp")
+    temporary.write_text(json.dumps(index, ensure_ascii=False, separators=(",", ":")) + "\n",
+                         encoding="utf-8")
+    temporary.replace(index_path)
+    return index_path, len(keys)
