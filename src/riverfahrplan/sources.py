@@ -108,7 +108,10 @@ def find_source_formation(dataset, path, river_name, wikidata_id, branches):
     incoming = [
         branch
         for branch in branches
-        if branch.kind == "tributary"
+        if (
+            branch.kind == "tributary"
+            or (branch.kind == "transfer" and branch.transfer_role == "destination")
+        )
         and branch.junction_node_id == source
         and branch.rejoin_node_id is None
     ]
