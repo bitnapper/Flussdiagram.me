@@ -1193,6 +1193,45 @@ def _receiver_flow_direction(receiver):
     return None
 
 
+def _mouth_confluence_branch(model):
+    """Return a single directed co-inflow at a receiver's mapped start."""
+    receiver = model.mouth_receiver
+    if receiver is None or receiver.kind in AREA_RECEIVERS or receiver.object_type != "way":
+        return None
+    outgoing = [
+        branch for branch in model.branches
+        if branch.kind == "transfer" and branch.transfer_role == "source"
+        and branch.junction_node_id == model.mouth_node_id
+        and receiver.osm_id in (branch.way_ids or [branch.way_id])
+        and branch.path_node_ids and branch.path_node_ids[0] == model.mouth_node_id
+    ]
+    incoming = [
+        branch for branch in model.branches
+        if branch.kind == "transfer" and branch.transfer_role == "destination"
+        and branch.junction_node_id == model.mouth_node_id
+        and branch.path_node_ids and branch.path_node_ids[-1] == model.mouth_node_id
+        and branch.label
+    ]
+    return incoming[0] if len(outgoing) == 1 and len(incoming) == 1 else None
+
+
+def _render_mouth_co_inflow(branch, x, mouth_y, half_width, sign, link_mode):
+    start_x, start_y = x - sign * half_width, mouth_y - 36
+    name = "Zufluss: " + branch.label
+    content = (
+        f'<g id="mouth-co-inflow-way-{branch.way_id}" class="mouth-co-inflow" '
+        f'data-osm-way-id="{branch.way_id}">'
+        + _accessible_title(name)
+        + f'<path id="mouth-co-inflow-path-way-{branch.way_id}" class="branch source-branch" '
+        f'd="M {start_x:.2f} {start_y:.2f} L {x:.2f} {mouth_y:.2f}"/>'
+        + _diagonal_flow_indicator(start_x, start_y, x, mouth_y, 5,
+            f"flow-mouth-co-inflow-way-{branch.way_id}", "flow-indicator-branch")
+        + f'<text class="source-branch-label" x="{start_x:.2f}" y="{start_y - 11:.2f}" '
+        f'text-anchor="middle">{escape(branch.label)}</text></g>'
+    )
+    return _waterway_link(content, branch.river_id or branch.wikidata_id, link_mode, name)
+
+
 def _render_mouth_receiver(
     model,
     x,
@@ -1205,6 +1244,8 @@ def _render_mouth_receiver(
     if receiver is None:
         return []
 
+    co_inflow = _mouth_confluence_branch(model)
+    sign = -1 if _receiver_flow_direction(receiver) == "left" else 1
     object_id = f"mouth-receiver-{receiver.object_type}-{receiver.osm_id}"
     kind = receiver.kind or "unknown"
     accessible_name = _accessible_object_name(kind, receiver.name, RECEIVER_TITLES)
@@ -1225,24 +1266,35 @@ def _render_mouth_receiver(
             f'width="{half_width * 2}" height="32" rx="16"/>'
         )
     else:
-        x1, x2 = x - half_width, x + half_width
-        out.append(
-            f'<line id="mouth-receiver-line" class="mouth-receiver-line" '
-            f'x1="{x1}" y1="{mouth_y:.2f}" x2="{x2}" y2="{mouth_y:.2f}"/>'
-        )
-        direction = _receiver_flow_direction(receiver)
-        indicator = _horizontal_flow_indicator(
-            x1,
-            x2,
-            mouth_y,
-            direction,
-            8,
-            "flow-mouth-receiver",
-            "flow-indicator-mouth-receiver",
-        )
-        if indicator:
-            out.append(indicator)
-
+        if co_inflow:
+            end_x, end_y = x + sign * half_width, mouth_y + 32
+            out.append(
+                f'<path id="mouth-receiver-line" class="mouth-receiver-line" '
+                f'd="M {x:.2f} {mouth_y:.2f} L {end_x:.2f} {end_y:.2f}"/>'
+            )
+            out.append(_diagonal_flow_indicator(
+                x, mouth_y, end_x, end_y, 8, "flow-mouth-receiver",
+                "flow-indicator-mouth-receiver",
+            ))
+        else:
+            x1, x2 = x - half_width, x + half_width
+            out.append(
+                f'<line id="mouth-receiver-line" class="mouth-receiver-line" '
+                f'x1="{x1}" y1="{mouth_y:.2f}" x2="{x2}" y2="{mouth_y:.2f}"/>'
+            )
+            direction = _receiver_flow_direction(receiver)
+            indicator = _horizontal_flow_indicator(
+                x1,
+                x2,
+                mouth_y,
+                direction,
+                8,
+                "flow-mouth-receiver",
+                "flow-indicator-mouth-receiver",
+            )
+            if indicator:
+                out.append(indicator)
+    
     if receiver.name:
         out.append(
             _interaction_hitbox(
@@ -1255,10 +1307,14 @@ def _render_mouth_receiver(
         )
         out.append(
             f'<text id="mouth-receiver-label" class="mouth-receiver-label" '
-            f'x="{x}" y="{mouth_y + 48:.2f}" text-anchor="middle">{escape(receiver.name)}</text>'
+            f'x="{x + sign * half_width / 2 if co_inflow else x}" '
+            f'y="{mouth_y + 58 if co_inflow else mouth_y + 48:.2f}" '
+            f'text-anchor="middle">{escape(receiver.name)}</text>'
         )
     out.append("</g>")
-    return [
+    return ([
+        _render_mouth_co_inflow(co_inflow, x, mouth_y, half_width, sign, waterway_link_mode)
+    ] if co_inflow else []) + [
         _waterway_link(
             "".join(out),
             receiver.wikidata_id,
@@ -1874,7 +1930,13 @@ def render_svg(
         )
     )
 
+    co_inflow = _mouth_confluence_branch(model)
     for branch in visible_branches:
+        if co_inflow and branch.junction_node_id == model.mouth_node_id and (
+            branch is co_inflow
+            or model.mouth_receiver.osm_id in (branch.way_ids or [branch.way_id])
+        ):
+            continue
         sign = branch_signs[branch.way_id]
         is_fish_pass = branch.waterway_type == "fish_pass"
         fish_pass_class = " branch-object-fish-pass" if is_fish_pass else ""
