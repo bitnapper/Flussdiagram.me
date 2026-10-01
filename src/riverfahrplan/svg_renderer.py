@@ -95,6 +95,7 @@ class SvgRenderPlan:
     label_positions: dict
     metro_labels: dict
     event_label_offsets: dict
+    label_x_positions: dict
 
 
 DEFAULT_LAYOUT_PRESET = "compact"
@@ -519,9 +520,10 @@ def _branch_label(
             )
             wrapped = False
     else:
-        kilometre = ("am Seitenarm" if branch.side_distance_km is not None
-                      else f"{branch.junction_km:.1f} km")
-        if branch.label:
+        kilometre = f"{branch.junction_km:.1f} km"
+        if branch.side_distance_km is not None:
+            markup, wrapped = escape(branch.label or ""), False
+        elif branch.label:
             first, second = _inside_label_parts(
                 branch.label, kilometre, anchor
             )
@@ -582,6 +584,25 @@ def _metro_ports(branch, inner_x, outer_x, y):
     return " ".join(pieces), start, end, geometry
 
 
+def _metro_underground_path(inner_x, outer_x, first_y, last_y, ports, low, high):
+    """Clip the actual spine and diagonal connections to a tunnel's y interval."""
+    low, high = sorted((low, high))
+    segments = [(outer_x, first_y, outer_x, last_y)]
+    segments.extend((inner_x, port_y, outer_x, outer_y)
+                    for _port, port_y, outer_y in ports)
+    pieces = []
+    for x1, y1, x2, y2 in segments:
+        if y1 == y2:
+            continue
+        t1, t2 = sorted(((low - y1) / (y2 - y1), (high - y1) / (y2 - y1)))
+        t1, t2 = max(0, t1), min(1, t2)
+        if t1 >= t2:
+            continue
+        pieces.append(f"M {x1 + (x2-x1)*t1:.2f} {y1 + (y2-y1)*t1:.2f} "
+                      f"L {x1 + (x2-x1)*t2:.2f} {y1 + (y2-y1)*t2:.2f}")
+    return " ".join(pieces)
+
+
 def _render_metro_branch(branch, model, plan, debug, link_mode,
                          show_unnamed_tributaries, show_fish_passes):
     sign = plan.branch_signs[branch.way_id]
@@ -610,7 +631,7 @@ def _render_metro_branch(branch, model, plan, debug, link_mode,
         for index, (start_km, end_km) in enumerate(branch.underground_sections):
             out.append(f'<path id="underground-branch-way-{branch.way_id}-{index}" '
                        f'class="underground-outline underground-branch" '
-                       f'd="M {branch_x:.2f} {y(start_km):.2f} L {branch_x:.2f} {y(end_km):.2f}"/>')
+                       f'd="{_metro_underground_path(x, branch_x, first_y, last_y, ports, y(start_km), y(end_km))}"/>')
     out.append(f'<path id="branch-path-way-{branch.way_id}" '
                f'class="branch branch-{branch.kind} '
                f'{"branch-side-network" if side_stream else ""} '
@@ -650,7 +671,7 @@ def _render_metro_branch(branch, model, plan, debug, link_mode,
         details, detail_cards = _render_side_details(
             branch, branch_x, sign, y, width, debug, link_mode,
             show_unnamed_tributaries, show_fish_passes, plan.label_positions,
-            metro_labels=plan.metro_labels,
+            metro_labels=plan.metro_labels, label_x_positions=plan.label_x_positions,
         )
         out.extend(details)
         cards.extend(detail_cards)
@@ -664,10 +685,11 @@ def _render_metro_branch(branch, model, plan, debug, link_mode,
 
 def _render_side_details(branch, branch_x, sign, y, width, debug, link_mode,
                          show_unnamed_tributaries, show_fish_passes,
-                         label_positions, metro_labels=None):
+                         label_positions, metro_labels=None, label_x_positions=None):
     """Draw features attached to the side spine, not to the main stem."""
     output = []
     cards = []
+    label_x_positions = label_x_positions or {}
     route_offsets = {}
     if branch.side_paths and branch.connections:
         ports = {item["role"]: item["km"] for item in branch.connections
@@ -843,7 +865,7 @@ def _render_side_details(branch, branch_x, sign, y, width, debug, link_mode,
             f'data-osm-{object_type}-id="{osm_id}">'
         )
         output.append(_event_symbol(event, attachment_x, yy))
-        label = (event.label or "").strip() if event.kind in {"ford", "weir"} else (
+        label = (event.label or "").strip() if event.kind in {"ford", "weir", "bridge", "named_point"} else (
             EVENT_TITLES.get(event.kind, event.kind)
             + (f": {event.label}" if event.label else "")
         )
@@ -855,7 +877,8 @@ def _render_side_details(branch, branch_x, sign, y, width, debug, link_mode,
         if not label_parts:
             output.append("</g>")
             continue
-        label_x = attachment_x + sign * 18
+        label_x = label_x_positions.get(("side_event", branch.way_id, object_type, osm_id),
+                                        attachment_x + sign * 18)
         label_y = label_positions.get(
             ("side_event", branch.way_id, object_type, osm_id), yy + 5,
         )
@@ -1065,9 +1088,11 @@ def _passage_blocked_sides(placement, branches, branch_signs):
     return blocked
 
 
-def _render_passages(placements, label_sides, label_positions, x, debug, width):
+def _render_passages(placements, label_sides, label_positions, x, debug, width,
+                     label_x_positions=None):
     out = []
     cards = []
+    label_x_positions = label_x_positions or {}
     for placement in placements:
         passage = placement["passage"]
         depth = placement["depth"]
@@ -1090,7 +1115,7 @@ def _render_passages(placements, label_sides, label_positions, x, debug, width):
             _card_id, card = _passage_debug_card(passage, width)
             cards.append(card)
         label_offset = placement.get("label_offset", passage_width / 2 + 12)
-        label_x = x + sign * label_offset
+        label_x = label_x_positions.get(("passage", key), x + sign * label_offset)
         label_y = label_positions.get(
             ("passage", key),
             placement["desired_label_y"],
@@ -1192,31 +1217,10 @@ def _horizontal_flow_indicator(
         return ""
 
     low, high = sorted((x1, x2))
-    half_width = line_width / 2
-    seam_overlap = 0.15
-    overshoot = max(30.0, line_width * 4)
-    top_angle = FLOW_CHEVRON_ANGLE if direction == "right" else -FLOW_CHEVRON_ANGLE
-    bottom_angle = -top_angle
-    top_clip = f"{object_id}-clip-top"
-    bottom_clip = f"{object_id}-clip-bottom"
-    return (
-        f'<g id="{object_id}" class="flow-indicator flow-indicator-horizontal '
-        f'flow-{direction} {css_classes}">'
-        f'<clipPath id="{top_clip}"><rect x="{low:.2f}" y="{yy - half_width:.2f}" '
-        f'width="{high - low:.2f}" height="{half_width + seam_overlap:.2f}"/></clipPath>'
-        f'<clipPath id="{bottom_clip}"><rect x="{low:.2f}" y="{yy - seam_overlap:.2f}" '
-        f'width="{high - low:.2f}" height="{half_width + seam_overlap:.2f}"/></clipPath>'
-        f'<line class="flow-chevron-band flow-chevron-band-top" '
-        f'x1="{low - overshoot:.2f}" y1="{yy:.2f}" '
-        f'x2="{high + overshoot:.2f}" y2="{yy:.2f}" '
-        f'stroke-width="{line_width}" clip-path="url(#{top_clip})" '
-        f'transform="translate(0 {yy:.2f}) skewX({top_angle}) translate(0 {-yy:.2f})"/>'
-        f'<line class="flow-chevron-band flow-chevron-band-bottom" '
-        f'x1="{low - overshoot:.2f}" y1="{yy:.2f}" '
-        f'x2="{high + overshoot:.2f}" y2="{yy:.2f}" '
-        f'stroke-width="{line_width}" clip-path="url(#{bottom_clip})" '
-        f'transform="translate(0 {yy:.2f}) skewX({bottom_angle}) translate(0 {-yy:.2f})"/>'
-        f'</g>'
+    start, end = (low, high) if direction == "right" else (high, low)
+    return _diagonal_flow_indicator(
+        start, yy, end, yy, line_width, object_id,
+        f"flow-indicator-horizontal flow-{direction} {css_classes}",
     )
 
 
@@ -1233,31 +1237,10 @@ def _vertical_flow_indicator(
         return ""
 
     low, high = sorted((y1, y2))
-    half_width = line_width / 2
-    seam_overlap = 0.15
-    overshoot = max(30.0, line_width * 4)
-    left_angle = -FLOW_CHEVRON_ANGLE if direction == "up" else FLOW_CHEVRON_ANGLE
-    right_angle = -left_angle
-    left_clip = f"{object_id}-clip-left"
-    right_clip = f"{object_id}-clip-right"
-    return (
-        f'<g id="{object_id}" class="flow-indicator flow-indicator-vertical '
-        f'flow-{direction} {css_classes}">'
-        f'<clipPath id="{left_clip}"><rect x="{xx - half_width:.2f}" y="{low:.2f}" '
-        f'width="{half_width + seam_overlap:.2f}" height="{high - low:.2f}"/></clipPath>'
-        f'<clipPath id="{right_clip}"><rect x="{xx - seam_overlap:.2f}" y="{low:.2f}" '
-        f'width="{half_width + seam_overlap:.2f}" height="{high - low:.2f}"/></clipPath>'
-        f'<line class="flow-chevron-band flow-chevron-band-left" '
-        f'x1="{xx:.2f}" y1="{low - overshoot:.2f}" '
-        f'x2="{xx:.2f}" y2="{high + overshoot:.2f}" '
-        f'stroke-width="{line_width}" clip-path="url(#{left_clip})" '
-        f'transform="translate({xx:.2f} 0) skewY({left_angle}) translate({-xx:.2f} 0)"/>'
-        f'<line class="flow-chevron-band flow-chevron-band-right" '
-        f'x1="{xx:.2f}" y1="{low - overshoot:.2f}" '
-        f'x2="{xx:.2f}" y2="{high + overshoot:.2f}" '
-        f'stroke-width="{line_width}" clip-path="url(#{right_clip})" '
-        f'transform="translate({xx:.2f} 0) skewY({right_angle}) translate({-xx:.2f} 0)"/>'
-        f'</g>'
+    start, end = (low, high) if direction == "down" else (high, low)
+    return _diagonal_flow_indicator(
+        xx, start, xx, end, line_width, object_id,
+        f"flow-indicator-vertical flow-{direction} {css_classes}",
     )
 
 
@@ -1282,7 +1265,7 @@ def _diagonal_flow_indicator(
     return (
         f'<g class="flow-indicator-transform" '
         f'transform="translate({x1:.2f} {y1:.2f}) rotate({angle:.4f})">'
-        f'<g id="{object_id}" class="flow-indicator flow-indicator-diagonal {css_classes}">'
+        f'<g id="{object_id}" class="flow-indicator {css_classes} flow-indicator-diagonal">'
         f'<clipPath id="{clip_id}"><rect x="0" y="{-half:.2f}" '
         f'width="{length:.2f}" height="{line_width:.2f}"/></clipPath>'
         f'<g clip-path="url(#{clip_id})">{"".join(bands)}</g></g></g>'
@@ -1933,6 +1916,7 @@ def _build_render_plan(
         )
 
     event_label_offsets = {}
+    label_x_positions = {}
     if layout.diagonal:
         occupied = [label.box for label in metro_labels.values()]
         for box, terminal_km in terminal_boxes:
@@ -1967,6 +1951,7 @@ def _build_render_plan(
                                  (22 + (len(branch.side_paths) - 1) * 8 if branch.side_paths else 0))
             event_label_offsets[_event_identity(event)] = offset
             text = f"{event.label} — {event.km:.1f} km" if event.label else f"{event.km:.1f} km"
+            label_positions[key] = y(event.km) + 5
             flat.append((key, x + sign * offset, sign, [text]))
         for placement in passage_placements:
             passage = placement["passage"]
@@ -1982,6 +1967,7 @@ def _build_render_plan(
                     continue
                 offset = 0 if event.side_route_index is None else 22 + event.side_route_index * 8
                 text = event.label or EVENT_TITLES.get(event.kind, event.kind)
+                label_positions[key] = y(event.km) + 5
                 flat.append((key, x + sign * (layout.branch_length + offset + 18), sign, [text]))
         for key, label_x, sign, lines in sorted(flat, key=lambda item: (label_positions.get(item[0], top), str(item[0]))):
             desired = label_positions[key]
@@ -1992,9 +1978,21 @@ def _build_render_plan(
                 for baseline in candidates:
                     if baseline < top - 16 or baseline > top + plot + bottom - 24:
                         continue
-                    box = metro.text_box(label_x, baseline, 0, sign, lines)
-                    if not any(metro.overlaps(box, other, gap=8) for other in occupied):
+                    candidate_x = label_x
+                    # Move past a nearby obstacle horizontally before detaching
+                    # the label from its event by many rows.
+                    for _ in range(len(occupied) + 1):
+                        box = metro.text_box(candidate_x, baseline, 0, sign, lines)
+                        conflicts = [other for other in occupied if metro.overlaps(box, other, gap=8)]
+                        if not conflicts:
+                            break
+                        candidate_x = (max(other[2] for other in conflicts) + 9 if sign > 0
+                                       else min(other[0] for other in conflicts) - 9)
+                    if box[0] >= 16 and box[2] <= width - 16 and not conflicts:
                         label_positions[key] = baseline
+                        label_x_positions[key] = candidate_x
+                        if key[0] == "event":
+                            event_label_offsets[key[1]] = abs(candidate_x - x)
                         occupied.append(box)
                         found = True
                         break
@@ -2033,6 +2031,7 @@ def _build_render_plan(
         label_positions=label_positions,
         metro_labels=metro_labels,
         event_label_offsets=event_label_offsets,
+        label_x_positions=label_x_positions,
     )
 
 
@@ -2562,6 +2561,7 @@ def render_svg(
         x,
         debug,
         width,
+        label_x_positions=plan.label_x_positions,
     )
     out.extend(passage_output)
     debug_cards.extend(passage_cards)
