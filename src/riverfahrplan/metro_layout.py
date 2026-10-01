@@ -32,14 +32,14 @@ def label_lines(branch, sign):
 
 
 def text_width(text):
-    # Conservative 13px sans-serif estimate, shared by spacing and bounds.
-    return sum(12 if char in "MW@%" or ord(char) > 0x2FFF else 8 for char in text)
+    # Reserve the 16px label size used by the website and metro exports.
+    return sum(15 if char in "MW@%" or ord(char) > 0x2FFF else 10 for char in text)
 
 
 def text_box(x, y, angle, sign, lines):
     length = max(map(text_width, lines), default=0)
     u0, u1 = (-length, 0) if sign < 0 else (0, length)
-    v0, v1 = -14, (len(lines) - 1) * 16 + 5
+    v0, v1 = -(len(lines) - 1) * 20 - 18, 6
     cosine, sine = math.cos(math.radians(angle)), math.sin(math.radians(angle))
     corners = [(x + u * cosine - v * sine, y + u * sine + v * cosine)
                for u in (u0, u1) for v in (v0, v1)]
@@ -62,6 +62,7 @@ class MetroLabel:
     outgoing: bool
     lines: list
     horizontal: bool = False
+    line_width: float = 5
     # Relative to the main stem's x and the attachment's y until finalization.
     outer_x: float = 0
     outer_y: float = 0
@@ -74,15 +75,18 @@ class MetroLabel:
         direction = 1 if self.outgoing else -1
         self.angle = 0 if self.horizontal else self.sign * direction * ANGLE
         self.outer_x = self.origin_x + self.sign * self.length
-        self.outer_y = direction * self.length * SLOPE
+        self.outer_y = 0 if self.horizontal else direction * self.length * SLOPE
         self.x = self.outer_x + self.sign * 8
-        self.y = self.outer_y + direction * 8 * SLOPE - 4
+        self.y = self.outer_y + (0 if self.horizontal else direction * 8 * SLOPE)
+        # Align the baseline with the lower longitudinal edge of the stroke.
+        self.x -= math.sin(math.radians(self.angle)) * self.line_width / 2
+        self.y += math.cos(math.radians(self.angle)) * self.line_width / 2
         self.box = text_box(self.x, self.y, self.angle, self.sign, self.lines)
 
     def markup(self, object_id, css_class):
         anchor = "end" if self.sign < 0 else "start"
         lines = "".join(
-            f'<tspan x="{self.x:.2f}" dy="{0 if index == 0 else 16}">{escape(line)}</tspan>'
+            f'<tspan x="{self.x:.2f}" dy="{-(len(self.lines) - 1) * 20 if index == 0 else 20}">{escape(line)}</tspan>'
             for index, line in enumerate(self.lines)
         )
         return (f'<text id="{object_id}" class="{css_class} metro-label" '

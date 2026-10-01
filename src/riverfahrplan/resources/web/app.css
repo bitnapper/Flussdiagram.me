@@ -507,6 +507,11 @@ h2 {
   stroke: var(--river-chevron);
 }
 
+.diagram svg .flow-chevron {
+  fill: var(--river-chevron);
+  stroke: none;
+}
+
 .diagram svg .underground-outline {
   stroke: var(--diagram-underground-outline);
 }
