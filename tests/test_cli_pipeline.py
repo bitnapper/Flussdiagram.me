@@ -88,11 +88,12 @@ def test_wheel_smoke_script_checks_installed_resources():
     subprocess.run(["bash", "-n", WHEEL_SMOKE_SCRIPT], check=True)
     script = WHEEL_SMOKE_SCRIPT.read_text(encoding="utf-8")
     assert "pip wheel --no-deps" in script
-    assert "pip install --no-deps" in script
+    assert 'pip install "${wheels[0]}"' in script
     assert "default_query_dir" in script
     assert "default_web_dir" in script
     assert "copy_web_assets" in script
-    assert "riverfahrplan-web-assets" in script
+    assert 'distribution("osm-river-fahrplan").entry_points' in script
+    assert 'entry.group == "console_scripts"' in script
     assert 'app.css?v={versions["app.css"]}' in script
     assert "module_path.is_relative_to(repository)" in script
     assert "module_path.is_relative_to(environment)" in script
@@ -102,9 +103,9 @@ def test_nginx_cache_config_separates_versioned_assets_from_runtime_data():
     config = NGINX_CACHE_CONFIG.read_text(encoding="utf-8")
     assert "etag on;" in config
     assert "location = /config.js" in config
-    assert "html|json|geojson|svg" in config
+    assert "html|json|geojson|svg|xml" in config
     assert 'Cache-Control "no-cache"' in config
-    assert "css|js|ttf|woff2" in config
+    assert "css|js|otf|ttf|woff2" in config
     assert 'Cache-Control "public, max-age=31536000, immutable"' in config
 
 

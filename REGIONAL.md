@@ -56,7 +56,7 @@ riverfahrplan-regional-build \
   --output dist-check
 ```
 
-The Catalogue still contains every QID-linked waterway in the supplied PBFs;
+The Catalogue still contains every supported waterway, including OSM-only identities in the supplied PBFs;
 `diagram_available` is true only for successfully rendered requested rivers.
 
 ## Limit the published region
@@ -95,13 +95,17 @@ dist/
   manifest.json
   catalogue.geojson
   build-report.json
+  build-metrics.json
+  web-index.json
+  catalogue-tiles/
+  sitemap.xml
   vendor/
   rivers/
     Q445057/
       river.json
       Q445057.geojson
       Q445057.svg
-      Q445057-embedded.svg
+      # optional with --standalone-svg: Q445057-standalone.svg
 ```
 
 `build-report.json` records source filenames, spatial selection and unfiltered
@@ -186,3 +190,9 @@ extraction because diagrams need nearby waterways and water structures. Large
 state files therefore require more build memory and temporary XML I/O than
 `riverfahrplan-catalogue` alone. The browser still receives only the compact
 generated artefacts.
+
+## Reusing output
+
+`--resume` reuses complete existing artefact sets. It does **not** compare PBF object changes, source-file hashes, generator versions, stylesheets or render options. Use it only with unchanged inputs and configuration. After a data or renderer update, run without `--resume`; for display-only changes, re-render existing `river.json` models. The root `build.sh` now makes resume opt-in (`./build.sh --resume`).
+
+The browser starts with `web-index.json` and loads visible Catalogue tiles and selected river files on demand. Full `manifest.json` and `catalogue.geojson` remain build/tool artefacts. Each river has one web SVG by default; `--standalone-svg` additionally creates `<ID>-standalone.svg`. SEO pages and bounded Sitemaps are regenerated during site preparation.

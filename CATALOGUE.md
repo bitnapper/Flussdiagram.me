@@ -1,14 +1,14 @@
 # River catalogue
 
-`catalogue.geojson` is the spatial discovery index for the planned map view.
+`catalogue.geojson` is the spatial discovery index for the map view.
 It is deliberately separate from `manifest.json`:
 
-- the catalogue answers which QID-linked waterways exist in the supplied OSM
+- the catalogue answers which supported waterways exist in the supplied OSM
   data and where they are;
 - the manifest answers which validated diagram artefacts are available and
   where they can be loaded.
 
-The catalogue contains one GeoJSON feature per Wikidata ID. A feature combines
+The catalogue contains one GeoJSON feature per `river_id`: a Wikidata QID where available, otherwise an OSM-only `R<relation ID>` or `W<lowest connected Way ID>` identity. Disconnected named Way components remain separate. A feature combines
 all matching waterway relations and directly tagged waterway ways found across
 the input files. Nested waterway relations are followed recursively, while
 members with `role=tributary` are excluded from the parent geometry.
@@ -22,10 +22,10 @@ The root object is a GeoJSON `FeatureCollection` with these additional members:
 - `bbox`: bounds of every available feature geometry;
 - optional `region_bbox`: requested publication extent.
 
-Each feature uses `waterway-<QID>` as its stable ID and provides:
+Each feature uses `waterway-<river_id>` as its stable ID and provides:
 
-- `wikidata_id` and `name`;
-- `waterway_types` and `osm_relation_ids`;
+- `river_id`, optional `wikidata_id` and `name`;
+- `waterway_types`, `osm_relation_ids` and `osm_way_ids`;
 - `geometry_complete`, which is false if referenced ways, relations, or nodes
   are missing from the supplied data;
 - `diagram_available` when an artefact manifest was supplied.

@@ -31,7 +31,6 @@ text{font-family:sans-serif;fill:#111;font-weight:normal;stroke:none}
 .flow-indicator-transfer{}
 .flow-indicator-source-branch{}
 .flow-indicator-mouth-receiver{}
-.flow-chevron-band{fill:none;stroke:#8fd0ee;stroke-dasharray:4 16;stroke-linecap:butt}
 /* In stroke-dasharray, the first value is the width of #8fd0ee and the
    second value is the width of #1769aa. */
 /* To render the main stem without flow texture, use:

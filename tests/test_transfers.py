@@ -1,4 +1,5 @@
 import json
+import xml.etree.ElementTree as ET
 
 from riverfahrplan.graph import build_graph
 from riverfahrplan.hydrology import build_river_model
@@ -112,7 +113,11 @@ def test_transfer_is_one_non_recursive_branch_on_source_river(tmp_path):
     svg_path = tmp_path / "source.svg"
     render_svg(model, svg_path, debug=True, legend=True)
     svg = svg_path.read_text(encoding="utf-8")
-    assert "Überleitungsgraben → Zielbach" in svg
+    label = ET.fromstring(svg).find(".//*[@id='branch-label-way-200']")
+    label_text = "".join(label.itertext())
+    assert "Überleitungsgraben" in label_text
+    assert "Zielbach" not in label_text
+    assert "→" not in label_text
     assert 'class="branch branch-transfer"' in svg
     assert "flow-indicator-transfer" in svg
     assert "Zielgewässer: Zielbach" in svg
@@ -129,7 +134,11 @@ def test_same_transfer_is_incoming_on_destination_river(tmp_path):
 
     svg_path = tmp_path / "target.svg"
     render_svg(model, svg_path)
-    assert "Quellfluss → Überleitungsgraben" in svg_path.read_text(encoding="utf-8")
+    label = ET.parse(svg_path).getroot().find(".//*[@id='branch-label-way-200']")
+    label_text = "".join(label.itertext())
+    assert "Überleitungsgraben" in label_text
+    assert "Quellfluss" not in label_text
+    assert "→" not in label_text
 
 
 def test_way_direction_is_authoritative_for_transfer_role(tmp_path):
