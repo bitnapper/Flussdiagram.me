@@ -87,3 +87,6 @@ text{font-family:sans-serif;fill:#111;font-weight:normal;stroke:none}
 .debug-card-close-text{font-size:24px;font-weight:bold;fill:#555}
 .legend-title{font-size:14px;font-weight:bold}
 .legend-text{font-size:12px;font-weight:normal;stroke:none}
+
+.metro-label{font-size:16px}
+.flow-chevron{fill:#8fd0ee;stroke:none}
