@@ -118,16 +118,13 @@ def test_horizontal_chevron_geometry_matches_flow_direction():
     left = _horizontal_flow_indicator(0, 100, 50, "left", 5, "left", "test")
 
     assert 'flow-right' in right
-    assert 'flow-chevron-band-top' in right
-    assert 'skewX(35)' in right
-    assert 'flow-chevron-band-bottom' in right
-    assert 'skewX(-35)' in right
-
+    assert 'rotate(0.0000)' in right
     assert 'flow-left' in left
-    assert 'flow-chevron-band-top' in left
-    assert 'skewX(-35)' in left
-    assert 'flow-chevron-band-bottom' in left
-    assert 'skewX(35)' in left
+    assert 'rotate(180.0000)' in left
+    for svg in (right, left):
+        assert 'class="flow-chevron"' in svg
+        assert 'skew' not in svg
+        assert 'stroke-dasharray' not in svg
 
 
 def test_short_inner_side_routes_use_compact_separate_lanes():
@@ -889,16 +886,15 @@ def test_process_outputs(tmp_path):
     assert 'stroke-width:var(--water-area-stroke-width)' in svg
     assert '.flow-chevron-band{fill:none;stroke:#8fd0ee;stroke-dasharray:4 16;' in svg
     assert 'id="flow-main-stem"' in svg
-    assert 'class="flow-chevron-band flow-chevron-band-left"' in svg
-    assert 'class="flow-chevron-band flow-chevron-band-right"' in svg
+    assert 'class="flow-chevron"' in svg
+    assert "skewY" not in svg
     assert 'flow-chevron-shape' not in svg
     assert 'flow-chevron-down' not in svg
     assert 'id="flow-branch-way-200"' in svg
     # Testbach is a left-side tributary, therefore it flows right toward the stem.
     assert 'id="flow-branch-way-200" class="flow-indicator flow-indicator-horizontal flow-right' in svg
     assert 'id="flow-mouth-receiver" class="flow-indicator flow-indicator-horizontal flow-right' in svg
-    assert 'class="flow-chevron-band flow-chevron-band-top"' in svg
-    assert 'class="flow-chevron-band flow-chevron-band-bottom"' in svg
+    assert "skewX" not in svg
     assert '.flow-indicator-main-stem{display:none}' in svg
 
     # Event group classes must not reuse symbol classes, otherwise SVG stroke

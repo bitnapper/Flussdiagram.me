@@ -18,11 +18,12 @@ def is_outgoing(branch):
 
 
 def label_lines(branch, sign):
+    if branch.side_distance_km is not None:
+        return textwrap.wrap(branch.label or "", width=36, break_long_words=True)
     if branch.kind == "side_stream" and branch.rejoin_km is not None:
         km = f"{branch.junction_km:.1f}–{branch.rejoin_km:.1f} km"
     else:
-        km = ("am Seitenarm" if branch.side_distance_km is not None
-              else f"{branch.junction_km:.1f} km")
+        km = f"{branch.junction_km:.1f} km"
     name = branch.label or ""
     if len(name) > 36:
         return [*textwrap.wrap(name, width=36, break_long_words=True), km]
