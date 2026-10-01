@@ -1,0 +1,37 @@
+# Optionales Metro-Layout
+
+`--layout-preset metro` zeichnet kurze diagonale Anschlüsse im Winkel von 30°. `compact` bleibt der Standard, `wide` bleibt ebenfalls verfügbar. Die Auswahl funktioniert bei Einzelgewässern, beim erneuten Rendern gespeicherter River-JSON-Dateien und beim Regional-Build.
+
+Zuflüsse führen von außen nach unten zum Gewässer, Abflüsse führen nach unten nach außen. Die Beschriftung beginnt am äußeren Anschlussende und läuft im selben Winkel nach außen. Linke Labels bleiben von links nach rechts lesbar. Die Kilometerangabe steht auf der inneren Seite der Beschriftung. Lange Namen werden mehrzeilig dargestellt; ihre gedrehte Textfläche geht in die Abstands- und Breitenberechnung ein.
+
+Quellgewässer behalten waagerechte Labels: Das gilt für die beiden Gewässer eines Quellzusammenflusses, für Quellflächen, einen ausleitenden Quellfluss und für einzelne einmündende Bäche am Quellknoten. Bauwerke und Kilometerlabels am Hauptlauf bleiben ebenfalls waagerecht.
+
+Seitenarme behalten ihre parallele Linie und erhalten diagonale Ein- und Ausleitungen. Die Beschriftung sitzt außen am oberen Anschluss. Innere Nebenläufe und deren Zuflüsse verwenden kürzere Anschlüsse. Bei kurzen Abschnitten werden die beiden diagonalen Endstücke auf die verfügbare Höhe begrenzt. Mehrere gleichseitige Anschlüsse am selben Knoten benötigen bei Bedarf längere Anschlusslinien, um ihre Labels zu trennen.
+
+Die Layoutplanung reserviert die vollständigen gedrehten Textflächen und zusätzliche Abstände zwischen Ereignissen. Waagerechte Ereignislabels werden gegen diese Flächen geprüft und bei parallelen Seitenarmen nach außen versetzt. Die SVG-Breite umfasst auch lange äußere Labels. Die vorhandene proportionale Skalierung dient als Ausgangsverteilung; für die Beschriftung nötige Mindestabstände können diese Verteilung lokal strecken. Gewässerlängen und Kilometerwerte ändern sich dabei nicht.
+
+## Ohne PBF-Build ausprobieren
+
+Eine eigenständige Vorschau aus einem vorhandenen Gewässermodell:
+
+```sh
+riverfahrplan \
+  --river-json-input dist-germany/rivers/Q130369020/river.json \
+  --layout-preset metro \
+  --waterway-link-mode none \
+  --svg-output ellhofner-metro.svg
+```
+
+Für die vorhandene Website nur das SVG des Ellhofner Tobelbach ersetzen:
+
+```sh
+riverfahrplan \
+  --river-json-input dist-germany/rivers/Q130369020/river.json \
+  --layout-preset metro \
+  --embedded \
+  --svg-output dist-germany/rivers/Q130369020/Q130369020.svg
+```
+
+Zum Vergleich eignen sich außerdem Oker (`Q701512`), Röthenbach (`Q124261171`) und Eckergraben (`R15704005`). Ein vorhandenes River-Modell muss die Quell- und Mündungsstruktur bereits enthalten; ein Layoutwechsel ergänzt keine zuvor fehlenden OSM-Daten.
+
+Bei einem neuen Regional-Build `--layout-preset metro` ergänzen. `--resume` prüft Änderungen der Renderoptionen derzeit nicht: Es übernimmt vorhandene SVGs auch dann, wenn eine andere Layoutvariante angefordert wird. Deshalb für eine vollständige Layoutumstellung ohne `--resume` bauen oder die vorhandenen Modelle gezielt erneut rendern.
