@@ -4,6 +4,8 @@ from dataclasses import dataclass
 from html import escape
 from pathlib import Path
 
+from . import metro_layout as metro
+
 
 EVENT_TITLES = {
     "weir": "Wehr",
@@ -64,6 +66,7 @@ class SvgLayout:
     short_side_stream_length: int
     mouth_receiver_half_width: int
     top: int = 100
+    diagonal: bool = False
 
 
 @dataclass(frozen=True)
@@ -90,6 +93,8 @@ class SvgRenderPlan:
     flexible_label_sides: dict
     event_label_sides: dict
     label_positions: dict
+    metro_labels: dict
+    event_label_offsets: dict
 
 
 DEFAULT_LAYOUT_PRESET = "compact"
@@ -99,6 +104,10 @@ WATERWAY_LINK_MODES = ("direct", "host", "none", "standalone")
 VERTICAL_SCALE_MODES = ("proportional", "uniform")
 UNIFORM_POINT_GAP = 54
 SVG_LAYOUT_PRESETS = {
+    "metro": SvgLayout(
+        width=800, main_x=400, branch_length=42,
+        short_side_stream_length=24, mouth_receiver_half_width=60, diagonal=True,
+    ),
     "compact": SvgLayout(
         width=800,
         main_x=400,
@@ -553,9 +562,109 @@ def _side_route_offset(index, start_y, end_y):
     return base_offset + index * 12
 
 
+def _metro_ports(branch, inner_x, outer_x, y):
+    ports = branch.connections or [
+        {"km": branch.junction_km, "role": "outlet"},
+        {"km": branch.rejoin_km, "role": "inlet"},
+    ]
+    ys = [y(port["km"]) for port in ports]
+    low, high = min(ys), max(ys)
+    delta = min(abs(outer_x - inner_x) * metro.SLOPE, (high - low) / 2)
+    start, end = low + delta, high - delta
+    pieces = [f"M {outer_x:.2f} {start:.2f} L {outer_x:.2f} {end:.2f}"]
+    geometry = []
+    for port in ports:
+        yy = y(port["km"])
+        role = port.get("role")
+        outer_y = max(start, min(end, yy + (delta if role == "outlet" else -delta)))
+        pieces.append(f"M {inner_x:.2f} {yy:.2f} L {outer_x:.2f} {outer_y:.2f}")
+        geometry.append((port, yy, outer_y))
+    return " ".join(pieces), start, end, geometry
+
+
+def _render_metro_branch(branch, model, plan, debug, link_mode,
+                         show_unnamed_tributaries, show_fish_passes):
+    sign = plan.branch_signs[branch.way_id]
+    spec = plan.metro_labels[("branch", branch.way_id)]
+    x, y, width = plan.x, plan.y, plan.width
+    yy = y(branch.junction_km)
+    name = _accessible_object_name(branch.kind, branch.label, BRANCH_TITLES)
+    out = [f'<g id="branch-way-{branch.way_id}" '
+           f'class="branch-object branch-object-{branch.kind} metro-branch '
+           f'render-side-{"left" if sign < 0 else "right"}" '
+           f'data-osm-way-id="{branch.way_id}" '
+           + (f'data-osm-relation-id="{branch.relation_id}" ' if branch.relation_id else "")
+           + _accessibility_attributes(name) + ">", _accessible_title(name)]
+    cards = []
+    side_stream = branch.kind == "side_stream" and branch.rejoin_km is not None
+    if side_stream:
+        branch_x = x + sign * plan.layout.branch_length
+        path, first_y, last_y, ports = _metro_ports(branch, x, branch_x, y)
+    else:
+        branch_x = spec.outer_x
+        path = f"M {x:.2f} {yy:.2f} L {branch_x:.2f} {spec.outer_y:.2f}"
+    if branch.underground:
+        out.append(f'<path id="underground-branch-way-{branch.way_id}" '
+                   f'class="underground-outline underground-branch" d="{path}"/>')
+    elif side_stream:
+        for index, (start_km, end_km) in enumerate(branch.underground_sections):
+            out.append(f'<path id="underground-branch-way-{branch.way_id}-{index}" '
+                       f'class="underground-outline underground-branch" '
+                       f'd="M {branch_x:.2f} {y(start_km):.2f} L {branch_x:.2f} {y(end_km):.2f}"/>')
+    out.append(f'<path id="branch-path-way-{branch.way_id}" '
+               f'class="branch branch-{branch.kind} '
+               f'{"branch-side-network" if side_stream else ""} '
+               f'{"branch-fish-pass" if branch.waterway_type == "fish_pass" else ""}" d="{path}"/>')
+    if side_stream:
+        for index, (port, port_y, outer_y) in enumerate(ports):
+            if port.get("role") not in {"inlet", "outlet"}:
+                continue
+            points = (x, port_y, branch_x, outer_y) if port["role"] == "outlet" else (
+                branch_x, outer_y, x, port_y)
+            out.append(_diagonal_flow_indicator(
+                *points, 5, f"flow-side-stream-way-{branch.way_id}-port-{index}",
+                "flow-indicator-branch flow-indicator-side-stream"))
+        direction = _side_stream_spine_direction(branch, {
+            port["node_id"]: y(port["km"]) for port in branch.connections
+        })
+        out.append(_vertical_flow_indicator(
+            branch_x, first_y, last_y, direction, 5,
+            f"flow-side-stream-way-{branch.way_id}-spine", "flow-indicator-branch"))
+    else:
+        points = (x, yy, branch_x, spec.outer_y) if metro.is_outgoing(branch) else (
+            branch_x, spec.outer_y, x, yy)
+        out.append(_diagonal_flow_indicator(
+            *points, 5, f"flow-branch-way-{branch.way_id}", "flow-indicator-branch"))
+    if branch.waterway_type == "fish_pass":
+        out.append(_fish_pass_symbol(
+            f"fish-pass-symbol-way-{branch.way_id}", branch_x,
+            (first_y + last_y) / 2 if side_stream else spec.outer_y,
+            "down" if side_stream else _branch_flow_direction(branch.kind, sign)))
+    if branch.label or branch.kind != "side_stream" or debug:
+        label_path = f"M {branch_x:.2f} {spec.outer_y:.2f} L {spec.x:.2f} {spec.y:.2f}"
+        out.append(_waterway_link(
+            _interaction_hitbox(f"branch-hitbox-way-{branch.way_id}", path + " " + label_path, "branch-hitbox")
+            + spec.markup(f"branch-label-way-{branch.way_id}", f"branch-label branch-label-{branch.kind}"),
+            branch.river_id or branch.wikidata_id, link_mode, name))
+    if side_stream:
+        details, detail_cards = _render_side_details(
+            branch, branch_x, sign, y, width, debug, link_mode,
+            show_unnamed_tributaries, show_fish_passes, plan.label_positions,
+            metro_labels=plan.metro_labels,
+        )
+        out.extend(details)
+        cards.extend(detail_cards)
+    if debug:
+        _, card = _branch_debug_card(branch, width)
+        cards.append(card)
+        out.append(_debug_trigger(f"debug-card-branch-way-{branch.way_id}"))
+    out.append("</g>")
+    return out, cards
+
+
 def _render_side_details(branch, branch_x, sign, y, width, debug, link_mode,
                          show_unnamed_tributaries, show_fish_passes,
-                         label_positions):
+                         label_positions, metro_labels=None):
     """Draw features attached to the side spine, not to the main stem."""
     output = []
     cards = []
@@ -573,23 +682,39 @@ def _render_side_details(branch, branch_x, sign, y, width, debug, link_mode,
                     ports["inlet"] - ports["outlet"]
                 ) * route["end_distance_km"] / branch.path_length_km
                 start_y, end_y = y(start_km), y(end_km)
-                route_offset = _side_route_offset(index, start_y, end_y)
+                route_offset = (metro.side_offset(index, abs(end_y - start_y)) if metro_labels is not None
+                                else _side_route_offset(index, start_y, end_y))
                 route_offsets[index] = route_offset
                 outer_x = branch_x + sign * route_offset
                 route_id = f'{branch.way_id}-{index}'
                 way_ids = ",".join(str(way_id) for way_id in route["way_ids"])
-                output.append(
-                    f'<path id="side-route-{route_id}" '
-                    f'class="branch branch-side-stream side-route" '
-                    f'data-osm-way-id="{route["way_ids"][0]}" '
-                    f'data-osm-way-ids="{way_ids}" '
-                    f'd="M {branch_x:.2f} {start_y:.2f} '
-                    f'L {outer_x:.2f} {start_y:.2f} '
-                    f'L {outer_x:.2f} {end_y:.2f} '
-                    f'L {branch_x:.2f} {end_y:.2f}"/>'
-                )
+                if metro_labels is not None:
+                    route_path, first_y, last_y = metro.side_port_path(
+                        branch_x, outer_x, start_y, end_y)
+                    output.append(f'<path id="side-route-{route_id}" '
+                                  f'class="branch branch-side-stream side-route" '
+                                  f'data-osm-way-id="{route["way_ids"][0]}" '
+                                  f'data-osm-way-ids="{way_ids}" d="{route_path}"/>')
+                    output.append(_diagonal_flow_indicator(
+                        branch_x, start_y, outer_x, first_y, 5,
+                        f"flow-side-route-{route_id}-outlet", "flow-indicator-branch"))
+                    output.append(_diagonal_flow_indicator(
+                        outer_x, last_y, branch_x, end_y, 5,
+                        f"flow-side-route-{route_id}-inlet", "flow-indicator-branch"))
+                else:
+                    first_y, last_y = start_y, end_y
+                    output.append(
+                        f'<path id="side-route-{route_id}" '
+                        f'class="branch branch-side-stream side-route" '
+                        f'data-osm-way-id="{route["way_ids"][0]}" '
+                        f'data-osm-way-ids="{way_ids}" '
+                        f'd="M {branch_x:.2f} {start_y:.2f} '
+                        f'L {outer_x:.2f} {start_y:.2f} '
+                        f'L {outer_x:.2f} {end_y:.2f} '
+                        f'L {branch_x:.2f} {end_y:.2f}"/>'
+                    )
                 indicator = _vertical_flow_indicator(
-                    outer_x, start_y, end_y,
+                    outer_x, first_y, last_y,
                     "down" if end_y > start_y else "up", 5,
                     f"flow-side-route-{route_id}",
                     "flow-indicator-branch flow-indicator-side-stream",
@@ -636,6 +761,26 @@ def _render_side_details(branch, branch_x, sign, y, width, debug, link_mode,
             + ">"
         )
         output.append(_accessible_title(accessible_name))
+        if metro_labels is not None:
+            spec = metro_labels[("side_tributary", branch.way_id, child.way_id)]
+            outer_x = spec.outer_x
+            path = f"M {attachment_x:.2f} {yy:.2f} L {outer_x:.2f} {spec.outer_y:.2f}"
+            output.append(f'<path id="branch-path-way-{child.way_id}" '
+                          f'class="branch branch-{child.kind} branch-side-tributary" d="{path}"/>')
+            points = (attachment_x, yy, outer_x, spec.outer_y) if metro.is_outgoing(child) else (
+                outer_x, spec.outer_y, attachment_x, yy)
+            output.append(_diagonal_flow_indicator(
+                *points, 5, f"flow-branch-way-{child.way_id}", "flow-indicator-branch"))
+            output.append(_waterway_link(
+                _interaction_hitbox(f"branch-hitbox-way-{child.way_id}", path, "branch-hitbox")
+                + spec.markup(f"branch-label-way-{child.way_id}", "branch-label branch-side-tributary"),
+                child.river_id or child.wikidata_id, link_mode, accessible_name))
+            if debug:
+                _, card = _branch_debug_card(child, width)
+                cards.append(card)
+                output.append(_debug_trigger(f"debug-card-branch-way-{child.way_id}"))
+            output.append("</g>")
+            continue
         output.append(
             f'<path id="branch-path-way-{child.way_id}" '
             f'class="branch branch-tributary branch-side-tributary" '
@@ -1215,8 +1360,8 @@ def _mouth_confluence_branch(model):
     return incoming[0] if len(outgoing) == 1 and len(incoming) == 1 else None
 
 
-def _render_mouth_co_inflow(branch, x, mouth_y, half_width, sign, link_mode):
-    start_x, start_y = x - sign * half_width, mouth_y - 36
+def _render_mouth_co_inflow(branch, x, mouth_y, half_width, sign, link_mode, diagonal=False):
+    start_x, start_y = x - sign * half_width, mouth_y - (half_width * metro.SLOPE if diagonal else 36)
     name = "Zufluss: " + branch.label
     content = (
         f'<g id="mouth-co-inflow-way-{branch.way_id}" class="mouth-co-inflow" '
@@ -1229,6 +1374,13 @@ def _render_mouth_co_inflow(branch, x, mouth_y, half_width, sign, link_mode):
         + f'<text class="source-branch-label" x="{start_x:.2f}" y="{start_y - 11:.2f}" '
         f'text-anchor="middle">{escape(branch.label)}</text></g>'
     )
+    if diagonal:
+        spec = metro.MetroLabel(("mouth_inflow",), 0, -sign, 0, half_width, False, [branch.label])
+        spec.position()
+        metro.finalize([spec], x, lambda km: mouth_y)
+        old_label = (f'<text class="source-branch-label" x="{start_x:.2f}" y="{start_y - 11:.2f}" '
+                     f'text-anchor="middle">{escape(branch.label)}</text>')
+        content = content.replace(old_label, spec.markup("mouth-co-inflow-label", "branch-label"))
     return _waterway_link(content, branch.river_id or branch.wikidata_id, link_mode, name)
 
 
@@ -1239,6 +1391,7 @@ def _render_mouth_receiver(
     debug,
     half_width,
     waterway_link_mode,
+    diagonal=False,
 ):
     receiver = model.mouth_receiver
     if receiver is None:
@@ -1266,7 +1419,17 @@ def _render_mouth_receiver(
             f'width="{half_width * 2}" height="32" rx="16"/>'
         )
     else:
-        if co_inflow:
+        if diagonal:
+            end_x, end_y = x + sign * half_width, mouth_y + half_width * metro.SLOPE
+            start_x, start_y = (x, mouth_y) if co_inflow else (
+                x - sign * half_width, mouth_y - half_width * metro.SLOPE)
+            out.append(f'<path id="mouth-receiver-line" class="mouth-receiver-line" '
+                       f'd="M {start_x:.2f} {start_y:.2f} L {end_x:.2f} {end_y:.2f}"/>')
+            if _receiver_flow_direction(receiver) is not None or co_inflow:
+                out.append(_diagonal_flow_indicator(
+                    start_x, start_y, end_x, end_y, 8, "flow-mouth-receiver",
+                    "flow-indicator-mouth-receiver"))
+        elif co_inflow:
             end_x, end_y = x + sign * half_width, mouth_y + 32
             out.append(
                 f'<path id="mouth-receiver-line" class="mouth-receiver-line" '
@@ -1311,9 +1474,19 @@ def _render_mouth_receiver(
             f'y="{mouth_y + 58 if co_inflow else mouth_y + 48:.2f}" '
             f'text-anchor="middle">{escape(receiver.name)}</text>'
         )
+    if diagonal and receiver.name and kind not in AREA_RECEIVERS:
+        spec = metro.MetroLabel(("receiver",), 0, sign, 0, half_width, True, [receiver.name])
+        spec.position()
+        metro.finalize([spec], x, lambda km: mouth_y)
+        out[-1] = spec.markup("mouth-receiver-label", "mouth-receiver-label")
+        out[-2] = _interaction_hitbox(
+            "mouth-receiver-hitbox",
+            f"M {start_x:.2f} {start_y:.2f} L {end_x:.2f} {end_y:.2f} "
+            f"L {spec.x:.2f} {spec.y:.2f}", "receiver-hitbox",
+        )
     out.append("</g>")
     return ([
-        _render_mouth_co_inflow(co_inflow, x, mouth_y, half_width, sign, waterway_link_mode)
+        _render_mouth_co_inflow(co_inflow, x, mouth_y, half_width, sign, waterway_link_mode, diagonal)
     ] if co_inflow else []) + [
         _waterway_link(
             "".join(out),
@@ -1369,7 +1542,7 @@ def _render_source_waterbody(model, x, source_y, half_width, waterway_link_mode)
     ]
 
 
-def _render_source_donor(model, x, source_y, half_width, link_mode):
+def _render_source_donor(model, x, source_y, half_width, link_mode, diagonal=False):
     donor = model.source_donor
     if donor is None:
         return []
@@ -1400,16 +1573,34 @@ def _render_source_donor(model, x, source_y, half_width, link_mode):
         f'{escape(donor.name or "Quellfluss")}</text>',
         "</g>",
     ]
+    if diagonal:
+        sign = -1 if donor.flow_direction == "left" else 1
+        start_x, start_y = x - sign * half_width, source_y - half_width * metro.SLOPE
+        end_x, end_y = x + sign * half_width, source_y + half_width * metro.SLOPE
+        out[2] = (f'<path id="source-donor-line" class="mouth-receiver-line source-donor-line" '
+                  f'd="M {start_x:.2f} {start_y:.2f} L {end_x:.2f} {end_y:.2f}"/>')
+        out[3] = (_diagonal_flow_indicator(
+            start_x, start_y, end_x, end_y, 8, "flow-source-donor", "flow-indicator-source-donor")
+            if donor.flow_direction else "")
+        out[4] = _interaction_hitbox(
+            "source-donor-hitbox",
+            f"M {start_x:.2f} {start_y:.2f} L {end_x:.2f} {end_y:.2f}",
+            "receiver-hitbox",
+        )
+        # Source-waterway labels deliberately remain horizontal.
+        out[5] = out[5].replace(f'y="{source_y - 39:.2f}"', f'y="{source_y - half_width * metro.SLOPE - 16:.2f}"')
     return [_waterway_link("".join(out), donor.wikidata_id, link_mode,
                            accessible_name)]
 
 
-def _render_source_formation(model, x, source_y, arm_span, link_mode):
+def _render_source_formation(model, x, source_y, arm_span, link_mode, diagonal=False):
     branches = model.source_branches
     if len(branches) < 2:
         return []
 
-    rise = 58
+    if diagonal:
+        arm_span = max(arm_span, (max(metro.text_width(b.name) for b in branches) + 16) * (len(branches) - 1) / 2)
+    rise = arm_span * metro.SLOPE if diagonal else 58
     if len(branches) == 2:
         offsets = (-arm_span, arm_span)
     else:
@@ -1538,6 +1729,39 @@ def _build_render_plan(
     else:
         bottom = 110
 
+    metro_labels = []
+    if layout.diagonal:
+        fallback = -1
+        co_inflow = _mouth_confluence_branch(model)
+        for branch in visible_branches:
+            sign = _side_sign(branch.side, fallback)
+            fallback *= -1
+            if co_inflow and branch.junction_node_id == model.mouth_node_id and (
+                branch is co_inflow or model.mouth_receiver.osm_id in (branch.way_ids or [branch.way_id])
+            ):
+                continue
+            side_stream = branch.kind == "side_stream" and branch.rejoin_km is not None
+            km = max([branch.junction_km, branch.rejoin_km, *[c["km"] for c in branch.connections]]) if side_stream else branch.junction_km
+            metro_labels.append(metro.MetroLabel(
+                ("branch", branch.way_id), km, sign, 0, layout.branch_length,
+                side_stream or metro.is_outgoing(branch), metro.label_lines(branch, sign),
+                horizontal=branch.junction_node_id == model.source_node_id and not side_stream and not metro.is_outgoing(branch),
+            ))
+            for child in branch.side_tributaries:
+                if not _branch_is_visible(child, show_unnamed_tributaries, show_fish_passes):
+                    continue
+                offset = 0 if child.side_route_index is None else 22 + child.side_route_index * 8
+                metro_labels.append(metro.MetroLabel(
+                    ("side_tributary", branch.way_id, child.way_id), child.junction_km,
+                    sign, sign * (layout.branch_length + offset),
+                    30 if child.side_route_index is None else 20,
+                    metro.is_outgoing(child), metro.label_lines(child, sign),
+                ))
+        for label in metro_labels:
+            label.position()
+        source_extents = [-label.box[1] for label in metro_labels if label.km >= model.main_length_km]
+        top += max([0, *source_extents])
+
     plot, y = _vertical_geometry(
         model,
         visible_branches,
@@ -1547,6 +1771,44 @@ def _build_render_plan(
         show_unnamed_tributaries,
         show_fish_passes,
     )
+    if layout.diagonal:
+        plot, y, top = metro.prepare(
+            metro_labels,
+            _main_stem_anchor_kms(model, visible_branches, visible_events,
+                                  show_unnamed_tributaries, show_fish_passes),
+            y, plot, top,
+        )
+        terminal_boxes = []
+        receiver = model.mouth_receiver
+        if receiver and receiver.name and receiver.kind not in AREA_RECEIVERS:
+            sign = -1 if _receiver_flow_direction(receiver) == "left" else 1
+            terminal = metro.MetroLabel(("receiver",), 0, sign, 0, layout.mouth_receiver_half_width, True, [receiver.name])
+            terminal.position()
+            terminal_boxes.append(terminal.box)
+            co_inflow = _mouth_confluence_branch(model)
+            if co_inflow:
+                terminal = metro.MetroLabel(("co_inflow",), 0, -sign, 0, layout.mouth_receiver_half_width, False, [co_inflow.label])
+                terminal.position()
+                terminal_boxes.append(terminal.box)
+        if model.source_branches:
+            span = max(layout.branch_length + 35,
+                       (max(metro.text_width(b.name) for b in model.source_branches) + 16) * (len(model.source_branches) - 1) / 2)
+            radius = span + max(metro.text_width(b.name) for b in model.source_branches) / 2
+            terminal_boxes.append((-radius, -span * metro.SLOPE - 25, radius, 0))
+            top += max(0, span * metro.SLOPE + 25 - 80)
+            # The interpolation closure uses its own top; shift all anchors equally.
+            old_y = y
+            shift = max(0, span * metro.SLOPE + 25 - 80)
+            y = lambda km: old_y(km) + shift
+        all_boxes = [label.box for label in metro_labels] + terminal_boxes
+        left = max([layout.main_x, *[-box[0] + 24 for box in all_boxes]])
+        right = max([layout.width - layout.main_x, *[box[2] + 24 for box in all_boxes]])
+        x, width = math.ceil(left), math.ceil(left + right)
+        bottom = max(bottom, max([0, *[label.box[3] + 24 for label in metro_labels if label.km <= 0],
+                                     *[box[3] + 24 for box in terminal_boxes]]))
+        metro_labels = metro.finalize(metro_labels, x, y)
+    else:
+        metro_labels = {}
     proportional_reference_plot = max(
         900,
         300 + len(visible_events) * 34 + len(visible_branches) * 16,
@@ -1669,6 +1931,84 @@ def _build_render_plan(
             )
         )
 
+    event_label_offsets = {}
+    if layout.diagonal:
+        occupied = [label.box for label in metro_labels.values()]
+        for index, box in enumerate(terminal_boxes):
+            terminal_y = y(model.main_length_km) if model.source_branches and index == len(terminal_boxes) - 1 else y(0)
+            occupied.append((box[0] + x, box[1] + terminal_y, box[2] + x, box[3] + terminal_y))
+        for branch in visible_branches:
+            if branch.kind == "side_stream" and branch.rejoin_km is not None:
+                bx = x + branch_signs[branch.way_id] * layout.branch_length
+                low, high = sorted((y(branch.junction_km), y(branch.rejoin_km)))
+                occupied.append((bx - 6, low, bx + 6, high))
+                for index, route in enumerate(branch.side_paths):
+                    rx = bx + branch_signs[branch.way_id] * (22 + index * 8)
+                    occupied.append((rx - 6, low, rx + 6, high))
+        for label in metro_labels.values():
+            origin_x = x + label.origin_x
+            origin_y = y(label.km)
+            occupied.append((min(origin_x, label.outer_x) - 4, min(origin_y, label.outer_y) - 4,
+                             max(origin_x, label.outer_x) + 4, max(origin_y, label.outer_y) + 4))
+        flat = []
+        for event in visible_events:
+            if event.kind == "mouth":
+                continue
+            key = ("event", _event_identity(event))
+            sign = event_label_sides[_event_identity(event)]
+            offset = layout.mouth_receiver_half_width + 16 if model.source_donor and event.kind == "source" else 24
+            for branch in visible_branches:
+                if branch.kind != "side_stream" or branch.rejoin_km is None or branch_signs[branch.way_id] != sign:
+                    continue
+                low, high = sorted((branch.junction_km, branch.rejoin_km))
+                if low <= event.km <= high:
+                    offset = max(offset, layout.branch_length + 18 +
+                                 (22 + (len(branch.side_paths) - 1) * 8 if branch.side_paths else 0))
+            event_label_offsets[_event_identity(event)] = offset
+            text = f"{event.label} — {event.km:.1f} km" if event.label else f"{event.km:.1f} km"
+            flat.append((key, x + sign * offset, sign, [text]))
+        for placement in passage_placements:
+            passage = placement["passage"]
+            key = ("passage", placement["key"])
+            sign = flexible_label_sides[key]
+            offset = placement.get("label_offset", placement["width"] / 2 + 12)
+            flat.append((key, x + sign * offset, sign, [passage.label or PASSAGE_TITLES.get(passage.kind, passage.kind)]))
+        for branch in visible_branches:
+            sign = branch_signs[branch.way_id]
+            for event in branch.side_events:
+                key = ("side_event", branch.way_id, *_event_identity(event))
+                if key not in label_positions:
+                    continue
+                offset = 0 if event.side_route_index is None else 22 + event.side_route_index * 8
+                text = event.label or EVENT_TITLES.get(event.kind, event.kind)
+                flat.append((key, x + sign * (layout.branch_length + offset + 18), sign, [text]))
+        for key, label_x, sign, lines in sorted(flat, key=lambda item: (label_positions.get(item[0], top), str(item[0]))):
+            desired = label_positions[key]
+            distance = 0
+            while True:
+                candidates = [desired] if not distance else [desired + distance, desired - distance]
+                found = False
+                for baseline in candidates:
+                    if baseline < top - 16 or baseline > top + plot + bottom - 24:
+                        continue
+                    box = metro.text_box(label_x, baseline, 0, sign, lines)
+                    if not any(metro.overlaps(box, other, gap=8) for other in occupied):
+                        label_positions[key] = baseline
+                        occupied.append(box)
+                        found = True
+                        break
+                if found:
+                    break
+                distance += 18
+                if distance > plot + bottom + 100:
+                    # Extremely crowded shared nodes get a dedicated final row.
+                    baseline = max([top + plot, *[box[3] for box in occupied]]) + 26
+                    label_positions[key] = baseline
+                    occupied.append(metro.text_box(label_x, baseline, 0, sign, lines))
+                    bottom = max(bottom, baseline - top - plot + 40)
+                    height = top + plot + bottom
+                    break
+
     return SvgRenderPlan(
         layout=layout,
         width=width,
@@ -1690,6 +2030,8 @@ def _build_render_plan(
         flexible_label_sides=flexible_label_sides,
         event_label_sides=event_label_sides,
         label_positions=label_positions,
+        metro_labels=metro_labels,
+        event_label_offsets=event_label_offsets,
     )
 
 
@@ -1742,7 +2084,7 @@ def _render_event_layer(model, plan, debug):
             source_donor_label = (model.source_donor is not None
                                   and event.kind == "source"
                                   and event.node_id == model.source_node_id)
-            offset = plan.layout.mouth_receiver_half_width + 16 if source_donor_label else 24
+            offset = plan.event_label_offsets.get(event_key, plan.layout.mouth_receiver_half_width + 16 if source_donor_label else 24)
             text_x = x + sign * offset
             text_y = plan.label_positions.get(("event", event_key), yy + 5)
             anchor = "end" if sign < 0 else "start"
@@ -1903,6 +2245,7 @@ def render_svg(
             debug,
             layout.mouth_receiver_half_width,
             waterway_link_mode,
+            diagonal=layout.diagonal,
         )
     )
     out.extend(
@@ -1917,7 +2260,7 @@ def render_svg(
     out.extend(
         _render_source_donor(
             model, x, y(model.main_length_km),
-            layout.mouth_receiver_half_width, waterway_link_mode,
+            layout.mouth_receiver_half_width, waterway_link_mode, diagonal=layout.diagonal,
         )
     )
     out.extend(
@@ -1927,6 +2270,7 @@ def render_svg(
             y(model.main_length_km),
             layout.branch_length + 35,
             waterway_link_mode,
+            diagonal=layout.diagonal,
         )
     )
 
@@ -1938,6 +2282,14 @@ def render_svg(
         ):
             continue
         sign = branch_signs[branch.way_id]
+        if layout.diagonal:
+            branch_output, branch_cards = _render_metro_branch(
+                branch, model, plan, debug, waterway_link_mode,
+                show_unnamed_tributaries, show_fish_passes,
+            )
+            out.extend(branch_output)
+            debug_cards.extend(branch_cards)
+            continue
         is_fish_pass = branch.waterway_type == "fish_pass"
         fish_pass_class = " branch-object-fish-pass" if is_fish_pass else ""
         underground_class = (

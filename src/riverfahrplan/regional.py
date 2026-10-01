@@ -1099,6 +1099,7 @@ def make_parser():
         "--layout-preset",
         choices=sorted(SVG_LAYOUT_PRESETS),
         default=DEFAULT_LAYOUT_PRESET,
+        help="SVG-Layout: compact, wide oder metro mit diagonalen Anschlüssen",
     )
     parser.add_argument(
         "--vertical-scale",

@@ -1,0 +1,154 @@
+"""Geometry for the optional metro layout, independent of SVG serialization."""
+
+import math
+from bisect import bisect_left
+from dataclasses import dataclass
+from html import escape
+import textwrap
+
+
+ANGLE = 30
+SLOPE = math.tan(math.radians(ANGLE))
+
+
+def is_outgoing(branch):
+    return branch.kind == "distributary" or (
+        branch.kind == "transfer" and branch.transfer_role == "source"
+    )
+
+
+def label_lines(branch, sign):
+    if branch.kind == "side_stream" and branch.rejoin_km is not None:
+        km = f"{branch.junction_km:.1f}–{branch.rejoin_km:.1f} km"
+    else:
+        km = ("am Seitenarm" if branch.side_distance_km is not None
+              else f"{branch.junction_km:.1f} km")
+    name = branch.label or ""
+    if len(name) > 36:
+        return [*textwrap.wrap(name, width=36, break_long_words=True), km]
+    if not name:
+        return [km]
+    return [f"{km} — {name}" if sign > 0 else f"{name} — {km}"]
+
+
+def text_width(text):
+    # Conservative 13px sans-serif estimate, shared by spacing and bounds.
+    return sum(12 if char in "MW@%" or ord(char) > 0x2FFF else 8 for char in text)
+
+
+def text_box(x, y, angle, sign, lines):
+    length = max(map(text_width, lines), default=0)
+    u0, u1 = (-length, 0) if sign < 0 else (0, length)
+    v0, v1 = -14, (len(lines) - 1) * 16 + 5
+    cosine, sine = math.cos(math.radians(angle)), math.sin(math.radians(angle))
+    corners = [(x + u * cosine - v * sine, y + u * sine + v * cosine)
+               for u in (u0, u1) for v in (v0, v1)]
+    return (min(p[0] for p in corners), min(p[1] for p in corners),
+            max(p[0] for p in corners), max(p[1] for p in corners))
+
+
+def overlaps(first, second, gap=8):
+    return not (first[2] + gap <= second[0] or second[2] + gap <= first[0]
+                or first[3] + gap <= second[1] or second[3] + gap <= first[1])
+
+
+@dataclass
+class MetroLabel:
+    key: tuple
+    km: float
+    sign: int
+    origin_x: float
+    length: float
+    outgoing: bool
+    lines: list
+    horizontal: bool = False
+    # Relative to the main stem's x and the attachment's y until finalization.
+    outer_x: float = 0
+    outer_y: float = 0
+    x: float = 0
+    y: float = 0
+    angle: float = 0
+    box: tuple = ()
+
+    def position(self):
+        direction = 1 if self.outgoing else -1
+        self.angle = 0 if self.horizontal else self.sign * direction * ANGLE
+        self.outer_x = self.origin_x + self.sign * self.length
+        self.outer_y = direction * self.length * SLOPE
+        self.x = self.outer_x + self.sign * 8
+        self.y = self.outer_y + direction * 8 * SLOPE - 4
+        self.box = text_box(self.x, self.y, self.angle, self.sign, self.lines)
+
+    def markup(self, object_id, css_class):
+        anchor = "end" if self.sign < 0 else "start"
+        lines = "".join(
+            f'<tspan x="{self.x:.2f}" dy="{0 if index == 0 else 16}">{escape(line)}</tspan>'
+            for index, line in enumerate(self.lines)
+        )
+        return (f'<text id="{object_id}" class="{css_class} metro-label" '
+                f'x="{self.x:.2f}" y="{self.y:.2f}" text-anchor="{anchor}" '
+                f'transform="rotate({self.angle:.2f} {self.x:.2f} {self.y:.2f})">'
+                f'{lines}</text>')
+
+
+def side_offset(index, span):
+    return min(22, max(8, span / (2 * SLOPE))) + index * 8
+
+
+def side_port_path(inner_x, outer_x, start_y, end_y):
+    """Clamp both diagonal elbows so even tiny spans cannot reverse."""
+    delta = min(abs(outer_x - inner_x) * SLOPE, abs(end_y - start_y) / 2)
+    direction = 1 if end_y >= start_y else -1
+    first_y, last_y = start_y + direction * delta, end_y - direction * delta
+    return (f"M {inner_x:.2f} {start_y:.2f} L {outer_x:.2f} {first_y:.2f} "
+            f"L {outer_x:.2f} {last_y:.2f} L {inner_x:.2f} {end_y:.2f}",
+            first_y, last_y)
+
+
+def prepare(labels, anchors, original_y, original_plot, top):
+    """Reserve complete rotated footprints before distributing main anchors."""
+    rows = {}
+    for label in labels:
+        label.position()
+        others = rows.setdefault(label.km, [])
+        # Several connections at the same node fan out along their own ray.
+        # Do not move their text away from the associated outer endpoint.
+        while any(overlaps(label.box, other.box) for other in others):
+            label.length += 12
+            label.position()
+        others.append(label)
+    extents = {km: (max(18, -min(item.box[1] for item in items)),
+                    max(18, max(item.box[3] for item in items)))
+               for km, items in rows.items()}
+    ordered = sorted(set(anchors) | set(rows), reverse=True)
+    top = max(top, extents.get(ordered[0], (18, 18))[0] + 24)
+    positions = [top]
+    for upper, lower in zip(ordered, ordered[1:]):
+        gap = max(original_y(lower) - original_y(upper), 54,
+                  extents.get(upper, (18, 18))[1]
+                  + extents.get(lower, (18, 18))[0] + 24)
+        positions.append(positions[-1] + gap)
+    plot = max(original_plot, positions[-1] - top)
+    if len(positions) > 1 and positions[-1] - top < plot:
+        factor = plot / (positions[-1] - top)
+        positions = [top + (p - top) * factor for p in positions]
+    ascending = list(reversed(ordered))
+    def y(km):
+        if len(ordered) == 1:
+            return top + plot / 2
+        upper = min(max(bisect_left(ascending, km), 1), len(ascending) - 1)
+        low, high = ascending[upper - 1:upper + 1]
+        index = len(ordered) - 1 - upper
+        fraction = (km - low) / (high - low)
+        return positions[index + 1] + fraction * (positions[index] - positions[index + 1])
+    return plot, y, top
+
+
+def finalize(labels, x, y):
+    for label in labels:
+        label.outer_x += x
+        label.outer_y += y(label.km)
+        label.x += x
+        label.y += y(label.km)
+        label.box = text_box(label.x, label.y, label.angle, label.sign, label.lines)
+    return {label.key: label for label in labels}
