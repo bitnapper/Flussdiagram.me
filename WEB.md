@@ -295,3 +295,11 @@ Wikidata item does not exist.
 Site preparation writes a river page for every manifest entry, `rivers.html`, `robots.txt` and `sitemap.xml`. A Sitemap is capped at 50,000 URLs and 50 MiB of uncompressed UTF-8 XML, following the [Sitemap protocol](https://www.sitemaps.org/protocol.html). Larger builds use `sitemap.xml` as an index pointing to `sitemap-0001.xml`, `sitemap-0002.xml`, and so on, all at the site root. Obsolete generated parts are removed on rebuild; custom Sitemap names are preserved. Publish these parts together with the index.
 
 Headings use locally bundled Libertinus Serif OTF fonts by default; the former TTF preview and `?heading-font=libertinus` switch have been removed. The nginx cache snippet includes both `.otf` and `.ttf`.
+
+## Kartenwerkzeuge und geteilte Ansichten
+
+Die Symbolleiste bietet OSM, Standort, Bearbeiten und Teilen. Bearbeiten erscheint bei ausgewähltem OSM-Objekt auch ohne Expertenmodus. Die Standortermittlung startet erst beim Klick, benötigt HTTPS und eine Freigabe im Browser und verfolgt den Standort nicht dauerhaft. Außerhalb des Buildgebiets bleibt die Karte nutzbar, dort fehlen jedoch die Gewässerdaten.
+
+Teilen verwendet für Gewässer die vorhandenen Wikidata-/OSM-Kennungen, für ausgewählte Einzelobjekte `#osm=node/123` (entsprechend way/relation), ansonsten `#map=18/50.852030/13.513380`. Kartenlinks erhalten auch gebrochene Zoomstufen. Bei fehlender Systemfreigabe wird der Link kopiert oder als auswählbares Textfeld angeboten.
+
+`riverfahrplan-web-assets dist-harz` aktualisiert diese Funktionen ohne PBF-Neubuild. Dabei entsteht `object-index/` aus vorhandenen `river.json`-Dateien. Die erste Erstellung liest diese Dateien; weitere Läufe verwenden anhand von Pfad, Änderungszeit und Größe einen Cache neben dem Ausgabeverzeichnis (`.<Ausgabename>-object-index-cache.json`, nicht veröffentlichen). Nur der benötigte der 256 Indexteile wird beim Öffnen eines Einzelobjektlinks geladen. Mehrfach verwendete Objekte öffnen einen verfügbaren Gewässerkontext in stabiler Reihenfolge. Den gesamten Ordner mit veröffentlichen.
