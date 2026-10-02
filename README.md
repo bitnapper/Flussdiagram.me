@@ -1,6 +1,6 @@
 # Flussdiagram.me – World Wide Waterways
 
-Modularer Python-Prototyp zur Erzeugung eines eigenständigen schematischen SVG-Flussfahrplans aus OpenStreetMap-Daten. Standard-Testfall ist die Oder (`[Q445057](https://flussdiagram.me/#wikidata=Q445057)`).
+Modularer Python-Prototyp zur Erzeugung eines eigenständigen schematischen SVG-Flussfahrplans aus OpenStreetMap-Daten. Standard-Testfall ist die [Oder](https://flussdiagram.me/#wikidata=Q445057) (`Q445057`).
 
 Die veröffentlichte Kartenanwendung heißt **Flussdiagram.me – World Wide Waterways**. Ihre kanonische Adresse ist [flussdiagram.me](https://flussdiagram.me/); [www.flussdiagram.me](https://www.flussdiagram.me/) ist eine gleichwertige Subdomain. Die technischen Paket-, Modul- und CLI-Namen bleiben aus Kompatibilitätsgründen unverändert.
 
