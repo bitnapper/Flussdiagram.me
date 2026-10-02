@@ -362,6 +362,69 @@ def build_seo_files(destination, versions, site_url=DEFAULT_SITE_URL):
     return len(entries)
 
 
+def build_object_index(destination, entries):
+    """Shard object-to-diagram links; reuse unchanged per-river identity lists."""
+    directory = destination / "object-index"
+    directory.mkdir(exist_ok=True)
+    cache_path = destination.parent / f".{destination.name}-object-index-cache.json"
+    try:
+        previous = json.loads(cache_path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        previous = {}
+    cache = {}
+    shards = [{} for _ in range(256)]
+
+    def identities(value):
+        if isinstance(value, list):
+            for item in value:
+                yield from identities(item)
+        elif isinstance(value, dict):
+            pairs = [(value.get("object_type"), value.get("osm_id"))]
+            pairs.extend((kind, value.get(kind + "_id"))
+                         for kind in ("node", "way", "relation"))
+            for kind, number in pairs:
+                if kind in ("node", "way", "relation") and isinstance(number, int) and not isinstance(number, bool) and 0 < number <= 9007199254740991:
+                    yield f"{kind}/{number}"
+            for kind in ("node", "way", "relation"):
+                for number in value.get(kind + "_ids", []) or []:
+                    if isinstance(number, int) and not isinstance(number, bool) and 0 < number <= 9007199254740991:
+                        yield f"{kind}/{number}"
+            for child in value.values():
+                yield from identities(child)
+
+    for entry in entries:
+        river_id = entry.get("river_id") or entry.get("wikidata_id")
+        relative = entry.get("artifacts", {}).get("river_json")
+        if not river_id or not relative:
+            continue
+        path = (destination / relative).resolve()
+        if not path.is_relative_to(destination.resolve()):
+            raise ValueError(f"River artifact outside output: {relative}")
+        if not path.is_file():
+            continue
+        stat = path.stat()
+        stamp = [relative, stat.st_mtime_ns, stat.st_size]
+        old = previous.get(river_id, {})
+        keys = old.get("keys") if old.get("stamp") == stamp else None
+        if keys is None:
+            keys = sorted(set(identities(json.loads(path.read_text(encoding="utf-8")))))
+        cache[river_id] = {"stamp": stamp, "keys": keys}
+        for key in keys:
+            bucket = shards[int(key.split("/")[1]) % 256]
+            bucket.setdefault(key, []).append(river_id)
+
+    for number, shard in enumerate(shards):
+        path = directory / f"{number:03}.json"
+        content = json.dumps({key: sorted(set(ids)) for key, ids in sorted(shard.items())}, separators=(",", ":")) + "\n"
+        if not path.is_file() or path.read_text(encoding="utf-8") != content:
+            temporary = path.with_suffix(".tmp")
+            temporary.write_text(content, encoding="utf-8")
+            temporary.replace(path)
+    temporary = cache_path.with_suffix(".tmp")
+    temporary.write_text(json.dumps(cache, separators=(",", ":")), encoding="utf-8")
+    temporary.replace(cache_path)
+
+
 def prepare_web_site(source, destination, site_url=DEFAULT_SITE_URL):
     """Stage assets and generate every manifest-derived discovery page."""
     destination = Path(destination)
@@ -402,6 +465,8 @@ def prepare_web_site(source, destination, site_url=DEFAULT_SITE_URL):
             json.loads(catalogue.read_text(encoding="utf-8")),
             data, destination
         )
+    if manifest.is_file():
+        build_object_index(destination, data.get("rivers", []))
     versions = copy_web_assets(source, destination)
     river_count = build_seo_files(destination, versions, site_url)
     return versions, river_count

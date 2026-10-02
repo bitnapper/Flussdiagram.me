@@ -116,7 +116,7 @@ def test_static_web_app_uses_local_oss_assets_and_generated_indexes():
     assert "const bounds = catalogueBounds(index.bbox)" in app
     assert "map.setMaxBounds(bounds)" in app
     assert "maxBoundsViscosity: 1.0" in app
-    assert "map.fitBounds(bounds, { padding: [34, 34], animate: false })" in app
+    assert "maxZoom: identity ? 18 : 22" in app
     assert "map.invalidateSize" in app
     assert "featureIntersectsBounds(feature, viewport)" in app
     assert "riverGeometryByQid: new Map()" in app

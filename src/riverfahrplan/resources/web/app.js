@@ -112,7 +112,34 @@
   L.tileLayer(config.tileUrl, config.tileOptions).addTo(map);
   L.control.scale({ imperial: false }).addTo(map);
 
+  const editButton = document.getElementById("map-edit");
+  const locateButton = document.getElementById("map-locate");
+  const shareButton = document.getElementById("map-share");
+  const toolStatus = document.getElementById("map-tool-status");
+  const shareInput = document.getElementById("map-share-url");
+  function toolMessage(message) {
+    toolStatus.textContent = message;
+    toolStatus.hidden = !message;
+  }
+  function selectedIdentity() {
+    const record = state.mode === "river" ? state.selectedObject : null;
+    let identity = window.RIVERFAHRPLAN_OSM_MAP_LINK.objectIdentity(record);
+    if (!identity && record && state.selectedRiver) {
+      const osm = osmRecordsForObject(state.selectedRiver, record)[0];
+      identity = window.RIVERFAHRPLAN_OSM_MAP_LINK.objectIdentity(osm);
+    }
+    return identity;
+  }
   function updateOsmMapLink() {
+    const identity = selectedIdentity();
+    const entry = state.mode === "river" && state.manifestByQid.get(state.selectedRiverId);
+    const riverIdentity = entry?.osm_relation_ids?.[0]
+      ? { type: "relation", id: entry.osm_relation_ids[0] }
+      : entry?.osm_way_ids?.[0] ? { type: "way", id: entry.osm_way_ids[0] } : null;
+    const editable = identity || riverIdentity;
+    const editUrl = editable && osmEditor.webEditUrl({ object_type: editable.type, osm_id: editable.id });
+    editButton.hidden = !editUrl;
+    if (editUrl) editButton.href = editUrl;
     const centre = map.getCenter();
     elements.osmMapLink.href = window.RIVERFAHRPLAN_OSM_MAP_LINK.mapUrl(
       map.getZoom(), centre.lat, centre.lng,
@@ -2032,19 +2059,32 @@
           qid.startsWith("R") ? "relation" : "way")
       : riverIds.wikidataHash(qid, window.location.hash);
     history.pushState({ qid }, "", url);
+    navigatedHash = window.location.hash;
   }
 
   function clearRiverHash() {
     const url = new URL(window.location.href);
     url.hash = riverIds.hashWithoutRiver(window.location.hash);
     history.pushState({}, "", url);
+    navigatedHash = window.location.hash;
   }
 
   function hashSelection() {
     return riverIds.resolveHash(window.location.hash, state.manifest.rivers);
   }
 
-  function selectFromHash() {
+  function findIdentityRecord(value, identity) {
+    if (!value || typeof value !== "object") return null;
+    const own = window.RIVERFAHRPLAN_OSM_MAP_LINK.objectIdentity(value);
+    if (own?.type === identity.type && own.id === identity.id) return value;
+    for (const child of Object.values(value)) {
+      const found = findIdentityRecord(child, identity);
+      if (found) return found;
+    }
+    return null;
+  }
+
+  async function selectFromHash() {
     if (!state.manifest) return;
     state.expertMode = riverIds.optionEnabled(
       window.location.search,
@@ -2052,11 +2092,38 @@
       "expert"
     );
     document.body.classList.toggle("expert-mode", state.expertMode);
+    const requestedHash = window.location.hash;
     const selection = hashSelection();
-    if (selection.status === "found") {
-      return selectRiver(selection.qid, false);
+    const identity = riverIds.objectReference(requestedHash);
+    let qid = selection.status === "found" ? selection.qid : null;
+    if (identity && !qid) {
+      try {
+        const shard = String(identity.id % 256).padStart(3, "0");
+        const lookup = await fetchJson(`object-index/${shard}.json`);
+        if (window.location.hash !== requestedHash) return;
+        qid = (lookup[identity.key] || []).find((id) => state.manifestByQid.has(id));
+      } catch (error) {
+        toolMessage("Objektlink nicht auflösbar. Bitte Web-Dateien und Objektindex aktualisieren.");
+      }
+    }
+    if (qid) {
+      await selectRiver(qid, false, identity);
+      if (window.location.hash !== requestedHash || !state.selectedRiver) return;
+      if (identity) {
+        const dataset = { [`osm${identity.type[0].toUpperCase()}${identity.type.slice(1)}Id`]: String(identity.id) };
+        const record = findObject(state.selectedRiver, { dataset }) || findIdentityRecord(state.selectedRiver, identity);
+        if (record) showObjectMetadata(record, state.selectedRiver, false);
+
+      }
+      return;
     }
     showOverview(false);
+    const view = riverIds.mapView(requestedHash);
+    if (view) {
+      // Shared views may lie outside this build's catalogue bounds.
+      map.setMaxBounds(null);
+      map.setView([view.lat, view.lon], view.zoom);
+    }
     if (selection.status === "ambiguous") {
       state.referenceError =
         `Kennung ${selection.reference.value} gehört zu mehreren Gewässern: ${selection.qids.join(", ")}.`;
@@ -2070,7 +2137,7 @@
     }
   }
 
-  async function selectRiver(qid, updateHistory) {
+  async function selectRiver(qid, updateHistory, identity = null) {
     const entry = state.manifestByQid.get(qid);
     if (!entry) {
       setStatus(`Für ${qid} ist noch kein Diagramm verfügbar.`);
@@ -2083,6 +2150,7 @@
     state.mode = "river";
     resetDiagramInteraction();
     clearQaLayer();
+    state.selectedRiverId = qid;
     state.selectedRiver = null;
     state.selectedGeometry = null;
     state.selectedObject = null;
@@ -2130,10 +2198,12 @@
         style: { color: "#064e71", weight: 8, opacity: 0.95 }
       }).addTo(map);
       if (state.selectedLayer.getBounds().isValid()) {
-        const bounds = state.selectedLayer.getBounds();
+        const features = identity && state.diagramFeatureIndex.get(identity.key);
+        const objectBounds = features?.length && L.geoJSON({ type: "FeatureCollection", features }).getBounds();
+        const bounds = objectBounds?.isValid() ? objectBounds : state.selectedLayer.getBounds();
         refreshMapLayout(() => {
           if (requestId === state.requestId && state.mode === "river") {
-            map.fitBounds(bounds, { padding: [34, 34], animate: false });
+            map.fitBounds(bounds, { padding: [34, 34], animate: false, maxZoom: identity ? 18 : 22 });
           }
         });
       }
@@ -2219,7 +2289,7 @@
       if (bounds) {
         map.setMaxBounds(bounds);
       }
-      if (selection.status !== "found" && bounds) {
+      if (selection.status !== "found" && bounds && !riverIds.mapView(window.location.hash)) {
         map.fitBounds(bounds, { padding: [30, 30], maxZoom: config.initialZoom });
       }
 
@@ -2232,6 +2302,44 @@
   map.on("moveend zoomend", () => {
     updateOsmMapLink();
     renderOverview();
+  });
+  locateButton.addEventListener("click", () => {
+    if (!navigator.geolocation) { toolMessage("Standortermittlung wird nicht unterstützt."); return; }
+    locateButton.disabled = true;
+    toolMessage("Standort wird ermittelt …");
+    navigator.geolocation.getCurrentPosition((position) => {
+      locateButton.disabled = false;
+      const { latitude, longitude } = position.coords;
+      map.setMaxBounds(null);
+      map.setView([latitude, longitude], 16);
+      toolMessage("Standort angezeigt. Gewässer sind nur im geladenen Buildgebiet verfügbar.");
+    }, (error) => {
+      locateButton.disabled = false;
+      toolMessage(error.code === 1 ? "Standortfreigabe verweigert." : "Standort konnte nicht ermittelt werden.");
+    }, { enableHighAccuracy: true, timeout: 15000, maximumAge: 60000 });
+  });
+  shareButton.addEventListener("click", async () => {
+    const url = new URL(window.location.href);
+    const identity = selectedIdentity();
+    const centre = map.getCenter();
+    const entry = state.mode === "river" && state.selectedRiver;
+    url.hash = identity ? `osm=${identity.type}/${identity.id}`
+      : entry ? (entry.wikidata_id ? `wikidata=${entry.wikidata_id}`
+        : `osm=${state.selectedRiverId?.startsWith("R") ? "relation" : "way"}/${state.selectedRiverId?.slice(1)}`)
+      : riverIds.mapHash(map.getZoom(), centre.lat, centre.lng);
+    shareInput.hidden = true;
+    try {
+      if (navigator.share) { await navigator.share({ url: url.href }); toolMessage("Link geteilt."); }
+      else if (navigator.clipboard?.writeText) { await navigator.clipboard.writeText(url.href); toolMessage("Link kopiert."); }
+      else throw new Error("copy unavailable");
+    } catch (error) {
+      if (error.name === "AbortError") return;
+      shareInput.value = url.href;
+      shareInput.hidden = false;
+      shareInput.focus();
+      shareInput.select();
+      toolMessage("Link zum Kopieren auswählen.");
+    }
   });
   elements.osmMapLink.addEventListener("click", updateOsmMapLink);
   updateOsmMapLink();
@@ -2274,9 +2382,14 @@
       diagramActivation(event);
     }
   });
-  window.addEventListener("popstate", () => {
+  let navigatedHash = window.location.hash;
+  function navigateHash() {
+    if (navigatedHash === window.location.hash) return;
+    navigatedHash = window.location.hash;
     selectFromHash();
-  });
+  }
+  window.addEventListener("hashchange", navigateHash);
+  window.addEventListener("popstate", navigateHash);
 
   initialise();
 }());

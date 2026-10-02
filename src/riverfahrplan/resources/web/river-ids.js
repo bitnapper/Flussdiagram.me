@@ -87,7 +87,27 @@
     return result.toString();
   }
 
+  function mapView(hash) {
+    const value = new URLSearchParams(String(hash).replace(/^#/, "")).get("map");
+    if (!value || !/^\d+(?:\.\d+)?\/-?\d+(?:\.\d+)?\/-?\d+(?:\.\d+)?$/.test(value)) return null;
+    const [zoom, lat, lon] = value.split("/").map(Number);
+    return zoom <= 22 && lat >= -90 && lat <= 90 && lon >= -180 && lon <= 180
+      ? { zoom, lat, lon } : null;
+  }
+
+  function mapHash(zoom, lat, lon) {
+    return `map=${zoom}/${lat.toFixed(6)}/${lon.toFixed(6)}`;
+  }
+
+  function objectReference(hash) {
+    const ref = parseHash(hash);
+    const match = ref?.kind === "osm" && /^(node|way|relation)\/([1-9]\d*)$/.exec(ref.value);
+    return match && Number.isSafeInteger(Number(match[2]))
+      ? { type: match[1], id: Number(match[2]), key: ref.value } : null;
+  }
+
   const api = {
+    mapView, mapHash, objectReference,
     parseHash,
     resolveHash,
     entriesFromWebIndex,
