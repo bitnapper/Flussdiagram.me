@@ -45,5 +45,42 @@ def test_seo_rejects_invalid_site_url_and_manifest_identifier(tmp_path):
     )
     with pytest.raises(ValueError, match="absolute HTTP"):
         build_seo_files(tmp_path, versions, "../relative")
-    with pytest.raises(ValueError, match="Invalid Wikidata ID"):
+    with pytest.raises(ValueError, match="Invalid river ID"):
         build_seo_files(tmp_path, versions)
+
+
+def test_sitemap_splits_and_removes_only_its_own_obsolete_parts(tmp_path, monkeypatch):
+    from riverfahrplan import web_assets
+    monkeypatch.setattr(web_assets, "SITEMAP_MAX_URLS", 2)
+    urls = [f"https://example.test/water/rivers/Q{i}.html" for i in range(5)]
+    web_assets._write_sitemaps(tmp_path, urls, "https://example.test/water/")
+    root = ET.parse(tmp_path / "sitemap.xml").getroot()
+    assert root.tag.endswith("sitemapindex")
+    parts = [element.text.rsplit("/", 1)[1] for element in root.iter()
+             if element.tag.endswith("loc")]
+    assert len(parts) == 3
+    actual = []
+    for part in parts:
+        locations = [element.text for element in ET.parse(tmp_path / part).getroot().iter()
+                     if element.tag.endswith("loc")]
+        assert len(locations) <= 2
+        actual.extend(locations)
+    assert actual == urls
+    custom = tmp_path / "sitemap-custom.xml"
+    custom.write_text("user maintained")
+    web_assets._write_sitemaps(tmp_path, urls[:1], "https://example.test/water/")
+    assert ET.parse(tmp_path / "sitemap.xml").getroot().tag.endswith("urlset")
+    assert not any((tmp_path / part).exists() for part in parts)
+    assert custom.read_text() == "user maintained"
+
+
+def test_sitemap_byte_limit_counts_utf8_and_xml_escaping(tmp_path, monkeypatch):
+    from riverfahrplan import web_assets
+    monkeypatch.setattr(web_assets, "SITEMAP_MAX_BYTES", 500)
+    urls = [f"https://example.test/{'x' * 120}?a=ä&b={i}" for i in range(4)]
+    web_assets._write_sitemaps(tmp_path, urls, "https://example.test/")
+    root = ET.parse(tmp_path / "sitemap.xml").getroot()
+    assert root.tag.endswith("sitemapindex")
+    for part in tmp_path.glob("sitemap-*.xml"):
+        assert part.stat().st_size <= 500
+        ET.parse(part)

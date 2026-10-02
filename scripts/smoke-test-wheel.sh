@@ -16,14 +16,25 @@ if (( ${#wheels[@]} != 1 )) || [[ ! -f "${wheels[0]}" ]]; then
     exit 1
 fi
 
+"$python_command" - "${wheels[0]}" <<'PY'
+import sys
+import zipfile
+with zipfile.ZipFile(sys.argv[1]) as wheel:
+    names = wheel.namelist()
+    assert not any("share/man/" in name or name.endswith(".1") for name in names), names
+    assert not any("LibertinusSerif" in name and name.endswith(".ttf") for name in names), names
+PY
+
 "$python_command" -m venv --system-site-packages "$smoke_root/venv"
-"$smoke_root/venv/bin/python" -m pip install --no-deps "${wheels[0]}"
+"$smoke_root/venv/bin/python" -m pip install "${wheels[0]}"
 
 cd -- "$smoke_root/run"
-XDG_CACHE_HOME="$smoke_root/cache" \
+PYTHONPATH="" XDG_CACHE_HOME="$smoke_root/cache" \
     "$smoke_root/venv/bin/python" - "$repo_root" "$smoke_root/venv" <<'PY'
 from pathlib import Path
 import sys
+import subprocess
+from importlib.metadata import distribution
 
 import riverfahrplan
 from riverfahrplan.cli import make_parser
@@ -51,12 +62,13 @@ versions = copy_web_assets(default_web_dir(), "site")
 assert Path("site/index.html").is_file()
 assert Path("site/vendor/leaflet.js").is_file()
 assert Path("site/vendor/LEAFLET-LICENSE").is_file()
+for entry in distribution("osm-river-fahrplan").entry_points:
+    if entry.group == "console_scripts":
+        subprocess.run([str(environment / "bin" / entry.name), "--help"], check=True,
+                       stdout=subprocess.DEVNULL)
 assert f'app.css?v={versions["app.css"]}' in Path("site/index.html").read_text()
 assert f'app.css?v={versions["app.css"]}' in Path("site/impressum.html").read_text()
 assert f'app.css?v={versions["app.css"]}' in Path("site/datenschutz.html").read_text()
 PY
 
-"$smoke_root/venv/bin/riverfahrplan" --help >/dev/null
-"$smoke_root/venv/bin/riverfahrplan-regional-build" --help >/dev/null
-"$smoke_root/venv/bin/riverfahrplan-web-assets" --help >/dev/null
 echo "Wheel smoke test passed."

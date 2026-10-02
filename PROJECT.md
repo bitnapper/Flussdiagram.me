@@ -1,3 +1,5 @@
+> Aktueller Abgleich: 1. Oktober 2026. Ergänzend gelten [ARCHITECTURE.md](ARCHITECTURE.md), [REGIONAL.md](REGIONAL.md) und die thematischen Anleitungen unter `docs/`. Frühere Designüberlegungen in den folgenden Abschnitten sind keine Liste offener Implementierungsaufgaben. Der aktuelle Prüfstand steht in [docs/project-review.md](docs/project-review.md).
+
 # Projektübergabe: OSM River Fahrplan
 
 Dieses Dokument ist die Übergabe für neue Arbeitskontexte. Es hält **beschlossene Ziele**, den **aktuell implementierten Stand**, **bekannte Grenzen** und **bewusst aufgeschobene Themen** auseinander.
@@ -107,9 +109,9 @@ Standalone-SVG
 
 Das SVG ist die kanonische visuelle Ausgabe. Es soll ohne JavaScript, externe Daten oder andere Laufzeitabhängigkeiten geöffnet und weitergegeben werden können.
 
-### Rahmenbedingung für eine spätere Kartenanwendung
+### Rahmenbedingung für die Kartenanwendung
 
-Die SVGs sollen später auch inline in einem DIV neben einem Kartenhintergrund verwendet werden. Klickt der Nutzer dort auf ein anderes Gewässer, steuert nicht das SVG selbst die Navigation. Die umgebende Webseite soll anhand der Gewässeridentität den vollständigen Verlauf auf der Karte zentrieren und hervorheben sowie das zugehörige Fahrplan-SVG im benachbarten DIV laden.
+Die Web-SVGs werden inline in einem DIV neben einem Kartenhintergrund verwendet. Klickt der Nutzer dort auf ein anderes Gewässer, steuert nicht das SVG selbst die Navigation. Die umgebende Webseite kann anhand der Gewässeridentität den vollständigen Verlauf auf der Karte zentrieren und hervorheben sowie das zugehörige Fahrplan-SVG im benachbarten DIV laden.
 
 Darstellung, Identität und Navigation bleiben deshalb getrennt. Interaktive Gewässerobjekte tragen stabile Wikidata-Kennungen in `data-*`-Attributen; vorhandene OSM-Identitäten bleiben ebenfalls maschinenlesbar. Das SVG enthält weder Kartenbibliothek noch Kartenlogik oder vollständige Karten-Geometrien. `--waterway-link-mode direct` erzeugt relative `href`-Links auf `Q1234.svg`, `host` erzeugt datenbasierte Interaktionsziele ohne direkte Navigation und `none` schaltet Gewässerverlinkungen vollständig ab. `--embedded` blendet die sichtbare Überschrift aus und wählt ohne expliziten Linkmodus automatisch `host`. Das Wurzel-`<title>` bleibt in allen Modi erhalten.
 
@@ -164,7 +166,7 @@ Wichtige Optionen:
 --show-unnamed-tributaries
 --show-fish-passes
 --legend
---layout-preset {compact,wide}
+--layout-preset {compact,wide,metro}
 --stylesheet DATEI.css
 --stylesheet-reference PFAD_ODER_URL
 ```
@@ -282,7 +284,7 @@ Nebenlinien enden damit optisch unter dem Hauptlauf und können dessen Muster ni
 
 `SVG_LAYOUT_PRESETS` in `svg_renderer.py` ist die zentrale Konfiguration. `compact` ist Standard mit 800 Einheiten Dokumentbreite, mittiger Hauptachse bei x=400, 75 Einheiten normaler Astlänge und 35 Einheiten kurzer Seitennetz-Ausladung. `wide` verwendet 1500/750/150/70 und besitzt damit ebenfalls eine mittige Hauptachse. `--layout-preset` wählt das Preset; die vertikale Kilometerpositionierung bleibt davon unabhängig.
 
-Noch nicht gelöst sind gleichwertige Hauptarme, die Darstellung innerer Verzweigungen, alternative Parallelpfade sowie Zuflüsse und Ereignisse innerhalb eines Seitennetzes. Pro Portpaar wird derzeit der kürzeste gerichtete Pfad verwendet. Siehe auch `SONDERFAELLE.md`.
+Erkannte innere Parallelpfade, Zuflüsse und Ereignisse innerhalb eines Seitennetzes werden dargestellt. Pro Portpaar wird der kürzeste gerichtete Kernpfad verwendet. Gleichwertige Hauptarme und Deltas bleiben zurückgestellt. Das optionale Metro-Layout ist in [docs/metro-layout.md](docs/metro-layout.md) beschrieben. Siehe auch `SONDERFAELLE.md`.
 
 ### Mündung
 
@@ -590,7 +592,7 @@ Realer Referenzfall ist die Oker `Q701512`: Am Node `2331912573` enden die Groß
 
 ### Render-Testserie
 
-`scripts/render-test-series.sh` erzeugt für zehn regionale Testfälle jeweils ein gemeinsames `river.json`, ein direkt verlinktes Standalone-SVG, ein Debug-SVG, ein Embedded-/Host-SVG und ein unverlinktes SVG sowie getrennte Logs. Die Dateinamen verwenden die Wikidata-ID: `Q1234.svg`, `Q1234-debug.svg`, `Q1234-embedded.svg` und `Q1234-unlinked.svg`. Das Skript verwendet vorhandene Caches, lädt fehlende Daten und kann mit `--refresh-cache` den Standalone-Lauf jedes Gewässers ausdrücklich aktualisieren; alle drei nachfolgenden Renderläufe verwenden dasselbe soeben berechnete `river.json` direkt als `--river-json-input`. Sie starten daher weder die OSM-Auswertung noch eine weitere Overpass-Abfrage. Schlägt der Standalone-Lauf fehl, werden die anderen Modi übersprungen. Einzelfehler werden in `summary.tsv` festgehalten und stoppen die restliche Serie nicht.
+`scripts/render-test-series.sh` erzeugt für zehn regionale Testfälle jeweils ein gemeinsames `river.json`, ein direkt verlinktes Standalone-SVG, ein Debug-SVG, ein Embedded-/Host-SVG und ein unverlinktes SVG sowie getrennte Logs. Die Dateinamen verwenden die Wikidata-ID: `Q1234-standalone.svg`, `Q1234-debug.svg`, `Q1234.svg` und `Q1234-unlinked.svg`. Das Skript verwendet vorhandene Caches, lädt fehlende Daten und kann mit `--refresh-cache` den Standalone-Lauf jedes Gewässers ausdrücklich aktualisieren; alle drei nachfolgenden Renderläufe verwenden dasselbe soeben berechnete `river.json` direkt als `--river-json-input`. Sie starten daher weder die OSM-Auswertung noch eine weitere Overpass-Abfrage. Schlägt der Standalone-Lauf fehl, werden die anderen Modi übersprungen. Einzelfehler werden in `summary.tsv` festgehalten und stoppen die restliche Serie nicht.
 
 Das Skript bevorzugt `uv run --project "$repo_root" riverfahrplan`. Wenn `uv` fehlt, startet es die installierte Kommandohülle mit `PYTHONPATH=$repo_root/src`, sodass deren Python-Umgebung und Abhängigkeiten, aber der Code aus dem aktuellen Checkout verwendet werden. Damit rendert es nach einem Git-Update tatsächlich den ausgecheckten Quellstand und nicht versehentlich eine ältere Installation.
 
@@ -741,13 +743,7 @@ Standard `zoomSnap: 0.25`. Der vollständige Hauptlauf und das bestehende
 Padding bleiben sichtbar; echte Geometrieausreißer werden nicht abgeschnitten
 und müssen weiterhin anhand des GeoJSON untersucht werden.
 
-Ab Zoomstufe 14 schneidet die Übersicht den Catalogue anhand der tatsächlichen
-LineString-Segmente mit dem aktuellen Kartenausschnitt. Für sichtbare Flüsse mit
-Diagramm lädt sie das Detail-GeoJSON im Hintergrund. Bereits laufende und
-erfolgreiche Requests bleiben während der Browsersitzung im Cache, auch wenn
-die Karte verschoben wird; fehlgeschlagene Requests können später erneut
-versucht werden. River-JSON und SVG werden weiterhin erst bei Auswahl geladen.
-Eine relationale Datenbank ist dafür nicht erforderlich.
+Die Übersicht lädt sichtbare Katalogkacheln ab der konfigurierten Mindestzoomstufe. Der kompakte Web-Index löst direkte Gewässerlinks auf, ohne den vollständigen Katalog oder das Manifest zu laden. Detail-GeoJSON, River-JSON und Web-SVG werden erst bei Gewässerauswahl geladen; der Kachelcache ist begrenzt. Siehe [docs/catalogue-tiles.md](docs/catalogue-tiles.md).
 
 ### Komplexe Sonderfälle
 
@@ -831,7 +827,7 @@ Grobe Verantwortlichkeiten:
   der Regional-Build bereitet die Webressourcen mit inhaltsbasierten
   Asset-Versionen im auslieferbaren Ordner auf
 
-Der Webclient liefert B612 Regular und Bold als lokale Paketressourcen aus.
+Der Webclient liefert B612 Regular und Bold sowie Libertinus Serif für Überschriften als lokale Paketressourcen aus.
 Er bindet keine externen Font-Dienste ein und fällt bei Ladefehlern auf lokale
 Systemschriften zurück. Herkunft und Lizenz der Schriftdateien sind im
 Font-Verzeichnis dokumentiert.

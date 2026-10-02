@@ -884,7 +884,7 @@ def test_process_outputs(tmp_path):
     assert '--water-area-stroke-width:1' in svg
     assert 'fill-opacity:var(--water-area-fill-opacity)' in svg
     assert 'stroke-width:var(--water-area-stroke-width)' in svg
-    assert '.flow-chevron-band{fill:none;stroke:#8fd0ee;stroke-dasharray:4 16;' in svg
+    assert '.flow-chevron{fill:#8fd0ee;stroke:none}' in svg
     assert 'id="flow-main-stem"' in svg
     assert 'class="flow-chevron"' in svg
     assert "skewY" not in svg
@@ -914,7 +914,7 @@ def test_process_outputs(tmp_path):
 
 def test_default_and_custom_stylesheets_are_embedded(tmp_path):
     assert DEFAULT_STYLESHEET.is_file()
-    assert ".flow-chevron-band" in DEFAULT_STYLESHEET.read_text(encoding="utf-8")
+    assert ".flow-chevron" in DEFAULT_STYLESHEET.read_text(encoding="utf-8")
 
     custom = tmp_path / "custom.css"
     custom.write_text(".river{stroke:#123456}\n", encoding="utf-8")

@@ -285,6 +285,14 @@ def _branch_debug_card(branch, width):
                     f"OSM node {branch.rejoin_node_id} – Wiedereinleitung",
                 )
             )
+    for connection in branch.transfer_connections:
+        role = "Zielgewässer" if connection.get("role") == "destination" else "Quellgewässer"
+        label = f"{role}: {connection.get('name') or 'unbenannt'}"
+        object_type, osm_id = connection.get("object_type"), connection.get("osm_id")
+        if object_type in {"way", "relation"} and osm_id is not None:
+            rows.append(_debug_object_link(object_type, osm_id, label))
+        else:
+            rows.append(escape(label))
     tags = []
     if branch.waterway_type:
         tags.append(f"waterway={branch.waterway_type}")

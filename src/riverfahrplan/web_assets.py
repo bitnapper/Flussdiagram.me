@@ -24,6 +24,9 @@ VERSIONED_ASSETS = (
     "app.js",
 )
 DEFAULT_SITE_URL = "https://flussdiagram.me/"
+SITEMAP_INDEX_MAX_ENTRIES = 50_000
+SITEMAP_MAX_URLS = 50_000
+SITEMAP_MAX_BYTES = 52_428_800
 
 FONT_ASSETS = (
     "fonts/B612-Regular.ttf",
@@ -216,6 +219,48 @@ def _river_page(entry, *, site_url, stylesheet, favicon):
 """
 
 
+def _write_sitemaps(destination, urls, site_url):
+    """Keep XML within the Sitemap protocol's URL-count and byte limits."""
+    header = '<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n'
+    footer = '</urlset>\n'
+    base_size = len((header + footer).encode("utf-8"))
+    chunks, entries, size = [], [], base_size
+    for url in urls:
+        if len(url) >= 2048:
+            raise ValueError(f"Sitemap URL is too long: {url[:100]}")
+        entry = f"  <url><loc>{xml_escape(url)}</loc></url>\n"
+        entry_size = len(entry.encode("utf-8"))
+        if base_size + entry_size > SITEMAP_MAX_BYTES:
+            raise ValueError("Sitemap URL exceeds the XML byte limit")
+        if entries and (len(entries) >= SITEMAP_MAX_URLS or size + entry_size > SITEMAP_MAX_BYTES):
+            chunks.append(header + "".join(entries) + footer)
+            entries, size = [], base_size
+        entries.append(entry)
+        size += entry_size
+    chunks.append(header + "".join(entries) + footer)
+    generated = set()
+    if len(chunks) == 1:
+        sitemap = chunks[0]
+    else:
+        if len(chunks) > SITEMAP_INDEX_MAX_ENTRIES:
+            raise ValueError("Too many Sitemap files for one index")
+        locations = []
+        for index, content in enumerate(chunks, 1):
+            name = f"sitemap-{index:04d}.xml"
+            generated.add(name)
+            (destination / name).write_text(content, encoding="utf-8")
+            locations.append(f"  <sitemap><loc>{xml_escape(urljoin(site_url, name))}</loc></sitemap>\n")
+        sitemap = ('<?xml version="1.0" encoding="UTF-8"?>\n'
+                   '<sitemapindex xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n'
+                   + "".join(locations) + '</sitemapindex>\n')
+        if len(sitemap.encode("utf-8")) > SITEMAP_MAX_BYTES:
+            raise ValueError("Sitemap index exceeds the XML byte limit")
+    (destination / "sitemap.xml").write_text(sitemap, encoding="utf-8")
+    for old in destination.glob("sitemap-*.xml"):
+        if re.fullmatch(r"sitemap-[0-9]{4,}\.xml", old.name) and old.name not in generated:
+            old.unlink()
+
+
 def build_seo_files(destination, versions, site_url=DEFAULT_SITE_URL):
     """Create crawlable pages and discovery files from an existing manifest."""
     destination = Path(destination)
@@ -309,12 +354,7 @@ def build_seo_files(destination, versions, site_url=DEFAULT_SITE_URL):
 """
     (destination / "rivers.html").write_text(river_index, encoding="utf-8")
 
-    sitemap = "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<urlset xmlns=\"http://www.sitemaps.org/schemas/sitemap/0.9\">\n"
-    sitemap += "".join(
-        f"  <url><loc>{xml_escape(url)}</loc></url>\n" for url in sitemap_urls
-    )
-    sitemap += "</urlset>\n"
-    (destination / "sitemap.xml").write_text(sitemap, encoding="utf-8")
+    _write_sitemaps(destination, sitemap_urls, site_url)
     (destination / "robots.txt").write_text(
         f"User-agent: *\nAllow: /\nSitemap: {urljoin(site_url, 'sitemap.xml')}\n",
         encoding="utf-8",

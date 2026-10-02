@@ -4,7 +4,7 @@
 
 ## Regional-Build
 
-Im lokalen `build.sh` die bisherige, bedingungslose `apprise`-Zeile entfernen und den Build-Befehl mit dem Wrapper aufrufen. Der folgende Ausschnitt verwendet dieselben PBFs und denselben Ausgabeordner wie der bisherige Build; `--resume` nur bei unverändertem Datenstand verwenden:
+Das eingecheckte `build.sh` verwendet den Wrapper bereits. `./build.sh` berechnet die Gewässer neu; `./build.sh --resume` übernimmt bestehende Ausgaben nur auf ausdrücklichen Wunsch. Der folgende Ausschnitt verwendet dieselben PBFs und denselben Ausgabeordner wie der bisherige Build; `--resume` nur bei unverändertem Datenstand verwenden:
 
 ```sh
 #!/bin/sh
@@ -30,4 +30,6 @@ Für einen einzelnen Transferbefehl gilt das gleiche Muster:
 bash scripts/notify-job.sh --label Upload -- rsync [bisherige Optionen und Ziele]
 ```
 
-Bei mehreren Upload-Schritten zuerst das lokale `upload.sh` mit `set -eu` gegen übergangene Fehler absichern, vorhandene bedingungslose Apprise-Aufrufe entfernen und danach `bash scripts/notify-job.sh --label Upload -- sh ./upload.sh` verwenden. Für einen sofort einsetzbaren Ersatz des Upload-Skripts müssen dessen Transferbefehle und Ziele bekannt sein.
+Das eingecheckte `upload.sh` verwendet den Wrapper, prüft vor dem Transfer den Web-Index und den Gewässerordner und erhält das bestehende rsync-Ziel. Es übergibt den Quellordner statt eines Shell-Wildcards und nimmt dadurch auch versteckte Dateien mit. Fehlgeschlagene Transfers werden als Fehler gemeldet.
+
+`update-pbf.sh` verwendet ebenfalls den Wrapper. Jeder Download erfolgt mit HTTP-Fehlerprüfung in eine temporäre Datei; nur ein erfolgreicher, nicht leerer Download ersetzt die vorherige PBF. Bei Abbruch oder Fehler wird die temporäre Datei entfernt und der Fehlerstatus beibehalten. Bereits erfolgreich aktualisierte PBFs bleiben erhalten; die fünf Downloads bilden keine gemeinsame Transaktion.

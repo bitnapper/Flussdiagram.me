@@ -156,7 +156,7 @@ Für die Hauptlauf-Auswahl haben explizite Rollen der Wasserweg-Relation Vorrang
 
 ### Testserie rendern
 
-`scripts/render-test-series.sh` rendert zehn überschaubare Testgewässer jeweils als direkt verlinktes Standalone-SVG, Debug-SVG, Embedded-/Host-SVG und unverlinktes SVG. Für `Q445057` heißen die Dateien entsprechend `Q445057.svg`, `Q445057-debug.svg`, `Q445057-embedded.svg` und `Q445057-unlinked.svg`. Der Standalone-Lauf erzeugt zusätzlich `Q445057.geojson`. SVGs, GeoJSON, das gemeinsame River-JSON und die Logdateien landen standardmäßig getrennt nach Gewässer unter `test-output/`; `summary.tsv` zeigt auf einen Blick, welche Läufe erfolgreich waren.
+`scripts/render-test-series.sh` rendert zehn überschaubare Testgewässer jeweils als direkt verlinktes Standalone-SVG, Debug-SVG, Embedded-/Host-SVG und unverlinktes SVG. Für `Q445057` heißen die Dateien entsprechend `Q445057-standalone.svg`, `Q445057-debug.svg`, `Q445057.svg` und `Q445057-unlinked.svg`. Der Standalone-Lauf erzeugt zusätzlich `Q445057.geojson`. SVGs, GeoJSON, das gemeinsame River-JSON und die Logdateien landen standardmäßig getrennt nach Gewässer unter `test-output/`; `summary.tsv` zeigt auf einen Blick, welche Läufe erfolgreich waren.
 
 ```bash
 scripts/render-test-series.sh
@@ -169,7 +169,7 @@ Ohne `--refresh-cache` werden vorhandene Query-Caches verwendet und fehlende Dat
 The test series creates two indexes:
 
 - `test-output/manifest.json` contains only waterways for which the standalone
-  SVG, embedded SVG, River JSON, and GeoJSON were generated successfully;
+  SVG, web SVG, River JSON, and GeoJSON were generated successfully;
 - `test-output/catalogue.geojson` contains every QID-linked waterway found in
   the OSM data already loaded. `diagram_available` indicates whether the
   manifest contains a matching diagram.
@@ -275,10 +275,7 @@ generated indexes and river directories. The whole `test-output/` directory can
 therefore be copied to an ordinary web server without a build step or
 server-side code.
 
-From zoom level 14, the overview lists only rivers whose Catalogue geometry
-actually intersects the viewport. Detailed River GeoJSON for those visible
-rivers is prefetched and retained in a session-wide browser cache; River JSON
-and embedded SVG remain on-demand artefacts.
+From the configured minimum zoom (default 13), the overview loads Catalogue tiles for the viewport. Detailed River GeoJSON, River JSON and the web SVG are loaded only after selecting a river.
 
 For a local preview:
 
@@ -490,7 +487,7 @@ Seitennetze werden als zusammenhängender U-förmiger Pfad aus den beiden äuße
 
 Auch einteilige Seitenarme erhalten im River-JSON gerichtete `connections`, die aus dem ersten und letzten Hauptlaufkontakt in OSM-Way-Reihenfolge entstehen. Dadurch gilt das Chevron-Muster ebenso für die sehr kurzen, nicht relationsbasierten Fälle.
 
-Noch nicht dargestellt werden Zuflüsse, die ausschließlich in das Seitennetz statt in den Hauptlauf münden, sowie innere Verzweigungen und Ereignisse des Seitennetzes. Für jedes Ausleitungs-/Wiedereinleitungs-Paar wird derzeit nur der kürzeste gerichtete Pfad verwendet; alternative interne Parallelrouten werden zusammengefasst.
+Zuflüsse, Ereignisse und erkannte innere Parallelpfade eines Seitennetzes werden am zugehörigen Seitenlauf dargestellt. Bei mehreren Routen pro Portpaar wird für den repräsentativen Kernpfad der kürzeste gerichtete Pfad verwendet. Gleichwertige Hauptarm-Aufspaltungen und Deltas bleiben zurückgestellt. Das optionale Metro-Layout verwendet kürzere diagonale Anschlüsse und berücksichtigt die gedrehten Labels; siehe [docs/metro-layout.md](docs/metro-layout.md).
 
 ### Wegpunkte und Ereignisse
 
@@ -625,3 +622,7 @@ Die Tests arbeiten mit lokalen Fixtures und benötigen kein Netzwerk.
 Die Bestimmung von Mündung und Hauptlauf ist derzeit heuristisch. Mehrteilige gerichtete Seitennetze mit mehreren Hauptlaufanschlüssen werden unterstützt, soweit ihre Ausleitungsrelationen vollständig oder ihre Ways innerhalb der begrenzten Nachbarschaftsabfrage vorliegen. Wasserflächen können bereits über enthaltene Hauptlauf-Nodes und Dämme über ihre Zugehörigkeit zu einem erkannten Gewässerrand zugeordnet werden. Komplexe Deltas, gleichwertige Hauptarme, innere Verzweigungen und Ereignisse der Seitennetze, hierarchische Nebengewässersysteme sowie die allgemeine räumliche Projektion anderer Merkmale ohne gemeinsamen OSM-Node sind weitere Ausbauschritte.
 
 Für später ist außerdem Internationalisierung vorgesehen: Zahlenformat und Dezimaltrennzeichen sollen über eine Locale gesteuert werden können, und bei mehrsprachigen OSM-Namen soll eine gewünschte Sprachvariante (`name:de`, `name:en` usw.) auswählbar sein. Das ist derzeit noch nicht implementiert.
+
+## Dokumentation und Wartung
+
+Alle acht CLI-Programme erläutern ihre Optionen mit `--help`; separate Manpages werden nicht mehr erzeugt oder installiert. [REGIONAL.md](REGIONAL.md) beschreibt den PBF-Build und die Grenzen von `--resume`, [WEB.md](WEB.md) die Veröffentlichung. Weitere Themen: [Katalogkacheln](docs/catalogue-tiles.md), [Build-Größe](docs/build-size.md), [Benachrichtigungen](docs/notifications.md), [Metro-Layout](docs/metro-layout.md) und [Projektprüfung](docs/project-review.md).

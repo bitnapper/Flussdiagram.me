@@ -1,7 +1,7 @@
 # Architektur und Konsolidierungsstand
 
-Stand: September 2026. Dieses Dokument hält die technischen Grenzen fest, an
-denen weitere Funktionen und die geplante Karten-Webseite ansetzen sollen.
+Stand: 1. Oktober 2026. Dieses Dokument hält die technischen Grenzen fest, an
+denen weitere Funktionen und die Karten-Webseite ansetzen.
 `README.md` bleibt die Nutzungsanleitung, `PROJECT.md` die ausführliche fachliche
 Übergabe und `SONDERFAELLE.md` die Sammlung hydrologischer Sonderfälle.
 
@@ -30,7 +30,7 @@ Entscheidungen treffen.
 
 ## Stabil zu haltende Verträge
 
-- Wikidata-IDs sind die öffentliche Identität und Basis der Standarddateinamen.
+- `river_id` ist die stabile Identität und Basis der Dateinamen: Wikidata-QID, sonst `R<Relations-ID>` oder `W<Way-ID>`. Eine Wikidata-Zuordnung ist keine Voraussetzung für ein Diagramm.
 - `RiverModel.main_path` ist intern von der Mündung zur Quelle geordnet, weil
   die Kilometrierung an der Mündung beginnt.
 - Die GeoJSON-LineString-Koordinaten stehen dagegen in Fließrichtung von der
@@ -38,8 +38,8 @@ Entscheidungen treffen.
 - River-JSON bleibt ohne Rohkoordinaten erneut als SVG renderbar.
 - GeoJSON wird aus `RiverModel` und `OsmDataset` gemeinsam erzeugt. Ein
   River-JSON allein reicht dafür absichtlich nicht aus.
-- Die drei SVG-Linkmodi `direct`, `host` und `none` bleiben voneinander
-  getrennt. Die spätere Webseite verwendet `host`.
+- Die SVG-Linkmodi `direct`, `standalone`, `host` und `none` bleiben voneinander
+  getrennt. Die Webseite verwendet `host`; optionale eigenständige Exporte verwenden `standalone`.
 - Browsercode fragt weder Overpass noch die OSM-Editing-API live ab. Er lädt
   vorbereitete Artefakte.
 
@@ -51,7 +51,7 @@ indexiert ausschließlich diese Identitäten und leitet keine Verbindung aus
 Labels oder räumlicher Nähe ab. Die Collection-`bbox` beschreibt weiterhin nur
 den Hauptlauf und bleibt damit die Grundlage für `fitBounds()` und Manifest.
 
-## Geplante Veröffentlichung
+## Veröffentlichung
 
 Generierte Dateien gehören nicht in den Quellbaum. Der regionale Batch-Build
 verwendet folgende Trennung:
@@ -77,13 +77,12 @@ Generator- und Schemaversion; die Webseite darf Dateipfade nicht aus Namen
 erraten. Der Generator schreibt Pfade relativ zum Manifest und nimmt nur
 explizit übergebene, vollständig validierte Fallverzeichnisse auf.
 
-Der Webvertrag eines Flusses besteht zunächst aus Standalone-SVG, Embedded-SVG,
-River-JSON und GeoJSON. Debug- und unverlinkte SVGs dienen der Prüfung und stehen
+Der Webvertrag eines Flusses besteht aus einem Web-SVG (`<ID>.svg`), River-JSON und GeoJSON. Ein eigenständiger Export (`<ID>-standalone.svg`) ist nur bei ausdrücklicher Anforderung Bestandteil des Builds. Debug- und unverlinkte SVGs dienen der Prüfung und stehen
 nicht im Manifest. Das Manifest enthält keinen Laufzeitstempel und bleibt bei
 gleichen Eingaben reproduzierbar.
 
 `catalogue.geojson` is the separate spatial discovery index. It contains one
-feature per Wikidata ID found in the supplied area data, including waterways
+feature per river identity found in the supplied area data, including waterways
 without a rendered diagram. `diagram_available` is derived from the manifest.
 The schema and generation rules are documented in [`CATALOGUE.md`](CATALOGUE.md).
 
@@ -93,7 +92,7 @@ directly deployable on a normal web server. It requires neither server-side code
 nor a package manager. A small Python staging step adds content-derived versions
 to local asset URLs. See [`WEB.md`](WEB.md).
 
-The client serves B612 Regular and Bold from its own `fonts/` resource directory
+The client serves B612 Regular and Bold plus Libertinus Serif heading fonts from its own `fonts/` resource directory
 with system-font fallbacks. No font CDN or other third-party font service is
 part of the runtime path. The host stylesheet applies the selected light or
 dark application palette to embedded SVG diagrams; standalone SVG output
@@ -259,7 +258,7 @@ unchanged output tests, are:
    its own sake.
 2. Only split `resources/web/app.js` when a concrete feature benefits from a
    few plain modules.
-4. Add an optional curation export, separate from public `dist/`, for structural
+3. Extend the existing private Wikidata proposal export only where needed, separate from public `dist/`, for structural
    OSM QA, unlinked named-waterway candidates and graph-derived Wikidata
    tributary candidates. Preserve OSM identity, confluence node, river
    kilometre, geometry and provenance, and keep all write operations outside

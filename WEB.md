@@ -99,7 +99,7 @@ include /usr/local/etc/nginx/snippets/riverfahrplan-cache.conf;
 ```
 
 The snippet caches automatically versioned CSS, JavaScript, fonts, and vendored
-assets for one year with `immutable`. HTML, JSON, GeoJSON, SVG, and `config.js`
+assets for one year with `immutable`. HTML, JSON, GeoJSON, SVG, XML, and `config.js`
 are stored but revalidated before reuse; unchanged files can therefore use an
 ETag-backed `304 Not Modified` response. After installing or changing it, run:
 
@@ -289,3 +289,9 @@ protected by the web server; hiding a control in JavaScript is not access
 control. Wikidata comparison and writes remain a separate, explicit workflow.
 Missing `wikidata=*` in OSM means “unlinked candidate”, not proof that a
 Wikidata item does not exist.
+
+## SEO output at regional scale
+
+Site preparation writes a river page for every manifest entry, `rivers.html`, `robots.txt` and `sitemap.xml`. A Sitemap is capped at 50,000 URLs and 50 MiB of uncompressed UTF-8 XML, following the [Sitemap protocol](https://www.sitemaps.org/protocol.html). Larger builds use `sitemap.xml` as an index pointing to `sitemap-0001.xml`, `sitemap-0002.xml`, and so on, all at the site root. Obsolete generated parts are removed on rebuild; custom Sitemap names are preserved. Publish these parts together with the index.
+
+Headings use locally bundled Libertinus Serif OTF fonts by default; the former TTF preview and `?heading-font=libertinus` switch have been removed. The nginx cache snippet includes both `.otf` and `.ttf`.

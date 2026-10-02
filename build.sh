@@ -1,14 +1,31 @@
 #!/bin/sh
-set -e
+set -eu
 
-time riverfahrplan-regional-build \
-    --resume \
+repo_root=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
+cd "$repo_root"
+
+# Resume is opt-in: it does not detect changed PBF data or render options.
+# Usage: ./build.sh [--resume] [other regional-build options]
+build_output=dist-harz
+expect_output=0
+for argument in "$@"; do
+    if [ "$expect_output" = 1 ]; then
+        build_output=$argument
+        expect_output=0
+    else
+        case "$argument" in
+            --output) expect_output=1 ;;
+            --output=*) build_output=${argument#--output=} ;;
+        esac
+    fi
+done
+
+exec bash scripts/notify-job.sh --label Build --report "$build_output/build-report.json" -- \
+    riverfahrplan-regional-build \
     --jobs 14 \
     --pbf-input var/pbf/hamburg-latest.osm.pbf \
     --pbf-input var/pbf/niedersachsen-latest.osm.pbf \
     --pbf-input var/pbf/sachsen-anhalt-latest.osm.pbf \
     --pbf-input var/pbf/thueringen-latest.osm.pbf \
-    --output dist-harz
-#    --region-bbox 9.8,51.3,11.7,52.1 \
-
-apprise --title "Build finished" --body "Build finished"
+    --output dist-harz \
+    "$@"
