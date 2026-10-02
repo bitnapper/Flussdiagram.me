@@ -23,6 +23,7 @@ done
 exec bash scripts/notify-job.sh --label Build --report "$build_output/build-report.json" -- \
     riverfahrplan-regional-build \
     --jobs 14 \
+    --layout-preset metro \
     --pbf-input var/pbf/hamburg-latest.osm.pbf \
     --pbf-input var/pbf/niedersachsen-latest.osm.pbf \
     --pbf-input var/pbf/sachsen-anhalt-latest.osm.pbf \
