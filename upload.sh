@@ -15,5 +15,5 @@ fi
 
 # A directory source also includes dotfiles; a shell wildcard does not.
 exec rsync -a -e ssh --delete \
-    ./dist-harz/ \
+    ./dist-germany/ \
     burnus.net:/jails/flussdiagramme/usr/local/www/
