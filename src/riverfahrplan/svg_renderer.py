@@ -1,4 +1,5 @@
 import math
+import textwrap
 from bisect import bisect_left
 from dataclasses import dataclass
 from html import escape
@@ -96,6 +97,7 @@ class SvgRenderPlan:
     label_positions: dict
     metro_labels: dict
     event_label_offsets: dict
+    event_label_lines: dict
     label_x_positions: dict
 
 
@@ -610,7 +612,14 @@ def _metro_underground_path(inner_x, outer_x, first_y, last_y, ports, low, high)
     segments = [(outer_x, first_y, outer_x, last_y)]
     segments.extend((inner_x, port_y, outer_x, outer_y)
                     for _port, port_y, outer_y in ports)
+    if len(ports) == 2:
+        first, last = sorted(ports, key=lambda item: item[2])
+        if abs(first[2] - first_y) < 1e-9 and abs(last[2] - last_y) < 1e-9:
+            segments = [(inner_x, first[1], outer_x, first[2]),
+                        (outer_x, first_y, outer_x, last_y),
+                        (outer_x, last[2], inner_x, last[1])]
     pieces = []
+    previous_end = None
     for x1, y1, x2, y2 in segments:
         if y1 == y2:
             continue
@@ -618,8 +627,14 @@ def _metro_underground_path(inner_x, outer_x, first_y, last_y, ports, low, high)
         t1, t2 = max(0, t1), min(1, t2)
         if t1 >= t2:
             continue
-        pieces.append(f"M {x1 + (x2-x1)*t1:.2f} {y1 + (y2-y1)*t1:.2f} "
-                      f"L {x1 + (x2-x1)*t2:.2f} {y1 + (y2-y1)*t2:.2f}")
+        start = (x1 + (x2 - x1) * t1, y1 + (y2 - y1) * t1)
+        end = (x1 + (x2 - x1) * t2, y1 + (y2 - y1) * t2)
+        connected = previous_end is not None and all(
+            abs(a - b) < 1e-9 for a, b in zip(previous_end, start))
+        if not connected:
+            pieces.append(f"M {start[0]:.2f} {start[1]:.2f}")
+        pieces.append(f"L {end[0]:.2f} {end[1]:.2f}")
+        previous_end = end
     return " ".join(pieces)
 
 
@@ -1948,6 +1963,7 @@ def _build_render_plan(
         )
 
     event_label_offsets = {}
+    event_label_lines = {}
     label_x_positions = {}
     if layout.diagonal:
         occupied = [label.box for label in metro_labels.values()]
@@ -1982,7 +1998,12 @@ def _build_render_plan(
                     offset = max(offset, layout.branch_length + 18 +
                                  (22 + (len(branch.side_paths) - 1) * 8 if branch.side_paths else 0))
             event_label_offsets[_event_identity(event)] = offset
-            text = f"{event.label} — {event.km:.1f} km" if event.label else f"{event.km:.1f} km"
+            if event.label:
+                first, second = _inside_label_parts(
+                    event.label, f"{event.km:.1f} km", "end" if sign < 0 else "start")
+                text = f"{first} — {second}"
+            else:
+                text = f"{event.km:.1f} km"
             if _weir_km_is_shared(event, visible_branches):
                 text = event.label or ""
                 if not text:
@@ -2018,7 +2039,19 @@ def _build_render_plan(
                     # Move past a nearby obstacle horizontally before detaching
                     # the label from its event by many rows.
                     for _ in range(len(occupied) + 1):
-                        box = metro.text_box(candidate_x, baseline, 0, sign, lines)
+                        actual_lines = lines
+                        if key[0] == "event":
+                            available = candidate_x - 16 if sign < 0 else width - candidate_x - 16
+                            characters = max(8, int(available / 10))
+                            actual_lines = []
+                            for line in lines:
+                                if len(line) > characters and " — " in line:
+                                    first, second = line.split(" — ", 1)
+                                    actual_lines.extend(textwrap.wrap(first + " —", width=characters))
+                                    actual_lines.extend(textwrap.wrap(second, width=characters))
+                                else:
+                                    actual_lines.extend(textwrap.wrap(line, width=characters))
+                        box = metro.text_box(candidate_x, baseline, 0, sign, actual_lines)
                         conflicts = [other for other in occupied if metro.overlaps(box, other, gap=8)]
                         if not conflicts:
                             break
@@ -2029,6 +2062,7 @@ def _build_render_plan(
                         label_x_positions[key] = candidate_x
                         if key[0] == "event":
                             event_label_offsets[key[1]] = abs(candidate_x - x)
+                            event_label_lines[key[1]] = actual_lines
                         occupied.append(box)
                         found = True
                         break
@@ -2067,6 +2101,7 @@ def _build_render_plan(
         label_positions=label_positions,
         metro_labels=metro_labels,
         event_label_offsets=event_label_offsets,
+        event_label_lines=event_label_lines,
         label_x_positions=label_x_positions,
     )
 
@@ -2163,7 +2198,16 @@ def _render_event_layer(model, plan, debug):
         )
 
         kilometre = f"{event.km:.1f} km"
-        if shared_km:
+        planned_lines = plan.event_label_lines.get(event_key)
+        if planned_lines and len(planned_lines) > 1:
+            # Render the exact footprint used for collision detection, with
+            # its last line on the planned baseline.
+            label_markup = "".join(
+                f'<tspan x="{text_x:.2f}" dy="{-(len(planned_lines) - 1) * 20 if index == 0 else 20}">{escape(line)}</tspan>'
+                for index, line in enumerate(planned_lines)
+            )
+            wrapped = True
+        elif shared_km:
             label_markup = escape(event.label or "")
             wrapped = False
         elif event.label:

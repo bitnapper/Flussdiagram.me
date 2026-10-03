@@ -50,8 +50,14 @@ def test_tunnel_outline_follows_trimmed_spine_and_return_diagonal(sign):
     _, first, last, ports = _metro_ports(branch, 0, outer_x, y)
     path = _metro_underground_path(0, outer_x, first, last, ports, y(.2), y(.3))
     coordinates = path.split()
-    segments = [[float(value) for value in coordinates[i+1:i+3] + coordinates[i+4:i+6]]
-                for i in range(0, len(coordinates), 6)]
+    segments = []
+    previous = None
+    for index in range(0, len(coordinates), 3):
+        command = coordinates[index]
+        point = list(map(float, coordinates[index + 1:index + 3]))
+        if command == "L":
+            segments.append(previous + point)
+        previous = point
     assert len(segments) == 2
     spine, diagonal = segments
     assert spine[0] == spine[2] == outer_x

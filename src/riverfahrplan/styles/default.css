@@ -4,7 +4,7 @@ text{font-family:sans-serif;fill:#111;font-weight:normal;stroke:none}
 .title{font-size:28px;font-weight:bold}
 .river,.branch,.mouth-receiver-line{stroke:#1769aa;fill:none;stroke-linecap:butt}
 .river{stroke-width:10}
-.underground-outline{fill:none;stroke:var(--underground-outline,#273744);stroke-linecap:butt;pointer-events:none}
+.underground-outline{fill:none;stroke:var(--underground-outline,#273744);stroke-linecap:butt;stroke-linejoin:round;pointer-events:none}
 .underground-main{stroke-width:15}
 .underground-branch{stroke-width:9}
 .main-stem{pointer-events:none}
