@@ -21,6 +21,7 @@ VERSIONED_ASSETS = (
     "osm-map-link.js",
     "osm-editor.js",
     "river-ids.js",
+    "catchments.js",
     "app.js",
 )
 DEFAULT_SITE_URL = "https://flussdiagram.me/"

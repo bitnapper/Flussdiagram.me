@@ -627,4 +627,4 @@ Für später ist außerdem Internationalisierung vorgesehen: Zahlenformat und De
 
 ## Dokumentation und Wartung
 
-Alle acht CLI-Programme erläutern ihre Optionen mit `--help`; separate Manpages werden nicht mehr erzeugt oder installiert. [REGIONAL.md](REGIONAL.md) beschreibt den PBF-Build und die Grenzen von `--resume`, [WEB.md](WEB.md) die Veröffentlichung. Weitere Themen: [Katalogkacheln](docs/catalogue-tiles.md), [Build-Größe](docs/build-size.md), [Benachrichtigungen](docs/notifications.md), [Metro-Layout](docs/metro-layout.md) und [Projektprüfung](docs/project-review.md).
+Alle CLI-Programme erläutern ihre Optionen mit `--help`; separate Manpages werden nicht mehr erzeugt oder installiert. [REGIONAL.md](REGIONAL.md) beschreibt den PBF-Build und die Grenzen von `--resume`, [WEB.md](WEB.md) die Veröffentlichung. Weitere Themen: [Katalogkacheln](docs/catalogue-tiles.md), [Build-Größe](docs/build-size.md), [Benachrichtigungen](docs/notifications.md), [Metro-Layout](docs/metro-layout.md), [Projektprüfung](docs/project-review.md) und [Einzugsgebiete](docs/catchments.md).

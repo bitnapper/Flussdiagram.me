@@ -18,6 +18,7 @@
     wikidataApiUrl: "https://www.wikidata.org/w/api.php",
     commonsApiUrl: "https://commons.wikimedia.org/w/api.php",
     tileUrl: "https://tile.openstreetmap.org/{z}/{x}/{y}.png",
+    catchmentsIndexUrl: "catchments-index.json",
     tileOptions: {}
   }, window.RIVERFAHRPLAN_CONFIG || {});
 
@@ -40,6 +41,8 @@
     riverName: document.getElementById("river-name"),
     diagram: document.getElementById("diagram"),
     riverImage: document.getElementById("river-image"),
+    catchmentSection: document.getElementById("catchment-section"),
+    catchmentView: document.getElementById("catchment-view"),
     riverIdentifiers: document.getElementById("river-identifiers"),
     riverMetadata: document.getElementById("river-metadata"),
     riverNameSummary: document.getElementById("river-name-summary"),
@@ -80,6 +83,8 @@
     referenceError: null,
     debugMode: false,
     expertMode: false,
+    catchmentView: null,
+    catchmentIndexPromise: null,
     requestId: 0
   };
 
@@ -642,12 +647,48 @@
     }
   }
 
+  function clearCatchments() {
+    state.catchmentView?.destroy();
+    state.catchmentView = null;
+    elements.catchmentSection.hidden = true;
+    elements.catchmentView.replaceChildren();
+    elements.diagram.querySelectorAll(".catchment-selected").forEach(node => node.classList.remove("catchment-selected"));
+  }
+
+  async function loadCatchments(riverId, requestId) {
+    try {
+      if (!state.catchmentIndexPromise) {
+        state.catchmentIndexPromise = fetchJson(config.catchmentsIndexUrl).catch(() => null);
+      }
+      const index = await state.catchmentIndexPromise;
+      const path = index?.schema_version === 1 && index.rivers?.[riverId];
+      if (!path || requestId !== state.requestId || !/^catchments\/[QRW][1-9][0-9]*-[a-f0-9]{16}\.geojson$/.test(path) || !path.startsWith(`catchments/${riverId}-`)) return;
+      const data = await fetchJson(path);
+      if (requestId !== state.requestId || state.mode !== "river") return;
+      state.catchmentView = window.RIVERFAHRPLAN_CATCHMENTS.create({
+        container: elements.catchmentView, map, L, data,
+        onSelect(keys) {
+          elements.diagram.querySelectorAll(diagramObjectSelector).forEach(node => {
+            node.classList.toggle("catchment-selected", osmIdentityKeys(node).some(key => keys.includes(key)));
+          });
+        }
+      });
+      elements.catchmentSection.hidden = false;
+    } catch (error) {
+      if (requestId !== state.requestId) return;
+      elements.catchmentSection.hidden = false;
+      elements.catchmentView.textContent = "Einzugsgebietsdaten konnten nicht geladen werden.";
+    }
+  }
+
   function updateDiagramHighlight() {
     clearDiagramHighlight();
+    state.catchmentView?.highlightFor([]);
     const objectElement = state.hoveredDiagramObject || state.focusedDiagramObject;
     if (!objectElement || state.mode !== "river") {
       return;
     }
+    state.catchmentView?.highlightFor(osmIdentityKeys(objectElement));
     const features = [];
     for (const key of osmIdentityKeys(objectElement)) {
       for (const feature of state.diagramFeatureIndex.get(key) || []) {
@@ -2193,6 +2234,7 @@
     state.referenceError = null;
     state.mode = "river";
     resetDiagramInteraction();
+    clearCatchments();
     clearQaLayer();
     state.selectedRiverId = qid;
     state.selectedRiver = null;
@@ -2262,6 +2304,7 @@
         renderDebugFindings(river);
       }
       loadWikidataMetadata(river, requestId);
+      loadCatchments(qid, requestId);
       setStatus(`${entry.name} · ${river.main_length_km.toFixed(2)} km`);
     } catch (error) {
       if (requestId === state.requestId) {
@@ -2275,6 +2318,7 @@
     state.referenceError = null;
     state.mode = "overview";
     resetDiagramInteraction();
+    clearCatchments();
     clearQaLayer();
     state.selectedRiver = null;
     state.selectedGeometry = null;
@@ -2299,6 +2343,7 @@
   function showError(error) {
     state.mode = "error";
     resetDiagramInteraction();
+    clearCatchments();
     clearQaLayer();
     state.selectedGeometry = null;
     state.selectedObject = null;
