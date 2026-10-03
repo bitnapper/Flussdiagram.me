@@ -75,6 +75,21 @@ Bei mehreren passenden Flächen wird deterministisch eine Multipolygon-Relation
 vor einem eigenständigen Way gewählt, anschließend ein benanntes Objekt und
 schließlich die kleinere OSM-ID innerhalb desselben Objekttyps.
 
+## Altwasser (`water=oxbow`)
+
+Altwasserflächen bleiben im fachlichen River-JSON und im River-GeoJSON samt
+Geometrie und OSM-Identität erhalten. Im SVG werden sie ausdrücklich ausgeblendet:
+als durchflossene Fläche, Quellgewässer und Mündungsgewässer. Das gilt auch für
+Labels, Legenden, Debug-Karten und zusätzliche Abstände. Die Filterung erfolgt
+vor der Layoutplanung auf einer Kopie des Modells; Hauptpfad, Kilometrierung und
+Ereignisreihenfolge werden nicht geändert.
+
+Ein unabhängig anhand der bestehenden Topologieregeln erkannter `side_stream`
+bleibt als Seitenlauf sichtbar und über seine OSM-Identitäten auf der Karte
+hervorhebbar. `water=oxbow` allein erzeugt keinen Seitenlauf und unterdrückt
+keinen echten Seitenlauf. Eine benachbarte, vom untersuchten Gewässer getrennte
+Altwasserfläche wird nicht allein aufgrund räumlicher Nähe als Ereignis ergänzt.
+
 ## Veröffentlichung
 
 Generierte Dateien gehören nicht in den Quellbaum. Der regionale Batch-Build
