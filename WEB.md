@@ -309,3 +309,7 @@ Teilen verwendet für Gewässer die vorhandenen Wikidata-/OSM-Kennungen, für au
 Bei ausgewähltem Gewässer oder Einzelobjekt erscheint „Auf Mastodon teilen“ in der Kartenleiste. Der Link öffnet die offizielle Seite `https://share.joinmastodon.org/#text=…` mit dem Namen und demselben Link wie die allgemeine Teilen-Funktion. Dort wählt man den eigenen Mastodon-Server und bearbeitet bzw. veröffentlicht den Beitragsentwurf. Es erfolgt kein automatisches Posting und die Teilen-Seite wird erst beim Klick geöffnet.
 
 Die Matrix- und Mastodon-Logos im Impressum und das Mastodon-Symbol sind lokale Inline-SVGs aus Simple Icons; Herkunft und CC0-Verweis stehen in `icons/README.md`. Kontaktadressen und Linkziele werden durch die Logos nicht verändert. Aktualisierung mit `riverfahrplan-web-assets dist-harz`, ohne Neuberechnung der Gewässer.
+
+### OSM-Editorposition
+
+Bearbeitungslinks übergeben neben der OSM-Kennung auch die Position und Zoomstufe der verfügbaren Objektgeometrie als Query und `#map=…`. Dadurch kann eine zuvor im OSM-Editor gespeicherte Kartenposition die gewünschte Ansicht nicht ersetzen. Die Kartenposition stammt aus der Objektgeometrie, nicht aus dem gerade verschobenen Kartenausschnitt. Bei Hauptlauf-Kennungen dient die Hauptlaufgeometrie als Rückfall. Ohne verfügbare Geometrie bleibt der reine Objektlink erhalten. Der im OSM-Konto gewählte Editor wird weiterhin nicht überschrieben.
