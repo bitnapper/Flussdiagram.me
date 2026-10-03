@@ -287,6 +287,21 @@ def find_side_networks(
         relation = waterway_relation_for_ways(dataset, outlet_way_ids, relation_index)
         relation_ways = ({member["ref"] for member in relation.members
                           if member.get("type") == "way"} if relation else set())
+        # A named relation must describe the whole returning route. Otherwise
+        # unrelated spillways/tributaries become a side network carrying the
+        # relation's name and identity. Preserve their individual main contacts.
+        if relation_ways:
+            paths = [candidate for candidate in paths
+                     if _path_way_ids(graph, candidate["nodes"]) <= relation_ways]
+            if not paths:
+                continue
+            primary_way_ids = set().union(*(
+                _path_way_ids(graph, candidate["nodes"]) for candidate in paths
+            ))
+            outlet_way_ids = set().union(*(
+                graph[candidate["nodes"][0]][candidate["nodes"][1]]["way_ids"]
+                for candidate in paths
+            ))
         # Only routes sharing the identified side waterway may join it.
         # A crossing tributary from the downloaded neighborhood is not an
         # alternate branch merely because it reaches the same two ports.
