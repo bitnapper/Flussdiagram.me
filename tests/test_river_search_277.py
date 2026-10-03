@@ -1,0 +1,63 @@
+import subprocess
+from pathlib import Path
+
+
+def test_search_matches_compact_index_names_qids_and_lawa():
+    module = Path(__file__).parents[1] / 'src/riverfahrplan/resources/web/river-ids.js'
+    subprocess.run(['node', '-e', r'''
+const assert=require('node:assert/strict');
+const ids=require(process.argv[1]);
+const entries=ids.entriesFromWebIndex({rivers:[
+ ['Q701512','Oker',[1],[2],['482','4821']],
+ ['Q89827788','Große Söse',[3814886],[14391188],[]],
+ ['R15704005','Eckergraben',[15704005],[],['4842']],
+ ['Q999','Oker',[3],[4],['999']]
+]});
+const index=ids.buildSearchIndex(entries);
+const find=q=>ids.searchIndex(index,q).map(e=>e.river_id || e.wikidata_id).sort();
+assert.deepEqual(find('q701512'),['Q701512']);
+assert.deepEqual(find('4821'),['Q701512']);
+assert.deepEqual(find('482'),['Q701512']);
+assert.deepEqual(find(' SOSE '),['Q89827788']);
+assert.deepEqual(find('grosse söse'),['Q89827788']);
+assert.deepEqual(find('Oker Q701512'),['Q701512']);
+assert.deepEqual(find('Eckergraben'),['R15704005']);
+assert.deepEqual(find('Oker'),['Q701512','Q999']);
+assert.deepEqual(find('does-not-exist'),[]);
+assert.equal(find('').length,4);
+assert.equal(entries[0].wikidata_id,'Q701512'); // indexing does not mutate entry order
+''', str(module)], check=True)
+
+
+def test_overview_search_is_global_bounded_and_clears_to_map_list():
+    web = Path(__file__).parents[1] / 'src/riverfahrplan/resources/web'
+    subprocess.run(['node', '-e', r'''
+const assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('node:vm');
+const ids=require(process.argv[1]);
+const source=fs.readFileSync(process.argv[2],'utf8');
+const start=source.indexOf('  function renderOverview() {');
+const end=source.indexOf('  function renderExampleRivers()',start);
+const make=()=>({children:[],append(...items){this.children.push(...items)},
+ replaceChildren(){this.children=[]},addEventListener(name,fn){this[name]=fn}});
+const query=make();query.value='q701512';
+const list=make(),hint=make();
+const entries=ids.entriesFromWebIndex({rivers:[['Q701512','Oker',[],[],['482']]]});
+const context={riverIds:ids,config:{catalogueMinZoom:13},
+ state:{mode:'overview',catalogue:{},searchIndex:ids.buildSearchIndex(entries),searchQuery:'',searchMatches:[],tileActiveKeys:[],tileCache:new Map()},
+ elements:{riverSearch:query,riverList:list,overviewHint:hint},
+ document:{createElement:make},map:{getZoom:()=>1},ensureVisibleTiles:()=>{},
+ visibleFeatures:()=>[{id:'Q2',properties:{name:'Local',wikidata_id:'Q2',diagram_available:true}}],
+ featureName:f=>f.properties.name,overviewStyle:()=>{},
+ L:{geoJSON:()=>({addTo(){return {remove(){}}}})},selectRiver:(id)=>context.selected=id};
+vm.createContext(context);vm.runInContext(source.slice(start,end),context);
+context.renderOverview();
+assert.equal(list.children.length,1);assert.match(hint.textContent,/1 Treffer/);
+list.children[0].children[0].click();assert.equal(context.selected,'Q701512');
+query.value='';context.renderOverview();assert.equal(list.children.length,1);
+assert.match(hint.textContent,/Zoome/);list.children[0].children[0].click();assert.equal(context.selected,'Q2');
+context.state.searchIndex=ids.buildSearchIndex(Array.from({length:150},(_,i)=>({name:'Oker',wikidata_id:'Q'+i,lawa_ids:[]})));
+query.value='Oker';context.renderOverview();assert.equal(list.children.length,100);
+assert.match(hint.textContent,/150 Treffer/);
+query.value='absent';context.renderOverview();assert.equal(list.children.length,0);
+assert.match(hint.textContent,/0 Treffer/);
+''', str(web / 'river-ids.js'), str(web / 'app.js')], check=True)

@@ -1166,3 +1166,7 @@ h2 {
 
 .brand-icon { width:1.25em; height:1.25em; fill:currentColor; vertical-align:middle; }
 .map-tools .mastodon-share svg { fill:currentColor; stroke:none; }
+
+.river-search { display: grid; gap: .35rem; margin: 1rem 0; }
+.river-search input { box-sizing: border-box; width: 100%; min-width: 0; padding: .6rem; font: inherit; color: inherit; background: var(--surface); border: 1px solid currentColor; border-radius: .3rem; }
+.river-search small { opacity: .8; }

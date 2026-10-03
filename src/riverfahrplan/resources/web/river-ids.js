@@ -106,8 +106,26 @@
       ? { type: match[1], id: Number(match[2]), key: ref.value } : null;
   }
 
+  function searchText(value) {
+    return String(value || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "")
+      .toLocaleLowerCase("de").replace(/ß/g, "ss").trim();
+  }
+
+  function buildSearchIndex(entries) {
+    return entries.slice().sort((a, b) => a.name.localeCompare(b.name, "de"))
+      .map((entry) => ({ entry, text: searchText([
+        entry.name, entry.wikidata_id, ...(entry.lawa_ids || [])
+      ].filter(Boolean).join(" ")) }));
+  }
+
+  function searchIndex(index, query) {
+    const words = searchText(query).split(/\s+/).filter(Boolean);
+    return index.filter((record) => words.every((word) => record.text.includes(word)))
+      .map((record) => record.entry);
+  }
+
   const api = {
-    mapView, mapHash, objectReference,
+    mapView, mapHash, objectReference, buildSearchIndex, searchIndex,
     parseHash,
     resolveHash,
     entriesFromWebIndex,

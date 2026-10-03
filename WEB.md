@@ -313,3 +313,5 @@ Die Matrix- und Mastodon-Logos im Impressum und das Mastodon-Symbol sind lokale 
 ### OSM-Editorposition
 
 Bearbeitungslinks übergeben neben der OSM-Kennung auch die Position und Zoomstufe der verfügbaren Objektgeometrie als Query und `#map=…`. Dadurch kann eine zuvor im OSM-Editor gespeicherte Kartenposition die gewünschte Ansicht nicht ersetzen. Die Kartenposition stammt aus der Objektgeometrie, nicht aus dem gerade verschobenen Kartenausschnitt. Bei Hauptlauf-Kennungen dient die Hauptlaufgeometrie als Rückfall. Ohne verfügbare Geometrie bleibt der reine Objektlink erhalten. Der im OSM-Konto gewählte Editor wird weiterhin nicht überschrieben.
+
+Die Übersicht bietet eine lokale Suche über alle verfügbaren Diagramme im Buildgebiet nach Gewässername, Wikidata-QID und LAWA-Kennung. Groß-/Kleinschreibung und Akzente werden ignoriert; mehrere Suchwörter müssen gemeinsam passen. Die Suche verwendet den bereits geladenen kompakten Web-Index, unabhängig von Kartenausschnitt und Zoom, und zeigt höchstens 100 Treffer. Ohne Suchtext zeigt die Liste wieder den Kartenausschnitt. Dafür genügt eine Aktualisierung der Web-Assets, ohne PBF- oder Diagramm-Neubuild.
