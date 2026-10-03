@@ -32,7 +32,9 @@ from .side_networks import (
     directed_side_stream_connections,
     find_side_networks,
 )
-from .sources import describe_source, find_source_formation, find_source_waterbody
+from .sources import (
+    describe_source, find_mouth_waterbody, find_source_formation, find_source_waterbody,
+)
 from .transfers import find_transfers
 from .water_features import (
     water_kind, waterway_relation_for_ways, waterway_relation_index,
@@ -517,13 +519,17 @@ def _receiver_bank(dataset, mouth, target_upstream, way):
 def _find_mouth_receiver(dataset, result, path, relation_index=None):
     """Find the OSM object that receives the target river at its mouth.
 
-    Linear waterways are preferred when they continue downstream from the mouth
+    A containing standing-water area takes precedence. Otherwise linear
+    waterways are preferred when they continue downstream from the mouth
     node, because their OSM way direction also lets us determine the orographic
     bank. Tagged water areas/coastlines are used as non-directional receivers.
     Multipolygon water relations are considered when one of their member ways
     contains the mouth node.
     """
     mouth = path[0]
+    waterbody = find_mouth_waterbody(dataset, mouth)
+    if waterbody is not None:
+        return waterbody
     target_upstream = path[1] if len(path) > 1 else None
     candidates = []
 
