@@ -1,7 +1,7 @@
 import math
 import textwrap
 from bisect import bisect_left
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from html import escape
 from pathlib import Path
 
@@ -2262,6 +2262,17 @@ def render_svg(
     embedded=False,
     waterway_link_mode=DEFAULT_WATERWAY_LINK_MODE,
 ):
+    # Altwasser areas remain in River-JSON/GeoJSON for identity and highlighting.
+    # Hide them before planning so they add neither labels nor layout space.
+    # Independently classified side_stream branches are deliberately retained.
+    model = replace(
+        model,
+        passages=[passage for passage in model.passages if passage.kind != "oxbow"],
+        mouth_receiver=(None if model.mouth_receiver is not None
+                        and model.mouth_receiver.kind == "oxbow" else model.mouth_receiver),
+        source_waterbody=(None if model.source_waterbody is not None
+                          and model.source_waterbody.kind == "oxbow" else model.source_waterbody),
+    )
     output = Path(output)
     try:
         layout = SVG_LAYOUT_PRESETS[layout_preset]
