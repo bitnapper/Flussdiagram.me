@@ -51,6 +51,30 @@ indexiert ausschließlich diese Identitäten und leitet keine Verbindung aus
 Labels oder räumlicher Nähe ab. Die Collection-`bbox` beschreibt weiterhin nur
 den Hauptlauf und bleibt damit die Grundlage für `fitBounds()` und Manifest.
 
+## Mündung in stehende Gewässer
+
+Liegt der Mündungsknoten innerhalb oder auf dem Rand einer vollständig
+vorliegenden stehenden Wasserfläche, wird diese als `mouth_receiver` gewählt.
+Das gilt auch, wenn die OSM-Mittellinie eines anderen Flusses innerhalb des
+Sees weiterführt. Die Prüfung findet in der Hydrologie statt und gilt deshalb
+für alle SVG-Layouts sowie für Overpass-, Rohdaten- und PBF-Eingaben.
+Overpass lädt umschließende Wasserflächen über die Feature-Abfrage; der regionale
+Adapter übernimmt sie über den Wasserflächenindex.
+
+Geschlossene Ways und aus mehreren Ways zusammengesetzte Multipolygone werden
+berücksichtigt. Innenringe sind ausgeschlossen; fehlende Member, fehlende
+Koordinaten oder offene Ringe begründen keinen Vorrang vor einem Fließgewässer.
+`water=river`, `waterway=riverbank` und Feuchtgebiete sind keine stehenden
+Mündungsgewässer. Ein See, den nur der Oberlauf durchquert, ändert das
+Mündungsgewässer nicht. Hauptpfad, Kilometrierung und Ereignisreihenfolge bleiben
+von dieser Auswahl unberührt.
+
+Bei zeitweise gefüllten Seen oder Stauseen gilt die in OSM gemappte Wasserfläche,
+auch mit `intermittent=yes`. Ein aktueller Wasserstand wird nicht abgeleitet.
+Bei mehreren passenden Flächen wird deterministisch eine Multipolygon-Relation
+vor einem eigenständigen Way gewählt, anschließend ein benanntes Objekt und
+schließlich die kleinere OSM-ID innerhalb desselben Objekttyps.
+
 ## Veröffentlichung
 
 Generierte Dateien gehören nicht in den Quellbaum. Der regionale Batch-Build

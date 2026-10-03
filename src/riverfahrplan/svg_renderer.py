@@ -1433,6 +1433,17 @@ def _render_mouth_receiver(
     if receiver is None:
         return []
 
+    # A terminal lake passage already draws this exact receiving water area.
+    # Keep the model's receiver metadata, but avoid a second shape and label.
+    if receiver.kind in AREA_RECEIVERS and any(
+        passage.object_type == receiver.object_type
+        and passage.osm_id == receiver.osm_id
+        and passage.downstream_node_id == model.mouth_node_id
+        and passage.downstream_km == 0
+        for passage in model.passages
+    ):
+        return []
+
     co_inflow = _mouth_confluence_branch(model)
     sign = -1 if _receiver_flow_direction(receiver) == "left" else 1
     object_id = f"mouth-receiver-{receiver.object_type}-{receiver.osm_id}"

@@ -96,6 +96,73 @@ def _relation_contains_node(dataset, relation, node_id):
     )
 
 
+def find_mouth_waterbody(dataset, mouth_node_id):
+    """Prefer a mapped standing-water area containing the mouth node.
+
+    Require complete closed geometry, including all multipolygon holes. A
+    downstream centreline inside a lake does not make it the receiving river.
+    Only the mouth is tested; upstream lake passages do not affect this choice.
+    """
+    node = dataset.nodes[mouth_node_id]
+    point = (node.lon, node.lat)
+    candidates = []
+    relation_way_ids = set()
+
+    def is_standing_water(tags):
+        return (
+            (tags.get("natural") == "water" or bool(tags.get("water")))
+            and tags.get("water") != "river"
+            and tags.get("waterway") != "riverbank"
+            and tags.get("waterway") not in {"river", "stream", "canal", "ditch", "drain"}
+        )
+
+    for relation in dataset.relations.values():
+        if relation.tags.get("type") != "multipolygon" or not is_standing_water(relation.tags):
+            continue
+        members = [m for m in relation.members if m.get("type") == "way"
+                   and (m.get("role") or "outer") in {"outer", "inner"}]
+        ids = [int(m["ref"]) for m in members if m.get("ref") is not None]
+        # Tagged outer Ways must not bypass a relation's holes or missing data.
+        relation_way_ids.update(ids)
+        if not ids or len(ids) != len(members) or any(
+            way_id not in dataset.ways or len(dataset.ways[way_id].node_ids) < 2
+            or any(n not in dataset.nodes for n in dataset.ways[way_id].node_ids)
+            for way_id in ids
+        ):
+            continue
+        complete = True
+        for role in ("outer", "inner"):
+            role_ids = [int(m["ref"]) for m in members if (m.get("role") or "outer") == role]
+            rings = _closed_rings(dataset, role_ids)
+            if (sum(len(ring) - 1 for ring in rings)
+                    != sum(len(dataset.ways[i].node_ids) - 1 for i in role_ids)):
+                complete = False
+        if complete and _relation_contains_node(dataset, relation, mouth_node_id):
+            candidates.append(MouthReceiver(
+                object_type="relation", osm_id=relation.osm_id,
+                name=relation.tags.get("name"), kind=water_kind(relation.tags),
+                wikidata_id=relation.tags.get("wikidata"),
+            ))
+
+    for way in dataset.ways.values():
+        if way.osm_id in relation_way_ids or not is_standing_water(way.tags):
+            continue
+        if (len(way.node_ids) < 4 or way.node_ids[0] != way.node_ids[-1]
+                or any(n not in dataset.nodes for n in way.node_ids)):
+            continue
+        ring = [(dataset.nodes[n].lon, dataset.nodes[n].lat) for n in way.node_ids]
+        if _point_in_ring(point, ring):
+            candidates.append(MouthReceiver(
+                object_type="way", osm_id=way.osm_id,
+                name=way.tags.get("name"), kind=water_kind(way.tags),
+                wikidata_id=way.tags.get("wikidata"),
+            ))
+
+    return min(candidates, key=lambda c: (
+        c.object_type != "relation", not bool(c.name), c.osm_id,
+    ), default=None)
+
+
 def find_source_formation(dataset, path, river_name, wikidata_id, branches):
     """Recognize equally ranked named headwaters at the main stem's start.
 
