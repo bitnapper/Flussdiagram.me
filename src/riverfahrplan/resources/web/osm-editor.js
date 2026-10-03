@@ -17,12 +17,24 @@
     return { objectType, objectId };
   }
 
-  function webEditUrl(record) {
+  function webEditUrl(record, position = null) {
     const object = validObject(record);
     if (!object) return null;
     const params = new URLSearchParams({
       [object.objectType]: String(object.objectId)
     });
+    // Supply a view explicitly so the website/editor cannot restore an old map.
+    const lat = position?.lat;
+    const lon = position?.lon;
+    if (Number.isFinite(lat) && Number.isFinite(lon) &&
+        lat >= -90 && lat <= 90 && lon >= -180 && lon <= 180) {
+      const zoom = Number.isFinite(position.zoom)
+        ? Math.min(19, Math.max(13, Math.round(position.zoom))) : 18;
+      params.set("lat", lat.toFixed(6));
+      params.set("lon", lon.toFixed(6));
+      params.set("zoom", String(zoom));
+      return `https://www.openstreetmap.org/edit?${params}#map=${zoom}/${lat.toFixed(6)}/${lon.toFixed(6)}`;
+    }
     return `https://www.openstreetmap.org/edit?${params}`;
   }
 

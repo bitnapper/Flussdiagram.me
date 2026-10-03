@@ -131,14 +131,33 @@
     }
     return identity;
   }
+  function editPosition(record) {
+    const object = osmEditor.validObject(record);
+    if (!object) return null;
+    const features = state.diagramFeatureIndex.get(`${object.objectType}/${object.objectId}`);
+    let bounds = features?.length && L.geoJSON({ type: "FeatureCollection", features }).getBounds();
+    const entry = state.manifestByQid.get(state.selectedRiverId);
+    const ids = object.objectType === "relation" ? entry?.osm_relation_ids
+      : object.objectType === "way" ? entry?.osm_way_ids : [];
+    if (!bounds?.isValid() && ids?.some((id) => Number(id) === object.objectId)) {
+      bounds = state.selectedLayer?.getBounds();
+    }
+    if (bounds?.isValid()) {
+      const centre = bounds.getCenter();
+      return { lat: centre.lat, lon: centre.lng, zoom: map.getBoundsZoom(bounds) };
+    }
+    return null;
+  }
   function updateOsmMapLink() {
     const identity = selectedIdentity();
-    const entry = state.mode === "river" && state.manifestByQid.get(state.selectedRiverId);
+    const entry = state.mode === "river" && state.selectedRiver &&
+      state.manifestByQid.get(state.selectedRiverId);
     const riverIdentity = entry?.osm_relation_ids?.[0]
       ? { type: "relation", id: entry.osm_relation_ids[0] }
       : entry?.osm_way_ids?.[0] ? { type: "way", id: entry.osm_way_ids[0] } : null;
     const editable = identity || riverIdentity;
-    const editUrl = editable && osmEditor.webEditUrl({ object_type: editable.type, osm_id: editable.id });
+    const editUrl = editable && osmEditor.webEditUrl({ object_type: editable.type, osm_id: editable.id },
+      editPosition({ object_type: editable.type, osm_id: editable.id }));
     mastodonShare.hidden = !(identity || (state.mode === "river" && state.selectedRiver));
     if (!mastodonShare.hidden) {
       const record = state.selectedObject || state.selectedRiver;
@@ -810,7 +829,7 @@
   }
 
   function osmEditLink(record) {
-    const url = osmEditor.webEditUrl(record);
+    const url = osmEditor.webEditUrl(record, editPosition(record));
     if (!url) {
       return null;
     }
@@ -865,7 +884,7 @@
       const objectLabel = osmObjectLabel(record);
       controls.append(
         expertEditLink(
-          osmEditor.webEditUrl(record),
+          osmEditor.webEditUrl(record, editPosition(record)),
           `${objectLabel} über OpenStreetMap bearbeiten`,
           "✎",
           "expert-edit-link-osm"
@@ -2216,6 +2235,7 @@
         });
       }
 
+      updateOsmMapLink();
       elements.diagram.replaceChildren(sanitiseSvg(svgText));
       elements.riverLoading.hidden = true;
       renderRiverMetadata(entry, river);
