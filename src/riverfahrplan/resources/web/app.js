@@ -30,6 +30,7 @@
     exampleRiverLinks: document.getElementById("example-river-links"),
     overviewLoading: document.getElementById("overview-loading"),
     riverList: document.getElementById("river-list"),
+    riverSearch: document.getElementById("river-search"),
     riverView: document.getElementById("river-view"),
     riverLoading: document.getElementById("river-loading"),
     errorView: document.getElementById("error-view"),
@@ -61,6 +62,9 @@
     tileGeneration: 0,
     tileError: null,
     manifest: null,
+    searchIndex: [],
+    searchQuery: "",
+    searchMatches: [],
     manifestByQid: new Map(),
     riverGeometryByQid: new Map(),
     overviewLayer: null,
@@ -696,10 +700,23 @@
     const features = visibleFeatures().sort((left, right) =>
       featureName(left).localeCompare(featureName(right), "de")
     );
-    const listed = [...new Map(features.map((feature) => [feature.id, feature])).values()];
+    const query = elements.riverSearch.value.trim();
+    if (query !== state.searchQuery) {
+      state.searchQuery = query;
+      state.searchMatches = query ? riverIds.searchIndex(state.searchIndex, query) : [];
+    }
+    const matching = query ? state.searchMatches : null;
+    const listed = matching ? matching.slice(0, 100).map((entry) => ({
+      id: entry.river_id || entry.wikidata_id,
+      properties: { ...entry, diagram_available: true }
+    })) : [...new Map(features.map((feature) => [feature.id, feature])).values()];
     elements.riverList.replaceChildren();
 
-    if (map.getZoom() < config.catalogueMinZoom) {
+    if (matching) {
+      elements.overviewHint.textContent = matching.length > 100
+        ? `${matching.length} Treffer im Buildgebiet; die ersten 100 werden angezeigt. Bitte Suche eingrenzen.`
+        : `${matching.length} Treffer im Buildgebiet.`;
+    } else if (map.getZoom() < config.catalogueMinZoom) {
       elements.overviewHint.textContent =
         `Zoome mindestens auf Stufe ${config.catalogueMinZoom}, um Gewässer auszuwählen.`;
     } else if (state.tileActiveKeys.some((key) => !state.tileCache.has(key)) && !state.tileError) {
@@ -714,7 +731,7 @@
       elements.overviewHint.textContent =
         `${state.referenceError} ${elements.overviewHint.textContent}`;
     }
-    if (state.tileError) elements.overviewHint.textContent = state.tileError;
+    if (state.tileError && !matching) elements.overviewHint.textContent = state.tileError;
 
     for (const feature of listed) {
       const item = document.createElement("li");
@@ -2304,6 +2321,8 @@
       }
       const rivers = riverIds.entriesFromWebIndex(index);
       state.manifest = { rivers };
+      state.searchIndex = riverIds.buildSearchIndex(rivers);
+      elements.riverSearch.disabled = false;
       state.catalogue = index;
       state.tileIndex = new Map(index.tiles.map(([x, y, filename]) => [`${x}_${y}`, filename]));
       state.manifestByQid = new Map(
@@ -2326,6 +2345,13 @@
       showError(error);
     }
   }
+
+  let searchTimer;
+  elements.riverSearch.addEventListener("input", () => {
+    clearTimeout(searchTimer);
+    searchTimer = setTimeout(renderOverview, 150);
+  });
+  elements.riverSearch.addEventListener("search", renderOverview);
 
   map.on("moveend zoomend", () => {
     updateOsmMapLink();
