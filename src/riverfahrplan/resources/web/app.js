@@ -115,6 +115,7 @@
   const editButton = document.getElementById("map-edit");
   const locateButton = document.getElementById("map-locate");
   const shareButton = document.getElementById("map-share");
+  const mastodonShare = document.getElementById("map-share-mastodon");
   const toolStatus = document.getElementById("map-tool-status");
   const shareInput = document.getElementById("map-share-url");
   function toolMessage(message) {
@@ -138,6 +139,12 @@
       : entry?.osm_way_ids?.[0] ? { type: "way", id: entry.osm_way_ids[0] } : null;
     const editable = identity || riverIdentity;
     const editUrl = editable && osmEditor.webEditUrl({ object_type: editable.type, osm_id: editable.id });
+    mastodonShare.hidden = !(identity || (state.mode === "river" && state.selectedRiver));
+    if (!mastodonShare.hidden) {
+      const record = state.selectedObject || state.selectedRiver;
+      const label = record.label || record.name || "Flussdiagram.me";
+      mastodonShare.href = `https://share.joinmastodon.org/#text=${encodeURIComponent(`${label}\n${sharedViewUrl()}`)}`;
+    }
     editButton.hidden = !editUrl;
     if (editUrl) editButton.href = editUrl;
     const centre = map.getCenter();
@@ -2182,6 +2189,7 @@
       }
 
       state.selectedRiver = river;
+      updateOsmMapLink();
       state.selectedGeometry = geometry;
       indexDiagramFeatures(geometry);
       if (state.overviewLayer) {
@@ -2318,7 +2326,7 @@
       toolMessage(error.code === 1 ? "Standortfreigabe verweigert." : "Standort konnte nicht ermittelt werden.");
     }, { enableHighAccuracy: true, timeout: 15000, maximumAge: 60000 });
   });
-  shareButton.addEventListener("click", async () => {
+  function sharedViewUrl() {
     const url = new URL(window.location.href);
     const identity = selectedIdentity();
     const centre = map.getCenter();
@@ -2327,6 +2335,11 @@
       : entry ? (entry.wikidata_id ? `wikidata=${entry.wikidata_id}`
         : `osm=${state.selectedRiverId?.startsWith("R") ? "relation" : "way"}/${state.selectedRiverId?.slice(1)}`)
       : riverIds.mapHash(map.getZoom(), centre.lat, centre.lng);
+    return url.href;
+  }
+  mastodonShare.addEventListener("click", updateOsmMapLink);
+  shareButton.addEventListener("click", async () => {
+    const url = new URL(sharedViewUrl());
     shareInput.hidden = true;
     try {
       if (navigator.share) { await navigator.share({ url: url.href }); toolMessage("Link geteilt."); }

@@ -1163,3 +1163,6 @@ h2 {
 .map-tool-status, .map-share-url { position:absolute; right:4rem; top:.75rem; z-index:1000; max-width:calc(100% - 8rem); padding:.6rem; background:#fff; color:#153e52; border:1px solid #64748b; border-radius:.35rem; }
 .map-share-url { top:4rem; width:24rem; }
 @media (prefers-color-scheme:dark) { .map-tools a, .map-tools button, .map-tool-status, .map-share-url { background:#172b36; color:#e6f4fc; border-color:#91b2c5; } }
+
+.brand-icon { width:1.25em; height:1.25em; fill:currentColor; vertical-align:middle; }
+.map-tools .mastodon-share svg { fill:currentColor; stroke:none; }
