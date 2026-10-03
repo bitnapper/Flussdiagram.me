@@ -303,3 +303,9 @@ Die Symbolleiste bietet OSM, Standort, Bearbeiten und Teilen. Bearbeiten erschei
 Teilen verwendet für Gewässer die vorhandenen Wikidata-/OSM-Kennungen, für ausgewählte Einzelobjekte `#osm=node/123` (entsprechend way/relation), ansonsten `#map=18/50.852030/13.513380`. Kartenlinks erhalten auch gebrochene Zoomstufen. Bei fehlender Systemfreigabe wird der Link kopiert oder als auswählbares Textfeld angeboten.
 
 `riverfahrplan-web-assets dist-harz` aktualisiert diese Funktionen ohne PBF-Neubuild. Dabei entsteht `object-index/` aus vorhandenen `river.json`-Dateien. Die erste Erstellung liest diese Dateien; weitere Läufe verwenden anhand von Pfad, Änderungszeit und Größe einen Cache neben dem Ausgabeverzeichnis (`.<Ausgabename>-object-index-cache.json`, nicht veröffentlichen). Nur der benötigte der 256 Indexteile wird beim Öffnen eines Einzelobjektlinks geladen. Mehrfach verwendete Objekte öffnen einen verfügbaren Gewässerkontext in stabiler Reihenfolge. Den gesamten Ordner mit veröffentlichen.
+
+### Mastodon teilen und Kontaktlogos
+
+Bei ausgewähltem Gewässer oder Einzelobjekt erscheint „Auf Mastodon teilen“ in der Kartenleiste. Der Link öffnet die offizielle Seite `https://share.joinmastodon.org/#text=…` mit dem Namen und demselben Link wie die allgemeine Teilen-Funktion. Dort wählt man den eigenen Mastodon-Server und bearbeitet bzw. veröffentlicht den Beitragsentwurf. Es erfolgt kein automatisches Posting und die Teilen-Seite wird erst beim Klick geöffnet.
+
+Die Matrix- und Mastodon-Logos im Impressum und das Mastodon-Symbol sind lokale Inline-SVGs aus Simple Icons; Herkunft und CC0-Verweis stehen in `icons/README.md`. Kontaktadressen und Linkziele werden durch die Logos nicht verändert. Aktualisierung mit `riverfahrplan-web-assets dist-harz`, ohne Neuberechnung der Gewässer.
