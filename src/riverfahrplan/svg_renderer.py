@@ -1687,6 +1687,7 @@ def _build_render_plan(
         80 if model.source_branches else 55 if model.source_donor else 25 if model.source_waterbody else 0
     )
     x = layout.main_x
+    co_inflow = _mouth_confluence_branch(model)
     visible_branches = tuple(
         branch
         for branch in model.branches
@@ -1695,6 +1696,8 @@ def _build_render_plan(
             show_unnamed_tributaries,
             show_fish_passes,
         )
+        and not _is_mouth_receiver_branch(model, branch)
+        and branch is not co_inflow
     )
     visible_events = tuple(
         event
@@ -2310,12 +2313,7 @@ def render_svg(
         )
     )
 
-    co_inflow = _mouth_confluence_branch(model)
     for branch in visible_branches:
-        if (layout.diagonal and _is_mouth_receiver_branch(model, branch)) or (
-            co_inflow and (branch is co_inflow or _is_mouth_receiver_branch(model, branch))
-        ):
-            continue
         sign = branch_signs[branch.way_id]
         if layout.diagonal:
             branch_output, branch_cards = _render_metro_branch(
