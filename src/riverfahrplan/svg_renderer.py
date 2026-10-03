@@ -590,6 +590,17 @@ def _metro_ports(branch, inner_x, outer_x, y):
         outer_y = max(start, min(end, yy + (delta if role == "outlet" else -delta)))
         pieces.append(f"M {inner_x:.2f} {yy:.2f} L {outer_x:.2f} {outer_y:.2f}")
         geometry.append((port, yy, outer_y))
+    # A simple two-port arm has actual joins, rather than three subpaths
+    # whose independently capped ends overlap at the diagonal transitions.
+    if len(geometry) == 2 and not branch.side_paths and not branch.side_tributaries:
+        first, last = sorted(geometry, key=lambda item: item[2])
+        if abs(first[2] - start) < 1e-9 and abs(last[2] - end) < 1e-9:
+            pieces = [
+                f"M {inner_x:.2f} {first[1]:.2f} "
+                f"L {outer_x:.2f} {first[2]:.2f} "
+                f"L {outer_x:.2f} {last[2]:.2f} "
+                f"L {inner_x:.2f} {last[1]:.2f}"
+            ]
     return " ".join(pieces), start, end, geometry
 
 
