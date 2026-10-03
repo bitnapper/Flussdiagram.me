@@ -10,7 +10,6 @@ from .feature_specs import (
 from .graph import (
     GEOD,
     choose_mouth,
-    distances_from_mouth,
     is_flowing_waterway,
     main_component,
     main_path,
@@ -610,7 +609,12 @@ def build_river_model(dataset, result, wikidata_id, stage_timings=None,
     main = main_component(result)
     mouth = choose_mouth(main, result.directed_votes)
     path = main_path(main, mouth)
-    distances = distances_from_mouth(result.graph, mouth)
+    # Positions on the stem must follow the selected main path. Shorter side
+    # routes must not change event order, passage boundaries or river length.
+    distances = {mouth: 0.0}
+    for downstream, upstream in zip(path, path[1:]):
+        distances[upstream] = (distances[downstream]
+                               + main[downstream][upstream]["length_m"])
     main_nodes = set(path)
     main_index = {node: index for index, node in enumerate(path)}
 
@@ -882,3 +886,4 @@ def build_river_model(dataset, result, wikidata_id, stage_timings=None,
     )
     mark("source_and_finalize_seconds")
     return model
+
