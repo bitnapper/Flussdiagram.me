@@ -738,6 +738,23 @@ def build_river_model(dataset, result, wikidata_id, stage_timings=None,
         ):
             qa_flags.append("junction_in_way_interior")
         side = branch_side(dataset, path, junction, way.node_ids, main_nodes)
+        # A single interior contact can be a through-running waterway, not
+        # an outlet inferred from the number of mapped nodes on either side.
+        if len(set(main_hits)) == 1 and junction not in {path[0], path[-1]}:
+            contact_index = way.node_ids.index(junction)
+            if 0 < contact_index < len(way.node_ids) - 1:
+                incoming_side = branch_side(
+                    dataset, path, junction,
+                    list(reversed(way.node_ids[:contact_index + 1])), main_nodes,
+                )
+                outgoing_side = branch_side(
+                    dataset, path, junction, way.node_ids[contact_index:], main_nodes,
+                )
+                if incoming_side and outgoing_side and incoming_side != outgoing_side:
+                    kind = "waterway_contact"
+                    side = incoming_side
+                    qa_flags = [flag for flag in qa_flags
+                                if flag != "junction_in_way_interior"]
         rejoin_km = distances[rejoin] / 1000 if rejoin in distances else None
         connections = []
         if kind == "side_stream":

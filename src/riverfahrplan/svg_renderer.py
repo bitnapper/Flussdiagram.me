@@ -49,6 +49,7 @@ DEFAULT_STYLESHEET = Path(__file__).with_name("styles") / "default.css"
 BRANCH_TITLES = {
     "tributary": "Zufluss",
     "distributary": "Abfluss",
+    "waterway_contact": "Durchlaufendes Gewässer",
     "side_stream": "Seitennetz",
 }
 
@@ -632,6 +633,11 @@ def _render_metro_branch(branch, model, plan, debug, link_mode,
     else:
         branch_x = spec.outer_x
         path = f"M {x:.2f} {yy:.2f} L {branch_x:.2f} {spec.outer_y:.2f}"
+        if branch.kind == "waterway_contact":
+            opposite_x = 2 * x - branch_x
+            opposite_y = 2 * yy - spec.outer_y
+            path = (f"M {branch_x:.2f} {spec.outer_y:.2f} "
+                    f"L {opposite_x:.2f} {opposite_y:.2f}")
     if branch.underground:
         out.append(f'<path id="underground-branch-way-{branch.way_id}" '
                    f'class="underground-outline underground-branch" d="{path}"/>')
@@ -664,6 +670,10 @@ def _render_metro_branch(branch, model, plan, debug, link_mode,
             branch_x, spec.outer_y, x, yy)
         out.append(_diagonal_flow_indicator(
             *points, 5, f"flow-branch-way-{branch.way_id}", "flow-indicator-branch"))
+        if branch.kind == "waterway_contact":
+            out.append(_diagonal_flow_indicator(
+                x, yy, opposite_x, opposite_y, 5,
+                f"flow-through-way-{branch.way_id}", "flow-indicator-branch"))
     if branch.waterway_type == "fish_pass":
         out.append(_fish_pass_symbol(
             f"fish-pass-symbol-way-{branch.way_id}", branch_x,
@@ -1289,7 +1299,7 @@ def _branch_flow_direction(kind, rendered_sign):
     geographic side could not be determined and which therefore use the
     renderer's fallback side.
     """
-    if kind == "tributary":
+    if kind in {"tributary", "waterway_contact"}:
         return "right" if rendered_sign < 0 else "left"
     if kind == "distributary":
         return "left" if rendered_sign < 0 else "right"
@@ -2481,21 +2491,22 @@ def render_svg(
                 ),
             )
         else:
+            end_x = 2 * x - branch_x if branch.kind == "waterway_contact" else x
             if branch.underground:
                 out.append(
                     f'<path id="underground-branch-way-{branch.way_id}" class="underground-outline underground-branch" '
-                    f'd="M {branch_x} {junction_y:.2f} L {x} {junction_y:.2f}"/>'
+                    f'd="M {branch_x} {junction_y:.2f} L {end_x} {junction_y:.2f}"/>'
                 )
             out.append(
                 f'<path id="branch-path-way-{branch.way_id}" '
                 f'class="branch branch-{branch.kind}'
                 f'{" branch-fish-pass" if is_fish_pass else ""}" '
-                f'd="M {branch_x} {junction_y:.2f} L {x} {junction_y:.2f}"/>'
+                f'd="M {branch_x} {junction_y:.2f} L {end_x} {junction_y:.2f}"/>'
             )
             direction = _branch_flow_direction(branch.kind, sign)
             indicator = _horizontal_flow_indicator(
                 branch_x,
-                x,
+                end_x,
                 junction_y,
                 direction,
                 5,
@@ -2538,7 +2549,7 @@ def render_svg(
                 width,
                 _interaction_hitbox(
                     f"branch-hitbox-way-{branch.way_id}",
-                    f"M {x:.2f} {junction_y:.2f} "
+                    f"M {end_x:.2f} {junction_y:.2f} "
                     f"L {branch_x:.2f} {junction_y:.2f} "
                     f"L {label_x:.2f} {rendered_label_y - 5:.2f}",
                     "branch-hitbox",
@@ -2612,6 +2623,7 @@ def render_svg(
         branch_names = {
             "tributary": "Zufluss",
             "distributary": "Abfluss",
+            "waterway_contact": "Durchlaufendes Gewässer",
             "side_stream": "Seitenarm",
             "fish_pass": "Fischpass",
         }
@@ -2642,7 +2654,7 @@ def render_svg(
                     f'<line class="branch branch-{kind}" x1="{legend_x}" y1="{yy}" '
                     f'x2="{legend_x + 55}" y2="{yy}"/>'
                 )
-                direction = "right" if kind == "tributary" else "left"
+                direction = "right" if kind in {"tributary", "waterway_contact"} else "left"
                 legend_branch_flow = _horizontal_flow_indicator(
                     legend_x,
                     legend_x + 55,
