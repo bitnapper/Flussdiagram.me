@@ -2050,7 +2050,8 @@
     const metadata = document.createElement("dl");
     metadata.className = "metadata-list";
     const osmRecords = osmRecordsForObject(river, record);
-    const names = osmNamesList(osmRecords);
+    const names = [...new Set(osmNameTags(osmRecords).map((entry) => entry.value))]
+      .join("; ");
     if (names) {
       addMetadataRow(metadata, "Namen in OSM", names);
     }
