@@ -1969,6 +1969,10 @@ def _build_render_plan(
                                  (22 + (len(branch.side_paths) - 1) * 8 if branch.side_paths else 0))
             event_label_offsets[_event_identity(event)] = offset
             text = f"{event.label} — {event.km:.1f} km" if event.label else f"{event.km:.1f} km"
+            if _weir_km_is_shared(event, visible_branches):
+                text = event.label or ""
+                if not text:
+                    continue
             label_positions[key] = y(event.km) + 5
             flat.append((key, x + sign * offset, sign, [text]))
         for placement in passage_placements:
@@ -2082,6 +2086,15 @@ def _render_main_stem_layer(model, plan):
     return out
 
 
+def _weir_km_is_shared(event, visible_branches):
+    """Use the through-waterway label for a weir at the same OSM node."""
+    return event.kind == "weir" and any(
+        branch.kind == "waterway_contact"
+        and branch.junction_node_id == event.node_id
+        for branch in visible_branches
+    )
+
+
 def _render_event_layer(model, plan, debug):
     x = plan.x
     y = plan.y
@@ -2114,7 +2127,8 @@ def _render_event_layer(model, plan, debug):
         )
         out.append(_event_symbol(event, x, yy))
 
-        if not is_mouth:
+        shared_km = _weir_km_is_shared(event, plan.visible_branches)
+        if not is_mouth and (not shared_km or event.label):
             leader = _label_leader(
                 f"event-label-leader-{event_slug}",
                 x + sign * 10,
@@ -2135,7 +2149,10 @@ def _render_event_layer(model, plan, debug):
         )
 
         kilometre = f"{event.km:.1f} km"
-        if event.label:
+        if shared_km:
+            label_markup = escape(event.label or "")
+            wrapped = False
+        elif event.label:
             first, second = _inside_label_parts(
                 event.label, kilometre, anchor
             )
@@ -2150,11 +2167,12 @@ def _render_event_layer(model, plan, debug):
             card_id, card = _event_debug_card(event, plan.width, model=model)
             text_parts.append(_debug_trigger(card_id))
             debug_cards.append(card)
-        out.append(
-            f'<text id="event-label-{event_slug}" class="event-label event-label-{event.kind}'
-            f'{" label-wrapped" if wrapped else ""}" '
-            f'x="{text_x}" y="{text_y:.2f}" text-anchor="{anchor}">{"".join(text_parts)}</text>'
-        )
+        if label_markup or debug:
+            out.append(
+                f'<text id="event-label-{event_slug}" class="event-label event-label-{event.kind}'
+                f'{" label-wrapped" if wrapped else ""}" '
+                f'x="{text_x}" y="{text_y:.2f}" text-anchor="{anchor}">{"".join(text_parts)}</text>'
+            )
         out.append("</g>")
 
     out.append("</g>")
