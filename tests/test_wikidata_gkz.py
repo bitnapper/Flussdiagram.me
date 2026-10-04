@@ -142,7 +142,8 @@ class Session:
     def json(self):return self.body
 
 
-def test_api_batches_and_fails_on_incomplete_or_error_response():
+def test_api_batches_and_fails_on_incomplete_or_error_response(monkeypatch):
+    monkeypatch.setattr(g.time, "sleep", lambda seconds: None)
     entities={f'Q{i}':{'id':f'Q{i}','claims':{}} for i in range(1,102)}
     s=Session({'entities':entities})
     assert len(g.fetch_entities(entities,s))==101
@@ -219,3 +220,70 @@ def test_invalid_or_future_source_date_blocks_export(date_value):
     rows,qs=g.review_candidates([c],entity(),{})
     assert rows[0]['status']=='review'
     assert not qs
+
+
+class SequenceSession:
+    def __init__(self, responses):self.responses=iter(responses);self.calls=[]
+    def get(self,url,**kwargs):
+        self.calls.append((url,kwargs))
+        return next(self.responses)
+
+
+class Response:
+    def __init__(self, body, status=200, headers=None):
+        self.body=body;self.status_code=status;self.headers=headers or {}
+    def json(self):return self.body
+    def raise_for_status(self):
+        if self.status_code >= 400:
+            raise g.requests.HTTPError(str(self.status_code))
+
+
+def test_interactive_read_omits_maxlag_and_batch_can_opt_in():
+    s=Session({'entities':entity('Q1')})
+    g.fetch_entities(['Q1'],s)
+    assert 'maxlag' not in s.calls[0][1]['params']
+    g.fetch_entities(['Q1'],s,maxlag=5)
+    assert s.calls[1][1]['params']['maxlag']==5
+    with pytest.raises(ValueError):g.fetch_entities(['Q1'],s,maxlag=-1)
+
+
+def test_user_reported_queryservice_lag_is_retried_without_partial_results(monkeypatch,capsys):
+    sleeps=[];monkeypatch.setattr(g.time,'sleep',sleeps.append)
+    reported={'error':{'code':'maxlag','host':'wdqs1016','lag':9.05,'queryserviceLag':543}}
+    s=SequenceSession([Response(reported,headers={'Retry-After':'7'}),Response({'entities':entity('Q1')})])
+    assert g.fetch_entities(['Q1'],s)==entity('Q1')
+    assert sleeps==[7]
+    assert len(s.calls)==2
+    assert 'neuer Versuch' in capsys.readouterr().err
+
+
+@pytest.mark.parametrize('status',[429,503])
+def test_throttled_ownership_query_observes_retry_after(monkeypatch,status):
+    sleeps=[];monkeypatch.setattr(g.time,'sleep',sleeps.append)
+    s=SequenceSession([Response({},status,{'Retry-After':'8'}),Response({'results':{'bindings':[]}})])
+    assert g.fetch_code_owners(['482'],s)=={}
+    assert sleeps==[8]
+
+
+def test_permanent_lag_stops_after_three_attempts(monkeypatch):
+    sleeps=[];monkeypatch.setattr(g.time,'sleep',sleeps.append)
+    s=SequenceSession([Response({'error':{'code':'maxlag'}}) for _ in range(3)])
+    with pytest.raises(ValueError,match='drei Versuchen'):g.fetch_entities(['Q1'],s)
+    assert len(s.calls)==3
+    assert sleeps==[5,10]
+
+
+def test_long_retry_after_does_not_retry_early(monkeypatch):
+    sleeps=[];monkeypatch.setattr(g.time,'sleep',sleeps.append)
+    s=SequenceSession([Response({},429,{'Retry-After':'120'})])
+    with pytest.raises(ValueError,match='längere Pause'):g.fetch_code_owners(['482'],s)
+    assert len(s.calls)==1
+    assert sleeps==[]
+
+
+def test_proxy_timeout_is_not_repeated(monkeypatch):
+    sleeps=[];monkeypatch.setattr(g.time,'sleep',sleeps.append)
+    s=SequenceSession([Response({},503)])
+    with pytest.raises(g.requests.HTTPError):g.fetch_code_owners(['482'],s)
+    assert len(s.calls)==1
+    assert sleeps==[]

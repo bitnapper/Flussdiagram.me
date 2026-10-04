@@ -63,3 +63,9 @@ Der Export liest die aktuellen Aussagen der Kandidaten über die Wikibase-API in
 Gewässer ohne Wikidata-ID werden nicht automatisch neu angelegt. Für die bestehende umfassendere Kandidatenliste fehlender Nebenflüsse bleibt `riverfahrplan-wikidata-import` zuständig; die GKZ-Prüftabelle kann über die OSM-Identitäten damit abgeglichen werden. Seitenläufe, Transfers und Unternebenflüsse werden nicht als zusätzliche Kandidaten eingesammelt.
 
 Der Export benötigt Netzwerkzugriff auf die Wikibase-API und den Wikidata Query Service, ruft aber nicht erneut den NLWKN-Dienst ab. Amtliche Belege stammen aus dem gespeicherten Import. Fehlende oder unvollständige API-Antworten werden nie als „Kennzahl fehlt“ interpretiert.
+
+## Vorübergehende Wikidata-Auslastung
+
+Der interaktive Export setzt beim Lesen der Items keine `maxlag`-Sperre. Eine Verzögerung des Query Service blockiert deshalb nicht allein die Wikibase-Leseabfrage. Für unbeaufsichtigte Läufe ist nach der [MediaWiki-Empfehlung](https://www.mediawiki.org/wiki/Manual:Maxlag_parameter) `--maxlag 5` vorgesehen. Das verändert weder den separaten Kennzahl-Abgleich im Query Service noch die Regeln für bestätigte Ergänzungen.
+
+Explizite vorübergehende Ablehnungen (`maxlag`, `ratelimited`, HTTP 429 und HTTP 503 mit `Retry-After`) werden höchstens zweimal wiederholt. Die Wartezeiten betragen mindestens fünf bzw. zehn Sekunden und beachten längere `Retry-After`-Angaben. Verlangt der Dienst mehr als 30 Sekunden Pause, bricht der interaktive Lauf mit einem Hinweis auf einen späteren Versuch ab, statt zu früh erneut anzufragen. Wartezeiten werden im Terminal angezeigt. Allgemeine Proxy-/Query-Timeouts werden nicht automatisch wiederholt. Bei endgültigem Fehler bleiben bisherige Exportdateien unverändert; es entstehen keine Statements aus unvollständigen Antworten.
