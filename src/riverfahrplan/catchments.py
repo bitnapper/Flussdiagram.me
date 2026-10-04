@@ -1,0 +1,243 @@
+"""Optional, source-backed catchment partitions; independent of river topology."""
+import argparse
+from datetime import date
+from hashlib import sha256
+import json
+from pathlib import Path
+import re
+
+from pyproj import Geod
+import requests
+from shapely.geometry import shape, mapping
+from shapely.ops import unary_union
+from shapely.strtree import STRtree
+
+GEOD = Geod(ellps='WGS84')
+NLWKN = 'https://www.umweltkarten-niedersachsen.de/arcgis/rest/services/Hydro_wms/MapServer/13'
+SOURCE = {
+    'name': 'NLWKN / Nds. Ministerium für Umwelt, Energie und Klimaschutz',
+    'url': NLWKN,
+    'license': 'Datenlizenz Deutschland – Namensnennung 2.0',
+    'license_url': 'https://www.govdata.de/dl-de/by-2-0',
+}
+
+
+def _code(value):
+    text = str(value or '').strip()
+    if not re.fullmatch(r'[1-9][0-9]{0,14}', text):
+        raise ValueError(f'Invalid catchment code: {value!r}')
+    return text
+
+
+def area_km2(geometry):
+    # Each polygon must have consistently oriented rings for geodesic area.
+    from shapely.geometry.polygon import orient
+    polygons = list(geometry.geoms) if geometry.geom_type == 'MultiPolygon' else [geometry]
+    return sum(abs(GEOD.geometry_area_perimeter(orient(p, sign=1))[0]) for p in polygons) / 1e6
+
+
+def download_nlwkn(code, session=None):
+    """Fetch one code subtree, in stable bounded pages, as WGS84 GeoJSON."""
+    code = _code(code)
+    session = session or requests.Session()
+    features, seen = [], set()
+    for page in range(100):
+        response = session.get(NLWKN + '/query', params={
+            'f': 'geojson', 'where': f"gkz LIKE '{code}%'", 'outFields': '*',
+            'outSR': 4326, 'orderByFields': 'objectid',
+            'resultOffset': page * 1000, 'resultRecordCount': 1000,
+        }, timeout=30)
+        response.raise_for_status()
+        result = response.json()
+        if result.get('error') or result.get('type') != 'FeatureCollection':
+            raise ValueError(f'NLWKN query failed: {result.get("error", "not GeoJSON")}')
+        batch = result.get('features', [])
+        for feature in batch:
+            ident = feature['properties'].get('objectid', feature.get('id'))
+            if ident is None or ident in seen:
+                raise ValueError('NLWKN pagination returned missing or duplicate object IDs')
+            seen.add(ident)
+        features.extend(batch)
+        if len(batch) < 1000:
+            break
+    else:
+        raise ValueError('NLWKN pagination exceeded 100 pages')
+    return {'type': 'FeatureCollection', 'features': features,
+            'source': {**SOURCE, 'retrieved': date.today().isoformat()}}
+
+
+def _polygon(feature):
+    raw = feature.get('geometry')
+    if not isinstance(raw, dict) or raw.get('type') not in {'Polygon', 'MultiPolygon'}:
+        raise ValueError('Catchment geometry must be Polygon/MultiPolygon')
+    try:
+        geometry = shape(raw)
+    except (TypeError, ValueError, KeyError) as error:
+        raise ValueError('Invalid catchment coordinates') from error
+    if geometry.has_z:
+        raise ValueError('Catchment coordinates must have two dimensions')
+    if geometry.geom_type not in {'Polygon', 'MultiPolygon'} or geometry.is_empty or not geometry.is_valid:
+        raise ValueError('Catchments require valid, nonempty Polygon/MultiPolygon geometry')
+    lo, la, hi, ha = geometry.bounds
+    if not (-180 <= lo <= hi <= 180 and -90 <= la <= ha <= 90):
+        raise ValueError('Catchment input must use WGS84 longitude/latitude')
+    return geometry
+
+
+def leaf_basins(collection, code):
+    """The official layer also contains nested totals: retain terminal codes."""
+    code = _code(code)
+    by_code = {}
+    for feature in collection.get('features', []):
+        key = _code(feature.get('properties', {}).get('gkz'))
+        if not key.startswith(code):
+            continue
+        if key in by_code:
+            raise ValueError(f'Duplicate basin code {key}')
+        by_code[key] = feature
+    if not by_code:
+        raise ValueError(f'No catchment polygons for {code}')
+    # Prefix ancestors are totals, never additional contributions.
+    ancestors = {key[:i] for key in by_code for i in range(1, len(key))}
+    leaves = [f for key, f in sorted(by_code.items()) if key not in ancestors]
+    return leaves, by_code.get(code)
+
+
+def branch_codes(river, parent_code):
+    """Only exact OSM identities of direct tributaries may label a partition."""
+    records = river.get('metadata', {}).get('osm_objects', [])
+    result = {}
+    for branch in river.get('branches', []):
+        if branch.get('kind') != 'tributary':
+            continue
+        ways = set(branch.get('way_ids') or [branch.get('way_id')])
+        codes = set()
+        for record in records:
+            if ((record.get('object_type') == 'way' and record.get('osm_id') in ways)
+                    or (record.get('object_type') == 'relation' and record.get('osm_id') == branch.get('relation_id'))):
+                for value in record.get('tags', {}).get('ref:fgkz', '').split(';'):
+                    try:
+                        candidate = _code(value)
+                    except ValueError:
+                        continue
+                    if candidate != parent_code and candidate.startswith(parent_code):
+                        codes.add(candidate)
+        if len(codes) != 1:
+            continue
+        code = codes.pop()
+        if code in result:
+            raise ValueError(f'Ambiguous tributary catchment code {code}')
+        result[code] = branch
+    return result
+
+
+def prepare_catchment(collection, river, code):
+    code = _code(code)
+    source = collection.get('source', {})
+    if not source.get('name') or not source.get('url') or not source.get('license'):
+        raise ValueError('Source name, URL and license are required')
+    leaves, outline = leaf_basins(collection, code)
+    geometries = [_polygon(f) for f in leaves]
+    tree = STRtree(geometries)
+    removed_overlap = 0.0
+    for i, geometry in enumerate(geometries):
+        for j in tree.query(geometry, predicate='intersects'):
+            if j > i:
+                intersection = geometry.intersection(geometries[j])
+                if intersection.area > 1e-10:
+                    polygons = list(intersection.geoms) if intersection.geom_type == 'GeometryCollection' else [intersection]
+                    overlap = sum(area_km2(p) for p in polygons if p.geom_type in {'Polygon', 'MultiPolygon'})
+                    share = intersection.area / min(geometry.area, geometries[j].area)
+                    if overlap > 0.01 or share > 0.005:
+                        raise ValueError('Overlapping leaf basins would double-count catchment area')
+                    # Resolve only small boundary slivers, in stable code order.
+                    # Record the correction instead of silently counting twice.
+                    geometries[j] = geometries[j].difference(geometry)
+                    removed_overlap += overlap
+    branches = branch_codes(river, code)
+    if any(a != b and a.startswith(b) for a in branches for b in branches):
+        raise ValueError('Nested direct tributary catchment codes are ambiguous')
+    groups = {}
+    for feature, geometry in zip(leaves, geometries):
+        key = _code(feature['properties']['gkz'])
+        matches = [c for c in branches if key.startswith(c)]
+        part = max(matches, key=len) if matches else 'other'
+        groups.setdefault(part, []).append(geometry)
+    features = []
+    for key, items in sorted(groups.items()):
+        branch = branches.get(key)
+        merged = unary_union(items)
+        properties = {
+            'part_id': key, 'name': branch.get('label') if branch else 'Hauptlauf / nicht zugeordnete Teilgebiete',
+            'area_km2': round(area_km2(merged), 6), 'role': 'tributary' if branch else 'other',
+            'osm_way_ids': sorted(set(branch.get('way_ids') or [branch['way_id']])) if branch else [],
+            'osm_relation_ids': [branch['relation_id']] if branch and branch.get('relation_id') else [],
+            'junction_node_id': branch.get('junction_node_id') if branch else None,
+        }
+        features.append({'type': 'Feature', 'id': key, 'properties': properties, 'geometry': mapping(merged)})
+    union = unary_union(geometries)
+    complete = False
+    if outline:
+        reference = _polygon(outline)
+        complete = reference.symmetric_difference(union).area <= reference.area * 1e-5
+    return {'type': 'FeatureCollection', 'schema_version': 1, 'source': source,
+            'coverage': 'complete' if complete else 'partial', 'gkz': code,
+            'removed_overlap_km2': round(removed_overlap, 9),
+            'total_area_km2': round(sum(f['properties']['area_km2'] for f in features), 6),
+            'features': features}
+
+
+def _write_json(path, value):
+    content = json.dumps(value, ensure_ascii=False, separators=(',', ':'), allow_nan=False)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    temporary = path.with_suffix(path.suffix + '.tmp')
+    temporary.write_text(content, encoding='utf-8')
+    temporary.replace(path)
+    return content
+
+
+def publish_catchment(output, river_id, collection):
+    if not re.fullmatch(r'(Q|R|W)[1-9][0-9]*', river_id):
+        raise ValueError('Invalid river ID')
+    output = Path(output)
+    index_path = output / 'catchments-index.json'
+    index = json.loads(index_path.read_text()) if index_path.exists() else {'schema_version': 1, 'rivers': {}}
+    if index.get('schema_version') != 1 or not isinstance(index.get('rivers'), dict):
+        raise ValueError('Unsupported catchment index')
+    content = json.dumps(collection, ensure_ascii=False, separators=(',', ':'), allow_nan=False)
+    digest = sha256(content.encode()).hexdigest()[:16]
+    relative = f'catchments/{river_id}-{digest}.geojson'
+    _write_json(output / relative, collection)
+    index['rivers'][river_id] = relative
+    _write_json(index_path, index)
+    return output / relative
+
+
+def main():
+    parser = argparse.ArgumentParser(description='Echte Einzugsgebiete einer bestehenden Gewässerseite hinzufügen')
+    parser.add_argument('--output', required=True, type=Path)
+    parser.add_argument('--river-id', required=True)
+    parser.add_argument('--gkz', required=True, help='bestätigte amtliche Gebietskennzahl, z.B. 482 für Oker')
+    source = parser.add_mutually_exclusive_group(required=True)
+    source.add_argument('--nlwkn', action='store_true', help='amtliche niedersächsische Daten abrufen')
+    source.add_argument('--input', type=Path, help='gespeicherte WGS84-GeoJSON-Basiseinzugsgebiete mit gkz und Quellenangaben')
+    parser.add_argument('--save-input', type=Path, help='abgerufene Quelldaten für spätere Offline-Imports speichern')
+    args = parser.parse_args()
+    try:
+        if not re.fullmatch(r'(Q|R|W)[1-9][0-9]*', args.river_id):
+            raise ValueError('Invalid river ID')
+        river = json.loads((args.output / 'rivers' / args.river_id / 'river.json').read_text())
+        if river.get('wikidata_id') != args.river_id:
+            raise ValueError('River identity does not match the requested diagram')
+        data = download_nlwkn(args.gkz) if args.nlwkn else json.loads(args.input.read_text())
+        if args.save_input:
+            _write_json(args.save_input, data)
+        result = prepare_catchment(data, river, _code(args.gkz))
+        path = publish_catchment(args.output, args.river_id, result)
+        print(f'Einzugsgebiet: {result["total_area_km2"]:.2f} km², {len(result["features"])} Teilgebiete, {result["coverage"]}; {path}')
+    except (OSError, ValueError, requests.RequestException) as error:
+        parser.exit(1, f'Fehler: {error}\n')
+
+
+if __name__ == '__main__':
+    main()

@@ -27,6 +27,7 @@ riverfahrplan-wikidata-import = "riverfahrplan.wikidata_import:main"
 riverfahrplan-web-assets = "riverfahrplan.web_assets:main"
 riverfahrplan-elevation = "riverfahrplan.elevation:main"
 riverfahrplan-diagnose = "riverfahrplan.diagnose:main"
+riverfahrplan-catchments = "riverfahrplan.catchments:main"
 
 [tool.setuptools.packages.find]
 where = ["src"]

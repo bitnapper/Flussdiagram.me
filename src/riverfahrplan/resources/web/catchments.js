@@ -1,0 +1,138 @@
+(function (root) {
+  'use strict';
+  const palette = Array.from({length:6}, (_, i) => `var(--catchment-${i+1})`);
+  const NS = 'http://www.w3.org/2000/svg';
+  function normalise(data) {
+    if (data?.schema_version !== 1 || data.type !== 'FeatureCollection' || !data.features?.length ||
+        !['complete', 'partial'].includes(data.coverage) || !data.source?.name || !data.source?.license) {
+      throw new Error('Unbekannte Einzugsgebietsdaten');
+    }
+    const seen = new Set();
+    const parts = data.features.map((feature, i) => {
+      const p = feature.properties;
+      const polygons = feature.geometry?.type === 'Polygon' ? [feature.geometry.coordinates] : feature.geometry?.coordinates;
+      if (!Array.isArray(polygons) || !polygons.length || !polygons.every(polygon =>
+        Array.isArray(polygon) && polygon.length && polygon.every(ring =>
+          Array.isArray(ring) && ring.length >= 4 && ring.every(point =>
+            Array.isArray(point) && point.length === 2 && point.every(Number.isFinite) &&
+            Math.abs(point[0]) <= 180 && Math.abs(point[1]) <= 90) &&
+          ring[0][0] === ring[ring.length-1][0] && ring[0][1] === ring[ring.length-1][1]))) {
+        throw new Error('Ungültige Einzugsgebietsgeometrie');
+      }
+      if (!p || typeof p.part_id !== 'string' || seen.has(p.part_id) ||
+          !Number.isFinite(p.area_km2) || p.area_km2 <= 0 ||
+          !['Polygon', 'MultiPolygon'].includes(feature.geometry?.type)) {
+        throw new Error('Ungültiges Teileinzugsgebiet');
+      }
+      seen.add(p.part_id);
+      return {feature, ...p, color: p.role === 'other' ? 'var(--muted)' : palette[i % palette.length]};
+    });
+    const total = parts.reduce((sum, p) => sum + p.area_km2, 0);
+    if (!Number.isFinite(total) || total <= 0) throw new Error('Ungültige Einzugsgebietsfläche');
+    return {parts, total, coverage: data.coverage, source: data.source};
+  }
+  const keys = part => [
+    ...(part.osm_way_ids || []).map(id => `way/${id}`),
+    ...(part.osm_relation_ids || []).map(id => `relation/${id}`)
+  ];
+  function create({container, map, L, data, onSelect}) {
+    const model = normalise(data);
+    container.replaceChildren();
+    const format = value => value.toLocaleString('de-DE', {maximumFractionDigits: 1});
+    const make = (tag, text, cls) => {
+      const el = document.createElement(tag);
+      if (text !== undefined) el.textContent = text;
+      if (cls) el.className = cls;
+      return el;
+    };
+    const grid = make('div', undefined, 'catchment-grid');
+    const ring = document.createElementNS(NS, 'svg');
+    ring.setAttribute('viewBox', '0 0 220 220');
+    ring.setAttribute('role', 'img');
+    ring.setAttribute('aria-label', `Anteile der vorliegenden Einzugsgebietsfläche: ${format(model.total)} Quadratkilometer`);
+    grid.append(ring);
+    const list = make('div', undefined, 'catchment-parts');
+    grid.append(list);
+    const detail = make('p', 'Teilgebiet auswählen', 'catchment-detail');
+    detail.setAttribute('aria-live', 'polite');
+    const coverage = make('p', model.coverage === 'complete'
+      ? 'Die Teilgebiete decken die importierte Gesamtgebietsgrenze ab.'
+      : 'Unvollständige Gebietsabdeckung. Prozentwerte beziehen sich nur auf die vorliegende Fläche.', 'metadata-note');
+    const source = make('p', undefined, 'metadata-note catchment-source');
+    function link(label, url) {
+      try {
+        const target = new URL(url);
+        if (!['https:', 'http:'].includes(target.protocol)) return make('span', label);
+        const a = make('a', label); a.href = target.href; a.target = '_blank'; a.rel = 'noreferrer'; return a;
+      } catch (_) { return make('span', label); }
+    }
+    source.append(link(model.source.name, model.source.url), ' · ', link(model.source.license, model.source.license_url));
+    if (model.source.retrieved) source.append(` · Abruf ${model.source.retrieved}`);
+    const fit = make('button', 'Gesamtes Einzugsgebiet auf der Karte');
+    fit.type = 'button';
+    container.append(grid, detail, fit, coverage, source);
+    if (data.removed_overlap_km2 > 0) {
+      container.append(make('p', `Kleine Grenzüberlappungen bereinigt: ${data.removed_overlap_km2.toLocaleString('de-DE', {maximumFractionDigits:6})} km².`, 'metadata-note'));
+    }
+    let active = null;
+    const layers = new Map(), buttons = new Map(), sectors = new Map();
+    const svgNode = (tag, attrs, text) => {
+      const node = document.createElementNS(NS, tag);
+      Object.entries(attrs).forEach(([k, v]) => node.setAttribute(k, v));
+      if (text !== undefined) node.textContent = text;
+      ring.append(node); return node;
+    };
+    let offset = 0;
+    const radius = 76, circumference = 2 * Math.PI * radius;
+    for (const part of model.parts) {
+      const fraction = part.area_km2 / model.total;
+      const sector = svgNode('circle', {cx:110, cy:110, r:radius, fill:'none', stroke:part.color,
+        'stroke-width':28, 'stroke-dasharray':`${fraction*circumference} ${circumference}`,
+        'stroke-dashoffset':-offset*circumference, transform:'rotate(-90 110 110)'});
+      const title = document.createElementNS(NS, 'title');
+      title.textContent = `${part.name}: ${format(part.area_km2)} km² (${format(fraction*100)} %)`;
+      sector.append(title); sectors.set(part.part_id, sector); offset += fraction;
+      const button = make('button', undefined, 'catchment-part'); button.type = 'button';
+      button.setAttribute('aria-pressed', 'false');
+      const swatch = make('span', undefined, 'catchment-swatch'); swatch.style.backgroundColor = part.color; swatch.setAttribute('aria-hidden', 'true');
+      button.append(swatch, make('span', part.name || part.part_id), make('span', `${format(part.area_km2)} km² · ${format(fraction*100)} %`, 'catchment-value'));
+      button.addEventListener('click', () => select(part, true));
+      buttons.set(part.part_id, button); list.append(button);
+      const layer = L.geoJSON(part.feature, {style: {color:part.color, weight:1, fillColor:part.color, fillOpacity:0.12}}).addTo(map);
+      layer.bringToBack();
+      layer.bindTooltip(make('span', `${part.name || part.part_id} · ${format(part.area_km2)} km²`));
+      layer.on('click', () => select(part, true)); layers.set(part.part_id, layer);
+    }
+    svgNode('text', {x:110,y:108,'text-anchor':'middle',class:'catchment-total'}, format(model.total));
+    svgNode('text', {x:110,y:132,'text-anchor':'middle',class:'catchment-unit'}, 'km² vorliegend');
+    function paint(selected) {
+      for (const part of model.parts) {
+        const chosen = selected?.part_id === part.part_id;
+        buttons.get(part.part_id).setAttribute('aria-pressed', String(chosen));
+        sectors.get(part.part_id).setAttribute('opacity', selected && !chosen ? '0.3' : '1');
+        layers.get(part.part_id).setStyle({weight:chosen ? 3 : 1, fillOpacity:chosen ? 0.4 : 0.12});
+      }
+    }
+    function select(part, notify) {
+      active = part; paint(part);
+      detail.textContent = `${part.name || part.part_id} · ${format(part.area_km2)} km² · ${format(part.area_km2/model.total*100)} % der vorliegenden Fläche`;
+      if (notify) onSelect?.(keys(part));
+    }
+    fit.addEventListener('click', () => {
+      const bounds = L.geoJSON(data).getBounds();
+      if (bounds.isValid()) map.fitBounds(bounds, {padding:[24,24]});
+    });
+    return {
+      highlightFor(identities) {
+        const match = model.parts.find(part => keys(part).some(key => identities.includes(key)));
+        const part = match || active;
+        paint(part);
+        detail.textContent = part ? `${part.name || part.part_id} · ${format(part.area_km2)} km² · ${format(part.area_km2/model.total*100)} % der vorliegenden Fläche` : 'Teilgebiet auswählen';
+      },
+      destroy() { layers.forEach(layer => layer.remove()); container.replaceChildren(); }
+    };
+  }
+  const api = {normalise, keys, create};
+  root.RIVERFAHRPLAN_CATCHMENTS = api;
+  if (typeof module !== 'undefined') module.exports = api;
+}(typeof window === 'undefined' ? globalThis : window));

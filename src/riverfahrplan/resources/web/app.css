@@ -1170,3 +1170,24 @@ h2 {
 .river-search { display: grid; gap: .35rem; margin: 1rem 0; }
 .river-search input { box-sizing: border-box; width: 100%; min-width: 0; padding: .6rem; font: inherit; color: inherit; background: var(--surface); border: 1px solid currentColor; border-radius: .3rem; }
 .river-search small { opacity: .8; }
+
+/* Optional catchment data use geographic polygons and an area composition ring. */
+.catchment-grid { display: grid; grid-template-columns: minmax(140px, 190px) minmax(0, 1fr); gap: 1rem; align-items: start; }
+.catchment-grid svg { width: 100%; height: auto; }
+.catchment-total { fill: var(--ink); font: 22px "B612", sans-serif; }
+.catchment-unit { fill: var(--muted); font: 16px "B612", sans-serif; }
+.catchment-parts { min-width: 0; display: grid; gap: .4rem; }
+.catchment-part { display: grid; grid-template-columns: 10px minmax(0, 1fr); gap: .4rem .6rem; align-items: center; text-align: left; width: 100%; }
+.catchment-part[aria-pressed="true"] { background: var(--surface-soft); outline: 2px solid var(--focus); }
+.catchment-swatch { width: 10px; height: 10px; border-radius: 50%; }
+.catchment-value { grid-column: 2; color: var(--muted); font-size: .8rem; }
+.catchment-detail { overflow-wrap: anywhere; }
+.catchment-source { overflow-wrap: anywhere; }
+.diagram svg .catchment-selected .branch { stroke: var(--focus); }
+.diagram svg .catchment-selected text { fill: var(--focus); }
+@media (max-width: 520px) { .catchment-grid { grid-template-columns: 1fr; } .catchment-grid svg { max-width: 220px; margin-inline: auto; } }
+
+:root { --catchment-1: #207ca4; --catchment-2: #a65f24; --catchment-3: #537f50; --catchment-4: #8561a6; --catchment-5: #a74f6c; --catchment-6: #547688; }
+@media (prefers-color-scheme: dark) { :root { --catchment-1: #75bfdf; --catchment-2: #e2ad75; --catchment-3: #a0c78d; --catchment-4: #c0a4e3; --catchment-5: #e59cae; --catchment-6: #9ebccc; } }
+
+.catchment-part span { overflow-wrap: anywhere; }

@@ -23,6 +23,7 @@
   <script src="osm-map-link.js" defer></script>
   <script src="osm-editor.js" defer></script>
   <script src="river-ids.js" defer></script>
+  <script src="catchments.js" defer></script>
   <script src="app.js" defer></script>
 </head>
 <body>
@@ -104,6 +105,10 @@
         </p>
 
         <div id="diagram" class="diagram" aria-label="Flussdiagramm"></div>
+        <section id="catchment-section" class="metadata-section" aria-labelledby="catchment-heading" hidden>
+          <h2 id="catchment-heading">Einzugsgebiet und Teilgebiete</h2>
+          <div id="catchment-view"></div>
+        </section>
         <div id="river-image" class="river-image" aria-live="polite"></div>
 
         <section class="metadata-section" aria-labelledby="river-data-heading">
