@@ -22,7 +22,7 @@ NLWKN = 'https://www.umweltkarten-niedersachsen.de/arcgis/rest/services/Hydro_wm
 QID = re.compile(r'Q[1-9][0-9]*')
 GKZ = re.compile(r'[1-9][0-9]{0,12}')
 FIELDS = ('river_id', 'name', 'wikidata_id', 'gkz', 'existing_values', 'status',
-          'reason', 'osm_objects', 'official_name', 'source_url', 'source_retrieved', 'checked_at')
+          'reason', 'osm_objects', 'official_name', 'source_url', 'source_retrieved', 'checked_at', 'code_owners')
 
 
 def _retry_delay(response, attempt):
@@ -103,7 +103,7 @@ def _source_valid(source):
 
 
 def build_candidates(collection, river, parent_code):
-    """Require exact OSM code and named official *whole-watercourse* record.
+    """Require exact OSM code and the explicitly named official gwz value.
 
     NLWKN gkz is a basin identifier; only its explicit gwz field may supply
     P3866. A CLI-selected code, name match or spatial containment alone cannot.
@@ -138,12 +138,19 @@ def build_candidates(collection, river, parent_code):
             reason = 'unsupported_official_source'
         official = [f.get('properties', {}) for f in collection.get('features', [])
                     if str(f.get('properties', {}).get('gkz', '')) == proposed]
-        matches = [p for p in official if str(p.get('gwz', '')) == proposed and
-                   p.get('kennung') == 'g' and _name(p.get('gew_abschn')).startswith('von beginn bis ') and
-                   _name(p.get('gew_name')) == _name(name) and _name(name)]
-        if not reason and len(matches) != 1:
-            reason = 'no_unique_named_whole_watercourse_record'
-        evidence = matches[0] if len(matches) == 1 else {}
+        # gew_abschn is often null, even for explicitly identified rivers.
+        # kennung describes the polygon; neither supplies the watercourse ID.
+        # Keep the unique record even on a name mismatch for useful review.
+        evidence = official[0] if len(official) == 1 else {}
+        if not reason:
+            if not official:
+                reason = 'official_code_missing'
+            elif len(official) != 1:
+                reason = 'ambiguous_official_code'
+            elif str(evidence.get('gwz', '')) != proposed:
+                reason = 'official_watercourse_code_mismatch'
+            elif not _name(name) or _name(evidence.get('gew_name')) != _name(name):
+                reason = 'official_name_mismatch'
         object_id = evidence.get('objectid')
         if not reason and (not isinstance(object_id, int) or object_id <= 0):
             reason = 'missing_official_object_identity'
@@ -155,7 +162,7 @@ def build_candidates(collection, river, parent_code):
             'name': name or '', 'wikidata_id': qid, 'gkz': proposed,
             'osm_codes': codes, 'osm_objects': _identities(related),
             'confirmation': 'confirmed' if not reason else 'review',
-            'reason': reason or 'exact_osm_code_and_named_official_whole_watercourse',
+            'reason': reason or 'exact_osm_code_and_named_official_gwz',
             'official': {k:evidence.get(k) for k in ('objectid', 'gkz', 'gwz', 'gew_name', 'gew_abschn', 'kennung')},
             'source': {**source, 'record_url':url},
         })
@@ -233,8 +240,7 @@ def _confirmed(candidate):
                 candidate.get('osm_objects') and all(re.fullmatch(r'(way|relation)/[1-9][0-9]*', key)
                                                        for key in candidate['osm_objects']) and
                 evidence.get('gkz') == code and evidence.get('gwz') == code and
-                evidence.get('kennung') == 'g' and isinstance(object_id, int) and object_id > 0 and
-                _name(evidence.get('gew_abschn')).startswith('von beginn bis ') and
+                isinstance(object_id, int) and object_id > 0 and
                 _name(evidence.get('gew_name')) == _name(candidate.get('name')) and _name(candidate.get('name')) and
                 _source_valid(source) and source.get('url') == NLWKN and source.get('record_url') == expected_url)
 
@@ -281,7 +287,8 @@ def review_candidates(candidates, entities, owners, checked_at=None):
                'osm_objects':';'.join(c.get('osm_objects', [])),
                'official_name':c.get('official', {}).get('gew_name') or '',
                'source_url':c.get('source', {}).get('record_url') or c.get('source', {}).get('url', ''),
-               'source_retrieved':c.get('source', {}).get('retrieved', ''), 'checked_at':checked_at}
+               'source_retrieved':c.get('source', {}).get('retrieved', ''), 'checked_at':checked_at,
+               'code_owners':';'.join(sorted(owners.get(code, set())))}
         if not isinstance(qid, str) or not QID.fullmatch(qid):
             row.update(status='no_wikidata', reason='no_valid_wikidata_identity')
         elif len(by_qid.get(qid, set())) > 1 or len(by_code.get(code, set())) > 1:
