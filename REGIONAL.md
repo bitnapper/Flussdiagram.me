@@ -216,3 +216,7 @@ The browser starts with `web-index.json` and loads visible Catalogue tiles and s
 ## Optionaler Einzugsgebietsimport
 
 Mit `--catchments nlwkn` kann der Build nach dem Rendering automatisch alle eindeutig zugeordneten Einzugsgebiete aus dem gemeinsamen amtlichen Cache importieren. `--catchment-cache` setzt dessen Pfad, `--catchment-jobs` die Parallelität und `--refresh-catchments` fordert neue Quelldaten an. Ergebnis und zusätzliche Laufzeit stehen in den Build-Berichten. Ein separater GKZ-Gesamtlauf ist auch ohne PBF-Neubuild möglich; die vollständigen Befehle und Grenzen der Zuordnung stehen in [docs/catchment-batch.md](docs/catchment-batch.md).
+
+## Build-Zusammenfassung
+
+Terminal und Apprise unterscheiden `newly_rendered_rivers` (erfolgreich neu gebaut), `reused_rivers` und `failed_rivers`. Die bisherigen `rendered_rivers` bleiben aus Kompatibilitätsgründen die Summe erfolgreicher neuer und wiederverwendeter Diagramme. Diese Zähler stehen im Bericht; neue und wiederverwendete Diagramme auch in den Metriken. `slowest_phase` enthält Schlüssel, Anzeigename und Sekunden der langsamsten gemessenen Phase. Gesamtzeiten werden dabei nicht als einzelne Phase gewertet. Die Gewässerphase umfasst Prüfung, Vorbereitung und Rendering aller Gewässer, nicht nur die reine SVG-Zeit; Website-Ausgabe umfasst Manifest, Katalog, Tiles und SEO. Bereichsanreicherung und optionale Einzugsgebiete werden getrennt gewertet, falls ausgeführt. PBF-Laden ist berücksichtigt, wenn dessen Dauer übergeben wurde.

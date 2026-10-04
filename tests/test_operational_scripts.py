@@ -104,7 +104,7 @@ output.mkdir(exist_ok=True)
     result = run(repo, "build.sh", env)
     assert result.returncode == 0
     assert "--resume" not in json.loads(Path(env["COMMAND_LOG"]).read_text())
-    assert "4 Diagramme" in Path(env["NOTIFICATION_LOG"]).read_text()
+    assert "4 neu gebaut, 0 wiederverwendet" in Path(env["NOTIFICATION_LOG"]).read_text()
     result = run(repo, "build.sh", env, "--resume")
     assert result.returncode == 0
     assert "--resume" in json.loads(Path(env["COMMAND_LOG"]).read_text())

@@ -98,6 +98,19 @@ class _QuietStatus:
             self.worker = None
 
 
+def _slowest_phase(stage_times, pbf_load_seconds=None):
+    names = {"pbf_load_seconds": "PBF laden", "catalogue_seconds": "Katalog erfassen",
+             "structural_qa_seconds": "Strukturelle QA", "index_seconds": "Nachbarschaftsindex",
+             "rivers_seconds": "Gewässer prüfen und bauen", "areas_seconds": "Bereichsmetadaten",
+             "finalization_seconds": "Website und Katalog ausgeben", "catchments_seconds": "Einzugsgebiete"}
+    measured = {**stage_times, "pbf_load_seconds": pbf_load_seconds}
+    phases = [(key, value) for key, value in measured.items() if key in names and isinstance(value, (int, float)) and value >= 0]
+    if not phases:
+        return None
+    key, seconds = max(phases, key=lambda item: (item[1], item[0]))
+    return {"key": key, "name": names[key], "seconds": round(seconds, 3)}
+
+
 def _slowest_rivers(river_times, limit=5):
     """Return stable, compact summaries of the slowest river builds."""
     ordered = sorted(
@@ -1035,6 +1048,8 @@ def build_regional_site(
             "catalogue_rivers": len(catalogue["features"]),
             "requested_rivers": len(requested_ids),
             "rendered_rivers": len(successful_ids),
+            "newly_rendered_rivers": len(successful_ids) - reused_count,
+            "reused_rivers": reused_count,
             "failed_rivers": len(failures),
             "incomplete_catalogue_geometries": sum(
                 not feature["properties"]["geometry_complete"]
@@ -1070,14 +1085,16 @@ def build_regional_site(
             progress(f"Einzugsgebiete: Fehler im optionalen Zusatzschritt: {error}")
         stage_times["catchments_seconds"] = round(time.perf_counter() - catchment_started, 3)
     report_path = output_dir / "build-report.json"
-    report_path.write_text(
-        json.dumps(report, ensure_ascii=False, indent=2) + "\n",
-        encoding="utf-8",
-    )
     stage_times["finalization_seconds"] = round(time.perf_counter() - stage_started - stage_times.get("catchments_seconds", 0), 3)
     site_build_seconds = round(time.perf_counter() - build_started, 3)
     total_run_seconds = round(
         site_build_seconds + (pbf_load_seconds or 0.0), 3
+    )
+    slowest_phase = _slowest_phase(stage_times, pbf_load_seconds)
+    report["slowest_phase"] = slowest_phase
+    report_path.write_text(
+        json.dumps(report, ensure_ascii=False, indent=2) + "\n",
+        encoding="utf-8",
     )
     slowest_rivers = _slowest_rivers(river_times)
     metrics = {
@@ -1093,9 +1110,10 @@ def build_regional_site(
         "job_limits": job_limits,
         "rivers": river_times,
         "slowest_rivers": slowest_rivers,
+        "slowest_phase": slowest_phase,
+        "newly_rendered_rivers": len(successful_ids) - reused_count,
     }
-    if resume or incremental:
-        metrics["reused_rivers"] = reused_count
+    metrics["reused_rivers"] = reused_count
     metrics_path = output_dir / "build-metrics.json"
     metrics_path.write_text(
         json.dumps(metrics, ensure_ascii=False, indent=2) + "\n",
@@ -1111,6 +1129,8 @@ def build_regional_site(
     progress(f"Build report: {report_path}")
     progress(f"Build metrics: {metrics_path}")
     progress(f"Gesamtzeit: {_format_duration(total_run_seconds)}")
+    if slowest_phase:
+        progress(f"Langsamste Phase: {slowest_phase['name']} ({slowest_phase['seconds']:.1f} s)")
     if slowest_rivers:
         progress("Langsamste Gewässer:")
         for position, item in enumerate(slowest_rivers, start=1):
@@ -1257,7 +1277,8 @@ def main():
                       f"{counts.get('reused', 0)} wiederverwendet; "
                       f"Details: {args.output / 'catchments-report.json'}", flush=True)
         print(
-            f"Fertig: {summary['rendered_rivers']} Diagramme, "
+            f"Fertig: {summary['newly_rendered_rivers']} neu gebaut, "
+            f"{summary['reused_rivers']} wiederverwendet, "
             f"{summary['failed_rivers']} Fehler, "
             f"{summary['requested_rivers']} verarbeitet, "
             f"{summary['catalogue_rivers']} Gewässer im Katalog",
@@ -1268,8 +1289,9 @@ def main():
                 (args.output / "build-metrics.json").read_text(encoding="utf-8")
             )
             print(f"Gesamtzeit: {_format_duration(metrics['total_run_seconds'])}", flush=True)
-            if metrics.get("reused_rivers"):
-                print(f"Wiederverwendet: {metrics['reused_rivers']} Diagramme", flush=True)
+            phase = report.get("slowest_phase")
+            if phase:
+                print(f"Langsamste Phase: {phase['name']} ({phase['seconds']:.1f} s)", flush=True)
             failures = [river for river in report["rivers"] if river["status"] == "error"]
             for river in failures[:5]:
                 print(

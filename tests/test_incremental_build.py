@@ -162,3 +162,22 @@ def test_changed_standalone_mode_rebuilds_then_reuses(tmp_path):
     assert build(dataset,tmp_path,standalone_svg=True)['summary']['reused_rivers'] == 0
     assert (tmp_path / 'rivers/QTEST/QTEST-standalone.svg').is_file()
     assert build(dataset,tmp_path,standalone_svg=True)['summary']['reused_rivers'] == 1
+
+
+def test_summary_counts_and_phase_match_report_and_metrics(tmp_path):
+    dataset=load_dataset_file(FIXTURE)
+    first=build(dataset,tmp_path,pbf_load_seconds=1000)
+    second=build(dataset,tmp_path,pbf_load_seconds=1000)
+    assert first['summary']['newly_rendered_rivers']==1
+    assert first['summary']['reused_rivers']==0
+    assert second['summary']['newly_rendered_rivers']==0
+    assert second['summary']['reused_rivers']==1
+    assert second['summary']['rendered_rivers']==1
+    metrics=json.loads((tmp_path/'build-metrics.json').read_text())
+    assert metrics['newly_rendered_rivers']==0 and metrics['reused_rivers']==1
+    assert second['slowest_phase']==metrics['slowest_phase']=={'key':'pbf_load_seconds','name':'PBF laden','seconds':1000}
+
+
+def test_slowest_phase_excludes_totals_and_unknown_measurements():
+    assert regional._slowest_phase({'total_run_seconds':900,'rivers_seconds':5,'catchments_seconds':7},None)['key']=='catchments_seconds'
+    assert regional._slowest_phase({},None) is None
