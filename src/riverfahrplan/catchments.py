@@ -12,6 +12,8 @@ from shapely.geometry import shape, mapping
 from shapely.ops import unary_union
 from shapely.strtree import STRtree
 
+from .wikidata_gkz import build_candidates
+
 GEOD = Geod(ellps='WGS84')
 NLWKN = 'https://www.umweltkarten-niedersachsen.de/arcgis/rest/services/Hydro_wms/MapServer/13'
 SOURCE = {
@@ -182,6 +184,7 @@ def prepare_catchment(collection, river, code):
         complete = reference.symmetric_difference(union).area <= reference.area * 1e-5
     return {'type': 'FeatureCollection', 'schema_version': 1, 'source': source,
             'coverage': 'complete' if complete else 'partial', 'gkz': code,
+            'gkz_candidates': build_candidates(collection, river, code),
             'removed_overlap_km2': round(removed_overlap, 9),
             'total_area_km2': round(sum(f['properties']['area_km2'] for f in features), 6),
             'features': features}
@@ -227,7 +230,7 @@ def main():
         if not re.fullmatch(r'(Q|R|W)[1-9][0-9]*', args.river_id):
             raise ValueError('Invalid river ID')
         river = json.loads((args.output / 'rivers' / args.river_id / 'river.json').read_text())
-        if river.get('wikidata_id') != args.river_id:
+        if (river.get('river_id') or river.get('wikidata_id')) != args.river_id:
             raise ValueError('River identity does not match the requested diagram')
         data = download_nlwkn(args.gkz) if args.nlwkn else json.loads(args.input.read_text())
         if args.save_input:

@@ -54,3 +54,7 @@ Der Rest heißt bewusst „Hauptlauf / nicht zugeordnete Teilgebiete“. Er ist 
 `--input` akzeptiert eine GeoJSON-FeatureCollection mit gültigen, geschlossenen WGS84-Polygonen/MultiPolygonen. Jedes Feature benötigt `properties.gkz` als numerische Gebietskennzahl. Die Collection benötigt `source.name`, `source.url`, `source.license`; optional `source.license_url` und `source.retrieved`. Die hierarchische Bedeutung der Codes muss der verwendeten Quelle entsprechen. Beliebige Flächen mit ähnlich aussehenden Nummern dürfen nicht ohne Anpassung übernommen werden.
 
 Ein deutschlandweiter Adapter, ein Einzugsgebietsprofil entlang der Kilometerachse und eine automatische Rasterableitung sind weitere Arbeitspakete für #182. Sie sind nicht Voraussetzung für die hier umgesetzte Teilgebietskarte und Flächenanteile.
+
+## Wikidata-Ergänzungen
+
+Der Import erhält zusätzlich die Belege für eindeutig zugeordnete amtliche Gewässerkennzahlen. `riverfahrplan-wikidata-gkz-export` kann daraus nach aktuellem Wikidata-Abgleich eine Prüftabelle und QuickStatements für fehlende P3866-Aussagen erzeugen. Voraussetzungen, Status und vollständige Befehle stehen in [wikidata-gkz.md](wikidata-gkz.md). Eine über `--gkz` ausgewählte Gebietsnummer allein berechtigt nicht zum Export einer Gewässerkennzahl.
