@@ -1,12 +1,15 @@
 """Source-backed P3866 review/export. Never writes to Wikidata."""
 import argparse
 import csv
-from datetime import date
+from datetime import date, datetime, timezone
+from email.utils import parsedate_to_datetime
 import io
 import json
 from pathlib import Path
 import re
 import tempfile
+import sys
+import time
 import unicodedata
 from urllib.parse import urlencode, urlsplit
 
@@ -20,6 +23,51 @@ QID = re.compile(r'Q[1-9][0-9]*')
 GKZ = re.compile(r'[1-9][0-9]{0,12}')
 FIELDS = ('river_id', 'name', 'wikidata_id', 'gkz', 'existing_values', 'status',
           'reason', 'osm_objects', 'official_name', 'source_url', 'source_retrieved', 'checked_at')
+
+
+def _retry_delay(response, attempt):
+    raw = getattr(response, 'headers', {}).get('Retry-After')
+    delay = 5 * (attempt + 1)
+    if raw:
+        try:
+            requested = int(raw)
+        except (TypeError, ValueError):
+            try:
+                requested = (parsedate_to_datetime(raw) - datetime.now(timezone.utc)).total_seconds()
+            except (TypeError, ValueError, OverflowError):
+                requested = delay
+        delay = max(delay, requested)
+    # Never retry earlier than requested; long service pauses need a later run.
+    if delay > 30:
+        raise ValueError(f'Wikidata verlangt eine längere Pause (Retry-After: {raw}); Export später erneut starten')
+    return delay
+
+
+def _read_json(session, url, params):
+    """At most three attempts for explicit temporary service rejections."""
+    for attempt in range(3):
+        response = session.get(url, params=params,
+            headers={'User-Agent':'osm-river-fahrplan/0.1 (https://github.com/bitnapper/osm-river-fahrplan)'}, timeout=30)
+        status = getattr(response, 'status_code', 200)
+        headers = getattr(response, 'headers', {})
+        # Do not repeat expensive queries after generic proxy/query timeouts.
+        transient = status == 429 or (status == 503 and 'Retry-After' in headers)
+        if not transient:
+            response.raise_for_status()
+            data = response.json()
+            if not isinstance(data, dict):
+                raise ValueError('Invalid Wikidata JSON response')
+            error = data.get('error')
+            transient = isinstance(error, dict) and error.get('code') in {'maxlag', 'ratelimited'}
+            if not error:
+                return data
+            if not transient:
+                raise ValueError(f'Wikidata query failed: {error}')
+        if attempt == 2:
+            raise ValueError('Wikidata ist nach drei Versuchen weiterhin ausgelastet; Export später erneut starten')
+        delay = _retry_delay(response, attempt)
+        print(f'Wikidata ausgelastet; neuer Versuch in {delay:g} Sekunden ({attempt + 2}/3) …', file=sys.stderr, flush=True)
+        time.sleep(delay)
 
 
 def _name(value):
@@ -144,20 +192,22 @@ def load_candidates(output):
     return rows
 
 
-def fetch_entities(qids, session=None):
+def fetch_entities(qids, session=None, maxlag=None):
     """Read all claims in bounded batches. An incomplete response is an error."""
     session = session or requests.Session()
     entities = {}
     ids = sorted(set(qids))
     if any(not QID.fullmatch(qid) for qid in ids):
         raise ValueError('Invalid Wikidata identity')
+    if maxlag is not None and (not isinstance(maxlag, int) or maxlag < 0):
+        raise ValueError('maxlag must be a nonnegative integer')
     for offset in range(0, len(ids), 50):
         batch = ids[offset:offset + 50]
-        response = session.get(API, params={'action':'wbgetentities', 'ids':'|'.join(batch),
-            'props':'claims', 'format':'json', 'redirects':'no', 'maxlag':5},
-            headers={'User-Agent':'osm-river-fahrplan/0.1 (https://github.com/bitnapper/osm-river-fahrplan)'}, timeout=30)
-        response.raise_for_status()
-        data = response.json()
+        params = {'action':'wbgetentities', 'ids':'|'.join(batch),
+                  'props':'claims', 'format':'json', 'redirects':'no'}
+        if maxlag is not None:
+            params['maxlag'] = maxlag
+        data = _read_json(session, API, params)
         if data.get('error') or not isinstance(data.get('entities'), dict):
             raise ValueError(f'Wikidata query failed: {data.get("error", "missing entities")}')
         for qid in batch:
@@ -201,10 +251,7 @@ def fetch_code_owners(codes, session=None):
         query = ('SELECT DISTINCT ?item ?code WHERE { VALUES ?code { ' +
                  ' '.join(json.dumps(code) for code in batch) +
                  ' } ?item <http://www.wikidata.org/prop/P3866>/<http://www.wikidata.org/prop/statement/P3866> ?code . }')
-        response = session.get(QUERY, params={'query':query, 'format':'json'},
-            headers={'User-Agent':'osm-river-fahrplan/0.1 (https://github.com/bitnapper/osm-river-fahrplan)'}, timeout=30)
-        response.raise_for_status()
-        data = response.json()
+        data = _read_json(session, QUERY, {'query':query, 'format':'json'})
         bindings = data.get('results', {}).get('bindings')
         if not isinstance(bindings, list):
             raise ValueError('Incomplete Wikidata code ownership response')
@@ -301,6 +348,7 @@ def main():
     parser.add_argument('--output', type=Path, required=True, help='Buildordner mit importierten Einzugsgebieten')
     parser.add_argument('--review', type=Path, required=True)
     parser.add_argument('--quickstatements', type=Path, required=True)
+    parser.add_argument('--maxlag', type=int, help='für unbeaufsichtigte Läufe empfohlen: --maxlag 5; interaktiv ohne Lag-Sperre')
     args = parser.parse_args()
     try:
         destinations = [args.review.resolve(), args.quickstatements.resolve()]
@@ -308,7 +356,7 @@ def main():
             raise ValueError('Exportdateien müssen verschieden sein und außerhalb des Buildordners liegen')
         candidates = load_candidates(args.output)
         ids = {c['wikidata_id'] for c in candidates if isinstance(c.get('wikidata_id'), str) and QID.fullmatch(c['wikidata_id'])}
-        entities = fetch_entities(ids)
+        entities = fetch_entities(ids, maxlag=args.maxlag) if args.maxlag is not None else fetch_entities(ids)
         owners = fetch_code_owners({c['gkz'] for c in candidates if _confirmed(c)})
         rows, statements = review_candidates(candidates, entities, owners)
         _write(args.review, review_csv(rows))
