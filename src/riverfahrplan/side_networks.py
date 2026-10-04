@@ -6,7 +6,8 @@ import networkx as nx
 
 from .graph import is_flowing_waterway
 from .model import RiverBranch
-from .water_features import waterway_relation_for_ways
+from .water_features import waterway_relation_for_ways, waterway_relation_index
+from .terminal_connections import orient_proven_returning_canals
 
 
 def directed_side_stream_connections(node_ids, main_nodes, distances):
@@ -266,14 +267,19 @@ def find_side_networks(
     Purely undirected connections are deliberately ignored. A tributary such
     as the Sieber may be topologically connected to an upstream ditch system,
     but it is not a side stream unless the mapped Way directions form one
-    continuous downstream route from and back to the main river.
+    continuous downstream route from and back to the main river. A proven
+    returning canal may use its parent's direction in the temporary graph;
+    contradictory raw canal Ways are reported separately as QA errors.
     """
     graph = _non_main_waterway_graph(dataset, result, excluded_way_ids)
+    relation_index = relation_index if relation_index is not None else waterway_relation_index(dataset)
+    direction_diagnostics = orient_proven_returning_canals(dataset, result, path, graph, relation_index)
     main_nodes = set(path)
     main_index = {node: index for index, node in enumerate(path)}
     branches = []
     consumed_way_ids = set()
     candidates, unresolved_components = _directed_side_paths(graph, main_nodes)
+    unresolved_components.extend(direction_diagnostics)
 
     for group in _group_overlapping_paths(candidates):
         paths = group["paths"]

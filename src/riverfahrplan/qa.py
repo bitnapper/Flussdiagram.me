@@ -504,6 +504,7 @@ def collect_osm_qa_findings(dataset, result, model):
         )
 
     side_network_messages = {
+        "reversed_canal_way": "OSM-Way {way_id} des rückmündenden Kanals {canal_id} widerspricht der durch das Anschlussgewässer belegten Fließrichtung; beide Kanalanschlüsse werden dargestellt, OSM-Richtung prüfen.",
         "cycle": (
             "Das innere Seitennetz zwischen den Nodes {outlet_node_id} und "
             "{inlet_node_id} enthält einen gerichteten Zyklus; zusätzliche "
@@ -527,13 +528,16 @@ def collect_osm_qa_findings(dataset, result, model):
             continue
         details = {
             key: diagnostic[key]
-            for key in ("node_ids", "way_ids", "node_count", "limit")
+            for key in ("node_ids", "way_ids", "node_count", "limit", "canal_id", "parent_relation_id")
             if key in diagnostic
         }
         findings.append(
             QaFinding(
                 f"side_network_{reason}",
                 message.format(**diagnostic),
+                severity="error" if reason == "reversed_canal_way" else "warning",
+                object_type="way" if reason == "reversed_canal_way" else None,
+                osm_id=diagnostic.get("way_id") if reason == "reversed_canal_way" else None,
                 wikidata_id=model.wikidata_id,
                 details=details,
             )
