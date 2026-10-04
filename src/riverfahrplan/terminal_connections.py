@@ -70,3 +70,98 @@ def returning_canal_context(dataset, result, main, path, relation_index):
     if len(matches) > 1:
         diagnostics.append({'reason':'multiple_parent_rivers', 'relation_ids':[m['relation_id'] for m in matches]})
     return None, diagnostics
+
+
+def orient_proven_returning_canals(dataset, result, path, graph, relation_index):
+    """Use the same proven parent relation in the inverse river view.
+
+    Only complete, uniquely identified linear canal chains qualify. Correct
+    edge directions in this temporary classification graph, preserving the
+    raw OSM ways and recording every contradictory way as a QA error.
+    """
+    from .graph import GraphResult, determine_main_way_ids, edge_key, main_component, main_path
+    from .river_identity import relation_river_id, way_only_components
+    main_nodes = set(path)
+    adjacent = {wid for node in path for other in result.graph.neighbors(node)
+                for wid in result.graph[node][other]['way_ids'] - result.main_way_ids
+                if wid in dataset.ways and dataset.ways[wid].tags.get('waterway') == 'canal'}
+    targets = set()
+    uncovered = set()
+    for wid in adjacent:
+        relations = [rel for rel in relation_index.get(wid, ()) if rel.tags.get('waterway') == 'canal']
+        if relations:
+            targets.update(relation_river_id(rel) for rel in relations)
+        elif dataset.ways[wid].tags.get('wikidata'):
+            targets.add(dataset.ways[wid].tags['wikidata'])
+        else:
+            uncovered.add(wid)
+    if uncovered:
+        targets.update(rid for rid, ways in way_only_components(dataset, {'canal'}).items() if ways & uncovered)
+    diagnostics = []
+    available_way_ids = {wid for _a,_b,edge in graph.edges(data=True) for wid in edge["way_ids"]}
+    station = {n:i for i,n in enumerate(path)}
+    for rid in sorted(targets):
+        ids = determine_main_way_ids(dataset, rid)
+        edges = {edge_key(a,b) for wid in ids if wid in dataset.ways
+                 for a,b in zip(dataset.ways[wid].node_ids, dataset.ways[wid].node_ids[1:])
+                 if result.graph.has_edge(a,b)}
+        # Reuse the existing graph; never rebuild the whole neighborhood for
+        # each adjacent canal when processing a large parent river.
+        canal_result = GraphResult(result.graph, result.directed_votes, ids, edges)
+        # Excluded transfers must not be silently reintroduced.
+        if not ids or ids & result.main_way_ids or not ids <= available_way_ids:
+            continue
+        if any(dataset.ways[wid].tags.get('wikidata') not in {None, '', rid}
+               or {relation_river_id(rel) for rel in relation_index.get(wid, ())
+                   if rel.tags.get('waterway') == 'canal'} - {rid}
+               for wid in ids):
+            continue
+        try:
+            canal_main = main_component(canal_result)
+        except ValueError:
+            continue
+        used_ids = {wid for _a,_b,edge in canal_main.edges(data=True) for wid in edge["way_ids"] if wid in ids}
+        if used_ids != ids or not nx.is_tree(canal_main) or any(degree > 2 for _node,degree in canal_main.degree):
+            continue
+        endpoints = [n for n,degree in canal_main.degree if degree == 1]
+        if len(endpoints) != 2 or set(canal_main) & main_nodes != set(endpoints):
+            continue
+        canal_path = main_path(canal_main, endpoints[0])
+        context, _uncertain = returning_canal_context(dataset, canal_result, canal_main, canal_path, relation_index)
+        if not context or not {w for w in context['way_ids'] if w in dataset.ways} <= result.main_way_ids:
+            continue
+        source,mouth = context['source_node_id'],context['mouth_node_id']
+        if station[source] <= station[mouth]:
+            continue
+        downstream = list(reversed(main_path(canal_main, mouth)))
+        index = {n:i for i,n in enumerate(downstream)}
+        diagnostic_start = len(diagnostics)
+        for wid in sorted(ids):
+            way = dataset.ways.get(wid)
+            if way is None:
+                continue
+            reversed_nodes = {n for a,b in zip(way.node_ids,way.node_ids[1:])
+                              if a in index and b in index and index[a] > index[b]
+                              for n in (a,b)}
+            if reversed_nodes:
+                diagnostics.append({'reason':'reversed_canal_way','way_id':wid,'way_ids':[wid],
+                                    'node_ids':sorted(reversed_nodes), 'canal_id':rid,
+                                    'parent_relation_id':context['relation_id']})
+        if len(diagnostics) == diagnostic_start:
+            continue
+        # Replace only this canal's membership; co-located unrelated edges
+        # retain their own mapped direction and identity.
+        for a,b in zip(downstream,downstream[1:]):
+            edge_ids = canal_main[a][b]['way_ids'] & ids
+            for u,v in [(a,b),(b,a)]:
+                if graph.has_edge(u,v):
+                    remaining = graph[u][v]['way_ids'] - edge_ids
+                    if remaining:
+                        graph[u][v]['way_ids'] = remaining
+                    else:
+                        graph.remove_edge(u,v)
+            if graph.has_edge(a,b):
+                graph[a][b]['way_ids'].update(edge_ids)
+            else:
+                graph.add_edge(a,b,way_ids=set(edge_ids),length_m=canal_main[a][b]['length_m'])
+    return diagnostics

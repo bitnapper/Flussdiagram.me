@@ -151,3 +151,79 @@ def test_canal_water_surface_does_not_block_parent_connection(endpoint,multipoly
     assert m.source_donor.osm_id==m.mouth_receiver.osm_id==200
     assert m.source_waterbody is None
     assert not any(b.label=='Parent' for b in m.branches)
+
+
+@pytest.mark.parametrize('way_only',[False,True])
+def test_mixed_direction_canal_retains_both_connections_in_parent_view(way_only):
+    import copy
+    x=dataset(reverse=True)
+    if way_only:
+        del x.relations[100]
+        for wid in [10,11]:x.ways[wid].tags.pop('wikidata')
+    before=copy.deepcopy(x.to_overpass_json())
+    g,m=model(x,'Q2')
+    canal=[b for b in m.branches if b.label=='Canal']
+    assert len(canal)==1 and canal[0].kind=='side_stream'
+    assert {c['node_id'] for c in canal[0].connections}=={1,3}
+    qa=collect_osm_qa_findings(x,g,m)
+    assert any(q.code=='side_network_reversed_canal_way' and q.osm_id==10 and q.severity=='error' for q in qa)
+    assert x.to_overpass_json()==before
+
+
+def test_real_old_canal_direction_conflicts_in_rhume_view():
+    import json
+    x=OsmDataset();x.merge_json(json.loads((Path(__file__).parent/'fixtures/rhumekanal_terminal_connections.json').read_text()))
+    del x.relations[21484910]
+    for wid in [323027049,323027051,323027052,323027053]:x.ways[wid].node_ids.reverse()
+    g,m=model(x,'Q521276')
+    canal=[b for b in m.branches if b.label=='Rhumekanal']
+    assert len(canal)==1 and canal[0].kind=='side_stream'
+    assert {c['node_id'] for c in canal[0].connections}=={2128901999,3298248050}
+    assert {q.osm_id for q in collect_osm_qa_findings(x,g,m) if q.code=='side_network_reversed_canal_way'}=={323027049,323027051,323027052,323027053}
+
+
+@pytest.mark.parametrize('change',['extra_contact','missing_continuation','unnamed','fork','missing_member'])
+def test_uncertain_canal_direction_is_not_inferred(change):
+    x=dataset(reverse=True)
+    if change=='extra_contact':x.ways[20].node_ids=[4,1,2,6,3,5]
+    elif change=='missing_continuation':x.ways[20].node_ids=[1,6,3,5]
+    elif change=='unnamed':
+        del x.relations[100]
+        for wid in [10,11]:x.ways[wid].tags={'waterway':'canal'}
+    elif change=='missing_member':x.relations[100].members.append({'type':'way','ref':9999,'role':''})
+    else:
+        x.ways[12]=OsmWay(12,[2,7],{'waterway':'canal','wikidata':'Q1'})
+        x.relations[100].members.append({'type':'way','ref':12,'role':''})
+    g,m=model(x,'Q2')
+    assert not any(q.code=='side_network_reversed_canal_way' for q in collect_osm_qa_findings(x,g,m))
+
+
+def test_old_fixture_reproduces_uploaded_main_direction_before_terminal_fix(monkeypatch):
+    import json
+    from riverfahrplan import hydrology
+    x=OsmDataset();x.merge_json(json.loads((Path(__file__).parent/'fixtures/rhumekanal_terminal_connections.json').read_text()))
+    del x.relations[21484910]
+    for wid in [323027049,323027051,323027052,323027053]:x.ways[wid].node_ids.reverse()
+    monkeypatch.setattr(hydrology,'returning_canal_context',lambda *args:(None,[]))
+    g,m=model(x,'W202939662')
+    # These terminals and the single reversed Way match the uploaded old model.
+    assert (m.source_node_id,m.mouth_node_id)==(3298248050,2128901999)
+    assert {q.osm_id for q in collect_osm_qa_findings(x,g,m) if q.code=='reversed_main_way'}=={202939662}
+
+
+def test_inferred_canal_direction_preserves_colocated_unrelated_edge():
+    from riverfahrplan.side_networks import _non_main_waterway_graph
+    from riverfahrplan.terminal_connections import orient_proven_returning_canals
+    from riverfahrplan.water_features import waterway_relation_index
+    from riverfahrplan.graph import main_component,main_path,choose_mouth
+    x=dataset(reverse=True)
+    x.ways[40]=OsmWay(40,[2,1],{'waterway':'stream','name':'Other'})
+    g=build_graph(x,'Q2');main=main_component(g)
+    path=main_path(main,choose_mouth(main,g.directed_votes))
+    original_ids=set(g.graph[1][2]['way_ids'])
+    side=_non_main_waterway_graph(x,g)
+    errors=orient_proven_returning_canals(x,g,path,side,waterway_relation_index(x))
+    assert any(d['way_id']==10 for d in errors)
+    assert side[1][2]['way_ids']=={10}
+    assert side[2][1]['way_ids']=={40}
+    assert g.graph[1][2]['way_ids']==original_ids
