@@ -4,6 +4,7 @@ import csv
 from datetime import date, datetime, timezone
 from email.utils import parsedate_to_datetime
 import io
+import html
 import json
 from pathlib import Path
 import re
@@ -22,7 +23,8 @@ NLWKN = 'https://www.umweltkarten-niedersachsen.de/arcgis/rest/services/Hydro_wm
 QID = re.compile(r'Q[1-9][0-9]*')
 GKZ = re.compile(r'[1-9][0-9]{0,12}')
 FIELDS = ('river_id', 'name', 'wikidata_id', 'gkz', 'existing_values', 'status',
-          'reason', 'osm_objects', 'official_name', 'source_url', 'source_retrieved', 'checked_at', 'code_owners')
+          'reason', 'osm_objects', 'official_name', 'source_url', 'source_retrieved', 'checked_at', 'code_owners',
+          'explanation', 'action', 'code_owner_details')
 
 
 def _retry_delay(response, attempt):
@@ -211,7 +213,8 @@ def fetch_entities(qids, session=None, maxlag=None):
     for offset in range(0, len(ids), 50):
         batch = ids[offset:offset + 50]
         params = {'action':'wbgetentities', 'ids':'|'.join(batch),
-                  'props':'claims', 'format':'json', 'redirects':'no'}
+                  'props':'claims|labels', 'languages':'de|en', 'languagefallback':1,
+                  'format':'json', 'redirects':'no'}
         if maxlag is not None:
             params['maxlag'] = maxlag
         data = _read_json(session, API, params)
@@ -288,7 +291,13 @@ def review_candidates(candidates, entities, owners, checked_at=None):
                'official_name':c.get('official', {}).get('gew_name') or '',
                'source_url':c.get('source', {}).get('record_url') or c.get('source', {}).get('url', ''),
                'source_retrieved':c.get('source', {}).get('retrieved', ''), 'checked_at':checked_at,
-               'code_owners':';'.join(sorted(owners.get(code, set())))}
+               'code_owners':';'.join(sorted(owners.get(code, set()))),
+               'explanation':'', 'action':'', 'code_owner_details':''}
+        # Even a blocked duplicate-code row must show the target's own values.
+        current = entities.get(qid, {}).get('claims', {})
+        if isinstance(current, dict) and isinstance(current.get(PROPERTY, []), list):
+            row['existing_values'] = ';'.join(str(s.get('mainsnak', {}).get('datavalue', {}).get('value', '<unknown/no value>'))
+                                               for s in current.get(PROPERTY, []))
         if not isinstance(qid, str) or not QID.fullmatch(qid):
             row.update(status='no_wikidata', reason='no_valid_wikidata_identity')
         elif len(by_qid.get(qid, set())) > 1 or len(by_code.get(code, set())) > 1:
@@ -328,6 +337,192 @@ def review_candidates(candidates, entities, owners, checked_at=None):
     return rows, '\n'.join(lines) + ('\n' if lines else '')
 
 
+def _label(entity, qid):
+    labels = entity.get('labels', {})
+    return labels.get('de', labels.get('en', {})).get('value') or qid
+
+
+def _claims(entity):
+    return entity.get('claims', {}).get(PROPERTY, []) if isinstance(entity.get('claims'), dict) else []
+
+
+def fetch_official_names(names, session=None):
+    """Look up names only for diagnostics, never as export confirmation."""
+    session = session or requests.Session()
+    names = sorted({name for name in names if isinstance(name, str) and 0 < len(name) <= 200 and not any(ord(c) < 32 for c in name)})
+    features = []
+    for offset in range(0, len(names), 20):
+        batch = names[offset:offset + 20]
+        literals = ','.join("'" + name.replace("'", "''") + "'" for name in batch)
+        seen = set()
+        for page in range(100):
+            response = session.get(NLWKN + '/query', params={
+                'f':'json', 'where':f'gew_name IN ({literals})',
+                'outFields':'objectid,gkz,gwz,gew_name', 'returnGeometry':'false',
+                'orderByFields':'objectid', 'resultOffset':page * 1000, 'resultRecordCount':1000,
+            }, timeout=30)
+            response.raise_for_status()
+            data = response.json()
+            if data.get('error') or not isinstance(data.get('features'), list):
+                raise ValueError('Amtliche Namensabfrage fehlgeschlagen')
+            for feature in data['features']:
+                attributes = feature.get('attributes', {})
+                ident = attributes.get('objectid')
+                if not isinstance(ident, int) or ident in seen:
+                    raise ValueError('Amtliche Namensabfrage liefert ungültige oder doppelte IDs')
+                seen.add(ident)
+                features.append({'properties':attributes})
+            if not data.get('exceededTransferLimit') and len(data['features']) < 1000:
+                break
+        else:
+            raise ValueError('Amtliche Namensabfrage überschreitet Seitenlimit')
+    return {'source':{'name':'NLWKN', 'url':NLWKN, 'license':'Datenlizenz Deutschland – Namensnennung 2.0',
+                      'retrieved':date.today().isoformat()}, 'features':features}
+
+
+REASONS = {
+    'same_value_already_present':'Die bestätigte Kennzahl ist an diesem Item bereits vorhanden.',
+    'confirmed_missing':'Die bestätigte Kennzahl fehlt; Ergänzung ist vorbereitet.',
+    'code_already_assigned_to_other_wikidata_item':'Dieselbe Kennzahl steht auch an anderen Wikidata-Items. Das beweist keinen Fehler am betrachteten Gewässer.',
+    'conflicting_import_assignments':'Die importierten Zuordnungen widersprechen sich; zuerst die OSM-/Gewässerzuordnung prüfen.',
+    'existing_different_unknown_or_deprecated_statement':'Am Item steht eine abweichende, unbekannte oder veraltete P3866-Aussage.',
+    'official_name_mismatch':'Amtlicher Gewässername und Diagrammname weichen ab; keine automatische Gleichsetzung.',
+    'official_code_missing':'Im verwendeten amtlichen Abruf fehlt ein Datensatz für diese Kennzahl.',
+    'ambiguous_official_code':'Mehrere amtliche Datensätze tragen dieselbe Gebietskennzahl.',
+    'official_watercourse_code_mismatch':'Die amtliche Gewässerkennzahl gwz stimmt nicht mit der vorgeschlagenen Nummer überein.',
+    'missing_or_conflicting_osm_code':'An den zugeordneten OSM-Objekten fehlt eine eindeutige ref:fgkz.',
+    'conflicting_osm_wikidata_identity':'Die Wikidata-Tags der zugeordneten OSM-Objekte widersprechen der Gewässer-ID.',
+    'missing_source_or_retrieval_date':'Quellenangaben oder ein gültiges Abrufdatum fehlen.',
+    'unsupported_official_source':'Für diese Quelle gibt es noch keine bestätigende Belegprüfung.',
+    'missing_official_object_identity':'Die amtliche Datensatz-ID fehlt.',
+    'legacy_import_requires_reimport':'Alter Import ohne Kennzahlbelege; einmal erneut aus den Rohdaten importieren.',
+    'no_unique_named_whole_watercourse_record':'Ältere Belegprüfung hat den amtlichen Datensatz verworfen; erneut importieren, damit die aktuelle Prüfung ihn bewertet.',
+    'no_valid_wikidata_identity':'Keine Wikidata-ID zugeordnet; keine bestehende Aussage kann ergänzt werden.',
+    'missing_redirected_or_incomplete_entity':'Wikidata-Item fehlt, ist weitergeleitet oder wurde unvollständig geliefert.',
+    'already_exported_from_another_import':'Dieselbe Ergänzung wurde bereits aus einem anderen Import vorbereitet.',
+    'unconfirmed_evidence':'Die gespeicherten Belege reichen für eine bestätigte Zuordnung nicht aus.',
+}
+
+
+def explain_rows(rows, candidates, entities, official=None, official_error=''):
+    """Add actionable diagnostics. Name-only evidence is explicitly unverified."""
+    confirmed = {}
+    for candidate in candidates:
+        qid = candidate.get('wikidata_id')
+        if qid and _confirmed(candidate):
+            confirmed.setdefault(qid, []).append(candidate)
+    for row in rows:
+        qid, code = row['wikidata_id'], row['gkz']
+        row['explanation'] = REASONS.get(row['reason'], 'Zuordnung und Quellen prüfen: ' + str(row['reason']))
+        if row['status'] in {'existing', 'duplicate'}:
+            row['action'] = 'Keine Ergänzung nötig.'
+        elif row['status'] == 'ready':
+            row['action'] = 'Prüfen und die vorbereitete QuickStatements-Ergänzung importieren.'
+        elif row['reason'] in {'legacy_import_requires_reimport', 'no_unique_named_whole_watercourse_record'}:
+            row['action'] = 'Einzugsgebiet erneut importieren; kein PBF-Neubuild nötig.'
+        elif row['reason'] == 'official_name_mismatch':
+            row['action'] = f'Diagrammname {row["name"]!r} mit amtlichem Namen {row["official_name"]!r} vergleichen.'
+        elif row['reason'] == 'existing_different_unknown_or_deprecated_statement':
+            row['action'] = f'P3866 an https://www.wikidata.org/wiki/{qid} anhand des amtlichen Belegs prüfen; bestätigter Wert: {code}.'
+        else:
+            row['action'] = 'Die aufgeführten Zuordnungen und Belege prüfen; keine automatische Korrektur.'
+        details = []
+        for owner in filter(None, row['code_owners'].split(';')):
+            entity = entities.get(owner, {})
+            available = entity.get('id') == owner and 'missing' not in entity and 'redirect' not in entity
+            claims = _claims(entity) if available else []
+            matching = [s for s in claims if s.get('mainsnak', {}).get('datavalue', {}).get('value') == code]
+            detail = {'wikidata_id':owner, 'name':_label(entity, owner),
+                      'url':f'https://www.wikidata.org/wiki/{owner}#P3866',
+                      'statement_ids':[s.get('id', '') for s in matching],
+                      'ranks':[s.get('rank', 'normal') for s in matching],
+                      'current_values':[{'value':s.get('mainsnak', {}).get('datavalue', {}).get('value'),
+                                         'rank':s.get('rank', 'normal')} for s in claims],
+                      'currently_present':bool(matching), 'suggestions':[]}
+            alternatives = {c['gkz']:c for c in confirmed.get(owner, []) if c['gkz'] != code}
+            if len(alternatives) == 1:
+                alternative = next(iter(alternatives.values()))
+                detail['suggestions'].append({'value':alternative['gkz'], 'verified':True,
+                    'url':alternative['source']['record_url'], 'retrieved':alternative['source']['retrieved']})
+            elif official and _source_valid(official.get('source', {})) and official['source'].get('url') == NLWKN:
+                for feature in official.get('features', []):
+                    p = feature.get('properties', {})
+                    value = p.get('gwz')
+                    if (isinstance(value, str) and GKZ.fullmatch(value) and value != code and p.get('gkz') == value and
+                            _name(p.get('gew_name')) == _name(detail['name']) and isinstance(p.get('objectid'), int)):
+                        url = NLWKN + '/query?' + urlencode({'f':'json', 'objectIds':str(p['objectid']),
+                                                             'outFields':'*', 'returnGeometry':'false'})
+                        suggestion = {'value':value, 'verified':False, 'url':url,
+                                      'retrieved':official['source']['retrieved']}
+                        if suggestion not in detail['suggestions']:
+                            detail['suggestions'].append(suggestion)
+            active_values = {s.get('mainsnak', {}).get('datavalue', {}).get('value') for s in claims
+                             if s.get('rank') != 'deprecated' and isinstance(s.get('mainsnak', {}).get('datavalue', {}).get('value'), str)}
+            for suggestion in detail['suggestions']:
+                suggestion['already_present'] = suggestion['value'] in active_values
+            if owner != qid and matching and all(s.get('rank') == 'deprecated' for s in matching):
+                detail['action'] = f'{detail["name"]} ({owner}): {code} steht nur in veralteten Aussagen (deprecated); kein aktueller Kennzahlkonflikt daraus ableitbar.'
+                present = [s['value'] for s in detail['suggestions'] if s['already_present']]
+                if present:
+                    detail['action'] += f' Ersatzwert {", ".join(present)} bereits vorhanden; keine erneute Korrektur vorgeschlagen.'
+            elif owner != qid and matching:
+                if len(detail['suggestions']) == 1:
+                    suggestion = detail['suggestions'][0]
+                    certainty = 'Belegte alternative Zuordnung' if suggestion['verified'] else 'Amtlicher Namenstreffer; Identität vor Änderung prüfen'
+                    if suggestion['already_present']:
+                        detail['action'] = f'{detail["name"]} ({owner}): Ersatzwert {suggestion["value"]} bereits vorhanden; die zusätzliche aktive Aussage P3866={code} prüfen. {certainty}.'
+                    else:
+                        detail['action'] = f'{detail["name"]} ({owner}): P3866 {code} → {suggestion["value"]}. {certainty}.'
+                else:
+                    detail['action'] = f'P3866={code} an {detail["name"]} ({owner}) prüfen; kein eindeutiger Ersatzwert belegt.'
+            elif not available:
+                detail['action'] = 'Das Item fehlt, ist weitergeleitet oder wurde unvollständig geliefert; keine Korrektur ableitbar.'
+            elif not matching:
+                detail['action'] = 'Query Service nennt dieses Item, aber die aktuelle Item-Abfrage bestätigt diese Aussage nicht; möglicherweise verzögerter Index.'
+            else:
+                if any(c['gkz'] == code for c in confirmed.get(owner, [])):
+                    detail['action'] = 'Die Kennzahl am betrachteten Item entspricht dem amtlichen Beleg; keine Änderung daran vorgeschlagen.'
+                else:
+                    detail['action'] = 'Die Kennzahl steht an diesem Item; ihre Zuordnung vor einer Änderung prüfen.'
+            details.append(detail)
+        row['code_owner_details'] = json.dumps(details, ensure_ascii=False) if details else ''
+        if row['reason'] == 'code_already_assigned_to_other_wikidata_item':
+            row['action'] = ' '.join(d['action'] for d in details)
+        if official_error and row['status'] == 'conflict':
+            row['explanation'] += ' Zusätzliche amtliche Namenstreffer konnten nicht geladen werden: ' + official_error
+    return rows
+
+
+def conflict_report(rows):
+    def escape(text):
+        return html.escape(str(text)).replace('|', '\\|').replace('\n', ' ')
+    lines = ['# GKZ-Prüfbericht', '',
+             'Korrekturvorschläge sind ausschließlich zur manuellen Prüfung. Die QuickStatements-Datei enthält weiterhin nur bestätigte Ergänzungen.', '']
+    issues = [r for r in rows if r['status'] in {'conflict', 'review', 'unavailable'}]
+    if not issues:
+        lines.extend(['Keine blockierenden Konflikte oder ungeklärten Belege gemeldet.', ''])
+    for row in issues:
+        lines.extend([f'## {escape(row["name"] or row["river_id"])} — {escape(row["gkz"] or "Kennzahl fehlt")}', '',
+                      f'Status: `{row["status"]}` · {escape(row["explanation"])}', ''])
+        if QID.fullmatch(row['wikidata_id']):
+            lines.extend([f'Betrachtetes Item: [{row["wikidata_id"]}](https://www.wikidata.org/wiki/{row["wikidata_id"]}#P3866). '
+                          f'Aktuelle P3866-Werte: {escape(row["existing_values"] or "keine geliefert")}.', ''])
+        if row['source_url']:
+            # Imported record URLs are reconstructed and validated for confirmed evidence.
+            lines.extend([f'Amtlicher Beleg: {escape(row["source_url"])} · Abruf {escape(row["source_retrieved"])}.', ''])
+        lines.extend([escape(row['action']), ''])
+        for detail in json.loads(row['code_owner_details'] or '[]'):
+            lines.extend([f'- [{escape(detail["name"])} ({detail["wikidata_id"]})]({detail["url"]}): {escape(detail["action"])}'])
+            if detail['statement_ids']:
+                lines.append('  Aussage-IDs: ' + escape('; '.join(detail['statement_ids'])) + '. Rang: ' + escape('; '.join(detail['ranks'])) + '.')
+            lines.append('  Alle aktuellen P3866-Aussagen: ' + escape('; '.join(f'{v["value"]} ({v["rank"]})' for v in detail['current_values'])) + '.')
+            for suggestion in detail['suggestions']:
+                lines.append(f'  Amtlicher Ersatzwert: **{suggestion["value"]}** · [Datensatz]({suggestion["url"]}) · Abruf {suggestion["retrieved"]}. '
+                             + ('Zuordnung durch gespeicherte OSM-/amtliche Belege bestätigt.' if suggestion['verified'] else 'Nur Namenstreffer, noch keine bestätigte Item-Zuordnung.'))
+        lines.append('')
+    return '\n'.join(lines)
+
+
 def review_csv(rows):
     buffer = io.StringIO(newline='')
     writer = csv.DictWriter(buffer, fieldnames=FIELDS)
@@ -355,23 +550,51 @@ def main():
     parser.add_argument('--output', type=Path, required=True, help='Buildordner mit importierten Einzugsgebieten')
     parser.add_argument('--review', type=Path, required=True)
     parser.add_argument('--quickstatements', type=Path, required=True)
+    parser.add_argument('--conflicts', type=Path, help='lesbarer Prüfbericht; Standard: <review>.conflicts.md')
+    parser.add_argument('--official-input', type=Path, help='gespeicherter NLWKN-Rohabruf für Ersatzwert-Vorschläge; sonst amtliche Namensabfrage')
     parser.add_argument('--maxlag', type=int, help='für unbeaufsichtigte Läufe empfohlen: --maxlag 5; interaktiv ohne Lag-Sperre')
     args = parser.parse_args()
     try:
-        destinations = [args.review.resolve(), args.quickstatements.resolve()]
-        if destinations[0] == destinations[1] or any(p.is_relative_to(args.output.resolve()) for p in destinations):
+        report_path = args.conflicts or args.review.with_suffix('.conflicts.md')
+        destinations = [p.resolve() for p in (args.review, args.quickstatements, report_path)]
+        if len(set(destinations)) != len(destinations) or any(p.is_relative_to(args.output.resolve()) for p in destinations):
             raise ValueError('Exportdateien müssen verschieden sein und außerhalb des Buildordners liegen')
+        if args.official_input and args.official_input.resolve() in destinations:
+            raise ValueError('Die amtliche Quelldatei darf nicht überschrieben werden')
         candidates = load_candidates(args.output)
         ids = {c['wikidata_id'] for c in candidates if isinstance(c.get('wikidata_id'), str) and QID.fullmatch(c['wikidata_id'])}
         entities = fetch_entities(ids, maxlag=args.maxlag) if args.maxlag is not None else fetch_entities(ids)
         owners = fetch_code_owners({c['gkz'] for c in candidates if _confirmed(c)})
+        additional_ids = set().union(*owners.values()) - ids if owners else set()
+        if additional_ids:
+            additional = fetch_entities(additional_ids, maxlag=args.maxlag) if args.maxlag is not None else fetch_entities(additional_ids)
+            entities.update(additional)
         rows, statements = review_candidates(candidates, entities, owners)
+        foreign_ids = {owner for row in rows if row['status'] == 'conflict'
+                       for owner in row['code_owners'].split(';') if owner and owner != row['wikidata_id']}
+        official, official_error = None, ''
+        if foreign_ids:
+            try:
+                if args.official_input:
+                    official = json.loads(args.official_input.read_text(encoding='utf-8'))
+                    if not isinstance(official, dict) or not isinstance(official.get('features'), list) or not _source_valid(official.get('source', {})) or official['source'].get('url') != NLWKN:
+                        raise ValueError('Amtliche Quelldatei benötigt gültige NLWKN-Quellenangaben und Abrufdatum')
+                else:
+                    official = fetch_official_names({_label(entities.get(qid, {}), qid) for qid in foreign_ids})
+            except (OSError, ValueError, requests.RequestException) as error:
+                official_error = str(error)
+                print(f'Hinweis: Zusätzliche amtliche Vorschläge fehlen: {error}', file=sys.stderr)
+        explain_rows(rows, candidates, entities, official, official_error)
         _write(args.review, review_csv(rows))
         _write(args.quickstatements, statements)
+        _write(report_path, conflict_report(rows))
         counts = {status:sum(r['status'] == status for r in rows) for status in sorted({r['status'] for r in rows})}
         print('GKZ-Prüfung: ' + ', '.join(f'{k}={v}' for k, v in counts.items()))
         print(f'Prüftabelle: {args.review.resolve()}')
+        print(f'Prüfbericht: {report_path.resolve()}')
         print(f'QuickStatements: {args.quickstatements.resolve()} ({len(statements.splitlines())} Ergänzungen; keine Wikidata-Schreibzugriffe)')
+        for row in [r for r in rows if r['status'] == 'conflict'][:5]:
+            print(f'Konflikt {row["name"] or row["river_id"]} ({row["wikidata_id"]}): {row["action"]}')
     except (OSError, ValueError, TypeError, KeyError, requests.RequestException) as error:
         parser.exit(1, f'Fehler: {error}\n')
 

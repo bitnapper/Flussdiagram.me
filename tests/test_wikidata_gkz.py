@@ -332,3 +332,152 @@ def test_official_code_failures_are_distinguishable(change,reason):
     rows,qs=g.review_candidates(cs,entity(),{})
     assert rows[0]['reason']==reason
     assert not qs
+
+
+def gose_conflict():
+    raw,river=fixture()
+    p=raw['features'][0]['properties'];p.update(objectid=2230,gkz='48214',gwz='48214',gew_name='Abzucht')
+    river.update(name='Abzucht',wikidata_id='Q336685')
+    river['metadata']['osm_objects'][0]['tags'].update(wikidata='Q336685',**{'ref:fgkz':'48214'})
+    cs=[{**c,'river_id':'Q701512'} for c in g.build_candidates(raw,river,'48214')]
+    entities={
+        'Q336685':{'id':'Q336685','labels':{'de':{'value':'Abzucht'}},'claims':{'P3866':[{**claim('48214'),'id':'Q336685$statement'}]}},
+        'Q464715':{'id':'Q464715','labels':{'de':{'value':'Gose'}},'claims':{'P3866':[{**claim('48214'),'id':'Q464715$statement'}]}},
+    }
+    official={'source':raw['source'],'features':[{'properties':{'objectid':4252,'gkz':'482144','gwz':'482144','gew_name':'Gose'}}]}
+    return cs,entities,{'48214':{'Q336685','Q464715'}},official
+
+
+def test_gose_conflict_explains_correct_target_wrong_other_item_and_possible_replacement():
+    cs,entities,owners,official=gose_conflict()
+    rows,qs=g.review_candidates(cs,entities,owners)
+    g.explain_rows(rows,cs,entities,official)
+    assert not qs
+    assert rows[0]['existing_values']=='48214'
+    assert 'Gose (Q464715): P3866 48214 → 482144' in rows[0]['action']
+    details=json.loads(rows[0]['code_owner_details'])
+    gose=next(d for d in details if d['wikidata_id']=='Q464715')
+    assert gose['statement_ids']==['Q464715$statement']
+    assert gose['suggestions'][0]['verified'] is False
+    report=g.conflict_report(rows)
+    assert 'Gose (Q464715)' in report
+    assert 'https://www.wikidata.org/wiki/Q464715#P3866' in report
+    assert 'objectIds=4252' in report
+    assert '48214 → 482144' in report
+    assert 'Nur Namenstreffer' in report
+    assert 'keine Änderung daran vorgeschlagen' in report
+
+
+def test_confirmed_alternative_uses_exact_osm_evidence_and_stays_out_of_quickstatements():
+    cs,entities,owners,official=gose_conflict()
+    raw,river=fixture()
+    raw['features'][0]['properties'].update(objectid=4252,gkz='482144',gwz='482144',gew_name='Gose')
+    river.update(name='Gose',wikidata_id='Q464715')
+    river['metadata']['osm_objects'][0]['tags'].update(wikidata='Q464715',**{'ref:fgkz':'482144'})
+    cs += [{**c,'river_id':'Q464715'} for c in g.build_candidates(raw,river,'482144')]
+    rows,qs=g.review_candidates(cs,entities,owners)
+    g.explain_rows(rows,cs,entities)
+    gose=next(d for d in json.loads(rows[0]['code_owner_details']) if d['wikidata_id']=='Q464715')
+    assert gose['suggestions'][0]['verified'] is True
+    assert not qs
+
+
+def test_conflict_without_evidence_never_invents_replacement():
+    cs,entities,owners,_=gose_conflict()
+    rows,_=g.review_candidates(cs,entities,owners)
+    g.explain_rows(rows,cs,entities)
+    assert 'kein eindeutiger Ersatzwert belegt' in rows[0]['action']
+    assert all(not d['suggestions'] for d in json.loads(rows[0]['code_owner_details']))
+
+
+def test_stale_query_service_owner_does_not_suggest_changing_item():
+    cs,entities,owners,official=gose_conflict()
+    entities['Q464715']['claims']['P3866']=[claim('482144')]
+    rows,_=g.review_candidates(cs,entities,owners)
+    g.explain_rows(rows,cs,entities,official)
+    assert 'aktuelle Item-Abfrage bestätigt diese Aussage nicht' in rows[0]['action']
+    assert 'P3866 48214 →' not in rows[0]['action']
+
+
+def test_multiple_official_name_matches_remain_ambiguous():
+    cs,entities,owners,official=gose_conflict()
+    official['features'].append({'properties':{'objectid':999,'gkz':'123','gwz':'123','gew_name':'Gose'}})
+    rows,_=g.review_candidates(cs,entities,owners)
+    g.explain_rows(rows,cs,entities,official)
+    assert 'kein eindeutiger Ersatzwert belegt' in rows[0]['action']
+    assert 'P3866 48214 →' not in rows[0]['action']
+
+
+def test_official_lookup_sql_quotes_and_service_errors():
+    s=Session({'features':[{'attributes':{'objectid':1,'gkz':'123','gwz':'123','gew_name':"O'Brien"}}]})
+    data=g.fetch_official_names(["O'Brien"],s)
+    assert s.calls[0][1]['params']['where']=="gew_name IN ('O''Brien')"
+    assert data['features'][0]['properties']['gwz']=='123'
+    with pytest.raises(ValueError):g.fetch_official_names(['Gose'],Session({'error':{'message':'failed'}}))
+
+
+def test_cli_conflict_report_fetches_other_items_and_uses_cached_official_input(tmp_path,monkeypatch,capsys):
+    cs,entities,owners,official=gose_conflict()
+    out=tmp_path/'dist';publish_catchment(out,'Q701512',{'gkz_candidates':cs})
+    raw=tmp_path/'raw.json';raw.write_text(json.dumps(official))
+    review=tmp_path/'review.csv';qs=tmp_path/'qs.txt'
+    monkeypatch.setattr('sys.argv',['export','--output',str(out),'--review',str(review),'--quickstatements',str(qs),'--official-input',str(raw)])
+    calls=[]
+    def fetch(ids):
+        calls.append(set(ids));return {qid:entities[qid] for qid in ids}
+    monkeypatch.setattr(g,'fetch_entities',fetch)
+    monkeypatch.setattr(g,'fetch_code_owners',lambda codes:owners)
+    g.main()
+    assert calls==[{'Q336685'},{'Q464715'}]
+    assert qs.read_text()==''
+    assert '48214 → 482144' in review.with_suffix('.conflicts.md').read_text()
+    assert 'Gose (Q464715)' in capsys.readouterr().out
+    parsed=list(csv.DictReader(io.StringIO(review.read_text())))[0]
+    assert '48214 → 482144' in parsed['action']
+
+
+def test_optional_official_failure_reports_it_without_fabricating_correction(tmp_path,monkeypatch):
+    cs,entities,owners,_=gose_conflict()
+    out=tmp_path/'dist';publish_catchment(out,'Q701512',{'gkz_candidates':cs})
+    review=tmp_path/'review.csv';qs=tmp_path/'qs.txt'
+    monkeypatch.setattr('sys.argv',['export','--output',str(out),'--review',str(review),'--quickstatements',str(qs)])
+    monkeypatch.setattr(g,'fetch_entities',lambda ids:{qid:entities[qid] for qid in ids})
+    monkeypatch.setattr(g,'fetch_code_owners',lambda codes:owners)
+    def fail(names):raise ValueError('service unavailable')
+    monkeypatch.setattr(g,'fetch_official_names',fail)
+    g.main()
+    assert 'service unavailable' in review.with_suffix('.conflicts.md').read_text()
+    assert qs.read_text()==''
+
+
+def test_report_path_cannot_collide_with_export_or_overwrite_official_source(tmp_path,monkeypatch):
+    out=tmp_path/'dist';out.mkdir()
+    raw=tmp_path/'raw.json';raw.write_text('preserve')
+    monkeypatch.setattr('sys.argv',['export','--output',str(out),'--review',str(tmp_path/'review.csv'),'--quickstatements',str(tmp_path/'qs.txt'),'--conflicts',str(raw),'--official-input',str(raw)])
+    with pytest.raises(SystemExit):g.main()
+    assert raw.read_text()=='preserve'
+
+
+def test_deprecated_wrong_value_and_existing_replacement_are_not_proposed_again():
+    cs,entities,owners,official=gose_conflict()
+    entities['Q464715']['claims']['P3866'][0]['rank']='deprecated'
+    entities['Q464715']['claims']['P3866'].append(claim('482144'))
+    rows,_=g.review_candidates(cs,entities,owners)
+    g.explain_rows(rows,cs,entities,official)
+    assert 'steht nur in veralteten Aussagen' in rows[0]['action']
+    assert '482144 bereits vorhanden' in rows[0]['action']
+    assert 'keine erneute Korrektur' in rows[0]['action']
+    assert 'P3866 48214 →' not in rows[0]['action']
+    report=g.conflict_report(rows)
+    assert '482144 (normal)' in report
+    assert '48214 (deprecated)' in report
+
+
+def test_existing_replacement_does_not_generate_duplicate_addition_instruction():
+    cs,entities,owners,official=gose_conflict()
+    entities['Q464715']['claims']['P3866'].append(claim('482144'))
+    rows,_=g.review_candidates(cs,entities,owners)
+    g.explain_rows(rows,cs,entities,official)
+    assert 'Ersatzwert 482144 bereits vorhanden' in rows[0]['action']
+    assert 'zusätzliche aktive Aussage P3866=48214 prüfen' in rows[0]['action']
+    assert 'P3866 48214 →' not in rows[0]['action']
