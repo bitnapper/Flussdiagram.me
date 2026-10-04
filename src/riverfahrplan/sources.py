@@ -1,7 +1,7 @@
 """Source-waterbody and named-headwater recognition."""
 
 from .model import MouthReceiver, RiverSource, SourceBranch
-from .water_features import water_kind
+from .water_features import is_flowing_water_area, water_kind
 
 
 def _point_on_segment(point, start, end, tolerance=1e-12):
@@ -111,8 +111,7 @@ def find_mouth_waterbody(dataset, mouth_node_id):
     def is_standing_water(tags):
         return (
             (tags.get("natural") == "water" or bool(tags.get("water")))
-            and tags.get("water") != "river"
-            and tags.get("waterway") != "riverbank"
+            and not is_flowing_water_area(tags)
             and tags.get("waterway") not in {"river", "stream", "canal", "ditch", "drain"}
         )
 
@@ -300,9 +299,7 @@ def find_source_waterbody(dataset, result, path):
     def is_source_area(tags):
         is_water_area = tags.get("natural") == "water" or bool(tags.get("water"))
         is_wetland_area = tags.get("natural") == "wetland"
-        is_river_area = (
-            tags.get("water") == "river" or tags.get("waterway") == "riverbank"
-        )
+        is_river_area = is_flowing_water_area(tags)
         return (is_water_area or is_wetland_area) and not is_river_area
 
     for relation in dataset.relations.values():

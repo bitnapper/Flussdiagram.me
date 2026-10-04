@@ -1,6 +1,11 @@
 """Shared OSM water feature classification and relation selection."""
 
 
+def is_flowing_water_area(tags):
+    """Water surfaces of rivers/canals are not standing source/receiver lakes."""
+    return tags.get("water") in {"river", "canal"} or tags.get("waterway") == "riverbank"
+
+
 def water_kind(tags):
     if tags.get("natural") == "coastline":
         return "sea"
