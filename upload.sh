@@ -1,9 +1,41 @@
 #!/bin/sh
 set -eu
+
 repo_root=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
 cd "$repo_root"
 if [ "${1-}" != "--transfer" ]; then
     exec bash scripts/notify-job.sh --label Upload -- sh "$0" --transfer "$@"
 fi
 shift
-exec python3 scripts/deploy-site.py "$@"
+
+# Keep the previously configured Germany build and the existing server path.
+source_dir=dist-germany
+dry_run=false
+while [ "$#" -gt 0 ]; do
+    case "$1" in
+        --source)
+            [ "$#" -ge 2 ] || { echo "Fehler: --source benötigt einen Ordner." >&2; exit 2; }
+            source_dir=$2
+            shift 2
+            ;;
+        --dry-run) dry_run=true; shift ;;
+        *) echo "Usage: $0 [--source BUILDORDNER] [--dry-run]" >&2; exit 2 ;;
+    esac
+done
+
+if [ ! -s "$source_dir/web-index.json" ] || [ ! -d "$source_dir/rivers" ]; then
+    echo "Fehler: $source_dir enthält keinen vorbereiteten Build." >&2
+    exit 1
+fi
+# Prefix relative paths to keep colons and leading dashes local to rsync.
+case "$source_dir" in
+    /*) ;;
+    *) source_dir=./$source_dir ;;
+esac
+set -- -a -e ssh --checksum --delay-updates --delete-delay --stats \
+    --exclude=.render-state.json
+if [ "$dry_run" = true ]; then
+    set -- "$@" --dry-run --itemize-changes
+fi
+exec rsync "$@" -- "$source_dir/" \
+    burnus.net:/jails/flussdiagramme/usr/local/www/
