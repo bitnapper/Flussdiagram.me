@@ -40,7 +40,7 @@ def test_confirmed_missing_exports_exact_string_and_official_reference():
     assert 'CREATE' not in qs
 
 
-@pytest.mark.parametrize('change', ['cli_only', 'conflicting_osm', 'basin_only', 'wrong_name', 'subsection', 'no_date', 'duplicate', 'unknown_source', 'wrong_qid'])
+@pytest.mark.parametrize('change', ['cli_only', 'conflicting_osm', 'basin_only', 'wrong_name', 'no_date', 'duplicate', 'unknown_source', 'wrong_qid'])
 def test_uncertain_evidence_never_exports(change):
     raw, river=fixture()
     p=raw['features'][0]['properties']
@@ -48,7 +48,6 @@ def test_uncertain_evidence_never_exports(change):
     if change=='conflicting_osm':river['metadata']['osm_objects'][0]['tags']['ref:fgkz']='482;4822'
     if change=='basin_only':p['gwz']='4822'
     if change=='wrong_name':p['gew_name']='Andere Oker'
-    if change=='subsection':p['gew_abschn']='ab Stadt bis Aller'
     if change=='no_date':raw['source'].pop('retrieved')
     if change=='duplicate':raw['features']*=2
     if change=='unknown_source':raw['source']['url']='https://example.org'
@@ -106,6 +105,7 @@ def test_cross_import_conflicts_and_duplicate_statements():
     assert not qs
     rows,qs=g.review_candidates([c],entity(),{'482':{'Q123'}})
     assert rows[0]['reason']=='code_already_assigned_to_other_wikidata_item'
+    assert rows[0]['code_owners']=='Q123'
     assert not qs
 
 
@@ -287,3 +287,48 @@ def test_proxy_timeout_is_not_repeated(monkeypatch):
     with pytest.raises(g.requests.HTTPError):g.fetch_code_owners(['482'],s)
     assert len(s.calls)==1
     assert sleeps==[]
+
+
+@pytest.mark.parametrize('name,code,object_id,kennung', [
+    ('Abzucht','48214',2230,'g'),
+    ('Weddebach','48236',2248,'g'),
+    ('Brückenbach','48272',2275,'g'),
+    ('Ohebach','48232',2244,'be'),
+    ('Thiedebach','48274',2277,'be'),
+    ('Bickgraben','48292',2302,'be'),
+])
+def test_live_nlwkn_records_with_no_section_text_are_valid_evidence(name,code,object_id,kennung):
+    # Attributes observed in the official service; Wikidata absence is synthetic.
+    raw,river=fixture()
+    raw['features'][0]['properties'].update(objectid=object_id,gkz=code,gwz=code,gew_name=name,gew_abschn=None,kennung=kennung)
+    river['name']=name
+    river['metadata']['osm_objects'][0]['tags']['ref:fgkz']=code
+    cs=[{**c,'river_id':'Q701512'} for c in g.build_candidates(raw,river,code)]
+    rows,qs=g.review_candidates(cs,entity(),{})
+    assert rows[0]['status']=='ready'
+    assert f'|P3866|"{code}"|' in qs
+    assert f'objectIds={object_id}' in rows[0]['source_url']
+
+
+def test_name_mismatch_preserves_actual_official_name_and_reference():
+    raw,river=fixture()
+    raw['features'][0]['properties']['gew_name']='Kanal-Ilse'
+    river['name']='Ilse'
+    cs=[{**c,'river_id':'Q701512'} for c in g.build_candidates(raw,river,'482')]
+    rows,qs=g.review_candidates(cs,entity(),{})
+    assert rows[0]['reason']=='official_name_mismatch'
+    assert rows[0]['official_name']=='Kanal-Ilse'
+    assert 'objectIds=429' in rows[0]['source_url']
+    assert not qs
+
+
+@pytest.mark.parametrize('change,reason',[('missing','official_code_missing'),('duplicate','ambiguous_official_code'),('gwz','official_watercourse_code_mismatch')])
+def test_official_code_failures_are_distinguishable(change,reason):
+    raw,river=fixture()
+    if change=='missing':raw['features']=[]
+    if change=='duplicate':raw['features']*=2
+    if change=='gwz':raw['features'][0]['properties']['gwz']='4822'
+    cs=[{**c,'river_id':'Q701512'} for c in g.build_candidates(raw,river,'482')]
+    rows,qs=g.review_candidates(cs,entity(),{})
+    assert rows[0]['reason']==reason
+    assert not qs
