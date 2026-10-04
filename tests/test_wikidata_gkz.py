@@ -538,3 +538,49 @@ def test_ready_export_remains_identical_after_diagnostics():
     assert rows[0]['status']=='ready' and qs
     assert rows[0]['conflict_categories']==''
     assert g.review_candidates(cs,entity(),{})[1]==qs
+
+
+def test_report_displays_stored_official_attributes_without_deriving_codes():
+    cs,entities,owners,_=gose_conflict()
+    cs[0]['osm_codes']=['48214','482144']
+    cs[0]['official'].update(gkz='4821401',gwz='48214',gew_abschn='Oberlauf | <Abschnitt>',objectid=2230)
+    entities['Q336685']['claims']['P3866'].append({**claim('111'),'rank':'deprecated'})
+    rows,qs=g.review_candidates(cs,entities,owners)
+    g.explain_rows(rows,cs,entities)
+    report=g.conflict_report(rows)
+    assert '| OSM-Kennzahl ref:fgkz | 48214;482144 |' in report
+    assert '| Amtliche Gebietskennzahl gkz | 4821401 |' in report
+    assert '| Amtliche Gewässerkennzahl gwz | 48214 |' in report
+    assert '| Amtlicher Abschnitt gew_abschn | Oberlauf \\| &lt;Abschnitt&gt; |' in report
+    assert '| Amtliche Datensatz-ID objectid | 2230 |' in report
+    assert '| Aktive Wikidata-Kennzahlen P3866 | 48214 |' in report
+    assert rows[0]['existing_values']=='48214;111'
+    parsed=list(csv.DictReader(io.StringIO(g.review_csv(rows))))[0]
+    assert parsed['official_gkz']=='4821401' and parsed['official_gwz']=='48214'
+    assert parsed['active_values']=='48214'
+    assert not qs
+
+
+@pytest.mark.parametrize('entity_value', [{}, {'id':'Q336685','missing':''}, {'id':'Q336685','claims':{}}])
+def test_report_distinguishes_unknown_entity_from_no_active_claim(entity_value):
+    cs,entities,owners,_=gose_conflict()
+    entities['Q336685']=entity_value
+    cs[0]['official']={}
+    rows,qs=g.review_candidates(cs,entities,owners)
+    g.explain_rows(rows,cs,entities)
+    report=g.conflict_report(rows)
+    expected='keine aktive Aussage' if 'claims' in entity_value else 'nicht vollständig verfügbar'
+    assert f'| Aktive Wikidata-Kennzahlen P3866 | {expected} |' in report
+    assert '| Amtliche Gewässerkennzahl gwz | nicht gespeichert |' in report
+    assert '| Amtliche Gebietskennzahl gkz | nicht gespeichert |' in report
+    assert not qs
+
+
+def test_evidence_columns_do_not_change_confirmed_export():
+    raw,river=fixture()
+    cs=[{**c,'river_id':'Q701512'} for c in g.build_candidates(raw,river,'482')]
+    rows,before=g.review_candidates(cs,entity(),{})
+    assert rows[0]['status']=='ready'
+    g.explain_rows(rows,cs,entity())
+    assert rows[0]['osm_codes']==rows[0]['official_gkz']==rows[0]['official_gwz']=='482'
+    assert g.review_candidates(cs,entity(),{})[1]==before

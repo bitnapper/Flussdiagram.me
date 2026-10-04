@@ -24,7 +24,9 @@ QID = re.compile(r'Q[1-9][0-9]*')
 GKZ = re.compile(r'[1-9][0-9]{0,12}')
 FIELDS = ('river_id', 'name', 'wikidata_id', 'gkz', 'existing_values', 'status',
           'reason', 'osm_objects', 'official_name', 'source_url', 'source_retrieved', 'checked_at', 'code_owners',
-          'explanation', 'action', 'code_owner_details', 'conflict_categories', 'priority', 'diagnostic_details')
+          'explanation', 'action', 'code_owner_details', 'conflict_categories', 'priority', 'diagnostic_details',
+          'osm_codes', 'official_gkz', 'official_gwz', 'official_section', 'official_object_id',
+          'active_values', 'wikidata_values_available')
 
 
 def _retry_delay(response, attempt):
@@ -304,10 +306,20 @@ def review_candidates(candidates, entities, owners, checked_at=None):
                'source_url':c.get('source', {}).get('record_url') or c.get('source', {}).get('url', ''),
                'source_retrieved':c.get('source', {}).get('retrieved', ''), 'checked_at':checked_at,
                'code_owners':';'.join(sorted(owners.get(code, set()))),
-               'explanation':'', 'action':'', 'code_owner_details':''}
+               'explanation':'', 'action':'', 'code_owner_details':'',
+               'osm_codes':';'.join(c.get('osm_codes', [])),
+               'official_gkz':c.get('official', {}).get('gkz') or '',
+               'official_gwz':c.get('official', {}).get('gwz') or '',
+               'official_section':c.get('official', {}).get('gew_abschn') or '',
+               'official_object_id':c.get('official', {}).get('objectid') or '',
+               'active_values':'', 'wikidata_values_available':False}
         # Even a blocked duplicate-code row must show the target's own values.
-        current = entities.get(qid, {}).get('claims', {})
+        entity = entities.get(qid, {})
+        current = entity.get('claims', {})
         if isinstance(current, dict) and isinstance(current.get(PROPERTY, []), list):
+            row['wikidata_values_available'] = bool(entity.get('id') == qid and 'missing' not in entity and 'redirect' not in entity and 'claims' in entity)
+            row['active_values'] = ';'.join(str(statement.get('mainsnak', {}).get('datavalue', {}).get('value', '<unknown/no value>'))
+                                           for statement in current.get(PROPERTY, []) if statement.get('rank') != 'deprecated')
             row['existing_values'] = ';'.join(str(s.get('mainsnak', {}).get('datavalue', {}).get('value', '<unknown/no value>'))
                                                for s in current.get(PROPERTY, []))
         if not isinstance(qid, str) or not QID.fullmatch(qid):
@@ -529,6 +541,19 @@ def _conflict_row_report(rows):
         if QID.fullmatch(row['wikidata_id']):
             lines.extend([f'Betrachtetes Item: [{row["wikidata_id"]}](https://www.wikidata.org/wiki/{row["wikidata_id"]}#P3866). '
                           f'Aktuelle P3866-Werte: {escape(row["existing_values"] or "keine geliefert")}.', ''])
+        active = (row.get('active_values') or 'keine aktive Aussage') if row.get('wikidata_values_available') else 'nicht vollständig verfügbar'
+        evidence = [('OSM-Kennzahl ref:fgkz', row.get('osm_codes') or 'keine gespeichert'),
+                    ('Vorgeschlagene Kennzahl', row['gkz'] or 'keine'),
+                    ('Aktive Wikidata-Kennzahlen P3866', active),
+                    ('Amtlicher Gewässername', row['official_name'] or 'nicht gespeichert'),
+                    ('Amtliche Gebietskennzahl gkz', row.get('official_gkz') or 'nicht gespeichert'),
+                    ('Amtliche Gewässerkennzahl gwz', row.get('official_gwz') or 'nicht gespeichert'),
+                    ('Amtlicher Abschnitt gew_abschn', row.get('official_section') or 'nicht angegeben / nicht gespeichert'),
+                    ('Amtliche Datensatz-ID objectid', row.get('official_object_id') or 'nicht gespeichert'),
+                    ('Abrufdatum des Belegs', row['source_retrieved'] or 'nicht gespeichert')]
+        lines.extend(['| Angabe | Gespeicherter / aktuell abgefragter Wert |', '| --- | --- |'])
+        lines.extend(f'| {label} | {escape(value)} |' for label, value in evidence)
+        lines.append('')
         if row['source_url']:
             # Imported record URLs are reconstructed and validated for confirmed evidence.
             lines.extend([f'Amtlicher Beleg: {escape(row["source_url"])} · Abruf {escape(row["source_retrieved"])}.', ''])
