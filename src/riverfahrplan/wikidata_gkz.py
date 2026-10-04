@@ -562,6 +562,7 @@ def main():
     parser.add_argument('--output', type=Path, required=True, help='Buildordner mit importierten Einzugsgebieten')
     parser.add_argument('--review', type=Path, required=True)
     parser.add_argument('--quickstatements', type=Path, required=True)
+    parser.add_argument('--relations-review', type=Path, help='P402-Prüftabelle; Standard: <review>.relations.csv')
     parser.add_argument('--conflicts', type=Path, help='lesbarer Prüfbericht; Standard: <review>.conflicts.md')
     parser.add_argument('--official-input', type=Path, help='gespeicherter NLWKN-Rohabruf für Ersatzwert-Vorschläge; sonst amtliche Namensabfrage')
     parser.add_argument('--audit', type=Path, help='GKZ-Prüfbericht aus --all --audit-only statt importierter Polygone verwenden')
@@ -569,7 +570,8 @@ def main():
     args = parser.parse_args()
     try:
         report_path = args.conflicts or args.review.with_suffix('.conflicts.md')
-        destinations = [p.resolve() for p in (args.review, args.quickstatements, report_path)]
+        relations_path = args.relations_review or args.review.with_suffix('.relations.csv')
+        destinations = [p.resolve() for p in (args.review, args.quickstatements, report_path, relations_path)]
         if len(set(destinations)) != len(destinations) or any(p.is_relative_to(args.output.resolve()) for p in destinations):
             raise ValueError('Exportdateien müssen verschieden sein und außerhalb des Buildordners liegen')
         if args.official_input and args.official_input.resolve() in destinations:
@@ -584,7 +586,15 @@ def main():
         if additional_ids:
             additional = fetch_entities(additional_ids, maxlag=args.maxlag) if args.maxlag is not None else fetch_entities(additional_ids)
             entities.update(additional)
+        from . import wikidata_relations
+        relation_targets = wikidata_relations.targets(candidates, args.output)
+        relation_ids = {rid for t in relation_targets if not t['relation_reason']
+                        and isinstance(t.get('wikidata_id'), str) and QID.fullmatch(t['wikidata_id'])
+                        for rid in t['relation_ids']}
+        relation_owners = wikidata_relations.fetch_owners(relation_ids) if relation_ids else {}
+        relation_rows, relation_statements = wikidata_relations.review(relation_targets, entities, relation_owners)
         rows, statements = review_candidates(candidates, entities, owners)
+        statements += relation_statements
         foreign_ids = {owner for row in rows if row['status'] == 'conflict'
                        for owner in row['code_owners'].split(';') if owner and owner != row['wikidata_id']}
         official, official_error = None, ''
@@ -600,11 +610,15 @@ def main():
                 official_error = str(error)
                 print(f'Hinweis: Zusätzliche amtliche Vorschläge fehlen: {error}', file=sys.stderr)
         explain_rows(rows, candidates, entities, official, official_error)
+        _write(relations_path, wikidata_relations.review_csv(relation_rows))
         _write(args.review, review_csv(rows))
         _write(args.quickstatements, statements)
         _write(report_path, conflict_report(rows))
         counts = {status:sum(r['status'] == status for r in rows) for status in sorted({r['status'] for r in rows})}
         print('GKZ-Prüfung: ' + ', '.join(f'{k}={v}' for k, v in counts.items()))
+        relation_counts = {status:sum(r['status'] == status for r in relation_rows) for status in sorted({r['status'] for r in relation_rows})}
+        print('OSM-Relationsprüfung (P402): ' + ', '.join(f'{k}={v}' for k, v in relation_counts.items()))
+        print(f'Relationsprüftabelle: {relations_path.resolve()}')
         print(f'Prüftabelle: {args.review.resolve()}')
         print(f'Prüfbericht: {report_path.resolve()}')
         print(f'QuickStatements: {args.quickstatements.resolve()} ({len(statements.splitlines())} Ergänzungen; keine Wikidata-Schreibzugriffe)')
