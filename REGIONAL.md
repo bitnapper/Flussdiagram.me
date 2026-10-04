@@ -193,7 +193,23 @@ generated artefacts.
 
 ## Reusing output
 
-`--resume` reuses complete existing artefact sets. It does **not** compare PBF object changes, source-file hashes, generator versions, stylesheets or render options. Use it only with unchanged inputs and configuration. After a data or renderer update, run without `--resume`; for display-only changes, re-render existing `river.json` models. The root `build.sh` now makes resume opt-in (`./build.sh --resume`).
+Use `--incremental` for content-checked reuse after PBF updates:
+
+```sh
+./build.sh --incremental
+```
+
+The direct `riverfahrplan-regional-build` command accepts the same flag alongside the usual PBF, output and jobs options. This mode compares the actual per-river analysis subset: node coordinates and tags, ordered way nodes, relation members and tags, nearby waterways and structures, and the link identities selected for this build. Adding or removing a dependency changes the subset fingerprint. A changed connected waterway invalidates every diagram whose analysis subset uses it. PBF file names, timestamps and OSM version numbers are not the criterion; unchanged contents can be reused after downloading a new extract.
+
+The cache also checks package Python source contents, bundled render styles, a custom stylesheet's contents, layout, vertical scale and standalone SVG mode. Code changes conservatively invalidate all diagram caches, even when a change only affects another package feature. Missing, changed or damaged output files and missing/invalid cache records cause a rebuild. Legacy output without a content record is rebuilt once. Normal successful builds also write content records, so their output can be reused by a later incremental run.
+
+Records are written atomically after successful artifact generation and optional area metadata enrichment. Before a rebuild the old success record is removed; failed jobs remain eligible for retry. `--resume` and `--incremental` cannot be combined. Unsafe legacy resume does not create trusted content records.
+
+PBF loading, Catalogue discovery, structural QA and subset/index construction still run. Object contents are hashed once per build and shared between subset fingerprints; complete artifact contents are checked before reuse. Administrative and protected-area metadata are refreshed from the supplied boundary dataset even for reused diagrams. Removing boundary enrichment invalidates the old diagram cache. Manifest, Catalogue, web tiles, SEO pages and build reports are regenerated for the current selection; previously removed waterways are no longer published in those indexes, though old per-river directories are not deleted automatically. Optional catchment processing retains its existing separate behavior.
+
+`reused_rivers` and per-river `reused` entries in `build-report.json` and `build-metrics.json` show which work was skipped. The first run against old output performs the normal rendering and establishes the records; the next unchanged run should reuse successful diagrams. A Germany-wide performance estimate still requires measurement on the actual PBFs and machine.
+
+`--resume` reuses complete existing artefact sets. It does **not** compare PBF object changes, source-file hashes, generator versions, stylesheets or render options. Use it only with unchanged inputs and configuration. After a data or renderer update, use `--incremental` or run without reuse; for display-only changes, re-render existing `river.json` models. The root `build.sh` now makes resume opt-in (`./build.sh --resume`).
 
 The browser starts with `web-index.json` and loads visible Catalogue tiles and selected river files on demand. Full `manifest.json` and `catalogue.geojson` remain build/tool artefacts. Each river has one web SVG by default; `--standalone-svg` additionally creates `<ID>-standalone.svg`. SEO pages and bounded Sitemaps are regenerated during site preparation.
 
