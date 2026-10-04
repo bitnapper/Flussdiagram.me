@@ -135,3 +135,19 @@ def test_regional_subset_and_pipeline_store_error_findings(tmp_path):
     assert d['source_donor']['osm_id']==d['mouth_receiver']['osm_id']==200
     assert not any(b['label']=='Parent' for b in d['branches'])
     assert any(q['code']=='reversed_main_way' and q['severity']=='error' for q in d['metadata']['qa_findings'])
+
+
+@pytest.mark.parametrize('endpoint',[1,3])
+@pytest.mark.parametrize('multipolygon',[False,True])
+def test_canal_water_surface_does_not_block_parent_connection(endpoint,multipolygon):
+    x=dataset(reverse=True)
+    n=x.nodes[endpoint]
+    for nid,dx,dy in [(101,-.001,-.001),(102,.001,-.001),(103,.001,.001),(104,-.001,.001)]:
+        x.nodes[nid]=OsmNode(nid,n.lon+dx,n.lat+dy)
+    tags={'natural':'water','water':'canal'}
+    x.ways[90]=OsmWay(90,[101,102,103,104,101],{} if multipolygon else tags)
+    if multipolygon:x.relations[300]=OsmRelation(300,{'type':'multipolygon',**tags},[{'type':'way','ref':90,'role':'outer'}])
+    _,m=model(x)
+    assert m.source_donor.osm_id==m.mouth_receiver.osm_id==200
+    assert m.source_waterbody is None
+    assert not any(b.label=='Parent' for b in m.branches)
