@@ -28,6 +28,7 @@ riverfahrplan-web-assets = "riverfahrplan.web_assets:main"
 riverfahrplan-elevation = "riverfahrplan.elevation:main"
 riverfahrplan-diagnose = "riverfahrplan.diagnose:main"
 riverfahrplan-catchments = "riverfahrplan.catchments:main"
+riverfahrplan-wikidata-gkz-export = "riverfahrplan.wikidata_gkz:main"
 
 [tool.setuptools.packages.find]
 where = ["src"]
