@@ -539,6 +539,22 @@ def collect_osm_qa_findings(dataset, result, model):
             )
         )
 
+    terminal_messages = {
+        "overlapping_identity": "Die Anschlussrelation enthält auch Ways des Kanals; Gewässerzuordnung prüfen.",
+        "additional_contacts": "Das Anschlussgewässer berührt den Kanal zusätzlich zwischen Quelle und Mündung; Kontakte prüfen.",
+        "uncertain_parent_direction": "Zwischen den Kanalenden ist keine eindeutige gerichtete Verbindung nachgewiesen; OSM-Way-Richtungen prüfen.",
+        "incomplete_parent_continuation": "Die Fortsetzung des Anschlussgewässers vor der Ausleitung oder hinter der Rückmündung fehlt im Datensatz.",
+        "multiple_parent_rivers": "Mehrere Anschlussrelationen passen zu beiden Kanalenden; Gewässeridentität prüfen.",
+    }
+    for diagnostic in model.metadata.get("terminal_connection_diagnostics", []):
+        findings.append(QaFinding(
+            "uncertain_terminal_parent_connection",
+            terminal_messages.get(diagnostic["reason"], "Gemeinsames Anschlussgewässer des Kanals nicht eindeutig bestimmbar."),
+            severity="error", wikidata_id=model.wikidata_id,
+            object_type="relation" if diagnostic.get("relation_id") else None,
+            osm_id=diagnostic.get("relation_id"),
+            details={**diagnostic, "relation_ids": diagnostic.get("relation_ids") or [diagnostic["relation_id"]]},
+        ))
     main_index = {node_id: index for index, node_id in enumerate(model.main_path)}
     for way_id in sorted(result.main_way_ids):
         way = dataset.ways.get(way_id)
@@ -561,6 +577,8 @@ def collect_osm_qa_findings(dataset, result, model):
                     "reversed_main_way",
                     f"OSM-Way {way_id} verläuft auf dem erkannten Hauptlauf "
                     "vollständig entgegen der Fließrichtung",
+                    severity="error",
+                    details={"node_ids": [n for n in way.node_ids if n in main_index]},
                     wikidata_id=model.wikidata_id,
                     object_type="way",
                     osm_id=way_id,
@@ -572,6 +590,8 @@ def collect_osm_qa_findings(dataset, result, model):
                     "mixed_main_way_direction",
                     f"OSM-Way {way_id} wechselt innerhalb des erkannten "
                     "Hauptlaufs seine Richtung",
+                    severity="error",
+                    details={"node_ids": [n for n in way.node_ids if n in main_index]},
                     wikidata_id=model.wikidata_id,
                     object_type="way",
                     osm_id=way_id,

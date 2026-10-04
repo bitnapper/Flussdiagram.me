@@ -1,0 +1,29 @@
+# Kanalausleitung mit Rückmündung
+
+Ein Kanal, der aus einem Fluss ausgeleitet wird und weiter flussabwärts in denselben Fluss zurückkehrt, hat diesen Fluss als Quell- und Mündungsgewässer. Der verbindende Flussabschnitt erscheint nicht zusätzlich als durchgängiger Seitenlauf im Kanaldiagramm. Im Diagramm des Flusses bleibt der Kanal dagegen ein Seitenkanal. Die Klassifikation geschieht in der Hydrologie und gilt für alle SVG-Layouts.
+
+Die Erkennung verlangt einen Hauptlauf aus `waterway=canal` und genau zwei Endknoten. Beide Enden müssen dieselbe externe Fluss- oder Bachrelation berühren. Deren geladene Hauptlauf-Ways müssen eine eindeutig gerichtete Verbindung zwischen den Enden sowie eine Fortsetzung vor der Ausleitung und hinter der Rückmündung belegen. Die Anschlussrelation darf keine Kanal-Hauptlauf-Ways enthalten und den Kanal nicht zusätzlich an Zwischenknoten berühren. Reine Namensähnlichkeit, Länge oder ungerichtete Erreichbarkeit genügen nicht. Stehende Gewässer an den Enden behalten ihre bisherige Behandlung.
+
+Eine bestätigte Anschlussrelation legt die Reihenfolge der Kanalenden fest. Die Kanalgeometrie und der kürzeste Hauptpfad bleiben erhalten; Stationierungen, Ereignisse und Seitenzuordnung werden anschließend mit dieser Orientierung berechnet. Falsch gerichtete Kanal-Ways werden nicht still korrigiert oder in den Quelldaten verändert.
+
+`reversed_main_way` und `mixed_main_way_direction` haben die QA-Schwere **error**. Sie nennen die betroffenen Ways und Hauptlaufknoten. Die normale Pipeline speichert diese Meldungen in `metadata.qa_findings`; die Website zeigt sie im Debug-Modus an. Widersprüchliche, unvollständige oder mehrdeutige Anschlussbelege stehen unter `uncertain_terminal_parent_connection`, ebenfalls mit Schwere **error** und konkreter Ursache. Eine unsichere Anschlussrelation wird nicht als bestätigter Seitenlauf über die vollständige Kanallänge veröffentlicht; separate Äste und Zwischenkontakte werden nicht pauschal entfernt.
+
+## Vorhandene Daten neu auswerten
+
+Ein vorhandenes `river.json` enthält bereits die alte hydrologische Klassifikation. Ein reiner SVG-Neurender mit `--river-json-input` kann sie deshalb nicht reparieren. Der Kanal muss aus OSM-Rohdaten beziehungsweise dem vorhandenen PBF neu ausgewertet werden. Für eine isolierte Kontrolle kann der Regional-Build mit `--wikidata-id W202939662` und einem **separaten** Ausgabeordner aufgerufen werden; ein gefilterter Build ist kein sicherer Ersatz für den vollständigen veröffentlichten Katalog:
+
+```sh
+riverfahrplan-regional-build \
+  --pbf-input var/pbf/niedersachsen-latest.osm.pbf \
+  --wikidata-id W202939662 \
+  --wikidata-id Q521276 \
+  --output dist-rhumekanal-check
+```
+
+Die Kennung `W202939662` gilt für den alten Way-basierten Datenstand. In den am 4. Oktober 2026 abgerufenen OSM-Daten hat der Rhumekanal inzwischen die Relation `21484910` und Wikidata-ID `Q141637948`; bei diesen Daten stattdessen `--wikidata-id Q141637948` verwenden. Der Fix setzt keinen PBF-Neudownload voraus. Datenkorrekturen und neu angelegte Identitäten werden jedoch erst mit aktualisierten Eingangsdaten übernommen.
+
+## Regressionen und Datenherkunft
+
+Die Tests prüfen einen gerichteten und einen teilweise falsch gerichteten Kanal, die Gegenansicht im Flussdiagramm, normale Zuflüsse, Zwischenkontakte, mehrere Anschlussrelationen, fehlende Fortsetzungen, stehende Gewässer, die Regional-Auswahl und gespeicherte Debug-Fehler. Endanschlüsse werden in `compact`, `wide` und `metro` geprüft.
+
+`tests/fixtures/rhumekanal_terminal_connections.json` enthält einen reduzierten OSM-Ausschnitt mit den tatsächlichen Kanal-Ways und der Rhume-Relation. Abruf: 2026-10-04, OpenStreetMap-API, Bereich 9.99,51.708,10.013,51.716; lange Rhume-Ways wurden außerhalb der Anschlüsse gekürzt, irrelevante Objekte und Relationsmitglieder entfernt. © OpenStreetMap-Mitwirkende, [ODbL](https://www.openstreetmap.org/copyright). Ein Test entfernt die neue Kanalrelation und kehrt gezielt Kanalabschnitte um, um den alten Way-basierten Fehlerfall reproduzierbar nachzubilden; diese Manipulation ist keine Behauptung über den aktuellen OSM-Datenstand.
