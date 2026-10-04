@@ -220,3 +220,17 @@ Mit `--catchments nlwkn` kann der Build nach dem Rendering automatisch alle eind
 ## Build-Zusammenfassung
 
 Terminal und Apprise unterscheiden `newly_rendered_rivers` (erfolgreich neu gebaut), `reused_rivers` und `failed_rivers`. Die bisherigen `rendered_rivers` bleiben aus Kompatibilitätsgründen die Summe erfolgreicher neuer und wiederverwendeter Diagramme. Diese Zähler stehen im Bericht; neue und wiederverwendete Diagramme auch in den Metriken. `slowest_phase` enthält Schlüssel, Anzeigename und Sekunden der langsamsten gemessenen Phase. Gesamtzeiten werden dabei nicht als einzelne Phase gewertet. Die Gewässerphase umfasst Prüfung, Vorbereitung und Rendering aller Gewässer, nicht nur die reine SVG-Zeit; Website-Ausgabe umfasst Manifest, Katalog, Tiles und SEO. Bereichsanreicherung und optionale Einzugsgebiete werden getrennt gewertet, falls ausgeführt. PBF-Laden ist berücksichtigt, wenn dessen Dauer übergeben wurde.
+
+## Alte Gewässerverzeichnisse manuell aufräumen
+
+Der Build lässt frühere Gewässerverzeichnisse liegen. Das unabhängige Skript vergleicht die direkten Unterordner von `rivers/` mit dem aktuellen `manifest.json`:
+
+```sh
+python3 scripts/cleanup-river-output.py dist-germany
+# Erst nach Kontrolle der Vorschau:
+python3 scripts/cleanup-river-output.py dist-germany --delete
+```
+
+Ohne `--delete` werden nur überzählige Verzeichnisse und deren summierte Dateigröße angezeigt; diese ist kein exaktes Maß des belegten Plattenplatzes bei Hardlinks oder komprimierten Dateisystemen. Mit `--delete` werden ausschließlich die zuvor geprüften Verzeichnisse entfernt. Aktuelle Q-/R-/W-IDs bleiben erhalten. Unbekannte Ordnernamen und Verzeichnisse mit Symlinks werden übersprungen. Fehlende/ungültige Manifeste blockieren die Aktion; ein leeres Manifest erlaubt eine Vorschau, aber keine Löschung.
+
+Nur mit dem Manifest der gewünschten vollständigen Veröffentlichung aufräumen: Ein Manifest eines Builds mit eingeschränkter Gewässerauswahl würde andere Gewässer als überzählig ansehen. Während der Prüfung/Löschung keinen Build auf demselben Ordner ausführen. Andere Dateien, Katalogkacheln und Einzugsgebiete werden nicht bereinigt. Build und Upload rufen das Skript nicht automatisch auf. Beim nächsten normalen rsync-Upload können die lokal entfernten Verzeichnisse auch im bisherigen Serverziel gelöscht werden; dessen `--dry-run` zeigt das vorher an.
