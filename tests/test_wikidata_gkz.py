@@ -354,7 +354,7 @@ def test_gose_conflict_explains_correct_target_wrong_other_item_and_possible_rep
     g.explain_rows(rows,cs,entities,official)
     assert not qs
     assert rows[0]['existing_values']=='48214'
-    assert 'Gose (Q464715): P3866 48214 → 482144' in rows[0]['action']
+    assert 'Gose (Q464715): unbestätigter Namenstreffer 482144' in rows[0]['action']
     details=json.loads(rows[0]['code_owner_details'])
     gose=next(d for d in details if d['wikidata_id']=='Q464715')
     assert gose['statement_ids']==['Q464715$statement']
@@ -363,7 +363,7 @@ def test_gose_conflict_explains_correct_target_wrong_other_item_and_possible_rep
     assert 'Gose (Q464715)' in report
     assert 'https://www.wikidata.org/wiki/Q464715#P3866' in report
     assert 'objectIds=4252' in report
-    assert '48214 → 482144' in report
+    assert 'unbestätigter Namenstreffer 482144' in report
     assert 'Nur Namenstreffer' in report
     assert 'keine Änderung daran vorgeschlagen' in report
 
@@ -430,10 +430,10 @@ def test_cli_conflict_report_fetches_other_items_and_uses_cached_official_input(
     g.main()
     assert calls==[{'Q336685'},{'Q464715'}]
     assert qs.read_text()==''
-    assert '48214 → 482144' in review.with_suffix('.conflicts.md').read_text()
+    assert 'unbestätigter Namenstreffer 482144' in review.with_suffix('.conflicts.md').read_text()
     assert 'Gose (Q464715)' in capsys.readouterr().out
     parsed=list(csv.DictReader(io.StringIO(review.read_text())))[0]
-    assert '48214 → 482144' in parsed['action']
+    assert 'unbestätigter Namenstreffer 482144' in parsed['action']
 
 
 def test_optional_official_failure_reports_it_without_fabricating_correction(tmp_path,monkeypatch):
@@ -481,3 +481,60 @@ def test_existing_replacement_does_not_generate_duplicate_addition_instruction()
     assert 'Ersatzwert 482144 bereits vorhanden' in rows[0]['action']
     assert 'zusätzliche aktive Aussage P3866=48214 prüfen' in rows[0]['action']
     assert 'P3866 48214 →' not in rows[0]['action']
+
+
+def test_diagnostics_group_shared_code_and_preserve_export_decisions():
+    cs,entities,owners,official=gose_conflict()
+    cs.append({**cs[0],'wikidata_id':'Q464715','name':'Gose'})
+    before,statements=g.review_candidates(cs,entities,owners)
+    statuses=[(r['status'],r['reason']) for r in before]
+    g.explain_rows(before,cs,entities,official)
+    assert [(r['status'],r['reason']) for r in before]==statuses
+    assert not statements
+    assert g.review_candidates(cs,entities,owners)[1]==statements
+    report=g.conflict_report(before)
+    assert report.count('## P2 · GKZ 48214')==1
+    assert '2 Prüfzeilen in 1 GKZ-Gruppen' in report
+    assert 'https://www.openstreetmap.org/relation/' in report
+    assert 'conflict_categories' in g.review_csv(before)
+
+
+@pytest.mark.parametrize('hint', ['duplicate', 'section', 'structure', 'mismatch', 'deprecated', 'redirect'])
+def test_diagnostics_are_evidence_limited_and_never_enable_import(hint):
+    cs,entities,owners,_=gose_conflict()
+    redirects={}
+    if hint=='duplicate':entities['Q464715']['labels']['de']['value']='Abzucht'
+    elif hint=='section':entities['Q464715']['claims']['P403']=[{'rank':'normal','mainsnak':{'datavalue':{'value':{'id':'Q336685'}}}}]
+    elif hint=='structure':entities['Q336685']['labels']['de']['value']='Glane-Durchlass'
+    elif hint=='mismatch':entities['Q336685']['claims']['P3866']=[claim('123')]
+    elif hint=='deprecated':entities['Q464715']['claims']['P3866'][0]['rank']='deprecated'
+    else:
+        entities['Q464715']={'id':'Q464715','missing':''}
+        redirects={'Q464715':'Q123'}
+    expected={'duplicate':'duplicate_hint','section':'section_hint','structure':'object_identity_hint','mismatch':'value_mismatch','deprecated':'stale_data','redirect':'redirected_item'}[hint]
+    rows,qs=g.review_candidates(cs,entities,owners)
+    g.explain_rows(rows,cs,entities,redirects=redirects)
+    assert expected in rows[0]['conflict_categories']
+    assert not qs and rows[0]['status']=='conflict'
+    assert all(f['evidence'] and f['action'] for f in json.loads(rows[0]['diagnostic_details']))
+
+
+def test_redirect_lookup_does_not_rewrite_entities_or_export_identity():
+    entities={'Q1':{'id':'Q1','missing':''},'Q2':{'id':'Q2','claims':{}}}
+    s=Session({'entities':{'Q1':{'id':'Q3','redirects':{'from':'Q1','to':'Q3'}}}})
+    assert g.fetch_redirects(entities,s,maxlag=5)=={'Q1':'Q3'}
+    assert 'missing' in entities['Q1']
+    assert s.calls[0][1]['params']['ids']=='Q1'
+    assert s.calls[0][1]['params']['redirects']=='yes'
+    assert s.calls[0][1]['params']['maxlag']==5
+    with pytest.raises(ValueError):g.fetch_redirects(entities,Session({'entities':{}}))
+
+
+def test_ready_export_remains_identical_after_diagnostics():
+    raw,river=fixture()
+    cs=[{**c,'river_id':'Q701512'} for c in g.build_candidates(raw,river,'482')]
+    rows,qs=g.review_candidates(cs,entity(),{})
+    g.explain_rows(rows,cs,entity())
+    assert rows[0]['status']=='ready' and qs
+    assert rows[0]['conflict_categories']==''
+    assert g.review_candidates(cs,entity(),{})[1]==qs

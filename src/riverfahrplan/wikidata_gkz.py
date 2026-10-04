@@ -24,7 +24,7 @@ QID = re.compile(r'Q[1-9][0-9]*')
 GKZ = re.compile(r'[1-9][0-9]{0,12}')
 FIELDS = ('river_id', 'name', 'wikidata_id', 'gkz', 'existing_values', 'status',
           'reason', 'osm_objects', 'official_name', 'source_url', 'source_retrieved', 'checked_at', 'code_owners',
-          'explanation', 'action', 'code_owner_details')
+          'explanation', 'action', 'code_owner_details', 'conflict_categories', 'priority', 'diagnostic_details')
 
 
 def _retry_delay(response, attempt):
@@ -213,7 +213,7 @@ def fetch_entities(qids, session=None, maxlag=None):
     for offset in range(0, len(ids), 50):
         batch = ids[offset:offset + 50]
         params = {'action':'wbgetentities', 'ids':'|'.join(batch),
-                  'props':'claims|labels', 'languages':'de|en', 'languagefallback':1,
+                  'props':'claims|labels|descriptions', 'languages':'de|en', 'languagefallback':1,
                   'format':'json', 'redirects':'no'}
         if maxlag is not None:
             params['maxlag'] = maxlag
@@ -416,8 +416,14 @@ REASONS = {
 }
 
 
-def explain_rows(rows, candidates, entities, official=None, official_error=''):
+def explain_rows(rows, candidates, entities, official=None, official_error='', redirects=None):
     """Add actionable diagnostics. Name-only evidence is explicitly unverified."""
+    from .gkz_diagnostics import classify
+    redirects = redirects or {}
+    related = {}
+    for candidate in candidates:
+        if candidate.get('wikidata_id'):
+            related.setdefault(candidate.get('gkz', ''), set()).add(candidate['wikidata_id'])
     confirmed = {}
     for candidate in candidates:
         qid = candidate.get('wikidata_id')
@@ -425,6 +431,7 @@ def explain_rows(rows, candidates, entities, official=None, official_error=''):
             confirmed.setdefault(qid, []).append(candidate)
     for row in rows:
         qid, code = row['wikidata_id'], row['gkz']
+        row.update(conflict_categories='', priority='', diagnostic_details='')
         row['explanation'] = REASONS.get(row['reason'], 'Zuordnung und Quellen prüfen: ' + str(row['reason']))
         if row['status'] in {'existing', 'duplicate'}:
             row['action'] = 'Keine Ergänzung nötig.'
@@ -484,7 +491,7 @@ def explain_rows(rows, candidates, entities, official=None, official_error=''):
                     if suggestion['already_present']:
                         detail['action'] = f'{detail["name"]} ({owner}): Ersatzwert {suggestion["value"]} bereits vorhanden; die zusätzliche aktive Aussage P3866={code} prüfen. {certainty}.'
                     else:
-                        detail['action'] = f'{detail["name"]} ({owner}): P3866 {code} → {suggestion["value"]}. {certainty}.'
+                        detail['action'] = f'{detail["name"]} ({owner}): P3866 {code} → {suggestion["value"]}. {certainty}.' if suggestion['verified'] else f'{detail["name"]} ({owner}): unbestätigter Namenstreffer {suggestion["value"]}; vorhandene Kennzahl {code} und Identität prüfen, keinen Wertwechsel daraus ableiten.'
                 else:
                     detail['action'] = f'P3866={code} an {detail["name"]} ({owner}) prüfen; kein eindeutiger Ersatzwert belegt.'
             elif not available:
@@ -500,12 +507,15 @@ def explain_rows(rows, candidates, entities, official=None, official_error=''):
         row['code_owner_details'] = json.dumps(details, ensure_ascii=False) if details else ''
         if row['reason'] == 'code_already_assigned_to_other_wikidata_item':
             row['action'] = ' '.join(d['action'] for d in details)
+        if row['status'] in {'conflict', 'review', 'unavailable'}:
+            diagnosis = classify(row, entities, related.get(code, set()) | set(filter(None, row['code_owners'].split(';'))), redirects)
+            row.update(conflict_categories=diagnosis['categories'], priority=diagnosis['priority'], diagnostic_details=json.dumps(diagnosis['findings'], ensure_ascii=False))
         if official_error and row['status'] == 'conflict':
             row['explanation'] += ' Zusätzliche amtliche Namenstreffer konnten nicht geladen werden: ' + official_error
     return rows
 
 
-def conflict_report(rows):
+def _conflict_row_report(rows):
     def escape(text):
         return html.escape(str(text)).replace('|', '\\|').replace('\n', ' ')
     lines = ['# GKZ-Prüfbericht', '',
@@ -514,7 +524,7 @@ def conflict_report(rows):
     if not issues:
         lines.extend(['Keine blockierenden Konflikte oder ungeklärten Belege gemeldet.', ''])
     for row in issues:
-        lines.extend([f'## {escape(row["name"] or row["river_id"])} — {escape(row["gkz"] or "Kennzahl fehlt")}', '',
+        lines.extend([f'### {escape(row["name"] or row["river_id"])} — {escape(row["gkz"] or "Kennzahl fehlt")}', '',
                       f'Status: `{row["status"]}` · {escape(row["explanation"])}', ''])
         if QID.fullmatch(row['wikidata_id']):
             lines.extend([f'Betrachtetes Item: [{row["wikidata_id"]}](https://www.wikidata.org/wiki/{row["wikidata_id"]}#P3866). '
@@ -522,6 +532,11 @@ def conflict_report(rows):
         if row['source_url']:
             # Imported record URLs are reconstructed and validated for confirmed evidence.
             lines.extend([f'Amtlicher Beleg: {escape(row["source_url"])} · Abruf {escape(row["source_retrieved"])}.', ''])
+        if row.get('osm_objects'):
+            lines.extend(['OSM-Prüfobjekte: ' + ', '.join(f'[{key}](https://www.openstreetmap.org/{key})' for key in row['osm_objects'].split(';') if re.fullmatch(r'(way|relation)/[1-9][0-9]*', key)), ''])
+        for finding in json.loads(row.get('diagnostic_details') or '[]'):
+            from .gkz_diagnostics import CATEGORIES
+            lines.extend([f'**{CATEGORIES[finding["category"]][0]}:** {escape(finding["evidence"])}', '', escape(finding['action']), ''])
         lines.extend([escape(row['action']), ''])
         for detail in json.loads(row['code_owner_details'] or '[]'):
             lines.extend([f'- [{escape(detail["name"])} ({detail["wikidata_id"]})]({detail["url"]}): {escape(detail["action"])}'])
@@ -532,6 +547,52 @@ def conflict_report(rows):
                 lines.append(f'  Amtlicher Ersatzwert: **{suggestion["value"]}** · [Datensatz]({suggestion["url"]}) · Abruf {suggestion["retrieved"]}. '
                              + ('Zuordnung durch gespeicherte OSM-/amtliche Belege bestätigt.' if suggestion['verified'] else 'Nur Namenstreffer, noch keine bestätigte Item-Zuordnung.'))
         lines.append('')
+    return '\n'.join(lines)
+
+
+def fetch_redirects(entities, session=None, maxlag=None):
+    """Resolve missing IDs for diagnostics only, without replacing export entities."""
+    session = session or requests.Session()
+    ids = sorted(qid for qid, entity in entities.items() if 'missing' in entity)
+    redirects = {}
+    for offset in range(0, len(ids), 50):
+        batch = ids[offset:offset + 50]
+        params = {'action':'wbgetentities', 'ids':'|'.join(batch), 'props':'info', 'redirects':'yes', 'format':'json'}
+        if maxlag is not None:
+            params['maxlag'] = maxlag
+        data = _read_json(session, API, params)
+        if not isinstance(data.get('entities'), dict):
+            raise ValueError('Incomplete Wikidata redirect response')
+        for qid in batch:
+            entity = data['entities'].get(qid)
+            if not isinstance(entity, dict):
+                raise ValueError(f'Incomplete Wikidata redirect response for {qid}')
+            target = entity.get('id')
+            if 'missing' not in entity and isinstance(target, str) and QID.fullmatch(target) and target != qid:
+                redirects[qid] = target
+    return redirects
+
+
+def conflict_report(rows):
+    """Group blocked rows by code; hypotheses never change export status."""
+    from .gkz_diagnostics import CATEGORIES
+    groups = {}
+    for row in rows:
+        if row['status'] in {'conflict', 'review', 'unavailable'}:
+            groups.setdefault(row['gkz'] or 'Kennzahl fehlt', []).append(row)
+    lines = ['# GKZ-Prüfbericht', '', 'Kategorien sind Prüfhinweise, keine bewiesenen Fehler. Die QuickStatements-Freigabe bleibt unverändert konservativ.', '',
+             f'{sum(map(len, groups.values()))} Prüfzeilen in {len(groups)} GKZ-Gruppen.', '']
+    ordered = sorted(groups.items(), key=lambda pair: (min(r.get('priority') or 'P2' for r in pair[1]), pair[0]))
+    for code, group in ordered:
+        priority = min(r.get('priority') or 'P2' for r in group)
+        categories = {c for r in group for c in r.get('conflict_categories', '').split(';') if c in CATEGORIES}
+        lines.extend([f'## {priority} · GKZ {html.escape(code)}', '', ', '.join(CATEGORIES[c][0] for c in sorted(categories)), ''])
+        report = _conflict_row_report(group)
+        start = report.find('### ')
+        if start >= 0:
+            lines.append(report[start:])
+    if not groups:
+        lines.append('Keine blockierenden Konflikte oder ungeklärten Belege gemeldet.')
     return '\n'.join(lines)
 
 
@@ -586,6 +647,7 @@ def main():
         if additional_ids:
             additional = fetch_entities(additional_ids, maxlag=args.maxlag) if args.maxlag is not None else fetch_entities(additional_ids)
             entities.update(additional)
+        redirects = fetch_redirects(entities, maxlag=args.maxlag)
         from . import wikidata_relations
         relation_targets = wikidata_relations.targets(candidates, args.output)
         relation_ids = {rid for t in relation_targets if not t['relation_reason']
@@ -609,7 +671,7 @@ def main():
             except (OSError, ValueError, requests.RequestException) as error:
                 official_error = str(error)
                 print(f'Hinweis: Zusätzliche amtliche Vorschläge fehlen: {error}', file=sys.stderr)
-        explain_rows(rows, candidates, entities, official, official_error)
+        explain_rows(rows, candidates, entities, official, official_error, redirects)
         _write(relations_path, wikidata_relations.review_csv(relation_rows))
         _write(args.review, review_csv(rows))
         _write(args.quickstatements, statements)

@@ -80,7 +80,7 @@ Wenn die Kennzahl am betrachteten Gewässer bereits korrekt ist, wird ausdrückl
 
 Für Ersatzwert-Vorschläge verwendet der Bericht vorhandene bestätigte Importbelege. Zusätzlich kann er amtliche Datensätze nach den Namen der anderen Wikidata-Items suchen. Ein reiner Namenstreffer ist ausdrücklich **keine bestätigte Item-Zuordnung**: Der Bericht zeigt den möglichen Ersatzwert mit Quellenlink und fordert eine Identitätsprüfung vor der Änderung. Mehrdeutige Treffer werden nicht zu einem eindeutigen Ersatzwert zusammengefasst. Solche Korrekturvorschläge erscheinen niemals in der ausführbaren QuickStatements-Datei; diese bleibt auf bestätigte Ergänzungen beschränkt.
 
-Beispiel eines tatsächlichen Konflikts: Abzucht (Q336685) hat korrekt P3866=48214. Gose (Q464715) trug dieselbe Nummer; der amtliche Namenstreffer für Gose nennt gwz=482144. Der Bericht zeigt am Gose-Item den Vorschlag „P3866 48214 → 482144“, die betroffene Aussage und den amtlichen Beleg, mit der ausdrücklichen Aufforderung, die Item-Zuordnung zu prüfen. Die Werte und Namen sind nicht im Exportprogramm fest eingebaut.
+Beispiel: Abzucht (Q336685) und Gose (Q464715) wurden im alten Bestand beide mit 48214 geführt; ein amtlicher Namenstreffer nennt für Gose 482144. Dieser Treffer allein bestätigt keinen Wertwechsel. Ist 48214 am Gose-Item inzwischen veraltet und 482144 aktiv, kennzeichnet der Bericht den alten Datenstand und verlangt keine erneute Wikidata-Korrektur. Werte und Namen sind nicht im Exportprogramm fest eingebaut.
 
 Für zusätzliche amtliche Namenstreffer erfolgt standardmäßig eine kleine Namensabfrage beim NLWKN-Dienst. Alternativ kann ein gespeicherter Rohabruf verwendet werden:
 
@@ -111,3 +111,22 @@ Die gemeinsame QuickStatements-Datei enthält jetzt fehlende **P3866- und P402-E
 Zusätzlich entsteht bei `--review gkz-review.csv` automatisch **`gkz-review.relations.csv`** mit Relations-ID, aktuell gelesenen P402-Werten, Status, Ursache, anderen zugeordneten Items und Handlungshinweis. Mit `--relations-review anderer-pfad.csv` lässt sich der Pfad ändern. Die P402-Zusammenfassung wird separat im Terminal ausgegeben. Alle Exportpfade müssen unterschiedlich sein und außerhalb des Buildordners liegen.
 
 Der bisherige Aufruf genügt; nach Aktualisierung der Installation den Export erneut ausführen. Ein PBF-Neudownload ist dafür nicht erforderlich, solange die gespeicherten OSM-Relationszuordnungen aktuell sind.
+
+## Konfliktkategorien und Reihenfolge
+
+Der Markdown-Bericht gruppiert Prüfzeilen nach GKZ und sortiert die Gruppen nach der höchsten enthaltenen Prüfpriorität. Die CSV ergänzt `conflict_categories`, `priority` und `diagnostic_details` mit Beleg und konkretem Prüfauftrag. Status und automatische Importfreigabe werden dadurch nicht verändert.
+
+| Kategorie | Priorität | Auslöser / Prüfauftrag |
+| --- | --- | --- |
+| `value_mismatch` | P1 | Importwert fehlt unter den aktiven Wikidata-Kennzahlen; OSM, amtlichen Datensatz und Originalregister vergleichen. |
+| `object_identity_hint` | P1 | Bauwerksbegriff in Wikidata-Name/Beschreibung; Item-Typ und OSM-Tags prüfen. |
+| `duplicate_hint` | P1 | Gleicher deutscher Name und gleiche aktive Kennzahl; Identität mit Relation, Verlauf, Position und Artikeln prüfen. |
+| `section_hint` | P2 | Abschnitts-/Armbegriff oder P403-Verbindung zwischen beteiligten Items; Namenswechsel und Zufluss abgrenzen. |
+| `shared_code` | P2 | Mehrfachzuordnung ohne genaueren Beleg; Geltungsbereich je Item klären. |
+| `evidence_review` | P2 | Andere fehlende oder widersprüchliche Belege. |
+| `redirected_item` | P3 | Weiterleitung durch zusätzliche Wikibase-Abfrage bestätigt; alten OSM-Verweis prüfen. |
+| `stale_data` | P3 | Nur veraltete Aussage oder aktuell unbestätigter Query-Service-Treffer; Datenstand prüfen. |
+
+Ein Fall kann mehrere Kategorien haben. Bauwerks-, Abschnitts- und Dublettenhinweise sind ausdrücklich Hypothesen; sie beweisen keine Objektidentität und erlauben weder automatisches Zusammenführen noch Löschen. Mehrfachzuordnungen ohne passende Hinweise bleiben ungeklärt. Der Bericht verlinkt die konkreten OSM-Prüfobjekte und behält amtliche Quellen und aktuelle Aussagewerte bei.
+
+Weiterleitungen werden nur für fehlend gelieferte IDs nachgelesen. Die ursprünglichen Export-IDs bleiben unverändert; aus einer Weiterleitung wird keine automatische Ergänzung am Zielitem abgeleitet. Reine amtliche Namenstreffer werden als unbestätigte Alternative ausgegeben, nicht als Auftrag zum Kennzahlwechsel. Für diese Ausgabe genügt nach Aktualisierung der Installation ein neuer Exportlauf mit dem bisherigen Befehl; kein Gewässer-Neurendern nötig.
