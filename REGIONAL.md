@@ -196,3 +196,7 @@ generated artefacts.
 `--resume` reuses complete existing artefact sets. It does **not** compare PBF object changes, source-file hashes, generator versions, stylesheets or render options. Use it only with unchanged inputs and configuration. After a data or renderer update, run without `--resume`; for display-only changes, re-render existing `river.json` models. The root `build.sh` now makes resume opt-in (`./build.sh --resume`).
 
 The browser starts with `web-index.json` and loads visible Catalogue tiles and selected river files on demand. Full `manifest.json` and `catalogue.geojson` remain build/tool artefacts. Each river has one web SVG by default; `--standalone-svg` additionally creates `<ID>-standalone.svg`. SEO pages and bounded Sitemaps are regenerated during site preparation.
+
+## Optionaler Einzugsgebietsimport
+
+Mit `--catchments nlwkn` kann der Build nach dem Rendering automatisch alle eindeutig zugeordneten Einzugsgebiete aus dem gemeinsamen amtlichen Cache importieren. `--catchment-cache` setzt dessen Pfad, `--catchment-jobs` die Parallelität und `--refresh-catchments` fordert neue Quelldaten an. Ergebnis und zusätzliche Laufzeit stehen in den Build-Berichten. Ein separater GKZ-Gesamtlauf ist auch ohne PBF-Neubuild möglich; die vollständigen Befehle und Grenzen der Zuordnung stehen in [docs/catchment-batch.md](docs/catchment-batch.md).

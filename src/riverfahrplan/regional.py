@@ -727,8 +727,14 @@ def build_regional_site(
     site_url=DEFAULT_SITE_URL,
     resume=False,
     standalone_svg=False,
+    catchments=None,
+    catchment_cache=None,
+    refresh_catchments=False,
+    catchment_jobs=None,
 ):
     progress = progress or (lambda _message: None)
+    if catchment_jobs is not None and (not isinstance(catchment_jobs, int) or not 1 <= catchment_jobs <= 32):
+        raise ValueError("Catchment jobs must be between 1 and 32")
     build_started = time.perf_counter()
     stage_times = {}
     output_dir = Path(output_dir)
@@ -1018,12 +1024,36 @@ def build_regional_site(
     }
     if resume:
         report["summary"]["reused_rivers"] = reused_count
+    if catchments:
+        catchment_started = time.perf_counter()
+        try:
+            if catchments != "nlwkn":
+                raise ValueError("Unsupported catchment source")
+            from .catchment_batch import run_batch
+            catchment_report = run_batch(
+                output_dir, cache=catchment_cache or Path("var/catchments/nlwkn-all.geojson"),
+                refresh=refresh_catchments, jobs=catchment_jobs or min(effective_jobs, 4), progress=progress,
+            )
+            report["catchments"] = {
+                "status": "partial" if catchment_report["summary"].get("error") else "completed", "summary": catchment_report["summary"],
+                "coverage_summary": catchment_report["coverage_summary"],
+                "official_summary": catchment_report["official_summary"],
+                "source": catchment_report["source"], "scope": catchment_report["scope"],
+                "report": "catchments-report.json",
+            }
+        except Exception as error:
+            report["catchments"] = {"status": "error", "message": str(error)}
+            (output_dir / "catchments-report.json").write_text(json.dumps({
+                "schema_version":1, "status":"error", "message":str(error),
+            }, ensure_ascii=False) + "\n", encoding="utf-8")
+            progress(f"Einzugsgebiete: Fehler im optionalen Zusatzschritt: {error}")
+        stage_times["catchments_seconds"] = round(time.perf_counter() - catchment_started, 3)
     report_path = output_dir / "build-report.json"
     report_path.write_text(
         json.dumps(report, ensure_ascii=False, indent=2) + "\n",
         encoding="utf-8",
     )
-    stage_times["finalization_seconds"] = round(time.perf_counter() - stage_started, 3)
+    stage_times["finalization_seconds"] = round(time.perf_counter() - stage_started - stage_times.get("catchments_seconds", 0), 3)
     site_build_seconds = round(time.perf_counter() - build_started, 3)
     total_run_seconds = round(
         site_build_seconds + (pbf_load_seconds or 0.0), 3
@@ -1122,11 +1152,17 @@ def make_parser():
     parser.add_argument("--fail-on-render-error", action="store_true")
     parser.add_argument("--standalone-svg", action="store_true",
                         help="zusätzlich eigenständige SVG-Exporte mit direkten Links erzeugen")
+    parser.add_argument("--catchments", choices=["nlwkn"], help="optional alle eindeutigen Einzugsgebiete nach dem Rendern importieren")
+    parser.add_argument("--catchment-cache", type=Path, default=Path("var/catchments/nlwkn-all.geojson"))
+    parser.add_argument("--refresh-catchments", action="store_true", help="amtlichen Cache erneut herunterladen")
+    parser.add_argument("--catchment-jobs", type=int, help="parallele Einzugsgebiete, 1 bis 32; Standard höchstens 4 Render-Worker")
     return parser
 
 
 def main():
     args = make_parser().parse_args()
+    if args.catchment_jobs is not None and not 1 <= args.catchment_jobs <= 32:
+        make_parser().error("--catchment-jobs benötigt einen Wert zwischen 1 und 32")
     quiet_status = _QuietStatus() if args.quiet else None
     started = time.perf_counter()
 
@@ -1179,10 +1215,23 @@ def main():
             site_url=args.site_url,
             resume=args.resume,
             standalone_svg=args.standalone_svg,
+            catchments=args.catchments,
+            catchment_cache=args.catchment_cache,
+            refresh_catchments=args.refresh_catchments,
+            catchment_jobs=args.catchment_jobs,
         )
         summary = report["summary"]
         if quiet_status is not None:
             quiet_status.stop()
+        if args.catchments and quiet_status is not None:
+            catchment_result = report.get("catchments", {})
+            if catchment_result.get("status") == "error":
+                print(f"Einzugsgebiete: fehlgeschlagen: {catchment_result['message']}", flush=True)
+            else:
+                counts = catchment_result.get("summary", {})
+                print(f"Einzugsgebiete: {counts.get('imported', 0)} neu, "
+                      f"{counts.get('reused', 0)} wiederverwendet; "
+                      f"Details: {args.output / 'catchments-report.json'}", flush=True)
         print(
             f"Fertig: {summary['rendered_rivers']} Diagramme, "
             f"{summary['failed_rivers']} Fehler, "

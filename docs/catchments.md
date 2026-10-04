@@ -27,7 +27,7 @@ Der erste Live-Test am 3. Oktober 2026 verwendete die Oker-Seite auf flussdiagra
 
 ## Aktualisieren und offline verwenden
 
-Beim nächsten OSM-Build bleiben die Zusatzdateien im Ausgabeordner erhalten. Wenn Zuordnungen oder Quelldaten geändert wurden, den Import erneut ausführen. Für einen reproduzierbaren Offline-Import:
+Manuell importierte Zusatzdateien bleiben beim nächsten OSM-Build erhalten; für automatische Gesamtläufe gelten zusätzlich die unten verlinkten Cache- und Zuordnungsregeln. Wenn Zuordnungen oder Quelldaten geändert wurden, den Import erneut ausführen. Für einen reproduzierbaren Offline-Import:
 
 ```sh
 riverfahrplan-catchments \
@@ -58,3 +58,7 @@ Ein deutschlandweiter Adapter, ein Einzugsgebietsprofil entlang der Kilometerach
 ## Wikidata-Ergänzungen
 
 Der Import erhält zusätzlich die Belege für eindeutig zugeordnete amtliche Gewässerkennzahlen. `riverfahrplan-wikidata-gkz-export` kann daraus nach aktuellem Wikidata-Abgleich eine Prüftabelle und QuickStatements für fehlende P3866-Aussagen erzeugen. Voraussetzungen, Status und vollständige Befehle stehen in [wikidata-gkz.md](wikidata-gkz.md). Eine über `--gkz` ausgewählte Gebietsnummer allein berechtigt nicht zum Export einer Gewässerkennzahl.
+
+## Automatischer Gesamtlauf und separate GKZ-Prüfung
+
+`riverfahrplan-catchments --all` verarbeitet alle aktuellen Gewässer eines bestehenden Buildordners. `--audit-only` prüft zunächst nur Attribute und liefert zusätzlich eine Übersicht aller amtlichen Gewässerkennzahlen. Der Wikidata-Export kann diesen Bericht direkt über `--audit` verwenden. Im regionalen Build aktiviert `--catchments nlwkn` denselben Import nach dem Rendering. Vollständige Befehle, Cache-Regeln und Berichte stehen in [catchment-batch.md](catchment-batch.md).

@@ -228,6 +228,18 @@ def fetch_entities(qids, session=None, maxlag=None):
     return entities
 
 
+def load_audit_candidates(path):
+    """An attribute-only audit can supply evidence without importing polygons."""
+    data = json.loads(Path(path).read_text(encoding='utf-8'))
+    if data.get('schema_version') != 1 or data.get('status') == 'error' or not isinstance(data.get('gkz_candidates'), list):
+        raise ValueError('Unsupported catchment audit report')
+    candidates = data['gkz_candidates']
+    if any(not isinstance(c, dict) or not isinstance(c.get('river_id'), str) or
+           not re.fullmatch(r'[QRW][1-9][0-9]*', c['river_id']) for c in candidates):
+        raise ValueError('Invalid audit candidate identity')
+    return candidates
+
+
 def _confirmed(candidate):
     """Recheck stored evidence rather than trusting a confirmation flag."""
     code = candidate.get('gkz')
@@ -552,6 +564,7 @@ def main():
     parser.add_argument('--quickstatements', type=Path, required=True)
     parser.add_argument('--conflicts', type=Path, help='lesbarer Prüfbericht; Standard: <review>.conflicts.md')
     parser.add_argument('--official-input', type=Path, help='gespeicherter NLWKN-Rohabruf für Ersatzwert-Vorschläge; sonst amtliche Namensabfrage')
+    parser.add_argument('--audit', type=Path, help='GKZ-Prüfbericht aus --all --audit-only statt importierter Polygone verwenden')
     parser.add_argument('--maxlag', type=int, help='für unbeaufsichtigte Läufe empfohlen: --maxlag 5; interaktiv ohne Lag-Sperre')
     args = parser.parse_args()
     try:
@@ -561,7 +574,9 @@ def main():
             raise ValueError('Exportdateien müssen verschieden sein und außerhalb des Buildordners liegen')
         if args.official_input and args.official_input.resolve() in destinations:
             raise ValueError('Die amtliche Quelldatei darf nicht überschrieben werden')
-        candidates = load_candidates(args.output)
+        if args.audit and args.audit.resolve() in destinations:
+            raise ValueError('Der Auditbericht darf nicht überschrieben werden')
+        candidates = load_audit_candidates(args.audit) if args.audit else load_candidates(args.output)
         ids = {c['wikidata_id'] for c in candidates if isinstance(c.get('wikidata_id'), str) and QID.fullmatch(c['wikidata_id'])}
         entities = fetch_entities(ids, maxlag=args.maxlag) if args.maxlag is not None else fetch_entities(ids)
         owners = fetch_code_owners({c['gkz'] for c in candidates if _confirmed(c)})
