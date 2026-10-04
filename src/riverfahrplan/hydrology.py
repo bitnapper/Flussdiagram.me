@@ -35,6 +35,7 @@ from .side_networks import (
 from .sources import (
     describe_source, find_mouth_waterbody, find_source_formation, find_source_waterbody,
 )
+from .terminal_connections import returning_canal_context
 from .transfers import find_transfers
 from .water_features import (
     water_kind, waterway_relation_for_ways, waterway_relation_index,
@@ -615,6 +616,13 @@ def build_river_model(dataset, result, wikidata_id, stage_timings=None,
     main = main_component(result)
     mouth = choose_mouth(main, result.directed_votes)
     path = main_path(main, mouth)
+    terminal_context, terminal_diagnostics = returning_canal_context(
+        dataset, result, main, path, relation_index
+    )
+    parent_way_ids = terminal_context["way_ids"] if terminal_context else set()
+    if terminal_context and path[0] != terminal_context["mouth_node_id"]:
+        path.reverse()
+        mouth = path[0]
     # Positions on the stem must follow the selected main path. Shorter side
     # routes must not change event order, passage boundaries or river length.
     distances = {mouth: 0.0}
@@ -658,6 +666,17 @@ def build_river_model(dataset, result, wikidata_id, stage_timings=None,
 
     waterbody_started = time.perf_counter()
     mouth_receiver = _find_mouth_receiver(dataset, result, path, relation_index)
+    if terminal_context:
+        parent = dataset.relations[terminal_context["relation_id"]]
+        receiving_way = next((dataset.ways[wid] for wid in sorted(parent_way_ids)
+                              if wid in dataset.ways and path[0] in dataset.ways[wid].node_ids
+                              and dataset.ways[wid].node_ids.index(path[0]) + 1 < len(dataset.ways[wid].node_ids)), None)
+        mouth_receiver = MouthReceiver(
+            object_type="relation", osm_id=parent.osm_id,
+            name=parent.tags.get("name"), kind=parent.tags.get("waterway"),
+            bank=_receiver_bank(dataset, path[0], path[1], receiving_way) if receiving_way else None,
+            wikidata_id=parent.tags.get("wikidata"),
+        )
     mark("mouth_receiver_seconds")
     source_waterbody, source_waterbody_candidates = find_source_waterbody(
         dataset,
@@ -698,11 +717,20 @@ def build_river_model(dataset, result, wikidata_id, stage_timings=None,
             path,
             distances,
             name,
-            excluded_way_ids=transfer_way_ids,
+            excluded_way_ids=transfer_way_ids | parent_way_ids,
             relation_index=relation_index,
         )
     )
     branches.extend(transfer_branches)
+    uncertain_parents = {d["relation_id"] for d in terminal_diagnostics if "relation_id" in d}
+    uncertain_parents.update(rid for d in terminal_diagnostics for rid in d.get("relation_ids", []))
+    # Do not publish an uncertain parent as a proven full-length side stream.
+    # Intermediate contacts and genuinely separate branches stay untouched.
+    branches = [b for b in branches if not (
+        b.kind == "side_stream" and b.relation_id in uncertain_parents
+        and {b.junction_node_id, b.rejoin_node_id} == {path[0], path[-1]}
+        and {c.get("node_id") for c in b.connections} <= {path[0], path[-1]}
+    )]
     mark("side_networks_seconds")
     for branch in branches:
         branch.underground_sections, branch.underground = (
@@ -712,6 +740,7 @@ def build_river_model(dataset, result, wikidata_id, stage_timings=None,
     for way in dataset.ways.values():
         if (
             way.osm_id in result.main_way_ids
+            or way.osm_id in parent_way_ids
             or way.osm_id in side_stream_way_ids
             or way.osm_id in transfer_way_ids
             or not is_flowing_waterway(way.tags)
@@ -808,7 +837,7 @@ def build_river_model(dataset, result, wikidata_id, stage_timings=None,
     source_branches = []
     source_formation_candidates = []
     source_formation_rejected_reason = None
-    if source_waterbody is None:
+    if source_waterbody is None and not terminal_context:
         (
             source_branches,
             consumed_source_branch_way_ids,
@@ -824,7 +853,15 @@ def build_river_model(dataset, result, wikidata_id, stage_timings=None,
             events[path[-1]].kind = "formation"
 
     source_donor = None
-    if source_waterbody is None and not source_branches:
+    if terminal_context and source_waterbody is None:
+        parent = dataset.relations[terminal_context["relation_id"]]
+        source_donor = MouthReceiver(
+            object_type="relation", osm_id=parent.osm_id,
+            name=parent.tags.get("name"), kind=parent.tags.get("waterway"),
+            bank=None, wikidata_id=parent.tags.get("wikidata"),
+            flow_direction=branch_side(dataset, path, path[-1], terminal_context["route"], main_nodes),
+        )
+    if source_waterbody is None and not source_branches and not terminal_context:
         donor_branch = terminal_diversion_donor(
             branches, path[-1], path[0], mouth_receiver, name
         )
@@ -889,6 +926,9 @@ def build_river_model(dataset, result, wikidata_id, stage_timings=None,
         source=source,
         metadata={
             "main_way_count": len(result.main_way_ids),
+            "terminal_parent_connection": ({k:v for k,v in terminal_context.items() if k not in {"way_ids", "route"}}
+                                           if terminal_context else None),
+            "terminal_connection_diagnostics": terminal_diagnostics,
             "underground_main_sections": _main_underground_sections(dataset, result, path, distances),
             "node_count": result.graph.number_of_nodes(),
             "edge_count": result.graph.number_of_edges(),
