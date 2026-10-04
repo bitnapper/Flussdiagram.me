@@ -30,46 +30,23 @@ Für einen einzelnen Transferbefehl gilt das gleiche Muster:
 bash scripts/notify-job.sh --label Upload -- rsync [bisherige Optionen und Ziele]
 ```
 
-Das eingecheckte `upload.sh` verwendet den Wrapper und veröffentlicht einen geprüften Release-Stand. Ablauf und einmalige nginx-Umstellung stehen unten. Fehlgeschlagene Transfers werden als Fehler gemeldet.
+Das eingecheckte `upload.sh` verwendet den Wrapper, prüft vor dem Transfer Web-Index und Gewässerordner und behält das bestehende Ziel `/jails/flussdiagramme/usr/local/www/` auf `burnus.net`. Standardquelle ist der zuvor konfigurierte Deutschland-Build `dist-germany`. Fehlgeschlagene Transfers werden als Fehler gemeldet.
 
 `update-pbf.sh` verwendet ebenfalls den Wrapper. Jeder Download erfolgt mit HTTP-Fehlerprüfung in eine temporäre Datei; nur ein erfolgreicher, nicht leerer Download ersetzt die vorherige PBF. Bei Abbruch oder Fehler wird die temporäre Datei entfernt und der Fehlerstatus beibehalten. Bereits erfolgreich aktualisierte PBFs bleiben erhalten; die fünf Downloads bilden keine gemeinsame Transaktion.
 
-## Upload ohne teilveröffentlichten Stand
-
-`upload.sh` verwendet nun `scripts/deploy-site.py`. Der Build wird zuerst lokal auf vollständigen Web-Index, aktuelle Katalogkacheln und JSON/SVG/GeoJSON der veröffentlichten Gewässer geprüft. Nur die im Web-Index enthaltenen Gewässer werden übertragen; veraltete Gewässerverzeichnisse und interne `.render-state.json` bleiben draußen. Andere Webdateien einschließlich `.well-known` werden übernommen.
-
-Voraussetzungen: lokal Python 3 und rsync; auf dem SSH-Host Python 3.9 oder neuer und rsync. Python wird auf `burnus.net` ausgeführt, nicht innerhalb der nginx-Jail. Der SSH-Benutzer benötigt Schreibrechte auf `/jails/flussdiagramme/usr/local/www-deploy`. Release-Verzeichnisse müssen auf demselben Dateisystem liegen, damit Hardlinks möglich sind. Bei fehlenden Voraussetzungen bricht der Upload ab; es gibt keinen Rückfall auf direktes Überschreiben der laufenden Website.
+## Einfacher inkrementeller Upload
 
 ```sh
 ./upload.sh --dry-run
 ./upload.sh
-# Andere Quelle oder eigener Host/Zielordner:
-./upload.sh --source dist-germany --host burnus.net \
-  --root /jails/flussdiagramme/usr/local/www-deploy
+# Abweichenden Buildordner auswählen:
+./upload.sh --source dist-harz --dry-run
 ```
 
-`--dry-run` prüft ausschließlich lokale Dateien und berechnet deren Prüfsummen; es führt keine SSH-/rsync-Aktionen aus und zeigt keine entfernte Transferdifferenz. Build und Upload dürfen nicht gleichzeitig denselben Quellordner ändern. Der normale Upload legt unter `www-deploy/releases/<ID>` eine neue Version an. `rsync --checksum` erkennt identische Inhalte auch nach neu geschriebenen Zeitstempeln; `--link-dest` übernimmt unveränderte Dateien aus der bisherigen Version als Hardlinks. Es werden keine Optionen für Änderungen in bestehenden Dateien (`--inplace`) verwendet. Die rsync-Statistik zeigt den Transferumfang.
+`--checksum` vergleicht Inhalte statt nur Größe und Zeitstempel. Identische Dateien werden nicht erneut übertragen, auch wenn der Build sie neu geschrieben hat. Dafür müssen lokale und entfernte Dateiinhalte gelesen werden. `--delay-updates` hält aktualisierte Dateien bis zum Ende des Transfers zurück; `--delete-delay` verschiebt Löschungen auf dessen Ende. `--stats` zeigt den Transferumfang. `--dry-run` verbindet sich mit dem bisherigen Server und zeigt geplante Änderungen und Löschungen, ohne Dateien zu ändern. Interne `.render-state.json`-Dateien werden nicht hochgeladen.
 
-Vor Veröffentlichung überprüft der SSH-Host alle Dateien anhand einer lokal erstellten SHA-256-Inventarliste. Erst nach vollständiger Übertragung und Prüfung wird `www-deploy/current` durch atomaren Symlink-Austausch umgeschaltet. Transfer- oder Prüffehler lassen den bisherigen Symlink unverändert. Gleichzeitige Uploads werden durch `upload.lock` ausgeschlossen. Fehlerstatus und Veröffentlichungsausgabe gehen weiterhin an den Apprise-Wrapper. Abgebrochene SSH-Verbindungen können eine Sperre hinterlassen; vor manueller Entfernung des Ordners `upload.lock` muss geprüft werden, dass kein Upload mehr läuft. Unfertige Releases sind nicht veröffentlicht.
+Der Upload bleibt ein einzelner rsync-Aufruf über SSH, ohne Python-Helfer auf dem Server, Release-Verzeichnisse, Sperren oder nginx-Umstellung. Es erfolgt weiterhin ein Verzeichnisabgleich: Remote-Dateien, die im lokalen Quellordner fehlen, werden gelöscht. Alte Gewässerverzeichnisse, die noch im lokalen Buildordner liegen, bleiben auch im Ziel; ein Abgleich mit dem Web-Index findet hier nicht statt. Build und Upload nicht gleichzeitig auf denselben Ordner anwenden.
 
-### Einmalige nginx-Umstellung
+Dies ist keine atomare Veröffentlichung des gesamten Webstands. Während der abschließenden Dateiwechsel oder bei einem Abbruch in dieser Phase kann ein gemischter Stand entstehen. Für atomare Veröffentlichung wäre eine separate, vorher abgestimmte Erweiterung nötig.
 
-Das bisherige `/usr/local/www` bleibt unangetastet. Der erste erfolgreiche Upload bereitet den neuen Stand vor; die bestehende Website verwendet ihn erst nach dieser einmaligen Konfigurationsänderung. In der nginx-Jail die bisherige `root`-Direktive des betreffenden `server`-Blocks ersetzen:
-
-```nginx
-root /usr/local/www-deploy/current;
-```
-
-Die vorbereitete Zeile steht in [`deploy/nginx-root.conf`](../deploy/nginx-root.conf). Sie ersetzt die bisherige Root-Direktive; nicht zusätzlich eine zweite `root`-Direktive einfügen. Danach innerhalb der Jail:
-
-```sh
-nginx -t && service nginx reload
-```
-
-Andere Serverblöcke und die vorhandenen Header-/Cache-Konfigurationen bleiben erhalten. Bei anderen SSH-Zielpfaden den nginx-Pfad entsprechend der Sicht innerhalb der Jail anpassen. Vor der Umstellung muss ein erfolgreicher Upload erfolgt sein und `current/index.html` vorhanden sein. Auf dem alten Webpfad findet keine automatische Migration oder Löschung statt.
-
-### Aufbewahrung und Grenzen
-
-Frühere Releases bleiben für einen Rollback erhalten; es gibt keine automatische Löschung. Unveränderte Dateien teilen Speicher über Hardlinks, veränderte Dateien benötigen zusätzlichen Platz. Nicht mehr gewünschte, inaktive Releases und fehlgeschlagene Staging-Verzeichnisse können nach Prüfung entfernt werden. Niemals das Ziel des aktiven `current`-Symlinks löschen. Ein Rollback erfolgt durch denselben atomaren Symlink-Wechsel auf ein geprüftes älteres Release; dabei keine laufende Upload-Sperre umgehen.
-
-Der Wechsel verhindert die Veröffentlichung eines halb übertragenen Verzeichnisstands. Er bindet jedoch mehrere HTTP-Anfragen eines bereits geöffneten Browser-Tabs nicht an eine bestimmte Release-Version. Ein Tab mit altem Web-Index kann nach dem Wechsel neue Dateien unter stabilen Gewässer-URLs laden; bei Problemen die Seite neu laden. Katalogkacheln mit Inhaltshash und die im Build erhaltene vorherige Kachelversion bleiben nutzbar. SHA-256-Prüfungen lesen die Inhalte lokal und auf dem Server; gespart werden Übertragung und doppelte Speicherung unveränderter Dateien, nicht sämtliche Festplatten-I/O.
+Falls nginx bereits nach #303 auf `/usr/local/www-deploy/current` umgestellt wurde, nach erfolgreichem Upload ins bisherige Ziel die Root-Direktive wieder auf `/usr/local/www` setzen und innerhalb der Jail `nginx -t && service nginx reload` ausführen. Falls noch keine Umstellung erfolgt ist, ist keine Konfigurationsänderung nötig. Bestehende Release-Verzeichnisse werden weder benutzt noch automatisch gelöscht.
