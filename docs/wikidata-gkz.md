@@ -62,7 +62,7 @@ Der Export liest die aktuellen Aussagen der Kandidaten über die Wikibase-API in
 
 Gewässer ohne Wikidata-ID werden nicht automatisch neu angelegt. Für die bestehende umfassendere Kandidatenliste fehlender Nebenflüsse bleibt `riverfahrplan-wikidata-import` zuständig; die GKZ-Prüftabelle kann über die OSM-Identitäten damit abgeglichen werden. Seitenläufe, Transfers und Unternebenflüsse werden nicht als zusätzliche Kandidaten eingesammelt.
 
-Der Export benötigt Netzwerkzugriff auf die Wikibase-API und den Wikidata Query Service, ruft aber nicht erneut den NLWKN-Dienst ab. Amtliche Belege stammen aus dem gespeicherten Import. Fehlende oder unvollständige API-Antworten werden nie als „Kennzahl fehlt“ interpretiert.
+Der Export benötigt Netzwerkzugriff auf die Wikibase-API und den Wikidata Query Service. Amtliche Pflichtbelege für Ergänzungen stammen aus dem gespeicherten Import. Zusätzliche Namensabfragen für den Konfliktbericht sind unten beschrieben. Fehlende oder unvollständige API-Antworten werden nie als „Kennzahl fehlt“ interpretiert.
 
 ## Vorübergehende Wikidata-Auslastung
 
@@ -71,3 +71,27 @@ Der interaktive Export setzt beim Lesen der Items keine `maxlag`-Sperre. Eine Ve
 Explizite vorübergehende Ablehnungen (`maxlag`, `ratelimited`, HTTP 429 und HTTP 503 mit `Retry-After`) werden höchstens zweimal wiederholt. Die Wartezeiten betragen mindestens fünf bzw. zehn Sekunden und beachten längere `Retry-After`-Angaben. Verlangt der Dienst mehr als 30 Sekunden Pause, bricht der interaktive Lauf mit einem Hinweis auf einen späteren Versuch ab, statt zu früh erneut anzufragen. Wartezeiten werden im Terminal angezeigt. Allgemeine Proxy-/Query-Timeouts werden nicht automatisch wiederholt. Bei endgültigem Fehler bleiben bisherige Exportdateien unverändert; es entstehen keine Statements aus unvollständigen Antworten.
 
 Die Prüftabelle unterscheidet fehlende amtliche Codes (`official_code_missing`), doppelte Codes (`ambiguous_official_code`), abweichende Gewässerkennzahlen (`official_watercourse_code_mismatch`) und abweichende Namen (`official_name_mismatch`). Ein eindeutiger amtlicher Datensatz bleibt auch bei einer Namensabweichung samt Quellenlink erhalten, damit diese konkret geprüft werden kann. Nach Aktualisierung dieser Belegprüfung bereits importierte Gebiete erneut aus den gespeicherten Rohdaten importieren, damit zuvor verworfene Datensatzattribute erhalten werden.
+
+## Konflikte konkret korrigieren
+
+Zusätzlich zur CSV entsteht jetzt automatisch ein lesbarer Bericht neben ihr: bei `--review gkz-review.csv` heißt er `gkz-review.conflicts.md`. Mit `--conflicts anderer-bericht.md` kann der Pfad geändert werden. Der Bericht nennt das betrachtete Gewässer, seine aktuellen P3866-Werte, den amtlichen Beleg und die anderen Wikidata-Items mit Namen, direkten Links, Aussage-IDs und Rängen. Die CSV erhält dieselben Hinweise in `explanation`, `action` und `code_owner_details`. Bis zu fünf Konflikte werden außerdem direkt im Terminal erläutert.
+
+Wenn die Kennzahl am betrachteten Gewässer bereits korrekt ist, wird ausdrücklich keine Änderung daran vorgeschlagen. Stattdessen werden die anderen Items aufgeführt, an denen dieselbe Nummer steht. Deren Aussagen werden aus der aktuellen Wikibase-API gelesen; bestätigt diese den Query-Service-Treffer nicht mehr, steht im Bericht ein Hinweis auf den möglicherweise verzögerten Index. Daraus wird kein Korrekturauftrag abgeleitet.
+
+Für Ersatzwert-Vorschläge verwendet der Bericht vorhandene bestätigte Importbelege. Zusätzlich kann er amtliche Datensätze nach den Namen der anderen Wikidata-Items suchen. Ein reiner Namenstreffer ist ausdrücklich **keine bestätigte Item-Zuordnung**: Der Bericht zeigt den möglichen Ersatzwert mit Quellenlink und fordert eine Identitätsprüfung vor der Änderung. Mehrdeutige Treffer werden nicht zu einem eindeutigen Ersatzwert zusammengefasst. Solche Korrekturvorschläge erscheinen niemals in der ausführbaren QuickStatements-Datei; diese bleibt auf bestätigte Ergänzungen beschränkt.
+
+Beispiel eines tatsächlichen Konflikts: Abzucht (Q336685) hat korrekt P3866=48214. Gose (Q464715) trug dieselbe Nummer; der amtliche Namenstreffer für Gose nennt gwz=482144. Der Bericht zeigt am Gose-Item den Vorschlag „P3866 48214 → 482144“, die betroffene Aussage und den amtlichen Beleg, mit der ausdrücklichen Aufforderung, die Item-Zuordnung zu prüfen. Die Werte und Namen sind nicht im Exportprogramm fest eingebaut.
+
+Für zusätzliche amtliche Namenstreffer erfolgt standardmäßig eine kleine Namensabfrage beim NLWKN-Dienst. Alternativ kann ein gespeicherter Rohabruf verwendet werden:
+
+```sh
+riverfahrplan-wikidata-gkz-export \
+  --output dist-harz \
+  --review gkz-review.csv \
+  --quickstatements gkz-import.txt \
+  --official-input var/catchments/oker-nlwkn.geojson
+```
+
+Dann wird für diese Vorschläge nicht erneut der amtliche Dienst abgefragt. Das Abrufdatum stammt aus der gespeicherten Quelldatei. Ein fehlgeschlagener optionaler Namensabruf wird als Warnung im Bericht ausgegeben; die vollständigen Wikidata-Prüfungen und die Pflichtbelege für Ergänzungen bleiben erforderlich. Alle drei Ausgabedateien müssen unterschiedliche Pfade außerhalb des Buildordners haben und dürfen die amtliche Quelldatei nicht überschreiben. Für die Erweiterung des Berichts genügt die Aktualisierung der Installation und ein neuer Exportlauf; kein PBF- oder Einzugsgebiets-Neubuild.
+
+Der Bericht zeigt alle aktuell gelesenen P3866-Werte samt Rang. Eine nur mit `deprecated` gespeicherte alte Kennzahl wird als veraltete Aussage gekennzeichnet, nicht als Auftrag zur erneuten Korrektur. Ist der vorgeschlagene Ersatzwert bereits aktiv vorhanden, steht dies ausdrücklich im Bericht. Bleibt zusätzlich noch die alte Nummer aktiv, wird nur deren Prüfung vorgeschlagen, keine doppelte Ergänzung des richtigen Werts. Die konservative Export-Sperre bei mehrfachen Query-Service-Zuordnungen bleibt erhalten; der Bericht unterscheidet, ob dahinter aktive Aussagen, veraltete Aussagen oder ein verzögerter Index stehen.
