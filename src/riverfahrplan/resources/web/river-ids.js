@@ -5,7 +5,11 @@
     const params = new URLSearchParams(String(hash).replace(/^#/, ""));
     for (const key of ["wikidata", "osm", "lawa", "river"]) {
       if (params.has(key)) {
-        return { kind: key === "river" ? "wikidata" : key, value: params.get(key) };
+        const value = params.get(key);
+        if (key === "river" && /^[RW][1-9]\d*$/.test(value)) {
+          return { kind: "osm", value: `${value.startsWith("R") ? "relation" : "way"}/${value.slice(1)}` };
+        }
+        return { kind: key === "river" ? "wikidata" : key, value };
       }
     }
     return null;

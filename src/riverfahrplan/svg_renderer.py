@@ -1374,6 +1374,23 @@ def _is_mouth_receiver_branch(model, branch):
     )
 
 
+def _mouth_receiver_link_id(model):
+    """Keep the identity of the receiver branch suppressed from the diagram."""
+    receiver = model.mouth_receiver
+    if receiver is None:
+        return None
+    if receiver.wikidata_id or receiver.river_id:
+        return receiver.wikidata_id or receiver.river_id
+    identities = {
+        branch.river_id or branch.wikidata_id
+        for branch in model.branches
+        if _is_mouth_receiver_branch(model, branch)
+        and (branch.river_id or branch.wikidata_id)
+    }
+    # Never infer a target from a name or invent an ID for a partial Way.
+    return next(iter(identities)) if len(identities) == 1 else None
+
+
 def _mouth_confluence_branch(model):
     """Return a single directed co-inflow at a receiver's mapped start."""
     receiver = model.mouth_receiver
@@ -1444,6 +1461,29 @@ def _render_mouth_receiver(
     ):
         return []
 
+    link_id = _mouth_receiver_link_id(model)
+    if receiver.connection_kind == "continuation":
+        name = "Fortsetzung: " + (receiver.name or "Gewässer")
+        end_y = mouth_y + 36
+        content = (
+            f'<g id="mouth-receiver-{receiver.object_type}-{receiver.osm_id}" '
+            f'class="mouth-receiver receiver-continuation" '
+            f'data-osm-{receiver.object_type}-id="{receiver.osm_id}" '
+            f'{_accessibility_attributes(name, focusable=not link_id or waterway_link_mode == "none")}>'
+            + _accessible_title(name)
+            + f'<path id="mouth-receiver-line" class="mouth-receiver-line" '
+              f'd="M {x:.2f} {mouth_y:.2f} L {x:.2f} {end_y:.2f}"/>'
+            + _diagonal_flow_indicator(x, mouth_y, x, end_y, 8,
+                                      "flow-mouth-receiver", "flow-indicator-mouth-receiver")
+            + _interaction_hitbox("mouth-receiver-hitbox",
+                                  f"M {x:.2f} {mouth_y:.2f} L {x:.2f} {end_y:.2f} "
+                                  f"L {x + 20:.2f} {end_y - 7:.2f}", "receiver-hitbox")
+            + (f'<text id="mouth-receiver-label" class="mouth-receiver-label" '
+               f'x="{x + 20:.2f}" y="{end_y - 7:.2f}" '
+               f'text-anchor="start">{escape(receiver.name)}</text>' if receiver.name else "")
+            + '</g>'
+        )
+        return [_waterway_link(content, link_id, waterway_link_mode, name)]
     co_inflow = _mouth_confluence_branch(model)
     sign = -1 if _receiver_flow_direction(receiver) == "left" else 1
     object_id = f"mouth-receiver-{receiver.object_type}-{receiver.osm_id}"
@@ -1455,7 +1495,7 @@ def _render_mouth_receiver(
     out = [
         f'<g id="{object_id}" class="{classes}" '
         f'data-osm-{receiver.object_type}-id="{receiver.osm_id}" '
-        f'{_accessibility_attributes(accessible_name, focusable=not receiver.wikidata_id or waterway_link_mode == "none")}>',
+        f'{_accessibility_attributes(accessible_name, focusable=not link_id or waterway_link_mode == "none")}>',
         _accessible_title(accessible_name),
     ]
 
@@ -1537,7 +1577,7 @@ def _render_mouth_receiver(
     ] if co_inflow else []) + [
         _waterway_link(
             "".join(out),
-            receiver.wikidata_id,
+            link_id,
             waterway_link_mode,
             accessible_name,
         )
@@ -1817,7 +1857,8 @@ def _build_render_plan(
             sign = -1 if _receiver_flow_direction(receiver) == "left" else 1
             terminal = metro.MetroLabel(("receiver",), 0, sign, 0, layout.mouth_receiver_half_width, True, [receiver.name], line_width=8)
             terminal.position()
-            terminal_boxes.append((terminal.box, 0))
+            terminal_boxes.append(((0, 0, 20 + metro.text_width(receiver.name), 50)
+                                   if receiver.connection_kind == "continuation" else terminal.box, 0))
             co_inflow = _mouth_confluence_branch(model)
             if co_inflow:
                 terminal = metro.MetroLabel(("co_inflow",), 0, -sign, 0, layout.mouth_receiver_half_width, False, [co_inflow.label])
