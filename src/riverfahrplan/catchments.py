@@ -38,33 +38,41 @@ def area_km2(geometry):
     return sum(abs(GEOD.geometry_area_perimeter(orient(p, sign=1))[0]) for p in polygons) / 1e6
 
 
-def download_nlwkn(code, session=None):
-    """Fetch one code subtree, in stable bounded pages, as WGS84 GeoJSON."""
-    code = _code(code)
+def download_nlwkn(code=None, session=None, geometry=True, progress=None):
+    """Fetch one subtree or the whole layer; attributes suffice for audits."""
+    code = _code(code) if code is not None else None
     session = session or requests.Session()
     features, seen = [], set()
     for page in range(100):
+        where = f"gkz LIKE '{code}%'" if code else '1=1'
         response = session.get(NLWKN + '/query', params={
-            'f': 'geojson', 'where': f"gkz LIKE '{code}%'", 'outFields': '*',
+            'f': 'geojson' if geometry else 'json', 'where': where, 'outFields': '*',
+            'returnGeometry': 'true' if geometry else 'false',
             'outSR': 4326, 'orderByFields': 'objectid',
-            'resultOffset': page * 1000, 'resultRecordCount': 1000,
+            'resultOffset': len(features), 'resultRecordCount': 1000,
         }, timeout=30)
         response.raise_for_status()
         result = response.json()
-        if result.get('error') or result.get('type') != 'FeatureCollection':
+        if result.get('error') or (geometry and result.get('type') != 'FeatureCollection') or not isinstance(result.get('features'), list):
             raise ValueError(f'NLWKN query failed: {result.get("error", "not GeoJSON")}')
-        batch = result.get('features', [])
+        batch = result['features'] if geometry else [
+            {'type':'Feature', 'properties':item.get('attributes', {})} for item in result['features']]
         for feature in batch:
             ident = feature['properties'].get('objectid', feature.get('id'))
             if ident is None or ident in seen:
                 raise ValueError('NLWKN pagination returned missing or duplicate object IDs')
             seen.add(ident)
         features.extend(batch)
-        if len(batch) < 1000:
+        if not batch and result.get('exceededTransferLimit'):
+            raise ValueError('NLWKN pagination returned an empty truncated page')
+        if progress:
+            progress(f'NLWKN: {len(features)} Datensätze geladen …')
+        if len(batch) < 1000 and not result.get('exceededTransferLimit'):
             break
     else:
         raise ValueError('NLWKN pagination exceeded 100 pages')
     return {'type': 'FeatureCollection', 'features': features,
+            'selection': {'where':where, 'geometry':geometry},
             'source': {**SOURCE, 'retrieved': date.today().isoformat()}}
 
 
@@ -219,14 +227,31 @@ def publish_catchment(output, river_id, collection):
 def main():
     parser = argparse.ArgumentParser(description='Echte Einzugsgebiete einer bestehenden Gewässerseite hinzufügen')
     parser.add_argument('--output', required=True, type=Path)
-    parser.add_argument('--river-id', required=True)
-    parser.add_argument('--gkz', required=True, help='bestätigte amtliche Gebietskennzahl, z.B. 482 für Oker')
-    source = parser.add_mutually_exclusive_group(required=True)
-    source.add_argument('--nlwkn', action='store_true', help='amtliche niedersächsische Daten abrufen')
+    target = parser.add_mutually_exclusive_group(required=True)
+    target.add_argument('--river-id')
+    target.add_argument('--all', action='store_true', help='alle aktuellen Gewässer des Buildordners gegen NLWKN prüfen/importieren')
+    parser.add_argument('--gkz', help='bestätigte amtliche Gebietskennzahl, z.B. 482 für Oker; nur Einzelimport')
+    source = parser.add_mutually_exclusive_group()
+    source.add_argument('--nlwkn', action='store_true', help='amtliche niedersächsische Daten abrufen (Standard ohne --input)')
     source.add_argument('--input', type=Path, help='gespeicherte WGS84-GeoJSON-Basiseinzugsgebiete mit gkz und Quellenangaben')
     parser.add_argument('--save-input', type=Path, help='abgerufene Quelldaten für spätere Offline-Imports speichern')
+    parser.add_argument('--cache', type=Path, default=Path('var/catchments/nlwkn-all.geojson'), help='gemeinsamer Cache für --all; Attribute liegen daneben als .inventory.json')
+    parser.add_argument('--refresh', action='store_true', help='gemeinsamen NLWKN-Cache erneut herunterladen')
+    parser.add_argument('--audit-only', action='store_true', help='mit --all nur Kennzahlen und Zuordnungen prüfen, keine Polygone importieren')
+    parser.add_argument('--jobs', type=int, default=1, help='parallele Vorbereitungen im Gesamtlauf, 1 bis 32')
     args = parser.parse_args()
+    if not args.input:
+        args.nlwkn = True
     try:
+        if args.all:
+            if args.gkz or args.save_input:
+                raise ValueError('--gkz und --save-input gelten nur für Einzelimporte; --all verwendet --cache')
+            from .catchment_batch import run_batch
+            report = run_batch(args.output, cache=args.cache, refresh=args.refresh,
+                               input_path=args.input, audit_only=args.audit_only, jobs=args.jobs, progress=print)
+            return int(report['summary'].get('error', 0) > 0)
+        if not args.gkz or args.audit_only or args.refresh:
+            raise ValueError('Einzelimport benötigt --gkz; --audit-only und --refresh gelten nur mit --all')
         if not re.fullmatch(r'(Q|R|W)[1-9][0-9]*', args.river_id):
             raise ValueError('Invalid river ID')
         river = json.loads((args.output / 'rivers' / args.river_id / 'river.json').read_text())
@@ -243,4 +268,4 @@ def main():
 
 
 if __name__ == '__main__':
-    main()
+    raise SystemExit(main())
