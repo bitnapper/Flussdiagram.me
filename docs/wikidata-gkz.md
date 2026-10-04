@@ -99,3 +99,15 @@ Der Bericht zeigt alle aktuell gelesenen P3866-Werte samt Rang. Eine nur mit `de
 ## Gesamten niedersächsischen Bestand prüfen
 
 Mit `riverfahrplan-catchments --all --audit-only` kann zuerst ein eigenständiger GKZ-Prüflauf über alle aktuellen Gewässer und den gesamten amtlichen NLWKN-Bestand erfolgen. Anschließend verwendet `--audit dist-germany/catchments-report.json` dessen bestätigte Belege und Prüfkandidaten statt des Einzugsgebietsindex. Importierte Polygone sind dafür nicht erforderlich. Der Export überprüft jeden Beleg weiterhin selbst; reine Namenstreffer bleiben unbestätigt. Ablauf und vollständige Befehle stehen in [catchment-batch.md](catchment-batch.md).
+
+## OSM-Relation am Wikidata-Item ergänzen
+
+Derselbe Exportlauf prüft zusätzlich **P402 (OpenStreetMap-Relations-ID)** für die Gewässerkandidaten des Imports beziehungsweise GKZ-Audits. Diese Prüfung ist unabhängig von der amtlichen GKZ-Bestätigung: Eine fehlende Kennzahl oder abweichender amtlicher Name verhindert allein keine nachgewiesene Relationsverknüpfung.
+
+Für eine automatische Ergänzung muss genau eine Relation unter den exakten OSM-Objekten des Kandidaten stehen. Ihre gespeicherten OSM-Tags im zugehörigen `rivers/<ID>/river.json` müssen `wikidata=<betrachtetes Item>` bestätigen. Deshalb müssen die Gewässer-JSONs weiterhin im Buildordner vorhanden sein. Mehrere Relationen, fehlende Identitätsbelege, widersprüchliche OSM-Identitäten, andere P402-Werte, unbekannte beziehungsweise veraltete Aussagen sowie die Zuordnung derselben Relation an weitere Wikidata-Items werden zur Prüfung zurückgestellt. Ways werden niemals als P402 exportiert. Aktive, passende Aussagen erzeugen keine Duplikate; bestehende Aussagen werden weder ersetzt noch gelöscht.
+
+Die gemeinsame QuickStatements-Datei enthält jetzt fehlende **P3866- und P402-Ergänzungen**. P402 erhält die konkrete OSM-Relations-URL als Referenz und das Datum der Prüfung als Abrufdatum. P3866 behält seine amtlichen Belege. Es erfolgen weiterhin keine Schreibzugriffe auf Wikidata.
+
+Zusätzlich entsteht bei `--review gkz-review.csv` automatisch **`gkz-review.relations.csv`** mit Relations-ID, aktuell gelesenen P402-Werten, Status, Ursache, anderen zugeordneten Items und Handlungshinweis. Mit `--relations-review anderer-pfad.csv` lässt sich der Pfad ändern. Die P402-Zusammenfassung wird separat im Terminal ausgegeben. Alle Exportpfade müssen unterschiedlich sein und außerhalb des Buildordners liegen.
+
+Der bisherige Aufruf genügt; nach Aktualisierung der Installation den Export erneut ausführen. Ein PBF-Neudownload ist dafür nicht erforderlich, solange die gespeicherten OSM-Relationszuordnungen aktuell sind.
