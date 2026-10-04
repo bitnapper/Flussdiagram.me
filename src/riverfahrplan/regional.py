@@ -15,6 +15,7 @@ except ImportError:  # Windows has no resource module.
     resource = None
 
 from . import __version__
+from .build_cache import DatasetFingerprints, generator_digest, reusable, save_state, STATE_FILE
 from .areas import AreaIndex
 from .catalogue import (
     CATALOGUE_WATERWAYS,
@@ -726,6 +727,7 @@ def build_regional_site(
     worker_memory_mib=AUTO_WORKER_MEMORY_MIB,
     site_url=DEFAULT_SITE_URL,
     resume=False,
+    incremental=False,
     standalone_svg=False,
     catchments=None,
     catchment_cache=None,
@@ -735,6 +737,8 @@ def build_regional_site(
     progress = progress or (lambda _message: None)
     if catchment_jobs is not None and (not isinstance(catchment_jobs, int) or not 1 <= catchment_jobs <= 32):
         raise ValueError("Catchment jobs must be between 1 and 32")
+    if resume and incremental:
+        raise ValueError("--resume und --incremental schließen sich gegenseitig aus")
     build_started = time.perf_counter()
     stage_times = {}
     output_dir = Path(output_dir)
@@ -789,11 +793,18 @@ def build_regional_site(
     results = []
     river_times = []
     reused_count = 0
+    signatures = {}
+    fingerprints = DatasetFingerprints()
+    render_options = {"generator": generator_digest(stylesheet_path), "layout": layout_preset,
+                      "vertical_scale": vertical_scale, "standalone_svg": standalone_svg,
+                      "boundary_metadata": boundary_dataset is not None}
 
     def cached(wikidata_id):
-        if not resume:
+        if not (resume or incremental):
             return None
         case_dir = output_dir / "rivers" / wikidata_id
+        if incremental and not reusable(case_dir, signatures[wikidata_id], wikidata_id, standalone_svg):
+            return None
         # Migrate the previous pair without recalculating the river. Never
         # interpret the old standalone ID.svg as the new embedded web SVG.
         legacy = case_dir / f"{wikidata_id}-embedded.svg"
@@ -832,6 +843,7 @@ def build_regional_site(
             if way_id in index.way_river_ids
             and index.way_river_ids[way_id] in requested_ids
         }
+        signatures[wikidata_id] = fingerprints.signature(river_dataset, way_river_ids, render_options)
         return river_dataset, way_river_ids
 
     def failed(wikidata_id, exc):
@@ -888,9 +900,10 @@ def build_regional_site(
                      f"{names.get(wikidata_id) or wikidata_id} ({wikidata_id})")
             started = time.perf_counter()
             try:
+                river_dataset, way_river_ids = prepare(wikidata_id)
                 payload = cached(wikidata_id)
                 if payload is None:
-                    river_dataset, way_river_ids = prepare(wikidata_id)
+                    (output_dir / "rivers" / wikidata_id / STATE_FILE).unlink(missing_ok=True)
                     preparation = time.perf_counter() - started
                     payload = _render_river_case(
                         wikidata_id, river_dataset, output_dir / "rivers" / wikidata_id,
@@ -915,13 +928,14 @@ def build_regional_site(
                          f"{names.get(wikidata_id) or wikidata_id} ({wikidata_id})")
                 started = time.perf_counter()
                 try:
+                    river_dataset, way_river_ids = prepare(wikidata_id)
                     payload = cached(wikidata_id)
                     if payload is not None:
                         preparation = time.perf_counter() - started
                         report_completion(wikidata_id, payload, preparation)
                         completed[position] = (wikidata_id, payload, preparation)
                     else:
-                        river_dataset, way_river_ids = prepare(wikidata_id)
+                        (output_dir / "rivers" / wikidata_id / STATE_FILE).unlink(missing_ok=True)
                         preparation = time.perf_counter() - started
                         future = pool.submit(
                             _render_river_case, wikidata_id, river_dataset,
@@ -976,6 +990,13 @@ def build_regional_site(
         stage_times["areas_seconds"] = round(time.perf_counter() - stage_started, 3)
         stage_started = time.perf_counter()
 
+    if not resume:
+        reused_ids = {result["wikidata_id"] for result in results if result.get("reused")}
+        for case_dir in successful_dirs:
+            if case_dir.name in reused_ids and boundary_dataset is None:
+                continue
+            save_state(case_dir, signatures[case_dir.name], case_dir.name, standalone_svg)
+
     manifest_path, manifest = write_manifest(
         successful_dirs, output_dir / "manifest.json"
     )
@@ -1022,7 +1043,7 @@ def build_regional_site(
         },
         "rivers": results,
     }
-    if resume:
+    if resume or incremental:
         report["summary"]["reused_rivers"] = reused_count
     if catchments:
         catchment_started = time.perf_counter()
@@ -1073,7 +1094,7 @@ def build_regional_site(
         "rivers": river_times,
         "slowest_rivers": slowest_rivers,
     }
-    if resume:
+    if resume or incremental:
         metrics["reused_rivers"] = reused_count
     metrics_path = output_dir / "build-metrics.json"
     metrics_path.write_text(
@@ -1149,6 +1170,8 @@ def make_parser():
         "--resume", action="store_true",
         help="vollständige vorhandene Diagramme im Ausgabeordner wiederverwenden; nur mit denselben PBFs und Renderoptionen",
     )
+    parser.add_argument("--incremental", action="store_true",
+                        help="nur Gewässer mit veränderten OSM-Inhalten, Nachbarschaft, Rendercode oder Einstellungen neu bauen")
     parser.add_argument("--fail-on-render-error", action="store_true")
     parser.add_argument("--standalone-svg", action="store_true",
                         help="zusätzlich eigenständige SVG-Exporte mit direkten Links erzeugen")
@@ -1214,6 +1237,7 @@ def main():
             boundary_dataset=boundary_dataset,
             site_url=args.site_url,
             resume=args.resume,
+            incremental=args.incremental,
             standalone_svg=args.standalone_svg,
             catchments=args.catchments,
             catchment_cache=args.catchment_cache,
