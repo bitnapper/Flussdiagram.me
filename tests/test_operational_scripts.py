@@ -14,6 +14,7 @@ def sandbox(tmp_path, script):
     (repo / "scripts").mkdir(parents=True)
     shutil.copyfile(ROOT / script, repo / script)
     shutil.copyfile(ROOT / "scripts/notify-job.sh", repo / "scripts/notify-job.sh")
+    shutil.copyfile(ROOT / "scripts/deploy-site.py", repo / "scripts/deploy-site.py")
     bin_dir = tmp_path / "bin"
     bin_dir.mkdir()
     apprise = bin_dir / "apprise"
@@ -45,21 +46,17 @@ def test_upload_reports_missing_build_without_starting_rsync(tmp_path):
     assert "Upload fehlgeschlagen" in Path(env["NOTIFICATION_LOG"]).read_text()
 
 
-def test_upload_preserves_transfer_status_and_uses_directory_source(tmp_path):
+def test_upload_dry_run_forwards_options_without_remote_commands(tmp_path):
     repo, bin_dir, env = sandbox(tmp_path, "upload.sh")
     (repo / "dist-harz/rivers").mkdir(parents=True)
-    (repo / "dist-harz/web-index.json").write_text('{}')
-    fake_command(bin_dir, "rsync", '''import json,os,sys
-from pathlib import Path
-Path(os.environ['COMMAND_LOG']).write_text(json.dumps(sys.argv[1:]))
-sys.exit(7)
-''')
-    result = run(repo, "upload.sh", env)
-    assert result.returncode == 7
-    args = json.loads(Path(env["COMMAND_LOG"]).read_text())
-    assert args[-2] == "./dist-harz/"
-    assert args[-1] == "burnus.net:/jails/flussdiagramme/usr/local/www/"
-    assert "Upload fehlgeschlagen (Exit 7)" in Path(env["NOTIFICATION_LOG"]).read_text()
+    (repo / "dist-harz/web-index.json").write_text(json.dumps({'schema_version':1,'rivers':[],'tiles':[]}))
+    (repo / "dist-harz/index.html").write_text('site')
+    fake_command(bin_dir, "ssh", 'raise RuntimeError("must not be called")\n')
+    fake_command(bin_dir, "rsync", 'raise RuntimeError("must not be called")\n')
+    result = run(repo, "upload.sh", env, "--dry-run")
+    assert result.returncode == 0
+    assert "keine Übertragung" in result.stdout
+    assert "Upload erfolgreich" in Path(env["NOTIFICATION_LOG"]).read_text()
 
 
 def test_failed_pbf_download_keeps_previous_file_and_cleans_partial(tmp_path):
@@ -115,3 +112,15 @@ output.mkdir(exist_ok=True)
     assert result.returncode == 0
     assert (repo / "dist-other/build-report.json").is_file()
     assert "Build erfolgreich" in Path(env["NOTIFICATION_LOG"]).read_text()
+
+
+def test_atomic_upload_preserves_rsync_failure_in_notification(tmp_path):
+    repo, bin_dir, env = sandbox(tmp_path, 'upload.sh')
+    (repo / 'dist-harz/rivers').mkdir(parents=True)
+    (repo / 'dist-harz/web-index.json').write_text(json.dumps({'schema_version':1,'rivers':[],'tiles':[]}))
+    (repo / 'dist-harz/index.html').write_text('site')
+    fake_command(bin_dir, 'ssh', 'print(\'{"previous":""}\')\n')
+    fake_command(bin_dir, 'rsync', 'import sys\nsys.exit(7)\n')
+    result = run(repo, 'upload.sh', env)
+    assert result.returncode == 7
+    assert 'Upload fehlgeschlagen (Exit 7)' in Path(env['NOTIFICATION_LOG']).read_text()
