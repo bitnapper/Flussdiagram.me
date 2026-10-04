@@ -60,4 +60,15 @@ def test_notifier_requires_a_fresh_report_and_mentions_partial_build(tmp_path):
     )
     assert fresh.returncode == 0
     assert "Build mit 2 Gewässerfehlern" in notification
-    assert "3 Diagramme" in notification
+    assert "3 neu gebaut, 0 wiederverwendet" in notification
+
+
+def test_incremental_notification_reports_reuse_and_slowest_phase(tmp_path):
+    report=tmp_path/'build-report.json'
+    data={'summary':{'rendered_rivers':5,'newly_rendered_rivers':2,'reused_rivers':3,'failed_rivers':1,'requested_rivers':6},
+          'slowest_phase':{'key':'index_seconds','name':'Nachbarschaftsindex','seconds':12.34}}
+    result,notification=run_notified(tmp_path,['--label','Build','--report',str(report),'--',sys.executable,'-c',
+        'import pathlib,sys; pathlib.Path(sys.argv[1]).write_text(sys.argv[2])',str(report),json.dumps(data)])
+    assert result.returncode==0
+    assert '2 neu gebaut, 3 wiederverwendet, 1 Fehler, 6 verarbeitet' in notification
+    assert 'Nachbarschaftsindex (12.3 s)' in notification

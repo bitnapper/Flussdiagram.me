@@ -321,7 +321,7 @@ def test_regional_quiet_cli_prints_summary_without_river_logs(tmp_path, monkeypa
     assert regional.main() == 0
     output = capsys.readouterr()
     assert "Starte Regional-Build:" in output.out
-    assert "Fertig: 1 Diagramme, 0 Fehler, 1 verarbeitet" in output.out
+    assert "Fertig: 1 neu gebaut, 0 wiederverwendet, 0 Fehler, 1 verarbeitet" in output.out
     assert "Gesamtzeit:" in output.out
     assert "Langsamste Gewässer:" in output.out
     assert "Testfluss (QTEST)" in output.out
@@ -348,6 +348,8 @@ def test_regional_build_writes_partial_static_site_and_report(tmp_path):
         "catalogue_rivers": 3,
         "requested_rivers": 2,
         "rendered_rivers": 1,
+        "newly_rendered_rivers": 1,
+        "reused_rivers": 0,
         "failed_rivers": 1,
         "incomplete_catalogue_geometries": 0,
     }
@@ -472,11 +474,11 @@ def test_regional_parallel_build_matches_serial_artifacts(tmp_path):
     options = {"wikidata_ids": ["QTEST", "QSECOND", "QMISSING"]}
     serial = build_regional_site(dataset, serial_dir, WEB_DIR, jobs=1, **options)
     parallel = build_regional_site(dataset, parallel_dir, WEB_DIR, jobs=2, **options)
-    assert serial == parallel
+    assert {k:v for k,v in serial.items() if k != "slowest_phase"} == {k:v for k,v in parallel.items() if k != "slowest_phase"}
     assert serial["summary"]["rendered_rivers"] == 2
     assert serial["summary"]["failed_rivers"] == 1
     for path in serial_dir.rglob("*"):
-        if path.is_file() and path.name != "build-metrics.json":
+        if path.is_file() and path.name not in {"build-metrics.json", "build-report.json"}:
             assert path.read_bytes() == (parallel_dir / path.relative_to(serial_dir)).read_bytes()
     metrics = json.loads((parallel_dir / "build-metrics.json").read_text())
     assert metrics["jobs"] == 2
