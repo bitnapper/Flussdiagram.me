@@ -614,6 +614,30 @@ def _find_mouth_receiver(dataset, result, path, relation_index=None):
     return None
 
 
+def _find_source_continuation(dataset, result, path, relation_index, way_river_ids):
+    """Recognise exactly one incoming external waterway ending at the source."""
+    source = path[-1]
+    external = [way for way in dataset.ways.values()
+                if way.osm_id not in result.main_way_ids and source in way.node_ids
+                and is_flowing_waterway(way.tags, is_main=True)]
+    if len(external) != 1:
+        return None
+    way = external[0]
+    if len(way.node_ids) < 2 or way.node_ids[-1] != source or way.node_ids.count(source) != 1:
+        return None
+    relation = waterway_relation_for_ways(dataset, {way.osm_id}, relation_index)
+    tags = relation.tags if relation else {}
+    qid = tags.get("wikidata") or way.tags.get("wikidata")
+    return MouthReceiver(
+        object_type="way", osm_id=way.osm_id,
+        name=way.tags.get("name") or tags.get("name"),
+        kind=water_kind(way.tags) or water_kind(tags), wikidata_id=qid,
+        river_id=qid or (f"R{relation.osm_id}" if relation else
+                         (way_river_ids or {}).get(way.osm_id)),
+        connection_kind="continuation",
+    )
+
+
 def build_river_model(dataset, result, wikidata_id, stage_timings=None,
                       way_river_ids=None):
     stage_started = time.perf_counter()
@@ -889,8 +913,12 @@ def build_river_model(dataset, result, wikidata_id, stage_timings=None,
             )
             branches = [branch for branch in branches if branch is not donor_branch]
 
+    if source_waterbody is None and not source_branches and source_donor is None:
+        source_donor = _find_source_continuation(
+            dataset, result, path, relation_index, way_river_ids)
+
     source_kind = (
-        "diversion"
+        ("continuation" if source_donor.connection_kind == "continuation" else "diversion")
         if source_donor is not None
         else
         "waterbody"
@@ -902,7 +930,7 @@ def build_river_model(dataset, result, wikidata_id, stage_timings=None,
     source = describe_source(dataset, path, source_waterbody, source_branches)
     if source_donor is not None:
         source = RiverSource(
-            kind="diversion", object_type="relation",
+            kind=source_kind, object_type=source_donor.object_type,
             osm_id=source_donor.osm_id, name=source_donor.name,
             wikidata_id=source_donor.wikidata_id,
         )

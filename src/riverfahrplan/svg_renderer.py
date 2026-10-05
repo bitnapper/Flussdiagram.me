@@ -1374,6 +1374,14 @@ def _is_mouth_receiver_branch(model, branch):
     )
 
 
+def _is_source_continuation_branch(model, branch):
+    donor = model.source_donor
+    return bool(donor and donor.connection_kind == "continuation"
+                and donor.object_type == "way"
+                and branch.junction_node_id == model.source_node_id
+                and donor.osm_id in (branch.way_ids or [branch.way_id]))
+
+
 def _mouth_receiver_link_id(model):
     """Keep the identity of the receiver branch suppressed from the diagram."""
     receiver = model.mouth_receiver
@@ -1633,6 +1641,29 @@ def _render_source_donor(model, x, source_y, half_width, link_mode):
     donor = model.source_donor
     if donor is None:
         return []
+    if donor.connection_kind == "continuation":
+        label = f"{donor.name or 'Quellgewässer'} — {model.main_length_km:.1f} km"
+        link_id = donor.wikidata_id or donor.river_id
+        start_y = source_y - 36
+        name = "Fortsetzung aus: " + (donor.name or "Quellgewässer")
+        content = (
+            f'<g id="source-donor-{donor.object_type}-{donor.osm_id}" '
+            f'class="source-donor source-continuation" '
+            f'data-osm-{donor.object_type}-id="{donor.osm_id}" '
+            f'{_accessibility_attributes(name, focusable=not link_id or link_mode == "none")}>'
+            + _accessible_title(name)
+            + f'<path id="source-donor-line" class="mouth-receiver-line source-donor-line" '
+              f'd="M {x:.2f} {start_y:.2f} L {x:.2f} {source_y:.2f}"/>'
+            + _diagonal_flow_indicator(x, start_y, x, source_y, 8,
+                                      "flow-source-donor", "flow-indicator-source-donor")
+            + _interaction_hitbox("source-donor-hitbox",
+                                  f"M {x:.2f} {start_y:.2f} L {x:.2f} {source_y:.2f} "
+                                  f"L {x + 20:.2f} {source_y - 12:.2f}", "receiver-hitbox")
+            + f'<text id="source-donor-label" class="mouth-receiver-label source-donor-label" '
+              f'x="{x + 20:.2f}" y="{source_y - 12:.2f}" '
+              f'text-anchor="start">{escape(label)}</text></g>'
+        )
+        return [_waterway_link(content, link_id, link_mode, name)]
     accessible_name = f"Quellfluss: {donor.name}" if donor.name else "Quellfluss"
     out = [
         f'<g id="source-donor-{donor.object_type}-{donor.osm_id}" '
@@ -1774,6 +1805,7 @@ def _build_render_plan(
             show_fish_passes,
         )
         and not _is_mouth_receiver_branch(model, branch)
+        and not _is_source_continuation_branch(model, branch)
         and branch is not co_inflow
     )
     visible_events = tuple(
@@ -1880,9 +1912,15 @@ def _build_render_plan(
             radius = max(layout.mouth_receiver_half_width + 6, label_radius)
             terminal_boxes.append(((-radius, -48, radius, 12), model.main_length_km))
         if model.source_donor:
-            radius = max(layout.mouth_receiver_half_width + 6,
-                         metro.text_width(model.source_donor.name or "Quellfluss") / 2)
-            terminal_boxes.append(((-radius, -60, radius, 10), model.main_length_km))
+            donor = model.source_donor
+            if donor.connection_kind == "continuation":
+                label = f"{donor.name or 'Quellgewässer'} — {model.main_length_km:.1f} km"
+                box = (0, -40, 20 + metro.text_width(label), 0)
+            else:
+                radius = max(layout.mouth_receiver_half_width + 6,
+                             metro.text_width(donor.name or "Quellfluss") / 2)
+                box = (-radius, -60, radius, 10)
+            terminal_boxes.append((box, model.main_length_km))
         all_boxes = [label.box for label in metro_labels] + [box for box, _ in terminal_boxes]
         left = max([layout.main_x, *[-box[0] + 24 for box in all_boxes]])
         right = max([layout.width - layout.main_x, *[box[2] + 24 for box in all_boxes]])
@@ -2056,7 +2094,7 @@ def _build_render_plan(
                 text = f"{first} — {second}"
             else:
                 text = f"{event.km:.1f} km"
-            if _weir_km_is_shared(event, visible_branches):
+            if _event_km_is_shared(event, model, visible_branches):
                 text = event.label or ""
                 if not text:
                     continue
@@ -2187,8 +2225,15 @@ def _render_main_stem_layer(model, plan):
     return out
 
 
-def _weir_km_is_shared(event, visible_branches):
-    """Use the through-waterway label for a weir at the same OSM node."""
+def _event_km_is_shared(event, model, visible_branches):
+    """A shared junction needs one kilometre annotation, independent of layout."""
+    if event.kind == "source" and event.node_id == model.source_node_id:
+        if model.source_donor and model.source_donor.connection_kind == "continuation":
+            return True
+        return any(branch.label and branch.junction_node_id == event.node_id
+                   and (branch.kind == "tributary" or
+                        (branch.kind == "transfer" and branch.transfer_role == "destination"))
+                   for branch in visible_branches)
     return event.kind == "weir" and any(
         branch.kind == "waterway_contact"
         and branch.junction_node_id == event.node_id
@@ -2208,9 +2253,11 @@ def _render_event_layer(model, plan, debug):
         event_slug = _event_slug(event)
         is_mouth = event.kind == "mouth"
         if is_mouth:
-            text_x = x
-            text_y = yy + 26
-            anchor = "middle"
+            continuation = (model.mouth_receiver is not None
+                            and model.mouth_receiver.connection_kind == "continuation")
+            text_x = x - 24 if continuation else x
+            text_y = yy + 5 if continuation else yy + 26
+            anchor = "end" if continuation else "middle"
         else:
             sign = plan.event_label_sides[event_key]
             source_donor_label = ((model.source_donor is not None or model.source_waterbody is not None)
@@ -2228,7 +2275,7 @@ def _render_event_layer(model, plan, debug):
         )
         out.append(_event_symbol(event, x, yy))
 
-        shared_km = _weir_km_is_shared(event, plan.visible_branches)
+        shared_km = _event_km_is_shared(event, model, plan.visible_branches)
         if not is_mouth and (not shared_km or event.label):
             leader = _label_leader(
                 f"event-label-leader-{event_slug}",

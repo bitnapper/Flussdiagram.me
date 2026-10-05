@@ -907,10 +907,9 @@ def test_process_outputs(tmp_path):
     assert 'class="event event-weir"' not in svg
     assert "text{font-family:sans-serif;fill:#111;font-weight:normal;stroke:none}" in svg
 
-    # The mouth kilometre label is centered below the endpoint symbol, followed
-    # by the receiving-waterway name.
+    # A vertical continuation puts zero kilometres beside the endpoint.
     assert 'class="event-label event-label-mouth"' in svg
-    assert 'text-anchor="middle">0.0 km</text>' in svg
+    assert 'text-anchor="end">0.0 km</text>' in svg
 
     assert "https://www.openstreetmap.org/way/200" not in svg
     assert "https://www.openstreetmap.org/node/2" not in svg
