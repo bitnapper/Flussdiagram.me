@@ -893,7 +893,11 @@ def test_process_outputs(tmp_path):
     assert 'id="flow-branch-way-200"' in svg
     # Testbach is a left-side tributary, therefore it flows right toward the stem.
     assert 'id="flow-branch-way-200" class="flow-indicator flow-indicator-horizontal flow-right' in svg
-    assert 'id="flow-mouth-receiver" class="flow-indicator flow-indicator-horizontal flow-right' in svg
+    # Testarm starts at this port without another inflow: continue downstream.
+    assert data["mouth_receiver"]["connection_kind"] == "continuation"
+    assert 'class="mouth-receiver receiver-continuation"' in svg
+    assert 'id="flow-mouth-receiver"' in svg
+    assert 'rotate(90.0000)' in svg
     assert "skewX" not in svg
     assert '.flow-indicator-main-stem{display:none}' in svg
 

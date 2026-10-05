@@ -550,6 +550,16 @@ def _find_mouth_receiver(dataset, result, path, relation_index=None):
         if not (continues_downstream or is_area or is_coastline):
             continue
         name = way.tags.get("name") or relation_tags.get("name")
+        # A receiver beginning here is a continuation only when no other
+        # external flowing Way reaches this port. A confluence stays lateral.
+        external_ways = {
+            other.osm_id for other in dataset.ways.values()
+            if other.osm_id not in result.main_way_ids
+            and mouth in other.node_ids
+            and is_flowing_waterway(other.tags, is_main=True)
+        } if continues_downstream and index == 0 else set()
+        continuation = (continues_downstream and index == 0
+                        and external_ways == {way.osm_id})
         priority = 0 if continues_downstream else 1
         candidates.append(
             (
@@ -569,6 +579,9 @@ def _find_mouth_receiver(dataset, result, path, relation_index=None):
                         relation_tags.get("wikidata")
                         or way.tags.get("wikidata")
                     ),
+                    connection_kind="continuation" if continuation else None,
+                    river_id=(relation_tags.get("wikidata") or way.tags.get("wikidata")
+                              or f"R{relation.osm_id}") if relation else way.tags.get("wikidata"),
                 ),
             )
         )
@@ -895,6 +908,9 @@ def build_river_model(dataset, result, wikidata_id, stage_timings=None,
         )
 
     if way_river_ids:
+        if (mouth_receiver and mouth_receiver.object_type == "way"
+                and not (mouth_receiver.river_id or mouth_receiver.wikidata_id)):
+            mouth_receiver.river_id = way_river_ids.get(mouth_receiver.osm_id)
         for branch in branches:
             if branch.river_id or branch.wikidata_id or branch.relation_id is not None:
                 continue

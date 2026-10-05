@@ -76,6 +76,8 @@ class MouthReceiver:
     bank: str | None = None
     wikidata_id: str | None = None
     flow_direction: str | None = None
+    connection_kind: str | None = None
+    river_id: str | None = None
 
 
 @dataclass
