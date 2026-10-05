@@ -63,7 +63,6 @@ text{font-family:sans-serif;fill:#111;font-weight:normal;stroke:none}
 .event-lock_gate,.event-sluice_gate,.event-floodgate{fill:#fff;stroke:#111;stroke-width:2}
 .event-spring,.event-named_point,.event-air_shaft,.event-mine_shaft{fill:#fff;stroke:#111;stroke-width:2}
 .event-label{font-size:13px;font-weight:normal;stroke:none}
-.event-label-mouth{text-anchor:middle}
 .mouth-receiver-line{stroke-width:8}
 .receiver-area{fill:var(--water-area-fill);fill-opacity:var(--water-area-fill-opacity);stroke:var(--water-area-stroke);stroke-opacity:var(--water-area-stroke-opacity);stroke-width:var(--water-area-stroke-width)}
 .mouth-receiver-label{font-size:13px;font-weight:normal;stroke:none}

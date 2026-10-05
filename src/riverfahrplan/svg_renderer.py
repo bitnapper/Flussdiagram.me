@@ -98,6 +98,7 @@ class SvgRenderPlan:
     metro_labels: dict
     event_label_offsets: dict
     event_label_lines: dict
+    shared_event_km: frozenset
     label_x_positions: dict
 
 
@@ -2005,18 +2006,17 @@ def _build_render_plan(
     event_label_sides = {}
     preferred_event_side = -1
     for event in visible_events:
-        if event.kind == "mouth":
-            continue
         desired_y = y(event.km) + 5
         event_key = _event_identity(event)
         flexible_labels.append((
             desired_y,
             "event",
             event_key,
-            preferred_event_side,
-            (-1, 1),
+            -1 if event.kind == "mouth" else preferred_event_side,
+            (-1,) if event.kind == "mouth" else (-1, 1),
         ))
-        preferred_event_side *= -1
+        if event.kind != "mouth":
+            preferred_event_side *= -1
 
     flexible_label_sides = {}
     for desired_y, label_kind, object_key, preferred_side, allowed_sides in sorted(
@@ -2041,6 +2041,7 @@ def _build_render_plan(
         if label_kind == "event":
             event_label_sides[object_key] = sign
 
+    shared_event_km = _shared_event_kilometres(model, visible_events, visible_branches, event_label_sides)
     label_positions = {}
     for sign in (-1, 1):
         label_positions.update(
@@ -2075,8 +2076,6 @@ def _build_render_plan(
                              max(origin_x, label.outer_x) + 4, max(origin_y, label.outer_y) + 4))
         flat = []
         for event in visible_events:
-            if event.kind == "mouth":
-                continue
             key = ("event", _event_identity(event))
             sign = event_label_sides[_event_identity(event)]
             offset = layout.mouth_receiver_half_width + 16 if (model.source_donor or model.source_waterbody) and event.kind == "source" else 24
@@ -2094,7 +2093,7 @@ def _build_render_plan(
                 text = f"{first} — {second}"
             else:
                 text = f"{event.km:.1f} km"
-            if _event_km_is_shared(event, model, visible_branches):
+            if _event_identity(event) in shared_event_km:
                 text = event.label or ""
                 if not text:
                     continue
@@ -2192,6 +2191,7 @@ def _build_render_plan(
         metro_labels=metro_labels,
         event_label_offsets=event_label_offsets,
         event_label_lines=event_label_lines,
+        shared_event_km=frozenset(shared_event_km),
         label_x_positions=label_x_positions,
     )
 
@@ -2241,6 +2241,26 @@ def _event_km_is_shared(event, model, visible_branches):
     )
 
 
+def _shared_event_kilometres(model, events, branches, sides):
+    """One km label per main-path position, not per rounded display value."""
+    shared = {_event_identity(event) for event in events
+              if _event_km_is_shared(event, model, branches)}
+    groups = {}
+    for event in events:
+        groups.setdefault(round(event.km, 9), []).append(event)
+    for group in groups.values():
+        if any(_event_identity(event) in shared for event in group):
+            shared.update(_event_identity(event) for event in group)
+            continue
+        candidates = group
+        # Keep the existing left-hand placement where possible. Named objects
+        # retain their names even when another object owns the kilometre text.
+        owner = min(candidates, key=lambda event: (
+            sides.get(_event_identity(event), -1) != -1, _event_slug(event)))
+        shared.update(_event_identity(event) for event in candidates if event is not owner)
+    return shared
+
+
 def _render_event_layer(model, plan, debug):
     x = plan.x
     y = plan.y
@@ -2252,21 +2272,14 @@ def _render_event_layer(model, plan, debug):
         event_key = _event_identity(event)
         event_slug = _event_slug(event)
         is_mouth = event.kind == "mouth"
-        if is_mouth:
-            continuation = (model.mouth_receiver is not None
-                            and model.mouth_receiver.connection_kind == "continuation")
-            text_x = x - 24 if continuation else x
-            text_y = yy + 5 if continuation else yy + 26
-            anchor = "end" if continuation else "middle"
-        else:
-            sign = plan.event_label_sides[event_key]
-            source_donor_label = ((model.source_donor is not None or model.source_waterbody is not None)
-                                  and event.kind == "source"
-                                  and event.node_id == model.source_node_id)
-            offset = plan.event_label_offsets.get(event_key, plan.layout.mouth_receiver_half_width + 16 if source_donor_label else 24)
-            text_x = x + sign * offset
-            text_y = plan.label_positions.get(("event", event_key), yy + 5)
-            anchor = "end" if sign < 0 else "start"
+        sign = plan.event_label_sides[event_key]
+        source_donor_label = ((model.source_donor is not None or model.source_waterbody is not None)
+                              and event.kind == "source"
+                              and event.node_id == model.source_node_id)
+        offset = plan.event_label_offsets.get(event_key, plan.layout.mouth_receiver_half_width + 16 if source_donor_label else 24)
+        text_x = x + sign * offset
+        text_y = plan.label_positions.get(("event", event_key), yy + 5)
+        anchor = "end" if sign < 0 else "start"
 
         out.append(
             f'<g id="event-{event_slug}" '
@@ -2275,7 +2288,7 @@ def _render_event_layer(model, plan, debug):
         )
         out.append(_event_symbol(event, x, yy))
 
-        shared_km = _event_km_is_shared(event, model, plan.visible_branches)
+        shared_km = event_key in plan.shared_event_km
         if not is_mouth and (not shared_km or event.label):
             leader = _label_leader(
                 f"event-label-leader-{event_slug}",
