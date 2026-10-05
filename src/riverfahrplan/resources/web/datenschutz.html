@@ -33,8 +33,9 @@
     <h2>Bereitstellung der Website</h2>
     <p>Beim Aufruf der Website übermittelt dein Browser technisch notwendige Verbindungsdaten an den Webserver. Dazu gehören insbesondere deine IP-Adresse, Zeitpunkt und Ziel der Anfrage sowie Angaben zu Browser und Betriebssystem. Diese Verarbeitung ist erforderlich, um die Seiten und Dateien auszuliefern und den sicheren Betrieb zu ermöglichen.</p>
 
-    <h2>OpenStreetMap-Kartenkacheln</h2>
-    <p>Die interaktive Karte lädt Kartenkacheln von <code>https://tile.openstreetmap.org/</code>, einem Dienst der OpenStreetMap Foundation. Dabei wird deine IP-Adresse zusammen mit den angeforderten Kachelkoordinaten und den üblichen technischen Angaben deines Browsers an die OpenStreetMap Foundation beziehungsweise deren Cache-Server übermittelt. Ohne diese Anfragen kann die Hintergrundkarte nicht dargestellt werden.</p>
+    <h2>Hintergrundkarten: OpenTopoMap und OpenStreetMap</h2>
+    <p>Die interaktive Karte lädt standardmäßig Kartenkacheln von OpenTopoMap über <code>https://a.tile.opentopomap.org/</code>, <code>https://b.tile.opentopomap.org/</code> und <code>https://c.tile.opentopomap.org/</code>. Dabei werden deine IP-Adresse, die angeforderten Kachelkoordinaten und die üblichen technischen Angaben deines Browsers an die Betreiber beziehungsweise deren Auslieferungsserver übermittelt. Die angeforderten Kacheln ergeben sich aus dem betrachteten Kartenausschnitt und der Zoomstufe. Informationen zum Anbieter stehen im <a href="https://opentopomap.org/credits" rel="noreferrer">Impressum von OpenTopoMap</a>.</p>
+    <p>Über den Kartenumschalter kannst du stattdessen OpenStreetMap wählen. Dann lädt die Hintergrundkarte Kacheln von <code>https://tile.openstreetmap.org/</code>, einem Dienst der OpenStreetMap Foundation. Dieselben Verbindungsdaten werden an die OpenStreetMap Foundation beziehungsweise deren Cache-Server übermittelt. Es wird jeweils nur der aktive Hintergrund nachgeladen; bereits geladene Kacheln können im Browsercache verbleiben. Die Auswahl wird von dieser Anwendung nicht dauerhaft gespeichert.</p>
     <p>Weitere Informationen enthält die <a href="https://osmfoundation.org/wiki/Privacy_Policy" rel="noreferrer">Datenschutzerklärung der OpenStreetMap Foundation</a>.</p>
 
     <h2>Wikidata-Metadaten</h2>
