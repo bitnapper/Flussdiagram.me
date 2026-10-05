@@ -19,7 +19,10 @@
     commonsApiUrl: "https://commons.wikimedia.org/w/api.php",
     tileUrl: "https://tile.openstreetmap.org/{z}/{x}/{y}.png",
     catchmentsIndexUrl: "catchments-index.json",
-    tileOptions: {}
+    tileOptions: {
+      maxZoom: 19,
+      attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap-Mitwirkende</a>'
+    }
   }, window.RIVERFAHRPLAN_CONFIG || {});
 
   const elements = {
@@ -118,7 +121,44 @@
     config.initialCentre,
     config.initialZoom
   );
-  L.tileLayer(config.tileUrl, config.tileOptions).addTo(map);
+  // Existing deployments keep config.js. Honour custom legacy tile servers,
+  // while upgrading the previous standard OSM configuration to two basemaps.
+  const baseLayerDefinitions = config.baseLayers || (
+    config.tileUrl !== "https://tile.openstreetmap.org/{z}/{x}/{y}.png"
+      ? [{ name: "Karte", url: config.tileUrl, options: config.tileOptions }]
+      : [
+          {
+            name: "OpenTopoMap",
+            url: "https://{s}.tile.opentopomap.org/{z}/{x}/{y}.png",
+            options: {
+              maxNativeZoom: 17,
+              maxZoom: 19,
+              attribution: 'Kartendaten: &copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap-Mitwirkende</a>, SRTM | Kartendarstellung: &copy; <a href="https://opentopomap.org/">OpenTopoMap</a> (<a href="https://creativecommons.org/licenses/by-sa/3.0/">CC-BY-SA</a>)'
+            }
+          },
+          {
+            name: "OpenStreetMap",
+            url: "https://tile.openstreetmap.org/{z}/{x}/{y}.png",
+            options: config.tileOptions
+          }
+        ]
+  );
+  if (!Array.isArray(baseLayerDefinitions) || !baseLayerDefinitions.length) {
+    throw new Error("Mindestens eine Hintergrundkarte muss konfiguriert sein.");
+  }
+  const baseLayers = Object.create(null);
+  for (const definition of baseLayerDefinitions) {
+    if (!definition || typeof definition.name !== "string" || !definition.name.trim() ||
+        typeof definition.url !== "string" || !definition.url.trim() || baseLayers[definition.name]) {
+      throw new Error("Hintergrundkarten benötigen eindeutige Namen und eine Kachel-URL.");
+    }
+    baseLayers[definition.name] = L.tileLayer(definition.url, definition.options);
+  }
+  // Constructing a TileLayer does not request tiles. Add only the selected one.
+  Object.values(baseLayers)[0].addTo(map);
+  if (baseLayerDefinitions.length > 1) {
+    L.control.layers(baseLayers, null, { position: "topright" }).addTo(map);
+  }
   L.control.scale({ imperial: false }).addTo(map);
 
   const editButton = document.getElementById("map-edit");
