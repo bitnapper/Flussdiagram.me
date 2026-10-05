@@ -6,7 +6,7 @@ cd "$repo_root"
 
 # Resume is opt-in: it does not detect changed PBF data or render options.
 # Usage: ./build.sh [--resume] [other regional-build options]
-build_output=dist-harz
+build_output=dist-germany
 expect_output=0
 for argument in "$@"; do
     if [ "$expect_output" = 1 ]; then
@@ -24,9 +24,6 @@ exec bash scripts/notify-job.sh --label Build --report "$build_output/build-repo
     riverfahrplan-regional-build \
     --jobs 14 \
     --layout-preset metro \
-    --pbf-input var/pbf/hamburg-latest.osm.pbf \
-    --pbf-input var/pbf/niedersachsen-latest.osm.pbf \
-    --pbf-input var/pbf/sachsen-anhalt-latest.osm.pbf \
-    --pbf-input var/pbf/thueringen-latest.osm.pbf \
-    --output dist-harz \
+    --pbf-input var/pbf/germany-latest.osm.pbf \
+    --output dist-germany \
     "$@"
