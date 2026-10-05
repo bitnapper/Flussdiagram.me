@@ -134,7 +134,10 @@ def test_same_transfer_is_incoming_on_destination_river(tmp_path):
 
     svg_path = tmp_path / "target.svg"
     render_svg(model, svg_path)
-    label = ET.parse(svg_path).getroot().find(".//*[@id='branch-label-way-200']")
+    root = ET.parse(svg_path).getroot()
+    assert model.source_donor.connection_kind == 'continuation'
+    assert root.find(".//*[@id='branch-label-way-200']") is None
+    label = root.find(".//*[@id='source-donor-label']")
     label_text = "".join(label.itertext())
     assert "Überleitungsgraben" in label_text
     assert "Quellfluss" not in label_text
