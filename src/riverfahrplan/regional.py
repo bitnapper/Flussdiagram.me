@@ -9,6 +9,9 @@ import sys
 import threading
 import time
 
+from shapely.geometry import box
+from shapely.strtree import STRtree
+
 try:
     import resource
 except ImportError:  # Windows has no resource module.
@@ -372,6 +375,24 @@ def _is_linear_feature(tags):
     )
 
 
+class BoundingBoxIndex:
+    """Find inclusive bounding-box overlaps without scanning the region."""
+
+    def __init__(self, bboxes):
+        self.bboxes = bboxes
+        self.ids = list(bboxes)
+        self.tree = STRtree([box(*bboxes[ident]) for ident in self.ids]) if self.ids else None
+
+    def intersecting(self, bounds):
+        if self.tree is None:
+            return set()
+        return {
+            self.ids[int(position)]
+            for position in self.tree.query(box(*bounds))
+            if _bbox_intersects(bounds, self.bboxes[self.ids[int(position)]])
+        }
+
+
 class RegionalDatasetIndex:
     """Create small per-river datasets from one regional OSM dataset."""
 
@@ -474,6 +495,11 @@ class RegionalDatasetIndex:
                     max(bbox[3] for bbox in member_bboxes),
                 )
 
+        self.water_area_way_index = BoundingBoxIndex(self.water_area_way_bboxes)
+        self.bridge_way_index = BoundingBoxIndex(self.bridge_way_bboxes)
+        self.water_area_relation_index = BoundingBoxIndex(self.water_area_relation_bboxes)
+        self.structure_relation_index = BoundingBoxIndex(self.structure_relation_bboxes)
+
     def _ways_at_nodes(self, node_ids):
         return {
             way_id
@@ -566,35 +592,22 @@ class RegionalDatasetIndex:
                 max(node.lon for node in main_nodes),
                 max(node.lat for node in main_nodes),
             )
-            selected_way_ids.update(
-                way_id
-                for way_id, bbox in self.water_area_way_bboxes.items()
-                if _bbox_intersects(main_bbox, bbox)
-            )
-            # A bridge normally crosses the waterway without sharing an OSM
-            # node. Select candidates geometrically; find_crossings() performs
-            # the precise segment intersection after the subset is built.
-            selected_way_ids.update(
-                way_id
-                for way_id, bbox in self.bridge_way_bboxes.items()
-                if any(
-                    _bbox_intersects(main_way_bbox, bbox)
-                    for main_way_bbox in main_way_bboxes
+            selected_way_ids.update(self.water_area_way_index.intersecting(main_bbox))
+            # Keep the same per-main-way bounding boxes used by the old scan.
+            # Precise bridge intersections are still checked by find_crossings().
+            for main_way_bbox in main_way_bboxes:
+                selected_way_ids.update(self.bridge_way_index.intersecting(main_way_bbox))
+            for relation_id in sorted(self.water_area_relation_index.intersecting(main_bbox)):
+                self._add_relation_members(
+                    relation_id, selected_way_ids, selected_relation_ids
                 )
-            )
-            for relation_id, bbox in self.water_area_relation_bboxes.items():
-                if _bbox_intersects(main_bbox, bbox):
-                    self._add_relation_members(
-                        relation_id, selected_way_ids, selected_relation_ids
-                    )
-            for relation_id, bbox in self.structure_relation_bboxes.items():
-                if any(
-                    _bbox_intersects(main_way_bbox, bbox)
-                    for main_way_bbox in main_way_bboxes
-                ):
-                    self._add_relation_members(
-                        relation_id, selected_way_ids, selected_relation_ids
-                    )
+            structure_ids = set()
+            for main_way_bbox in main_way_bboxes:
+                structure_ids.update(self.structure_relation_index.intersecting(main_way_bbox))
+            for relation_id in sorted(structure_ids):
+                self._add_relation_members(
+                    relation_id, selected_way_ids, selected_relation_ids
+                )
 
         for way_id in tuple(selected_way_ids):
             for relation_id in self.way_to_relation_ids.get(way_id, ()):
@@ -807,6 +820,8 @@ def build_regional_site(
     river_times = []
     reused_count = 0
     signatures = {}
+    preparation_stages = {}
+    requested_id_set = set(requested_ids)
     fingerprints = DatasetFingerprints()
     render_options = {"generator": generator_digest(stylesheet_path), "layout": layout_preset,
                       "vertical_scale": vertical_scale, "standalone_svg": standalone_svg,
@@ -849,14 +864,21 @@ def build_regional_site(
         if not (SAFE_WIKIDATA_ID.fullmatch(wikidata_id) or
                 re.fullmatch(r"[RW][1-9][0-9]*", wikidata_id)):
             raise ValueError("Ungültige Wikidata-ID; kein sicheres Ausgabeverzeichnis")
+        stages = preparation_stages[wikidata_id] = {}
+        started = time.perf_counter()
         river_dataset = index.subset_for(wikidata_id)
+        stages["subset_seconds"] = round(time.perf_counter() - started, 6)
+        started = time.perf_counter()
         way_river_ids = {
             way_id: index.way_river_ids[way_id]
             for way_id in river_dataset.ways
             if way_id in index.way_river_ids
-            and index.way_river_ids[way_id] in requested_ids
+            and index.way_river_ids[way_id] in requested_id_set
         }
+        stages["links_seconds"] = round(time.perf_counter() - started, 6)
+        started = time.perf_counter()
         signatures[wikidata_id] = fingerprints.signature(river_dataset, way_river_ids, render_options)
+        stages["fingerprint_seconds"] = round(time.perf_counter() - started, 6)
         return river_dataset, way_river_ids
 
     def failed(wikidata_id, exc):
@@ -889,6 +911,7 @@ def build_regional_site(
             "name": result["name"],
             "status": result["status"],
             "preparation_seconds": preparation_seconds,
+            "preparation_phase_seconds": preparation_stages.pop(wikidata_id, {}),
             "render_seconds": render_seconds,
             "seconds": round(preparation_seconds + render_seconds, 3),
             "worker_process_peak_rss_mib": worker_peak,
