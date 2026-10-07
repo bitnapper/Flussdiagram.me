@@ -65,6 +65,8 @@ def test_failed_pbf_download_keeps_previous_file_and_cleans_partial(tmp_path):
     pbf_dir.mkdir(parents=True)
     original = pbf_dir / "hamburg-latest.osm.pbf"
     original.write_bytes(b"previous data")
+    validator = original.with_name(original.name + ".http-headers")
+    validator.write_text('HTTP/2 200\nETag: "old"\n')
     fake_command(bin_dir, "curl", '''import sys
 from pathlib import Path
 assert '--fail' in sys.argv
@@ -74,6 +76,7 @@ sys.exit(22)
     result = run(repo, "update-pbf.sh", env)
     assert result.returncode == 22
     assert original.read_bytes() == b"previous data"
+    assert '"old"' in validator.read_text()
     assert not list(pbf_dir.glob("*.part.*"))
     assert "PBF-Update fehlgeschlagen" in Path(env["NOTIFICATION_LOG"]).read_text()
 
@@ -83,6 +86,8 @@ def test_successful_pbf_update_promotes_all_downloads(tmp_path):
     fake_command(bin_dir, "curl", '''import sys
 from pathlib import Path
 Path(sys.argv[sys.argv.index('--output')+1]).write_bytes(b'new data')
+Path(sys.argv[sys.argv.index('--dump-header')+1]).write_text('HTTP/1.1 200 OK\\r\\nETag: \"v1\"\\r\\n')
+print('200', end='')
 ''')
     result = run(repo, "update-pbf.sh", env)
     assert result.returncode == 0
@@ -123,3 +128,61 @@ def test_upload_preserves_rsync_failure_in_notification(tmp_path):
     result = run(repo, 'upload.sh', env, '--source', 'dist-harz')
     assert result.returncode == 7
     assert 'Upload fehlgeschlagen (Exit 7)' in Path(env['NOTIFICATION_LOG']).read_text()
+
+
+
+def test_conditional_pbf_download_skips_only_existing_validated_files(tmp_path):
+    repo, bin_dir, env = sandbox(tmp_path, 'update-pbf.sh')
+    pbf_dir = repo / 'var/pbf'
+    pbf_dir.mkdir(parents=True)
+    for region in ['hamburg', 'niedersachsen', 'sachsen-anhalt', 'thueringen', 'germany']:
+        file = pbf_dir / f'{region}-latest.osm.pbf'
+        file.write_bytes(b'previous data')
+        file.with_name(file.name + '.http-headers').write_text(
+            'HTTP/1.1 307 Redirect\r\nETag: "redirect"\r\n\r\n'
+            'HTTP/2 200\r\nETag: "current"\r\nLast-Modified: Mon, 05 Oct 2026 18:52:57 GMT\r\n')
+    # Last-Modified fallback, a legacy file without metadata, and a missing file.
+    (pbf_dir / 'niedersachsen-latest.osm.pbf.http-headers').write_text(
+        'HTTP/2 200\r\nLast-Modified: Mon, 05 Oct 2026 18:52:57 GMT\r\n')
+    (pbf_dir / 'sachsen-anhalt-latest.osm.pbf.http-headers').unlink()
+    (pbf_dir / 'thueringen-latest.osm.pbf').unlink()
+    before = (pbf_dir / 'hamburg-latest.osm.pbf').stat().st_mtime_ns
+    fake_command(bin_dir, 'curl', r'''import sys
+from pathlib import Path
+region = sys.argv[-1].rsplit('/',1)[-1].split('-latest')[0]
+header = sys.argv[sys.argv.index('--header')+1] if '--header' in sys.argv else None
+if region == 'hamburg': assert header == 'If-None-Match: "current"'
+if region == 'niedersachsen': assert header == 'If-Modified-Since: Mon, 05 Oct 2026 18:52:57 GMT'
+if region in ['sachsen-anhalt', 'thueringen']: assert header is None
+status = 304 if region in ['hamburg', 'niedersachsen'] else 200
+Path(sys.argv[sys.argv.index('--dump-header')+1]).write_text('HTTP/2 '+str(status)+'\r\nETag: "new"\r\n')
+if status == 200: Path(sys.argv[sys.argv.index('--output')+1]).write_bytes(b'new data')
+print(status, end='')
+''')
+    result = run(repo, 'update-pbf.sh', env)
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert result.stdout.count('Unverändert:') == 2
+    assert result.stdout.count('Aktualisiert:') == 3
+    assert (pbf_dir / 'hamburg-latest.osm.pbf').read_bytes() == b'previous data'
+    assert (pbf_dir / 'hamburg-latest.osm.pbf').stat().st_mtime_ns == before
+    assert '"current"' in (pbf_dir / 'hamburg-latest.osm.pbf.http-headers').read_text()
+    assert (pbf_dir / 'germany-latest.osm.pbf').read_bytes() == b'new data'
+    assert '"new"' in (pbf_dir / 'germany-latest.osm.pbf.http-headers').read_text()
+    assert not list(pbf_dir.glob('*.part.*'))
+
+
+def test_unexpected_or_empty_pbf_response_keeps_old_data_and_validator(tmp_path):
+    for status in ['200', '304', '206']:
+        case = tmp_path / status
+        case.mkdir()
+        repo, bin_dir, env = sandbox(case, 'update-pbf.sh')
+        pbf_dir = repo / 'var/pbf'
+        pbf_dir.mkdir(parents=True)
+        original = pbf_dir / 'hamburg-latest.osm.pbf'
+        original.write_bytes(b'previous data')
+        # No validator: an unsolicited 304 must not count as success.
+        fake_command(bin_dir, 'curl', f"print('{status}', end='')\n")
+        result = run(repo, 'update-pbf.sh', env)
+        assert result.returncode != 0
+        assert original.read_bytes() == b'previous data'
+        assert not list(pbf_dir.glob('*.part.*'))
