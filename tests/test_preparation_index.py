@@ -32,7 +32,8 @@ def test_preparation_metrics_and_bridge_artifacts(tmp_path, jobs):
                         wikidata_ids=['QTEST'], jobs=jobs)
     metrics = json.loads((tmp_path / 'build-metrics.json').read_text())
     phases = metrics['rivers'][0]['preparation_phase_seconds']
-    assert set(phases) == {'subset_seconds', 'links_seconds', 'fingerprint_seconds'}
-    assert all(value >= 0 for value in phases.values())
+    assert set(phases) == {'subset_seconds', 'links_seconds', 'fingerprint_seconds', 'subset_stages_seconds'}
+    assert all(value >= 0 for key, value in phases.items() if key != "subset_stages_seconds")
+    assert all(value >= 0 for value in phases["subset_stages_seconds"].values())
     river = json.loads((tmp_path / 'rivers/QTEST/river.json').read_text())
     assert any(e['osm_id'] == 181726041 for e in river['events'])

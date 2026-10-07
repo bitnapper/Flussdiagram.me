@@ -13,3 +13,11 @@ Nach Übernahme der Änderung die Installation aktualisieren (`pip install -e '.
 Der nächste getrennte Optimierungsbereich ist `passages_seconds` bei großen Flüssen. Dieser wird durch die Vorbereitungskorrektur nicht geändert.
 
 Seit Metrics-Schema 2 enthält `build-metrics.json` nur die 100 langsamsten Gewässer sowie die Summen aller Teilzeiten unter `river_time_totals`. Vollständige Einzelmessungen stehen verlustfrei in `build-metrics-details.json.gz`. Für eine Untersuchung weiterer Gewässer diese Datei zusätzlich sichern beziehungsweise hochladen.
+
+## Weitere Datenausschnitt-Vorbereitung
+
+Überleitungshinweise (`destination` beziehungsweise passende Member-Rollen) werden einmal für den regionalen Datensatz ermittelt und danach mit den berührten Relationen geschnitten. Damit entfällt eine Vollsuche durch sämtliche regionalen Relationen pro Gewässer. Die dreistufige Wasserweg-Nachbarschaft expandiert bereits besuchte Ways nicht erneut; Zahl der Suchrunden und Auswahlregeln bleiben gleich. Es gibt keinen neuen Cache vollständiger Gewässernachbarschaften oder Relationsabschlüsse.
+
+`preparation_phase_seconds.subset_stages_seconds` enthält `main_members_seconds`, `neighborhood_seconds`, `spatial_candidates_seconds`, `connected_relations_seconds`, `boundary_structures_seconds` und `materialization_seconds`. Im kleinen Metrics-Report stehen deren Summen unter `river_time_totals.preparation_phase_seconds.subset_stages_seconds`. Diese Teilzeiten liegen innerhalb von `subset_seconds` und dürfen nicht zusätzlich dazu addiert werden.
+
+Vergleich: 30 synthetische Netzwerke liefern exakt dieselben Datenausschnitte wie die vorherige Implementierung. Bei 100.000 Relationen und 300 Datenausschnitt-Abfragen benötigte die alte Suche 0,964 s und die neue 0,048 s; Indexaufbau 0,354 s beziehungsweise 0,440 s. Eine Einsparung beim Deutschland-Build ist noch nicht gemessen. Nach Übernahme denselben vollständigen Build mit unveränderten PBFs, 14 Jobs und ohne Wiederverwendung ausführen; für den Vergleich genügt zunächst die neue `build-metrics.json` zusammen mit den Report-Gesamtzahlen. Fingerprints, Hydrologie, Layout und Uploadskript sind nicht Teil dieser Änderung.
