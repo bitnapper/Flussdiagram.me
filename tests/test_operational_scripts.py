@@ -205,3 +205,47 @@ def test_upload_excludes_diagnostics_before_option_terminator(tmp_path):
     assert all('--exclude='+path in args[:split] for path in expected)
     assert '--delete-excluded' in args[:split]
     assert '--dry-run' in args[:split]
+
+
+def test_build_cleanup_removes_stale_and_hidden_files_only_in_output(tmp_path):
+    repo, bin_dir, env = sandbox(tmp_path, 'build.sh')
+    output = repo / 'dist-custom'
+    (output / 'rivers/old').mkdir(parents=True)
+    (output / 'build-report.json').write_text('{}')
+    (output / '.render-state.json').write_text('old')
+    (repo / 'keep.txt').write_text('keep')
+    fake_command(bin_dir, 'riverfahrplan-regional-build', "import json,os\nfrom pathlib import Path\np=Path('dist-custom')\nassert list(p.iterdir()) == []\nPath(os.environ['COMMAND_LOG']).write_text('started')\n(p / 'build-report.json').write_text('{\"summary\":{\"rendered_rivers\":0,\"requested_rivers\":0,\"failed_rivers\":0}}')\n")
+    result = run(repo, 'build.sh', env, '--output=dist-custom')
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert (repo / 'keep.txt').read_text() == 'keep'
+    assert Path(env['COMMAND_LOG']).read_text() == 'started'
+
+
+def test_build_cleanup_preserves_resume_and_incremental_artifacts(tmp_path):
+    repo, bin_dir, env = sandbox(tmp_path, 'build.sh')
+    output = repo / 'dist-germany'
+    output.mkdir()
+    (output / 'old.txt').write_text('keep')
+    fake_command(bin_dir, 'riverfahrplan-regional-build', "from pathlib import Path\nimport json,time\nassert Path('dist-germany/old.txt').read_text() == 'keep'\nPath('dist-germany/build-report.json').write_text(json.dumps({'stamp':time.time_ns(),'summary':{'rendered_rivers':0,'requested_rivers':0,'failed_rivers':0}}))\n")
+    for flag in ['--resume', '--incremental']:
+        result = run(repo, 'build.sh', env, flag)
+        assert result.returncode == 0, result.stdout + result.stderr
+
+
+def test_build_cleanup_rejects_unsafe_and_unrecognized_targets(tmp_path):
+    repo, bin_dir, env = sandbox(tmp_path, 'build.sh')
+    outside = tmp_path / 'dist-outside'
+    outside.mkdir()
+    (outside / 'build-report.json').write_text('{}')
+    (repo / 'dist-link').symlink_to(outside, target_is_directory=True)
+    (repo / 'dist-unknown').mkdir()
+    (repo / 'dist-unknown/precious').write_text('keep')
+    fake_command(bin_dir, 'riverfahrplan-regional-build', 'raise RuntimeError("must not start")\n')
+    for target in ['.', '/', str(outside), 'dist-link', 'dist-link/', 'dist-unknown']:
+        result = run(repo, 'build.sh', env, '--output', target)
+        assert result.returncode == 2, (target, result.stdout, result.stderr)
+    assert (outside / 'build-report.json').read_text() == '{}'
+    assert (repo / 'dist-unknown/precious').read_text() == 'keep'
+    assert not Path(env['COMMAND_LOG']).exists()
+    assert run(repo, 'build.sh', env, '--output').returncode == 2
+    assert run(repo, 'build.sh', env, '--output=').returncode == 2
