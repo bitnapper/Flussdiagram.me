@@ -54,4 +54,4 @@ def test_transfer_hints_are_computed_once_and_select_same_relations(monkeypatch)
     index.subset_for('Q1', timings)
     assert set(timings) == {'main_members_seconds','neighborhood_seconds',
         'spatial_candidates_seconds','connected_relations_seconds',
-        'boundary_structures_seconds','materialization_seconds'}
+        'boundary_structures_seconds','materialization_seconds','spatial_query_stages_seconds'}

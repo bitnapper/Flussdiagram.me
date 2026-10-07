@@ -34,6 +34,20 @@ def test_preparation_metrics_and_bridge_artifacts(tmp_path, jobs):
     phases = metrics['rivers'][0]['preparation_phase_seconds']
     assert set(phases) == {'subset_seconds', 'links_seconds', 'fingerprint_seconds', 'subset_stages_seconds'}
     assert all(value >= 0 for key, value in phases.items() if key != "subset_stages_seconds")
-    assert all(value >= 0 for value in phases["subset_stages_seconds"].values())
+    assert all(value >= 0 for value in phases["subset_stages_seconds"].values() if not isinstance(value, dict))
     river = json.loads((tmp_path / 'rivers/QTEST/river.json').read_text())
     assert any(e['osm_id'] == 181726041 for e in river['events'])
+
+
+def test_batched_bbox_queries_equal_scalar_queries_across_chunk_boundaries():
+    rng = random.Random(37)
+    bounds = {i: (float(i), 0., float(i)+.5, 1.) for i in range(1000)}
+    bounds.update({1001:(0.,0.,0.,0.),1002:(1.,0.,1.,2.)})
+    index = BoundingBoxIndex(bounds)
+    queries = [(rng.uniform(0,1000),0.,rng.uniform(0,1000),1.) for _ in range(600)]
+    queries = [(min(a,c),b,max(a,c),d) for a,b,c,d in queries]
+    queries += [(0.,0.,0.,0.),(1.,0.,1.,2.)]*10
+    expected = set().union(*(index.intersecting(q) for q in queries))
+    assert index.intersecting_many(queries) == expected
+    assert index.intersecting_many([]) == set()
+    assert BoundingBoxIndex({}).intersecting_many(queries) == set()
