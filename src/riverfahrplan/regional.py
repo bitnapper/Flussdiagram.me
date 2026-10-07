@@ -9,6 +9,7 @@ import sys
 import threading
 import time
 
+from shapely import box as boxes
 from shapely.geometry import box
 from shapely.strtree import STRtree
 
@@ -393,6 +394,23 @@ class BoundingBoxIndex:
             if _bbox_intersects(bounds, self.bboxes[self.ids[int(position)]])
         }
 
+    def intersecting_many(self, bounds_list):
+        """Query bounded batches; retain the exact inclusive overlap check."""
+        if self.tree is None:
+            return set()
+        bounds_list = list(dict.fromkeys(bounds_list))
+        result = set()
+        for offset in range(0, len(bounds_list), 256):
+            chunk = bounds_list[offset:offset + 256]
+            geometries = boxes(*zip(*chunk))
+            queries, candidates = self.tree.query(geometries)
+            result.update(
+                self.ids[int(candidate)]
+                for query, candidate in zip(queries, candidates)
+                if _bbox_intersects(chunk[int(query)], self.bboxes[self.ids[int(candidate)]])
+            )
+        return result
+
 
 class RegionalDatasetIndex:
     """Create small per-river datasets from one regional OSM dataset."""
@@ -587,6 +605,15 @@ class RegionalDatasetIndex:
         )
 
         measure("neighborhood_seconds")
+        spatial_started = time.perf_counter()
+        spatial_times = {}
+
+        def spatial_measure(name):
+            nonlocal spatial_started
+            now = time.perf_counter()
+            spatial_times[name] = round(now - spatial_started, 6)
+            spatial_started = now
+
         main_bbox = None
         main_nodes = [
             self.dataset.nodes[node_id]
@@ -608,23 +635,28 @@ class RegionalDatasetIndex:
                 max(node.lon for node in main_nodes),
                 max(node.lat for node in main_nodes),
             )
+            spatial_measure("bounds_seconds")
             selected_way_ids.update(self.water_area_way_index.intersecting(main_bbox))
+            spatial_measure("water_area_ways_seconds")
             # Keep the same per-main-way bounding boxes used by the old scan.
             # Precise bridge intersections are still checked by find_crossings().
-            for main_way_bbox in main_way_bboxes:
-                selected_way_ids.update(self.bridge_way_index.intersecting(main_way_bbox))
+            selected_way_ids.update(self.bridge_way_index.intersecting_many(main_way_bboxes))
+            spatial_measure("bridges_seconds")
             for relation_id in sorted(self.water_area_relation_index.intersecting(main_bbox)):
                 self._add_relation_members(
                     relation_id, selected_way_ids, selected_relation_ids
                 )
-            structure_ids = set()
-            for main_way_bbox in main_way_bboxes:
-                structure_ids.update(self.structure_relation_index.intersecting(main_way_bbox))
+            spatial_measure("water_area_relations_seconds")
+            structure_ids = self.structure_relation_index.intersecting_many(main_way_bboxes)
             for relation_id in sorted(structure_ids):
                 self._add_relation_members(
                     relation_id, selected_way_ids, selected_relation_ids
                 )
 
+            spatial_measure("structure_relations_seconds")
+
+        if timings is not None:
+            timings["spatial_query_stages_seconds"] = spatial_times
         measure("spatial_candidates_seconds")
         for way_id in tuple(selected_way_ids):
             for relation_id in self.way_to_relation_ids.get(way_id, ()):
@@ -1362,4 +1394,5 @@ def main():
 
 if __name__ == "__main__":
     raise SystemExit(main())
+
 
