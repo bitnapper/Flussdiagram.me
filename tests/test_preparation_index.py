@@ -51,3 +51,12 @@ def test_batched_bbox_queries_equal_scalar_queries_across_chunk_boundaries():
     assert index.intersecting_many(queries) == expected
     assert index.intersecting_many([]) == set()
     assert BoundingBoxIndex({}).intersecting_many(queries) == set()
+
+
+def test_bbox_index_keeps_all_dense_overlapping_candidates():
+    bounds = {i: (0.,0.,1.,1.) for i in range(2000)}
+    bounds[2001] = (-10.,-10.,10.,10.)
+    index = BoundingBoxIndex(bounds)
+    assert index.intersecting((.4,.4,.6,.6)) == set(bounds)
+    assert index.intersecting((1.,1.,1.,1.)) == set(bounds)
+    assert index.intersecting((2.,2.,3.,3.)) == {2001}
