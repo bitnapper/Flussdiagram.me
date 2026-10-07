@@ -388,11 +388,11 @@ class BoundingBoxIndex:
     def intersecting(self, bounds):
         if self.tree is None:
             return set()
-        return {
-            self.ids[int(position)]
-            for position in self.tree.query(box(*bounds))
-            if _bbox_intersects(bounds, self.bboxes[self.ids[int(position)]])
-        }
+        # STRtree.query without a predicate already returns inclusive envelope
+        # overlaps. The indexed geometries are the bounding boxes themselves,
+        # so repeating the same coordinate comparisons in Python adds no test.
+        positions = self.tree.query(box(*bounds)).tolist()
+        return set(map(self.ids.__getitem__, positions))
 
     def intersecting_many(self, bounds_list):
         """Query bounded batches; retain the exact inclusive overlap check."""
