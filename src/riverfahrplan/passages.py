@@ -2,7 +2,8 @@
 
 import math
 
-from shapely.geometry import LineString, Point, Polygon
+from shapely.geometry import LineString, Point, Polygon, box
+from shapely.strtree import STRtree
 
 from .areas import _relation_polygon
 
@@ -281,14 +282,48 @@ def _passage_from_hits(
     )
 
 
+class _MainPathSpatialIndex:
+    """Lazy, per-watercourse candidate indexes; exact tests stay unchanged."""
+
+    def __init__(self, dataset, path):
+        self.dataset = dataset
+        self.path = path
+        self._points = None
+        self._segments = None
+
+    def nodes_in(self, bounds):
+        if self._points is None:
+            self._node_ids = [node_id for node_id in self.path if node_id in self.dataset.nodes]
+            self._points = STRtree([
+                Point(self.dataset.nodes[node_id].lon, self.dataset.nodes[node_id].lat)
+                for node_id in self._node_ids
+            ])
+        return [self._node_ids[int(position)]
+                for position in sorted(self._points.query(box(*bounds)))]
+
+    def segments_in(self, bounds):
+        if self._segments is None:
+            self._segment_ids = [(a, b) for a, b in zip(self.path, self.path[1:])
+                                 if a in self.dataset.nodes and b in self.dataset.nodes]
+            self._segments = STRtree([
+                LineString([(self.dataset.nodes[a].lon, self.dataset.nodes[a].lat),
+                            (self.dataset.nodes[b].lon, self.dataset.nodes[b].lat)])
+                for a, b in self._segment_ids
+            ])
+        return [self._segment_ids[int(position)]
+                for position in sorted(self._segments.query(box(*bounds)))]
+
+
 def _passage_from_polygon(dataset, path, distances, object_type, osm_id, tags,
-                          polygon):
+                          polygon, spatial_index=None):
     """Detect a water area crossed between river vertices without shared nodes."""
     if polygon is None or polygon.is_empty or not polygon.is_valid:
         return None
     min_lon, min_lat, max_lon, max_lat = polygon.bounds
     segments = []
-    for downstream_id, upstream_id in zip(path, path[1:]):
+    candidates = (spatial_index.segments_in(polygon.bounds) if spatial_index
+                  else zip(path, path[1:]))
+    for downstream_id, upstream_id in candidates:
         if downstream_id not in dataset.nodes or upstream_id not in dataset.nodes:
             continue
         downstream = dataset.nodes[downstream_id]
@@ -326,7 +361,8 @@ def _passage_from_polygon(dataset, path, distances, object_type, osm_id, tags,
         downstream_node_id=start[2], upstream_node_id=end[3],
         downstream_km=start[0], upstream_km=end[1],
         match_method="polygon_intersection",
-        matched_node_ids=[node_id for node_id in path
+        matched_node_ids=[node_id for node_id in (
+                              spatial_index.nodes_in(polygon.bounds) if spatial_index else path)
                           if node_id in dataset.nodes
                           and min_lon <= dataset.nodes[node_id].lon <= max_lon
                           and min_lat <= dataset.nodes[node_id].lat <= max_lat
@@ -335,8 +371,8 @@ def _passage_from_polygon(dataset, path, distances, object_type, osm_id, tags,
     )
 
 
-def _point_in_closed_way(dataset, node_id, way):
-    if (
+def _point_in_closed_way(dataset, node_id, way, *, validated=False):
+    if not validated and (
         len(way.node_ids) < 4
         or way.node_ids[0] != way.node_ids[-1]
         or node_id not in dataset.nodes
@@ -377,7 +413,8 @@ def _bounds_contain(bounds, node):
             and bounds[1] <= node.lat <= bounds[3])
 
 
-def _water_area_main_hits(dataset, path, main_index, outer_ways, inner_ways=()):
+def _water_area_main_hits(dataset, path, main_index, outer_ways, inner_ways=(),
+                          spatial_index=None):
     boundary_hits = {
         node_id
         for way in (*outer_ways, *inner_ways)
@@ -388,18 +425,22 @@ def _water_area_main_hits(dataset, path, main_index, outer_ways, inner_ways=()):
                     if (bounds := _closed_way_bounds(dataset, way)) is not None]
     inner_bounds = [(way, bounds) for way in inner_ways
                     if (bounds := _closed_way_bounds(dataset, way)) is not None]
+    candidates = path
+    if spatial_index is not None:
+        candidates = {node_id for _, bounds in outer_bounds
+                      for node_id in spatial_index.nodes_in(bounds)}
     contained_hits = {
         node_id
-        for node_id in path
+        for node_id in candidates
         if node_id in dataset.nodes
         if any(
             _bounds_contain(bounds, dataset.nodes[node_id])
-            and _point_in_closed_way(dataset, node_id, way)
+            and _point_in_closed_way(dataset, node_id, way, validated=True)
             for way, bounds in outer_bounds
         )
         and not any(
             _bounds_contain(bounds, dataset.nodes[node_id])
-            and _point_in_closed_way(dataset, node_id, way)
+            and _point_in_closed_way(dataset, node_id, way, validated=True)
             for way, bounds in inner_bounds
         )
     }
@@ -416,6 +457,7 @@ def find_passages(dataset, path, distances, source_waterbody):
         else None
     )
     passages = []
+    spatial_index = _MainPathSpatialIndex(dataset, path)
     relation_member_way_ids = set()
 
     for relation in dataset.relations.values():
@@ -450,6 +492,7 @@ def find_passages(dataset, path, distances, source_waterbody):
             main_index,
             outer_ways,
             inner_ways,
+            spatial_index,
         )
         passage = _passage_from_hits(
             "relation",
@@ -464,7 +507,7 @@ def find_passages(dataset, path, distances, source_waterbody):
         if passage is None:
             passage = _passage_from_polygon(
                 dataset, path, distances, "relation", relation.osm_id,
-                relation.tags, _relation_polygon(dataset, relation),
+                relation.tags, _relation_polygon(dataset, relation), spatial_index,
             )
         relation_member_way_ids.update(member_way_ids)
         if passage is not None and ("relation", relation.osm_id) != source_identity:
@@ -486,6 +529,7 @@ def find_passages(dataset, path, distances, source_waterbody):
             path,
             main_index,
             (way,),
+            spatial_index=spatial_index,
         ) if is_area else (_main_hits(way.node_ids, main_index), False)
         passage = _passage_from_hits(
             "way",
@@ -505,7 +549,7 @@ def find_passages(dataset, path, distances, source_waterbody):
                     for node_id in way.node_ids
                 ])
                 passage = _passage_from_polygon(
-                    dataset, path, distances, "way", way.osm_id, tags, polygon,
+                    dataset, path, distances, "way", way.osm_id, tags, polygon, spatial_index,
                 )
         if passage is not None and ("way", way.osm_id) != source_identity:
             passages.append(passage)
@@ -558,3 +602,4 @@ def snap_dams_to_passage_boundaries(events, passages):
         event.match_method = "passage_downstream_boundary"
         event.boundary_object_type = passage.object_type
         event.boundary_osm_id = passage.osm_id
+
