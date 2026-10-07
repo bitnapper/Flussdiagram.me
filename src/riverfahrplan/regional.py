@@ -18,6 +18,7 @@ except ImportError:  # Windows has no resource module.
     resource = None
 
 from . import __version__
+from .build_metrics import write_build_metrics
 from .build_cache import DatasetFingerprints, generator_digest, reusable, save_state, STATE_FILE
 from .areas import AreaIndex
 from .catalogue import (
@@ -1137,11 +1138,7 @@ def build_regional_site(
         "newly_rendered_rivers": len(successful_ids) - reused_count,
     }
     metrics["reused_rivers"] = reused_count
-    metrics_path = output_dir / "build-metrics.json"
-    metrics_path.write_text(
-        json.dumps(metrics, ensure_ascii=False, indent=2) + "\n",
-        encoding="utf-8",
-    )
+    metrics_path = write_build_metrics(output_dir, metrics)
     progress(f"Manifest: {manifest_path}")
     progress(f"Catalogue: {catalogue_path}")
     progress(

@@ -368,7 +368,7 @@ def test_regional_build_writes_partial_static_site_and_report(tmp_path):
     assert (output_dir / "catalogue.geojson").is_file()
     assert (output_dir / "build-report.json").is_file()
     metrics = json.loads((output_dir / "build-metrics.json").read_text())
-    assert metrics["schema_version"] == 1
+    assert metrics["schema_version"] == 2
     assert metrics["pbf_load_seconds"] is None
     assert metrics["total_run_seconds"] == metrics["total_build_seconds"]
     assert set(metrics) >= {"catalogue_seconds", "structural_qa_seconds",
@@ -478,7 +478,7 @@ def test_regional_parallel_build_matches_serial_artifacts(tmp_path):
     assert serial["summary"]["rendered_rivers"] == 2
     assert serial["summary"]["failed_rivers"] == 1
     for path in serial_dir.rglob("*"):
-        if path.is_file() and path.name not in {"build-metrics.json", "build-report.json"}:
+        if path.is_file() and path.name not in {"build-metrics.json", "build-metrics-details.json.gz", "build-report.json"}:
             assert path.read_bytes() == (parallel_dir / path.relative_to(serial_dir)).read_bytes()
     metrics = json.loads((parallel_dir / "build-metrics.json").read_text())
     assert metrics["jobs"] == 2
