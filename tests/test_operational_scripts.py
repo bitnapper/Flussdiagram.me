@@ -186,3 +186,22 @@ def test_unexpected_or_empty_pbf_response_keeps_old_data_and_validator(tmp_path)
         assert result.returncode != 0
         assert original.read_bytes() == b'previous data'
         assert not list(pbf_dir.glob('*.part.*'))
+
+
+def test_upload_excludes_diagnostics_before_option_terminator(tmp_path):
+    repo, bin_dir, env = sandbox(tmp_path, 'upload.sh')
+    (repo / 'dist-germany/rivers').mkdir(parents=True)
+    (repo / 'dist-germany/web-index.json').write_text('{}')
+    fake_command(bin_dir, 'rsync', "import json,os,sys\nfrom pathlib import Path\nPath(os.environ['COMMAND_LOG']).write_text(json.dumps(sys.argv[1:]))\n")
+    result = run(repo, 'upload.sh', env, '--dry-run')
+    assert result.returncode == 0, result.stdout + result.stderr
+    args = json.loads(Path(env['COMMAND_LOG']).read_text())
+    split = args.index('--')
+    assert args[split+1:] == ['./dist-germany/', 'burnus.net:/jails/flussdiagramme/usr/local/www/']
+    expected = ['.render-state.json', '/build-metrics-details.json.gz', '/build-metrics.json',
+                '/build-report.json', '/catchments-audit.csv', '/catchments-official.csv',
+                '/catchments-report.json', '/catchments-state.json', '/fonts/README.md',
+                '/icons/README.md']
+    assert all('--exclude='+path in args[:split] for path in expected)
+    assert '--delete-excluded' in args[:split]
+    assert '--dry-run' in args[:split]

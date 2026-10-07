@@ -33,7 +33,17 @@ case "$source_dir" in
     *) source_dir=./$source_dir ;;
 esac
 set -- -a -e ssh --checksum --delay-updates --delete-delay --stats \
-    --exclude=.render-state.json
+    --exclude='.render-state.json' \
+    --exclude='/build-metrics-details.json.gz' \
+    --exclude='/build-metrics.json' \
+    --exclude='/build-report.json' \
+    --exclude='/catchments-audit.csv' \
+    --exclude='/catchments-official.csv' \
+    --exclude='/catchments-report.json' \
+    --exclude='/catchments-state.json' \
+    --exclude='/fonts/README.md' \
+    --exclude='/icons/README.md' \
+    --delete-excluded
 if [ "$dry_run" = true ]; then
     set -- "$@" --dry-run --itemize-changes
 fi
