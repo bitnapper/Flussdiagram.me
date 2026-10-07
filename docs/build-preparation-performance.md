@@ -11,3 +11,5 @@ Jeder Gewässereintrag in `build-metrics.json` enthält zusätzlich `preparation
 Nach Übernahme der Änderung die Installation aktualisieren (`pip install -e '.[dev]'`) und denselben Deutschland-Build mit denselben PBF-Dateien, Optionen und 14 Jobs wie zuvor ausführen. Für einen vergleichbaren vollständigen Neubau weder `--resume` noch `--incremental` verwenden. Anschließend `dist-germany/build-metrics.json` sichern. Relevant sind `total_run_seconds`, `rivers_seconds`, `index_seconds` sowie die Summen der drei Vorbereitungsteilzeiten. Der zusätzliche Indexaufbau ist in `index_seconds` enthalten. Eine Reduktion der realen Deutschland-Laufzeit ist erst mit dieser Vergleichsmessung belegt.
 
 Der nächste getrennte Optimierungsbereich ist `passages_seconds` bei großen Flüssen. Dieser wird durch die Vorbereitungskorrektur nicht geändert.
+
+Seit Metrics-Schema 2 enthält `build-metrics.json` nur die 100 langsamsten Gewässer sowie die Summen aller Teilzeiten unter `river_time_totals`. Vollständige Einzelmessungen stehen verlustfrei in `build-metrics-details.json.gz`. Für eine Untersuchung weiterer Gewässer diese Datei zusätzlich sichern beziehungsweise hochladen.

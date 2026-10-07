@@ -96,6 +96,7 @@ dist/
   catalogue.geojson
   build-report.json
   build-metrics.json
+  build-metrics-details.json.gz
   web-index.json
   catalogue-tiles/
   sitemap.xml
@@ -207,7 +208,7 @@ Records are written atomically after successful artifact generation and optional
 
 PBF loading, Catalogue discovery, structural QA and subset/index construction still run. Object contents are hashed once per build and shared between subset fingerprints; complete artifact contents are checked before reuse. Administrative and protected-area metadata are refreshed from the supplied boundary dataset even for reused diagrams. Removing boundary enrichment invalidates the old diagram cache. Manifest, Catalogue, web tiles, SEO pages and build reports are regenerated for the current selection; previously removed waterways are no longer published in those indexes, though old per-river directories are not deleted automatically. Optional catchment processing retains its existing separate behavior.
 
-`reused_rivers` and per-river `reused` entries in `build-report.json` and `build-metrics.json` show which work was skipped. The first run against old output performs the normal rendering and establishes the records; the next unchanged run should reuse successful diagrams. A Germany-wide performance estimate still requires measurement on the actual PBFs and machine.
+`reused_rivers` and per-river `reused` entries in `build-report.json` and `build-metrics-details.json.gz` show which work was skipped. The first run against old output performs the normal rendering and establishes the records; the next unchanged run should reuse successful diagrams. A Germany-wide performance estimate still requires measurement on the actual PBFs and machine.
 
 `--resume` reuses complete existing artefact sets. It does **not** compare PBF object changes, source-file hashes, generator versions, stylesheets or render options. Use it only with unchanged inputs and configuration. After a data or renderer update, use `--incremental` or run without reuse; for display-only changes, re-render existing `river.json` models. The root `build.sh` now makes resume opt-in (`./build.sh --resume`).
 
@@ -234,3 +235,11 @@ python3 scripts/cleanup-river-output.py dist-germany --delete
 Ohne `--delete` werden nur überzählige Verzeichnisse und deren summierte Dateigröße angezeigt; diese ist kein exaktes Maß des belegten Plattenplatzes bei Hardlinks oder komprimierten Dateisystemen. Mit `--delete` werden ausschließlich die zuvor geprüften Verzeichnisse entfernt. Aktuelle Q-/R-/W-IDs bleiben erhalten. Unbekannte Ordnernamen und Verzeichnisse mit Symlinks werden übersprungen. Fehlende/ungültige Manifeste blockieren die Aktion; ein leeres Manifest erlaubt eine Vorschau, aber keine Löschung.
 
 Nur mit dem Manifest der gewünschten vollständigen Veröffentlichung aufräumen: Ein Manifest eines Builds mit eingeschränkter Gewässerauswahl würde andere Gewässer als überzählig ansehen. Während der Prüfung/Löschung keinen Build auf demselben Ordner ausführen. Andere Dateien, Katalogkacheln und Einzugsgebiete werden nicht bereinigt. Build und Upload rufen das Skript nicht automatisch auf. Beim nächsten normalen rsync-Upload können die lokal entfernten Verzeichnisse auch im bisherigen Serverziel gelöscht werden; dessen `--dry-run` zeigt das vorher an.
+
+## Compact build metrics
+
+`build-metrics.json` uses schema version 2. It retains build phase times, memory and job settings, the short `slowest_rivers` list, and at most 100 complete river records in `rivers` (the slowest, retained in catalogue order). `river_count` counts all records, `river_limit` gives the bound, and `details_file` names the compressed detail file. Do not interpret `len(rivers)` as the processed river count.
+
+`river_time_totals` contains summed preparation/render times and nested preparation/model phase times across **all** rivers, including those omitted from the summary. These sums include concurrent worker durations; they are not elapsed wall time. Nested enclosing and contained phase times overlap and must not be added together.
+
+`build-metrics-details.json.gz` preserves every river record and the previous full schema version 1 structure. For routine comparisons upload only the summary; for analysis of a river outside the slowest 100, include the gzip file. Read it with Python's `gzip.open(path, 'rt', encoding='utf-8')` and `json.load`, or `gzip -dc dist-germany/build-metrics-details.json.gz`. No additional build step or option is required. Both files are written through temporary files. Existing status notifications continue to read the small summary. Optional catchment batch timing is appended to the summary after river metrics are written.
