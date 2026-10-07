@@ -33,10 +33,15 @@ class DatasetFingerprints:
         self.objects = {}
 
     def signature(self, dataset, links, options):
-        groups = []
+        result = hashlib.sha256()
+        def encode(value):
+            return json.dumps(value, sort_keys=True, separators=(',', ':'), ensure_ascii=False).encode()
+        # Match the existing canonical JSON byte for byte, including key order.
+        result.update(b'{"links":' + encode(links) + b',"objects":[')
         for kind, objects in [('node', dataset.nodes), ('way', dataset.ways), ('relation', dataset.relations)]:
             values = []
-            for ident, obj in sorted(objects.items()):
+            for ident in sorted(objects):
+                obj = objects[ident]
                 key = (kind, ident)
                 if key not in self.objects:
                     data = {'tags': obj.tags}
@@ -46,10 +51,15 @@ class DatasetFingerprints:
                         data['nodes'] = obj.node_ids
                     else:
                         data['members'] = obj.members
-                    self.objects[key] = digest(data)
-                values.append((ident, self.objects[key]))
-            groups.append((kind, values))
-        return digest({'schema': SCHEMA_VERSION, 'objects': groups, 'links': links, 'options': options})
+                    self.objects[key] = encode((ident, digest(data)))
+                values.append(self.objects[key])
+            if kind != 'node':
+                result.update(b',')
+            result.update(b'[' + encode(kind) + b',[')
+            result.update(b','.join(values))
+            result.update(b']]')
+        result.update(b'],"options":' + encode(options) + b',"schema":' + encode(SCHEMA_VERSION) + b'}')
+        return result.hexdigest()
 
 
 def artifacts(river_id, standalone_svg=False):
