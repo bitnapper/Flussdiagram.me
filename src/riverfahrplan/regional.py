@@ -399,6 +399,7 @@ class RegionalDatasetIndex:
 
     def __init__(self, dataset):
         self.dataset = dataset
+        self.transfer_relation_ids = set(transfer_hint_relation_ids(dataset, dataset.relations))
         self.node_to_way_ids = {}
         self.way_to_relation_ids = {}
         self.direct_way_ids_by_qid = {}
@@ -536,7 +537,16 @@ class RegionalDatasetIndex:
                     member_id, way_ids, relation_ids, seen
                 )
 
-    def subset_for(self, wikidata_id):
+    def subset_for(self, wikidata_id, timings=None):
+        started = time.perf_counter()
+
+        def measure(name):
+            nonlocal started
+            now = time.perf_counter()
+            if timings is not None:
+                timings[name] = round(now - started, 6)
+            started = now
+
         main_way_ids = self._main_way_ids(wikidata_id)
         selected_way_ids = set(main_way_ids)
         selected_relation_ids = set(
@@ -549,7 +559,9 @@ class RegionalDatasetIndex:
             for node_id in self.dataset.ways[way_id].node_ids
         }
 
+        measure("main_members_seconds")
         frontier_nodes = set(main_node_ids)
+        expanded_way_ids = set()
         for _ in range(NETWORK_HOPS):
             candidates = self._ways_at_nodes(frontier_nodes)
             waterway_ids = {
@@ -559,9 +571,11 @@ class RegionalDatasetIndex:
                 and self.dataset.ways[way_id].tags.get("waterway")
             }
             selected_way_ids.update(waterway_ids)
+            new_way_ids = waterway_ids - expanded_way_ids
+            expanded_way_ids.update(new_way_ids)
             frontier_nodes = {
                 node_id
-                for way_id in waterway_ids
+                for way_id in new_way_ids
                 for node_id in self.dataset.ways[way_id].node_ids
             }
 
@@ -572,6 +586,7 @@ class RegionalDatasetIndex:
             and _is_linear_feature(self.dataset.ways[way_id].tags)
         )
 
+        measure("neighborhood_seconds")
         main_bbox = None
         main_nodes = [
             self.dataset.nodes[node_id]
@@ -610,6 +625,7 @@ class RegionalDatasetIndex:
                     relation_id, selected_way_ids, selected_relation_ids
                 )
 
+        measure("spatial_candidates_seconds")
         for way_id in tuple(selected_way_ids):
             for relation_id in self.way_to_relation_ids.get(way_id, ()):
                 relation = self.dataset.relations[relation_id]
@@ -641,10 +657,7 @@ class RegionalDatasetIndex:
             for relation_id in self.way_to_relation_ids.get(way_id, ())
             if _is_waterway_relation(self.dataset.relations[relation_id])
         }
-        transfer_relation_ids = set(transfer_hint_relation_ids(
-            self.dataset,
-            touching_relation_ids,
-        ))
+        transfer_relation_ids = touching_relation_ids & self.transfer_relation_ids
         for relation_id in outlet_relation_ids | transfer_relation_ids:
             self._add_relation_members(
                 relation_id, selected_way_ids, selected_relation_ids
@@ -679,6 +692,7 @@ class RegionalDatasetIndex:
             if _is_waterway_relation(self.dataset.relations[relation_id])
         )
 
+        measure("connected_relations_seconds")
         boundary_way_ids = {
             way_id
             for way_id in selected_way_ids
@@ -707,6 +721,7 @@ class RegionalDatasetIndex:
             )
         )
 
+        measure("boundary_structures_seconds")
         subset = OsmDataset()
         subset.ways = {
             way_id: self.dataset.ways[way_id]
@@ -733,6 +748,7 @@ class RegionalDatasetIndex:
             for relation_id in selected_relation_ids
             if relation_id in self.dataset.relations
         }
+        measure("materialization_seconds")
         return subset
 
 
@@ -867,7 +883,8 @@ def build_regional_site(
             raise ValueError("Ungültige Wikidata-ID; kein sicheres Ausgabeverzeichnis")
         stages = preparation_stages[wikidata_id] = {}
         started = time.perf_counter()
-        river_dataset = index.subset_for(wikidata_id)
+        stages["subset_stages_seconds"] = {}
+        river_dataset = index.subset_for(wikidata_id, stages["subset_stages_seconds"])
         stages["subset_seconds"] = round(time.perf_counter() - started, 6)
         started = time.perf_counter()
         way_river_ids = {
@@ -1345,3 +1362,4 @@ def main():
 
 if __name__ == "__main__":
     raise SystemExit(main())
+
