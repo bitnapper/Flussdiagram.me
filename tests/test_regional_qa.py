@@ -296,10 +296,12 @@ def test_quiet_status_animates_only_in_a_terminal():
 
     terminal = Terminal()
     status = _QuietStatus(terminal)
+    status.set_phase("Abschluss: Manifest erstellen …")
     status.start()
     assert terminal.wrote.wait(timeout=1)
     status.stop()
     assert any(part.startswith("\rBuild läuft") for part in terminal.parts)
+    assert any("Abschluss: Manifest erstellen" in part for part in terminal.parts)
     assert terminal.parts[-1] == "\r\033[K"
     assert status.worker is None
 
@@ -875,3 +877,43 @@ def test_regional_report_keeps_preflight_finding_for_failed_river(tmp_path):
     assert report["qa"]["findings"][0]["code"] == (
         "waterway_relation_without_main_stream"
     )
+
+
+def test_finalization_progress_precedes_the_blocking_operations(tmp_path, monkeypatch):
+    import riverfahrplan.regional as regional
+    messages = []
+    expected = {
+        'save_state': 'Abschluss: Cache-Status und Datei-Prüfsummen schreiben',
+        'write_manifest': 'Abschluss: Manifest erstellen',
+        'write_catalogue': 'Abschluss: Gewässerkatalog und Geometrien erstellen',
+        'write_web_catalogue': 'Abschluss: Web-Index und Katalogkacheln erstellen',
+        'prepare_web_site': 'Abschluss: Website und SEO-Seiten erstellen',
+        'write_build_metrics': 'Abschluss: Laufzeitdaten und komprimierte Details schreiben',
+    }
+    called = []
+    for name, phase in expected.items():
+        original = getattr(regional, name)
+        def checked(*args, _original=original, _name=name, _phase=phase, **kwargs):
+            assert messages[-1].startswith(_phase), (messages[-1], _phase)
+            called.append(_name)
+            return _original(*args, **kwargs)
+        monkeypatch.setattr(regional, name, checked)
+    original_index = regional.AreaIndex
+    class CheckedAreaIndex(original_index):
+        def __init__(self, dataset):
+            assert messages[-1].startswith('Abschluss: Bereichsmetadaten zuordnen')
+            super().__init__(dataset)
+    monkeypatch.setattr(regional, 'AreaIndex', CheckedAreaIndex)
+    report = regional.build_regional_site(
+        load_dataset_file(FIXTURE), tmp_path/'dist', WEB_DIR,
+        wikidata_ids=['QTEST'], jobs=1, boundary_dataset=OsmDataset(),
+        progress=messages.append,
+    )
+    assert report['summary']['rendered_rivers'] == 1
+    assert called == list(expected)
+    assert 'Abschluss: Bereichsmetadaten 1/1 Gewässer' in messages
+    assert 'Abschluss: Cache-Status 1/1 Gewässer' in messages
+    starts = [m for m in messages if m.startswith('Abschluss:')]
+    assert starts[0].startswith('Abschluss: Gewässerverarbeitung beendet')
+    assert starts.index('Abschluss: Build-Report schreiben …') < starts.index(
+        'Abschluss: Laufzeitdaten und komprimierte Details schreiben …')
