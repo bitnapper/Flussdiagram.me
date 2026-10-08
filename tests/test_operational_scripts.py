@@ -14,6 +14,15 @@ def sandbox(tmp_path, script):
     (repo / "scripts").mkdir(parents=True)
     shutil.copyfile(ROOT / script, repo / script)
     shutil.copyfile(ROOT / "scripts/notify-job.sh", repo / "scripts/notify-job.sh")
+    shutil.copyfile(ROOT / "scripts/project-config.sh", repo / "scripts/project-config.sh")
+    shutil.copyfile(ROOT / "Makefile", repo / "Makefile")
+    regions = ('europe/germany/hamburg europe/germany/niedersachsen '
+               'europe/germany/sachsen-anhalt europe/germany/thueringen europe/germany'
+               if script == 'update-pbf.sh' else 'europe/germany')
+    (repo / 'build.local.conf').write_text(f"PBF_REGIONS='{regions}'\n")
+    if script == 'build.sh':
+        (repo / 'var/pbf').mkdir(parents=True)
+        (repo / 'var/pbf/germany-latest.osm.pbf').write_bytes(b'fixture')
     bin_dir = tmp_path / "bin"
     bin_dir.mkdir()
     apprise = bin_dir / "apprise"
@@ -249,3 +258,141 @@ def test_build_cleanup_rejects_unsafe_and_unrecognized_targets(tmp_path):
     assert not Path(env['COMMAND_LOG']).exists()
     assert run(repo, 'build.sh', env, '--output').returncode == 2
     assert run(repo, 'build.sh', env, '--output=').returncode == 2
+
+
+def fake_download(bin_dir):
+    fake_command(bin_dir, 'curl', '''import os,sys,json
+from pathlib import Path
+with Path(os.environ['COMMAND_LOG']).open('a') as stream:
+    stream.write(json.dumps(sys.argv[-1])+'\\n')
+Path(sys.argv[sys.argv.index('--output')+1]).write_bytes(b'new data')
+Path(sys.argv[sys.argv.index('--dump-header')+1]).write_text('HTTP/2 200\\nETag: "new"\\n')
+print('200', end='')
+''')
+
+
+def test_configured_germany_update_downloads_only_germany(tmp_path):
+    repo, bin_dir, env = sandbox(tmp_path, 'update-pbf.sh')
+    (repo / 'build.local.conf').write_text("PBF_REGIONS='europe/germany'\n")
+    fake_download(bin_dir)
+    result = subprocess.run(['make', 'update-pbf'], cwd=repo, env=env,
+                            capture_output=True, text=True)
+    assert result.returncode == 0, result.stdout + result.stderr
+    urls = [json.loads(line) for line in Path(env['COMMAND_LOG']).read_text().splitlines()]
+    assert urls == ['https://download.geofabrik.de/europe/germany-latest.osm.pbf']
+    assert list((repo / 'var/pbf').glob('*.osm.pbf')) == [repo / 'var/pbf/germany-latest.osm.pbf']
+    assert 'PBF-Update erfolgreich' in Path(env['NOTIFICATION_LOG']).read_text()
+
+
+def test_explicit_download_selection_overrides_config_and_supports_other_countries(tmp_path):
+    repo, bin_dir, env = sandbox(tmp_path, 'update-pbf.sh')
+    fake_download(bin_dir)
+    result = run(repo, 'update-pbf.sh', env, 'europe/france', 'europe/denmark')
+    assert result.returncode == 0, result.stdout + result.stderr
+    urls = [json.loads(line) for line in Path(env['COMMAND_LOG']).read_text().splitlines()]
+    assert urls == ['https://download.geofabrik.de/europe/france-latest.osm.pbf',
+                    'https://download.geofabrik.de/europe/denmark-latest.osm.pbf']
+
+
+def test_missing_empty_invalid_and_colliding_selections_never_download(tmp_path):
+    repo, bin_dir, env = sandbox(tmp_path, 'update-pbf.sh')
+    fake_download(bin_dir)
+    (repo / 'build.local.conf').unlink()
+    assert run(repo, 'update-pbf.sh', env).returncode == 2
+    for regions in ['', '  ', '../germany', 'europe/germany europe/germany',
+                    'asia/georgia north-america/us/georgia', 'europe/*', 'europe//germany']:
+        (repo / 'build.local.conf').write_text(f"PBF_REGIONS='{regions}'\n")
+        result = run(repo, 'update-pbf.sh', env)
+        assert result.returncode == 2, (regions, result.stdout, result.stderr)
+    assert not Path(env['COMMAND_LOG']).exists()
+
+
+def test_missing_configured_pbf_preserves_existing_build(tmp_path):
+    repo, bin_dir, env = sandbox(tmp_path, 'build.sh')
+    (repo / 'var/pbf/germany-latest.osm.pbf').unlink()
+    output = repo / 'dist-germany'
+    output.mkdir()
+    (output / 'build-report.json').write_text('keep')
+    fake_command(bin_dir, 'riverfahrplan-regional-build', 'raise AssertionError("must not run")\n')
+    result = run(repo, 'build.sh', env)
+    assert result.returncode == 2
+    assert 'PBF fehlt' in result.stderr
+    assert (output / 'build-report.json').read_text() == 'keep'
+
+
+def test_make_build_inputs_match_update_selection_and_incremental_flag(tmp_path):
+    repo, bin_dir, env = sandbox(tmp_path, 'build.sh')
+    (repo / 'build.local.conf').write_text("PBF_REGIONS='europe/france europe/denmark'\nBUILD_OUTPUT='dist-europe'\nBUILD_JOBS=3\n")
+    for region in ['france', 'denmark']:
+        (repo / f'var/pbf/{region}-latest.osm.pbf').write_bytes(b'fixture')
+    fake_command(bin_dir, 'riverfahrplan-regional-build', '''import json,os,sys
+from pathlib import Path
+args=sys.argv[1:]
+Path(os.environ['COMMAND_LOG']).write_text(json.dumps(args))
+output=Path(args[args.index('--output')+1]);output.mkdir(exist_ok=True)
+(output/'build-report.json').write_text(json.dumps({'summary':{'rendered_rivers':0,'requested_rivers':0,'failed_rivers':0}}))
+''')
+    fake_command(bin_dir, 'curl', 'raise AssertionError("build must not download")\n')
+    fake_command(bin_dir, 'rsync', 'raise AssertionError("build must not upload")\n')
+    result = subprocess.run(['make', 'incremental'], cwd=repo, env=env,
+                            capture_output=True, text=True)
+    assert result.returncode == 0, result.stdout + result.stderr
+    args = json.loads(Path(env['COMMAND_LOG']).read_text())
+    assert args[args.index('--jobs')+1] == '3'
+    assert args[args.index('--output')+1] == 'dist-europe'
+    assert '--incremental' in args
+    assert [args[i+1] for i,a in enumerate(args) if a == '--pbf-input'] == [
+        'var/pbf/france-latest.osm.pbf', 'var/pbf/denmark-latest.osm.pbf']
+
+
+def test_explicit_build_inputs_do_not_add_configured_germany(tmp_path):
+    repo, bin_dir, env = sandbox(tmp_path, 'build.sh')
+    fake_command(bin_dir, 'riverfahrplan-regional-build', '''import json,os,sys
+from pathlib import Path
+Path(os.environ['COMMAND_LOG']).write_text(json.dumps(sys.argv[1:]))
+Path('dist-germany').mkdir(exist_ok=True)
+Path('dist-germany/build-report.json').write_text(json.dumps({'summary':{'rendered_rivers':0,'requested_rivers':0,'failed_rivers':0}}))
+''')
+    result = run(repo, 'build.sh', env, '--pbf-input', 'other.osm.pbf')
+    assert result.returncode == 0, result.stdout + result.stderr
+    args = json.loads(Path(env['COMMAND_LOG']).read_text())
+    assert args.count('--pbf-input') == 1
+    assert args[args.index('--pbf-input')+1] == 'other.osm.pbf'
+
+
+def test_make_upload_uses_configured_output_without_build_or_update(tmp_path):
+    repo, bin_dir, env = sandbox(tmp_path, 'upload.sh')
+    (repo / 'build.local.conf').write_text("BUILD_OUTPUT='dist-europe'\n")
+    (repo / 'dist-europe/rivers').mkdir(parents=True)
+    (repo / 'dist-europe/web-index.json').write_text('{}')
+    for name in ['curl', 'riverfahrplan-regional-build']:
+        fake_command(bin_dir, name, 'raise AssertionError("must not run")\n')
+    fake_command(bin_dir, 'rsync', "import json,os,sys\nfrom pathlib import Path\nPath(os.environ['COMMAND_LOG']).write_text(json.dumps(sys.argv[1:]))\n")
+    result = subprocess.run(['make', 'upload', 'ARGS=--dry-run'], cwd=repo, env=env,
+                            capture_output=True, text=True)
+    assert result.returncode == 0, result.stdout + result.stderr
+    args = json.loads(Path(env['COMMAND_LOG']).read_text())
+    assert args[-2] == './dist-europe/'
+    assert '--dry-run' in args
+
+
+def test_invalid_configured_jobs_or_output_does_not_cleanup(tmp_path):
+    repo, bin_dir, env = sandbox(tmp_path, 'build.sh')
+    output = repo / 'dist-germany'
+    output.mkdir()
+    (output / 'build-report.json').write_text('keep')
+    for settings in ["BUILD_OUTPUT=''", "BUILD_JOBS=''", "BUILD_JOBS=0", "BUILD_JOBS=invalid"]:
+        (repo / 'build.local.conf').write_text("PBF_REGIONS='europe/germany'\n" + settings + '\n')
+        result = run(repo, 'build.sh', env)
+        assert result.returncode == 2, (settings, result.stdout, result.stderr)
+        assert (output / 'build-report.json').read_text() == 'keep'
+
+
+def test_make_rejects_missing_selected_config(tmp_path):
+    repo, bin_dir, env = sandbox(tmp_path, 'update-pbf.sh')
+    fake_download(bin_dir)
+    result = subprocess.run(['make', 'update-pbf', 'CONFIG=absent.conf'], cwd=repo,
+                            env=env, capture_output=True, text=True)
+    assert result.returncode != 0
+    assert 'Konfiguration nicht gefunden' in result.stderr
+    assert not Path(env['COMMAND_LOG']).exists()

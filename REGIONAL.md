@@ -18,6 +18,48 @@ osmium --version
 
 The browser and the destination web server do not need `osmium-tool`.
 
+## Download, build and publication entry points
+
+The Makefile delegates to the existing scripts. Create the local configuration once:
+
+```sh
+cp config/build.conf.example build.local.conf
+```
+
+The example selects **only** `europe/germany`, retains `var/pbf/germany-latest.osm.pbf`, uses 14 render jobs and writes `dist-germany`. `build.local.conf` is ignored by Git and is trusted POSIX shell configuration. No configuration is generated or overwritten automatically. With no PBF selection, update and build stop instead of downloading a default set.
+
+```sh
+make update-pbf
+make build
+make incremental
+make upload ARGS="--dry-run"
+make upload
+```
+
+These are independent actions: upload does not build, and build does not download or upload. Run them separately in the required order. `make build` retains the existing full-build cleanup; `make incremental` preserves output and detects changes using the existing render cache. Missing configured PBFs are rejected before cleanup. The current catchment, layout and notification options in `build.sh` remain in place. This change does not solve separate catchment-output caching or make a worldwide build feasible.
+
+Select several countries by editing only the configuration:
+
+```sh
+PBF_REGIONS='europe/germany europe/france europe/denmark'
+BUILD_OUTPUT='dist-europe'
+BUILD_JOBS=14
+```
+
+Each region is a Geofabrik path without `-latest.osm.pbf`, for example `europe/germany/hamburg`. Only these exact extracts are downloaded. They are saved as `var/pbf/<last-path-component>-latest.osm.pbf`; duplicate final names are rejected to prevent overwriting another extract. The build uses the same selection in the same order. Existing conditional HTTP validation, atomic replacement and notifications remain active. Identical OSM IDs are merged by the regional loader; extract coverage still determines whether cross-border rivers are complete. A Planet input/download mode is deferred and is not implemented by expanding this list automatically.
+
+Other configurations and one-off overrides are explicit:
+
+```sh
+make update-pbf CONFIG=private/europe.conf
+make build CONFIG=private/europe.conf ARGS="--jobs 6 --output dist-check"
+make upload CONFIG=private/europe.conf ARGS="--source dist-check --dry-run"
+./update-pbf.sh europe/france europe/denmark
+./build.sh --pbf-input var/pbf/france-latest.osm.pbf --output dist-check
+```
+
+Explicit download region arguments replace the configured region list. Explicit build `--pbf-input` arguments replace configured inputs rather than append Germany. Build `--output` and upload `--source` remain explicit overrides; choose matching paths for a one-off build/upload. Direct script calls load `build.local.conf` when present; `RIVERFAHRPLAN_CONFIG` selects another file and rejects a missing file. `make help` lists entry points without requiring a configuration. Activate the existing Python virtual environment before build commands as usual.
+
 ## Full regional build
 
 Every `--pbf-input` is filtered once and merged by stable OSM object ID. This

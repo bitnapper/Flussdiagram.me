@@ -1,11 +1,19 @@
 #!/bin/sh
 set -eu
+set -f
 
 repo_root=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
 cd "$repo_root"
+. "$repo_root/scripts/project-config.sh"
 if [ "${1-}" != "--download" ]; then
-    exec bash scripts/notify-job.sh --label PBF-Update -- sh "$0" --download
+    exec bash scripts/notify-job.sh --label PBF-Update -- sh "$0" --download "$@"
 fi
+
+shift
+if [ "$#" -gt 0 ]; then
+    PBF_REGIONS="$*"
+fi
+validate_pbf_regions
 
 mkdir -p var/pbf
 cd var/pbf
@@ -14,13 +22,9 @@ headers=
 trap '[ -z "$partial" ] || rm -f -- "$partial"; [ -z "$headers" ] || rm -f -- "$headers"' EXIT
 trap 'exit 130' INT
 trap 'exit 143' TERM
-for region in hamburg niedersachsen sachsen-anhalt thueringen germany; do
-    name="$region-latest.osm.pbf"
-    if [ "$region" = germany ]; then
-        url="https://download.geofabrik.de/europe/$name"
-    else
-        url="https://download.geofabrik.de/europe/germany/$name"
-    fi
+for region in $PBF_REGIONS; do
+    name="${region##*/}-latest.osm.pbf"
+    url="https://download.geofabrik.de/$region-latest.osm.pbf"
     partial=$(mktemp "./$name.part.XXXXXX")
     headers=$(mktemp "./$name.headers.part.XXXXXX")
     # Read validators from the final response, not a redirect/proxy.
