@@ -333,3 +333,20 @@ def test_nearby_lake_without_route_intersection_is_not_attached():
         x.ways[wid].node_ids=[translated[n] for n in x.ways[wid].node_ids]
     _,m=model(x,'Q89992007')
     assert not any(e.kind=='waterbody' for b in m.branches for e in b.side_events)
+
+
+def test_side_water_candidates_preserve_complete_muehlengraben_model(monkeypatch):
+    from riverfahrplan import hydrology
+    x = muehlengraben_dataset()
+    _, actual = model(x, 'Q89992007')
+
+    class UnfilteredCandidates:
+        def __init__(self, dataset):
+            pass
+
+        def for_path(self, path):
+            return None
+
+    monkeypatch.setattr(hydrology, 'WaterAreaCandidates', UnfilteredCandidates)
+    _, expected = model(x, 'Q89992007')
+    assert actual.as_dict() == expected.as_dict()

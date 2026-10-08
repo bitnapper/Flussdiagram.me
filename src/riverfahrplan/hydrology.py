@@ -23,6 +23,7 @@ from .model import (
     RiverSource,
 )
 from .passages import (
+    WaterAreaCandidates,
     find_passages,
     project_way_events,
     snap_dams_to_passage_boundaries,
@@ -371,6 +372,7 @@ def attach_side_features(dataset, result, branches, main_nodes, main_events,
         for event in main_events
     }
     assigned_events.update((p.object_type, p.osm_id) for p in main_passages)
+    water_candidates = None
     for parent in branches:
         if parent.kind != "side_stream" or len(parent.path_node_ids) < 3:
             continue
@@ -412,13 +414,18 @@ def attach_side_features(dataset, result, branches, main_nodes, main_events,
 
         # Water surfaces on a proven side route stay on that route. Reuse
         # the exact polygon/inner-ring checks; never divert the main path.
+        if water_candidates is None:
+            water_candidates = WaterAreaCandidates(dataset)
         for index, route_nodes in enumerate([path, *(r["node_ids"] for r in parent.side_paths)]):
             route_distances = {route_nodes[0]: 0.0}
             for a, b in zip(route_nodes, route_nodes[1:]):
                 route_distances[b] = route_distances[a] + result.graph[a][b]["length_m"]
             route_total = route_distances[route_nodes[-1]]
             from_mouth = {n: route_total - d for n, d in route_distances.items()}
-            for passage in find_passages(dataset, list(reversed(route_nodes)), from_mouth, None):
+            for passage in find_passages(
+                dataset, list(reversed(route_nodes)), from_mouth, None,
+                candidates=water_candidates.for_path(route_nodes),
+            ):
                 identity = (passage.object_type, passage.osm_id)
                 if (identity in assigned_events or passage.kind not in {"lake", "pond", "reservoir", "basin", "water"}
                         or passage.upstream_km <= passage.downstream_km):
