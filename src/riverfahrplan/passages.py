@@ -448,7 +448,58 @@ def _water_area_main_hits(dataset, path, main_index, outer_ways, inner_ways=(),
     return hits, bool(contained_hits - boundary_hits)
 
 
-def find_passages(dataset, path, distances, source_waterbody):
+class WaterAreaCandidates:
+    """Prepare cheap area envelopes once for repeated side-route checks.
+
+    Exact polygon, hole and intersection checks remain in find_passages.
+    Missing geometry is kept conservatively; relation members stay suppressed
+    even when their enclosing relation is outside the queried route.
+    """
+
+    def __init__(self, dataset):
+        self.dataset = dataset
+        self.member_way_ids = set()
+        self.relations = []
+        self.ways = []
+        for relation in dataset.relations.values():
+            if relation.tags.get("type") != "multipolygon" or not _is_water_area(relation.tags):
+                continue
+            ids = {int(m["ref"]) for m in relation.members
+                   if m.get("type") == "way" and m.get("ref") is not None}
+            self.member_way_ids.update(ids)
+            nodes = [n for wid in ids if wid in dataset.ways
+                     for n in dataset.ways[wid].node_ids]
+            self.relations.append((relation, self._bounds(nodes)))
+        for way in dataset.ways.values():
+            if way.tags.get("waterway") == "rapids" or (
+                way.osm_id not in self.member_way_ids
+                and len(way.node_ids) >= 4 and way.node_ids[0] == way.node_ids[-1]
+                and _is_water_area(way.tags)
+            ):
+                self.ways.append((way, self._bounds(way.node_ids)))
+
+    def _bounds(self, node_ids):
+        nodes = [self.dataset.nodes[n] for n in node_ids if n in self.dataset.nodes]
+        if not nodes:
+            return None
+        return (min(n.lon for n in nodes), min(n.lat for n in nodes),
+                max(n.lon for n in nodes), max(n.lat for n in nodes))
+
+    def for_path(self, path):
+        bounds = self._bounds(path)
+
+        def overlaps(other):
+            return bounds is None or other is None or (
+                other[0] <= bounds[2] and other[2] >= bounds[0]
+                and other[1] <= bounds[3] and other[3] >= bounds[1]
+            )
+
+        return ([obj for obj, bbox in self.relations if overlaps(bbox)],
+                [obj for obj, bbox in self.ways if overlaps(bbox)],
+                self.member_way_ids)
+
+
+def find_passages(dataset, path, distances, source_waterbody, *, candidates=None):
     """Find water areas containing the stem and matched linear features."""
     main_index = {node_id: index for index, node_id in enumerate(path)}
     source_identity = (
@@ -458,9 +509,11 @@ def find_passages(dataset, path, distances, source_waterbody):
     )
     passages = []
     spatial_index = _MainPathSpatialIndex(dataset, path)
-    relation_member_way_ids = set()
+    relations, ways, members = (candidates if candidates is not None else
+                                (dataset.relations.values(), dataset.ways.values(), ()))
+    relation_member_way_ids = set(members)
 
-    for relation in dataset.relations.values():
+    for relation in relations:
         if relation.tags.get("type") != "multipolygon" or not _is_water_area(
             relation.tags
         ):
@@ -513,7 +566,7 @@ def find_passages(dataset, path, distances, source_waterbody):
         if passage is not None and ("relation", relation.osm_id) != source_identity:
             passages.append(passage)
 
-    for way in dataset.ways.values():
+    for way in ways:
         tags = way.tags
         is_rapids = tags.get("waterway") == "rapids"
         is_area = (

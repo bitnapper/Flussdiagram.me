@@ -1,16 +1,28 @@
-"""Identify a canal's parent river from its two terminal connections."""
+"""Identify a distinct waterway's parent river from directed terminal connections."""
 import networkx as nx
 
 
-def returning_canal_context(dataset, result, main, path, relation_index):
-    """Require one directed parent river continuing beyond both canal ends.
+def returning_waterway_context(dataset, result, main, path, relation_index):
+    """Require one directed parent river continuing beyond both waterway ends.
 
-    Names, relative lengths and undirected reachability are insufficient.
+    Waterway type alone, names, lengths and undirected reachability are insufficient.
     Additional contacts and ambiguous/reversed parent routes remain explicit
     diagnostics instead of being promoted to a proven source/receiver.
     """
-    if not result.main_way_ids or any(dataset.ways[w].tags.get('waterway') != 'canal'
-                                       for w in result.main_way_ids if w in dataset.ways):
+    from .graph import is_flowing_waterway
+    if not result.main_way_ids or any(
+        w not in dataset.ways or not is_flowing_waterway(dataset.ways[w].tags)
+        for w in result.main_way_ids
+    ):
+        return None, []
+    # There must be evidence of a separate watercourse identity. Do not infer
+    # parenthood for arbitrary unnamed edges that happen to form a loop.
+    target_relations = {rel.osm_id: rel for wid in result.main_way_ids
+                        for rel in relation_index.get(wid, ())}
+    if not target_relations and not any(
+        dataset.ways[wid].tags.get('name') or dataset.ways[wid].tags.get('wikidata')
+        for wid in result.main_way_ids
+    ):
         return None, []
     ends = {path[0], path[-1]}
     if ends != {n for n, degree in main.degree if degree == 1} or len(ends) != 2:
@@ -63,8 +75,23 @@ def returning_canal_context(dataset, result, main, path, relation_index):
         if not (set(graph.predecessors(source)) - set(route)) or not (set(graph.successors(mouth)) - set(route)):
             diagnostics.append({'reason':'incomplete_parent_continuation', 'relation_id':rid})
             continue
+        # Suppress the parent's own alternate routes at the terminals too,
+        # but never consume an additional intermediate connection.
+        parent_way_ids = {int(m['ref']) for m in rel.members
+                          if m.get('type') == 'way' and m.get('ref') is not None
+                          and int(m['ref']) in dataset.ways
+                          and is_flowing_waterway(dataset.ways[int(m['ref'])].tags)
+                          and dataset.ways[int(m['ref'])].tags.get('wikidata')
+                              in {None, '', rel.tags.get('wikidata')}}
+        parent_contacts = {n for wid in parent_way_ids
+                           for n in dataset.ways[wid].node_ids if n in main}
+        if parent_contacts != ends or parent_way_ids & result.main_way_ids:
+            diagnostics.append({'reason':'additional_contacts', 'relation_id':rid,
+                                'node_ids':sorted(parent_contacts)})
+            continue
         matches.append({'relation_id':rid, 'source_node_id':source,
-                        'mouth_node_id':mouth, 'way_ids':way_ids, 'route':route})
+                        'mouth_node_id':mouth, 'way_ids':way_ids,
+                        'all_parent_way_ids':parent_way_ids, 'route':route})
     if len(matches) == 1 and not diagnostics:
         return matches[0], []
     if len(matches) > 1:
@@ -127,7 +154,7 @@ def orient_proven_returning_canals(dataset, result, path, graph, relation_index)
         if len(endpoints) != 2 or set(canal_main) & main_nodes != set(endpoints):
             continue
         canal_path = main_path(canal_main, endpoints[0])
-        context, _uncertain = returning_canal_context(dataset, canal_result, canal_main, canal_path, relation_index)
+        context, _uncertain = returning_waterway_context(dataset, canal_result, canal_main, canal_path, relation_index)
         if not context or not {w for w in context['way_ids'] if w in dataset.ways} <= result.main_way_ids:
             continue
         source,mouth = context['source_node_id'],context['mouth_node_id']

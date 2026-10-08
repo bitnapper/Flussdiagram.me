@@ -48,6 +48,8 @@ def collect_osm_metadata(dataset, model, main_way_ids):
             add("way", way_id, "branch")
         add("relation", branch.relation_id, "branch")
         add("node", branch.junction_node_id, "branch_junction")
+        for event in branch.side_events:
+            add(event.object_type, event.osm_id, "side_event")
     for passage in model.passages:
         add(passage.object_type, passage.osm_id, "passage")
     for role, waterbody in (

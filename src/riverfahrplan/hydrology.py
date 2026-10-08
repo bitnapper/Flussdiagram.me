@@ -23,6 +23,7 @@ from .model import (
     RiverSource,
 )
 from .passages import (
+    WaterAreaCandidates,
     find_passages,
     project_way_events,
     snap_dams_to_passage_boundaries,
@@ -35,7 +36,7 @@ from .side_networks import (
 from .sources import (
     describe_source, find_mouth_waterbody, find_source_formation, find_source_waterbody,
 )
-from .terminal_connections import returning_canal_context
+from .terminal_connections import returning_waterway_context
 from .transfers import find_transfers
 from .water_features import (
     water_kind, waterway_relation_for_ways, waterway_relation_index,
@@ -355,7 +356,7 @@ def _project_network_node_features(dataset, result, path, distances, assigned_no
 
 
 def attach_side_features(dataset, result, branches, main_nodes, main_events,
-                         relation_index=None):
+                         relation_index=None, main_passages=()):
     """Place directly connected tributaries and mapped events on side spines.
 
     The main-stem km is only a layout coordinate here. Physical distances on
@@ -370,6 +371,8 @@ def attach_side_features(dataset, result, branches, main_nodes, main_events,
         (event.object_type, event.osm_id if event.osm_id is not None else event.node_id)
         for event in main_events
     }
+    assigned_events.update((p.object_type, p.osm_id) for p in main_passages)
+    water_candidates = None
     for parent in branches:
         if parent.kind != "side_stream" or len(parent.path_node_ids) < 3:
             continue
@@ -408,6 +411,48 @@ def attach_side_features(dataset, result, branches, main_nodes, main_events,
         def route_index(node_id):
             return next((index for index, route in enumerate(parent.side_paths)
                          if node_id in route["node_ids"][1:-1]), None)
+
+        # Water surfaces on a proven side route stay on that route. Reuse
+        # the exact polygon/inner-ring checks; never divert the main path.
+        if water_candidates is None:
+            water_candidates = WaterAreaCandidates(dataset)
+        for index, route_nodes in enumerate([path, *(r["node_ids"] for r in parent.side_paths)]):
+            route_distances = {route_nodes[0]: 0.0}
+            for a, b in zip(route_nodes, route_nodes[1:]):
+                route_distances[b] = route_distances[a] + result.graph[a][b]["length_m"]
+            route_total = route_distances[route_nodes[-1]]
+            from_mouth = {n: route_total - d for n, d in route_distances.items()}
+            for passage in find_passages(
+                dataset, list(reversed(route_nodes)), from_mouth, None,
+                candidates=water_candidates.for_path(route_nodes),
+            ):
+                identity = (passage.object_type, passage.osm_id)
+                if (identity in assigned_events or passage.kind not in {"lake", "pond", "reservoir", "basin", "water"}
+                        or passage.upstream_km <= passage.downstream_km):
+                    continue
+                # Convert true route distances into the existing side-spine
+                # coordinate; keep physical distance separate from main km.
+                low = route_total / 1000 - passage.upstream_km
+                high = route_total / 1000 - passage.downstream_km
+                middle = (low + high) / 2
+                if index:
+                    route = parent.side_paths[index - 1]
+                    start = route["start_distance_km"]
+                    span = route["end_distance_km"] - start
+                    side_km = start + middle * 1000 / route_total * span
+                else:
+                    side_km = middle
+                parent.side_events.append(RiverEvent(
+                    node_id=None, km=project(side_km), kind="waterbody",
+                    label=passage.label or passage.kind,
+                    object_type=passage.object_type, osm_id=passage.osm_id,
+                    match_method=passage.match_method,
+                    matched_node_ids=passage.matched_node_ids,
+                    matched_km_range=[low, high],
+                    side_distance_km=side_km,
+                    side_route_index=index - 1 if index else None,
+                ))
+                assigned_events.add(identity)
 
         node_events = {}
         for node_id in side_nodes:
@@ -653,10 +698,10 @@ def build_river_model(dataset, result, wikidata_id, stage_timings=None,
     main = main_component(result)
     mouth = choose_mouth(main, result.directed_votes)
     path = main_path(main, mouth)
-    terminal_context, terminal_diagnostics = returning_canal_context(
+    terminal_context, terminal_diagnostics = returning_waterway_context(
         dataset, result, main, path, relation_index
     )
-    parent_way_ids = terminal_context["way_ids"] if terminal_context else set()
+    parent_way_ids = terminal_context.get("all_parent_way_ids", terminal_context["way_ids"]) if terminal_context else set()
     if terminal_context and path[0] != terminal_context["mouth_node_id"]:
         path.reverse()
         mouth = path[0]
@@ -867,7 +912,7 @@ def build_river_model(dataset, result, wikidata_id, stage_timings=None,
     mark("branch_classification_seconds")
     attach_side_features(
         dataset, result, branches, main_nodes, [*events.values(), *projected_events],
-        relation_index=relation_index,
+        relation_index=relation_index, main_passages=passages,
     )
     mark("side_features_seconds")
 
@@ -970,7 +1015,7 @@ def build_river_model(dataset, result, wikidata_id, stage_timings=None,
         source=source,
         metadata={
             "main_way_count": len(result.main_way_ids),
-            "terminal_parent_connection": ({k:v for k,v in terminal_context.items() if k not in {"way_ids", "route"}}
+            "terminal_parent_connection": ({k:v for k,v in terminal_context.items() if k not in {"way_ids", "all_parent_way_ids", "route"}}
                                            if terminal_context else None),
             "terminal_connection_diagnostics": terminal_diagnostics,
             "underground_main_sections": _main_underground_sections(dataset, result, path, distances),
