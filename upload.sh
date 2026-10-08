@@ -1,15 +1,17 @@
 #!/bin/sh
 set -eu
+set -f
 
 repo_root=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
 cd "$repo_root"
+. "$repo_root/scripts/project-config.sh"
 if [ "${1-}" != "--transfer" ]; then
     exec bash scripts/notify-job.sh --label Upload -- sh "$0" --transfer "$@"
 fi
 shift
 
-# Keep the previously configured Germany build and the existing server path.
-source_dir=dist-germany
+# Local configuration selects the build; preserve the existing server path.
+source_dir=$BUILD_OUTPUT
 dry_run=false
 while [ "$#" -gt 0 ]; do
     case "$1" in

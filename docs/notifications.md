@@ -30,9 +30,9 @@ Für einen einzelnen Transferbefehl gilt das gleiche Muster:
 bash scripts/notify-job.sh --label Upload -- rsync [bisherige Optionen und Ziele]
 ```
 
-Das eingecheckte `upload.sh` verwendet den Wrapper, prüft vor dem Transfer Web-Index und Gewässerordner und behält das bestehende Ziel `/jails/flussdiagramme/usr/local/www/` auf `burnus.net`. Standardquelle ist der zuvor konfigurierte Deutschland-Build `dist-germany`. Fehlgeschlagene Transfers werden als Fehler gemeldet.
+Das eingecheckte `upload.sh` verwendet den Wrapper, prüft vor dem Transfer Web-Index und Gewässerordner und behält das bestehende Ziel `/jails/flussdiagramme/usr/local/www/` auf `burnus.net`. Standardquelle ist `BUILD_OUTPUT` aus `build.local.conf`, ohne Konfiguration weiterhin `dist-germany`. Fehlgeschlagene Transfers werden als Fehler gemeldet.
 
-`update-pbf.sh` verwendet ebenfalls den Wrapper. Jeder Download erfolgt mit HTTP-Fehlerprüfung in eine temporäre Datei; nur ein erfolgreicher, nicht leerer Download ersetzt die vorherige PBF. Bei Abbruch oder Fehler wird die temporäre Datei entfernt und der Fehlerstatus beibehalten. Bereits erfolgreich aktualisierte PBFs bleiben erhalten; die fünf Downloads bilden keine gemeinsame Transaktion.
+`update-pbf.sh` verwendet ebenfalls den Wrapper und lädt nur die in `PBF_REGIONS` ausgewählten Geofabrik-Extrakte (oder ausdrücklich als Argumente übergebenen Regionen). Die gemeinsame Einrichtung für Makefile, Download, Build und Upload ist in [REGIONAL.md](../REGIONAL.md#download-build-and-publication-entry-points) beschrieben. Jeder Download erfolgt mit HTTP-Fehlerprüfung in eine temporäre Datei; nur ein erfolgreicher, nicht leerer Download ersetzt die vorherige PBF. Bei Abbruch oder Fehler wird die temporäre Datei entfernt und der Fehlerstatus beibehalten. Bereits erfolgreich aktualisierte PBFs bleiben erhalten; die ausdrücklich ausgewählten Downloads bilden keine gemeinsame Transaktion.
 
 ## Einfacher inkrementeller Upload
 
