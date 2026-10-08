@@ -47,6 +47,9 @@ new = summary.get("newly_rendered_rivers", summary["rendered_rivers"] - reused)
 print(f"{new} neu gebaut, {reused} wiederverwendet, "
       f"{summary['failed_rivers']} Fehler, "
       f"{summary['requested_rivers']} verarbeitet")
+if summary.get("deferred_rivers") or summary.get("review_required_rivers"):
+    print(f"{summary.get('deferred_rivers', 0)} zurückgestellt, "
+          f"{summary.get('review_required_rivers', 0)} erneut prüfen")
 phase = report.get("slowest_phase")
 if phase:
     print(f"Langsamste Phase: {phase['name']} ({phase['seconds']:.1f} s)")
