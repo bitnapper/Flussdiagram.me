@@ -23,6 +23,7 @@ EVENT_TITLES = {
     "formation": "Entstehung",
     "mouth": "Mündung",
     "named_point": "Benannter Punkt",
+    "waterbody": "Durchflossenes Gewässer",
     "bridge": "Brücke",
     "aqueduct": "Aquädukt",
     "air_shaft": "Luftschacht",
@@ -428,6 +429,10 @@ def _event_symbol(event, x, yy, css_prefix="event"):
     if event.kind == "fish_pass":
         return _fish_pass_symbol(symbol_id, x, yy, "right", css)
     pictograms = {
+        "waterbody": (
+            '<path class="symbol-water" d="M -9 -5 Q -6 -8 -3 -5 T 3 -5 T 9 -5 '
+            'M -9 1 Q -6 -2 -3 1 T 3 1 T 9 1 M -9 7 Q -6 4 -3 7 T 3 7 T 9 7"/>'
+        ),
         "waterfall": (
             '<path class="symbol-line" d="M -9 -6 H 9 M -6 -3 V 4 M 0 -3 V 7 M 6 -3 V 4"/>'
             '<path class="symbol-water" d="M -9 8 H 9"/>'
@@ -910,7 +915,7 @@ def _render_side_details(branch, branch_x, sign, y, width, debug, link_mode,
             f'data-osm-{object_type}-id="{osm_id}">'
         )
         output.append(_event_symbol(event, attachment_x, yy))
-        label = (event.label or "").strip() if event.kind in {"ford", "weir", "bridge", "named_point"} else (
+        label = (event.label or "").strip() if event.kind in {"ford", "weir", "bridge", "named_point", "waterbody"} else (
             EVENT_TITLES.get(event.kind, event.kind)
             + (f": {event.label}" if event.label else "")
         )
