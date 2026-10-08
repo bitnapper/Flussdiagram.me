@@ -243,3 +243,7 @@ Nur mit dem Manifest der gewünschten vollständigen Veröffentlichung aufräume
 `river_time_totals` contains summed preparation/render times and nested preparation/model phase times across **all** rivers, including those omitted from the summary. These sums include concurrent worker durations; they are not elapsed wall time. Nested enclosing and contained phase times overlap and must not be added together.
 
 `build-metrics-details.json.gz` preserves every river record and the previous full schema version 1 structure. For routine comparisons upload only the summary; for analysis of a river outside the slowest 100, include the gzip file. Read it with Python's `gzip.open(path, 'rt', encoding='utf-8')` and `json.load`, or `gzip -dc dist-germany/build-metrics-details.json.gz`. No additional build step or option is required. Both files are written through temporary files. Existing status notifications continue to read the small summary. Optional catchment batch timing is appended to the summary after river metrics are written.
+
+## Bewusst zurückgestellte Gewässer
+
+Baggerelbe Derben (`Q91891598`) und Kleine Schweimke (`Q258109`) werden mit Begründung zurückgestellt und getrennt von Renderfehlern gezählt. Änderungen am Inhaltsfingerprint verlangen eine erneute Prüfung. Der lokale Prüfstand liegt neben dem Ausgabeverzeichnis und überlebt dessen Cleanup. Details und Bestätigung eines neuen Prüfstands: [Zurückstellungen](docs/build-deferrals.md).

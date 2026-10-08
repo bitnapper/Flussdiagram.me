@@ -14,3 +14,4 @@ missing-members-audit.json
 private/
 test-output/
 var/
+*-review-state.json

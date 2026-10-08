@@ -20,6 +20,7 @@ except ImportError:  # Windows has no resource module.
 
 from . import __version__
 from .build_metrics import write_build_metrics
+from .build_deferrals import BuildDeferrals, DEFERRALS
 from .build_cache import DatasetFingerprints, generator_digest, reusable, save_state, STATE_FILE
 from .areas import AreaIndex
 from .catalogue import (
@@ -875,13 +876,18 @@ def build_regional_site(
     reused_count = 0
     signatures = {}
     preparation_stages = {}
-    requested_id_set = set(requested_ids)
+    requested_id_set = set(requested_ids) - DEFERRALS.keys()
     fingerprints = DatasetFingerprints()
+    deferrals = BuildDeferrals(output_dir)
+    deferred_results = {}
     render_options = {"generator": generator_digest(stylesheet_path), "layout": layout_preset,
                       "vertical_scale": vertical_scale, "standalone_svg": standalone_svg,
                       "boundary_metadata": boundary_dataset is not None}
 
     def cached(wikidata_id):
+        if wikidata_id in deferred_results:
+            result = deferred_results[wikidata_id]
+            return result, [result["message"]], 0.0, None, {}
         if not (resume or incremental):
             return None
         case_dir = output_dir / "rivers" / wikidata_id
@@ -934,6 +940,11 @@ def build_regional_site(
         started = time.perf_counter()
         signatures[wikidata_id] = fingerprints.signature(river_dataset, way_river_ids, render_options)
         stages["fingerprint_seconds"] = round(time.perf_counter() - started, 6)
+        if wikidata_id in DEFERRALS:
+            data_fingerprint = fingerprints.signature(river_dataset, {}, {"review_schema": 1})
+            deferred_results[wikidata_id] = deferrals.result(
+                wikidata_id, names.get(wikidata_id) or wikidata_id, data_fingerprint,
+            )
         return river_dataset, way_river_ids
 
     def failed(wikidata_id, exc):
@@ -976,7 +987,8 @@ def build_regional_site(
 
     def report_completion(wikidata_id, payload, preparation_seconds):
         result, _messages, render_seconds, _worker_peak, _phase_seconds = payload
-        state = "Fertig" if result["status"] == "ok" else "Fehlgeschlagen"
+        state = {"ok": "Fertig", "deferred": "Zurückgestellt",
+                 "review_required": "Erneut prüfen"}.get(result["status"], "Fehlgeschlagen")
         name = (result.get("name") if result["status"] == "ok"
                 else names.get(wikidata_id)) or wikidata_id
         elapsed = round(preparation_seconds + render_seconds, 3)
@@ -1115,6 +1127,7 @@ def build_regional_site(
     _versions, seo_river_count = prepare_web_site(web_dir, output_dir, site_url)
     progress(f"SEO-Seiten: {seo_river_count} Gewässer")
 
+    deferrals.save()
     failures = [result for result in results if result["status"] == "error"]
     report = {
         "schema_version": REGIONAL_REPORT_SCHEMA_VERSION,
@@ -1146,6 +1159,10 @@ def build_regional_site(
         },
         "rivers": results,
     }
+    if deferred_results:
+        report["summary"]["deferred_rivers"] = sum(r["status"] == "deferred" for r in results)
+        report["summary"]["review_required_rivers"] = sum(r["status"] == "review_required" for r in results)
+        report["review_state_path"] = str(deferrals.path)
     if resume or incremental:
         report["summary"]["reused_rivers"] = reused_count
     if catchments:
@@ -1373,6 +1390,12 @@ def main():
             f"{summary['catalogue_rivers']} Gewässer im Katalog",
             flush=True,
         )
+        if summary.get("deferred_rivers") or summary.get("review_required_rivers"):
+            print(f"Zurückgestellt: {summary.get('deferred_rivers', 0)}; "
+                  f"erneut prüfen: {summary.get('review_required_rivers', 0)}", flush=True)
+            for river in report["rivers"]:
+                if river["status"] in {"deferred", "review_required"}:
+                    print(f"  {river['name']} ({river['wikidata_id']}): {river['message']}", flush=True)
         if quiet_status is not None:
             metrics = json.loads(
                 (args.output / "build-metrics.json").read_text(encoding="utf-8")
