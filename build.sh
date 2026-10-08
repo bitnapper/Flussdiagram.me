@@ -56,6 +56,9 @@ fi
 exec bash scripts/notify-job.sh --label Build --report "$build_output/build-report.json" -- \
     riverfahrplan-regional-build \
     --jobs 14 \
+    --catchments nlwkn \
+    --catchment-jobs 4 \
+    --catchment-cache var/catchments/nlwkn-all.geojson \
     --layout-preset metro \
     --pbf-input var/pbf/germany-latest.osm.pbf \
     --output dist-germany \
