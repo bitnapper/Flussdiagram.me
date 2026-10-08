@@ -77,6 +77,7 @@ class _QuietStatus:
         self.done = threading.Event()
         self.worker = None
         self.started = None
+        self.phase = None
 
     def start(self):
         self.started = time.monotonic()
@@ -84,12 +85,16 @@ class _QuietStatus:
             self.worker = threading.Thread(target=self._animate, daemon=True)
             self.worker.start()
 
+    def set_phase(self, message):
+        self.phase = message
+
     def _animate(self):
         frames = "|/-\\"
         index = 0
         while not self.done.is_set():
             elapsed = _format_duration(time.monotonic() - self.started)
-            self.stream.write(f"\rBuild läuft {frames[index % len(frames)]} {elapsed}")
+            phase = f" · {self.phase}" if self.phase else ""
+            self.stream.write(f"\rBuild läuft {frames[index % len(frames)]} {elapsed}{phase}\033[K")
             self.stream.flush()
             index += 1
             self.done.wait(0.2)
@@ -1059,9 +1064,11 @@ def build_regional_site(
     stage_times["rivers_seconds"] = round(time.perf_counter() - stage_started, 3)
     stage_started = time.perf_counter()
 
+    progress("Abschluss: Gewässerverarbeitung beendet; Nachbereitung beginnt …")
     if boundary_dataset is not None:
+        progress("Abschluss: Bereichsmetadaten zuordnen …")
         area_index = AreaIndex(boundary_dataset)
-        for case_dir in successful_dirs:
+        for position, case_dir in enumerate(successful_dirs, start=1):
             river_path = case_dir / "river.json"
             river = json.loads(river_path.read_text(encoding="utf-8"))
             areas = area_index.intersect(river["main_path"], dataset.nodes)
@@ -1073,30 +1080,38 @@ def build_regional_site(
                 )
             river_path.write_text(json.dumps(river, ensure_ascii=False, separators=(",", ":")),
                                   encoding="utf-8")
+            if position % 5000 == 0 or position == len(successful_dirs):
+                progress(f"Abschluss: Bereichsmetadaten {position}/{len(successful_dirs)} Gewässer")
         stage_times["areas_seconds"] = round(time.perf_counter() - stage_started, 3)
         stage_started = time.perf_counter()
 
     if not resume:
+        progress("Abschluss: Cache-Status und Datei-Prüfsummen schreiben …")
         reused_ids = {result["wikidata_id"] for result in results if result.get("reused")}
-        for case_dir in successful_dirs:
-            if case_dir.name in reused_ids and boundary_dataset is None:
-                continue
-            save_state(case_dir, signatures[case_dir.name], case_dir.name, standalone_svg)
+        for position, case_dir in enumerate(successful_dirs, start=1):
+            if case_dir.name not in reused_ids or boundary_dataset is not None:
+                save_state(case_dir, signatures[case_dir.name], case_dir.name, standalone_svg)
+            if position % 5000 == 0 or position == len(successful_dirs):
+                progress(f"Abschluss: Cache-Status {position}/{len(successful_dirs)} Gewässer")
 
+    progress("Abschluss: Manifest erstellen …")
     manifest_path, manifest = write_manifest(
         successful_dirs, output_dir / "manifest.json"
     )
     successful_ids = {
         result["wikidata_id"] for result in results if result["status"] == "ok"
     }
+    progress("Abschluss: Gewässerkatalog und Geometrien erstellen …")
     catalogue_path, catalogue = write_catalogue(
         dataset,
         output_dir / "catalogue.geojson",
         successful_ids,
         region_bbox,
     )
+    progress("Abschluss: Web-Index und Katalogkacheln erstellen …")
     web_index_path, tile_count = write_web_catalogue(catalogue, manifest, output_dir)
     progress(f"Web-Index: {web_index_path}; {tile_count} Katalogkacheln")
+    progress("Abschluss: Website und SEO-Seiten erstellen …")
     _versions, seo_river_count = prepare_web_site(web_dir, output_dir, site_url)
     progress(f"SEO-Seiten: {seo_river_count} Gewässer")
 
@@ -1134,6 +1149,7 @@ def build_regional_site(
     if resume or incremental:
         report["summary"]["reused_rivers"] = reused_count
     if catchments:
+        progress("Abschluss: Einzugsgebiete aufbereiten …")
         catchment_started = time.perf_counter()
         try:
             if catchments != "nlwkn":
@@ -1157,6 +1173,7 @@ def build_regional_site(
             }, ensure_ascii=False) + "\n", encoding="utf-8")
             progress(f"Einzugsgebiete: Fehler im optionalen Zusatzschritt: {error}")
         stage_times["catchments_seconds"] = round(time.perf_counter() - catchment_started, 3)
+    progress("Abschluss: Build-Report schreiben …")
     report_path = output_dir / "build-report.json"
     stage_times["finalization_seconds"] = round(time.perf_counter() - stage_started - stage_times.get("catchments_seconds", 0), 3)
     site_build_seconds = round(time.perf_counter() - build_started, 3)
@@ -1187,6 +1204,7 @@ def build_regional_site(
         "newly_rendered_rivers": len(successful_ids) - reused_count,
     }
     metrics["reused_rivers"] = reused_count
+    progress("Abschluss: Laufzeitdaten und komprimierte Details schreiben …")
     metrics_path = write_build_metrics(output_dir, metrics)
     progress(f"Manifest: {manifest_path}")
     progress(f"Catalogue: {catalogue_path}")
@@ -1279,6 +1297,8 @@ def main():
     started = time.perf_counter()
 
     def progress(message):
+        if quiet_status is not None and message.startswith("Abschluss:"):
+            quiet_status.set_phase(message)
         if not args.quiet:
             print(message, flush=True)
 
