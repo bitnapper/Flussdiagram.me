@@ -27,3 +27,22 @@ Vorhandene eindeutige passende Aussagen werden um fehlende Qualifikatoren und Qu
 Eine fehlende Gegenrichtung wird unabhängig ergänzt. Abweichende Qualifikatoren oder Mündungsgewässer, verworfene/mehrfache Aussagen, fehlende/umgeleitete Items, unklare Identitäten und mehrere Anschlüsse benötigen manuelle Prüfung. Die Prüfliste nennt Sollwerte, Quellen und bei widersprüchlichen Qualifikatoren die Statement-ID. Es werden keine Aussagen oder Qualifikatoren gelöscht oder ersetzt. Seitenarme, Transfers und Kreuzungen bleiben ausgeschlossen.
 
 Der Export verwendet die [dokumentierte QuickStatements-V1-Befehlssyntax für QuickStatements V2](https://www.wikidata.org/wiki/Help:QuickStatements). QuickStatements ergänzt bei passendem Hauptwert Qualifikatoren und Quellen an der vorhandenen Aussage. Nach einem Import den Export erneut ausführen: Der Abgleich erfolgt gegen den aktuellen Wikidata-Stand. Eine alte QuickStatements-Datei nicht wiederholt importieren.
+
+## Rekursiver Export eines Flusssystems
+
+```sh
+riverfahrplan-wikidata-tributaries-export \
+  --river-json dist-germany/rivers/Q701512/river.json \
+  --dist dist-germany \
+  --recursive \
+  --quickstatements oker-system.qs \
+  --review oker-system-review.md
+```
+
+`--recursive` und `--dist` gehören zusammen. Der Export lädt für jedes direkte Nebengewässer dessen eigenes lokales River-JSON und folgt anschließend dessen direkten Nebenflüssen. Die Angaben kommen immer aus dem Modell des unmittelbar aufnehmenden Gewässers: Die Entfernung eines Zuflusses zur Ecker wird beispielsweise entlang der Ecker bis zu deren Mündung gemessen, nicht entlang der Oker. Alle gewählten Modelle benötigen keinen erneuten Build; der Export verwendet die vorhandenen Dateien.
+
+Der Katalog in `manifest.json` liefert die Artefaktpfade. Fehlt ein Manifest oder ein Eintrag, wird der normale Pfad `rivers/<Kennung>/river.json` versucht. Nicht vorhandene, nicht lesbare oder widersprüchlich zugeordnete Modelle erscheinen in der gemeinsamen Prüfliste; die übrigen vorhandenen Modelle werden weiter geprüft. Aufnehmende Gewässer ohne Wikidata-ID erzeugen keine Aussagen, ihre lokal verfügbaren Nebenflussmodelle werden dennoch weiter untersucht. Wie bisher benötigt der Startfluss eine gültige Wikidata-ID. Stehende Wasserflächen, Seitenarme, Transfers und Kreuzungen werden nicht rekursiv als Nebenflüsse verfolgt.
+
+Besuchte Kennungen begrenzen die Traversierung auch bei Zyklen und Mehrfachverweisen. Identische QuickStatements-Zeilen werden nur einmal ausgegeben. Zeigen die geladenen Modelle denselben Nebenfluss an mehreren unterschiedlichen aufnehmenden Flüssen, werden seine Anschlussaussagen in beiden Richtungen zur Prüfung zurückgestellt. Der Export erstellt keine neuen Wikidata-Items und schreibt nichts nach Wikidata.
+
+Die Wikidata-IDs der geladenen Modelle und ihrer direkten Nebenflüsse werden gesammelt über den vorhandenen, gebündelten API-Abruf geprüft. Ein API-Fehler ersetzt die bisherigen Ausgaben nicht. Die Ausgabe enthält eine gemeinsame QuickStatements-Datei und eine Prüfliste mit dem jeweils aufnehmenden Fluss im Gewässernamen; die Konsole nennt die Anzahl geprüfter Modelle. Ohne die neuen Optionen bleibt der Einzelgewässer-Export erhalten.
