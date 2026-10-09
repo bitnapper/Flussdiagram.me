@@ -1,6 +1,8 @@
 # Copy to build.local.conf. This is trusted POSIX shell configuration.
 # Select only the extracts you need; no implicit country/continent expansion.
-PBF_REGIONS='europe/germany'
+PBF_REGIONS='europe/dach'
+# DACH covers Germany, Austria and Switzerland in one extract.
+# Germany only: PBF_REGIONS='europe/germany'
 # Later, for example: PBF_REGIONS='europe/germany europe/france europe/denmark'
 # State extracts: europe/germany/hamburg, europe/germany/niedersachsen, ...
 BUILD_OUTPUT='dist-germany'

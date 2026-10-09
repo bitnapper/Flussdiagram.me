@@ -26,7 +26,7 @@ The Makefile delegates to the existing scripts. Create the local configuration o
 cp config/build.conf.example build.local.conf
 ```
 
-The example selects **only** `europe/germany`, retains `var/pbf/germany-latest.osm.pbf`, uses 14 render jobs and writes `dist-germany`. `build.local.conf` is ignored by Git and is trusted POSIX shell configuration. No configuration is generated or overwritten automatically. With no PBF selection, update and build stop instead of downloading a default set.
+The example selects **only** `europe/dach` (Germany, Austria and Switzerland), retains `var/pbf/dach-latest.osm.pbf`, uses 14 render jobs and writes `dist-germany`. `build.local.conf` is ignored by Git and is trusted POSIX shell configuration. No configuration is generated or overwritten automatically. When no PBF selection is configured, `update-pbf.sh` defaults to the single DACH extract. An explicitly configured selection or command-line selection overrides this default; an explicitly empty selection remains an error. Build still requires a configured selection. Existing local configuration is not changed.
 
 ```sh
 make update-pbf

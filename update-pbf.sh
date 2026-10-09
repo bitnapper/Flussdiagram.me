@@ -12,6 +12,8 @@ fi
 shift
 if [ "$#" -gt 0 ]; then
     PBF_REGIONS="$*"
+else
+    : "${PBF_REGIONS=europe/dach}"
 fi
 validate_pbf_regions
 
