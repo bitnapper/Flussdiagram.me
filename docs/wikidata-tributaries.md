@@ -17,8 +17,8 @@ Vor einem Import die Prüfliste und QuickStatements ansehen. Bei API-Fehlern wer
 
 - Hauptfluss: `P974` → Nebenfluss.
 - Nebenfluss: `P403` → Hauptfluss.
-- Beide Richtungen erhalten dieselben Anschlussqualifikatoren: `P625` (Koordinate des Zusammenflusses), `P2148` (Entfernung des Anschlusses von der Mündung des **aufnehmenden Hauptflusses**) und `P3871` (linkes/rechtes Ufer des Hauptflusses, stromabwärts gesehen). Es wird keine allgemeine Koordinate am Gewässeritem hinzugefügt.
-- Beide Richtungen erhalten zwei getrennte Quellengruppen: Hauptflussdiagramm mit `#wikidata=Q…` und `P813`; sowie OpenStreetMap (`P248=Q936`), URL und Kennung des verbindenden Nodes (`P11693`) und `P813`. Die QuickStatements-Ausgabe trennt die Gruppen mit `!S…`.
+- Nur die Mündungsaussage (`P403`) erhält `P625` als Koordinate des Zusammenflusses. Die Nebenflussaussage (`P974`) erhält keine Koordinaten. Beide Richtungen erhalten `P2148` (Entfernung des Anschlusses von der Mündung des **aufnehmenden Hauptflusses**) und `P3871` (linkes/rechtes Ufer des Hauptflusses, stromabwärts gesehen). Es wird keine allgemeine Koordinate am Gewässeritem hinzugefügt.
+- Beide Richtungen erhalten zwei getrennte Quellengruppen: Hauptflussdiagramm mit `#wikidata=Q…` und `P813`; sowie OpenStreetMap (`P248=Q936`), Kennung des verbindenden Nodes (`P11693`), ohne zusätzliche Node-URL und `P813`. Die QuickStatements-Ausgabe trennt die Gruppen mit `!S…`.
 
 Die Entfernung übernimmt ausschließlich `junction_km` aus der Hauptlaufberechnung und wird auf 0,001 km gerundet. Dies ist eine aus OSM abgeleitete Entfernung, keine amtliche Stationierung. Die QuickStatements-Einheit lautet beispielsweise `+6.634U828224`, **ohne Q hinter U**. Der Abgleich akzeptiert Kilometer sowie Meter mit maximal 0,0005 km Abweichung; Koordinaten werden auf der Erde mit 0,0000001 Grad Toleranz verglichen. Bei Hauptlauf-/Richtungsfehlern oder Anschluss-QA werden Kilometer und Seite zur Prüfung zurückgestellt. Eine eindeutige Rückverknüpfung mit gültigem Anschlussnode und gültigen Koordinaten kann weiterhin ohne diese unsicheren Qualifikatoren exportiert werden; die Prüfliste nennt die ausgelassenen Angaben.
 

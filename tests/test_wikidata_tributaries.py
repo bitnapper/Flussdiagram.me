@@ -50,7 +50,10 @@ def complete(entities):
         'P625': [snak({'latitude': 51.5, 'longitude': 10.25,
                        'globe': 'http://www.wikidata.org/entity/Q2'})]}
     for subject, prop, target in [('Q100', 'P974', 'Q300'), ('Q300', 'P403', 'Q100')]:
-        statement = claim(target, deepcopy(qualifiers))
+        applicable = deepcopy(qualifiers)
+        if prop == 'P974':
+            applicable.pop('P625')
+        statement = claim(target, applicable)
         statement['references'] = reference_snaks()
         entities[subject]['claims'][prop] = [statement]
 
@@ -60,13 +63,14 @@ def test_both_links_with_separate_sources_and_qualifiers():
     before = deepcopy((model, entities))
     lines, rows = export(model, entities)
     assert len(lines) == 2
-    assert lines[0].startswith('Q100|P974|Q300|P625|@51.5/10.25|P2148|+3.457U828224|P3871|Q25303601|')
+    assert lines[0].startswith('Q100|P974|Q300|P2148|+3.457U828224|P3871|Q25303601|')
     assert '#wikidata=Q100' in lines[0] and 'S813|+2026-09-29' in lines[0]
     assert lines[1].startswith('Q300|P403|Q100|P625|@51.5/10.25|P2148|+3.457U828224|P3871|Q25303601|')
     for line in lines:
         assert '|!S248|Q936|S11693|"5"|' in line
         assert 'UQ' not in line
-    assert '/node/5' in lines[1] and 'S813|+2026-09-28' in lines[1]
+    assert 'S813|+2026-09-28' in lines[1]
+    assert all('openstreetmap.org/node/' not in line for line in lines)
     assert all('CREATE' not in line for line in lines)
     assert (model, entities) == before
     assert 'keine amtliche Stationierung' in review_markdown(rows)
@@ -86,7 +90,8 @@ def test_existing_statement_missing_qualifiers_is_enriched():
     entities['Q100']['claims']['P974'] = [claim('Q300')]
     lines, rows = export(model, entities)
     assert len(lines) == 2
-    assert lines[0].startswith('Q100|P974|Q300|P625|')
+    assert lines[0].startswith('Q100|P974|Q300|P2148|')
+    assert '|P625|' not in lines[0]
     assert rows[0]['status'] == 'ready' and 'P2148' in rows[0]['reason']
 
 
@@ -210,6 +215,9 @@ def test_enriches_only_missing_parts_of_existing_statements(subject, prop, missi
     model, entities = fixture()
     complete(entities)
     statement = entities[subject]['claims'][prop][0]
+    if missing == 'P625' and prop == 'P974':
+        assert not export(model, entities)[0]
+        return
     if missing == 'sources':
         statement['references'] = []
     else:
@@ -272,3 +280,29 @@ def test_cli_uses_export_date_when_no_dates_given(tmp_path, monkeypatch):
     assert len(qs.read_text().splitlines()) == 2
     assert qs.read_text().count('S813|+' + date.today().isoformat()) == 4
     assert 'P248=Q936' in review.read_text() and 'P11693=5' in review.read_text()
+
+
+def test_existing_tributary_coordinate_is_neither_required_nor_changed():
+    model, entities = fixture()
+    complete(entities)
+    assert not export(model, entities)[0]
+    statement = entities['Q100']['claims']['P974'][0]
+    statement['qualifiers']['P625'] = [snak({'latitude': 40, 'longitude': 20,
+                                           'globe': 'http://www.wikidata.org/entity/Q2'})]
+    before = deepcopy(entities)
+    assert not export(model, entities)[0]
+    assert entities == before
+
+
+def test_osm_node_reference_needs_no_duplicate_url():
+    model, entities = fixture()
+    complete(entities)
+    for subject, prop in [('Q100', 'P974'), ('Q300', 'P403')]:
+        del entities[subject]['claims'][prop][0]['references'][1]['snaks']['P854']
+    assert not export(model, entities)[0]
+    entities['Q300']['claims'].clear()
+    lines, _ = export(model, entities)
+    assert len(lines) == 1
+    assert '|!S248|Q936|S11693|"5"|S813|' in lines[0]
+    assert 'openstreetmap.org' not in lines[0]
+    assert 'flussdiagram.me' in lines[0]
