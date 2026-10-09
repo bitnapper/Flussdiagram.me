@@ -1079,3 +1079,31 @@ console.log(JSON.stringify({{
     assert result == {'lake': 'Q200', 'osmLake': 'R44', 'river': None,
                       'missing': None, 'ambiguous': None, 'hash': 'R44'}
     assert 'riverIds.waterbodyForObject(state.manifest.rivers, objectElement.dataset)' in APP_JS.read_text()
+
+
+@pytest.mark.skipif(NODE is None, reason="Node required")
+def test_catalogue_viewport_selects_polygon_surfaces_and_respects_holes():
+    source = APP_JS.read_text()
+    geometry_functions = source[source.index('  function pointInBounds('):
+                                source.index('  function visibleFeatures(')]
+    result = _run_node(geometry_functions + '''
+const bounds = (w,s,e,n) => ({getWest:()=>w,getSouth:()=>s,getEast:()=>e,getNorth:()=>n});
+const outer = [[0,0],[10,0],[10,10],[0,10],[0,0]];
+const hole = [[4,4],[6,4],[6,6],[4,6],[4,4]];
+const lake = {geometry:{type:'Polygon',coordinates:[outer,hole]}};
+const intersects = box => featureIntersectsBounds(lake, bounds(...box));
+console.log(JSON.stringify({
+  containsLake:intersects([-1,-1,11,11]),
+  insideWater:intersects([1,1,2,2]),
+  crossesEdge:intersects([-1,2,1,3]),
+  insideIsland:intersects([4.5,4.5,5.5,5.5]),
+  crossesIsland:intersects([3.5,4.5,4.5,5.5]),
+  outside:intersects([11,11,12,12]),
+  multi:featureIntersectsBounds({geometry:{type:'MultiPolygon',coordinates:[[outer,hole]]}},bounds(1,1,2,2)),
+  line:featureIntersectsBounds({geometry:{type:'LineString',coordinates:[[-1,1],[3,1]]}},bounds(0,0,2,2)),
+  distantLine:featureIntersectsBounds({geometry:{type:'MultiLineString',coordinates:[[[20,20],[21,21]]]}},bounds(0,0,2,2))
+}));
+''')
+    assert result == {'containsLake': True, 'insideWater': True, 'crossesEdge': True,
+                      'insideIsland': False, 'crossesIsland': True, 'outside': False,
+                      'multi': True, 'line': True, 'distantLine': False}

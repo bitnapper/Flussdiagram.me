@@ -19,3 +19,5 @@ Die Webseite verknüpft dargestellte Wasserflächen beim Laden des SVG anhand ih
 ## Geometriediagnosen
 
 Warnungen bei der Polygonbildung werden mit OSM-Objekttyp, ID, Name und Meldung unter `connected_waterbodies.geometry_findings` im Build-Report gesammelt. Der Abschluss nennt die Anzahl veröffentlichter Wasserflächen und Geometriehinweise. Eine Warnung allein verwirft keine gültige Geometrie; die bestehende Gültigkeitsprüfung bleibt maßgeblich. GEOS-Fehler und nicht endliche Koordinaten führen zum Überspringen des betroffenen Objekts, ohne andere Wasserflächen abzubrechen. Der Report ermöglicht die gezielte Prüfung der Quelldaten; er beweist nicht, dass jede Polygonwarnung einen Mappingfehler bezeichnet.
+
+Die Kartenübersicht prüft sowohl Linien als auch Polygon-/MultiPolygon-Wasserflächen auf Überschneidung mit dem sichtbaren Ausschnitt. Eine vollständig hineingezoomte Wasserfläche bleibt sichtbar und auswählbar; ein Ausschnitt vollständig innerhalb eines Innenrings (Insel) zählt nicht als Wasserfläche. Die Suche verwendet weiterhin den vollständigen Web-Index unabhängig vom Kartenzoom.
