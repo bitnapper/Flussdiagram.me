@@ -2042,6 +2042,18 @@
         }
       }
     });
+    // Resolve against the live catalogue, including cached SVGs created before
+    // standing-water detail views existed. Never link an unavailable identity.
+    svg.querySelectorAll(diagramObjectSelector).forEach(objectElement => {
+      const entry = riverIds.waterbodyForObject(state.manifest.rivers, objectElement.dataset);
+      if (!entry) return;
+      const target = objectElement.closest(".waterway-link") || objectElement;
+      target.setAttribute("data-river-id", entry.river_id || entry.wikidata_id);
+      target.removeAttribute("data-wikidata-id");
+      target.setAttribute("role", "link");
+      target.setAttribute("tabindex", "0");
+      target.classList.add("waterway-link", "waterway-link-hosted");
+    });
     return document.importNode(svg, true);
   }
 

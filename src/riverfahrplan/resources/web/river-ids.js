@@ -44,6 +44,13 @@
     };
   }
 
+  function waterbodyForObject(entries, dataset) {
+    const matches = entries.filter(entry => entry.entity_kind === "waterbody" &&
+      [["osm_relation_ids", dataset.osmRelationId], ["osm_way_ids", dataset.osmWayId]]
+        .some(([key, id]) => id && (entry[key] || []).some(value => String(value) === String(id))));
+    return matches.length === 1 ? matches[0] : null;
+  }
+
   function entriesFromWebIndex(index) {
     return index.rivers.map(([qid, name, relations, ways, lawa, directory, kind, connectedRiverIds]) => ({
       wikidata_id: qid.startsWith("Q") ? qid : null,
@@ -130,7 +137,7 @@
   }
 
   const api = {
-    mapView, mapHash, objectReference, buildSearchIndex, searchIndex,
+    mapView, mapHash, objectReference, buildSearchIndex, searchIndex, waterbodyForObject,
     parseHash,
     resolveHash,
     entriesFromWebIndex,
