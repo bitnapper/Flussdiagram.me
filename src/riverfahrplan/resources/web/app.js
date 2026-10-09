@@ -1342,9 +1342,9 @@
     return `${formatNumber(entry.cubicMetres, 3)} m³`;
   }
 
-  function renderWikidataMeasurements(facts) {
+  function renderWikidataMeasurements(facts, river) {
     const areas = facts?.areas || [];
-    const volumes = facts?.volumes || [];
+    const volumes = river?.entity_kind === "waterbody" ? [] : facts?.volumes || [];
     if (!areas.length && !volumes.length) {
       return null;
     }
@@ -1710,6 +1710,18 @@
     });
     head.append(headingRow);
     const body = document.createElement("tbody");
+    if (river.entity_kind === "waterbody") {
+      const value = item => item.objectType ? externalLink(
+        `https://www.openstreetmap.org/${item.objectType}/${item.objectId}`, item.label) :
+        item.qid ? wikidataLink(item.qid, item.label) : document.createTextNode(item.label || item.value);
+      metadataApi.waterbodyFactRows(osmRiverNameObjects(river), facts || {}).forEach(row => {
+        addFactRow(body, row.label,
+          row.osm.length && row.osm[0].key ? osmComparisonCell(row.osm) : metadataValueList(row.osm, value),
+          metadataValueList(row.wikidata, value), factStatus(row.status, row.labelResult), row.explanation);
+      });
+      table.append(caption, head, body);
+      return table;
+    }
 
     const administrativeAreas = river.metadata?.traversed_areas || [];
     const administrativeEntities = facts?.administrativeEntities || [];
@@ -1996,12 +2008,12 @@
     );
     renderWikidataIdentifiers(river, data.facts);
     loadWikidataImage(river, data.facts, requestId);
-    const measurements = renderWikidataMeasurements(data.facts);
+    const measurements = renderWikidataMeasurements(data.facts, river);
     elements.wikidataMetadata.append(
       note,
       renderMetadataLinks(data),
       ...(measurements ? [measurements] : []),
-      ...(river.entity_kind === "waterbody" ? [] : [renderFactComparison(river, data.facts)])
+      renderFactComparison(river, data.facts)
     );
   }
 

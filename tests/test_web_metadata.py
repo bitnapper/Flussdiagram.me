@@ -1107,3 +1107,144 @@ console.log(JSON.stringify({
     assert result == {'containsLake': True, 'insideWater': True, 'crossesEdge': True,
                       'insideIsland': False, 'crossesIsland': True, 'outside': False,
                       'multi': True, 'line': True, 'distantLine': False}
+
+
+@pytest.mark.skipif(NODE is None, reason="Node.js is not available")
+def test_waterbody_properties_preserve_dates_units_and_relation_precedence():
+    module=json.dumps(str(METADATA_JS))
+    result=_run_node(f'''
+require({module});
+const api=globalThis.RIVERFAHRPLAN_METADATA;
+const claim=(value,rank='normal')=>({{rank,mainsnak:{{snaktype:'value',datavalue:{{value}}}}}});
+const date=(time,precision)=>claim({{time,precision,calendarmodel:'http://www.wikidata.org/entity/Q1985727'}});
+const quantity=(amount,unit)=>claim({{amount,unit:'http://www.wikidata.org/entity/'+unit}});
+const data=api.normaliseEntity({{entities:{{Q1:{{claims:{{
+ P729:[date('+1943-00-00T00:00:00Z',9)],
+ P571:[date('+1942-07-00T00:00:00Z',10)],
+ P2044:[quantity('+0.42','Q828224')],P2043:[quantity('+1500','Q11573')],
+ P2234:[quantity('+2','Q25517')],P137:[claim({{id:'Q2'}})],P1435:[claim({{id:'Q3'}})],
+ P402:[claim('10'),claim('99','deprecated')],P10689:[claim('20')]
+}}}}}}}},'Q1',['de']);
+const records=[{{object_type:'relation',osm_id:10,tags:{{start_date:'1943',ele:'420 m',length:'1.5 km',volume:'2000 l',operator:'Betrieb', 'operator:wikidata':'Q2',heritage:'2'}}}}];
+const rows=api.waterbodyFactRows(records,data.facts);
+console.log(JSON.stringify({{facts:{{service:data.facts.serviceDates,inception:data.facts.inceptionDates,elevation:data.facts.elevations}},
+ rows:rows.map(r=>({{label:r.label,status:r.status,result:r.labelResult}}))}}));
+''')
+    assert result['facts']['service'][0]['iso']=='1943'
+    assert result['facts']['inception'][0]['iso']=='1942-07'
+    assert result['facts']['elevation'][0]['metres']==420
+    rows=result['rows']
+    assert len(rows)==8
+    assert rows[0]['status']=='unverified' and 'vereinbar' in rows[0]['result']
+    assert rows[1]['status']=='different'
+    assert [r['status'] for r in rows[2:6]]==['exact']*4
+    assert rows[6]['status']=='unverified'  # heritage code is not a WD category ID
+    assert rows[7]['label']=='OSM-Relation (P402)' and rows[7]['status']=='exact'
+
+
+@pytest.mark.skipif(NODE is None, reason="Node.js is not available")
+def test_waterbody_deprecated_relation_falls_back_to_way_and_capacity_is_not_volume():
+    module=json.dumps(str(METADATA_JS))
+    result=_run_node(f'''
+require({module});const api=globalThis.RIVERFAHRPLAN_METADATA;
+const claim=(value,rank='normal')=>({{rank,mainsnak:{{snaktype:'value',datavalue:{{value}}}}}});
+const facts=api.normaliseEntity({{entities:{{Q1:{{claims:{{P402:[claim('10','deprecated')],P10689:[claim('20'),claim('invalid')],
+ P2234:[claim({{amount:'+100',unit:'http://www.wikidata.org/entity/Q25517'}})]}}}}}}}},'Q1',['de']).facts;
+const rows=api.waterbodyFactRows([{{object_type:'way',osm_id:20,tags:{{capacity:'100',ele:'~420',operator:'Foo'}}}}],facts);
+console.log(JSON.stringify({{id:rows.at(-1),volume:rows.find(r=>r.label.startsWith('Volumen')),measurements:[
+ api.parseOsmMeasurement('12 ft','length'),api.parseOsmMeasurement('3500 l','volume'),api.parseOsmMeasurement('1,000','length'),
+ api.compareMeasurements([1,2],[1]),api.compareMeasurements([1],[1,null]),api.compareMeasurements([1],[1,2])
+]}}));
+''')
+    assert result['id']['label']=='OSM-Way (P10689)' and result['id']['status']=='exact'
+    assert result['volume']['status']=='unverified' and 'Kapazität' in result['volume']['labelResult']
+    assert result['volume']['osm'][0]['key']=='capacity'
+    assert result['measurements'][:3]==[3.6576000000000004,3.5,None]
+    assert [r['status'] for r in result['measurements'][3:]]==['unverified','unsupported','partial']
+
+
+@pytest.mark.skipif(NODE is None, reason="Node.js is not available")
+def test_waterbody_related_operator_and_heritage_labels_are_resolved():
+    module=json.dumps(str(METADATA_JS))
+    result=_run_node(f'''
+require({module});const api=globalThis.RIVERFAHRPLAN_METADATA;
+const claim=(id)=>({{mainsnak:{{datavalue:{{value:{{id}}}}}}}});
+const calls=[];
+const client=api.createClient({{endpoint:'https://www.wikidata.org/w/api.php',languages:['de'],fetchImpl:async url=>{{calls.push(String(url));
+ const related=new URL(url).searchParams.get('ids')!=='Q1';
+ return {{ok:true,json:async()=>related ? {{entities:{{Q2:{{labels:{{de:{{value:'Betreiber'}}}}}},Q3:{{labels:{{de:{{value:'Baudenkmal'}}}}}}}}}} :
+ {{entities:{{Q1:{{claims:{{P137:[claim('Q2')],P1435:[claim('Q3')]}}}}}}}}}};
+}}}});
+client.load('Q1').then(d=>console.log(JSON.stringify({{calls,operators:d.facts.operators,heritage:d.facts.heritageDesignations}})));
+''')
+    assert len(result['calls'])==2
+    assert result['operators'][0]['label']=='Betreiber'
+    assert result['heritage'][0]['label']=='Baudenkmal'
+
+
+@pytest.mark.skipif(NODE is None, reason="Node.js is not available")
+def test_waterbody_comparison_table_renders_all_eight_properties_and_safe_links():
+    source=r'''
+const fs=require('node:fs');const vm=require('node:vm');
+require(__MODULE__);
+const app=fs.readFileSync(__APP__,'utf8');
+function extract(name) {
+ const start=app.indexOf('  function '+name+'(');
+ const end=app.indexOf('\n  function ',start+10);
+ return app.slice(start,end);
+}
+class Node {
+ constructor(tag,text=''){this.tag=tag;this.children=[];this.text=text;this.attributes={};}
+ append(...items){this.children.push(...items);}
+ setAttribute(key,value){this.attributes[key]=value;}
+ get textContent(){return this.text+this.children.map(n=>typeof n==='string'?n:n.textContent).join('');}
+ set textContent(value){this.text=value;this.children=[];}
+}
+const document={createElement:t=>new Node(t),createTextNode:t=>new Node('#text',t),createDocumentFragment:()=>new Node('#fragment')};
+const link=(url,label)=>{const node=new Node('a',label);node.attributes.href=url;return node;};
+const sandbox={document,metadataApi:globalThis.RIVERFAHRPLAN_METADATA,
+ osmRiverNameObjects:r=>r.metadata.osm_objects,
+ externalLink:link,wikidataLink:(id,label)=>link('https://www.wikidata.org/wiki/'+id,label),
+ osmObjectLink:r=>link('https://www.openstreetmap.org/'+r.object_type+'/'+r.osm_id,String(r.osm_id)),
+ factStatus:(status,label)=>new Node('status',label)};
+vm.createContext(sandbox);
+vm.runInContext(['metadataValueList','osmComparisonCell','addFactRow','renderFactComparison'].map(extract).join('\n'),sandbox);
+const facts={serviceDates:[{label:'1943',iso:'1943'}],inceptionDates:[{label:'1942',iso:'1942'}],
+ elevations:[{amount:420,unitQid:'Q11573',metres:420}],lengths:[{amount:1.5,unitQid:'Q828224',kilometres:1.5}],
+ volumes:[{amount:100,unitQid:'Q25517',cubicMetres:100}],operators:[{qid:'Q2',label:'Betreibername'}],
+ heritageDesignations:[{qid:'Q3',label:'Baudenkmal'}],osmRelationIds:[],osmWayIds:['20']};
+const table=sandbox.renderFactComparison({entity_kind:'waterbody',metadata:{osm_objects:[{object_type:'way',osm_id:20,
+ tags:{start_date:'1943',ele:'420',length:'1500',volume:'100',operator:'Betreibername','operator:wikidata':'Q2'}}]}},facts);
+const body=table.children.find(n=>n.tag==='tbody');
+const links=[];function walk(n){if(n.tag==='a')links.push(n.attributes.href);for(const c of n.children||[])if(typeof c!=='string')walk(c);}walk(table);
+console.log(JSON.stringify({rows:body.children.map(r=>r.textContent),links}));
+'''.replace('__MODULE__',json.dumps(str(METADATA_JS))).replace('__APP__',json.dumps(str(APP_JS)))
+    result=_run_node(source)
+    assert len(result['rows'])==8
+    assert 'Inbetriebnahme (P729)' in result['rows'][0]
+    assert 'Länge (P2043)' in result['rows'][3] and '1,5 km' in result['rows'][3]
+    assert 'https://www.wikidata.org/wiki/Q2' in result['links']
+    assert 'https://www.openstreetmap.org/way/20' in result['links']
+    assert not any('Mündung' in row or 'Quelle' in row for row in result['rows'])
+
+
+@pytest.mark.skipif(NODE is None, reason="Node.js is not available")
+def test_waterbody_unknown_units_calendar_and_invalid_preferred_osm_id_remain_reviewable():
+    module=json.dumps(str(METADATA_JS))
+    result=_run_node(f'''
+require({module});const api=globalThis.RIVERFAHRPLAN_METADATA;
+const c=(value,rank='normal')=>({{rank,mainsnak:{{datavalue:{{value}}}}}});
+const facts=api.normaliseEntity({{entities:{{Q1:{{claims:{{
+ P402:[c('invalid','preferred'),c('10')],P10689:[c('20')],
+ P729:[c({{time:'+1943-01-01T00:00:00Z',precision:11,calendarmodel:'http://www.wikidata.org/entity/Q1985786'}})],
+ P2044:[c({{amount:'+420',unit:'http://www.wikidata.org/entity/Q999'}})]
+}}}}}}}},'Q1',['de']).facts;
+const rows=api.waterbodyFactRows([{{object_type:'way',osm_id:20,tags:{{start_date:'1943',ele:'420'}}}}],facts);
+console.log(JSON.stringify({{date:rows[0],elevation:rows[2],identity:rows.at(-1)}}));
+''')
+    assert result['date']['status']=='unverified' and 'Kalender' in result['date']['labelResult']
+    assert 'Q1985786' in result['date']['wikidata'][0]['label']
+    assert result['elevation']['status']=='unsupported' and 'Q999' in result['elevation']['wikidata'][0]['label']
+    assert result['identity']['label']=='OSM-Relation (P402)'
+    assert result['identity']['wikidata'][0]['objectId']=='10'
+    assert result['identity']['status']=='unverified'

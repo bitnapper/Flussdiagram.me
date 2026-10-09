@@ -354,6 +354,115 @@
     });
   }
 
+  function osmIdClaims(entity, property) {
+    const valid = usableStatements(entity, property).filter(statement =>
+      typeof statement.mainsnak.datavalue.value === "string" &&
+      /^[1-9]\d*$/.test(statement.mainsnak.datavalue.value));
+    return [...new Set(preferredStatements(valid).map(statement => statement.mainsnak.datavalue.value))];
+  }
+
+  function timeClaims(entity, property) {
+    return bestStatements(entity, property).flatMap(statement => {
+      const value = statement.mainsnak.datavalue.value;
+      if (typeof value?.time !== "string") return [];
+      const match = /^\+(\d+)-(\d{2})-(\d{2})T/.exec(value.time);
+      const calendar = entityId(value.calendarmodel);
+      const precision = Number(value.precision);
+      const supported = match && calendar === "Q1985727" && [9, 10, 11].includes(precision);
+      const iso = supported ? [String(Number(match[1])).padStart(4, "0"),
+        ...(precision >= 10 ? [match[2]] : []), ...(precision >= 11 ? [match[3]] : [])].join("-") : null;
+      return [{ time: value.time, precision, calendar, iso,
+        label: iso || `${value.time} (Genauigkeit ${precision}, ${calendar || "Kalender unbekannt"})` }];
+    });
+  }
+
+  function osmTagValues(records, keys) {
+    return records.flatMap(record => keys.flatMap(key => {
+      const value = record.tags?.[key];
+      return typeof value === "string" && value.trim() ? [{ key, value: value.trim(), record }] : [];
+    }));
+  }
+
+  function parseOsmMeasurement(value, kind) {
+    const match = /^([+-]?\d+(?:\.\d+)?)\s*([a-zA-Z³0-9]*)$/.exec(String(value).trim());
+    if (!match) return null;
+    const units = kind === "volume" ? { "": 1, m3: 1, "m³": 1, km3: 1000000000, "km³": 1000000000, l: .001, L: .001 } :
+      { "": 1, m: 1, km: 1000, ft: .3048, mi: 1609.344 };
+    const factor = units[match[2]];
+    const amount = factor === undefined ? NaN : Number(match[1]) * factor;
+    return Number.isFinite(amount) && (kind !== "volume" || amount >= 0) ? amount : null;
+  }
+
+  function compareMeasurements(osmValues, wikidataValues) {
+    if (!wikidataValues.length) return { status: "missing", label: "fehlt in Wikidata" };
+    if (!osmValues.length) return { status: "unverified", label: "fehlt in OSM" };
+    if (osmValues.some(v => !Number.isFinite(v))) return { status: "unsupported", label: "OSM-Einheit oder Wert nicht vergleichbar" };
+    if (wikidataValues.some(v => !Number.isFinite(v))) return { status: "unsupported", label: "Wikidata-Einheit nicht vergleichbar" };
+    const values = [...new Set(osmValues)];
+    if (values.length !== 1) return { status: "unverified", label: "mehrere unterschiedliche OSM-Werte" };
+    const matches = wikidataValues.filter(v => Math.abs(v-values[0]) <= Math.max(1e-8, Math.abs(values[0])*1e-8));
+    return matches.length === wikidataValues.length ? {status:"exact", label:"stimmt überein"} :
+      matches.length ? {status:"partial", label:"teilweise übereinstimmend"} : {status:"different", label:"abweichend"};
+  }
+
+  function waterbodyFactRows(records, facts) {
+    const rows = [];
+    const row = (label, osm, wikidata, result, explanation = null) => rows.push({label, osm, wikidata, ...result, explanation});
+    for (const [label, values, keys] of [["Inbetriebnahme (P729)", facts.serviceDates || [], ["start_date"]],
+                                 ["Entstehung / Erbauung (P571)", facts.inceptionDates || [], ["start_date", "construction_date", "year_of_construction"]]]) {
+      const dates = osmTagValues(records, keys);
+      const dateValues = dates.map(v => v.value);
+      const wdDates = values.map(v => v.iso);
+      const comparable = dateValues.length && dateValues.every(v => /^\d{4}(?:-\d{2})?(?:-\d{2})?$/.test(v)) && wdDates.every(Boolean);
+      const overlaps = comparable && dateValues.some(osm => wdDates.some(wd => osm.startsWith(wd) || wd.startsWith(osm)));
+      const dateResult = !values.length ? "fehlt in Wikidata" : !dates.length ? "fehlt in OSM" :
+        !comparable ? "Datumsformat, Kalender und Ereignisbezug prüfen" :
+        overlaps ? "Datumswerte vereinbar – Ereignisbezug prüfen" : "Datumswerte abweichend – Ereignisbezug prüfen";
+      row(label, dates, values.map(v => ({label:v.label})),
+        {status:!values.length ? "missing" : comparable && !overlaps ? "different" : "unverified",labelResult:dateResult},
+        "start_date kann Eröffnung oder Fertigstellung bedeuten; P729 und P571 beschreiben unterschiedliche Ereignisse. Kalender und Datumsgenauigkeit werden nicht gleichgesetzt.");
+    }
+    for (const [label, keys, values, kind, valueKey, unit] of [
+      ["Höhe über Meer (P2044)", ["ele"], facts.elevations || [], "length", "metres", "m"],
+      ["Länge (P2043)", ["length"], facts.lengths || [], "length", "kilometres", "km"],
+      ["Volumen (P2234)", ["volume", "capacity"], facts.volumes || [], "volume", "cubicMetres", "m³"]
+    ]) {
+      const osm = osmTagValues(records, keys);
+      const wd = values.map(v => v[valueKey] === null ? null : v[valueKey] * (valueKey === "kilometres" ? 1000 : 1));
+      const result = compareMeasurements(osm.filter(v => v.key !== "capacity").map(v => parseOsmMeasurement(v.value, kind)), wd);
+      if (kind === "volume" && osm.length && osm.every(v => v.key === "capacity") && values.length) {
+        result.label = "nur Kapazität vorhanden – Volumen nicht bestätigt";
+      }
+      row(label, osm, values.map(v => ({label:v[valueKey] === null ? `${v.amount} ${v.unitQid || "unbekannte Einheit"}` :
+        `${new Intl.NumberFormat("de", {maximumFractionDigits:6}).format(v[valueKey])} ${unit}`})),
+        {status:result.status,labelResult:result.label},
+        kind === "volume" ? "Verglichen wird volume; capacity bezeichnet eine Kapazität und wird nicht als gemessenes Wasservolumen übernommen." :
+        valueKey === "metres" ? "OSM ele und Wikidata können unterschiedliche Wasserstände oder Höhenbezüge beschreiben." :
+        "Länge aus length; weder Uferumfang noch Fluss-Hauptpfadlänge wird als Seelänge ausgegeben.");
+    }
+    const operators = facts.operators || [];
+    const operatorIds = osmTagValues(records, ["operator:wikidata"]).flatMap(v => v.value.split(";").map(q => q.trim()).filter(q => /^Q[1-9]\d*$/.test(q)));
+    const operatorStatus = compareEntityIds(operatorIds, operators);
+    const statusLabels = {exact:"stimmt überein",partial:"teilweise übereinstimmend",different:"abweichend",missing:"fehlt in Wikidata",unverified:"Betreiber nicht eindeutig über Wikidata-ID zuordenbar"};
+    row("Betreiber (P137)", osmTagValues(records, ["operator", "operator:wikidata"]), operators,
+      {status:operatorStatus,labelResult:statusLabels[operatorStatus]});
+    const heritage = facts.heritageDesignations || [];
+    row("Schutzkategorie (P1435)", osmTagValues(records, ["heritage", "heritage:operator", "heritage:ref", "protection_title", "protect_class"]), heritage,
+      {status:heritage.length ? "unverified" : "missing",labelResult:heritage.length ? "Schutzsystem und Kategorie prüfen" : "fehlt in Wikidata"},
+      "P1435 bezeichnet einen Denkmal-/Schutzstatus. OSM heritage, protect_class und Schutzgebiet-Zugehörigkeit sind keine automatisch gleichwertigen Kategorien.");
+    const relations = facts.osmRelationIds || [];
+    const type = relations.length ? "relation" : "way";
+    const ids = relations.length ? relations : facts.osmWayIds || [];
+    const osm = records.filter(r => r.object_type === type).map(r => ({label:String(r.osm_id),objectType:type,objectId:String(r.osm_id)}));
+    const matches = ids.filter(id => osm.some(o => o.objectId === id));
+    row(type === "relation" ? "OSM-Relation (P402)" : "OSM-Way (P10689)", osm,
+      ids.map(id => ({label:id,objectType:type,objectId:id})),
+      {status:!ids.length ? "missing" : !osm.length ? "unverified" : matches.length === ids.length ? "exact" : matches.length ? "partial" : "different",
+       labelResult:!ids.length ? "OSM-Verknüpfung fehlt in Wikidata" : !osm.length ? "OSM-Objekttyp im Build nicht vorhanden" : matches.length === ids.length ? "stimmt überein" : matches.length ? "teilweise übereinstimmend" : "anderes OSM-Objekt verlinkt"},
+      "Eine gültige, nicht zurückgewiesene P402-Relation hat Vorrang. P10689 wird nur ohne nutzbare Relation verwendet.");
+    return rows;
+  }
+
   function compareLength(osmKilometres, wikidataLengths) {
     if (!wikidataLengths?.length) {
       return { status: "missing", differencePercent: null };
@@ -523,6 +632,13 @@
       commons,
       facts: {
         lengths: quantityClaims(entity, "P2043"),
+        serviceDates: timeClaims(entity, "P729"),
+        inceptionDates: timeClaims(entity, "P571"),
+        elevations: measurementClaims(entity, "P2044", {Q11573:1,Q828224:1000,Q3710:.3048}, "metres"),
+        operators: itemFacts(entity, "P137"),
+        heritageDesignations: itemFacts(entity, "P1435"),
+        osmRelationIds: osmIdClaims(entity, "P402"),
+        osmWayIds: osmIdClaims(entity, "P10689"),
         sources: itemFacts(entity, "P885"),
         mouths: itemFacts(entity, "P403"),
         tributarySides: tributarySideClaims(entity),
@@ -558,7 +674,9 @@
     return Array.from(new Set([
       ...(data.facts?.sources || []).map((item) => item.qid),
       ...(data.facts?.mouths || []).map((item) => item.qid),
-      ...(data.facts?.administrativeEntities || []).map((item) => item.qid)
+      ...(data.facts?.administrativeEntities || []).map((item) => item.qid),
+      ...(data.facts?.operators || []).map((item) => item.qid),
+      ...(data.facts?.heritageDesignations || []).map((item) => item.qid)
     ])).slice(0, 50);
   }
 
@@ -593,6 +711,8 @@
         administrativeEntities: labelItems(
           data.facts.administrativeEntities
         ),
+        operators: labelItems(data.facts.operators || []),
+        heritageDesignations: labelItems(data.facts.heritageDesignations || []),
         tributarySides
       }
     };
@@ -843,6 +963,9 @@
   }
 
   root.RIVERFAHRPLAN_METADATA = {
+    waterbodyFactRows,
+    parseOsmMeasurement,
+    compareMeasurements,
     compareAdministrativeEntities,
     compareCounts,
     compareEntityIds,

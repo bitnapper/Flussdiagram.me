@@ -45,3 +45,17 @@ riverfahrplan-web-assets dist-germany --waterbody-diagrams
 ```
 
 Dieser Aufruf liest vorhandene Wasserflächen-, Fluss-JSONs und GeoJSONs, erzeugt nur die Kreis-SVGs und aktualisiert Wasserflächendaten, Manifest, Katalog, Web-Index und Website. Es werden keine PBFs geladen und keine Fluss-SVGs neu gerendert. Die Katalogkacheln werden beim Aktualisieren des Webkatalogs ebenfalls abgeglichen. Anschließend den Output wie gewohnt hochladen. `riverfahrplan-web-assets dist-germany` ohne die Option bleibt ein Website-Update ohne Diagrammerzeugung.
+
+## Faktenabgleich stehender Gewässer
+
+Die Website lädt beim Öffnen zusätzlich Inbetriebnahme (`P729`), Entstehung/Erbauung (`P571`), Höhe über Meer (`P2044`), Länge (`P2043`), Volumen (`P2234`), Schutzkategorie (`P1435`), Betreiber (`P137`) sowie OSM-Relation (`P402`) beziehungsweise OSM-Way (`P10689`) aus Wikidata. Die Tabelle stellt diese Angaben den vorhandenen Tags der Hauptobjekte gegenüber, mit Links zu den jeweiligen OSM-Objekten und Wikidata-Einträgen. Zurückgewiesene Statements und unbekannte Werte werden nicht als gültige Angaben verwendet. Eine gültige P402-Relation hat Vorrang; nur ohne diese wird P10689 verglichen. Der Abgleich ist lesend und erzeugt keine Wikidata-Änderungen.
+
+- `start_date` kann Eröffnung oder Fertigstellung bedeuten. Es wird als möglicher Bezug für P729/P571 gezeigt, aber nie automatisch als identisches Ereignis bestätigt. `construction_date` und `year_of_construction` werden zusätzlich bei P571 berücksichtigt. `opening_date` bezeichnet normalerweise ein erwartetes künftiges Datum und wird nicht als bereits erfolgte Inbetriebnahme genutzt. Datumsgenauigkeit und Kalender bleiben sichtbar; abweichende Werte erhalten einen konkreten Hinweis.
+- `ele`, `length` und `volume` werden mit expliziten Einheiten beziehungsweise ihren OSM-Standardeinheiten verglichen. Nicht unterstützte Einheiten bleiben sichtbar. Unterschiedliche Werte mehrerer OSM-Objekte werden als nicht eindeutig vergleichbar gemeldet. Bei Höhen ist zusätzlich der Höhenbezug/Wasserstand zu prüfen. Eine Seelänge wird nicht aus Uferumfang oder Flusspfad berechnet. Für Fließgewässer bleibt P2043 mit der vorhandenen Hauptpfadlänge im Faktenabgleich.
+- `capacity` wird beim Volumen als vorhandene OSM-Angabe gezeigt, aber nicht als gemessenes Wasservolumen bestätigt.
+- Betreiber werden über `operator:wikidata` verglichen; bloße Namensähnlichkeit von `operator` bestätigt keine Identität.
+- `heritage`, `heritage:operator`, `heritage:ref`, `protection_title` und `protect_class` stehen neben P1435. Die verschiedenen Schutzsysteme und die Zugehörigkeit zu einem Schutzgebiet werden nicht automatisch gleichgesetzt.
+
+Diese Erweiterung benötigt keinen neuen Datenbuild. Nach Aktualisierung des Codes reicht `riverfahrplan-web-assets dist-germany` und der gewohnte Upload. Die OSM-Tags stammen weiterhin aus dem bestehenden Build; Änderungen am Mapping benötigen aktualisierte PBF-/Build-Daten.
+
+Tag-Semantik: [start_date](https://wiki.openstreetmap.org/wiki/Key:start_date), [opening_date](https://wiki.openstreetmap.org/wiki/Key:opening_date), [OSM-Einheiten](https://wiki.openstreetmap.org/wiki/Map_Features/Units). Die Wikidata-Empfehlung zur bevorzugten Relation steht bei [P10689](https://www.wikidata.org/wiki/Property:P10689).
