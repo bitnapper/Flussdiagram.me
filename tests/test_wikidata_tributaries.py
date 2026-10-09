@@ -306,3 +306,153 @@ def test_osm_node_reference_needs_no_duplicate_url():
     assert '|!S248|Q936|S11693|"5"|S813|' in lines[0]
     assert 'openstreetmap.org' not in lines[0]
     assert 'flussdiagram.me' in lines[0]
+
+
+def write_model(root, model, directory=None):
+    import json
+    path = root / (directory or f'rivers/{model.wikidata_id}') / 'river.json'
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(model.as_dict()))
+    return path
+
+
+def chain():
+    root, entities = fixture()
+    child = deepcopy(root)
+    child.wikidata_id, child.name = 'Q300', 'Bach'
+    child.main_length_km = 8
+    child.branches[0].wikidata_id = 'Q400'
+    child.branches[0].junction_km = 1.25
+    child.branches[0].side = 'left'
+    grandchild = deepcopy(child)
+    grandchild.wikidata_id, grandchild.name, grandchild.branches = 'Q400', 'Quellbach', []
+    entities['Q400'] = {'id': 'Q400', 'claims': {}}
+    return root, child, grandchild, entities
+
+
+def test_recursive_chain_uses_each_receivers_own_distance_and_bank(tmp_path):
+    from riverfahrplan.wikidata_tributaries import recursive_models, export_models
+    root, child, grandchild, entities = chain()
+    root_path = write_model(tmp_path, root)
+    write_model(tmp_path, child)
+    write_model(tmp_path, grandchild)
+    models, findings = recursive_models(root, root_path, tmp_path)
+    assert [m.wikidata_id for m in models] == ['Q100', 'Q300', 'Q400']
+    assert not findings
+    lines, rows = export_models(models, entities)
+    assert len(lines) == 4
+    assert any(line.startswith('Q300|P974|Q400|P2148|+1.25U828224|P3871|Q27834806|') for line in lines)
+    assert any(line.startswith('Q400|P403|Q300|P625|') and '|P2148|+1.25U828224|' in line for line in lines)
+    assert any(row['name'].startswith('Bach →') for row in rows)
+
+
+def test_recursive_cycle_and_duplicate_branch_are_visited_once(tmp_path):
+    from riverfahrplan.wikidata_tributaries import recursive_models
+    root, child, grandchild, _ = chain()
+    root.branches.append(deepcopy(root.branches[0]))
+    grandchild.branches = [deepcopy(child.branches[0])]
+    grandchild.branches[0].wikidata_id = 'Q100'
+    path = write_model(tmp_path, root)
+    write_model(tmp_path, child)
+    write_model(tmp_path, grandchild)
+    models, findings = recursive_models(root, path, tmp_path)
+    assert len(models) == 3 and not findings
+
+
+def test_recursive_missing_child_is_reported_without_losing_parent(tmp_path):
+    from riverfahrplan.wikidata_tributaries import recursive_models, export_models
+    root, _, _, entities = chain()
+    path = write_model(tmp_path, root)
+    models, findings = recursive_models(root, path, tmp_path)
+    assert len(models) == 1 and 'River-JSON fehlt' in findings[0]['reason']
+    assert len(export_models(models, entities)[0]) == 2
+
+
+def test_recursive_traverses_osm_only_models_and_ignores_side_channels(tmp_path):
+    from riverfahrplan.wikidata_tributaries import recursive_models, export_models
+    root, child, grandchild, entities = chain()
+    root.branches[0].wikidata_id = None
+    root.branches[0].river_id = 'W300'
+    child.wikidata_id = 'W300'
+    side = deepcopy(root.branches[0]); side.kind = 'side_channel'; side.river_id = 'W999'
+    root.branches.append(side)
+    path = write_model(tmp_path, root)
+    write_model(tmp_path, child)
+    write_model(tmp_path, grandchild)
+    models, findings = recursive_models(root, path, tmp_path)
+    assert [m.wikidata_id for m in models] == ['Q100', 'W300', 'Q400']
+    assert not findings
+    lines, rows = export_models(models, entities)
+    assert not lines and any('Keine Wikidata-ID für dieses aufnehmende' in row['reason'] for row in rows)
+
+
+def test_recursive_manifest_paths_and_output_protection(tmp_path):
+    import json
+    from riverfahrplan.wikidata_tributaries import recursive_models
+    root, child, _, _ = chain()
+    path = write_model(tmp_path, root)
+    child_path = write_model(tmp_path, child, 'custom/Q300')
+    (tmp_path / 'manifest.json').write_text(json.dumps({'rivers':[
+        {'wikidata_id':'Q300', 'artifacts':{'river_json':'custom/Q300/river.json'}}]}))
+    assert len(recursive_models(root, path, tmp_path)[0]) == 2
+    with pytest.raises(ValueError, match='Ausgabedatei'):
+        recursive_models(root, path, tmp_path, [child_path])
+    (tmp_path / 'manifest.json').write_text(json.dumps({'rivers':[
+        {'wikidata_id':'Q300', 'artifacts':{'river_json':'../outside.json'}}]}))
+    assert 'außerhalb' in recursive_models(root, path, tmp_path)[1][0]['reason']
+
+
+def test_recursive_cli_fetches_union_once(tmp_path, monkeypatch):
+    import riverfahrplan.wikidata_tributaries as module
+    root, child, grandchild, entities = chain()
+    path = write_model(tmp_path, root)
+    write_model(tmp_path, child); write_model(tmp_path, grandchild)
+    calls = []
+    def fetch(ids, **kwargs):
+        calls.append(ids)
+        return entities
+    monkeypatch.setattr(module, 'fetch_entities', fetch)
+    qs, review = tmp_path / 'export.qs', tmp_path / 'review.md'
+    assert main(['--river-json', str(path), '--dist', str(tmp_path), '--recursive',
+                 '--quickstatements', str(qs), '--review', str(review)]) == 0
+    assert calls == [{'Q100','Q300','Q400'}]
+    assert len(qs.read_text().splitlines()) == 4
+
+
+@pytest.mark.parametrize('flag', ['--recursive', '--dist'])
+def test_recursive_cli_rejects_incomplete_options(tmp_path, flag):
+    options = [flag] + ([str(tmp_path)] if flag == '--dist' else [])
+    with pytest.raises(SystemExit) as error:
+        main(['--river-json', str(tmp_path / 'river.json'), '--quickstatements', str(tmp_path / 'out'),
+              '--review', str(tmp_path / 'review'), *options])
+    assert error.value.code == 1
+
+
+def test_recursive_multiple_receivers_do_not_generate_conflicting_links():
+    from riverfahrplan.wikidata_tributaries import export_models
+    root, entities = fixture()
+    other = deepcopy(root); other.wikidata_id = 'Q200'; other.name = 'Anderer Fluss'
+    entities['Q200'] = {'id':'Q200','claims':{}}
+    lines, rows = export_models([root, other], entities)
+    assert not lines
+    assert all(row['status'] == 'review' and 'Mehrere aufnehmende' in row['reason'] for row in rows)
+
+
+def test_recursive_exports_deeper_wikidata_children_after_osm_only_parent(tmp_path):
+    from riverfahrplan.wikidata_tributaries import recursive_models, export_models
+    root, child, grandchild, entities = chain()
+    root.branches[0].wikidata_id = None; root.branches[0].river_id = 'W300'
+    child.wikidata_id = 'W300'
+    grandchild.branches = [deepcopy(child.branches[0])]
+    grandchild.branches[0].wikidata_id = 'Q500'
+    leaf = deepcopy(grandchild); leaf.wikidata_id = 'Q500'; leaf.branches = []
+    entities['Q500'] = {'id':'Q500','claims':{}}
+    path = write_model(tmp_path, root)
+    for model in (child, grandchild, leaf):
+        write_model(tmp_path, model)
+    models, _ = recursive_models(root, path, tmp_path)
+    lines, rows = export_models(models, entities)
+    assert len(lines) == 2
+    assert lines[0].startswith('Q400|P974|Q500|')
+    assert lines[1].startswith('Q500|P403|Q400|')
+    assert any(row['status'] == 'review' for row in rows)

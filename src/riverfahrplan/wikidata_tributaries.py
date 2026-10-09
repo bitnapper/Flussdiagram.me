@@ -1,5 +1,7 @@
 """Read-only Wikidata comparison and QuickStatements for direct tributaries."""
 import argparse
+import json
+from collections import deque
 from collections import defaultdict
 from datetime import date
 import math
@@ -206,6 +208,97 @@ def build_export(model, entities, *, diagram_retrieved=None, osm_retrieved=None,
     return lines, rows
 
 
+def recursive_models(root, root_path, dist, protected_paths=()):
+    """Walk locally available direct tributaries, including OSM-only models."""
+    dist = Path(dist).resolve()
+    manifest_path = dist / 'manifest.json'
+    entries = json.loads(manifest_path.read_text(encoding='utf-8')).get('rivers', []) if manifest_path.is_file() else []
+    if not isinstance(entries, list) or any(not isinstance(entry, dict) for entry in entries):
+        raise ValueError('Ungültige Gewässerliste im Manifest')
+    lookup = defaultdict(list)
+    for entry in entries:
+        if entry.get('entity_kind') == 'waterbody':
+            continue
+        identity = entry.get('river_id') or entry.get('wikidata_id')
+        if identity:
+            lookup[identity].append(entry)
+    protected = {Path(path).resolve() for path in protected_paths}
+    queue = deque([(root, Path(root_path).resolve())])
+    visited = {root.wikidata_id}
+    inputs, models, rows = set(), [], []
+    while queue:
+        model, path = queue.popleft()
+        inputs.add(path)
+        models.append(model)
+        for branch in model.branches:
+            if branch.kind != 'tributary':
+                continue
+            ids = _existing_wikidata_ids(model, branch)
+            if len(ids) > 1 or any(not QID.fullmatch(qid) for qid in ids):
+                continue  # existing export produces the identity review entry
+            identity = next(iter(ids), None) or branch.river_id or (
+                f'R{branch.relation_id}' if branch.relation_id is not None else f'W{branch.way_id}')
+            if identity in visited:
+                continue
+            visited.add(identity)
+            reason = None
+            matches = lookup.get(identity, [])
+            if len(matches) > 1:
+                reason = 'Mehrdeutiger Katalogeintrag; Rekursion nicht fortgesetzt'
+            else:
+                artifact = (matches[0].get('artifacts', {}).get('river_json') if matches else None)
+                child_path = (dist / (artifact or f'rivers/{identity}/river.json')).resolve()
+                if not child_path.is_relative_to(dist):
+                    reason = 'River-JSON liegt außerhalb des Build-Verzeichnisses'
+                elif child_path in protected:
+                    raise ValueError('Eine Ausgabedatei ist zugleich ein rekursiv gelesenes River-JSON')
+                elif child_path in inputs:
+                    continue
+                elif not child_path.is_file():
+                    reason = f'River-JSON fehlt: {child_path}; Rekursion nicht fortgesetzt'
+                else:
+                    try:
+                        child = load_river_model_file(child_path)
+                        if child.wikidata_id != identity:
+                            reason = f'River-JSON-Kennung {child.wikidata_id} passt nicht zu {identity}'
+                        else:
+                            queue.append((child, child_path))
+                    except (ValueError, OSError, KeyError, TypeError) as error:
+                        reason = f'River-JSON nicht lesbar: {child_path}: {error}'
+            if reason:
+                rows.append(dict(name=f'{model.name} → {branch.label}', qid=identity,
+                                 direction='Rekursion', status='review', reason=reason))
+    return models, rows
+
+
+def export_models(models, entities, **options):
+    receivers = defaultdict(set)
+    for model in models:
+        if not isinstance(model.wikidata_id, str) or not QID.fullmatch(model.wikidata_id):
+            continue
+        for qid in identities(model):
+            receivers[qid].add(model.wikidata_id)
+    ambiguous = {qid for qid, parents in receivers.items() if len(parents) > 1}
+    lines, rows = [], []
+    for model in models:
+        if not isinstance(model.wikidata_id, str) or not QID.fullmatch(model.wikidata_id):
+            rows.append(dict(name=model.name, qid=model.wikidata_id, direction='Rekursion',
+                             status='review', reason='Keine Wikidata-ID für dieses aufnehmende Gewässer; dessen Nebenflüsse werden trotzdem weiter untersucht'))
+            continue
+        current_lines, current_rows = build_export(model, entities, **options)
+        for line in current_lines:
+            subject, prop, target = line.split('|')[:3]
+            if (prop == 'P403' and subject in ambiguous) or (prop == 'P974' and target in ambiguous):
+                continue
+            lines.append(line)
+        for row in current_rows:
+            if row['qid'] in ambiguous:
+                row = {**row, 'status': 'review',
+                       'reason': 'Mehrere aufnehmende Gewässer in den lokalen Modellen: ' + ', '.join(sorted(receivers[row['qid']]))}
+            rows.append({**row, 'name': f"{model.name} → {row['name']}"})
+    return list(dict.fromkeys(lines)), rows
+
+
 def review_markdown(rows):
     def escape(value):
         return str(value).replace('|', '\\|').replace('\n', ' ')
@@ -233,6 +326,8 @@ def review_markdown(rows):
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--river-json', required=True, type=Path)
+    parser.add_argument('--recursive', action='store_true', help='Direkte Nebenflüsse rekursiv aus lokalen River-JSONs prüfen')
+    parser.add_argument('--dist', type=Path, help='Build-Verzeichnis für --recursive')
     parser.add_argument('--quickstatements', required=True, type=Path)
     parser.add_argument('--review', required=True, type=Path)
     parser.add_argument('--diagram-retrieved', help='P813 für die Diagrammquelle (YYYY-MM-DD; Standard: Exportdatum)')
@@ -241,6 +336,10 @@ def main(argv=None):
     parser.add_argument('--maxlag', type=int)
     args = parser.parse_args(argv)
     try:
+        if args.recursive != (args.dist is not None):
+            raise ValueError('--recursive und --dist müssen gemeinsam angegeben werden')
+        if args.dist is not None and not args.dist.is_dir():
+            raise ValueError('Build-Verzeichnis für --dist existiert nicht')
         paths = [p.resolve() for p in (args.river_json, args.quickstatements, args.review)]
         if len(set(paths)) != 3:
             raise ValueError('Eingabe und beide Ausgaben müssen unterschiedliche Dateien sein')
@@ -250,14 +349,26 @@ def main(argv=None):
         model = load_river_model_file(args.river_json)
         if not isinstance(model.wikidata_id, str) or not QID.fullmatch(model.wikidata_id):
             raise ValueError('Hauptgewässer benötigt eine gültige Wikidata-ID')
-        entities = fetch_entities(identities(model) | {model.wikidata_id}, maxlag=args.maxlag)
-        lines, rows = build_export(model, entities, diagram_retrieved=args.diagram_retrieved,
-                                  osm_retrieved=args.osm_retrieved, site_url=args.site_url)
+        models, traversal_rows = ([model], [])
+        if args.recursive:
+            models, traversal_rows = recursive_models(model, args.river_json, args.dist,
+                                                       protected_paths=[args.quickstatements, args.review])
+        qids = {qid for item in models for qid in identities(item)}
+        qids.update(item.wikidata_id for item in models
+                    if isinstance(item.wikidata_id, str) and QID.fullmatch(item.wikidata_id))
+        entities = fetch_entities(qids, maxlag=args.maxlag)
+        options = dict(diagram_retrieved=args.diagram_retrieved,
+                       osm_retrieved=args.osm_retrieved, site_url=args.site_url)
+        if args.recursive:
+            lines, rows = export_models(models, entities, **options)
+            rows.extend(traversal_rows)
+        else:
+            lines, rows = build_export(model, entities, **options)
         _write(args.quickstatements, '\n'.join(lines) + ('\n' if lines else ''))
         _write(args.review, review_markdown(rows))
     except (ValueError, OSError) as exc:
         parser.exit(1, f'Fehler: {exc}\n')
-    print(f'{len(lines)} QuickStatements; {sum(row["status"] == "review" for row in rows)} Prüfhinweise. Prüfliste: {args.review}')
+    print(f'{len(models)} Gewässermodelle geprüft; {len(lines)} QuickStatements; {sum(row["status"] == "review" for row in rows)} Prüfhinweise. Prüfliste: {args.review}')
     return 0
 
 
