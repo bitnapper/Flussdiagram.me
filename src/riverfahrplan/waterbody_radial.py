@@ -86,12 +86,7 @@ def render_radial(data, primary_outflow=None):
     rotation = _bearing(data['center'], primary)
     arranged = sorted([(0 if p is primary else (_bearing(data['center'], p) - rotation) % 360, p)
                        for p in ports], key=lambda item: item[0])
-    gap = min(30, 360 / max(1, len(ports)) - 1)
-    angles = [0]
-    for original, port in arranged[1:]:
-        angles.append(max(original, angles[-1] + gap))
-    for i in range(len(angles) - 1, 0, -1):
-        angles[i] = min(angles[i], 360 - gap * (len(angles) - i))
+    angles = [index * 360 / len(arranged) for index in range(len(arranged))]
     cx, cy, radius = 520, 420, 158
 
     def position(angle, distance):
@@ -102,25 +97,26 @@ def render_radial(data, primary_outflow=None):
     kind_text = {'reservoir':'Stausee','lake':'See','pond':'Teich','basin':'Becken'}.get(data.get('waterbody_kind'), 'Wasserfläche')
     output = ['<svg xmlns="http://www.w3.org/2000/svg" width="1040" height="830" viewBox="0 0 1040 830" role="img" aria-labelledby="title description">',
               f'<title id="title">{escape(data["name"])} – Radiales Anschlussdiagramm</title>',
-              '<desc id="description">Prototyp mit belegten Anschlüssen. Primärer Abfluss oben. Andere Anschlüsse nach Uferlage angeordnet und für lesbare Labels entzerrt.</desc>',
-              '<style>text{font-family:system-ui,sans-serif;fill:#183344} .small{font-size:14px;fill:#506678} .name{font-size:19px;font-weight:600} a:hover .name{text-decoration:underline} .inflow{stroke:#087ea0}.outflow{stroke:#b76814}.unknown{stroke:#66737c;stroke-dasharray:5 5} .pipe{fill:none;stroke-width:9;stroke-linejoin:round;stroke-linecap:round} .chevron{fill:none;stroke:#fff;stroke-width:3;stroke-linejoin:round} @media(prefers-color-scheme:dark){.background{fill:#12232e}text{fill:#e7f3f7}.small{fill:#b7cad4}.lake{fill:#153f52;stroke:#4dc4dd}.inflow{stroke:#52cbe7}.outflow{stroke:#ffc26d}.chevron{stroke:#12232e}}</style>',
+              '<desc id="description">Prototyp mit belegten Anschlüssen. Primärer Abfluss oben. Alle Anschlüsse gleichmäßig verteilt und senkrecht zur Kreislinie.</desc>',
+              '<style>text{font-family:system-ui,sans-serif;fill:#183344} .small{font-size:14px;fill:#506678} .name{font-size:19px;font-weight:600} a:hover .name{text-decoration:underline} .inflow{stroke:#21875b}.outflow{stroke:#b76814}.main-flow{stroke:#087ea0}.unknown{stroke:#66737c;stroke-dasharray:5 5} .pipe{fill:none;stroke-width:9;stroke-linejoin:round;stroke-linecap:round} .chevron{fill:none;stroke:#fff;stroke-width:3;stroke-linejoin:round} @media(prefers-color-scheme:dark){.background{fill:#12232e}text{fill:#e7f3f7}.small{fill:#b7cad4}.lake{fill:#153f52;stroke:#4dc4dd}.inflow{stroke:#83dbab}.main-flow{stroke:#52cbe7}.outflow{stroke:#ffc26d}.chevron{stroke:#12232e}}</style>',
               '<rect class="background" width="1040" height="830" fill="#f6fafc"/>',
               '<text x="60" y="60" font-size="15" letter-spacing="2">STEHENDES GEWÄSSER · PROTOTYP</text>',
               f'<text x="60" y="101" font-size="32" font-weight="650">{escape(data["name"])}</text>',
-              '<text x="60" y="128" class="small">Anschlüsse nach Uferlage · zum primären Abfluss gedreht · schematische Abstände</text>',
+              '<text x="60" y="128" class="small">Gleichmäßige Anschlüsse · primärer Abfluss oben · schematische Darstellung</text>',
               f'<circle class="lake" cx="{cx}" cy="{cy}" r="{radius}" fill="#d9eff5" stroke="#087ea0" stroke-width="6"/>',
               f'<text x="{cx}" y="{cy-10}" text-anchor="middle" font-size="26" font-weight="650">{escape(data["name"])}</text>',
               f'<text x="{cx}" y="{cy+23}" text-anchor="middle" font-size="18">{area_text} km² Wasserfläche</text>',
               f'<text x="{cx}" y="{cy+51}" text-anchor="middle" class="small">{kind_text}</text>']
     names = {'inflow':'Zufluss', 'outflow':'Abfluss', 'unknown':'Richtung ungeklärt'}
     for (original, port), angle in zip(arranged, angles):
-        start = position(original, radius)
+        start = position(angle, radius)
         end = position(angle, 230)
         kind = port['direction']
         qid = port['river_id']
+        role = ' main-flow' if qid == primary['river_id'] else ''
         hash_value = f'wikidata={qid}' if qid.startswith('Q') else f'osm={"relation" if qid.startswith("R") else "way"}/{qid[1:]}'
         output.append(f'<a href="https://flussdiagram.me/#{hash_value}"><title>{escape(port["name"])} – {names[kind]}</title>')
-        output.append(f'<path class="pipe {kind}" d="M {start[0]:.2f} {start[1]:.2f} L {end[0]:.2f} {end[1]:.2f}"/>')
+        output.append(f'<path class="pipe {kind}{role}" d="M {start[0]:.2f} {start[1]:.2f} L {end[0]:.2f} {end[1]:.2f}"/>')
         if kind != 'unknown':
             dx, dy = end[0] - start[0], end[1] - start[1]
             length = math.hypot(dx, dy)
@@ -141,11 +137,8 @@ def render_radial(data, primary_outflow=None):
     source_text = source.get('url') or 'OSM-basierte Gewässermodelle'
     if source.get('retrieved'):
         source_text += ' · geprüft ' + source['retrieved']
-    north = math.radians(-rotation)
-    nx, ny = 90 + 26 * math.sin(north), 695 - 26 * math.cos(north)
-    output += [f'<path d="M 90 695 L {nx:.1f} {ny:.1f}" stroke="#506678" stroke-width="2"/>',
-               f'<text x="{nx:.1f}" y="{ny+18 if ny>695 else ny-8:.1f}" text-anchor="middle" class="small">N</text>',
-               '<text x="150" y="722" class="small">Blau: Zufluss · Ocker: Abfluss · Chevrons zeigen die Fließrichtung</text>',
+    output += ['<text x="60" y="722" class="small">Blau: Hauptlauf · Grün: weitere Zuflüsse · Ocker: weitere Abflüsse</text>',
+               '<text x="60" y="744" class="small">Chevrons zeigen die Fließrichtung.</text>',
                f'<text x="60" y="774" class="small">Primärer Abfluss für diesen Entwurf ausdrücklich gewählt: {escape(primary["name"])}.</text>',
                f'<text x="60" y="797" class="small">Quelle: {escape(source_text)}</text>', '</svg>']
     return '\n'.join(output)

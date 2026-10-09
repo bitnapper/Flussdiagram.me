@@ -53,3 +53,29 @@ def test_oderteich_preview_keeps_seven_ports_and_explicit_primary():
     assert sum('Q445057' in a.attrib['href'] for a in links) == 2
     primary = links[0].find('{http://www.w3.org/2000/svg}text')
     assert primary.attrib['x'] == '520.00' and primary.text == 'Oder'
+
+
+def test_ports_are_evenly_spaced_radial_and_use_three_flow_roles():
+    import math
+    import re
+
+    data = json.loads((Path(__file__).parent/'fixtures/oderteich_radial_connections.json').read_text())
+    svg = ElementTree.fromstring(render_radial(data,'Q445057'))
+    ns = '{http://www.w3.org/2000/svg}'
+    angles = []
+    for link in svg.findall(ns+'a'):
+        pipe = link.find(ns+'path')
+        x1, y1, x2, y2 = map(float, re.findall(r'-?\d+\.\d+', pipe.attrib['d']))
+        start = (x1-520, y1-420)
+        end = (x2-520, y2-420)
+        assert math.hypot(*start) == pytest.approx(158, abs=.01)
+        assert math.hypot(*end) == pytest.approx(230, abs=.01)
+        assert abs(start[0]*end[1]-start[1]*end[0]) < 3
+        angles.append(math.degrees(math.atan2(end[0], -end[1])) % 360)
+        assert ('main-flow' in pipe.attrib['class']) == ('Q445057' in link.attrib['href'])
+    angles.sort()
+    for index, angle in enumerate(angles):
+        gap = (angles[(index+1)%len(angles)]-angle) % 360
+        assert gap == pytest.approx(360/7, abs=.01)
+    assert angles[0] == 0
+    assert not any(text.text == 'N' for text in svg.iter(ns+'text'))

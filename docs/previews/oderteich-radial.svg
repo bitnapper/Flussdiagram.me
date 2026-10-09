@@ -1,60 +1,59 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1040" height="830" viewBox="0 0 1040 830" role="img" aria-labelledby="title description">
 <title id="title">Oderteich – Radiales Anschlussdiagramm</title>
-<desc id="description">Prototyp mit belegten Anschlüssen. Primärer Abfluss oben. Andere Anschlüsse nach Uferlage angeordnet und für lesbare Labels entzerrt.</desc>
-<style>text{font-family:system-ui,sans-serif;fill:#183344} .small{font-size:14px;fill:#506678} .name{font-size:19px;font-weight:600} a:hover .name{text-decoration:underline} .inflow{stroke:#087ea0}.outflow{stroke:#b76814}.unknown{stroke:#66737c;stroke-dasharray:5 5} .pipe{fill:none;stroke-width:9;stroke-linejoin:round;stroke-linecap:round} .chevron{fill:none;stroke:#fff;stroke-width:3;stroke-linejoin:round} @media(prefers-color-scheme:dark){.background{fill:#12232e}text{fill:#e7f3f7}.small{fill:#b7cad4}.lake{fill:#153f52;stroke:#4dc4dd}.inflow{stroke:#52cbe7}.outflow{stroke:#ffc26d}.chevron{stroke:#12232e}}</style>
+<desc id="description">Prototyp mit belegten Anschlüssen. Primärer Abfluss oben. Alle Anschlüsse gleichmäßig verteilt und senkrecht zur Kreislinie.</desc>
+<style>text{font-family:system-ui,sans-serif;fill:#183344} .small{font-size:14px;fill:#506678} .name{font-size:19px;font-weight:600} a:hover .name{text-decoration:underline} .inflow{stroke:#21875b}.outflow{stroke:#b76814}.main-flow{stroke:#087ea0}.unknown{stroke:#66737c;stroke-dasharray:5 5} .pipe{fill:none;stroke-width:9;stroke-linejoin:round;stroke-linecap:round} .chevron{fill:none;stroke:#fff;stroke-width:3;stroke-linejoin:round} @media(prefers-color-scheme:dark){.background{fill:#12232e}text{fill:#e7f3f7}.small{fill:#b7cad4}.lake{fill:#153f52;stroke:#4dc4dd}.inflow{stroke:#83dbab}.main-flow{stroke:#52cbe7}.outflow{stroke:#ffc26d}.chevron{stroke:#12232e}}</style>
 <rect class="background" width="1040" height="830" fill="#f6fafc"/>
 <text x="60" y="60" font-size="15" letter-spacing="2">STEHENDES GEWÄSSER · PROTOTYP</text>
 <text x="60" y="101" font-size="32" font-weight="650">Oderteich</text>
-<text x="60" y="128" class="small">Anschlüsse nach Uferlage · zum primären Abfluss gedreht · schematische Abstände</text>
+<text x="60" y="128" class="small">Gleichmäßige Anschlüsse · primärer Abfluss oben · schematische Darstellung</text>
 <circle class="lake" cx="520" cy="420" r="158" fill="#d9eff5" stroke="#087ea0" stroke-width="6"/>
 <text x="520" y="410" text-anchor="middle" font-size="26" font-weight="650">Oderteich</text>
 <text x="520" y="443" text-anchor="middle" font-size="18">0,261 km² Wasserfläche</text>
 <text x="520" y="471" text-anchor="middle" class="small">Stausee</text>
 <a href="https://flussdiagram.me/#wikidata=Q445057"><title>Oder – Abfluss</title>
-<path class="pipe outflow" d="M 520.00 262.00 L 520.00 190.00"/>
+<path class="pipe outflow main-flow" d="M 520.00 262.00 L 520.00 190.00"/>
 <path class="chevron" d="M 524.00 238.64 L 520.00 231.64 L 516.00 238.64"/>
 <path class="chevron" d="M 524.00 215.60 L 520.00 208.60 L 516.00 215.60"/>
 <text class="name" x="520.00" y="159.00" text-anchor="middle">Oder</text>
 <text class="small" x="520.00" y="181.00" text-anchor="middle">Primärer Abfluss</text></a>
 <a href="https://flussdiagram.me/#wikidata=Q2138905"><title>Rehberger Graben – Abfluss</title>
-<path class="pipe outflow" d="M 520.97 262.00 L 635.00 220.81"/>
-<path class="chevron" d="M 561.90 251.47 L 567.12 245.33 L 559.18 243.95"/>
-<path class="chevron" d="M 598.39 238.29 L 603.61 232.15 L 595.67 230.77"/>
-<text class="name" x="653.00" y="220.81" text-anchor="start">Rehberger Graben</text>
-<text class="small" x="653.00" y="242.81" text-anchor="start">Abfluss</text></a>
+<path class="pipe outflow" d="M 643.53 321.49 L 699.82 276.60"/>
+<path class="chevron" d="M 664.29 310.05 L 667.27 302.56 L 659.30 303.80"/>
+<path class="chevron" d="M 682.30 295.69 L 685.28 288.19 L 677.31 289.43"/>
+<text class="name" x="717.82" y="276.60" text-anchor="start">Rehberger Graben</text>
+<text class="small" x="717.82" y="298.60" text-anchor="start">Abfluss</text></a>
 <a href="https://flussdiagram.me/#wikidata=Q28530478"><title>Hühnerbrühe-Graben – Zufluss</title>
-<path class="pipe inflow" d="M 549.15 264.71 L 719.19 305.00"/>
-<path class="chevron" d="M 618.58 277.05 L 610.85 279.33 L 616.73 284.84"/>
-<path class="chevron" d="M 672.99 289.94 L 665.26 292.22 L 671.15 297.73"/>
-<text class="name" x="737.19" y="305.00" text-anchor="start">Hühnerbrühe-Graben</text>
-<text class="small" x="737.19" y="327.00" text-anchor="start">Zufluss</text></a>
+<path class="pipe inflow" d="M 674.04 455.16 L 744.23 471.18"/>
+<path class="chevron" d="M 705.50 458.24 L 697.79 460.58 L 703.72 466.04"/>
+<path class="chevron" d="M 727.96 463.36 L 720.25 465.71 L 726.18 471.16"/>
+<text class="name" x="762.23" y="471.18" text-anchor="start">Hühnerbrühe-Graben</text>
+<text class="small" x="762.23" y="493.18" text-anchor="start">Zufluss</text></a>
 <a href="https://flussdiagram.me/#wikidata=Q28530458"><title>Rotenbeek – Zufluss</title>
-<path class="pipe inflow" d="M 570.27 569.79 L 593.18 638.05"/>
-<path class="chevron" d="M 584.04 598.25 L 578.02 592.88 L 576.46 600.79"/>
-<path class="chevron" d="M 591.37 620.09 L 585.35 614.73 L 583.79 622.63"/>
-<text class="name" x="611.18" y="638.05" text-anchor="start">Rotenbeek</text>
-<text class="small" x="611.18" y="660.05" text-anchor="start">Zufluss</text></a>
+<path class="pipe inflow" d="M 588.55 562.35 L 619.79 627.22"/>
+<path class="chevron" d="M 605.76 588.87 L 599.12 584.30 L 598.56 592.34"/>
+<path class="chevron" d="M 615.76 609.63 L 609.12 605.06 L 608.55 613.10"/>
+<text class="name" x="637.79" y="627.22" text-anchor="start">Rotenbeek</text>
+<text class="small" x="637.79" y="649.22" text-anchor="start">Zufluss</text></a>
 <a href="https://flussdiagram.me/#wikidata=Q445057"><title>Oder – Zufluss</title>
-<path class="pipe inflow" d="M 527.38 577.83 L 474.35 645.42"/>
-<path class="chevron" d="M 507.91 609.13 L 509.08 601.15 L 501.61 604.19"/>
-<path class="chevron" d="M 490.94 630.76 L 492.11 622.79 L 484.64 625.82"/>
-<text class="name" x="456.35" y="645.42" text-anchor="end">Oder</text>
-<text class="small" x="456.35" y="667.42" text-anchor="end">Zufluss</text></a>
+<path class="pipe inflow main-flow" d="M 451.45 562.35 L 420.21 627.22"/>
+<path class="chevron" d="M 441.44 592.34 L 440.88 584.30 L 434.24 588.87"/>
+<path class="chevron" d="M 431.45 613.10 L 430.88 605.06 L 424.24 609.63"/>
+<text class="name" x="402.21" y="627.22" text-anchor="end">Oder</text>
+<text class="small" x="402.21" y="649.22" text-anchor="end">Zufluss</text></a>
 <a href="https://flussdiagram.me/#wikidata=Q89825449"><title>Königsköpfer Graben – Zufluss</title>
-<path class="pipe inflow" d="M 481.34 266.80 L 320.81 305.00"/>
-<path class="chevron" d="M 417.37 286.14 L 423.26 280.62 L 415.52 278.35"/>
-<path class="chevron" d="M 366.01 298.36 L 371.89 292.85 L 364.15 290.58"/>
-<text class="name" x="302.81" y="305.00" text-anchor="end">Königsköpfer Graben</text>
-<text class="small" x="302.81" y="327.00" text-anchor="end">Zufluss</text></a>
+<path class="pipe inflow" d="M 365.96 455.16 L 295.77 471.18"/>
+<path class="chevron" d="M 336.28 466.04 L 342.21 460.58 L 334.50 458.24"/>
+<path class="chevron" d="M 313.82 471.16 L 319.75 465.71 L 312.04 463.36"/>
+<text class="name" x="277.77" y="471.18" text-anchor="end">Königsköpfer Graben</text>
+<text class="small" x="277.77" y="493.18" text-anchor="end">Zufluss</text></a>
 <a href="https://flussdiagram.me/#osm=way/958614085"><title>Alte Ausflut – Abfluss</title>
-<path class="pipe outflow" d="M 499.39 263.35 L 405.00 220.81"/>
-<path class="chevron" d="M 468.81 245.18 L 460.79 245.95 L 465.52 252.48"/>
-<path class="chevron" d="M 438.61 231.57 L 430.58 232.34 L 435.32 238.87"/>
-<text class="name" x="387.00" y="220.81" text-anchor="end">Alte Ausflut</text>
-<text class="small" x="387.00" y="242.81" text-anchor="end">Abfluss</text></a>
-<path d="M 90 695 L 88.5 721.0" stroke="#506678" stroke-width="2"/>
-<text x="88.5" y="739.0" text-anchor="middle" class="small">N</text>
-<text x="150" y="722" class="small">Blau: Zufluss · Ocker: Abfluss · Chevrons zeigen die Fließrichtung</text>
+<path class="pipe outflow" d="M 396.47 321.49 L 340.18 276.60"/>
+<path class="chevron" d="M 380.70 303.80 L 372.73 302.56 L 375.71 310.05"/>
+<path class="chevron" d="M 362.69 289.43 L 354.72 288.19 L 357.70 295.69"/>
+<text class="name" x="322.18" y="276.60" text-anchor="end">Alte Ausflut</text>
+<text class="small" x="322.18" y="298.60" text-anchor="end">Abfluss</text></a>
+<text x="60" y="722" class="small">Blau: Hauptlauf · Grün: weitere Zuflüsse · Ocker: weitere Abflüsse</text>
+<text x="60" y="744" class="small">Chevrons zeigen die Fließrichtung.</text>
 <text x="60" y="774" class="small">Primärer Abfluss für diesen Entwurf ausdrücklich gewählt: Oder.</text>
 <text x="60" y="797" class="small">Quelle: https://flussdiagram.me/ · geprüft 2026-10-09</text>
 </svg>
