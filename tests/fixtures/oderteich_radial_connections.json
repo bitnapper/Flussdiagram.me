@@ -1,0 +1,74 @@
+{
+  "name": "Oderteich",
+  "river_id": "Q2014443",
+  "area_m2": 260605.00956409436,
+  "center": [
+    10.537025866676148,
+    51.77044289562951
+  ],
+  "ports": [
+    {
+      "river_id": "Q2138905",
+      "name": "Rehberger Graben",
+      "direction": "outflow",
+      "evidence": "source_waterbody",
+      "lon": 10.5375296,
+      "lat": 51.7646102
+    },
+    {
+      "river_id": "Q28530458",
+      "name": "Rotenbeek",
+      "direction": "inflow",
+      "evidence": "directed_boundary_crossing",
+      "lon": 10.5327466,
+      "lat": 51.7770089
+    },
+    {
+      "river_id": "Q28530478",
+      "name": "Hühnerbrühe-Graben",
+      "direction": "inflow",
+      "evidence": "directed_boundary_crossing",
+      "lon": 10.5359801,
+      "lat": 51.7653352
+    },
+    {
+      "river_id": "Q445057",
+      "name": "Oder",
+      "direction": "inflow",
+      "evidence": "directed_boundary_crossing",
+      "lon": 10.5362731,
+      "lat": 51.7748109
+    },
+    {
+      "river_id": "Q445057",
+      "name": "Oder",
+      "direction": "outflow",
+      "evidence": "directed_boundary_crossing",
+      "lon": 10.53758741391192,
+      "lat": 51.764613587828435
+    },
+    {
+      "river_id": "Q89825449",
+      "name": "Königsköpfer Graben",
+      "direction": "inflow",
+      "evidence": "directed_boundary_crossing",
+      "lon": 10.5392782,
+      "lat": 51.7660425
+    },
+    {
+      "river_id": "W958614085",
+      "name": "Alte Ausflut",
+      "direction": "outflow",
+      "evidence": "source_waterbody",
+      "lon": 10.538809,
+      "lat": 51.7647166
+    }
+  ],
+  "primary_outflow": "Q445057",
+  "source": {
+    "url": "https://flussdiagram.me/",
+    "retrieved": "2026-10-09",
+    "note": "Ports extracted from published directed main-stem geometry and source/mouth-waterbody evidence."
+  },
+  "waterbody_kind": "reservoir"
+}
