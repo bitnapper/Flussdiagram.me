@@ -112,3 +112,44 @@ def test_polygon_tile_clipping_keeps_area_and_drops_boundary_only_pieces():
     line=LineString([(2,0),(2,1)])
     assert _polygons(line) is None
     assert _polygons(GeometryCollection([polygon,line])).equals(polygon)
+
+
+def test_polygonize_warning_identifies_osm_object_without_dropping_valid_result(tmp_path, monkeypatch):
+    import warnings
+    import riverfahrplan.connected_waterbodies as module
+    from shapely.geometry import Polygon
+    dataset = fixture()
+    dataset.relations[30] = OsmRelation(30, {'type':'multipolygon', 'natural':'water',
+                                           'water':'lake', 'name':'See'},
+                                       [{'type':'way', 'ref':20, 'role':'outer'}])
+    def warned_polygon(dataset, obj):
+        warnings.warn('invalid value encountered in polygonize', RuntimeWarning)
+        return Polygon([(dataset.nodes[n].lon, dataset.nodes[n].lat) for n in dataset.ways[20].node_ids])
+    monkeypatch.setattr(module, '_relation_polygon', warned_polygon)
+    findings = []
+    catalogue = build_catalogue(dataset, {'Q1'})
+    with warnings.catch_warnings(record=True) as leaked:
+        warnings.simplefilter('always')
+        count = publish_connected_waterbodies(dataset, catalogue, {'rivers':[]}, tmp_path,
+                                              {'Q1'}, findings=findings)
+    assert count == 1 and not leaked
+    assert findings == [{'code':'waterbody_geometry_warning', 'object_type':'relation',
+                         'osm_id':30, 'name':'See',
+                         'detail':'RuntimeWarning: invalid value encountered in polygonize'}]
+
+
+def test_geos_error_skips_only_affected_waterbody_and_records_identity(tmp_path, monkeypatch):
+    import riverfahrplan.connected_waterbodies as module
+    from shapely.errors import GEOSException
+    dataset = fixture()
+    dataset.relations[30] = OsmRelation(30, {'type':'multipolygon', 'natural':'water', 'water':'lake'},
+                                       [{'type':'way', 'ref':20, 'role':'outer'}])
+    dataset.ways[40] = OsmWay(40, [4,5,6,7,4], {'natural':'water', 'water':'pond'})
+    def fail(*args):
+        raise GEOSException('TopologyException: test geometry')
+    monkeypatch.setattr(module, '_relation_polygon', fail)
+    findings = []
+    assert publish_connected_waterbodies(dataset, build_catalogue(dataset, {'Q1'}),
+                                        {'rivers':[]}, tmp_path, {'Q1'}, findings=findings) == 1
+    assert findings[0]['osm_id'] == 30
+    assert findings[0]['code'] == 'waterbody_geometry_error'
