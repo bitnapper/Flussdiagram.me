@@ -44,7 +44,7 @@ def _artifact(output_dir, relative):
     return path
 
 
-def write_waterbody_diagram(model, geometry, output_dir, entries, *, fallback_geometries=None):
+def write_waterbody_diagram(model, geometry, output_dir, entries, *, fallback_geometries=None, standalone_svg=False):
     """Read existing river artifacts; never construct a new main path for a lake."""
     rivers = []
     unavailable = []
@@ -87,6 +87,11 @@ def write_waterbody_diagram(model, geometry, output_dir, entries, *, fallback_ge
     directory = Path(output_dir) / 'waterbodies' / identity
     directory.mkdir(parents=True, exist_ok=True)
     (directory / f'{identity}.svg').write_text(render_radial(data, primary, allow_unresolved=True), encoding='utf-8')
+    standalone = directory / f'{identity}-standalone.svg'
+    if standalone_svg:
+        standalone.write_text(render_radial(data, primary, allow_unresolved=True, embedded=False), encoding='utf-8')
+    else:
+        standalone.unlink(missing_ok=True)
     return f'waterbodies/{identity}/{identity}.svg'
 
 
@@ -107,7 +112,8 @@ def refresh_waterbody_diagrams(output_dir):
         model = json.loads(model_path.read_text(encoding='utf-8'))
         geojson = json.loads(geometry_path.read_text(encoding='utf-8'))
         geometry = unary_union([shape(f['geometry']) for f in geojson['features'] if f.get('geometry')])
-        entry['artifacts']['svg'] = write_waterbody_diagram(model, mapping(geometry), output_dir, entries, fallback_geometries=fallback)
+        entry['artifacts']['svg'] = write_waterbody_diagram(model, mapping(geometry), output_dir, entries, fallback_geometries=fallback,
+                                                           standalone_svg=bool(entry['artifacts'].get('standalone_svg')))
         entry['diagram_available'] = True
         identity = model['river_id']
         if identity in features:
@@ -122,7 +128,7 @@ def refresh_waterbody_diagrams(output_dir):
     return count
 
 
-def publish_connected_waterbodies(dataset, catalogue, manifest, output_dir, successful_ids, *, findings=None):
+def publish_connected_waterbodies(dataset, catalogue, manifest, output_dir, successful_ids, *, findings=None, standalone_svg=False):
     """Use indexed river envelopes, then exact intersections/shared OSM nodes.
 
     A geometric boundary tangency without a shared node is not a connection.
@@ -230,13 +236,15 @@ def publish_connected_waterbodies(dataset, catalogue, manifest, output_dir, succ
         feature = {'type': 'Feature', 'id': identity, 'bbox': bbox, 'geometry': mapping(polygon), 'properties': properties}
         geojson = {'type': 'FeatureCollection', 'schema_version': 2, 'bbox': bbox, 'features': [feature]}
         directory = output_dir / 'waterbodies' / identity
-        svg = write_waterbody_diagram(model, mapping(polygon), output_dir, entries, fallback_geometries=fallback)
+        svg = write_waterbody_diagram(model, mapping(polygon), output_dir, entries, fallback_geometries=fallback, standalone_svg=standalone_svg)
         _write(directory / 'waterbody.json', model)
         _write(directory / f'{identity}.geojson', geojson)
         manifest['rivers'].append({**properties, 'bbox': bbox, 'lawa_ids': [],
                                   'connected_river_ids': [c['river_id'] for c in connections],
                                   'artifacts': {'river_json': f'waterbodies/{identity}/waterbody.json',
                                                 'geojson': f'waterbodies/{identity}/{identity}.geojson', 'svg':svg}})
+        if standalone_svg:
+            manifest['rivers'][-1]['artifacts']['standalone_svg'] = f'waterbodies/{identity}/{identity}-standalone.svg'
         catalogue['features'].append(feature)
     _write(output_dir / 'manifest.json', manifest)
     if groups:

@@ -1,11 +1,8 @@
-<svg class="waterbody-diagram" xmlns="http://www.w3.org/2000/svg" width="1040" height="837" viewBox="0 0 1040 837" data-embedded="true" role="img" aria-labelledby="waterbody-title waterbody-description">
+<svg class="waterbody-diagram" xmlns="http://www.w3.org/2000/svg" width="1040" height="568.2228396175565" viewBox="0 119.0 1040 568.2228396175565" data-embedded="true" role="img" aria-labelledby="waterbody-title waterbody-description">
 <title id="waterbody-title">Oderteich – Anschlussdiagramm</title>
 <desc id="waterbody-description">Schematisches Anschlussdiagramm. Anschlüsse gleichmäßig verteilt und senkrecht zur Kreislinie. Chevrons zeigen belegte Fließrichtungen.</desc>
 <style>svg.waterbody-diagram text{font-family:system-ui,sans-serif;fill:#183344}svg.waterbody-diagram .small{font-size:14px;fill:#506678}svg.waterbody-diagram .name{font-size:19px;font-weight:600}svg.waterbody-diagram a:hover .name{text-decoration:underline}svg.waterbody-diagram .inflow{stroke:#21875b}svg.waterbody-diagram .outflow{stroke:#b76814}svg.waterbody-diagram .main-flow{stroke:#087ea0}svg.waterbody-diagram .unknown{stroke:#66737c;stroke-dasharray:5 5}svg.waterbody-diagram .pipe{fill:none;stroke-width:9;stroke-linecap:round}svg.waterbody-diagram .chevron{fill:none;stroke:#fff;stroke-width:3;stroke-linejoin:round}svg.waterbody-diagram .label-guide{fill:none;stroke:#8ca3ae;stroke-width:1}@media(prefers-color-scheme:dark){svg.waterbody-diagram .background{fill:#12232e}svg.waterbody-diagram text{fill:#e7f3f7}svg.waterbody-diagram .small{fill:#b7cad4}svg.waterbody-diagram .lake{fill:#153f52;stroke:#4dc4dd}svg.waterbody-diagram .inflow{stroke:#83dbab}svg.waterbody-diagram .outflow{stroke:#ffc26d}svg.waterbody-diagram .main-flow{stroke:#52cbe7}svg.waterbody-diagram .chevron{stroke:#12232e}}</style>
-<rect class="background" width="1040" height="837" fill="#f6fafc"/>
-<text x="60" y="60" font-size="15" letter-spacing="2">STEHENDES GEWÄSSER</text>
-<text x="60" y="101" font-size="32" font-weight="650">Oderteich</text>
-<text x="60" y="128" class="small">Gleichmäßige Anschlüsse · primärer Abfluss oben · schematisch</text>
+<rect class="background" y="119.0" width="1040" height="568.2228396175565" fill="#f6fafc"/>
 <circle class="lake" cx="520" cy="420" r="158" fill="#d9eff5" stroke="#087ea0" stroke-width="6"/>
 <text x="520" y="410" text-anchor="middle" font-size="26" font-weight="650">Oderteich</text>
 <text x="520" y="443" text-anchor="middle" font-size="18">0,261 km² Wasserfläche</text>
@@ -52,7 +49,4 @@
 <path class="chevron" d="M 362.69 289.43 L 354.72 288.19 L 357.70 295.69"/>
 <text class="name" x="322.18" y="276.60" text-anchor="end">Alte Ausflut</text>
 <text class="small" x="322.18" y="298.60" text-anchor="end">Abfluss</text></a>
-<text x="60" y="722" class="small">Blau: Hauptlauf · Grün: weitere Zuflüsse · Ocker: weitere Abflüsse</text>
-<text x="60" y="744" class="small">Chevrons zeigen die Fließrichtung. Grau gestrichelt: Richtung ungeklärt.</text>
-<text x="60" y="774" class="small">Hauptabfluss: Oder (ausdrücklich ausgewählt).</text>
 </svg>

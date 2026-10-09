@@ -1125,7 +1125,7 @@ def build_regional_site(
     waterbody_started = time.perf_counter()
     waterbody_findings = []
     connected_waterbody_count = publish_connected_waterbodies(
-        dataset, catalogue, manifest, output_dir, successful_ids, findings=waterbody_findings,
+        dataset, catalogue, manifest, output_dir, successful_ids, findings=waterbody_findings, standalone_svg=standalone_svg,
     )
     stage_times["connected_waterbodies_seconds"] = round(time.perf_counter() - waterbody_started, 3)
     progress(f"Gewässerflächen: {connected_waterbody_count} veröffentlicht; "

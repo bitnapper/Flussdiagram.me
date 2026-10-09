@@ -91,7 +91,7 @@ def test_primary_selection_uses_evidence_and_keeps_ambiguous_outlets_unresolved(
     ns='{http://www.w3.org/2000/svg}'
     assert len(root.findall(ns+'a'))==3
     assert not any('main-flow' in p.attrib.get('class','') for p in root.iter(ns+'path'))
-    assert 'Hauptabfluss nicht eindeutig belegt' in svg
+    assert 'Primärer Abfluss' not in svg
     assert choose_primary_outflow({'ports':[data['ports'][0]]})[1]=='single_outflow'
 
 
@@ -110,7 +110,7 @@ def test_many_long_labels_stay_separated_on_each_side():
                     'direction':'unknown','lon':i+1,'lat':1} for i in range(24)]}
     svg=ElementTree.fromstring(render_radial(data,allow_unresolved=True))
     ns='{http://www.w3.org/2000/svg}'
-    height=float(svg.attrib['viewBox'].split()[3])
+    _, top, _, height=map(float, svg.attrib['viewBox'].split())
     for side in ('start','end'):
         labels=[]
         for link in svg.findall(ns+'a'):
@@ -119,7 +119,7 @@ def test_many_long_labels_stay_separated_on_each_side():
                 labels.append((float(texts[0].attrib['y']),float(texts[-1].attrib['y'])))
         labels.sort()
         assert all(b[0]-a[1]>=8 for a,b in zip(labels,labels[1:]))
-        assert all(0<a<b<height for a,b in labels)
+        assert all(top<a<b<top+height for a,b in labels)
 
 
 def test_eckertalsperre_published_ports_have_ecker_top_and_three_inlets():
@@ -132,3 +132,20 @@ def test_eckertalsperre_published_ports_have_ecker_top_and_three_inlets():
     assert len(links)==4 and links[0].attrib['data-river-id']=='Q1281562'
     assert links[0].find(ns+'path').attrib['d']=='M 520.00 262.00 L 520.00 190.00'
     assert sum(a.attrib['data-river-id']=='Q1281562' for a in links)==2
+
+
+def test_embedded_is_compact_and_only_standalone_has_heading():
+    data=json.loads((Path(__file__).parent/'fixtures/oderteich_radial_connections.json').read_text())
+    ns='{http://www.w3.org/2000/svg}'
+    for embedded in (True,False):
+        root=ElementTree.fromstring(render_radial(data,'Q445057',embedded=embedded))
+        assert root.attrib['data-embedded']==str(embedded).lower()
+        headings=[t for t in root.iter(ns+'text') if t.attrib.get('class')=='heading']
+        assert bool(headings)==(not embedded)
+        text=' '.join(t.text or '' for t in root.iter(ns+'text'))
+        assert 'Blau:' not in text and 'Chevrons zeigen' not in text
+        assert 'Hauptabfluss:' not in text and 'Gleichmäßige Anschlüsse' not in text
+        assert any(t.text=='Oderteich' and t.attrib.get('text-anchor')=='middle' for t in root.iter(ns+'text'))
+    small=ElementTree.fromstring(render_radial(data,'Q445057'))
+    large=ElementTree.fromstring(render_radial(data,'Q445057',embedded=False))
+    assert float(small.attrib['height'])<float(large.attrib['height'])

@@ -183,3 +183,15 @@ def test_site_update_generates_existing_waterbody_diagrams_without_rerendering_r
     assert before==(river_path.read_bytes(), river_path.stat().st_mtime_ns)
     feature=next(f for f in json.loads((output/'catalogue.geojson').read_text())['features'] if f['id']=='Q2')
     assert feature['properties']['diagram_available']
+
+
+def test_optional_standalone_lake_has_heading_and_web_svg_does_not(tmp_path):
+    from riverfahrplan.connected_waterbodies import refresh_waterbody_diagrams
+    output=tmp_path/'dist'
+    build_regional_site(fixture(),output,default_web_dir(),wikidata_ids=['Q1'],standalone_svg=True)
+    entry=next(e for e in json.loads((output/'manifest.json').read_text())['rivers'] if e.get('entity_kind')=='waterbody')
+    assert 'class="heading"' not in (output/entry['artifacts']['svg']).read_text()
+    export=output/entry['artifacts']['standalone_svg']
+    assert 'class="heading"' in export.read_text()
+    refresh_waterbody_diagrams(output)
+    assert export.is_file() and 'class="heading"' in export.read_text()
