@@ -96,12 +96,21 @@ const ids = require(process.argv[1]);
 const entries = ids.entriesFromWebIndex({ rivers: [
   ['Q1', 'Fluss', [10], [20], ['42']],
   ['R3', 'Stollen', [3], [], [], 'stollen'],
-  ['W4', 'Graben', [], [4], []]
+  ['W4', 'Graben', [], [4], []],
+  ['Q5', 'See', [], [5], [], 'waterbodies/Q5', 'waterbody', ['Q1'], true],
+  ['W6', 'Alter See', [], [6], [], 'waterbodies/W6', 'waterbody', ['Q1']]
 ] });
 assert.equal(ids.resolveHash('#wikidata=Q1', entries).qid, 'Q1');
 assert.equal(ids.resolveHash('#osm=relation/3', entries).qid, 'R3');
 assert.equal(ids.resolveHash('#osm=way/4', entries).qid, 'W4');
 assert.equal(ids.resolveHash('#lawa=42', entries).qid, 'Q1');
 assert.equal(entries[1].artifacts.svg, 'stollen/R3.svg');
+assert.equal(entries[3].artifacts.svg, 'waterbodies/Q5/Q5.svg');
+assert.equal(entries[3].artifacts.river_json, 'waterbodies/Q5/waterbody.json');
+assert.equal(entries[3].diagram_available, true);
+assert.equal(ids.resolveHash('#wikidata=Q5', entries).qid, 'Q5');
+assert.equal(entries[4].artifacts.svg, undefined);
+assert.equal(entries[4].detail_available, true);
+assert.equal(ids.resolveHash('#osm=way/6', entries).qid, 'W6');
 """
     subprocess.run(["node", "-e", program, str(module)], check=True)

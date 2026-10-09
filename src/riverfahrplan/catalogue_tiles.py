@@ -118,6 +118,8 @@ def write_web_catalogue(catalogue, manifest, output_dir):
             row.append(base)
         if entry.get("entity_kind") == "waterbody":
             row.extend(["waterbody", entry.get("connected_river_ids", [])])
+            if entry.get("diagram_available") and entry.get("artifacts", {}).get("svg"):
+                row.append(True)
         rivers.append(row)
     index = {
         "schema_version": 1, "bbox": catalogue.get("bbox"),

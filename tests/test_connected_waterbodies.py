@@ -30,19 +30,22 @@ def publish(dataset, tmp_path):
     return count,catalogue,manifest
 
 
-def test_connected_lake_has_detail_area_and_polygon_without_river_diagram(tmp_path):
+def test_connected_lake_has_detail_area_polygon_and_radial_diagram(tmp_path):
     count,catalogue,manifest=publish(fixture(),tmp_path)
     assert count==1
     entry=manifest['rivers'][0]
     assert entry['entity_kind']=='waterbody' and entry['wikidata_id']=='Q2'
-    assert 'svg' not in entry['artifacts']
+    assert entry['diagram_available'] and (tmp_path/entry['artifacts']['svg']).is_file()
+    assert 'data-embedded="true"' in (tmp_path/entry['artifacts']['svg']).read_text()
     model=json.loads((tmp_path/entry['artifacts']['river_json']).read_text())
     assert 180000 < model['area_m2'] < 200000
     assert 'main_length_km' not in model and 'volume' not in model
     assert model['connections']==[{'river_id':'Q1','name':'Bach'}]
+    assert model['diagram']['primary_selection']=='no_proven_outflow'
+    assert all(p['direction']=='unknown' for p in model['diagram']['ports'])
     write_web_catalogue(catalogue,manifest,tmp_path)
     index=json.loads((tmp_path/'web-index.json').read_text())
-    assert index['rivers'][0][-3:]==['waterbodies/Q2','waterbody',['Q1']]
+    assert index['rivers'][0][-4:]==['waterbodies/Q2','waterbody',['Q1'],True]
     tile=json.loads((tmp_path/'catalogue-tiles'/index['tiles'][0][2]).read_text())
     assert any(f['geometry']['type'] in {'Polygon','MultiPolygon'} for f in tile['features'])
 
@@ -91,6 +94,10 @@ def test_full_build_keeps_river_results_and_publishes_connected_lake(tmp_path):
     assert report['summary']['rendered_rivers']==1 and report['summary']['failed_rivers']==0
     assert report['connected_waterbodies']['published']==1
     assert (tmp_path/'dist/waterbodies/Q2/waterbody.json').is_file()
+    lake=json.loads((tmp_path/'dist/waterbodies/Q2/waterbody.json').read_text())
+    assert {p['direction'] for p in lake['diagram']['ports']}=={'inflow','outflow'}
+    assert lake['diagram']['primary_outflow_id']=='Q1'
+    assert (tmp_path/'dist/waterbodies/Q2/Q2.svg').is_file()
     river=json.loads((tmp_path/'dist/rivers/Q1/river.json').read_text())
     assert river['main_length_km'] > 0 and river['main_path']
 
@@ -153,3 +160,26 @@ def test_geos_error_skips_only_affected_waterbody_and_records_identity(tmp_path,
                                         {'rivers':[]}, tmp_path, {'Q1'}, findings=findings) == 1
     assert findings[0]['osm_id'] == 30
     assert findings[0]['code'] == 'waterbody_geometry_error'
+
+
+def test_site_update_generates_existing_waterbody_diagrams_without_rerendering_rivers(tmp_path):
+    from riverfahrplan.web_assets import main
+    output=tmp_path/'dist'
+    build_regional_site(fixture(),output,default_web_dir(),wikidata_ids=['Q1'])
+    river_path=output/'rivers/Q1/Q1.svg'
+    before=(river_path.read_bytes(), river_path.stat().st_mtime_ns)
+    manifest_path=output/'manifest.json'
+    manifest=json.loads(manifest_path.read_text())
+    lake=next(e for e in manifest['rivers'] if e.get('entity_kind')=='waterbody')
+    (output/lake['artifacts'].pop('svg')).unlink()
+    lake['diagram_available']=False
+    manifest_path.write_text(json.dumps(manifest))
+    assert main([str(output),'--waterbody-diagrams'])==0
+    manifest=json.loads(manifest_path.read_text())
+    lake=next(e for e in manifest['rivers'] if e.get('entity_kind')=='waterbody')
+    assert lake['diagram_available'] and (output/lake['artifacts']['svg']).is_file()
+    row=next(r for r in json.loads((output/'web-index.json').read_text())['rivers'] if r[0]=='Q2')
+    assert row[8] is True
+    assert before==(river_path.read_bytes(), river_path.stat().st_mtime_ns)
+    feature=next(f for f in json.loads((output/'catalogue.geojson').read_text())['features'] if f['id']=='Q2')
+    assert feature['properties']['diagram_available']

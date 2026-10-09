@@ -1,12 +1,12 @@
 # Verbundene Wasserflächen und saisonale Bilder
 
-Der regionale Build veröffentlicht nach den Flussdiagrammen zusätzlich Detailansichten für verbundene Seen, Teiche, Stauseen und Becken. Diese stehen in Suche und Kartenkatalog zur Auswahl. Ein Fluss verlinkt seine verbundenen Wasserflächen; deren Detailansichten verlinken die verfügbaren Fließgewässer zurück. Es wird kein Flussdiagramm oder künstlicher Hauptlauf für einen See erzeugt.
+Der regionale Build veröffentlicht nach den Flussdiagrammen zusätzlich Detailansichten für verbundene Seen, Teiche, Stauseen und Becken. Diese stehen in Suche und Kartenkatalog zur Auswahl. Ein Fluss verlinkt seine verbundenen Wasserflächen; deren Detailansichten verlinken die verfügbaren Fließgewässer zurück. Ein Kreisdiagramm zeigt die belegten Anschlüsse; ein künstlicher Hauptlauf oder eine Kilometerachse für den See wird nicht erzeugt.
 
 Erfasst werden geschlossene OSM-Ways sowie vollständige Wasserflächen-Multipolygone (`natural=water`, unterstützte `water=*`-Werte; außerdem `landuse=reservoir`). Flussflächen (`water=river`/`waterway=riverbank`) gehören nicht dazu. Die Verbindung muss zu einem erfolgreich dargestellten Gewässer im aktuellen Katalog bestehen: eine tatsächlich durch die Wasserfläche verlaufende Linie oder ein gemeinsamer OSM-Knoten an der Wasserfläche. Geometrische Nachbarschaft und bloße punktförmige Randberührung ohne gemeinsamen Knoten reichen nicht. Inseln/Innenringe bleiben ausgespart. Unvollständige oder ungültige Flächengeometrien werden nicht als geschlossene Wasserfläche ausgegeben.
 
 Eine räumliche Vorauswahl über den Fließgewässerkatalog begrenzt die genaue Geometrieprüfung. Der zusätzliche Abschlussschritt wird als `connected_waterbodies_seconds` gemessen; `build-report.json` enthält `connected_waterbodies.published`. Der Deutschland-Laufzeit- und Speicherbedarf dieser Erweiterung muss im realen Build geprüft werden. Hauptpfad, Kilometerberechnung und bestehende Flussdiagramme bleiben unverändert. Einzugsgebietsexporte bearbeiten weiterhin nur Fließgewässer.
 
-Die Detailartefakte liegen unter `waterbodies/<Kennung>/waterbody.json` und `<Kennung>.geojson`. Sie erscheinen als `entity_kind=waterbody` in Manifest und kompaktem Web-Index, mit `detail_available=true` statt `diagram_available=true`. Es gibt kein SVG. OSM-Objekte ohne Wikidata behalten eine Kennung nach Relation oder Way (`R…`/`W…`). Identische Namen werden nicht zusammengefasst; dieselbe Wikidata-Identität fasst mehrere zugehörige Wasserflächen geometrisch zusammen. Die bestehenden Hash-Links mit `wikidata=` und `osm=` funktionieren weiterhin.
+Die Artefakte liegen unter `waterbodies/<Kennung>/waterbody.json`, `<Kennung>.geojson` und `<Kennung>.svg`. Sie erscheinen als `entity_kind=waterbody` in Manifest und kompaktem Web-Index, mit `detail_available=true` und `diagram_available=true`. Der Web-Index enthält für neue Wasserflächen zusätzlich die SVG-Verfügbarkeit; alte Detailansichten ohne dieses Feld bleiben nutzbar. OSM-Objekte ohne Wikidata behalten eine Kennung nach Relation oder Way (`R…`/`W…`). Identische Namen werden nicht zusammengefasst; dieselbe Wikidata-Identität fasst mehrere zugehörige Wasserflächen geometrisch zusammen. Die bestehenden Hash-Links mit `wikidata=` und `osm=` funktionieren weiterhin.
 
 ## Metriken und Bilder
 
@@ -21,3 +21,27 @@ Die Webseite verknüpft dargestellte Wasserflächen beim Laden des SVG anhand ih
 Warnungen bei der Polygonbildung werden mit OSM-Objekttyp, ID, Name und Meldung unter `connected_waterbodies.geometry_findings` im Build-Report gesammelt. Der Abschluss nennt die Anzahl veröffentlichter Wasserflächen und Geometriehinweise. Eine Warnung allein verwirft keine gültige Geometrie; die bestehende Gültigkeitsprüfung bleibt maßgeblich. GEOS-Fehler und nicht endliche Koordinaten führen zum Überspringen des betroffenen Objekts, ohne andere Wasserflächen abzubrechen. Der Report ermöglicht die gezielte Prüfung der Quelldaten; er beweist nicht, dass jede Polygonwarnung einen Mappingfehler bezeichnet.
 
 Die Kartenübersicht prüft sowohl Linien als auch Polygon-/MultiPolygon-Wasserflächen auf Überschneidung mit dem sichtbaren Ausschnitt. Eine vollständig hineingezoomte Wasserfläche bleibt sichtbar und auswählbar; ein Ausschnitt vollständig innerhalb eines Innenrings (Insel) zählt nicht als Wasserfläche. Die Suche verwendet weiterhin den vollständigen Web-Index unabhängig vom Kartenzoom.
+
+## Kreisdiagramme
+
+Der regionale Build erzeugt die Kreisdiagramme im Abschlussschritt automatisch, auch bei einem inkrementellen Lauf mit wiederverwendeten Flussartefakten. Gleichmäßig verteilte Anschlüsse stehen senkrecht zur Kreislinie. Ihre relative Reihenfolge folgt der Uferlage; Winkel und Anschlusslängen sind schematisch. Es gibt keinen Nordpfeil. Chevrons zeigen nur belegte Fließrichtungen. Name, OSM-Wasserfläche und Gewässertyp stehen im Kreis. Die Anschlüsse verlinken ihre im Katalog verfügbaren Gewässeransichten, einschließlich Kennungen ohne Wikidata.
+
+Ein einzelner belegter Abfluss steht als Hauptabfluss oben. Bei mehreren Abflüssen wird nur dann ein Hauptabfluss gewählt, wenn genau ein Gewässer sowohl einen belegten Zufluss als auch genau einen belegten Abfluss besitzt. Beispiel Oderteich: Oder als durchfließendes Gewässer, Rehberger Graben und Alte Ausflut als weitere Abflüsse. Die Auswahl wird in `waterbody.json` unter `diagram.primary_selection` dokumentiert; sie nutzt weder Länge noch Namensähnlichkeit. Bei Mehrdeutigkeit wird der Kreis trotzdem erzeugt, aber ohne Hauptlauf-Zuordnung. Ein Abfluss oben ist dann nur eine Layoutposition.
+
+Blau kennzeichnet den Hauptlauf, Grün weitere Zuflüsse, Ocker weitere Abflüsse. Ungeklärte Anschlüsse sind grau gestrichelt und ohne Chevrons. Dafür werden gerichtete Hauptlauf-Geometrien (`coordinate_order=source_to_mouth`) und die vorhandenen Quell-/Mündungs-Wasserflächenbelege geprüft. Richtungs-QA verhindert erfundene Pfeile. Eine belegte Katalogverbindung über einen Nebenlauf bleibt sichtbar, erhält ohne gerichteten Anschlussbeleg jedoch keine angenommene Richtung. Die JSON-Daten halten Ports, Richtungsbelege und fehlende Flussartefakte fest. Die Farbänderung bestehender Flussdiagramme ist ein separater Schritt.
+
+Eckertalsperre mit Ecker als Hauptlauf und den beiden Peseke-Zuflüssen:
+
+![Kreisdiagramm der Eckertalsperre](previews/eckertalsperre-radial.png)
+
+### Vorhandenen Build ergänzen
+
+Nach Übernahme der Änderung und Aktualisierung der Installation:
+
+```sh
+git pull
+python3 -m pip install -e '.[dev]'
+riverfahrplan-web-assets dist-germany --waterbody-diagrams
+```
+
+Dieser Aufruf liest vorhandene Wasserflächen-, Fluss-JSONs und GeoJSONs, erzeugt nur die Kreis-SVGs und aktualisiert Wasserflächendaten, Manifest, Katalog, Web-Index und Website. Es werden keine PBFs geladen und keine Fluss-SVGs neu gerendert. Die Katalogkacheln werden beim Aktualisieren des Webkatalogs ebenfalls abgeglichen. Anschließend den Output wie gewohnt hochladen. `riverfahrplan-web-assets dist-germany` ohne die Option bleibt ein Website-Update ohne Diagrammerzeugung.

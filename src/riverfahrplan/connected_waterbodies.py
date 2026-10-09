@@ -1,4 +1,4 @@
-"""Publish connected standing waters as detail views, without a river model."""
+"""Publish connected standing waters with detail data and radial diagrams."""
 import json
 import math
 import warnings
@@ -9,10 +9,11 @@ from shapely.errors import GEOSException
 from shapely.geometry import Polygon, box, mapping, shape
 from shapely.geometry.polygon import orient
 from shapely.strtree import STRtree
-from shapely.ops import unary_union
+from shapely.ops import unary_union, nearest_points
 
 from .areas import _relation_polygon
 from .graph import GEOD
+from .waterbody_radial import connection_ports, choose_primary_outflow, render_radial
 
 KINDS = {'lake', 'pond', 'reservoir', 'basin', 'water'}
 
@@ -34,6 +35,91 @@ def _area(geometry):
 def _write(path, value):
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(json.dumps(value, ensure_ascii=False, separators=(',', ':')) + '\n', encoding='utf-8')
+
+
+def _artifact(output_dir, relative):
+    path = (Path(output_dir) / relative).resolve()
+    if not path.is_relative_to(Path(output_dir).resolve()):
+        raise ValueError(f'Gewässerartefakt außerhalb des Ausgabeordners: {relative}')
+    return path
+
+
+def write_waterbody_diagram(model, geometry, output_dir, entries, *, fallback_geometries=None):
+    """Read existing river artifacts; never construct a new main path for a lake."""
+    rivers = []
+    unavailable = []
+    fallback_geometries = fallback_geometries or {}
+    for connection in model['connections']:
+        identity = connection['river_id']
+        artifacts = entries.get(identity, {}).get('artifacts', {})
+        try:
+            river = json.loads(_artifact(output_dir, artifacts.get('river_json', f'rivers/{identity}/river.json')).read_text(encoding='utf-8'))
+            geojson = json.loads(_artifact(output_dir, artifacts.get('geojson', f'rivers/{identity}/{identity}.geojson')).read_text(encoding='utf-8'))
+        except (OSError, json.JSONDecodeError):
+            unavailable.append(identity)
+            river = {}
+            fallback = fallback_geometries.get(identity)
+            parts = ([fallback] if fallback and fallback['type'] == 'LineString' else
+                     [{'type':'LineString', 'coordinates':coords} for coords in fallback.get('coordinates', [])]
+                     if fallback and fallback['type'] == 'MultiLineString' else [])
+            geojson = {'features':[{'properties':{'feature_type':'main_stem'}, 'geometry':part} for part in parts]}
+        rivers.append((connection, river, geojson))
+    data = connection_ports(model, geometry, rivers)
+    # A proved catalogue connection can involve a side path rather than the
+    # published main stem. Retain it, explicitly without inferred direction.
+    polygon = shape(geometry)
+    for connection, river, geojson in rivers:
+        if any(p['river_id'] == connection['river_id'] for p in data['ports']):
+            continue
+        geometries = [shape(f['geometry']) for f in geojson['features']
+                      if f.get('geometry') and f.get('properties', {}).get('feature_type') == 'main_stem']
+        fallback = fallback_geometries.get(connection['river_id'])
+        if fallback:
+            geometries.append(shape(fallback))
+        point = nearest_points(polygon.boundary, unary_union(geometries))[0] if geometries else polygon.boundary.interpolate(0)
+        data['ports'].append({**connection, 'direction':'unknown', 'evidence':'connected_catalogue_without_directed_port',
+                              'lon':point.x, 'lat':point.y})
+    primary, reason = choose_primary_outflow(data)
+    data['primary_selection'] = reason
+    model['diagram'] = {'kind':'radial', 'ports':data['ports'], 'primary_outflow_id':primary,
+                        'primary_selection':reason, 'unavailable_river_artifacts':unavailable}
+    identity = model['river_id']
+    directory = Path(output_dir) / 'waterbodies' / identity
+    directory.mkdir(parents=True, exist_ok=True)
+    (directory / f'{identity}.svg').write_text(render_radial(data, primary, allow_unresolved=True), encoding='utf-8')
+    return f'waterbodies/{identity}/{identity}.svg'
+
+
+def refresh_waterbody_diagrams(output_dir):
+    """Regenerate lake diagrams from a finished build, without loading a PBF."""
+    output_dir = Path(output_dir)
+    manifest = json.loads((output_dir / 'manifest.json').read_text(encoding='utf-8'))
+    catalogue = json.loads((output_dir / 'catalogue.geojson').read_text(encoding='utf-8'))
+    entries = {e.get('river_id') or e['wikidata_id']:e for e in manifest['rivers']}
+    features = {f['properties'].get('river_id') or f['properties'].get('wikidata_id'):f for f in catalogue['features']}
+    fallback = {identity:f['geometry'] for identity,f in features.items() if f.get('geometry')}
+    count = 0
+    for entry in manifest['rivers']:
+        if entry.get('entity_kind') != 'waterbody':
+            continue
+        model_path = _artifact(output_dir, entry['artifacts']['river_json'])
+        geometry_path = _artifact(output_dir, entry['artifacts']['geojson'])
+        model = json.loads(model_path.read_text(encoding='utf-8'))
+        geojson = json.loads(geometry_path.read_text(encoding='utf-8'))
+        geometry = unary_union([shape(f['geometry']) for f in geojson['features'] if f.get('geometry')])
+        entry['artifacts']['svg'] = write_waterbody_diagram(model, mapping(geometry), output_dir, entries, fallback_geometries=fallback)
+        entry['diagram_available'] = True
+        identity = model['river_id']
+        if identity in features:
+            features[identity]['properties']['diagram_available'] = True
+        for feature in geojson['features']:
+            feature['properties']['diagram_available'] = True
+        _write(model_path, model)
+        _write(geometry_path, geojson)
+        count += 1
+    _write(output_dir / 'manifest.json', manifest)
+    _write(output_dir / 'catalogue.geojson', catalogue)
+    return count
 
 
 def publish_connected_waterbodies(dataset, catalogue, manifest, output_dir, successful_ids, *, findings=None):
@@ -125,6 +211,8 @@ def publish_connected_waterbodies(dataset, catalogue, manifest, output_dir, succ
         group['objects'].append({'object_type': object_type, 'osm_id': obj.osm_id, 'tags': obj.tags, 'roles': ['main']})
         group['connections'].update(connections)
     output_dir = Path(output_dir)
+    entries = {e.get('river_id') or e['wikidata_id']:e for e in manifest['rivers']}
+    fallback = {f['properties'].get('river_id') or f['properties'].get('wikidata_id'):f['geometry'] for f in rivers}
     for identity, group in sorted(groups.items()):
         polygon = unary_union(group.pop('polygons'))
         objects = group['objects']
@@ -135,19 +223,20 @@ def publish_connected_waterbodies(dataset, catalogue, manifest, output_dir, succ
                  'connections': connections, 'metadata': {'osm_objects': objects},
                  'events': [], 'branches': [], 'passages': [], 'source_branches': []}
         properties = {'entity_kind': 'waterbody', 'feature_type': 'waterbody', 'river_id': identity,
-                      'wikidata_id': group['wikidata_id'], 'name': group['name'], 'diagram_available': False, 'detail_available': True,
+                      'wikidata_id': group['wikidata_id'], 'name': group['name'], 'diagram_available': True, 'detail_available': True,
                       'geometry_complete': True, 'waterway_types': [group['kind']],
                       'osm_relation_ids': sorted(o['osm_id'] for o in objects if o['object_type'] == 'relation'),
                       'osm_way_ids': sorted(o['osm_id'] for o in objects if o['object_type'] == 'way')}
         feature = {'type': 'Feature', 'id': identity, 'bbox': bbox, 'geometry': mapping(polygon), 'properties': properties}
         geojson = {'type': 'FeatureCollection', 'schema_version': 2, 'bbox': bbox, 'features': [feature]}
         directory = output_dir / 'waterbodies' / identity
+        svg = write_waterbody_diagram(model, mapping(polygon), output_dir, entries, fallback_geometries=fallback)
         _write(directory / 'waterbody.json', model)
         _write(directory / f'{identity}.geojson', geojson)
         manifest['rivers'].append({**properties, 'bbox': bbox, 'lawa_ids': [],
                                   'connected_river_ids': [c['river_id'] for c in connections],
                                   'artifacts': {'river_json': f'waterbodies/{identity}/waterbody.json',
-                                                'geojson': f'waterbodies/{identity}/{identity}.geojson'}})
+                                                'geojson': f'waterbodies/{identity}/{identity}.geojson', 'svg':svg}})
         catalogue['features'].append(feature)
     _write(output_dir / 'manifest.json', manifest)
     if groups:

@@ -1,0 +1,40 @@
+<svg class="waterbody-diagram" xmlns="http://www.w3.org/2000/svg" width="1040" height="880.0" viewBox="0 0 1040 880.0" data-embedded="true" role="img" aria-labelledby="waterbody-title waterbody-description">
+<title id="waterbody-title">Eckertalsperre – Anschlussdiagramm</title>
+<desc id="waterbody-description">Schematisches Anschlussdiagramm. Anschlüsse gleichmäßig verteilt und senkrecht zur Kreislinie. Chevrons zeigen belegte Fließrichtungen.</desc>
+<style>svg.waterbody-diagram text{font-family:system-ui,sans-serif;fill:#183344}svg.waterbody-diagram .small{font-size:14px;fill:#506678}svg.waterbody-diagram .name{font-size:19px;font-weight:600}svg.waterbody-diagram a:hover .name{text-decoration:underline}svg.waterbody-diagram .inflow{stroke:#21875b}svg.waterbody-diagram .outflow{stroke:#b76814}svg.waterbody-diagram .main-flow{stroke:#087ea0}svg.waterbody-diagram .unknown{stroke:#66737c;stroke-dasharray:5 5}svg.waterbody-diagram .pipe{fill:none;stroke-width:9;stroke-linecap:round}svg.waterbody-diagram .chevron{fill:none;stroke:#fff;stroke-width:3;stroke-linejoin:round}svg.waterbody-diagram .label-guide{fill:none;stroke:#8ca3ae;stroke-width:1}@media(prefers-color-scheme:dark){svg.waterbody-diagram .background{fill:#12232e}svg.waterbody-diagram text{fill:#e7f3f7}svg.waterbody-diagram .small{fill:#b7cad4}svg.waterbody-diagram .lake{fill:#153f52;stroke:#4dc4dd}svg.waterbody-diagram .inflow{stroke:#83dbab}svg.waterbody-diagram .outflow{stroke:#ffc26d}svg.waterbody-diagram .main-flow{stroke:#52cbe7}svg.waterbody-diagram .chevron{stroke:#12232e}}</style>
+<rect class="background" width="1040" height="880.0" fill="#f6fafc"/>
+<text x="60" y="60" font-size="15" letter-spacing="2">STEHENDES GEWÄSSER</text>
+<text x="60" y="101" font-size="32" font-weight="650">Eckertalsperre</text>
+<text x="60" y="128" class="small">Gleichmäßige Anschlüsse · primärer Abfluss oben · schematisch</text>
+<circle class="lake" cx="520" cy="420" r="158" fill="#d9eff5" stroke="#087ea0" stroke-width="6"/>
+<text x="520" y="410" text-anchor="middle" font-size="26" font-weight="650">Eckertalsperre</text>
+<text x="520" y="443" text-anchor="middle" font-size="18">0,606 km² Wasserfläche</text>
+<text x="520" y="471" text-anchor="middle" class="small">Stausee</text>
+<a href="https://flussdiagram.me/#wikidata=Q1281562" data-river-id="Q1281562" role="link" tabindex="0" class="waterway-link waterway-link-hosted"><title>Ecker – Abfluss</title>
+<path class="pipe outflow main-flow" d="M 520.00 262.00 L 520.00 190.00"/>
+<path class="chevron" d="M 524.00 238.64 L 520.00 231.64 L 516.00 238.64"/>
+<path class="chevron" d="M 524.00 215.60 L 520.00 208.60 L 516.00 215.60"/>
+<text class="name" x="520.00" y="159.00" text-anchor="middle">Ecker</text>
+<text class="small" x="520.00" y="181.00" text-anchor="middle">Primärer Abfluss</text></a>
+<a href="https://flussdiagram.me/#wikidata=Q141324016" data-river-id="Q141324016" role="link" tabindex="0" class="waterway-link waterway-link-hosted"><title>Kleine Peseke – Zufluss</title>
+<path class="pipe inflow" d="M 678.00 420.00 L 750.00 420.00"/>
+<path class="chevron" d="M 709.36 416.00 L 702.36 420.00 L 709.36 424.00"/>
+<path class="chevron" d="M 732.40 416.00 L 725.40 420.00 L 732.40 424.00"/>
+<text class="name" x="768.00" y="420.00" text-anchor="start">Kleine Peseke</text>
+<text class="small" x="768.00" y="442.00" text-anchor="start">Zufluss</text></a>
+<a href="https://flussdiagram.me/#wikidata=Q90018663" data-river-id="Q90018663" role="link" tabindex="0" class="waterway-link waterway-link-hosted"><title>Großes Peseke – Zufluss</title>
+<path class="pipe inflow" d="M 520.00 578.00 L 520.00 650.00"/>
+<path class="chevron" d="M 524.00 609.36 L 520.00 602.36 L 516.00 609.36"/>
+<path class="chevron" d="M 524.00 632.40 L 520.00 625.40 L 516.00 632.40"/>
+<text class="name" x="520.00" y="681.00" text-anchor="middle">Großes Peseke</text>
+<text class="small" x="520.00" y="703.00" text-anchor="middle">Zufluss</text></a>
+<a href="https://flussdiagram.me/#wikidata=Q1281562" data-river-id="Q1281562" role="link" tabindex="0" class="waterway-link waterway-link-hosted"><title>Ecker – Zufluss</title>
+<path class="pipe inflow main-flow" d="M 362.00 420.00 L 290.00 420.00"/>
+<path class="chevron" d="M 330.64 424.00 L 337.64 420.00 L 330.64 416.00"/>
+<path class="chevron" d="M 307.60 424.00 L 314.60 420.00 L 307.60 416.00"/>
+<text class="name" x="272.00" y="420.00" text-anchor="end">Ecker</text>
+<text class="small" x="272.00" y="442.00" text-anchor="end">Zufluss</text></a>
+<text x="60" y="765.0" class="small">Blau: Hauptlauf · Grün: weitere Zuflüsse · Ocker: weitere Abflüsse</text>
+<text x="60" y="787.0" class="small">Chevrons zeigen die Fließrichtung. Grau gestrichelt: Richtung ungeklärt.</text>
+<text x="60" y="817.0" class="small">Hauptabfluss: Ecker (einziger belegter Abfluss).</text>
+</svg>

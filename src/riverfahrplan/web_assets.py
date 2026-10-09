@@ -483,12 +483,19 @@ def make_parser():
     parser.add_argument("output", type=Path, help="deployable output directory")
     parser.add_argument("--site-url", default=DEFAULT_SITE_URL,
                         help="öffentliche Basis-URL für Canonicals und Sitemap")
+    parser.add_argument("--waterbody-diagrams", action="store_true",
+                        help="Kreisdiagramme stehender Gewässer aus vorhandenen Build-Artefakten erzeugen (ohne PBF)")
     return parser
 
 
 def main(argv=None):
     args = make_parser().parse_args(argv)
     try:
+        if args.waterbody_diagrams:
+            from .connected_waterbodies import refresh_waterbody_diagrams
+            print("Gewässerdiagramme: vorhandene Build-Artefakte aufbereiten …", flush=True)
+            diagrams = refresh_waterbody_diagrams(args.output)
+            print(f"Gewässerdiagramme: {diagrams} SVGs erzeugt; Webkatalog aktualisieren …", flush=True)
         _versions, count = prepare_web_site(default_web_dir(), args.output, args.site_url)
     except (OSError, ValueError, json.JSONDecodeError) as exc:
         print(f"Fehler: {exc}")

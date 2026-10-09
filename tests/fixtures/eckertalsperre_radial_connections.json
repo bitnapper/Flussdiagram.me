@@ -1,0 +1,50 @@
+{
+  "name": "Eckertalsperre",
+  "river_id": "Q277889",
+  "area_m2": 606435.7569779141,
+  "waterbody_kind": "reservoir",
+  "center": [
+    10.584059626966953,
+    51.83521003569073
+  ],
+  "ports": [
+    {
+      "river_id": "Q1281562",
+      "name": "Ecker",
+      "direction": "inflow",
+      "evidence": "directed_boundary_crossing",
+      "lon": 10.57762778225029,
+      "lat": 51.82545672957162
+    },
+    {
+      "river_id": "Q1281562",
+      "name": "Ecker",
+      "direction": "outflow",
+      "evidence": "directed_boundary_crossing",
+      "lon": 10.5793104,
+      "lat": 51.840927
+    },
+    {
+      "river_id": "Q141324016",
+      "name": "Kleine Peseke",
+      "direction": "inflow",
+      "evidence": "directed_boundary_crossing",
+      "lon": 10.59020155356824,
+      "lat": 51.832558218896416
+    },
+    {
+      "river_id": "Q90018663",
+      "name": "Großes Peseke",
+      "direction": "inflow",
+      "evidence": "directed_boundary_crossing",
+      "lon": 10.579947086006417,
+      "lat": 51.82612694846603
+    }
+  ],
+  "primary_outflow": "Q1281562",
+  "primary_selection": "single_outflow",
+  "source": {
+    "url": "https://flussdiagram.me/",
+    "retrieved": "2026-10-09"
+  }
+}
