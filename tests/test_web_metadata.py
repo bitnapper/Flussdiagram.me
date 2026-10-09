@@ -1016,3 +1016,41 @@ def test_metadata_normalises_and_compares_tributary_orientation():
         "missing": "missing",
         "unverified": "unverified",
     }
+
+
+@pytest.mark.skipif(NODE is None, reason='node is required')
+def test_winter_image_claims_and_hemisphere_selection():
+    result = _run_node(f'''
+require({json.dumps(str(METADATA_JS))});
+const api=globalThis.RIVERFAHRPLAN_METADATA;
+const claim=(filename)=>({{rank:'normal',mainsnak:{{snaktype:'value',datavalue:{{value:filename}}}}}});
+const data=api.normaliseEntity({{entities:{{Q1:{{id:'Q1',claims:{{P18:[claim('Normal.jpg')],P5252:[claim('Winter.jpg')]}}}}}}}}, 'Q1', ['de']);
+const facts=data.facts;
+console.log(JSON.stringify({{
+  winter:facts.winterImages,
+  northWinter:api.imageCandidateGroups(facts,52,new Date(2026,11,15)),
+  northSummer:api.imageCandidateGroups(facts,52,new Date(2026,6,15)),
+  southWinter:api.imageCandidateGroups(facts,-40,new Date(2026,6,15)),
+  unknown:api.imageCandidateGroups(facts,null,new Date(2026,11,15)),
+  tropical:api.imageCandidateGroups(facts,5,new Date(2026,11,15)),
+  absent:api.imageCandidateGroups({{images:facts.images}},52,new Date(2026,11,15))
+}}));
+''')
+    assert result['winter'][0]['filename']=='Winter.jpg'
+    assert result['northWinter'][0][0]['filename']=='Winter.jpg'
+    assert result['northWinter'][1][0]['filename']=='Normal.jpg'
+    assert result['southWinter'][0][0]['filename']=='Winter.jpg'
+    for key in ['northSummer','unknown','tropical','absent']:
+        assert result[key][0][0]['filename']=='Normal.jpg'
+
+
+@pytest.mark.skipif(NODE is None, reason='node is required')
+def test_waterbody_web_index_has_detail_json_and_no_svg():
+    result=_run_node(f'''
+require({json.dumps(str(RIVER_IDS_JS))});
+const api=globalThis.RIVERFAHRPLAN_RIVER_IDS;
+console.log(JSON.stringify(api.entriesFromWebIndex({{rivers:[['Q2','See',[],[20],[],'waterbodies/Q2','waterbody']]}})[0]));
+''')
+    assert result['entity_kind']=='waterbody'
+    assert result['artifacts']['river_json']=='waterbodies/Q2/waterbody.json'
+    assert 'svg' not in result['artifacts']

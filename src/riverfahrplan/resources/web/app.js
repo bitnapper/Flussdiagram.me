@@ -432,7 +432,7 @@
   }
 
   function overviewStyle(feature) {
-    const available = Boolean(feature.properties.diagram_available);
+    const available = Boolean(feature.properties.diagram_available || feature.properties.detail_available);
     return {
       color: available ? "#0d6f9f" : "#64777f",
       weight: available ? 5 : 3,
@@ -789,7 +789,8 @@
     const matching = query ? state.searchMatches : null;
     const listed = matching ? matching.slice(0, 100).map((entry) => ({
       id: entry.river_id || entry.wikidata_id,
-      properties: { ...entry, diagram_available: true }
+      properties: { ...entry, diagram_available: entry.entity_kind !== "waterbody",
+        detail_available: entry.entity_kind === "waterbody" }
     })) : [...new Map(features.map((feature) => [feature.id, feature])).values()];
     elements.riverList.replaceChildren();
 
@@ -816,7 +817,7 @@
 
     for (const feature of listed) {
       const item = document.createElement("li");
-      const available = Boolean(feature.properties.diagram_available);
+      const available = Boolean(feature.properties.diagram_available || feature.properties.detail_available);
       const control = document.createElement(available ? "button" : "div");
       control.className = available ? "river-button" : "river-unavailable";
       if (available) {
@@ -838,7 +839,8 @@
 
       const badge = document.createElement("span");
       badge.className = "availability";
-      badge.textContent = available ? "Diagramm" : "noch ohne Diagramm";
+      badge.textContent = feature.properties.entity_kind === "waterbody" ? "Gewässerdaten" :
+        available ? "Diagramm" : "noch ohne Diagramm";
       control.append(identity, badge);
       item.append(control);
       elements.riverList.append(item);
@@ -853,7 +855,7 @@
         style: overviewStyle,
         onEachFeature(feature, layer) {
           layer.bindTooltip(featureName(feature), { className: "river-tooltip" });
-          if (feature.properties.diagram_available) {
+          if (feature.properties.diagram_available || feature.properties.detail_available) {
             layer.on("click", () => selectRiver(feature.properties.river_id || feature.properties.wikidata_id, true));
           }
         }
@@ -1102,6 +1104,39 @@
         "LAWA-Gewässerkennzahl",
         waterbodyIdentifierCell(osmWaterbodyIds)
       );
+    }
+    if (river.entity_kind === "waterbody") {
+      addMetadataRow(elements.riverMetadata, "Gewässertyp", sourceKindLabel(river.waterbody_kind));
+      addMetadataRow(elements.riverMetadata, "Wasserfläche (OSM-Geometrie)",
+        `${formatNumber(river.area_m2 / 1000000, 3)} km²`);
+      const connections = document.createDocumentFragment();
+      (river.connections || []).forEach((connection, index) => {
+        if (index) connections.append(", ");
+        const link = document.createElement("a");
+        const id = connection.river_id;
+        link.href = "#" + (id.startsWith("Q") ? riverIds.wikidataHash(id) :
+          riverIds.osmHash(id.slice(1), "", id.startsWith("R") ? "relation" : "way"));
+        link.textContent = connection.name;
+        connections.append(link);
+      });
+      addMetadataRow(elements.riverMetadata, "Verbundene Fließgewässer", connections);
+      return;
+    }
+    const waterbodies = state.manifest.rivers.filter((candidate) =>
+      candidate.entity_kind === "waterbody" &&
+      candidate.connected_river_ids?.includes(state.selectedRiverId));
+    if (waterbodies.length) {
+      const links = document.createDocumentFragment();
+      waterbodies.forEach((waterbody, index) => {
+        if (index) links.append(", ");
+        const link = document.createElement("a");
+        const id = waterbody.river_id || waterbody.wikidata_id;
+        link.href = "#" + (id.startsWith("Q") ? riverIds.wikidataHash(id) :
+          riverIds.osmHash(id.slice(1), "", id.startsWith("R") ? "relation" : "way"));
+        link.textContent = waterbody.name;
+        links.append(link);
+      });
+      addMetadataRow(elements.riverMetadata, "Verbundene Wasserflächen", links);
     }
     addMetadataRow(elements.riverMetadata, "Länge des Hauptlaufs", `${river.main_length_km.toFixed(2)} km`);
     addMetadataRow(elements.riverMetadata, "Quelle", sourceDescription(river));
@@ -1900,19 +1935,18 @@
   }
 
   async function loadWikidataImage(river, facts, requestId) {
-    const candidates = facts?.images || [];
-    if (!candidates.length) {
-      return;
-    }
-    try {
-      const images = await commonsClient.loadMany(candidates);
-      const imageData = metadataApi.choosePreferredImage(images);
-      if (imageData && requestId === state.requestId && state.selectedRiver === river) {
-        elements.riverImage.replaceChildren(renderWikidataImage(river, imageData));
-      }
-    } catch (error) {
-      if (requestId === state.requestId && state.selectedRiver === river) {
-        elements.riverImage.replaceChildren();
+    const bbox = state.selectedGeometry?.bbox;
+    const latitude = bbox?.length === 4 ? (bbox[1] + bbox[3]) / 2 : null;
+    for (const candidates of metadataApi.imageCandidateGroups(facts, latitude)) {
+      try {
+        const images = await commonsClient.loadMany(candidates);
+        const imageData = metadataApi.choosePreferredImage(images);
+        if (imageData && requestId === state.requestId && state.selectedRiver === river) {
+          elements.riverImage.replaceChildren(renderWikidataImage(river, imageData));
+          return;
+        }
+      } catch (error) {
+        // Try the ordinary picture if the seasonal Commons image is unavailable.
       }
     }
   }
@@ -1934,7 +1968,7 @@
       note,
       renderMetadataLinks(data),
       ...(measurements ? [measurements] : []),
-      renderFactComparison(river, data.facts)
+      ...(river.entity_kind === "waterbody" ? [] : [renderFactComparison(river, data.facts)])
     );
   }
 
@@ -2301,7 +2335,8 @@
       const [geometry, river, svgText] = await Promise.all([
         loadRiverGeometry(entry),
         fetchJson(resolveFromManifest(entry.artifacts.river_json)),
-        fetchText(resolveFromManifest(entry.artifacts.svg))
+        entry.entity_kind === "waterbody" ? Promise.resolve(null) :
+          fetchText(resolveFromManifest(entry.artifacts.svg))
       ]);
       if (requestId !== state.requestId) {
         return;
@@ -2320,7 +2355,7 @@
       }
       state.selectedLayer = L.geoJSON(geometry, {
         filter(feature) {
-          return feature.properties?.feature_type === "main_stem";
+          return ["main_stem", "waterbody"].includes(feature.properties?.feature_type);
         },
         style: { color: "#064e71", weight: 8, opacity: 0.95 }
       }).addTo(map);
@@ -2336,16 +2371,19 @@
       }
 
       updateOsmMapLink();
-      elements.diagram.replaceChildren(sanitiseSvg(svgText));
+      elements.diagram.hidden = river.entity_kind === "waterbody";
+      elements.diagram.replaceChildren(...(svgText ? [sanitiseSvg(svgText)] : []));
       elements.riverLoading.hidden = true;
       renderRiverMetadata(entry, river);
-      if (state.debugMode) {
+      if (state.debugMode && river.entity_kind !== "waterbody") {
         elements.debugSection.hidden = false;
         renderDebugFindings(river);
       }
       loadWikidataMetadata(river, requestId);
-      loadCatchments(qid, requestId);
-      setStatus(`${entry.name} · ${river.main_length_km.toFixed(2)} km`);
+      if (river.entity_kind !== "waterbody") loadCatchments(qid, requestId);
+      setStatus(river.entity_kind === "waterbody"
+        ? `${entry.name} · ${formatNumber(river.area_m2 / 1000000, 3)} km²`
+        : `${entry.name} · ${river.main_length_km.toFixed(2)} km`);
     } catch (error) {
       if (requestId === state.requestId) {
         showError(error);

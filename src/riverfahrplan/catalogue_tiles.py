@@ -28,6 +28,20 @@ def _lines(geometry):
     return MultiLineString(lines)
 
 
+def _polygons(geometry):
+    """Keep area pieces, dropping line/point-only tile-boundary touches."""
+    if geometry.is_empty:
+        return None
+    if geometry.geom_type in {"Polygon", "MultiPolygon"}:
+        return geometry
+    parts = [part for item in getattr(geometry, "geoms", ())
+             for part in (_polygons(item),) if part is not None]
+    if not parts:
+        return None
+    from shapely.ops import unary_union
+    return unary_union(parts)
+
+
 def _tile_features(catalogue):
     tiles = defaultdict(list)
     for feature in catalogue["features"]:
@@ -42,10 +56,13 @@ def _tile_features(catalogue):
         web_properties = {key: properties.get(key) for key in (
             "wikidata_id", "river_id", "name", "diagram_available", "osm_relation_ids",
         )}
+        if properties.get("entity_kind"):
+            web_properties["entity_kind"] = properties["entity_kind"]
+            web_properties["detail_available"] = properties.get("detail_available", False)
         west, south, east, north = bbox
         for x in range(floor(west / TILE_SIZE), floor(east / TILE_SIZE) + 1):
             for y in range(floor(south / TILE_SIZE), floor(north / TILE_SIZE) + 1):
-                clipped = _lines(line.intersection(box(
+                clipped = (_polygons if properties.get("entity_kind") == "waterbody" else _lines)(line.intersection(box(
                     x * TILE_SIZE, y * TILE_SIZE,
                     (x + 1) * TILE_SIZE, (y + 1) * TILE_SIZE,
                 )))
@@ -96,9 +113,11 @@ def write_web_catalogue(catalogue, manifest, output_dir):
             river_id, entry["name"], entry["osm_relation_ids"],
             entry["osm_way_ids"], entry["lawa_ids"],
         ]
-        base = str(Path(entry.get("artifacts", {}).get("svg", f"rivers/{river_id}/{river_id}.svg")).parent)
-        if base != f"rivers/{river_id}":
+        base = str(Path(entry.get("artifacts", {}).get("river_json") or entry.get("artifacts", {}).get("svg", f"rivers/{river_id}/{river_id}.svg")).parent)
+        if base != f"rivers/{river_id}" or entry.get("entity_kind") == "waterbody":
             row.append(base)
+        if entry.get("entity_kind") == "waterbody":
+            row.extend(["waterbody", entry.get("connected_river_ids", [])])
         rivers.append(row)
     index = {
         "schema_version": 1, "bbox": catalogue.get("bbox"),

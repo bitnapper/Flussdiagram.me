@@ -31,6 +31,7 @@ from .catalogue import (
     write_catalogue,
 )
 from .catalogue_tiles import write_web_catalogue
+from .connected_waterbodies import publish_connected_waterbodies
 from .graph import determine_main_way_ids, inferred_main_way_ids, is_flowing_waterway
 from .manifest import manifest_entry, write_manifest
 from .river_identity import relation_river_id, way_only_components
@@ -1120,6 +1121,12 @@ def build_regional_site(
         successful_ids,
         region_bbox,
     )
+    progress("Abschluss: Verbundene stehende Gewässer aufbereiten …")
+    waterbody_started = time.perf_counter()
+    connected_waterbody_count = publish_connected_waterbodies(
+        dataset, catalogue, manifest, output_dir, successful_ids,
+    )
+    stage_times["connected_waterbodies_seconds"] = round(time.perf_counter() - waterbody_started, 3)
     progress("Abschluss: Web-Index und Katalogkacheln erstellen …")
     web_index_path, tile_count = write_web_catalogue(catalogue, manifest, output_dir)
     progress(f"Web-Index: {web_index_path}; {tile_count} Katalogkacheln")
@@ -1159,6 +1166,7 @@ def build_regional_site(
         },
         "rivers": results,
     }
+    report["connected_waterbodies"] = {"published": connected_waterbody_count}
     if deferred_results:
         report["summary"]["deferred_rivers"] = sum(r["status"] == "deferred" for r in results)
         report["summary"]["review_required_rivers"] = sum(r["status"] == "review_required" for r in results)

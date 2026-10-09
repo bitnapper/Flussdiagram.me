@@ -81,6 +81,8 @@ def _model_ids(output):
         raise ValueError('Manifest requires a river list')
     ids = set()
     for entry in manifest['rivers']:
+        if entry.get('entity_kind') == 'waterbody':
+            continue
         river_id = entry.get('river_id') or entry.get('wikidata_id')
         if not isinstance(river_id, str) or not re.fullmatch(r'[QRW][1-9][0-9]*', river_id):
             raise ValueError('Invalid river identity in manifest')

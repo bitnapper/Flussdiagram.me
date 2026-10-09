@@ -144,6 +144,8 @@ def _river_page_path(entry, destination):
 
 def _description(entry):
     name = str(entry["name"])
+    if entry.get("entity_kind") == "waterbody":
+        return f"Karte und verfügbare Gewässerdaten zu {name}."
     length = entry.get("length_km")
     if isinstance(length, (int, float)) and not isinstance(length, bool):
         return f"Flussdiagramm und verfügbare Gewässerdaten zu {name} ({length:.2f} km)."
@@ -158,6 +160,7 @@ def _river_page(entry, *, site_url, stylesheet, favicon):
     qid = entry.get("river_id") or entry["wikidata_id"]
     name = str(entry["name"])
     description = _description(entry)
+    view_kind = "Gewässerdaten" if entry.get("entity_kind") == "waterbody" else "Flussdiagramm"
     canonical = urljoin(site_url, f"rivers/{quote(qid)}.html")
     osm_type = "relation" if qid.startswith("R") else "way"
     app_url = urljoin(site_url, f"#wikidata={quote(qid)}" if entry.get("wikidata_id") else f"#osm={osm_type}/{qid[1:]}")
@@ -166,7 +169,7 @@ def _river_page(entry, *, site_url, stylesheet, favicon):
         "@context": "https://schema.org",
         "@type": "WebPage",
         "url": canonical,
-        "name": f"{name} – Flussdiagramm",
+        "name": f"{name} – {view_kind}",
         "description": description,
         "inLanguage": "de",
         "isPartOf": {
@@ -196,7 +199,7 @@ def _river_page(entry, *, site_url, stylesheet, favicon):
   <title>{escape(name)} – Flussdiagram.me</title>
   <meta property="og:type" content="article">
   <meta property="og:site_name" content="Flussdiagram.me – World Wide Waterways">
-  <meta property="og:title" content="{escape(name, quote=True)} – Flussdiagramm">
+  <meta property="og:title" content="{escape(name, quote=True)} – {view_kind}">
   <meta property="og:description" content="{escape(description, quote=True)}">
   <meta property="og:url" content="{escape(canonical, quote=True)}">
   <meta property="og:locale" content="de_DE">
