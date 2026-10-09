@@ -205,7 +205,7 @@ def test_static_web_app_uses_local_oss_assets_and_generated_indexes():
     assert '"cubicMetres"' in metadata
     assert '"Fläche (Wikidata)"' in app
     assert '"Volumen (Wikidata)"' in app
-    assert "renderWikidataMeasurements(data.facts)" in app
+    assert "renderWikidataMeasurements(data.facts, river)" in app
     assert ".wikidata-measurements" in css
     assert "compareCounts" in metadata
     assert "renderFactComparison(river, data.facts)" in app
