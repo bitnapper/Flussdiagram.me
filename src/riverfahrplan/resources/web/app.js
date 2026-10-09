@@ -822,7 +822,7 @@
     const matching = query ? state.searchMatches : null;
     const listed = matching ? matching.slice(0, 100).map((entry) => ({
       id: entry.river_id || entry.wikidata_id,
-      properties: { ...entry, diagram_available: entry.entity_kind !== "waterbody",
+      properties: { ...entry, diagram_available: entry.entity_kind !== "waterbody" || entry.diagram_available,
         detail_available: entry.entity_kind === "waterbody" }
     })) : [...new Map(features.map((feature) => [feature.id, feature])).values()];
     elements.riverList.replaceChildren();
@@ -2380,8 +2380,7 @@
       const [geometry, river, svgText] = await Promise.all([
         loadRiverGeometry(entry),
         fetchJson(resolveFromManifest(entry.artifacts.river_json)),
-        entry.entity_kind === "waterbody" ? Promise.resolve(null) :
-          fetchText(resolveFromManifest(entry.artifacts.svg))
+        entry.artifacts.svg ? fetchText(resolveFromManifest(entry.artifacts.svg)) : Promise.resolve(null)
       ]);
       if (requestId !== state.requestId) {
         return;
@@ -2416,7 +2415,7 @@
       }
 
       updateOsmMapLink();
-      elements.diagram.hidden = river.entity_kind === "waterbody";
+      elements.diagram.hidden = !svgText;
       elements.diagram.replaceChildren(...(svgText ? [sanitiseSvg(svgText)] : []));
       elements.riverLoading.hidden = true;
       renderRiverMetadata(entry, river);

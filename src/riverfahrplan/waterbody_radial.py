@@ -1,8 +1,8 @@
-"""Prototype radial SVGs from evidenced standing-water connection ports."""
-import json
+"""Radial SVGs from evidenced standing-water connection ports."""
 import math
+import re
 from html import escape
-from pathlib import Path
+from textwrap import wrap
 
 from shapely.geometry import Point, shape
 from shapely.ops import nearest_points
@@ -75,47 +75,102 @@ def _bearing(center, port):
     return math.degrees(math.atan2(x, y)) % 360
 
 
-def render_radial(data, primary_outflow=None):
-    """Primary is explicit when multiple outlets exist; never infer by length."""
+def choose_primary_outflow(data):
+    """Select only a sole outlet or the sole evidenced through-watercourse."""
+    outlets = [p for p in data['ports'] if p['direction'] == 'outflow']
+    if len(outlets) == 1:
+        return outlets[0]['river_id'], 'single_outflow'
+    inlets = {p['river_id'] for p in data['ports'] if p['direction'] == 'inflow'}
+    through = [p for p in outlets if p['river_id'] in inlets]
+    if len(through) == 1:
+        return through[0]['river_id'], 'unique_through_watercourse'
+    return None, 'ambiguous_outflows' if outlets else 'no_proven_outflow'
+
+
+def render_radial(data, primary_outflow=None, *, allow_unresolved=False):
+    """Render equal radial ports; unresolved diagrams never invent a primary."""
     ports = data['ports']
     outlets = [p for p in ports if p['direction'] == 'outflow']
     choices = [p for p in outlets if p['river_id'] == primary_outflow] if primary_outflow else outlets
-    if len(choices) != 1:
+    if len(choices) != 1 and not allow_unresolved:
         raise ValueError('Primären Abfluss eindeutig auswählen; mehrere oder keine belegten Abflüsse')
-    primary = choices[0]
-    rotation = _bearing(data['center'], primary)
-    arranged = sorted([(0 if p is primary else (_bearing(data['center'], p) - rotation) % 360, p)
-                       for p in ports], key=lambda item: item[0])
-    angles = [index * 360 / len(arranged) for index in range(len(arranged))]
-    cx, cy, radius = 520, 420, 158
+    primary = choices[0] if len(choices) == 1 else None
+    # A through-watercourse selection must be passed explicitly. In unresolved
+    # diagrams the first proven outlet is merely a layout anchor, not a primary.
+    anchor = primary or (outlets[0] if outlets else (ports[0] if ports else None))
+    rotation = _bearing(data['center'], anchor) if anchor else 0
+    arranged = sorted(ports, key=lambda p: (p is not anchor,
+                      (_bearing(data['center'], p) - rotation) % 360,
+                      p['river_id'], p['direction']))
+    radius = max(158, len(ports) * 14)
+    reach = radius + 72
+    cx, cy = reach + 290, reach + 190
+    labels = []
+    names = {'inflow':'Zufluss', 'outflow':'Abfluss', 'unknown':'Richtung ungeklärt'}
 
     def position(angle, distance):
         theta = math.radians(angle)
         return cx + math.sin(theta) * distance, cy - math.cos(theta) * distance
 
+    for index, port in enumerate(arranged):
+        angle = index * 360 / len(arranged)
+        end = position(angle, reach)
+        lx, ly = end
+        if abs(lx - cx) < 25:
+            alignment = 'middle'; ly += -31 if ly < cy else 31
+        else:
+            alignment = 'start' if lx > cx else 'end'; lx += 18 if lx > cx else -18
+        lines = wrap(port['name'], width=26) or [port['river_id']]
+        labels.append({'port':port, 'angle':angle, 'end':end, 'x':lx, 'y':ly,
+                       'alignment':alignment, 'lines':lines, 'height':22*(len(lines)+1)})
+    # Keep labels in their angular order on each side. Move only their text;
+    # waterway segments remain radial and equal in length.
+    for alignment in ('start', 'end'):
+        side = sorted((l for l in labels if l['alignment'] == alignment), key=lambda l:l['y'])
+        previous = None
+        for label in side:
+            if previous:
+                label['y'] = max(label['y'], previous['y'] + previous['height'] + 8)
+            previous = label
+    width = 2*cx
+    footer = max(cy + reach + 72, max((l['y']+l['height']+40 for l in labels), default=0))
+    height = footer + 115
     area_text = f"{data['area_m2']/1e6:.3f}".replace('.', ',')
     kind_text = {'reservoir':'Stausee','lake':'See','pond':'Teich','basin':'Becken'}.get(data.get('waterbody_kind'), 'Wasserfläche')
-    output = ['<svg xmlns="http://www.w3.org/2000/svg" width="1040" height="830" viewBox="0 0 1040 830" role="img" aria-labelledby="title description">',
-              f'<title id="title">{escape(data["name"])} – Radiales Anschlussdiagramm</title>',
-              '<desc id="description">Prototyp mit belegten Anschlüssen. Primärer Abfluss oben. Alle Anschlüsse gleichmäßig verteilt und senkrecht zur Kreislinie.</desc>',
-              '<style>text{font-family:system-ui,sans-serif;fill:#183344} .small{font-size:14px;fill:#506678} .name{font-size:19px;font-weight:600} a:hover .name{text-decoration:underline} .inflow{stroke:#21875b}.outflow{stroke:#b76814}.main-flow{stroke:#087ea0}.unknown{stroke:#66737c;stroke-dasharray:5 5} .pipe{fill:none;stroke-width:9;stroke-linejoin:round;stroke-linecap:round} .chevron{fill:none;stroke:#fff;stroke-width:3;stroke-linejoin:round} @media(prefers-color-scheme:dark){.background{fill:#12232e}text{fill:#e7f3f7}.small{fill:#b7cad4}.lake{fill:#153f52;stroke:#4dc4dd}.inflow{stroke:#83dbab}.main-flow{stroke:#52cbe7}.outflow{stroke:#ffc26d}.chevron{stroke:#12232e}}</style>',
-              '<rect class="background" width="1040" height="830" fill="#f6fafc"/>',
-              '<text x="60" y="60" font-size="15" letter-spacing="2">STEHENDES GEWÄSSER · PROTOTYP</text>',
+    subtitle = 'Gleichmäßige Anschlüsse · primärer Abfluss oben' if primary else 'Gleichmäßige Anschlüsse · Hauptabfluss nicht eindeutig belegt'
+    css = ('text{font-family:system-ui,sans-serif;fill:#183344}.small{font-size:14px;fill:#506678}'
+           '.name{font-size:19px;font-weight:600}a:hover .name{text-decoration:underline}'
+           '.inflow{stroke:#21875b}.outflow{stroke:#b76814}.main-flow{stroke:#087ea0}'
+           '.unknown{stroke:#66737c;stroke-dasharray:5 5}.pipe{fill:none;stroke-width:9;stroke-linecap:round}'
+           '.chevron{fill:none;stroke:#fff;stroke-width:3;stroke-linejoin:round}'
+           '.label-guide{fill:none;stroke:#8ca3ae;stroke-width:1}'
+           '@media(prefers-color-scheme:dark){.background{fill:#12232e}text{fill:#e7f3f7}'
+           '.small{fill:#b7cad4}.lake{fill:#153f52;stroke:#4dc4dd}.inflow{stroke:#83dbab}'
+           '.outflow{stroke:#ffc26d}.main-flow{stroke:#52cbe7}.chevron{stroke:#12232e}}')
+    css = re.sub(r'(^|[{}])([^{}@]+)\{',
+                 lambda match: match[1] + 'svg.waterbody-diagram ' + match[2] + '{', css)
+    output = [f'<svg class="waterbody-diagram" xmlns="http://www.w3.org/2000/svg" width="{width}" height="{height}" viewBox="0 0 {width} {height}" data-embedded="true" role="img" aria-labelledby="waterbody-title waterbody-description">',
+              f'<title id="waterbody-title">{escape(data["name"])} – Anschlussdiagramm</title>',
+              '<desc id="waterbody-description">Schematisches Anschlussdiagramm. Anschlüsse gleichmäßig verteilt und senkrecht zur Kreislinie. Chevrons zeigen belegte Fließrichtungen.</desc>',
+              f'<style>{css}</style>',
+              f'<rect class="background" width="{width}" height="{height}" fill="#f6fafc"/>',
+              '<text x="60" y="60" font-size="15" letter-spacing="2">STEHENDES GEWÄSSER</text>',
               f'<text x="60" y="101" font-size="32" font-weight="650">{escape(data["name"])}</text>',
-              '<text x="60" y="128" class="small">Gleichmäßige Anschlüsse · primärer Abfluss oben · schematische Darstellung</text>',
-              f'<circle class="lake" cx="{cx}" cy="{cy}" r="{radius}" fill="#d9eff5" stroke="#087ea0" stroke-width="6"/>',
-              f'<text x="{cx}" y="{cy-10}" text-anchor="middle" font-size="26" font-weight="650">{escape(data["name"])}</text>',
-              f'<text x="{cx}" y="{cy+23}" text-anchor="middle" font-size="18">{area_text} km² Wasserfläche</text>',
-              f'<text x="{cx}" y="{cy+51}" text-anchor="middle" class="small">{kind_text}</text>']
-    names = {'inflow':'Zufluss', 'outflow':'Abfluss', 'unknown':'Richtung ungeklärt'}
-    for (original, port), angle in zip(arranged, angles):
-        start = position(angle, radius)
-        end = position(angle, 230)
-        kind = port['direction']
-        qid = port['river_id']
-        role = ' main-flow' if qid == primary['river_id'] else ''
+              f'<text x="60" y="128" class="small">{subtitle} · schematisch</text>',
+              f'<circle class="lake" cx="{cx}" cy="{cy}" r="{radius}" fill="#d9eff5" stroke="#087ea0" stroke-width="6"/>']
+    body_lines = wrap(data['name'], width=22) or [data['river_id']]
+    for index, text in enumerate(body_lines):
+        output.append(f'<text x="{cx}" y="{cy-10-26*(len(body_lines)-1)+26*index}" text-anchor="middle" font-size="26" font-weight="650">{escape(text)}</text>')
+    output += [f'<text x="{cx}" y="{cy+23}" text-anchor="middle" font-size="18">{area_text} km² Wasserfläche</text>',
+               f'<text x="{cx}" y="{cy+51}" text-anchor="middle" class="small">{kind_text}</text>']
+    for label in labels:
+        port = label['port']
+        start = position(label['angle'], radius)
+        end = label['end']
+        kind, qid = port['direction'], port['river_id']
+        role = ' main-flow' if primary and qid == primary['river_id'] and kind != 'unknown' else ''
         hash_value = f'wikidata={qid}' if qid.startswith('Q') else f'osm={"relation" if qid.startswith("R") else "way"}/{qid[1:]}'
-        output.append(f'<a href="https://flussdiagram.me/#{hash_value}"><title>{escape(port["name"])} – {names[kind]}</title>')
+        output.append(f'<a href="https://flussdiagram.me/#{hash_value}" data-river-id="{escape(qid, quote=True)}" role="link" tabindex="0" class="waterway-link waterway-link-hosted"><title>{escape(port["name"])} – {names[kind]}</title>')
         output.append(f'<path class="pipe {kind}{role}" d="M {start[0]:.2f} {start[1]:.2f} L {end[0]:.2f} {end[1]:.2f}"/>')
         if kind != 'unknown':
             dx, dy = end[0] - start[0], end[1] - start[1]
@@ -125,20 +180,18 @@ def render_radial(data, primary_outflow=None):
             for fraction in (.38, .7):
                 mx, my = start[0] + dx * fraction, start[1] + dy * fraction
                 output.append(f'<path class="chevron" d="M {mx-ux*4-uy*4:.2f} {my-uy*4+ux*4:.2f} L {mx+ux*3:.2f} {my+uy*3:.2f} L {mx-ux*4+uy*4:.2f} {my-uy*4-ux*4:.2f}"/>')
-        lx, ly = end
-        if abs(lx - cx) < 25:
-            anchor = 'middle'; ly += -31 if ly < cy else 31
-        else:
-            anchor = 'start' if lx > cx else 'end'; lx += 18 if lx > cx else -18
-        label = 'Primärer Abfluss' if port is primary else names[kind]
-        output.append(f'<text class="name" x="{lx:.2f}" y="{ly:.2f}" text-anchor="{anchor}">{escape(port["name"])}</text>')
-        output.append(f'<text class="small" x="{lx:.2f}" y="{ly+22:.2f}" text-anchor="{anchor}">{label}</text></a>')
-    source = data.get('source', {})
-    source_text = source.get('url') or 'OSM-basierte Gewässermodelle'
-    if source.get('retrieved'):
-        source_text += ' · geprüft ' + source['retrieved']
-    output += ['<text x="60" y="722" class="small">Blau: Hauptlauf · Grün: weitere Zuflüsse · Ocker: weitere Abflüsse</text>',
-               '<text x="60" y="744" class="small">Chevrons zeigen die Fließrichtung.</text>',
-               f'<text x="60" y="774" class="small">Primärer Abfluss für diesen Entwurf ausdrücklich gewählt: {escape(primary["name"])}.</text>',
-               f'<text x="60" y="797" class="small">Quelle: {escape(source_text)}</text>', '</svg>']
+        lx, ly, alignment = label['x'], label['y'], label['alignment']
+        if alignment != 'middle' and abs(ly - end[1]) > 8:
+            output.append(f'<path class="label-guide" d="M {end[0]:.2f} {end[1]:.2f} L {lx:.2f} {ly-6:.2f}"/>')
+        for index, text in enumerate(label['lines']):
+            output.append(f'<text class="name" x="{lx:.2f}" y="{ly+22*index:.2f}" text-anchor="{alignment}">{escape(text)}</text>')
+        label_text = 'Primärer Abfluss' if port is primary else names[kind]
+        output.append(f'<text class="small" x="{lx:.2f}" y="{ly+22*len(label["lines"]):.2f}" text-anchor="{alignment}">{label_text}</text></a>')
+    selection = data.get('primary_selection', 'explicit')
+    reasons = {'single_outflow':'einziger belegter Abfluss', 'unique_through_watercourse':'einziges eindeutig durchfließendes Gewässer', 'explicit':'ausdrücklich ausgewählt'}
+    decision = (f'Hauptabfluss: {primary["name"]} ({reasons.get(selection, "ausdrücklich ausgewählt")}).' if primary
+                else 'Kein eindeutiger Hauptabfluss belegt; keine Hauptlauf-Zuordnung.')
+    output += [f'<text x="60" y="{footer}" class="small">Blau: Hauptlauf · Grün: weitere Zuflüsse · Ocker: weitere Abflüsse</text>',
+               f'<text x="60" y="{footer+22}" class="small">Chevrons zeigen die Fließrichtung. Grau gestrichelt: Richtung ungeklärt.</text>',
+               f'<text x="60" y="{footer+52}" class="small">{escape(decision)}</text>', '</svg>']
     return '\n'.join(output)

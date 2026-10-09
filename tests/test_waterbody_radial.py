@@ -4,7 +4,7 @@ from xml.etree import ElementTree
 
 import pytest
 
-from riverfahrplan.waterbody_radial import connection_ports, render_radial
+from riverfahrplan.waterbody_radial import connection_ports, choose_primary_outflow, render_radial
 
 
 def inputs(coords, order='source_to_mouth', source=None, mouth=None):
@@ -79,3 +79,56 @@ def test_ports_are_evenly_spaced_radial_and_use_three_flow_roles():
         assert gap == pytest.approx(360/7, abs=.01)
     assert angles[0] == 0
     assert not any(text.text == 'N' for text in svg.iter(ns+'text'))
+
+
+def test_primary_selection_uses_evidence_and_keeps_ambiguous_outlets_unresolved():
+    data=json.loads((Path(__file__).parent/'fixtures/oderteich_radial_connections.json').read_text())
+    assert choose_primary_outflow(data)==('Q445057','unique_through_watercourse')
+    data['ports']=[p for p in data['ports'] if p['direction']=='outflow']
+    assert choose_primary_outflow(data)==(None,'ambiguous_outflows')
+    svg=render_radial(data,allow_unresolved=True)
+    root=ElementTree.fromstring(svg)
+    ns='{http://www.w3.org/2000/svg}'
+    assert len(root.findall(ns+'a'))==3
+    assert not any('main-flow' in p.attrib.get('class','') for p in root.iter(ns+'path'))
+    assert 'Hauptabfluss nicht eindeutig belegt' in svg
+    assert choose_primary_outflow({'ports':[data['ports'][0]]})[1]=='single_outflow'
+
+
+def test_unresolved_and_empty_diagrams_have_no_invented_chevrons():
+    data={'name':'See','river_id':'W1','area_m2':100,'center':[0,0],
+          'ports':[{'name':'Unbekannt','river_id':'R2','direction':'unknown','lon':1,'lat':1}]}
+    svg=ElementTree.fromstring(render_radial(data,allow_unresolved=True))
+    assert not any(p.attrib.get('class')=='chevron' for p in svg.iter('{http://www.w3.org/2000/svg}path'))
+    data['ports']=[]
+    ElementTree.fromstring(render_radial(data,allow_unresolved=True))
+
+
+def test_many_long_labels_stay_separated_on_each_side():
+    data={'name':'See','river_id':'W1','area_m2':100,'center':[0,0],
+          'ports':[{'name':f'Verbundenes Gewässer mit langem Namen {i}','river_id':f'R{i+1}',
+                    'direction':'unknown','lon':i+1,'lat':1} for i in range(24)]}
+    svg=ElementTree.fromstring(render_radial(data,allow_unresolved=True))
+    ns='{http://www.w3.org/2000/svg}'
+    height=float(svg.attrib['viewBox'].split()[3])
+    for side in ('start','end'):
+        labels=[]
+        for link in svg.findall(ns+'a'):
+            texts=link.findall(ns+'text')
+            if texts[0].attrib['text-anchor']==side:
+                labels.append((float(texts[0].attrib['y']),float(texts[-1].attrib['y'])))
+        labels.sort()
+        assert all(b[0]-a[1]>=8 for a,b in zip(labels,labels[1:]))
+        assert all(0<a<b<height for a,b in labels)
+
+
+def test_eckertalsperre_published_ports_have_ecker_top_and_three_inlets():
+    data=json.loads((Path(__file__).parent/'fixtures/eckertalsperre_radial_connections.json').read_text())
+    assert choose_primary_outflow(data)==('Q1281562','single_outflow')
+    assert sum(p['direction']=='inflow' for p in data['ports'])==3
+    svg=ElementTree.fromstring(render_radial(data,'Q1281562'))
+    ns='{http://www.w3.org/2000/svg}'
+    links=svg.findall(ns+'a')
+    assert len(links)==4 and links[0].attrib['data-river-id']=='Q1281562'
+    assert links[0].find(ns+'path').attrib['d']=='M 520.00 262.00 L 520.00 190.00'
+    assert sum(a.attrib['data-river-id']=='Q1281562' for a in links)==2

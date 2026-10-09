@@ -1121,7 +1121,7 @@ def build_regional_site(
         successful_ids,
         region_bbox,
     )
-    progress("Abschluss: Verbundene stehende Gewässer aufbereiten …")
+    progress("Abschluss: Verbundene stehende Gewässer und Kreisdiagramme aufbereiten …")
     waterbody_started = time.perf_counter()
     waterbody_findings = []
     connected_waterbody_count = publish_connected_waterbodies(
