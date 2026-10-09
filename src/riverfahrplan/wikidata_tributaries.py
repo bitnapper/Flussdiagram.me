@@ -162,7 +162,6 @@ def build_export(model, entities, *, diagram_retrieved=None, osm_retrieved=None,
              'retrieved': {'property': 'P813', 'value': diagram_retrieved}},
             {'stated_in': {'property': 'P248', 'value': 'Q936'},
              'osm_node_id': {'property': 'P11693', 'value': str(node)},
-             'reference_urls': [{'property': 'P854', 'value': f'https://www.openstreetmap.org/node/{node}'}],
              'retrieved': {'property': 'P813', 'value': osm_retrieved}},
         ]
         # Both directions describe the same junction. P2148 always measures
@@ -174,13 +173,14 @@ def build_export(model, entities, *, diagram_retrieved=None, osm_retrieved=None,
         node_problem = ('Verbindungsnode/Koordinaten fehlen oder sind ungültig'
                         if not valid_coords or isinstance(node, bool)
                         or not isinstance(node, int) or node <= 0 else None)
-        qualifiers = [('P625', coordinates, None)]
+        metric_qualifiers = []
         if not metric_problem:
-            qualifiers += [('P2148', round(branch.junction_km, 3), 'Q828224'),
+            metric_qualifiers += [('P2148', round(branch.junction_km, 3), 'Q828224'),
                            ('P3871', SIDE_ITEMS[branch.side], None)]
         specs = [(main, 'P974', qid, node_problem or metric_problem),
                  (qid, 'P403', main, node_problem)]
         for subject, prop, target, blocked in specs:
+            qualifiers = ([('P625', coordinates, None)] if prop == 'P403' else []) + metric_qualifiers
             if blocked:
                 status, reason, additions, sources = 'review', blocked, [], []
             else:
