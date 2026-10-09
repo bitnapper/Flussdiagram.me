@@ -395,7 +395,8 @@ def _quickstatements_value(value, unit=None):
     if isinstance(value, dict) and {"latitude", "longitude"} <= set(value):
         return f"@{value['latitude']}/{value['longitude']}"
     if unit is not None:
-        return f"+{value}U{unit}"
+        # QuickStatements uses U<item number>, without the Wikidata Q prefix.
+        return f"{value:+}U{unit.removeprefix('Q')}"
     if isinstance(value, str) and value.startswith("Q") and value[1:].isdigit():
         return value
     return json.dumps(str(value), ensure_ascii=False)

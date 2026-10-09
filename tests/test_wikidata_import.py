@@ -200,7 +200,7 @@ def test_quickstatements_contains_new_item_statements_and_sources():
     assert "P518|Q1233637" in output
     assert "LAST|P131|Q502" in output
     assert "LAST|P3018|Q600" in output
-    assert "Q100|P974|LAST|P2148|+7.0UQ828224|P3871|Q27834806" in output
+    assert "Q100|P974|LAST|P2148|+7.0U828224|P3871|Q27834806" in output
     assert "S248|Q936" in output
     assert 'S11693|"6"' in output
     assert 'S854|"https://www.openstreetmap.org/node/6"' in output

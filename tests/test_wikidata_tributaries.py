@@ -31,12 +31,28 @@ def claim(target, qualifiers=None):
             'qualifiers': qualifiers or {}}
 
 
+def reference_snaks():
+    timestamp = snak({'time': '+2026-09-28T00:00:00Z', 'precision': 11,
+                      'calendarmodel': 'http://www.wikidata.org/entity/Q1985727'})
+    return [
+        {'snaks': {'P854': [snak('https://flussdiagram.me/#wikidata=Q100')],
+                   'P813': [deepcopy(timestamp)]}},
+        {'snaks': {'P248': [snak({'id': 'Q936'})], 'P11693': [snak('5')],
+                   'P854': [snak('https://www.openstreetmap.org/node/5')],
+                   'P813': [deepcopy(timestamp)]}},
+    ]
+
+
 def complete(entities):
-    entities['Q100']['claims']['P974'] = [claim('Q300', {
+    qualifiers = {
         'P2148': [snak({'amount': '+3.457', 'unit': 'http://www.wikidata.org/entity/Q828224'})],
-        'P3871': [snak({'id': 'Q25303601'})]})]
-    entities['Q300']['claims']['P403'] = [claim('Q100', {'P625': [snak({
-        'latitude': 51.5, 'longitude': 10.25, 'globe': 'http://www.wikidata.org/entity/Q2'})]})]
+        'P3871': [snak({'id': 'Q25303601'})],
+        'P625': [snak({'latitude': 51.5, 'longitude': 10.25,
+                       'globe': 'http://www.wikidata.org/entity/Q2'})]}
+    for subject, prop, target in [('Q100', 'P974', 'Q300'), ('Q300', 'P403', 'Q100')]:
+        statement = claim(target, deepcopy(qualifiers))
+        statement['references'] = reference_snaks()
+        entities[subject]['claims'][prop] = [statement]
 
 
 def test_both_links_with_separate_sources_and_qualifiers():
@@ -44,10 +60,12 @@ def test_both_links_with_separate_sources_and_qualifiers():
     before = deepcopy((model, entities))
     lines, rows = export(model, entities)
     assert len(lines) == 2
-    assert lines[0].startswith('Q100|P974|Q300|P2148|+3.457UQ828224|P3871|Q25303601|')
+    assert lines[0].startswith('Q100|P974|Q300|P625|@51.5/10.25|P2148|+3.457U828224|P3871|Q25303601|')
     assert '#wikidata=Q100' in lines[0] and 'S813|+2026-09-29' in lines[0]
-    assert 'P625' not in lines[0]
-    assert lines[1].startswith('Q300|P403|Q100|P625|@51.5/10.25|S248|Q936|S11693|"5"|')
+    assert lines[1].startswith('Q300|P403|Q100|P625|@51.5/10.25|P2148|+3.457U828224|P3871|Q25303601|')
+    for line in lines:
+        assert '|!S248|Q936|S11693|"5"|' in line
+        assert 'UQ' not in line
     assert '/node/5' in lines[1] and 'S813|+2026-09-28' in lines[1]
     assert all('CREATE' not in line for line in lines)
     assert (model, entities) == before
@@ -63,12 +81,13 @@ def test_repeat_and_missing_reverse_direction():
     assert export(model, entities)[0][0].startswith('Q300|P403')
 
 
-def test_existing_statement_missing_qualifier_requires_manual_review():
+def test_existing_statement_missing_qualifiers_is_enriched():
     model, entities = fixture()
     entities['Q100']['claims']['P974'] = [claim('Q300')]
     lines, rows = export(model, entities)
-    assert len(lines) == 1 and 'P403' in lines[0]
-    assert rows[0]['status'] == 'review' and 'P2148' in rows[0]['reason']
+    assert len(lines) == 2
+    assert lines[0].startswith('Q100|P974|Q300|P625|')
+    assert rows[0]['status'] == 'ready' and 'P2148' in rows[0]['reason']
 
 
 @pytest.mark.parametrize('mutation', ['mouth', 'side', 'distance', 'deprecated', 'unknown', 'multiple'])
@@ -112,7 +131,7 @@ def test_invalid_identity_or_junction(mutation):
     assert not lines and rows[0]['status'] == 'review'
 
 
-@pytest.mark.parametrize('mutation', ['unknown_side', 'direction', 'date', 'coords', 'distance'])
+@pytest.mark.parametrize('mutation', ['unknown_side', 'direction', 'distance'])
 def test_incomplete_evidence_blocks_only_affected_direction(mutation):
     model, entities = fixture()
     kwargs = {}
@@ -120,14 +139,13 @@ def test_incomplete_evidence_blocks_only_affected_direction(mutation):
         model.branches[0].side = None
     elif mutation == 'direction':
         model.metadata['qa_findings'] = [{'code': 'reversed_main_way'}]
-    elif mutation == 'date':
-        kwargs = {'diagram_retrieved': None}
-    elif mutation == 'coords':
-        model.branches[0].junction_lat = float('nan')
     else:
         model.branches[0].junction_km = float('inf')
     lines, rows = export(model, entities, **kwargs)
     assert len(lines) == 1 and any(row['status'] == 'review' for row in rows)
+    assert lines[0].startswith('Q300|P403|Q100|P625|')
+    assert '|P2148|' not in lines[0] and '|P3871|' not in lines[0]
+    assert 'nicht exportiert' in review_markdown(rows)
 
 
 def test_excluded_kinds_and_deduplicated_junction():
@@ -142,7 +160,10 @@ def test_excluded_kinds_and_deduplicated_junction():
 
 def test_missing_both_dates_and_invalid_date():
     model, entities = fixture()
-    assert export(model, entities, diagram_retrieved=None, osm_retrieved=None)[0] == []
+    from datetime import date
+    lines = export(model, entities, diagram_retrieved=None, osm_retrieved=None)[0]
+    assert len(lines) == 2
+    assert all(f'S813|+{date.today().isoformat()}T00:00:00Z/11' in line for line in lines)
     with pytest.raises(ValueError):
         export(model, entities, osm_retrieved='2026-02-30')
 
@@ -160,9 +181,10 @@ def test_left_bank_and_metre_equivalence():
     model.branches[0].side = 'left'
     assert '|P3871|Q27834806|' in export(model, entities)[0][0]
     complete(entities)
-    c = entities['Q100']['claims']['P974'][0]
-    c['qualifiers']['P3871'] = [snak({'id': 'Q27834806'})]
-    c['qualifiers']['P2148'] = [snak({'amount': '+3457', 'unit': 'http://www.wikidata.org/entity/Q11573'})]
+    for subject, prop in [('Q100', 'P974'), ('Q300', 'P403')]:
+        c = entities[subject]['claims'][prop][0]
+        c['qualifiers']['P3871'] = [snak({'id': 'Q27834806'})]
+        c['qualifiers']['P2148'] = [snak({'amount': '+3457', 'unit': 'http://www.wikidata.org/entity/Q11573'})]
     assert export(model, entities)[0] == []
 
 
@@ -180,3 +202,73 @@ def test_api_failure_preserves_outputs(tmp_path, monkeypatch):
         main(['--river-json', str(tmp_path / 'river.json'), '--quickstatements', str(qs), '--review', str(review)])
     assert qs.read_text() == 'previous QS'
     assert review.read_text() == 'previous review'
+
+
+@pytest.mark.parametrize('subject,prop', [('Q100', 'P974'), ('Q300', 'P403')])
+@pytest.mark.parametrize('missing', ['P625', 'P2148', 'P3871', 'sources'])
+def test_enriches_only_missing_parts_of_existing_statements(subject, prop, missing):
+    model, entities = fixture()
+    complete(entities)
+    statement = entities[subject]['claims'][prop][0]
+    if missing == 'sources':
+        statement['references'] = []
+    else:
+        del statement['qualifiers'][missing]
+    before = deepcopy(entities)
+    lines, rows = export(model, entities)
+    assert len(lines) == 1 and lines[0].startswith(f'{subject}|{prop}|')
+    if missing == 'sources':
+        assert '|P625|' not in lines[0] and '|P2148|' not in lines[0] and '|P3871|' not in lines[0]
+        assert '|S854|' in lines[0] and '|!S248|Q936|S11693|"5"|' in lines[0]
+    else:
+        assert f'|{missing}|' in lines[0]
+        for other in {'P625', 'P2148', 'P3871'} - {missing}:
+            assert f'|{other}|' not in lines[0]
+        assert '|S' not in lines[0]
+    assert entities == before
+    # API snapshot after import: the same source with an older date is sufficient.
+    complete(entities)
+    assert not export(model, entities)[0]
+
+
+def test_osm_source_must_be_complete_in_a_single_group():
+    model, entities = fixture()
+    complete(entities)
+    statement = entities['Q300']['claims']['P403'][0]
+    node_snaks = statement['references'][1]['snaks'].pop('P11693')
+    statement['references'].append({'snaks': {'P11693': node_snaks}})
+    lines, _ = export(model, entities)
+    assert len(lines) == 1 and lines[0].startswith('Q300|P403|Q100|S248|Q936|')
+    assert '|S11693|"5"|' in lines[0]
+    assert '#wikidata=' not in lines[0]  # already complete separate diagram reference
+
+
+@pytest.mark.parametrize('mutation', ['node', 'nan', 'range', 'boolean'])
+def test_invalid_junction_evidence_blocks_both_directions(mutation):
+    model, entities = fixture()
+    branch = model.branches[0]
+    if mutation == 'node':
+        branch.junction_node_id = 0
+        model.main_path.append(0)
+    elif mutation == 'nan':
+        branch.junction_lat = float('nan')
+    elif mutation == 'range':
+        branch.junction_lat = 91
+    else:
+        branch.junction_lat = True
+    lines, rows = export(model, entities)
+    assert not lines and all(row['status'] == 'review' for row in rows)
+
+
+def test_cli_uses_export_date_when_no_dates_given(tmp_path, monkeypatch):
+    from datetime import date
+    import riverfahrplan.wikidata_tributaries as module
+    model, entities = fixture()
+    monkeypatch.setattr(module, 'load_river_model_file', lambda path: model)
+    monkeypatch.setattr(module, 'fetch_entities', lambda *args, **kwargs: entities)
+    qs, review = tmp_path / 'out.qs', tmp_path / 'review.md'
+    assert main(['--river-json', str(tmp_path / 'river.json'), '--quickstatements', str(qs),
+                 '--review', str(review)]) == 0
+    assert len(qs.read_text().splitlines()) == 2
+    assert qs.read_text().count('S813|+' + date.today().isoformat()) == 4
+    assert 'P248=Q936' in review.read_text() and 'P11693=5' in review.read_text()

@@ -8,20 +8,22 @@ Nach `pip install -e '.[dev]'`:
 riverfahrplan-wikidata-tributaries-export \
   --river-json dist-germany/rivers/Q701512/river.json \
   --quickstatements oker-tributaries.qs \
-  --review oker-tributaries-review.md \
-  --diagram-retrieved 2026-09-29 \
-  --osm-retrieved 2026-09-28
+  --review oker-tributaries-review.md
 ```
 
-Die Beispieldaten ersetzen: `--osm-retrieved` ist das tatsächliche Abrufdatum der verwendeten OSM-Daten/PBF, nicht das Exportdatum. `--diagram-retrieved` ist das Datum, an dem das veröffentlichte Diagramm geprüft wurde; es muss zum verwendeten River-JSON passen. Bei fehlenden Datumsangaben werden die betreffenden Aussagen nur zur Prüfung vorgeschlagen. Die Datumskorrektheit und Übereinstimmung des veröffentlichten Diagramms kann das Skript nicht selbst nachweisen. `--site-url` verwendet dieselbe öffentliche Basis-URL wie die Website-Generierung; Standard ist `https://flussdiagram.me/`. Optional begrenzt `--maxlag` die erlaubte Wikidata-Serververzögerung.
+`P813` verwendet standardmäßig das Datum der Exporterzeugung. Es ist weder PBF-Download- noch PBF-Datenstanddatum. Bei Bedarf können `--diagram-retrieved YYYY-MM-DD` und `--osm-retrieved YYYY-MM-DD` die beiden Quellendaten ausdrücklich überschreiben. Die Zuordnung zur öffentlichen Diagrammquelle setzt voraus, dass das veröffentlichte Diagramm zum verwendeten River-JSON passt; das Skript kann diese Übereinstimmung nicht selbst nachweisen. `--site-url` verwendet dieselbe öffentliche Basis-URL wie die Website-Generierung; Standard ist `https://flussdiagram.me/`. Optional begrenzt `--maxlag` die erlaubte Wikidata-Serververzögerung.
 
-Vor einem Import die Prüfliste und QuickStatements ansehen. Bei API-Fehlern werden die Ausgabedateien nicht ersetzt. Keine Veränderungen an Graph, Renderer oder Build nötig.
+Vor einem Import die Prüfliste und QuickStatements ansehen. Bei API-Fehlern werden die Ausgabedateien nicht ersetzt. Keine Veränderungen an Graph, Renderer oder Build nötig; vorhandene River-JSON-Dateien reichen für einen neuen Export.
 
-- Hauptfluss: `P974` → Nebenfluss, mit `P2148` (Mündungskilometer in km) und `P3871` (linkes/rechtes Ufer, stromabwärts gesehen). Quelle: Hauptflussdiagramm mit `#wikidata=Q…`, Prüfdatum `P813`.
-- Nebenfluss: `P403` → Hauptfluss, mit `P625` als **Qualifikator** für den Anschluss. Quelle: OpenStreetMap (`P248=Q936`), URL und Kennung des verbindenden Nodes (`P11693`), Abrufdatum `P813`. Keine allgemeine Koordinate für das Gewässeritem.
+- Hauptfluss: `P974` → Nebenfluss.
+- Nebenfluss: `P403` → Hauptfluss.
+- Beide Richtungen erhalten dieselben Anschlussqualifikatoren: `P625` (Koordinate des Zusammenflusses), `P2148` (Entfernung des Anschlusses von der Mündung des **aufnehmenden Hauptflusses**) und `P3871` (linkes/rechtes Ufer des Hauptflusses, stromabwärts gesehen). Es wird keine allgemeine Koordinate am Gewässeritem hinzugefügt.
+- Beide Richtungen erhalten zwei getrennte Quellengruppen: Hauptflussdiagramm mit `#wikidata=Q…` und `P813`; sowie OpenStreetMap (`P248=Q936`), URL und Kennung des verbindenden Nodes (`P11693`) und `P813`. Die QuickStatements-Ausgabe trennt die Gruppen mit `!S…`.
 
-Die Entfernung übernimmt ausschließlich `junction_km` aus der Hauptlaufberechnung und wird auf 0,001 km gerundet. Dies ist eine aus OSM abgeleitete Entfernung, keine amtliche Stationierung. Der Abgleich akzeptiert Kilometer sowie Meter mit maximal 0,0005 km Abweichung; Koordinaten werden auf der Erde mit 0,0000001 Grad Toleranz verglichen. Bei Hauptlauf-/Richtungsfehlern oder Anschluss-QA werden Kilometer und Seite zur Prüfung zurückgestellt.
+Die Entfernung übernimmt ausschließlich `junction_km` aus der Hauptlaufberechnung und wird auf 0,001 km gerundet. Dies ist eine aus OSM abgeleitete Entfernung, keine amtliche Stationierung. Die QuickStatements-Einheit lautet beispielsweise `+6.634U828224`, **ohne Q hinter U**. Der Abgleich akzeptiert Kilometer sowie Meter mit maximal 0,0005 km Abweichung; Koordinaten werden auf der Erde mit 0,0000001 Grad Toleranz verglichen. Bei Hauptlauf-/Richtungsfehlern oder Anschluss-QA werden Kilometer und Seite zur Prüfung zurückgestellt. Eine eindeutige Rückverknüpfung mit gültigem Anschlussnode und gültigen Koordinaten kann weiterhin ohne diese unsicheren Qualifikatoren exportiert werden; die Prüfliste nennt die ausgelassenen Angaben.
 
-Vorhandene passende Aussagen mit passenden Qualifikatoren erzeugen keinen erneuten Import. Eine fehlende Gegenrichtung wird unabhängig ergänzt. Bei vorhandenen Aussagen mit fehlenden oder widersprüchlichen Qualifikatoren nennt die Prüfliste Sollwerte und Statement-ID für die manuelle Ergänzung; der Export erzeugt hierfür keine doppelte Aussage. Bestehende Quellen werden nicht verändert oder automatisch ergänzt. Abweichende Mündungsgewässer, verworfene/mehrfache Aussagen, fehlende/umgeleitete Items, unklare Identitäten und mehrere Anschlüsse benötigen manuelle Prüfung. Seitenarme, Transfers und Kreuzungen bleiben ausgeschlossen.
+Vorhandene eindeutige passende Aussagen werden um fehlende Qualifikatoren und Quellen ergänzt. Bereits passende Qualifikatoren werden nicht nochmals exportiert, auch nicht bei äquivalenten Meterangaben. Eine vollständige Quellengruppe mit einem gültigen früheren Tagesdatum genügt; der Export fügt nicht bei jedem neuen Exportdatum dieselbe Quelle erneut hinzu. Quellenmerkmale müssen innerhalb einer gemeinsamen Quellengruppe vorhanden sein. Bestehende Quellen bleiben erhalten.
 
-Nach einem Import den Export erneut ausführen: Der Abgleich erfolgt gegen den aktuellen Wikidata-Stand. Eine alte QuickStatements-Datei nicht wiederholt importieren.
+Eine fehlende Gegenrichtung wird unabhängig ergänzt. Abweichende Qualifikatoren oder Mündungsgewässer, verworfene/mehrfache Aussagen, fehlende/umgeleitete Items, unklare Identitäten und mehrere Anschlüsse benötigen manuelle Prüfung. Die Prüfliste nennt Sollwerte, Quellen und bei widersprüchlichen Qualifikatoren die Statement-ID. Es werden keine Aussagen oder Qualifikatoren gelöscht oder ersetzt. Seitenarme, Transfers und Kreuzungen bleiben ausgeschlossen.
+
+Der Export verwendet die [dokumentierte QuickStatements-V1-Befehlssyntax für QuickStatements V2](https://www.wikidata.org/wiki/Help:QuickStatements). QuickStatements ergänzt bei passendem Hauptwert Qualifikatoren und Quellen an der vorhandenen Aussage. Nach einem Import den Export erneut ausführen: Der Abgleich erfolgt gegen den aktuellen Wikidata-Stand. Eine alte QuickStatements-Datei nicht wiederholt importieren.

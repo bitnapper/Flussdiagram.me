@@ -50,30 +50,65 @@ def _equal(actual, expected, unit=None):
     return isinstance(actual, dict) and actual.get('id') == expected
 
 
-def _existing(entity, prop, target, qualifiers):
+def _reference_present(claim, expected):
+    """All source snaks must be in one group; any valid retrieval date suffices.
+
+    A later export must not add the same source again just to change P813.
+    """
+    required = [(item['property'], item['value']) for item in
+                [expected.get('stated_in'), expected.get('osm_node_id'),
+                 *expected.get('reference_urls', [])] if item]
+    for reference in claim.get('references', []):
+        snaks = reference.get('snaks', {})
+        if not all(any(_equal(_value(snak), value)
+                       if prop == 'P248' else _value(snak) == value
+                       for snak in snaks.get(prop, [])) for prop, value in required):
+            continue
+        for snak in snaks.get('P813', []):
+            value = _value(snak)
+            if not isinstance(value, dict) or value.get('precision') != 11:
+                continue
+            try:
+                if value.get('calendarmodel') != 'http://www.wikidata.org/entity/Q1985727':
+                    continue
+                source_date(value['time'][1:11])
+                return True
+            except (ValueError, KeyError):
+                continue
+    return False
+
+
+def _existing(entity, prop, target, qualifiers, references):
     claims = entity['claims'].get(prop, [])
     if any(_value(c.get('mainsnak', {})) is None for c in claims):
-        return 'review', 'Unbekannte/Keine-Wert-Aussage vorhanden'
+        return 'review', 'Unbekannte/Keine-Wert-Aussage vorhanden', [], []
     matching = [c for c in claims if _equal(_value(c.get('mainsnak', {})), target)]
     if prop == 'P403' and any(c not in matching for c in claims):
-        return 'review', 'Abweichendes Mündungsgewässer vorhanden'
+        return 'review', 'Abweichendes Mündungsgewässer vorhanden', [], []
     if not matching:
-        return 'ready', 'Aussage fehlt'
+        return 'ready', 'Aussage fehlt', qualifiers, references
     if len(matching) != 1 or matching[0].get('rank') not in {'normal', 'preferred'}:
-        return 'review', 'Mehrere passende oder verworfene Aussagen vorhanden'
+        return 'review', 'Mehrere passende oder verworfene Aussagen vorhanden', [], []
     existing = matching[0].get('qualifiers', {})
+    missing = []
     for prop_id, expected, unit in qualifiers:
         values = existing.get(prop_id, [])
-        if len(values) != 1 or not _equal(_value(values[0]), expected, unit):
-            return 'review', f'{prop_id} fehlt oder weicht ab; vorhandene Aussage manuell prüfen ({matching[0].get("id", "ohne ID")})'
-    return 'existing', 'Aussage und Qualifikatoren vorhanden'
+        if not values:
+            missing.append((prop_id, expected, unit))
+        elif len(values) != 1 or not _equal(_value(values[0]), expected, unit):
+            return 'review', f'{prop_id} weicht ab; vorhandene Aussage manuell prüfen ({matching[0].get("id", "ohne ID")})', [], []
+    sources = [reference for reference in references if not _reference_present(matching[0], reference)]
+    if missing or sources:
+        return 'ready', 'Vorhandene Aussage ergänzen: ' + ', '.join(
+            [prop for prop, _, _ in missing] + (['Quellen'] if sources else [])), missing, sources
+    return 'existing', 'Aussage, Qualifikatoren und Quellen vorhanden', [], []
 
 
 def build_export(model, entities, *, diagram_retrieved=None, osm_retrieved=None,
                  site_url=DEFAULT_SITE_URL):
     """Return QS lines and review entries; never mutate claims or the model."""
-    diagram_retrieved = source_date(diagram_retrieved)
-    osm_retrieved = source_date(osm_retrieved)
+    diagram_retrieved = source_date(diagram_retrieved) or date.today().isoformat()
+    osm_retrieved = source_date(osm_retrieved) or date.today().isoformat()
     origin = _site_url(site_url)
     if any(char in origin for char in ('|', '\n', '\r')):
         raise ValueError('Site URL enthält ungültige QuickStatements-Zeichen')
@@ -118,38 +153,55 @@ def build_export(model, entities, *, diagram_retrieved=None, osm_retrieved=None,
             continue
         node = branch.junction_node_id
         coordinates = {'latitude': branch.junction_lat, 'longitude': branch.junction_lon}
-        valid_coords = all(isinstance(v, (int, float)) and math.isfinite(v) for v in coordinates.values())
+        valid_coords = all(not isinstance(v, bool) and isinstance(v, (int, float)) and math.isfinite(v) for v in coordinates.values())
         valid_coords = valid_coords and -90 <= coordinates['latitude'] <= 90 and -180 <= coordinates['longitude'] <= 180
-        valid_km = (isinstance(branch.junction_km, (int, float)) and math.isfinite(branch.junction_km)
+        valid_km = (not isinstance(branch.junction_km, bool) and isinstance(branch.junction_km, (int, float)) and math.isfinite(branch.junction_km)
                     and 0 <= branch.junction_km <= model.main_length_km)
-        specs = [
-            (main, 'P974', qid,
-             [('P2148', round(branch.junction_km, 3), 'Q828224'),
-              ('P3871', SIDE_ITEMS.get(branch.side), None)] if valid_km else [],
-             {'reference_urls': [{'property': 'P854', 'value': f'{origin}#wikidata={main}'}],
-              'retrieved': {'property': 'P813', 'value': diagram_retrieved}},
-             'Diagramm-Prüfdatum fehlt' if not diagram_retrieved else
-             'Hauptlauf-/Richtungs-QA: Kilometer und Seite prüfen' if unsafe_main or branch.qa_flags else
-             'Seite unbekannt' if branch.side not in SIDE_ITEMS else
-             'Ungültige Hauptlauf-Entfernung' if not valid_km else None),
-            (qid, 'P403', main, [('P625', coordinates, None)],
-             {'stated_in': {'property': 'P248', 'value': 'Q936'},
-              'osm_node_id': {'property': 'P11693', 'value': str(node)},
-              'reference_urls': [{'property': 'P854', 'value': f'https://www.openstreetmap.org/node/{node}'}],
-              'retrieved': {'property': 'P813', 'value': osm_retrieved}},
-             'OSM-Abrufdatum fehlt' if not osm_retrieved else
-             'Verbindungsnode/Koordinaten fehlen oder sind ungültig' if not valid_coords or not isinstance(node, int) or node <= 0 else None),
+        references = [
+            {'reference_urls': [{'property': 'P854', 'value': f'{origin}#wikidata={main}'}],
+             'retrieved': {'property': 'P813', 'value': diagram_retrieved}},
+            {'stated_in': {'property': 'P248', 'value': 'Q936'},
+             'osm_node_id': {'property': 'P11693', 'value': str(node)},
+             'reference_urls': [{'property': 'P854', 'value': f'https://www.openstreetmap.org/node/{node}'}],
+             'retrieved': {'property': 'P813', 'value': osm_retrieved}},
         ]
-        for subject, prop, target, qualifiers, reference, blocked in specs:
-            status, reason = ('review', blocked) if blocked else _existing(entities[subject], prop, target, qualifiers)
+        # Both directions describe the same junction. P2148 always measures
+        # distance to the RECEIVING main river's mouth, never tributary length.
+        metric_problem = (
+            'Hauptlauf-/Richtungs-QA: Kilometer und Seite prüfen' if unsafe_main or branch.qa_flags else
+            'Seite unbekannt' if branch.side not in SIDE_ITEMS else
+            'Ungültige Hauptlauf-Entfernung' if not valid_km else None)
+        node_problem = ('Verbindungsnode/Koordinaten fehlen oder sind ungültig'
+                        if not valid_coords or isinstance(node, bool)
+                        or not isinstance(node, int) or node <= 0 else None)
+        qualifiers = [('P625', coordinates, None)]
+        if not metric_problem:
+            qualifiers += [('P2148', round(branch.junction_km, 3), 'Q828224'),
+                           ('P3871', SIDE_ITEMS[branch.side], None)]
+        specs = [(main, 'P974', qid, node_problem or metric_problem),
+                 (qid, 'P403', main, node_problem)]
+        for subject, prop, target, blocked in specs:
+            if blocked:
+                status, reason, additions, sources = 'review', blocked, [], []
+            else:
+                status, reason, additions, sources = _existing(
+                    entities[subject], prop, target, qualifiers, references)
             row = dict(name=branch.label, qid=qid, direction=f'{subject} {prop} {target}',
-                       status=status, reason=reason, qualifiers=qualifiers, reference=reference)
+                       status=status, reason=reason, qualifiers=qualifiers,
+                       references=references, added_qualifiers=additions,
+                       added_references=sources)
+            if metric_problem and prop == 'P403':
+                row['warning'] = metric_problem + '; P2148/P3871 nicht exportiert'
             rows.append(row)
             if status == 'ready':
                 fields = [subject, prop, target]
-                for qualifier, value, unit in qualifiers:
+                for qualifier, value, unit in additions:
                     fields.extend([qualifier, _quickstatements_value(value, unit)])
-                fields.extend(_quickstatements_reference(reference))
+                for index, reference in enumerate(sources):
+                    reference_fields = _quickstatements_reference(reference)
+                    if index:
+                        reference_fields[0] = '!' + reference_fields[0]
+                    fields.extend(reference_fields)
                 lines.append('|'.join(fields))
     return lines, rows
 
@@ -165,10 +217,15 @@ def review_markdown(rows):
         detail = row['reason']
         for prop, value, unit in row.get('qualifiers', []):
             detail += f'; {prop}={value}' + (' km' if unit else '')
-        ref = row.get('reference', {})
-        for url in ref.get('reference_urls', []):
-            detail += '; ' + url['value']
-        detail += '; Datum=' + str(ref.get('retrieved', {}).get('value', 'nicht angegeben'))
+        if row.get('warning'):
+            detail += '; ' + row['warning']
+        for ref in row.get('references', []):
+            for key in ('stated_in', 'osm_node_id'):
+                if ref.get(key):
+                    detail += f"; {ref[key]['property']}={ref[key]['value']}"
+            for url in ref.get('reference_urls', []):
+                detail += '; ' + url['value']
+            detail += '; Datum=' + str(ref.get('retrieved', {}).get('value', 'nicht angegeben'))
         text.append('| ' + ' | '.join(escape(v) for v in (row['name'], row['qid'], row['direction'], row['status'], detail)) + ' |')
     return '\n'.join(text) + '\n'
 
@@ -178,8 +235,8 @@ def main(argv=None):
     parser.add_argument('--river-json', required=True, type=Path)
     parser.add_argument('--quickstatements', required=True, type=Path)
     parser.add_argument('--review', required=True, type=Path)
-    parser.add_argument('--diagram-retrieved', help='Datum der Prüfung des passenden veröffentlichten Diagramms (YYYY-MM-DD)')
-    parser.add_argument('--osm-retrieved', help='Tatsächliches Abrufdatum der verwendeten OSM-Daten (YYYY-MM-DD)')
+    parser.add_argument('--diagram-retrieved', help='P813 für die Diagrammquelle (YYYY-MM-DD; Standard: Exportdatum)')
+    parser.add_argument('--osm-retrieved', help='P813 für die OSM-Quelle (YYYY-MM-DD; Standard: Exportdatum)')
     parser.add_argument('--site-url', default=DEFAULT_SITE_URL)
     parser.add_argument('--maxlag', type=int)
     args = parser.parse_args(argv)
