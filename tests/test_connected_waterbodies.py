@@ -1,0 +1,114 @@
+import json
+from pathlib import Path
+
+import pytest
+from shapely.geometry import shape
+
+from riverfahrplan.osm import OsmDataset, OsmNode, OsmWay, OsmRelation
+from riverfahrplan.connected_waterbodies import publish_connected_waterbodies
+from riverfahrplan.catalogue_tiles import write_web_catalogue
+from riverfahrplan.catalogue import build_catalogue
+from riverfahrplan.pipeline import load_dataset_file
+from riverfahrplan.regional import build_regional_site
+from riverfahrplan.resources import default_web_dir
+
+
+def fixture():
+    dataset = OsmDataset()
+    for ident, (lon,lat) in enumerate([(10,51),(10.01,51),(10.02,51),
+                                     (10.004,50.999),(10.016,50.999),(10.016,51.001),(10.004,51.001)],1):
+        dataset.nodes[ident] = OsmNode(ident,lon,lat)
+    dataset.ways[10] = OsmWay(10,[1,2,3],{'waterway':'stream','name':'Bach','wikidata':'Q1'})
+    dataset.ways[20] = OsmWay(20,[4,5,6,7,4],{'natural':'water','water':'lake','name':'See','wikidata':'Q2'})
+    return dataset
+
+
+def publish(dataset, tmp_path):
+    catalogue=build_catalogue(dataset, {'Q1'})
+    manifest={'rivers':[]}
+    count=publish_connected_waterbodies(dataset,catalogue,manifest,tmp_path,{'Q1'})
+    return count,catalogue,manifest
+
+
+def test_connected_lake_has_detail_area_and_polygon_without_river_diagram(tmp_path):
+    count,catalogue,manifest=publish(fixture(),tmp_path)
+    assert count==1
+    entry=manifest['rivers'][0]
+    assert entry['entity_kind']=='waterbody' and entry['wikidata_id']=='Q2'
+    assert 'svg' not in entry['artifacts']
+    model=json.loads((tmp_path/entry['artifacts']['river_json']).read_text())
+    assert 180000 < model['area_m2'] < 200000
+    assert 'main_length_km' not in model and 'volume' not in model
+    assert model['connections']==[{'river_id':'Q1','name':'Bach'}]
+    write_web_catalogue(catalogue,manifest,tmp_path)
+    index=json.loads((tmp_path/'web-index.json').read_text())
+    assert index['rivers'][0][-3:]==['waterbodies/Q2','waterbody',['Q1']]
+    tile=json.loads((tmp_path/'catalogue-tiles'/index['tiles'][0][2]).read_text())
+    assert any(f['geometry']['type'] in {'Polygon','MultiPolygon'} for f in tile['features'])
+
+
+def test_nearby_lake_is_not_connected(tmp_path):
+    dataset=fixture()
+    for n in [4,5,6,7]:dataset.nodes[n].lat+=.1
+    assert publish(dataset,tmp_path)[0]==0
+
+
+def test_multipolygon_island_and_member_way_are_respected(tmp_path):
+    dataset=fixture()
+    dataset.relations[30]=OsmRelation(30,{'type':'multipolygon','natural':'water','water':'lake','name':'See'},
+                                    [{'type':'way','ref':20,'role':'outer'}])
+    assert publish(dataset,tmp_path)[0]==1  # tagged outer must not become second lake
+    for ident,(lon,lat) in enumerate([(10.003,50.998),(10.017,50.998),(10.017,51.002),(10.003,51.002)],40):
+        dataset.nodes[ident]=OsmNode(ident,lon,lat)
+    dataset.ways[40]=OsmWay(40,[40,41,42,43,40],{})
+    # Outer is enlarged; the old lake ring becomes an island around the route.
+    dataset.relations[30].members=[{'type':'way','ref':40,'role':'outer'}, {'type':'way','ref':20,'role':'inner'}]
+    dataset.nodes[44]=OsmNode(44,10.008,51)
+    dataset.nodes[45]=OsmNode(45,10.012,51)
+    dataset.ways[10].node_ids=[44,45]  # entire flowing segment lies inside the island
+    assert publish(dataset,tmp_path)[0]==0
+
+
+def test_missing_boundary_node_does_not_invent_area(tmp_path):
+    dataset=fixture();del dataset.nodes[4]
+    assert publish(dataset,tmp_path)[0]==0
+
+
+def test_same_name_without_wikidata_keeps_separate_identities(tmp_path):
+    dataset=fixture();dataset.ways[20].tags.pop('wikidata')
+    for ident,(lon,lat) in enumerate([(10.017,50.999),(10.019,50.999),(10.019,51.001),(10.017,51.001)],40):
+        dataset.nodes[ident]=OsmNode(ident,lon,lat)
+    dataset.ways[40]=OsmWay(40,[40,41,42,43,40],dict(dataset.ways[20].tags))
+    count,_,manifest=publish(dataset,tmp_path)
+    assert count==2
+    assert {e['river_id'] for e in manifest['rivers']}=={'W20','W40'}
+
+
+def test_full_build_keeps_river_results_and_publishes_connected_lake(tmp_path):
+    dataset=fixture()
+    messages=[]
+    report=build_regional_site(dataset,tmp_path/'dist',default_web_dir(),wikidata_ids=['Q1'],progress=messages.append)
+    assert report['summary']['rendered_rivers']==1 and report['summary']['failed_rivers']==0
+    assert report['connected_waterbodies']['published']==1
+    assert (tmp_path/'dist/waterbodies/Q2/waterbody.json').is_file()
+    river=json.loads((tmp_path/'dist/rivers/Q1/river.json').read_text())
+    assert river['main_length_km'] > 0 and river['main_path']
+
+
+def test_boundary_tangency_requires_shared_osm_node(tmp_path):
+    dataset=fixture()
+    dataset.nodes[1].lon,dataset.nodes[1].lat=10.002,51.003
+    dataset.nodes[2].lon,dataset.nodes[2].lat=10.004,51.001
+    dataset.nodes[3].lon,dataset.nodes[3].lat=10.002,51.002
+    assert publish(dataset,tmp_path)[0]==0
+    dataset.ways[10].node_ids=[1,7]
+    assert publish(dataset,tmp_path)[0]==1
+
+
+def test_polygon_tile_clipping_keeps_area_and_drops_boundary_only_pieces():
+    from riverfahrplan.catalogue_tiles import _polygons
+    from shapely.geometry import GeometryCollection, Polygon, LineString
+    polygon=Polygon([(0,0),(1,0),(1,1),(0,0)])
+    line=LineString([(2,0),(2,1)])
+    assert _polygons(line) is None
+    assert _polygons(GeometryCollection([polygon,line])).equals(polygon)

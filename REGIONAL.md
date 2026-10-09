@@ -289,3 +289,7 @@ Nur mit dem Manifest der gewünschten vollständigen Veröffentlichung aufräume
 ## Bewusst zurückgestellte Gewässer
 
 Baggerelbe Derben (`Q91891598`) und Kleine Schweimke (`Q258109`) werden mit Begründung zurückgestellt und getrennt von Renderfehlern gezählt. Änderungen am Inhaltsfingerprint verlangen eine erneute Prüfung. Der lokale Prüfstand liegt neben dem Ausgabeverzeichnis und überlebt dessen Cleanup. Details und Bestätigung eines neuen Prüfstands: [Zurückstellungen](docs/build-deferrals.md).
+
+## Connected standing waters
+
+The build also publishes connected lakes, ponds, reservoirs and basins as selectable map/detail views, with OSM surface area and available Wikidata measurements. No river SVG is generated for these surfaces. See [connected waterbodies and seasonal images](docs/connected-waterbodies.md) for connection rules, output paths and winter-image selection.

@@ -45,14 +45,15 @@
   }
 
   function entriesFromWebIndex(index) {
-    return index.rivers.map(([qid, name, relations, ways, lawa, directory]) => ({
+    return index.rivers.map(([qid, name, relations, ways, lawa, directory, kind, connectedRiverIds]) => ({
       wikidata_id: qid.startsWith("Q") ? qid : null,
       ...(qid.startsWith("Q") ? {} : { river_id: qid }),
+      ...(kind ? { entity_kind: kind, connected_river_ids: connectedRiverIds || [] } : {}),
       name, osm_relation_ids: relations, osm_way_ids: ways, lawa_ids: lawa,
       artifacts: {
         geojson: `${directory || `rivers/${qid}`}/${qid}.geojson`,
-        river_json: `${directory || `rivers/${qid}`}/river.json`,
-        svg: `${directory || `rivers/${qid}`}/${qid}.svg`
+        river_json: `${directory || `rivers/${qid}`}/${kind === "waterbody" ? "waterbody.json" : "river.json"}`,
+        ...(kind === "waterbody" ? {} : { svg: `${directory || `rivers/${qid}`}/${qid}.svg` })
       }
     }));
   }

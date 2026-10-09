@@ -249,8 +249,8 @@
     return values[0]?.text || null;
   }
 
-  function imageClaims(entity, languages) {
-    return bestStatements(entity, "P18").slice(0, 50).flatMap((statement) => {
+  function imageClaims(entity, languages, property = "P18") {
+    return bestStatements(entity, property).slice(0, 50).flatMap((statement) => {
       const filename = statement.mainsnak.datavalue.value;
       if (typeof filename !== "string" || !filename) {
         return [];
@@ -547,6 +547,7 @@
           "cubicMetres"
         ),
         images: imageClaims(entity, languages),
+        winterImages: imageClaims(entity, languages, "P5252"),
         waterbodyIds: stringClaims(entity, "P3866"),
         administrativeEntities: itemFacts(entity, "P131")
       }
@@ -665,6 +666,14 @@
       throw new Error(`Commons-Datei ${filename} wurde nicht gefunden.`);
     }
     return images[0];
+  }
+
+  function imageCandidateGroups(facts, latitude, date = new Date()) {
+    const month = date.getMonth();
+    const winter = Number.isFinite(latitude) && Math.abs(latitude) >= 23.44 &&
+      (latitude >= 0 ? [11, 0, 1] : [5, 6, 7]).includes(month);
+    return [winter ? facts?.winterImages : null, facts?.images]
+      .filter((images) => images?.length);
   }
 
   function choosePreferredImage(images) {
@@ -842,6 +851,7 @@
     compareTributarySide,
     compareWaterbodyIds,
     choosePreferredImage,
+    imageCandidateGroups,
     createClient,
     createCommonsClient,
     differingNames,
