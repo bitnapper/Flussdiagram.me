@@ -1054,3 +1054,28 @@ console.log(JSON.stringify(api.entriesFromWebIndex({{rivers:[['Q2','See',[],[20]
     assert result['entity_kind']=='waterbody'
     assert result['artifacts']['river_json']=='waterbodies/Q2/waterbody.json'
     assert 'svg' not in result['artifacts']
+
+
+@pytest.mark.skipif(NODE is None, reason="Node required")
+def test_waterbody_diagram_navigation_uses_available_osm_identity():
+    result = _run_node(f'''
+const api = require({json.dumps(str(RIVER_IDS_JS))});
+const entries = api.entriesFromWebIndex({{rivers: [
+  ['Q445057', 'Oder', [], [10], []],
+  ['Q200', 'Oderteich', [], [896062955], [], 'waterbodies/Q200', 'waterbody', ['Q445057']],
+  ['R44', 'Teich', [44], [], [], 'waterbodies/R44', 'waterbody', ['Q445057']]
+]}});
+const lake = api.waterbodyForObject(entries, {{osmWayId:'896062955'}});
+const osmLake = api.waterbodyForObject(entries, {{osmRelationId:'44'}});
+console.log(JSON.stringify({{
+  lake: lake.wikidata_id,
+  osmLake: osmLake.river_id,
+  river: api.waterbodyForObject(entries, {{osmWayId:'10'}}),
+  missing: api.waterbodyForObject(entries, {{osmWayId:'999'}}),
+  ambiguous: api.waterbodyForObject([...entries, {{...lake, river_id:'W2'}}], {{osmWayId:'896062955'}}),
+  hash: api.resolveHash('#osm=relation/44', entries).qid
+}}));
+''')
+    assert result == {'lake': 'Q200', 'osmLake': 'R44', 'river': None,
+                      'missing': None, 'ambiguous': None, 'hash': 'R44'}
+    assert 'riverIds.waterbodyForObject(state.manifest.rivers, objectElement.dataset)' in APP_JS.read_text()
