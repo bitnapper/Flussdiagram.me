@@ -1,0 +1,125 @@
+import json
+from copy import deepcopy
+
+import pytest
+
+from riverfahrplan.model import RiverModel, MouthReceiver
+from riverfahrplan.wikidata_waterbodies import load_import_model
+from riverfahrplan.wikidata_tributaries import build_export, main as export_main, recursive_models, export_models
+from riverfahrplan.wikidata_import import build_import_proposal, proposal_to_quickstatements, main as import_main
+
+
+def fixture(tmp_path):
+    lake={'entity_kind':'waterbody','river_id':'Q100','wikidata_id':'Q100','name':'See',
+          'metadata':{'osm_objects':[{'object_type':'relation','osm_id':900,'roles':['main'],'tags':{'natural':'water'}}]},
+          'connections':[{'river_id':id,'name':name} for id,name in [('Q300','Bach'),('Q400','Durchfluss'),('W500','Neuer Bach')]],
+          'diagram':{'ports':[{'river_id':id,'name':name,'direction':direction,'evidence':'directed_boundary_crossing',
+                               'lon':10.,'lat':51.} for id,name,direction in [('Q300','Bach','inflow'),('Q400','Durchfluss','inflow'),
+                                                                            ('Q400','Durchfluss','outflow'),('W500','Neuer Bach','inflow')]]}}
+    path=tmp_path/'waterbodies/Q100/waterbody.json';path.parent.mkdir(parents=True);path.write_text(json.dumps(lake))
+    for id,way,relation in [('Q300',30,930),('Q400',40,None),('W500',500,None)]:
+        objects=[{'object_type':'way','osm_id':way,'roles':['main'],'tags':{'waterway':'stream','name':id}}]
+        if relation:objects.append({'object_type':'relation','osm_id':relation,'roles':['main'],'tags':{'waterway':'stream'}})
+        child=RiverModel(wikidata_id=id,name=id,source_node_id=9,mouth_node_id=5,main_path=[9,5],main_length_km=1,
+                         mouth_receiver=MouthReceiver('relation',900,'See','lake') if id!='Q400' else MouthReceiver('way',88,'Fluss','river'),
+                         metadata={'osm_objects':objects})
+        dest=tmp_path/'rivers'/id;dest.mkdir(parents=True);(dest/'river.json').write_text(json.dumps(child.as_dict()))
+        (dest/(id+'.geojson')).write_text(json.dumps({'features':[{'properties':{'feature_type':'main_stem','coordinate_order':'source_to_mouth'},
+            'geometry':{'type':'LineString','coordinates':[[10,52],[10.1,51.1]]}}]}))
+    model=load_import_model(path)
+    entities={id:{'id':id,'claims':{}} for id in ['Q100','Q300','Q400']}
+    return path,model,entities
+
+
+def test_lake_exports_inflows_and_relations_without_repointing_through_river(tmp_path):
+    path,model,entities=fixture(tmp_path)
+    before=deepcopy(entities)
+    lines,rows=build_export(model,entities,osm_retrieved='2026-10-09')
+    assert any(l.startswith('Q100|P200|Q300') for l in lines)
+    assert any(l.startswith('Q100|P200|Q400') for l in lines)
+    assert any(l.startswith('Q300|P403|Q100|P625|@51.1/10.1') for l in lines)
+    assert not any(l.startswith('Q400|P403') for l in lines)
+    assert any(l.startswith('Q100|P402|"900"') for l in lines)
+    assert any(l.startswith('Q300|P402|"930"') for l in lines)
+    assert all('P2148' not in l and 'P3871' not in l and 'P974' not in l for l in lines)
+    assert all('P625' not in l for l in lines if '|P200|' in l)
+    assert any('durchfließenden' in r['reason'] for r in rows)
+    assert entities==before
+
+
+def test_existing_and_conflicting_relations_are_not_overwritten(tmp_path):
+    _,model,entities=fixture(tmp_path)
+    claim=lambda value,rank='normal':{'rank':rank,'mainsnak':{'snaktype':'value','datavalue':{'value':value}}}
+    entities['Q100']['claims']['P402']=[claim('900')]
+    entities['Q300']['claims']['P402']=[claim('999')]
+    entities['Q300']['claims']['P403']=[claim({'id':'Q999'})]
+    lines,rows=build_export(model,entities)
+    assert not any('|P402|' in l for l in lines)
+    assert not any(l.startswith('Q300|P403') for l in lines)
+    assert any(r['property']=='P402' and r['status']=='review' for r in rows if r.get('property'))
+    assert any(r['property']=='P402' and r['status']=='existing' for r in rows if r.get('property'))
+
+
+def test_new_lake_inflow_import_has_no_fake_kilometres_or_side(tmp_path):
+    _,model,entities=fixture(tmp_path)
+    proposal=build_import_proposal(model,'2026-10-09',entities=entities)
+    assert len(proposal['tributaries'])==1
+    item=proposal['tributaries'][0]
+    assert item['name']=='Neuer Bach' and item['distance_from_mouth_km'] is None
+    assert any(o.get('property')=='P200' for o in item['operations'])
+    assert not any(o.get('property')=='P974' or any(q['property'] in {'P2148','P3871'} for q in o.get('qualifiers', [])) for o in item['operations'])
+    assert 'CREATE' not in proposal_to_quickstatements(proposal)
+    output=proposal_to_quickstatements(proposal,allow_unverified=True)
+    assert 'CREATE\n' in output and 'Q100|P200|LAST' in output
+    assert 'Q100|P402|"900"' in output
+
+
+def test_lake_cli_and_recursive_models_use_existing_artifacts(tmp_path,monkeypatch):
+    path,model,entities=fixture(tmp_path)
+    monkeypatch.setattr('riverfahrplan.wikidata_tributaries.fetch_entities',lambda *args,**kwargs:entities)
+    out,review=tmp_path/'out.qs',tmp_path/'review.md'
+    assert export_main(['--river-json',str(path),'--quickstatements',str(out),'--review',str(review)])==0
+    assert 'P200' in out.read_text()
+    models,rows=recursive_models(model,path,tmp_path)
+    assert {m.wikidata_id for m in models}=={'Q100','Q300','Q400','W500'}
+    assert export_models(models,entities)[0]
+    monkeypatch.setattr('riverfahrplan.wikidata_import.fetch_entities',lambda *args,**kwargs:entities)
+    monkeypatch.setattr('sys.argv',['riverfahrplan-wikidata-import',str(path),'--output',str(tmp_path/'proposal.json')])
+    assert import_main()==0
+    assert json.loads((tmp_path/'proposal.json').read_text())['existing_item_quickstatements']
+
+
+def test_old_or_ambiguous_lake_inputs_are_reviewed(tmp_path):
+    path,_,_=fixture(tmp_path)
+    data=json.loads(path.read_text());data['diagram']['ports'].append(deepcopy(data['diagram']['ports'][0]));path.write_text(json.dumps(data))
+    model=load_import_model(path)
+    assert not any(b.river_id=='Q300' for b in model.branches)
+    assert model.import_review_rows
+    data.pop('diagram');path.write_text(json.dumps(data))
+    with pytest.raises(ValueError,match='--waterbody-diagrams'):
+        load_import_model(path)
+
+
+def test_lake_loader_protects_direct_child_inputs(tmp_path):
+    path,_,_=fixture(tmp_path)
+    with pytest.raises(ValueError,match='kollidierender'):
+        load_import_model(path,protected_paths=[tmp_path/'rivers/Q300/river.json'])
+
+
+def test_conflicting_source_identity_suppresses_relation_guess(tmp_path):
+    from riverfahrplan.wikidata_waterbodies import relation_candidates
+    _, model, _ = fixture(tmp_path)
+    for obj in model.metadata['osm_objects']:
+        if obj['object_type'] == 'relation' and obj['osm_id'] == 930:
+            obj['tags']['wikidata'] = 'Q999'
+    assert 'Q300' not in relation_candidates(model)
+
+
+def test_deprecated_or_unknown_relation_requires_review(tmp_path):
+    _, model, entities = fixture(tmp_path)
+    for claim in [{'rank':'deprecated','mainsnak':{'snaktype':'value','datavalue':{'value':'900'}}},
+                  {'rank':'normal','mainsnak':{'snaktype':'novalue'}}]:
+        entities['Q100']['claims']['P402'] = [claim]
+        lines, rows = build_export(model, entities)
+        assert not any(line.startswith('Q100|P402') for line in lines)
+        assert any(row['qid']=='Q100' and row.get('property')=='P402' and row['status']=='review' for row in rows)

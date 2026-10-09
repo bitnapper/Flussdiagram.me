@@ -4,6 +4,8 @@ from datetime import date
 from pathlib import Path
 
 from .pipeline import load_river_model_file
+from .wikidata_waterbodies import load_import_model, relation_candidates
+from .wikidata_gkz import fetch_entities, QID
 
 
 SIDE_ITEMS = {
@@ -36,7 +38,7 @@ def osm_identity(branch):
         "way_ids": sorted(set(branch.way_ids or [branch.way_id])),
         "confluence_node_id": branch.junction_node_id,
         "confluence_url": (
-            f"https://www.openstreetmap.org/node/{branch.junction_node_id}"
+            f"https://www.openstreetmap.org/node/{branch.junction_node_id}" if branch.junction_node_id is not None else None
         ),
     }
 
@@ -158,11 +160,12 @@ def _area_reference(retrieved, osm, area):
     )
 
 
-def build_import_proposal(model, retrieved, language="de"):
+def build_import_proposal(model, retrieved, language="de", entities=None):
     """Build a review-only proposal for direct tributaries without a QID."""
     retrieved = date.fromisoformat(str(retrieved)).isoformat()
+    is_waterbody = getattr(model, "entity_kind", None) == "waterbody"
     entries = []
-    warnings = []
+    warnings = list(getattr(model, "import_review_rows", []))
     skipped_existing = []
 
     new_tributaries = []
@@ -213,11 +216,13 @@ def build_import_proposal(model, retrieved, language="de"):
             else None
         )
         blocked_reasons = []
+        if is_waterbody and not branch.waterbody_terminal:
+            blocked_reasons.append("mouth_not_proven_in_selected_waterbody")
         if not label:
             blocked_reasons.append("missing_label_for_new_item")
         if coordinate is None:
             blocked_reasons.append("missing_confluence_coordinates")
-        if not side_item:
+        if not side_item and not is_waterbody:
             warnings.append({
                 "code": "missing_tributary_side",
                 "subject": subject,
@@ -232,12 +237,15 @@ def build_import_proposal(model, retrieved, language="de"):
             osm["confluence_url"],
             node_id=osm["confluence_node_id"],
         )
+        if is_waterbody:
+            base_reference["reference_urls"].extend({"property":"P854", "value":f'https://www.openstreetmap.org/{r["object_type"]}/{r["osm_id"]}'}
+                for r in model.metadata.get("osm_objects", []) if "main" in r.get("roles", []))
         operations = [{
             "action": "create_item",
             "temporary_id": subject,
             "label": label,
             "language": language,
-            "description": f"Nebenfluss von {model.name}",
+            "description": f"Zufluss von {model.name}" if is_waterbody else f"Nebenfluss von {model.name}",
             "aliases": aliases,
             "status": "blocked" if blocked_reasons else "ready",
             "blocked_reasons": blocked_reasons,
@@ -333,7 +341,7 @@ def build_import_proposal(model, retrieved, language="de"):
                 ),
             })
 
-        receiver_qualifiers = [{
+        receiver_qualifiers = [] if is_waterbody else [{
             "property": "P2148",
             "value": round(branch.junction_km, 3),
             "unit": KILOMETRE,
@@ -344,7 +352,7 @@ def build_import_proposal(model, retrieved, language="de"):
             "action": "add_statement",
             **statement(
                 model.wikidata_id,
-                "P974",
+                "P200" if is_waterbody else "P974",
                 subject,
                 receiver_qualifiers,
                 base_reference,
@@ -354,7 +362,7 @@ def build_import_proposal(model, retrieved, language="de"):
         entries.append({
             "name": label,
             "wikidata_id": None,
-            "distance_from_mouth_km": round(branch.junction_km, 3),
+            "distance_from_mouth_km": None if is_waterbody else round(branch.junction_km, 3),
             "side": branch.side,
             "waterway_type": branch.waterway_type,
             "coordinate": coordinate,
@@ -375,7 +383,7 @@ def build_import_proposal(model, retrieved, language="de"):
             "operations": operations,
         })
 
-    return {
+    proposal = {
         "schema_version": 2,
         "purpose": "private_wikidata_import_review",
         "writes_performed": False,
@@ -389,6 +397,12 @@ def build_import_proposal(model, retrieved, language="de"):
         "skipped_existing_tributaries": skipped_existing,
         "warnings": warnings,
     }
+    if entities is not None:
+        from .wikidata_tributaries import build_relation_export
+        relation_lines, relation_rows = build_relation_export(model, entities, retrieved)
+        proposal["existing_item_quickstatements"] = relation_lines
+        proposal["relation_review"] = relation_rows
+    return proposal
 
 
 def _quickstatements_value(value, unit=None):
@@ -426,7 +440,7 @@ def _quickstatements_reference(reference):
 
 def proposal_to_quickstatements(proposal, allow_unverified=False):
     """Serialize ready proposal entries without performing any Wikidata writes."""
-    lines = []
+    lines = list(proposal.get("existing_item_quickstatements", []))
     for entry in proposal.get("tributaries", []):
         create = next(
             (item for item in entry["operations"] if item["action"] == "create_item"),
@@ -472,10 +486,10 @@ def proposal_to_quickstatements(proposal, allow_unverified=False):
     return "\n".join(lines) + ("\n" if lines else "")
 
 
-def write_import_proposal(model, output, retrieved=None, language="de"):
+def write_import_proposal(model, output, retrieved=None, language="de", entities=None):
     output = Path(output)
     output.parent.mkdir(parents=True, exist_ok=True)
-    proposal = build_import_proposal(model, retrieved or date.today(), language)
+    proposal = build_import_proposal(model, retrieved or date.today(), language, entities=entities)
     output.write_text(
         json.dumps(proposal, ensure_ascii=False, indent=2) + "\n",
         encoding="utf-8",
@@ -503,6 +517,8 @@ def make_parser():
         ),
     )
     parser.add_argument("--language", default="de")
+    parser.add_argument("--dist", type=Path, help="Build-Verzeichnis für Wasserflächen (sonst aus dem Standardpfad abgeleitet)")
+    parser.add_argument("--maxlag", type=int)
     parser.add_argument(
         "--retrieved",
         type=date.fromisoformat,
@@ -513,12 +529,20 @@ def make_parser():
 
 def main():
     args = make_parser().parse_args()
-    model = load_river_model_file(args.river_json)
+    protected = [args.output] + ([args.quickstatements_output] if args.quickstatements_output else [])
+    if len({p.resolve() for p in [args.river_json,*protected]}) != 1+len(protected):
+        raise ValueError("Eingabe und Ausgaben müssen unterschiedliche Dateien sein")
+    model = load_import_model(args.river_json, args.dist, protected_paths=protected)
+    if not isinstance(model.wikidata_id,str) or not QID.fullmatch(model.wikidata_id):
+        raise ValueError("Aufnehmendes Gewässer benötigt eine gültige Wikidata-ID")
+    candidates = {qid for qid in relation_candidates(model) if isinstance(qid,str) and QID.fullmatch(qid)}
+    entities = fetch_entities(candidates, maxlag=args.maxlag) if candidates else {}
     output, proposal = write_import_proposal(
         model,
         args.output,
         args.retrieved,
         args.language,
+        entities=entities,
     )
     print(f"Wikidata-Importvorschlag: {output.resolve()}", flush=True)
     if args.quickstatements_output:

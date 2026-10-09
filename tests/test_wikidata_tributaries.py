@@ -196,7 +196,7 @@ def test_left_bank_and_metre_equivalence():
 def test_api_failure_preserves_outputs(tmp_path, monkeypatch):
     import riverfahrplan.wikidata_tributaries as module
     model, _ = fixture()
-    monkeypatch.setattr(module, 'load_river_model_file', lambda path: model)
+    monkeypatch.setattr(module, 'load_import_model', lambda *args, **kwargs: model)
     def fail(*args, **kwargs):
         raise ValueError('maxlag')
     monkeypatch.setattr(module, 'fetch_entities', fail)
@@ -272,7 +272,7 @@ def test_cli_uses_export_date_when_no_dates_given(tmp_path, monkeypatch):
     from datetime import date
     import riverfahrplan.wikidata_tributaries as module
     model, entities = fixture()
-    monkeypatch.setattr(module, 'load_river_model_file', lambda path: model)
+    monkeypatch.setattr(module, 'load_import_model', lambda *args, **kwargs: model)
     monkeypatch.setattr(module, 'fetch_entities', lambda *args, **kwargs: entities)
     qs, review = tmp_path / 'out.qs', tmp_path / 'review.md'
     assert main(['--river-json', str(tmp_path / 'river.json'), '--quickstatements', str(qs),
