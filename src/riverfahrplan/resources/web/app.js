@@ -319,8 +319,41 @@
     return true;
   }
 
+  function ringContainsPoint(ring, point) {
+    let inside = false;
+    for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+      const a = ring[i], b = ring[j];
+      if ((a[1] > point[1]) !== (b[1] > point[1]) &&
+          point[0] < (b[0] - a[0]) * (point[1] - a[1]) / (b[1] - a[1]) + a[0]) {
+        inside = !inside;
+      }
+    }
+    return inside;
+  }
+
+  function polygonIntersectsBounds(rings, bounds) {
+    if (!rings.length) return false;
+    // Include polygon edges (also hole edges) crossing or lying in the viewport.
+    if (rings.some(ring => ring.slice(1).some((end, index) =>
+      segmentIntersectsBounds(ring[index], end, bounds)))) return true;
+    // Zooming entirely inside a surface must still keep it selectable, but a
+    // viewport entirely inside an island/hole must not select the water.
+    const corners = [
+      [bounds.getWest(), bounds.getSouth()], [bounds.getWest(), bounds.getNorth()],
+      [bounds.getEast(), bounds.getSouth()], [bounds.getEast(), bounds.getNorth()]
+    ];
+    return corners.some(point => ringContainsPoint(rings[0], point) &&
+      !rings.slice(1).some(hole => ringContainsPoint(hole, point)));
+  }
+
   function featureIntersectsBounds(feature, bounds) {
     const geometry = feature.geometry || {};
+    if (geometry.type === "Polygon") {
+      return polygonIntersectsBounds(geometry.coordinates || [], bounds);
+    }
+    if (geometry.type === "MultiPolygon") {
+      return (geometry.coordinates || []).some(polygon => polygonIntersectsBounds(polygon, bounds));
+    }
     const lines = geometry.type === "LineString"
       ? [geometry.coordinates || []]
       : geometry.type === "MultiLineString"
