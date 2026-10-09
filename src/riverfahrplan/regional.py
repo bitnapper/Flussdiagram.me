@@ -1123,10 +1123,13 @@ def build_regional_site(
     )
     progress("Abschluss: Verbundene stehende Gewässer aufbereiten …")
     waterbody_started = time.perf_counter()
+    waterbody_findings = []
     connected_waterbody_count = publish_connected_waterbodies(
-        dataset, catalogue, manifest, output_dir, successful_ids,
+        dataset, catalogue, manifest, output_dir, successful_ids, findings=waterbody_findings,
     )
     stage_times["connected_waterbodies_seconds"] = round(time.perf_counter() - waterbody_started, 3)
+    progress(f"Gewässerflächen: {connected_waterbody_count} veröffentlicht; "
+             f"{len(waterbody_findings)} Geometriehinweise (Details: build-report.json)")
     progress("Abschluss: Web-Index und Katalogkacheln erstellen …")
     web_index_path, tile_count = write_web_catalogue(catalogue, manifest, output_dir)
     progress(f"Web-Index: {web_index_path}; {tile_count} Katalogkacheln")
@@ -1166,7 +1169,8 @@ def build_regional_site(
         },
         "rivers": results,
     }
-    report["connected_waterbodies"] = {"published": connected_waterbody_count}
+    report["connected_waterbodies"] = {"published": connected_waterbody_count,
+                                      "geometry_findings": waterbody_findings}
     if deferred_results:
         report["summary"]["deferred_rivers"] = sum(r["status"] == "deferred" for r in results)
         report["summary"]["review_required_rivers"] = sum(r["status"] == "review_required" for r in results)

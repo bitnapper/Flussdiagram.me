@@ -1,8 +1,11 @@
 """Publish connected standing waters as detail views, without a river model."""
 import json
+import math
+import warnings
 import re
 from pathlib import Path
 
+from shapely.errors import GEOSException
 from shapely.geometry import Polygon, box, mapping, shape
 from shapely.geometry.polygon import orient
 from shapely.strtree import STRtree
@@ -33,12 +36,18 @@ def _write(path, value):
     path.write_text(json.dumps(value, ensure_ascii=False, separators=(',', ':')) + '\n', encoding='utf-8')
 
 
-def publish_connected_waterbodies(dataset, catalogue, manifest, output_dir, successful_ids):
+def publish_connected_waterbodies(dataset, catalogue, manifest, output_dir, successful_ids, *, findings=None):
     """Use indexed river envelopes, then exact intersections/shared OSM nodes.
 
     A geometric boundary tangency without a shared node is not a connection.
     Incomplete area boundaries are omitted instead of inventing a surface.
     """
+    findings = findings if findings is not None else []
+
+    def note(object_type, obj, code, message):
+        findings.append({'code': code, 'object_type': object_type, 'osm_id': obj.osm_id,
+                         'name': obj.tags.get('name'), 'detail': message})
+
     rivers = [f for f in catalogue['features'] if
               (f['properties'].get('river_id') or f['properties'].get('wikidata_id')) in successful_ids
               and f.get('geometry')]
@@ -66,13 +75,29 @@ def publish_connected_waterbodies(dataset, catalogue, manifest, output_dir, succ
         nodes = {n for w in way_ids for n in dataset.ways[w].node_ids}
         if not nodes or any(n not in dataset.nodes for n in nodes):
             continue
+        if any(not math.isfinite(value) for n in nodes
+               for value in (dataset.nodes[n].lon, dataset.nodes[n].lat)):
+            note(object_type, obj, 'nonfinite_waterbody_coordinates',
+                 'Wasserfläche übersprungen: nicht endliche Knotenkoordinaten')
+            continue
         bounds = (min(dataset.nodes[n].lon for n in nodes), min(dataset.nodes[n].lat for n in nodes),
                   max(dataset.nodes[n].lon for n in nodes), max(dataset.nodes[n].lat for n in nodes))
         nearby = index.query(box(*bounds))
         if not len(nearby):
             continue
-        polygon = (_relation_polygon(dataset, obj) if object_type == 'relation' else
-                   Polygon([(dataset.nodes[n].lon, dataset.nodes[n].lat) for n in obj.node_ids]))
+        # Warnings alone do not establish that a GEOS result is unusable.
+        # Record the exact OSM object, then retain the existing validity check.
+        with warnings.catch_warnings(record=True) as geometry_warnings:
+            warnings.simplefilter('always', RuntimeWarning)
+            try:
+                polygon = (_relation_polygon(dataset, obj) if object_type == 'relation' else
+                           Polygon([(dataset.nodes[n].lon, dataset.nodes[n].lat) for n in obj.node_ids]))
+            except GEOSException as error:
+                polygon = None
+                note(object_type, obj, 'waterbody_geometry_error', str(error))
+        for warning in geometry_warnings:
+            note(object_type, obj, 'waterbody_geometry_warning',
+                 f'{warning.category.__name__}: {warning.message}')
         if polygon is None or polygon.is_empty or not polygon.is_valid or polygon.geom_type not in {'Polygon', 'MultiPolygon'}:
             continue
         connections = {}
