@@ -652,7 +652,7 @@ def _render_metro_branch(branch, model, plan, debug, link_mode,
     yy = y(branch.junction_km)
     name = _accessible_object_name(branch.kind, branch.label, BRANCH_TITLES)
     out = [f'<g id="branch-way-{branch.way_id}" '
-           f'class="branch-object branch-object-{branch.kind} metro-branch '
+           f'class="branch-object branch-object-{branch.kind} transfer-{branch.transfer_role or "unknown"} metro-branch '
            f'render-side-{"left" if sign < 0 else "right"}" '
            f'data-osm-way-id="{branch.way_id}" '
            + (f'data-osm-relation-id="{branch.relation_id}" ' if branch.relation_id else "")
@@ -2546,7 +2546,7 @@ def render_svg(
         )
         out.append(
             f'<g id="branch-way-{branch.way_id}" '
-            f'class="branch-object branch-object-{branch.kind} '
+            f'class="branch-object branch-object-{branch.kind} transfer-{branch.transfer_role or "unknown"} '
             f'side-{branch.side or "unknown"} render-side-{rendered_side}'
             f'{fish_pass_class}{underground_class}" data-osm-way-id="{branch.way_id}"'
             + (

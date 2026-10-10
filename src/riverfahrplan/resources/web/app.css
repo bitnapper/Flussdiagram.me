@@ -45,9 +45,9 @@
   --surface: #ffffff;
   --surface-soft: #edf4f6;
   --line: #cfdee3;
-  --river: #0d6f9f;
+  --river: #087ea0;
   --river-bright: #20a6d6;
-  --river-chevron: #20a6d6;
+  --river-chevron: #fff;
   --river-pale: #d8f0f7;
   --focus: #e16b36;
   --qa-warning: #9a4b18;
@@ -1191,3 +1191,11 @@ h2 {
 @media (prefers-color-scheme: dark) { :root { --catchment-1: #75bfdf; --catchment-2: #e2ad75; --catchment-3: #a0c78d; --catchment-4: #c0a4e3; --catchment-5: #e59cae; --catchment-6: #9ebccc; } }
 
 .catchment-part span { overflow-wrap: anywhere; }
+
+/* The same directional palette as standing-water diagrams. */
+.diagram { --flow-main:#087ea0; --flow-inflow:#21875b; --flow-outflow:#b76814; --flow-chevron:#fff; }
+.diagram svg .river,.diagram svg .branch { stroke:var(--flow-main); }
+.diagram svg .branch-tributary,.diagram svg .source-branch,.diagram svg .source-donor-line,.diagram svg .transfer-destination > .branch { stroke:var(--flow-inflow); }
+.diagram svg .branch-distributary,.diagram svg .mouth-receiver-line:not(.source-donor-line),.diagram svg .transfer-source > .branch { stroke:var(--flow-outflow); }
+.diagram svg .flow-chevron { fill:var(--flow-chevron); }
+@media(prefers-color-scheme:dark){.diagram{--flow-main:#52cbe7;--flow-inflow:#83dbab;--flow-outflow:#ffc26d;--flow-chevron:#12232e;}}

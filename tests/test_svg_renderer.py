@@ -875,7 +875,7 @@ def test_process_outputs(tmp_path):
 
     # The second color is clipped to the full waterway width. Its dash lengths
     # and both colors are editable in CSS, without a separate border stroke.
-    assert '.river,.branch,.mouth-receiver-line{stroke:#1769aa;' in svg
+    assert '.river,.branch,.mouth-receiver-line{stroke:var(--flow-main);' in svg
     assert '.river{stroke-width:10}' in svg
     assert '.branch{stroke-width:5;' in svg
     assert '.mouth-receiver-line{stroke-width:8}' in svg
@@ -884,7 +884,7 @@ def test_process_outputs(tmp_path):
     assert '--water-area-stroke-width:1' in svg
     assert 'fill-opacity:var(--water-area-fill-opacity)' in svg
     assert 'stroke-width:var(--water-area-stroke-width)' in svg
-    assert '.flow-chevron{fill:#8fd0ee;stroke:none}' in svg
+    assert '.flow-chevron{fill:var(--flow-chevron);stroke:none}' in svg
     assert 'id="flow-main-stem"' in svg
     assert 'class="flow-chevron"' in svg
     assert "skewY" not in svg
@@ -1110,3 +1110,15 @@ def test_debug_output_links_only_osm_ids(tmp_path):
     assert "ⓘ" in branch_label
     assert "OSM node 1" in svg
     assert "OSM way 300" in svg
+
+
+def test_direction_palette_matches_standing_water_and_web():
+    from pathlib import Path
+    root = Path(__file__).parents[1] / 'src/riverfahrplan'
+    river = (root/'styles/default.css').read_text()
+    web = (root/'resources/web/app.css').read_text()
+    lake = (root/'waterbody_radial.py').read_text()
+    for color in ('#087ea0','#21875b','#b76814','#52cbe7','#83dbab','#ffc26d','#12232e'):
+        assert color in river and color in web and color in lake
+    for selector in ('branch-tributary','branch-distributary','source-donor-line','transfer-source','transfer-destination'):
+        assert selector in river and selector in web
