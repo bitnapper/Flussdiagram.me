@@ -1140,8 +1140,8 @@
     }
     if (river.entity_kind === "waterbody") {
       addMetadataRow(elements.riverMetadata, "Gewässertyp", sourceKindLabel(river.waterbody_kind));
-      addMetadataRow(elements.riverMetadata, "Wasserfläche (OSM-Geometrie)",
-        `${formatNumber(river.area_m2 / 1000000, 3)} km²`);
+      const waterArea = formatWaterArea(river.area_m2);
+      if (waterArea) addMetadataRow(elements.riverMetadata, "Wasserfläche (OSM-Geometrie)", waterArea);
       if (Number.isFinite(river.perimeter_m)) addMetadataRow(elements.riverMetadata, "Umfang (OSM-Geometrie)", `${formatNumber(river.perimeter_m / 1000, 3)} km`);
       const connections = document.createDocumentFragment();
       (river.connections || []).forEach((connection, index) => {
@@ -1318,6 +1318,12 @@
       ));
     }
     return links;
+  }
+
+  function formatWaterArea(squareMetres) {
+    if (!Number.isFinite(squareMetres) || squareMetres <= 0) return null;
+    const area = Math.round(squareMetres / 10000) / 100;
+    return area > 0 ? `${formatNumber(area, 2)} km²` : null;
   }
 
   function formatArea(entry) {
@@ -2435,7 +2441,7 @@
       loadWikidataMetadata(river, requestId);
       if (river.entity_kind !== "waterbody") loadCatchments(qid, requestId);
       setStatus(river.entity_kind === "waterbody"
-        ? `${entry.name} · ${formatNumber(river.area_m2 / 1000000, 3)} km²`
+        ? [entry.name, formatWaterArea(river.area_m2)].filter(Boolean).join(" · ")
         : `${entry.name} · ${river.main_length_km.toFixed(2)} km`);
     } catch (error) {
       if (requestId === state.requestId) {

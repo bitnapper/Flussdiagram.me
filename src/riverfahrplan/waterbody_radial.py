@@ -66,7 +66,7 @@ def connection_ports(waterbody, geometry, rivers):
                            and abs(p['lon'] - point.x) < 1e-8 and abs(p['lat'] - point.y) < 1e-8 for p in ports):
                     ports.append(port)
     return {'name': waterbody['name'], 'river_id': waterbody['river_id'],
-            'area_m2': waterbody['area_m2'], 'waterbody_kind': waterbody.get('waterbody_kind'), 'center': [center.x, center.y], 'ports': ports}
+            'area_m2': waterbody.get('area_m2'), 'waterbody_kind': waterbody.get('waterbody_kind'), 'center': [center.x, center.y], 'ports': ports}
 
 
 def _bearing(center, port):
@@ -136,7 +136,9 @@ def render_radial(data, primary_outflow=None, *, allow_unresolved=False, embedde
     top = 0 if not embedded else min(cy-radius, min((l['y']-24 for l in labels), default=cy-radius)) - 16
     bottom = max(cy+radius, max((l['y']+l['height'] for l in labels), default=cy+radius)) + 16
     height = bottom - top
-    area_text = f"{data['area_m2']/1e6:.3f}".replace('.', ',')
+    area_m2 = data.get('area_m2')
+    area = round(area_m2/1e6, 2) if isinstance(area_m2, (int, float)) and math.isfinite(area_m2) and area_m2 > 0 else 0
+    area_text = f"{area:.2f}".rstrip("0").rstrip(".").replace(".", ",") if area > 0 else None
     kind_text = {'reservoir':'Stausee','lake':'See','pond':'Teich','basin':'Becken'}.get(data.get('waterbody_kind'), 'Wasserfläche')
     css = ('text{font-family:system-ui,sans-serif;fill:#183344}.small{font-size:14px;fill:#506678}'
            '.name{font-size:19px;font-weight:600}a:hover .name{text-decoration:underline}'
@@ -161,8 +163,9 @@ def render_radial(data, primary_outflow=None, *, allow_unresolved=False, embedde
     body_lines = wrap(data['name'], width=22) or [data['river_id']]
     for index, text in enumerate(body_lines):
         output.append(f'<text x="{cx}" y="{cy-10-26*(len(body_lines)-1)+26*index}" text-anchor="middle" font-size="26" font-weight="650">{escape(text)}</text>')
-    output += [f'<text x="{cx}" y="{cy+23}" text-anchor="middle" font-size="18">{area_text} km² Wasserfläche</text>',
-               f'<text x="{cx}" y="{cy+51}" text-anchor="middle" class="small">{kind_text}</text>']
+    if area_text:
+        output.append(f'<text x="{cx}" y="{cy+23}" text-anchor="middle" font-size="18">{area_text} km² Wasserfläche</text>')
+    output.append(f'<text x="{cx}" y="{cy+51}" text-anchor="middle" class="small">{kind_text}</text>')
     for label in labels:
         port = label['port']
         start = position(label['angle'], radius)
