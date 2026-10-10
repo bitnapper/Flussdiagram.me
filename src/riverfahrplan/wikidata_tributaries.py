@@ -172,6 +172,7 @@ def build_waterbody_export(model, entities, *, diagram_retrieved=None, osm_retri
                  'retrieved':{'property':'P813','value':osm_retrieved}}]
         if branch.junction_node_id is not None:
             refs[1]['osm_node_id']={'property':'P11693','value':str(branch.junction_node_id)}
+            refs[1]['reference_urls']=[]
         else:
             typ = 'relation' if branch.relation_id else 'way'
             ident = branch.relation_id or branch.way_id

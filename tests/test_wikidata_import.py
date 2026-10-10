@@ -162,7 +162,6 @@ def test_proposal_maps_wikidata_properties_and_osm_references():
         {"property": "P3871", "value": "Q27834806"},
     ]
     assert operations[4]["references"][0]["reference_urls"] == [
-        {"property": "P854", "value": "https://www.openstreetmap.org/node/6"},
         {"property": "P854", "value": "https://www.openstreetmap.org/relation/502"},
     ]
     assert operations[4]["references"][0]["osm_node_id"] == {
@@ -203,7 +202,8 @@ def test_quickstatements_contains_new_item_statements_and_sources():
     assert "Q100|P974|LAST|P2148|+7.00U828224|P3871|Q27834806" in output
     assert "S248|Q936" in output
     assert 'S11693|"6"' in output
-    assert 'S854|"https://www.openstreetmap.org/node/6"' in output
+    assert 'S854|"https://www.openstreetmap.org/node/6"' not in output
+    assert '!S854|"https://flussdiagram.me/#wikidata=Q100"|S813|' in output
     assert "S813|+2026-09-14T00:00:00Z/11" in output
 
 
