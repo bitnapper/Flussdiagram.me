@@ -1628,6 +1628,7 @@
   }
 
   function addFactRow(body, label, modelValue, wikidataValue, result, explanation = null) {
+    label = label.replace(/\s*\(P\d+\)/g, "");
     const row = document.createElement("tr");
     const heading = document.createElement("th");
     heading.scope = "row";
@@ -1714,7 +1715,7 @@
         item.qid ? wikidataLink(item.qid, item.label) : document.createTextNode(item.label || item.value);
       metadataApi.waterbodyFactRows(osmRiverNameObjects(river), facts || {}, river).forEach(row => {
         addFactRow(body, row.label,
-          row.osm.length && row.osm[0].key ? osmComparisonCell(row.osm) : metadataValueList(row.osm, value),
+          row.osm.length && row.osm[0].key ? metadataValueList(row.osm, item => document.createTextNode(item.value)) : metadataValueList(row.osm, value),
           metadataValueList(row.wikidata, value), factStatus(row.status, row.labelResult), row.explanation);
       });
       table.append(caption, head, body);
