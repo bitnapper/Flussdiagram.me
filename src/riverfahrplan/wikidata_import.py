@@ -451,6 +451,13 @@ def _quickstatements_reference(reference):
     return fields
 
 
+def _quickstatements_source_lines(fields, references):
+    """One command per reference: never mix independent source groups."""
+    if not references:
+        return ["|".join(fields)]
+    return ["|".join([*fields, *_quickstatements_reference(reference)]) for reference in references]
+
+
 def proposal_to_quickstatements(proposal, allow_unverified=False):
     """Serialize ready proposal entries without performing any Wikidata writes."""
     lines = list(proposal.get("existing_item_quickstatements", []))
@@ -494,12 +501,7 @@ def proposal_to_quickstatements(proposal, allow_unverified=False):
                         qualifier["property"],
                     ),
                 ])
-            for index, reference in enumerate(operation.get("references", [])):
-                parts = _quickstatements_reference(reference)
-                if index and parts:
-                    parts[0] = "!" + parts[0]
-                fields.extend(parts)
-            lines.append("|".join(fields))
+            lines.extend(_quickstatements_source_lines(fields, operation.get("references", [])))
     return "\n".join(lines) + ("\n" if lines else "")
 
 

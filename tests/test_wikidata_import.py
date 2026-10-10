@@ -203,7 +203,7 @@ def test_quickstatements_contains_new_item_statements_and_sources():
     assert "S248|Q936" in output
     assert 'S11693|"6"' in output
     assert 'S854|"https://www.openstreetmap.org/node/6"' not in output
-    assert '!S854|"https://flussdiagram.me/#wikidata=Q100"|S813|' in output
+    assert 'S854|"https://flussdiagram.me/#wikidata=Q100"|S813|' in output
     assert "S813|+2026-09-14T00:00:00Z/11" in output
 
 
@@ -241,3 +241,14 @@ def test_length_and_distance_serialisation_precision():
     assert _quickstatements_value(1234.56, "Q11573", "P2043") == "+1.23U828224"
     assert _quickstatements_value(0, "Q828224", "P2148") == "+0.00U828224"
     assert _quickstatements_value(6.634, "Q828224", "P2044") == "+6.634U828224"
+
+
+def test_every_reference_is_a_separate_command():
+    proposal = build_import_proposal(model_with_tributaries(), "2026-09-14")
+    lines = proposal_to_quickstatements(proposal, allow_unverified=True).splitlines()
+    hydro = [line for line in lines if line.startswith("LAST|P403|") or line.startswith("Q100|P974|")]
+    assert len(hydro) == 4
+    for line in hydro:
+        assert line.count("S813|") == 1
+        assert ("S248|Q936" in line) != ("flussdiagram.me" in line)
+        assert "!S" not in line
