@@ -62,14 +62,15 @@ def test_both_links_with_separate_sources_and_qualifiers():
     model, entities = fixture()
     before = deepcopy((model, entities))
     lines, rows = export(model, entities)
-    assert len(lines) == 2
+    assert len(lines) == 4
     assert lines[0].startswith('Q100|P974|Q300|P2148|+3.46U828224|P3871|Q25303601|')
     assert '#wikidata=Q100' in lines[0] and 'S813|+2026-09-29' in lines[0]
-    assert lines[1].startswith('Q300|P403|Q100|P625|@51.5/10.25|P2148|+3.46U828224|P3871|Q25303601|')
+    assert lines[2].startswith('Q300|P403|Q100|P625|@51.5/10.25|P2148|+3.46U828224|P3871|Q25303601|')
     for line in lines:
-        assert '|!S248|Q936|S11693|"5"|' in line
+        assert '|!S' not in line
+        assert ('S248|Q936' in line) != ('flussdiagram.me' in line)
         assert 'UQ' not in line
-    assert 'S813|+2026-09-28' in lines[1]
+    assert 'S813|+2026-09-28' in lines[3]
     assert all('openstreetmap.org/node/' not in line for line in lines)
     assert all('CREATE' not in line for line in lines)
     assert (model, entities) == before
@@ -81,7 +82,7 @@ def test_repeat_and_missing_reverse_direction():
     complete(entities)
     assert export(model, entities)[0] == []
     entities['Q300']['claims'].clear()
-    assert len(export(model, entities)[0]) == 1
+    assert len(export(model, entities)[0]) == 2
     assert export(model, entities)[0][0].startswith('Q300|P403')
 
 
@@ -89,7 +90,7 @@ def test_existing_statement_missing_qualifiers_is_enriched():
     model, entities = fixture()
     entities['Q100']['claims']['P974'] = [claim('Q300')]
     lines, rows = export(model, entities)
-    assert len(lines) == 2
+    assert len(lines) == 4
     assert lines[0].startswith('Q100|P974|Q300|P2148|')
     assert '|P625|' not in lines[0]
     assert rows[0]['status'] == 'ready' and 'P2148' in rows[0]['reason']
@@ -147,7 +148,7 @@ def test_incomplete_evidence_blocks_only_affected_direction(mutation):
     else:
         model.branches[0].junction_km = float('inf')
     lines, rows = export(model, entities, **kwargs)
-    assert len(lines) == 1 and any(row['status'] == 'review' for row in rows)
+    assert len(lines) == 2 and any(row['status'] == 'review' for row in rows)
     assert lines[0].startswith('Q300|P403|Q100|P625|')
     assert '|P2148|' not in lines[0] and '|P3871|' not in lines[0]
     assert 'nicht exportiert' in review_markdown(rows)
@@ -160,14 +161,14 @@ def test_excluded_kinds_and_deduplicated_junction():
         other.kind = kind
         model.branches.append(other)
     model.branches.append(deepcopy(model.branches[0]))
-    assert len(export(model, entities)[0]) == 2
+    assert len(export(model, entities)[0]) == 4
 
 
 def test_missing_both_dates_and_invalid_date():
     model, entities = fixture()
     from datetime import date
     lines = export(model, entities, diagram_retrieved=None, osm_retrieved=None)[0]
-    assert len(lines) == 2
+    assert len(lines) == 4
     assert all(f'S813|+{date.today().isoformat()}T00:00:00Z/11' in line for line in lines)
     with pytest.raises(ValueError):
         export(model, entities, osm_retrieved='2026-02-30')
@@ -224,10 +225,10 @@ def test_enriches_only_missing_parts_of_existing_statements(subject, prop, missi
         del statement['qualifiers'][missing]
     before = deepcopy(entities)
     lines, rows = export(model, entities)
-    assert len(lines) == 1 and lines[0].startswith(f'{subject}|{prop}|')
+    assert len(lines) == (2 if missing == "sources" else 1) and lines[0].startswith(f'{subject}|{prop}|')
     if missing == 'sources':
         assert '|P625|' not in lines[0] and '|P2148|' not in lines[0] and '|P3871|' not in lines[0]
-        assert '|S854|' in lines[0] and '|!S248|Q936|S11693|"5"|' in lines[0]
+        assert '|S854|' in lines[0] and '|S248|Q936|S11693|"5"|' in lines[1]
     else:
         assert f'|{missing}|' in lines[0]
         for other in {'P625', 'P2148', 'P3871'} - {missing}:
@@ -277,7 +278,7 @@ def test_cli_uses_export_date_when_no_dates_given(tmp_path, monkeypatch):
     qs, review = tmp_path / 'out.qs', tmp_path / 'review.md'
     assert main(['--river-json', str(tmp_path / 'river.json'), '--quickstatements', str(qs),
                  '--review', str(review)]) == 0
-    assert len(qs.read_text().splitlines()) == 2
+    assert len(qs.read_text().splitlines()) == 4
     assert qs.read_text().count('S813|+' + date.today().isoformat()) == 4
     assert 'P248=Q936' in review.read_text() and 'P11693=5' in review.read_text()
 
@@ -302,8 +303,8 @@ def test_osm_node_reference_needs_no_duplicate_url():
     assert not export(model, entities)[0]
     entities['Q300']['claims'].clear()
     lines, _ = export(model, entities)
-    assert len(lines) == 1
-    assert '|!S248|Q936|S11693|"5"|S813|' in lines[0]
+    assert len(lines) == 2
+    assert '|S248|Q936|S11693|"5"|S813|' in lines[1]
     assert 'openstreetmap.org' not in lines[0]
     assert 'flussdiagram.me' in lines[0]
 
@@ -340,7 +341,7 @@ def test_recursive_chain_uses_each_receivers_own_distance_and_bank(tmp_path):
     assert [m.wikidata_id for m in models] == ['Q100', 'Q300', 'Q400']
     assert not findings
     lines, rows = export_models(models, entities)
-    assert len(lines) == 4
+    assert len(lines) == 8
     assert any(line.startswith('Q300|P974|Q400|P2148|+1.25U828224|P3871|Q27834806|') for line in lines)
     assert any(line.startswith('Q400|P403|Q300|P625|') and '|P2148|+1.25U828224|' in line for line in lines)
     assert any(row['name'].startswith('Bach →') for row in rows)
@@ -365,7 +366,7 @@ def test_recursive_missing_child_is_reported_without_losing_parent(tmp_path):
     path = write_model(tmp_path, root)
     models, findings = recursive_models(root, path, tmp_path)
     assert len(models) == 1 and 'River-JSON fehlt' in findings[0]['reason']
-    assert len(export_models(models, entities)[0]) == 2
+    assert len(export_models(models, entities)[0]) == 4
 
 
 def test_recursive_traverses_osm_only_models_and_ignores_side_channels(tmp_path):
@@ -416,7 +417,7 @@ def test_recursive_cli_fetches_union_once(tmp_path, monkeypatch):
     assert main(['--river-json', str(path), '--dist', str(tmp_path), '--recursive',
                  '--quickstatements', str(qs), '--review', str(review)]) == 0
     assert calls == [{'Q100','Q300','Q400'}]
-    assert len(qs.read_text().splitlines()) == 4
+    assert len(qs.read_text().splitlines()) == 8
 
 
 @pytest.mark.parametrize('flag', ['--recursive', '--dist'])
@@ -452,7 +453,7 @@ def test_recursive_exports_deeper_wikidata_children_after_osm_only_parent(tmp_pa
         write_model(tmp_path, model)
     models, _ = recursive_models(root, path, tmp_path)
     lines, rows = export_models(models, entities)
-    assert len(lines) == 2
+    assert len(lines) == 4
     assert lines[0].startswith('Q400|P974|Q500|')
-    assert lines[1].startswith('Q500|P403|Q400|')
+    assert lines[2].startswith('Q500|P403|Q400|')
     assert any(row['status'] == 'review' for row in rows)

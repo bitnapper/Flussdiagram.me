@@ -12,7 +12,7 @@ from .wikidata_waterbodies import load_import_model, relation_candidates
 from .web_assets import DEFAULT_SITE_URL, _site_url
 from .wikidata_gkz import QID, _write, fetch_entities
 from .wikidata_import import (SIDE_ITEMS, _existing_wikidata_ids,
-                              _quickstatements_reference, _quickstatements_value)
+                              _quickstatements_reference, _quickstatements_value, _quickstatements_source_lines)
 
 
 def source_date(value):
@@ -194,11 +194,7 @@ def build_waterbody_export(model, entities, *, diagram_retrieved=None, osm_retri
                 fields = [subject,prop,target]
                 for key,value,unit in additions:
                     fields.extend([key,_quickstatements_value(value,unit)])
-                for index,reference in enumerate(sources):
-                    parts = _quickstatements_reference(reference)
-                    if index: parts[0]='!'+parts[0]
-                    fields.extend(parts)
-                lines.append('|'.join(fields))
+                lines.extend(_quickstatements_source_lines(fields, sources))
     return list(dict.fromkeys(lines)), rows
 
 
@@ -297,12 +293,7 @@ def build_export(model, entities, *, diagram_retrieved=None, osm_retrieved=None,
                 fields = [subject, prop, target]
                 for qualifier, value, unit in additions:
                     fields.extend([qualifier, _quickstatements_value(value, unit, qualifier)])
-                for index, reference in enumerate(sources):
-                    reference_fields = _quickstatements_reference(reference)
-                    if index:
-                        reference_fields[0] = '!' + reference_fields[0]
-                    fields.extend(reference_fields)
-                lines.append('|'.join(fields))
+                lines.extend(_quickstatements_source_lines(fields, sources))
     relation_lines, relation_rows = build_relation_export(model, entities, osm_retrieved)
     return list(dict.fromkeys([*lines,*relation_lines])), [*rows,*relation_rows]
 
