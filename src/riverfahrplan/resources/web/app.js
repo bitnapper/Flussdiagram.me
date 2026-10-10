@@ -1358,7 +1358,7 @@
     const timeUnits = {Q11574:"s",Q7727:"min",Q25235:"h",Q573:"Tage",Q5151:"Monate",Q577:"Jahre"};
     const length = entry => entry.kilometres === null ? `${formatNumber(entry.amount)} ${entry.unitQid || "unbekannte Einheit"}` : `${formatNumber(entry.kilometres, 9)} km`;
     const lengths = [...(facts?.lengths || [])];
-    if (river.entity_kind !== "waterbody" && Number.isFinite(river.main_length_km)) lengths.push({kilometres:river.main_length_km, resolution:0});
+    if (river.entity_kind !== "waterbody" && Number.isFinite(river.main_length_km)) lengths.push({kilometres:Number(river.main_length_km.toFixed(2)), resolution:0.01});
     const areas = [...(facts?.areas || [])];
     if (river.entity_kind === "waterbody" && Number.isFinite(river.area_m2) && river.area_m2 > 0) areas.push({squareMetres:river.area_m2,resolution:0});
     const perimeters = [...(facts?.perimeters || [])];
