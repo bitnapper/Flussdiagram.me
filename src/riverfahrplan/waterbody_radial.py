@@ -1,5 +1,6 @@
 """Radial SVGs from evidenced standing-water connection ports."""
 import math
+from decimal import Decimal, ROUND_CEILING
 import re
 from html import escape
 from textwrap import wrap
@@ -137,7 +138,7 @@ def render_radial(data, primary_outflow=None, *, allow_unresolved=False, embedde
     bottom = max(cy+radius, max((l['y']+l['height'] for l in labels), default=cy+radius)) + 16
     height = bottom - top
     area_m2 = data.get('area_m2')
-    area = round(area_m2/1e6, 2) if isinstance(area_m2, (int, float)) and math.isfinite(area_m2) and area_m2 > 0 else 0
+    area = float((Decimal(str(area_m2)) / Decimal('1000000')).quantize(Decimal('0.01'), rounding=ROUND_CEILING)) if isinstance(area_m2, (int, float)) and math.isfinite(area_m2) and area_m2 > 0 else 0
     area_text = f"{area:.2f}".rstrip("0").rstrip(".").replace(".", ",") if area > 0 else None
     kind_text = {'reservoir':'Stausee','lake':'See','pond':'Teich','basin':'Becken'}.get(data.get('waterbody_kind'), 'Wasserfläche')
     css = ('text{font-family:system-ui,sans-serif;fill:#183344}.small{font-size:14px;fill:#506678}'

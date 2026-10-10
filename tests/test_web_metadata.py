@@ -1274,7 +1274,7 @@ def test_measurements_are_added_to_water_data_without_duplicates():
 const fs=require('node:fs'),vm=require('node:vm');const app=fs.readFileSync(__APP__,'utf8');
 const start=app.indexOf('  function renderWikidataMeasurements('),end=app.indexOf('\n  function ',start+10);
 const target={children:[],querySelectorAll(){return this.children.filter(n=>n.marked)}};
-require(__MODULE__);const ctx={metadataApi:globalThis.RIVERFAHRPLAN_METADATA,elements:{riverMetadata:target},document:{createTextNode:text=>text},formatNumber:n=>String(n),formatArea:e=>e.squareMetres+' m²',formatVolume:e=>e.cubicMetres+' m³',metadataValueList:(values,format)=>values.map(format).join(';'),
+require(__MODULE__);const ctx={metadataApi:globalThis.RIVERFAHRPLAN_METADATA,elements:{riverMetadata:target},document:{createTextNode:text=>text},formatNumber:n=>String(n),roundUpTwo:n=>Math.ceil(n*100)/100,formatWaterArea:n=>n+' m²',formatArea:e=>e.squareMetres+' m²',formatVolume:e=>e.cubicMetres+' m³',metadataValueList:(values,format)=>values.map(format).join(';'),
 addMetadataRow:(node,label,value)=>{for(const text of [label,value]){const child={text,marked:false,classList:{add(){child.marked=true}},remove(){node.children=node.children.filter(n=>n!==child)}};node.children.push(child)}}};
 vm.createContext(ctx);vm.runInContext(app.slice(start,end),ctx);
 const facts={lengths:[{kilometres:2}],residenceTimes:[{amount:3,unitQid:'Q5151'}],depths:[{amount:8,unitQid:'QUNKNOWN',metres:null}],areas:[{squareMetres:10}],volumes:[{cubicMetres:20}]};
@@ -1310,3 +1310,15 @@ console.log(JSON.stringify({values:merged.map(e=>e.kilometres),mixed:mixed.map(e
     assert result['mixed']==[10.234]
     assert result['normal']==[1]
     assert result['unknown']==[]
+
+
+@pytest.mark.skipif(NODE is None, reason="Node.js is not available")
+def test_water_area_and_perimeter_round_up_two_decimals():
+    result=_run_node(r'''
+const fs=require('node:fs'),vm=require('node:vm');const app=fs.readFileSync(__APP__,'utf8');
+const extract=name=>{const start=app.indexOf('  function '+name+'(');return app.slice(start,app.indexOf('\n  function ',start+10))};
+const ctx={formatNumber:n=>String(n)};vm.createContext(ctx);
+vm.runInContext(extract('roundUpTwo')+'\n'+extract('formatWaterArea'),ctx);
+console.log(JSON.stringify({perimeter:ctx.roundUpTwo(7.378987258),exact:ctx.roundUpTwo(1.23),area:ctx.formatWaterArea(1234567),zero:ctx.formatWaterArea(0),missing:ctx.formatWaterArea(null)}));
+'''.replace('__APP__',json.dumps(str(APP_JS))))
+    assert result=={'perimeter':7.38,'exact':1.23,'area':'1.24 km²','zero':None,'missing':None}
