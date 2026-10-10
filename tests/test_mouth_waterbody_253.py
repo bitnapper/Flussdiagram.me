@@ -139,3 +139,24 @@ def test_distinct_waterbody_with_same_name_is_not_suppressed(layout, tmp_path):
     root = ET.parse(target).getroot()
     assert any(n.get('id') == 'mouth-receiver-way-99' for n in root.iter())
     assert any(n.get('id') == 'passage-label-way-30' for n in root.iter())
+
+
+@pytest.mark.parametrize('layout', ['metro', 'compact', 'wide'])
+@pytest.mark.parametrize('kind', ['lake', 'pond', 'reservoir'])
+def test_standing_water_endpoints_share_mirrored_rim(tmp_path, layout, kind):
+    from riverfahrplan.model import MouthReceiver
+    from riverfahrplan.svg_renderer import _terminal_waterbody_arc
+    river = model(dataset())
+    river.mouth_receiver = MouthReceiver('way', 300, 'Untersee', kind)
+    river.source_waterbody = MouthReceiver('way', 40, 'Obersee', kind)
+    output = tmp_path / 'terminal.svg'
+    render_svg(river, output, layout_preset=layout)
+    root = ET.parse(output).getroot()
+    elements = {node.get('id'):node for node in root.iter()}
+    source = elements['source-waterbody-shape']
+    mouth = elements['mouth-receiver-shape']
+    assert source.tag.endswith('path') and mouth.tag.endswith('path')
+    assert ' 0 0 0 ' in source.get('d')
+    assert ' 0 0 1 ' in mouth.get('d')
+    assert _terminal_waterbody_arc(100, 200, 50, source=True) == 'M 50 184.00 A 50 16 0 0 0 150 184.00'
+    assert _terminal_waterbody_arc(100, 200, 50, source=False) == 'M 50 216.00 A 50 16 0 0 1 150 216.00'

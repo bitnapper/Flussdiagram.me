@@ -1515,9 +1515,8 @@ def _render_mouth_receiver(
 
     if kind in AREA_RECEIVERS:
         out.append(
-            f'<rect id="mouth-receiver-shape" class="mouth-receiver-shape receiver-area" '
-            f'x="{x - half_width}" y="{mouth_y - 16:.2f}" '
-            f'width="{half_width * 2}" height="32" rx="16"/>'
+            f'<path id="mouth-receiver-shape" class="mouth-receiver-shape receiver-area" '
+            f'd="{_terminal_waterbody_arc(x, mouth_y, half_width, source=False)}"/>'
         )
     else:
         if diagonal:
@@ -1598,6 +1597,14 @@ def _render_mouth_receiver(
     ]
 
 
+def _terminal_waterbody_arc(x, terminal_y, half_width, *, source):
+    """Mirror the same waterbody rim at either end of the main stem."""
+    rim_y = terminal_y - 16 if source else terminal_y + 16
+    sweep = 0 if source else 1
+    return (f"M {x - half_width} {rim_y:.2f} "
+            f"A {half_width} 16 0 0 {sweep} {x + half_width} {rim_y:.2f}")
+
+
 def _render_source_waterbody(model, x, source_y, half_width, waterway_link_mode):
     waterbody = model.source_waterbody
     if waterbody is None:
@@ -1614,8 +1621,7 @@ def _render_source_waterbody(model, x, source_y, half_width, waterway_link_mode)
         _accessible_title(accessible_name),
         f'<path id="source-waterbody-shape" '
         f'class="source-waterbody-shape receiver-area" '
-        f'd="M {x - half_width} {rim_y:.2f} '
-        f'A {half_width} 16 0 0 0 {x + half_width} {rim_y:.2f}"/>',
+        f'd="{_terminal_waterbody_arc(x, source_y, half_width, source=True)}"/>',
     ]
     if waterbody.name:
         out.append(
