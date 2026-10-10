@@ -195,3 +195,14 @@ def test_optional_standalone_lake_has_heading_and_web_svg_does_not(tmp_path):
     assert 'class="heading"' in export.read_text()
     refresh_waterbody_diagrams(output)
     assert export.is_file() and 'class="heading"' in export.read_text()
+
+
+def test_geodesic_perimeter_includes_island_shores():
+    from shapely.geometry import Polygon, MultiPolygon
+    from riverfahrplan.connected_waterbodies import _perimeter
+    outer = [(10,51),(10.01,51),(10.01,51.01),(10,51.01),(10,51)]
+    island = [(10.002,51.002),(10.004,51.002),(10.004,51.004),(10.002,51.004),(10.002,51.002)]
+    plain, hole = Polygon(outer), Polygon(outer,[island])
+    assert _perimeter(hole) > _perimeter(plain)
+    assert abs(_perimeter(hole)-_perimeter(plain)-_perimeter(Polygon(island))) < .0001
+    assert abs(_perimeter(MultiPolygon([plain]))-_perimeter(plain)) < .0001

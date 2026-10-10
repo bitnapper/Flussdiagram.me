@@ -1,0 +1,15 @@
+# Gewässermesswerte
+
+Die Gewässerdaten zeigen Wikidata-Angaben zu Einzugsgebietsgröße (P2053), Wassererneuerungszeit (P3020), Länge (P2043), vertikaler Tiefe (P4511), Umfang (P2547), Fläche (P2046) und Volumen (P2234), sofern vorhanden. Die Gewässerkennzahl P1183 steht bei OSM- und Wikidata-IDs. P3866 bleibt als bestehende LAWA-Kennung separat erhalten; beide Kennungen werden nicht gleichgesetzt.
+
+Wikidata-Werte werden beim Öffnen des Gewässers live geladen. Länge und Umfang werden in Kilometer, Tiefe in Meter und Flächen beziehungsweise Volumen in passende metrische Einheiten umgerechnet. Zeitangaben behalten ihre ursprüngliche Einheit, insbesondere Monate und Jahre werden nicht in feste Tageszahlen umgerechnet. Unbekannte Einheiten bleiben mit ihrer Wikidata-Kennung sichtbar. Fehlende Werte erscheinen nicht als null oder als Nullmessung.
+
+Bei stehenden Gewässern wird zusätzlich der Umfang aus der vollständigen OSM-Geometrie geodätisch berechnet, einschließlich Inselufern und aller Teilflächen. Der Faktenabgleich vergleicht ihn mit P2547 und benennt den Berechnungsbezug. Unterschiedlicher Wasserstand, Inseldefinitionen und Kartierungsdetails können Abweichungen verursachen. Der Vergleich ersetzt keine amtliche Messung und verändert keine Wikidata-Aussage.
+
+Nach Installation der neuen Version genügt für vorhandene Builds:
+
+```sh
+riverfahrplan-web-assets dist-germany --waterbody-diagrams
+```
+
+Dabei wird `perimeter_m` in vorhandenen waterbody.json-Dateien aus dem jeweiligen GeoJSON ergänzt und die Website aktualisiert. Ein neuer PBF-Download oder vollständiger Build ist dafür nicht erforderlich. Neue Builds schreiben den Umfang automatisch.

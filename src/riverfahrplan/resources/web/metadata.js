@@ -405,7 +405,7 @@
       matches.length ? {status:"partial", label:"teilweise übereinstimmend"} : {status:"different", label:"abweichend"};
   }
 
-  function waterbodyFactRows(records, facts) {
+  function waterbodyFactRows(records, facts, model = {}) {
     const rows = [];
     const row = (label, osm, wikidata, result, explanation = null) => rows.push({label, osm, wikidata, ...result, explanation});
     for (const [label, values, keys] of [["Inbetriebnahme (P729)", facts.serviceDates || [], ["start_date"]],
@@ -439,6 +439,13 @@
         kind === "volume" ? "Verglichen wird volume; capacity bezeichnet eine Kapazität und wird nicht als gemessenes Wasservolumen übernommen." :
         valueKey === "metres" ? "OSM ele und Wikidata können unterschiedliche Wasserstände oder Höhenbezüge beschreiben." :
         "Länge aus length; weder Uferumfang noch Fluss-Hauptpfadlänge wird als Seelänge ausgegeben.");
+    }
+    if (facts.perimeters?.length || Number.isFinite(model.perimeter_m)) {
+      const osm = Number.isFinite(model.perimeter_m) ? [model.perimeter_m] : [];
+      const comparison = compareMeasurements(osm, (facts.perimeters || []).map(v => v.kilometres === null ? null : v.kilometres*1000));
+      row("Umfang (P2547)", osm.map(v => ({label:`${new Intl.NumberFormat("de", {maximumFractionDigits:3}).format(v/1000)} km`})),
+        (facts.perimeters || []).map(v => ({label:v.kilometres === null ? `${v.amount} ${v.unitQid || "unbekannte Einheit"}` : `${new Intl.NumberFormat("de", {maximumFractionDigits:3}).format(v.kilometres)} km`})),
+        {status:comparison.status,labelResult:comparison.label}, "Geodätisch berechnete gesamte Uferlinie einschließlich Inselufern; Kartierungsdetails und Wasserstand können den Umfang beeinflussen.");
     }
     const operators = facts.operators || [];
     const operatorIds = osmTagValues(records, ["operator:wikidata"]).flatMap(v => v.value.split(";").map(q => q.trim()).filter(q => /^Q[1-9]\d*$/.test(q)));
@@ -665,6 +672,14 @@
         images: imageClaims(entity, languages),
         winterImages: imageClaims(entity, languages, "P5252"),
         waterbodyIds: stringClaims(entity, "P3866"),
+        drainageCodes: stringClaims(entity, "P1183"),
+        residenceTimes: bestStatements(entity, "P3020").flatMap(statement => {
+          const value = statement.mainsnak.datavalue.value;
+          const amount = Number(value?.amount);
+          return Number.isFinite(amount) ? [{amount, unitQid:entityId(value.unit)}] : [];
+        }),
+        depths: measurementClaims(entity, "P4511", {Q11573:1,Q828224:1000,Q3710:.3048}, "metres"),
+        perimeters: quantityClaims(entity, "P2547"),
         administrativeEntities: itemFacts(entity, "P131")
       }
     };
