@@ -208,6 +208,8 @@ def test_quickstatements_contains_new_item_statements_and_sources():
 
 
 def test_cli_writes_review_and_quickstatements(tmp_path, monkeypatch):
+    monkeypatch.setattr("riverfahrplan.wikidata_import.fetch_entities", lambda *args, **kwargs: {
+        "Q300":{"id":"Q300","claims":{"P402":[{"rank":"normal","mainsnak":{"snaktype":"value","datavalue":{"value":"900"}}}]}}})
     model_path = tmp_path / "river.json"
     model_path.write_text(
         json.dumps(model_with_tributaries().as_dict()),

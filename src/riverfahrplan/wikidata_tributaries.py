@@ -8,6 +8,7 @@ import math
 from pathlib import Path
 
 from .pipeline import load_river_model_file
+from .wikidata_waterbodies import load_import_model, relation_candidates
 from .web_assets import DEFAULT_SITE_URL, _site_url
 from .wikidata_gkz import QID, _write, fetch_entities
 from .wikidata_import import (SIDE_ITEMS, _existing_wikidata_ids,
@@ -106,9 +107,105 @@ def _existing(entity, prop, target, qualifiers, references):
     return 'existing', 'Aussage, Qualifikatoren und Quellen vorhanden', [], []
 
 
+def build_relation_export(model, entities, retrieved=None):
+    """Suggest absent P402 only; never replace conflicting/deprecated claims."""
+    retrieved = source_date(retrieved) or date.today().isoformat()
+    lines, rows = [], []
+    for qid, ids in relation_candidates(model).items():
+        if not isinstance(qid, str) or not QID.fullmatch(qid):
+            continue
+        entity = entities.get(qid)
+        reason, status = 'OSM-Relation fehlt', 'ready'
+        if len(ids) != 1 or any(isinstance(i, bool) or not isinstance(i, int) or i <= 0 for i in ids):
+            status, reason = 'review', 'Keine eindeutige gültige OSM-Relation'
+        elif not isinstance(entity, dict) or entity.get('id') != qid or not isinstance(entity.get('claims'), dict) or 'missing' in entity or 'redirect' in entity:
+            status, reason = 'review', 'Wikidata-Objekt für Relationsabgleich nicht prüfbar'
+        else:
+            target = str(next(iter(ids)))
+            claims = entity['claims'].get('P402', [])
+            if claims:
+                if all(_value(c.get('mainsnak', {})) == target and c.get('rank') in {'normal','preferred'} for c in claims):
+                    status, reason = 'existing', 'OSM-Relation bereits vorhanden'
+                else:
+                    status, reason = 'review', 'Abweichende, unbekannte oder zurückgewiesene P402-Angabe; nicht überschrieben'
+            if status == 'ready':
+                reference = {'stated_in':{'property':'P248','value':'Q936'},
+                             'reference_urls':[{'property':'P854','value':f'https://www.openstreetmap.org/relation/{target}'}],
+                             'retrieved':{'property':'P813','value':retrieved}}
+                lines.append('|'.join([qid, 'P402', _quickstatements_value(target), *_quickstatements_reference(reference)]))
+        rows.append(dict(name=model.name, qid=qid, direction=f'{qid} P402 ← OSM {sorted(ids)}', property='P402', status=status, reason=reason))
+    return lines, rows
+
+
+def _usable_entity(entities, qid):
+    entity = entities.get(qid)
+    return (isinstance(entity, dict) and entity.get('id') == qid and isinstance(entity.get('claims'), dict)
+            and 'missing' not in entity and 'redirect' not in entity)
+
+
+def build_waterbody_export(model, entities, *, diagram_retrieved=None, osm_retrieved=None, site_url=DEFAULT_SITE_URL):
+    main = model.wikidata_id
+    if not isinstance(main, str) or not QID.fullmatch(main):
+        raise ValueError('Stehendes Gewässer benötigt eine gültige Wikidata-ID')
+    origin = _site_url(site_url)
+    if any(char in origin for char in ('|','\n','\r')):
+        raise ValueError('Site URL enthält ungültige QuickStatements-Zeichen')
+    diagram_retrieved = source_date(diagram_retrieved) or date.today().isoformat()
+    osm_retrieved = source_date(osm_retrieved) or date.today().isoformat()
+    lines, rows = build_relation_export(model, entities, osm_retrieved)
+    rows.extend(model.import_review_rows)
+    body_urls = [f'https://www.openstreetmap.org/{r["object_type"]}/{r["osm_id"]}'
+                 for r in model.metadata.get('osm_objects', []) if 'main' in r.get('roles', [])]
+    for branch in model.branches:
+        ids = _existing_wikidata_ids(model, branch)
+        if len(ids) != 1 or not all(QID.fullmatch(q) for q in ids):
+            rows.append(dict(name=branch.label,qid=', '.join(sorted(ids)),direction='Zufluss',status='review',reason='Keine eindeutige bestehende Wikidata-ID'))
+            continue
+        qid = next(iter(ids))
+        if qid == main or not all(_usable_entity(entities, q) for q in (main,qid)):
+            rows.append(dict(name=branch.label,qid=qid,direction='Zufluss',status='review',reason='Selbstverknüpfung oder Wikidata-Objekt nicht prüfbar'))
+            continue
+        refs = [{'reference_urls':[{'property':'P854','value':f'{origin}#wikidata={main}'}],
+                 'retrieved':{'property':'P813','value':diagram_retrieved}},
+                {'stated_in':{'property':'P248','value':'Q936'},
+                 'reference_urls':[{'property':'P854','value':u} for u in body_urls],
+                 'retrieved':{'property':'P813','value':osm_retrieved}}]
+        if branch.junction_node_id is not None:
+            refs[1]['osm_node_id']={'property':'P11693','value':str(branch.junction_node_id)}
+        else:
+            typ = 'relation' if branch.relation_id else 'way'
+            ident = branch.relation_id or branch.way_id
+            refs[1]['reference_urls'].append({'property':'P854','value':f'https://www.openstreetmap.org/{typ}/{ident}'})
+        specs = [(main,'P200',qid,[])]
+        if branch.waterbody_terminal:
+            coords = {'latitude':branch.junction_lat,'longitude':branch.junction_lon}
+            if all(isinstance(v,(int,float)) and not isinstance(v,bool) and math.isfinite(v) for v in coords.values()) and -90<=coords['latitude']<=90 and -180<=coords['longitude']<=180:
+                specs.append((qid,'P403',main,[('P625',coords,None)]))
+            else:
+                rows.append(dict(name=branch.label,qid=qid,direction=f'{qid} P403 {main}',status='review',reason='Mündungskoordinaten nicht prüfbar'))
+        else:
+            rows.append(dict(name=branch.label,qid=qid,direction=f'{qid} P403 {main}',status='review',reason='Gewässer endet nicht nachweislich hier; durchfließenden Fluss nicht umhängen'))
+        for subject, prop, target, qualifiers in specs:
+            status, reason, additions, sources = _existing(entities[subject],prop,target,qualifiers,refs)
+            rows.append(dict(name=branch.label,qid=qid,direction=f'{subject} {prop} {target}',property=prop,status=status,reason=reason,
+                             qualifiers=qualifiers,references=refs,added_qualifiers=additions,added_references=sources))
+            if status == 'ready':
+                fields = [subject,prop,target]
+                for key,value,unit in additions:
+                    fields.extend([key,_quickstatements_value(value,unit)])
+                for index,reference in enumerate(sources):
+                    parts = _quickstatements_reference(reference)
+                    if index: parts[0]='!'+parts[0]
+                    fields.extend(parts)
+                lines.append('|'.join(fields))
+    return list(dict.fromkeys(lines)), rows
+
+
 def build_export(model, entities, *, diagram_retrieved=None, osm_retrieved=None,
                  site_url=DEFAULT_SITE_URL):
     """Return QS lines and review entries; never mutate claims or the model."""
+    if getattr(model, "entity_kind", None) == "waterbody":
+        return build_waterbody_export(model, entities, diagram_retrieved=diagram_retrieved, osm_retrieved=osm_retrieved, site_url=site_url)
     diagram_retrieved = source_date(diagram_retrieved) or date.today().isoformat()
     osm_retrieved = source_date(osm_retrieved) or date.today().isoformat()
     origin = _site_url(site_url)
@@ -205,7 +302,8 @@ def build_export(model, entities, *, diagram_retrieved=None, osm_retrieved=None,
                         reference_fields[0] = '!' + reference_fields[0]
                     fields.extend(reference_fields)
                 lines.append('|'.join(fields))
-    return lines, rows
+    relation_lines, relation_rows = build_relation_export(model, entities, osm_retrieved)
+    return list(dict.fromkeys([*lines,*relation_lines])), [*rows,*relation_rows]
 
 
 def recursive_models(root, root_path, dist, protected_paths=()):
@@ -276,7 +374,8 @@ def export_models(models, entities, **options):
     for model in models:
         if not isinstance(model.wikidata_id, str) or not QID.fullmatch(model.wikidata_id):
             continue
-        for qid in identities(model):
+        terminal_ids = identities(model) if getattr(model, 'entity_kind', None) != 'waterbody' else {b.wikidata_id for b in model.branches if b.waterbody_terminal and b.wikidata_id}
+        for qid in terminal_ids:
             receivers[qid].add(model.wikidata_id)
     ambiguous = {qid for qid, parents in receivers.items() if len(parents) > 1}
     lines, rows = [], []
@@ -288,11 +387,11 @@ def export_models(models, entities, **options):
         current_lines, current_rows = build_export(model, entities, **options)
         for line in current_lines:
             subject, prop, target = line.split('|')[:3]
-            if (prop == 'P403' and subject in ambiguous) or (prop == 'P974' and target in ambiguous):
+            if (prop == 'P403' and subject in ambiguous) or (prop in {'P974','P200'} and target in ambiguous):
                 continue
             lines.append(line)
         for row in current_rows:
-            if row['qid'] in ambiguous:
+            if row['qid'] in ambiguous and row.get('property') != 'P402':
                 row = {**row, 'status': 'review',
                        'reason': 'Mehrere aufnehmende Gewässer in den lokalen Modellen: ' + ', '.join(sorted(receivers[row['qid']]))}
             rows.append({**row, 'name': f"{model.name} → {row['name']}"})
@@ -327,7 +426,7 @@ def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--river-json', required=True, type=Path)
     parser.add_argument('--recursive', action='store_true', help='Direkte Nebenflüsse rekursiv aus lokalen River-JSONs prüfen')
-    parser.add_argument('--dist', type=Path, help='Build-Verzeichnis für --recursive')
+    parser.add_argument('--dist', type=Path, help='Build-Verzeichnis für --recursive oder ein stehendes Gewässer')
     parser.add_argument('--quickstatements', required=True, type=Path)
     parser.add_argument('--review', required=True, type=Path)
     parser.add_argument('--diagram-retrieved', help='P813 für die Diagrammquelle (YYYY-MM-DD; Standard: Exportdatum)')
@@ -336,7 +435,7 @@ def main(argv=None):
     parser.add_argument('--maxlag', type=int)
     args = parser.parse_args(argv)
     try:
-        if args.recursive != (args.dist is not None):
+        if args.recursive and args.dist is None:
             raise ValueError('--recursive und --dist müssen gemeinsam angegeben werden')
         if args.dist is not None and not args.dist.is_dir():
             raise ValueError('Build-Verzeichnis für --dist existiert nicht')
@@ -346,7 +445,9 @@ def main(argv=None):
         source_date(args.diagram_retrieved)
         source_date(args.osm_retrieved)
         _site_url(args.site_url)
-        model = load_river_model_file(args.river_json)
+        model = load_import_model(args.river_json, args.dist, protected_paths=[args.quickstatements,args.review])
+        if args.dist is not None and not args.recursive and getattr(model, "entity_kind", None) != "waterbody":
+            raise ValueError("--recursive und --dist müssen für Fließgewässer gemeinsam angegeben werden")
         if not isinstance(model.wikidata_id, str) or not QID.fullmatch(model.wikidata_id):
             raise ValueError('Hauptgewässer benötigt eine gültige Wikidata-ID')
         models, traversal_rows = ([model], [])
@@ -356,6 +457,7 @@ def main(argv=None):
         qids = {qid for item in models for qid in identities(item)}
         qids.update(item.wikidata_id for item in models
                     if isinstance(item.wikidata_id, str) and QID.fullmatch(item.wikidata_id))
+        qids.update(qid for item in models for qid in relation_candidates(item) if isinstance(qid,str) and QID.fullmatch(qid))
         entities = fetch_entities(qids, maxlag=args.maxlag)
         options = dict(diagram_retrieved=args.diagram_retrieved,
                        osm_retrieved=args.osm_retrieved, site_url=args.site_url)
