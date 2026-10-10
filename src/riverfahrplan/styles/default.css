@@ -1,8 +1,9 @@
-:root{--water-area-fill:#e7f3fb;--water-area-fill-opacity:.5;--water-area-stroke:#1769aa;--water-area-stroke-opacity:1;--water-area-stroke-width:1}
+:root{--flow-main:#087ea0;--flow-inflow:#21875b;--flow-outflow:#b76814;--flow-chevron:#fff}
+:root{--water-area-fill:#e7f3fb;--water-area-fill-opacity:.5;--water-area-stroke:var(--flow-main);--water-area-stroke-opacity:1;--water-area-stroke-width:1}
 text{font-family:sans-serif;fill:#111;font-weight:normal;stroke:none}
 .background{fill:white}
 .title{font-size:28px;font-weight:bold}
-.river,.branch,.mouth-receiver-line{stroke:#1769aa;fill:none;stroke-linecap:butt}
+.river,.branch,.mouth-receiver-line{stroke:var(--flow-main);fill:none;stroke-linecap:butt}
 .river{stroke-width:10}
 .underground-outline{fill:none;stroke:var(--underground-outline,#273744);stroke-linecap:butt;stroke-linejoin:round;pointer-events:none}
 .underground-main{stroke-width:15}
@@ -16,10 +17,10 @@ text{font-family:sans-serif;fill:#111;font-weight:normal;stroke:none}
 .branch-transfer{stroke-dasharray:12 3}
 .branch-fish-pass{stroke-dasharray:7 3}
 .branch-object-fish-pass{}
-.fish-pass-symbol-tail,.fish-pass-symbol-body{fill:white;stroke:#1769aa;stroke-width:1.5;stroke-linejoin:round}
-.fish-pass-symbol-eye{fill:#1769aa;stroke:none}
+.fish-pass-symbol-tail,.fish-pass-symbol-body{fill:white;stroke:var(--flow-main);stroke-width:1.5;stroke-linejoin:round}
+.fish-pass-symbol-eye{fill:var(--flow-main);stroke:none}
 .passage-shape{fill:var(--water-area-fill);fill-opacity:var(--water-area-fill-opacity);stroke:var(--water-area-stroke);stroke-opacity:var(--water-area-stroke-opacity);stroke-width:var(--water-area-stroke-width)}
-.passage-shape-rapids{fill:#fff;fill-opacity:.85;stroke:#1769aa;stroke-opacity:1;stroke-width:2;stroke-dasharray:3 3}
+.passage-shape-rapids{fill:#fff;fill-opacity:.85;stroke:var(--flow-main);stroke-opacity:1;stroke-width:2;stroke-dasharray:3 3}
 .passage-label{font-size:13px;font-weight:normal;stroke:none}
 .passage-label-leader{}
 .passage-layer{}
@@ -31,8 +32,8 @@ text{font-family:sans-serif;fill:#111;font-weight:normal;stroke:none}
 .flow-indicator-transfer{}
 .flow-indicator-source-branch{}
 .flow-indicator-mouth-receiver{}
-/* In stroke-dasharray, the first value is the width of #8fd0ee and the
-   second value is the width of #1769aa. */
+/* In stroke-dasharray, the first value is the width of var(--flow-chevron) and the
+   second value is the width of var(--flow-main). */
 /* To render the main stem without flow texture, use:
    .flow-indicator-main-stem{display:none} */
 .branch-label{font-size:13px;font-weight:normal;stroke:none}
@@ -50,13 +51,13 @@ text{font-family:sans-serif;fill:#111;font-weight:normal;stroke:none}
 .event-symbol{fill:white;stroke:#111;stroke-width:2}
 .event-symbol .symbol-backdrop{fill:#fff;stroke:#263b52;stroke-width:1.5}
 .event-symbol .symbol-line{fill:none;stroke:#263b52;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}
-.event-symbol .symbol-water{fill:none;stroke:#1769aa;stroke-width:1.5;stroke-linecap:round}
+.event-symbol .symbol-water{fill:none;stroke:var(--flow-main);stroke-width:1.5;stroke-linecap:round}
 .event-symbol .symbol-stone{fill:#263b52;stroke:none}
 .event-symbol .symbol-solid{fill:#263b52;stroke:none}
 .event-symbol .symbol-spill{fill:none;stroke:#fff;stroke-width:2;stroke-linecap:round}
 .event-weir{fill:#fff;stroke:#111;stroke-width:2}
 .event-ford{fill:#fff;stroke:#111;stroke-width:2}
-.event-mouth,.event-source,.event-formation{fill:white;stroke:#1769aa;stroke-width:4}
+.event-mouth,.event-source,.event-formation{fill:white;stroke:var(--flow-main);stroke-width:4}
 .event-dam{fill:#ddd;stroke:#111;stroke-width:2}
 .event-waterfall{fill:#fff;stroke:#111;stroke-width:3}
 .event-rapids{fill:#fff;stroke:#111;stroke-width:2;stroke-dasharray:2 2}
@@ -73,18 +74,22 @@ text{font-family:sans-serif;fill:#111;font-weight:normal;stroke:none}
 .debug-link{text-decoration:none}
 .debug-link:hover tspan{text-decoration:underline}
 .debug-trigger{text-decoration:none;cursor:pointer}
-.debug-trigger-text{font-size:12px;fill:#1769aa;font-weight:bold}
+.debug-trigger-text{font-size:12px;fill:var(--flow-main);font-weight:bold}
 .debug-card{display:none;pointer-events:none}
 .debug-card:target{display:inline;pointer-events:all}
 .debug-card-backdrop{fill:#000;fill-opacity:.18}
-.debug-card-panel{fill:#fff;stroke:#1769aa;stroke-width:2}
+.debug-card-panel{fill:#fff;stroke:var(--flow-main);stroke-width:2}
 .debug-card-title{font-size:16px;font-weight:bold}
 .debug-card-text{font-size:12px}
-.debug-card .debug-link tspan{fill:#1769aa;font-size:12px}
+.debug-card .debug-link tspan{fill:var(--flow-main);font-size:12px}
 .debug-card-close{text-decoration:none;cursor:pointer}
 .debug-card-close-text{font-size:24px;font-weight:bold;fill:#555}
 .legend-title{font-size:14px;font-weight:bold}
 .legend-text{font-size:12px;font-weight:normal;stroke:none}
 
 .metro-label{font-size:16px}
-.flow-chevron{fill:#8fd0ee;stroke:none}
+.flow-chevron{fill:var(--flow-chevron);stroke:none}
+
+.branch-tributary,.source-branch,.source-donor-line,.branch-object-transfer.transfer-destination > .branch{stroke:var(--flow-inflow)}
+.branch-distributary,.mouth-receiver-line:not(.source-donor-line),.branch-object-transfer.transfer-source > .branch{stroke:var(--flow-outflow)}
+@media(prefers-color-scheme:dark){:root{--flow-main:#52cbe7;--flow-inflow:#83dbab;--flow-outflow:#ffc26d;--flow-chevron:#12232e}text{fill:#e7f3f7}.background{fill:#12232e}}
