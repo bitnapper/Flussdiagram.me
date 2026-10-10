@@ -480,7 +480,7 @@ def test_metadata_client_normalises_length_source_and_mouth():
         "calls": 2,
         "relatedProps": "labels|claims|info",
         "lengths": [
-            {"amount": 102.5, "unitQid": "Q828224", "kilometres": 102.5}
+            {"amount": 102.5, "unitQid": "Q828224", "kilometres": 102.5, "resolution": 0.1}
         ],
         "sources": [{"qid": "Q2", "label": "Testquelle"}],
         "mouths": [{"qid": "Q3", "label": "Testsee"}],
@@ -917,18 +917,18 @@ def test_metadata_normalises_area_and_volume_units():
 
     assert result == {
         "areas": [
-            {"amount": 1250000, "unitQid": "Q25343", "squareMetres": 1250000},
-            {"amount": 25, "unitQid": "Q35852", "squareMetres": 250000},
-            {"amount": 1.5, "unitQid": "Q712226", "squareMetres": 1500000},
+            {"amount": 1250000, "unitQid": "Q25343", "squareMetres": 1250000, "resolution": 1},
+            {"amount": 25, "unitQid": "Q35852", "squareMetres": 250000, "resolution": 10000},
+            {"amount": 1.5, "unitQid": "Q712226", "squareMetres": 1500000, "resolution": 100000},
         ],
         "volumes": [
-            {"amount": 24000000, "unitQid": "Q25517", "cubicMetres": 24000000},
+            {"amount": 24000000, "unitQid": "Q25517", "cubicMetres": 24000000, "resolution": 1},
             {
                 "amount": 0.5,
                 "unitQid": "Q4243638",
-                "cubicMetres": 500000000,
+                "cubicMetres": 500000000, "resolution": 100000000,
             },
-            {"amount": 7, "unitQid": "Q999", "cubicMetres": None},
+            {"amount": 7, "unitQid": "Q999", "cubicMetres": None, "resolution": 1},
         ],
     }
 
@@ -1245,9 +1245,9 @@ console.log(JSON.stringify({{date:rows[0],elevation:rows[2],identity:rows.at(-1)
     assert result['date']['status']=='unverified' and 'Kalender' in result['date']['labelResult']
     assert 'Q1985786' in result['date']['wikidata'][0]['label']
     assert result['elevation']['status']=='unsupported' and 'Q999' in result['elevation']['wikidata'][0]['label']
-    assert result['identity']['label']=='OSM-Relation (P402)'
-    assert result['identity']['wikidata'][0]['objectId']=='10'
-    assert result['identity']['status']=='unverified'
+    assert result['identity']['label']=='OSM-Way (P10689)'
+    assert result['identity']['wikidata'][0]['objectId']=='20'
+    assert result['identity']['status']=='exact'
 
 
 @pytest.mark.skipif(NODE is None, reason="Node.js is not available")
@@ -1274,15 +1274,37 @@ def test_measurements_are_added_to_water_data_without_duplicates():
 const fs=require('node:fs'),vm=require('node:vm');const app=fs.readFileSync(__APP__,'utf8');
 const start=app.indexOf('  function renderWikidataMeasurements('),end=app.indexOf('\n  function ',start+10);
 const target={children:[],querySelectorAll(){return this.children.filter(n=>n.marked)}};
-const ctx={elements:{riverMetadata:target},document:{createTextNode:text=>text},formatNumber:n=>String(n),formatArea:e=>e.squareMetres+' m²',formatVolume:e=>e.cubicMetres+' m³',metadataValueList:(values,format)=>values.map(format).join(';'),
+require(__MODULE__);const ctx={metadataApi:globalThis.RIVERFAHRPLAN_METADATA,elements:{riverMetadata:target},document:{createTextNode:text=>text},formatNumber:n=>String(n),formatArea:e=>e.squareMetres+' m²',formatVolume:e=>e.cubicMetres+' m³',metadataValueList:(values,format)=>values.map(format).join(';'),
 addMetadataRow:(node,label,value)=>{for(const text of [label,value]){const child={text,marked:false,classList:{add(){child.marked=true}},remove(){node.children=node.children.filter(n=>n!==child)}};node.children.push(child)}}};
 vm.createContext(ctx);vm.runInContext(app.slice(start,end),ctx);
 const facts={lengths:[{kilometres:2}],residenceTimes:[{amount:3,unitQid:'Q5151'}],depths:[{amount:8,unitQid:'QUNKNOWN',metres:null}],areas:[{squareMetres:10}],volumes:[{cubicMetres:20}]};
-ctx.renderWikidataMeasurements(facts,{});ctx.renderWikidataMeasurements(facts,{});
+ctx.renderWikidataMeasurements(facts,{main_length_km:2});ctx.renderWikidataMeasurements(facts,{main_length_km:2});
 console.log(JSON.stringify(target.children.map(n=>n.text)));
-'''.replace('__APP__',json.dumps(str(APP_JS)))
+'''.replace('__APP__',json.dumps(str(APP_JS))).replace('__MODULE__',json.dumps(str(METADATA_JS)))
     result=_run_node(source)
     assert len(result)==10
     assert '3 Monate' in result
     assert '8 QUNKNOWN' in result
-    assert 'Fläche (Wikidata)' in result and 'Volumen (Wikidata)' in result
+    assert 'Wasserfläche' in result and 'Volumen' in result
+    assert result.count('Länge') == 1
+    assert 'Länge des Hauptlaufs' not in APP_JS.read_text()
+    assert not any('(' in value for value in result)
+
+
+@pytest.mark.skipif(NODE is None, reason="Node.js is not available")
+def test_measurement_precision_deduplication_sort_and_wikidata_ranks():
+    result=_run_node(r'''
+require(__MODULE__);const api=globalThis.RIVERFAHRPLAN_METADATA;
+const q=(amount,rank='normal',unit='Q828224')=>({rank,mainsnak:{snaktype:'value',datavalue:{value:{amount,unit:'http://www.wikidata.org/entity/'+unit}}}});
+const read=claims=>api.normaliseEntity({entities:{Q1:{claims:{P2043:claims}}}},'Q1',['de']).facts.lengths;
+const preferred=read([q('+100','normal'),q('+10.2','preferred'),q('+10.234','preferred'),q('+10.234','preferred'),q('+2','preferred'),q('+50','deprecated')]);
+const merged=api.mergeMeasurements(preferred,'kilometres');
+const mixed=api.mergeMeasurements(read([q('+10234','normal','Q11573'),q('+10.234'),q('+10.2')]),'kilometres');
+console.log(JSON.stringify({values:merged.map(e=>e.kilometres),mixed:mixed.map(e=>e.kilometres),
+ normal:read([q('+1'),q('+2','deprecated')]).map(e=>e.kilometres),
+ unknown:read([q('+1'),{rank:'preferred',mainsnak:{snaktype:'somevalue'}}])}));
+'''.replace('__MODULE__',json.dumps(str(METADATA_JS))))
+    assert result['values']==[2,10.234]
+    assert result['mixed']==[10.234]
+    assert result['normal']==[1]
+    assert result['unknown']==[]

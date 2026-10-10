@@ -917,12 +917,16 @@
       return;
     }
     const dt = document.createElement("dt");
+    if (list === elements.riverMetadata) term = term.replace(/\s*\([^)]*\)/g, "");
     dt.textContent = term;
     const dd = document.createElement("dd");
     if (value instanceof Node) {
       dd.append(value);
     } else {
       dd.textContent = String(value);
+    }
+    if (list === elements.riverMetadata && ["Länge", "Wasserfläche", "Umfang"].includes(term)) {
+      dt.classList.add("water-measurement"); dd.classList.add("water-measurement");
     }
     list.append(dt, dd);
   }
@@ -1172,7 +1176,7 @@
       });
       addMetadataRow(elements.riverMetadata, "Verbundene Wasserflächen", links);
     }
-    addMetadataRow(elements.riverMetadata, "Länge des Hauptlaufs", `${river.main_length_km.toFixed(2)} km`);
+    addMetadataRow(elements.riverMetadata, "Länge", `${river.main_length_km.toFixed(2)} km`);
     addMetadataRow(elements.riverMetadata, "Quelle", sourceDescription(river));
     addMetadataRow(elements.riverMetadata, "Erfasste Wegpunkte", river.events.length);
     const sides = { left: 0, right: 0, unknown: 0 };
@@ -1350,22 +1354,28 @@
   }
 
   function renderWikidataMeasurements(facts, river) {
-    elements.riverMetadata.querySelectorAll(".wikidata-measurement").forEach(node => node.remove());
+    elements.riverMetadata.querySelectorAll(".wikidata-measurement, .water-measurement").forEach(node => node.remove());
     const timeUnits = {Q11574:"s",Q7727:"min",Q25235:"h",Q573:"Tage",Q5151:"Monate",Q577:"Jahre"};
-    const length = entry => entry.kilometres === null ? `${formatNumber(entry.amount)} ${entry.unitQid || "unbekannte Einheit"}` : `${formatNumber(entry.kilometres, 3)} km`;
+    const length = entry => entry.kilometres === null ? `${formatNumber(entry.amount)} ${entry.unitQid || "unbekannte Einheit"}` : `${formatNumber(entry.kilometres, 9)} km`;
+    const lengths = [...(facts?.lengths || [])];
+    if (river.entity_kind !== "waterbody" && Number.isFinite(river.main_length_km)) lengths.push({kilometres:river.main_length_km, resolution:0});
+    const areas = [...(facts?.areas || [])];
+    if (river.entity_kind === "waterbody" && Number.isFinite(river.area_m2) && river.area_m2 > 0) areas.push({squareMetres:river.area_m2,resolution:0});
+    const perimeters = [...(facts?.perimeters || [])];
+    if (river.entity_kind === "waterbody" && Number.isFinite(river.perimeter_m)) perimeters.push({kilometres:river.perimeter_m/1000,resolution:0});
     const rows = [
-      ["Einzugsgebiet (Wikidata)", facts?.watershedAreas || [], formatArea],
-      ["Wassererneuerungszeit (Wikidata)", facts?.residenceTimes || [], entry => `${formatNumber(entry.amount)} ${timeUnits[entry.unitQid] || entry.unitQid || "unbekannte Einheit"}`],
-      ["Länge (Wikidata)", facts?.lengths || [], length],
-      ["Vertikale Tiefe (Wikidata)", facts?.depths || [], entry => entry.metres === null ? `${formatNumber(entry.amount)} ${entry.unitQid || "unbekannte Einheit"}` : `${formatNumber(entry.metres, 3)} m`],
-      ["Umfang (Wikidata)", facts?.perimeters || [], length],
-      ["Fläche (Wikidata)", facts?.areas || [], formatArea],
-      ["Volumen (Wikidata)", facts?.volumes || [], formatVolume]
+      ["Einzugsgebiet", facts?.watershedAreas || [], formatArea, "squareMetres"],
+      ["Wassererneuerungszeit", facts?.residenceTimes || [], entry => `${formatNumber(entry.amount)} ${timeUnits[entry.unitQid] || entry.unitQid || "unbekannte Einheit"}`, "amount"],
+      ["Länge", lengths, length, "kilometres"],
+      ["Vertikale Tiefe", facts?.depths || [], entry => entry.metres === null ? `${formatNumber(entry.amount)} ${entry.unitQid || "unbekannte Einheit"}` : `${formatNumber(entry.metres, 9)} m`, "metres"],
+      ["Umfang", perimeters, length, "kilometres"],
+      ["Wasserfläche", areas, formatArea, "squareMetres"],
+      ["Volumen", facts?.volumes || [], formatVolume, "cubicMetres"]
     ];
-    for (const [label, values, format] of rows) {
+    for (const [label, values, format, key] of rows) {
       if (!values.length) continue;
       const before = elements.riverMetadata.children.length;
-      addMetadataRow(elements.riverMetadata, label, metadataValueList(values, entry => document.createTextNode(format(entry))));
+      addMetadataRow(elements.riverMetadata, label, metadataValueList(key ? metadataApi.mergeMeasurements(values, key) : values, entry => document.createTextNode(format(entry))));
       Array.from(elements.riverMetadata.children).slice(before).forEach(node => node.classList.add("wikidata-measurement"));
     }
   }
