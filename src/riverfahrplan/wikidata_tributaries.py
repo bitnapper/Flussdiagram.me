@@ -42,7 +42,7 @@ def _equal(actual, expected, unit=None):
                 amount /= 1000
             elif actual_unit != unit:
                 return False
-            return math.isclose(amount, expected, abs_tol=0.0005, rel_tol=0)
+            return math.isclose(amount, expected, abs_tol=0.005, rel_tol=0)
         except (KeyError, TypeError, ValueError):
             return False
     if isinstance(expected, dict):
@@ -274,7 +274,7 @@ def build_export(model, entities, *, diagram_retrieved=None, osm_retrieved=None,
                         or not isinstance(node, int) or node <= 0 else None)
         metric_qualifiers = []
         if not metric_problem:
-            metric_qualifiers += [('P2148', round(branch.junction_km, 3), 'Q828224'),
+            metric_qualifiers += [('P2148', round(branch.junction_km, 2), 'Q828224'),
                            ('P3871', SIDE_ITEMS[branch.side], None)]
         specs = [(main, 'P974', qid, node_problem or metric_problem),
                  (qid, 'P403', main, node_problem)]
@@ -295,7 +295,7 @@ def build_export(model, entities, *, diagram_retrieved=None, osm_retrieved=None,
             if status == 'ready':
                 fields = [subject, prop, target]
                 for qualifier, value, unit in additions:
-                    fields.extend([qualifier, _quickstatements_value(value, unit)])
+                    fields.extend([qualifier, _quickstatements_value(value, unit, qualifier)])
                 for index, reference in enumerate(sources):
                     reference_fields = _quickstatements_reference(reference)
                     if index:
