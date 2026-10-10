@@ -1146,7 +1146,7 @@
       addMetadataRow(elements.riverMetadata, "Gewässertyp", sourceKindLabel(river.waterbody_kind));
       const waterArea = formatWaterArea(river.area_m2);
       if (waterArea) addMetadataRow(elements.riverMetadata, "Wasserfläche (OSM-Geometrie)", waterArea);
-      if (Number.isFinite(river.perimeter_m)) addMetadataRow(elements.riverMetadata, "Umfang (OSM-Geometrie)", `${formatNumber(river.perimeter_m / 1000, 3)} km`);
+      if (Number.isFinite(river.perimeter_m)) addMetadataRow(elements.riverMetadata, "Umfang (OSM-Geometrie)", `${formatNumber(roundUpTwo(river.perimeter_m / 1000), 2)} km`);
       const connections = document.createDocumentFragment();
       (river.connections || []).forEach((connection, index) => {
         if (index) connections.append(", ");
@@ -1324,9 +1324,13 @@
     return links;
   }
 
+  function roundUpTwo(value) {
+    return Math.ceil(Number((value * 100).toPrecision(15))) / 100;
+  }
+
   function formatWaterArea(squareMetres) {
     if (!Number.isFinite(squareMetres) || squareMetres <= 0) return null;
-    const area = Math.round(squareMetres / 10000) / 100;
+    const area = roundUpTwo(squareMetres / 1000000);
     return area > 0 ? `${formatNumber(area, 2)} km²` : null;
   }
 
@@ -1368,8 +1372,8 @@
       ["Wassererneuerungszeit", facts?.residenceTimes || [], entry => `${formatNumber(entry.amount)} ${timeUnits[entry.unitQid] || entry.unitQid || "unbekannte Einheit"}`, "amount"],
       ["Länge", lengths, length, "kilometres"],
       ["Vertikale Tiefe", facts?.depths || [], entry => entry.metres === null ? `${formatNumber(entry.amount)} ${entry.unitQid || "unbekannte Einheit"}` : `${formatNumber(entry.metres, 9)} m`, "metres"],
-      ["Umfang", perimeters, length, "kilometres"],
-      ["Wasserfläche", areas, formatArea, "squareMetres"],
+      ["Umfang", perimeters, entry => entry.kilometres === null ? length(entry) : `${formatNumber(roundUpTwo(entry.kilometres), 2)} km`, "kilometres"],
+      ["Wasserfläche", areas, entry => Number.isFinite(entry.squareMetres) ? formatWaterArea(entry.squareMetres) || "" : formatArea(entry), "squareMetres"],
       ["Volumen", facts?.volumes || [], formatVolume, "cubicMetres"]
     ];
     for (const [label, values, format, key] of rows) {
