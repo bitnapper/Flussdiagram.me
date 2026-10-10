@@ -200,7 +200,8 @@
   }
 
   function bestStatements(entity, property) {
-    return preferredStatements(usableStatements(entity, property));
+    const ranked = preferredStatements((entity.claims?.[property] || []).filter(statement => statement.rank !== "deprecated"));
+    return usableStatements({claims:{[property]:ranked}}, property);
   }
 
   function entityId(value) {
@@ -320,6 +321,25 @@
     return tributarySideQualifiers(preferredStatements(statements));
   }
 
+  function quantityResolution(amount) {
+    const match = String(amount).match(/^[+-]?\d+(?:\.(\d+))?(?:[eE]([+-]?\d+))?$/);
+    return match ? 10 ** (Number(match[2] || 0) - (match[1]?.length || 0)) : 0;
+  }
+
+  function mergeMeasurements(entries, valueKey) {
+    const selected = [];
+    const ordered = entries.filter(entry => Number.isFinite(entry[valueKey]))
+      .sort((a,b) => (a.resolution || 0)-(b.resolution || 0) || a[valueKey]-b[valueKey]);
+    for (const entry of ordered) {
+      const tolerance = Math.max(entry.resolution || 0, 1e-10) / 2;
+      if (!selected.some(existing => (valueKey !== "amount" || existing.unitQid === entry.unitQid) && Math.abs(existing[valueKey]-entry[valueKey]) <= tolerance + 1e-10)) selected.push(entry);
+    }
+    selected.sort((a,b) => a[valueKey]-b[valueKey]);
+    const unknown = entries.filter(entry => !Number.isFinite(entry[valueKey]));
+    return [...selected, ...unknown.filter((entry,index) => unknown.findIndex(other =>
+      other.amount === entry.amount && other.unitQid === entry.unitQid) === index)];
+  }
+
   function quantityClaims(entity, property) {
     return bestStatements(entity, property).flatMap((statement) => {
       const value = statement.mainsnak.datavalue.value;
@@ -332,6 +352,7 @@
       return [{
         amount,
         unitQid,
+        resolution: quantityResolution(value.amount) * (factor === undefined ? 1 : factor),
         kilometres: factor === undefined ? null : amount * factor
       }];
     });
@@ -349,13 +370,14 @@
       return [{
         amount,
         unitQid,
+        resolution: quantityResolution(value.amount) * (factor === undefined ? 1 : factor),
         [valueKey]: factor === undefined ? null : amount * factor
       }];
     });
   }
 
   function osmIdClaims(entity, property) {
-    const valid = usableStatements(entity, property).filter(statement =>
+    const valid = bestStatements(entity, property).filter(statement =>
       typeof statement.mainsnak.datavalue.value === "string" &&
       /^[1-9]\d*$/.test(statement.mainsnak.datavalue.value));
     return [...new Set(preferredStatements(valid).map(statement => statement.mainsnak.datavalue.value))];
@@ -676,7 +698,7 @@
         residenceTimes: bestStatements(entity, "P3020").flatMap(statement => {
           const value = statement.mainsnak.datavalue.value;
           const amount = Number(value?.amount);
-          return Number.isFinite(amount) ? [{amount, unitQid:entityId(value.unit)}] : [];
+          return Number.isFinite(amount) ? [{amount, unitQid:entityId(value.unit), resolution:quantityResolution(value.amount)}] : [];
         }),
         depths: measurementClaims(entity, "P4511", {Q11573:1,Q828224:1000,Q3710:.3048}, "metres"),
         perimeters: quantityClaims(entity, "P2547"),
@@ -979,6 +1001,7 @@
 
   root.RIVERFAHRPLAN_METADATA = {
     waterbodyFactRows,
+    mergeMeasurements,
     parseOsmMeasurement,
     compareMeasurements,
     compareAdministrativeEntities,
