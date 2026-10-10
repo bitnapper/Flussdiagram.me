@@ -1278,7 +1278,7 @@ require(__MODULE__);const ctx={metadataApi:globalThis.RIVERFAHRPLAN_METADATA,ele
 addMetadataRow:(node,label,value)=>{for(const text of [label,value]){const child={text,marked:false,classList:{add(){child.marked=true}},remove(){node.children=node.children.filter(n=>n!==child)}};node.children.push(child)}}};
 vm.createContext(ctx);vm.runInContext(app.slice(start,end),ctx);
 const facts={lengths:[{kilometres:2}],residenceTimes:[{amount:3,unitQid:'Q5151'}],depths:[{amount:8,unitQid:'QUNKNOWN',metres:null}],areas:[{squareMetres:10}],volumes:[{cubicMetres:20}]};
-ctx.renderWikidataMeasurements(facts,{main_length_km:2});ctx.renderWikidataMeasurements(facts,{main_length_km:2});
+ctx.renderWikidataMeasurements(facts,{main_length_km:7.378987258});ctx.renderWikidataMeasurements(facts,{main_length_km:7.378987258});
 console.log(JSON.stringify(target.children.map(n=>n.text)));
 '''.replace('__APP__',json.dumps(str(APP_JS))).replace('__MODULE__',json.dumps(str(METADATA_JS)))
     result=_run_node(source)
@@ -1287,6 +1287,8 @@ console.log(JSON.stringify(target.children.map(n=>n.text)));
     assert '8 QUNKNOWN' in result
     assert 'Wasserfläche' in result and 'Volumen' in result
     assert result.count('Länge') == 1
+    assert any('7.38 km' in value for value in result)
+    assert not any('7.378987258' in value for value in result)
     assert 'Länge des Hauptlaufs' not in APP_JS.read_text()
     assert not any('(' in value for value in result)
 
