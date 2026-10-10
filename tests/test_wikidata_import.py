@@ -200,7 +200,7 @@ def test_quickstatements_contains_new_item_statements_and_sources():
     assert "P518|Q1233637" in output
     assert "LAST|P131|Q502" in output
     assert "LAST|P3018|Q600" in output
-    assert "Q100|P974|LAST|P2148|+7.0U828224|P3871|Q27834806" in output
+    assert "Q100|P974|LAST|P2148|+7.00U828224|P3871|Q27834806" in output
     assert "S248|Q936" in output
     assert 'S11693|"6"' in output
     assert 'S854|"https://www.openstreetmap.org/node/6"' in output
@@ -232,3 +232,12 @@ def test_cli_writes_review_and_quickstatements(tmp_path, monkeypatch):
     assert main() == 0
     assert json.loads(output.read_text(encoding="utf-8"))["writes_performed"] is False
     assert quickstatements.read_text(encoding="utf-8").startswith("CREATE\n")
+
+
+def test_length_and_distance_serialisation_precision():
+    from riverfahrplan.wikidata_import import _quickstatements_value
+    assert _quickstatements_value(6.634, "Q828224", "P2043") == "+6.63U828224"
+    assert _quickstatements_value(6.636, "Q828224", "P2148") == "+6.64U828224"
+    assert _quickstatements_value(1234.56, "Q11573", "P2043") == "+1.23U828224"
+    assert _quickstatements_value(0, "Q828224", "P2148") == "+0.00U828224"
+    assert _quickstatements_value(6.634, "Q828224", "P2044") == "+6.634U828224"

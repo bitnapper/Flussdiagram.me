@@ -63,9 +63,9 @@ def test_both_links_with_separate_sources_and_qualifiers():
     before = deepcopy((model, entities))
     lines, rows = export(model, entities)
     assert len(lines) == 2
-    assert lines[0].startswith('Q100|P974|Q300|P2148|+3.457U828224|P3871|Q25303601|')
+    assert lines[0].startswith('Q100|P974|Q300|P2148|+3.46U828224|P3871|Q25303601|')
     assert '#wikidata=Q100' in lines[0] and 'S813|+2026-09-29' in lines[0]
-    assert lines[1].startswith('Q300|P403|Q100|P625|@51.5/10.25|P2148|+3.457U828224|P3871|Q25303601|')
+    assert lines[1].startswith('Q300|P403|Q100|P625|@51.5/10.25|P2148|+3.46U828224|P3871|Q25303601|')
     for line in lines:
         assert '|!S248|Q936|S11693|"5"|' in line
         assert 'UQ' not in line

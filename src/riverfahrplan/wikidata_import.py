@@ -343,7 +343,7 @@ def build_import_proposal(model, retrieved, language="de", entities=None):
 
         receiver_qualifiers = [] if is_waterbody else [{
             "property": "P2148",
-            "value": round(branch.junction_km, 3),
+            "value": round(branch.junction_km, 2),
             "unit": KILOMETRE,
         }]
         if side_item:
@@ -362,7 +362,7 @@ def build_import_proposal(model, retrieved, language="de", entities=None):
         entries.append({
             "name": label,
             "wikidata_id": None,
-            "distance_from_mouth_km": None if is_waterbody else round(branch.junction_km, 3),
+            "distance_from_mouth_km": None if is_waterbody else round(branch.junction_km, 2),
             "side": branch.side,
             "waterway_type": branch.waterway_type,
             "coordinate": coordinate,
@@ -405,11 +405,16 @@ def build_import_proposal(model, retrieved, language="de", entities=None):
     return proposal
 
 
-def _quickstatements_value(value, unit=None):
+def _quickstatements_value(value, unit=None, property_id=None):
     if isinstance(value, dict) and {"latitude", "longitude"} <= set(value):
         return f"@{value['latitude']}/{value['longitude']}"
     if unit is not None:
         # QuickStatements uses U<item number>, without the Wikidata Q prefix.
+        if property_id in {"P2043", "P2148"}:
+            if unit == "Q11573":
+                value, unit = value / 1000, "Q828224"
+            if unit == "Q828224":
+                return f"{value:+.2f}U828224"
         return f"{value:+}U{unit.removeprefix('Q')}"
     if isinstance(value, str) and value.startswith("Q") and value[1:].isdigit():
         return value
@@ -469,7 +474,7 @@ def proposal_to_quickstatements(proposal, allow_unverified=False):
                 continue
             subject = "LAST" if operation["subject"] == temporary_id else operation["subject"]
             value = "LAST" if operation["value"] == temporary_id else _quickstatements_value(
-                operation["value"]
+                operation["value"], operation.get("unit"), operation["property"]
             )
             fields = [subject, operation["property"], value]
             for qualifier in operation.get("qualifiers", []):
@@ -478,6 +483,7 @@ def proposal_to_quickstatements(proposal, allow_unverified=False):
                     _quickstatements_value(
                         qualifier["value"],
                         qualifier.get("unit"),
+                        qualifier["property"],
                     ),
                 ])
             for reference in operation.get("references", []):
