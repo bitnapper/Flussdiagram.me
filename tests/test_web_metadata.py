@@ -1221,10 +1221,10 @@ console.log(JSON.stringify({rows:body.children.map(r=>r.textContent),links}));
 '''.replace('__MODULE__',json.dumps(str(METADATA_JS))).replace('__APP__',json.dumps(str(APP_JS)))
     result=_run_node(source)
     assert len(result['rows'])==8
-    assert 'Inbetriebnahme (P729)' in result['rows'][0]
-    assert 'Länge (P2043)' in result['rows'][3] and '1,5 km' in result['rows'][3]
+    assert 'Inbetriebnahme' in result['rows'][0]
+    assert 'Länge' in result['rows'][3] and '1,5 km' in result['rows'][3]
     assert 'https://www.wikidata.org/wiki/Q2' in result['links']
-    assert 'https://www.openstreetmap.org/way/20' in result['links']
+    assert not any('P729' in row or 'P2043' in row or 'start_date=' in row or 'way 20' in row for row in result['rows'])
     assert not any('Mündung' in row or 'Quelle' in row for row in result['rows'])
 
 
