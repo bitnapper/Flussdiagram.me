@@ -59,7 +59,7 @@ def _reference(retrieved, *urls, node_id=None):
         "retrieved": {"property": "P813", "value": retrieved},
         "reference_urls": [
             {"property": "P854", "value": url}
-            for url in dict.fromkeys(url for url in urls if url)
+            for url in dict.fromkeys(url for url in urls if url and (node_id is None or url != f"https://www.openstreetmap.org/node/{node_id}"))
         ],
     }
     if node_id is not None:
@@ -237,7 +237,9 @@ def build_import_proposal(model, retrieved, language="de", entities=None):
             osm["confluence_url"],
             node_id=osm["confluence_node_id"],
         )
-        if is_waterbody:
+        if osm["confluence_node_id"] is not None:
+            base_reference["reference_urls"] = []
+        if is_waterbody and osm["confluence_node_id"] is None:
             base_reference["reference_urls"].extend({"property":"P854", "value":f'https://www.openstreetmap.org/{r["object_type"]}/{r["osm_id"]}'}
                 for r in model.metadata.get("osm_objects", []) if "main" in r.get("roles", []))
         operations = [{
@@ -358,6 +360,12 @@ def build_import_proposal(model, retrieved, language="de", entities=None):
                 base_reference,
             ),
         })
+
+        diagram_reference = {"reference_urls":[{"property":"P854","value":f"https://flussdiagram.me/#wikidata={model.wikidata_id}"}],
+                             "retrieved":{"property":"P813","value":retrieved}}
+        for operation in operations:
+            if operation.get("property") in {"P403", "P974", "P200"}:
+                operation["references"] = [base_reference, diagram_reference]
 
         entries.append({
             "name": label,
@@ -486,8 +494,11 @@ def proposal_to_quickstatements(proposal, allow_unverified=False):
                         qualifier["property"],
                     ),
                 ])
-            for reference in operation.get("references", []):
-                fields.extend(_quickstatements_reference(reference))
+            for index, reference in enumerate(operation.get("references", [])):
+                parts = _quickstatements_reference(reference)
+                if index and parts:
+                    parts[0] = "!" + parts[0]
+                fields.extend(parts)
             lines.append("|".join(fields))
     return "\n".join(lines) + ("\n" if lines else "")
 
