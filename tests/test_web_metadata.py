@@ -1248,3 +1248,41 @@ console.log(JSON.stringify({{date:rows[0],elevation:rows[2],identity:rows.at(-1)
     assert result['identity']['label']=='OSM-Relation (P402)'
     assert result['identity']['wikidata'][0]['objectId']=='10'
     assert result['identity']['status']=='unverified'
+
+
+@pytest.mark.skipif(NODE is None, reason="Node.js is not available")
+def test_additional_water_measurements_and_perimeter_comparison():
+    result = _run_node('''
+require(__MODULE__);const api=globalThis.RIVERFAHRPLAN_METADATA;
+const quantity=(amount,unit)=>({mainsnak:{datavalue:{value:{amount,unit:'http://www.wikidata.org/entity/'+unit}}}});
+const data=api.normaliseEntity({entities:{Q1:{claims:{P1183:[{mainsnak:{datavalue:{value:'482'}}}],
+ P3020:[quantity('+3','Q5151')],P4511:[quantity('+20','Q11573')],P2547:[quantity('+2','Q828224')],P2053:[quantity('+5','Q712226')]}}}},'Q1',['de']);
+const rows=api.waterbodyFactRows([],data.facts,{perimeter_m:2000});
+const perimeter=rows.find(r=>r.label==='Umfang (P2547)');
+console.log(JSON.stringify({facts:data.facts,perimeter}));
+'''.replace('__MODULE__',json.dumps(str(METADATA_JS))))
+    assert result['facts']['drainageCodes']==['482']
+    assert result['facts']['residenceTimes'][0]['unitQid']=='Q5151'
+    assert result['facts']['depths'][0]['metres']==20
+    assert result['facts']['watershedAreas'][0]['squareMetres']==5000000
+    assert result['perimeter']['status']=='exact'
+
+
+@pytest.mark.skipif(NODE is None, reason="Node.js is not available")
+def test_measurements_are_added_to_water_data_without_duplicates():
+    source = r'''
+const fs=require('node:fs'),vm=require('node:vm');const app=fs.readFileSync(__APP__,'utf8');
+const start=app.indexOf('  function renderWikidataMeasurements('),end=app.indexOf('\n  function ',start+10);
+const target={children:[],querySelectorAll(){return this.children.filter(n=>n.marked)}};
+const ctx={elements:{riverMetadata:target},document:{createTextNode:text=>text},formatNumber:n=>String(n),formatArea:e=>e.squareMetres+' m²',formatVolume:e=>e.cubicMetres+' m³',metadataValueList:(values,format)=>values.map(format).join(';'),
+addMetadataRow:(node,label,value)=>{for(const text of [label,value]){const child={text,marked:false,classList:{add(){child.marked=true}},remove(){node.children=node.children.filter(n=>n!==child)}};node.children.push(child)}}};
+vm.createContext(ctx);vm.runInContext(app.slice(start,end),ctx);
+const facts={lengths:[{kilometres:2}],residenceTimes:[{amount:3,unitQid:'Q5151'}],depths:[{amount:8,unitQid:'QUNKNOWN',metres:null}],areas:[{squareMetres:10}],volumes:[{cubicMetres:20}]};
+ctx.renderWikidataMeasurements(facts,{});ctx.renderWikidataMeasurements(facts,{});
+console.log(JSON.stringify(target.children.map(n=>n.text)));
+'''.replace('__APP__',json.dumps(str(APP_JS)))
+    result=_run_node(source)
+    assert len(result)==10
+    assert '3 Monate' in result
+    assert '8 QUNKNOWN' in result
+    assert 'Fläche (Wikidata)' in result and 'Volumen (Wikidata)' in result

@@ -1142,6 +1142,7 @@
       addMetadataRow(elements.riverMetadata, "Gewässertyp", sourceKindLabel(river.waterbody_kind));
       addMetadataRow(elements.riverMetadata, "Wasserfläche (OSM-Geometrie)",
         `${formatNumber(river.area_m2 / 1000000, 3)} km²`);
+      if (Number.isFinite(river.perimeter_m)) addMetadataRow(elements.riverMetadata, "Umfang (OSM-Geometrie)", `${formatNumber(river.perimeter_m / 1000, 3)} km`);
       const connections = document.createDocumentFragment();
       (river.connections || []).forEach((connection, index) => {
         if (index) connections.append(", ");
@@ -1343,33 +1344,24 @@
   }
 
   function renderWikidataMeasurements(facts, river) {
-    const areas = facts?.areas || [];
-    const volumes = river?.entity_kind === "waterbody" ? [] : facts?.volumes || [];
-    if (!areas.length && !volumes.length) {
-      return null;
+    elements.riverMetadata.querySelectorAll(".wikidata-measurement").forEach(node => node.remove());
+    const timeUnits = {Q11574:"s",Q7727:"min",Q25235:"h",Q573:"Tage",Q5151:"Monate",Q577:"Jahre"};
+    const length = entry => entry.kilometres === null ? `${formatNumber(entry.amount)} ${entry.unitQid || "unbekannte Einheit"}` : `${formatNumber(entry.kilometres, 3)} km`;
+    const rows = [
+      ["Einzugsgebiet (Wikidata)", facts?.watershedAreas || [], formatArea],
+      ["Wassererneuerungszeit (Wikidata)", facts?.residenceTimes || [], entry => `${formatNumber(entry.amount)} ${timeUnits[entry.unitQid] || entry.unitQid || "unbekannte Einheit"}`],
+      ["Länge (Wikidata)", facts?.lengths || [], length],
+      ["Vertikale Tiefe (Wikidata)", facts?.depths || [], entry => entry.metres === null ? `${formatNumber(entry.amount)} ${entry.unitQid || "unbekannte Einheit"}` : `${formatNumber(entry.metres, 3)} m`],
+      ["Umfang (Wikidata)", facts?.perimeters || [], length],
+      ["Fläche (Wikidata)", facts?.areas || [], formatArea],
+      ["Volumen (Wikidata)", facts?.volumes || [], formatVolume]
+    ];
+    for (const [label, values, format] of rows) {
+      if (!values.length) continue;
+      const before = elements.riverMetadata.children.length;
+      addMetadataRow(elements.riverMetadata, label, metadataValueList(values, entry => document.createTextNode(format(entry))));
+      Array.from(elements.riverMetadata.children).slice(before).forEach(node => node.classList.add("wikidata-measurement"));
     }
-    const list = document.createElement("dl");
-    list.className = "metadata-list wikidata-measurements";
-    list.setAttribute("aria-label", "Weitere Wikidata-Angaben");
-    if (areas.length) {
-      addMetadataRow(
-        list,
-        "Fläche (Wikidata)",
-        metadataValueList(areas, (entry) =>
-          document.createTextNode(formatArea(entry))
-        )
-      );
-    }
-    if (volumes.length) {
-      addMetadataRow(
-        list,
-        "Volumen (Wikidata)",
-        metadataValueList(volumes, (entry) =>
-          document.createTextNode(formatVolume(entry))
-        )
-      );
-    }
-    return list;
   }
 
   function osmComparisonCell(entries) {
@@ -1714,7 +1706,7 @@
       const value = item => item.objectType ? externalLink(
         `https://www.openstreetmap.org/${item.objectType}/${item.objectId}`, item.label) :
         item.qid ? wikidataLink(item.qid, item.label) : document.createTextNode(item.label || item.value);
-      metadataApi.waterbodyFactRows(osmRiverNameObjects(river), facts || {}).forEach(row => {
+      metadataApi.waterbodyFactRows(osmRiverNameObjects(river), facts || {}, river).forEach(row => {
         addFactRow(body, row.label,
           row.osm.length && row.osm[0].key ? osmComparisonCell(row.osm) : metadataValueList(row.osm, value),
           metadataValueList(row.wikidata, value), factStatus(row.status, row.labelResult), row.explanation);
@@ -1882,6 +1874,12 @@
   }
 
   function renderWikidataIdentifiers(river, facts) {
+    elements.riverIdentifiers.querySelectorAll(".wikidata-drainage-code").forEach(node => node.remove());
+    if (facts?.drainageCodes?.length) {
+      const before = elements.riverIdentifiers.children.length;
+      addMetadataRow(elements.riverIdentifiers, "Gewässerkennzahl (Wikidata, P1183)", waterbodyIdentifierCell(facts.drainageCodes));
+      Array.from(elements.riverIdentifiers.children).slice(before).forEach(node => node.classList.add("wikidata-drainage-code"));
+    }
     const identifiers = facts?.waterbodyIds || [];
     if (!identifiers.length || osmWaterbodyIdentifiers(river).length) {
       return;
@@ -2008,11 +2006,10 @@
     );
     renderWikidataIdentifiers(river, data.facts);
     loadWikidataImage(river, data.facts, requestId);
-    const measurements = renderWikidataMeasurements(data.facts, river);
+    renderWikidataMeasurements(data.facts, river);
     elements.wikidataMetadata.append(
       note,
       renderMetadataLinks(data),
-      ...(measurements ? [measurements] : []),
       renderFactComparison(river, data.facts)
     );
   }

@@ -32,6 +32,11 @@ def _area(geometry):
     return sum(abs(GEOD.geometry_area_perimeter(orient(p, sign=1))[0]) for p in parts)
 
 
+def _perimeter(geometry):
+    """Geodesic length of all shoreline rings, including islands."""
+    return GEOD.geometry_length(geometry.boundary)
+
+
 def _write(path, value):
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(json.dumps(value, ensure_ascii=False, separators=(',', ':')) + '\n', encoding='utf-8')
@@ -112,6 +117,7 @@ def refresh_waterbody_diagrams(output_dir):
         model = json.loads(model_path.read_text(encoding='utf-8'))
         geojson = json.loads(geometry_path.read_text(encoding='utf-8'))
         geometry = unary_union([shape(f['geometry']) for f in geojson['features'] if f.get('geometry')])
+        model['perimeter_m'] = _perimeter(geometry)
         entry['artifacts']['svg'] = write_waterbody_diagram(model, mapping(geometry), output_dir, entries, fallback_geometries=fallback,
                                                            standalone_svg=bool(entry['artifacts'].get('standalone_svg')))
         entry['diagram_available'] = True
@@ -225,7 +231,7 @@ def publish_connected_waterbodies(dataset, catalogue, manifest, output_dir, succ
         connections = sorted(group['connections'].values(), key=lambda c: c['river_id'])
         bbox = list(polygon.bounds)
         model = {'entity_kind': 'waterbody', 'river_id': identity, 'wikidata_id': group['wikidata_id'],
-                 'name': group['name'], 'waterbody_kind': group['kind'], 'area_m2': _area(polygon),
+                 'name': group['name'], 'waterbody_kind': group['kind'], 'area_m2': _area(polygon), 'perimeter_m': _perimeter(polygon),
                  'connections': connections, 'metadata': {'osm_objects': objects},
                  'events': [], 'branches': [], 'passages': [], 'source_branches': []}
         properties = {'entity_kind': 'waterbody', 'feature_type': 'waterbody', 'river_id': identity,
