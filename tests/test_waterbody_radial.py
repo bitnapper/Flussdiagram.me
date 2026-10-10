@@ -149,3 +149,14 @@ def test_embedded_is_compact_and_only_standalone_has_heading():
     small=ElementTree.fromstring(render_radial(data,'Q445057'))
     large=ElementTree.fromstring(render_radial(data,'Q445057',embedded=False))
     assert float(small.attrib['height'])<float(large.attrib['height'])
+
+
+@pytest.mark.parametrize("area, expected", [(None, None), (0, None), (100, None), (1234567, "1,23 km² Wasserfläche"), (1000000, "1 km² Wasserfläche")])
+def test_water_area_precision_and_absent_values(area, expected):
+    data = connection_ports(*inputs([[-1,1],[1,1],[3,1]]))
+    data["area_m2"] = area
+    svg = render_radial(data)
+    if expected:
+        assert expected in svg
+    else:
+        assert "km² Wasserfläche" not in svg
