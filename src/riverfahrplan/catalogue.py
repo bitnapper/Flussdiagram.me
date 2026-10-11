@@ -2,6 +2,7 @@ import argparse
 from copy import deepcopy
 import json
 from pathlib import Path
+import time
 
 from . import __version__
 from .graph import CATALOGUE_WATERWAYS, is_flowing_waterway, untyped_waterway_member
@@ -384,20 +385,28 @@ def write_catalogue(
     geometry_backend="python",
     rust_command=None,
     rust_timeout=300,
+    phase_times=None,
 ):
     path = Path(path)
     path.parent.mkdir(parents=True, exist_ok=True)
     if source_catalogue is not None and geometry_backend != "python":
         raise ValueError("Backendvergleich benötigt einen frischen Katalogaufbau")
+    started = time.perf_counter()
     catalogue = (build_catalogue(dataset, diagram_wikidata_ids, region_bbox,
                                 geometry_backend=geometry_backend,
                                 rust_command=rust_command, rust_timeout=rust_timeout)
                  if source_catalogue is None else
                  catalogue_for_publication(source_catalogue, diagram_wikidata_ids, region_bbox))
-    path.write_text(
-        json.dumps(catalogue, ensure_ascii=False, separators=(",", ":")) + "\n",
-        encoding="utf-8",
-    )
+    if phase_times is not None:
+        phase_times['catalogue_build_seconds'] = time.perf_counter() - started
+    started = time.perf_counter()
+    encoded = json.dumps(catalogue, ensure_ascii=False, separators=(",", ":")) + "\n"
+    if phase_times is not None:
+        phase_times['file_json_seconds'] = time.perf_counter() - started
+    started = time.perf_counter()
+    path.write_text(encoded, encoding="utf-8")
+    if phase_times is not None:
+        phase_times['file_write_seconds'] = time.perf_counter() - started
     return path, catalogue
 
 

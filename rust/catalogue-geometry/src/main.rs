@@ -5,6 +5,7 @@ use std::collections::{BTreeSet, HashMap, HashSet};
 use std::fs::OpenOptions;
 use std::io::{self, BufReader, BufWriter, Write};
 use std::path::Path;
+use std::time::Instant;
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -38,6 +39,8 @@ struct Request {
     generator: Option<Value>,
     #[serde(default)]
     region_bbox: Option<Value>,
+    #[serde(default)]
+    measure_phases: bool,
 }
 #[derive(Serialize, Debug, PartialEq)]
 struct Geometry {
@@ -177,7 +180,9 @@ fn segment_intersects(a: [f64; 2], z: [f64; 2], b: [f64; 4]) -> bool {
     true
 }
 
-fn export(mut request: Request, path: &Path) -> Result<Value, String> {
+fn export(mut request: Request, path: &Path, receive_seconds: f64) -> Result<Value, String> {
+    let started = Instant::now();
+    let measure_phases = request.measure_phases;
     if request.schema_version != 2 {
         return Err("file export requires schema_version 2".into());
     }
@@ -204,6 +209,8 @@ fn export(mut request: Request, path: &Path) -> Result<Value, String> {
         .collect::<Result<_, _>>()?;
     request.schema_version = 1;
     let response = build(request)?;
+    let geometry_seconds = started.elapsed().as_secs_f64();
+    let started = Instant::now();
     let file = OpenOptions::new()
         .write(true)
         .create_new(true)
@@ -284,20 +291,31 @@ fn export(mut request: Request, path: &Path) -> Result<Value, String> {
     writer.write_all(b"}\n").map_err(|e| e.to_string())?;
     writer.flush().map_err(|e| e.to_string())?;
     let bytes = std::fs::metadata(path).map_err(|e| e.to_string())?.len();
-    Ok(json!({"schema_version":2, "features":count, "bytes":bytes}))
+    let file_seconds = started.elapsed().as_secs_f64();
+    let mut result = json!({"schema_version":2, "features":count, "bytes":bytes});
+    if measure_phases {
+        result["phase_seconds"] = json!({"rust_receive_seconds":receive_seconds,
+            "rust_geometry_seconds":geometry_seconds, "rust_file_seconds":file_seconds});
+    }
+    Ok(result)
 }
 
 fn main() {
     let result = (|| -> Result<(), String> {
+        let started = Instant::now();
         let request = serde_json::from_reader(BufReader::new(io::stdin().lock()))
             .map_err(|e| format!("invalid request: {e}"))?;
+        let receive_seconds = started.elapsed().as_secs_f64();
         let args: Vec<_> = std::env::args_os().skip(1).collect();
         let mut output = BufWriter::new(io::stdout().lock());
         if args.is_empty() {
             serde_json::to_writer(&mut output, &build(request)?).map_err(|e| e.to_string())?;
         } else if args.len() == 2 && args[0] == "--output" {
-            serde_json::to_writer(&mut output, &export(request, Path::new(&args[1]))?)
-                .map_err(|e| e.to_string())?;
+            serde_json::to_writer(
+                &mut output,
+                &export(request, Path::new(&args[1]), receive_seconds)?,
+            )
+            .map_err(|e| e.to_string())?;
         } else {
             return Err("usage: worker [--output new-file]".into());
         }

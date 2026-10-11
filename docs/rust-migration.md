@@ -155,8 +155,9 @@ Fallback vereinbart ist.
 **Nächster Entwicklungsschritt:** Der optionale Rust-Prototyp für
 [Katalogsegmente, Bounding Boxes und vollständigen Dateiexport](catalogue-migration.md)
 ist umgesetzt. Offline-Parität besteht; der erste reale Geometrievergleich war
-langsamer und verwendete noch einen kleineren Katalogumfang. Der nächste Vergleich
-misst den vollständigen Export ohne Koordinatenrücktransport mit der korrigierten
-regionalen Auswahl. Gruppierung, Relationsauflösung und Metadaten bleiben als
+langsamer und verwendete noch einen kleineren Katalogumfang. Der vollständige Exportvergleich mit korrigierter regionaler Auswahl belegt
+Parität für 122.464 Gewässer, ist aber im Rust-Pfad 39,6 Prozent langsamer. Die
+nächste Messung trennt Python-Vorbereitung, JSON-Encoding, Worker-Aufruf und
+Workerphasen, um den Rückstand einzugrenzen. Gruppierung, Relationsauflösung und Metadaten bleiben als
 nächste Kataloggrenzen in Python. Der normale Build bleibt bis zur Abnahme Python.
 Die Graph-Referenzen bleiben für spätere Schritte erhalten.
