@@ -13,7 +13,7 @@ import riverfahrplan
 from riverfahrplan.build_cache import file_digest, generator_digest
 from riverfahrplan.catalogue import build_catalogue
 from riverfahrplan.osm import OsmDataset
-from riverfahrplan.pbf import load_pbf_dataset
+from riverfahrplan.pbf import load_pbf_dataset, REGIONAL_FILTER_EXPRESSIONS
 
 
 def main(argv=None):
@@ -51,7 +51,8 @@ def main(argv=None):
         report['rust'] = {'path':str(binary), 'sha256':file_digest(binary)}
         report['generator_sha256'] = generator_digest()
         report['options'] = {'runs':args.runs, 'rust_timeout':args.rust_timeout,
-                             'osmium_command':args.osmium_command}
+                             'osmium_command':args.osmium_command,
+                             'pbf_filter_expressions':list(REGIONAL_FILTER_EXPRESSIONS)}
         save()
         print('Eingaben einmalig laden; diese Zeit gehört nicht zum Backendvergleich …', flush=True)
         started = time.perf_counter()
@@ -59,8 +60,11 @@ def main(argv=None):
         for path in args.osm_input:
             dataset.merge_json(json.loads(path.read_text()))
         for path in args.pbf_input:
-            dataset.merge_dataset(load_pbf_dataset(path, args.osmium_command))
+            dataset.merge_dataset(load_pbf_dataset(path, args.osmium_command,
+                                                  REGIONAL_FILTER_EXPRESSIONS))
         report['input_load_seconds'] = time.perf_counter()-started
+        report['dataset_counts'] = {'nodes':len(dataset.nodes), 'ways':len(dataset.ways),
+                                    'relations':len(dataset.relations)}
         expected = None
         for run in range(1, args.runs+1):
             # Alternate order to reduce systematic cache/order bias.
