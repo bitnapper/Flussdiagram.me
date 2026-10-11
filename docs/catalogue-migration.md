@@ -1,6 +1,6 @@
 # Katalog als nächste Migrationsgrenze
 
-Stand: 11. Oktober 2026. Python bleibt Standard und Referenz; dieser Schritt enthält noch keinen Rust-Worker.
+Stand: 11. Oktober 2026. Python bleibt Standard und Referenz. Der erste optionale Rust-Geometrieworker ist implementiert; der Regional-Build bleibt Python.
 
 ## Messbefund und erste Änderung
 
@@ -30,8 +30,34 @@ Die bestehende Kataloggrenze ist `build_catalogue(OsmDataset, diagram_wikidata_i
 
 `tests/fixtures/catalogue_reference.json` friert zwölf Python-Ausgaben aus fünf vorhandenen Offline-Fixtures ein, einschließlich Auswahl ohne Diagrammfilter, expliziter Verfügbarkeit und Gebietsfiltern. Die Ursprungsdateien tragen SHA256-Prüfsummen. Quellstand: `b6ab4fa6e77bd59ae67bf533c31ec30eb3459fb1`. Die Tests vergleichen den bisherigen und den wiederverwendenden Python-Pfad mit diesen Referenzen sowie die geschriebenen GeoJSON-Bytes miteinander. Änderungen der Referenz sind gesondert fachlich zu prüfen. Die kleinen Fixtures belegen keine reale DACH-Leistung.
 
-## Nächster Rust-Schritt
+## Erster Rust-Schritt: Segmente und Bounding Boxes
 
-Zuerst die Laufzeit der entfallenen Doppelarbeit mit dem bisherigen Benchmark vergleichen. Den verbleibenden Anteil in Koordinatenaufbereitung und Serialisierung unterscheiden, bevor eine Rust-Grenze festgelegt wird. Mögliche kleine Grenzen sind die Segment-/Bounding-Box-Erzeugung oder die GeoJSON-Ausgabe; Relationsauflösung und Identitätsbildung können zunächst Python bleiben. Es wird nicht vorsorglich beides implementiert.
+Der reale Wiederverwendungs-Benchmark senkt den Gesamtmedian von 750,34 auf 607,68 Sekunden und die Katalogausgabe beim Abschluss von 133,58 auf 10,35 Sekunden. Der ursprüngliche Katalogaufbau benötigt weiterhin 36,21 Sekunden. Der Katalog bleibt als überschaubare erste Rust-Grenze sinnvoll; Ziel ist die vollständige Migration, nicht nur die Beschleunigung einzelner Engpässe.
 
-Ein erster optionaler Rust-Vergleich muss die Referenzen erhalten und Transport, Prozessstart, Schreiben und Speicherbedarf vollständig mitmessen. Python bleibt bis zur Abnahme Standard; bei fehlendem Rust bleibt der reine Python-Installationsweg nutzbar. Die Fallback- und Freigaberegeln im [Migrationsplan](rust-migration.md) gelten unverändert. Erst ein echter Vergleich rechtfertigt die produktive Umschaltung.
+`rust/catalogue-geometry` übernimmt zunächst nur die bislang in `_way_segments` und `_bbox` ausgeführte Arbeit. Python gruppiert die Gewässer und überträgt benötigte Ways, Knoten und sortierte Gruppen in einer gemeinsamen Anfrage. Relationsauflösung, Identitäten, Metadaten, Gebietsfilter, GeoJSON-Encoding und Veröffentlichung bleiben vorerst Python. Ein Workerprozess wird pro Katalog gestartet; es gibt keine zusätzliche Parallelisierung.
+
+Das interne JSON-Protokoll verwendet `schema_version: 1`. IDs werden als vorzeichenbehaftete 64-Bit-Ganzzahlen verlustfrei gelesen, Koordinaten als endliche 64-Bit-Fließkommazahlen. Way-Knotenreihenfolge, Segmentreihenfolge und negative Null bleiben erhalten. IDs außerhalb des 64-Bit-Bereichs oder ungültige Anfragen werden ausdrücklich abgelehnt. Fehlende Ways/Knoten werden getrennt gemeldet; die Antwort enthält für jede Gruppe Segmente, fehlende IDs und eine optionale Bounding Box. Diagnosen gehen auf stderr, nur das Resultat auf stdout. Der Python-Adapter prüft Version, Gruppenreihenfolge und die Antwortstruktur.
+
+Der eigenständige Katalog-CLI bietet `--geometry-backend python|rust|compare`, `--rust-command` und `--rust-timeout`. `python` ist Standard und benötigt weder Compiler noch Binary. `rust` ist streng: Fehler, Absturz oder Timeout brechen ab. `compare` prüft exakte Werte und Listenreihenfolge gegen Python, einschließlich negativer Null, und gibt bei Erfolg den Python-Katalog aus. Bei Abweichungen wird kein neuer Katalog geschrieben. Eine bestehende Ausgabe bleibt erhalten. `auto` und eine produktive Regional-Umschaltung sind noch nicht implementiert. Für den Fallback weiterhin ausdrücklich `python` wählen.
+
+Die zwölf eingefrorenen Katalogfälle werden mit dem tatsächlich kompilierten Worker in `rust` und `compare` geprüft. Die vollständigen GeoJSON-Bytes stimmen mit Python überein. Zusätzliche Tests behandeln Lücken, OSM-IDs über 2⁵³, negative Null, falsche Protokollversionen, doppelte IDs, fehlende Binary, Timeout, Absturz, beschädigte Antwort, nichtendliche Zahlen und gezielte Vergleichsabweichungen. Ein separater CI-Job baut Rust; die bisherigen Python-Jobs bleiben ohne Rust-Pflicht bestehen. Die Rust-Abhängigkeiten sind in Cargo.lock fixiert.
+
+## Reproduzierbarer Vergleich
+
+Mit installiertem Rust/Cargo im Repository:
+
+```sh
+cargo build --release --locked --manifest-path rust/catalogue-geometry/Cargo.toml
+.venv/bin/python scripts/benchmark-catalogue.py \
+  --pbf-input var/pbf/dach-latest.osm.pbf \
+  --rust-command rust/catalogue-geometry/target/release/riverfahrplan-catalogue-geometry \
+  --output build/benchmarks/catalogue-rust-20261011.json
+```
+
+Der Berichtspfad darf noch nicht existieren. Andere Regionen explizit über wiederholtes `--pbf-input` wählen. Ein kleiner Probelauf ist mit `--osm-input tests/fixtures/muehlengraben_terminal_and_lake.json` statt PBF möglich. Der Compiler wird nicht automatisch installiert.
+
+Das Skript lädt die Eingaben einmal und baut den vollständigen Katalog dreimal mit jedem Backend, mit wechselnder Reihenfolge. Die Messung enthält die unveränderte Python-Gruppierung, Transport und Prozessstart im Rust-Pfad sowie GeoJSON-Encoding in beiden Pfaden. Eingabeladen und abschließende Hashprüfungen sind getrennt. SHA256 der vollständigen GeoJSON-Bytes muss für alle sechs Ausgaben übereinstimmen. Änderungen an Eingaben, Python-Code oder Rust-Binary machen die Messung ungültig. Der kleine Bericht erfasst Einzel-/Medianzeiten, Eingabe- und Binaryhashes sowie Artefaktgröße. Es werden keine Produktionsartefakte publiziert oder bestehende dist-Verzeichnisse geändert.
+
+Diese Komponentenmessung umfasst weder Plattenschreiben des vollständigen Katalogs noch den gesamten Regional-Build. Sie misst auch nicht den kombinierten RAM-Bedarf beider Prozesse. Die JSON-Übergangsschnittstelle hält vorübergehend zusätzliche Daten im Speicher; ihr realer DACH-Bedarf und mögliche Transportverluste sind noch zu prüfen. Kleine Fixtures belegen keinen Geschwindigkeitsgewinn. Vor einer Standardumschaltung sind daher zusätzlich der Gesamtlauf und der Speicherbedarf zu messen. Python bleibt bis zur Abnahme Referenz und Fallback gemäß [Migrationsplan](rust-migration.md).
+
+Bitte für die Auswertung nur `build/benchmarks/catalogue-rust-20261011.json` bereitstellen. Nächster Schritt ist die Bewertung dieses Vergleichs und danach die Portierung der nächsten Katalogfunktion.

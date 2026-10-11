@@ -1,0 +1,98 @@
+import json
+import os
+from pathlib import Path
+import subprocess
+from types import SimpleNamespace
+
+import pytest
+
+from riverfahrplan.catalogue import build_catalogue, write_catalogue
+from riverfahrplan.catalogue_rust import rust_geometries
+from riverfahrplan.osm import OsmDataset
+
+FIXTURES = Path(__file__).parent/'fixtures'
+CASES = json.loads((FIXTURES/'catalogue_reference.json').read_text())['cases']
+
+
+@pytest.fixture
+def worker():
+    command = os.environ.get('RIVERFAHRPLAN_TEST_RUST_COMMAND')
+    if not command:
+        pytest.skip('optional Rust binary not configured')
+    assert Path(command).is_file(), 'configured Rust worker must exist'
+    return Path(command).resolve()
+
+
+def load(filename='simple_river.json'):
+    dataset = OsmDataset()
+    dataset.merge_json(json.loads((FIXTURES/filename).read_text()))
+    return dataset
+
+
+@pytest.mark.parametrize('case', CASES)
+def test_real_worker_matches_full_catalogue_reference(case, worker, tmp_path):
+    dataset = load(case['fixture'])
+    ids = None if case['diagram_ids'] is None else set(case['diagram_ids'])
+    output = []
+    for backend in ('python', 'rust', 'compare'):
+        path, catalogue = write_catalogue(dataset, tmp_path/f'{backend}.geojson', ids,
+            case['region_bbox'], geometry_backend=backend, rust_command=worker)
+        assert catalogue == case['catalogue']
+        output.append(path.read_bytes())
+    assert output[0] == output[1] == output[2]
+
+
+def test_real_worker_preserves_gap_segments_large_ids_and_signed_zero(worker):
+    dataset = OsmDataset()
+    dataset.merge_json({'elements': [
+        {'type':'node','id':9007199254740993,'lon':-0.0,'lat':2},
+        {'type':'node','id':2,'lon':1,'lat':3},
+        {'type':'way','id':10,'nodes':[9007199254740993,2,999,2,9007199254740993]},
+        {'type':'way','id':11,'nodes':[2,2]},
+    ]})
+    result = rust_geometries(dataset, {'R1':{'way_ids':{10,11,12}}}, worker, 10)['R1']
+    assert result['segments'] == [[[-0.0,2.0],[1.0,3.0]],
+                                  [[1.0,3.0],[-0.0,2.0]], [[1.0,3.0],[1.0,3.0]]]
+    assert result['missing_node_ids'] == [999]
+    assert result['missing_way_ids'] == [12]
+    assert json.dumps(result['bbox']).startswith('[-0.0,')
+
+
+@pytest.mark.parametrize('failure', ['missing', 'timeout', 'exit', 'json', 'version', 'groups', 'nan'])
+def test_worker_failures_are_visible_and_python_remains_available(failure, monkeypatch):
+    dataset = load()
+    expected = build_catalogue(dataset)
+
+    def failed(*args, **kwargs):
+        if failure == 'missing': raise FileNotFoundError('missing worker')
+        if failure == 'timeout': raise subprocess.TimeoutExpired('worker', 1)
+        text = {'json':'not json', 'version':'{"schema_version":2,"groups":[]}',
+                'groups':'{"schema_version":1,"groups":[]}'}.get(failure, '{}')
+        if failure == 'nan':
+            groups = json.loads(kwargs['input'])['groups']
+            text = json.dumps({'schema_version':1,'groups':[
+                {'id':g['id'],'segments':[[[float('nan'),0],[1,1]]],
+                 'missing_way_ids':[],'missing_node_ids':[],'bbox':[0,0,1,1]} for g in groups]})
+        return SimpleNamespace(returncode=1 if failure == 'exit' else 0,
+                               stdout=text, stderr='worker failed')
+
+    monkeypatch.setattr('riverfahrplan.catalogue_rust.subprocess.run', failed)
+    with pytest.raises(ValueError, match='Rust-Katalog'):
+        build_catalogue(dataset, geometry_backend='rust', rust_command='worker')
+    assert build_catalogue(dataset) == expected
+
+
+def test_compare_rejects_changed_coordinates_without_overwriting_output(worker, tmp_path, monkeypatch):
+    import riverfahrplan.catalogue_rust as rust
+    original = rust.rust_geometries
+    def changed(*args, **kwargs):
+        result = original(*args, **kwargs)
+        first = next(iter(result.values()))
+        first['segments'][0][0][0] += 0.000001
+        return result
+    monkeypatch.setattr(rust, 'rust_geometries', changed)
+    path = tmp_path/'catalogue.geojson'
+    path.write_text('previous output')
+    with pytest.raises(ValueError, match='weicht'):
+        write_catalogue(load(), path, geometry_backend='compare', rust_command=worker)
+    assert path.read_text() == 'previous output'

@@ -16,3 +16,4 @@ test-output/
 var/
 *-review-state.json
 build.local.conf
+rust/**/target/

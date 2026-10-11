@@ -203,7 +203,10 @@ def filter_catalogue(catalogue, region_bbox):
     return filtered
 
 
-def build_catalogue(dataset, diagram_wikidata_ids=None, region_bbox=None):
+def build_catalogue(dataset, diagram_wikidata_ids=None, region_bbox=None, *,
+                    geometry_backend="python", rust_command=None, rust_timeout=300):
+    if geometry_backend not in {"python", "rust", "compare"}:
+        raise ValueError("Unbekanntes Katalog-Geometriebackend")
     groups = {}
 
     for relation in sorted(dataset.relations.values(), key=lambda item: item.osm_id):
@@ -255,11 +258,30 @@ def build_catalogue(dataset, diagram_wikidata_ids=None, region_bbox=None):
             "missing_relation_ids": set(),
         }
 
+    rust_output = None
+    if geometry_backend != "python":
+        from .catalogue_rust import rust_geometries
+        rust_output = rust_geometries(dataset, groups, rust_command, rust_timeout)
+
     features = []
     for wikidata_id, group in sorted(groups.items()):
-        segments, missing_way_ids, missing_node_ids = _way_segments(
-            dataset, group["way_ids"]
-        )
+        if geometry_backend == "rust":
+            geometry = rust_output[wikidata_id]
+            segments = geometry["segments"]
+            missing_way_ids = geometry["missing_way_ids"]
+            missing_node_ids = geometry["missing_node_ids"]
+            bbox = geometry["bbox"]
+        else:
+            segments, missing_way_ids, missing_node_ids = _way_segments(dataset, group["way_ids"])
+            bbox = _bbox(segments)
+            if geometry_backend == "compare":
+                expected = {"id": wikidata_id, "segments": segments,
+                            "missing_way_ids": missing_way_ids,
+                            "missing_node_ids": missing_node_ids, "bbox": bbox}
+                # Preserve list order, exact coordinate values and signed zero.
+                encode = lambda value: json.dumps(value, sort_keys=True, allow_nan=False)
+                if encode(expected) != encode(rust_output[wikidata_id]):
+                    raise ValueError(f"Rust-Katalog weicht bei {wikidata_id} von Python ab")
         names = []
         waterway_types = set()
         for element in [*group["relations"], *group["direct_ways"]]:
@@ -297,7 +319,6 @@ def build_catalogue(dataset, diagram_wikidata_ids=None, region_bbox=None):
             "properties": properties,
             "geometry": _feature_geometry(segments),
         }
-        bbox = _bbox(segments)
         if bbox is not None:
             feature["bbox"] = bbox
         features.append(feature)
@@ -360,10 +381,17 @@ def write_catalogue(
     region_bbox=None,
     *,
     source_catalogue=None,
+    geometry_backend="python",
+    rust_command=None,
+    rust_timeout=300,
 ):
     path = Path(path)
     path.parent.mkdir(parents=True, exist_ok=True)
-    catalogue = (build_catalogue(dataset, diagram_wikidata_ids, region_bbox)
+    if source_catalogue is not None and geometry_backend != "python":
+        raise ValueError("Backendvergleich benötigt einen frischen Katalogaufbau")
+    catalogue = (build_catalogue(dataset, diagram_wikidata_ids, region_bbox,
+                                geometry_backend=geometry_backend,
+                                rust_command=rust_command, rust_timeout=rust_timeout)
                  if source_catalogue is None else
                  catalogue_for_publication(source_catalogue, diagram_wikidata_ids, region_bbox))
     path.write_text(
@@ -408,6 +436,11 @@ def make_parser():
         help="nur Gewässer mit tatsächlicher Geometrie in diesem Bereich",
     )
     parser.add_argument("--output", type=Path, required=True)
+    parser.add_argument("--geometry-backend", choices=["python", "rust", "compare"],
+                        default="python", help="optionaler Katalogprototyp; Standard Python")
+    parser.add_argument("--rust-command", type=Path, help="Pfad zum Rust-Geometrieworker")
+    parser.add_argument("--rust-timeout", type=float, default=300,
+                        help="Timeout des Rust-Workers in Sekunden")
     return parser
 
 
@@ -428,6 +461,9 @@ def main():
             args.output,
             available,
             args.region_bbox,
+            geometry_backend=args.geometry_backend,
+            rust_command=args.rust_command,
+            rust_timeout=args.rust_timeout,
         )
         incomplete = sum(
             not feature["properties"]["geometry_complete"]
