@@ -11893,6 +11893,248 @@
               9007199254740993
             ]
           ]
+        },
+        "model": {
+          "wikidata_id": null,
+          "name": "Contract stream",
+          "mouth_node_id": 5,
+          "source_node_id": 4,
+          "main_length_km": 0.3758947061271232,
+          "main_path": [
+            5,
+            9007199254740993,
+            2,
+            4
+          ],
+          "events": [
+            {
+              "node_id": 5,
+              "km": 0.0,
+              "kind": "mouth",
+              "label": "",
+              "object_type": "node",
+              "osm_id": 5,
+              "match_method": null,
+              "matched_node_ids": [],
+              "matched_km_range": [],
+              "boundary_object_type": null,
+              "boundary_osm_id": null,
+              "side_distance_km": null,
+              "side_route_index": null
+            },
+            {
+              "node_id": 4,
+              "km": 0.3758947061271232,
+              "kind": "source",
+              "label": "",
+              "object_type": "node",
+              "osm_id": 4,
+              "match_method": null,
+              "matched_node_ids": [],
+              "matched_km_range": [],
+              "boundary_object_type": null,
+              "boundary_osm_id": null,
+              "side_distance_km": null,
+              "side_route_index": null
+            }
+          ],
+          "branches": [
+            {
+              "way_id": 14,
+              "kind": "side_stream",
+              "label": null,
+              "junction_node_id": 5,
+              "junction_km": 0.0,
+              "side": null,
+              "rejoin_node_id": 4,
+              "rejoin_km": 0.3758947061271232,
+              "waterway_type": "stream",
+              "ref": null,
+              "way_ids": [
+                14
+              ],
+              "relation_id": 100,
+              "wikidata_id": null,
+              "river_id": "R100",
+              "path_node_ids": [
+                4,
+                5
+              ],
+              "path_length_km": 0.3336872208756176,
+              "connections": [
+                {
+                  "node_id": 5,
+                  "km": 0.0,
+                  "role": "inlet"
+                },
+                {
+                  "node_id": 4,
+                  "km": 0.3758947061271232,
+                  "role": "outlet"
+                }
+              ],
+              "name_source": "relation",
+              "qa_flags": [],
+              "underground": false,
+              "side_distance_km": null,
+              "side_route_index": null,
+              "side_tributaries": [],
+              "side_events": [],
+              "side_paths": [],
+              "underground_sections": [],
+              "junction_lon": 10.0,
+              "junction_lat": 49.999,
+              "junction_areas": [],
+              "transfer_role": null,
+              "transfer_connections": []
+            },
+            {
+              "way_id": 12,
+              "kind": "side_stream",
+              "label": null,
+              "junction_node_id": 5,
+              "junction_km": 0.0,
+              "side": null,
+              "rejoin_node_id": 9007199254740993,
+              "rejoin_km": 0.11122905435196435,
+              "waterway_type": "stream",
+              "ref": null,
+              "way_ids": [
+                12
+              ],
+              "relation_id": null,
+              "wikidata_id": null,
+              "river_id": null,
+              "path_node_ids": [
+                5,
+                9007199254740993
+              ],
+              "path_length_km": null,
+              "connections": [
+                {
+                  "node_id": 5,
+                  "km": 0.0,
+                  "role": "outlet"
+                },
+                {
+                  "node_id": 9007199254740993,
+                  "km": 0.11122905435196435,
+                  "role": "inlet"
+                }
+              ],
+              "name_source": null,
+              "qa_flags": [],
+              "underground": false,
+              "side_distance_km": null,
+              "side_route_index": null,
+              "side_tributaries": [],
+              "side_events": [],
+              "side_paths": [],
+              "underground_sections": [],
+              "junction_lon": 10.0,
+              "junction_lat": 49.999,
+              "junction_areas": [],
+              "transfer_role": null,
+              "transfer_connections": []
+            },
+            {
+              "way_id": 13,
+              "kind": "waterway_contact",
+              "label": null,
+              "junction_node_id": 2,
+              "junction_km": 0.24356227498908384,
+              "side": null,
+              "rejoin_node_id": null,
+              "rejoin_km": null,
+              "waterway_type": "stream",
+              "ref": null,
+              "way_ids": [
+                13
+              ],
+              "relation_id": null,
+              "wikidata_id": null,
+              "river_id": null,
+              "path_node_ids": [
+                2,
+                999,
+                4
+              ],
+              "path_length_km": null,
+              "connections": [],
+              "name_source": null,
+              "qa_flags": [
+                "incomplete_side_stream_path"
+              ],
+              "underground": false,
+              "side_distance_km": null,
+              "side_route_index": null,
+              "side_tributaries": [],
+              "side_events": [],
+              "side_paths": [],
+              "underground_sections": [],
+              "junction_lon": 10.001,
+              "junction_lat": 50.001,
+              "junction_areas": [],
+              "transfer_role": null,
+              "transfer_connections": []
+            }
+          ],
+          "mouth_receiver": {
+            "object_type": "way",
+            "osm_id": 12,
+            "name": null,
+            "kind": "stream",
+            "bank": null,
+            "wikidata_id": null,
+            "flow_direction": null,
+            "connection_kind": null,
+            "river_id": null
+          },
+          "source_waterbody": null,
+          "source_donor": null,
+          "source_kind": "point",
+          "source_branches": [],
+          "passages": [],
+          "metadata": {
+            "main_way_count": 2,
+            "terminal_parent_connection": null,
+            "terminal_connection_diagnostics": [],
+            "underground_main_sections": [],
+            "node_count": 5,
+            "edge_count": 6,
+            "suppressed_mouth_way_ids": [],
+            "unresolved_side_stream_components": [],
+            "source_waterbody_candidates": [],
+            "source_formation_candidates": [],
+            "source_formation_rejected_reason": null,
+            "incomplete_side_stream_paths": [
+              {
+                "way_id": 13,
+                "missing_segments": [
+                  [
+                    2,
+                    999
+                  ],
+                  [
+                    999,
+                    4
+                  ]
+                ],
+                "node_ids": [
+                  999
+                ]
+              }
+            ]
+          },
+          "source": {
+            "kind": "point",
+            "object_type": "node",
+            "osm_id": 4,
+            "name": null,
+            "subtype": null,
+            "wikidata_id": null
+          },
+          "river_id": "R100"
         }
       }
     },

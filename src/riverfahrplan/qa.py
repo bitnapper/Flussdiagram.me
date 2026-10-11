@@ -559,6 +559,18 @@ def collect_osm_qa_findings(dataset, result, model):
             osm_id=diagnostic.get("relation_id"),
             details={**diagnostic, "relation_ids": diagnostic.get("relation_ids") or [diagnostic["relation_id"]]},
         ))
+    for diagnostic in model.metadata.get("incomplete_side_stream_paths", []):
+        way_id = diagnostic["way_id"]
+        segments = ", ".join(f"{a}–{b}" for a, b in diagnostic["missing_segments"])
+        findings.append(QaFinding(
+            "incomplete_side_stream_path",
+            f"OSM-Way {way_id} hat keine durchgängige Seitenlaufroute: "
+            f"Die Segmente {segments} fehlen im Gewässergraphen. "
+            "Fehlende Nodes oder unvollständigen Extrakt prüfen; "
+            "eine Rückmündung wird nicht angenommen.",
+            severity="error", wikidata_id=model.wikidata_id,
+            object_type="way", osm_id=way_id, details=diagnostic,
+        ))
     main_index = {node_id: index for index, node_id in enumerate(model.main_path)}
     for way_id in sorted(result.main_way_ids):
         way = dataset.ways.get(way_id)

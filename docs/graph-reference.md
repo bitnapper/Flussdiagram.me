@@ -69,7 +69,7 @@ braucht eine gesondert begründete Vergleichsregel.
 | `rhumekanal` | Vorhandener reduzierter OSM-Ausschnitt, Identität `Q141637948`. |
 | `rhumekanal_old` | Dokumentierte alte Way-Ansicht `W202939662`: Relation entfernt und vier Ways umgekehrt, wie im bestehenden Regressionstest. Kein aktueller OSM-Datenstand. |
 | `muehlengraben` | Vorhandener OSM-Ausschnitt Mühlengraben/Sieber/Juessee, Graph und Modell. |
-| `edge_cases` | Neue synthetische Fixture: gleichwertige Hauptwege, überlappende Kante in Gegenrichtung, fehlender Node, wiederholter Node und expliziter `side_stream`. Nur Graphvergleich. |
+| `edge_cases` | Neue synthetische Fixture: gleichwertige Hauptwege, überlappende Kante in Gegenrichtung, fehlender Node, wiederholter Node und expliziter `side_stream`. Graph und vollständiges Modell; Lücken bleiben als QA-Fehler sichtbar. |
 | `equal_paths` | Derselbe synthetische Fall ohne Way 13 mit ungültigen Segmenten; Graph und vollständiges Modell. Friert die bestehende Auswahl ein, definiert keine neue Gleichstandsregel. |
 
 Herkunft und Reduktion der realen OSM-Fixtures stehen in
@@ -82,14 +82,21 @@ Report. Versionswechsel dürfen nicht automatisch eine neue Referenz erzeugen.
 
 ## Grenzen und nächste Nachweise
 
-Der neue synthetische Fall zeigt einen vorhandenen Fehler: Graphaufbau verwirft
-Selbstsegmente und Segmente mit fehlenden Nodes; `attach_side_features` in der
-Hydrologie kann beim selben Input anschließend `KeyError: 2` auslösen. Deshalb
-ist `edge_cases` ausdrücklich graph-only. Dieser Fehler darf nicht als
-gewünschtes Verhalten in Rust nachgebaut werden. Ein separater generischer Fix
-muss Graph und nachfolgende Modellbildung konsistent halten und gegen gültige
-Seitenläufe geprüft werden. Danach kann auch dieser Fall einen Modellvergleich
-erhalten.
+Der ursprüngliche synthetische Fall deckte einen `KeyError: 2` in
+`attach_side_features` auf. Graphaufbau und die nachfolgende Way-Klassifikation
+behandeln aufeinanderfolgende gleiche Knoten nun konsistent: Solche Selbstsegmente
+werden nur für die Analyse entfernt; die OSM-Rohdaten bleiben unverändert.
+Nicht aufeinanderfolgende Besuche desselben Knotens bleiben erhalten.
+
+Eine fehlende Verbindung zwischen unterschiedlichen Knoten wird nicht repariert
+oder durch eine Kante eines anderen Ways ersetzt. Bei der einzelnen Way-
+Klassifikation bleibt ein solcher Kandidat ein ungeklärter `waterway_contact`,
+ohne belegten Seitenlauf und ohne Rückmündung. Der QA-Fehler
+`incomplete_side_stream_path` nennt den Way, die fehlenden Segmente und fehlende
+Node-IDs. Auch bei unterdrücktem Mündungslabel bleibt diese Diagnose erhalten.
+Der Fall `edge_cases` prüft inzwischen auch das vollständige Modell. Bei der
+Erweiterung wurden alle bisherigen Graph-/Modellreferenzen unverändert geprüft;
+nur das zuvor fehlende Modell dieses Falls wurde ergänzt.
 
 Der Korpus umfasst noch nicht alle offenen realen Diagrammfälle, keine SVG-
 Sichtprüfung und keine unabhängige See-Analyse. Dafür bestehen andere Regressionen;
