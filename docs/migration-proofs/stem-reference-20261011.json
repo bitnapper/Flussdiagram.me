@@ -1,0 +1,176 @@
+{
+  "schema_version": 1,
+  "base_commit": "6277b496ef43bdd5a514a4cc7b16dcdd5dc73f68",
+  "scope": "Component parity only; worker transport included; no production speed claim",
+  "reference_sha256": "62c15b7edb04a1c09f1e3610cc62d101838f8bc61050a795058b51f1557db54d",
+  "input_sha256": {
+    "simple": "74c3517c882418518de091146bc1654df1ed1131550339331dd35baad3eedf31",
+    "side_stream": "742fd1f699cc4857a3bac6737ecb7669a6968188ae716ffa308589a2c31164ad",
+    "osm_relation": "42868d9ec2cba62deb8a9aa8d27fd739e7bf4e5ddd716cb61d109da1174bf5e3",
+    "rhumekanal": "b80d07a2b2b534a39dddf4706ada79ebf85402d4cbf81a549f6132104c6555f1",
+    "rhumekanal_old": "e2810a869c7406db2f75cbfbba937e28151ec24a036fa8529240043a4cd21c0e",
+    "muehlengraben": "6ebe4a273b54567fd82532026d852ca0de5b770663816762bc922fc5e7bb586c",
+    "edge_cases": "dfb5e9ca16ad7f7cfbc29ad7f2c749a5e6213dfc81357627f1dfd879a16ceda7",
+    "equal_paths": "e2259293406ba0fbf186c50fe10bd683e800b97e59866136b74fb31ad7cd125a"
+  },
+  "rust_run": {
+    "backend": "rust",
+    "path_backend": "rust",
+    "stem_backend": "rust",
+    "platform": "Linux-6.18.44-x86_64-with-glibc2.39",
+    "python": "3.12.14",
+    "versions": {
+      "networkx": "3.7",
+      "pyproj": "3.8.0",
+      "shapely": "2.2.0"
+    },
+    "runs": 3,
+    "timings": {
+      "simple": {
+        "seconds": [
+          0.0263119999999617,
+          0.017987175000143907,
+          0.0142405379997399
+        ],
+        "median_seconds": 0.017987175000143907
+      },
+      "side_stream": {
+        "seconds": [
+          0.009014608999677876,
+          0.006272511999668495,
+          0.006797381000069436
+        ],
+        "median_seconds": 0.006797381000069436
+      },
+      "osm_relation": {
+        "seconds": [
+          0.00619874299991352,
+          0.006263337999826035,
+          0.006885040000270237
+        ],
+        "median_seconds": 0.006263337999826035
+      },
+      "rhumekanal": {
+        "seconds": [
+          0.01086473199984539,
+          0.009716900000057649,
+          0.009347412999886728
+        ],
+        "median_seconds": 0.009716900000057649
+      },
+      "rhumekanal_old": {
+        "seconds": [
+          0.009571965999839449,
+          0.010332041999845387,
+          0.00908833700032119
+        ],
+        "median_seconds": 0.009571965999839449
+      },
+      "muehlengraben": {
+        "seconds": [
+          0.03485398799966788,
+          0.022003556000072422,
+          0.021494065999831946
+        ],
+        "median_seconds": 0.022003556000072422
+      },
+      "edge_cases": {
+        "seconds": [
+          0.0073680109999259,
+          0.006639826000082394,
+          0.006571594999968511
+        ],
+        "median_seconds": 0.006639826000082394
+      },
+      "equal_paths": {
+        "seconds": [
+          0.006135698999969463,
+          0.006074277000152506,
+          0.0065806890002022556
+        ],
+        "median_seconds": 0.006135698999969463
+      }
+    },
+    "differences": []
+  },
+  "compare_run": {
+    "backend": "compare",
+    "path_backend": "compare",
+    "stem_backend": "compare",
+    "platform": "Linux-6.18.44-x86_64-with-glibc2.39",
+    "python": "3.12.14",
+    "versions": {
+      "networkx": "3.7",
+      "pyproj": "3.8.0",
+      "shapely": "2.2.0"
+    },
+    "runs": 3,
+    "timings": {
+      "simple": {
+        "seconds": [
+          0.016725643999961903,
+          0.013786425000034797,
+          0.01133438999977443
+        ],
+        "median_seconds": 0.013786425000034797
+      },
+      "side_stream": {
+        "seconds": [
+          0.014250853000248753,
+          0.007463809000000765,
+          0.007462256000053458
+        ],
+        "median_seconds": 0.007463809000000765
+      },
+      "osm_relation": {
+        "seconds": [
+          0.006779057000130706,
+          0.007746001999748842,
+          0.007257754000420391
+        ],
+        "median_seconds": 0.007257754000420391
+      },
+      "rhumekanal": {
+        "seconds": [
+          0.011611920000177633,
+          0.012302004000048328,
+          0.011177737000252819
+        ],
+        "median_seconds": 0.011611920000177633
+      },
+      "rhumekanal_old": {
+        "seconds": [
+          0.011225846999877831,
+          0.02586433600026794,
+          0.01143873299997722
+        ],
+        "median_seconds": 0.01143873299997722
+      },
+      "muehlengraben": {
+        "seconds": [
+          0.02764131100002487,
+          0.027129192000302282,
+          0.02744460900021295
+        ],
+        "median_seconds": 0.02744460900021295
+      },
+      "edge_cases": {
+        "seconds": [
+          0.006980111000302713,
+          0.007223451999834651,
+          0.006878010000036738
+        ],
+        "median_seconds": 0.006980111000302713
+      },
+      "equal_paths": {
+        "seconds": [
+          0.006103711999912775,
+          0.00629371299964987,
+          0.006687316999887116
+        ],
+        "median_seconds": 0.00629371299964987
+      }
+    },
+    "differences": []
+  }
+}

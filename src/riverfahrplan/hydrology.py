@@ -35,6 +35,7 @@ from .sources import (
     describe_source, find_mouth_waterbody, find_source_formation, find_source_waterbody,
 )
 from .terminal_connections import returning_waterway_context
+from .stem_rust import stem_positions
 from .transfers import find_transfers
 from .water_features import (
     water_kind, waterway_relation_for_ways, waterway_relation_index,
@@ -682,7 +683,7 @@ def _find_source_continuation(dataset, result, path, relation_index, way_river_i
 
 
 def build_river_model(dataset, result, wikidata_id, stage_timings=None,
-                      way_river_ids=None, *, path_backend="python", rust_command=None):
+                      way_river_ids=None, *, path_backend="python", stem_backend="python", rust_command=None):
     stage_started = time.perf_counter()
 
     def mark(stage):
@@ -695,18 +696,15 @@ def build_river_model(dataset, result, wikidata_id, stage_timings=None,
     mark("relation_index_seconds")
     main, mouth, path = select_main_path(result, backend=path_backend, rust_command=rust_command)
     terminal_context, terminal_diagnostics = returning_waterway_context(
-        dataset, result, main, path, relation_index
+        dataset, result, main, path, relation_index,
+        **({"backend": stem_backend, "rust_command": rust_command} if stem_backend != "python" else {})
     )
     parent_way_ids = terminal_context.get("all_parent_way_ids", terminal_context["way_ids"]) if terminal_context else set()
-    if terminal_context and path[0] != terminal_context["mouth_node_id"]:
-        path.reverse()
-        mouth = path[0]
     # Positions on the stem must follow the selected main path. Shorter side
     # routes must not change event order, passage boundaries or river length.
-    distances = {mouth: 0.0}
-    for downstream, upstream in zip(path, path[1:]):
-        distances[upstream] = (distances[downstream]
-                               + main[downstream][upstream]["length_m"])
+    path, distances = stem_positions(main, path, terminal_context,
+                                    backend=stem_backend, rust_command=rust_command)
+    mouth = path[0]
     main_nodes = set(path)
     main_index = {node: index for index, node in enumerate(path)}
 
