@@ -152,8 +152,11 @@ Rollbackstrategie, nicht nur bestandene Einzeltests. Auch nach einer Rust-
 Standardumstellung bleibt der explizite Python-Pfad verfügbar, solange er als
 Fallback vereinbart ist.
 
-**Nächster Entwicklungsschritt:** Der erste optionale Rust-Prototyp für
-[Katalogsegmente und Bounding Boxes](catalogue-migration.md) ist umgesetzt.
-Nach der Offline-Parität folgt der reale Katalogvergleich einschließlich
-Transport, bevor weitere Katalogfunktionen portiert werden. Der normale Build
-bleibt bis zur Abnahme Python. Die Graph-Referenzen bleiben für spätere Schritte erhalten.
+**Nächster Entwicklungsschritt:** Der optionale Rust-Prototyp für
+[Katalogsegmente, Bounding Boxes und vollständigen Dateiexport](catalogue-migration.md)
+ist umgesetzt. Offline-Parität besteht; der erste reale Geometrievergleich war
+langsamer und verwendete noch einen kleineren Katalogumfang. Der nächste Vergleich
+misst den vollständigen Export ohne Koordinatenrücktransport mit der korrigierten
+regionalen Auswahl. Gruppierung, Relationsauflösung und Metadaten bleiben als
+nächste Kataloggrenzen in Python. Der normale Build bleibt bis zur Abnahme Python.
+Die Graph-Referenzen bleiben für spätere Schritte erhalten.

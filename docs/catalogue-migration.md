@@ -1,6 +1,6 @@
 # Katalog als nächste Migrationsgrenze
 
-Stand: 11. Oktober 2026. Python bleibt Standard und Referenz. Der erste optionale Rust-Geometrieworker ist implementiert; der Regional-Build bleibt Python.
+Stand: 11. Oktober 2026. Python bleibt Standard und Referenz. Der optionale Rust-Geometrieworker und ein experimenteller vollständiger Dateiexport sind implementiert; der Regional-Build bleibt Python.
 
 ## Messbefund und erste Änderung
 
@@ -62,4 +62,27 @@ Der erste reale Vergleich vom 11. Oktober enthielt wegen des zuvor verwendeten s
 
 Diese Komponentenmessung umfasst weder Plattenschreiben des vollständigen Katalogs noch den gesamten Regional-Build. Sie misst auch nicht den kombinierten RAM-Bedarf beider Prozesse. Die JSON-Übergangsschnittstelle hält vorübergehend zusätzliche Daten im Speicher; ihr realer DACH-Bedarf und mögliche Transportverluste sind noch zu prüfen. Kleine Fixtures belegen keinen Geschwindigkeitsgewinn. Vor einer Standardumschaltung sind daher zusätzlich der Gesamtlauf und der Speicherbedarf zu messen. Python bleibt bis zur Abnahme Referenz und Fallback gemäß [Migrationsplan](rust-migration.md).
 
-Bitte für die Auswertung nur `build/benchmarks/catalogue-rust-20261011.json` bereitstellen. Nächster Schritt ist die Bewertung dieses Vergleichs und danach die Portierung der nächsten Katalogfunktion.
+## Zweiter Rust-Schritt: vollständiger Dateiexport
+
+Der explizite Benchmarkmodus `--mode export` erweitert die Rust-Grenze um GeoJSON-Featureaufbau, tatsächlichen Linienkontakt mit dem Gebietsfilter, Gesamt-Bounding-Box und Dateiserialisierung. Die Gruppierung, Relationsauflösung, Identitäten und Metadaten werden weiter in Python bestimmt. Der normale Regional-Build und der bisherige Geometrie-/Vergleichsmodus ändern ihr Backend nicht.
+
+Die Anfrage mit `schema_version: 2` enthält zusätzlich Gruppenmetadaten, Generator und optionales Gebiet. Der Worker wird mit `--output` gestartet, schreibt eine neue Datei und antwortet nur mit Protokollversion, Featureanzahl und Bytezahl. Koordinaten werden nicht mehr zurück nach Python übertragen. Der Adapter prüft diese Bestätigung und übernimmt die temporäre Datei erst nach Erfolg; Fehler hinterlassen keine veröffentlichte Ausgabe. Eine bereits vorhandene Zieldatei wird abgelehnt. Das ist eine experimentelle Vergleichsgrenze, keine produktive Backendumschaltung oder automatische Rückfalllogik.
+
+Rust serialisiert Features einzeln, hält aber weiterhin Eingabedaten und aufbereitete Geometrien im Speicher. Auch die große JSON-Anfrage bleibt vorerst bestehen. Weniger Rücktransport ist daher noch kein Beleg für geringeren Gesamtspeicherbedarf oder bessere Laufzeit.
+
+```sh
+cargo build --release --locked --manifest-path rust/catalogue-geometry/Cargo.toml
+.venv/bin/python scripts/benchmark-catalogue.py \
+  --mode export \
+  --pbf-input var/pbf/dach-latest.osm.pbf \
+  --rust-command rust/catalogue-geometry/target/release/riverfahrplan-catalogue-geometry \
+  --output build/benchmarks/catalogue-rust-export-20261011.json
+```
+
+Beide Backends schreiben im gemessenen Abschnitt eine temporäre vollständige GeoJSON-Datei auf dasselbe Dateisystem wie der Bericht. Gemessen werden Gruppierung, Transport und Workerstart im Rust-Pfad, Featureaufbau, Encoding und Schreiben einschließlich Schließen der Datei. Es wird kein `fsync` erzwungen. Eingabeladen, erneutes Einlesen und Paritätsprüfung liegen außerhalb der Exportzeit. Die temporären Kataloge werden anschließend entfernt; Produktionsverzeichnisse bleiben unberührt.
+
+Der Bericht kennzeichnet den Vergleich als `canonical_json`: Die Dateien werden eingelesen und mit sortierten Objektschlüsseln erneut kodiert. Die Prüfsummen müssen übereinstimmen. Feature-, Way- und Koordinatenreihenfolge, IDs, Werte und negative Null bleiben exakt; es gibt keine numerische Toleranz. Rust darf Objektschlüssel und die lexikalische Darstellung derselben Fließkommazahl anders schreiben. Zusätzlich enthält der Bericht rohe Dateiprüfsummen und Größen, die deshalb voneinander abweichen dürfen. Im bisherigen Standardmodus `geometry` gilt weiterhin Bytegleichheit. Ein Wert- oder Reihenfolgeunterschied ergibt einen fehlgeschlagenen Bericht ohne erfolgreichen Median.
+
+Alle zwölf eingefrorenen Referenzen werden zusätzlich über den echten Rust-Dateiexport geprüft, einschließlich fehlender Daten und Gebietsfilter. Ergänzende Tests prüfen Linienkontakt statt reiner Bounding-Box-Überlappung, beschädigte Exportbestätigungen und Schutz bestehender Dateien. Benchmarktests erlauben andere Schlüsselreihenfolgen und lehnen veränderte Koordinaten oder Feature-Reihenfolgen ab. Der lokale Fixture-Vergleich ist erfolgreich; reale DACH-Laufzeit und gemeinsamer RAM-Bedarf bleiben offen.
+
+Bitte für die nächste Auswertung nur `build/benchmarks/catalogue-rust-export-20261011.json` bereitstellen. Dafür ist kein neuer Regional-Build erforderlich. Nach der Auswertung folgt die nächste verbleibende Python-Kataloggrenze gemäß [Migrationsplan](rust-migration.md).

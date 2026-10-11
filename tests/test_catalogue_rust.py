@@ -7,7 +7,7 @@ from types import SimpleNamespace
 import pytest
 
 from riverfahrplan.catalogue import build_catalogue, write_catalogue
-from riverfahrplan.catalogue_rust import rust_geometries
+from riverfahrplan.catalogue_rust import rust_geometries, write_rust_catalogue
 from riverfahrplan.osm import OsmDataset
 
 FIXTURES = Path(__file__).parent/'fixtures'
@@ -96,3 +96,58 @@ def test_compare_rejects_changed_coordinates_without_overwriting_output(worker, 
     with pytest.raises(ValueError, match='weicht'):
         write_catalogue(load(), path, geometry_backend='compare', rust_command=worker)
     assert path.read_text() == 'previous output'
+
+
+@pytest.mark.parametrize('case', CASES)
+def test_rust_file_export_matches_reference_without_coordinate_reply(case, worker, tmp_path, monkeypatch):
+    import riverfahrplan.catalogue_rust as rust
+    original = rust._run
+    replies = []
+    def captured(*args, **kwargs):
+        result = original(*args, **kwargs)
+        replies.append(result)
+        return result
+    monkeypatch.setattr(rust, '_run', captured)
+    path = tmp_path/'export.geojson'
+    result = write_rust_catalogue(load(case['fixture']), path, case['diagram_ids'],
+        case['region_bbox'], command=worker)
+    output = json.loads(path.read_text())
+    canonical = lambda value: json.dumps(value, sort_keys=True, allow_nan=False)
+    assert canonical(output) == canonical(case['catalogue'])
+    assert result == {'schema_version':2, 'features':len(output['features']),
+                       'bytes':path.stat().st_size}
+    assert replies == [result]
+
+
+def test_export_does_not_overwrite_existing_file(worker, tmp_path):
+    path = tmp_path/'existing.geojson'
+    path.write_text('existing output')
+    with pytest.raises(ValueError, match='existiert'):
+        write_rust_catalogue(load(), path, command=worker)
+    assert path.read_text() == 'existing output'
+
+
+def test_failed_file_export_never_leaves_a_published_output(tmp_path, monkeypatch):
+    import riverfahrplan.catalogue_rust as rust
+    path = tmp_path/'export.geojson'
+    def partial(request, command, timeout, extra_args):
+        Path(extra_args[1]).write_text('partial output')
+        return {'schema_version':2,'features':1,'bytes':999999}
+    monkeypatch.setattr(rust, '_run', partial)
+    with pytest.raises(ValueError, match='Exportbestätigung'):
+        write_rust_catalogue(load(), path, command='worker')
+    assert not path.exists()
+    assert list(tmp_path.iterdir()) == []
+
+
+def test_file_export_region_requires_real_segment_contact(worker, tmp_path):
+    dataset = OsmDataset()
+    dataset.merge_json({'elements':[
+        {'type':'node','id':1,'lon':0,'lat':3},
+        {'type':'node','id':2,'lon':3,'lat':0},
+        {'type':'way','id':1,'nodes':[1,2],'tags':{'waterway':'river','wikidata':'Q1'}},
+    ]})
+    for bbox in [[0,0,1,1],[1,1,2,2],[1,1,2,1.5]]:
+        path = tmp_path/f'{len(list(tmp_path.iterdir()))}.geojson'
+        write_rust_catalogue(dataset, path, region_bbox=bbox, command=worker)
+        assert json.loads(path.read_text()) == build_catalogue(dataset, region_bbox=bbox)

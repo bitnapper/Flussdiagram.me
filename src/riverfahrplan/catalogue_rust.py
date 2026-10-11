@@ -2,22 +2,20 @@
 import json
 import math
 import subprocess
+from pathlib import Path
+import tempfile
 
 
 def _finite_number(value):
     return type(value) in (int, float) and math.isfinite(value)
 
 
-def rust_geometries(dataset, groups, command, timeout):
+def _request(dataset, groups):
     """Transport only grouped Ways and their referenced nodes, once per catalogue."""
-    if not command:
-        raise ValueError("Rust-Katalog benötigt --rust-command")
-    if not _finite_number(timeout) or timeout <= 0:
-        raise ValueError("Rust-Timeout muss positiv und endlich sein")
     way_ids = set().union(*(group['way_ids'] for group in groups.values())) if groups else set()
     node_ids = {node_id for way_id in way_ids if way_id in dataset.ways
                 for node_id in dataset.ways[way_id].node_ids}
-    request = {
+    return {
         'schema_version': 1,
         'nodes': [{'id': node_id, 'lon': dataset.nodes[node_id].lon,
                    'lat': dataset.nodes[node_id].lat}
@@ -27,9 +25,16 @@ def rust_geometries(dataset, groups, command, timeout):
         'groups': [{'id': ident, 'way_ids': sorted(group['way_ids'])}
                    for ident, group in sorted(groups.items())],
     }
+
+
+def _run(request, command, timeout, extra_args=()):
+    if not command:
+        raise ValueError("Rust-Katalog benötigt --rust-command")
+    if not _finite_number(timeout) or timeout <= 0:
+        raise ValueError("Rust-Timeout muss positiv und endlich sein")
+    encoded = json.dumps(request, separators=(',', ':'), allow_nan=False)
     try:
-        process = subprocess.run([str(command)],
-            input=json.dumps(request, separators=(',', ':'), allow_nan=False),
+        process = subprocess.run([str(command), *map(str, extra_args)], input=encoded,
             text=True, capture_output=True, timeout=timeout, check=False)
     except (OSError, subprocess.TimeoutExpired) as error:
         raise ValueError(f"Rust-Katalog konnte nicht ausgeführt werden: {error}") from error
@@ -39,6 +44,11 @@ def rust_geometries(dataset, groups, command, timeout):
         response = json.loads(process.stdout)
     except (ValueError, TypeError) as error:
         raise ValueError("Rust-Katalog liefert ungültiges JSON") from error
+    return response
+
+
+def rust_geometries(dataset, groups, command, timeout):
+    response = _run(_request(dataset, groups), command, timeout)
     if (type(response) is not dict or set(response) != {'schema_version', 'groups'}
             or type(response['schema_version']) is not int or response['schema_version'] != 1
             or type(response['groups']) is not list
@@ -70,4 +80,38 @@ def rust_geometries(dataset, groups, command, timeout):
         if not valid_bbox:
             raise ValueError("Rust-Katalog liefert eine ungültige Bounding Box")
         result[expected_id] = output
+    return result
+
+
+def write_rust_catalogue(dataset, path, diagram_wikidata_ids=None, region_bbox=None,
+                        *, command, timeout=300):
+    """Experimental file export: coordinates do not return through stdout.
+
+    Used only by the explicit comparison benchmark, not the regional publisher.
+    """
+    from . import __version__
+    from .catalogue import _catalogue_groups, _group_properties
+    groups = _catalogue_groups(dataset)
+    request = _request(dataset, groups)
+    request['schema_version'] = 2
+    request['generator'] = {'name':'osm-river-fahrplan', 'version':__version__}
+    request['region_bbox'] = region_bbox
+    for entry in request['groups']:
+        group = groups[entry['id']]
+        entry['properties'] = _group_properties(entry['id'], group, diagram_wikidata_ids,
+                                                not group['missing_relation_ids'])
+    path = Path(path)
+    if path.exists():
+        raise ValueError('Rust-Katalogausgabe existiert bereits')
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(dir=path.parent, prefix='catalogue-rust-') as directory:
+        temporary = Path(directory)/'catalogue.geojson'
+        result = _run(request, command, timeout, ('--output', temporary))
+        if (type(result) is not dict or set(result) != {'schema_version','features','bytes'}
+                or type(result['schema_version']) is not int or result['schema_version'] != 2
+                or type(result['features']) is not int or not 0 <= result['features'] <= len(groups)
+                or type(result['bytes']) is not int or not temporary.is_file()
+                or result['bytes'] != temporary.stat().st_size or result['bytes'] <= 0):
+            raise ValueError('Rust-Katalog liefert eine ungültige Exportbestätigung')
+        temporary.replace(path)
     return result
