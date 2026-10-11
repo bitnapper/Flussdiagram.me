@@ -4,6 +4,9 @@ Planstand: 11. Oktober 2026. Ausgangspunkt ist die
 [Projektprüfung](project-review-2026-10-11.md). Dieser Plan schaltet noch keine
 Komponente um. Python bleibt die Referenzimplementierung und der funktionsfähige
 Fallback, bis jede einzelne Rust-Komponente die unten genannten Kriterien erfüllt.
+Das Endziel ist die vollständige Ablösung von Python. Laufzeitmessungen bestimmen
+die Reihenfolge und machen Rückschritte sichtbar; sie begrenzen die Migration
+nicht auf Funktionen, die unmittelbar schneller werden.
 
 ## Grenzen und Reihenfolge
 
@@ -15,7 +18,7 @@ allgemeines Plugin-Framework eingeführt.
 | Phase | Bestehende Grenze | Inhalt und Voraussetzung |
 | --- | --- | --- |
 | 0 | `osm.py`, `model.py`, `pipeline.py`, Metriken | Eingabe-/Ausgabeverträge, Referenzkorpus und Vergleichslauf festhalten; offene Darstellungsfixes getrennt abnehmen. |
-| 1 | `graph.py` → `GraphResult` | Kleiner Rust-Prototyp für Graphaufbau, Kantenlängen und Richtungsstimmen. Python-Hydrologie bleibt bestehen. Nur fortsetzen, wenn inklusive Transport und NetworkX-Rekonstruktion ein Vorteil messbar ist. |
+| 1 | `graph.py` → `GraphResult` | Kleiner Rust-Prototyp für Graphaufbau, Kantenlängen und Richtungsstimmen. Python-Hydrologie bleibt bestehen. Transport und NetworkX-Rekonstruktion mitmessen; eine langsame Übergangsschnittstelle bei der weiteren Migration gezielt abbauen. |
 | 2 | Hauptkomponente, Mündung, Hauptpfad | Kürzeste Verbindung auf dem ausgewählten Hauptpfad, Distanzen und Richtung portieren. Gleichstände vorher festlegen und separat testen. Seitenläufe bleiben aus der Hauptlauflänge ausgeschlossen. |
 | 3 | `passages.py`, `crossings.py`, Wasserflächen | Den tatsächlich langsamsten Geometrieschritt einzeln umstellen. Inseln, Randkontakte, ungültige/unvollständige Geometrie und Mehrfachdurchflüsse vergleichen. |
 | 4 | `sources.py`, `terminal_connections.py`, `side_networks.py`, `transfers.py`, `hydrology.py` | Klassifikation pro fachlich abgeschlossener Funktion umstellen. Identität und gerichtete Topologie erhalten; Namen oder `waterway=canal` ersetzen keinen Anschlussbeleg. |
@@ -75,10 +78,13 @@ Koordinaten lon/lat in WGS84, Kantenlängen in Metern, Modellkilometer ab Mündu
 Inputdaten nicht stillschweigend korrigieren. Numerische Ausgabe muss endlich und
 schema-valid sein; ungültige Ergebnisse sind ein Fehler.
 
-Die geplante Auswahl ist klein und ausdrücklich: `python` (anfänglicher Standard),
+Die geplante allgemeine Auswahl ist klein und ausdrücklich: `python` (anfänglicher Standard),
 `rust` (strikter Entwicklungs-/Testlauf), `compare` (beide gegen denselben Input,
 veröffentlicht Python) und später `auto` (Rust mit Python-Fallback). Diese Optionen
-sind **noch nicht implementiert**. Ein fehlender Worker, Timeout, Absturz,
+sind noch nicht allgemein implementiert. Nur der eigenständige Katalogprototyp
+unterstützt bereits `--geometry-backend python|rust|compare`; der normale
+Regional-Build bleibt Python. `auto` ist noch nicht implementiert.
+Ein fehlender Worker, Timeout, Absturz,
 Protokollfehler oder ungültiges Resultat führt in `auto` zur vollständigen
 Wiederholung der betroffenen Komponente mit unveränderten Eingaben in Python.
 Kein teilweise befülltes Rust-Resultat wird weiterverwendet. Im strikten Modus
@@ -108,9 +114,11 @@ Wikidata-Schreibaktionen gehören nicht in den Vergleichslauf.
 4. **Ausfalltests:** Nicht installiertes Rust, Timeout, Absturz, beschädigte Antwort,
    inkompatible Version und fehlende Daten werden gezielt ausgelöst. Python muss
    denselben gültigen Komponentenoutput erzeugen wie ein reiner Python-Lauf.
-5. **Leistung:** Vor Implementierung eine konkrete Zielverbesserung und zulässigen
-   RAM-Bedarf anhand der Baseline festlegen. Kein Wechsel aufgrund isolierter
-   Rust-Mikrobenchmarks; bei ausbleibendem Gesamtnutzen Python beibehalten.
+5. **Leistung:** Zielverbesserung und zulässigen RAM-Bedarf anhand der Baseline
+   festlegen. Transportkosten und Rückschritte im Gesamtlauf offen dokumentieren;
+   kein Wechsel aufgrund isolierter Rust-Mikrobenchmarks. Eine langsamere
+   Komponente kann zum vollständigen Rust-Ziel gehören, benötigt vor der
+   Standardumschaltung aber eine bewusste Bewertung des Rückschritts.
 6. **Freigabe:** Gesamte bestehende Suite, neue Paritäts-/Fallbacktests und Paket-
    installation bestehen. Produktionsvergleich mit aktuellem PBF und Abnahme der
    betroffenen realen Ansichten abschließen. Ein dokumentierter Vergleichsbericht
@@ -144,8 +152,8 @@ Rollbackstrategie, nicht nur bestandene Einzeltests. Auch nach einer Rust-
 Standardumstellung bleibt der explizite Python-Pfad verfügbar, solange er als
 Fallback vereinbart ist.
 
-**Nächster Entwicklungsschritt:** Die reale DACH-Baseline verschiebt den Schwerpunkt
-auf den [Katalog](catalogue-migration.md). Zunächst die doppelte Katalogkonstruktion
-beseitigen und den verbleibenden Aufwand bewerten. Der Graph-Prototyp wird
-zurückgestellt; er benötigt für die drei Benchmarkgewässer nur rund 2,6 Sekunden.
-Die bestehenden Graph-Referenzen bleiben für spätere Schritte erhalten.
+**Nächster Entwicklungsschritt:** Der erste optionale Rust-Prototyp für
+[Katalogsegmente und Bounding Boxes](catalogue-migration.md) ist umgesetzt.
+Nach der Offline-Parität folgt der reale Katalogvergleich einschließlich
+Transport, bevor weitere Katalogfunktionen portiert werden. Der normale Build
+bleibt bis zur Abnahme Python. Die Graph-Referenzen bleiben für spätere Schritte erhalten.

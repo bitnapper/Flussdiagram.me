@@ -5,6 +5,20 @@ on:
   pull_request:
 
 jobs:
+  catalogue-rust:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: python -m pip install -e '.[dev]'
+      - run: rustup toolchain install stable --profile minimal
+      - run: cargo +stable test --locked --manifest-path rust/catalogue-geometry/Cargo.toml
+      - run: cargo +stable build --release --locked --manifest-path rust/catalogue-geometry/Cargo.toml
+      - run: python -m pytest -q tests/test_catalogue_rust.py tests/test_catalogue_reference.py
+        env:
+          RIVERFAHRPLAN_TEST_RUST_COMMAND: ${{ github.workspace }}/rust/catalogue-geometry/target/release/riverfahrplan-catalogue-geometry
   test:
     runs-on: ubuntu-latest
     strategy:
