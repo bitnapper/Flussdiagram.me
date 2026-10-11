@@ -107,7 +107,7 @@ def run_corpus(runs):
         durations, first = [], None
         for _ in range(runs):
             started = time.perf_counter()
-            output = snapshot(dataset, river_id, include_model=name != "edge_cases")
+            output = snapshot(dataset, river_id)
             durations.append(time.perf_counter()-started)
             if first is None:
                 first = output

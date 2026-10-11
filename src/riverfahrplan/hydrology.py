@@ -819,6 +819,7 @@ def build_river_model(dataset, result, wikidata_id, stage_timings=None,
             _side_underground_sections(dataset, result, branch)
         )
     suppressed_mouth_way_ids = []
+    incomplete_side_paths = []
     for way in dataset.ways.values():
         if (
             way.osm_id in result.main_way_ids
@@ -828,10 +829,28 @@ def build_river_model(dataset, result, wikidata_id, stage_timings=None,
             or not is_flowing_waterway(way.tags)
         ):
             continue
-        classification = classify_branch(way.node_ids, main_nodes, main_index)
+        # build_graph ignores zero-length self segments. Use the same ordered
+        # route here, without changing OSM data or removing non-adjacent visits.
+        node_ids = [node for index, node in enumerate(way.node_ids)
+                    if index == 0 or node != way.node_ids[index - 1]]
+        classification = classify_branch(node_ids, main_nodes, main_index)
         if not classification:
             continue
         kind, junction, rejoin = classification
+        missing_segments = [
+            [a, b] for a, b in zip(node_ids, node_ids[1:])
+            if not result.graph.has_edge(a, b)
+            or way.osm_id not in result.graph[a][b]["way_ids"]
+        ] if kind == "side_stream" else []
+        incomplete_side_path = bool(missing_segments)
+        if incomplete_side_path:
+            incomplete_side_paths.append({
+                "way_id": way.osm_id, "missing_segments": missing_segments,
+                "node_ids": sorted(set(node_ids) - set(dataset.nodes)),
+            })
+            # A missing segment is not a proven connection between ports.
+            # Keep the known contact visible, without a fabricated rejoin.
+            kind, rejoin = "waterway_contact", None
         if junction not in distances:
             continue
 
@@ -846,26 +865,28 @@ def build_river_model(dataset, result, wikidata_id, stage_timings=None,
         label = raw_name if raw_name and not (kind == "side_stream" and raw_name == name) else None
         name_source = "way" if way_name else ("relation" if relation_name else None)
         qa_flags = []
+        if incomplete_side_path:
+            qa_flags.append("incomplete_side_stream_path")
         if relation_name and not way_name:
             qa_flags.append("name_from_relation_missing_way_name")
-        main_hits = [node_id for node_id in way.node_ids if node_id in main_nodes]
+        main_hits = [node_id for node_id in node_ids if node_id in main_nodes]
         if (
             len(set(main_hits)) == 1
-            and way.node_ids.index(main_hits[0]) not in {0, len(way.node_ids) - 1}
+            and node_ids.index(main_hits[0]) not in {0, len(node_ids) - 1}
         ):
             qa_flags.append("junction_in_way_interior")
-        side = branch_side(dataset, path, junction, way.node_ids, main_nodes)
+        side = branch_side(dataset, path, junction, node_ids, main_nodes)
         # A single interior contact can be a through-running waterway, not
         # an outlet inferred from the number of mapped nodes on either side.
         if len(set(main_hits)) == 1 and junction not in {path[0], path[-1]}:
-            contact_index = way.node_ids.index(junction)
-            if 0 < contact_index < len(way.node_ids) - 1:
+            contact_index = node_ids.index(junction)
+            if 0 < contact_index < len(node_ids) - 1:
                 incoming_side = branch_side(
                     dataset, path, junction,
-                    list(reversed(way.node_ids[:contact_index + 1])), main_nodes,
+                    list(reversed(node_ids[:contact_index + 1])), main_nodes,
                 )
                 outgoing_side = branch_side(
-                    dataset, path, junction, way.node_ids[contact_index:], main_nodes,
+                    dataset, path, junction, node_ids[contact_index:], main_nodes,
                 )
                 if incoming_side and outgoing_side and incoming_side != outgoing_side:
                     kind = "waterway_contact"
@@ -876,7 +897,7 @@ def build_river_model(dataset, result, wikidata_id, stage_timings=None,
         connections = []
         if kind == "side_stream":
             connections = directed_side_stream_connections(
-                way.node_ids,
+                node_ids,
                 main_nodes,
                 distances,
             )
@@ -901,7 +922,7 @@ def build_river_model(dataset, result, wikidata_id, stage_timings=None,
                 )
                 or way.tags.get("wikidata"),
                 river_id=(relation.tags.get("wikidata") or way.tags.get("wikidata") or f"R{relation.osm_id}") if relation else way.tags.get("wikidata"),
-                path_node_ids=list(way.node_ids),
+                path_node_ids=node_ids,
                 connections=connections,
                 name_source=name_source,
                 qa_flags=qa_flags,
@@ -1036,6 +1057,8 @@ def build_river_model(dataset, result, wikidata_id, stage_timings=None,
             "source_formation_rejected_reason": source_formation_rejected_reason,
         },
     )
+    if incomplete_side_paths:
+        model.metadata["incomplete_side_stream_paths"] = incomplete_side_paths
     mark("source_and_finalize_seconds")
     return model
 
