@@ -10,16 +10,13 @@ from .areas import _relation_polygon
 from .model import RiverEvent, RiverPassage
 from .graph import GEOD
 from .crossings import _intersection
-from .structure_relations import structure_event_kind
+from .structure_relations import structure_event_kind, event_kind_from_rules, WAY_EVENT_RULES
 
 
 def _way_point_event(tags):
     """Return infrastructure Ways that reduce to one main-stem event."""
-    name = tags.get("name", "")
-    for key in ("waterway", "barrier"):
-        if tags.get(key) in {"dam", "weir"}:
-            return tags[key], name
-    return None
+    kind = event_kind_from_rules(tags, WAY_EVENT_RULES)
+    return (kind, tags.get("name", "")) if kind else None
 
 
 def _is_water_area(tags):
@@ -103,7 +100,7 @@ def _dam_waterbody_boundary_match(dataset, way, passages):
     )[1:]
 
 
-def project_way_events(dataset, path, distances, node_events, passages):
+def project_way_events_python(dataset, path, distances, node_events, passages):
     """Reduce a linear/area-shaped dam or weir to one main-stem event."""
     main_index = {node_id: index for index, node_id in enumerate(path)}
     projected = []
@@ -159,7 +156,7 @@ def project_way_events(dataset, path, distances, node_events, passages):
                 matched_km_range=[downstream_km, upstream_km],
             )
         )
-    relation_events = project_structure_relation_events(
+    relation_events = project_structure_relation_events_python(
         dataset, path, distances, node_events
     )
     if relation_events:
@@ -175,7 +172,7 @@ def project_way_events(dataset, path, distances, node_events, passages):
     return [*projected, *relation_events]
 
 
-def project_structure_relation_events(dataset, path, distances, node_events):
+def project_structure_relation_events_python(dataset, path, distances, node_events):
     """Collapse all members of a water-control structure into one crossing."""
     main_index = {node_id: index for index, node_id in enumerate(path)}
     main_segments = [
@@ -655,4 +652,16 @@ def snap_dams_to_passage_boundaries(events, passages):
         event.match_method = "passage_downstream_boundary"
         event.boundary_object_type = passage.object_type
         event.boundary_osm_id = passage.osm_id
+
+
+def project_way_events(dataset, path, distances, node_events, passages, *, backend="python", rust_command=None):
+    from .structure_events import project_events
+    return project_events(dataset, path, distances, node_events, passages,
+                          backend=backend, rust_command=rust_command)
+
+
+def project_structure_relation_events(dataset, path, distances, node_events, *, backend="python", rust_command=None):
+    from .structure_events import project_events
+    return project_events(dataset, path, distances, node_events, (), relations_only=True,
+                          backend=backend, rust_command=rust_command)
 

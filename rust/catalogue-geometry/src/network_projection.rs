@@ -48,7 +48,7 @@ struct Request {
 }
 // CPython evaluates float ** 2 with a runtime libm pow call. Prevent LLVM
 // replacing a constant exponent with multiplication, which can round differently.
-fn square(value: f64) -> f64 {
+pub(crate) fn square(value: f64) -> f64 {
     value.powf(std::hint::black_box(2.0))
 }
 fn projection(node: &Node, a: &Node, b: &Node) -> Result<(f64, f64), String> {

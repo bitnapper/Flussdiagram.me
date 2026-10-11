@@ -34,17 +34,22 @@ struct Request {
     segments: Vec<Segment>,
     main_way_ids: Vec<i64>,
 }
-fn intersection(a: &Node, b: &Node, c: &Node, d: &Node) -> Option<f64> {
-    let scale = ((a.lat + b.lat + c.lat + d.lat) / 4.).to_radians().cos();
+pub(crate) fn intersection(
+    a: (f64, f64),
+    b: (f64, f64),
+    c: (f64, f64),
+    d: (f64, f64),
+) -> Option<f64> {
+    let scale = ((a.1 + b.1 + c.1 + d.1) / 4.).to_radians().cos();
     let (ax, ay, bx, by, cx, cy, dx, dy) = (
-        a.lon * scale,
-        a.lat,
-        b.lon * scale,
-        b.lat,
-        c.lon * scale,
-        c.lat,
-        d.lon * scale,
-        d.lat,
+        a.0 * scale,
+        a.1,
+        b.0 * scale,
+        b.1,
+        c.0 * scale,
+        c.1,
+        d.0 * scale,
+        d.1,
     );
     let (rx, ry, sx, sy) = (bx - ax, by - ay, dx - cx, dy - cy);
     let denominator = rx * sy - ry * sx;
@@ -122,7 +127,12 @@ fn build(request: Request) -> Result<Value, String> {
                 let (Some(c), Some(d)) = (nodes.get(&pair[0]), nodes.get(&pair[1])) else {
                     continue;
                 };
-                if let Some(t) = intersection(&nodes[&a], &nodes[&b], c, d) {
+                if let Some(t) = intersection(
+                    (nodes[&a].lon, nodes[&a].lat),
+                    (nodes[&b].lon, nodes[&b].lat),
+                    (c.lon, c.lat),
+                    (d.lon, d.lat),
+                ) {
                     let km = (s.start_distance_m + t * s.length_m) / 1000.;
                     if !km.is_finite() {
                         return Err("non-finite crossing kilometre".into());
