@@ -56,3 +56,23 @@ def test_input_change_invalidates_an_otherwise_matching_measurement(tmp_path, mo
     assert result['status'] == 'failed'
     assert result['error'] == 'input changed during measurement'
     assert 'median_seconds' not in result
+
+
+def test_pbf_comparison_uses_regional_filter_and_records_input_scope(tmp_path, monkeypatch):
+    source, report, args = arguments(tmp_path)
+    args[0] = '--pbf-input'
+    dataset = benchmark.OsmDataset()
+    dataset.merge_json(json.loads(source.read_text()))
+    calls = []
+    def load(path, command, expressions):
+        calls.append((path, command, expressions))
+        return dataset
+    original = benchmark.build_catalogue
+    monkeypatch.setattr(benchmark, 'load_pbf_dataset', load)
+    monkeypatch.setattr(benchmark, 'build_catalogue', lambda data, **kwargs: original(data))
+    assert benchmark.main(args) == 0
+    assert calls == [(source, 'osmium', benchmark.REGIONAL_FILTER_EXPRESSIONS)]
+    result = json.loads(report.read_text())
+    assert result['options']['pbf_filter_expressions'] == list(benchmark.REGIONAL_FILTER_EXPRESSIONS)
+    assert 'w/waterway' in result['options']['pbf_filter_expressions']
+    assert result['dataset_counts'] == {'nodes':5, 'ways':3, 'relations':1}
