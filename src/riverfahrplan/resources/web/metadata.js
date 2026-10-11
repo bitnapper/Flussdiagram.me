@@ -469,6 +469,17 @@
         (facts.perimeters || []).map(v => ({label:v.kilometres === null ? `${v.amount} ${v.unitQid || "unbekannte Einheit"}` : `${new Intl.NumberFormat("de", {maximumFractionDigits:3}).format(v.kilometres)} km`})),
         {status:comparison.status,labelResult:comparison.label}, "Geodätisch berechnete gesamte Uferlinie einschließlich Inselufern; Kartierungsdetails und Wasserstand können den Umfang beeinflussen.");
     }
+    if (facts.areas?.length || (Number.isFinite(model.area_m2) && model.area_m2 > 0)) {
+      const osm = Number.isFinite(model.area_m2) && model.area_m2 > 0 ? [model.area_m2] : [];
+      const values = facts.areas || [];
+      const comparison = compareMeasurements(osm, values.map(v => v.squareMetres));
+      const areaLabel = value => `${new Intl.NumberFormat("de", {maximumFractionDigits:2}).format(Math.ceil(Number((value / 10000).toPrecision(15))) / 100)} km²`;
+      row("Wasserfläche", osm.map(value => ({label:areaLabel(value)})),
+        mergeMeasurements(values, "squareMetres").map(value => ({label:Number.isFinite(value.squareMetres) ?
+          areaLabel(value.squareMetres) : `${value.amount} ${value.unitQid || "unbekannte Einheit"}`})),
+        {status:comparison.status,labelResult:comparison.label},
+        "Berechnete OSM-Wasserfläche einschließlich Aussparung von Inseln. Der Abgleich verwendet ungerundete Werte; Wasserstand und Kartierungsdetails können Abweichungen verursachen.");
+    }
     const operators = facts.operators || [];
     const operatorIds = osmTagValues(records, ["operator:wikidata"]).flatMap(v => v.value.split(";").map(q => q.trim()).filter(q => /^Q[1-9]\d*$/.test(q)));
     const operatorStatus = compareEntityIds(operatorIds, operators);
