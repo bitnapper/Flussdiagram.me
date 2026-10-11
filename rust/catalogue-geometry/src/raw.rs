@@ -1,0 +1,267 @@
+//! Catalogue grouping from raw OSM records; no Python groups or metadata.
+use super::*;
+use std::collections::BTreeMap;
+type Tags = BTreeMap<String, String>;
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct RawWay {
+    id: i64,
+    nodes: Vec<i64>,
+    tags: Tags,
+    name_key: String,
+}
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Member {
+    #[serde(rename = "type")]
+    kind: String,
+    #[serde(default)]
+    r#ref: Option<i64>,
+    #[serde(default)]
+    role: Option<String>,
+}
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Relation {
+    id: i64,
+    tags: Tags,
+    members: Vec<Member>,
+}
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(super) struct RawRequest {
+    schema_version: u32,
+    nodes: Vec<Node>,
+    ways: Vec<RawWay>,
+    relations: Vec<Relation>,
+    generator: Value,
+    region_bbox: Option<Value>,
+    diagram_ids: Option<HashSet<String>>,
+    #[serde(default)]
+    measure_phases: bool,
+}
+fn tag<'a>(tags: &'a Tags, key: &str) -> &'a str {
+    tags.get(key).map(String::as_str).unwrap_or("")
+}
+fn flowing(value: &str) -> bool {
+    matches!(
+        value,
+        "river"
+            | "stream"
+            | "canal"
+            | "drain"
+            | "ditch"
+            | "tidal_channel"
+            | "fairway"
+            | "fish_pass"
+            | "wadi"
+            | "flowline"
+            | "pressurised"
+    )
+}
+fn catalogue(value: &str) -> bool {
+    flowing(value) && value != "fish_pass"
+}
+fn waterway(r: &Relation) -> bool {
+    !matches!(tag(&r.tags, "waterway"), "weir" | "dam" | "security_lock")
+        && !matches!(tag(&r.tags, "barrier"), "weir" | "dam")
+        && (tag(&r.tags, "type") == "waterway" || r.tags.contains_key("waterway"))
+}
+fn untyped(tags: &Tags) -> bool {
+    tag(tags, "waterway").is_empty()
+        && ![
+            "highway", "railway", "aeroway", "building", "barrier", "natural", "landuse", "area",
+            "water", "power", "boundary",
+        ]
+        .iter()
+        .any(|k| tags.contains_key(*k))
+}
+fn walk(
+    root: i64,
+    relations: &HashMap<i64, Relation>,
+    exclude_tributary: bool,
+) -> (BTreeSet<i64>, BTreeSet<i64>) {
+    let (mut ways, mut missing, mut seen) = (BTreeSet::new(), BTreeSet::new(), HashSet::new());
+    let mut pending = vec![root];
+    while let Some(id) = pending.pop() {
+        if !seen.insert(id) {
+            continue;
+        }
+        let Some(r) = relations.get(&id) else {
+            missing.insert(id);
+            continue;
+        };
+        for m in &r.members {
+            if exclude_tributary && m.role.as_deref() == Some("tributary") {
+                continue;
+            }
+            let Some(id) = m.r#ref else {
+                continue;
+            };
+            match m.kind.as_str() {
+                "way" => {
+                    ways.insert(id);
+                }
+                "relation" => pending.push(id),
+                _ => {}
+            }
+        }
+    }
+    (ways, missing)
+}
+#[derive(Default)]
+struct RawGroup {
+    relations: Vec<i64>,
+    direct: Vec<i64>,
+    ways: BTreeSet<i64>,
+    missing: BTreeSet<i64>,
+}
+fn renderable(r: &Relation, ways: &HashMap<i64, RawWay>, nodes: &HashSet<i64>) -> bool {
+    r.members.iter().any(|m| {
+        if m.kind != "way" || !matches!(m.role.as_deref().unwrap_or(""), "" | "main_stream") {
+            return false;
+        }
+        let Some(w) = m.r#ref.and_then(|id| ways.get(&id)) else {
+            return false;
+        };
+        (flowing(tag(&w.tags, "waterway"))
+            || (untyped(&w.tags) && flowing(tag(&r.tags, "waterway"))))
+            && w.nodes
+                .windows(2)
+                .any(|p| p[0] != p[1] && nodes.contains(&p[0]) && nodes.contains(&p[1]))
+    })
+}
+fn osm_only(id: &str) -> bool {
+    let bytes = id.as_bytes();
+    bytes.len() >= 2
+        && matches!(bytes[0], b'R' | b'W')
+        && matches!(bytes[1], b'1'..=b'9')
+        && bytes[2..].iter().all(u8::is_ascii_digit)
+}
+fn find(parent: &mut HashMap<i64, i64>, mut id: i64) -> i64 {
+    while parent[&id] != id {
+        let next = parent[&id];
+        let root = parent[&next];
+        parent.insert(id, root);
+        id = root;
+    }
+    id
+}
+pub(super) fn prepare(raw: RawRequest) -> Result<Request, String> {
+    if raw.schema_version != 3 {
+        return Err("raw catalogue requires schema_version 3".into());
+    }
+    let nodes: HashSet<_> = raw.nodes.iter().map(|n| n.id).collect();
+    let mut ways = HashMap::new();
+    for w in raw.ways {
+        if ways.insert(w.id, w).is_some() {
+            return Err("duplicate way ID".into());
+        }
+    }
+    let mut relations = HashMap::new();
+    for r in raw.relations {
+        if relations.insert(r.id, r).is_some() {
+            return Err("duplicate relation ID".into());
+        }
+    }
+    let mut groups: BTreeMap<String, RawGroup> = BTreeMap::new();
+    let mut relation_ids: Vec<_> = relations.keys().copied().collect();
+    relation_ids.sort_unstable();
+    let mut related = HashSet::new();
+    for id in relation_ids {
+        let r = &relations[&id];
+        if !waterway(r) {
+            continue;
+        }
+        related.extend(walk(id, &relations, false).0);
+        if tag(&r.tags, "wikidata").is_empty() && !renderable(r, &ways, &nodes) {
+            continue;
+        }
+        let ident = if tag(&r.tags, "wikidata").is_empty() {
+            format!("R{id}")
+        } else {
+            tag(&r.tags, "wikidata").into()
+        };
+        let g = groups.entry(ident).or_default();
+        g.relations.push(id);
+        let (members, missing) = walk(id, &relations, true);
+        g.ways.extend(members);
+        g.missing.extend(missing);
+    }
+    let mut way_ids: Vec<_> = ways.keys().copied().collect();
+    way_ids.sort_unstable();
+    let mut parent = HashMap::new();
+    let mut node_ways: HashMap<(&str, i64), i64> = HashMap::new();
+    for &id in &way_ids {
+        let w = &ways[&id];
+        if !catalogue(tag(&w.tags, "waterway")) {
+            continue;
+        }
+        let wd = tag(&w.tags, "wikidata");
+        if !wd.is_empty() {
+            let g = groups.entry(wd.into()).or_default();
+            g.direct.push(id);
+            g.ways.insert(id);
+            continue;
+        }
+        if related.contains(&id) || w.name_key.is_empty() || w.nodes.len() < 2 {
+            continue;
+        }
+        parent.insert(id, id);
+        for &node in &w.nodes {
+            if let Some(&first) = node_ways.get(&(w.name_key.as_str(), node)) {
+                let a = find(&mut parent, id);
+                let b = find(&mut parent, first);
+                parent.insert(a, b);
+            } else {
+                node_ways.insert((w.name_key.as_str(), node), id);
+            }
+        }
+    }
+    let mut components: BTreeMap<i64, BTreeSet<i64>> = BTreeMap::new();
+    for &id in &way_ids {
+        if parent.contains_key(&id) {
+            let root = find(&mut parent, id);
+            components.entry(root).or_default().insert(id);
+        }
+    }
+    for ids in components.into_values() {
+        let first = ids.first().unwrap();
+        groups.insert(
+            format!("W{first}"),
+            RawGroup {
+                direct: ids.iter().copied().collect(),
+                ways: ids,
+                ..Default::default()
+            },
+        );
+    }
+    let groups = groups.into_iter().map(|(id,g)| {
+        let mut names=Vec::new(); let mut types=BTreeSet::new();
+        for tags in g.relations.iter().map(|id| &relations[id].tags).chain(g.direct.iter().map(|id| &ways[id].tags)) {
+            let name=tag(tags,"name"); if !name.is_empty() && !names.contains(&name) { names.push(name); }
+            let kind=tag(tags,"waterway"); if !kind.is_empty() { types.insert(kind); }
+        }
+        let mut properties=json!({"feature_type":"waterway","wikidata_id":if osm_only(&id) {Value::Null} else {json!(id)},
+            "name":names.first(), "waterway_types":types, "osm_relation_ids":g.relations,
+            "osm_way_ids":g.ways, "geometry_complete":g.missing.is_empty()});
+        if osm_only(&id) { properties["river_id"]=json!(id); }
+        if let Some(diagrams)=&raw.diagram_ids { properties["diagram_available"]=json!(diagrams.contains(&id)); }
+        Group{id,way_ids:g.ways.into_iter().collect(),properties:Some(properties.as_object().unwrap().clone())}
+    }).collect();
+    Ok(Request {
+        schema_version: 2,
+        nodes: raw.nodes,
+        ways: ways
+            .into_values()
+            .map(|w| Way {
+                id: w.id,
+                nodes: w.nodes,
+            })
+            .collect(),
+        groups,
+        generator: Some(raw.generator),
+        region_bbox: raw.region_bbox,
+        measure_phases: raw.measure_phases,
+    })
+}

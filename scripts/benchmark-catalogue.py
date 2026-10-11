@@ -13,7 +13,7 @@ import tempfile
 import riverfahrplan
 from riverfahrplan.build_cache import file_digest, generator_digest
 from riverfahrplan.catalogue import build_catalogue, write_catalogue
-from riverfahrplan.catalogue_rust import write_rust_catalogue
+from riverfahrplan.catalogue_rust import write_rust_catalogue, write_raw_rust_catalogue
 from riverfahrplan.osm import OsmDataset
 from riverfahrplan.pbf import load_pbf_dataset, REGIONAL_FILTER_EXPRESSIONS
 
@@ -26,8 +26,8 @@ def main(argv=None):
     parser.add_argument('--rust-command', type=Path, required=True)
     parser.add_argument('--rust-timeout', type=float, default=300)
     parser.add_argument('--runs', type=int, default=3)
-    parser.add_argument('--mode', choices=['geometry', 'export'], default='geometry',
-                        help='export: compare complete file output, without coordinate return transport')
+    parser.add_argument('--mode', choices=['geometry', 'export', 'raw-export'], default='geometry',
+                        help='export: grouped input; raw-export: Rust grouping and metadata from raw records')
     parser.add_argument('--output', type=Path, required=True, help='new local JSON report')
     args = parser.parse_args(argv)
     if not args.osm_input and not args.pbf_input:
@@ -56,7 +56,7 @@ def main(argv=None):
         report['generator_sha256'] = generator_digest()
         report['options'] = {'runs':args.runs, 'rust_timeout':args.rust_timeout,
                              'mode':args.mode,
-                             'comparison':('canonical_json' if args.mode == 'export' else 'bytes'),
+                             'comparison':('canonical_json' if args.mode != 'geometry' else 'bytes'),
                              'osmium_command':args.osmium_command,
                              'pbf_filter_expressions':list(REGIONAL_FILTER_EXPRESSIONS)}
         save()
@@ -76,7 +76,7 @@ def main(argv=None):
             # Alternate order to reduce systematic cache/order bias.
             for backend in (('python','rust') if run % 2 else ('rust','python')):
                 print(f'Katalog {run}/{args.runs}: {backend}', flush=True)
-                if args.mode == 'export':
+                if args.mode != 'geometry':
                     with tempfile.TemporaryDirectory(dir=args.output.parent, prefix='catalogue-export-') as folder:
                         path = Path(folder)/'catalogue.geojson'
                         phases = {}
@@ -86,7 +86,8 @@ def main(argv=None):
                             count = len(output['features'])
                             del output
                         else:
-                            count = write_rust_catalogue(dataset, path, command=binary,
+                            export = write_raw_rust_catalogue if args.mode == 'raw-export' else write_rust_catalogue
+                            count = export(dataset, path, command=binary,
                                                         timeout=args.rust_timeout, phase_times=phases)['features']
                         elapsed = time.perf_counter()-started
                         if not count:
@@ -136,7 +137,7 @@ def main(argv=None):
         report['median_seconds'] = {backend:statistics.median(
             r['seconds'] for r in report['runs'] if r['backend'] == backend)
             for backend in ('python','rust')}
-        if args.mode == 'export':
+        if args.mode != 'geometry':
             report['median_phase_seconds'] = {}
             for backend in ('python', 'rust'):
                 runs = [r['phase_seconds'] for r in report['runs'] if r['backend'] == backend]

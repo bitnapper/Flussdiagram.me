@@ -152,12 +152,14 @@ Rollbackstrategie, nicht nur bestandene Einzeltests. Auch nach einer Rust-
 Standardumstellung bleibt der explizite Python-Pfad verfügbar, solange er als
 Fallback vereinbart ist.
 
-**Nächster Entwicklungsschritt:** Der optionale Rust-Prototyp für
-[Katalogsegmente, Bounding Boxes und vollständigen Dateiexport](catalogue-migration.md)
-ist umgesetzt. Offline-Parität besteht; der erste reale Geometrievergleich war
-langsamer und verwendete noch einen kleineren Katalogumfang. Der vollständige Exportvergleich mit korrigierter regionaler Auswahl belegt
-Parität für 122.464 Gewässer, ist aber im Rust-Pfad 39,6 Prozent langsamer. Die
-nächste Messung trennt Python-Vorbereitung, JSON-Encoding, Worker-Aufruf und
-Workerphasen, um den Rückstand einzugrenzen. Gruppierung, Relationsauflösung und Metadaten bleiben als
-nächste Kataloggrenzen in Python. Der normale Build bleibt bis zur Abnahme Python.
-Die Graph-Referenzen bleiben für spätere Schritte erhalten.
+**Nächster Entwicklungsschritt:** Der optionale Rust-Prototyp für den
+[vollständigen Katalog einschließlich Gruppierung und Metadaten](catalogue-migration.md)
+ist umgesetzt. Die bisherigen realen Exportmessungen bestätigen Parität für
+122.464 Gewässer, zeigen aber den hohen Aufwand der Python-Anfragevorbereitung.
+Der neue Rohdatenvergleich übernimmt Gruppenentscheidungen, Relationsauflösung
+und Metadaten in Rust; Offline-Referenzen und zusätzliche Vergleichsfälle bestehen.
+Die nächste reale Messung prüft den Rohdatenpfad einschließlich temporärer
+Dateiübergabe. OSM-Import, Transportauswahl, exakte Unicode-Namensnormalisierung
+und Orchestrierung bleiben vorerst Python. Nach realer Parität folgen diese
+Grenzen und die spätere Integration mit Python-Fallback. Der normale Build bleibt
+bis zur Abnahme Python; Graph-Referenzen bleiben für spätere Schritte erhalten.
