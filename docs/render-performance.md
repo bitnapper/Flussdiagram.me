@@ -41,7 +41,7 @@ build/benchmarks/python-baseline-20261011/benchmark.json
 
 **Für die nächste Auswertung diese `benchmark.json` bereitstellen**, nicht die
 großen Detailmetriken oder alle erzeugten Gewässerdateien. Der Bericht enthält
-PBF-SHA256 vor und nach den Läufen, den Python-Codefingerprint, tatsächlichen
+PBF-SHA256 mit erneuter Prüfung nach den Läufen, den Python-Codefingerprint, tatsächlichen
 Paketpfad und Interpreter, Bibliotheksversionen einschließlich PROJ/GEOS,
 osmium-Pfad/-Hash, Befehle, Gewässerzahlen, Phasensummen und Einzel-/Medianzeiten.
 Das Skript verlangt das Paket aus dem aktuellen Checkout, um versehentliche
