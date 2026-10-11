@@ -2,7 +2,23 @@
 import networkx as nx
 
 
-def returning_waterway_context(dataset, result, main, path, relation_index):
+def returning_waterway_context(dataset, result, main, path, relation_index, *, backend="python", rust_command=None):
+    """Prove a directed parent, optionally verifying Rust against Python."""
+    if backend not in {"python", "rust", "compare"}:
+        raise ValueError(f"unknown terminal backend: {backend}")
+    if backend == "python":
+        return _returning_waterway_context_python(dataset, result, main, path, relation_index)
+    from .stem_rust import terminal_context_rust
+    actual = terminal_context_rust(dataset, result, main, path, relation_index, command=rust_command)
+    if backend == "compare":
+        expected = _returning_waterway_context_python(dataset, result, main, path, relation_index)
+        if expected != actual:
+            raise ValueError("Rust/Python terminal context mismatch")
+        return expected
+    return actual
+
+
+def _returning_waterway_context_python(dataset, result, main, path, relation_index):
     """Require one directed parent river continuing beyond both waterway ends.
 
     Waterway type alone, names, lengths and undirected reachability are insufficient.

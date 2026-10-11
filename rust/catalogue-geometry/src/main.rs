@@ -4,6 +4,7 @@ mod graph;
 mod main_path;
 mod pbf;
 mod raw;
+mod stem;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Map, Value};
 use std::collections::{BTreeSet, HashMap, HashSet};
@@ -308,6 +309,13 @@ fn export(mut request: Request, path: &Path, receive_seconds: f64) -> Result<Val
 fn main() {
     let result = (|| -> Result<(), String> {
         let args: Vec<_> = std::env::args_os().skip(1).collect();
+        if args.len() == 1 && (args[0] == "--terminal-context" || args[0] == "--stem-positions") {
+            let result = stem::run(args[0] == "--terminal-context")?;
+            let mut output = BufWriter::new(io::stdout().lock());
+            serde_json::to_writer(&mut output, &result).map_err(|e| e.to_string())?;
+            output.write_all(b"\n").map_err(|e| e.to_string())?;
+            return output.flush().map_err(|e| e.to_string());
+        }
         if args.len() == 1 && (args[0] == "--main-components" || args[0] == "--main-path") {
             let result = main_path::run(args[0] == "--main-components")?;
             let mut output = BufWriter::new(io::stdout().lock());
@@ -377,7 +385,7 @@ fn main() {
             serde_json::to_writer(&mut output, &result).map_err(|e| e.to_string())?;
         } else {
             return Err(
-                "usage: worker [--graph|--pbf-graph|--main-components|--main-path] or [--output|--raw-output|--pbf-output|--pbf-dataset-output new-file]"
+                "usage: worker [--graph|--pbf-graph|--main-components|--main-path|--terminal-context|--stem-positions] or [--output|--raw-output|--pbf-output|--pbf-dataset-output new-file]"
                     .into(),
             );
         }
