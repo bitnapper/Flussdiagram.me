@@ -37,4 +37,4 @@ Alle Backend-Optionen haben den Standard `python`; Referenzen dürfen nur damit 
 
 Lokale Abnahme am 11.10.2026: 1.249 Python-Tests erfolgreich, darunter 67 neue Tests dieser Grenze; neun Rust-Tests, Formatprüfung und Clippy mit Warnungen als Fehler erfolgreich. Die acht vollständigen Modellreferenzen bleiben in jeweils drei nativen und Vergleichsläufen unverändert. Eingabehashes, Testquellenhash, Umgebung und Laufdaten stehen im [Nachweisbericht](migration-proofs/network-projection-reference-20261011.json). Die native CI prüft Python 3.10, 3.12 und 3.14.
 
-Als nächste Grenze folgt die Kreuzungserkennung. Die produktive Integration und eine Standardumschaltung benötigen weiterhin einen durchgehend geprüften Übergabepfad und reale Build-Abnahme.
+Die darauf folgende [Kreuzungserkennung](crossings-migration.md) ist als separate native Grenze nachgewiesen. Die produktive Integration und eine Standardumschaltung benötigen weiterhin einen durchgehend geprüften Übergabepfad und reale Build-Abnahme.
