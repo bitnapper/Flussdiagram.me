@@ -1,5 +1,77 @@
 # Langsame Gewässer gezielt messen (#210)
 
+## Reproduzierbare Python-Baseline vor Rust
+
+Mit vorhandenen PBFs und der bestehenden `build.local.conf` vom Repository aus:
+
+```sh
+.venv/bin/python -m pip install -e '.[dev]'
+make benchmark PYTHON=.venv/bin/python \
+  ARGS="--work-dir build/benchmarks/python-baseline-20261011"
+```
+
+Der neue Messordner darf noch nicht existieren. Bei einem weiteren Vergleich
+einen anderen Namen wählen. Ohne `--work-dir` entsteht automatisch ein neuer
+Ordner unter `build/benchmarks/`. Es gibt keinen Cleanup und keine Änderung
+an `BUILD_OUTPUT`, `dist-germany`, Upload oder PBF-Dateien. Es wird nichts
+heruntergeladen. Während der Messung keine PBF-Updates, Paketinstallationen
+oder Codeänderungen durchführen.
+
+Standard sind **drei vollständige Läufe für Elbe (`Q1644`), Oker (`Q701512`)
+und Mühlengraben (`Q89992007`)** mit Metro-Layout und gleichmäßiger vertikaler
+Skalierung. Die PBF-Auswahl und angeforderte Workerzahl stammen aus der lokalen
+Konfiguration. Bei drei ausgewählten Gewässern begrenzt der bestehende Build
+die tatsächlich verwendeten Worker entsprechend; beide Zahlen stehen im Bericht.
+`auto` ist für Vergleichsmessungen nicht zulässig. Mit `ARGS="--jobs 1 ..."`
+lässt sich eine feste Zahl ausdrücklich wählen, auch bei `BUILD_JOBS=auto`.
+Der gesamte konfigurierte PBF-Extrakt wird weiterhin eingelesen: Die kleinere
+Gewässerauswahl macht den PBF-Import und dessen RAM-Bedarf nicht klein.
+
+Jeder Lauf erhält einen eigenen Ordner `run-01`, `run-02`, `run-03` und nutzt
+weder `--resume` noch `--incremental`. Einzugsgebietsimporte und zusätzliche
+Standalone-SVGs sind für diese Kernmessung ausgeschaltet. Damit ist dies eine
+Pipeline-Baseline, keine Messung des vollständigen `build.sh` mit NLWKN-Import.
+Andere Auswahl, Workerzahl oder Optionen erfordern getrennte Vergleichsreihen.
+
+Das kompakte Ergebnis liegt im Beispiel unter:
+
+```text
+build/benchmarks/python-baseline-20261011/benchmark.json
+```
+
+**Für die nächste Auswertung diese `benchmark.json` bereitstellen**, nicht die
+großen Detailmetriken oder alle erzeugten Gewässerdateien. Der Bericht enthält
+PBF-SHA256 vor und nach den Läufen, den Python-Codefingerprint, tatsächlichen
+Paketpfad und Interpreter, Bibliotheksversionen einschließlich PROJ/GEOS,
+osmium-Pfad/-Hash, Befehle, Gewässerzahlen, Phasensummen und Einzel-/Medianzeiten.
+Das Skript verlangt das Paket aus dem aktuellen Checkout, um versehentliche
+Messungen einer alten Installation auszuschließen.
+
+`wall_seconds` misst den gesamten Build-Unterprozess, einschließlich Schreiben
+der Abschlussberichte. `median_timings` fasst die vorhandenen Build-Metriken
+zusammen. `phase_totals` enthält summierte Workerzeiten und verschachtelte
+Modellphasen; weder parallele Workerzeiten noch Eltern-/Kindphasen dürfen zur
+Gesamtwandzeit addiert werden. `parent_peak_rss_mib` ist nur der Spitzenwert des
+Hauptprozesses, **keine Messung des gesamten RAM aller Worker**. Vollständige
+Workerwerte bleiben in den normalen Metrikdateien der einzelnen Läufe.
+Die Inhaltsprüfung liest die PBFs vor dem ersten Lauf; der Betriebssystem-
+Dateicache kann daher bereits warm sein. Der Befehl leert diesen Cache nicht
+und misst keinen garantierten Kaltstart. Für Vergleichsreihen dieselben Bedingungen verwenden.
+
+Fehlgeschlagene Builds, wiederverwendete/fehlende Diagramme, geänderte PBFs oder
+Python-Quellen sowie unterschiedliche Manifeste, Gewässerzahlen oder Workerzahlen
+brechen die Reihe ab. Der Bericht erhält `status: failed`; daraus wird kein
+erfolgreicher Median erzeugt. Die bisherigen Ausgaben bleiben zur Diagnose stehen.
+
+Für eine andere Auswahl `--wikidata-id` wiederholen; diese ersetzt die drei
+Standardfälle. `--full` wählt alle Gewässer und benötigt entsprechend mehr
+Laufzeit und Plattenplatz für drei getrennte Ausgaben. `--runs 1` ist für einen
+Probelauf möglich, erfüllt aber noch keinen wiederholten Leistungsvergleich.
+
+Die bereits vorhandenen Messberichte geben eine Orientierung, ersetzen diesen
+kontrollierten Vergleich aber nicht. Erst danach lässt sich der tatsächliche
+Nutzen einer Rust-Komponente beurteilen.
+
 `build-metrics.json` im Ausgabeordner enthält die Laufzeiten des gesamten Regional-Builds, aufsummierte Phasen und bis zu 100 langsame Gewässer. Die vollständigen Einzelmessungen stehen verlustfrei in `build-metrics-details.json.gz`. Jeder Eintrag enthält `preparation_seconds` sowie `render_seconds`. `render_seconds` schließt Graph, Modellbildung, QA, JSON/GeoJSON und das Web-SVG ein; mit `--standalone-svg` zusätzlich den eigenständigen Export. Neue Builds schreiben zusätzlich `phase_seconds` je Gewässer:
 
 | Feld | Inhalt |
