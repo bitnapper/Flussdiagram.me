@@ -97,6 +97,25 @@ For a modest regional dataset, the browser can filter the GeoJSON by the
 current map bounds. A national or larger deployment should partition or tile
 the same logical catalogue rather than sending one large file.
 
+## Optional native Rust export
+
+Python remains the default and explicit fallback (`--backend python`). For a standalone catalogue from PBF files, `--backend rust` imports filtered PBF streams directly and builds the complete catalogue natively:
+
+```sh
+cargo build --release --locked --manifest-path rust/catalogue-geometry/Cargo.toml
+riverfahrplan-catalogue \
+  --backend rust \
+  --rust-command rust/catalogue-geometry/target/release/riverfahrplan-catalogue-geometry \
+  --pbf-input var/pbf/dach-latest.osm.pbf \
+  --output build/catalogue-rust.geojson
+```
+
+The native path requires POSIX process groups and osmium. It uses exactly the standalone CLI's `OSMIUM_FILTER_EXPRESSIONS`, rather than the broader regional extraction used in the benchmark. Repeated PBF inputs keep their argument order; `--manifest`, `--region-bbox`, `--osmium-command` and `--rust-timeout` retain their meanings. The timeout defaults to 300 seconds. Output is staged beside the destination and atomically replaces an existing file only after a successful export and summary validation. Temporary files are removed on failure. There is no automatic Python retry; select `--backend python` explicitly if needed.
+
+JSON or mixed JSON/PBF input uses the Python backend. The older experimental `--geometry-backend rust/compare` options still operate on a Python-loaded dataset and cannot be combined with `--backend rust`. The native CLI reads the completed GeoJSON for the existing summary only after the Rust worker exits; it does not construct a Python OSM dataset or import the PBF again.
+
+This selection applies only to `riverfahrplan-catalogue`. The regional renderer, website generation and hydrology remain unchanged. See the [migration evidence and integration boundary](docs/catalogue-migration.md).
+
 ## Deployable static directory
 
 Once diagram case directories and their `manifest.json` exist in an output
@@ -119,3 +138,4 @@ For an end-to-end batch that also renders every QID-linked waterway from the
 same PBF data, use `riverfahrplan-regional-build`. Its broader extraction,
 per-river scoping, partial-failure report, and deployable output are documented
 in [`REGIONAL.md`](REGIONAL.md).
+

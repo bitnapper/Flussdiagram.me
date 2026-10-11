@@ -281,3 +281,22 @@ def test_memory_interruption_stops_nested_rust_children(pbf_benchmark,tmp_path,m
     assert not stat.exists() or stat.read_text().rsplit(')',1)[1].split()[0]=='Z'
     assert not (tmp_path/'output.geojson').exists()
     assert not list(tmp_path.glob('catalogue-pbf-*'))
+
+
+
+@pytest.mark.parametrize('bbox', [None,(9.99,49.99,10.001,50.03),(0,0,1,1)])
+def test_native_standalone_cli_matches_python_default_filters(native_tools,tmp_path,bbox,monkeypatch):
+    from riverfahrplan import catalogue
+    worker,osmium=native_tools
+    source=make_pbf(json.loads((FIXTURES/'simple_river.json').read_text()),tmp_path/'input.osm.pbf',osmium)
+    manifest=tmp_path/'manifest.json'
+    manifest.write_text(json.dumps({'rivers':[{'wikidata_id':'QTEST'}]}))
+    region=[] if bbox is None else ['--region-bbox',','.join(map(str,bbox))]
+    python=tmp_path/'python.geojson';rust=tmp_path/'rust.geojson'
+    common=['--pbf-input',str(source),'--osmium-command',osmium,'--manifest',str(manifest),*region]
+    assert catalogue.main([*common,'--output',str(python)])==0
+    monkeypatch.setattr(catalogue,'load_pbf_dataset',lambda *a,**k:pytest.fail('second PBF import'))
+    rust.write_text('previous')
+    assert catalogue.main([*common,'--backend','rust','--rust-command',worker,'--output',str(rust)])==0
+    assert json.dumps(json.loads(rust.read_text()),sort_keys=True)==json.dumps(json.loads(python.read_text()),sort_keys=True)
+    assert not list(tmp_path.glob('catalogue-cli-*'))

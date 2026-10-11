@@ -3,6 +3,7 @@ from copy import deepcopy
 import json
 from pathlib import Path
 import time
+import tempfile
 
 from . import __version__
 from .graph import CATALOGUE_WATERWAYS, is_flowing_waterway, untyped_waterway_member
@@ -445,39 +446,74 @@ def make_parser():
         help="nur Gewässer mit tatsächlicher Geometrie in diesem Bereich",
     )
     parser.add_argument("--output", type=Path, required=True)
+    parser.add_argument("--backend", choices=["python", "rust"], default="python",
+                        help="vollständiger Katalogexport; Rust nur für reine PBF-Eingaben, Standard Python")
     parser.add_argument("--geometry-backend", choices=["python", "rust", "compare"],
                         default="python", help="optionaler Katalogprototyp; Standard Python")
-    parser.add_argument("--rust-command", type=Path, help="Pfad zum Rust-Geometrieworker")
+    parser.add_argument("--rust-command", type=Path, help="Pfad zum Rust-Katalogworker")
     parser.add_argument("--rust-timeout", type=float, default=300,
                         help="Timeout des Rust-Workers in Sekunden")
     return parser
 
 
-def main():
-    args = make_parser().parse_args()
+def main(argv=None):
+    parser = make_parser()
+    args = parser.parse_args(argv)
+    if args.backend == "rust":
+        if not args.pbf_input or args.osm_input:
+            parser.error("--backend rust benötigt reine --pbf-input-Eingaben; für JSON/Mischdaten --backend python verwenden")
+        if not args.rust_command:
+            parser.error("--backend rust benötigt --rust-command")
+        if args.geometry_backend != "python":
+            parser.error("--backend rust kann nicht mit --geometry-backend rust/compare kombiniert werden")
     try:
-        dataset = OsmDataset()
-        for path in args.osm_input:
-            dataset.merge_json(json.loads(path.read_text(encoding="utf-8")))
-        for path in args.pbf_input:
-            pbf_dataset = load_pbf_dataset(path, args.osmium_command)
-            dataset.merge_dataset(pbf_dataset)
-        available = (
-            manifest_wikidata_ids(args.manifest) if args.manifest else None
-        )
-        path, catalogue = write_catalogue(
-            dataset,
-            args.output,
-            available,
-            args.region_bbox,
-            geometry_backend=args.geometry_backend,
-            rust_command=args.rust_command,
-            rust_timeout=args.rust_timeout,
-        )
-        incomplete = sum(
-            not feature["properties"]["geometry_complete"]
-            for feature in catalogue["features"]
-        )
+        available = manifest_wikidata_ids(args.manifest) if args.manifest else None
+        if args.backend == "rust":
+            from .catalogue_rust import write_pbf_rust_catalogue
+            from .pbf import OSMIUM_FILTER_EXPRESSIONS
+            args.output.parent.mkdir(parents=True, exist_ok=True)
+            # Preserve the CLI's overwrite behavior, publish only after success.
+            with tempfile.TemporaryDirectory(dir=args.output.parent, prefix="catalogue-cli-") as directory:
+                temporary = Path(directory) / "catalogue.geojson"
+                result = write_pbf_rust_catalogue(
+                    args.pbf_input, temporary, command=args.rust_command.resolve(),
+                    osmium_command=args.osmium_command, filters=OSMIUM_FILTER_EXPRESSIONS,
+                    timeout=args.rust_timeout, diagram_wikidata_ids=available,
+                    region_bbox=args.region_bbox,
+                )
+                # The native worker has exited before the final summary is read.
+                # No Python OSM dataset or second PBF import is constructed.
+                catalogue = json.loads(temporary.read_text(encoding="utf-8"))
+                features = catalogue.get("features") if type(catalogue) is dict else None
+                if (type(catalogue) is not dict
+                        or catalogue.get("type") != "FeatureCollection"
+                        or catalogue.get("schema_version") != CATALOGUE_SCHEMA_VERSION
+                        or type(features) is not list or len(features) != result["features"]
+                        or any(type(feature) is not dict
+                               or type(feature.get("properties")) is not dict
+                               or type(feature["properties"].get("geometry_complete")) is not bool
+                               for feature in features)):
+                    raise ValueError("Rust-Katalogausgabe entspricht nicht der Exportbestätigung")
+                incomplete = sum(not feature["properties"]["geometry_complete"]
+                                 for feature in catalogue["features"])
+                temporary.replace(args.output)
+                path = args.output
+        else:
+            dataset = OsmDataset()
+            for path in args.osm_input:
+                dataset.merge_json(json.loads(path.read_text(encoding="utf-8")))
+            for path in args.pbf_input:
+                dataset.merge_dataset(load_pbf_dataset(path, args.osmium_command))
+            path, catalogue = write_catalogue(
+                dataset, args.output, available, args.region_bbox,
+                geometry_backend=args.geometry_backend, rust_command=args.rust_command,
+                rust_timeout=args.rust_timeout,
+            )
+        if args.backend == "python":
+            incomplete = sum(
+                not feature["properties"]["geometry_complete"]
+                for feature in catalogue["features"]
+            )
         print(
             f"Gewässerkatalog: {len(catalogue['features'])} Gewässer nach {path}; "
             f"{incomplete} unvollständige Geometrien"
@@ -490,3 +526,4 @@ def main():
 
 if __name__ == "__main__":
     raise SystemExit(main())
+
