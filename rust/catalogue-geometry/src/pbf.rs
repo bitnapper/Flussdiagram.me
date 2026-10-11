@@ -20,7 +20,11 @@ pub(super) struct PbfRequest {
     #[serde(default)]
     measure_phases: bool,
 }
-fn normalize(name: &str, folds: &HashMap<char, String>, spaces: &HashSet<char>) -> String {
+pub(super) fn normalize(
+    name: &str,
+    folds: &HashMap<char, String>,
+    spaces: &HashSet<char>,
+) -> String {
     let mut result = String::new();
     for c in name.trim_matches(|c| spaces.contains(&c)).chars() {
         if let Some(value) = folds.get(&c) {
