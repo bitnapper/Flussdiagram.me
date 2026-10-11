@@ -18,7 +18,7 @@ Der bewiesene Mündungsknoten kann die gewählte Pfadfolge umkehren. Erst danach
 
 `--stem-positions` akzeptiert Schema 11 mit Pfad, dazugehörigen Kantenlängen und optionalem bewiesenem Mündungsknoten. Die Schema-1-Antwort enthält `path_node_ids` und dazu parallele `distances_m`. Beide Modi prüfen Versionen, Felder, Identitäten, Gewichte und Pfadkonsistenz. Negative/nicht endliche Längen und überlaufende Distanzsummen werden abgelehnt. Der Adapter prüft auch Elternrouten gegen die gerichteten Relationsmitglieder und lässt beschädigte Antworten nicht durchfallen.
 
-Die beiden Workeraufrufe und ihre JSON-Übergaben sind Vergleichsgrenzen, kein produktiver Leistungsnachweis. Die Geometrieprüfung, Ereigniszuordnung, Nebenarme und die inverse Kanalklassifikation bleiben Python. Letztere verwendet den weiterhin unveränderten Python-Standard der Terminalprüfung. Der Ordnungsadapter der vorangehenden Hauptauswahl bleibt ebenfalls bestehen. Eine durchgehend native Verarbeitung im selben Datensatz und eine reale Build-Abnahme sind Voraussetzung für eine spätere Standardumschaltung.
+Die beiden Workeraufrufe und ihre JSON-Übergaben sind Vergleichsgrenzen, kein produktiver Leistungsnachweis. Die Geometrieprüfung, projizierte Ereignisse, Nebenarme und die inverse Kanalklassifikation bleiben Python. Direkt auf dem Hauptpfad liegende Punktobjekte haben nun einen [separaten nativen Vergleichspfad](path-events-migration.md). Letztere verwendet den weiterhin unveränderten Python-Standard der Terminalprüfung. Der Ordnungsadapter der vorangehenden Hauptauswahl bleibt ebenfalls bestehen. Eine durchgehend native Verarbeitung im selben Datensatz und eine reale Build-Abnahme sind Voraussetzung für eine spätere Standardumschaltung.
 
 ## Nachweis
 
@@ -34,4 +34,4 @@ Alle drei Backend-Optionen haben den Standard `python`. Referenzen dürfen nur d
 
 Lokale Abnahme am 11.10.2026: 1.113 Python-Tests erfolgreich, darunter 86 neue Tests dieser Grenze; sechs Rust-Tests, Formatprüfung und Clippy mit Warnungen als Fehler erfolgreich. Acht vollständige Modelle in jeweils drei nativen und Vergleichsläufen ohne Unterschiede. Eingabehashes, Umgebung und Vergleichslaufdaten stehen im [Nachweisbericht](migration-proofs/stem-reference-20261011.json). Die native CI prüft Python 3.10, 3.12 und 3.14. Die bestehende eingefrorene Referenz wurde nicht verändert.
 
-Die nächste fachliche Grenze ist die Ereigniszuordnung zum Hauptpfad. Geometrie, Nebenarme und produktive Integration bleiben separat abzunehmen; bestehende Darstellungsregeln werden dabei nicht geändert.
+Die [direkte Ereigniszuordnung zum Hauptpfad](path-events-migration.md) ist als nächste Grenze nachgewiesen; anschließend folgt die Projektion von Netzwerkknoten. Geometrie, Nebenarme und produktive Integration bleiben separat abzunehmen; bestehende Darstellungsregeln werden dabei nicht geändert.

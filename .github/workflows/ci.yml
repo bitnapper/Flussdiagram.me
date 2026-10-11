@@ -20,7 +20,7 @@ jobs:
       - run: rustup toolchain install stable --profile minimal
       - run: cargo +stable test --locked --manifest-path rust/catalogue-geometry/Cargo.toml
       - run: cargo +stable build --release --locked --manifest-path rust/catalogue-geometry/Cargo.toml
-      - run: python -m pytest -q tests/test_catalogue_rust.py tests/test_catalogue_reference.py tests/test_catalogue_pbf.py tests/test_dataset_pbf.py tests/test_graph_rust.py tests/test_graph_reference.py tests/test_main_path_rust.py tests/test_stem_rust.py
+      - run: python -m pytest -q tests/test_catalogue_rust.py tests/test_catalogue_reference.py tests/test_catalogue_pbf.py tests/test_dataset_pbf.py tests/test_graph_rust.py tests/test_graph_reference.py tests/test_main_path_rust.py tests/test_stem_rust.py tests/test_path_events_rust.py
         env:
           RIVERFAHRPLAN_TEST_RUST_COMMAND: ${{ github.workspace }}/rust/catalogue-geometry/target/release/riverfahrplan-catalogue-geometry
   test:

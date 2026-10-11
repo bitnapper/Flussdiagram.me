@@ -5,7 +5,6 @@ import networkx as nx
 
 from .feature_specs import (
     classify_network_node_feature,
-    classify_point_feature,
 )
 from .graph import (
     GEOD,
@@ -36,6 +35,7 @@ from .sources import (
 )
 from .terminal_connections import returning_waterway_context
 from .stem_rust import stem_positions
+from .path_events import main_path_events, tagged_event
 from .transfers import find_transfers
 from .water_features import (
     water_kind, waterway_relation_for_ways, waterway_relation_index,
@@ -245,17 +245,6 @@ def classify_branch(node_ids, main_nodes, main_index):
         return "distributary", junction, None
     kind = "distributary" if len(node_ids) - index - 1 >= index else "tributary"
     return kind, junction, None
-
-
-def tagged_event(tags):
-    """Return a semantic event kind and only an actual OSM name as label."""
-    name = tags.get("name", "")
-    kind = classify_point_feature(tags)
-    if kind is not None:
-        # ``disused=yes`` describes the operating state, not the physical
-        # existence of the mapped structure. Keep these visible.
-        return kind, name
-    return None
 
 
 def _project_network_node_features(dataset, result, path, distances, assigned_nodes):
@@ -683,7 +672,7 @@ def _find_source_continuation(dataset, result, path, relation_index, way_river_i
 
 
 def build_river_model(dataset, result, wikidata_id, stage_timings=None,
-                      way_river_ids=None, *, path_backend="python", stem_backend="python", rust_command=None):
+                      way_river_ids=None, *, path_backend="python", stem_backend="python", events_backend="python", rust_command=None):
     stage_started = time.perf_counter()
 
     def mark(stage):
@@ -720,24 +709,8 @@ def build_river_model(dataset, result, wikidata_id, stage_timings=None,
                 name = way.tags["name"]
                 break
 
-    events = {}
-
-    def add(node, kind, label=""):
-        if node not in distances:
-            return
-        km = distances[node] / 1000
-        if node in events:
-            if label and label not in events[node].label:
-                events[node].label = " · ".join(part for part in (events[node].label, label) if part)
-        else:
-            events[node] = RiverEvent(node, km, kind, label, osm_id=node)
-
-    add(path[0], "mouth")
-    add(path[-1], "source")
-    for node in path:
-        event = tagged_event(dataset.nodes[node].tags)
-        if event:
-            add(node, *event)
+    events = main_path_events(dataset, path, distances,
+                              backend=events_backend, rust_command=rust_command)
     mark("main_path_seconds")
 
     waterbody_started = time.perf_counter()
