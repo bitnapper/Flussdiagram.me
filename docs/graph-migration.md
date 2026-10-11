@@ -1,6 +1,6 @@
 # Native Graphkonstruktion
 
-Die Graphkomponente übernimmt in Rust die bisherige `build_graph`-Grenze: Haupt-Way-Zuordnung, zulässige ungetaggte Hauptmitglieder, Kanten, WGS84-Längen, Way-Zusammenführung und Richtungsstimmen. Hauptkomponente, Mündung, Hauptpfad und Hydrologie bleiben Python. Der Regional-Build verwendet weiterhin Python; ein Backendwechsel wird nicht automatisch vorgenommen.
+Die Graphkomponente übernimmt in Rust die bisherige `build_graph`-Grenze: Haupt-Way-Zuordnung, zulässige ungetaggte Hauptmitglieder, Kanten, WGS84-Längen, Way-Zusammenführung und Richtungsstimmen. Hauptkomponente, Mündung und Hauptpfad haben nun einen [separaten nativen Vergleichspfad](main-path-migration.md); die übrige Hydrologie bleibt Python. Der Regional-Build verwendet weiterhin Python; ein Backendwechsel wird nicht automatisch vorgenommen.
 
 ## Vergleich und expliziter Fallback
 
@@ -30,4 +30,4 @@ Die erste Kantenorientierung und Einfügereihenfolge bleiben erhalten. Nur kanon
 
 WGS84-Längen stammen aus `geographiclib-rs` 0.2.7 (inverse Geodäsie nach Karney), mit festgeschriebenem Lockfile. Die bestehende absolute Toleranz bleibt 10⁻⁶ Meter je Kante beziehungsweise 10⁻⁹ Kilometer für Modellwerte. Sie wird auch nahe Polen, Datumsgrenze und antipodalen Punkten geprüft. IDs, Rollen und Reihenfolgen bekommen keine Toleranz. Das Zusatzfeature für Polygonflächen wird nicht benötigt.
 
-Der nächste Schritt ist die native Hauptkomponente mit Mündungs- und Hauptpfadauswahl auf dem bestehenden Graphen. Die jetzigen Vergleichshelfer und Python bleiben dabei verfügbar. Eine Standardumschaltung, Cacheänderung oder Entfernung von Python erfordert weiterhin eine separate reale Abnahme.
+Die [native Hauptauswahl](main-path-migration.md) prüft nun Komponenten, Mündung und Pfad auf diesem Graphen. Dafür bleibt vorerst ein Adapter für die bestehende NetworkX-View-Ordnung erhalten. Die jetzigen Vergleichshelfer und Python bleiben verfügbar. Eine Standardumschaltung, Cacheänderung oder Entfernung von Python erfordert weiterhin eine separate reale Abnahme.

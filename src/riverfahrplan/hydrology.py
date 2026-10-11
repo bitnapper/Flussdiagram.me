@@ -9,10 +9,8 @@ from .feature_specs import (
 )
 from .graph import (
     GEOD,
-    choose_mouth,
     is_flowing_waterway,
-    main_component,
-    main_path,
+    select_main_path,
 )
 from .crossings import find_crossings
 from .model import (
@@ -684,7 +682,7 @@ def _find_source_continuation(dataset, result, path, relation_index, way_river_i
 
 
 def build_river_model(dataset, result, wikidata_id, stage_timings=None,
-                      way_river_ids=None):
+                      way_river_ids=None, *, path_backend="python", rust_command=None):
     stage_started = time.perf_counter()
 
     def mark(stage):
@@ -695,9 +693,7 @@ def build_river_model(dataset, result, wikidata_id, stage_timings=None,
 
     relation_index = waterway_relation_index(dataset)
     mark("relation_index_seconds")
-    main = main_component(result)
-    mouth = choose_mouth(main, result.directed_votes)
-    path = main_path(main, mouth)
+    main, mouth, path = select_main_path(result, backend=path_backend, rust_command=rust_command)
     terminal_context, terminal_diagnostics = returning_waterway_context(
         dataset, result, main, path, relation_index
     )

@@ -86,3 +86,15 @@ def choose_mouth(main,directed):
  return max(candidates,key=score)
 def main_path(main,mouth):
  lengths=nx.single_source_dijkstra_path_length(main,mouth,weight="length_m"); source=max(lengths,key=lengths.get); return nx.shortest_path(main,mouth,source,weight="length_m")
+
+def select_main_path(result,*,backend="python",rust_command=None):
+ if backend not in {"python", "rust", "compare"}: raise ValueError("main path backend must be python, rust or compare")
+ if backend != "python":
+  from .main_path_rust import select_main_path_rust, assert_selection_equivalent
+  native=select_main_path_rust(result,command=rust_command)
+  if backend == "rust": return native
+  reference=select_main_path(result)
+  assert_selection_equivalent(reference,native)
+  return reference
+ main=main_component(result); mouth=choose_mouth(main,result.directed_votes)
+ return main,mouth,main_path(main,mouth)
