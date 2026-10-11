@@ -153,13 +153,13 @@ Standardumstellung bleibt der explizite Python-Pfad verfügbar, solange er als
 Fallback vereinbart ist.
 
 **Nächster Entwicklungsschritt:** Der optionale Rust-Prototyp für den
-[vollständigen Katalog einschließlich Gruppierung und Metadaten](catalogue-migration.md)
-ist umgesetzt. Die bisherigen realen Exportmessungen bestätigen Parität für
-122.464 Gewässer, zeigen aber den hohen Aufwand der Python-Anfragevorbereitung.
-Der neue Rohdatenvergleich übernimmt Gruppenentscheidungen, Relationsauflösung
-und Metadaten in Rust; Offline-Referenzen und zusätzliche Vergleichsfälle bestehen.
-Die nächste reale Messung prüft den Rohdatenpfad einschließlich temporärer
-Dateiübergabe. OSM-Import, Transportauswahl, exakte Unicode-Namensnormalisierung
-und Orchestrierung bleiben vorerst Python. Nach realer Parität folgen diese
-Grenzen und die spätere Integration mit Python-Fallback. Der normale Build bleibt
-bis zur Abnahme Python; Graph-Referenzen bleiben für spätere Schritte erhalten.
+[vollständigen Katalog und direkten PBF-Import](catalogue-migration.md) ist umgesetzt.
+Die reale Rohdaten-Parität für 122.464 Gewässer besteht, aber Python-JSON-Transport
+kostet 59,05 Sekunden und macht den Pfad langsamer. Der neue Vergleich importiert
+osmium-gefilterte PBF-Streams direkt in Rust und prüft Import plus Export gegen
+unabhängige Python-Läufe. Kleine echte PBFs bestehen einschließlich überlappender
+Extrakte; die nächste reale DACH-Messung ist noch offen. Filter/Referenzergänzung
+bleiben osmium, Unicode-Referenzkonfiguration und Orchestrierung bleiben Python.
+Der normale Build bleibt bis zur Abnahme Python. Nach realer Abnahme folgen
+Speichernachweis, produktive Integration und die weiteren Migrationsgrenzen;
+Graph-Referenzen bleiben erhalten.

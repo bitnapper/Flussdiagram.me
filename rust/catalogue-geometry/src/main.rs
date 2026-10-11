@@ -1,4 +1,5 @@
 //! One versioned catalogue-geometry request per process; diagnostics on stderr.
+mod pbf;
 mod raw;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Map, Value};
@@ -304,9 +305,20 @@ fn export(mut request: Request, path: &Path, receive_seconds: f64) -> Result<Val
 fn main() {
     let result = (|| -> Result<(), String> {
         let args: Vec<_> = std::env::args_os().skip(1).collect();
+        let pbf_mode = args.len() == 2 && args[0] == "--pbf-output";
+        let mut import_result = None;
         let raw_mode = args.len() == 2 && args[0] == "--raw-output";
         let started = Instant::now();
-        let (request, receive_seconds, grouping_seconds) = if raw_mode {
+        let (request, receive_seconds, grouping_seconds) = if pbf_mode {
+            let input = serde_json::from_reader(BufReader::new(io::stdin().lock()))
+                .map_err(|e| format!("invalid PBF request: {e}"))?;
+            let receive = started.elapsed().as_secs_f64();
+            let (raw, counts, seconds) = pbf::load(input)?;
+            import_result = Some((counts, seconds));
+            let started = Instant::now();
+            let request = raw::prepare(raw)?;
+            (request, receive, Some(started.elapsed().as_secs_f64()))
+        } else if raw_mode {
             let raw = serde_json::from_reader(BufReader::new(io::stdin().lock()))
                 .map_err(|e| format!("invalid raw request: {e}"))?;
             let receive = started.elapsed().as_secs_f64();
@@ -321,7 +333,7 @@ fn main() {
         let mut output = BufWriter::new(io::stdout().lock());
         if args.is_empty() {
             serde_json::to_writer(&mut output, &build(request)?).map_err(|e| e.to_string())?;
-        } else if args.len() == 2 && (args[0] == "--output" || raw_mode) {
+        } else if args.len() == 2 && (args[0] == "--output" || raw_mode || pbf_mode) {
             let measured = request.measure_phases;
             let mut result = export(request, Path::new(&args[1]), receive_seconds)?;
             if measured {
@@ -329,9 +341,15 @@ fn main() {
                     result["phase_seconds"]["rust_grouping_seconds"] = json!(seconds);
                 }
             }
+            if let Some((counts, seconds)) = import_result {
+                result["dataset_counts"] = counts;
+                if measured {
+                    result["phase_seconds"]["rust_pbf_import_seconds"] = json!(seconds);
+                }
+            }
             serde_json::to_writer(&mut output, &result).map_err(|e| e.to_string())?;
         } else {
-            return Err("usage: worker [--output|--raw-output new-file]".into());
+            return Err("usage: worker [--output|--raw-output|--pbf-output new-file]".into());
         }
         output.write_all(b"\n").map_err(|e| e.to_string())?;
         output.flush().map_err(|e| e.to_string())

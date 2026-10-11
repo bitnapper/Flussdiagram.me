@@ -1,44 +1,44 @@
 //! Catalogue grouping from raw OSM records; no Python groups or metadata.
 use super::*;
 use std::collections::BTreeMap;
-type Tags = BTreeMap<String, String>;
+pub(super) type Tags = BTreeMap<String, String>;
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
-struct RawWay {
-    id: i64,
-    nodes: Vec<i64>,
-    tags: Tags,
-    name_key: String,
+pub(super) struct RawWay {
+    pub(super) id: i64,
+    pub(super) nodes: Vec<i64>,
+    pub(super) tags: Tags,
+    pub(super) name_key: String,
 }
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
-struct Member {
+pub(super) struct Member {
     #[serde(rename = "type")]
-    kind: String,
+    pub(super) kind: String,
     #[serde(default)]
-    r#ref: Option<i64>,
+    pub(super) r#ref: Option<i64>,
     #[serde(default)]
-    role: Option<String>,
+    pub(super) role: Option<String>,
 }
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
-struct Relation {
-    id: i64,
-    tags: Tags,
-    members: Vec<Member>,
+pub(super) struct Relation {
+    pub(super) id: i64,
+    pub(super) tags: Tags,
+    pub(super) members: Vec<Member>,
 }
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 pub(super) struct RawRequest {
-    schema_version: u32,
-    nodes: Vec<Node>,
-    ways: Vec<RawWay>,
-    relations: Vec<Relation>,
-    generator: Value,
-    region_bbox: Option<Value>,
-    diagram_ids: Option<HashSet<String>>,
+    pub(super) schema_version: u32,
+    pub(super) nodes: Vec<Node>,
+    pub(super) ways: Vec<RawWay>,
+    pub(super) relations: Vec<Relation>,
+    pub(super) generator: Value,
+    pub(super) region_bbox: Option<Value>,
+    pub(super) diagram_ids: Option<HashSet<String>>,
     #[serde(default)]
-    measure_phases: bool,
+    pub(super) measure_phases: bool,
 }
 fn tag<'a>(tags: &'a Tags, key: &str) -> &'a str {
     tags.get(key).map(String::as_str).unwrap_or("")

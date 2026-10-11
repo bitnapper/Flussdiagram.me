@@ -13,10 +13,11 @@ jobs:
         with:
           python-version: "3.12"
       - run: python -m pip install -e '.[dev]'
+      - run: sudo apt-get update && sudo apt-get install -y osmium-tool
       - run: rustup toolchain install stable --profile minimal
       - run: cargo +stable test --locked --manifest-path rust/catalogue-geometry/Cargo.toml
       - run: cargo +stable build --release --locked --manifest-path rust/catalogue-geometry/Cargo.toml
-      - run: python -m pytest -q tests/test_catalogue_rust.py tests/test_catalogue_reference.py
+      - run: python -m pytest -q tests/test_catalogue_rust.py tests/test_catalogue_reference.py tests/test_catalogue_pbf.py
         env:
           RIVERFAHRPLAN_TEST_RUST_COMMAND: ${{ github.workspace }}/rust/catalogue-geometry/target/release/riverfahrplan-catalogue-geometry
   test:
