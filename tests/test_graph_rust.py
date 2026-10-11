@@ -267,7 +267,12 @@ def test_timeout_stops_worker_descendants(tmp_path):
     with pytest.raises(ValueError, match="timed out"):
         build_graph_rust(dataset, "QTEST", command=[sys.executable, str(script)], timeout=1)
     stat = Path("/proc") / pidfile.read_text() / "stat"
-    assert not stat.exists() or stat.read_text().rsplit(")", 1)[1].split()[0] == "Z"
+    # The killed descendant can disappear between opening and reading /proc.
+    try:
+        state = stat.read_text().rsplit(")", 1)[1].split()[0]
+    except (FileNotFoundError, ProcessLookupError):
+        state = None
+    assert state in {None, "Z"}
 
 
 def test_native_cannot_overwrite_python_reference(tmp_path):
