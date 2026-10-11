@@ -260,8 +260,9 @@ def _unicode_name_contract():
 
 
 def write_pbf_rust_catalogue(paths, path, *, command, osmium_command='osmium',
-                            filters=None, timeout=1800, phase_times=None):
-    """POSIX benchmark: native PBF import; process-group cleanup on timeout."""
+                            filters=None, timeout=1800, phase_times=None,
+                            diagram_wikidata_ids=None, region_bbox=None):
+    """Native PBF catalogue export; process-group cleanup on timeout/interrupt."""
     import os
     import signal
     from . import __version__
@@ -275,7 +276,9 @@ def write_pbf_rust_catalogue(paths, path, *, command, osmium_command='osmium',
     request = {'schema_version':4, 'paths':paths,'osmium_command':str(osmium_command),
         'filters':list(REGIONAL_FILTER_EXPRESSIONS if filters is None else filters),
         'generator':{'name':'osm-river-fahrplan','version':__version__},
-        'region_bbox':None,'diagram_ids':None,'casefold':folds,'whitespace':spaces,
+        'region_bbox':region_bbox,
+        'diagram_ids':None if diagram_wikidata_ids is None else sorted(diagram_wikidata_ids),
+        'casefold':folds,'whitespace':spaces,
         'measure_phases':phase_times is not None}
     encoded = json.dumps(request, ensure_ascii=False, allow_nan=False)
     path = Path(path)
@@ -327,3 +330,4 @@ def write_pbf_rust_catalogue(paths, path, *, command, osmium_command='osmium',
             phase_times.update(timings)
         temporary.replace(path)
     return result
+
