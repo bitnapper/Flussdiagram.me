@@ -1,5 +1,10 @@
 # Projektprüfung vom 1. Oktober 2026
 
+Historischer Prüfstand. Aktuelle Befunde und spätere Änderungen stehen in der
+[Projektprüfung vom 11. Oktober 2026](project-review-2026-10-11.md).
+Die unten genannten Testzahlen und Folgearbeiten beschreiben den damaligen Stand;
+inhaltsgeprüfte inkrementelle Builds sind inzwischen umgesetzt.
+
 Geprüft wurde der vollständige Quellbaum von `main` nach PR #262: Python-Module, CLI-Einstiegspunkte, Overpass-/PBF-Erfassung, Modell- und Artefaktverträge, Browserressourcen, Paketinhalt, Tests, CI, Betriebsskripte und die vorhandene Dokumentation. Die Prüfung verwendet lokale Fixtures, installierte Paketressourcen und simulierte Transfer-/Download-Befehle. Sie ersetzt keinen vollständigen Deutschland-PBF-Build und keine Prüfung der produktiven nginx-Konfiguration.
 
 ## Bereinigt

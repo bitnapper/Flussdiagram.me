@@ -78,4 +78,3 @@ def choose_mouth(main,directed):
  return max(candidates,key=score)
 def main_path(main,mouth):
  lengths=nx.single_source_dijkstra_path_length(main,mouth,weight="length_m"); source=max(lengths,key=lengths.get); return nx.shortest_path(main,mouth,source,weight="length_m")
-def distances_from_mouth(graph,mouth): return nx.single_source_dijkstra_path_length(graph,mouth,weight="length_m")

@@ -203,8 +203,10 @@ def test_static_web_app_uses_local_oss_assets_and_generated_indexes():
     assert '"P2234"' in metadata
     assert '"squareMetres"' in metadata
     assert '"cubicMetres"' in metadata
-    assert '"Fläche (Wikidata)"' in app
-    assert '"Volumen (Wikidata)"' in app
+    assert '"Wasserfläche"' in app
+    assert '"Volumen"' in app
+    assert '"Fläche (Wikidata)"' not in app
+    assert '"Volumen (Wikidata)"' not in app
     assert "renderWikidataMeasurements(data.facts, river)" in app
     assert ".wikidata-measurements" in css
     assert "compareCounts" in metadata
@@ -314,9 +316,14 @@ def test_web_asset_copy_adds_content_versions(tmp_path):
 
 def test_darkmode_chevrons_use_a_dedicated_high_contrast_colour():
     css = (WEB_DIR / "app.css").read_text(encoding="utf-8")
-    assert "--river-chevron: #20a6d6" in css
-    assert "--river-chevron: #173f50" in css
-    assert "stroke: var(--river-chevron)" in css
+    svg_css = (Path(__file__).parents[1] / "src" / "riverfahrplan" / "styles" / "default.css").read_text(encoding="utf-8")
+    for stylesheet in (css, svg_css):
+        assert "--flow-main:#087ea0" in stylesheet
+        assert "--flow-chevron:#fff" in stylesheet
+        assert "--flow-main:#52cbe7" in stylesheet
+        assert "--flow-chevron:#12232e" in stylesheet
+        assert "prefers-color-scheme:dark" in stylesheet
+        assert "fill:var(--flow-chevron)" in stylesheet
 
 
 def test_darkmode_underground_outline_uses_a_high_contrast_colour():

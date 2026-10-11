@@ -267,7 +267,7 @@ waterways crossing a publication rectangle while retaining their complete PBF
 geometry. Details, output layout, strict exit behaviour, and resource
 considerations are documented in [`REGIONAL.md`](REGIONAL.md).
 
-### Static web prototype
+### Static web application
 
 The test-series output is a complete static website: the script copies the
 plain HTML, CSS, JavaScript, and locally bundled Leaflet files beside the
@@ -627,4 +627,4 @@ Für später ist außerdem Internationalisierung vorgesehen: Zahlenformat und De
 
 ## Dokumentation und Wartung
 
-Alle CLI-Programme erläutern ihre Optionen mit `--help`; separate Manpages werden nicht mehr erzeugt oder installiert. [REGIONAL.md](REGIONAL.md) beschreibt den PBF-Build und die Grenzen von `--resume`, [WEB.md](WEB.md) die Veröffentlichung. Weitere Themen: [Katalogkacheln](docs/catalogue-tiles.md), [Build-Größe](docs/build-size.md), [Benachrichtigungen](docs/notifications.md), [Metro-Layout](docs/metro-layout.md), [Projektprüfung](docs/project-review.md) und [Einzugsgebiete](docs/catchments.md).
+Alle CLI-Programme erläutern ihre Optionen mit `--help`; separate Manpages werden nicht mehr erzeugt oder installiert. [REGIONAL.md](REGIONAL.md) beschreibt den PBF-Build und die Grenzen von `--resume`, [WEB.md](WEB.md) die Veröffentlichung. Weitere Themen: [Katalogkacheln](docs/catalogue-tiles.md), [Build-Größe](docs/build-size.md), [Benachrichtigungen](docs/notifications.md), [Metro-Layout](docs/metro-layout.md), [aktuelle Projektprüfung](docs/project-review-2026-10-11.md), [Rust-Migrationsplan](docs/rust-migration.md) und [Einzugsgebiete](docs/catchments.md).

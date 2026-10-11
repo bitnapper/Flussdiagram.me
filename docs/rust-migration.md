@@ -1,0 +1,139 @@
+# Schrittweise Migration von Python nach Rust
+
+Planstand: 11. Oktober 2026. Ausgangspunkt ist die
+[Projektprüfung](project-review-2026-10-11.md). Dieser Plan schaltet noch keine
+Komponente um. Python bleibt die Referenzimplementierung und der funktionsfähige
+Fallback, bis jede einzelne Rust-Komponente die unten genannten Kriterien erfüllt.
+
+## Grenzen und Reihenfolge
+
+Die Webseite bleibt JavaScript; Makefile und schlanke Shell-Skripte können bleiben.
+Zu portieren sind schrittweise die Python-Komponenten. `osmium-tool` bleibt zunächst
+der externe PBF-Adapter. Es wird kein neues Server-Backend, Datenbanksystem oder
+allgemeines Plugin-Framework eingeführt.
+
+| Phase | Bestehende Grenze | Inhalt und Voraussetzung |
+| --- | --- | --- |
+| 0 | `osm.py`, `model.py`, `pipeline.py`, Metriken | Eingabe-/Ausgabeverträge, Referenzkorpus und Vergleichslauf festhalten; offene Darstellungsfixes getrennt abnehmen. |
+| 1 | `graph.py` → `GraphResult` | Kleiner Rust-Prototyp für Graphaufbau, Kantenlängen und Richtungsstimmen. Python-Hydrologie bleibt bestehen. Nur fortsetzen, wenn inklusive Transport und NetworkX-Rekonstruktion ein Vorteil messbar ist. |
+| 2 | Hauptkomponente, Mündung, Hauptpfad | Kürzeste Verbindung auf dem ausgewählten Hauptpfad, Distanzen und Richtung portieren. Gleichstände vorher festlegen und separat testen. Seitenläufe bleiben aus der Hauptlauflänge ausgeschlossen. |
+| 3 | `passages.py`, `crossings.py`, Wasserflächen | Den tatsächlich langsamsten Geometrieschritt einzeln umstellen. Inseln, Randkontakte, ungültige/unvollständige Geometrie und Mehrfachdurchflüsse vergleichen. |
+| 4 | `sources.py`, `terminal_connections.py`, `side_networks.py`, `transfers.py`, `hydrology.py` | Klassifikation pro fachlich abgeschlossener Funktion umstellen. Identität und gerichtete Topologie erhalten; Namen oder `waterway=canal` ersetzen keinen Anschlussbeleg. |
+| 5 | `geojson.py`, Manifest/Katalog/Kacheln, `connected_waterbodies.py` | Statische Artefakte und See-Anschlüsse übernehmen; Q-/R-/W-Identitäten, Karten-Highlighting und Auswahl müssen kompatibel bleiben. Reihenfolge dieser Schritte nach Messwerten anpassen. |
+| 6 | `svg_renderer.py`, `metro_layout.py`, `waterbody_radial.py` | Gemeinsamen Renderplan und einzelne Serializer portieren. Alle Layouts, Labelkollisionen, Links, Kilometerangaben und Hell-/Darkmode visuell prüfen. |
+| 7 | `regional.py`, `pbf.py`, QA, Metadaten, Einzugsgebiete und Wikidata-CLIs | Orchestrierung, Eingabeadapter und verbleibende Python-Funktionen einzeln übernehmen. Bestehende Kommandozeilen und Offline-Arbeitsweise erhalten; Netzwerkfehler und Exportreferenzen separat prüfen. |
+
+Phase 1 ist bewusst ein begrenzter Machbarkeitsnachweis. Zeigt die bestehende
+`build-metrics.json` stattdessen einen anderen dominierenden Schritt, wird dessen
+kleinste stabile Grenze zuerst gewählt. Nach jedem Schritt neu messen; die Tabelle
+ist keine Zusage, dass alle Komponenten durch Rust schneller werden.
+
+## Phase 0: Nachweis vorbereiten
+
+- Vorhandene Fixtures als eingefrorene, offline reproduzierbare Eingaben nutzen.
+  Fehlende reale Regressionen ergänzen, jeweils mit Quelle, Abrufdatum und
+  nachvollziehbarer Reduktion. Keine Live-Abfrage als Vergleichsgrundlage.
+- Korpus umfasst gewöhnliche Flüsse und OSM-only-Identitäten, gleichwertige
+  Pfade, benannte Quellzusammenflüsse, direkte Fortsetzungen, zurückkehrende
+  Nebenläufe und einfache Kreuzungen. Bestehende Rhumekanal-/Mühlengraben-
+  Fixtures sowie Oderteich/Eckertalsperre sind Ausgangspunkte.
+- Reale Fälle Eckergraben, Große Söse/Morgenbrodstaler Graben, Rehberger
+  Graben/Grüne Wasser, Oder/Oderteich und Oker-Grane-Stollen prüfen, soweit
+  reproduzierbare Eingaben vorliegen. Fehlende Fixtures ausdrücklich als Lücke
+  erfassen; offene #290/#313/#253 bleiben sichtbar.
+- Baseline mit denselben PBFs, Auswahl, Renderoptionen, Workerzahlen und derselben
+  Maschine erfassen. Kleine Einzelgewässer und große Fälle getrennt betrachten.
+  Wiederholte Läufe mit mindestens drei Messungen und Median; Laufzeit,
+  Spitzen-RAM, Transportaufwand und Artefaktgröße aufzeichnen. Vollständiger
+  Deutschland-/DACH-Lauf erst für aussichtsreiche Kandidaten.
+- Öffentliche JSON-Verträge erhalten. Für die interne Rust-Grenze erstmals eine
+  explizite Protokollversion definieren; bestehende fachliche Schemas nicht
+  vorsorglich umnummerieren.
+
+## Schnittstelle und Fallback
+
+Für den ersten Prototyp genügt ein Rust-Worker mit versionierter JSON-Ein- und
+Ausgabe über Standard-Ein-/Ausgabe. Ein Worker pro vorhandenem Build-Prozess kann
+über mehrere Gewässer bestehen bleiben. Keine zusätzliche unkontrollierte
+Parallelisierung über `--jobs` hinaus. Prozessstart, Übertragung, Speicher und
+Rekonstruktion zählen vollständig zur Messung. Falls diese Grenze nicht trägt,
+wird eine direkte Bindung gesondert bewertet; nicht beide Varianten vorsorglich bauen.
+
+Die internen Verträge bewahren OSM-IDs verlustfrei als Ganzzahlen, Way-Knoten- und
+Relationsmember-Reihenfolge, fehlende Werte als fehlende Werte sowie Einheiten:
+Koordinaten lon/lat in WGS84, Kantenlängen in Metern, Modellkilometer ab Mündung.
+`main_path` bleibt intern Mündung→Quelle, GeoJSON Quelle→Mündung. Rust darf
+Inputdaten nicht stillschweigend korrigieren. Numerische Ausgabe muss endlich und
+schema-valid sein; ungültige Ergebnisse sind ein Fehler.
+
+Die geplante Auswahl ist klein und ausdrücklich: `python` (anfänglicher Standard),
+`rust` (strikter Entwicklungs-/Testlauf), `compare` (beide gegen denselben Input,
+veröffentlicht Python) und später `auto` (Rust mit Python-Fallback). Diese Optionen
+sind **noch nicht implementiert**. Ein fehlender Worker, Timeout, Absturz,
+Protokollfehler oder ungültiges Resultat führt in `auto` zur vollständigen
+Wiederholung der betroffenen Komponente mit unveränderten Eingaben in Python.
+Kein teilweise befülltes Rust-Resultat wird weiterverwendet. Im strikten Modus
+bleibt der Fehler sichtbar. Vergleichsabweichungen werden nicht als Erfolg kaschiert.
+
+Fallbacks erscheinen mit Komponente, Backend-Version und Grund in Log und
+Build-Report. Vergleichsdiagnosen bleiben lokale Prüfartefakte. Rust- und
+Python-Ausgaben werden zunächst in getrennten Verzeichnissen erzeugt; erfolgreiche
+Resultate werden erst nach Validierung atomar übernommen. Netzwerkaufrufe und
+Wikidata-Schreibaktionen gehören nicht in den Vergleichslauf.
+
+## Abnahmekriterien je Komponente
+
+1. **Fachliche Parität:** Identitäten, ausgewählte Hauptpfadknoten, Quelle/Mündung,
+   Anschlussrollen, Ereignisreihenfolge, Side-Stream-Zuordnung und QA-Status stimmen
+   exakt überein. Sortieren darf keine Reihenfolgeabweichung verstecken.
+2. **Zahlen:** IDs und Zähler exakt; Längen/Koordinaten nur innerhalb vorab
+   dokumentierter, durch das verwendete Verfahren begründeter Toleranz. Es gibt
+   keine pauschale Prozenttoleranz für die gesamte Hydrologie. Zuerst möglichst
+   dieselben geodätischen/geometrischen Verfahren verwenden. Darstellung rundet,
+   fachliche Vergleiche verwenden Rohwerte.
+3. **Artefakte:** Alte gespeicherte Modelle bleiben lesbar, JSON-Roundtrips,
+   GeoJSON-Identitäten, Q-/R-/W-Links, Browserauswahl und QuickStatements bleiben
+   korrekt. OSM- und Flussdiagram.me-Referenzen bleiben getrennt. SVGs zusätzlich
+   in allen Layouts und beiden Farbmodi prüfen; rein textuelle Gleichheit reicht
+   für Labelplatzierung nicht aus.
+4. **Ausfalltests:** Nicht installiertes Rust, Timeout, Absturz, beschädigte Antwort,
+   inkompatible Version und fehlende Daten werden gezielt ausgelöst. Python muss
+   denselben gültigen Komponentenoutput erzeugen wie ein reiner Python-Lauf.
+5. **Leistung:** Vor Implementierung eine konkrete Zielverbesserung und zulässigen
+   RAM-Bedarf anhand der Baseline festlegen. Kein Wechsel aufgrund isolierter
+   Rust-Mikrobenchmarks; bei ausbleibendem Gesamtnutzen Python beibehalten.
+6. **Freigabe:** Gesamte bestehende Suite, neue Paritäts-/Fallbacktests und Paket-
+   installation bestehen. Produktionsvergleich mit aktuellem PBF und Abnahme der
+   betroffenen realen Ansichten abschließen. Ein dokumentierter Vergleichsbericht
+   mit Eingabehashes, Versionen, Abweichungen und Messwerten gehört zum jeweiligen PR.
+
+Bekannte Python-Fehler werden vorab oder separat korrigiert und auf beiden Seiten
+getestet. Ein Unterschied wird nicht allein deshalb akzeptiert, weil Rust plausibler
+aussieht. Ohne explizite fachliche Entscheidung bleibt Python der Referenzpfad.
+
+## Cache, Installation und Rückkehr
+
+Vor produktiver Nutzung erweitert `build_cache.py` den Fingerprint um gewählte
+Komponente, Backend-/Algorithmusversion, Protokollversion und Rust-Binary-Inhalt.
+Das erfolgreiche tatsächliche Backend wird im Zustand dokumentiert. Ein
+Fallback-Ergebnis darf nicht als Rust-Paritätsnachweis oder unbemerkt als
+erfolgreicher Rust-Cache gelten. Vergleichsläufe umgehen passende Rendercaches.
+`--resume` bleibt ungeeignet, um Backendwechsel zu validieren.
+
+Python samt seinen benötigten Abhängigkeiten bleibt installierbar und wird weiter
+in CI getestet. Rust ist zuerst optional; der reine Python-Installationsweg darf
+weder Compiler noch Binary verlangen. Vor Verteilung stehen unterstützte Systeme,
+Binary-/Quellinstallation und die offene Lizenzentscheidung #179 fest.
+Die vorhandenen elf CLI-Namen bleiben gültig. Ein späterer vollständiger Wechsel
+der Orchestrierung ersetzt sie schrittweise, ohne zugleich Nutzungsoptionen umzubauen.
+
+Jede Phase bekommt einen eigenen PR. Zuerst Vergleichsmodus, dann ausdrücklich
+freigegebene Nutzung mit Fallback; Python bleibt bis zur dokumentierten Abnahme
+und erfolgreichen realen Build-Vergleichen erhalten. Die Entfernung einer
+Python-Komponente erfordert anschließend eine separate Entscheidung mit
+Rollbackstrategie, nicht nur bestandene Einzeltests. Auch nach einer Rust-
+Standardumstellung bleibt der explizite Python-Pfad verfügbar, solange er als
+Fallback vereinbart ist.
+
+**Nächster Entwicklungsschritt:** Phase 0 als eigenes Arbeitspaket abschließen,
+danach ausschließlich den begrenzten Graph-Prototyp aus Phase 1 beginnen.

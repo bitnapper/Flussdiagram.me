@@ -294,11 +294,19 @@ def test_explicit_download_selection_overrides_config_and_supports_other_countri
                     'https://download.geofabrik.de/europe/denmark-latest.osm.pbf']
 
 
-def test_missing_empty_invalid_and_colliding_selections_never_download(tmp_path):
+def test_missing_configuration_uses_only_default_dach_extract(tmp_path):
     repo, bin_dir, env = sandbox(tmp_path, 'update-pbf.sh')
     fake_download(bin_dir)
     (repo / 'build.local.conf').unlink()
-    assert run(repo, 'update-pbf.sh', env).returncode == 2
+    result = run(repo, 'update-pbf.sh', env)
+    assert result.returncode == 0, result.stdout + result.stderr
+    urls = [json.loads(line) for line in Path(env['COMMAND_LOG']).read_text().splitlines()]
+    assert urls == ['https://download.geofabrik.de/europe/dach-latest.osm.pbf']
+
+
+def test_empty_invalid_and_colliding_selections_never_download(tmp_path):
+    repo, bin_dir, env = sandbox(tmp_path, 'update-pbf.sh')
+    fake_download(bin_dir)
     for regions in ['', '  ', '../germany', 'europe/germany europe/germany',
                     'asia/georgia north-america/us/georgia', 'europe/*', 'europe//germany']:
         (repo / 'build.local.conf').write_text(f"PBF_REGIONS='{regions}'\n")

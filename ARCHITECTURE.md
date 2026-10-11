@@ -1,6 +1,6 @@
 # Architektur und Konsolidierungsstand
 
-Stand: 1. Oktober 2026. Dieses Dokument hält die technischen Grenzen fest, an
+Stand: 11. Oktober 2026. Dieses Dokument hält die technischen Grenzen fest, an
 denen weitere Funktionen und die Karten-Webseite ansetzen.
 `README.md` bleibt die Nutzungsanleitung, `PROJECT.md` die ausführliche fachliche
 Übergabe und `SONDERFAELLE.md` die Sammlung hydrologischer Sonderfälle.
@@ -27,6 +27,15 @@ Relationen und Koordinaten. Das `RiverModel` enthält die fachlich ausgewertete,
 von der Darstellung unabhängige Flusssicht. SVG und GeoJSON sind gleichrangige
 Ausgabeformate und dürfen keine voneinander abweichenden hydrologischen
 Entscheidungen treffen.
+
+Verbundene stehende Gewässer bilden einen zweiten Ausgabepfad:
+`connected_waterbodies.py` verbindet vollständige Wasserflächen mit gerichteten
+Flussgeometrien, `waterbody_radial.py` erzeugt daraus Anschlussmodelle und SVGs.
+Sie erhalten eigene Identitäten, `waterbody.json`, GeoJSON und Diagramme unter
+`waterbodies/<ID>/`. Manifest, Web-Index und Katalogkacheln ermöglichen dieselbe
+Suche, Kartenauswahl und Detailansicht wie bei Fließgewässern. Der Kreis ist
+schematisch, ohne Kilometerachse; belegte Anschlüsse behalten ihre Richtung.
+Details: [Verbundene Wasserflächen](docs/connected-waterbodies.md).
 
 ## Stabil zu haltende Verträge
 
@@ -97,7 +106,7 @@ verwendet folgende Trennung:
 
 ```text
 build/                  lokale Zwischenstände, Cache und Prüfberichte
-dist/                   vollständig auslieferbarer Stand
+dist/                   Webartefakte und lokale Build-Diagnosen
   manifest.json
   catalogue.geojson
   web-index.json
@@ -107,10 +116,17 @@ dist/                   vollständig auslieferbarer Stand
   # optional: rivers/Q445057/Q445057-standalone.svg
   rivers/Q445057/Q445057.geojson
   rivers/Q445057/river.json
+  waterbodies/Q2014443/waterbody.json
+  waterbodies/Q2014443/Q2014443.geojson
+  waterbodies/Q2014443/Q2014443.svg
 ```
 
 Debug-Ausgaben und die komplette Testserie bleiben unter `build/` oder
 `test-output/`. Rohdaten werden nicht als Webartefakt veröffentlicht.
+Das Upload-Skript schließt Build-Reports, Metriken, Renderzustand und private
+Einzugsgebiets-Prüfdateien aus. Diese Dateien bleiben lokal für Betrieb und QA;
+sie gehören nicht zur Browser-Anwendung. Die genaue Ausschlussliste steht in
+`upload.sh`.
 `manifest.json` verbindet Namen, QID, Artefaktpfade, Bounding Box sowie
 Generator- und Schemaversion; die Webseite darf Dateipfade nicht aus Namen
 erraten. Der Generator schreibt Pfade relativ zum Manifest und nimmt nur
@@ -125,7 +141,7 @@ feature per river identity found in the supplied area data, including waterways
 without a rendered diagram. `diagram_available` is derived from the manifest.
 The schema and generation rules are documented in [`CATALOGUE.md`](CATALOGUE.md).
 
-The first browser client is a static application using plain HTML, CSS,
+The browser client is a static application using plain HTML, CSS,
 JavaScript, and a vendored copy of Leaflet. The generated output directory is
 directly deployable on a normal web server. It requires neither server-side code
 nor a package manager. A small Python staging step adds content-derived versions
@@ -177,8 +193,10 @@ receiver. Only the explicit left-bank
 ambiguous values are reported rather than guessed.
 Area and volume claims from `P2046` and `P2234` use a small explicit unit
 table. Unknown units retain their amount and QID; they are never guessed or
-included in an OSM comparison because the public model exposes no corresponding
-area or volume value.
+included in an OSM comparison. Waterbody models expose calculated `area_m2` and
+`perimeter_m`; volume tags and capacity require distinct interpretation. Water-area
+fact comparison uses the unrounded calculated area and converted Wikidata claims;
+display values round upward to at most two decimal places.
 Related source and mouth labels and the mouth receiver's tributary qualifiers
 use one bounded follow-up request and fall back to linked QIDs if that request
 fails. Length comparison supports metre and
@@ -211,10 +229,10 @@ wird `osmium` nicht benötigt.
 
 `riverfahrplan-regional-build` uses a broader PBF filter than the Catalogue-only
 command. A `RegionalDatasetIndex` is constructed once and creates a bounded
-per-QID dataset resembling the current Overpass acquisition: main ways, three
+per-waterway dataset resembling the current Overpass acquisition: main ways, three
 connected-waterway hops, relation identity, complete side-channel relations,
 intersecting water areas, and their boundary structures. This avoids scanning
-the complete three-state dataset in every graph and hydrology pass. Failed QIDs
+the complete three-state dataset in every graph and hydrology pass. Failed waterway identities
 are isolated in `build-report.json`; successful artefacts still form a valid
 partial manifest and static site.
 
@@ -228,7 +246,7 @@ An optional `--region-bbox` restricts the default regional batch and spatial
 Catalogue by testing actual river segments. It is a publication selector, not
 a geometry clip: selected rivers keep their complete course from the supplied
 PBF extracts. This allows buffered or neighbouring source extracts without
-publishing every QID-linked waterway they contain.
+publishing every waterway they contain.
 
 Die OSM-API `relation/{id}/full` kann als gezielter Fallback für eine bekannte
 Relation dienen, aber nicht als räumliche Such- oder Massendatenquelle. Ein
@@ -236,6 +254,12 @@ PBF-Gebietsextrakt muss mit Puffer verarbeitet werden, damit Flüsse an der
 Gebietsgrenze nicht abgeschnitten werden.
 
 ## Reviewbefund und Folgearbeiten
+
+Aktueller Befund: [Projektprüfung vom 11. Oktober](docs/project-review-2026-10-11.md).
+Die [schrittweise Rust-Migration](docs/rust-migration.md) ist ein Plan; keine
+Komponente wurde dadurch umgestellt. Python bleibt Referenz und Fallback.
+`--incremental` prüft Eingabeinhalte, Code, Optionen und Artefakte; `--resume`
+prüft nur vorhandene Artefakte. Details: [Regional-Build](REGIONAL.md#reusing-output).
 
 The September 2026 review found a simple, acyclic module dependency graph and
 no reason for a framework rewrite. The pipeline remains the orchestrator and

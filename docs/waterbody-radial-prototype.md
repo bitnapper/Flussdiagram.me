@@ -4,7 +4,7 @@ Die ursprüngliche Entwurfsvorschau zeigt den Oderteich als Kreis, mit dem ausdr
 
 ![Oderteich: radiales Anschlussdiagramm](previews/oderteich-radial.png)
 
-Blau kennzeichnet den Hauptlauf (beide Oder-Anschlüsse und Kreisrand), Grün weitere Zuflüsse und Ocker weitere Abflüsse. Diese drei Rollen können später als gemeinsames Farbschema für Flussdiagramme dienen; deren Farben werden in diesem Prototyp noch nicht umgestellt. Chevrons zeigen die Fließrichtung. Jeder Anschluss im SVG ist mit seiner Gewässeransicht verlinkt. Der Kreis zeigt Name, OSM-Wasserfläche und Gewässertyp; es gibt keine Kilometerachse. Die Vorschau unterstützt helle und dunkle Darstellung.
+Blau kennzeichnet den Hauptlauf (beide Oder-Anschlüsse und Kreisrand), Grün weitere Zuflüsse und Ocker weitere Abflüsse. Diese Rollen sind inzwischen auch in Flussdiagrammen umgesetzt: [gemeinsames Farbschema](diagram-colors.md). Chevrons zeigen die Fließrichtung. Jeder Anschluss im SVG ist mit seiner Gewässeransicht verlinkt. Der Kreis zeigt Name, OSM-Wasserfläche und Gewässertyp; es gibt keine Kilometerachse. Die Vorschau unterstützt helle und dunkle Darstellung.
 
 ## Belegte Anschlüsse
 
