@@ -3,9 +3,6 @@ import time
 
 import networkx as nx
 
-from .feature_specs import (
-    classify_network_node_feature,
-)
 from .graph import (
     GEOD,
     is_flowing_waterway,
@@ -36,6 +33,7 @@ from .sources import (
 from .terminal_connections import returning_waterway_context
 from .stem_rust import stem_positions
 from .path_events import main_path_events, tagged_event
+from .network_projection import project_network_node_features as _project_network_node_features
 from .transfers import find_transfers
 from .water_features import (
     water_kind, waterway_relation_for_ways, waterway_relation_index,
@@ -245,102 +243,6 @@ def classify_branch(node_ids, main_nodes, main_index):
         return "distributary", junction, None
     kind = "distributary" if len(node_ids) - index - 1 >= index else "tributary"
     return kind, junction, None
-
-
-def _project_network_node_features(dataset, result, path, distances, assigned_nodes):
-    """Project tagged nodes associated with target-relation Ways onto its path.
-
-    The normal mapping is Relation -> member Way -> referenced feature Node.
-    Direct node relation members remain supported as an alternative mapping.
-    Nodes already on the selected main path were assigned before this function
-    and are deliberately skipped.
-    """
-    events = []
-    seen = set(assigned_nodes)
-    segments = [
-        (a_id, b_id)
-        for a_id, b_id in zip(path, path[1:])
-        if a_id in dataset.nodes and b_id in dataset.nodes
-    ]
-    if not segments:
-        return events
-
-    for relation in dataset.relations.values():
-        member_way_ids = {
-            int(member["ref"])
-            for member in relation.members
-            if member.get("type") == "way" and member.get("ref") is not None
-        }
-        if not member_way_ids.intersection(result.main_way_ids):
-            continue
-        way_node_ids = {
-            node_id
-            for way_id in member_way_ids
-            if way_id in dataset.ways
-            for node_id in dataset.ways[way_id].node_ids
-        }
-        direct_node_ids = {
-            int(member["ref"])
-            for member in relation.members
-            if member.get("type") == "node" and member.get("ref") is not None
-        }
-        for node_id in sorted(way_node_ids | direct_node_ids):
-            if node_id in seen or node_id not in dataset.nodes:
-                continue
-            node = dataset.nodes[node_id]
-            semantic = tagged_event(node.tags)
-            if classify_network_node_feature(node.tags) is None:
-                continue
-
-            best = None
-            for a_id, b_id in segments:
-                a = dataset.nodes[a_id]
-                b = dataset.nodes[b_id]
-                latitude = math.radians((a.lat + b.lat + node.lat) / 3)
-                scale = math.cos(latitude)
-                ax, ay = a.lon * scale, a.lat
-                bx, by = b.lon * scale, b.lat
-                px, py = node.lon * scale, node.lat
-                dx, dy = bx - ax, by - ay
-                length_squared = dx * dx + dy * dy
-                if not length_squared:
-                    fraction = 0.0
-                else:
-                    fraction = max(
-                        0.0,
-                        min(
-                            1.0,
-                            ((px - ax) * dx + (py - ay) * dy) / length_squared,
-                        ),
-                    )
-                projected_x = ax + fraction * dx
-                projected_y = ay + fraction * dy
-                offset_squared = (
-                    (px - projected_x) ** 2 + (py - projected_y) ** 2
-                )
-                candidate = (offset_squared, a_id, b_id, fraction)
-                if best is None or candidate < best:
-                    best = candidate
-
-            _offset, a_id, b_id, fraction = best
-            segment_length = result.graph[a_id][b_id]["length_m"]
-            events.append(
-                RiverEvent(
-                    node_id=node_id,
-                    km=(distances[a_id] + fraction * segment_length) / 1000,
-                    kind=semantic[0],
-                    label=semantic[1],
-                    object_type="node",
-                    osm_id=node_id,
-                    match_method=(
-                        "network_node_projection"
-                        if node_id in way_node_ids
-                        else "relation_node_projection"
-                    ),
-                )
-            )
-            seen.add(node_id)
-    return events
 
 
 def attach_side_features(dataset, result, branches, main_nodes, main_events,
@@ -672,7 +574,7 @@ def _find_source_continuation(dataset, result, path, relation_index, way_river_i
 
 
 def build_river_model(dataset, result, wikidata_id, stage_timings=None,
-                      way_river_ids=None, *, path_backend="python", stem_backend="python", events_backend="python", rust_command=None):
+                      way_river_ids=None, *, path_backend="python", stem_backend="python", events_backend="python", projection_backend="python", rust_command=None):
     stage_started = time.perf_counter()
 
     def mark(stage):
@@ -745,6 +647,7 @@ def build_river_model(dataset, result, wikidata_id, stage_timings=None,
         path,
         distances,
         events,
+        backend=projection_backend, rust_command=rust_command,
     )
     projected_events.extend(project_way_events(
         dataset,

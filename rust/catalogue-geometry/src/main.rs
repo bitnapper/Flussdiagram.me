@@ -2,6 +2,7 @@
 mod dataset;
 mod graph;
 mod main_path;
+mod network_projection;
 mod path_events;
 mod pbf;
 mod raw;
@@ -310,6 +311,13 @@ fn export(mut request: Request, path: &Path, receive_seconds: f64) -> Result<Val
 fn main() {
     let result = (|| -> Result<(), String> {
         let args: Vec<_> = std::env::args_os().skip(1).collect();
+        if args.len() == 1 && args[0] == "--network-projection" {
+            let result = network_projection::run()?;
+            let mut output = BufWriter::new(io::stdout().lock());
+            serde_json::to_writer(&mut output, &result).map_err(|e| e.to_string())?;
+            output.write_all(b"\n").map_err(|e| e.to_string())?;
+            return output.flush().map_err(|e| e.to_string());
+        }
         if args.len() == 1 && args[0] == "--path-events" {
             let result = path_events::run()?;
             let mut output = BufWriter::new(io::stdout().lock());
@@ -393,7 +401,7 @@ fn main() {
             serde_json::to_writer(&mut output, &result).map_err(|e| e.to_string())?;
         } else {
             return Err(
-                "usage: worker [--graph|--pbf-graph|--main-components|--main-path|--terminal-context|--stem-positions|--path-events] or [--output|--raw-output|--pbf-output|--pbf-dataset-output new-file]"
+                "usage: worker [--graph|--pbf-graph|--main-components|--main-path|--terminal-context|--stem-positions|--path-events|--network-projection] or [--output|--raw-output|--pbf-output|--pbf-dataset-output new-file]"
                     .into(),
             );
         }

@@ -36,6 +36,14 @@ def main_path_events_python(dataset, path, distances):
     return events
 
 
+def feature_rules(scopes=None):
+    """Serialize the shared declarative rules, preserving specification order."""
+    return [{'kind': spec.kind, 'tags': list(spec.tags),
+             'present_tags': list(spec.present_tags), 'variants': [
+                 {'kind': v.kind, 'tags': list(v.tags)} for v in spec.variants]}
+            for spec in feature_specs.POINT_FEATURES if scopes is None or spec.scope in scopes]
+
+
 def main_path_events(dataset, path, distances, *, backend='python', rust_command=None):
     if backend not in {'python', 'rust', 'compare'}:
         raise ValueError(f'unknown path events backend: {backend}')
@@ -45,10 +53,7 @@ def main_path_events(dataset, path, distances, *, backend='python', rust_command
     request = {'schema_version': 12,
                'nodes': [{'id': node, 'distance_m': distances[node], 'tags': dataset.nodes[node].tags}
                          for node in path],
-               'feature_specs': [{'kind': spec.kind, 'tags': list(spec.tags),
-                                  'present_tags': list(spec.present_tags), 'variants': [
-                                      {'kind': v.kind, 'tags': list(v.tags)} for v in spec.variants]}
-                                 for spec in specs]}
+               'feature_specs': feature_rules()}
     kinds = {'mouth', 'source'} | {spec.kind for spec in specs} | {v.kind for spec in specs for v in spec.variants}
     order = list(dict.fromkeys([path[0], path[-1], *path[1:-1]]))
 

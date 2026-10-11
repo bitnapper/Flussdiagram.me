@@ -11,7 +11,7 @@ struct Variant {
 }
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
-struct Spec {
+pub(crate) struct Spec {
     kind: String,
     tags: Vec<(String, String)>,
     present_tags: Vec<String>,
@@ -23,7 +23,7 @@ fn matches(exact: &[(String, String)], tags: &HashMap<String, String>) -> bool {
         .all(|(key, value)| tags.get(key) == Some(value))
 }
 impl Spec {
-    fn classify(&self, tags: &HashMap<String, String>) -> Option<&str> {
+    pub(crate) fn classify(&self, tags: &HashMap<String, String>) -> Option<&str> {
         if !matches(&self.tags, tags) || !self.present_tags.iter().all(|key| tags.contains_key(key))
         {
             return None;
@@ -35,6 +35,15 @@ impl Spec {
                 .map_or(self.kind.as_str(), |variant| variant.kind.as_str()),
         )
     }
+}
+pub(crate) fn validate_specs(specs: &[Spec]) -> Result<(), String> {
+    if specs
+        .iter()
+        .any(|spec| spec.kind.is_empty() || spec.variants.iter().any(|v| v.kind.is_empty()))
+    {
+        return Err("empty feature kind".into());
+    }
+    Ok(())
 }
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -107,13 +116,7 @@ fn build(request: Request) -> Result<Response, String> {
     {
         return Err("path event distances are not ordered".into());
     }
-    if request
-        .feature_specs
-        .iter()
-        .any(|spec| spec.kind.is_empty() || spec.variants.iter().any(|v| v.kind.is_empty()))
-    {
-        return Err("empty feature kind".into());
-    }
+    validate_specs(&request.feature_specs)?;
     let mut events = Vec::new();
     let mut positions = HashMap::new();
     add(&mut events, &mut positions, &request.nodes[0], "mouth", "");
