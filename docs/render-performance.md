@@ -54,6 +54,26 @@ Modellphasen; weder parallele Workerzeiten noch Eltern-/Kindphasen dürfen zur
 Gesamtwandzeit addiert werden. `parent_peak_rss_mib` ist nur der Spitzenwert des
 Hauptprozesses, **keine Messung des gesamten RAM aller Worker**. Vollständige
 Workerwerte bleiben in den normalen Metrikdateien der einzelnen Läufe.
+
+Die Abschlussphase wird zusätzlich aufgeschlüsselt. Alle folgenden Werte sind
+Teil von `finalization_seconds`, keine weiteren addierbaren Hauptphasen:
+
+| Metrik | Gemessener Schritt |
+|---|---|
+| `cache_state_seconds` | Render-Status und Datei-Prüfsummen; bei Resume entfällt die Arbeit |
+| `manifest_seconds` | Manifest erstellen und schreiben |
+| `catalogue_geometry_seconds` | Gewässerkatalog mit Geometrien erstellen und schreiben |
+| `connected_waterbodies_seconds` | Verbundene stehende Gewässer und deren Diagramme veröffentlichen |
+| `web_catalogue_seconds` | Web-Index und Katalogkacheln erstellen und schreiben |
+| `web_site_seconds` | Website-Dateien und SEO-Seiten aufbereiten |
+
+Der Benchmark übernimmt diese Werte automatisch in `timings` und
+`median_timings`; alte Berichte bleiben lesbar, enthalten aber die neuen Werte
+noch nicht. Die Unterzeiten decken die wesentlichen Operationen ab, nicht jeden
+Aufwand innerhalb der Abschlussphase. Das anschließende Schreiben der Build-
+Reports und Metriken liegt außerhalb von `finalization_seconds`, ist jedoch in
+`wall_seconds` des Benchmarks enthalten.
+
 Die Inhaltsprüfung liest die PBFs vor dem ersten Lauf; der Betriebssystem-
 Dateicache kann daher bereits warm sein. Der Befehl leert diesen Cache nicht
 und misst keinen garantierten Kaltstart. Für Vergleichsreihen dieselben Bedingungen verwenden.
