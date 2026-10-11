@@ -1098,6 +1098,7 @@ def build_regional_site(
         stage_times["areas_seconds"] = round(time.perf_counter() - stage_started, 3)
         stage_started = time.perf_counter()
 
+    cache_state_started = time.perf_counter()
     if not resume:
         progress("Abschluss: Cache-Status und Datei-Prüfsummen schreiben …")
         reused_ids = {result["wikidata_id"] for result in results if result.get("reused")}
@@ -1107,20 +1108,25 @@ def build_regional_site(
             if position % 5000 == 0 or position == len(successful_dirs):
                 progress(f"Abschluss: Cache-Status {position}/{len(successful_dirs)} Gewässer")
 
+    stage_times["cache_state_seconds"] = round(time.perf_counter() - cache_state_started, 3)
     progress("Abschluss: Manifest erstellen …")
+    manifest_started = time.perf_counter()
     manifest_path, manifest = write_manifest(
         successful_dirs, output_dir / "manifest.json"
     )
+    stage_times["manifest_seconds"] = round(time.perf_counter() - manifest_started, 3)
     successful_ids = {
         result["wikidata_id"] for result in results if result["status"] == "ok"
     }
     progress("Abschluss: Gewässerkatalog und Geometrien erstellen …")
+    catalogue_geometry_started = time.perf_counter()
     catalogue_path, catalogue = write_catalogue(
         dataset,
         output_dir / "catalogue.geojson",
         successful_ids,
         region_bbox,
     )
+    stage_times["catalogue_geometry_seconds"] = round(time.perf_counter() - catalogue_geometry_started, 3)
     progress("Abschluss: Verbundene stehende Gewässer und Kreisdiagramme aufbereiten …")
     waterbody_started = time.perf_counter()
     waterbody_findings = []
@@ -1131,10 +1137,14 @@ def build_regional_site(
     progress(f"Gewässerflächen: {connected_waterbody_count} veröffentlicht; "
              f"{len(waterbody_findings)} Geometriehinweise (Details: build-report.json)")
     progress("Abschluss: Web-Index und Katalogkacheln erstellen …")
+    web_catalogue_started = time.perf_counter()
     web_index_path, tile_count = write_web_catalogue(catalogue, manifest, output_dir)
+    stage_times["web_catalogue_seconds"] = round(time.perf_counter() - web_catalogue_started, 3)
     progress(f"Web-Index: {web_index_path}; {tile_count} Katalogkacheln")
     progress("Abschluss: Website und SEO-Seiten erstellen …")
+    web_site_started = time.perf_counter()
     _versions, seo_river_count = prepare_web_site(web_dir, output_dir, site_url)
+    stage_times["web_site_seconds"] = round(time.perf_counter() - web_site_started, 3)
     progress(f"SEO-Seiten: {seo_river_count} Gewässer")
 
     deferrals.save()

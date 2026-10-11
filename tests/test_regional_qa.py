@@ -882,21 +882,29 @@ def test_regional_report_keeps_preflight_finding_for_failed_river(tmp_path):
 def test_finalization_progress_precedes_the_blocking_operations(tmp_path, monkeypatch):
     import riverfahrplan.regional as regional
     messages = []
+    clock = [0.0]
+    monkeypatch.setattr(regional.time, 'perf_counter', lambda: clock[0])
     expected = {
         'save_state': 'Abschluss: Cache-Status und Datei-Prüfsummen schreiben',
         'write_manifest': 'Abschluss: Manifest erstellen',
         'write_catalogue': 'Abschluss: Gewässerkatalog und Geometrien erstellen',
+        'publish_connected_waterbodies': 'Abschluss: Verbundene stehende Gewässer und Kreisdiagramme aufbereiten',
         'write_web_catalogue': 'Abschluss: Web-Index und Katalogkacheln erstellen',
         'prepare_web_site': 'Abschluss: Website und SEO-Seiten erstellen',
         'write_build_metrics': 'Abschluss: Laufzeitdaten und komprimierte Details schreiben',
     }
+    costs = {'save_state': 1, 'write_manifest': 2, 'write_catalogue': 3,
+             'publish_connected_waterbodies': 6, 'write_web_catalogue': 4,
+             'prepare_web_site': 5, 'write_build_metrics': 7}
     called = []
     for name, phase in expected.items():
         original = getattr(regional, name)
         def checked(*args, _original=original, _name=name, _phase=phase, **kwargs):
             assert messages[-1].startswith(_phase), (messages[-1], _phase)
             called.append(_name)
-            return _original(*args, **kwargs)
+            result = _original(*args, **kwargs)
+            clock[0] += costs[_name]
+            return result
         monkeypatch.setattr(regional, name, checked)
     original_index = regional.AreaIndex
     class CheckedAreaIndex(original_index):
@@ -911,6 +919,16 @@ def test_finalization_progress_precedes_the_blocking_operations(tmp_path, monkey
     )
     assert report['summary']['rendered_rivers'] == 1
     assert called == list(expected)
+    metrics = json.loads((tmp_path/'dist'/'build-metrics.json').read_text())
+    assert {key: metrics[key] for key in (
+        'cache_state_seconds', 'manifest_seconds', 'catalogue_geometry_seconds',
+        'connected_waterbodies_seconds', 'web_catalogue_seconds', 'web_site_seconds',
+        'finalization_seconds',
+    )} == {
+        'cache_state_seconds': 1, 'manifest_seconds': 2, 'catalogue_geometry_seconds': 3,
+        'connected_waterbodies_seconds': 6, 'web_catalogue_seconds': 4,
+        'web_site_seconds': 5, 'finalization_seconds': 21,
+    }
     assert 'Abschluss: Bereichsmetadaten 1/1 Gewässer' in messages
     assert 'Abschluss: Cache-Status 1/1 Gewässer' in messages
     starts = [m for m in messages if m.startswith('Abschluss:')]
