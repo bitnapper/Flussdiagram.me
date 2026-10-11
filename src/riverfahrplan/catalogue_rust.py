@@ -1,5 +1,6 @@
 """Optional catalogue geometry worker; the pure Python path needs no Rust."""
 import json
+from functools import lru_cache
 import math
 import subprocess
 from pathlib import Path
@@ -237,4 +238,92 @@ def write_raw_rust_catalogue(dataset, path, diagram_wikidata_ids=None, region_bb
         temporary.replace(path)
         if phase_times is not None:
             phase_times['export_finalize_seconds'] = time.perf_counter()-started
+    return result
+
+
+def unicode_name_contract():
+    """Unicode contract for this interpreter, independent of OSM data."""
+    # Cache only the reference normalization table; no dataset or PBF cache.
+    return _unicode_name_contract()
+
+
+@lru_cache(maxsize=1)
+def _unicode_name_contract():
+    folds = {}
+    spaces = []
+    for codepoint in range(0x110000):
+        char = chr(codepoint)
+        folded = char.casefold()
+        if folded != char: folds[char] = folded
+        if char.isspace(): spaces.append(char)
+    return folds, ''.join(spaces)
+
+
+def write_pbf_rust_catalogue(paths, path, *, command, osmium_command='osmium',
+                            filters=None, timeout=1800, phase_times=None):
+    """POSIX benchmark: native PBF import; process-group cleanup on timeout."""
+    import os
+    import signal
+    from . import __version__
+    from .pbf import REGIONAL_FILTER_EXPRESSIONS
+    if os.name != 'posix': raise ValueError('Direkter PBF-Vergleich benötigt POSIX-Prozessgruppen')
+    if not command or not _finite_number(timeout) or timeout <= 0:
+        raise ValueError('Rust-Katalog benötigt Binary und positiven endlichen Timeout')
+    if not paths: raise ValueError('Rust-PBF-Katalog benötigt Eingaben')
+    paths = [str(Path(p).resolve(strict=True)) for p in paths]
+    folds, spaces = unicode_name_contract()
+    request = {'schema_version':4, 'paths':paths,'osmium_command':str(osmium_command),
+        'filters':list(REGIONAL_FILTER_EXPRESSIONS if filters is None else filters),
+        'generator':{'name':'osm-river-fahrplan','version':__version__},
+        'region_bbox':None,'diagram_ids':None,'casefold':folds,'whitespace':spaces,
+        'measure_phases':phase_times is not None}
+    encoded = json.dumps(request, ensure_ascii=False, allow_nan=False)
+    path = Path(path)
+    if path.exists(): raise ValueError('Rust-Katalogausgabe existiert bereits')
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(dir=path.parent, prefix='catalogue-pbf-') as directory:
+        temporary = Path(directory)/'catalogue.geojson'
+        started = time.perf_counter()
+        try:
+            process = subprocess.Popen([str(command),'--pbf-output',str(temporary)],
+                stdin=subprocess.PIPE,stdout=subprocess.PIPE,stderr=subprocess.PIPE,
+                text=True,start_new_session=True)
+            try:
+                output, errors = process.communicate(encoded,timeout=timeout)
+            except BaseException:
+                # Kill the worker and its osmium child, then reap the parent.
+                try: os.killpg(process.pid,signal.SIGKILL)
+                except ProcessLookupError: pass
+                process.communicate()
+                raise
+        except (OSError,subprocess.TimeoutExpired) as error:
+            raise ValueError(f'Rust-PBF-Katalog konnte nicht ausgeführt werden: {error}') from error
+        if phase_times is not None:
+            phase_times['worker_call_seconds'] = time.perf_counter()-started
+        if process.returncode:
+            raise ValueError(f'Rust-PBF-Katalog fehlgeschlagen (Exit {process.returncode}): {errors[:1000]}')
+        try: result = json.loads(output)
+        except ValueError as error: raise ValueError('Rust-PBF-Katalog liefert ungültiges JSON') from error
+        expected = {'schema_version','features','bytes','dataset_counts'}
+        if phase_times is not None: expected.add('phase_seconds')
+        if (type(result) is not dict or set(result) != expected
+                or type(result['schema_version']) is not int or result['schema_version'] != 2
+                or type(result['features']) is not int or result['features'] < 0
+                or type(result['bytes']) is not int or not temporary.is_file()
+                or result['bytes'] != temporary.stat().st_size or result['bytes'] <= 0):
+            raise ValueError('Rust-PBF-Katalog liefert eine ungültige Exportbestätigung')
+        counts = result['dataset_counts']
+        if (type(counts) is not dict or set(counts) != {'nodes','ways','relations'}
+                or any(type(v) is not int or v < 0 for v in counts.values())
+                or result['features'] > counts['ways']+counts['relations']):
+            raise ValueError('Rust-PBF-Katalog liefert ungültige Objektzahlen')
+        if phase_times is not None:
+            timings = result['phase_seconds']
+            if (type(timings) is not dict or set(timings) != {'rust_receive_seconds',
+                    'rust_grouping_seconds','rust_geometry_seconds','rust_file_seconds',
+                    'rust_pbf_import_seconds'}
+                    or any(not _finite_number(v) or v < 0 for v in timings.values())):
+                raise ValueError('Rust-PBF-Katalog liefert ungültige Phasenzeiten')
+            phase_times.update(timings)
+        temporary.replace(path)
     return result

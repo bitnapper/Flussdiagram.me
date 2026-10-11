@@ -7,3 +7,5 @@ publish = false
 [dependencies]
 serde = { version = "1", features = ["derive"] }
 serde_json = { version = "1", features = ["float_roundtrip"] }
+osmpbfreader = "=0.19.1"
+tempfile = "=3.27.0"

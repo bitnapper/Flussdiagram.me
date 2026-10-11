@@ -148,3 +148,34 @@ cargo build --release --locked --manifest-path rust/catalogue-geometry/Cargo.tom
 ```
 
 Der Berichtspfad muss neu sein. Für die Auswertung genügt dieser JSON-Bericht. Die Rohdaten-Anfrage benötigt temporären freien Plattenplatz; weder vorhandene dist-Dateien noch der PBF werden geändert. Nach realer Parität folgen Import/Transport und die spätere produktive Integration mit explizitem Python-Fallback gemäß [Migrationsplan](rust-migration.md).
+
+
+## Vierter Rust-Schritt: direkter Import der gefilterten PBF-Daten
+
+Der reale Rohdatenvergleich vom 11. Oktober ist korrekt, aber langsamer: Python 36,48 Sekunden, Rust-Pfad 77,26 Sekunden. Das Schreiben der Rohdatenanfrage braucht 59,05 Sekunden; der gesamte Worker 18,14 Sekunden. Alle sechs Kataloge enthalten 122.464 Gewässer und dieselbe kanonische Prüfsumme. Die Dateitransportlösung ist somit keine produktive Beschleunigung; ein geringerer RAM-Bedarf ist nicht nachgewiesen.
+
+Der neue experimentelle PBF-Pfad entfernt Python-XML-Import, OSM-Transportobjekte und die große JSON-Datei. Rust startet je Eingabe `osmium tags-filter --no-progress -f pbf -o -` mit exakt den bisherigen `REGIONAL_FILTER_EXPRESSIONS`, liest dessen PBF-Stream mit `osmpbfreader` und führt danach Gruppierung und Export aus. Die Filterentscheidung und das Ergänzen referenzierter Objekte bleiben bei osmium; ein eigener Rust-Filter oder PBF-Schreiber wird nicht zugleich eingeführt. Die beiden direkten Cargo-Abhängigkeiten `osmpbfreader 0.19.1` und `tempfile 3.27.0` sowie ihre transitiven Abhängigkeiten sind in Cargo.lock fixiert. `tempfile` hält nur den Fehlerstrom des osmium-Prozesses, keine vollständige PBF-Kopie.
+
+Mehrere Extrakte werden in Argumentreihenfolge zusammengeführt. Ein späterer Extrakt ersetzt ein bereits vorhandenes Objekt vollständig wie `OsmDataset.merge_dataset`; alte Way-Tags werden nicht zwischen Extrakten weitergetragen. Wiederholte Ways innerhalb derselben osmium-Ausgabe übernehmen Tags und bei leerer Node-Liste die vorherige Geometrie wie der XML-Importer. Relationen ersetzen ihre Tags/Mitglieder; für den Katalog werden von Knoten Koordinaten und IDs benötigt. Objektzahlen werden nach dem Zusammenführen gemeldet und zusätzlich zur Katalogparität geprüft.
+
+Der Reader verwendet Festpunktkoordinaten im Raster von 10⁻⁷ Grad. Der Import teilt die Integerwerte durch 10.000.000 statt mit einer angenäherten Fließkommakonstante zu multiplizieren; dies erhält die Float-Werte der bisherigen osmium-XML/Decimal-Referenz. Die Daten kommen aus osmiums standardmäßiger PBF-Ausgabe. Kleine echte PBF-Dateien aus den fünf Offline-Fixtures prüfen diese Koordinaten ausdrücklich gegen den Python-PBF-Import.
+
+Die Namensnormalisierung findet nun in Rust statt. Python liefert einmalig eine kleine Konfiguration aller abweichenden Unicode-Casefold-Zuordnungen und seiner Whitespace-Zeichen. Es werden keine Gewässernamen oder vorbereiteten Gruppen übertragen. Dadurch entspricht `strip().casefold()` dem jeweiligen Referenzinterpreter, auch bei Expansionen und unterschiedlichen Unicode-Versionen. Diese Referenzkonfiguration und die Benchmark-Orchestrierung bleiben vorerst Python; eine eigenständige Rust-Verteilung benötigt später eine freigegebene Unicode-Version. Der normale Regional-Build bleibt beim bestehenden Python-Pfad.
+
+Das neue Skript misst den **vollständigen PBF-Import plus Katalogexport** pro Backend und pro Lauf unabhängig. Die Python-Seite lädt für jeden Lauf wieder alle PBFs mit dem unveränderten XML-Importer; Rust startet unabhängig seine gefilterten PBF-Streams. Der Bericht ist deshalb nicht direkt mit den bisherigen Exportmedians vergleichbar, die den Import ausgeschlossen haben. Datei-/Code-/Binaryhashes, exakt kanonische Katalogprüfung, Objektzahlen und wechselnde Reihenfolge bleiben erhalten. Vorherige Python-Datensätze werden freigegeben; der Rust-Prozess endet nach jeder Messung. RAM wird weiterhin nicht gemessen.
+
+`rust_pbf_import_seconds` enthält osmium-Start, Filtern, PBF-Transfer/-Decoding, Zusammenführen und Namensnormalisierung. Dieser Wert und die übrigen Workerphasen liegen innerhalb `worker_call_seconds` und sind nicht nochmals zu addieren. Python meldet `pbf_import_seconds` zusätzlich zu seinen Exportphasen. Die einmalige Unicode-Konfiguration wird separat außerhalb der Backendmessung erfasst; die kleine JSON-Konfiguration und der Worker-Aufruf gehören zur Rust-Gesamtzeit. POSIX-Prozessgruppen sorgen dafür, dass Timeout/Abbruch Worker und osmium-Kind gemeinsam beenden. Der neue Vergleichspfad ist vorerst POSIX; vorhandene Python-Installationen benötigen weder Rust noch neue Python-Pakete.
+
+Für den realen Vergleich nach Merge und Aktualisierung:
+
+```sh
+cargo build --release --locked --manifest-path rust/catalogue-geometry/Cargo.toml
+.venv/bin/python scripts/benchmark-catalogue-pbf.py \
+  --pbf-input var/pbf/dach-latest.osm.pbf \
+  --rust-command rust/catalogue-geometry/target/release/riverfahrplan-catalogue-geometry \
+  --output build/benchmarks/catalogue-rust-pbf-20261011.json
+```
+
+Andere Regionen über wiederholte `--pbf-input` in gewünschter Reihenfolge angeben. Standard sind drei vollständige Läufe je Backend; dieser Vergleich enthält die Importzeit und dauert entsprechend länger als der reine Exportvergleich. Der Worker-Timeout beträgt standardmäßig 1.800 Sekunden pro Rust-Lauf und ist über `--rust-timeout` änderbar. `osmium` muss verfügbar sein; bei abweichendem Pfad `--osmium-command` setzen. Kein Regional-Build ist erforderlich. Bitte nur den neuen JSON-Bericht bereitstellen.
+
+Die Tests konvertieren bestehende Fixtures mit osmium in echte kleine PBFs und prüfen den gesamten nativen Pfad gegen Python. Weitere Fälle prüfen überlappende Extrakte in beiden Reihenfolgen, Wegfall alter Tags, Unicode, beschädigte PBFs, Abweichungen der Katalogdaten/Objektzahlen, bestehende Berichte und Prozessgruppen-Abbruch mit einem echten Kindprozess. Der Rust-CI-Job installiert osmium und führt diese Importtests aus. Die großen realen DACH-Daten bleiben für die nächste Paritäts-/Laufzeitabnahme erforderlich; die Standardumschaltung ist weiterhin nicht freigegeben.
