@@ -79,14 +79,15 @@ def main(argv=None):
                 if args.mode == 'export':
                     with tempfile.TemporaryDirectory(dir=args.output.parent, prefix='catalogue-export-') as folder:
                         path = Path(folder)/'catalogue.geojson'
+                        phases = {}
                         started = time.perf_counter()
                         if backend == 'python':
-                            _, output = write_catalogue(dataset, path)
+                            _, output = write_catalogue(dataset, path, phase_times=phases)
                             count = len(output['features'])
                             del output
                         else:
                             count = write_rust_catalogue(dataset, path, command=binary,
-                                                        timeout=args.rust_timeout)['features']
+                                                        timeout=args.rust_timeout, phase_times=phases)['features']
                         elapsed = time.perf_counter()-started
                         if not count:
                             raise ValueError('no catalogue waterways; measurement is not useful')
@@ -96,6 +97,7 @@ def main(argv=None):
                                                separators=(',', ':'), allow_nan=False).encode()
                         digest = hashlib.sha256(canonical).hexdigest()
                         report['runs'].append({'run':run, 'backend':backend, 'seconds':elapsed,
+                            'phase_seconds':phases,
                             'canonical_sha256':digest, 'sha256':file_digest(path),
                             'bytes':path.stat().st_size, 'features':count})
                         del output, canonical
@@ -134,6 +136,13 @@ def main(argv=None):
         report['median_seconds'] = {backend:statistics.median(
             r['seconds'] for r in report['runs'] if r['backend'] == backend)
             for backend in ('python','rust')}
+        if args.mode == 'export':
+            report['median_phase_seconds'] = {}
+            for backend in ('python', 'rust'):
+                runs = [r['phase_seconds'] for r in report['runs'] if r['backend'] == backend]
+                keys = set.intersection(*(set(r) for r in runs))
+                report['median_phase_seconds'][backend] = {
+                    key:statistics.median(r[key] for r in runs) for key in sorted(keys)}
         report['status'] = 'complete'
         report['inputs_verified'] = True
         save()

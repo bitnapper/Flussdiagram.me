@@ -151,3 +151,46 @@ def test_file_export_region_requires_real_segment_contact(worker, tmp_path):
         path = tmp_path/f'{len(list(tmp_path.iterdir()))}.geojson'
         write_rust_catalogue(dataset, path, region_bbox=bbox, command=worker)
         assert json.loads(path.read_text()) == build_catalogue(dataset, region_bbox=bbox)
+
+
+@pytest.mark.parametrize('backend', ['python', 'rust'])
+def test_export_timings_preserve_file_output(backend, worker, tmp_path):
+    from math import isfinite
+    from time import perf_counter
+    phases = {}
+    plain, measured = tmp_path/'plain.geojson', tmp_path/'measured.geojson'
+    export = write_catalogue if backend == 'python' else write_rust_catalogue
+    kwargs = {'command':worker} if backend == 'rust' else {}
+    export(load(), plain, **kwargs)
+    started = perf_counter()
+    export(load(), measured, phase_times=phases, **kwargs)
+    elapsed = perf_counter()-started
+    assert plain.read_bytes() == measured.read_bytes()
+    if backend == 'rust':
+        assert set(phases) == {'grouping_seconds', 'request_preparation_seconds',
+            'request_json_seconds', 'worker_call_seconds', 'reply_json_seconds',
+            'export_finalize_seconds', 'rust_receive_seconds', 'rust_geometry_seconds',
+            'rust_file_seconds'}
+        # Worker phases are nested inside the parent call; do not add them twice.
+        assert sum(phases[k] for k in ('rust_receive_seconds', 'rust_geometry_seconds',
+            'rust_file_seconds')) <= phases['worker_call_seconds']
+    else:
+        assert set(phases) == {'catalogue_build_seconds', 'file_json_seconds', 'file_write_seconds'}
+    assert all(isfinite(v) and 0 <= v <= elapsed for v in phases.values())
+
+
+@pytest.mark.parametrize('bad', [float('nan'), -1.0, True])
+def test_invalid_worker_timings_do_not_publish_export(tmp_path, monkeypatch, bad):
+    import riverfahrplan.catalogue_rust as rust
+    def reply(request, command, timeout, extra_args, phase_times):
+        path = Path(extra_args[1])
+        path.write_text('{}')
+        assert request['measure_phases'] is True
+        return {'schema_version':2, 'features':0, 'bytes':2, 'phase_seconds':{
+            'rust_receive_seconds':bad, 'rust_geometry_seconds':0.0, 'rust_file_seconds':0.0}}
+    monkeypatch.setattr(rust, '_run', reply)
+    path = tmp_path/'export.geojson'
+    with pytest.raises(ValueError, match='Phasenzeiten'):
+        write_rust_catalogue(load(), path, command='worker', phase_times={})
+    assert not path.exists()
+    assert list(tmp_path.iterdir()) == []

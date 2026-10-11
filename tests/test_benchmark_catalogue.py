@@ -88,6 +88,7 @@ def test_export_verifies_values_and_order_outside_measurement(tmp_path, monkeypa
         elif change == 'feature_order':
             output['features'].reverse()
         # Sorting keys changes file bytes, but does not change GeoJSON semantics.
+        kwargs['phase_times'].update(worker_call_seconds=0.01)
         path.write_text(json.dumps(output, sort_keys=True))
         return {'features':len(output['features'])}
     monkeypatch.setattr(benchmark, 'write_rust_catalogue', export)
@@ -100,6 +101,9 @@ def test_export_verifies_values_and_order_outside_measurement(tmp_path, monkeypa
         assert 'median_seconds' not in result
     else:
         assert result['status'] == 'complete'
+        assert result['median_phase_seconds']['rust'] == {'worker_call_seconds':0.01}
+        assert set(result['median_phase_seconds']['python']) == {
+            'catalogue_build_seconds', 'file_json_seconds', 'file_write_seconds'}
         assert result['runs'][0]['sha256'] != result['runs'][1]['sha256']
         assert result['runs'][0]['canonical_sha256'] == result['runs'][1]['canonical_sha256']
     assert not list(tmp_path.glob('catalogue-export-*'))

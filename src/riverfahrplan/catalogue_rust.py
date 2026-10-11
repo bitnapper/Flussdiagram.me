@@ -4,6 +4,7 @@ import math
 import subprocess
 from pathlib import Path
 import tempfile
+import time
 
 
 def _finite_number(value):
@@ -27,23 +28,32 @@ def _request(dataset, groups):
     }
 
 
-def _run(request, command, timeout, extra_args=()):
+def _run(request, command, timeout, extra_args=(), phase_times=None):
     if not command:
         raise ValueError("Rust-Katalog benötigt --rust-command")
     if not _finite_number(timeout) or timeout <= 0:
         raise ValueError("Rust-Timeout muss positiv und endlich sein")
+    started = time.perf_counter()
     encoded = json.dumps(request, separators=(',', ':'), allow_nan=False)
+    if phase_times is not None:
+        phase_times['request_json_seconds'] = time.perf_counter() - started
+    started = time.perf_counter()
     try:
         process = subprocess.run([str(command), *map(str, extra_args)], input=encoded,
             text=True, capture_output=True, timeout=timeout, check=False)
     except (OSError, subprocess.TimeoutExpired) as error:
         raise ValueError(f"Rust-Katalog konnte nicht ausgeführt werden: {error}") from error
+    if phase_times is not None:
+        phase_times['worker_call_seconds'] = time.perf_counter() - started
+    started = time.perf_counter()
     if process.returncode:
         raise ValueError(f"Rust-Katalog fehlgeschlagen (Exit {process.returncode}): {process.stderr[:1000]}")
     try:
         response = json.loads(process.stdout)
     except (ValueError, TypeError) as error:
         raise ValueError("Rust-Katalog liefert ungültiges JSON") from error
+    if phase_times is not None:
+        phase_times['reply_json_seconds'] = time.perf_counter() - started
     return response
 
 
@@ -84,14 +94,18 @@ def rust_geometries(dataset, groups, command, timeout):
 
 
 def write_rust_catalogue(dataset, path, diagram_wikidata_ids=None, region_bbox=None,
-                        *, command, timeout=300):
+                        *, command, timeout=300, phase_times=None):
     """Experimental file export: coordinates do not return through stdout.
 
     Used only by the explicit comparison benchmark, not the regional publisher.
     """
     from . import __version__
     from .catalogue import _catalogue_groups, _group_properties
+    started = time.perf_counter()
     groups = _catalogue_groups(dataset)
+    if phase_times is not None:
+        phase_times['grouping_seconds'] = time.perf_counter() - started
+    started = time.perf_counter()
     request = _request(dataset, groups)
     request['schema_version'] = 2
     request['generator'] = {'name':'osm-river-fahrplan', 'version':__version__}
@@ -100,18 +114,37 @@ def write_rust_catalogue(dataset, path, diagram_wikidata_ids=None, region_bbox=N
         group = groups[entry['id']]
         entry['properties'] = _group_properties(entry['id'], group, diagram_wikidata_ids,
                                                 not group['missing_relation_ids'])
+    if phase_times is not None:
+        phase_times['request_preparation_seconds'] = time.perf_counter() - started
+        request['measure_phases'] = True
     path = Path(path)
     if path.exists():
         raise ValueError('Rust-Katalogausgabe existiert bereits')
     path.parent.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(dir=path.parent, prefix='catalogue-rust-') as directory:
         temporary = Path(directory)/'catalogue.geojson'
-        result = _run(request, command, timeout, ('--output', temporary))
-        if (type(result) is not dict or set(result) != {'schema_version','features','bytes'}
+        if phase_times is None:
+            result = _run(request, command, timeout, ('--output', temporary))
+        else:
+            result = _run(request, command, timeout, ('--output', temporary), phase_times)
+        started = time.perf_counter()
+        expected = {'schema_version','features','bytes'}
+        if phase_times is not None:
+            expected.add('phase_seconds')
+        if (type(result) is not dict or set(result) != expected
                 or type(result['schema_version']) is not int or result['schema_version'] != 2
                 or type(result['features']) is not int or not 0 <= result['features'] <= len(groups)
                 or type(result['bytes']) is not int or not temporary.is_file()
                 or result['bytes'] != temporary.stat().st_size or result['bytes'] <= 0):
             raise ValueError('Rust-Katalog liefert eine ungültige Exportbestätigung')
+        if phase_times is not None:
+            timings = result['phase_seconds']
+            if (type(timings) is not dict or set(timings) != {
+                    'rust_receive_seconds', 'rust_geometry_seconds', 'rust_file_seconds'}
+                    or any(not _finite_number(v) or v < 0 for v in timings.values())):
+                raise ValueError('Rust-Katalog liefert ungültige Phasenzeiten')
+            phase_times.update(timings)
         temporary.replace(path)
+        if phase_times is not None:
+            phase_times['export_finalize_seconds'] = time.perf_counter() - started
     return result

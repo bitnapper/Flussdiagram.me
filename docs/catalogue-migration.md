@@ -83,6 +83,38 @@ Beide Backends schreiben im gemessenen Abschnitt eine temporäre vollständige G
 
 Der Bericht kennzeichnet den Vergleich als `canonical_json`: Die Dateien werden eingelesen und mit sortierten Objektschlüsseln erneut kodiert. Die Prüfsummen müssen übereinstimmen. Feature-, Way- und Koordinatenreihenfolge, IDs, Werte und negative Null bleiben exakt; es gibt keine numerische Toleranz. Rust darf Objektschlüssel und die lexikalische Darstellung derselben Fließkommazahl anders schreiben. Zusätzlich enthält der Bericht rohe Dateiprüfsummen und Größen, die deshalb voneinander abweichen dürfen. Im bisherigen Standardmodus `geometry` gilt weiterhin Bytegleichheit. Ein Wert- oder Reihenfolgeunterschied ergibt einen fehlgeschlagenen Bericht ohne erfolgreichen Median.
 
-Alle zwölf eingefrorenen Referenzen werden zusätzlich über den echten Rust-Dateiexport geprüft, einschließlich fehlender Daten und Gebietsfilter. Ergänzende Tests prüfen Linienkontakt statt reiner Bounding-Box-Überlappung, beschädigte Exportbestätigungen und Schutz bestehender Dateien. Benchmarktests erlauben andere Schlüsselreihenfolgen und lehnen veränderte Koordinaten oder Feature-Reihenfolgen ab. Der lokale Fixture-Vergleich ist erfolgreich; reale DACH-Laufzeit und gemeinsamer RAM-Bedarf bleiben offen.
+Alle zwölf eingefrorenen Referenzen werden zusätzlich über den echten Rust-Dateiexport geprüft, einschließlich fehlender Daten und Gebietsfilter. Ergänzende Tests prüfen Linienkontakt statt reiner Bounding-Box-Überlappung, beschädigte Exportbestätigungen und Schutz bestehender Dateien. Benchmarktests erlauben andere Schlüsselreihenfolgen und lehnen veränderte Koordinaten oder Feature-Reihenfolgen ab. Der lokale Fixture-Vergleich ist erfolgreich. Der reale Exportvergleich vom 11. Oktober mit unverändertem DACH-PBF (SHA256 oben) enthält 122.464 Gewässer und sechs identische kanonische Prüfsummen. Der Median beträgt 37,62 Sekunden für Python und 52,50 Sekunden für Rust: 14,88 Sekunden beziehungsweise 39,6 Prozent langsamer. Die rohe Dateigröße ist bei beiden 329.579.464 Bytes; Dateiprüfsummen unterscheiden sich durch die erlaubte Formatierung. Damit ist Parität für diesen großen Katalog belegt, aber keine Beschleunigung. Der gemeinsame RAM-Bedarf bleibt offen.
 
-Bitte für die nächste Auswertung nur `build/benchmarks/catalogue-rust-export-20261011.json` bereitstellen. Dafür ist kein neuer Regional-Build erforderlich. Nach der Auswertung folgt die nächste verbleibende Python-Kataloggrenze gemäß [Migrationsplan](rust-migration.md).
+## Phasenmessung vor der nächsten Portierung
+
+Der Exportvergleich enthält jetzt zusätzlich `phase_seconds` je Lauf und `median_phase_seconds` je Backend. Die Gesamtlaufzeit und die bisherige Paritätsprüfung bleiben erhalten. Im Worker werden Zeiten nur bei der internen Anfrageoption `measure_phases: true` mitgegeben; der gewöhnliche Geometrie- und Dateiexport liefert weiterhin das bisherige Antwortformat. Die Messung fügt keine Laufzeitdaten in die GeoJSON-Datei ein.
+
+| Berichtsfeld | Messgrenze |
+|---|---|
+| Python: `catalogue_build_seconds` | Vollständiger Katalogaufbau einschließlich Gruppierung, Geometrie und Metadaten |
+| Python: `file_json_seconds` | JSON-Encoding einschließlich abschließendem Zeilenumbruch |
+| Python: `file_write_seconds` | Text-Encoding, Schreiben und Schließen der Datei |
+| Rust-Pfad: `grouping_seconds` | Python-Gruppierung einschließlich Relationsauflösung und Way-Komponenten |
+| Rust-Pfad: `request_preparation_seconds` | Erstellen der benötigten Knoten/Way/Grupplisten und Metadaten in Python |
+| Rust-Pfad: `request_json_seconds` | JSON-Encoding der Workeranfrage in Python |
+| Rust-Pfad: `worker_call_seconds` | Gesamter subprocess-Aufruf einschließlich Start, Pipe-Übertragung, Workerarbeit und Ende |
+| Rust-Pfad: `reply_json_seconds` | Prüfen des Exitcodes und JSON-Decoding der kleinen Antwort |
+| Rust-Pfad: `export_finalize_seconds` | Prüfen der Bestätigung und Übernahme der temporären Datei |
+| Worker: `rust_receive_seconds` | Lesen und JSON-Decoding von stdin; enthält Wartezeit auf Pipe-Daten |
+| Worker: `rust_geometry_seconds` | Protokoll-/Datenvalidierung, Metadatenvorbereitung, Geometrie- und Bounding-Box-Aufbau |
+| Worker: `rust_file_seconds` | Featureaufbau, Gebietsfilter, Gesamt-Bounding-Box, JSON-Encoding, Schreiben und Flush |
+
+Die drei `rust_*`-Zeiten liegen **innerhalb** von `worker_call_seconds`; sie dürfen nicht zusätzlich zur Elternzeit addiert werden. Rust-Einlesen ist keine isolierte CPU-Messung des Decoders. Kleinere nicht erfasste Reste entstehen unter anderem durch Verzeichnisverwaltung, Datenfreigabe und Prozessabschluss. Phasenmediane stammen möglicherweise aus unterschiedlichen Läufen und sind ebenfalls keine additive Zerlegung des Gesamtmedians. Es wird weder `fsync` erzwungen noch RAM gemessen.
+
+Für den nächsten realen Vergleich nach Aktualisierung und Neubau des Workers:
+
+```sh
+cargo build --release --locked --manifest-path rust/catalogue-geometry/Cargo.toml
+.venv/bin/python scripts/benchmark-catalogue.py \
+  --mode export \
+  --pbf-input var/pbf/dach-latest.osm.pbf \
+  --rust-command rust/catalogue-geometry/target/release/riverfahrplan-catalogue-geometry \
+  --output build/benchmarks/catalogue-rust-export-phases-20261011.json
+```
+
+Bitte nur diesen neuen Bericht bereitstellen; ein Regional-Build ist dafür nicht erforderlich. Die nächste Portierung betrifft die verbleibende Python-Gruppierung, Relationsauflösung und Metadaten, mit unveränderten Referenzen und Python-Fallback gemäß [Migrationsplan](rust-migration.md).
