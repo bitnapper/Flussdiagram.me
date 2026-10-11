@@ -8,10 +8,12 @@ import platform
 import statistics
 import sys
 import time
+import tempfile
 
 import riverfahrplan
 from riverfahrplan.build_cache import file_digest, generator_digest
-from riverfahrplan.catalogue import build_catalogue
+from riverfahrplan.catalogue import build_catalogue, write_catalogue
+from riverfahrplan.catalogue_rust import write_rust_catalogue
 from riverfahrplan.osm import OsmDataset
 from riverfahrplan.pbf import load_pbf_dataset, REGIONAL_FILTER_EXPRESSIONS
 
@@ -24,6 +26,8 @@ def main(argv=None):
     parser.add_argument('--rust-command', type=Path, required=True)
     parser.add_argument('--rust-timeout', type=float, default=300)
     parser.add_argument('--runs', type=int, default=3)
+    parser.add_argument('--mode', choices=['geometry', 'export'], default='geometry',
+                        help='export: compare complete file output, without coordinate return transport')
     parser.add_argument('--output', type=Path, required=True, help='new local JSON report')
     args = parser.parse_args(argv)
     if not args.osm_input and not args.pbf_input:
@@ -51,6 +55,8 @@ def main(argv=None):
         report['rust'] = {'path':str(binary), 'sha256':file_digest(binary)}
         report['generator_sha256'] = generator_digest()
         report['options'] = {'runs':args.runs, 'rust_timeout':args.rust_timeout,
+                             'mode':args.mode,
+                             'comparison':('canonical_json' if args.mode == 'export' else 'bytes'),
                              'osmium_command':args.osmium_command,
                              'pbf_filter_expressions':list(REGIONAL_FILTER_EXPRESSIONS)}
         save()
@@ -70,6 +76,35 @@ def main(argv=None):
             # Alternate order to reduce systematic cache/order bias.
             for backend in (('python','rust') if run % 2 else ('rust','python')):
                 print(f'Katalog {run}/{args.runs}: {backend}', flush=True)
+                if args.mode == 'export':
+                    with tempfile.TemporaryDirectory(dir=args.output.parent, prefix='catalogue-export-') as folder:
+                        path = Path(folder)/'catalogue.geojson'
+                        started = time.perf_counter()
+                        if backend == 'python':
+                            _, output = write_catalogue(dataset, path)
+                            count = len(output['features'])
+                            del output
+                        else:
+                            count = write_rust_catalogue(dataset, path, command=binary,
+                                                        timeout=args.rust_timeout)['features']
+                        elapsed = time.perf_counter()-started
+                        if not count:
+                            raise ValueError('no catalogue waterways; measurement is not useful')
+                        # Verification is deliberately outside the measured file export.
+                        output = json.loads(path.read_text())
+                        canonical = json.dumps(output, sort_keys=True, ensure_ascii=False,
+                                               separators=(',', ':'), allow_nan=False).encode()
+                        digest = hashlib.sha256(canonical).hexdigest()
+                        report['runs'].append({'run':run, 'backend':backend, 'seconds':elapsed,
+                            'canonical_sha256':digest, 'sha256':file_digest(path),
+                            'bytes':path.stat().st_size, 'features':count})
+                        del output, canonical
+                    save()
+                    if expected is None:
+                        expected = digest
+                    elif digest != expected:
+                        raise ValueError(f'{backend}: catalogue output differs')
+                    continue
                 started = time.perf_counter()
                 catalogue = build_catalogue(dataset, geometry_backend=backend,
                     rust_command=binary, rust_timeout=args.rust_timeout)

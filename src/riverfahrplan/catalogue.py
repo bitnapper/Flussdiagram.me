@@ -203,10 +203,7 @@ def filter_catalogue(catalogue, region_bbox):
     return filtered
 
 
-def build_catalogue(dataset, diagram_wikidata_ids=None, region_bbox=None, *,
-                    geometry_backend="python", rust_command=None, rust_timeout=300):
-    if geometry_backend not in {"python", "rust", "compare"}:
-        raise ValueError("Unbekanntes Katalog-Geometriebackend")
+def _catalogue_groups(dataset):
     groups = {}
 
     for relation in sorted(dataset.relations.values(), key=lambda item: item.osm_id):
@@ -258,6 +255,37 @@ def build_catalogue(dataset, diagram_wikidata_ids=None, region_bbox=None, *,
             "missing_relation_ids": set(),
         }
 
+    return groups
+
+
+def _group_properties(wikidata_id, group, diagram_wikidata_ids, geometry_complete):
+    names = []
+    waterway_types = set()
+    for element in [*group["relations"], *group["direct_ways"]]:
+        name = element.tags.get("name")
+        if name and name not in names:
+            names.append(name)
+        waterway_type = element.tags.get("waterway")
+        if waterway_type:
+            waterway_types.add(waterway_type)
+    properties = {
+        "feature_type": "waterway", "wikidata_id": actual_wikidata_id(wikidata_id),
+        "name": names[0] if names else None, "waterway_types": sorted(waterway_types),
+        "osm_relation_ids": sorted(relation.osm_id for relation in group["relations"]),
+        "osm_way_ids": sorted(group["way_ids"]), "geometry_complete": geometry_complete,
+    }
+    if actual_wikidata_id(wikidata_id) is None:
+        properties["river_id"] = wikidata_id
+    if diagram_wikidata_ids is not None:
+        properties["diagram_available"] = wikidata_id in diagram_wikidata_ids
+    return properties
+
+
+def build_catalogue(dataset, diagram_wikidata_ids=None, region_bbox=None, *,
+                    geometry_backend="python", rust_command=None, rust_timeout=300):
+    if geometry_backend not in {"python", "rust", "compare"}:
+        raise ValueError("Unbekanntes Katalog-Geometriebackend")
+    groups = _catalogue_groups(dataset)
     rust_output = None
     if geometry_backend != "python":
         from .catalogue_rust import rust_geometries
@@ -282,36 +310,8 @@ def build_catalogue(dataset, diagram_wikidata_ids=None, region_bbox=None, *,
                 encode = lambda value: json.dumps(value, sort_keys=True, allow_nan=False)
                 if encode(expected) != encode(rust_output[wikidata_id]):
                     raise ValueError(f"Rust-Katalog weicht bei {wikidata_id} von Python ab")
-        names = []
-        waterway_types = set()
-        for element in [*group["relations"], *group["direct_ways"]]:
-            name = element.tags.get("name")
-            if name and name not in names:
-                names.append(name)
-            waterway_type = element.tags.get("waterway")
-            if waterway_type:
-                waterway_types.add(waterway_type)
-
-        missing_relation_ids = sorted(group["missing_relation_ids"])
-        properties = {
-            "feature_type": "waterway",
-            "wikidata_id": actual_wikidata_id(wikidata_id),
-            "name": names[0] if names else None,
-            "waterway_types": sorted(waterway_types),
-            "osm_relation_ids": sorted(
-                relation.osm_id for relation in group["relations"]
-            ),
-            "osm_way_ids": sorted(group["way_ids"]),
-            "geometry_complete": not (
-                missing_way_ids or missing_node_ids or missing_relation_ids
-            ),
-        }
-        if actual_wikidata_id(wikidata_id) is None:
-            properties["river_id"] = wikidata_id
-        if diagram_wikidata_ids is not None:
-            properties["diagram_available"] = (
-                wikidata_id in diagram_wikidata_ids
-            )
+        properties = _group_properties(wikidata_id, group, diagram_wikidata_ids,
+            not (missing_way_ids or missing_node_ids or group["missing_relation_ids"]))
 
         feature = {
             "type": "Feature",

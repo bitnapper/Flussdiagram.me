@@ -76,3 +76,30 @@ def test_pbf_comparison_uses_regional_filter_and_records_input_scope(tmp_path, m
     assert result['options']['pbf_filter_expressions'] == list(benchmark.REGIONAL_FILTER_EXPRESSIONS)
     assert 'w/waterway' in result['options']['pbf_filter_expressions']
     assert result['dataset_counts'] == {'nodes':5, 'ways':3, 'relations':1}
+
+
+@pytest.mark.parametrize('change', ['key_order', 'coordinates', 'feature_order'])
+def test_export_verifies_values_and_order_outside_measurement(tmp_path, monkeypatch, change):
+    _, report, args = arguments(tmp_path)
+    def export(dataset, path, **kwargs):
+        output = benchmark.build_catalogue(dataset)
+        if change == 'coordinates':
+            output['features'][0]['geometry']['coordinates'][0][0] += 0.001
+        elif change == 'feature_order':
+            output['features'].reverse()
+        # Sorting keys changes file bytes, but does not change GeoJSON semantics.
+        path.write_text(json.dumps(output, sort_keys=True))
+        return {'features':len(output['features'])}
+    monkeypatch.setattr(benchmark, 'write_rust_catalogue', export)
+    status = benchmark.main([*args, '--mode', 'export'])
+    result = json.loads(report.read_text())
+    assert result['options']['comparison'] == 'canonical_json'
+    assert status == (0 if change == 'key_order' else 1)
+    if status:
+        assert result['status'] == 'failed'
+        assert 'median_seconds' not in result
+    else:
+        assert result['status'] == 'complete'
+        assert result['runs'][0]['sha256'] != result['runs'][1]['sha256']
+        assert result['runs'][0]['canonical_sha256'] == result['runs'][1]['canonical_sha256']
+    assert not list(tmp_path.glob('catalogue-export-*'))

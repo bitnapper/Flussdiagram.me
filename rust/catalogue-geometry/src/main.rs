@@ -1,7 +1,10 @@
 //! One versioned catalogue-geometry request per process; diagnostics on stderr.
 use serde::{Deserialize, Serialize};
+use serde_json::{json, Map, Value};
 use std::collections::{BTreeSet, HashMap, HashSet};
+use std::fs::OpenOptions;
 use std::io::{self, BufReader, BufWriter, Write};
+use std::path::Path;
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -21,6 +24,8 @@ struct Way {
 struct Group {
     id: String,
     way_ids: Vec<i64>,
+    #[serde(default)]
+    properties: Option<Map<String, Value>>,
 }
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -29,6 +34,10 @@ struct Request {
     nodes: Vec<Node>,
     ways: Vec<Way>,
     groups: Vec<Group>,
+    #[serde(default)]
+    generator: Option<Value>,
+    #[serde(default)]
+    region_bbox: Option<Value>,
 }
 #[derive(Serialize, Debug, PartialEq)]
 struct Geometry {
@@ -132,13 +141,166 @@ fn build(request: Request) -> Result<Response, String> {
     })
 }
 
+fn point_in_bbox(p: [f64; 2], b: [f64; 4]) -> bool {
+    b[0] <= p[0] && p[0] <= b[2] && b[1] <= p[1] && p[1] <= b[3]
+}
+
+fn segment_intersects(a: [f64; 2], z: [f64; 2], b: [f64; 4]) -> bool {
+    if point_in_bbox(a, b) || point_in_bbox(z, b) {
+        return true;
+    }
+    let dx = z[0] - a[0];
+    let dy = z[1] - a[1];
+    let (mut lower, mut upper): (f64, f64) = (0.0, 1.0);
+    for (denominator, numerator) in [
+        (-dx, a[0] - b[0]),
+        (dx, b[2] - a[0]),
+        (-dy, a[1] - b[1]),
+        (dy, b[3] - a[1]),
+    ] {
+        if denominator == 0.0 {
+            if numerator < 0.0 {
+                return false;
+            }
+            continue;
+        }
+        let ratio = numerator / denominator;
+        if denominator < 0.0 {
+            lower = lower.max(ratio);
+        } else {
+            upper = upper.min(ratio);
+        }
+        if lower > upper {
+            return false;
+        }
+    }
+    true
+}
+
+fn export(mut request: Request, path: &Path) -> Result<Value, String> {
+    if request.schema_version != 2 {
+        return Err("file export requires schema_version 2".into());
+    }
+    let generator = request.generator.clone().ok_or("missing generator")?;
+    let region_json = request.region_bbox.clone();
+    let region: Option<[f64; 4]> = region_json
+        .clone()
+        .map(serde_json::from_value)
+        .transpose()
+        .map_err(|e| format!("invalid region_bbox: {e}"))?;
+    if let Some(b) = region {
+        if !b.iter().all(|v| v.is_finite()) || b[0] >= b[2] || b[1] >= b[3] {
+            return Err("invalid region_bbox".into());
+        }
+    }
+    let properties: Vec<_> = request
+        .groups
+        .iter()
+        .map(|g| {
+            g.properties
+                .clone()
+                .ok_or_else(|| format!("missing properties: {}", g.id))
+        })
+        .collect::<Result<_, _>>()?;
+    request.schema_version = 1;
+    let response = build(request)?;
+    let file = OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .open(path)
+        .map_err(|e| e.to_string())?;
+    let mut writer = BufWriter::new(file);
+    writer
+        .write_all(b"{\"type\":\"FeatureCollection\",\"schema_version\":1,\"generator\":")
+        .map_err(|e| e.to_string())?;
+    serde_json::to_writer(&mut writer, &generator).map_err(|e| e.to_string())?;
+    if let Some(region_json) = region_json {
+        writer
+            .write_all(b",\"region_bbox\":")
+            .map_err(|e| e.to_string())?;
+        serde_json::to_writer(&mut writer, &region_json).map_err(|e| e.to_string())?;
+    }
+    writer
+        .write_all(b",\"features\":[")
+        .map_err(|e| e.to_string())?;
+    let mut count = 0;
+    let mut overall: Option<[f64; 4]> = None;
+    for (geometry, mut properties) in response.groups.into_iter().zip(properties) {
+        if let Some(region) = region {
+            let intersects = geometry.bbox.is_some_and(|b| {
+                !(b[2] < region[0] || b[0] > region[2] || b[3] < region[1] || b[1] > region[3])
+            }) && geometry
+                .segments
+                .iter()
+                .any(|s| s.windows(2).any(|p| segment_intersects(p[0], p[1], region)));
+            if !intersects {
+                continue;
+            }
+        }
+        let complete = properties
+            .get("geometry_complete")
+            .and_then(Value::as_bool)
+            .ok_or("invalid geometry_complete")?
+            && geometry.missing_way_ids.is_empty()
+            && geometry.missing_node_ids.is_empty();
+        properties.insert("geometry_complete".into(), Value::Bool(complete));
+        let line = match geometry.segments.len() {
+            0 => Value::Null,
+            1 => json!({"type":"LineString", "coordinates":geometry.segments[0]}),
+            _ => json!({"type":"MultiLineString", "coordinates":geometry.segments}),
+        };
+        let mut feature = json!({"type":"Feature", "id":format!("waterway-{}",geometry.id),
+                                 "properties":properties, "geometry":line});
+        if let Some(b) = geometry.bbox {
+            feature["bbox"] = json!(b);
+            if let Some(current) = &mut overall {
+                if b[0] < current[0] {
+                    current[0] = b[0];
+                }
+                if b[1] < current[1] {
+                    current[1] = b[1];
+                }
+                if b[2] > current[2] {
+                    current[2] = b[2];
+                }
+                if b[3] > current[3] {
+                    current[3] = b[3];
+                }
+            } else {
+                overall = Some(b);
+            }
+        }
+        if count > 0 {
+            writer.write_all(b",").map_err(|e| e.to_string())?;
+        }
+        serde_json::to_writer(&mut writer, &feature).map_err(|e| e.to_string())?;
+        count += 1;
+    }
+    writer.write_all(b"]").map_err(|e| e.to_string())?;
+    if let Some(b) = overall {
+        writer.write_all(b",\"bbox\":").map_err(|e| e.to_string())?;
+        serde_json::to_writer(&mut writer, &b).map_err(|e| e.to_string())?;
+    }
+    writer.write_all(b"}\n").map_err(|e| e.to_string())?;
+    writer.flush().map_err(|e| e.to_string())?;
+    let bytes = std::fs::metadata(path).map_err(|e| e.to_string())?.len();
+    Ok(json!({"schema_version":2, "features":count, "bytes":bytes}))
+}
+
 fn main() {
     let result = (|| -> Result<(), String> {
         let request = serde_json::from_reader(BufReader::new(io::stdin().lock()))
             .map_err(|e| format!("invalid request: {e}"))?;
-        let response = build(request)?;
+        let args: Vec<_> = std::env::args_os().skip(1).collect();
         let mut output = BufWriter::new(io::stdout().lock());
-        serde_json::to_writer(&mut output, &response).map_err(|e| e.to_string())?;
+        if args.is_empty() {
+            serde_json::to_writer(&mut output, &build(request)?).map_err(|e| e.to_string())?;
+        } else if args.len() == 2 && args[0] == "--output" {
+            serde_json::to_writer(&mut output, &export(request, Path::new(&args[1]))?)
+                .map_err(|e| e.to_string())?;
+        } else {
+            return Err("usage: worker [--output new-file]".into());
+        }
         output.write_all(b"\n").map_err(|e| e.to_string())?;
         output.flush().map_err(|e| e.to_string())
     })();
