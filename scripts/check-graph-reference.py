@@ -44,7 +44,7 @@ def canonical_bytes(value):
                       separators=(",", ":"), allow_nan=False).encode()
 
 
-def snapshot(dataset, river_id, include_model=True, *, backend="python", rust_command=None):
+def snapshot(dataset, river_id, include_model=True, *, backend="python", path_backend="python", rust_command=None):
     result = build_graph(dataset, river_id, backend=backend, rust_command=rust_command)
     # The frozen artifact compares set values; compare mode also verifies
     # their iteration. Node and adjacency order can resolve equal scores.
@@ -65,7 +65,8 @@ def snapshot(dataset, river_id, include_model=True, *, backend="python", rust_co
         },
     }
     if include_model:
-        output["model"] = build_river_model(dataset, result, river_id).as_dict()
+        output["model"] = build_river_model(dataset, result, river_id,
+            path_backend=path_backend, rust_command=rust_command).as_dict()
     return output
 
 
@@ -94,7 +95,7 @@ def differences(expected, actual, path="", field=None):
     return [] if expected == actual else [f"{path}: {expected!r} != {actual!r}"]
 
 
-def run_corpus(runs, *, backend="python", rust_command=None):
+def run_corpus(runs, *, backend="python", path_backend="python", rust_command=None):
     cases, timings = {}, {}
     for name, filename, river_id, old_canal in CASES:
         dataset = load_case(filename, old_canal)
@@ -107,7 +108,7 @@ def run_corpus(runs, *, backend="python", rust_command=None):
         durations, first = [], None
         for _ in range(runs):
             started = time.perf_counter()
-            output = snapshot(dataset, river_id, backend=backend, rust_command=rust_command)
+            output = snapshot(dataset, river_id, backend=backend, path_backend=path_backend, rust_command=rust_command)
             durations.append(time.perf_counter()-started)
             if first is None:
                 first = output
@@ -127,18 +128,20 @@ def main(argv=None):
     action.add_argument("--record", type=Path, help="Explicitly write/replace a reviewed Python reference")
     parser.add_argument("--runs", type=int, default=3)
     parser.add_argument("--backend", choices=("python", "rust", "compare"), default="python")
+    parser.add_argument("--path-backend", choices=("python", "rust", "compare"), default="python")
     parser.add_argument("--rust-command", help="Built native worker; required for rust/compare")
     parser.add_argument("--report", type=Path, help="Optional local timings/environment JSON")
     args = parser.parse_args(argv)
     if args.runs < 1:
         parser.error("--runs must be positive")
-    if args.backend != "python" and not args.rust_command:
-        parser.error("--backend rust/compare requires --rust-command")
-    if args.record and args.backend != "python":
+    if (args.backend != "python" or args.path_backend != "python") and not args.rust_command:
+        parser.error("rust/compare backends require --rust-command")
+    if args.record and (args.backend != "python" or args.path_backend != "python"):
         parser.error("references may only be recorded from Python")
     if args.report and args.report.resolve() == (args.check or args.record).resolve():
         parser.error("reference and report must have different paths")
-    reference, timings = run_corpus(args.runs, backend=args.backend, rust_command=args.rust_command)
+    reference, timings = run_corpus(args.runs, backend=args.backend,
+        path_backend=args.path_backend, rust_command=args.rust_command)
     mismatches = []
     if args.check:
         mismatches = differences(json.loads(args.check.read_text()), reference)
@@ -147,13 +150,13 @@ def main(argv=None):
         args.record.write_text(json.dumps(reference, indent=2, ensure_ascii=False, allow_nan=False)+"\n")
     if args.report:
         args.report.parent.mkdir(parents=True, exist_ok=True)
-        args.report.write_text(json.dumps({"backend": args.backend, "platform": platform.platform(),
+        args.report.write_text(json.dumps({"backend": args.backend, "path_backend": args.path_backend, "platform": platform.platform(),
             "python": platform.python_version(), "versions": {name: version(name) for name in
             ("networkx", "pyproj", "shapely")}, "runs": args.runs,
             "timings": timings, "differences": mismatches}, indent=2)+"\n")
     for mismatch in mismatches[:20]:
         print(mismatch)
-    print(f"{len(reference['cases'])} cases, {len(mismatches)} differences; backend: {args.backend}")
+    print(f"{len(reference['cases'])} cases, {len(mismatches)} differences; graph: {args.backend}; main path: {args.path_backend}")
     return 1 if mismatches else 0
 
 

@@ -1,4 +1,4 @@
-//! Graph construction only. Path selection and hydrology remain in Python.
+//! Graph construction; main selection is a separate migration boundary.
 use super::*;
 use geographiclib_rs::{Geodesic, InverseGeodesic};
 use raw::{tag, RawWay, Relation};

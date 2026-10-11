@@ -1,0 +1,430 @@
+//! Main-component and path selection; input order is an explicit legacy contract.
+use super::*;
+use std::cmp::Ordering;
+use std::collections::{BinaryHeap, VecDeque};
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct WeightedEdge {
+    nodes: [i64; 2],
+    length_m: f64,
+}
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct ComponentsRequest {
+    schema_version: u32,
+    edges: Vec<WeightedEdge>,
+}
+#[derive(Serialize)]
+struct ComponentsResponse {
+    schema_version: u32,
+    components: Vec<Vec<i64>>,
+}
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Neighbor {
+    node: i64,
+    length_m: f64,
+}
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Component {
+    node_order: Vec<i64>,
+    adjacency: Vec<Vec<Neighbor>>,
+}
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Vote {
+    nodes: [i64; 2],
+    votes: u64,
+}
+#[derive(Deserialize)]
+#[serde(rename_all = "snake_case")]
+enum SumMode {
+    Plain,
+    Compensated,
+}
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct PathRequest {
+    schema_version: u32,
+    components: Vec<Component>,
+    directed_votes: Vec<Vote>,
+    sum_mode: SumMode,
+}
+#[derive(Serialize)]
+struct PathResponse {
+    schema_version: u32,
+    component_index: usize,
+    component_weight_m: f64,
+    mouth_node_id: i64,
+    path_node_ids: Vec<i64>,
+}
+
+#[derive(Default)]
+struct Graph {
+    ids: Vec<i64>,
+    index: HashMap<i64, usize>,
+    adjacency: Vec<Vec<(usize, f64)>>,
+}
+impl Graph {
+    fn node(&mut self, id: i64) -> usize {
+        if let Some(index) = self.index.get(&id) {
+            return *index;
+        }
+        let index = self.ids.len();
+        self.ids.push(id);
+        self.index.insert(id, index);
+        self.adjacency.push(Vec::new());
+        index
+    }
+    fn edge(&mut self, a: i64, b: i64, length: f64) -> Result<(), String> {
+        if a == b || !length.is_finite() || length < 0.0 {
+            return Err("invalid main edge".into());
+        }
+        let (a, b) = (self.node(a), self.node(b));
+        for (u, v) in [(a, b), (b, a)] {
+            if let Some(existing) = self.adjacency[u].iter_mut().find(|(n, _)| *n == v) {
+                if existing.1 != length {
+                    return Err("inconsistent main edge weights".into());
+                }
+            } else {
+                self.adjacency[u].push((v, length));
+            }
+        }
+        Ok(())
+    }
+    fn components(&self) -> Vec<Vec<i64>> {
+        let mut visited = vec![false; self.ids.len()];
+        let mut result = Vec::new();
+        for root in 0..self.ids.len() {
+            if visited[root] {
+                continue;
+            }
+            visited[root] = true;
+            let mut queue = VecDeque::from([root]);
+            let mut nodes = vec![self.ids[root]];
+            while let Some(u) = queue.pop_front() {
+                for (v, _) in &self.adjacency[u] {
+                    if !visited[*v] {
+                        visited[*v] = true;
+                        nodes.push(self.ids[*v]);
+                        queue.push_back(*v);
+                    }
+                }
+            }
+            result.push(nodes);
+        }
+        result
+    }
+}
+fn sum(values: impl Iterator<Item = f64>, mode: &SumMode) -> f64 {
+    let (mut total, mut compensation) = (0.0_f64, 0.0_f64);
+    for x in values {
+        let next = total + x;
+        if matches!(mode, SumMode::Compensated) {
+            compensation += if total.abs() >= x.abs() {
+                (total - next) + x
+            } else {
+                (x - next) + total
+            };
+        }
+        total = next;
+    }
+    if compensation != 0.0 && compensation.is_finite() {
+        total += compensation;
+    }
+    total
+}
+fn prepare(component: Component, mode: &SumMode) -> Result<(Graph, f64), String> {
+    if component.node_order.is_empty() || component.adjacency.len() != component.node_order.len() {
+        return Err("invalid component shape".into());
+    }
+    let mut graph = Graph::default();
+    for id in &component.node_order {
+        if graph.index.contains_key(id) {
+            return Err("duplicate component node".into());
+        }
+        graph.node(*id);
+    }
+    let mut weights = HashMap::new();
+    let mut degrees = Vec::new();
+    for (u, neighbors) in component.node_order.iter().zip(&component.adjacency) {
+        if neighbors.is_empty() {
+            return Err("isolated component node".into());
+        }
+        for n in neighbors {
+            if !graph.index.contains_key(&n.node)
+                || weights.insert((*u, n.node), n.length_m).is_some()
+            {
+                return Err("invalid component adjacency".into());
+            }
+            graph.edge(*u, n.node, n.length_m)?;
+        }
+        degrees.push(sum(neighbors.iter().map(|n| n.length_m), mode));
+    }
+    for ((u, v), length) in &weights {
+        if weights.get(&(*v, *u)) != Some(length) {
+            return Err("asymmetric component adjacency".into());
+        }
+    }
+    if graph.components().len() != 1 {
+        return Err("disconnected component".into());
+    }
+    let weight = sum(degrees.into_iter(), mode) / 2.0;
+    if !weight.is_finite() {
+        return Err("component weight overflow".into());
+    }
+    Ok((graph, weight))
+}
+#[derive(Clone, Copy)]
+struct Entry {
+    distance: f64,
+    counter: u64,
+    node: usize,
+}
+impl PartialEq for Entry {
+    fn eq(&self, other: &Self) -> bool {
+        self.distance == other.distance && self.counter == other.counter
+    }
+}
+impl Eq for Entry {}
+impl PartialOrd for Entry {
+    fn partial_cmp(&self, other: &Self) -> Option<Ordering> {
+        Some(self.cmp(other))
+    }
+}
+impl Ord for Entry {
+    fn cmp(&self, other: &Self) -> Ordering {
+        other
+            .distance
+            .partial_cmp(&self.distance)
+            .unwrap()
+            .then_with(|| other.counter.cmp(&self.counter))
+    }
+}
+fn farthest(graph: &Graph, mouth: usize) -> Result<usize, String> {
+    let n = graph.ids.len();
+    let mut settled = vec![None; n];
+    let mut seen = vec![None; n];
+    let mut heap = BinaryHeap::new();
+    heap.push(Entry {
+        distance: 0.0,
+        counter: 0,
+        node: mouth,
+    });
+    seen[mouth] = Some(0.0);
+    let mut counter = 1;
+    let mut farthest = mouth;
+    let mut maximum = 0.0;
+    while let Some(Entry { distance, node, .. }) = heap.pop() {
+        if settled[node].is_some() {
+            continue;
+        }
+        settled[node] = Some(distance);
+        if distance > maximum {
+            maximum = distance;
+            farthest = node;
+        }
+        for (v, cost) in &graph.adjacency[node] {
+            let next = distance + cost;
+            if !next.is_finite() {
+                return Err("path distance overflow".into());
+            }
+            if let Some(previous) = settled[*v] {
+                if next < previous {
+                    return Err("contradictory path weights".into());
+                }
+            } else if seen[*v].is_none_or(|previous| next < previous) {
+                seen[*v] = Some(next);
+                heap.push(Entry {
+                    distance: next,
+                    counter,
+                    node: *v,
+                });
+                counter += 1;
+            }
+        }
+    }
+    Ok(farthest)
+}
+fn shortest(graph: &Graph, source: usize, target: usize) -> Result<Vec<i64>, String> {
+    if source == target {
+        return Ok(vec![graph.ids[source]]);
+    }
+    let n = graph.ids.len();
+    let mut settled = [vec![None; n], vec![None; n]];
+    let mut seen = [vec![None; n], vec![None; n]];
+    let mut predecessors = [vec![None; n], vec![None; n]];
+    let mut heaps = [BinaryHeap::new(), BinaryHeap::new()];
+    let mut counter = 2;
+    let mut direction = 1;
+    let mut final_distance = None;
+    let mut meeting = None;
+    for (d, node) in [(0, source), (1, target)] {
+        seen[d][node] = Some(0.0);
+        heaps[d].push(Entry {
+            distance: 0.0,
+            counter: d as u64,
+            node,
+        });
+    }
+    while !heaps[0].is_empty() && !heaps[1].is_empty() {
+        direction = 1 - direction;
+        let Entry { distance, node, .. } = heaps[direction].pop().unwrap();
+        if settled[direction][node].is_some() {
+            continue;
+        }
+        settled[direction][node] = Some(distance);
+        if settled[1 - direction][node].is_some() {
+            let meet: usize = meeting.ok_or("missing meeting node")?;
+            let mut path = vec![meet];
+            while let Some(previous) = predecessors[0][*path.last().unwrap()] {
+                path.push(previous);
+            }
+            path.reverse();
+            let mut node = predecessors[1][meet];
+            while let Some(current) = node {
+                path.push(current);
+                node = predecessors[1][current];
+            }
+            return Ok(path.into_iter().map(|index| graph.ids[index]).collect());
+        }
+        for (v, cost) in &graph.adjacency[node] {
+            let next = distance + cost;
+            if !next.is_finite() {
+                return Err("path distance overflow".into());
+            }
+            if let Some(previous) = settled[direction][*v] {
+                if next < previous {
+                    return Err("contradictory path weights".into());
+                }
+            } else if seen[direction][*v].is_none_or(|previous| next < previous) {
+                seen[direction][*v] = Some(next);
+                predecessors[direction][*v] = Some(node);
+                heaps[direction].push(Entry {
+                    distance: next,
+                    counter,
+                    node: *v,
+                });
+                counter += 1;
+                if let Some(other) = seen[1 - direction][*v] {
+                    let total = next + other;
+                    if final_distance.is_none_or(|previous| previous > total) {
+                        final_distance = Some(total);
+                        meeting = Some(*v);
+                    }
+                }
+            }
+        }
+    }
+    Err("no main path found".into())
+}
+fn select(input: PathRequest) -> Result<PathResponse, String> {
+    if input.schema_version != 9 {
+        return Err("main path requires schema_version 9".into());
+    }
+    let mut selected = None;
+    let mut all_nodes = HashSet::new();
+    for (index, component) in input.components.into_iter().enumerate() {
+        for node in &component.node_order {
+            if !all_nodes.insert(*node) {
+                return Err("component nodes overlap".into());
+            }
+        }
+        let (graph, weight) = prepare(component, &input.sum_mode)?;
+        if selected
+            .as_ref()
+            .is_none_or(|(_, _, previous)| weight > *previous)
+        {
+            selected = Some((index, graph, weight));
+        }
+    }
+    let (index, graph, weight) = selected.ok_or("No main-river edges were found")?;
+    let mut scores = vec![(0_i128, 0_i128); graph.ids.len()];
+    let mut vote_edges = HashSet::new();
+    for vote in input.directed_votes {
+        if vote.votes == 0 || vote.nodes[0] == vote.nodes[1] || !vote_edges.insert(vote.nodes) {
+            return Err("invalid direction votes".into());
+        }
+        if let (Some(a), Some(b)) = (
+            graph.index.get(&vote.nodes[0]),
+            graph.index.get(&vote.nodes[1]),
+        ) {
+            if graph.adjacency[*a].iter().any(|(node, _)| node == b) {
+                scores[*a].1 += i128::from(vote.votes);
+                scores[*b].0 += i128::from(vote.votes);
+            }
+        }
+    }
+    let mut candidates: Vec<_> = (0..graph.ids.len())
+        .filter(|n| graph.adjacency[*n].len() == 1)
+        .collect();
+    if candidates.is_empty() {
+        candidates.extend(0..graph.ids.len());
+    }
+    let score = |node: usize| {
+        let (incoming, outgoing) = scores[node];
+        (incoming - outgoing, incoming, -outgoing)
+    };
+    let mut mouth = candidates[0];
+    for node in candidates.into_iter().skip(1) {
+        if score(node) > score(mouth) {
+            mouth = node;
+        }
+    }
+    let source = farthest(&graph, mouth)?;
+    let path = shortest(&graph, mouth, source)?;
+    Ok(PathResponse {
+        schema_version: 1,
+        component_index: index,
+        component_weight_m: weight,
+        mouth_node_id: graph.ids[mouth],
+        path_node_ids: path,
+    })
+}
+pub(super) fn run(components: bool) -> Result<Value, String> {
+    if components {
+        let input: ComponentsRequest = serde_json::from_reader(BufReader::new(io::stdin().lock()))
+            .map_err(|e| e.to_string())?;
+        if input.schema_version != 8 {
+            return Err("main components require schema_version 8".into());
+        }
+        let mut graph = Graph::default();
+        let mut seen = HashSet::new();
+        for e in input.edges {
+            let key = if e.nodes[0] < e.nodes[1] {
+                e.nodes
+            } else {
+                [e.nodes[1], e.nodes[0]]
+            };
+            if !seen.insert(key) {
+                return Err("duplicate main edge".into());
+            }
+            graph.edge(e.nodes[0], e.nodes[1], e.length_m)?;
+        }
+        if graph.ids.is_empty() {
+            return Err("No main-river edges were found".into());
+        }
+        return serde_json::to_value(ComponentsResponse {
+            schema_version: 1,
+            components: graph.components(),
+        })
+        .map_err(|e| e.to_string());
+    }
+    let input =
+        serde_json::from_reader(BufReader::new(io::stdin().lock())).map_err(|e| e.to_string())?;
+    serde_json::to_value(select(input)?).map_err(|e| e.to_string())
+}
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn float_sum_modes_match_interpreter_contract() {
+        assert_eq!(sum([1e16, 1.0, 1.0].into_iter(), &SumMode::Plain), 1e16);
+        assert_eq!(
+            sum([1e16, 1.0, 1.0].into_iter(), &SumMode::Compensated),
+            1e16 + 2.0
+        );
+    }
+}

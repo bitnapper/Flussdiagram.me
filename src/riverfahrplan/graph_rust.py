@@ -9,7 +9,7 @@ import subprocess
 import networkx as nx
 
 
-def _run(command, mode, request, timeout):
+def _run(command, mode, request, timeout, *, decoder=None):
     if not command or not math.isfinite(timeout) or timeout <= 0:
         raise ValueError("Rust-Graph benötigt Binary und positiven endlichen Timeout")
     argv = [os.fspath(command)] if isinstance(command, (str, os.PathLike)) else list(command)
@@ -36,7 +36,7 @@ def _run(command, mode, request, timeout):
     if process.returncode:
         raise ValueError(f"Rust-Graph fehlgeschlagen (Exit {process.returncode}): {errors[:1000]}")
     try:
-        return _decode(json.loads(output))
+        return (decoder or _decode)(json.loads(output))
     except (ValueError, TypeError, KeyError) as error:
         raise ValueError(f"Rust-Graph liefert ungültiges Ergebnis: {error}") from error
 
