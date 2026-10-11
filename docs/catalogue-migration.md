@@ -117,4 +117,34 @@ cargo build --release --locked --manifest-path rust/catalogue-geometry/Cargo.tom
   --output build/benchmarks/catalogue-rust-export-phases-20261011.json
 ```
 
-Bitte nur diesen neuen Bericht bereitstellen; ein Regional-Build ist dafür nicht erforderlich. Die nächste Portierung betrifft die verbleibende Python-Gruppierung, Relationsauflösung und Metadaten, mit unveränderten Referenzen und Python-Fallback gemäß [Migrationsplan](rust-migration.md).
+Dieser Phasenvergleich ist abgeschlossen; für die nächste Messung gilt der folgende Rohdatenmodus. Ein Regional-Build ist dafür nicht erforderlich.
+
+
+## Dritter Rust-Schritt: Gruppierung, Relationsauflösung und Metadaten
+
+Der reale Phasenbericht vom 11. Oktober bestätigt erneut alle 122.464 Gewässer und dieselbe kanonische Prüfsumme. Gesamtmediane: Python 38,00 Sekunden, Rust-Pfad 50,58 Sekunden. Im bisherigen Rust-Pfad benötigen Python-Gruppierung und Anfragevorbereitung gemeinsam 33,73 Sekunden (Median ihrer Summe je Lauf), Anfrage-Encoding 7,75 Sekunden und der Worker-Aufruf 8,24 Sekunden. Innerhalb des Workers entfallen 2,78 Sekunden auf Geometrie und 3,43 Sekunden auf Dateiausgabe. Gruppierung und Vorbereitung verschieben Zeit zwischen den Läufen, bleiben zusammen jedoch ähnlich; eine mögliche Speicherbereinigung ist nicht als Ursache nachgewiesen.
+
+`--mode raw-export` übergibt rohe OSM-Records an Rust. Rust entscheidet über Relationsklassifikation, Zulässigkeit einer OSM-only-Relation, verschachtelte Mitglieder einschließlich Zyklen und fehlender Relationen, Ausschluss der Rolle `tributary` aus Kataloggeometrie, Abdeckung benannter Ways durch Relationen, verbundene gleichnamige Way-Komponenten, Q-/R-/W-Identitäten, Namen, Gewässertypen und Diagrammverfügbarkeit. Anschließend verwendet es denselben Geometrie- und Dateiexport wie der vorherige Schritt. Die bisherigen Modi `geometry` und `export` bleiben zur Gegenprüfung erhalten; der Regional-Build bleibt Python.
+
+Der Transport verwendet intern Anfrageversion 3 und `--raw-output`; die kleine Exportbestätigung bleibt Version 2. Python wählt nur eine konservative Datenobergrenze: alle Ways der Katalogtypen und sämtliche vorhandenen Way-Mitglieder aller geladenen Relationen, alle geladenen Relationen sowie die verfügbaren Knoten dieser Ways. Die Way-Mitgliedschaft wird ohne Gruppenentscheidung gesammelt, einschließlich untergeordneter Relationen im Datensatz. Tags und Mitglieder werden unverändert übertragen, Referenzen auf Ganzzahlen normalisiert. Fehlende Objekte werden nicht erfunden.
+
+Ein Detail der Python-Semantik bleibt ausdrücklich in der Übergabe: pro Way der Namensschlüssel `(name or '').strip().casefold()`. Damit hängt die Zusammenfassung nicht von einer anderen Unicode-Version in Rust ab. Das ist noch keine vollständige Entfernung von Python: Datensatzimport, konservative Transportauswahl, Unicode-Normalisierung und Orchestrierung bleiben Python. Der Worker ordnet die Komponenten und bestimmt ihre Metadaten selbst; im neuen Pfad werden die Python-Gruppierungs-/Metadatenfunktionen nicht aufgerufen.
+
+Die Anfrage wird Objekt für Objekt in eine temporäre UTF-8-JSON-Datei geschrieben und über stdin gelesen. Dadurch entsteht keine zusätzliche vollständige Liste von Python-Transport-Dictionaries und kein kompletter Anfrage-String. Node-ID-Sets, Way-Referenzlisten und die geladenen OSM-Daten bleiben vorhanden. Rust liest weiterhin den gesamten relevanten Datensatz in den Speicher. Dateiübergabe statt Pipe-Encoding verändert die Transportkosten; der Benchmark misst diesen Aufwand mit, verspricht aber keinen Geschwindigkeits- oder RAM-Gewinn.
+
+`raw_request_file_seconds` umfasst Auswahl, Namensnormalisierung, JSON-Encoding, Text-Encoding und Schreiben/Schließen der Anfrage. `worker_call_seconds` umfasst den gesamten Worker. Darin liegen `rust_receive_seconds`, neu `rust_grouping_seconds`, `rust_geometry_seconds` und `rust_file_seconds`. `export_finalize_seconds` umfasst Antwortprüfung und Dateiübernahme. Die Anfrage und die Ausgabe werden nach jeder Messung entfernt. Zeit für Datenfreigabe und Aufräumen gehört zum Gesamtvergleich, soweit sie innerhalb des Exportaufrufs liegt; Phasen sind weiterhin nicht doppelt zu addieren.
+
+Die zwölf eingefrorenen Referenzen bestehen auch im Rohdatenpfad. Zusätzlich prüfen 24 reproduzierbare Vergleichsdatensätze Rollen, verschachtelte/zyklische Relationen, fehlende Ways/Knoten/Relationen, Unicode-Namen, Strukturrelationen, OSM-only-Fälle, Identitäten, Diagrammverfügbarkeit und Gebietsfilter. Tests blockieren dabei die Python-Gruppierungsfunktionen ausdrücklich. Fehler/Timeouts sowie vorhandene Ausgaben hinterlassen keine veröffentlichte neue Datei; temporäre Anfragen werden aufgeräumt. Bestehende Referenzen wurden nicht geändert.
+
+Nach Aktualisierung und Neubau des Workers bitte denselben PBF verwenden:
+
+```sh
+cargo build --release --locked --manifest-path rust/catalogue-geometry/Cargo.toml
+.venv/bin/python scripts/benchmark-catalogue.py \
+  --mode raw-export \
+  --pbf-input var/pbf/dach-latest.osm.pbf \
+  --rust-command rust/catalogue-geometry/target/release/riverfahrplan-catalogue-geometry \
+  --output build/benchmarks/catalogue-rust-raw-export-20261011.json
+```
+
+Der Berichtspfad muss neu sein. Für die Auswertung genügt dieser JSON-Bericht. Die Rohdaten-Anfrage benötigt temporären freien Plattenplatz; weder vorhandene dist-Dateien noch der PBF werden geändert. Nach realer Parität folgen Import/Transport und die spätere produktive Integration mit explizitem Python-Fallback gemäß [Migrationsplan](rust-migration.md).

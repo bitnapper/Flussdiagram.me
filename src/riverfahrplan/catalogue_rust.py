@@ -148,3 +148,93 @@ def write_rust_catalogue(dataset, path, diagram_wikidata_ids=None, region_bbox=N
         if phase_times is not None:
             phase_times['export_finalize_seconds'] = time.perf_counter() - started
     return result
+
+
+def _write_raw_request(dataset, path, diagram_ids, region_bbox, measured):
+    """Stream records without duplicating the dataset as Python transport lists.
+
+    Selection is a conservative transport superset, not waterway grouping.
+    Names use the reference interpreter's Unicode normalization until native import.
+    """
+    from . import __version__
+    from .graph import CATALOGUE_WATERWAYS
+    referenced = {int(m['ref']) for r in dataset.relations.values() for m in r.members
+                  if m.get('type') == 'way' and m.get('ref') is not None}
+    ways = [w for w in dataset.ways.values()
+            if w.osm_id in referenced or w.tags.get('waterway') in CATALOGUE_WATERWAYS]
+    needed = {node for w in ways for node in w.node_ids}
+    with path.open('w', encoding='utf-8') as stream:
+        header = {'schema_version':3, 'generator':{'name':'osm-river-fahrplan','version':__version__},
+                  'region_bbox':region_bbox, 'diagram_ids':None if diagram_ids is None else sorted(diagram_ids),
+                  'measure_phases':measured}
+        encode = lambda value: json.dumps(value, ensure_ascii=False, separators=(',', ':'), allow_nan=False)
+        stream.write(encode(header)[:-1])
+        def array(key, records):
+            stream.write(',"'+key+'":[ ')
+            first = True
+            for record in records:
+                if not first: stream.write(',')
+                stream.write(encode(record))
+                first = False
+            stream.write(']')
+        array('nodes', ({'id':n.osm_id,'lon':n.lon,'lat':n.lat}
+                        for n in dataset.nodes.values() if n.osm_id in needed))
+        array('ways', ({'id':w.osm_id,'nodes':w.node_ids,'tags':w.tags,
+                       'name_key':(w.tags.get('name') or '').strip().casefold()} for w in ways))
+        array('relations', ({'id':r.osm_id,'tags':r.tags,'members':[
+            {'type':m.get('type') or '', 'ref':None if m.get('ref') is None else int(m['ref']),
+             'role':m.get('role')} for m in r.members]} for r in dataset.relations.values()))
+        stream.write('}\n')
+
+
+def write_raw_rust_catalogue(dataset, path, diagram_wikidata_ids=None, region_bbox=None,
+                             *, command, timeout=300, phase_times=None):
+    """Experimental complete Rust catalogue from raw records, benchmark only."""
+    if not command or not _finite_number(timeout) or timeout <= 0:
+        raise ValueError('Rust-Katalog benötigt Binary und positiven endlichen Timeout')
+    path = Path(path)
+    if path.exists(): raise ValueError('Rust-Katalogausgabe existiert bereits')
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(dir=path.parent, prefix='catalogue-raw-') as directory:
+        request = Path(directory)/'request.json'
+        temporary = Path(directory)/'catalogue.geojson'
+        started = time.perf_counter()
+        _write_raw_request(dataset, request, diagram_wikidata_ids, region_bbox, phase_times is not None)
+        if phase_times is not None:
+            phase_times['raw_request_file_seconds'] = time.perf_counter()-started
+        started = time.perf_counter()
+        try:
+            with request.open('rb') as source:
+                process = subprocess.run([str(command), '--raw-output', str(temporary)],
+                    stdin=source, text=True, capture_output=True, timeout=timeout, check=False)
+        except (OSError, subprocess.TimeoutExpired) as error:
+            raise ValueError(f'Rust-Katalog konnte nicht ausgeführt werden: {error}') from error
+        if phase_times is not None:
+            phase_times['worker_call_seconds'] = time.perf_counter()-started
+        started = time.perf_counter()
+        if process.returncode:
+            raise ValueError(f'Rust-Katalog fehlgeschlagen (Exit {process.returncode}): {process.stderr[:1000]}')
+        try:
+            result = json.loads(process.stdout)
+        except ValueError as error:
+            raise ValueError('Rust-Katalog liefert ungültiges JSON') from error
+        expected = {'schema_version','features','bytes'}
+        if phase_times is not None: expected.add('phase_seconds')
+        if (type(result) is not dict or set(result) != expected
+                or type(result['schema_version']) is not int or result['schema_version'] != 2
+                or type(result['features']) is not int
+                or not 0 <= result['features'] <= len(dataset.ways)+len(dataset.relations)
+                or type(result['bytes']) is not int or not temporary.is_file()
+                or result['bytes'] != temporary.stat().st_size or result['bytes'] <= 0):
+            raise ValueError('Rust-Katalog liefert eine ungültige Exportbestätigung')
+        if phase_times is not None:
+            timings = result['phase_seconds']
+            if (type(timings) is not dict or set(timings) != {'rust_receive_seconds',
+                    'rust_grouping_seconds','rust_geometry_seconds','rust_file_seconds'}
+                    or any(not _finite_number(v) or v < 0 for v in timings.values())):
+                raise ValueError('Rust-Katalog liefert ungültige Phasenzeiten')
+            phase_times.update(timings)
+        temporary.replace(path)
+        if phase_times is not None:
+            phase_times['export_finalize_seconds'] = time.perf_counter()-started
+    return result

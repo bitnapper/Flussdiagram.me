@@ -1,4 +1,5 @@
 //! One versioned catalogue-geometry request per process; diagnostics on stderr.
+mod raw;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Map, Value};
 use std::collections::{BTreeSet, HashMap, HashSet};
@@ -302,22 +303,35 @@ fn export(mut request: Request, path: &Path, receive_seconds: f64) -> Result<Val
 
 fn main() {
     let result = (|| -> Result<(), String> {
-        let started = Instant::now();
-        let request = serde_json::from_reader(BufReader::new(io::stdin().lock()))
-            .map_err(|e| format!("invalid request: {e}"))?;
-        let receive_seconds = started.elapsed().as_secs_f64();
         let args: Vec<_> = std::env::args_os().skip(1).collect();
+        let raw_mode = args.len() == 2 && args[0] == "--raw-output";
+        let started = Instant::now();
+        let (request, receive_seconds, grouping_seconds) = if raw_mode {
+            let raw = serde_json::from_reader(BufReader::new(io::stdin().lock()))
+                .map_err(|e| format!("invalid raw request: {e}"))?;
+            let receive = started.elapsed().as_secs_f64();
+            let started = Instant::now();
+            let request = raw::prepare(raw)?;
+            (request, receive, Some(started.elapsed().as_secs_f64()))
+        } else {
+            let request = serde_json::from_reader(BufReader::new(io::stdin().lock()))
+                .map_err(|e| format!("invalid request: {e}"))?;
+            (request, started.elapsed().as_secs_f64(), None)
+        };
         let mut output = BufWriter::new(io::stdout().lock());
         if args.is_empty() {
             serde_json::to_writer(&mut output, &build(request)?).map_err(|e| e.to_string())?;
-        } else if args.len() == 2 && args[0] == "--output" {
-            serde_json::to_writer(
-                &mut output,
-                &export(request, Path::new(&args[1]), receive_seconds)?,
-            )
-            .map_err(|e| e.to_string())?;
+        } else if args.len() == 2 && (args[0] == "--output" || raw_mode) {
+            let measured = request.measure_phases;
+            let mut result = export(request, Path::new(&args[1]), receive_seconds)?;
+            if measured {
+                if let Some(seconds) = grouping_seconds {
+                    result["phase_seconds"]["rust_grouping_seconds"] = json!(seconds);
+                }
+            }
+            serde_json::to_writer(&mut output, &result).map_err(|e| e.to_string())?;
         } else {
-            return Err("usage: worker [--output new-file]".into());
+            return Err("usage: worker [--output|--raw-output new-file]".into());
         }
         output.write_all(b"\n").map_err(|e| e.to_string())?;
         output.flush().map_err(|e| e.to_string())

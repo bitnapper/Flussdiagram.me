@@ -7,7 +7,7 @@ from types import SimpleNamespace
 import pytest
 
 from riverfahrplan.catalogue import build_catalogue, write_catalogue
-from riverfahrplan.catalogue_rust import rust_geometries, write_rust_catalogue
+from riverfahrplan.catalogue_rust import rust_geometries, write_rust_catalogue, write_raw_rust_catalogue
 from riverfahrplan.osm import OsmDataset
 
 FIXTURES = Path(__file__).parent/'fixtures'
@@ -194,3 +194,74 @@ def test_invalid_worker_timings_do_not_publish_export(tmp_path, monkeypatch, bad
         write_rust_catalogue(load(), path, command='worker', phase_times={})
     assert not path.exists()
     assert list(tmp_path.iterdir()) == []
+
+
+@pytest.mark.parametrize('case', CASES)
+def test_raw_rust_export_matches_frozen_catalogue(case, worker, tmp_path, monkeypatch):
+    # No hidden use of Python grouping or metadata in the raw export adapter.
+    def forbidden(*args, **kwargs):
+        raise AssertionError('Python grouping must not be used')
+    monkeypatch.setattr('riverfahrplan.catalogue._catalogue_groups', forbidden)
+    monkeypatch.setattr('riverfahrplan.catalogue._group_properties', forbidden)
+    phases = {}
+    path = tmp_path/'raw.geojson'
+    write_raw_rust_catalogue(load(case['fixture']), path, case['diagram_ids'],
+        case['region_bbox'], command=worker, phase_times=phases)
+    canonical = lambda value: json.dumps(value, sort_keys=True, allow_nan=False)
+    assert canonical(json.loads(path.read_text())) == canonical(case['catalogue'])
+    assert set(phases) == {'raw_request_file_seconds','worker_call_seconds',
+        'export_finalize_seconds','rust_receive_seconds','rust_grouping_seconds',
+        'rust_geometry_seconds','rust_file_seconds'}
+    assert all(type(v) is float and v >= 0 for v in phases.values())
+    assert not list(tmp_path.glob('catalogue-raw-*'))
+
+
+def test_raw_grouping_preserves_nested_roles_components_and_unicode(worker, tmp_path):
+    import random
+    randomizer = random.Random(731)
+    for index in range(24):
+        elements = [{'type':'node','id':i,'lon':float(i),'lat':float(i % 3)} for i in range(1,17)]
+        names = ['Straße', ' STRASSE ', 'Σ', 'ς', 'K', 'k', 'Same', 'Other', '', '   ']
+        types = ['river','stream','canal','fish_pass','pressurised','weir','dam','']
+        for i in range(1,25):
+            tags = {'name':randomizer.choice(names), 'waterway':randomizer.choice(types)}
+            if i % 6 == 0: tags['wikidata'] = randomizer.choice(['Q1','Q2','R4','W6','not-Q'])
+            if i % 7 == 0: tags['natural'] = 'water'
+            elements.append({'type':'way','id':i, 'nodes':[randomizer.randrange(1,20) for _ in range(3)],'tags':tags})
+        for i in range(1,9):
+            tags = {'type':randomizer.choice(['waterway','route']), 'name':f'Relation {i}'}
+            if i % 2 == 0: tags['waterway'] = randomizer.choice(types)
+            if i % 3 == 0: tags['wikidata'] = randomizer.choice(['Q1','Q2','R4'])
+            if i == 8: tags['barrier'] = 'dam'
+            members = [{'type':'way','ref':randomizer.randrange(1,29),
+                        'role':randomizer.choice(['','main_stream','tributary','side_stream',None])}
+                       for _ in range(4)]
+            members.append({'type':'relation','ref':randomizer.randrange(1,11),
+                            'role':randomizer.choice(['','tributary'])})
+            members.append({'type':'node','ref':None})
+            elements.append({'type':'relation','id':i,'tags':tags,'members':members})
+        dataset = OsmDataset()
+        dataset.merge_json({'elements':elements})
+        diagrams = None if index % 2 else {'Q1','R4','W6'}
+        bbox = None if index % 3 else [2.0,0.0,9.0,1.0]
+        path = tmp_path/f'{index}.geojson'
+        write_raw_rust_catalogue(dataset, path, diagrams, bbox, command=worker)
+        canonical = lambda value: json.dumps(value, sort_keys=True, allow_nan=False)
+        assert canonical(json.loads(path.read_text())) == canonical(build_catalogue(dataset, diagrams, bbox))
+
+
+@pytest.mark.parametrize('failure', ['existing','timeout','exit','confirmation'])
+def test_raw_export_failure_preserves_outputs_and_cleans_transport(failure, tmp_path, monkeypatch):
+    path = tmp_path/'output.geojson'
+    if failure == 'existing': path.write_text('existing')
+    def run(command, **kwargs):
+        if failure == 'timeout': raise subprocess.TimeoutExpired('worker',1)
+        Path(command[2]).write_text('partial')
+        return SimpleNamespace(returncode=1 if failure == 'exit' else 0,
+            stdout='{}',stderr='failed')
+    monkeypatch.setattr('riverfahrplan.catalogue_rust.subprocess.run',run)
+    with pytest.raises(ValueError, match='Rust-Katalog'):
+        write_raw_rust_catalogue(load(),path,command='worker',phase_times={})
+    assert list(tmp_path.glob('catalogue-raw-*')) == []
+    if failure == 'existing': assert path.read_text() == 'existing'
+    else: assert not path.exists()

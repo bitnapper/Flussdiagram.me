@@ -78,8 +78,9 @@ def test_pbf_comparison_uses_regional_filter_and_records_input_scope(tmp_path, m
     assert result['dataset_counts'] == {'nodes':5, 'ways':3, 'relations':1}
 
 
+@pytest.mark.parametrize('mode', ['export', 'raw-export'])
 @pytest.mark.parametrize('change', ['key_order', 'coordinates', 'feature_order'])
-def test_export_verifies_values_and_order_outside_measurement(tmp_path, monkeypatch, change):
+def test_export_verifies_values_and_order_outside_measurement(tmp_path, monkeypatch, change, mode):
     _, report, args = arguments(tmp_path)
     def export(dataset, path, **kwargs):
         output = benchmark.build_catalogue(dataset)
@@ -91,8 +92,9 @@ def test_export_verifies_values_and_order_outside_measurement(tmp_path, monkeypa
         kwargs['phase_times'].update(worker_call_seconds=0.01)
         path.write_text(json.dumps(output, sort_keys=True))
         return {'features':len(output['features'])}
-    monkeypatch.setattr(benchmark, 'write_rust_catalogue', export)
-    status = benchmark.main([*args, '--mode', 'export'])
+    target = 'write_raw_rust_catalogue' if mode == 'raw-export' else 'write_rust_catalogue'
+    monkeypatch.setattr(benchmark, target, export)
+    status = benchmark.main([*args, '--mode', mode])
     result = json.loads(report.read_text())
     assert result['options']['comparison'] == 'canonical_json'
     assert status == (0 if change == 'key_order' else 1)
