@@ -152,14 +152,6 @@ Rollbackstrategie, nicht nur bestandene Einzeltests. Auch nach einer Rust-
 Standardumstellung bleibt der explizite Python-Pfad verfügbar, solange er als
 Fallback vereinbart ist.
 
-**Nächster Entwicklungsschritt:** Der optionale Rust-Prototyp für den
-[vollständigen Katalog und direkten PBF-Import](catalogue-migration.md) ist umgesetzt.
-Die reale Rohdaten-Parität für 122.464 Gewässer besteht, aber Python-JSON-Transport
-kostet 59,05 Sekunden und macht den Pfad langsamer. Der neue Vergleich importiert
-osmium-gefilterte PBF-Streams direkt in Rust und prüft Import plus Export gegen
-unabhängige Python-Läufe. Kleine echte PBFs bestehen einschließlich überlappender
-Extrakte; die nächste reale DACH-Messung ist noch offen. Filter/Referenzergänzung
-bleiben osmium, Unicode-Referenzkonfiguration und Orchestrierung bleiben Python.
-Der normale Build bleibt bis zur Abnahme Python. Nach realer Abnahme folgen
-Speichernachweis, produktive Integration und die weiteren Migrationsgrenzen;
-Graph-Referenzen bleiben erhalten.
+**Nächster Entwicklungsschritt:** Der direkte Rust-PBF-Import mit vollständigem Katalogexport hat die reale DACH-Abnahme bestanden: 122.464 exakt kanonisch gleiche Features und identische Objektzahlen in sechs Läufen. Import plus Export benötigen im Median 60,85 statt 248,36 Sekunden (Faktor 4,08). Der optionale Speichervergleich `--measure-memory` misst nun frische Backendprozesse einschließlich osmium; sein realer DACH-Bericht steht noch aus. Verfahren, Grenzen und Aufruf sind im [Katalog-Migrationsnachweis](catalogue-migration.md) dokumentiert.
+
+Die produktive Integration beginnt mit dem ausdrücklich gewählten eigenständigen Katalogexport und explizitem Python-Fallback. Im Regional-Build würde ein zusätzlicher Katalogworker doppelt importieren, während Hydrologie den Python-Datensatz weiter benötigt. Dafür folgt zuerst eine vollständige gemeinsame Datensatzgrenze einschließlich Node-Tags und Graph-Referenzen. Filter/Referenzergänzung bleiben vorerst osmium; Unicode-Referenzkonfiguration und Orchestrierung bleiben Python. Der normale Build bleibt unverändert, bis die jeweilige Integration separat abgenommen wurde.

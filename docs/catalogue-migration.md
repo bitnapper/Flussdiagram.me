@@ -162,7 +162,7 @@ Der Reader verwendet Festpunktkoordinaten im Raster von 10⁻⁷ Grad. Der Impor
 
 Die Namensnormalisierung findet nun in Rust statt. Python liefert einmalig eine kleine Konfiguration aller abweichenden Unicode-Casefold-Zuordnungen und seiner Whitespace-Zeichen. Es werden keine Gewässernamen oder vorbereiteten Gruppen übertragen. Dadurch entspricht `strip().casefold()` dem jeweiligen Referenzinterpreter, auch bei Expansionen und unterschiedlichen Unicode-Versionen. Diese Referenzkonfiguration und die Benchmark-Orchestrierung bleiben vorerst Python; eine eigenständige Rust-Verteilung benötigt später eine freigegebene Unicode-Version. Der normale Regional-Build bleibt beim bestehenden Python-Pfad.
 
-Das neue Skript misst den **vollständigen PBF-Import plus Katalogexport** pro Backend und pro Lauf unabhängig. Die Python-Seite lädt für jeden Lauf wieder alle PBFs mit dem unveränderten XML-Importer; Rust startet unabhängig seine gefilterten PBF-Streams. Der Bericht ist deshalb nicht direkt mit den bisherigen Exportmedians vergleichbar, die den Import ausgeschlossen haben. Datei-/Code-/Binaryhashes, exakt kanonische Katalogprüfung, Objektzahlen und wechselnde Reihenfolge bleiben erhalten. Vorherige Python-Datensätze werden freigegeben; der Rust-Prozess endet nach jeder Messung. RAM wird weiterhin nicht gemessen.
+Das neue Skript misst den **vollständigen PBF-Import plus Katalogexport** pro Backend und pro Lauf unabhängig. Die Python-Seite lädt für jeden Lauf wieder alle PBFs mit dem unveränderten XML-Importer; Rust startet unabhängig seine gefilterten PBF-Streams. Der Bericht ist deshalb nicht direkt mit den bisherigen Exportmedians vergleichbar, die den Import ausgeschlossen haben. Datei-/Code-/Binaryhashes, exakt kanonische Katalogprüfung, Objektzahlen und wechselnde Reihenfolge bleiben erhalten. Vorherige Python-Datensätze werden freigegeben; der Rust-Prozess endet nach jeder Messung. Ohne `--measure-memory` wird RAM nicht gemessen.
 
 `rust_pbf_import_seconds` enthält osmium-Start, Filtern, PBF-Transfer/-Decoding, Zusammenführen und Namensnormalisierung. Dieser Wert und die übrigen Workerphasen liegen innerhalb `worker_call_seconds` und sind nicht nochmals zu addieren. Python meldet `pbf_import_seconds` zusätzlich zu seinen Exportphasen. Die einmalige Unicode-Konfiguration wird separat außerhalb der Backendmessung erfasst; die kleine JSON-Konfiguration und der Worker-Aufruf gehören zur Rust-Gesamtzeit. POSIX-Prozessgruppen sorgen dafür, dass Timeout/Abbruch Worker und osmium-Kind gemeinsam beenden. Der neue Vergleichspfad ist vorerst POSIX; vorhandene Python-Installationen benötigen weder Rust noch neue Python-Pakete.
 
@@ -178,4 +178,40 @@ cargo build --release --locked --manifest-path rust/catalogue-geometry/Cargo.tom
 
 Andere Regionen über wiederholte `--pbf-input` in gewünschter Reihenfolge angeben. Standard sind drei vollständige Läufe je Backend; dieser Vergleich enthält die Importzeit und dauert entsprechend länger als der reine Exportvergleich. Der Worker-Timeout beträgt standardmäßig 1.800 Sekunden pro Rust-Lauf und ist über `--rust-timeout` änderbar. `osmium` muss verfügbar sein; bei abweichendem Pfad `--osmium-command` setzen. Kein Regional-Build ist erforderlich. Bitte nur den neuen JSON-Bericht bereitstellen.
 
-Die Tests konvertieren bestehende Fixtures mit osmium in echte kleine PBFs und prüfen den gesamten nativen Pfad gegen Python. Weitere Fälle prüfen überlappende Extrakte in beiden Reihenfolgen, Wegfall alter Tags, Unicode, beschädigte PBFs, Abweichungen der Katalogdaten/Objektzahlen, bestehende Berichte und Prozessgruppen-Abbruch mit einem echten Kindprozess. Der Rust-CI-Job installiert osmium und führt diese Importtests aus. Die großen realen DACH-Daten bleiben für die nächste Paritäts-/Laufzeitabnahme erforderlich; die Standardumschaltung ist weiterhin nicht freigegeben.
+Die Tests konvertieren bestehende Fixtures mit osmium in echte kleine PBFs und prüfen den gesamten nativen Pfad gegen Python. Weitere Fälle prüfen überlappende Extrakte in beiden Reihenfolgen, Wegfall alter Tags, Unicode, beschädigte PBFs, Abweichungen der Katalogdaten/Objektzahlen, bestehende Berichte und Prozessgruppen-Abbruch mit einem echten Kindprozess. Der Rust-CI-Job installiert osmium und führt diese Importtests aus. Die reale DACH-Paritäts-/Laufzeitabnahme ist nachfolgend dokumentiert; die Standardumschaltung ist weiterhin nicht freigegeben.
+
+
+## DACH-Abnahme: direkter PBF-Import und Speichervergleich
+
+Der Bericht `catalogue-rust-pbf-20261011(1).json` vom 11. Oktober 2026 bestätigt den vollständigen Import-/Exportvergleich auf demselben DACH-PBF (SHA256 `4d77dfffe3aa8a11663e854516d4e98331c864f06ee48e58f0444652752623d0`). Drei Läufe pro Backend wechseln ihre Reihenfolge; Eingaben und Code wurden vor und nach der Messung geprüft. Alle sechs Läufe importieren 31.727.365 Knoten, 3.444.482 Ways und 30.270 Relationen. Alle Kataloge enthalten 122.464 Features und dieselbe kanonische Prüfsumme `c1895753d19cd25a062257c8c774df10c6426d320468bda61b3ab1512158c3ec`. Unterschiede in der JSON-Schreibweise werden normalisiert; Koordinaten, Inhalte und Array-Reihenfolgen bleiben exakt geprüft.
+
+| Median, Sekunden | Python | Rust |
+| --- | ---: | ---: |
+| PBF-Import | 205,74 | 43,53 |
+| Import und Katalogexport insgesamt | 248,36 | 60,85 |
+
+Rust benötigt für diesen Schritt 75,5 % weniger Zeit, entsprechend Faktor 4,08 und 187,51 Sekunden Ersparnis. Das ist kein Nachweis für die Geschwindigkeit des gesamten Regional-Builds. Der Bericht enthält noch keine Speichermessung.
+
+Der optionale Schalter `--measure-memory` startet jeden Backendlauf in einem frischen Python-Prozess. Unter Linux wird etwa alle 50 ms der gleichzeitig residente Speicher dieses Prozesses und seiner Kindprozesse über `/proc` summiert. Die Rust-Seite enthält damit den kleinen Python-Adapter, Rust und osmium; die Python-Seite den Import-/Exportprozess und osmium. Der Benchmark-Koordinator, das Einlesen der Ergebnisse und die kanonische JSON-Prüfung liegen außerhalb des gemessenen Prozessbaums. Der Worker meldet seine Prozess-ID aus derselben procfs-Sicht, damit Container mit abweichendem PID-Namensraum korrekt zugeordnet werden.
+
+Der Bericht enthält je Lauf `memory.sampled_peak_tree_rss_bytes` und `memory.samples`, außerdem `median_sampled_peak_tree_rss_bytes` pro Backend und eine Beschreibung unter `memory_method`. Die RSS-Summe ist eine **abgetastete Spitze**, kein exaktes Maximum des physischen Speicherverbrauchs: sehr kurze Spitzen können fehlen, gemeinsam genutzte Speicherseiten werden pro Prozess gezählt. Der Messmodus beeinflusst die Laufzeit geringfügig; seine Zeiten sind deshalb als eigener Vergleich zu betrachten. Ohne diesen Schalter bleibt der bisherige Zeitvergleich erhalten. Es kommen keine neuen Abhängigkeiten hinzu.
+
+Für den nächsten DACH-Speichervergleich nach Merge und Aktualisierung genügt:
+
+```sh
+.venv/bin/python scripts/benchmark-catalogue-pbf.py \
+  --pbf-input var/pbf/dach-latest.osm.pbf \
+  --rust-command rust/catalogue-geometry/target/release/riverfahrplan-catalogue-geometry \
+  --measure-memory \
+  --output build/benchmarks/catalogue-rust-pbf-memory-20261011.json
+```
+
+Das Rust-Binary aus dem bisherigen Vergleich kann unverändert verwendet werden. Standard sind wieder drei unabhängige Läufe pro Backend. Nur dieser JSON-Bericht ist für die Auswertung nötig; kein neuer Regional-Build und kein PBF-Download. Die Prüfungen auf Katalogparität, Objektzahlen und unveränderte Eingaben bleiben aktiv.
+
+## Integrationsgrenze: ein Import je Verbrauchspfad
+
+Im Regional-Build wird der Python-Datensatz schon vor `build_regional_site` geladen. Dort erzeugt `build_catalogue` den Katalog für Gewässerauswahl und Arbeitsaufträge. Derselbe Datensatz liefert anschließend die Hydrologie und verbundenen stehenden Gewässer; der fertige Katalog wird für die Ausgabe weiterverwendet. Ein daneben gestarteter Rust-PBF-Katalogworker würde den Regional-PBF nochmals importieren und den großen Python-Datensatz trotzdem benötigen. Diese Integration wird deshalb nicht als Beschleunigung angeboten.
+
+Die erste produktive Nutzung kann ein ausdrücklich ausgewählter Rust-Pfad für den eigenständigen Katalogexport sein: Er importiert einmal nativ, während der bestehende Python-Pfad als expliziter Fallback verfügbar bleibt. Fehler dürfen nicht stillschweigend einen zweiten Import auslösen. Vor dieser Nutzung sind die bestehenden CLI-Filter, Regionen, Metadaten und Ausgaben gegen die Python-Referenz abzunehmen; das aktuelle Benchmark-Protokoll wird nicht ungeprüft als CLI-Vertrag übernommen.
+
+Für den Regional-Build muss dagegen eine gemeinsame Import-/Datensatzgrenze vorbereitet werden. Der aktuelle Rust-Katalog hält von Nodes nur ID und Koordinaten, nicht die für Ereignisse nötigen Tags. Er ist damit noch kein vollständiger Ersatz für `OsmDataset`. Als separater Migrationsschritt müssen alle benötigten Objektdaten erhalten und die Datensatz-/Graph-Referenzen geprüft werden, bevor Hydrologie diesen Import nutzen kann. Eine große JSON-Rückübertragung nach Python wäre erneut zu messen und ist keine vorausgesetzte Lösung. Bis dahin bleibt der Regional-Standard einschließlich Python-Fallback unverändert.

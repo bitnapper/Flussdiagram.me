@@ -100,18 +100,28 @@ def test_unicode_contract_covers_expansion_sigma_and_python_whitespace():
     assert ''.join(folds.get(c,c) for c in 'Straße Σς')=='Straße Σς'.casefold()
 
 
-def test_pbf_benchmark_runs_independent_imports_and_checks_object_counts(native_tools,tmp_path):
+@pytest.mark.parametrize('measure_memory', [False, True])
+def test_pbf_benchmark_runs_independent_imports_and_checks_object_counts(native_tools,tmp_path,measure_memory):
+    if measure_memory and (os.name!='posix' or not Path('/proc').is_dir()):
+        pytest.skip('Linux memory measurement')
     worker,osmium=native_tools
     spec=importlib.util.spec_from_file_location('pbf_benchmark',Path(__file__).parents[1]/'scripts/benchmark-catalogue-pbf.py')
     benchmark=importlib.util.module_from_spec(spec);spec.loader.exec_module(benchmark)
     source=make_pbf(json.loads((FIXTURES/'simple_river.json').read_text()),tmp_path/'input.osm.pbf',osmium)
     report=tmp_path/'report.json'
     assert benchmark.main(['--pbf-input',str(source),'--rust-command',worker,'--osmium-command',osmium,
-        '--runs','1','--output',str(report)])==0
+        '--runs','1','--output',str(report),*(['--measure-memory'] if measure_memory else [])])==0
     output=json.loads(report.read_text())
     assert output['status']=='complete' and output['options']['includes_input_load'] is True
     assert output['runs'][0]['canonical_sha256']==output['runs'][1]['canonical_sha256']
     assert output['runs'][0]['dataset_counts']==output['runs'][1]['dataset_counts']
+    if measure_memory:
+        assert output['memory_method']['fresh_process_per_run'] is True
+        assert set(output['median_sampled_peak_tree_rss_bytes'])=={'python','rust'}
+        assert all(r['memory']['samples']>0 and r['memory']['sampled_peak_tree_rss_bytes']>0 for r in output['runs'])
+    else:
+        assert 'memory_method' not in output
+        assert all('memory' not in r for r in output['runs'])
 
 
 def test_native_timeout_kills_osmium_descendants_and_cleans_output(tmp_path):
@@ -166,3 +176,108 @@ def test_pbf_benchmark_existing_report_is_preserved(tmp_path):
     with pytest.raises(SystemExit):
         benchmark.main(['--pbf-input','unused.pbf','--rust-command','unused', '--output',str(report)])
     assert report.read_text()=='previous report'
+
+
+
+@pytest.fixture
+def pbf_benchmark():
+    spec=importlib.util.spec_from_file_location('pbf_memory_benchmark',Path(__file__).parents[1]/'scripts/benchmark-catalogue-pbf.py')
+    benchmark=importlib.util.module_from_spec(spec);spec.loader.exec_module(benchmark)
+    return benchmark
+
+
+def test_memory_snapshot_includes_descendants_but_not_unrelated_processes(pbf_benchmark,tmp_path):
+    # Names containing ')' must not shift the stat fields; descendants can be
+    # discovered before their parents in the directory listing.
+    for pid,parent,pages in [(102,101,5),(999,1,100),(100,1,3),(101,100,7)]:
+        folder=tmp_path/str(pid);folder.mkdir()
+        (folder/'stat').write_text(f'{pid} (name with ) spaces) S {parent} 0 0')
+        (folder/'statm').write_text(f'100 {pages} 0')
+    page_size=os.sysconf('SC_PAGE_SIZE')
+    assert pbf_benchmark.process_tree_rss(100,tmp_path)=={100:3*page_size,101:7*page_size,102:5*page_size}
+    assert pbf_benchmark.process_tree_rss(123,tmp_path)=={}
+
+
+def test_memory_sampling_measures_concurrent_child_allocation(pbf_benchmark,tmp_path,monkeypatch):
+    import sys
+    if sys.platform!='linux': pytest.skip('Linux /proc required')
+    worker=tmp_path/'memory-worker.py'
+    worker.write_text('import json,subprocess,sys\nfrom pathlib import Path\n'+
+        'Path(sys.argv[2]).with_suffix(".pid").write_text(Path("/proc/self/stat").read_text().split(" ",1)[0])\n'+
+        'root=bytearray(8*1024*1024)\n'+
+        'child=subprocess.Popen([sys.executable,"-c","import time; data=bytearray(32*1024*1024); time.sleep(0.4)"])\n'+
+        'child.wait()\n'+
+        'Path(sys.argv[3]).write_text(json.dumps({"seconds":0.4,"phase_seconds":{},"features":1,"dataset_counts":{}}))\n')
+    monkeypatch.setattr(pbf_benchmark,'__file__',str(worker))
+    result=pbf_benchmark.run_with_memory({},tmp_path)
+    assert result['memory']['sampled_peak_tree_rss_bytes']>=40*1024*1024
+    assert result['memory']['samples']>=2
+
+
+def test_memory_worker_failure_is_reported(pbf_benchmark,tmp_path,monkeypatch):
+    import sys
+    if sys.platform!='linux': pytest.skip('Linux /proc required')
+    worker=tmp_path/'failed-worker.py'
+    worker.write_text('import sys\nsys.stderr.write("import failed")\nsys.exit(7)\n')
+    monkeypatch.setattr(pbf_benchmark,'__file__',str(worker))
+    with pytest.raises(ValueError,match='memory worker failed.*Exit 7.*import failed'):
+        pbf_benchmark.run_with_memory({},tmp_path)
+
+
+def test_memory_benchmark_isolated_workers_preserve_parity(pbf_benchmark,tmp_path):
+    import sys
+    if sys.platform!='linux': pytest.skip('Linux /proc required')
+    # Simulated tool outputs exercise orchestration without a Rust installation.
+    # Real PBF decoding remains covered separately by native_tools/CI.
+    source=tmp_path/'input.osm.pbf';source.write_bytes(b'fixture')
+    xml='<osm version="0.6"><node id="1" lon="10" lat="51"/><node id="2" lon="10.1" lat="51.1"/><way id="10"><nd ref="1"/><nd ref="2"/><tag k="waterway" v="stream"/><tag k="name" v="Test"/></way></osm>'
+    dataset=OsmDataset()
+    import io
+    dataset.merge_xml(io.BytesIO(xml.encode()))
+    expected=build_catalogue(dataset)
+    osmium=tmp_path/'osmium'
+    osmium.write_text('#!'+sys.executable+'\n'+f'print({xml!r})\n')
+    osmium.chmod(0o700)
+    worker=tmp_path/'rust-worker'
+    worker.write_text('#!'+sys.executable+'\nimport json,sys\nfrom pathlib import Path\n'+
+        'request=json.load(sys.stdin)\nassert request["schema_version"]==4\n'+
+        f'content={json.dumps(expected)!r}\n'+
+        'target=Path(sys.argv[2]);target.write_text(content)\n'+
+        'print(json.dumps({"schema_version":2,"features":1,"bytes":target.stat().st_size,'+
+        '"dataset_counts":{"nodes":2,"ways":1,"relations":0},'+
+        '"phase_seconds":{key:0.0 for key in ["rust_receive_seconds","rust_grouping_seconds","rust_geometry_seconds","rust_file_seconds","rust_pbf_import_seconds"]}}))\n')
+    worker.chmod(0o700)
+    report=tmp_path/'report.json'
+    assert pbf_benchmark.main(['--pbf-input',str(source),'--rust-command',str(worker),
+        '--osmium-command',str(osmium),'--runs','1','--measure-memory','--output',str(report)])==0
+    output=json.loads(report.read_text())
+    assert output['status']=='complete' and output['inputs_verified'] is True
+    assert output['runs'][0]['canonical_sha256']==output['runs'][1]['canonical_sha256']
+    assert output['runs'][0]['dataset_counts']==output['runs'][1]['dataset_counts']
+    assert all(value>0 for value in output['median_sampled_peak_tree_rss_bytes'].values())
+    assert not list(tmp_path.glob('catalogue-pbf-benchmark-*'))
+
+
+def test_memory_interruption_stops_nested_rust_children(pbf_benchmark,tmp_path,monkeypatch):
+    import sys
+    if sys.platform!='linux': pytest.skip('Linux /proc required')
+    source=tmp_path/'input.osm.pbf';source.write_bytes(b'fixture')
+    pidfile=tmp_path/'child-proc.pid'
+    child_code='from pathlib import Path; import time; '+f'Path({str(pidfile)!r}).write_text(Path("/proc/self/stat").read_text().split(" ",1)[0]); time.sleep(20)'
+    worker=tmp_path/'rust-worker'
+    worker.write_text('#!'+sys.executable+'\nimport sys,subprocess\nsys.stdin.read()\n'+
+        f'child=subprocess.Popen([sys.executable,"-c",{child_code!r}])\nchild.wait()\n')
+    worker.chmod(0o700)
+    sample=pbf_benchmark.process_tree_rss
+    def interrupted(root_pid):
+        if pidfile.exists(): raise KeyboardInterrupt()
+        return sample(root_pid)
+    monkeypatch.setattr(pbf_benchmark,'process_tree_rss',interrupted)
+    request={'backend':'rust','paths':[str(source)],'path':str(tmp_path/'output.geojson'),
+        'binary':str(worker),'osmium_command':'unused','rust_timeout':10}
+    with pytest.raises(KeyboardInterrupt): pbf_benchmark.run_with_memory(request,tmp_path)
+    assert pidfile.is_file()
+    stat=Path('/proc')/pidfile.read_text()/'stat'
+    assert not stat.exists() or stat.read_text().rsplit(')',1)[1].split()[0]=='Z'
+    assert not (tmp_path/'output.geojson').exists()
+    assert not list(tmp_path.glob('catalogue-pbf-*'))
