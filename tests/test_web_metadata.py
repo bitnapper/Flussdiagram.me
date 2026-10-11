@@ -1322,3 +1322,20 @@ vm.runInContext(extract('roundUpTwo')+'\n'+extract('formatWaterArea'),ctx);
 console.log(JSON.stringify({perimeter:ctx.roundUpTwo(7.378987258),exact:ctx.roundUpTwo(1.23),area:ctx.formatWaterArea(1234567),zero:ctx.formatWaterArea(0),missing:ctx.formatWaterArea(null)}));
 '''.replace('__APP__',json.dumps(str(APP_JS))))
     assert result=={'perimeter':7.38,'exact':1.23,'area':'1.24 km²','zero':None,'missing':None}
+
+
+@pytest.mark.skipif(NODE is None, reason="Node.js is not available")
+def test_water_area_fact_comparison_uses_model_area_and_wikidata():
+    result=_run_node(r'''
+require(__MODULE__);const api=globalThis.RIVERFAHRPLAN_METADATA;
+const rows=api.waterbodyFactRows([], {areas:[{amount:1.234567,unitQid:'Q712226',squareMetres:1234567,resolution:.000001}]}, {area_m2:1234567});
+const area=rows.find(row=>row.label==='Wasserfläche');
+const missing=api.waterbodyFactRows([],{},{}).some(row=>row.label==='Wasserfläche');
+const different=api.waterbodyFactRows([],{areas:[{amount:2,unitQid:'Q712226',squareMetres:2000000}]},{area_m2:1234567}).find(row=>row.label==='Wasserfläche');
+console.log(JSON.stringify({area,missing,different}));
+'''.replace('__MODULE__',json.dumps(str(METADATA_JS))))
+    assert result['area']['status']=='exact'
+    assert result['area']['osm']==[{'label':'1,24 km²'}]
+    assert result['area']['wikidata']==[{'label':'1,24 km²'}]
+    assert result['different']['status']=='different'
+    assert result['missing'] is False
