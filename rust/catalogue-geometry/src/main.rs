@@ -1,5 +1,6 @@
 //! One versioned catalogue-geometry request per process; diagnostics on stderr.
 mod dataset;
+mod graph;
 mod pbf;
 mod raw;
 use serde::{Deserialize, Serialize};
@@ -306,6 +307,13 @@ fn export(mut request: Request, path: &Path, receive_seconds: f64) -> Result<Val
 fn main() {
     let result = (|| -> Result<(), String> {
         let args: Vec<_> = std::env::args_os().skip(1).collect();
+        if args.len() == 1 && (args[0] == "--graph" || args[0] == "--pbf-graph") {
+            let result = graph::run(args[0] == "--pbf-graph")?;
+            let mut output = BufWriter::new(io::stdout().lock());
+            serde_json::to_writer(&mut output, &result).map_err(|e| e.to_string())?;
+            output.write_all(b"\n").map_err(|e| e.to_string())?;
+            return output.flush().map_err(|e| e.to_string());
+        }
         if args.len() == 2 && args[0] == "--pbf-dataset-output" {
             let request = serde_json::from_reader(BufReader::new(io::stdin().lock()))
                 .map_err(|e| format!("invalid dataset request: {e}"))?;
@@ -361,7 +369,7 @@ fn main() {
             serde_json::to_writer(&mut output, &result).map_err(|e| e.to_string())?;
         } else {
             return Err(
-                "usage: worker [--output|--raw-output|--pbf-output|--pbf-dataset-output new-file]"
+                "usage: worker [--graph|--pbf-graph] or [--output|--raw-output|--pbf-output|--pbf-dataset-output new-file]"
                     .into(),
             );
         }

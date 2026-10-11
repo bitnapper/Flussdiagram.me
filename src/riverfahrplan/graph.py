@@ -50,7 +50,15 @@ def determine_main_way_ids(dataset,wikidata_id):
  # If inconsistent relation memberships contain both roles, an explicit main
  # membership wins so that valid main-stream geometry is not discarded.
  return (direct_ids-excluded_relation_ids)|included_relation_ids
-def build_graph(dataset,wikidata_id):
+def build_graph(dataset,wikidata_id,*,backend="python",rust_command=None):
+ if backend not in {"python", "rust", "compare"}: raise ValueError("graph backend must be python, rust or compare")
+ if backend != "python":
+  from .graph_rust import build_graph_rust, assert_graph_equivalent
+  native=build_graph_rust(dataset,wikidata_id,command=rust_command)
+  if backend == "rust": return native
+  reference=build_graph(dataset,wikidata_id)
+  assert_graph_equivalent(reference,native)
+  return reference
  main_ids=determine_main_way_ids(dataset,wikidata_id); inferred_ids=inferred_main_way_ids(dataset,wikidata_id); g=nx.Graph(); d=nx.DiGraph(); main_edges=set()
  for w in dataset.ways.values():
   is_main=w.osm_id in main_ids

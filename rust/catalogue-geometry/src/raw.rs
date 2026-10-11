@@ -40,10 +40,10 @@ pub(super) struct RawRequest {
     #[serde(default)]
     pub(super) measure_phases: bool,
 }
-fn tag<'a>(tags: &'a Tags, key: &str) -> &'a str {
+pub(super) fn tag<'a>(tags: &'a Tags, key: &str) -> &'a str {
     tags.get(key).map(String::as_str).unwrap_or("")
 }
-fn flowing(value: &str) -> bool {
+pub(super) fn flowing(value: &str) -> bool {
     matches!(
         value,
         "river"
@@ -59,15 +59,15 @@ fn flowing(value: &str) -> bool {
             | "pressurised"
     )
 }
-fn catalogue(value: &str) -> bool {
+pub(super) fn catalogue(value: &str) -> bool {
     flowing(value) && value != "fish_pass"
 }
-fn waterway(r: &Relation) -> bool {
+pub(super) fn waterway(r: &Relation) -> bool {
     !matches!(tag(&r.tags, "waterway"), "weir" | "dam" | "security_lock")
         && !matches!(tag(&r.tags, "barrier"), "weir" | "dam")
         && (tag(&r.tags, "type") == "waterway" || r.tags.contains_key("waterway"))
 }
-fn untyped(tags: &Tags) -> bool {
+pub(super) fn untyped(tags: &Tags) -> bool {
     tag(tags, "waterway").is_empty()
         && ![
             "highway", "railway", "aeroway", "building", "barrier", "natural", "landuse", "area",
@@ -76,7 +76,7 @@ fn untyped(tags: &Tags) -> bool {
         .iter()
         .any(|k| tags.contains_key(*k))
 }
-fn walk(
+pub(super) fn walk(
     root: i64,
     relations: &HashMap<i64, Relation>,
     exclude_tributary: bool,

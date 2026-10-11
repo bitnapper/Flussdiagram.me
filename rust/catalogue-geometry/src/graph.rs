@@ -1,0 +1,317 @@
+//! Graph construction only. Path selection and hydrology remain in Python.
+use super::*;
+use geographiclib_rs::{Geodesic, InverseGeodesic};
+use raw::{tag, RawWay, Relation};
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct GraphRequest {
+    schema_version: u32,
+    river_id: String,
+    nodes: Vec<Node>,
+    ways: Vec<RawWay>,
+    relations: Vec<Relation>,
+}
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct PbfGraphRequest {
+    schema_version: u32,
+    river_id: String,
+    paths: Vec<String>,
+    osmium_command: String,
+    filters: Vec<String>,
+    casefold: HashMap<char, String>,
+    whitespace: String,
+}
+#[derive(Serialize)]
+pub(super) struct Edge {
+    nodes: [i64; 2],
+    length_m: f64,
+    way_ids: BTreeSet<i64>,
+    is_main: bool,
+}
+#[derive(Serialize)]
+struct Vote {
+    nodes: [i64; 2],
+    votes: usize,
+}
+#[derive(Serialize, Default)]
+struct MainWayParts {
+    direct: Vec<i64>,
+    included: Vec<i64>,
+    excluded: Vec<i64>,
+}
+#[derive(Serialize)]
+pub(super) struct GraphResponse {
+    schema_version: u32,
+    node_order: Vec<i64>,
+    // First occurrence, including orientation, reconstructs adjacency order.
+    edges: Vec<Edge>,
+    directed_votes: Vec<Vote>,
+    main_way_ids: BTreeSet<i64>,
+    main_edge_keys: BTreeSet<[i64; 2]>,
+    main_edge_order: Vec<[i64; 2]>,
+    main_way_parts: Option<MainWayParts>,
+}
+fn key(a: i64, b: i64) -> [i64; 2] {
+    if a < b {
+        [a, b]
+    } else {
+        [b, a]
+    }
+}
+fn way_identity(id: &str) -> bool {
+    let b = id.as_bytes();
+    b.len() >= 2
+        && b[0] == b'W'
+        && matches!(b[1], b'1'..=b'9')
+        && b[2..].iter().all(u8::is_ascii_digit)
+}
+fn matches_relation(r: &Relation, id: &str) -> bool {
+    let wd = tag(&r.tags, "wikidata");
+    if wd.is_empty() {
+        id == format!("R{}", r.id)
+    } else {
+        id == wd
+    }
+}
+fn main_ids(
+    data: &pbf::Imported,
+    id: &str,
+    order: &pbf::DatasetOrder,
+) -> (BTreeSet<i64>, Option<MainWayParts>) {
+    if way_identity(id) {
+        let related: HashSet<_> = data
+            .relations
+            .values()
+            .filter(|r| raw::waterway(r))
+            .flat_map(|r| raw::walk(r.id, &data.relations, false).0)
+            .collect();
+        let candidates: HashMap<_, _> = data
+            .ways
+            .iter()
+            .filter(|(wid, w)| {
+                !related.contains(wid)
+                    && tag(&w.tags, "wikidata").is_empty()
+                    && raw::catalogue(tag(&w.tags, "waterway"))
+                    && !w.name_key.is_empty()
+                    && w.nodes.len() >= 2
+            })
+            .map(|(wid, w)| (*wid, w))
+            .collect();
+        let mut ports: HashMap<(&str, i64), Vec<i64>> = HashMap::new();
+        for (wid, w) in &candidates {
+            for n in &w.nodes {
+                ports.entry((&w.name_key, *n)).or_default().push(*wid);
+            }
+        }
+        let mut visited = HashSet::new();
+        for wid in candidates.keys() {
+            if visited.contains(wid) {
+                continue;
+            }
+            let mut pending = vec![*wid];
+            let mut component = BTreeSet::new();
+            while let Some(wid) = pending.pop() {
+                if !visited.insert(wid) {
+                    continue;
+                }
+                component.insert(wid);
+                let w = candidates[&wid];
+                for n in &w.nodes {
+                    pending.extend(
+                        ports[&(w.name_key.as_str(), *n)]
+                            .iter()
+                            .copied()
+                            .filter(|w| !visited.contains(w)),
+                    );
+                }
+            }
+            if id == format!("W{}", component.first().unwrap()) {
+                return (component, None);
+            }
+        }
+        return (BTreeSet::new(), None);
+    }
+    let mut parts = MainWayParts {
+        direct: order
+            .ways
+            .iter()
+            .filter(|wid| tag(&data.ways[wid].tags, "wikidata") == id)
+            .copied()
+            .collect(),
+        ..MainWayParts::default()
+    };
+    let mut direct: BTreeSet<_> = parts.direct.iter().copied().collect();
+    let (mut included, mut excluded) = (BTreeSet::new(), BTreeSet::new());
+    for r in order
+        .relations
+        .iter()
+        .map(|rid| &data.relations[rid])
+        .filter(|r| raw::waterway(r) && matches_relation(r, id))
+    {
+        for m in &r.members {
+            if m.kind != "way" {
+                continue;
+            }
+            if let Some(wid) = m.r#ref {
+                if matches!(
+                    m.role.as_deref().unwrap_or(""),
+                    "side_stream" | "anabranch" | "tributary"
+                ) {
+                    if excluded.insert(wid) {
+                        parts.excluded.push(wid);
+                    }
+                } else {
+                    if included.insert(wid) {
+                        parts.included.push(wid);
+                    }
+                }
+            }
+        }
+    }
+    direct.retain(|id| !excluded.contains(id));
+    direct.extend(included);
+    (direct, Some(parts))
+}
+pub(super) fn build(data: &pbf::Imported, id: &str) -> Result<GraphResponse, String> {
+    if id.is_empty() {
+        return Err("river_id must not be empty".into());
+    }
+    let order = data.order.as_ref().ok_or("missing way insertion order")?;
+    let (main_way_ids, main_way_parts) = main_ids(data, id, order);
+    let mut inferred = HashSet::new();
+    for r in data.relations.values().filter(|r| {
+        raw::waterway(r) && matches_relation(r, id) && raw::flowing(tag(&r.tags, "waterway"))
+    }) {
+        for m in &r.members {
+            if m.kind == "way" && matches!(m.role.as_deref().unwrap_or(""), "" | "main_stream") {
+                if let Some(w) = m.r#ref.and_then(|wid| data.ways.get(&wid)) {
+                    if raw::untyped(&w.tags) {
+                        inferred.insert(w.id);
+                    }
+                }
+            }
+        }
+    }
+    let mut result = GraphResponse {
+        schema_version: 1,
+        node_order: Vec::new(),
+        edges: Vec::new(),
+        directed_votes: Vec::new(),
+        main_way_ids,
+        main_edge_keys: BTreeSet::new(),
+        main_edge_order: Vec::new(),
+        main_way_parts,
+    };
+    let (mut edge_indices, mut vote_indices) = (
+        HashMap::<[i64; 2], usize>::new(),
+        HashMap::<[i64; 2], usize>::new(),
+    );
+    let mut seen_nodes = HashSet::new();
+    let geod = Geodesic::wgs84();
+    for wid in &order.ways {
+        let w = &data.ways[wid];
+        let main = result.main_way_ids.contains(wid);
+        let waterway = tag(&w.tags, "waterway");
+        if !((raw::flowing(waterway) && (waterway != "pressurised" || main))
+            || (main && inferred.contains(wid)))
+        {
+            continue;
+        }
+        for pair in w.nodes.windows(2) {
+            let (a, b) = (pair[0], pair[1]);
+            if a == b {
+                continue;
+            }
+            let (Some(start), Some(end)) = (data.nodes.get(&a), data.nodes.get(&b)) else {
+                continue;
+            };
+            let length: f64 = geod.inverse(start.lat, start.lon, end.lat, end.lon);
+            if !length.is_finite() {
+                return Err(format!("invalid coordinates on way {wid}"));
+            }
+            for n in [a, b] {
+                if seen_nodes.insert(n) {
+                    result.node_order.push(n);
+                }
+            }
+            let k = key(a, b);
+            if let Some(index) = edge_indices.get(&k) {
+                let edge = &mut result.edges[*index];
+                edge.way_ids.insert(*wid);
+                edge.is_main |= main;
+                edge.length_m = edge.length_m.min(length.abs());
+            } else {
+                edge_indices.insert(k, result.edges.len());
+                result.edges.push(Edge {
+                    nodes: [a, b],
+                    length_m: length.abs(),
+                    way_ids: BTreeSet::from([*wid]),
+                    is_main: main,
+                });
+            }
+            if let Some(index) = vote_indices.get(&[a, b]) {
+                result.directed_votes[*index].votes += 1;
+            } else {
+                vote_indices.insert([a, b], result.directed_votes.len());
+                result.directed_votes.push(Vote {
+                    nodes: [a, b],
+                    votes: 1,
+                });
+            }
+            if main && result.main_edge_keys.insert(k) {
+                result.main_edge_order.push(k);
+            }
+        }
+    }
+    Ok(result)
+}
+pub(super) fn run(pbf: bool) -> Result<GraphResponse, String> {
+    if pbf {
+        let input: PbfGraphRequest = serde_json::from_reader(BufReader::new(io::stdin().lock()))
+            .map_err(|e| e.to_string())?;
+        if input.schema_version != 7 {
+            return Err("PBF graph requires schema_version 7".into());
+        }
+        let mut data = pbf::read(input.paths, &input.osmium_command, &input.filters, true)?;
+        let spaces = input.whitespace.chars().collect();
+        for w in data.ways.values_mut() {
+            w.name_key = pbf::normalize(tag(&w.tags, "name"), &input.casefold, &spaces);
+        }
+        return build(&data, &input.river_id);
+    }
+    let input: GraphRequest =
+        serde_json::from_reader(BufReader::new(io::stdin().lock())).map_err(|e| e.to_string())?;
+    if input.schema_version != 6 {
+        return Err("graph requires schema_version 6".into());
+    }
+    let mut data = pbf::Imported {
+        nodes: HashMap::new(),
+        ways: HashMap::new(),
+        relations: HashMap::new(),
+        node_tags: HashMap::new(),
+        order: Some(pbf::DatasetOrder::default()),
+    };
+    for n in input.nodes {
+        if !n.lat.is_finite() || !n.lon.is_finite() || n.lat.abs() > 90.0 {
+            return Err("invalid node coordinate".into());
+        }
+        if data.nodes.insert(n.id, n).is_some() {
+            return Err("duplicate node ID".into());
+        }
+    }
+    for w in input.ways {
+        data.order.as_mut().unwrap().ways.push(w.id);
+        if data.ways.insert(w.id, w).is_some() {
+            return Err("duplicate way ID".into());
+        }
+    }
+    for r in input.relations {
+        data.order.as_mut().unwrap().relations.push(r.id);
+        if data.relations.insert(r.id, r).is_some() {
+            return Err("duplicate relation ID".into());
+        }
+    }
+    build(&data, &input.river_id)
+}
