@@ -27,7 +27,7 @@ def _intersection(a, b, c, d):
     return None
 
 
-def find_crossings(dataset, path, distances, main_way_ids):
+def find_crossings_python(dataset, path, distances, main_way_ids):
     """Locate bridge and aqueduct crossings at interpolated river kilometres."""
     events = []
     main_segments = [(a, b) for a, b in zip(path, path[1:])
@@ -66,3 +66,53 @@ def find_crossings(dataset, path, distances, main_way_ids):
                 match_method="geometric_intersection",
             ))
     return events
+
+
+def find_crossings(dataset, path, distances, main_way_ids, *, backend="python", rust_command=None):
+    """Select a crossing implementation; Python remains the production default."""
+    if backend not in {"python", "rust", "compare"}:
+        raise ValueError(f"unknown crossings backend: {backend}")
+    if backend == "python":
+        return find_crossings_python(dataset, path, distances, main_way_ids)
+    from .graph_rust import _run
+
+    segments = [{"nodes": [a, b], "start_distance_m": distances[a],
+                 "length_m": abs(GEOD.inv(dataset.nodes[a].lon, dataset.nodes[a].lat,
+                                           dataset.nodes[b].lon, dataset.nodes[b].lat)[2])}
+                for a, b in zip(path, path[1:]) if a in dataset.nodes and b in dataset.nodes]
+    request = {"schema_version": 14, "main_way_ids": list(main_way_ids), "segments": segments,
+               "nodes": [{"id": n.osm_id, "lon": n.lon, "lat": n.lat} for n in dataset.nodes.values()],
+               "ways": [{"id": w.osm_id, "nodes": w.node_ids, "tags": w.tags,
+                         "tunnel_normalized": w.tags.get("tunnel", "").strip().lower()}
+                        for w in dataset.ways.values()]}
+    positions = {w.osm_id: i for i, w in enumerate(dataset.ways.values())}
+
+    def decode(value):
+        if (type(value) is not dict or set(value) != {"schema_version", "events"}
+                or type(value["schema_version"]) is not int or value["schema_version"] != 1
+                or type(value["events"]) is not list):
+            raise ValueError("invalid crossings schema")
+        events, previous = [], -1
+        for item in value["events"]:
+            if (type(item) is not dict or set(item) != {"osm_id", "km", "kind", "label"}
+                    or type(item["osm_id"]) is not int or item["osm_id"] not in positions
+                    or positions[item["osm_id"]] <= previous or item["osm_id"] in main_way_ids
+                    or type(item["km"]) not in (float, int) or not math.isfinite(item["km"])
+                    or item["km"] != round(item["km"], 5)
+                    or type(item["kind"]) is not str or item["kind"] not in {"bridge", "aqueduct"}
+                    or type(item["label"]) is not str
+                    or item["label"] != dataset.ways[item["osm_id"]].tags.get("name", "")):
+                raise ValueError("invalid crossing event or order")
+            events.append(RiverEvent(None, float(item["km"]), item["kind"], item["label"],
+                                     object_type="way", osm_id=item["osm_id"],
+                                     match_method="geometric_intersection"))
+            previous = positions[item["osm_id"]]
+        return events
+
+    actual = _run(rust_command, "--crossings", request, 300, decoder=decode)
+    if backend == "compare":
+        expected = find_crossings_python(dataset, path, distances, main_way_ids)
+        if actual != expected:
+            raise ValueError("Rust/Python crossings mismatch: events, order or kilometres")
+        return expected
+    return actual
