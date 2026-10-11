@@ -1,0 +1,155 @@
+#!/usr/bin/env python3
+"""Offline graph/model reference corpus for the first Rust migration boundary."""
+import argparse
+import hashlib
+import json
+import math
+from pathlib import Path
+import platform
+import statistics
+import time
+from importlib.metadata import version
+
+from riverfahrplan.graph import build_graph
+from riverfahrplan.hydrology import build_river_model
+from riverfahrplan.osm import OsmDataset
+
+ROOT = Path(__file__).resolve().parents[1]
+FIXTURES = ROOT / "tests" / "fixtures"
+CASES = [
+    ("simple", "simple_river.json", "QTEST", False),
+    ("side_stream", "multiway_side_stream.json", "QTEST", False),
+    ("osm_relation", "multiway_side_stream.json", "R901", False),
+    ("rhumekanal", "rhumekanal_terminal_connections.json", "Q141637948", False),
+    ("rhumekanal_old", "rhumekanal_terminal_connections.json", "W202939662", True),
+    ("muehlengraben", "muehlengraben_terminal_and_lake.json", "Q89992007", False),
+    ("edge_cases", "graph_contract_edges.json", "R100", False),
+    ("equal_paths", "graph_contract_edges.json", "R100", False),
+]
+
+
+def load_case(filename, old_canal=False):
+    dataset = OsmDataset()
+    dataset.merge_json(json.loads((FIXTURES / filename).read_text()))
+    if old_canal:
+        # Same documented reconstruction as test_terminal_connections.py.
+        del dataset.relations[21484910]
+        for ident in (323027049, 323027051, 323027052, 323027053):
+            dataset.ways[ident].node_ids.reverse()
+    return dataset
+
+
+def canonical_bytes(value):
+    return json.dumps(value, ensure_ascii=False, sort_keys=True,
+                      separators=(",", ":"), allow_nan=False).encode()
+
+
+def snapshot(dataset, river_id, include_model=True):
+    result = build_graph(dataset, river_id)
+    # Sets have no semantic order. Node insertion order is retained because
+    # downstream algorithms can use it to resolve equal scores.
+    output = {
+        "graph": {
+            "node_order": list(result.graph.nodes),
+            "edges": sorted([
+                {"nodes": sorted((a, b)), "length_m": data["length_m"],
+                 "way_ids": sorted(data["way_ids"]), "is_main": data["is_main"]}
+                for a, b, data in result.graph.edges(data=True)
+            ], key=lambda edge: edge["nodes"]),
+            "directed_votes": sorted([
+                {"nodes": [a, b], "votes": data["votes"]}
+                for a, b, data in result.directed_votes.edges(data=True)
+            ], key=lambda edge: edge["nodes"]),
+            "main_way_ids": sorted(result.main_way_ids),
+            "main_edge_keys": sorted(map(list, result.main_edge_keys)),
+        },
+    }
+    if include_model:
+        output["model"] = build_river_model(dataset, result, river_id).as_dict()
+    return output
+
+
+def differences(expected, actual, path="", field=None):
+    """No sorting of semantic lists and no tolerance for integer identities."""
+    if type(expected) is not type(actual):
+        return [f"{path}: type {type(expected).__name__} != {type(actual).__name__}"]
+    if isinstance(expected, dict):
+        if expected.keys() != actual.keys():
+            return [f"{path}: missing keys {sorted(expected.keys()-actual.keys())}; "
+                    f"unexpected keys {sorted(actual.keys()-expected.keys())}"]
+        return [d for key in expected for d in
+                differences(expected[key], actual[key], f"{path}/{key}", key)]
+    if isinstance(expected, list):
+        if len(expected) != len(actual):
+            return [f"{path}: length {len(expected)} != {len(actual)}"]
+        return [d for index, (a, b) in enumerate(zip(expected, actual)) for d in
+                differences(a, b, f"{path}/{index}", field)]
+    if isinstance(expected, float):
+        if not math.isfinite(expected) or not math.isfinite(actual):
+            return [f"{path}: non-finite measurement"]
+        tolerance = 1e-6 if field == "length_m" else (
+            1e-9 if field == "km" or (field or "").endswith("_km") else 0)
+        if math.isfinite(expected) and math.isfinite(actual) and abs(expected-actual) <= tolerance:
+            return []
+    return [] if expected == actual else [f"{path}: {expected!r} != {actual!r}"]
+
+
+def run_corpus(runs):
+    cases, timings = {}, {}
+    for name, filename, river_id, old_canal in CASES:
+        dataset = load_case(filename, old_canal)
+        if name == "equal_paths":
+            # Preserve the symmetric main-path diamond, omit invalid segments
+            # from this separate full-model case. edge_cases keeps them all.
+            del dataset.ways[13]
+        request = {"schema_version": 1, "river_id": river_id,
+                   "dataset": dataset.to_overpass_json()}
+        durations, first = [], None
+        for _ in range(runs):
+            started = time.perf_counter()
+            output = snapshot(dataset, river_id, include_model=name != "edge_cases")
+            durations.append(time.perf_counter()-started)
+            if first is None:
+                first = output
+            elif differences(first, output):
+                raise ValueError(f"{name}: repeated Python results differ")
+        cases[name] = {"fixture": filename, "river_id": river_id,
+                       "input_sha256": hashlib.sha256(canonical_bytes(request)).hexdigest(),
+                       "output": first}
+        timings[name] = {"seconds": durations, "median_seconds": statistics.median(durations)}
+    return {"schema_version": 1, "cases": cases}, timings
+
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(description=__doc__)
+    action = parser.add_mutually_exclusive_group(required=True)
+    action.add_argument("--check", type=Path, help="Compare with an existing reference; never modify it")
+    action.add_argument("--record", type=Path, help="Explicitly write/replace a reviewed Python reference")
+    parser.add_argument("--runs", type=int, default=3)
+    parser.add_argument("--report", type=Path, help="Optional local timings/environment JSON")
+    args = parser.parse_args(argv)
+    if args.runs < 1:
+        parser.error("--runs must be positive")
+    if args.report and args.report.resolve() == (args.check or args.record).resolve():
+        parser.error("reference and report must have different paths")
+    reference, timings = run_corpus(args.runs)
+    mismatches = []
+    if args.check:
+        mismatches = differences(json.loads(args.check.read_text()), reference)
+    else:
+        args.record.parent.mkdir(parents=True, exist_ok=True)
+        args.record.write_text(json.dumps(reference, indent=2, ensure_ascii=False, allow_nan=False)+"\n")
+    if args.report:
+        args.report.parent.mkdir(parents=True, exist_ok=True)
+        args.report.write_text(json.dumps({"backend": "python", "platform": platform.platform(),
+            "python": platform.python_version(), "versions": {name: version(name) for name in
+            ("networkx", "pyproj", "shapely")}, "runs": args.runs,
+            "timings": timings, "differences": mismatches}, indent=2)+"\n")
+    for mismatch in mismatches[:20]:
+        print(mismatch)
+    print(f"{len(reference['cases'])} cases, {len(mismatches)} differences; backend: Python")
+    return 1 if mismatches else 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

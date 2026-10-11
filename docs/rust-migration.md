@@ -30,6 +30,11 @@ ist keine Zusage, dass alle Komponenten durch Rust schneller werden.
 
 ## Phase 0: Nachweis vorbereiten
 
+Der erste [Graph-/Modell-Referenzkorpus](graph-reference.md) ist umgesetzt.
+Er prüft vorhandene Offline-Fixtures gegen einen eingefrorenen Python-Stand.
+Er ersetzt noch nicht die reale PBF-Baseline, die ausstehenden Diagramm-Abnahmen
+oder den Nachweis der Rust-Parität.
+
 - Vorhandene Fixtures als eingefrorene, offline reproduzierbare Eingaben nutzen.
   Fehlende reale Regressionen ergänzen, jeweils mit Quelle, Abrufdatum und
   nachvollziehbarer Reduktion. Keine Live-Abfrage als Vergleichsgrundlage.
