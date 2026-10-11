@@ -1,4 +1,4 @@
-# Static web prototype
+# Static web application
 
 The `src/riverfahrplan/resources/web/` directory contains the dependency-light
 browser application for the generated river artefacts. It is shipped in the

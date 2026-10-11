@@ -4,6 +4,16 @@ Die Gewässerdaten zeigen Wikidata-Angaben zu Einzugsgebietsgröße (P2053), Was
 
 Wikidata-Werte werden beim Öffnen des Gewässers live geladen. Länge und Umfang werden in Kilometer, Tiefe in Meter und Flächen beziehungsweise Volumen in passende metrische Einheiten umgerechnet. Zeitangaben behalten ihre ursprüngliche Einheit, insbesondere Monate und Jahre werden nicht in feste Tageszahlen umgerechnet. Unbekannte Einheiten bleiben mit ihrer Wikidata-Kennung sichtbar. Fehlende Werte erscheinen nicht als null oder als Nullmessung.
 
+Bevorzugte Wikidata-Aussagen ersetzen normale, wenn vorhanden; zurückgewiesene
+Aussagen werden nie angezeigt. Die Gewässerdaten fassen gleiche Messwerte und
+vereinbare Genauigkeiten zusammen; unterschiedliche Werte stehen nach Größe
+geordnet in getrennten Zeilen. Die berechnete Hauptlauflänge erscheint zusammen
+mit den Längenangaben, höchstens mit zwei Dezimalstellen. Wasserfläche und Umfang
+werden dort nach oben auf höchstens zwei Dezimalstellen gerundet; fehlende oder
+nicht positive Wasserflächen entfallen. Vergleiche verwenden ungerundete Werte.
+Offene Konsistenzpunkte im Faktenabgleich stehen im
+[aktuellen Review](project-review-2026-10-11.md#letzte-fixes-und-verbleibende-lücken).
+
 Bei stehenden Gewässern wird zusätzlich der Umfang aus der vollständigen OSM-Geometrie geodätisch berechnet, einschließlich Inselufern und aller Teilflächen. Der Faktenabgleich vergleicht ihn mit P2547 und benennt den Berechnungsbezug. Unterschiedlicher Wasserstand, Inseldefinitionen und Kartierungsdetails können Abweichungen verursachen. Der Vergleich ersetzt keine amtliche Messung und verändert keine Wikidata-Aussage.
 
 Nach Installation der neuen Version genügt für vorhandene Builds:

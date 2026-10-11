@@ -1,5 +1,9 @@
 # Kanalausleitung mit Rückmündung
 
+Die allgemeine, auch für andere Gewässertypen geltende Anschlussregel und
+Wasserflächen auf internen Nebenläufen stehen in
+[Quell- und Mündungsgewässer bei zurückkehrenden Nebenläufen](waterway-terminal-connections.md).
+
 Ein Kanal, der aus einem Fluss ausgeleitet wird und weiter flussabwärts in denselben Fluss zurückkehrt, hat diesen Fluss als Quell- und Mündungsgewässer. Der verbindende Flussabschnitt erscheint nicht zusätzlich als durchgängiger Seitenlauf im Kanaldiagramm. Im Diagramm des Flusses bleibt der Kanal dagegen ein Seitenkanal. Die Klassifikation geschieht in der Hydrologie und gilt für alle SVG-Layouts.
 
 Die Erkennung verlangt einen Hauptlauf aus `waterway=canal` und genau zwei Endknoten. Beide Enden müssen dieselbe externe Fluss- oder Bachrelation berühren. Deren geladene Hauptlauf-Ways müssen eine eindeutig gerichtete Verbindung zwischen den Enden sowie eine Fortsetzung vor der Ausleitung und hinter der Rückmündung belegen. Die Anschlussrelation darf keine Kanal-Hauptlauf-Ways enthalten und den Kanal nicht zusätzlich an Zwischenknoten berühren. Reine Namensähnlichkeit, Länge oder ungerichtete Erreichbarkeit genügen nicht. Stehende Gewässer an den Enden behalten ihre bisherige Behandlung.

@@ -1,4 +1,4 @@
-> Aktueller Abgleich: 1. Oktober 2026. Ergänzend gelten [ARCHITECTURE.md](ARCHITECTURE.md), [REGIONAL.md](REGIONAL.md) und die thematischen Anleitungen unter `docs/`. Frühere Designüberlegungen in den folgenden Abschnitten sind keine Liste offener Implementierungsaufgaben. Der aktuelle Prüfstand steht in [docs/project-review.md](docs/project-review.md).
+> Aktueller Abgleich: 11. Oktober 2026. Ergänzend gelten [ARCHITECTURE.md](ARCHITECTURE.md), [REGIONAL.md](REGIONAL.md) und die thematischen Anleitungen unter `docs/`. Frühere Designüberlegungen in den folgenden Abschnitten sind keine Liste offener Implementierungsaufgaben. Der aktuelle Prüfstand steht in [docs/project-review-2026-10-11.md](docs/project-review-2026-10-11.md), die geplante Umstellung in [docs/rust-migration.md](docs/rust-migration.md).
 
 # Projektübergabe: OSM River Fahrplan
 
@@ -12,23 +12,26 @@ Dieses Dokument ist die Übergabe für neue Arbeitskontexte. Es hält **beschlos
 4. Nur ausdrücklich beauftragte Änderungen umsetzen. Keine beiläufigen Refactorings oder „Verbesserungen“.
 5. Nach Änderungen die tatsächlich geänderten Stellen prüfen und klar sagen, was getestet wurde und was nicht.
 
-Aktueller konsolidierter Stand: Die drei SVG-Linkmodi, GeoJSON- und
-Manifest-Ausgabe, der QID-basierte Spatial Catalogue sowie die statische
+Aktueller konsolidierter Stand: Die SVG-Linkmodi `direct`, `host`, `none` und
+`standalone`, GeoJSON- und Manifest-Ausgabe, der identitätsbasierte Spatial Catalogue sowie die statische
 Leaflet-Webseite **Flussdiagram.me – World Wide Waterways** sind implementiert.
 Ihre kanonische Basis-URL ist `https://flussdiagram.me/`; die gleichwertige
 `www`-Subdomain wird auf Hosting-Ebene bereitgestellt. OSM und Wikidata sind im
-Webseitenkopf direkt mit den jeweiligen Projekten verlinkt. Ab Zoomstufe 14
-werden nur Gewässer im aktuellen Kartenausschnitt gelistet und ihre
-Detail-GeoJSON-Daten im Hintergrund vorgeladen. Ein regionaler PBF-Adapter
+Webseitenkopf direkt mit den jeweiligen Projekten verlinkt. Ab Zoomstufe 13
+werden Katalogkacheln für den aktuellen Kartenausschnitt geladen. Detail-GeoJSON,
+Modell und Diagramm werden erst bei Auswahl geladen; kein GeoJSON-Prefetch.
+Ein regionaler PBF-Adapter
 erzeugt den Catalogue offline über `osmium-tool`.
 `riverfahrplan-regional-build` verarbeitet
-mehrere PBFs in einem Lauf, rendert QID-Gewässer fehlertolerant aus kleinen
+mehrere PBFs in einem Lauf, rendert Q-/R-/W-Gewässer fehlertolerant aus kleinen
 indizierten Teildatensätzen und erzeugt Manifest, Catalogue, Build-Report und
 den vollständig statischen Webordner. `build-metrics.json` misst separat
 PBF-Import, Katalog, Structural QA, Index, einzelne Flüsse und Finalisierung
 und enthält den maximalen residenten Speicher des Hauptprozesses in MiB. Die
-Messdatei trägt eine eigene Schema-Version. Für jedes Gewässer hält sie Name,
-Status, Vorbereitung, Renderzeit und deren Summe fest; `slowest_rivers` listet
+Messdatei trägt eine eigene Schema-Version. Die vollständigen Einzelmessungen
+stehen verlustfrei in `build-metrics-details.json.gz`; `build-metrics.json`
+enthält Summen und bis zu 100 langsame Fälle. Für jedes Gewässer werden Name,
+Status, Vorbereitung, Renderzeit und deren Summe erfasst; `slowest_rivers` listet
 die fünf langsamsten Fälle deterministisch nach Laufzeit und QID. Nach jedem
 abgeschlossenen Gewässer meldet der Konsolenlauf dessen Zeit. Zum Abschluss
 folgen die Gesamtlaufzeit und dieselbe Top-5-Liste. `total_build_seconds` misst
@@ -76,6 +79,19 @@ path respectively. The shared tag-only water-kind classification lives in
 `water_features.py`; source and mouth selection remain separate. Directed
 side-network recognition lives in `side_networks.py` and preserves OSM Way
 order as the authoritative flow direction.
+
+Verbundene stehende Gewässer erhalten inzwischen eigene Detaildaten, GeoJSON und
+radiale Anschlussdiagramme sowie Such- und Karteneinträge. Beide Gewässertypen
+teilen die Richtungspalette. Wikidata- und OSM-Messwerte werden mit Rangfilter und
+Zusammenfassung angezeigt; berechnete Längen höchstens mit zwei Dezimalstellen,
+Fläche und Umfang in Gewässerdaten nach oben auf zwei Dezimalstellen.
+Der Wasserflächen-Faktenabgleich aus #361 ist enthalten. Verbleibende
+Inkonsistenzen sind im aktuellen Review ausdrücklich aufgeführt.
+`make build` führt Cleanup und vollständigen Build aus; `make incremental`
+erhält Ausgaben und prüft Inhalte, Code und Optionen. `make update-pbf` und
+`make upload` bleiben unabhängige Schritte. Ohne explizite Auswahl verwendet
+das Update den DACH-Extrakt; eine konfigurierte Auswahl bleibt maßgeblich.
+Python bleibt Referenz und Fallback während der geplanten Rust-Migration.
 `scripts/build-regional-site.sh` bleibt
 für bereits separat gerenderte Ausgabeordner erhalten.
 Vor einer Fortsetzung immer den tatsächlichen Stand von `main` und offener Pull
