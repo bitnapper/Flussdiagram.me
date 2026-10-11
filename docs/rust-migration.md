@@ -144,5 +144,8 @@ Rollbackstrategie, nicht nur bestandene Einzeltests. Auch nach einer Rust-
 Standardumstellung bleibt der explizite Python-Pfad verfügbar, solange er als
 Fallback vereinbart ist.
 
-**Nächster Entwicklungsschritt:** Phase 0 als eigenes Arbeitspaket abschließen,
-danach ausschließlich den begrenzten Graph-Prototyp aus Phase 1 beginnen.
+**Nächster Entwicklungsschritt:** Die reale DACH-Baseline verschiebt den Schwerpunkt
+auf den [Katalog](catalogue-migration.md). Zunächst die doppelte Katalogkonstruktion
+beseitigen und den verbleibenden Aufwand bewerten. Der Graph-Prototyp wird
+zurückgestellt; er benötigt für die drei Benchmarkgewässer nur rund 2,6 Sekunden.
+Die bestehenden Graph-Referenzen bleiben für spätere Schritte erhalten.

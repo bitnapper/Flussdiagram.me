@@ -1,4 +1,5 @@
 import argparse
+from copy import deepcopy
 import json
 from pathlib import Path
 
@@ -330,15 +331,41 @@ def manifest_wikidata_ids(path):
     }
 
 
+def catalogue_for_publication(source_catalogue, diagram_wikidata_ids=None, region_bbox=None):
+    """Reuse immutable geometry; isolate mutable publication metadata/features.
+
+    The source is the unfiltered catalogue built from the same unchanged dataset.
+    Coordinate arrays are shared and must remain read-only in publication steps.
+    """
+    catalogue = {key: ([] if key == "features" else deepcopy(value))
+                 for key, value in source_catalogue.items()}
+    for source in source_catalogue["features"]:
+        feature = dict(source)
+        properties = deepcopy(source["properties"])
+        properties.pop("diagram_available", None)
+        if diagram_wikidata_ids is not None:
+            river_id = properties.get("river_id") or properties["wikidata_id"]
+            properties["diagram_available"] = river_id in diagram_wikidata_ids
+        feature["properties"] = properties
+        if "bbox" in feature:
+            feature["bbox"] = list(feature["bbox"])
+        catalogue["features"].append(feature)
+    return filter_catalogue(catalogue, region_bbox)
+
+
 def write_catalogue(
     dataset,
     path,
     diagram_wikidata_ids=None,
     region_bbox=None,
+    *,
+    source_catalogue=None,
 ):
     path = Path(path)
     path.parent.mkdir(parents=True, exist_ok=True)
-    catalogue = build_catalogue(dataset, diagram_wikidata_ids, region_bbox)
+    catalogue = (build_catalogue(dataset, diagram_wikidata_ids, region_bbox)
+                 if source_catalogue is None else
+                 catalogue_for_publication(source_catalogue, diagram_wikidata_ids, region_bbox))
     path.write_text(
         json.dumps(catalogue, ensure_ascii=False, separators=(",", ":")) + "\n",
         encoding="utf-8",
