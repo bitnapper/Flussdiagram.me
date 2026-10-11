@@ -1125,6 +1125,7 @@ def build_regional_site(
         output_dir / "catalogue.geojson",
         successful_ids,
         region_bbox,
+        source_catalogue=source_catalogue,
     )
     stage_times["catalogue_geometry_seconds"] = round(time.perf_counter() - catalogue_geometry_started, 3)
     progress("Abschluss: Verbundene stehende Gewässer und Kreisdiagramme aufbereiten …")
