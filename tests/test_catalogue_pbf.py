@@ -129,10 +129,10 @@ def test_native_timeout_kills_osmium_descendants_and_cleans_output(tmp_path):
     if os.name != 'posix' or not Path('/proc').is_dir(): pytest.skip('POSIX/Linux process cleanup')
     worker=tmp_path/'worker'
     pidfile=tmp_path/'child.pid'
+    child_code='from pathlib import Path; import time; '+f'Path({str(pidfile)!r}).write_text(Path("/proc/self/stat").read_text().split(" ",1)[0]); time.sleep(20)'
     worker.write_text('#!'+sys.executable+'\n'+
-        'import sys,subprocess\nfrom pathlib import Path\nsys.stdin.read()\n'+
-        'child=subprocess.Popen([sys.executable,"-c","import time; time.sleep(20)"])\n'+
-        f'Path({str(pidfile)!r}).write_text(str(child.pid))\nchild.wait()\n')
+        'import sys,subprocess\nsys.stdin.read()\n'+
+        f'child=subprocess.Popen([sys.executable,"-c",{child_code!r}])\nchild.wait()\n')
     worker.chmod(0o700)
     source=tmp_path/'input.osm.pbf';source.write_bytes(b'fixture')
     path=tmp_path/'output.geojson'
@@ -142,7 +142,7 @@ def test_native_timeout_kills_osmium_descendants_and_cleans_output(tmp_path):
     assert pidfile.is_file()
     stat=Path('/proc')/pidfile.read_text()/'stat'
     # A killed orphan can remain a zombie until the container's init reaps it.
-    assert not stat.exists() or stat.read_text().split()[2]=='Z'
+    assert not stat.exists() or stat.read_text().rsplit(')',1)[1].split()[0]=='Z'
 
 
 @pytest.mark.parametrize('change', ['counts','geometry'])
