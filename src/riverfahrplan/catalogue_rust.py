@@ -259,12 +259,31 @@ def _unicode_name_contract():
     return folds, ''.join(spaces)
 
 
+def _run_pbf_worker(command, mode, temporary, encoded, timeout, label):
+    import os
+    import signal
+    try:
+        process = subprocess.Popen([str(command),mode,str(temporary)],
+            stdin=subprocess.PIPE,stdout=subprocess.PIPE,stderr=subprocess.PIPE,
+            text=True,start_new_session=True)
+        try:
+            output, errors = process.communicate(encoded,timeout=timeout)
+        except BaseException:
+            # Kill the worker and its osmium child, then reap the parent.
+            try: os.killpg(process.pid,signal.SIGKILL)
+            except ProcessLookupError: pass
+            process.communicate()
+            raise
+    except (OSError,subprocess.TimeoutExpired) as error:
+        raise ValueError(f'{label} konnte nicht ausgeführt werden: {error}') from error
+    return process, output, errors
+
+
 def write_pbf_rust_catalogue(paths, path, *, command, osmium_command='osmium',
                             filters=None, timeout=1800, phase_times=None,
                             diagram_wikidata_ids=None, region_bbox=None):
     """Native PBF catalogue export; process-group cleanup on timeout/interrupt."""
     import os
-    import signal
     from . import __version__
     from .pbf import REGIONAL_FILTER_EXPRESSIONS
     if os.name != 'posix': raise ValueError('Direkter PBF-Vergleich benötigt POSIX-Prozessgruppen')
@@ -287,20 +306,8 @@ def write_pbf_rust_catalogue(paths, path, *, command, osmium_command='osmium',
     with tempfile.TemporaryDirectory(dir=path.parent, prefix='catalogue-pbf-') as directory:
         temporary = Path(directory)/'catalogue.geojson'
         started = time.perf_counter()
-        try:
-            process = subprocess.Popen([str(command),'--pbf-output',str(temporary)],
-                stdin=subprocess.PIPE,stdout=subprocess.PIPE,stderr=subprocess.PIPE,
-                text=True,start_new_session=True)
-            try:
-                output, errors = process.communicate(encoded,timeout=timeout)
-            except BaseException:
-                # Kill the worker and its osmium child, then reap the parent.
-                try: os.killpg(process.pid,signal.SIGKILL)
-                except ProcessLookupError: pass
-                process.communicate()
-                raise
-        except (OSError,subprocess.TimeoutExpired) as error:
-            raise ValueError(f'Rust-PBF-Katalog konnte nicht ausgeführt werden: {error}') from error
+        process, output, errors = _run_pbf_worker(
+            command, '--pbf-output', temporary, encoded, timeout, 'Rust-PBF-Katalog')
         if phase_times is not None:
             phase_times['worker_call_seconds'] = time.perf_counter()-started
         if process.returncode:
@@ -331,3 +338,40 @@ def write_pbf_rust_catalogue(paths, path, *, command, osmium_command='osmium',
         temporary.replace(path)
     return result
 
+
+
+def write_pbf_rust_dataset(paths, path, *, command, osmium_command='osmium',
+                           filters=None, timeout=1800):
+    """Experimental full dataset proof artifact, never a production Python handoff."""
+    import os
+    from .pbf import REGIONAL_FILTER_EXPRESSIONS
+    if os.name != 'posix': raise ValueError('Rust-PBF-Datensatz benötigt POSIX-Prozessgruppen')
+    if not command or not _finite_number(timeout) or timeout <= 0:
+        raise ValueError('Rust-PBF-Datensatz benötigt Binary und positiven endlichen Timeout')
+    if not paths: raise ValueError('Rust-PBF-Datensatz benötigt Eingaben')
+    paths = [str(Path(p).resolve(strict=True)) for p in paths]
+    request = {'schema_version':5,'paths':paths,'osmium_command':str(osmium_command),
+               'filters':list(REGIONAL_FILTER_EXPRESSIONS if filters is None else filters)}
+    encoded = json.dumps(request,ensure_ascii=False,allow_nan=False)
+    path = Path(path)
+    if path.exists(): raise ValueError('Rust-PBF-Datensatzausgabe existiert bereits')
+    path.parent.mkdir(parents=True,exist_ok=True)
+    with tempfile.TemporaryDirectory(dir=path.parent,prefix='dataset-pbf-') as directory:
+        temporary = Path(directory)/'dataset.json'
+        process, output, errors = _run_pbf_worker(command,'--pbf-dataset-output',temporary,
+            encoded,timeout,'Rust-PBF-Datensatz')
+        if process.returncode:
+            raise ValueError(f'Rust-PBF-Datensatz fehlgeschlagen (Exit {process.returncode}): {errors[:1000]}')
+        try: result=json.loads(output)
+        except ValueError as error: raise ValueError('Rust-PBF-Datensatz liefert ungültiges JSON') from error
+        if (type(result) is not dict or set(result)!={'schema_version','dataset_counts','bytes'}
+                or type(result['schema_version']) is not int or result['schema_version']!=1
+                or type(result['bytes']) is not int or not temporary.is_file()
+                or result['bytes']<=0 or result['bytes']!=temporary.stat().st_size):
+            raise ValueError('Rust-PBF-Datensatz liefert eine ungültige Exportbestätigung')
+        counts=result['dataset_counts']
+        if (type(counts) is not dict or set(counts)!={'nodes','ways','relations'}
+                or any(type(v) is not int or v<0 for v in counts.values())):
+            raise ValueError('Rust-PBF-Datensatz liefert ungültige Objektzahlen')
+        temporary.replace(path)
+    return result

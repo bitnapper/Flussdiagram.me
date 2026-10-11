@@ -10,7 +10,7 @@ pub(super) struct RawWay {
     pub(super) tags: Tags,
     pub(super) name_key: String,
 }
-#[derive(Deserialize)]
+#[derive(Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 pub(super) struct Member {
     #[serde(rename = "type")]
@@ -20,7 +20,7 @@ pub(super) struct Member {
     #[serde(default)]
     pub(super) role: Option<String>,
 }
-#[derive(Deserialize)]
+#[derive(Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 pub(super) struct Relation {
     pub(super) id: i64,

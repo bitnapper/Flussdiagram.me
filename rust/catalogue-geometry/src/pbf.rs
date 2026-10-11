@@ -36,20 +36,65 @@ fn tags(tags: osmpbfreader::Tags) -> raw::Tags {
         .map(|(k, v)| (k.to_string(), v.to_string()))
         .collect()
 }
-pub(super) fn load(input: PbfRequest) -> Result<(raw::RawRequest, Value, f64), String> {
-    if input.schema_version != 4 || input.paths.is_empty() || input.filters.is_empty() {
-        return Err("PBF import requires schema_version 4, paths and filters".into());
+#[derive(Default)]
+pub(super) struct DatasetOrder {
+    pub(super) nodes: Vec<i64>,
+    pub(super) ways: Vec<i64>,
+    pub(super) relations: Vec<i64>,
+}
+pub(super) struct Imported {
+    pub(super) nodes: HashMap<i64, Node>,
+    pub(super) ways: HashMap<i64, raw::RawWay>,
+    pub(super) relations: HashMap<i64, raw::Relation>,
+    // Only tagged nodes allocate another entry; catalogue-only imports stay unchanged.
+    pub(super) node_tags: HashMap<i64, raw::Tags>,
+    pub(super) order: Option<DatasetOrder>,
+}
+impl Imported {
+    pub(super) fn counts(&self) -> Value {
+        json!({"nodes":self.nodes.len(),"ways":self.ways.len(),"relations":self.relations.len()})
     }
-    let started = Instant::now();
+}
+
+fn merge_node_tags(
+    current: &mut HashMap<i64, raw::Tags>,
+    seen: &mut HashSet<i64>,
+    id: i64,
+    mut tags: raw::Tags,
+) {
+    if !seen.insert(id) {
+        if let Some(mut previous) = current.remove(&id) {
+            previous.extend(tags);
+            tags = previous;
+        }
+    }
+    if tags.is_empty() {
+        current.remove(&id);
+    } else {
+        current.insert(id, tags);
+    }
+}
+
+pub(super) fn read(
+    paths: Vec<String>,
+    osmium_command: &str,
+    filters: &[String],
+    full_dataset: bool,
+) -> Result<Imported, String> {
+    if paths.is_empty() || filters.is_empty() {
+        return Err("PBF import requires paths and filters".into());
+    }
     let (mut nodes, mut ways, mut relations) = (
         HashMap::new(),
         HashMap::<i64, raw::RawWay>::new(),
         HashMap::new(),
     );
-    for path in input.paths {
+    let mut node_tags = HashMap::<i64, raw::Tags>::new();
+    let mut order = full_dataset.then(DatasetOrder::default);
+    for path in paths {
         File::open(&path).map_err(|e| format!("PBF {path}: {e}"))?;
         let mut errors = tempfile::tempfile().map_err(|e| e.to_string())?;
-        let mut child = Command::new(&input.osmium_command)
+        let mut child = Command::new(osmium_command)
             .args([
                 "tags-filter",
                 "--no-progress",
@@ -59,19 +104,34 @@ pub(super) fn load(input: PbfRequest) -> Result<(raw::RawRequest, Value, f64), S
                 "-",
                 &path,
             ])
-            .args(&input.filters)
+            .args(filters)
             .stdin(Stdio::null())
             .stdout(Stdio::piped())
             .stderr(errors.try_clone().map_err(|e| e.to_string())?)
             .spawn()
             .map_err(|e| format!("osmium: {e}"))?;
         let mut seen_ways = HashSet::new();
+        let mut seen_tagged_nodes = HashSet::new();
         let result = (|| -> Result<(), String> {
             let source = child.stdout.take().ok_or("missing osmium stdout")?;
             let mut reader = OsmPbfReader::new(source);
             for object in reader.iter() {
                 match object.map_err(|e| format!("PBF decode: {e}"))? {
                     OsmObj::Node(n) => {
+                        if let Some(order) = &mut order {
+                            if !nodes.contains_key(&n.id.0) {
+                                order.nodes.push(n.id.0);
+                            }
+                        }
+                        if full_dataset && (!n.tags.is_empty() || node_tags.contains_key(&n.id.0)) {
+                            merge_node_tags(
+                                &mut node_tags,
+                                &mut seen_tagged_nodes,
+                                n.id.0,
+                                tags(n.tags),
+                            );
+                        }
+
                         nodes.insert(
                             n.id.0,
                             Node {
@@ -84,6 +144,11 @@ pub(super) fn load(input: PbfRequest) -> Result<(raw::RawRequest, Value, f64), S
                     }
                     OsmObj::Way(w) => {
                         let id = w.id.0;
+                        if let Some(order) = &mut order {
+                            if !ways.contains_key(&id) {
+                                order.ways.push(id);
+                            }
+                        }
                         let mut record = raw::RawWay {
                             id,
                             nodes: w.nodes.into_iter().map(|n| n.0).collect(),
@@ -103,6 +168,11 @@ pub(super) fn load(input: PbfRequest) -> Result<(raw::RawRequest, Value, f64), S
                         ways.insert(id, record);
                     }
                     OsmObj::Relation(r) => {
+                        if let Some(order) = &mut order {
+                            if !relations.contains_key(&r.id.0) {
+                                order.relations.push(r.id.0);
+                            }
+                        }
                         let members = r
                             .refs
                             .into_iter()
@@ -147,6 +217,26 @@ pub(super) fn load(input: PbfRequest) -> Result<(raw::RawRequest, Value, f64), S
         }
         result?;
     }
+    Ok(Imported {
+        nodes,
+        ways,
+        relations,
+        node_tags,
+        order,
+    })
+}
+
+pub(super) fn load(input: PbfRequest) -> Result<(raw::RawRequest, Value, f64), String> {
+    if input.schema_version != 4 {
+        return Err("PBF catalogue import requires schema_version 4".into());
+    }
+    let started = Instant::now();
+    let Imported {
+        nodes,
+        mut ways,
+        relations,
+        ..
+    } = read(input.paths, &input.osmium_command, &input.filters, false)?;
     let spaces: HashSet<_> = input.whitespace.chars().collect();
     for way in ways.values_mut() {
         way.name_key = normalize(
@@ -170,4 +260,30 @@ pub(super) fn load(input: PbfRequest) -> Result<(raw::RawRequest, Value, f64), S
         counts,
         started.elapsed().as_secs_f64(),
     ))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn node_tags_merge_within_extract_and_replace_between_extracts() {
+        let mut tags = HashMap::new();
+        let mut seen = HashSet::new();
+        let named = raw::Tags::from([("name".into(), "first".into())]);
+        merge_node_tags(&mut tags, &mut seen, 1, named.clone());
+        merge_node_tags(&mut tags, &mut seen, 1, raw::Tags::new());
+        assert_eq!(tags[&1], named);
+        merge_node_tags(
+            &mut tags,
+            &mut seen,
+            1,
+            raw::Tags::from([("waterway".into(), "weir".into())]),
+        );
+        assert_eq!(tags[&1].len(), 2);
+        seen.clear(); // The next extract replaces all old tags.
+        merge_node_tags(&mut tags, &mut seen, 1, raw::Tags::new());
+        assert!(!tags.contains_key(&1));
+        merge_node_tags(&mut tags, &mut seen, 1, named.clone());
+        assert_eq!(tags[&1], named);
+    }
 }
