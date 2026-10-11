@@ -35,6 +35,10 @@ Er prüft vorhandene Offline-Fixtures gegen einen eingefrorenen Python-Stand.
 Er ersetzt noch nicht die reale PBF-Baseline, die ausstehenden Diagramm-Abnahmen
 oder den Nachweis der Rust-Parität.
 
+Die reale Baseline lässt sich mit dem neuen `make benchmark` in getrennten
+Ausgabeordnern wiederholen. Konkreter Startbefehl und der bereitzustellende kleine
+Bericht stehen unter [Python-Baseline](render-performance.md#reproduzierbare-python-baseline-vor-rust).
+
 - Vorhandene Fixtures als eingefrorene, offline reproduzierbare Eingaben nutzen.
   Fehlende reale Regressionen ergänzen, jeweils mit Quelle, Abrufdatum und
   nachvollziehbarer Reduktion. Keine Live-Abfrage als Vergleichsgrundlage.
