@@ -246,7 +246,7 @@ def classify_branch(node_ids, main_nodes, main_index):
 
 
 def attach_side_features(dataset, result, branches, main_nodes, main_events,
-                         relation_index=None, main_passages=(), *, passages_backend="python", rust_command=None):
+                         relation_index=None, main_passages=(), *, passages_backend="python", polygons_backend="python", rust_command=None):
     """Place directly connected tributaries and mapped events on side spines.
 
     The main-stem km is only a layout coordinate here. Physical distances on
@@ -315,7 +315,7 @@ def attach_side_features(dataset, result, branches, main_nodes, main_events,
             for passage in find_passages(
                 dataset, list(reversed(route_nodes)), from_mouth, None,
                 candidates=water_candidates.for_path(route_nodes),
-                backend=passages_backend, rust_command=rust_command,
+                backend=passages_backend, polygons_backend=polygons_backend, rust_command=rust_command,
             ):
                 identity = (passage.object_type, passage.osm_id)
                 if (identity in assigned_events or passage.kind not in {"lake", "pond", "reservoir", "basin", "water"}
@@ -575,7 +575,7 @@ def _find_source_continuation(dataset, result, path, relation_index, way_river_i
 
 
 def build_river_model(dataset, result, wikidata_id, stage_timings=None,
-                      way_river_ids=None, *, path_backend="python", stem_backend="python", events_backend="python", projection_backend="python", crossings_backend="python", structure_backend="python", dam_backend="python", passages_backend="python", rust_command=None):
+                      way_river_ids=None, *, path_backend="python", stem_backend="python", events_backend="python", projection_backend="python", crossings_backend="python", structure_backend="python", dam_backend="python", passages_backend="python", polygons_backend="python", rust_command=None):
     stage_started = time.perf_counter()
 
     def mark(stage):
@@ -637,7 +637,7 @@ def build_river_model(dataset, result, wikidata_id, stage_timings=None,
     )
     mark("source_waterbody_seconds")
     passages = find_passages(dataset, path, distances, source_waterbody,
-                             backend=passages_backend, rust_command=rust_command)
+                             backend=passages_backend, polygons_backend=polygons_backend, rust_command=rust_command)
     mark("passages_seconds")
     if stage_timings is not None:
         stage_timings["waterbodies_and_passages_seconds"] = round(
@@ -809,7 +809,7 @@ def build_river_model(dataset, result, wikidata_id, stage_timings=None,
     attach_side_features(
         dataset, result, branches, main_nodes, [*events.values(), *projected_events],
         relation_index=relation_index, main_passages=passages,
-        passages_backend=passages_backend, rust_command=rust_command,
+        passages_backend=passages_backend, polygons_backend=polygons_backend, rust_command=rust_command,
     )
     mark("side_features_seconds")
 

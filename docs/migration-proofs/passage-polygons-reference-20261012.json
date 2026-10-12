@@ -1,0 +1,243 @@
+{
+  "schema_version": 1,
+  "date": "2026-10-12",
+  "upstream_commit": "acea0aafc73fc6b2f15c3d09e42a2a48e0276100",
+  "scope": "native GEOS ring assembly, overlay and polygon passage projection; independently selectable from node-based passages",
+  "validation": {
+    "python_tests": 1730,
+    "new_python_tests": 130,
+    "rust_tests": 15,
+    "rustfmt": "passed",
+    "clippy_warnings_as_errors": "passed",
+    "wheel_smoke_test": "passed",
+    "component_geometries": 35,
+    "component_backends": [
+      "rust",
+      "compare"
+    ],
+    "varied_layouts": 100,
+    "real_synthetic_pbf_cases": [
+      "contained polygon",
+      "island",
+      "split relation ring",
+      "between vertices"
+    ],
+    "python_geometry_execution_guard": "passed; polygon construction, polygonization and intersection functions blocked",
+    "bundled_core_without_origin_search_path": "passed; absent core remains a strict failure"
+  },
+  "geos": {
+    "version": "3.14.1-CAPI-1.20.5",
+    "library_name": "libgeos_c-ac38a227.so.1.20.5",
+    "library_sha256": "47a714ef803c586c8ec85473efe42fab96dadc1fe51663fc7123dd4743acb9a8",
+    "binary_sha256": {
+      "libgeos-d1e818bb.so.3.14.1": "1e9192b9f1b9f43cd7adbb9999d23d9efda34695cc057bb1911bfc1f9c1d1c9d",
+      "libgeos_c-ac38a227.so.1.20.5": "47a714ef803c586c8ec85473efe42fab96dadc1fe51663fc7123dd4743acb9a8"
+    },
+    "api": "reentrant C API, one owned context per polygon-worker request",
+    "loader": "libloading 0.8.9"
+  },
+  "reference_sha256": "62c15b7edb04a1c09f1e3610cc62d101838f8bc61050a795058b51f1557db54d",
+  "source_sha256": {
+    "src/riverfahrplan/passage_polygons.py": "cfd22c2dbf8851afe4723d3058add314b5a12f3621baeaa3f4f263fd3d1e3908",
+    "rust/catalogue-geometry/src/geos.rs": "e419b403497b75a7c19296084ec49e0693d67439f595b845245961418f28176c",
+    "rust/catalogue-geometry/src/passage_polygons.rs": "fdb78cb88e655886ba83753af866cc05b2a57d85f555c28dc8b22568a542111d",
+    "tests/test_passage_polygons_rust.py": "a6c8f8a7f2ee9aaec58de9117f7066c7eb0882113d7d7be1dbbf5b407496e4ca",
+    "scripts/check-graph-reference.py": "1b23f3d073d99ff82ad2b9695685a9caa8ed7b20a2334211ee69fe72b544977a",
+    "src/riverfahrplan/hydrology.py": "e881f79e2d71758bbd0d71ae8b61e155250275dee1853f68498f0ae8fc681fc0",
+    "src/riverfahrplan/passages.py": "d45a22d418fd5f75cd3ab0ac17220337769fd3ca0789d067d81fa67989d904e5",
+    "src/riverfahrplan/passage_nodes.py": "f5802ea1cff85a3d9978bd27f13fe9c46e004a575e3a186df54ddd02e43fa3a5",
+    "rust/catalogue-geometry/Cargo.toml": "7b0c87e87905de19aed68863ba7f75aa739d9996b2371b9ee42aad5e9e3c676d",
+    "rust/catalogue-geometry/Cargo.lock": "36b7b97c329fcd615c645e29d346a5caf2d5d1e852fc0384a1febedb50e5c83e"
+  },
+  "input_sha256": {
+    "simple": "74c3517c882418518de091146bc1654df1ed1131550339331dd35baad3eedf31",
+    "side_stream": "742fd1f699cc4857a3bac6737ecb7669a6968188ae716ffa308589a2c31164ad",
+    "osm_relation": "42868d9ec2cba62deb8a9aa8d27fd739e7bf4e5ddd716cb61d109da1174bf5e3",
+    "rhumekanal": "b80d07a2b2b534a39dddf4706ada79ebf85402d4cbf81a549f6132104c6555f1",
+    "rhumekanal_old": "e2810a869c7406db2f75cbfbba937e28151ec24a036fa8529240043a4cd21c0e",
+    "muehlengraben": "6ebe4a273b54567fd82532026d852ca0de5b770663816762bc922fc5e7bb586c",
+    "edge_cases": "dfb5e9ca16ad7f7cfbc29ad7f2c749a5e6213dfc81357627f1dfd879a16ceda7",
+    "equal_paths": "e2259293406ba0fbf186c50fe10bd683e800b97e59866136b74fb31ad7cd125a"
+  },
+  "worker_sha256": "9e60d176a92343b7cbeea023daa7cb32e12b6661d40af303cf8f4249ab30c32f",
+  "rustc": "rustc 1.99.0 (b940084d7 2026-09-28)",
+  "osmium": "osmium version 1.16.0",
+  "runs": {
+    "rust": {
+      "backend": "rust",
+      "path_backend": "rust",
+      "stem_backend": "rust",
+      "events_backend": "rust",
+      "projection_backend": "rust",
+      "crossings_backend": "rust",
+      "structure_backend": "rust",
+      "dam_backend": "rust",
+      "passages_backend": "rust",
+      "polygons_backend": "rust",
+      "platform": "Linux-6.18.44-x86_64-with-glibc2.39",
+      "python": "3.12.14",
+      "versions": {
+        "networkx": "3.7",
+        "pyproj": "3.8.0",
+        "shapely": "2.2.0"
+      },
+      "runs": 3,
+      "timings": {
+        "simple": {
+          "seconds": [
+            0.020455128999856242,
+            0.020098162000067532,
+            0.019538581000233535
+          ],
+          "median_seconds": 0.020098162000067532
+        },
+        "side_stream": {
+          "seconds": [
+            0.018584037000437093,
+            0.021017856000071333,
+            0.01693468200028292
+          ],
+          "median_seconds": 0.018584037000437093
+        },
+        "osm_relation": {
+          "seconds": [
+            0.0216446160002306,
+            0.018121092999535904,
+            0.022082511999542476
+          ],
+          "median_seconds": 0.0216446160002306
+        },
+        "rhumekanal": {
+          "seconds": [
+            0.04252851799992641,
+            0.027014373000383785,
+            0.02401085899964528
+          ],
+          "median_seconds": 0.027014373000383785
+        },
+        "rhumekanal_old": {
+          "seconds": [
+            0.021982555000249704,
+            0.02343116299925896,
+            0.023551301000225067
+          ],
+          "median_seconds": 0.02343116299925896
+        },
+        "muehlengraben": {
+          "seconds": [
+            0.07491858899993531,
+            0.044708435999382345,
+            0.044156912000289594
+          ],
+          "median_seconds": 0.044708435999382345
+        },
+        "edge_cases": {
+          "seconds": [
+            0.02019625799948699,
+            0.014605743999709375,
+            0.01761509700008901
+          ],
+          "median_seconds": 0.01761509700008901
+        },
+        "equal_paths": {
+          "seconds": [
+            0.015281953000339854,
+            0.020478213999922446,
+            0.018094914999892353
+          ],
+          "median_seconds": 0.018094914999892353
+        }
+      },
+      "differences": []
+    },
+    "compare": {
+      "backend": "compare",
+      "path_backend": "compare",
+      "stem_backend": "compare",
+      "events_backend": "compare",
+      "projection_backend": "compare",
+      "crossings_backend": "compare",
+      "structure_backend": "compare",
+      "dam_backend": "compare",
+      "passages_backend": "compare",
+      "polygons_backend": "compare",
+      "platform": "Linux-6.18.44-x86_64-with-glibc2.39",
+      "python": "3.12.14",
+      "versions": {
+        "networkx": "3.7",
+        "pyproj": "3.8.0",
+        "shapely": "2.2.0"
+      },
+      "runs": 3,
+      "timings": {
+        "simple": {
+          "seconds": [
+            0.03740397799992934,
+            0.014397747000657546,
+            0.014470238000285462
+          ],
+          "median_seconds": 0.014470238000285462
+        },
+        "side_stream": {
+          "seconds": [
+            0.01878837900039798,
+            0.02353834099994856,
+            0.01737393100029294
+          ],
+          "median_seconds": 0.01878837900039798
+        },
+        "osm_relation": {
+          "seconds": [
+            0.017771963000086544,
+            0.01570841200009454,
+            0.016034794000006514
+          ],
+          "median_seconds": 0.016034794000006514
+        },
+        "rhumekanal": {
+          "seconds": [
+            0.03977703100008512,
+            0.03599114600001485,
+            0.03976895899995725
+          ],
+          "median_seconds": 0.03976895899995725
+        },
+        "rhumekanal_old": {
+          "seconds": [
+            0.03680720200009091,
+            0.03521030299998529,
+            0.05746104999980162
+          ],
+          "median_seconds": 0.03680720200009091
+        },
+        "muehlengraben": {
+          "seconds": [
+            0.07442446400000335,
+            0.06984068200017646,
+            0.08585133999986283
+          ],
+          "median_seconds": 0.07442446400000335
+        },
+        "edge_cases": {
+          "seconds": [
+            0.017146564999166003,
+            0.020129198000176984,
+            0.015904801999568008
+          ],
+          "median_seconds": 0.017146564999166003
+        },
+        "equal_paths": {
+          "seconds": [
+            0.014850845000182744,
+            0.014909963000718562,
+            0.013736891000007745
+          ],
+          "median_seconds": 0.014850845000182744
+        }
+      },
+      "differences": []
+    }
+  },
+  "comparison": "complete RiverPassage exact equality in compare mode; frozen models use documented graph-reference tolerances",
+  "limitations": "Proof adapter uses matching installed GEOS runtime on POSIX; Linux locally and in CI. Full dataset transfer, candidate preparation, source exclusion and final assembly/sort remain Python. No production switch, standalone runtime distribution or build performance claim."
+}

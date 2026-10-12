@@ -6,13 +6,16 @@ from .model import RiverPassage
 
 
 def find_passages(dataset, path, distances, source_waterbody, *, candidates=None,
-                  backend="python", rust_command=None):
+                  backend="python", polygons_backend="python", rust_command=None):
     from . import passages
     if backend not in {"python", "rust", "compare"}:
         raise ValueError(f"unknown passage nodes backend: {backend}")
+    if polygons_backend not in {"python", "rust", "compare"}:
+        raise ValueError(f"unknown polygon passages backend: {polygons_backend}")
     if backend == "python":
         return passages.find_passages_python(dataset, path, distances, source_waterbody,
-                                              candidates=candidates)
+                                              candidates=candidates, polygons_backend=polygons_backend,
+                                              rust_command=rust_command)
     if candidates is None:
         relations, ways, members = list(dataset.relations.values()), list(dataset.ways.values()), ()
     else:
@@ -128,17 +131,16 @@ def find_passages(dataset, path, distances, source_waterbody, *, candidates=None
     for identity, p, needs_polygon in plans:
         if needs_polygon:
             obj = objects[identity]
-            polygon = (passages._relation_polygon(dataset, obj) if identity[0] == "relation"
-                       else passages.Polygon([(dataset.nodes[n].lon, dataset.nodes[n].lat)
-                                              for n in obj.node_ids]))
-            p = passages._passage_from_polygon(dataset, path, distances, *identity,
-                                               obj.tags, polygon, spatial_index)
+            from .passage_polygons import polygon_passage
+            p = polygon_passage(dataset, path, distances, identity[0], obj, spatial_index,
+                                backend=polygons_backend, rust_command=rust_command)
         if p is not None and identity != source_identity:
             result.append(p)
     result.sort(key=lambda p: (p.downstream_km, -p.upstream_km, p.object_type, p.osm_id))
     if backend == "compare":
         expected = passages.find_passages_python(dataset, path, distances, source_waterbody,
-                                                  candidates=candidates)
+                                                  candidates=candidates, polygons_backend=polygons_backend,
+                                                  rust_command=rust_command)
         if result != expected:
             raise ValueError("Rust/Python passage nodes mismatch: range, order or provenance")
         return expected

@@ -1,0 +1,469 @@
+//! Small owning wrapper around the reentrant GEOS C API.
+//!
+//! All symbols retain their Library; geometries borrow their context and destroy
+//! themselves before it can finish. Contexts are neither Send nor Sync. Geometry
+//! input uses exact f64 WKB, avoiding C constructor ownership transfers.
+use libloading::Library;
+use std::cell::RefCell;
+use std::ffi::{c_char, c_int, c_uint, c_void, CStr};
+use std::marker::PhantomData;
+use std::rc::Rc;
+
+type Handle = *mut c_void;
+type Raw = *mut c_void;
+type Init = unsafe extern "C" fn() -> Handle;
+type Finish = unsafe extern "C" fn(Handle);
+type Version = unsafe extern "C" fn() -> *const c_char;
+type Handler = Option<unsafe extern "C" fn(*const c_char, *mut c_void)>;
+type SetHandler = unsafe extern "C" fn(Handle, Handler, *mut c_void) -> Handler;
+type CreateReader = unsafe extern "C" fn(Handle) -> Raw;
+type Destroy = unsafe extern "C" fn(Handle, Raw);
+type Read = unsafe extern "C" fn(Handle, Raw, *const u8, usize) -> Raw;
+type Unary = unsafe extern "C" fn(Handle, *const c_void) -> Raw;
+type Binary = unsafe extern "C" fn(Handle, *const c_void, *const c_void) -> Raw;
+type Predicate = unsafe extern "C" fn(Handle, *const c_void) -> c_char;
+type BinaryPredicate = unsafe extern "C" fn(Handle, *const c_void, *const c_void) -> c_char;
+type Number = unsafe extern "C" fn(Handle, *const c_void, *mut f64) -> c_int;
+type Integer = unsafe extern "C" fn(Handle, *const c_void) -> c_int;
+type Part = unsafe extern "C" fn(Handle, *const c_void, c_int) -> *const c_void;
+type Polygonize = unsafe extern "C" fn(Handle, *const *const c_void, c_uint) -> Raw;
+type Project = unsafe extern "C" fn(Handle, *const c_void, *const c_void) -> f64;
+type Coordinates = unsafe extern "C" fn(Handle, *const c_void) -> *const c_void;
+type CoordSize = unsafe extern "C" fn(Handle, *const c_void, *mut c_uint) -> c_int;
+type CoordValue = unsafe extern "C" fn(Handle, *const c_void, c_uint, *mut f64) -> c_int;
+
+struct Api {
+    init: Init,
+    finish: Finish,
+    version: Version,
+    set_error: SetHandler,
+    reader_create: CreateReader,
+    reader_destroy: Destroy,
+    read: Read,
+    destroy: Destroy,
+    clone: Unary,
+    union: Unary,
+    boundary: Unary,
+    intersection: Binary,
+    difference: Binary,
+    empty: Predicate,
+    valid: Predicate,
+    covers: BinaryPredicate,
+    length: Number,
+    xmin: Number,
+    ymin: Number,
+    xmax: Number,
+    ymax: Number,
+    kind: Integer,
+    count: Integer,
+    part: Part,
+    polygonize: Polygonize,
+    project: Project,
+    coordinates: Coordinates,
+    coord_size: CoordSize,
+    coord_x: CoordValue,
+    coord_y: CoordValue,
+    _library: Library,
+    _dependencies: Vec<Library>,
+}
+impl Api {
+    fn load(path: &str) -> Result<Self, String> {
+        // Some bundled wheels have no usable $ORIGIN search path in libgeos_c.
+        // Load their uniquely named sibling first; its SONAME satisfies DT_NEEDED.
+        // Retain it until after the C library is unloaded. Never probe other dirs.
+        let mut dependencies = Vec::new();
+        if let Some(parent) = std::path::Path::new(path)
+            .parent()
+            .filter(|p| !p.as_os_str().is_empty())
+        {
+            if let Ok(entries) = std::fs::read_dir(parent) {
+                let cores: Vec<_> = entries
+                    .filter_map(Result::ok)
+                    .map(|e| e.path())
+                    .filter(|p| {
+                        p.is_file()
+                            && p.file_name().and_then(|s| s.to_str()).is_some_and(|s| {
+                                s.starts_with("libgeos-")
+                                    && (s.contains(".so") || s.ends_with(".dylib"))
+                            })
+                    })
+                    .collect();
+                if cores.len() > 1 {
+                    return Err("ambiguous bundled GEOS core runtime".into());
+                }
+                if let Some(core) = cores.first() {
+                    // SAFETY: this is the selected runtime's bundled dependency;
+                    // its handle remains alive beyond all C API calls and dlclose.
+                    dependencies.push(
+                        unsafe { Library::new(core) }
+                            .map_err(|e| format!("GEOS core load failed: {e}"))?,
+                    );
+                }
+            }
+        }
+        // SAFETY: the proof adapter selects the GEOS C runtime. Signatures below
+        // match geos_c.h; copied function pointers remain backed by _library.
+        let library =
+            unsafe { Library::new(path) }.map_err(|e| format!("GEOS load failed: {e}"))?;
+        macro_rules! symbol {
+            ($name:literal) => {
+                unsafe {
+                    *library
+                        .get(concat!($name, "\0").as_bytes())
+                        .map_err(|e| format!("GEOS symbol {}: {e}", $name))?
+                }
+            };
+        }
+        Ok(Self {
+            init: symbol!("GEOS_init_r"),
+            finish: symbol!("GEOS_finish_r"),
+            version: symbol!("GEOSversion"),
+            set_error: symbol!("GEOSContext_setErrorMessageHandler_r"),
+            reader_create: symbol!("GEOSWKBReader_create_r"),
+            reader_destroy: symbol!("GEOSWKBReader_destroy_r"),
+            read: symbol!("GEOSWKBReader_read_r"),
+            destroy: symbol!("GEOSGeom_destroy_r"),
+            clone: symbol!("GEOSGeom_clone_r"),
+            union: symbol!("GEOSUnaryUnion_r"),
+            boundary: symbol!("GEOSBoundary_r"),
+            intersection: symbol!("GEOSIntersection_r"),
+            difference: symbol!("GEOSDifference_r"),
+            empty: symbol!("GEOSisEmpty_r"),
+            valid: symbol!("GEOSisValid_r"),
+            covers: symbol!("GEOSCovers_r"),
+            length: symbol!("GEOSLength_r"),
+            xmin: symbol!("GEOSGeom_getXMin_r"),
+            ymin: symbol!("GEOSGeom_getYMin_r"),
+            xmax: symbol!("GEOSGeom_getXMax_r"),
+            ymax: symbol!("GEOSGeom_getYMax_r"),
+            kind: symbol!("GEOSGeomTypeId_r"),
+            count: symbol!("GEOSGetNumGeometries_r"),
+            part: symbol!("GEOSGetGeometryN_r"),
+            polygonize: symbol!("GEOSPolygonize_r"),
+            project: symbol!("GEOSProject_r"),
+            coordinates: symbol!("GEOSGeom_getCoordSeq_r"),
+            coord_size: symbol!("GEOSCoordSeq_getSize_r"),
+            coord_x: symbol!("GEOSCoordSeq_getX_r"),
+            coord_y: symbol!("GEOSCoordSeq_getY_r"),
+            _library: library,
+            _dependencies: dependencies,
+        })
+    }
+}
+unsafe extern "C" fn record_error(message: *const c_char, data: *mut c_void) {
+    if message.is_null() || data.is_null() {
+        return;
+    }
+    // SAFETY: GEOS supplies a NUL-terminated message. data points to the stable
+    // boxed slot retained by Context until after GEOS_finish_r.
+    let slot = unsafe { &*(data as *const RefCell<String>) };
+    if let Ok(mut slot) = slot.try_borrow_mut() {
+        *slot = unsafe { CStr::from_ptr(message) }
+            .to_string_lossy()
+            .into_owned();
+    }
+}
+pub struct Context {
+    api: Api,
+    handle: Handle,
+    reader: Raw,
+    errors: Box<RefCell<String>>,
+    _single_thread: PhantomData<Rc<()>>,
+}
+pub struct Geometry<'a> {
+    context: &'a Context,
+    ptr: Raw,
+}
+impl Drop for Geometry<'_> {
+    fn drop(&mut self) {
+        // SAFETY: this owning geometry is destroyed exactly once in its live context.
+        unsafe { (self.context.api.destroy)(self.context.handle, self.ptr) };
+    }
+}
+impl Drop for Context {
+    fn drop(&mut self) {
+        // SAFETY: all borrowing geometries have already dropped. The library and
+        // callback storage remain alive through both cleanup calls.
+        unsafe {
+            if !self.reader.is_null() {
+                (self.api.reader_destroy)(self.handle, self.reader);
+            }
+            (self.api.finish)(self.handle);
+        }
+    }
+}
+impl Context {
+    pub fn new(path: &str, expected_version: &str) -> Result<Self, String> {
+        let api = Api::load(path)?;
+        // SAFETY: GEOSversion returns static library-owned text.
+        let version = unsafe { (api.version)() };
+        if version.is_null()
+            || unsafe { CStr::from_ptr(version) }.to_bytes() != expected_version.as_bytes()
+        {
+            return Err("GEOS runtime version differs from Python reference".into());
+        }
+        let handle = unsafe { (api.init)() };
+        if handle.is_null() {
+            return Err("GEOS context initialization failed".into());
+        }
+        let mut context = Self {
+            api,
+            handle,
+            reader: std::ptr::null_mut(),
+            errors: Box::new(RefCell::new(String::new())),
+            _single_thread: PhantomData,
+        };
+        unsafe {
+            (context.api.set_error)(
+                handle,
+                Some(record_error),
+                (&*context.errors as *const RefCell<String>)
+                    .cast_mut()
+                    .cast(),
+            );
+            context.reader = (context.api.reader_create)(handle);
+        }
+        if context.reader.is_null() {
+            return Err(context.error("reader initialization"));
+        }
+        Ok(context)
+    }
+    fn error(&self, operation: &str) -> String {
+        format!("GEOS {operation} failed: {}", self.errors.borrow())
+    }
+    fn owned(&self, ptr: Raw, operation: &str) -> Result<Geometry<'_>, String> {
+        if ptr.is_null() {
+            Err(self.error(operation))
+        } else {
+            Ok(Geometry { context: self, ptr })
+        }
+    }
+    fn read(&self, bytes: &[u8]) -> Result<Geometry<'_>, String> {
+        // SAFETY: the reader/context and complete WKB buffer remain live.
+        self.owned(
+            unsafe { (self.api.read)(self.handle, self.reader, bytes.as_ptr(), bytes.len()) },
+            "WKB read",
+        )
+    }
+    pub fn point(&self, coordinate: [f64; 2]) -> Result<Geometry<'_>, String> {
+        let mut bytes = header(1);
+        coords(&mut bytes, &[coordinate])?;
+        self.read(&bytes)
+    }
+    pub fn line(&self, coordinates: &[[f64; 2]]) -> Result<Geometry<'_>, String> {
+        if coordinates.len() < 2 {
+            return Err("GEOS line requires at least two coordinates".into());
+        }
+        let mut bytes = header(2);
+        count(&mut bytes, coordinates.len())?;
+        coords(&mut bytes, coordinates)?;
+        self.read(&bytes)
+    }
+    pub fn polygon(&self, coordinates: &[[f64; 2]]) -> Result<Geometry<'_>, String> {
+        if coordinates.len() < 4 || coordinates.first() != coordinates.last() {
+            return Err("GEOS polygon requires a closed coordinate ring".into());
+        }
+        let mut bytes = header(3);
+        count(&mut bytes, 1)?;
+        count(&mut bytes, coordinates.len())?;
+        coords(&mut bytes, coordinates)?;
+        self.read(&bytes)
+    }
+    pub fn polygonize(&self, lines: &[Geometry<'_>]) -> Result<Geometry<'_>, String> {
+        if lines.iter().any(|g| !std::ptr::eq(g.context, self)) {
+            return Err("GEOS context mismatch".into());
+        }
+        let pointers: Vec<_> = lines.iter().map(|g| g.ptr.cast_const()).collect();
+        let n = u32::try_from(pointers.len()).map_err(|_| "too many GEOS lines")?;
+        // SAFETY: polygonize borrows its input array and geometries; output is owned.
+        self.owned(
+            unsafe { (self.api.polygonize)(self.handle, pointers.as_ptr(), n) },
+            "polygonize",
+        )
+    }
+}
+fn header(kind: u32) -> Vec<u8> {
+    let mut bytes = vec![1];
+    bytes.extend(kind.to_le_bytes());
+    bytes
+}
+fn count(bytes: &mut Vec<u8>, value: usize) -> Result<(), String> {
+    bytes.extend(
+        u32::try_from(value)
+            .map_err(|_| "too many WKB coordinates")?
+            .to_le_bytes(),
+    );
+    Ok(())
+}
+fn coords(bytes: &mut Vec<u8>, coordinates: &[[f64; 2]]) -> Result<(), String> {
+    for value in coordinates.iter().flatten() {
+        if !value.is_finite() {
+            return Err("non-finite GEOS coordinate".into());
+        }
+        bytes.extend(value.to_le_bytes());
+    }
+    Ok(())
+}
+impl<'a> Geometry<'a> {
+    fn unary(&self, function: Unary, name: &str) -> Result<Geometry<'a>, String> {
+        self.context
+            .owned(unsafe { function(self.context.handle, self.ptr) }, name)
+    }
+    fn binary(
+        &self,
+        other: &Geometry<'_>,
+        function: Binary,
+        name: &str,
+    ) -> Result<Geometry<'a>, String> {
+        if !std::ptr::eq(self.context, other.context) {
+            return Err("GEOS context mismatch".into());
+        }
+        self.context.owned(
+            unsafe { function(self.context.handle, self.ptr, other.ptr) },
+            name,
+        )
+    }
+    pub fn union(&self) -> Result<Geometry<'a>, String> {
+        self.unary(self.context.api.union, "unary union")
+    }
+    pub fn boundary(&self) -> Result<Geometry<'a>, String> {
+        self.unary(self.context.api.boundary, "boundary")
+    }
+    pub fn intersection(&self, other: &Geometry<'_>) -> Result<Geometry<'a>, String> {
+        self.binary(other, self.context.api.intersection, "intersection")
+    }
+    pub fn difference(&self, other: &Geometry<'_>) -> Result<Geometry<'a>, String> {
+        self.binary(other, self.context.api.difference, "difference")
+    }
+    fn predicate(&self, function: Predicate, name: &str) -> Result<bool, String> {
+        predicate(
+            unsafe { function(self.context.handle, self.ptr) },
+            self.context,
+            name,
+        )
+    }
+    pub fn empty(&self) -> Result<bool, String> {
+        self.predicate(self.context.api.empty, "isEmpty")
+    }
+    pub fn valid(&self) -> Result<bool, String> {
+        self.predicate(self.context.api.valid, "isValid")
+    }
+    pub fn covers(&self, other: &Geometry<'_>) -> Result<bool, String> {
+        if !std::ptr::eq(self.context, other.context) {
+            return Err("GEOS context mismatch".into());
+        }
+        predicate(
+            unsafe { (self.context.api.covers)(self.context.handle, self.ptr, other.ptr) },
+            self.context,
+            "covers",
+        )
+    }
+    fn number(&self, function: Number, name: &str) -> Result<f64, String> {
+        let mut result = 0.;
+        if unsafe { function(self.context.handle, self.ptr, &mut result) } != 1
+            || !result.is_finite()
+        {
+            return Err(self.context.error(name));
+        }
+        Ok(result)
+    }
+    pub fn length(&self) -> Result<f64, String> {
+        self.number(self.context.api.length, "length")
+    }
+    pub fn bounds(&self) -> Result<[f64; 4], String> {
+        Ok([
+            self.number(self.context.api.xmin, "xmin")?,
+            self.number(self.context.api.ymin, "ymin")?,
+            self.number(self.context.api.xmax, "xmax")?,
+            self.number(self.context.api.ymax, "ymax")?,
+        ])
+    }
+    pub fn project(&self, point: &Geometry<'_>) -> Result<f64, String> {
+        if !std::ptr::eq(self.context, point.context) {
+            return Err("GEOS context mismatch".into());
+        }
+        let value = unsafe { (self.context.api.project)(self.context.handle, self.ptr, point.ptr) };
+        if !value.is_finite() || value < 0. {
+            return Err(self.context.error("project"));
+        }
+        Ok(value)
+    }
+    pub fn count(&self) -> Result<usize, String> {
+        usize::try_from(unsafe { (self.context.api.count)(self.context.handle, self.ptr) })
+            .map_err(|_| self.context.error("geometry count"))
+    }
+    pub fn line_parts(&self) -> Result<Vec<Geometry<'a>>, String> {
+        let kind = unsafe { (self.context.api.kind)(self.context.handle, self.ptr) };
+        if kind < 0 {
+            return Err(self.context.error("geometry type"));
+        }
+        if kind == 1 {
+            return Ok(vec![self.unary(self.context.api.clone, "clone")?]);
+        }
+        if !(4..=7).contains(&kind) {
+            return Ok(vec![]);
+        }
+        let mut parts = Vec::new();
+        for i in 0..self.count()? {
+            let ptr = unsafe { (self.context.api.part)(self.context.handle, self.ptr, i as c_int) };
+            if ptr.is_null() {
+                return Err(self.context.error("geometry part"));
+            }
+            if unsafe { (self.context.api.kind)(self.context.handle, ptr) } == 1 {
+                parts.push(self.context.owned(
+                    unsafe { (self.context.api.clone)(self.context.handle, ptr) },
+                    "part clone",
+                )?);
+            }
+        }
+        Ok(parts)
+    }
+    pub fn endpoints(&self) -> Result<[[f64; 2]; 2], String> {
+        let seq = unsafe { (self.context.api.coordinates)(self.context.handle, self.ptr) };
+        if seq.is_null() {
+            return Err(self.context.error("coordinate sequence"));
+        }
+        let mut size = 0;
+        if unsafe { (self.context.api.coord_size)(self.context.handle, seq, &mut size) } != 1
+            || size < 2
+        {
+            return Err(self.context.error("coordinate size"));
+        }
+        let mut result = [[0.; 2]; 2];
+        for (i, position) in [0, size - 1].into_iter().enumerate() {
+            for (axis, function) in [self.context.api.coord_x, self.context.api.coord_y]
+                .into_iter()
+                .enumerate()
+            {
+                if unsafe { function(self.context.handle, seq, position, &mut result[i][axis]) }
+                    != 1
+                    || !result[i][axis].is_finite()
+                {
+                    return Err(self.context.error("coordinate value"));
+                }
+            }
+        }
+        Ok(result)
+    }
+}
+fn predicate(value: c_char, context: &Context, name: &str) -> Result<bool, String> {
+    match value {
+        0 => Ok(false),
+        1 => Ok(true),
+        _ => Err(context.error(name)),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn wkb_preserves_coordinate_bits_and_counts() {
+        let mut bytes = header(2);
+        count(&mut bytes, 2).unwrap();
+        coords(&mut bytes, &[[0., -0.], [1.25, -2.5]]).unwrap();
+        assert_eq!(&bytes[..9], &[1, 2, 0, 0, 0, 2, 0, 0, 0]);
+        assert_eq!(&bytes[17..25], &(-0.0f64).to_le_bytes());
+        assert!(coords(&mut vec![], &[[f64::NAN, 0.]]).is_err());
+    }
+}

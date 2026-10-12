@@ -496,7 +496,8 @@ class WaterAreaCandidates:
                 self.member_way_ids)
 
 
-def find_passages_python(dataset, path, distances, source_waterbody, *, candidates=None):
+def find_passages_python(dataset, path, distances, source_waterbody, *, candidates=None,
+                         polygons_backend="python", rust_command=None):
     """Find water areas containing the stem and matched linear features."""
     main_index = {node_id: index for index, node_id in enumerate(path)}
     source_identity = (
@@ -555,10 +556,9 @@ def find_passages_python(dataset, path, distances, source_waterbody, *, candidat
             ),
         )
         if passage is None:
-            passage = _passage_from_polygon(
-                dataset, path, distances, "relation", relation.osm_id,
-                relation.tags, _relation_polygon(dataset, relation), spatial_index,
-            )
+            from .passage_polygons import polygon_passage
+            passage = polygon_passage(dataset, path, distances, "relation", relation, spatial_index,
+                                      backend=polygons_backend, rust_command=rust_command)
         relation_member_way_ids.update(member_way_ids)
         if passage is not None and ("relation", relation.osm_id) != source_identity:
             passages.append(passage)
@@ -594,13 +594,9 @@ def find_passages_python(dataset, path, distances, source_waterbody, *, candidat
         )
         if passage is None and is_area:
             if all(node_id in dataset.nodes for node_id in way.node_ids):
-                polygon = Polygon([
-                    (dataset.nodes[node_id].lon, dataset.nodes[node_id].lat)
-                    for node_id in way.node_ids
-                ])
-                passage = _passage_from_polygon(
-                    dataset, path, distances, "way", way.osm_id, tags, polygon, spatial_index,
-                )
+                from .passage_polygons import polygon_passage
+                passage = polygon_passage(dataset, path, distances, "way", way, spatial_index,
+                                          backend=polygons_backend, rust_command=rust_command)
         if passage is not None and ("way", way.osm_id) != source_identity:
             passages.append(passage)
 
@@ -616,10 +612,10 @@ def find_passages_python(dataset, path, distances, source_waterbody, *, candidat
 
 
 def find_passages(dataset, path, distances, source_waterbody, *, candidates=None,
-                  backend="python", rust_command=None):
+                  backend="python", polygons_backend="python", rust_command=None):
     from .passage_nodes import find_passages as find_native
     return find_native(dataset, path, distances, source_waterbody, candidates=candidates,
-                       backend=backend, rust_command=rust_command)
+                       backend=backend, polygons_backend=polygons_backend, rust_command=rust_command)
 
 
 def snap_dams_to_passage_boundaries_python(events, passages):
