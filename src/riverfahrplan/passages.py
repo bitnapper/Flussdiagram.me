@@ -615,7 +615,7 @@ def find_passages(dataset, path, distances, source_waterbody, *, candidates=None
     )
 
 
-def snap_dams_to_passage_boundaries(events, passages):
+def snap_dams_to_passage_boundaries_python(events, passages):
     """Place a dam on the downstream boundary of the waterbody it closes.
 
     A dam Way may intersect the main stem at more than one nearby Node. Its
@@ -652,6 +652,11 @@ def snap_dams_to_passage_boundaries(events, passages):
         event.match_method = "passage_downstream_boundary"
         event.boundary_object_type = passage.object_type
         event.boundary_osm_id = passage.osm_id
+
+
+def snap_dams_to_passage_boundaries(events, passages, *, backend="python", rust_command=None):
+    from .dam_boundaries import snap_dams
+    return snap_dams(events, passages, backend=backend, rust_command=rust_command)
 
 
 def project_way_events(dataset, path, distances, node_events, passages, *, backend="python", rust_command=None):

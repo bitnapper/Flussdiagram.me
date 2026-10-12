@@ -20,7 +20,7 @@ Ungültige Schemata, unbekannte Felder, doppelte Objekt-IDs, doppelte Hauptpfadp
 
 ## Grenzen dieses Schritts
 
-Die Wasserflächen-/Durchflussabschnittserkennung (`find_passages`) bleibt Python einschließlich Shapely. Auch die abschließende Ausrichtung aller Staumauerereignisse auf die untere Durchflussgrenze (`snap_dams_to_passage_boundaries`) bleibt Python. Sie wird im vollständigen Modellvergleich weiterhin ausgeführt; diese Migration ersetzt sie nicht. Die bisherigen WGS84-Längen (`GEOD.inv`) werden wie bei der Kreuzungserkennung im Übergangsadapter berechnet. Die neue native Grenze umfasst Zuordnung und Projektion von Infrastrukturereignissen, keine Änderung des Darstellungsdesigns.
+Die Wasserflächen-/Durchflussabschnittserkennung (`find_passages`) bleibt Python einschließlich Shapely. Die abschließende Ausrichtung aller Staumauerereignisse auf die untere Durchflussgrenze (`snap_dams_to_passage_boundaries`) besitzt inzwischen einen [eigenständigen nativen Nachweis](dam-boundaries-migration.md). Diese Bauwerksprojektion schaltet die abschließende Ausrichtung nicht automatisch um. Die bisherigen WGS84-Längen (`GEOD.inv`) werden wie bei der Kreuzungserkennung im Übergangsadapter berechnet. Die neue native Grenze umfasst Zuordnung und Projektion von Infrastrukturereignissen, keine Änderung des Darstellungsdesigns.
 
 Der JSON-Adapter dient dem getrennten Nachweis. Für die produktive Integration sollen die nativen Komponenten einen gemeinsamen Datensatz verwenden; wiederholte Vollübertragungen sind kein geplantes Build-Verfahren. Laufdaten dieses Nachweises enthalten den Workertransport und belegen keine Beschleunigung eines Regional-Builds. Python wird erst nach gesonderter Integrations- und realer Build-Abnahme abgelöst.
 
@@ -41,4 +41,4 @@ Lokale Abnahme am 11.10.2026: 1.411 Python-Tests, zehn Rust-Tests, Formatprüfun
 
 Acht eingefrorene vollständige Modelle bleiben in jeweils drei Rust- und Vergleichsläufen unverändert. Ein echter synthetischer PBF mit Regionalfilter prüft Graphparität und vollständige Hydrologie einschließlich Staumauer am Wasserflächenrand und Bauwerksrelation. Eingabehashes, Testquellenhash, Umgebung und Laufdaten stehen im [Nachweisbericht](migration-proofs/structure-events-reference-20261011.json). Die native CI prüft Python 3.10, 3.12 und 3.14.
 
-Als nächste Grenze folgen die Durchflussabschnitte und die abschließende Staumauerzuordnung. Polygonoperationen und ihre numerischen Grenzfälle benötigen dabei einen eigenen Nachweis.
+Die abschließende Staumauerzuordnung ist inzwischen separat nachgewiesen. Als nächste Grenze folgen die Durchflussabschnitte. Polygonoperationen und ihre numerischen Grenzfälle benötigen dabei einen eigenen Nachweis.
