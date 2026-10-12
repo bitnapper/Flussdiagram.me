@@ -162,7 +162,7 @@ def find_mouth_waterbody_python(dataset, mouth_node_id):
     ), default=None)
 
 
-def find_source_formation(dataset, path, river_name, wikidata_id, branches):
+def find_source_formation_python(dataset, path, river_name, wikidata_id, branches):
     """Recognize equally ranked named headwaters at the main stem's start.
 
     A formation requires at least two directed tributaries ending at the source
@@ -401,7 +401,7 @@ def find_source_waterbody(dataset, result, path, *, backend="python", rust_comma
                             reference=lambda: find_source_waterbody_python(dataset, result, path))
 
 
-def describe_source(dataset, path, source_waterbody, source_branches):
+def describe_source_python(dataset, path, source_waterbody, source_branches):
     """Build a self-contained source description from explicit topology.
 
     Source areas have already passed :func:`find_source_waterbody`: their
@@ -444,3 +444,15 @@ def describe_source(dataset, path, source_waterbody, source_branches):
         subtype=subtype,
         wikidata_id=node_tags.get("wikidata"),
     )
+
+
+def find_source_formation(dataset, path, river_name, wikidata_id, branches, *, backend="python", rust_command=None):
+    from .source_classification import formation
+    return formation(dataset, path, river_name, wikidata_id, branches, backend=backend, rust_command=rust_command,
+                     reference=lambda: find_source_formation_python(dataset, path, river_name, wikidata_id, branches))
+
+
+def describe_source(dataset, path, source_waterbody, source_branches, *, backend="python", rust_command=None):
+    from .source_classification import description
+    return description(dataset, path, source_waterbody, source_branches, backend=backend, rust_command=rust_command,
+                       reference=lambda: describe_source_python(dataset, path, source_waterbody, source_branches))
