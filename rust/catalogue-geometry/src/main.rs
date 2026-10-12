@@ -16,6 +16,7 @@ mod source_classification;
 mod stem;
 mod structure_events;
 mod terminal_waterbodies;
+mod transfer_donor;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Map, Value};
 use std::collections::{BTreeSet, HashMap, HashSet};
@@ -320,6 +321,13 @@ fn export(mut request: Request, path: &Path, receive_seconds: f64) -> Result<Val
 fn main() {
     let result = (|| -> Result<(), String> {
         let args: Vec<_> = std::env::args_os().skip(1).collect();
+        if args.len() == 1 && args[0] == "--transfer-donor" {
+            let result = transfer_donor::run()?;
+            let mut output = BufWriter::new(io::stdout().lock());
+            serde_json::to_writer(&mut output, &result).map_err(|e| e.to_string())?;
+            output.write_all(b"\n").map_err(|e| e.to_string())?;
+            return output.flush().map_err(|e| e.to_string());
+        }
         if args.len() == 1 && args[0] == "--endpoint-connections" {
             let result = endpoint_connections::run()?;
             let mut output = BufWriter::new(io::stdout().lock());
