@@ -96,7 +96,7 @@ def _relation_contains_node(dataset, relation, node_id):
     )
 
 
-def find_mouth_waterbody(dataset, mouth_node_id):
+def find_mouth_waterbody_python(dataset, mouth_node_id):
     """Prefer a mapped standing-water area containing the mouth node.
 
     Require complete closed geometry, including all multipolygon holes. A
@@ -277,7 +277,7 @@ def find_source_formation(dataset, path, river_name, wikidata_id, branches):
     return source_branches, consumed_branch_way_ids, candidate_rows, None
 
 
-def find_source_waterbody(dataset, result, path):
+def find_source_waterbody_python(dataset, result, path):
     """Find a mapped water or wetland area at the main stem's source.
 
     A source area may share the source node or contain it. Only actual areas
@@ -381,6 +381,24 @@ def find_source_waterbody(dataset, result, path):
         candidates[0][1] if candidates else None,
         [candidate for _tags, candidate in candidates],
     )
+
+
+def find_mouth_waterbody(dataset, mouth_node_id, *, backend="python", rust_command=None):
+    """Select the containing standing area with an explicit migration backend."""
+    from .terminal_waterbodies import select_waterbody
+    return select_waterbody(dataset, mouth_node_id, (), "mouth", backend=backend,
+                            rust_command=rust_command,
+                            reference=lambda: find_mouth_waterbody_python(dataset, mouth_node_id))
+
+
+def find_source_waterbody(dataset, result, path, *, backend="python", rust_command=None):
+    """Select source areas and ordered candidates with an explicit backend."""
+    if backend == "python":
+        return find_source_waterbody_python(dataset, result, path)
+    from .terminal_waterbodies import select_waterbody
+    return select_waterbody(dataset, path[-1], result.main_way_ids, "source", backend=backend,
+                            rust_command=rust_command,
+                            reference=lambda: find_source_waterbody_python(dataset, result, path))
 
 
 def describe_source(dataset, path, source_waterbody, source_branches):
