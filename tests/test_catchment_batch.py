@@ -226,6 +226,10 @@ def test_wikidata_cli_consumes_audit_without_imported_polygons(tmp_path,monkeypa
     monkeypatch.setattr('sys.argv',['export','--output',str(output),'--audit',str(output/'catchments-report.json'),'--review',str(review),'--quickstatements',str(qs)])
     monkeypatch.setattr(g,'fetch_entities',lambda ids:{'Q1':{'id':'Q1','claims':{}}})
     monkeypatch.setattr(g,'fetch_code_owners',lambda codes:{})
+    monkeypatch.setattr('riverfahrplan.wikidata_relations.fetch_owners',lambda ids:{})
+    def unexpected_network(*args, **kwargs):
+        pytest.fail('unexpected real network call in offline audit export test')
+    monkeypatch.setattr('requests.sessions.Session.request', unexpected_network)
     g.main()
     assert qs.read_text().startswith('Q1|P3866|"482"')
     assert not (output/'catchments-index.json').exists()

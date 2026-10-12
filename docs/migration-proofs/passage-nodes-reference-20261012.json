@@ -17,7 +17,8 @@
       "split relation ring",
       "polygon between path vertices"
     ],
-    "side_route_witness": "Juessee (relation 72168) on Muehlengraben; native candidate stage with member-Way suppression"
+    "side_route_witness": "Juessee (relation 72168) on Muehlengraben; native candidate stage with member-Way suppression",
+    "audit_export_offline_guard": "passed; missing relation ownership mock added, real Session.request calls forbidden"
   },
   "reference_sha256": "62c15b7edb04a1c09f1e3610cc62d101838f8bc61050a795058b51f1557db54d",
   "source_sha256": {
@@ -26,7 +27,8 @@
     "tests/test_passage_nodes_rust.py": "c4e003e512044615778d25cb2445e7e538385b6945cbb3d741fea0e27ea2a8a7",
     "scripts/check-graph-reference.py": "44683801b954e582e646173331c082e5fcadf62dbe4592269c6a24b685771d78",
     "src/riverfahrplan/hydrology.py": "4846c028eca1fe6017e73d5dfce0d0cf2ae55572716eb1b70a57b93edf373f27",
-    "src/riverfahrplan/passages.py": "608d1f1b4e127d2e06c58ae123a9315421fe01419a2d9e14ad5d260eb197a126"
+    "src/riverfahrplan/passages.py": "608d1f1b4e127d2e06c58ae123a9315421fe01419a2d9e14ad5d260eb197a126",
+    "tests/test_catchment_batch.py": "594e4480ee8a9ecd596e147e7247eb7349b97467707cdf72ce87c2d702472705"
   },
   "input_sha256": {
     "simple": "74c3517c882418518de091146bc1654df1ed1131550339331dd35baad3eedf31",
