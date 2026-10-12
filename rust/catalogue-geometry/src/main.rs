@@ -2,6 +2,7 @@
 mod crossings;
 mod dam_boundaries;
 mod dataset;
+mod endpoint_connections;
 mod geos;
 mod graph;
 mod main_path;
@@ -319,6 +320,13 @@ fn export(mut request: Request, path: &Path, receive_seconds: f64) -> Result<Val
 fn main() {
     let result = (|| -> Result<(), String> {
         let args: Vec<_> = std::env::args_os().skip(1).collect();
+        if args.len() == 1 && args[0] == "--endpoint-connections" {
+            let result = endpoint_connections::run()?;
+            let mut output = BufWriter::new(io::stdout().lock());
+            serde_json::to_writer(&mut output, &result).map_err(|e| e.to_string())?;
+            output.write_all(b"\n").map_err(|e| e.to_string())?;
+            return output.flush().map_err(|e| e.to_string());
+        }
         if args.len() == 1 && (args[0] == "--source-formation" || args[0] == "--source-description")
         {
             let result = if args[0] == "--source-formation" {

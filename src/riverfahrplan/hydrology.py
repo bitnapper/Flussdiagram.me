@@ -453,7 +453,7 @@ def _receiver_bank(dataset, mouth, target_upstream, way):
     return "left" if cross > 0 else "right"
 
 
-def _find_mouth_receiver(dataset, result, path, relation_index=None, *, waterbodies_backend="python", rust_command=None):
+def _find_mouth_receiver(dataset, result, path, relation_index=None, *, waterbodies_backend="python", connections_backend="python", rust_command=None):
     """Find the OSM object that receives the target river at its mouth.
 
     A containing standing-water area takes precedence. Otherwise linear
@@ -467,6 +467,15 @@ def _find_mouth_receiver(dataset, result, path, relation_index=None, *, waterbod
     waterbody = find_mouth_waterbody(dataset, mouth, backend=waterbodies_backend, rust_command=rust_command)
     if waterbody is not None:
         return waterbody
+    from .endpoint_connections import select_connection
+    return select_connection(dataset, result, path, relation_index, None, "mouth",
+        backend=connections_backend, rust_command=rust_command,
+        reference=lambda: _find_mouth_connection_python(dataset, result, path, relation_index))
+
+
+def _find_mouth_connection_python(dataset, result, path, relation_index=None):
+    """Directed receiver and member-contact fallback after standing-area choice."""
+    mouth = path[0]
     target_upstream = path[1] if len(path) > 1 else None
     candidates = []
 
@@ -550,7 +559,7 @@ def _find_mouth_receiver(dataset, result, path, relation_index=None, *, waterbod
     return None
 
 
-def _find_source_continuation(dataset, result, path, relation_index, way_river_ids):
+def _find_source_continuation_python(dataset, result, path, relation_index, way_river_ids):
     """Recognise exactly one incoming external waterway ending at the source."""
     source = path[-1]
     external = [way for way in dataset.ways.values()
@@ -574,8 +583,15 @@ def _find_source_continuation(dataset, result, path, relation_index, way_river_i
     )
 
 
+def _find_source_continuation(dataset, result, path, relation_index, way_river_ids, *, backend="python", rust_command=None):
+    from .endpoint_connections import select_connection
+    return select_connection(dataset, result, path, relation_index, way_river_ids, "source",
+        backend=backend, rust_command=rust_command,
+        reference=lambda: _find_source_continuation_python(dataset, result, path, relation_index, way_river_ids))
+
+
 def build_river_model(dataset, result, wikidata_id, stage_timings=None,
-                      way_river_ids=None, *, path_backend="python", stem_backend="python", events_backend="python", projection_backend="python", crossings_backend="python", structure_backend="python", dam_backend="python", passages_backend="python", polygons_backend="python", waterbodies_backend="python", sources_backend="python", rust_command=None):
+                      way_river_ids=None, *, path_backend="python", stem_backend="python", events_backend="python", projection_backend="python", crossings_backend="python", structure_backend="python", dam_backend="python", passages_backend="python", polygons_backend="python", waterbodies_backend="python", sources_backend="python", connections_backend="python", rust_command=None):
     stage_started = time.perf_counter()
 
     def mark(stage):
@@ -617,7 +633,7 @@ def build_river_model(dataset, result, wikidata_id, stage_timings=None,
     mark("main_path_seconds")
 
     waterbody_started = time.perf_counter()
-    mouth_receiver = _find_mouth_receiver(dataset, result, path, relation_index, waterbodies_backend=waterbodies_backend, rust_command=rust_command)
+    mouth_receiver = _find_mouth_receiver(dataset, result, path, relation_index, waterbodies_backend=waterbodies_backend, connections_backend=connections_backend, rust_command=rust_command)
     if terminal_context:
         parent = dataset.relations[terminal_context["relation_id"]]
         receiving_way = next((dataset.ways[wid] for wid in sorted(parent_way_ids)
@@ -858,7 +874,7 @@ def build_river_model(dataset, result, wikidata_id, stage_timings=None,
 
     if source_waterbody is None and not source_branches and source_donor is None:
         source_donor = _find_source_continuation(
-            dataset, result, path, relation_index, way_river_ids)
+            dataset, result, path, relation_index, way_river_ids, backend=connections_backend, rust_command=rust_command)
 
     source_kind = (
         ("continuation" if source_donor.connection_kind == "continuation" else "diversion")
