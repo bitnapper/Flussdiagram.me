@@ -74,10 +74,11 @@ Beschleunigung eines Regional-Builds.
 
 ## Verbleibende Grenzen
 
-`find_passages`, Shapely-Polygonoperationen, geodätische Längen und die weitere
-Hydrologie bleiben in ihren bisherigen Komponenten. Als nächste Geometriegrenze
-folgt die Durchflussabschnittserkennung mit eigenen Fällen für Inseln,
-Randkontakte, ungültige Polygone und unvollständige Relationsringe.
+Die Knoten-/Punktlageerkennung von `find_passages` besitzt inzwischen einen
+[eigenständigen nativen Nachweis](passage-nodes-migration.md). Shapely-Polygonoperationen,
+geodätische Längen und die weitere Hydrologie bleiben in ihren bisherigen
+Komponenten. Als nächste Geometriegrenze folgt die Polygonstufe mit eigenen Fällen
+für Inseln, Randkontakte, ungültige Polygone und unvollständige Relationsringe.
 Die produktive Integration soll die nativen Komponenten auf einem gemeinsamen
 Datensatz ausführen. Dieser getrennte Workeraufruf dient dem Paritätsnachweis;
 Python wird erst nach gesonderter Integrations- und realer Build-Abnahme ersetzt.

@@ -496,7 +496,7 @@ class WaterAreaCandidates:
                 self.member_way_ids)
 
 
-def find_passages(dataset, path, distances, source_waterbody, *, candidates=None):
+def find_passages_python(dataset, path, distances, source_waterbody, *, candidates=None):
     """Find water areas containing the stem and matched linear features."""
     main_index = {node_id: index for index, node_id in enumerate(path)}
     source_identity = (
@@ -613,6 +613,13 @@ def find_passages(dataset, path, distances, source_waterbody, *, candidates=None
             passage.osm_id,
         ),
     )
+
+
+def find_passages(dataset, path, distances, source_waterbody, *, candidates=None,
+                  backend="python", rust_command=None):
+    from .passage_nodes import find_passages as find_native
+    return find_native(dataset, path, distances, source_waterbody, candidates=candidates,
+                       backend=backend, rust_command=rust_command)
 
 
 def snap_dams_to_passage_boundaries_python(events, passages):

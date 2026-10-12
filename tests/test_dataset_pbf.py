@@ -153,7 +153,11 @@ def test_dataset_timeout_stops_children_and_cleans_output(tmp_path):
         write_pbf_rust_dataset([source],target,command=worker,timeout=1)
     assert not target.exists() and not list(tmp_path.glob('dataset-pbf-*'))
     stat=Path('/proc')/pidfile.read_text()/'stat'
-    assert not stat.exists() or stat.read_text().rsplit(')',1)[1].split()[0]=='Z'
+    try:
+        state = stat.read_text().rsplit(')', 1)[1].split()[0]
+    except (FileNotFoundError, ProcessLookupError):
+        state = None
+    assert state in {None, 'Z'}
 
 
 @pytest.mark.parametrize('failure',['version','counts','bytes','json','exit'])

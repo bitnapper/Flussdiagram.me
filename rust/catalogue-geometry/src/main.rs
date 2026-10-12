@@ -5,6 +5,7 @@ mod dataset;
 mod graph;
 mod main_path;
 mod network_projection;
+mod passage_nodes;
 mod path_events;
 mod pbf;
 mod raw;
@@ -314,6 +315,13 @@ fn export(mut request: Request, path: &Path, receive_seconds: f64) -> Result<Val
 fn main() {
     let result = (|| -> Result<(), String> {
         let args: Vec<_> = std::env::args_os().skip(1).collect();
+        if args.len() == 1 && args[0] == "--passage-nodes" {
+            let result = passage_nodes::run()?;
+            let mut output = BufWriter::new(io::stdout().lock());
+            serde_json::to_writer(&mut output, &result).map_err(|e| e.to_string())?;
+            output.write_all(b"\n").map_err(|e| e.to_string())?;
+            return output.flush().map_err(|e| e.to_string());
+        }
         if args.len() == 1 && args[0] == "--dam-boundaries" {
             let result = dam_boundaries::run()?;
             let mut output = BufWriter::new(io::stdout().lock());
