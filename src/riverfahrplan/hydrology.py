@@ -43,7 +43,7 @@ from .water_features import (
 MIN_UNDERGROUND_KM = 0.15
 
 
-def terminal_diversion_donor(branches, source_node_id, mouth_node_id,
+def terminal_diversion_donor_python(branches, source_node_id, mouth_node_id,
                              mouth_receiver, river_name):
     """Identify a donor conflated with a full-length side network.
 
@@ -72,6 +72,13 @@ def terminal_diversion_donor(branches, source_node_id, mouth_node_id,
                 and (mouth_node_id, "inlet") in roles):
             matches.append(branch)
     return matches[0] if len(matches) == 1 else None
+
+
+def terminal_diversion_donor(branches, source_node_id, mouth_node_id, mouth_receiver, river_name, *, backend="python", rust_command=None):
+    from .transfer_donor import select_donor
+    return select_donor(branches, source_node_id, mouth_node_id, mouth_receiver, river_name,
+        backend=backend, rust_command=rust_command,
+        reference=lambda: terminal_diversion_donor_python(branches, source_node_id, mouth_node_id, mouth_receiver, river_name))
 
 
 def _is_underground(tags):
@@ -591,7 +598,7 @@ def _find_source_continuation(dataset, result, path, relation_index, way_river_i
 
 
 def build_river_model(dataset, result, wikidata_id, stage_timings=None,
-                      way_river_ids=None, *, path_backend="python", stem_backend="python", events_backend="python", projection_backend="python", crossings_backend="python", structure_backend="python", dam_backend="python", passages_backend="python", polygons_backend="python", waterbodies_backend="python", sources_backend="python", connections_backend="python", rust_command=None):
+                      way_river_ids=None, *, path_backend="python", stem_backend="python", events_backend="python", projection_backend="python", crossings_backend="python", structure_backend="python", dam_backend="python", passages_backend="python", polygons_backend="python", waterbodies_backend="python", sources_backend="python", connections_backend="python", donor_backend="python", rust_command=None):
     stage_started = time.perf_counter()
 
     def mark(stage):
@@ -859,7 +866,8 @@ def build_river_model(dataset, result, wikidata_id, stage_timings=None,
         )
     if source_waterbody is None and not source_branches and not terminal_context:
         donor_branch = terminal_diversion_donor(
-            branches, path[-1], path[0], mouth_receiver, name
+            branches, path[-1], path[0], mouth_receiver, name,
+            backend=donor_backend, rust_command=rust_command,
         )
         if donor_branch is not None:
             source_donor = MouthReceiver(
