@@ -597,8 +597,40 @@ def _find_source_continuation(dataset, result, path, relation_index, way_river_i
         reference=lambda: _find_source_continuation_python(dataset, result, path, relation_index, way_river_ids))
 
 
+def terminal_context_receiver_python(dataset, path, context, parent_way_ids, mode):
+    terminal_context = context
+    main_nodes = set(path)
+    if mode == "mouth":
+        parent = dataset.relations[terminal_context["relation_id"]]
+        receiving_way = next((dataset.ways[wid] for wid in sorted(parent_way_ids)
+                              if wid in dataset.ways and path[0] in dataset.ways[wid].node_ids
+                              and dataset.ways[wid].node_ids.index(path[0]) + 1 < len(dataset.ways[wid].node_ids)), None)
+        return MouthReceiver(
+            object_type="relation", osm_id=parent.osm_id,
+            name=parent.tags.get("name"), kind=parent.tags.get("waterway"),
+            bank=_receiver_bank(dataset, path[0], path[1], receiving_way) if receiving_way else None,
+            wikidata_id=parent.tags.get("wikidata"),
+        )
+    if mode == "source":
+        parent = dataset.relations[terminal_context["relation_id"]]
+        return MouthReceiver(
+            object_type="relation", osm_id=parent.osm_id,
+            name=parent.tags.get("name"), kind=parent.tags.get("waterway"),
+            bank=None, wikidata_id=parent.tags.get("wikidata"),
+            flow_direction=branch_side(dataset, path, path[-1], terminal_context["route"], main_nodes),
+        )
+    raise ValueError("invalid terminal context mode")
+
+
+def terminal_context_receiver(dataset, path, context, parent_way_ids, mode, *, backend="python", rust_command=None):
+    from .terminal_context import assign_context
+    return assign_context(dataset, path, context, parent_way_ids, mode, backend=backend,
+                          rust_command=rust_command,
+                          reference=lambda: terminal_context_receiver_python(dataset, path, context, parent_way_ids, mode))
+
+
 def build_river_model(dataset, result, wikidata_id, stage_timings=None,
-                      way_river_ids=None, *, path_backend="python", stem_backend="python", events_backend="python", projection_backend="python", crossings_backend="python", structure_backend="python", dam_backend="python", passages_backend="python", polygons_backend="python", waterbodies_backend="python", sources_backend="python", connections_backend="python", donor_backend="python", rust_command=None):
+                      way_river_ids=None, *, path_backend="python", stem_backend="python", events_backend="python", projection_backend="python", crossings_backend="python", structure_backend="python", dam_backend="python", passages_backend="python", polygons_backend="python", waterbodies_backend="python", sources_backend="python", connections_backend="python", donor_backend="python", context_backend="python", rust_command=None):
     stage_started = time.perf_counter()
 
     def mark(stage):
@@ -642,16 +674,8 @@ def build_river_model(dataset, result, wikidata_id, stage_timings=None,
     waterbody_started = time.perf_counter()
     mouth_receiver = _find_mouth_receiver(dataset, result, path, relation_index, waterbodies_backend=waterbodies_backend, connections_backend=connections_backend, rust_command=rust_command)
     if terminal_context:
-        parent = dataset.relations[terminal_context["relation_id"]]
-        receiving_way = next((dataset.ways[wid] for wid in sorted(parent_way_ids)
-                              if wid in dataset.ways and path[0] in dataset.ways[wid].node_ids
-                              and dataset.ways[wid].node_ids.index(path[0]) + 1 < len(dataset.ways[wid].node_ids)), None)
-        mouth_receiver = MouthReceiver(
-            object_type="relation", osm_id=parent.osm_id,
-            name=parent.tags.get("name"), kind=parent.tags.get("waterway"),
-            bank=_receiver_bank(dataset, path[0], path[1], receiving_way) if receiving_way else None,
-            wikidata_id=parent.tags.get("wikidata"),
-        )
+        mouth_receiver = terminal_context_receiver(dataset, path, terminal_context, parent_way_ids, "mouth",
+                                                    backend=context_backend, rust_command=rust_command)
     mark("mouth_receiver_seconds")
     source_waterbody, source_waterbody_candidates = find_source_waterbody(
         dataset,
@@ -857,13 +881,8 @@ def build_river_model(dataset, result, wikidata_id, stage_timings=None,
 
     source_donor = None
     if terminal_context and source_waterbody is None:
-        parent = dataset.relations[terminal_context["relation_id"]]
-        source_donor = MouthReceiver(
-            object_type="relation", osm_id=parent.osm_id,
-            name=parent.tags.get("name"), kind=parent.tags.get("waterway"),
-            bank=None, wikidata_id=parent.tags.get("wikidata"),
-            flow_direction=branch_side(dataset, path, path[-1], terminal_context["route"], main_nodes),
-        )
+        source_donor = terminal_context_receiver(dataset, path, terminal_context, parent_way_ids, "source",
+                                                  backend=context_backend, rust_command=rust_command)
     if source_waterbody is None and not source_branches and not terminal_context:
         donor_branch = terminal_diversion_donor(
             branches, path[-1], path[0], mouth_receiver, name,
