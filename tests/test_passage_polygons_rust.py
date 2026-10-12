@@ -5,6 +5,7 @@ import json
 import math
 from pathlib import Path
 import subprocess
+import sys
 
 import pytest
 
@@ -147,6 +148,30 @@ def test_python_does_not_resolve_native_runtime(monkeypatch):
     def forbidden(*args): raise AssertionError("native runtime lookup")
     monkeypatch.setattr(passage_polygons, "geos_runtime", forbidden)
     assert passage_polygons.polygon_passage(data, path, distances, object_type, obj) is not None
+
+
+@pytest.mark.skipif(sys.platform != "linux", reason="ELF bundled-runtime regression")
+def test_bundled_core_without_origin_search_path(tmp_path, worker, monkeypatch):
+    library, version = passage_polygons.geos_runtime()
+    original = Path(library)
+    cores = list(original.parent.glob("libgeos-*.so*"))
+    if len(cores) != 1:
+        pytest.skip("requires a bundled GEOS core")
+    # Keep SONAME/DT_NEEDED intact, disable the C library's wheel-relative RPATH.
+    binary = original.read_bytes()
+    assert b"$ORIGIN" in binary
+    copied = tmp_path / original.name
+    copied.write_bytes(binary.replace(b"$ORIGIN", b"/absent"))
+    (tmp_path / cores[0].name).write_bytes(cores[0].read_bytes())
+    monkeypatch.setattr(passage_polygons, "geos_runtime", lambda ignored: (str(copied), version))
+    data, path, distances, object_type, obj = case_data("square")
+    passage_polygons.polygon_passage(data, path, distances, object_type, obj,
+                                    backend="compare", rust_command=worker)
+    # Missing the core still fails; no system/runtime fallback is allowed.
+    (tmp_path / cores[0].name).unlink()
+    with pytest.raises(ValueError, match="GEOS load failed"):
+        passage_polygons.polygon_passage(data, path, distances, object_type, obj,
+                                        backend="rust", rust_command=worker)
 
 
 @pytest.mark.parametrize("failure", ["missing_library", "wrong_version"])

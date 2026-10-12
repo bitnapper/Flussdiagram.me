@@ -64,9 +64,43 @@ struct Api {
     coord_x: CoordValue,
     coord_y: CoordValue,
     _library: Library,
+    _dependencies: Vec<Library>,
 }
 impl Api {
     fn load(path: &str) -> Result<Self, String> {
+        // Some bundled wheels have no usable $ORIGIN search path in libgeos_c.
+        // Load their uniquely named sibling first; its SONAME satisfies DT_NEEDED.
+        // Retain it until after the C library is unloaded. Never probe other dirs.
+        let mut dependencies = Vec::new();
+        if let Some(parent) = std::path::Path::new(path)
+            .parent()
+            .filter(|p| !p.as_os_str().is_empty())
+        {
+            if let Ok(entries) = std::fs::read_dir(parent) {
+                let cores: Vec<_> = entries
+                    .filter_map(Result::ok)
+                    .map(|e| e.path())
+                    .filter(|p| {
+                        p.is_file()
+                            && p.file_name().and_then(|s| s.to_str()).is_some_and(|s| {
+                                s.starts_with("libgeos-")
+                                    && (s.contains(".so") || s.ends_with(".dylib"))
+                            })
+                    })
+                    .collect();
+                if cores.len() > 1 {
+                    return Err("ambiguous bundled GEOS core runtime".into());
+                }
+                if let Some(core) = cores.first() {
+                    // SAFETY: this is the selected runtime's bundled dependency;
+                    // its handle remains alive beyond all C API calls and dlclose.
+                    dependencies.push(
+                        unsafe { Library::new(core) }
+                            .map_err(|e| format!("GEOS core load failed: {e}"))?,
+                    );
+                }
+            }
+        }
         // SAFETY: the proof adapter selects the GEOS C runtime. Signatures below
         // match geos_c.h; copied function pointers remain backed by _library.
         let library =
@@ -112,6 +146,7 @@ impl Api {
             coord_x: symbol!("GEOSCoordSeq_getX_r"),
             coord_y: symbol!("GEOSCoordSeq_getY_r"),
             _library: library,
+            _dependencies: dependencies,
         })
     }
 }

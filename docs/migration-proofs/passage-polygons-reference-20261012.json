@@ -4,8 +4,8 @@
   "upstream_commit": "acea0aafc73fc6b2f15c3d09e42a2a48e0276100",
   "scope": "native GEOS ring assembly, overlay and polygon passage projection; independently selectable from node-based passages",
   "validation": {
-    "python_tests": 1729,
-    "new_python_tests": 129,
+    "python_tests": 1730,
+    "new_python_tests": 130,
     "rust_tests": 15,
     "rustfmt": "passed",
     "clippy_warnings_as_errors": "passed",
@@ -22,7 +22,8 @@
       "split relation ring",
       "between vertices"
     ],
-    "python_geometry_execution_guard": "passed; polygon construction, polygonization and intersection functions blocked"
+    "python_geometry_execution_guard": "passed; polygon construction, polygonization and intersection functions blocked",
+    "bundled_core_without_origin_search_path": "passed; absent core remains a strict failure"
   },
   "geos": {
     "version": "3.14.1-CAPI-1.20.5",
@@ -38,9 +39,9 @@
   "reference_sha256": "62c15b7edb04a1c09f1e3610cc62d101838f8bc61050a795058b51f1557db54d",
   "source_sha256": {
     "src/riverfahrplan/passage_polygons.py": "cfd22c2dbf8851afe4723d3058add314b5a12f3621baeaa3f4f263fd3d1e3908",
-    "rust/catalogue-geometry/src/geos.rs": "952eeaa63055722190f2bdf18efcda41c1cc240be12206e9b575011334d04c83",
+    "rust/catalogue-geometry/src/geos.rs": "e419b403497b75a7c19296084ec49e0693d67439f595b845245961418f28176c",
     "rust/catalogue-geometry/src/passage_polygons.rs": "fdb78cb88e655886ba83753af866cc05b2a57d85f555c28dc8b22568a542111d",
-    "tests/test_passage_polygons_rust.py": "050fa7dbb65b8e417339c0a0837b5df49a18e39220113e9965a60da207aa3861",
+    "tests/test_passage_polygons_rust.py": "0e29145a75ddc58c3bcd5232d6b1bd162e9fd3d5262c3319be85d1a9c9f9842f",
     "scripts/check-graph-reference.py": "1b23f3d073d99ff82ad2b9695685a9caa8ed7b20a2334211ee69fe72b544977a",
     "src/riverfahrplan/hydrology.py": "e881f79e2d71758bbd0d71ae8b61e155250275dee1853f68498f0ae8fc681fc0",
     "src/riverfahrplan/passages.py": "d45a22d418fd5f75cd3ab0ac17220337769fd3ca0789d067d81fa67989d904e5",
@@ -58,19 +59,19 @@
     "edge_cases": "dfb5e9ca16ad7f7cfbc29ad7f2c749a5e6213dfc81357627f1dfd879a16ceda7",
     "equal_paths": "e2259293406ba0fbf186c50fe10bd683e800b97e59866136b74fb31ad7cd125a"
   },
-  "worker_sha256": "f9562246016772f660e329b07baf7cdd776ed6734779e56862bbbbbd1f94d45f",
+  "worker_sha256": "9e60d176a92343b7cbeea023daa7cb32e12b6661d40af303cf8f4249ab30c32f",
   "rustc": "rustc 1.99.0 (b940084d7 2026-09-28)",
   "osmium": "osmium version 1.16.0",
   "runs": {
     "rust": {
-      "backend": "python",
-      "path_backend": "python",
-      "stem_backend": "python",
-      "events_backend": "python",
-      "projection_backend": "python",
-      "crossings_backend": "python",
-      "structure_backend": "python",
-      "dam_backend": "python",
+      "backend": "rust",
+      "path_backend": "rust",
+      "stem_backend": "rust",
+      "events_backend": "rust",
+      "projection_backend": "rust",
+      "crossings_backend": "rust",
+      "structure_backend": "rust",
+      "dam_backend": "rust",
       "passages_backend": "rust",
       "polygons_backend": "rust",
       "platform": "Linux-6.18.44-x86_64-with-glibc2.39",
@@ -84,67 +85,67 @@
       "timings": {
         "simple": {
           "seconds": [
-            0.008195499000066775,
-            0.006881790000079491,
-            0.002865871000722109
+            0.020455128999856242,
+            0.020098162000067532,
+            0.019538581000233535
           ],
-          "median_seconds": 0.006881790000079491
+          "median_seconds": 0.020098162000067532
         },
         "side_stream": {
           "seconds": [
-            0.007171266999648651,
-            0.005452689999401628,
-            0.004969656999492145
+            0.018584037000437093,
+            0.021017856000071333,
+            0.01693468200028292
           ],
-          "median_seconds": 0.005452689999401628
+          "median_seconds": 0.018584037000437093
         },
         "osm_relation": {
           "seconds": [
-            0.0020936710006935755,
-            0.0016779579991634819,
-            0.0019661820006149355
+            0.0216446160002306,
+            0.018121092999535904,
+            0.022082511999542476
           ],
-          "median_seconds": 0.0019661820006149355
+          "median_seconds": 0.0216446160002306
         },
         "rhumekanal": {
           "seconds": [
-            0.012665237999499368,
-            0.00775880400033202,
-            0.006606733000808163
+            0.04252851799992641,
+            0.027014373000383785,
+            0.02401085899964528
           ],
-          "median_seconds": 0.00775880400033202
+          "median_seconds": 0.027014373000383785
         },
         "rhumekanal_old": {
           "seconds": [
-            0.008024046000173257,
-            0.007466162000127952,
-            0.006690907999654883
+            0.021982555000249704,
+            0.02343116299925896,
+            0.023551301000225067
           ],
-          "median_seconds": 0.007466162000127952
+          "median_seconds": 0.02343116299925896
         },
         "muehlengraben": {
           "seconds": [
-            0.037975744000505074,
-            0.021581950999461696,
-            0.021249730999443273
+            0.07491858899993531,
+            0.044708435999382345,
+            0.044156912000289594
           ],
-          "median_seconds": 0.021581950999461696
+          "median_seconds": 0.044708435999382345
         },
         "edge_cases": {
           "seconds": [
-            0.002710175999709463,
-            0.002438120000078925,
-            0.003031295999790018
+            0.02019625799948699,
+            0.014605743999709375,
+            0.01761509700008901
           ],
-          "median_seconds": 0.002710175999709463
+          "median_seconds": 0.01761509700008901
         },
         "equal_paths": {
           "seconds": [
-            0.002442645999508386,
-            0.001873486000476987,
-            0.0018823089994839393
+            0.015281953000339854,
+            0.020478213999922446,
+            0.018094914999892353
           ],
-          "median_seconds": 0.0018823089994839393
+          "median_seconds": 0.018094914999892353
         }
       },
       "differences": []
@@ -171,67 +172,67 @@
       "timings": {
         "simple": {
           "seconds": [
-            0.018868136000492086,
-            0.014783385000555427,
-            0.013593018000392476
+            0.03740397799992934,
+            0.014397747000657546,
+            0.014470238000285462
           ],
-          "median_seconds": 0.014783385000555427
+          "median_seconds": 0.014470238000285462
         },
         "side_stream": {
           "seconds": [
-            0.017821145000198158,
-            0.01775610799995775,
-            0.017637099000239687
+            0.01878837900039798,
+            0.02353834099994856,
+            0.01737393100029294
           ],
-          "median_seconds": 0.01775610799995775
+          "median_seconds": 0.01878837900039798
         },
         "osm_relation": {
           "seconds": [
-            0.02026492799996049,
-            0.014734522999788169,
-            0.014197931000126118
+            0.017771963000086544,
+            0.01570841200009454,
+            0.016034794000006514
           ],
-          "median_seconds": 0.014734522999788169
+          "median_seconds": 0.016034794000006514
         },
         "rhumekanal": {
           "seconds": [
-            0.040954621999844676,
-            0.02804100799949083,
-            0.03280138999980409
+            0.03977703100008512,
+            0.03599114600001485,
+            0.03976895899995725
           ],
-          "median_seconds": 0.03280138999980409
+          "median_seconds": 0.03976895899995725
         },
         "rhumekanal_old": {
           "seconds": [
-            0.027629569999589876,
-            0.028298232999986794,
-            0.04231906099994376
+            0.03680720200009091,
+            0.03521030299998529,
+            0.05746104999980162
           ],
-          "median_seconds": 0.028298232999986794
+          "median_seconds": 0.03680720200009091
         },
         "muehlengraben": {
           "seconds": [
-            0.05735265600014827,
-            0.057372310000573634,
-            0.052253632999963884
+            0.07442446400000335,
+            0.06984068200017646,
+            0.08585133999986283
           ],
-          "median_seconds": 0.05735265600014827
+          "median_seconds": 0.07442446400000335
         },
         "edge_cases": {
           "seconds": [
-            0.01882465200014849,
-            0.0157107739996718,
-            0.015436669000337133
+            0.017146564999166003,
+            0.020129198000176984,
+            0.015904801999568008
           ],
-          "median_seconds": 0.0157107739996718
+          "median_seconds": 0.017146564999166003
         },
         "equal_paths": {
           "seconds": [
-            0.015553191000435618,
-            0.017243526999664027,
-            0.020472965000408294
+            0.014850845000182744,
+            0.014909963000718562,
+            0.013736891000007745
           ],
-          "median_seconds": 0.017243526999664027
+          "median_seconds": 0.014850845000182744
         }
       },
       "differences": []
