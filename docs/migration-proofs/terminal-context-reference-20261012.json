@@ -93,7 +93,7 @@
   "base_commit": "026d95808a9fc78df3e5a5490c67fb194534f2cb",
   "source_sha256": {
     "src/riverfahrplan/hydrology.py": "63829ff30718486db9e9f6183ff91a25c8f6e0cf0c54ca1978cafd284a286188",
-    "src/riverfahrplan/terminal_context.py": "59215d97e2a91ad1328272a85e2c8dc03ef892b7d1ec3d818b235c44d083cf50",
+    "src/riverfahrplan/terminal_context.py": "ebac5b511ac3f9695b9472205e47f851e9d481cf3a2aa61700c6f4b8ebf4ec9c",
     "rust/catalogue-geometry/src/terminal_context.rs": "a5600b0e0643c80ea2dbc8dfbef47d5e2159eb70bfefad414fc9ce87e0dc5455",
     "rust/catalogue-geometry/src/branch_geometry.rs": "3eb07ff75af5fc7567dcb6ee5e291b7e5c3b68420124faccabfefa79e6ca0277"
   }

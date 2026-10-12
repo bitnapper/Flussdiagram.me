@@ -44,7 +44,7 @@ def assign_context(dataset, path, context, parent_way_ids, mode, *, backend, rus
             raise ValueError("invalid terminal receiving way or mode")
         return MouthReceiver(**c)
 
-    actual = _run(rust_command, "--terminal-context", request, 300, decoder=decode)
+    actual = _run(rust_command, "--terminal-assignment", request, 300, decoder=decode)
     if backend == "compare":
         expected = reference()
         if actual != expected:

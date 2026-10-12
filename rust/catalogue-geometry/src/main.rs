@@ -323,7 +323,7 @@ fn export(mut request: Request, path: &Path, receive_seconds: f64) -> Result<Val
 fn main() {
     let result = (|| -> Result<(), String> {
         let args: Vec<_> = std::env::args_os().skip(1).collect();
-        if args.len() == 1 && args[0] == "--terminal-context" {
+        if args.len() == 1 && args[0] == "--terminal-assignment" {
             let result = terminal_context::run()?;
             println!(
                 "{}",

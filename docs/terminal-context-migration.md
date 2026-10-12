@@ -1,6 +1,6 @@
 # Terminal context assignment
 
-Schema 24 / `--terminal-context` assigns the mouth receiver and source donor
+Schema 24 / `--terminal-assignment` assigns the mouth receiver and source donor
 from an already proven returning-waterway context. `context_backend` and the
 reference CLI's `--context-backend python|rust|compare` are explicit opt-ins.
 Python remains the default. Parent proof, area precedence, diversion donor
