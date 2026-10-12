@@ -74,6 +74,6 @@ Beschleunigung eines Regional-Builds.
 
 ## Verbleibende Grenzen
 
-Die Knoten-/Punktlageerkennung von `find_passages` besitzt einen [eigenständigen nativen Nachweis](passage-nodes-migration.md). Die [native Polygonstufe](passage-polygons-migration.md) ist inzwischen ebenfalls separat nachgewiesen. Quellen-/Quellflächenklassifikation, weitere Flächenmetadaten und verbleibende geodätische Adapterarbeiten bleiben die nächsten Grenzen.
+Die Knoten-/Punktlageerkennung von `find_passages` besitzt einen [eigenständigen nativen Nachweis](passage-nodes-migration.md). Die [native Polygonstufe](passage-polygons-migration.md) ist inzwischen ebenfalls separat nachgewiesen. Die [Quell-/Mündungsflächenwahl](terminal-waterbodies-migration.md) ist ebenfalls separat nachgewiesen. Benannte Quellzusammenflüsse, Quellbeschreibung, weitere Flächenmetadaten und verbleibende geodätische Adapterarbeiten bleiben die nächsten Grenzen.
 
 Die produktive Integration soll die nativen Komponenten auf einem gemeinsamen Datensatz ausführen. Dieser getrennte Workeraufruf dient dem Paritätsnachweis; Python wird erst nach gesonderter Integrations- und realer Build-Abnahme ersetzt.

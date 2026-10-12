@@ -108,4 +108,4 @@ Laufdaten, Eingabehashes, Quellhashes und Umgebung stehen im
 [Nachweisbericht](migration-proofs/passage-nodes-reference-20261012.json).
 Die native CI prüft Python 3.10, 3.12 und 3.14.
 
-Der separate [GEOS-/Polygon-Nachweis](passage-polygons-migration.md) deckt inzwischen Ringzusammensetzung, Inseln, Randkontakte, ungültige/unvollständige Polygone und Schnitt-/Projektionswerte ab. Als nächste fachliche Grenze folgt die Quellen-/Quellflächenklassifikation. Shapely bleibt wegen der übrigen Python-Geometriekomponenten im Installationsweg.
+Der separate [GEOS-/Polygon-Nachweis](passage-polygons-migration.md) deckt inzwischen Ringzusammensetzung, Inseln, Randkontakte, ungültige/unvollständige Polygone und Schnitt-/Projektionswerte ab. Die [Quell-/Mündungsflächenwahl](terminal-waterbodies-migration.md) ist ebenfalls separat nachgewiesen; benannte Quellzusammenflüsse und Quellbeschreibung folgen als nächste Grenze. Shapely bleibt wegen der übrigen Python-Geometriekomponenten im Installationsweg.

@@ -453,7 +453,7 @@ def _receiver_bank(dataset, mouth, target_upstream, way):
     return "left" if cross > 0 else "right"
 
 
-def _find_mouth_receiver(dataset, result, path, relation_index=None):
+def _find_mouth_receiver(dataset, result, path, relation_index=None, *, waterbodies_backend="python", rust_command=None):
     """Find the OSM object that receives the target river at its mouth.
 
     A containing standing-water area takes precedence. Otherwise linear
@@ -464,7 +464,7 @@ def _find_mouth_receiver(dataset, result, path, relation_index=None):
     contains the mouth node.
     """
     mouth = path[0]
-    waterbody = find_mouth_waterbody(dataset, mouth)
+    waterbody = find_mouth_waterbody(dataset, mouth, backend=waterbodies_backend, rust_command=rust_command)
     if waterbody is not None:
         return waterbody
     target_upstream = path[1] if len(path) > 1 else None
@@ -575,7 +575,7 @@ def _find_source_continuation(dataset, result, path, relation_index, way_river_i
 
 
 def build_river_model(dataset, result, wikidata_id, stage_timings=None,
-                      way_river_ids=None, *, path_backend="python", stem_backend="python", events_backend="python", projection_backend="python", crossings_backend="python", structure_backend="python", dam_backend="python", passages_backend="python", polygons_backend="python", rust_command=None):
+                      way_river_ids=None, *, path_backend="python", stem_backend="python", events_backend="python", projection_backend="python", crossings_backend="python", structure_backend="python", dam_backend="python", passages_backend="python", polygons_backend="python", waterbodies_backend="python", rust_command=None):
     stage_started = time.perf_counter()
 
     def mark(stage):
@@ -617,7 +617,7 @@ def build_river_model(dataset, result, wikidata_id, stage_timings=None,
     mark("main_path_seconds")
 
     waterbody_started = time.perf_counter()
-    mouth_receiver = _find_mouth_receiver(dataset, result, path, relation_index)
+    mouth_receiver = _find_mouth_receiver(dataset, result, path, relation_index, waterbodies_backend=waterbodies_backend, rust_command=rust_command)
     if terminal_context:
         parent = dataset.relations[terminal_context["relation_id"]]
         receiving_way = next((dataset.ways[wid] for wid in sorted(parent_way_ids)
@@ -634,6 +634,7 @@ def build_river_model(dataset, result, wikidata_id, stage_timings=None,
         dataset,
         result,
         path,
+        backend=waterbodies_backend, rust_command=rust_command,
     )
     mark("source_waterbody_seconds")
     passages = find_passages(dataset, path, distances, source_waterbody,

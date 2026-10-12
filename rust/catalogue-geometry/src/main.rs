@@ -13,6 +13,7 @@ mod pbf;
 mod raw;
 mod stem;
 mod structure_events;
+mod terminal_waterbodies;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Map, Value};
 use std::collections::{BTreeSet, HashMap, HashSet};
@@ -317,6 +318,13 @@ fn export(mut request: Request, path: &Path, receive_seconds: f64) -> Result<Val
 fn main() {
     let result = (|| -> Result<(), String> {
         let args: Vec<_> = std::env::args_os().skip(1).collect();
+        if args.len() == 1 && args[0] == "--terminal-waterbodies" {
+            let result = terminal_waterbodies::run()?;
+            let mut output = BufWriter::new(io::stdout().lock());
+            serde_json::to_writer(&mut output, &result).map_err(|e| e.to_string())?;
+            output.write_all(b"\n").map_err(|e| e.to_string())?;
+            return output.flush().map_err(|e| e.to_string());
+        }
         if args.len() == 1 && args[0] == "--polygon-passages" {
             let result = passage_polygons::run()?;
             let mut output = BufWriter::new(io::stdout().lock());
