@@ -41,7 +41,7 @@
     "src/riverfahrplan/passage_polygons.py": "cfd22c2dbf8851afe4723d3058add314b5a12f3621baeaa3f4f263fd3d1e3908",
     "rust/catalogue-geometry/src/geos.rs": "e419b403497b75a7c19296084ec49e0693d67439f595b845245961418f28176c",
     "rust/catalogue-geometry/src/passage_polygons.rs": "fdb78cb88e655886ba83753af866cc05b2a57d85f555c28dc8b22568a542111d",
-    "tests/test_passage_polygons_rust.py": "0e29145a75ddc58c3bcd5232d6b1bd162e9fd3d5262c3319be85d1a9c9f9842f",
+    "tests/test_passage_polygons_rust.py": "a6c8f8a7f2ee9aaec58de9117f7066c7eb0882113d7d7be1dbbf5b407496e4ca",
     "scripts/check-graph-reference.py": "1b23f3d073d99ff82ad2b9695685a9caa8ed7b20a2334211ee69fe72b544977a",
     "src/riverfahrplan/hydrology.py": "e881f79e2d71758bbd0d71ae8b61e155250275dee1853f68498f0ae8fc681fc0",
     "src/riverfahrplan/passages.py": "d45a22d418fd5f75cd3ab0ac17220337769fd3ca0789d067d81fa67989d904e5",

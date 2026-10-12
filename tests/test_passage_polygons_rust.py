@@ -157,9 +157,10 @@ def test_bundled_core_without_origin_search_path(tmp_path, worker, monkeypatch):
     cores = list(original.parent.glob("libgeos-*.so*"))
     if len(cores) != 1:
         pytest.skip("requires a bundled GEOS core")
-    # Keep SONAME/DT_NEEDED intact, disable the C library's wheel-relative RPATH.
+    # Keep SONAME/DT_NEEDED intact; disable RPATH if present. Older wheels
+    # already lack $ORIGIN, which is the original CI regression.
     binary = original.read_bytes()
-    assert b"$ORIGIN" in binary
+    assert binary.startswith(b"\x7fELF")
     copied = tmp_path / original.name
     copied.write_bytes(binary.replace(b"$ORIGIN", b"/absent"))
     (tmp_path / cores[0].name).write_bytes(cores[0].read_bytes())
