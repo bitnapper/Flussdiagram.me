@@ -18,7 +18,10 @@
       "polygon between path vertices"
     ],
     "side_route_witness": "Juessee (relation 72168) on Muehlengraben; native candidate stage with member-Way suppression",
-    "audit_export_offline_guard": "passed; missing relation ownership mock added, real Session.request calls forbidden"
+    "audit_export_offline_guard": "passed; missing relation ownership mock added, real Session.request calls forbidden",
+    "pbf_related_tests": 38,
+    "timeout_repetitions": 10,
+    "dead_process_assertions": "three existing catalogue/dataset assertions read /proc directly; vanished processes accepted, live descendants rejected"
   },
   "reference_sha256": "62c15b7edb04a1c09f1e3610cc62d101838f8bc61050a795058b51f1557db54d",
   "source_sha256": {
@@ -28,7 +31,9 @@
     "scripts/check-graph-reference.py": "44683801b954e582e646173331c082e5fcadf62dbe4592269c6a24b685771d78",
     "src/riverfahrplan/hydrology.py": "4846c028eca1fe6017e73d5dfce0d0cf2ae55572716eb1b70a57b93edf373f27",
     "src/riverfahrplan/passages.py": "608d1f1b4e127d2e06c58ae123a9315421fe01419a2d9e14ad5d260eb197a126",
-    "tests/test_catchment_batch.py": "594e4480ee8a9ecd596e147e7247eb7349b97467707cdf72ce87c2d702472705"
+    "tests/test_catchment_batch.py": "594e4480ee8a9ecd596e147e7247eb7349b97467707cdf72ce87c2d702472705",
+    "tests/test_catalogue_pbf.py": "4831559ac5699ca0ea5e0ad647cf5e86bcebb06a6d7fc67bb2f3823591331cb1",
+    "tests/test_dataset_pbf.py": "1870595f10c9f37f5e570402e17ff56fc291cbda812d661527ef030126f0f3aa"
   },
   "input_sha256": {
     "simple": "74c3517c882418518de091146bc1654df1ed1131550339331dd35baad3eedf31",

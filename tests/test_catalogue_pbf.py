@@ -142,7 +142,11 @@ def test_native_timeout_kills_osmium_descendants_and_cleans_output(tmp_path):
     assert pidfile.is_file()
     stat=Path('/proc')/pidfile.read_text()/'stat'
     # A killed orphan can remain a zombie until the container's init reaps it.
-    assert not stat.exists() or stat.read_text().rsplit(')',1)[1].split()[0]=='Z'
+    try:
+        state = stat.read_text().rsplit(')', 1)[1].split()[0]
+    except (FileNotFoundError, ProcessLookupError):
+        state = None
+    assert state in {None, 'Z'}
 
 
 @pytest.mark.parametrize('change', ['counts','geometry'])
@@ -278,7 +282,11 @@ def test_memory_interruption_stops_nested_rust_children(pbf_benchmark,tmp_path,m
     with pytest.raises(KeyboardInterrupt): pbf_benchmark.run_with_memory(request,tmp_path)
     assert pidfile.is_file()
     stat=Path('/proc')/pidfile.read_text()/'stat'
-    assert not stat.exists() or stat.read_text().rsplit(')',1)[1].split()[0]=='Z'
+    try:
+        state = stat.read_text().rsplit(')', 1)[1].split()[0]
+    except (FileNotFoundError, ProcessLookupError):
+        state = None
+    assert state in {None, 'Z'}
     assert not (tmp_path/'output.geojson').exists()
     assert not list(tmp_path.glob('catalogue-pbf-*'))
 
