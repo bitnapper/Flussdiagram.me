@@ -575,7 +575,7 @@ def _find_source_continuation(dataset, result, path, relation_index, way_river_i
 
 
 def build_river_model(dataset, result, wikidata_id, stage_timings=None,
-                      way_river_ids=None, *, path_backend="python", stem_backend="python", events_backend="python", projection_backend="python", crossings_backend="python", structure_backend="python", dam_backend="python", passages_backend="python", polygons_backend="python", waterbodies_backend="python", rust_command=None):
+                      way_river_ids=None, *, path_backend="python", stem_backend="python", events_backend="python", projection_backend="python", crossings_backend="python", structure_backend="python", dam_backend="python", passages_backend="python", polygons_backend="python", waterbodies_backend="python", sources_backend="python", rust_command=None):
     stage_started = time.perf_counter()
 
     def mark(stage):
@@ -823,7 +823,7 @@ def build_river_model(dataset, result, wikidata_id, stage_timings=None,
             consumed_source_branch_way_ids,
             source_formation_candidates,
             source_formation_rejected_reason,
-        ) = find_source_formation(dataset, path, name, wikidata_id, branches)
+        ) = find_source_formation(dataset, path, name, wikidata_id, branches, backend=sources_backend, rust_command=rust_command)
         if source_branches:
             branches = [
                 branch
@@ -870,7 +870,7 @@ def build_river_model(dataset, result, wikidata_id, stage_timings=None,
         if source_branches
         else "point"
     )
-    source = describe_source(dataset, path, source_waterbody, source_branches)
+    source = describe_source(dataset, path, source_waterbody, source_branches, backend=sources_backend, rust_command=rust_command)
     if source_donor is not None:
         source = RiverSource(
             kind=source_kind, object_type=source_donor.object_type,
