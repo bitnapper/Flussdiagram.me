@@ -211,7 +211,7 @@ def _side_underground_sections(dataset, result, branch):
     return [[project(a), project(b)] for a, b in runs], full
 
 
-def classify_branch(node_ids, main_nodes, main_index):
+def classify_branch_python(node_ids, main_nodes, main_index):
     """Classify a connected waterway using the OSM way direction deliberately.
 
     For waterways in OSM, the node order is expected to follow the direction of
@@ -250,6 +250,13 @@ def classify_branch(node_ids, main_nodes, main_index):
         return "distributary", junction, None
     kind = "distributary" if len(node_ids) - index - 1 >= index else "tributary"
     return kind, junction, None
+
+
+def classify_branch(node_ids, main_nodes, main_index, *, backend="python", rust_command=None):
+    from .branch_topology import select
+    return select("classify", node_ids, main_nodes, main_index=main_index, backend=backend,
+                  rust_command=rust_command,
+                  reference=lambda: classify_branch_python(node_ids, main_nodes, main_index))
 
 
 def attach_side_features(dataset, result, branches, main_nodes, main_events,
@@ -630,7 +637,7 @@ def terminal_context_receiver(dataset, path, context, parent_way_ids, mode, *, b
 
 
 def build_river_model(dataset, result, wikidata_id, stage_timings=None,
-                      way_river_ids=None, *, path_backend="python", stem_backend="python", events_backend="python", projection_backend="python", crossings_backend="python", structure_backend="python", dam_backend="python", passages_backend="python", polygons_backend="python", waterbodies_backend="python", sources_backend="python", connections_backend="python", donor_backend="python", context_backend="python", side_paths_backend="python", rust_command=None):
+                      way_river_ids=None, *, path_backend="python", stem_backend="python", events_backend="python", projection_backend="python", crossings_backend="python", structure_backend="python", dam_backend="python", passages_backend="python", polygons_backend="python", waterbodies_backend="python", sources_backend="python", connections_backend="python", donor_backend="python", context_backend="python", side_paths_backend="python", topology_backend="python", rust_command=None):
     stage_started = time.perf_counter()
 
     def mark(stage):
@@ -713,7 +720,7 @@ def build_river_model(dataset, result, wikidata_id, stage_timings=None,
                                     backend=dam_backend, rust_command=rust_command)
     mark("events_and_crossings_seconds")
     transfer_branches, transfer_way_ids = find_transfers(
-        dataset, result, path, distances, name
+        dataset, result, path, distances, name, topology_backend=topology_backend, rust_command=rust_command
     )
     branches, side_stream_way_ids, unresolved_side_stream_components = (
         find_side_networks(
@@ -724,7 +731,7 @@ def build_river_model(dataset, result, wikidata_id, stage_timings=None,
             name,
             excluded_way_ids=transfer_way_ids | parent_way_ids,
             relation_index=relation_index,
-            backend=side_paths_backend, rust_command=rust_command,
+            backend=side_paths_backend, topology_backend=topology_backend, rust_command=rust_command,
         )
     )
     branches.extend(transfer_branches)
@@ -757,7 +764,7 @@ def build_river_model(dataset, result, wikidata_id, stage_timings=None,
         # route here, without changing OSM data or removing non-adjacent visits.
         node_ids = [node for index, node in enumerate(way.node_ids)
                     if index == 0 or node != way.node_ids[index - 1]]
-        classification = classify_branch(node_ids, main_nodes, main_index)
+        classification = classify_branch(node_ids, main_nodes, main_index, backend=topology_backend, rust_command=rust_command)
         if not classification:
             continue
         kind, junction, rejoin = classification
@@ -799,7 +806,7 @@ def build_river_model(dataset, result, wikidata_id, stage_timings=None,
             and node_ids.index(main_hits[0]) not in {0, len(node_ids) - 1}
         ):
             qa_flags.append("junction_in_way_interior")
-        side = branch_side(dataset, path, junction, node_ids, main_nodes)
+        side = branch_side(dataset, path, junction, node_ids, main_nodes, backend=topology_backend, rust_command=rust_command)
         # A single interior contact can be a through-running waterway, not
         # an outlet inferred from the number of mapped nodes on either side.
         if len(set(main_hits)) == 1 and junction not in {path[0], path[-1]}:
@@ -808,9 +815,11 @@ def build_river_model(dataset, result, wikidata_id, stage_timings=None,
                 incoming_side = branch_side(
                     dataset, path, junction,
                     list(reversed(node_ids[:contact_index + 1])), main_nodes,
+                    backend=topology_backend, rust_command=rust_command,
                 )
                 outgoing_side = branch_side(
                     dataset, path, junction, node_ids[contact_index:], main_nodes,
+                    backend=topology_backend, rust_command=rust_command,
                 )
                 if incoming_side and outgoing_side and incoming_side != outgoing_side:
                     kind = "waterway_contact"
@@ -824,6 +833,7 @@ def build_river_model(dataset, result, wikidata_id, stage_timings=None,
                 node_ids,
                 main_nodes,
                 distances,
+                backend=topology_backend, rust_command=rust_command,
             )
         branches.append(
             RiverBranch(
