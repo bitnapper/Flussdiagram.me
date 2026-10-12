@@ -67,5 +67,5 @@ Eingabehashes, Testquellenhash, Umgebung und Laufdaten stehen im
 Diese Laufdaten enthalten Workertransport und belegen keine Beschleunigung des
 Regional-Builds. Die native CI prüft Python 3.10, 3.12 und 3.14.
 
-Als nächste Grenze folgen die Ereignisse aus Ways und Bauwerksrelationen; die
-Wasserflächen-/Staumauerzuordnung muss dabei ausdrücklich erhalten bleiben.
+Die darauf folgenden [Way- und Bauwerksrelationsereignisse](structure-events-migration.md)
+sind separat nachgewiesen, einschließlich der Wasserflächen-Randzuordnung von Staumauern.
