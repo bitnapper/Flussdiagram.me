@@ -49,10 +49,10 @@ Unbekannte Felder/Versionen, doppelte Objekt- oder Kandidaten-IDs, unbekannte
 Kandidaten, nicht endliche Koordinaten/Distanzen und inkonsistente wiederholte
 Pfadpositionen werden abgelehnt. Workerfehler bleiben Fehler.
 
-## Ausdrückliche Polygon-Übergangskomponente
+## Getrennte Polygonstufe
 
-Dieser Nachweis ersetzt **noch nicht** die vollständige Polygongeometrie von
-`find_passages`. Wenn Knotentreffer keinen positiven Abschnitt ergeben,
+Dieser Knotennachweis ersetzt für sich allein **noch nicht** die vollständige Polygongeometrie von
+`find_passages`. Die [native Polygonstufe](passage-polygons-migration.md) ist inzwischen unabhängig mit `--polygons-backend` auswählbar. Die folgenden Python-Grenzen beschreiben den weiterhin voreingestellten Polygonpfad. Wenn Knotentreffer keinen positiven Abschnitt ergeben,
 bleiben `_relation_polygon` und `_passage_from_polygon` in Python/Shapely:
 Ringzusammensetzung, Validität, Polygonisierung, Vereinigungen, Differenzen,
 Schnittstücke und Projektion ihrer Endpunkte auf Pfadsegmente. Ein einfaches
@@ -108,7 +108,4 @@ Laufdaten, Eingabehashes, Quellhashes und Umgebung stehen im
 [Nachweisbericht](migration-proofs/passage-nodes-reference-20261012.json).
 Die native CI prüft Python 3.10, 3.12 und 3.14.
 
-Die nächste Grenze ist die verbleibende Polygonstufe. Sie braucht einen eigenen
-GEOS-/Geometrievertrag für Ringzusammensetzung, Inseln, Randkontakte, ungültige
-oder unvollständige Polygone und die exakten Schnitt-/Projektionswerte. Dieser
-Schritt schaltet Shapely nicht aus dem Installationsweg ab.
+Der separate [GEOS-/Polygon-Nachweis](passage-polygons-migration.md) deckt inzwischen Ringzusammensetzung, Inseln, Randkontakte, ungültige/unvollständige Polygone und Schnitt-/Projektionswerte ab. Als nächste fachliche Grenze folgt die Quellen-/Quellflächenklassifikation. Shapely bleibt wegen der übrigen Python-Geometriekomponenten im Installationsweg.
