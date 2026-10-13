@@ -13,6 +13,7 @@ mod passage_polygons;
 mod path_events;
 mod pbf;
 mod raw;
+mod side_paths;
 mod source_classification;
 mod stem;
 mod structure_events;
@@ -323,6 +324,14 @@ fn export(mut request: Request, path: &Path, receive_seconds: f64) -> Result<Val
 fn main() {
     let result = (|| -> Result<(), String> {
         let args: Vec<_> = std::env::args_os().skip(1).collect();
+        if args.len() == 1 && args[0] == "--side-paths" {
+            let result = side_paths::run()?;
+            println!(
+                "{}",
+                serde_json::to_string(&result).map_err(|e| e.to_string())?
+            );
+            return Ok(());
+        }
         if args.len() == 1 && args[0] == "--terminal-assignment" {
             let result = terminal_context::run()?;
             println!(

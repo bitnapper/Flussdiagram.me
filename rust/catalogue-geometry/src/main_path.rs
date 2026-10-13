@@ -38,9 +38,10 @@ struct Vote {
     nodes: [i64; 2],
     votes: u64,
 }
-#[derive(Deserialize)]
+#[derive(Deserialize, Default)]
 #[serde(rename_all = "snake_case")]
-enum SumMode {
+pub(crate) enum SumMode {
+    #[default]
     Plain,
     Compensated,
 }
@@ -118,7 +119,7 @@ impl Graph {
         result
     }
 }
-fn sum(values: impl Iterator<Item = f64>, mode: &SumMode) -> f64 {
+pub(crate) fn sum(values: impl Iterator<Item = f64>, mode: &SumMode) -> f64 {
     let (mut total, mut compensation) = (0.0_f64, 0.0_f64);
     for x in values {
         let next = total + x;

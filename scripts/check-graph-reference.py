@@ -44,7 +44,7 @@ def canonical_bytes(value):
                       separators=(",", ":"), allow_nan=False).encode()
 
 
-def snapshot(dataset, river_id, include_model=True, *, backend="python", path_backend="python", stem_backend="python", events_backend="python", projection_backend="python", crossings_backend="python", structure_backend="python", dam_backend="python", passages_backend="python", polygons_backend="python", waterbodies_backend="python", sources_backend="python", connections_backend="python", donor_backend="python", context_backend="python", rust_command=None):
+def snapshot(dataset, river_id, include_model=True, *, backend="python", path_backend="python", stem_backend="python", events_backend="python", projection_backend="python", crossings_backend="python", structure_backend="python", dam_backend="python", passages_backend="python", polygons_backend="python", waterbodies_backend="python", sources_backend="python", connections_backend="python", donor_backend="python", context_backend="python", side_paths_backend="python", rust_command=None):
     result = build_graph(dataset, river_id, backend=backend, rust_command=rust_command)
     # The frozen artifact compares set values; compare mode also verifies
     # their iteration. Node and adjacency order can resolve equal scores.
@@ -66,7 +66,7 @@ def snapshot(dataset, river_id, include_model=True, *, backend="python", path_ba
     }
     if include_model:
         output["model"] = build_river_model(dataset, result, river_id,
-            path_backend=path_backend, stem_backend=stem_backend, events_backend=events_backend, projection_backend=projection_backend, crossings_backend=crossings_backend, structure_backend=structure_backend, dam_backend=dam_backend, passages_backend=passages_backend, polygons_backend=polygons_backend, waterbodies_backend=waterbodies_backend, sources_backend=sources_backend, connections_backend=connections_backend, donor_backend=donor_backend, context_backend=context_backend, rust_command=rust_command).as_dict()
+            path_backend=path_backend, stem_backend=stem_backend, events_backend=events_backend, projection_backend=projection_backend, crossings_backend=crossings_backend, structure_backend=structure_backend, dam_backend=dam_backend, passages_backend=passages_backend, polygons_backend=polygons_backend, waterbodies_backend=waterbodies_backend, sources_backend=sources_backend, connections_backend=connections_backend, donor_backend=donor_backend, context_backend=context_backend, side_paths_backend=side_paths_backend, rust_command=rust_command).as_dict()
     return output
 
 
@@ -95,7 +95,7 @@ def differences(expected, actual, path="", field=None):
     return [] if expected == actual else [f"{path}: {expected!r} != {actual!r}"]
 
 
-def run_corpus(runs, *, backend="python", path_backend="python", stem_backend="python", events_backend="python", projection_backend="python", crossings_backend="python", structure_backend="python", dam_backend="python", passages_backend="python", polygons_backend="python", waterbodies_backend="python", sources_backend="python", connections_backend="python", donor_backend="python", context_backend="python", rust_command=None):
+def run_corpus(runs, *, backend="python", path_backend="python", stem_backend="python", events_backend="python", projection_backend="python", crossings_backend="python", structure_backend="python", dam_backend="python", passages_backend="python", polygons_backend="python", waterbodies_backend="python", sources_backend="python", connections_backend="python", donor_backend="python", context_backend="python", side_paths_backend="python", rust_command=None):
     cases, timings = {}, {}
     for name, filename, river_id, old_canal in CASES:
         dataset = load_case(filename, old_canal)
@@ -108,7 +108,7 @@ def run_corpus(runs, *, backend="python", path_backend="python", stem_backend="p
         durations, first = [], None
         for _ in range(runs):
             started = time.perf_counter()
-            output = snapshot(dataset, river_id, backend=backend, path_backend=path_backend, stem_backend=stem_backend, events_backend=events_backend, projection_backend=projection_backend, crossings_backend=crossings_backend, structure_backend=structure_backend, dam_backend=dam_backend, passages_backend=passages_backend, polygons_backend=polygons_backend, waterbodies_backend=waterbodies_backend, sources_backend=sources_backend, connections_backend=connections_backend, donor_backend=donor_backend, context_backend=context_backend, rust_command=rust_command)
+            output = snapshot(dataset, river_id, backend=backend, path_backend=path_backend, stem_backend=stem_backend, events_backend=events_backend, projection_backend=projection_backend, crossings_backend=crossings_backend, structure_backend=structure_backend, dam_backend=dam_backend, passages_backend=passages_backend, polygons_backend=polygons_backend, waterbodies_backend=waterbodies_backend, sources_backend=sources_backend, connections_backend=connections_backend, donor_backend=donor_backend, context_backend=context_backend, side_paths_backend=side_paths_backend, rust_command=rust_command)
             durations.append(time.perf_counter()-started)
             if first is None:
                 first = output
@@ -131,6 +131,7 @@ def main(argv=None):
     parser.add_argument("--path-backend", choices=("python", "rust", "compare"), default="python")
     parser.add_argument("--stem-backend", choices=("python", "rust", "compare"), default="python")
     parser.add_argument("--events-backend", choices=("python", "rust", "compare"), default="python")
+    parser.add_argument("--side-paths-backend", choices=("python", "rust", "compare"), default="python")
     parser.add_argument("--context-backend", choices=("python", "rust", "compare"), default="python")
     parser.add_argument("--donor-backend", choices=("python", "rust", "compare"), default="python")
     parser.add_argument("--connections-backend", choices=("python", "rust", "compare"), default="python")
@@ -147,14 +148,14 @@ def main(argv=None):
     args = parser.parse_args(argv)
     if args.runs < 1:
         parser.error("--runs must be positive")
-    if (args.backend != "python" or args.path_backend != "python" or args.stem_backend != "python" or args.events_backend != "python" or args.projection_backend != "python" or args.crossings_backend != "python" or args.structure_backend != "python" or args.dam_backend != "python" or args.passages_backend != "python" or args.polygons_backend != "python" or args.waterbodies_backend != "python" or args.sources_backend != "python" or args.connections_backend != "python" or args.donor_backend != "python" or args.context_backend != "python") and not args.rust_command:
+    if (args.backend != "python" or args.path_backend != "python" or args.stem_backend != "python" or args.events_backend != "python" or args.projection_backend != "python" or args.crossings_backend != "python" or args.structure_backend != "python" or args.dam_backend != "python" or args.passages_backend != "python" or args.polygons_backend != "python" or args.waterbodies_backend != "python" or args.sources_backend != "python" or args.connections_backend != "python" or args.donor_backend != "python" or args.context_backend != "python" or args.side_paths_backend != "python") and not args.rust_command:
         parser.error("rust/compare backends require --rust-command")
-    if args.record and (args.backend != "python" or args.path_backend != "python" or args.stem_backend != "python" or args.events_backend != "python" or args.projection_backend != "python" or args.crossings_backend != "python" or args.structure_backend != "python" or args.dam_backend != "python" or args.passages_backend != "python" or args.polygons_backend != "python" or args.waterbodies_backend != "python" or args.sources_backend != "python" or args.connections_backend != "python" or args.donor_backend != "python" or args.context_backend != "python"):
+    if args.record and (args.backend != "python" or args.path_backend != "python" or args.stem_backend != "python" or args.events_backend != "python" or args.projection_backend != "python" or args.crossings_backend != "python" or args.structure_backend != "python" or args.dam_backend != "python" or args.passages_backend != "python" or args.polygons_backend != "python" or args.waterbodies_backend != "python" or args.sources_backend != "python" or args.connections_backend != "python" or args.donor_backend != "python" or args.context_backend != "python" or args.side_paths_backend != "python"):
         parser.error("references may only be recorded from Python")
     if args.report and args.report.resolve() == (args.check or args.record).resolve():
         parser.error("reference and report must have different paths")
     reference, timings = run_corpus(args.runs, backend=args.backend,
-        path_backend=args.path_backend, stem_backend=args.stem_backend, events_backend=args.events_backend, projection_backend=args.projection_backend, crossings_backend=args.crossings_backend, structure_backend=args.structure_backend, dam_backend=args.dam_backend, passages_backend=args.passages_backend, polygons_backend=args.polygons_backend, waterbodies_backend=args.waterbodies_backend, sources_backend=args.sources_backend, connections_backend=args.connections_backend, donor_backend=args.donor_backend, context_backend=args.context_backend, rust_command=args.rust_command)
+        path_backend=args.path_backend, stem_backend=args.stem_backend, events_backend=args.events_backend, projection_backend=args.projection_backend, crossings_backend=args.crossings_backend, structure_backend=args.structure_backend, dam_backend=args.dam_backend, passages_backend=args.passages_backend, polygons_backend=args.polygons_backend, waterbodies_backend=args.waterbodies_backend, sources_backend=args.sources_backend, connections_backend=args.connections_backend, donor_backend=args.donor_backend, context_backend=args.context_backend, side_paths_backend=args.side_paths_backend, rust_command=args.rust_command)
     mismatches = []
     if args.check:
         mismatches = differences(json.loads(args.check.read_text()), reference)
@@ -163,13 +164,13 @@ def main(argv=None):
         args.record.write_text(json.dumps(reference, indent=2, ensure_ascii=False, allow_nan=False)+"\n")
     if args.report:
         args.report.parent.mkdir(parents=True, exist_ok=True)
-        args.report.write_text(json.dumps({"backend": args.backend, "path_backend": args.path_backend, "stem_backend": args.stem_backend, "events_backend": args.events_backend, "projection_backend": args.projection_backend, "crossings_backend": args.crossings_backend, "structure_backend": args.structure_backend, "dam_backend": args.dam_backend, "passages_backend": args.passages_backend, "polygons_backend": args.polygons_backend, "waterbodies_backend": args.waterbodies_backend, "sources_backend": args.sources_backend, "connections_backend": args.connections_backend, "donor_backend": args.donor_backend, "context_backend": args.context_backend, "platform": platform.platform(),
+        args.report.write_text(json.dumps({"backend": args.backend, "path_backend": args.path_backend, "stem_backend": args.stem_backend, "events_backend": args.events_backend, "projection_backend": args.projection_backend, "crossings_backend": args.crossings_backend, "structure_backend": args.structure_backend, "dam_backend": args.dam_backend, "passages_backend": args.passages_backend, "polygons_backend": args.polygons_backend, "waterbodies_backend": args.waterbodies_backend, "sources_backend": args.sources_backend, "connections_backend": args.connections_backend, "donor_backend": args.donor_backend, "context_backend": args.context_backend, "side_paths_backend": args.side_paths_backend, "platform": platform.platform(),
             "python": platform.python_version(), "versions": {name: version(name) for name in
             ("networkx", "pyproj", "shapely")}, "runs": args.runs,
             "timings": timings, "differences": mismatches}, indent=2)+"\n")
     for mismatch in mismatches[:20]:
         print(mismatch)
-    print(f"{len(reference['cases'])} cases, {len(mismatches)} differences; graph: {args.backend}; main path: {args.path_backend}; stem: {args.stem_backend}; events: {args.events_backend}; projection: {args.projection_backend}; crossings: {args.crossings_backend}; structures: {args.structure_backend}; dams: {args.dam_backend}; passage nodes: {args.passages_backend}; polygons: {args.polygons_backend}; terminal waterbodies: {args.waterbodies_backend}; sources: {args.sources_backend}; connections: {args.connections_backend}; transfer donor: {args.donor_backend}; terminal context: {args.context_backend}")
+    print(f"{len(reference['cases'])} cases, {len(mismatches)} differences; graph: {args.backend}; main path: {args.path_backend}; stem: {args.stem_backend}; events: {args.events_backend}; projection: {args.projection_backend}; crossings: {args.crossings_backend}; structures: {args.structure_backend}; dams: {args.dam_backend}; passage nodes: {args.passages_backend}; polygons: {args.polygons_backend}; terminal waterbodies: {args.waterbodies_backend}; sources: {args.sources_backend}; connections: {args.connections_backend}; transfer donor: {args.donor_backend}; terminal context: {args.context_backend}; side paths: {args.side_paths_backend}")
     return 1 if mismatches else 0
 
 

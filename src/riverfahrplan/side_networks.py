@@ -68,7 +68,7 @@ def branch_side(dataset, path, junction, node_ids, main_nodes):
     return "left" if cross > 0 else "right"
 
 
-def _non_main_waterway_graph(dataset, result, excluded_way_ids=()):
+def _non_main_waterway_graph_python(dataset, result, excluded_way_ids=()):
     """Return fetched non-main waterways in their mapped OSM flow direction."""
     graph = nx.DiGraph()
     for way in dataset.ways.values():
@@ -98,6 +98,18 @@ def _non_main_waterway_graph(dataset, result, excluded_way_ids=()):
     return graph
 
 
+def _non_main_waterway_graph(dataset, result, excluded_way_ids=(), *, backend="python", rust_command=None):
+    from .side_paths_rust import graph
+    return graph(dataset, result, excluded_way_ids, backend=backend, rust_command=rust_command,
+                 reference=lambda: _non_main_waterway_graph_python(dataset, result, excluded_way_ids))
+
+
+def _directed_side_paths(graph, main_nodes, *, backend="python", rust_command=None):
+    from .side_paths_rust import paths
+    return paths(graph, main_nodes, backend=backend, rust_command=rust_command,
+                 reference=lambda: _directed_side_paths_python(graph, main_nodes))
+
+
 def _path_way_ids(graph, node_ids):
     way_ids = set()
     for a, b in zip(node_ids, node_ids[1:]):
@@ -109,7 +121,7 @@ def _path_length_m(graph, node_ids):
     return sum(graph[a][b]["length_m"] for a, b in zip(node_ids, node_ids[1:]))
 
 
-def _directed_side_paths(graph, main_nodes):
+def _directed_side_paths_python(graph, main_nodes):
     """Return downstream paths from main-river outlets to later main inlets."""
     alternative_limit = 16
     diagnostics = []
@@ -261,6 +273,7 @@ def find_side_networks(
     river_name,
     excluded_way_ids=(),
     relation_index=None,
+    *, backend="python", rust_command=None,
 ):
     """Build directed side networks from main-river outlets to main inlets.
 
@@ -271,14 +284,14 @@ def find_side_networks(
     returning canal may use its parent's direction in the temporary graph;
     contradictory raw canal Ways are reported separately as QA errors.
     """
-    graph = _non_main_waterway_graph(dataset, result, excluded_way_ids)
+    graph = _non_main_waterway_graph(dataset, result, excluded_way_ids, backend=backend, rust_command=rust_command)
     relation_index = relation_index if relation_index is not None else waterway_relation_index(dataset)
     direction_diagnostics = orient_proven_returning_canals(dataset, result, path, graph, relation_index)
     main_nodes = set(path)
     main_index = {node: index for index, node in enumerate(path)}
     branches = []
     consumed_way_ids = set()
-    candidates, unresolved_components = _directed_side_paths(graph, main_nodes)
+    candidates, unresolved_components = _directed_side_paths(graph, main_nodes, backend=backend, rust_command=rust_command)
     unresolved_components.extend(direction_diagnostics)
 
     for group in _group_overlapping_paths(candidates):
