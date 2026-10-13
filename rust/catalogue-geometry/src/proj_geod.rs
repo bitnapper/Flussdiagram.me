@@ -1,6 +1,7 @@
 //! Owning ABI wrapper for the selected PyProj/PROJ geodesic runtime.
 //! C layout/signatures: OSGeo/PROJ src/geodesic.h and src/proj.h.
 use libloading::Library;
+use serde::Deserialize;
 use std::ffi::{c_char, c_int, CStr};
 #[repr(C)]
 #[derive(Default)]
@@ -33,6 +34,20 @@ type Init = unsafe extern "C" fn(*mut Ellipsoid, f64, f64);
 type Inverse =
     unsafe extern "C" fn(*const Ellipsoid, f64, f64, f64, f64, *mut f64, *mut f64, *mut f64);
 type Version = unsafe extern "C" fn() -> Info;
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct Runtime {
+    pub library: String,
+    pub version: String,
+    pub a: f64,
+    pub f: f64,
+}
+impl Runtime {
+    pub(crate) fn open(&self) -> Result<Geod, String> {
+        Geod::load(&self.library, &self.version, self.a, self.f)
+    }
+}
+
 pub struct Geod {
     ellipsoid: Ellipsoid,
     inverse: Inverse,
