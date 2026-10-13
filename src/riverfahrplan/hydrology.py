@@ -291,6 +291,18 @@ def classify_branch(node_ids, main_nodes, main_index, *, backend="python", rust_
 
 
 def attach_side_features(dataset, result, branches, main_nodes, main_events,
+                         relation_index=None, main_passages=(), *, passages_backend="python", polygons_backend="python", underground_flags_backend="python", events_backend="python", structure_backend="python", crossings_backend="python", backend="python", rust_command=None):
+    from .side_feature_assembly import attach
+    return attach(dataset,result,branches,main_nodes,main_events,relation_index,main_passages,
+        backend=backend,command=rust_command,passages_backend=passages_backend,polygons_backend=polygons_backend,
+        underground_flags_backend=underground_flags_backend,structure_backend=structure_backend,crossings_backend=crossings_backend,
+        reference=lambda target: _attach_side_features_python(dataset,result,target,main_nodes,main_events,
+            relation_index=relation_index,main_passages=main_passages,passages_backend=passages_backend,
+            polygons_backend=polygons_backend,underground_flags_backend=underground_flags_backend,
+            events_backend=events_backend,structure_backend=structure_backend,crossings_backend=crossings_backend,rust_command=rust_command))
+
+
+def _attach_side_features_python(dataset, result, branches, main_nodes, main_events,
                          relation_index=None, main_passages=(), *, passages_backend="python", polygons_backend="python", underground_flags_backend="python", events_backend="python", structure_backend="python", crossings_backend="python", rust_command=None):
     """Place directly connected tributaries and mapped events on side spines.
 
@@ -667,7 +679,7 @@ def terminal_context_receiver(dataset, path, context, parent_way_ids, mode, *, b
 
 
 def build_river_model(dataset, result, wikidata_id, stage_timings=None,
-                      way_river_ids=None, *, path_backend="python", stem_backend="python", events_backend="python", projection_backend="python", crossings_backend="python", structure_backend="python", dam_backend="python", passages_backend="python", polygons_backend="python", waterbodies_backend="python", sources_backend="python", connections_backend="python", donor_backend="python", context_backend="python", side_paths_backend="python", topology_backend="python", groups_backend="python", side_metadata_backend="python", side_routes_backend="python", underground_backend="python", underground_flags_backend="python", transfers_backend="python", canal_backend="python", finalize_backend="python", rust_command=None):
+                      way_river_ids=None, *, path_backend="python", stem_backend="python", events_backend="python", projection_backend="python", crossings_backend="python", structure_backend="python", dam_backend="python", passages_backend="python", polygons_backend="python", waterbodies_backend="python", sources_backend="python", connections_backend="python", donor_backend="python", context_backend="python", side_paths_backend="python", topology_backend="python", groups_backend="python", side_metadata_backend="python", side_routes_backend="python", underground_backend="python", underground_flags_backend="python", transfers_backend="python", side_features_backend="python", canal_backend="python", finalize_backend="python", rust_command=None):
     stage_started = time.perf_counter()
 
     def mark(stage):
@@ -898,7 +910,7 @@ def build_river_model(dataset, result, wikidata_id, stage_timings=None,
     attach_side_features(
         dataset, result, branches, main_nodes, [*events.values(), *projected_events],
         relation_index=relation_index, main_passages=passages,
-        passages_backend=passages_backend, polygons_backend=polygons_backend, underground_flags_backend=underground_flags_backend, events_backend=events_backend, structure_backend=structure_backend, crossings_backend=crossings_backend, rust_command=rust_command,
+        passages_backend=passages_backend, polygons_backend=polygons_backend, underground_flags_backend=underground_flags_backend, events_backend=events_backend, structure_backend=structure_backend, crossings_backend=crossings_backend, backend=side_features_backend, rust_command=rust_command,
     )
     mark("side_features_seconds")
 
