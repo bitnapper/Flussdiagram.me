@@ -13,6 +13,7 @@ mod passage_nodes;
 mod passage_polygons;
 mod path_events;
 mod pbf;
+mod proj_geod;
 mod raw;
 mod side_groups;
 mod side_metadata;
@@ -24,6 +25,7 @@ mod structure_events;
 mod terminal_context;
 mod terminal_waterbodies;
 mod transfer_donor;
+mod underground_flags;
 mod underground_runs;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Map, Value};
@@ -331,6 +333,14 @@ fn main() {
         let args: Vec<_> = std::env::args_os().skip(1).collect();
         if args.len() == 1 && args[0] == "--branch-topology" {
             let result = branch_topology::run()?;
+            println!(
+                "{}",
+                serde_json::to_string(&result).map_err(|e| e.to_string())?
+            );
+            return Ok(());
+        }
+        if args.len() == 1 && args[0] == "--underground-flags" {
+            let result = underground_flags::run()?;
             println!(
                 "{}",
                 serde_json::to_string(&result).map_err(|e| e.to_string())?
