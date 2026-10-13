@@ -21,8 +21,9 @@ role)`. Equal km puts inlet before outlet. Intermediate contacts are not emitted
 primitives in normal branch classification, side-network bank assignment and
 transfer bank assignment. Python remains default; compare returns the Python
 reference only after exact parity. Strict errors do not fall back implicitly.
-Metadata, identity, overlapping path grouping, network representative routes,
-transfer detection and side-feature assembly remain Python.
+Overlap grouping is separately selectable through `side-groups-migration.md`.
+Metadata, identity, network representative routes, transfer detection and
+side-feature assembly remain Python.
 
 Validation: 116 new tests, 150 generated route/geometry combinations, threshold
 neighbours, repeated visits, zero/tied/negative distances, large IDs, malformed

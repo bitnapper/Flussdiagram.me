@@ -34,7 +34,7 @@ full-model test with both Python graph/search references blocked. Eight frozen
 full models remain unchanged in three comparison runs. 24 Rust tests and Clippy
 with warnings denied. Proof: `migration-proofs/side-paths-reference-20261012.json`.
 
-Returning-canal direction proof, overlapping path grouping, relation/identity
-selection, network metadata, representative side-route assembly and side
-features remain Python. This completes graph/search, not the entire side-network
+Overlap grouping now has a separate native boundary; see `side-groups-migration.md`.
+Returning-canal direction proof, relation/identity selection, network metadata,
+representative side-route assembly and side features remain Python. This completes graph/search, not the entire side-network
 builder. JSON worker calls are a reference boundary, not productive orchestration.

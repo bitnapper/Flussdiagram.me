@@ -256,7 +256,7 @@ def _directed_side_paths_python(graph, main_nodes):
     return list(shortest_by_ports.values()), diagnostics
 
 
-def _group_overlapping_paths(candidates):
+def _group_overlapping_paths_python(candidates):
     """Group branches of the same directed side network by shared nodes."""
     groups = []
     for candidate in candidates:
@@ -279,6 +279,12 @@ def _group_overlapping_paths(candidates):
     return groups
 
 
+def _group_overlapping_paths(candidates, *, backend="python", rust_command=None):
+    from .side_groups import group_paths
+    return group_paths(candidates, backend=backend, rust_command=rust_command,
+                       reference=lambda: _group_overlapping_paths_python(candidates))
+
+
 def find_side_networks(
     dataset,
     result,
@@ -287,7 +293,7 @@ def find_side_networks(
     river_name,
     excluded_way_ids=(),
     relation_index=None,
-    *, backend="python", topology_backend="python", rust_command=None,
+    *, backend="python", topology_backend="python", groups_backend="python", rust_command=None,
 ):
     """Build directed side networks from main-river outlets to main inlets.
 
@@ -308,7 +314,7 @@ def find_side_networks(
     candidates, unresolved_components = _directed_side_paths(graph, main_nodes, backend=backend, rust_command=rust_command)
     unresolved_components.extend(direction_diagnostics)
 
-    for group in _group_overlapping_paths(candidates):
+    for group in _group_overlapping_paths(candidates, backend=groups_backend, rust_command=rust_command):
         paths = group["paths"]
         primary_way_ids = set().union(*(
             _path_way_ids(graph, candidate["nodes"]) for candidate in paths
