@@ -27,6 +27,7 @@ mod side_paths;
 mod side_routes;
 mod source_classification;
 mod stem;
+mod structural_qa;
 mod structure_events;
 mod terminal_context;
 mod terminal_waterbodies;
@@ -339,6 +340,10 @@ fn export(mut request: Request, path: &Path, receive_seconds: f64) -> Result<Val
 fn main() {
     let result = (|| -> Result<(), String> {
         let args: Vec<_> = std::env::args_os().skip(1).collect();
+        if args.len() == 1 && args[0] == "--structural-qa" {
+            println!("{}", structural_qa::run()?);
+            return Ok(());
+        }
         if args.len() == 1 && args[0] == "--areas" {
             println!("{}", areas::run()?);
             return Ok(());

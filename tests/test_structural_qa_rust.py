@@ -1,0 +1,131 @@
+"""Exact structural QA messages, evidence and ordering from raw OSM records."""
+import pytest
+from riverfahrplan import qa
+from riverfahrplan.osm import OsmDataset, OsmNode, OsmWay, OsmRelation
+from test_passage_nodes_rust import fixtures
+
+worker = fixtures.worker
+reference = fixtures.reference
+
+
+def data(case):
+    d = OsmDataset()
+    for ident in [1, 2, 3]: d.nodes[ident] = OsmNode(ident, 10, 50)
+    d.ways[10] = OsmWay(10, [1, 2, 3], {"waterway": "river"})
+    d.ways[11] = OsmWay(11, [3, 2], {"waterway": "stream"})
+    d.relations[20] = OsmRelation(20, {"type": "waterway", "waterway": "river", "wikidata": "Q1"},
+                                 [{"type": "way", "ref": 10, "role": "main_stream"}])
+    rel = d.relations[20]
+    if case == "multiple":
+        d.relations[19] = OsmRelation(19, dict(rel.tags), list(rel.members))
+        d.relations[21] = OsmRelation(21, {**rel.tags, "wikidata": "Q0"}, [])
+    if case == "side_only": rel.members = [{"type": "way", "ref": 11, "role": "side_stream"}]
+    if case == "nested": rel.members = [{"type": "relation", "ref": 99, "role": "main_stream"}]
+    if case == "empty": rel.members = []
+    if case == "null_ref": rel.members = [{"type": "way", "ref": None, "role": "alien"}]
+    if case == "unknown": rel.members += [{"type": "node", "ref": 1, "role": "Z"}, {"type": "way", "ref": 11, "role": "A"}]
+    if case == "duplicate": rel.members += [dict(rel.members[0]), {"type": "node", "ref": 1}, {"type": "node", "ref": 1}]
+    if case == "missing": rel.members += [{"type": kind, "ref": 99} for kind in ["way", "relation", "node", "unknown"]]
+    if case == "missing_node": d.ways[10].node_ids = [1, 99, 98, 99]
+    if case == "unsupported": d.ways[10].tags = {"waterway": "dam"}
+    if case == "inherited": d.ways[10].tags = {}
+    if case == "untyped_empty": d.ways[10].tags = {"waterway": ""}
+    if case == "untyped_blocked": d.ways[10].tags = {"natural": ""}
+    if case == "untyped_no_parent": d.ways[10].tags = {}; rel.tags["waterway"] = "other"
+    if case == "pressurised": d.ways[10].tags["waterway"] = "pressurised"
+    if case == "structure": rel.tags["barrier"] = "dam"
+    if case == "fallback": rel.tags.pop("wikidata")
+    if case == "empty_identity": rel.tags["wikidata"] = ""
+    if case == "unicode": rel.tags["wikidata"] = "Fluss 🦦"
+    if case == "null_role": rel.members[0]["role"] = None
+    if case == "numeric_ref": rel.members[0]["ref"] = "١_٠"
+    if case == "unknown_type": rel.members = [{"ref": 10}, {"ref": 10}]
+    return d
+
+
+CASES = ["base", "multiple", "side_only", "nested", "empty", "null_ref", "unknown",
+         "duplicate", "missing", "missing_node", "unsupported", "inherited", "untyped_empty",
+         "untyped_blocked", "untyped_no_parent", "pressurised", "structure", "fallback",
+         "empty_identity", "unicode", "null_role", "numeric_ref", "unknown_type"]
+
+
+@pytest.mark.parametrize("case", CASES)
+@pytest.mark.parametrize("backend", ["rust", "compare"])
+def test_structural_findings(case, backend, worker):
+    dataset = data(case)
+    expected = qa.collect_structural_qa_findings(dataset)
+    actual = qa.collect_structural_qa_findings(dataset, backend=backend, rust_command=worker)
+    assert actual == expected
+    assert [f.as_dict() for f in actual] == [f.as_dict() for f in expected]
+
+
+@pytest.mark.parametrize("selected", [[], ["Q1"], ["Q0"], ["Q1", "Q0"], ["R20"], ["missing"]])
+@pytest.mark.parametrize("backend", ["rust", "compare"])
+def test_selection(selected, backend, worker):
+    dataset = data("multiple")
+    expected = qa.collect_structural_qa_findings(dataset, selected)
+    assert qa.collect_structural_qa_findings(dataset, iter(selected), backend=backend, rust_command=worker) == expected
+
+
+@pytest.mark.parametrize("name,filename,identity,old", reference.CASES)
+@pytest.mark.parametrize("backend", ["rust", "compare"])
+def test_frozen_dataset_qa(name, filename, identity, old, backend, worker):
+    dataset = reference.load_case(filename, old)
+    expected = qa.collect_structural_qa_findings(dataset)
+    assert qa.collect_structural_qa_findings(dataset, backend=backend, rust_command=worker) == expected
+
+
+def test_native_does_not_call_python_rules(worker, monkeypatch):
+    dataset = data("missing")
+    expected = qa.collect_structural_qa_findings(dataset)
+    def forbidden(*args, **kwargs):
+        raise AssertionError("Python structural QA executed")
+    for name in ["collect_structural_qa_findings_python", "is_waterway_relation", "relation_river_id", "is_flowing_waterway", "untyped_waterway_member"]:
+        monkeypatch.setattr(qa, name, forbidden)
+    assert qa.collect_structural_qa_findings(dataset, backend="rust", rust_command=worker) == expected
+
+
+def test_unselected_invalid_reference_is_not_evaluated(worker):
+    dataset = data("base")
+    dataset.relations[20].members[0]["ref"] = "invalid"
+    assert qa.collect_structural_qa_findings(dataset, [], backend="compare", rust_command=worker) == []
+
+
+def test_explicit_backends():
+    assert qa.collect_structural_qa_findings(data("empty"), rust_command="missing")
+    with pytest.raises(ValueError, match="backend"):
+        qa.collect_structural_qa_findings(data("base"), backend="invalid")
+
+
+@pytest.mark.parametrize("corruption", ["schema", "code", "message", "severity", "identity", "details", "extra"])
+def test_invalid_worker_responses(corruption, monkeypatch):
+    from riverfahrplan import structural_qa_rust
+    finding = {"code": "missing_main_way_nodes", "message": "Evidence", "severity": "error",
+               "wikidata_id": "Q1", "object_type": "way", "osm_id": 10, "details": {"node_ids": [99]}}
+    response = {"schema_version": 1, "findings": [finding]}
+    if corruption == "schema": response["schema_version"] = True
+    if corruption == "code": finding["code"] = "invented"
+    if corruption == "message": finding["message"] = None
+    if corruption == "severity": finding["severity"] = "fatal"
+    if corruption == "identity": finding["osm_id"] = True
+    if corruption == "details": finding["details"] = []
+    if corruption == "extra": finding["extra"] = 1
+    def fake(command, flag, payload, timeout, *, decoder):
+        return decoder(response)
+    monkeypatch.setattr(structural_qa_rust, "_run", fake)
+    with pytest.raises(ValueError):
+        qa.collect_structural_qa_findings(data("base"), backend="rust", rust_command="unused")
+
+
+def test_regional_build_native_structural_qa(worker, tmp_path):
+    from riverfahrplan.pipeline import load_dataset_file
+    from riverfahrplan.regional import build_regional_site
+    from riverfahrplan.resources import default_web_dir
+    dataset = load_dataset_file(fixtures.ROOT / "tests/fixtures/simple_river.json")
+    reports = []
+    for backend in ["python", "rust"]:
+        report = build_regional_site(dataset, tmp_path / backend, default_web_dir(),
+                                     wikidata_ids=["QTEST"], structural_qa_backend=backend,
+                                     rust_command=worker)
+        reports.append(report["qa"])
+    assert reports[0] == reports[1]

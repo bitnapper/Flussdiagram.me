@@ -817,6 +817,7 @@ def build_regional_site(
     catchment_jobs=None,
     areas_backend="python",
     rust_command=None,
+    structural_qa_backend="python",
 ):
     progress = progress or (lambda _message: None)
     if catchment_jobs is not None and (not isinstance(catchment_jobs, int) or not 1 <= catchment_jobs <= 32):
@@ -855,6 +856,8 @@ def build_regional_site(
     structural_findings = collect_structural_qa_findings(
         dataset,
         set(available_ids) | set(requested_ids),
+        **({} if structural_qa_backend == "python" else
+           {"backend": structural_qa_backend, "rust_command": rust_command}),
     )
     finding_codes_by_qid = {}
     for finding in structural_findings:
