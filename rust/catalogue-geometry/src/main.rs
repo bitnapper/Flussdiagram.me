@@ -25,6 +25,7 @@ mod structure_events;
 mod terminal_context;
 mod terminal_waterbodies;
 mod transfer_donor;
+mod transfers;
 mod underground_flags;
 mod underground_runs;
 use serde::{Deserialize, Serialize};
@@ -333,6 +334,14 @@ fn main() {
         let args: Vec<_> = std::env::args_os().skip(1).collect();
         if args.len() == 1 && args[0] == "--branch-topology" {
             let result = branch_topology::run()?;
+            println!(
+                "{}",
+                serde_json::to_string(&result).map_err(|e| e.to_string())?
+            );
+            return Ok(());
+        }
+        if args.len() == 1 && args[0] == "--transfers" {
+            let result = transfers::run()?;
             println!(
                 "{}",
                 serde_json::to_string(&result).map_err(|e| e.to_string())?
