@@ -637,7 +637,7 @@ def terminal_context_receiver(dataset, path, context, parent_way_ids, mode, *, b
 
 
 def build_river_model(dataset, result, wikidata_id, stage_timings=None,
-                      way_river_ids=None, *, path_backend="python", stem_backend="python", events_backend="python", projection_backend="python", crossings_backend="python", structure_backend="python", dam_backend="python", passages_backend="python", polygons_backend="python", waterbodies_backend="python", sources_backend="python", connections_backend="python", donor_backend="python", context_backend="python", side_paths_backend="python", topology_backend="python", groups_backend="python", side_metadata_backend="python", rust_command=None):
+                      way_river_ids=None, *, path_backend="python", stem_backend="python", events_backend="python", projection_backend="python", crossings_backend="python", structure_backend="python", dam_backend="python", passages_backend="python", polygons_backend="python", waterbodies_backend="python", sources_backend="python", connections_backend="python", donor_backend="python", context_backend="python", side_paths_backend="python", topology_backend="python", groups_backend="python", side_metadata_backend="python", side_routes_backend="python", rust_command=None):
     stage_started = time.perf_counter()
 
     def mark(stage):
@@ -731,7 +731,7 @@ def build_river_model(dataset, result, wikidata_id, stage_timings=None,
             name,
             excluded_way_ids=transfer_way_ids | parent_way_ids,
             relation_index=relation_index,
-            backend=side_paths_backend, topology_backend=topology_backend, groups_backend=groups_backend, metadata_backend=side_metadata_backend, rust_command=rust_command,
+            backend=side_paths_backend, topology_backend=topology_backend, groups_backend=groups_backend, metadata_backend=side_metadata_backend, routes_backend=side_routes_backend, rust_command=rust_command,
         )
     )
     branches.extend(transfer_branches)

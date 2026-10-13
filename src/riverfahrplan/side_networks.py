@@ -391,6 +391,79 @@ def side_network_metadata(dataset, graph, paths, river_name, relation_index, *, 
                            reference=lambda: side_network_metadata_python(dataset, graph, paths, river_name, relation_index))
 
 
+def side_network_routes_python(graph, paths, alternatives, main_index, distances):
+    connections = []
+    for role in ("outlet", "inlet"):
+        for node_id in sorted(
+            {candidate[role] for candidate in paths},
+            key=main_index.get,
+        ):
+            connections.append(
+                {
+                    "node_id": node_id,
+                    "km": distances[node_id] / 1000,
+                    "role": role,
+                }
+            )
+    connections.sort(key=lambda item: (item["km"], item["role"]))
+    junction = connections[0]["node_id"]
+    rejoin = connections[-1]["node_id"]
+    representative_path = max(paths, key=lambda item: item["length_m"])
+    side_path = next(
+        (
+            candidate["nodes"]
+            for candidate in paths
+            if junction in candidate["nodes"]
+        ),
+        representative_path["nodes"],
+    )
+    representative_nodes = representative_path["nodes"]
+    representative_distances = {representative_nodes[0]: 0.0}
+    for a, b in zip(representative_nodes, representative_nodes[1:]):
+        representative_distances[b] = (representative_distances[a]
+                                        + graph[a][b]["length_m"])
+    side_paths = []
+    seen = set()
+    for alternate in alternatives:
+        nodes = alternate["nodes"]
+        different = [index for index, node in enumerate(nodes)
+                     if node not in representative_distances]
+        if not different or different[0] == 0 or different[-1] == len(nodes) - 1:
+            continue
+        start, end = nodes[different[0] - 1], nodes[different[-1] + 1]
+        if start not in representative_distances or end not in representative_distances:
+            continue
+        if representative_distances[start] >= representative_distances[end]:
+            continue
+        segment = nodes[nodes.index(start):nodes.index(end) + 1]
+        primary_segment = representative_nodes[
+            representative_nodes.index(start):representative_nodes.index(end) + 1
+        ]
+        if segment == primary_segment:
+            continue
+        ids = sorted(_path_way_ids(graph, segment))
+        identity = (start, end, tuple(ids))
+        if identity in seen:
+            continue
+        seen.add(identity)
+        side_paths.append({
+            "node_ids": segment, "way_ids": ids,
+            "start_node_id": start, "end_node_id": end,
+            "start_distance_km": representative_distances[start] / 1000,
+            "end_distance_km": representative_distances[end] / 1000,
+        })
+
+    return {"connections": connections, "junction": junction, "rejoin": rejoin,
+            "representative_path": representative_path, "side_path": side_path, "side_paths": side_paths}
+
+
+def side_network_routes(graph, paths, alternatives, main_index, distances, *, backend="python", rust_command=None):
+    from .side_routes import assemble_routes
+    return assemble_routes(graph, paths, alternatives, main_index, distances,
+                           backend=backend, rust_command=rust_command,
+                           reference=lambda: side_network_routes_python(graph, paths, alternatives, main_index, distances))
+
+
 def find_side_networks(
     dataset,
     result,
@@ -399,7 +472,7 @@ def find_side_networks(
     river_name,
     excluded_way_ids=(),
     relation_index=None,
-    *, backend="python", topology_backend="python", groups_backend="python", metadata_backend="python", rust_command=None,
+    *, backend="python", topology_backend="python", groups_backend="python", metadata_backend="python", routes_backend="python", rust_command=None,
 ):
     """Build directed side networks from main-river outlets to main inlets.
 
@@ -433,66 +506,11 @@ def find_side_networks(
         waterway_type, ref = selection["waterway_type"], selection["ref"]
         branch_wikidata_id = selection["wikidata_id"]
 
-        connections = []
-        for role in ("outlet", "inlet"):
-            for node_id in sorted(
-                {candidate[role] for candidate in paths},
-                key=main_index.get,
-            ):
-                connections.append(
-                    {
-                        "node_id": node_id,
-                        "km": distances[node_id] / 1000,
-                        "role": role,
-                    }
-                )
-        connections.sort(key=lambda item: (item["km"], item["role"]))
-        junction = connections[0]["node_id"]
-        rejoin = connections[-1]["node_id"]
-        representative_path = max(paths, key=lambda item: item["length_m"])
-        side_path = next(
-            (
-                candidate["nodes"]
-                for candidate in paths
-                if junction in candidate["nodes"]
-            ),
-            representative_path["nodes"],
-        )
-        representative_nodes = representative_path["nodes"]
-        representative_distances = {representative_nodes[0]: 0.0}
-        for a, b in zip(representative_nodes, representative_nodes[1:]):
-            representative_distances[b] = (representative_distances[a]
-                                            + graph[a][b]["length_m"])
-        side_paths = []
-        seen = set()
-        for alternate in alternatives:
-            nodes = alternate["nodes"]
-            different = [index for index, node in enumerate(nodes)
-                         if node not in representative_distances]
-            if not different or different[0] == 0 or different[-1] == len(nodes) - 1:
-                continue
-            start, end = nodes[different[0] - 1], nodes[different[-1] + 1]
-            if start not in representative_distances or end not in representative_distances:
-                continue
-            if representative_distances[start] >= representative_distances[end]:
-                continue
-            segment = nodes[nodes.index(start):nodes.index(end) + 1]
-            primary_segment = representative_nodes[
-                representative_nodes.index(start):representative_nodes.index(end) + 1
-            ]
-            if segment == primary_segment:
-                continue
-            ids = sorted(_path_way_ids(graph, segment))
-            identity = (start, end, tuple(ids))
-            if identity in seen:
-                continue
-            seen.add(identity)
-            side_paths.append({
-                "node_ids": segment, "way_ids": ids,
-                "start_node_id": start, "end_node_id": end,
-                "start_distance_km": representative_distances[start] / 1000,
-                "end_distance_km": representative_distances[end] / 1000,
-            })
+        route_plan = side_network_routes(graph, paths, alternatives, main_index, distances,
+                                         backend=routes_backend, rust_command=rust_command)
+        connections, junction, rejoin = route_plan["connections"], route_plan["junction"], route_plan["rejoin"]
+        representative_path, side_path = route_plan["representative_path"], route_plan["side_path"]
+        side_paths = route_plan["side_paths"]
 
         branches.append(
             RiverBranch(
