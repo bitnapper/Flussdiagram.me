@@ -38,7 +38,7 @@ struct Request {
     mouth_receiver: Option<Receiver>,
     branches: Vec<Branch>,
 }
-fn node_matches(value: Option<&Value>, id: i64) -> bool {
+pub(crate) fn node_matches(value: Option<&Value>, id: i64) -> bool {
     match value {
         Some(Value::Number(n)) => {
             if let Some(integer) = n.as_i64() {
