@@ -777,15 +777,9 @@ def build_river_model(dataset, result, wikidata_id, stage_timings=None,
         )
     )
     branches.extend(transfer_branches)
-    uncertain_parents = {d["relation_id"] for d in terminal_diagnostics if "relation_id" in d}
-    uncertain_parents.update(rid for d in terminal_diagnostics for rid in d.get("relation_ids", []))
-    # Do not publish an uncertain parent as a proven full-length side stream.
-    # Intermediate contacts and genuinely separate branches stay untouched.
-    branches = [b for b in branches if not (
-        b.kind == "side_stream" and b.relation_id in uncertain_parents
-        and {b.junction_node_id, b.rejoin_node_id} == {path[0], path[-1]}
-        and {c.get("node_id") for c in b.connections} <= {path[0], path[-1]}
-    )]
+    from .model_finalize import filter_uncertain_parents, prune_branches
+    branches = filter_uncertain_parents(branches, terminal_diagnostics, path,
+        backend=finalize_backend, rust_command=rust_command)
     mark("side_networks_seconds")
     for branch in branches:
         branch.underground_sections, branch.underground = (
@@ -818,11 +812,8 @@ def build_river_model(dataset, result, wikidata_id, stage_timings=None,
             source_formation_rejected_reason,
         ) = find_source_formation(dataset, path, name, wikidata_id, branches, backend=sources_backend, rust_command=rust_command)
         if source_branches:
-            branches = [
-                branch
-                for branch in branches
-                if branch.way_id not in consumed_source_branch_way_ids
-            ]
+            branches = prune_branches(branches, consumed_source_branch_way_ids,
+                backend=finalize_backend, rust_command=rust_command)
             events[path[-1]].kind = "formation"
 
     source_donor = None
@@ -837,7 +828,8 @@ def build_river_model(dataset, result, wikidata_id, stage_timings=None,
         if donor_branch is not None:
             from .model_finalize import donor_receiver
             source_donor = donor_receiver(donor_branch, backend=finalize_backend, rust_command=rust_command)
-            branches = [branch for branch in branches if branch is not donor_branch]
+            branches = prune_branches(branches, donor=donor_branch,
+                backend=finalize_backend, rust_command=rust_command)
 
     if source_waterbody is None and not source_branches and source_donor is None:
         source_donor = _find_source_continuation(

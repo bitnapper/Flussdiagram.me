@@ -59,6 +59,129 @@ struct Request {
     events: Vec<Event>,
     identities: BTreeMap<i64, Option<String>>,
 }
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct PublicationBranch {
+    kind: String,
+    relation_id: Option<i64>,
+    junction_node_id: i64,
+    rejoin_node_id: Option<i64>,
+    contact_ids: Vec<Value>,
+}
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct FilterRequest {
+    schema_version: u32,
+    mode: String,
+    endpoints: [i64; 2],
+    diagnostics: Vec<Value>,
+    branches: Vec<PublicationBranch>,
+}
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct PruneBranch {
+    way_id: i64,
+    owner: usize,
+}
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct PruneRequest {
+    schema_version: u32,
+    mode: String,
+    consumed_way_ids: Vec<Value>,
+    donor_owner: Option<usize>,
+    branches: Vec<PruneBranch>,
+}
+fn filter(r: FilterRequest) -> Result<Value, String> {
+    if r.schema_version != 35 || r.mode != "filter" {
+        return Err("invalid publication filter schema".into());
+    }
+    let mut uncertain = Vec::new();
+    for diagnostic in &r.diagnostics {
+        let diagnostic = diagnostic
+            .as_object()
+            .ok_or("invalid publication diagnostic")?;
+        if let Some(id) = diagnostic.get("relation_id") {
+            uncertain.push(id);
+        }
+        if let Some(ids) = diagnostic.get("relation_ids") {
+            uncertain.extend(ids.as_array().ok_or("invalid uncertain relation ids")?);
+        }
+    }
+    if uncertain
+        .iter()
+        .any(|v| matches!(v, Value::Array(_) | Value::Object(_)))
+    {
+        return Err("unhashable uncertain relation id".into());
+    }
+    let [a, b] = r.endpoints;
+    let keep: Vec<_> = r
+        .branches
+        .iter()
+        .enumerate()
+        .filter_map(|(index, branch)| {
+            let parent = uncertain.iter().any(|value| match branch.relation_id {
+                Some(id) => crate::transfer_donor::node_matches(Some(value), id),
+                None => value.is_null(),
+            });
+            let ends = match branch.rejoin_node_id {
+                Some(rejoin) => {
+                    (branch.junction_node_id == a && rejoin == b)
+                        || (branch.junction_node_id == b && rejoin == a)
+                }
+                None => false,
+            };
+            if branch.kind != "side_stream" || !parent || !ends {
+                return Some(Ok(index));
+            }
+            if branch
+                .contact_ids
+                .iter()
+                .any(|v| matches!(v, Value::Array(_) | Value::Object(_)))
+            {
+                return Some(Err("unhashable publication contact".to_string()));
+            }
+            let contacts = branch.contact_ids.iter().all(|v| {
+                crate::transfer_donor::node_matches(Some(v), a)
+                    || crate::transfer_donor::node_matches(Some(v), b)
+            });
+            if contacts {
+                None
+            } else {
+                Some(Ok(index))
+            }
+        })
+        .collect::<Result<Vec<_>, String>>()?;
+    Ok(json!({"schema_version":1,"keep_indices":keep}))
+}
+fn prune(r: PruneRequest) -> Result<Value, String> {
+    if r.schema_version != 35 || r.mode != "prune" {
+        return Err("invalid consumed branch schema".into());
+    }
+    for (index, branch) in r.branches.iter().enumerate() {
+        if branch.owner > index || r.branches[branch.owner].owner != branch.owner {
+            return Err("invalid branch owner".into());
+        }
+    }
+    if r.donor_owner
+        .is_some_and(|owner| owner >= r.branches.len() || r.branches[owner].owner != owner)
+    {
+        return Err("invalid donor owner".into());
+    }
+    let keep: Vec<_> = r
+        .branches
+        .iter()
+        .enumerate()
+        .filter(|(_, b)| {
+            !r.consumed_way_ids
+                .iter()
+                .any(|v| crate::transfer_donor::node_matches(Some(v), b.way_id))
+                && Some(b.owner) != r.donor_owner
+        })
+        .map(|(i, _)| i)
+        .collect();
+    Ok(json!({"schema_version":1,"keep_indices":keep}))
+}
 fn truthy(v: &Option<String>) -> bool {
     v.as_ref().is_some_and(|s| !s.is_empty())
 }
@@ -157,6 +280,8 @@ pub fn run() -> Result<Value, String> {
     match v.get("mode").and_then(Value::as_str) {
         Some("donor") => donor(serde_json::from_value(v).map_err(|e| e.to_string())?),
         Some("finalize") => build(serde_json::from_value(v).map_err(|e| e.to_string())?),
+        Some("filter") => filter(serde_json::from_value(v).map_err(|e| e.to_string())?),
+        Some("prune") => prune(serde_json::from_value(v).map_err(|e| e.to_string())?),
         _ => Err("unknown model finalization mode".into()),
     }
 }

@@ -16,6 +16,68 @@ def _backend(backend):
         raise ValueError(f"unknown model finalization backend: {backend}")
 
 
+def filter_uncertain_parents_python(branches, diagnostics, path):
+    uncertain = {d["relation_id"] for d in diagnostics if "relation_id" in d}
+    uncertain.update(rid for d in diagnostics for rid in d.get("relation_ids", []))
+    return [b for b in branches if not (
+        b.kind == "side_stream" and b.relation_id in uncertain
+        and {b.junction_node_id, b.rejoin_node_id} == {path[0], path[-1]}
+        and {c.get("node_id") for c in b.connections} <= {path[0], path[-1]})]
+
+
+def _keep_indices(value, count):
+    if (type(value) is not dict or set(value) != {"schema_version", "keep_indices"}
+            or type(value["schema_version"]) is not int or value["schema_version"] != 1
+            or type(value["keep_indices"]) is not list
+            or any(type(i) is not int or not 0 <= i < count for i in value["keep_indices"])
+            or value["keep_indices"] != sorted(set(value["keep_indices"]))):
+        raise ValueError("invalid model publication indices")
+    return value["keep_indices"]
+
+
+def filter_uncertain_parents(branches, diagnostics, path, *, backend="python", rust_command=None):
+    _backend(backend)
+    if backend == "python":
+        return filter_uncertain_parents_python(branches, diagnostics, path)
+    request = {"schema_version": 35, "mode": "filter", "endpoints": [path[0], path[-1]],
+               "diagnostics": diagnostics, "branches": [
+                   {**{k: getattr(b, k) for k in ("kind", "relation_id", "junction_node_id", "rejoin_node_id")},
+                    "contact_ids": [c.get("node_id") for c in b.connections]} for b in branches]}
+    indices = _run(rust_command, "--model-finalize", request, 300,
+                   decoder=lambda value: _keep_indices(value, len(branches)))
+    actual = [branches[i] for i in indices]
+    if backend == "compare":
+        expected = filter_uncertain_parents_python(branches, diagnostics, path)
+        if [id(b) for b in actual] != [id(b) for b in expected]:
+            raise ValueError("Rust/Python uncertain parent publication mismatch")
+        return expected
+    return actual
+
+
+def prune_branches_python(branches, consumed, donor):
+    return [b for b in branches if b.way_id not in consumed and b is not donor]
+
+
+def prune_branches(branches, consumed=(), donor=None, *, backend="python", rust_command=None):
+    _backend(backend)
+    consumed = tuple(consumed)
+    if backend == "python":
+        return prune_branches_python(branches, consumed, donor)
+    owners = {}
+    records = [{"way_id": b.way_id, "owner": owners.setdefault(id(b), i)} for i, b in enumerate(branches)]
+    request = {"schema_version": 35, "mode": "prune", "branches": records,
+               "consumed_way_ids": list(consumed), "donor_owner": owners.get(id(donor)) if donor is not None else None}
+    indices = _run(rust_command, "--model-finalize", request, 300,
+                   decoder=lambda value: _keep_indices(value, len(branches)))
+    actual = [branches[i] for i in indices]
+    if backend == "compare":
+        expected = prune_branches_python(branches, consumed, donor)
+        if [id(b) for b in actual] != [id(b) for b in expected]:
+            raise ValueError("Rust/Python consumed branch mismatch")
+        return expected
+    return actual
+
+
 def donor_receiver(branch, *, backend="python", rust_command=None):
     _backend(backend)
     if backend=="python":return donor_python(branch)
