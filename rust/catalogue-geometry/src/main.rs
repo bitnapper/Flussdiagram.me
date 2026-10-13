@@ -5,6 +5,7 @@ mod canal_orientation;
 mod crossings;
 mod dam_boundaries;
 mod dataset;
+mod direct_branches;
 mod endpoint_connections;
 mod geos;
 mod graph;
@@ -31,6 +32,7 @@ mod transfer_donor;
 mod transfers;
 mod underground_flags;
 mod underground_runs;
+mod way_metadata;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Map, Value};
 use std::collections::{BTreeSet, HashMap, HashSet};
@@ -335,6 +337,10 @@ fn export(mut request: Request, path: &Path, receive_seconds: f64) -> Result<Val
 fn main() {
     let result = (|| -> Result<(), String> {
         let args: Vec<_> = std::env::args_os().skip(1).collect();
+        if args.len() == 1 && args[0] == "--direct-branches" {
+            println!("{}", direct_branches::run()?);
+            return Ok(());
+        }
         if args.len() == 1 && args[0] == "--side-feature-assembly" {
             println!("{}", side_feature_assembly::run()?);
             return Ok(());

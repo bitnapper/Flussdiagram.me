@@ -2,7 +2,6 @@
 use crate::{main_path, path_events, raw, transfer_donor};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
-use std::cmp::Reverse;
 use std::collections::{HashMap, HashSet};
 
 #[derive(Deserialize)]
@@ -20,12 +19,7 @@ struct Way {
     nodes: Vec<i64>,
     tags: HashMap<String, String>,
 }
-#[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
-struct Relation {
-    id: i64,
-    tags: HashMap<String, String>,
-}
+use crate::way_metadata::Relation;
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Edge {
@@ -399,52 +393,16 @@ fn prepare(r: Prepare) -> Result<Value, String> {
             }
             let junction = *w.nodes.last().unwrap();
             let n = nodes.get(&junction).ok_or("missing side tributary node")?;
-            let mut counts: HashMap<i64, usize> = HashMap::new();
-            for id in r.memberships.get(&w.id).into_iter().flatten() {
-                *counts.entry(*id).or_default() += 1;
-            }
-            let selected = counts
-                .keys()
-                .min_by_key(|id| {
-                    let rel = &relations[id];
-                    (
-                        (!tag(&w.tags, "wikidata").is_empty()
-                            && tag(&rel.tags, "wikidata") == tag(&w.tags, "wikidata"))
-                            as u8
-                            ^ 1,
-                        tag(&rel.tags, "wikidata").is_empty() as u8,
-                        Reverse(counts[id]),
-                        tag(&rel.tags, "name").is_empty() as u8,
-                        **id,
-                    )
-                })
-                .copied();
-            let rel = selected
-                .filter(|id| Some(*id) != parent.relation_id)
-                .map(|id| &relations[&id]);
+            let rel = crate::way_metadata::for_way(w.id, &w.tags, &r.memberships, &relations)
+                .filter(|rel| Some(rel.id) != parent.relation_id);
             let label = w
                 .tags
                 .get("name")
                 .filter(|s| !s.is_empty())
                 .cloned()
                 .or_else(|| rel.and_then(|r| r.tags.get("name").cloned()));
-            let qt = rel
-                .and_then(|r| r.tags.get("wikidata"))
-                .filter(|s| !s.is_empty())
-                .cloned()
-                .or_else(|| w.tags.get("wikidata").cloned());
-            let river_id = if let Some(rel) = rel {
-                Some(
-                    rel.tags
-                        .get("wikidata")
-                        .filter(|s| !s.is_empty())
-                        .or_else(|| w.tags.get("wikidata").filter(|s| !s.is_empty()))
-                        .cloned()
-                        .unwrap_or_else(|| format!("R{}", rel.id)),
-                )
-            } else {
-                w.tags.get("wikidata").cloned()
-            };
+            let qt = crate::way_metadata::wikidata(&w.tags, rel);
+            let river_id = crate::way_metadata::river_id(&w.tags, rel);
             let side_km = distances[positions[&junction]].distance_m / 1000.;
             children.push(json!({"way_id":w.id,"kind":"tributary","label":label,"junction_node_id":junction,
                 "junction_km":project(side_km,total,outlet,inlet),"junction_lon":n.lon,"junction_lat":n.lat,

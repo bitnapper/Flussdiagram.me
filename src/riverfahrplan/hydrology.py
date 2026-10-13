@@ -679,7 +679,7 @@ def terminal_context_receiver(dataset, path, context, parent_way_ids, mode, *, b
 
 
 def build_river_model(dataset, result, wikidata_id, stage_timings=None,
-                      way_river_ids=None, *, path_backend="python", stem_backend="python", events_backend="python", projection_backend="python", crossings_backend="python", structure_backend="python", dam_backend="python", passages_backend="python", polygons_backend="python", waterbodies_backend="python", sources_backend="python", connections_backend="python", donor_backend="python", context_backend="python", side_paths_backend="python", topology_backend="python", groups_backend="python", side_metadata_backend="python", side_routes_backend="python", underground_backend="python", underground_flags_backend="python", transfers_backend="python", side_features_backend="python", canal_backend="python", finalize_backend="python", rust_command=None):
+                      way_river_ids=None, *, path_backend="python", stem_backend="python", events_backend="python", projection_backend="python", crossings_backend="python", structure_backend="python", dam_backend="python", passages_backend="python", polygons_backend="python", waterbodies_backend="python", sources_backend="python", connections_backend="python", donor_backend="python", context_backend="python", side_paths_backend="python", topology_backend="python", groups_backend="python", side_metadata_backend="python", side_routes_backend="python", underground_backend="python", underground_flags_backend="python", transfers_backend="python", direct_branches_backend="python", side_features_backend="python", canal_backend="python", finalize_backend="python", rust_command=None):
     stage_started = time.perf_counter()
 
     def mark(stage):
@@ -791,6 +791,114 @@ def build_river_model(dataset, result, wikidata_id, stage_timings=None,
         branch.underground_sections, branch.underground = (
             _side_underground_sections(dataset, result, branch, backend=underground_backend, rust_command=rust_command)
         )
+    from .direct_branches import select_direct_branches
+    direct, suppressed_mouth_way_ids, incomplete_side_paths = select_direct_branches(
+        dataset,result,path,distances,main_nodes,main_index,mouth,name,
+        parent_way_ids,side_stream_way_ids,transfer_way_ids,relation_index,
+        backend=direct_branches_backend,topology_backend=topology_backend,
+        underground_flags_backend=underground_flags_backend,rust_command=rust_command)
+    branches.extend(direct)
+
+    mark("branch_classification_seconds")
+    attach_side_features(
+        dataset, result, branches, main_nodes, [*events.values(), *projected_events],
+        relation_index=relation_index, main_passages=passages,
+        passages_backend=passages_backend, polygons_backend=polygons_backend, underground_flags_backend=underground_flags_backend, events_backend=events_backend, structure_backend=structure_backend, crossings_backend=crossings_backend, backend=side_features_backend, rust_command=rust_command,
+    )
+    mark("side_features_seconds")
+
+    source_branches = []
+    source_formation_candidates = []
+    source_formation_rejected_reason = None
+    if source_waterbody is None and not terminal_context:
+        (
+            source_branches,
+            consumed_source_branch_way_ids,
+            source_formation_candidates,
+            source_formation_rejected_reason,
+        ) = find_source_formation(dataset, path, name, wikidata_id, branches, backend=sources_backend, rust_command=rust_command)
+        if source_branches:
+            branches = [
+                branch
+                for branch in branches
+                if branch.way_id not in consumed_source_branch_way_ids
+            ]
+            events[path[-1]].kind = "formation"
+
+    source_donor = None
+    if terminal_context and source_waterbody is None:
+        source_donor = terminal_context_receiver(dataset, path, terminal_context, parent_way_ids, "source",
+                                                  backend=context_backend, rust_command=rust_command)
+    if source_waterbody is None and not source_branches and not terminal_context:
+        donor_branch = terminal_diversion_donor(
+            branches, path[-1], path[0], mouth_receiver, name,
+            backend=donor_backend, rust_command=rust_command,
+        )
+        if donor_branch is not None:
+            from .model_finalize import donor_receiver
+            source_donor = donor_receiver(donor_branch, backend=finalize_backend, rust_command=rust_command)
+            branches = [branch for branch in branches if branch is not donor_branch]
+
+    if source_waterbody is None and not source_branches and source_donor is None:
+        source_donor = _find_source_continuation(
+            dataset, result, path, relation_index, way_river_ids, backend=connections_backend, rust_command=rust_command)
+
+    source = describe_source(dataset, path, source_waterbody, source_branches, backend=sources_backend, rust_command=rust_command)
+    from .model_finalize import finalize
+    ordered_events, ordered_branches, source, source_kind = finalize(
+        [*events.values(), *projected_events], branches, mouth_receiver, source_donor,
+        source_waterbody, source_branches, way_river_ids, source,
+        backend=finalize_backend, rust_command=rust_command)
+
+    model = RiverModel(
+        wikidata_id=wikidata_id,
+        name=name,
+        mouth_node_id=path[0],
+        source_node_id=path[-1],
+        main_length_km=distances[path[-1]] / 1000,
+        main_path=path,
+        events=ordered_events,
+        branches=ordered_branches,
+        mouth_receiver=mouth_receiver,
+        source_waterbody=source_waterbody,
+        source_donor=source_donor,
+        source_kind=source_kind,
+        source_branches=source_branches,
+        passages=passages,
+        source=source,
+        metadata={
+            "main_way_count": len(result.main_way_ids),
+            "terminal_parent_connection": ({k:v for k,v in terminal_context.items() if k not in {"way_ids", "all_parent_way_ids", "route"}}
+                                           if terminal_context else None),
+            "terminal_connection_diagnostics": terminal_diagnostics,
+            "underground_main_sections": _main_underground_sections(dataset, result, path, distances, backend=underground_backend, rust_command=rust_command),
+            "node_count": result.graph.number_of_nodes(),
+            "edge_count": result.graph.number_of_edges(),
+            "suppressed_mouth_way_ids": suppressed_mouth_way_ids,
+            "unresolved_side_stream_components": unresolved_side_stream_components,
+            "source_waterbody_candidates": [
+                {
+                    "object_type": candidate.object_type,
+                    "osm_id": candidate.osm_id,
+                    "name": candidate.name,
+                    "kind": candidate.kind,
+                }
+                for candidate in source_waterbody_candidates
+            ],
+            "source_formation_candidates": source_formation_candidates,
+            "source_formation_rejected_reason": source_formation_rejected_reason,
+        },
+    )
+    if incomplete_side_paths:
+        model.metadata["incomplete_side_stream_paths"] = incomplete_side_paths
+    mark("source_and_finalize_seconds")
+    return model
+
+
+def _direct_branches_python(dataset,result,path,distances,main_nodes,main_index,mouth,name,
+                            parent_way_ids,side_stream_way_ids,transfer_way_ids,relation_index,*,
+                            topology_backend="python",underground_flags_backend="python",rust_command=None):
+    branches = []
     suppressed_mouth_way_ids = []
     incomplete_side_paths = []
     for way in dataset.ways.values():
@@ -905,99 +1013,5 @@ def build_river_model(dataset, result, wikidata_id, stage_timings=None,
                 underground=_branch_is_underground(dataset, way, relation, backend=underground_flags_backend, rust_command=rust_command),
             )
         )
-
-    mark("branch_classification_seconds")
-    attach_side_features(
-        dataset, result, branches, main_nodes, [*events.values(), *projected_events],
-        relation_index=relation_index, main_passages=passages,
-        passages_backend=passages_backend, polygons_backend=polygons_backend, underground_flags_backend=underground_flags_backend, events_backend=events_backend, structure_backend=structure_backend, crossings_backend=crossings_backend, backend=side_features_backend, rust_command=rust_command,
-    )
-    mark("side_features_seconds")
-
-    source_branches = []
-    source_formation_candidates = []
-    source_formation_rejected_reason = None
-    if source_waterbody is None and not terminal_context:
-        (
-            source_branches,
-            consumed_source_branch_way_ids,
-            source_formation_candidates,
-            source_formation_rejected_reason,
-        ) = find_source_formation(dataset, path, name, wikidata_id, branches, backend=sources_backend, rust_command=rust_command)
-        if source_branches:
-            branches = [
-                branch
-                for branch in branches
-                if branch.way_id not in consumed_source_branch_way_ids
-            ]
-            events[path[-1]].kind = "formation"
-
-    source_donor = None
-    if terminal_context and source_waterbody is None:
-        source_donor = terminal_context_receiver(dataset, path, terminal_context, parent_way_ids, "source",
-                                                  backend=context_backend, rust_command=rust_command)
-    if source_waterbody is None and not source_branches and not terminal_context:
-        donor_branch = terminal_diversion_donor(
-            branches, path[-1], path[0], mouth_receiver, name,
-            backend=donor_backend, rust_command=rust_command,
-        )
-        if donor_branch is not None:
-            from .model_finalize import donor_receiver
-            source_donor = donor_receiver(donor_branch, backend=finalize_backend, rust_command=rust_command)
-            branches = [branch for branch in branches if branch is not donor_branch]
-
-    if source_waterbody is None and not source_branches and source_donor is None:
-        source_donor = _find_source_continuation(
-            dataset, result, path, relation_index, way_river_ids, backend=connections_backend, rust_command=rust_command)
-
-    source = describe_source(dataset, path, source_waterbody, source_branches, backend=sources_backend, rust_command=rust_command)
-    from .model_finalize import finalize
-    ordered_events, ordered_branches, source, source_kind = finalize(
-        [*events.values(), *projected_events], branches, mouth_receiver, source_donor,
-        source_waterbody, source_branches, way_river_ids, source,
-        backend=finalize_backend, rust_command=rust_command)
-
-    model = RiverModel(
-        wikidata_id=wikidata_id,
-        name=name,
-        mouth_node_id=path[0],
-        source_node_id=path[-1],
-        main_length_km=distances[path[-1]] / 1000,
-        main_path=path,
-        events=ordered_events,
-        branches=ordered_branches,
-        mouth_receiver=mouth_receiver,
-        source_waterbody=source_waterbody,
-        source_donor=source_donor,
-        source_kind=source_kind,
-        source_branches=source_branches,
-        passages=passages,
-        source=source,
-        metadata={
-            "main_way_count": len(result.main_way_ids),
-            "terminal_parent_connection": ({k:v for k,v in terminal_context.items() if k not in {"way_ids", "all_parent_way_ids", "route"}}
-                                           if terminal_context else None),
-            "terminal_connection_diagnostics": terminal_diagnostics,
-            "underground_main_sections": _main_underground_sections(dataset, result, path, distances, backend=underground_backend, rust_command=rust_command),
-            "node_count": result.graph.number_of_nodes(),
-            "edge_count": result.graph.number_of_edges(),
-            "suppressed_mouth_way_ids": suppressed_mouth_way_ids,
-            "unresolved_side_stream_components": unresolved_side_stream_components,
-            "source_waterbody_candidates": [
-                {
-                    "object_type": candidate.object_type,
-                    "osm_id": candidate.osm_id,
-                    "name": candidate.name,
-                    "kind": candidate.kind,
-                }
-                for candidate in source_waterbody_candidates
-            ],
-            "source_formation_candidates": source_formation_candidates,
-            "source_formation_rejected_reason": source_formation_rejected_reason,
-        },
-    )
-    if incomplete_side_paths:
-        model.metadata["incomplete_side_stream_paths"] = incomplete_side_paths
-    mark("source_and_finalize_seconds")
-    return model
+    return branches,suppressed_mouth_way_ids,incomplete_side_paths
 
