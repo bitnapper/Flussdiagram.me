@@ -11,6 +11,7 @@ mod endpoint_connections;
 mod geos;
 mod graph;
 mod main_path;
+mod manifest;
 mod model_finalize;
 mod model_qa;
 mod network_projection;
@@ -342,6 +343,10 @@ fn export(mut request: Request, path: &Path, receive_seconds: f64) -> Result<Val
 fn main() {
     let result = (|| -> Result<(), String> {
         let args: Vec<_> = std::env::args_os().skip(1).collect();
+        if args.len() == 1 && args[0] == "--manifest" {
+            println!("{}", manifest::run()?);
+            return Ok(());
+        }
         if args.len() == 1 && args[0] == "--river-geojson" {
             println!("{}", river_geojson::run()?);
             return Ok(());

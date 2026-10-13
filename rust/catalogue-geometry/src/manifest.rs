@@ -1,0 +1,314 @@
+//! Read and validate rendered artifacts before constructing a browser manifest.
+use serde::Deserialize;
+use serde_json::{json, Value};
+use std::collections::{BTreeMap, BTreeSet, HashSet};
+use std::io::Read;
+use std::path::{Path, PathBuf};
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Request {
+    schema_version: u32,
+    mode: String,
+    case_dirs: Vec<PathBuf>,
+    base_dir: PathBuf,
+    generator_version: String,
+}
+fn truth(v: &Value) -> bool {
+    match v {
+        Value::Null => false,
+        Value::Bool(b) => *b,
+        Value::Number(n) => n.as_f64() != Some(0.),
+        Value::String(s) => !s.is_empty(),
+        Value::Array(a) => !a.is_empty(),
+        Value::Object(o) => !o.is_empty(),
+    }
+}
+fn get<'a>(v: &'a Value, key: &str) -> &'a Value {
+    v.get(key).unwrap_or(&Value::Null)
+}
+fn identity(v: &Value) -> &Value {
+    let river = get(v, "river_id");
+    if truth(river) {
+        river
+    } else {
+        get(v, "wikidata_id")
+    }
+}
+fn repr(v: &Value) -> String {
+    match v {
+        Value::Null => "None".into(),
+        Value::Bool(true) => "True".into(),
+        Value::Bool(false) => "False".into(),
+        Value::String(s) => format!("'{s}'"),
+        _ => v.to_string(),
+    }
+}
+fn read(path: &Path) -> Result<Value, String> {
+    serde_json::from_slice(&std::fs::read(path).map_err(|e| format!("{}: {e}", path.display()))?)
+        .map_err(|e| format!("{}: {e}", path.display()))
+}
+fn validate<'a>(geo: &'a Value, path: &Path) -> Result<(&'a Value, &'a Value), String> {
+    let path = path.display();
+    if !geo.is_object() {
+        return Err(format!("Ungültige GeoJSON-Collection: {path}"));
+    }
+    if get(geo, "schema_version").as_f64() != Some(2.) {
+        return Err(format!(
+            "Nicht unterstützte River-GeoJSON-Schemaversion: {}; erwartet 2: {path}",
+            repr(get(geo, "schema_version"))
+        ));
+    }
+    let features = get(geo, "features")
+        .as_array()
+        .filter(|f| !f.is_empty())
+        .ok_or_else(|| format!("Ungültige GeoJSON-Collection: {path}"))?;
+    if get(geo, "type") != "FeatureCollection" {
+        return Err(format!("Ungültige GeoJSON-Collection: {path}"));
+    }
+    for (index, feature) in features.iter().enumerate() {
+        if !feature.is_object() || get(feature, "type") != "Feature" {
+            return Err(format!(
+                "Ungültiges GeoJSON-Feature an Position {index}: {path}"
+            ));
+        }
+        let id = get(feature, "id")
+            .as_str()
+            .filter(|s| !s.is_empty())
+            .ok_or_else(|| {
+                format!("GeoJSON-Feature ohne gültige ID an Position {index}: {path}")
+            })?;
+        let properties = get(feature, "properties");
+        if !properties.is_object() {
+            return Err(format!("GeoJSON-Feature {id} ohne Properties: {path}"));
+        }
+        let expected = if index == 0 {
+            "main_stem"
+        } else {
+            "diagram_object"
+        };
+        if get(properties, "feature_type") != expected {
+            return Err(format!(
+                "GeoJSON-Feature {id} benötigt feature_type={expected}: {path}"
+            ));
+        }
+        if index != 0 {
+            if get(properties, "diagram_object_type")
+                .as_str()
+                .is_none_or(str::is_empty)
+            {
+                return Err(format!(
+                    "GeoJSON-Diagrammobjekt {id} ohne gültigen diagram_object_type: {path}"
+                ));
+            }
+            let mut identity_count = 0;
+            for key in ["osm_node_ids", "osm_way_ids", "osm_relation_ids"] {
+                let values = get(properties, key).as_array().ok_or_else(|| {
+                    format!("GeoJSON-Diagrammobjekt {id} benötigt {key} als Liste: {path}")
+                })?;
+                if values.iter().any(|v| v.as_i64().is_none_or(|id| id <= 0)) {
+                    return Err(format!(
+                        "GeoJSON-Diagrammobjekt {id} enthält ungültige OSM-IDs in {key}: {path}"
+                    ));
+                }
+                let unique: HashSet<_> = values.iter().map(|v| v.as_i64().unwrap()).collect();
+                if unique.len() != values.len() {
+                    return Err(format!(
+                        "GeoJSON-Diagrammobjekt {id} enthält doppelte OSM-IDs in {key}: {path}"
+                    ));
+                }
+                identity_count += values.len();
+            }
+            if identity_count == 0 {
+                return Err(format!(
+                    "GeoJSON-Diagrammobjekt {id} enthält keine OSM-Identität: {path}"
+                ));
+            }
+        }
+    }
+    let bbox = get(geo, "bbox");
+    if bbox.as_array().is_none_or(|v| v.len() != 4) {
+        return Err(format!("GeoJSON ohne gültige bbox: {path}"));
+    }
+    Ok((&features[0]["properties"], bbox))
+}
+fn relative(path: &Path, base: &Path) -> Result<String, String> {
+    let path = std::fs::canonicalize(path).map_err(|e| e.to_string())?;
+    let base = std::fs::canonicalize(base).map_err(|e| e.to_string())?;
+    path.strip_prefix(base)
+        .map(|p| {
+            if std::path::MAIN_SEPARATOR == '\\' {
+                p.to_string_lossy().replace('\\', "/")
+            } else {
+                p.to_string_lossy().into_owned()
+            }
+        })
+        .map_err(|_| {
+            format!(
+                "Artefakt liegt außerhalb des Manifestverzeichnisses: {}",
+                path.display()
+            )
+        })
+}
+fn entry(case: &Path, base: &Path) -> Result<Value, String> {
+    let model_path = case.join("river.json");
+    if !model_path.is_file() {
+        return Err(format!("River-JSON fehlt: {}", model_path.display()));
+    }
+    let model = read(&model_path)?;
+    let id = identity(&model);
+    let name = get(&model, "name");
+    if !truth(id) || !truth(name) {
+        return Err(format!(
+            "River-JSON ohne wikidata_id oder name: {}",
+            model_path.display()
+        ));
+    }
+    let id = id.as_str().ok_or("invalid manifest river identity")?;
+    let mut paths = vec![
+        ("svg", case.join(format!("{id}.svg"))),
+        ("river_json", model_path),
+        ("geojson", case.join(format!("{id}.geojson"))),
+    ];
+    let missing: Vec<_> = paths
+        .iter()
+        .filter(|(_, p)| !p.is_file())
+        .map(|(key, _)| *key)
+        .collect();
+    if !missing.is_empty() {
+        return Err(format!(
+            "Unvollständige Artefakte für {id}: {}",
+            missing.join(", ")
+        ));
+    }
+    let mut svg = Vec::new();
+    std::fs::File::open(&paths[0].1)
+        .map_err(|e| e.to_string())?
+        .take(1024 * 1024)
+        .read_to_end(&mut svg)
+        .map_err(|e| e.to_string())?;
+    let marker = b"data-embedded=\"true\"";
+    if !svg.windows(marker.len()).any(|window| window == marker) {
+        return Err(format!(
+            "Web-SVG ist nicht eingebettet: {}",
+            paths[0].1.display()
+        ));
+    }
+    let standalone = case.join(format!("{id}-standalone.svg"));
+    if standalone.is_file() {
+        paths.push(("standalone_svg", standalone))
+    }
+    let geo = read(&paths[2].1)?;
+    let (props, bbox) = validate(&geo, &paths[2].1)?;
+    if identity(props) != identity(&model) {
+        return Err(format!(
+            "QID stimmt zwischen River-JSON und GeoJSON nicht überein: {id} != {}",
+            get(props, "wikidata_id")
+                .as_str()
+                .map(str::to_owned)
+                .unwrap_or_else(|| repr(get(props, "wikidata_id")))
+        ));
+    }
+    let records = get(get(&model, "metadata"), "osm_objects").as_array();
+    let mut ways = Vec::new();
+    let mut lawa = BTreeSet::new();
+    if let Some(records) = records {
+        for record in records {
+            let roles = get(record, "roles");
+            let main = match roles {
+                Value::Array(a) => a.iter().any(|v| v == "main"),
+                Value::String(s) => s.contains("main"),
+                Value::Object(o) => o.contains_key("main"),
+                _ => false,
+            };
+            if !main {
+                continue;
+            }
+            let kind = get(record, "object_type")
+                .as_str()
+                .ok_or("invalid manifest OSM type")?;
+            if kind == "way" {
+                ways.push(
+                    get(record, "osm_id")
+                        .as_i64()
+                        .ok_or("invalid manifest Way ID")?,
+                )
+            }
+            if matches!(kind, "way" | "relation") {
+                let tags = get(record, "tags");
+                let value = tags
+                    .get("ref:fgkz")
+                    .unwrap_or(&Value::String(String::new()))
+                    .as_str()
+                    .ok_or("invalid LAWA reference")?
+                    .to_owned();
+                for part in value.split(';') {
+                    let part = part.trim_matches(|c: char| {
+                        c.is_whitespace() || matches!(c, '\u{1c}'..='\u{1f}')
+                    });
+                    if !part.is_empty() {
+                        lawa.insert(part.to_owned());
+                    }
+                }
+            }
+        }
+    }
+    ways.sort();
+    let mut artifacts = serde_json::Map::new();
+    for (key, path) in paths {
+        artifacts.insert(key.into(), json!(relative(&path, base)?));
+    }
+    let mut result = json!({"wikidata_id":get(&model,"wikidata_id"),"name":name,"length_km":get(&model,"main_length_km"),"source_kind":get(&model,"source_kind"),"bbox":bbox,
+        "osm_way_ids":ways,"osm_relation_ids":props.get("osm_relation_ids").unwrap_or(&json!([])),"lawa_ids":lawa,"geojson_schema_version":get(&geo,"schema_version"),"artifacts":artifacts});
+    if truth(get(&model, "river_id")) {
+        result["river_id"] = json!(id)
+    }
+    Ok(result)
+}
+fn build(r: Request) -> Result<Value, String> {
+    if r.schema_version != 48 {
+        return Err("invalid manifest schema".into());
+    }
+    if r.mode == "entry" {
+        if r.case_dirs.len() != 1 {
+            return Err("manifest entry requires one directory".into());
+        }
+        return Ok(json!({"schema_version":1,"entry":entry(&r.case_dirs[0],&r.base_dir)?}));
+    }
+    if r.mode != "build" {
+        return Err("unknown manifest mode".into());
+    }
+    let mut entries = r
+        .case_dirs
+        .iter()
+        .map(|case| entry(case, &r.base_dir))
+        .collect::<Result<Vec<_>, _>>()?;
+    entries.sort_by(|a, b| identity(a).as_str().cmp(&identity(b).as_str()));
+    let mut counts = BTreeMap::new();
+    for value in &entries {
+        *counts
+            .entry(
+                identity(value)
+                    .as_str()
+                    .ok_or("invalid manifest identity")?,
+            )
+            .or_insert(0usize) += 1
+    }
+    let duplicates: Vec<_> = counts
+        .into_iter()
+        .filter(|(_, count)| *count > 1)
+        .map(|(id, _)| id)
+        .collect();
+    if !duplicates.is_empty() {
+        return Err(format!(
+            "Wikidata-ID mehrfach im Manifest: {}",
+            duplicates.join(", ")
+        ));
+    }
+    Ok(
+        json!({"schema_version":1,"manifest":{"schema_version":1,"generator":{"name":"osm-river-fahrplan","version":r.generator_version},"rivers":entries}}),
+    )
+}
+pub fn run() -> Result<Value, String> {
+    let request = serde_json::from_reader(std::io::stdin().lock()).map_err(|e| e.to_string())?;
+    build(request)
+}

@@ -818,6 +818,7 @@ def build_regional_site(
     areas_backend="python",
     rust_command=None,
     structural_qa_backend="python",
+    manifest_backend="python",
 ):
     progress = progress or (lambda _message: None)
     if catchment_jobs is not None and (not isinstance(catchment_jobs, int) or not 1 <= catchment_jobs <= 32):
@@ -914,7 +915,8 @@ def build_regional_site(
         if not standalone_svg and export.is_file():
             export.unlink()
         try:
-            entry = manifest_entry(case_dir, output_dir)
+            entry = manifest_entry(case_dir, output_dir,
+                **({} if manifest_backend == "python" else {"backend": manifest_backend, "rust_command": rust_command}))
         except (OSError, ValueError, KeyError, TypeError):
             return None
         if (entry.get("river_id") or entry["wikidata_id"]) != wikidata_id:
@@ -1118,7 +1120,8 @@ def build_regional_site(
     progress("Abschluss: Manifest erstellen …")
     manifest_started = time.perf_counter()
     manifest_path, manifest = write_manifest(
-        successful_dirs, output_dir / "manifest.json"
+        successful_dirs, output_dir / "manifest.json",
+        **({} if manifest_backend == "python" else {"backend": manifest_backend, "rust_command": rust_command}),
     )
     stage_times["manifest_seconds"] = round(time.perf_counter() - manifest_started, 3)
     successful_ids = {

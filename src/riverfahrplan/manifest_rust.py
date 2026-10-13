@@ -1,0 +1,56 @@
+"""Native artifact reading and manifest decisions; preserve JSON field order."""
+import os
+from . import __version__
+from .graph_rust import _run
+
+
+def collect(case_dirs, base_dir, *, mode, backend, rust_command, reference):
+    if backend not in {"python", "rust", "compare"}:
+        raise ValueError("unknown manifest backend")
+    if backend == "python":
+        return reference()
+    request = {"schema_version": 48, "mode": mode, "case_dirs": [os.fspath(p) for p in case_dirs],
+               "base_dir": os.fspath(base_dir), "generator_version": __version__}
+
+    def entry(value):
+        fields = ["wikidata_id", "name", "length_km", "source_kind", "bbox", "osm_way_ids", "osm_relation_ids", "lawa_ids", "geojson_schema_version", "artifacts"]
+        if type(value) is not dict or set(value) not in (set(fields), set(fields) | {"river_id"}):
+            raise ValueError("invalid native manifest entry")
+        artifacts = value["artifacts"]
+        order = ["svg", "river_json", "geojson"]
+        if type(artifacts) is not dict or set(artifacts) not in (set(order), set(order) | {"standalone_svg"}):
+            raise ValueError("invalid native manifest artifacts")
+        if "standalone_svg" in artifacts: order.append("standalone_svg")
+        for path in artifacts.values():
+            if type(path) is not str or not path or path.startswith("/") or ".." in path.split("/"):
+                raise ValueError("invalid native manifest artifact path")
+        result = {key: value[key] for key in fields}
+        result["artifacts"] = {key: artifacts[key] for key in order}
+        if "river_id" in value: result["river_id"] = value["river_id"]
+        return result
+
+    def decode(value):
+        field = "entry" if mode == "entry" else "manifest"
+        if (type(value) is not dict or set(value) != {"schema_version", field}
+                or type(value["schema_version"]) is not int or value["schema_version"] != 1):
+            raise ValueError("invalid native manifest response")
+        if mode == "entry": return entry(value[field])
+        manifest = value[field]
+        if (type(manifest) is not dict or set(manifest) != {"schema_version", "generator", "rivers"}
+                or type(manifest["schema_version"]) is not int or manifest["schema_version"] != 1
+                or manifest["generator"] != {"name": "osm-river-fahrplan", "version": __version__}
+                or type(manifest["rivers"]) is not list):
+            raise ValueError("invalid native manifest collection")
+        entries = [entry(e) for e in manifest["rivers"]]
+        ids = [e.get("river_id") or e["wikidata_id"] for e in entries]
+        if any(type(i) is not str or not i for i in ids) or ids != sorted(set(ids)):
+            raise ValueError("invalid native manifest identity order")
+        return {"schema_version": 1, "generator": {"name": "osm-river-fahrplan", "version": __version__}, "rivers": entries}
+
+    actual = _run(rust_command, "--manifest", request, 300, decoder=decode)
+    if backend == "compare":
+        expected = reference()
+        if actual != expected:
+            raise ValueError("Rust/Python manifest mismatch")
+        return expected
+    return actual
