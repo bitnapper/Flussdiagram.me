@@ -92,7 +92,7 @@ def _is_underground(tags):
     )
 
 
-def _main_underground_sections(dataset, result, path, distances):
+def _main_underground_sections_python(dataset, result, path, distances):
     """Group adjacent underground main-path edges; omit short culverts."""
     runs = []
     start = None
@@ -173,7 +173,7 @@ def _branch_is_underground(dataset, way, relation):
     ) or _long_underground_relation_section(dataset, relation)
 
 
-def _side_underground_sections(dataset, result, branch):
+def _side_underground_sections_python(dataset, result, branch):
     """Return long mapped underground runs on a multiway side path.
 
     Positions are projected onto the parallel side spine. The physical
@@ -209,6 +209,20 @@ def _side_underground_sections(dataset, result, branch):
     def project(distance_m):
         return ports["outlet"] + (ports["inlet"] - ports["outlet"]) * distance_m / total_m
     return [[project(a), project(b)] for a, b in runs], full
+
+
+def _main_underground_sections(dataset, result, path, distances, *, backend="python", rust_command=None):
+    from .underground_runs import select_runs
+    return select_runs(dataset,result,path,distances,None,MIN_UNDERGROUND_KM,
+                       backend=backend,rust_command=rust_command,
+                       reference=lambda:_main_underground_sections_python(dataset,result,path,distances))
+
+
+def _side_underground_sections(dataset, result, branch, *, backend="python", rust_command=None):
+    from .underground_runs import select_runs
+    return select_runs(dataset,result,branch.path_node_ids,{},branch,MIN_UNDERGROUND_KM,
+                       backend=backend,rust_command=rust_command,
+                       reference=lambda:_side_underground_sections_python(dataset,result,branch))
 
 
 def classify_branch_python(node_ids, main_nodes, main_index):
@@ -637,7 +651,7 @@ def terminal_context_receiver(dataset, path, context, parent_way_ids, mode, *, b
 
 
 def build_river_model(dataset, result, wikidata_id, stage_timings=None,
-                      way_river_ids=None, *, path_backend="python", stem_backend="python", events_backend="python", projection_backend="python", crossings_backend="python", structure_backend="python", dam_backend="python", passages_backend="python", polygons_backend="python", waterbodies_backend="python", sources_backend="python", connections_backend="python", donor_backend="python", context_backend="python", side_paths_backend="python", topology_backend="python", groups_backend="python", side_metadata_backend="python", side_routes_backend="python", rust_command=None):
+                      way_river_ids=None, *, path_backend="python", stem_backend="python", events_backend="python", projection_backend="python", crossings_backend="python", structure_backend="python", dam_backend="python", passages_backend="python", polygons_backend="python", waterbodies_backend="python", sources_backend="python", connections_backend="python", donor_backend="python", context_backend="python", side_paths_backend="python", topology_backend="python", groups_backend="python", side_metadata_backend="python", side_routes_backend="python", underground_backend="python", rust_command=None):
     stage_started = time.perf_counter()
 
     def mark(stage):
@@ -747,7 +761,7 @@ def build_river_model(dataset, result, wikidata_id, stage_timings=None,
     mark("side_networks_seconds")
     for branch in branches:
         branch.underground_sections, branch.underground = (
-            _side_underground_sections(dataset, result, branch)
+            _side_underground_sections(dataset, result, branch, backend=underground_backend, rust_command=rust_command)
         )
     suppressed_mouth_way_ids = []
     incomplete_side_paths = []
@@ -970,7 +984,7 @@ def build_river_model(dataset, result, wikidata_id, stage_timings=None,
             "terminal_parent_connection": ({k:v for k,v in terminal_context.items() if k not in {"way_ids", "all_parent_way_ids", "route"}}
                                            if terminal_context else None),
             "terminal_connection_diagnostics": terminal_diagnostics,
-            "underground_main_sections": _main_underground_sections(dataset, result, path, distances),
+            "underground_main_sections": _main_underground_sections(dataset, result, path, distances, backend=underground_backend, rust_command=rust_command),
             "node_count": result.graph.number_of_nodes(),
             "edge_count": result.graph.number_of_edges(),
             "suppressed_mouth_way_ids": suppressed_mouth_way_ids,
