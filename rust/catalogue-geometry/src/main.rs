@@ -15,6 +15,7 @@ mod path_events;
 mod pbf;
 mod raw;
 mod side_groups;
+mod side_metadata;
 mod side_paths;
 mod source_classification;
 mod stem;
@@ -328,6 +329,14 @@ fn main() {
         let args: Vec<_> = std::env::args_os().skip(1).collect();
         if args.len() == 1 && args[0] == "--branch-topology" {
             let result = branch_topology::run()?;
+            println!(
+                "{}",
+                serde_json::to_string(&result).map_err(|e| e.to_string())?
+            );
+            return Ok(());
+        }
+        if args.len() == 1 && args[0] == "--side-metadata" {
+            let result = side_metadata::run()?;
             println!(
                 "{}",
                 serde_json::to_string(&result).map_err(|e| e.to_string())?

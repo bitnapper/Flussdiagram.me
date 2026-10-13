@@ -285,6 +285,112 @@ def _group_overlapping_paths(candidates, *, backend="python", rust_command=None)
                        reference=lambda: _group_overlapping_paths_python(candidates))
 
 
+def side_network_metadata_python(dataset, graph, paths, river_name, relation_index):
+    primary_way_ids = set().union(*(
+        _path_way_ids(graph, candidate["nodes"]) for candidate in paths
+    ))
+    outlet_way_ids = set().union(*(
+        graph[candidate["nodes"][0]][candidate["nodes"][1]]["way_ids"]
+        for candidate in paths
+    ))
+    relation = waterway_relation_for_ways(dataset, outlet_way_ids, relation_index)
+    relation_ways = ({member["ref"] for member in relation.members
+                      if member.get("type") == "way"} if relation else set())
+    # A named relation must describe the whole returning route. Otherwise
+    # unrelated spillways/tributaries become a side network carrying the
+    # relation's name and identity. Preserve their individual main contacts.
+    if relation_ways:
+        paths = [candidate for candidate in paths
+                 if _path_way_ids(graph, candidate["nodes"]) <= relation_ways]
+        if not paths:
+            return {"paths": [], "alternatives": [], "way_ids": set(), "outlet_way_ids": set(), "relation": relation, "published": False}
+        primary_way_ids = set().union(*(
+            _path_way_ids(graph, candidate["nodes"]) for candidate in paths
+        ))
+        outlet_way_ids = set().union(*(
+            graph[candidate["nodes"][0]][candidate["nodes"][1]]["way_ids"]
+            for candidate in paths
+        ))
+    # Only routes sharing the identified side waterway may join it.
+    # A crossing tributary from the downloaded neighborhood is not an
+    # alternate branch merely because it reaches the same two ports.
+    alternatives = []
+    for candidate in paths:
+        for alternate in candidate.get("alternatives", []):
+            alt_ways = _path_way_ids(graph, alternate["nodes"])
+            if relation_ways and not alt_ways <= relation_ways:
+                continue
+            if not relation_ways and not alt_ways <= primary_way_ids:
+                continue
+            alternatives.append(alternate)
+    way_ids = set()
+    for candidate in [*paths, *alternatives]:
+        way_ids.update(_path_way_ids(graph, candidate["nodes"]))
+
+    outlet_identity = any(
+        dataset.ways[way_id].tags.get("wikidata")
+        or dataset.ways[way_id].tags.get("name")
+        for way_id in outlet_way_ids
+    )
+    if relation is None and not outlet_identity and len(way_ids) > 1:
+        # Do not turn an arbitrary directed route through a large fetched
+        # network into one anonymous side channel. The individual main
+        # contacts remain available to the normal tributary/distributary
+        # classification below.
+        return {"paths": paths, "alternatives": alternatives, "way_ids": way_ids, "outlet_way_ids": outlet_way_ids, "relation": relation, "published": False}
+
+    ordered_ways = [dataset.ways[way_id] for way_id in sorted(way_ids)]
+    relation_name = relation.tags.get("name") if relation else None
+    way_name = next(
+        (
+            dataset.ways[way_id].tags.get("name")
+            for way_id in sorted(outlet_way_ids)
+            if dataset.ways[way_id].tags.get("name")
+        ),
+        None,
+    )
+    raw_name = relation_name or way_name
+    label = raw_name if raw_name and raw_name != river_name else None
+    name_source = "relation" if relation_name else ("way" if way_name else None)
+    waterway_type = next(
+        (
+            way.tags.get("waterway")
+            for way in ordered_ways
+            if way.tags.get("waterway") == "fish_pass"
+        ),
+        None,
+    ) or (relation.tags.get("waterway") if relation else None) or next(
+        (way.tags.get("waterway") for way in ordered_ways if way.tags.get("waterway")),
+        None,
+    )
+    ref = (relation.tags.get("ref") if relation else None) or next(
+        (way.tags.get("ref") for way in ordered_ways if way.tags.get("ref")),
+        None,
+    )
+    branch_wikidata_id = (
+        relation.tags.get("wikidata") if relation else None
+    ) or next(
+        (
+            way.tags.get("wikidata")
+            for way in ordered_ways
+            if way.tags.get("wikidata")
+        ),
+        None,
+    )
+
+    return {"paths": paths, "alternatives": alternatives, "way_ids": way_ids,
+            "outlet_way_ids": outlet_way_ids, "relation": relation, "published": True,
+            "label": label, "name_source": name_source, "waterway_type": waterway_type,
+            "ref": ref, "wikidata_id": branch_wikidata_id}
+
+
+def side_network_metadata(dataset, graph, paths, river_name, relation_index, *, backend="python", rust_command=None):
+    from .side_metadata import select_metadata
+    return select_metadata(dataset, graph, paths, river_name, relation_index,
+                           backend=backend, rust_command=rust_command,
+                           reference=lambda: side_network_metadata_python(dataset, graph, paths, river_name, relation_index))
+
+
 def find_side_networks(
     dataset,
     result,
@@ -293,7 +399,7 @@ def find_side_networks(
     river_name,
     excluded_way_ids=(),
     relation_index=None,
-    *, backend="python", topology_backend="python", groups_backend="python", rust_command=None,
+    *, backend="python", topology_backend="python", groups_backend="python", metadata_backend="python", rust_command=None,
 ):
     """Build directed side networks from main-river outlets to main inlets.
 
@@ -315,99 +421,17 @@ def find_side_networks(
     unresolved_components.extend(direction_diagnostics)
 
     for group in _group_overlapping_paths(candidates, backend=groups_backend, rust_command=rust_command):
-        paths = group["paths"]
-        primary_way_ids = set().union(*(
-            _path_way_ids(graph, candidate["nodes"]) for candidate in paths
-        ))
-        outlet_way_ids = set().union(*(
-            graph[candidate["nodes"][0]][candidate["nodes"][1]]["way_ids"]
-            for candidate in paths
-        ))
-        relation = waterway_relation_for_ways(dataset, outlet_way_ids, relation_index)
-        relation_ways = ({member["ref"] for member in relation.members
-                          if member.get("type") == "way"} if relation else set())
-        # A named relation must describe the whole returning route. Otherwise
-        # unrelated spillways/tributaries become a side network carrying the
-        # relation's name and identity. Preserve their individual main contacts.
-        if relation_ways:
-            paths = [candidate for candidate in paths
-                     if _path_way_ids(graph, candidate["nodes"]) <= relation_ways]
-            if not paths:
-                continue
-            primary_way_ids = set().union(*(
-                _path_way_ids(graph, candidate["nodes"]) for candidate in paths
-            ))
-            outlet_way_ids = set().union(*(
-                graph[candidate["nodes"][0]][candidate["nodes"][1]]["way_ids"]
-                for candidate in paths
-            ))
-        # Only routes sharing the identified side waterway may join it.
-        # A crossing tributary from the downloaded neighborhood is not an
-        # alternate branch merely because it reaches the same two ports.
-        alternatives = []
-        for candidate in paths:
-            for alternate in candidate.get("alternatives", []):
-                alt_ways = _path_way_ids(graph, alternate["nodes"])
-                if relation_ways and not alt_ways <= relation_ways:
-                    continue
-                if not relation_ways and not alt_ways <= primary_way_ids:
-                    continue
-                alternatives.append(alternate)
-        way_ids = set()
-        for candidate in [*paths, *alternatives]:
-            way_ids.update(_path_way_ids(graph, candidate["nodes"]))
-        consumed_way_ids.update(way_ids)
-
-        outlet_identity = any(
-            dataset.ways[way_id].tags.get("wikidata")
-            or dataset.ways[way_id].tags.get("name")
-            for way_id in outlet_way_ids
-        )
-        if relation is None and not outlet_identity and len(way_ids) > 1:
-            # Do not turn an arbitrary directed route through a large fetched
-            # network into one anonymous side channel. The individual main
-            # contacts remain available to the normal tributary/distributary
-            # classification below.
+        selection = side_network_metadata(dataset, graph, group["paths"], river_name, relation_index,
+                                          backend=metadata_backend, rust_command=rust_command)
+        consumed_way_ids.update(selection["way_ids"])
+        if not selection["published"]:
             continue
-
-        ordered_ways = [dataset.ways[way_id] for way_id in sorted(way_ids)]
-        relation_name = relation.tags.get("name") if relation else None
-        way_name = next(
-            (
-                dataset.ways[way_id].tags.get("name")
-                for way_id in sorted(outlet_way_ids)
-                if dataset.ways[way_id].tags.get("name")
-            ),
-            None,
-        )
-        raw_name = relation_name or way_name
-        label = raw_name if raw_name and raw_name != river_name else None
-        name_source = "relation" if relation_name else ("way" if way_name else None)
-        waterway_type = next(
-            (
-                way.tags.get("waterway")
-                for way in ordered_ways
-                if way.tags.get("waterway") == "fish_pass"
-            ),
-            None,
-        ) or (relation.tags.get("waterway") if relation else None) or next(
-            (way.tags.get("waterway") for way in ordered_ways if way.tags.get("waterway")),
-            None,
-        )
-        ref = (relation.tags.get("ref") if relation else None) or next(
-            (way.tags.get("ref") for way in ordered_ways if way.tags.get("ref")),
-            None,
-        )
-        branch_wikidata_id = (
-            relation.tags.get("wikidata") if relation else None
-        ) or next(
-            (
-                way.tags.get("wikidata")
-                for way in ordered_ways
-                if way.tags.get("wikidata")
-            ),
-            None,
-        )
+        paths, alternatives = selection["paths"], selection["alternatives"]
+        way_ids, outlet_way_ids = selection["way_ids"], selection["outlet_way_ids"]
+        relation = selection["relation"]
+        label, name_source = selection["label"], selection["name_source"]
+        waterway_type, ref = selection["waterway_type"], selection["ref"]
+        branch_wikidata_id = selection["wikidata_id"]
 
         connections = []
         for role in ("outlet", "inlet"):
