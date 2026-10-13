@@ -815,6 +815,8 @@ def build_regional_site(
     catchment_cache=None,
     refresh_catchments=False,
     catchment_jobs=None,
+    areas_backend="python",
+    rust_command=None,
 ):
     progress = progress or (lambda _message: None)
     if catchment_jobs is not None and (not isinstance(catchment_jobs, int) or not 1 <= catchment_jobs <= 32):
@@ -1080,7 +1082,8 @@ def build_regional_site(
     progress("Abschluss: Gewässerverarbeitung beendet; Nachbereitung beginnt …")
     if boundary_dataset is not None:
         progress("Abschluss: Bereichsmetadaten zuordnen …")
-        area_index = AreaIndex(boundary_dataset)
+        area_index = (AreaIndex(boundary_dataset) if areas_backend == "python" else
+                      AreaIndex(boundary_dataset, backend=areas_backend, rust_command=rust_command))
         for position, case_dir in enumerate(successful_dirs, start=1):
             river_path = case_dir / "river.json"
             river = json.loads(river_path.read_text(encoding="utf-8"))

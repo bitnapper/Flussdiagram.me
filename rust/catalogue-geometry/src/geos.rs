@@ -49,6 +49,7 @@ struct Api {
     empty: Predicate,
     valid: Predicate,
     covers: BinaryPredicate,
+    contains: BinaryPredicate,
     length: Number,
     xmin: Number,
     ymin: Number,
@@ -131,6 +132,7 @@ impl Api {
             empty: symbol!("GEOSisEmpty_r"),
             valid: symbol!("GEOSisValid_r"),
             covers: symbol!("GEOSCovers_r"),
+            contains: symbol!("GEOSContains_r"),
             length: symbol!("GEOSLength_r"),
             xmin: symbol!("GEOSGeom_getXMin_r"),
             ymin: symbol!("GEOSGeom_getYMin_r"),
@@ -356,6 +358,16 @@ impl<'a> Geometry<'a> {
             unsafe { (self.context.api.covers)(self.context.handle, self.ptr, other.ptr) },
             self.context,
             "covers",
+        )
+    }
+    pub fn contains(&self, other: &Geometry<'_>) -> Result<bool, String> {
+        if !std::ptr::eq(self.context, other.context) {
+            return Err("GEOS context mismatch".into());
+        }
+        predicate(
+            unsafe { (self.context.api.contains)(self.context.handle, self.ptr, other.ptr) },
+            self.context,
+            "contains",
         )
     }
     fn number(&self, function: Number, name: &str) -> Result<f64, String> {

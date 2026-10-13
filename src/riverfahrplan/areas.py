@@ -49,7 +49,7 @@ def _relation_polygon(dataset, relation):
     return geometry if geometry.is_valid and not geometry.is_empty else None
 
 
-class AreaIndex:
+class PythonAreaIndex:
     def __init__(self, dataset):
         self.areas = []
         self.geometries = []
@@ -102,7 +102,6 @@ class AreaIndex:
         return sorted(matches, key=lambda area: (
             area["category"], area["admin_level"] or "", area["name"] or "",
             area["object_type"], area["osm_id"]))
-
     def containing_point(self, lon, lat):
         """Return areas covering a point, retaining boundary-only matches."""
         if self.tree is None or lon is None or lat is None:
@@ -120,3 +119,16 @@ class AreaIndex:
         return sorted(matches, key=lambda area: (
             area["category"], area["admin_level"] or "", area["name"] or "",
             area["object_type"], area["osm_id"]))
+
+
+class AreaIndex(PythonAreaIndex):
+    def __new__(cls, dataset, *, backend="python", rust_command=None):
+        if backend not in {"python", "rust", "compare"}:
+            raise ValueError("unknown area backend")
+        if backend != "python":
+            from .areas_rust import NativeAreaIndex
+            return NativeAreaIndex(dataset, backend=backend, rust_command=rust_command)
+        return super().__new__(cls)
+
+    def __init__(self, dataset, *, backend="python", rust_command=None):
+        super().__init__(dataset)
