@@ -1,0 +1,69 @@
+"""Native model-dependent QA with exact public finding payloads."""
+from .graph_rust import _run
+from .structural_qa_rust import reference_id
+
+
+def collect(dataset, result, model, *, backend, rust_command, reference):
+    from .qa import QaFinding
+    if backend not in {"python", "rust", "compare"}:
+        raise ValueError("unknown model QA backend")
+    if backend == "python":
+        return reference()
+
+    def branch(b, name):
+        return {"name": name, "waterway_type": b.waterway_type,
+                "relation_id": b.relation_id, "way_id": b.way_id, "way_ids": b.way_ids}
+
+    def obj(o, name):
+        return None if o is None else {"name": name, "object_type": o.object_type, "osm_id": o.osm_id}
+
+    request = {"schema_version": 46, "node_ids": list(dataset.nodes),
+               "ways": [{"key": key, "nodes": way.node_ids, "tags": way.tags}
+                        for key, way in dataset.ways.items()],
+               "relations": [{"key": key, "id": rel.osm_id, "tags": rel.tags,
+                              "members": [{"kind": m.get("type"), "reference": reference_id(m.get("ref"))}
+                                          for m in rel.members]} for key, rel in dataset.relations.items()],
+               "main_way_ids": list(result.main_way_ids), "main_edges": list(result.main_edge_keys),
+               "model": {"wikidata_id": model.wikidata_id, "main_path": model.main_path,
+                         "branches": [branch(b, b.label) for b in model.branches],
+                         "source_branches": [branch(b, b.name) for b in model.source_branches],
+                         "passages": [obj(p, p.label) for p in model.passages],
+                         "source_waterbody": obj(model.source_waterbody, model.source_waterbody.name if model.source_waterbody else None),
+                         "mouth_receiver": obj(model.mouth_receiver, model.mouth_receiver.name if model.mouth_receiver else None),
+                         "metadata": {key: model.metadata[key] for key in
+                                      ("unresolved_side_stream_components", "terminal_connection_diagnostics", "incomplete_side_stream_paths")
+                                      if key in model.metadata}}}
+    fields = {"code", "message", "severity", "wikidata_id", "object_type", "osm_id", "details"}
+    codes = {"multiple_main_relations", "missing_main_relation_members", "duplicate_main_relation_members",
+             "unsupported_main_waterway_type", "missing_main_way_nodes", "disconnected_main_relation",
+             "side_network_reversed_canal_way", "side_network_cycle", "side_network_too_large", "side_network_path_limit",
+             "uncertain_terminal_parent_connection", "incomplete_side_stream_path", "reversed_main_way",
+             "mixed_main_way_direction", "named_waterway_without_wikidata"}
+
+    def decode(value):
+        if (type(value) is not dict or set(value) != {"schema_version", "findings"}
+                or type(value["schema_version"]) is not int or value["schema_version"] != 1
+                or type(value["findings"]) is not list):
+            raise ValueError("invalid model QA response")
+        findings = []
+        for f in value["findings"]:
+            if (type(f) is not dict or set(f) != fields
+                    or type(f["code"]) is not str or f["code"] not in codes
+                    or type(f["message"]) is not str or not f["message"]
+                    or type(f["severity"]) is not str or f["severity"] not in {"warning", "error"}
+                    or f["wikidata_id"] != model.wikidata_id
+                    or f["object_type"] is not None and type(f["object_type"]) is not str
+                    or f["object_type"] not in {None, "way", "relation"}
+                    or f["osm_id"] is not None and type(f["osm_id"]) is not int
+                    or f["details"] is not None and type(f["details"]) is not dict):
+                raise ValueError("invalid model QA finding")
+            findings.append(QaFinding(**f))
+        return findings
+
+    actual = _run(rust_command, "--model-qa", request, 300, decoder=decode)
+    if backend == "compare":
+        expected = reference()
+        if actual != expected:
+            raise ValueError("Rust/Python model QA mismatch")
+        return expected
+    return actual

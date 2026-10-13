@@ -237,6 +237,7 @@ def process(
     way_river_ids=None,
     metadata_backend="python",
     rust_command=None,
+    qa_backend="python",
 ):
     progress = progress or _noop
     phase_started = time.perf_counter()
@@ -271,7 +272,8 @@ def process(
         f"{len(model.passages)} durchflossene Abschnitte"
     )
     qa_started = time.perf_counter()
-    qa_findings = collect_osm_qa_findings(dataset, result, model)
+    qa_findings = collect_osm_qa_findings(dataset, result, model,
+        **({} if qa_backend == "python" else {"backend": qa_backend, "rust_command": rust_command}))
     if phase_timings is not None:
         phase_timings["qa_seconds"] = round(time.perf_counter() - qa_started, 3)
     model.metadata["qa_findings"] = [

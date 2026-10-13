@@ -408,7 +408,13 @@ def _missing_wikidata_findings(dataset, model):
     return findings
 
 
-def collect_osm_qa_findings(dataset, result, model):
+def collect_osm_qa_findings(dataset, result, model, *, backend="python", rust_command=None):
+    from .model_qa_rust import collect
+    return collect(dataset, result, model, backend=backend, rust_command=rust_command,
+                   reference=lambda: collect_osm_qa_findings_python(dataset, result, model))
+
+
+def collect_osm_qa_findings_python(dataset, result, model):
     """Return high-confidence OSM topology findings for console reporting."""
     findings = []
     relations = _target_waterway_relations(dataset, model.wikidata_id)

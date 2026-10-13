@@ -12,6 +12,7 @@ mod geos;
 mod graph;
 mod main_path;
 mod model_finalize;
+mod model_qa;
 mod network_projection;
 mod osm_metadata;
 mod passage_nodes;
@@ -340,6 +341,10 @@ fn export(mut request: Request, path: &Path, receive_seconds: f64) -> Result<Val
 fn main() {
     let result = (|| -> Result<(), String> {
         let args: Vec<_> = std::env::args_os().skip(1).collect();
+        if args.len() == 1 && args[0] == "--model-qa" {
+            println!("{}", model_qa::run()?);
+            return Ok(());
+        }
         if args.len() == 1 && args[0] == "--structural-qa" {
             println!("{}", structural_qa::run()?);
             return Ok(());
