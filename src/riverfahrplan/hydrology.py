@@ -14,7 +14,6 @@ from .model import (
     RiverBranch,
     RiverEvent,
     RiverModel,
-    RiverSource,
 )
 from .passages import (
     WaterAreaCandidates,
@@ -669,7 +668,7 @@ def terminal_context_receiver(dataset, path, context, parent_way_ids, mode, *, b
 
 
 def build_river_model(dataset, result, wikidata_id, stage_timings=None,
-                      way_river_ids=None, *, path_backend="python", stem_backend="python", events_backend="python", projection_backend="python", crossings_backend="python", structure_backend="python", dam_backend="python", passages_backend="python", polygons_backend="python", waterbodies_backend="python", sources_backend="python", connections_backend="python", donor_backend="python", context_backend="python", side_paths_backend="python", topology_backend="python", groups_backend="python", side_metadata_backend="python", side_routes_backend="python", underground_backend="python", underground_flags_backend="python", transfers_backend="python", rust_command=None):
+                      way_river_ids=None, *, path_backend="python", stem_backend="python", events_backend="python", projection_backend="python", crossings_backend="python", structure_backend="python", dam_backend="python", passages_backend="python", polygons_backend="python", waterbodies_backend="python", sources_backend="python", connections_backend="python", donor_backend="python", context_backend="python", side_paths_backend="python", topology_backend="python", groups_backend="python", side_metadata_backend="python", side_routes_backend="python", underground_backend="python", underground_flags_backend="python", transfers_backend="python", finalize_backend="python", rust_command=None):
     stage_started = time.perf_counter()
 
     def mark(stage):
@@ -932,51 +931,20 @@ def build_river_model(dataset, result, wikidata_id, stage_timings=None,
             backend=donor_backend, rust_command=rust_command,
         )
         if donor_branch is not None:
-            source_donor = MouthReceiver(
-                object_type="relation", osm_id=donor_branch.relation_id,
-                name=donor_branch.label,
-                kind=donor_branch.waterway_type or "river", bank=None,
-                wikidata_id=donor_branch.wikidata_id,
-                flow_direction=(donor_branch.side
-                                if donor_branch.side in {"left", "right"} else None),
-            )
+            from .model_finalize import donor_receiver
+            source_donor = donor_receiver(donor_branch, backend=finalize_backend, rust_command=rust_command)
             branches = [branch for branch in branches if branch is not donor_branch]
 
     if source_waterbody is None and not source_branches and source_donor is None:
         source_donor = _find_source_continuation(
             dataset, result, path, relation_index, way_river_ids, backend=connections_backend, rust_command=rust_command)
 
-    source_kind = (
-        ("continuation" if source_donor.connection_kind == "continuation" else "diversion")
-        if source_donor is not None
-        else
-        "waterbody"
-        if source_waterbody is not None
-        else "confluence"
-        if source_branches
-        else "point"
-    )
     source = describe_source(dataset, path, source_waterbody, source_branches, backend=sources_backend, rust_command=rust_command)
-    if source_donor is not None:
-        source = RiverSource(
-            kind=source_kind, object_type=source_donor.object_type,
-            osm_id=source_donor.osm_id, name=source_donor.name,
-            wikidata_id=source_donor.wikidata_id,
-        )
-
-    if way_river_ids:
-        if (mouth_receiver and mouth_receiver.object_type == "way"
-                and not (mouth_receiver.river_id or mouth_receiver.wikidata_id)):
-            mouth_receiver.river_id = way_river_ids.get(mouth_receiver.osm_id)
-        for branch in branches:
-            if branch.river_id or branch.wikidata_id or branch.relation_id is not None:
-                continue
-            identities = {
-                way_river_ids.get(way_id)
-                for way_id in (branch.way_ids or [branch.way_id])
-            }
-            if len(identities) == 1 and None not in identities:
-                branch.river_id = identities.pop()
+    from .model_finalize import finalize
+    ordered_events, ordered_branches, source, source_kind = finalize(
+        [*events.values(), *projected_events], branches, mouth_receiver, source_donor,
+        source_waterbody, source_branches, way_river_ids, source,
+        backend=finalize_backend, rust_command=rust_command)
 
     model = RiverModel(
         wikidata_id=wikidata_id,
@@ -985,11 +953,8 @@ def build_river_model(dataset, result, wikidata_id, stage_timings=None,
         source_node_id=path[-1],
         main_length_km=distances[path[-1]] / 1000,
         main_path=path,
-        events=sorted(
-            [*events.values(), *projected_events],
-            key=lambda event: (event.km, event.object_type, event.osm_id or 0),
-        ),
-        branches=sorted(branches, key=lambda branch: branch.junction_km),
+        events=ordered_events,
+        branches=ordered_branches,
         mouth_receiver=mouth_receiver,
         source_waterbody=source_waterbody,
         source_donor=source_donor,

@@ -8,6 +8,7 @@ mod endpoint_connections;
 mod geos;
 mod graph;
 mod main_path;
+mod model_finalize;
 mod network_projection;
 mod passage_nodes;
 mod passage_polygons;
@@ -338,6 +339,10 @@ fn main() {
                 "{}",
                 serde_json::to_string(&result).map_err(|e| e.to_string())?
             );
+            return Ok(());
+        }
+        if args.len() == 1 && args[0] == "--model-finalize" {
+            println!("{}", model_finalize::run()?);
             return Ok(());
         }
         if args.len() == 1 && args[0] == "--transfers" {
