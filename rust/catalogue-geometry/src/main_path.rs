@@ -52,6 +52,8 @@ struct PathRequest {
     components: Vec<Component>,
     directed_votes: Vec<Vote>,
     sum_mode: SumMode,
+    #[serde(default)]
+    forced_mouth: Option<i64>,
 }
 #[derive(Serialize)]
 struct PathResponse {
@@ -322,7 +324,9 @@ fn shortest(graph: &Graph, source: usize, target: usize) -> Result<Vec<i64>, Str
     Err("no main path found".into())
 }
 fn select(input: PathRequest) -> Result<PathResponse, String> {
-    if input.schema_version != 9 {
+    if !((input.schema_version == 9 && input.forced_mouth.is_none())
+        || (input.schema_version == 39 && input.forced_mouth.is_some()))
+    {
         return Err("main path requires schema_version 9".into());
     }
     let mut selected = None;
@@ -373,6 +377,12 @@ fn select(input: PathRequest) -> Result<PathResponse, String> {
         if score(node) > score(mouth) {
             mouth = node;
         }
+    }
+    if let Some(node) = input.forced_mouth {
+        mouth = *graph
+            .index
+            .get(&node)
+            .ok_or("forced mouth outside selected component")?;
     }
     let source = farthest(&graph, mouth)?;
     let path = shortest(&graph, mouth, source)?;

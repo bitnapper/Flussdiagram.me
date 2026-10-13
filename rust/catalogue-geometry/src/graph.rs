@@ -41,7 +41,7 @@ struct Vote {
     votes: usize,
 }
 #[derive(Serialize, Default)]
-struct MainWayParts {
+pub(crate) struct MainWayParts {
     direct: Vec<i64>,
     included: Vec<i64>,
     excluded: Vec<i64>,
@@ -80,7 +80,7 @@ fn matches_relation(r: &Relation, id: &str) -> bool {
         id == wd
     }
 }
-fn main_ids(
+pub(crate) fn main_ids(
     data: &pbf::Imported,
     id: &str,
     order: &pbf::DatasetOrder,

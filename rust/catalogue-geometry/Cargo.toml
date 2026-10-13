@@ -11,3 +11,8 @@ osmpbfreader = "=0.19.1"
 tempfile = "=3.27.0"
 geographiclib-rs = { version = "=0.2.7", default-features = false }
 libloading = "=0.8.9"
+
+[profile.release]
+# Rust 1.99 produces unresolved hidden cross-CGU symbols for the expanded
+# worker, including in a fresh target directory. One CGU links consistently.
+codegen-units = 1
