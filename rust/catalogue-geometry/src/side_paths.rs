@@ -8,11 +8,11 @@ use std::collections::{BinaryHeap, HashMap, HashSet, VecDeque};
 use std::io::{self, BufReader};
 #[derive(Deserialize, Serialize, Clone)]
 #[serde(deny_unknown_fields)]
-struct Edge {
-    a: i64,
-    b: i64,
-    length_m: f64,
-    way_ids: Vec<i64>,
+pub(crate) struct Edge {
+    pub(crate) a: i64,
+    pub(crate) b: i64,
+    pub(crate) length_m: f64,
+    pub(crate) way_ids: Vec<i64>,
 }
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -43,23 +43,23 @@ struct Request {
     main_nodes: Vec<i64>,
 }
 #[derive(Default)]
-struct Graph {
-    sum_mode: SumMode,
-    order: Vec<i64>,
-    edges: Vec<Edge>,
-    lookup: HashMap<(i64, i64), usize>,
-    succ: HashMap<i64, Vec<i64>>,
-    pred: HashMap<i64, Vec<i64>>,
+pub(crate) struct Graph {
+    pub(crate) sum_mode: SumMode,
+    pub(crate) order: Vec<i64>,
+    pub(crate) edges: Vec<Edge>,
+    pub(crate) lookup: HashMap<(i64, i64), usize>,
+    pub(crate) succ: HashMap<i64, Vec<i64>>,
+    pub(crate) pred: HashMap<i64, Vec<i64>>,
 }
 impl Graph {
-    fn node(&mut self, n: i64) {
+    pub(crate) fn node(&mut self, n: i64) {
         if let std::collections::hash_map::Entry::Vacant(e) = self.succ.entry(n) {
             e.insert(vec![]);
             self.pred.insert(n, vec![]);
             self.order.push(n);
         }
     }
-    fn add(&mut self, e: Edge) {
+    pub(crate) fn add(&mut self, e: Edge) {
         self.node(e.a);
         self.node(e.b);
         if let Some(&i) = self.lookup.get(&(e.a, e.b)) {
@@ -75,10 +75,10 @@ impl Graph {
             self.edges.push(e);
         }
     }
-    fn length(&self, a: i64, b: i64) -> f64 {
+    pub(crate) fn length(&self, a: i64, b: i64) -> f64 {
         self.edges[self.lookup[&(a, b)]].length_m
     }
-    fn path_length(&self, p: &[i64]) -> f64 {
+    pub(crate) fn path_length(&self, p: &[i64]) -> f64 {
         sum(
             p.windows(2).map(|w| self.length(w[0], w[1])),
             &self.sum_mode,
@@ -178,7 +178,7 @@ impl Ord for Queue {
             .then_with(|| o.counter.cmp(&self.counter))
     }
 }
-fn shortest(
+pub(crate) fn shortest(
     g: &Graph,
     allowed: &HashSet<i64>,
     source: i64,
