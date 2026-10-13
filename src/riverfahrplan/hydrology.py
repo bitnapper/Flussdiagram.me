@@ -114,7 +114,7 @@ def _main_underground_sections_python(dataset, result, path, distances):
     return runs
 
 
-def _long_underground_way(dataset, way):
+def _long_underground_way_python(dataset, way):
     if not _is_underground(way.tags):
         return False
     nodes = [dataset.nodes[node] for node in way.node_ids if node in dataset.nodes]
@@ -122,7 +122,7 @@ def _long_underground_way(dataset, way):
     return length / 1000 >= MIN_UNDERGROUND_KM
 
 
-def _long_underground_relation_section(dataset, relation):
+def _long_underground_relation_section_python(dataset, relation):
     """Return whether a waterway relation contains a long tunnel run.
 
     Direct tributaries are rendered as a short schematic stub at their mouth.
@@ -167,10 +167,28 @@ def _long_underground_relation_section(dataset, relation):
     )
 
 
-def _branch_is_underground(dataset, way, relation):
+def _branch_is_underground_python(dataset, way, relation):
     return _long_underground_way(
         dataset, way
     ) or _long_underground_relation_section(dataset, relation)
+
+
+def _long_underground_way(dataset, way, *, backend="python", rust_command=None):
+    from .underground_flags import select_flag
+    return select_flag(dataset,way,None,"way",MIN_UNDERGROUND_KM,backend=backend,rust_command=rust_command,
+                       reference=lambda:_long_underground_way_python(dataset,way))
+
+
+def _long_underground_relation_section(dataset, relation, *, backend="python", rust_command=None):
+    from .underground_flags import select_flag
+    return select_flag(dataset,None,relation,"relation",MIN_UNDERGROUND_KM,backend=backend,rust_command=rust_command,
+                       reference=lambda:_long_underground_relation_section_python(dataset,relation))
+
+
+def _branch_is_underground(dataset, way, relation, *, backend="python", rust_command=None):
+    from .underground_flags import select_flag
+    return select_flag(dataset,way,relation,"branch",MIN_UNDERGROUND_KM,backend=backend,rust_command=rust_command,
+                       reference=lambda:_branch_is_underground_python(dataset,way,relation))
 
 
 def _side_underground_sections_python(dataset, result, branch):
@@ -274,7 +292,7 @@ def classify_branch(node_ids, main_nodes, main_index, *, backend="python", rust_
 
 
 def attach_side_features(dataset, result, branches, main_nodes, main_events,
-                         relation_index=None, main_passages=(), *, passages_backend="python", polygons_backend="python", rust_command=None):
+                         relation_index=None, main_passages=(), *, passages_backend="python", polygons_backend="python", underground_flags_backend="python", rust_command=None):
     """Place directly connected tributaries and mapped events on side spines.
 
     The main-stem km is only a layout coordinate here. Physical distances on
@@ -443,7 +461,7 @@ def attach_side_features(dataset, result, branches, main_nodes, main_events,
                 name_source="way" if way.tags.get("name") else (
                     "relation" if label else None
                 ),
-                underground=_branch_is_underground(dataset, way, relation),
+                underground=_branch_is_underground(dataset, way, relation, backend=underground_flags_backend, rust_command=rust_command),
             ))
             assigned_ways.add(way.osm_id)
         parent.side_events.sort(key=lambda event: event.km)
@@ -651,7 +669,7 @@ def terminal_context_receiver(dataset, path, context, parent_way_ids, mode, *, b
 
 
 def build_river_model(dataset, result, wikidata_id, stage_timings=None,
-                      way_river_ids=None, *, path_backend="python", stem_backend="python", events_backend="python", projection_backend="python", crossings_backend="python", structure_backend="python", dam_backend="python", passages_backend="python", polygons_backend="python", waterbodies_backend="python", sources_backend="python", connections_backend="python", donor_backend="python", context_backend="python", side_paths_backend="python", topology_backend="python", groups_backend="python", side_metadata_backend="python", side_routes_backend="python", underground_backend="python", rust_command=None):
+                      way_river_ids=None, *, path_backend="python", stem_backend="python", events_backend="python", projection_backend="python", crossings_backend="python", structure_backend="python", dam_backend="python", passages_backend="python", polygons_backend="python", waterbodies_backend="python", sources_backend="python", connections_backend="python", donor_backend="python", context_backend="python", side_paths_backend="python", topology_backend="python", groups_backend="python", side_metadata_backend="python", side_routes_backend="python", underground_backend="python", underground_flags_backend="python", rust_command=None):
     stage_started = time.perf_counter()
 
     def mark(stage):
@@ -874,7 +892,7 @@ def build_river_model(dataset, result, wikidata_id, stage_timings=None,
                 connections=connections,
                 name_source=name_source,
                 qa_flags=qa_flags,
-                underground=_branch_is_underground(dataset, way, relation),
+                underground=_branch_is_underground(dataset, way, relation, backend=underground_flags_backend, rust_command=rust_command),
             )
         )
 
@@ -882,7 +900,7 @@ def build_river_model(dataset, result, wikidata_id, stage_timings=None,
     attach_side_features(
         dataset, result, branches, main_nodes, [*events.values(), *projected_events],
         relation_index=relation_index, main_passages=passages,
-        passages_backend=passages_backend, polygons_backend=polygons_backend, rust_command=rust_command,
+        passages_backend=passages_backend, polygons_backend=polygons_backend, underground_flags_backend=underground_flags_backend, rust_command=rust_command,
     )
     mark("side_features_seconds")
 

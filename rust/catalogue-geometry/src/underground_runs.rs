@@ -46,7 +46,7 @@ struct Request {
     minimum_km: f64,
     whitespace: String,
 }
-fn tagged(tags: &HashMap<String, String>, spaces: &str) -> bool {
+pub(crate) fn tagged(tags: &HashMap<String, String>, spaces: &str) -> bool {
     let tunnel = tags
         .get("tunnel")
         .map(|s| s.trim_matches(|c| spaces.contains(c)).to_ascii_lowercase())
