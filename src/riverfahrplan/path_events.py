@@ -93,3 +93,49 @@ def main_path_events(dataset, path, distances, *, backend='python', rust_command
             raise ValueError('Rust/Python path events mismatch')
         return expected
     return actual
+
+
+def side_point_events_python(dataset, nodes, distances):
+    events = {}
+    for node in nodes:
+        event = tagged_event(dataset.nodes[node].tags)
+        if event:
+            events[node] = RiverEvent(node, distances[node] / 1000, event[0], event[1], osm_id=node)
+    return events
+
+
+def side_point_events(dataset, nodes, distances, *, backend='python', rust_command=None):
+    if backend not in {'python', 'rust', 'compare'}:
+        raise ValueError(f'unknown side point events backend: {backend}')
+    if backend == 'python':
+        return side_point_events_python(dataset, nodes, distances)
+    nodes = list(nodes)
+    request = {'schema_version': 36,
+        'nodes': [{'id': n, 'distance_m': distances[n], 'tags': dataset.nodes[n].tags} for n in nodes],
+        'feature_specs': feature_rules()}
+    kinds = {s.kind for s in feature_specs.POINT_FEATURES} | {v.kind for s in feature_specs.POINT_FEATURES for v in s.variants}
+    def decode(value):
+        if (type(value) is not dict or set(value) != {'schema_version','events'}
+                or type(value['schema_version']) is not int or value['schema_version'] != 1
+                or type(value['events']) is not list):
+            raise ValueError('invalid side point events schema')
+        events = {}
+        for e in value['events']:
+            if (type(e) is not dict or set(e) != {'node_id','km','kind','label'}
+                    or type(e['node_id']) is not int or e['node_id'] not in nodes or e['node_id'] in events
+                    or type(e['km']) not in (int,float) or not math.isfinite(e['km'])
+                    or e['km'] != distances[e['node_id']] / 1000
+                    or type(e['kind']) is not str or e['kind'] not in kinds
+                    or type(e['label']) is not str or e['label'] != dataset.nodes[e['node_id']].tags.get('name','')):
+                raise ValueError('invalid side point event')
+            events[e['node_id']] = RiverEvent(e['node_id'], e['km'], e['kind'], e['label'], osm_id=e['node_id'])
+        if list(events) != [n for n in nodes if n in events]:
+            raise ValueError('invalid side point insertion order')
+        return events
+    actual = _run(rust_command, '--path-events', request, 300, decoder=decode)
+    if backend == 'compare':
+        expected = side_point_events_python(dataset, nodes, distances)
+        if actual != expected or list(actual) != list(expected):
+            raise ValueError('Rust/Python side point events mismatch')
+        return expected
+    return actual

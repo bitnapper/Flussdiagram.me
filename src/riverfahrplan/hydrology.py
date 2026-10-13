@@ -31,7 +31,7 @@ from .sources import (
 )
 from .terminal_connections import returning_waterway_context
 from .stem_rust import stem_positions
-from .path_events import main_path_events, tagged_event
+from .path_events import main_path_events
 from .network_projection import project_network_node_features as _project_network_node_features
 from .transfers import find_transfers
 from .water_features import (
@@ -291,7 +291,7 @@ def classify_branch(node_ids, main_nodes, main_index, *, backend="python", rust_
 
 
 def attach_side_features(dataset, result, branches, main_nodes, main_events,
-                         relation_index=None, main_passages=(), *, passages_backend="python", polygons_backend="python", underground_flags_backend="python", rust_command=None):
+                         relation_index=None, main_passages=(), *, passages_backend="python", polygons_backend="python", underground_flags_backend="python", events_backend="python", structure_backend="python", crossings_backend="python", rust_command=None):
     """Place directly connected tributaries and mapped events on side spines.
 
     The main-stem km is only a layout coordinate here. Physical distances on
@@ -390,27 +390,26 @@ def attach_side_features(dataset, result, branches, main_nodes, main_events,
                 ))
                 assigned_events.add(identity)
 
-        node_events = {}
-        for node_id in side_nodes:
-            if ("node", node_id) in assigned_events:
-                continue
-            event = tagged_event(dataset.nodes[node_id].tags)
-            if event:
-                side_km = distances[node_id] / 1000
-                node_events[node_id] = RiverEvent(
-                    node_id=node_id, km=project(side_km), kind=event[0],
-                    label=event[1], osm_id=node_id, side_distance_km=side_km,
-                    side_route_index=route_index(node_id),
-                )
-                assigned_events.add(("node", node_id))
+        from .path_events import side_point_events
+        node_events = side_point_events(
+            dataset, [n for n in side_nodes if ("node", n) not in assigned_events], distances,
+            backend=events_backend, rust_command=rust_command)
+        for node_id, event in node_events.items():
+            side_km = event.km
+            event.km = project(side_km)
+            event.side_distance_km = side_km
+            event.side_route_index = route_index(node_id)
+            assigned_events.add(("node", node_id))
         parent.side_events.extend(node_events.values())
         projected = []
         for route_nodes in [path, *(route["node_ids"] for route in parent.side_paths)]:
             projected.extend(project_way_events(
                 dataset, route_nodes, distances, node_events, [],
+                backend=structure_backend, rust_command=rust_command,
             ))
             projected.extend(find_crossings(
                 dataset, route_nodes, distances, set(parent.way_ids),
+                backend=crossings_backend, rust_command=rust_command,
             ))
         for event in projected:
             identity = (event.object_type, event.osm_id)
@@ -899,7 +898,7 @@ def build_river_model(dataset, result, wikidata_id, stage_timings=None,
     attach_side_features(
         dataset, result, branches, main_nodes, [*events.values(), *projected_events],
         relation_index=relation_index, main_passages=passages,
-        passages_backend=passages_backend, polygons_backend=polygons_backend, underground_flags_backend=underground_flags_backend, rust_command=rust_command,
+        passages_backend=passages_backend, polygons_backend=polygons_backend, underground_flags_backend=underground_flags_backend, events_backend=events_backend, structure_backend=structure_backend, crossings_backend=crossings_backend, rust_command=rust_command,
     )
     mark("side_features_seconds")
 
