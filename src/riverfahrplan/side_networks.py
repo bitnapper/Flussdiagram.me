@@ -10,7 +10,7 @@ from .water_features import waterway_relation_for_ways, waterway_relation_index
 from .terminal_connections import orient_proven_returning_canals
 
 
-def directed_side_stream_connections(node_ids, main_nodes, distances):
+def directed_side_stream_connections_python(node_ids, main_nodes, distances):
     """Describe the first and last main-stem hit in OSM flow direction."""
     directed_hits = list(dict.fromkeys(node for node in node_ids if node in main_nodes))
     if len(directed_hits) < 2:
@@ -37,7 +37,7 @@ def _branch_outer_node(node_ids, junction, main_nodes):
     return next((node for node in candidates if node not in main_nodes), None)
 
 
-def branch_side(dataset, path, junction, node_ids, main_nodes):
+def branch_side_python(dataset, path, junction, node_ids, main_nodes):
     """Return left/right relative to the local main-stem direction upstream."""
     outer = _branch_outer_node(node_ids, junction, main_nodes)
     if outer is None or outer not in dataset.nodes:
@@ -66,6 +66,20 @@ def branch_side(dataset, path, junction, node_ids, main_nodes):
     if abs(cross) < 1e-15:
         return None
     return "left" if cross > 0 else "right"
+
+
+def directed_side_stream_connections(node_ids, main_nodes, distances, *, backend="python", rust_command=None):
+    from .branch_topology import select
+    return select("connections", node_ids, main_nodes, distances=distances, backend=backend,
+                  rust_command=rust_command,
+                  reference=lambda: directed_side_stream_connections_python(node_ids, main_nodes, distances))
+
+
+def branch_side(dataset, path, junction, node_ids, main_nodes, *, backend="python", rust_command=None):
+    from .branch_topology import select
+    return select("side", node_ids, main_nodes, dataset=dataset, path=path, junction=junction,
+                  backend=backend, rust_command=rust_command,
+                  reference=lambda: branch_side_python(dataset, path, junction, node_ids, main_nodes))
 
 
 def _non_main_waterway_graph_python(dataset, result, excluded_way_ids=()):
@@ -273,7 +287,7 @@ def find_side_networks(
     river_name,
     excluded_way_ids=(),
     relation_index=None,
-    *, backend="python", rust_command=None,
+    *, backend="python", topology_backend="python", rust_command=None,
 ):
     """Build directed side networks from main-river outlets to main inlets.
 
@@ -463,7 +477,7 @@ def find_side_networks(
                 junction_km=distances[junction] / 1000,
                 junction_lon=dataset.nodes[junction].lon,
                 junction_lat=dataset.nodes[junction].lat,
-                side=branch_side(dataset, path, junction, side_path, main_nodes),
+                side=branch_side(dataset, path, junction, side_path, main_nodes, backend=topology_backend, rust_command=rust_command),
                 rejoin_node_id=rejoin,
                 rejoin_km=distances[rejoin] / 1000,
                 waterway_type=waterway_type,
