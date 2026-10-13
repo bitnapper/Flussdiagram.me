@@ -12,6 +12,7 @@ mod graph;
 mod main_path;
 mod model_finalize;
 mod network_projection;
+mod osm_metadata;
 mod passage_nodes;
 mod passage_polygons;
 mod path_events;
@@ -337,6 +338,10 @@ fn export(mut request: Request, path: &Path, receive_seconds: f64) -> Result<Val
 fn main() {
     let result = (|| -> Result<(), String> {
         let args: Vec<_> = std::env::args_os().skip(1).collect();
+        if args.len() == 1 && args[0] == "--osm-metadata" {
+            println!("{}", osm_metadata::run()?);
+            return Ok(());
+        }
         if args.len() == 1 && args[0] == "--direct-branches" {
             println!("{}", direct_branches::run()?);
             return Ok(());

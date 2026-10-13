@@ -235,6 +235,8 @@ def process(
     geojson_path=None,
     phase_timings=None,
     way_river_ids=None,
+    metadata_backend="python",
+    rust_command=None,
 ):
     progress = progress or _noop
     phase_started = time.perf_counter()
@@ -258,7 +260,8 @@ def process(
         phase_timings["model_stages_seconds"] = model_stages
     metadata_started = time.perf_counter()
     model.metadata["osm_objects"] = collect_osm_metadata(
-        dataset, model, result.main_way_ids
+        dataset, model, result.main_way_ids,
+        backend=metadata_backend, rust_command=rust_command,
     )
     if phase_timings is not None:
         phase_timings["metadata_seconds"] = round(time.perf_counter() - metadata_started, 3)
