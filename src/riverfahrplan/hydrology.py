@@ -683,7 +683,7 @@ def build_river_model(dataset, result, wikidata_id, stage_timings=None,
     main, mouth, path = select_main_path(result, backend=path_backend, rust_command=rust_command)
     terminal_context, terminal_diagnostics = returning_waterway_context(
         dataset, result, main, path, relation_index,
-        **({"backend": stem_backend, "rust_command": rust_command} if stem_backend != "python" else {})
+        **({"backend": stem_backend, "rust_command": rust_command, "waterbodies_backend": waterbodies_backend} if stem_backend != "python" else {})
     )
     parent_way_ids = terminal_context.get("all_parent_way_ids", terminal_context["way_ids"]) if terminal_context else set()
     # Positions on the stem must follow the selected main path. Shorter side
