@@ -4,7 +4,7 @@ import math
 from .graph_rust import _run
 
 
-def terminal_context_rust(dataset, result, main, path, relation_index, *, command, timeout=300):
+def terminal_context_rust(dataset, result, main, path, relation_index, *, command, timeout=300, waterbodies_backend="python"):
     terminal_ways = [list({wid for other in result.graph.neighbors(node)
                           for wid in result.graph[node][other]['way_ids'] - result.main_way_ids})
                      for node in (path[0], path[-1])]
@@ -98,11 +98,11 @@ def terminal_context_rust(dataset, result, main, path, relation_index, *, comman
         return value['has_candidates'], context, diagnostics
 
     candidates, context, diagnostics = _run(command, '--terminal-context', request, timeout, decoder=decode)
-    # Standing-water geometry remains at its existing boundary. Like Python,
-    # it overrides both matches and diagnostics whenever any candidate exists.
+    # The independently selected standing-water boundary overrides both matches
+    # and diagnostics whenever any parent candidate exists, exactly as Python.
     if candidates:
         from .sources import find_mouth_waterbody
-        if any(find_mouth_waterbody(dataset, node) is not None for node in {path[0], path[-1]}):
+        if any(find_mouth_waterbody(dataset, node, backend=waterbodies_backend, rust_command=command) is not None for node in {path[0], path[-1]}):
             return None, []
     return context, diagnostics
 
