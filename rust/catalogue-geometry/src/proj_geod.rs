@@ -146,3 +146,82 @@ impl Geod {
         Ok(distance.abs())
     }
 }
+
+/// Upgrade raw segment requests using the selected exact runtime. Legacy
+/// protocols retain explicitly supplied metrics; modern ones forbid them.
+pub(crate) fn prepare_segments(
+    value: &mut serde_json::Value,
+    modern: u64,
+    legacy: u64,
+) -> Result<(), String> {
+    use serde_json::{json, Value};
+    use std::collections::HashMap;
+    let request = value.as_object_mut().ok_or("invalid feature request")?;
+    let schema = request
+        .get("schema_version")
+        .and_then(Value::as_u64)
+        .ok_or("invalid feature schema")?;
+    if schema != modern {
+        if request.contains_key("geodesic_runtime") {
+            return Err("geodesic runtime requires modern feature schema".into());
+        }
+        return Ok(());
+    }
+    let runtime: Runtime = serde_json::from_value(
+        request
+            .remove("geodesic_runtime")
+            .ok_or("missing feature geodesic runtime")?,
+    )
+    .map_err(|e| e.to_string())?;
+    let geod = runtime.open()?;
+    let mut coords = HashMap::new();
+    for node in request
+        .get("nodes")
+        .and_then(Value::as_array)
+        .ok_or("missing feature nodes")?
+    {
+        let id = node
+            .get("id")
+            .and_then(Value::as_i64)
+            .ok_or("invalid feature node ID")?;
+        let lon = node
+            .get("lon")
+            .and_then(Value::as_f64)
+            .ok_or("invalid feature longitude")?;
+        let lat = node
+            .get("lat")
+            .and_then(Value::as_f64)
+            .ok_or("invalid feature latitude")?;
+        if !lon.is_finite() || !lat.is_finite() || coords.insert(id, (lon, lat)).is_some() {
+            return Err("invalid or duplicate feature node".into());
+        }
+    }
+    for segment in request
+        .get_mut("segments")
+        .and_then(Value::as_array_mut)
+        .ok_or("missing feature segments")?
+    {
+        let s = segment.as_object_mut().ok_or("invalid feature segment")?;
+        if s.contains_key("length_m") {
+            return Err("modern feature lengths must be calculated natively".into());
+        }
+        let nodes = s
+            .get("nodes")
+            .and_then(Value::as_array)
+            .ok_or("missing segment endpoints")?;
+        if nodes.len() != 2 {
+            return Err("invalid segment endpoint count".into());
+        }
+        let a = nodes[0]
+            .as_i64()
+            .and_then(|id| coords.get(&id))
+            .ok_or("missing segment node")?;
+        let b = nodes[1]
+            .as_i64()
+            .and_then(|id| coords.get(&id))
+            .ok_or("missing segment node")?;
+        s.insert("length_m".into(), json!(geod.distance(a.0, a.1, b.0, b.1)?));
+    }
+    request.insert("schema_version".into(), json!(legacy));
+    Ok(())
+}

@@ -1,4 +1,4 @@
-//! Grade-separated crossings; source WGS84 lengths supplied by the adapter.
+//! Grade-separated crossings; exact native WGS84 metrics for raw requests.
 use serde::Deserialize;
 use serde_json::{json, Value};
 use std::collections::{HashMap, HashSet};
@@ -151,10 +151,12 @@ fn build(request: Request) -> Result<Value, String> {
     Ok(json!({"schema_version":1,"events":events}))
 }
 pub fn run() -> Result<Value, String> {
-    let request = serde_json::from_reader(BufReader::new(io::stdin().lock()))
-        .map_err(|e| format!("invalid crossing request: {e}"))?;
-    build(request)
+    let mut value: Value =
+        serde_json::from_reader(BufReader::new(io::stdin().lock())).map_err(|e| e.to_string())?;
+    crate::proj_geod::prepare_segments(&mut value, 37, 14)?;
+    build(serde_json::from_value(value).map_err(|e| e.to_string())?)
 }
+
 #[cfg(test)]
 mod tests {
     use super::*;

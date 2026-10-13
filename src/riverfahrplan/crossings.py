@@ -74,13 +74,11 @@ def find_crossings(dataset, path, distances, main_way_ids, *, backend="python", 
         raise ValueError(f"unknown crossings backend: {backend}")
     if backend == "python":
         return find_crossings_python(dataset, path, distances, main_way_ids)
-    from .graph_rust import _run
+    from .graph_rust import _run, geodesic_runtime_contract
 
-    segments = [{"nodes": [a, b], "start_distance_m": distances[a],
-                 "length_m": abs(GEOD.inv(dataset.nodes[a].lon, dataset.nodes[a].lat,
-                                           dataset.nodes[b].lon, dataset.nodes[b].lat)[2])}
+    segments = [{"nodes": [a, b], "start_distance_m": distances[a]}
                 for a, b in zip(path, path[1:]) if a in dataset.nodes and b in dataset.nodes]
-    request = {"schema_version": 14, "main_way_ids": list(main_way_ids), "segments": segments,
+    request = {"schema_version": 37, "geodesic_runtime": geodesic_runtime_contract(), "main_way_ids": list(main_way_ids), "segments": segments,
                "nodes": [{"id": n.osm_id, "lon": n.lon, "lat": n.lat} for n in dataset.nodes.values()],
                "ways": [{"id": w.osm_id, "nodes": w.node_ids, "tags": w.tags,
                          "tunnel_normalized": w.tags.get("tunnel", "").strip().lower()}
