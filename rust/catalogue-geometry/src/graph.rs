@@ -1,5 +1,6 @@
 //! Graph construction; main selection is a separate migration boundary.
 use super::*;
+use crate::proj_geod::Runtime;
 use geographiclib_rs::{Geodesic, InverseGeodesic};
 use raw::{tag, RawWay, Relation};
 
@@ -7,6 +8,8 @@ use raw::{tag, RawWay, Relation};
 #[serde(deny_unknown_fields)]
 struct GraphRequest {
     schema_version: u32,
+    #[serde(default)]
+    geodesic_runtime: Option<Runtime>,
     river_id: String,
     nodes: Vec<Node>,
     ways: Vec<RawWay>,
@@ -16,6 +19,8 @@ struct GraphRequest {
 #[serde(deny_unknown_fields)]
 struct PbfGraphRequest {
     schema_version: u32,
+    #[serde(default)]
+    geodesic_runtime: Option<Runtime>,
     river_id: String,
     paths: Vec<String>,
     osmium_command: String,
@@ -174,7 +179,11 @@ fn main_ids(
     direct.extend(included);
     (direct, Some(parts))
 }
-pub(super) fn build(data: &pbf::Imported, id: &str) -> Result<GraphResponse, String> {
+pub(super) fn build(
+    data: &pbf::Imported,
+    id: &str,
+    runtime: Option<&Runtime>,
+) -> Result<GraphResponse, String> {
     if id.is_empty() {
         return Err("river_id must not be empty".into());
     }
@@ -210,6 +219,7 @@ pub(super) fn build(data: &pbf::Imported, id: &str) -> Result<GraphResponse, Str
     );
     let mut seen_nodes = HashSet::new();
     let geod = Geodesic::wgs84();
+    let exact = runtime.map(Runtime::open).transpose()?;
     for wid in &order.ways {
         let w = &data.ways[wid];
         let main = result.main_way_ids.contains(wid);
@@ -227,7 +237,11 @@ pub(super) fn build(data: &pbf::Imported, id: &str) -> Result<GraphResponse, Str
             let (Some(start), Some(end)) = (data.nodes.get(&a), data.nodes.get(&b)) else {
                 continue;
             };
-            let length: f64 = geod.inverse(start.lat, start.lon, end.lat, end.lon);
+            let length: f64 = if let Some(exact) = &exact {
+                exact.distance(start.lon, start.lat, end.lon, end.lat)?
+            } else {
+                geod.inverse(start.lat, start.lon, end.lat, end.lon)
+            };
             if !length.is_finite() {
                 return Err(format!("invalid coordinates on way {wid}"));
             }
@@ -271,20 +285,26 @@ pub(super) fn run(pbf: bool) -> Result<GraphResponse, String> {
     if pbf {
         let input: PbfGraphRequest = serde_json::from_reader(BufReader::new(io::stdin().lock()))
             .map_err(|e| e.to_string())?;
-        if input.schema_version != 7 {
-            return Err("PBF graph requires schema_version 7".into());
+        if !matches!(input.schema_version, 7 | 33)
+            || (input.schema_version == 33) != input.geodesic_runtime.is_some()
+        {
+            return Err(
+                "PBF graph requires legacy schema 7 or exact schema 33 with runtime".into(),
+            );
         }
         let mut data = pbf::read(input.paths, &input.osmium_command, &input.filters, true)?;
         let spaces = input.whitespace.chars().collect();
         for w in data.ways.values_mut() {
             w.name_key = pbf::normalize(tag(&w.tags, "name"), &input.casefold, &spaces);
         }
-        return build(&data, &input.river_id);
+        return build(&data, &input.river_id, input.geodesic_runtime.as_ref());
     }
     let input: GraphRequest =
         serde_json::from_reader(BufReader::new(io::stdin().lock())).map_err(|e| e.to_string())?;
-    if input.schema_version != 6 {
-        return Err("graph requires schema_version 6".into());
+    if !matches!(input.schema_version, 6 | 32)
+        || (input.schema_version == 32) != input.geodesic_runtime.is_some()
+    {
+        return Err("graph requires legacy schema 6 or exact schema 32 with runtime".into());
     }
     let mut data = pbf::Imported {
         nodes: HashMap::new(),
@@ -313,5 +333,5 @@ pub(super) fn run(pbf: bool) -> Result<GraphResponse, String> {
             return Err("duplicate relation ID".into());
         }
     }
-    build(&data, &input.river_id)
+    build(&data, &input.river_id, input.geodesic_runtime.as_ref())
 }

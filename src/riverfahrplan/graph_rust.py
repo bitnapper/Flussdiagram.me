@@ -107,9 +107,17 @@ def _decode(value):
     return GraphResult(graph, directed, main_set, set(main_order))
 
 
+def geodesic_runtime_contract():
+    from .underground_flags import proj_runtime
+    library,version=proj_runtime()
+    # This graph boundary has always specified WGS84 independently of Python
+    # inverse calls; pass the identical public ellipsoid constants as config.
+    return {"library":library,"version":version,"a":6378137.0,"f":1.0/298.257223563}
+
+
 def build_graph_rust(dataset, river_id, *, command, timeout=300):
     """Small-input/reference adapter, not a full-build JSON dataset handoff."""
-    request = {"schema_version": 6, "river_id": river_id,
+    request = {"schema_version": 32, "river_id": river_id, "geodesic_runtime":geodesic_runtime_contract(),
         "nodes": [{"id": n.osm_id, "lon": n.lon, "lat": n.lat} for n in dataset.nodes.values()],
         "ways": [{"id": w.osm_id, "nodes": w.node_ids, "tags": w.tags,
                   "name_key": (w.tags.get("name") or "").strip().casefold()} for w in dataset.ways.values()],
@@ -124,7 +132,7 @@ def read_pbf_graph_rust(paths, river_id, *, command, osmium_command="osmium", fi
     if os.name != "posix":
         raise ValueError("Rust-PBF-Graph benötigt POSIX-Prozessgruppen")
     folds, spaces = unicode_name_contract()
-    request = {"schema_version": 7, "river_id": river_id,
+    request = {"schema_version": 33, "river_id": river_id, "geodesic_runtime":geodesic_runtime_contract(),
         "paths": [str(Path(p).resolve(strict=True)) for p in paths],
         "osmium_command": str(osmium_command),
         "filters": list(REGIONAL_FILTER_EXPRESSIONS if filters is None else filters),
@@ -151,7 +159,7 @@ def assert_graph_equivalent(expected, actual):
         for u, v, data in a.edges(data=True):
             other = b[u][v]
             if data.keys() != other.keys() or any(
-                abs(value - other[key]) > 1e-6 if key == "length_m" else value != other[key]
+                value != other[key]
                 for key, value in data.items()
             ):
                 raise ValueError(f"Rust/Python graph mismatch: {label} edge {u}/{v}")
