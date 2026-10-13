@@ -109,7 +109,7 @@ def _representative_path(graph, target_node, target_role, opposite_connections):
     return max(paths, key=lambda path: _path_length(graph, path), default=[])
 
 
-def find_transfers(dataset, result, path, distances, river_name, *, topology_backend="python", rust_command=None):
+def find_transfers_python(dataset, result, path, distances, river_name, *, topology_backend="python", rust_command=None):
     """Return direct, non-recursive transfers involving the selected river.
 
     A transfer must connect exactly one point of the selected main path to at
@@ -222,3 +222,10 @@ def find_transfers(dataset, result, path, distances, river_name, *, topology_bac
             ))
 
     return branches, consumed_way_ids
+
+
+def find_transfers(dataset, result, path, distances, river_name, *, topology_backend="python", backend="python", rust_command=None):
+    from .transfers_rust import detect_transfers
+    return detect_transfers(dataset,result,path,distances,river_name,backend=backend,rust_command=rust_command,
+                            reference=lambda:find_transfers_python(dataset,result,path,distances,river_name,
+                                                                  topology_backend=topology_backend,rust_command=rust_command))
