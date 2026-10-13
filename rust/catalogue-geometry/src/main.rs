@@ -21,6 +21,7 @@ mod path_events;
 mod pbf;
 mod proj_geod;
 mod raw;
+mod river_geojson;
 mod side_feature_assembly;
 mod side_groups;
 mod side_metadata;
@@ -341,6 +342,10 @@ fn export(mut request: Request, path: &Path, receive_seconds: f64) -> Result<Val
 fn main() {
     let result = (|| -> Result<(), String> {
         let args: Vec<_> = std::env::args_os().skip(1).collect();
+        if args.len() == 1 && args[0] == "--river-geojson" {
+            println!("{}", river_geojson::run()?);
+            return Ok(());
+        }
         if args.len() == 1 && args[0] == "--model-qa" {
             println!("{}", model_qa::run()?);
             return Ok(());

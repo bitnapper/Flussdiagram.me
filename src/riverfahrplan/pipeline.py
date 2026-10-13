@@ -238,6 +238,7 @@ def process(
     metadata_backend="python",
     rust_command=None,
     qa_backend="python",
+    geojson_backend="python",
 ):
     progress = progress or _noop
     phase_started = time.perf_counter()
@@ -337,7 +338,8 @@ def process(
     progress(f"River-JSON: geschrieben nach {river_json_path}")
 
     if geojson_path is not None:
-        write_river_geojson(model, dataset, geojson_path, progress=progress)
+        write_river_geojson(model, dataset, geojson_path, progress=progress,
+            **({} if geojson_backend == "python" else {"backend": geojson_backend, "rust_command": rust_command}))
 
     if phase_timings is not None:
         phase_timings["data_export_seconds"] = round(time.perf_counter() - phase_started, 3)
