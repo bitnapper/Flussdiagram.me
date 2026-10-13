@@ -1,4 +1,5 @@
 //! One versioned catalogue-geometry request per process; diagnostics on stderr.
+mod branch_geometry;
 mod crossings;
 mod dam_boundaries;
 mod dataset;
@@ -15,6 +16,7 @@ mod raw;
 mod source_classification;
 mod stem;
 mod structure_events;
+mod terminal_context;
 mod terminal_waterbodies;
 mod transfer_donor;
 use serde::{Deserialize, Serialize};
@@ -321,6 +323,14 @@ fn export(mut request: Request, path: &Path, receive_seconds: f64) -> Result<Val
 fn main() {
     let result = (|| -> Result<(), String> {
         let args: Vec<_> = std::env::args_os().skip(1).collect();
+        if args.len() == 1 && args[0] == "--terminal-assignment" {
+            let result = terminal_context::run()?;
+            println!(
+                "{}",
+                serde_json::to_string(&result).map_err(|e| e.to_string())?
+            );
+            return Ok(());
+        }
         if args.len() == 1 && args[0] == "--transfer-donor" {
             let result = transfer_donor::run()?;
             let mut output = BufWriter::new(io::stdout().lock());
