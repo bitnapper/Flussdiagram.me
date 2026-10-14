@@ -1,6 +1,95 @@
 //! Compact UTF-8 JSON with the established Python float spelling and field order.
 use serde::Deserialize;
 use serde_json::{json, Value};
+#[derive(Deserialize)]
+#[serde(
+    tag = "type",
+    content = "value",
+    rename_all = "snake_case",
+    deny_unknown_fields
+)]
+pub(crate) enum Ordered {
+    Null,
+    Bool(bool),
+    Int(String),
+    Float(f64),
+    String(String),
+    Array(Vec<Ordered>),
+    Object(Vec<(Ordered, Ordered)>),
+}
+impl Ordered {
+    fn scalar(&self) -> Result<String, String> {
+        match self {
+            Self::Null => Ok("null".into()),
+            Self::Bool(v) => Ok(v.to_string()),
+            Self::Int(v) => {
+                let digits = v.strip_prefix('-').unwrap_or(v);
+                if digits.is_empty()
+                    || !digits.bytes().all(|c| c.is_ascii_digit())
+                    || digits.len() > 1 && digits.starts_with('0')
+                    || v == "-0"
+                {
+                    return Err("invalid ordered JSON integer".into());
+                }
+                Ok(v.clone())
+            }
+            Self::Float(v) if v.is_finite() => {
+                Ok(number(&serde_json::Number::from_f64(*v).unwrap()))
+            }
+            Self::String(v) => Ok(v.clone()),
+            _ => Err("invalid ordered JSON scalar or key".into()),
+        }
+    }
+    pub(crate) fn encode(&self) -> Result<String, String> {
+        match self {
+            Self::String(v) => serde_json::to_string(v).map_err(|e| e.to_string()),
+            Self::Array(values) => Ok(format!(
+                "[{}]",
+                values
+                    .iter()
+                    .map(Self::encode)
+                    .collect::<Result<Vec<_>, _>>()?
+                    .join(",")
+            )),
+            Self::Object(values) => Ok(format!(
+                "{{{}}}",
+                values
+                    .iter()
+                    .map(|(key, value)| {
+                        Ok(format!(
+                            "{}:{}",
+                            serde_json::to_string(&key.scalar()?).map_err(|e| e.to_string())?,
+                            value.encode()?
+                        ))
+                    })
+                    .collect::<Result<Vec<_>, String>>()?
+                    .join(",")
+            )),
+            _ => self.scalar(),
+        }
+    }
+}
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct OrderedRequest {
+    schema_version: u32,
+    value: Ordered,
+    output_path: std::path::PathBuf,
+    newline: bool,
+}
+pub fn run_ordered() -> Result<Value, String> {
+    let request: OrderedRequest =
+        serde_json::from_reader(std::io::stdin().lock()).map_err(|e| e.to_string())?;
+    if request.schema_version != 52 {
+        return Err("invalid ordered JSON schema".into());
+    }
+    let mut content = request.value.encode()?;
+    if request.newline {
+        content.push('\n');
+    }
+    write(&request.output_path, &content)?;
+    Ok(json!({"schema_version":1,"bytes":content.len()}))
+}
 pub(crate) fn number(number: &serde_json::Number) -> String {
     if !number.is_f64() {
         return number.to_string();

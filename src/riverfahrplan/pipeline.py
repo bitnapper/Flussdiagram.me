@@ -241,12 +241,14 @@ def process(
     qa_backend=None,
     geojson_backend=None,
     model_backend="python",
+    model_json_backend=None,
 ):
     validate_backend(model_backend, rust_command)
     metadata_backend = model_backend if metadata_backend is None else metadata_backend
     qa_backend = model_backend if qa_backend is None else qa_backend
     geojson_backend = model_backend if geojson_backend is None else geojson_backend
-    for backend in (metadata_backend, qa_backend, geojson_backend):
+    model_json_backend = model_backend if model_json_backend is None else model_json_backend
+    for backend in (metadata_backend, qa_backend, geojson_backend, model_json_backend):
         validate_backend(backend, rust_command)
     progress = progress or _noop
     phase_started = time.perf_counter()
@@ -340,11 +342,8 @@ def process(
         phase_timings["model_and_qa_seconds"] = round(time.perf_counter() - phase_started, 3)
     phase_started = time.perf_counter()
     river_json_path = Path(river_json_path)
-    river_json_path.parent.mkdir(parents=True, exist_ok=True)
-    river_json_path.write_text(
-        json.dumps(model.as_dict(), ensure_ascii=False, separators=(",", ":")),
-        encoding="utf-8",
-    )
+    from .json_writer_rust import write_json
+    write_json(model.as_dict(), river_json_path, backend=model_json_backend, rust_command=rust_command)
     progress(f"River-JSON: geschrieben nach {river_json_path}")
 
     if geojson_path is not None:
