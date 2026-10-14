@@ -38,11 +38,23 @@ and with the existing dark CSS rules applied: equal pipes, flow arrows, labels,
 central title/area, compact cropping and standalone headings match the reference.
 This check does not replace later browser/host-page and general river-layout QA.
 
-Visual stress check: with 24 long connection names, both the original Python SVG
-and its byte-identical native counterpart can clip names at the horizontal bounds
-and overlap labels near the bottom centre. This existing layout defect remains
-open; the migration is not an assertion that all radial labels fit. A shared
-reference/native layout correction is needed separately from parity acceptance.
+The initial visual stress check found horizontal clipping and bottom-centre
+collisions for 24 long connection names in both backends. The follow-up correction
+now reserves separate side columns outside all radial pipe endpoints, moves the
+complete top label above its endpoint, wraps standalone headings and expands the
+viewport symmetrically. Elbow guides keep displaced labels connected without
+crossing the bottom-centre text. Long central names also reserve more lake space.
+Font-size-wide text envelopes conservatively include wide Unicode glyphs; browser
+system-font differences are still subject to visual QA. Dense diagrams can become
+taller rather than shortening names or omitting ports.
+
+The correction changes reference SVG bytes deliberately; Python/Rust remain
+byte-identical to each other. Forty-two added cases check full label-block bounds,
+separation between every pair, pipe clearance, headings and native parity.
+The final follow-up suite passes 4,913 tests, 32 Rust tests, Clippy, rustfmt and the
+installed-wheel smoke test. See `migration-proofs/radial-label-bounds-20261014.json`
+for updated hashes and `previews/radial-long-labels.svg` for the standalone stress
+preview. The earlier proof below records the initial migration, before this fix.
 
 Final validation: 4,871 full-suite tests (83 new radial cases), 32 Rust tests,
 Clippy with warnings denied, rustfmt and the installed-wheel smoke test pass.

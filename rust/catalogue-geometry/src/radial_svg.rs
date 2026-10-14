@@ -333,17 +333,32 @@ fn render(r: &Request) -> Result<String, String> {
             .then_with(|| ports[a].river_id.cmp(&ports[b].river_id))
             .then_with(|| ports[a].direction.cmp(&ports[b].direction))
     });
-    let radius = 158.max(ports.len() * 14);
+    let mut body = wrap(&data.name, 22);
+    if body.is_empty() {
+        body.push(data.river_id.clone());
+    }
+    let radius = 158
+        .max(ports.len() * 14)
+        .max(26 * (body.len() - 1) + 48)
+        .max(body.iter().map(|s| s.chars().count()).max().unwrap() * 13 + 16);
     let reach = radius + 72;
-    let cx = reach + 290;
-    let cy = reach + 190;
+    let mut cx = reach + 290;
+    let mut cy = reach + 190;
     let mut labels = Vec::new();
     for (index, &port) in arranged.iter().enumerate() {
+        let mut lines = wrap(&ports[port].name, 26);
+        if lines.is_empty() {
+            lines.push(ports[port].river_id.clone());
+        }
         let angle = (index * 360) as f64 / arranged.len() as f64;
         let end = position(angle, reach as f64, cx as f64, cy as f64);
         let (mut x, mut y) = end;
         let alignment = if (x - cx as f64).abs() < 25. {
-            y += if y < (cy as f64) { -31. } else { 31. };
+            y += if y < (cy as f64) {
+                -31. - (22 * lines.len()) as f64
+            } else {
+                31.
+            };
             "middle"
         } else if x > cx as f64 {
             x += 18.;
@@ -352,10 +367,6 @@ fn render(r: &Request) -> Result<String, String> {
             x -= 18.;
             "end"
         };
-        let mut lines = wrap(&ports[port].name, 26);
-        if lines.is_empty() {
-            lines.push(ports[port].river_id.clone());
-        }
         let height = 22 * (lines.len() + 1);
         labels.push(Label {
             port,
@@ -368,6 +379,21 @@ fn render(r: &Request) -> Result<String, String> {
             height,
         });
     }
+    // Font-size-wide envelopes match the reference, including wide Unicode glyphs.
+    let middle_width = labels
+        .iter()
+        .filter(|l| l.alignment == "middle")
+        .map(|l| l.lines.iter().map(|s| s.chars().count()).max().unwrap() * 19)
+        .max()
+        .unwrap_or(0);
+    let column = (reach + 18).max(middle_width / 2 + 28);
+    for label in &mut labels {
+        if label.alignment == "start" {
+            label.x = (cx + column) as f64;
+        } else if label.alignment == "end" {
+            label.x = cx as f64 - column as f64;
+        }
+    }
     for alignment in ["start", "end"] {
         let mut side: Vec<_> = (0..labels.len())
             .filter(|&i| labels[i].alignment == alignment)
@@ -379,17 +405,44 @@ fn render(r: &Request) -> Result<String, String> {
                 .max(labels[pair[0]].y + labels[pair[0]].height as f64 + 8.);
         }
     }
-    // Python uses integer strings for width/circle and float strings for extrema with labels.
-    let top = if r.embedded {
-        ((cy - radius) as f64).min(
-            labels
-                .iter()
-                .map(|l| l.y - 24.)
-                .fold(f64::INFINITY, f64::min),
-        ) - 16.
-    } else {
-        0.
-    };
+    let extent = labels
+        .iter()
+        .map(|l| {
+            let text_width =
+                (l.lines.iter().map(|s| s.chars().count()).max().unwrap() * 19).max(18 * 14);
+            (l.x - cx as f64).abs()
+                + text_width as f64 / if l.alignment == "middle" { 2. } else { 1. }
+                + 16.
+        })
+        .fold(cx as f64, f64::max);
+    let shift = extent.ceil() as usize - cx;
+    cx += shift;
+    for label in &mut labels {
+        label.x += shift as f64;
+        label.end.0 += shift as f64;
+    }
+    let width = 2 * cx;
+    let mut top = ((cy - radius) as f64).min(
+        labels
+            .iter()
+            .map(|l| l.y - 24.)
+            .fold(f64::INFINITY, f64::min),
+    ) - 16.;
+    let mut heading_lines = Vec::new();
+    if !r.embedded {
+        heading_lines = wrap(&data.name, ((width - 120) / 32).max(1));
+        if heading_lines.is_empty() {
+            heading_lines.push(data.river_id.clone());
+        }
+        let heading_bottom = 101 + 38 * (heading_lines.len() - 1);
+        let vertical_shift = (heading_bottom as f64 + 48. - top).ceil().max(0.) as usize;
+        cy += vertical_shift;
+        for label in &mut labels {
+            label.y += vertical_shift as f64;
+            label.end.1 += vertical_shift as f64;
+        }
+        top = 0.;
+    }
     let bottom = ((cy + radius) as f64).max(
         labels
             .iter()
@@ -408,7 +461,6 @@ fn render(r: &Request) -> Result<String, String> {
     } else {
         py(height)
     };
-    let width = 2 * cx;
     let mut out=vec![format!(r##"<svg class="waterbody-diagram" xmlns="http://www.w3.org/2000/svg" width="{width}" height="{height_s}" viewBox="0 {top_s} {width} {height_s}" data-embedded="{}" role="img" aria-labelledby="waterbody-title waterbody-description">"##,r.embedded),
         format!("<title id=\"waterbody-title\">{} – Anschlussdiagramm</title>",esc(&data.name)),
         "<desc id=\"waterbody-description\">Schematisches Anschlussdiagramm. Anschlüsse gleichmäßig verteilt und senkrecht zur Kreislinie. Chevrons zeigen belegte Fließrichtungen.</desc>".into(),
@@ -417,14 +469,12 @@ fn render(r: &Request) -> Result<String, String> {
         format!(r##"<circle class="lake" cx="{cx}" cy="{cy}" r="{radius}" fill="#d9eff5" stroke="#087ea0" stroke-width="6"/>"##)];
     if !r.embedded {
         out.push(r##"<text class="heading" x="60" y="60" font-size="15" letter-spacing="2">STEHENDES GEWÄSSER</text>"##.into());
-        out.push(format!(
-            r##"<text class="heading" x="60" y="101" font-size="32" font-weight="650">{}</text>"##,
-            esc(&data.name)
-        ));
-    }
-    let mut body = wrap(&data.name, 22);
-    if body.is_empty() {
-        body.push(data.river_id.clone());
+        for (index, text) in heading_lines.iter().enumerate() {
+            out.push(format!(
+                r##"<text class="heading" x="60" y="{}" font-size="32" font-weight="650">{}</text>"##,
+                101 + 38 * index, esc(text)
+            ));
+        }
     }
     for (index, text) in body.iter().enumerate() {
         let y = cy as i64 - 10 - 26 * (body.len() as i64 - 1) + 26 * index as i64;
@@ -500,12 +550,11 @@ fn render(r: &Request) -> Result<String, String> {
         let x = label.x;
         let y = label.y;
         let align = label.alignment;
-        if align != "middle" && (y - end.1).abs() > 8. {
+        if align != "middle" {
+            let guide_x = if align == "start" { x - 8. } else { x + 8. };
             out.push(format!(
-                r##"<path class="label-guide" d="M {:.2} {:.2} L {x:.2} {:.2}"/>"##,
-                end.0,
-                end.1,
-                y - 6.
+                r##"<path class="label-guide" d="M {:.2} {:.2} L {guide_x:.2} {:.2} L {guide_x:.2} {:.2} L {x:.2} {:.2}"/>"##,
+                end.0, end.1, end.1, y - 6., y - 6.
             ));
         }
         for (i, text) in label.lines.iter().enumerate() {

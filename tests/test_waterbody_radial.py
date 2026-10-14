@@ -52,7 +52,7 @@ def test_oderteich_preview_keeps_seven_ports_and_explicit_primary():
     assert len(links) == 7
     assert sum('Q445057' in a.attrib['href'] for a in links) == 2
     primary = links[0].find('{http://www.w3.org/2000/svg}text')
-    assert primary.attrib['x'] == '520.00' and primary.text == 'Oder'
+    assert float(primary.attrib['x']) == float(svg.find('{http://www.w3.org/2000/svg}circle').attrib['cx']) and primary.text == 'Oder'
 
 
 def test_ports_are_evenly_spaced_radial_and_use_three_flow_roles():
@@ -62,14 +62,16 @@ def test_ports_are_evenly_spaced_radial_and_use_three_flow_roles():
     data = json.loads((Path(__file__).parent/'fixtures/oderteich_radial_connections.json').read_text())
     svg = ElementTree.fromstring(render_radial(data,'Q445057'))
     ns = '{http://www.w3.org/2000/svg}'
+    circle = svg.find(ns+'circle')
+    cx, cy, radius = (float(circle.attrib[k]) for k in ('cx', 'cy', 'r'))
     angles = []
     for link in svg.findall(ns+'a'):
         pipe = link.find(ns+'path')
         x1, y1, x2, y2 = map(float, re.findall(r'-?\d+\.\d+', pipe.attrib['d']))
-        start = (x1-520, y1-420)
-        end = (x2-520, y2-420)
-        assert math.hypot(*start) == pytest.approx(158, abs=.01)
-        assert math.hypot(*end) == pytest.approx(230, abs=.01)
+        start = (x1-cx, y1-cy)
+        end = (x2-cx, y2-cy)
+        assert math.hypot(*start) == pytest.approx(radius, abs=.01)
+        assert math.hypot(*end) == pytest.approx(radius + 72, abs=.01)
         assert abs(start[0]*end[1]-start[1]*end[0]) < 3
         angles.append(math.degrees(math.atan2(end[0], -end[1])) % 360)
         assert ('main-flow' in pipe.attrib['class']) == ('Q445057' in link.attrib['href'])
@@ -130,7 +132,8 @@ def test_eckertalsperre_published_ports_have_ecker_top_and_three_inlets():
     ns='{http://www.w3.org/2000/svg}'
     links=svg.findall(ns+'a')
     assert len(links)==4 and links[0].attrib['data-river-id']=='Q1281562'
-    assert links[0].find(ns+'path').attrib['d']=='M 520.00 262.00 L 520.00 190.00'
+    cx = float(svg.find(ns+'circle').attrib['cx'])
+    assert links[0].find(ns+'path').attrib['d']==f'M {cx:.2f} 262.00 L {cx:.2f} 190.00'
     assert sum(a.attrib['data-river-id']=='Q1281562' for a in links)==2
 
 

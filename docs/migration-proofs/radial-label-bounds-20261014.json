@@ -1,0 +1,60 @@
+{
+  "schema_version": 1,
+  "date": "2026-10-14",
+  "base_remote_head": "be1fbc10a3902fae796d9d05e436ba0ea5d04c76",
+  "protocol": 55,
+  "test_counts": {
+    "full_suite": 4913,
+    "label_bounds_new": 42,
+    "targeted_radial": 141,
+    "rust_unit": 32
+  },
+  "validation": {
+    "full_suite": "passed",
+    "rust_unit": "passed",
+    "clippy_warnings_denied": "passed",
+    "rustfmt": "passed",
+    "installed_wheel": "passed"
+  },
+  "artifacts": {
+    "oderteich-embedded": {
+      "bytes": 6604,
+      "python_sha256": "77ee090fb3766a1a836df2e7208b2325a3cdb3668bc9f55b99848b8e3415430e",
+      "rust_sha256": "77ee090fb3766a1a836df2e7208b2325a3cdb3668bc9f55b99848b8e3415430e"
+    },
+    "oderteich-standalone": {
+      "bytes": 6783,
+      "python_sha256": "51d77cefbe63101ecafb5b4ef330414cd95b6152ae6ef385564a985d1003b45c",
+      "rust_sha256": "51d77cefbe63101ecafb5b4ef330414cd95b6152ae6ef385564a985d1003b45c"
+    },
+    "eckertalsperre-embedded": {
+      "bytes": 4486,
+      "python_sha256": "ec58bf443b542a67867881560a2116a62703e13e73a66ccc52746963b86e4845",
+      "rust_sha256": "ec58bf443b542a67867881560a2116a62703e13e73a66ccc52746963b86e4845"
+    },
+    "eckertalsperre-standalone": {
+      "bytes": 4670,
+      "python_sha256": "10b63812e8597822382d4fc914a8e52b590bc448a40d51f7dd1e35a96ccbec6d",
+      "rust_sha256": "10b63812e8597822382d4fc914a8e52b590bc448a40d51f7dd1e35a96ccbec6d"
+    }
+  },
+  "source_sha256": {
+    "rust/catalogue-geometry/src/radial_svg.rs": "66e87021288a9be2cce9dfeee641af9b3d0cd0d26755ed346279df903b8cd49c",
+    "src/riverfahrplan/waterbody_radial.py": "737207b410f29269b9e2bc9711dffa065866c8bfd16dda7859610eb129fea550",
+    "tests/test_waterbody_radial.py": "8ff00cfe0b9c72c5cd533c383f80ea91e08f6db6100fdcedfac15fa7ce5c7337",
+    "tests/test_radial_label_bounds.py": "95096fb7ada70945b1fc3f87fc991e5867476d30f6f9cd617a72c8665c618b8e",
+    "docs/previews/radial-long-labels.svg": "cfec671baf19f354c005de2db8fc59b916808ae3ba47555a218a00fc9f46bce4"
+  },
+  "visual_checks": {
+    "stress_case": "24 ports with repeated long names, embedded/standalone, light/dark",
+    "reference_case": "Oderteich embedded/standalone",
+    "method": "CairoSVG rasterization; existing dark-media styles applied explicitly, no browser-host QA"
+  },
+  "limits": [
+    "Python remains default",
+    "Font-size-wide conservative text envelopes; system fonts can differ",
+    "Side labels can extend vertically for crowded diagrams",
+    "River compact/wide/metro migration remains open",
+    "GitHub CI must confirm the new head before merging"
+  ]
+}

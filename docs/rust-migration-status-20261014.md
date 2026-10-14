@@ -89,6 +89,17 @@ bleiben die auch in Python vorhandenen abgeschnittenen/überlagerten Labels ein
 offener Layoutfehler. Python bleibt Standard. Nachweis: radial-svg-migration.md und
 migration-proofs/radial-svg-reference-20261014.json.
 
+## Radiale Labels: anschließende Korrektur
+
+Der oben dokumentierte Lastfall ist jetzt in Python und Rust korrigiert:
+getrennte Textspalten, vollständige obere Beschriftungen, umbrochene Exporttitel,
+passende SVG-Grenzen und Führungslinien außerhalb des unteren Textblocks.
+42 neue Fälle prüfen vollständige Textblöcke; die vollständige Suite besteht mit
+4.913 Tests, dazu 32 Rust-Tests, Clippy, rustfmt und Wheel-Smoketest.
+Aktuelle Python-/Rust-Artefakte bleiben untereinander bytegleich, verändern aber
+bewusst die bisherige Referenzdarstellung. Nachweis:
+migration-proofs/radial-label-bounds-20261014.json.
+
 ## Verbleibende Umsetzung
 
 1. Gemeinsamen Fluss-Renderplan und compact/wide/metro-SVG/Layout-Stufen portieren; alle Layouts, Hell/Dunkel,

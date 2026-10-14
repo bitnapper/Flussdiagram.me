@@ -1,0 +1,288 @@
+<svg class="waterbody-diagram" xmlns="http://www.w3.org/2000/svg" width="1796" height="2231.9022628740604" viewBox="0 0 1796 2231.9022628740604" data-embedded="false" role="img" aria-labelledby="waterbody-title waterbody-description">
+<title id="waterbody-title">Verbundenes Gewässer mit sehr langem Namen Verbundenes Gewässer mit sehr langem Namen Verbundenes Gewässer mit sehr langem Namen  – Anschlussdiagramm</title>
+<desc id="waterbody-description">Schematisches Anschlussdiagramm. Anschlüsse gleichmäßig verteilt und senkrecht zur Kreislinie. Chevrons zeigen belegte Fließrichtungen.</desc>
+<style>svg.waterbody-diagram text{font-family:system-ui,sans-serif;fill:#183344}svg.waterbody-diagram .small{font-size:14px;fill:#506678}svg.waterbody-diagram .name{font-size:19px;font-weight:600}svg.waterbody-diagram a:hover .name{text-decoration:underline}svg.waterbody-diagram .inflow{stroke:#21875b}svg.waterbody-diagram .outflow{stroke:#b76814}svg.waterbody-diagram .main-flow{stroke:#087ea0}svg.waterbody-diagram .unknown{stroke:#66737c;stroke-dasharray:5 5}svg.waterbody-diagram .pipe{fill:none;stroke-width:9;stroke-linecap:round}svg.waterbody-diagram .chevron{fill:none;stroke:#fff;stroke-width:3;stroke-linejoin:round}svg.waterbody-diagram .label-guide{fill:none;stroke:#8ca3ae;stroke-width:1}@media(prefers-color-scheme:dark){svg.waterbody-diagram .background{fill:#12232e}svg.waterbody-diagram text{fill:#e7f3f7}svg.waterbody-diagram .small{fill:#b7cad4}svg.waterbody-diagram .lake{fill:#153f52;stroke:#4dc4dd}svg.waterbody-diagram .inflow{stroke:#83dbab}svg.waterbody-diagram .outflow{stroke:#ffc26d}svg.waterbody-diagram .main-flow{stroke:#52cbe7}svg.waterbody-diagram .chevron{stroke:#12232e}}</style>
+<rect class="background" y="0" width="1796" height="2231.9022628740604" fill="#f6fafc"/>
+<circle class="lake" cx="898" cy="836" r="336" fill="#d9eff5" stroke="#087ea0" stroke-width="6"/>
+<text class="heading" x="60" y="60" font-size="15" letter-spacing="2">STEHENDES GEWÄSSER</text>
+<text class="heading" x="60" y="101" font-size="32" font-weight="650">Verbundenes Gewässer mit sehr langem Namen</text>
+<text class="heading" x="60" y="139" font-size="32" font-weight="650">Verbundenes Gewässer mit sehr langem Namen</text>
+<text class="heading" x="60" y="177" font-size="32" font-weight="650">Verbundenes Gewässer mit sehr langem Namen</text>
+<text x="898" y="696" text-anchor="middle" font-size="26" font-weight="650">Verbundenes Gewässer</text>
+<text x="898" y="722" text-anchor="middle" font-size="26" font-weight="650">mit sehr langem Namen</text>
+<text x="898" y="748" text-anchor="middle" font-size="26" font-weight="650">Verbundenes Gewässer</text>
+<text x="898" y="774" text-anchor="middle" font-size="26" font-weight="650">mit sehr langem Namen</text>
+<text x="898" y="800" text-anchor="middle" font-size="26" font-weight="650">Verbundenes Gewässer</text>
+<text x="898" y="826" text-anchor="middle" font-size="26" font-weight="650">mit sehr langem Namen</text>
+<text x="898" y="887" text-anchor="middle" class="small">Wasserfläche</text>
+<a href="https://flussdiagram.me/#osm=relation/1" data-river-id="R1" role="link" tabindex="0" class="waterway-link waterway-link-hosted"><title>Verbundenes Gewässer mit sehr langem Namen Verbundenes Gewässer mit sehr langem Namen Verbundenes Gewässer mit sehr langem Namen  0 – Abfluss</title>
+<path class="pipe outflow" d="M 898.00 500.00 L 898.00 428.00"/>
+<path class="chevron" d="M 902.00 476.64 L 898.00 469.64 L 894.00 476.64"/>
+<path class="chevron" d="M 902.00 453.60 L 898.00 446.60 L 894.00 453.60"/>
+<text class="name" x="898.00" y="265.00" text-anchor="middle">Verbundenes Gewässer mit</text>
+<text class="name" x="898.00" y="287.00" text-anchor="middle">sehr langem Namen</text>
+<text class="name" x="898.00" y="309.00" text-anchor="middle">Verbundenes Gewässer mit</text>
+<text class="name" x="898.00" y="331.00" text-anchor="middle">sehr langem Namen</text>
+<text class="name" x="898.00" y="353.00" text-anchor="middle">Verbundenes Gewässer mit</text>
+<text class="name" x="898.00" y="375.00" text-anchor="middle">sehr langem Namen  0</text>
+<text class="small" x="898.00" y="397.00" text-anchor="middle">Abfluss</text></a>
+<a href="https://flussdiagram.me/#osm=relation/20" data-river-id="R20" role="link" tabindex="0" class="waterway-link waterway-link-hosted"><title>Verbundenes Gewässer mit sehr langem Namen Verbundenes Gewässer mit sehr langem Namen Verbundenes Gewässer mit sehr langem Namen  19 – Zufluss</title>
+<path class="pipe inflow" d="M 984.96 511.45 L 1003.60 441.90"/>
+<path class="chevron" d="M 989.22 480.12 L 991.27 487.92 L 996.94 482.19"/>
+<path class="chevron" d="M 995.18 457.87 L 997.23 465.66 L 1002.91 459.94"/>
+<path class="label-guide" d="M 1003.60 441.90 L 1316.00 441.90 L 1316.00 435.90 L 1324.00 435.90"/>
+<text class="name" x="1324.00" y="441.90" text-anchor="start">Verbundenes Gewässer mit</text>
+<text class="name" x="1324.00" y="463.90" text-anchor="start">sehr langem Namen</text>
+<text class="name" x="1324.00" y="485.90" text-anchor="start">Verbundenes Gewässer mit</text>
+<text class="name" x="1324.00" y="507.90" text-anchor="start">sehr langem Namen</text>
+<text class="name" x="1324.00" y="529.90" text-anchor="start">Verbundenes Gewässer mit</text>
+<text class="name" x="1324.00" y="551.90" text-anchor="start">sehr langem Namen  19</text>
+<text class="small" x="1324.00" y="573.90" text-anchor="start">Zufluss</text></a>
+<a href="https://flussdiagram.me/#osm=relation/14" data-river-id="R14" role="link" tabindex="0" class="waterway-link waterway-link-hosted"><title>Verbundenes Gewässer mit sehr langem Namen Verbundenes Gewässer mit sehr langem Namen Verbundenes Gewässer mit sehr langem Namen  13 – Zufluss</title>
+<path class="pipe inflow" d="M 1066.00 545.02 L 1102.00 482.66"/>
+<path class="chevron" d="M 1078.22 515.86 L 1078.18 523.92 L 1085.14 519.86"/>
+<path class="chevron" d="M 1089.74 495.90 L 1089.70 503.97 L 1096.66 499.90"/>
+<path class="label-guide" d="M 1102.00 482.66 L 1316.00 482.66 L 1316.00 597.90 L 1324.00 597.90"/>
+<text class="name" x="1324.00" y="603.90" text-anchor="start">Verbundenes Gewässer mit</text>
+<text class="name" x="1324.00" y="625.90" text-anchor="start">sehr langem Namen</text>
+<text class="name" x="1324.00" y="647.90" text-anchor="start">Verbundenes Gewässer mit</text>
+<text class="name" x="1324.00" y="669.90" text-anchor="start">sehr langem Namen</text>
+<text class="name" x="1324.00" y="691.90" text-anchor="start">Verbundenes Gewässer mit</text>
+<text class="name" x="1324.00" y="713.90" text-anchor="start">sehr langem Namen  13</text>
+<text class="small" x="1324.00" y="735.90" text-anchor="start">Zufluss</text></a>
+<a href="https://flussdiagram.me/#osm=relation/8" data-river-id="R8" role="link" tabindex="0" class="waterway-link waterway-link-hosted"><title>Verbundenes Gewässer mit sehr langem Namen Verbundenes Gewässer mit sehr langem Namen Verbundenes Gewässer mit sehr langem Namen  7 – Zufluss</title>
+<path class="pipe inflow" d="M 1135.59 598.41 L 1186.50 547.50"/>
+<path class="chevron" d="M 1154.93 573.41 L 1152.81 581.19 L 1160.59 579.07"/>
+<path class="chevron" d="M 1171.23 557.12 L 1169.10 564.90 L 1176.88 562.77"/>
+<path class="label-guide" d="M 1186.50 547.50 L 1316.00 547.50 L 1316.00 759.90 L 1324.00 759.90"/>
+<text class="name" x="1324.00" y="765.90" text-anchor="start">Verbundenes Gewässer mit</text>
+<text class="name" x="1324.00" y="787.90" text-anchor="start">sehr langem Namen</text>
+<text class="name" x="1324.00" y="809.90" text-anchor="start">Verbundenes Gewässer mit</text>
+<text class="name" x="1324.00" y="831.90" text-anchor="start">sehr langem Namen</text>
+<text class="name" x="1324.00" y="853.90" text-anchor="start">Verbundenes Gewässer mit</text>
+<text class="name" x="1324.00" y="875.90" text-anchor="start">sehr langem Namen  7</text>
+<text class="small" x="1324.00" y="897.90" text-anchor="start">Zufluss</text></a>
+<a href="https://flussdiagram.me/#osm=relation/2" data-river-id="R2" role="link" tabindex="0" class="waterway-link waterway-link-hosted"><title>Verbundenes Gewässer mit sehr langem Namen Verbundenes Gewässer mit sehr langem Namen Verbundenes Gewässer mit sehr langem Namen  1 – Zufluss</title>
+<path class="pipe inflow" d="M 1188.98 668.00 L 1251.34 632.00"/>
+<path class="chevron" d="M 1214.14 648.86 L 1210.08 655.82 L 1218.14 655.78"/>
+<path class="chevron" d="M 1234.10 637.34 L 1230.03 644.30 L 1238.10 644.26"/>
+<path class="label-guide" d="M 1251.34 632.00 L 1316.00 632.00 L 1316.00 921.90 L 1324.00 921.90"/>
+<text class="name" x="1324.00" y="927.90" text-anchor="start">Verbundenes Gewässer mit</text>
+<text class="name" x="1324.00" y="949.90" text-anchor="start">sehr langem Namen</text>
+<text class="name" x="1324.00" y="971.90" text-anchor="start">Verbundenes Gewässer mit</text>
+<text class="name" x="1324.00" y="993.90" text-anchor="start">sehr langem Namen</text>
+<text class="name" x="1324.00" y="1015.90" text-anchor="start">Verbundenes Gewässer mit</text>
+<text class="name" x="1324.00" y="1037.90" text-anchor="start">sehr langem Namen  1</text>
+<text class="small" x="1324.00" y="1059.90" text-anchor="start">Zufluss</text></a>
+<a href="https://flussdiagram.me/#osm=relation/21" data-river-id="R21" role="link" tabindex="0" class="waterway-link waterway-link-hosted"><title>Verbundenes Gewässer mit sehr langem Namen Verbundenes Gewässer mit sehr langem Namen Verbundenes Gewässer mit sehr langem Namen  20 – Richtung ungeklärt</title>
+<path class="pipe unknown" d="M 1222.55 749.04 L 1292.10 730.40"/>
+<path class="label-guide" d="M 1292.10 730.40 L 1316.00 730.40 L 1316.00 1083.90 L 1324.00 1083.90"/>
+<text class="name" x="1324.00" y="1089.90" text-anchor="start">Verbundenes Gewässer mit</text>
+<text class="name" x="1324.00" y="1111.90" text-anchor="start">sehr langem Namen</text>
+<text class="name" x="1324.00" y="1133.90" text-anchor="start">Verbundenes Gewässer mit</text>
+<text class="name" x="1324.00" y="1155.90" text-anchor="start">sehr langem Namen</text>
+<text class="name" x="1324.00" y="1177.90" text-anchor="start">Verbundenes Gewässer mit</text>
+<text class="name" x="1324.00" y="1199.90" text-anchor="start">sehr langem Namen  20</text>
+<text class="small" x="1324.00" y="1221.90" text-anchor="start">Richtung ungeklärt</text></a>
+<a href="https://flussdiagram.me/#osm=relation/15" data-river-id="R15" role="link" tabindex="0" class="waterway-link waterway-link-hosted"><title>Verbundenes Gewässer mit sehr langem Namen Verbundenes Gewässer mit sehr langem Namen Verbundenes Gewässer mit sehr langem Namen  14 – Richtung ungeklärt</title>
+<path class="pipe unknown" d="M 1234.00 836.00 L 1306.00 836.00"/>
+<path class="label-guide" d="M 1306.00 836.00 L 1316.00 836.00 L 1316.00 1245.90 L 1324.00 1245.90"/>
+<text class="name" x="1324.00" y="1251.90" text-anchor="start">Verbundenes Gewässer mit</text>
+<text class="name" x="1324.00" y="1273.90" text-anchor="start">sehr langem Namen</text>
+<text class="name" x="1324.00" y="1295.90" text-anchor="start">Verbundenes Gewässer mit</text>
+<text class="name" x="1324.00" y="1317.90" text-anchor="start">sehr langem Namen</text>
+<text class="name" x="1324.00" y="1339.90" text-anchor="start">Verbundenes Gewässer mit</text>
+<text class="name" x="1324.00" y="1361.90" text-anchor="start">sehr langem Namen  14</text>
+<text class="small" x="1324.00" y="1383.90" text-anchor="start">Richtung ungeklärt</text></a>
+<a href="https://flussdiagram.me/#osm=relation/9" data-river-id="R9" role="link" tabindex="0" class="waterway-link waterway-link-hosted"><title>Verbundenes Gewässer mit sehr langem Namen Verbundenes Gewässer mit sehr langem Namen Verbundenes Gewässer mit sehr langem Namen  8 – Richtung ungeklärt</title>
+<path class="pipe unknown" d="M 1222.55 922.96 L 1292.10 941.60"/>
+<path class="label-guide" d="M 1292.10 941.60 L 1316.00 941.60 L 1316.00 1407.90 L 1324.00 1407.90"/>
+<text class="name" x="1324.00" y="1413.90" text-anchor="start">Verbundenes Gewässer mit</text>
+<text class="name" x="1324.00" y="1435.90" text-anchor="start">sehr langem Namen</text>
+<text class="name" x="1324.00" y="1457.90" text-anchor="start">Verbundenes Gewässer mit</text>
+<text class="name" x="1324.00" y="1479.90" text-anchor="start">sehr langem Namen</text>
+<text class="name" x="1324.00" y="1501.90" text-anchor="start">Verbundenes Gewässer mit</text>
+<text class="name" x="1324.00" y="1523.90" text-anchor="start">sehr langem Namen  8</text>
+<text class="small" x="1324.00" y="1545.90" text-anchor="start">Richtung ungeklärt</text></a>
+<a href="https://flussdiagram.me/#osm=relation/3" data-river-id="R3" role="link" tabindex="0" class="waterway-link waterway-link-hosted"><title>Verbundenes Gewässer mit sehr langem Namen Verbundenes Gewässer mit sehr langem Namen Verbundenes Gewässer mit sehr langem Namen  2 – Richtung ungeklärt</title>
+<path class="pipe unknown" d="M 1188.98 1004.00 L 1251.34 1040.00"/>
+<path class="label-guide" d="M 1251.34 1040.00 L 1316.00 1040.00 L 1316.00 1569.90 L 1324.00 1569.90"/>
+<text class="name" x="1324.00" y="1575.90" text-anchor="start">Verbundenes Gewässer mit</text>
+<text class="name" x="1324.00" y="1597.90" text-anchor="start">sehr langem Namen</text>
+<text class="name" x="1324.00" y="1619.90" text-anchor="start">Verbundenes Gewässer mit</text>
+<text class="name" x="1324.00" y="1641.90" text-anchor="start">sehr langem Namen</text>
+<text class="name" x="1324.00" y="1663.90" text-anchor="start">Verbundenes Gewässer mit</text>
+<text class="name" x="1324.00" y="1685.90" text-anchor="start">sehr langem Namen  2</text>
+<text class="small" x="1324.00" y="1707.90" text-anchor="start">Richtung ungeklärt</text></a>
+<a href="https://flussdiagram.me/#osm=relation/22" data-river-id="R22" role="link" tabindex="0" class="waterway-link waterway-link-hosted"><title>Verbundenes Gewässer mit sehr langem Namen Verbundenes Gewässer mit sehr langem Namen Verbundenes Gewässer mit sehr langem Namen  21 – Abfluss</title>
+<path class="pipe outflow" d="M 1135.59 1073.59 L 1186.50 1124.50"/>
+<path class="chevron" d="M 1149.28 1092.93 L 1157.06 1095.06 L 1154.93 1087.28"/>
+<path class="chevron" d="M 1165.57 1109.23 L 1173.35 1111.35 L 1171.23 1103.57"/>
+<path class="label-guide" d="M 1186.50 1124.50 L 1316.00 1124.50 L 1316.00 1731.90 L 1324.00 1731.90"/>
+<text class="name" x="1324.00" y="1737.90" text-anchor="start">Verbundenes Gewässer mit</text>
+<text class="name" x="1324.00" y="1759.90" text-anchor="start">sehr langem Namen</text>
+<text class="name" x="1324.00" y="1781.90" text-anchor="start">Verbundenes Gewässer mit</text>
+<text class="name" x="1324.00" y="1803.90" text-anchor="start">sehr langem Namen</text>
+<text class="name" x="1324.00" y="1825.90" text-anchor="start">Verbundenes Gewässer mit</text>
+<text class="name" x="1324.00" y="1847.90" text-anchor="start">sehr langem Namen  21</text>
+<text class="small" x="1324.00" y="1869.90" text-anchor="start">Abfluss</text></a>
+<a href="https://flussdiagram.me/#osm=relation/16" data-river-id="R16" role="link" tabindex="0" class="waterway-link waterway-link-hosted"><title>Verbundenes Gewässer mit sehr langem Namen Verbundenes Gewässer mit sehr langem Namen Verbundenes Gewässer mit sehr langem Namen  15 – Abfluss</title>
+<path class="pipe outflow" d="M 1066.00 1126.98 L 1102.00 1189.34"/>
+<path class="chevron" d="M 1074.22 1149.21 L 1081.18 1153.28 L 1081.14 1145.21"/>
+<path class="chevron" d="M 1085.74 1169.17 L 1092.70 1173.23 L 1092.66 1165.17"/>
+<path class="label-guide" d="M 1102.00 1189.34 L 1316.00 1189.34 L 1316.00 1893.90 L 1324.00 1893.90"/>
+<text class="name" x="1324.00" y="1899.90" text-anchor="start">Verbundenes Gewässer mit</text>
+<text class="name" x="1324.00" y="1921.90" text-anchor="start">sehr langem Namen</text>
+<text class="name" x="1324.00" y="1943.90" text-anchor="start">Verbundenes Gewässer mit</text>
+<text class="name" x="1324.00" y="1965.90" text-anchor="start">sehr langem Namen</text>
+<text class="name" x="1324.00" y="1987.90" text-anchor="start">Verbundenes Gewässer mit</text>
+<text class="name" x="1324.00" y="2009.90" text-anchor="start">sehr langem Namen  15</text>
+<text class="small" x="1324.00" y="2031.90" text-anchor="start">Abfluss</text></a>
+<a href="https://flussdiagram.me/#osm=relation/10" data-river-id="R10" role="link" tabindex="0" class="waterway-link waterway-link-hosted"><title>Verbundenes Gewässer mit sehr langem Namen Verbundenes Gewässer mit sehr langem Namen Verbundenes Gewässer mit sehr langem Namen  9 – Abfluss</title>
+<path class="pipe outflow" d="M 984.96 1160.55 L 1003.60 1230.10"/>
+<path class="chevron" d="M 987.15 1184.15 L 992.82 1189.88 L 994.87 1182.08"/>
+<path class="chevron" d="M 993.11 1206.41 L 998.78 1212.13 L 1000.84 1204.33"/>
+<path class="label-guide" d="M 1003.60 1230.10 L 1316.00 1230.10 L 1316.00 2055.90 L 1324.00 2055.90"/>
+<text class="name" x="1324.00" y="2061.90" text-anchor="start">Verbundenes Gewässer mit</text>
+<text class="name" x="1324.00" y="2083.90" text-anchor="start">sehr langem Namen</text>
+<text class="name" x="1324.00" y="2105.90" text-anchor="start">Verbundenes Gewässer mit</text>
+<text class="name" x="1324.00" y="2127.90" text-anchor="start">sehr langem Namen</text>
+<text class="name" x="1324.00" y="2149.90" text-anchor="start">Verbundenes Gewässer mit</text>
+<text class="name" x="1324.00" y="2171.90" text-anchor="start">sehr langem Namen  9</text>
+<text class="small" x="1324.00" y="2193.90" text-anchor="start">Abfluss</text></a>
+<a href="https://flussdiagram.me/#osm=relation/4" data-river-id="R4" role="link" tabindex="0" class="waterway-link waterway-link-hosted"><title>Verbundenes Gewässer mit sehr langem Namen Verbundenes Gewässer mit sehr langem Namen Verbundenes Gewässer mit sehr langem Namen  3 – Abfluss</title>
+<path class="pipe outflow" d="M 898.00 1172.00 L 898.00 1244.00"/>
+<path class="chevron" d="M 894.00 1195.36 L 898.00 1202.36 L 902.00 1195.36"/>
+<path class="chevron" d="M 894.00 1218.40 L 898.00 1225.40 L 902.00 1218.40"/>
+<text class="name" x="898.00" y="1275.00" text-anchor="middle">Verbundenes Gewässer mit</text>
+<text class="name" x="898.00" y="1297.00" text-anchor="middle">sehr langem Namen</text>
+<text class="name" x="898.00" y="1319.00" text-anchor="middle">Verbundenes Gewässer mit</text>
+<text class="name" x="898.00" y="1341.00" text-anchor="middle">sehr langem Namen</text>
+<text class="name" x="898.00" y="1363.00" text-anchor="middle">Verbundenes Gewässer mit</text>
+<text class="name" x="898.00" y="1385.00" text-anchor="middle">sehr langem Namen  3</text>
+<text class="small" x="898.00" y="1407.00" text-anchor="middle">Abfluss</text></a>
+<a href="https://flussdiagram.me/#osm=relation/23" data-river-id="R23" role="link" tabindex="0" class="waterway-link waterway-link-hosted"><title>Verbundenes Gewässer mit sehr langem Namen Verbundenes Gewässer mit sehr langem Namen Verbundenes Gewässer mit sehr langem Namen  22 – Zufluss</title>
+<path class="pipe inflow" d="M 811.04 1160.55 L 792.40 1230.10"/>
+<path class="chevron" d="M 806.78 1191.88 L 804.73 1184.08 L 799.06 1189.81"/>
+<path class="chevron" d="M 800.82 1214.13 L 798.77 1206.34 L 793.09 1212.06"/>
+<path class="label-guide" d="M 792.40 1230.10 L 480.00 1230.10 L 480.00 2055.90 L 472.00 2055.90"/>
+<text class="name" x="472.00" y="2061.90" text-anchor="end">Verbundenes Gewässer mit</text>
+<text class="name" x="472.00" y="2083.90" text-anchor="end">sehr langem Namen</text>
+<text class="name" x="472.00" y="2105.90" text-anchor="end">Verbundenes Gewässer mit</text>
+<text class="name" x="472.00" y="2127.90" text-anchor="end">sehr langem Namen</text>
+<text class="name" x="472.00" y="2149.90" text-anchor="end">Verbundenes Gewässer mit</text>
+<text class="name" x="472.00" y="2171.90" text-anchor="end">sehr langem Namen  22</text>
+<text class="small" x="472.00" y="2193.90" text-anchor="end">Zufluss</text></a>
+<a href="https://flussdiagram.me/#osm=relation/17" data-river-id="R17" role="link" tabindex="0" class="waterway-link waterway-link-hosted"><title>Verbundenes Gewässer mit sehr langem Namen Verbundenes Gewässer mit sehr langem Namen Verbundenes Gewässer mit sehr langem Namen  16 – Zufluss</title>
+<path class="pipe inflow" d="M 730.00 1126.98 L 694.00 1189.34"/>
+<path class="chevron" d="M 717.78 1156.14 L 717.82 1148.08 L 710.86 1152.14"/>
+<path class="chevron" d="M 706.26 1176.10 L 706.30 1168.03 L 699.34 1172.10"/>
+<path class="label-guide" d="M 694.00 1189.34 L 480.00 1189.34 L 480.00 1893.90 L 472.00 1893.90"/>
+<text class="name" x="472.00" y="1899.90" text-anchor="end">Verbundenes Gewässer mit</text>
+<text class="name" x="472.00" y="1921.90" text-anchor="end">sehr langem Namen</text>
+<text class="name" x="472.00" y="1943.90" text-anchor="end">Verbundenes Gewässer mit</text>
+<text class="name" x="472.00" y="1965.90" text-anchor="end">sehr langem Namen</text>
+<text class="name" x="472.00" y="1987.90" text-anchor="end">Verbundenes Gewässer mit</text>
+<text class="name" x="472.00" y="2009.90" text-anchor="end">sehr langem Namen  16</text>
+<text class="small" x="472.00" y="2031.90" text-anchor="end">Zufluss</text></a>
+<a href="https://flussdiagram.me/#osm=relation/11" data-river-id="R11" role="link" tabindex="0" class="waterway-link waterway-link-hosted"><title>Verbundenes Gewässer mit sehr langem Namen Verbundenes Gewässer mit sehr langem Namen Verbundenes Gewässer mit sehr langem Namen  10 – Zufluss</title>
+<path class="pipe inflow" d="M 660.41 1073.59 L 609.50 1124.50"/>
+<path class="chevron" d="M 641.07 1098.59 L 643.19 1090.81 L 635.41 1092.93"/>
+<path class="chevron" d="M 624.77 1114.88 L 626.90 1107.10 L 619.12 1109.23"/>
+<path class="label-guide" d="M 609.50 1124.50 L 480.00 1124.50 L 480.00 1731.90 L 472.00 1731.90"/>
+<text class="name" x="472.00" y="1737.90" text-anchor="end">Verbundenes Gewässer mit</text>
+<text class="name" x="472.00" y="1759.90" text-anchor="end">sehr langem Namen</text>
+<text class="name" x="472.00" y="1781.90" text-anchor="end">Verbundenes Gewässer mit</text>
+<text class="name" x="472.00" y="1803.90" text-anchor="end">sehr langem Namen</text>
+<text class="name" x="472.00" y="1825.90" text-anchor="end">Verbundenes Gewässer mit</text>
+<text class="name" x="472.00" y="1847.90" text-anchor="end">sehr langem Namen  10</text>
+<text class="small" x="472.00" y="1869.90" text-anchor="end">Zufluss</text></a>
+<a href="https://flussdiagram.me/#osm=relation/5" data-river-id="R5" role="link" tabindex="0" class="waterway-link waterway-link-hosted"><title>Verbundenes Gewässer mit sehr langem Namen Verbundenes Gewässer mit sehr langem Namen Verbundenes Gewässer mit sehr langem Namen  4 – Zufluss</title>
+<path class="pipe inflow" d="M 607.02 1004.00 L 544.66 1040.00"/>
+<path class="chevron" d="M 581.86 1023.14 L 585.92 1016.18 L 577.86 1016.22"/>
+<path class="chevron" d="M 561.90 1034.66 L 565.97 1027.70 L 557.90 1027.74"/>
+<path class="label-guide" d="M 544.66 1040.00 L 480.00 1040.00 L 480.00 1569.90 L 472.00 1569.90"/>
+<text class="name" x="472.00" y="1575.90" text-anchor="end">Verbundenes Gewässer mit</text>
+<text class="name" x="472.00" y="1597.90" text-anchor="end">sehr langem Namen</text>
+<text class="name" x="472.00" y="1619.90" text-anchor="end">Verbundenes Gewässer mit</text>
+<text class="name" x="472.00" y="1641.90" text-anchor="end">sehr langem Namen</text>
+<text class="name" x="472.00" y="1663.90" text-anchor="end">Verbundenes Gewässer mit</text>
+<text class="name" x="472.00" y="1685.90" text-anchor="end">sehr langem Namen  4</text>
+<text class="small" x="472.00" y="1707.90" text-anchor="end">Zufluss</text></a>
+<a href="https://flussdiagram.me/#osm=relation/24" data-river-id="R24" role="link" tabindex="0" class="waterway-link waterway-link-hosted"><title>Verbundenes Gewässer mit sehr langem Namen Verbundenes Gewässer mit sehr langem Namen Verbundenes Gewässer mit sehr langem Namen  23 – Richtung ungeklärt</title>
+<path class="pipe unknown" d="M 573.45 922.96 L 503.90 941.60"/>
+<path class="label-guide" d="M 503.90 941.60 L 480.00 941.60 L 480.00 1407.90 L 472.00 1407.90"/>
+<text class="name" x="472.00" y="1413.90" text-anchor="end">Verbundenes Gewässer mit</text>
+<text class="name" x="472.00" y="1435.90" text-anchor="end">sehr langem Namen</text>
+<text class="name" x="472.00" y="1457.90" text-anchor="end">Verbundenes Gewässer mit</text>
+<text class="name" x="472.00" y="1479.90" text-anchor="end">sehr langem Namen</text>
+<text class="name" x="472.00" y="1501.90" text-anchor="end">Verbundenes Gewässer mit</text>
+<text class="name" x="472.00" y="1523.90" text-anchor="end">sehr langem Namen  23</text>
+<text class="small" x="472.00" y="1545.90" text-anchor="end">Richtung ungeklärt</text></a>
+<a href="https://flussdiagram.me/#osm=relation/18" data-river-id="R18" role="link" tabindex="0" class="waterway-link waterway-link-hosted"><title>Verbundenes Gewässer mit sehr langem Namen Verbundenes Gewässer mit sehr langem Namen Verbundenes Gewässer mit sehr langem Namen  17 – Richtung ungeklärt</title>
+<path class="pipe unknown" d="M 562.00 836.00 L 490.00 836.00"/>
+<path class="label-guide" d="M 490.00 836.00 L 480.00 836.00 L 480.00 1245.90 L 472.00 1245.90"/>
+<text class="name" x="472.00" y="1251.90" text-anchor="end">Verbundenes Gewässer mit</text>
+<text class="name" x="472.00" y="1273.90" text-anchor="end">sehr langem Namen</text>
+<text class="name" x="472.00" y="1295.90" text-anchor="end">Verbundenes Gewässer mit</text>
+<text class="name" x="472.00" y="1317.90" text-anchor="end">sehr langem Namen</text>
+<text class="name" x="472.00" y="1339.90" text-anchor="end">Verbundenes Gewässer mit</text>
+<text class="name" x="472.00" y="1361.90" text-anchor="end">sehr langem Namen  17</text>
+<text class="small" x="472.00" y="1383.90" text-anchor="end">Richtung ungeklärt</text></a>
+<a href="https://flussdiagram.me/#osm=relation/12" data-river-id="R12" role="link" tabindex="0" class="waterway-link waterway-link-hosted"><title>Verbundenes Gewässer mit sehr langem Namen Verbundenes Gewässer mit sehr langem Namen Verbundenes Gewässer mit sehr langem Namen  11 – Richtung ungeklärt</title>
+<path class="pipe unknown" d="M 573.45 749.04 L 503.90 730.40"/>
+<path class="label-guide" d="M 503.90 730.40 L 480.00 730.40 L 480.00 1083.90 L 472.00 1083.90"/>
+<text class="name" x="472.00" y="1089.90" text-anchor="end">Verbundenes Gewässer mit</text>
+<text class="name" x="472.00" y="1111.90" text-anchor="end">sehr langem Namen</text>
+<text class="name" x="472.00" y="1133.90" text-anchor="end">Verbundenes Gewässer mit</text>
+<text class="name" x="472.00" y="1155.90" text-anchor="end">sehr langem Namen</text>
+<text class="name" x="472.00" y="1177.90" text-anchor="end">Verbundenes Gewässer mit</text>
+<text class="name" x="472.00" y="1199.90" text-anchor="end">sehr langem Namen  11</text>
+<text class="small" x="472.00" y="1221.90" text-anchor="end">Richtung ungeklärt</text></a>
+<a href="https://flussdiagram.me/#osm=relation/6" data-river-id="R6" role="link" tabindex="0" class="waterway-link waterway-link-hosted"><title>Verbundenes Gewässer mit sehr langem Namen Verbundenes Gewässer mit sehr langem Namen Verbundenes Gewässer mit sehr langem Namen  5 – Richtung ungeklärt</title>
+<path class="pipe unknown" d="M 607.02 668.00 L 544.66 632.00"/>
+<path class="label-guide" d="M 544.66 632.00 L 480.00 632.00 L 480.00 921.90 L 472.00 921.90"/>
+<text class="name" x="472.00" y="927.90" text-anchor="end">Verbundenes Gewässer mit</text>
+<text class="name" x="472.00" y="949.90" text-anchor="end">sehr langem Namen</text>
+<text class="name" x="472.00" y="971.90" text-anchor="end">Verbundenes Gewässer mit</text>
+<text class="name" x="472.00" y="993.90" text-anchor="end">sehr langem Namen</text>
+<text class="name" x="472.00" y="1015.90" text-anchor="end">Verbundenes Gewässer mit</text>
+<text class="name" x="472.00" y="1037.90" text-anchor="end">sehr langem Namen  5</text>
+<text class="small" x="472.00" y="1059.90" text-anchor="end">Richtung ungeklärt</text></a>
+<a href="https://flussdiagram.me/#osm=relation/19" data-river-id="R19" role="link" tabindex="0" class="waterway-link waterway-link-hosted"><title>Verbundenes Gewässer mit sehr langem Namen Verbundenes Gewässer mit sehr langem Namen Verbundenes Gewässer mit sehr langem Namen  18 – Abfluss</title>
+<path class="pipe outflow" d="M 660.41 598.41 L 609.50 547.50"/>
+<path class="chevron" d="M 646.72 579.07 L 638.94 576.94 L 641.07 584.72"/>
+<path class="chevron" d="M 630.43 562.77 L 622.65 560.65 L 624.77 568.43"/>
+<path class="label-guide" d="M 609.50 547.50 L 480.00 547.50 L 480.00 759.90 L 472.00 759.90"/>
+<text class="name" x="472.00" y="765.90" text-anchor="end">Verbundenes Gewässer mit</text>
+<text class="name" x="472.00" y="787.90" text-anchor="end">sehr langem Namen</text>
+<text class="name" x="472.00" y="809.90" text-anchor="end">Verbundenes Gewässer mit</text>
+<text class="name" x="472.00" y="831.90" text-anchor="end">sehr langem Namen</text>
+<text class="name" x="472.00" y="853.90" text-anchor="end">Verbundenes Gewässer mit</text>
+<text class="name" x="472.00" y="875.90" text-anchor="end">sehr langem Namen  18</text>
+<text class="small" x="472.00" y="897.90" text-anchor="end">Abfluss</text></a>
+<a href="https://flussdiagram.me/#osm=relation/13" data-river-id="R13" role="link" tabindex="0" class="waterway-link waterway-link-hosted"><title>Verbundenes Gewässer mit sehr langem Namen Verbundenes Gewässer mit sehr langem Namen Verbundenes Gewässer mit sehr langem Namen  12 – Abfluss</title>
+<path class="pipe outflow" d="M 730.00 545.02 L 694.00 482.66"/>
+<path class="chevron" d="M 721.78 522.79 L 714.82 518.72 L 714.86 526.79"/>
+<path class="chevron" d="M 710.26 502.83 L 703.30 498.77 L 703.34 506.83"/>
+<path class="label-guide" d="M 694.00 482.66 L 480.00 482.66 L 480.00 597.90 L 472.00 597.90"/>
+<text class="name" x="472.00" y="603.90" text-anchor="end">Verbundenes Gewässer mit</text>
+<text class="name" x="472.00" y="625.90" text-anchor="end">sehr langem Namen</text>
+<text class="name" x="472.00" y="647.90" text-anchor="end">Verbundenes Gewässer mit</text>
+<text class="name" x="472.00" y="669.90" text-anchor="end">sehr langem Namen</text>
+<text class="name" x="472.00" y="691.90" text-anchor="end">Verbundenes Gewässer mit</text>
+<text class="name" x="472.00" y="713.90" text-anchor="end">sehr langem Namen  12</text>
+<text class="small" x="472.00" y="735.90" text-anchor="end">Abfluss</text></a>
+<a href="https://flussdiagram.me/#osm=relation/7" data-river-id="R7" role="link" tabindex="0" class="waterway-link waterway-link-hosted"><title>Verbundenes Gewässer mit sehr langem Namen Verbundenes Gewässer mit sehr langem Namen Verbundenes Gewässer mit sehr langem Namen  6 – Abfluss</title>
+<path class="pipe outflow" d="M 811.04 511.45 L 792.40 441.90"/>
+<path class="chevron" d="M 808.85 487.85 L 803.18 482.12 L 801.13 489.92"/>
+<path class="chevron" d="M 802.89 465.59 L 797.22 459.87 L 795.16 467.67"/>
+<path class="label-guide" d="M 792.40 441.90 L 480.00 441.90 L 480.00 435.90 L 472.00 435.90"/>
+<text class="name" x="472.00" y="441.90" text-anchor="end">Verbundenes Gewässer mit</text>
+<text class="name" x="472.00" y="463.90" text-anchor="end">sehr langem Namen</text>
+<text class="name" x="472.00" y="485.90" text-anchor="end">Verbundenes Gewässer mit</text>
+<text class="name" x="472.00" y="507.90" text-anchor="end">sehr langem Namen</text>
+<text class="name" x="472.00" y="529.90" text-anchor="end">Verbundenes Gewässer mit</text>
+<text class="name" x="472.00" y="551.90" text-anchor="end">sehr langem Namen  6</text>
+<text class="small" x="472.00" y="573.90" text-anchor="end">Abfluss</text></a>
+</svg>
