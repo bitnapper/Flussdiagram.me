@@ -94,3 +94,197 @@ pub(crate) fn main_stem(
     out.push("</g>".into());
     Ok(out)
 }
+
+fn horizontal(x1: f64, x2: f64, y: f64, direction: &str, id: &str, class: &str) -> String {
+    let (low, high) = (x1.min(x2), x1.max(x2));
+    let (start, end) = match direction {
+        "right" => (low, high),
+        "left" => (high, low),
+        _ => return String::new(),
+    };
+    diagonal_flow(
+        start,
+        y,
+        end,
+        y,
+        5.,
+        id,
+        &format!("flow-indicator-horizontal flow-{direction} {class}"),
+    )
+}
+fn spine(b: &Value, connections: &[Value], y: &impl Fn(f64) -> f64) -> &'static str {
+    let Some(nodes) = b["path_node_ids"].as_array().filter(|a| a.len() >= 2) else {
+        return "";
+    };
+    let position = |id: &Value| {
+        connections
+            .iter()
+            .rev()
+            .find(|c| &c["node_id"] == id)
+            .and_then(|c| c["km"].as_f64())
+            .map(y)
+    };
+    match (position(&nodes[0]), position(nodes.last().unwrap())) {
+        (Some(a), Some(z)) if z > a => "down",
+        (Some(a), Some(z)) if z < a => "up",
+        _ => "",
+    }
+}
+fn escape(value: &str) -> String {
+    value
+        .replace('&', "&amp;")
+        .replace('<', "&lt;")
+        .replace('>', "&gt;")
+        .replace('"', "&quot;")
+        .replace('\'', "&#x27;")
+}
+pub(crate) fn flat_branch(
+    b: &Value,
+    layout: &Value,
+    x: i64,
+    sign: i64,
+    y: &impl Fn(f64) -> f64,
+    reference: f64,
+    max_km: f64,
+) -> Result<Vec<String>, String> {
+    let number = |v: &Value| {
+        v.as_f64()
+            .filter(|n| n.is_finite())
+            .ok_or("invalid branch distance")
+    };
+    let id = b["way_id"].as_str().ok_or("invalid branch id")?;
+    let kind = b["kind"].as_str().ok_or("invalid branch kind")?;
+    let fish = if b["waterway_type"] == "fish_pass" {
+        " branch-fish-pass"
+    } else {
+        ""
+    };
+    let empty = Vec::new();
+    let connections = b["connections"].as_array().unwrap_or(&empty);
+    let sections = b["underground_sections"].as_array().unwrap_or(&empty);
+    let junction = y(number(&b["junction_km"])?);
+    let side = kind == "side_stream" && !b["rejoin_km"].is_null();
+    let mut ys = Vec::new();
+    let mut short = false;
+    if side {
+        let mut kms: Vec<f64> = connections
+            .iter()
+            .map(|c| number(&c["km"]))
+            .collect::<Result<_, _>>()?;
+        if kms.is_empty() {
+            kms = vec![number(&b["junction_km"])?, number(&b["rejoin_km"])?];
+        }
+        let min = kms.iter().copied().fold(f64::INFINITY, f64::min);
+        let max = kms.iter().copied().fold(f64::NEG_INFINITY, f64::max);
+        short = reference * (max - min) / max_km < 48.;
+        ys = kms.into_iter().map(y).collect();
+        ys.sort_by(f64::total_cmp);
+        ys.dedup();
+    }
+    let offset = number(
+        &layout[if short {
+            "short_side_stream_length"
+        } else {
+            "branch_length"
+        }],
+    )? as i64;
+    let bx = x + sign * offset;
+    let mut out = Vec::new();
+    let underground = b["underground"].as_bool() == Some(true);
+    if side {
+        let first = ys[0];
+        let last = *ys.last().unwrap();
+        let mut parts = vec![format!(
+            "M {x} {first:.2} L {bx} {first:.2} L {bx} {last:.2} L {x} {last:.2}"
+        )];
+        if ys.len() > 2 {
+            parts.extend(
+                ys[1..ys.len() - 1]
+                    .iter()
+                    .map(|v| format!("M {x} {v:.2} L {bx} {v:.2}")),
+            );
+        }
+        let path = parts.join(" ");
+        if underground {
+            out.push(format!("<path id=\"underground-branch-way-{id}\" class=\"underground-outline underground-branch\" d=\"{path}\"/>"));
+        } else {
+            for (i, pair) in sections.iter().enumerate() {
+                let pair = pair
+                    .as_array()
+                    .filter(|a| a.len() == 2)
+                    .ok_or("invalid branch underground interval")?;
+                let start = y(number(&pair[0])?);
+                let end = y(number(&pair[1])?);
+                out.push(format!("<path id=\"underground-branch-way-{id}-{i}\" class=\"underground-outline underground-branch\" d=\"M {:.2} {start:.2} L {:.2} {end:.2}\"/>",bx as f64,bx as f64));
+            }
+        }
+        let short_class = if short && ys.len() == 2 {
+            "branch-side-stream-short"
+        } else {
+            "branch-side-stream-long"
+        };
+        out.push(format!("<path id=\"branch-path-way-{id}\" class=\"branch branch-side-stream {short_class} branch-side-network{fish}\" d=\"{path}\"/>"));
+        for (i, c) in connections.iter().enumerate() {
+            let cy = connections
+                .iter()
+                .rev()
+                .find(|v| v["node_id"] == c["node_id"])
+                .unwrap();
+            let role = c
+                .get("role")
+                .map_or("unknown", |v| v.as_str().unwrap_or("None"));
+            let direction = match (role, sign) {
+                ("outlet", -1) | ("inlet", 1) => "left",
+                ("outlet", 1) | ("inlet", -1) => "right",
+                _ => "",
+            };
+            let flow=horizontal(x as f64,bx as f64,y(number(&cy["km"])?),direction,&format!("flow-side-stream-way-{id}-port-{i}"),&format!("flow-indicator-branch flow-indicator-side-stream flow-indicator-side-stream-{}",escape(role)));
+            if !flow.is_empty() {
+                out.push(flow);
+            }
+        }
+        let direction = spine(b, connections, y);
+        if !direction.is_empty() {
+            let (a, z) = if direction == "down" {
+                (first, last)
+            } else {
+                (last, first)
+            };
+            let flow=diagonal_flow(bx as f64,a,bx as f64,z,5.,&format!("flow-side-stream-way-{id}-spine"),&format!("flow-indicator-vertical flow-{direction} flow-indicator-branch flow-indicator-side-stream flow-indicator-side-stream-spine"));
+            if !flow.is_empty() {
+                out.push(flow);
+            }
+        }
+    } else {
+        let end = if kind == "waterway_contact" {
+            2 * x - bx
+        } else {
+            x
+        };
+        let path = format!("M {bx} {junction:.2} L {end} {junction:.2}");
+        if underground {
+            out.push(format!("<path id=\"underground-branch-way-{id}\" class=\"underground-outline underground-branch\" d=\"{path}\"/>"));
+        }
+        out.push(format!(
+            "<path id=\"branch-path-way-{id}\" class=\"branch branch-{}{fish}\" d=\"{path}\"/>",
+            escape(kind)
+        ));
+        let direction = match (kind, sign) {
+            ("tributary" | "waterway_contact", -1) | ("distributary", 1) => "right",
+            ("tributary" | "waterway_contact", 1) | ("distributary", -1) => "left",
+            _ => "",
+        };
+        let flow = horizontal(
+            bx as f64,
+            end as f64,
+            junction,
+            direction,
+            &format!("flow-branch-way-{id}"),
+            &format!("flow-indicator-branch flow-indicator-{}", escape(kind)),
+        );
+        if !flow.is_empty() {
+            out.push(flow);
+        }
+    }
+    Ok(out)
+}

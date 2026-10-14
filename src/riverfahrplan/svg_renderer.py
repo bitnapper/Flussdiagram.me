@@ -102,6 +102,7 @@ class SvgRenderPlan:
     shared_event_km: frozenset
     label_x_positions: dict
     main_stem_layer: tuple | None = None
+    branch_geometry: dict | None = None
 
 
 DEFAULT_LAYOUT_PRESET = "compact"
@@ -2220,6 +2221,146 @@ def _build_render_plan(model, layout, *, backend="python", rust_command=None, **
     return plan
 
 
+def _render_branch_geometry_python(branch, plan):
+    x, y, layout = plan.x, plan.y, plan.layout
+    proportional_reference_plot, max_km = plan.proportional_reference_plot, plan.max_km
+    sign = plan.branch_signs[branch.way_id]
+    out = []
+    is_fish_pass = branch.waterway_type == "fish_pass"
+    junction_y = y(branch.junction_km)
+    side_connections = branch.connections or []
+    connection_ys = [y(connection["km"]) for connection in side_connections]
+    short_side_stream = False
+    if branch.kind == "side_stream" and branch.rejoin_km is not None:
+        if connection_ys:
+            connection_kms = [connection["km"] for connection in side_connections]
+            side_stream_span_km = max(connection_kms) - min(connection_kms)
+        else:
+            side_stream_span_km = abs(branch.rejoin_km - branch.junction_km)
+        # Keep the compact horizontal treatment of physically short side
+        # streams independent of the selected vertical presentation mode.
+        short_side_stream = (
+            proportional_reference_plot * side_stream_span_km / max_km < 48
+        )
+    branch_offset = (
+        layout.short_side_stream_length
+        if short_side_stream
+        else layout.branch_length
+    )
+    branch_x = x + sign * branch_offset
+    if branch.kind == "side_stream" and branch.rejoin_km is not None:
+        rejoin_y = y(branch.rejoin_km)
+        all_connection_ys = sorted(set(connection_ys or [junction_y, rejoin_y]))
+        short_class = (
+            "branch-side-stream-short"
+            if short_side_stream and len(all_connection_ys) == 2
+            else "branch-side-stream-long"
+        )
+        # The two outer ports and the parallel spine are one continuous
+        # polyline. Additional ports end with a rounded cap on that spine.
+        path_parts = [
+            f"M {x} {all_connection_ys[0]:.2f} "
+            f"L {branch_x} {all_connection_ys[0]:.2f} "
+            f"L {branch_x} {all_connection_ys[-1]:.2f} "
+            f"L {x} {all_connection_ys[-1]:.2f}"
+        ]
+        path_parts.extend(
+            f"M {x} {connection_y:.2f} L {branch_x} {connection_y:.2f}"
+            for connection_y in all_connection_ys[1:-1]
+        )
+        if branch.underground:
+            out.append(
+                f'<path id="underground-branch-way-{branch.way_id}" class="underground-outline underground-branch" '
+                f'd="{" ".join(path_parts)}"/>'
+            )
+        else:
+            for index, (start_km, end_km) in enumerate(branch.underground_sections):
+                out.append(
+                    f'<path id="underground-branch-way-{branch.way_id}-{index}" '
+                    f'class="underground-outline underground-branch" '
+                    f'd="M {branch_x:.2f} {y(start_km):.2f} '
+                    f'L {branch_x:.2f} {y(end_km):.2f}"/>'
+                )
+        out.append(
+            f'<path id="branch-path-way-{branch.way_id}" '
+            f'class="branch branch-side-stream {short_class} '
+            f'branch-side-network{" branch-fish-pass" if is_fish_pass else ""}" '
+            f'd="{" ".join(path_parts)}"/>'
+        )
+
+        connection_ys_by_node = {
+            connection["node_id"]: y(connection["km"])
+            for connection in side_connections
+        }
+        for connection_index, connection in enumerate(side_connections):
+            connection_y = connection_ys_by_node[connection["node_id"]]
+            direction = _side_stream_connection_direction(
+                connection.get("role"),
+                sign,
+            )
+            indicator = _horizontal_flow_indicator(
+                x,
+                branch_x,
+                connection_y,
+                direction,
+                5,
+                f"flow-side-stream-way-{branch.way_id}-port-{connection_index}",
+                "flow-indicator-branch flow-indicator-side-stream "
+                f'flow-indicator-side-stream-{connection.get("role", "unknown")}',
+            )
+            if indicator:
+                out.append(indicator)
+
+        spine_direction = _side_stream_spine_direction(
+            branch,
+            connection_ys_by_node,
+        )
+        spine_indicator = _vertical_flow_indicator(
+            branch_x,
+            all_connection_ys[0],
+            all_connection_ys[-1],
+            spine_direction,
+            5,
+            f"flow-side-stream-way-{branch.way_id}-spine",
+            "flow-indicator-branch flow-indicator-side-stream "
+            "flow-indicator-side-stream-spine",
+        )
+        if spine_indicator:
+            out.append(spine_indicator)
+    else:
+        end_x = 2 * x - branch_x if branch.kind == "waterway_contact" else x
+        if branch.underground:
+            out.append(
+                f'<path id="underground-branch-way-{branch.way_id}" class="underground-outline underground-branch" '
+                f'd="M {branch_x} {junction_y:.2f} L {end_x} {junction_y:.2f}"/>'
+            )
+        out.append(
+            f'<path id="branch-path-way-{branch.way_id}" '
+            f'class="branch branch-{branch.kind}'
+            f'{" branch-fish-pass" if is_fish_pass else ""}" '
+            f'd="M {branch_x} {junction_y:.2f} L {end_x} {junction_y:.2f}"/>'
+        )
+        direction = _branch_flow_direction(branch.kind, sign)
+        indicator = _horizontal_flow_indicator(
+            branch_x,
+            end_x,
+            junction_y,
+            direction,
+            5,
+            f"flow-branch-way-{branch.way_id}",
+            f"flow-indicator-branch flow-indicator-{branch.kind}",
+        )
+        if indicator:
+            out.append(indicator)
+    return out
+
+
+def _render_branch_geometry(branch, plan):
+    if plan.branch_geometry is not None:
+        return list(plan.branch_geometry[id(branch)])
+    return _render_branch_geometry_python(branch, plan)
+
+
 def _render_main_stem_layer_python(model, plan):
     x = plan.x
     y = plan.y
@@ -2617,65 +2758,8 @@ def render_svg(
                 f"M {x} {connection_y:.2f} L {branch_x} {connection_y:.2f}"
                 for connection_y in all_connection_ys[1:-1]
             )
-            if branch.underground:
-                out.append(
-                    f'<path id="underground-branch-way-{branch.way_id}" class="underground-outline underground-branch" '
-                    f'd="{" ".join(path_parts)}"/>'
-                )
-            else:
-                for index, (start_km, end_km) in enumerate(branch.underground_sections):
-                    out.append(
-                        f'<path id="underground-branch-way-{branch.way_id}-{index}" '
-                        f'class="underground-outline underground-branch" '
-                        f'd="M {branch_x:.2f} {y(start_km):.2f} '
-                        f'L {branch_x:.2f} {y(end_km):.2f}"/>'
-                    )
-            out.append(
-                f'<path id="branch-path-way-{branch.way_id}" '
-                f'class="branch branch-side-stream {short_class} '
-                f'branch-side-network{" branch-fish-pass" if is_fish_pass else ""}" '
-                f'd="{" ".join(path_parts)}"/>'
-            )
-
-            connection_ys_by_node = {
-                connection["node_id"]: y(connection["km"])
-                for connection in side_connections
-            }
-            for connection_index, connection in enumerate(side_connections):
-                connection_y = connection_ys_by_node[connection["node_id"]]
-                direction = _side_stream_connection_direction(
-                    connection.get("role"),
-                    sign,
-                )
-                indicator = _horizontal_flow_indicator(
-                    x,
-                    branch_x,
-                    connection_y,
-                    direction,
-                    5,
-                    f"flow-side-stream-way-{branch.way_id}-port-{connection_index}",
-                    "flow-indicator-branch flow-indicator-side-stream "
-                    f'flow-indicator-side-stream-{connection.get("role", "unknown")}',
-                )
-                if indicator:
-                    out.append(indicator)
-
-            spine_direction = _side_stream_spine_direction(
-                branch,
-                connection_ys_by_node,
-            )
-            spine_indicator = _vertical_flow_indicator(
-                branch_x,
-                all_connection_ys[0],
-                all_connection_ys[-1],
-                spine_direction,
-                5,
-                f"flow-side-stream-way-{branch.way_id}-spine",
-                "flow-indicator-branch flow-indicator-side-stream "
-                "flow-indicator-side-stream-spine",
-            )
-            if spine_indicator:
-                out.append(spine_indicator)
+            spine_direction = _side_stream_spine_direction(branch, {connection["node_id"]: y(connection["km"]) for connection in side_connections})
+            out.extend(_render_branch_geometry(branch, plan))
             if is_fish_pass:
                 out.append(
                     _fish_pass_symbol(
@@ -2718,29 +2802,8 @@ def render_svg(
             )
         else:
             end_x = 2 * x - branch_x if branch.kind == "waterway_contact" else x
-            if branch.underground:
-                out.append(
-                    f'<path id="underground-branch-way-{branch.way_id}" class="underground-outline underground-branch" '
-                    f'd="M {branch_x} {junction_y:.2f} L {end_x} {junction_y:.2f}"/>'
-                )
-            out.append(
-                f'<path id="branch-path-way-{branch.way_id}" '
-                f'class="branch branch-{branch.kind}'
-                f'{" branch-fish-pass" if is_fish_pass else ""}" '
-                f'd="M {branch_x} {junction_y:.2f} L {end_x} {junction_y:.2f}"/>'
-            )
             direction = _branch_flow_direction(branch.kind, sign)
-            indicator = _horizontal_flow_indicator(
-                branch_x,
-                end_x,
-                junction_y,
-                direction,
-                5,
-                f"flow-branch-way-{branch.way_id}",
-                f"flow-indicator-branch flow-indicator-{branch.kind}",
-            )
-            if indicator:
-                out.append(indicator)
+            out.extend(_render_branch_geometry(branch, plan))
             if is_fish_pass:
                 out.append(
                     _fish_pass_symbol(

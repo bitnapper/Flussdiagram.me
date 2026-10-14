@@ -1,5 +1,10 @@
 # Native metro river render planning
 
+Current protocol is 59: compact/wide branch paths, underground outlines and flow
+indicators are also native. See river-svg-branch-migration.md. Metro branch
+serialization and remaining SVG elements stay Python; older protocol numbers
+below document their respective migration stages.
+
 The metro stage introduced schema 57, subsequently extended by schema 58 for
 the native main-stem SVG layer. The shared boundary extends the river-render-plan worker boundary to all three presets.
 Compact/wide continue to use the shared native visibility, anchor, passage,

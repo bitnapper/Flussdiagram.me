@@ -350,7 +350,7 @@ pub(crate) fn run_request(
     r: &Request,
     geometry: Option<&crate::metro_render_plan::Geometry>,
 ) -> Result<Value, String> {
-    if r.schema_version != 58 || r.layout["diagonal"].as_bool() != Some(false) {
+    if r.schema_version != 59 || r.layout["diagonal"].as_bool() != Some(false) {
         return Err("invalid non-diagonal render-plan schema/layout".into());
     }
     if !["uniform", "proportional"].contains(&r.vertical_scale.as_str()) {
@@ -660,12 +660,32 @@ pub(crate) fn run_request(
         }
     }
     let main_stem_layer = crate::river_svg::main_stem(m, x as i64, y)?;
+    let branch_geometry = if geometry.is_none() {
+        Some(
+            vb.iter()
+                .map(|b| {
+                    let lines = crate::river_svg::flat_branch(
+                        b,
+                        &r.layout,
+                        x as i64,
+                        signs[&key_token(&b["way_id"])] as i64,
+                        &y,
+                        reference_plot,
+                        max_km,
+                    )?;
+                    Ok(json!([b["way_id"], lines]))
+                })
+                .collect::<Result<Vec<_>, String>>()?,
+        )
+    } else {
+        None
+    };
     Ok(
         json!({"schema_version":1,"width":width as i64,"x":x as i64,"top":dimension(top,geometry.is_none_or(|g|g.top_int)),"bottom":dimension(bottom,geometry.is_none_or(|g|g.bottom_int)),"plot":dimension(plot,geometry.is_none_or(|g|g.plot_int)),"height":dimension(top+plot+bottom,geometry.is_none_or(|g|g.top_int&&g.plot_int&&g.bottom_int)),"proportional_reference_plot":reference_plot as i64,"max_km":max_km,
         "visible_branches":visible_branches,"visible_events":visible_events,"legend_kinds":legend_kinds,"branch_kinds":branch_kinds,"passage_kinds":passage_kinds,
         "branch_signs":vb.iter().map(|b|json!([b["way_id"],signs[&key_token(&b["way_id"])]] )).collect::<Vec<_>>(),
         "passage_placements":placements,"flexible_label_sides":flex_sides.values().collect::<Vec<_>>(),"event_label_sides":event_sides.values().collect::<Vec<_>>(),"label_positions":positions.values().collect::<Vec<_>>(),"shared_event_km":shared.values().collect::<Vec<_>>(),
-        "main_stem_layer":main_stem_layer,"metro_labels":[],"event_label_offsets":[],"event_label_lines":[],"label_x_positions":[],
+        "branch_geometry":branch_geometry,"main_stem_layer":main_stem_layer,"metro_labels":[],"event_label_offsets":[],"event_label_lines":[],"label_x_positions":[],
         "y_values":r.y_queries.iter().map(|&km|json!([km,y(km)])).collect::<Vec<_>>() }),
     )
 }

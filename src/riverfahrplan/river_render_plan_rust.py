@@ -1,6 +1,7 @@
-"""Native river planning for all presets; SVG serialization remains in Python."""
+"""Native river planning for all presets; SVG fragments are native; Python assembles the document."""
 from dataclasses import asdict, fields
 import math
+import re
 from xml.etree import ElementTree
 
 from .graph_rust import _run
@@ -10,7 +11,7 @@ FIELDS = {'schema_version', 'width', 'x', 'top', 'bottom', 'plot', 'height',
           'proportional_reference_plot', 'max_km', 'visible_branches',
           'visible_events', 'legend_kinds', 'branch_kinds', 'passage_kinds',
           'branch_signs', 'passage_placements', 'flexible_label_sides',
-          'event_label_sides', 'label_positions', 'shared_event_km', 'y_values', 'metro_labels', 'event_label_offsets', 'event_label_lines', 'label_x_positions', 'main_stem_layer'}
+          'event_label_sides', 'label_positions', 'shared_event_km', 'y_values', 'metro_labels', 'event_label_offsets', 'event_label_lines', 'label_x_positions', 'main_stem_layer', 'branch_geometry'}
 
 
 def queries(model):
@@ -53,7 +54,7 @@ def packet(model, layout, options):
         seen = {}
         for i, (obj, record) in enumerate(zip(getattr(model, field), data[field])):
             record['_object_token'] = seen.setdefault(id(obj), i)
-    return {'schema_version': 58, 'model': data, 'layout': asdict(layout),
+    return {'schema_version': 59, 'model': data, 'layout': asdict(layout),
             **options, 'y_queries': queries(model)}
 
 
@@ -235,6 +236,7 @@ def validate(value, model, layout, request):
             raise ValueError('invalid native projection query identity')
         finite(pair[1])
     validate_main_stem(value, model)
+    validate_branch_geometry(value, model, layout)
     return value
 
 
@@ -269,6 +271,70 @@ def validate_main_stem(value, model):
                 finite(float(line.get(axis)))
         except (TypeError, ValueError) as error:
             raise ValueError('invalid native main-stem coordinate') from error
+
+
+def validate_branch_geometry(value, model, layout):
+    fragments = value['branch_geometry']
+    if layout.diagonal:
+        if fragments is not None:
+            raise ValueError('unexpected native metro branch geometry')
+        return
+    if type(fragments) is not list or len(fragments) != len(value['visible_branches']):
+        raise ValueError('invalid native branch geometry list')
+    attributes = {'g': {'id', 'class', 'transform', 'clip-path'},
+                  'path': {'id', 'class', 'd'}, 'clipPath': {'id'},
+                  'rect': {'x', 'y', 'width', 'height'}, 'polygon': {'class', 'points'}}
+    for pair, index in zip(fragments, value['visible_branches']):
+        branch = model.branches[index]
+        if type(pair) is not list or len(pair) != 2 or identifier(pair[0]) != branch.way_id:
+            raise ValueError('invalid native branch geometry identity')
+        lines = pair[1]
+        if type(lines) is not list or not lines or any(type(s) is not str for s in lines):
+            raise ValueError('invalid native branch geometry markup')
+        markup = "\n".join(lines)
+        if '<!' in markup or '<?' in markup:
+            raise ValueError('invalid declaration in native branch geometry')
+        try:
+            root = ElementTree.fromstring('<g>' + markup + '</g>')
+        except ElementTree.ParseError as error:
+            raise ValueError('invalid native branch geometry XML') from error
+        for element in root.iter():
+            if element.tag not in attributes or not set(element.attrib) <= attributes[element.tag]:
+                raise ValueError('invalid native branch geometry element/attribute')
+        paths = root.findall('path')
+        side = branch.kind == 'side_stream' and branch.rejoin_km is not None
+        expected = ([f'underground-branch-way-{branch.way_id}'] if branch.underground else
+                    [f'underground-branch-way-{branch.way_id}-{i}' for i, _ in enumerate(branch.underground_sections)] if side else [])
+        expected.append(f'branch-path-way-{branch.way_id}')
+        if [e.get('id') for e in paths] != expected:
+            raise ValueError('invalid native branch path identities')
+        # SVG path/transform/point grammars here are numeric only.
+        for element in root.iter():
+            for name in ('d', 'points', 'transform'):
+                if name in element.attrib:
+                    text = element.attrib[name]
+                    number = r'[+-]?(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?'
+                    if name == 'd' and not re.fullmatch(rf'(?:[ML]\s+{number}\s+{number}\s*)+', text):
+                        raise ValueError('invalid native branch path grammar')
+                    if name == 'transform' and not re.fullmatch(rf'translate\({number} {number}\) rotate\({number}\)', text):
+                        raise ValueError('invalid native branch flow transform')
+                    if name == 'points' and not re.fullmatch(rf'(?:{number},{number}\s*){{6}}', text):
+                        raise ValueError('invalid native branch flow polygon')
+                    numeric = re.sub(r'translate|rotate|[ML]', '', text)
+                    if re.search(r'[^0-9eE+.,()\s-]', numeric):
+                        raise ValueError('invalid native branch geometry numeric markup')
+                    for token in re.findall(r'[+-]?(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?', numeric):
+                        finite(float(token))
+            if 'clip-path' in element.attrib:
+                ids = {e.get('id') for e in root.iter('clipPath')}
+                if element.get('clip-path') not in {f'url(#{clip_id})' for clip_id in ids}:
+                    raise ValueError('invalid native branch clip reference')
+            if element.tag == 'rect':
+                for name in ('x', 'y', 'width', 'height'):
+                    try:
+                        finite(float(element.get(name)))
+                    except (TypeError, ValueError) as error:
+                        raise ValueError('invalid native branch flow coordinate') from error
 
 
 def build(model, layout, options, command):
@@ -310,15 +376,20 @@ def build(model, layout, options, command):
         flexible_label_sides=mapping('flexible_label_sides'), event_label_sides=mapping('event_label_sides'),
         label_positions=mapping('label_positions'), shared_event_km=frozenset(key(k) for k in result['shared_event_km']),
         metro_labels=metro_labels, event_label_offsets=mapping('event_label_offsets'),
-        event_label_lines=mapping('event_label_lines'), label_x_positions=mapping('label_x_positions'), main_stem_layer=tuple(result['main_stem_layer']))
+        event_label_lines=mapping('event_label_lines'), label_x_positions=mapping('label_x_positions'), main_stem_layer=tuple(result['main_stem_layer']),
+        branch_geometry=None if result['branch_geometry'] is None else {id(model.branches[i]): tuple(pair[1]) for i, pair in zip(result['visible_branches'], result['branch_geometry'])})
 
 
 def equivalent(actual, expected, model):
-    from .svg_renderer import _render_main_stem_layer_python
+    from .svg_renderer import _render_main_stem_layer_python, _render_branch_geometry_python
     if actual.main_stem_layer != tuple(_render_main_stem_layer_python(model, expected)):
         raise ValueError("Rust/Python main-stem SVG mismatch")
+    if actual.branch_geometry is not None:
+        for branch in expected.visible_branches:
+            if actual.branch_geometry[id(branch)] != tuple(_render_branch_geometry_python(branch, expected)):
+                raise ValueError("Rust/Python branch SVG mismatch")
     for field in fields(expected):
-        if field.name not in ('y', 'main_stem_layer') and getattr(actual, field.name) != getattr(expected, field.name):
+        if field.name not in ('y', 'main_stem_layer', 'branch_geometry') and getattr(actual, field.name) != getattr(expected, field.name):
             raise ValueError(f'Rust/Python river render-plan mismatch: {field.name}')
     for name in ('width', 'x', 'top', 'plot', 'bottom', 'height'):
         if type(getattr(actual, name)) is not type(getattr(expected, name)):

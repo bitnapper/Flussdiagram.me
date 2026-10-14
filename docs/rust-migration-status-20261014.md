@@ -154,6 +154,26 @@ migration-proofs/main-stem-svg-reference-20261014.json.
 Die übrigen Fluss-SVG-Ebenen, Symbole, Styles, Debugkarten und Links bleiben
 Python. Es gibt keinen zusätzlichen Worker-Aufruf und keine Leistungszusage.
 
+## Compact/wide-Nebenarm-SVGs: weiterer abgeschlossener Schritt
+
+Rust serialisiert nun auch direkte Arm-Pfade, Gewässerkontakte, Nebenarm-Netze,
+Tunnelumrisse und gerichtete Fließrichtungspfeile für compact und wide. Protokoll
+59 liefert die Fragmente im bestehenden Plan-Aufruf. Distanzdaten und Anschluss-
+rollen kommen aus dem Modell. Objektidentitäten erhalten getrennte Arme mit
+identischer OSM-Way-ID; compare prüft die vollständigen Fragmentzeichenketten.
+
+143 neue Fälle prüfen die Nebenarm-Serialisierung und Fehlerschutz. 96 vollständige
+SVGs sind bytegleich mit Python und der vorherigen Hauptlauf-Stufe. Die vollständige
+Suite besteht mit 5.345 Tests; 432 gezielte Fragment-/Renderplan-Tests, 32 Rust-Tests,
+rustfmt, Clippy und Wheel-Smoketest sind erfolgreich. Nachweise:
+river-svg-branch-migration.md und
+migration-proofs/branch-svg-reference-20261014.json.
+
+Diagonale Metro-Arme, Terminalarme, Interaktion, Labels, Symbole, innere Nebenarm-
+Details und Debugkarten bleiben Python. Auch für Hitboxes und Symbole benötigte
+Koordinaten werden weiterhin im Python-Assembler berechnet. Der Gesamt-SVG-Schreiber
+ist noch nicht nativ; Python bleibt Standard, ohne Leistungszusage.
+
 ## Verbleibende Umsetzung
 
 1. Übrige Compact/wide/metro-SVG-Ebenen und Gesamtschreiber portieren; alle Layouts, Hell/Dunkel,
