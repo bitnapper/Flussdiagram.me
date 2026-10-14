@@ -46,6 +46,12 @@ def collect(dataset, result, model, *, backend, rust_command, reference):
                 or type(value["findings"]) is not list):
             raise ValueError("invalid model QA response")
         findings = []
+        original_details = {
+            'incomplete_side_stream_path': list(model.metadata.get('incomplete_side_stream_paths', [])),
+            'uncertain_terminal_parent_connection': [
+                {**d, 'relation_ids': d.get('relation_ids') or [d.get('relation_id')]}
+                for d in model.metadata.get('terminal_connection_diagnostics', [])],
+        }
         for f in value["findings"]:
             if (type(f) is not dict or set(f) != fields
                     or type(f["code"]) is not str or f["code"] not in codes
@@ -57,6 +63,15 @@ def collect(dataset, result, model, *, backend, rust_command, reference):
                     or f["osm_id"] is not None and type(f["osm_id"]) is not int
                     or f["details"] is not None and type(f["details"]) is not dict):
                 raise ValueError("invalid model QA finding")
+            if f['code'] in original_details:
+                originals = original_details[f['code']]
+                position = next((i for i, d in enumerate(originals) if d == f['details']), None)
+                if position is None:
+                    raise ValueError('invalid diagnostic provenance')
+                f['details'] = originals.pop(position)
+            elif f['code'].startswith('side_network_'):
+                order = ('node_ids', 'way_ids', 'node_count', 'limit', 'canal_id', 'parent_relation_id')
+                f['details'] = {key: f['details'][key] for key in order if key in f['details']}
             findings.append(QaFinding(**f))
         return findings
 

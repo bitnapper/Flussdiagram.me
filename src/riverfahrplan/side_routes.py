@@ -62,8 +62,10 @@ def assemble_routes(graph, paths, alternatives, main_index, distances, *, backen
             if identity in seen:
                 raise ValueError("duplicate alternate section")
             seen.add(identity)
-        return {"connections":v["connections"], "junction":v["junction"], "rejoin":v["rejoin"],
-                "representative_path":paths[i], "side_path":paths[j]["nodes"], "side_paths":v["side_paths"]}
+        return {"connections":connections, "junction":v["junction"], "rejoin":v["rejoin"],
+                "representative_path":paths[i], "side_path":paths[j]["nodes"],
+                "side_paths":[{key: c[key] for key in ("node_ids", "way_ids", "start_node_id", "end_node_id", "start_distance_km", "end_distance_km")}
+                              for c in v["side_paths"]]}
 
     actual = _run(rust_command, "--side-routes", request, 300, decoder=decode)
     if backend == "compare":

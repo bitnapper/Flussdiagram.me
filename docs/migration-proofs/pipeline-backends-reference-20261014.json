@@ -1,0 +1,32 @@
+{
+  "schema_version": 1,
+  "base_commit": "0d07e720a92990a8397589d4a0cc4c3ba7f5e1bc",
+  "full_tests": 4667,
+  "focused_tests": 641,
+  "two_river_process_pool_tests": 4,
+  "source_sha256": {
+    "docs/pipeline-backends-migration.md": "4a17e0e719865c579bed0e002a130d8904e717af4101f43a61280106899cffd5",
+    "docs/rust-migration-status-20261014.md": "ed9d6011d2fb6c63c7f04facdee92d3d63ae3bee1afcfa46d9aa26de2b8f918e",
+    "docs/rust-migration.md": "f56a2d1ce2d465f0b2e62c0c70cb8676e2c29c2cf192fc14ed8e23b52557c319",
+    "src/riverfahrplan/backend_selection.py": "ea9b9c516dae4bff26656bf05ab125fb63d3ef98cdf049a7d256af7c3c656845",
+    "src/riverfahrplan/branch_topology.py": "680357d5ce0302b81c55cf6db5a4b34a6ac8430fcf0e073ddf790417b7025823",
+    "src/riverfahrplan/build_cache.py": "33e5665a20a78c13944ce7fdd9e94419adb748125f7ca8c38de355fd2f5f4754",
+    "src/riverfahrplan/canal_orientation.py": "ce8e4e98f96bb5e492f488e7ce6d072934bab20eaf5cb150fd54fd52040496ed",
+    "src/riverfahrplan/cli.py": "ccd052683e176adf014f42efbe7e50035c4268bd22214db70573d42dab4c48fc",
+    "src/riverfahrplan/direct_branches.py": "af7b9b11d4d6aae41a786fd71d232493b6ca37190b80207499d170692ea2cb23",
+    "src/riverfahrplan/model_qa_rust.py": "aba4a67d6910fb8f958b6babc83d43ab2628974d09a132fb59f19be023cfea7c",
+    "src/riverfahrplan/pipeline.py": "d602377a98f79a7e7f289e268272f091de76fe036c8c434bafb93026636b4a3e",
+    "src/riverfahrplan/regional.py": "8d9f4a5e3a2b214e4d9ac677886bf4b99764930727a68fb6089e9652c3c3e79a",
+    "src/riverfahrplan/side_paths_rust.py": "b9ca5fcf821f616952e5a08475e511c4d0b1123acc4bb7aa7655aac3069fd02c",
+    "src/riverfahrplan/side_routes.py": "a84ea8249c0dfbbd3e3dfbb57ea03c396c05d9c34d399e8bccde569e814cd1f5",
+    "src/riverfahrplan/source_classification.py": "081e2d3ec90d8a1cdd57b9f8985b5ce122406a23347227c997bc1aec334205b7",
+    "src/riverfahrplan/stem_rust.py": "007456e7793cfc622cd02fd9a3f99637e10737fa42fcaa66aea66b89408514dd",
+    "src/riverfahrplan/transfers_rust.py": "f744c5e3162eb37cec8ad8c43ed35c4a7405fad2df3cae692ecec714ea5f0c7f",
+    "tests/test_pipeline_backends_rust.py": "b997607d6dbc71d86fbdbd734e60f2307d4ca526c1ac24af1f07a0939acee785"
+  },
+  "worker_sha256": "7e06cef19aa3ed954d125895cb86d85c71c4932a04458f7c38d88cdf58136409",
+  "production_default": "python",
+  "ci": "not yet accepted",
+  "final_focused_tests": 143,
+  "installed_wheel_smoke_test": "passed"
+}

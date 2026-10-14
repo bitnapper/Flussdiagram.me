@@ -145,7 +145,9 @@ def paths(g, main_nodes, *, backend, rust_command, reference):
                 raise ValueError("invalid side diagnostic evidence")
             if any(n not in g for n in ns) or set(ws) != set().union(*(g[a][b]["way_ids"] for a, b in g.subgraph(ns).edges)):
                 raise ValueError("invalid side diagnostic graph evidence")
-        return value["candidates"], value["diagnostics"]
+        diagnostics = [{key: d[key] for key in ("outlet_node_id", "inlet_node_id", "node_count", "node_ids", "way_ids", "reason", "limit") if key in d}
+                       for d in value["diagnostics"]]
+        return value["candidates"], diagnostics
 
     actual = _run(rust_command, "--side-paths", request, 300, decoder=decode)
     if backend == "compare":

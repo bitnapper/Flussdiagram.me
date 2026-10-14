@@ -96,6 +96,9 @@ def detect_transfers(dataset,result,path,distances,river_name,*,backend,rust_com
                         or external["osm_id"] not in (dataset.ways if external["object_type"]=="way" else dataset.relations)
                         or external["role"]!=("destination" if c["transfer_role"]=="source" else "source")
                         or any(external[k] is not None and type(external[k]) is not str for k in ("name","wikidata_id","waterway_type"))):raise ValueError("invalid external transfer metadata")
+            c['connections'] = [{key: p[key] for key in ('node_id', 'km', 'role')} for p in c['connections']]
+            c['transfer_connections'] = [{key: p[key] for key in ('node_id', 'object_type', 'osm_id', 'name', 'wikidata_id', 'waterway_type', 'role')}
+                                         for p in opposite]
             used.update(c["way_ids"]);branches.append(RiverBranch(**c))
         if used!=set(ids):raise ValueError("inconsistent consumed transfer Ways")
         return branches,set(ids)

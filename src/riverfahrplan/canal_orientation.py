@@ -124,7 +124,8 @@ def orient_native(dataset, result, path, graph, relation_index, *, command, wate
                     raise ValueError('invalid canal edge edit')
             return v
         plan = _run(command, '--canal-orientation', finish, 300, decoder=decode_finish)
-        diagnostics.extend(plan['diagnostics'])
+        diagnostics.extend({key: d[key] for key in ('reason', 'way_id', 'way_ids', 'node_ids', 'canal_id', 'parent_relation_id')}
+                           for d in plan['diagnostics'])
         for e in plan['edits']:
             a,b=e['a'],e['b']; edge_ids=main[a][b]['way_ids']&ids
             for u,v in ((a,b),(b,a)):

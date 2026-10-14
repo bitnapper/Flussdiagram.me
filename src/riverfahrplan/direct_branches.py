@@ -46,6 +46,7 @@ def select_direct_branches(dataset,result,path,distances,main_nodes,main_index,m
             if type(b.connections) is not list or b.kind!='side_stream' and b.connections:raise ValueError('invalid direct ports')
             for c in b.connections:
                 if type(c) is not dict or set(c)!={'node_id','km','role'} or type(c['node_id']) is not int or c['node_id'] not in main_nodes or c['role'] not in {'inlet','outlet'} or c['km']!=distances[c['node_id']]/1000:raise ValueError('invalid direct port')
+            b.connections = [{key: c[key] for key in ('node_id', 'km', 'role')} for c in b.connections]
             ids.append(w.osm_id);branches.append(b)
         ordered(ids)
         if set(ids)&set(v['suppressed_mouth_way_ids']) or set(v['suppressed_mouth_way_ids'])&excluded:raise ValueError('conflicting direct suppression')
@@ -57,7 +58,9 @@ def select_direct_branches(dataset,result,path,distances,main_nodes,main_index,m
             if d['missing_segments']!=expected or d['node_ids']!=sorted(set(clean)-set(dataset.nodes)):raise ValueError('invalid missing segment evidence')
             diag_ids.append(w.osm_id)
         ordered(diag_ids)
-        return branches,v['suppressed_mouth_way_ids'],v['incomplete_side_paths']
+        diagnostics = [{key: d[key] for key in ('way_id', 'missing_segments', 'node_ids')}
+                       for d in v['incomplete_side_paths']]
+        return branches,v['suppressed_mouth_way_ids'],diagnostics
     actual=_run(rust_command,'--direct-branches',request,300,decoder=decode)
     for branch in actual[0]:branch.underground=_branch_is_underground(dataset,dataset.ways[branch.way_id],dataset.relations.get(branch.relation_id),backend=underground_flags_backend,rust_command=rust_command)
     if backend=='compare':

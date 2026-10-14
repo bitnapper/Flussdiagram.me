@@ -49,7 +49,7 @@ def select(mode, node_ids, main_nodes, *, main_index=None, distances=None, datas
                 roles.add(c["role"])
             if result != sorted(result, key=lambda c: (c["km"], c["role"])):
                 raise ValueError("invalid branch connection order")
-            return result
+            return [{key: c[key] for key in ("node_id", "km", "role")} for c in result]
         raise ValueError("invalid branch topology mode")
 
     actual = _run(rust_command, "--branch-topology", request, 300, decoder=decode)

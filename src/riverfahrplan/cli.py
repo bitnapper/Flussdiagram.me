@@ -58,6 +58,9 @@ def make_parser():
     parser.add_argument("--cache-dir", type=Path, default=default_cache_dir())
     parser.add_argument("--no-cache", action="store_true")
     parser.add_argument("--refresh-cache", action="store_true")
+    parser.add_argument("--model-backend", choices=["python", "rust", "compare"], default="python",
+                        help="bereits portierte Modell-, QA- und GeoJSON-Stufen (Standard: python)")
+    parser.add_argument("--rust-command", type=Path, help="Pfad zum nativen Worker")
     input_group = parser.add_mutually_exclusive_group()
     input_group.add_argument(
         "--osm-input",
@@ -161,6 +164,10 @@ def make_parser():
 def main():
     parser = make_parser()
     args = parser.parse_args()
+    if args.model_backend != "python" and not args.rust_command:
+        parser.error("--model-backend requires --rust-command")
+    if args.river_json_input and args.model_backend != "python":
+        parser.error("--model-backend requires OSM input, not --river-json-input")
 
     def progress(message):
         if not args.quiet:
@@ -246,6 +253,8 @@ def main():
                 embedded=args.embedded,
                 waterway_link_mode=link_mode,
                 geojson_path=args.geojson_output,
+                **({} if args.model_backend == "python" else
+                   {"model_backend": args.model_backend, "rust_command": args.rust_command}),
             )
         outputs = [
             f"Fertig: {model.name} ({model.wikidata_id}), "
