@@ -1,5 +1,9 @@
 # Native metro branch geometry
 
+Current protocol is 61: source/mouth terminal paths, waterbody rims and flow
+indicators are also native. See river-svg-terminal-migration.md. Earlier scope
+and protocol descriptions below record their historical migration stages.
+
 Protocol 60 extends `branch_geometry` to metro. The native metro planner uses its
 final label endpoints, final projection, model connection roles and directed path
 nodes to serialize branch paths, waterway-contact crossings, side-network ports

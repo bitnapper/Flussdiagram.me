@@ -350,7 +350,7 @@ pub(crate) fn run_request(
     r: &Request,
     geometry: Option<&crate::metro_render_plan::Geometry>,
 ) -> Result<Value, String> {
-    if r.schema_version != 60 || r.layout["diagonal"].as_bool() != Some(false) {
+    if r.schema_version != 61 || r.layout["diagonal"].as_bool() != Some(false) {
         return Err("invalid non-diagonal render-plan schema/layout".into());
     }
     if !["uniform", "proportional"].contains(&r.vertical_scale.as_str()) {
@@ -659,6 +659,8 @@ pub(crate) fn run_request(
             }
         }
     }
+    let terminal_geometry =
+        crate::river_svg::terminals(m, &r.layout, x as i64, y(main), y(0.), geometry.is_some())?;
     let main_stem_layer = crate::river_svg::main_stem(m, x as i64, y)?;
     let branch_geometry = if geometry.is_none() {
         Some(
@@ -685,7 +687,7 @@ pub(crate) fn run_request(
         "visible_branches":visible_branches,"visible_events":visible_events,"legend_kinds":legend_kinds,"branch_kinds":branch_kinds,"passage_kinds":passage_kinds,
         "branch_signs":vb.iter().map(|b|json!([b["way_id"],signs[&key_token(&b["way_id"])]] )).collect::<Vec<_>>(),
         "passage_placements":placements,"flexible_label_sides":flex_sides.values().collect::<Vec<_>>(),"event_label_sides":event_sides.values().collect::<Vec<_>>(),"label_positions":positions.values().collect::<Vec<_>>(),"shared_event_km":shared.values().collect::<Vec<_>>(),
-        "branch_geometry":branch_geometry,"main_stem_layer":main_stem_layer,"metro_labels":[],"event_label_offsets":[],"event_label_lines":[],"label_x_positions":[],
+        "terminal_geometry":terminal_geometry,"branch_geometry":branch_geometry,"main_stem_layer":main_stem_layer,"metro_labels":[],"event_label_offsets":[],"event_label_lines":[],"label_x_positions":[],
         "y_values":r.y_queries.iter().map(|&km|json!([km,y(km)])).collect::<Vec<_>>() }),
     )
 }

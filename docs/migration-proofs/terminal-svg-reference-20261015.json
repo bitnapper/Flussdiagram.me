@@ -1,0 +1,615 @@
+{
+  "schema_version": 1,
+  "date": "2026-10-15",
+  "base_remote_head": "378bfb500dfa875de5785c486347591e4b9d9232",
+  "protocol": 61,
+  "python": "3.12.14",
+  "worker_sha256": "3122e62735d94de4e5e80d9459388a1a56419cf9c8da5b1c71f424fe1136f7e8",
+  "test_counts": {
+    "full_suite": 5703,
+    "new_terminal_cases": 217,
+    "targeted_all_fragments_and_plans": 790,
+    "rust_unit": 32
+  },
+  "validation": {
+    "full_suite": "passed",
+    "rust_unit": "passed",
+    "rustfmt": "passed",
+    "clippy_warnings_denied": "passed",
+    "installed_wheel": "passed",
+    "release_targeted": "passed"
+  },
+  "artifacts": {
+    "simple-compact-uniform-embedded": {
+      "bytes": 21464,
+      "python_sha256": "20463b2d997472059f740617dfe891910280eea45ed7a705ec2c8f613e4bcb53",
+      "rust_svg_sha256": "20463b2d997472059f740617dfe891910280eea45ed7a705ec2c8f613e4bcb53",
+      "previous_metro_branch_stage_sha256": "20463b2d997472059f740617dfe891910280eea45ed7a705ec2c8f613e4bcb53"
+    },
+    "simple-compact-uniform-standalone": {
+      "bytes": 21562,
+      "python_sha256": "cb08a8204a71555b6af7046cfb6b1f06cc9cc167a56034a4fbed0bd5dd031b19",
+      "rust_svg_sha256": "cb08a8204a71555b6af7046cfb6b1f06cc9cc167a56034a4fbed0bd5dd031b19",
+      "previous_metro_branch_stage_sha256": "cb08a8204a71555b6af7046cfb6b1f06cc9cc167a56034a4fbed0bd5dd031b19"
+    },
+    "simple-compact-proportional-embedded": {
+      "bytes": 24908,
+      "python_sha256": "b4854168c64c89d35403e58037950ed6695b1fe4f965060ff67677498fdb0f46",
+      "rust_svg_sha256": "b4854168c64c89d35403e58037950ed6695b1fe4f965060ff67677498fdb0f46",
+      "previous_metro_branch_stage_sha256": "b4854168c64c89d35403e58037950ed6695b1fe4f965060ff67677498fdb0f46"
+    },
+    "simple-compact-proportional-standalone": {
+      "bytes": 25018,
+      "python_sha256": "f0f483ab785d153199f152089714f081c573959ab98df0c836d8f696249541dc",
+      "rust_svg_sha256": "f0f483ab785d153199f152089714f081c573959ab98df0c836d8f696249541dc",
+      "previous_metro_branch_stage_sha256": "f0f483ab785d153199f152089714f081c573959ab98df0c836d8f696249541dc"
+    },
+    "simple-wide-uniform-embedded": {
+      "bytes": 21930,
+      "python_sha256": "8ce810d350cf5a7a3ca947f0aab165aca65409011575b0ced0f4116b4e171f40",
+      "rust_svg_sha256": "8ce810d350cf5a7a3ca947f0aab165aca65409011575b0ced0f4116b4e171f40",
+      "previous_metro_branch_stage_sha256": "8ce810d350cf5a7a3ca947f0aab165aca65409011575b0ced0f4116b4e171f40"
+    },
+    "simple-wide-uniform-standalone": {
+      "bytes": 22028,
+      "python_sha256": "8460ddc8d8cf9e68775ae7f83473f8132b562bb214c32f1e83502e1f2dc1f92b",
+      "rust_svg_sha256": "8460ddc8d8cf9e68775ae7f83473f8132b562bb214c32f1e83502e1f2dc1f92b",
+      "previous_metro_branch_stage_sha256": "8460ddc8d8cf9e68775ae7f83473f8132b562bb214c32f1e83502e1f2dc1f92b"
+    },
+    "simple-wide-proportional-embedded": {
+      "bytes": 25374,
+      "python_sha256": "eb259856f0cd3a34d07dc01193302ecc783fa2ac77ab5641761d2ec5c62e86a6",
+      "rust_svg_sha256": "eb259856f0cd3a34d07dc01193302ecc783fa2ac77ab5641761d2ec5c62e86a6",
+      "previous_metro_branch_stage_sha256": "eb259856f0cd3a34d07dc01193302ecc783fa2ac77ab5641761d2ec5c62e86a6"
+    },
+    "simple-wide-proportional-standalone": {
+      "bytes": 25484,
+      "python_sha256": "d1b85b21268a45a56aabc523d2f35e8252e36b96d61f1d4c0a9663978278a7f7",
+      "rust_svg_sha256": "d1b85b21268a45a56aabc523d2f35e8252e36b96d61f1d4c0a9663978278a7f7",
+      "previous_metro_branch_stage_sha256": "d1b85b21268a45a56aabc523d2f35e8252e36b96d61f1d4c0a9663978278a7f7"
+    },
+    "simple-metro-uniform-embedded": {
+      "bytes": 21721,
+      "python_sha256": "eb05cc5fc73e514a90763f4097afec78104d0e8095d033fb3c50bb5966e7c0cd",
+      "rust_svg_sha256": "eb05cc5fc73e514a90763f4097afec78104d0e8095d033fb3c50bb5966e7c0cd",
+      "previous_metro_branch_stage_sha256": "eb05cc5fc73e514a90763f4097afec78104d0e8095d033fb3c50bb5966e7c0cd"
+    },
+    "simple-metro-uniform-standalone": {
+      "bytes": 21819,
+      "python_sha256": "393b0d2bac8d69ab9dfa0842cced2849d1082949ecb741a927ebba8879276ce0",
+      "rust_svg_sha256": "393b0d2bac8d69ab9dfa0842cced2849d1082949ecb741a927ebba8879276ce0",
+      "previous_metro_branch_stage_sha256": "393b0d2bac8d69ab9dfa0842cced2849d1082949ecb741a927ebba8879276ce0"
+    },
+    "simple-metro-proportional-embedded": {
+      "bytes": 24855,
+      "python_sha256": "ea4e8d88477ca9be6a2f343c98e9dc6f0faed4e6f3dddff1c3ce05fe3a2e2408",
+      "rust_svg_sha256": "ea4e8d88477ca9be6a2f343c98e9dc6f0faed4e6f3dddff1c3ce05fe3a2e2408",
+      "previous_metro_branch_stage_sha256": "ea4e8d88477ca9be6a2f343c98e9dc6f0faed4e6f3dddff1c3ce05fe3a2e2408"
+    },
+    "simple-metro-proportional-standalone": {
+      "bytes": 24967,
+      "python_sha256": "1cd16f9a37a4e3583823465f22f4ef63cc32b07979abade264ad68c440faa6a4",
+      "rust_svg_sha256": "1cd16f9a37a4e3583823465f22f4ef63cc32b07979abade264ad68c440faa6a4",
+      "previous_metro_branch_stage_sha256": "1cd16f9a37a4e3583823465f22f4ef63cc32b07979abade264ad68c440faa6a4"
+    },
+    "side_stream-compact-uniform-embedded": {
+      "bytes": 19664,
+      "python_sha256": "6899d018a52d41d501097f09733953da077d500527ec8267585aacb706601b95",
+      "rust_svg_sha256": "6899d018a52d41d501097f09733953da077d500527ec8267585aacb706601b95",
+      "previous_metro_branch_stage_sha256": "6899d018a52d41d501097f09733953da077d500527ec8267585aacb706601b95"
+    },
+    "side_stream-compact-uniform-standalone": {
+      "bytes": 19648,
+      "python_sha256": "02d33f373db61206b16e2e5e1f7a4e943466f84bffa57f77aa90701e781d0ef4",
+      "rust_svg_sha256": "02d33f373db61206b16e2e5e1f7a4e943466f84bffa57f77aa90701e781d0ef4",
+      "previous_metro_branch_stage_sha256": "02d33f373db61206b16e2e5e1f7a4e943466f84bffa57f77aa90701e781d0ef4"
+    },
+    "side_stream-compact-proportional-embedded": {
+      "bytes": 25041,
+      "python_sha256": "4528c1e0689e4b4f68b302e1178ff44310c5262867210429e4c9b7fbbfe968a7",
+      "rust_svg_sha256": "4528c1e0689e4b4f68b302e1178ff44310c5262867210429e4c9b7fbbfe968a7",
+      "previous_metro_branch_stage_sha256": "4528c1e0689e4b4f68b302e1178ff44310c5262867210429e4c9b7fbbfe968a7"
+    },
+    "side_stream-compact-proportional-standalone": {
+      "bytes": 25144,
+      "python_sha256": "2e483ef0250bb5ec0992c44c9ca8d566caf8510f6911e0ff8098e2bbc4f2d8f5",
+      "rust_svg_sha256": "2e483ef0250bb5ec0992c44c9ca8d566caf8510f6911e0ff8098e2bbc4f2d8f5",
+      "previous_metro_branch_stage_sha256": "2e483ef0250bb5ec0992c44c9ca8d566caf8510f6911e0ff8098e2bbc4f2d8f5"
+    },
+    "side_stream-wide-uniform-embedded": {
+      "bytes": 20585,
+      "python_sha256": "b0d9ee844d875a827c009edade64a77ecfbec8220cb70813365a7a7f6888b11d",
+      "rust_svg_sha256": "b0d9ee844d875a827c009edade64a77ecfbec8220cb70813365a7a7f6888b11d",
+      "previous_metro_branch_stage_sha256": "b0d9ee844d875a827c009edade64a77ecfbec8220cb70813365a7a7f6888b11d"
+    },
+    "side_stream-wide-uniform-standalone": {
+      "bytes": 20569,
+      "python_sha256": "6c7ac212255c406b3a9eee7ecee4307aa8beb711dae7f60bd86c156ad7c1d056",
+      "rust_svg_sha256": "6c7ac212255c406b3a9eee7ecee4307aa8beb711dae7f60bd86c156ad7c1d056",
+      "previous_metro_branch_stage_sha256": "6c7ac212255c406b3a9eee7ecee4307aa8beb711dae7f60bd86c156ad7c1d056"
+    },
+    "side_stream-wide-proportional-embedded": {
+      "bytes": 25962,
+      "python_sha256": "c9ea55d67ff8f0cd08134ce94cf12943d369ac1a013489668c8e6b1657674bc7",
+      "rust_svg_sha256": "c9ea55d67ff8f0cd08134ce94cf12943d369ac1a013489668c8e6b1657674bc7",
+      "previous_metro_branch_stage_sha256": "c9ea55d67ff8f0cd08134ce94cf12943d369ac1a013489668c8e6b1657674bc7"
+    },
+    "side_stream-wide-proportional-standalone": {
+      "bytes": 26065,
+      "python_sha256": "de7b65c2cf980e8bfae242f2449ca864a7721f1a2a6e09eed5a0b8da2788c9ab",
+      "rust_svg_sha256": "de7b65c2cf980e8bfae242f2449ca864a7721f1a2a6e09eed5a0b8da2788c9ab",
+      "previous_metro_branch_stage_sha256": "de7b65c2cf980e8bfae242f2449ca864a7721f1a2a6e09eed5a0b8da2788c9ab"
+    },
+    "side_stream-metro-uniform-embedded": {
+      "bytes": 20295,
+      "python_sha256": "03faae8e26f771bb93a21c9b0a7daf028875bcea2869d91695676f49e470b649",
+      "rust_svg_sha256": "03faae8e26f771bb93a21c9b0a7daf028875bcea2869d91695676f49e470b649",
+      "previous_metro_branch_stage_sha256": "03faae8e26f771bb93a21c9b0a7daf028875bcea2869d91695676f49e470b649"
+    },
+    "side_stream-metro-uniform-standalone": {
+      "bytes": 20387,
+      "python_sha256": "9144029b98d04b727ddc7cf4e6eafd138658530861c8fc2b9b1f784c94d72e8b",
+      "rust_svg_sha256": "9144029b98d04b727ddc7cf4e6eafd138658530861c8fc2b9b1f784c94d72e8b",
+      "previous_metro_branch_stage_sha256": "9144029b98d04b727ddc7cf4e6eafd138658530861c8fc2b9b1f784c94d72e8b"
+    },
+    "side_stream-metro-proportional-embedded": {
+      "bytes": 24484,
+      "python_sha256": "f67ca09f6900eb853ee4b70dc37fabeafa68685b801091fbad5225e6fde870ba",
+      "rust_svg_sha256": "f67ca09f6900eb853ee4b70dc37fabeafa68685b801091fbad5225e6fde870ba",
+      "previous_metro_branch_stage_sha256": "f67ca09f6900eb853ee4b70dc37fabeafa68685b801091fbad5225e6fde870ba"
+    },
+    "side_stream-metro-proportional-standalone": {
+      "bytes": 24589,
+      "python_sha256": "c56bc26e2c8e257e161c31a487deb1bd7fac099500f8805e09b2f3fc4a227fb2",
+      "rust_svg_sha256": "c56bc26e2c8e257e161c31a487deb1bd7fac099500f8805e09b2f3fc4a227fb2",
+      "previous_metro_branch_stage_sha256": "c56bc26e2c8e257e161c31a487deb1bd7fac099500f8805e09b2f3fc4a227fb2"
+    },
+    "osm_relation-compact-uniform-embedded": {
+      "bytes": 19289,
+      "python_sha256": "65f937a5932e0bc10a0eef1c7d00dfdba2d47d5d978832de3a0049ef738d751c",
+      "rust_svg_sha256": "65f937a5932e0bc10a0eef1c7d00dfdba2d47d5d978832de3a0049ef738d751c",
+      "previous_metro_branch_stage_sha256": "65f937a5932e0bc10a0eef1c7d00dfdba2d47d5d978832de3a0049ef738d751c"
+    },
+    "osm_relation-compact-uniform-standalone": {
+      "bytes": 19383,
+      "python_sha256": "fa5a6aba358f23eb6b8812e7442dbe3ea67f00a2a738a4a35bff41c47287f1f5",
+      "rust_svg_sha256": "fa5a6aba358f23eb6b8812e7442dbe3ea67f00a2a738a4a35bff41c47287f1f5",
+      "previous_metro_branch_stage_sha256": "fa5a6aba358f23eb6b8812e7442dbe3ea67f00a2a738a4a35bff41c47287f1f5"
+    },
+    "osm_relation-compact-proportional-embedded": {
+      "bytes": 22743,
+      "python_sha256": "8409c3df03b8646871c21accc390fc2526dbce07ddf52a8cafed4483d8bce110",
+      "rust_svg_sha256": "8409c3df03b8646871c21accc390fc2526dbce07ddf52a8cafed4483d8bce110",
+      "previous_metro_branch_stage_sha256": "8409c3df03b8646871c21accc390fc2526dbce07ddf52a8cafed4483d8bce110"
+    },
+    "osm_relation-compact-proportional-standalone": {
+      "bytes": 22839,
+      "python_sha256": "f94713311049bc0a2e97b7e4e7c04e073418677f7f665e21095307262444d812",
+      "rust_svg_sha256": "f94713311049bc0a2e97b7e4e7c04e073418677f7f665e21095307262444d812",
+      "previous_metro_branch_stage_sha256": "f94713311049bc0a2e97b7e4e7c04e073418677f7f665e21095307262444d812"
+    },
+    "osm_relation-wide-uniform-embedded": {
+      "bytes": 19978,
+      "python_sha256": "9b09ba2101f62aaf13bd7f18d6f30ab6652e288b5caa4a0633e59895f629e935",
+      "rust_svg_sha256": "9b09ba2101f62aaf13bd7f18d6f30ab6652e288b5caa4a0633e59895f629e935",
+      "previous_metro_branch_stage_sha256": "9b09ba2101f62aaf13bd7f18d6f30ab6652e288b5caa4a0633e59895f629e935"
+    },
+    "osm_relation-wide-uniform-standalone": {
+      "bytes": 20072,
+      "python_sha256": "02c90f8350654df85eb22c108bd9c51eec35c08c3a16b39660b5c325b403fb0e",
+      "rust_svg_sha256": "02c90f8350654df85eb22c108bd9c51eec35c08c3a16b39660b5c325b403fb0e",
+      "previous_metro_branch_stage_sha256": "02c90f8350654df85eb22c108bd9c51eec35c08c3a16b39660b5c325b403fb0e"
+    },
+    "osm_relation-wide-proportional-embedded": {
+      "bytes": 23432,
+      "python_sha256": "dd873f6178831effc642275ed4cd16676117cced16901e014766aa93342aa76d",
+      "rust_svg_sha256": "dd873f6178831effc642275ed4cd16676117cced16901e014766aa93342aa76d",
+      "previous_metro_branch_stage_sha256": "dd873f6178831effc642275ed4cd16676117cced16901e014766aa93342aa76d"
+    },
+    "osm_relation-wide-proportional-standalone": {
+      "bytes": 23528,
+      "python_sha256": "854c73cb0158b18a3bbccaf7e3ff9d6c4fe0b4cc4fb0d7492bcf1b872cfcc14a",
+      "rust_svg_sha256": "854c73cb0158b18a3bbccaf7e3ff9d6c4fe0b4cc4fb0d7492bcf1b872cfcc14a",
+      "previous_metro_branch_stage_sha256": "854c73cb0158b18a3bbccaf7e3ff9d6c4fe0b4cc4fb0d7492bcf1b872cfcc14a"
+    },
+    "osm_relation-metro-uniform-embedded": {
+      "bytes": 18747,
+      "python_sha256": "a7a088dcdb7c9e46d100b9e96e6513cf8aadd8eac9e07dc2920358e3567901b4",
+      "rust_svg_sha256": "a7a088dcdb7c9e46d100b9e96e6513cf8aadd8eac9e07dc2920358e3567901b4",
+      "previous_metro_branch_stage_sha256": "a7a088dcdb7c9e46d100b9e96e6513cf8aadd8eac9e07dc2920358e3567901b4"
+    },
+    "osm_relation-metro-uniform-standalone": {
+      "bytes": 18841,
+      "python_sha256": "62d883c685d8d0f1d8716cc8d917504b1508a53fe3077b3deaccb7af3e88c934",
+      "rust_svg_sha256": "62d883c685d8d0f1d8716cc8d917504b1508a53fe3077b3deaccb7af3e88c934",
+      "previous_metro_branch_stage_sha256": "62d883c685d8d0f1d8716cc8d917504b1508a53fe3077b3deaccb7af3e88c934"
+    },
+    "osm_relation-metro-proportional-embedded": {
+      "bytes": 22200,
+      "python_sha256": "a6e1fa2f1500d009fa79333ee5b906e07a9e753bb5bbb7896d9494284a56fd0a",
+      "rust_svg_sha256": "a6e1fa2f1500d009fa79333ee5b906e07a9e753bb5bbb7896d9494284a56fd0a",
+      "previous_metro_branch_stage_sha256": "a6e1fa2f1500d009fa79333ee5b906e07a9e753bb5bbb7896d9494284a56fd0a"
+    },
+    "osm_relation-metro-proportional-standalone": {
+      "bytes": 22297,
+      "python_sha256": "19141f29283166566d16c9f2c973961c14f229f70cf4f9225873a7d1978ac076",
+      "rust_svg_sha256": "19141f29283166566d16c9f2c973961c14f229f70cf4f9225873a7d1978ac076",
+      "previous_metro_branch_stage_sha256": "19141f29283166566d16c9f2c973961c14f229f70cf4f9225873a7d1978ac076"
+    },
+    "rhumekanal-compact-uniform-embedded": {
+      "bytes": 25323,
+      "python_sha256": "524bc2794cd6139857a2c43c0b733e45be3ee68355ff4c53dab36af878f725de",
+      "rust_svg_sha256": "524bc2794cd6139857a2c43c0b733e45be3ee68355ff4c53dab36af878f725de",
+      "previous_metro_branch_stage_sha256": "524bc2794cd6139857a2c43c0b733e45be3ee68355ff4c53dab36af878f725de"
+    },
+    "rhumekanal-compact-uniform-standalone": {
+      "bytes": 25417,
+      "python_sha256": "834d9d9a11a62d2e2976ee6fd5ee24e112c49b574749f9c71ac8286ccecf549d",
+      "rust_svg_sha256": "834d9d9a11a62d2e2976ee6fd5ee24e112c49b574749f9c71ac8286ccecf549d",
+      "previous_metro_branch_stage_sha256": "834d9d9a11a62d2e2976ee6fd5ee24e112c49b574749f9c71ac8286ccecf549d"
+    },
+    "rhumekanal-compact-proportional-embedded": {
+      "bytes": 28780,
+      "python_sha256": "6105a32c1d8eff94ad0e5c73adc948c246e13180d3ad9664a8db1d12289e3ffe",
+      "rust_svg_sha256": "6105a32c1d8eff94ad0e5c73adc948c246e13180d3ad9664a8db1d12289e3ffe",
+      "previous_metro_branch_stage_sha256": "6105a32c1d8eff94ad0e5c73adc948c246e13180d3ad9664a8db1d12289e3ffe"
+    },
+    "rhumekanal-compact-proportional-standalone": {
+      "bytes": 28883,
+      "python_sha256": "8e12c0b7f8f3fc36c813ac4d754380ff81d02249469369ddb4ea6e60f2b23a60",
+      "rust_svg_sha256": "8e12c0b7f8f3fc36c813ac4d754380ff81d02249469369ddb4ea6e60f2b23a60",
+      "previous_metro_branch_stage_sha256": "8e12c0b7f8f3fc36c813ac4d754380ff81d02249469369ddb4ea6e60f2b23a60"
+    },
+    "rhumekanal-wide-uniform-embedded": {
+      "bytes": 26473,
+      "python_sha256": "4745d0e8605fb49f1909952c867af40bdeee133ec2a2132d19650b52a308f5d9",
+      "rust_svg_sha256": "4745d0e8605fb49f1909952c867af40bdeee133ec2a2132d19650b52a308f5d9",
+      "previous_metro_branch_stage_sha256": "4745d0e8605fb49f1909952c867af40bdeee133ec2a2132d19650b52a308f5d9"
+    },
+    "rhumekanal-wide-uniform-standalone": {
+      "bytes": 26567,
+      "python_sha256": "db290954854c7a5f539e3b8a4f85fb42763d049be8773441a8ae6c6eb858315b",
+      "rust_svg_sha256": "db290954854c7a5f539e3b8a4f85fb42763d049be8773441a8ae6c6eb858315b",
+      "previous_metro_branch_stage_sha256": "db290954854c7a5f539e3b8a4f85fb42763d049be8773441a8ae6c6eb858315b"
+    },
+    "rhumekanal-wide-proportional-embedded": {
+      "bytes": 29930,
+      "python_sha256": "6d3c14a7517f1a7ce638262ca25476dfd13745e93e3f2df9c5f5dfd6f03e4365",
+      "rust_svg_sha256": "6d3c14a7517f1a7ce638262ca25476dfd13745e93e3f2df9c5f5dfd6f03e4365",
+      "previous_metro_branch_stage_sha256": "6d3c14a7517f1a7ce638262ca25476dfd13745e93e3f2df9c5f5dfd6f03e4365"
+    },
+    "rhumekanal-wide-proportional-standalone": {
+      "bytes": 30033,
+      "python_sha256": "75e20d095b9ac535d19adac781ae5215daa7317e98189285797960e377d0f911",
+      "rust_svg_sha256": "75e20d095b9ac535d19adac781ae5215daa7317e98189285797960e377d0f911",
+      "previous_metro_branch_stage_sha256": "75e20d095b9ac535d19adac781ae5215daa7317e98189285797960e377d0f911"
+    },
+    "rhumekanal-metro-uniform-embedded": {
+      "bytes": 25087,
+      "python_sha256": "c81e4c6ab3807213c499c85ae1bf2da20adf1341ff76073fd9482167be1d040e",
+      "rust_svg_sha256": "c81e4c6ab3807213c499c85ae1bf2da20adf1341ff76073fd9482167be1d040e",
+      "previous_metro_branch_stage_sha256": "c81e4c6ab3807213c499c85ae1bf2da20adf1341ff76073fd9482167be1d040e"
+    },
+    "rhumekanal-metro-uniform-standalone": {
+      "bytes": 25169,
+      "python_sha256": "01179a351bc0e361c465f7404d5ddfb1a6526e0f6f2091847034fad0ac0f834f",
+      "rust_svg_sha256": "01179a351bc0e361c465f7404d5ddfb1a6526e0f6f2091847034fad0ac0f834f",
+      "previous_metro_branch_stage_sha256": "01179a351bc0e361c465f7404d5ddfb1a6526e0f6f2091847034fad0ac0f834f"
+    },
+    "rhumekanal-metro-proportional-embedded": {
+      "bytes": 29126,
+      "python_sha256": "89a266f664a5534a1cd631709d90e3d7db9fbc61d4a3ab8fbe4ecb17d2814631",
+      "rust_svg_sha256": "89a266f664a5534a1cd631709d90e3d7db9fbc61d4a3ab8fbe4ecb17d2814631",
+      "previous_metro_branch_stage_sha256": "89a266f664a5534a1cd631709d90e3d7db9fbc61d4a3ab8fbe4ecb17d2814631"
+    },
+    "rhumekanal-metro-proportional-standalone": {
+      "bytes": 29220,
+      "python_sha256": "eddd63271de6a32d05b11cd2ef6ca4dc85f0daf8be47b136b771d692186d014c",
+      "rust_svg_sha256": "eddd63271de6a32d05b11cd2ef6ca4dc85f0daf8be47b136b771d692186d014c",
+      "previous_metro_branch_stage_sha256": "eddd63271de6a32d05b11cd2ef6ca4dc85f0daf8be47b136b771d692186d014c"
+    },
+    "rhumekanal_old-compact-uniform-embedded": {
+      "bytes": 25320,
+      "python_sha256": "faeb9883f49db9713f941bbc463e2b5fce111af1a382880becc2dcace71723dc",
+      "rust_svg_sha256": "faeb9883f49db9713f941bbc463e2b5fce111af1a382880becc2dcace71723dc",
+      "previous_metro_branch_stage_sha256": "faeb9883f49db9713f941bbc463e2b5fce111af1a382880becc2dcace71723dc"
+    },
+    "rhumekanal_old-compact-uniform-standalone": {
+      "bytes": 25414,
+      "python_sha256": "88004ac24a9a414c5ca23995a217dcbec6c11a19c49a8e9502c5f8103db898f0",
+      "rust_svg_sha256": "88004ac24a9a414c5ca23995a217dcbec6c11a19c49a8e9502c5f8103db898f0",
+      "previous_metro_branch_stage_sha256": "88004ac24a9a414c5ca23995a217dcbec6c11a19c49a8e9502c5f8103db898f0"
+    },
+    "rhumekanal_old-compact-proportional-embedded": {
+      "bytes": 28777,
+      "python_sha256": "93a4f24bc7be4284d568fc005bcfe42c604db57d811ebf127fc9bb83fd8022fd",
+      "rust_svg_sha256": "93a4f24bc7be4284d568fc005bcfe42c604db57d811ebf127fc9bb83fd8022fd",
+      "previous_metro_branch_stage_sha256": "93a4f24bc7be4284d568fc005bcfe42c604db57d811ebf127fc9bb83fd8022fd"
+    },
+    "rhumekanal_old-compact-proportional-standalone": {
+      "bytes": 28880,
+      "python_sha256": "12bf88ef8114e9bf15682d5640da81690dc88dc140a9e3962a518da0bfb9a8c0",
+      "rust_svg_sha256": "12bf88ef8114e9bf15682d5640da81690dc88dc140a9e3962a518da0bfb9a8c0",
+      "previous_metro_branch_stage_sha256": "12bf88ef8114e9bf15682d5640da81690dc88dc140a9e3962a518da0bfb9a8c0"
+    },
+    "rhumekanal_old-wide-uniform-embedded": {
+      "bytes": 26470,
+      "python_sha256": "08126272440677028cf16d332806319c78e2dc04e8dabbdae75ad308b6b53ee9",
+      "rust_svg_sha256": "08126272440677028cf16d332806319c78e2dc04e8dabbdae75ad308b6b53ee9",
+      "previous_metro_branch_stage_sha256": "08126272440677028cf16d332806319c78e2dc04e8dabbdae75ad308b6b53ee9"
+    },
+    "rhumekanal_old-wide-uniform-standalone": {
+      "bytes": 26564,
+      "python_sha256": "00683713e4192ec0efeeeafd1565ae7433311af14e29e9ee708bc4dde82fdc8c",
+      "rust_svg_sha256": "00683713e4192ec0efeeeafd1565ae7433311af14e29e9ee708bc4dde82fdc8c",
+      "previous_metro_branch_stage_sha256": "00683713e4192ec0efeeeafd1565ae7433311af14e29e9ee708bc4dde82fdc8c"
+    },
+    "rhumekanal_old-wide-proportional-embedded": {
+      "bytes": 29927,
+      "python_sha256": "37771f3f033441e7093e8e9769326ab1c878b01d607a9eaa3247650269927d7e",
+      "rust_svg_sha256": "37771f3f033441e7093e8e9769326ab1c878b01d607a9eaa3247650269927d7e",
+      "previous_metro_branch_stage_sha256": "37771f3f033441e7093e8e9769326ab1c878b01d607a9eaa3247650269927d7e"
+    },
+    "rhumekanal_old-wide-proportional-standalone": {
+      "bytes": 30030,
+      "python_sha256": "95ceadc57c0b1070a5bc0b3481cdb2b764d686652e65d020952cb25bf8a401b5",
+      "rust_svg_sha256": "95ceadc57c0b1070a5bc0b3481cdb2b764d686652e65d020952cb25bf8a401b5",
+      "previous_metro_branch_stage_sha256": "95ceadc57c0b1070a5bc0b3481cdb2b764d686652e65d020952cb25bf8a401b5"
+    },
+    "rhumekanal_old-metro-uniform-embedded": {
+      "bytes": 25084,
+      "python_sha256": "a4eb0a7a44e64c6e66479b6492ce678f4db1542aebab4c87e30b5ce2ed424df8",
+      "rust_svg_sha256": "a4eb0a7a44e64c6e66479b6492ce678f4db1542aebab4c87e30b5ce2ed424df8",
+      "previous_metro_branch_stage_sha256": "a4eb0a7a44e64c6e66479b6492ce678f4db1542aebab4c87e30b5ce2ed424df8"
+    },
+    "rhumekanal_old-metro-uniform-standalone": {
+      "bytes": 25166,
+      "python_sha256": "7eeaca2da1181958af82e81b15cbb74c1448fceaf1fb28e48a240abeb3075c3c",
+      "rust_svg_sha256": "7eeaca2da1181958af82e81b15cbb74c1448fceaf1fb28e48a240abeb3075c3c",
+      "previous_metro_branch_stage_sha256": "7eeaca2da1181958af82e81b15cbb74c1448fceaf1fb28e48a240abeb3075c3c"
+    },
+    "rhumekanal_old-metro-proportional-embedded": {
+      "bytes": 29123,
+      "python_sha256": "d15a134375efd1b794097e9eaead4e75d1df7f74c3cc46bc7ea9a04a11965f29",
+      "rust_svg_sha256": "d15a134375efd1b794097e9eaead4e75d1df7f74c3cc46bc7ea9a04a11965f29",
+      "previous_metro_branch_stage_sha256": "d15a134375efd1b794097e9eaead4e75d1df7f74c3cc46bc7ea9a04a11965f29"
+    },
+    "rhumekanal_old-metro-proportional-standalone": {
+      "bytes": 29217,
+      "python_sha256": "d381f084e47e7d27f3377739c2a7989f5f74cc6c3552de9cfe1ae0227fa24dc6",
+      "rust_svg_sha256": "d381f084e47e7d27f3377739c2a7989f5f74cc6c3552de9cfe1ae0227fa24dc6",
+      "previous_metro_branch_stage_sha256": "d381f084e47e7d27f3377739c2a7989f5f74cc6c3552de9cfe1ae0227fa24dc6"
+    },
+    "muehlengraben-compact-uniform-embedded": {
+      "bytes": 47972,
+      "python_sha256": "2f2de94cc30598e536f19b558e02ce578fdfe7d6174d28133e802e27da4a689d",
+      "rust_svg_sha256": "2f2de94cc30598e536f19b558e02ce578fdfe7d6174d28133e802e27da4a689d",
+      "previous_metro_branch_stage_sha256": "2f2de94cc30598e536f19b558e02ce578fdfe7d6174d28133e802e27da4a689d"
+    },
+    "muehlengraben-compact-uniform-standalone": {
+      "bytes": 48070,
+      "python_sha256": "3d02e1a8ec9fb3ba338700ed310d90adca848b19372b1554dc11062b402e64c2",
+      "rust_svg_sha256": "3d02e1a8ec9fb3ba338700ed310d90adca848b19372b1554dc11062b402e64c2",
+      "previous_metro_branch_stage_sha256": "3d02e1a8ec9fb3ba338700ed310d90adca848b19372b1554dc11062b402e64c2"
+    },
+    "muehlengraben-compact-proportional-embedded": {
+      "bytes": 49405,
+      "python_sha256": "76e1bf503435b55c7cb240dcb8818dcebfbbcc64cbb1de6a948472358591a17b",
+      "rust_svg_sha256": "76e1bf503435b55c7cb240dcb8818dcebfbbcc64cbb1de6a948472358591a17b",
+      "previous_metro_branch_stage_sha256": "76e1bf503435b55c7cb240dcb8818dcebfbbcc64cbb1de6a948472358591a17b"
+    },
+    "muehlengraben-compact-proportional-standalone": {
+      "bytes": 49504,
+      "python_sha256": "9d7cfd6326ef75b7583aef47c383fd962c31e5657104eb2919f4217e06221e41",
+      "rust_svg_sha256": "9d7cfd6326ef75b7583aef47c383fd962c31e5657104eb2919f4217e06221e41",
+      "previous_metro_branch_stage_sha256": "9d7cfd6326ef75b7583aef47c383fd962c31e5657104eb2919f4217e06221e41"
+    },
+    "muehlengraben-wide-uniform-embedded": {
+      "bytes": 50052,
+      "python_sha256": "cdb5c664b863decfd3d8dd71249df902635b46356f8abc1e8c200f2e135681f1",
+      "rust_svg_sha256": "cdb5c664b863decfd3d8dd71249df902635b46356f8abc1e8c200f2e135681f1",
+      "previous_metro_branch_stage_sha256": "cdb5c664b863decfd3d8dd71249df902635b46356f8abc1e8c200f2e135681f1"
+    },
+    "muehlengraben-wide-uniform-standalone": {
+      "bytes": 50150,
+      "python_sha256": "8c4a2bae541dd53cdf45e17ec7258959f2791433c5f10bc8ee11731589ab8d31",
+      "rust_svg_sha256": "8c4a2bae541dd53cdf45e17ec7258959f2791433c5f10bc8ee11731589ab8d31",
+      "previous_metro_branch_stage_sha256": "8c4a2bae541dd53cdf45e17ec7258959f2791433c5f10bc8ee11731589ab8d31"
+    },
+    "muehlengraben-wide-proportional-embedded": {
+      "bytes": 51485,
+      "python_sha256": "5c2a760b359482bc3ec93b5a0ae8591b6d5ea395860dbabd1399ded228bcc8d4",
+      "rust_svg_sha256": "5c2a760b359482bc3ec93b5a0ae8591b6d5ea395860dbabd1399ded228bcc8d4",
+      "previous_metro_branch_stage_sha256": "5c2a760b359482bc3ec93b5a0ae8591b6d5ea395860dbabd1399ded228bcc8d4"
+    },
+    "muehlengraben-wide-proportional-standalone": {
+      "bytes": 51584,
+      "python_sha256": "ccf16ba2cb80f0d77ad9001fa4712f62497841f3bdea9a0a884f16056fe4cf35",
+      "rust_svg_sha256": "ccf16ba2cb80f0d77ad9001fa4712f62497841f3bdea9a0a884f16056fe4cf35",
+      "previous_metro_branch_stage_sha256": "ccf16ba2cb80f0d77ad9001fa4712f62497841f3bdea9a0a884f16056fe4cf35"
+    },
+    "muehlengraben-metro-uniform-embedded": {
+      "bytes": 49392,
+      "python_sha256": "f621ca129508bf7415bf1c76f1f21a898edc508855bd17a88f7f46dafd2b5dfd",
+      "rust_svg_sha256": "f621ca129508bf7415bf1c76f1f21a898edc508855bd17a88f7f46dafd2b5dfd",
+      "previous_metro_branch_stage_sha256": "f621ca129508bf7415bf1c76f1f21a898edc508855bd17a88f7f46dafd2b5dfd"
+    },
+    "muehlengraben-metro-uniform-standalone": {
+      "bytes": 49496,
+      "python_sha256": "ec03924ba3f0af9c67ae9dfb5d41aadb447f4e304098d50136029b43edf48492",
+      "rust_svg_sha256": "ec03924ba3f0af9c67ae9dfb5d41aadb447f4e304098d50136029b43edf48492",
+      "previous_metro_branch_stage_sha256": "ec03924ba3f0af9c67ae9dfb5d41aadb447f4e304098d50136029b43edf48492"
+    },
+    "muehlengraben-metro-proportional-embedded": {
+      "bytes": 51666,
+      "python_sha256": "eedd9769b7936a7a2115eeca187be962a088dd6a7f0179244cedc8fc0e5bf925",
+      "rust_svg_sha256": "eedd9769b7936a7a2115eeca187be962a088dd6a7f0179244cedc8fc0e5bf925",
+      "previous_metro_branch_stage_sha256": "eedd9769b7936a7a2115eeca187be962a088dd6a7f0179244cedc8fc0e5bf925"
+    },
+    "muehlengraben-metro-proportional-standalone": {
+      "bytes": 51767,
+      "python_sha256": "afd4905a36c788ac20f7f5383b4696d148636a15bac55cf2e97e9bc70774e66b",
+      "rust_svg_sha256": "afd4905a36c788ac20f7f5383b4696d148636a15bac55cf2e97e9bc70774e66b",
+      "previous_metro_branch_stage_sha256": "afd4905a36c788ac20f7f5383b4696d148636a15bac55cf2e97e9bc70774e66b"
+    },
+    "edge_cases-compact-uniform-embedded": {
+      "bytes": 30896,
+      "python_sha256": "9805583b0bcfaab77f64780997b72096cfaa5da5590f473c7224b9826f590985",
+      "rust_svg_sha256": "9805583b0bcfaab77f64780997b72096cfaa5da5590f473c7224b9826f590985",
+      "previous_metro_branch_stage_sha256": "9805583b0bcfaab77f64780997b72096cfaa5da5590f473c7224b9826f590985"
+    },
+    "edge_cases-compact-uniform-standalone": {
+      "bytes": 31006,
+      "python_sha256": "4865f645c35e6840bee8eef51a43bfd8f6723e7945faacf2dd161a785565cd19",
+      "rust_svg_sha256": "4865f645c35e6840bee8eef51a43bfd8f6723e7945faacf2dd161a785565cd19",
+      "previous_metro_branch_stage_sha256": "4865f645c35e6840bee8eef51a43bfd8f6723e7945faacf2dd161a785565cd19"
+    },
+    "edge_cases-compact-proportional-embedded": {
+      "bytes": 38788,
+      "python_sha256": "0ca2f312bbb139ab96606f2eb4377876e29a0e098d77c67864186a4450f61c93",
+      "rust_svg_sha256": "0ca2f312bbb139ab96606f2eb4377876e29a0e098d77c67864186a4450f61c93",
+      "previous_metro_branch_stage_sha256": "0ca2f312bbb139ab96606f2eb4377876e29a0e098d77c67864186a4450f61c93"
+    },
+    "edge_cases-compact-proportional-standalone": {
+      "bytes": 38916,
+      "python_sha256": "cf5662be859bf94a2a4da03f07bac5f153a66b3a21d9db86412ebf700cd80674",
+      "rust_svg_sha256": "cf5662be859bf94a2a4da03f07bac5f153a66b3a21d9db86412ebf700cd80674",
+      "previous_metro_branch_stage_sha256": "cf5662be859bf94a2a4da03f07bac5f153a66b3a21d9db86412ebf700cd80674"
+    },
+    "edge_cases-wide-uniform-embedded": {
+      "bytes": 33533,
+      "python_sha256": "19259b8c3debe37e3af726e77d227f9421f903b83442cec7d050b1d4ad896146",
+      "rust_svg_sha256": "19259b8c3debe37e3af726e77d227f9421f903b83442cec7d050b1d4ad896146",
+      "previous_metro_branch_stage_sha256": "19259b8c3debe37e3af726e77d227f9421f903b83442cec7d050b1d4ad896146"
+    },
+    "edge_cases-wide-uniform-standalone": {
+      "bytes": 33643,
+      "python_sha256": "49fcaa165a3c728ca292acef9e3c1d7b7b16680d8639548b5e5745d9f3c0360e",
+      "rust_svg_sha256": "49fcaa165a3c728ca292acef9e3c1d7b7b16680d8639548b5e5745d9f3c0360e",
+      "previous_metro_branch_stage_sha256": "49fcaa165a3c728ca292acef9e3c1d7b7b16680d8639548b5e5745d9f3c0360e"
+    },
+    "edge_cases-wide-proportional-embedded": {
+      "bytes": 41425,
+      "python_sha256": "0b5d8ec2f2f2d552f7dbf043e81b68c32c52972d73a49afa2d3878049a7fe8d3",
+      "rust_svg_sha256": "0b5d8ec2f2f2d552f7dbf043e81b68c32c52972d73a49afa2d3878049a7fe8d3",
+      "previous_metro_branch_stage_sha256": "0b5d8ec2f2f2d552f7dbf043e81b68c32c52972d73a49afa2d3878049a7fe8d3"
+    },
+    "edge_cases-wide-proportional-standalone": {
+      "bytes": 41553,
+      "python_sha256": "50a2cd5f59db4f71d5f3fb7f831fba02b40e23370f6905640586d34ec2f296fb",
+      "rust_svg_sha256": "50a2cd5f59db4f71d5f3fb7f831fba02b40e23370f6905640586d34ec2f296fb",
+      "previous_metro_branch_stage_sha256": "50a2cd5f59db4f71d5f3fb7f831fba02b40e23370f6905640586d34ec2f296fb"
+    },
+    "edge_cases-metro-uniform-embedded": {
+      "bytes": 31876,
+      "python_sha256": "5fc2691e6844532bfd4ac790b6e88dd261378635ecc59196744f358085f02d58",
+      "rust_svg_sha256": "5fc2691e6844532bfd4ac790b6e88dd261378635ecc59196744f358085f02d58",
+      "previous_metro_branch_stage_sha256": "5fc2691e6844532bfd4ac790b6e88dd261378635ecc59196744f358085f02d58"
+    },
+    "edge_cases-metro-uniform-standalone": {
+      "bytes": 31989,
+      "python_sha256": "1b8d48789828b8d9c8d0437564d24726baf9df43bab5f9bfeb1467bbc9466734",
+      "rust_svg_sha256": "1b8d48789828b8d9c8d0437564d24726baf9df43bab5f9bfeb1467bbc9466734",
+      "previous_metro_branch_stage_sha256": "1b8d48789828b8d9c8d0437564d24726baf9df43bab5f9bfeb1467bbc9466734"
+    },
+    "edge_cases-metro-proportional-embedded": {
+      "bytes": 37920,
+      "python_sha256": "53cbd072432529969502f0116e74b7013f1199f1998a623d5a63a415722be473",
+      "rust_svg_sha256": "53cbd072432529969502f0116e74b7013f1199f1998a623d5a63a415722be473",
+      "previous_metro_branch_stage_sha256": "53cbd072432529969502f0116e74b7013f1199f1998a623d5a63a415722be473"
+    },
+    "edge_cases-metro-proportional-standalone": {
+      "bytes": 38047,
+      "python_sha256": "eb52e101ef876d12e94555faa8bfe363e03ce0024af83b25d32704a6e4db5f49",
+      "rust_svg_sha256": "eb52e101ef876d12e94555faa8bfe363e03ce0024af83b25d32704a6e4db5f49",
+      "previous_metro_branch_stage_sha256": "eb52e101ef876d12e94555faa8bfe363e03ce0024af83b25d32704a6e4db5f49"
+    },
+    "equal_paths-compact-uniform-embedded": {
+      "bytes": 26756,
+      "python_sha256": "a3578c348e60faa39d69730c160660caa93922a5c615716182cc2c7710bc965c",
+      "rust_svg_sha256": "a3578c348e60faa39d69730c160660caa93922a5c615716182cc2c7710bc965c",
+      "previous_metro_branch_stage_sha256": "a3578c348e60faa39d69730c160660caa93922a5c615716182cc2c7710bc965c"
+    },
+    "equal_paths-compact-uniform-standalone": {
+      "bytes": 26866,
+      "python_sha256": "27f1c3fcba870bef3ef53bea534f02fec1af398fbaa935aff18f6ef99e5befa0",
+      "rust_svg_sha256": "27f1c3fcba870bef3ef53bea534f02fec1af398fbaa935aff18f6ef99e5befa0",
+      "previous_metro_branch_stage_sha256": "27f1c3fcba870bef3ef53bea534f02fec1af398fbaa935aff18f6ef99e5befa0"
+    },
+    "equal_paths-compact-proportional-embedded": {
+      "bytes": 34302,
+      "python_sha256": "0a7210857d75e2cc78b014ab1a9c9ed4948950c21191e8a897cd304d23d04b41",
+      "rust_svg_sha256": "0a7210857d75e2cc78b014ab1a9c9ed4948950c21191e8a897cd304d23d04b41",
+      "previous_metro_branch_stage_sha256": "0a7210857d75e2cc78b014ab1a9c9ed4948950c21191e8a897cd304d23d04b41"
+    },
+    "equal_paths-compact-proportional-standalone": {
+      "bytes": 34430,
+      "python_sha256": "9fbb14125a1bcc54b3c0be7421bf1685f64268b4057bb025d298a7f47bf7672a",
+      "rust_svg_sha256": "9fbb14125a1bcc54b3c0be7421bf1685f64268b4057bb025d298a7f47bf7672a",
+      "previous_metro_branch_stage_sha256": "9fbb14125a1bcc54b3c0be7421bf1685f64268b4057bb025d298a7f47bf7672a"
+    },
+    "equal_paths-wide-uniform-embedded": {
+      "bytes": 28593,
+      "python_sha256": "e232244a0a58b488a397dbebefe90e1fbd41e6a510f808cb3cd68c11eef9fe2a",
+      "rust_svg_sha256": "e232244a0a58b488a397dbebefe90e1fbd41e6a510f808cb3cd68c11eef9fe2a",
+      "previous_metro_branch_stage_sha256": "e232244a0a58b488a397dbebefe90e1fbd41e6a510f808cb3cd68c11eef9fe2a"
+    },
+    "equal_paths-wide-uniform-standalone": {
+      "bytes": 28703,
+      "python_sha256": "85fe77b6fe9ee172716ebb7937b51729923e65560153cb4f999bae6b2f72eefb",
+      "rust_svg_sha256": "85fe77b6fe9ee172716ebb7937b51729923e65560153cb4f999bae6b2f72eefb",
+      "previous_metro_branch_stage_sha256": "85fe77b6fe9ee172716ebb7937b51729923e65560153cb4f999bae6b2f72eefb"
+    },
+    "equal_paths-wide-proportional-embedded": {
+      "bytes": 36139,
+      "python_sha256": "c4ac6f55b4334ebd153d435b698ed30f9b2bbe3d831d96c9bed24d1d26cce08b",
+      "rust_svg_sha256": "c4ac6f55b4334ebd153d435b698ed30f9b2bbe3d831d96c9bed24d1d26cce08b",
+      "previous_metro_branch_stage_sha256": "c4ac6f55b4334ebd153d435b698ed30f9b2bbe3d831d96c9bed24d1d26cce08b"
+    },
+    "equal_paths-wide-proportional-standalone": {
+      "bytes": 36267,
+      "python_sha256": "d20e25bbedff782debec1bff6526cd4c77dd0df0630f7feaf0a3144d73d684a5",
+      "rust_svg_sha256": "d20e25bbedff782debec1bff6526cd4c77dd0df0630f7feaf0a3144d73d684a5",
+      "previous_metro_branch_stage_sha256": "d20e25bbedff782debec1bff6526cd4c77dd0df0630f7feaf0a3144d73d684a5"
+    },
+    "equal_paths-metro-uniform-embedded": {
+      "bytes": 25649,
+      "python_sha256": "413ad709344cd6e3df4e3fc0101b234ecb313ad55222bf21f08ff71c8503ead2",
+      "rust_svg_sha256": "413ad709344cd6e3df4e3fc0101b234ecb313ad55222bf21f08ff71c8503ead2",
+      "previous_metro_branch_stage_sha256": "413ad709344cd6e3df4e3fc0101b234ecb313ad55222bf21f08ff71c8503ead2"
+    },
+    "equal_paths-metro-uniform-standalone": {
+      "bytes": 25763,
+      "python_sha256": "f8067c0ae3491fe8953cf87662ed10338e223100c6a2fb71210f16391e42b5fb",
+      "rust_svg_sha256": "f8067c0ae3491fe8953cf87662ed10338e223100c6a2fb71210f16391e42b5fb",
+      "previous_metro_branch_stage_sha256": "f8067c0ae3491fe8953cf87662ed10338e223100c6a2fb71210f16391e42b5fb"
+    },
+    "equal_paths-metro-proportional-embedded": {
+      "bytes": 33081,
+      "python_sha256": "9f5971d9827104b08c36bf4c6b0e5403d983ef4c338ce2feb34bd49cfdbfad4c",
+      "rust_svg_sha256": "9f5971d9827104b08c36bf4c6b0e5403d983ef4c338ce2feb34bd49cfdbfad4c",
+      "previous_metro_branch_stage_sha256": "9f5971d9827104b08c36bf4c6b0e5403d983ef4c338ce2feb34bd49cfdbfad4c"
+    },
+    "equal_paths-metro-proportional-standalone": {
+      "bytes": 33208,
+      "python_sha256": "dd8edfb426cf53122b35b005ff7c6b3b8a1ddc0a144e4d43b81ac9f0cc113aef",
+      "rust_svg_sha256": "dd8edfb426cf53122b35b005ff7c6b3b8a1ddc0a144e4d43b81ac9f0cc113aef",
+      "previous_metro_branch_stage_sha256": "dd8edfb426cf53122b35b005ff7c6b3b8a1ddc0a144e4d43b81ac9f0cc113aef"
+    }
+  },
+  "source_sha256": {
+    "rust/catalogue-geometry/src/metro_render_plan.rs": "54d6cdaa56f2f979cd05913fe3499651a9bdd6e659b6b75307b175c38f756b3b",
+    "rust/catalogue-geometry/src/river_render_plan.rs": "cc2300919b0c0965625977472ba2606c82eed0d301f2f540841f82df078dba48",
+    "rust/catalogue-geometry/src/river_svg.rs": "226319668f5815bd066b245b47f65c5109050fdd5e197ac37f0819521df47a30",
+    "src/riverfahrplan/river_render_plan_rust.py": "565ddea0e25113fe5d4fbe735c661d5da9ee58a633aa0933c1a8d3b049ba6014",
+    "src/riverfahrplan/svg_renderer.py": "7f2753316d41991527cf246691e1f3ae31350d2c65af505ac29ffc6031ad3bda",
+    "tests/test_terminal_svg_rust.py": "176f2383495e3292fbdfb6075076f1e933424317a0ddd21bfa420e45c0cd774a"
+  },
+  "limits": [
+    "Terminal paths, waterbody rims and flow fragments are newly native in all layouts.",
+    "Labels, links, accessibility, hitboxes, remaining geometry/layout for them, internal side-network details, symbols, legends, styles, debug cards and document assembly remain Python.",
+    "Python remains default; no speed claim or newly atomic complete SVG write."
+  ],
+  "native_path": "Terminal fragments travel in the existing plan response. Full native SVGs render with Python terminal arc/flow helpers blocked.",
+  "historical_reference": "All 96 complete SVG hashes equal the preceding metro-branch stage."
+}

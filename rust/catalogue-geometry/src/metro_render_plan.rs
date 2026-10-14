@@ -10,7 +10,7 @@ type Box4 = [f64; 4];
 fn slope() -> f64 {
     30_f64.to_radians().tan()
 }
-fn text_width(s: &str) -> f64 {
+pub(crate) fn text_width(s: &str) -> f64 {
     s.chars()
         .map(|c| {
             if "MW@%".contains(c) || c as u32 > 0x2fff {

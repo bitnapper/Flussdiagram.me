@@ -1,6 +1,10 @@
 # Native compact/wide river render plans
 
-Current protocol is 60: metro branch paths, tunnel outlines and flow indicators
+Current protocol is 61: source/mouth terminal paths, waterbody rims and flow
+indicators are also native. See river-svg-terminal-migration.md. Earlier scope
+and protocol descriptions below record their historical migration stages.
+
+Protocol 60 added: metro branch paths, tunnel outlines and flow indicators
 are also native. See river-svg-metro-branch-migration.md. Terminal branches and
 remaining SVG elements stay Python; earlier protocol/scope descriptions below
 are historical migration stages.

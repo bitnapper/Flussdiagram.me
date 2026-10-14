@@ -524,3 +524,304 @@ pub(crate) fn metro_branch(
     }
     Ok(out)
 }
+
+pub(crate) fn terminals(
+    m: &Value,
+    layout: &Value,
+    x: i64,
+    source: f64,
+    mouth: f64,
+    diagonal: bool,
+) -> Result<Value, String> {
+    use crate::river_render_plan::{arr, co_inflow, num, present, text};
+    use serde_json::json;
+    let half = num(layout, "mouth_receiver_half_width")? as i64;
+    let xf = x as f64;
+    let hf = half as f64;
+    let slope = 30_f64.to_radians().tan();
+    let mut out = serde_json::Map::new();
+    for key in [
+        "mouth-receiver-line",
+        "mouth-receiver-shape",
+        "flow-mouth-receiver",
+        "mouth-co-inflow-path",
+        "flow-mouth-co-inflow",
+        "source-waterbody-shape",
+        "source-donor-line",
+        "flow-source-donor",
+    ] {
+        out.insert(key.into(), json!(""));
+    }
+    let path = |id: &str, class: &str, a: f64, b: f64, c: f64, d: f64| {
+        format!("<path id=\"{id}\" class=\"{class}\" d=\"M {a:.2} {b:.2} L {c:.2} {d:.2}\"/>")
+    };
+    let line = |id: &str, class: &str, yy: f64| {
+        format!("<line id=\"{id}\" class=\"{class}\" x1=\"{}\" y1=\"{yy:.2}\" x2=\"{}\" y2=\"{yy:.2}\"/>",x-half,x+half)
+    };
+    let arc = |id: &str, class: &str, yy: f64, source: bool| {
+        let rim = yy + if source { -16. } else { 16. };
+        let sweep = if source { 0 } else { 1 };
+        format!("<path id=\"{id}\" class=\"{class}\" d=\"M {} {rim:.2} A {half} 16 0 0 {sweep} {} {rim:.2}\"/>",x-half,x+half)
+    };
+    let horizontal8 = |yy: f64, direction: &str, id: &str, class: &str| {
+        if !["left", "right"].contains(&direction) {
+            return String::new();
+        }
+        let (a, z) = if direction == "right" {
+            (xf - hf, xf + hf)
+        } else {
+            (xf + hf, xf - hf)
+        };
+        diagonal_flow(
+            a,
+            yy,
+            z,
+            yy,
+            8.,
+            id,
+            &format!("flow-indicator-horizontal flow-{direction} {class}"),
+        )
+    };
+    let rec = &m["mouth_receiver"];
+    let area = |v: &Value| {
+        ["lake", "pond", "reservoir", "basin", "sea", "water"].contains(&text(v, "kind"))
+    };
+    let suppressed = area(rec)
+        && arr(m, "passages").iter().any(|p| {
+            p["object_type"] == rec["object_type"]
+                && p["osm_id"] == rec["osm_id"]
+                && p["downstream_node_id"] == m["mouth_node_id"]
+                && p["downstream_km"].as_f64() == Some(0.)
+        });
+    if present(rec) && !suppressed {
+        if text(rec, "connection_kind") == "continuation" {
+            out.insert(
+                "mouth-receiver-line".into(),
+                json!(path(
+                    "mouth-receiver-line",
+                    "mouth-receiver-line",
+                    xf,
+                    mouth,
+                    xf,
+                    mouth + 36.
+                )),
+            );
+            out.insert(
+                "flow-mouth-receiver".into(),
+                json!(diagonal_flow(
+                    xf,
+                    mouth,
+                    xf,
+                    mouth + 36.,
+                    8.,
+                    "flow-mouth-receiver",
+                    "flow-indicator-mouth-receiver"
+                )),
+            );
+        } else if area(rec) {
+            out.insert(
+                "mouth-receiver-shape".into(),
+                json!(arc(
+                    "mouth-receiver-shape",
+                    "mouth-receiver-shape receiver-area",
+                    mouth,
+                    false
+                )),
+            );
+        } else {
+            let branches = arr(m, "branches");
+            let co = co_inflow(m, &branches).map(|i| branches[i]);
+            let direction = match text(rec, "bank") {
+                "left" => "right",
+                "right" => "left",
+                _ => "",
+            };
+            let sign = if direction == "left" { -1. } else { 1. };
+            if diagonal || co.is_some() {
+                let (a, b) = if co.is_some() {
+                    (xf, mouth)
+                } else {
+                    (xf - sign * hf, mouth - hf * slope)
+                };
+                let (c, d) = (
+                    xf + sign * hf,
+                    mouth + if diagonal { hf * slope } else { 32. },
+                );
+                out.insert(
+                    "mouth-receiver-line".into(),
+                    json!(path(
+                        "mouth-receiver-line",
+                        "mouth-receiver-line",
+                        a,
+                        b,
+                        c,
+                        d
+                    )),
+                );
+                if !direction.is_empty() || co.is_some() {
+                    out.insert(
+                        "flow-mouth-receiver".into(),
+                        json!(diagonal_flow(
+                            a,
+                            b,
+                            c,
+                            d,
+                            8.,
+                            "flow-mouth-receiver",
+                            "flow-indicator-mouth-receiver"
+                        )),
+                    );
+                }
+            } else {
+                out.insert(
+                    "mouth-receiver-line".into(),
+                    json!(line("mouth-receiver-line", "mouth-receiver-line", mouth)),
+                );
+                out.insert(
+                    "flow-mouth-receiver".into(),
+                    json!(horizontal8(
+                        mouth,
+                        direction,
+                        "flow-mouth-receiver",
+                        "flow-indicator-mouth-receiver"
+                    )),
+                );
+            }
+            if let Some(b) = co {
+                let id = text(b, "way_id");
+                let (a, z) = (
+                    xf - sign * hf,
+                    mouth - if diagonal { hf * slope } else { 36. },
+                );
+                out.insert(
+                    "mouth-co-inflow-path".into(),
+                    json!(path(
+                        &format!("mouth-co-inflow-path-way-{id}"),
+                        "branch source-branch",
+                        a,
+                        z,
+                        xf,
+                        mouth
+                    )),
+                );
+                out.insert(
+                    "flow-mouth-co-inflow".into(),
+                    json!(diagonal_flow(
+                        a,
+                        z,
+                        xf,
+                        mouth,
+                        5.,
+                        &format!("flow-mouth-co-inflow-way-{id}"),
+                        "flow-indicator-branch"
+                    )),
+                );
+            }
+        }
+    }
+    if present(&m["source_waterbody"]) {
+        out.insert(
+            "source-waterbody-shape".into(),
+            json!(arc(
+                "source-waterbody-shape",
+                "source-waterbody-shape receiver-area",
+                source,
+                true
+            )),
+        );
+    }
+    let donor = &m["source_donor"];
+    if present(donor) {
+        let continuation = text(donor, "connection_kind") == "continuation";
+        out.insert(
+            "source-donor-line".into(),
+            json!(if continuation {
+                path(
+                    "source-donor-line",
+                    "mouth-receiver-line source-donor-line",
+                    xf,
+                    source - 36.,
+                    xf,
+                    source,
+                )
+            } else {
+                line(
+                    "source-donor-line",
+                    "mouth-receiver-line source-donor-line",
+                    source,
+                )
+            }),
+        );
+        out.insert(
+            "flow-source-donor".into(),
+            json!(if continuation {
+                diagonal_flow(
+                    xf,
+                    source - 36.,
+                    xf,
+                    source,
+                    8.,
+                    "flow-source-donor",
+                    "flow-indicator-source-donor",
+                )
+            } else {
+                horizontal8(
+                    source,
+                    text(donor, "flow_direction"),
+                    "flow-source-donor",
+                    "flow-indicator-source-donor",
+                )
+            }),
+        );
+    }
+    let branches = arr(m, "source_branches");
+    if branches.len() >= 2 {
+        let mut span = num(layout, "branch_length")? + 35.;
+        if diagonal {
+            let longest = branches
+                .iter()
+                .map(|b| crate::metro_render_plan::text_width(text(b, "name")))
+                .fold(0., f64::max);
+            span = span.max((longest + 16.) * (branches.len() - 1) as f64 / 2.);
+        }
+        let rise = if diagonal { span * slope } else { 58. };
+        for (i, b) in branches.iter().enumerate() {
+            let offset = if branches.len() == 2 {
+                if i == 0 {
+                    -span
+                } else {
+                    span
+                }
+            } else {
+                -span + i as f64 * (span * 2. / (branches.len() - 1) as f64)
+            };
+            let a = xf + offset;
+            let z = source - rise;
+            let id = text(b, "way_id");
+            out.insert(
+                format!("source-branch-path-{i}"),
+                json!(path(
+                    &format!("source-branch-path-way-{id}"),
+                    "branch source-branch",
+                    a,
+                    z,
+                    xf,
+                    source
+                )),
+            );
+            out.insert(
+                format!("flow-source-branch-{i}"),
+                json!(diagonal_flow(
+                    a,
+                    z,
+                    xf,
+                    source,
+                    5.,
+                    &format!("flow-source-branch-way-{id}"),
+                    "flow-indicator-branch flow-indicator-source-branch"
+                )),
+            );
+        }
+    }
+    Ok(Value::Object(out))
+}

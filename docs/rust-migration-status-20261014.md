@@ -195,6 +195,26 @@ bleiben Python, ebenso die für diese Elemente erforderlichen Koordinaten/Pfade.
 Der Gesamt-SVG-Schreiber ist noch nicht nativ; Python bleibt Standard und es gibt
 keine Leistungszusage.
 
+## Terminal-Geometrie: weiterer abgeschlossener Schritt am 15. Oktober
+
+Rust serialisiert nun Linien, Gewässerränder und Fließrichtungspfeile an Quelle
+und Mündung: Vorfluter, Fortsetzungen, Quellgewässer, Quellzuführer, gerichtete
+Mündungszuflüsse und mehrere Quellarme. Protokoll 61 liefert diese Fragmente im
+bestehenden Plan-Aufruf. Bereits durch Passagen dargestellte terminale Seen
+werden weiterhin unterdrückt; Metro-Quellarme berücksichtigen native Textbreiten.
+
+217 neue Fälle und 790 gezielte Fragment-/Renderplan-Tests prüfen Parität und
+Fehlerschutz. Die vollständige Suite besteht mit 5.703 Tests; 32 Rust-Tests,
+rustfmt, Clippy und Wheel-Smoketest sind erfolgreich. 96 vollständige SVGs bleiben
+bytegleich zu Python und der vorherigen Metro-Arm-Stufe. Auch vollständige native
+SVGs funktionieren bei blockierten Python-Terminalbogen-/Fließrichtungshelfern.
+Nachweise: river-svg-terminal-migration.md und
+migration-proofs/terminal-svg-reference-20261015.json.
+
+Beschriftungen, Links, Interaktion und deren Koordinaten, innere Nebenarm-Details,
+Symbole, Legenden, Styles, Debugkarten und Gesamtschreiber bleiben Python.
+Python bleibt Standard; es erfolgt keine Leistungszusage.
+
 ## Verbleibende Umsetzung
 
 1. Übrige Compact/wide/metro-SVG-Ebenen und Gesamtschreiber portieren; alle Layouts, Hell/Dunkel,

@@ -11,7 +11,7 @@ FIELDS = {'schema_version', 'width', 'x', 'top', 'bottom', 'plot', 'height',
           'proportional_reference_plot', 'max_km', 'visible_branches',
           'visible_events', 'legend_kinds', 'branch_kinds', 'passage_kinds',
           'branch_signs', 'passage_placements', 'flexible_label_sides',
-          'event_label_sides', 'label_positions', 'shared_event_km', 'y_values', 'metro_labels', 'event_label_offsets', 'event_label_lines', 'label_x_positions', 'main_stem_layer', 'branch_geometry'}
+          'event_label_sides', 'label_positions', 'shared_event_km', 'y_values', 'metro_labels', 'event_label_offsets', 'event_label_lines', 'label_x_positions', 'main_stem_layer', 'branch_geometry', 'terminal_geometry'}
 
 
 def queries(model):
@@ -54,7 +54,7 @@ def packet(model, layout, options):
         seen = {}
         for i, (obj, record) in enumerate(zip(getattr(model, field), data[field])):
             record['_object_token'] = seen.setdefault(id(obj), i)
-    return {'schema_version': 60, 'model': data, 'layout': asdict(layout),
+    return {'schema_version': 61, 'model': data, 'layout': asdict(layout),
             **options, 'y_queries': queries(model)}
 
 
@@ -237,6 +237,7 @@ def validate(value, model, layout, request):
         finite(pair[1])
     validate_main_stem(value, model)
     validate_branch_geometry(value, model, layout)
+    validate_terminal_geometry(value, model)
     return value
 
 
@@ -333,6 +334,64 @@ def validate_branch_geometry(value, model, layout):
                         raise ValueError('invalid native branch flow coordinate') from error
 
 
+def validate_terminal_geometry(value, model):
+    from .svg_renderer import _terminal_geometry_keys, AREA_RECEIVERS, _mouth_confluence_branch
+    fragments = value['terminal_geometry']
+    if type(fragments) is not dict or set(fragments) != _terminal_geometry_keys(model):
+        raise ValueError('invalid native terminal geometry schema')
+    required = set()
+    if model.source_waterbody is not None: required.add('source-waterbody-shape')
+    if model.source_donor is not None: required.add('source-donor-line')
+    for i in range(len(model.source_branches) if len(model.source_branches) >= 2 else 0):
+        required.update({f'source-branch-path-{i}', f'flow-source-branch-{i}'})
+    receiver = model.mouth_receiver
+    suppressed = receiver is not None and receiver.kind in AREA_RECEIVERS and any(
+        p.object_type == receiver.object_type and p.osm_id == receiver.osm_id and
+        p.downstream_node_id == model.mouth_node_id and p.downstream_km == 0 for p in model.passages)
+    if receiver is not None and not suppressed:
+        required.add('mouth-receiver-shape' if receiver.kind in AREA_RECEIVERS and receiver.connection_kind != 'continuation' else 'mouth-receiver-line')
+    co = _mouth_confluence_branch(model)
+    attrs = {'g': {'id', 'class', 'transform', 'clip-path'}, 'path': {'id', 'class', 'd'},
+             'line': {'id', 'class', 'x1', 'y1', 'x2', 'y2'}, 'clipPath': {'id'},
+             'rect': {'x', 'y', 'width', 'height'}, 'polygon': {'class', 'points'}}
+    for key, markup in fragments.items():
+        if type(markup) is not str or (key in required and not markup) or '<!' in markup or '<?' in markup:
+            raise ValueError('invalid native terminal markup')
+        if not markup: continue
+        try:
+            root = ElementTree.fromstring(markup)
+        except ElementTree.ParseError as error:
+            raise ValueError('invalid native terminal XML') from error
+        expected_id = key
+        if key.startswith(('source-branch-path-', 'flow-source-branch-')):
+            i = int(key.rsplit('-', 1)[1]); prefix = 'flow-source-branch-way-' if key.startswith('flow-') else 'source-branch-path-way-'
+            expected_id = prefix + str(model.source_branches[i].way_id)
+        elif key in {'mouth-co-inflow-path', 'flow-mouth-co-inflow'}:
+            if co is None: raise ValueError('unexpected native co-inflow')
+            expected_id = key + '-way-' + str(co.way_id)
+        identity = root.find('g') if key.startswith('flow-') else root
+        if identity is None or identity.get('id') != expected_id:
+            raise ValueError('invalid native terminal identity')
+        for element in root.iter():
+            if element.tag not in attrs or not set(element.attrib) <= attrs[element.tag]:
+                raise ValueError('invalid native terminal element/attribute')
+            for name, text in element.attrib.items():
+                if name in {'d', 'transform', 'points'}:
+                    number = r'[+-]?(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?'
+                    if name == 'd' and not re.fullmatch(rf'(?:(?:[ML]\s+{number}\s+{number}|A(?:\s+{number}){{7}})\s*)+', text):
+                        raise ValueError('invalid native terminal path')
+                    if name == 'transform' and not re.fullmatch(rf'translate\({number} {number}\) rotate\({number}\)', text):
+                        raise ValueError('invalid native terminal transform')
+                    if name == 'points' and not re.fullmatch(rf'(?:{number},{number}\s*){{6}}', text):
+                        raise ValueError('invalid native terminal polygon')
+                    for token in re.findall(number, text): finite(float(token))
+                elif name in {'x', 'y', 'x1', 'y1', 'x2', 'y2', 'width', 'height'}:
+                    try: finite(float(text))
+                    except ValueError as error: raise ValueError('invalid native terminal coordinate') from error
+            if 'clip-path' in element.attrib and element.get('clip-path') not in {f"url(#{c.get('id')})" for c in root.iter('clipPath')}:
+                raise ValueError('invalid native terminal clip reference')
+
+
 def build(model, layout, options, command):
     from .svg_renderer import SvgRenderPlan
     request = packet(model, layout, options)
@@ -373,6 +432,7 @@ def build(model, layout, options, command):
         label_positions=mapping('label_positions'), shared_event_km=frozenset(key(k) for k in result['shared_event_km']),
         metro_labels=metro_labels, event_label_offsets=mapping('event_label_offsets'),
         event_label_lines=mapping('event_label_lines'), label_x_positions=mapping('label_x_positions'), main_stem_layer=tuple(result['main_stem_layer']),
+        terminal_geometry=dict(result['terminal_geometry']),
         branch_geometry=None if result['branch_geometry'] is None else {id(model.branches[i]): tuple(pair[1]) for i, pair in zip(result['visible_branches'], result['branch_geometry'])})
 
 
@@ -384,8 +444,11 @@ def equivalent(actual, expected, model):
         for branch in expected.visible_branches:
             if actual.branch_geometry[id(branch)] != tuple((_render_metro_branch_geometry_python if expected.layout.diagonal else _render_branch_geometry_python)(branch, expected)):
                 raise ValueError("Rust/Python branch SVG mismatch")
+    from .svg_renderer import _terminal_geometry_python
+    if actual.terminal_geometry != _terminal_geometry_python(model, expected):
+        raise ValueError("Rust/Python terminal SVG mismatch")
     for field in fields(expected):
-        if field.name not in ('y', 'main_stem_layer', 'branch_geometry') and getattr(actual, field.name) != getattr(expected, field.name):
+        if field.name not in ('y', 'main_stem_layer', 'branch_geometry', 'terminal_geometry') and getattr(actual, field.name) != getattr(expected, field.name):
             raise ValueError(f'Rust/Python river render-plan mismatch: {field.name}')
     for name in ('width', 'x', 'top', 'plot', 'bottom', 'height'):
         if type(getattr(actual, name)) is not type(getattr(expected, name)):

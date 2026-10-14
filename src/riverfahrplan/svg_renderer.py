@@ -103,6 +103,7 @@ class SvgRenderPlan:
     label_x_positions: dict
     main_stem_layer: tuple | None = None
     branch_geometry: dict | None = None
+    terminal_geometry: dict | None = None
 
 
 DEFAULT_LAYOUT_PRESET = "compact"
@@ -1451,17 +1452,51 @@ def _mouth_confluence_branch(model):
     return incoming[0] if len(outgoing) == 1 and len(incoming) == 1 else None
 
 
-def _render_mouth_co_inflow(branch, x, mouth_y, half_width, sign, link_mode, diagonal=False):
+class _TerminalGeometryCapture(dict):
+    pass
+
+
+def _terminal_piece(geometry, key, factory):
+    if geometry is None:
+        return factory()
+    if isinstance(geometry, _TerminalGeometryCapture):
+        geometry[key] = factory()
+    return geometry[key]
+
+
+def _terminal_geometry_python(model, plan):
+    geometry = _TerminalGeometryCapture({key: "" for key in _terminal_geometry_keys(model)})
+    args = dict(terminal_geometry=geometry)
+    x, y, half = plan.x, plan.y, plan.layout.mouth_receiver_half_width
+    _render_mouth_receiver(model, x, y(0), False, half, 'none', diagonal=plan.layout.diagonal, **args)
+    _render_source_waterbody(model, x, y(model.main_length_km), half, 'none', **args)
+    _render_source_donor(model, x, y(model.main_length_km), half, 'none', **args)
+    _render_source_formation(model, x, y(model.main_length_km), plan.layout.branch_length + 35,
+                             'none', diagonal=plan.layout.diagonal, **args)
+    return dict(geometry)
+
+
+def _terminal_geometry_keys(model):
+    keys = {'mouth-receiver-line', 'mouth-receiver-shape', 'flow-mouth-receiver',
+            'mouth-co-inflow-path', 'flow-mouth-co-inflow', 'source-waterbody-shape',
+            'source-donor-line', 'flow-source-donor'}
+    if len(model.source_branches) >= 2:
+        for i in range(len(model.source_branches)):
+            keys.update({f'source-branch-path-{i}', f'flow-source-branch-{i}'})
+    return keys
+
+
+def _render_mouth_co_inflow(branch, x, mouth_y, half_width, sign, link_mode, diagonal=False, terminal_geometry=None):
     start_x, start_y = x - sign * half_width, mouth_y - (half_width * metro.SLOPE if diagonal else 36)
     name = "Zufluss: " + branch.label
     content = (
         f'<g id="mouth-co-inflow-way-{branch.way_id}" class="mouth-co-inflow" '
         f'data-osm-way-id="{branch.way_id}">'
         + _accessible_title(name)
-        + f'<path id="mouth-co-inflow-path-way-{branch.way_id}" class="branch source-branch" '
-        f'd="M {start_x:.2f} {start_y:.2f} L {x:.2f} {mouth_y:.2f}"/>'
-        + _diagonal_flow_indicator(start_x, start_y, x, mouth_y, 5,
-            f"flow-mouth-co-inflow-way-{branch.way_id}", "flow-indicator-branch")
+        + _terminal_piece(terminal_geometry, "mouth-co-inflow-path", lambda: f'<path id="mouth-co-inflow-path-way-{branch.way_id}" class="branch source-branch" '
+        f'd="M {start_x:.2f} {start_y:.2f} L {x:.2f} {mouth_y:.2f}"/>')
+        + _terminal_piece(terminal_geometry, "flow-mouth-co-inflow", lambda: _diagonal_flow_indicator(start_x, start_y, x, mouth_y, 5,
+            f"flow-mouth-co-inflow-way-{branch.way_id}", "flow-indicator-branch"))
         + f'<text class="source-branch-label" x="{start_x:.2f}" y="{start_y - 11:.2f}" '
         f'text-anchor="middle">{escape(branch.label)}</text></g>'
     )
@@ -1483,6 +1518,7 @@ def _render_mouth_receiver(
     half_width,
     waterway_link_mode,
     diagonal=False,
+    terminal_geometry=None,
 ):
     receiver = model.mouth_receiver
     if receiver is None:
@@ -1509,10 +1545,10 @@ def _render_mouth_receiver(
             f'data-osm-{receiver.object_type}-id="{receiver.osm_id}" '
             f'{_accessibility_attributes(name, focusable=not link_id or waterway_link_mode == "none")}>'
             + _accessible_title(name)
-            + f'<path id="mouth-receiver-line" class="mouth-receiver-line" '
-              f'd="M {x:.2f} {mouth_y:.2f} L {x:.2f} {end_y:.2f}"/>'
-            + _diagonal_flow_indicator(x, mouth_y, x, end_y, 8,
-                                      "flow-mouth-receiver", "flow-indicator-mouth-receiver")
+            + _terminal_piece(terminal_geometry, 'mouth-receiver-line', lambda: f'<path id="mouth-receiver-line" class="mouth-receiver-line" '
+              f'd="M {x:.2f} {mouth_y:.2f} L {x:.2f} {end_y:.2f}"/>')
+            + _terminal_piece(terminal_geometry, "flow-mouth-receiver", lambda: _diagonal_flow_indicator(x, mouth_y, x, end_y, 8,
+                                      "flow-mouth-receiver", "flow-indicator-mouth-receiver"))
             + _interaction_hitbox("mouth-receiver-hitbox",
                                   f"M {x:.2f} {mouth_y:.2f} L {x:.2f} {end_y:.2f} "
                                   f"L {x + 20:.2f} {end_y - 7:.2f}", "receiver-hitbox")
@@ -1539,38 +1575,38 @@ def _render_mouth_receiver(
 
     if kind in AREA_RECEIVERS:
         out.append(
-            f'<path id="mouth-receiver-shape" class="mouth-receiver-shape receiver-area" '
-            f'd="{_terminal_waterbody_arc(x, mouth_y, half_width, source=False)}"/>'
+            _terminal_piece(terminal_geometry, 'mouth-receiver-shape', lambda: f'<path id="mouth-receiver-shape" class="mouth-receiver-shape receiver-area" '
+            f'd="{_terminal_waterbody_arc(x, mouth_y, half_width, source=False)}"/>')
         )
     else:
         if diagonal:
             end_x, end_y = x + sign * half_width, mouth_y + half_width * metro.SLOPE
             start_x, start_y = (x, mouth_y) if co_inflow else (
                 x - sign * half_width, mouth_y - half_width * metro.SLOPE)
-            out.append(f'<path id="mouth-receiver-line" class="mouth-receiver-line" '
-                       f'd="M {start_x:.2f} {start_y:.2f} L {end_x:.2f} {end_y:.2f}"/>')
+            out.append(_terminal_piece(terminal_geometry, 'mouth-receiver-line', lambda: f'<path id="mouth-receiver-line" class="mouth-receiver-line" '
+                       f'd="M {start_x:.2f} {start_y:.2f} L {end_x:.2f} {end_y:.2f}"/>'))
             if _receiver_flow_direction(receiver) is not None or co_inflow:
-                out.append(_diagonal_flow_indicator(
+                out.append(_terminal_piece(terminal_geometry, "flow-mouth-receiver", lambda: _diagonal_flow_indicator(
                     start_x, start_y, end_x, end_y, 8, "flow-mouth-receiver",
-                    "flow-indicator-mouth-receiver"))
+                    "flow-indicator-mouth-receiver")))
         elif co_inflow:
             end_x, end_y = x + sign * half_width, mouth_y + 32
             out.append(
-                f'<path id="mouth-receiver-line" class="mouth-receiver-line" '
-                f'd="M {x:.2f} {mouth_y:.2f} L {end_x:.2f} {end_y:.2f}"/>'
+                _terminal_piece(terminal_geometry, 'mouth-receiver-line', lambda: f'<path id="mouth-receiver-line" class="mouth-receiver-line" '
+                f'd="M {x:.2f} {mouth_y:.2f} L {end_x:.2f} {end_y:.2f}"/>')
             )
-            out.append(_diagonal_flow_indicator(
+            out.append(_terminal_piece(terminal_geometry, "flow-mouth-receiver", lambda: _diagonal_flow_indicator(
                 x, mouth_y, end_x, end_y, 8, "flow-mouth-receiver",
                 "flow-indicator-mouth-receiver",
-            ))
+            )))
         else:
             x1, x2 = x - half_width, x + half_width
             out.append(
-                f'<line id="mouth-receiver-line" class="mouth-receiver-line" '
-                f'x1="{x1}" y1="{mouth_y:.2f}" x2="{x2}" y2="{mouth_y:.2f}"/>'
+                _terminal_piece(terminal_geometry, 'mouth-receiver-line', lambda: f'<line id="mouth-receiver-line" class="mouth-receiver-line" '
+                f'x1="{x1}" y1="{mouth_y:.2f}" x2="{x2}" y2="{mouth_y:.2f}"/>')
             )
             direction = _receiver_flow_direction(receiver)
-            indicator = _horizontal_flow_indicator(
+            indicator = _terminal_piece(terminal_geometry, "flow-mouth-receiver", lambda: _horizontal_flow_indicator(
                 x1,
                 x2,
                 mouth_y,
@@ -1578,7 +1614,7 @@ def _render_mouth_receiver(
                 8,
                 "flow-mouth-receiver",
                 "flow-indicator-mouth-receiver",
-            )
+            ))
             if indicator:
                 out.append(indicator)
     
@@ -1610,7 +1646,7 @@ def _render_mouth_receiver(
         )
     out.append("</g>")
     return ([
-        _render_mouth_co_inflow(co_inflow, x, mouth_y, half_width, sign, waterway_link_mode, diagonal)
+        _render_mouth_co_inflow(co_inflow, x, mouth_y, half_width, sign, waterway_link_mode, diagonal, terminal_geometry=terminal_geometry)
     ] if co_inflow else []) + [
         _waterway_link(
             "".join(out),
@@ -1629,7 +1665,7 @@ def _terminal_waterbody_arc(x, terminal_y, half_width, *, source):
             f"A {half_width} 16 0 0 {sweep} {x + half_width} {rim_y:.2f}")
 
 
-def _render_source_waterbody(model, x, source_y, half_width, waterway_link_mode):
+def _render_source_waterbody(model, x, source_y, half_width, waterway_link_mode, terminal_geometry=None):
     waterbody = model.source_waterbody
     if waterbody is None:
         return []
@@ -1643,9 +1679,9 @@ def _render_source_waterbody(model, x, source_y, half_width, waterway_link_mode)
         f'data-osm-{waterbody.object_type}-id="{waterbody.osm_id}" '
         f'{_accessibility_attributes(accessible_name, focusable=not waterbody.wikidata_id or waterway_link_mode == "none")}>',
         _accessible_title(accessible_name),
-        f'<path id="source-waterbody-shape" '
+        _terminal_piece(terminal_geometry, 'source-waterbody-shape', lambda: f'<path id="source-waterbody-shape" '
         f'class="source-waterbody-shape receiver-area" '
-        f'd="{_terminal_waterbody_arc(x, source_y, half_width, source=True)}"/>',
+        f'd="{_terminal_waterbody_arc(x, source_y, half_width, source=True)}"/>'),
     ]
     if waterbody.name:
         out.append(
@@ -1673,7 +1709,7 @@ def _render_source_waterbody(model, x, source_y, half_width, waterway_link_mode)
     ]
 
 
-def _render_source_donor(model, x, source_y, half_width, link_mode):
+def _render_source_donor(model, x, source_y, half_width, link_mode, terminal_geometry=None):
     donor = model.source_donor
     if donor is None:
         return []
@@ -1688,10 +1724,10 @@ def _render_source_donor(model, x, source_y, half_width, link_mode):
             f'data-osm-{donor.object_type}-id="{donor.osm_id}" '
             f'{_accessibility_attributes(name, focusable=not link_id or link_mode == "none")}>'
             + _accessible_title(name)
-            + f'<path id="source-donor-line" class="mouth-receiver-line source-donor-line" '
-              f'd="M {x:.2f} {start_y:.2f} L {x:.2f} {source_y:.2f}"/>'
-            + _diagonal_flow_indicator(x, start_y, x, source_y, 8,
-                                      "flow-source-donor", "flow-indicator-source-donor")
+            + _terminal_piece(terminal_geometry, 'source-donor-line', lambda: f'<path id="source-donor-line" class="mouth-receiver-line source-donor-line" '
+              f'd="M {x:.2f} {start_y:.2f} L {x:.2f} {source_y:.2f}"/>')
+            + _terminal_piece(terminal_geometry, "flow-source-donor", lambda: _diagonal_flow_indicator(x, start_y, x, source_y, 8,
+                                      "flow-source-donor", "flow-indicator-source-donor"))
             + _interaction_hitbox("source-donor-hitbox",
                                   f"M {x:.2f} {start_y:.2f} L {x:.2f} {source_y:.2f} "
                                   f"L {x + 20:.2f} {source_y - 12:.2f}", "receiver-hitbox")
@@ -1707,14 +1743,14 @@ def _render_source_donor(model, x, source_y, half_width, link_mode):
         f'data-osm-{donor.object_type}-id="{donor.osm_id}" '
         f'{_accessibility_attributes(accessible_name, focusable=not donor.wikidata_id or link_mode == "none")}>',
         _accessible_title(accessible_name),
-        f'<line id="source-donor-line" class="mouth-receiver-line source-donor-line" '
+        _terminal_piece(terminal_geometry, 'source-donor-line', lambda: f'<line id="source-donor-line" class="mouth-receiver-line source-donor-line" '
         f'x1="{x - half_width}" y1="{source_y:.2f}" '
-        f'x2="{x + half_width}" y2="{source_y:.2f}"/>',
-        _horizontal_flow_indicator(
+        f'x2="{x + half_width}" y2="{source_y:.2f}"/>'),
+        _terminal_piece(terminal_geometry, "flow-source-donor", lambda: _horizontal_flow_indicator(
             x - half_width, x + half_width, source_y,
             donor.flow_direction, 8, "flow-source-donor",
             "flow-indicator-source-donor",
-        ),
+        )),
         _interaction_hitbox(
             "source-donor-hitbox",
             f"M {x - half_width:.2f} {source_y:.2f} "
@@ -1731,7 +1767,7 @@ def _render_source_donor(model, x, source_y, half_width, link_mode):
                            accessible_name)]
 
 
-def _render_source_formation(model, x, source_y, arm_span, link_mode, diagonal=False):
+def _render_source_formation(model, x, source_y, arm_span, link_mode, diagonal=False, terminal_geometry=None):
     branches = model.source_branches
     if len(branches) < 2:
         return []
@@ -1768,12 +1804,12 @@ def _render_source_formation(model, x, source_y, arm_span, link_mode, diagonal=F
         )
         out.append(_accessible_title(accessible_name))
         out.append(
-            f'<path id="source-branch-path-way-{branch.way_id}" '
+            _terminal_piece(terminal_geometry, f"source-branch-path-{index}", lambda: f'<path id="source-branch-path-way-{branch.way_id}" '
             f'class="branch source-branch" '
-            f'd="M {start_x:.2f} {start_y:.2f} L {x:.2f} {source_y:.2f}"/>'
+            f'd="M {start_x:.2f} {start_y:.2f} L {x:.2f} {source_y:.2f}"/>')
         )
         out.append(
-            _diagonal_flow_indicator(
+            _terminal_piece(terminal_geometry, f"flow-source-branch-{index}", lambda: _diagonal_flow_indicator(
                 start_x,
                 start_y,
                 x,
@@ -1781,7 +1817,7 @@ def _render_source_formation(model, x, source_y, arm_span, link_mode, diagonal=F
                 5,
                 f"flow-source-branch-way-{branch.way_id}",
                 "flow-indicator-branch flow-indicator-source-branch",
-            )
+            ))
         )
         label = (
             f'<text id="source-branch-label-way-{branch.way_id}" '
@@ -2659,7 +2695,7 @@ def render_svg(
             debug,
             layout.mouth_receiver_half_width,
             waterway_link_mode,
-            diagonal=layout.diagonal,
+            diagonal=layout.diagonal, terminal_geometry=plan.terminal_geometry,
         )
     )
     out.extend(
@@ -2668,13 +2704,13 @@ def render_svg(
             x,
             y(model.main_length_km),
             layout.mouth_receiver_half_width,
-            waterway_link_mode,
+            waterway_link_mode, terminal_geometry=plan.terminal_geometry,
         )
     )
     out.extend(
         _render_source_donor(
             model, x, y(model.main_length_km),
-            layout.mouth_receiver_half_width, waterway_link_mode,
+            layout.mouth_receiver_half_width, waterway_link_mode, terminal_geometry=plan.terminal_geometry,
         )
     )
     out.extend(
@@ -2684,7 +2720,7 @@ def render_svg(
             y(model.main_length_km),
             layout.branch_length + 35,
             waterway_link_mode,
-            diagonal=layout.diagonal,
+            diagonal=layout.diagonal, terminal_geometry=plan.terminal_geometry,
         )
     )
 
