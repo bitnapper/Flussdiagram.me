@@ -97,6 +97,84 @@ struct Request {
     ways: Vec<Way>,
     relations: Vec<Relation>,
     model: Model,
+    #[serde(default)]
+    output_path: Option<std::path::PathBuf>,
+}
+fn geometry_json(g: &Value) -> String {
+    if g["type"] == "GeometryCollection" {
+        crate::artifact_json::named_raw([
+            ("type", crate::artifact_json::encode(&g["type"])),
+            (
+                "geometries",
+                format!(
+                    "[{}]",
+                    g["geometries"]
+                        .as_array()
+                        .unwrap()
+                        .iter()
+                        .map(geometry_json)
+                        .collect::<Vec<_>>()
+                        .join(",")
+                ),
+            ),
+        ])
+    } else {
+        crate::artifact_json::object([("type", &g["type"]), ("coordinates", &g["coordinates"])])
+    }
+}
+fn artifact_json(data: &Value) -> String {
+    let features = data["features"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .enumerate()
+        .map(|(index, f)| {
+            let p = &f["properties"];
+            let mut keys = if index == 0 {
+                vec!["feature_type", "name", "wikidata_id"]
+            } else {
+                vec![
+                    "feature_type",
+                    "diagram_object_type",
+                    "kind",
+                    "label",
+                    "osm_node_ids",
+                    "osm_way_ids",
+                    "osm_relation_ids",
+                ]
+            };
+            if index == 0 {
+                if p.get("river_id").is_some() {
+                    keys.push("river_id")
+                }
+                keys.extend([
+                    "osm_relation_ids",
+                    "source_node_id",
+                    "mouth_node_id",
+                    "length_km",
+                    "coordinate_order",
+                ]);
+            }
+            let properties =
+                crate::artifact_json::object(keys.into_iter().map(|key| (key, &p[key])));
+            crate::artifact_json::named_raw([
+                ("type", crate::artifact_json::encode(&f["type"])),
+                ("id", crate::artifact_json::encode(&f["id"])),
+                ("properties", properties),
+                ("geometry", geometry_json(&f["geometry"])),
+            ])
+        })
+        .collect::<Vec<_>>()
+        .join(",");
+    crate::artifact_json::named_raw([
+        ("type", crate::artifact_json::encode(&data["type"])),
+        (
+            "schema_version",
+            crate::artifact_json::encode(&data["schema_version"]),
+        ),
+        ("bbox", crate::artifact_json::encode(&data["bbox"])),
+        ("features", format!("[{features}]")),
+    ])
 }
 struct View<'a> {
     nodes: HashMap<i64, &'a Node>,
@@ -257,7 +335,10 @@ fn branch(view: &View<'_>, b: &Branch) -> Result<Option<Value>, String> {
     ))
 }
 fn build(r: Request) -> Result<Value, String> {
-    if r.schema_version != 47 {
+    if !matches!(
+        (r.schema_version, r.output_path.is_some()),
+        (47, false) | (50, true)
+    ) {
         return Err("invalid river GeoJSON schema".into());
     }
     let mut view = View {
@@ -426,9 +507,12 @@ fn build(r: Request) -> Result<Value, String> {
             features.push(f)
         }
     }
-    Ok(
-        json!({"schema_version":1,"geojson":{"type":"FeatureCollection","schema_version":2,"bbox":bbox,"features":features}}),
-    )
+    let data =
+        json!({"type":"FeatureCollection","schema_version":2,"bbox":bbox,"features":features});
+    if let Some(path) = &r.output_path {
+        crate::artifact_json::write(path, &artifact_json(&data))?;
+    }
+    Ok(json!({"schema_version":1,"geojson":data}))
 }
 pub fn run() -> Result<Value, String> {
     let request = serde_json::from_reader(std::io::stdin().lock()).map_err(|e| e.to_string())?;

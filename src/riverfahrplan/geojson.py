@@ -322,6 +322,13 @@ def river_geojson_python(model, dataset):
 
 def write_river_geojson(model, dataset, path, progress=None, *, backend="python", rust_command=None):
     path = Path(path)
+    if backend != "python":
+        from .river_geojson_rust import collect
+        collect(model, dataset, backend=backend, rust_command=rust_command, output_path=path,
+                reference=lambda: river_geojson_python(model, dataset))
+        if progress is not None:
+            progress(f"GeoJSON: geschrieben nach {path}")
+        return path
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(
         json.dumps(river_geojson(model, dataset, backend=backend, rust_command=rust_command), ensure_ascii=False, separators=(",", ":")),

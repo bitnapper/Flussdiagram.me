@@ -1,16 +1,22 @@
 """Native artifact reading and manifest decisions; preserve JSON field order."""
 import os
+import json
+from pathlib import Path
 from . import __version__
 from .graph_rust import _run
+from .artifact_writes import staged_artifact
 
 
-def collect(case_dirs, base_dir, *, mode, backend, rust_command, reference):
+def collect(case_dirs, base_dir, *, mode, backend, rust_command, reference, output_path=None):
     if backend not in {"python", "rust", "compare"}:
         raise ValueError("unknown manifest backend")
     if backend == "python":
         return reference()
     request = {"schema_version": 48, "mode": mode, "case_dirs": [os.fspath(p) for p in case_dirs],
                "base_dir": os.fspath(base_dir), "generator_version": __version__}
+    if output_path is not None:
+        request["schema_version"] = 51
+        request["output_path"] = os.fspath(output_path)
 
     def entry(value):
         fields = ["wikidata_id", "name", "length_km", "source_kind", "bbox", "osm_way_ids", "osm_relation_ids", "lawa_ids", "geojson_schema_version", "artifacts"]
@@ -47,10 +53,15 @@ def collect(case_dirs, base_dir, *, mode, backend, rust_command, reference):
             raise ValueError("invalid native manifest identity order")
         return {"schema_version": 1, "generator": {"name": "osm-river-fahrplan", "version": __version__}, "rivers": entries}
 
-    actual = _run(rust_command, "--manifest", request, 300, decoder=decode)
-    if backend == "compare":
-        expected = reference()
-        if actual != expected:
-            raise ValueError("Rust/Python manifest mismatch")
-        return expected
-    return actual
+    with staged_artifact(output_path) as staged:
+        if staged is not None:
+            request["output_path"] = os.fspath(staged)
+        actual = _run(rust_command, "--manifest", request, 300, decoder=decode)
+        if backend == "compare":
+            expected = reference()
+            if actual != expected:
+                raise ValueError("Rust/Python manifest mismatch")
+            if output_path is not None and staged.read_bytes() != (json.dumps(expected, ensure_ascii=False, separators=(",", ":")) + "\n").encode("utf-8"):
+                raise ValueError("Rust/Python manifest file mismatch")
+            return expected
+        return actual

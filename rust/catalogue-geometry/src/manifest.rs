@@ -12,6 +12,63 @@ struct Request {
     case_dirs: Vec<PathBuf>,
     base_dir: PathBuf,
     generator_version: String,
+    #[serde(default)]
+    output_path: Option<PathBuf>,
+}
+fn artifact_json(manifest: &Value) -> String {
+    let entries = manifest["rivers"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|entry| {
+            let mut fields = Vec::new();
+            for key in [
+                "wikidata_id",
+                "name",
+                "length_km",
+                "source_kind",
+                "bbox",
+                "osm_way_ids",
+                "osm_relation_ids",
+                "lawa_ids",
+                "geojson_schema_version",
+            ] {
+                fields.push((key, crate::artifact_json::encode(&entry[key])));
+            }
+            let artifacts = &entry["artifacts"];
+            let mut keys = vec!["svg", "river_json", "geojson"];
+            if artifacts.get("standalone_svg").is_some() {
+                keys.push("standalone_svg")
+            }
+            fields.push((
+                "artifacts",
+                crate::artifact_json::object(keys.into_iter().map(|key| (key, &artifacts[key]))),
+            ));
+            if let Some(id) = entry.get("river_id") {
+                fields.push(("river_id", crate::artifact_json::encode(id)));
+            }
+            crate::artifact_json::named_raw(fields)
+        })
+        .collect::<Vec<_>>()
+        .join(",");
+    let generator = &manifest["generator"];
+    format!(
+        "{}\n",
+        crate::artifact_json::named_raw([
+            (
+                "schema_version",
+                crate::artifact_json::encode(&manifest["schema_version"])
+            ),
+            (
+                "generator",
+                crate::artifact_json::object([
+                    ("name", &generator["name"]),
+                    ("version", &generator["version"])
+                ])
+            ),
+            ("rivers", format!("[{entries}]")),
+        ])
+    )
 }
 fn truth(v: &Value) -> bool {
     match v {
@@ -265,8 +322,16 @@ fn entry(case: &Path, base: &Path) -> Result<Value, String> {
     Ok(result)
 }
 fn build(r: Request) -> Result<Value, String> {
-    if r.schema_version != 48 {
+    if !matches!(
+        (r.schema_version, r.mode.as_str(), r.output_path.is_some()),
+        (48, "entry" | "build", false) | (51, "write", true)
+    ) {
         return Err("invalid manifest schema".into());
+    }
+    if let Some(path) = &r.output_path {
+        if let Some(parent) = path.parent().filter(|p| !p.as_os_str().is_empty()) {
+            std::fs::create_dir_all(parent).map_err(|e| e.to_string())?;
+        }
     }
     if r.mode == "entry" {
         if r.case_dirs.len() != 1 {
@@ -274,7 +339,7 @@ fn build(r: Request) -> Result<Value, String> {
         }
         return Ok(json!({"schema_version":1,"entry":entry(&r.case_dirs[0],&r.base_dir)?}));
     }
-    if r.mode != "build" {
+    if !matches!(r.mode.as_str(), "build" | "write") {
         return Err("unknown manifest mode".into());
     }
     let mut entries = r
@@ -304,9 +369,11 @@ fn build(r: Request) -> Result<Value, String> {
             duplicates.join(", ")
         ));
     }
-    Ok(
-        json!({"schema_version":1,"manifest":{"schema_version":1,"generator":{"name":"osm-river-fahrplan","version":r.generator_version},"rivers":entries}}),
-    )
+    let manifest = json!({"schema_version":1,"generator":{"name":"osm-river-fahrplan","version":r.generator_version},"rivers":entries});
+    if let Some(path) = &r.output_path {
+        crate::artifact_json::write(path, &artifact_json(&manifest))?;
+    }
+    Ok(json!({"schema_version":1,"manifest":manifest}))
 }
 pub fn run() -> Result<Value, String> {
     let request = serde_json::from_reader(std::io::stdin().lock()).map_err(|e| e.to_string())?;

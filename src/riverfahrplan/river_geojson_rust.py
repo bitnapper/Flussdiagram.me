@@ -1,10 +1,14 @@
 """Native GeoJSON feature assembly and strict compatibility serialization."""
 import math
+import json
+import os
+from pathlib import Path
 from .graph_rust import _run
+from .artifact_writes import staged_artifact
 from .structural_qa_rust import reference_id
 
 
-def collect(model, dataset, *, backend, rust_command, reference):
+def collect(model, dataset, *, backend, rust_command, reference, output_path=None):
     if backend not in {"python", "rust", "compare"}:
         raise ValueError("unknown river GeoJSON backend")
     if backend == "python":
@@ -39,6 +43,9 @@ def collect(model, dataset, *, backend, rust_command, reference):
                          "source_waterbody": obj(model.source_waterbody, model.source_waterbody.name if model.source_waterbody else None),
                          "source_branches": [{k: getattr(b, k) for k in ("way_id", "way_ids", "relation_id", "waterway_type", "name")}
                                              for b in model.source_branches]}}
+    if output_path is not None:
+        request["schema_version"] = 50
+        request["output_path"] = os.fspath(output_path)
     known_coordinates = {(n.lon, n.lat) for n in dataset.nodes.values()}
 
     def number(n):
@@ -130,10 +137,15 @@ def collect(model, dataset, *, backend, rust_command, reference):
         # Restore the established serializer's field order for byte-for-byte files.
         return {"type": "FeatureCollection", "schema_version": 2, "bbox": data["bbox"], "features": features}
 
-    actual = _run(rust_command, "--river-geojson", request, 300, decoder=decode)
-    if backend == "compare":
-        expected = reference()
-        if actual != expected:
-            raise ValueError("Rust/Python river GeoJSON mismatch")
-        return expected
-    return actual
+    with staged_artifact(output_path) as staged:
+        if staged is not None:
+            request["output_path"] = os.fspath(staged)
+        actual = _run(rust_command, "--river-geojson", request, 300, decoder=decode)
+        if backend == "compare":
+            expected = reference()
+            if actual != expected:
+                raise ValueError("Rust/Python river GeoJSON mismatch")
+            if output_path is not None and staged.read_bytes() != json.dumps(expected, ensure_ascii=False, separators=(",", ":")).encode("utf-8"):
+                raise ValueError("Rust/Python GeoJSON file mismatch")
+            return expected
+        return actual

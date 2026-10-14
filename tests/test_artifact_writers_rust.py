@@ -99,3 +99,39 @@ def test_json_probe_rejects_invalid_requests(corruption, worker):
     else: payload["extra"] = True
     process = subprocess.run([str(worker), "--artifact-json"], input=json.dumps(payload), text=True, capture_output=True)
     assert process.returncode != 0
+
+
+@pytest.mark.parametrize("artifact", ["geojson", "manifest"])
+@pytest.mark.parametrize("failure", ["file_mismatch", "protocol", "timeout", "missing_output"])
+def test_failed_native_write_preserves_existing_artifact(artifact, failure, worker, monkeypatch, tmp_path):
+    from riverfahrplan import manifest_rust, river_geojson_rust
+    adapter = manifest_rust if artifact == "manifest" else river_geojson_rust
+    original_run = adapter._run
+    directory = complete(tmp_path)
+    dataset, model = prepared("objects")
+    target = tmp_path / "published.json"
+    target.write_bytes(b"previous successful artifact")
+
+    def interrupted(command, flag, request, timeout, *, decoder):
+        result = original_run(command, flag, request, timeout, decoder=decoder)
+        staged = Path(request["output_path"])
+        assert staged != target
+        if failure == "file_mismatch":
+            staged.write_bytes(b"incorrect artifact")
+        elif failure == "protocol":
+            return decoder({})
+        elif failure == "timeout":
+            raise ValueError("Rust worker timeout after writing")
+        else:
+            staged.unlink()
+        return result
+
+    monkeypatch.setattr(adapter, "_run", interrupted)
+    backend = "compare" if failure == "file_mismatch" else "rust"
+    with pytest.raises((ValueError, FileNotFoundError)):
+        if artifact == "manifest":
+            manifest.write_manifest([directory], target, backend=backend, rust_command=worker)
+        else:
+            geojson.write_river_geojson(model, dataset, target, backend=backend, rust_command=worker)
+    assert target.read_bytes() == b"previous successful artifact"
+    assert not list(tmp_path.glob(".riverfahrplan-*"))

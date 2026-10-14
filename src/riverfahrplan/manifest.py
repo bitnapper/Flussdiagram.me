@@ -220,6 +220,13 @@ def build_manifest_python(case_dirs, base_dir):
 
 def write_manifest(case_dirs, path, *, backend="python", rust_command=None):
     path = Path(path)
+    if backend != "python":
+        from .manifest_rust import collect
+        case_dirs = tuple(case_dirs)
+        manifest = collect(case_dirs, path.parent, mode="write", backend=backend,
+                           rust_command=rust_command, output_path=path,
+                           reference=lambda: build_manifest_python(case_dirs, path.parent))
+        return path, manifest
     path.parent.mkdir(parents=True, exist_ok=True)
     manifest = build_manifest(case_dirs, path.parent, backend=backend, rust_command=rust_command)
     path.write_text(
