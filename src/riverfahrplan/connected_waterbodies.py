@@ -37,9 +37,9 @@ def _perimeter(geometry):
     return GEOD.geometry_length(geometry.boundary)
 
 
-def _write(path, value):
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(json.dumps(value, ensure_ascii=False, separators=(',', ':')) + '\n', encoding='utf-8')
+def _write(path, value, *, backend="python", rust_command=None):
+    from .json_writer_rust import write_json
+    write_json(value, path, backend=backend, rust_command=rust_command, newline=True)
 
 
 def _artifact(output_dir, relative):
@@ -49,8 +49,30 @@ def _artifact(output_dir, relative):
     return path
 
 
-def write_waterbody_diagram(model, geometry, output_dir, entries, *, fallback_geometries=None, standalone_svg=False):
+def diagram_data_python(model, geometry, rivers, fallback_geometries):
+    data = connection_ports(model, geometry, rivers)
+    # A proved catalogue connection can involve a side path rather than the
+    # published main stem. Retain it, explicitly without inferred direction.
+    polygon = shape(geometry)
+    for connection, river, geojson in rivers:
+        if any(p['river_id'] == connection['river_id'] for p in data['ports']):
+            continue
+        geometries = [shape(f['geometry']) for f in geojson['features']
+                      if f.get('geometry') and f.get('properties', {}).get('feature_type') == 'main_stem']
+        fallback = fallback_geometries.get(connection['river_id'])
+        if fallback:
+            geometries.append(shape(fallback))
+        point = nearest_points(polygon.boundary, unary_union(geometries))[0] if geometries else polygon.boundary.interpolate(0)
+        data['ports'].append({**connection, 'direction':'unknown', 'evidence':'connected_catalogue_without_directed_port',
+                              'lon':point.x, 'lat':point.y})
+    primary, reason = choose_primary_outflow(data)
+    return data, primary, reason
+
+
+def write_waterbody_diagram(model, geometry, output_dir, entries, *, fallback_geometries=None, standalone_svg=False, backend="python", rust_command=None):
     """Read existing river artifacts; never construct a new main path for a lake."""
+    from .backend_selection import validate_backend
+    validate_backend(backend, rust_command)
     rivers = []
     unavailable = []
     fallback_geometries = fallback_geometries or {}
@@ -69,22 +91,13 @@ def write_waterbody_diagram(model, geometry, output_dir, entries, *, fallback_ge
                      if fallback and fallback['type'] == 'MultiLineString' else [])
             geojson = {'features':[{'properties':{'feature_type':'main_stem'}, 'geometry':part} for part in parts]}
         rivers.append((connection, river, geojson))
-    data = connection_ports(model, geometry, rivers)
-    # A proved catalogue connection can involve a side path rather than the
-    # published main stem. Retain it, explicitly without inferred direction.
-    polygon = shape(geometry)
-    for connection, river, geojson in rivers:
-        if any(p['river_id'] == connection['river_id'] for p in data['ports']):
-            continue
-        geometries = [shape(f['geometry']) for f in geojson['features']
-                      if f.get('geometry') and f.get('properties', {}).get('feature_type') == 'main_stem']
-        fallback = fallback_geometries.get(connection['river_id'])
-        if fallback:
-            geometries.append(shape(fallback))
-        point = nearest_points(polygon.boundary, unary_union(geometries))[0] if geometries else polygon.boundary.interpolate(0)
-        data['ports'].append({**connection, 'direction':'unknown', 'evidence':'connected_catalogue_without_directed_port',
-                              'lon':point.x, 'lat':point.y})
-    primary, reason = choose_primary_outflow(data)
+    if backend == "python":
+        data, primary, reason = diagram_data_python(model, geometry, rivers, fallback_geometries)
+    else:
+        from .connected_waterbodies_rust import ports
+        data, primary, reason = ports(model, geometry, rivers, fallback_geometries, backend=backend,
+                                      rust_command=rust_command,
+                                      reference=lambda: diagram_data_python(model, geometry, rivers, fallback_geometries))
     data['primary_selection'] = reason
     model['diagram'] = {'kind':'radial', 'ports':data['ports'], 'primary_outflow_id':primary,
                         'primary_selection':reason, 'unavailable_river_artifacts':unavailable}
@@ -100,8 +113,10 @@ def write_waterbody_diagram(model, geometry, output_dir, entries, *, fallback_ge
     return f'waterbodies/{identity}/{identity}.svg'
 
 
-def refresh_waterbody_diagrams(output_dir):
+def refresh_waterbody_diagrams(output_dir, *, backend="python", rust_command=None):
     """Regenerate lake diagrams from a finished build, without loading a PBF."""
+    from .backend_selection import validate_backend
+    validate_backend(backend, rust_command)
     output_dir = Path(output_dir)
     manifest = json.loads((output_dir / 'manifest.json').read_text(encoding='utf-8'))
     catalogue = json.loads((output_dir / 'catalogue.geojson').read_text(encoding='utf-8'))
@@ -116,31 +131,38 @@ def refresh_waterbody_diagrams(output_dir):
         geometry_path = _artifact(output_dir, entry['artifacts']['geojson'])
         model = json.loads(model_path.read_text(encoding='utf-8'))
         geojson = json.loads(geometry_path.read_text(encoding='utf-8'))
-        geometry = unary_union([shape(f['geometry']) for f in geojson['features'] if f.get('geometry')])
-        model['perimeter_m'] = _perimeter(geometry)
-        entry['artifacts']['svg'] = write_waterbody_diagram(model, mapping(geometry), output_dir, entries, fallback_geometries=fallback,
-                                                           standalone_svg=bool(entry['artifacts'].get('standalone_svg')))
+        geometries = [f['geometry'] for f in geojson['features'] if f.get('geometry')]
+        if backend == "python":
+            geometry = mapping(unary_union([shape(g) for g in geometries]))
+            model['perimeter_m'] = _perimeter(shape(geometry))
+        else:
+            from .connected_waterbodies_rust import measure
+            geometry, model['perimeter_m'] = measure(geometries, backend=backend, rust_command=rust_command,
+                reference=lambda: (mapping(unary_union([shape(g) for g in geometries])),
+                                   _perimeter(unary_union([shape(g) for g in geometries]))))
+        entry['artifacts']['svg'] = write_waterbody_diagram(model, geometry, output_dir, entries, fallback_geometries=fallback,
+                                                           standalone_svg=bool(entry['artifacts'].get('standalone_svg')), backend=backend, rust_command=rust_command)
         entry['diagram_available'] = True
         identity = model['river_id']
         if identity in features:
             features[identity]['properties']['diagram_available'] = True
         for feature in geojson['features']:
             feature['properties']['diagram_available'] = True
-        _write(model_path, model)
-        _write(geometry_path, geojson)
+        _write(model_path, model, backend=backend, rust_command=rust_command)
+        _write(geometry_path, geojson, backend=backend, rust_command=rust_command)
         count += 1
-    _write(output_dir / 'manifest.json', manifest)
-    _write(output_dir / 'catalogue.geojson', catalogue)
+    _write(output_dir / 'manifest.json', manifest, backend=backend, rust_command=rust_command)
+    _write(output_dir / 'catalogue.geojson', catalogue, backend=backend, rust_command=rust_command)
     return count
 
 
-def publish_connected_waterbodies(dataset, catalogue, manifest, output_dir, successful_ids, *, findings=None, standalone_svg=False):
+def prepare_waterbodies_python(dataset, catalogue, successful_ids):
     """Use indexed river envelopes, then exact intersections/shared OSM nodes.
 
     A geometric boundary tangency without a shared node is not a connection.
     Incomplete area boundaries are omitted instead of inventing a surface.
     """
-    findings = findings if findings is not None else []
+    findings = []
 
     def note(object_type, obj, code, message):
         findings.append({'code': code, 'object_type': object_type, 'osm_id': obj.osm_id,
@@ -150,7 +172,7 @@ def publish_connected_waterbodies(dataset, catalogue, manifest, output_dir, succ
               (f['properties'].get('river_id') or f['properties'].get('wikidata_id')) in successful_ids
               and f.get('geometry')]
     if not rivers:
-        return 0
+        return {"records": [], "findings": [], "fallback": {}}
     lines = [shape(f['geometry']) for f in rivers]
     index = STRtree(lines)
     node_sets = {}
@@ -222,9 +244,7 @@ def publish_connected_waterbodies(dataset, catalogue, manifest, output_dir, succ
         group['polygons'].append(polygon)
         group['objects'].append({'object_type': object_type, 'osm_id': obj.osm_id, 'tags': obj.tags, 'roles': ['main']})
         group['connections'].update(connections)
-    output_dir = Path(output_dir)
-    entries = {e.get('river_id') or e['wikidata_id']:e for e in manifest['rivers']}
-    fallback = {f['properties'].get('river_id') or f['properties'].get('wikidata_id'):f['geometry'] for f in rivers}
+    records = []
     for identity, group in sorted(groups.items()):
         polygon = unary_union(group.pop('polygons'))
         objects = group['objects']
@@ -241,10 +261,36 @@ def publish_connected_waterbodies(dataset, catalogue, manifest, output_dir, succ
                       'osm_way_ids': sorted(o['osm_id'] for o in objects if o['object_type'] == 'way')}
         feature = {'type': 'Feature', 'id': identity, 'bbox': bbox, 'geometry': mapping(polygon), 'properties': properties}
         geojson = {'type': 'FeatureCollection', 'schema_version': 2, 'bbox': bbox, 'features': [feature]}
+        records.append({"model": model, "feature": feature, "geojson": geojson})
+    fallback = {f['properties'].get('river_id') or f['properties'].get('wikidata_id'): f['geometry'] for f in rivers}
+    return {'records': records, 'findings': findings, 'fallback': fallback}
+
+
+def publish_connected_waterbodies(dataset, catalogue, manifest, output_dir, successful_ids, *, findings=None, standalone_svg=False, backend="python", rust_command=None):
+    from .backend_selection import validate_backend
+    validate_backend(backend, rust_command)
+    if backend == "python":
+        prepared = prepare_waterbodies_python(dataset, catalogue, successful_ids)
+    else:
+        from .connected_waterbodies_rust import prepare
+        prepared = prepare(dataset, catalogue, successful_ids, backend=backend, rust_command=rust_command,
+                           reference=lambda: prepare_waterbodies_python(dataset, catalogue, successful_ids))
+    if findings is not None:
+        findings.extend(prepared['findings'])
+    if not prepared['fallback']:
+        return 0
+    output_dir = Path(output_dir)
+    entries = {e.get('river_id') or e['wikidata_id']: e for e in manifest['rivers']}
+    fallback = prepared['fallback']
+    for record in prepared['records']:
+        model, feature, geojson = record['model'], record['feature'], record['geojson']
+        identity = model['river_id']
+        properties, bbox = feature['properties'], feature['bbox']
+        connections = model['connections']
         directory = output_dir / 'waterbodies' / identity
-        svg = write_waterbody_diagram(model, mapping(polygon), output_dir, entries, fallback_geometries=fallback, standalone_svg=standalone_svg)
-        _write(directory / 'waterbody.json', model)
-        _write(directory / f'{identity}.geojson', geojson)
+        svg = write_waterbody_diagram(model, feature['geometry'], output_dir, entries, fallback_geometries=fallback, standalone_svg=standalone_svg, backend=backend, rust_command=rust_command)
+        _write(directory / 'waterbody.json', model, backend=backend, rust_command=rust_command)
+        _write(directory / f'{identity}.geojson', geojson, backend=backend, rust_command=rust_command)
         manifest['rivers'].append({**properties, 'bbox': bbox, 'lawa_ids': [],
                                   'connected_river_ids': [c['river_id'] for c in connections],
                                   'artifacts': {'river_json': f'waterbodies/{identity}/waterbody.json',
@@ -252,9 +298,9 @@ def publish_connected_waterbodies(dataset, catalogue, manifest, output_dir, succ
         if standalone_svg:
             manifest['rivers'][-1]['artifacts']['standalone_svg'] = f'waterbodies/{identity}/{identity}-standalone.svg'
         catalogue['features'].append(feature)
-    _write(output_dir / 'manifest.json', manifest)
-    if groups:
+    _write(output_dir / 'manifest.json', manifest, backend=backend, rust_command=rust_command)
+    if prepared['records']:
         bounds = [f['bbox'] for f in catalogue['features'] if f.get('bbox')]
         catalogue['bbox'] = [min(b[0] for b in bounds), min(b[1] for b in bounds), max(b[2] for b in bounds), max(b[3] for b in bounds)]
-        _write(output_dir / 'catalogue.geojson', catalogue)
-    return len(groups)
+        _write(output_dir / 'catalogue.geojson', catalogue, backend=backend, rust_command=rust_command)
+    return len(prepared['records'])

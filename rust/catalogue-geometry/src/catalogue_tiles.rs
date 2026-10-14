@@ -158,7 +158,7 @@ fn build(r: Request) -> Result<Value, String> {
         if !truth(&f["geometry"]) || !truth(&f["bbox"]) {
             continue;
         }
-        let geometry = ctx.from_geojson(&f["geometry"])?;
+        let geometry = ctx.read_geojson(&f["geometry"])?;
         if geometry.empty()? {
             continue;
         }

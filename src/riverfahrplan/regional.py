@@ -824,12 +824,15 @@ def build_regional_site(
     manifest_backend="python",
     model_backend="python",
     tiles_backend=None,
+    connected_waterbodies_backend=None,
 ):
     validate_backend(model_backend, rust_command)
     tiles_backend = model_backend if tiles_backend is None else tiles_backend
+    connected_waterbodies_backend = model_backend if connected_waterbodies_backend is None else connected_waterbodies_backend
     backend_context = backend_fingerprint({"model": model_backend, "areas": areas_backend,
                                           "structural_qa": structural_qa_backend,
-                                          "manifest": manifest_backend, "tiles": tiles_backend}, rust_command)
+                                          "manifest": manifest_backend, "tiles": tiles_backend,
+                                          "connected_waterbodies": connected_waterbodies_backend}, rust_command)
     if resume and any(value != "python" for value in backend_context["components"].values()):
         raise ValueError("--resume cannot validate native backends; use --incremental")
     progress = progress or (lambda _message: None)
@@ -1124,8 +1127,8 @@ def build_regional_site(
                     branch.get("junction_lon"),
                     branch.get("junction_lat"),
                 )
-            river_path.write_text(json.dumps(river, ensure_ascii=False, separators=(",", ":")),
-                                  encoding="utf-8")
+            from .json_writer_rust import write_json
+            write_json(river, river_path, backend=model_backend, rust_command=rust_command)
             if position % 5000 == 0 or position == len(successful_dirs):
                 progress(f"Abschluss: Bereichsmetadaten {position}/{len(successful_dirs)} Gewässer")
         stage_times["areas_seconds"] = round(time.perf_counter() - stage_started, 3)
@@ -1168,6 +1171,8 @@ def build_regional_site(
     waterbody_findings = []
     connected_waterbody_count = publish_connected_waterbodies(
         dataset, catalogue, manifest, output_dir, successful_ids, findings=waterbody_findings, standalone_svg=standalone_svg,
+        **({} if connected_waterbodies_backend == "python" else
+           {"backend": connected_waterbodies_backend, "rust_command": rust_command}),
     )
     stage_times["connected_waterbodies_seconds"] = round(time.perf_counter() - waterbody_started, 3)
     progress(f"Gewässerflächen: {connected_waterbody_count} veröffentlicht; "
@@ -1319,7 +1324,7 @@ def make_parser():
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--osmium-command", default="osmium")
     parser.add_argument("--model-backend", choices=["python", "rust", "compare"], default="python",
-                        help="bereits portierte Modell-, QA- und GeoJSON-Stufen (Standard: python)")
+                        help="portierte Modell-, QA- und statische Exportstufen (Standard: python)")
     parser.add_argument("--rust-command", type=Path, help="Pfad zum nativen Worker")
     parser.add_argument(
         "--wikidata-id",

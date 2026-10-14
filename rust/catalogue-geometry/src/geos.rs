@@ -33,6 +33,11 @@ type Coordinates = unsafe extern "C" fn(Handle, *const c_void) -> *const c_void;
 type CoordSize = unsafe extern "C" fn(Handle, *const c_void, *mut c_uint) -> c_int;
 type CoordValue = unsafe extern "C" fn(Handle, *const c_void, c_uint, *mut f64) -> c_int;
 type Interpolate = unsafe extern "C" fn(Handle, *const c_void, f64) -> Raw;
+type Orient = unsafe extern "C" fn(Handle, Raw, c_int) -> c_int;
+type TreeCreate = unsafe extern "C" fn(Handle, usize) -> Raw;
+type TreeInsert = unsafe extern "C" fn(Handle, Raw, *const c_void, *mut c_void);
+type QueryCallback = unsafe extern "C" fn(*mut c_void, *mut c_void);
+type TreeQuery = unsafe extern "C" fn(Handle, Raw, *const c_void, QueryCallback, *mut c_void);
 
 struct Api {
     init: Init,
@@ -73,6 +78,11 @@ struct Api {
     interpolate: Interpolate,
     nearest: Binary,
     coord_destroy: Destroy,
+    orient: Option<Orient>,
+    tree_create: TreeCreate,
+    tree_insert: TreeInsert,
+    tree_query: TreeQuery,
+    tree_destroy: Destroy,
     _library: Library,
     _dependencies: Vec<Library>,
 }
@@ -163,6 +173,16 @@ impl Api {
             interpolate: symbol!("GEOSInterpolate_r"),
             nearest: symbol!("GEOSNearestPoints_r"),
             coord_destroy: symbol!("GEOSCoordSeq_destroy_r"),
+            orient: unsafe {
+                library
+                    .get::<Orient>(b"GEOSOrientPolygons_r\0")
+                    .ok()
+                    .map(|symbol| *symbol)
+            },
+            tree_create: symbol!("GEOSSTRtree_create_r"),
+            tree_insert: symbol!("GEOSSTRtree_insert_r"),
+            tree_query: symbol!("GEOSSTRtree_query_r"),
+            tree_destroy: symbol!("GEOSSTRtree_destroy_r"),
             _library: library,
             _dependencies: dependencies,
         })
@@ -191,6 +211,46 @@ pub struct Context {
 pub struct Geometry<'a> {
     context: &'a Context,
     ptr: Raw,
+}
+pub struct SpatialIndex<'a> {
+    context: &'a Context,
+    ptr: Raw,
+    items: Vec<usize>,
+    _geometries: &'a [Geometry<'a>],
+}
+impl Drop for SpatialIndex<'_> {
+    fn drop(&mut self) {
+        unsafe { (self.context.api.tree_destroy)(self.context.handle, self.ptr) };
+    }
+}
+unsafe extern "C" fn query_item(item: *mut c_void, data: *mut c_void) {
+    if !item.is_null() && !data.is_null() {
+        unsafe {
+            (&mut *(data as *mut Vec<usize>)).push(*(item as *const usize));
+        }
+    }
+}
+impl SpatialIndex<'_> {
+    pub fn query(&self, target: &Geometry<'_>) -> Result<Vec<usize>, String> {
+        if !std::ptr::eq(self.context, target.context) {
+            return Err("GEOS context mismatch".into());
+        }
+        let mut out = Vec::<usize>::new();
+        self.context.errors.borrow_mut().clear();
+        unsafe {
+            (self.context.api.tree_query)(
+                self.context.handle,
+                self.ptr,
+                target.ptr,
+                query_item,
+                (&mut out as *mut Vec<usize>).cast(),
+            )
+        };
+        if !self.context.errors.borrow().is_empty() {
+            return Err(self.context.error("spatial query"));
+        }
+        Ok(out)
+    }
 }
 impl Drop for Geometry<'_> {
     fn drop(&mut self) {
@@ -299,7 +359,7 @@ impl Context {
             "polygonize",
         )
     }
-    pub fn from_geojson(&self, value: &Value) -> Result<Geometry<'_>, String> {
+    pub fn read_geojson(&self, value: &Value) -> Result<Geometry<'_>, String> {
         self.read(&geojson_wkb(value)?)
     }
     pub fn collection(&self, kind: u32, parts: &[Geometry<'_>]) -> Result<Geometry<'_>, String> {
@@ -315,6 +375,37 @@ impl Context {
     }
     pub fn error_detail(&self) -> String {
         self.errors.borrow().clone()
+    }
+    pub fn spatial_index<'a>(
+        &'a self,
+        geometries: &'a [Geometry<'a>],
+    ) -> Result<SpatialIndex<'a>, String> {
+        let ptr = unsafe { (self.api.tree_create)(self.handle, 10) };
+        if ptr.is_null() {
+            return Err(self.error("spatial index"));
+        }
+        let mut index = SpatialIndex {
+            context: self,
+            ptr,
+            items: (0..geometries.len()).collect(),
+            _geometries: geometries,
+        };
+        for (i, g) in geometries.iter().enumerate() {
+            if !std::ptr::eq(g.context, self) {
+                return Err("GEOS context mismatch".into());
+            }
+            if !g.empty()? {
+                unsafe {
+                    (self.api.tree_insert)(
+                        self.handle,
+                        ptr,
+                        g.ptr,
+                        (&mut index.items[i] as *mut usize).cast(),
+                    )
+                };
+            }
+        }
+        Ok(index)
     }
 }
 fn geojson_wkb(value: &Value) -> Result<Vec<u8>, String> {
@@ -525,6 +616,18 @@ impl<'a> Geometry<'a> {
     }
     pub fn centroid(&self) -> Result<Geometry<'a>, String> {
         self.unary(self.context.api.centroid, "centroid")
+    }
+    pub fn oriented(&self) -> Result<Geometry<'a>, String> {
+        let copy = self.clone_owned()?;
+        let orient = self
+            .context
+            .api
+            .orient
+            .ok_or("native polygon area requires GEOS 3.12 or newer")?;
+        if unsafe { orient(self.context.handle, copy.ptr, 0) } != 0 {
+            return Err(self.context.error("polygon orientation"));
+        }
+        Ok(copy)
     }
     pub fn interpolate(&self, distance: f64) -> Result<Geometry<'a>, String> {
         if !distance.is_finite() {

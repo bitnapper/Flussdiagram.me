@@ -57,19 +57,35 @@ Keinen roten Lauf als erfolgreiche Testabnahme darstellen oder darauf mergen.
 Die neuesten Head-SHAs und deren Push- und PR-Läufe direkt prüfen; die spezielle
 Commit-Workflow-Funktion liefert nur PR-Ereignisse, nicht alle Push-Läufe.
 
+## Statische Artefakte: anschließend umgesetzt
+
+Die drei angeforderten Schritte sind umgesetzt und werden in drei separaten
+Commits innerhalb des bestehenden konsolidierten PR #421 gesichert:
+
+1. RiverModel-JSON: verlustfreier geordneter Transport, native Zahlenformatierung,
+   UTF-8 und atomare Veröffentlichung, einschließlich freier Metadaten.
+2. Webindex/Katalogkacheln: native GEOS-Geometrie, Browserzeilen, Serializer und
+   SHA-256-Dateinamen; vorherige Kachelversion bleibt erreichbar.
+3. Verbundene stehende Gewässer: native Kandidaten-/Relationsprüfung, STRtree,
+   Gruppierung, Geometrievereinigung, geodätische Fläche/Uferlänge, Anschlussrollen
+   und primärer Abfluss. Gespeicherte See-Diagramme können nativ aufgefrischt werden.
+
+Die bisherigen Diagramm-SVGs bleiben bytegleich; der radiale Renderer selbst ist
+noch Python. Sämtliche Python-Referenzpfade bleiben verfügbar und Standard.
+Vollständige Suite: 4.788 Tests erfolgreich am frisch gebauten nativen Worker.
+Nachweise und genaue Grenzen stehen in model-json-migration.md,
+catalogue-tiles-migration.md, connected-waterbodies-migration.md und
+migration-proofs/static-artifacts-reference-20261014.json.
+
 ## Verbleibende Umsetzung
 
-1. RiverModel-Serializer nativ übernehmen, einschließlich geordneter freier
-   Metadaten/Diagnosen, Zahlenformatierung und atomarer Veröffentlichung.
-2. Katalog-Webindex und Kacheln sowie verbundene stehende Gewässer übernehmen.
-   See-Anschlussrollen, Objektidentitäten und radiale Darstellung erhalten.
-3. Gemeinsamen Renderplan und SVG/Layout-Stufen portieren; alle Layouts, Hell/Dunkel,
+1. Gemeinsamen Renderplan und SVG/Layout-Stufen portieren; alle Layouts, Hell/Dunkel,
    Labelkollisionen, Kilometer und Links visuell an realen Regressionen prüfen.
-4. Persistente native Modell-/PBF-Orchestrierung ohne vollständige JSON-Datensatz-
+2. Persistente native Modell-/PBF-Orchestrierung ohne vollständige JSON-Datensatz-
    Rückübertragung entwickeln; Ressourcenlimits, Workerabbruch und Cache erhalten.
-5. Restliche Regional-, Metadaten-, QA-, Einzugsgebiets- und Wikidata-CLI-Arbeit
+3. Restliche Regional-, Metadaten-, QA-, Einzugsgebiets- und Wikidata-CLI-Arbeit
    abschließen; aktuelle PBFs, Gesamtbuild-Zeit/RAM und Installationswege abnehmen.
 
 Die vollständige Python-Ablösung ist noch nicht fertig. Der ursprüngliche Plan
-und seine Paritäts-/Fallback-/Performancekriterien gelten weiter. Der frühere
-Recovery-Patch bleibt in der Git-Historie, sein Quelltext ist jetzt ausführbar.
+und seine Paritäts-/Fallback-/Performancekriterien gelten weiter. Vor einer
+Standardumschaltung bleiben echte Gesamtbuild- und Installationsabnahmen nötig.

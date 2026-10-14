@@ -38,11 +38,11 @@ def backend_fingerprint(components, rust_command=None):
     result["command"] = argv
     result["worker_sha256"] = file_digest(executable)
     result["argument_files"] = [(arg, file_digest(arg)) for arg in argv[1:] if Path(arg).is_file()]
-    if components.get("model", "python") != "python":
+    if any(components.get(name, "python") != "python" for name in ("model", "connected_waterbodies")):
         from .underground_flags import proj_runtime
         proj_library, proj_version = proj_runtime()
         result["proj"] = {"version": proj_version, "sha256": file_digest(proj_library)}
-    if any(components.get(name, "python") != "python" for name in ("model", "areas", "tiles")):
+    if any(components.get(name, "python") != "python" for name in ("model", "areas", "tiles", "connected_waterbodies")):
         from .passage_polygons import geos_runtime
         geos_library, geos_version = geos_runtime()
         result["geos"] = {"version": geos_version, "sha256": file_digest(geos_library),

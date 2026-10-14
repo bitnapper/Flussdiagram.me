@@ -34,6 +34,8 @@ type Init = unsafe extern "C" fn(*mut Ellipsoid, f64, f64);
 type Inverse =
     unsafe extern "C" fn(*const Ellipsoid, f64, f64, f64, f64, *mut f64, *mut f64, *mut f64);
 type Version = unsafe extern "C" fn() -> Info;
+type PolygonArea =
+    unsafe extern "C" fn(*const Ellipsoid, *const f64, *const f64, c_int, *mut f64, *mut f64);
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 pub(crate) struct Runtime {
@@ -51,6 +53,7 @@ impl Runtime {
 pub struct Geod {
     ellipsoid: Ellipsoid,
     inverse: Inverse,
+    polygon_area: PolygonArea,
     _library: Library,
     _dependencies: Vec<Library>,
 }
@@ -114,11 +117,17 @@ impl Geod {
         let init: Init = unsafe { *library.get(b"geod_init\0").map_err(|e| e.to_string())? };
         let inverse: Inverse =
             unsafe { *library.get(b"geod_inverse\0").map_err(|e| e.to_string())? };
+        let polygon_area: PolygonArea = unsafe {
+            *library
+                .get(b"geod_polygonarea\0")
+                .map_err(|e| e.to_string())?
+        };
         let mut ellipsoid = Ellipsoid::default();
         unsafe { init(&mut ellipsoid, a, f) };
         Ok(Self {
             ellipsoid,
             inverse,
+            polygon_area,
             _library: library,
             _dependencies: dependencies,
         })
@@ -144,6 +153,29 @@ impl Geod {
             return Err("invalid geodesic coordinates".into());
         }
         Ok(distance.abs())
+    }
+    pub fn area(&self, coordinates: &[[f64; 2]]) -> Result<f64, String> {
+        if coordinates.iter().flatten().any(|n| !n.is_finite()) {
+            return Err("invalid area coordinate".into());
+        }
+        let lon = coordinates.iter().map(|p| p[0]).collect::<Vec<_>>();
+        let lat = coordinates.iter().map(|p| p[1]).collect::<Vec<_>>();
+        let (mut area, mut perimeter) = (0., 0.);
+        let n = c_int::try_from(coordinates.len()).map_err(|_| "too many polygon coordinates")?;
+        unsafe {
+            (self.polygon_area)(
+                &self.ellipsoid,
+                lat.as_ptr(),
+                lon.as_ptr(),
+                n,
+                &mut area,
+                &mut perimeter,
+            )
+        };
+        if !area.is_finite() {
+            return Err("nonfinite geodesic area".into());
+        }
+        Ok(area)
     }
 }
 
