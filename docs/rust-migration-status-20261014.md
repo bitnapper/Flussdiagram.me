@@ -1,5 +1,28 @@
 # Wiederaufnahmestand vom 14. Oktober 2026
 
+## Merge-Bereinigung: aktueller Stand
+
+Nur PR #421 gegen `main` ist noch offen. Die PRs #405–#418 sind als durch
+#421 ersetzt geschlossen; sämtliche Änderungen und ihre Head-Commits sind
+nachweislich im konsolidierten Branch enthalten. Keine Implementierung wird
+verworfen. Die alten Branches bleiben vorerst erhalten.
+
+Die Konfliktursache war die abweichende Git-Abstammung von #405: Der richtige
+Quellbaum enthielt bereits die inzwischen gemergten Änderungen, während die
+Historie noch am früheren main hing. Ein regulärer Merge-Commit verbindet
+jetzt den vollständigen Branch mit main, ohne Force-Push oder Reset:
+`5af7ece2489b5cda8c5c59fcc39d57fff94bc28c`, Eltern
+`80fff223b044f7dc939ff356762d27669b8620a0` und
+`258a9d593ea9dcc5e46a59d059002e7cf6b5ff71`.
+Sein Tree `ab342957e1f1cce68da6cd99bebca6a2499ca23b` ist exakt der zuvor mit
+4.667 Tests geprüfte Stand. GitHub bestätigt, dass #421 konfliktfrei mergebar ist.
+Anschließend wird ausschließlich dieser Wiederaufnahmestand aktualisiert.
+
+Vorgehen: Nach erfolgreicher CI nur #421 mergen. #405–#418 nicht zusätzlich
+mergen oder neu öffnen. `main` nicht zurücksetzen; ein Revert ist nicht nötig.
+Bis zur CI-Freigabe bleibt #421 ein Draft. Die Prüfungen und Implementierung
+unten beschreiben die früheren Zwischenstände zur Nachvollziehbarkeit.
+
 ## Geprüfter Ausgangspunkt
 
 GitHub `main`: `258a9d593ea9dcc5e46a59d059002e7cf6b5ff71` (Merge #404).
@@ -10,7 +33,7 @@ war zu weitgehend.
 
 ## Wiederherstellung und Fortsetzung
 
-Die offenen PRs #405 bis #417 enthalten die weiteren Modell-, QA-, Metadaten-,
+Die inzwischen geschlossenen PRs #405 bis #417 enthalten die weiteren Modell-, QA-, Metadaten-,
 GeoJSON- und Manifeststufen. #418 war nur ein Recovery-Patch. Seine Implementierung
 ist wiederhergestellt: Commit `0d07e720a92990a8397589d4a0cc4c3ba7f5e1bc`, Tree
 `0332db8f5866325e18698fe3f0b7560a5b1eb9a8`. Native Dateischreiber veröffentlichen
