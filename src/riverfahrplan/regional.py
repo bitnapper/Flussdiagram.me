@@ -823,11 +823,13 @@ def build_regional_site(
     structural_qa_backend="python",
     manifest_backend="python",
     model_backend="python",
+    tiles_backend=None,
 ):
     validate_backend(model_backend, rust_command)
+    tiles_backend = model_backend if tiles_backend is None else tiles_backend
     backend_context = backend_fingerprint({"model": model_backend, "areas": areas_backend,
                                           "structural_qa": structural_qa_backend,
-                                          "manifest": manifest_backend}, rust_command)
+                                          "manifest": manifest_backend, "tiles": tiles_backend}, rust_command)
     if resume and any(value != "python" for value in backend_context["components"].values()):
         raise ValueError("--resume cannot validate native backends; use --incremental")
     progress = progress or (lambda _message: None)
@@ -1172,7 +1174,8 @@ def build_regional_site(
              f"{len(waterbody_findings)} Geometriehinweise (Details: build-report.json)")
     progress("Abschluss: Web-Index und Katalogkacheln erstellen …")
     web_catalogue_started = time.perf_counter()
-    web_index_path, tile_count = write_web_catalogue(catalogue, manifest, output_dir)
+    web_index_path, tile_count = write_web_catalogue(catalogue, manifest, output_dir,
+        **({} if tiles_backend == "python" else {"backend": tiles_backend, "rust_command": rust_command}))
     stage_times["web_catalogue_seconds"] = round(time.perf_counter() - web_catalogue_started, 3)
     progress(f"Web-Index: {web_index_path}; {tile_count} Katalogkacheln")
     progress("Abschluss: Website und SEO-Seiten erstellen …")

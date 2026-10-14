@@ -42,7 +42,7 @@ def backend_fingerprint(components, rust_command=None):
         from .underground_flags import proj_runtime
         proj_library, proj_version = proj_runtime()
         result["proj"] = {"version": proj_version, "sha256": file_digest(proj_library)}
-    if any(components.get(name, "python") != "python" for name in ("model", "areas")):
+    if any(components.get(name, "python") != "python" for name in ("model", "areas", "tiles")):
         from .passage_polygons import geos_runtime
         geos_library, geos_version = geos_runtime()
         result["geos"] = {"version": geos_version, "sha256": file_digest(geos_library),

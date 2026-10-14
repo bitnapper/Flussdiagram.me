@@ -4,6 +4,7 @@ mod artifact_json;
 mod branch_geometry;
 mod branch_topology;
 mod canal_orientation;
+mod catalogue_tiles;
 mod crossings;
 mod dam_boundaries;
 mod dataset;
@@ -344,6 +345,10 @@ fn export(mut request: Request, path: &Path, receive_seconds: f64) -> Result<Val
 fn main() {
     let result = (|| -> Result<(), String> {
         let args: Vec<_> = std::env::args_os().skip(1).collect();
+        if args.len() == 1 && args[0] == "--web-catalogue" {
+            println!("{}", catalogue_tiles::run()?);
+            return Ok(());
+        }
         if args.len() == 1 && args[0] == "--ordered-json" {
             println!("{}", artifact_json::run_ordered()?);
             return Ok(());
