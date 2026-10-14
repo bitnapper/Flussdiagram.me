@@ -1,6 +1,7 @@
 """Native river planning for all presets; SVG serialization remains in Python."""
 from dataclasses import asdict, fields
 import math
+from xml.etree import ElementTree
 
 from .graph_rust import _run
 
@@ -9,7 +10,7 @@ FIELDS = {'schema_version', 'width', 'x', 'top', 'bottom', 'plot', 'height',
           'proportional_reference_plot', 'max_km', 'visible_branches',
           'visible_events', 'legend_kinds', 'branch_kinds', 'passage_kinds',
           'branch_signs', 'passage_placements', 'flexible_label_sides',
-          'event_label_sides', 'label_positions', 'shared_event_km', 'y_values', 'metro_labels', 'event_label_offsets', 'event_label_lines', 'label_x_positions'}
+          'event_label_sides', 'label_positions', 'shared_event_km', 'y_values', 'metro_labels', 'event_label_offsets', 'event_label_lines', 'label_x_positions', 'main_stem_layer'}
 
 
 def queries(model):
@@ -37,6 +38,7 @@ def queries(model):
 def packet(model, layout, options):
     data = asdict(model)
     data.pop('metadata', None)
+    data['underground_main_sections'] = model.metadata.get('underground_main_sections', [])
     # IDs travel as decimal strings; serde_json must not round Python integers
     # larger than u64. Distances remain binary64 numbers.
     def identifiers(value, id_field=False):
@@ -51,7 +53,7 @@ def packet(model, layout, options):
         seen = {}
         for i, (obj, record) in enumerate(zip(getattr(model, field), data[field])):
             record['_object_token'] = seen.setdefault(id(obj), i)
-    return {'schema_version': 57, 'model': data, 'layout': asdict(layout),
+    return {'schema_version': 58, 'model': data, 'layout': asdict(layout),
             **options, 'y_queries': queries(model)}
 
 
@@ -232,7 +234,41 @@ def validate(value, model, layout, request):
         if finite(pair[0]) != expected:
             raise ValueError('invalid native projection query identity')
         finite(pair[1])
+    validate_main_stem(value, model)
     return value
+
+
+def validate_main_stem(value, model):
+    lines = value['main_stem_layer']
+    if type(lines) is not list or not lines or any(type(s) is not str for s in lines):
+        raise ValueError('invalid native main-stem layer')
+    markup = "\n".join(lines)
+    if "<!" in markup or "<?" in markup:
+        raise ValueError('invalid declaration in native main-stem layer')
+    try:
+        root = ElementTree.fromstring(markup)
+    except ElementTree.ParseError as error:
+        raise ValueError('invalid native main-stem XML') from error
+    if root.tag != "g" or root.get("id") != "main-stem-layer" or root.get("class") != "svg-layer main-stem-layer":
+        raise ValueError('invalid native main-stem identity')
+    attributes = {'g': {'id', 'class', 'transform', 'clip-path'},
+                  'line': {'id', 'class', 'x1', 'y1', 'x2', 'y2'},
+                  'clipPath': {'id'}, 'rect': {'x', 'y', 'width', 'height'},
+                  'polygon': {'class', 'points'}}
+    if any(e.tag not in attributes or not set(e.attrib) <= attributes[e.tag] for e in root.iter()):
+        raise ValueError('invalid native main-stem SVG element/attribute')
+    stem_lines = root.findall("line")
+    expected = [f"underground-main-{i}" for i, _ in enumerate(model.metadata.get("underground_main_sections", []))] + ["main-stem"]
+    if [e.get("id") for e in stem_lines] != expected:
+        raise ValueError('invalid native main-stem intervals')
+    for line in stem_lines:
+        if line.get("x1") != str(value["x"]) or line.get("x2") != str(value["x"]):
+            raise ValueError('invalid native main-stem x')
+        try:
+            for axis in ("y1", "y2"):
+                finite(float(line.get(axis)))
+        except (TypeError, ValueError) as error:
+            raise ValueError('invalid native main-stem coordinate') from error
 
 
 def build(model, layout, options, command):
@@ -274,12 +310,15 @@ def build(model, layout, options, command):
         flexible_label_sides=mapping('flexible_label_sides'), event_label_sides=mapping('event_label_sides'),
         label_positions=mapping('label_positions'), shared_event_km=frozenset(key(k) for k in result['shared_event_km']),
         metro_labels=metro_labels, event_label_offsets=mapping('event_label_offsets'),
-        event_label_lines=mapping('event_label_lines'), label_x_positions=mapping('label_x_positions'))
+        event_label_lines=mapping('event_label_lines'), label_x_positions=mapping('label_x_positions'), main_stem_layer=tuple(result['main_stem_layer']))
 
 
 def equivalent(actual, expected, model):
+    from .svg_renderer import _render_main_stem_layer_python
+    if actual.main_stem_layer != tuple(_render_main_stem_layer_python(model, expected)):
+        raise ValueError("Rust/Python main-stem SVG mismatch")
     for field in fields(expected):
-        if field.name != 'y' and getattr(actual, field.name) != getattr(expected, field.name):
+        if field.name not in ('y', 'main_stem_layer') and getattr(actual, field.name) != getattr(expected, field.name):
             raise ValueError(f'Rust/Python river render-plan mismatch: {field.name}')
     for name in ('width', 'x', 'top', 'plot', 'bottom', 'height'):
         if type(getattr(actual, name)) is not type(getattr(expected, name)):

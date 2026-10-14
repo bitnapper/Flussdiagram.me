@@ -1,6 +1,7 @@
 # Native metro river render planning
 
-Schema 57 extends the river-render-plan worker boundary to all three presets.
+The metro stage introduced schema 57, subsequently extended by schema 58 for
+the native main-stem SVG layer. The shared boundary extends the river-render-plan worker boundary to all three presets.
 Compact/wide continue to use the shared native visibility, anchor, passage,
 label-side and shared-kilometre rules. Metro adds model-derived rotated label
 footprints, equal-kilometre fanout, anchor spacing, terminal/source reservations,
@@ -31,8 +32,9 @@ spelling in its viewBox. Pipeline, regional embedded/standalone SVGs and saved
 River-JSON CLI rendering inherit the existing backend selection. Python remains
 the default and reference; compare checks every plan field and projected value.
 
-The SVG writer, branch/terminal path serializers, markup, styles, symbols, debug
-cards and links remain Python. Reconstructed MetroLabel.markup still formats the
+The main-stem layer is now emitted by the native worker with schema 58; see
+river-svg-main-stem-migration.md. Other SVG markup, branch/terminal path serializers,
+styles, symbols, debug cards and links remain Python. Reconstructed MetroLabel.markup still formats the
 SVG text using the existing serializer. This step does not claim complete native
 SVG output, a new layout fix, universal font behavior or a measured speedup.
 

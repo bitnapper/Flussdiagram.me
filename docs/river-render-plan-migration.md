@@ -1,6 +1,6 @@
 # Native compact/wide river render plans
 
-Schema 57 (`--river-render-plan`; initial compact/wide protocol: 56) accepts the neutral RiverModel, a non-diagonal
+Schema 58 (`--river-render-plan`; earlier plan protocols: 56/57) accepts the neutral RiverModel, a non-diagonal
 layout preset and existing rendering options. It receives no Python-computed
 visibility, anchor ranks, label sides or projected positions. Rust selects visible
 branches/events, suppresses terminal continuations and a sole mouth co-inflow,
@@ -34,8 +34,9 @@ compare with `--rust-command`; it does not rerun OSM model extraction. Existing
 worker and code hashes invalidate incremental caches; compare recomputes.
 Python remains the default.
 
-The SVG markup, debugging cards, styles, flow indicators, links and symbols
-still use the Python serializer. The follow-up metro step now also computes
+The main-stem SVG layer is now serialized in Rust with the native plan; see
+river-svg-main-stem-migration.md. Other SVG markup, debugging cards, styles,
+branch flow indicators, links and symbols still use the Python serializer. The follow-up metro step now also computes
 rotated footprints, collision search and final labels in Rust; see
 metro-render-plan-migration.md. Choosing rust is still not a claim of complete
 Python removal. All presets use the native planner under rust/compare.
@@ -51,5 +52,6 @@ existing Python write, not newly claimed to be atomic.
 
 Exact test counts, source/worker hashes and reference SVG hashes are recorded in
 `migration-proofs/river-render-plan-reference-20261014.json` for the initial
-compact/wide stage. Current all-preset evidence is in
-`migration-proofs/metro-render-plan-reference-20261014.json`.
+compact/wide stage. The subsequent metro evidence is in
+`migration-proofs/metro-render-plan-reference-20261014.json`; current main-stem
+serialization evidence is in `migration-proofs/main-stem-svg-reference-20261014.json`.

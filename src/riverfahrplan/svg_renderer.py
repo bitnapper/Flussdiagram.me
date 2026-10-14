@@ -101,6 +101,7 @@ class SvgRenderPlan:
     event_label_lines: dict
     shared_event_km: frozenset
     label_x_positions: dict
+    main_stem_layer: tuple | None = None
 
 
 DEFAULT_LAYOUT_PRESET = "compact"
@@ -2219,7 +2220,7 @@ def _build_render_plan(model, layout, *, backend="python", rust_command=None, **
     return plan
 
 
-def _render_main_stem_layer(model, plan):
+def _render_main_stem_layer_python(model, plan):
     x = plan.x
     y = plan.y
     out = ['<g id="main-stem-layer" class="svg-layer main-stem-layer">']
@@ -2246,6 +2247,12 @@ def _render_main_stem_layer(model, plan):
         out.append(main_flow)
     out.append("</g>")
     return out
+
+
+def _render_main_stem_layer(model, plan):
+    if plan.main_stem_layer is not None:
+        return list(plan.main_stem_layer)
+    return _render_main_stem_layer_python(model, plan)
 
 
 def _event_km_is_shared(event, model, visible_branches):

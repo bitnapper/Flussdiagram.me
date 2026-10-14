@@ -135,9 +135,28 @@ migration-proofs/metro-render-plan-reference-20261014.json.
 SVG-Markup, Pfade, Symbole, Styles, Debugkarten und Links bleiben Python.
 Python bleibt Standard; es erfolgt keine Leistungszusage.
 
+## Hauptlauf-SVG: weiterer abgeschlossener Schritt
+
+Rust serialisiert jetzt die Hauptlauf-Ebene mit unterirdischen Abschnitten und
+geclippten Fließrichtungspfeilen für compact, wide und metro. Protokoll 58 liefert
+die Ebene im bestehenden Renderplan-Aufruf mit. Der Adapter prüft XML, erlaubte
+Elemente/Attribute, Linienidentitäten und Koordinaten; compare prüft die gesamte
+Ebene gegen die Python-Referenz. Die Python-Referenz bleibt Standard.
+
+69 neue Fälle prüfen bytegleiche vollständige SVGs, unterirdische Intervalle,
+Null-Längen, blockierte Python-Serializer und den Erhalt bestehender Dateien bei
+ungültigen Antworten. 96 vollständige SVGs mit unterirdischen Abschnitten sind
+bytegleich. Die vollständige Suite besteht mit 5.202 Tests; 32 Rust-Tests, rustfmt,
+Clippy und Wheel-Smoketest sind erfolgreich. Nachweise:
+river-svg-main-stem-migration.md und
+migration-proofs/main-stem-svg-reference-20261014.json.
+
+Die übrigen Fluss-SVG-Ebenen, Symbole, Styles, Debugkarten und Links bleiben
+Python. Es gibt keinen zusätzlichen Worker-Aufruf und keine Leistungszusage.
+
 ## Verbleibende Umsetzung
 
-1. Compact/wide/metro-SVG-Serialisierung portieren; alle Layouts, Hell/Dunkel,
+1. Übrige Compact/wide/metro-SVG-Ebenen und Gesamtschreiber portieren; alle Layouts, Hell/Dunkel,
    Labelkollisionen, Kilometer und Links visuell an realen Regressionen prüfen.
 2. Persistente native Modell-/PBF-Orchestrierung ohne vollständige JSON-Datensatz-
    Rückübertragung entwickeln; Ressourcenlimits, Workerabbruch und Cache erhalten.

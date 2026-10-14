@@ -29,6 +29,7 @@ mod radial_svg;
 mod raw;
 mod river_geojson;
 mod river_render_plan;
+mod river_svg;
 mod side_feature_assembly;
 mod side_groups;
 mod side_metadata;
