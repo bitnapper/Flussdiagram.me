@@ -4,44 +4,44 @@ use serde::Deserialize;
 use serde_json::{json, Value};
 use std::collections::BTreeMap;
 
-#[derive(Deserialize)]
+#[derive(Clone, Deserialize)]
 #[serde(deny_unknown_fields)]
-struct Request {
-    schema_version: u32,
-    model: Value,
-    layout: Value,
-    debug: bool,
-    embedded: bool,
-    legend: bool,
-    show_unnamed_tributaries: bool,
-    show_fish_passes: bool,
-    vertical_scale: String,
-    y_queries: Vec<f64>,
+pub(crate) struct Request {
+    pub(crate) schema_version: u32,
+    pub(crate) model: Value,
+    pub(crate) layout: Value,
+    pub(crate) debug: bool,
+    pub(crate) embedded: bool,
+    pub(crate) legend: bool,
+    pub(crate) show_unnamed_tributaries: bool,
+    pub(crate) show_fish_passes: bool,
+    pub(crate) vertical_scale: String,
+    pub(crate) y_queries: Vec<f64>,
 }
-fn arr<'a>(v: &'a Value, k: &str) -> Vec<&'a Value> {
+pub(crate) fn arr<'a>(v: &'a Value, k: &str) -> Vec<&'a Value> {
     v[k].as_array()
         .map(|a| a.iter().collect())
         .unwrap_or_default()
 }
-fn text<'a>(v: &'a Value, k: &str) -> &'a str {
+pub(crate) fn text<'a>(v: &'a Value, k: &str) -> &'a str {
     v[k].as_str().unwrap_or("")
 }
-fn num(v: &Value, k: &str) -> Result<f64, String> {
+pub(crate) fn num(v: &Value, k: &str) -> Result<f64, String> {
     v[k].as_f64()
         .filter(|n| n.is_finite())
         .ok_or_else(|| format!("invalid render-plan number: {k}"))
 }
-fn present(v: &Value) -> bool {
+pub(crate) fn present(v: &Value) -> bool {
     !v.is_null()
 }
-fn visible(b: &Value, r: &Request) -> bool {
+pub(crate) fn visible(b: &Value, r: &Request) -> bool {
     if text(b, "waterway_type") == "fish_pass" {
         r.show_fish_passes
     } else {
         text(b, "kind") != "tributary" || !text(b, "label").is_empty() || r.show_unnamed_tributaries
     }
 }
-fn identity(e: &Value) -> Value {
+pub(crate) fn identity(e: &Value) -> Value {
     json!([
         if text(e, "object_type").is_empty() {
             "node"
@@ -81,7 +81,7 @@ fn donor_branch(m: &Value, b: &Value) -> bool {
         && b["junction_node_id"] == m["source_node_id"]
         && contains_way(b, &donor["osm_id"])
 }
-fn co_inflow(m: &Value, branches: &[&Value]) -> Option<usize> {
+pub(crate) fn co_inflow(m: &Value, branches: &[&Value]) -> Option<usize> {
     let rec = &m["mouth_receiver"];
     if !present(rec)
         || text(rec, "object_type") != "way"
@@ -131,7 +131,7 @@ fn unique_kinds(items: &[&Value], branches: bool) -> Vec<String> {
 }
 // The keys consist of model IDs, object types and fixed role names. Preserve
 // Python's tuple repr for its documented lexicographic tie ordering.
-fn py_repr(v: &Value) -> String {
+pub(crate) fn py_repr(v: &Value) -> String {
     match v {
         Value::Array(a) => format!(
             "({}{})",
@@ -192,7 +192,7 @@ fn id_cmp(a: &Value, b: &Value) -> std::cmp::Ordering {
         }
     }
 }
-fn key_token(v: &Value) -> String {
+pub(crate) fn key_token(v: &Value) -> String {
     v.to_string()
 }
 #[derive(Clone)]
@@ -274,8 +274,83 @@ fn spread(c: &[Candidate], low: f64, high: f64) -> Vec<(Value, f64)> {
         .map(|(c, y)| (c.key, y))
         .collect()
 }
-fn run_request(r: &Request) -> Result<Value, String> {
-    if r.schema_version != 56 || r.layout["diagonal"].as_bool() != Some(false) {
+pub(crate) fn anchors(
+    r: &Request,
+    vb: &[&Value],
+    ve: &[&Value],
+    passages: &[&Value],
+    main: f64,
+) -> Result<Vec<f64>, String> {
+    let mut anchors = vec![0., main];
+    for e in ve {
+        anchors.push(num(e, "km")?);
+    }
+    for p in passages {
+        anchors.extend([num(p, "downstream_km")?, num(p, "upstream_km")?]);
+    }
+    for b in vb {
+        anchors.push(num(b, "junction_km")?);
+        if present(&b["rejoin_km"]) {
+            anchors.push(num(b, "rejoin_km")?);
+        }
+        for child in arr(b, "side_tributaries") {
+            if visible(child, r) {
+                anchors.push(num(child, "junction_km")?);
+            }
+        }
+        for e in arr(b, "side_events") {
+            if r.show_fish_passes || text(e, "kind") != "fish_pass" {
+                anchors.push(num(e, "km")?);
+            }
+        }
+        for c in arr(b, "connections") {
+            if present(&c["km"]) {
+                anchors.push(num(c, "km")?);
+            }
+        }
+    }
+    anchors.sort_by(f64::total_cmp);
+    anchors.dedup_by(|a, b| *a == *b);
+    Ok(anchors)
+}
+pub(crate) fn original_y(
+    km: f64,
+    top: f64,
+    plot: f64,
+    max_km: f64,
+    anchors: &[f64],
+    scale: &str,
+) -> f64 {
+    if scale == "proportional" {
+        return top + plot * (1. - km / max_km);
+    }
+    if anchors.len() == 1 {
+        return top + plot / 2.;
+    }
+    let rank = if let Some(index) = anchors.iter().position(|a| *a == km) {
+        index as f64
+    } else {
+        let upper = anchors
+            .partition_point(|a| *a < km)
+            .max(1)
+            .min(anchors.len() - 1);
+        let lower = upper - 1;
+        lower as f64 + (km - anchors[lower]) / (anchors[upper] - anchors[lower])
+    };
+    top + plot * (1. - rank / (anchors.len() - 1) as f64)
+}
+fn dimension(v: f64, integer: bool) -> Value {
+    if integer {
+        json!(v as i64)
+    } else {
+        json!(v)
+    }
+}
+pub(crate) fn run_request(
+    r: &Request,
+    geometry: Option<&crate::metro_render_plan::Geometry>,
+) -> Result<Value, String> {
+    if r.schema_version != 57 || r.layout["diagonal"].as_bool() != Some(false) {
         return Err("invalid non-diagonal render-plan schema/layout".into());
     }
     if !["uniform", "proportional"].contains(&r.vertical_scale.as_str()) {
@@ -339,59 +414,20 @@ fn run_request(r: &Request) -> Result<Value, String> {
     let main = num(m, "main_length_km")?;
     let max_km = main.max(0.001);
     let reference_plot = 900_f64.max(300. + ve.len() as f64 * 34. + vb.len() as f64 * 16.);
-    let mut anchors = vec![0., main];
-    for e in &ve {
-        anchors.push(num(e, "km")?);
-    }
-    for p in &passages {
-        anchors.extend([num(p, "downstream_km")?, num(p, "upstream_km")?]);
-    }
-    for b in &vb {
-        anchors.push(num(b, "junction_km")?);
-        if present(&b["rejoin_km"]) {
-            anchors.push(num(b, "rejoin_km")?);
-        }
-        for child in arr(b, "side_tributaries") {
-            if visible(child, r) {
-                anchors.push(num(child, "junction_km")?);
-            }
-        }
-        for e in arr(b, "side_events") {
-            if r.show_fish_passes || text(e, "kind") != "fish_pass" {
-                anchors.push(num(e, "km")?);
-            }
-        }
-        for c in arr(b, "connections") {
-            if present(&c["km"]) {
-                anchors.push(num(c, "km")?);
-            }
-        }
-    }
-    anchors.sort_by(f64::total_cmp);
-    anchors.dedup_by(|a, b| *a == *b);
+    let anchors = anchors(r, &vb, &ve, &passages, main)?;
     let plot = if r.vertical_scale == "proportional" {
         reference_plot
     } else {
         300_f64.max((anchors.len() - 1) as f64 * 54.)
     };
+    let (width, x, top, bottom, plot) = geometry.map_or((width, x, top, bottom, plot), |g| {
+        (g.width, g.x, g.top, g.bottom, g.plot)
+    });
     let y = |km: f64| {
-        if r.vertical_scale == "proportional" {
-            return top + plot * (1. - km / max_km);
-        }
-        if anchors.len() == 1 {
-            return top + plot / 2.;
-        }
-        let rank = if let Some(index) = anchors.iter().position(|a| *a == km) {
-            index as f64
-        } else {
-            let upper = anchors
-                .partition_point(|a| *a < km)
-                .max(1)
-                .min(anchors.len() - 1);
-            let lower = upper - 1;
-            lower as f64 + (km - anchors[lower]) / (anchors[upper] - anchors[lower])
-        };
-        top + plot * (1. - rank / (anchors.len() - 1) as f64)
+        geometry.map_or_else(
+            || original_y(km, top, plot, max_km, &anchors, &r.vertical_scale),
+            |g| g.y(km),
+        )
     };
     let mut candidates: [Vec<Candidate>; 2] = [Vec::new(), Vec::new()];
     let mut signs = BTreeMap::new();
@@ -541,9 +577,13 @@ fn run_request(r: &Request) -> Result<Value, String> {
                 .unwrap()
                 .contains(&json!(side))
             {
-                p["label_offset"] = json!(
-                    (num(p, "width")? / 2. + 12.).max(num(&r.layout, "branch_length")? + 12.)
-                );
+                let half = num(p, "width")? / 2. + 12.;
+                let branch = num(&r.layout, "branch_length")? + 12.;
+                p["label_offset"] = if branch > half {
+                    json!(branch as i64)
+                } else {
+                    json!(half)
+                };
             }
         }
     }
@@ -620,14 +660,19 @@ fn run_request(r: &Request) -> Result<Value, String> {
         }
     }
     Ok(
-        json!({"schema_version":1,"width":width as i64,"x":x as i64,"top":top as i64,"bottom":bottom as i64,"plot":plot as i64,"height":(top+plot+bottom) as i64,"proportional_reference_plot":reference_plot as i64,"max_km":max_km,
+        json!({"schema_version":1,"width":width as i64,"x":x as i64,"top":dimension(top,geometry.is_none_or(|g|g.top_int)),"bottom":dimension(bottom,geometry.is_none_or(|g|g.bottom_int)),"plot":dimension(plot,geometry.is_none_or(|g|g.plot_int)),"height":dimension(top+plot+bottom,geometry.is_none_or(|g|g.top_int&&g.plot_int&&g.bottom_int)),"proportional_reference_plot":reference_plot as i64,"max_km":max_km,
         "visible_branches":visible_branches,"visible_events":visible_events,"legend_kinds":legend_kinds,"branch_kinds":branch_kinds,"passage_kinds":passage_kinds,
         "branch_signs":vb.iter().map(|b|json!([b["way_id"],signs[&key_token(&b["way_id"])]] )).collect::<Vec<_>>(),
         "passage_placements":placements,"flexible_label_sides":flex_sides.values().collect::<Vec<_>>(),"event_label_sides":event_sides.values().collect::<Vec<_>>(),"label_positions":positions.values().collect::<Vec<_>>(),"shared_event_km":shared.values().collect::<Vec<_>>(),
+        "metro_labels":[],"event_label_offsets":[],"event_label_lines":[],"label_x_positions":[],
         "y_values":r.y_queries.iter().map(|&km|json!([km,y(km)])).collect::<Vec<_>>() }),
     )
 }
 pub fn run() -> Result<Value, String> {
     let r: Request = serde_json::from_reader(std::io::stdin().lock()).map_err(|e| e.to_string())?;
-    run_request(&r)
+    if r.layout["diagonal"].as_bool() == Some(true) {
+        crate::metro_render_plan::run(&r)
+    } else {
+        run_request(&r, None)
+    }
 }

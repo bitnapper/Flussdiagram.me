@@ -151,7 +151,7 @@ fn blank(s: &[char]) -> bool {
     s.iter()
         .all(|c| c.is_whitespace() || matches!(*c, '\x1c'..='\x1f'))
 }
-fn wrap(text: &str, width: usize) -> Vec<String> {
+pub(crate) fn wrap(text: &str, width: usize) -> Vec<String> {
     let mut chunks = chunks(text);
     let mut lines = Vec::new();
     while !chunks.is_empty() {

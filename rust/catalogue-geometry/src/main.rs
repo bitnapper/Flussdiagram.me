@@ -15,6 +15,7 @@ mod geos;
 mod graph;
 mod main_path;
 mod manifest;
+mod metro_render_plan;
 mod model_finalize;
 mod model_qa;
 mod network_projection;

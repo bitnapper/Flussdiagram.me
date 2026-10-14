@@ -1,4 +1,4 @@
-"""Native compact/wide planning; SVG serialization remains in Python."""
+"""Native river planning for all presets; SVG serialization remains in Python."""
 from dataclasses import asdict, fields
 import math
 
@@ -9,7 +9,7 @@ FIELDS = {'schema_version', 'width', 'x', 'top', 'bottom', 'plot', 'height',
           'proportional_reference_plot', 'max_km', 'visible_branches',
           'visible_events', 'legend_kinds', 'branch_kinds', 'passage_kinds',
           'branch_signs', 'passage_placements', 'flexible_label_sides',
-          'event_label_sides', 'label_positions', 'shared_event_km', 'y_values'}
+          'event_label_sides', 'label_positions', 'shared_event_km', 'y_values', 'metro_labels', 'event_label_offsets', 'event_label_lines', 'label_x_positions'}
 
 
 def queries(model):
@@ -51,7 +51,7 @@ def packet(model, layout, options):
         seen = {}
         for i, (obj, record) in enumerate(zip(getattr(model, field), data[field])):
             record['_object_token'] = seen.setdefault(id(obj), i)
-    return {'schema_version': 56, 'model': data, 'layout': asdict(layout),
+    return {'schema_version': 57, 'model': data, 'layout': asdict(layout),
             **options, 'y_queries': queries(model)}
 
 
@@ -95,9 +95,11 @@ def validate(value, model, layout, request):
     if type(value) is not dict or set(value) != FIELDS or type(value['schema_version']) is not int or value['schema_version'] != 1:
         raise ValueError('invalid native render-plan schema')
     for field in ('width', 'x', 'top', 'bottom', 'plot', 'height', 'proportional_reference_plot'):
-        if type(value[field]) is not int or value[field] < 0:
+        integer = field in ('width', 'x', 'proportional_reference_plot') or not layout.diagonal
+        if finite(value[field]) < 0 or (integer and type(value[field]) is not int):
             raise ValueError('invalid native render-plan dimensions')
-    if (value['width'] != layout.width or value['x'] != layout.main_x or value['plot'] < 300
+    if ((not layout.diagonal and (value['width'] != layout.width or value['x'] != layout.main_x))
+            or value['width'] < layout.width or value['x'] < layout.main_x or value['plot'] < 300
             or value['height'] != value['top'] + value['plot'] + value['bottom']
             or finite(value['max_km']) <= 0):
         raise ValueError('inconsistent native render-plan dimensions')
@@ -147,6 +149,57 @@ def validate(value, model, layout, request):
         raise ValueError('native label position identities do not match model')
     # The reference spreading algorithm can extend dense labels into the
     # footer. Keep those finite baselines byte-identical in this migration.
+    extra_maps = ('event_label_offsets', 'event_label_lines', 'label_x_positions')
+    for field in extra_maps:
+        if type(value[field]) is not list:
+            raise ValueError('invalid metro mapping')
+        for pair in value[field]:
+            if type(pair) is not list or len(pair) != 2:
+                raise ValueError('invalid metro mapping pair')
+            k, v = key(pair[0]), pair[1]
+            if field == 'label_x_positions':
+                if k not in known_keys:
+                    raise ValueError('unknown metro label identity')
+            elif k not in event_ids:
+                raise ValueError('unknown metro event identity')
+            if field == 'event_label_lines':
+                if type(v) is not list or any(type(line) is not str for line in v):
+                    raise ValueError('invalid metro line text')
+            elif finite(v) < 0:
+                raise ValueError('invalid metro offset or position')
+    if type(value['metro_labels']) is not list:
+        raise ValueError('invalid metro labels')
+    label_keys = set()
+    required_label = {'key', 'km', 'sign', 'origin_x', 'length', 'outgoing', 'lines', 'horizontal', 'line_width', 'outer_x', 'outer_y', 'x', 'y', 'angle', 'box'}
+    for label in value['metro_labels']:
+        if type(label) is not dict or set(label) != required_label:
+            raise ValueError('invalid metro label fields')
+        k = key(label['key'])
+        if k not in known_keys or k in label_keys or k[0] not in ('branch', 'side_tributary'):
+            raise ValueError('invalid metro label identity')
+        label_keys.add(k)
+        if type(label['sign']) is not int or label['sign'] not in (-1, 1):
+            raise ValueError('invalid metro label sign')
+        if any(type(label[f]) is not bool for f in ('outgoing', 'horizontal')):
+            raise ValueError('invalid metro label direction')
+        if type(label['lines']) is not list or any(type(t) is not str for t in label['lines']):
+            raise ValueError('invalid metro text lines')
+        for f in ('km', 'origin_x', 'length', 'line_width', 'outer_x', 'outer_y', 'x', 'y', 'angle'):
+            finite(label[f])
+        if label['length'] < 0 or label['line_width'] <= 0:
+            raise ValueError('invalid metro connector dimensions')
+        box = label['box']
+        if type(box) is not list or len(box) != 4:
+            raise ValueError('invalid metro text box')
+        for n in box:
+            finite(n)
+        if box[0] > box[2] or box[1] > box[3]:
+            raise ValueError('inverted metro text box')
+    if layout.diagonal:
+        if {k for k in label_keys if k[0] == 'branch'} != {('branch', i) for i in branch_ids}:
+            raise ValueError('metro branch identities do not match visibility')
+    elif value['metro_labels'] or any(value[f] for f in extra_maps):
+        raise ValueError('metro labels returned for straight layout')
     placements = value['passage_placements']
     if type(placements) is not list or len(placements) != len(model.passages):
         raise ValueError('invalid passage placement count')
@@ -207,6 +260,11 @@ def build(model, layout, options, command):
         p['blocked_sides'] = set(p['blocked_sides'])
         placements.append(p)
     mapping = lambda field: {(identifier if field == 'branch_signs' else key)(k): v for k, v in result[field]}
+    from .metro_layout import MetroLabel
+    metro_labels = {}
+    for raw in result['metro_labels']:
+        label = {**raw, 'key': key(raw['key']), 'box': tuple(raw['box'])}
+        metro_labels[label['key']] = MetroLabel(**label)
     return SvgRenderPlan(layout=layout, y=y,
         **{field: result[field] for field in ('width', 'top', 'x', 'bottom', 'plot', 'height', 'proportional_reference_plot', 'max_km')},
         visible_branches=tuple(model.branches[i] for i in result['visible_branches']),
@@ -215,13 +273,20 @@ def build(model, layout, options, command):
         branch_signs=mapping('branch_signs'), passage_placements=tuple(placements),
         flexible_label_sides=mapping('flexible_label_sides'), event_label_sides=mapping('event_label_sides'),
         label_positions=mapping('label_positions'), shared_event_km=frozenset(key(k) for k in result['shared_event_km']),
-        metro_labels={}, event_label_offsets={}, event_label_lines={}, label_x_positions={})
+        metro_labels=metro_labels, event_label_offsets=mapping('event_label_offsets'),
+        event_label_lines=mapping('event_label_lines'), label_x_positions=mapping('label_x_positions'))
 
 
 def equivalent(actual, expected, model):
     for field in fields(expected):
         if field.name != 'y' and getattr(actual, field.name) != getattr(expected, field.name):
             raise ValueError(f'Rust/Python river render-plan mismatch: {field.name}')
+    for name in ('width', 'x', 'top', 'plot', 'bottom', 'height'):
+        if type(getattr(actual, name)) is not type(getattr(expected, name)):
+            raise ValueError(f'Rust/Python render-plan number spelling mismatch: {name}')
+    for k, v in actual.event_label_offsets.items():
+        if type(v) is not type(expected.event_label_offsets[k]):
+            raise ValueError(f'Rust/Python event offset spelling mismatch: {k}')
     for km in queries(model):
         a, b = actual.y(km), expected.y(km)
         if a != b or (a == 0 and math.copysign(1, a) != math.copysign(1, b)):

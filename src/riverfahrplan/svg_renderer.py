@@ -2210,8 +2210,7 @@ def _build_render_plan_python(
 def _build_render_plan(model, layout, *, backend="python", rust_command=None, **options):
     from .backend_selection import validate_backend
     validate_backend(backend, rust_command)
-    # Metro rotated footprints and collision search are the next boundary.
-    if backend == "python" or layout.diagonal:
+    if backend == "python":
         return _build_render_plan_python(model, layout, **options)
     from .river_render_plan_rust import build, equivalent
     plan = build(model, layout, options, rust_command)

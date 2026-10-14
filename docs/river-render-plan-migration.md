@@ -1,6 +1,6 @@
 # Native compact/wide river render plans
 
-Schema 56 (`--river-render-plan`) accepts the neutral RiverModel, a non-diagonal
+Schema 57 (`--river-render-plan`; initial compact/wide protocol: 56) accepts the neutral RiverModel, a non-diagonal
 layout preset and existing rendering options. It receives no Python-computed
 visibility, anchor ranks, label sides or projected positions. Rust selects visible
 branches/events, suppresses terminal continuations and a sole mouth co-inflow,
@@ -28,19 +28,17 @@ There is no speed claim for this process-per-request boundary.
 `render_svg` retains the existing oxbow filtering before entering this boundary.
 
 `render_svg(..., backend="python|rust|compare", rust_command=...)` uses this plan
-for compact and wide. Pipeline, regional primary/standalone SVGs and saved-model
+for compact and wide (and, after the follow-up, metro). Pipeline, regional primary/standalone SVGs and saved-model
 CLI rendering inherit `--model-backend`. Saved River-JSON can now select rust or
 compare with `--rust-command`; it does not rerun OSM model extraction. Existing
 worker and code hashes invalidate incremental caches; compare recomputes.
 Python remains the default.
 
-The boundary is deliberately limited: compact/wide SVG markup, debugging cards,
-styles, flow indicators, links and symbols still use the Python serializer.
-Metro's rotated-footprint planning, collision search and SVG serialization also
-remain Python, even under the current rust model backend. They are the next
-migration boundary; choosing rust is not a claim of complete Python removal.
-The shared visibility and geometry rules are implemented natively for the new
-compact/wide plan, but are not yet wired into metro's separate planner.
+The SVG markup, debugging cards, styles, flow indicators, links and symbols
+still use the Python serializer. The follow-up metro step now also computes
+rotated footprints, collision search and final labels in Rust; see
+metro-render-plan-migration.md. Choosing rust is still not a claim of complete
+Python removal. All presets use the native planner under rust/compare.
 
 Offline evidence covers the eight existing graph/model regression cases, both
 layouts/scales, embedded/export SVGs, debug/legend/optional visibility, crowded
@@ -52,4 +50,6 @@ before serialization writes the file. SVG publication itself is still the
 existing Python write, not newly claimed to be atomic.
 
 Exact test counts, source/worker hashes and reference SVG hashes are recorded in
-`migration-proofs/river-render-plan-reference-20261014.json` after final validation.
+`migration-proofs/river-render-plan-reference-20261014.json` for the initial
+compact/wide stage. Current all-preset evidence is in
+`migration-proofs/metro-render-plan-reference-20261014.json`.

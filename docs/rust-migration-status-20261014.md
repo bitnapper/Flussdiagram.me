@@ -116,9 +116,28 @@ Die vollständige SVG-Serialisierung aller Flusslayouts sowie der metro-Plan
 bleiben Python. Die bestehenden compact/wide-Baselines im unteren Randbereich
 werden für Parität unverändert übernommen. Python bleibt Standard.
 
+## Metro-Renderplan: weiterer abgeschlossener Schritt
+
+Auch die metro-Planung läuft jetzt nativ: gedrehte Textflächen, Auffächerung
+mehrerer Anschlüsse am selben Kilometerpunkt, Zeilenabstände, Quell-/Mündungs-
+Reservierungen, Viewport, Labelkoordinaten, Umbrüche und Kollisionssuche. Alle drei
+Layouts verwenden unter rust/compare den nativen Plan; die Backendauswahl gilt
+weiter für Pipeline, Regionalbuild und gespeicherte River-JSON-Dateien.
+
+90 neue Metrofälle und 96 bytegleiche SVGs über alle drei Layouts sind geprüft.
+Die finale vollständige Suite besteht mit 5.133 Tests, dazu 32 Rust-Tests,
+Clippy, rustfmt und Wheel-Smoketest. Blockierte Python-Planungsfunktionen und
+Regionalexporte belegen den nativen Pfad. Die ursprüngliche Zahlen-Schreibweise
+bleibt einschließlich integer/float-Unterschieden an Hinderniskanten erhalten.
+Nachweise: metro-render-plan-migration.md und
+migration-proofs/metro-render-plan-reference-20261014.json.
+
+SVG-Markup, Pfade, Symbole, Styles, Debugkarten und Links bleiben Python.
+Python bleibt Standard; es erfolgt keine Leistungszusage.
+
 ## Verbleibende Umsetzung
 
-1. Metro-Renderplan sowie compact/wide/metro-SVG-Serialisierung portieren; alle Layouts, Hell/Dunkel,
+1. Compact/wide/metro-SVG-Serialisierung portieren; alle Layouts, Hell/Dunkel,
    Labelkollisionen, Kilometer und Links visuell an realen Regressionen prüfen.
 2. Persistente native Modell-/PBF-Orchestrierung ohne vollständige JSON-Datensatz-
    Rückübertragung entwickeln; Ressourcenlimits, Workerabbruch und Cache erhalten.

@@ -59,7 +59,7 @@ def make_parser():
     parser.add_argument("--no-cache", action="store_true")
     parser.add_argument("--refresh-cache", action="store_true")
     parser.add_argument("--model-backend", choices=["python", "rust", "compare"], default="python",
-                        help="portierte Modell-, QA-, Export- und compact/wide-Renderplan-Stufen (Standard: python)")
+                        help="portierte Modell-, QA-, Export- und Fluss-Renderplan-Stufen (Standard: python)")
     parser.add_argument("--rust-command", type=Path, help="Pfad zum nativen Worker")
     input_group = parser.add_mutually_exclusive_group()
     input_group.add_argument(
