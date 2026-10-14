@@ -440,6 +440,7 @@ dependencies = [
  "geographiclib-rs",
  "libloading",
  "osmpbfreader",
+ "regex",
  "serde",
  "serde_json",
  "sha2",

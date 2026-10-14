@@ -24,6 +24,7 @@ mod passage_polygons;
 mod path_events;
 mod pbf;
 mod proj_geod;
+mod radial_svg;
 mod raw;
 mod river_geojson;
 mod side_feature_assembly;
@@ -346,6 +347,10 @@ fn export(mut request: Request, path: &Path, receive_seconds: f64) -> Result<Val
 fn main() {
     let result = (|| -> Result<(), String> {
         let args: Vec<_> = std::env::args_os().skip(1).collect();
+        if args.len() == 1 && args[0] == "--radial-svg" {
+            println!("{}", radial_svg::run()?);
+            return Ok(());
+        }
         if args.len() == 1 && args[0] == "--connected-waterbodies" {
             println!("{}", connected_waterbodies::run()?);
             return Ok(());

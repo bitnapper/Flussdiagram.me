@@ -15,9 +15,9 @@ proof as Python. All point geometry and port ranking execute natively.
 
 Preparation and port responses validate identities, metadata provenance, field
 order and finite measurements. JSON uses the native ordered serializer and atomic
-file publication. The existing radial SVG renderer consumes the identical native
-diagram data; rendering/layout itself remains a later migration boundary. Saved
-lake diagrams can be refreshed in rust/compare mode without loading a PBF.
+file publication. The subsequent [native radial SVG renderer](radial-svg-migration.md)
+now consumes the identical diagram data and handles lake layout/serialization.
+Saved lake diagrams can be refreshed in rust/compare mode without loading a PBF.
 
 110 focused standing-water, legacy and complete-pipeline tests pass, plus 12
 directed-port cases for terminal evidence, QA vetoes, ambiguous outlets and

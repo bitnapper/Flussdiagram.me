@@ -88,7 +88,7 @@ def choose_primary_outflow(data):
     return None, 'ambiguous_outflows' if outlets else 'no_proven_outflow'
 
 
-def render_radial(data, primary_outflow=None, *, allow_unresolved=False, embedded=True):
+def render_radial_python(data, primary_outflow=None, *, allow_unresolved=False, embedded=True):
     """Render equal radial ports; unresolved diagrams never invent a primary."""
     ports = data['ports']
     outlets = [p for p in ports if p['direction'] == 'outflow']
@@ -193,3 +193,13 @@ def render_radial(data, primary_outflow=None, *, allow_unresolved=False, embedde
         output.append(f'<text class="small" x="{lx:.2f}" y="{ly+22*len(label["lines"]):.2f}" text-anchor="{alignment}">{label_text}</text></a>')
     output.append('</svg>')
     return '\n'.join(output)
+
+
+def render_radial(data, primary_outflow=None, *, allow_unresolved=False, embedded=True, backend="python", rust_command=None):
+    from .backend_selection import validate_backend
+    validate_backend(backend, rust_command)
+    if backend == "python":
+        return render_radial_python(data, primary_outflow, allow_unresolved=allow_unresolved, embedded=embedded)
+    from .radial_svg_rust import render
+    return render(data, primary_outflow, allow_unresolved=allow_unresolved, embedded=embedded,
+                  backend=backend, rust_command=rust_command)

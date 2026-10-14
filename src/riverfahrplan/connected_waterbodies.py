@@ -13,7 +13,7 @@ from shapely.ops import unary_union, nearest_points
 
 from .areas import _relation_polygon
 from .graph import GEOD
-from .waterbody_radial import connection_ports, choose_primary_outflow, render_radial
+from .waterbody_radial import connection_ports, choose_primary_outflow
 
 KINDS = {'lake', 'pond', 'reservoir', 'basin', 'water'}
 
@@ -104,10 +104,11 @@ def write_waterbody_diagram(model, geometry, output_dir, entries, *, fallback_ge
     identity = model['river_id']
     directory = Path(output_dir) / 'waterbodies' / identity
     directory.mkdir(parents=True, exist_ok=True)
-    (directory / f'{identity}.svg').write_text(render_radial(data, primary, allow_unresolved=True), encoding='utf-8')
+    from .radial_svg_rust import write as write_radial
+    write_radial(data, primary, directory / f'{identity}.svg', allow_unresolved=True, backend=backend, rust_command=rust_command)
     standalone = directory / f'{identity}-standalone.svg'
     if standalone_svg:
-        standalone.write_text(render_radial(data, primary, allow_unresolved=True, embedded=False), encoding='utf-8')
+        write_radial(data, primary, standalone, allow_unresolved=True, embedded=False, backend=backend, rust_command=rust_command)
     else:
         standalone.unlink(missing_ok=True)
     return f'waterbodies/{identity}/{identity}.svg'

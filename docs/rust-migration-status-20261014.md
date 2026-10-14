@@ -70,16 +70,28 @@ Commits innerhalb des bestehenden konsolidierten PR #421 gesichert:
    Gruppierung, Geometrievereinigung, geodätische Fläche/Uferlänge, Anschlussrollen
    und primärer Abfluss. Gespeicherte See-Diagramme können nativ aufgefrischt werden.
 
-Die bisherigen Diagramm-SVGs bleiben bytegleich; der radiale Renderer selbst ist
-noch Python. Sämtliche Python-Referenzpfade bleiben verfügbar und Standard.
+Die bisherigen Diagramm-SVGs bleiben bytegleich. Der damalige radiale Python-
+Renderer wird im folgenden Schritt ebenfalls portiert. Sämtliche Python-Referenzpfade bleiben verfügbar und Standard.
 Vollständige Suite: 4.788 Tests erfolgreich am frisch gebauten nativen Worker.
 Nachweise und genaue Grenzen stehen in model-json-migration.md,
 catalogue-tiles-migration.md, connected-waterbodies-migration.md und
 migration-proofs/static-artifacts-reference-20261014.json.
 
+## Radiale SVGs: nächster abgeschlossener Schritt
+
+Rust berechnet nun auch See-Port-Anordnung, Textumbrüche, Labelabstände und SVGs
+in eingebetteter und eigenständiger Form. Regionalbuild und Refresh verwenden die
+bestehende Backendauswahl; native Dateien werden geprüft und atomar veröffentlicht.
+Oderteich/Eckertalsperre bleiben bytegleich und wurden in Hell/Dunkel visuell
+geprüft. Die finale Suite besteht mit 4.871 Tests (83 neue Radialfälle), dazu
+32 Rust-Tests, Clippy, rustfmt und Wheel-Smoketest. Im Lastfall mit 24 langen Namen
+bleiben die auch in Python vorhandenen abgeschnittenen/überlagerten Labels ein
+offener Layoutfehler. Python bleibt Standard. Nachweis: radial-svg-migration.md und
+migration-proofs/radial-svg-reference-20261014.json.
+
 ## Verbleibende Umsetzung
 
-1. Gemeinsamen Renderplan und SVG/Layout-Stufen portieren; alle Layouts, Hell/Dunkel,
+1. Gemeinsamen Fluss-Renderplan und compact/wide/metro-SVG/Layout-Stufen portieren; alle Layouts, Hell/Dunkel,
    Labelkollisionen, Kilometer und Links visuell an realen Regressionen prüfen.
 2. Persistente native Modell-/PBF-Orchestrierung ohne vollständige JSON-Datensatz-
    Rückübertragung entwickeln; Ressourcenlimits, Workerabbruch und Cache erhalten.
