@@ -1,0 +1,55 @@
+# Native compact/wide river render plans
+
+Schema 56 (`--river-render-plan`) accepts the neutral RiverModel, a non-diagonal
+layout preset and existing rendering options. It receives no Python-computed
+visibility, anchor ranks, label sides or projected positions. Rust selects visible
+branches/events, suppresses terminal continuations and a sole mouth co-inflow,
+preserves legend order, computes top/bottom space, and collects main-stem anchors.
+It calculates proportional/uniform coordinates, nested passage geometry, blocked
+passage sides, crowding-based label sides, jointly spread baselines and ownership
+of shared kilometre annotations.
+
+Identifiers travel as canonical decimal strings so even integers larger than
+u64 remain exact. Python reference-identity tokens preserve repeated event and
+passage object references independently of their OSM identities. Numeric ID order,
+Python tuple-string tie order and binary64/decimal rounding are retained.
+The existing spreading algorithm can place dense labels in the footer; native
+planning preserves that behavior rather than adding a new layout correction.
+
+The adapter validates schema, finite dimensions, indices, object references,
+label sides and coordinate-query identities before returning SvgRenderPlan.
+Native mode never calls the Python planner. Compare checks every plan field and
+all transported coordinates exactly. The request batches model distances used by
+the serializer, including underground interval endpoints. An additional public
+`plan.y(km)` query outside that batch is calculated by another native request and
+cached; this preserves extrapolation without duplicating geometry in Python.
+There is no speed claim for this process-per-request boundary.
+
+`render_svg` retains the existing oxbow filtering before entering this boundary.
+
+`render_svg(..., backend="python|rust|compare", rust_command=...)` uses this plan
+for compact and wide. Pipeline, regional primary/standalone SVGs and saved-model
+CLI rendering inherit `--model-backend`. Saved River-JSON can now select rust or
+compare with `--rust-command`; it does not rerun OSM model extraction. Existing
+worker and code hashes invalidate incremental caches; compare recomputes.
+Python remains the default.
+
+The boundary is deliberately limited: compact/wide SVG markup, debugging cards,
+styles, flow indicators, links and symbols still use the Python serializer.
+Metro's rotated-footprint planning, collision search and SVG serialization also
+remain Python, even under the current rust model backend. They are the next
+migration boundary; choosing rust is not a claim of complete Python removal.
+The shared visibility and geometry rules are implemented natively for the new
+compact/wide plan, but are not yet wired into metro's separate planner.
+
+Offline evidence covers the eight existing graph/model regression cases, both
+layouts/scales, embedded/export SVGs, debug/legend/optional visibility, crowded
+shared nodes, nested passages, terminal suppression, source types, rounding,
+zero-length models, large IDs, repeated references, public interpolation, saved
+River-JSON CLI and complete pipeline/regional parity. Failed/invalid plans and
+compare mismatches leave an existing SVG untouched because planning completes
+before serialization writes the file. SVG publication itself is still the
+existing Python write, not newly claimed to be atomic.
+
+Exact test counts, source/worker hashes and reference SVG hashes are recorded in
+`migration-proofs/river-render-plan-reference-20261014.json` after final validation.

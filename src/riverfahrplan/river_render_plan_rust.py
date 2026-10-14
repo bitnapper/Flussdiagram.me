@@ -1,0 +1,228 @@
+"""Native compact/wide planning; SVG serialization remains in Python."""
+from dataclasses import asdict, fields
+import math
+
+from .graph_rust import _run
+
+
+FIELDS = {'schema_version', 'width', 'x', 'top', 'bottom', 'plot', 'height',
+          'proportional_reference_plot', 'max_km', 'visible_branches',
+          'visible_events', 'legend_kinds', 'branch_kinds', 'passage_kinds',
+          'branch_signs', 'passage_placements', 'flexible_label_sides',
+          'event_label_sides', 'label_positions', 'shared_event_km', 'y_values'}
+
+
+def queries(model):
+    """Transport model distances, not projected coordinates or layout decisions."""
+    result = {0., float(model.main_length_km)}
+    def visit(value, distance=False):
+        if isinstance(value, dict):
+            for key, item in value.items():
+                visit(item, 'km' in key or 'sections' in key)
+        elif isinstance(value, (tuple, list)):
+            for item in value:
+                visit(item, distance)
+        elif type(value) in (int, float) and (distance or type(value) is float):
+            if not math.isfinite(value):
+                raise ValueError('non-finite render-plan distance')
+            result.add(float(value))
+    data = asdict(model)
+    # Metadata can include non-layout user data. Only main-stem underground
+    # endpoints are consumed by the SVG serializer.
+    data['metadata'] = {'underground_main_sections': model.metadata.get('underground_main_sections', [])}
+    visit(data)
+    return sorted(result)
+
+
+def packet(model, layout, options):
+    data = asdict(model)
+    data.pop('metadata', None)
+    # IDs travel as decimal strings; serde_json must not round Python integers
+    # larger than u64. Distances remain binary64 numbers.
+    def identifiers(value, id_field=False):
+        if isinstance(value, dict):
+            return {k: identifiers(v, k.endswith(('_id', '_ids')) or k == 'main_path') for k, v in value.items()}
+        if isinstance(value, list):
+            return [identifiers(v, id_field) for v in value]
+        return str(value) if id_field and type(value) is int else value
+    data = identifiers(data)
+    # Preserve object identity for repeated references, separately from OSM IDs.
+    for field in ('events', 'passages'):
+        seen = {}
+        for i, (obj, record) in enumerate(zip(getattr(model, field), data[field])):
+            record['_object_token'] = seen.setdefault(id(obj), i)
+    return {'schema_version': 56, 'model': data, 'layout': asdict(layout),
+            **options, 'y_queries': queries(model)}
+
+
+def identifier(value):
+    if value is None:
+        return None
+    if type(value) is str:
+        try:
+            parsed = int(value)
+        except ValueError:
+            raise ValueError('invalid render-plan identifier') from None
+        if str(parsed) == value:
+            return parsed
+    raise ValueError('invalid render-plan identifier')
+
+
+def key(value):
+    if type(value) is not list or not value or type(value[0]) is not str:
+        raise ValueError('invalid render-plan key')
+    kind = value[0]
+    if kind in ('event', 'passage') and len(value) == 2 and type(value[1]) is list:
+        return kind, key(value[1])
+    if kind == 'branch' and len(value) == 2:
+        return kind, identifier(value[1])
+    if kind == 'side_tributary' and len(value) == 3:
+        return kind, identifier(value[1]), identifier(value[2])
+    if kind == 'side_event' and len(value) == 4 and type(value[2]) is str:
+        return kind, identifier(value[1]), value[2], identifier(value[3])
+    if len(value) == 2:
+        return kind, identifier(value[1])
+    raise ValueError('invalid render-plan key')
+
+
+def finite(value):
+    if type(value) not in (int, float) or not math.isfinite(value):
+        raise ValueError('non-finite native render-plan value')
+    return value
+
+
+def validate(value, model, layout, request):
+    if type(value) is not dict or set(value) != FIELDS or type(value['schema_version']) is not int or value['schema_version'] != 1:
+        raise ValueError('invalid native render-plan schema')
+    for field in ('width', 'x', 'top', 'bottom', 'plot', 'height', 'proportional_reference_plot'):
+        if type(value[field]) is not int or value[field] < 0:
+            raise ValueError('invalid native render-plan dimensions')
+    if (value['width'] != layout.width or value['x'] != layout.main_x or value['plot'] < 300
+            or value['height'] != value['top'] + value['plot'] + value['bottom']
+            or finite(value['max_km']) <= 0):
+        raise ValueError('inconsistent native render-plan dimensions')
+    for field, objects in [('visible_branches', model.branches), ('visible_events', model.events)]:
+        indices = value[field]
+        if (type(indices) is not list or any(type(i) is not int or not 0 <= i < len(objects) for i in indices)
+                or indices != sorted(set(indices))):
+            raise ValueError('invalid native visibility indices')
+    for field in ('legend_kinds', 'branch_kinds', 'passage_kinds'):
+        if type(value[field]) is not list or any(type(v) is not str for v in value[field]) or len(set(value[field])) != len(value[field]):
+            raise ValueError('invalid native legend kinds')
+    for field in ('branch_signs', 'flexible_label_sides', 'event_label_sides', 'label_positions'):
+        if type(value[field]) is not list:
+            raise ValueError('invalid native label mappings')
+        for pair in value[field]:
+            if type(pair) is not list or len(pair) != 2:
+                raise ValueError('invalid native label pair')
+            (identifier if field == 'branch_signs' else key)(pair[0])
+            finite(pair[1])
+            if field != 'label_positions' and (type(pair[1]) is not int or pair[1] not in (-1, 1)):
+                raise ValueError('invalid native label side')
+    if type(value['shared_event_km']) is not list:
+        raise ValueError('invalid shared event identities')
+    for item in value['shared_event_km']:
+        key(item)
+    event_id = lambda e: (e.object_type or 'node', e.osm_id if e.osm_id is not None else e.node_id)
+    branch_ids = {model.branches[i].way_id for i in value['visible_branches']}
+    event_ids = {event_id(model.events[i]) for i in value['visible_events']}
+    passage_ids = {(p.object_type, p.osm_id) for p in model.passages}
+    if {identifier(k) for k, _ in value['branch_signs']} != branch_ids:
+        raise ValueError('native branch sign identities do not match visibility')
+    if {key(k) for k, _ in value['event_label_sides']} != event_ids:
+        raise ValueError('native event sides do not match visibility')
+    flexible_keys = {('event', k) for k in event_ids} | {('passage', k) for k in passage_ids}
+    if {key(k) for k, _ in value['flexible_label_sides']} != flexible_keys:
+        raise ValueError('native flexible-label identities do not match model')
+    if not {key(k) for k in value['shared_event_km']} <= event_ids:
+        raise ValueError('native shared-km identities do not match events')
+    known_keys = set(flexible_keys)
+    for i in value['visible_branches']:
+        branch = model.branches[i]
+        known_keys.add(('branch', branch.way_id))
+        known_keys.update(('side_tributary', branch.way_id, c.way_id) for c in branch.side_tributaries)
+        known_keys.update(('side_event', branch.way_id, *event_id(e)) for e in branch.side_events)
+    positions = {key(k): finite(v) for k, v in value['label_positions']}
+    if not flexible_keys <= set(positions) <= known_keys:
+        raise ValueError('native label position identities do not match model')
+    # The reference spreading algorithm can extend dense labels into the
+    # footer. Keep those finite baselines byte-identical in this migration.
+    placements = value['passage_placements']
+    if type(placements) is not list or len(placements) != len(model.passages):
+        raise ValueError('invalid passage placement count')
+    indices = []
+    for p in placements:
+        required = {'passage_index', 'key', 'depth', 'width', 'top_y', 'bottom_y', 'desired_label_y', 'blocked_sides'}
+        if type(p) is not dict or not required <= set(p) or set(p) - required - {'label_offset'}:
+            raise ValueError('invalid passage placement fields')
+        i = p['passage_index']
+        if type(i) is not int or not 0 <= i < len(model.passages):
+            raise ValueError('invalid passage index')
+        indices.append(i)
+        passage = model.passages[i]
+        if key(p['key']) != (passage.object_type, passage.osm_id):
+            raise ValueError('invalid passage identity')
+        if type(p['depth']) is not int or p['depth'] < 0 or finite(p['width']) < 34:
+            raise ValueError('invalid passage depth/width')
+        for field in ('top_y', 'bottom_y', 'desired_label_y', 'label_offset'):
+            if field in p:
+                finite(p[field])
+        if type(p['blocked_sides']) is not list or any(type(s) is not int or s not in (-1, 1) for s in p['blocked_sides']):
+            raise ValueError('invalid blocked passage sides')
+    if len(set(indices)) != len(indices):
+        raise ValueError('duplicate passage index')
+    values = value['y_values']
+    if (type(values) is not list or len(values) != len(request['y_queries'])
+            or any(type(p) is not list or len(p) != 2 for p in values)):
+        raise ValueError('invalid native projected coordinates')
+    for pair, expected in zip(values, request['y_queries']):
+        if finite(pair[0]) != expected:
+            raise ValueError('invalid native projection query identity')
+        finite(pair[1])
+    return value
+
+
+def build(model, layout, options, command):
+    from .svg_renderer import SvgRenderPlan
+    request = packet(model, layout, options)
+    def call(request):
+        return _run(command, '--river-render-plan', request, 300,
+                    decoder=lambda value: validate(value, model, layout, request))
+    result = call(request)
+    projected = dict(result['y_values'])
+    def y(km):
+        finite(km)
+        if km not in projected:
+            # Public plans also allow arbitrary interpolation/extrapolation.
+            # These uncommon queries are still calculated by Rust, never by a
+            # duplicated Python geometry implementation.
+            extra = call({**request, 'y_queries': [float(km)]})
+            projected[km] = extra['y_values'][0][1]
+        return projected[km]
+    placements = []
+    for raw in result['passage_placements']:
+        p = dict(raw)
+        p['passage'] = model.passages[p.pop('passage_index')]
+        p['key'] = key(p['key'])
+        p['blocked_sides'] = set(p['blocked_sides'])
+        placements.append(p)
+    mapping = lambda field: {(identifier if field == 'branch_signs' else key)(k): v for k, v in result[field]}
+    return SvgRenderPlan(layout=layout, y=y,
+        **{field: result[field] for field in ('width', 'top', 'x', 'bottom', 'plot', 'height', 'proportional_reference_plot', 'max_km')},
+        visible_branches=tuple(model.branches[i] for i in result['visible_branches']),
+        visible_events=tuple(model.events[i] for i in result['visible_events']),
+        **{field: tuple(result[field]) for field in ('legend_kinds', 'branch_kinds', 'passage_kinds')},
+        branch_signs=mapping('branch_signs'), passage_placements=tuple(placements),
+        flexible_label_sides=mapping('flexible_label_sides'), event_label_sides=mapping('event_label_sides'),
+        label_positions=mapping('label_positions'), shared_event_km=frozenset(key(k) for k in result['shared_event_km']),
+        metro_labels={}, event_label_offsets={}, event_label_lines={}, label_x_positions={})
+
+
+def equivalent(actual, expected, model):
+    for field in fields(expected):
+        if field.name != 'y' and getattr(actual, field.name) != getattr(expected, field.name):
+            raise ValueError(f'Rust/Python river render-plan mismatch: {field.name}')
+    for km in queries(model):
+        a, b = actual.y(km), expected.y(km)
+        if a != b or (a == 0 and math.copysign(1, a) != math.copysign(1, b)):
+            raise ValueError(f'Rust/Python river projection mismatch: {km}')

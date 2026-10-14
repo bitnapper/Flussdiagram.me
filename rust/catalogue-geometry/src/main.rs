@@ -27,6 +27,7 @@ mod proj_geod;
 mod radial_svg;
 mod raw;
 mod river_geojson;
+mod river_render_plan;
 mod side_feature_assembly;
 mod side_groups;
 mod side_metadata;
@@ -347,6 +348,10 @@ fn export(mut request: Request, path: &Path, receive_seconds: f64) -> Result<Val
 fn main() {
     let result = (|| -> Result<(), String> {
         let args: Vec<_> = std::env::args_os().skip(1).collect();
+        if args.len() == 1 && args[0] == "--river-render-plan" {
+            println!("{}", river_render_plan::run()?);
+            return Ok(());
+        }
         if args.len() == 1 && args[0] == "--radial-svg" {
             println!("{}", radial_svg::run()?);
             return Ok(());

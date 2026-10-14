@@ -59,7 +59,7 @@ def make_parser():
     parser.add_argument("--no-cache", action="store_true")
     parser.add_argument("--refresh-cache", action="store_true")
     parser.add_argument("--model-backend", choices=["python", "rust", "compare"], default="python",
-                        help="portierte Modell-, QA- und statische Exportstufen (Standard: python)")
+                        help="portierte Modell-, QA-, Export- und compact/wide-Renderplan-Stufen (Standard: python)")
     parser.add_argument("--rust-command", type=Path, help="Pfad zum nativen Worker")
     input_group = parser.add_mutually_exclusive_group()
     input_group.add_argument(
@@ -166,8 +166,6 @@ def main():
     args = parser.parse_args()
     if args.model_backend != "python" and not args.rust_command:
         parser.error("--model-backend requires --rust-command")
-    if args.river_json_input and args.model_backend != "python":
-        parser.error("--model-backend requires OSM input, not --river-json-input")
 
     def progress(message):
         if not args.quiet:
@@ -210,6 +208,7 @@ def main():
                 stylesheet_reference=args.stylesheet_reference,
                 embedded=args.embedded,
                 waterway_link_mode=link_mode,
+                **({} if args.model_backend == "python" else {"backend": args.model_backend, "rust_command": args.rust_command}),
             )
             progress(f"SVG: geschrieben nach {args.svg_output}")
         else:

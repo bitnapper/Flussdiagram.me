@@ -325,6 +325,7 @@ def _render_river_case(wikidata_id, river_dataset, case_dir, layout_preset,
                 model, case_dir / f"{wikidata_id}-standalone.svg",
                 layout_preset=layout_preset, vertical_scale=vertical_scale,
                 stylesheet_path=stylesheet_path, waterway_link_mode="standalone",
+                **({} if model_backend == "python" else {"backend": model_backend, "rust_command": rust_command}),
             )
             phase_seconds["standalone_svg_seconds"] = round(
                 time.perf_counter() - standalone_started, 3

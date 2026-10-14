@@ -100,9 +100,25 @@ Aktuelle Python-/Rust-Artefakte bleiben untereinander bytegleich, verändern abe
 bewusst die bisherige Referenzdarstellung. Nachweis:
 migration-proofs/radial-label-bounds-20261014.json.
 
+## Fluss-Renderplan compact/wide: weiterer abgeschlossener Schritt
+
+Rust berechnet Sichtbarkeit, Endpunkt-Unterdrückung, Legendenreihenfolge,
+uniforme/proportionale Kilometerpositionen, Passage-Geometrie, Labelseiten,
+gemeinsame Baselines und die Auswahl gemeinsamer Kilometerbeschriftungen für
+compact und wide. Pipeline, Regionalbuild einschließlich eigenständigem Export
+und gespeicherte River-JSON-Modelle verwenden die gewählte Backendauswahl.
+130 neue Fälle, 64 bytegleiche Referenz-SVGs und blockierte Python-Planer belegen
+den nativen Pfad. Final: 5.043 vollständige Tests, 32 Rust-Tests, Clippy, rustfmt
+und Wheel-Smoketest erfolgreich. Nachweise: river-render-plan-migration.md und
+migration-proofs/river-render-plan-reference-20261014.json.
+
+Die vollständige SVG-Serialisierung aller Flusslayouts sowie der metro-Plan
+bleiben Python. Die bestehenden compact/wide-Baselines im unteren Randbereich
+werden für Parität unverändert übernommen. Python bleibt Standard.
+
 ## Verbleibende Umsetzung
 
-1. Gemeinsamen Fluss-Renderplan und compact/wide/metro-SVG/Layout-Stufen portieren; alle Layouts, Hell/Dunkel,
+1. Metro-Renderplan sowie compact/wide/metro-SVG-Serialisierung portieren; alle Layouts, Hell/Dunkel,
    Labelkollisionen, Kilometer und Links visuell an realen Regressionen prüfen.
 2. Persistente native Modell-/PBF-Orchestrierung ohne vollständige JSON-Datensatz-
    Rückübertragung entwickeln; Ressourcenlimits, Workerabbruch und Cache erhalten.

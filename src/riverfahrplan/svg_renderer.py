@@ -1790,7 +1790,7 @@ def _legend_symbol(kind, x, y):
     return _event_symbol(dummy, x, y, css_prefix=f"legend-{kind}")
 
 
-def _build_render_plan(
+def _build_render_plan_python(
     model,
     layout,
     *,
@@ -2207,6 +2207,19 @@ def _build_render_plan(
     )
 
 
+def _build_render_plan(model, layout, *, backend="python", rust_command=None, **options):
+    from .backend_selection import validate_backend
+    validate_backend(backend, rust_command)
+    # Metro rotated footprints and collision search are the next boundary.
+    if backend == "python" or layout.diagonal:
+        return _build_render_plan_python(model, layout, **options)
+    from .river_render_plan_rust import build, equivalent
+    plan = build(model, layout, options, rust_command)
+    if backend == "compare":
+        equivalent(plan, _build_render_plan_python(model, layout, **options), model)
+    return plan
+
+
 def _render_main_stem_layer(model, plan):
     x = plan.x
     y = plan.y
@@ -2373,6 +2386,7 @@ def render_svg(
     stylesheet_reference=None,
     embedded=False,
     waterway_link_mode=DEFAULT_WATERWAY_LINK_MODE,
+    *, backend="python", rust_command=None,
 ):
     # Altwasser areas remain in River-JSON/GeoJSON for identity and highlighting.
     # Hide them before planning so they add neither labels nor layout space.
@@ -2418,6 +2432,7 @@ def render_svg(
         show_unnamed_tributaries=show_unnamed_tributaries,
         show_fish_passes=show_fish_passes,
         vertical_scale=vertical_scale,
+        backend=backend, rust_command=rust_command,
     )
     width = plan.width
     top = plan.top
