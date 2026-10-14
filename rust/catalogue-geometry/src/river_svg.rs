@@ -288,3 +288,239 @@ pub(crate) fn flat_branch(
     }
     Ok(out)
 }
+
+struct MetroPort {
+    role: String,
+    y: f64,
+    outer_y: f64,
+}
+fn metro_tunnel(x: f64, bx: f64, span: (f64, f64), ports: &[MetroPort], a: f64, z: f64) -> String {
+    let (first, last) = span;
+    let (low, high) = (a.min(z), a.max(z));
+    let mut segments = vec![(bx, first, bx, last)];
+    segments.extend(ports.iter().map(|p| (x, p.y, bx, p.outer_y)));
+    if ports.len() == 2 {
+        let (p, q) = if ports[0].outer_y <= ports[1].outer_y {
+            (&ports[0], &ports[1])
+        } else {
+            (&ports[1], &ports[0])
+        };
+        if (p.outer_y - first).abs() < 1e-9 && (q.outer_y - last).abs() < 1e-9 {
+            segments = vec![
+                (x, p.y, bx, p.outer_y),
+                (bx, first, bx, last),
+                (bx, q.outer_y, x, q.y),
+            ];
+        }
+    }
+    let mut pieces = Vec::new();
+    let mut previous: Option<(f64, f64)> = None;
+    for (x1, y1, x2, y2) in segments {
+        if y1 == y2 {
+            continue;
+        }
+        let (a, z) = ((low - y1) / (y2 - y1), (high - y1) / (y2 - y1));
+        let (t1, t2) = (a.min(z).max(0.), a.max(z).min(1.));
+        if t1 >= t2 {
+            continue;
+        }
+        let start = (x1 + (x2 - x1) * t1, y1 + (y2 - y1) * t1);
+        let end = (x1 + (x2 - x1) * t2, y1 + (y2 - y1) * t2);
+        if !previous.is_some_and(|p| (p.0 - start.0).abs() < 1e-9 && (p.1 - start.1).abs() < 1e-9) {
+            pieces.push(format!("M {:.2} {:.2}", start.0, start.1));
+        }
+        pieces.push(format!("L {:.2} {:.2}", end.0, end.1));
+        previous = Some(end);
+    }
+    pieces.join(" ")
+}
+pub(crate) fn metro_branch(
+    b: &Value,
+    layout: &Value,
+    x: f64,
+    sign: f64,
+    label: (f64, f64),
+    y: &impl Fn(f64) -> f64,
+) -> Result<Vec<String>, String> {
+    let number = |v: &Value| {
+        v.as_f64()
+            .filter(|v| v.is_finite())
+            .ok_or("invalid metro branch distance")
+    };
+    let id = b["way_id"].as_str().ok_or("invalid metro branch id")?;
+    let kind = b["kind"].as_str().ok_or("invalid metro branch kind")?;
+    let side = kind == "side_stream" && !b["rejoin_km"].is_null();
+    let empty = Vec::new();
+    let connections = b["connections"].as_array().unwrap_or(&empty);
+    let yy = y(number(&b["junction_km"])?);
+    let bx = if side {
+        x + sign * number(&layout["branch_length"])?
+    } else {
+        label.0
+    };
+    let (mut first, mut last) = (0., 0.);
+    let mut ports = Vec::new();
+    let path = if side {
+        let fallback = vec![
+            serde_json::json!({"km":b["junction_km"],"role":"outlet"}),
+            serde_json::json!({"km":b["rejoin_km"],"role":"inlet"}),
+        ];
+        let input = if connections.is_empty() {
+            &fallback
+        } else {
+            connections
+        };
+        let ys: Vec<f64> = input
+            .iter()
+            .map(|p| number(&p["km"]).map(y))
+            .collect::<Result<_, _>>()?;
+        let low = ys.iter().copied().fold(f64::INFINITY, f64::min);
+        let high = ys.iter().copied().fold(f64::NEG_INFINITY, f64::max);
+        let delta = ((bx - x).abs() * 30_f64.to_radians().tan()).min((high - low) / 2.);
+        first = low + delta;
+        last = high - delta;
+        let mut pieces = vec![format!("M {bx:.2} {first:.2} L {bx:.2} {last:.2}")];
+        for (p, py) in input.iter().zip(ys) {
+            let role = p["role"].as_str().unwrap_or("").to_string();
+            let outer_y = (py + if role == "outlet" { delta } else { -delta })
+                .min(last)
+                .max(first);
+            pieces.push(format!("M {x:.2} {py:.2} L {bx:.2} {outer_y:.2}"));
+            ports.push(MetroPort {
+                role,
+                y: py,
+                outer_y,
+            });
+        }
+        if ports.len() == 2
+            && b["side_paths"].as_array().is_none_or(|a| a.is_empty())
+            && b["side_tributaries"]
+                .as_array()
+                .is_none_or(|a| a.is_empty())
+        {
+            let (p, q) = if ports[0].outer_y <= ports[1].outer_y {
+                (&ports[0], &ports[1])
+            } else {
+                (&ports[1], &ports[0])
+            };
+            if (p.outer_y - first).abs() < 1e-9 && (q.outer_y - last).abs() < 1e-9 {
+                pieces = vec![format!(
+                    "M {x:.2} {:.2} L {bx:.2} {:.2} L {bx:.2} {:.2} L {x:.2} {:.2}",
+                    p.y, p.outer_y, q.outer_y, q.y
+                )];
+            }
+        }
+        pieces.join(" ")
+    } else if kind == "waterway_contact" {
+        format!(
+            "M {bx:.2} {:.2} L {:.2} {:.2}",
+            label.1,
+            2. * x - bx,
+            2. * yy - label.1
+        )
+    } else {
+        format!("M {x:.2} {yy:.2} L {bx:.2} {:.2}", label.1)
+    };
+    let mut out = Vec::new();
+    if b["underground"].as_bool() == Some(true) {
+        out.push(format!("<path id=\"underground-branch-way-{id}\" class=\"underground-outline underground-branch\" d=\"{path}\"/>"));
+    } else if side {
+        for (i, pair) in b["underground_sections"]
+            .as_array()
+            .unwrap_or(&empty)
+            .iter()
+            .enumerate()
+        {
+            let pair = pair
+                .as_array()
+                .filter(|a| a.len() == 2)
+                .ok_or("invalid metro tunnel interval")?;
+            let path = metro_tunnel(
+                x,
+                bx,
+                (first, last),
+                &ports,
+                y(number(&pair[0])?),
+                y(number(&pair[1])?),
+            );
+            out.push(format!("<path id=\"underground-branch-way-{id}-{i}\" class=\"underground-outline underground-branch\" d=\"{path}\"/>"));
+        }
+    }
+    let network = if side { "branch-side-network" } else { "" };
+    let fish = if b["waterway_type"] == "fish_pass" {
+        "branch-fish-pass"
+    } else {
+        ""
+    };
+    out.push(format!("<path id=\"branch-path-way-{id}\" class=\"branch branch-{} {network} {fish}\" d=\"{path}\"/>",escape(kind)));
+    if side {
+        for (i, p) in ports.iter().enumerate() {
+            if !["inlet", "outlet"].contains(&p.role.as_str()) {
+                continue;
+            }
+            let (a, c, d, e) = if p.role == "outlet" {
+                (x, p.y, bx, p.outer_y)
+            } else {
+                (bx, p.outer_y, x, p.y)
+            };
+            out.push(diagonal_flow(
+                a,
+                c,
+                d,
+                e,
+                5.,
+                &format!("flow-side-stream-way-{id}-port-{i}"),
+                "flow-indicator-branch flow-indicator-side-stream",
+            ));
+        }
+        let direction = spine(b, connections, y);
+        let flow = if direction.is_empty() {
+            String::new()
+        } else {
+            let (a, z) = if direction == "down" {
+                (first, last)
+            } else {
+                (last, first)
+            };
+            diagonal_flow(
+                bx,
+                a,
+                bx,
+                z,
+                5.,
+                &format!("flow-side-stream-way-{id}-spine"),
+                &format!("flow-indicator-vertical flow-{direction} flow-indicator-branch"),
+            )
+        };
+        out.push(flow);
+    } else {
+        let outgoing =
+            kind == "distributary" || (kind == "transfer" && b["transfer_role"] == "source");
+        let (a, c, d, e) = if outgoing {
+            (x, yy, bx, label.1)
+        } else {
+            (bx, label.1, x, yy)
+        };
+        out.push(diagonal_flow(
+            a,
+            c,
+            d,
+            e,
+            5.,
+            &format!("flow-branch-way-{id}"),
+            "flow-indicator-branch",
+        ));
+        if kind == "waterway_contact" {
+            out.push(diagonal_flow(
+                x,
+                yy,
+                2. * x - bx,
+                2. * yy - label.1,
+                5.,
+                &format!("flow-through-way-{id}"),
+                "flow-indicator-branch",
+            ));
+        }
+    }
+    Ok(out)
+}

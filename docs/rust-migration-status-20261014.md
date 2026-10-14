@@ -174,6 +174,27 @@ Details und Debugkarten bleiben Python. Auch für Hitboxes und Symbole benötigt
 Koordinaten werden weiterhin im Python-Assembler berechnet. Der Gesamt-SVG-Schreiber
 ist noch nicht nativ; Python bleibt Standard, ohne Leistungszusage.
 
+## Metro-Nebenarm-SVGs: weiterer abgeschlossener Schritt am 15. Oktober
+
+Auch diagonale Metro-Arm-Pfade, Gewässerkontakte, Nebenarm-Anschlüsse und Spinen,
+Tunnelintervalle sowie Fließrichtungspfeile werden jetzt nativ serialisiert.
+Protokoll 60 liefert die Fragmente aus dem bestehenden Renderplan-Aufruf. Tunnel
+werden an den tatsächlichen schrägen Anschlusssegmenten und am parallelen Lauf
+beschnitten; zusammenhängende Zwei-Port-Arme bleiben zusammenhängend.
+
+141 neue Metrofälle und 573 gezielte Fragment-/Renderplan-Tests prüfen Parität,
+Transferrichtung, Null-/Kurz-Arme, große/wiederholte IDs und Fehlerschutz. Die
+vollständige Suite besteht mit 5.486 Tests; 32 Rust-Tests, rustfmt, Clippy und
+Wheel-Smoketest sind erfolgreich. 96 vollständige SVGs bleiben bytegleich zu
+Python und zur zuvor gesicherten Nebenarm-Stufe. Nachweise:
+river-svg-metro-branch-migration.md und
+migration-proofs/metro-branch-svg-reference-20261015.json.
+
+Terminalarme, innere Nebenarm-Details, Interaktion, Symbole, Labels und Debugkarten
+bleiben Python, ebenso die für diese Elemente erforderlichen Koordinaten/Pfade.
+Der Gesamt-SVG-Schreiber ist noch nicht nativ; Python bleibt Standard und es gibt
+keine Leistungszusage.
+
 ## Verbleibende Umsetzung
 
 1. Übrige Compact/wide/metro-SVG-Ebenen und Gesamtschreiber portieren; alle Layouts, Hell/Dunkel,

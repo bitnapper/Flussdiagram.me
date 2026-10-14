@@ -646,20 +646,12 @@ def _metro_underground_path(inner_x, outer_x, first_y, last_y, ports, low, high)
     return " ".join(pieces)
 
 
-def _render_metro_branch(branch, model, plan, debug, link_mode,
-                         show_unnamed_tributaries, show_fish_passes):
+def _render_metro_branch_geometry_python(branch, plan):
     sign = plan.branch_signs[branch.way_id]
     spec = plan.metro_labels[("branch", branch.way_id)]
-    x, y, width = plan.x, plan.y, plan.width
+    x, y = plan.x, plan.y
     yy = y(branch.junction_km)
-    name = _accessible_object_name(branch.kind, branch.label, BRANCH_TITLES)
-    out = [f'<g id="branch-way-{branch.way_id}" '
-           f'class="branch-object branch-object-{branch.kind} transfer-{branch.transfer_role or "unknown"} metro-branch '
-           f'render-side-{"left" if sign < 0 else "right"}" '
-           f'data-osm-way-id="{branch.way_id}" '
-           + (f'data-osm-relation-id="{branch.relation_id}" ' if branch.relation_id else "")
-           + _accessibility_attributes(name) + ">", _accessible_title(name)]
-    cards = []
+    out = []
     side_stream = branch.kind == "side_stream" and branch.rejoin_km is not None
     if side_stream:
         branch_x = x + sign * plan.layout.branch_length
@@ -708,6 +700,36 @@ def _render_metro_branch(branch, model, plan, debug, link_mode,
             out.append(_diagonal_flow_indicator(
                 x, yy, opposite_x, opposite_y, 5,
                 f"flow-through-way-{branch.way_id}", "flow-indicator-branch"))
+    return out
+
+
+def _render_metro_branch(branch, model, plan, debug, link_mode,
+                         show_unnamed_tributaries, show_fish_passes):
+    sign = plan.branch_signs[branch.way_id]
+    spec = plan.metro_labels[("branch", branch.way_id)]
+    x, y, width = plan.x, plan.y, plan.width
+    yy = y(branch.junction_km)
+    name = _accessible_object_name(branch.kind, branch.label, BRANCH_TITLES)
+    out = [f'<g id="branch-way-{branch.way_id}" '
+           f'class="branch-object branch-object-{branch.kind} transfer-{branch.transfer_role or "unknown"} metro-branch '
+           f'render-side-{"left" if sign < 0 else "right"}" '
+           f'data-osm-way-id="{branch.way_id}" '
+           + (f'data-osm-relation-id="{branch.relation_id}" ' if branch.relation_id else "")
+           + _accessibility_attributes(name) + ">", _accessible_title(name)]
+    cards = []
+    side_stream = branch.kind == "side_stream" and branch.rejoin_km is not None
+    if side_stream:
+        branch_x = x + sign * plan.layout.branch_length
+        path, first_y, last_y, ports = _metro_ports(branch, x, branch_x, y)
+    else:
+        branch_x = spec.outer_x
+        path = f"M {x:.2f} {yy:.2f} L {branch_x:.2f} {spec.outer_y:.2f}"
+        if branch.kind == "waterway_contact":
+            opposite_x = 2 * x - branch_x
+            opposite_y = 2 * yy - spec.outer_y
+            path = (f"M {branch_x:.2f} {spec.outer_y:.2f} "
+                    f"L {opposite_x:.2f} {opposite_y:.2f}")
+    out.extend(_render_branch_geometry(branch, plan))
     if branch.waterway_type == "fish_pass":
         out.append(_fish_pass_symbol(
             f"fish-pass-symbol-way-{branch.way_id}", branch_x,
@@ -2358,6 +2380,8 @@ def _render_branch_geometry_python(branch, plan):
 def _render_branch_geometry(branch, plan):
     if plan.branch_geometry is not None:
         return list(plan.branch_geometry[id(branch)])
+    if plan.layout.diagonal:
+        return _render_metro_branch_geometry_python(branch, plan)
     return _render_branch_geometry_python(branch, plan)
 
 

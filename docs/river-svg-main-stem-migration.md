@@ -1,9 +1,13 @@
 # Native main-stem SVG layer
 
-Current protocol is 59: compact/wide branch paths, underground outlines and flow
-indicators are also native. See river-svg-branch-migration.md. Metro branch
-serialization and remaining SVG elements stay Python; older protocol numbers
-below document their respective migration stages.
+Current protocol is 60: metro branch paths, tunnel outlines and flow indicators
+are also native. See river-svg-metro-branch-migration.md. Terminal branches and
+remaining SVG elements stay Python; earlier protocol/scope descriptions below
+are historical migration stages.
+
+Protocol 59 added native compact/wide branch paths, underground outlines and
+flow indicators; see river-svg-branch-migration.md. The scope statements below
+record their respective historical migration stages.
 
 Schema 58 extends the native render-plan response with `main_stem_layer`.
 Rust uses its own final plan coordinates to serialize the main river line,

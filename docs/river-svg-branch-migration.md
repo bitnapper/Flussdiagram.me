@@ -1,5 +1,10 @@
 # Native compact/wide branch geometry
 
+Current protocol is 60: metro branch paths, tunnel outlines and flow indicators
+are also native. See river-svg-metro-branch-migration.md. Terminal branches and
+remaining SVG elements stay Python; earlier protocol/scope descriptions below
+are historical migration stages.
+
 Protocol 59 extends the native render-plan response with `branch_geometry` for
 compact and wide. The same worker call computes and serializes direct branch
 paths, waterway-contact crossings, side-network spines and ports, underground

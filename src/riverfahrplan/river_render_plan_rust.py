@@ -54,7 +54,7 @@ def packet(model, layout, options):
         seen = {}
         for i, (obj, record) in enumerate(zip(getattr(model, field), data[field])):
             record['_object_token'] = seen.setdefault(id(obj), i)
-    return {'schema_version': 59, 'model': data, 'layout': asdict(layout),
+    return {'schema_version': 60, 'model': data, 'layout': asdict(layout),
             **options, 'y_queries': queries(model)}
 
 
@@ -275,10 +275,6 @@ def validate_main_stem(value, model):
 
 def validate_branch_geometry(value, model, layout):
     fragments = value['branch_geometry']
-    if layout.diagonal:
-        if fragments is not None:
-            raise ValueError('unexpected native metro branch geometry')
-        return
     if type(fragments) is not list or len(fragments) != len(value['visible_branches']):
         raise ValueError('invalid native branch geometry list')
     attributes = {'g': {'id', 'class', 'transform', 'clip-path'},
@@ -314,7 +310,7 @@ def validate_branch_geometry(value, model, layout):
                 if name in element.attrib:
                     text = element.attrib[name]
                     number = r'[+-]?(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?'
-                    if name == 'd' and not re.fullmatch(rf'(?:[ML]\s+{number}\s+{number}\s*)+', text):
+                    if name == 'd' and not (text == '' and layout.diagonal and element.get('id', '').startswith('underground-branch-way-')) and not re.fullmatch(rf'(?:[ML]\s+{number}\s+{number}\s*)+', text):
                         raise ValueError('invalid native branch path grammar')
                     if name == 'transform' and not re.fullmatch(rf'translate\({number} {number}\) rotate\({number}\)', text):
                         raise ValueError('invalid native branch flow transform')
@@ -381,12 +377,12 @@ def build(model, layout, options, command):
 
 
 def equivalent(actual, expected, model):
-    from .svg_renderer import _render_main_stem_layer_python, _render_branch_geometry_python
+    from .svg_renderer import _render_main_stem_layer_python, _render_branch_geometry_python, _render_metro_branch_geometry_python
     if actual.main_stem_layer != tuple(_render_main_stem_layer_python(model, expected)):
         raise ValueError("Rust/Python main-stem SVG mismatch")
     if actual.branch_geometry is not None:
         for branch in expected.visible_branches:
-            if actual.branch_geometry[id(branch)] != tuple(_render_branch_geometry_python(branch, expected)):
+            if actual.branch_geometry[id(branch)] != tuple((_render_metro_branch_geometry_python if expected.layout.diagonal else _render_branch_geometry_python)(branch, expected)):
                 raise ValueError("Rust/Python branch SVG mismatch")
     for field in fields(expected):
         if field.name not in ('y', 'main_stem_layer', 'branch_geometry') and getattr(actual, field.name) != getattr(expected, field.name):

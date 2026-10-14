@@ -828,6 +828,24 @@ pub(crate) fn run(r: &Request) -> Result<Value, String> {
         top + plot + geometry.bottom,
         geometry.top_int && geometry.plot_int && geometry.bottom_int,
     );
+    result["branch_geometry"] = json!(vb
+        .iter()
+        .map(|b| {
+            let label = finalized
+                .iter()
+                .find(|l| l.key == json!(["branch", b["way_id"]]))
+                .ok_or("missing native branch label")?;
+            let lines = crate::river_svg::metro_branch(
+                b,
+                &r.layout,
+                x,
+                get_number(&signs, &b["way_id"])?,
+                (label.outer_x, label.outer_y),
+                &|km| geometry.y(km),
+            )?;
+            Ok(json!([b["way_id"], lines]))
+        })
+        .collect::<Result<Vec<_>, String>>()?);
     result["label_positions"] = json!(label_positions);
     result["metro_labels"] = json!(finalized);
     result["event_label_offsets"] = json!(offsets);

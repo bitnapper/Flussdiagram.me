@@ -1,9 +1,13 @@
 # Native compact/wide river render plans
 
-Current protocol is 59: compact/wide branch paths, underground outlines and flow
-indicators are also native. See river-svg-branch-migration.md. Metro branch
-serialization and remaining SVG elements stay Python; older protocol numbers
-below document their respective migration stages.
+Current protocol is 60: metro branch paths, tunnel outlines and flow indicators
+are also native. See river-svg-metro-branch-migration.md. Terminal branches and
+remaining SVG elements stay Python; earlier protocol/scope descriptions below
+are historical migration stages.
+
+Protocol 59 added native compact/wide branch paths, underground outlines and
+flow indicators; see river-svg-branch-migration.md. The scope statements below
+record their respective historical migration stages.
 
 Schema 58 (`--river-render-plan`; earlier plan protocols: 56/57) accepts the neutral RiverModel, a non-diagonal
 layout preset and existing rendering options. It receives no Python-computed
