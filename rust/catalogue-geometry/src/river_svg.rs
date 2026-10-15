@@ -905,8 +905,10 @@ fn event_title(kind: &str) -> &str {
 }
 
 /// Main-course event pictograms, including identity-preserving fallback circles.
-pub(crate) fn event_symbol(event: &Value, x: i64, y: f64, prefix: &str) -> String {
+pub(crate) fn event_symbol(event: &Value, x: &Value, y: f64, prefix: &str) -> String {
     use crate::river_render_plan::{identity, text};
+    let coordinate = x.as_f64().unwrap();
+    let x = crate::artifact_json::number(x.as_number().unwrap());
     let kind = text(event, "kind");
     let identity = identity(event);
     let object = identity[0].as_str().unwrap_or("node");
@@ -914,7 +916,7 @@ pub(crate) fn event_symbol(event: &Value, x: i64, y: f64, prefix: &str) -> Strin
     let symbol_id = format!("{prefix}-symbol-{}-{}", escape(object), escape(id));
     let css = format!("event-symbol event-{} {prefix}-symbol", escape(kind));
     if kind == "fish_pass" {
-        return fish_symbol(&symbol_id, x as f64, y, "right", &css);
+        return fish_symbol(&symbol_id, coordinate, y, "right", &css);
     }
     let title = event_title(kind);
     let title = escape(title);
@@ -1074,7 +1076,12 @@ pub(crate) fn legend(model: &Value, plan: &Value) -> Result<Vec<String>, String>
         yy = base + row as f64 * 24.;
         let kind = kind.as_str().ok_or("invalid legend event kind")?;
         let event = json!({"kind":kind,"node_id":"0"});
-        out.push(event_symbol(&event, 70, yy, &format!("legend-{kind}")));
+        out.push(event_symbol(
+            &event,
+            &json!(70),
+            yy,
+            &format!("legend-{kind}"),
+        ));
         let title = event_title(kind);
         out.push(label(yy, &escape(title)));
     }
@@ -1139,4 +1146,79 @@ pub(crate) fn legend(model: &Value, plan: &Value) -> Result<Vec<String>, String>
     }
     out.push("</g>".into());
     Ok(out)
+}
+
+/// Model-indexed glyphs on the parallel spine or its inner routes.
+pub(crate) fn side_event_symbols(
+    b: &Value,
+    bx: i64,
+    sign: i64,
+    diagonal: bool,
+    y: &impl Fn(f64) -> f64,
+    show_fish: bool,
+) -> Result<Vec<Value>, String> {
+    use crate::river_render_plan::{arr, num, present, text};
+    use serde_json::json;
+    if arr(b, "side_events")
+        .iter()
+        .all(|e| text(e, "kind") == "fish_pass" && !show_fish)
+    {
+        return Ok(Vec::new());
+    }
+    let mut offsets = std::collections::BTreeMap::new();
+    let routes = arr(b, "side_paths");
+    let connections = arr(b, "connections");
+    if !routes.is_empty() && !connections.is_empty() {
+        let nodes = arr(b, "path_node_ids");
+        let first = nodes.first().ok_or("missing side path endpoint")?;
+        let last = nodes.last().unwrap();
+        let mut ports = std::collections::BTreeMap::new();
+        for c in &connections {
+            if &c["node_id"] == *first || &c["node_id"] == *last {
+                ports.insert(text(c, "role"), num(c, "km")?);
+            }
+        }
+        if let (Some(a), Some(z)) = (ports.get("outlet"), ports.get("inlet")) {
+            let length = if present(&b["path_length_km"]) {
+                num(b, "path_length_km")?
+            } else {
+                0.
+            };
+            if length != 0. {
+                for (i, route) in routes.iter().enumerate() {
+                    let start = a + (z - a) * num(route, "start_distance_km")? / length;
+                    let end = a + (z - a) * num(route, "end_distance_km")? / length;
+                    let span = (y(end) - y(start)).abs();
+                    let (low, high, step, raw) = if diagonal {
+                        (8., 22., 8., span / (2. * 30_f64.to_radians().tan()))
+                    } else {
+                        (16., 32., 12., span * 0.35)
+                    };
+                    let offset = raw.max(low).min(high) + i as f64 * step;
+                    offsets.insert(i as i64, (offset, raw <= low || raw >= high));
+                }
+            }
+        }
+    }
+    arr(b, "side_events")
+        .iter()
+        .enumerate()
+        .filter(|(_, e)| text(e, "kind") != "fish_pass" || show_fish)
+        .map(|(i, e)| {
+            let (x, integer) = if present(&e["side_route_index"]) {
+                let index = e["side_route_index"]
+                    .as_i64()
+                    .ok_or("invalid side route index")?;
+                let (offset, integer) = offsets
+                    .get(&index)
+                    .copied()
+                    .unwrap_or(((32 + index * 18) as f64, true));
+                (bx as f64 + sign as f64 * offset, integer)
+            } else {
+                (bx as f64, true)
+            };
+            let x = if integer { json!(x as i64) } else { json!(x) };
+            Ok(json!([i, event_symbol(e, &x, y(num(e, "km")?), "event")]))
+        })
+        .collect()
 }

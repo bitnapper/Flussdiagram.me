@@ -1,8 +1,11 @@
 # Native compact/wide river render plans
 
-Current protocol is 64: branch fish-pass glyphs are part of native branch
-geometry. See river-svg-branch-fish-migration.md. Earlier protocol/scope
-descriptions below record their historical migration stages.
+Current protocol is 65: side-network event symbols and their attachment
+coordinates are native. See river-svg-side-event-migration.md. Earlier
+protocol/scope descriptions below record their historical migration stages.
+
+Protocol 64 added branch fish-pass glyphs to native branch geometry. See
+river-svg-branch-fish-migration.md.
 
 Protocol 63 added the complete native legend layer. See
 river-svg-legend-migration.md.

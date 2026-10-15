@@ -106,6 +106,7 @@ class SvgRenderPlan:
     terminal_geometry: dict | None = None
     event_symbols: dict | None = None
     legend_layer: tuple | None = None
+    side_event_symbols: dict | None = None
 
 
 DEFAULT_LAYOUT_PRESET = "compact"
@@ -749,6 +750,7 @@ def _render_metro_branch(branch, model, plan, debug, link_mode,
             branch, branch_x, sign, y, width, debug, link_mode,
             show_unnamed_tributaries, show_fish_passes, plan.label_positions,
             metro_labels=plan.metro_labels, label_x_positions=plan.label_x_positions,
+            side_event_symbols=plan.side_event_symbols,
         )
         out.extend(details)
         cards.extend(detail_cards)
@@ -762,7 +764,8 @@ def _render_metro_branch(branch, model, plan, debug, link_mode,
 
 def _render_side_details(branch, branch_x, sign, y, width, debug, link_mode,
                          show_unnamed_tributaries, show_fish_passes,
-                         label_positions, metro_labels=None, label_x_positions=None):
+                         label_positions, metro_labels=None, label_x_positions=None,
+                         side_event_symbols=None):
     """Draw features attached to the side spine, not to the main stem."""
     output = []
     cards = []
@@ -922,7 +925,7 @@ def _render_side_details(branch, branch_x, sign, y, width, debug, link_mode,
             _card_id, card = _branch_debug_card(child, width)
             cards.append(card)
 
-    for event in branch.side_events:
+    for event_index, event in enumerate(branch.side_events):
         if event.kind == "fish_pass" and not show_fish_passes:
             continue
         yy = y(event.km)
@@ -941,7 +944,8 @@ def _render_side_details(branch, branch_x, sign, y, width, debug, link_mode,
             f'class="event event-object event-object-{event.kind} side-event" '
             f'data-osm-{object_type}-id="{osm_id}">'
         )
-        output.append(_event_symbol(event, attachment_x, yy))
+        output.append(_event_symbol(event, attachment_x, yy) if side_event_symbols is None
+                      else side_event_symbols[(id(branch), event_index)])
         label = (event.label or "").strip() if event.kind in {"ford", "weir", "bridge", "named_point", "waterbody"} else (
             EVENT_TITLES.get(event.kind, event.kind)
             + (f": {event.label}" if event.label else "")
@@ -2501,6 +2505,32 @@ def _shared_event_kilometres(model, events, branches, sides):
     return shared
 
 
+def _side_event_symbol_python(branch, event, plan):
+    """Reference coordinates and glyph for one visible side-network event."""
+    sign, layout, y = plan.branch_signs[branch.way_id], plan.layout, plan.y
+    offset = layout.branch_length
+    if not layout.diagonal and branch.rejoin_km is not None:
+        kms = [c["km"] for c in branch.connections]
+        span = max(kms) - min(kms) if kms else abs(branch.rejoin_km - branch.junction_km)
+        if plan.proportional_reference_plot * span / plan.max_km < 48:
+            offset = layout.short_side_stream_length
+    branch_x = plan.x + sign * offset
+    route_offsets = {}
+    if branch.side_paths and branch.connections:
+        ports = {c["role"]: c["km"] for c in branch.connections
+                 if c["node_id"] in (branch.path_node_ids[0], branch.path_node_ids[-1])}
+        if "outlet" in ports and "inlet" in ports and branch.path_length_km:
+            for index, route in enumerate(branch.side_paths):
+                start = ports["outlet"] + (ports["inlet"] - ports["outlet"]) * route["start_distance_km"] / branch.path_length_km
+                end = ports["outlet"] + (ports["inlet"] - ports["outlet"]) * route["end_distance_km"] / branch.path_length_km
+                route_offsets[index] = (metro.side_offset(index, abs(y(end) - y(start))) if layout.diagonal
+                                        else _side_route_offset(index, y(start), y(end)))
+    attachment_x = branch_x
+    if event.side_route_index is not None:
+        attachment_x += sign * route_offsets.get(event.side_route_index, 32 + event.side_route_index * 18)
+    return _event_symbol(event, attachment_x, y(event.km))
+
+
 def _render_planned_event_symbol(event, plan):
     if plan.event_symbols is not None:
         return plan.event_symbols[id(event)]
@@ -3077,6 +3107,7 @@ def render_svg(
             detail_output, detail_cards = _render_side_details(
                 branch, branch_x, sign, y, width, debug, waterway_link_mode,
                 show_unnamed_tributaries, show_fish_passes, label_positions,
+                side_event_symbols=plan.side_event_symbols,
             )
             out.extend(detail_output)
             debug_cards.extend(detail_cards)

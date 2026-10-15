@@ -1,0 +1,918 @@
+{
+  "schema_version": 1,
+  "date": "2026-10-15",
+  "base_remote_head": "d907e5eef6aa3a1e38e9e33f669aba8da3c440d8",
+  "protocol": 65,
+  "python": "3.12.14",
+  "worker_sha256": "f5b7cec68ef1d0ce56f247a036688a515000079648d9bde5a7a149168ab63c79",
+  "test_counts": {
+    "full_suite": 6764,
+    "new_side_event_cases": 348,
+    "targeted_fragments_plans": 1851,
+    "rust_unit": 32
+  },
+  "validation": {
+    "full_suite": "passed",
+    "rust_unit": "passed",
+    "rustfmt": "passed",
+    "clippy_warnings_denied": "passed",
+    "installed_wheel": "passed",
+    "release_targeted": "passed"
+  },
+  "full_suite_worker_profile": "release",
+  "wheel_build": "host setuptools, no build isolation",
+  "artifacts": {
+    "simple-compact-uniform-embedded": {
+      "bytes": 21464,
+      "python_sha256": "20463b2d997472059f740617dfe891910280eea45ed7a705ec2c8f613e4bcb53",
+      "rust_svg_sha256": "20463b2d997472059f740617dfe891910280eea45ed7a705ec2c8f613e4bcb53",
+      "previous_branch_fish_stage_sha256": "20463b2d997472059f740617dfe891910280eea45ed7a705ec2c8f613e4bcb53"
+    },
+    "simple-compact-uniform-standalone": {
+      "bytes": 21562,
+      "python_sha256": "cb08a8204a71555b6af7046cfb6b1f06cc9cc167a56034a4fbed0bd5dd031b19",
+      "rust_svg_sha256": "cb08a8204a71555b6af7046cfb6b1f06cc9cc167a56034a4fbed0bd5dd031b19",
+      "previous_branch_fish_stage_sha256": "cb08a8204a71555b6af7046cfb6b1f06cc9cc167a56034a4fbed0bd5dd031b19"
+    },
+    "simple-compact-proportional-embedded": {
+      "bytes": 24908,
+      "python_sha256": "b4854168c64c89d35403e58037950ed6695b1fe4f965060ff67677498fdb0f46",
+      "rust_svg_sha256": "b4854168c64c89d35403e58037950ed6695b1fe4f965060ff67677498fdb0f46",
+      "previous_branch_fish_stage_sha256": "b4854168c64c89d35403e58037950ed6695b1fe4f965060ff67677498fdb0f46"
+    },
+    "simple-compact-proportional-standalone": {
+      "bytes": 25018,
+      "python_sha256": "f0f483ab785d153199f152089714f081c573959ab98df0c836d8f696249541dc",
+      "rust_svg_sha256": "f0f483ab785d153199f152089714f081c573959ab98df0c836d8f696249541dc",
+      "previous_branch_fish_stage_sha256": "f0f483ab785d153199f152089714f081c573959ab98df0c836d8f696249541dc"
+    },
+    "simple-wide-uniform-embedded": {
+      "bytes": 21930,
+      "python_sha256": "8ce810d350cf5a7a3ca947f0aab165aca65409011575b0ced0f4116b4e171f40",
+      "rust_svg_sha256": "8ce810d350cf5a7a3ca947f0aab165aca65409011575b0ced0f4116b4e171f40",
+      "previous_branch_fish_stage_sha256": "8ce810d350cf5a7a3ca947f0aab165aca65409011575b0ced0f4116b4e171f40"
+    },
+    "simple-wide-uniform-standalone": {
+      "bytes": 22028,
+      "python_sha256": "8460ddc8d8cf9e68775ae7f83473f8132b562bb214c32f1e83502e1f2dc1f92b",
+      "rust_svg_sha256": "8460ddc8d8cf9e68775ae7f83473f8132b562bb214c32f1e83502e1f2dc1f92b",
+      "previous_branch_fish_stage_sha256": "8460ddc8d8cf9e68775ae7f83473f8132b562bb214c32f1e83502e1f2dc1f92b"
+    },
+    "simple-wide-proportional-embedded": {
+      "bytes": 25374,
+      "python_sha256": "eb259856f0cd3a34d07dc01193302ecc783fa2ac77ab5641761d2ec5c62e86a6",
+      "rust_svg_sha256": "eb259856f0cd3a34d07dc01193302ecc783fa2ac77ab5641761d2ec5c62e86a6",
+      "previous_branch_fish_stage_sha256": "eb259856f0cd3a34d07dc01193302ecc783fa2ac77ab5641761d2ec5c62e86a6"
+    },
+    "simple-wide-proportional-standalone": {
+      "bytes": 25484,
+      "python_sha256": "d1b85b21268a45a56aabc523d2f35e8252e36b96d61f1d4c0a9663978278a7f7",
+      "rust_svg_sha256": "d1b85b21268a45a56aabc523d2f35e8252e36b96d61f1d4c0a9663978278a7f7",
+      "previous_branch_fish_stage_sha256": "d1b85b21268a45a56aabc523d2f35e8252e36b96d61f1d4c0a9663978278a7f7"
+    },
+    "simple-metro-uniform-embedded": {
+      "bytes": 21721,
+      "python_sha256": "eb05cc5fc73e514a90763f4097afec78104d0e8095d033fb3c50bb5966e7c0cd",
+      "rust_svg_sha256": "eb05cc5fc73e514a90763f4097afec78104d0e8095d033fb3c50bb5966e7c0cd",
+      "previous_branch_fish_stage_sha256": "eb05cc5fc73e514a90763f4097afec78104d0e8095d033fb3c50bb5966e7c0cd"
+    },
+    "simple-metro-uniform-standalone": {
+      "bytes": 21819,
+      "python_sha256": "393b0d2bac8d69ab9dfa0842cced2849d1082949ecb741a927ebba8879276ce0",
+      "rust_svg_sha256": "393b0d2bac8d69ab9dfa0842cced2849d1082949ecb741a927ebba8879276ce0",
+      "previous_branch_fish_stage_sha256": "393b0d2bac8d69ab9dfa0842cced2849d1082949ecb741a927ebba8879276ce0"
+    },
+    "simple-metro-proportional-embedded": {
+      "bytes": 24855,
+      "python_sha256": "ea4e8d88477ca9be6a2f343c98e9dc6f0faed4e6f3dddff1c3ce05fe3a2e2408",
+      "rust_svg_sha256": "ea4e8d88477ca9be6a2f343c98e9dc6f0faed4e6f3dddff1c3ce05fe3a2e2408",
+      "previous_branch_fish_stage_sha256": "ea4e8d88477ca9be6a2f343c98e9dc6f0faed4e6f3dddff1c3ce05fe3a2e2408"
+    },
+    "simple-metro-proportional-standalone": {
+      "bytes": 24967,
+      "python_sha256": "1cd16f9a37a4e3583823465f22f4ef63cc32b07979abade264ad68c440faa6a4",
+      "rust_svg_sha256": "1cd16f9a37a4e3583823465f22f4ef63cc32b07979abade264ad68c440faa6a4",
+      "previous_branch_fish_stage_sha256": "1cd16f9a37a4e3583823465f22f4ef63cc32b07979abade264ad68c440faa6a4"
+    },
+    "side_stream-compact-uniform-embedded": {
+      "bytes": 19664,
+      "python_sha256": "6899d018a52d41d501097f09733953da077d500527ec8267585aacb706601b95",
+      "rust_svg_sha256": "6899d018a52d41d501097f09733953da077d500527ec8267585aacb706601b95",
+      "previous_branch_fish_stage_sha256": "6899d018a52d41d501097f09733953da077d500527ec8267585aacb706601b95"
+    },
+    "side_stream-compact-uniform-standalone": {
+      "bytes": 19648,
+      "python_sha256": "02d33f373db61206b16e2e5e1f7a4e943466f84bffa57f77aa90701e781d0ef4",
+      "rust_svg_sha256": "02d33f373db61206b16e2e5e1f7a4e943466f84bffa57f77aa90701e781d0ef4",
+      "previous_branch_fish_stage_sha256": "02d33f373db61206b16e2e5e1f7a4e943466f84bffa57f77aa90701e781d0ef4"
+    },
+    "side_stream-compact-proportional-embedded": {
+      "bytes": 25041,
+      "python_sha256": "4528c1e0689e4b4f68b302e1178ff44310c5262867210429e4c9b7fbbfe968a7",
+      "rust_svg_sha256": "4528c1e0689e4b4f68b302e1178ff44310c5262867210429e4c9b7fbbfe968a7",
+      "previous_branch_fish_stage_sha256": "4528c1e0689e4b4f68b302e1178ff44310c5262867210429e4c9b7fbbfe968a7"
+    },
+    "side_stream-compact-proportional-standalone": {
+      "bytes": 25144,
+      "python_sha256": "2e483ef0250bb5ec0992c44c9ca8d566caf8510f6911e0ff8098e2bbc4f2d8f5",
+      "rust_svg_sha256": "2e483ef0250bb5ec0992c44c9ca8d566caf8510f6911e0ff8098e2bbc4f2d8f5",
+      "previous_branch_fish_stage_sha256": "2e483ef0250bb5ec0992c44c9ca8d566caf8510f6911e0ff8098e2bbc4f2d8f5"
+    },
+    "side_stream-wide-uniform-embedded": {
+      "bytes": 20585,
+      "python_sha256": "b0d9ee844d875a827c009edade64a77ecfbec8220cb70813365a7a7f6888b11d",
+      "rust_svg_sha256": "b0d9ee844d875a827c009edade64a77ecfbec8220cb70813365a7a7f6888b11d",
+      "previous_branch_fish_stage_sha256": "b0d9ee844d875a827c009edade64a77ecfbec8220cb70813365a7a7f6888b11d"
+    },
+    "side_stream-wide-uniform-standalone": {
+      "bytes": 20569,
+      "python_sha256": "6c7ac212255c406b3a9eee7ecee4307aa8beb711dae7f60bd86c156ad7c1d056",
+      "rust_svg_sha256": "6c7ac212255c406b3a9eee7ecee4307aa8beb711dae7f60bd86c156ad7c1d056",
+      "previous_branch_fish_stage_sha256": "6c7ac212255c406b3a9eee7ecee4307aa8beb711dae7f60bd86c156ad7c1d056"
+    },
+    "side_stream-wide-proportional-embedded": {
+      "bytes": 25962,
+      "python_sha256": "c9ea55d67ff8f0cd08134ce94cf12943d369ac1a013489668c8e6b1657674bc7",
+      "rust_svg_sha256": "c9ea55d67ff8f0cd08134ce94cf12943d369ac1a013489668c8e6b1657674bc7",
+      "previous_branch_fish_stage_sha256": "c9ea55d67ff8f0cd08134ce94cf12943d369ac1a013489668c8e6b1657674bc7"
+    },
+    "side_stream-wide-proportional-standalone": {
+      "bytes": 26065,
+      "python_sha256": "de7b65c2cf980e8bfae242f2449ca864a7721f1a2a6e09eed5a0b8da2788c9ab",
+      "rust_svg_sha256": "de7b65c2cf980e8bfae242f2449ca864a7721f1a2a6e09eed5a0b8da2788c9ab",
+      "previous_branch_fish_stage_sha256": "de7b65c2cf980e8bfae242f2449ca864a7721f1a2a6e09eed5a0b8da2788c9ab"
+    },
+    "side_stream-metro-uniform-embedded": {
+      "bytes": 20295,
+      "python_sha256": "03faae8e26f771bb93a21c9b0a7daf028875bcea2869d91695676f49e470b649",
+      "rust_svg_sha256": "03faae8e26f771bb93a21c9b0a7daf028875bcea2869d91695676f49e470b649",
+      "previous_branch_fish_stage_sha256": "03faae8e26f771bb93a21c9b0a7daf028875bcea2869d91695676f49e470b649"
+    },
+    "side_stream-metro-uniform-standalone": {
+      "bytes": 20387,
+      "python_sha256": "9144029b98d04b727ddc7cf4e6eafd138658530861c8fc2b9b1f784c94d72e8b",
+      "rust_svg_sha256": "9144029b98d04b727ddc7cf4e6eafd138658530861c8fc2b9b1f784c94d72e8b",
+      "previous_branch_fish_stage_sha256": "9144029b98d04b727ddc7cf4e6eafd138658530861c8fc2b9b1f784c94d72e8b"
+    },
+    "side_stream-metro-proportional-embedded": {
+      "bytes": 24484,
+      "python_sha256": "f67ca09f6900eb853ee4b70dc37fabeafa68685b801091fbad5225e6fde870ba",
+      "rust_svg_sha256": "f67ca09f6900eb853ee4b70dc37fabeafa68685b801091fbad5225e6fde870ba",
+      "previous_branch_fish_stage_sha256": "f67ca09f6900eb853ee4b70dc37fabeafa68685b801091fbad5225e6fde870ba"
+    },
+    "side_stream-metro-proportional-standalone": {
+      "bytes": 24589,
+      "python_sha256": "c56bc26e2c8e257e161c31a487deb1bd7fac099500f8805e09b2f3fc4a227fb2",
+      "rust_svg_sha256": "c56bc26e2c8e257e161c31a487deb1bd7fac099500f8805e09b2f3fc4a227fb2",
+      "previous_branch_fish_stage_sha256": "c56bc26e2c8e257e161c31a487deb1bd7fac099500f8805e09b2f3fc4a227fb2"
+    },
+    "osm_relation-compact-uniform-embedded": {
+      "bytes": 19289,
+      "python_sha256": "65f937a5932e0bc10a0eef1c7d00dfdba2d47d5d978832de3a0049ef738d751c",
+      "rust_svg_sha256": "65f937a5932e0bc10a0eef1c7d00dfdba2d47d5d978832de3a0049ef738d751c",
+      "previous_branch_fish_stage_sha256": "65f937a5932e0bc10a0eef1c7d00dfdba2d47d5d978832de3a0049ef738d751c"
+    },
+    "osm_relation-compact-uniform-standalone": {
+      "bytes": 19383,
+      "python_sha256": "fa5a6aba358f23eb6b8812e7442dbe3ea67f00a2a738a4a35bff41c47287f1f5",
+      "rust_svg_sha256": "fa5a6aba358f23eb6b8812e7442dbe3ea67f00a2a738a4a35bff41c47287f1f5",
+      "previous_branch_fish_stage_sha256": "fa5a6aba358f23eb6b8812e7442dbe3ea67f00a2a738a4a35bff41c47287f1f5"
+    },
+    "osm_relation-compact-proportional-embedded": {
+      "bytes": 22743,
+      "python_sha256": "8409c3df03b8646871c21accc390fc2526dbce07ddf52a8cafed4483d8bce110",
+      "rust_svg_sha256": "8409c3df03b8646871c21accc390fc2526dbce07ddf52a8cafed4483d8bce110",
+      "previous_branch_fish_stage_sha256": "8409c3df03b8646871c21accc390fc2526dbce07ddf52a8cafed4483d8bce110"
+    },
+    "osm_relation-compact-proportional-standalone": {
+      "bytes": 22839,
+      "python_sha256": "f94713311049bc0a2e97b7e4e7c04e073418677f7f665e21095307262444d812",
+      "rust_svg_sha256": "f94713311049bc0a2e97b7e4e7c04e073418677f7f665e21095307262444d812",
+      "previous_branch_fish_stage_sha256": "f94713311049bc0a2e97b7e4e7c04e073418677f7f665e21095307262444d812"
+    },
+    "osm_relation-wide-uniform-embedded": {
+      "bytes": 19978,
+      "python_sha256": "9b09ba2101f62aaf13bd7f18d6f30ab6652e288b5caa4a0633e59895f629e935",
+      "rust_svg_sha256": "9b09ba2101f62aaf13bd7f18d6f30ab6652e288b5caa4a0633e59895f629e935",
+      "previous_branch_fish_stage_sha256": "9b09ba2101f62aaf13bd7f18d6f30ab6652e288b5caa4a0633e59895f629e935"
+    },
+    "osm_relation-wide-uniform-standalone": {
+      "bytes": 20072,
+      "python_sha256": "02c90f8350654df85eb22c108bd9c51eec35c08c3a16b39660b5c325b403fb0e",
+      "rust_svg_sha256": "02c90f8350654df85eb22c108bd9c51eec35c08c3a16b39660b5c325b403fb0e",
+      "previous_branch_fish_stage_sha256": "02c90f8350654df85eb22c108bd9c51eec35c08c3a16b39660b5c325b403fb0e"
+    },
+    "osm_relation-wide-proportional-embedded": {
+      "bytes": 23432,
+      "python_sha256": "dd873f6178831effc642275ed4cd16676117cced16901e014766aa93342aa76d",
+      "rust_svg_sha256": "dd873f6178831effc642275ed4cd16676117cced16901e014766aa93342aa76d",
+      "previous_branch_fish_stage_sha256": "dd873f6178831effc642275ed4cd16676117cced16901e014766aa93342aa76d"
+    },
+    "osm_relation-wide-proportional-standalone": {
+      "bytes": 23528,
+      "python_sha256": "854c73cb0158b18a3bbccaf7e3ff9d6c4fe0b4cc4fb0d7492bcf1b872cfcc14a",
+      "rust_svg_sha256": "854c73cb0158b18a3bbccaf7e3ff9d6c4fe0b4cc4fb0d7492bcf1b872cfcc14a",
+      "previous_branch_fish_stage_sha256": "854c73cb0158b18a3bbccaf7e3ff9d6c4fe0b4cc4fb0d7492bcf1b872cfcc14a"
+    },
+    "osm_relation-metro-uniform-embedded": {
+      "bytes": 18747,
+      "python_sha256": "a7a088dcdb7c9e46d100b9e96e6513cf8aadd8eac9e07dc2920358e3567901b4",
+      "rust_svg_sha256": "a7a088dcdb7c9e46d100b9e96e6513cf8aadd8eac9e07dc2920358e3567901b4",
+      "previous_branch_fish_stage_sha256": "a7a088dcdb7c9e46d100b9e96e6513cf8aadd8eac9e07dc2920358e3567901b4"
+    },
+    "osm_relation-metro-uniform-standalone": {
+      "bytes": 18841,
+      "python_sha256": "62d883c685d8d0f1d8716cc8d917504b1508a53fe3077b3deaccb7af3e88c934",
+      "rust_svg_sha256": "62d883c685d8d0f1d8716cc8d917504b1508a53fe3077b3deaccb7af3e88c934",
+      "previous_branch_fish_stage_sha256": "62d883c685d8d0f1d8716cc8d917504b1508a53fe3077b3deaccb7af3e88c934"
+    },
+    "osm_relation-metro-proportional-embedded": {
+      "bytes": 22200,
+      "python_sha256": "a6e1fa2f1500d009fa79333ee5b906e07a9e753bb5bbb7896d9494284a56fd0a",
+      "rust_svg_sha256": "a6e1fa2f1500d009fa79333ee5b906e07a9e753bb5bbb7896d9494284a56fd0a",
+      "previous_branch_fish_stage_sha256": "a6e1fa2f1500d009fa79333ee5b906e07a9e753bb5bbb7896d9494284a56fd0a"
+    },
+    "osm_relation-metro-proportional-standalone": {
+      "bytes": 22297,
+      "python_sha256": "19141f29283166566d16c9f2c973961c14f229f70cf4f9225873a7d1978ac076",
+      "rust_svg_sha256": "19141f29283166566d16c9f2c973961c14f229f70cf4f9225873a7d1978ac076",
+      "previous_branch_fish_stage_sha256": "19141f29283166566d16c9f2c973961c14f229f70cf4f9225873a7d1978ac076"
+    },
+    "rhumekanal-compact-uniform-embedded": {
+      "bytes": 25323,
+      "python_sha256": "524bc2794cd6139857a2c43c0b733e45be3ee68355ff4c53dab36af878f725de",
+      "rust_svg_sha256": "524bc2794cd6139857a2c43c0b733e45be3ee68355ff4c53dab36af878f725de",
+      "previous_branch_fish_stage_sha256": "524bc2794cd6139857a2c43c0b733e45be3ee68355ff4c53dab36af878f725de"
+    },
+    "rhumekanal-compact-uniform-standalone": {
+      "bytes": 25417,
+      "python_sha256": "834d9d9a11a62d2e2976ee6fd5ee24e112c49b574749f9c71ac8286ccecf549d",
+      "rust_svg_sha256": "834d9d9a11a62d2e2976ee6fd5ee24e112c49b574749f9c71ac8286ccecf549d",
+      "previous_branch_fish_stage_sha256": "834d9d9a11a62d2e2976ee6fd5ee24e112c49b574749f9c71ac8286ccecf549d"
+    },
+    "rhumekanal-compact-proportional-embedded": {
+      "bytes": 28780,
+      "python_sha256": "6105a32c1d8eff94ad0e5c73adc948c246e13180d3ad9664a8db1d12289e3ffe",
+      "rust_svg_sha256": "6105a32c1d8eff94ad0e5c73adc948c246e13180d3ad9664a8db1d12289e3ffe",
+      "previous_branch_fish_stage_sha256": "6105a32c1d8eff94ad0e5c73adc948c246e13180d3ad9664a8db1d12289e3ffe"
+    },
+    "rhumekanal-compact-proportional-standalone": {
+      "bytes": 28883,
+      "python_sha256": "8e12c0b7f8f3fc36c813ac4d754380ff81d02249469369ddb4ea6e60f2b23a60",
+      "rust_svg_sha256": "8e12c0b7f8f3fc36c813ac4d754380ff81d02249469369ddb4ea6e60f2b23a60",
+      "previous_branch_fish_stage_sha256": "8e12c0b7f8f3fc36c813ac4d754380ff81d02249469369ddb4ea6e60f2b23a60"
+    },
+    "rhumekanal-wide-uniform-embedded": {
+      "bytes": 26473,
+      "python_sha256": "4745d0e8605fb49f1909952c867af40bdeee133ec2a2132d19650b52a308f5d9",
+      "rust_svg_sha256": "4745d0e8605fb49f1909952c867af40bdeee133ec2a2132d19650b52a308f5d9",
+      "previous_branch_fish_stage_sha256": "4745d0e8605fb49f1909952c867af40bdeee133ec2a2132d19650b52a308f5d9"
+    },
+    "rhumekanal-wide-uniform-standalone": {
+      "bytes": 26567,
+      "python_sha256": "db290954854c7a5f539e3b8a4f85fb42763d049be8773441a8ae6c6eb858315b",
+      "rust_svg_sha256": "db290954854c7a5f539e3b8a4f85fb42763d049be8773441a8ae6c6eb858315b",
+      "previous_branch_fish_stage_sha256": "db290954854c7a5f539e3b8a4f85fb42763d049be8773441a8ae6c6eb858315b"
+    },
+    "rhumekanal-wide-proportional-embedded": {
+      "bytes": 29930,
+      "python_sha256": "6d3c14a7517f1a7ce638262ca25476dfd13745e93e3f2df9c5f5dfd6f03e4365",
+      "rust_svg_sha256": "6d3c14a7517f1a7ce638262ca25476dfd13745e93e3f2df9c5f5dfd6f03e4365",
+      "previous_branch_fish_stage_sha256": "6d3c14a7517f1a7ce638262ca25476dfd13745e93e3f2df9c5f5dfd6f03e4365"
+    },
+    "rhumekanal-wide-proportional-standalone": {
+      "bytes": 30033,
+      "python_sha256": "75e20d095b9ac535d19adac781ae5215daa7317e98189285797960e377d0f911",
+      "rust_svg_sha256": "75e20d095b9ac535d19adac781ae5215daa7317e98189285797960e377d0f911",
+      "previous_branch_fish_stage_sha256": "75e20d095b9ac535d19adac781ae5215daa7317e98189285797960e377d0f911"
+    },
+    "rhumekanal-metro-uniform-embedded": {
+      "bytes": 25087,
+      "python_sha256": "c81e4c6ab3807213c499c85ae1bf2da20adf1341ff76073fd9482167be1d040e",
+      "rust_svg_sha256": "c81e4c6ab3807213c499c85ae1bf2da20adf1341ff76073fd9482167be1d040e",
+      "previous_branch_fish_stage_sha256": "c81e4c6ab3807213c499c85ae1bf2da20adf1341ff76073fd9482167be1d040e"
+    },
+    "rhumekanal-metro-uniform-standalone": {
+      "bytes": 25169,
+      "python_sha256": "01179a351bc0e361c465f7404d5ddfb1a6526e0f6f2091847034fad0ac0f834f",
+      "rust_svg_sha256": "01179a351bc0e361c465f7404d5ddfb1a6526e0f6f2091847034fad0ac0f834f",
+      "previous_branch_fish_stage_sha256": "01179a351bc0e361c465f7404d5ddfb1a6526e0f6f2091847034fad0ac0f834f"
+    },
+    "rhumekanal-metro-proportional-embedded": {
+      "bytes": 29126,
+      "python_sha256": "89a266f664a5534a1cd631709d90e3d7db9fbc61d4a3ab8fbe4ecb17d2814631",
+      "rust_svg_sha256": "89a266f664a5534a1cd631709d90e3d7db9fbc61d4a3ab8fbe4ecb17d2814631",
+      "previous_branch_fish_stage_sha256": "89a266f664a5534a1cd631709d90e3d7db9fbc61d4a3ab8fbe4ecb17d2814631"
+    },
+    "rhumekanal-metro-proportional-standalone": {
+      "bytes": 29220,
+      "python_sha256": "eddd63271de6a32d05b11cd2ef6ca4dc85f0daf8be47b136b771d692186d014c",
+      "rust_svg_sha256": "eddd63271de6a32d05b11cd2ef6ca4dc85f0daf8be47b136b771d692186d014c",
+      "previous_branch_fish_stage_sha256": "eddd63271de6a32d05b11cd2ef6ca4dc85f0daf8be47b136b771d692186d014c"
+    },
+    "rhumekanal_old-compact-uniform-embedded": {
+      "bytes": 25320,
+      "python_sha256": "faeb9883f49db9713f941bbc463e2b5fce111af1a382880becc2dcace71723dc",
+      "rust_svg_sha256": "faeb9883f49db9713f941bbc463e2b5fce111af1a382880becc2dcace71723dc",
+      "previous_branch_fish_stage_sha256": "faeb9883f49db9713f941bbc463e2b5fce111af1a382880becc2dcace71723dc"
+    },
+    "rhumekanal_old-compact-uniform-standalone": {
+      "bytes": 25414,
+      "python_sha256": "88004ac24a9a414c5ca23995a217dcbec6c11a19c49a8e9502c5f8103db898f0",
+      "rust_svg_sha256": "88004ac24a9a414c5ca23995a217dcbec6c11a19c49a8e9502c5f8103db898f0",
+      "previous_branch_fish_stage_sha256": "88004ac24a9a414c5ca23995a217dcbec6c11a19c49a8e9502c5f8103db898f0"
+    },
+    "rhumekanal_old-compact-proportional-embedded": {
+      "bytes": 28777,
+      "python_sha256": "93a4f24bc7be4284d568fc005bcfe42c604db57d811ebf127fc9bb83fd8022fd",
+      "rust_svg_sha256": "93a4f24bc7be4284d568fc005bcfe42c604db57d811ebf127fc9bb83fd8022fd",
+      "previous_branch_fish_stage_sha256": "93a4f24bc7be4284d568fc005bcfe42c604db57d811ebf127fc9bb83fd8022fd"
+    },
+    "rhumekanal_old-compact-proportional-standalone": {
+      "bytes": 28880,
+      "python_sha256": "12bf88ef8114e9bf15682d5640da81690dc88dc140a9e3962a518da0bfb9a8c0",
+      "rust_svg_sha256": "12bf88ef8114e9bf15682d5640da81690dc88dc140a9e3962a518da0bfb9a8c0",
+      "previous_branch_fish_stage_sha256": "12bf88ef8114e9bf15682d5640da81690dc88dc140a9e3962a518da0bfb9a8c0"
+    },
+    "rhumekanal_old-wide-uniform-embedded": {
+      "bytes": 26470,
+      "python_sha256": "08126272440677028cf16d332806319c78e2dc04e8dabbdae75ad308b6b53ee9",
+      "rust_svg_sha256": "08126272440677028cf16d332806319c78e2dc04e8dabbdae75ad308b6b53ee9",
+      "previous_branch_fish_stage_sha256": "08126272440677028cf16d332806319c78e2dc04e8dabbdae75ad308b6b53ee9"
+    },
+    "rhumekanal_old-wide-uniform-standalone": {
+      "bytes": 26564,
+      "python_sha256": "00683713e4192ec0efeeeafd1565ae7433311af14e29e9ee708bc4dde82fdc8c",
+      "rust_svg_sha256": "00683713e4192ec0efeeeafd1565ae7433311af14e29e9ee708bc4dde82fdc8c",
+      "previous_branch_fish_stage_sha256": "00683713e4192ec0efeeeafd1565ae7433311af14e29e9ee708bc4dde82fdc8c"
+    },
+    "rhumekanal_old-wide-proportional-embedded": {
+      "bytes": 29927,
+      "python_sha256": "37771f3f033441e7093e8e9769326ab1c878b01d607a9eaa3247650269927d7e",
+      "rust_svg_sha256": "37771f3f033441e7093e8e9769326ab1c878b01d607a9eaa3247650269927d7e",
+      "previous_branch_fish_stage_sha256": "37771f3f033441e7093e8e9769326ab1c878b01d607a9eaa3247650269927d7e"
+    },
+    "rhumekanal_old-wide-proportional-standalone": {
+      "bytes": 30030,
+      "python_sha256": "95ceadc57c0b1070a5bc0b3481cdb2b764d686652e65d020952cb25bf8a401b5",
+      "rust_svg_sha256": "95ceadc57c0b1070a5bc0b3481cdb2b764d686652e65d020952cb25bf8a401b5",
+      "previous_branch_fish_stage_sha256": "95ceadc57c0b1070a5bc0b3481cdb2b764d686652e65d020952cb25bf8a401b5"
+    },
+    "rhumekanal_old-metro-uniform-embedded": {
+      "bytes": 25084,
+      "python_sha256": "a4eb0a7a44e64c6e66479b6492ce678f4db1542aebab4c87e30b5ce2ed424df8",
+      "rust_svg_sha256": "a4eb0a7a44e64c6e66479b6492ce678f4db1542aebab4c87e30b5ce2ed424df8",
+      "previous_branch_fish_stage_sha256": "a4eb0a7a44e64c6e66479b6492ce678f4db1542aebab4c87e30b5ce2ed424df8"
+    },
+    "rhumekanal_old-metro-uniform-standalone": {
+      "bytes": 25166,
+      "python_sha256": "7eeaca2da1181958af82e81b15cbb74c1448fceaf1fb28e48a240abeb3075c3c",
+      "rust_svg_sha256": "7eeaca2da1181958af82e81b15cbb74c1448fceaf1fb28e48a240abeb3075c3c",
+      "previous_branch_fish_stage_sha256": "7eeaca2da1181958af82e81b15cbb74c1448fceaf1fb28e48a240abeb3075c3c"
+    },
+    "rhumekanal_old-metro-proportional-embedded": {
+      "bytes": 29123,
+      "python_sha256": "d15a134375efd1b794097e9eaead4e75d1df7f74c3cc46bc7ea9a04a11965f29",
+      "rust_svg_sha256": "d15a134375efd1b794097e9eaead4e75d1df7f74c3cc46bc7ea9a04a11965f29",
+      "previous_branch_fish_stage_sha256": "d15a134375efd1b794097e9eaead4e75d1df7f74c3cc46bc7ea9a04a11965f29"
+    },
+    "rhumekanal_old-metro-proportional-standalone": {
+      "bytes": 29217,
+      "python_sha256": "d381f084e47e7d27f3377739c2a7989f5f74cc6c3552de9cfe1ae0227fa24dc6",
+      "rust_svg_sha256": "d381f084e47e7d27f3377739c2a7989f5f74cc6c3552de9cfe1ae0227fa24dc6",
+      "previous_branch_fish_stage_sha256": "d381f084e47e7d27f3377739c2a7989f5f74cc6c3552de9cfe1ae0227fa24dc6"
+    },
+    "muehlengraben-compact-uniform-embedded": {
+      "bytes": 47972,
+      "python_sha256": "2f2de94cc30598e536f19b558e02ce578fdfe7d6174d28133e802e27da4a689d",
+      "rust_svg_sha256": "2f2de94cc30598e536f19b558e02ce578fdfe7d6174d28133e802e27da4a689d",
+      "previous_branch_fish_stage_sha256": "2f2de94cc30598e536f19b558e02ce578fdfe7d6174d28133e802e27da4a689d"
+    },
+    "muehlengraben-compact-uniform-standalone": {
+      "bytes": 48070,
+      "python_sha256": "3d02e1a8ec9fb3ba338700ed310d90adca848b19372b1554dc11062b402e64c2",
+      "rust_svg_sha256": "3d02e1a8ec9fb3ba338700ed310d90adca848b19372b1554dc11062b402e64c2",
+      "previous_branch_fish_stage_sha256": "3d02e1a8ec9fb3ba338700ed310d90adca848b19372b1554dc11062b402e64c2"
+    },
+    "muehlengraben-compact-proportional-embedded": {
+      "bytes": 49405,
+      "python_sha256": "76e1bf503435b55c7cb240dcb8818dcebfbbcc64cbb1de6a948472358591a17b",
+      "rust_svg_sha256": "76e1bf503435b55c7cb240dcb8818dcebfbbcc64cbb1de6a948472358591a17b",
+      "previous_branch_fish_stage_sha256": "76e1bf503435b55c7cb240dcb8818dcebfbbcc64cbb1de6a948472358591a17b"
+    },
+    "muehlengraben-compact-proportional-standalone": {
+      "bytes": 49504,
+      "python_sha256": "9d7cfd6326ef75b7583aef47c383fd962c31e5657104eb2919f4217e06221e41",
+      "rust_svg_sha256": "9d7cfd6326ef75b7583aef47c383fd962c31e5657104eb2919f4217e06221e41",
+      "previous_branch_fish_stage_sha256": "9d7cfd6326ef75b7583aef47c383fd962c31e5657104eb2919f4217e06221e41"
+    },
+    "muehlengraben-wide-uniform-embedded": {
+      "bytes": 50052,
+      "python_sha256": "cdb5c664b863decfd3d8dd71249df902635b46356f8abc1e8c200f2e135681f1",
+      "rust_svg_sha256": "cdb5c664b863decfd3d8dd71249df902635b46356f8abc1e8c200f2e135681f1",
+      "previous_branch_fish_stage_sha256": "cdb5c664b863decfd3d8dd71249df902635b46356f8abc1e8c200f2e135681f1"
+    },
+    "muehlengraben-wide-uniform-standalone": {
+      "bytes": 50150,
+      "python_sha256": "8c4a2bae541dd53cdf45e17ec7258959f2791433c5f10bc8ee11731589ab8d31",
+      "rust_svg_sha256": "8c4a2bae541dd53cdf45e17ec7258959f2791433c5f10bc8ee11731589ab8d31",
+      "previous_branch_fish_stage_sha256": "8c4a2bae541dd53cdf45e17ec7258959f2791433c5f10bc8ee11731589ab8d31"
+    },
+    "muehlengraben-wide-proportional-embedded": {
+      "bytes": 51485,
+      "python_sha256": "5c2a760b359482bc3ec93b5a0ae8591b6d5ea395860dbabd1399ded228bcc8d4",
+      "rust_svg_sha256": "5c2a760b359482bc3ec93b5a0ae8591b6d5ea395860dbabd1399ded228bcc8d4",
+      "previous_branch_fish_stage_sha256": "5c2a760b359482bc3ec93b5a0ae8591b6d5ea395860dbabd1399ded228bcc8d4"
+    },
+    "muehlengraben-wide-proportional-standalone": {
+      "bytes": 51584,
+      "python_sha256": "ccf16ba2cb80f0d77ad9001fa4712f62497841f3bdea9a0a884f16056fe4cf35",
+      "rust_svg_sha256": "ccf16ba2cb80f0d77ad9001fa4712f62497841f3bdea9a0a884f16056fe4cf35",
+      "previous_branch_fish_stage_sha256": "ccf16ba2cb80f0d77ad9001fa4712f62497841f3bdea9a0a884f16056fe4cf35"
+    },
+    "muehlengraben-metro-uniform-embedded": {
+      "bytes": 49392,
+      "python_sha256": "f621ca129508bf7415bf1c76f1f21a898edc508855bd17a88f7f46dafd2b5dfd",
+      "rust_svg_sha256": "f621ca129508bf7415bf1c76f1f21a898edc508855bd17a88f7f46dafd2b5dfd",
+      "previous_branch_fish_stage_sha256": "f621ca129508bf7415bf1c76f1f21a898edc508855bd17a88f7f46dafd2b5dfd"
+    },
+    "muehlengraben-metro-uniform-standalone": {
+      "bytes": 49496,
+      "python_sha256": "ec03924ba3f0af9c67ae9dfb5d41aadb447f4e304098d50136029b43edf48492",
+      "rust_svg_sha256": "ec03924ba3f0af9c67ae9dfb5d41aadb447f4e304098d50136029b43edf48492",
+      "previous_branch_fish_stage_sha256": "ec03924ba3f0af9c67ae9dfb5d41aadb447f4e304098d50136029b43edf48492"
+    },
+    "muehlengraben-metro-proportional-embedded": {
+      "bytes": 51666,
+      "python_sha256": "eedd9769b7936a7a2115eeca187be962a088dd6a7f0179244cedc8fc0e5bf925",
+      "rust_svg_sha256": "eedd9769b7936a7a2115eeca187be962a088dd6a7f0179244cedc8fc0e5bf925",
+      "previous_branch_fish_stage_sha256": "eedd9769b7936a7a2115eeca187be962a088dd6a7f0179244cedc8fc0e5bf925"
+    },
+    "muehlengraben-metro-proportional-standalone": {
+      "bytes": 51767,
+      "python_sha256": "afd4905a36c788ac20f7f5383b4696d148636a15bac55cf2e97e9bc70774e66b",
+      "rust_svg_sha256": "afd4905a36c788ac20f7f5383b4696d148636a15bac55cf2e97e9bc70774e66b",
+      "previous_branch_fish_stage_sha256": "afd4905a36c788ac20f7f5383b4696d148636a15bac55cf2e97e9bc70774e66b"
+    },
+    "edge_cases-compact-uniform-embedded": {
+      "bytes": 30896,
+      "python_sha256": "9805583b0bcfaab77f64780997b72096cfaa5da5590f473c7224b9826f590985",
+      "rust_svg_sha256": "9805583b0bcfaab77f64780997b72096cfaa5da5590f473c7224b9826f590985",
+      "previous_branch_fish_stage_sha256": "9805583b0bcfaab77f64780997b72096cfaa5da5590f473c7224b9826f590985"
+    },
+    "edge_cases-compact-uniform-standalone": {
+      "bytes": 31006,
+      "python_sha256": "4865f645c35e6840bee8eef51a43bfd8f6723e7945faacf2dd161a785565cd19",
+      "rust_svg_sha256": "4865f645c35e6840bee8eef51a43bfd8f6723e7945faacf2dd161a785565cd19",
+      "previous_branch_fish_stage_sha256": "4865f645c35e6840bee8eef51a43bfd8f6723e7945faacf2dd161a785565cd19"
+    },
+    "edge_cases-compact-proportional-embedded": {
+      "bytes": 38788,
+      "python_sha256": "0ca2f312bbb139ab96606f2eb4377876e29a0e098d77c67864186a4450f61c93",
+      "rust_svg_sha256": "0ca2f312bbb139ab96606f2eb4377876e29a0e098d77c67864186a4450f61c93",
+      "previous_branch_fish_stage_sha256": "0ca2f312bbb139ab96606f2eb4377876e29a0e098d77c67864186a4450f61c93"
+    },
+    "edge_cases-compact-proportional-standalone": {
+      "bytes": 38916,
+      "python_sha256": "cf5662be859bf94a2a4da03f07bac5f153a66b3a21d9db86412ebf700cd80674",
+      "rust_svg_sha256": "cf5662be859bf94a2a4da03f07bac5f153a66b3a21d9db86412ebf700cd80674",
+      "previous_branch_fish_stage_sha256": "cf5662be859bf94a2a4da03f07bac5f153a66b3a21d9db86412ebf700cd80674"
+    },
+    "edge_cases-wide-uniform-embedded": {
+      "bytes": 33533,
+      "python_sha256": "19259b8c3debe37e3af726e77d227f9421f903b83442cec7d050b1d4ad896146",
+      "rust_svg_sha256": "19259b8c3debe37e3af726e77d227f9421f903b83442cec7d050b1d4ad896146",
+      "previous_branch_fish_stage_sha256": "19259b8c3debe37e3af726e77d227f9421f903b83442cec7d050b1d4ad896146"
+    },
+    "edge_cases-wide-uniform-standalone": {
+      "bytes": 33643,
+      "python_sha256": "49fcaa165a3c728ca292acef9e3c1d7b7b16680d8639548b5e5745d9f3c0360e",
+      "rust_svg_sha256": "49fcaa165a3c728ca292acef9e3c1d7b7b16680d8639548b5e5745d9f3c0360e",
+      "previous_branch_fish_stage_sha256": "49fcaa165a3c728ca292acef9e3c1d7b7b16680d8639548b5e5745d9f3c0360e"
+    },
+    "edge_cases-wide-proportional-embedded": {
+      "bytes": 41425,
+      "python_sha256": "0b5d8ec2f2f2d552f7dbf043e81b68c32c52972d73a49afa2d3878049a7fe8d3",
+      "rust_svg_sha256": "0b5d8ec2f2f2d552f7dbf043e81b68c32c52972d73a49afa2d3878049a7fe8d3",
+      "previous_branch_fish_stage_sha256": "0b5d8ec2f2f2d552f7dbf043e81b68c32c52972d73a49afa2d3878049a7fe8d3"
+    },
+    "edge_cases-wide-proportional-standalone": {
+      "bytes": 41553,
+      "python_sha256": "50a2cd5f59db4f71d5f3fb7f831fba02b40e23370f6905640586d34ec2f296fb",
+      "rust_svg_sha256": "50a2cd5f59db4f71d5f3fb7f831fba02b40e23370f6905640586d34ec2f296fb",
+      "previous_branch_fish_stage_sha256": "50a2cd5f59db4f71d5f3fb7f831fba02b40e23370f6905640586d34ec2f296fb"
+    },
+    "edge_cases-metro-uniform-embedded": {
+      "bytes": 31876,
+      "python_sha256": "5fc2691e6844532bfd4ac790b6e88dd261378635ecc59196744f358085f02d58",
+      "rust_svg_sha256": "5fc2691e6844532bfd4ac790b6e88dd261378635ecc59196744f358085f02d58",
+      "previous_branch_fish_stage_sha256": "5fc2691e6844532bfd4ac790b6e88dd261378635ecc59196744f358085f02d58"
+    },
+    "edge_cases-metro-uniform-standalone": {
+      "bytes": 31989,
+      "python_sha256": "1b8d48789828b8d9c8d0437564d24726baf9df43bab5f9bfeb1467bbc9466734",
+      "rust_svg_sha256": "1b8d48789828b8d9c8d0437564d24726baf9df43bab5f9bfeb1467bbc9466734",
+      "previous_branch_fish_stage_sha256": "1b8d48789828b8d9c8d0437564d24726baf9df43bab5f9bfeb1467bbc9466734"
+    },
+    "edge_cases-metro-proportional-embedded": {
+      "bytes": 37920,
+      "python_sha256": "53cbd072432529969502f0116e74b7013f1199f1998a623d5a63a415722be473",
+      "rust_svg_sha256": "53cbd072432529969502f0116e74b7013f1199f1998a623d5a63a415722be473",
+      "previous_branch_fish_stage_sha256": "53cbd072432529969502f0116e74b7013f1199f1998a623d5a63a415722be473"
+    },
+    "edge_cases-metro-proportional-standalone": {
+      "bytes": 38047,
+      "python_sha256": "eb52e101ef876d12e94555faa8bfe363e03ce0024af83b25d32704a6e4db5f49",
+      "rust_svg_sha256": "eb52e101ef876d12e94555faa8bfe363e03ce0024af83b25d32704a6e4db5f49",
+      "previous_branch_fish_stage_sha256": "eb52e101ef876d12e94555faa8bfe363e03ce0024af83b25d32704a6e4db5f49"
+    },
+    "equal_paths-compact-uniform-embedded": {
+      "bytes": 26756,
+      "python_sha256": "a3578c348e60faa39d69730c160660caa93922a5c615716182cc2c7710bc965c",
+      "rust_svg_sha256": "a3578c348e60faa39d69730c160660caa93922a5c615716182cc2c7710bc965c",
+      "previous_branch_fish_stage_sha256": "a3578c348e60faa39d69730c160660caa93922a5c615716182cc2c7710bc965c"
+    },
+    "equal_paths-compact-uniform-standalone": {
+      "bytes": 26866,
+      "python_sha256": "27f1c3fcba870bef3ef53bea534f02fec1af398fbaa935aff18f6ef99e5befa0",
+      "rust_svg_sha256": "27f1c3fcba870bef3ef53bea534f02fec1af398fbaa935aff18f6ef99e5befa0",
+      "previous_branch_fish_stage_sha256": "27f1c3fcba870bef3ef53bea534f02fec1af398fbaa935aff18f6ef99e5befa0"
+    },
+    "equal_paths-compact-proportional-embedded": {
+      "bytes": 34302,
+      "python_sha256": "0a7210857d75e2cc78b014ab1a9c9ed4948950c21191e8a897cd304d23d04b41",
+      "rust_svg_sha256": "0a7210857d75e2cc78b014ab1a9c9ed4948950c21191e8a897cd304d23d04b41",
+      "previous_branch_fish_stage_sha256": "0a7210857d75e2cc78b014ab1a9c9ed4948950c21191e8a897cd304d23d04b41"
+    },
+    "equal_paths-compact-proportional-standalone": {
+      "bytes": 34430,
+      "python_sha256": "9fbb14125a1bcc54b3c0be7421bf1685f64268b4057bb025d298a7f47bf7672a",
+      "rust_svg_sha256": "9fbb14125a1bcc54b3c0be7421bf1685f64268b4057bb025d298a7f47bf7672a",
+      "previous_branch_fish_stage_sha256": "9fbb14125a1bcc54b3c0be7421bf1685f64268b4057bb025d298a7f47bf7672a"
+    },
+    "equal_paths-wide-uniform-embedded": {
+      "bytes": 28593,
+      "python_sha256": "e232244a0a58b488a397dbebefe90e1fbd41e6a510f808cb3cd68c11eef9fe2a",
+      "rust_svg_sha256": "e232244a0a58b488a397dbebefe90e1fbd41e6a510f808cb3cd68c11eef9fe2a",
+      "previous_branch_fish_stage_sha256": "e232244a0a58b488a397dbebefe90e1fbd41e6a510f808cb3cd68c11eef9fe2a"
+    },
+    "equal_paths-wide-uniform-standalone": {
+      "bytes": 28703,
+      "python_sha256": "85fe77b6fe9ee172716ebb7937b51729923e65560153cb4f999bae6b2f72eefb",
+      "rust_svg_sha256": "85fe77b6fe9ee172716ebb7937b51729923e65560153cb4f999bae6b2f72eefb",
+      "previous_branch_fish_stage_sha256": "85fe77b6fe9ee172716ebb7937b51729923e65560153cb4f999bae6b2f72eefb"
+    },
+    "equal_paths-wide-proportional-embedded": {
+      "bytes": 36139,
+      "python_sha256": "c4ac6f55b4334ebd153d435b698ed30f9b2bbe3d831d96c9bed24d1d26cce08b",
+      "rust_svg_sha256": "c4ac6f55b4334ebd153d435b698ed30f9b2bbe3d831d96c9bed24d1d26cce08b",
+      "previous_branch_fish_stage_sha256": "c4ac6f55b4334ebd153d435b698ed30f9b2bbe3d831d96c9bed24d1d26cce08b"
+    },
+    "equal_paths-wide-proportional-standalone": {
+      "bytes": 36267,
+      "python_sha256": "d20e25bbedff782debec1bff6526cd4c77dd0df0630f7feaf0a3144d73d684a5",
+      "rust_svg_sha256": "d20e25bbedff782debec1bff6526cd4c77dd0df0630f7feaf0a3144d73d684a5",
+      "previous_branch_fish_stage_sha256": "d20e25bbedff782debec1bff6526cd4c77dd0df0630f7feaf0a3144d73d684a5"
+    },
+    "equal_paths-metro-uniform-embedded": {
+      "bytes": 25649,
+      "python_sha256": "413ad709344cd6e3df4e3fc0101b234ecb313ad55222bf21f08ff71c8503ead2",
+      "rust_svg_sha256": "413ad709344cd6e3df4e3fc0101b234ecb313ad55222bf21f08ff71c8503ead2",
+      "previous_branch_fish_stage_sha256": "413ad709344cd6e3df4e3fc0101b234ecb313ad55222bf21f08ff71c8503ead2"
+    },
+    "equal_paths-metro-uniform-standalone": {
+      "bytes": 25763,
+      "python_sha256": "f8067c0ae3491fe8953cf87662ed10338e223100c6a2fb71210f16391e42b5fb",
+      "rust_svg_sha256": "f8067c0ae3491fe8953cf87662ed10338e223100c6a2fb71210f16391e42b5fb",
+      "previous_branch_fish_stage_sha256": "f8067c0ae3491fe8953cf87662ed10338e223100c6a2fb71210f16391e42b5fb"
+    },
+    "equal_paths-metro-proportional-embedded": {
+      "bytes": 33081,
+      "python_sha256": "9f5971d9827104b08c36bf4c6b0e5403d983ef4c338ce2feb34bd49cfdbfad4c",
+      "rust_svg_sha256": "9f5971d9827104b08c36bf4c6b0e5403d983ef4c338ce2feb34bd49cfdbfad4c",
+      "previous_branch_fish_stage_sha256": "9f5971d9827104b08c36bf4c6b0e5403d983ef4c338ce2feb34bd49cfdbfad4c"
+    },
+    "equal_paths-metro-proportional-standalone": {
+      "bytes": 33208,
+      "python_sha256": "dd8edfb426cf53122b35b005ff7c6b3b8a1ddc0a144e4d43b81ac9f0cc113aef",
+      "rust_svg_sha256": "dd8edfb426cf53122b35b005ff7c6b3b8a1ddc0a144e4d43b81ac9f0cc113aef",
+      "previous_branch_fish_stage_sha256": "dd8edfb426cf53122b35b005ff7c6b3b8a1ddc0a144e4d43b81ac9f0cc113aef"
+    }
+  },
+  "previous_python_side_event_artifacts": {
+    "weir-spine-compact-uniform-left": "d90ca3e1954d61342531f8d4e75994dc89aa334112a6f6098507372447f9a97e",
+    "weir-spine-compact-proportional-left": "63525ad2737571358db9f1afaf92fcae571c50cbfed7732a04821024216ee6a5",
+    "weir-spine-wide-uniform-left": "d9e839a4e7e96830b19d388e3348c997e41667df085a50af08746352f0812d3a",
+    "weir-spine-wide-proportional-left": "4ffb9ff2bff8230a84e25a184e8e81edd3eb45a7530d290754699b60fe4d064d",
+    "weir-spine-metro-uniform-left": "6e33c44c120bb76c25d16f720b8781a202e96d0194d5ae743189cc88b7128d1a",
+    "weir-spine-metro-proportional-left": "5fa1255e37db4f11721aad578ea53bac11e28cd737f974ec33664b1f18c2f7d7",
+    "dam-spine-compact-uniform-left": "179bfe78bc0830bb3e051706761a95899493ebbde0a2ef182e099ef662ad6d34",
+    "dam-spine-compact-proportional-left": "49c9698b45c10756f3378711a15ac38db8cf6cdae28a3c58e8b24c47c08fbb4b",
+    "dam-spine-wide-uniform-left": "8d165bfbe2acdf356f65fe2ea8ce54d5b6c4a6fe010b566cb05f6b2d6b2a21e0",
+    "dam-spine-wide-proportional-left": "42934d2e33dd913b64a027c516be2f1a3682a6723d3d73f0390cef0d5abba8bd",
+    "dam-spine-metro-uniform-left": "51b7d03ad8d88389779ed0560db9c3651515c6860c309c748171985c9209a2c8",
+    "dam-spine-metro-proportional-left": "6e566bfef9e8ffc383bf172e939ad0df9ec775e2a2ca79c0a61e47528e5b2b79",
+    "ford-spine-compact-uniform-left": "32f0d866d808f8526528de853ff46924ced9bb8f03dbf6f756d41214247b4d0a",
+    "ford-spine-compact-proportional-left": "08d22215bb1e2d70058b24ebdac25c1c5564a01db8da84a50e98889fbe992e5e",
+    "ford-spine-wide-uniform-left": "a69088212dd433aaa7f31bd92837d0fbf5635b7f331e4038397ffead1852f09e",
+    "ford-spine-wide-proportional-left": "06da3cc8e0dde6590a876e1162a4e4b4ff4c728fa068b067cf1324ffead24ca5",
+    "ford-spine-metro-uniform-left": "5560e16f9f246e7da76ce9a8861b0187f446e1032187b6dc2efd205359a41888",
+    "ford-spine-metro-proportional-left": "9146aaa1e4635afc6a80466d7db4b151f7f94444e27b43c110c79d19f6bf558e",
+    "waterfall-spine-compact-uniform-left": "aa2021e5de5b5bb781b0a35dc1ce29cfa7a68e3c0e68862d47cd529bfb4deee5",
+    "waterfall-spine-compact-proportional-left": "225297caa2ca6fac4bdf08dd241648ad1fa1e4cf829a3eb19b17aadc999339e3",
+    "waterfall-spine-wide-uniform-left": "4e13b33be6e2c543c685854d2835e793aa7247077de56164f91ab62a9829abb9",
+    "waterfall-spine-wide-proportional-left": "149baa0996250cd84dcdc72b712763554e83cdc44c0827e8c66569c00d69192e",
+    "waterfall-spine-metro-uniform-left": "fd5c3a4e1443778695a956bd842e86d04c521220e2351a770383b9d9c0bd5714",
+    "waterfall-spine-metro-proportional-left": "574e042574217c11be6400ded6609340112c9f06cb2b824904decd9c1bbf01c9",
+    "rapids-spine-compact-uniform-left": "aa819169c619340842bfb534d25306a57b15e7d408e69b153da0ae2265a58e5d",
+    "rapids-spine-compact-proportional-left": "8cb8ddcc1dc5e20ae1e54a8a6ed6072d31d1081b94784ec2154904119f8e7ead",
+    "rapids-spine-wide-uniform-left": "0a8e9be28c775b680f27f0009d8732a424ad3c8b1eb21c8c9ada859c8949cbd0",
+    "rapids-spine-wide-proportional-left": "c034bc0563f959dd7333e5c80668656fad4212efae3b56b1747b3ad13b9a62ac",
+    "rapids-spine-metro-uniform-left": "dbf6685598053c2a116c0c16610ed082d12e9ab99f40feb9c472bab12c8501f6",
+    "rapids-spine-metro-proportional-left": "1a4517fc588e0c58eab13e79f9d5b8ee5b0c7f32317c6148d70a5c18ad434cb6",
+    "lock_gate-spine-compact-uniform-left": "afec4770827d16060b911e4f889a00163a78b5dbb5a6c75bb53bf54993847b49",
+    "lock_gate-spine-compact-proportional-left": "d70c29f080224c682ce7fb71ae085b70cfdd283853b7bf1f8143d4a8bae4ef6e",
+    "lock_gate-spine-wide-uniform-left": "4130218d3c021a271398769f932d3640b55c1921f3603d91f291539d938fdd8f",
+    "lock_gate-spine-wide-proportional-left": "4c0011827d5a4ad52c7043faf997eb003e39c3f2da8e1d3caac620cc01c2b766",
+    "lock_gate-spine-metro-uniform-left": "3f926781f6a7b0f0644f98623b7c6d3bec4586c6efea7980494207e58538aa64",
+    "lock_gate-spine-metro-proportional-left": "7dbaecee169462cfe07efd981bcf729d570245a78cafd10ee4180aaa86406867",
+    "sluice_gate-spine-compact-uniform-left": "15e3acbb96a131bee72fe4d24e8f36fb757e98252614b8d36200d06943d1ae72",
+    "sluice_gate-spine-compact-proportional-left": "2cc09d42dd850e18fe97477e3e569f1219ea48c9c4b3dddd18083b73ff28c696",
+    "sluice_gate-spine-wide-uniform-left": "67375f804292225e70090738933441ba0ee096ca83167869701092878d55bb3c",
+    "sluice_gate-spine-wide-proportional-left": "b6462c0e9d65c8956045b766dcffb6d4b7b41582b1523ceb7649ebdfd603cb1a",
+    "sluice_gate-spine-metro-uniform-left": "5adfd70b375f171c3cca5c2bb772757bac60d4c122d226bee0d9d57d0700a5e7",
+    "sluice_gate-spine-metro-proportional-left": "9b5e917b5e33266b8c715b4d618ed659de41432d511cb9a63adaf7d43d92f1ee",
+    "floodgate-spine-compact-uniform-left": "5a29f6609d62e8ad0227f826eac11c554ee7da3994b6795fd66ad170b6b952df",
+    "floodgate-spine-compact-proportional-left": "a5d46f50b2e0e41fa88af142f7f50776d2460db3fece32edb9ee665960500334",
+    "floodgate-spine-wide-uniform-left": "0ddc5971281051595d9e9d75ff75538ebcec70e5c47072c1d3ab8af15a9f0b09",
+    "floodgate-spine-wide-proportional-left": "8dc577affb92e7fa91498cff260d89c66d14b2a96aff2f3971a82fca7c5626c7",
+    "floodgate-spine-metro-uniform-left": "2d1925a357d64fa92bc8e3634601d0001439fe6d50b40d724bbd2db89c35515d",
+    "floodgate-spine-metro-proportional-left": "0063b72c96f2708336da86ca251fdee0e9b0178e80d46186bed56d128c5ba259",
+    "fish_pass-spine-compact-uniform-left": "761aec8e70891556316366bcfc96c45fc6bea79c8e725e92bc79241f4a8a5138",
+    "fish_pass-spine-compact-proportional-left": "081c8e7ac9245c7f85af4e9a285cfe6a5886312dd89cd8fe1cb4935d767856a8",
+    "fish_pass-spine-wide-uniform-left": "60f415dcdc91559e4452ce9db74b5a2df6f29dd7a7f2e7d7c5f5dc4b2d66cbf8",
+    "fish_pass-spine-wide-proportional-left": "cd157ad0670a88f6f59faa88a90c17611c9c37c8d1dc6395ab02da5f2a4f0026",
+    "fish_pass-spine-metro-uniform-left": "f08d316a9c291c603cc43b0a646deb394f6bba972c78b47ca448d8d9c3ae2115",
+    "fish_pass-spine-metro-proportional-left": "669e2bf150ddea51e6e244ba1c183bb866ff14a895b0e5d8a54ad141f940de35",
+    "spring-spine-compact-uniform-left": "6e64203d3437ca8e63f580bffb791cfa74e890fb271826fe1b1023a286b06cfc",
+    "spring-spine-compact-proportional-left": "5d79e8315a243678dbce9916b3fa5212a10341df61678e91b2dc6e1875251bdb",
+    "spring-spine-wide-uniform-left": "33d9b6dc82d545f0f460ba9e60507ce0276316fe2bd12b049ced9c3f601af660",
+    "spring-spine-wide-proportional-left": "fb0337e381155a3707f069f24b75770b528086cb69f6087f453731fcdf69690a",
+    "spring-spine-metro-uniform-left": "bde3e436287e9c7cc1fbc7ad9b07b14d1cfa2df2816c807764e11f1f3ffce429",
+    "spring-spine-metro-proportional-left": "a083c596e142348306c44f6ec3dcf6520d73b7bcf72275a828375a7dd32d2cca",
+    "source-spine-compact-uniform-left": "a478d7454c3d3c582999a0304c136cc1954498ff0fbb20b8805595fb76e96fd3",
+    "source-spine-compact-proportional-left": "1aedb9975ab5230c9a2f969cc0b7f203f176fc3c5004ad7fc3621aff520e8efb",
+    "source-spine-wide-uniform-left": "6c1dc990b57cdad284a3f450fcbd916b472d10041c781766613ab9c290443dfe",
+    "source-spine-wide-proportional-left": "49d1381c2116868e01c13238f974bfc9607851f7d1e2fada733d6878a8f2d3fb",
+    "source-spine-metro-uniform-left": "f8d15fee1d0fc135fed8f27cbf097fca58123868ac782a9912a44b42d041525c",
+    "source-spine-metro-proportional-left": "29070b5f02d7e6d594f888620abfb32a50c76a6e3069576d935c2df0f7900ca9",
+    "formation-spine-compact-uniform-left": "a0f9d19ee4225a65b7d8ecba6ee6dd99da147cfd405bce36028adfcd109532b4",
+    "formation-spine-compact-proportional-left": "389de89be27682b78866ff51055dc751f3535ea0a88dcc76c224f57821d94227",
+    "formation-spine-wide-uniform-left": "dbcc85fc50c2745230d2356f7954d0c100c8a50bf25eeee566bab48a7ceebba2",
+    "formation-spine-wide-proportional-left": "06b261a5a943ed0e57c990e02ff36804c248c325be1cd1ed6b0891dfbc351e66",
+    "formation-spine-metro-uniform-left": "2509192decc3a7233c5b9dea0f64314737143f42ae0ee3a53c63dc7a0f1e8acc",
+    "formation-spine-metro-proportional-left": "b4a0aeb1820af9f84e3323bb704b4c9a817e92a5e3d5803fd111cd6654b539dd",
+    "mouth-spine-compact-uniform-left": "f78838b627ab6f6a8e231cbfeb7410ffcf88bcd0c746e875adc08740d12d939b",
+    "mouth-spine-compact-proportional-left": "499bf97b0a516fcf8edd2f7be04355202778cdaaa36f64fa2d1ac2ea414656c5",
+    "mouth-spine-wide-uniform-left": "d0e1cb2a53cef7c742c3b5ee78c6b0ba7a69164d575cfbe211189342bfcfd9ee",
+    "mouth-spine-wide-proportional-left": "22e1aff37fc7432ae3c85ee0f0da7abb4bdbb385d55387f5c92b95914a432113",
+    "mouth-spine-metro-uniform-left": "b721eefa4073e6a6accc13f42998749a7e3f22ef62e57688d3d5711519ebd72d",
+    "mouth-spine-metro-proportional-left": "d026b3955c31b6c20b967b6fd78d673d0585ebcb14ed9a4c71f4dc708aa25df1",
+    "named_point-spine-compact-uniform-left": "8a545b2fc168a344c4564e3d7ea3013e291b396708dc4875fc16db4322601562",
+    "named_point-spine-compact-proportional-left": "e9633104a69246c571c69cb157ac5c2070460732a8127f9a9523b416be0542aa",
+    "named_point-spine-wide-uniform-left": "2cb50c0c72c9d9dc4c092a96e505ac1ac7aff33ff4710f42217678332d36e519",
+    "named_point-spine-wide-proportional-left": "c8505b0c427bc11f9aa872fb9c72ae847d5e564ef180c5a1107afd4c999ceedc",
+    "named_point-spine-metro-uniform-left": "071933f1041d643d7727ae072b97e8845a7b5981f8c7f51df40349c474d7c6fc",
+    "named_point-spine-metro-proportional-left": "c8970609ebd5977491bf39f7676e013f453c0925102a23b9d29a37412a599d71",
+    "waterbody-spine-compact-uniform-left": "23fb7b3f6adede97ea54cdb565585028654d6eb05f08c3dfa58319d5c888bc4f",
+    "waterbody-spine-compact-proportional-left": "9b03300fcf0caab32cfd35e43eca53bdb55c3ce1f28c67c700cbb4919d4f4f17",
+    "waterbody-spine-wide-uniform-left": "cf215d921a9a457c5f9a7c4d3c70ac50b22d0dc83c0c53af9784dd6d193b3dd6",
+    "waterbody-spine-wide-proportional-left": "adc0f5aa0edf0c9e3f21fb1050d2da7f1a1e62b3f09170ac42f47f3419db047d",
+    "waterbody-spine-metro-uniform-left": "423f440d1b9653f5bbb369fc06889470921db966892fef3e5f84454c84481185",
+    "waterbody-spine-metro-proportional-left": "ca36a426d26c91db8f6c2b80d7f38db4b3296c203e882a078555591e3d7adbf0",
+    "bridge-spine-compact-uniform-left": "5aea518563b3fa4481c95209bef5ee48ad3260eb7bd4ac709f19332e70300439",
+    "bridge-spine-compact-proportional-left": "e953c8837ccc4c6d877e9c797cb408dc9439fef9e44ce2f13c5086c2ad9394f7",
+    "bridge-spine-wide-uniform-left": "b33f0501cc22030e24d8b80d0f6e88be9394b6ffc45da8f0a4e82445603f496b",
+    "bridge-spine-wide-proportional-left": "84b427c41a3f265133f8f4fd39ca869115cb30547ea2d760393abbe85dd0b52e",
+    "bridge-spine-metro-uniform-left": "d27782386d27a3d49106ec270e0f235c2b170208b8e850e0e89418749b1651e3",
+    "bridge-spine-metro-proportional-left": "60db835a495646b1313552045e57e98752d872c81e1dbb97a326eb99072ec99a",
+    "aqueduct-spine-compact-uniform-left": "3acaf262978aa5c98e9e7cecfec8c0b56fb4757824b197027c56ec91b4983d42",
+    "aqueduct-spine-compact-proportional-left": "af398204482d4c82d63a19369e706f6d24c0ad101b80be45a7d60c87048a0d24",
+    "aqueduct-spine-wide-uniform-left": "5c036ab8b6df0000e3a3e45fbd0593f016569283dc6b2445f34fc87702d471aa",
+    "aqueduct-spine-wide-proportional-left": "ca823b6635753dafa055c3ed712c5a7e3f39150cf158594baf01db5ee79e43df",
+    "aqueduct-spine-metro-uniform-left": "20ab5044883a953c6c500d74c2053f70bc78ac7bfe5908f51187173495685ae7",
+    "aqueduct-spine-metro-proportional-left": "a03813bf5ab9223e1fca4a9ae8ea696512af49cbe6be4ad956e992e6f038139a",
+    "air_shaft-spine-compact-uniform-left": "3866554d0d1785fdd29929a372ee62527738bc5d372f1e140b70e7d84f966e1f",
+    "air_shaft-spine-compact-proportional-left": "84e1d23def465d968219fe03dd706e5027f0870520aed9ee36b0d27a5231be21",
+    "air_shaft-spine-wide-uniform-left": "6b93528b44320e6989b5f3b8f0ee68b737e1ead02fab447feb5d3cb3d4bce1cd",
+    "air_shaft-spine-wide-proportional-left": "6d9f7035221eef8e71f93dd2534e396e65e472cb0f63706de981a5084701882d",
+    "air_shaft-spine-metro-uniform-left": "a2c0d20cb6ecc51588423e7f7cb7440a7b56aeabf0cc624104ceeaa5e1a9e012",
+    "air_shaft-spine-metro-proportional-left": "2a9f7718a94c2924ebd91d33cec8230ff48460d5c1ace7d0180bfa9da72e482c",
+    "mine_shaft-spine-compact-uniform-left": "92a2282fef70094480f91f69ea99219e5dadff3a251731ac0aac220cc4de7e56",
+    "mine_shaft-spine-compact-proportional-left": "659281665cf3fbad75a987c8d4b1bb5fab2270f4ce8efb6b05df72f93c1d3cb6",
+    "mine_shaft-spine-wide-uniform-left": "a17c4394e5d8e75bc3d71ce07458cebddee0a0079a71c7887d0ea77e04d6b3a2",
+    "mine_shaft-spine-wide-proportional-left": "ab25a064cb8217c8ea97be937c1b5650776d2b111f93071c061a51dfaf102a24",
+    "mine_shaft-spine-metro-uniform-left": "67c399938601ba2df59bebc9107ec5984b9e1feb4b9683a2e73a08dbcf0e2a87",
+    "mine_shaft-spine-metro-proportional-left": "013698f53bc9a944153658be4404bef9b8291989890265e4c79f18cc2270c47f",
+    "custom_point-spine-compact-uniform-left": "bb17917924902d8f019e67235e4d48e8172ae9e5a67fc72b6ff4619bea65e885",
+    "custom_point-spine-compact-proportional-left": "ddd9b7d6941d889d9869456652958111d074fb603ea92b436aa89d0b755b53b6",
+    "custom_point-spine-wide-uniform-left": "518460c55646a329ba712fb7971707cdfa67ce3c54204273f47b340e1b5d57e2",
+    "custom_point-spine-wide-proportional-left": "ba78a794df3b921725ef43b0f50988bb681cd627ba6841e55cfcc43bbef64711",
+    "custom_point-spine-metro-uniform-left": "5d1c9457a9ae7170b32eb8b0ae432b00e6c318a3d61360b46323276b95439704",
+    "custom_point-spine-metro-proportional-left": "5f72f926686cc59aacf06645db14679ec60d55f3f77114fd980f5fe439272d77",
+    "bridge-route-compact-uniform-left": "47423f01918486ca36d46723ad2c615c41859398bbb85dbc7602d0b7ef085243",
+    "bridge-route-compact-uniform-right": "f4f63bc4ed82d063347b277d353a9ddda9e0a3551337f72b46ad6aa5c528270f",
+    "bridge-route-compact-proportional-left": "98f91ddd00a8b43c9a1a4d7cebba5bcd692a580c6a880446ca4cdb8a7924146e",
+    "bridge-route-compact-proportional-right": "1655d8d3136f5f61b8b7d186625d0857f3dc5f5d682e9796bff176a70ecfec7c",
+    "bridge-route-wide-uniform-left": "44377fe962975940286cd68383ab335e09b091f867d9e926e7b44ea1357bea0f",
+    "bridge-route-wide-uniform-right": "a2136b11635c4c1a343a4035e47fe4e8a69dc2dfd5645b38eb28a1db1de94d34",
+    "bridge-route-wide-proportional-left": "b678e939454be0e93692ed89bcc644c4afcccbd766a982454e0d386faf25f762",
+    "bridge-route-wide-proportional-right": "4dafc2f57b8b3fcbfd2274663e740174778da74784f9ecf11a03232ef0a57d18",
+    "bridge-route-metro-uniform-left": "fcfe73d8d33aebc523872faba39f0f92352d5746cadb5dfd111eddb4e84b645e",
+    "bridge-route-metro-uniform-right": "5afaf4a794f767e33a7403b76d879fb28b6b294fce379b072f9449c65a42bc96",
+    "bridge-route-metro-proportional-left": "385a282ec79970690569a77b54a3bef6e1010f36501615405b4341ea4cf6babd",
+    "bridge-route-metro-proportional-right": "bc2fdc58c0ec0d1281c78ca51b34c1b9b04be82e02f3089e32ac12d2bce92572",
+    "bridge-fractional_flat-compact-uniform-left": "6c0071e797184a9f7604028726404adb4d19d83588dcf9df0836ffa07a5bccf9",
+    "bridge-fractional_flat-compact-uniform-right": "e2c5057dadeaf9961fbd6b31ea1d1012b51d202e21f6e1feb76aa902da94d271",
+    "bridge-fractional_flat-compact-proportional-left": "2f953e6ccd43d79436fc12987e17194d169bd9fbdc2b2b74e3f2f99fdd1f6c06",
+    "bridge-fractional_flat-compact-proportional-right": "f23fe22582ba0fe3dcc0695600f089ef5ddb397a418175015db508f56b786182",
+    "bridge-fractional_flat-wide-uniform-left": "ffe4154de9c43da5154f9c1b1981bf31a21157e29a2835b02107ef65e6539ad1",
+    "bridge-fractional_flat-wide-uniform-right": "873a459b2ed48601b971a0157b9173b9bd3c4110499a470346abc63e16528a30",
+    "bridge-fractional_flat-wide-proportional-left": "82b033630325aee0baf093d11a7de2abb6477dc25a7c409e39b9143c38ed7639",
+    "bridge-fractional_flat-wide-proportional-right": "91263a2db661679d359fa50654b11da3366a03503882439080820326833d39af",
+    "bridge-fractional_flat-metro-uniform-left": "3ba648a6b31692f73e1518629a3c41738bad29259ecdc081f04588fc56353dc2",
+    "bridge-fractional_flat-metro-uniform-right": "4135c4972baf1b5085649ea1ed28e6070a16470d0d006e0bfa13584752283b2e",
+    "bridge-fractional_flat-metro-proportional-left": "e1ac74433bc6ec97badcb8b2aaeb2f90713a6956d19dd74ebee360d79a3c0470",
+    "bridge-fractional_flat-metro-proportional-right": "de9c1b360f9aafc2d008300b7069a5be8d7d185350490592b984eab8e0336de0",
+    "bridge-fractional_metro-compact-uniform-left": "f40978a7fdc4bacd0a6e5057e8834a353f7abbfabbfdbbbeda0e8f87d5abf447",
+    "bridge-fractional_metro-compact-uniform-right": "630abeec94ffccda1f4b88ac04de2b6250c0891738a9c860db95cf8af1eee4d1",
+    "bridge-fractional_metro-compact-proportional-left": "eedeec99160e06ebe44e5efa756760dc664a54befd268f8d2e1bf1992c5cf63f",
+    "bridge-fractional_metro-compact-proportional-right": "420053eed32ea3fbebca6e2668263e14b3d76f166e0d21f6cca3f1b47854d015",
+    "bridge-fractional_metro-wide-uniform-left": "ac09d35298797492c41025f06d0a0e945005e8dab8b69e55479e997a25cae718",
+    "bridge-fractional_metro-wide-uniform-right": "e7233f001187d20d331379ce41d14d3c0e42a6bb236938e94bb06164890307f6",
+    "bridge-fractional_metro-wide-proportional-left": "60b9cd96b0a657cf8c28f33bd7a219f02e428d773c472693a4169df200e8f47f",
+    "bridge-fractional_metro-wide-proportional-right": "934d9729ed1d2eccb36d6586bc557764e1b8718fad387d274bc556f0bef7140a",
+    "bridge-fractional_metro-metro-uniform-left": "0c83b576f72c580ad2cee4aa3c13cbf092a72cad0a13a7bf6fa348c61ab46d95",
+    "bridge-fractional_metro-metro-uniform-right": "0f6ef538906666bc88ece5d7e80281db2730d74b78a903755a5321d88d40a5c6",
+    "bridge-fractional_metro-metro-proportional-left": "ce2ecd548c53673b4bbe77c601ee5b300c42449e060f1e263aee0c2587728bce",
+    "bridge-fractional_metro-metro-proportional-right": "7c14e3dd05f92e91c6cd358c354d4af006df3f4408785b5d8b8cc6e6221b66f2",
+    "bridge-tiny-compact-uniform-left": "a99be6693d27fe07ed9e2d1b04b18eaea3b645d9e046ba4617005829ef488242",
+    "bridge-tiny-compact-uniform-right": "e6775a904c5c064911674fffd95969c9b57164c70344eb20a34c7d9f98290d2b",
+    "bridge-tiny-compact-proportional-left": "6cca5cfce0f7d910370cb4ab29f17a09bc2cc19116d4d606a069ccf767c08c11",
+    "bridge-tiny-compact-proportional-right": "064290c212e7aebb154057f8aab1adf078be1031e0dfe20e698bbf4f6423d2eb",
+    "bridge-tiny-wide-uniform-left": "60999703c2b6b11ebd2bc723d0adbb30e03b39a9e9536be01aab88e86fc6b821",
+    "bridge-tiny-wide-uniform-right": "39b10d2866f4ca360e0108791e740879268fc99ccda73cce16e2fbe4b7690b14",
+    "bridge-tiny-wide-proportional-left": "d4e2fccfa11aded4c839a34601eca122ce591793b0bfded1704ba88d25026858",
+    "bridge-tiny-wide-proportional-right": "a6275d267c91a5bd9a1b59774d57afabe1a70e02c227b00d49c0e3e81e0e026c",
+    "bridge-tiny-metro-uniform-left": "24e00360495a3128c42bc3c07c0b353782293d71d60ee5a1faada4d1b82de24b",
+    "bridge-tiny-metro-uniform-right": "9dd31ab7a377acf1eba360c5a481d67e68dfb41c3ab99820e64fc72ca8a76e0e",
+    "bridge-tiny-metro-proportional-left": "45bbaa0fe73164cefc669e85c636c51272f58605a92a3b4d97c5ac37886d8aca",
+    "bridge-tiny-metro-proportional-right": "2f4a2a93e756a52c449720b8a262eeee7fb740007ca1d1bf144c8f5ef39e36e3",
+    "bridge-collapsed-compact-uniform-left": "34459c956522ad3bd6fc46aaeef48784e58880d2588b0476699e57ce07074a41",
+    "bridge-collapsed-compact-uniform-right": "ef8f36dfd28c6510848a4fc47ec409baa8fc11a98a145a2665ec4c8066d7c68d",
+    "bridge-collapsed-compact-proportional-left": "452a2b414d0900bf5861b2f6497febced85526cbce101083c1e67031a4ff12ad",
+    "bridge-collapsed-compact-proportional-right": "006e0c835f261944b949cb951a3115a152b3ed59321062a10468df1eeb834299",
+    "bridge-collapsed-wide-uniform-left": "b60febf85db27d20be1d00dffdb2adf0b0e77913778f715bfb8b48b91262772a",
+    "bridge-collapsed-wide-uniform-right": "ee0dbc9871b0f8e1dee74f13911b7e98e114aebdfc395b639fe8792f415c7855",
+    "bridge-collapsed-wide-proportional-left": "17d7f48aba0561c4ef12d60ba785666f0b5ee9795283ed4f69bbf95d657aa2bb",
+    "bridge-collapsed-wide-proportional-right": "b5f0ebb830f1d3188447de18c471e53c0c72e78ed2786129a69ae99cf2245779",
+    "bridge-collapsed-metro-uniform-left": "c053ca83c10c0a2b8a6c517487b998e1b1a6a9bb29aff7447aa20f91bc08cc6d",
+    "bridge-collapsed-metro-uniform-right": "d64a99991ad16ac2e952cb7be310b4dc5c28d83597a97bfb763b04027416a64e",
+    "bridge-collapsed-metro-proportional-left": "1d85de907f193b888a76b6542586ae807350c1a8aec6be2b262fa3d14422a157",
+    "bridge-collapsed-metro-proportional-right": "52c348ca500990421df63739a302c38c9d12775120d5f6de1090b370e13c5bf5",
+    "bridge-long-compact-uniform-left": "3a3ee788f2deb30b905dda1eca2a9d0c6d2cc7023455c9ee41f31a59b67dd8f0",
+    "bridge-long-compact-uniform-right": "61924f6ee25682582b8bf86f17992efc026b7533fba1e4cba87c7484f1a0af80",
+    "bridge-long-compact-proportional-left": "7f5d9c7c183099222f3723788fd465b7dfb7189cd20149a4bd470e507ca3f973",
+    "bridge-long-compact-proportional-right": "6ec5452630117444e5d4d35c1dd054bdf61f9ca82893b75318c7dee354d24a92",
+    "bridge-long-wide-uniform-left": "347f6b2923fd26e4012b512baea39af79ebc2906da0f73193dfcdfaa99093f31",
+    "bridge-long-wide-uniform-right": "e762085db9f7ca5a897eaa1b3698df94608b261a2a2a03f887d7102ec530b992",
+    "bridge-long-wide-proportional-left": "87163d24c51e5dcc341c60df19659aff0d45f059f4ddd9658937bc505e0b2f6f",
+    "bridge-long-wide-proportional-right": "58b463fc5bd38411f86381285aff19b441da90403e4e27f19907ae37914323ea",
+    "bridge-long-metro-uniform-left": "7bd5308482dbec1c0e6fd756bba2c073e0e73d4102df6a7f36a05c04e59d024f",
+    "bridge-long-metro-uniform-right": "4bc4467ba921505eea9ef2e01e6cc7a3da947cd50921a1fccb8881dc981e67c8",
+    "bridge-long-metro-proportional-left": "e8c3397516cc5fc6db20163d2e71d04680339bdb19a596ada601bbaddfdc66d5",
+    "bridge-long-metro-proportional-right": "9e3f79615fb01b100573f03e460d0293fca9e1389b761eed0dec5c1d1ddcf3c2",
+    "bridge-reverse-compact-uniform-left": "4cf54d04f53c313acbc2bf56d70fcf4c89f60a9765218bba770e929fe354d699",
+    "bridge-reverse-compact-uniform-right": "c172f55f3c95385d697b0ff24866c2bdca4972510500f6eec2971f5594f26b1f",
+    "bridge-reverse-compact-proportional-left": "392856e2a059b228f7906b4dc356786f64f5c4ac309b45606ee7939324ba39a4",
+    "bridge-reverse-compact-proportional-right": "b00009ef04d25f58de245c722566204cd13d525e11c1236dfcae7b94dd54590b",
+    "bridge-reverse-wide-uniform-left": "95126b16860a14c6796b99d1f22943243793c826bce253a683a1822df84d9bc8",
+    "bridge-reverse-wide-uniform-right": "685ff5d9e43aa66dacf48e82c6935563c7fc5382717c35d6f2a79ff1d5781170",
+    "bridge-reverse-wide-proportional-left": "e14295ebbc3bec932d755492906da3462ef8676c8396d4056f39a114d5016167",
+    "bridge-reverse-wide-proportional-right": "e55add1b469cd68e25529d4eda3cc65b423a854049cb3938756e2a3a60f56c55",
+    "bridge-reverse-metro-uniform-left": "c90f3ef1fa66f6edc6bd1a0610d670f91c130cabd0c06994078c4fedbf90d98e",
+    "bridge-reverse-metro-uniform-right": "fcbb3d613a5e3fae7b5848ade40005b9e288edfd060e300de32aba1f64f505ed",
+    "bridge-reverse-metro-proportional-left": "17220a6ac0dcc27c050e87da7108860f83eb4d27b532ec93f778712412f493f1",
+    "bridge-reverse-metro-proportional-right": "328ee09a04d77124204143db309a0871f7d62d537272ca6cf5653393a2541eb4",
+    "bridge-fallback-compact-uniform-left": "b0a60882718826ce5625c0a6b4bee0f5b56e67f3ceedcaa17fe3a3a8189d08e9",
+    "bridge-fallback-compact-uniform-right": "d678f14700715d00167fc3fd382250b619fa577a4272e04a43ba0a594404d1f1",
+    "bridge-fallback-compact-proportional-left": "f3cc4345910507861cbed8df634053a901e0239bb68e6091a0792f9034b6af1d",
+    "bridge-fallback-compact-proportional-right": "b4ecf451ab224940b01b0be4bfd667745b8e3c7fc69e6d5efe54157ac8c7a140",
+    "bridge-fallback-wide-uniform-left": "851d3b5b63e29d35074c559c274f7848752ef134d9192c4b35879af62cd2b652",
+    "bridge-fallback-wide-uniform-right": "dbea33b57933d50a62067ad86d7060d0cccd805edf4512d6347081b7114494d9",
+    "bridge-fallback-wide-proportional-left": "c7bccfa2fed67fd1768403c764b6a20ed15dfe2b57109289b9eebcefb3a38fd7",
+    "bridge-fallback-wide-proportional-right": "ed938c2b6983f2fa7a8a5dc349b83a26eaa4c553203f587ec1ac0017a75ed254",
+    "bridge-fallback-metro-uniform-left": "301b582cc9a04ffaff15cbe21c4ddfcc602dff542c715a1550aa37e08d1b7922",
+    "bridge-fallback-metro-uniform-right": "9311012c2130ece37c42ba272bf5575588bfd370bac062cf83fca2ad341cc6cc",
+    "bridge-fallback-metro-proportional-left": "d70b6cdf3cfc6afb0c414f39fe4332f554531a10770b74ea0f0b7fb0616ab7ad",
+    "bridge-fallback-metro-proportional-right": "ff64f4c195a1c7fc1114767a67dfaff2c1fb628c25abb57ecfc1257de9cbdb56",
+    "bridge-no_ports-compact-uniform-left": "64ed9d0516d56b8e266bcd50abf3027cd71944e23aad00ea165723ffd97b8af5",
+    "bridge-no_ports-compact-uniform-right": "06e66e041330b7b0577caecef727b064eda6c4297de404026e4b0c6d6457d19c",
+    "bridge-no_ports-compact-proportional-left": "f6df6c13829d69f5ceaf850164577f96b20a1868b73631c995db0581c7dfc547",
+    "bridge-no_ports-compact-proportional-right": "f523d925aee60f105ffe3a5ac9302153df8e24685bfceedce096e5c9cd2ec8f4",
+    "bridge-no_ports-wide-uniform-left": "7e891f50383536fc29fa1f3b4e0c4fa161334f69631c1412a90bd4f700e57d43",
+    "bridge-no_ports-wide-uniform-right": "845e29a065974d767e0be972df0527ab30509e0d3672b8059756771701be3a60",
+    "bridge-no_ports-wide-proportional-left": "1ba12dffd29ef9d91e18c1e82396a2c1fdc15962608bd4bf62d180a9189ad11c",
+    "bridge-no_ports-wide-proportional-right": "cb357a805477a8cf0fb779313248fbede8775b8e8cf7595dada6d41ece08bc8e",
+    "bridge-no_ports-metro-uniform-left": "ff55c38eaa7204efb871438804c6c529e21636937d8751c0b9e6e9bab4479bd7",
+    "bridge-no_ports-metro-uniform-right": "18b3176b9f887c1bc5bb633a07732abf10afca5b66ee43fbc128fedce79c59f0",
+    "bridge-no_ports-metro-proportional-left": "3e428c3e8d4e4dddc341f6496b86f62d9fbf495addcf367a777cc716fdb2e33e",
+    "bridge-no_ports-metro-proportional-right": "d90d159bceba78f13d94290e9e6b124098d7e240adbdc638f8b2d9df1e0d9d8a",
+    "bridge-zero_length-compact-uniform-left": "6b976b0f13f4ec02d6f00e70e6fd8c64fdccdf4cea6acf7d0778f9a380f5ff18",
+    "bridge-zero_length-compact-uniform-right": "1b66f1fcb5a842a184c3d7b4295d20e2517436ea553c2f062f8a638d7f2f6651",
+    "bridge-zero_length-compact-proportional-left": "384e7a9320855d07fadf249f1636a4b82f17e2fd776e4d8a4653193c36b16b99",
+    "bridge-zero_length-compact-proportional-right": "0f57861d88b6ccc0085e0065bd33931fbfc90c547597061e9f1bc39b7bf286e0",
+    "bridge-zero_length-wide-uniform-left": "e338ebcac841d7cc69d3ba848b107e568d8df4729a6b810fb06931ba595f801c",
+    "bridge-zero_length-wide-uniform-right": "d64b0874b086d7bf2550ef99dd8990dcbb55ba86a05627a8c2abc54cf8765ddb",
+    "bridge-zero_length-wide-proportional-left": "610098fd57fdf9fbb83ab04647806d248dfa7c4869c81adbbfe5e0057d87c527",
+    "bridge-zero_length-wide-proportional-right": "2ac8f7f067ee417f267f3867f122003e37ef4b30fe7f1c77d4637d41b7acb334",
+    "bridge-zero_length-metro-uniform-left": "e5d35d21355961dea64f316bfb69048992b07ea5617cf572d78e265b756ee285",
+    "bridge-zero_length-metro-uniform-right": "a0d591fff408905aaa5ec55dff7c3bb2e29e150744a17a7fa8524ffce3f53e0b",
+    "bridge-zero_length-metro-proportional-left": "18e2eee8fdb12aeedd00ec7ce878205f1b4443a5e71d646eb6314b7f3b73d219",
+    "bridge-zero_length-metro-proportional-right": "75574cde4c11ddc5131e88599e3782c4fb099ece2aa754464f94e04f1e35eaf4",
+    "bridge-no_length-compact-uniform-left": "6b976b0f13f4ec02d6f00e70e6fd8c64fdccdf4cea6acf7d0778f9a380f5ff18",
+    "bridge-no_length-compact-uniform-right": "1b66f1fcb5a842a184c3d7b4295d20e2517436ea553c2f062f8a638d7f2f6651",
+    "bridge-no_length-compact-proportional-left": "384e7a9320855d07fadf249f1636a4b82f17e2fd776e4d8a4653193c36b16b99",
+    "bridge-no_length-compact-proportional-right": "0f57861d88b6ccc0085e0065bd33931fbfc90c547597061e9f1bc39b7bf286e0",
+    "bridge-no_length-wide-uniform-left": "e338ebcac841d7cc69d3ba848b107e568d8df4729a6b810fb06931ba595f801c",
+    "bridge-no_length-wide-uniform-right": "d64b0874b086d7bf2550ef99dd8990dcbb55ba86a05627a8c2abc54cf8765ddb",
+    "bridge-no_length-wide-proportional-left": "610098fd57fdf9fbb83ab04647806d248dfa7c4869c81adbbfe5e0057d87c527",
+    "bridge-no_length-wide-proportional-right": "2ac8f7f067ee417f267f3867f122003e37ef4b30fe7f1c77d4637d41b7acb334",
+    "bridge-no_length-metro-uniform-left": "e5d35d21355961dea64f316bfb69048992b07ea5617cf572d78e265b756ee285",
+    "bridge-no_length-metro-uniform-right": "a0d591fff408905aaa5ec55dff7c3bb2e29e150744a17a7fa8524ffce3f53e0b",
+    "bridge-no_length-metro-proportional-left": "18e2eee8fdb12aeedd00ec7ce878205f1b4443a5e71d646eb6314b7f3b73d219",
+    "bridge-no_length-metro-proportional-right": "75574cde4c11ddc5131e88599e3782c4fb099ece2aa754464f94e04f1e35eaf4",
+    "bridge-short-compact-uniform-left": "b4b6bbb337850ef1033db21b1b99c098a0daecfc169ae213abd8439eda0a294f",
+    "bridge-short-compact-uniform-right": "8b3ebb1f8a62a94fd7a5e3430a816ea462ef8be9be9f1a19f214150804312dfe",
+    "bridge-short-compact-proportional-left": "b651c9b4b4b3477b655fc0e68aee8cf9c228c17d0fd7a75a07eca82a4f431c97",
+    "bridge-short-compact-proportional-right": "f59009a1bf9e49a0a6196d6236e0b0c37068e298bbb8b8dd65827ec48f89f259",
+    "bridge-short-wide-uniform-left": "5ed226abb0e052789ef4f20cb965f583c9ad3b07daaa1b880dab65ab2d9d9681",
+    "bridge-short-wide-uniform-right": "43d55edb869bc465e7e2be379b5b207400b51d59cff704d904269c7d16c23ff9",
+    "bridge-short-wide-proportional-left": "03d836f88ff81aae81bd07807c57866252d0ccba51d747b5666dac1db6c35b69",
+    "bridge-short-wide-proportional-right": "c73e7083ae01c3728ad9730599db57f279b44d9b3630140c0a5dbf3f28b6a6bc",
+    "bridge-short-metro-uniform-left": "01cb0bb2211fc10c9569277910f944824ba7023fcd45663edd7bd01c6f9d9aaf",
+    "bridge-short-metro-uniform-right": "41767ff8ba630d3d88d573f892846e694c6387565f4bf7041c7561e8c18f941f",
+    "bridge-short-metro-proportional-left": "eb9b3cee5ab53c1bfb5c5a98bb1781be18bffb0955b07950e8cc88b58c75c0b7",
+    "bridge-short-metro-proportional-right": "c022a9b5e7c906951779ca2818f846cd21f10ada3217749299d8f11e94ff6af4",
+    "bridge-way-compact-uniform-left": "8acd77be0d2efc9e17a33e43761688609394d5acb64483378e12d70c54a14337",
+    "bridge-way-compact-uniform-right": "6655685b59ec09086b1886ce631ba2770cc70a4018fd640ca7c628c7d1c1dea8",
+    "bridge-way-compact-proportional-left": "b5c4c8b1522172c0f93ed4b1b623d6ac5f9ac65527b68b4cae2b26d909a01dec",
+    "bridge-way-compact-proportional-right": "22dcf4e338f0062ed2fd0edf43d5c87797489794b8c6f5f3f258241f741eae85",
+    "bridge-way-wide-uniform-left": "92bd2e4d01313829cb922a87da2f2a6c019e8ac134543189c2a9f0a3b3574f9f",
+    "bridge-way-wide-uniform-right": "f5858b8454d9c8c5b8aeb017dff5d3b5d30e8a8fa0d38b0d73fd24dec97d767c",
+    "bridge-way-wide-proportional-left": "5a8e8d5cf6ad51dd31420378eeddba24dbd6ee090b4bb0bf9f8bdc0d5a0624d2",
+    "bridge-way-wide-proportional-right": "0b55a600697e21f48de418db4e0370ea60cf1f6bbbda0118049ff706a63e3ac9",
+    "bridge-way-metro-uniform-left": "d3efa90e8a2a4b26c61801ab271c25f3bdd370b591695fe2404698650e43e59d",
+    "bridge-way-metro-uniform-right": "a41207e611ee56c1fbfb6d8340840cc0520ec3851bea464fa302b25a7b76127d",
+    "bridge-way-metro-proportional-left": "2cd937f2d731b4f094cc0e0e62b440c3a0ccb446238cefae0bbed949235f2dd3",
+    "bridge-way-metro-proportional-right": "9d6690b04110e4eaeb70f6587d326985dd4beec2f2207c3c1fa646b303460cca",
+    "bridge-relation-compact-uniform-left": "c5026fad9a47d0d8231e7bfa807b75404a3ea9cbb20d5aba376ce5c0e3ab46f2",
+    "bridge-relation-compact-uniform-right": "589e6050be4e99cdd1b614aa47e5e5617c9299012ab7b1a7f0236ac2d63d905b",
+    "bridge-relation-compact-proportional-left": "9442edf1c718398b772e972fb53c587fa0272be16b7a9c9f07183efa6417470e",
+    "bridge-relation-compact-proportional-right": "ef43df05a05b20ae7230b417ddbdc12b3828b1947410ea3f8611f6986f5c81e6",
+    "bridge-relation-wide-uniform-left": "db716c14f111818c102238a7cb9bb366b412c32f2e68d6a3d77b264bc91b7ac7",
+    "bridge-relation-wide-uniform-right": "e16f46770369749b61560d0e62716431c6c815a5f6b87481652647054f27d78b",
+    "bridge-relation-wide-proportional-left": "4530027429eb0e327d51d3e9505579d6d0e3c96ada19281f6f2e60a545498d5d",
+    "bridge-relation-wide-proportional-right": "804b0ec393e72ef28c0c452d3e6f8d7cce358e18f9f2985b8b5d4ce47b05a4a7",
+    "bridge-relation-metro-uniform-left": "5dc538637525df9873953e9aea73c915635589b5a533b9ce6d884bc21414696b",
+    "bridge-relation-metro-uniform-right": "aa55db669b547f7461a2e366c0287748f83e618ef41d68874319eadcc2085af4",
+    "bridge-relation-metro-proportional-left": "0c652f3c09723377c6f34efdfdcf656d59d4c00f4ef6854038ef026697b1e0e6",
+    "bridge-relation-metro-proportional-right": "b7881b563f26438c3e14facc1e020c949e1a19c8e7a9392a62740748ac039765",
+    "bridge-none-compact-uniform-left": "64cae827adc10535b6de3a8d8e129739249bbe758d2327b1e73ee01699ab9347",
+    "bridge-none-compact-uniform-right": "3c7a5b27855b4af28c0e9a55764174611cd53c819a7a7f5aa7b7e84ce20cc99a",
+    "bridge-none-compact-proportional-left": "f699b8a39b8a3354d82b3b4b4aa79e5bf1b0e30744b730411469d055e4b5860f",
+    "bridge-none-compact-proportional-right": "cf83199d5ccfa364a29ef96414b2826acb5cc8c0e8798fb6aced4c9ebfb3fd18",
+    "bridge-none-wide-uniform-left": "1266dc991d7b27cb6ae75933c51dcbaca952eac681c51336be0a4327342f16df",
+    "bridge-none-wide-uniform-right": "22a79b0b002d5d01a7299bdd9ba84d2967589aec9d1bd3c84a960fd416413543",
+    "bridge-none-wide-proportional-left": "29e68f5f9307589295dd484d05dc3630be7dd1e2ec6eadd39f43a5f15e188345",
+    "bridge-none-wide-proportional-right": "8d55bd90c0c153c338d2a66ac50ee22fb2610197c253c1d77edc8124696bcba3",
+    "bridge-none-metro-uniform-left": "441b5a974d55408cc9cd21dd79c151359abda131ed64bc81fca77983ac2e85c2",
+    "bridge-none-metro-uniform-right": "1547cc3e189f9b915ce843550e8a1b6c338ee5c4210ed76597ce7b4d2fc76cea",
+    "bridge-none-metro-proportional-left": "a5cda987dea012201d731878ec2022510911c37f1e93258d5ad555ce941856fa",
+    "bridge-none-metro-proportional-right": "17585f353e610a40cb5192ebda795de0e61b7e3a3b979830f0d3c72e78ce6e45"
+  },
+  "source_sha256": {
+    "rust/catalogue-geometry/src/river_render_plan.rs": "b1ef67ade00b8dbb33b4b43a601cb953c94ef06f2ffbb8abbf6ee7bb3e31e6f4",
+    "rust/catalogue-geometry/src/river_svg.rs": "e00b185cb50fd09c4e77d2fe55bcb7edaf986479cd1cf9ad5e86342a8d81bea5",
+    "src/riverfahrplan/river_render_plan_rust.py": "82f704c7e5121e48edea3c556c4441940830676aa354fa7fc5196fdf5e4fe334",
+    "src/riverfahrplan/svg_renderer.py": "5645d9de89cefbd793be44c3c4a1d61111980111b5b66c817638f3a39ea56217",
+    "tests/test_side_event_svg_rust.py": "b4a8c5ebf779adb7020c0ba5a2ea6d77fe96aaf11be3c31a33650b69de80c2fd"
+  },
+  "limits": [
+    "Side-network event glyphs and attachment coordinates are newly native; side-network paths and flow indicators remain Python.",
+    "Remaining labels, links, accessibility, hitboxes, styles, debug cards and document assembly remain Python.",
+    "Python remains default; no performance claim or newly atomic complete SVG write."
+  ],
+  "native_path": "Complete native SVGs with all side-event kinds and legends work with Python event, fish and side-event reference helpers blocked. Side symbols use the existing render-plan request without another worker call.",
+  "historical_reference": "96 complete corpus SVGs equal the preceding branch-fish stage. 300 synthetic side-event SVGs equal the preceding committed Python renderer."
+}
