@@ -11,7 +11,7 @@ FIELDS = {'schema_version', 'width', 'x', 'top', 'bottom', 'plot', 'height',
           'proportional_reference_plot', 'max_km', 'visible_branches',
           'visible_events', 'legend_kinds', 'branch_kinds', 'passage_kinds',
           'branch_signs', 'passage_placements', 'flexible_label_sides',
-          'event_label_sides', 'label_positions', 'shared_event_km', 'y_values', 'metro_labels', 'event_label_offsets', 'event_label_lines', 'label_x_positions', 'main_stem_layer', 'branch_geometry', 'terminal_geometry', 'event_symbols', 'legend_layer', 'side_event_symbols'}
+          'event_label_sides', 'label_positions', 'shared_event_km', 'y_values', 'metro_labels', 'event_label_offsets', 'event_label_lines', 'label_x_positions', 'main_stem_layer', 'branch_geometry', 'terminal_geometry', 'event_symbols', 'legend_layer', 'side_event_symbols', 'side_route_geometry', 'side_tributary_geometry', 'passage_shapes', 'passage_interactions', 'passage_labels', 'passage_containers', 'event_annotations', 'event_containers'}
 
 
 def queries(model):
@@ -54,7 +54,7 @@ def packet(model, layout, options):
         seen = {}
         for i, (obj, record) in enumerate(zip(getattr(model, field), data[field])):
             record['_object_token'] = seen.setdefault(id(obj), i)
-    return {'schema_version': 65, 'model': data, 'layout': asdict(layout),
+    return {'schema_version': 73, 'model': data, 'layout': asdict(layout),
             **options, 'y_queries': queries(model)}
 
 
@@ -240,6 +240,14 @@ def validate(value, model, layout, request):
     validate_terminal_geometry(value, model)
     validate_event_symbols(value, model)
     validate_side_event_symbols(value, model, request)
+    validate_side_route_geometry(value, model, request)
+    validate_side_tributary_geometry(value, model, layout, request)
+    validate_passage_shapes(value, model)
+    validate_passage_interactions(value, model)
+    validate_passage_labels(value, model, request)
+    validate_passage_containers(value, model)
+    validate_event_annotations(value, model, request)
+    validate_event_containers(value, model)
     validate_legend_layer(value, model, request)
     return value
 
@@ -418,6 +426,363 @@ def validate_terminal_geometry(value, model):
                 raise ValueError('invalid native terminal clip reference')
 
 
+def validate_event_containers(value, model):
+    from .svg_renderer import _event_identity
+    entries, visible = value['event_containers'], value['visible_events']
+    if type(entries) is not list or len(entries) != len(visible):
+        raise ValueError('invalid native event container list')
+    for entry, index in zip(entries, visible):
+        if (type(entry) is not list or len(entry) != 2 or type(entry[0]) is not int or entry[0] != index
+                or type(entry[1]) is not list or len(entry[1]) != 2
+                or any(type(part) is not str for part in entry[1])):
+            raise ValueError('invalid native event container identity/parts')
+        opening, closing = entry[1]
+        if (closing != '</g>' or '<!' in opening or '<?' in opening
+                or opening.count('<') != 1 or not opening.endswith('>')):
+            raise ValueError('invalid native event container boundaries')
+        try: root = ElementTree.fromstring(opening + closing)
+        except ElementTree.ParseError as error: raise ValueError('invalid native event container XML') from error
+        event = model.events[index]; object_type, osm_id = _event_identity(event)
+        attrs = {'id': f'event-{object_type}-{osm_id}',
+                 'class': f'event event-object event-object-{event.kind}',
+                 f'data-osm-{object_type}-id': str(osm_id)}
+        if root.tag != 'g' or root.attrib != attrs or len(root) or root.text is not None or root.tail is not None:
+            raise ValueError('invalid native event container element/attributes')
+
+
+def validate_event_annotations(value, model, request):
+    from .svg_renderer import _event_identity
+    entries, visible = value['event_annotations'], value['visible_events']
+    if type(entries) is not list or len(entries) != len(visible):
+        raise ValueError('invalid native event annotation list')
+    sides = {key(k): v for k, v in value['event_label_sides']}
+    shared = {key(k) for k in value['shared_event_km']}
+    lines = {key(k): v for k, v in value['event_label_lines']}
+    number = r'[+-]?(?:[0-9]+\.?[0-9]*|\.[0-9]+)(?:[eE][+-]?[0-9]+)?'
+    def coordinate(text):
+        if type(text) is not str or not re.fullmatch(number, text):
+            raise ValueError('invalid native event annotation coordinate')
+        finite(float(text))
+    for entry, index in zip(entries, visible):
+        if (type(entry) is not list or len(entry) != 2 or type(entry[0]) is not int or entry[0] != index
+                or type(entry[1]) is not list or not 1 <= len(entry[1]) <= 3
+                or any(type(part) is not str for part in entry[1])):
+            raise ValueError('invalid native event annotation identity/parts')
+        event = model.events[index]; identity = _event_identity(event)
+        slug = f'{identity[0]}-{identity[1]}'
+        roots = []
+        for part in entry[1]:
+            if '<!' in part or '<?' in part:
+                raise ValueError('invalid native event annotation declaration')
+            try: roots.append(ElementTree.fromstring(part))
+            except ElementTree.ParseError as error: raise ValueError('invalid native event annotation XML') from error
+        paths = [root for root in roots if root.tag == 'path']
+        texts = [root for root in roots if root.tag == 'text']
+        if (len(paths) not in (1, 2) or len(texts) > 1 or roots != paths + texts
+                or any(root.tail is not None for root in roots)):
+            raise ValueError('invalid native event annotation element/order')
+        for j, path in enumerate(paths):
+            hitbox = j == len(paths) - 1
+            prefix = 'event-hitbox' if hitbox else 'event-label-leader'
+            attrs = {'id', 'class', 'd'} | ({'aria-hidden'} if hitbox else set())
+            if (set(path.attrib) != attrs or path.get('id') != f'{prefix}-{slug}'
+                    or path.get('class') != ('interaction-hitbox event-hitbox' if hitbox else 'label-leader event-label-leader')
+                    or (hitbox and path.get('aria-hidden') != 'true') or len(path) or path.text is not None
+                    or (not hitbox and (event.kind == 'mouth' or (identity in shared and not event.label)))):
+                raise ValueError('invalid native event annotation path')
+            if not re.fullmatch(rf'M {number} {number} L {number} {number}', path.get('d')):
+                raise ValueError('invalid native event annotation path geometry')
+            for token in re.findall(number, path.get('d')): finite(float(token))
+        planned = lines.get(identity, [])
+        has_planned_lines = len(planned) > 1
+        expected_label = bool(has_planned_lines or identity not in shared or event.label or request['debug'])
+        if bool(texts) != expected_label:
+            raise ValueError('invalid native event annotation label presence')
+        if not texts: continue
+        root = texts[0]; spans = [child for child in root if child.tag == 'tspan']
+        wrapped = bool(spans)
+        if (root.tag != 'text' or set(root.attrib) != {'id', 'class', 'x', 'y', 'text-anchor'}
+                or root.get('id') != f'event-label-{slug}'
+                or root.get('class') != f'event-label event-label-{event.kind}' + (' label-wrapped' if wrapped else '')
+                or root.get('text-anchor') != ('end' if sides[identity] < 0 else 'start')):
+            raise ValueError('invalid native event annotation text attributes')
+        coordinate(root.get('x')); coordinate(root.get('y'))
+        children = list(spans)
+        if request['debug']:
+            if not len(root): raise ValueError('missing native event debug link')
+            link = root[-1]; children.append(link)
+            if (link.tag != 'a' or link.attrib != {'class': 'debug-trigger', 'href': f'#debug-card-event-{slug}'}
+                    or link.text is not None or link.tail is not None or len(link) != 1):
+                raise ValueError('invalid native event debug link')
+            glyph = link[0]
+            if (glyph.tag != 'tspan' or glyph.attrib != {'class': 'debug-trigger-text'}
+                    or glyph.text != 'ⓘ' or glyph.tail is not None or len(glyph)):
+                raise ValueError('invalid native event debug glyph')
+        if list(root) != children:
+            raise ValueError('invalid native event annotation text children')
+        dys = ([str(-(len(planned)-1)*20)] + ['20']*(len(planned)-1)) if has_planned_lines else ['-0.35em', '1.1em']
+        if (spans and len(spans) != len(dys)) or (has_planned_lines and not spans):
+            raise ValueError('invalid native event annotation wrapping')
+        for span, dy in zip(spans, dys):
+            if set(span.attrib) != {'x', 'dy'} or span.get('dy') != dy or len(span):
+                raise ValueError('invalid native event annotation span')
+            coordinate(span.get('x'))
+        km = f'{event.km:.1f} km'
+        if has_planned_lines: expected_text = ''.join(planned)
+        elif identity in shared: expected_text = event.label or ''
+        elif event.label:
+            expected_text = f'{event.label} — {km}' if sides[identity] < 0 else f'{km} — {event.label}'
+        else: expected_text = km
+        expected_text += ' ⓘ' if request['debug'] else ''
+        expected_text = expected_text.replace('\r\n', '\n').replace('\r', '\n')
+        if ''.join(root.itertext()) != expected_text:
+            raise ValueError('invalid native event annotation visible text')
+
+
+def validate_passage_containers(value, model):
+    from .svg_renderer import PASSAGE_TITLES
+    entries, placements = value['passage_containers'], value['passage_placements']
+    if type(entries) is not list or len(entries) != len(placements):
+        raise ValueError('invalid native passage container list')
+    for entry, p in zip(entries, placements):
+        index = p['passage_index']
+        if (type(entry) is not list or len(entry) != 2 or type(entry[0]) is not int
+                or entry[0] != index or type(entry[1]) is not list or len(entry[1]) != 3
+                or any(type(part) is not str for part in entry[1])):
+            raise ValueError('invalid native passage container identity/parts')
+        opening, title, closing = entry[1]
+        markup = opening + title + closing
+        if '<!' in markup or '<?' in markup or closing != '</g>':
+            raise ValueError('invalid native passage container declaration/closing')
+        try: root = ElementTree.fromstring(markup)
+        except ElementTree.ParseError as error: raise ValueError('invalid native passage container XML') from error
+        passage = model.passages[index]
+        kind = passage.kind
+        name = PASSAGE_TITLES.get(kind or 'unknown', kind or 'Gewässer')
+        if passage.label: name += ': ' + passage.label
+        normalized = name.replace('\r\n', '\n').replace('\r', '\n')
+        side = next((v for k, v in value['flexible_label_sides'] if k == ['passage', p['key']]), None)
+        attrs = {'id': f'passage-{passage.object_type}-{passage.osm_id}',
+                 'class': f'passage passage-{kind} passage-depth-{p["depth"]} render-side-{"right" if side == 1 else "left"}',
+                 f'data-osm-{passage.object_type}-id': str(passage.osm_id),
+                 'role': 'group', 'aria-label': normalized.replace('\n', ' ').replace('\t', ' '), 'tabindex': '0'}
+        if (side not in (-1, 1) or root.tag != 'g' or root.attrib != attrs or root.text is not None
+                or root.tail is not None or len(root) != 1):
+            raise ValueError('invalid native passage container element/attributes')
+        child = root[0]
+        if (child.tag != 'title' or child.attrib or len(child) or child.tail is not None
+                or (child.text or '') != normalized):
+            raise ValueError('invalid native passage accessible title')
+        # Keep each fragment in its own slot; prevent injected sibling elements.
+        if opening.count('<') != 1 or not opening.endswith('>'):
+            raise ValueError('invalid native passage opening fragment')
+        try: standalone_title = ElementTree.fromstring(title)
+        except ElementTree.ParseError as error: raise ValueError('invalid native passage title fragment') from error
+        if standalone_title.tag != 'title':
+            raise ValueError('invalid native passage title fragment')
+
+
+def validate_passage_labels(value, model, request):
+    from .svg_renderer import PASSAGE_TITLES
+    entries, placements = value['passage_labels'], value['passage_placements']
+    if type(entries) is not list or len(entries) != len(placements):
+        raise ValueError('invalid native passage label list')
+    for entry, p in zip(entries, placements):
+        index = p['passage_index']
+        if (type(entry) is not list or len(entry) != 2 or type(entry[0]) is not int
+                or entry[0] != index or type(entry[1]) is not str):
+            raise ValueError('invalid native passage label identity/markup')
+        markup = entry[1]
+        if '<!' in markup or '<?' in markup:
+            raise ValueError('invalid native passage label declaration')
+        try: root = ElementTree.fromstring(markup)
+        except ElementTree.ParseError as error: raise ValueError('invalid native passage label XML') from error
+        passage = model.passages[index]
+        slug = f'{passage.object_type}-{passage.osm_id}'
+        side = next((v for k, v in value['flexible_label_sides'] if k == ['passage', p['key']]), None)
+        if (root.tag != 'text' or set(root.attrib) != {'id', 'class', 'x', 'y', 'text-anchor'}
+                or root.get('id') != f'passage-label-{slug}'
+                or root.get('class') != f'passage-label passage-label-{passage.kind}'
+                or side not in (-1, 1) or root.get('text-anchor') != ('start' if side > 0 else 'end')):
+            raise ValueError('invalid native passage label element/attribute')
+        for name in ('x', 'y'):
+            text = root.get(name)
+            if not re.fullmatch(r'[+-]?[0-9]+\.[0-9]{2}', text):
+                raise ValueError('invalid native passage label coordinate')
+            finite(float(text))
+        label = passage.label or PASSAGE_TITLES.get(passage.kind, passage.kind)
+        # XML normalizes literal carriage returns when parsing; output bytes do not.
+        label = label.replace('\r\n', '\n').replace('\r', '\n')
+        expected_text = label + (' ' if request['debug'] else '')
+        if (root.text or '') != expected_text or len(root) != int(request['debug']):
+            raise ValueError('invalid native passage label text/debug state')
+        if request['debug']:
+            link = root[0]
+            if (link.tag != 'a' or link.attrib != {'class': 'debug-trigger', 'href': f'#debug-card-passage-{slug}'}
+                    or link.text is not None or link.tail is not None or len(link) != 1):
+                raise ValueError('invalid native passage label debug link')
+            span = link[0]
+            if (span.tag != 'tspan' or span.attrib != {'class': 'debug-trigger-text'}
+                    or span.text != 'ⓘ' or span.tail is not None or len(span)):
+                raise ValueError('invalid native passage label debug glyph')
+
+
+def validate_passage_interactions(value, model):
+    entries, placements = value['passage_interactions'], value['passage_placements']
+    if type(entries) is not list or len(entries) != len(placements):
+        raise ValueError('invalid native passage interaction list')
+    number = r'[+-]?[0-9]+\.[0-9]{2}'
+    for entry, placement in zip(entries, placements):
+        index = placement['passage_index']
+        if (type(entry) is not list or len(entry) != 2 or type(entry[0]) is not int
+                or entry[0] != index or type(entry[1]) is not list or len(entry[1]) != 2
+                or any(type(s) is not str for s in entry[1])):
+            raise ValueError('invalid native passage interaction identity/markup')
+        passage = model.passages[index]
+        slug = f'{passage.object_type}-{passage.osm_id}'
+        for j, markup in enumerate(entry[1]):
+            if j == 0 and markup == '': continue
+            if '<!' in markup or '<?' in markup:
+                raise ValueError('invalid native passage interaction declaration')
+            try: path = ElementTree.fromstring(markup)
+            except ElementTree.ParseError as error: raise ValueError('invalid native passage interaction XML') from error
+            attrs = {'id', 'class', 'd'} | ({'aria-hidden'} if j else set())
+            prefix, css = ('passage-hitbox', 'interaction-hitbox passage-hitbox') if j else ('passage-label-leader', 'label-leader passage-label-leader')
+            if (path.tag != 'path' or len(path) or path.text is not None or set(path.attrib) != attrs
+                    or path.get('id') != f'{prefix}-{slug}' or path.get('class') != css
+                    or (j and path.get('aria-hidden') != 'true')):
+                raise ValueError('invalid native passage interaction element/attribute')
+            text = path.get('d')
+            if not re.fullmatch(rf'M {number} {number} L {number} {number}', text):
+                raise ValueError('invalid native passage interaction path')
+            for token in re.findall(number, text): finite(float(token))
+
+
+def validate_passage_shapes(value, model):
+    shapes, placements = value['passage_shapes'], value['passage_placements']
+    if type(shapes) is not list or len(shapes) != len(placements):
+        raise ValueError('invalid native passage shape list')
+    for entry, placement in zip(shapes, placements):
+        index = placement['passage_index']
+        if (type(entry) is not list or len(entry) != 2 or type(entry[0]) is not int
+                or entry[0] != index or type(entry[1]) is not str):
+            raise ValueError('invalid native passage shape identity')
+        markup = entry[1]
+        if '<!' in markup or '<?' in markup:
+            raise ValueError('invalid native passage shape declaration')
+        try: shape = ElementTree.fromstring(markup)
+        except ElementTree.ParseError as error: raise ValueError('invalid native passage shape XML') from error
+        if (shape.tag != 'rect' or len(shape) or shape.text is not None
+                or set(shape.attrib) != {'class', 'x', 'y', 'width', 'height', 'rx'}
+                or shape.get('class') != f'passage-shape passage-shape-{model.passages[index].kind}'):
+            raise ValueError('invalid native passage shape element/attribute')
+        for name in ('x', 'y', 'width', 'height', 'rx'):
+            text = shape.get(name)
+            if not re.fullmatch(r'[+-]?[0-9]+\.[0-9]{2}', text):
+                raise ValueError('invalid native passage shape coordinate')
+            number = finite(float(text))
+            if (name in {'width', 'height'} and number <= 0) or (name == 'rx' and not 0 <= number <= 18):
+                raise ValueError('invalid native passage shape size')
+
+
+def validate_side_tributary_geometry(value, model, layout, request):
+    from types import SimpleNamespace
+    expected = [(i, j) for i in value['visible_branches'] if model.branches[i].kind == 'side_stream'
+                and (not layout.diagonal or model.branches[i].rejoin_km is not None)
+                for j, child in enumerate(model.branches[i].side_tributaries)
+                if (request['show_fish_passes'] if child.waterway_type == 'fish_pass' else
+                    child.kind != 'tributary' or bool(child.label) or request['show_unnamed_tributaries'])]
+    entries = value['side_tributary_geometry']
+    if type(entries) is not list or len(entries) != len(expected):
+        raise ValueError('invalid native side tributary list')
+    for entry, (i, j) in zip(entries, expected):
+        if (type(entry) is not list or len(entry) != 3 or type(entry[0]) is not int
+                or type(entry[1]) is not int or entry[:2] != [i, j]):
+            raise ValueError('invalid native side tributary indices')
+        child = model.branches[i].side_tributaries[j]
+        proxy = SimpleNamespace(way_id=child.way_id, kind='tributary', rejoin_km=None,
+                                waterway_type='river', underground=False, underground_sections=[])
+        validate_branch_geometry({'visible_branches': [0], 'branch_geometry': [[str(child.way_id), entry[2]]]},
+                                 SimpleNamespace(branches=[proxy]), layout)
+        root = ElementTree.fromstring('<g>' + '\n'.join(entry[2]) + '</g>')
+        expected_class = f'branch branch-{child.kind if layout.diagonal else "tributary"} branch-side-tributary'
+        if root.find('path').get('class') != expected_class:
+            raise ValueError('invalid native side tributary class')
+        allowed = {f'branch-path-way-{child.way_id}', f'flow-branch-way-{child.way_id}', f'flow-branch-way-{child.way_id}-clip'}
+        ids = [e.get('id') for e in root.iter() if e.get('id') is not None]
+        if len(ids) != len(set(ids)) or not set(ids) <= allowed:
+            raise ValueError('invalid native side tributary flow identity')
+
+
+def validate_side_route_geometry(value, model, request):
+    expected = [i for i in value['visible_branches'] if model.branches[i].kind == 'side_stream'
+                and (not request['layout']['diagonal'] or model.branches[i].rejoin_km is not None)]
+    entries = value['side_route_geometry']
+    if type(entries) is not list or len(entries) != len(expected):
+        raise ValueError('invalid native side route list')
+    attrs = {'g': {'id', 'class', 'transform', 'clip-path'}, 'clipPath': {'id'},
+             'rect': {'x', 'y', 'width', 'height'}, 'polygon': {'class', 'points'},
+             'path': {'id', 'class', 'd', 'data-osm-way-id', 'data-osm-way-ids'}}
+    number = r'[+-]?(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?'
+    for entry, i in zip(entries, expected):
+        if type(entry) is not list or len(entry) != 3 or type(entry[0]) is not int or entry[0] != i:
+            raise ValueError('invalid native side route parent')
+        branch = model.branches[i]
+        count = 0
+        if branch.side_paths and branch.connections:
+            ports = {c['role']: c['km'] for c in branch.connections
+                     if c['node_id'] in (branch.path_node_ids[0], branch.path_node_ids[-1])}
+            if 'outlet' in ports and 'inlet' in ports and branch.path_length_km:
+                count = len(branch.side_paths)
+        lines, offsets = entry[1:]
+        if type(lines) is not list or any(type(line) is not str for line in lines):
+            raise ValueError('invalid native side route markup')
+        if type(offsets) is not list or len(offsets) != count:
+            raise ValueError('invalid native side route offsets')
+        for j, pair in enumerate(offsets):
+            if type(pair) is not list or len(pair) != 2 or type(pair[0]) is not int or pair[0] != j:
+                raise ValueError('invalid native side route offset identity')
+            finite(pair[1])
+        markup = '\n'.join(lines)
+        if '<!' in markup or '<?' in markup:
+            raise ValueError('invalid native side route declaration')
+        try: root = ElementTree.fromstring('<g>' + markup + '</g>')
+        except ElementTree.ParseError as error: raise ValueError('invalid native side route XML') from error
+        paths = root.findall('path')
+        if [e.get('id') for e in paths] != [f'side-route-{branch.way_id}-{j}' for j in range(count)]:
+            raise ValueError('invalid native side route path identities')
+        for j, path in enumerate(paths):
+            ids = branch.side_paths[j]['way_ids']
+            if (path.get('data-osm-way-id') != str(ids[0])
+                    or path.get('data-osm-way-ids') != ','.join(map(str, ids))
+                    or path.get('class') != 'branch branch-side-stream side-route'):
+                raise ValueError('invalid native side route OSM identity')
+        ids = [e.get('id') for e in root.iter() if e.get('id') is not None]
+        if len(ids) != len(set(ids)):
+            raise ValueError('duplicate native side route identity')
+        clips = {e.get('id') for e in root.iter('clipPath')}
+        for element in root.iter():
+            if element.tag not in attrs or not set(element.attrib) <= attrs[element.tag]:
+                raise ValueError('invalid native side route element/attribute')
+            identity = element.get('id')
+            if identity and element.tag != 'path' and not any(
+                    re.fullmatch(re.escape(f'flow-side-route-{branch.way_id}-{j}') + r'(?:-outlet|-inlet)?(?:-clip)?', identity)
+                    for j in range(count)):
+                raise ValueError('invalid native side route flow identity')
+            for name, text in element.attrib.items():
+                if name in {'d', 'points', 'transform'}:
+                    grammar = {'d': rf'(?:[ML]\s+{number}\s+{number}\s*)+',
+                               'points': rf'(?:{number},{number}\s*){{6}}',
+                               'transform': rf'translate\({number} {number}\) rotate\({number}\)'}[name]
+                    if not re.fullmatch(grammar, text): raise ValueError('invalid native side route grammar')
+                    for token in re.findall(number, text): finite(float(token))
+                elif name == 'clip-path' and text not in {f'url(#{c})' for c in clips}:
+                    raise ValueError('invalid native side route clip')
+                elif name in {'x', 'y', 'width', 'height'}:
+                    coordinate = finite(float(text))
+                    if name in {'width', 'height'} and coordinate < 0: raise ValueError('negative side route size')
+
+
 def validate_side_event_symbols(value, model, request):
     from types import SimpleNamespace
     expected = [(i, j) for i in value['visible_branches']
@@ -569,7 +934,7 @@ def build(model, layout, options, command):
     for raw in result['metro_labels']:
         label = {**raw, 'key': key(raw['key']), 'box': tuple(raw['box'])}
         metro_labels[label['key']] = MetroLabel(**label)
-    return SvgRenderPlan(layout=layout, y=y,
+    return SvgRenderPlan(layout=layout, y=y, debug=options["debug"],
         **{field: result[field] for field in ('width', 'top', 'x', 'bottom', 'plot', 'height', 'proportional_reference_plot', 'max_km')},
         visible_branches=tuple(model.branches[i] for i in result['visible_branches']),
         visible_events=tuple(model.events[i] for i in result['visible_events']),
@@ -581,7 +946,15 @@ def build(model, layout, options, command):
         event_label_lines=mapping('event_label_lines'), label_x_positions=mapping('label_x_positions'), main_stem_layer=tuple(result['main_stem_layer']),
         legend_layer=tuple(result['legend_layer']),
         event_symbols={id(model.events[i]): markup for i, markup in result['event_symbols']},
+        event_annotations=tuple(tuple(parts) for _, parts in result['event_annotations']),
+        event_containers=tuple(tuple(parts) for _, parts in result['event_containers']),
         side_event_symbols={(id(model.branches[i]), j): markup for i, j, markup in result['side_event_symbols']},
+        side_route_geometry={id(model.branches[i]): (tuple(lines), dict(offsets)) for i, lines, offsets in result['side_route_geometry']},
+        side_tributary_geometry={(id(model.branches[i]), j): tuple(lines) for i, j, lines in result['side_tributary_geometry']},
+        passage_shapes=tuple(markup for _, markup in result['passage_shapes']),
+        passage_interactions=tuple(tuple(lines) for _, lines in result['passage_interactions']),
+        passage_labels=tuple(markup for _, markup in result['passage_labels']),
+        passage_containers=tuple(tuple(parts) for _, parts in result['passage_containers']),
         terminal_geometry=dict(result['terminal_geometry']),
         branch_geometry=None if result['branch_geometry'] is None else {id(model.branches[i]): tuple(pair[1]) for i, pair in zip(result['visible_branches'], result['branch_geometry'])})
 
@@ -601,6 +974,38 @@ def equivalent(actual, expected, model):
     for event in expected.visible_events:
         if actual.event_symbols[id(event)] != _event_symbol(event, expected.x, expected.y(event.km)):
             raise ValueError("Rust/Python event symbol mismatch")
+    from .svg_renderer import _side_route_geometry_python
+    for branch in expected.visible_branches:
+        if id(branch) in actual.side_route_geometry:
+            lines, offsets = _side_route_geometry_python(branch, expected)
+            native_lines, native_offsets = actual.side_route_geometry[id(branch)]
+            if native_lines != tuple(lines) or native_offsets != offsets or any(type(native_offsets[i]) is not type(v) for i, v in offsets.items()):
+                raise ValueError("Rust/Python side route geometry mismatch")
+    from .svg_renderer import _side_tributary_geometry_python
+    for branch in expected.visible_branches:
+        for j, child in enumerate(branch.side_tributaries):
+            cache_key = (id(branch), j)
+            if cache_key in actual.side_tributary_geometry and actual.side_tributary_geometry[cache_key] != tuple(_side_tributary_geometry_python(branch, child, expected)):
+                raise ValueError("Rust/Python side tributary geometry mismatch")
+    from .svg_renderer import _passage_shape_python
+    if actual.passage_shapes != tuple(_passage_shape_python(p, expected.x) for p in expected.passage_placements):
+        raise ValueError("Rust/Python passage shape mismatch")
+    from .svg_renderer import _passage_interactions_python
+    if actual.passage_interactions != _passage_interactions_python(expected):
+        raise ValueError("Rust/Python passage interaction mismatch")
+    from .svg_renderer import _event_container_python
+    if actual.event_containers != tuple(_event_container_python(e) for e in expected.visible_events):
+        raise ValueError('Rust/Python event container mismatch')
+    from .svg_renderer import _event_annotation_python
+    if actual.event_annotations != tuple(_event_annotation_python(e, model, expected, expected.debug)
+                                         for e in expected.visible_events):
+        raise ValueError('Rust/Python event annotation mismatch')
+    from .svg_renderer import _passage_containers_python
+    if actual.passage_containers != _passage_containers_python(expected):
+        raise ValueError('native passage container mismatch')
+    from .svg_renderer import _passage_labels_python
+    if actual.passage_labels != _passage_labels_python(expected, expected.debug):
+        raise ValueError("Rust/Python passage label mismatch")
     from .svg_renderer import _side_event_symbol_python
     for branch in expected.visible_branches:
         for j, event in enumerate(branch.side_events):
@@ -611,7 +1016,7 @@ def equivalent(actual, expected, model):
     if actual.legend_layer and actual.legend_layer != tuple(_render_legend_layer_python(model, expected)):
         raise ValueError("Rust/Python legend SVG mismatch")
     for field in fields(expected):
-        if field.name not in ('y', 'main_stem_layer', 'branch_geometry', 'terminal_geometry', 'event_symbols', 'legend_layer', 'side_event_symbols') and getattr(actual, field.name) != getattr(expected, field.name):
+        if field.name not in ('y', 'main_stem_layer', 'branch_geometry', 'terminal_geometry', 'event_symbols', 'legend_layer', 'side_event_symbols', 'side_route_geometry', 'side_tributary_geometry', 'passage_shapes', 'passage_interactions', 'passage_labels', 'passage_containers', 'event_annotations', 'event_containers') and getattr(actual, field.name) != getattr(expected, field.name):
             raise ValueError(f'Rust/Python river render-plan mismatch: {field.name}')
     for name in ('width', 'x', 'top', 'plot', 'bottom', 'height'):
         if type(getattr(actual, name)) is not type(getattr(expected, name)):

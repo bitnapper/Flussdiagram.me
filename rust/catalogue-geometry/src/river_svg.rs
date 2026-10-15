@@ -943,6 +943,23 @@ pub(crate) fn event_symbol(event: &Value, x: &Value, y: f64, prefix: &str) -> St
     format!("<title>{title}</title><circle id=\"{symbol_id}\" class=\"{css}\" cx=\"{x}\" cy=\"{y:.2}\" r=\"{radius}\"/>")
 }
 
+fn receiver_title(kind: &str) -> &str {
+    match kind {
+        "river" => "Fluss",
+        "stream" => "Bach",
+        "canal" => "Kanal",
+        "drain" => "Graben",
+        "ditch" => "Graben",
+        "lake" => "See",
+        "pond" => "Teich",
+        "reservoir" => "Stausee",
+        "basin" => "Becken",
+        "sea" => "Meer",
+        "water" => "Gewässerfläche",
+        _ => kind,
+    }
+}
+
 /// Serialize the complete legend from native kind ordering and final dimensions.
 pub(crate) fn legend(model: &Value, plan: &Value) -> Result<Vec<String>, String> {
     use crate::river_render_plan::{arr, num, present, text};
@@ -1043,22 +1060,6 @@ pub(crate) fn legend(model: &Value, plan: &Value) -> Result<Vec<String>, String>
             },
         ));
     }
-    fn receiver_title(kind: &str) -> &str {
-        match kind {
-            "river" => "Fluss",
-            "stream" => "Bach",
-            "canal" => "Kanal",
-            "drain" => "Graben",
-            "ditch" => "Graben",
-            "lake" => "See",
-            "pond" => "Teich",
-            "reservoir" => "Stausee",
-            "basin" => "Becken",
-            "sea" => "Meer",
-            "water" => "Gewässerfläche",
-            _ => kind,
-        }
-    }
     for kind in arr(plan, "passage_kinds") {
         row += 1;
         yy = base + row as f64 * 24.;
@@ -1148,24 +1149,20 @@ pub(crate) fn legend(model: &Value, plan: &Value) -> Result<Vec<String>, String>
     Ok(out)
 }
 
-/// Model-indexed glyphs on the parallel spine or its inner routes.
-pub(crate) fn side_event_symbols(
+struct SideRoute {
+    index: usize,
+    start: f64,
+    end: f64,
+    offset: f64,
+    integer: bool,
+}
+fn side_routes(
     b: &Value,
-    bx: i64,
-    sign: i64,
     diagonal: bool,
     y: &impl Fn(f64) -> f64,
-    show_fish: bool,
-) -> Result<Vec<Value>, String> {
+) -> Result<Vec<SideRoute>, String> {
     use crate::river_render_plan::{arr, num, present, text};
-    use serde_json::json;
-    if arr(b, "side_events")
-        .iter()
-        .all(|e| text(e, "kind") == "fish_pass" && !show_fish)
-    {
-        return Ok(Vec::new());
-    }
-    let mut offsets = std::collections::BTreeMap::new();
+    let mut result = Vec::new();
     let routes = arr(b, "side_paths");
     let connections = arr(b, "connections");
     if !routes.is_empty() && !connections.is_empty() {
@@ -1195,11 +1192,41 @@ pub(crate) fn side_event_symbols(
                         (16., 32., 12., span * 0.35)
                     };
                     let offset = raw.max(low).min(high) + i as f64 * step;
-                    offsets.insert(i as i64, (offset, raw <= low || raw >= high));
+                    result.push(SideRoute {
+                        index: i,
+                        start: y(start),
+                        end: y(end),
+                        offset,
+                        integer: raw <= low || raw >= high,
+                    });
                 }
             }
         }
     }
+    Ok(result)
+}
+
+/// Model-indexed glyphs on the parallel spine or its inner routes.
+pub(crate) fn side_event_symbols(
+    b: &Value,
+    bx: i64,
+    sign: i64,
+    diagonal: bool,
+    y: &impl Fn(f64) -> f64,
+    show_fish: bool,
+) -> Result<Vec<Value>, String> {
+    use crate::river_render_plan::{arr, num, present, text};
+    use serde_json::json;
+    if arr(b, "side_events")
+        .iter()
+        .all(|e| text(e, "kind") == "fish_pass" && !show_fish)
+    {
+        return Ok(Vec::new());
+    }
+    let offsets: std::collections::BTreeMap<_, _> = side_routes(b, diagonal, y)?
+        .into_iter()
+        .map(|r| (r.index as i64, (r.offset, r.integer)))
+        .collect();
     arr(b, "side_events")
         .iter()
         .enumerate()
@@ -1221,4 +1248,442 @@ pub(crate) fn side_event_symbols(
             Ok(json!([i, event_symbol(e, &x, y(num(e, "km")?), "event")]))
         })
         .collect()
+}
+
+pub(crate) fn side_route_geometry(
+    b: &Value,
+    bx: i64,
+    sign: i64,
+    diagonal: bool,
+    y: &impl Fn(f64) -> f64,
+) -> Result<Value, String> {
+    use serde_json::json;
+    let routes = side_routes(b, diagonal, y)?;
+    let mut lines = Vec::new();
+    let mut offsets = Vec::new();
+    for r in routes {
+        let i = r.index;
+        offsets.push(json!([
+            i,
+            if r.integer {
+                json!(r.offset as i64)
+            } else {
+                json!(r.offset)
+            }
+        ]));
+        let outer = bx as f64 + sign as f64 * r.offset;
+        let id = format!(
+            "{}-{i}",
+            b["way_id"].as_str().ok_or("invalid route parent id")?
+        );
+        let ids = b["side_paths"][i]["way_ids"]
+            .as_array()
+            .filter(|a| !a.is_empty())
+            .ok_or("missing side route ways")?;
+        let ways = ids
+            .iter()
+            .map(|v| v.as_str().ok_or("invalid side route way"))
+            .collect::<Result<Vec<_>, _>>()?;
+        let (start, end) = (r.start, r.end);
+        let (first, last, path) = if diagonal {
+            let delta = ((outer - bx as f64).abs() * 30_f64.to_radians().tan())
+                .min((end - start).abs() / 2.);
+            let direction = if end >= start { 1. } else { -1. };
+            let first = start + direction * delta;
+            let last = end - direction * delta;
+            (first,last,format!("M {:.2} {start:.2} L {outer:.2} {first:.2} L {outer:.2} {last:.2} L {:.2} {end:.2}",bx as f64,bx as f64))
+        } else {
+            (start,end,format!("M {:.2} {start:.2} L {outer:.2} {start:.2} L {outer:.2} {end:.2} L {:.2} {end:.2}",bx as f64,bx as f64))
+        };
+        lines.push(format!("<path id=\"side-route-{id}\" class=\"branch branch-side-stream side-route\" data-osm-way-id=\"{}\" data-osm-way-ids=\"{}\" d=\"{path}\"/>",ways[0],ways.join(",")));
+        if diagonal {
+            lines.push(diagonal_flow(
+                bx as f64,
+                start,
+                outer,
+                first,
+                5.,
+                &format!("flow-side-route-{id}-outlet"),
+                "flow-indicator-branch",
+            ));
+            lines.push(diagonal_flow(
+                outer,
+                last,
+                bx as f64,
+                end,
+                5.,
+                &format!("flow-side-route-{id}-inlet"),
+                "flow-indicator-branch",
+            ));
+        }
+        let direction = if end > start { "down" } else { "up" };
+        let (a, z) = if direction == "down" {
+            (first.min(last), first.max(last))
+        } else {
+            (first.max(last), first.min(last))
+        };
+        let flow = diagonal_flow(outer,a,outer,z,5.,&format!("flow-side-route-{id}"),&format!("flow-indicator-vertical flow-{direction} flow-indicator-branch flow-indicator-side-stream"));
+        if !flow.is_empty() {
+            lines.push(flow);
+        }
+    }
+    Ok(json!([lines, offsets]))
+}
+
+/// Attachment coordinates reuse the typed inner-route offsets.
+pub(crate) fn side_child_attachment(
+    child: &Value,
+    bx: f64,
+    sign: f64,
+    offsets: &Value,
+) -> Result<f64, String> {
+    if child["side_route_index"].is_null() {
+        return Ok(bx);
+    }
+    let index = child["side_route_index"]
+        .as_i64()
+        .ok_or("invalid child route index")?;
+    let offset = offsets
+        .as_array()
+        .ok_or("invalid side lane offsets")?
+        .iter()
+        .find(|p| p[0].as_i64() == Some(index))
+        .and_then(|p| p[1].as_f64())
+        .unwrap_or((32 + index * 18) as f64);
+    Ok(bx + sign * offset)
+}
+pub(crate) fn side_tributary_geometry(
+    child: &Value,
+    attachment: f64,
+    sign: i64,
+    yy: f64,
+    label: Option<(f64, f64)>,
+) -> Result<Vec<String>, String> {
+    use crate::river_render_plan::text;
+    let id = child["way_id"].as_str().ok_or("invalid child way id")?;
+    if let Some((outer, ey)) = label {
+        let kind = text(child, "kind");
+        let outgoing = kind == "distributary"
+            || (kind == "transfer" && text(child, "transfer_role") == "source");
+        let (a, b, c, d) = if outgoing {
+            (attachment, yy, outer, ey)
+        } else {
+            (outer, ey, attachment, yy)
+        };
+        Ok(vec![format!("<path id=\"branch-path-way-{id}\" class=\"branch branch-{} branch-side-tributary\" d=\"M {attachment:.2} {yy:.2} L {outer:.2} {ey:.2}\"/>",escape(kind)),
+            diagonal_flow(a,b,c,d,5.,&format!("flow-branch-way-{id}"),"flow-indicator-branch")])
+    } else {
+        let outer = attachment
+            + sign as f64
+                * if child["side_route_index"].is_null() {
+                    58.
+                } else {
+                    32.
+                };
+        let path = format!("<path id=\"branch-path-way-{id}\" class=\"branch branch-tributary branch-side-tributary\" d=\"M {outer:.2} {yy:.2} L {attachment:.2} {yy:.2}\"/>");
+        let flow = horizontal(
+            outer,
+            attachment,
+            yy,
+            if sign < 0 { "right" } else { "left" },
+            &format!("flow-branch-way-{id}"),
+            "flow-indicator-branch flow-indicator-tributary",
+        );
+        let mut out = vec![path];
+        if !flow.is_empty() {
+            out.push(flow);
+        }
+        Ok(out)
+    }
+}
+
+/// Surface markup follows the ordered native placements, never object IDs.
+pub(crate) fn passage_shape(passage: &Value, placement: &Value, x: f64) -> Result<String, String> {
+    use crate::river_render_plan::{num, text};
+    let width = num(placement, "width")?;
+    let top = num(placement, "top_y")?;
+    let height = (num(placement, "bottom_y")? - top).max(1.);
+    let radius = (height / 2.).min(18.);
+    Ok(format!("<rect class=\"passage-shape passage-shape-{}\" x=\"{:.2}\" y=\"{top:.2}\" width=\"{width:.2}\" height=\"{height:.2}\" rx=\"{radius:.2}\"/>",escape(text(passage,"kind")),x-width/2.))
+}
+
+fn passage_label_coordinates(plan: &Value, p: &Value) -> Result<(f64, f64, f64), String> {
+    use crate::river_render_plan::{arr, num};
+    use serde_json::json;
+    let lookup = |field: &str, key: &Value| -> Option<f64> {
+        arr(plan, field)
+            .iter()
+            .find(|p| p[0] == *key)
+            .and_then(|p| p[1].as_f64())
+    };
+    let x = num(plan, "x")?;
+    let key = json!(["passage", p["key"]]);
+    let sign = lookup("flexible_label_sides", &key).ok_or("missing passage label side")?;
+    let width = num(p, "width")?;
+    let offset = p["label_offset"].as_f64().unwrap_or(width / 2. + 12.);
+    let lx = lookup("label_x_positions", &key).unwrap_or(x + sign * offset);
+    let ly = lookup("label_positions", &key).unwrap_or(num(p, "desired_label_y")?);
+    Ok((sign, lx, ly))
+}
+
+/// Passage pointers must be serialized after final label positions and x overrides.
+pub(crate) fn passage_interactions(model: &Value, plan: &Value) -> Result<Value, String> {
+    use crate::river_render_plan::{arr, num, text};
+    use serde_json::json;
+    let mut result = Vec::new();
+    for p in arr(plan, "passage_placements") {
+        let index = p["passage_index"]
+            .as_u64()
+            .ok_or("invalid passage interaction index")? as usize;
+        let passage = &model["passages"][index];
+        let (sign, lx, ly) = passage_label_coordinates(plan, p)?;
+        let x = num(plan, "x")?;
+        let width = num(p, "width")?;
+        let sx = x + sign * width / 2.;
+        let sy = (num(p, "top_y")? + num(p, "bottom_y")?) / 2.;
+        let id = format!(
+            "{}-{}",
+            escape(text(passage, "object_type")),
+            escape(
+                passage["osm_id"]
+                    .as_str()
+                    .ok_or("invalid passage identity")?
+            )
+        );
+        let ex = lx - sign * 4.;
+        let ey = ly - 4.;
+        let leader = if (ey - sy).abs() < 0.5 {
+            String::new()
+        } else {
+            format!("<path id=\"passage-label-leader-{id}\" class=\"label-leader passage-label-leader\" d=\"M {sx:.2} {sy:.2} L {ex:.2} {ey:.2}\"/>")
+        };
+        let hitbox = format!("<path id=\"passage-hitbox-{id}\" class=\"interaction-hitbox passage-hitbox\" d=\"M {sx:.2} {sy:.2} L {lx:.2} {ey:.2}\" aria-hidden=\"true\"/>");
+        result.push(json!([index, [leader, hitbox]]));
+    }
+    Ok(json!(result))
+}
+
+/// Visible text and optional debug link in final passage-placement order.
+pub(crate) fn passage_labels(model: &Value, plan: &Value, debug: bool) -> Result<Value, String> {
+    use crate::river_render_plan::{arr, text};
+    use serde_json::json;
+    let mut result = Vec::new();
+    for p in arr(plan, "passage_placements") {
+        let index = p["passage_index"]
+            .as_u64()
+            .ok_or("invalid passage label index")? as usize;
+        let passage = &model["passages"][index];
+        let (sign, lx, ly) = passage_label_coordinates(plan, p)?;
+        let kind = text(passage, "kind");
+        let title = if kind == "rapids" {
+            "Stromschnellen"
+        } else {
+            receiver_title(kind)
+        };
+        let label = if text(passage, "label").is_empty() {
+            title
+        } else {
+            text(passage, "label")
+        };
+        let slug = format!(
+            "{}-{}",
+            escape(text(passage, "object_type")),
+            escape(
+                passage["osm_id"]
+                    .as_str()
+                    .ok_or("invalid passage label identity")?
+            )
+        );
+        let trigger = if debug {
+            format!(" <a class=\"debug-trigger\" href=\"#debug-card-passage-{slug}\"><tspan class=\"debug-trigger-text\">ⓘ</tspan></a>")
+        } else {
+            String::new()
+        };
+        let anchor = if sign > 0. { "start" } else { "end" };
+        result.push(json!([index,format!("<text id=\"passage-label-{slug}\" class=\"passage-label passage-label-{}\" x=\"{lx:.2}\" y=\"{ly:.2}\" text-anchor=\"{anchor}\">{}{trigger}</text>",escape(kind),escape(label))]));
+    }
+    Ok(json!(result))
+}
+
+/// Accessible group boundaries follow final sides and placement depth.
+pub(crate) fn passage_containers(model: &Value, plan: &Value) -> Result<Value, String> {
+    use crate::river_render_plan::{arr, text};
+    use serde_json::json;
+    let mut result = Vec::new();
+    for p in arr(plan, "passage_placements") {
+        let index = p["passage_index"]
+            .as_u64()
+            .ok_or("invalid passage container index")? as usize;
+        let passage = &model["passages"][index];
+        let (sign, _, _) = passage_label_coordinates(plan, p)?;
+        let kind = text(passage, "kind");
+        let base = match kind {
+            "rapids" => "Stromschnellen",
+            "" => "Gewässer",
+            _ => receiver_title(kind),
+        };
+        let label = text(passage, "label");
+        let name = if label.is_empty() {
+            base.to_owned()
+        } else {
+            format!("{base}: {label}")
+        };
+        let object_type = escape(text(passage, "object_type"));
+        let id = escape(
+            passage["osm_id"]
+                .as_str()
+                .ok_or("invalid passage container identity")?,
+        );
+        let depth = p["depth"]
+            .as_u64()
+            .ok_or("invalid passage container depth")?;
+        let side = if sign > 0. { "right" } else { "left" };
+        let opening = format!("<g id=\"passage-{object_type}-{id}\" class=\"passage passage-{} passage-depth-{depth} render-side-{side}\" data-osm-{object_type}-id=\"{id}\" role=\"group\" aria-label=\"{}\" tabindex=\"0\">", escape(kind), escape(&name));
+        result.push(json!([
+            index,
+            [
+                opening,
+                format!("<title>{}</title>", escape(&name)),
+                "</g>".to_owned()
+            ]
+        ]));
+    }
+    Ok(json!(result))
+}
+
+/// Main-course event text and pointers, serialized after final label planning.
+pub(crate) fn event_annotations(
+    model: &Value,
+    layout: &Value,
+    plan: &Value,
+    debug: bool,
+    y: impl Fn(f64) -> f64,
+) -> Result<Value, String> {
+    use crate::river_render_plan::{arr, identity, num, present, text};
+    use serde_json::json;
+    let mut result = Vec::new();
+    let lookup = |field: &str, key: &Value| -> Option<Value> {
+        arr(plan, field)
+            .iter()
+            .find(|p| p[0] == *key)
+            .map(|p| p[1].clone())
+    };
+    let x = num(plan, "x")?;
+    for raw_index in arr(plan, "visible_events") {
+        let index = raw_index.as_u64().ok_or("invalid event annotation index")? as usize;
+        let event = &model["events"][index];
+        let key = identity(event);
+        let slug = format!(
+            "{}-{}",
+            escape(key[0].as_str().unwrap_or("node")),
+            escape(key[1].as_str().unwrap_or("None"))
+        );
+        let kind = text(event, "kind");
+        let label = text(event, "label");
+        let sign = lookup("event_label_sides", &key)
+            .and_then(|v| v.as_f64())
+            .ok_or("missing event annotation side")?;
+        let donor = (present(&model["source_donor"]) || present(&model["source_waterbody"]))
+            && kind == "source"
+            && event["node_id"] == model["source_node_id"];
+        let default_offset = if donor {
+            layout["mouth_receiver_half_width"]
+                .as_i64()
+                .ok_or("invalid source label width")?
+                + 16
+        } else {
+            24
+        };
+        let offset = lookup("event_label_offsets", &key).unwrap_or(json!(default_offset));
+        let tx = x + sign * offset.as_f64().ok_or("invalid event annotation offset")?;
+        let tx_value = if let Some(offset) = offset.as_i64() {
+            json!(plan["x"].as_i64().ok_or("invalid event x")? + sign as i64 * offset)
+        } else {
+            json!(tx)
+        };
+        let tx_raw = crate::artifact_json::number(tx_value.as_number().unwrap());
+        let yy = y(num(event, "km")?);
+        let ty = lookup("label_positions", &json!(["event", key]))
+            .and_then(|v| v.as_f64())
+            .unwrap_or(yy + 5.);
+        let anchor = if sign < 0. { "end" } else { "start" };
+        let shared = arr(plan, "shared_event_km").contains(&&key);
+        let mut parts = Vec::new();
+        if kind != "mouth" && (!shared || !label.is_empty()) && (ty - 5. - yy).abs() >= 0.5 {
+            parts.push(format!("<path id=\"event-label-leader-{slug}\" class=\"label-leader event-label-leader\" d=\"M {:.2} {yy:.2} L {:.2} {:.2}\"/>", x + sign * 10., tx - sign * 4., ty - 5.));
+        }
+        parts.push(format!("<path id=\"event-hitbox-{slug}\" class=\"interaction-hitbox event-hitbox\" d=\"M {x:.2} {yy:.2} L {tx:.2} {:.2}\" aria-hidden=\"true\"/>", ty - 5.));
+        let km = format!("{:.1} km", num(event, "km")?);
+        let lines = lookup("event_label_lines", &key).unwrap_or(json!([]));
+        let lines = lines.as_array().ok_or("invalid event annotation lines")?;
+        let (markup, wrapped) = if lines.len() > 1 {
+            let mut markup = String::new();
+            for (i, line) in lines.iter().enumerate() {
+                let dy = if i == 0 {
+                    -((lines.len() - 1) as i64) * 20
+                } else {
+                    20
+                };
+                markup.push_str(&format!(
+                    "<tspan x=\"{tx:.2}\" dy=\"{dy}\">{}</tspan>",
+                    escape(line.as_str().ok_or("invalid event label line")?)
+                ));
+            }
+            (markup, true)
+        } else if shared {
+            (escape(label), false)
+        } else if label.is_empty() {
+            (escape(&km), false)
+        } else {
+            let (first, second) = if anchor == "start" {
+                (km.as_str(), label)
+            } else {
+                (label, km.as_str())
+            };
+            let combined = format!("{first} — {second}");
+            let available = if anchor == "start" {
+                num(plan, "width")? - tx - 12.
+            } else {
+                tx - 12.
+            };
+            if combined.chars().count() as f64 * 7.5 <= available.max(140.) {
+                (escape(&combined), false)
+            } else {
+                let span_x = if tx_value.is_i64() {
+                    tx_raw.clone()
+                } else {
+                    format!("{tx:.2}")
+                };
+                (format!("<tspan x=\"{span_x}\" dy=\"-0.35em\">{} — </tspan><tspan x=\"{span_x}\" dy=\"1.1em\">{}</tspan>", escape(first), escape(second)), true)
+            }
+        };
+        if !markup.is_empty() || debug {
+            let trigger = if debug {
+                format!(" <a class=\"debug-trigger\" href=\"#debug-card-event-{slug}\"><tspan class=\"debug-trigger-text\">ⓘ</tspan></a>")
+            } else {
+                String::new()
+            };
+            let wrapped = if wrapped { " label-wrapped" } else { "" };
+            parts.push(format!("<text id=\"event-label-{slug}\" class=\"event-label event-label-{}{wrapped}\" x=\"{tx_raw}\" y=\"{ty:.2}\" text-anchor=\"{anchor}\">{markup}{trigger}</text>", escape(kind)));
+        }
+        result.push(json!([index, parts]));
+    }
+    Ok(json!(result))
+}
+
+/// Group boundaries preserve event identity in visible model-index order.
+pub(crate) fn event_containers(model: &Value, plan: &Value) -> Result<Value, String> {
+    use crate::river_render_plan::{arr, identity, text};
+    use serde_json::json;
+    let mut result = Vec::new();
+    for raw in arr(plan, "visible_events") {
+        let index = raw.as_u64().ok_or("invalid event container index")? as usize;
+        let event = &model["events"][index];
+        let id = identity(event);
+        let object = escape(id[0].as_str().unwrap_or("node"));
+        let osm_id = escape(id[1].as_str().unwrap_or("None"));
+        let opening = format!("<g id=\"event-{object}-{osm_id}\" class=\"event event-object event-object-{}\" data-osm-{object}-id=\"{osm_id}\">", escape(text(event, "kind")));
+        result.push(json!([index, [opening, "</g>".to_owned()]]));
+    }
+    Ok(json!(result))
 }

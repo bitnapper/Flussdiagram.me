@@ -1,8 +1,29 @@
 # Native compact/wide river render plans
 
-Current protocol is 65: side-network event symbols and their attachment
-coordinates are native. See river-svg-side-event-migration.md. Earlier
-protocol/scope descriptions below record their historical migration stages.
+Current protocol is 73: main-course event group boundaries preserve ordered native
+identities. See river-svg-event-container-migration.md.
+Protocol 72 added main-course event labels and interactions with final native
+planning and text wrapping. See river-svg-event-annotation-migration.md.
+Protocol 71 added passage containers and accessible titles with final native sides
+and depths. See river-svg-passage-container-migration.md.
+Protocol 70 added passage text and debug triggers with native escaping and final
+label coordinates. See river-svg-passage-label-migration.md.
+Earlier protocol/scope descriptions below record their historical migration stages.
+
+Protocol 69 added native passage leaders and pointer targets. See
+river-svg-passage-interaction-migration.md.
+
+Protocol 68 added native passage surfaces in final placement order. See
+river-svg-passage-shape-migration.md.
+
+Protocol 67 added native paths and arrows of child tributaries attached to side
+networks. See river-svg-side-tributary-migration.md.
+
+Protocol 66 added native inner side-route paths, arrows and typed lane offsets.
+See river-svg-side-route-migration.md.
+
+Protocol 65 added native side-network event symbols and attachment coordinates.
+See river-svg-side-event-migration.md.
 
 Protocol 64 added branch fish-pass glyphs to native branch geometry. See
 river-svg-branch-fish-migration.md.

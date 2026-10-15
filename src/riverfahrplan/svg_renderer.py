@@ -105,8 +105,17 @@ class SvgRenderPlan:
     branch_geometry: dict | None = None
     terminal_geometry: dict | None = None
     event_symbols: dict | None = None
+    event_annotations: tuple | None = None
+    event_containers: tuple | None = None
     legend_layer: tuple | None = None
     side_event_symbols: dict | None = None
+    side_route_geometry: dict | None = None
+    side_tributary_geometry: dict | None = None
+    passage_shapes: tuple | None = None
+    passage_interactions: tuple | None = None
+    passage_labels: tuple | None = None
+    passage_containers: tuple | None = None
+    debug: bool = False
 
 
 DEFAULT_LAYOUT_PRESET = "compact"
@@ -750,7 +759,8 @@ def _render_metro_branch(branch, model, plan, debug, link_mode,
             branch, branch_x, sign, y, width, debug, link_mode,
             show_unnamed_tributaries, show_fish_passes, plan.label_positions,
             metro_labels=plan.metro_labels, label_x_positions=plan.label_x_positions,
-            side_event_symbols=plan.side_event_symbols,
+            side_event_symbols=plan.side_event_symbols, side_route_geometry=plan.side_route_geometry,
+            side_tributary_geometry=plan.side_tributary_geometry,
         )
         out.extend(details)
         cards.extend(detail_cards)
@@ -762,14 +772,9 @@ def _render_metro_branch(branch, model, plan, debug, link_mode,
     return out, cards
 
 
-def _render_side_details(branch, branch_x, sign, y, width, debug, link_mode,
-                         show_unnamed_tributaries, show_fish_passes,
-                         label_positions, metro_labels=None, label_x_positions=None,
-                         side_event_symbols=None):
-    """Draw features attached to the side spine, not to the main stem."""
+def _render_side_route_geometry_python(branch, branch_x, sign, y, metro_labels=None):
+    """Reference inner-route paths, chevrons and lane offsets."""
     output = []
-    cards = []
-    label_x_positions = label_x_positions or {}
     route_offsets = {}
     if branch.side_paths and branch.connections:
         ports = {item["role"]: item["km"] for item in branch.connections
@@ -823,7 +828,46 @@ def _render_side_details(branch, branch_x, sign, y, width, debug, link_mode,
                 )
                 if indicator:
                     output.append(indicator)
-    for child in branch.side_tributaries:
+    return output, route_offsets
+
+
+def _render_side_tributary_geometry_python(child, attachment_x, sign, yy, spec=None):
+    """Reference child-branch path and flow arrow, without labels/hitboxes."""
+    out = []
+    if spec is not None:
+        outer_x = spec.outer_x
+        path = f"M {attachment_x:.2f} {yy:.2f} L {outer_x:.2f} {spec.outer_y:.2f}"
+        out.append(f'<path id="branch-path-way-{child.way_id}" '
+                   f'class="branch branch-{child.kind} branch-side-tributary" d="{path}"/>')
+        points = (attachment_x, yy, outer_x, spec.outer_y) if metro.is_outgoing(child) else (
+            outer_x, spec.outer_y, attachment_x, yy)
+        out.append(_diagonal_flow_indicator(*points, 5, f"flow-branch-way-{child.way_id}", "flow-indicator-branch"))
+    else:
+        outer_x = attachment_x + sign * (58 if child.side_route_index is None else 32)
+        out.append(f'<path id="branch-path-way-{child.way_id}" '
+                   f'class="branch branch-tributary branch-side-tributary" '
+                   f'd="M {outer_x:.2f} {yy:.2f} L {attachment_x:.2f} {yy:.2f}"/>')
+        indicator = _horizontal_flow_indicator(outer_x, attachment_x, yy,
+            _branch_flow_direction("tributary", sign), 5, f"flow-branch-way-{child.way_id}",
+            "flow-indicator-branch flow-indicator-tributary")
+        if indicator: out.append(indicator)
+    return out
+
+
+def _render_side_details(branch, branch_x, sign, y, width, debug, link_mode,
+                         show_unnamed_tributaries, show_fish_passes,
+                         label_positions, metro_labels=None, label_x_positions=None,
+                         side_event_symbols=None, side_route_geometry=None, side_tributary_geometry=None):
+    """Draw features attached to the side spine, not to the main stem."""
+    output = []
+    cards = []
+    label_x_positions = label_x_positions or {}
+    if side_route_geometry is None:
+        route_lines, route_offsets = _render_side_route_geometry_python(branch, branch_x, sign, y, metro_labels)
+    else:
+        route_lines, route_offsets = side_route_geometry[id(branch)]
+    output.extend(route_lines)
+    for child_index, child in enumerate(branch.side_tributaries):
         if not _branch_is_visible(child, show_unnamed_tributaries, show_fish_passes):
             continue
         yy = y(child.junction_km)
@@ -867,12 +911,8 @@ def _render_side_details(branch, branch_x, sign, y, width, debug, link_mode,
             spec = metro_labels[("side_tributary", branch.way_id, child.way_id)]
             outer_x = spec.outer_x
             path = f"M {attachment_x:.2f} {yy:.2f} L {outer_x:.2f} {spec.outer_y:.2f}"
-            output.append(f'<path id="branch-path-way-{child.way_id}" '
-                          f'class="branch branch-{child.kind} branch-side-tributary" d="{path}"/>')
-            points = (attachment_x, yy, outer_x, spec.outer_y) if metro.is_outgoing(child) else (
-                outer_x, spec.outer_y, attachment_x, yy)
-            output.append(_diagonal_flow_indicator(
-                *points, 5, f"flow-branch-way-{child.way_id}", "flow-indicator-branch"))
+            output.extend(_render_side_tributary_geometry_python(child, attachment_x, sign, yy, spec)
+                          if side_tributary_geometry is None else side_tributary_geometry[(id(branch), child_index)])
             output.append(_waterway_link(
                 _interaction_hitbox(f"branch-hitbox-way-{child.way_id}", path, "branch-hitbox")
                 + spec.markup(f"branch-label-way-{child.way_id}", "branch-label branch-side-tributary"),
@@ -883,19 +923,8 @@ def _render_side_details(branch, branch_x, sign, y, width, debug, link_mode,
                 output.append(_debug_trigger(f"debug-card-branch-way-{child.way_id}"))
             output.append("</g>")
             continue
-        output.append(
-            f'<path id="branch-path-way-{child.way_id}" '
-            f'class="branch branch-tributary branch-side-tributary" '
-            f'd="M {outer_x:.2f} {yy:.2f} L {attachment_x:.2f} {yy:.2f}"/>'
-        )
-        indicator = _horizontal_flow_indicator(
-            outer_x, attachment_x, yy,
-            _branch_flow_direction("tributary", sign), 5,
-            f"flow-branch-way-{child.way_id}",
-            "flow-indicator-branch flow-indicator-tributary",
-        )
-        if indicator:
-            output.append(indicator)
+        output.extend(_render_side_tributary_geometry_python(child, attachment_x, sign, yy)
+                      if side_tributary_geometry is None else side_tributary_geometry[(id(branch), child_index)])
         label_y = label_positions.get(("side_tributary", branch.way_id, child.way_id), yy + 5)
         leader = _label_leader(
             f"branch-label-leader-way-{child.way_id}", outer_x, yy,
@@ -1169,30 +1198,97 @@ def _passage_blocked_sides(placement, branches, branch_signs):
     return blocked
 
 
+def _passage_shape_python(placement, x):
+    """Reference SVG surface for one already planned passage."""
+    passage = placement["passage"]
+    height = max(1, placement["bottom_y"] - placement["top_y"])
+    width = placement["width"]
+    return (f'<rect class="passage-shape passage-shape-{passage.kind}" '
+            f'x="{x - width / 2:.2f}" y="{placement["top_y"]:.2f}" '
+            f'width="{width:.2f}" height="{height:.2f}" '
+            f'rx="{min(18, height / 2):.2f}"/>')
+
+
+def _passage_interaction_python(placement, x, sign, label_x, label_y):
+    """Reference leader and pointer target for a final passage label."""
+    passage = placement["passage"]
+    start_x = x + sign * placement["width"] / 2
+    middle_y = (placement["top_y"] + placement["bottom_y"]) / 2
+    leader = _label_leader(
+        f"passage-label-leader-{passage.object_type}-{passage.osm_id}",
+        start_x, middle_y, label_x - sign * 4, label_y - 4, "passage-label-leader")
+    hitbox = _interaction_hitbox(
+        f"passage-hitbox-{passage.object_type}-{passage.osm_id}",
+        f"M {start_x:.2f} {middle_y:.2f} L {label_x:.2f} {label_y - 4:.2f}", "passage-hitbox")
+    return leader, hitbox
+
+
+def _passage_interactions_python(plan):
+    result = []
+    for p in plan.passage_placements:
+        key = ("passage", p["key"])
+        sign = plan.flexible_label_sides[key]
+        offset = p.get("label_offset", p["width"] / 2 + 12)
+        lx = plan.label_x_positions.get(key, plan.x + sign * offset)
+        ly = plan.label_positions.get(key, p["desired_label_y"])
+        result.append(_passage_interaction_python(p, plan.x, sign, lx, ly))
+    return tuple(result)
+
+
+def _passage_label_python(passage, label_x, label_y, sign, debug):
+    """Reference visible passage text, including its optional debug trigger."""
+    label = passage.label or PASSAGE_TITLES.get(passage.kind, passage.kind)
+    parts = [escape(label)]
+    if debug:
+        parts.append(_debug_trigger(f"debug-card-passage-{passage.object_type}-{passage.osm_id}"))
+    anchor = "start" if sign > 0 else "end"
+    return (f'<text id="passage-label-{passage.object_type}-{passage.osm_id}" '
+            f'class="passage-label passage-label-{passage.kind}" '
+            f'x="{label_x:.2f}" y="{label_y:.2f}" text-anchor="{anchor}">'
+            f'{"".join(parts)}</text>')
+
+
+def _passage_labels_python(plan, debug):
+    labels = []
+    for p in plan.passage_placements:
+        key = ("passage", p["key"])
+        sign = plan.flexible_label_sides[key]
+        offset = p.get("label_offset", p["width"] / 2 + 12)
+        lx = plan.label_x_positions.get(key, plan.x + sign * offset)
+        ly = plan.label_positions.get(key, p["desired_label_y"])
+        labels.append(_passage_label_python(p["passage"], lx, ly, sign, debug))
+    return tuple(labels)
+
+
+def _passage_container_python(placement, sign):
+    """Reference container and accessible title for one final placement."""
+    passage = placement["passage"]
+    name = _accessible_object_name(passage.kind, passage.label, PASSAGE_TITLES)
+    side = "right" if sign > 0 else "left"
+    opening = (f'<g id="passage-{passage.object_type}-{passage.osm_id}" '
+               f'class="passage passage-{passage.kind} passage-depth-{placement["depth"]} '
+               f'render-side-{side}" '
+               f'data-osm-{passage.object_type}-id="{passage.osm_id}" '
+               f'{_accessibility_attributes(name)}>')
+    return opening, _accessible_title(name), "</g>"
+
+
+def _passage_containers_python(plan):
+    return tuple(_passage_container_python(p, plan.flexible_label_sides[("passage", p["key"])])
+                 for p in plan.passage_placements)
+
+
 def _render_passages(placements, label_sides, label_positions, x, debug, width,
-                     label_x_positions=None):
+                     label_x_positions=None, passage_shapes=None, passage_interactions=None, passage_labels=None, passage_containers=None):
     out = []
     cards = []
     label_x_positions = label_x_positions or {}
-    for placement in placements:
+    for placement_index, placement in enumerate(placements):
         passage = placement["passage"]
-        depth = placement["depth"]
         passage_width = placement["width"]
-        top_y = placement["top_y"]
-        bottom_y = placement["bottom_y"]
         key = placement["key"]
         sign = label_sides[("passage", key)]
-        passage_height = max(1, bottom_y - top_y)
-        card_id = f"debug-card-passage-{passage.object_type}-{passage.osm_id}"
-        label = passage.label or PASSAGE_TITLES.get(passage.kind, passage.kind)
-        accessible_name = _accessible_object_name(
-            passage.kind,
-            passage.label,
-            PASSAGE_TITLES,
-        )
-        label_parts = [escape(label)]
         if debug:
-            label_parts.append(_debug_trigger(card_id))
             _card_id, card = _passage_debug_card(passage, width)
             cards.append(card)
         label_offset = placement.get("label_offset", passage_width / 2 + 12)
@@ -1201,41 +1297,20 @@ def _render_passages(placements, label_sides, label_positions, x, debug, width,
             ("passage", key),
             placement["desired_label_y"],
         )
-        anchor = "start" if sign > 0 else "end"
-        rendered_side = "right" if sign > 0 else "left"
-        leader = _label_leader(
-            f"passage-label-leader-{passage.object_type}-{passage.osm_id}",
-            x + sign * passage_width / 2,
-            (top_y + bottom_y) / 2,
-            label_x - sign * 4,
-            label_y - 4,
-            "passage-label-leader",
-        )
+        opening, title, closing = (_passage_container_python(placement, sign)
+                                   if passage_containers is None else passage_containers[placement_index])
+        leader, hitbox = (_passage_interaction_python(placement, x, sign, label_x, label_y)
+                          if passage_interactions is None else passage_interactions[placement_index])
         out.extend(
             [
-                f'<g id="passage-{passage.object_type}-{passage.osm_id}" '
-                f'class="passage passage-{passage.kind} passage-depth-{depth} '
-                f'render-side-{rendered_side}" '
-                f'data-osm-{passage.object_type}-id="{passage.osm_id}" '
-                f'{_accessibility_attributes(accessible_name)}>',
-                _accessible_title(accessible_name),
-                f'<rect class="passage-shape passage-shape-{passage.kind}" '
-                f'x="{x - passage_width / 2:.2f}" y="{top_y:.2f}" '
-                f'width="{passage_width:.2f}" height="{passage_height:.2f}" '
-                f'rx="{min(18, passage_height / 2):.2f}"/>',
+                opening,
+                title,
+                _passage_shape_python(placement, x) if passage_shapes is None else passage_shapes[placement_index],
                 leader,
-                _interaction_hitbox(
-                    f"passage-hitbox-{passage.object_type}-{passage.osm_id}",
-                    f"M {x + sign * passage_width / 2:.2f} "
-                    f"{(top_y + bottom_y) / 2:.2f} "
-                    f"L {label_x:.2f} {label_y - 4:.2f}",
-                    "passage-hitbox",
-                ),
-                f'<text id="passage-label-{passage.object_type}-{passage.osm_id}" '
-                f'class="passage-label passage-label-{passage.kind}" '
-                f'x="{label_x:.2f}" y="{label_y:.2f}" text-anchor="{anchor}">'
-                f'{"".join(label_parts)}</text>',
-                "</g>",
+                hitbox,
+                _passage_label_python(passage, label_x, label_y, sign, debug)
+                if passage_labels is None else passage_labels[placement_index],
+                closing,
             ]
         )
     return out, cards
@@ -2245,6 +2320,7 @@ def _build_render_plan_python(
                     break
 
     return SvgRenderPlan(
+        debug=debug,
         layout=layout,
         width=width,
         top=top,
@@ -2505,6 +2581,36 @@ def _shared_event_kilometres(model, events, branches, sides):
     return shared
 
 
+def _side_route_geometry_python(branch, plan):
+    sign, layout, y = plan.branch_signs[branch.way_id], plan.layout, plan.y
+    offset = layout.branch_length
+    if not layout.diagonal and branch.rejoin_km is not None:
+        kms = [c["km"] for c in branch.connections]
+        span = max(kms) - min(kms) if kms else abs(branch.rejoin_km - branch.junction_km)
+        if plan.proportional_reference_plot * span / plan.max_km < 48:
+            offset = layout.short_side_stream_length
+    branch_x = plan.x + sign * offset
+    return _render_side_route_geometry_python(branch, branch_x, sign, y,
+                                               {} if layout.diagonal else None)
+
+
+def _side_tributary_geometry_python(branch, child, plan):
+    sign, layout, y = plan.branch_signs[branch.way_id], plan.layout, plan.y
+    offset = layout.branch_length
+    if not layout.diagonal and branch.rejoin_km is not None:
+        kms = [c["km"] for c in branch.connections]
+        span = max(kms) - min(kms) if kms else abs(branch.rejoin_km - branch.junction_km)
+        if plan.proportional_reference_plot * span / plan.max_km < 48:
+            offset = layout.short_side_stream_length
+    branch_x = plan.x + sign * offset
+    _, route_offsets = _side_route_geometry_python(branch, plan)
+    attachment_x = branch_x
+    if child.side_route_index is not None:
+        attachment_x += sign * route_offsets.get(child.side_route_index, 32 + child.side_route_index * 18)
+    spec = plan.metro_labels[("side_tributary", branch.way_id, child.way_id)] if layout.diagonal else None
+    return _render_side_tributary_geometry_python(child, attachment_x, sign, y(child.junction_km), spec)
+
+
 def _side_event_symbol_python(branch, event, plan):
     """Reference coordinates and glyph for one visible side-network event."""
     sign, layout, y = plan.branch_signs[branch.way_id], plan.layout, plan.y
@@ -2537,89 +2643,103 @@ def _render_planned_event_symbol(event, plan):
     return _event_symbol(event, plan.x, plan.y(event.km))
 
 
+def _event_annotation_python(event, model, plan, debug):
+    """Reference main-course event pointers and label in their original slots."""
+    x, y, out = plan.x, plan.y, []
+    yy = y(event.km)
+    event_key = _event_identity(event)
+    event_slug = _event_slug(event)
+    is_mouth = event.kind == "mouth"
+    sign = plan.event_label_sides[event_key]
+    source_donor_label = ((model.source_donor is not None or model.source_waterbody is not None)
+                          and event.kind == "source"
+                          and event.node_id == model.source_node_id)
+    offset = plan.event_label_offsets.get(event_key, plan.layout.mouth_receiver_half_width + 16 if source_donor_label else 24)
+    text_x = x + sign * offset
+    text_y = plan.label_positions.get(("event", event_key), yy + 5)
+    anchor = "end" if sign < 0 else "start"
+
+    shared_km = event_key in plan.shared_event_km
+    if not is_mouth and (not shared_km or event.label):
+        leader = _label_leader(
+            f"event-label-leader-{event_slug}",
+            x + sign * 10,
+            yy,
+            text_x - sign * 4,
+            text_y - 5,
+            "event-label-leader",
+        )
+        if leader:
+            out.append(leader)
+
+    out.append(
+        _interaction_hitbox(
+            f"event-hitbox-{event_slug}",
+            f"M {x:.2f} {yy:.2f} L {text_x:.2f} {text_y - 5:.2f}",
+            "event-hitbox",
+        )
+    )
+
+    kilometre = f"{event.km:.1f} km"
+    planned_lines = plan.event_label_lines.get(event_key)
+    if planned_lines and len(planned_lines) > 1:
+        # Render the exact footprint used for collision detection, with
+        # its last line on the planned baseline.
+        label_markup = "".join(
+            f'<tspan x="{text_x:.2f}" dy="{-(len(planned_lines) - 1) * 20 if index == 0 else 20}">{escape(line)}</tspan>'
+            for index, line in enumerate(planned_lines)
+        )
+        wrapped = True
+    elif shared_km:
+        label_markup = escape(event.label or "")
+        wrapped = False
+    elif event.label:
+        first, second = _inside_label_parts(
+            event.label, kilometre, anchor
+        )
+        label_markup, wrapped = _joined_label_markup(
+            first, second, text_x, anchor, plan.width
+        )
+    else:
+        label_markup = escape(kilometre)
+        wrapped = False
+    text_parts = [label_markup]
+    if debug:
+        text_parts.append(_debug_trigger(f"debug-card-event-{event_slug}"))
+    if label_markup or debug:
+        out.append(
+            f'<text id="event-label-{event_slug}" class="event-label event-label-{event.kind}'
+            f'{" label-wrapped" if wrapped else ""}" '
+            f'x="{text_x}" y="{text_y:.2f}" text-anchor="{anchor}">{"".join(text_parts)}</text>'
+        )
+    return tuple(out)
+
+
+def _event_container_python(event):
+    """Reference group boundaries for one main-course event."""
+    object_type, osm_id = _event_identity(event)
+    opening = (f'<g id="event-{object_type}-{osm_id}" '
+               f'class="event event-object event-object-{event.kind}" '
+               f'data-osm-{object_type}-id="{osm_id}">')
+    return opening, "</g>"
+
+
 def _render_event_layer(model, plan, debug):
-    x = plan.x
-    y = plan.y
     out = ['<g id="event-layer" class="svg-layer event-layer">']
     debug_cards = []
 
-    for event in plan.visible_events:
-        yy = y(event.km)
-        event_key = _event_identity(event)
-        event_slug = _event_slug(event)
-        is_mouth = event.kind == "mouth"
-        sign = plan.event_label_sides[event_key]
-        source_donor_label = ((model.source_donor is not None or model.source_waterbody is not None)
-                              and event.kind == "source"
-                              and event.node_id == model.source_node_id)
-        offset = plan.event_label_offsets.get(event_key, plan.layout.mouth_receiver_half_width + 16 if source_donor_label else 24)
-        text_x = x + sign * offset
-        text_y = plan.label_positions.get(("event", event_key), yy + 5)
-        anchor = "end" if sign < 0 else "start"
-
-        out.append(
-            f'<g id="event-{event_slug}" '
-            f'class="event event-object event-object-{event.kind}" '
-            f'data-osm-{event_key[0]}-id="{event_key[1]}">'
-        )
+    for event_index, event in enumerate(plan.visible_events):
+        opening, closing = (_event_container_python(event) if plan.event_containers is None
+                            else plan.event_containers[event_index])
+        out.append(opening)
         out.append(_render_planned_event_symbol(event, plan))
 
-        shared_km = event_key in plan.shared_event_km
-        if not is_mouth and (not shared_km or event.label):
-            leader = _label_leader(
-                f"event-label-leader-{event_slug}",
-                x + sign * 10,
-                yy,
-                text_x - sign * 4,
-                text_y - 5,
-                "event-label-leader",
-            )
-            if leader:
-                out.append(leader)
-
-        out.append(
-            _interaction_hitbox(
-                f"event-hitbox-{event_slug}",
-                f"M {x:.2f} {yy:.2f} L {text_x:.2f} {text_y - 5:.2f}",
-                "event-hitbox",
-            )
-        )
-
-        kilometre = f"{event.km:.1f} km"
-        planned_lines = plan.event_label_lines.get(event_key)
-        if planned_lines and len(planned_lines) > 1:
-            # Render the exact footprint used for collision detection, with
-            # its last line on the planned baseline.
-            label_markup = "".join(
-                f'<tspan x="{text_x:.2f}" dy="{-(len(planned_lines) - 1) * 20 if index == 0 else 20}">{escape(line)}</tspan>'
-                for index, line in enumerate(planned_lines)
-            )
-            wrapped = True
-        elif shared_km:
-            label_markup = escape(event.label or "")
-            wrapped = False
-        elif event.label:
-            first, second = _inside_label_parts(
-                event.label, kilometre, anchor
-            )
-            label_markup, wrapped = _joined_label_markup(
-                first, second, text_x, anchor, plan.width
-            )
-        else:
-            label_markup = escape(kilometre)
-            wrapped = False
-        text_parts = [label_markup]
+        out.extend(_event_annotation_python(event, model, plan, debug)
+                   if plan.event_annotations is None else plan.event_annotations[event_index])
         if debug:
-            card_id, card = _event_debug_card(event, plan.width, model=model)
-            text_parts.append(_debug_trigger(card_id))
+            _card_id, card = _event_debug_card(event, plan.width, model=model)
             debug_cards.append(card)
-        if label_markup or debug:
-            out.append(
-                f'<text id="event-label-{event_slug}" class="event-label event-label-{event.kind}'
-                f'{" label-wrapped" if wrapped else ""}" '
-                f'x="{text_x}" y="{text_y:.2f}" text-anchor="{anchor}">{"".join(text_parts)}</text>'
-            )
-        out.append("</g>")
+        out.append(closing)
 
     out.append("</g>")
     return out, debug_cards
@@ -3107,7 +3227,8 @@ def render_svg(
             detail_output, detail_cards = _render_side_details(
                 branch, branch_x, sign, y, width, debug, waterway_link_mode,
                 show_unnamed_tributaries, show_fish_passes, label_positions,
-                side_event_symbols=plan.side_event_symbols,
+                side_event_symbols=plan.side_event_symbols, side_route_geometry=plan.side_route_geometry,
+                side_tributary_geometry=plan.side_tributary_geometry,
             )
             out.extend(detail_output)
             debug_cards.extend(detail_cards)
@@ -3127,7 +3248,9 @@ def render_svg(
         x,
         debug,
         width,
-        label_x_positions=plan.label_x_positions,
+        label_x_positions=plan.label_x_positions, passage_shapes=plan.passage_shapes,
+        passage_interactions=plan.passage_interactions, passage_labels=plan.passage_labels,
+        passage_containers=plan.passage_containers,
     )
     out.extend(passage_output)
     debug_cards.extend(passage_cards)

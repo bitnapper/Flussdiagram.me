@@ -1,8 +1,9 @@
 # Wiederaufnahmestand vom 14. Oktober 2026
 
-Aktueller Stand vom 15. Oktober: PR #421 ist als `d907e5e` in `main` gemergt.
-Die Fortsetzung `codex/native-side-event-symbols` baut direkt auf diesem
-Merge-Commit auf. Frühere Merge-/PR-Angaben unten dokumentieren Zwischenstände.
+Aktueller Stand vom 15. Oktober: PR #421 ist als `d907e5e` und PR #423 als
+`461567c` in `main` gemergt. Die Fortsetzung `codex/native-side-route-geometry`
+baut direkt auf dem letzteren Merge-Commit auf. Frühere Merge-/PR-Angaben unten
+dokumentieren Zwischenstände.
 
 ## Merge-Bereinigung: aktueller Stand
 
@@ -322,6 +323,213 @@ migration-proofs/side-event-svg-reference-20261015.json.
 Innere Nebenarm-Pfade und Fließrichtungspfeile, weitere Beschriftungen,
 Interaktion, Styles, Debugkarten und Gesamtschreiber bleiben Python. Python
 bleibt Standard; keine Leistungszusage oder neue atomare Gesamt-SVG-Ausgabe.
+
+## Fortsetzung: native innere Nebenarm-Routen (15. Oktober 2026)
+
+Protokoll 66 ergänzt innere Routenpfade, gerichtete Fließrichtungspfeile und
+getypte Spurabstände im bestehenden Renderplan-Aufruf. Rust verwendet dieselbe
+Port-/Routenprojektion für Geometrie und Nebenarm-Ereignisse. Compact/wide erhalten
+orthogonale Anschlüsse; Metro beschränkt die schrägen Knicke auch bei kurzen,
+kollabierten und umgekehrten Abschnitten auf den tatsächlich verfügbaren Lauf.
+Große Way-IDs und die vollständigen geordneten Way-Listen bleiben erhalten.
+Python liest beim nativen Rendern nur gecachte Pfade, Pfeile und Spurabstände.
+
+255 neue Fälle und 2.106 gezielte Fragment-/Renderplan-Tests bestehen am frisch
+gebauten Release-Worker. Die vollständige Suite besteht mit 7.019 Tests;
+32 Rust-Tests, rustfmt, Clippy mit -D warnings und Wheel-Smoketest sind erfolgreich.
+96 vollständige Korpus-SVGs bleiben gegenüber Python und der vorherigen
+Nebenarm-Ereignisstufe unverändert. 216 zusätzliche Routen-SVGs sind bytegleich
+zu Python und zum vorherigen committeten Renderer. Vollständige native SVGs mit
+mehreren inneren Routen funktionieren bei gesperrten Python-Routen-, Knick- und
+Fließrichtungshelfern. Der Adapter prüft Parent-/Routenindizes, Pfad- und Way-IDs,
+XML, Zahlengrammatik, endliche Koordinaten, eindeutige IDs und lokale Clip-Verweise.
+Compare prüft auch die getypten Spurabstände; Fehler erhalten bestehende Dateien.
+Nachweise: river-svg-side-route-migration.md und
+migration-proofs/side-route-svg-reference-20261015.json.
+
+Pfade und Pfeile der seitlichen Zuflüsse zu Nebenarmen, weitere Beschriftungen,
+Interaktion, Styles, Debugkarten und Gesamtschreiber bleiben Python. Python
+bleibt Standard; keine Leistungszusage oder neue atomare Gesamt-SVG-Ausgabe.
+
+## Fortsetzung: native seitliche Zuflüsse zu Nebenarmen (15. Oktober 2026)
+
+Protokoll 67 ergänzt modellindizierte Pfad-/Pfeilfragmente für sichtbare Kinder
+an Nebenarm-Läufen und inneren Routen. Native Spurabstände bestimmen den Anschluss;
+Metro verwendet erst nach der endgültigen Labelplatzierung die tatsächlichen
+Endpunkte. Compact/wide erhalten die bisherigen 58-/32-Einheiten-Längen und ihre
+Zuflussrichtung unabhängig von der Kindart; Metro erhält Kind-/Transfer-Richtungen.
+Gleiche Way-IDs und gemeinsam referenzierte Kinder bleiben nach Modellindizes
+getrennt. Python liest native Geometriefragmente und baut weiterhin Labels,
+Hitboxes, Links, Zugänglichkeit und Debugkarten zusammen.
+
+239 neue Fälle und 2.345 gezielte Fragment-/Renderplan-Tests bestehen am frisch
+gebauten Release-Worker. Die vollständige Suite besteht mit 7.258 Tests;
+32 Rust-Tests, rustfmt, Clippy mit -D warnings und Wheel-Smoketest sind erfolgreich.
+96 vollständige Korpus-SVGs bleiben gegenüber Python und der vorherigen Routen-
+Stufe unverändert. 186 zusätzliche Zufluss-SVGs sind bytegleich zu Python und
+zum vorherigen committeten Renderer. Vollständige native SVGs mit mehreren
+Kindern funktionieren bei gesperrten Python-Kind-/Fließrichtungshelfern.
+Der Adapter prüft geordnete sichtbare Parent-/Kindindizes, XML, Pfad-IDs/Klassen,
+Zahlengrammatik, endliche Koordinaten, eindeutige Flow-IDs und lokale Clips.
+Compare prüft alle Fragmentzeichenketten; Fehler erhalten bestehende Dateien.
+Nachweise: river-svg-side-tributary-migration.md und
+migration-proofs/side-tributary-svg-reference-20261015.json.
+
+Weitere Beschriftungen, Hitboxes, Links, Barrierefreiheit, Passage-Markup,
+Styles, Debugkarten und Gesamtschreiber bleiben Python. Bisheriges Fischpass-
+und Tunnelverhalten der Kinder bleibt unverändert. Python bleibt Standard;
+keine Leistungszusage oder neue atomare Gesamt-SVG-Ausgabe.
+
+## Fortsetzung: native Passage-Flächen (15. Oktober 2026)
+
+Protokoll 68 ergänzt native Flächenrechtecke aus den endgültigen geordneten
+Passage-Platzierungen. x/Breite, y, Mindesthöhe und begrenzte Rundung bleiben
+bytegleich zur Referenz, einschließlich verschachtelter, kollabierter und
+umgekehrter Intervalle sowie finaler Metro-Projektion. Der Adapter prüft jede
+Modellindex-/Form-Zuordnung gegen die Platzierungsfolge und hält die Flächen
+als geordnetes Tupel; gleiche OSM-IDs und mehrfach referenzierte Passage-Objekte
+werden nicht über eine Identitätszuordnung zusammengezogen.
+
+197 neue Fälle und 2.542 gezielte Fragment-/Renderplan-Tests bestehen am frisch
+gebauten Release-Worker. Die vollständige Suite besteht mit 7.455 Tests;
+32 Rust-Tests, rustfmt, Clippy mit -D warnings und Wheel-Smoketest sind erfolgreich.
+96 vollständige Korpus-SVGs bleiben gegenüber Python und der vorherigen Zufluss-
+Stufe unverändert. 156 zusätzliche Passage-SVGs sind bytegleich zu Python und
+zum vorherigen committeten Renderer. Vollständige native SVGs mit tiefen
+Verschachtelungen funktionieren bei gesperrtem Python-Flächenhelfer. Die
+Validierung prüft Einzelrechteck, Modellindexfolge, Klasse/Attribute, feste
+Zahlengrammatik, endliche Koordinaten, positive Größe und begrenzten Radius.
+Compare prüft alle Formzeichenketten; Fehler erhalten bestehende Dateien.
+Nachweise: river-svg-passage-shape-migration.md und
+migration-proofs/passage-shape-svg-reference-20261015.json.
+
+Beschriftungen, Führungslinien, Hitboxes, Links, Barrierefreiheit, Styles,
+Debugkarten und Gesamtschreiber bleiben Python. Python bleibt Standard;
+keine Leistungszusage oder neue atomare Gesamt-SVG-Ausgabe.
+
+## Fortsetzung: native Passage-Führungslinien und Hitboxes (15. Oktober 2026)
+
+Protokoll 69 ergänzt pro geordneter Passage-Platzierung ein Fragmentpaar aus
+optionaler Führungslinie und erforderlicher unsichtbarer Interaktionsfläche.
+Rust verwendet endgültige Labelseite, Baseline, horizontale Übersteuerung und
+gegebenenfalls den Labelabstand der Platzierung. Metro serialisiert erst nach
+der finalen Kollisionssuche. Die Referenzschwelle von einer halben Einheit für
+unsichtbare Führungslinien und der erforderliche leere Fragmentplatz bleiben
+erhalten. Gleichnamige IDs und mehrfach referenzierte Passagen bleiben getrennt.
+
+160 neue Fälle und 2.702 gezielte Fragment-/Renderplan-Tests bestehen am frisch
+gebauten Release-Worker. Die vollständige Suite besteht mit 7.615 Tests;
+32 Rust-Tests, rustfmt, Clippy mit -D warnings und Wheel-Smoketest sind erfolgreich.
+96 vollständige Korpus-SVGs bleiben gegenüber Python und der vorherigen Flächen-
+Stufe unverändert. 108 zusätzliche Interaktions-SVGs sind bytegleich zu Python
+und zum vorherigen committeten Renderer. Vollständige native SVGs mit verschachtelten
+Passagen funktionieren bei gesperrten Python-Flächen-, Interaktions-, Führungs-
+linien- und Hitboxhelfern. Die Validierung prüft Indexfolge, Fragmentpaar, optionale
+und erforderliche Pfade, IDs/Klassen, Attribute, aria-hidden, Zahlengrammatik und
+endliche Koordinaten. Compare prüft alle Zeichenketten; Fehler erhalten Dateien.
+Nachweise: river-svg-passage-interaction-migration.md und
+migration-proofs/passage-interaction-svg-reference-20261015.json.
+
+Texte, Führungslinien und Hitboxes anderer Ebenen, Links, Barrierefreiheits-
+container, Styles, Debugkarten und Gesamtschreiber bleiben Python. Python bleibt
+Standard; keine Leistungszusage oder neue atomare Gesamt-SVG-Ausgabe.
+
+## Fortsetzung: native Passage-Beschriftungen (15. Oktober 2026)
+
+Protokoll 70 ergänzt vollständige Passage-Texte samt optionaler Debug-Verweise
+in endgültiger Platzierungsfolge. Rust erhält sichtbare Namen, HTML-Escaping,
+Unicode, Zeilenumbrüche und die bisherigen deutschen Titel-Ersatzwerte. Die
+Gewässertitel teilen die native Tabelle mit der Legende. Label und Interaktion
+verwenden dieselbe native Positionsauflösung; Metro serialisiert erst nach der
+finalen Kollisionssuche. Beide Pläne halten nun den Debug-Modus als Kontext, damit
+auch direkte Planvergleiche den richtigen Text-/Linkmodus prüfen.
+
+298 neue Fälle und 3.000 gezielte Fragment-/Renderplan-Tests bestehen am frisch
+gebauten Release-Worker. Die vollständige Suite besteht mit 7.913 Tests;
+32 Rust-Tests, rustfmt, Clippy mit -D warnings und Wheel-Smoketest sind erfolgreich.
+96 vollständige Korpus-SVGs bleiben gegenüber Python und der vorherigen
+Interaktionsstufe unverändert. 252 zusätzliche Beschriftungs-SVGs sind bytegleich
+zu Python und zum vorherigen committeten Renderer. Vollständige native SVGs mit
+verschachtelten Passagen funktionieren bei gesperrten Python-Flächen-, Interaktions-,
+Führungslinien-, Hitbox-, Beschriftungs- und Debug-Verweishelfern. Die Validierung
+prüft geordnete Indizes, Text-ID/Klasse/Ausrichtung, Attribute, endliche Koordinaten,
+sichtbaren Text und den genauen lokalen Debug-Link samt Kindstruktur und Symbol.
+Literal-CR wird nur für die XML-Prüfung normalisiert; Ausgabebytes bleiben erhalten.
+Compare prüft alle Textzeichenketten; Fehler erhalten bestehende Dateien.
+Nachweise: river-svg-passage-label-migration.md und
+migration-proofs/passage-label-svg-reference-20261015.json.
+
+Barrierefreie Passage-Container/Titel, Debugkarten, Texte und Interaktionen
+anderer Ebenen, Links, Styles und Gesamtschreiber bleiben Python. Python bleibt
+Standard; keine Leistungszusage oder neue atomare Gesamt-SVG-Ausgabe.
+
+## Fortsetzung: native Passage-Container (15. Oktober 2026)
+
+Protokoll 71 ergänzt öffnende Gruppe, Barrierefreiheitstitel und Gruppenabschluss
+in endgültiger Platzierungsreihenfolge. Rust erzeugt ID, Typ-/Tiefenklassen,
+Renderseite, OSM-Datenattribut, Rolle, zugänglichen Namen und Tastaturfokus.
+Metro regeneriert die Container nach der endgültigen Seitenwahl. Titel und
+aria-label erhalten die bisherigen deutschen Typnamen und Escapingregeln.
+Die Adaptervalidierung prüft alle Attribute, Fragmentgrenzen und Titel sowie
+Modellindex, Tiefe und Seite. Compare prüft zusätzlich die exakten Zeichenketten.
+
+177 neue Fälle und 475 gezielte Container-/Beschriftungstests bestehen. Die
+vollständige Suite besteht mit 8.090 Tests am frisch gebauten Release-Worker;
+32 Rust-Tests, rustfmt, Clippy mit -D warnings und Wheel-Smoketest sind erfolgreich.
+96 Korpus-SVGs und 252 zusätzliche SVGs sind bytegleich zu Python und zum
+vorherigen committeten Renderer. Gesperrte Python-Container-, Barrierefreiheits-,
+Flächen-, Interaktions- und Beschriftungshelfer verhindern die native Ausgabe nicht.
+Nachweise: river-svg-passage-container-migration.md und
+migration-proofs/passage-container-svg-reference-20261015.json.
+
+Python montiert weiterhin die Fragmentplätze und Debugkarten. Texte und
+Interaktionen anderer Ebenen, Styles und Gesamtschreiber bleiben Python.
+
+## Fortsetzung: native Ereignisbeschriftungen am Hauptlauf (15. Oktober 2026)
+
+Protokoll 72 ergänzt Führungslinien, Trefferflächen und Beschriftungstexte samt
+Debug-Auslöser für alle sichtbaren Hauptlaufereignisse. Rust erhält die endgültige
+Seite, Abstände, Baselines, geplante Textzeilen, kilometernahe Textreihenfolge und
+bisherige Umbrüche. Metro regeneriert die Fragmente nach der finalen Labelplanung.
+Gemeinsame Kilometerangaben, Mündungen und Quellfortsetzungen behalten ihr Verhalten.
+Die Validierung prüft geordnete Modellindizes, Elemente und Attribute, Pfade,
+endliche Koordinaten, sichtbare Texte, Zeilenstruktur und lokale Debug-Verweise.
+Compare prüft zusätzlich die exakten Fragmente. Fehler erhalten bestehende SVGs.
+
+296 neue Fälle und 716 gezielte Ereignis-/Renderplan-Tests bestehen. Die vollständige
+Suite besteht mit 8.386 Tests am frisch gebauten Release-Worker; 32 Rust-Tests,
+rustfmt, Clippy mit -D warnings und der separat ausgeführte Wheel-Smoketest sind
+erfolgreich. 96 Korpus-SVGs und 240 zusätzliche SVGs sind bytegleich zu Python und
+zum vorherigen committeten Renderer. Die native Ausgabe benötigt keine Python-
+Ereignisbeschriftungs-, Führungs-, Hitbox-, Textreihenfolge-, Umbruch- oder
+Debug-Auslöserhelfer. Nachweise: river-svg-event-annotation-migration.md und
+migration-proofs/event-annotation-svg-reference-20261015.json.
+
+Python montiert weiterhin Ereigniscontainer und Debugkarten. Texte und Interaktionen
+anderer Ebenen, Links, Styles und Gesamtschreiber bleiben Python.
+
+## Fortsetzung: native Ereignis-Container am Hauptlauf (15. Oktober 2026)
+
+Protokoll 73 ergänzt öffnende und schließende Gruppen mit Ereignis-ID, Typklassen
+und OSM-Identitätsattribut. Native Fragmente folgen den endgültigen sichtbaren
+Modellindizes; gleiche IDs, gemeinsame Objekte, große IDs und node/None bleiben
+erhalten. Die Validierung prüft Fragmentgrenzen, XML und alle Attribute; Compare
+prüft die exakten Zeichenketten. Fehler erhalten vorhandene Ausgabedateien.
+
+154 neue Fälle und 870 gezielte Ereignis-/Renderplan-Tests bestehen. Die vollständige
+Suite besteht mit 8.540 Tests am frisch gebauten Release-Worker; 32 Rust-Tests,
+rustfmt, Clippy mit -D warnings und separater Wheel-Smoketest sind erfolgreich.
+96 Korpus-SVGs und 240 zusätzliche SVGs sind bytegleich zu Python und zum vorherigen
+committeten Renderer. Die native Ausgabe funktioniert mit blockierten Python-
+Ereigniscontainer-, Symbol-, Beschriftungs-, Führungs-, Hitbox-, Textreihenfolge-,
+Umbruch- und Debug-Auslöserhelfern. Python montiert weiterhin die äußere Ereignisebene
+und Debugkarten. Nachweise: river-svg-event-container-migration.md und
+migration-proofs/event-container-svg-reference-20261015.json.
+
+Die Umfangsschätzung für die vollständige Python-Ablösung liegt derzeit bei ungefähr
+75 Prozent (Unsicherheit ±10 Prozentpunkte). Das ist keine aus Zeilen oder Tests
+berechnete Kennzahl und kein verbleibender Zeitanteil. Die Begründung und offenen
+Bereiche stehen in rust-migration-progress-20261015.md; Python bleibt Standard.
 
 ## Verbleibende Umsetzung
 
