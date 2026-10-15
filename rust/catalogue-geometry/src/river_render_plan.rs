@@ -350,7 +350,7 @@ pub(crate) fn run_request(
     r: &Request,
     geometry: Option<&crate::metro_render_plan::Geometry>,
 ) -> Result<Value, String> {
-    if r.schema_version != 63 || r.layout["diagonal"].as_bool() != Some(false) {
+    if r.schema_version != 64 || r.layout["diagonal"].as_bool() != Some(false) {
         return Err("invalid non-diagonal render-plan schema/layout".into());
     }
     if !["uniform", "proportional"].contains(&r.vertical_scale.as_str()) {

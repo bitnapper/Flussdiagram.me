@@ -138,6 +138,24 @@ fn escape(value: &str) -> String {
         .replace('"', "&quot;")
         .replace('\'', "&#x27;")
 }
+fn branch_direction(kind: &str, sign: f64) -> &'static str {
+    match (kind, sign < 0.) {
+        ("tributary" | "waterway_contact", true) | ("distributary", false) => "right",
+        ("tributary" | "waterway_contact", false) | ("distributary", true) => "left",
+        _ => "",
+    }
+}
+fn fish_symbol(id: &str, x: f64, y: f64, direction: &str, css: &str) -> String {
+    let angle = match direction {
+        "down" => 90,
+        "left" => 180,
+        "up" => -90,
+        _ => 0,
+    };
+    let class = format!("fish-pass-symbol {css}");
+    format!("<g id=\"{id}\" class=\"{}\" transform=\"translate({x:.2} {y:.2}) rotate({angle})\"><title>Fischpass</title><path class=\"fish-pass-symbol-tail\" d=\"M -7 0 L -13 -6 L -13 6 Z\"/><ellipse class=\"fish-pass-symbol-body\" cx=\"1\" cy=\"0\" rx=\"9\" ry=\"5\"/><circle class=\"fish-pass-symbol-eye\" cx=\"5\" cy=\"-1.5\" r=\"1\"/></g>",class.trim())
+}
+
 pub(crate) fn flat_branch(
     b: &Value,
     layout: &Value,
@@ -285,6 +303,28 @@ pub(crate) fn flat_branch(
         if !flow.is_empty() {
             out.push(flow);
         }
+    }
+    if b["waterway_type"] == "fish_pass" {
+        let direction = if side {
+            spine(b, connections, y)
+        } else {
+            branch_direction(kind, sign as f64)
+        };
+        out.push(fish_symbol(
+            &format!("fish-pass-symbol-way-{id}"),
+            if side {
+                bx as f64
+            } else {
+                (bx + x) as f64 / 2.
+            },
+            if side {
+                (ys[0] + ys[ys.len() - 1]) / 2.
+            } else {
+                junction
+            },
+            direction,
+            "",
+        ));
     }
     Ok(out)
 }
@@ -521,6 +561,19 @@ pub(crate) fn metro_branch(
                 "flow-indicator-branch",
             ));
         }
+    }
+    if b["waterway_type"] == "fish_pass" {
+        out.push(fish_symbol(
+            &format!("fish-pass-symbol-way-{id}"),
+            bx,
+            if side { (first + last) / 2. } else { label.1 },
+            if side {
+                "down"
+            } else {
+                branch_direction(kind, sign)
+            },
+            "",
+        ));
     }
     Ok(out)
 }
@@ -861,7 +914,7 @@ pub(crate) fn event_symbol(event: &Value, x: i64, y: f64, prefix: &str) -> Strin
     let symbol_id = format!("{prefix}-symbol-{}-{}", escape(object), escape(id));
     let css = format!("event-symbol event-{} {prefix}-symbol", escape(kind));
     if kind == "fish_pass" {
-        return format!("<g id=\"{symbol_id}\" class=\"fish-pass-symbol {css}\" transform=\"translate({:.2} {y:.2}) rotate(0)\"><title>Fischpass</title><path class=\"fish-pass-symbol-tail\" d=\"M -7 0 L -13 -6 L -13 6 Z\"/><ellipse class=\"fish-pass-symbol-body\" cx=\"1\" cy=\"0\" rx=\"9\" ry=\"5\"/><circle class=\"fish-pass-symbol-eye\" cx=\"5\" cy=\"-1.5\" r=\"1\"/></g>",x as f64);
+        return fish_symbol(&symbol_id, x as f64, y, "right", &css);
     }
     let title = event_title(kind);
     let title = escape(title);
@@ -951,7 +1004,7 @@ pub(crate) fn legend(model: &Value, plan: &Value) -> Result<Vec<String>, String>
         match kind {
             "fish_pass" => {
                 out.push(format!("<line class=\"branch branch-fish-pass\" x1=\"60\" y1=\"{}\" x2=\"115\" y2=\"{}\"/>",raw(yy),raw(yy)));
-                out.push(format!("<g id=\"legend-fish-pass-symbol\" class=\"fish-pass-symbol\" transform=\"translate(88.00 {yy:.2}) rotate(0)\"><title>Fischpass</title><path class=\"fish-pass-symbol-tail\" d=\"M -7 0 L -13 -6 L -13 6 Z\"/><ellipse class=\"fish-pass-symbol-body\" cx=\"1\" cy=\"0\" rx=\"9\" ry=\"5\"/><circle class=\"fish-pass-symbol-eye\" cx=\"5\" cy=\"-1.5\" r=\"1\"/></g>"));
+                out.push(fish_symbol("legend-fish-pass-symbol", 88., yy, "right", ""));
             }
             "side_stream" => out.push(format!(
                 "<path class=\"branch branch-side-stream\" d=\"M 60 {} L 78 {} L 78 {} L 60 {}\"/>",

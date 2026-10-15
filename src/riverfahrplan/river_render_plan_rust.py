@@ -54,7 +54,7 @@ def packet(model, layout, options):
         seen = {}
         for i, (obj, record) in enumerate(zip(getattr(model, field), data[field])):
             record['_object_token'] = seen.setdefault(id(obj), i)
-    return {'schema_version': 63, 'model': data, 'layout': asdict(layout),
+    return {'schema_version': 64, 'model': data, 'layout': asdict(layout),
             **options, 'y_queries': queries(model)}
 
 
@@ -282,7 +282,9 @@ def validate_branch_geometry(value, model, layout):
         raise ValueError('invalid native branch geometry list')
     attributes = {'g': {'id', 'class', 'transform', 'clip-path'},
                   'path': {'id', 'class', 'd'}, 'clipPath': {'id'},
-                  'rect': {'x', 'y', 'width', 'height'}, 'polygon': {'class', 'points'}}
+                  'rect': {'x', 'y', 'width', 'height'}, 'polygon': {'class', 'points'},
+                  'title': set(), 'ellipse': {'class', 'cx', 'cy', 'rx', 'ry'},
+                  'circle': {'class', 'cx', 'cy', 'r'}}
     for pair, index in zip(fragments, value['visible_branches']):
         branch = model.branches[index]
         if type(pair) is not list or len(pair) != 2 or identifier(pair[0]) != branch.way_id:
@@ -300,6 +302,25 @@ def validate_branch_geometry(value, model, layout):
         for element in root.iter():
             if element.tag not in attributes or not set(element.attrib) <= attributes[element.tag]:
                 raise ValueError('invalid native branch geometry element/attribute')
+        fish = [e for e in root.iter('g') if 'fish-pass-symbol' in e.get('class', '').split()]
+        if len(fish) != int(branch.waterway_type == 'fish_pass'):
+            raise ValueError('invalid native branch fish symbol count')
+        if fish:
+            glyph = fish[0]
+            expected_children = [
+                ('title', {}, 'Fischpass'),
+                ('path', {'class': 'fish-pass-symbol-tail', 'd': 'M -7 0 L -13 -6 L -13 6 Z'}, None),
+                ('ellipse', {'class': 'fish-pass-symbol-body', 'cx': '1', 'cy': '0', 'rx': '9', 'ry': '5'}, None),
+                ('circle', {'class': 'fish-pass-symbol-eye', 'cx': '5', 'cy': '-1.5', 'r': '1'}, None)]
+            if (glyph.get('id') != f'fish-pass-symbol-way-{branch.way_id}'
+                    or glyph.get('class') != 'fish-pass-symbol'
+                    or [(e.tag, e.attrib, e.text) for e in glyph] != expected_children
+                    or any(len(e) for e in glyph)
+                    or not re.fullmatch(r'translate\([+-]?[0-9]+\.[0-9]{2} [+-]?[0-9]+\.[0-9]{2}\) rotate\((?:0|90|180|-90)\)', glyph.get('transform', ''))):
+                raise ValueError('invalid native branch fish symbol')
+        for element in root.iter():
+            if element.tag in {'title', 'ellipse', 'circle'} and (not fish or element not in list(fish[0])):
+                raise ValueError('invalid native branch fish element placement')
         paths = root.findall('path')
         side = branch.kind == 'side_stream' and branch.rejoin_km is not None
         expected = ([f'underground-branch-way-{branch.way_id}'] if branch.underground else
@@ -311,6 +332,8 @@ def validate_branch_geometry(value, model, layout):
         for element in root.iter():
             for name in ('d', 'points', 'transform'):
                 if name in element.attrib:
+                    if fish and element is fish[0][1] and name == 'd':
+                        continue
                     text = element.attrib[name]
                     number = r'[+-]?(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?'
                     if name == 'd' and not (text == '' and layout.diagonal and element.get('id', '').startswith('underground-branch-way-')) and not re.fullmatch(rf'(?:[ML]\s+{number}\s+{number}\s*)+', text):

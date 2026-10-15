@@ -262,6 +262,33 @@ Nebenarm-Fischsymbole sowie Ereignisse und Pfade innerhalb von Nebenarm-Netzen,
 weitere Beschriftungen, Interaktion, Styles, Debugkarten und Gesamtschreiber
 bleiben Python. Python bleibt Standard; es erfolgt keine Leistungszusage.
 
+## Fortsetzung: native Nebenarm-Fischpass-Symbole (15. Oktober 2026)
+
+Protokoll 64 liefert die Fischpass-Glyphen als Teil der bestehenden nativen
+Nebenarm-Geometrie. Compact/wide verwenden den horizontalen Mittelpunkt oder
+den Nebenarm-Lauf; Metro verwendet finale Label-Endpunkte beziehungsweise den
+inneren parallelen Lauf. Umgekehrte Pfadrichtung, fehlende und doppelte Ports,
+kurze und kollabierte Arme sowie die bisherigen Metro- und Transfer-Richtungen
+bleiben erhalten. Hauptlauf, Nebenarme und Legende teilen den nativen Fisch-
+Serializer. Python liest beim nativen Rendern nur die gecachten Fragmente.
+
+217 neue Tests und 1.503 gezielte Fragment-/Renderplan-Tests bestehen am frisch
+gebauten Release-Worker. Die vollständige Suite besteht mit 6.416 Tests;
+32 Rust-Tests, rustfmt, Clippy mit -D warnings und Wheel-Smoketest sind erfolgreich.
+96 vollständige SVGs bleiben bytegleich zu Python und zur vorherigen Legenden-
+Stufe. Zusätzlich stimmen 192 Fischpass-Konfigurationen bytegenau mit dem vorigen
+committeten Python-Renderer überein. Vollständige native SVGs mit Hauptlauf- und
+Nebenarm-Fischen sowie Legenden funktionieren bei gesperrtem Python-Fischhelfer.
+Der Adapter verwirft fehlende/doppelte Symbole, falsche Identitäten, Titel,
+Glyphen-Geometrie, Drehwinkel und nichtendliche Koordinaten vor dem Schreiben.
+Nachweise: river-svg-branch-fish-migration.md und
+migration-proofs/branch-fish-svg-reference-20261015.json.
+
+Ereignisse und Pfade innerhalb von Nebenarm-Netzen, weitere Beschriftungen,
+Interaktion, Styles, Debugkarten und Gesamtschreiber bleiben Python. Python
+bleibt Standard; es erfolgt keine Leistungszusage und keine neue atomare
+Veröffentlichung des vollständigen Fluss-SVGs.
+
 ## Verbleibende Umsetzung
 
 1. Übrige Compact/wide/metro-SVG-Ebenen und Gesamtschreiber portieren; alle Layouts, Hell/Dunkel,

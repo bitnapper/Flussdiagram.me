@@ -703,6 +703,11 @@ def _render_metro_branch_geometry_python(branch, plan):
             out.append(_diagonal_flow_indicator(
                 x, yy, opposite_x, opposite_y, 5,
                 f"flow-through-way-{branch.way_id}", "flow-indicator-branch"))
+    if branch.waterway_type == "fish_pass":
+        out.append(_fish_pass_symbol(
+            f"fish-pass-symbol-way-{branch.way_id}", branch_x,
+            (first_y + last_y) / 2 if side_stream else spec.outer_y,
+            "down" if side_stream else _branch_flow_direction(branch.kind, sign)))
     return out
 
 
@@ -733,11 +738,6 @@ def _render_metro_branch(branch, model, plan, debug, link_mode,
             path = (f"M {branch_x:.2f} {spec.outer_y:.2f} "
                     f"L {opposite_x:.2f} {opposite_y:.2f}")
     out.extend(_render_branch_geometry(branch, plan))
-    if branch.waterway_type == "fish_pass":
-        out.append(_fish_pass_symbol(
-            f"fish-pass-symbol-way-{branch.way_id}", branch_x,
-            (first_y + last_y) / 2 if side_stream else spec.outer_y,
-            "down" if side_stream else _branch_flow_direction(branch.kind, sign)))
     if branch.label or branch.kind != "side_stream" or debug:
         label_path = f"M {branch_x:.2f} {spec.outer_y:.2f} L {spec.x:.2f} {spec.y:.2f}"
         out.append(_waterway_link(
@@ -2412,6 +2412,13 @@ def _render_branch_geometry_python(branch, plan):
         )
         if indicator:
             out.append(indicator)
+    if is_fish_pass:
+        side_stream = branch.kind == "side_stream" and branch.rejoin_km is not None
+        out.append(_fish_pass_symbol(
+            f"fish-pass-symbol-way-{branch.way_id}",
+            branch_x if side_stream else (branch_x + x) / 2,
+            (all_connection_ys[0] + all_connection_ys[-1]) / 2 if side_stream else junction_y,
+            spine_direction if side_stream else direction))
     return out
 
 
@@ -2998,17 +3005,7 @@ def render_svg(
                 f"M {x} {connection_y:.2f} L {branch_x} {connection_y:.2f}"
                 for connection_y in all_connection_ys[1:-1]
             )
-            spine_direction = _side_stream_spine_direction(branch, {connection["node_id"]: y(connection["km"]) for connection in side_connections})
             out.extend(_render_branch_geometry(branch, plan))
-            if is_fish_pass:
-                out.append(
-                    _fish_pass_symbol(
-                        f"fish-pass-symbol-way-{branch.way_id}",
-                        branch_x,
-                        middle_y,
-                        spine_direction,
-                    )
-                )
             base_label_y = middle_y + 5
             rendered_label_y = label_positions.get(
                 ("branch", branch.way_id),
@@ -3042,17 +3039,7 @@ def render_svg(
             )
         else:
             end_x = 2 * x - branch_x if branch.kind == "waterway_contact" else x
-            direction = _branch_flow_direction(branch.kind, sign)
             out.extend(_render_branch_geometry(branch, plan))
-            if is_fish_pass:
-                out.append(
-                    _fish_pass_symbol(
-                        f"fish-pass-symbol-way-{branch.way_id}",
-                        (branch_x + x) / 2,
-                        junction_y,
-                        direction,
-                    )
-                )
             base_label_y = junction_y + 5
             rendered_label_y = label_positions.get(
                 ("branch", branch.way_id),
