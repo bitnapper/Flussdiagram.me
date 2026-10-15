@@ -570,6 +570,26 @@ keine harte RSS-Grenze; PBF-Import entsteht vor der Budgetprüfung. Python paket
 weiterhin die fachlichen Modellschritte; ein vollständig nativer Modelltreiber
 ist noch ausstehend.
 
+## Gehaltene native Modellkomposition (15. Oktober 2026)
+
+Hauptpfadauswahl verarbeitet gehaltene Graphen mit kompatibler Integer-/Tupel-
+Mengenreihenfolge direkt im Worker. Ein erster Modellabschnitt verbindet PBF,
+Graph/Pfad, Terminalbeweis/stehende Gewässer, Stammkilometer und Punktereignisse.
+Eine weitere Stufe komponiert Passagen, native Polygongeometrie, Projektionen,
+Bauwerke/Kreuzungen und Dammgrenzen. Datensatzrevisionen verhindern Fortsetzung
+mit anderen oder inzwischen ersetzten Importen. Vollständige Datensätze/Graphen
+verlassen diese zusätzliche Grenze nicht; gezielte Pointer-Abfragen lesen Teile.
+
+8.876 Tests mit frischem Release-Worker und osmium, 122 gezielte Fälle, 33 Rust-
+Tests, rustfmt, Clippy und separat installierter Wheel-Smoketest bestehen.
+Nachweise: retained-main-path-migration.md, native-model-start-migration.md,
+native-model-features-migration.md und migration-proofs/.
+
+Der normale Gesamttreiber verwendet weiterhin die bisherigen Python-Adapter.
+Interne Zwischengrenzen serialisieren JSON-Werte und Kopien; es gibt keine harte
+RSS-Grenze oder Leistungszusage. Seitenlauf-/Transfer-, vollständige Quell-/
+Mündungs- und finale Modellkomposition sind die nächste Arbeit.
+
 ## Verbleibende Umsetzung
 
 1. Die vollständig native SVG-Ausgabe an realen visuellen Regressionen für alle Layouts,

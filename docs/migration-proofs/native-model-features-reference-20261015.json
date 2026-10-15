@@ -1,0 +1,40 @@
+{
+  "date": "2026-10-15",
+  "source_commit": "c756cb66e2fe29a74749a073b59d5c2079795f41",
+  "source_tree": "8e1b1fbe97afe05aa81897ab23877aa05b935a60",
+  "validation": {
+    "full_python_integration_tests": 8876,
+    "targeted_model_and_worker_tests": 122,
+    "new_feature_composition_cases": 50,
+    "rust_tests": 33,
+    "release_build": true,
+    "rustfmt": true,
+    "clippy_deny_warnings": true,
+    "installed_wheel_smoke": true
+  },
+  "worker_sha256": "78c5900833420d6e59824cb1111e0ec424a45a6235ff55965caba9201dd13ac5",
+  "source_sha256": {
+    "rust/catalogue-geometry/src/main.rs": "21730bf316ddc97fdb0eb8b0a7776875e5b193740c4fb16d4ae0d45b3434d33d",
+    "rust/catalogue-geometry/src/model_features.rs": "be145299222dc89fa880b2200f13ca7d36221aea0ccf39aa03f75506885f1789",
+    "rust/catalogue-geometry/src/model_start.rs": "35c55f96197e4b6ff35ac2de696ca88cd16064438aa57cceba55632b284c1b6b",
+    "rust/catalogue-geometry/src/proj_geod.rs": "1f9c839465e4d0ea8619c109cd09daf9f3f014a173074de20fbc90b743b162dc",
+    "rust/catalogue-geometry/src/worker_protocol.rs": "43324c62a850a12ddc7d63003e2fcf2268664957d3fe76134ad404a877b9ead8",
+    "src/riverfahrplan/worker_session.py": "adb5fd25367faa11f6ec77e297cff04436f1529013e81570db5097499435c857",
+    "tests/test_model_features_rust.py": "fac4770108a2db74a74cf521c06e46a6d8e9d931e983c0edb65fad56725ba287"
+  },
+  "coverage": [
+    "six reference PBFs",
+    "25 polygon passage variants",
+    "five crossing variants",
+    "six structure and dam variants",
+    "four network projection and audit variants",
+    "dataset replacement, drop/reimport, wrong dataset, malformed state"
+  ],
+  "limitations": [
+    "all PBF cases are synthetic fixtures, not large regional extracts",
+    "internal model packets remain JSON values and copies",
+    "normal Python model driver is not yet replaced",
+    "remaining branches/transfers/source/model/regional composition",
+    "no large PBF/RSS/performance acceptance"
+  ]
+}

@@ -8,7 +8,7 @@ Aquädukten sowie Dammkorrekturen an Passagegrenzen. Die bisherigen Python-
 Paketierungs- und Geometrieadapter werden dafür nicht aufgerufen.
 
 Die Konfiguration enthält ausschließlich GEOS-Runtime und die bisherigen
-geordneten Feature-/Strukturregeln. Der Geodäsie-Runtime des Modellanfangs bleibt
+geordneten Feature-/Strukturregeln. Die Geodäsie-Runtime des Modellanfangs bleibt
 im Zustand erhalten. Der Aufruf liefert nur ein neues Handle. Gezielt lesbare
 Bestandteile sind `passages`, `projected_events` und `network_projection_audit`;
 Graph und vorhandene Modellbestandteile bleiben intern erhalten.
@@ -38,9 +38,10 @@ Hauptpfad-Schritt geprüft. Native Ergebnisse stimmen in Kilometern, Sortierung,
 Ereignisfeldern und Segmentaudit exakt mit Python überein. Python-Fachadapter
 sind während der nativen Aufrufe blockiert.
 
-122 gezielte Modell-/Transportfälle, 33 Rust-Tests, Clippy und Release-Build
-bestehen. Die vollständige Suite und der installierte Wheel-Test werden vor
-Abschluss separat nachgewiesen.
+Alle **8.876 Tests** bestehen mit frischem Release-Worker und osmium.
+Zusätzlich bestehen 122 gezielte Modell-/Transportfälle, 33 Rust-Tests, rustfmt,
+Clippy und der separat installierte Wheel-Smoketest aus einem isolierten Checkout.
+Nachweis: migration-proofs/native-model-features-reference-20261015.json.
 
 Interne Paketgrenzen verwenden weiterhin JSON-Werte und Kopien. Die Laufzeit
 übergibt vollständige Datensätze/Graphen dabei nicht an Python zurück. Es gibt
