@@ -13,6 +13,7 @@ mod direct_branches;
 mod endpoint_connections;
 mod geos;
 mod graph;
+mod id_order;
 mod main_path;
 mod manifest;
 mod metro_render_plan;
@@ -592,6 +593,11 @@ fn main() {
             serde_json::to_writer(&mut output, &result).map_err(|e| e.to_string())?;
             output.write_all(b"\n").map_err(|e| e.to_string())?;
             return output.flush().map_err(|e| e.to_string());
+        }
+        if args.len() == 1 && args[0] == "--graph-main-path" {
+            let result = main_path::run_graph()?;
+            serde_json::to_writer(io::stdout().lock(), &result).map_err(|e| e.to_string())?;
+            return Ok(());
         }
         if args.len() == 1 && (args[0] == "--main-components" || args[0] == "--main-path") {
             let result = main_path::run(args[0] == "--main-components")?;

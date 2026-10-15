@@ -231,6 +231,7 @@ fn dispatch(mode: &str) -> Result<Value, String> {
         };
     }
     match mode {
+        "--graph-main-path" => v!(crate::main_path::run_graph()),
         "--river-svg-document" => v!(crate::river_document::run()),
         "--river-render-plan" => v!(crate::river_render_plan::run()),
         "--radial-svg" => v!(crate::radial_svg::run()),

@@ -6,6 +6,18 @@ import networkx as nx
 from .graph_rust import _run
 
 
+def id_order_contract():
+    """Versioned compatibility policy for retained native graph selection."""
+    import sys
+    version = tuple(int(part) for part in nx.__version__.split('.')[:2])
+    if (sys.implementation.name != 'cpython' or sys.hash_info.width != 64
+            or sys.hash_info.modulus != (1 << 61) - 1
+            or not (3, 10) <= sys.version_info[:2] <= (3, 14)
+            or not (3, 0) <= version <= (3, 7)):
+        raise ValueError('retained main path requires the CPython 64-bit / NetworkX 3.0–3.7 ordering contract')
+    return 'cpython_64_networkx_filtered_v1'
+
+
 def select_main_path_rust(result, *, command, timeout=300):
     # Reconstruct the ordered main-edge graph; no component/path algorithm here.
     graph = nx.Graph()

@@ -123,6 +123,14 @@ class RustWorkerSession:
         return self.operation({'op':'dataset_graph','key':key,'river_id':river_id,'geodesic_runtime':geodesic_runtime_contract(),
                                'save_as':save_as,'return_result':return_result},timeout=timeout)
 
+    def graph_main_path(self,graph_key,*,save_as=None,return_result=True,timeout=300):
+        from .main_path_rust import id_order_contract
+        return self.call('--graph-main-path',{'schema_version':74,'graph':None,
+            'ordering':id_order_contract(),
+            'sum_mode':'compensated' if sum([1e16,1.0,1.0])==1e16+2.0 else 'plain'},
+            bindings=[{'source':graph_key,'target':'/graph'}],save_as=save_as,
+            return_result=return_result,timeout=timeout)
+
     def close(self):
         if os.getpid()!=self.owner:self._closed=True;return
         with self._lock:

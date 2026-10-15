@@ -20,13 +20,13 @@ struct ComponentsResponse {
     schema_version: u32,
     components: Vec<Vec<i64>>,
 }
-#[derive(Deserialize)]
+#[derive(Clone, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 struct Neighbor {
     node: i64,
     length_m: f64,
 }
-#[derive(Deserialize)]
+#[derive(Clone, Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Component {
     node_order: Vec<i64>,
@@ -393,6 +393,181 @@ fn select(input: PathRequest) -> Result<PathResponse, String> {
         mouth_node_id: graph.ids[mouth],
         path_node_ids: path,
     })
+}
+
+#[derive(Deserialize)]
+enum IdOrdering {
+    #[serde(rename = "cpython_64_networkx_filtered_v1")]
+    Cpython64NetworkxFilteredV1,
+}
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct GraphPathRequest {
+    schema_version: u32,
+    graph: crate::graph::GraphResponse,
+    ordering: IdOrdering,
+    sum_mode: SumMode,
+}
+#[derive(Serialize)]
+struct GraphSelection {
+    schema_version: u32,
+    selection: PathResponse,
+    node_order: Vec<i64>,
+    adjacency: Vec<Vec<Neighbor>>,
+    graph_node_count: usize,
+    graph_edge_count: usize,
+}
+fn from_graph(input: GraphPathRequest) -> Result<GraphSelection, String> {
+    use crate::id_order::IdSet;
+    if input.schema_version != 74 || input.graph.schema_version != 1 {
+        return Err("graph main path requires schema_version 74 and graph schema 1".into());
+    }
+    let IdOrdering::Cpython64NetworkxFilteredV1 = input.ordering;
+    let data = input.graph;
+    let mut edges = HashMap::new();
+    let mut node_order = Vec::new();
+    let mut nodes = HashSet::new();
+    let mut main_keys = BTreeSet::new();
+    for edge in &data.edges {
+        let [a, b] = edge.nodes;
+        let key = [a.min(b), a.max(b)];
+        if a == b
+            || !edge.length_m.is_finite()
+            || edge.length_m < 0.0
+            || edge.way_ids.is_empty()
+            || edge.is_main != edge.way_ids.iter().any(|id| data.main_way_ids.contains(id))
+            || edges.insert(key, edge.length_m).is_some()
+        {
+            return Err("invalid retained graph edge".into());
+        }
+        for id in [a, b] {
+            if nodes.insert(id) {
+                node_order.push(id);
+            }
+        }
+        if edge.is_main {
+            main_keys.insert(key);
+        }
+    }
+    if node_order != data.node_order
+        || main_keys != data.main_edge_keys
+        || data.main_edge_order.len() != main_keys.len()
+        || data
+            .main_edge_order
+            .iter()
+            .copied()
+            .collect::<BTreeSet<_>>()
+            != main_keys
+    {
+        return Err("invalid retained graph order or main edge partition".into());
+    }
+    let mut vote_pairs = HashSet::new();
+    for vote in &data.directed_votes {
+        let [a, b] = vote.nodes;
+        if vote.votes == 0
+            || !edges.contains_key(&[a.min(b), a.max(b)])
+            || !vote_pairs.insert([a, b])
+        {
+            return Err("invalid retained graph direction votes".into());
+        }
+    }
+    if edges
+        .keys()
+        .any(|[a, b]| !vote_pairs.contains(&[*a, *b]) && !vote_pairs.contains(&[*b, *a]))
+    {
+        return Err("missing retained graph direction votes".into());
+    }
+    let mut graph = Graph::default();
+    // set(main_edge_order), then the original NetworkX main-graph insertion.
+    for [a, b] in IdSet::from_iter(data.main_edge_order).iter() {
+        graph.edge(a, b, edges[&[a, b]])?;
+    }
+    if graph.ids.is_empty() {
+        return Err("No main-river edges were found".into());
+    }
+    let components: Vec<_> = graph
+        .components()
+        .into_iter()
+        .map(|discovery| {
+            // Connected-component membership is an insertion-only integer set.
+            // Graph.subgraph rebuilds its node filter through a generator. A small
+            // filter iterates that rebuilt set; a large filter scans graph order.
+            let members = IdSet::from_iter(discovery);
+            let filter = IdSet::from_iter(members.iter());
+            let membership: HashSet<_> = filter.iter().collect();
+            let node_order = if membership.len() * 2 < graph.ids.len() {
+                filter.iter().collect::<Vec<_>>()
+            } else {
+                graph
+                    .ids
+                    .iter()
+                    .copied()
+                    .filter(|n| membership.contains(n))
+                    .collect()
+            };
+            let adjacency = node_order
+                .iter()
+                .map(|id| {
+                    graph.adjacency[graph.index[id]]
+                        .iter()
+                        .map(|(i, length)| Neighbor {
+                            node: graph.ids[*i],
+                            length_m: *length,
+                        })
+                        .collect()
+                })
+                .collect();
+            Component {
+                node_order,
+                adjacency,
+            }
+        })
+        .collect();
+    let selection = select(PathRequest {
+        schema_version: 9,
+        components: components.clone(),
+        directed_votes: data
+            .directed_votes
+            .into_iter()
+            .map(|v| Vote {
+                nodes: v.nodes,
+                votes: v.votes as u64,
+            })
+            .collect(),
+        sum_mode: input.sum_mode,
+        forced_mouth: None,
+    })?;
+    // The selected subgraph's copy inserts undirected edges in node/neighbor
+    // order. Reuse precisely the same preparation as the path algorithm.
+    let (selected, _) = prepare(
+        components[selection.component_index].clone(),
+        &SumMode::Plain,
+    )?;
+    let adjacency = selected
+        .adjacency
+        .iter()
+        .map(|neighbors| {
+            neighbors
+                .iter()
+                .map(|(i, length)| Neighbor {
+                    node: selected.ids[*i],
+                    length_m: *length,
+                })
+                .collect()
+        })
+        .collect();
+    Ok(GraphSelection {
+        schema_version: 1,
+        selection,
+        node_order: selected.ids,
+        adjacency,
+        graph_node_count: data.node_order.len(),
+        graph_edge_count: data.edges.len(),
+    })
+}
+pub(super) fn run_graph() -> Result<Value, String> {
+    let input = crate::worker_protocol::read_request().map_err(|e| e.to_string())?;
+    serde_json::to_value(from_graph(input)?).map_err(|e| e.to_string())
 }
 pub(super) fn run(components: bool) -> Result<Value, String> {
     if components {

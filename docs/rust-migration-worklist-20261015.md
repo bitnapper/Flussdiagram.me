@@ -22,3 +22,7 @@ PBF ist eine offene Abnahmevoraussetzung, kein Beleg für Parität oder Geschwin
 Der Worker-Schritt ist in persistent-worker-migration.md nachgewiesen. Native
 PBF- und Graph-Handles bestehen bereits; die vollständige Modellkomposition
 ohne Python-Paketierung bleibt der nächste offene Schritt.
+
+Die native Hauptpfadauswahl kann nun direkt den gehaltenen Graphzustand nutzen;
+Details und Prüfstand: retained-main-path-migration.md. Vollständige native
+Modellkomposition und Integration in den normalen Modelltreiber bleiben offen.
