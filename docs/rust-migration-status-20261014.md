@@ -570,6 +570,39 @@ keine harte RSS-Grenze; PBF-Import entsteht vor der Budgetprüfung. Python paket
 weiterhin die fachlichen Modellschritte; ein vollständig nativer Modelltreiber
 ist noch ausstehend.
 
+## Gehaltene native Modellkomposition (15. Oktober 2026)
+
+Hauptpfadauswahl verarbeitet gehaltene Graphen mit kompatibler Integer-/Tupel-
+Mengenreihenfolge direkt im Worker. Ein erster Modellabschnitt verbindet PBF,
+Graph/Pfad, Terminalbeweis/stehende Gewässer, Stammkilometer und Punktereignisse.
+Eine weitere Stufe komponiert Passagen, native Polygongeometrie, Projektionen,
+Bauwerke/Kreuzungen und Dammgrenzen. Datensatzrevisionen verhindern Fortsetzung
+mit anderen oder inzwischen ersetzten Importen. Vollständige Datensätze/Graphen
+verlassen diese zusätzliche Grenze nicht; gezielte Pointer-Abfragen lesen Teile.
+
+8.876 Tests mit frischem Release-Worker und osmium, 122 gezielte Fälle, 33 Rust-
+Tests, rustfmt, Clippy und separat installierter Wheel-Smoketest bestehen.
+Nachweise: retained-main-path-migration.md, native-model-start-migration.md,
+native-model-features-migration.md und migration-proofs/.
+
+Der normale Gesamttreiber verwendet weiterhin die bisherigen Python-Adapter.
+Interne Zwischengrenzen serialisieren JSON-Werte und Kopien; es gibt keine harte
+RSS-Grenze oder Leistungszusage. Seitenlauf-/Transfer-, vollständige Quell-/
+Mündungs- und finale Modellkomposition sind die nächste Arbeit.
+
+## Gerichtete Endpunkte im gehaltenen Modell (15. Oktober 2026)
+
+Ein weiterer nativer Fortsetzungsschritt berechnet Mündungsempfänger mit
+Gewässer-/Richtungspriorität, bewiesene Elternzuweisungen und einen vorläufigen
+Quellfortsetzungskandidaten aus demselben Datensatz-/Modellzustand. Alle Felder,
+Uferseiten, Relationsrangfolgen und Identitäten sind exakt gegen Python geprüft.
+Quellbildung und Umleitungsgeber müssen vor der endgültigen Quelle noch folgen.
+
+8.933 vollständige Release-Tests mit osmium, 179 gezielte Fälle einschließlich
+57 neuer PBF-Szenarien, 33 Rust-Tests, rustfmt, Clippy und installierter Wheel-
+Smoketest bestehen. Der Single-CGU-Linkerworkaround gilt auch für Debug-/Tests.
+Nachweis: native-model-connections-migration.md und zugehörige migration-proofs/.
+
 ## Verbleibende Umsetzung
 
 1. Die vollständig native SVG-Ausgabe an realen visuellen Regressionen für alle Layouts,

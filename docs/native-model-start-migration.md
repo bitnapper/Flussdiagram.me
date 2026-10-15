@@ -38,9 +38,10 @@ und Paketadapter sind beim nativen Aufruf blockiert. Fehler bei Schema, Profil,
 Regeln, Datensatz oder Handles erhalten vorigen Zustand; Pointer-Escapes und
 Nullwerte sind zusätzlich geprüft.
 
-192 gezielte Modellstart-/Hauptpfad-/Worker-/Stammfälle, 33 Rust-Tests und
-Clippy bestehen. Release-Build und vollständige Regression dieser
-Kompositionsstufe werden separat abgeschlossen.
+Alle **8.826 Tests** bestehen mit frischem Release-Worker und osmium. Ebenfalls
+bestehen 192 gezielte Modellstart-/Hauptpfad-/Worker-/Stammfälle, 33 Rust-Tests,
+rustfmt, Clippy und ein separat installierter Wheel-Smoketest aus einem isolierten
+Checkout. Nachweis: migration-proofs/native-model-start-reference-20261015.json.
 Der vorherige Hauptpfad-Schritt ist mit 8.796 Gesamttests, 33 Rust-Tests, Clippy,
 Release-Build und installiertem Wheel nachgewiesen; siehe
 retained-main-path-migration.md.

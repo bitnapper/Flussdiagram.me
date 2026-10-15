@@ -1,0 +1,37 @@
+{
+  "date": "2026-10-15",
+  "source_commit": "6816d8ee95d3ab36e71302cbfc5347724bcc235e",
+  "source_tree": "ab598aafc09484e5ed55d1abeccf24986b3f215d",
+  "validation": {
+    "full_python_integration_tests": 8933,
+    "targeted_model_connections_worker_tests": 179,
+    "new_endpoint_composition_cases": 57,
+    "rust_tests": 33,
+    "release_build": true,
+    "debug_build": true,
+    "rustfmt": true,
+    "clippy_deny_warnings": true,
+    "installed_wheel_smoke": true
+  },
+  "worker_sha256": "f669ffe759b2fbe5a367b517fdb6b2988734b25e9b3c6ae1479839fbfb4cd7a8",
+  "source_sha256": {
+    "rust/catalogue-geometry/Cargo.toml": "d513bb0a26efcc202991a0c7353ab9ce1c00dd7818ad2bbb2a77d7998a4d6d8d",
+    "rust/catalogue-geometry/src/main.rs": "3e35ce2ddb90e87f8f0c2630e4dc675d12ef1c39b9459e9174601886d2d13149",
+    "rust/catalogue-geometry/src/model_connections.rs": "0d85e04ee9fb174244572ae46d4262717b9aa7cd64b2b89fdfaec40e79daabda",
+    "rust/catalogue-geometry/src/worker_protocol.rs": "d9d7d202060e2d6f0dc68dc356da2ba9f8c713855b6fae6d6758636ad12c9eb5",
+    "src/riverfahrplan/worker_session.py": "c3cfdf8b79b45687aa8c396748a9adc448dc872e8cba76f87da87054699c03f8",
+    "tests/test_model_connections_rust.py": "1d7b4a00b2269fdf4a76dee09ee9f1b2c747c3c5c4cb1b7b53936a047288c2bf"
+  },
+  "coverage": [
+    "six composed PBF references after passage and feature stages",
+    "39 endpoint direction/ranking/provenance scenarios",
+    "six terminal parent and standing-water priority cases",
+    "six state/snapshot/error preservation cases"
+  ],
+  "limitations": [
+    "source continuation is provisional until branch formation/diversion decisions",
+    "normal model driver remains Python",
+    "internal packet serialization and copies remain",
+    "no large regional PBF/RSS/performance acceptance"
+  ]
+}

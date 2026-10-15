@@ -190,7 +190,7 @@ pub(super) fn build(data: &pbf::Imported, config: Configuration) -> Result<Value
         .as_array()
         .ok_or("missing mouth candidates")?;
     Ok(
-        json!({"schema_version":1,"river_id":config.river_id,"graph":graph,"main":main,
+        json!({"schema_version":1,"river_id":config.river_id,"geodesic_runtime":config.geodesic_runtime,"graph":graph,"main":main,
         "terminal_context":context,"terminal_diagnostics":diagnostics,"positions":positions,
         "events":events["events"],"source_waterbody":source_candidates.first(),
         "source_waterbody_candidates":source_candidates,"mouth_waterbody":mouth_candidates.first()}),
