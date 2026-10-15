@@ -1,0 +1,37 @@
+{
+  "date": "2026-10-15",
+  "source_commit": "38132790eac6eb501a6727f75827a7bb8099e3e7",
+  "source_tree": "813e09c038442130e96b485f3be95db1e2847ac7",
+  "validation": {
+    "full_python_integration_tests": 8826,
+    "targeted_model_and_transport_tests": 192,
+    "new_model_start_cases": 30,
+    "rust_tests": 33,
+    "release_build": true,
+    "rustfmt": true,
+    "clippy_deny_warnings": true,
+    "installed_wheel_smoke": true
+  },
+  "worker_sha256": "5388f6177cc594aee04adf2b540b79af6915181ef2eac1f827b70bba5f19ca38",
+  "source_sha256": {
+    "rust/catalogue-geometry/src/main.rs": "be2b145018d98f5d4c7089468e3aee05d816da8ee14449d3c1ce6355773b622a",
+    "rust/catalogue-geometry/src/model_start.rs": "7c0f48d0c2e66c8539411498544bbaeba5a6925e5f9781a8f3d5b22607d35e68",
+    "rust/catalogue-geometry/src/worker_protocol.rs": "407469ff8543266bcb46d44f48e847886f60ca0542b139cfa618d987edbae6bc",
+    "src/riverfahrplan/worker_session.py": "9b6bfd90b2123655f1489a3732d381bac68c144cc54f08dbeb7700dd99b3eaae",
+    "tests/test_model_start_rust.py": "603f82ba23748bb78d0471f07ede2f66a7c432b443c893e7f85f3082d56c1e9a"
+  },
+  "coverage": [
+    "PBF handle to graph, selected component and path",
+    "terminal proof with standing-area veto and diagnostics",
+    "oriented stem positions and exact sequential distances",
+    "point feature events and source/mouth standing areas",
+    "selective component reads via JSON pointers",
+    "errors preserve prior state and worker session"
+  ],
+  "limitations": [
+    "composed prefix is not yet a complete RiverModel",
+    "retained intermediate state is internally JSON",
+    "regular Python model driver still uses the existing adapters",
+    "no large real PBF/RSS/performance acceptance"
+  ]
+}
