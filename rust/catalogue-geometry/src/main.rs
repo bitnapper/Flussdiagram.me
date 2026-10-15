@@ -17,6 +17,7 @@ mod id_order;
 mod main_path;
 mod manifest;
 mod metro_render_plan;
+mod model_features;
 mod model_finalize;
 mod model_qa;
 mod model_start;

@@ -63,6 +63,12 @@ enum Operation {
         casefold: HashMap<char, String>,
         whitespace: String,
     },
+    DatasetModelFeatures {
+        key: String,
+        model_key: String,
+        configuration: crate::model_features::Configuration,
+        save_as: String,
+    },
     DatasetModelStart {
         key: String,
         configuration: crate::model_start::Configuration,
@@ -79,7 +85,8 @@ enum Operation {
 }
 struct Store {
     values: BTreeMap<String, (Value, usize)>,
-    datasets: BTreeMap<String, (crate::pbf::Imported, usize)>,
+    datasets: BTreeMap<String, (crate::pbf::Imported, usize, u64)>,
+    dataset_revision: u64,
     bytes: usize,
     dataset_bytes: usize,
     limit: usize,
@@ -232,7 +239,12 @@ impl Store {
             return Err("retained dataset byte estimate limit exceeded".into());
         }
         let counts = data.counts();
-        self.datasets.insert(key.clone(), (data, bytes));
+        let revision = self
+            .dataset_revision
+            .checked_add(1)
+            .ok_or("dataset revision overflow")?;
+        self.datasets.insert(key.clone(), (data, bytes, revision));
+        self.dataset_revision = revision;
         self.dataset_bytes = total;
         Ok(json!({"key":key,"estimated_bytes":bytes,"dataset_counts":counts}))
     }
@@ -318,6 +330,7 @@ pub(crate) fn serve(limit: usize) -> Result<(), String> {
     let mut store = Store {
         values: BTreeMap::new(),
         datasets: BTreeMap::new(),
+        dataset_revision: 0,
         bytes: 0,
         dataset_bytes: 0,
         limit,
@@ -369,7 +382,7 @@ pub(crate) fn serve(limit: usize) -> Result<(), String> {
                         Operation::Put { key, value } => store.put(key, value),
                         Operation::Get { key, pointer } => store.get(&key, &pointer),
                         Operation::Drop { key } => {
-                            let removed = if let Some((_, n)) = store.datasets.remove(&key) {
+                            let removed = if let Some((_, n, _)) = store.datasets.remove(&key) {
                                 store.dataset_bytes -= n;
                                 true
                             } else if let Some((_, n)) = store.values.remove(&key) {
@@ -395,6 +408,28 @@ pub(crate) fn serve(limit: usize) -> Result<(), String> {
                             casefold,
                             whitespace,
                         ),
+                        Operation::DatasetModelFeatures {
+                            key,
+                            model_key,
+                            configuration,
+                            save_as,
+                        } => {
+                            let result = (|| {
+                                let (data, _, revision) =
+                                    store.datasets.get(&key).ok_or("unknown retained dataset")?;
+                                let state = store.get(&model_key, "")?;
+                                if state["dataset_snapshot"]
+                                    != json!({"key":key,"revision":revision})
+                                {
+                                    return Err(
+                                        "model state belongs to a different dataset snapshot"
+                                            .into(),
+                                    );
+                                }
+                                crate::model_features::build(data, state, configuration)
+                            })();
+                            result.and_then(|value| store.result(value, Some(save_as), false))
+                        }
                         Operation::DatasetModelStart {
                             key,
                             configuration,
@@ -404,8 +439,11 @@ pub(crate) fn serve(limit: usize) -> Result<(), String> {
                                 .datasets
                                 .get(&key)
                                 .ok_or_else(|| "unknown retained dataset".to_string())
-                                .and_then(|(data, _)| {
-                                    crate::model_start::build(data, configuration)
+                                .and_then(|(data, _, revision)| {
+                                    let mut state = crate::model_start::build(data, configuration)?;
+                                    state["dataset_snapshot"] =
+                                        json!({"key":key,"revision":revision});
+                                    Ok(state)
                                 });
                             result.and_then(|value| store.result(value, Some(save_as), false))
                         }
