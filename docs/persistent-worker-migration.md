@@ -18,4 +18,4 @@ Die bestehende Modellpipeline paketiert ihre fachlichen Einzelschritte weiterhin
 
 ## Prüfung
 
-Die wiederhergestellte Implementierung besteht 80 gezielte Worker-/Pipelinefälle: vollständige Artefaktparität, genau ein Worker je Modelllauf, echte kleine PBFs, wiederholte Graphberechnung, Handles, Limits, Protokollfehler/Erholung, nebenläufige Aufrufer, fork-Schutz und Timeout mit Kindprozess. Release-Build, vollständige Suite und Wheel-Prüfung werden vor Abschluss dieses Schritts separat nachgewiesen.
+Die Implementierung besteht 80 gezielte Worker-/Pipelinefälle: vollständige Artefaktparität, genau ein Worker je Modelllauf, echte kleine PBFs, wiederholte Graphberechnung, Handles, Limits, Protokollfehler/Erholung, nebenläufige Aufrufer, fork-Schutz und Timeout mit Kindprozess. Mit frischem Release-Worker und osmium bestehen alle **8.762 Tests**. Außerdem bestehen 32 Rust-Tests, rustfmt, Clippy mit `-D warnings` und der separate installierte Wheel-Smoketest. Der maschinenlesbare Nachweis steht in `migration-proofs/persistent-worker-reference-20261015.json`.

@@ -554,12 +554,28 @@ zweimal berechnet. Persistente Orchestrierung und Abbau der JSON-/Prozessgrenzen
 folgen als Nächstes; keine Leistungszusage oder neue atomare SVG-Veröffentlichung.
 Die laufende Arbeitsliste steht in rust-migration-worklist-20261015.md.
 
+## Persistenter Worker und gehaltene PBF-Datensätze (15. Oktober 2026)
+
+Native Modell-/Compare-Pipelines teilen einen Worker je Prozess. Versionierte,
+geordnete NDJSON-Anfragen unterstützen gehaltene Ergebnisse und Bindings;
+native PBF-Handles ermöglichen wiederholte Graphberechnungen ohne vollständigen
+Datensatzexport. Timeout/Abbruch beenden Worker und Kinder; Protokollvalidierung,
+Fork-Schutz, Limits und Erholung nach fachlichen Fehlern sind geprüft.
+
+8.762 vollständige Tests, darunter 80 gezielte Worker-/Pipelinefälle, 32 Rust-Tests,
+frischer Release-Build, rustfmt, Clippy und installierter Wheel-Smoketest bestehen.
+Nachweis und Grenzen: persistent-worker-migration.md und
+migration-proofs/persistent-worker-reference-20261015.json. Das Haltebudget ist
+keine harte RSS-Grenze; PBF-Import entsteht vor der Budgetprüfung. Python paketiert
+weiterhin die fachlichen Modellschritte; ein vollständig nativer Modelltreiber
+ist noch ausstehend.
+
 ## Verbleibende Umsetzung
 
 1. Die vollständig native SVG-Ausgabe an realen visuellen Regressionen für alle Layouts,
    Hell/Dunkel, Labelkollisionen, Kilometer und Links abnehmen.
-2. Persistente native Modell-/PBF-Orchestrierung ohne vollständige JSON-Datensatz-
-   Rückübertragung entwickeln; Ressourcenlimits, Workerabbruch und Cache erhalten.
+2. Gehaltenen Datensatz-/Graphzustand zur vollständigen nativen Modellkomposition
+   ohne Python-Paketierung ausbauen; regionale Ressourcenlimits und Cache erhalten.
 3. Restliche Regional-, Metadaten-, QA-, Einzugsgebiets- und Wikidata-CLI-Arbeit
    abschließen; aktuelle PBFs, Gesamtbuild-Zeit/RAM und Installationswege abnehmen.
 

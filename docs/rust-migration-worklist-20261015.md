@@ -6,7 +6,7 @@ Standardumschaltung und externe Datenänderungen sind davon getrennt.
 
 - [x] Übrige SVG-Labels, Container und Interaktionen.
 - [x] SVG-Links, Debugkarten und vollständiger Dokumentschreiber.
-- [ ] Persistenter nativer Worker mit geordneten Anfragen, Timeout/Abbruch und sicheren Fehlergrenzen.
+- [x] Persistenter nativer Worker mit geordneten Anfragen, Timeout/Abbruch und sicheren Fehlergrenzen.
 - [ ] Datensatz-/Modellzustand und native Pipeline ohne vollständige JSON-Rückübertragung.
 - [ ] Regional-Orchestrierung einschließlich Ressourcenlimits, Cache, Fortsetzung und Artefaktveröffentlichung.
 - [ ] Verbleibende Metadaten-, Diagnose-, QA- und Katalog-Orchestrierung.
@@ -18,3 +18,7 @@ Standardumschaltung und externe Datenänderungen sind davon getrennt.
 Die SVG-Stufe ist in river-svg-document-migration.md beschrieben. Die unveränderten
 Python-Referenzpfade bleiben während der Migration verfügbar. Ein fehlender großer
 PBF ist eine offene Abnahmevoraussetzung, kein Beleg für Parität oder Geschwindigkeit.
+
+Der Worker-Schritt ist in persistent-worker-migration.md nachgewiesen. Native
+PBF- und Graph-Handles bestehen bereits; die vollständige Modellkomposition
+ohne Python-Paketierung bleibt der nächste offene Schritt.
