@@ -110,6 +110,7 @@ class SvgRenderPlan:
     side_route_geometry: dict | None = None
     side_tributary_geometry: dict | None = None
     passage_shapes: tuple | None = None
+    passage_interactions: tuple | None = None
 
 
 DEFAULT_LAYOUT_PRESET = "compact"
@@ -1203,8 +1204,34 @@ def _passage_shape_python(placement, x):
             f'rx="{min(18, height / 2):.2f}"/>')
 
 
+def _passage_interaction_python(placement, x, sign, label_x, label_y):
+    """Reference leader and pointer target for a final passage label."""
+    passage = placement["passage"]
+    start_x = x + sign * placement["width"] / 2
+    middle_y = (placement["top_y"] + placement["bottom_y"]) / 2
+    leader = _label_leader(
+        f"passage-label-leader-{passage.object_type}-{passage.osm_id}",
+        start_x, middle_y, label_x - sign * 4, label_y - 4, "passage-label-leader")
+    hitbox = _interaction_hitbox(
+        f"passage-hitbox-{passage.object_type}-{passage.osm_id}",
+        f"M {start_x:.2f} {middle_y:.2f} L {label_x:.2f} {label_y - 4:.2f}", "passage-hitbox")
+    return leader, hitbox
+
+
+def _passage_interactions_python(plan):
+    result = []
+    for p in plan.passage_placements:
+        key = ("passage", p["key"])
+        sign = plan.flexible_label_sides[key]
+        offset = p.get("label_offset", p["width"] / 2 + 12)
+        lx = plan.label_x_positions.get(key, plan.x + sign * offset)
+        ly = plan.label_positions.get(key, p["desired_label_y"])
+        result.append(_passage_interaction_python(p, plan.x, sign, lx, ly))
+    return tuple(result)
+
+
 def _render_passages(placements, label_sides, label_positions, x, debug, width,
-                     label_x_positions=None, passage_shapes=None):
+                     label_x_positions=None, passage_shapes=None, passage_interactions=None):
     out = []
     cards = []
     label_x_positions = label_x_positions or {}
@@ -1212,8 +1239,6 @@ def _render_passages(placements, label_sides, label_positions, x, debug, width,
         passage = placement["passage"]
         depth = placement["depth"]
         passage_width = placement["width"]
-        top_y = placement["top_y"]
-        bottom_y = placement["bottom_y"]
         key = placement["key"]
         sign = label_sides[("passage", key)]
         card_id = f"debug-card-passage-{passage.object_type}-{passage.osm_id}"
@@ -1236,14 +1261,8 @@ def _render_passages(placements, label_sides, label_positions, x, debug, width,
         )
         anchor = "start" if sign > 0 else "end"
         rendered_side = "right" if sign > 0 else "left"
-        leader = _label_leader(
-            f"passage-label-leader-{passage.object_type}-{passage.osm_id}",
-            x + sign * passage_width / 2,
-            (top_y + bottom_y) / 2,
-            label_x - sign * 4,
-            label_y - 4,
-            "passage-label-leader",
-        )
+        leader, hitbox = (_passage_interaction_python(placement, x, sign, label_x, label_y)
+                          if passage_interactions is None else passage_interactions[placement_index])
         out.extend(
             [
                 f'<g id="passage-{passage.object_type}-{passage.osm_id}" '
@@ -1254,13 +1273,7 @@ def _render_passages(placements, label_sides, label_positions, x, debug, width,
                 _accessible_title(accessible_name),
                 _passage_shape_python(placement, x) if passage_shapes is None else passage_shapes[placement_index],
                 leader,
-                _interaction_hitbox(
-                    f"passage-hitbox-{passage.object_type}-{passage.osm_id}",
-                    f"M {x + sign * passage_width / 2:.2f} "
-                    f"{(top_y + bottom_y) / 2:.2f} "
-                    f"L {label_x:.2f} {label_y - 4:.2f}",
-                    "passage-hitbox",
-                ),
+                hitbox,
                 f'<text id="passage-label-{passage.object_type}-{passage.osm_id}" '
                 f'class="passage-label passage-label-{passage.kind}" '
                 f'x="{label_x:.2f}" y="{label_y:.2f}" text-anchor="{anchor}">'
@@ -3189,6 +3202,7 @@ def render_svg(
         debug,
         width,
         label_x_positions=plan.label_x_positions, passage_shapes=plan.passage_shapes,
+        passage_interactions=plan.passage_interactions,
     )
     out.extend(passage_output)
     debug_cards.extend(passage_cards)

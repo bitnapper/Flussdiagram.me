@@ -1405,3 +1405,50 @@ pub(crate) fn passage_shape(passage: &Value, placement: &Value, x: f64) -> Resul
     let radius = (height / 2.).min(18.);
     Ok(format!("<rect class=\"passage-shape passage-shape-{}\" x=\"{:.2}\" y=\"{top:.2}\" width=\"{width:.2}\" height=\"{height:.2}\" rx=\"{radius:.2}\"/>",escape(text(passage,"kind")),x-width/2.))
 }
+
+/// Passage pointers must be serialized after final label positions and x overrides.
+pub(crate) fn passage_interactions(model: &Value, plan: &Value) -> Result<Value, String> {
+    use crate::river_render_plan::{arr, num, text};
+    use serde_json::json;
+    let lookup = |field: &str, key: &Value| -> Option<f64> {
+        arr(plan, field)
+            .iter()
+            .find(|p| p[0] == *key)
+            .and_then(|p| p[1].as_f64())
+    };
+    let x = num(plan, "x")?;
+    let mut result = Vec::new();
+    for p in arr(plan, "passage_placements") {
+        let index = p["passage_index"]
+            .as_u64()
+            .ok_or("invalid passage interaction index")? as usize;
+        let passage = &model["passages"][index];
+        let key = json!(["passage", p["key"]]);
+        let sign = lookup("flexible_label_sides", &key).ok_or("missing passage label side")?;
+        let width = num(p, "width")?;
+        let offset = p["label_offset"].as_f64().unwrap_or(width / 2. + 12.);
+        let lx = lookup("label_x_positions", &key).unwrap_or(x + sign * offset);
+        let ly = lookup("label_positions", &key).unwrap_or(num(p, "desired_label_y")?);
+        let sx = x + sign * width / 2.;
+        let sy = (num(p, "top_y")? + num(p, "bottom_y")?) / 2.;
+        let id = format!(
+            "{}-{}",
+            escape(text(passage, "object_type")),
+            escape(
+                passage["osm_id"]
+                    .as_str()
+                    .ok_or("invalid passage identity")?
+            )
+        );
+        let ex = lx - sign * 4.;
+        let ey = ly - 4.;
+        let leader = if (ey - sy).abs() < 0.5 {
+            String::new()
+        } else {
+            format!("<path id=\"passage-label-leader-{id}\" class=\"label-leader passage-label-leader\" d=\"M {sx:.2} {sy:.2} L {ex:.2} {ey:.2}\"/>")
+        };
+        let hitbox = format!("<path id=\"passage-hitbox-{id}\" class=\"interaction-hitbox passage-hitbox\" d=\"M {sx:.2} {sy:.2} L {lx:.2} {ey:.2}\" aria-hidden=\"true\"/>");
+        result.push(json!([index, [leader, hitbox]]));
+    }
+    Ok(json!(result))
+}

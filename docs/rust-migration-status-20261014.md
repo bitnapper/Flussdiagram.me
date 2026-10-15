@@ -407,6 +407,33 @@ Beschriftungen, Führungslinien, Hitboxes, Links, Barrierefreiheit, Styles,
 Debugkarten und Gesamtschreiber bleiben Python. Python bleibt Standard;
 keine Leistungszusage oder neue atomare Gesamt-SVG-Ausgabe.
 
+## Fortsetzung: native Passage-Führungslinien und Hitboxes (15. Oktober 2026)
+
+Protokoll 69 ergänzt pro geordneter Passage-Platzierung ein Fragmentpaar aus
+optionaler Führungslinie und erforderlicher unsichtbarer Interaktionsfläche.
+Rust verwendet endgültige Labelseite, Baseline, horizontale Übersteuerung und
+gegebenenfalls den Labelabstand der Platzierung. Metro serialisiert erst nach
+der finalen Kollisionssuche. Die Referenzschwelle von einer halben Einheit für
+unsichtbare Führungslinien und der erforderliche leere Fragmentplatz bleiben
+erhalten. Gleichnamige IDs und mehrfach referenzierte Passagen bleiben getrennt.
+
+160 neue Fälle und 2.702 gezielte Fragment-/Renderplan-Tests bestehen am frisch
+gebauten Release-Worker. Die vollständige Suite besteht mit 7.615 Tests;
+32 Rust-Tests, rustfmt, Clippy mit -D warnings und Wheel-Smoketest sind erfolgreich.
+96 vollständige Korpus-SVGs bleiben gegenüber Python und der vorherigen Flächen-
+Stufe unverändert. 108 zusätzliche Interaktions-SVGs sind bytegleich zu Python
+und zum vorherigen committeten Renderer. Vollständige native SVGs mit verschachtelten
+Passagen funktionieren bei gesperrten Python-Flächen-, Interaktions-, Führungs-
+linien- und Hitboxhelfern. Die Validierung prüft Indexfolge, Fragmentpaar, optionale
+und erforderliche Pfade, IDs/Klassen, Attribute, aria-hidden, Zahlengrammatik und
+endliche Koordinaten. Compare prüft alle Zeichenketten; Fehler erhalten Dateien.
+Nachweise: river-svg-passage-interaction-migration.md und
+migration-proofs/passage-interaction-svg-reference-20261015.json.
+
+Texte, Führungslinien und Hitboxes anderer Ebenen, Links, Barrierefreiheits-
+container, Styles, Debugkarten und Gesamtschreiber bleiben Python. Python bleibt
+Standard; keine Leistungszusage oder neue atomare Gesamt-SVG-Ausgabe.
+
 ## Verbleibende Umsetzung
 
 1. Übrige Compact/wide/metro-SVG-Ebenen und Gesamtschreiber portieren; alle Layouts, Hell/Dunkel,

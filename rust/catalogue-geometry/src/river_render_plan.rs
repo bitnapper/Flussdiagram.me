@@ -350,7 +350,7 @@ pub(crate) fn run_request(
     r: &Request,
     geometry: Option<&crate::metro_render_plan::Geometry>,
 ) -> Result<Value, String> {
-    if r.schema_version != 68 || r.layout["diagonal"].as_bool() != Some(false) {
+    if r.schema_version != 69 || r.layout["diagonal"].as_bool() != Some(false) {
         return Err("invalid non-diagonal render-plan schema/layout".into());
     }
     if !["uniform", "proportional"].contains(&r.vertical_scale.as_str()) {
@@ -781,6 +781,7 @@ pub(crate) fn run_request(
     } else {
         json!([])
     };
+    result["passage_interactions"] = crate::river_svg::passage_interactions(m, &result)?;
     Ok(result)
 }
 pub fn run() -> Result<Value, String> {

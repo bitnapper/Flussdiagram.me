@@ -1,8 +1,11 @@
 # Native compact/wide river render plans
 
-Current protocol is 68: passage surface rectangles are native and ordered by
-the final native placements. See river-svg-passage-shape-migration.md. Earlier
+Current protocol is 69: passage leaders and invisible pointer targets use final
+native label coordinates. See river-svg-passage-interaction-migration.md. Earlier
 protocol/scope descriptions below record their historical migration stages.
+
+Protocol 68 added native passage surfaces in final placement order. See
+river-svg-passage-shape-migration.md.
 
 Protocol 67 added native paths and arrows of child tributaries attached to side
 networks. See river-svg-side-tributary-migration.md.
