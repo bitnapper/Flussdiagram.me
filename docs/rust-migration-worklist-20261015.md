@@ -37,3 +37,8 @@ werden nun aus gehaltenem Modellzustand nativ komponiert; siehe
 native-model-features-migration.md. Datensatzrevisionen schützen Fortsetzungen
 vor inzwischen ersetzten PBF-Handles. Seitenlauf-/Transfer- und endgültige
 Quell-/Mündungs-/Modellkomposition bleiben offen.
+
+Gerichtete Empfänger, bewiesene Elternzuweisung und ein vorläufiger
+Quellfortsetzungskandidat werden ebenfalls im gehaltenen nativen Modell
+komponiert; siehe native-model-connections-migration.md. Endgültige Quelle
+bleibt bis zur Zweig-/Umleitungs-/Quellbildungsentscheidung offen.

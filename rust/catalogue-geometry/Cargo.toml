@@ -18,3 +18,11 @@ regex = "=1.13.1"
 # Rust 1.99 produces unresolved hidden cross-CGU symbols for the expanded
 # worker, including in a fresh target directory. One CGU links consistently.
 codegen-units = 1
+
+[profile.dev]
+# The expanded worker hits the same hidden-symbol linker failure in debug/test
+# builds as in release with Rust 1.99. Keep the verified single-CGU workaround.
+codegen-units = 1
+
+[profile.test]
+codegen-units = 1

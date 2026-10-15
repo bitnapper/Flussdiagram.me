@@ -63,6 +63,12 @@ enum Operation {
         casefold: HashMap<char, String>,
         whitespace: String,
     },
+    DatasetModelConnections {
+        key: String,
+        model_key: String,
+        configuration: crate::model_connections::Configuration,
+        save_as: String,
+    },
     DatasetModelFeatures {
         key: String,
         model_key: String,
@@ -248,6 +254,19 @@ impl Store {
         self.dataset_bytes = total;
         Ok(json!({"key":key,"estimated_bytes":bytes,"dataset_counts":counts}))
     }
+    fn with_model(
+        &self,
+        key: &str,
+        model_key: &str,
+        compute: impl FnOnce(&crate::pbf::Imported, Value) -> Result<Value, String>,
+    ) -> Result<Value, String> {
+        let (data, _, revision) = self.datasets.get(key).ok_or("unknown retained dataset")?;
+        let state = self.get(model_key, "")?;
+        if state["dataset_snapshot"] != json!({"key":key,"revision":revision}) {
+            return Err("model state belongs to a different dataset snapshot".into());
+        }
+        compute(data, state)
+    }
     fn dataset_graph(
         &mut self,
         key: String,
@@ -414,20 +433,20 @@ pub(crate) fn serve(limit: usize) -> Result<(), String> {
                             configuration,
                             save_as,
                         } => {
-                            let result = (|| {
-                                let (data, _, revision) =
-                                    store.datasets.get(&key).ok_or("unknown retained dataset")?;
-                                let state = store.get(&model_key, "")?;
-                                if state["dataset_snapshot"]
-                                    != json!({"key":key,"revision":revision})
-                                {
-                                    return Err(
-                                        "model state belongs to a different dataset snapshot"
-                                            .into(),
-                                    );
-                                }
+                            let result = store.with_model(&key, &model_key, |data, state| {
                                 crate::model_features::build(data, state, configuration)
-                            })();
+                            });
+                            result.and_then(|value| store.result(value, Some(save_as), false))
+                        }
+                        Operation::DatasetModelConnections {
+                            key,
+                            model_key,
+                            configuration,
+                            save_as,
+                        } => {
+                            let result = store.with_model(&key, &model_key, |data, state| {
+                                crate::model_connections::build(data, state, configuration)
+                            });
                             result.and_then(|value| store.result(value, Some(save_as), false))
                         }
                         Operation::DatasetModelStart {
