@@ -1,8 +1,11 @@
 # Native compact/wide river render plans
 
-Current protocol is 67: paths and flow indicators of child tributaries attached
-to side networks are native. See river-svg-side-tributary-migration.md. Earlier
+Current protocol is 68: passage surface rectangles are native and ordered by
+the final native placements. See river-svg-passage-shape-migration.md. Earlier
 protocol/scope descriptions below record their historical migration stages.
+
+Protocol 67 added native paths and arrows of child tributaries attached to side
+networks. See river-svg-side-tributary-migration.md.
 
 Protocol 66 added native inner side-route paths, arrows and typed lane offsets.
 See river-svg-side-route-migration.md.

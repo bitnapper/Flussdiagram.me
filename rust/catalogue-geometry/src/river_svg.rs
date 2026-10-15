@@ -1395,3 +1395,13 @@ pub(crate) fn side_tributary_geometry(
         Ok(out)
     }
 }
+
+/// Surface markup follows the ordered native placements, never object IDs.
+pub(crate) fn passage_shape(passage: &Value, placement: &Value, x: f64) -> Result<String, String> {
+    use crate::river_render_plan::{num, text};
+    let width = num(placement, "width")?;
+    let top = num(placement, "top_y")?;
+    let height = (num(placement, "bottom_y")? - top).max(1.);
+    let radius = (height / 2.).min(18.);
+    Ok(format!("<rect class=\"passage-shape passage-shape-{}\" x=\"{:.2}\" y=\"{top:.2}\" width=\"{width:.2}\" height=\"{height:.2}\" rx=\"{radius:.2}\"/>",escape(text(passage,"kind")),x-width/2.))
+}

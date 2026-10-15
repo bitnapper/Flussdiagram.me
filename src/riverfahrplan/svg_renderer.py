@@ -109,6 +109,7 @@ class SvgRenderPlan:
     side_event_symbols: dict | None = None
     side_route_geometry: dict | None = None
     side_tributary_geometry: dict | None = None
+    passage_shapes: tuple | None = None
 
 
 DEFAULT_LAYOUT_PRESET = "compact"
@@ -1191,12 +1192,23 @@ def _passage_blocked_sides(placement, branches, branch_signs):
     return blocked
 
 
+def _passage_shape_python(placement, x):
+    """Reference SVG surface for one already planned passage."""
+    passage = placement["passage"]
+    height = max(1, placement["bottom_y"] - placement["top_y"])
+    width = placement["width"]
+    return (f'<rect class="passage-shape passage-shape-{passage.kind}" '
+            f'x="{x - width / 2:.2f}" y="{placement["top_y"]:.2f}" '
+            f'width="{width:.2f}" height="{height:.2f}" '
+            f'rx="{min(18, height / 2):.2f}"/>')
+
+
 def _render_passages(placements, label_sides, label_positions, x, debug, width,
-                     label_x_positions=None):
+                     label_x_positions=None, passage_shapes=None):
     out = []
     cards = []
     label_x_positions = label_x_positions or {}
-    for placement in placements:
+    for placement_index, placement in enumerate(placements):
         passage = placement["passage"]
         depth = placement["depth"]
         passage_width = placement["width"]
@@ -1204,7 +1216,6 @@ def _render_passages(placements, label_sides, label_positions, x, debug, width,
         bottom_y = placement["bottom_y"]
         key = placement["key"]
         sign = label_sides[("passage", key)]
-        passage_height = max(1, bottom_y - top_y)
         card_id = f"debug-card-passage-{passage.object_type}-{passage.osm_id}"
         label = passage.label or PASSAGE_TITLES.get(passage.kind, passage.kind)
         accessible_name = _accessible_object_name(
@@ -1241,10 +1252,7 @@ def _render_passages(placements, label_sides, label_positions, x, debug, width,
                 f'data-osm-{passage.object_type}-id="{passage.osm_id}" '
                 f'{_accessibility_attributes(accessible_name)}>',
                 _accessible_title(accessible_name),
-                f'<rect class="passage-shape passage-shape-{passage.kind}" '
-                f'x="{x - passage_width / 2:.2f}" y="{top_y:.2f}" '
-                f'width="{passage_width:.2f}" height="{passage_height:.2f}" '
-                f'rx="{min(18, passage_height / 2):.2f}"/>',
+                _passage_shape_python(placement, x) if passage_shapes is None else passage_shapes[placement_index],
                 leader,
                 _interaction_hitbox(
                     f"passage-hitbox-{passage.object_type}-{passage.osm_id}",
@@ -3180,7 +3188,7 @@ def render_svg(
         x,
         debug,
         width,
-        label_x_positions=plan.label_x_positions,
+        label_x_positions=plan.label_x_positions, passage_shapes=plan.passage_shapes,
     )
     out.extend(passage_output)
     debug_cards.extend(passage_cards)

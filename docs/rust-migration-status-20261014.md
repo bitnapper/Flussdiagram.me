@@ -380,6 +380,33 @@ Styles, Debugkarten und Gesamtschreiber bleiben Python. Bisheriges Fischpass-
 und Tunnelverhalten der Kinder bleibt unverändert. Python bleibt Standard;
 keine Leistungszusage oder neue atomare Gesamt-SVG-Ausgabe.
 
+## Fortsetzung: native Passage-Flächen (15. Oktober 2026)
+
+Protokoll 68 ergänzt native Flächenrechtecke aus den endgültigen geordneten
+Passage-Platzierungen. x/Breite, y, Mindesthöhe und begrenzte Rundung bleiben
+bytegleich zur Referenz, einschließlich verschachtelter, kollabierter und
+umgekehrter Intervalle sowie finaler Metro-Projektion. Der Adapter prüft jede
+Modellindex-/Form-Zuordnung gegen die Platzierungsfolge und hält die Flächen
+als geordnetes Tupel; gleiche OSM-IDs und mehrfach referenzierte Passage-Objekte
+werden nicht über eine Identitätszuordnung zusammengezogen.
+
+197 neue Fälle und 2.542 gezielte Fragment-/Renderplan-Tests bestehen am frisch
+gebauten Release-Worker. Die vollständige Suite besteht mit 7.455 Tests;
+32 Rust-Tests, rustfmt, Clippy mit -D warnings und Wheel-Smoketest sind erfolgreich.
+96 vollständige Korpus-SVGs bleiben gegenüber Python und der vorherigen Zufluss-
+Stufe unverändert. 156 zusätzliche Passage-SVGs sind bytegleich zu Python und
+zum vorherigen committeten Renderer. Vollständige native SVGs mit tiefen
+Verschachtelungen funktionieren bei gesperrtem Python-Flächenhelfer. Die
+Validierung prüft Einzelrechteck, Modellindexfolge, Klasse/Attribute, feste
+Zahlengrammatik, endliche Koordinaten, positive Größe und begrenzten Radius.
+Compare prüft alle Formzeichenketten; Fehler erhalten bestehende Dateien.
+Nachweise: river-svg-passage-shape-migration.md und
+migration-proofs/passage-shape-svg-reference-20261015.json.
+
+Beschriftungen, Führungslinien, Hitboxes, Links, Barrierefreiheit, Styles,
+Debugkarten und Gesamtschreiber bleiben Python. Python bleibt Standard;
+keine Leistungszusage oder neue atomare Gesamt-SVG-Ausgabe.
+
 ## Verbleibende Umsetzung
 
 1. Übrige Compact/wide/metro-SVG-Ebenen und Gesamtschreiber portieren; alle Layouts, Hell/Dunkel,

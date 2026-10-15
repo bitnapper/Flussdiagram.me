@@ -11,7 +11,7 @@ FIELDS = {'schema_version', 'width', 'x', 'top', 'bottom', 'plot', 'height',
           'proportional_reference_plot', 'max_km', 'visible_branches',
           'visible_events', 'legend_kinds', 'branch_kinds', 'passage_kinds',
           'branch_signs', 'passage_placements', 'flexible_label_sides',
-          'event_label_sides', 'label_positions', 'shared_event_km', 'y_values', 'metro_labels', 'event_label_offsets', 'event_label_lines', 'label_x_positions', 'main_stem_layer', 'branch_geometry', 'terminal_geometry', 'event_symbols', 'legend_layer', 'side_event_symbols', 'side_route_geometry', 'side_tributary_geometry'}
+          'event_label_sides', 'label_positions', 'shared_event_km', 'y_values', 'metro_labels', 'event_label_offsets', 'event_label_lines', 'label_x_positions', 'main_stem_layer', 'branch_geometry', 'terminal_geometry', 'event_symbols', 'legend_layer', 'side_event_symbols', 'side_route_geometry', 'side_tributary_geometry', 'passage_shapes'}
 
 
 def queries(model):
@@ -54,7 +54,7 @@ def packet(model, layout, options):
         seen = {}
         for i, (obj, record) in enumerate(zip(getattr(model, field), data[field])):
             record['_object_token'] = seen.setdefault(id(obj), i)
-    return {'schema_version': 67, 'model': data, 'layout': asdict(layout),
+    return {'schema_version': 68, 'model': data, 'layout': asdict(layout),
             **options, 'y_queries': queries(model)}
 
 
@@ -242,6 +242,7 @@ def validate(value, model, layout, request):
     validate_side_event_symbols(value, model, request)
     validate_side_route_geometry(value, model, request)
     validate_side_tributary_geometry(value, model, layout, request)
+    validate_passage_shapes(value, model)
     validate_legend_layer(value, model, request)
     return value
 
@@ -418,6 +419,33 @@ def validate_terminal_geometry(value, model):
                     except ValueError as error: raise ValueError('invalid native terminal coordinate') from error
             if 'clip-path' in element.attrib and element.get('clip-path') not in {f"url(#{c.get('id')})" for c in root.iter('clipPath')}:
                 raise ValueError('invalid native terminal clip reference')
+
+
+def validate_passage_shapes(value, model):
+    shapes, placements = value['passage_shapes'], value['passage_placements']
+    if type(shapes) is not list or len(shapes) != len(placements):
+        raise ValueError('invalid native passage shape list')
+    for entry, placement in zip(shapes, placements):
+        index = placement['passage_index']
+        if (type(entry) is not list or len(entry) != 2 or type(entry[0]) is not int
+                or entry[0] != index or type(entry[1]) is not str):
+            raise ValueError('invalid native passage shape identity')
+        markup = entry[1]
+        if '<!' in markup or '<?' in markup:
+            raise ValueError('invalid native passage shape declaration')
+        try: shape = ElementTree.fromstring(markup)
+        except ElementTree.ParseError as error: raise ValueError('invalid native passage shape XML') from error
+        if (shape.tag != 'rect' or len(shape) or shape.text is not None
+                or set(shape.attrib) != {'class', 'x', 'y', 'width', 'height', 'rx'}
+                or shape.get('class') != f'passage-shape passage-shape-{model.passages[index].kind}'):
+            raise ValueError('invalid native passage shape element/attribute')
+        for name in ('x', 'y', 'width', 'height', 'rx'):
+            text = shape.get(name)
+            if not re.fullmatch(r'[+-]?[0-9]+\.[0-9]{2}', text):
+                raise ValueError('invalid native passage shape coordinate')
+            number = finite(float(text))
+            if (name in {'width', 'height'} and number <= 0) or (name == 'rx' and not 0 <= number <= 18):
+                raise ValueError('invalid native passage shape size')
 
 
 def validate_side_tributary_geometry(value, model, layout, request):
@@ -684,6 +712,7 @@ def build(model, layout, options, command):
         side_event_symbols={(id(model.branches[i]), j): markup for i, j, markup in result['side_event_symbols']},
         side_route_geometry={id(model.branches[i]): (tuple(lines), dict(offsets)) for i, lines, offsets in result['side_route_geometry']},
         side_tributary_geometry={(id(model.branches[i]), j): tuple(lines) for i, j, lines in result['side_tributary_geometry']},
+        passage_shapes=tuple(markup for _, markup in result['passage_shapes']),
         terminal_geometry=dict(result['terminal_geometry']),
         branch_geometry=None if result['branch_geometry'] is None else {id(model.branches[i]): tuple(pair[1]) for i, pair in zip(result['visible_branches'], result['branch_geometry'])})
 
@@ -716,6 +745,9 @@ def equivalent(actual, expected, model):
             cache_key = (id(branch), j)
             if cache_key in actual.side_tributary_geometry and actual.side_tributary_geometry[cache_key] != tuple(_side_tributary_geometry_python(branch, child, expected)):
                 raise ValueError("Rust/Python side tributary geometry mismatch")
+    from .svg_renderer import _passage_shape_python
+    if actual.passage_shapes != tuple(_passage_shape_python(p, expected.x) for p in expected.passage_placements):
+        raise ValueError("Rust/Python passage shape mismatch")
     from .svg_renderer import _side_event_symbol_python
     for branch in expected.visible_branches:
         for j, event in enumerate(branch.side_events):
@@ -726,7 +758,7 @@ def equivalent(actual, expected, model):
     if actual.legend_layer and actual.legend_layer != tuple(_render_legend_layer_python(model, expected)):
         raise ValueError("Rust/Python legend SVG mismatch")
     for field in fields(expected):
-        if field.name not in ('y', 'main_stem_layer', 'branch_geometry', 'terminal_geometry', 'event_symbols', 'legend_layer', 'side_event_symbols', 'side_route_geometry', 'side_tributary_geometry') and getattr(actual, field.name) != getattr(expected, field.name):
+        if field.name not in ('y', 'main_stem_layer', 'branch_geometry', 'terminal_geometry', 'event_symbols', 'legend_layer', 'side_event_symbols', 'side_route_geometry', 'side_tributary_geometry', 'passage_shapes') and getattr(actual, field.name) != getattr(expected, field.name):
             raise ValueError(f'Rust/Python river render-plan mismatch: {field.name}')
     for name in ('width', 'x', 'top', 'plot', 'bottom', 'height'):
         if type(getattr(actual, name)) is not type(getattr(expected, name)):
