@@ -13,11 +13,13 @@ mod direct_branches;
 mod endpoint_connections;
 mod geos;
 mod graph;
+mod id_order;
 mod main_path;
 mod manifest;
 mod metro_render_plan;
 mod model_finalize;
 mod model_qa;
+mod model_start;
 mod network_projection;
 mod osm_metadata;
 mod passage_nodes;
@@ -27,6 +29,7 @@ mod pbf;
 mod proj_geod;
 mod radial_svg;
 mod raw;
+mod river_document;
 mod river_geojson;
 mod river_render_plan;
 mod river_svg;
@@ -46,11 +49,12 @@ mod transfers;
 mod underground_flags;
 mod underground_runs;
 mod way_metadata;
+mod worker_protocol;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Map, Value};
 use std::collections::{BTreeSet, HashMap, HashSet};
 use std::fs::OpenOptions;
-use std::io::{self, BufReader, BufWriter, Write};
+use std::io::{self, BufWriter, Write};
 use std::path::Path;
 use std::time::Instant;
 
@@ -350,6 +354,22 @@ fn export(mut request: Request, path: &Path, receive_seconds: f64) -> Result<Val
 fn main() {
     let result = (|| -> Result<(), String> {
         let args: Vec<_> = std::env::args_os().skip(1).collect();
+        if (args.len() == 1 || args.len() == 2) && args[0] == "--serve" {
+            let limit = if args.len() == 2 {
+                args[1]
+                    .to_str()
+                    .ok_or("invalid cache limit")?
+                    .parse::<usize>()
+                    .map_err(|e| e.to_string())?
+            } else {
+                256 * 1024 * 1024
+            };
+            return worker_protocol::serve(limit);
+        }
+        if args.len() == 1 && args[0] == "--river-svg-document" {
+            println!("{}", river_document::run()?);
+            return Ok(());
+        }
         if args.len() == 1 && args[0] == "--river-render-plan" {
             println!("{}", river_render_plan::run()?);
             return Ok(());
@@ -575,6 +595,11 @@ fn main() {
             output.write_all(b"\n").map_err(|e| e.to_string())?;
             return output.flush().map_err(|e| e.to_string());
         }
+        if args.len() == 1 && args[0] == "--graph-main-path" {
+            let result = main_path::run_graph()?;
+            serde_json::to_writer(io::stdout().lock(), &result).map_err(|e| e.to_string())?;
+            return Ok(());
+        }
         if args.len() == 1 && (args[0] == "--main-components" || args[0] == "--main-path") {
             let result = main_path::run(args[0] == "--main-components")?;
             let mut output = BufWriter::new(io::stdout().lock());
@@ -590,7 +615,7 @@ fn main() {
             return output.flush().map_err(|e| e.to_string());
         }
         if args.len() == 2 && args[0] == "--pbf-dataset-output" {
-            let request = serde_json::from_reader(BufReader::new(io::stdin().lock()))
+            let request = crate::worker_protocol::read_request()
                 .map_err(|e| format!("invalid dataset request: {e}"))?;
             let result = dataset::export(request, Path::new(&args[1]))?;
             let mut output = BufWriter::new(io::stdout().lock());
@@ -604,7 +629,7 @@ fn main() {
         let raw_mode = args.len() == 2 && args[0] == "--raw-output";
         let started = Instant::now();
         let (request, receive_seconds, grouping_seconds) = if pbf_mode {
-            let input = serde_json::from_reader(BufReader::new(io::stdin().lock()))
+            let input = crate::worker_protocol::read_request()
                 .map_err(|e| format!("invalid PBF request: {e}"))?;
             let receive = started.elapsed().as_secs_f64();
             let (raw, counts, seconds) = pbf::load(input)?;
@@ -613,14 +638,14 @@ fn main() {
             let request = raw::prepare(raw)?;
             (request, receive, Some(started.elapsed().as_secs_f64()))
         } else if raw_mode {
-            let raw = serde_json::from_reader(BufReader::new(io::stdin().lock()))
+            let raw = crate::worker_protocol::read_request()
                 .map_err(|e| format!("invalid raw request: {e}"))?;
             let receive = started.elapsed().as_secs_f64();
             let started = Instant::now();
             let request = raw::prepare(raw)?;
             (request, receive, Some(started.elapsed().as_secs_f64()))
         } else {
-            let request = serde_json::from_reader(BufReader::new(io::stdin().lock()))
+            let request = crate::worker_protocol::read_request()
                 .map_err(|e| format!("invalid request: {e}"))?;
             (request, started.elapsed().as_secs_f64(), None)
         };

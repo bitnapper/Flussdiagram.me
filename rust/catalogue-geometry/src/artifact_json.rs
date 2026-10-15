@@ -79,7 +79,7 @@ struct OrderedRequest {
 }
 pub fn run_ordered() -> Result<Value, String> {
     let request: OrderedRequest =
-        serde_json::from_reader(std::io::stdin().lock()).map_err(|e| e.to_string())?;
+        crate::worker_protocol::read_request().map_err(|e| e.to_string())?;
     if request.schema_version != 52 {
         return Err("invalid ordered JSON schema".into());
     }
@@ -187,8 +187,7 @@ struct Request {
     value: Value,
 }
 pub fn run() -> Result<Value, String> {
-    let request: Request =
-        serde_json::from_reader(std::io::stdin().lock()).map_err(|e| e.to_string())?;
+    let request: Request = crate::worker_protocol::read_request().map_err(|e| e.to_string())?;
     if request.schema_version != 49 {
         return Err("invalid artifact JSON schema".into());
     }

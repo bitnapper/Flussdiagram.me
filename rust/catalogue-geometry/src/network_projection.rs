@@ -3,7 +3,6 @@ use crate::path_events::{validate_specs, Spec};
 use serde::Deserialize;
 use serde_json::{json, Value};
 use std::collections::{BTreeSet, HashMap, HashSet};
-use std::io::{self, BufReader};
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -182,7 +181,7 @@ fn build(request: Request) -> Result<Value, String> {
     Ok(json!({"schema_version":1,"events":events}))
 }
 pub fn run() -> Result<Value, String> {
-    let request = serde_json::from_reader(BufReader::new(io::stdin().lock()))
+    let request = crate::worker_protocol::read_request()
         .map_err(|e| format!("invalid network projection request: {e}"))?;
     build(request)
 }

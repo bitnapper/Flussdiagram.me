@@ -1,0 +1,447 @@
+//! Framed sequential requests, retained JSON and native PBF dataset handles.
+use serde::{de::DeserializeOwned, Deserialize};
+use serde_json::{json, Value};
+use std::cell::RefCell;
+use std::collections::{BTreeMap, HashMap, HashSet};
+use std::io::{BufRead, Read, Write};
+thread_local! {static REQUEST:RefCell<Option<Value>>=const{RefCell::new(None)};}
+pub(crate) fn read_request<T: DeserializeOwned>() -> Result<T, serde_json::Error> {
+    match REQUEST.with(|r| r.borrow_mut().take()) {
+        Some(v) => serde_json::from_value(v),
+        None => serde_json::from_reader(std::io::stdin().lock()),
+    }
+}
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Frame {
+    schema_version: u32,
+    id: u64,
+    operation: Operation,
+}
+fn yes() -> bool {
+    true
+}
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Binding {
+    target: String,
+    source: String,
+    #[serde(default)]
+    pointer: String,
+}
+#[derive(Deserialize)]
+#[serde(tag = "op", rename_all = "snake_case", deny_unknown_fields)]
+enum Operation {
+    Call {
+        mode: String,
+        request: Value,
+        #[serde(default)]
+        bindings: Vec<Binding>,
+        save_as: Option<String>,
+        #[serde(default = "yes")]
+        return_result: bool,
+    },
+    Put {
+        key: String,
+        value: Value,
+    },
+    Get {
+        key: String,
+        #[serde(default)]
+        pointer: String,
+    },
+    Drop {
+        key: String,
+    },
+    Stats {},
+    Shutdown {},
+    ImportPbf {
+        key: String,
+        paths: Vec<String>,
+        osmium_command: String,
+        filters: Vec<String>,
+        casefold: HashMap<char, String>,
+        whitespace: String,
+    },
+    DatasetModelStart {
+        key: String,
+        configuration: crate::model_start::Configuration,
+        save_as: String,
+    },
+    DatasetGraph {
+        key: String,
+        river_id: String,
+        geodesic_runtime: crate::proj_geod::Runtime,
+        save_as: Option<String>,
+        #[serde(default = "yes")]
+        return_result: bool,
+    },
+}
+struct Store {
+    values: BTreeMap<String, (Value, usize)>,
+    datasets: BTreeMap<String, (crate::pbf::Imported, usize)>,
+    bytes: usize,
+    dataset_bytes: usize,
+    limit: usize,
+}
+#[derive(Default)]
+struct SerializedBytes(usize);
+impl Write for SerializedBytes {
+    fn write(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
+        self.0 = self
+            .0
+            .checked_add(bytes.len())
+            .ok_or_else(|| std::io::Error::other("retained size overflow"))?;
+        Ok(bytes.len())
+    }
+    fn flush(&mut self) -> std::io::Result<()> {
+        Ok(())
+    }
+}
+impl Store {
+    fn put(&mut self, key: String, value: Value) -> Result<Value, String> {
+        if key.is_empty() || key.len() > 256 {
+            return Err("invalid retained value key".into());
+        }
+        if self.datasets.contains_key(&key) {
+            return Err("retained key already holds a dataset".into());
+        }
+        let mut counter = SerializedBytes::default();
+        serde_json::to_writer(&mut counter, &value).map_err(|e| e.to_string())?;
+        let size = counter.0;
+        let old = self.values.get(&key).map_or(0, |v| v.1);
+        let total = self
+            .bytes
+            .checked_sub(old)
+            .and_then(|n| n.checked_add(size))
+            .ok_or("retained value accounting overflow")?;
+        if total
+            .checked_add(self.dataset_bytes)
+            .is_none_or(|n| n > self.limit)
+        {
+            return Err("retained JSON byte limit exceeded".into());
+        }
+        self.values.insert(key.clone(), (value, size));
+        self.bytes = total;
+        Ok(json!({"key":key,"bytes":size}))
+    }
+    fn get(&self, key: &str, pointer: &str) -> Result<Value, String> {
+        self.values
+            .get(key)
+            .ok_or("unknown retained value")?
+            .0
+            .pointer(pointer)
+            .cloned()
+            .ok_or_else(|| "invalid retained value pointer".into())
+    }
+    fn result(
+        &mut self,
+        result: Value,
+        save: Option<String>,
+        return_result: bool,
+    ) -> Result<Value, String> {
+        if !return_result {
+            let retained = match save {
+                Some(key) => Some(self.put(key, result)?),
+                None => None,
+            };
+            return Ok(json!({"retained":retained}));
+        }
+        let retained = if let Some(key) = save {
+            Some(self.put(key, result.clone())?)
+        } else {
+            None
+        };
+        Ok(json!({"result":result,"retained":retained}))
+    }
+    fn call(
+        &mut self,
+        mode: String,
+        mut request: Value,
+        bindings: Vec<Binding>,
+        save: Option<String>,
+        return_result: bool,
+    ) -> Result<Value, String> {
+        for b in bindings {
+            let v = self.get(&b.source, &b.pointer)?;
+            *request
+                .pointer_mut(&b.target)
+                .ok_or("invalid binding target pointer")? = v;
+        }
+        self.result(execute(&mode, request)?, save, return_result)
+    }
+    fn import_pbf(
+        &mut self,
+        key: String,
+        paths: Vec<String>,
+        command: String,
+        filters: Vec<String>,
+        folds: HashMap<char, String>,
+        spaces: String,
+    ) -> Result<Value, String> {
+        if key.is_empty() || key.len() > 256 || self.values.contains_key(&key) {
+            return Err("invalid dataset key or retained key type".into());
+        }
+        let mut data = crate::pbf::read(paths, &command, &filters, true)?;
+        let spaces: HashSet<char> = spaces.chars().collect();
+        for w in data.ways.values_mut() {
+            w.name_key = crate::pbf::normalize(crate::raw::tag(&w.tags, "name"), &folds, &spaces);
+        }
+        let mut bytes = data
+            .nodes
+            .capacity()
+            .saturating_mul(64)
+            .saturating_add(data.ways.capacity().saturating_mul(160))
+            .saturating_add(data.relations.capacity().saturating_mul(128));
+        let tags = |t: &crate::raw::Tags| -> usize {
+            t.iter()
+                .map(|(k, v)| k.capacity().saturating_add(v.capacity()).saturating_add(96))
+                .fold(0usize, usize::saturating_add)
+        };
+        for t in data.node_tags.values() {
+            bytes = bytes.saturating_add(tags(t)).saturating_add(64);
+        }
+        for w in data.ways.values() {
+            bytes = bytes
+                .saturating_add(tags(&w.tags))
+                .saturating_add(w.nodes.capacity().saturating_mul(8))
+                .saturating_add(w.name_key.capacity());
+        }
+        for r in data.relations.values() {
+            bytes = bytes
+                .saturating_add(tags(&r.tags))
+                .saturating_add(r.members.capacity().saturating_mul(80));
+            for m in &r.members {
+                bytes = bytes
+                    .saturating_add(m.kind.capacity())
+                    .saturating_add(m.role.as_ref().map_or(0, String::capacity));
+            }
+        }
+        if let Some(o) = &data.order {
+            bytes = bytes.saturating_add(
+                (o.nodes.capacity() + o.ways.capacity() + o.relations.capacity()).saturating_mul(8),
+            );
+        }
+        let old = self.datasets.get(&key).map_or(0, |v| v.1);
+        let total = self
+            .dataset_bytes
+            .checked_sub(old)
+            .and_then(|n| n.checked_add(bytes))
+            .ok_or("dataset accounting overflow")?;
+        if total.checked_add(self.bytes).is_none_or(|n| n > self.limit) {
+            return Err("retained dataset byte estimate limit exceeded".into());
+        }
+        let counts = data.counts();
+        self.datasets.insert(key.clone(), (data, bytes));
+        self.dataset_bytes = total;
+        Ok(json!({"key":key,"estimated_bytes":bytes,"dataset_counts":counts}))
+    }
+    fn dataset_graph(
+        &mut self,
+        key: String,
+        river: String,
+        runtime: crate::proj_geod::Runtime,
+        save: Option<String>,
+        return_result: bool,
+    ) -> Result<Value, String> {
+        let data = &self.datasets.get(&key).ok_or("unknown retained dataset")?.0;
+        let result = serde_json::to_value(crate::graph::build(data, &river, Some(&runtime))?)
+            .map_err(|e| e.to_string())?;
+        self.result(result, save, return_result)
+    }
+}
+fn dispatch(mode: &str) -> Result<Value, String> {
+    macro_rules! v {
+        ($call:expr) => {
+            serde_json::to_value($call?).map_err(|e| e.to_string())
+        };
+    }
+    match mode {
+        "--graph-main-path" => v!(crate::main_path::run_graph()),
+        "--river-svg-document" => v!(crate::river_document::run()),
+        "--river-render-plan" => v!(crate::river_render_plan::run()),
+        "--radial-svg" => v!(crate::radial_svg::run()),
+        "--connected-waterbodies" => v!(crate::connected_waterbodies::run()),
+        "--web-catalogue" => v!(crate::catalogue_tiles::run()),
+        "--ordered-json" => v!(crate::artifact_json::run_ordered()),
+        "--artifact-json" => v!(crate::artifact_json::run()),
+        "--manifest" => v!(crate::manifest::run()),
+        "--river-geojson" => v!(crate::river_geojson::run()),
+        "--model-qa" => v!(crate::model_qa::run()),
+        "--structural-qa" => v!(crate::structural_qa::run()),
+        "--areas" => v!(crate::areas::run()),
+        "--osm-metadata" => v!(crate::osm_metadata::run()),
+        "--direct-branches" => v!(crate::direct_branches::run()),
+        "--side-feature-assembly" => v!(crate::side_feature_assembly::run()),
+        "--canal-orientation" => v!(crate::canal_orientation::run()),
+        "--branch-topology" => v!(crate::branch_topology::run()),
+        "--model-finalize" => v!(crate::model_finalize::run()),
+        "--transfers" => v!(crate::transfers::run()),
+        "--underground-flags" => v!(crate::underground_flags::run()),
+        "--underground-runs" => v!(crate::underground_runs::run()),
+        "--side-routes" => v!(crate::side_routes::run()),
+        "--side-metadata" => v!(crate::side_metadata::run()),
+        "--side-groups" => v!(crate::side_groups::run()),
+        "--side-paths" => v!(crate::side_paths::run()),
+        "--terminal-assignment" => v!(crate::terminal_context::run()),
+        "--transfer-donor" => v!(crate::transfer_donor::run()),
+        "--endpoint-connections" => v!(crate::endpoint_connections::run()),
+        "--source-formation" => v!(crate::source_classification::run_formation()),
+        "--source-description" => v!(crate::source_classification::run_description()),
+        "--terminal-waterbodies" => v!(crate::terminal_waterbodies::run()),
+        "--polygon-passages" => v!(crate::passage_polygons::run()),
+        "--passage-nodes" => v!(crate::passage_nodes::run()),
+        "--dam-boundaries" => v!(crate::dam_boundaries::run()),
+        "--structure-events" => v!(crate::structure_events::run()),
+        "--crossings" => v!(crate::crossings::run()),
+        "--network-projection" => v!(crate::network_projection::run()),
+        "--path-events" => v!(crate::path_events::run()),
+        "--terminal-context" => v!(crate::stem::run(true)),
+        "--stem-positions" => v!(crate::stem::run(false)),
+        "--main-components" => v!(crate::main_path::run(true)),
+        "--main-path" => v!(crate::main_path::run(false)),
+        "--graph" => v!(crate::graph::run(false)),
+        "--pbf-graph" => v!(crate::graph::run(true)),
+        _ => Err("unsupported persistent worker mode".into()),
+    }
+}
+pub(crate) fn execute(mode: &str, value: Value) -> Result<Value, String> {
+    REQUEST.with(|r| *r.borrow_mut() = Some(value));
+    let result = dispatch(mode);
+    REQUEST.with(|r| r.borrow_mut().take());
+    result
+}
+pub(crate) fn serve(limit: usize) -> Result<(), String> {
+    if limit == 0 {
+        return Err("positive retained byte limit required".into());
+    }
+    let mut store = Store {
+        values: BTreeMap::new(),
+        datasets: BTreeMap::new(),
+        bytes: 0,
+        dataset_bytes: 0,
+        limit,
+    };
+    let stdin = std::io::stdin();
+    let mut input = stdin.lock();
+    let stdout = std::io::stdout();
+    let mut output = stdout.lock();
+    let mut last = 0;
+    let max = limit.clamp(16 * 1024 * 1024, 512 * 1024 * 1024);
+    loop {
+        let mut line = Vec::new();
+        let read = input
+            .by_ref()
+            .take((max + 1) as u64)
+            .read_until(b'\n', &mut line)
+            .map_err(|e| e.to_string())?;
+        if read == 0 {
+            return Ok(());
+        }
+        if line.len() > max {
+            return Err("worker frame byte limit exceeded".into());
+        }
+        let (id, result, shutdown) = match serde_json::from_slice::<Frame>(&line) {
+            Err(e) => (
+                Value::Null,
+                Err(format!("invalid worker frame: {e}")),
+                false,
+            ),
+            Ok(f) => {
+                let id = json!(f.id);
+                if f.schema_version != 1 || f.id <= last {
+                    (
+                        id,
+                        Err("invalid frame schema or non-increasing request ID".into()),
+                        false,
+                    )
+                } else {
+                    last = f.id;
+                    let shutdown = matches!(f.operation, Operation::Shutdown {});
+                    let result = match f.operation {
+                        Operation::Call {
+                            mode,
+                            request,
+                            bindings,
+                            save_as,
+                            return_result,
+                        } => store.call(mode, request, bindings, save_as, return_result),
+                        Operation::Put { key, value } => store.put(key, value),
+                        Operation::Get { key, pointer } => store.get(&key, &pointer),
+                        Operation::Drop { key } => {
+                            let removed = if let Some((_, n)) = store.datasets.remove(&key) {
+                                store.dataset_bytes -= n;
+                                true
+                            } else if let Some((_, n)) = store.values.remove(&key) {
+                                store.bytes -= n;
+                                true
+                            } else {
+                                false
+                            };
+                            Ok(json!({"dropped":removed}))
+                        }
+                        Operation::ImportPbf {
+                            key,
+                            paths,
+                            osmium_command,
+                            filters,
+                            casefold,
+                            whitespace,
+                        } => store.import_pbf(
+                            key,
+                            paths,
+                            osmium_command,
+                            filters,
+                            casefold,
+                            whitespace,
+                        ),
+                        Operation::DatasetModelStart {
+                            key,
+                            configuration,
+                            save_as,
+                        } => {
+                            let result = store
+                                .datasets
+                                .get(&key)
+                                .ok_or_else(|| "unknown retained dataset".to_string())
+                                .and_then(|(data, _)| {
+                                    crate::model_start::build(data, configuration)
+                                });
+                            result.and_then(|value| store.result(value, Some(save_as), false))
+                        }
+                        Operation::DatasetGraph {
+                            key,
+                            river_id,
+                            geodesic_runtime,
+                            save_as,
+                            return_result,
+                        } => store.dataset_graph(
+                            key,
+                            river_id,
+                            geodesic_runtime,
+                            save_as,
+                            return_result,
+                        ),
+                        Operation::Stats {} => Ok(
+                            json!({"pid":std::process::id(),"retained_values":store.values.len(),"retained_json_bytes":store.bytes,"retained_json_limit":store.limit,"retained_datasets":store.datasets.len(),"retained_dataset_estimated_bytes":store.dataset_bytes}),
+                        ),
+                        Operation::Shutdown {} => Ok(json!({"shutdown":true})),
+                    };
+                    (id, result, shutdown)
+                }
+            }
+        };
+        let response = match result {
+            Ok(result) => json!({"schema_version":1,"id":id,"result":result}),
+            Err(error) => json!({"schema_version":1,"id":id,"error":error}),
+        };
+        serde_json::to_writer(&mut output, &response).map_err(|e| e.to_string())?;
+        output
+            .write_all(b"\n")
+            .and_then(|_| output.flush())
+            .map_err(|e| e.to_string())?;
+        if shutdown {
+            return Ok(());
+        }
+    }
+}

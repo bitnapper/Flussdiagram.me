@@ -879,7 +879,7 @@ pub(crate) fn terminals(
     Ok(Value::Object(out))
 }
 
-fn event_title(kind: &str) -> &str {
+pub(crate) fn event_title(kind: &str) -> &str {
     match kind {
         "weir" => "Wehr",
         "dam" => "Staudamm",

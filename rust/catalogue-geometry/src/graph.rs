@@ -28,34 +28,38 @@ struct PbfGraphRequest {
     casefold: HashMap<char, String>,
     whitespace: String,
 }
-#[derive(Serialize)]
+#[derive(Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub(super) struct Edge {
-    nodes: [i64; 2],
-    length_m: f64,
-    way_ids: BTreeSet<i64>,
-    is_main: bool,
+    pub(super) nodes: [i64; 2],
+    pub(super) length_m: f64,
+    pub(super) way_ids: BTreeSet<i64>,
+    pub(super) is_main: bool,
 }
-#[derive(Serialize)]
-struct Vote {
-    nodes: [i64; 2],
-    votes: usize,
+#[derive(Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(super) struct Vote {
+    pub(super) nodes: [i64; 2],
+    pub(super) votes: usize,
 }
-#[derive(Serialize, Default)]
+#[derive(Serialize, Deserialize, Default)]
+#[serde(deny_unknown_fields)]
 pub(crate) struct MainWayParts {
     direct: Vec<i64>,
     included: Vec<i64>,
     excluded: Vec<i64>,
 }
-#[derive(Serialize)]
+#[derive(Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub(super) struct GraphResponse {
-    schema_version: u32,
-    node_order: Vec<i64>,
+    pub(super) schema_version: u32,
+    pub(super) node_order: Vec<i64>,
     // First occurrence, including orientation, reconstructs adjacency order.
-    edges: Vec<Edge>,
-    directed_votes: Vec<Vote>,
-    main_way_ids: BTreeSet<i64>,
-    main_edge_keys: BTreeSet<[i64; 2]>,
-    main_edge_order: Vec<[i64; 2]>,
+    pub(super) edges: Vec<Edge>,
+    pub(super) directed_votes: Vec<Vote>,
+    pub(super) main_way_ids: BTreeSet<i64>,
+    pub(super) main_edge_keys: BTreeSet<[i64; 2]>,
+    pub(super) main_edge_order: Vec<[i64; 2]>,
     main_way_parts: Option<MainWayParts>,
 }
 fn key(a: i64, b: i64) -> [i64; 2] {
@@ -283,8 +287,8 @@ pub(super) fn build(
 }
 pub(super) fn run(pbf: bool) -> Result<GraphResponse, String> {
     if pbf {
-        let input: PbfGraphRequest = serde_json::from_reader(BufReader::new(io::stdin().lock()))
-            .map_err(|e| e.to_string())?;
+        let input: PbfGraphRequest =
+            crate::worker_protocol::read_request().map_err(|e| e.to_string())?;
         if !matches!(input.schema_version, 7 | 33)
             || (input.schema_version == 33) != input.geodesic_runtime.is_some()
         {
@@ -299,8 +303,7 @@ pub(super) fn run(pbf: bool) -> Result<GraphResponse, String> {
         }
         return build(&data, &input.river_id, input.geodesic_runtime.as_ref());
     }
-    let input: GraphRequest =
-        serde_json::from_reader(BufReader::new(io::stdin().lock())).map_err(|e| e.to_string())?;
+    let input: GraphRequest = crate::worker_protocol::read_request().map_err(|e| e.to_string())?;
     if !matches!(input.schema_version, 6 | 32)
         || (input.schema_version == 32) != input.geodesic_runtime.is_some()
     {

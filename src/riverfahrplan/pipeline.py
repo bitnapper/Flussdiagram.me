@@ -3,6 +3,7 @@ import time
 from pathlib import Path
 
 from .cache import JsonCache
+from .worker_session import native_pipeline_session
 from .graph import build_graph, determine_main_way_ids, is_flowing_waterway
 from .structure_relations import is_waterway_relation
 from .geojson import write_river_geojson
@@ -217,6 +218,7 @@ def write_dataset_file(dataset, path, progress=None):
     return path
 
 
+@native_pipeline_session
 def process(
     wikidata_id,
     dataset,

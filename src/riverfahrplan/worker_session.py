@@ -1,0 +1,177 @@
+"""Explicit persistent native requests; no retries or implicit fallback."""
+import json
+import math
+import os
+import queue
+import signal
+import subprocess
+import threading
+
+
+class RustWorkerSession:
+    """A sequential worker owned by one process; use as a context manager."""
+    def __init__(self,command,*,cache_limit_bytes=256*1024*1024,response_limit_bytes=512*1024*1024):
+        if not command or type(cache_limit_bytes) is not int or cache_limit_bytes<=0:
+            raise ValueError('native worker requires command and positive cache limit')
+        if type(response_limit_bytes) is not int or response_limit_bytes<=0:
+            raise ValueError('positive native worker response limit required')
+        self.argv=[os.fspath(command)] if isinstance(command,(str,os.PathLike)) else list(command)
+        if not self.argv or any(not isinstance(a,str) for a in self.argv):raise ValueError('invalid native worker command')
+        self.owner=os.getpid();self._lock=threading.Lock();self._responses=queue.Queue();self._errors=bytearray()
+        self._sequence=0;self._closed=False;self._response_limit=response_limit_bytes
+        self._frame_limit=min(max(cache_limit_bytes,16*1024*1024),512*1024*1024)
+        try:
+            self.process=subprocess.Popen([*self.argv,'--serve',str(cache_limit_bytes)],stdin=subprocess.PIPE,
+                stdout=subprocess.PIPE,stderr=subprocess.PIPE,start_new_session=os.name=='posix')
+        except OSError as error:
+            self._closed=True
+            raise ValueError(f'native worker start failed: {error}') from error
+        threading.Thread(target=self._read_responses,daemon=True).start()
+        threading.Thread(target=self._read_errors,daemon=True).start()
+
+    def __fspath__(self):
+        if len(self.argv)!=1:raise ValueError('multi-argument worker cannot be represented as one filesystem path')
+        return self.argv[0]
+
+    def _read_responses(self):
+        try:
+            while True:
+                line=self.process.stdout.readline(self._response_limit+1)
+                if not line:break
+                if len(line)>self._response_limit or not line.endswith(b'\n'):
+                    self._responses.put(('failure','native worker response byte limit/framing error'));return
+                self._responses.put(('response',line))
+        except (OSError,ValueError) as error:self._responses.put(('failure',str(error)))
+        finally:self._responses.put(('failure','native worker closed its output'))
+
+    def _read_errors(self):
+        try:
+            while True:
+                data=os.read(self.process.stderr.fileno(),4096)
+                if not data:return
+                self._errors.extend(data)
+                if len(self._errors)>8192:del self._errors[:-8192]
+        except (OSError,ValueError):pass
+
+    def _abort(self):
+        self._closed=True
+        if not hasattr(self,'process') or os.getpid()!=self.owner:return
+        try:
+            if os.name=='posix':os.killpg(self.process.pid,signal.SIGKILL)
+            elif self.process.poll() is None:self.process.kill()
+        except ProcessLookupError:pass
+        try:self.process.wait(timeout=2)
+        except subprocess.TimeoutExpired:pass
+
+    def _exchange(self,operation,timeout):
+        if not math.isfinite(timeout) or timeout<=0:raise ValueError('positive finite native worker timeout required')
+        if os.getpid()!=self.owner:raise ValueError('native worker session cannot be reused after fork')
+        if self._closed:raise ValueError('native worker session is closed')
+        self._sequence+=1
+        encoded=json.dumps({'schema_version':1,'id':self._sequence,'operation':operation},ensure_ascii=False,allow_nan=False).encode('utf-8')+b'\n'
+        if len(encoded)>self._frame_limit:raise ValueError('native worker request byte limit exceeded')
+        def write():
+            try:self.process.stdin.write(encoded);self.process.stdin.flush()
+            except (OSError,ValueError) as error:self._responses.put(('failure',f'native worker input failed: {error}'))
+        threading.Thread(target=write,daemon=True).start()
+        try:
+            status,payload=self._responses.get(timeout=timeout)
+            if status!='response':raise ValueError(f'{payload}: {self._errors.decode("utf-8",errors="replace")[-1000:]}')
+            response=json.loads(payload)
+            if (type(response) is not dict or type(response.get('schema_version')) is not int or response['schema_version']!=1
+                    or type(response.get('id')) is not int or response['id']!=self._sequence
+                    or set(response) not in ({'schema_version','id','result'},{'schema_version','id','error'})):
+                raise ValueError('invalid native worker response envelope')
+            if 'error' in response and type(response['error']) is not str:raise ValueError('invalid native worker error envelope')
+        except queue.Empty as error:
+            self._abort();raise ValueError('native worker request timed out; worker and children terminated') from error
+        except BaseException:self._abort();raise
+        if 'error' in response:raise ValueError(f'native worker request failed: {response["error"]}')
+        return response['result']
+
+    def operation(self,operation,*,timeout=300):
+        if os.getpid()!=self.owner:raise ValueError('native worker session cannot be reused after fork')
+        with self._lock:return self._exchange(operation,timeout)
+
+    def call(self,mode,request,*,bindings=(),save_as=None,return_result=True,timeout=300):
+        return self.operation({'op':'call','mode':mode,'request':request,'bindings':list(bindings),
+                               'save_as':save_as,'return_result':return_result},timeout=timeout)
+
+    def run(self,mode,request,timeout,*,decoder):
+        response=self.call(mode,request,timeout=timeout)
+        if type(response) is not dict or set(response)!={'result','retained'} or response['retained'] is not None:
+            self._abort();raise ValueError('invalid native worker call result')
+        try:return decoder(response['result'])
+        except (ValueError,TypeError,KeyError) as error:raise ValueError(f'Rust-Graph liefert ungültiges Ergebnis: {error}') from error
+
+    def put(self,key,value):return self.operation({'op':'put','key':key,'value':value})
+    def get(self,key,*,pointer=''):return self.operation({'op':'get','key':key,'pointer':pointer})
+    def drop(self,key):return self.operation({'op':'drop','key':key})
+    def stats(self):return self.operation({'op':'stats'})
+
+    def import_pbf(self,key,paths,*,osmium_command='osmium',filters=None,timeout=1800):
+        from pathlib import Path
+        from .catalogue_rust import unicode_name_contract
+        from .pbf import REGIONAL_FILTER_EXPRESSIONS
+        folds,spaces=unicode_name_contract()
+        return self.operation({'op':'import_pbf','key':key,'paths':[str(Path(p).resolve(strict=True)) for p in paths],
+                               'osmium_command':os.fspath(osmium_command),'filters':list(REGIONAL_FILTER_EXPRESSIONS if filters is None else filters),
+                               'casefold':folds,'whitespace':spaces},timeout=timeout)
+
+    def dataset_graph(self,key,river_id,*,save_as=None,return_result=True,timeout=300):
+        from .graph_rust import geodesic_runtime_contract
+        return self.operation({'op':'dataset_graph','key':key,'river_id':river_id,'geodesic_runtime':geodesic_runtime_contract(),
+                               'save_as':save_as,'return_result':return_result},timeout=timeout)
+
+    def graph_main_path(self,graph_key,*,save_as=None,return_result=True,timeout=300):
+        from .main_path_rust import id_order_contract
+        return self.call('--graph-main-path',{'schema_version':74,'graph':None,
+            'ordering':id_order_contract(),
+            'sum_mode':'compensated' if sum([1e16,1.0,1.0])==1e16+2.0 else 'plain'},
+            bindings=[{'source':graph_key,'target':'/graph'}],save_as=save_as,
+            return_result=return_result,timeout=timeout)
+
+    def dataset_model_start(self,key,river_id,*,save_as,timeout=300):
+        from .graph_rust import geodesic_runtime_contract
+        from .main_path_rust import id_order_contract
+        from .path_events import feature_rules
+        return self.operation({'op':'dataset_model_start','key':key,'save_as':save_as,
+            'configuration':{'schema_version':75,'river_id':river_id,
+                'geodesic_runtime':geodesic_runtime_contract(),'ordering':id_order_contract(),
+                'sum_mode':'compensated' if sum([1e16,1.0,1.0])==1e16+2.0 else 'plain',
+                'feature_specs':feature_rules()}},timeout=timeout)
+
+    def close(self):
+        if os.getpid()!=self.owner:self._closed=True;return
+        with self._lock:
+            if not self._closed:
+                try:self._exchange({'op':'shutdown'},2);self.process.wait(timeout=2)
+                except (ValueError,subprocess.TimeoutExpired):self._abort()
+                finally:self._closed=True
+            if hasattr(self,'process'):
+                for pipe in (self.process.stdin,self.process.stdout,self.process.stderr):
+                    try:pipe.close()
+                    except (OSError,ValueError):pass
+
+    def __enter__(self):return self
+    def __exit__(self,*exc):self.close()
+    def __del__(self):
+        if hasattr(self,'_closed') and not self._closed:self._abort()
+
+
+def native_pipeline_session(function):
+    """Reuse one explicitly selected worker across a model/render operation."""
+    import inspect
+    from functools import wraps
+    signature=inspect.signature(function)
+    @wraps(function)
+    def wrapped(*args,**kwargs):
+        from .backend_selection import validate_backend
+        bound=signature.bind_partial(*args,**kwargs)
+        backend=bound.arguments.get('model_backend','python');command=bound.arguments.get('rust_command')
+        validate_backend(backend,command)
+        if backend=='python' or isinstance(command,RustWorkerSession):return function(*args,**kwargs)
+        with RustWorkerSession(command) as session:
+            bound.arguments['rust_command']=session
+            return function(*bound.args,**bound.kwargs)
+    return wrapped

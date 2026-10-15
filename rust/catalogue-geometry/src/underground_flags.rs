@@ -6,7 +6,6 @@ use crate::underground_runs::tagged;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use std::collections::HashMap;
-use std::io::{self, BufReader};
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Way {
@@ -170,8 +169,7 @@ fn classify(r: Classify) -> Result<Value, String> {
     Ok(json!({"schema_version":1,"flag":flag}))
 }
 pub fn run() -> Result<Value, String> {
-    let value: Value =
-        serde_json::from_reader(BufReader::new(io::stdin())).map_err(|e| e.to_string())?;
+    let value: Value = crate::worker_protocol::read_request().map_err(|e| e.to_string())?;
     match value.get("mode").and_then(Value::as_str) {
         Some("prepare") => prepare(serde_json::from_value(value).map_err(|e| e.to_string())?),
         Some("classify") => classify(serde_json::from_value(value).map_err(|e| e.to_string())?),

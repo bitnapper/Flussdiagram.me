@@ -2,7 +2,6 @@
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use std::collections::HashMap;
-use std::io::{self, BufReader};
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -91,7 +90,7 @@ fn build(request: Request) -> Result<Value, String> {
 }
 
 pub fn run() -> Result<Value, String> {
-    let request = serde_json::from_reader(BufReader::new(io::stdin().lock()))
+    let request = crate::worker_protocol::read_request()
         .map_err(|error| format!("invalid dam boundaries request: {error}"))?;
     build(request)
 }

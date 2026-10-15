@@ -259,7 +259,6 @@ fn build(r: Request) -> Result<Value, String> {
     Ok(json!({"schema_version":1,"areas":result}))
 }
 pub fn run() -> Result<Value, String> {
-    let request: Request =
-        serde_json::from_reader(std::io::stdin().lock()).map_err(|e| e.to_string())?;
+    let request: Request = crate::worker_protocol::read_request().map_err(|e| e.to_string())?;
     build(request)
 }

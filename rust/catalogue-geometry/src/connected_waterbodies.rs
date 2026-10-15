@@ -611,7 +611,7 @@ fn ports(r: Request, ctx: &Context) -> Result<Value, String> {
     )
 }
 pub fn run() -> Result<Value, String> {
-    let r: Request = serde_json::from_reader(std::io::stdin().lock()).map_err(|e| e.to_string())?;
+    let r: Request = crate::worker_protocol::read_request().map_err(|e| e.to_string())?;
     if r.schema_version != 54 {
         return Err("invalid standing-water schema".into());
     }

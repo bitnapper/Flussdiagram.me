@@ -1,0 +1,84 @@
+"""Validated native full-document serialization after native planning."""
+from xml.etree import ElementTree
+import math
+import re
+from .graph_rust import _run
+from .river_render_plan_rust import packet
+
+
+def _xml_text(value):
+    return value.replace('\r\n', '\n').replace('\r', '\n')
+
+
+def _xml_attribute(value):
+    return _xml_text(value).replace('\n', ' ').replace('\t', ' ')
+
+
+def validate(value, model, plan, *, embedded, mode, scale):
+    if (type(value) is not dict or set(value) != {'schema_version', 'svg'}
+            or type(value['schema_version']) is not int or value['schema_version'] != 1
+            or type(value['svg']) is not str):
+        raise ValueError('invalid native SVG document envelope')
+    content = value['svg']
+    if not content.startswith('<?xml version="1.0" encoding="UTF-8"?>\n') or not content.endswith('</svg>') or '<!' in content:
+        raise ValueError('invalid native SVG document boundaries/declaration')
+    try:
+        root = ElementTree.fromstring(content)
+    except ElementTree.ParseError as error:
+        raise ValueError('invalid native SVG document XML') from error
+    ns = '{http://www.w3.org/2000/svg}'
+    identity = 'data-river-id' if model.wikidata_id.startswith(('R', 'W')) else 'data-wikidata-id'
+    attrs = {'id': 'riverfahrplan', 'class': 'riverfahrplan', identity: _xml_attribute(model.wikidata_id),
+             'data-embedded': str(bool(embedded)).lower(), 'data-waterway-link-mode': mode,
+             'data-vertical-scale': scale, 'viewBox': f'0 0 {plan.width} {plan.height}'}
+    if root.tag != ns+'svg' or root.attrib != attrs:
+        raise ValueError('invalid native SVG document root')
+    title = root.find(ns+'title')
+    if (title is None or title.attrib != {'id': 'document-title'} or len(title)
+            or (title.text or '') != _xml_text(model.name)):
+        raise ValueError('invalid native SVG document title')
+    allowed = {ns+tag for tag in ('g', 'text', 'tspan', 'a', 'title', 'style', 'rect', 'circle',
+                                 'ellipse', 'path', 'line', 'clipPath', 'polygon')}
+    for element in root.iter():
+        if element is root:
+            continue
+        if element.tag not in allowed or any(attr.lower().startswith('on') for attr in element.attrib):
+            raise ValueError('invalid native SVG document element/attribute')
+    number = r'[+-]?(?:[0-9]+\.?[0-9]*|\.[0-9]+)(?:[eE][+-]?[0-9]+)?'
+    for element in root.iter():
+        for attr, value in element.attrib.items():
+            if attr in {'x', 'y', 'x1', 'y1', 'x2', 'y2', 'cx', 'cy', 'r', 'rx', 'ry', 'width', 'height', 'dy'}:
+                if value == '100%' and attr in {'width', 'height'}:
+                    continue
+                numeric = value.removesuffix('em') if attr == 'dy' else value
+                if not re.fullmatch(number, numeric) or not math.isfinite(float(numeric)):
+                    raise ValueError('invalid native SVG document coordinate')
+            elif attr in {'d', 'points', 'transform'}:
+                residual = re.sub(number, '', value)
+                if attr == 'transform':
+                    residual = residual.replace('translate', '').replace('rotate', '')
+                    allowed_residual = r'[()\s,]*'
+                elif attr == 'd':
+                    allowed_residual = r'[MmZzLlHhVvCcSsQqTtAa\s,]*'
+                else:
+                    allowed_residual = r'[\s,]*'
+                if not re.fullmatch(allowed_residual, residual):
+                    raise ValueError('invalid native SVG document geometry')
+                if any(not math.isfinite(float(token)) for token in re.findall(number, value)):
+                    raise ValueError('invalid native SVG document geometry coordinate')
+    layers = [(child.get('id'), child.get('class')) for child in root if child.tag == ns+'g']
+    expected = [('branch-layer', 'svg-layer branch-layer'), ('passage-layer', 'svg-layer passage-layer'),
+                ('main-stem-layer', 'svg-layer main-stem-layer'), ('event-layer', 'svg-layer event-layer')]
+    # Main-stem IDs/classes are part of the established layer contract.
+    if layers[:4] != expected:
+        raise ValueError('invalid native SVG document layer order')
+    return content
+
+
+def render(model, layout, options, plan, command, *, mode, stylesheet, stylesheet_reference):
+    request = {'schema_version': 1, 'plan_request': packet(model, layout, options),
+               'waterway_link_mode': mode, 'component': 'document', 'stylesheet': stylesheet,
+               'stylesheet_reference': None if stylesheet_reference is None else str(stylesheet_reference)}
+    return _run(command, '--river-svg-document', request, 300,
+                decoder=lambda value: validate(value, model, plan, embedded=options['embedded'],
+                                               mode=mode, scale=options['vertical_scale']))

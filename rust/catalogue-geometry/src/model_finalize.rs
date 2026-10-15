@@ -276,7 +276,7 @@ fn build(r: Request) -> Result<Value, String> {
     )
 }
 pub fn run() -> Result<Value, String> {
-    let v: Value = serde_json::from_reader(std::io::stdin()).map_err(|e| e.to_string())?;
+    let v: Value = crate::worker_protocol::read_request().map_err(|e| e.to_string())?;
     match v.get("mode").and_then(Value::as_str) {
         Some("donor") => donor(serde_json::from_value(v).map_err(|e| e.to_string())?),
         Some("finalize") => build(serde_json::from_value(v).map_err(|e| e.to_string())?),
