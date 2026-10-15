@@ -463,6 +463,28 @@ Barrierefreie Passage-Container/Titel, Debugkarten, Texte und Interaktionen
 anderer Ebenen, Links, Styles und Gesamtschreiber bleiben Python. Python bleibt
 Standard; keine Leistungszusage oder neue atomare Gesamt-SVG-Ausgabe.
 
+## Fortsetzung: native Passage-Container (15. Oktober 2026)
+
+Protokoll 71 ergänzt öffnende Gruppe, Barrierefreiheitstitel und Gruppenabschluss
+in endgültiger Platzierungsreihenfolge. Rust erzeugt ID, Typ-/Tiefenklassen,
+Renderseite, OSM-Datenattribut, Rolle, zugänglichen Namen und Tastaturfokus.
+Metro regeneriert die Container nach der endgültigen Seitenwahl. Titel und
+aria-label erhalten die bisherigen deutschen Typnamen und Escapingregeln.
+Die Adaptervalidierung prüft alle Attribute, Fragmentgrenzen und Titel sowie
+Modellindex, Tiefe und Seite. Compare prüft zusätzlich die exakten Zeichenketten.
+
+177 neue Fälle und 475 gezielte Container-/Beschriftungstests bestehen. Die
+vollständige Suite besteht mit 8.090 Tests am frisch gebauten Release-Worker;
+32 Rust-Tests, rustfmt, Clippy mit -D warnings und Wheel-Smoketest sind erfolgreich.
+96 Korpus-SVGs und 252 zusätzliche SVGs sind bytegleich zu Python und zum
+vorherigen committeten Renderer. Gesperrte Python-Container-, Barrierefreiheits-,
+Flächen-, Interaktions- und Beschriftungshelfer verhindern die native Ausgabe nicht.
+Nachweise: river-svg-passage-container-migration.md und
+migration-proofs/passage-container-svg-reference-20261015.json.
+
+Python montiert weiterhin die Fragmentplätze und Debugkarten. Texte und
+Interaktionen anderer Ebenen, Styles und Gesamtschreiber bleiben Python.
+
 ## Verbleibende Umsetzung
 
 1. Übrige Compact/wide/metro-SVG-Ebenen und Gesamtschreiber portieren; alle Layouts, Hell/Dunkel,

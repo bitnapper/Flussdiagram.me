@@ -112,6 +112,7 @@ class SvgRenderPlan:
     passage_shapes: tuple | None = None
     passage_interactions: tuple | None = None
     passage_labels: tuple | None = None
+    passage_containers: tuple | None = None
     debug: bool = False
 
 
@@ -1257,22 +1258,34 @@ def _passage_labels_python(plan, debug):
     return tuple(labels)
 
 
+def _passage_container_python(placement, sign):
+    """Reference container and accessible title for one final placement."""
+    passage = placement["passage"]
+    name = _accessible_object_name(passage.kind, passage.label, PASSAGE_TITLES)
+    side = "right" if sign > 0 else "left"
+    opening = (f'<g id="passage-{passage.object_type}-{passage.osm_id}" '
+               f'class="passage passage-{passage.kind} passage-depth-{placement["depth"]} '
+               f'render-side-{side}" '
+               f'data-osm-{passage.object_type}-id="{passage.osm_id}" '
+               f'{_accessibility_attributes(name)}>')
+    return opening, _accessible_title(name), "</g>"
+
+
+def _passage_containers_python(plan):
+    return tuple(_passage_container_python(p, plan.flexible_label_sides[("passage", p["key"])])
+                 for p in plan.passage_placements)
+
+
 def _render_passages(placements, label_sides, label_positions, x, debug, width,
-                     label_x_positions=None, passage_shapes=None, passage_interactions=None, passage_labels=None):
+                     label_x_positions=None, passage_shapes=None, passage_interactions=None, passage_labels=None, passage_containers=None):
     out = []
     cards = []
     label_x_positions = label_x_positions or {}
     for placement_index, placement in enumerate(placements):
         passage = placement["passage"]
-        depth = placement["depth"]
         passage_width = placement["width"]
         key = placement["key"]
         sign = label_sides[("passage", key)]
-        accessible_name = _accessible_object_name(
-            passage.kind,
-            passage.label,
-            PASSAGE_TITLES,
-        )
         if debug:
             _card_id, card = _passage_debug_card(passage, width)
             cards.append(card)
@@ -1282,23 +1295,20 @@ def _render_passages(placements, label_sides, label_positions, x, debug, width,
             ("passage", key),
             placement["desired_label_y"],
         )
-        rendered_side = "right" if sign > 0 else "left"
+        opening, title, closing = (_passage_container_python(placement, sign)
+                                   if passage_containers is None else passage_containers[placement_index])
         leader, hitbox = (_passage_interaction_python(placement, x, sign, label_x, label_y)
                           if passage_interactions is None else passage_interactions[placement_index])
         out.extend(
             [
-                f'<g id="passage-{passage.object_type}-{passage.osm_id}" '
-                f'class="passage passage-{passage.kind} passage-depth-{depth} '
-                f'render-side-{rendered_side}" '
-                f'data-osm-{passage.object_type}-id="{passage.osm_id}" '
-                f'{_accessibility_attributes(accessible_name)}>',
-                _accessible_title(accessible_name),
+                opening,
+                title,
                 _passage_shape_python(placement, x) if passage_shapes is None else passage_shapes[placement_index],
                 leader,
                 hitbox,
                 _passage_label_python(passage, label_x, label_y, sign, debug)
                 if passage_labels is None else passage_labels[placement_index],
-                "</g>",
+                closing,
             ]
         )
     return out, cards
@@ -3224,6 +3234,7 @@ def render_svg(
         width,
         label_x_positions=plan.label_x_positions, passage_shapes=plan.passage_shapes,
         passage_interactions=plan.passage_interactions, passage_labels=plan.passage_labels,
+        passage_containers=plan.passage_containers,
     )
     out.extend(passage_output)
     debug_cards.extend(passage_cards)

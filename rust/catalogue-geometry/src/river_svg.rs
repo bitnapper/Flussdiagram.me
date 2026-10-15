@@ -1504,3 +1504,49 @@ pub(crate) fn passage_labels(model: &Value, plan: &Value, debug: bool) -> Result
     }
     Ok(json!(result))
 }
+
+/// Accessible group boundaries follow final sides and placement depth.
+pub(crate) fn passage_containers(model: &Value, plan: &Value) -> Result<Value, String> {
+    use crate::river_render_plan::{arr, text};
+    use serde_json::json;
+    let mut result = Vec::new();
+    for p in arr(plan, "passage_placements") {
+        let index = p["passage_index"]
+            .as_u64()
+            .ok_or("invalid passage container index")? as usize;
+        let passage = &model["passages"][index];
+        let (sign, _, _) = passage_label_coordinates(plan, p)?;
+        let kind = text(passage, "kind");
+        let base = match kind {
+            "rapids" => "Stromschnellen",
+            "" => "Gewässer",
+            _ => receiver_title(kind),
+        };
+        let label = text(passage, "label");
+        let name = if label.is_empty() {
+            base.to_owned()
+        } else {
+            format!("{base}: {label}")
+        };
+        let object_type = escape(text(passage, "object_type"));
+        let id = escape(
+            passage["osm_id"]
+                .as_str()
+                .ok_or("invalid passage container identity")?,
+        );
+        let depth = p["depth"]
+            .as_u64()
+            .ok_or("invalid passage container depth")?;
+        let side = if sign > 0. { "right" } else { "left" };
+        let opening = format!("<g id=\"passage-{object_type}-{id}\" class=\"passage passage-{} passage-depth-{depth} render-side-{side}\" data-osm-{object_type}-id=\"{id}\" role=\"group\" aria-label=\"{}\" tabindex=\"0\">", escape(kind), escape(&name));
+        result.push(json!([
+            index,
+            [
+                opening,
+                format!("<title>{}</title>", escape(&name)),
+                "</g>".to_owned()
+            ]
+        ]));
+    }
+    Ok(json!(result))
+}
