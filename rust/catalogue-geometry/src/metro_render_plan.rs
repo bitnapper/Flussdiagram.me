@@ -891,5 +891,6 @@ pub(crate) fn run(r: &Request) -> Result<Value, String> {
     result["event_label_lines"] = json!(event_lines);
     result["label_x_positions"] = json!(label_xs);
     result["passage_interactions"] = crate::river_svg::passage_interactions(&r.model, &result)?;
+    result["passage_labels"] = crate::river_svg::passage_labels(&r.model, &result, r.debug)?;
     Ok(result)
 }

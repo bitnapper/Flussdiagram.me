@@ -943,6 +943,23 @@ pub(crate) fn event_symbol(event: &Value, x: &Value, y: f64, prefix: &str) -> St
     format!("<title>{title}</title><circle id=\"{symbol_id}\" class=\"{css}\" cx=\"{x}\" cy=\"{y:.2}\" r=\"{radius}\"/>")
 }
 
+fn receiver_title(kind: &str) -> &str {
+    match kind {
+        "river" => "Fluss",
+        "stream" => "Bach",
+        "canal" => "Kanal",
+        "drain" => "Graben",
+        "ditch" => "Graben",
+        "lake" => "See",
+        "pond" => "Teich",
+        "reservoir" => "Stausee",
+        "basin" => "Becken",
+        "sea" => "Meer",
+        "water" => "Gewässerfläche",
+        _ => kind,
+    }
+}
+
 /// Serialize the complete legend from native kind ordering and final dimensions.
 pub(crate) fn legend(model: &Value, plan: &Value) -> Result<Vec<String>, String> {
     use crate::river_render_plan::{arr, num, present, text};
@@ -1042,22 +1059,6 @@ pub(crate) fn legend(model: &Value, plan: &Value) -> Result<Vec<String>, String>
                 _ => kind,
             },
         ));
-    }
-    fn receiver_title(kind: &str) -> &str {
-        match kind {
-            "river" => "Fluss",
-            "stream" => "Bach",
-            "canal" => "Kanal",
-            "drain" => "Graben",
-            "ditch" => "Graben",
-            "lake" => "See",
-            "pond" => "Teich",
-            "reservoir" => "Stausee",
-            "basin" => "Becken",
-            "sea" => "Meer",
-            "water" => "Gewässerfläche",
-            _ => kind,
-        }
     }
     for kind in arr(plan, "passage_kinds") {
         row += 1;
@@ -1406,9 +1407,8 @@ pub(crate) fn passage_shape(passage: &Value, placement: &Value, x: f64) -> Resul
     Ok(format!("<rect class=\"passage-shape passage-shape-{}\" x=\"{:.2}\" y=\"{top:.2}\" width=\"{width:.2}\" height=\"{height:.2}\" rx=\"{radius:.2}\"/>",escape(text(passage,"kind")),x-width/2.))
 }
 
-/// Passage pointers must be serialized after final label positions and x overrides.
-pub(crate) fn passage_interactions(model: &Value, plan: &Value) -> Result<Value, String> {
-    use crate::river_render_plan::{arr, num, text};
+fn passage_label_coordinates(plan: &Value, p: &Value) -> Result<(f64, f64, f64), String> {
+    use crate::river_render_plan::{arr, num};
     use serde_json::json;
     let lookup = |field: &str, key: &Value| -> Option<f64> {
         arr(plan, field)
@@ -1417,18 +1417,28 @@ pub(crate) fn passage_interactions(model: &Value, plan: &Value) -> Result<Value,
             .and_then(|p| p[1].as_f64())
     };
     let x = num(plan, "x")?;
+    let key = json!(["passage", p["key"]]);
+    let sign = lookup("flexible_label_sides", &key).ok_or("missing passage label side")?;
+    let width = num(p, "width")?;
+    let offset = p["label_offset"].as_f64().unwrap_or(width / 2. + 12.);
+    let lx = lookup("label_x_positions", &key).unwrap_or(x + sign * offset);
+    let ly = lookup("label_positions", &key).unwrap_or(num(p, "desired_label_y")?);
+    Ok((sign, lx, ly))
+}
+
+/// Passage pointers must be serialized after final label positions and x overrides.
+pub(crate) fn passage_interactions(model: &Value, plan: &Value) -> Result<Value, String> {
+    use crate::river_render_plan::{arr, num, text};
+    use serde_json::json;
     let mut result = Vec::new();
     for p in arr(plan, "passage_placements") {
         let index = p["passage_index"]
             .as_u64()
             .ok_or("invalid passage interaction index")? as usize;
         let passage = &model["passages"][index];
-        let key = json!(["passage", p["key"]]);
-        let sign = lookup("flexible_label_sides", &key).ok_or("missing passage label side")?;
+        let (sign, lx, ly) = passage_label_coordinates(plan, p)?;
+        let x = num(plan, "x")?;
         let width = num(p, "width")?;
-        let offset = p["label_offset"].as_f64().unwrap_or(width / 2. + 12.);
-        let lx = lookup("label_x_positions", &key).unwrap_or(x + sign * offset);
-        let ly = lookup("label_positions", &key).unwrap_or(num(p, "desired_label_y")?);
         let sx = x + sign * width / 2.;
         let sy = (num(p, "top_y")? + num(p, "bottom_y")?) / 2.;
         let id = format!(
@@ -1449,6 +1459,48 @@ pub(crate) fn passage_interactions(model: &Value, plan: &Value) -> Result<Value,
         };
         let hitbox = format!("<path id=\"passage-hitbox-{id}\" class=\"interaction-hitbox passage-hitbox\" d=\"M {sx:.2} {sy:.2} L {lx:.2} {ey:.2}\" aria-hidden=\"true\"/>");
         result.push(json!([index, [leader, hitbox]]));
+    }
+    Ok(json!(result))
+}
+
+/// Visible text and optional debug link in final passage-placement order.
+pub(crate) fn passage_labels(model: &Value, plan: &Value, debug: bool) -> Result<Value, String> {
+    use crate::river_render_plan::{arr, text};
+    use serde_json::json;
+    let mut result = Vec::new();
+    for p in arr(plan, "passage_placements") {
+        let index = p["passage_index"]
+            .as_u64()
+            .ok_or("invalid passage label index")? as usize;
+        let passage = &model["passages"][index];
+        let (sign, lx, ly) = passage_label_coordinates(plan, p)?;
+        let kind = text(passage, "kind");
+        let title = if kind == "rapids" {
+            "Stromschnellen"
+        } else {
+            receiver_title(kind)
+        };
+        let label = if text(passage, "label").is_empty() {
+            title
+        } else {
+            text(passage, "label")
+        };
+        let slug = format!(
+            "{}-{}",
+            escape(text(passage, "object_type")),
+            escape(
+                passage["osm_id"]
+                    .as_str()
+                    .ok_or("invalid passage label identity")?
+            )
+        );
+        let trigger = if debug {
+            format!(" <a class=\"debug-trigger\" href=\"#debug-card-passage-{slug}\"><tspan class=\"debug-trigger-text\">ⓘ</tspan></a>")
+        } else {
+            String::new()
+        };
+        let anchor = if sign > 0. { "start" } else { "end" };
+        result.push(json!([index,format!("<text id=\"passage-label-{slug}\" class=\"passage-label passage-label-{}\" x=\"{lx:.2}\" y=\"{ly:.2}\" text-anchor=\"{anchor}\">{}{trigger}</text>",escape(kind),escape(label))]));
     }
     Ok(json!(result))
 }

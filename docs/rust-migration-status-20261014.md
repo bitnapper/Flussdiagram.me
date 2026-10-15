@@ -434,6 +434,35 @@ Texte, Führungslinien und Hitboxes anderer Ebenen, Links, Barrierefreiheits-
 container, Styles, Debugkarten und Gesamtschreiber bleiben Python. Python bleibt
 Standard; keine Leistungszusage oder neue atomare Gesamt-SVG-Ausgabe.
 
+## Fortsetzung: native Passage-Beschriftungen (15. Oktober 2026)
+
+Protokoll 70 ergänzt vollständige Passage-Texte samt optionaler Debug-Verweise
+in endgültiger Platzierungsfolge. Rust erhält sichtbare Namen, HTML-Escaping,
+Unicode, Zeilenumbrüche und die bisherigen deutschen Titel-Ersatzwerte. Die
+Gewässertitel teilen die native Tabelle mit der Legende. Label und Interaktion
+verwenden dieselbe native Positionsauflösung; Metro serialisiert erst nach der
+finalen Kollisionssuche. Beide Pläne halten nun den Debug-Modus als Kontext, damit
+auch direkte Planvergleiche den richtigen Text-/Linkmodus prüfen.
+
+298 neue Fälle und 3.000 gezielte Fragment-/Renderplan-Tests bestehen am frisch
+gebauten Release-Worker. Die vollständige Suite besteht mit 7.913 Tests;
+32 Rust-Tests, rustfmt, Clippy mit -D warnings und Wheel-Smoketest sind erfolgreich.
+96 vollständige Korpus-SVGs bleiben gegenüber Python und der vorherigen
+Interaktionsstufe unverändert. 252 zusätzliche Beschriftungs-SVGs sind bytegleich
+zu Python und zum vorherigen committeten Renderer. Vollständige native SVGs mit
+verschachtelten Passagen funktionieren bei gesperrten Python-Flächen-, Interaktions-,
+Führungslinien-, Hitbox-, Beschriftungs- und Debug-Verweishelfern. Die Validierung
+prüft geordnete Indizes, Text-ID/Klasse/Ausrichtung, Attribute, endliche Koordinaten,
+sichtbaren Text und den genauen lokalen Debug-Link samt Kindstruktur und Symbol.
+Literal-CR wird nur für die XML-Prüfung normalisiert; Ausgabebytes bleiben erhalten.
+Compare prüft alle Textzeichenketten; Fehler erhalten bestehende Dateien.
+Nachweise: river-svg-passage-label-migration.md und
+migration-proofs/passage-label-svg-reference-20261015.json.
+
+Barrierefreie Passage-Container/Titel, Debugkarten, Texte und Interaktionen
+anderer Ebenen, Links, Styles und Gesamtschreiber bleiben Python. Python bleibt
+Standard; keine Leistungszusage oder neue atomare Gesamt-SVG-Ausgabe.
+
 ## Verbleibende Umsetzung
 
 1. Übrige Compact/wide/metro-SVG-Ebenen und Gesamtschreiber portieren; alle Layouts, Hell/Dunkel,

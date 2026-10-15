@@ -1,8 +1,11 @@
 # Native compact/wide river render plans
 
-Current protocol is 69: passage leaders and invisible pointer targets use final
-native label coordinates. See river-svg-passage-interaction-migration.md. Earlier
-protocol/scope descriptions below record their historical migration stages.
+Current protocol is 70: passage text and debug triggers use native titles,
+escaping and final label coordinates. See river-svg-passage-label-migration.md.
+Earlier protocol/scope descriptions below record their historical migration stages.
+
+Protocol 69 added native passage leaders and pointer targets. See
+river-svg-passage-interaction-migration.md.
 
 Protocol 68 added native passage surfaces in final placement order. See
 river-svg-passage-shape-migration.md.

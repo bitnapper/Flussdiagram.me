@@ -111,6 +111,8 @@ class SvgRenderPlan:
     side_tributary_geometry: dict | None = None
     passage_shapes: tuple | None = None
     passage_interactions: tuple | None = None
+    passage_labels: tuple | None = None
+    debug: bool = False
 
 
 DEFAULT_LAYOUT_PRESET = "compact"
@@ -1230,8 +1232,33 @@ def _passage_interactions_python(plan):
     return tuple(result)
 
 
+def _passage_label_python(passage, label_x, label_y, sign, debug):
+    """Reference visible passage text, including its optional debug trigger."""
+    label = passage.label or PASSAGE_TITLES.get(passage.kind, passage.kind)
+    parts = [escape(label)]
+    if debug:
+        parts.append(_debug_trigger(f"debug-card-passage-{passage.object_type}-{passage.osm_id}"))
+    anchor = "start" if sign > 0 else "end"
+    return (f'<text id="passage-label-{passage.object_type}-{passage.osm_id}" '
+            f'class="passage-label passage-label-{passage.kind}" '
+            f'x="{label_x:.2f}" y="{label_y:.2f}" text-anchor="{anchor}">'
+            f'{"".join(parts)}</text>')
+
+
+def _passage_labels_python(plan, debug):
+    labels = []
+    for p in plan.passage_placements:
+        key = ("passage", p["key"])
+        sign = plan.flexible_label_sides[key]
+        offset = p.get("label_offset", p["width"] / 2 + 12)
+        lx = plan.label_x_positions.get(key, plan.x + sign * offset)
+        ly = plan.label_positions.get(key, p["desired_label_y"])
+        labels.append(_passage_label_python(p["passage"], lx, ly, sign, debug))
+    return tuple(labels)
+
+
 def _render_passages(placements, label_sides, label_positions, x, debug, width,
-                     label_x_positions=None, passage_shapes=None, passage_interactions=None):
+                     label_x_positions=None, passage_shapes=None, passage_interactions=None, passage_labels=None):
     out = []
     cards = []
     label_x_positions = label_x_positions or {}
@@ -1241,16 +1268,12 @@ def _render_passages(placements, label_sides, label_positions, x, debug, width,
         passage_width = placement["width"]
         key = placement["key"]
         sign = label_sides[("passage", key)]
-        card_id = f"debug-card-passage-{passage.object_type}-{passage.osm_id}"
-        label = passage.label or PASSAGE_TITLES.get(passage.kind, passage.kind)
         accessible_name = _accessible_object_name(
             passage.kind,
             passage.label,
             PASSAGE_TITLES,
         )
-        label_parts = [escape(label)]
         if debug:
-            label_parts.append(_debug_trigger(card_id))
             _card_id, card = _passage_debug_card(passage, width)
             cards.append(card)
         label_offset = placement.get("label_offset", passage_width / 2 + 12)
@@ -1259,7 +1282,6 @@ def _render_passages(placements, label_sides, label_positions, x, debug, width,
             ("passage", key),
             placement["desired_label_y"],
         )
-        anchor = "start" if sign > 0 else "end"
         rendered_side = "right" if sign > 0 else "left"
         leader, hitbox = (_passage_interaction_python(placement, x, sign, label_x, label_y)
                           if passage_interactions is None else passage_interactions[placement_index])
@@ -1274,10 +1296,8 @@ def _render_passages(placements, label_sides, label_positions, x, debug, width,
                 _passage_shape_python(placement, x) if passage_shapes is None else passage_shapes[placement_index],
                 leader,
                 hitbox,
-                f'<text id="passage-label-{passage.object_type}-{passage.osm_id}" '
-                f'class="passage-label passage-label-{passage.kind}" '
-                f'x="{label_x:.2f}" y="{label_y:.2f}" text-anchor="{anchor}">'
-                f'{"".join(label_parts)}</text>',
+                _passage_label_python(passage, label_x, label_y, sign, debug)
+                if passage_labels is None else passage_labels[placement_index],
                 "</g>",
             ]
         )
@@ -2288,6 +2308,7 @@ def _build_render_plan_python(
                     break
 
     return SvgRenderPlan(
+        debug=debug,
         layout=layout,
         width=width,
         top=top,
@@ -3202,7 +3223,7 @@ def render_svg(
         debug,
         width,
         label_x_positions=plan.label_x_positions, passage_shapes=plan.passage_shapes,
-        passage_interactions=plan.passage_interactions,
+        passage_interactions=plan.passage_interactions, passage_labels=plan.passage_labels,
     )
     out.extend(passage_output)
     debug_cards.extend(passage_cards)

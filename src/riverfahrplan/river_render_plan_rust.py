@@ -11,7 +11,7 @@ FIELDS = {'schema_version', 'width', 'x', 'top', 'bottom', 'plot', 'height',
           'proportional_reference_plot', 'max_km', 'visible_branches',
           'visible_events', 'legend_kinds', 'branch_kinds', 'passage_kinds',
           'branch_signs', 'passage_placements', 'flexible_label_sides',
-          'event_label_sides', 'label_positions', 'shared_event_km', 'y_values', 'metro_labels', 'event_label_offsets', 'event_label_lines', 'label_x_positions', 'main_stem_layer', 'branch_geometry', 'terminal_geometry', 'event_symbols', 'legend_layer', 'side_event_symbols', 'side_route_geometry', 'side_tributary_geometry', 'passage_shapes', 'passage_interactions'}
+          'event_label_sides', 'label_positions', 'shared_event_km', 'y_values', 'metro_labels', 'event_label_offsets', 'event_label_lines', 'label_x_positions', 'main_stem_layer', 'branch_geometry', 'terminal_geometry', 'event_symbols', 'legend_layer', 'side_event_symbols', 'side_route_geometry', 'side_tributary_geometry', 'passage_shapes', 'passage_interactions', 'passage_labels'}
 
 
 def queries(model):
@@ -54,7 +54,7 @@ def packet(model, layout, options):
         seen = {}
         for i, (obj, record) in enumerate(zip(getattr(model, field), data[field])):
             record['_object_token'] = seen.setdefault(id(obj), i)
-    return {'schema_version': 69, 'model': data, 'layout': asdict(layout),
+    return {'schema_version': 70, 'model': data, 'layout': asdict(layout),
             **options, 'y_queries': queries(model)}
 
 
@@ -244,6 +244,7 @@ def validate(value, model, layout, request):
     validate_side_tributary_geometry(value, model, layout, request)
     validate_passage_shapes(value, model)
     validate_passage_interactions(value, model)
+    validate_passage_labels(value, model, request)
     validate_legend_layer(value, model, request)
     return value
 
@@ -420,6 +421,51 @@ def validate_terminal_geometry(value, model):
                     except ValueError as error: raise ValueError('invalid native terminal coordinate') from error
             if 'clip-path' in element.attrib and element.get('clip-path') not in {f"url(#{c.get('id')})" for c in root.iter('clipPath')}:
                 raise ValueError('invalid native terminal clip reference')
+
+
+def validate_passage_labels(value, model, request):
+    from .svg_renderer import PASSAGE_TITLES
+    entries, placements = value['passage_labels'], value['passage_placements']
+    if type(entries) is not list or len(entries) != len(placements):
+        raise ValueError('invalid native passage label list')
+    for entry, p in zip(entries, placements):
+        index = p['passage_index']
+        if (type(entry) is not list or len(entry) != 2 or type(entry[0]) is not int
+                or entry[0] != index or type(entry[1]) is not str):
+            raise ValueError('invalid native passage label identity/markup')
+        markup = entry[1]
+        if '<!' in markup or '<?' in markup:
+            raise ValueError('invalid native passage label declaration')
+        try: root = ElementTree.fromstring(markup)
+        except ElementTree.ParseError as error: raise ValueError('invalid native passage label XML') from error
+        passage = model.passages[index]
+        slug = f'{passage.object_type}-{passage.osm_id}'
+        side = next((v for k, v in value['flexible_label_sides'] if k == ['passage', p['key']]), None)
+        if (root.tag != 'text' or set(root.attrib) != {'id', 'class', 'x', 'y', 'text-anchor'}
+                or root.get('id') != f'passage-label-{slug}'
+                or root.get('class') != f'passage-label passage-label-{passage.kind}'
+                or side not in (-1, 1) or root.get('text-anchor') != ('start' if side > 0 else 'end')):
+            raise ValueError('invalid native passage label element/attribute')
+        for name in ('x', 'y'):
+            text = root.get(name)
+            if not re.fullmatch(r'[+-]?[0-9]+\.[0-9]{2}', text):
+                raise ValueError('invalid native passage label coordinate')
+            finite(float(text))
+        label = passage.label or PASSAGE_TITLES.get(passage.kind, passage.kind)
+        # XML normalizes literal carriage returns when parsing; output bytes do not.
+        label = label.replace('\r\n', '\n').replace('\r', '\n')
+        expected_text = label + (' ' if request['debug'] else '')
+        if (root.text or '') != expected_text or len(root) != int(request['debug']):
+            raise ValueError('invalid native passage label text/debug state')
+        if request['debug']:
+            link = root[0]
+            if (link.tag != 'a' or link.attrib != {'class': 'debug-trigger', 'href': f'#debug-card-passage-{slug}'}
+                    or link.text is not None or link.tail is not None or len(link) != 1):
+                raise ValueError('invalid native passage label debug link')
+            span = link[0]
+            if (span.tag != 'tspan' or span.attrib != {'class': 'debug-trigger-text'}
+                    or span.text != 'ⓘ' or span.tail is not None or len(span)):
+                raise ValueError('invalid native passage label debug glyph')
 
 
 def validate_passage_interactions(value, model):
@@ -729,7 +775,7 @@ def build(model, layout, options, command):
     for raw in result['metro_labels']:
         label = {**raw, 'key': key(raw['key']), 'box': tuple(raw['box'])}
         metro_labels[label['key']] = MetroLabel(**label)
-    return SvgRenderPlan(layout=layout, y=y,
+    return SvgRenderPlan(layout=layout, y=y, debug=options["debug"],
         **{field: result[field] for field in ('width', 'top', 'x', 'bottom', 'plot', 'height', 'proportional_reference_plot', 'max_km')},
         visible_branches=tuple(model.branches[i] for i in result['visible_branches']),
         visible_events=tuple(model.events[i] for i in result['visible_events']),
@@ -746,6 +792,7 @@ def build(model, layout, options, command):
         side_tributary_geometry={(id(model.branches[i]), j): tuple(lines) for i, j, lines in result['side_tributary_geometry']},
         passage_shapes=tuple(markup for _, markup in result['passage_shapes']),
         passage_interactions=tuple(tuple(lines) for _, lines in result['passage_interactions']),
+        passage_labels=tuple(markup for _, markup in result['passage_labels']),
         terminal_geometry=dict(result['terminal_geometry']),
         branch_geometry=None if result['branch_geometry'] is None else {id(model.branches[i]): tuple(pair[1]) for i, pair in zip(result['visible_branches'], result['branch_geometry'])})
 
@@ -784,6 +831,9 @@ def equivalent(actual, expected, model):
     from .svg_renderer import _passage_interactions_python
     if actual.passage_interactions != _passage_interactions_python(expected):
         raise ValueError("Rust/Python passage interaction mismatch")
+    from .svg_renderer import _passage_labels_python
+    if actual.passage_labels != _passage_labels_python(expected, expected.debug):
+        raise ValueError("Rust/Python passage label mismatch")
     from .svg_renderer import _side_event_symbol_python
     for branch in expected.visible_branches:
         for j, event in enumerate(branch.side_events):
@@ -794,7 +844,7 @@ def equivalent(actual, expected, model):
     if actual.legend_layer and actual.legend_layer != tuple(_render_legend_layer_python(model, expected)):
         raise ValueError("Rust/Python legend SVG mismatch")
     for field in fields(expected):
-        if field.name not in ('y', 'main_stem_layer', 'branch_geometry', 'terminal_geometry', 'event_symbols', 'legend_layer', 'side_event_symbols', 'side_route_geometry', 'side_tributary_geometry', 'passage_shapes', 'passage_interactions') and getattr(actual, field.name) != getattr(expected, field.name):
+        if field.name not in ('y', 'main_stem_layer', 'branch_geometry', 'terminal_geometry', 'event_symbols', 'legend_layer', 'side_event_symbols', 'side_route_geometry', 'side_tributary_geometry', 'passage_shapes', 'passage_interactions', 'passage_labels') and getattr(actual, field.name) != getattr(expected, field.name):
             raise ValueError(f'Rust/Python river render-plan mismatch: {field.name}')
     for name in ('width', 'x', 'top', 'plot', 'bottom', 'height'):
         if type(getattr(actual, name)) is not type(getattr(expected, name)):
