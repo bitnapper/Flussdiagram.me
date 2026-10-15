@@ -41,12 +41,13 @@ Primärquellen der Kompatibilitätsregeln:
 
 126 gezielte Fälle bestehen mit Debug-Worker: vorhandene Hauptpfad- und Worker-
 Regressionen sowie 34 neue Fälle. Darunter liegen 240 zufällige Graphen mit
-kollidierenden positiven/negativen IDs, Komponenten und Längentoleranzfällen,
+kollidierenden positiven/negativen IDs, Komponenten und gleich langen Wegen,
 i64-Grenzen, Tabellenwachstum bis 79.000 Knoten und sechs echte Fixture-PBFs mit
 wiederholter Graph-/Pfadkomposition ohne vollständigen Graphtransfer. Python-
 Komponenten-, Subgraph- und Pfadadapter sind beim PBF-Nachweis blockiert.
 
-33 Rust-Tests bestehen. Release-Build, Clippy und vollständige Suite des neuen
-Kompositionsschritts werden separat abgeschlossen. Die vorherige Worker-Stufe
-bleibt mit 8.762 bestandenen Gesamttests nachgewiesen. Großdaten-/RSS-/Zeitabnahmen
-und die verbleibenden Modellphasen sind weiterhin offen.
+Mit frischem Release-Worker und osmium bestehen alle **8.796 Tests**. Außerdem
+bestehen 33 Rust-Tests, rustfmt, Clippy mit `-D warnings` und der installierte
+Wheel-Smoketest aus einem isolierten Checkout des geprüften Quellstands.
+Nachweis: migration-proofs/retained-main-path-reference-20261015.json.
+Großdaten-/RSS-/Zeitabnahmen und die verbleibenden Modellphasen sind weiterhin offen.

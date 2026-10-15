@@ -1,0 +1,40 @@
+{
+  "date": "2026-10-15",
+  "source_commit": "133c4b58462a4f29ea77f8fa80aea9705a0eeccb",
+  "source_tree": "875da29cf95a35f58dc56c40280856888a7b0969",
+  "validation": {
+    "full_python_integration_tests": 8796,
+    "targeted_main_path_and_worker_cases": 126,
+    "new_composition_cases": 34,
+    "random_graphs": 240,
+    "largest_id_set_nodes": 79000,
+    "pbf_cases": 6,
+    "rust_tests": 33,
+    "release_build": true,
+    "rustfmt": true,
+    "clippy_deny_warnings": true,
+    "installed_wheel_smoke": true
+  },
+  "worker_sha256": "5b20ca08b747095898e398ad8532af52f2d9d324ac28352846222c1824bf804f",
+  "source_sha256": {
+    "rust/catalogue-geometry/src/graph.rs": "c4fff192df561c9c7baf169370e43c92315c3fc5108a3f33cf7e60b4dfd6f622",
+    "rust/catalogue-geometry/src/id_order.rs": "1b81aaafe2ccc77dd96ddc7ac7d8f7910f8c9965067f1f7a2f0b20fb8d5cdfa6",
+    "rust/catalogue-geometry/src/main.rs": "d2c3ecbb81744e04d120fb9abc485c005f788b65063e10eeb3727886fcc33fd6",
+    "rust/catalogue-geometry/src/main_path.rs": "017fe93a6387d3ec502ca9afabf47621ca048c9ed21ec7831cfac0d55555b44a",
+    "rust/catalogue-geometry/src/worker_protocol.rs": "d75ea1881ebedb2ecba517c9ea5afa1e3a28cc0e78af3c02f9ea9a61b759a8f3",
+    "src/riverfahrplan/main_path_rust.py": "643d6f85ae599d4a2b410ff94c460ab88e5ad569dc2a884c231873109d87c3cb",
+    "src/riverfahrplan/worker_session.py": "72504df7147058b7a78b094b828ce5e18df3dcf7eaf3d4aeb6f215f4c5ff45dc",
+    "tests/test_retained_main_path_rust.py": "115ab485eb5895640e4dd1d5742dd9b1bd0e83f1fe7e4de253b414d8bbf623e4"
+  },
+  "ordering_profile": "cpython_64_networkx_filtered_v1",
+  "random_seeds": [
+    1904,
+    32191,
+    81551
+  ],
+  "limitations": [
+    "retained graph remains an internally serialized JSON value",
+    "normal Python model driver still uses its existing adapters",
+    "no large real PBF/RSS/performance acceptance"
+  ]
+}
