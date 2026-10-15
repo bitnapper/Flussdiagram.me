@@ -1,6 +1,10 @@
 # Native compact/wide river render plans
 
-Current protocol is 61: source/mouth terminal paths, waterbody rims and flow
+Current protocol is 62: main-course event symbols are also native. See
+river-svg-event-symbol-migration.md. Earlier protocol/scope descriptions below
+record their historical migration stages.
+
+Protocol 61 added: source/mouth terminal paths, waterbody rims and flow
 indicators are also native. See river-svg-terminal-migration.md. Earlier scope
 and protocol descriptions below record their historical migration stages.
 

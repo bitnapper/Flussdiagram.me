@@ -11,7 +11,7 @@ FIELDS = {'schema_version', 'width', 'x', 'top', 'bottom', 'plot', 'height',
           'proportional_reference_plot', 'max_km', 'visible_branches',
           'visible_events', 'legend_kinds', 'branch_kinds', 'passage_kinds',
           'branch_signs', 'passage_placements', 'flexible_label_sides',
-          'event_label_sides', 'label_positions', 'shared_event_km', 'y_values', 'metro_labels', 'event_label_offsets', 'event_label_lines', 'label_x_positions', 'main_stem_layer', 'branch_geometry', 'terminal_geometry'}
+          'event_label_sides', 'label_positions', 'shared_event_km', 'y_values', 'metro_labels', 'event_label_offsets', 'event_label_lines', 'label_x_positions', 'main_stem_layer', 'branch_geometry', 'terminal_geometry', 'event_symbols'}
 
 
 def queries(model):
@@ -54,7 +54,7 @@ def packet(model, layout, options):
         seen = {}
         for i, (obj, record) in enumerate(zip(getattr(model, field), data[field])):
             record['_object_token'] = seen.setdefault(id(obj), i)
-    return {'schema_version': 61, 'model': data, 'layout': asdict(layout),
+    return {'schema_version': 62, 'model': data, 'layout': asdict(layout),
             **options, 'y_queries': queries(model)}
 
 
@@ -238,6 +238,7 @@ def validate(value, model, layout, request):
     validate_main_stem(value, model)
     validate_branch_geometry(value, model, layout)
     validate_terminal_geometry(value, model)
+    validate_event_symbols(value, model)
     return value
 
 
@@ -392,6 +393,50 @@ def validate_terminal_geometry(value, model):
                 raise ValueError('invalid native terminal clip reference')
 
 
+def validate_event_symbols(value, model):
+    from .svg_renderer import _event_slug
+    symbols = value['event_symbols']
+    if type(symbols) is not list or len(symbols) != len(value['visible_events']):
+        raise ValueError('invalid native event symbol list')
+    attrs = {'g': {'id', 'class', 'transform'}, 'title': set(),
+             'circle': {'id', 'class', 'cx', 'cy', 'r'},
+             'path': {'class', 'd'}, 'ellipse': {'class', 'cx', 'cy', 'rx', 'ry'}}
+    for pair, index in zip(symbols, value['visible_events']):
+        if type(pair) is not list or len(pair) != 2 or type(pair[0]) is not int or pair[0] != index or type(pair[1]) is not str or not pair[1]:
+            raise ValueError('invalid native event symbol identity/markup')
+        markup = pair[1]
+        if '<!' in markup or '<?' in markup:
+            raise ValueError('invalid declaration in native event symbol')
+        try:
+            root = ElementTree.fromstring('<g>' + markup + '</g>')
+        except ElementTree.ParseError as error:
+            raise ValueError('invalid native event symbol XML') from error
+        event = model.events[index]
+        objects = [e for e in root.iter() if e.get('id') is not None]
+        if len(objects) != 1 or objects[0].get('id') != 'event-symbol-' + _event_slug(event):
+            raise ValueError('invalid native event symbol ID')
+        number = r'[+-]?(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?'
+        for element in root.iter():
+            if element.tag not in attrs or not set(element.attrib) <= attrs[element.tag]:
+                raise ValueError('invalid native event symbol element/attribute')
+            for name, text in element.attrib.items():
+                if name == 'transform':
+                    if not re.fullmatch(rf'translate\({number} {number}\)(?: rotate\({number}\))?', text):
+                        raise ValueError('invalid native event symbol transform')
+                    for token in re.findall(number, text): finite(float(token))
+                elif name == 'd':
+                    # Pictograms use fixed M/L/Q/T/H/V/Z paths.
+                    if not re.fullmatch(rf'(?:(?:[MLT](?:\s+{number}){{2}}|Q(?:\s+{number}){{4}}|[HV]\s+{number}|Z)\s*)+', text):
+                        raise ValueError('invalid native event symbol path')
+                    for token in re.findall(number, text): finite(float(token))
+                elif name in {'cx', 'cy', 'r', 'rx', 'ry'}:
+                    try:
+                        coordinate = finite(float(text))
+                        if name in {'r', 'rx', 'ry'} and coordinate < 0:
+                            raise ValueError('negative symbol radius')
+                    except ValueError as error: raise ValueError('invalid native event symbol coordinate') from error
+
+
 def build(model, layout, options, command):
     from .svg_renderer import SvgRenderPlan
     request = packet(model, layout, options)
@@ -432,6 +477,7 @@ def build(model, layout, options, command):
         label_positions=mapping('label_positions'), shared_event_km=frozenset(key(k) for k in result['shared_event_km']),
         metro_labels=metro_labels, event_label_offsets=mapping('event_label_offsets'),
         event_label_lines=mapping('event_label_lines'), label_x_positions=mapping('label_x_positions'), main_stem_layer=tuple(result['main_stem_layer']),
+        event_symbols={id(model.events[i]): markup for i, markup in result['event_symbols']},
         terminal_geometry=dict(result['terminal_geometry']),
         branch_geometry=None if result['branch_geometry'] is None else {id(model.branches[i]): tuple(pair[1]) for i, pair in zip(result['visible_branches'], result['branch_geometry'])})
 
@@ -447,8 +493,12 @@ def equivalent(actual, expected, model):
     from .svg_renderer import _terminal_geometry_python
     if actual.terminal_geometry != _terminal_geometry_python(model, expected):
         raise ValueError("Rust/Python terminal SVG mismatch")
+    from .svg_renderer import _event_symbol
+    for event in expected.visible_events:
+        if actual.event_symbols[id(event)] != _event_symbol(event, expected.x, expected.y(event.km)):
+            raise ValueError("Rust/Python event symbol mismatch")
     for field in fields(expected):
-        if field.name not in ('y', 'main_stem_layer', 'branch_geometry', 'terminal_geometry') and getattr(actual, field.name) != getattr(expected, field.name):
+        if field.name not in ('y', 'main_stem_layer', 'branch_geometry', 'terminal_geometry', 'event_symbols') and getattr(actual, field.name) != getattr(expected, field.name):
             raise ValueError(f'Rust/Python river render-plan mismatch: {field.name}')
     for name in ('width', 'x', 'top', 'plot', 'bottom', 'height'):
         if type(getattr(actual, name)) is not type(getattr(expected, name)):

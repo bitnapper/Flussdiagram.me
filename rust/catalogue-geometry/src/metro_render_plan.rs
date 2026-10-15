@@ -363,17 +363,17 @@ pub(crate) fn run(r: &Request) -> Result<Value, String> {
     let extent = |km: f64| {
         let row: Vec<_> = labels.iter().filter(|l| l.km == km).collect();
         if row.is_empty() {
-            (18., 18., true)
+            (18., 18., true, true)
         } else {
             let up = -row.iter().map(|l| l.r#box[1]).fold(f64::INFINITY, f64::min);
             let down = row
                 .iter()
                 .map(|l| l.r#box[3])
                 .fold(f64::NEG_INFINITY, f64::max);
-            (18_f64.max(up), 18_f64.max(down), up <= 18.)
+            (18_f64.max(up), 18_f64.max(down), up <= 18., down <= 18.)
         }
     };
-    let (up, _, up_int) = extent(ordered[0]);
+    let (up, _, up_int, _) = extent(ordered[0]);
     let mut top = original_top;
     let mut top_int = padding == 0.;
     if up + 24. > top {
@@ -381,15 +381,27 @@ pub(crate) fn run(r: &Request) -> Result<Value, String> {
         top_int = up_int;
     }
     let mut positions = vec![top];
+    let mut positions_int = top_int;
     for pair in ordered.windows(2) {
-        let gap = (original_y(pair[1]) - original_y(pair[0]))
-            .max(54.)
-            .max(extent(pair[0]).1 + extent(pair[1]).0 + 24.);
+        let original_gap = original_y(pair[1]) - original_y(pair[0]);
+        let upper = extent(pair[0]);
+        let lower = extent(pair[1]);
+        let footprint_gap = upper.1 + lower.0 + 24.;
+        let gap = original_gap.max(54.).max(footprint_gap);
+        // Python max retains the first equal operand and its int/float type.
+        let gap_int = if original_gap >= 54. && original_gap >= footprint_gap {
+            false
+        } else if 54. >= footprint_gap {
+            true
+        } else {
+            upper.3 && lower.2
+        };
+        positions_int &= gap_int;
         positions.push(positions.last().unwrap() + gap);
     }
     let span = positions.last().unwrap() - top;
     let plot = original_plot.max(span);
-    let plot_int = original_plot >= span;
+    let plot_int = original_plot >= span || (positions_int && top_int);
     if positions.len() > 1 && span < plot {
         let factor = plot / span;
         for p in &mut positions {

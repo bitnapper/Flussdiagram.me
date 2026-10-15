@@ -104,6 +104,7 @@ class SvgRenderPlan:
     main_stem_layer: tuple | None = None
     branch_geometry: dict | None = None
     terminal_geometry: dict | None = None
+    event_symbols: dict | None = None
 
 
 DEFAULT_LAYOUT_PRESET = "compact"
@@ -2492,6 +2493,12 @@ def _shared_event_kilometres(model, events, branches, sides):
     return shared
 
 
+def _render_planned_event_symbol(event, plan):
+    if plan.event_symbols is not None:
+        return plan.event_symbols[id(event)]
+    return _event_symbol(event, plan.x, plan.y(event.km))
+
+
 def _render_event_layer(model, plan, debug):
     x = plan.x
     y = plan.y
@@ -2517,7 +2524,7 @@ def _render_event_layer(model, plan, debug):
             f'class="event event-object event-object-{event.kind}" '
             f'data-osm-{event_key[0]}-id="{event_key[1]}">'
         )
-        out.append(_event_symbol(event, x, yy))
+        out.append(_render_planned_event_symbol(event, plan))
 
         shared_km = event_key in plan.shared_event_km
         if not is_mouth and (not shared_km or event.label):

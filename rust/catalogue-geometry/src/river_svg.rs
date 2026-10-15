@@ -825,3 +825,61 @@ pub(crate) fn terminals(
     }
     Ok(Value::Object(out))
 }
+
+/// Main-course event pictograms, including identity-preserving fallback circles.
+pub(crate) fn event_symbol(event: &Value, x: i64, y: f64) -> String {
+    use crate::river_render_plan::{identity, text};
+    let kind = text(event, "kind");
+    let identity = identity(event);
+    let object = identity[0].as_str().unwrap_or("node");
+    let id = identity[1].as_str().unwrap_or("None");
+    let symbol_id = format!("event-symbol-{}-{}", escape(object), escape(id));
+    let css = format!("event-symbol event-{} event-symbol", escape(kind));
+    if kind == "fish_pass" {
+        return format!("<g id=\"{symbol_id}\" class=\"fish-pass-symbol {css}\" transform=\"translate({:.2} {y:.2}) rotate(0)\"><title>Fischpass</title><path class=\"fish-pass-symbol-tail\" d=\"M -7 0 L -13 -6 L -13 6 Z\"/><ellipse class=\"fish-pass-symbol-body\" cx=\"1\" cy=\"0\" rx=\"9\" ry=\"5\"/><circle class=\"fish-pass-symbol-eye\" cx=\"5\" cy=\"-1.5\" r=\"1\"/></g>",x as f64);
+    }
+    let title = match kind {
+        "weir" => "Wehr",
+        "dam" => "Staudamm",
+        "ford" => "Furt",
+        "waterfall" => "Wasserfall",
+        "rapids" => "Stromschnellen",
+        "lock_gate" => "Schleusentor",
+        "sluice_gate" => "Schütz",
+        "floodgate" => "Fluttor",
+        "fish_pass" => "Fischpass",
+        "spring" => "Quelle",
+        "source" => "Quelle",
+        "formation" => "Entstehung",
+        "mouth" => "Mündung",
+        "named_point" => "Benannter Punkt",
+        "waterbody" => "Durchflossenes Gewässer",
+        "bridge" => "Brücke",
+        "aqueduct" => "Aquädukt",
+        "air_shaft" => "Luftschacht",
+        "mine_shaft" => "Schacht",
+        _ => kind,
+    };
+    let title = escape(title);
+    let pictogram = match kind {
+        "waterbody" => "<path class=\"symbol-water\" d=\"M -9 -5 Q -6 -8 -3 -5 T 3 -5 T 9 -5 M -9 1 Q -6 -2 -3 1 T 3 1 T 9 1 M -9 7 Q -6 4 -3 7 T 3 7 T 9 7\"/>",
+        "waterfall" => "<path class=\"symbol-line\" d=\"M -9 -6 H 9 M -6 -3 V 4 M 0 -3 V 7 M 6 -3 V 4\"/><path class=\"symbol-water\" d=\"M -9 8 H 9\"/>",
+        "weir" => "<path class=\"symbol-line\" d=\"M -9 -5 H 9 V -1 L 5 3 L 1 -1 L -3 3 L -7 -1 L -9 1 Z\"/><path class=\"symbol-water\" d=\"M -8 7 H 8\"/>",
+        "ford" => "<path class=\"symbol-water\" d=\"M -9 -6 H 9 M -9 6 H 9\"/><circle class=\"symbol-stone\" cx=\"-6\" cy=\"1\" r=\"1.6\"/><circle class=\"symbol-stone\" cx=\"0\" cy=\"-1\" r=\"1.6\"/><circle class=\"symbol-stone\" cx=\"6\" cy=\"1\" r=\"1.6\"/>",
+        "bridge" => "<path class=\"symbol-line\" d=\"M -10 -5 H 10 M -9 -5 V 6 M 9 -5 V 6 M -9 6 Q 0 -4 9 6\"/>",
+        "dam" => "<path class=\"symbol-solid\" d=\"M -9 -6 H 9 L 7 6 H -7 Z\"/><path class=\"symbol-spill\" d=\"M 0 -4 V 4\"/>",
+        "aqueduct" => "<path class=\"symbol-line\" d=\"M -10 -6 V 0 H 10 V -6 M -9 7 Q 0 -4 9 7 M -9 0 V 7 M 9 0 V 7\"/><path class=\"symbol-water\" d=\"M -8 -3 Q -5 -5 -2 -3 T 4 -3 T 10 -3\"/>",
+        "air_shaft" => "<path class=\"symbol-line\" d=\"M -6 7 V -3 H 6 V 7 M -9 -3 H 9 M -4 -7 V -11 M 0 -7 V -12 M 4 -7 V -11\"/>",
+        "mine_shaft" => "<path class=\"symbol-line\" d=\"M -6 7 V -3 H 6 V 7 M -9 -3 H 9 M -5 -7 H 5\"/>",
+        _ => "",
+    };
+    if !pictogram.is_empty() {
+        return format!("<g id=\"{symbol_id}\" class=\"{css}\" transform=\"translate({x} {y:.2})\"><title>{title}</title><circle class=\"symbol-backdrop\" r=\"12\"/>{pictogram}</g>");
+    }
+    let radius = match kind {
+        "mouth" => 9,
+        "source" | "formation" => 7,
+        _ => 5,
+    };
+    format!("<title>{title}</title><circle id=\"{symbol_id}\" class=\"{css}\" cx=\"{x}\" cy=\"{y:.2}\" r=\"{radius}\"/>")
+}

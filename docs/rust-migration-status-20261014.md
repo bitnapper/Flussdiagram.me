@@ -215,6 +215,32 @@ Beschriftungen, Links, Interaktion und deren Koordinaten, innere Nebenarm-Detail
 Symbole, Legenden, Styles, Debugkarten und Gesamtschreiber bleiben Python.
 Python bleibt Standard; es erfolgt keine Leistungszusage.
 
+## Hauptlauf-Ereignissymbole: weiterer abgeschlossener Schritt am 15. Oktober
+
+Rust serialisiert jetzt auch die Hauptlauf-Piktogramme, Fischpass-Glyphe sowie
+Quell-/Mündungs-/Entstehungs- und Ersatzkreise. Protokoll 62 liefert die Symbole
+mit nativen Endkoordinaten im bestehenden Plan-Aufruf. Modellindizes erhalten
+getrennte Ereignisobjekte mit gleicher OSM-ID und unterschiedliche Positionen.
+Ein neuer dichter Metrofall deckte außerdem ganzzahliges Layoutwachstum auf:
+Die native Planung erhält jetzt den Python-Zahlentyp über Extents, Zeilen und
+Plotwachstum, einschließlich der Reihenfolge gleich großer max-Operanden.
+
+200 neue Fälle und 990 gezielte Symbol-/Fragment-/Renderplan-Tests prüfen Parität
+und Fehlerschutz. Die vollständige Suite besteht mit 5.903 Tests; 32 Rust-Tests,
+rustfmt, Clippy und Wheel-Smoketest sind erfolgreich. 96 vollständige SVGs bleiben
+bytegleich zu Python und zur vorigen Terminal-Stufe. Vollständige native SVGs
+mit allen Ereignisarten benötigen keine Python-Ereignis-/Fischsymbolfunktionen.
+Nachweise: river-svg-event-symbol-migration.md und
+migration-proofs/event-symbol-svg-reference-20261015.json.
+
+Die vollständige Suite und die 990 gezielten Fälle wurden am frisch gebauten
+optimierten Release-Worker geprüft. Der Wheel-Smoketest
+verwendet das installierte setuptools ohne Build-Isolation.
+
+Legenden, Nebenarm-Fischsymbole und Ereignisse innerhalb von Nebenarm-Netzen
+bleiben Python, ebenso Beschriftungen, Interaktion, Styles, Debugkarten und
+Gesamtschreiber. Python bleibt Standard; es gibt keine Leistungszusage.
+
 ## Verbleibende Umsetzung
 
 1. Übrige Compact/wide/metro-SVG-Ebenen und Gesamtschreiber portieren; alle Layouts, Hell/Dunkel,

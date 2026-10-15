@@ -1,5 +1,9 @@
 # Native source and mouth geometry
 
+Current protocol is 62: main-course event symbols are also native. See
+river-svg-event-symbol-migration.md. Earlier protocol/scope descriptions below
+record their historical migration stages.
+
 Protocol 61 adds `terminal_geometry` to the existing native render-plan response.
 Rust serializes receiver lines, continuation paths, source-waterbody and receiver
 area rims, directed mouth co-inflows, source-donor lines and multi-source arms,
