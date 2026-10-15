@@ -33,8 +33,10 @@ wiederholte Fortsetzung und unveränderte Ausgangszustände sind geprüft.
 Debug- und Release-Build bestehen. Für den inzwischen größeren
 Worker gilt die bestehende Release-Einstellung `codegen-units=1` nun auch für
 Debug- und Testprofile: Rust 1.99 erzeugte sonst erneut unaufgelöste versteckte
-Symbole beim Linken. Die vollständige Release-Regression und der Wheel-Test werden vor Abschluss
-dieses Schritts separat nachgewiesen.
+Symbole beim Linken. Alle **8.933 Tests** bestehen mit frischem Release-Worker und osmium. Auch
+rustfmt und der separat installierte Wheel-Smoketest aus einem isolierten
+Checkout bestehen. Nachweis:
+migration-proofs/native-model-connections-reference-20261015.json.
 
 Python bleibt Standard. Die zusätzlichen Modellaufrufe ersetzen den normalen
 Python-Gesamttreiber noch nicht. Interne JSON-Pakete und Kopien bestehen weiter;
