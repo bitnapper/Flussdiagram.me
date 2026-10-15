@@ -1,9 +1,9 @@
 # Wiederaufnahmestand vom 14. Oktober 2026
 
-Aktueller Stand vom 15. Oktober: PR #421 ist als `d907e5e` und PR #423 als
-`461567c` in `main` gemergt. Die Fortsetzung `codex/native-side-route-geometry`
-baut direkt auf dem letzteren Merge-Commit auf. Frühere Merge-/PR-Angaben unten
-dokumentieren Zwischenstände.
+Aktueller Stand vom 15. Oktober: PR #421, #423 und #424 sind gemergt.
+Die Fortsetzung `codex/native-svg-completion` baut auf dem main-Merge
+`fa7c62da04cd0b09e2709b53f72ece3e9c8b09df` auf. Frühere PR-/Merge-Angaben
+unten dokumentieren historische Zwischenstände.
 
 ## Merge-Bereinigung: aktueller Stand
 
@@ -531,10 +531,33 @@ Die Umfangsschätzung für die vollständige Python-Ablösung liegt derzeit bei 
 berechnete Kennzahl und kein verbleibender Zeitanteil. Die Begründung und offenen
 Bereiche stehen in rust-migration-progress-20261015.md; Python bleibt Standard.
 
+## Vollständiger nativer Fluss-SVG-Schreiber (15. Oktober 2026)
+
+Auch sämtliche übrigen Nebenarm-/Terminaltexte, Container und Interaktionen,
+Wasserweg-Links, Debugkarten und die vollständige Fluss-Dokumentmontage sind jetzt
+nativ. Der Dokumentschreiber verwendet Modell, Optionen und Stylesheet-Inhalt oder
+-Referenz; Python liefert keine vorbereiteten SVG-, Link- oder Kartenfragmente.
+Alle drei Layouts nutzen denselben nativen Schreiber. Compare prüft weiterhin den
+Plan und zusätzlich das vollständige SVG; fehlerhafte Dokumentantworten erhalten
+bestehende Dateien. Native Gesamtausgaben funktionieren mit gesperrten Python-
+Renderplan-, Serializer-, Link-, Debugkarten- und Barrierefreiheitshelfern.
+
+8.720 vollständige Python-/Integrationstests am frischen Release-Worker, 180 neue
+Dokumentfälle, 32 Rust-Tests, rustfmt, Clippy mit -D warnings und separater
+Wheel-Smoketest bestehen. 768 zusätzliche Nebenarm-Komponenten und 2.208 vollständige
+Dokumente sind bytegleich zu Python. Nachweise: river-svg-document-migration.md und
+migration-proofs/river-document-reference-20261015.json.
+
+Python bleibt Standard und orchestriert Modelle, Optionen und Stylesheets. Der
+Plan wird derzeit an der bestehenden Validierungsgrenze und im Dokumentschreiber
+zweimal berechnet. Persistente Orchestrierung und Abbau der JSON-/Prozessgrenzen
+folgen als Nächstes; keine Leistungszusage oder neue atomare SVG-Veröffentlichung.
+Die laufende Arbeitsliste steht in rust-migration-worklist-20261015.md.
+
 ## Verbleibende Umsetzung
 
-1. Übrige Compact/wide/metro-SVG-Ebenen und Gesamtschreiber portieren; alle Layouts, Hell/Dunkel,
-   Labelkollisionen, Kilometer und Links visuell an realen Regressionen prüfen.
+1. Die vollständig native SVG-Ausgabe an realen visuellen Regressionen für alle Layouts,
+   Hell/Dunkel, Labelkollisionen, Kilometer und Links abnehmen.
 2. Persistente native Modell-/PBF-Orchestrierung ohne vollständige JSON-Datensatz-
    Rückübertragung entwickeln; Ressourcenlimits, Workerabbruch und Cache erhalten.
 3. Restliche Regional-, Metadaten-, QA-, Einzugsgebiets- und Wikidata-CLI-Arbeit

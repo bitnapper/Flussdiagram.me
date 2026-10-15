@@ -1,0 +1,20 @@
+# Verbleibende Portierung: fortlaufende Arbeitsliste
+
+Auftrag vom 15. Oktober: die verbleibenden Komponenten nacheinander umsetzen.
+Die folgenden Punkte werden ohne erneute Freigabefragen abgearbeitet; produktive
+Standardumschaltung und externe Datenänderungen sind davon getrennt.
+
+- [x] Übrige SVG-Labels, Container und Interaktionen.
+- [x] SVG-Links, Debugkarten und vollständiger Dokumentschreiber.
+- [ ] Persistenter nativer Worker mit geordneten Anfragen, Timeout/Abbruch und sicheren Fehlergrenzen.
+- [ ] Datensatz-/Modellzustand und native Pipeline ohne vollständige JSON-Rückübertragung.
+- [ ] Regional-Orchestrierung einschließlich Ressourcenlimits, Cache, Fortsetzung und Artefaktveröffentlichung.
+- [ ] Verbleibende Metadaten-, Diagnose-, QA- und Katalog-Orchestrierung.
+- [ ] Einzugsgebietsberechnung und Batch-Kommandozeilen.
+- [ ] Verbleibende Wikidata-/Import-/Relations-Kommandozeilen und Netzwerkadapter.
+- [ ] Eigenständiger Installations-/Runtimepfad und CLI-Kompatibilität.
+- [ ] Abnahme mit verfügbaren echten PBFs, Gesamtzeit/Spitzen-RAM und visuellen Regressionen.
+
+Die SVG-Stufe ist in river-svg-document-migration.md beschrieben. Die unveränderten
+Python-Referenzpfade bleiben während der Migration verfügbar. Ein fehlender großer
+PBF ist eine offene Abnahmevoraussetzung, kein Beleg für Parität oder Geschwindigkeit.

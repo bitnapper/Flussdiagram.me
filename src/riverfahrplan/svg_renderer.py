@@ -2978,6 +2978,28 @@ def render_svg(
         vertical_scale=vertical_scale,
         backend=backend, rust_command=rust_command,
     )
+    if backend != "python":
+        from .river_document_rust import render as native_document
+        options = dict(debug=debug, embedded=embedded, legend=legend,
+                       show_unnamed_tributaries=show_unnamed_tributaries,
+                       show_fish_passes=show_fish_passes, vertical_scale=vertical_scale)
+        content = native_document(model, layout, options, plan, rust_command,
+                                  mode=waterway_link_mode, stylesheet=css,
+                                  stylesheet_reference=stylesheet_reference)
+        if backend == "compare":
+            from tempfile import TemporaryDirectory
+            with TemporaryDirectory() as directory:
+                reference = render_svg(model, Path(directory) / "reference.svg", **options,
+                                       layout_preset=layout_preset, stylesheet_path=stylesheet_path,
+                                       stylesheet_reference=stylesheet_reference,
+                                       waterway_link_mode=waterway_link_mode)
+                expected = reference.read_bytes().decode("utf-8")
+                if content != expected:
+                    raise ValueError("Rust/Python complete SVG document mismatch")
+                content = expected
+        output.parent.mkdir(parents=True, exist_ok=True)
+        output.write_text(content, encoding="utf-8")
+        return output
     width = plan.width
     top = plan.top
     x = plan.x
