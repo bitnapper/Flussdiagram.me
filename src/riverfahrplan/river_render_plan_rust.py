@@ -11,7 +11,7 @@ FIELDS = {'schema_version', 'width', 'x', 'top', 'bottom', 'plot', 'height',
           'proportional_reference_plot', 'max_km', 'visible_branches',
           'visible_events', 'legend_kinds', 'branch_kinds', 'passage_kinds',
           'branch_signs', 'passage_placements', 'flexible_label_sides',
-          'event_label_sides', 'label_positions', 'shared_event_km', 'y_values', 'metro_labels', 'event_label_offsets', 'event_label_lines', 'label_x_positions', 'main_stem_layer', 'branch_geometry', 'terminal_geometry', 'event_symbols'}
+          'event_label_sides', 'label_positions', 'shared_event_km', 'y_values', 'metro_labels', 'event_label_offsets', 'event_label_lines', 'label_x_positions', 'main_stem_layer', 'branch_geometry', 'terminal_geometry', 'event_symbols', 'legend_layer'}
 
 
 def queries(model):
@@ -54,7 +54,7 @@ def packet(model, layout, options):
         seen = {}
         for i, (obj, record) in enumerate(zip(getattr(model, field), data[field])):
             record['_object_token'] = seen.setdefault(id(obj), i)
-    return {'schema_version': 62, 'model': data, 'layout': asdict(layout),
+    return {'schema_version': 63, 'model': data, 'layout': asdict(layout),
             **options, 'y_queries': queries(model)}
 
 
@@ -239,6 +239,7 @@ def validate(value, model, layout, request):
     validate_branch_geometry(value, model, layout)
     validate_terminal_geometry(value, model)
     validate_event_symbols(value, model)
+    validate_legend_layer(value, model, request)
     return value
 
 
@@ -437,6 +438,64 @@ def validate_event_symbols(value, model):
                     except ValueError as error: raise ValueError('invalid native event symbol coordinate') from error
 
 
+def validate_legend_layer(value, model, request):
+    lines = value['legend_layer']
+    if not request['legend']:
+        if lines != [] or type(lines) is not list:
+            raise ValueError('unexpected native legend')
+        return
+    if type(lines) is not list or not lines or any(type(s) is not str for s in lines):
+        raise ValueError('invalid native legend list')
+    markup = "\n".join(lines)
+    if '<!' in markup or '<?' in markup:
+        raise ValueError('invalid declaration in native legend')
+    try:
+        root = ElementTree.fromstring(markup)
+    except ElementTree.ParseError as error:
+        raise ValueError('invalid native legend XML') from error
+    if root.tag != 'g' or root.get('id') != 'legend' or root.get('class') != 'legend':
+        raise ValueError('invalid native legend identity')
+    rows = 1 + sum(len(value[k]) for k in ['branch_kinds', 'passage_kinds', 'legend_kinds']) + sum(
+        getattr(model, k) is not None for k in ['mouth_receiver', 'source_waterbody', 'source_donor'])
+    texts = root.findall('text')
+    if len(texts) != rows + 1 or texts[0].get('class') != 'legend-title' or texts[0].text != 'Legende' or any(t.get('class') != 'legend-text' for t in texts[1:]):
+        raise ValueError('invalid native legend rows')
+    attrs = {'g': {'id', 'class', 'transform', 'clip-path'}, 'text': {'class', 'x', 'y'},
+             'title': set(), 'circle': {'id', 'class', 'cx', 'cy', 'r'},
+             'path': {'id', 'class', 'd'}, 'line': {'class', 'x1', 'y1', 'x2', 'y2'},
+             'rect': {'class', 'x', 'y', 'width', 'height', 'rx'},
+             'ellipse': {'class', 'cx', 'cy', 'rx', 'ry'}, 'clipPath': {'id'},
+             'polygon': {'class', 'points'}}
+    ids = [e.get('id') for e in root.iter() if e.get('id') is not None]
+    if len(ids) != len(set(ids)) or any(i != 'legend' and not i.startswith('legend-') for i in ids):
+        raise ValueError('invalid native legend object IDs')
+    number = r'[+-]?(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?'
+    for element in root.iter():
+        if element.tag not in attrs or not set(element.attrib) <= attrs[element.tag]:
+            raise ValueError('invalid native legend element/attribute')
+        for name, text in element.attrib.items():
+            if name == 'd':
+                if not re.fullmatch(rf'(?:(?:[MLT](?:\s+{number}){{2}}|Q(?:\s+{number}){{4}}|A(?:\s+{number}){{7}}|[HV]\s+{number}|Z)\s*)+', text):
+                    raise ValueError('invalid native legend path')
+                for token in re.findall(number, text): finite(float(token))
+            elif name == 'transform':
+                if not re.fullmatch(rf'translate\({number} {number}\)(?: rotate\({number}\))?', text):
+                    raise ValueError('invalid native legend transform')
+                for token in re.findall(number, text): finite(float(token))
+            elif name == 'points':
+                if not re.fullmatch(rf'(?:{number},{number}\s*){{6}}', text):
+                    raise ValueError('invalid native legend polygon')
+                for token in re.findall(number, text): finite(float(token))
+            elif name in {'x', 'y', 'x1', 'y1', 'x2', 'y2', 'cx', 'cy', 'width', 'height', 'r', 'rx', 'ry'}:
+                try:
+                    coordinate = finite(float(text))
+                    if name in {'width', 'height', 'r', 'rx', 'ry'} and coordinate < 0:
+                        raise ValueError('negative legend size')
+                except ValueError as error: raise ValueError('invalid native legend coordinate') from error
+        if 'clip-path' in element.attrib and element.get('clip-path') not in {f"url(#{c.get('id')})" for c in root.iter('clipPath')}:
+            raise ValueError('invalid native legend clip reference')
+
+
 def build(model, layout, options, command):
     from .svg_renderer import SvgRenderPlan
     request = packet(model, layout, options)
@@ -477,6 +536,7 @@ def build(model, layout, options, command):
         label_positions=mapping('label_positions'), shared_event_km=frozenset(key(k) for k in result['shared_event_km']),
         metro_labels=metro_labels, event_label_offsets=mapping('event_label_offsets'),
         event_label_lines=mapping('event_label_lines'), label_x_positions=mapping('label_x_positions'), main_stem_layer=tuple(result['main_stem_layer']),
+        legend_layer=tuple(result['legend_layer']),
         event_symbols={id(model.events[i]): markup for i, markup in result['event_symbols']},
         terminal_geometry=dict(result['terminal_geometry']),
         branch_geometry=None if result['branch_geometry'] is None else {id(model.branches[i]): tuple(pair[1]) for i, pair in zip(result['visible_branches'], result['branch_geometry'])})
@@ -497,8 +557,11 @@ def equivalent(actual, expected, model):
     for event in expected.visible_events:
         if actual.event_symbols[id(event)] != _event_symbol(event, expected.x, expected.y(event.km)):
             raise ValueError("Rust/Python event symbol mismatch")
+    from .svg_renderer import _render_legend_layer_python
+    if actual.legend_layer and actual.legend_layer != tuple(_render_legend_layer_python(model, expected)):
+        raise ValueError("Rust/Python legend SVG mismatch")
     for field in fields(expected):
-        if field.name not in ('y', 'main_stem_layer', 'branch_geometry', 'terminal_geometry', 'event_symbols') and getattr(actual, field.name) != getattr(expected, field.name):
+        if field.name not in ('y', 'main_stem_layer', 'branch_geometry', 'terminal_geometry', 'event_symbols', 'legend_layer') and getattr(actual, field.name) != getattr(expected, field.name):
             raise ValueError(f'Rust/Python river render-plan mismatch: {field.name}')
     for name in ('width', 'x', 'top', 'plot', 'bottom', 'height'):
         if type(getattr(actual, name)) is not type(getattr(expected, name)):

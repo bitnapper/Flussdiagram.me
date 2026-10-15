@@ -1,6 +1,10 @@
 # Native compact/wide river render plans
 
-Current protocol is 62: main-course event symbols are also native. See
+Current protocol is 63: the complete legend layer is also native. See
+river-svg-legend-migration.md. Earlier protocol/scope descriptions below record
+their historical migration stages.
+
+Protocol 62 added: main-course event symbols are also native. See
 river-svg-event-symbol-migration.md. Earlier protocol/scope descriptions below
 record their historical migration stages.
 

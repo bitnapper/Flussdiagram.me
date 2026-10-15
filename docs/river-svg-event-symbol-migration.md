@@ -1,5 +1,9 @@
 # Native main-course event symbols
 
+Current protocol is 63: the complete legend layer is also native. See
+river-svg-legend-migration.md. Earlier protocol/scope descriptions below record
+their historical migration stages.
+
 Protocol 62 adds `event_symbols` to the existing native render-plan response.
 Rust serializes the fixed pictograms for waterbodies, waterfalls, weirs, fords,
 bridges, dams, aqueducts, air shafts and mine shafts, the fish-pass glyph and

@@ -105,6 +105,7 @@ class SvgRenderPlan:
     branch_geometry: dict | None = None
     terminal_geometry: dict | None = None
     event_symbols: dict | None = None
+    legend_layer: tuple | None = None
 
 
 DEFAULT_LAYOUT_PRESET = "compact"
@@ -2587,6 +2588,178 @@ def _render_event_layer(model, plan, debug):
     return out, debug_cards
 
 
+def _render_legend_layer_python(model, plan):
+    top, plot = plan.top, plan.plot
+    branch_kinds, passage_kinds, legend_kinds = plan.branch_kinds, plan.passage_kinds, plan.legend_kinds
+    out = []
+    legend_x = 60
+    legend_y = top + plot + 40
+    row = 0
+    out.append(
+        f'<g id="legend" class="legend"><text class="legend-title" '
+        f'x="{legend_x}" y="{legend_y}">Legende</text>'
+    )
+
+    row += 1
+    yy = legend_y + row * 24
+    out.append(
+        f'<line class="river main-stem" x1="{legend_x}" y1="{yy - 12}" '
+        f'x2="{legend_x}" y2="{yy + 12}"/>'
+    )
+    legend_main_flow = _vertical_flow_indicator(
+        legend_x,
+        yy - 12,
+        yy + 12,
+        "down",
+        10,
+        "legend-flow-main-stem",
+        "flow-indicator-main-stem legend-flow-indicator",
+    )
+    if legend_main_flow:
+        out.append(legend_main_flow)
+    out.append(
+        f'<text class="legend-text" x="{legend_x + 70}" y="{yy + 4}">Hauptlauf</text>'
+    )
+
+    branch_names = {
+        "tributary": "Zufluss",
+        "distributary": "Abfluss",
+        "waterway_contact": "Durchlaufendes Gewässer",
+        "side_stream": "Seitenarm",
+        "fish_pass": "Fischpass",
+    }
+    for kind in branch_kinds:
+        row += 1
+        yy = legend_y + row * 24
+        if kind == "fish_pass":
+            out.append(
+                f'<line class="branch branch-fish-pass" '
+                f'x1="{legend_x}" y1="{yy}" x2="{legend_x + 55}" y2="{yy}"/>'
+            )
+            out.append(
+                _fish_pass_symbol(
+                    "legend-fish-pass-symbol",
+                    legend_x + 28,
+                    yy,
+                    "right",
+                )
+            )
+        elif kind == "side_stream":
+            out.append(
+                f'<path class="branch branch-side-stream" d="M {legend_x} {yy} '
+                f'L {legend_x + 18} {yy} L {legend_x + 18} {yy + 12} '
+                f'L {legend_x} {yy + 12}"/>'
+            )
+        else:
+            out.append(
+                f'<line class="branch branch-{kind}" x1="{legend_x}" y1="{yy}" '
+                f'x2="{legend_x + 55}" y2="{yy}"/>'
+            )
+            direction = "right" if kind in {"tributary", "waterway_contact"} else "left"
+            legend_branch_flow = _horizontal_flow_indicator(
+                legend_x,
+                legend_x + 55,
+                yy,
+                direction,
+                5,
+                f"legend-flow-{kind}",
+                f"flow-indicator-{kind} legend-flow-indicator",
+            )
+            if legend_branch_flow:
+                out.append(legend_branch_flow)
+        out.append(
+            f'<text class="legend-text" x="{legend_x + 70}" y="{yy + 4}">'
+            f'{branch_names.get(kind, kind)}</text>'
+        )
+
+    for kind in passage_kinds:
+        row += 1
+        yy = legend_y + row * 24
+        out.append(
+            f'<rect class="passage-shape passage-shape-{kind}" '
+            f'x="{legend_x}" y="{yy - 8}" width="55" height="16" rx="8"/>'
+        )
+        out.append(
+            f'<text class="legend-text" x="{legend_x + 70}" y="{yy + 4}">'
+            f'Durchflossen: {escape(PASSAGE_TITLES.get(kind, kind))}</text>'
+        )
+
+    for kind in legend_kinds:
+        row += 1
+        yy = legend_y + row * 24
+        out.append(_legend_symbol(kind, legend_x + 10, yy))
+        out.append(
+            f'<text class="legend-text" x="{legend_x + 70}" y="{yy + 4}">'
+            f'{escape(EVENT_TITLES.get(kind, kind))}</text>'
+        )
+
+    if model.mouth_receiver:
+        row += 1
+        yy = legend_y + row * 24
+        receiver = model.mouth_receiver
+        kind = receiver.kind or "unknown"
+        if kind in AREA_RECEIVERS:
+            out.append(
+                f'<rect class="mouth-receiver-shape receiver-area" x="{legend_x}" '
+                f'y="{yy - 7}" width="55" height="14" rx="7"/>'
+            )
+        else:
+            out.append(
+                f'<line class="mouth-receiver-line" x1="{legend_x}" y1="{yy}" '
+                f'x2="{legend_x + 55}" y2="{yy}"/>'
+            )
+            direction = _receiver_flow_direction(receiver)
+            legend_receiver_flow = _horizontal_flow_indicator(
+                legend_x,
+                legend_x + 55,
+                yy,
+                direction,
+                8,
+                "legend-flow-mouth-receiver",
+                "flow-indicator-mouth-receiver legend-flow-indicator",
+            )
+            if legend_receiver_flow:
+                out.append(legend_receiver_flow)
+        out.append(
+            f'<text class="legend-text" x="{legend_x + 70}" y="{yy + 4}">'
+            f'Mündungsgewässer ({escape(RECEIVER_TITLES.get(kind, kind))})</text>'
+        )
+    if model.source_waterbody:
+        row += 1
+        yy = legend_y + row * 24
+        waterbody = model.source_waterbody
+        kind = waterbody.kind or "unknown"
+        out.append(
+            f'<path class="source-waterbody-shape receiver-area" '
+            f'd="M {legend_x} {yy - 7} A 27.5 7 0 0 0 '
+            f'{legend_x + 55} {yy - 7}"/>'
+        )
+        out.append(
+            f'<text class="legend-text" x="{legend_x + 70}" y="{yy + 4}">'
+            f'Quellgewässer ({escape(RECEIVER_TITLES.get(kind, kind))})</text>'
+        )
+    if model.source_donor:
+        row += 1
+        yy = legend_y + row * 24
+        out.append(
+            f'<line class="mouth-receiver-line source-donor-line" '
+            f'x1="{legend_x}" y1="{yy}" x2="{legend_x + 55}" y2="{yy}"/>'
+        )
+        out.append(
+            f'<text class="legend-text" x="{legend_x + 70}" y="{yy + 4}">'
+            'Quellfluss (Ausleitung)</text>'
+        )
+    out.append("</g>")
+
+    return out
+
+
+def _render_legend_layer(model, plan):
+    if plan.legend_layer is not None:
+        return list(plan.legend_layer)
+    return _render_legend_layer_python(model, plan)
+
+
 def render_svg(
     model,
     output,
@@ -2947,164 +3120,7 @@ def render_svg(
     debug_cards.extend(event_cards)
 
     if legend:
-        legend_x = 60
-        legend_y = top + plot + 40
-        row = 0
-        out.append(
-            f'<g id="legend" class="legend"><text class="legend-title" '
-            f'x="{legend_x}" y="{legend_y}">Legende</text>'
-        )
-
-        row += 1
-        yy = legend_y + row * 24
-        out.append(
-            f'<line class="river main-stem" x1="{legend_x}" y1="{yy - 12}" '
-            f'x2="{legend_x}" y2="{yy + 12}"/>'
-        )
-        legend_main_flow = _vertical_flow_indicator(
-            legend_x,
-            yy - 12,
-            yy + 12,
-            "down",
-            10,
-            "legend-flow-main-stem",
-            "flow-indicator-main-stem legend-flow-indicator",
-        )
-        if legend_main_flow:
-            out.append(legend_main_flow)
-        out.append(
-            f'<text class="legend-text" x="{legend_x + 70}" y="{yy + 4}">Hauptlauf</text>'
-        )
-
-        branch_names = {
-            "tributary": "Zufluss",
-            "distributary": "Abfluss",
-            "waterway_contact": "Durchlaufendes Gewässer",
-            "side_stream": "Seitenarm",
-            "fish_pass": "Fischpass",
-        }
-        for kind in branch_kinds:
-            row += 1
-            yy = legend_y + row * 24
-            if kind == "fish_pass":
-                out.append(
-                    f'<line class="branch branch-fish-pass" '
-                    f'x1="{legend_x}" y1="{yy}" x2="{legend_x + 55}" y2="{yy}"/>'
-                )
-                out.append(
-                    _fish_pass_symbol(
-                        "legend-fish-pass-symbol",
-                        legend_x + 28,
-                        yy,
-                        "right",
-                    )
-                )
-            elif kind == "side_stream":
-                out.append(
-                    f'<path class="branch branch-side-stream" d="M {legend_x} {yy} '
-                    f'L {legend_x + 18} {yy} L {legend_x + 18} {yy + 12} '
-                    f'L {legend_x} {yy + 12}"/>'
-                )
-            else:
-                out.append(
-                    f'<line class="branch branch-{kind}" x1="{legend_x}" y1="{yy}" '
-                    f'x2="{legend_x + 55}" y2="{yy}"/>'
-                )
-                direction = "right" if kind in {"tributary", "waterway_contact"} else "left"
-                legend_branch_flow = _horizontal_flow_indicator(
-                    legend_x,
-                    legend_x + 55,
-                    yy,
-                    direction,
-                    5,
-                    f"legend-flow-{kind}",
-                    f"flow-indicator-{kind} legend-flow-indicator",
-                )
-                if legend_branch_flow:
-                    out.append(legend_branch_flow)
-            out.append(
-                f'<text class="legend-text" x="{legend_x + 70}" y="{yy + 4}">'
-                f'{branch_names.get(kind, kind)}</text>'
-            )
-
-        for kind in passage_kinds:
-            row += 1
-            yy = legend_y + row * 24
-            out.append(
-                f'<rect class="passage-shape passage-shape-{kind}" '
-                f'x="{legend_x}" y="{yy - 8}" width="55" height="16" rx="8"/>'
-            )
-            out.append(
-                f'<text class="legend-text" x="{legend_x + 70}" y="{yy + 4}">'
-                f'Durchflossen: {escape(PASSAGE_TITLES.get(kind, kind))}</text>'
-            )
-
-        for kind in legend_kinds:
-            row += 1
-            yy = legend_y + row * 24
-            out.append(_legend_symbol(kind, legend_x + 10, yy))
-            out.append(
-                f'<text class="legend-text" x="{legend_x + 70}" y="{yy + 4}">'
-                f'{escape(EVENT_TITLES.get(kind, kind))}</text>'
-            )
-
-        if model.mouth_receiver:
-            row += 1
-            yy = legend_y + row * 24
-            receiver = model.mouth_receiver
-            kind = receiver.kind or "unknown"
-            if kind in AREA_RECEIVERS:
-                out.append(
-                    f'<rect class="mouth-receiver-shape receiver-area" x="{legend_x}" '
-                    f'y="{yy - 7}" width="55" height="14" rx="7"/>'
-                )
-            else:
-                out.append(
-                    f'<line class="mouth-receiver-line" x1="{legend_x}" y1="{yy}" '
-                    f'x2="{legend_x + 55}" y2="{yy}"/>'
-                )
-                direction = _receiver_flow_direction(receiver)
-                legend_receiver_flow = _horizontal_flow_indicator(
-                    legend_x,
-                    legend_x + 55,
-                    yy,
-                    direction,
-                    8,
-                    "legend-flow-mouth-receiver",
-                    "flow-indicator-mouth-receiver legend-flow-indicator",
-                )
-                if legend_receiver_flow:
-                    out.append(legend_receiver_flow)
-            out.append(
-                f'<text class="legend-text" x="{legend_x + 70}" y="{yy + 4}">'
-                f'Mündungsgewässer ({escape(RECEIVER_TITLES.get(kind, kind))})</text>'
-            )
-        if model.source_waterbody:
-            row += 1
-            yy = legend_y + row * 24
-            waterbody = model.source_waterbody
-            kind = waterbody.kind or "unknown"
-            out.append(
-                f'<path class="source-waterbody-shape receiver-area" '
-                f'd="M {legend_x} {yy - 7} A 27.5 7 0 0 0 '
-                f'{legend_x + 55} {yy - 7}"/>'
-            )
-            out.append(
-                f'<text class="legend-text" x="{legend_x + 70}" y="{yy + 4}">'
-                f'Quellgewässer ({escape(RECEIVER_TITLES.get(kind, kind))})</text>'
-            )
-        if model.source_donor:
-            row += 1
-            yy = legend_y + row * 24
-            out.append(
-                f'<line class="mouth-receiver-line source-donor-line" '
-                f'x1="{legend_x}" y1="{yy}" x2="{legend_x + 55}" y2="{yy}"/>'
-            )
-            out.append(
-                f'<text class="legend-text" x="{legend_x + 70}" y="{yy + 4}">'
-                'Quellfluss (Ausleitung)</text>'
-            )
-        out.append("</g>")
+        out.extend(_render_legend_layer(model, plan))
 
     if debug_cards:
         out.append('<g id="debug-card-layer" class="debug-card-layer">')

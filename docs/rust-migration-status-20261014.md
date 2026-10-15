@@ -241,6 +241,27 @@ Legenden, Nebenarm-Fischsymbole und Ereignisse innerhalb von Nebenarm-Netzen
 bleiben Python, ebenso Beschriftungen, Interaktion, Styles, Debugkarten und
 Gesamtschreiber. Python bleibt Standard; es gibt keine Leistungszusage.
 
+## Vollständige Legendenebene: weiterer abgeschlossener Schritt am 15. Oktober
+
+Rust serialisiert die gesamte Legende: Titel, Zeilenreihenfolge, Hauptlauf und
+Pfeile, Arm- und Fischpassmuster, Passageflächen, Ereignispiktogramme sowie Quell-
+und Mündungsgewässer mit allen Texten. Protokoll 63 liefert die Zeichenketten im
+bestehenden Renderplan-Aufruf. Ereignis- und Legendensymbole teilen den nativen
+Serializer und die Ereignistitel; Zahlenschreibweisen und IDs bleiben erhalten.
+
+296 neue Legendenfälle und 1.286 gezielte Fragment-/Renderplan-Tests prüfen Parität
+und Fehlerschutz. Die vollständige Suite besteht mit 6.199 Tests am frisch
+gebauten Release-Worker; 32 Rust-Tests, rustfmt, Clippy und Wheel-Smoketest sind
+erfolgreich. 96 vollständige SVGs bleiben bytegleich zu Python und der vorherigen
+Ereignissymbol-Stufe. Vollständige native SVGs funktionieren bei blockierten
+Python-Legenden-, Symbol- und Fließrichtungshelfern. Nachweise:
+river-svg-legend-migration.md und
+migration-proofs/legend-svg-reference-20261015.json.
+
+Nebenarm-Fischsymbole sowie Ereignisse und Pfade innerhalb von Nebenarm-Netzen,
+weitere Beschriftungen, Interaktion, Styles, Debugkarten und Gesamtschreiber
+bleiben Python. Python bleibt Standard; es erfolgt keine Leistungszusage.
+
 ## Verbleibende Umsetzung
 
 1. Übrige Compact/wide/metro-SVG-Ebenen und Gesamtschreiber portieren; alle Layouts, Hell/Dunkel,

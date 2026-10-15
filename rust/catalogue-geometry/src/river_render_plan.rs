@@ -350,7 +350,7 @@ pub(crate) fn run_request(
     r: &Request,
     geometry: Option<&crate::metro_render_plan::Geometry>,
 ) -> Result<Value, String> {
-    if r.schema_version != 62 || r.layout["diagonal"].as_bool() != Some(false) {
+    if r.schema_version != 63 || r.layout["diagonal"].as_bool() != Some(false) {
         return Err("invalid non-diagonal render-plan schema/layout".into());
     }
     if !["uniform", "proportional"].contains(&r.vertical_scale.as_str()) {
@@ -665,7 +665,7 @@ pub(crate) fn run_request(
         .map(|(index, e)| {
             Ok(json!([
                 index,
-                crate::river_svg::event_symbol(e, x as i64, y(num(e, "km")?))
+                crate::river_svg::event_symbol(e, x as i64, y(num(e, "km")?), "event")
             ]))
         })
         .collect::<Result<Vec<_>, String>>()?;
@@ -692,14 +692,18 @@ pub(crate) fn run_request(
     } else {
         None
     };
-    Ok(
-        json!({"schema_version":1,"width":width as i64,"x":x as i64,"top":dimension(top,geometry.is_none_or(|g|g.top_int)),"bottom":dimension(bottom,geometry.is_none_or(|g|g.bottom_int)),"plot":dimension(plot,geometry.is_none_or(|g|g.plot_int)),"height":dimension(top+plot+bottom,geometry.is_none_or(|g|g.top_int&&g.plot_int&&g.bottom_int)),"proportional_reference_plot":reference_plot as i64,"max_km":max_km,
+    let mut result = json!({"schema_version":1,"width":width as i64,"x":x as i64,"top":dimension(top,geometry.is_none_or(|g|g.top_int)),"bottom":dimension(bottom,geometry.is_none_or(|g|g.bottom_int)),"plot":dimension(plot,geometry.is_none_or(|g|g.plot_int)),"height":dimension(top+plot+bottom,geometry.is_none_or(|g|g.top_int&&g.plot_int&&g.bottom_int)),"proportional_reference_plot":reference_plot as i64,"max_km":max_km,
         "visible_branches":visible_branches,"visible_events":visible_events,"legend_kinds":legend_kinds,"branch_kinds":branch_kinds,"passage_kinds":passage_kinds,
         "branch_signs":vb.iter().map(|b|json!([b["way_id"],signs[&key_token(&b["way_id"])]] )).collect::<Vec<_>>(),
         "passage_placements":placements,"flexible_label_sides":flex_sides.values().collect::<Vec<_>>(),"event_label_sides":event_sides.values().collect::<Vec<_>>(),"label_positions":positions.values().collect::<Vec<_>>(),"shared_event_km":shared.values().collect::<Vec<_>>(),
         "event_symbols":event_symbols,"terminal_geometry":terminal_geometry,"branch_geometry":branch_geometry,"main_stem_layer":main_stem_layer,"metro_labels":[],"event_label_offsets":[],"event_label_lines":[],"label_x_positions":[],
-        "y_values":r.y_queries.iter().map(|&km|json!([km,y(km)])).collect::<Vec<_>>() }),
-    )
+        "y_values":r.y_queries.iter().map(|&km|json!([km,y(km)])).collect::<Vec<_>>() });
+    result["legend_layer"] = if r.legend {
+        json!(crate::river_svg::legend(m, &result)?)
+    } else {
+        json!([])
+    };
+    Ok(result)
 }
 pub fn run() -> Result<Value, String> {
     let r: Request = serde_json::from_reader(std::io::stdin().lock()).map_err(|e| e.to_string())?;

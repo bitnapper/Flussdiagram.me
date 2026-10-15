@@ -826,19 +826,8 @@ pub(crate) fn terminals(
     Ok(Value::Object(out))
 }
 
-/// Main-course event pictograms, including identity-preserving fallback circles.
-pub(crate) fn event_symbol(event: &Value, x: i64, y: f64) -> String {
-    use crate::river_render_plan::{identity, text};
-    let kind = text(event, "kind");
-    let identity = identity(event);
-    let object = identity[0].as_str().unwrap_or("node");
-    let id = identity[1].as_str().unwrap_or("None");
-    let symbol_id = format!("event-symbol-{}-{}", escape(object), escape(id));
-    let css = format!("event-symbol event-{} event-symbol", escape(kind));
-    if kind == "fish_pass" {
-        return format!("<g id=\"{symbol_id}\" class=\"fish-pass-symbol {css}\" transform=\"translate({:.2} {y:.2}) rotate(0)\"><title>Fischpass</title><path class=\"fish-pass-symbol-tail\" d=\"M -7 0 L -13 -6 L -13 6 Z\"/><ellipse class=\"fish-pass-symbol-body\" cx=\"1\" cy=\"0\" rx=\"9\" ry=\"5\"/><circle class=\"fish-pass-symbol-eye\" cx=\"5\" cy=\"-1.5\" r=\"1\"/></g>",x as f64);
-    }
-    let title = match kind {
+fn event_title(kind: &str) -> &str {
+    match kind {
         "weir" => "Wehr",
         "dam" => "Staudamm",
         "ford" => "Furt",
@@ -859,7 +848,22 @@ pub(crate) fn event_symbol(event: &Value, x: i64, y: f64) -> String {
         "air_shaft" => "Luftschacht",
         "mine_shaft" => "Schacht",
         _ => kind,
-    };
+    }
+}
+
+/// Main-course event pictograms, including identity-preserving fallback circles.
+pub(crate) fn event_symbol(event: &Value, x: i64, y: f64, prefix: &str) -> String {
+    use crate::river_render_plan::{identity, text};
+    let kind = text(event, "kind");
+    let identity = identity(event);
+    let object = identity[0].as_str().unwrap_or("node");
+    let id = identity[1].as_str().unwrap_or("None");
+    let symbol_id = format!("{prefix}-symbol-{}-{}", escape(object), escape(id));
+    let css = format!("event-symbol event-{} {prefix}-symbol", escape(kind));
+    if kind == "fish_pass" {
+        return format!("<g id=\"{symbol_id}\" class=\"fish-pass-symbol {css}\" transform=\"translate({:.2} {y:.2}) rotate(0)\"><title>Fischpass</title><path class=\"fish-pass-symbol-tail\" d=\"M -7 0 L -13 -6 L -13 6 Z\"/><ellipse class=\"fish-pass-symbol-body\" cx=\"1\" cy=\"0\" rx=\"9\" ry=\"5\"/><circle class=\"fish-pass-symbol-eye\" cx=\"5\" cy=\"-1.5\" r=\"1\"/></g>",x as f64);
+    }
+    let title = event_title(kind);
     let title = escape(title);
     let pictogram = match kind {
         "waterbody" => "<path class=\"symbol-water\" d=\"M -9 -5 Q -6 -8 -3 -5 T 3 -5 T 9 -5 M -9 1 Q -6 -2 -3 1 T 3 1 T 9 1 M -9 7 Q -6 4 -3 7 T 3 7 T 9 7\"/>",
@@ -882,4 +886,204 @@ pub(crate) fn event_symbol(event: &Value, x: i64, y: f64) -> String {
         _ => 5,
     };
     format!("<title>{title}</title><circle id=\"{symbol_id}\" class=\"{css}\" cx=\"{x}\" cy=\"{y:.2}\" r=\"{radius}\"/>")
+}
+
+/// Serialize the complete legend from native kind ordering and final dimensions.
+pub(crate) fn legend(model: &Value, plan: &Value) -> Result<Vec<String>, String> {
+    use crate::river_render_plan::{arr, num, present, text};
+    use serde_json::json;
+    let integer = plan["top"].is_i64() && plan["plot"].is_i64();
+    let base = num(plan, "top")? + num(plan, "plot")? + 40.;
+    let raw = |v: f64| {
+        if integer {
+            (v as i64).to_string()
+        } else {
+            crate::artifact_json::number(json!(v).as_number().unwrap())
+        }
+    };
+    let mut row = 1;
+    let mut yy = base + 24.;
+    let mut out = vec![format!("<g id=\"legend\" class=\"legend\"><text class=\"legend-title\" x=\"60\" y=\"{}\">Legende</text>",raw(base))];
+    out.push(format!(
+        "<line class=\"river main-stem\" x1=\"60\" y1=\"{}\" x2=\"60\" y2=\"{}\"/>",
+        raw(yy - 12.),
+        raw(yy + 12.)
+    ));
+    out.push(diagonal_flow(
+        60.,
+        yy - 12.,
+        60.,
+        yy + 12.,
+        10.,
+        "legend-flow-main-stem",
+        "flow-indicator-vertical flow-down flow-indicator-main-stem legend-flow-indicator",
+    ));
+    let label = |yy: f64, text: &str| {
+        format!(
+            "<text class=\"legend-text\" x=\"130\" y=\"{}\">{text}</text>",
+            raw(yy + 4.)
+        )
+    };
+    out.push(label(yy, "Hauptlauf"));
+    let horizontal_legend = |yy: f64, direction: &str, width: f64, id: &str, classes: &str| {
+        if !["left", "right"].contains(&direction) {
+            return String::new();
+        }
+        let (a, z) = if direction == "right" {
+            (60., 115.)
+        } else {
+            (115., 60.)
+        };
+        diagonal_flow(
+            a,
+            yy,
+            z,
+            yy,
+            width,
+            id,
+            &format!("flow-indicator-horizontal flow-{direction} {classes}"),
+        )
+    };
+    for kind in arr(plan, "branch_kinds") {
+        row += 1;
+        yy = base + row as f64 * 24.;
+        let kind = kind.as_str().ok_or("invalid legend branch kind")?;
+        match kind {
+            "fish_pass" => {
+                out.push(format!("<line class=\"branch branch-fish-pass\" x1=\"60\" y1=\"{}\" x2=\"115\" y2=\"{}\"/>",raw(yy),raw(yy)));
+                out.push(format!("<g id=\"legend-fish-pass-symbol\" class=\"fish-pass-symbol\" transform=\"translate(88.00 {yy:.2}) rotate(0)\"><title>Fischpass</title><path class=\"fish-pass-symbol-tail\" d=\"M -7 0 L -13 -6 L -13 6 Z\"/><ellipse class=\"fish-pass-symbol-body\" cx=\"1\" cy=\"0\" rx=\"9\" ry=\"5\"/><circle class=\"fish-pass-symbol-eye\" cx=\"5\" cy=\"-1.5\" r=\"1\"/></g>"));
+            }
+            "side_stream" => out.push(format!(
+                "<path class=\"branch branch-side-stream\" d=\"M 60 {} L 78 {} L 78 {} L 60 {}\"/>",
+                raw(yy),
+                raw(yy),
+                raw(yy + 12.),
+                raw(yy + 12.)
+            )),
+            _ => {
+                out.push(format!("<line class=\"branch branch-{kind}\" x1=\"60\" y1=\"{}\" x2=\"115\" y2=\"{}\"/>",raw(yy),raw(yy)));
+                let direction = if ["tributary", "waterway_contact"].contains(&kind) {
+                    "right"
+                } else {
+                    "left"
+                };
+                out.push(horizontal_legend(
+                    yy,
+                    direction,
+                    5.,
+                    &format!("legend-flow-{kind}"),
+                    &format!("flow-indicator-{kind} legend-flow-indicator"),
+                ));
+            }
+        }
+        out.push(label(
+            yy,
+            match kind {
+                "tributary" => "Zufluss",
+                "distributary" => "Abfluss",
+                "waterway_contact" => "Durchlaufendes Gewässer",
+                "side_stream" => "Seitenarm",
+                "fish_pass" => "Fischpass",
+                _ => kind,
+            },
+        ));
+    }
+    fn receiver_title(kind: &str) -> &str {
+        match kind {
+            "river" => "Fluss",
+            "stream" => "Bach",
+            "canal" => "Kanal",
+            "drain" => "Graben",
+            "ditch" => "Graben",
+            "lake" => "See",
+            "pond" => "Teich",
+            "reservoir" => "Stausee",
+            "basin" => "Becken",
+            "sea" => "Meer",
+            "water" => "Gewässerfläche",
+            _ => kind,
+        }
+    }
+    for kind in arr(plan, "passage_kinds") {
+        row += 1;
+        yy = base + row as f64 * 24.;
+        let kind = kind.as_str().ok_or("invalid legend passage kind")?;
+        out.push(format!("<rect class=\"passage-shape passage-shape-{kind}\" x=\"60\" y=\"{}\" width=\"55\" height=\"16\" rx=\"8\"/>",raw(yy-8.)));
+        let title = if kind == "rapids" {
+            "Stromschnellen"
+        } else {
+            receiver_title(kind)
+        };
+        out.push(label(yy, &format!("Durchflossen: {}", escape(title))));
+    }
+    for kind in arr(plan, "legend_kinds") {
+        row += 1;
+        yy = base + row as f64 * 24.;
+        let kind = kind.as_str().ok_or("invalid legend event kind")?;
+        let event = json!({"kind":kind,"node_id":"0"});
+        out.push(event_symbol(&event, 70, yy, &format!("legend-{kind}")));
+        let title = event_title(kind);
+        out.push(label(yy, &escape(title)));
+    }
+    let receiver = &model["mouth_receiver"];
+    if present(receiver) {
+        row += 1;
+        yy = base + row as f64 * 24.;
+        let kind = if text(receiver, "kind").is_empty() {
+            "unknown"
+        } else {
+            text(receiver, "kind")
+        };
+        if ["lake", "pond", "reservoir", "basin", "sea", "water"].contains(&kind) {
+            out.push(format!("<rect class=\"mouth-receiver-shape receiver-area\" x=\"60\" y=\"{}\" width=\"55\" height=\"14\" rx=\"7\"/>",raw(yy-7.)));
+        } else {
+            out.push(format!(
+                "<line class=\"mouth-receiver-line\" x1=\"60\" y1=\"{}\" x2=\"115\" y2=\"{}\"/>",
+                raw(yy),
+                raw(yy)
+            ));
+            let direction = match text(receiver, "bank") {
+                "left" => "right",
+                "right" => "left",
+                _ => "",
+            };
+            let flow = horizontal_legend(
+                yy,
+                direction,
+                8.,
+                "legend-flow-mouth-receiver",
+                "flow-indicator-mouth-receiver legend-flow-indicator",
+            );
+            if !flow.is_empty() {
+                out.push(flow);
+            }
+        }
+        out.push(label(
+            yy,
+            &format!("Mündungsgewässer ({})", escape(receiver_title(kind))),
+        ));
+    }
+    let waterbody = &model["source_waterbody"];
+    if present(waterbody) {
+        row += 1;
+        yy = base + row as f64 * 24.;
+        let kind = if text(waterbody, "kind").is_empty() {
+            "unknown"
+        } else {
+            text(waterbody, "kind")
+        };
+        out.push(format!("<path class=\"source-waterbody-shape receiver-area\" d=\"M 60 {} A 27.5 7 0 0 0 115 {}\"/>",raw(yy-7.),raw(yy-7.)));
+        out.push(label(
+            yy,
+            &format!("Quellgewässer ({})", escape(receiver_title(kind))),
+        ));
+    }
+    if present(&model["source_donor"]) {
+        row += 1;
+        yy = base + row as f64 * 24.;
+        out.push(format!("<line class=\"mouth-receiver-line source-donor-line\" x1=\"60\" y1=\"{}\" x2=\"115\" y2=\"{}\"/>",raw(yy),raw(yy)));
+        out.push(label(yy, "Quellfluss (Ausleitung)"));
+    }
+    out.push("</g>".into());
+    Ok(out)
 }
