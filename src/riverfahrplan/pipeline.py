@@ -14,6 +14,7 @@ from .overpass import OverpassClient
 from .query_loader import QueryLoader
 from .qa import collect_osm_qa_findings
 from .svg_renderer import render_svg
+from .backend_selection import model_options, validate_backend
 
 
 QUERY_FILES = (
@@ -235,11 +236,25 @@ def process(
     geojson_path=None,
     phase_timings=None,
     way_river_ids=None,
+    metadata_backend=None,
+    rust_command=None,
+    qa_backend=None,
+    geojson_backend=None,
+    model_backend="python",
+    model_json_backend=None,
 ):
+    validate_backend(model_backend, rust_command)
+    metadata_backend = model_backend if metadata_backend is None else metadata_backend
+    qa_backend = model_backend if qa_backend is None else qa_backend
+    geojson_backend = model_backend if geojson_backend is None else geojson_backend
+    model_json_backend = model_backend if model_json_backend is None else model_json_backend
+    for backend in (metadata_backend, qa_backend, geojson_backend, model_json_backend):
+        validate_backend(backend, rust_command)
     progress = progress or _noop
     phase_started = time.perf_counter()
     progress("Graph: baue Gewässergraph …")
-    result = build_graph(dataset, wikidata_id)
+    result = build_graph(dataset, wikidata_id,
+        **({} if model_backend == "python" else {"backend": model_backend, "rust_command": rust_command}))
     if phase_timings is not None:
         phase_timings["graph_seconds"] = round(time.perf_counter() - phase_started, 3)
     progress(
@@ -253,12 +268,14 @@ def process(
     model = build_river_model(
         dataset, result, wikidata_id, stage_timings=model_stages,
         way_river_ids=way_river_ids,
+        **model_options(model_backend, rust_command),
     )
     if phase_timings is not None:
         phase_timings["model_stages_seconds"] = model_stages
     metadata_started = time.perf_counter()
     model.metadata["osm_objects"] = collect_osm_metadata(
-        dataset, model, result.main_way_ids
+        dataset, model, result.main_way_ids,
+        backend=metadata_backend, rust_command=rust_command,
     )
     if phase_timings is not None:
         phase_timings["metadata_seconds"] = round(time.perf_counter() - metadata_started, 3)
@@ -268,7 +285,8 @@ def process(
         f"{len(model.passages)} durchflossene Abschnitte"
     )
     qa_started = time.perf_counter()
-    qa_findings = collect_osm_qa_findings(dataset, result, model)
+    qa_findings = collect_osm_qa_findings(dataset, result, model,
+        **({} if qa_backend == "python" else {"backend": qa_backend, "rust_command": rust_command}))
     if phase_timings is not None:
         phase_timings["qa_seconds"] = round(time.perf_counter() - qa_started, 3)
     model.metadata["qa_findings"] = [
@@ -324,15 +342,13 @@ def process(
         phase_timings["model_and_qa_seconds"] = round(time.perf_counter() - phase_started, 3)
     phase_started = time.perf_counter()
     river_json_path = Path(river_json_path)
-    river_json_path.parent.mkdir(parents=True, exist_ok=True)
-    river_json_path.write_text(
-        json.dumps(model.as_dict(), ensure_ascii=False, separators=(",", ":")),
-        encoding="utf-8",
-    )
+    from .json_writer_rust import write_json
+    write_json(model.as_dict(), river_json_path, backend=model_json_backend, rust_command=rust_command)
     progress(f"River-JSON: geschrieben nach {river_json_path}")
 
     if geojson_path is not None:
-        write_river_geojson(model, dataset, geojson_path, progress=progress)
+        write_river_geojson(model, dataset, geojson_path, progress=progress,
+            **({} if geojson_backend == "python" else {"backend": geojson_backend, "rust_command": rust_command}))
 
     if phase_timings is not None:
         phase_timings["data_export_seconds"] = round(time.perf_counter() - phase_started, 3)
@@ -351,6 +367,7 @@ def process(
         stylesheet_reference=stylesheet_reference,
         embedded=embedded,
         waterway_link_mode=waterway_link_mode,
+        **({} if model_backend == "python" else {"backend": model_backend, "rust_command": rust_command}),
     )
     progress(f"SVG: geschrieben nach {Path(svg_path)}")
     if phase_timings is not None:

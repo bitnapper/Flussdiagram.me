@@ -1,0 +1,314 @@
+//! Cheap structural waterway findings, preserving reference order and messages.
+use crate::raw::{self, Tags};
+use serde::Deserialize;
+use serde_json::{json, Value};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct RawMember {
+    kind: Option<String>,
+    reference: Option<Value>,
+    role: Option<String>,
+}
+struct Member {
+    kind: Option<String>,
+    reference: Option<i64>,
+    role: Option<String>,
+}
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Relation {
+    id: i64,
+    tags: Tags,
+    members: Vec<RawMember>,
+}
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Way {
+    key: i64,
+    nodes: Vec<i64>,
+    tags: Tags,
+}
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Request {
+    schema_version: u32,
+    node_ids: Vec<i64>,
+    relation_keys: Vec<i64>,
+    ways: Vec<Way>,
+    relations: Vec<Relation>,
+    selected_ids: Option<HashSet<String>>,
+}
+fn finding(
+    code: &str,
+    message: String,
+    severity: &str,
+    river: &str,
+    kind: Option<&str>,
+    id: Option<i64>,
+    details: Value,
+) -> Value {
+    json!({"code":code,"message":message,"severity":severity,"wikidata_id":river,"object_type":kind,"osm_id":id,"details":details})
+}
+fn ids(values: impl IntoIterator<Item = i64>) -> String {
+    values
+        .into_iter()
+        .map(|i| i.to_string())
+        .collect::<Vec<_>>()
+        .join(", ")
+}
+fn role(m: &Member) -> &str {
+    m.role.as_deref().unwrap_or("")
+}
+fn main_role(s: &str) -> bool {
+    matches!(s, "" | "main_stream")
+}
+fn side_role(s: &str) -> bool {
+    matches!(
+        s,
+        "side_stream" | "anabranch" | "tributary" | "distributary"
+    )
+}
+fn river(r: &Relation) -> String {
+    r.tags
+        .get("wikidata")
+        .filter(|s| !s.is_empty())
+        .cloned()
+        .unwrap_or_else(|| format!("R{}", r.id))
+}
+fn build(r: Request) -> Result<Value, String> {
+    if r.schema_version != 45 {
+        return Err("invalid structural QA schema".into());
+    }
+    let nodes: HashSet<_> = r.node_ids.iter().copied().collect();
+    if nodes.len() != r.node_ids.len() {
+        return Err("duplicate QA node".into());
+    }
+    let mut ways = HashMap::new();
+    for w in &r.ways {
+        if ways.insert(w.key, w).is_some() {
+            return Err("duplicate QA way".into());
+        }
+    }
+    let relation_keys: HashSet<_> = r.relation_keys.iter().copied().collect();
+    if relation_keys.len() != r.relation_keys.len() {
+        return Err("duplicate QA relation key".into());
+    }
+    let mut relations: Vec<_> = r
+        .relations
+        .iter()
+        .filter(|rel| {
+            raw::waterway(&raw::Relation {
+                id: rel.id,
+                tags: rel.tags.clone(),
+                members: Vec::new(),
+            }) && r
+                .selected_ids
+                .as_ref()
+                .is_none_or(|selected| selected.contains(&river(rel)))
+        })
+        .collect();
+    let mut grouped: BTreeMap<String, Vec<i64>> = BTreeMap::new();
+    for rel in &relations {
+        grouped.entry(river(rel)).or_default().push(rel.id)
+    }
+    let mut out = Vec::new();
+    for (qid, mut matching) in grouped {
+        if matching.len() > 1 {
+            matching.sort();
+            out.push(finding("multiple_main_relations",format!("Mehrere Wasserweg-Relationen tragen {qid}: {}; bitte auf doppelte oder aufgeteilte Relation prüfen",ids(matching.iter().copied())),"warning",&qid,None,None,json!({"relation_ids":matching})));
+        }
+    }
+    relations.sort_by_key(|rel| rel.id);
+    for rel in relations {
+        let qid = river(rel);
+        let id = rel.id;
+        let prepared: Vec<Member> = rel
+            .members
+            .iter()
+            .map(|m| {
+                Ok(Member {
+                    kind: m.kind.clone(),
+                    role: m.role.clone(),
+                    reference: match &m.reference {
+                        None => None,
+                        Some(v) => Some(v.as_i64().ok_or("invalid QA member reference")?),
+                    },
+                })
+            })
+            .collect::<Result<_, String>>()?;
+        let members: Vec<_> = prepared.iter().filter(|m| m.reference.is_some()).collect();
+        let way_members: Vec<_> = members
+            .iter()
+            .copied()
+            .filter(|m| m.kind.as_deref() == Some("way"))
+            .collect();
+        let main: Vec<_> = way_members
+            .iter()
+            .copied()
+            .filter(|m| main_role(role(m)))
+            .collect();
+        let sides = way_members.iter().filter(|m| side_role(role(m))).count();
+        let nested: Vec<_> = members
+            .iter()
+            .copied()
+            .filter(|m| m.kind.as_deref() == Some("relation") && main_role(role(m)))
+            .collect();
+        if main.is_empty() && nested.is_empty() {
+            let mut counts: BTreeMap<&str, usize> = BTreeMap::new();
+            for m in &way_members {
+                *counts.entry(role(m)).or_default() += 1
+            }
+            let summary = counts
+                .iter()
+                .map(|(s, n)| format!("{n} {}", if s.is_empty() { "<leer>" } else { s }))
+                .collect::<Vec<_>>()
+                .join(", ");
+            let message = if sides > 0 {
+                format!("OSM-Relation {id} besitzt {sides} Nebenlauf-Way-Mitglieder ({summary}), aber keinen Hauptlauf mit leerer Rolle oder role=main_stream")
+            } else {
+                format!("OSM-Relation {id} besitzt keine Hauptlauf-Way-Mitglieder mit leerer Rolle oder role=main_stream")
+            };
+            out.push(finding(
+                "waterway_relation_without_main_stream",
+                message,
+                "error",
+                &qid,
+                Some("relation"),
+                Some(id),
+                json!({"main_way_members":0,"side_way_members":sides,"member_roles":counts}),
+            ));
+        } else if main.is_empty() {
+            let mut nested_ids: Vec<_> = nested.iter().map(|m| m.reference.unwrap()).collect();
+            nested_ids.sort();
+            out.push(finding("nested_main_relation_unsupported",format!("OSM-Relation {id} verwendet ausschließlich verschachtelte Relationen als Hauptlauf; dieser Aufbau wird noch nicht als Hauptgraph unterstützt"),"error",&qid,Some("relation"),Some(id),json!({"nested_relation_ids":nested_ids})));
+        }
+        let unknown: BTreeSet<_> = members
+            .iter()
+            .map(|m| role(m))
+            .filter(|s| !main_role(s) && !side_role(s) && !matches!(*s, "spring" | "mouth"))
+            .collect();
+        if !unknown.is_empty() {
+            out.push(finding(
+                "unknown_waterway_member_role",
+                format!(
+                    "OSM-Relation {id} verwendet unbekannte Member-Rollen: {}",
+                    unknown.iter().copied().collect::<Vec<_>>().join(", ")
+                ),
+                "warning",
+                &qid,
+                Some("relation"),
+                Some(id),
+                json!({"roles":unknown}),
+            ));
+        }
+        let mut identities: BTreeMap<(Option<&str>, i64), usize> = BTreeMap::new();
+        for m in &members {
+            *identities
+                .entry((m.kind.as_deref(), m.reference.unwrap()))
+                .or_default() += 1
+        }
+        let duplicates: Vec<_> = identities
+            .iter()
+            .filter(|(_, count)| **count > 1)
+            .map(|(identity, _)| *identity)
+            .collect();
+        if duplicates.len() > 1
+            && duplicates.iter().any(|(kind, _)| kind.is_none())
+            && duplicates.iter().any(|(kind, _)| kind.is_some())
+        {
+            return Err("mixed missing QA member types cannot be sorted".into());
+        }
+        if !duplicates.is_empty() {
+            let list = duplicates
+                .iter()
+                .map(|(kind, id)| json!({"object_type":kind,"osm_id":id}))
+                .collect::<Vec<_>>();
+            let summary = duplicates
+                .iter()
+                .map(|(kind, id)| format!("{} {id}", kind.unwrap_or("None")))
+                .collect::<Vec<_>>()
+                .join(", ");
+            out.push(finding(
+                "duplicate_main_relation_members",
+                format!("OSM-Relation {id} enthält Mitglieder mehrfach: {summary}"),
+                "warning",
+                &qid,
+                Some("relation"),
+                Some(id),
+                json!({"members":list}),
+            ));
+        }
+        let missing: Vec<_> = identities
+            .keys()
+            .copied()
+            .filter(|(kind, id)| match kind {
+                Some("node") => !nodes.contains(id),
+                Some("way") => !ways.contains_key(id),
+                Some("relation") => !relation_keys.contains(id),
+                _ => false,
+            })
+            .collect();
+        if !missing.is_empty() {
+            let list = missing
+                .iter()
+                .map(|(kind, id)| json!({"object_type":kind,"osm_id":id}))
+                .collect::<Vec<_>>();
+            let summary = missing
+                .iter()
+                .map(|(kind, id)| format!("{} {id}", kind.unwrap()))
+                .collect::<Vec<_>>()
+                .join(", ");
+            out.push(finding(
+                "missing_main_relation_members",
+                format!("OSM-Relation {id} verweist auf nicht geladene Mitglieder: {summary}"),
+                "error",
+                &qid,
+                Some("relation"),
+                Some(id),
+                json!({"members":list}),
+            ));
+        }
+        let main_ids: BTreeSet<_> = main.iter().map(|m| m.reference.unwrap()).collect();
+        for way_id in main_ids {
+            let Some(way) = ways.get(&way_id) else {
+                continue;
+            };
+            if !raw::flowing(raw::tag(&way.tags, "waterway"))
+                && !(raw::untyped(&way.tags) && raw::flowing(raw::tag(&rel.tags, "waterway")))
+            {
+                let waterway = way.tags.get("waterway");
+                let display = waterway
+                    .filter(|s| !s.is_empty())
+                    .map(String::as_str)
+                    .unwrap_or("<fehlt>");
+                out.push(finding("unsupported_main_waterway_type",format!("OSM-Way {way_id} ist Hauptlauf-Mitglied von Relation {id}, wird mit waterway={display} aber nicht als hydrologische Linie unterstützt"),"error",&qid,Some("way"),Some(way_id),json!({"relation_id":id,"waterway":waterway})));
+            }
+            let missing: BTreeSet<_> = way
+                .nodes
+                .iter()
+                .copied()
+                .filter(|n| !nodes.contains(n))
+                .collect();
+            if !missing.is_empty() {
+                out.push(finding(
+                    "missing_main_way_nodes",
+                    format!(
+                        "OSM-Way {way_id} des Hauptflusses enthält nicht geladene Nodes: {}",
+                        ids(missing.iter().copied())
+                    ),
+                    "error",
+                    &qid,
+                    Some("way"),
+                    Some(way_id),
+                    json!({"relation_id":id,"node_ids":missing}),
+                ));
+            }
+        }
+    }
+    Ok(json!({"schema_version":1,"findings":out}))
+}
+pub fn run() -> Result<Value, String> {
+    let request = serde_json::from_reader(std::io::stdin().lock()).map_err(|e| e.to_string())?;
+    build(request)
+}

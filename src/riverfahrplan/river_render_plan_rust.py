@@ -1,0 +1,598 @@
+"""Native river planning for all presets; SVG fragments are native; Python assembles the document."""
+from dataclasses import asdict, fields
+import math
+import re
+from xml.etree import ElementTree
+
+from .graph_rust import _run
+
+
+FIELDS = {'schema_version', 'width', 'x', 'top', 'bottom', 'plot', 'height',
+          'proportional_reference_plot', 'max_km', 'visible_branches',
+          'visible_events', 'legend_kinds', 'branch_kinds', 'passage_kinds',
+          'branch_signs', 'passage_placements', 'flexible_label_sides',
+          'event_label_sides', 'label_positions', 'shared_event_km', 'y_values', 'metro_labels', 'event_label_offsets', 'event_label_lines', 'label_x_positions', 'main_stem_layer', 'branch_geometry', 'terminal_geometry', 'event_symbols', 'legend_layer'}
+
+
+def queries(model):
+    """Transport model distances, not projected coordinates or layout decisions."""
+    result = {0., float(model.main_length_km)}
+    def visit(value, distance=False):
+        if isinstance(value, dict):
+            for key, item in value.items():
+                visit(item, 'km' in key or 'sections' in key)
+        elif isinstance(value, (tuple, list)):
+            for item in value:
+                visit(item, distance)
+        elif type(value) in (int, float) and (distance or type(value) is float):
+            if not math.isfinite(value):
+                raise ValueError('non-finite render-plan distance')
+            result.add(float(value))
+    data = asdict(model)
+    # Metadata can include non-layout user data. Only main-stem underground
+    # endpoints are consumed by the SVG serializer.
+    data['metadata'] = {'underground_main_sections': model.metadata.get('underground_main_sections', [])}
+    visit(data)
+    return sorted(result)
+
+
+def packet(model, layout, options):
+    data = asdict(model)
+    data.pop('metadata', None)
+    data['underground_main_sections'] = model.metadata.get('underground_main_sections', [])
+    # IDs travel as decimal strings; serde_json must not round Python integers
+    # larger than u64. Distances remain binary64 numbers.
+    def identifiers(value, id_field=False):
+        if isinstance(value, dict):
+            return {k: identifiers(v, k.endswith(('_id', '_ids')) or k == 'main_path') for k, v in value.items()}
+        if isinstance(value, list):
+            return [identifiers(v, id_field) for v in value]
+        return str(value) if id_field and type(value) is int else value
+    data = identifiers(data)
+    # Preserve object identity for repeated references, separately from OSM IDs.
+    for field in ('events', 'passages'):
+        seen = {}
+        for i, (obj, record) in enumerate(zip(getattr(model, field), data[field])):
+            record['_object_token'] = seen.setdefault(id(obj), i)
+    return {'schema_version': 64, 'model': data, 'layout': asdict(layout),
+            **options, 'y_queries': queries(model)}
+
+
+def identifier(value):
+    if value is None:
+        return None
+    if type(value) is str:
+        try:
+            parsed = int(value)
+        except ValueError:
+            raise ValueError('invalid render-plan identifier') from None
+        if str(parsed) == value:
+            return parsed
+    raise ValueError('invalid render-plan identifier')
+
+
+def key(value):
+    if type(value) is not list or not value or type(value[0]) is not str:
+        raise ValueError('invalid render-plan key')
+    kind = value[0]
+    if kind in ('event', 'passage') and len(value) == 2 and type(value[1]) is list:
+        return kind, key(value[1])
+    if kind == 'branch' and len(value) == 2:
+        return kind, identifier(value[1])
+    if kind == 'side_tributary' and len(value) == 3:
+        return kind, identifier(value[1]), identifier(value[2])
+    if kind == 'side_event' and len(value) == 4 and type(value[2]) is str:
+        return kind, identifier(value[1]), value[2], identifier(value[3])
+    if len(value) == 2:
+        return kind, identifier(value[1])
+    raise ValueError('invalid render-plan key')
+
+
+def finite(value):
+    if type(value) not in (int, float) or not math.isfinite(value):
+        raise ValueError('non-finite native render-plan value')
+    return value
+
+
+def validate(value, model, layout, request):
+    if type(value) is not dict or set(value) != FIELDS or type(value['schema_version']) is not int or value['schema_version'] != 1:
+        raise ValueError('invalid native render-plan schema')
+    for field in ('width', 'x', 'top', 'bottom', 'plot', 'height', 'proportional_reference_plot'):
+        integer = field in ('width', 'x', 'proportional_reference_plot') or not layout.diagonal
+        if finite(value[field]) < 0 or (integer and type(value[field]) is not int):
+            raise ValueError('invalid native render-plan dimensions')
+    if ((not layout.diagonal and (value['width'] != layout.width or value['x'] != layout.main_x))
+            or value['width'] < layout.width or value['x'] < layout.main_x or value['plot'] < 300
+            or value['height'] != value['top'] + value['plot'] + value['bottom']
+            or finite(value['max_km']) <= 0):
+        raise ValueError('inconsistent native render-plan dimensions')
+    for field, objects in [('visible_branches', model.branches), ('visible_events', model.events)]:
+        indices = value[field]
+        if (type(indices) is not list or any(type(i) is not int or not 0 <= i < len(objects) for i in indices)
+                or indices != sorted(set(indices))):
+            raise ValueError('invalid native visibility indices')
+    for field in ('legend_kinds', 'branch_kinds', 'passage_kinds'):
+        if type(value[field]) is not list or any(type(v) is not str for v in value[field]) or len(set(value[field])) != len(value[field]):
+            raise ValueError('invalid native legend kinds')
+    for field in ('branch_signs', 'flexible_label_sides', 'event_label_sides', 'label_positions'):
+        if type(value[field]) is not list:
+            raise ValueError('invalid native label mappings')
+        for pair in value[field]:
+            if type(pair) is not list or len(pair) != 2:
+                raise ValueError('invalid native label pair')
+            (identifier if field == 'branch_signs' else key)(pair[0])
+            finite(pair[1])
+            if field != 'label_positions' and (type(pair[1]) is not int or pair[1] not in (-1, 1)):
+                raise ValueError('invalid native label side')
+    if type(value['shared_event_km']) is not list:
+        raise ValueError('invalid shared event identities')
+    for item in value['shared_event_km']:
+        key(item)
+    event_id = lambda e: (e.object_type or 'node', e.osm_id if e.osm_id is not None else e.node_id)
+    branch_ids = {model.branches[i].way_id for i in value['visible_branches']}
+    event_ids = {event_id(model.events[i]) for i in value['visible_events']}
+    passage_ids = {(p.object_type, p.osm_id) for p in model.passages}
+    if {identifier(k) for k, _ in value['branch_signs']} != branch_ids:
+        raise ValueError('native branch sign identities do not match visibility')
+    if {key(k) for k, _ in value['event_label_sides']} != event_ids:
+        raise ValueError('native event sides do not match visibility')
+    flexible_keys = {('event', k) for k in event_ids} | {('passage', k) for k in passage_ids}
+    if {key(k) for k, _ in value['flexible_label_sides']} != flexible_keys:
+        raise ValueError('native flexible-label identities do not match model')
+    if not {key(k) for k in value['shared_event_km']} <= event_ids:
+        raise ValueError('native shared-km identities do not match events')
+    known_keys = set(flexible_keys)
+    for i in value['visible_branches']:
+        branch = model.branches[i]
+        known_keys.add(('branch', branch.way_id))
+        known_keys.update(('side_tributary', branch.way_id, c.way_id) for c in branch.side_tributaries)
+        known_keys.update(('side_event', branch.way_id, *event_id(e)) for e in branch.side_events)
+    positions = {key(k): finite(v) for k, v in value['label_positions']}
+    if not flexible_keys <= set(positions) <= known_keys:
+        raise ValueError('native label position identities do not match model')
+    # The reference spreading algorithm can extend dense labels into the
+    # footer. Keep those finite baselines byte-identical in this migration.
+    extra_maps = ('event_label_offsets', 'event_label_lines', 'label_x_positions')
+    for field in extra_maps:
+        if type(value[field]) is not list:
+            raise ValueError('invalid metro mapping')
+        for pair in value[field]:
+            if type(pair) is not list or len(pair) != 2:
+                raise ValueError('invalid metro mapping pair')
+            k, v = key(pair[0]), pair[1]
+            if field == 'label_x_positions':
+                if k not in known_keys:
+                    raise ValueError('unknown metro label identity')
+            elif k not in event_ids:
+                raise ValueError('unknown metro event identity')
+            if field == 'event_label_lines':
+                if type(v) is not list or any(type(line) is not str for line in v):
+                    raise ValueError('invalid metro line text')
+            elif finite(v) < 0:
+                raise ValueError('invalid metro offset or position')
+    if type(value['metro_labels']) is not list:
+        raise ValueError('invalid metro labels')
+    label_keys = set()
+    required_label = {'key', 'km', 'sign', 'origin_x', 'length', 'outgoing', 'lines', 'horizontal', 'line_width', 'outer_x', 'outer_y', 'x', 'y', 'angle', 'box'}
+    for label in value['metro_labels']:
+        if type(label) is not dict or set(label) != required_label:
+            raise ValueError('invalid metro label fields')
+        k = key(label['key'])
+        if k not in known_keys or k in label_keys or k[0] not in ('branch', 'side_tributary'):
+            raise ValueError('invalid metro label identity')
+        label_keys.add(k)
+        if type(label['sign']) is not int or label['sign'] not in (-1, 1):
+            raise ValueError('invalid metro label sign')
+        if any(type(label[f]) is not bool for f in ('outgoing', 'horizontal')):
+            raise ValueError('invalid metro label direction')
+        if type(label['lines']) is not list or any(type(t) is not str for t in label['lines']):
+            raise ValueError('invalid metro text lines')
+        for f in ('km', 'origin_x', 'length', 'line_width', 'outer_x', 'outer_y', 'x', 'y', 'angle'):
+            finite(label[f])
+        if label['length'] < 0 or label['line_width'] <= 0:
+            raise ValueError('invalid metro connector dimensions')
+        box = label['box']
+        if type(box) is not list or len(box) != 4:
+            raise ValueError('invalid metro text box')
+        for n in box:
+            finite(n)
+        if box[0] > box[2] or box[1] > box[3]:
+            raise ValueError('inverted metro text box')
+    if layout.diagonal:
+        if {k for k in label_keys if k[0] == 'branch'} != {('branch', i) for i in branch_ids}:
+            raise ValueError('metro branch identities do not match visibility')
+    elif value['metro_labels'] or any(value[f] for f in extra_maps):
+        raise ValueError('metro labels returned for straight layout')
+    placements = value['passage_placements']
+    if type(placements) is not list or len(placements) != len(model.passages):
+        raise ValueError('invalid passage placement count')
+    indices = []
+    for p in placements:
+        required = {'passage_index', 'key', 'depth', 'width', 'top_y', 'bottom_y', 'desired_label_y', 'blocked_sides'}
+        if type(p) is not dict or not required <= set(p) or set(p) - required - {'label_offset'}:
+            raise ValueError('invalid passage placement fields')
+        i = p['passage_index']
+        if type(i) is not int or not 0 <= i < len(model.passages):
+            raise ValueError('invalid passage index')
+        indices.append(i)
+        passage = model.passages[i]
+        if key(p['key']) != (passage.object_type, passage.osm_id):
+            raise ValueError('invalid passage identity')
+        if type(p['depth']) is not int or p['depth'] < 0 or finite(p['width']) < 34:
+            raise ValueError('invalid passage depth/width')
+        for field in ('top_y', 'bottom_y', 'desired_label_y', 'label_offset'):
+            if field in p:
+                finite(p[field])
+        if type(p['blocked_sides']) is not list or any(type(s) is not int or s not in (-1, 1) for s in p['blocked_sides']):
+            raise ValueError('invalid blocked passage sides')
+    if len(set(indices)) != len(indices):
+        raise ValueError('duplicate passage index')
+    values = value['y_values']
+    if (type(values) is not list or len(values) != len(request['y_queries'])
+            or any(type(p) is not list or len(p) != 2 for p in values)):
+        raise ValueError('invalid native projected coordinates')
+    for pair, expected in zip(values, request['y_queries']):
+        if finite(pair[0]) != expected:
+            raise ValueError('invalid native projection query identity')
+        finite(pair[1])
+    validate_main_stem(value, model)
+    validate_branch_geometry(value, model, layout)
+    validate_terminal_geometry(value, model)
+    validate_event_symbols(value, model)
+    validate_legend_layer(value, model, request)
+    return value
+
+
+def validate_main_stem(value, model):
+    lines = value['main_stem_layer']
+    if type(lines) is not list or not lines or any(type(s) is not str for s in lines):
+        raise ValueError('invalid native main-stem layer')
+    markup = "\n".join(lines)
+    if "<!" in markup or "<?" in markup:
+        raise ValueError('invalid declaration in native main-stem layer')
+    try:
+        root = ElementTree.fromstring(markup)
+    except ElementTree.ParseError as error:
+        raise ValueError('invalid native main-stem XML') from error
+    if root.tag != "g" or root.get("id") != "main-stem-layer" or root.get("class") != "svg-layer main-stem-layer":
+        raise ValueError('invalid native main-stem identity')
+    attributes = {'g': {'id', 'class', 'transform', 'clip-path'},
+                  'line': {'id', 'class', 'x1', 'y1', 'x2', 'y2'},
+                  'clipPath': {'id'}, 'rect': {'x', 'y', 'width', 'height'},
+                  'polygon': {'class', 'points'}}
+    if any(e.tag not in attributes or not set(e.attrib) <= attributes[e.tag] for e in root.iter()):
+        raise ValueError('invalid native main-stem SVG element/attribute')
+    stem_lines = root.findall("line")
+    expected = [f"underground-main-{i}" for i, _ in enumerate(model.metadata.get("underground_main_sections", []))] + ["main-stem"]
+    if [e.get("id") for e in stem_lines] != expected:
+        raise ValueError('invalid native main-stem intervals')
+    for line in stem_lines:
+        if line.get("x1") != str(value["x"]) or line.get("x2") != str(value["x"]):
+            raise ValueError('invalid native main-stem x')
+        try:
+            for axis in ("y1", "y2"):
+                finite(float(line.get(axis)))
+        except (TypeError, ValueError) as error:
+            raise ValueError('invalid native main-stem coordinate') from error
+
+
+def validate_branch_geometry(value, model, layout):
+    fragments = value['branch_geometry']
+    if type(fragments) is not list or len(fragments) != len(value['visible_branches']):
+        raise ValueError('invalid native branch geometry list')
+    attributes = {'g': {'id', 'class', 'transform', 'clip-path'},
+                  'path': {'id', 'class', 'd'}, 'clipPath': {'id'},
+                  'rect': {'x', 'y', 'width', 'height'}, 'polygon': {'class', 'points'},
+                  'title': set(), 'ellipse': {'class', 'cx', 'cy', 'rx', 'ry'},
+                  'circle': {'class', 'cx', 'cy', 'r'}}
+    for pair, index in zip(fragments, value['visible_branches']):
+        branch = model.branches[index]
+        if type(pair) is not list or len(pair) != 2 or identifier(pair[0]) != branch.way_id:
+            raise ValueError('invalid native branch geometry identity')
+        lines = pair[1]
+        if type(lines) is not list or not lines or any(type(s) is not str for s in lines):
+            raise ValueError('invalid native branch geometry markup')
+        markup = "\n".join(lines)
+        if '<!' in markup or '<?' in markup:
+            raise ValueError('invalid declaration in native branch geometry')
+        try:
+            root = ElementTree.fromstring('<g>' + markup + '</g>')
+        except ElementTree.ParseError as error:
+            raise ValueError('invalid native branch geometry XML') from error
+        for element in root.iter():
+            if element.tag not in attributes or not set(element.attrib) <= attributes[element.tag]:
+                raise ValueError('invalid native branch geometry element/attribute')
+        fish = [e for e in root.iter('g') if 'fish-pass-symbol' in e.get('class', '').split()]
+        if len(fish) != int(branch.waterway_type == 'fish_pass'):
+            raise ValueError('invalid native branch fish symbol count')
+        if fish:
+            glyph = fish[0]
+            expected_children = [
+                ('title', {}, 'Fischpass'),
+                ('path', {'class': 'fish-pass-symbol-tail', 'd': 'M -7 0 L -13 -6 L -13 6 Z'}, None),
+                ('ellipse', {'class': 'fish-pass-symbol-body', 'cx': '1', 'cy': '0', 'rx': '9', 'ry': '5'}, None),
+                ('circle', {'class': 'fish-pass-symbol-eye', 'cx': '5', 'cy': '-1.5', 'r': '1'}, None)]
+            if (glyph.get('id') != f'fish-pass-symbol-way-{branch.way_id}'
+                    or glyph.get('class') != 'fish-pass-symbol'
+                    or [(e.tag, e.attrib, e.text) for e in glyph] != expected_children
+                    or any(len(e) for e in glyph)
+                    or not re.fullmatch(r'translate\([+-]?[0-9]+\.[0-9]{2} [+-]?[0-9]+\.[0-9]{2}\) rotate\((?:0|90|180|-90)\)', glyph.get('transform', ''))):
+                raise ValueError('invalid native branch fish symbol')
+        for element in root.iter():
+            if element.tag in {'title', 'ellipse', 'circle'} and (not fish or element not in list(fish[0])):
+                raise ValueError('invalid native branch fish element placement')
+        paths = root.findall('path')
+        side = branch.kind == 'side_stream' and branch.rejoin_km is not None
+        expected = ([f'underground-branch-way-{branch.way_id}'] if branch.underground else
+                    [f'underground-branch-way-{branch.way_id}-{i}' for i, _ in enumerate(branch.underground_sections)] if side else [])
+        expected.append(f'branch-path-way-{branch.way_id}')
+        if [e.get('id') for e in paths] != expected:
+            raise ValueError('invalid native branch path identities')
+        # SVG path/transform/point grammars here are numeric only.
+        for element in root.iter():
+            for name in ('d', 'points', 'transform'):
+                if name in element.attrib:
+                    if fish and element is fish[0][1] and name == 'd':
+                        continue
+                    text = element.attrib[name]
+                    number = r'[+-]?(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?'
+                    if name == 'd' and not (text == '' and layout.diagonal and element.get('id', '').startswith('underground-branch-way-')) and not re.fullmatch(rf'(?:[ML]\s+{number}\s+{number}\s*)+', text):
+                        raise ValueError('invalid native branch path grammar')
+                    if name == 'transform' and not re.fullmatch(rf'translate\({number} {number}\) rotate\({number}\)', text):
+                        raise ValueError('invalid native branch flow transform')
+                    if name == 'points' and not re.fullmatch(rf'(?:{number},{number}\s*){{6}}', text):
+                        raise ValueError('invalid native branch flow polygon')
+                    numeric = re.sub(r'translate|rotate|[ML]', '', text)
+                    if re.search(r'[^0-9eE+.,()\s-]', numeric):
+                        raise ValueError('invalid native branch geometry numeric markup')
+                    for token in re.findall(r'[+-]?(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?', numeric):
+                        finite(float(token))
+            if 'clip-path' in element.attrib:
+                ids = {e.get('id') for e in root.iter('clipPath')}
+                if element.get('clip-path') not in {f'url(#{clip_id})' for clip_id in ids}:
+                    raise ValueError('invalid native branch clip reference')
+            if element.tag == 'rect':
+                for name in ('x', 'y', 'width', 'height'):
+                    try:
+                        finite(float(element.get(name)))
+                    except (TypeError, ValueError) as error:
+                        raise ValueError('invalid native branch flow coordinate') from error
+
+
+def validate_terminal_geometry(value, model):
+    from .svg_renderer import _terminal_geometry_keys, AREA_RECEIVERS, _mouth_confluence_branch
+    fragments = value['terminal_geometry']
+    if type(fragments) is not dict or set(fragments) != _terminal_geometry_keys(model):
+        raise ValueError('invalid native terminal geometry schema')
+    required = set()
+    if model.source_waterbody is not None: required.add('source-waterbody-shape')
+    if model.source_donor is not None: required.add('source-donor-line')
+    for i in range(len(model.source_branches) if len(model.source_branches) >= 2 else 0):
+        required.update({f'source-branch-path-{i}', f'flow-source-branch-{i}'})
+    receiver = model.mouth_receiver
+    suppressed = receiver is not None and receiver.kind in AREA_RECEIVERS and any(
+        p.object_type == receiver.object_type and p.osm_id == receiver.osm_id and
+        p.downstream_node_id == model.mouth_node_id and p.downstream_km == 0 for p in model.passages)
+    if receiver is not None and not suppressed:
+        required.add('mouth-receiver-shape' if receiver.kind in AREA_RECEIVERS and receiver.connection_kind != 'continuation' else 'mouth-receiver-line')
+    co = _mouth_confluence_branch(model)
+    attrs = {'g': {'id', 'class', 'transform', 'clip-path'}, 'path': {'id', 'class', 'd'},
+             'line': {'id', 'class', 'x1', 'y1', 'x2', 'y2'}, 'clipPath': {'id'},
+             'rect': {'x', 'y', 'width', 'height'}, 'polygon': {'class', 'points'}}
+    for key, markup in fragments.items():
+        if type(markup) is not str or (key in required and not markup) or '<!' in markup or '<?' in markup:
+            raise ValueError('invalid native terminal markup')
+        if not markup: continue
+        try:
+            root = ElementTree.fromstring(markup)
+        except ElementTree.ParseError as error:
+            raise ValueError('invalid native terminal XML') from error
+        expected_id = key
+        if key.startswith(('source-branch-path-', 'flow-source-branch-')):
+            i = int(key.rsplit('-', 1)[1]); prefix = 'flow-source-branch-way-' if key.startswith('flow-') else 'source-branch-path-way-'
+            expected_id = prefix + str(model.source_branches[i].way_id)
+        elif key in {'mouth-co-inflow-path', 'flow-mouth-co-inflow'}:
+            if co is None: raise ValueError('unexpected native co-inflow')
+            expected_id = key + '-way-' + str(co.way_id)
+        identity = root.find('g') if key.startswith('flow-') else root
+        if identity is None or identity.get('id') != expected_id:
+            raise ValueError('invalid native terminal identity')
+        for element in root.iter():
+            if element.tag not in attrs or not set(element.attrib) <= attrs[element.tag]:
+                raise ValueError('invalid native terminal element/attribute')
+            for name, text in element.attrib.items():
+                if name in {'d', 'transform', 'points'}:
+                    number = r'[+-]?(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?'
+                    if name == 'd' and not re.fullmatch(rf'(?:(?:[ML]\s+{number}\s+{number}|A(?:\s+{number}){{7}})\s*)+', text):
+                        raise ValueError('invalid native terminal path')
+                    if name == 'transform' and not re.fullmatch(rf'translate\({number} {number}\) rotate\({number}\)', text):
+                        raise ValueError('invalid native terminal transform')
+                    if name == 'points' and not re.fullmatch(rf'(?:{number},{number}\s*){{6}}', text):
+                        raise ValueError('invalid native terminal polygon')
+                    for token in re.findall(number, text): finite(float(token))
+                elif name in {'x', 'y', 'x1', 'y1', 'x2', 'y2', 'width', 'height'}:
+                    try: finite(float(text))
+                    except ValueError as error: raise ValueError('invalid native terminal coordinate') from error
+            if 'clip-path' in element.attrib and element.get('clip-path') not in {f"url(#{c.get('id')})" for c in root.iter('clipPath')}:
+                raise ValueError('invalid native terminal clip reference')
+
+
+def validate_event_symbols(value, model):
+    from .svg_renderer import _event_slug
+    symbols = value['event_symbols']
+    if type(symbols) is not list or len(symbols) != len(value['visible_events']):
+        raise ValueError('invalid native event symbol list')
+    attrs = {'g': {'id', 'class', 'transform'}, 'title': set(),
+             'circle': {'id', 'class', 'cx', 'cy', 'r'},
+             'path': {'class', 'd'}, 'ellipse': {'class', 'cx', 'cy', 'rx', 'ry'}}
+    for pair, index in zip(symbols, value['visible_events']):
+        if type(pair) is not list or len(pair) != 2 or type(pair[0]) is not int or pair[0] != index or type(pair[1]) is not str or not pair[1]:
+            raise ValueError('invalid native event symbol identity/markup')
+        markup = pair[1]
+        if '<!' in markup or '<?' in markup:
+            raise ValueError('invalid declaration in native event symbol')
+        try:
+            root = ElementTree.fromstring('<g>' + markup + '</g>')
+        except ElementTree.ParseError as error:
+            raise ValueError('invalid native event symbol XML') from error
+        event = model.events[index]
+        objects = [e for e in root.iter() if e.get('id') is not None]
+        if len(objects) != 1 or objects[0].get('id') != 'event-symbol-' + _event_slug(event):
+            raise ValueError('invalid native event symbol ID')
+        number = r'[+-]?(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?'
+        for element in root.iter():
+            if element.tag not in attrs or not set(element.attrib) <= attrs[element.tag]:
+                raise ValueError('invalid native event symbol element/attribute')
+            for name, text in element.attrib.items():
+                if name == 'transform':
+                    if not re.fullmatch(rf'translate\({number} {number}\)(?: rotate\({number}\))?', text):
+                        raise ValueError('invalid native event symbol transform')
+                    for token in re.findall(number, text): finite(float(token))
+                elif name == 'd':
+                    # Pictograms use fixed M/L/Q/T/H/V/Z paths.
+                    if not re.fullmatch(rf'(?:(?:[MLT](?:\s+{number}){{2}}|Q(?:\s+{number}){{4}}|[HV]\s+{number}|Z)\s*)+', text):
+                        raise ValueError('invalid native event symbol path')
+                    for token in re.findall(number, text): finite(float(token))
+                elif name in {'cx', 'cy', 'r', 'rx', 'ry'}:
+                    try:
+                        coordinate = finite(float(text))
+                        if name in {'r', 'rx', 'ry'} and coordinate < 0:
+                            raise ValueError('negative symbol radius')
+                    except ValueError as error: raise ValueError('invalid native event symbol coordinate') from error
+
+
+def validate_legend_layer(value, model, request):
+    lines = value['legend_layer']
+    if not request['legend']:
+        if lines != [] or type(lines) is not list:
+            raise ValueError('unexpected native legend')
+        return
+    if type(lines) is not list or not lines or any(type(s) is not str for s in lines):
+        raise ValueError('invalid native legend list')
+    markup = "\n".join(lines)
+    if '<!' in markup or '<?' in markup:
+        raise ValueError('invalid declaration in native legend')
+    try:
+        root = ElementTree.fromstring(markup)
+    except ElementTree.ParseError as error:
+        raise ValueError('invalid native legend XML') from error
+    if root.tag != 'g' or root.get('id') != 'legend' or root.get('class') != 'legend':
+        raise ValueError('invalid native legend identity')
+    rows = 1 + sum(len(value[k]) for k in ['branch_kinds', 'passage_kinds', 'legend_kinds']) + sum(
+        getattr(model, k) is not None for k in ['mouth_receiver', 'source_waterbody', 'source_donor'])
+    texts = root.findall('text')
+    if len(texts) != rows + 1 or texts[0].get('class') != 'legend-title' or texts[0].text != 'Legende' or any(t.get('class') != 'legend-text' for t in texts[1:]):
+        raise ValueError('invalid native legend rows')
+    attrs = {'g': {'id', 'class', 'transform', 'clip-path'}, 'text': {'class', 'x', 'y'},
+             'title': set(), 'circle': {'id', 'class', 'cx', 'cy', 'r'},
+             'path': {'id', 'class', 'd'}, 'line': {'class', 'x1', 'y1', 'x2', 'y2'},
+             'rect': {'class', 'x', 'y', 'width', 'height', 'rx'},
+             'ellipse': {'class', 'cx', 'cy', 'rx', 'ry'}, 'clipPath': {'id'},
+             'polygon': {'class', 'points'}}
+    ids = [e.get('id') for e in root.iter() if e.get('id') is not None]
+    if len(ids) != len(set(ids)) or any(i != 'legend' and not i.startswith('legend-') for i in ids):
+        raise ValueError('invalid native legend object IDs')
+    number = r'[+-]?(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?'
+    for element in root.iter():
+        if element.tag not in attrs or not set(element.attrib) <= attrs[element.tag]:
+            raise ValueError('invalid native legend element/attribute')
+        for name, text in element.attrib.items():
+            if name == 'd':
+                if not re.fullmatch(rf'(?:(?:[MLT](?:\s+{number}){{2}}|Q(?:\s+{number}){{4}}|A(?:\s+{number}){{7}}|[HV]\s+{number}|Z)\s*)+', text):
+                    raise ValueError('invalid native legend path')
+                for token in re.findall(number, text): finite(float(token))
+            elif name == 'transform':
+                if not re.fullmatch(rf'translate\({number} {number}\)(?: rotate\({number}\))?', text):
+                    raise ValueError('invalid native legend transform')
+                for token in re.findall(number, text): finite(float(token))
+            elif name == 'points':
+                if not re.fullmatch(rf'(?:{number},{number}\s*){{6}}', text):
+                    raise ValueError('invalid native legend polygon')
+                for token in re.findall(number, text): finite(float(token))
+            elif name in {'x', 'y', 'x1', 'y1', 'x2', 'y2', 'cx', 'cy', 'width', 'height', 'r', 'rx', 'ry'}:
+                try:
+                    coordinate = finite(float(text))
+                    if name in {'width', 'height', 'r', 'rx', 'ry'} and coordinate < 0:
+                        raise ValueError('negative legend size')
+                except ValueError as error: raise ValueError('invalid native legend coordinate') from error
+        if 'clip-path' in element.attrib and element.get('clip-path') not in {f"url(#{c.get('id')})" for c in root.iter('clipPath')}:
+            raise ValueError('invalid native legend clip reference')
+
+
+def build(model, layout, options, command):
+    from .svg_renderer import SvgRenderPlan
+    request = packet(model, layout, options)
+    def call(request):
+        return _run(command, '--river-render-plan', request, 300,
+                    decoder=lambda value: validate(value, model, layout, request))
+    result = call(request)
+    projected = dict(result['y_values'])
+    def y(km):
+        finite(km)
+        if km not in projected:
+            # Public plans also allow arbitrary interpolation/extrapolation.
+            # These uncommon queries are still calculated by Rust, never by a
+            # duplicated Python geometry implementation.
+            extra = call({**request, 'y_queries': [float(km)]})
+            projected[km] = extra['y_values'][0][1]
+        return projected[km]
+    placements = []
+    for raw in result['passage_placements']:
+        p = dict(raw)
+        p['passage'] = model.passages[p.pop('passage_index')]
+        p['key'] = key(p['key'])
+        p['blocked_sides'] = set(p['blocked_sides'])
+        placements.append(p)
+    mapping = lambda field: {(identifier if field == 'branch_signs' else key)(k): v for k, v in result[field]}
+    from .metro_layout import MetroLabel
+    metro_labels = {}
+    for raw in result['metro_labels']:
+        label = {**raw, 'key': key(raw['key']), 'box': tuple(raw['box'])}
+        metro_labels[label['key']] = MetroLabel(**label)
+    return SvgRenderPlan(layout=layout, y=y,
+        **{field: result[field] for field in ('width', 'top', 'x', 'bottom', 'plot', 'height', 'proportional_reference_plot', 'max_km')},
+        visible_branches=tuple(model.branches[i] for i in result['visible_branches']),
+        visible_events=tuple(model.events[i] for i in result['visible_events']),
+        **{field: tuple(result[field]) for field in ('legend_kinds', 'branch_kinds', 'passage_kinds')},
+        branch_signs=mapping('branch_signs'), passage_placements=tuple(placements),
+        flexible_label_sides=mapping('flexible_label_sides'), event_label_sides=mapping('event_label_sides'),
+        label_positions=mapping('label_positions'), shared_event_km=frozenset(key(k) for k in result['shared_event_km']),
+        metro_labels=metro_labels, event_label_offsets=mapping('event_label_offsets'),
+        event_label_lines=mapping('event_label_lines'), label_x_positions=mapping('label_x_positions'), main_stem_layer=tuple(result['main_stem_layer']),
+        legend_layer=tuple(result['legend_layer']),
+        event_symbols={id(model.events[i]): markup for i, markup in result['event_symbols']},
+        terminal_geometry=dict(result['terminal_geometry']),
+        branch_geometry=None if result['branch_geometry'] is None else {id(model.branches[i]): tuple(pair[1]) for i, pair in zip(result['visible_branches'], result['branch_geometry'])})
+
+
+def equivalent(actual, expected, model):
+    from .svg_renderer import _render_main_stem_layer_python, _render_branch_geometry_python, _render_metro_branch_geometry_python
+    if actual.main_stem_layer != tuple(_render_main_stem_layer_python(model, expected)):
+        raise ValueError("Rust/Python main-stem SVG mismatch")
+    if actual.branch_geometry is not None:
+        for branch in expected.visible_branches:
+            if actual.branch_geometry[id(branch)] != tuple((_render_metro_branch_geometry_python if expected.layout.diagonal else _render_branch_geometry_python)(branch, expected)):
+                raise ValueError("Rust/Python branch SVG mismatch")
+    from .svg_renderer import _terminal_geometry_python
+    if actual.terminal_geometry != _terminal_geometry_python(model, expected):
+        raise ValueError("Rust/Python terminal SVG mismatch")
+    from .svg_renderer import _event_symbol
+    for event in expected.visible_events:
+        if actual.event_symbols[id(event)] != _event_symbol(event, expected.x, expected.y(event.km)):
+            raise ValueError("Rust/Python event symbol mismatch")
+    from .svg_renderer import _render_legend_layer_python
+    if actual.legend_layer and actual.legend_layer != tuple(_render_legend_layer_python(model, expected)):
+        raise ValueError("Rust/Python legend SVG mismatch")
+    for field in fields(expected):
+        if field.name not in ('y', 'main_stem_layer', 'branch_geometry', 'terminal_geometry', 'event_symbols', 'legend_layer') and getattr(actual, field.name) != getattr(expected, field.name):
+            raise ValueError(f'Rust/Python river render-plan mismatch: {field.name}')
+    for name in ('width', 'x', 'top', 'plot', 'bottom', 'height'):
+        if type(getattr(actual, name)) is not type(getattr(expected, name)):
+            raise ValueError(f'Rust/Python render-plan number spelling mismatch: {name}')
+    for k, v in actual.event_label_offsets.items():
+        if type(v) is not type(expected.event_label_offsets[k]):
+            raise ValueError(f'Rust/Python event offset spelling mismatch: {k}')
+    for km in queries(model):
+        a, b = actual.y(km), expected.y(km)
+        if a != b or (a == 0 and math.copysign(1, a) != math.copysign(1, b)):
+            raise ValueError(f'Rust/Python river projection mismatch: {km}')

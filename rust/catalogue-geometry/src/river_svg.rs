@@ -1,0 +1,1142 @@
+//! Native serialization of the river's main-stem SVG layer.
+use serde_json::Value;
+
+fn vertical_flow(x: f64, y1: f64, y2: f64) -> String {
+    let low = y1.min(y2);
+    let high = y1.max(y2);
+    diagonal_flow(
+        x,
+        low,
+        x,
+        high,
+        10.,
+        "flow-main-stem",
+        "flow-indicator-vertical flow-down flow-indicator-main-stem",
+    )
+}
+fn diagonal_flow(
+    x1: f64,
+    y1: f64,
+    x2: f64,
+    y2: f64,
+    width: f64,
+    id: &str,
+    classes: &str,
+) -> String {
+    let length = (x2 - x1).hypot(y2 - y1);
+    if length <= 0. {
+        return String::new();
+    }
+    let angle = (y2 - y1).atan2(x2 - x1).to_degrees();
+    let half = width / 2.;
+    let tip = half * 35_f64.to_radians().tan();
+    let clip = format!("{id}-clip");
+    let mut bands = String::new();
+    for index in -1..=(length / 20.).ceil() as i64 {
+        let position = (index * 20 + 8) as f64;
+        let points = [
+            (position, -half),
+            (position + tip, 0.),
+            (position, half),
+            (position + 4., half),
+            (position + tip + 4., 0.),
+            (position + 4., -half),
+        ];
+        let coords = points
+            .iter()
+            .map(|(x, y)| format!("{x:.2},{y:.2}"))
+            .collect::<Vec<_>>()
+            .join(" ");
+        bands.push_str(&format!(
+            "<polygon class=\"flow-chevron\" points=\"{coords}\"/>"
+        ));
+    }
+    format!("<g class=\"flow-indicator-transform\" transform=\"translate({x1:.2} {y1:.2}) rotate({angle:.4})\"><g id=\"{id}\" class=\"flow-indicator {classes} flow-indicator-diagonal\"><clipPath id=\"{clip}\"><rect x=\"0\" y=\"{:.2}\" width=\"{length:.2}\" height=\"{width:.2}\"/></clipPath><g clip-path=\"url(#{clip})\">{bands}</g></g></g>",-half)
+}
+pub(crate) fn main_stem(
+    model: &Value,
+    x: i64,
+    y: impl Fn(f64) -> f64,
+) -> Result<Vec<String>, String> {
+    let main = model["main_length_km"]
+        .as_f64()
+        .filter(|v| v.is_finite())
+        .ok_or("invalid main-stem length")?;
+    let sections = model["underground_main_sections"]
+        .as_array()
+        .ok_or("invalid underground main sections")?;
+    let mut out = vec!["<g id=\"main-stem-layer\" class=\"svg-layer main-stem-layer\">".into()];
+    for (index, section) in sections.iter().enumerate() {
+        let pair = section
+            .as_array()
+            .filter(|s| s.len() == 2)
+            .ok_or("invalid underground main interval")?;
+        let low = pair[0]
+            .as_f64()
+            .filter(|v| v.is_finite())
+            .ok_or("invalid underground lower distance")?;
+        let high = pair[1]
+            .as_f64()
+            .filter(|v| v.is_finite())
+            .ok_or("invalid underground upper distance")?;
+        out.push(format!("<line id=\"underground-main-{index}\" class=\"underground-outline underground-main\" x1=\"{x}\" y1=\"{:.2}\" x2=\"{x}\" y2=\"{:.2}\"/>",y(high),y(low)));
+    }
+    let source_y = y(main);
+    let mouth_y = y(0.);
+    if !source_y.is_finite() || !mouth_y.is_finite() {
+        return Err("non-finite main-stem projection".into());
+    }
+    out.push(format!("<line id=\"main-stem\" class=\"river main-stem\" x1=\"{x}\" y1=\"{source_y:.2}\" x2=\"{x}\" y2=\"{mouth_y:.2}\"/>"));
+    let flow = vertical_flow(x as f64, source_y, mouth_y);
+    if !flow.is_empty() {
+        out.push(flow);
+    }
+    out.push("</g>".into());
+    Ok(out)
+}
+
+fn horizontal(x1: f64, x2: f64, y: f64, direction: &str, id: &str, class: &str) -> String {
+    let (low, high) = (x1.min(x2), x1.max(x2));
+    let (start, end) = match direction {
+        "right" => (low, high),
+        "left" => (high, low),
+        _ => return String::new(),
+    };
+    diagonal_flow(
+        start,
+        y,
+        end,
+        y,
+        5.,
+        id,
+        &format!("flow-indicator-horizontal flow-{direction} {class}"),
+    )
+}
+fn spine(b: &Value, connections: &[Value], y: &impl Fn(f64) -> f64) -> &'static str {
+    let Some(nodes) = b["path_node_ids"].as_array().filter(|a| a.len() >= 2) else {
+        return "";
+    };
+    let position = |id: &Value| {
+        connections
+            .iter()
+            .rev()
+            .find(|c| &c["node_id"] == id)
+            .and_then(|c| c["km"].as_f64())
+            .map(y)
+    };
+    match (position(&nodes[0]), position(nodes.last().unwrap())) {
+        (Some(a), Some(z)) if z > a => "down",
+        (Some(a), Some(z)) if z < a => "up",
+        _ => "",
+    }
+}
+fn escape(value: &str) -> String {
+    value
+        .replace('&', "&amp;")
+        .replace('<', "&lt;")
+        .replace('>', "&gt;")
+        .replace('"', "&quot;")
+        .replace('\'', "&#x27;")
+}
+fn branch_direction(kind: &str, sign: f64) -> &'static str {
+    match (kind, sign < 0.) {
+        ("tributary" | "waterway_contact", true) | ("distributary", false) => "right",
+        ("tributary" | "waterway_contact", false) | ("distributary", true) => "left",
+        _ => "",
+    }
+}
+fn fish_symbol(id: &str, x: f64, y: f64, direction: &str, css: &str) -> String {
+    let angle = match direction {
+        "down" => 90,
+        "left" => 180,
+        "up" => -90,
+        _ => 0,
+    };
+    let class = format!("fish-pass-symbol {css}");
+    format!("<g id=\"{id}\" class=\"{}\" transform=\"translate({x:.2} {y:.2}) rotate({angle})\"><title>Fischpass</title><path class=\"fish-pass-symbol-tail\" d=\"M -7 0 L -13 -6 L -13 6 Z\"/><ellipse class=\"fish-pass-symbol-body\" cx=\"1\" cy=\"0\" rx=\"9\" ry=\"5\"/><circle class=\"fish-pass-symbol-eye\" cx=\"5\" cy=\"-1.5\" r=\"1\"/></g>",class.trim())
+}
+
+pub(crate) fn flat_branch(
+    b: &Value,
+    layout: &Value,
+    x: i64,
+    sign: i64,
+    y: &impl Fn(f64) -> f64,
+    reference: f64,
+    max_km: f64,
+) -> Result<Vec<String>, String> {
+    let number = |v: &Value| {
+        v.as_f64()
+            .filter(|n| n.is_finite())
+            .ok_or("invalid branch distance")
+    };
+    let id = b["way_id"].as_str().ok_or("invalid branch id")?;
+    let kind = b["kind"].as_str().ok_or("invalid branch kind")?;
+    let fish = if b["waterway_type"] == "fish_pass" {
+        " branch-fish-pass"
+    } else {
+        ""
+    };
+    let empty = Vec::new();
+    let connections = b["connections"].as_array().unwrap_or(&empty);
+    let sections = b["underground_sections"].as_array().unwrap_or(&empty);
+    let junction = y(number(&b["junction_km"])?);
+    let side = kind == "side_stream" && !b["rejoin_km"].is_null();
+    let mut ys = Vec::new();
+    let mut short = false;
+    if side {
+        let mut kms: Vec<f64> = connections
+            .iter()
+            .map(|c| number(&c["km"]))
+            .collect::<Result<_, _>>()?;
+        if kms.is_empty() {
+            kms = vec![number(&b["junction_km"])?, number(&b["rejoin_km"])?];
+        }
+        let min = kms.iter().copied().fold(f64::INFINITY, f64::min);
+        let max = kms.iter().copied().fold(f64::NEG_INFINITY, f64::max);
+        short = reference * (max - min) / max_km < 48.;
+        ys = kms.into_iter().map(y).collect();
+        ys.sort_by(f64::total_cmp);
+        ys.dedup();
+    }
+    let offset = number(
+        &layout[if short {
+            "short_side_stream_length"
+        } else {
+            "branch_length"
+        }],
+    )? as i64;
+    let bx = x + sign * offset;
+    let mut out = Vec::new();
+    let underground = b["underground"].as_bool() == Some(true);
+    if side {
+        let first = ys[0];
+        let last = *ys.last().unwrap();
+        let mut parts = vec![format!(
+            "M {x} {first:.2} L {bx} {first:.2} L {bx} {last:.2} L {x} {last:.2}"
+        )];
+        if ys.len() > 2 {
+            parts.extend(
+                ys[1..ys.len() - 1]
+                    .iter()
+                    .map(|v| format!("M {x} {v:.2} L {bx} {v:.2}")),
+            );
+        }
+        let path = parts.join(" ");
+        if underground {
+            out.push(format!("<path id=\"underground-branch-way-{id}\" class=\"underground-outline underground-branch\" d=\"{path}\"/>"));
+        } else {
+            for (i, pair) in sections.iter().enumerate() {
+                let pair = pair
+                    .as_array()
+                    .filter(|a| a.len() == 2)
+                    .ok_or("invalid branch underground interval")?;
+                let start = y(number(&pair[0])?);
+                let end = y(number(&pair[1])?);
+                out.push(format!("<path id=\"underground-branch-way-{id}-{i}\" class=\"underground-outline underground-branch\" d=\"M {:.2} {start:.2} L {:.2} {end:.2}\"/>",bx as f64,bx as f64));
+            }
+        }
+        let short_class = if short && ys.len() == 2 {
+            "branch-side-stream-short"
+        } else {
+            "branch-side-stream-long"
+        };
+        out.push(format!("<path id=\"branch-path-way-{id}\" class=\"branch branch-side-stream {short_class} branch-side-network{fish}\" d=\"{path}\"/>"));
+        for (i, c) in connections.iter().enumerate() {
+            let cy = connections
+                .iter()
+                .rev()
+                .find(|v| v["node_id"] == c["node_id"])
+                .unwrap();
+            let role = c
+                .get("role")
+                .map_or("unknown", |v| v.as_str().unwrap_or("None"));
+            let direction = match (role, sign) {
+                ("outlet", -1) | ("inlet", 1) => "left",
+                ("outlet", 1) | ("inlet", -1) => "right",
+                _ => "",
+            };
+            let flow=horizontal(x as f64,bx as f64,y(number(&cy["km"])?),direction,&format!("flow-side-stream-way-{id}-port-{i}"),&format!("flow-indicator-branch flow-indicator-side-stream flow-indicator-side-stream-{}",escape(role)));
+            if !flow.is_empty() {
+                out.push(flow);
+            }
+        }
+        let direction = spine(b, connections, y);
+        if !direction.is_empty() {
+            let (a, z) = if direction == "down" {
+                (first, last)
+            } else {
+                (last, first)
+            };
+            let flow=diagonal_flow(bx as f64,a,bx as f64,z,5.,&format!("flow-side-stream-way-{id}-spine"),&format!("flow-indicator-vertical flow-{direction} flow-indicator-branch flow-indicator-side-stream flow-indicator-side-stream-spine"));
+            if !flow.is_empty() {
+                out.push(flow);
+            }
+        }
+    } else {
+        let end = if kind == "waterway_contact" {
+            2 * x - bx
+        } else {
+            x
+        };
+        let path = format!("M {bx} {junction:.2} L {end} {junction:.2}");
+        if underground {
+            out.push(format!("<path id=\"underground-branch-way-{id}\" class=\"underground-outline underground-branch\" d=\"{path}\"/>"));
+        }
+        out.push(format!(
+            "<path id=\"branch-path-way-{id}\" class=\"branch branch-{}{fish}\" d=\"{path}\"/>",
+            escape(kind)
+        ));
+        let direction = match (kind, sign) {
+            ("tributary" | "waterway_contact", -1) | ("distributary", 1) => "right",
+            ("tributary" | "waterway_contact", 1) | ("distributary", -1) => "left",
+            _ => "",
+        };
+        let flow = horizontal(
+            bx as f64,
+            end as f64,
+            junction,
+            direction,
+            &format!("flow-branch-way-{id}"),
+            &format!("flow-indicator-branch flow-indicator-{}", escape(kind)),
+        );
+        if !flow.is_empty() {
+            out.push(flow);
+        }
+    }
+    if b["waterway_type"] == "fish_pass" {
+        let direction = if side {
+            spine(b, connections, y)
+        } else {
+            branch_direction(kind, sign as f64)
+        };
+        out.push(fish_symbol(
+            &format!("fish-pass-symbol-way-{id}"),
+            if side {
+                bx as f64
+            } else {
+                (bx + x) as f64 / 2.
+            },
+            if side {
+                (ys[0] + ys[ys.len() - 1]) / 2.
+            } else {
+                junction
+            },
+            direction,
+            "",
+        ));
+    }
+    Ok(out)
+}
+
+struct MetroPort {
+    role: String,
+    y: f64,
+    outer_y: f64,
+}
+fn metro_tunnel(x: f64, bx: f64, span: (f64, f64), ports: &[MetroPort], a: f64, z: f64) -> String {
+    let (first, last) = span;
+    let (low, high) = (a.min(z), a.max(z));
+    let mut segments = vec![(bx, first, bx, last)];
+    segments.extend(ports.iter().map(|p| (x, p.y, bx, p.outer_y)));
+    if ports.len() == 2 {
+        let (p, q) = if ports[0].outer_y <= ports[1].outer_y {
+            (&ports[0], &ports[1])
+        } else {
+            (&ports[1], &ports[0])
+        };
+        if (p.outer_y - first).abs() < 1e-9 && (q.outer_y - last).abs() < 1e-9 {
+            segments = vec![
+                (x, p.y, bx, p.outer_y),
+                (bx, first, bx, last),
+                (bx, q.outer_y, x, q.y),
+            ];
+        }
+    }
+    let mut pieces = Vec::new();
+    let mut previous: Option<(f64, f64)> = None;
+    for (x1, y1, x2, y2) in segments {
+        if y1 == y2 {
+            continue;
+        }
+        let (a, z) = ((low - y1) / (y2 - y1), (high - y1) / (y2 - y1));
+        let (t1, t2) = (a.min(z).max(0.), a.max(z).min(1.));
+        if t1 >= t2 {
+            continue;
+        }
+        let start = (x1 + (x2 - x1) * t1, y1 + (y2 - y1) * t1);
+        let end = (x1 + (x2 - x1) * t2, y1 + (y2 - y1) * t2);
+        if !previous.is_some_and(|p| (p.0 - start.0).abs() < 1e-9 && (p.1 - start.1).abs() < 1e-9) {
+            pieces.push(format!("M {:.2} {:.2}", start.0, start.1));
+        }
+        pieces.push(format!("L {:.2} {:.2}", end.0, end.1));
+        previous = Some(end);
+    }
+    pieces.join(" ")
+}
+pub(crate) fn metro_branch(
+    b: &Value,
+    layout: &Value,
+    x: f64,
+    sign: f64,
+    label: (f64, f64),
+    y: &impl Fn(f64) -> f64,
+) -> Result<Vec<String>, String> {
+    let number = |v: &Value| {
+        v.as_f64()
+            .filter(|v| v.is_finite())
+            .ok_or("invalid metro branch distance")
+    };
+    let id = b["way_id"].as_str().ok_or("invalid metro branch id")?;
+    let kind = b["kind"].as_str().ok_or("invalid metro branch kind")?;
+    let side = kind == "side_stream" && !b["rejoin_km"].is_null();
+    let empty = Vec::new();
+    let connections = b["connections"].as_array().unwrap_or(&empty);
+    let yy = y(number(&b["junction_km"])?);
+    let bx = if side {
+        x + sign * number(&layout["branch_length"])?
+    } else {
+        label.0
+    };
+    let (mut first, mut last) = (0., 0.);
+    let mut ports = Vec::new();
+    let path = if side {
+        let fallback = vec![
+            serde_json::json!({"km":b["junction_km"],"role":"outlet"}),
+            serde_json::json!({"km":b["rejoin_km"],"role":"inlet"}),
+        ];
+        let input = if connections.is_empty() {
+            &fallback
+        } else {
+            connections
+        };
+        let ys: Vec<f64> = input
+            .iter()
+            .map(|p| number(&p["km"]).map(y))
+            .collect::<Result<_, _>>()?;
+        let low = ys.iter().copied().fold(f64::INFINITY, f64::min);
+        let high = ys.iter().copied().fold(f64::NEG_INFINITY, f64::max);
+        let delta = ((bx - x).abs() * 30_f64.to_radians().tan()).min((high - low) / 2.);
+        first = low + delta;
+        last = high - delta;
+        let mut pieces = vec![format!("M {bx:.2} {first:.2} L {bx:.2} {last:.2}")];
+        for (p, py) in input.iter().zip(ys) {
+            let role = p["role"].as_str().unwrap_or("").to_string();
+            let outer_y = (py + if role == "outlet" { delta } else { -delta })
+                .min(last)
+                .max(first);
+            pieces.push(format!("M {x:.2} {py:.2} L {bx:.2} {outer_y:.2}"));
+            ports.push(MetroPort {
+                role,
+                y: py,
+                outer_y,
+            });
+        }
+        if ports.len() == 2
+            && b["side_paths"].as_array().is_none_or(|a| a.is_empty())
+            && b["side_tributaries"]
+                .as_array()
+                .is_none_or(|a| a.is_empty())
+        {
+            let (p, q) = if ports[0].outer_y <= ports[1].outer_y {
+                (&ports[0], &ports[1])
+            } else {
+                (&ports[1], &ports[0])
+            };
+            if (p.outer_y - first).abs() < 1e-9 && (q.outer_y - last).abs() < 1e-9 {
+                pieces = vec![format!(
+                    "M {x:.2} {:.2} L {bx:.2} {:.2} L {bx:.2} {:.2} L {x:.2} {:.2}",
+                    p.y, p.outer_y, q.outer_y, q.y
+                )];
+            }
+        }
+        pieces.join(" ")
+    } else if kind == "waterway_contact" {
+        format!(
+            "M {bx:.2} {:.2} L {:.2} {:.2}",
+            label.1,
+            2. * x - bx,
+            2. * yy - label.1
+        )
+    } else {
+        format!("M {x:.2} {yy:.2} L {bx:.2} {:.2}", label.1)
+    };
+    let mut out = Vec::new();
+    if b["underground"].as_bool() == Some(true) {
+        out.push(format!("<path id=\"underground-branch-way-{id}\" class=\"underground-outline underground-branch\" d=\"{path}\"/>"));
+    } else if side {
+        for (i, pair) in b["underground_sections"]
+            .as_array()
+            .unwrap_or(&empty)
+            .iter()
+            .enumerate()
+        {
+            let pair = pair
+                .as_array()
+                .filter(|a| a.len() == 2)
+                .ok_or("invalid metro tunnel interval")?;
+            let path = metro_tunnel(
+                x,
+                bx,
+                (first, last),
+                &ports,
+                y(number(&pair[0])?),
+                y(number(&pair[1])?),
+            );
+            out.push(format!("<path id=\"underground-branch-way-{id}-{i}\" class=\"underground-outline underground-branch\" d=\"{path}\"/>"));
+        }
+    }
+    let network = if side { "branch-side-network" } else { "" };
+    let fish = if b["waterway_type"] == "fish_pass" {
+        "branch-fish-pass"
+    } else {
+        ""
+    };
+    out.push(format!("<path id=\"branch-path-way-{id}\" class=\"branch branch-{} {network} {fish}\" d=\"{path}\"/>",escape(kind)));
+    if side {
+        for (i, p) in ports.iter().enumerate() {
+            if !["inlet", "outlet"].contains(&p.role.as_str()) {
+                continue;
+            }
+            let (a, c, d, e) = if p.role == "outlet" {
+                (x, p.y, bx, p.outer_y)
+            } else {
+                (bx, p.outer_y, x, p.y)
+            };
+            out.push(diagonal_flow(
+                a,
+                c,
+                d,
+                e,
+                5.,
+                &format!("flow-side-stream-way-{id}-port-{i}"),
+                "flow-indicator-branch flow-indicator-side-stream",
+            ));
+        }
+        let direction = spine(b, connections, y);
+        let flow = if direction.is_empty() {
+            String::new()
+        } else {
+            let (a, z) = if direction == "down" {
+                (first, last)
+            } else {
+                (last, first)
+            };
+            diagonal_flow(
+                bx,
+                a,
+                bx,
+                z,
+                5.,
+                &format!("flow-side-stream-way-{id}-spine"),
+                &format!("flow-indicator-vertical flow-{direction} flow-indicator-branch"),
+            )
+        };
+        out.push(flow);
+    } else {
+        let outgoing =
+            kind == "distributary" || (kind == "transfer" && b["transfer_role"] == "source");
+        let (a, c, d, e) = if outgoing {
+            (x, yy, bx, label.1)
+        } else {
+            (bx, label.1, x, yy)
+        };
+        out.push(diagonal_flow(
+            a,
+            c,
+            d,
+            e,
+            5.,
+            &format!("flow-branch-way-{id}"),
+            "flow-indicator-branch",
+        ));
+        if kind == "waterway_contact" {
+            out.push(diagonal_flow(
+                x,
+                yy,
+                2. * x - bx,
+                2. * yy - label.1,
+                5.,
+                &format!("flow-through-way-{id}"),
+                "flow-indicator-branch",
+            ));
+        }
+    }
+    if b["waterway_type"] == "fish_pass" {
+        out.push(fish_symbol(
+            &format!("fish-pass-symbol-way-{id}"),
+            bx,
+            if side { (first + last) / 2. } else { label.1 },
+            if side {
+                "down"
+            } else {
+                branch_direction(kind, sign)
+            },
+            "",
+        ));
+    }
+    Ok(out)
+}
+
+pub(crate) fn terminals(
+    m: &Value,
+    layout: &Value,
+    x: i64,
+    source: f64,
+    mouth: f64,
+    diagonal: bool,
+) -> Result<Value, String> {
+    use crate::river_render_plan::{arr, co_inflow, num, present, text};
+    use serde_json::json;
+    let half = num(layout, "mouth_receiver_half_width")? as i64;
+    let xf = x as f64;
+    let hf = half as f64;
+    let slope = 30_f64.to_radians().tan();
+    let mut out = serde_json::Map::new();
+    for key in [
+        "mouth-receiver-line",
+        "mouth-receiver-shape",
+        "flow-mouth-receiver",
+        "mouth-co-inflow-path",
+        "flow-mouth-co-inflow",
+        "source-waterbody-shape",
+        "source-donor-line",
+        "flow-source-donor",
+    ] {
+        out.insert(key.into(), json!(""));
+    }
+    let path = |id: &str, class: &str, a: f64, b: f64, c: f64, d: f64| {
+        format!("<path id=\"{id}\" class=\"{class}\" d=\"M {a:.2} {b:.2} L {c:.2} {d:.2}\"/>")
+    };
+    let line = |id: &str, class: &str, yy: f64| {
+        format!("<line id=\"{id}\" class=\"{class}\" x1=\"{}\" y1=\"{yy:.2}\" x2=\"{}\" y2=\"{yy:.2}\"/>",x-half,x+half)
+    };
+    let arc = |id: &str, class: &str, yy: f64, source: bool| {
+        let rim = yy + if source { -16. } else { 16. };
+        let sweep = if source { 0 } else { 1 };
+        format!("<path id=\"{id}\" class=\"{class}\" d=\"M {} {rim:.2} A {half} 16 0 0 {sweep} {} {rim:.2}\"/>",x-half,x+half)
+    };
+    let horizontal8 = |yy: f64, direction: &str, id: &str, class: &str| {
+        if !["left", "right"].contains(&direction) {
+            return String::new();
+        }
+        let (a, z) = if direction == "right" {
+            (xf - hf, xf + hf)
+        } else {
+            (xf + hf, xf - hf)
+        };
+        diagonal_flow(
+            a,
+            yy,
+            z,
+            yy,
+            8.,
+            id,
+            &format!("flow-indicator-horizontal flow-{direction} {class}"),
+        )
+    };
+    let rec = &m["mouth_receiver"];
+    let area = |v: &Value| {
+        ["lake", "pond", "reservoir", "basin", "sea", "water"].contains(&text(v, "kind"))
+    };
+    let suppressed = area(rec)
+        && arr(m, "passages").iter().any(|p| {
+            p["object_type"] == rec["object_type"]
+                && p["osm_id"] == rec["osm_id"]
+                && p["downstream_node_id"] == m["mouth_node_id"]
+                && p["downstream_km"].as_f64() == Some(0.)
+        });
+    if present(rec) && !suppressed {
+        if text(rec, "connection_kind") == "continuation" {
+            out.insert(
+                "mouth-receiver-line".into(),
+                json!(path(
+                    "mouth-receiver-line",
+                    "mouth-receiver-line",
+                    xf,
+                    mouth,
+                    xf,
+                    mouth + 36.
+                )),
+            );
+            out.insert(
+                "flow-mouth-receiver".into(),
+                json!(diagonal_flow(
+                    xf,
+                    mouth,
+                    xf,
+                    mouth + 36.,
+                    8.,
+                    "flow-mouth-receiver",
+                    "flow-indicator-mouth-receiver"
+                )),
+            );
+        } else if area(rec) {
+            out.insert(
+                "mouth-receiver-shape".into(),
+                json!(arc(
+                    "mouth-receiver-shape",
+                    "mouth-receiver-shape receiver-area",
+                    mouth,
+                    false
+                )),
+            );
+        } else {
+            let branches = arr(m, "branches");
+            let co = co_inflow(m, &branches).map(|i| branches[i]);
+            let direction = match text(rec, "bank") {
+                "left" => "right",
+                "right" => "left",
+                _ => "",
+            };
+            let sign = if direction == "left" { -1. } else { 1. };
+            if diagonal || co.is_some() {
+                let (a, b) = if co.is_some() {
+                    (xf, mouth)
+                } else {
+                    (xf - sign * hf, mouth - hf * slope)
+                };
+                let (c, d) = (
+                    xf + sign * hf,
+                    mouth + if diagonal { hf * slope } else { 32. },
+                );
+                out.insert(
+                    "mouth-receiver-line".into(),
+                    json!(path(
+                        "mouth-receiver-line",
+                        "mouth-receiver-line",
+                        a,
+                        b,
+                        c,
+                        d
+                    )),
+                );
+                if !direction.is_empty() || co.is_some() {
+                    out.insert(
+                        "flow-mouth-receiver".into(),
+                        json!(diagonal_flow(
+                            a,
+                            b,
+                            c,
+                            d,
+                            8.,
+                            "flow-mouth-receiver",
+                            "flow-indicator-mouth-receiver"
+                        )),
+                    );
+                }
+            } else {
+                out.insert(
+                    "mouth-receiver-line".into(),
+                    json!(line("mouth-receiver-line", "mouth-receiver-line", mouth)),
+                );
+                out.insert(
+                    "flow-mouth-receiver".into(),
+                    json!(horizontal8(
+                        mouth,
+                        direction,
+                        "flow-mouth-receiver",
+                        "flow-indicator-mouth-receiver"
+                    )),
+                );
+            }
+            if let Some(b) = co {
+                let id = text(b, "way_id");
+                let (a, z) = (
+                    xf - sign * hf,
+                    mouth - if diagonal { hf * slope } else { 36. },
+                );
+                out.insert(
+                    "mouth-co-inflow-path".into(),
+                    json!(path(
+                        &format!("mouth-co-inflow-path-way-{id}"),
+                        "branch source-branch",
+                        a,
+                        z,
+                        xf,
+                        mouth
+                    )),
+                );
+                out.insert(
+                    "flow-mouth-co-inflow".into(),
+                    json!(diagonal_flow(
+                        a,
+                        z,
+                        xf,
+                        mouth,
+                        5.,
+                        &format!("flow-mouth-co-inflow-way-{id}"),
+                        "flow-indicator-branch"
+                    )),
+                );
+            }
+        }
+    }
+    if present(&m["source_waterbody"]) {
+        out.insert(
+            "source-waterbody-shape".into(),
+            json!(arc(
+                "source-waterbody-shape",
+                "source-waterbody-shape receiver-area",
+                source,
+                true
+            )),
+        );
+    }
+    let donor = &m["source_donor"];
+    if present(donor) {
+        let continuation = text(donor, "connection_kind") == "continuation";
+        out.insert(
+            "source-donor-line".into(),
+            json!(if continuation {
+                path(
+                    "source-donor-line",
+                    "mouth-receiver-line source-donor-line",
+                    xf,
+                    source - 36.,
+                    xf,
+                    source,
+                )
+            } else {
+                line(
+                    "source-donor-line",
+                    "mouth-receiver-line source-donor-line",
+                    source,
+                )
+            }),
+        );
+        out.insert(
+            "flow-source-donor".into(),
+            json!(if continuation {
+                diagonal_flow(
+                    xf,
+                    source - 36.,
+                    xf,
+                    source,
+                    8.,
+                    "flow-source-donor",
+                    "flow-indicator-source-donor",
+                )
+            } else {
+                horizontal8(
+                    source,
+                    text(donor, "flow_direction"),
+                    "flow-source-donor",
+                    "flow-indicator-source-donor",
+                )
+            }),
+        );
+    }
+    let branches = arr(m, "source_branches");
+    if branches.len() >= 2 {
+        let mut span = num(layout, "branch_length")? + 35.;
+        if diagonal {
+            let longest = branches
+                .iter()
+                .map(|b| crate::metro_render_plan::text_width(text(b, "name")))
+                .fold(0., f64::max);
+            span = span.max((longest + 16.) * (branches.len() - 1) as f64 / 2.);
+        }
+        let rise = if diagonal { span * slope } else { 58. };
+        for (i, b) in branches.iter().enumerate() {
+            let offset = if branches.len() == 2 {
+                if i == 0 {
+                    -span
+                } else {
+                    span
+                }
+            } else {
+                -span + i as f64 * (span * 2. / (branches.len() - 1) as f64)
+            };
+            let a = xf + offset;
+            let z = source - rise;
+            let id = text(b, "way_id");
+            out.insert(
+                format!("source-branch-path-{i}"),
+                json!(path(
+                    &format!("source-branch-path-way-{id}"),
+                    "branch source-branch",
+                    a,
+                    z,
+                    xf,
+                    source
+                )),
+            );
+            out.insert(
+                format!("flow-source-branch-{i}"),
+                json!(diagonal_flow(
+                    a,
+                    z,
+                    xf,
+                    source,
+                    5.,
+                    &format!("flow-source-branch-way-{id}"),
+                    "flow-indicator-branch flow-indicator-source-branch"
+                )),
+            );
+        }
+    }
+    Ok(Value::Object(out))
+}
+
+fn event_title(kind: &str) -> &str {
+    match kind {
+        "weir" => "Wehr",
+        "dam" => "Staudamm",
+        "ford" => "Furt",
+        "waterfall" => "Wasserfall",
+        "rapids" => "Stromschnellen",
+        "lock_gate" => "Schleusentor",
+        "sluice_gate" => "Schütz",
+        "floodgate" => "Fluttor",
+        "fish_pass" => "Fischpass",
+        "spring" => "Quelle",
+        "source" => "Quelle",
+        "formation" => "Entstehung",
+        "mouth" => "Mündung",
+        "named_point" => "Benannter Punkt",
+        "waterbody" => "Durchflossenes Gewässer",
+        "bridge" => "Brücke",
+        "aqueduct" => "Aquädukt",
+        "air_shaft" => "Luftschacht",
+        "mine_shaft" => "Schacht",
+        _ => kind,
+    }
+}
+
+/// Main-course event pictograms, including identity-preserving fallback circles.
+pub(crate) fn event_symbol(event: &Value, x: i64, y: f64, prefix: &str) -> String {
+    use crate::river_render_plan::{identity, text};
+    let kind = text(event, "kind");
+    let identity = identity(event);
+    let object = identity[0].as_str().unwrap_or("node");
+    let id = identity[1].as_str().unwrap_or("None");
+    let symbol_id = format!("{prefix}-symbol-{}-{}", escape(object), escape(id));
+    let css = format!("event-symbol event-{} {prefix}-symbol", escape(kind));
+    if kind == "fish_pass" {
+        return fish_symbol(&symbol_id, x as f64, y, "right", &css);
+    }
+    let title = event_title(kind);
+    let title = escape(title);
+    let pictogram = match kind {
+        "waterbody" => "<path class=\"symbol-water\" d=\"M -9 -5 Q -6 -8 -3 -5 T 3 -5 T 9 -5 M -9 1 Q -6 -2 -3 1 T 3 1 T 9 1 M -9 7 Q -6 4 -3 7 T 3 7 T 9 7\"/>",
+        "waterfall" => "<path class=\"symbol-line\" d=\"M -9 -6 H 9 M -6 -3 V 4 M 0 -3 V 7 M 6 -3 V 4\"/><path class=\"symbol-water\" d=\"M -9 8 H 9\"/>",
+        "weir" => "<path class=\"symbol-line\" d=\"M -9 -5 H 9 V -1 L 5 3 L 1 -1 L -3 3 L -7 -1 L -9 1 Z\"/><path class=\"symbol-water\" d=\"M -8 7 H 8\"/>",
+        "ford" => "<path class=\"symbol-water\" d=\"M -9 -6 H 9 M -9 6 H 9\"/><circle class=\"symbol-stone\" cx=\"-6\" cy=\"1\" r=\"1.6\"/><circle class=\"symbol-stone\" cx=\"0\" cy=\"-1\" r=\"1.6\"/><circle class=\"symbol-stone\" cx=\"6\" cy=\"1\" r=\"1.6\"/>",
+        "bridge" => "<path class=\"symbol-line\" d=\"M -10 -5 H 10 M -9 -5 V 6 M 9 -5 V 6 M -9 6 Q 0 -4 9 6\"/>",
+        "dam" => "<path class=\"symbol-solid\" d=\"M -9 -6 H 9 L 7 6 H -7 Z\"/><path class=\"symbol-spill\" d=\"M 0 -4 V 4\"/>",
+        "aqueduct" => "<path class=\"symbol-line\" d=\"M -10 -6 V 0 H 10 V -6 M -9 7 Q 0 -4 9 7 M -9 0 V 7 M 9 0 V 7\"/><path class=\"symbol-water\" d=\"M -8 -3 Q -5 -5 -2 -3 T 4 -3 T 10 -3\"/>",
+        "air_shaft" => "<path class=\"symbol-line\" d=\"M -6 7 V -3 H 6 V 7 M -9 -3 H 9 M -4 -7 V -11 M 0 -7 V -12 M 4 -7 V -11\"/>",
+        "mine_shaft" => "<path class=\"symbol-line\" d=\"M -6 7 V -3 H 6 V 7 M -9 -3 H 9 M -5 -7 H 5\"/>",
+        _ => "",
+    };
+    if !pictogram.is_empty() {
+        return format!("<g id=\"{symbol_id}\" class=\"{css}\" transform=\"translate({x} {y:.2})\"><title>{title}</title><circle class=\"symbol-backdrop\" r=\"12\"/>{pictogram}</g>");
+    }
+    let radius = match kind {
+        "mouth" => 9,
+        "source" | "formation" => 7,
+        _ => 5,
+    };
+    format!("<title>{title}</title><circle id=\"{symbol_id}\" class=\"{css}\" cx=\"{x}\" cy=\"{y:.2}\" r=\"{radius}\"/>")
+}
+
+/// Serialize the complete legend from native kind ordering and final dimensions.
+pub(crate) fn legend(model: &Value, plan: &Value) -> Result<Vec<String>, String> {
+    use crate::river_render_plan::{arr, num, present, text};
+    use serde_json::json;
+    let integer = plan["top"].is_i64() && plan["plot"].is_i64();
+    let base = num(plan, "top")? + num(plan, "plot")? + 40.;
+    let raw = |v: f64| {
+        if integer {
+            (v as i64).to_string()
+        } else {
+            crate::artifact_json::number(json!(v).as_number().unwrap())
+        }
+    };
+    let mut row = 1;
+    let mut yy = base + 24.;
+    let mut out = vec![format!("<g id=\"legend\" class=\"legend\"><text class=\"legend-title\" x=\"60\" y=\"{}\">Legende</text>",raw(base))];
+    out.push(format!(
+        "<line class=\"river main-stem\" x1=\"60\" y1=\"{}\" x2=\"60\" y2=\"{}\"/>",
+        raw(yy - 12.),
+        raw(yy + 12.)
+    ));
+    out.push(diagonal_flow(
+        60.,
+        yy - 12.,
+        60.,
+        yy + 12.,
+        10.,
+        "legend-flow-main-stem",
+        "flow-indicator-vertical flow-down flow-indicator-main-stem legend-flow-indicator",
+    ));
+    let label = |yy: f64, text: &str| {
+        format!(
+            "<text class=\"legend-text\" x=\"130\" y=\"{}\">{text}</text>",
+            raw(yy + 4.)
+        )
+    };
+    out.push(label(yy, "Hauptlauf"));
+    let horizontal_legend = |yy: f64, direction: &str, width: f64, id: &str, classes: &str| {
+        if !["left", "right"].contains(&direction) {
+            return String::new();
+        }
+        let (a, z) = if direction == "right" {
+            (60., 115.)
+        } else {
+            (115., 60.)
+        };
+        diagonal_flow(
+            a,
+            yy,
+            z,
+            yy,
+            width,
+            id,
+            &format!("flow-indicator-horizontal flow-{direction} {classes}"),
+        )
+    };
+    for kind in arr(plan, "branch_kinds") {
+        row += 1;
+        yy = base + row as f64 * 24.;
+        let kind = kind.as_str().ok_or("invalid legend branch kind")?;
+        match kind {
+            "fish_pass" => {
+                out.push(format!("<line class=\"branch branch-fish-pass\" x1=\"60\" y1=\"{}\" x2=\"115\" y2=\"{}\"/>",raw(yy),raw(yy)));
+                out.push(fish_symbol("legend-fish-pass-symbol", 88., yy, "right", ""));
+            }
+            "side_stream" => out.push(format!(
+                "<path class=\"branch branch-side-stream\" d=\"M 60 {} L 78 {} L 78 {} L 60 {}\"/>",
+                raw(yy),
+                raw(yy),
+                raw(yy + 12.),
+                raw(yy + 12.)
+            )),
+            _ => {
+                out.push(format!("<line class=\"branch branch-{kind}\" x1=\"60\" y1=\"{}\" x2=\"115\" y2=\"{}\"/>",raw(yy),raw(yy)));
+                let direction = if ["tributary", "waterway_contact"].contains(&kind) {
+                    "right"
+                } else {
+                    "left"
+                };
+                out.push(horizontal_legend(
+                    yy,
+                    direction,
+                    5.,
+                    &format!("legend-flow-{kind}"),
+                    &format!("flow-indicator-{kind} legend-flow-indicator"),
+                ));
+            }
+        }
+        out.push(label(
+            yy,
+            match kind {
+                "tributary" => "Zufluss",
+                "distributary" => "Abfluss",
+                "waterway_contact" => "Durchlaufendes Gewässer",
+                "side_stream" => "Seitenarm",
+                "fish_pass" => "Fischpass",
+                _ => kind,
+            },
+        ));
+    }
+    fn receiver_title(kind: &str) -> &str {
+        match kind {
+            "river" => "Fluss",
+            "stream" => "Bach",
+            "canal" => "Kanal",
+            "drain" => "Graben",
+            "ditch" => "Graben",
+            "lake" => "See",
+            "pond" => "Teich",
+            "reservoir" => "Stausee",
+            "basin" => "Becken",
+            "sea" => "Meer",
+            "water" => "Gewässerfläche",
+            _ => kind,
+        }
+    }
+    for kind in arr(plan, "passage_kinds") {
+        row += 1;
+        yy = base + row as f64 * 24.;
+        let kind = kind.as_str().ok_or("invalid legend passage kind")?;
+        out.push(format!("<rect class=\"passage-shape passage-shape-{kind}\" x=\"60\" y=\"{}\" width=\"55\" height=\"16\" rx=\"8\"/>",raw(yy-8.)));
+        let title = if kind == "rapids" {
+            "Stromschnellen"
+        } else {
+            receiver_title(kind)
+        };
+        out.push(label(yy, &format!("Durchflossen: {}", escape(title))));
+    }
+    for kind in arr(plan, "legend_kinds") {
+        row += 1;
+        yy = base + row as f64 * 24.;
+        let kind = kind.as_str().ok_or("invalid legend event kind")?;
+        let event = json!({"kind":kind,"node_id":"0"});
+        out.push(event_symbol(&event, 70, yy, &format!("legend-{kind}")));
+        let title = event_title(kind);
+        out.push(label(yy, &escape(title)));
+    }
+    let receiver = &model["mouth_receiver"];
+    if present(receiver) {
+        row += 1;
+        yy = base + row as f64 * 24.;
+        let kind = if text(receiver, "kind").is_empty() {
+            "unknown"
+        } else {
+            text(receiver, "kind")
+        };
+        if ["lake", "pond", "reservoir", "basin", "sea", "water"].contains(&kind) {
+            out.push(format!("<rect class=\"mouth-receiver-shape receiver-area\" x=\"60\" y=\"{}\" width=\"55\" height=\"14\" rx=\"7\"/>",raw(yy-7.)));
+        } else {
+            out.push(format!(
+                "<line class=\"mouth-receiver-line\" x1=\"60\" y1=\"{}\" x2=\"115\" y2=\"{}\"/>",
+                raw(yy),
+                raw(yy)
+            ));
+            let direction = match text(receiver, "bank") {
+                "left" => "right",
+                "right" => "left",
+                _ => "",
+            };
+            let flow = horizontal_legend(
+                yy,
+                direction,
+                8.,
+                "legend-flow-mouth-receiver",
+                "flow-indicator-mouth-receiver legend-flow-indicator",
+            );
+            if !flow.is_empty() {
+                out.push(flow);
+            }
+        }
+        out.push(label(
+            yy,
+            &format!("Mündungsgewässer ({})", escape(receiver_title(kind))),
+        ));
+    }
+    let waterbody = &model["source_waterbody"];
+    if present(waterbody) {
+        row += 1;
+        yy = base + row as f64 * 24.;
+        let kind = if text(waterbody, "kind").is_empty() {
+            "unknown"
+        } else {
+            text(waterbody, "kind")
+        };
+        out.push(format!("<path class=\"source-waterbody-shape receiver-area\" d=\"M 60 {} A 27.5 7 0 0 0 115 {}\"/>",raw(yy-7.),raw(yy-7.)));
+        out.push(label(
+            yy,
+            &format!("Quellgewässer ({})", escape(receiver_title(kind))),
+        ));
+    }
+    if present(&model["source_donor"]) {
+        row += 1;
+        yy = base + row as f64 * 24.;
+        out.push(format!("<line class=\"mouth-receiver-line source-donor-line\" x1=\"60\" y1=\"{}\" x2=\"115\" y2=\"{}\"/>",raw(yy),raw(yy)));
+        out.push(label(yy, "Quellfluss (Ausleitung)"));
+    }
+    out.push("</g>".into());
+    Ok(out)
+}

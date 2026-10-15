@@ -472,7 +472,7 @@ def find_side_networks(
     river_name,
     excluded_way_ids=(),
     relation_index=None,
-    *, backend="python", topology_backend="python", groups_backend="python", metadata_backend="python", routes_backend="python", rust_command=None,
+    *, backend="python", topology_backend="python", groups_backend="python", metadata_backend="python", routes_backend="python", canal_backend="python", waterbodies_backend="python", rust_command=None,
 ):
     """Build directed side networks from main-river outlets to main inlets.
 
@@ -485,7 +485,7 @@ def find_side_networks(
     """
     graph = _non_main_waterway_graph(dataset, result, excluded_way_ids, backend=backend, rust_command=rust_command)
     relation_index = relation_index if relation_index is not None else waterway_relation_index(dataset)
-    direction_diagnostics = orient_proven_returning_canals(dataset, result, path, graph, relation_index)
+    direction_diagnostics = orient_proven_returning_canals(dataset, result, path, graph, relation_index, backend=canal_backend, waterbodies_backend=waterbodies_backend, rust_command=rust_command)
     main_nodes = set(path)
     main_index = {node: index for index, node in enumerate(path)}
     branches = []

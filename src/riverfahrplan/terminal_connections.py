@@ -115,7 +115,14 @@ def _returning_waterway_context_python(dataset, result, main, path, relation_ind
     return None, diagnostics
 
 
-def orient_proven_returning_canals(dataset, result, path, graph, relation_index):
+def orient_proven_returning_canals(dataset, result, path, graph, relation_index, *, backend="python", waterbodies_backend="python", rust_command=None):
+    from .canal_orientation import orient
+    return orient(dataset,result,path,graph,relation_index,backend=backend,command=rust_command,
+        waterbodies_backend=waterbodies_backend,
+        reference=lambda target: _orient_proven_returning_canals_python(dataset,result,path,target,relation_index))
+
+
+def _orient_proven_returning_canals_python(dataset, result, path, graph, relation_index):
     """Use the same proven parent relation in the inverse river view.
 
     Only complete, uniquely identified linear canal chains qualify. Correct

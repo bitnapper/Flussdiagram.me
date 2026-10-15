@@ -1,0 +1,31 @@
+{
+  "schema_version": 1,
+  "base_commit": "5789dfd5384436ed1374ed98453cca1c6f19062d",
+  "baseline_main_commit": "258a9d593ea9dcc5e46a59d059002e7cf6b5ff71",
+  "baseline_main_tests": 3486,
+  "full_python_tests_with_native_worker": 4629,
+  "targeted_tests_fresh_worker": 247,
+  "rust_tests": 32,
+  "source_sha256": {
+    ".github/workflows/ci.yml": "d25afd7fff3d5808a154e998ef24ee29b394546308f92328f3391a1ba5d30755",
+    "rust/catalogue-geometry/src/artifact_json.rs": "883a1720b4fd65227511554a1865fc12ff80c5470cc520cee517f633e0235c35",
+    "rust/catalogue-geometry/src/main.rs": "2f7a0ff45ab50e7df689a54cfc8f9582f48da4a88da938586373211aae06f599",
+    "rust/catalogue-geometry/src/manifest.rs": "cb57780dcd7e3954cc31c958baa94a6d642ec5f2de6d74309ac8fcff2ad90e5d",
+    "rust/catalogue-geometry/src/river_geojson.rs": "0e56a6afb618771a3101305189314550e32201d0ec29b5f423468e5f8c60d865",
+    "src/riverfahrplan/artifact_writes.py": "a41e15b8ddd0269b5ed5cedc2c5aa2ea2a61c30a9ed739accc801c952fd2e617",
+    "src/riverfahrplan/geojson.py": "ae901eb56ae1865c85696a56779398a41a01c86566e4bc0f6c823e890b339fe1",
+    "src/riverfahrplan/manifest.py": "5458450eb19536de7a51c4842c7d3ef597ea2390a2f5ee46c29a430fa6eb700f",
+    "src/riverfahrplan/manifest_rust.py": "44c460aa4c95c972ea6ae0b4a8b025ff94753d7a22f7f031d881326711a25bcf",
+    "src/riverfahrplan/river_geojson_rust.py": "1808ba43460e94eb1323a9771c59fa910431b5374b7525699c5f92b9ba28dbbd",
+    "tests/test_artifact_writers_rust.py": "028a2985f89c1327a7b2243d08ed58c863198387221049a9bc3305467ad78c1d"
+  },
+  "worker_sha256": "7e06cef19aa3ed954d125895cb86d85c71c4932a04458f7c38d88cdf58136409",
+  "checks": [
+    "fresh release build",
+    "rustfmt",
+    "clippy -D warnings",
+    "native/Python artifact byte equivalence",
+    "failed publication preserves existing destination"
+  ],
+  "ci": "pending; predecessor retry failed before running any steps"
+}

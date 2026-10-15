@@ -77,7 +77,17 @@ def _tile_features(catalogue):
     return tiles
 
 
-def write_web_catalogue(catalogue, manifest, output_dir):
+def write_web_catalogue(catalogue, manifest, output_dir, *, backend="python", rust_command=None):
+    from .backend_selection import validate_backend
+    validate_backend(backend, rust_command)
+    if backend != "python":
+        from .catalogue_tiles_rust import write
+        return write(catalogue, manifest, output_dir, backend=backend, rust_command=rust_command,
+                     reference=lambda directory: write_web_catalogue_python(catalogue, manifest, directory))
+    return write_web_catalogue_python(catalogue, manifest, output_dir)
+
+
+def write_web_catalogue_python(catalogue, manifest, output_dir):
     """Keep full build artifacts; write only the lookup and tiles for browsers."""
     output_dir = Path(output_dir)
     tile_dir = output_dir / "catalogue-tiles"

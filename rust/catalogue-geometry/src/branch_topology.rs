@@ -29,6 +29,65 @@ struct Request {
     path: Vec<i64>,
     junction: Option<i64>,
 }
+pub(crate) type Classification = (&'static str, i64, Option<i64>);
+pub(crate) fn classify(
+    node_ids: &[i64],
+    main: &HashSet<i64>,
+    index: &HashMap<i64, i64>,
+) -> Result<Option<Classification>, String> {
+    let mut seen = HashSet::new();
+    let mut hits: Vec<_> = node_ids
+        .iter()
+        .filter(|n| main.contains(n) && seen.insert(**n))
+        .copied()
+        .collect();
+    if hits.is_empty() {
+        return Ok(None);
+    }
+    if hits.len() >= 2 {
+        if hits.iter().any(|n| !index.contains_key(n)) {
+            return Err("missing main index".into());
+        }
+        hits.sort_by_key(|n| index[n]);
+        return Ok(Some(("side_stream", hits[0], Some(*hits.last().unwrap()))));
+    }
+    let j = hits[0];
+    let i = node_ids.iter().position(|n| *n == j).unwrap();
+    let kind = if i == node_ids.len() - 1 {
+        "tributary"
+    } else if i == 0 || node_ids.len() - i > i {
+        "distributary"
+    } else {
+        "tributary"
+    };
+    Ok(Some((kind, j, None)))
+}
+pub(crate) fn connections(
+    node_ids: &[i64],
+    main: &HashSet<i64>,
+    distances: &HashMap<i64, f64>,
+) -> Result<Value, String> {
+    let mut seen = HashSet::new();
+    let hits: Vec<_> = node_ids
+        .iter()
+        .filter(|n| main.contains(n) && seen.insert(**n))
+        .copied()
+        .collect();
+    if hits.len() < 2 {
+        return Ok(json!([]));
+    }
+    let outlet = hits[0];
+    let inlet = *hits.last().unwrap();
+    let out_km = distances.get(&outlet).ok_or("missing outlet distance")? / 1000.;
+    let in_km = distances.get(&inlet).ok_or("missing inlet distance")? / 1000.;
+    let out = json!({"node_id":outlet,"km":out_km,"role":"outlet"});
+    let input = json!({"node_id":inlet,"km":in_km,"role":"inlet"});
+    Ok(if out_km < in_km {
+        json!([out, input])
+    } else {
+        json!([input, out])
+    })
+}
 fn build(r: Request) -> Result<Value, String> {
     if r.schema_version != 26 {
         return Err("invalid branch topology schema".into());
@@ -37,13 +96,6 @@ fn build(r: Request) -> Result<Value, String> {
     if main.len() != r.main_nodes.len() {
         return Err("duplicate main node".into());
     }
-    let mut seen = HashSet::new();
-    let mut hits: Vec<_> = r
-        .node_ids
-        .iter()
-        .filter(|n| main.contains(n) && seen.insert(**n))
-        .copied()
-        .collect();
     let result = match r.mode.as_str() {
         "classify" => {
             let mut index = HashMap::new();
@@ -52,26 +104,7 @@ fn build(r: Request) -> Result<Value, String> {
                     return Err("duplicate main index".into());
                 }
             }
-            if hits.is_empty() {
-                Value::Null
-            } else if hits.len() >= 2 {
-                if hits.iter().any(|n| !index.contains_key(n)) {
-                    return Err("missing main index".into());
-                }
-                hits.sort_by_key(|n| index[n]);
-                json!(["side_stream", hits[0], hits[hits.len() - 1]])
-            } else {
-                let junction = hits[0];
-                let i = r.node_ids.iter().position(|n| *n == junction).unwrap();
-                let kind = if i == r.node_ids.len() - 1 {
-                    "tributary"
-                } else if i == 0 || r.node_ids.len() - i > i {
-                    "distributary"
-                } else {
-                    "tributary"
-                };
-                json!([kind, junction, null])
-            }
+            json!(classify(&r.node_ids, &main, &index)?)
         }
         "side" => json!(side(
             &node_map(r.nodes)?,
@@ -87,21 +120,7 @@ fn build(r: Request) -> Result<Value, String> {
                     return Err("invalid distance".into());
                 }
             }
-            if hits.len() < 2 {
-                json!([])
-            } else {
-                let outlet = hits[0];
-                let inlet = *hits.last().unwrap();
-                let out_km = distances.get(&outlet).ok_or("missing outlet distance")? / 1000.;
-                let in_km = distances.get(&inlet).ok_or("missing inlet distance")? / 1000.;
-                let out = json!({"node_id":outlet,"km":out_km,"role":"outlet"});
-                let input = json!({"node_id":inlet,"km":in_km,"role":"inlet"});
-                if out_km < in_km {
-                    json!([out, input])
-                } else {
-                    json!([input, out])
-                }
-            }
+            connections(&r.node_ids, &main, &distances)?
         }
         _ => return Err("invalid branch topology mode".into()),
     };

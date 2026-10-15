@@ -1,26 +1,43 @@
 //! One versioned catalogue-geometry request per process; diagnostics on stderr.
+mod areas;
+mod artifact_json;
 mod branch_geometry;
 mod branch_topology;
+mod canal_orientation;
+mod catalogue_tiles;
+mod connected_waterbodies;
 mod crossings;
 mod dam_boundaries;
 mod dataset;
+mod direct_branches;
 mod endpoint_connections;
 mod geos;
 mod graph;
 mod main_path;
+mod manifest;
+mod metro_render_plan;
+mod model_finalize;
+mod model_qa;
 mod network_projection;
+mod osm_metadata;
 mod passage_nodes;
 mod passage_polygons;
 mod path_events;
 mod pbf;
 mod proj_geod;
+mod radial_svg;
 mod raw;
+mod river_geojson;
+mod river_render_plan;
+mod river_svg;
+mod side_feature_assembly;
 mod side_groups;
 mod side_metadata;
 mod side_paths;
 mod side_routes;
 mod source_classification;
 mod stem;
+mod structural_qa;
 mod structure_events;
 mod terminal_context;
 mod terminal_waterbodies;
@@ -28,6 +45,7 @@ mod transfer_donor;
 mod transfers;
 mod underground_flags;
 mod underground_runs;
+mod way_metadata;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Map, Value};
 use std::collections::{BTreeSet, HashMap, HashSet};
@@ -332,12 +350,76 @@ fn export(mut request: Request, path: &Path, receive_seconds: f64) -> Result<Val
 fn main() {
     let result = (|| -> Result<(), String> {
         let args: Vec<_> = std::env::args_os().skip(1).collect();
+        if args.len() == 1 && args[0] == "--river-render-plan" {
+            println!("{}", river_render_plan::run()?);
+            return Ok(());
+        }
+        if args.len() == 1 && args[0] == "--radial-svg" {
+            println!("{}", radial_svg::run()?);
+            return Ok(());
+        }
+        if args.len() == 1 && args[0] == "--connected-waterbodies" {
+            println!("{}", connected_waterbodies::run()?);
+            return Ok(());
+        }
+        if args.len() == 1 && args[0] == "--web-catalogue" {
+            println!("{}", catalogue_tiles::run()?);
+            return Ok(());
+        }
+        if args.len() == 1 && args[0] == "--ordered-json" {
+            println!("{}", artifact_json::run_ordered()?);
+            return Ok(());
+        }
+        if args.len() == 1 && args[0] == "--artifact-json" {
+            println!("{}", artifact_json::run()?);
+            return Ok(());
+        }
+        if args.len() == 1 && args[0] == "--manifest" {
+            println!("{}", manifest::run()?);
+            return Ok(());
+        }
+        if args.len() == 1 && args[0] == "--river-geojson" {
+            println!("{}", river_geojson::run()?);
+            return Ok(());
+        }
+        if args.len() == 1 && args[0] == "--model-qa" {
+            println!("{}", model_qa::run()?);
+            return Ok(());
+        }
+        if args.len() == 1 && args[0] == "--structural-qa" {
+            println!("{}", structural_qa::run()?);
+            return Ok(());
+        }
+        if args.len() == 1 && args[0] == "--areas" {
+            println!("{}", areas::run()?);
+            return Ok(());
+        }
+        if args.len() == 1 && args[0] == "--osm-metadata" {
+            println!("{}", osm_metadata::run()?);
+            return Ok(());
+        }
+        if args.len() == 1 && args[0] == "--direct-branches" {
+            println!("{}", direct_branches::run()?);
+            return Ok(());
+        }
+        if args.len() == 1 && args[0] == "--side-feature-assembly" {
+            println!("{}", side_feature_assembly::run()?);
+            return Ok(());
+        }
+        if args.len() == 1 && args[0] == "--canal-orientation" {
+            println!("{}", canal_orientation::run()?);
+            return Ok(());
+        }
         if args.len() == 1 && args[0] == "--branch-topology" {
             let result = branch_topology::run()?;
             println!(
                 "{}",
                 serde_json::to_string(&result).map_err(|e| e.to_string())?
             );
+            return Ok(());
+        }
+        if args.len() == 1 && args[0] == "--model-finalize" {
+            println!("{}", model_finalize::run()?);
             return Ok(());
         }
         if args.len() == 1 && args[0] == "--transfers" {

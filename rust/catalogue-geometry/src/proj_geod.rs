@@ -34,6 +34,8 @@ type Init = unsafe extern "C" fn(*mut Ellipsoid, f64, f64);
 type Inverse =
     unsafe extern "C" fn(*const Ellipsoid, f64, f64, f64, f64, *mut f64, *mut f64, *mut f64);
 type Version = unsafe extern "C" fn() -> Info;
+type PolygonArea =
+    unsafe extern "C" fn(*const Ellipsoid, *const f64, *const f64, c_int, *mut f64, *mut f64);
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 pub(crate) struct Runtime {
@@ -51,6 +53,7 @@ impl Runtime {
 pub struct Geod {
     ellipsoid: Ellipsoid,
     inverse: Inverse,
+    polygon_area: PolygonArea,
     _library: Library,
     _dependencies: Vec<Library>,
 }
@@ -114,11 +117,17 @@ impl Geod {
         let init: Init = unsafe { *library.get(b"geod_init\0").map_err(|e| e.to_string())? };
         let inverse: Inverse =
             unsafe { *library.get(b"geod_inverse\0").map_err(|e| e.to_string())? };
+        let polygon_area: PolygonArea = unsafe {
+            *library
+                .get(b"geod_polygonarea\0")
+                .map_err(|e| e.to_string())?
+        };
         let mut ellipsoid = Ellipsoid::default();
         unsafe { init(&mut ellipsoid, a, f) };
         Ok(Self {
             ellipsoid,
             inverse,
+            polygon_area,
             _library: library,
             _dependencies: dependencies,
         })
@@ -145,4 +154,106 @@ impl Geod {
         }
         Ok(distance.abs())
     }
+    pub fn area(&self, coordinates: &[[f64; 2]]) -> Result<f64, String> {
+        if coordinates.iter().flatten().any(|n| !n.is_finite()) {
+            return Err("invalid area coordinate".into());
+        }
+        let lon = coordinates.iter().map(|p| p[0]).collect::<Vec<_>>();
+        let lat = coordinates.iter().map(|p| p[1]).collect::<Vec<_>>();
+        let (mut area, mut perimeter) = (0., 0.);
+        let n = c_int::try_from(coordinates.len()).map_err(|_| "too many polygon coordinates")?;
+        unsafe {
+            (self.polygon_area)(
+                &self.ellipsoid,
+                lat.as_ptr(),
+                lon.as_ptr(),
+                n,
+                &mut area,
+                &mut perimeter,
+            )
+        };
+        if !area.is_finite() {
+            return Err("nonfinite geodesic area".into());
+        }
+        Ok(area)
+    }
+}
+
+/// Upgrade raw segment requests using the selected exact runtime. Legacy
+/// protocols retain explicitly supplied metrics; modern ones forbid them.
+pub(crate) fn prepare_segments(
+    value: &mut serde_json::Value,
+    modern: u64,
+    legacy: u64,
+) -> Result<(), String> {
+    use serde_json::{json, Value};
+    use std::collections::HashMap;
+    let request = value.as_object_mut().ok_or("invalid feature request")?;
+    let schema = request
+        .get("schema_version")
+        .and_then(Value::as_u64)
+        .ok_or("invalid feature schema")?;
+    if schema != modern {
+        if request.contains_key("geodesic_runtime") {
+            return Err("geodesic runtime requires modern feature schema".into());
+        }
+        return Ok(());
+    }
+    let runtime: Runtime = serde_json::from_value(
+        request
+            .remove("geodesic_runtime")
+            .ok_or("missing feature geodesic runtime")?,
+    )
+    .map_err(|e| e.to_string())?;
+    let geod = runtime.open()?;
+    let mut coords = HashMap::new();
+    for node in request
+        .get("nodes")
+        .and_then(Value::as_array)
+        .ok_or("missing feature nodes")?
+    {
+        let id = node
+            .get("id")
+            .and_then(Value::as_i64)
+            .ok_or("invalid feature node ID")?;
+        let lon = node
+            .get("lon")
+            .and_then(Value::as_f64)
+            .ok_or("invalid feature longitude")?;
+        let lat = node
+            .get("lat")
+            .and_then(Value::as_f64)
+            .ok_or("invalid feature latitude")?;
+        if !lon.is_finite() || !lat.is_finite() || coords.insert(id, (lon, lat)).is_some() {
+            return Err("invalid or duplicate feature node".into());
+        }
+    }
+    for segment in request
+        .get_mut("segments")
+        .and_then(Value::as_array_mut)
+        .ok_or("missing feature segments")?
+    {
+        let s = segment.as_object_mut().ok_or("invalid feature segment")?;
+        if s.contains_key("length_m") {
+            return Err("modern feature lengths must be calculated natively".into());
+        }
+        let nodes = s
+            .get("nodes")
+            .and_then(Value::as_array)
+            .ok_or("missing segment endpoints")?;
+        if nodes.len() != 2 {
+            return Err("invalid segment endpoint count".into());
+        }
+        let a = nodes[0]
+            .as_i64()
+            .and_then(|id| coords.get(&id))
+            .ok_or("missing segment node")?;
+        let b = nodes[1]
+            .as_i64()
+            .and_then(|id| coords.get(&id))
+            .ok_or("missing segment node")?;
+        s.insert("length_m".into(), json!(geod.distance(a.0, a.1, b.0, b.1)?));
+    }
+    request.insert("schema_version".into(), json!(legacy));
+    Ok(())
 }

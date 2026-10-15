@@ -150,6 +150,17 @@ def test_decimal_rounding_parity(value, monkeypatch, worker):
         @staticmethod
         def inv(*args): return (0, 0, 0)
     monkeypatch.setattr(crossings, 'GEOD', ZeroGeodesic())
+    # Isolate decimal rounding with explicit zero lengths in the supported
+    # legacy protocol; modern raw requests calculate real WGS84 lengths.
+    from riverfahrplan import graph_rust
+    original_run = graph_rust._run
+    def zero_length_probe(command, mode, request, timeout, **kw):
+        request['schema_version'] = 14
+        request.pop('geodesic_runtime')
+        for segment in request['segments']:
+            segment['length_m'] = 0.
+        return original_run(command, mode, request, timeout, **kw)
+    monkeypatch.setattr(graph_rust, '_run', zero_length_probe)
     distances = {n: value*1000 for n in path}
     assert find_crossings(data, path, distances, main, backend='compare', rust_command=worker) == find_crossings_python(data, path, distances, main)
 

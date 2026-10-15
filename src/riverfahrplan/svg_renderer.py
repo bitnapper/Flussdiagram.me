@@ -101,6 +101,11 @@ class SvgRenderPlan:
     event_label_lines: dict
     shared_event_km: frozenset
     label_x_positions: dict
+    main_stem_layer: tuple | None = None
+    branch_geometry: dict | None = None
+    terminal_geometry: dict | None = None
+    event_symbols: dict | None = None
+    legend_layer: tuple | None = None
 
 
 DEFAULT_LAYOUT_PRESET = "compact"
@@ -644,20 +649,12 @@ def _metro_underground_path(inner_x, outer_x, first_y, last_y, ports, low, high)
     return " ".join(pieces)
 
 
-def _render_metro_branch(branch, model, plan, debug, link_mode,
-                         show_unnamed_tributaries, show_fish_passes):
+def _render_metro_branch_geometry_python(branch, plan):
     sign = plan.branch_signs[branch.way_id]
     spec = plan.metro_labels[("branch", branch.way_id)]
-    x, y, width = plan.x, plan.y, plan.width
+    x, y = plan.x, plan.y
     yy = y(branch.junction_km)
-    name = _accessible_object_name(branch.kind, branch.label, BRANCH_TITLES)
-    out = [f'<g id="branch-way-{branch.way_id}" '
-           f'class="branch-object branch-object-{branch.kind} transfer-{branch.transfer_role or "unknown"} metro-branch '
-           f'render-side-{"left" if sign < 0 else "right"}" '
-           f'data-osm-way-id="{branch.way_id}" '
-           + (f'data-osm-relation-id="{branch.relation_id}" ' if branch.relation_id else "")
-           + _accessibility_attributes(name) + ">", _accessible_title(name)]
-    cards = []
+    out = []
     side_stream = branch.kind == "side_stream" and branch.rejoin_km is not None
     if side_stream:
         branch_x = x + sign * plan.layout.branch_length
@@ -711,6 +708,36 @@ def _render_metro_branch(branch, model, plan, debug, link_mode,
             f"fish-pass-symbol-way-{branch.way_id}", branch_x,
             (first_y + last_y) / 2 if side_stream else spec.outer_y,
             "down" if side_stream else _branch_flow_direction(branch.kind, sign)))
+    return out
+
+
+def _render_metro_branch(branch, model, plan, debug, link_mode,
+                         show_unnamed_tributaries, show_fish_passes):
+    sign = plan.branch_signs[branch.way_id]
+    spec = plan.metro_labels[("branch", branch.way_id)]
+    x, y, width = plan.x, plan.y, plan.width
+    yy = y(branch.junction_km)
+    name = _accessible_object_name(branch.kind, branch.label, BRANCH_TITLES)
+    out = [f'<g id="branch-way-{branch.way_id}" '
+           f'class="branch-object branch-object-{branch.kind} transfer-{branch.transfer_role or "unknown"} metro-branch '
+           f'render-side-{"left" if sign < 0 else "right"}" '
+           f'data-osm-way-id="{branch.way_id}" '
+           + (f'data-osm-relation-id="{branch.relation_id}" ' if branch.relation_id else "")
+           + _accessibility_attributes(name) + ">", _accessible_title(name)]
+    cards = []
+    side_stream = branch.kind == "side_stream" and branch.rejoin_km is not None
+    if side_stream:
+        branch_x = x + sign * plan.layout.branch_length
+        path, first_y, last_y, ports = _metro_ports(branch, x, branch_x, y)
+    else:
+        branch_x = spec.outer_x
+        path = f"M {x:.2f} {yy:.2f} L {branch_x:.2f} {spec.outer_y:.2f}"
+        if branch.kind == "waterway_contact":
+            opposite_x = 2 * x - branch_x
+            opposite_y = 2 * yy - spec.outer_y
+            path = (f"M {branch_x:.2f} {spec.outer_y:.2f} "
+                    f"L {opposite_x:.2f} {opposite_y:.2f}")
+    out.extend(_render_branch_geometry(branch, plan))
     if branch.label or branch.kind != "side_stream" or debug:
         label_path = f"M {branch_x:.2f} {spec.outer_y:.2f} L {spec.x:.2f} {spec.y:.2f}"
         out.append(_waterway_link(
@@ -1427,17 +1454,51 @@ def _mouth_confluence_branch(model):
     return incoming[0] if len(outgoing) == 1 and len(incoming) == 1 else None
 
 
-def _render_mouth_co_inflow(branch, x, mouth_y, half_width, sign, link_mode, diagonal=False):
+class _TerminalGeometryCapture(dict):
+    pass
+
+
+def _terminal_piece(geometry, key, factory):
+    if geometry is None:
+        return factory()
+    if isinstance(geometry, _TerminalGeometryCapture):
+        geometry[key] = factory()
+    return geometry[key]
+
+
+def _terminal_geometry_python(model, plan):
+    geometry = _TerminalGeometryCapture({key: "" for key in _terminal_geometry_keys(model)})
+    args = dict(terminal_geometry=geometry)
+    x, y, half = plan.x, plan.y, plan.layout.mouth_receiver_half_width
+    _render_mouth_receiver(model, x, y(0), False, half, 'none', diagonal=plan.layout.diagonal, **args)
+    _render_source_waterbody(model, x, y(model.main_length_km), half, 'none', **args)
+    _render_source_donor(model, x, y(model.main_length_km), half, 'none', **args)
+    _render_source_formation(model, x, y(model.main_length_km), plan.layout.branch_length + 35,
+                             'none', diagonal=plan.layout.diagonal, **args)
+    return dict(geometry)
+
+
+def _terminal_geometry_keys(model):
+    keys = {'mouth-receiver-line', 'mouth-receiver-shape', 'flow-mouth-receiver',
+            'mouth-co-inflow-path', 'flow-mouth-co-inflow', 'source-waterbody-shape',
+            'source-donor-line', 'flow-source-donor'}
+    if len(model.source_branches) >= 2:
+        for i in range(len(model.source_branches)):
+            keys.update({f'source-branch-path-{i}', f'flow-source-branch-{i}'})
+    return keys
+
+
+def _render_mouth_co_inflow(branch, x, mouth_y, half_width, sign, link_mode, diagonal=False, terminal_geometry=None):
     start_x, start_y = x - sign * half_width, mouth_y - (half_width * metro.SLOPE if diagonal else 36)
     name = "Zufluss: " + branch.label
     content = (
         f'<g id="mouth-co-inflow-way-{branch.way_id}" class="mouth-co-inflow" '
         f'data-osm-way-id="{branch.way_id}">'
         + _accessible_title(name)
-        + f'<path id="mouth-co-inflow-path-way-{branch.way_id}" class="branch source-branch" '
-        f'd="M {start_x:.2f} {start_y:.2f} L {x:.2f} {mouth_y:.2f}"/>'
-        + _diagonal_flow_indicator(start_x, start_y, x, mouth_y, 5,
-            f"flow-mouth-co-inflow-way-{branch.way_id}", "flow-indicator-branch")
+        + _terminal_piece(terminal_geometry, "mouth-co-inflow-path", lambda: f'<path id="mouth-co-inflow-path-way-{branch.way_id}" class="branch source-branch" '
+        f'd="M {start_x:.2f} {start_y:.2f} L {x:.2f} {mouth_y:.2f}"/>')
+        + _terminal_piece(terminal_geometry, "flow-mouth-co-inflow", lambda: _diagonal_flow_indicator(start_x, start_y, x, mouth_y, 5,
+            f"flow-mouth-co-inflow-way-{branch.way_id}", "flow-indicator-branch"))
         + f'<text class="source-branch-label" x="{start_x:.2f}" y="{start_y - 11:.2f}" '
         f'text-anchor="middle">{escape(branch.label)}</text></g>'
     )
@@ -1459,6 +1520,7 @@ def _render_mouth_receiver(
     half_width,
     waterway_link_mode,
     diagonal=False,
+    terminal_geometry=None,
 ):
     receiver = model.mouth_receiver
     if receiver is None:
@@ -1485,10 +1547,10 @@ def _render_mouth_receiver(
             f'data-osm-{receiver.object_type}-id="{receiver.osm_id}" '
             f'{_accessibility_attributes(name, focusable=not link_id or waterway_link_mode == "none")}>'
             + _accessible_title(name)
-            + f'<path id="mouth-receiver-line" class="mouth-receiver-line" '
-              f'd="M {x:.2f} {mouth_y:.2f} L {x:.2f} {end_y:.2f}"/>'
-            + _diagonal_flow_indicator(x, mouth_y, x, end_y, 8,
-                                      "flow-mouth-receiver", "flow-indicator-mouth-receiver")
+            + _terminal_piece(terminal_geometry, 'mouth-receiver-line', lambda: f'<path id="mouth-receiver-line" class="mouth-receiver-line" '
+              f'd="M {x:.2f} {mouth_y:.2f} L {x:.2f} {end_y:.2f}"/>')
+            + _terminal_piece(terminal_geometry, "flow-mouth-receiver", lambda: _diagonal_flow_indicator(x, mouth_y, x, end_y, 8,
+                                      "flow-mouth-receiver", "flow-indicator-mouth-receiver"))
             + _interaction_hitbox("mouth-receiver-hitbox",
                                   f"M {x:.2f} {mouth_y:.2f} L {x:.2f} {end_y:.2f} "
                                   f"L {x + 20:.2f} {end_y - 7:.2f}", "receiver-hitbox")
@@ -1515,38 +1577,38 @@ def _render_mouth_receiver(
 
     if kind in AREA_RECEIVERS:
         out.append(
-            f'<path id="mouth-receiver-shape" class="mouth-receiver-shape receiver-area" '
-            f'd="{_terminal_waterbody_arc(x, mouth_y, half_width, source=False)}"/>'
+            _terminal_piece(terminal_geometry, 'mouth-receiver-shape', lambda: f'<path id="mouth-receiver-shape" class="mouth-receiver-shape receiver-area" '
+            f'd="{_terminal_waterbody_arc(x, mouth_y, half_width, source=False)}"/>')
         )
     else:
         if diagonal:
             end_x, end_y = x + sign * half_width, mouth_y + half_width * metro.SLOPE
             start_x, start_y = (x, mouth_y) if co_inflow else (
                 x - sign * half_width, mouth_y - half_width * metro.SLOPE)
-            out.append(f'<path id="mouth-receiver-line" class="mouth-receiver-line" '
-                       f'd="M {start_x:.2f} {start_y:.2f} L {end_x:.2f} {end_y:.2f}"/>')
+            out.append(_terminal_piece(terminal_geometry, 'mouth-receiver-line', lambda: f'<path id="mouth-receiver-line" class="mouth-receiver-line" '
+                       f'd="M {start_x:.2f} {start_y:.2f} L {end_x:.2f} {end_y:.2f}"/>'))
             if _receiver_flow_direction(receiver) is not None or co_inflow:
-                out.append(_diagonal_flow_indicator(
+                out.append(_terminal_piece(terminal_geometry, "flow-mouth-receiver", lambda: _diagonal_flow_indicator(
                     start_x, start_y, end_x, end_y, 8, "flow-mouth-receiver",
-                    "flow-indicator-mouth-receiver"))
+                    "flow-indicator-mouth-receiver")))
         elif co_inflow:
             end_x, end_y = x + sign * half_width, mouth_y + 32
             out.append(
-                f'<path id="mouth-receiver-line" class="mouth-receiver-line" '
-                f'd="M {x:.2f} {mouth_y:.2f} L {end_x:.2f} {end_y:.2f}"/>'
+                _terminal_piece(terminal_geometry, 'mouth-receiver-line', lambda: f'<path id="mouth-receiver-line" class="mouth-receiver-line" '
+                f'd="M {x:.2f} {mouth_y:.2f} L {end_x:.2f} {end_y:.2f}"/>')
             )
-            out.append(_diagonal_flow_indicator(
+            out.append(_terminal_piece(terminal_geometry, "flow-mouth-receiver", lambda: _diagonal_flow_indicator(
                 x, mouth_y, end_x, end_y, 8, "flow-mouth-receiver",
                 "flow-indicator-mouth-receiver",
-            ))
+            )))
         else:
             x1, x2 = x - half_width, x + half_width
             out.append(
-                f'<line id="mouth-receiver-line" class="mouth-receiver-line" '
-                f'x1="{x1}" y1="{mouth_y:.2f}" x2="{x2}" y2="{mouth_y:.2f}"/>'
+                _terminal_piece(terminal_geometry, 'mouth-receiver-line', lambda: f'<line id="mouth-receiver-line" class="mouth-receiver-line" '
+                f'x1="{x1}" y1="{mouth_y:.2f}" x2="{x2}" y2="{mouth_y:.2f}"/>')
             )
             direction = _receiver_flow_direction(receiver)
-            indicator = _horizontal_flow_indicator(
+            indicator = _terminal_piece(terminal_geometry, "flow-mouth-receiver", lambda: _horizontal_flow_indicator(
                 x1,
                 x2,
                 mouth_y,
@@ -1554,7 +1616,7 @@ def _render_mouth_receiver(
                 8,
                 "flow-mouth-receiver",
                 "flow-indicator-mouth-receiver",
-            )
+            ))
             if indicator:
                 out.append(indicator)
     
@@ -1586,7 +1648,7 @@ def _render_mouth_receiver(
         )
     out.append("</g>")
     return ([
-        _render_mouth_co_inflow(co_inflow, x, mouth_y, half_width, sign, waterway_link_mode, diagonal)
+        _render_mouth_co_inflow(co_inflow, x, mouth_y, half_width, sign, waterway_link_mode, diagonal, terminal_geometry=terminal_geometry)
     ] if co_inflow else []) + [
         _waterway_link(
             "".join(out),
@@ -1605,7 +1667,7 @@ def _terminal_waterbody_arc(x, terminal_y, half_width, *, source):
             f"A {half_width} 16 0 0 {sweep} {x + half_width} {rim_y:.2f}")
 
 
-def _render_source_waterbody(model, x, source_y, half_width, waterway_link_mode):
+def _render_source_waterbody(model, x, source_y, half_width, waterway_link_mode, terminal_geometry=None):
     waterbody = model.source_waterbody
     if waterbody is None:
         return []
@@ -1619,9 +1681,9 @@ def _render_source_waterbody(model, x, source_y, half_width, waterway_link_mode)
         f'data-osm-{waterbody.object_type}-id="{waterbody.osm_id}" '
         f'{_accessibility_attributes(accessible_name, focusable=not waterbody.wikidata_id or waterway_link_mode == "none")}>',
         _accessible_title(accessible_name),
-        f'<path id="source-waterbody-shape" '
+        _terminal_piece(terminal_geometry, 'source-waterbody-shape', lambda: f'<path id="source-waterbody-shape" '
         f'class="source-waterbody-shape receiver-area" '
-        f'd="{_terminal_waterbody_arc(x, source_y, half_width, source=True)}"/>',
+        f'd="{_terminal_waterbody_arc(x, source_y, half_width, source=True)}"/>'),
     ]
     if waterbody.name:
         out.append(
@@ -1649,7 +1711,7 @@ def _render_source_waterbody(model, x, source_y, half_width, waterway_link_mode)
     ]
 
 
-def _render_source_donor(model, x, source_y, half_width, link_mode):
+def _render_source_donor(model, x, source_y, half_width, link_mode, terminal_geometry=None):
     donor = model.source_donor
     if donor is None:
         return []
@@ -1664,10 +1726,10 @@ def _render_source_donor(model, x, source_y, half_width, link_mode):
             f'data-osm-{donor.object_type}-id="{donor.osm_id}" '
             f'{_accessibility_attributes(name, focusable=not link_id or link_mode == "none")}>'
             + _accessible_title(name)
-            + f'<path id="source-donor-line" class="mouth-receiver-line source-donor-line" '
-              f'd="M {x:.2f} {start_y:.2f} L {x:.2f} {source_y:.2f}"/>'
-            + _diagonal_flow_indicator(x, start_y, x, source_y, 8,
-                                      "flow-source-donor", "flow-indicator-source-donor")
+            + _terminal_piece(terminal_geometry, 'source-donor-line', lambda: f'<path id="source-donor-line" class="mouth-receiver-line source-donor-line" '
+              f'd="M {x:.2f} {start_y:.2f} L {x:.2f} {source_y:.2f}"/>')
+            + _terminal_piece(terminal_geometry, "flow-source-donor", lambda: _diagonal_flow_indicator(x, start_y, x, source_y, 8,
+                                      "flow-source-donor", "flow-indicator-source-donor"))
             + _interaction_hitbox("source-donor-hitbox",
                                   f"M {x:.2f} {start_y:.2f} L {x:.2f} {source_y:.2f} "
                                   f"L {x + 20:.2f} {source_y - 12:.2f}", "receiver-hitbox")
@@ -1683,14 +1745,14 @@ def _render_source_donor(model, x, source_y, half_width, link_mode):
         f'data-osm-{donor.object_type}-id="{donor.osm_id}" '
         f'{_accessibility_attributes(accessible_name, focusable=not donor.wikidata_id or link_mode == "none")}>',
         _accessible_title(accessible_name),
-        f'<line id="source-donor-line" class="mouth-receiver-line source-donor-line" '
+        _terminal_piece(terminal_geometry, 'source-donor-line', lambda: f'<line id="source-donor-line" class="mouth-receiver-line source-donor-line" '
         f'x1="{x - half_width}" y1="{source_y:.2f}" '
-        f'x2="{x + half_width}" y2="{source_y:.2f}"/>',
-        _horizontal_flow_indicator(
+        f'x2="{x + half_width}" y2="{source_y:.2f}"/>'),
+        _terminal_piece(terminal_geometry, "flow-source-donor", lambda: _horizontal_flow_indicator(
             x - half_width, x + half_width, source_y,
             donor.flow_direction, 8, "flow-source-donor",
             "flow-indicator-source-donor",
-        ),
+        )),
         _interaction_hitbox(
             "source-donor-hitbox",
             f"M {x - half_width:.2f} {source_y:.2f} "
@@ -1707,7 +1769,7 @@ def _render_source_donor(model, x, source_y, half_width, link_mode):
                            accessible_name)]
 
 
-def _render_source_formation(model, x, source_y, arm_span, link_mode, diagonal=False):
+def _render_source_formation(model, x, source_y, arm_span, link_mode, diagonal=False, terminal_geometry=None):
     branches = model.source_branches
     if len(branches) < 2:
         return []
@@ -1744,12 +1806,12 @@ def _render_source_formation(model, x, source_y, arm_span, link_mode, diagonal=F
         )
         out.append(_accessible_title(accessible_name))
         out.append(
-            f'<path id="source-branch-path-way-{branch.way_id}" '
+            _terminal_piece(terminal_geometry, f"source-branch-path-{index}", lambda: f'<path id="source-branch-path-way-{branch.way_id}" '
             f'class="branch source-branch" '
-            f'd="M {start_x:.2f} {start_y:.2f} L {x:.2f} {source_y:.2f}"/>'
+            f'd="M {start_x:.2f} {start_y:.2f} L {x:.2f} {source_y:.2f}"/>')
         )
         out.append(
-            _diagonal_flow_indicator(
+            _terminal_piece(terminal_geometry, f"flow-source-branch-{index}", lambda: _diagonal_flow_indicator(
                 start_x,
                 start_y,
                 x,
@@ -1757,7 +1819,7 @@ def _render_source_formation(model, x, source_y, arm_span, link_mode, diagonal=F
                 5,
                 f"flow-source-branch-way-{branch.way_id}",
                 "flow-indicator-branch flow-indicator-source-branch",
-            )
+            ))
         )
         label = (
             f'<text id="source-branch-label-way-{branch.way_id}" '
@@ -1790,7 +1852,7 @@ def _legend_symbol(kind, x, y):
     return _event_symbol(dummy, x, y, css_prefix=f"legend-{kind}")
 
 
-def _build_render_plan(
+def _build_render_plan_python(
     model,
     layout,
     *,
@@ -2207,7 +2269,168 @@ def _build_render_plan(
     )
 
 
-def _render_main_stem_layer(model, plan):
+def _build_render_plan(model, layout, *, backend="python", rust_command=None, **options):
+    from .backend_selection import validate_backend
+    validate_backend(backend, rust_command)
+    if backend == "python":
+        return _build_render_plan_python(model, layout, **options)
+    from .river_render_plan_rust import build, equivalent
+    plan = build(model, layout, options, rust_command)
+    if backend == "compare":
+        equivalent(plan, _build_render_plan_python(model, layout, **options), model)
+    return plan
+
+
+def _render_branch_geometry_python(branch, plan):
+    x, y, layout = plan.x, plan.y, plan.layout
+    proportional_reference_plot, max_km = plan.proportional_reference_plot, plan.max_km
+    sign = plan.branch_signs[branch.way_id]
+    out = []
+    is_fish_pass = branch.waterway_type == "fish_pass"
+    junction_y = y(branch.junction_km)
+    side_connections = branch.connections or []
+    connection_ys = [y(connection["km"]) for connection in side_connections]
+    short_side_stream = False
+    if branch.kind == "side_stream" and branch.rejoin_km is not None:
+        if connection_ys:
+            connection_kms = [connection["km"] for connection in side_connections]
+            side_stream_span_km = max(connection_kms) - min(connection_kms)
+        else:
+            side_stream_span_km = abs(branch.rejoin_km - branch.junction_km)
+        # Keep the compact horizontal treatment of physically short side
+        # streams independent of the selected vertical presentation mode.
+        short_side_stream = (
+            proportional_reference_plot * side_stream_span_km / max_km < 48
+        )
+    branch_offset = (
+        layout.short_side_stream_length
+        if short_side_stream
+        else layout.branch_length
+    )
+    branch_x = x + sign * branch_offset
+    if branch.kind == "side_stream" and branch.rejoin_km is not None:
+        rejoin_y = y(branch.rejoin_km)
+        all_connection_ys = sorted(set(connection_ys or [junction_y, rejoin_y]))
+        short_class = (
+            "branch-side-stream-short"
+            if short_side_stream and len(all_connection_ys) == 2
+            else "branch-side-stream-long"
+        )
+        # The two outer ports and the parallel spine are one continuous
+        # polyline. Additional ports end with a rounded cap on that spine.
+        path_parts = [
+            f"M {x} {all_connection_ys[0]:.2f} "
+            f"L {branch_x} {all_connection_ys[0]:.2f} "
+            f"L {branch_x} {all_connection_ys[-1]:.2f} "
+            f"L {x} {all_connection_ys[-1]:.2f}"
+        ]
+        path_parts.extend(
+            f"M {x} {connection_y:.2f} L {branch_x} {connection_y:.2f}"
+            for connection_y in all_connection_ys[1:-1]
+        )
+        if branch.underground:
+            out.append(
+                f'<path id="underground-branch-way-{branch.way_id}" class="underground-outline underground-branch" '
+                f'd="{" ".join(path_parts)}"/>'
+            )
+        else:
+            for index, (start_km, end_km) in enumerate(branch.underground_sections):
+                out.append(
+                    f'<path id="underground-branch-way-{branch.way_id}-{index}" '
+                    f'class="underground-outline underground-branch" '
+                    f'd="M {branch_x:.2f} {y(start_km):.2f} '
+                    f'L {branch_x:.2f} {y(end_km):.2f}"/>'
+                )
+        out.append(
+            f'<path id="branch-path-way-{branch.way_id}" '
+            f'class="branch branch-side-stream {short_class} '
+            f'branch-side-network{" branch-fish-pass" if is_fish_pass else ""}" '
+            f'd="{" ".join(path_parts)}"/>'
+        )
+
+        connection_ys_by_node = {
+            connection["node_id"]: y(connection["km"])
+            for connection in side_connections
+        }
+        for connection_index, connection in enumerate(side_connections):
+            connection_y = connection_ys_by_node[connection["node_id"]]
+            direction = _side_stream_connection_direction(
+                connection.get("role"),
+                sign,
+            )
+            indicator = _horizontal_flow_indicator(
+                x,
+                branch_x,
+                connection_y,
+                direction,
+                5,
+                f"flow-side-stream-way-{branch.way_id}-port-{connection_index}",
+                "flow-indicator-branch flow-indicator-side-stream "
+                f'flow-indicator-side-stream-{connection.get("role", "unknown")}',
+            )
+            if indicator:
+                out.append(indicator)
+
+        spine_direction = _side_stream_spine_direction(
+            branch,
+            connection_ys_by_node,
+        )
+        spine_indicator = _vertical_flow_indicator(
+            branch_x,
+            all_connection_ys[0],
+            all_connection_ys[-1],
+            spine_direction,
+            5,
+            f"flow-side-stream-way-{branch.way_id}-spine",
+            "flow-indicator-branch flow-indicator-side-stream "
+            "flow-indicator-side-stream-spine",
+        )
+        if spine_indicator:
+            out.append(spine_indicator)
+    else:
+        end_x = 2 * x - branch_x if branch.kind == "waterway_contact" else x
+        if branch.underground:
+            out.append(
+                f'<path id="underground-branch-way-{branch.way_id}" class="underground-outline underground-branch" '
+                f'd="M {branch_x} {junction_y:.2f} L {end_x} {junction_y:.2f}"/>'
+            )
+        out.append(
+            f'<path id="branch-path-way-{branch.way_id}" '
+            f'class="branch branch-{branch.kind}'
+            f'{" branch-fish-pass" if is_fish_pass else ""}" '
+            f'd="M {branch_x} {junction_y:.2f} L {end_x} {junction_y:.2f}"/>'
+        )
+        direction = _branch_flow_direction(branch.kind, sign)
+        indicator = _horizontal_flow_indicator(
+            branch_x,
+            end_x,
+            junction_y,
+            direction,
+            5,
+            f"flow-branch-way-{branch.way_id}",
+            f"flow-indicator-branch flow-indicator-{branch.kind}",
+        )
+        if indicator:
+            out.append(indicator)
+    if is_fish_pass:
+        side_stream = branch.kind == "side_stream" and branch.rejoin_km is not None
+        out.append(_fish_pass_symbol(
+            f"fish-pass-symbol-way-{branch.way_id}",
+            branch_x if side_stream else (branch_x + x) / 2,
+            (all_connection_ys[0] + all_connection_ys[-1]) / 2 if side_stream else junction_y,
+            spine_direction if side_stream else direction))
+    return out
+
+
+def _render_branch_geometry(branch, plan):
+    if plan.branch_geometry is not None:
+        return list(plan.branch_geometry[id(branch)])
+    if plan.layout.diagonal:
+        return _render_metro_branch_geometry_python(branch, plan)
+    return _render_branch_geometry_python(branch, plan)
+
+
+def _render_main_stem_layer_python(model, plan):
     x = plan.x
     y = plan.y
     out = ['<g id="main-stem-layer" class="svg-layer main-stem-layer">']
@@ -2234,6 +2457,12 @@ def _render_main_stem_layer(model, plan):
         out.append(main_flow)
     out.append("</g>")
     return out
+
+
+def _render_main_stem_layer(model, plan):
+    if plan.main_stem_layer is not None:
+        return list(plan.main_stem_layer)
+    return _render_main_stem_layer_python(model, plan)
 
 
 def _event_km_is_shared(event, model, visible_branches):
@@ -2272,6 +2501,12 @@ def _shared_event_kilometres(model, events, branches, sides):
     return shared
 
 
+def _render_planned_event_symbol(event, plan):
+    if plan.event_symbols is not None:
+        return plan.event_symbols[id(event)]
+    return _event_symbol(event, plan.x, plan.y(event.km))
+
+
 def _render_event_layer(model, plan, debug):
     x = plan.x
     y = plan.y
@@ -2297,7 +2532,7 @@ def _render_event_layer(model, plan, debug):
             f'class="event event-object event-object-{event.kind}" '
             f'data-osm-{event_key[0]}-id="{event_key[1]}">'
         )
-        out.append(_event_symbol(event, x, yy))
+        out.append(_render_planned_event_symbol(event, plan))
 
         shared_km = event_key in plan.shared_event_km
         if not is_mouth and (not shared_km or event.label):
@@ -2360,6 +2595,178 @@ def _render_event_layer(model, plan, debug):
     return out, debug_cards
 
 
+def _render_legend_layer_python(model, plan):
+    top, plot = plan.top, plan.plot
+    branch_kinds, passage_kinds, legend_kinds = plan.branch_kinds, plan.passage_kinds, plan.legend_kinds
+    out = []
+    legend_x = 60
+    legend_y = top + plot + 40
+    row = 0
+    out.append(
+        f'<g id="legend" class="legend"><text class="legend-title" '
+        f'x="{legend_x}" y="{legend_y}">Legende</text>'
+    )
+
+    row += 1
+    yy = legend_y + row * 24
+    out.append(
+        f'<line class="river main-stem" x1="{legend_x}" y1="{yy - 12}" '
+        f'x2="{legend_x}" y2="{yy + 12}"/>'
+    )
+    legend_main_flow = _vertical_flow_indicator(
+        legend_x,
+        yy - 12,
+        yy + 12,
+        "down",
+        10,
+        "legend-flow-main-stem",
+        "flow-indicator-main-stem legend-flow-indicator",
+    )
+    if legend_main_flow:
+        out.append(legend_main_flow)
+    out.append(
+        f'<text class="legend-text" x="{legend_x + 70}" y="{yy + 4}">Hauptlauf</text>'
+    )
+
+    branch_names = {
+        "tributary": "Zufluss",
+        "distributary": "Abfluss",
+        "waterway_contact": "Durchlaufendes Gewässer",
+        "side_stream": "Seitenarm",
+        "fish_pass": "Fischpass",
+    }
+    for kind in branch_kinds:
+        row += 1
+        yy = legend_y + row * 24
+        if kind == "fish_pass":
+            out.append(
+                f'<line class="branch branch-fish-pass" '
+                f'x1="{legend_x}" y1="{yy}" x2="{legend_x + 55}" y2="{yy}"/>'
+            )
+            out.append(
+                _fish_pass_symbol(
+                    "legend-fish-pass-symbol",
+                    legend_x + 28,
+                    yy,
+                    "right",
+                )
+            )
+        elif kind == "side_stream":
+            out.append(
+                f'<path class="branch branch-side-stream" d="M {legend_x} {yy} '
+                f'L {legend_x + 18} {yy} L {legend_x + 18} {yy + 12} '
+                f'L {legend_x} {yy + 12}"/>'
+            )
+        else:
+            out.append(
+                f'<line class="branch branch-{kind}" x1="{legend_x}" y1="{yy}" '
+                f'x2="{legend_x + 55}" y2="{yy}"/>'
+            )
+            direction = "right" if kind in {"tributary", "waterway_contact"} else "left"
+            legend_branch_flow = _horizontal_flow_indicator(
+                legend_x,
+                legend_x + 55,
+                yy,
+                direction,
+                5,
+                f"legend-flow-{kind}",
+                f"flow-indicator-{kind} legend-flow-indicator",
+            )
+            if legend_branch_flow:
+                out.append(legend_branch_flow)
+        out.append(
+            f'<text class="legend-text" x="{legend_x + 70}" y="{yy + 4}">'
+            f'{branch_names.get(kind, kind)}</text>'
+        )
+
+    for kind in passage_kinds:
+        row += 1
+        yy = legend_y + row * 24
+        out.append(
+            f'<rect class="passage-shape passage-shape-{kind}" '
+            f'x="{legend_x}" y="{yy - 8}" width="55" height="16" rx="8"/>'
+        )
+        out.append(
+            f'<text class="legend-text" x="{legend_x + 70}" y="{yy + 4}">'
+            f'Durchflossen: {escape(PASSAGE_TITLES.get(kind, kind))}</text>'
+        )
+
+    for kind in legend_kinds:
+        row += 1
+        yy = legend_y + row * 24
+        out.append(_legend_symbol(kind, legend_x + 10, yy))
+        out.append(
+            f'<text class="legend-text" x="{legend_x + 70}" y="{yy + 4}">'
+            f'{escape(EVENT_TITLES.get(kind, kind))}</text>'
+        )
+
+    if model.mouth_receiver:
+        row += 1
+        yy = legend_y + row * 24
+        receiver = model.mouth_receiver
+        kind = receiver.kind or "unknown"
+        if kind in AREA_RECEIVERS:
+            out.append(
+                f'<rect class="mouth-receiver-shape receiver-area" x="{legend_x}" '
+                f'y="{yy - 7}" width="55" height="14" rx="7"/>'
+            )
+        else:
+            out.append(
+                f'<line class="mouth-receiver-line" x1="{legend_x}" y1="{yy}" '
+                f'x2="{legend_x + 55}" y2="{yy}"/>'
+            )
+            direction = _receiver_flow_direction(receiver)
+            legend_receiver_flow = _horizontal_flow_indicator(
+                legend_x,
+                legend_x + 55,
+                yy,
+                direction,
+                8,
+                "legend-flow-mouth-receiver",
+                "flow-indicator-mouth-receiver legend-flow-indicator",
+            )
+            if legend_receiver_flow:
+                out.append(legend_receiver_flow)
+        out.append(
+            f'<text class="legend-text" x="{legend_x + 70}" y="{yy + 4}">'
+            f'Mündungsgewässer ({escape(RECEIVER_TITLES.get(kind, kind))})</text>'
+        )
+    if model.source_waterbody:
+        row += 1
+        yy = legend_y + row * 24
+        waterbody = model.source_waterbody
+        kind = waterbody.kind or "unknown"
+        out.append(
+            f'<path class="source-waterbody-shape receiver-area" '
+            f'd="M {legend_x} {yy - 7} A 27.5 7 0 0 0 '
+            f'{legend_x + 55} {yy - 7}"/>'
+        )
+        out.append(
+            f'<text class="legend-text" x="{legend_x + 70}" y="{yy + 4}">'
+            f'Quellgewässer ({escape(RECEIVER_TITLES.get(kind, kind))})</text>'
+        )
+    if model.source_donor:
+        row += 1
+        yy = legend_y + row * 24
+        out.append(
+            f'<line class="mouth-receiver-line source-donor-line" '
+            f'x1="{legend_x}" y1="{yy}" x2="{legend_x + 55}" y2="{yy}"/>'
+        )
+        out.append(
+            f'<text class="legend-text" x="{legend_x + 70}" y="{yy + 4}">'
+            'Quellfluss (Ausleitung)</text>'
+        )
+    out.append("</g>")
+
+    return out
+
+
+def _render_legend_layer(model, plan):
+    if plan.legend_layer is not None:
+        return list(plan.legend_layer)
+    return _render_legend_layer_python(model, plan)
+
+
 def render_svg(
     model,
     output,
@@ -2373,6 +2780,7 @@ def render_svg(
     stylesheet_reference=None,
     embedded=False,
     waterway_link_mode=DEFAULT_WATERWAY_LINK_MODE,
+    *, backend="python", rust_command=None,
 ):
     # Altwasser areas remain in River-JSON/GeoJSON for identity and highlighting.
     # Hide them before planning so they add neither labels nor layout space.
@@ -2418,6 +2826,7 @@ def render_svg(
         show_unnamed_tributaries=show_unnamed_tributaries,
         show_fish_passes=show_fish_passes,
         vertical_scale=vertical_scale,
+        backend=backend, rust_command=rust_command,
     )
     width = plan.width
     top = plan.top
@@ -2473,7 +2882,7 @@ def render_svg(
             debug,
             layout.mouth_receiver_half_width,
             waterway_link_mode,
-            diagonal=layout.diagonal,
+            diagonal=layout.diagonal, terminal_geometry=plan.terminal_geometry,
         )
     )
     out.extend(
@@ -2482,13 +2891,13 @@ def render_svg(
             x,
             y(model.main_length_km),
             layout.mouth_receiver_half_width,
-            waterway_link_mode,
+            waterway_link_mode, terminal_geometry=plan.terminal_geometry,
         )
     )
     out.extend(
         _render_source_donor(
             model, x, y(model.main_length_km),
-            layout.mouth_receiver_half_width, waterway_link_mode,
+            layout.mouth_receiver_half_width, waterway_link_mode, terminal_geometry=plan.terminal_geometry,
         )
     )
     out.extend(
@@ -2498,7 +2907,7 @@ def render_svg(
             y(model.main_length_km),
             layout.branch_length + 35,
             waterway_link_mode,
-            diagonal=layout.diagonal,
+            diagonal=layout.diagonal, terminal_geometry=plan.terminal_geometry,
         )
     )
 
@@ -2596,74 +3005,7 @@ def render_svg(
                 f"M {x} {connection_y:.2f} L {branch_x} {connection_y:.2f}"
                 for connection_y in all_connection_ys[1:-1]
             )
-            if branch.underground:
-                out.append(
-                    f'<path id="underground-branch-way-{branch.way_id}" class="underground-outline underground-branch" '
-                    f'd="{" ".join(path_parts)}"/>'
-                )
-            else:
-                for index, (start_km, end_km) in enumerate(branch.underground_sections):
-                    out.append(
-                        f'<path id="underground-branch-way-{branch.way_id}-{index}" '
-                        f'class="underground-outline underground-branch" '
-                        f'd="M {branch_x:.2f} {y(start_km):.2f} '
-                        f'L {branch_x:.2f} {y(end_km):.2f}"/>'
-                    )
-            out.append(
-                f'<path id="branch-path-way-{branch.way_id}" '
-                f'class="branch branch-side-stream {short_class} '
-                f'branch-side-network{" branch-fish-pass" if is_fish_pass else ""}" '
-                f'd="{" ".join(path_parts)}"/>'
-            )
-
-            connection_ys_by_node = {
-                connection["node_id"]: y(connection["km"])
-                for connection in side_connections
-            }
-            for connection_index, connection in enumerate(side_connections):
-                connection_y = connection_ys_by_node[connection["node_id"]]
-                direction = _side_stream_connection_direction(
-                    connection.get("role"),
-                    sign,
-                )
-                indicator = _horizontal_flow_indicator(
-                    x,
-                    branch_x,
-                    connection_y,
-                    direction,
-                    5,
-                    f"flow-side-stream-way-{branch.way_id}-port-{connection_index}",
-                    "flow-indicator-branch flow-indicator-side-stream "
-                    f'flow-indicator-side-stream-{connection.get("role", "unknown")}',
-                )
-                if indicator:
-                    out.append(indicator)
-
-            spine_direction = _side_stream_spine_direction(
-                branch,
-                connection_ys_by_node,
-            )
-            spine_indicator = _vertical_flow_indicator(
-                branch_x,
-                all_connection_ys[0],
-                all_connection_ys[-1],
-                spine_direction,
-                5,
-                f"flow-side-stream-way-{branch.way_id}-spine",
-                "flow-indicator-branch flow-indicator-side-stream "
-                "flow-indicator-side-stream-spine",
-            )
-            if spine_indicator:
-                out.append(spine_indicator)
-            if is_fish_pass:
-                out.append(
-                    _fish_pass_symbol(
-                        f"fish-pass-symbol-way-{branch.way_id}",
-                        branch_x,
-                        middle_y,
-                        spine_direction,
-                    )
-                )
+            out.extend(_render_branch_geometry(branch, plan))
             base_label_y = middle_y + 5
             rendered_label_y = label_positions.get(
                 ("branch", branch.way_id),
@@ -2697,38 +3039,7 @@ def render_svg(
             )
         else:
             end_x = 2 * x - branch_x if branch.kind == "waterway_contact" else x
-            if branch.underground:
-                out.append(
-                    f'<path id="underground-branch-way-{branch.way_id}" class="underground-outline underground-branch" '
-                    f'd="M {branch_x} {junction_y:.2f} L {end_x} {junction_y:.2f}"/>'
-                )
-            out.append(
-                f'<path id="branch-path-way-{branch.way_id}" '
-                f'class="branch branch-{branch.kind}'
-                f'{" branch-fish-pass" if is_fish_pass else ""}" '
-                f'd="M {branch_x} {junction_y:.2f} L {end_x} {junction_y:.2f}"/>'
-            )
-            direction = _branch_flow_direction(branch.kind, sign)
-            indicator = _horizontal_flow_indicator(
-                branch_x,
-                end_x,
-                junction_y,
-                direction,
-                5,
-                f"flow-branch-way-{branch.way_id}",
-                f"flow-indicator-branch flow-indicator-{branch.kind}",
-            )
-            if indicator:
-                out.append(indicator)
-            if is_fish_pass:
-                out.append(
-                    _fish_pass_symbol(
-                        f"fish-pass-symbol-way-{branch.way_id}",
-                        (branch_x + x) / 2,
-                        junction_y,
-                        direction,
-                    )
-                )
+            out.extend(_render_branch_geometry(branch, plan))
             base_label_y = junction_y + 5
             rendered_label_y = label_positions.get(
                 ("branch", branch.way_id),
@@ -2796,164 +3107,7 @@ def render_svg(
     debug_cards.extend(event_cards)
 
     if legend:
-        legend_x = 60
-        legend_y = top + plot + 40
-        row = 0
-        out.append(
-            f'<g id="legend" class="legend"><text class="legend-title" '
-            f'x="{legend_x}" y="{legend_y}">Legende</text>'
-        )
-
-        row += 1
-        yy = legend_y + row * 24
-        out.append(
-            f'<line class="river main-stem" x1="{legend_x}" y1="{yy - 12}" '
-            f'x2="{legend_x}" y2="{yy + 12}"/>'
-        )
-        legend_main_flow = _vertical_flow_indicator(
-            legend_x,
-            yy - 12,
-            yy + 12,
-            "down",
-            10,
-            "legend-flow-main-stem",
-            "flow-indicator-main-stem legend-flow-indicator",
-        )
-        if legend_main_flow:
-            out.append(legend_main_flow)
-        out.append(
-            f'<text class="legend-text" x="{legend_x + 70}" y="{yy + 4}">Hauptlauf</text>'
-        )
-
-        branch_names = {
-            "tributary": "Zufluss",
-            "distributary": "Abfluss",
-            "waterway_contact": "Durchlaufendes Gewässer",
-            "side_stream": "Seitenarm",
-            "fish_pass": "Fischpass",
-        }
-        for kind in branch_kinds:
-            row += 1
-            yy = legend_y + row * 24
-            if kind == "fish_pass":
-                out.append(
-                    f'<line class="branch branch-fish-pass" '
-                    f'x1="{legend_x}" y1="{yy}" x2="{legend_x + 55}" y2="{yy}"/>'
-                )
-                out.append(
-                    _fish_pass_symbol(
-                        "legend-fish-pass-symbol",
-                        legend_x + 28,
-                        yy,
-                        "right",
-                    )
-                )
-            elif kind == "side_stream":
-                out.append(
-                    f'<path class="branch branch-side-stream" d="M {legend_x} {yy} '
-                    f'L {legend_x + 18} {yy} L {legend_x + 18} {yy + 12} '
-                    f'L {legend_x} {yy + 12}"/>'
-                )
-            else:
-                out.append(
-                    f'<line class="branch branch-{kind}" x1="{legend_x}" y1="{yy}" '
-                    f'x2="{legend_x + 55}" y2="{yy}"/>'
-                )
-                direction = "right" if kind in {"tributary", "waterway_contact"} else "left"
-                legend_branch_flow = _horizontal_flow_indicator(
-                    legend_x,
-                    legend_x + 55,
-                    yy,
-                    direction,
-                    5,
-                    f"legend-flow-{kind}",
-                    f"flow-indicator-{kind} legend-flow-indicator",
-                )
-                if legend_branch_flow:
-                    out.append(legend_branch_flow)
-            out.append(
-                f'<text class="legend-text" x="{legend_x + 70}" y="{yy + 4}">'
-                f'{branch_names.get(kind, kind)}</text>'
-            )
-
-        for kind in passage_kinds:
-            row += 1
-            yy = legend_y + row * 24
-            out.append(
-                f'<rect class="passage-shape passage-shape-{kind}" '
-                f'x="{legend_x}" y="{yy - 8}" width="55" height="16" rx="8"/>'
-            )
-            out.append(
-                f'<text class="legend-text" x="{legend_x + 70}" y="{yy + 4}">'
-                f'Durchflossen: {escape(PASSAGE_TITLES.get(kind, kind))}</text>'
-            )
-
-        for kind in legend_kinds:
-            row += 1
-            yy = legend_y + row * 24
-            out.append(_legend_symbol(kind, legend_x + 10, yy))
-            out.append(
-                f'<text class="legend-text" x="{legend_x + 70}" y="{yy + 4}">'
-                f'{escape(EVENT_TITLES.get(kind, kind))}</text>'
-            )
-
-        if model.mouth_receiver:
-            row += 1
-            yy = legend_y + row * 24
-            receiver = model.mouth_receiver
-            kind = receiver.kind or "unknown"
-            if kind in AREA_RECEIVERS:
-                out.append(
-                    f'<rect class="mouth-receiver-shape receiver-area" x="{legend_x}" '
-                    f'y="{yy - 7}" width="55" height="14" rx="7"/>'
-                )
-            else:
-                out.append(
-                    f'<line class="mouth-receiver-line" x1="{legend_x}" y1="{yy}" '
-                    f'x2="{legend_x + 55}" y2="{yy}"/>'
-                )
-                direction = _receiver_flow_direction(receiver)
-                legend_receiver_flow = _horizontal_flow_indicator(
-                    legend_x,
-                    legend_x + 55,
-                    yy,
-                    direction,
-                    8,
-                    "legend-flow-mouth-receiver",
-                    "flow-indicator-mouth-receiver legend-flow-indicator",
-                )
-                if legend_receiver_flow:
-                    out.append(legend_receiver_flow)
-            out.append(
-                f'<text class="legend-text" x="{legend_x + 70}" y="{yy + 4}">'
-                f'Mündungsgewässer ({escape(RECEIVER_TITLES.get(kind, kind))})</text>'
-            )
-        if model.source_waterbody:
-            row += 1
-            yy = legend_y + row * 24
-            waterbody = model.source_waterbody
-            kind = waterbody.kind or "unknown"
-            out.append(
-                f'<path class="source-waterbody-shape receiver-area" '
-                f'd="M {legend_x} {yy - 7} A 27.5 7 0 0 0 '
-                f'{legend_x + 55} {yy - 7}"/>'
-            )
-            out.append(
-                f'<text class="legend-text" x="{legend_x + 70}" y="{yy + 4}">'
-                f'Quellgewässer ({escape(RECEIVER_TITLES.get(kind, kind))})</text>'
-            )
-        if model.source_donor:
-            row += 1
-            yy = legend_y + row * 24
-            out.append(
-                f'<line class="mouth-receiver-line source-donor-line" '
-                f'x1="{legend_x}" y1="{yy}" x2="{legend_x + 55}" y2="{yy}"/>'
-            )
-            out.append(
-                f'<text class="legend-text" x="{legend_x + 70}" y="{yy + 4}">'
-                'Quellfluss (Ausleitung)</text>'
-            )
-        out.append("</g>")
+        out.extend(_render_legend_layer(model, plan))
 
     if debug_cards:
         out.append('<g id="debug-card-layer" class="debug-card-layer">')

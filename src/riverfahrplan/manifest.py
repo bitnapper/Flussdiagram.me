@@ -121,7 +121,13 @@ def _lawa_ids(model):
     return sorted(values)
 
 
-def manifest_entry(case_dir, base_dir):
+def manifest_entry(case_dir, base_dir, *, backend="python", rust_command=None):
+    from .manifest_rust import collect
+    return collect([case_dir], base_dir, mode="entry", backend=backend, rust_command=rust_command,
+                   reference=lambda: manifest_entry_python(case_dir, base_dir))
+
+
+def manifest_entry_python(case_dir, base_dir):
     """Build and validate one manifest entry from a rendered case directory."""
     case_dir = Path(case_dir)
     model_path = case_dir / "river.json"
@@ -182,7 +188,14 @@ def manifest_entry(case_dir, base_dir):
     return entry
 
 
-def build_manifest(case_dirs, base_dir):
+def build_manifest(case_dirs, base_dir, *, backend="python", rust_command=None):
+    from .manifest_rust import collect
+    case_dirs = tuple(case_dirs)
+    return collect(case_dirs, base_dir, mode="build", backend=backend, rust_command=rust_command,
+                   reference=lambda: build_manifest_python(case_dirs, base_dir))
+
+
+def build_manifest_python(case_dirs, base_dir):
     entries = [manifest_entry(case_dir, base_dir) for case_dir in case_dirs]
     entries.sort(key=lambda entry: entry.get("river_id") or entry["wikidata_id"])
     wikidata_ids = [entry.get("river_id") or entry["wikidata_id"] for entry in entries]
@@ -205,10 +218,17 @@ def build_manifest(case_dirs, base_dir):
     }
 
 
-def write_manifest(case_dirs, path):
+def write_manifest(case_dirs, path, *, backend="python", rust_command=None):
     path = Path(path)
+    if backend != "python":
+        from .manifest_rust import collect
+        case_dirs = tuple(case_dirs)
+        manifest = collect(case_dirs, path.parent, mode="write", backend=backend,
+                           rust_command=rust_command, output_path=path,
+                           reference=lambda: build_manifest_python(case_dirs, path.parent))
+        return path, manifest
     path.parent.mkdir(parents=True, exist_ok=True)
-    manifest = build_manifest(case_dirs, path.parent)
+    manifest = build_manifest(case_dirs, path.parent, backend=backend, rust_command=rust_command)
     path.write_text(
         json.dumps(manifest, ensure_ascii=False, separators=(",", ":")) + "\n",
         encoding="utf-8",
@@ -232,13 +252,17 @@ def make_parser():
         required=True,
         help="Zieldatei des Manifests",
     )
+    parser.add_argument("--backend", choices=("python", "rust", "compare"), default="python",
+                        help="Manifest-Backend; Python bleibt Standard")
+    parser.add_argument("--rust-command", help="Pfad zum nativen Worker")
     return parser
 
 
 def main():
     args = make_parser().parse_args()
     try:
-        path, manifest = write_manifest(args.case_dirs, args.output)
+        path, manifest = write_manifest(args.case_dirs, args.output,
+                                       backend=args.backend, rust_command=args.rust_command)
         print(f"Manifest: {len(manifest['rivers'])} Flüsse geschrieben nach {path}")
         return 0
     except (OSError, ValueError, json.JSONDecodeError) as exc:

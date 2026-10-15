@@ -97,10 +97,12 @@ fn add(
     }
 }
 fn build(request: Request) -> Result<Response, String> {
-    if request.schema_version != 12 {
-        return Err("unsupported path events schema_version".into());
-    }
-    if request.nodes.is_empty() || request.nodes[0].distance_m != 0. {
+    let terminals = match request.schema_version {
+        12 => true,
+        36 => false,
+        _ => return Err("unsupported path events schema_version".into()),
+    };
+    if terminals && (request.nodes.is_empty() || request.nodes[0].distance_m != 0.) {
         return Err("path events require a mouth at zero metres".into());
     }
     let mut seen = HashSet::new();
@@ -109,24 +111,27 @@ fn build(request: Request) -> Result<Response, String> {
             return Err("invalid path event node".into());
         }
     }
-    if request
-        .nodes
-        .windows(2)
-        .any(|p| p[0].distance_m > p[1].distance_m)
+    if terminals
+        && request
+            .nodes
+            .windows(2)
+            .any(|p| p[0].distance_m > p[1].distance_m)
     {
         return Err("path event distances are not ordered".into());
     }
     validate_specs(&request.feature_specs)?;
     let mut events = Vec::new();
     let mut positions = HashMap::new();
-    add(&mut events, &mut positions, &request.nodes[0], "mouth", "");
-    add(
-        &mut events,
-        &mut positions,
-        request.nodes.last().unwrap(),
-        "source",
-        "",
-    );
+    if terminals {
+        add(&mut events, &mut positions, &request.nodes[0], "mouth", "");
+        add(
+            &mut events,
+            &mut positions,
+            request.nodes.last().unwrap(),
+            "source",
+            "",
+        );
+    }
     for node in &request.nodes {
         if let Some(kind) = request
             .feature_specs

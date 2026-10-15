@@ -1,0 +1,380 @@
+{
+  "schema_version": 1,
+  "date": "2026-10-14",
+  "base_remote_head": "23b905c85de61b31bd75ec7cb312a7c1345ace28",
+  "protocol": 56,
+  "python": "3.12.14",
+  "worker_sha256": "ed1164c343d5bfde11e1cbf94ae2ad6f7380b82e4f945edbf623d8432d05b8de",
+  "test_counts": {
+    "full_suite": 5043,
+    "new_plan_cases": 130,
+    "targeted_plan_and_pipeline": 168,
+    "rust_unit": 32
+  },
+  "validation": {
+    "full_suite": "passed",
+    "rust_unit": "passed",
+    "clippy_warnings_denied": "passed",
+    "rustfmt": "passed",
+    "installed_wheel": "passed"
+  },
+  "artifacts": {
+    "simple-compact-uniform-embedded": {
+      "bytes": 21225,
+      "python_sha256": "1c2fc1bff55ea846bb381ede566399ffe6ade9ed6d86d86a919c2fe9e7c34fb1",
+      "rust_plan_svg_sha256": "1c2fc1bff55ea846bb381ede566399ffe6ade9ed6d86d86a919c2fe9e7c34fb1"
+    },
+    "simple-compact-uniform-standalone": {
+      "bytes": 21322,
+      "python_sha256": "e4a960b8a6bf5964dfc9240117709b9dc84f445c1c2cbf90bb0d604aea7a5085",
+      "rust_plan_svg_sha256": "e4a960b8a6bf5964dfc9240117709b9dc84f445c1c2cbf90bb0d604aea7a5085"
+    },
+    "simple-compact-proportional-embedded": {
+      "bytes": 24669,
+      "python_sha256": "f984163cf36943d70219204c79f25b39a57bff8c2e1ad03ce5aec0e305a3e450",
+      "rust_plan_svg_sha256": "f984163cf36943d70219204c79f25b39a57bff8c2e1ad03ce5aec0e305a3e450"
+    },
+    "simple-compact-proportional-standalone": {
+      "bytes": 24777,
+      "python_sha256": "1a890b5f4d451a0c0938458b986dc9906cd7f652e691f60ec98266fdc801237e",
+      "rust_plan_svg_sha256": "1a890b5f4d451a0c0938458b986dc9906cd7f652e691f60ec98266fdc801237e"
+    },
+    "simple-wide-uniform-embedded": {
+      "bytes": 21691,
+      "python_sha256": "af4def53a278b7bfad7ceff44e06455fd7d92264fe3dbaa5954b2e95cb79862d",
+      "rust_plan_svg_sha256": "af4def53a278b7bfad7ceff44e06455fd7d92264fe3dbaa5954b2e95cb79862d"
+    },
+    "simple-wide-uniform-standalone": {
+      "bytes": 21788,
+      "python_sha256": "874e771542788b98530b1e2995264542ad4d5396850bcfbfbb3d13cefcb5a000",
+      "rust_plan_svg_sha256": "874e771542788b98530b1e2995264542ad4d5396850bcfbfbb3d13cefcb5a000"
+    },
+    "simple-wide-proportional-embedded": {
+      "bytes": 25135,
+      "python_sha256": "c81cda589e25e62bb2d9f101aa402c6f416ce6b069fc1d7eabb47fdffd00f0ed",
+      "rust_plan_svg_sha256": "c81cda589e25e62bb2d9f101aa402c6f416ce6b069fc1d7eabb47fdffd00f0ed"
+    },
+    "simple-wide-proportional-standalone": {
+      "bytes": 25243,
+      "python_sha256": "43c3db5b355be2c71dc5d666e8e011c0c9abef826b37ee5b49687a6c34371f09",
+      "rust_plan_svg_sha256": "43c3db5b355be2c71dc5d666e8e011c0c9abef826b37ee5b49687a6c34371f09"
+    },
+    "side_stream-compact-uniform-embedded": {
+      "bytes": 19432,
+      "python_sha256": "b3a0441b808989e3dd3946e64232232dbb6737d1916cd770671f6e804b9ea54e",
+      "rust_plan_svg_sha256": "b3a0441b808989e3dd3946e64232232dbb6737d1916cd770671f6e804b9ea54e"
+    },
+    "side_stream-compact-uniform-standalone": {
+      "bytes": 19415,
+      "python_sha256": "5919d128f9ea26537d444b859b97f817da578cf6681ec15b00d6759f3e4fc102",
+      "rust_plan_svg_sha256": "5919d128f9ea26537d444b859b97f817da578cf6681ec15b00d6759f3e4fc102"
+    },
+    "side_stream-compact-proportional-embedded": {
+      "bytes": 24809,
+      "python_sha256": "1533235b756afc9f99d56c2906e3c1775a23bfa5b575e3bbf68ee121a4ab2cf6",
+      "rust_plan_svg_sha256": "1533235b756afc9f99d56c2906e3c1775a23bfa5b575e3bbf68ee121a4ab2cf6"
+    },
+    "side_stream-compact-proportional-standalone": {
+      "bytes": 24910,
+      "python_sha256": "d1295e4e2e09e07707c2feda9d4691a9581a425ea98147ee8f596e25eb0420e8",
+      "rust_plan_svg_sha256": "d1295e4e2e09e07707c2feda9d4691a9581a425ea98147ee8f596e25eb0420e8"
+    },
+    "side_stream-wide-uniform-embedded": {
+      "bytes": 20353,
+      "python_sha256": "5cbf9bba9f24e97c6231e02068d44d49eddfd327e828f24bd5e7d7f109b8295e",
+      "rust_plan_svg_sha256": "5cbf9bba9f24e97c6231e02068d44d49eddfd327e828f24bd5e7d7f109b8295e"
+    },
+    "side_stream-wide-uniform-standalone": {
+      "bytes": 20336,
+      "python_sha256": "236cb284dd5c17619226aef694d73aebe2ed2240264301c938db931552941183",
+      "rust_plan_svg_sha256": "236cb284dd5c17619226aef694d73aebe2ed2240264301c938db931552941183"
+    },
+    "side_stream-wide-proportional-embedded": {
+      "bytes": 25730,
+      "python_sha256": "30dbf2a3f10a067648417f90e8537a12479e92d69f272a5670d3400c73070444",
+      "rust_plan_svg_sha256": "30dbf2a3f10a067648417f90e8537a12479e92d69f272a5670d3400c73070444"
+    },
+    "side_stream-wide-proportional-standalone": {
+      "bytes": 25831,
+      "python_sha256": "a5b01325adfa2ab2fd521e632091cc8e93f742f321070c7cff1c103f162460bb",
+      "rust_plan_svg_sha256": "a5b01325adfa2ab2fd521e632091cc8e93f742f321070c7cff1c103f162460bb"
+    },
+    "osm_relation-compact-uniform-embedded": {
+      "bytes": 19061,
+      "python_sha256": "c5586c118c90bd5c8235bbadd125561fd59a469cc9022a03d16ebb801396427c",
+      "rust_plan_svg_sha256": "c5586c118c90bd5c8235bbadd125561fd59a469cc9022a03d16ebb801396427c"
+    },
+    "osm_relation-compact-uniform-standalone": {
+      "bytes": 19155,
+      "python_sha256": "8d15f7a6f0ba8495ea4fed62095379009943d1aea1dfde9afee4a61603a0e7a0",
+      "rust_plan_svg_sha256": "8d15f7a6f0ba8495ea4fed62095379009943d1aea1dfde9afee4a61603a0e7a0"
+    },
+    "osm_relation-compact-proportional-embedded": {
+      "bytes": 22514,
+      "python_sha256": "5819e5baf67231ebe72c10f6422ea0cd0e6190aa10381fc5db21a40c5d64ed70",
+      "rust_plan_svg_sha256": "5819e5baf67231ebe72c10f6422ea0cd0e6190aa10381fc5db21a40c5d64ed70"
+    },
+    "osm_relation-compact-proportional-standalone": {
+      "bytes": 22610,
+      "python_sha256": "66e25960fb2e1b9fdad2b66589687ae8c4de5aee9a7995e9051423c426ebfa2e",
+      "rust_plan_svg_sha256": "66e25960fb2e1b9fdad2b66589687ae8c4de5aee9a7995e9051423c426ebfa2e"
+    },
+    "osm_relation-wide-uniform-embedded": {
+      "bytes": 19750,
+      "python_sha256": "9f124ac943d18c275820c2be5c3c1b80fc21e6564d95800e69e12a903c8426ca",
+      "rust_plan_svg_sha256": "9f124ac943d18c275820c2be5c3c1b80fc21e6564d95800e69e12a903c8426ca"
+    },
+    "osm_relation-wide-uniform-standalone": {
+      "bytes": 19844,
+      "python_sha256": "e70d954d7fff43ed95d678cf5b633da82c1dfbc1e95695328aed3599c537b4b5",
+      "rust_plan_svg_sha256": "e70d954d7fff43ed95d678cf5b633da82c1dfbc1e95695328aed3599c537b4b5"
+    },
+    "osm_relation-wide-proportional-embedded": {
+      "bytes": 23203,
+      "python_sha256": "ef0d228538446de1c1498c5a383e115e96c9fe4e53b46be7cae0802641c695aa",
+      "rust_plan_svg_sha256": "ef0d228538446de1c1498c5a383e115e96c9fe4e53b46be7cae0802641c695aa"
+    },
+    "osm_relation-wide-proportional-standalone": {
+      "bytes": 23299,
+      "python_sha256": "2b566ee20c06c1f777a065df61004aefe07380322bb527f5f4c762aa582445de",
+      "rust_plan_svg_sha256": "2b566ee20c06c1f777a065df61004aefe07380322bb527f5f4c762aa582445de"
+    },
+    "rhumekanal-compact-uniform-embedded": {
+      "bytes": 25091,
+      "python_sha256": "4262f5da66f0aad7e75dfcb4f1d3bcddf55bd895fb68aa24e76536f501326ed3",
+      "rust_plan_svg_sha256": "4262f5da66f0aad7e75dfcb4f1d3bcddf55bd895fb68aa24e76536f501326ed3"
+    },
+    "rhumekanal-compact-uniform-standalone": {
+      "bytes": 25185,
+      "python_sha256": "229fb5a4fcdbec16a378e01f1045270491eab3f2c1424ae78c30730549d1290f",
+      "rust_plan_svg_sha256": "229fb5a4fcdbec16a378e01f1045270491eab3f2c1424ae78c30730549d1290f"
+    },
+    "rhumekanal-compact-proportional-embedded": {
+      "bytes": 28547,
+      "python_sha256": "eeb6e1039813383124d0e8a0baca69d5e54924dfdff0c653a06587b92d8d4824",
+      "rust_plan_svg_sha256": "eeb6e1039813383124d0e8a0baca69d5e54924dfdff0c653a06587b92d8d4824"
+    },
+    "rhumekanal-compact-proportional-standalone": {
+      "bytes": 28650,
+      "python_sha256": "4bf5dafe6b1a179d60a5030179309675b97baecc0bc6c0037f3b70754c550a6f",
+      "rust_plan_svg_sha256": "4bf5dafe6b1a179d60a5030179309675b97baecc0bc6c0037f3b70754c550a6f"
+    },
+    "rhumekanal-wide-uniform-embedded": {
+      "bytes": 26241,
+      "python_sha256": "852e8df1e9fa2628fd5b15d3ecfb7e70f6bebbec1f0d2ace070d80651df88158",
+      "rust_plan_svg_sha256": "852e8df1e9fa2628fd5b15d3ecfb7e70f6bebbec1f0d2ace070d80651df88158"
+    },
+    "rhumekanal-wide-uniform-standalone": {
+      "bytes": 26335,
+      "python_sha256": "5593c3672f71b8284cebf6701e095e4cefca1c1fb0bc4464476911b70f3c1345",
+      "rust_plan_svg_sha256": "5593c3672f71b8284cebf6701e095e4cefca1c1fb0bc4464476911b70f3c1345"
+    },
+    "rhumekanal-wide-proportional-embedded": {
+      "bytes": 29697,
+      "python_sha256": "3509ab022a5394b2afcacb680864132c89448bf87b25328db909e5d439115bb3",
+      "rust_plan_svg_sha256": "3509ab022a5394b2afcacb680864132c89448bf87b25328db909e5d439115bb3"
+    },
+    "rhumekanal-wide-proportional-standalone": {
+      "bytes": 29800,
+      "python_sha256": "975234b69b24c89f6e73ce4f3ab6f92eca8624b4ae331d68b4dadfe83d96641d",
+      "rust_plan_svg_sha256": "975234b69b24c89f6e73ce4f3ab6f92eca8624b4ae331d68b4dadfe83d96641d"
+    },
+    "rhumekanal_old-compact-uniform-embedded": {
+      "bytes": 25088,
+      "python_sha256": "06fbc9dd65a4603e5d8283ee7143f0e44de935b7e29d57362e1ca32beac667a9",
+      "rust_plan_svg_sha256": "06fbc9dd65a4603e5d8283ee7143f0e44de935b7e29d57362e1ca32beac667a9"
+    },
+    "rhumekanal_old-compact-uniform-standalone": {
+      "bytes": 25182,
+      "python_sha256": "b5372913a262a95eb90e307380b31984a31b0dfcd3941b5a47196694dfeeed89",
+      "rust_plan_svg_sha256": "b5372913a262a95eb90e307380b31984a31b0dfcd3941b5a47196694dfeeed89"
+    },
+    "rhumekanal_old-compact-proportional-embedded": {
+      "bytes": 28544,
+      "python_sha256": "16d63784f380b8d279393347cbb79123bcd03c865b042196c2ef7b361d5af0a3",
+      "rust_plan_svg_sha256": "16d63784f380b8d279393347cbb79123bcd03c865b042196c2ef7b361d5af0a3"
+    },
+    "rhumekanal_old-compact-proportional-standalone": {
+      "bytes": 28647,
+      "python_sha256": "02da6f9947e0d409e4c2f88218d41d9fa9d7728c688ee66bcd76e50af9cd4cad",
+      "rust_plan_svg_sha256": "02da6f9947e0d409e4c2f88218d41d9fa9d7728c688ee66bcd76e50af9cd4cad"
+    },
+    "rhumekanal_old-wide-uniform-embedded": {
+      "bytes": 26238,
+      "python_sha256": "ea9adee7cfb8da9a66ec7e114954f06eaaa1e4462b3db0596c98ac26a9ea0968",
+      "rust_plan_svg_sha256": "ea9adee7cfb8da9a66ec7e114954f06eaaa1e4462b3db0596c98ac26a9ea0968"
+    },
+    "rhumekanal_old-wide-uniform-standalone": {
+      "bytes": 26332,
+      "python_sha256": "eea2c143b915c13fec4e0675b1424e2cb2898432534a62673d8cb1dcb617b79c",
+      "rust_plan_svg_sha256": "eea2c143b915c13fec4e0675b1424e2cb2898432534a62673d8cb1dcb617b79c"
+    },
+    "rhumekanal_old-wide-proportional-embedded": {
+      "bytes": 29694,
+      "python_sha256": "8f9d85686d1f21a81f4b4344c1261ac8f999c6a334ada6c72f5b2a4c54ab194d",
+      "rust_plan_svg_sha256": "8f9d85686d1f21a81f4b4344c1261ac8f999c6a334ada6c72f5b2a4c54ab194d"
+    },
+    "rhumekanal_old-wide-proportional-standalone": {
+      "bytes": 29797,
+      "python_sha256": "3b9365bbd559a531aab968374973c778bbec87c54b5b4a772bfb4c4c30297ed5",
+      "rust_plan_svg_sha256": "3b9365bbd559a531aab968374973c778bbec87c54b5b4a772bfb4c4c30297ed5"
+    },
+    "muehlengraben-compact-uniform-embedded": {
+      "bytes": 47863,
+      "python_sha256": "4f90195936eae04b5eb475d7a4afa670c00710047158b8794ddcd5229668fa61",
+      "rust_plan_svg_sha256": "4f90195936eae04b5eb475d7a4afa670c00710047158b8794ddcd5229668fa61"
+    },
+    "muehlengraben-compact-uniform-standalone": {
+      "bytes": 47961,
+      "python_sha256": "ae476e848cb43f0e114dc2e0afb511e87655f9e7ba05c6ca881ca1491a196422",
+      "rust_plan_svg_sha256": "ae476e848cb43f0e114dc2e0afb511e87655f9e7ba05c6ca881ca1491a196422"
+    },
+    "muehlengraben-compact-proportional-embedded": {
+      "bytes": 49295,
+      "python_sha256": "531d1e8163d964523b40c5b7cc96e763fc5035d97766ba24415b2d840664fa6b",
+      "rust_plan_svg_sha256": "531d1e8163d964523b40c5b7cc96e763fc5035d97766ba24415b2d840664fa6b"
+    },
+    "muehlengraben-compact-proportional-standalone": {
+      "bytes": 49394,
+      "python_sha256": "a37080a9c9e75c81535178412096592136eee44d373902dca0bf714f99ede4c2",
+      "rust_plan_svg_sha256": "a37080a9c9e75c81535178412096592136eee44d373902dca0bf714f99ede4c2"
+    },
+    "muehlengraben-wide-uniform-embedded": {
+      "bytes": 49943,
+      "python_sha256": "2ad3398c28731eb26fd93b66af87cb7054836be6af285f7d08b7fd7db48320d3",
+      "rust_plan_svg_sha256": "2ad3398c28731eb26fd93b66af87cb7054836be6af285f7d08b7fd7db48320d3"
+    },
+    "muehlengraben-wide-uniform-standalone": {
+      "bytes": 50041,
+      "python_sha256": "87117111f8d30c8e833e9602e34793e76132c08d49249f37d55bcac71de44490",
+      "rust_plan_svg_sha256": "87117111f8d30c8e833e9602e34793e76132c08d49249f37d55bcac71de44490"
+    },
+    "muehlengraben-wide-proportional-embedded": {
+      "bytes": 51375,
+      "python_sha256": "23d493a783525de383e4daa49965cc4ef1e65c07897b592c3a6d63ddd4ae9de7",
+      "rust_plan_svg_sha256": "23d493a783525de383e4daa49965cc4ef1e65c07897b592c3a6d63ddd4ae9de7"
+    },
+    "muehlengraben-wide-proportional-standalone": {
+      "bytes": 51474,
+      "python_sha256": "9740e4b90f7600787e96764cea4f982f3372d9c6a9574f9777cf22786f141035",
+      "rust_plan_svg_sha256": "9740e4b90f7600787e96764cea4f982f3372d9c6a9574f9777cf22786f141035"
+    },
+    "edge_cases-compact-uniform-embedded": {
+      "bytes": 30664,
+      "python_sha256": "f4cc146b92e5a5bed7d856b77a1da5a966d2aac6708211331e56344a5f53e0d9",
+      "rust_plan_svg_sha256": "f4cc146b92e5a5bed7d856b77a1da5a966d2aac6708211331e56344a5f53e0d9"
+    },
+    "edge_cases-compact-uniform-standalone": {
+      "bytes": 30773,
+      "python_sha256": "464c3ce55f23115f1478b2b877411c84e8ecba401312cec8181ab6a5416044ef",
+      "rust_plan_svg_sha256": "464c3ce55f23115f1478b2b877411c84e8ecba401312cec8181ab6a5416044ef"
+    },
+    "edge_cases-compact-proportional-embedded": {
+      "bytes": 38556,
+      "python_sha256": "7225312422ec3e5ec77fb86d1e45732dc63656a1eeb65fa7aac12b2f6726c297",
+      "rust_plan_svg_sha256": "7225312422ec3e5ec77fb86d1e45732dc63656a1eeb65fa7aac12b2f6726c297"
+    },
+    "edge_cases-compact-proportional-standalone": {
+      "bytes": 38682,
+      "python_sha256": "e965c5607f50dd35488ebb357c2edf9ebf939d863f53320beee7dfd3082ac6dc",
+      "rust_plan_svg_sha256": "e965c5607f50dd35488ebb357c2edf9ebf939d863f53320beee7dfd3082ac6dc"
+    },
+    "edge_cases-wide-uniform-embedded": {
+      "bytes": 33301,
+      "python_sha256": "0aeb102d766c1d065cea01a924fac39f98479ac87cc7c2a044fa6fbd2ae1bef2",
+      "rust_plan_svg_sha256": "0aeb102d766c1d065cea01a924fac39f98479ac87cc7c2a044fa6fbd2ae1bef2"
+    },
+    "edge_cases-wide-uniform-standalone": {
+      "bytes": 33410,
+      "python_sha256": "7f4a4c60cfa202e7dbe133610ab5e31682e5423f0a9a1eb6883e2c349e7bac9d",
+      "rust_plan_svg_sha256": "7f4a4c60cfa202e7dbe133610ab5e31682e5423f0a9a1eb6883e2c349e7bac9d"
+    },
+    "edge_cases-wide-proportional-embedded": {
+      "bytes": 41193,
+      "python_sha256": "0aebbaf9555cf749b143083e8bf1287dee22803f2f7ba22e0473aeca179e3af5",
+      "rust_plan_svg_sha256": "0aebbaf9555cf749b143083e8bf1287dee22803f2f7ba22e0473aeca179e3af5"
+    },
+    "edge_cases-wide-proportional-standalone": {
+      "bytes": 41319,
+      "python_sha256": "799c96121f0af631490fb632cd3be3c367d4e8263dbb7dac68a5df540338cd1f",
+      "rust_plan_svg_sha256": "799c96121f0af631490fb632cd3be3c367d4e8263dbb7dac68a5df540338cd1f"
+    },
+    "equal_paths-compact-uniform-embedded": {
+      "bytes": 26524,
+      "python_sha256": "95e7bcbcbb04ad31b1701df2c3b5241856f3a4d10edd75ee991b62d1c1319096",
+      "rust_plan_svg_sha256": "95e7bcbcbb04ad31b1701df2c3b5241856f3a4d10edd75ee991b62d1c1319096"
+    },
+    "equal_paths-compact-uniform-standalone": {
+      "bytes": 26633,
+      "python_sha256": "4721fce7a5e9dd5063eb2bf39f4adaa62651c86a251297cd5d41fa4cb42c6d80",
+      "rust_plan_svg_sha256": "4721fce7a5e9dd5063eb2bf39f4adaa62651c86a251297cd5d41fa4cb42c6d80"
+    },
+    "equal_paths-compact-proportional-embedded": {
+      "bytes": 34070,
+      "python_sha256": "a55fd135c3e9f73a0bad7b8bc07b754f7cfddae0830c197a545bfa8d9f413b16",
+      "rust_plan_svg_sha256": "a55fd135c3e9f73a0bad7b8bc07b754f7cfddae0830c197a545bfa8d9f413b16"
+    },
+    "equal_paths-compact-proportional-standalone": {
+      "bytes": 34196,
+      "python_sha256": "14916e9484c2370aca6dc421adbbbef71af33e64b9aabcc7be5b9d5476a96d2a",
+      "rust_plan_svg_sha256": "14916e9484c2370aca6dc421adbbbef71af33e64b9aabcc7be5b9d5476a96d2a"
+    },
+    "equal_paths-wide-uniform-embedded": {
+      "bytes": 28361,
+      "python_sha256": "627f5b903b6a77a3d71dbf4d47b4df0220398f4f03c294dced0e22290a1b500d",
+      "rust_plan_svg_sha256": "627f5b903b6a77a3d71dbf4d47b4df0220398f4f03c294dced0e22290a1b500d"
+    },
+    "equal_paths-wide-uniform-standalone": {
+      "bytes": 28470,
+      "python_sha256": "0896978d96a5631d620987a9292436f019a47a7ad64483f7905878f17bc651b6",
+      "rust_plan_svg_sha256": "0896978d96a5631d620987a9292436f019a47a7ad64483f7905878f17bc651b6"
+    },
+    "equal_paths-wide-proportional-embedded": {
+      "bytes": 35907,
+      "python_sha256": "916a8b5ce5f492bd9f7673ab4d1ab96a9d5599e4989c1e387ccb062ed29869e2",
+      "rust_plan_svg_sha256": "916a8b5ce5f492bd9f7673ab4d1ab96a9d5599e4989c1e387ccb062ed29869e2"
+    },
+    "equal_paths-wide-proportional-standalone": {
+      "bytes": 36033,
+      "python_sha256": "6992a2016fd0dbaecd2e5b2a0ee83ea8ea0c1eb90ae97a6259a9068afafd4b35",
+      "rust_plan_svg_sha256": "6992a2016fd0dbaecd2e5b2a0ee83ea8ea0c1eb90ae97a6259a9068afafd4b35"
+    }
+  },
+  "source_sha256": {
+    "rust/catalogue-geometry/src/main.rs": "5a50f385366411913a7fe41f7ef94c753ecf0d82a7b04c2fb388cb2504bf550c",
+    "rust/catalogue-geometry/src/river_render_plan.rs": "62ba03986ac156e2d93aac7dc1bb88cf2e2aa3360adadb0ac25f1c5dd84df1b8",
+    "src/riverfahrplan/river_render_plan_rust.py": "807ea75b81dddc2452484405f9fc152941757d02eec34f1ac2f3382805b9e7d7",
+    "src/riverfahrplan/svg_renderer.py": "ebcbd01bbd4ce5affbedc2ec64044f1c857e8a202f64a7d31c41eabedf8d5d0f",
+    "src/riverfahrplan/pipeline.py": "93c0fe9ab1f812cc597e018dc085bc6c6607ec0042defad2e68ef0d22b7ec224",
+    "src/riverfahrplan/regional.py": "b93201cf93936abf35b08bc94af7e3020eb250c5c50f023fa6d790d42e5b9fa9",
+    "src/riverfahrplan/cli.py": "80d05ee18948467b32b50c0d8e7fe5707109ac202691249157a247684a40d27d",
+    "tests/test_river_render_plan_rust.py": "6c0a6db9dd192414d7fb31eb420f893b74c0158aca64e5b93a6953f60cbeeaf4"
+  },
+  "visual_checks": {
+    "cases": [
+      "rhumekanal",
+      "muehlengraben"
+    ],
+    "layouts": [
+      "compact",
+      "wide"
+    ],
+    "scale": "uniform",
+    "variant": "embedded",
+    "method": "CairoSVG after resolving existing CSS variables to light defaults, unchanged byte-identical SVGs; no browser/host-page verification"
+  },
+  "native_execution_proofs": [
+    "Python planner/geometry/spreading/side-selection functions blocked during native plan calculation",
+    "Python planner blocked during regional primary and standalone SVG exports",
+    "stored River-JSON CLI compare render matches reference",
+    "very large integer IDs and repeated object identity preserved"
+  ],
+  "limits": [
+    "Python remains default",
+    "Metro plan remains Python even with rust model backend",
+    "All river SVG markup serializers remain Python",
+    "Existing compact/wide dense-label footer overflow retained for parity",
+    "Extra plan.y queries can launch another native request",
+    "No complete Python replacement, atomic river-SVG or performance claim"
+  ]
+}

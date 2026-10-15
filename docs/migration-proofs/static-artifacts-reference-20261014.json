@@ -1,0 +1,68 @@
+{
+  "schema_version": 1,
+  "base_commit": "92af1d7adef78608beec412688ea2840a611c8af",
+  "protocols": {
+    "ordered_json": 52,
+    "web_catalogue": 53,
+    "standing_water": 54
+  },
+  "targeted_tests": {
+    "model_json_and_pipeline": 61,
+    "catalogue_tiles": 31,
+    "standing_water_and_pipeline": 110,
+    "directed_ports": 12
+  },
+  "full_suite_tests": 4788,
+  "rust_tests": 32,
+  "checks": [
+    "fresh release build",
+    "fresh-target Rust tests",
+    "clippy -D warnings",
+    "rustfmt",
+    "installed-wheel smoke test"
+  ],
+  "python": "3.12.14",
+  "versions": {
+    "networkx": "3.7",
+    "pyproj": "3.8.0",
+    "shapely": "2.2.0",
+    "pytest": "9.1.1"
+  },
+  "worker_sha256": "54e77837b7f0ed7b24b97d7ea5519e311abd32bb52b45f4ac09bf5ab67a7cd4e",
+  "source_sha256": {
+    "docs/catalogue-tiles-migration.md": "b4107c67adfbfcbda3a45514f1dc03564995b18b1e7b4f55724ce16c23765aa3",
+    "docs/connected-waterbodies-migration.md": "43018dfb9307cbe9f78d21f617c1d1a77da264da4a1753f4e8c1b662e7dd45a0",
+    "docs/model-json-migration.md": "2921579cd142f7e796a86e4c1ee1b0a1996e05cd259a4683dc01c01f68b09c57",
+    "docs/rust-migration-status-20261014.md": "f0eac72ad33e9dafcf6ce64d8d97aa44ea0bf83d26918ab88cc1cfaf74c8f323",
+    "docs/rust-migration.md": "0b0883bfb2e8c240e2385708f3071aa3e69302082ead351576b910ddfd6095df",
+    "rust/catalogue-geometry/Cargo.lock": "f092bec4b38ff5a95d9ee4da16e95b41654ff07a0dd034dff85aaf2b2db302c2",
+    "rust/catalogue-geometry/Cargo.toml": "16162004908deb9a03f2a1c543c716e214ec5127b95152cfc022206110d18417",
+    "rust/catalogue-geometry/src/artifact_json.rs": "839d94f750920a4ce15112c5883709025dc7e3fdc9d19b03189e6383c3a9ebde",
+    "rust/catalogue-geometry/src/catalogue_tiles.rs": "8c96e2c0aea4f59422ec2c11f6f5cab640d9f6970476db0ea6d8478dc019f132",
+    "rust/catalogue-geometry/src/connected_waterbodies.rs": "e1dee501499cf6682de09f9f3b65bf766da3c82c04dfb99ebe2eb7253d255bf3",
+    "rust/catalogue-geometry/src/geos.rs": "f8ff84df0d4b574c656f4baf7e69b9173f86e7f91cf704a1a6748cc84f2da9ba",
+    "rust/catalogue-geometry/src/main.rs": "c5246d37e430b2770d800b8814ec07f1224a2eb89c502ea0aedc6d12666648dd",
+    "rust/catalogue-geometry/src/proj_geod.rs": "74cc06333ee3b33c9548766eef423c04e4d3c2a4293f2264df9124a36d54b409",
+    "src/riverfahrplan/build_cache.py": "46887305964303924fe4bd718ea0956e31eddb165b76f7fbfc94f70bae98773d",
+    "src/riverfahrplan/catalogue_tiles.py": "3420e2f9f9a43a1e968797e7483e7959ca6f81a7c66e78d823c396835906272b",
+    "src/riverfahrplan/catalogue_tiles_rust.py": "fd56e9a65badac2374ab5d0d0d033ef041877444eb2749fd7bb7dc2cfb37fc01",
+    "src/riverfahrplan/cli.py": "3070d19c02ee87fa7c28e73dd0d3206f8b6beddab9b1a00058cde76ee3572457",
+    "src/riverfahrplan/connected_waterbodies.py": "6d4daae3b5f4c2f214003bc2b7f79ca213fbfddd36e95bc03a913cc0950c6fbe",
+    "src/riverfahrplan/connected_waterbodies_rust.py": "75f9beb011a87931511f1b09872c5ce2784b51362e35cf52aa8082d263563987",
+    "src/riverfahrplan/json_writer_rust.py": "2e2bc5b9a4e04cc6718866cdf7e3a0d53fba1f9fed00256c3c6bd6bc9084f8e3",
+    "src/riverfahrplan/pipeline.py": "3cf3cffdcbd680c744b2fd81fc329b296c8d4a0908518bbb346b34a20002797b",
+    "src/riverfahrplan/regional.py": "0a129e196ca29a45cd6cf0ba8589c367695e695f55a85ae9524cb9c7af8ef24d",
+    "tests/test_catalogue_tiles_rust.py": "9f3706b628e47947a49d8b9ba0893a4f4937861733cd0dc304fcde3abbf6defe",
+    "tests/test_connected_waterbodies_rust.py": "c87993618081487c190f241ce389174cf0e5dc6272cc477032b7fa1349aa0056",
+    "tests/test_model_json_rust.py": "58f08a8f70c2ed5cd90832cf35f60de76f69acc68dc7d493743152d21199ad90"
+  },
+  "proj_runtime": {
+    "library": "/workspace/scratch/ffd420689bc1/osm-river-fahrplan/.venv/lib/python3.12/site-packages/pyproj.libs/libproj-bde9a34c.so.25.9.8.1",
+    "version": "9.8.1",
+    "a": 6378137.0,
+    "f": 0.0033528106647474805
+  },
+  "geos_version": "3.14.1-CAPI-1.20.5",
+  "python_remains_default": true,
+  "remaining_boundary": "radial/main SVG renderer and remaining native orchestration"
+}

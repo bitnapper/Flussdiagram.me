@@ -1,0 +1,494 @@
+//! Model-dependent OSM QA, including topology evidence and named candidates.
+use crate::raw::{self, Tags};
+use serde::Deserialize;
+use serde_json::{json, Value};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Member {
+    kind: Option<String>,
+    reference: Option<Value>,
+}
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Relation {
+    key: i64,
+    id: i64,
+    tags: Tags,
+    members: Vec<Member>,
+}
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Way {
+    key: i64,
+    nodes: Vec<i64>,
+    tags: Tags,
+}
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Branch {
+    name: Option<String>,
+    waterway_type: Option<String>,
+    relation_id: Option<i64>,
+    way_id: i64,
+    way_ids: Vec<i64>,
+}
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Object {
+    name: Option<String>,
+    object_type: String,
+    osm_id: i64,
+}
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Model {
+    wikidata_id: String,
+    main_path: Vec<i64>,
+    branches: Vec<Branch>,
+    source_branches: Vec<Branch>,
+    passages: Vec<Object>,
+    source_waterbody: Option<Object>,
+    mouth_receiver: Option<Object>,
+    metadata: Value,
+}
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Request {
+    schema_version: u32,
+    node_ids: Vec<i64>,
+    ways: Vec<Way>,
+    relations: Vec<Relation>,
+    main_way_ids: Vec<i64>,
+    main_edges: Vec<[i64; 2]>,
+    model: Model,
+}
+fn finding(
+    code: &str,
+    message: String,
+    severity: &str,
+    river: &str,
+    kind: Option<&str>,
+    id: Option<i64>,
+    details: Value,
+) -> Value {
+    json!({"code":code,"message":message,"severity":severity,"wikidata_id":river,"object_type":kind,"osm_id":id,"details":details})
+}
+fn ids(values: impl IntoIterator<Item = i64>) -> String {
+    values
+        .into_iter()
+        .map(|n| n.to_string())
+        .collect::<Vec<_>>()
+        .join(", ")
+}
+fn member_ids(rel: &Relation) -> Result<Vec<i64>, String> {
+    rel.members
+        .iter()
+        .filter(|m| m.kind.as_deref() == Some("way") && m.reference.is_some())
+        .map(|m| {
+            m.reference
+                .as_ref()
+                .unwrap()
+                .as_i64()
+                .ok_or_else(|| "invalid model QA reference".into())
+        })
+        .collect()
+}
+fn truth(v: &Value) -> bool {
+    match v {
+        Value::Null => false,
+        Value::Bool(b) => *b,
+        Value::Number(n) => n.as_f64() != Some(0.),
+        Value::String(s) => !s.is_empty(),
+        Value::Array(a) => !a.is_empty(),
+        Value::Object(o) => !o.is_empty(),
+    }
+}
+fn display(v: &Value) -> String {
+    match v {
+        Value::Null => "None".into(),
+        Value::Bool(true) => "True".into(),
+        Value::Bool(false) => "False".into(),
+        Value::String(s) => s.clone(),
+        _ => v.to_string(),
+    }
+}
+fn field(d: &Value, key: &str) -> Result<String, String> {
+    d.get(key)
+        .map(display)
+        .ok_or_else(|| format!("missing QA diagnostic {key}"))
+}
+fn diagnostics<'a>(m: &'a Model, key: &str) -> Result<&'a [Value], String> {
+    match m.metadata.get(key) {
+        None => Ok(&[]),
+        Some(Value::Array(a)) => Ok(a),
+        _ => Err("invalid model QA diagnostic collection".into()),
+    }
+}
+fn build(r: Request) -> Result<Value, String> {
+    if r.schema_version != 46 {
+        return Err("invalid model QA schema".into());
+    }
+    let nodes: HashSet<_> = r.node_ids.iter().copied().collect();
+    if nodes.len() != r.node_ids.len() {
+        return Err("duplicate model QA node".into());
+    }
+    let mut ways = HashMap::new();
+    let mut relations = HashMap::new();
+    for w in &r.ways {
+        if ways.insert(w.key, w).is_some() {
+            return Err("duplicate model QA way".into());
+        }
+    }
+    for rel in &r.relations {
+        if relations.insert(rel.key, rel).is_some() {
+            return Err("duplicate model QA relation".into());
+        }
+    }
+    let m = &r.model;
+    let qid = &m.wikidata_id;
+    let mut out = Vec::new();
+    let target: Vec<_> = r
+        .relations
+        .iter()
+        .filter(|rel| {
+            rel.tags.get("wikidata") == Some(qid)
+                && raw::waterway(&raw::Relation {
+                    id: rel.id,
+                    tags: rel.tags.clone(),
+                    members: Vec::new(),
+                })
+        })
+        .collect();
+    if target.len() > 1 {
+        let mut relation_ids: Vec<_> = target.iter().map(|rel| rel.id).collect();
+        relation_ids.sort();
+        out.push(finding("multiple_main_relations",format!("Mehrere Wasserweg-Relationen tragen {qid}: {}; bitte auf doppelte oder aufgeteilte Relation prüfen",ids(relation_ids.iter().copied())),"warning",qid,None,None,json!({"relation_ids":relation_ids})));
+    }
+    for rel in target {
+        let member_way_ids = member_ids(rel)?;
+        let missing: BTreeSet<_> = member_way_ids
+            .iter()
+            .copied()
+            .filter(|id| !ways.contains_key(id))
+            .collect();
+        if !missing.is_empty() {
+            out.push(finding(
+                "missing_main_relation_members",
+                format!(
+                    "OSM-Relation {} verweist auf nicht geladene Way-Mitglieder: {}",
+                    rel.id,
+                    ids(missing.iter().copied())
+                ),
+                "error",
+                qid,
+                Some("relation"),
+                Some(rel.id),
+                json!({"way_ids":missing}),
+            ));
+        }
+        let mut counts = BTreeMap::new();
+        for id in member_way_ids {
+            *counts.entry(id).or_insert(0usize) += 1
+        }
+        let duplicates: Vec<_> = counts
+            .into_iter()
+            .filter(|(_, n)| *n > 1)
+            .map(|(id, _)| id)
+            .collect();
+        if !duplicates.is_empty() {
+            out.push(finding(
+                "duplicate_main_relation_members",
+                format!(
+                    "OSM-Relation {} enthält Way-Mitglieder mehrfach: {}",
+                    rel.id,
+                    ids(duplicates.iter().copied())
+                ),
+                "warning",
+                qid,
+                Some("relation"),
+                Some(rel.id),
+                json!({"way_ids":duplicates}),
+            ));
+        }
+    }
+    let main_ids: BTreeSet<_> = r.main_way_ids.iter().copied().collect();
+    for id in &main_ids {
+        let Some(way) = ways.get(id) else { continue };
+        if !raw::flowing(raw::tag(&way.tags, "waterway")) {
+            let waterway = way
+                .tags
+                .get("waterway")
+                .map(String::as_str)
+                .unwrap_or("<fehlt>");
+            out.push(finding("unsupported_main_waterway_type",format!("OSM-Way {id} ist als Hauptlauf identifiziert, wird mit waterway={waterway} aber nicht als hydrologische Linie unterstützt; der Hauptlauf kann dadurch vorzeitig enden"),"error",qid,Some("way"),Some(*id),Value::Null));
+        }
+        let missing: BTreeSet<_> = way
+            .nodes
+            .iter()
+            .copied()
+            .filter(|n| !nodes.contains(n))
+            .collect();
+        if !missing.is_empty() {
+            out.push(finding(
+                "missing_main_way_nodes",
+                format!(
+                    "OSM-Way {id} des Hauptflusses enthält nicht geladene Nodes: {}",
+                    ids(missing.iter().copied())
+                ),
+                "error",
+                qid,
+                Some("way"),
+                Some(*id),
+                json!({"node_ids":missing}),
+            ));
+        }
+    }
+    let mut adjacency: HashMap<i64, Vec<i64>> = HashMap::new();
+    for [a, b] in &r.main_edges {
+        adjacency.entry(*a).or_default().push(*b);
+        adjacency.entry(*b).or_default().push(*a)
+    }
+    let mut seen = HashSet::new();
+    let mut count = 0;
+    for start in adjacency.keys() {
+        if !seen.insert(*start) {
+            continue;
+        }
+        count += 1;
+        let mut stack = vec![*start];
+        while let Some(n) = stack.pop() {
+            for next in &adjacency[&n] {
+                if seen.insert(*next) {
+                    stack.push(*next)
+                }
+            }
+        }
+    }
+    if count > 1 {
+        out.push(finding("disconnected_main_relation",format!("Der Hauptfluss zerfällt in {count} unverbundene Komponenten; nur die längste kann als Hauptlauf verwendet werden"),"error",qid,None,None,Value::Null));
+    }
+    for d in diagnostics(m, "unresolved_side_stream_components")? {
+        let reason = d.get("reason").and_then(Value::as_str).unwrap_or("");
+        let message=match reason {
+            "reversed_canal_way"=>format!("OSM-Way {} des rückmündenden Kanals {} widerspricht der durch das Anschlussgewässer belegten Fließrichtung; beide Kanalanschlüsse werden dargestellt, OSM-Richtung prüfen.",field(d,"way_id")?,field(d,"canal_id")?),
+            "cycle"=>format!("Das innere Seitennetz zwischen den Nodes {} und {} enthält einen gerichteten Zyklus; zusätzliche Pfade werden nicht dargestellt",field(d,"outlet_node_id")?,field(d,"inlet_node_id")?),
+            "too_large"=>format!("Das innere Seitennetz zwischen den Nodes {} und {} umfasst {} Knoten und überschreitet das Prüflimit von {}; zusätzliche Pfade werden nicht dargestellt",field(d,"outlet_node_id")?,field(d,"inlet_node_id")?,field(d,"node_count")?,field(d,"limit")?),
+            "path_limit"=>format!("Das innere Seitennetz zwischen den Nodes {} und {} besitzt mehr als {} alternative Pfade; weitere Pfade werden nicht dargestellt",field(d,"outlet_node_id")?,field(d,"inlet_node_id")?,field(d,"limit")?),
+            _=>continue
+        };
+        let mut details = serde_json::Map::new();
+        for key in [
+            "node_ids",
+            "way_ids",
+            "node_count",
+            "limit",
+            "canal_id",
+            "parent_relation_id",
+        ] {
+            if let Some(v) = d.get(key) {
+                details.insert(key.into(), v.clone());
+            }
+        }
+        let reversed = reason == "reversed_canal_way";
+        let id = if reversed {
+            d.get("way_id").and_then(Value::as_i64)
+        } else {
+            None
+        };
+        out.push(finding(
+            &format!("side_network_{reason}"),
+            message,
+            if reversed { "error" } else { "warning" },
+            qid,
+            if reversed { Some("way") } else { None },
+            id,
+            Value::Object(details),
+        ));
+    }
+    for d in diagnostics(m, "terminal_connection_diagnostics")? {
+        let reason = d
+            .get("reason")
+            .ok_or("missing terminal QA reason")?
+            .as_str()
+            .unwrap_or("");
+        let message=match reason {
+            "overlapping_identity"=>"Die Anschlussrelation enthält auch Ways des Kanals; Gewässerzuordnung prüfen.",
+            "additional_contacts"=>"Das Anschlussgewässer berührt den Kanal zusätzlich zwischen Quelle und Mündung; Kontakte prüfen.",
+            "uncertain_parent_direction"=>"Zwischen den Kanalenden ist keine eindeutige gerichtete Verbindung nachgewiesen; OSM-Way-Richtungen prüfen.",
+            "incomplete_parent_continuation"=>"Die Fortsetzung des Anschlussgewässers vor der Ausleitung oder hinter der Rückmündung fehlt im Datensatz.",
+            "multiple_parent_rivers"=>"Mehrere Anschlussrelationen passen zu beiden Kanalenden; Gewässeridentität prüfen.",
+            _=>"Gemeinsames Anschlussgewässer des Kanals nicht eindeutig bestimmbar."
+        };
+        let mut details = d
+            .as_object()
+            .ok_or("invalid terminal QA diagnostic")?
+            .clone();
+        let relation_ids = match d.get("relation_ids").filter(|v| truth(v)) {
+            Some(v) => v.clone(),
+            None => json!([d
+                .get("relation_id")
+                .ok_or("missing terminal QA relation id")?]),
+        };
+        details.insert("relation_ids".into(), relation_ids);
+        out.push(finding(
+            "uncertain_terminal_parent_connection",
+            message.into(),
+            "error",
+            qid,
+            d.get("relation_id")
+                .filter(|v| truth(v))
+                .map(|_| "relation"),
+            d.get("relation_id").and_then(Value::as_i64),
+            Value::Object(details),
+        ));
+    }
+    for d in diagnostics(m, "incomplete_side_stream_paths")? {
+        let id = d
+            .get("way_id")
+            .and_then(Value::as_i64)
+            .ok_or("invalid incomplete QA way id")?;
+        let segments = d
+            .get("missing_segments")
+            .and_then(Value::as_array)
+            .ok_or("missing QA segments")?
+            .iter()
+            .map(|s| {
+                let pair = s
+                    .as_array()
+                    .filter(|s| s.len() == 2)
+                    .ok_or("invalid QA segment")?;
+                Ok(format!("{}–{}", display(&pair[0]), display(&pair[1])))
+            })
+            .collect::<Result<Vec<_>, String>>()?
+            .join(", ");
+        out.push(finding("incomplete_side_stream_path",format!("OSM-Way {id} hat keine durchgängige Seitenlaufroute: Die Segmente {segments} fehlen im Gewässergraphen. Fehlende Nodes oder unvollständigen Extrakt prüfen; eine Rückmündung wird nicht angenommen."),"error",qid,Some("way"),Some(id),d.clone()));
+    }
+    let index: HashMap<_, _> = m
+        .main_path
+        .iter()
+        .enumerate()
+        .map(|(i, n)| (*n, i))
+        .collect();
+    for id in &main_ids {
+        let Some(way) = ways.get(id) else { continue };
+        let mut up = 0;
+        let mut down = 0;
+        for pair in way.nodes.windows(2) {
+            let (Some(a), Some(b)) = (index.get(&pair[0]), index.get(&pair[1])) else {
+                continue;
+            };
+            if a.abs_diff(*b) != 1 {
+                continue;
+            }
+            if b > a {
+                up += 1
+            } else {
+                down += 1
+            }
+        }
+        if up > 0 {
+            let (code, message) = if down == 0 {
+                ("reversed_main_way",format!("OSM-Way {id} verläuft auf dem erkannten Hauptlauf vollständig entgegen der Fließrichtung"))
+            } else {
+                (
+                    "mixed_main_way_direction",
+                    format!(
+                        "OSM-Way {id} wechselt innerhalb des erkannten Hauptlaufs seine Richtung"
+                    ),
+                )
+            };
+            out.push(finding(code,message,"error",qid,Some("way"),Some(*id),json!({"node_ids":way.nodes.iter().filter(|n|index.contains_key(n)).collect::<Vec<_>>()})));
+        }
+    }
+    let mut candidates: Vec<(&str, Option<i64>, BTreeSet<i64>)> = Vec::new();
+    for b in m.branches.iter().chain(&m.source_branches) {
+        if let Some(name) = b
+            .name
+            .as_deref()
+            .filter(|s| !s.is_empty() && b.waterway_type.as_deref() != Some("fish_pass"))
+        {
+            candidates.push((
+                name,
+                b.relation_id,
+                if b.way_ids.is_empty() {
+                    BTreeSet::from([b.way_id])
+                } else {
+                    b.way_ids.iter().copied().collect()
+                },
+            ));
+        }
+    }
+    for o in m
+        .passages
+        .iter()
+        .chain(m.source_waterbody.iter())
+        .chain(m.mouth_receiver.iter())
+    {
+        let Some(name) = o.name.as_deref().filter(|s| !s.is_empty()) else {
+            continue;
+        };
+        match o.object_type.as_str() {
+            "relation" => candidates.push((name, Some(o.osm_id), BTreeSet::new())),
+            "way" => candidates.push((name, None, BTreeSet::from([o.osm_id]))),
+            _ => {}
+        }
+    }
+    let mut seen_relations = HashSet::new();
+    let mut seen_ways = HashSet::new();
+    for (name, relation_id, way_ids) in candidates {
+        if let Some(rel) = relation_id.and_then(|id| relations.get(&id)) {
+            if !seen_relations.insert(rel.id) {
+                continue;
+            }
+            let member_ids = member_ids(rel)?;
+            if member_ids.iter().any(|id| !ways.contains_key(id)) {
+                continue;
+            }
+            let all_ids: BTreeSet<_> = way_ids.into_iter().chain(member_ids).collect();
+            if !raw::tag(&rel.tags, "wikidata").is_empty()
+                || all_ids
+                    .iter()
+                    .filter_map(|id| ways.get(id))
+                    .any(|w| !raw::tag(&w.tags, "wikidata").is_empty())
+            {
+                continue;
+            }
+            out.push(finding("named_waterway_without_wikidata",format!("Benanntes Gewässer '{name}' (OSM-Relation {}) besitzt weder an der Relation noch an ihren Way-Mitgliedern wikidata=*; möglicher Wikidata-Kandidat",rel.id),"warning",qid,Some("relation"),Some(rel.id),Value::Null));
+        } else {
+            let loaded: Vec<_> = way_ids
+                .into_iter()
+                .filter(|id| ways.contains_key(id))
+                .collect();
+            if loaded.is_empty()
+                || !seen_ways.insert(loaded.clone())
+                || loaded
+                    .iter()
+                    .any(|id| !raw::tag(&ways[id].tags, "wikidata").is_empty())
+            {
+                continue;
+            }
+            let (label, kind, id, details) = if loaded.len() == 1 {
+                (
+                    format!("OSM-Way {}", loaded[0]),
+                    Some("way"),
+                    Some(loaded[0]),
+                    Value::Null,
+                )
+            } else {
+                (
+                    format!("OSM-Ways {}", ids(loaded.iter().copied())),
+                    None,
+                    None,
+                    json!({"way_ids":loaded}),
+                )
+            };
+            out.push(finding("named_waterway_without_wikidata",format!("Benanntes Gewässer '{name}' ({label}) besitzt kein wikidata=*; möglicher Wikidata-Kandidat"),"warning",qid,kind,id,details));
+        }
+    }
+    Ok(json!({"schema_version":1,"findings":out}))
+}
+pub fn run() -> Result<Value, String> {
+    let request = serde_json::from_reader(std::io::stdin().lock()).map_err(|e| e.to_string())?;
+    build(request)
+}

@@ -1,0 +1,181 @@
+"""Complete model QA parity: topology, diagnostics and named candidates."""
+from types import SimpleNamespace as NS
+import json
+import subprocess
+import pytest
+from riverfahrplan import qa
+from riverfahrplan.graph import build_graph
+from riverfahrplan.hydrology import build_river_model
+from riverfahrplan.osm import OsmWay, OsmRelation
+from test_structural_qa_rust import data
+from test_passage_nodes_rust import fixtures
+
+worker = fixtures.worker
+reference = fixtures.reference
+
+
+def prepared(case):
+    dataset = data("base")
+    result = NS(main_way_ids={10}, main_edge_keys={(1, 2), (2, 3)})
+    model = NS(wikidata_id="Q1", main_path=[3, 2, 1], branches=[], source_branches=[],
+               passages=[], source_waterbody=None, mouth_receiver=None, metadata={})
+    def branch(name="Named 🦦", relation=None, ways=None, kind="stream"):
+        return NS(label=name, name=name, relation_id=relation, way_id=11,
+                  way_ids=ways or [], waterway_type=kind)
+    if case == "multiple": dataset.relations[19] = OsmRelation(19, dict(dataset.relations[20].tags), [])
+    if case == "missing": dataset.relations[20].members += [{"type": "way", "ref": 99}]
+    if case == "duplicate": dataset.relations[20].members *= 2
+    if case == "unsupported": dataset.ways[10].tags = {"waterway": "dam"}
+    if case == "untyped": dataset.ways[10].tags = {}
+    if case == "empty_type": dataset.ways[10].tags = {"waterway": ""}
+    if case == "pressurised": dataset.ways[10].tags["waterway"] = "pressurised"
+    if case == "missing_node": dataset.ways[10].node_ids = [1, 98, 99, 99]
+    if case == "disconnected": result.main_edge_keys.add((98, 99))
+    if case == "no_edges": result.main_edge_keys.clear()
+    if case == "self_edge": result.main_edge_keys.add((98, 98))
+    if case == "reversed": dataset.ways[10].node_ids = [3, 2, 1]
+    if case == "mixed": dataset.ways[10].node_ids = [1, 2, 3, 2]
+    if case == "repeated_path": model.main_path = [3, 2, 1, 2]
+    if case == "missing_way": result.main_way_ids.add(999)
+    if case.startswith("named"):
+        model.branches = [branch()]
+        if case == "named_duplicate": model.branches *= 2
+        if case == "named_multi":
+            dataset.ways[12] = OsmWay(12, [2, 1], {})
+            model.branches[0].way_ids = [12, 11, 12, 999]
+        if case == "named_qt": dataset.ways[11].tags["wikidata"] = "Q2"
+        if case == "named_empty_qt": dataset.ways[11].tags["wikidata"] = ""
+        if case == "named_fish": model.branches[0].waterway_type = "fish_pass"
+        if case == "named_empty": model.branches[0].label = ""
+        if case == "named_missing": model.branches[0].way_id = 999
+        if case in {"named_relation", "named_partial", "named_relation_qt", "named_relation_way_qt"}:
+            dataset.relations[21] = OsmRelation(21, {}, [{"type": "way", "ref": 11}])
+            model.branches[0].relation_id = 21
+            if case == "named_partial": dataset.relations[21].members.append({"type": "way", "ref": 999})
+            if case == "named_relation_qt": dataset.relations[21].tags["wikidata"] = "Q2"
+            if case == "named_relation_way_qt": dataset.ways[11].tags["wikidata"] = "Q2"
+    if case == "sources": model.source_branches = [branch(), branch(kind="fish_pass")]
+    if case == "objects":
+        model.passages = [NS(label="P", object_type="way", osm_id=11), NS(label="Other", object_type="node", osm_id=1)]
+        model.source_waterbody = NS(name="Source", object_type="relation", osm_id=20)
+        model.mouth_receiver = NS(name="Mouth", object_type="way", osm_id=11)
+    if case == "diagnostics":
+        model.metadata = {
+            "unresolved_side_stream_components": [dict(reason=reason, way_id=11, canal_id="W11",
+                outlet_node_id=1, inlet_node_id=3, node_ids=[1, 3], way_ids=[11], node_count=10,
+                limit=9, parent_relation_id=20) for reason in ["cycle", "too_large", "path_limit", "reversed_canal_way", "unknown"]],
+            "terminal_connection_diagnostics": [dict(reason=reason, relation_id=20, relation_ids=[], extra="opaque")
+                for reason in ["overlapping_identity", "additional_contacts", "uncertain_parent_direction",
+                               "incomplete_parent_continuation", "multiple_parent_rivers", "unknown"]],
+            "incomplete_side_stream_paths": [{"way_id": 11, "missing_segments": [[1, 98], [98, 3]], "missing_nodes": [98]}]}
+    if case == "zero_parent": model.metadata = {"terminal_connection_diagnostics": [{"reason": "unknown", "relation_id": 0}]}
+    if case == "null_parent": model.metadata = {"terminal_connection_diagnostics": [{"reason": "unknown", "relation_id": None}]}
+    if case == "null_reason": model.metadata = {"terminal_connection_diagnostics": [{"reason": None, "relation_id": 20}]}
+    if case == "identity_fallback": model.wikidata_id = "R20"; dataset.relations[20].tags.pop("wikidata")
+    return dataset, result, model
+
+
+CASES = ["base", "multiple", "missing", "duplicate", "unsupported", "untyped", "empty_type",
+         "pressurised", "missing_node", "disconnected", "no_edges", "self_edge", "reversed", "mixed",
+         "repeated_path", "missing_way", "named", "named_duplicate", "named_multi", "named_qt",
+         "named_empty_qt", "named_fish", "named_empty", "named_missing", "named_relation",
+         "named_partial", "named_relation_qt", "named_relation_way_qt", "sources", "objects",
+         "diagnostics", "zero_parent", "null_parent", "null_reason", "identity_fallback"]
+
+
+@pytest.mark.parametrize("case", CASES)
+@pytest.mark.parametrize("backend", ["rust", "compare"])
+def test_complete_model_qa(case, backend, worker):
+    dataset, result, model = prepared(case)
+    expected = qa.collect_osm_qa_findings(dataset, result, model)
+    actual = qa.collect_osm_qa_findings(dataset, result, model, backend=backend, rust_command=worker)
+    assert actual == expected
+    assert [f.as_dict() for f in actual] == [f.as_dict() for f in expected]
+
+
+@pytest.mark.parametrize("name,filename,identity,old", reference.CASES)
+@pytest.mark.parametrize("backend", ["rust", "compare"])
+def test_frozen_model_qa(name, filename, identity, old, backend, worker):
+    dataset = reference.load_case(filename, old)
+    if name == "equal_paths": del dataset.ways[13]
+    result = build_graph(dataset, identity)
+    model = build_river_model(dataset, result, identity)
+    expected = qa.collect_osm_qa_findings(dataset, result, model)
+    assert qa.collect_osm_qa_findings(dataset, result, model, backend=backend, rust_command=worker) == expected
+
+
+def test_native_qa_does_not_execute_python_rules(worker, monkeypatch):
+    dataset, result, model = prepared("named_relation")
+    expected = qa.collect_osm_qa_findings(dataset, result, model)
+    def forbidden(*args, **kwargs): raise AssertionError("Python model QA executed")
+    for name in ["collect_osm_qa_findings_python", "_target_waterway_relations", "_named_waterway_candidates", "_missing_wikidata_findings", "is_flowing_waterway"]:
+        monkeypatch.setattr(qa, name, forbidden)
+    monkeypatch.setattr(qa.nx, "Graph", forbidden)
+    assert qa.collect_osm_qa_findings(dataset, result, model, backend="rust", rust_command=worker) == expected
+
+
+def test_default_and_invalid_backends():
+    dataset, result, model = prepared("missing")
+    assert qa.collect_osm_qa_findings(dataset, result, model, rust_command="missing")
+    with pytest.raises(ValueError, match="backend"):
+        qa.collect_osm_qa_findings(dataset, result, model, backend="invalid")
+
+
+@pytest.mark.parametrize("corruption", ["schema", "code", "message", "severity", "river", "identity", "details", "extra"])
+def test_invalid_worker_responses(corruption, monkeypatch):
+    from riverfahrplan import model_qa_rust
+    dataset, result, model = prepared("missing")
+    finding = {"code": "missing_main_way_nodes", "message": "Evidence", "severity": "error",
+               "wikidata_id": "Q1", "object_type": "way", "osm_id": 10, "details": {"node_ids": [99]}}
+    response = {"schema_version": 1, "findings": [finding]}
+    if corruption == "schema": response["schema_version"] = True
+    if corruption == "code": finding["code"] = "invented"
+    if corruption == "message": finding["message"] = None
+    if corruption == "severity": finding["severity"] = "fatal"
+    if corruption == "river": finding["wikidata_id"] = "unknown"
+    if corruption == "identity": finding["osm_id"] = True
+    if corruption == "details": finding["details"] = []
+    if corruption == "extra": finding["extra"] = 1
+    def fake(command, flag, payload, timeout, *, decoder): return decoder(response)
+    monkeypatch.setattr(model_qa_rust, "_run", fake)
+    with pytest.raises(ValueError):
+        qa.collect_osm_qa_findings(dataset, result, model, backend="rust", rust_command="unused")
+
+
+def test_pipeline_native_qa_and_metadata(worker, tmp_path):
+    from riverfahrplan.pipeline import load_dataset_file, process
+    dataset = load_dataset_file(fixtures.ROOT / "tests/fixtures/simple_river.json")
+    outputs = []
+    messages = []
+    for backend in ["python", "rust"]:
+        progress = []
+        target = tmp_path / (backend + ".json")
+        process("QTEST", dataset, target, tmp_path / (backend + ".svg"),
+                qa_backend=backend, metadata_backend=backend, rust_command=worker, progress=progress.append)
+        stored = json.loads(target.read_text())
+        outputs.append((stored["metadata"]["qa_findings"], stored["metadata"]["osm_objects"]))
+        messages.append([m for m in progress if m.startswith("QA-Hinweis")])
+    assert outputs[0] == outputs[1]
+    assert messages[0] == messages[1]
+
+
+@pytest.mark.parametrize("corruption", ["schema", "node", "way", "relation", "extra", "diagnostic", "diagnostic_type", "reference"])
+def test_invalid_requests(corruption, worker, monkeypatch):
+    from riverfahrplan import model_qa_rust
+    dataset, result, model = prepared("diagnostics")
+    payload = {}
+    def capture(command, flag, request_data, timeout, *, decoder):
+        payload.update(request_data)
+        return []
+    monkeypatch.setattr(model_qa_rust, "_run", capture)
+    qa.collect_osm_qa_findings(dataset, result, model, backend="rust", rust_command=worker)
+    if corruption == "schema": payload["schema_version"] = 45
+    if corruption == "node": payload["node_ids"].append(1)
+    if corruption == "way": payload["ways"].append(payload["ways"][0])
+    if corruption == "relation": payload["relations"].append(payload["relations"][0])
+    if corruption == "extra": payload["extra"] = True
+    if corruption == "diagnostic": del payload["model"]["metadata"]["unresolved_side_stream_components"][0]["outlet_node_id"]
+    if corruption == "diagnostic_type": payload["model"]["metadata"]["unresolved_side_stream_components"] = {}
+    if corruption == "reference": payload["relations"][0]["members"][0]["reference"] = "invalid"
+    process = subprocess.run([str(worker), "--model-qa"], input=json.dumps(payload), text=True, capture_output=True)
+    assert process.returncode != 0

@@ -1,8 +1,7 @@
 """Proof adapter for native Way and water-control relation event projection."""
 import math
 
-from .graph import GEOD
-from .graph_rust import _run
+from .graph_rust import _run, geodesic_runtime_contract
 from .model import RiverEvent
 from .structure_relations import WAY_EVENT_RULES, STRUCTURE_EVENT_RULES
 
@@ -20,7 +19,7 @@ def project_events(dataset, path, distances, node_events, passages, *, backend="
 
     if backend == "python":
         return reference()
-    request = {"schema_version": 15, "relations_only": relations_only,
+    request = {"schema_version": 38, "geodesic_runtime": geodesic_runtime_contract(), "relations_only": relations_only,
                "nodes": [{"id": n.osm_id, "lon": n.lon, "lat": n.lat} for n in dataset.nodes.values()],
                "ways": [{"id": w.osm_id, "nodes": w.node_ids, "tags": w.tags} for w in dataset.ways.values()],
                "relations": [{"id": r.osm_id, "tags": r.tags,
@@ -28,9 +27,7 @@ def project_events(dataset, path, distances, node_events, passages, *, backend="
                               "node_ids": [int(m["ref"]) for m in r.members if m.get("type") == "node" and m.get("ref") is not None]}
                              for r in dataset.relations.values()],
                "path": [{"id": n, "distance_m": distances[n]} for n in path],
-               "segments": [{"nodes": [a, b], "start_distance_m": distances[a],
-                             "length_m": abs(GEOD.inv(dataset.nodes[a].lon, dataset.nodes[a].lat,
-                                                       dataset.nodes[b].lon, dataset.nodes[b].lat)[2])}
+               "segments": [{"nodes": [a, b], "start_distance_m": distances[a]}
                             for a, b in zip(path, path[1:]) if a in dataset.nodes and b in dataset.nodes],
                "node_events": [{"id": n, "kind": e.kind} for n, e in node_events.items()],
                "passages": [{k: getattr(p, k) for k in ("object_type", "osm_id", "downstream_node_id",

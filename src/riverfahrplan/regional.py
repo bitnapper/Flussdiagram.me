@@ -21,7 +21,8 @@ except ImportError:  # Windows has no resource module.
 from . import __version__
 from .build_metrics import write_build_metrics
 from .build_deferrals import BuildDeferrals, DEFERRALS
-from .build_cache import DatasetFingerprints, generator_digest, reusable, save_state, STATE_FILE
+from .build_cache import DatasetFingerprints, generator_digest, reusable, save_state, STATE_FILE, backend_fingerprint
+from .backend_selection import validate_backend
 from .areas import AreaIndex
 from .catalogue import (
     CATALOGUE_WATERWAYS,
@@ -297,7 +298,7 @@ def _missing_main_edges_details(dataset, river_id):
 
 def _render_river_case(wikidata_id, river_dataset, case_dir, layout_preset,
                        vertical_scale, stylesheet_path, way_river_ids=None,
-                       standalone_svg=False):
+                       standalone_svg=False, *, model_backend="python", rust_command=None):
     """Render one isolated river; return messages for ordered parent output."""
     started = time.perf_counter()
     messages = []
@@ -314,6 +315,8 @@ def _render_river_case(wikidata_id, river_dataset, case_dir, layout_preset,
             geojson_path=case_dir / f"{wikidata_id}.geojson",
             phase_timings=phase_seconds,
             way_river_ids=way_river_ids,
+            **({} if model_backend == "python" else
+               {"model_backend": model_backend, "rust_command": rust_command}),
         )
         (case_dir / f"{wikidata_id}-embedded.svg").unlink(missing_ok=True)
         if standalone_svg:
@@ -322,6 +325,7 @@ def _render_river_case(wikidata_id, river_dataset, case_dir, layout_preset,
                 model, case_dir / f"{wikidata_id}-standalone.svg",
                 layout_preset=layout_preset, vertical_scale=vertical_scale,
                 stylesheet_path=stylesheet_path, waterway_link_mode="standalone",
+                **({} if model_backend == "python" else {"backend": model_backend, "rust_command": rust_command}),
             )
             phase_seconds["standalone_svg_seconds"] = round(
                 time.perf_counter() - standalone_started, 3
@@ -815,7 +819,23 @@ def build_regional_site(
     catchment_cache=None,
     refresh_catchments=False,
     catchment_jobs=None,
+    areas_backend="python",
+    rust_command=None,
+    structural_qa_backend="python",
+    manifest_backend="python",
+    model_backend="python",
+    tiles_backend=None,
+    connected_waterbodies_backend=None,
 ):
+    validate_backend(model_backend, rust_command)
+    tiles_backend = model_backend if tiles_backend is None else tiles_backend
+    connected_waterbodies_backend = model_backend if connected_waterbodies_backend is None else connected_waterbodies_backend
+    backend_context = backend_fingerprint({"model": model_backend, "areas": areas_backend,
+                                          "structural_qa": structural_qa_backend,
+                                          "manifest": manifest_backend, "tiles": tiles_backend,
+                                          "connected_waterbodies": connected_waterbodies_backend}, rust_command)
+    if resume and any(value != "python" for value in backend_context["components"].values()):
+        raise ValueError("--resume cannot validate native backends; use --incremental")
     progress = progress or (lambda _message: None)
     if catchment_jobs is not None and (not isinstance(catchment_jobs, int) or not 1 <= catchment_jobs <= 32):
         raise ValueError("Catchment jobs must be between 1 and 32")
@@ -853,6 +873,8 @@ def build_regional_site(
     structural_findings = collect_structural_qa_findings(
         dataset,
         set(available_ids) | set(requested_ids),
+        **({} if structural_qa_backend == "python" else
+           {"backend": structural_qa_backend, "rust_command": rust_command}),
     )
     finding_codes_by_qid = {}
     for finding in structural_findings:
@@ -883,15 +905,24 @@ def build_regional_site(
     deferred_results = {}
     render_options = {"generator": generator_digest(stylesheet_path), "layout": layout_preset,
                       "vertical_scale": vertical_scale, "standalone_svg": standalone_svg,
-                      "boundary_metadata": boundary_dataset is not None}
+                      "boundary_metadata": boundary_dataset is not None,
+                      "backends": backend_context}
 
     def cached(wikidata_id):
         if wikidata_id in deferred_results:
             result = deferred_results[wikidata_id]
             return result, [result["message"]], 0.0, None, {}
-        if not (resume or incremental):
+        if "compare" in backend_context["components"].values() or not (resume or incremental):
             return None
         case_dir = output_dir / "rivers" / wikidata_id
+        if resume:
+            try:
+                state = json.loads((case_dir / STATE_FILE).read_text())
+                previous = state.get("backends", {}).get("components", {})
+                if any(value != "python" for value in previous.values()):
+                    return None
+            except (OSError, ValueError, AttributeError):
+                pass
         if incremental and not reusable(case_dir, signatures[wikidata_id], wikidata_id, standalone_svg):
             return None
         # Migrate the previous pair without recalculating the river. Never
@@ -909,7 +940,8 @@ def build_regional_site(
         if not standalone_svg and export.is_file():
             export.unlink()
         try:
-            entry = manifest_entry(case_dir, output_dir)
+            entry = manifest_entry(case_dir, output_dir,
+                **({} if manifest_backend == "python" else {"backend": manifest_backend, "rust_command": rust_command}))
         except (OSError, ValueError, KeyError, TypeError):
             return None
         if (entry.get("river_id") or entry["wikidata_id"]) != wikidata_id:
@@ -1013,6 +1045,8 @@ def build_regional_site(
                         wikidata_id, river_dataset, output_dir / "rivers" / wikidata_id,
                         layout_preset, vertical_scale, stylesheet_path, way_river_ids,
                         standalone_svg,
+                        **({} if model_backend == "python" else
+                           {"model_backend": model_backend, "rust_command": rust_command}),
                     )
                 else:
                     preparation = time.perf_counter() - started
@@ -1046,6 +1080,8 @@ def build_regional_site(
                             output_dir / "rivers" / wikidata_id,
                             layout_preset, vertical_scale, stylesheet_path, way_river_ids,
                             standalone_svg,
+                            **({} if model_backend == "python" else
+                               {"model_backend": model_backend, "rust_command": rust_command}),
                         )
                         pending[future] = (position, wikidata_id, preparation)
                 except Exception as exc:
@@ -1080,7 +1116,8 @@ def build_regional_site(
     progress("Abschluss: Gewässerverarbeitung beendet; Nachbereitung beginnt …")
     if boundary_dataset is not None:
         progress("Abschluss: Bereichsmetadaten zuordnen …")
-        area_index = AreaIndex(boundary_dataset)
+        area_index = (AreaIndex(boundary_dataset) if areas_backend == "python" else
+                      AreaIndex(boundary_dataset, backend=areas_backend, rust_command=rust_command))
         for position, case_dir in enumerate(successful_dirs, start=1):
             river_path = case_dir / "river.json"
             river = json.loads(river_path.read_text(encoding="utf-8"))
@@ -1091,8 +1128,8 @@ def build_regional_site(
                     branch.get("junction_lon"),
                     branch.get("junction_lat"),
                 )
-            river_path.write_text(json.dumps(river, ensure_ascii=False, separators=(",", ":")),
-                                  encoding="utf-8")
+            from .json_writer_rust import write_json
+            write_json(river, river_path, backend=model_backend, rust_command=rust_command)
             if position % 5000 == 0 or position == len(successful_dirs):
                 progress(f"Abschluss: Bereichsmetadaten {position}/{len(successful_dirs)} Gewässer")
         stage_times["areas_seconds"] = round(time.perf_counter() - stage_started, 3)
@@ -1104,7 +1141,8 @@ def build_regional_site(
         reused_ids = {result["wikidata_id"] for result in results if result.get("reused")}
         for position, case_dir in enumerate(successful_dirs, start=1):
             if case_dir.name not in reused_ids or boundary_dataset is not None:
-                save_state(case_dir, signatures[case_dir.name], case_dir.name, standalone_svg)
+                save_state(case_dir, signatures[case_dir.name], case_dir.name, standalone_svg,
+                           backend_context=backend_context)
             if position % 5000 == 0 or position == len(successful_dirs):
                 progress(f"Abschluss: Cache-Status {position}/{len(successful_dirs)} Gewässer")
 
@@ -1112,7 +1150,8 @@ def build_regional_site(
     progress("Abschluss: Manifest erstellen …")
     manifest_started = time.perf_counter()
     manifest_path, manifest = write_manifest(
-        successful_dirs, output_dir / "manifest.json"
+        successful_dirs, output_dir / "manifest.json",
+        **({} if manifest_backend == "python" else {"backend": manifest_backend, "rust_command": rust_command}),
     )
     stage_times["manifest_seconds"] = round(time.perf_counter() - manifest_started, 3)
     successful_ids = {
@@ -1133,13 +1172,16 @@ def build_regional_site(
     waterbody_findings = []
     connected_waterbody_count = publish_connected_waterbodies(
         dataset, catalogue, manifest, output_dir, successful_ids, findings=waterbody_findings, standalone_svg=standalone_svg,
+        **({} if connected_waterbodies_backend == "python" else
+           {"backend": connected_waterbodies_backend, "rust_command": rust_command}),
     )
     stage_times["connected_waterbodies_seconds"] = round(time.perf_counter() - waterbody_started, 3)
     progress(f"Gewässerflächen: {connected_waterbody_count} veröffentlicht; "
              f"{len(waterbody_findings)} Geometriehinweise (Details: build-report.json)")
     progress("Abschluss: Web-Index und Katalogkacheln erstellen …")
     web_catalogue_started = time.perf_counter()
-    web_index_path, tile_count = write_web_catalogue(catalogue, manifest, output_dir)
+    web_index_path, tile_count = write_web_catalogue(catalogue, manifest, output_dir,
+        **({} if tiles_backend == "python" else {"backend": tiles_backend, "rust_command": rust_command}))
     stage_times["web_catalogue_seconds"] = round(time.perf_counter() - web_catalogue_started, 3)
     progress(f"Web-Index: {web_index_path}; {tile_count} Katalogkacheln")
     progress("Abschluss: Website und SEO-Seiten erstellen …")
@@ -1152,6 +1194,7 @@ def build_regional_site(
     failures = [result for result in results if result["status"] == "error"]
     report = {
         "schema_version": REGIONAL_REPORT_SCHEMA_VERSION,
+        "backends": backend_context,
         "generator": {"name": "osm-river-fahrplan", "version": __version__},
         "sources": list(source_names),
         "selection": {
@@ -1281,6 +1324,9 @@ def make_parser():
     )
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--osmium-command", default="osmium")
+    parser.add_argument("--model-backend", choices=["python", "rust", "compare"], default="python",
+                        help="portierte Modell-, QA- und statische Exportstufen (Standard: python)")
+    parser.add_argument("--rust-command", type=Path, help="Pfad zum nativen Worker")
     parser.add_argument(
         "--wikidata-id",
         action="append",
@@ -1331,6 +1377,10 @@ def make_parser():
 
 def main():
     args = make_parser().parse_args()
+    if args.model_backend != "python" and not args.rust_command:
+        make_parser().error("--model-backend requires --rust-command")
+    if args.resume and args.model_backend != "python":
+        make_parser().error("--resume cannot validate native backends; use --incremental")
     if args.catchment_jobs is not None and not 1 <= args.catchment_jobs <= 32:
         make_parser().error("--catchment-jobs benötigt einen Wert zwischen 1 und 32")
     quiet_status = _QuietStatus() if args.quiet else None
@@ -1392,6 +1442,8 @@ def main():
             catchment_cache=args.catchment_cache,
             refresh_catchments=args.refresh_catchments,
             catchment_jobs=args.catchment_jobs,
+            **({} if args.model_backend == "python" else
+               {"model_backend": args.model_backend, "rust_command": args.rust_command}),
         )
         summary = report["summary"]
         if quiet_status is not None:

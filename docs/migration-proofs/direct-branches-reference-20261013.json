@@ -1,0 +1,238 @@
+{
+  "schema_version": 1,
+  "migration": "complete native direct main-stem branch assembly",
+  "base_commit": "98fbe7aeef2fed3c060b597200436cc9a4273ebb",
+  "source_sha256": {
+    "rust/catalogue-geometry/src/direct_branches.rs": "d892fc82bd3ca3547b2f51a0b9caa60681b2da4d72efab4c6f734baa0808de6a",
+    "rust/catalogue-geometry/src/way_metadata.rs": "8ffdd13601890249f656ad54ce5ddf1d32b4e507c9138b69c48032e06ab8a16c",
+    "rust/catalogue-geometry/src/branch_topology.rs": "2523875d636823909e5b7b8ca72d442629c5647114b66f8bc579e5bc6cbb13a1",
+    "rust/catalogue-geometry/src/side_feature_assembly.rs": "12a7adc2f465482e3d3e9fe7ab378fb8682a13628982824e571bd72e40ef40d1",
+    "rust/catalogue-geometry/src/main.rs": "5a2535cafe7e4df154d6d7913036980b7678561847155e0be85b514b73e2c9bc",
+    "src/riverfahrplan/direct_branches.py": "a7054258f7db739d07e4a64173e90e6bc6b02735e9814c7bc3ae92b21f92b9f3",
+    "src/riverfahrplan/hydrology.py": "d0210252cf4154755c9dfd9d2c102b7347d3d08ca4aa1d3266d126fae36db516",
+    "scripts/check-graph-reference.py": "bc74b39615590f65b726585deca15c3236b3d45c7b5b503c8119e9ec83194d09",
+    "tests/test_direct_branches_rust.py": "07ea72403ff8cef74f1225dde6114c3fa034e12e13aba773332529e45fd6e599"
+  },
+  "worker_sha256": "4a9c0b42f204a0ccc1313b51fa6d52dc25815ffa2c11de532fa342f0f44639c4",
+  "release_codegen_units": 1,
+  "input_sha256": {
+    "simple": "74c3517c882418518de091146bc1654df1ed1131550339331dd35baad3eedf31",
+    "side_stream": "742fd1f699cc4857a3bac6737ecb7669a6968188ae716ffa308589a2c31164ad",
+    "osm_relation": "42868d9ec2cba62deb8a9aa8d27fd739e7bf4e5ddd716cb61d109da1174bf5e3",
+    "rhumekanal": "b80d07a2b2b534a39dddf4706ada79ebf85402d4cbf81a549f6132104c6555f1",
+    "rhumekanal_old": "e2810a869c7406db2f75cbfbba937e28151ec24a036fa8529240043a4cd21c0e",
+    "muehlengraben": "6ebe4a273b54567fd82532026d852ca0de5b770663816762bc922fc5e7bb586c",
+    "edge_cases": "dfb5e9ca16ad7f7cfbc29ad7f2c749a5e6213dfc81357627f1dfd879a16ceda7",
+    "equal_paths": "e2259293406ba0fbf186c50fe10bd683e800b97e59866136b74fb31ad7cd125a"
+  },
+  "reports": {
+    "rust": {
+      "backend": "rust",
+      "path_backend": "rust",
+      "stem_backend": "rust",
+      "events_backend": "rust",
+      "projection_backend": "rust",
+      "crossings_backend": "rust",
+      "structure_backend": "rust",
+      "dam_backend": "rust",
+      "passages_backend": "rust",
+      "polygons_backend": "rust",
+      "waterbodies_backend": "rust",
+      "sources_backend": "rust",
+      "connections_backend": "rust",
+      "donor_backend": "rust",
+      "context_backend": "rust",
+      "side_paths_backend": "rust",
+      "topology_backend": "rust",
+      "groups_backend": "rust",
+      "side_metadata_backend": "rust",
+      "side_routes_backend": "rust",
+      "underground_backend": "rust",
+      "underground_flags_backend": "rust",
+      "transfers_backend": "rust",
+      "finalize_backend": "rust",
+      "canal_backend": "rust",
+      "side_features_backend": "rust",
+      "direct_branches_backend": "rust",
+      "platform": "Linux-6.18.44-x86_64-with-glibc2.39",
+      "python": "3.12.14",
+      "versions": {
+        "networkx": "3.7",
+        "pyproj": "3.8.0",
+        "shapely": "2.2.0"
+      },
+      "runs": 3,
+      "timings": {
+        "simple": {
+          "seconds": [
+            0.20435738499963918,
+            0.07487339500039525,
+            0.06474788399918907
+          ],
+          "median_seconds": 0.07487339500039525
+        },
+        "side_stream": {
+          "seconds": [
+            0.09131667900055618,
+            0.07872101799966913,
+            0.08207372800006851
+          ],
+          "median_seconds": 0.08207372800006851
+        },
+        "osm_relation": {
+          "seconds": [
+            0.050808410000172444,
+            0.058661087000473344,
+            0.048749374999715656
+          ],
+          "median_seconds": 0.050808410000172444
+        },
+        "rhumekanal": {
+          "seconds": [
+            0.08086788000036904,
+            0.0796677809994435,
+            0.06289311699947575
+          ],
+          "median_seconds": 0.0796677809994435
+        },
+        "rhumekanal_old": {
+          "seconds": [
+            0.06712100099957752,
+            0.09325059700040583,
+            0.08952096600023651
+          ],
+          "median_seconds": 0.08952096600023651
+        },
+        "muehlengraben": {
+          "seconds": [
+            0.1421585589996539,
+            0.1856202190001568,
+            0.1540376720004133
+          ],
+          "median_seconds": 0.1540376720004133
+        },
+        "edge_cases": {
+          "seconds": [
+            0.08967648599991662,
+            0.07936389699989377,
+            0.058878412999547436
+          ],
+          "median_seconds": 0.07936389699989377
+        },
+        "equal_paths": {
+          "seconds": [
+            0.07240319799984718,
+            0.05879296199964301,
+            0.060721601999830455
+          ],
+          "median_seconds": 0.060721601999830455
+        }
+      },
+      "differences": []
+    },
+    "compare": {
+      "backend": "compare",
+      "path_backend": "compare",
+      "stem_backend": "compare",
+      "events_backend": "compare",
+      "projection_backend": "compare",
+      "crossings_backend": "compare",
+      "structure_backend": "compare",
+      "dam_backend": "compare",
+      "passages_backend": "compare",
+      "polygons_backend": "compare",
+      "waterbodies_backend": "compare",
+      "sources_backend": "compare",
+      "connections_backend": "compare",
+      "donor_backend": "compare",
+      "context_backend": "compare",
+      "side_paths_backend": "compare",
+      "topology_backend": "compare",
+      "groups_backend": "compare",
+      "side_metadata_backend": "compare",
+      "side_routes_backend": "compare",
+      "underground_backend": "compare",
+      "underground_flags_backend": "compare",
+      "transfers_backend": "compare",
+      "finalize_backend": "compare",
+      "canal_backend": "compare",
+      "side_features_backend": "compare",
+      "direct_branches_backend": "compare",
+      "platform": "Linux-6.18.44-x86_64-with-glibc2.39",
+      "python": "3.12.14",
+      "versions": {
+        "networkx": "3.7",
+        "pyproj": "3.8.0",
+        "shapely": "2.2.0"
+      },
+      "runs": 3,
+      "timings": {
+        "simple": {
+          "seconds": [
+            0.203748042999905,
+            0.07296268099980807,
+            0.071404452999559
+          ],
+          "median_seconds": 0.07296268099980807
+        },
+        "side_stream": {
+          "seconds": [
+            0.10223451699948782,
+            0.10051804599970637,
+            0.10740662199987128
+          ],
+          "median_seconds": 0.10223451699948782
+        },
+        "osm_relation": {
+          "seconds": [
+            0.09896509500049433,
+            0.05343998900025326,
+            0.0503033939994566
+          ],
+          "median_seconds": 0.05343998900025326
+        },
+        "rhumekanal": {
+          "seconds": [
+            0.10154932899968117,
+            0.09355515300012485,
+            0.10093444599988288
+          ],
+          "median_seconds": 0.10093444599988288
+        },
+        "rhumekanal_old": {
+          "seconds": [
+            0.09251015800055029,
+            0.08928664900031436,
+            0.08332144700034405
+          ],
+          "median_seconds": 0.08928664900031436
+        },
+        "muehlengraben": {
+          "seconds": [
+            0.17843927100057044,
+            0.15899893599998904,
+            0.17090113800077233
+          ],
+          "median_seconds": 0.17090113800077233
+        },
+        "edge_cases": {
+          "seconds": [
+            0.0780232610004532,
+            0.077308654999797,
+            0.07391754600030254
+          ],
+          "median_seconds": 0.077308654999797
+        },
+        "equal_paths": {
+          "seconds": [
+            0.06616556900007708,
+            0.06239815099979751,
+            0.06762081499982742
+          ],
+          "median_seconds": 0.06616556900007708
+        }
+      },
+      "differences": []
+    }
+  }
+}

@@ -377,7 +377,8 @@ fn build(r: Request) -> Result<Value, String> {
     Ok(json!({"schema_version":1,"events":projected}))
 }
 pub fn run() -> Result<Value, String> {
-    let r = serde_json::from_reader(BufReader::new(io::stdin().lock()))
-        .map_err(|e| format!("invalid structure events request: {e}"))?;
-    build(r)
+    let mut value: Value =
+        serde_json::from_reader(BufReader::new(io::stdin().lock())).map_err(|e| e.to_string())?;
+    crate::proj_geod::prepare_segments(&mut value, 38, 15)?;
+    build(serde_json::from_value(value).map_err(|e| e.to_string())?)
 }

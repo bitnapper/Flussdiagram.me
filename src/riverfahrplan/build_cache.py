@@ -3,6 +3,8 @@ import hashlib
 import json
 from pathlib import Path
 import tempfile
+import os
+import shutil
 
 SCHEMA_VERSION = 1
 STATE_FILE = '.render-state.json'
@@ -18,6 +20,34 @@ def file_digest(path):
         for block in iter(lambda: stream.read(1024 * 1024), b''):
             result.update(block)
     return result.hexdigest()
+
+
+def backend_fingerprint(components, rust_command=None):
+    """Include the executable and selected C runtimes in native cache keys."""
+    from .backend_selection import validate_backend
+    for backend in components.values():
+        validate_backend(backend, rust_command)
+    result = {"components": dict(components), "selection_schema": 1}
+    if all(backend == "python" for backend in components.values()):
+        return result
+    argv = ([os.fspath(rust_command)] if isinstance(rust_command, (str, os.PathLike))
+            else list(rust_command))
+    executable = shutil.which(argv[0])
+    if executable is None:
+        raise ValueError(f"Rust worker not found: {argv[0]}")
+    result["command"] = argv
+    result["worker_sha256"] = file_digest(executable)
+    result["argument_files"] = [(arg, file_digest(arg)) for arg in argv[1:] if Path(arg).is_file()]
+    if any(components.get(name, "python") != "python" for name in ("model", "connected_waterbodies")):
+        from .underground_flags import proj_runtime
+        proj_library, proj_version = proj_runtime()
+        result["proj"] = {"version": proj_version, "sha256": file_digest(proj_library)}
+    if any(components.get(name, "python") != "python" for name in ("model", "areas", "tiles", "connected_waterbodies")):
+        from .passage_polygons import geos_runtime
+        geos_library, geos_version = geos_runtime()
+        result["geos"] = {"version": geos_version, "sha256": file_digest(geos_library),
+                          "companions": [(p.name, file_digest(p)) for p in sorted(Path(geos_library).parent.glob("libgeos*")) if p.is_file()]}
+    return result
 
 
 def generator_digest(stylesheet_path=None):
@@ -80,10 +110,12 @@ def reusable(case_dir, signature, river_id, standalone_svg=False):
         return False
 
 
-def save_state(case_dir, signature, river_id, standalone_svg=False):
+def save_state(case_dir, signature, river_id, standalone_svg=False, *, backend_context=None):
     case_dir = Path(case_dir)
     data = {'schema_version': SCHEMA_VERSION, 'signature': signature,
             'artifacts': {name: file_digest(case_dir / name) for name in artifacts(river_id, standalone_svg)}}
+    if backend_context is not None:
+        data['backends'] = backend_context
     with tempfile.NamedTemporaryFile('w', encoding='utf-8', dir=case_dir, delete=False) as stream:
         path = Path(stream.name)
         json.dump(data, stream, sort_keys=True)

@@ -242,7 +242,13 @@ def _diagram_features(model, dataset):
     return features
 
 
-def river_geojson(model, dataset):
+def river_geojson(model, dataset, *, backend="python", rust_command=None):
+    from .river_geojson_rust import collect
+    return collect(model, dataset, backend=backend, rust_command=rust_command,
+                   reference=lambda: river_geojson_python(model, dataset))
+
+
+def river_geojson_python(model, dataset):
     """Return the mapped main stem as a web-ready GeoJSON FeatureCollection.
 
     ``RiverModel.main_path`` is ordered from mouth to source because river
@@ -314,11 +320,18 @@ def river_geojson(model, dataset):
     }
 
 
-def write_river_geojson(model, dataset, path, progress=None):
+def write_river_geojson(model, dataset, path, progress=None, *, backend="python", rust_command=None):
     path = Path(path)
+    if backend != "python":
+        from .river_geojson_rust import collect
+        collect(model, dataset, backend=backend, rust_command=rust_command, output_path=path,
+                reference=lambda: river_geojson_python(model, dataset))
+        if progress is not None:
+            progress(f"GeoJSON: geschrieben nach {path}")
+        return path
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(
-        json.dumps(river_geojson(model, dataset), ensure_ascii=False, separators=(",", ":")),
+        json.dumps(river_geojson(model, dataset, backend=backend, rust_command=rust_command), ensure_ascii=False, separators=(",", ":")),
         encoding="utf-8",
     )
     if progress is not None:

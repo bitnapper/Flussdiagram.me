@@ -102,6 +102,8 @@ def formation(dataset, path, river_name, wikidata_id, branches, *, backend, rust
                 raise ValueError("invalid consumed source branch IDs")
         elif consumed:
             raise ValueError("consumed source branches without a formation")
+        rows = [{key: row[key] for key in ("name", "way_ids", "relation_id", "wikidata_id", "destination")}
+                for row in rows]
         return selected, set(consumed), rows, value["rejected_reason"]
 
     actual = _run(rust_command, "--source-formation", request, 300, decoder=decode)

@@ -1,0 +1,74 @@
+{
+  "schema_version": 1,
+  "date": "2026-10-14",
+  "base_remote_head": "ce4b0bea4ffd55340cb0b74d96ab2b950147dab9",
+  "protocol": 55,
+  "python": "3.12.14",
+  "worker_sha256": "e251c67b5488ead34e22c7c01c787dd68facb86d43841f863f1bb137ccfad8a2",
+  "test_counts": {
+    "full_suite": 4871,
+    "new_radial_cases": 83,
+    "rust_unit": 32
+  },
+  "validation": {
+    "full_suite": "passed",
+    "rust_unit": "passed",
+    "clippy_warnings_denied": "passed",
+    "rustfmt": "passed",
+    "installed_wheel": "passed"
+  },
+  "artifacts": {
+    "oderteich-embedded": {
+      "bytes": 6030,
+      "python_sha256": "8c798bb0d271e923c72f51153551c1306bb622c2cb5e348cd3575f65b596e733",
+      "rust_sha256": "8c798bb0d271e923c72f51153551c1306bb622c2cb5e348cd3575f65b596e733"
+    },
+    "oderteich-standalone": {
+      "bytes": 6207,
+      "python_sha256": "62f18ad2164504fb6ff3e308f4cadc38e27b6ec0a9224d3832b9a267f76fc06c",
+      "rust_sha256": "62f18ad2164504fb6ff3e308f4cadc38e27b6ec0a9224d3832b9a267f76fc06c"
+    },
+    "eckertalsperre-embedded": {
+      "bytes": 4296,
+      "python_sha256": "dc0f0631ee10e0f6cfa6d865f79325631aab07a49c993e755c9bf9a769bc0cd1",
+      "rust_sha256": "dc0f0631ee10e0f6cfa6d865f79325631aab07a49c993e755c9bf9a769bc0cd1"
+    },
+    "eckertalsperre-standalone": {
+      "bytes": 4478,
+      "python_sha256": "1f8a6cb2210fa4bece501f3a318e3f58ec5abdd0a08695be424aed7c26225ba0",
+      "rust_sha256": "1f8a6cb2210fa4bece501f3a318e3f58ec5abdd0a08695be424aed7c26225ba0"
+    }
+  },
+  "source_sha256": {
+    "rust/catalogue-geometry/Cargo.toml": "868bee7920f025521031f00ab83c0d89df609c4084a7533b4dbf767d825937a1",
+    "rust/catalogue-geometry/Cargo.lock": "68f57def688a282698132e3d593ae300d2a9df6aa9e4f84cf9763ee4f0b5d106",
+    "rust/catalogue-geometry/src/main.rs": "66d8ded200ad18d61fd4684ccc0d3b4dfe4ab4a5ee687f5183f8a673cf095a12",
+    "rust/catalogue-geometry/src/radial_svg.rs": "7212da144d40138e0a0d87bdb5cf849737bf2af5e822d339aeb3b828e86f9ec5",
+    "src/riverfahrplan/radial_svg_rust.py": "09eaf49d8875cf8b9a6cec2c57e4f37c832db7666a316f722f99bc0c04cfd3d4",
+    "src/riverfahrplan/waterbody_radial.py": "b41dff45b865a424c668044f6b040ce6a7a5d9778ec02ceab972064c46207a70",
+    "src/riverfahrplan/connected_waterbodies.py": "09a4ac286efdf86db85f1d5aa61e5fd8bdff25642ebd569a661c8532490c4b2d",
+    "tests/test_radial_svg_rust.py": "a679934847079e71362562d94dd147711c0dd7ab92e49f8749ba2af0a764ab51"
+  },
+  "visual_checks": {
+    "real_fixtures": [
+      "oderteich",
+      "eckertalsperre"
+    ],
+    "variants": [
+      "embedded",
+      "standalone"
+    ],
+    "schemes": [
+      "light",
+      "existing dark CSS rules"
+    ],
+    "method": "Sharp SVG rasterization and visual inspection; dark rules applied explicitly; no browser/host-page verification",
+    "stress_case": "24 long names: existing reference/native clipping and bottom-centre overlap remains open"
+  },
+  "limits": [
+    "Python remains default",
+    "Common river render plan and compact/wide/metro SVGs remain Python",
+    "No performance or universal Unicode-version parity claim",
+    "Atomic replacement applies per SVG artifact"
+  ]
+}

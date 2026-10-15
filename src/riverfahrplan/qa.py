@@ -62,7 +62,15 @@ MAIN_STREAM_ROLES = {"", "main_stream"}
 SIDE_STREAM_ROLES = {"side_stream", "anabranch", "tributary", "distributary"}
 
 
-def collect_structural_qa_findings(dataset, wikidata_ids=None):
+def collect_structural_qa_findings(dataset, wikidata_ids=None, *, backend="python", rust_command=None):
+    if wikidata_ids is not None:
+        wikidata_ids = tuple(wikidata_ids)
+    from .structural_qa_rust import collect
+    return collect(dataset, wikidata_ids, backend=backend, rust_command=rust_command,
+                   reference=lambda: collect_structural_qa_findings_python(dataset, wikidata_ids))
+
+
+def collect_structural_qa_findings_python(dataset, wikidata_ids=None):
     """Return cheap relation findings that do not require a rendered model."""
     selected_ids = set(wikidata_ids) if wikidata_ids is not None else None
     relations = [
@@ -400,7 +408,13 @@ def _missing_wikidata_findings(dataset, model):
     return findings
 
 
-def collect_osm_qa_findings(dataset, result, model):
+def collect_osm_qa_findings(dataset, result, model, *, backend="python", rust_command=None):
+    from .model_qa_rust import collect
+    return collect(dataset, result, model, backend=backend, rust_command=rust_command,
+                   reference=lambda: collect_osm_qa_findings_python(dataset, result, model))
+
+
+def collect_osm_qa_findings_python(dataset, result, model):
     """Return high-confidence OSM topology findings for console reporting."""
     findings = []
     relations = _target_waterway_relations(dataset, model.wikidata_id)

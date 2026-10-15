@@ -1,0 +1,95 @@
+"""Native boundary area queries using the exact reference GEOS runtime."""
+from .graph_rust import _run
+from .passage_polygons import geos_runtime
+
+
+def _reference(value):
+    # Preserve Python's accepted numeric spelling without evaluating area rules.
+    # Invalid values remain raw: Rust rejects them only when the relation uses them.
+    try:
+        return int(value)
+    except (ValueError, TypeError, OverflowError):
+        return value
+
+
+class NativeAreaIndex:
+    def __init__(self, dataset, *, backend, rust_command):
+        from .areas import PythonAreaIndex
+        self.backend = backend
+        self.rust_command = rust_command
+        self.reference = PythonAreaIndex(dataset) if backend == "compare" else None
+        library, version = geos_runtime()
+        # Snapshot raw inputs at construction, matching the legacy geometry index.
+        self.request = {
+            "schema_version": 44, "geos_library": library, "geos_version": version,
+            "nodes": [{"id": key, "lon": node.lon, "lat": node.lat}
+                      for key, node in dataset.nodes.items()],
+            "ways": [{"key": key, "id": way.osm_id, "nodes": list(way.node_ids),
+                      "tags": dict(way.tags)} for key, way in dataset.ways.items()],
+            "relations": [{"id": rel.osm_id, "tags": dict(rel.tags),
+                           "members": [{"object_type": member.get("type"),
+                                        "reference": _reference(member.get("ref")),
+                                        "role": member.get("role")} for member in rel.members]}
+                          for rel in dataset.relations.values()],
+        }
+        self.areas = self._query("index", [])
+        if self.reference is not None and self.areas != self.reference.areas:
+            raise ValueError("Rust/Python area index mismatch")
+        if self.reference is not None:
+            self.areas = self.reference.areas
+        self._records = {(a["object_type"], a["osm_id"]): a for a in self.areas}
+
+    def _query(self, mode, coordinates):
+        fields = {"object_type", "osm_id", "category", "name", "wikidata_id", "admin_level", "boundary"}
+        allowed = {(obj["id"], kind): obj["tags"]
+                   for kind, collection in (("way", self.request["ways"]),
+                                            ("relation", self.request["relations"])) for obj in collection}
+
+        def decode(value):
+            if (type(value) is not dict or set(value) != {"schema_version", "areas"}
+                    or type(value["schema_version"]) is not int or value["schema_version"] != 1
+                    or type(value["areas"]) is not list):
+                raise ValueError("invalid native area response")
+            for area in value["areas"]:
+                expected_fields = fields | ({"match"} if mode == "point" else set())
+                if (type(area) is not dict or set(area) != expected_fields
+                        or type(area["osm_id"]) is not int or type(area["object_type"]) is not str
+                        or (area["osm_id"], area["object_type"]) not in allowed
+                        or area["category"] not in {"administrative", "protected"}
+                        or mode == "point" and area["match"] not in {"interior", "boundary"}):
+                    raise ValueError("invalid native area identity")
+                tags = allowed[area["osm_id"], area["object_type"]]
+                if any(area[key] != tags.get(tag) for key, tag in
+                       (("name", "name"), ("wikidata_id", "wikidata"),
+                        ("admin_level", "admin_level"), ("boundary", "boundary"))):
+                    raise ValueError("invalid native area metadata")
+            if mode != "index" and value["areas"] != sorted(value["areas"], key=lambda a: (
+                    a["category"], a["admin_level"] or "", a["name"] or "", a["object_type"], a["osm_id"])):
+                raise ValueError("invalid native area order")
+            return value["areas"]
+
+        return _run(self.rust_command, "--areas", {**self.request, "mode": mode,
+                    "coordinates": coordinates}, 300, decoder=decode)
+
+    def intersect(self, path, nodes):
+        coordinates = [] if any(n not in nodes for n in path) else [(nodes[n].lon, nodes[n].lat) for n in path]
+        actual = self._query("intersect", coordinates)
+        actual = [self._records[a["object_type"], a["osm_id"]] for a in actual]
+        actual.sort(key=lambda a: (a["category"], a["admin_level"] or "", a["name"] or "", a["object_type"], a["osm_id"]))
+        if self.reference is not None:
+            expected = self.reference.intersect(path, nodes)
+            if actual != expected:
+                raise ValueError("Rust/Python area intersection mismatch")
+            return expected
+        return actual
+
+    def containing_point(self, lon, lat):
+        actual = self._query("point", [] if lon is None or lat is None else [[lon, lat]])
+        actual = [{**self._records[a["object_type"], a["osm_id"]], "match": a["match"]} for a in actual]
+        actual.sort(key=lambda a: (a["category"], a["admin_level"] or "", a["name"] or "", a["object_type"], a["osm_id"]))
+        if self.reference is not None:
+            expected = self.reference.containing_point(lon, lat)
+            if actual != expected:
+                raise ValueError("Rust/Python area point mismatch")
+            return expected
+        return actual

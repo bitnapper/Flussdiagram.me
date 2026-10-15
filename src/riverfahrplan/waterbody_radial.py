@@ -88,7 +88,7 @@ def choose_primary_outflow(data):
     return None, 'ambiguous_outflows' if outlets else 'no_proven_outflow'
 
 
-def render_radial(data, primary_outflow=None, *, allow_unresolved=False, embedded=True):
+def render_radial_python(data, primary_outflow=None, *, allow_unresolved=False, embedded=True):
     """Render equal radial ports; unresolved diagrams never invent a primary."""
     ports = data['ports']
     outlets = [p for p in ports if p['direction'] == 'outflow']
@@ -103,7 +103,10 @@ def render_radial(data, primary_outflow=None, *, allow_unresolved=False, embedde
     arranged = sorted(ports, key=lambda p: (p is not anchor,
                       (_bearing(data['center'], p) - rotation) % 360,
                       p['river_id'], p['direction']))
-    radius = max(158, len(ports) * 14)
+    body_lines = wrap(data['name'], width=22) or [data['river_id']]
+    # Reserve room for the complete central name, including its widest glyphs.
+    radius = max(158, len(ports) * 14, 26 * (len(body_lines) - 1) + 48,
+                 max(map(len, body_lines)) * 13 + 16)
     reach = radius + 72
     cx, cy = reach + 290, reach + 190
     labels = []
@@ -114,27 +117,51 @@ def render_radial(data, primary_outflow=None, *, allow_unresolved=False, embedde
         return cx + math.sin(theta) * distance, cy - math.cos(theta) * distance
 
     for index, port in enumerate(arranged):
+        lines = wrap(port['name'], width=26) or [port['river_id']]
         angle = index * 360 / len(arranged)
         end = position(angle, reach)
         lx, ly = end
         if abs(lx - cx) < 25:
-            alignment = 'middle'; ly += -31 if ly < cy else 31
+            alignment = 'middle'; ly += -31 - 22 * len(lines) if ly < cy else 31
         else:
             alignment = 'start' if lx > cx else 'end'; lx += 18 if lx > cx else -18
-        lines = wrap(port['name'], width=26) or [port['river_id']]
         labels.append({'port':port, 'angle':angle, 'end':end, 'x':lx, 'y':ly,
                        'alignment':alignment, 'lines':lines, 'height':22*(len(lines)+1)})
-    # Keep labels in their angular order on each side. Move only their text;
-    # waterway segments remain radial and equal in length.
+    # Separate side columns from both the radial pipes and centered labels.
+    # A font-size-wide envelope is conservative for system-font glyphs, including
+    # CJK/emoji, and is shared exactly with the native renderer.
+    middle_width = max((max(map(len, l['lines'])) * 19 for l in labels
+                        if l['alignment'] == 'middle'), default=0)
+    column = max(reach + 18, middle_width // 2 + 28)
     for alignment in ('start', 'end'):
         side = sorted((l for l in labels if l['alignment'] == alignment), key=lambda l:l['y'])
         previous = None
         for label in side:
+            label['x'] = cx + column if alignment == 'start' else cx - column
             if previous:
                 label['y'] = max(label['y'], previous['y'] + previous['height'] + 8)
             previous = label
-    width = 2*cx
-    top = 0 if not embedded else min(cy-radius, min((l['y']-24 for l in labels), default=cy-radius)) - 16
+    # Grow symmetrically and shift all geometry so viewBox still starts at x=0.
+    extent = max([cx] + [abs(l['x'] - cx) + max(
+        max(map(len, l['lines'])) * 19, 18 * 14) /
+        (2 if l['alignment'] == 'middle' else 1) + 16 for l in labels])
+    shift = math.ceil(extent) - cx
+    cx += shift
+    for label in labels:
+        label['x'] += shift
+        label['end'] = (label['end'][0] + shift, label['end'][1])
+    width = 2 * cx
+    top = min(cy-radius, min((l['y']-24 for l in labels), default=cy-radius)) - 16
+    if not embedded:
+        # Keep standalone headings above even the tallest top label.
+        heading_lines = wrap(data['name'], width=max(1, (width - 120) // 32)) or [data['river_id']]
+        heading_bottom = 101 + 38 * (len(heading_lines) - 1)
+        vertical_shift = max(0, math.ceil(heading_bottom + 48 - top))
+        cy += vertical_shift
+        for label in labels:
+            label['y'] += vertical_shift
+            label['end'] = (label['end'][0], label['end'][1] + vertical_shift)
+        top = 0
     bottom = max(cy+radius, max((l['y']+l['height'] for l in labels), default=cy+radius)) + 16
     height = bottom - top
     area_m2 = data.get('area_m2')
@@ -159,9 +186,9 @@ def render_radial(data, primary_outflow=None, *, allow_unresolved=False, embedde
               f'<rect class="background" y="{top}" width="{width}" height="{height}" fill="#f6fafc"/>',
               f'<circle class="lake" cx="{cx}" cy="{cy}" r="{radius}" fill="#d9eff5" stroke="#087ea0" stroke-width="6"/>']
     if not embedded:
-        output += ['<text class="heading" x="60" y="60" font-size="15" letter-spacing="2">STEHENDES GEWÄSSER</text>',
-                   f'<text class="heading" x="60" y="101" font-size="32" font-weight="650">{escape(data["name"])}</text>']
-    body_lines = wrap(data['name'], width=22) or [data['river_id']]
+        output.append('<text class="heading" x="60" y="60" font-size="15" letter-spacing="2">STEHENDES GEWÄSSER</text>')
+        for index, text in enumerate(heading_lines):
+            output.append(f'<text class="heading" x="60" y="{101+38*index}" font-size="32" font-weight="650">{escape(text)}</text>')
     for index, text in enumerate(body_lines):
         output.append(f'<text x="{cx}" y="{cy-10-26*(len(body_lines)-1)+26*index}" text-anchor="middle" font-size="26" font-weight="650">{escape(text)}</text>')
     if area_text:
@@ -185,11 +212,22 @@ def render_radial(data, primary_outflow=None, *, allow_unresolved=False, embedde
                 mx, my = start[0] + dx * fraction, start[1] + dy * fraction
                 output.append(f'<path class="chevron" d="M {mx-ux*4-uy*4:.2f} {my-uy*4+ux*4:.2f} L {mx+ux*3:.2f} {my+uy*3:.2f} L {mx-ux*4+uy*4:.2f} {my-uy*4-ux*4:.2f}"/>')
         lx, ly, alignment = label['x'], label['y'], label['alignment']
-        if alignment != 'middle' and abs(ly - end[1]) > 8:
-            output.append(f'<path class="label-guide" d="M {end[0]:.2f} {end[1]:.2f} L {lx:.2f} {ly-6:.2f}"/>')
+        if alignment != 'middle':
+            guide_x = lx - 8 if alignment == 'start' else lx + 8
+            output.append(f'<path class="label-guide" d="M {end[0]:.2f} {end[1]:.2f} L {guide_x:.2f} {end[1]:.2f} L {guide_x:.2f} {ly-6:.2f} L {lx:.2f} {ly-6:.2f}"/>')
         for index, text in enumerate(label['lines']):
             output.append(f'<text class="name" x="{lx:.2f}" y="{ly+22*index:.2f}" text-anchor="{alignment}">{escape(text)}</text>')
         label_text = 'Primärer Abfluss' if port is primary else names[kind]
         output.append(f'<text class="small" x="{lx:.2f}" y="{ly+22*len(label["lines"]):.2f}" text-anchor="{alignment}">{label_text}</text></a>')
     output.append('</svg>')
     return '\n'.join(output)
+
+
+def render_radial(data, primary_outflow=None, *, allow_unresolved=False, embedded=True, backend="python", rust_command=None):
+    from .backend_selection import validate_backend
+    validate_backend(backend, rust_command)
+    if backend == "python":
+        return render_radial_python(data, primary_outflow, allow_unresolved=allow_unresolved, embedded=embedded)
+    from .radial_svg_rust import render
+    return render(data, primary_outflow, allow_unresolved=allow_unresolved, embedded=embedded,
+                  backend=backend, rust_command=rust_command)

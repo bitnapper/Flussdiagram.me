@@ -91,10 +91,12 @@ def terminal_context_rust(dataset, result, main, path, relation_index, *, comman
             if (set(context['way_ids']) != main_members
                     or any((a, b) not in route_edges for a, b in zip(context['route'], context['route'][1:]))):
                 raise ValueError('invalid parent route')
-            context = {**context, 'way_ids': set(context['way_ids']),
+            context = {**{key: context[key] for key in ('relation_id', 'source_node_id', 'mouth_node_id', 'way_ids', 'all_parent_way_ids', 'route')}, 'way_ids': set(context['way_ids']),
                        'all_parent_way_ids': set(context['all_parent_way_ids'])}
         if not value['has_candidates'] and (context is not None or diagnostics):
             raise ValueError('terminal result without candidates')
+        diagnostics = [{key: item[key] for key in ('reason', 'relation_id', 'node_ids', 'relation_ids') if key in item}
+                       for item in diagnostics]
         return value['has_candidates'], context, diagnostics
 
     candidates, context, diagnostics = _run(command, '--terminal-context', request, timeout, decoder=decode)
