@@ -105,6 +105,7 @@ class SvgRenderPlan:
     branch_geometry: dict | None = None
     terminal_geometry: dict | None = None
     event_symbols: dict | None = None
+    event_annotations: tuple | None = None
     legend_layer: tuple | None = None
     side_event_symbols: dict | None = None
     side_route_geometry: dict | None = None
@@ -2641,26 +2642,85 @@ def _render_planned_event_symbol(event, plan):
     return _event_symbol(event, plan.x, plan.y(event.km))
 
 
+def _event_annotation_python(event, model, plan, debug):
+    """Reference main-course event pointers and label in their original slots."""
+    x, y, out = plan.x, plan.y, []
+    yy = y(event.km)
+    event_key = _event_identity(event)
+    event_slug = _event_slug(event)
+    is_mouth = event.kind == "mouth"
+    sign = plan.event_label_sides[event_key]
+    source_donor_label = ((model.source_donor is not None or model.source_waterbody is not None)
+                          and event.kind == "source"
+                          and event.node_id == model.source_node_id)
+    offset = plan.event_label_offsets.get(event_key, plan.layout.mouth_receiver_half_width + 16 if source_donor_label else 24)
+    text_x = x + sign * offset
+    text_y = plan.label_positions.get(("event", event_key), yy + 5)
+    anchor = "end" if sign < 0 else "start"
+
+    shared_km = event_key in plan.shared_event_km
+    if not is_mouth and (not shared_km or event.label):
+        leader = _label_leader(
+            f"event-label-leader-{event_slug}",
+            x + sign * 10,
+            yy,
+            text_x - sign * 4,
+            text_y - 5,
+            "event-label-leader",
+        )
+        if leader:
+            out.append(leader)
+
+    out.append(
+        _interaction_hitbox(
+            f"event-hitbox-{event_slug}",
+            f"M {x:.2f} {yy:.2f} L {text_x:.2f} {text_y - 5:.2f}",
+            "event-hitbox",
+        )
+    )
+
+    kilometre = f"{event.km:.1f} km"
+    planned_lines = plan.event_label_lines.get(event_key)
+    if planned_lines and len(planned_lines) > 1:
+        # Render the exact footprint used for collision detection, with
+        # its last line on the planned baseline.
+        label_markup = "".join(
+            f'<tspan x="{text_x:.2f}" dy="{-(len(planned_lines) - 1) * 20 if index == 0 else 20}">{escape(line)}</tspan>'
+            for index, line in enumerate(planned_lines)
+        )
+        wrapped = True
+    elif shared_km:
+        label_markup = escape(event.label or "")
+        wrapped = False
+    elif event.label:
+        first, second = _inside_label_parts(
+            event.label, kilometre, anchor
+        )
+        label_markup, wrapped = _joined_label_markup(
+            first, second, text_x, anchor, plan.width
+        )
+    else:
+        label_markup = escape(kilometre)
+        wrapped = False
+    text_parts = [label_markup]
+    if debug:
+        text_parts.append(_debug_trigger(f"debug-card-event-{event_slug}"))
+    if label_markup or debug:
+        out.append(
+            f'<text id="event-label-{event_slug}" class="event-label event-label-{event.kind}'
+            f'{" label-wrapped" if wrapped else ""}" '
+            f'x="{text_x}" y="{text_y:.2f}" text-anchor="{anchor}">{"".join(text_parts)}</text>'
+        )
+    return tuple(out)
+
+
 def _render_event_layer(model, plan, debug):
-    x = plan.x
-    y = plan.y
     out = ['<g id="event-layer" class="svg-layer event-layer">']
     debug_cards = []
 
-    for event in plan.visible_events:
-        yy = y(event.km)
+    for event_index, event in enumerate(plan.visible_events):
         event_key = _event_identity(event)
         event_slug = _event_slug(event)
-        is_mouth = event.kind == "mouth"
-        sign = plan.event_label_sides[event_key]
-        source_donor_label = ((model.source_donor is not None or model.source_waterbody is not None)
-                              and event.kind == "source"
-                              and event.node_id == model.source_node_id)
-        offset = plan.event_label_offsets.get(event_key, plan.layout.mouth_receiver_half_width + 16 if source_donor_label else 24)
-        text_x = x + sign * offset
-        text_y = plan.label_positions.get(("event", event_key), yy + 5)
-        anchor = "end" if sign < 0 else "start"
-
         out.append(
             f'<g id="event-{event_slug}" '
             f'class="event event-object event-object-{event.kind}" '
@@ -2668,61 +2728,11 @@ def _render_event_layer(model, plan, debug):
         )
         out.append(_render_planned_event_symbol(event, plan))
 
-        shared_km = event_key in plan.shared_event_km
-        if not is_mouth and (not shared_km or event.label):
-            leader = _label_leader(
-                f"event-label-leader-{event_slug}",
-                x + sign * 10,
-                yy,
-                text_x - sign * 4,
-                text_y - 5,
-                "event-label-leader",
-            )
-            if leader:
-                out.append(leader)
-
-        out.append(
-            _interaction_hitbox(
-                f"event-hitbox-{event_slug}",
-                f"M {x:.2f} {yy:.2f} L {text_x:.2f} {text_y - 5:.2f}",
-                "event-hitbox",
-            )
-        )
-
-        kilometre = f"{event.km:.1f} km"
-        planned_lines = plan.event_label_lines.get(event_key)
-        if planned_lines and len(planned_lines) > 1:
-            # Render the exact footprint used for collision detection, with
-            # its last line on the planned baseline.
-            label_markup = "".join(
-                f'<tspan x="{text_x:.2f}" dy="{-(len(planned_lines) - 1) * 20 if index == 0 else 20}">{escape(line)}</tspan>'
-                for index, line in enumerate(planned_lines)
-            )
-            wrapped = True
-        elif shared_km:
-            label_markup = escape(event.label or "")
-            wrapped = False
-        elif event.label:
-            first, second = _inside_label_parts(
-                event.label, kilometre, anchor
-            )
-            label_markup, wrapped = _joined_label_markup(
-                first, second, text_x, anchor, plan.width
-            )
-        else:
-            label_markup = escape(kilometre)
-            wrapped = False
-        text_parts = [label_markup]
+        out.extend(_event_annotation_python(event, model, plan, debug)
+                   if plan.event_annotations is None else plan.event_annotations[event_index])
         if debug:
-            card_id, card = _event_debug_card(event, plan.width, model=model)
-            text_parts.append(_debug_trigger(card_id))
+            _card_id, card = _event_debug_card(event, plan.width, model=model)
             debug_cards.append(card)
-        if label_markup or debug:
-            out.append(
-                f'<text id="event-label-{event_slug}" class="event-label event-label-{event.kind}'
-                f'{" label-wrapped" if wrapped else ""}" '
-                f'x="{text_x}" y="{text_y:.2f}" text-anchor="{anchor}">{"".join(text_parts)}</text>'
-            )
         out.append("</g>")
 
     out.append("</g>")

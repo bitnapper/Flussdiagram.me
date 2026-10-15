@@ -893,5 +893,9 @@ pub(crate) fn run(r: &Request) -> Result<Value, String> {
     result["passage_interactions"] = crate::river_svg::passage_interactions(&r.model, &result)?;
     result["passage_labels"] = crate::river_svg::passage_labels(&r.model, &result, r.debug)?;
     result["passage_containers"] = crate::river_svg::passage_containers(&r.model, &result)?;
+    result["event_annotations"] =
+        crate::river_svg::event_annotations(&r.model, &r.layout, &result, r.debug, |km| {
+            geometry.y(km)
+        })?;
     Ok(result)
 }

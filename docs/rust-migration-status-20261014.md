@@ -485,6 +485,29 @@ migration-proofs/passage-container-svg-reference-20261015.json.
 Python montiert weiterhin die Fragmentplätze und Debugkarten. Texte und
 Interaktionen anderer Ebenen, Styles und Gesamtschreiber bleiben Python.
 
+## Fortsetzung: native Ereignisbeschriftungen am Hauptlauf (15. Oktober 2026)
+
+Protokoll 72 ergänzt Führungslinien, Trefferflächen und Beschriftungstexte samt
+Debug-Auslöser für alle sichtbaren Hauptlaufereignisse. Rust erhält die endgültige
+Seite, Abstände, Baselines, geplante Textzeilen, kilometernahe Textreihenfolge und
+bisherige Umbrüche. Metro regeneriert die Fragmente nach der finalen Labelplanung.
+Gemeinsame Kilometerangaben, Mündungen und Quellfortsetzungen behalten ihr Verhalten.
+Die Validierung prüft geordnete Modellindizes, Elemente und Attribute, Pfade,
+endliche Koordinaten, sichtbare Texte, Zeilenstruktur und lokale Debug-Verweise.
+Compare prüft zusätzlich die exakten Fragmente. Fehler erhalten bestehende SVGs.
+
+296 neue Fälle und 716 gezielte Ereignis-/Renderplan-Tests bestehen. Die vollständige
+Suite besteht mit 8.386 Tests am frisch gebauten Release-Worker; 32 Rust-Tests,
+rustfmt, Clippy mit -D warnings und der separat ausgeführte Wheel-Smoketest sind
+erfolgreich. 96 Korpus-SVGs und 240 zusätzliche SVGs sind bytegleich zu Python und
+zum vorherigen committeten Renderer. Die native Ausgabe benötigt keine Python-
+Ereignisbeschriftungs-, Führungs-, Hitbox-, Textreihenfolge-, Umbruch- oder
+Debug-Auslöserhelfer. Nachweise: river-svg-event-annotation-migration.md und
+migration-proofs/event-annotation-svg-reference-20261015.json.
+
+Python montiert weiterhin Ereigniscontainer und Debugkarten. Texte und Interaktionen
+anderer Ebenen, Links, Styles und Gesamtschreiber bleiben Python.
+
 ## Verbleibende Umsetzung
 
 1. Übrige Compact/wide/metro-SVG-Ebenen und Gesamtschreiber portieren; alle Layouts, Hell/Dunkel,

@@ -1550,3 +1550,123 @@ pub(crate) fn passage_containers(model: &Value, plan: &Value) -> Result<Value, S
     }
     Ok(json!(result))
 }
+
+/// Main-course event text and pointers, serialized after final label planning.
+pub(crate) fn event_annotations(
+    model: &Value,
+    layout: &Value,
+    plan: &Value,
+    debug: bool,
+    y: impl Fn(f64) -> f64,
+) -> Result<Value, String> {
+    use crate::river_render_plan::{arr, identity, num, present, text};
+    use serde_json::json;
+    let mut result = Vec::new();
+    let lookup = |field: &str, key: &Value| -> Option<Value> {
+        arr(plan, field)
+            .iter()
+            .find(|p| p[0] == *key)
+            .map(|p| p[1].clone())
+    };
+    let x = num(plan, "x")?;
+    for raw_index in arr(plan, "visible_events") {
+        let index = raw_index.as_u64().ok_or("invalid event annotation index")? as usize;
+        let event = &model["events"][index];
+        let key = identity(event);
+        let slug = format!(
+            "{}-{}",
+            escape(key[0].as_str().unwrap_or("node")),
+            escape(key[1].as_str().unwrap_or("None"))
+        );
+        let kind = text(event, "kind");
+        let label = text(event, "label");
+        let sign = lookup("event_label_sides", &key)
+            .and_then(|v| v.as_f64())
+            .ok_or("missing event annotation side")?;
+        let donor = (present(&model["source_donor"]) || present(&model["source_waterbody"]))
+            && kind == "source"
+            && event["node_id"] == model["source_node_id"];
+        let default_offset = if donor {
+            layout["mouth_receiver_half_width"]
+                .as_i64()
+                .ok_or("invalid source label width")?
+                + 16
+        } else {
+            24
+        };
+        let offset = lookup("event_label_offsets", &key).unwrap_or(json!(default_offset));
+        let tx = x + sign * offset.as_f64().ok_or("invalid event annotation offset")?;
+        let tx_value = if let Some(offset) = offset.as_i64() {
+            json!(plan["x"].as_i64().ok_or("invalid event x")? + sign as i64 * offset)
+        } else {
+            json!(tx)
+        };
+        let tx_raw = crate::artifact_json::number(tx_value.as_number().unwrap());
+        let yy = y(num(event, "km")?);
+        let ty = lookup("label_positions", &json!(["event", key]))
+            .and_then(|v| v.as_f64())
+            .unwrap_or(yy + 5.);
+        let anchor = if sign < 0. { "end" } else { "start" };
+        let shared = arr(plan, "shared_event_km").contains(&&key);
+        let mut parts = Vec::new();
+        if kind != "mouth" && (!shared || !label.is_empty()) && (ty - 5. - yy).abs() >= 0.5 {
+            parts.push(format!("<path id=\"event-label-leader-{slug}\" class=\"label-leader event-label-leader\" d=\"M {:.2} {yy:.2} L {:.2} {:.2}\"/>", x + sign * 10., tx - sign * 4., ty - 5.));
+        }
+        parts.push(format!("<path id=\"event-hitbox-{slug}\" class=\"interaction-hitbox event-hitbox\" d=\"M {x:.2} {yy:.2} L {tx:.2} {:.2}\" aria-hidden=\"true\"/>", ty - 5.));
+        let km = format!("{:.1} km", num(event, "km")?);
+        let lines = lookup("event_label_lines", &key).unwrap_or(json!([]));
+        let lines = lines.as_array().ok_or("invalid event annotation lines")?;
+        let (markup, wrapped) = if lines.len() > 1 {
+            let mut markup = String::new();
+            for (i, line) in lines.iter().enumerate() {
+                let dy = if i == 0 {
+                    -((lines.len() - 1) as i64) * 20
+                } else {
+                    20
+                };
+                markup.push_str(&format!(
+                    "<tspan x=\"{tx:.2}\" dy=\"{dy}\">{}</tspan>",
+                    escape(line.as_str().ok_or("invalid event label line")?)
+                ));
+            }
+            (markup, true)
+        } else if shared {
+            (escape(label), false)
+        } else if label.is_empty() {
+            (escape(&km), false)
+        } else {
+            let (first, second) = if anchor == "start" {
+                (km.as_str(), label)
+            } else {
+                (label, km.as_str())
+            };
+            let combined = format!("{first} — {second}");
+            let available = if anchor == "start" {
+                num(plan, "width")? - tx - 12.
+            } else {
+                tx - 12.
+            };
+            if combined.chars().count() as f64 * 7.5 <= available.max(140.) {
+                (escape(&combined), false)
+            } else {
+                let span_x = if tx_value.is_i64() {
+                    tx_raw.clone()
+                } else {
+                    format!("{tx:.2}")
+                };
+                (format!("<tspan x=\"{span_x}\" dy=\"-0.35em\">{} — </tspan><tspan x=\"{span_x}\" dy=\"1.1em\">{}</tspan>", escape(first), escape(second)), true)
+            }
+        };
+        if !markup.is_empty() || debug {
+            let trigger = if debug {
+                format!(" <a class=\"debug-trigger\" href=\"#debug-card-event-{slug}\"><tspan class=\"debug-trigger-text\">ⓘ</tspan></a>")
+            } else {
+                String::new()
+            };
+            let wrapped = if wrapped { " label-wrapped" } else { "" };
+            parts.push(format!("<text id=\"event-label-{slug}\" class=\"event-label event-label-{}{wrapped}\" x=\"{tx_raw}\" y=\"{ty:.2}\" text-anchor=\"{anchor}\">{markup}{trigger}</text>", escape(kind)));
+        }
+        result.push(json!([index, parts]));
+    }
+    Ok(json!(result))
+}
