@@ -897,5 +897,6 @@ pub(crate) fn run(r: &Request) -> Result<Value, String> {
         crate::river_svg::event_annotations(&r.model, &r.layout, &result, r.debug, |km| {
             geometry.y(km)
         })?;
+    result["event_containers"] = crate::river_svg::event_containers(&r.model, &result)?;
     Ok(result)
 }

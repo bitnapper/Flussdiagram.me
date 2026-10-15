@@ -1,7 +1,9 @@
 # Native compact/wide river render plans
 
-Current protocol is 72: main-course event labels and interactions use final native
-planning and retain text wrapping. See river-svg-event-annotation-migration.md.
+Current protocol is 73: main-course event group boundaries preserve ordered native
+identities. See river-svg-event-container-migration.md.
+Protocol 72 added main-course event labels and interactions with final native
+planning and text wrapping. See river-svg-event-annotation-migration.md.
 Protocol 71 added passage containers and accessible titles with final native sides
 and depths. See river-svg-passage-container-migration.md.
 Protocol 70 added passage text and debug triggers with native escaping and final

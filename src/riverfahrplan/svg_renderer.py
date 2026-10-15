@@ -106,6 +106,7 @@ class SvgRenderPlan:
     terminal_geometry: dict | None = None
     event_symbols: dict | None = None
     event_annotations: tuple | None = None
+    event_containers: tuple | None = None
     legend_layer: tuple | None = None
     side_event_symbols: dict | None = None
     side_route_geometry: dict | None = None
@@ -2714,18 +2715,23 @@ def _event_annotation_python(event, model, plan, debug):
     return tuple(out)
 
 
+def _event_container_python(event):
+    """Reference group boundaries for one main-course event."""
+    object_type, osm_id = _event_identity(event)
+    opening = (f'<g id="event-{object_type}-{osm_id}" '
+               f'class="event event-object event-object-{event.kind}" '
+               f'data-osm-{object_type}-id="{osm_id}">')
+    return opening, "</g>"
+
+
 def _render_event_layer(model, plan, debug):
     out = ['<g id="event-layer" class="svg-layer event-layer">']
     debug_cards = []
 
     for event_index, event in enumerate(plan.visible_events):
-        event_key = _event_identity(event)
-        event_slug = _event_slug(event)
-        out.append(
-            f'<g id="event-{event_slug}" '
-            f'class="event event-object event-object-{event.kind}" '
-            f'data-osm-{event_key[0]}-id="{event_key[1]}">'
-        )
+        opening, closing = (_event_container_python(event) if plan.event_containers is None
+                            else plan.event_containers[event_index])
+        out.append(opening)
         out.append(_render_planned_event_symbol(event, plan))
 
         out.extend(_event_annotation_python(event, model, plan, debug)
@@ -2733,7 +2739,7 @@ def _render_event_layer(model, plan, debug):
         if debug:
             _card_id, card = _event_debug_card(event, plan.width, model=model)
             debug_cards.append(card)
-        out.append("</g>")
+        out.append(closing)
 
     out.append("</g>")
     return out, debug_cards

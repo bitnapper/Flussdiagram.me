@@ -11,7 +11,7 @@ FIELDS = {'schema_version', 'width', 'x', 'top', 'bottom', 'plot', 'height',
           'proportional_reference_plot', 'max_km', 'visible_branches',
           'visible_events', 'legend_kinds', 'branch_kinds', 'passage_kinds',
           'branch_signs', 'passage_placements', 'flexible_label_sides',
-          'event_label_sides', 'label_positions', 'shared_event_km', 'y_values', 'metro_labels', 'event_label_offsets', 'event_label_lines', 'label_x_positions', 'main_stem_layer', 'branch_geometry', 'terminal_geometry', 'event_symbols', 'legend_layer', 'side_event_symbols', 'side_route_geometry', 'side_tributary_geometry', 'passage_shapes', 'passage_interactions', 'passage_labels', 'passage_containers', 'event_annotations'}
+          'event_label_sides', 'label_positions', 'shared_event_km', 'y_values', 'metro_labels', 'event_label_offsets', 'event_label_lines', 'label_x_positions', 'main_stem_layer', 'branch_geometry', 'terminal_geometry', 'event_symbols', 'legend_layer', 'side_event_symbols', 'side_route_geometry', 'side_tributary_geometry', 'passage_shapes', 'passage_interactions', 'passage_labels', 'passage_containers', 'event_annotations', 'event_containers'}
 
 
 def queries(model):
@@ -54,7 +54,7 @@ def packet(model, layout, options):
         seen = {}
         for i, (obj, record) in enumerate(zip(getattr(model, field), data[field])):
             record['_object_token'] = seen.setdefault(id(obj), i)
-    return {'schema_version': 72, 'model': data, 'layout': asdict(layout),
+    return {'schema_version': 73, 'model': data, 'layout': asdict(layout),
             **options, 'y_queries': queries(model)}
 
 
@@ -247,6 +247,7 @@ def validate(value, model, layout, request):
     validate_passage_labels(value, model, request)
     validate_passage_containers(value, model)
     validate_event_annotations(value, model, request)
+    validate_event_containers(value, model)
     validate_legend_layer(value, model, request)
     return value
 
@@ -423,6 +424,30 @@ def validate_terminal_geometry(value, model):
                     except ValueError as error: raise ValueError('invalid native terminal coordinate') from error
             if 'clip-path' in element.attrib and element.get('clip-path') not in {f"url(#{c.get('id')})" for c in root.iter('clipPath')}:
                 raise ValueError('invalid native terminal clip reference')
+
+
+def validate_event_containers(value, model):
+    from .svg_renderer import _event_identity
+    entries, visible = value['event_containers'], value['visible_events']
+    if type(entries) is not list or len(entries) != len(visible):
+        raise ValueError('invalid native event container list')
+    for entry, index in zip(entries, visible):
+        if (type(entry) is not list or len(entry) != 2 or type(entry[0]) is not int or entry[0] != index
+                or type(entry[1]) is not list or len(entry[1]) != 2
+                or any(type(part) is not str for part in entry[1])):
+            raise ValueError('invalid native event container identity/parts')
+        opening, closing = entry[1]
+        if (closing != '</g>' or '<!' in opening or '<?' in opening
+                or opening.count('<') != 1 or not opening.endswith('>')):
+            raise ValueError('invalid native event container boundaries')
+        try: root = ElementTree.fromstring(opening + closing)
+        except ElementTree.ParseError as error: raise ValueError('invalid native event container XML') from error
+        event = model.events[index]; object_type, osm_id = _event_identity(event)
+        attrs = {'id': f'event-{object_type}-{osm_id}',
+                 'class': f'event event-object event-object-{event.kind}',
+                 f'data-osm-{object_type}-id': str(osm_id)}
+        if root.tag != 'g' or root.attrib != attrs or len(root) or root.text is not None or root.tail is not None:
+            raise ValueError('invalid native event container element/attributes')
 
 
 def validate_event_annotations(value, model, request):
@@ -922,6 +947,7 @@ def build(model, layout, options, command):
         legend_layer=tuple(result['legend_layer']),
         event_symbols={id(model.events[i]): markup for i, markup in result['event_symbols']},
         event_annotations=tuple(tuple(parts) for _, parts in result['event_annotations']),
+        event_containers=tuple(tuple(parts) for _, parts in result['event_containers']),
         side_event_symbols={(id(model.branches[i]), j): markup for i, j, markup in result['side_event_symbols']},
         side_route_geometry={id(model.branches[i]): (tuple(lines), dict(offsets)) for i, lines, offsets in result['side_route_geometry']},
         side_tributary_geometry={(id(model.branches[i]), j): tuple(lines) for i, j, lines in result['side_tributary_geometry']},
@@ -967,6 +993,9 @@ def equivalent(actual, expected, model):
     from .svg_renderer import _passage_interactions_python
     if actual.passage_interactions != _passage_interactions_python(expected):
         raise ValueError("Rust/Python passage interaction mismatch")
+    from .svg_renderer import _event_container_python
+    if actual.event_containers != tuple(_event_container_python(e) for e in expected.visible_events):
+        raise ValueError('Rust/Python event container mismatch')
     from .svg_renderer import _event_annotation_python
     if actual.event_annotations != tuple(_event_annotation_python(e, model, expected, expected.debug)
                                          for e in expected.visible_events):
@@ -987,7 +1016,7 @@ def equivalent(actual, expected, model):
     if actual.legend_layer and actual.legend_layer != tuple(_render_legend_layer_python(model, expected)):
         raise ValueError("Rust/Python legend SVG mismatch")
     for field in fields(expected):
-        if field.name not in ('y', 'main_stem_layer', 'branch_geometry', 'terminal_geometry', 'event_symbols', 'legend_layer', 'side_event_symbols', 'side_route_geometry', 'side_tributary_geometry', 'passage_shapes', 'passage_interactions', 'passage_labels', 'passage_containers', 'event_annotations') and getattr(actual, field.name) != getattr(expected, field.name):
+        if field.name not in ('y', 'main_stem_layer', 'branch_geometry', 'terminal_geometry', 'event_symbols', 'legend_layer', 'side_event_symbols', 'side_route_geometry', 'side_tributary_geometry', 'passage_shapes', 'passage_interactions', 'passage_labels', 'passage_containers', 'event_annotations', 'event_containers') and getattr(actual, field.name) != getattr(expected, field.name):
             raise ValueError(f'Rust/Python river render-plan mismatch: {field.name}')
     for name in ('width', 'x', 'top', 'plot', 'bottom', 'height'):
         if type(getattr(actual, name)) is not type(getattr(expected, name)):

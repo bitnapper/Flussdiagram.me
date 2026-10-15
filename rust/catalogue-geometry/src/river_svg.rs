@@ -1670,3 +1670,20 @@ pub(crate) fn event_annotations(
     }
     Ok(json!(result))
 }
+
+/// Group boundaries preserve event identity in visible model-index order.
+pub(crate) fn event_containers(model: &Value, plan: &Value) -> Result<Value, String> {
+    use crate::river_render_plan::{arr, identity, text};
+    use serde_json::json;
+    let mut result = Vec::new();
+    for raw in arr(plan, "visible_events") {
+        let index = raw.as_u64().ok_or("invalid event container index")? as usize;
+        let event = &model["events"][index];
+        let id = identity(event);
+        let object = escape(id[0].as_str().unwrap_or("node"));
+        let osm_id = escape(id[1].as_str().unwrap_or("None"));
+        let opening = format!("<g id=\"event-{object}-{osm_id}\" class=\"event event-object event-object-{}\" data-osm-{object}-id=\"{osm_id}\">", escape(text(event, "kind")));
+        result.push(json!([index, [opening, "</g>".to_owned()]]));
+    }
+    Ok(json!(result))
+}

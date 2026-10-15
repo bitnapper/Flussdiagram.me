@@ -508,6 +508,29 @@ migration-proofs/event-annotation-svg-reference-20261015.json.
 Python montiert weiterhin Ereigniscontainer und Debugkarten. Texte und Interaktionen
 anderer Ebenen, Links, Styles und Gesamtschreiber bleiben Python.
 
+## Fortsetzung: native Ereignis-Container am Hauptlauf (15. Oktober 2026)
+
+Protokoll 73 ergänzt öffnende und schließende Gruppen mit Ereignis-ID, Typklassen
+und OSM-Identitätsattribut. Native Fragmente folgen den endgültigen sichtbaren
+Modellindizes; gleiche IDs, gemeinsame Objekte, große IDs und node/None bleiben
+erhalten. Die Validierung prüft Fragmentgrenzen, XML und alle Attribute; Compare
+prüft die exakten Zeichenketten. Fehler erhalten vorhandene Ausgabedateien.
+
+154 neue Fälle und 870 gezielte Ereignis-/Renderplan-Tests bestehen. Die vollständige
+Suite besteht mit 8.540 Tests am frisch gebauten Release-Worker; 32 Rust-Tests,
+rustfmt, Clippy mit -D warnings und separater Wheel-Smoketest sind erfolgreich.
+96 Korpus-SVGs und 240 zusätzliche SVGs sind bytegleich zu Python und zum vorherigen
+committeten Renderer. Die native Ausgabe funktioniert mit blockierten Python-
+Ereigniscontainer-, Symbol-, Beschriftungs-, Führungs-, Hitbox-, Textreihenfolge-,
+Umbruch- und Debug-Auslöserhelfern. Python montiert weiterhin die äußere Ereignisebene
+und Debugkarten. Nachweise: river-svg-event-container-migration.md und
+migration-proofs/event-container-svg-reference-20261015.json.
+
+Die Umfangsschätzung für die vollständige Python-Ablösung liegt derzeit bei ungefähr
+75 Prozent (Unsicherheit ±10 Prozentpunkte). Das ist keine aus Zeilen oder Tests
+berechnete Kennzahl und kein verbleibender Zeitanteil. Die Begründung und offenen
+Bereiche stehen in rust-migration-progress-20261015.md; Python bleibt Standard.
+
 ## Verbleibende Umsetzung
 
 1. Übrige Compact/wide/metro-SVG-Ebenen und Gesamtschreiber portieren; alle Layouts, Hell/Dunkel,
