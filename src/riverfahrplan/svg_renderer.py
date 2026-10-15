@@ -107,6 +107,7 @@ class SvgRenderPlan:
     event_symbols: dict | None = None
     legend_layer: tuple | None = None
     side_event_symbols: dict | None = None
+    side_route_geometry: dict | None = None
 
 
 DEFAULT_LAYOUT_PRESET = "compact"
@@ -750,7 +751,7 @@ def _render_metro_branch(branch, model, plan, debug, link_mode,
             branch, branch_x, sign, y, width, debug, link_mode,
             show_unnamed_tributaries, show_fish_passes, plan.label_positions,
             metro_labels=plan.metro_labels, label_x_positions=plan.label_x_positions,
-            side_event_symbols=plan.side_event_symbols,
+            side_event_symbols=plan.side_event_symbols, side_route_geometry=plan.side_route_geometry,
         )
         out.extend(details)
         cards.extend(detail_cards)
@@ -762,14 +763,9 @@ def _render_metro_branch(branch, model, plan, debug, link_mode,
     return out, cards
 
 
-def _render_side_details(branch, branch_x, sign, y, width, debug, link_mode,
-                         show_unnamed_tributaries, show_fish_passes,
-                         label_positions, metro_labels=None, label_x_positions=None,
-                         side_event_symbols=None):
-    """Draw features attached to the side spine, not to the main stem."""
+def _render_side_route_geometry_python(branch, branch_x, sign, y, metro_labels=None):
+    """Reference inner-route paths, chevrons and lane offsets."""
     output = []
-    cards = []
-    label_x_positions = label_x_positions or {}
     route_offsets = {}
     if branch.side_paths and branch.connections:
         ports = {item["role"]: item["km"] for item in branch.connections
@@ -823,6 +819,22 @@ def _render_side_details(branch, branch_x, sign, y, width, debug, link_mode,
                 )
                 if indicator:
                     output.append(indicator)
+    return output, route_offsets
+
+
+def _render_side_details(branch, branch_x, sign, y, width, debug, link_mode,
+                         show_unnamed_tributaries, show_fish_passes,
+                         label_positions, metro_labels=None, label_x_positions=None,
+                         side_event_symbols=None, side_route_geometry=None):
+    """Draw features attached to the side spine, not to the main stem."""
+    output = []
+    cards = []
+    label_x_positions = label_x_positions or {}
+    if side_route_geometry is None:
+        route_lines, route_offsets = _render_side_route_geometry_python(branch, branch_x, sign, y, metro_labels)
+    else:
+        route_lines, route_offsets = side_route_geometry[id(branch)]
+    output.extend(route_lines)
     for child in branch.side_tributaries:
         if not _branch_is_visible(child, show_unnamed_tributaries, show_fish_passes):
             continue
@@ -2505,6 +2517,19 @@ def _shared_event_kilometres(model, events, branches, sides):
     return shared
 
 
+def _side_route_geometry_python(branch, plan):
+    sign, layout, y = plan.branch_signs[branch.way_id], plan.layout, plan.y
+    offset = layout.branch_length
+    if not layout.diagonal and branch.rejoin_km is not None:
+        kms = [c["km"] for c in branch.connections]
+        span = max(kms) - min(kms) if kms else abs(branch.rejoin_km - branch.junction_km)
+        if plan.proportional_reference_plot * span / plan.max_km < 48:
+            offset = layout.short_side_stream_length
+    branch_x = plan.x + sign * offset
+    return _render_side_route_geometry_python(branch, branch_x, sign, y,
+                                               {} if layout.diagonal else None)
+
+
 def _side_event_symbol_python(branch, event, plan):
     """Reference coordinates and glyph for one visible side-network event."""
     sign, layout, y = plan.branch_signs[branch.way_id], plan.layout, plan.y
@@ -3107,7 +3132,7 @@ def render_svg(
             detail_output, detail_cards = _render_side_details(
                 branch, branch_x, sign, y, width, debug, waterway_link_mode,
                 show_unnamed_tributaries, show_fish_passes, label_positions,
-                side_event_symbols=plan.side_event_symbols,
+                side_event_symbols=plan.side_event_symbols, side_route_geometry=plan.side_route_geometry,
             )
             out.extend(detail_output)
             debug_cards.extend(detail_cards)

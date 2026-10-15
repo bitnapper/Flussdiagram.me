@@ -1148,24 +1148,20 @@ pub(crate) fn legend(model: &Value, plan: &Value) -> Result<Vec<String>, String>
     Ok(out)
 }
 
-/// Model-indexed glyphs on the parallel spine or its inner routes.
-pub(crate) fn side_event_symbols(
+struct SideRoute {
+    index: usize,
+    start: f64,
+    end: f64,
+    offset: f64,
+    integer: bool,
+}
+fn side_routes(
     b: &Value,
-    bx: i64,
-    sign: i64,
     diagonal: bool,
     y: &impl Fn(f64) -> f64,
-    show_fish: bool,
-) -> Result<Vec<Value>, String> {
+) -> Result<Vec<SideRoute>, String> {
     use crate::river_render_plan::{arr, num, present, text};
-    use serde_json::json;
-    if arr(b, "side_events")
-        .iter()
-        .all(|e| text(e, "kind") == "fish_pass" && !show_fish)
-    {
-        return Ok(Vec::new());
-    }
-    let mut offsets = std::collections::BTreeMap::new();
+    let mut result = Vec::new();
     let routes = arr(b, "side_paths");
     let connections = arr(b, "connections");
     if !routes.is_empty() && !connections.is_empty() {
@@ -1195,11 +1191,41 @@ pub(crate) fn side_event_symbols(
                         (16., 32., 12., span * 0.35)
                     };
                     let offset = raw.max(low).min(high) + i as f64 * step;
-                    offsets.insert(i as i64, (offset, raw <= low || raw >= high));
+                    result.push(SideRoute {
+                        index: i,
+                        start: y(start),
+                        end: y(end),
+                        offset,
+                        integer: raw <= low || raw >= high,
+                    });
                 }
             }
         }
     }
+    Ok(result)
+}
+
+/// Model-indexed glyphs on the parallel spine or its inner routes.
+pub(crate) fn side_event_symbols(
+    b: &Value,
+    bx: i64,
+    sign: i64,
+    diagonal: bool,
+    y: &impl Fn(f64) -> f64,
+    show_fish: bool,
+) -> Result<Vec<Value>, String> {
+    use crate::river_render_plan::{arr, num, present, text};
+    use serde_json::json;
+    if arr(b, "side_events")
+        .iter()
+        .all(|e| text(e, "kind") == "fish_pass" && !show_fish)
+    {
+        return Ok(Vec::new());
+    }
+    let offsets: std::collections::BTreeMap<_, _> = side_routes(b, diagonal, y)?
+        .into_iter()
+        .map(|r| (r.index as i64, (r.offset, r.integer)))
+        .collect();
     arr(b, "side_events")
         .iter()
         .enumerate()
@@ -1221,4 +1247,84 @@ pub(crate) fn side_event_symbols(
             Ok(json!([i, event_symbol(e, &x, y(num(e, "km")?), "event")]))
         })
         .collect()
+}
+
+pub(crate) fn side_route_geometry(
+    b: &Value,
+    bx: i64,
+    sign: i64,
+    diagonal: bool,
+    y: &impl Fn(f64) -> f64,
+) -> Result<Value, String> {
+    use serde_json::json;
+    let routes = side_routes(b, diagonal, y)?;
+    let mut lines = Vec::new();
+    let mut offsets = Vec::new();
+    for r in routes {
+        let i = r.index;
+        offsets.push(json!([
+            i,
+            if r.integer {
+                json!(r.offset as i64)
+            } else {
+                json!(r.offset)
+            }
+        ]));
+        let outer = bx as f64 + sign as f64 * r.offset;
+        let id = format!(
+            "{}-{i}",
+            b["way_id"].as_str().ok_or("invalid route parent id")?
+        );
+        let ids = b["side_paths"][i]["way_ids"]
+            .as_array()
+            .filter(|a| !a.is_empty())
+            .ok_or("missing side route ways")?;
+        let ways = ids
+            .iter()
+            .map(|v| v.as_str().ok_or("invalid side route way"))
+            .collect::<Result<Vec<_>, _>>()?;
+        let (start, end) = (r.start, r.end);
+        let (first, last, path) = if diagonal {
+            let delta = ((outer - bx as f64).abs() * 30_f64.to_radians().tan())
+                .min((end - start).abs() / 2.);
+            let direction = if end >= start { 1. } else { -1. };
+            let first = start + direction * delta;
+            let last = end - direction * delta;
+            (first,last,format!("M {:.2} {start:.2} L {outer:.2} {first:.2} L {outer:.2} {last:.2} L {:.2} {end:.2}",bx as f64,bx as f64))
+        } else {
+            (start,end,format!("M {:.2} {start:.2} L {outer:.2} {start:.2} L {outer:.2} {end:.2} L {:.2} {end:.2}",bx as f64,bx as f64))
+        };
+        lines.push(format!("<path id=\"side-route-{id}\" class=\"branch branch-side-stream side-route\" data-osm-way-id=\"{}\" data-osm-way-ids=\"{}\" d=\"{path}\"/>",ways[0],ways.join(",")));
+        if diagonal {
+            lines.push(diagonal_flow(
+                bx as f64,
+                start,
+                outer,
+                first,
+                5.,
+                &format!("flow-side-route-{id}-outlet"),
+                "flow-indicator-branch",
+            ));
+            lines.push(diagonal_flow(
+                outer,
+                last,
+                bx as f64,
+                end,
+                5.,
+                &format!("flow-side-route-{id}-inlet"),
+                "flow-indicator-branch",
+            ));
+        }
+        let direction = if end > start { "down" } else { "up" };
+        let (a, z) = if direction == "down" {
+            (first.min(last), first.max(last))
+        } else {
+            (first.max(last), first.min(last))
+        };
+        let flow = diagonal_flow(outer,a,outer,z,5.,&format!("flow-side-route-{id}"),&format!("flow-indicator-vertical flow-{direction} flow-indicator-branch flow-indicator-side-stream"));
+        if !flow.is_empty() {
+            lines.push(flow);
+        }
+    }
+    Ok(json!([lines, offsets]))
 }

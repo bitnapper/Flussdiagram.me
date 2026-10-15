@@ -1,8 +1,9 @@
 # Wiederaufnahmestand vom 14. Oktober 2026
 
-Aktueller Stand vom 15. Oktober: PR #421 ist als `d907e5e` in `main` gemergt.
-Die Fortsetzung `codex/native-side-event-symbols` baut direkt auf diesem
-Merge-Commit auf. Frühere Merge-/PR-Angaben unten dokumentieren Zwischenstände.
+Aktueller Stand vom 15. Oktober: PR #421 ist als `d907e5e` und PR #423 als
+`461567c` in `main` gemergt. Die Fortsetzung `codex/native-side-route-geometry`
+baut direkt auf dem letzteren Merge-Commit auf. Frühere Merge-/PR-Angaben unten
+dokumentieren Zwischenstände.
 
 ## Merge-Bereinigung: aktueller Stand
 
@@ -320,6 +321,33 @@ river-svg-side-event-migration.md und
 migration-proofs/side-event-svg-reference-20261015.json.
 
 Innere Nebenarm-Pfade und Fließrichtungspfeile, weitere Beschriftungen,
+Interaktion, Styles, Debugkarten und Gesamtschreiber bleiben Python. Python
+bleibt Standard; keine Leistungszusage oder neue atomare Gesamt-SVG-Ausgabe.
+
+## Fortsetzung: native innere Nebenarm-Routen (15. Oktober 2026)
+
+Protokoll 66 ergänzt innere Routenpfade, gerichtete Fließrichtungspfeile und
+getypte Spurabstände im bestehenden Renderplan-Aufruf. Rust verwendet dieselbe
+Port-/Routenprojektion für Geometrie und Nebenarm-Ereignisse. Compact/wide erhalten
+orthogonale Anschlüsse; Metro beschränkt die schrägen Knicke auch bei kurzen,
+kollabierten und umgekehrten Abschnitten auf den tatsächlich verfügbaren Lauf.
+Große Way-IDs und die vollständigen geordneten Way-Listen bleiben erhalten.
+Python liest beim nativen Rendern nur gecachte Pfade, Pfeile und Spurabstände.
+
+255 neue Fälle und 2.106 gezielte Fragment-/Renderplan-Tests bestehen am frisch
+gebauten Release-Worker. Die vollständige Suite besteht mit 7.019 Tests;
+32 Rust-Tests, rustfmt, Clippy mit -D warnings und Wheel-Smoketest sind erfolgreich.
+96 vollständige Korpus-SVGs bleiben gegenüber Python und der vorherigen
+Nebenarm-Ereignisstufe unverändert. 216 zusätzliche Routen-SVGs sind bytegleich
+zu Python und zum vorherigen committeten Renderer. Vollständige native SVGs mit
+mehreren inneren Routen funktionieren bei gesperrten Python-Routen-, Knick- und
+Fließrichtungshelfern. Der Adapter prüft Parent-/Routenindizes, Pfad- und Way-IDs,
+XML, Zahlengrammatik, endliche Koordinaten, eindeutige IDs und lokale Clip-Verweise.
+Compare prüft auch die getypten Spurabstände; Fehler erhalten bestehende Dateien.
+Nachweise: river-svg-side-route-migration.md und
+migration-proofs/side-route-svg-reference-20261015.json.
+
+Pfade und Pfeile der seitlichen Zuflüsse zu Nebenarmen, weitere Beschriftungen,
 Interaktion, Styles, Debugkarten und Gesamtschreiber bleiben Python. Python
 bleibt Standard; keine Leistungszusage oder neue atomare Gesamt-SVG-Ausgabe.
 

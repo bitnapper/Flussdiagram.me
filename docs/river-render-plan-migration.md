@@ -1,8 +1,11 @@
 # Native compact/wide river render plans
 
-Current protocol is 65: side-network event symbols and their attachment
-coordinates are native. See river-svg-side-event-migration.md. Earlier
-protocol/scope descriptions below record their historical migration stages.
+Current protocol is 66: inner side-route paths, flow indicators and lane offsets
+are native. See river-svg-side-route-migration.md. Earlier protocol/scope
+descriptions below record their historical migration stages.
+
+Protocol 65 added native side-network event symbols and attachment coordinates.
+See river-svg-side-event-migration.md.
 
 Protocol 64 added branch fish-pass glyphs to native branch geometry. See
 river-svg-branch-fish-migration.md.

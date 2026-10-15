@@ -350,7 +350,7 @@ pub(crate) fn run_request(
     r: &Request,
     geometry: Option<&crate::metro_render_plan::Geometry>,
 ) -> Result<Value, String> {
-    if r.schema_version != 65 || r.layout["diagonal"].as_bool() != Some(false) {
+    if r.schema_version != 66 || r.layout["diagonal"].as_bool() != Some(false) {
         return Err("invalid non-diagonal render-plan schema/layout".into());
     }
     if !["uniform", "proportional"].contains(&r.vertical_scale.as_str()) {
@@ -670,6 +670,7 @@ pub(crate) fn run_request(
         })
         .collect::<Result<Vec<_>, String>>()?;
     let mut side_event_symbols = Vec::new();
+    let mut side_route_geometry = Vec::new();
     for (&index, b) in visible_branches.iter().zip(&vb) {
         if text(b, "kind") != "side_stream" || (geometry.is_some() && !present(&b["rejoin_km"])) {
             continue;
@@ -691,6 +692,14 @@ pub(crate) fn run_request(
                 offset = num(&r.layout, "short_side_stream_length")? as i64;
             }
         }
+        let routes = crate::river_svg::side_route_geometry(
+            b,
+            x as i64 + sign * offset,
+            sign,
+            geometry.is_some(),
+            &y,
+        )?;
+        side_route_geometry.push(json!([index, routes[0], routes[1]]));
         for pair in crate::river_svg::side_event_symbols(
             b,
             x as i64 + sign * offset,
@@ -729,7 +738,7 @@ pub(crate) fn run_request(
         "visible_branches":visible_branches,"visible_events":visible_events,"legend_kinds":legend_kinds,"branch_kinds":branch_kinds,"passage_kinds":passage_kinds,
         "branch_signs":vb.iter().map(|b|json!([b["way_id"],signs[&key_token(&b["way_id"])]] )).collect::<Vec<_>>(),
         "passage_placements":placements,"flexible_label_sides":flex_sides.values().collect::<Vec<_>>(),"event_label_sides":event_sides.values().collect::<Vec<_>>(),"label_positions":positions.values().collect::<Vec<_>>(),"shared_event_km":shared.values().collect::<Vec<_>>(),
-        "side_event_symbols":side_event_symbols,"event_symbols":event_symbols,"terminal_geometry":terminal_geometry,"branch_geometry":branch_geometry,"main_stem_layer":main_stem_layer,"metro_labels":[],"event_label_offsets":[],"event_label_lines":[],"label_x_positions":[],
+        "side_route_geometry":side_route_geometry,"side_event_symbols":side_event_symbols,"event_symbols":event_symbols,"terminal_geometry":terminal_geometry,"branch_geometry":branch_geometry,"main_stem_layer":main_stem_layer,"metro_labels":[],"event_label_offsets":[],"event_label_lines":[],"label_x_positions":[],
         "y_values":r.y_queries.iter().map(|&km|json!([km,y(km)])).collect::<Vec<_>>() });
     result["legend_layer"] = if r.legend {
         json!(crate::river_svg::legend(m, &result)?)
