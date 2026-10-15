@@ -11,7 +11,7 @@ FIELDS = {'schema_version', 'width', 'x', 'top', 'bottom', 'plot', 'height',
           'proportional_reference_plot', 'max_km', 'visible_branches',
           'visible_events', 'legend_kinds', 'branch_kinds', 'passage_kinds',
           'branch_signs', 'passage_placements', 'flexible_label_sides',
-          'event_label_sides', 'label_positions', 'shared_event_km', 'y_values', 'metro_labels', 'event_label_offsets', 'event_label_lines', 'label_x_positions', 'main_stem_layer', 'branch_geometry', 'terminal_geometry', 'event_symbols', 'legend_layer'}
+          'event_label_sides', 'label_positions', 'shared_event_km', 'y_values', 'metro_labels', 'event_label_offsets', 'event_label_lines', 'label_x_positions', 'main_stem_layer', 'branch_geometry', 'terminal_geometry', 'event_symbols', 'legend_layer', 'side_event_symbols'}
 
 
 def queries(model):
@@ -54,7 +54,7 @@ def packet(model, layout, options):
         seen = {}
         for i, (obj, record) in enumerate(zip(getattr(model, field), data[field])):
             record['_object_token'] = seen.setdefault(id(obj), i)
-    return {'schema_version': 64, 'model': data, 'layout': asdict(layout),
+    return {'schema_version': 65, 'model': data, 'layout': asdict(layout),
             **options, 'y_queries': queries(model)}
 
 
@@ -239,6 +239,7 @@ def validate(value, model, layout, request):
     validate_branch_geometry(value, model, layout)
     validate_terminal_geometry(value, model)
     validate_event_symbols(value, model)
+    validate_side_event_symbols(value, model, request)
     validate_legend_layer(value, model, request)
     return value
 
@@ -417,6 +418,25 @@ def validate_terminal_geometry(value, model):
                 raise ValueError('invalid native terminal clip reference')
 
 
+def validate_side_event_symbols(value, model, request):
+    from types import SimpleNamespace
+    expected = [(i, j) for i in value['visible_branches']
+                if model.branches[i].kind == 'side_stream'
+                and (not request['layout']['diagonal'] or model.branches[i].rejoin_km is not None)
+                for j, event in enumerate(model.branches[i].side_events)
+                if event.kind != 'fish_pass' or request['show_fish_passes']]
+    symbols = value['side_event_symbols']
+    if type(symbols) is not list or len(symbols) != len(expected):
+        raise ValueError('invalid native side event symbol list')
+    for entry, (i, j) in zip(symbols, expected):
+        if (type(entry) is not list or len(entry) != 3
+                or type(entry[0]) is not int or type(entry[1]) is not int
+                or entry[:2] != [i, j]):
+            raise ValueError('invalid native side event symbol indices')
+        validate_event_symbols({'visible_events': [0], 'event_symbols': [[0, entry[2]]]},
+                               SimpleNamespace(events=[model.branches[i].side_events[j]]))
+
+
 def validate_event_symbols(value, model):
     from .svg_renderer import _event_slug
     symbols = value['event_symbols']
@@ -561,6 +581,7 @@ def build(model, layout, options, command):
         event_label_lines=mapping('event_label_lines'), label_x_positions=mapping('label_x_positions'), main_stem_layer=tuple(result['main_stem_layer']),
         legend_layer=tuple(result['legend_layer']),
         event_symbols={id(model.events[i]): markup for i, markup in result['event_symbols']},
+        side_event_symbols={(id(model.branches[i]), j): markup for i, j, markup in result['side_event_symbols']},
         terminal_geometry=dict(result['terminal_geometry']),
         branch_geometry=None if result['branch_geometry'] is None else {id(model.branches[i]): tuple(pair[1]) for i, pair in zip(result['visible_branches'], result['branch_geometry'])})
 
@@ -580,11 +601,17 @@ def equivalent(actual, expected, model):
     for event in expected.visible_events:
         if actual.event_symbols[id(event)] != _event_symbol(event, expected.x, expected.y(event.km)):
             raise ValueError("Rust/Python event symbol mismatch")
+    from .svg_renderer import _side_event_symbol_python
+    for branch in expected.visible_branches:
+        for j, event in enumerate(branch.side_events):
+            cache_key = (id(branch), j)
+            if cache_key in actual.side_event_symbols and actual.side_event_symbols[cache_key] != _side_event_symbol_python(branch, event, expected):
+                raise ValueError("Rust/Python side event symbol mismatch")
     from .svg_renderer import _render_legend_layer_python
     if actual.legend_layer and actual.legend_layer != tuple(_render_legend_layer_python(model, expected)):
         raise ValueError("Rust/Python legend SVG mismatch")
     for field in fields(expected):
-        if field.name not in ('y', 'main_stem_layer', 'branch_geometry', 'terminal_geometry', 'event_symbols', 'legend_layer') and getattr(actual, field.name) != getattr(expected, field.name):
+        if field.name not in ('y', 'main_stem_layer', 'branch_geometry', 'terminal_geometry', 'event_symbols', 'legend_layer', 'side_event_symbols') and getattr(actual, field.name) != getattr(expected, field.name):
             raise ValueError(f'Rust/Python river render-plan mismatch: {field.name}')
     for name in ('width', 'x', 'top', 'plot', 'bottom', 'height'):
         if type(getattr(actual, name)) is not type(getattr(expected, name)):

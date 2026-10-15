@@ -1,5 +1,9 @@
 # Wiederaufnahmestand vom 14. Oktober 2026
 
+Aktueller Stand vom 15. Oktober: PR #421 ist als `d907e5e` in `main` gemergt.
+Die Fortsetzung `codex/native-side-event-symbols` baut direkt auf diesem
+Merge-Commit auf. Frühere Merge-/PR-Angaben unten dokumentieren Zwischenstände.
+
 ## Merge-Bereinigung: aktueller Stand
 
 Nur PR #421 gegen `main` ist noch offen. Die PRs #405–#418 sind als durch
@@ -288,6 +292,36 @@ Ereignisse und Pfade innerhalb von Nebenarm-Netzen, weitere Beschriftungen,
 Interaktion, Styles, Debugkarten und Gesamtschreiber bleiben Python. Python
 bleibt Standard; es erfolgt keine Leistungszusage und keine neue atomare
 Veröffentlichung des vollständigen Fluss-SVGs.
+
+## Fortsetzung: native Ereignissymbole in Nebenarm-Netzen (15. Oktober 2026)
+
+Protokoll 65 ergänzt modellindizierte Nebenarm-Ereignisfragmente im bestehenden
+Renderplan-Aufruf. Rust bestimmt die Position am parallelen Lauf oder an inneren
+Routen einschließlich kurzer Arme, finaler Metro-Projektion, geklemmter Abstände
+und Ersatzpositionen bei fehlenden Ports, Routen oder Pfadlängen. Ganzzahlige und
+berechnete x-Koordinaten erhalten die bisherigen Zahlenschreibweisen. Hauptlauf,
+Nebenarm-Ereignisse und Legende teilen denselben nativen Symbol-Serializer.
+
+Parent- und Ereignisindex erhalten verschiedene Objekte mit gleichen OSM-IDs
+sowie gemeinsam referenzierte Ereignisse an unterschiedlichen Nebenarmen.
+Der Adapter prüft die vollständige geordnete Indexliste, Sichtbarkeit, XML,
+Symbolidentitäten und Zahlengrammatik. Compare prüft jedes Symbol gegen separat
+rekonstruierte Python-Referenzkoordinaten. Fehler erhalten bestehende Dateien.
+
+348 neue Fälle und 1.851 gezielte Fragment-/Renderplan-Tests bestehen am frisch
+gebauten Release-Worker. Die vollständige Suite besteht mit 6.764 Tests;
+32 Rust-Tests, rustfmt, Clippy mit -D warnings und Wheel-Smoketest sind erfolgreich.
+96 vollständige Korpus-SVGs sind gegenüber Python und der vorherigen Fischpass-
+Stufe unverändert. 300 zusätzliche Nebenarm-Ereignis-SVGs stimmen bytegenau mit
+dem vorherigen committeten Python-Renderer und Rust überein. Vollständige native
+SVGs mit allen Nebenarm-Ereignisarten und Legenden funktionieren bei blockierten
+Python-Ereignis-, Fisch- und Nebenarm-Symbolreferenzhelfern. Nachweise:
+river-svg-side-event-migration.md und
+migration-proofs/side-event-svg-reference-20261015.json.
+
+Innere Nebenarm-Pfade und Fließrichtungspfeile, weitere Beschriftungen,
+Interaktion, Styles, Debugkarten und Gesamtschreiber bleiben Python. Python
+bleibt Standard; keine Leistungszusage oder neue atomare Gesamt-SVG-Ausgabe.
 
 ## Verbleibende Umsetzung
 

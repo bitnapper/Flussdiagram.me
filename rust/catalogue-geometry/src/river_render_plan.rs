@@ -350,7 +350,7 @@ pub(crate) fn run_request(
     r: &Request,
     geometry: Option<&crate::metro_render_plan::Geometry>,
 ) -> Result<Value, String> {
-    if r.schema_version != 64 || r.layout["diagonal"].as_bool() != Some(false) {
+    if r.schema_version != 65 || r.layout["diagonal"].as_bool() != Some(false) {
         return Err("invalid non-diagonal render-plan schema/layout".into());
     }
     if !["uniform", "proportional"].contains(&r.vertical_scale.as_str()) {
@@ -665,10 +665,43 @@ pub(crate) fn run_request(
         .map(|(index, e)| {
             Ok(json!([
                 index,
-                crate::river_svg::event_symbol(e, x as i64, y(num(e, "km")?), "event")
+                crate::river_svg::event_symbol(e, &json!(x as i64), y(num(e, "km")?), "event")
             ]))
         })
         .collect::<Result<Vec<_>, String>>()?;
+    let mut side_event_symbols = Vec::new();
+    for (&index, b) in visible_branches.iter().zip(&vb) {
+        if text(b, "kind") != "side_stream" || (geometry.is_some() && !present(&b["rejoin_km"])) {
+            continue;
+        }
+        let sign = signs[&key_token(&b["way_id"])] as i64;
+        let mut offset = num(&r.layout, "branch_length")? as i64;
+        if geometry.is_none() && present(&b["rejoin_km"]) {
+            let kms = arr(b, "connections")
+                .iter()
+                .map(|c| num(c, "km"))
+                .collect::<Result<Vec<_>, _>>()?;
+            let span = if kms.is_empty() {
+                (num(b, "rejoin_km")? - num(b, "junction_km")?).abs()
+            } else {
+                kms.iter().copied().fold(f64::NEG_INFINITY, f64::max)
+                    - kms.iter().copied().fold(f64::INFINITY, f64::min)
+            };
+            if reference_plot * span / max_km < 48. {
+                offset = num(&r.layout, "short_side_stream_length")? as i64;
+            }
+        }
+        for pair in crate::river_svg::side_event_symbols(
+            b,
+            x as i64 + sign * offset,
+            sign,
+            geometry.is_some(),
+            &y,
+            r.show_fish_passes,
+        )? {
+            side_event_symbols.push(json!([index, pair[0], pair[1]]));
+        }
+    }
     let terminal_geometry =
         crate::river_svg::terminals(m, &r.layout, x as i64, y(main), y(0.), geometry.is_some())?;
     let main_stem_layer = crate::river_svg::main_stem(m, x as i64, y)?;
@@ -696,7 +729,7 @@ pub(crate) fn run_request(
         "visible_branches":visible_branches,"visible_events":visible_events,"legend_kinds":legend_kinds,"branch_kinds":branch_kinds,"passage_kinds":passage_kinds,
         "branch_signs":vb.iter().map(|b|json!([b["way_id"],signs[&key_token(&b["way_id"])]] )).collect::<Vec<_>>(),
         "passage_placements":placements,"flexible_label_sides":flex_sides.values().collect::<Vec<_>>(),"event_label_sides":event_sides.values().collect::<Vec<_>>(),"label_positions":positions.values().collect::<Vec<_>>(),"shared_event_km":shared.values().collect::<Vec<_>>(),
-        "event_symbols":event_symbols,"terminal_geometry":terminal_geometry,"branch_geometry":branch_geometry,"main_stem_layer":main_stem_layer,"metro_labels":[],"event_label_offsets":[],"event_label_lines":[],"label_x_positions":[],
+        "side_event_symbols":side_event_symbols,"event_symbols":event_symbols,"terminal_geometry":terminal_geometry,"branch_geometry":branch_geometry,"main_stem_layer":main_stem_layer,"metro_labels":[],"event_label_offsets":[],"event_label_lines":[],"label_x_positions":[],
         "y_values":r.y_queries.iter().map(|&km|json!([km,y(km)])).collect::<Vec<_>>() });
     result["legend_layer"] = if r.legend {
         json!(crate::river_svg::legend(m, &result)?)
