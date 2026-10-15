@@ -11,7 +11,7 @@ FIELDS = {'schema_version', 'width', 'x', 'top', 'bottom', 'plot', 'height',
           'proportional_reference_plot', 'max_km', 'visible_branches',
           'visible_events', 'legend_kinds', 'branch_kinds', 'passage_kinds',
           'branch_signs', 'passage_placements', 'flexible_label_sides',
-          'event_label_sides', 'label_positions', 'shared_event_km', 'y_values', 'metro_labels', 'event_label_offsets', 'event_label_lines', 'label_x_positions', 'main_stem_layer', 'branch_geometry', 'terminal_geometry', 'event_symbols', 'legend_layer', 'side_event_symbols', 'side_route_geometry'}
+          'event_label_sides', 'label_positions', 'shared_event_km', 'y_values', 'metro_labels', 'event_label_offsets', 'event_label_lines', 'label_x_positions', 'main_stem_layer', 'branch_geometry', 'terminal_geometry', 'event_symbols', 'legend_layer', 'side_event_symbols', 'side_route_geometry', 'side_tributary_geometry'}
 
 
 def queries(model):
@@ -54,7 +54,7 @@ def packet(model, layout, options):
         seen = {}
         for i, (obj, record) in enumerate(zip(getattr(model, field), data[field])):
             record['_object_token'] = seen.setdefault(id(obj), i)
-    return {'schema_version': 66, 'model': data, 'layout': asdict(layout),
+    return {'schema_version': 67, 'model': data, 'layout': asdict(layout),
             **options, 'y_queries': queries(model)}
 
 
@@ -241,6 +241,7 @@ def validate(value, model, layout, request):
     validate_event_symbols(value, model)
     validate_side_event_symbols(value, model, request)
     validate_side_route_geometry(value, model, request)
+    validate_side_tributary_geometry(value, model, layout, request)
     validate_legend_layer(value, model, request)
     return value
 
@@ -417,6 +418,35 @@ def validate_terminal_geometry(value, model):
                     except ValueError as error: raise ValueError('invalid native terminal coordinate') from error
             if 'clip-path' in element.attrib and element.get('clip-path') not in {f"url(#{c.get('id')})" for c in root.iter('clipPath')}:
                 raise ValueError('invalid native terminal clip reference')
+
+
+def validate_side_tributary_geometry(value, model, layout, request):
+    from types import SimpleNamespace
+    expected = [(i, j) for i in value['visible_branches'] if model.branches[i].kind == 'side_stream'
+                and (not layout.diagonal or model.branches[i].rejoin_km is not None)
+                for j, child in enumerate(model.branches[i].side_tributaries)
+                if (request['show_fish_passes'] if child.waterway_type == 'fish_pass' else
+                    child.kind != 'tributary' or bool(child.label) or request['show_unnamed_tributaries'])]
+    entries = value['side_tributary_geometry']
+    if type(entries) is not list or len(entries) != len(expected):
+        raise ValueError('invalid native side tributary list')
+    for entry, (i, j) in zip(entries, expected):
+        if (type(entry) is not list or len(entry) != 3 or type(entry[0]) is not int
+                or type(entry[1]) is not int or entry[:2] != [i, j]):
+            raise ValueError('invalid native side tributary indices')
+        child = model.branches[i].side_tributaries[j]
+        proxy = SimpleNamespace(way_id=child.way_id, kind='tributary', rejoin_km=None,
+                                waterway_type='river', underground=False, underground_sections=[])
+        validate_branch_geometry({'visible_branches': [0], 'branch_geometry': [[str(child.way_id), entry[2]]]},
+                                 SimpleNamespace(branches=[proxy]), layout)
+        root = ElementTree.fromstring('<g>' + '\n'.join(entry[2]) + '</g>')
+        expected_class = f'branch branch-{child.kind if layout.diagonal else "tributary"} branch-side-tributary'
+        if root.find('path').get('class') != expected_class:
+            raise ValueError('invalid native side tributary class')
+        allowed = {f'branch-path-way-{child.way_id}', f'flow-branch-way-{child.way_id}', f'flow-branch-way-{child.way_id}-clip'}
+        ids = [e.get('id') for e in root.iter() if e.get('id') is not None]
+        if len(ids) != len(set(ids)) or not set(ids) <= allowed:
+            raise ValueError('invalid native side tributary flow identity')
 
 
 def validate_side_route_geometry(value, model, request):
@@ -653,6 +683,7 @@ def build(model, layout, options, command):
         event_symbols={id(model.events[i]): markup for i, markup in result['event_symbols']},
         side_event_symbols={(id(model.branches[i]), j): markup for i, j, markup in result['side_event_symbols']},
         side_route_geometry={id(model.branches[i]): (tuple(lines), dict(offsets)) for i, lines, offsets in result['side_route_geometry']},
+        side_tributary_geometry={(id(model.branches[i]), j): tuple(lines) for i, j, lines in result['side_tributary_geometry']},
         terminal_geometry=dict(result['terminal_geometry']),
         branch_geometry=None if result['branch_geometry'] is None else {id(model.branches[i]): tuple(pair[1]) for i, pair in zip(result['visible_branches'], result['branch_geometry'])})
 
@@ -679,6 +710,12 @@ def equivalent(actual, expected, model):
             native_lines, native_offsets = actual.side_route_geometry[id(branch)]
             if native_lines != tuple(lines) or native_offsets != offsets or any(type(native_offsets[i]) is not type(v) for i, v in offsets.items()):
                 raise ValueError("Rust/Python side route geometry mismatch")
+    from .svg_renderer import _side_tributary_geometry_python
+    for branch in expected.visible_branches:
+        for j, child in enumerate(branch.side_tributaries):
+            cache_key = (id(branch), j)
+            if cache_key in actual.side_tributary_geometry and actual.side_tributary_geometry[cache_key] != tuple(_side_tributary_geometry_python(branch, child, expected)):
+                raise ValueError("Rust/Python side tributary geometry mismatch")
     from .svg_renderer import _side_event_symbol_python
     for branch in expected.visible_branches:
         for j, event in enumerate(branch.side_events):
@@ -689,7 +726,7 @@ def equivalent(actual, expected, model):
     if actual.legend_layer and actual.legend_layer != tuple(_render_legend_layer_python(model, expected)):
         raise ValueError("Rust/Python legend SVG mismatch")
     for field in fields(expected):
-        if field.name not in ('y', 'main_stem_layer', 'branch_geometry', 'terminal_geometry', 'event_symbols', 'legend_layer', 'side_event_symbols', 'side_route_geometry') and getattr(actual, field.name) != getattr(expected, field.name):
+        if field.name not in ('y', 'main_stem_layer', 'branch_geometry', 'terminal_geometry', 'event_symbols', 'legend_layer', 'side_event_symbols', 'side_route_geometry', 'side_tributary_geometry') and getattr(actual, field.name) != getattr(expected, field.name):
             raise ValueError(f'Rust/Python river render-plan mismatch: {field.name}')
     for name in ('width', 'x', 'top', 'plot', 'bottom', 'height'):
         if type(getattr(actual, name)) is not type(getattr(expected, name)):

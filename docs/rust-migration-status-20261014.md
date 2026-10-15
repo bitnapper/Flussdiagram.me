@@ -351,6 +351,35 @@ Pfade und Pfeile der seitlichen Zuflüsse zu Nebenarmen, weitere Beschriftungen,
 Interaktion, Styles, Debugkarten und Gesamtschreiber bleiben Python. Python
 bleibt Standard; keine Leistungszusage oder neue atomare Gesamt-SVG-Ausgabe.
 
+## Fortsetzung: native seitliche Zuflüsse zu Nebenarmen (15. Oktober 2026)
+
+Protokoll 67 ergänzt modellindizierte Pfad-/Pfeilfragmente für sichtbare Kinder
+an Nebenarm-Läufen und inneren Routen. Native Spurabstände bestimmen den Anschluss;
+Metro verwendet erst nach der endgültigen Labelplatzierung die tatsächlichen
+Endpunkte. Compact/wide erhalten die bisherigen 58-/32-Einheiten-Längen und ihre
+Zuflussrichtung unabhängig von der Kindart; Metro erhält Kind-/Transfer-Richtungen.
+Gleiche Way-IDs und gemeinsam referenzierte Kinder bleiben nach Modellindizes
+getrennt. Python liest native Geometriefragmente und baut weiterhin Labels,
+Hitboxes, Links, Zugänglichkeit und Debugkarten zusammen.
+
+239 neue Fälle und 2.345 gezielte Fragment-/Renderplan-Tests bestehen am frisch
+gebauten Release-Worker. Die vollständige Suite besteht mit 7.258 Tests;
+32 Rust-Tests, rustfmt, Clippy mit -D warnings und Wheel-Smoketest sind erfolgreich.
+96 vollständige Korpus-SVGs bleiben gegenüber Python und der vorherigen Routen-
+Stufe unverändert. 186 zusätzliche Zufluss-SVGs sind bytegleich zu Python und
+zum vorherigen committeten Renderer. Vollständige native SVGs mit mehreren
+Kindern funktionieren bei gesperrten Python-Kind-/Fließrichtungshelfern.
+Der Adapter prüft geordnete sichtbare Parent-/Kindindizes, XML, Pfad-IDs/Klassen,
+Zahlengrammatik, endliche Koordinaten, eindeutige Flow-IDs und lokale Clips.
+Compare prüft alle Fragmentzeichenketten; Fehler erhalten bestehende Dateien.
+Nachweise: river-svg-side-tributary-migration.md und
+migration-proofs/side-tributary-svg-reference-20261015.json.
+
+Weitere Beschriftungen, Hitboxes, Links, Barrierefreiheit, Passage-Markup,
+Styles, Debugkarten und Gesamtschreiber bleiben Python. Bisheriges Fischpass-
+und Tunnelverhalten der Kinder bleibt unverändert. Python bleibt Standard;
+keine Leistungszusage oder neue atomare Gesamt-SVG-Ausgabe.
+
 ## Verbleibende Umsetzung
 
 1. Übrige Compact/wide/metro-SVG-Ebenen und Gesamtschreiber portieren; alle Layouts, Hell/Dunkel,

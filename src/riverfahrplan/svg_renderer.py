@@ -108,6 +108,7 @@ class SvgRenderPlan:
     legend_layer: tuple | None = None
     side_event_symbols: dict | None = None
     side_route_geometry: dict | None = None
+    side_tributary_geometry: dict | None = None
 
 
 DEFAULT_LAYOUT_PRESET = "compact"
@@ -752,6 +753,7 @@ def _render_metro_branch(branch, model, plan, debug, link_mode,
             show_unnamed_tributaries, show_fish_passes, plan.label_positions,
             metro_labels=plan.metro_labels, label_x_positions=plan.label_x_positions,
             side_event_symbols=plan.side_event_symbols, side_route_geometry=plan.side_route_geometry,
+            side_tributary_geometry=plan.side_tributary_geometry,
         )
         out.extend(details)
         cards.extend(detail_cards)
@@ -822,10 +824,33 @@ def _render_side_route_geometry_python(branch, branch_x, sign, y, metro_labels=N
     return output, route_offsets
 
 
+def _render_side_tributary_geometry_python(child, attachment_x, sign, yy, spec=None):
+    """Reference child-branch path and flow arrow, without labels/hitboxes."""
+    out = []
+    if spec is not None:
+        outer_x = spec.outer_x
+        path = f"M {attachment_x:.2f} {yy:.2f} L {outer_x:.2f} {spec.outer_y:.2f}"
+        out.append(f'<path id="branch-path-way-{child.way_id}" '
+                   f'class="branch branch-{child.kind} branch-side-tributary" d="{path}"/>')
+        points = (attachment_x, yy, outer_x, spec.outer_y) if metro.is_outgoing(child) else (
+            outer_x, spec.outer_y, attachment_x, yy)
+        out.append(_diagonal_flow_indicator(*points, 5, f"flow-branch-way-{child.way_id}", "flow-indicator-branch"))
+    else:
+        outer_x = attachment_x + sign * (58 if child.side_route_index is None else 32)
+        out.append(f'<path id="branch-path-way-{child.way_id}" '
+                   f'class="branch branch-tributary branch-side-tributary" '
+                   f'd="M {outer_x:.2f} {yy:.2f} L {attachment_x:.2f} {yy:.2f}"/>')
+        indicator = _horizontal_flow_indicator(outer_x, attachment_x, yy,
+            _branch_flow_direction("tributary", sign), 5, f"flow-branch-way-{child.way_id}",
+            "flow-indicator-branch flow-indicator-tributary")
+        if indicator: out.append(indicator)
+    return out
+
+
 def _render_side_details(branch, branch_x, sign, y, width, debug, link_mode,
                          show_unnamed_tributaries, show_fish_passes,
                          label_positions, metro_labels=None, label_x_positions=None,
-                         side_event_symbols=None, side_route_geometry=None):
+                         side_event_symbols=None, side_route_geometry=None, side_tributary_geometry=None):
     """Draw features attached to the side spine, not to the main stem."""
     output = []
     cards = []
@@ -835,7 +860,7 @@ def _render_side_details(branch, branch_x, sign, y, width, debug, link_mode,
     else:
         route_lines, route_offsets = side_route_geometry[id(branch)]
     output.extend(route_lines)
-    for child in branch.side_tributaries:
+    for child_index, child in enumerate(branch.side_tributaries):
         if not _branch_is_visible(child, show_unnamed_tributaries, show_fish_passes):
             continue
         yy = y(child.junction_km)
@@ -879,12 +904,8 @@ def _render_side_details(branch, branch_x, sign, y, width, debug, link_mode,
             spec = metro_labels[("side_tributary", branch.way_id, child.way_id)]
             outer_x = spec.outer_x
             path = f"M {attachment_x:.2f} {yy:.2f} L {outer_x:.2f} {spec.outer_y:.2f}"
-            output.append(f'<path id="branch-path-way-{child.way_id}" '
-                          f'class="branch branch-{child.kind} branch-side-tributary" d="{path}"/>')
-            points = (attachment_x, yy, outer_x, spec.outer_y) if metro.is_outgoing(child) else (
-                outer_x, spec.outer_y, attachment_x, yy)
-            output.append(_diagonal_flow_indicator(
-                *points, 5, f"flow-branch-way-{child.way_id}", "flow-indicator-branch"))
+            output.extend(_render_side_tributary_geometry_python(child, attachment_x, sign, yy, spec)
+                          if side_tributary_geometry is None else side_tributary_geometry[(id(branch), child_index)])
             output.append(_waterway_link(
                 _interaction_hitbox(f"branch-hitbox-way-{child.way_id}", path, "branch-hitbox")
                 + spec.markup(f"branch-label-way-{child.way_id}", "branch-label branch-side-tributary"),
@@ -895,19 +916,8 @@ def _render_side_details(branch, branch_x, sign, y, width, debug, link_mode,
                 output.append(_debug_trigger(f"debug-card-branch-way-{child.way_id}"))
             output.append("</g>")
             continue
-        output.append(
-            f'<path id="branch-path-way-{child.way_id}" '
-            f'class="branch branch-tributary branch-side-tributary" '
-            f'd="M {outer_x:.2f} {yy:.2f} L {attachment_x:.2f} {yy:.2f}"/>'
-        )
-        indicator = _horizontal_flow_indicator(
-            outer_x, attachment_x, yy,
-            _branch_flow_direction("tributary", sign), 5,
-            f"flow-branch-way-{child.way_id}",
-            "flow-indicator-branch flow-indicator-tributary",
-        )
-        if indicator:
-            output.append(indicator)
+        output.extend(_render_side_tributary_geometry_python(child, attachment_x, sign, yy)
+                      if side_tributary_geometry is None else side_tributary_geometry[(id(branch), child_index)])
         label_y = label_positions.get(("side_tributary", branch.way_id, child.way_id), yy + 5)
         leader = _label_leader(
             f"branch-label-leader-way-{child.way_id}", outer_x, yy,
@@ -2530,6 +2540,23 @@ def _side_route_geometry_python(branch, plan):
                                                {} if layout.diagonal else None)
 
 
+def _side_tributary_geometry_python(branch, child, plan):
+    sign, layout, y = plan.branch_signs[branch.way_id], plan.layout, plan.y
+    offset = layout.branch_length
+    if not layout.diagonal and branch.rejoin_km is not None:
+        kms = [c["km"] for c in branch.connections]
+        span = max(kms) - min(kms) if kms else abs(branch.rejoin_km - branch.junction_km)
+        if plan.proportional_reference_plot * span / plan.max_km < 48:
+            offset = layout.short_side_stream_length
+    branch_x = plan.x + sign * offset
+    _, route_offsets = _side_route_geometry_python(branch, plan)
+    attachment_x = branch_x
+    if child.side_route_index is not None:
+        attachment_x += sign * route_offsets.get(child.side_route_index, 32 + child.side_route_index * 18)
+    spec = plan.metro_labels[("side_tributary", branch.way_id, child.way_id)] if layout.diagonal else None
+    return _render_side_tributary_geometry_python(child, attachment_x, sign, y(child.junction_km), spec)
+
+
 def _side_event_symbol_python(branch, event, plan):
     """Reference coordinates and glyph for one visible side-network event."""
     sign, layout, y = plan.branch_signs[branch.way_id], plan.layout, plan.y
@@ -3133,6 +3160,7 @@ def render_svg(
                 branch, branch_x, sign, y, width, debug, waterway_link_mode,
                 show_unnamed_tributaries, show_fish_passes, label_positions,
                 side_event_symbols=plan.side_event_symbols, side_route_geometry=plan.side_route_geometry,
+                side_tributary_geometry=plan.side_tributary_geometry,
             )
             out.extend(detail_output)
             debug_cards.extend(detail_cards)

@@ -1328,3 +1328,70 @@ pub(crate) fn side_route_geometry(
     }
     Ok(json!([lines, offsets]))
 }
+
+/// Attachment coordinates reuse the typed inner-route offsets.
+pub(crate) fn side_child_attachment(
+    child: &Value,
+    bx: f64,
+    sign: f64,
+    offsets: &Value,
+) -> Result<f64, String> {
+    if child["side_route_index"].is_null() {
+        return Ok(bx);
+    }
+    let index = child["side_route_index"]
+        .as_i64()
+        .ok_or("invalid child route index")?;
+    let offset = offsets
+        .as_array()
+        .ok_or("invalid side lane offsets")?
+        .iter()
+        .find(|p| p[0].as_i64() == Some(index))
+        .and_then(|p| p[1].as_f64())
+        .unwrap_or((32 + index * 18) as f64);
+    Ok(bx + sign * offset)
+}
+pub(crate) fn side_tributary_geometry(
+    child: &Value,
+    attachment: f64,
+    sign: i64,
+    yy: f64,
+    label: Option<(f64, f64)>,
+) -> Result<Vec<String>, String> {
+    use crate::river_render_plan::text;
+    let id = child["way_id"].as_str().ok_or("invalid child way id")?;
+    if let Some((outer, ey)) = label {
+        let kind = text(child, "kind");
+        let outgoing = kind == "distributary"
+            || (kind == "transfer" && text(child, "transfer_role") == "source");
+        let (a, b, c, d) = if outgoing {
+            (attachment, yy, outer, ey)
+        } else {
+            (outer, ey, attachment, yy)
+        };
+        Ok(vec![format!("<path id=\"branch-path-way-{id}\" class=\"branch branch-{} branch-side-tributary\" d=\"M {attachment:.2} {yy:.2} L {outer:.2} {ey:.2}\"/>",escape(kind)),
+            diagonal_flow(a,b,c,d,5.,&format!("flow-branch-way-{id}"),"flow-indicator-branch")])
+    } else {
+        let outer = attachment
+            + sign as f64
+                * if child["side_route_index"].is_null() {
+                    58.
+                } else {
+                    32.
+                };
+        let path = format!("<path id=\"branch-path-way-{id}\" class=\"branch branch-tributary branch-side-tributary\" d=\"M {outer:.2} {yy:.2} L {attachment:.2} {yy:.2}\"/>");
+        let flow = horizontal(
+            outer,
+            attachment,
+            yy,
+            if sign < 0 { "right" } else { "left" },
+            &format!("flow-branch-way-{id}"),
+            "flow-indicator-branch flow-indicator-tributary",
+        );
+        let mut out = vec![path];
+        if !flow.is_empty() {
+            out.push(flow);
+        }
+        Ok(out)
+    }
+}

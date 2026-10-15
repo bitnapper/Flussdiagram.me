@@ -859,6 +859,33 @@ pub(crate) fn run(r: &Request) -> Result<Value, String> {
         })
         .collect::<Result<Vec<_>, String>>()?);
     result["label_positions"] = json!(label_positions);
+    let mut children = Vec::new();
+    for parent in result["side_route_geometry"].as_array().unwrap() {
+        let index = parent[0].as_u64().unwrap() as usize;
+        let b = &r.model["branches"][index];
+        let sign = get_number(&signs, &b["way_id"])? as i64;
+        let bx = x + sign as f64 * num(&r.layout, "branch_length")?;
+        for (ci, child) in arr(b, "side_tributaries").iter().enumerate() {
+            if !visible(child, r) {
+                continue;
+            }
+            let label = finalized
+                .iter()
+                .find(|l| l.key == json!(["side_tributary", b["way_id"], child["way_id"]]))
+                .ok_or("missing native child label")?;
+            let attachment =
+                crate::river_svg::side_child_attachment(child, bx, sign as f64, &parent[2])?;
+            let lines = crate::river_svg::side_tributary_geometry(
+                child,
+                attachment,
+                sign,
+                geometry.y(num(child, "junction_km")?),
+                Some((label.outer_x, label.outer_y)),
+            )?;
+            children.push(json!([index, ci, lines]));
+        }
+    }
+    result["side_tributary_geometry"] = json!(children);
     result["metro_labels"] = json!(finalized);
     result["event_label_offsets"] = json!(offsets);
     result["event_label_lines"] = json!(event_lines);
