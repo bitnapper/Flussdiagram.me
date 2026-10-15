@@ -47,6 +47,8 @@ enum Operation {
     },
     Get {
         key: String,
+        #[serde(default)]
+        pointer: String,
     },
     Drop {
         key: String,
@@ -60,6 +62,11 @@ enum Operation {
         filters: Vec<String>,
         casefold: HashMap<char, String>,
         whitespace: String,
+    },
+    DatasetModelStart {
+        key: String,
+        configuration: crate::model_start::Configuration,
+        save_as: String,
     },
     DatasetGraph {
         key: String,
@@ -77,6 +84,20 @@ struct Store {
     dataset_bytes: usize,
     limit: usize,
 }
+#[derive(Default)]
+struct SerializedBytes(usize);
+impl Write for SerializedBytes {
+    fn write(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
+        self.0 = self
+            .0
+            .checked_add(bytes.len())
+            .ok_or_else(|| std::io::Error::other("retained size overflow"))?;
+        Ok(bytes.len())
+    }
+    fn flush(&mut self) -> std::io::Result<()> {
+        Ok(())
+    }
+}
 impl Store {
     fn put(&mut self, key: String, value: Value) -> Result<Value, String> {
         if key.is_empty() || key.len() > 256 {
@@ -85,7 +106,9 @@ impl Store {
         if self.datasets.contains_key(&key) {
             return Err("retained key already holds a dataset".into());
         }
-        let size = serde_json::to_vec(&value).map_err(|e| e.to_string())?.len();
+        let mut counter = SerializedBytes::default();
+        serde_json::to_writer(&mut counter, &value).map_err(|e| e.to_string())?;
+        let size = counter.0;
         let old = self.values.get(&key).map_or(0, |v| v.1);
         let total = self
             .bytes
@@ -117,16 +140,19 @@ impl Store {
         save: Option<String>,
         return_result: bool,
     ) -> Result<Value, String> {
+        if !return_result {
+            let retained = match save {
+                Some(key) => Some(self.put(key, result)?),
+                None => None,
+            };
+            return Ok(json!({"retained":retained}));
+        }
         let retained = if let Some(key) = save {
             Some(self.put(key, result.clone())?)
         } else {
             None
         };
-        if return_result {
-            Ok(json!({"result":result,"retained":retained}))
-        } else {
-            Ok(json!({"retained":retained}))
-        }
+        Ok(json!({"result":result,"retained":retained}))
     }
     fn call(
         &mut self,
@@ -279,7 +305,7 @@ fn dispatch(mode: &str) -> Result<Value, String> {
         _ => Err("unsupported persistent worker mode".into()),
     }
 }
-fn execute(mode: &str, value: Value) -> Result<Value, String> {
+pub(crate) fn execute(mode: &str, value: Value) -> Result<Value, String> {
     REQUEST.with(|r| *r.borrow_mut() = Some(value));
     let result = dispatch(mode);
     REQUEST.with(|r| r.borrow_mut().take());
@@ -341,7 +367,7 @@ pub(crate) fn serve(limit: usize) -> Result<(), String> {
                             return_result,
                         } => store.call(mode, request, bindings, save_as, return_result),
                         Operation::Put { key, value } => store.put(key, value),
-                        Operation::Get { key } => store.get(&key, ""),
+                        Operation::Get { key, pointer } => store.get(&key, &pointer),
                         Operation::Drop { key } => {
                             let removed = if let Some((_, n)) = store.datasets.remove(&key) {
                                 store.dataset_bytes -= n;
@@ -369,6 +395,20 @@ pub(crate) fn serve(limit: usize) -> Result<(), String> {
                             casefold,
                             whitespace,
                         ),
+                        Operation::DatasetModelStart {
+                            key,
+                            configuration,
+                            save_as,
+                        } => {
+                            let result = store
+                                .datasets
+                                .get(&key)
+                                .ok_or_else(|| "unknown retained dataset".to_string())
+                                .and_then(|(data, _)| {
+                                    crate::model_start::build(data, configuration)
+                                });
+                            result.and_then(|value| store.result(value, Some(save_as), false))
+                        }
                         Operation::DatasetGraph {
                             key,
                             river_id,

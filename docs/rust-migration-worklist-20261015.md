@@ -26,3 +26,8 @@ ohne Python-Paketierung bleibt der nächste offene Schritt.
 Die native Hauptpfadauswahl kann nun direkt den gehaltenen Graphzustand nutzen;
 Details und Prüfstand: retained-main-path-migration.md. Vollständige native
 Modellkomposition und Integration in den normalen Modelltreiber bleiben offen.
+
+Ein erster nativer Modellabschnitt aus dem PBF-Handle ist implementiert:
+Graph/Pfad, Terminalbeweis und stehende Gewässer, Stammkilometer sowie
+Punktereignisse. Prüfstand und verbleibende Phasen:
+native-model-start-migration.md.

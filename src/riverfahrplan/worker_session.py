@@ -105,7 +105,7 @@ class RustWorkerSession:
         except (ValueError,TypeError,KeyError) as error:raise ValueError(f'Rust-Graph liefert ungültiges Ergebnis: {error}') from error
 
     def put(self,key,value):return self.operation({'op':'put','key':key,'value':value})
-    def get(self,key):return self.operation({'op':'get','key':key})
+    def get(self,key,*,pointer=''):return self.operation({'op':'get','key':key,'pointer':pointer})
     def drop(self,key):return self.operation({'op':'drop','key':key})
     def stats(self):return self.operation({'op':'stats'})
 
@@ -130,6 +130,16 @@ class RustWorkerSession:
             'sum_mode':'compensated' if sum([1e16,1.0,1.0])==1e16+2.0 else 'plain'},
             bindings=[{'source':graph_key,'target':'/graph'}],save_as=save_as,
             return_result=return_result,timeout=timeout)
+
+    def dataset_model_start(self,key,river_id,*,save_as,timeout=300):
+        from .graph_rust import geodesic_runtime_contract
+        from .main_path_rust import id_order_contract
+        from .path_events import feature_rules
+        return self.operation({'op':'dataset_model_start','key':key,'save_as':save_as,
+            'configuration':{'schema_version':75,'river_id':river_id,
+                'geodesic_runtime':geodesic_runtime_contract(),'ordering':id_order_contract(),
+                'sum_mode':'compensated' if sum([1e16,1.0,1.0])==1e16+2.0 else 'plain',
+                'feature_specs':feature_rules()}},timeout=timeout)
 
     def close(self):
         if os.getpid()!=self.owner:self._closed=True;return

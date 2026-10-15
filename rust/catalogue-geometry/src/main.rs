@@ -19,6 +19,7 @@ mod manifest;
 mod metro_render_plan;
 mod model_finalize;
 mod model_qa;
+mod model_start;
 mod network_projection;
 mod osm_metadata;
 mod passage_nodes;
