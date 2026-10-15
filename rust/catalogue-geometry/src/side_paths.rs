@@ -5,7 +5,6 @@ use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use std::cmp::Ordering;
 use std::collections::{BinaryHeap, HashMap, HashSet, VecDeque};
-use std::io::{self, BufReader};
 #[derive(Deserialize, Serialize, Clone)]
 #[serde(deny_unknown_fields)]
 pub(crate) struct Edge {
@@ -566,7 +565,7 @@ fn build(r: Request) -> Result<Value, String> {
     }
 }
 pub fn run() -> Result<Value, String> {
-    let r = serde_json::from_reader(BufReader::new(io::stdin())).map_err(|e| e.to_string())?;
+    let r = crate::worker_protocol::read_request().map_err(|e| e.to_string())?;
     build(r)
 }
 #[cfg(test)]

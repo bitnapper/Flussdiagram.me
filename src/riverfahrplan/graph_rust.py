@@ -12,6 +12,9 @@ import networkx as nx
 def _run(command, mode, request, timeout, *, decoder=None):
     if not command or not math.isfinite(timeout) or timeout <= 0:
         raise ValueError("Rust-Graph benötigt Binary und positiven endlichen Timeout")
+    from .worker_session import RustWorkerSession
+    if isinstance(command, RustWorkerSession):
+        return command.run(mode, request, timeout, decoder=decoder or _decode)
     argv = [os.fspath(command)] if isinstance(command, (str, os.PathLike)) else list(command)
     process = None
     try:

@@ -283,8 +283,8 @@ pub(super) fn build(
 }
 pub(super) fn run(pbf: bool) -> Result<GraphResponse, String> {
     if pbf {
-        let input: PbfGraphRequest = serde_json::from_reader(BufReader::new(io::stdin().lock()))
-            .map_err(|e| e.to_string())?;
+        let input: PbfGraphRequest =
+            crate::worker_protocol::read_request().map_err(|e| e.to_string())?;
         if !matches!(input.schema_version, 7 | 33)
             || (input.schema_version == 33) != input.geodesic_runtime.is_some()
         {
@@ -299,8 +299,7 @@ pub(super) fn run(pbf: bool) -> Result<GraphResponse, String> {
         }
         return build(&data, &input.river_id, input.geodesic_runtime.as_ref());
     }
-    let input: GraphRequest =
-        serde_json::from_reader(BufReader::new(io::stdin().lock())).map_err(|e| e.to_string())?;
+    let input: GraphRequest = crate::worker_protocol::read_request().map_err(|e| e.to_string())?;
     if !matches!(input.schema_version, 6 | 32)
         || (input.schema_version == 32) != input.geodesic_runtime.is_some()
     {

@@ -2,7 +2,6 @@
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use std::collections::{BTreeSet, HashMap, HashSet};
-use std::io::{self, BufReader};
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -416,14 +415,14 @@ fn positions(request: PositionRequest) -> Result<Value, String> {
     Ok(json!({"schema_version":1,"path_node_ids":path,"distances_m":distances}))
 }
 pub fn run(terminal_mode: bool) -> Result<Value, String> {
-    let input = BufReader::new(io::stdin().lock());
     if terminal_mode {
         terminal(
-            serde_json::from_reader(input).map_err(|e| format!("invalid terminal request: {e}"))?,
+            crate::worker_protocol::read_request()
+                .map_err(|e| format!("invalid terminal request: {e}"))?,
         )
     } else {
         positions(
-            serde_json::from_reader(input)
+            crate::worker_protocol::read_request()
                 .map_err(|e| format!("invalid positions request: {e}"))?,
         )
     }

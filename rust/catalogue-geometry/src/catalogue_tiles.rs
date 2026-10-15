@@ -243,5 +243,5 @@ fn build(r: Request) -> Result<Value, String> {
     Ok(json!({"schema_version":1,"index":index,"files":files}))
 }
 pub fn run() -> Result<Value, String> {
-    build(serde_json::from_reader(std::io::stdin().lock()).map_err(|e| e.to_string())?)
+    build(crate::worker_protocol::read_request().map_err(|e| e.to_string())?)
 }

@@ -396,8 +396,8 @@ fn select(input: PathRequest) -> Result<PathResponse, String> {
 }
 pub(super) fn run(components: bool) -> Result<Value, String> {
     if components {
-        let input: ComponentsRequest = serde_json::from_reader(BufReader::new(io::stdin().lock()))
-            .map_err(|e| e.to_string())?;
+        let input: ComponentsRequest =
+            crate::worker_protocol::read_request().map_err(|e| e.to_string())?;
         if input.schema_version != 8 {
             return Err("main components require schema_version 8".into());
         }
@@ -423,8 +423,7 @@ pub(super) fn run(components: bool) -> Result<Value, String> {
         })
         .map_err(|e| e.to_string());
     }
-    let input =
-        serde_json::from_reader(BufReader::new(io::stdin().lock())).map_err(|e| e.to_string())?;
+    let input = crate::worker_protocol::read_request().map_err(|e| e.to_string())?;
     serde_json::to_value(select(input)?).map_err(|e| e.to_string())
 }
 #[cfg(test)]

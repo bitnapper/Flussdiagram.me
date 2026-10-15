@@ -4,7 +4,6 @@ use crate::network_projection::square;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use std::collections::{HashMap, HashSet};
-use std::io::{self, BufReader};
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Node {
@@ -377,8 +376,7 @@ fn build(r: Request) -> Result<Value, String> {
     Ok(json!({"schema_version":1,"events":projected}))
 }
 pub fn run() -> Result<Value, String> {
-    let mut value: Value =
-        serde_json::from_reader(BufReader::new(io::stdin().lock())).map_err(|e| e.to_string())?;
+    let mut value: Value = crate::worker_protocol::read_request().map_err(|e| e.to_string())?;
     crate::proj_geod::prepare_segments(&mut value, 38, 15)?;
     build(serde_json::from_value(value).map_err(|e| e.to_string())?)
 }

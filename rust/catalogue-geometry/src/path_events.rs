@@ -1,7 +1,6 @@
 //! Assign directly mapped point features using the shared ordered rule table.
 use serde::{Deserialize, Serialize};
 use std::collections::{HashMap, HashSet};
-use std::io::{self, BufReader};
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -153,7 +152,7 @@ fn build(request: Request) -> Result<Response, String> {
     })
 }
 pub fn run() -> Result<serde_json::Value, String> {
-    let request = serde_json::from_reader(BufReader::new(io::stdin().lock()))
+    let request = crate::worker_protocol::read_request()
         .map_err(|e| format!("invalid path events request: {e}"))?;
     serde_json::to_value(build(request)?).map_err(|e| e.to_string())
 }

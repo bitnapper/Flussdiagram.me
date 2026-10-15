@@ -218,6 +218,6 @@ fn build(r: Request) -> Result<Value, String> {
     )
 }
 pub fn run() -> Result<Value, String> {
-    let request = serde_json::from_reader(std::io::stdin()).map_err(|e| e.to_string())?;
+    let request = crate::worker_protocol::read_request().map_err(|e| e.to_string())?;
     build(request)
 }

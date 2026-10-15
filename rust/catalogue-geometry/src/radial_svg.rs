@@ -575,8 +575,7 @@ fn render(r: &Request) -> Result<String, String> {
     Ok(out.join("\n"))
 }
 pub fn run() -> Result<Value, String> {
-    let request: Request =
-        serde_json::from_reader(std::io::stdin().lock()).map_err(|e| e.to_string())?;
+    let request: Request = crate::worker_protocol::read_request().map_err(|e| e.to_string())?;
     if request.schema_version != 55 {
         return Err("invalid radial SVG schema".into());
     }

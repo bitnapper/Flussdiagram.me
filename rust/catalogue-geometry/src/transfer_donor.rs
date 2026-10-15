@@ -1,7 +1,6 @@
 //! A unique full-length side network can supply a transfer source.
 use serde::Deserialize;
 use serde_json::{json, Value};
-use std::io::{self, BufReader};
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -117,7 +116,7 @@ fn build(r: Request) -> Result<Value, String> {
     Ok(json!({"schema_version":1,"candidate_indices":candidates,"donor_index":donor}))
 }
 pub fn run() -> Result<Value, String> {
-    let r = serde_json::from_reader(BufReader::new(io::stdin().lock()))
+    let r = crate::worker_protocol::read_request()
         .map_err(|e| format!("invalid transfer donor request: {e}"))?;
     build(r)
 }

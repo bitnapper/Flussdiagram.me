@@ -376,7 +376,7 @@ fn finish(r: Finish) -> Result<Value, String> {
     Ok(json!({"schema_version":1,"diagnostics":diagnostics,"edits":edits,"downstream":downstream}))
 }
 pub fn run() -> Result<Value, String> {
-    let v: Value = serde_json::from_reader(std::io::stdin()).map_err(|e| e.to_string())?;
+    let v: Value = crate::worker_protocol::read_request().map_err(|e| e.to_string())?;
     match v.get("mode").and_then(Value::as_str) {
         Some("prepare") => prepare(serde_json::from_value(v).map_err(|e| e.to_string())?),
         Some("inspect") => inspect(serde_json::from_value(v).map_err(|e| e.to_string())?),

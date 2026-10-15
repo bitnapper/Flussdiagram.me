@@ -2,7 +2,6 @@
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use std::collections::{HashMap, HashSet};
-use std::io::{self, BufReader};
 type Tags = HashMap<String, String>;
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -391,7 +390,7 @@ fn build(r: Request) -> Result<Value, String> {
     Ok(json!({"schema_version":1,"receiver":receiver}))
 }
 pub fn run() -> Result<Value, String> {
-    let r = serde_json::from_reader(BufReader::new(io::stdin().lock()))
+    let r = crate::worker_protocol::read_request()
         .map_err(|e| format!("invalid endpoint connections request: {e}"))?;
     build(r)
 }

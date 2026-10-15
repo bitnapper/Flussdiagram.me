@@ -6,7 +6,6 @@ use crate::side_paths::{shortest, Edge, Graph};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use std::collections::{BTreeSet, HashMap, HashSet, VecDeque};
-use std::io::{self, BufReader};
 type Tags = HashMap<String, String>;
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -531,8 +530,7 @@ fn finish(r: Request) -> Result<Value, String> {
     Ok(json!({"schema_version":1,"branches":branches,"consumed_way_ids":consumed}))
 }
 pub fn run() -> Result<Value, String> {
-    let r: Request =
-        serde_json::from_reader(BufReader::new(io::stdin())).map_err(|e| e.to_string())?;
+    let r: Request = crate::worker_protocol::read_request().map_err(|e| e.to_string())?;
     if r.schema_version != 34 {
         return Err("invalid transfer schema".into());
     }

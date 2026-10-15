@@ -790,7 +790,7 @@ pub(crate) fn run_request(
     Ok(result)
 }
 pub fn run() -> Result<Value, String> {
-    let r: Request = serde_json::from_reader(std::io::stdin().lock()).map_err(|e| e.to_string())?;
+    let r: Request = crate::worker_protocol::read_request().map_err(|e| e.to_string())?;
     if r.layout["diagonal"].as_bool() == Some(true) {
         crate::metro_render_plan::run(&r)
     } else {

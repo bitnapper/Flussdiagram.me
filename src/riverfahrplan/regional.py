@@ -19,6 +19,7 @@ except ImportError:  # Windows has no resource module.
     resource = None
 
 from . import __version__
+from .worker_session import native_pipeline_session
 from .build_metrics import write_build_metrics
 from .build_deferrals import BuildDeferrals, DEFERRALS
 from .build_cache import DatasetFingerprints, generator_digest, reusable, save_state, STATE_FILE, backend_fingerprint
@@ -296,6 +297,7 @@ def _missing_main_edges_details(dataset, river_id):
     }
 
 
+@native_pipeline_session
 def _render_river_case(wikidata_id, river_dataset, case_dir, layout_preset,
                        vertical_scale, stylesheet_path, way_river_ids=None,
                        standalone_svg=False, *, model_backend="python", rust_command=None):

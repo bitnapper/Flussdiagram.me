@@ -933,8 +933,7 @@ impl Document<'_> {
     }
 }
 pub(crate) fn run() -> Result<Value, String> {
-    let input: Input =
-        serde_json::from_reader(std::io::stdin().lock()).map_err(|e| e.to_string())?;
+    let input: Input = crate::worker_protocol::read_request().map_err(|e| e.to_string())?;
     if input.schema_version != 1
         || !["none", "direct", "host", "standalone"].contains(&input.waterway_link_mode.as_str())
     {
