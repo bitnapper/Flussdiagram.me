@@ -1,0 +1,79 @@
+"""Complete native hydrology; Python acquires, transports and restores records."""
+from contextlib import nullcontext
+import sys
+import time
+from uuid import uuid4
+from .worker_session import RustWorkerSession
+from .graph_rust import _decode
+from .model import RiverModel
+
+
+def _record(value,keys):
+    return {**{k:value[k] for k in keys if k in value},**{k:v for k,v in value.items() if k not in keys}}
+
+
+def _branch_order(branch):
+    branch['connections']=[_record(c,('node_id','km','role')) for c in branch['connections']]
+    branch['transfer_connections']=[_record(c,('node_id','object_type','osm_id','name','wikidata_id','waterway_type','role')) for c in branch['transfer_connections']]
+    branch['side_paths']=[_record(c,('node_ids','way_ids','start_node_id','end_node_id','start_distance_km','end_distance_km')) for c in branch['side_paths']]
+    for child in branch['side_tributaries']:_branch_order(child)
+
+
+def _restore(value):
+    """Restore established field order at the serialization boundary."""
+    for branch in value['branches']:_branch_order(branch)
+    value['metadata']=m=_record(value['metadata'],('main_way_count','terminal_parent_connection',
+        'terminal_connection_diagnostics','underground_main_sections','node_count','edge_count',
+        'suppressed_mouth_way_ids','unresolved_side_stream_components','source_waterbody_candidates',
+        'source_formation_candidates','source_formation_rejected_reason','incomplete_side_stream_paths'))
+    if m['terminal_parent_connection'] is not None:
+        m['terminal_parent_connection']=_record(m['terminal_parent_connection'],('relation_id','source_node_id','mouth_node_id'))
+    for key,order in [('terminal_connection_diagnostics',('reason','relation_id','relation_ids','node_ids')),
+        ('unresolved_side_stream_components',('outlet_node_id','inlet_node_id','node_count','node_ids','way_ids','reason','limit')),
+        ('source_waterbody_candidates',('object_type','osm_id','name','kind')),
+        ('source_formation_candidates',('name','way_ids','relation_id','wikidata_id','destination')),
+        ('incomplete_side_stream_paths',('way_id','missing_segments','node_ids'))]:
+        if key in m:m[key]=[_record(d,order) for d in m[key]]
+    return RiverModel.from_dict(value)
+
+
+def native_model_result(dataset,river_id,*,rust_command,way_river_ids=None,stage_timings=None,pbf=False,osmium_command='osmium',timeout=300,include_graph=True):
+    """Return native graph and model; reuse caller sessions without retaining temporaries.
+
+    The pipeline restores the native graph for existing QA/export adapters.
+    Pure model APIs omit that graph transfer. PBF import constructs no Python OSM data.
+    """
+    context=nullcontext(rust_command) if isinstance(rust_command,RustWorkerSession) else RustWorkerSession(rust_command)
+    with context as session:
+        key='native-'+uuid4().hex;model_key=key+'-model'
+        def timed(name,call):
+            started=time.perf_counter();result=call()
+            if stage_timings is not None:stage_timings[name]=round(time.perf_counter()-started,3)
+            return result
+        try:
+            if pbf:timed('native_import_seconds',lambda:session.import_pbf(key,dataset,osmium_command=osmium_command,timeout=timeout))
+            else:timed('native_import_seconds',lambda:session.import_dataset(key,dataset,timeout=timeout))
+            timed('native_start_seconds',lambda:session.dataset_model_start(key,river_id,save_as=model_key,timeout=timeout))
+            for stage in ('features','connections','transfers','side_networks','branches','finalize'):
+                options={'way_river_ids':way_river_ids} if stage=='finalize' else {}
+                timed('native_'+stage+'_seconds',lambda stage=stage,options=options:getattr(session,'dataset_model_'+stage)(key,model_key,save_as=model_key,timeout=timeout,**options))
+            graph=_decode(session.get(model_key,pointer='/graph')) if include_graph else None
+            return graph,_restore(session.get(model_key,pointer='/model'))
+        finally:
+            failed=sys.exc_info()[0] is not None
+            for handle in (model_key,key):
+                try:session.drop(handle)
+                except ValueError:
+                    if not failed:raise
+
+
+def build_native_river_model(dataset,river_id,*,rust_command,way_river_ids=None,stage_timings=None,timeout=300):
+    """Build complete hydrology from an acquired OsmDataset without Python algorithms."""
+    return native_model_result(dataset,river_id,rust_command=rust_command,way_river_ids=way_river_ids,
+        stage_timings=stage_timings,timeout=timeout,include_graph=False)[1]
+
+
+def read_native_river_model(paths,river_id,*,rust_command,osmium_command='osmium',way_river_ids=None,timeout=1800):
+    """Import PBFs in the worker and return the complete neutral model."""
+    return native_model_result(paths,river_id,rust_command=rust_command,way_river_ids=way_river_ids,
+        pbf=True,osmium_command=osmium_command,timeout=timeout,include_graph=False)[1]

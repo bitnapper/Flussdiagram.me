@@ -9,6 +9,7 @@ mod connected_waterbodies;
 mod crossings;
 mod dam_boundaries;
 mod dataset;
+mod dataset_input;
 mod direct_branches;
 mod endpoint_connections;
 mod geos;

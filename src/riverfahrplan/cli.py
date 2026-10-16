@@ -1,3 +1,4 @@
+from .backend_selection import model_adapter_backend
 import argparse
 import os
 from pathlib import Path
@@ -58,8 +59,8 @@ def make_parser():
     parser.add_argument("--cache-dir", type=Path, default=default_cache_dir())
     parser.add_argument("--no-cache", action="store_true")
     parser.add_argument("--refresh-cache", action="store_true")
-    parser.add_argument("--model-backend", choices=["python", "rust", "compare"], default="python",
-                        help="portierte Modell-, QA-, Export- und Fluss-Renderplan-Stufen (Standard: python)")
+    parser.add_argument("--model-backend", choices=["python", "rust", "compare", "native"], default="python",
+                        help="native = gehaltene Gesamtkomposition; rust/compare = Fachadapter (Standard: python)")
     parser.add_argument("--rust-command", type=Path, help="Pfad zum nativen Worker")
     input_group = parser.add_mutually_exclusive_group()
     input_group.add_argument(
@@ -208,7 +209,7 @@ def main():
                 stylesheet_reference=args.stylesheet_reference,
                 embedded=args.embedded,
                 waterway_link_mode=link_mode,
-                **({} if args.model_backend == "python" else {"backend": args.model_backend, "rust_command": args.rust_command}),
+                **({} if args.model_backend == "python" else {"backend": model_adapter_backend(args.model_backend), "rust_command": args.rust_command}),
             )
             progress(f"SVG: geschrieben nach {args.svg_output}")
         else:
