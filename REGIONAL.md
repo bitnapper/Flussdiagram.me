@@ -293,3 +293,11 @@ Baggerelbe Derben (`Q91891598`) und Kleine Schweimke (`Q258109`) werden mit Begr
 ## Connected standing waters
 
 The build also publishes connected lakes, ponds, reservoirs and basins as selectable map/detail views, with OSM surface area and available Wikidata measurements. No river SVG is generated for these surfaces. See [connected waterbodies and seasonal images](docs/connected-waterbodies.md) for connection rules, output paths and winter-image selection.
+
+
+Der optionale Modus `--model-backend native --rust-command /pfad/zum/worker`
+verwendet die vollständige gehaltene Rust-Modellkomposition. Er unterstützt
+serielle und parallele Läufe sowie `--incremental` mit eigenem Backend-
+Fingerabdruck. `--resume` ist dabei wie bei den bisherigen Rust-Backends
+gesperrt. Python bleibt Standard. Details und verbleibende Python-Anteile:
+[nativer Modelleinstieg](docs/native-model-entry-migration.md).

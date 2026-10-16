@@ -628,3 +628,13 @@ Für später ist außerdem Internationalisierung vorgesehen: Zahlenformat und De
 ## Dokumentation und Wartung
 
 Alle CLI-Programme erläutern ihre Optionen mit `--help`; separate Manpages werden nicht mehr erzeugt oder installiert. [REGIONAL.md](REGIONAL.md) beschreibt den PBF-Build und die Grenzen von `--resume`, [WEB.md](WEB.md) die Veröffentlichung. Weitere Themen: [Katalogkacheln](docs/catalogue-tiles.md), [Build-Größe](docs/build-size.md), [Benachrichtigungen](docs/notifications.md), [Metro-Layout](docs/metro-layout.md), [aktuelle Projektprüfung](docs/project-review-2026-10-11.md), [Rust-Migrationsplan](docs/rust-migration.md) und [Einzugsgebiete](docs/catchments.md).
+
+
+### Vollständiges natives Modell (optional)
+
+Mit `--model-backend native --rust-command /pfad/zum/worker` berechnen
+Einzel-CLI und Regional-Build die Hydrologie vollständig aus gehaltenem
+Rust-Worker-Zustand. Python bleibt Standard; `rust` und `compare` behalten die
+bisherigen einzelnen Fachadapter. Die Datenbeschaffung und regionale
+Build-Koordination bleiben in Python. Öffentliche Dataset-/PBF-APIs,
+Cache-Verhalten und Grenzen beschreibt [der native Modelleinstieg](docs/native-model-entry-migration.md).

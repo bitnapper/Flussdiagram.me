@@ -10,7 +10,7 @@ vorhandenen Rust-Adapter; explizite Python-API-Overrides bleiben erhalten.
 way_river_ids=...)` übergibt einen erworbenen OsmDataset einmal an den Worker
 und liefert ein RiverModel. Der Import erhält Objektreihenfolge, Tags und volle
 Koordinatengenauigkeit ohne PBF-Quantisierung. Namensnormalisierung, Graph und
-sämtliche hydrologischen Entscheidungen laufen nativ. Zwischen den acht
+sämtliche hydrologischen Entscheidungen laufen nativ. Zwischen den
 Modellstufen werden nur gehaltene Handles weitergereicht. Python steuert
 Aufrufe, Laufzeiten und die Wiederherstellung neutraler Datensätze.
 
@@ -42,9 +42,25 @@ Geprüft werden öffentliche Dataset-/PBF-APIs, volle Koordinatenpräzision,
 20 Zufallsgraphen, bytegleiche Referenz-/Transfer-/Seitenroutenexporte,
 gesperrte Python-Algorithmen, serielle und parallele Regional-Builds,
 Cache-Wiederverwendung, CLI-Berechnung und erneutes Rendern, Sitzungsbereinigung
-sowie fehlerhafte Importe. Die abschließenden Prüfzahlen werden ergänzt.
+sowie fehlerhafte Importe. 73 neue Fälle erweitern den bisherigen Prüfbestand.
 
 Python-Datenbeschaffung, regionale Auswahl und Build-Koordination bestehen
 weiter. Interne JSON-Kopien und Rückgaben für den bisherigen Pipeline-Nachlauf
 bleiben. Keine Leistungszusage oder harte RSS-Grenze. Die große reale
 PBF-/Zeit-/RSS-Abnahme steht aus.
+
+
+## Abschlussprüfung
+
+9.451 vollständige Python-/Integrationstests mit frischem Debug-Worker und
+osmium, 111 gezielte Eingangs-/Pipelinefälle und 769 gezielte Release-Tests
+bestehen. Dazu kommen 35 Rust-Tests, rustfmt und Clippy mit `-D warnings` für
+alle Targets. Ein separat installiertes Wheel besteht vier Dataset-/PBF-
+Modellpaare und einen nativen CLI-Lauf jeweils mit Debug- und Release-Worker.
+
+Der Quellnachweis steht unter
+`migration-proofs/native-model-entry-reference-20261016.json`.
+GitHub-CI scheitert erneut vor Runnerzuweisung: Im Lauf 38882473674 haben alle
+fünf Jobs `runner_id=0` und keine ausgeführten Schritte. Die Ursache ist aus
+diesen Daten nicht bestimmbar. Lokale Prüfungen ersetzen keine erfolgreiche
+GitHub-CI; der PR bleibt Draft.

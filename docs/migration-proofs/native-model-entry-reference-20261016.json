@@ -1,0 +1,57 @@
+{
+  "date": "2026-10-16",
+  "parent_commit": "cc27e227f182f9994b6d73fe11543c1d80b53b21",
+  "source_commit": "254ef49ebf63d93417129d096d76e7d8eca9987a",
+  "source_tree": "5c74fb1ef3e0cf9cf8dd8353452a1ee934f11460",
+  "source_sha256": {
+    "rust/catalogue-geometry/src/main.rs": "583992c365ba92506ea3d5dac271961e1b99c65fe755f8a00bbd8db72261c2f1",
+    "rust/catalogue-geometry/src/dataset_input.rs": "00e3ffc90884ebabe8666ec4b4ed915ff4e8932cef6f3a8329bc6de7cbcb0b4b",
+    "rust/catalogue-geometry/src/worker_protocol.rs": "6190ab1e396d8a6ee533cfbb5f0215cc9c315bdec9dcd3668a2fc975af46c03d",
+    "src/riverfahrplan/backend_selection.py": "907adb5ef967d5759c712f3633ad63a5243ba50175cf98ff71b9ad527a4959f0",
+    "src/riverfahrplan/build_cache.py": "f2aca44e7d2c72c556674680e63f17b4d0ee8a5f43973d0da7189d43e8251b0b",
+    "src/riverfahrplan/cli.py": "5011c71b0ca55d7cb9b43d7c2b8edb32e90e4c01a2ad58f4803495ad372ec505",
+    "src/riverfahrplan/native_model.py": "1adf3acbe686679e47f084f9b268c8903514c146c14482593d3b5eeb1e05fad1",
+    "src/riverfahrplan/pipeline.py": "c6f0fcf69bf46e504df096745d365832bb2c236533faef72f506103e91584e32",
+    "src/riverfahrplan/regional.py": "f628655c121b4088db541b3197275a5844cd4cab957724119c74e9152996e95f",
+    "src/riverfahrplan/worker_session.py": "ef7dc4b033ae10e5245292219b99734feeb849e703ec5672921ce67724ca3224",
+    "tests/test_native_model_entry.py": "9400047fc0e8d8e3f856040a9986f4b9b6eb349d0e6701e49a235a7633ec59e9",
+    "tests/test_pipeline_backends_rust.py": "be21e512e064c5bc9739a8da6dd2430f96c7ebc8b4310d980490535502dddb28"
+  },
+  "release_worker_sha256": "907507bf96177bbad1e8ef15fc83361c62370d528aa6cb7dad1ce6569390afa2",
+  "composition": [
+    "ordered precision-preserving dataset import",
+    "public Dataset/PBF model APIs",
+    "retained full model stages",
+    "native pipeline/CLI/regional selection",
+    "existing native QA/metadata/export/render adapters",
+    "distinct backend cache fingerprints and owned-handle cleanup"
+  ],
+  "limits": [
+    "Python remains the default. rust/compare remain individual adapters.",
+    "Python acquisition, regional selection/build coordination and existing export adapters remain.",
+    "The pipeline restores a native graph in Python for existing QA/export callers; pure model APIs omit graph transfer.",
+    "Internal JSON copies remain; no performance or hard RSS guarantee.",
+    "Large real-world PBF/time/RSS acceptance remains outstanding."
+  ],
+  "github_ci": {
+    "run": 38882473674,
+    "result": "failed before runner allocation",
+    "all_runner_ids": 0,
+    "executed_steps": 0
+  },
+  "validation": {
+    "full_python_integration_tests": 9451,
+    "full_suite_worker_profile": "debug",
+    "full_suite_seconds": 452.64,
+    "focused_entry_pipeline_tests": 111,
+    "release_targeted_tests": 769,
+    "release_targeted_seconds": 133.33,
+    "new_cases": 73,
+    "rust_tests": 35,
+    "rustfmt": true,
+    "clippy_deny_warnings_all_targets": true,
+    "debug_build": true,
+    "release_build": true,
+    "installed_wheel_four_dataset_pbf_pairs_and_native_cli_debug_and_release": true
+  }
+}
