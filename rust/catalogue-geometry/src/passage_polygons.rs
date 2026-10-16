@@ -163,12 +163,62 @@ fn polygon<'a>(
 fn covers_bounds(bounds: [f64; 4], n: &Node) -> bool {
     bounds[0] <= n.lon && n.lon <= bounds[2] && bounds[1] <= n.lat && n.lat <= bounds[3]
 }
+/// Sorted envelope indexes retain original path ordinals, including repeated nodes.
+struct RouteIndex {
+    segments: Vec<(f64, [f64; 4], usize)>,
+    nodes: Vec<(f64, usize)>,
+}
+impl RouteIndex {
+    fn new(path: &[Position], nodes: &HashMap<i64, Node>) -> Self {
+        let mut segments = Vec::new();
+        for (i, pair) in path.windows(2).enumerate() {
+            if let (Some(a), Some(b)) = (nodes.get(&pair[0].id), nodes.get(&pair[1].id)) {
+                let bounds = [
+                    a.lon.min(b.lon),
+                    a.lat.min(b.lat),
+                    a.lon.max(b.lon),
+                    a.lat.max(b.lat),
+                ];
+                segments.push((bounds[0], bounds, i));
+            }
+        }
+        segments.sort_by(|a, b| a.0.total_cmp(&b.0));
+        let mut points: Vec<_> = path
+            .iter()
+            .enumerate()
+            .filter_map(|(i, p)| nodes.get(&p.id).map(|n| (n.lon, i)))
+            .collect();
+        points.sort_by(|a, b| a.0.total_cmp(&b.0));
+        Self {
+            segments,
+            nodes: points,
+        }
+    }
+    fn segments(&self, bounds: [f64; 4]) -> Vec<usize> {
+        let end = self.segments.partition_point(|s| s.0 <= bounds[2]);
+        let mut result: Vec<_> = self.segments[..end]
+            .iter()
+            .filter(|(_, b, _)| b[2] >= bounds[0] && b[1] <= bounds[3] && b[3] >= bounds[1])
+            .map(|s| s.2)
+            .collect();
+        result.sort_unstable();
+        result
+    }
+    fn nodes(&self, bounds: [f64; 4]) -> Vec<usize> {
+        let start = self.nodes.partition_point(|n| n.0 < bounds[0]);
+        let end = self.nodes.partition_point(|n| n.0 <= bounds[2]);
+        let mut result: Vec<_> = self.nodes[start..end].iter().map(|n| n.1).collect();
+        result.sort_unstable();
+        result
+    }
+}
 fn project(
     context: &Context,
     geometry: &Geometry<'_>,
     target: &Target,
     path: &[Position],
     nodes: &HashMap<i64, Node>,
+    index: &RouteIndex,
 ) -> Result<Option<Passage>, String> {
     if geometry.empty()? || !geometry.valid()? {
         return Ok(None);
@@ -176,7 +226,8 @@ fn project(
     let bounds = geometry.bounds()?;
     let boundary = geometry.boundary()?;
     let mut segments: Vec<Segment> = Vec::new();
-    for pair in path.windows(2) {
+    for ordinal in index.segments(bounds) {
+        let pair = &path[ordinal..ordinal + 2];
         let (downstream, upstream) = (&pair[0], &pair[1]);
         let (Some(a), Some(b)) = (nodes.get(&downstream.id), nodes.get(&upstream.id)) else {
             continue;
@@ -232,7 +283,8 @@ fn project(
         }
     }
     let mut matched_node_ids = Vec::new();
-    for position in path {
+    for ordinal in index.nodes(bounds) {
+        let position = &path[ordinal];
         let Some(node) = nodes.get(&position.id) else {
             continue;
         };
@@ -286,7 +338,14 @@ fn build(r: Request) -> Result<Value, String> {
     }
     let context = Context::new(&r.geos_library, &r.geos_version)?;
     let passage = if let Some(geometry) = polygon(&context, &r.target, &ways, &nodes)? {
-        project(&context, &geometry, &r.target, &r.path, &nodes)?
+        project(
+            &context,
+            &geometry,
+            &r.target,
+            &r.path,
+            &nodes,
+            &RouteIndex::new(&r.path, &nodes),
+        )?
     } else {
         None
     };
@@ -298,56 +357,106 @@ pub fn run() -> Result<Value, String> {
     build(request)
 }
 
-/// Retained composition needs only route coordinates and this polygon's members.
+/// Shared route state for all polygon checks on one retained path.
 /// The standalone protocol continues to validate its complete input packet.
-pub(crate) fn retained(
-    data: &crate::pbf::Imported,
-    path: &Value,
-    target: Value,
-    library: &str,
-    version: &str,
-) -> Result<Value, String> {
-    use std::collections::BTreeSet;
-    let path: Vec<Position> = serde_json::from_value(path.clone()).map_err(|e| e.to_string())?;
-    let target: Target = serde_json::from_value(target).map_err(|e| e.to_string())?;
-    let mut selected: BTreeSet<i64> = path
-        .iter()
-        .map(|p| p.id)
-        .chain(target.node_ids.iter().copied())
-        .collect();
-    let mut ways = Vec::new();
-    let members: BTreeSet<_> = target
-        .members
-        .iter()
-        .filter(|m| m.object_type.as_deref() == Some("way"))
-        .filter_map(|m| m.reference)
-        .collect();
-    for id in members {
-        if let Some(w) = data.ways.get(&id) {
-            selected.extend(w.nodes.iter().copied());
-            ways.push(Way {
-                id,
-                nodes: w.nodes.clone(),
-            });
+pub(crate) struct RetainedRoute {
+    path: Vec<Position>,
+    nodes: HashMap<i64, Node>,
+    index: RouteIndex,
+    context: Context,
+    version: String,
+}
+impl RetainedRoute {
+    pub(crate) fn new(
+        data: &crate::pbf::Imported,
+        path: &[Value],
+        library: &str,
+        version: &str,
+    ) -> Result<Self, String> {
+        let path: Vec<Position> = path
+            .iter()
+            .map(|p| serde_json::from_value(p.clone()).map_err(|e| e.to_string()))
+            .collect::<Result<_, _>>()?;
+        let mut distances = HashMap::new();
+        let mut nodes = HashMap::new();
+        for p in &path {
+            if !p.distance_m.is_finite() || distances.get(&p.id).is_some_and(|d| *d != p.distance_m)
+            {
+                return Err("invalid or inconsistent polygon path distance".into());
+            }
+            distances.insert(p.id, p.distance_m);
+            if let Some(n) = data.nodes.get(&p.id) {
+                nodes.insert(
+                    p.id,
+                    Node {
+                        id: p.id,
+                        lon: n.lon,
+                        lat: n.lat,
+                    },
+                );
+            }
         }
-    }
-    let nodes = selected
-        .into_iter()
-        .filter_map(|id| {
-            data.nodes.get(&id).map(|n| Node {
-                id,
-                lon: n.lon,
-                lat: n.lat,
-            })
+        let index = RouteIndex::new(&path, &nodes);
+        Ok(Self {
+            path,
+            nodes,
+            index,
+            context: Context::new(library, version)?,
+            version: version.into(),
         })
-        .collect();
-    build(Request {
-        schema_version: 18,
-        geos_library: library.into(),
-        geos_version: version.into(),
-        nodes,
-        ways,
-        path,
-        target,
-    })
+    }
+    pub(crate) fn passage(
+        &self,
+        data: &crate::pbf::Imported,
+        target: Value,
+    ) -> Result<Value, String> {
+        let target: Target = serde_json::from_value(target).map_err(|e| e.to_string())?;
+        let mut ways = HashMap::new();
+        let mut nodes = HashMap::new();
+        let mut add_node = |id: &i64| {
+            if let Some(n) = data.nodes.get(id) {
+                nodes.insert(
+                    *id,
+                    Node {
+                        id: *id,
+                        lon: n.lon,
+                        lat: n.lat,
+                    },
+                );
+            }
+        };
+        for id in &target.node_ids {
+            add_node(id);
+        }
+        for member in &target.members {
+            if member.object_type.as_deref() != Some("way") {
+                continue;
+            }
+            if let Some(w) = member.reference.and_then(|id| data.ways.get(&id)) {
+                for id in &w.nodes {
+                    add_node(id);
+                }
+                ways.insert(
+                    w.id,
+                    Way {
+                        id: w.id,
+                        nodes: w.nodes.clone(),
+                    },
+                );
+            }
+        }
+        let passage = if let Some(geometry) = polygon(&self.context, &target, &ways, &nodes)? {
+            project(
+                &self.context,
+                &geometry,
+                &target,
+                &self.path,
+                &self.nodes,
+                &self.index,
+            )?
+        } else {
+            None
+        };
+        Ok(json!({"schema_version":1, "geos_version":self.version, "passage":passage}))
+    }
 }

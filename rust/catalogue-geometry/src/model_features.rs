@@ -103,6 +103,12 @@ pub(super) fn build(
         .iter()
         .map(|id| json!({"id":id,"nodes":data.ways[id].nodes}))
         .collect();
+    let polygon_route = crate::passage_polygons::RetainedRoute::new(
+        data,
+        &path,
+        &config.geos_library,
+        &config.geos_version,
+    )?;
     let mut passages = Vec::new();
     for plan in array(&plans["plans"])? {
         let mut passage = plan["passage"].clone();
@@ -116,13 +122,7 @@ pub(super) fn build(
                 json!({"object_type":"relation","osm_id":id,"tags":relation.tags,"node_ids":[],
                     "members":relation.members.iter().map(|m|json!({"object_type":m.kind,"reference":m.r#ref,"role":m.role})).collect::<Vec<_>>()})
             };
-            let result = crate::passage_polygons::retained(
-                data,
-                &json!(path),
-                target,
-                &config.geos_library,
-                &config.geos_version,
-            )?;
+            let result = polygon_route.passage(data, target)?;
             passage = result["passage"].clone();
         }
         if passage.is_null() {
