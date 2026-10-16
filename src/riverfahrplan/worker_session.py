@@ -154,6 +154,12 @@ class RustWorkerSession:
                 'way_rules':WAY_EVENT_RULES,'relation_rules':STRUCTURE_EVENT_RULES,
                 'whitespace':unicode_name_contract()[1]}},timeout=timeout)
 
+    def dataset_model_transfers(self,key,model_key,*,save_as,timeout=300):
+        from .main_path_rust import id_order_contract
+        return self.operation({'op':'dataset_model_transfers','key':key,'model_key':model_key,'save_as':save_as,
+            'configuration':{'schema_version':78,'ordering':id_order_contract(),
+                'sum_mode':'compensated' if sum([1e16,1.0,1.0])==1e16+2.0 else 'plain'}},timeout=timeout)
+
     def dataset_model_connections(self,key,model_key,*,save_as,way_river_ids=None,timeout=300):
         return self.operation({'op':'dataset_model_connections','key':key,'model_key':model_key,'save_as':save_as,
             'configuration':{'schema_version':77,'way_river_ids':[
