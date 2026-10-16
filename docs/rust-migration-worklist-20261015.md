@@ -145,3 +145,21 @@ vollständige Modelle und neun Pipeline-Dateien mit frischen Python-Referenzen
 Gebietszuordnung, Katalog/Manifest, Cache und Jobkoordination bleiben der nächste
 Integrationsschritt. Kein End-to-End-Leistungs-/RAM-Nachweis. Details:
 native-regional-subsets.md. Python bleibt Standard; lokale Prüfungen sind maßgeblich.
+
+
+Der serielle Regional-Build kann die native Region und Auswahlindizes nun mit
+`--regional-backend native --model-backend native --jobs 1` wiederverwenden.
+Neue Flussmodelle nutzen direkt gehaltene Teilmengen; Katalog, Fingerprints,
+Gebietszuordnung und die übrige Publikation bleiben im bestehenden Ablauf.
+Cache-Treffer überspringen native Teilmengen-/Modellbildung. Quelle und Indizes
+werden nach den Flussjobs vor der großen globalen Nachbereitung freigegeben;
+der vorherige Speicherschutzabbruch zählt nicht zur erfolgreichen Abnahme.
+273 gezielte Release-Worker-Tests bestehen. Die korrigierte Niedersachsen-CLI
+liefert für drei Diagramme und den 12.089-Gewässer-Katalog 475 bytegleiche
+veröffentlichte Dateien gegenüber einem frischen Python-Build. Im Einzellauf
+benötigt Native 136,14 s und 6,56 GiB abgetastete Prozessbaum-RSS, Python
+94,85 s und 4,20 GiB. Kein Leistungs-/RAM-Vorteil; die Python-Region bleibt
+zusätzlich erforderlich. Offen: parallele Koordination, weitere native
+Katalog-/Cache-/QA-/Exportgrenzen und eine wiederholte breite Abnahme.
+Details: native-regional-driver.md. Python bleibt Standard; lokale Prüfungen
+sind maßgeblich.

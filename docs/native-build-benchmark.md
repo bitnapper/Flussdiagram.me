@@ -36,3 +36,10 @@ Quellzusammenfluss-PBF durch den vollständigen Build geschickt. Manifest,
 River-JSON, SVG und GeoJSON sind bytegleich. Das prüft den Messablauf und ist
 kein Nachweis realer Laufzeit-/Speichervorteile. Der begrenzte Nachweis steht in
 `migration-proofs/native-build-benchmark-20261016.json`.
+
+Für den seriellen Build mit gehaltener Region zusätzlich
+`--regional-backend native --jobs 1 --native-cache-mib 6144` verwenden. Der
+Bericht speichert regionale Backendwahl und Worker-Budget; diese Optionen
+werden an jeden isolierten CLI-Lauf weitergegeben. Dies verändert den
+beschriebenen Umfang der Hauptprozess-RSS-Messung nicht. Ablauf und Grenzen:
+[native-regional-driver.md](native-regional-driver.md).

@@ -74,3 +74,6 @@ keine Aussage über einen End-to-End-Leistungs- oder RAM-Gewinn.
 Eingabe-, Quell- und Artefakthashes sowie die genauen Grenzen stehen im
 [Nachweis](migration-proofs/niedersachsen-regional-subsets-20261016.json).
 GitHub-CI ist auf Nutzerwunsch keine Abschlussbedingung.
+
+Die anschließende Einbindung dieser APIs in den seriellen Regional-Treiber ist
+in [native-regional-driver.md](native-regional-driver.md) beschrieben.
