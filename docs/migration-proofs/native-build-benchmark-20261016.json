@@ -1,0 +1,23 @@
+{
+  "date": "2026-10-16",
+  "scope": "synthetic source-formation PBF; harness smoke only, not real-world performance acceptance",
+  "runs_per_backend": 2,
+  "backends": [
+    "python",
+    "native"
+  ],
+  "identical_artifacts": [
+    "manifest.json",
+    "rivers/QOKER/river.json",
+    "rivers/QOKER/QOKER.svg",
+    "rivers/QOKER/QOKER.geojson"
+  ],
+  "inputs_verified": true,
+  "memory_scope": "regional parent only, not total process-tree peak RAM",
+  "large_real_pbf_acceptance": "blocked: no actual large PBF available in workspace or resolved file search",
+  "targeted_release_tests": 86,
+  "source_sha256": {
+    "scripts/benchmark-build.py": "944c3ff271e4117d376d8a60b591f0d4ba9bba183068c23e0cfa28f5dce2d1ba",
+    "tests/test_benchmark_build.py": "36b2d406b0b845fe7abb29ba5ea99f815564e9b19e6e33851a7d972091cb2ab1"
+  }
+}

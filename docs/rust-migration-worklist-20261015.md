@@ -72,3 +72,8 @@ in Einzel-CLI und Regional-Build verfügbar; dazu gehören Python-Dataset- und
 direkte PBF-APIs. Siehe native-model-entry-migration.md. Offen bleiben die
 weitere Verringerung von Transport/Kopien, native regionale Koordination und
 die große reale PBF-/Zeit-/RSS-Abnahme. Python bleibt Standard.
+
+Der vollständige Build-Benchmark unterstützt nun auch den gehaltenen nativen
+Modus und prüft Worker-/Laufzeit-Fingerabdrücke. Siehe
+native-build-benchmark.md. Die reale PBF-Abnahme bleibt offen; der vorhandene
+RAM-Wert erfasst nur den Regional-Hauptprozess.

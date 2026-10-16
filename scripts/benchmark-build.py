@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Repeat isolated full Python builds with recorded inputs and no output cleanup."""
+"""Repeat isolated full builds with explicit model backend with recorded inputs and no output cleanup."""
 import argparse
 import json
 import os
@@ -17,7 +17,7 @@ import pyproj
 import shapely
 
 import riverfahrplan
-from riverfahrplan.build_cache import file_digest, generator_digest
+from riverfahrplan.build_cache import file_digest, generator_digest, backend_fingerprint
 
 DEFAULT_IDS = ["Q1644", "Q701512", "Q89992007"]
 ROOT = Path(__file__).resolve().parents[1]
@@ -32,6 +32,7 @@ def write_report(path, report):
 def measure(args):
     if Path(riverfahrplan.__file__).resolve() != (ROOT / "src/riverfahrplan/__init__.py").resolve():
         raise ValueError("Python lädt ein anderes Projektpaket; im Checkout pip install -e '.[dev]' ausführen")
+    backend_context = backend_fingerprint({"model":args.model_backend}, args.rust_command)
     paths = [path.resolve(strict=True) for path in args.pbf_input]
     if any(not path.is_file() or path.stat().st_size == 0 for path in paths):
         raise ValueError("PBF-Dateien müssen vorhanden und nicht leer sein")
@@ -58,10 +59,13 @@ def measure(args):
     inputs = [{"path": str(p), "bytes": stamp[0], "sha256": file_digest(p)}
               for p, stamp in zip(paths, stamps)]
     code_digest = generator_digest()
-    report = {"schema_version": 1, "backend": "python", "status": "running",
+    benchmark_digest = file_digest(Path(__file__))
+    report = {"schema_version": 1, "backend": args.model_backend, "backends": backend_context, "status": "running",
               "python": platform.python_version(), "python_executable": sys.executable,
               "package_path": str(Path(riverfahrplan.__file__).resolve()),
-              "generator_sha256": code_digest, "platform": platform.platform(),
+              "generator_sha256": code_digest, "benchmark_sha256": benchmark_digest,
+              "memory_scope": "regional parent only; excludes render workers, native workers and osmium; not total peak RAM",
+              "platform": platform.platform(),
               "osmium": {"path": str(osmium), "sha256": osmium_digest},
               "cpu_count": os.cpu_count(), "project_version": riverfahrplan.__version__,
               "versions": {"networkx": networkx.__version__, "pyproj": pyproj.__version__,
@@ -77,8 +81,12 @@ def measure(args):
         for p, stamp in zip(paths, stamps):
             if (p.stat().st_size, p.stat().st_mtime_ns) != stamp:
                 raise ValueError(f"PBF während der Messung geändert: {p}")
+        if file_digest(Path(__file__)) != benchmark_digest:
+            raise ValueError("Benchmark-Code während der Messung geändert")
         if generator_digest() != code_digest:
             raise ValueError("Python-Code während der Messung geändert; Vergleich ungültig")
+        if backend_fingerprint({"model":args.model_backend}, args.rust_command) != backend_context:
+            raise ValueError("Backend oder Worker/Laufzeit während der Messung geändert")
         if file_digest(osmium) != osmium_digest:
             raise ValueError(f"osmium während der Messung geändert: {osmium}")
 
@@ -92,6 +100,8 @@ def measure(args):
                        "--vertical-scale", "uniform",
                        "--osmium-command", str(osmium),
                        "--output", str(output), "--fail-on-render-error"]
+            if args.model_backend != "python":
+                command.extend(["--model-backend",args.model_backend,"--rust-command",str(args.rust_command)])
             for p in paths:
                 command.extend(["--pbf-input", str(p)])
             for ident in identities:
@@ -145,6 +155,8 @@ def measure(args):
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--pbf-input", type=Path, action="append", required=True)
+    parser.add_argument("--model-backend",choices=["python","rust","compare","native"],default="python")
+    parser.add_argument("--rust-command",type=Path)
     parser.add_argument("--jobs", default="14", help="feste Workerzahl; kein auto")
     parser.add_argument("--runs", type=int, default=3)
     parser.add_argument("--work-dir", type=Path, help="neues, noch nicht vorhandenes Messverzeichnis")
