@@ -63,6 +63,12 @@ enum Operation {
         casefold: HashMap<char, String>,
         whitespace: String,
     },
+    DatasetModelSideNetworks {
+        key: String,
+        model_key: String,
+        configuration: crate::model_side_networks::Configuration,
+        save_as: String,
+    },
     DatasetModelTransfers {
         key: String,
         model_key: String,
@@ -441,6 +447,17 @@ pub(crate) fn serve(limit: usize) -> Result<(), String> {
                         } => {
                             let result = store.with_model(&key, &model_key, |data, state| {
                                 crate::model_features::build(data, state, configuration)
+                            });
+                            result.and_then(|value| store.result(value, Some(save_as), false))
+                        }
+                        Operation::DatasetModelSideNetworks {
+                            key,
+                            model_key,
+                            configuration,
+                            save_as,
+                        } => {
+                            let result = store.with_model(&key, &model_key, |data, state| {
+                                crate::model_side_networks::build(data, state, configuration)
                             });
                             result.and_then(|value| store.result(value, Some(save_as), false))
                         }

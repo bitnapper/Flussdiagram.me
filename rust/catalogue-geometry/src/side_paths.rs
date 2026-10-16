@@ -74,6 +74,26 @@ impl Graph {
             self.edges.push(e);
         }
     }
+    pub(crate) fn remove(&mut self, a: i64, b: i64) {
+        if let Some(index) = self.lookup.remove(&(a, b)) {
+            self.edges.swap_remove(index);
+            if let Some(moved) = self.edges.get(index) {
+                self.lookup.insert((moved.a, moved.b), index);
+            }
+            self.succ.get_mut(&a).unwrap().retain(|n| *n != b);
+            self.pred.get_mut(&b).unwrap().retain(|n| *n != a);
+        }
+    }
+    pub(crate) fn ordered_edges(&self) -> Vec<Edge> {
+        self.order
+            .iter()
+            .flat_map(|a| {
+                self.succ[a]
+                    .iter()
+                    .map(|b| self.edges[self.lookup[&(*a, *b)]].clone())
+            })
+            .collect()
+    }
     pub(crate) fn length(&self, a: i64, b: i64) -> f64 {
         self.edges[self.lookup[&(a, b)]].length_m
     }
@@ -592,5 +612,40 @@ mod tests {
             way_ids: vec![9],
         });
         assert!(!acyclic(&g, &all));
+    }
+    #[test]
+    fn removed_edges_keep_node_and_neighbor_history() {
+        let mut g = Graph::default();
+        for (a, b) in [(1, 2), (1, 3), (2, 4), (3, 4)] {
+            g.add(Edge {
+                a,
+                b,
+                length_m: (a + b) as f64,
+                way_ids: vec![a * 10 + b],
+            });
+        }
+        g.remove(1, 2);
+        g.remove(1, 2);
+        assert_eq!(g.order, vec![1, 2, 3, 4]);
+        assert_eq!(g.length(3, 4), 7.);
+        g.add(Edge {
+            a: 1,
+            b: 2,
+            length_m: 3.,
+            way_ids: vec![12],
+        });
+        assert_eq!(g.succ[&1], vec![3, 2]);
+        assert_eq!(g.pred[&4], vec![2, 3]);
+        assert_eq!(
+            g.ordered_edges()
+                .iter()
+                .map(|e| (e.a, e.b))
+                .collect::<Vec<_>>(),
+            vec![(1, 3), (1, 2), (2, 4), (3, 4)]
+        );
+        assert!(g
+            .ordered_edges()
+            .iter()
+            .all(|e| e.way_ids == vec![e.a * 10 + e.b]));
     }
 }

@@ -47,3 +47,10 @@ Gerichtete Transfers einschließlich Graph-/Komponentenansichten und
 Integer-Set-Reihenfolgen werden ebenfalls im gehaltenen Modell komponiert;
 siehe native-model-transfers-migration.md. Seitenlaufmontage und abschließende
 Quell-/Spender-/Modellentscheidungen bleiben der nächste Abschnitt.
+
+Die vollständige bisherige `find_side_networks`-Stufe ist nun ebenfalls im
+gehaltenen Modell komponiert: gerichteter Graph, bewiesene Kanalorientierung,
+Pfadsuche, Gruppen, Metadaten und Routen-/Zweigmontage. Details:
+native-model-side-networks-migration.md. Nächste Grenze ist die Zusammenführung
+mit Transfers, direkten Hauptlaufzweigen und der Untergrund-/Merkmalsmontage;
+danach folgen Quellbildung, Spenderentscheidungen und Modellfinalisierung.

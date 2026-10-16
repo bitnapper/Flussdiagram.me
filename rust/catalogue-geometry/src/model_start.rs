@@ -23,21 +23,16 @@ fn integers(value: &Value) -> Result<Vec<i64>, String> {
         .map(|v| v.as_i64().ok_or_else(|| "invalid native ID".into()))
         .collect()
 }
-pub(super) fn build(data: &pbf::Imported, config: Configuration) -> Result<Value, String> {
-    if config.schema_version != 75 {
-        return Err("dataset model start requires schema_version 75".into());
+pub(crate) fn prove_terminal(
+    data: &pbf::Imported,
+    graph: &graph::GraphResponse,
+    main: &Value,
+    path: &[i64],
+) -> Result<(Value, Value), String> {
+    if path.is_empty() {
+        return Err("empty terminal proof path".into());
     }
-    let order = data
-        .order
-        .as_ref()
-        .ok_or("native model start requires dataset order")?;
-    let graph = graph::build(data, &config.river_id, Some(&config.geodesic_runtime))?;
-    let main = execute(
-        "--graph-main-path",
-        json!({"schema_version":74,
-        "graph":graph,"ordering":config.ordering,"sum_mode":config.sum_mode}),
-    )?;
-    let path = integers(&main["selection"]["path_node_ids"])?;
+    let order = data.order.as_ref().ok_or("missing native dataset order")?;
     let main_nodes = integers(&main["node_order"])?;
     let mut seen = HashSet::new();
     let mut main_edges = Vec::new();
@@ -115,26 +110,7 @@ pub(super) fn build(data: &pbf::Imported, config: Configuration) -> Result<Value
     )?;
     let mut context = terminal["context"].clone();
     let mut diagnostics = terminal["diagnostics"].clone();
-    let area_nodes: Vec<_> = order
-        .nodes
-        .iter()
-        .map(|id| {
-            let node = &data.nodes[id];
-            json!({"id":id,"lon":node.lon,"lat":node.lat})
-        })
-        .collect();
-    let area_relations: Vec<_> = order.relations.iter().map(|id| {
-        let relation=&data.relations[id];json!({"id":id,"tags":relation.tags,"members":relation.members.iter().map(|member|
-            json!({"object_type":member.kind,"reference":member.r#ref,"role":member.role})).collect::<Vec<_>>()})
-    }).collect();
-    let area = |node: i64, mode: &str| {
-        execute(
-            "--terminal-waterbodies",
-            json!({"schema_version":19,
-        "mode":mode,"node_id":node,"main_way_ids":graph.main_way_ids,
-        "nodes":area_nodes,"ways":ways,"relations":area_relations}),
-        )
-    };
+    let area = |node, mode| terminal_area(data, &graph.main_way_ids, node, mode);
     if terminal["has_candidates"] == true {
         for node in [path[0], *path.last().unwrap()] {
             if !area(node, "mouth")?["candidates"]
@@ -148,6 +124,54 @@ pub(super) fn build(data: &pbf::Imported, config: Configuration) -> Result<Value
             }
         }
     }
+    Ok((context, diagnostics))
+}
+
+pub(crate) fn terminal_area(
+    data: &pbf::Imported,
+    main_way_ids: &BTreeSet<i64>,
+    node: i64,
+    mode: &str,
+) -> Result<Value, String> {
+    let order = data.order.as_ref().ok_or("missing native dataset order")?;
+    let nodes: Vec<_> = order
+        .nodes
+        .iter()
+        .map(|id| {
+            let n = &data.nodes[id];
+            json!({"id":id,"lon":n.lon,"lat":n.lat})
+        })
+        .collect();
+    let ways: Vec<_> = order
+        .ways
+        .iter()
+        .map(|id| {
+            let w = &data.ways[id];
+            json!({"id":id,"nodes":w.nodes,"tags":w.tags})
+        })
+        .collect();
+    let relations:Vec<_>=order.relations.iter().map(|id| {let r=&data.relations[id];json!({"id":id,"tags":r.tags,
+        "members":r.members.iter().map(|m|json!({"object_type":m.kind,"reference":m.r#ref,"role":m.role})).collect::<Vec<_>>()})}).collect();
+    execute(
+        "--terminal-waterbodies",
+        json!({"schema_version":19,"mode":mode,"node_id":node,
+        "main_way_ids":main_way_ids,"nodes":nodes,"ways":ways,"relations":relations}),
+    )
+}
+
+pub(super) fn build(data: &pbf::Imported, config: Configuration) -> Result<Value, String> {
+    if config.schema_version != 75 {
+        return Err("dataset model start requires schema_version 75".into());
+    }
+    let graph = graph::build(data, &config.river_id, Some(&config.geodesic_runtime))?;
+    let main = execute(
+        "--graph-main-path",
+        json!({"schema_version":74,
+        "graph":graph,"ordering":config.ordering,"sum_mode":config.sum_mode}),
+    )?;
+    let path = integers(&main["selection"]["path_node_ids"])?;
+    let (context, diagnostics) = prove_terminal(data, &graph, &main, &path)?;
+    let area = |node, mode| terminal_area(data, &graph.main_way_ids, node, mode);
     let edge_lengths: HashMap<_, _> = graph
         .edges
         .iter()
