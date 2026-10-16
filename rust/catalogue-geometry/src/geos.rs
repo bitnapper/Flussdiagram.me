@@ -811,6 +811,89 @@ fn predicate(value: c_char, context: &Context, name: &str) -> Result<bool, Strin
     }
 }
 
+/// Owning envelope index for retained regional data. No self-referential borrows:
+/// this wrapper owns all raw geometries, item storage, tree and its context.
+pub(crate) struct BoundsIndex {
+    context: Context,
+    tree: Raw,
+    ids: Vec<i64>,
+    items: Vec<usize>,
+    geometries: Vec<Raw>,
+}
+impl Drop for BoundsIndex {
+    fn drop(&mut self) {
+        // Tree items reference our stable item allocation and geometries. Destroy
+        // the tree first; Context finishes only after this Drop completes.
+        unsafe {
+            (self.context.api.tree_destroy)(self.context.handle, self.tree);
+            for ptr in &self.geometries {
+                (self.context.api.destroy)(self.context.handle, *ptr);
+            }
+        }
+    }
+}
+impl BoundsIndex {
+    pub(crate) fn new(
+        library: &str,
+        version: &str,
+        entries: &[(i64, [f64; 4])],
+    ) -> Result<Self, String> {
+        let context = Context::new(library, version)?;
+        let tree = unsafe { (context.api.tree_create)(context.handle, 10) };
+        if tree.is_null() {
+            return Err(context.error("spatial index"));
+        }
+        let mut result = Self {
+            context,
+            tree,
+            ids: entries.iter().map(|e| e.0).collect(),
+            items: (0..entries.len()).collect(),
+            geometries: Vec::new(),
+        };
+        for (i, (_, b)) in entries.iter().enumerate() {
+            let g = std::mem::ManuallyDrop::new(result.envelope(*b)?);
+            let ptr = g.ptr;
+            result.geometries.push(ptr);
+            unsafe {
+                (result.context.api.tree_insert)(
+                    result.context.handle,
+                    result.tree,
+                    ptr,
+                    (&mut result.items[i] as *mut usize).cast(),
+                );
+            }
+        }
+        Ok(result)
+    }
+    fn envelope(&self, b: [f64; 4]) -> Result<Geometry<'_>, String> {
+        self.context.polygon(&[
+            [b[0], b[1]],
+            [b[2], b[1]],
+            [b[2], b[3]],
+            [b[0], b[3]],
+            [b[0], b[1]],
+        ])
+    }
+    pub(crate) fn query(&self, b: [f64; 4]) -> Result<Vec<i64>, String> {
+        let target = self.envelope(b)?;
+        let mut out = Vec::<usize>::new();
+        self.context.errors.borrow_mut().clear();
+        unsafe {
+            (self.context.api.tree_query)(
+                self.context.handle,
+                self.tree,
+                target.ptr,
+                query_item,
+                (&mut out as *mut Vec<usize>).cast(),
+            );
+        }
+        if !self.context.errors.borrow().is_empty() {
+            return Err(self.context.error("spatial query"));
+        }
+        Ok(out.into_iter().map(|i| self.ids[i]).collect())
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
