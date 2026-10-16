@@ -85,3 +85,14 @@ Elbe-Timeout und ist behoben; alle zwölf verglichenen Ergebnisdateien sind
 anschließend bytegleich. Native ist im gemessenen Einzellauf weiterhin
 langsamer und speicherhungriger. Details: native-polygon-scope.md.
 Die umfassende Leistungs-/RAM-Abnahme bleibt offen; Python bleibt Standard.
+
+
+Die Polygonkomposition verwendet Pfadpositionen, Koordinaten, räumliche
+Kandidatenindizes und GEOS-Kontext pro Pfad wieder. Direkte Elbe-Vergleiche
+sinken von 32,6–34,7 auf 14,5–16,0 s bei gleichen Modellen; der ausgewählte
+Niedersachsen-Build liefert erneut zwölf bytegleiche Ergebnisdateien. Die
+Gesamtzeit sinkt im Einzellauf von 195,1 auf 145,1 s, bei auch kürzerem
+PBF-Laden und unverändert rund 5,29 GiB abgetasteter Prozessbaum-RSS.
+590 gezielte Release-Tests und 35 Rust-Tests bestehen. Details:
+native-polygon-route-index.md. Große interne JSON-Pakete/Kopien und die
+umfassende Leistungs-/RAM-Abnahme bleiben offen; Python bleibt Standard.
