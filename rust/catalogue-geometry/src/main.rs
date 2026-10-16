@@ -19,6 +19,7 @@ mod manifest;
 mod metro_render_plan;
 mod model_branches;
 mod model_canals;
+mod model_complete;
 mod model_connections;
 mod model_features;
 mod model_finalize;

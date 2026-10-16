@@ -154,6 +154,12 @@ class RustWorkerSession:
                 'way_rules':WAY_EVENT_RULES,'relation_rules':STRUCTURE_EVENT_RULES,
                 'whitespace':unicode_name_contract()[1]}},timeout=timeout)
 
+    def dataset_model_finalize(self,key,model_key,*,save_as,way_river_ids=None,timeout=300):
+        from .catalogue_rust import unicode_name_contract
+        return self.operation({'op':'dataset_model_finalize','key':key,'model_key':model_key,'save_as':save_as,
+            'configuration':{'schema_version':81,'casefold':unicode_name_contract()[0],
+                'way_river_ids':[{'way_id':way_id,'river_id':river_id} for way_id,river_id in (way_river_ids or {}).items()]}},timeout=timeout)
+
     def dataset_model_branches(self,key,model_key,*,save_as,timeout=300):
         from .main_path_rust import id_order_contract
         from .catalogue_rust import unicode_name_contract

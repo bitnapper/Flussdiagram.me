@@ -63,6 +63,12 @@ enum Operation {
         casefold: HashMap<char, String>,
         whitespace: String,
     },
+    DatasetModelFinalize {
+        key: String,
+        model_key: String,
+        configuration: crate::model_complete::Configuration,
+        save_as: String,
+    },
     DatasetModelBranches {
         key: String,
         model_key: String,
@@ -453,6 +459,17 @@ pub(crate) fn serve(limit: usize) -> Result<(), String> {
                         } => {
                             let result = store.with_model(&key, &model_key, |data, state| {
                                 crate::model_features::build(data, state, configuration)
+                            });
+                            result.and_then(|value| store.result(value, Some(save_as), false))
+                        }
+                        Operation::DatasetModelFinalize {
+                            key,
+                            model_key,
+                            configuration,
+                            save_as,
+                        } => {
+                            let result = store.with_model(&key, &model_key, |data, state| {
+                                crate::model_complete::build(data, state, configuration)
                             });
                             result.and_then(|value| store.result(value, Some(save_as), false))
                         }

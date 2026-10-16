@@ -60,3 +60,9 @@ Hauptlaufzweige sowie Untergrund- und Seitenmerkmalsmontage laufen nun aus dem
 gehaltenen Zustand; siehe native-model-branches-migration.md. Nächste Grenze
 sind Quellbildung, Spenderentscheidungen und Modellfinalisierung, anschließend
 Regional-/CLI-Komposition. Python bleibt weiterhin Standard.
+
+Quellbildung, Spenderauswahl, Quellbeschreibung, Sortierung und vollständige
+neutrale Modellmontage laufen nun ebenfalls aus gehaltenem Zustand;
+siehe native-model-finalization-migration.md. Offen bleiben der öffentliche
+native Gesamteinstieg, die Integration in Modell-/Regional-/CLI-Treiber und
+die große reale PBF-/Zeit-/RSS-Abnahme. Python bleibt Standard.
