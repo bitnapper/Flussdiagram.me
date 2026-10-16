@@ -37,3 +37,16 @@ Gesamttreiber. Seitenlaufmontage, Quellbildung/Spenderentscheidungen,
 Modellfinalisierung und Regional-/CLI-Orchestrierung bleiben offen. Python bleibt
 Standard. Interne JSON-Pakete und Kopien bestehen weiter; keine Leistungszusage,
 harte RSS-Grenze oder Abnahme mit großen realen PBFs.
+
+## Prüfstand
+
+8,995 vollständige Python-/Integrationstests mit Debug-Worker und osmium;
+409 gezielte Transfer-/Modell-/Hauptpfad-/Workerfälle mit frischem Release-Worker;
+34 Rust-Tests, rustfmt, Clippy mit `-D warnings` für alle Targets und der
+installierte Wheel-Smoketest bestehen. 512 Ordnungsvergleiche mit CPython
+bis 80.000 IDs sind identisch. Der Nachweis steht unter
+`migration-proofs/native-model-transfers-reference-20261016.json`.
+
+GitHub-CI scheitert weiterhin vor Runnerzuweisung: alle fünf Jobs haben
+`runner_id=0` und keine ausgeführten Schritte. Die Ursache ist aus den
+Jobdaten nicht bestimmbar. Lokale Prüfungen ersetzen keine erfolgreiche CI.
