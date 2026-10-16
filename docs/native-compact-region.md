@@ -124,3 +124,7 @@ Phasenwerte und Nachbereitungsgrößen stehen im
 
 Als nächster Schritt bleiben die anfangs noch notwendige vollständige
 Python-Vorbereitung für Katalog/QA und die parallele Koordination offen.
+
+Die explizite native Strukturprüfung kann inzwischen direkt die gehaltene
+Region verwenden, ohne deren Python-OSM-Records erneut zu übertragen:
+[gehaltene Strukturprüfung](native-retained-structural-qa.md).

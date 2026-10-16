@@ -883,12 +883,15 @@ def build_regional_site(
             if available_memory_mib is not None else ", RAM unbekannt"
         )
         progress(f"Parallelität: auto -> {effective_jobs} Prozesse{memory}")
-    structural_findings = collect_structural_qa_findings(
-        dataset,
-        set(available_ids) | set(requested_ids),
-        **({} if structural_qa_backend == "python" else
-           {"backend": structural_qa_backend, "rust_command": rust_command}),
-    )
+    qa_ids = set(available_ids) | set(requested_ids)
+    if _native_region is not None:
+        structural_findings = _native_region.structural_findings(qa_ids, structural_qa_backend)
+    else:
+        structural_findings = collect_structural_qa_findings(
+            dataset, qa_ids,
+            **({} if structural_qa_backend == "python" else
+               {"backend": structural_qa_backend, "rust_command": rust_command}),
+        )
     finding_codes_by_qid = {}
     for finding in structural_findings:
         finding_codes_by_qid.setdefault(finding.wikidata_id, set()).add(

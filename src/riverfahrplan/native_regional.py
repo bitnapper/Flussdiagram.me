@@ -64,6 +64,22 @@ class RetainedRegionalIndex:
             timings['materialization_seconds'] = round(time.perf_counter() - started, 6)
         return subset
 
+    def structural_findings(self, selected_ids, backend):
+        """Use the held region for native QA, preserving explicit comparisons."""
+        from .qa import collect_structural_qa_findings
+        selected_ids = tuple(selected_ids)
+        if backend == 'python':
+            return collect_structural_qa_findings(self.dataset, selected_ids)
+        if backend not in {'rust', 'compare'}:
+            raise ValueError('unknown structural QA backend')
+        actual = self.session.dataset_structural_qa(self.key, selected_ids)
+        if backend == 'compare':
+            expected = collect_structural_qa_findings(self.dataset, selected_ids)
+            if actual != expected:
+                raise ValueError('Rust/Python structural QA mismatch')
+            return expected
+        return actual
+
     def release_python_region(self):
         if self.owns_dataset and not self.python_region_released:
             # Native tag maps are canonical; keep only exceptions needed for the
