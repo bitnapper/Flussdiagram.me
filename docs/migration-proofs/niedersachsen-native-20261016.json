@@ -422,5 +422,312 @@
     "ways": 21764,
     "relations": 879
   },
-  "status": "optimization validation pending"
+  "status": "selected real-PBF artifact parity passed after optimization; native performance acceptance not met",
+  "fixed_source": {
+    "source_commit": "19551b55d6b6b4f40ca4185f08325130cf0c6863",
+    "source_tree": "77a2482ab01825cad67e8d8bed0c0cb18b2d59a8",
+    "source_sha256": {
+      "rust/catalogue-geometry/src/model_features.rs": "90f0fccc51f44947a6011d6734707b716fcc2b0480fa91e44194e70499e34939",
+      "rust/catalogue-geometry/src/model_side_features.rs": "10658511d30b36366be2a17a9c3659e715a60cb1e890b7a8b4eb8bda7e4e467a",
+      "rust/catalogue-geometry/src/passage_polygons.rs": "10fc5ce0c0b143f5719de5f17e07a9f9d29b7767f3f6272a40805fc387907398"
+    },
+    "release_worker_sha256": "540977c43182aeb0f4ac231adcec0d2f0adc2ad80c4ee6e8300646598fda243a",
+    "sampler_sha256": "63fec4527374e093401249809d2a220e92bf23251654b1206b96aab10c615263"
+  },
+  "fixed_elbe_model_check": {
+    "python_seconds": 6.929095428999972,
+    "native_seconds": 31.253375587999926,
+    "stages": {
+      "native_import_seconds": 2.648,
+      "native_start_seconds": 2.051,
+      "native_features_seconds": 19.885,
+      "native_connections_seconds": 1.018,
+      "native_transfers_seconds": 1.181,
+      "native_side_networks_seconds": 0.809,
+      "native_branches_seconds": 2.385,
+      "native_finalize_seconds": 1.105
+    },
+    "all_model_fields_equal": true
+  },
+  "fixed_run": {
+    "exit_code": 0,
+    "wall_seconds": 195.06071702300005,
+    "sampled_peak_tree_rss_bytes": 5676474368,
+    "samples": 3709,
+    "maximum_sampled_process_count": 2,
+    "sample_interval_seconds": 0.05,
+    "memory_guard_triggered": false,
+    "guard_scope": "cgroup anon+kernel+shmem; excludes reclaimable file cache",
+    "scope": "regional CLI process and all descendants, including native workers and osmium; excludes measurement coordinator",
+    "limitations": "sampled RSS sum can miss brief peaks and count shared pages repeatedly",
+    "summary": {
+      "catalogue_rivers": 12089,
+      "requested_rivers": 3,
+      "rendered_rivers": 3,
+      "newly_rendered_rivers": 3,
+      "reused_rivers": 0,
+      "failed_rivers": 0,
+      "incomplete_catalogue_geometries": 146
+    },
+    "timings": {
+      "pbf_load_seconds": 76.886,
+      "catalogue_seconds": 1.75,
+      "structural_qa_seconds": 0.367,
+      "index_seconds": 13.946,
+      "rivers_seconds": 70.384,
+      "areas_seconds": 1.815,
+      "cache_state_seconds": 0.004,
+      "manifest_seconds": 0.028,
+      "catalogue_geometry_seconds": 0.938,
+      "connected_waterbodies_seconds": 23.384,
+      "web_catalogue_seconds": 3.891,
+      "web_site_seconds": 0.056,
+      "finalization_seconds": 28.303,
+      "total_build_seconds": 116.565,
+      "total_run_seconds": 193.451
+    },
+    "river_metrics": [
+      {
+        "wikidata_id": "Q1644",
+        "name": "Elbe",
+        "status": "ok",
+        "preparation_seconds": 5.395,
+        "preparation_phase_seconds": {
+          "subset_stages_seconds": {
+            "main_members_seconds": 0.000272,
+            "neighborhood_seconds": 0.005646,
+            "spatial_query_stages_seconds": {
+              "bounds_seconds": 0.00263,
+              "water_area_ways_seconds": 0.010928,
+              "bridges_seconds": 0.001726,
+              "water_area_relations_seconds": 0.002417,
+              "structure_relations_seconds": 9e-05
+            },
+            "spatial_candidates_seconds": 0.017805,
+            "connected_relations_seconds": 0.06347,
+            "boundary_structures_seconds": 0.361102,
+            "materialization_seconds": 0.40405
+          },
+          "subset_seconds": 0.869715,
+          "links_seconds": 0.00375,
+          "fingerprint_seconds": 4.521329
+        },
+        "render_seconds": 40.26,
+        "seconds": 45.655,
+        "worker_process_peak_rss_mib": 3159.0,
+        "phase_seconds": {
+          "native_model_seconds": 37.991,
+          "model_stages_seconds": {
+            "native_import_seconds": 6.314,
+            "native_start_seconds": 2.255,
+            "native_features_seconds": 21.838,
+            "native_connections_seconds": 1.078,
+            "native_transfers_seconds": 1.258,
+            "native_side_networks_seconds": 0.885,
+            "native_branches_seconds": 2.534,
+            "native_finalize_seconds": 1.295
+          },
+          "metadata_seconds": 0.142,
+          "qa_seconds": 0.409,
+          "model_and_qa_seconds": 38.547,
+          "data_export_seconds": 1.665,
+          "svg_seconds": 0.033
+        }
+      },
+      {
+        "wikidata_id": "Q701512",
+        "name": "Oker",
+        "status": "ok",
+        "preparation_seconds": 0.962,
+        "preparation_phase_seconds": {
+          "subset_stages_seconds": {
+            "main_members_seconds": 0.000423,
+            "neighborhood_seconds": 0.008328,
+            "spatial_query_stages_seconds": {
+              "bounds_seconds": 0.003543,
+              "water_area_ways_seconds": 0.00108,
+              "bridges_seconds": 0.001133,
+              "water_area_relations_seconds": 0.003015,
+              "structure_relations_seconds": 0.000345
+            },
+            "spatial_candidates_seconds": 0.009132,
+            "connected_relations_seconds": 0.024829,
+            "boundary_structures_seconds": 0.033002,
+            "materialization_seconds": 0.056691
+          },
+          "subset_seconds": 0.135513,
+          "links_seconds": 0.000712,
+          "fingerprint_seconds": 0.811011
+        },
+        "render_seconds": 23.272,
+        "seconds": 24.234,
+        "worker_process_peak_rss_mib": 3159.0,
+        "phase_seconds": {
+          "native_model_seconds": 22.164,
+          "model_stages_seconds": {
+            "native_import_seconds": 0.412,
+            "native_start_seconds": 0.546,
+            "native_features_seconds": 7.853,
+            "native_connections_seconds": 0.291,
+            "native_transfers_seconds": 0.589,
+            "native_side_networks_seconds": 2.023,
+            "native_branches_seconds": 9.262,
+            "native_finalize_seconds": 0.315
+          },
+          "metadata_seconds": 0.1,
+          "qa_seconds": 0.145,
+          "model_and_qa_seconds": 22.418,
+          "data_export_seconds": 0.573,
+          "svg_seconds": 0.266
+        }
+      },
+      {
+        "wikidata_id": "Q89992007",
+        "name": "M\u00fchlengraben",
+        "status": "ok",
+        "preparation_seconds": 0.044,
+        "preparation_phase_seconds": {
+          "subset_stages_seconds": {
+            "main_members_seconds": 4.3e-05,
+            "neighborhood_seconds": 0.000313,
+            "spatial_query_stages_seconds": {
+              "bounds_seconds": 0.00019,
+              "water_area_ways_seconds": 0.000395,
+              "bridges_seconds": 0.000162,
+              "water_area_relations_seconds": 5.4e-05,
+              "structure_relations_seconds": 3.2e-05
+            },
+            "spatial_candidates_seconds": 0.000836,
+            "connected_relations_seconds": 0.001059,
+            "boundary_structures_seconds": 0.000703,
+            "materialization_seconds": 0.002453
+          },
+          "subset_seconds": 0.005486,
+          "links_seconds": 2.6e-05,
+          "fingerprint_seconds": 0.03528
+        },
+        "render_seconds": 0.332,
+        "seconds": 0.376,
+        "worker_process_peak_rss_mib": 3159.0,
+        "phase_seconds": {
+          "native_model_seconds": 0.264,
+          "model_stages_seconds": {
+            "native_import_seconds": 0.019,
+            "native_start_seconds": 0.034,
+            "native_features_seconds": 0.034,
+            "native_connections_seconds": 0.014,
+            "native_transfers_seconds": 0.024,
+            "native_side_networks_seconds": 0.024,
+            "native_branches_seconds": 0.059,
+            "native_finalize_seconds": 0.018
+          },
+          "metadata_seconds": 0.002,
+          "qa_seconds": 0.004,
+          "model_and_qa_seconds": 0.271,
+          "data_export_seconds": 0.032,
+          "svg_seconds": 0.028
+        }
+      }
+    ]
+  },
+  "artifact_comparison": [
+    {
+      "path": "rivers/Q1644/river.json",
+      "byte_equal": true,
+      "python_sha256": "f4bf7842d428439fb47c3ec1995dcbc38f6b2cd7aab556320af3aa10778fca9e",
+      "native_sha256": "f4bf7842d428439fb47c3ec1995dcbc38f6b2cd7aab556320af3aa10778fca9e"
+    },
+    {
+      "path": "rivers/Q1644/Q1644.svg",
+      "byte_equal": true,
+      "python_sha256": "477df9ccc6e8a2878aeda7c963b64da4e353758e7a83528ffe0b96ee4766b75b",
+      "native_sha256": "477df9ccc6e8a2878aeda7c963b64da4e353758e7a83528ffe0b96ee4766b75b"
+    },
+    {
+      "path": "rivers/Q1644/Q1644.geojson",
+      "byte_equal": true,
+      "python_sha256": "a769120ab2f18ca74996b3dfd89f59aca64cc23317815a33924732e2feb9b850",
+      "native_sha256": "a769120ab2f18ca74996b3dfd89f59aca64cc23317815a33924732e2feb9b850"
+    },
+    {
+      "path": "rivers/Q701512/river.json",
+      "byte_equal": true,
+      "python_sha256": "19f6eb64094710a145382ab4082bfced7c99822173df52389d1613b235eee31c",
+      "native_sha256": "19f6eb64094710a145382ab4082bfced7c99822173df52389d1613b235eee31c"
+    },
+    {
+      "path": "rivers/Q701512/Q701512.svg",
+      "byte_equal": true,
+      "python_sha256": "adae7e1f9eae5c2475ae09aeffd9da95942f10f02b98a5348fa94b06c9a42c7c",
+      "native_sha256": "adae7e1f9eae5c2475ae09aeffd9da95942f10f02b98a5348fa94b06c9a42c7c"
+    },
+    {
+      "path": "rivers/Q701512/Q701512.geojson",
+      "byte_equal": true,
+      "python_sha256": "de38d1174221411c8c32ac0f74fe3d195bf9e588fea7713b567a9278c502a6b9",
+      "native_sha256": "de38d1174221411c8c32ac0f74fe3d195bf9e588fea7713b567a9278c502a6b9"
+    },
+    {
+      "path": "rivers/Q89992007/river.json",
+      "byte_equal": true,
+      "python_sha256": "fe106bd0ce02655768efd56cb7cdd8ab22b3327c57d1ef1849e65ae72a57f91c",
+      "native_sha256": "fe106bd0ce02655768efd56cb7cdd8ab22b3327c57d1ef1849e65ae72a57f91c"
+    },
+    {
+      "path": "rivers/Q89992007/Q89992007.svg",
+      "byte_equal": true,
+      "python_sha256": "e3b54285703e43f2598f0fbe77d9bcee69f31a9881b6db21570d18d6b82b4662",
+      "native_sha256": "e3b54285703e43f2598f0fbe77d9bcee69f31a9881b6db21570d18d6b82b4662"
+    },
+    {
+      "path": "rivers/Q89992007/Q89992007.geojson",
+      "byte_equal": true,
+      "python_sha256": "fe59796447bd0d3c1e2ef3964d7e160ad7bb5e56b744e11557a90cb138cbc09a",
+      "native_sha256": "fe59796447bd0d3c1e2ef3964d7e160ad7bb5e56b744e11557a90cb138cbc09a"
+    },
+    {
+      "path": "manifest.json",
+      "byte_equal": true,
+      "python_sha256": "cae5ad97a54a2dc91e7bd4cb42bffdfe29c7e6492183fe973fc2720251a2e0af",
+      "native_sha256": "cae5ad97a54a2dc91e7bd4cb42bffdfe29c7e6492183fe973fc2720251a2e0af"
+    },
+    {
+      "path": "catalogue.geojson",
+      "byte_equal": true,
+      "python_sha256": "970f65b053ee4c913e84f96f10bee18bd17f354f11af2768c326d1e2e53e275e",
+      "native_sha256": "970f65b053ee4c913e84f96f10bee18bd17f354f11af2768c326d1e2e53e275e"
+    },
+    {
+      "path": "web-index.json",
+      "byte_equal": true,
+      "python_sha256": "d4f9e39249afefa33d0c5c7bc59d7113f3b3154df65c9b32dc51bab1c662c852",
+      "native_sha256": "d4f9e39249afefa33d0c5c7bc59d7113f3b3154df65c9b32dc51bab1c662c852"
+    }
+  ],
+  "validation": {
+    "targeted_release_tests": 590,
+    "rust_tests": 35,
+    "rustfmt": true,
+    "clippy_deny_warnings_all_targets": true,
+    "fresh_debug_and_release_build": true,
+    "full_suite_rerun_after_change": false,
+    "real_complete_native_build_success": true,
+    "all_12_compared_artifacts_byte_equal": true
+  },
+  "excluded_runs": [
+    {
+      "run": "native-fixed-01",
+      "reason": "measurement guard falsely included reclaimable file cache; interrupted during import; excluded from comparisons"
+    },
+    {
+      "run": "elbe-diagnostic",
+      "reason": "stage tracing only; interrupted by resource guard during concurrent compilation; excluded from timings; confirmed active model_features stage"
+    }
+  ],
+  "comparison_limits": [
+    "Single successful run per backend, not medians; different cache/allocator conditions.",
+    "Selected three diagrams from the whole Niedersachsen import/catalogue; not all 12,089 diagram builds.",
+    "No native speed or memory advantage demonstrated. Python remains default.",
+    "RSS sampling can double-count shared pages and miss short peaks; not exact physical peak."
+  ]
 }

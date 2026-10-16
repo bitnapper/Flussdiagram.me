@@ -77,3 +77,11 @@ Der vollständige Build-Benchmark unterstützt nun auch den gehaltenen nativen
 Modus und prüft Worker-/Laufzeit-Fingerabdrücke. Siehe
 native-build-benchmark.md. Die reale PBF-Abnahme bleibt offen; der vorhandene
 RAM-Wert erfasst nur den Regional-Hauptprozess.
+
+
+Der echte Niedersachsen-Auszug vom 15.10.2026 wurde für Elbe, Oker und
+Mühlengraben geprüft. Eine native Polygon-Paketregression verursachte einen
+Elbe-Timeout und ist behoben; alle zwölf verglichenen Ergebnisdateien sind
+anschließend bytegleich. Native ist im gemessenen Einzellauf weiterhin
+langsamer und speicherhungriger. Details: native-polygon-scope.md.
+Die umfassende Leistungs-/RAM-Abnahme bleibt offen; Python bleibt Standard.
