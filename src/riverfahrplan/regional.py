@@ -20,6 +20,7 @@ except ImportError:  # Windows has no resource module.
 
 from . import __version__
 from .worker_session import native_pipeline_session
+from .native_regional import native_regional_session
 from .build_metrics import write_build_metrics
 from .build_deferrals import BuildDeferrals, DEFERRALS
 from .build_cache import DatasetFingerprints, generator_digest, reusable, save_state, STATE_FILE, backend_fingerprint
@@ -300,7 +301,8 @@ def _missing_main_edges_details(dataset, river_id):
 @native_pipeline_session
 def _render_river_case(wikidata_id, river_dataset, case_dir, layout_preset,
                        vertical_scale, stylesheet_path, way_river_ids=None,
-                       standalone_svg=False, *, model_backend="python", rust_command=None):
+                       standalone_svg=False, *, model_backend="python", rust_command=None,
+                       native_dataset_key=None):
     """Render one isolated river; return messages for ordered parent output."""
     started = time.perf_counter()
     messages = []
@@ -317,6 +319,7 @@ def _render_river_case(wikidata_id, river_dataset, case_dir, layout_preset,
             geojson_path=case_dir / f"{wikidata_id}.geojson",
             phase_timings=phase_seconds,
             way_river_ids=way_river_ids,
+            **({} if native_dataset_key is None else {"native_dataset_key": native_dataset_key}),
             **({} if model_backend == "python" else
                {"model_backend": model_backend, "rust_command": rust_command}),
         )
@@ -797,6 +800,7 @@ class RegionalDatasetIndex:
         return subset
 
 
+@native_regional_session
 def build_regional_site(
     dataset,
     output_dir,
@@ -828,6 +832,11 @@ def build_regional_site(
     model_backend="python",
     tiles_backend=None,
     connected_waterbodies_backend=None,
+    regional_backend="python",
+    native_cache_mib=2048,
+    native_region_pbf_paths=None,
+    osmium_command="osmium",
+    _native_region=None,
 ):
     validate_model_backend(model_backend, rust_command)
     tiles_backend = model_adapter_backend(model_backend) if tiles_backend is None else tiles_backend
@@ -836,6 +845,7 @@ def build_regional_site(
                                           "structural_qa": structural_qa_backend,
                                           "manifest": manifest_backend, "tiles": tiles_backend,
                                           "connected_waterbodies": connected_waterbodies_backend}, rust_command)
+    backend_context["components"]["regional"] = regional_backend
     if resume and any(value != "python" for value in backend_context["components"].values()):
         raise ValueError("--resume cannot validate native backends; use --incremental")
     progress = progress or (lambda _message: None)
@@ -843,14 +853,15 @@ def build_regional_site(
         raise ValueError("Catchment jobs must be between 1 and 32")
     if resume and incremental:
         raise ValueError("--resume und --incremental schließen sich gegenseitig aus")
-    build_started = time.perf_counter()
+    build_started = _native_region.started if _native_region is not None else time.perf_counter()
     stage_times = {}
     output_dir = Path(output_dir)
     output_dir.mkdir(parents=True, exist_ok=True)
 
+    catalogue_started = time.perf_counter()
     source_catalogue = build_catalogue(dataset)
     initial_catalogue = filter_catalogue(source_catalogue, region_bbox)
-    stage_times["catalogue_seconds"] = round(time.perf_counter() - build_started, 3)
+    stage_times["catalogue_seconds"] = round(time.perf_counter() - catalogue_started, 3)
     stage_started = time.perf_counter()
     names = {
         (feature["properties"].get("river_id") or feature["properties"]["wikidata_id"]): feature["properties"].get("name")
@@ -892,8 +903,10 @@ def build_regional_site(
     )
     stage_times["structural_qa_seconds"] = round(time.perf_counter() - stage_started, 3)
     stage_started = time.perf_counter()
-    index = RegionalDatasetIndex(dataset)
+    index = _native_region if _native_region is not None else RegionalDatasetIndex(dataset)
     stage_times["index_seconds"] = round(time.perf_counter() - stage_started, 3)
+    if _native_region is not None:
+        stage_times.update(_native_region.timings)
     stage_started = time.perf_counter()
     successful_dirs = []
     results = []
@@ -1042,14 +1055,24 @@ def build_regional_site(
                 payload = cached(wikidata_id)
                 if payload is None:
                     (output_dir / "rivers" / wikidata_id / STATE_FILE).unlink(missing_ok=True)
+                    native_key = None
+                    if _native_region is not None:
+                        subset_started = time.perf_counter()
+                        native_key = _native_region.retain_river(wikidata_id)
+                        preparation_stages[wikidata_id]["native_subset_seconds"] = round(time.perf_counter() - subset_started, 6)
                     preparation = time.perf_counter() - started
-                    payload = _render_river_case(
-                        wikidata_id, river_dataset, output_dir / "rivers" / wikidata_id,
-                        layout_preset, vertical_scale, stylesheet_path, way_river_ids,
-                        standalone_svg,
-                        **({} if model_backend == "python" else
-                           {"model_backend": model_backend, "rust_command": rust_command}),
-                    )
+                    try:
+                        payload = _render_river_case(
+                            wikidata_id, river_dataset, output_dir / "rivers" / wikidata_id,
+                            layout_preset, vertical_scale, stylesheet_path, way_river_ids,
+                            standalone_svg,
+                            **({} if model_backend == "python" else
+                               {"model_backend": model_backend, "rust_command": rust_command}),
+                            **({} if native_key is None else {"native_dataset_key": native_key}),
+                        )
+                    finally:
+                        if _native_region is not None:
+                            _native_region.release_river()
                 else:
                     preparation = time.perf_counter() - started
             except Exception as exc:
@@ -1328,6 +1351,10 @@ def make_parser():
     parser.add_argument("--osmium-command", default="osmium")
     parser.add_argument("--model-backend", choices=["python", "rust", "compare", "native"], default="python",
                         help="portierte Modell-, QA- und statische Exportstufen (Standard: python)")
+    parser.add_argument("--regional-backend", choices=["python", "native"], default="python",
+                        help="native: Region im Worker halten; benötigt --model-backend native --jobs 1")
+    parser.add_argument("--native-cache-mib", type=int, default=2048,
+                        help="geschätztes Worker-Speicherbudget für nativen Regionalmodus (Standard: 2048 MiB)")
     parser.add_argument("--rust-command", type=Path, help="Pfad zum nativen Worker")
     parser.add_argument(
         "--wikidata-id",
@@ -1381,6 +1408,10 @@ def main():
     args = make_parser().parse_args()
     if args.model_backend != "python" and not args.rust_command:
         make_parser().error("--model-backend requires --rust-command")
+    if args.regional_backend == "native" and (args.model_backend != "native" or args.jobs != 1):
+        make_parser().error("--regional-backend native requires --model-backend native --jobs 1")
+    if args.native_cache_mib <= 0:
+        make_parser().error("--native-cache-mib must be positive")
     if args.resume and args.model_backend != "python":
         make_parser().error("--resume cannot validate native backends; use --incremental")
     if args.catchment_jobs is not None and not 1 <= args.catchment_jobs <= 32:
@@ -1444,6 +1475,10 @@ def main():
             catchment_cache=args.catchment_cache,
             refresh_catchments=args.refresh_catchments,
             catchment_jobs=args.catchment_jobs,
+            regional_backend=args.regional_backend,
+            native_cache_mib=args.native_cache_mib,
+            native_region_pbf_paths=args.pbf_input if args.regional_backend == "native" else None,
+            osmium_command=args.osmium_command,
             **({} if args.model_backend == "python" else
                {"model_backend": args.model_backend, "rust_command": args.rust_command}),
         )

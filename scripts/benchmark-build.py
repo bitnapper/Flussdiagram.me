@@ -32,7 +32,12 @@ def write_report(path, report):
 def measure(args):
     if Path(riverfahrplan.__file__).resolve() != (ROOT / "src/riverfahrplan/__init__.py").resolve():
         raise ValueError("Python lädt ein anderes Projektpaket; im Checkout pip install -e '.[dev]' ausführen")
+    if args.regional_backend == 'native' and (args.model_backend != 'native' or args.jobs != 1):
+        raise ValueError('Native regional selection requires --model-backend native --jobs 1')
+    if args.native_cache_mib <= 0:
+        raise ValueError('Native cache MiB must be positive')
     backend_context = backend_fingerprint({"model":args.model_backend}, args.rust_command)
+    backend_context["regional_backend"] = args.regional_backend
     paths = [path.resolve(strict=True) for path in args.pbf_input]
     if any(not path.is_file() or path.stat().st_size == 0 for path in paths):
         raise ValueError("PBF-Dateien müssen vorhanden und nicht leer sein")
@@ -73,6 +78,7 @@ def measure(args):
                            "GEOS": shapely.geos_version_string},
               "inputs": inputs, "options": {"jobs": args.jobs, "river_ids": identities,
               "layout_preset": args.layout_preset, "catchments": None,
+              "regional_backend": args.regional_backend, "native_cache_mib": args.native_cache_mib,
               "vertical_scale": "uniform", "standalone_svg": False,
               "incremental": False, "resume": False}, "runs": []}
     write_report(report_path, report)
@@ -85,7 +91,9 @@ def measure(args):
             raise ValueError("Benchmark-Code während der Messung geändert")
         if generator_digest() != code_digest:
             raise ValueError("Python-Code während der Messung geändert; Vergleich ungültig")
-        if backend_fingerprint({"model":args.model_backend}, args.rust_command) != backend_context:
+        current_backend = backend_fingerprint({"model":args.model_backend}, args.rust_command)
+        current_backend["regional_backend"] = args.regional_backend
+        if current_backend != backend_context:
             raise ValueError("Backend oder Worker/Laufzeit während der Messung geändert")
         if file_digest(osmium) != osmium_digest:
             raise ValueError(f"osmium während der Messung geändert: {osmium}")
@@ -100,6 +108,7 @@ def measure(args):
                        "--vertical-scale", "uniform",
                        "--osmium-command", str(osmium),
                        "--output", str(output), "--fail-on-render-error"]
+            command.extend(["--regional-backend", args.regional_backend, "--native-cache-mib", str(args.native_cache_mib)])
             if args.model_backend != "python":
                 command.extend(["--model-backend",args.model_backend,"--rust-command",str(args.rust_command)])
             for p in paths:
@@ -156,6 +165,8 @@ def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--pbf-input", type=Path, action="append", required=True)
     parser.add_argument("--model-backend",choices=["python","rust","compare","native"],default="python")
+    parser.add_argument("--regional-backend", choices=["python", "native"], default="python")
+    parser.add_argument("--native-cache-mib", type=int, default=2048)
     parser.add_argument("--rust-command",type=Path)
     parser.add_argument("--jobs", default="14", help="feste Workerzahl; kein auto")
     parser.add_argument("--runs", type=int, default=3)
