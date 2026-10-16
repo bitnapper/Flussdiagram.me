@@ -36,11 +36,6 @@ struct Geometry<'a> {
     data: &'a pbf::Imported,
     c: &'a Configuration,
     runtime: Value,
-    nodes: Vec<Value>,
-    ways: Vec<Value>,
-    relations: Vec<Value>,
-    structures: Vec<Value>,
-    crossing_ways: Vec<Value>,
     member_ids: BTreeSet<i64>,
     area_relations: Vec<(i64, Option<Bounds>)>,
     area_ways: Vec<(i64, Option<Bounds>)>,
@@ -48,45 +43,6 @@ struct Geometry<'a> {
 impl<'a> Geometry<'a> {
     fn new(data: &'a pbf::Imported, state: &Value, c: &'a Configuration) -> Result<Self, String> {
         let order = data.order.as_ref().ok_or("missing native dataset order")?;
-        let nodes: Vec<_> = order
-            .nodes
-            .iter()
-            .map(|id| {
-                let n = &data.nodes[id];
-                json!({"id":id,"lon":n.lon,"lat":n.lat})
-            })
-            .collect();
-        let ways: Vec<_> = order
-            .ways
-            .iter()
-            .map(|id| {
-                let w = &data.ways[id];
-                json!({"id":id,"nodes":w.nodes,"tags":w.tags})
-            })
-            .collect();
-        let relations=order.relations.iter().map(|id|{let r=&data.relations[id];json!({"id":id,"tags":r.tags,
-            "outer_way_ids":r.members.iter().filter(|m|m.kind=="way"&&m.role.as_deref()!=Some("inner")).filter_map(|m|m.r#ref).collect::<Vec<_>>(),
-            "inner_way_ids":r.members.iter().filter(|m|m.kind=="way"&&m.role.as_deref()==Some("inner")).filter_map(|m|m.r#ref).collect::<Vec<_>>()})}).collect();
-        let structures=order.relations.iter().map(|id|{let r=&data.relations[id];json!({"id":id,"tags":r.tags,
-            "way_ids":r.members.iter().filter(|m|m.kind=="way").filter_map(|m|m.r#ref).collect::<Vec<_>>(),
-            "node_ids":r.members.iter().filter(|m|m.kind=="node").filter_map(|m|m.r#ref).collect::<Vec<_>>()})}).collect();
-        let crossing_ways = ways
-            .iter()
-            .map(|w| {
-                let mut w = w.clone();
-                let tunnel = w["tags"]["tunnel"].as_str().unwrap_or("");
-                let normalized = if tunnel
-                    .trim_matches(|ch| c.whitespace.contains(ch))
-                    .eq_ignore_ascii_case("culvert")
-                {
-                    "culvert"
-                } else {
-                    ""
-                };
-                w["tunnel_normalized"] = json!(normalized);
-                w
-            })
-            .collect();
         let mut member_ids = BTreeSet::new();
         let mut area_relations = Vec::new();
         for rid in &order.relations {
@@ -125,11 +81,6 @@ impl<'a> Geometry<'a> {
             data,
             c,
             runtime: state["geodesic_runtime"].clone(),
-            nodes,
-            ways,
-            relations,
-            structures,
-            crossing_ways,
             member_ids,
             area_relations,
             area_ways,
@@ -163,8 +114,13 @@ impl<'a> Geometry<'a> {
             .collect();
         let plans = execute(
             "--passage-nodes",
-            json!({"schema_version":17,"nodes":self.nodes,"ways":self.ways,"relations":self.relations,
-            "path":path,"relation_ids":relation_ids,"way_ids":way_ids,"member_way_ids":self.member_ids}),
+            crate::model_geometry_input::passages(
+                self.data,
+                &path,
+                &relation_ids,
+                &way_ids,
+                &self.member_ids.iter().copied().collect(),
+            )?,
         )?;
         let polygon_route = crate::passage_polygons::RetainedRoute::new(
             self.data,
@@ -229,10 +185,13 @@ impl<'a> Geometry<'a> {
             .map(|(pair, p)| json!({"nodes":pair,"start_distance_m":p["distance_m"]}))
             .collect();
         let structures = crate::structure_events::retained(
-            json!({"schema_version":38,"geodesic_runtime":self.runtime,"relations_only":false,
-            "nodes":self.nodes,"ways":self.ways,"relations":self.structures,"path":path,"segments":segments,
+            crate::model_geometry_input::structures(
+                self.data,
+                json!({"schema_version":38,"geodesic_runtime":self.runtime,"relations_only":false,
+            "path":path,"segments":segments,
             "node_events":events.iter().map(|e|json!({"id":e["node_id"],"kind":e["kind"]})).collect::<Vec<_>>(),"passages":[],
             "way_rules":self.c.way_rules,"relation_rules":self.c.relation_rules}),
+            )?,
         )?;
         let mut result = Vec::new();
         for e in array(&structures["events"])? {
@@ -244,8 +203,12 @@ impl<'a> Geometry<'a> {
         }
         let crossings = execute(
             "--crossings",
-            json!({"schema_version":37,"geodesic_runtime":self.runtime,"main_way_ids":way_ids,
-            "segments":segments,"nodes":self.nodes,"ways":self.crossing_ways}),
+            crate::model_geometry_input::crossings(
+                self.data,
+                json!({"schema_version":37,"geodesic_runtime":self.runtime,"main_way_ids":way_ids,
+            "segments":segments}),
+                &self.c.whitespace,
+            )?,
         )?;
         for e in array(&crossings["events"])? {
             result.push(event(e, json!("way"), json!("geometric_intersection")));
