@@ -15,7 +15,7 @@ from .overpass import OverpassClient
 from .query_loader import QueryLoader
 from .qa import collect_osm_qa_findings
 from .svg_renderer import render_svg
-from .backend_selection import model_options, validate_backend
+from .backend_selection import model_options, validate_backend, validate_model_backend, model_adapter_backend
 
 
 QUERY_FILES = (
@@ -245,35 +245,36 @@ def process(
     model_backend="python",
     model_json_backend=None,
 ):
-    validate_backend(model_backend, rust_command)
-    metadata_backend = model_backend if metadata_backend is None else metadata_backend
-    qa_backend = model_backend if qa_backend is None else qa_backend
-    geojson_backend = model_backend if geojson_backend is None else geojson_backend
-    model_json_backend = model_backend if model_json_backend is None else model_json_backend
+    validate_model_backend(model_backend, rust_command)
+    adapter_backend=model_adapter_backend(model_backend)
+    metadata_backend = adapter_backend if metadata_backend is None else metadata_backend
+    qa_backend = adapter_backend if qa_backend is None else qa_backend
+    geojson_backend = adapter_backend if geojson_backend is None else geojson_backend
+    model_json_backend = adapter_backend if model_json_backend is None else model_json_backend
     for backend in (metadata_backend, qa_backend, geojson_backend, model_json_backend):
         validate_backend(backend, rust_command)
     progress = progress or _noop
     phase_started = time.perf_counter()
-    progress("Graph: baue Gewässergraph …")
-    result = build_graph(dataset, wikidata_id,
-        **({} if model_backend == "python" else {"backend": model_backend, "rust_command": rust_command}))
-    if phase_timings is not None:
-        phase_timings["graph_seconds"] = round(time.perf_counter() - phase_started, 3)
-    progress(
-        f"Graph: {result.graph.number_of_nodes()} Knoten, "
-        f"{result.graph.number_of_edges()} Kanten"
-    )
-
-    phase_started = time.perf_counter()
-    progress("Hydrologie: bestimme Hauptlauf, Mündung, Distanzen und Ereignisse …")
     model_stages = {} if phase_timings is not None else None
-    model = build_river_model(
-        dataset, result, wikidata_id, stage_timings=model_stages,
-        way_river_ids=way_river_ids,
-        **model_options(model_backend, rust_command),
-    )
-    if phase_timings is not None:
-        phase_timings["model_stages_seconds"] = model_stages
+    if model_backend == "native":
+        from .native_model import native_model_result
+        progress("Hydrologie: berechne vollständiges Modell im nativen Worker …")
+        result,model=native_model_result(dataset,wikidata_id,rust_command=rust_command,
+            way_river_ids=way_river_ids,stage_timings=model_stages)
+        if phase_timings is not None:
+            phase_timings["native_model_seconds"]=round(time.perf_counter()-phase_started,3)
+    else:
+        progress("Graph: baue Gewässergraph …")
+        result = build_graph(dataset, wikidata_id,
+            **({} if model_backend == "python" else {"backend": model_backend, "rust_command": rust_command}))
+        if phase_timings is not None:
+            phase_timings["graph_seconds"] = round(time.perf_counter() - phase_started, 3)
+        phase_started = time.perf_counter()
+        progress("Hydrologie: bestimme Hauptlauf, Mündung, Distanzen und Ereignisse …")
+        model = build_river_model(dataset, result, wikidata_id, stage_timings=model_stages,
+            way_river_ids=way_river_ids,**model_options(model_backend, rust_command))
+    progress(f"Graph: {result.graph.number_of_nodes()} Knoten, {result.graph.number_of_edges()} Kanten")
+    if phase_timings is not None:phase_timings["model_stages_seconds"] = model_stages
     metadata_started = time.perf_counter()
     model.metadata["osm_objects"] = collect_osm_metadata(
         dataset, model, result.main_way_ids,
@@ -369,7 +370,7 @@ def process(
         stylesheet_reference=stylesheet_reference,
         embedded=embedded,
         waterway_link_mode=waterway_link_mode,
-        **({} if model_backend == "python" else {"backend": model_backend, "rust_command": rust_command}),
+        **({} if model_backend == "python" else {"backend": adapter_backend, "rust_command": rust_command}),
     )
     progress(f"SVG: geschrieben nach {Path(svg_path)}")
     if phase_timings is not None:

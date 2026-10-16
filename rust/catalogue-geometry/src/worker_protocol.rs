@@ -55,6 +55,10 @@ enum Operation {
     },
     Stats {},
     Shutdown {},
+    ImportDataset {
+        key: String,
+        dataset: Value,
+    },
     ImportPbf {
         key: String,
         paths: Vec<String>,
@@ -223,6 +227,12 @@ impl Store {
         let spaces: HashSet<char> = spaces.chars().collect();
         for w in data.ways.values_mut() {
             w.name_key = crate::pbf::normalize(crate::raw::tag(&w.tags, "name"), &folds, &spaces);
+        }
+        self.retain_dataset(key, data)
+    }
+    fn retain_dataset(&mut self, key: String, data: crate::pbf::Imported) -> Result<Value, String> {
+        if key.is_empty() || key.len() > 256 || self.values.contains_key(&key) {
+            return Err("invalid dataset key or retained key type".into());
         }
         let mut bytes = data
             .nodes
@@ -435,6 +445,12 @@ pub(crate) fn serve(limit: usize) -> Result<(), String> {
                                 false
                             };
                             Ok(json!({"dropped":removed}))
+                        }
+                        Operation::ImportDataset { key, dataset } => {
+                            serde_json::from_value::<crate::dataset_input::Input>(dataset)
+                                .map_err(|e| e.to_string())
+                                .and_then(|input| input.read())
+                                .and_then(|data| store.retain_dataset(key, data))
                         }
                         Operation::ImportPbf {
                             key,

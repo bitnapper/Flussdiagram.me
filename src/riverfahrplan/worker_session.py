@@ -109,6 +109,17 @@ class RustWorkerSession:
     def drop(self,key):return self.operation({'op':'drop','key':key})
     def stats(self):return self.operation({'op':'stats'})
 
+    def import_dataset(self,key,dataset,*,timeout=300):
+        from .catalogue_rust import unicode_name_contract
+        folds,spaces=unicode_name_contract()
+        return self.operation({'op':'import_dataset','key':key,'dataset':{
+            'schema_version':82,'casefold':folds,'whitespace':spaces,
+            'nodes':[{'id':n.osm_id,'lon':n.lon,'lat':n.lat,'tags':n.tags} for n in dataset.nodes.values()],
+            'ways':[{'id':w.osm_id,'nodes':w.node_ids,'tags':w.tags} for w in dataset.ways.values()],
+            'relations':[{'id':r.osm_id,'tags':r.tags,'members':[
+                {'type':m['type'],'ref':int(m['ref']) if m.get('ref') is not None else None,'role':m.get('role')}
+                for m in r.members]} for r in dataset.relations.values()]}},timeout=timeout)
+
     def import_pbf(self,key,paths,*,osmium_command='osmium',filters=None,timeout=1800):
         from pathlib import Path
         from .catalogue_rust import unicode_name_contract
@@ -217,10 +228,10 @@ def native_pipeline_session(function):
     signature=inspect.signature(function)
     @wraps(function)
     def wrapped(*args,**kwargs):
-        from .backend_selection import validate_backend
+        from .backend_selection import validate_model_backend
         bound=signature.bind_partial(*args,**kwargs)
         backend=bound.arguments.get('model_backend','python');command=bound.arguments.get('rust_command')
-        validate_backend(backend,command)
+        validate_model_backend(backend,command)
         if backend=='python' or isinstance(command,RustWorkerSession):return function(*args,**kwargs)
         with RustWorkerSession(command) as session:
             bound.arguments['rust_command']=session

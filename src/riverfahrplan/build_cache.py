@@ -24,9 +24,9 @@ def file_digest(path):
 
 def backend_fingerprint(components, rust_command=None):
     """Include the executable and selected C runtimes in native cache keys."""
-    from .backend_selection import validate_backend
-    for backend in components.values():
-        validate_backend(backend, rust_command)
+    from .backend_selection import validate_backend, validate_model_backend
+    for name,backend in components.items():
+        (validate_model_backend if name=="model" else validate_backend)(backend, rust_command)
     result = {"components": dict(components), "selection_schema": 1}
     if all(backend == "python" for backend in components.values()):
         return result

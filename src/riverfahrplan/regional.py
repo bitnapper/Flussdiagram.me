@@ -23,7 +23,7 @@ from .worker_session import native_pipeline_session
 from .build_metrics import write_build_metrics
 from .build_deferrals import BuildDeferrals, DEFERRALS
 from .build_cache import DatasetFingerprints, generator_digest, reusable, save_state, STATE_FILE, backend_fingerprint
-from .backend_selection import validate_backend
+from .backend_selection import validate_backend, validate_model_backend, model_adapter_backend
 from .areas import AreaIndex
 from .catalogue import (
     CATALOGUE_WATERWAYS,
@@ -327,7 +327,7 @@ def _render_river_case(wikidata_id, river_dataset, case_dir, layout_preset,
                 model, case_dir / f"{wikidata_id}-standalone.svg",
                 layout_preset=layout_preset, vertical_scale=vertical_scale,
                 stylesheet_path=stylesheet_path, waterway_link_mode="standalone",
-                **({} if model_backend == "python" else {"backend": model_backend, "rust_command": rust_command}),
+                **({} if model_backend == "python" else {"backend": model_adapter_backend(model_backend), "rust_command": rust_command}),
             )
             phase_seconds["standalone_svg_seconds"] = round(
                 time.perf_counter() - standalone_started, 3
@@ -829,9 +829,9 @@ def build_regional_site(
     tiles_backend=None,
     connected_waterbodies_backend=None,
 ):
-    validate_backend(model_backend, rust_command)
-    tiles_backend = model_backend if tiles_backend is None else tiles_backend
-    connected_waterbodies_backend = model_backend if connected_waterbodies_backend is None else connected_waterbodies_backend
+    validate_model_backend(model_backend, rust_command)
+    tiles_backend = model_adapter_backend(model_backend) if tiles_backend is None else tiles_backend
+    connected_waterbodies_backend = model_adapter_backend(model_backend) if connected_waterbodies_backend is None else connected_waterbodies_backend
     backend_context = backend_fingerprint({"model": model_backend, "areas": areas_backend,
                                           "structural_qa": structural_qa_backend,
                                           "manifest": manifest_backend, "tiles": tiles_backend,
@@ -1131,7 +1131,7 @@ def build_regional_site(
                     branch.get("junction_lat"),
                 )
             from .json_writer_rust import write_json
-            write_json(river, river_path, backend=model_backend, rust_command=rust_command)
+            write_json(river, river_path, backend=model_adapter_backend(model_backend), rust_command=rust_command)
             if position % 5000 == 0 or position == len(successful_dirs):
                 progress(f"Abschluss: Bereichsmetadaten {position}/{len(successful_dirs)} Gewässer")
         stage_times["areas_seconds"] = round(time.perf_counter() - stage_started, 3)
@@ -1326,7 +1326,7 @@ def make_parser():
     )
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--osmium-command", default="osmium")
-    parser.add_argument("--model-backend", choices=["python", "rust", "compare"], default="python",
+    parser.add_argument("--model-backend", choices=["python", "rust", "compare", "native"], default="python",
                         help="portierte Modell-, QA- und statische Exportstufen (Standard: python)")
     parser.add_argument("--rust-command", type=Path, help="Pfad zum nativen Worker")
     parser.add_argument(

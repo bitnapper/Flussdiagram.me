@@ -22,3 +22,15 @@ def model_options(backend, rust_command):
         return {}
     return {**{name + "_backend": backend for name in MODEL_BOUNDARIES},
             "rust_command": rust_command}
+
+
+def model_adapter_backend(backend):
+    """Retained hydrology uses established Rust post-processing adapters."""
+    return "rust" if backend == "native" else backend
+
+
+def validate_model_backend(backend,rust_command=None):
+    if backend == "native":
+        if not rust_command:raise ValueError("Native model backend requires --rust-command")
+        return backend
+    return validate_backend(backend,rust_command)

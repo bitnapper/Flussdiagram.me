@@ -26,7 +26,7 @@ def run_case(dataset, identity, directory, backend, worker):
 
 
 @pytest.mark.parametrize("name,filename,identity,old", reference.CASES)
-@pytest.mark.parametrize("backend", ["rust", "compare"])
+@pytest.mark.parametrize("backend", ["rust", "compare", "native"])
 def test_complete_pipeline_matches_python_artifacts(name, filename, identity, old, backend, worker, tmp_path):
     data = reference.load_case(filename, old)
     expected = run_case(data, identity, tmp_path / "python", "python", worker)
@@ -60,7 +60,7 @@ def test_alternate_side_routes_retain_nested_json_field_order(fork, worker, tmp_
 
 
 @pytest.mark.parametrize("jobs", [1, 2])
-@pytest.mark.parametrize("backend", ["rust", "compare"])
+@pytest.mark.parametrize("backend", ["rust", "compare", "native"])
 def test_regional_serial_and_parallel_model_backends(jobs, backend, worker, tmp_path):
     data = reference.load_case("simple_river.json")
     second = deepcopy(data.to_overpass_json())
@@ -131,7 +131,7 @@ def test_native_resume_is_rejected_and_python_resume_recalculates_native_state(w
     assert result["summary"]["reused_rivers"] == 0
 
 
-@pytest.mark.parametrize("backend", ["rust", "compare"])
+@pytest.mark.parametrize("backend", ["rust", "compare", "native"])
 def test_cli_exports_with_selected_model_backend(backend, worker, monkeypatch, tmp_path):
     monkeypatch.setattr(sys, "argv", ["riverfahrplan", "QTEST", "--osm-input",
         str(fixtures.ROOT / "tests/fixtures/simple_river.json"), "--model-backend", backend,
