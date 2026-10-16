@@ -297,3 +297,57 @@ pub fn run() -> Result<Value, String> {
         .map_err(|error| format!("invalid polygon passage request: {error}"))?;
     build(request)
 }
+
+/// Retained composition needs only route coordinates and this polygon's members.
+/// The standalone protocol continues to validate its complete input packet.
+pub(crate) fn retained(
+    data: &crate::pbf::Imported,
+    path: &Value,
+    target: Value,
+    library: &str,
+    version: &str,
+) -> Result<Value, String> {
+    use std::collections::BTreeSet;
+    let path: Vec<Position> = serde_json::from_value(path.clone()).map_err(|e| e.to_string())?;
+    let target: Target = serde_json::from_value(target).map_err(|e| e.to_string())?;
+    let mut selected: BTreeSet<i64> = path
+        .iter()
+        .map(|p| p.id)
+        .chain(target.node_ids.iter().copied())
+        .collect();
+    let mut ways = Vec::new();
+    let members: BTreeSet<_> = target
+        .members
+        .iter()
+        .filter(|m| m.object_type.as_deref() == Some("way"))
+        .filter_map(|m| m.reference)
+        .collect();
+    for id in members {
+        if let Some(w) = data.ways.get(&id) {
+            selected.extend(w.nodes.iter().copied());
+            ways.push(Way {
+                id,
+                nodes: w.nodes.clone(),
+            });
+        }
+    }
+    let nodes = selected
+        .into_iter()
+        .filter_map(|id| {
+            data.nodes.get(&id).map(|n| Node {
+                id,
+                lon: n.lon,
+                lat: n.lat,
+            })
+        })
+        .collect();
+    build(Request {
+        schema_version: 18,
+        geos_library: library.into(),
+        geos_version: version.into(),
+        nodes,
+        ways,
+        path,
+        target,
+    })
+}
