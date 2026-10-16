@@ -27,7 +27,7 @@ Zwischenfelder bleiben als reproduzierbare Eingabe erhalten, sodass dieselbe
 Fortsetzung auch auf ihrem eigenen Ergebnis wiederholbar bleibt. Datensatz-
 revisionen und atomare Ergebnisablage nutzen den vorhandenen Worker-Vertrag.
 
-Die neuen PBF-Vergleichsfälle prüfen das gesamte Modell gegen den normalen
+132 neue PBF-Vergleichsfälle prüfen das gesamte Modell gegen den normalen
 Python-Treiber, einschließlich Quellbildung und -veto, Wasserflächen-/Quell-
 Priorität, Quellen und benannten Punkten, Spenderauswahl,
 Fortsetzungsrichtungen, Relationsrang, leeren und nachgereichten IDs,
@@ -44,5 +44,17 @@ stehen weiter aus.
 
 ## Prüfstand
 
-Die abschließenden Debug-/Release-Prüfzahlen und der Quellnachweis folgen nach
-dem vollständigen Prüflauf.
+9.378 vollständige Python-/Integrationstests mit frischem Debug-Worker und
+osmium sowie 1.290 gezielte Tests mit frischem Release-Worker bestehen.
+35 Rust-Tests, rustfmt und Clippy mit `-D warnings` für alle Targets bestehen.
+Ein separat installiertes Wheel vergleicht vier vollständige Modelle nach der
+gesamten nativen Verkettung: Quellzusammenfluss, Speisekanal-Spender,
+Seitenmerkmale/Alternativroute und synthetische Relationsidentität. Diese
+Vergleiche bestehen mit Debug- und Release-Worker.
+
+Der Quellnachweis steht unter
+`migration-proofs/native-model-finalization-reference-20261016.json`.
+GitHub-CI scheitert erneut vor Runnerzuweisung: Im Lauf 38872738687 haben
+alle fünf Jobs `runner_id=0` und keine ausgeführten Schritte. Die Ursache ist
+aus diesen Jobdaten nicht bestimmbar. Lokale Prüfungen ersetzen keine
+erfolgreiche GitHub-CI; der PR bleibt Draft.

@@ -1,0 +1,48 @@
+{
+  "date": "2026-10-16",
+  "parent_commit": "feccf32cc34c534ce24c76863313c8f762dfdf8b",
+  "source_commit": "0c4ac962fdbf1c937f836197e69b2ab04bf229f2",
+  "source_tree": "562bfd0a63e6888d3341029a1c768ddcb6ce34a6",
+  "source_sha256": {
+    "rust/catalogue-geometry/src/main.rs": "0efccf78a1e5223d4ecea19d5fd93f300cbe7d93e5da87b37a1817e5b710b668",
+    "rust/catalogue-geometry/src/model_complete.rs": "5fb6d8d77c3c59fc884e5afccf3c6aa4d6d289d0db3758fe15f01e32f64a8a66",
+    "rust/catalogue-geometry/src/worker_protocol.rs": "0caa9482bcebee8461ffc75317ebdb9f1456c3635bd43e7c1b648222d5ea1139",
+    "src/riverfahrplan/worker_session.py": "2ef7f1e877dc151d3aded8b0940a8e6d691d662cbbe2c84abf46cd8615593a2a",
+    "tests/test_model_complete_rust.py": "7da3f312cc5976eaed85a5b5d85e228fba873c83ec258833460aabc12c2bf86d"
+  },
+  "release_worker_sha256": "73f69daffb57b8907b8c5db288f82283a66ea3da83c9baa93d55c0852a04861d",
+  "composition": [
+    "named source formations and consumed branches",
+    "terminal parent and full-span side-network donors",
+    "directed source continuation with final identity mapping",
+    "source description and precedence",
+    "stable events and branches",
+    "identity enrichment and complete neutral model metadata"
+  ],
+  "limits": [
+    "Python remains default; normal driver still uses existing adapters.",
+    "Public native entrypoint and model/regional/CLI integration remain open.",
+    "Internal JSON copies remain; no performance or hard RSS guarantee.",
+    "Large real-world PBF/time/RSS acceptance remains outstanding."
+  ],
+  "github_ci": {
+    "run": 38872738687,
+    "result": "failed before runner allocation",
+    "all_runner_ids": 0,
+    "executed_steps": 0
+  },
+  "validation": {
+    "full_python_integration_tests": 9378,
+    "full_suite_worker_profile": "debug",
+    "full_suite_seconds": 280.22,
+    "release_targeted_tests": 1290,
+    "release_targeted_seconds": 81.55,
+    "new_retained_complete_model_cases": 132,
+    "rust_tests": 35,
+    "rustfmt": true,
+    "clippy_deny_warnings_all_targets": true,
+    "debug_build": true,
+    "release_build": true,
+    "installed_wheel_four_full_models_debug_and_release": true
+  }
+}
