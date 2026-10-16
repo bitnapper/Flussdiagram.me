@@ -166,6 +166,12 @@ impl<'a> Geometry<'a> {
             json!({"schema_version":17,"nodes":self.nodes,"ways":self.ways,"relations":self.relations,
             "path":path,"relation_ids":relation_ids,"way_ids":way_ids,"member_way_ids":self.member_ids}),
         )?;
+        let polygon_route = crate::passage_polygons::RetainedRoute::new(
+            self.data,
+            &path,
+            &self.c.geos_library,
+            &self.c.geos_version,
+        )?;
         let mut passages = Vec::new();
         for plan in array(&plans["plans"])? {
             let mut passage = plan["passage"].clone();
@@ -182,14 +188,7 @@ impl<'a> Geometry<'a> {
                         .ok_or("unknown side polygon relation")?;
                     json!({"object_type":"relation","osm_id":oid,"tags":r.tags,"node_ids":[],"members":r.members.iter().map(|m|json!({"object_type":m.kind,"reference":m.r#ref,"role":m.role})).collect::<Vec<_>>()})
                 };
-                passage = crate::passage_polygons::retained(
-                    self.data,
-                    &json!(path),
-                    target,
-                    &self.c.geos_library,
-                    &self.c.geos_version,
-                )?["passage"]
-                    .clone();
+                passage = polygon_route.passage(self.data, target)?["passage"].clone();
             }
             if passage.is_null() {
                 continue;
