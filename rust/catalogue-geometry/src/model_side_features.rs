@@ -38,7 +38,6 @@ struct Geometry<'a> {
     runtime: Value,
     nodes: Vec<Value>,
     ways: Vec<Value>,
-    plain_ways: Vec<Value>,
     relations: Vec<Value>,
     structures: Vec<Value>,
     crossing_ways: Vec<Value>,
@@ -64,10 +63,6 @@ impl<'a> Geometry<'a> {
                 let w = &data.ways[id];
                 json!({"id":id,"nodes":w.nodes,"tags":w.tags})
             })
-            .collect();
-        let plain_ways = ways
-            .iter()
-            .map(|w| json!({"id":w["id"],"nodes":w["nodes"]}))
             .collect();
         let relations=order.relations.iter().map(|id|{let r=&data.relations[id];json!({"id":id,"tags":r.tags,
             "outer_way_ids":r.members.iter().filter(|m|m.kind=="way"&&m.role.as_deref()!=Some("inner")).filter_map(|m|m.r#ref).collect::<Vec<_>>(),
@@ -132,7 +127,6 @@ impl<'a> Geometry<'a> {
             runtime: state["geodesic_runtime"].clone(),
             nodes,
             ways,
-            plain_ways,
             relations,
             structures,
             crossing_ways,
@@ -188,8 +182,14 @@ impl<'a> Geometry<'a> {
                         .ok_or("unknown side polygon relation")?;
                     json!({"object_type":"relation","osm_id":oid,"tags":r.tags,"node_ids":[],"members":r.members.iter().map(|m|json!({"object_type":m.kind,"reference":m.r#ref,"role":m.role})).collect::<Vec<_>>()})
                 };
-                passage=execute("--polygon-passages",json!({"schema_version":18,"geos_library":self.c.geos_library,"geos_version":self.c.geos_version,
-                    "nodes":self.nodes,"ways":self.plain_ways,"path":path,"target":target}))?["passage"].clone();
+                passage = crate::passage_polygons::retained(
+                    self.data,
+                    &json!(path),
+                    target,
+                    &self.c.geos_library,
+                    &self.c.geos_version,
+                )?["passage"]
+                    .clone();
             }
             if passage.is_null() {
                 continue;

@@ -116,10 +116,12 @@ pub(super) fn build(
                 json!({"object_type":"relation","osm_id":id,"tags":relation.tags,"node_ids":[],
                     "members":relation.members.iter().map(|m|json!({"object_type":m.kind,"reference":m.r#ref,"role":m.role})).collect::<Vec<_>>()})
             };
-            let result = execute(
-                "--polygon-passages",
-                json!({"schema_version":18,"geos_library":config.geos_library,
-                "geos_version":config.geos_version,"nodes":nodes,"ways":plain_ways,"path":path,"target":target}),
+            let result = crate::passage_polygons::retained(
+                data,
+                &json!(path),
+                target,
+                &config.geos_library,
+                &config.geos_version,
             )?;
             passage = result["passage"].clone();
         }
