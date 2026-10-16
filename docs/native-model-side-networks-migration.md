@@ -51,3 +51,15 @@ Regional-/CLI-Komposition bleiben weitere Stufen. Python bleibt Standard; der
 normale Gesamttreiber verwendet seine bisherigen Adapter. Interne JSON-Pakete
 und Kopien bestehen weiter. Kein Versprechen einer Beschleunigung, harten
 RSS-Grenze oder bereits erfolgten Abnahme mit großen realen PBFs.
+
+## Prüfstand
+
+9.079 vollständige Python-/Integrationstests mit Debug-Worker und osmium;
+493 gezielte Kompositions-/Modell-/Hauptpfad-/Worker-/Transferfälle mit frischem
+Release-Worker; 35 Rust-Tests, rustfmt, Clippy mit `-D warnings` für alle Targets
+und der separat installierte Wheel-Smoketest bestehen. Der Nachweis steht unter
+`migration-proofs/native-model-side-networks-reference-20261016.json`.
+
+GitHub-CI scheitert erneut vor Runnerzuweisung: alle fünf Jobs haben
+`runner_id=0` und keine ausgeführten Schritte. Die Ursache ist aus den Jobdaten
+nicht bestimmbar. Lokale Prüfungen ersetzen keine erfolgreiche GitHub-CI.

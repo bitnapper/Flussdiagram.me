@@ -1,0 +1,52 @@
+{
+  "date": "2026-10-16",
+  "parent_commit": "6a83e45da8865f8a4fdba305370d98dc8da73eb3",
+  "source_commit": "b8d8bb63453bc8612248984eb7e7b0b933e4d928",
+  "source_tree": "9afb6e60bffd4025abe0091d01c2516570de8018",
+  "validation": {
+    "full_python_integration_tests": 9079,
+    "full_suite_worker_profile": "debug",
+    "release_targeted_tests": 493,
+    "new_retained_side_network_cases": 84,
+    "rust_tests": 35,
+    "rustfmt": true,
+    "clippy_deny_warnings_all_targets": true,
+    "debug_build": true,
+    "release_build": true,
+    "installed_wheel_reversed_canal_composition_smoke": true
+  },
+  "source_sha256": {
+    "rust/catalogue-geometry/src/main.rs": "6be69741f0eb480f20fb0283c5502ef4346f225c85f2c8873ab1b360a93d6160",
+    "rust/catalogue-geometry/src/model_start.rs": "2f83005819995e40e5d0ebd03b8f3ca5f42d74d30d4a4b0ceaefa2e43baeb140",
+    "rust/catalogue-geometry/src/model_canals.rs": "ea74a525cd31559ee2e6f543a52ef5034823057cbd824182e65fcbf7f5b4c8b4",
+    "rust/catalogue-geometry/src/model_side_networks.rs": "c165f0d31dab97d27da25c941ee8bf7a3d4400d3d2ecfe0374fa0322a1ad8bd4",
+    "rust/catalogue-geometry/src/side_paths.rs": "346f0738d5718072644815b5bf992018ecef318adb365bc216c11ee1eed9231a",
+    "rust/catalogue-geometry/src/worker_protocol.rs": "f9b322090cfbbafca719904a4018a3067ea419b8b0ea70efe2f9230bc1119c5b",
+    "src/riverfahrplan/worker_session.py": "b616626c219c3b88f1dde7e80c84b8d3d930c92e189dc8ad674baa54c10545ce",
+    "tests/test_model_side_networks_rust.py": "a3908990780d3c6c0262054d511a19ec30fac403f929b0316e707b72fd9b75c6"
+  },
+  "release_worker_sha256": "c7db9c2a14bb2cc14078d08ec3b2dbff864767b84cff9ce2ea0577d88676e973",
+  "composition": [
+    "native graph",
+    "transfer/parent exclusions",
+    "proven returning canals",
+    "parent/waterbody priority",
+    "bounded side paths",
+    "overlap groups",
+    "metadata/publication",
+    "routes/branches"
+  ],
+  "limits": [
+    "Python remains default; normal driver still uses existing adapters.",
+    "Merging with transfers, direct main-stem branches and underground/feature assembly remain open.",
+    "Source/donor decisions, final model/regional/CLI orchestration remain open.",
+    "Internal JSON snapshots/copies remain; no performance or hard RSS guarantee.",
+    "Large real-world PBF/time/RSS acceptance remains outstanding."
+  ],
+  "github_ci": {
+    "run": 38862628858,
+    "result": "failed before runner allocation",
+    "all_runner_ids": 0,
+    "executed_steps": 0
+  }
+}
