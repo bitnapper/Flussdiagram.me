@@ -66,3 +66,9 @@ neutrale Modellmontage laufen nun ebenfalls aus gehaltenem Zustand;
 siehe native-model-finalization-migration.md. Offen bleiben der öffentliche
 native Gesamteinstieg, die Integration in Modell-/Regional-/CLI-Treiber und
 die große reale PBF-/Zeit-/RSS-Abnahme. Python bleibt Standard.
+
+Ein öffentlicher gehaltener Modelleinstieg ist über `--model-backend native`
+in Einzel-CLI und Regional-Build verfügbar; dazu gehören Python-Dataset- und
+direkte PBF-APIs. Siehe native-model-entry-migration.md. Offen bleiben die
+weitere Verringerung von Transport/Kopien, native regionale Koordination und
+die große reale PBF-/Zeit-/RSS-Abnahme. Python bleibt Standard.
