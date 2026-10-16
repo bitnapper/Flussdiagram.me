@@ -120,3 +120,15 @@ Die reale Niedersachsen-Auswahl liefert erneut zwölf bytegleiche Dateien.
 123,09 s und 5,28 GiB sind ein neuer Einzelwert nach Umgebungsreset, keine
 kontrollierte Leistungs-/RAM-Abnahme. Details: native-model-updates.md.
 Python bleibt Standard; lokale Prüfungen sind maßgeblich.
+
+
+Der Python-Dataset-Import liest typisierte Daten nun direkt aus dem geliehenen
+Anfragepuffer; der allgemeine JSON-Zwischenbaum entfällt. Anfrage-JSON wird
+kompakt übertragen. Beim abwechselnden realen Elbe-Importvergleich sinkt die
+Importzeit von 1,77–1,94 auf 1,40–1,49 s und die Anfragegröße um rund 11 %.
+Beide vollständigen Modelle stimmen mit Python überein; ein allgemeiner
+Modellgewinn ist nicht nachgewiesen. Die kapazitätsabhängige Retained-Schätzung
+steigt leicht. 771 Release-Tests, 40 Rust-Tests, rustfmt und Clippy bestehen.
+Erneut zwölf bytegleiche regionale Dateien; 121,00 s und 5,27 GiB sind
+Einzelwerte ohne umfassende Leistungs-/RAM-Abnahme. Details:
+native-direct-import.md. Python bleibt Standard; lokale Prüfungen sind maßgeblich.
