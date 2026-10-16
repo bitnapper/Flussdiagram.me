@@ -68,7 +68,7 @@ class RustWorkerSession:
         if os.getpid()!=self.owner:raise ValueError('native worker session cannot be reused after fork')
         if self._closed:raise ValueError('native worker session is closed')
         self._sequence+=1
-        encoded=json.dumps({'schema_version':1,'id':self._sequence,'operation':operation},ensure_ascii=False,allow_nan=False).encode('utf-8')+b'\n'
+        encoded=json.dumps({'schema_version':1,'id':self._sequence,'operation':operation},ensure_ascii=False,allow_nan=False,separators=(',',':')).encode('utf-8')+b'\n'
         if len(encoded)>self._frame_limit:raise ValueError('native worker request byte limit exceeded')
         def write():
             try:self.process.stdin.write(encoded);self.process.stdin.flush()

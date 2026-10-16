@@ -22,10 +22,11 @@ pub(crate) fn model_fields<const N: usize>(fields: [(&str, Value); N]) -> Value 
 }
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
-struct Frame {
+struct Frame<'a> {
     schema_version: u32,
     id: u64,
-    operation: Operation,
+    #[serde(borrow)]
+    operation: Operation<'a>,
 }
 fn yes() -> bool {
     true
@@ -40,7 +41,7 @@ struct Binding {
 }
 #[derive(Deserialize)]
 #[serde(tag = "op", rename_all = "snake_case", deny_unknown_fields)]
-enum Operation {
+enum Operation<'a> {
     Call {
         mode: String,
         request: Value,
@@ -66,7 +67,8 @@ enum Operation {
     Shutdown {},
     ImportDataset {
         key: String,
-        dataset: Value,
+        #[serde(borrow)]
+        dataset: &'a serde_json::value::RawValue,
     },
     ImportPbf {
         key: String,
@@ -535,7 +537,7 @@ pub(crate) fn serve(limit: usize) -> Result<(), String> {
                             Ok(json!({"dropped":removed}))
                         }
                         Operation::ImportDataset { key, dataset } => {
-                            serde_json::from_value::<crate::dataset_input::Input>(dataset)
+                            serde_json::from_str::<crate::dataset_input::Input>(dataset.get())
                                 .map_err(|e| e.to_string())
                                 .and_then(|input| input.read())
                                 .and_then(|data| store.retain_dataset(key, data))

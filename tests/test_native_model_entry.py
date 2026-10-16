@@ -79,7 +79,7 @@ def test_reused_session_cleanup(worker):
         assert s.stats()==before and s.get('keep')=={'message':'owned by caller'}
 
 
-@pytest.mark.parametrize('change',['schema','duplicate_node','duplicate_way','duplicate_relation','bad_member','extra','key_collision','limit'])
+@pytest.mark.parametrize('change',['schema','duplicate_node','duplicate_way','duplicate_relation','bad_member','bad_node_id','non_object','extra','key_collision','limit'])
 def test_import_failures_keep_existing_dataset(change,worker):
     d=reference.load_case('simple_river.json')
     with RustWorkerSession(worker,cache_limit_bytes=1024 if change=='limit' else 256*1024*1024) as s:
@@ -96,6 +96,8 @@ def test_import_failures_keep_existing_dataset(change,worker):
         if change=='duplicate_way':raw['ways'].append(raw['ways'][0])
         if change=='duplicate_relation':raw['relations'].append(raw['relations'][0])
         if change=='bad_member':raw['relations'][0]['members'][0]['ref']=True
+        if change=='bad_node_id':raw['nodes'][0]['id']=1.5
+        if change=='non_object':packet['dataset']=[]
         if change=='extra':raw['nodes'][0]['extra']=0
         if change=='key_collision':s.put('value',{});packet['key']='value';before=s.stats()
         with pytest.raises(ValueError):s.operation(packet)
