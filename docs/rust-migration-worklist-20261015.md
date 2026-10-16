@@ -108,3 +108,15 @@ länger (183,9 statt 145,1 s), ohne nachgewiesenen RAM-Vorteil. 590 gezielte
 Release-Tests, 35 Rust-Tests, rustfmt und Clippy bestehen. Details:
 native-geometry-packets.md. Lokale Prüfungen sind maßgeblich; GitHub-CI wird
 auf Nutzerwunsch nicht als Abschlussbedingung verwendet. Python bleibt Standard.
+
+
+Die sechs gehaltenen Modellstufen lesen ihren Zustand per Referenz und liefern
+nur neue Felder. Beim normalen Überschreiben desselben Handles entfallen die
+vollständigen Zustandskopien und die erneute Größenmessung unveränderter Felder.
+Feldübernahme und Speicherabrechnung bleiben bei Rechen-/Limitfehlern atomar;
+separate Präfixhandles bleiben unverändert. 769 erweiterte Release-Tests und
+38 Rust-Tests einschließlich drei neuer Abrechnungs-/Atomaritätstests bestehen.
+Die reale Niedersachsen-Auswahl liefert erneut zwölf bytegleiche Dateien.
+123,09 s und 5,28 GiB sind ein neuer Einzelwert nach Umgebungsreset, keine
+kontrollierte Leistungs-/RAM-Abnahme. Details: native-model-updates.md.
+Python bleibt Standard; lokale Prüfungen sind maßgeblich.

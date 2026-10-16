@@ -35,7 +35,7 @@ fn candidate(c: &Value) -> Value {
 }
 pub(super) fn build(
     data: &pbf::Imported,
-    mut state: Value,
+    state: &Value,
     config: Configuration,
 ) -> Result<Value, String> {
     if config.schema_version != 79
@@ -93,7 +93,7 @@ pub(super) fn build(
         graph.add(edge);
     }
     let direction_diagnostics =
-        crate::model_canals::orient(data, &state, &path, &mut graph, &config.sum_mode)?;
+        crate::model_canals::orient(data, state, &path, &mut graph, &config.sum_mode)?;
     let edges = graph.ordered_edges();
     let adjacency:Vec<_>=graph.order.iter().map(|node|json!({"node":node,"successors":graph.succ[node],"predecessors":graph.pred[node]})).collect();
     let plans = execute(
@@ -265,10 +265,16 @@ pub(super) fn build(
     }
     let mut diagnostics = array(&plans["diagnostics"])?.clone();
     diagnostics.extend(direction_diagnostics);
-    state["side_network_branches"] = json!(branches);
-    state["side_stream_way_ids"] = json!(consumed);
-    state["unresolved_side_stream_components"] = json!(diagnostics);
-    state["side_network_graph"] =
-        json!({"node_order":graph.order,"edges":edges,"adjacency":adjacency});
-    Ok(state)
+    Ok(crate::worker_protocol::model_fields([
+        ("side_network_branches", Value::Array(branches)),
+        ("side_stream_way_ids", json!(consumed)),
+        (
+            "unresolved_side_stream_components",
+            Value::Array(diagnostics),
+        ),
+        (
+            "side_network_graph",
+            json!({"node_order":graph.order,"edges":edges,"adjacency":adjacency}),
+        ),
+    ]))
 }

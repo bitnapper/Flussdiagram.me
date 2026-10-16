@@ -55,7 +55,11 @@ fn prune(branches: &mut Vec<Value>, consumed: Value, donor: Option<usize>) -> Re
     *branches = ordered(branches, &plan["keep_indices"])?;
     Ok(())
 }
-pub(crate) fn build(data: &pbf::Imported, state: Value, c: Configuration) -> Result<Value, String> {
+pub(crate) fn build(
+    data: &pbf::Imported,
+    state: &Value,
+    c: Configuration,
+) -> Result<Value, String> {
     if c.schema_version != 81 || state["schema_version"] != 1 {
         return Err("model finalization requires schema_version 81 and native model state".into());
     }
@@ -64,7 +68,7 @@ pub(crate) fn build(data: &pbf::Imported, state: Value, c: Configuration) -> Res
     let mut branches = array(&state["branches"])?.clone();
     array(&state["underground_main_sections"])?;
     array(&state["passages"])?;
-    let mut state = crate::model_connections::build(
+    let connections = crate::model_connections::build(
         data,
         state,
         serde_json::from_value(json!({"schema_version":77,"way_river_ids":c.way_river_ids}))
@@ -116,7 +120,7 @@ pub(crate) fn build(data: &pbf::Imported, state: Value, c: Configuration) -> Res
     }
     let has_formation = !array(&formation["source_branches"])?.is_empty();
     let mut donor = if !context.is_null() && waterbody.is_null() {
-        state["terminal_source_donor"].clone()
+        connections["terminal_source_donor"].clone()
     } else {
         Value::Null
     };
@@ -146,7 +150,7 @@ pub(crate) fn build(data: &pbf::Imported, state: Value, c: Configuration) -> Res
         let selection = execute(
             "--transfer-donor",
             json!({"schema_version":23,"source_node_id":source,"mouth_node_id":mouth,"river_name":state["river_name"],
-            "mouth_receiver":if state["mouth_receiver"].is_null(){Value::Null}else{fields(&state["mouth_receiver"],&["object_type","osm_id","name"])},
+            "mouth_receiver":if connections["mouth_receiver"].is_null(){Value::Null}else{fields(&connections["mouth_receiver"],&["object_type","osm_id","name"])},
             "branches":donor_branches}),
         )?;
         if let Some(index) = selection["donor_index"].as_u64() {
@@ -157,7 +161,7 @@ pub(crate) fn build(data: &pbf::Imported, state: Value, c: Configuration) -> Res
         }
     }
     if waterbody.is_null() && !has_formation && donor.is_null() {
-        donor = state["source_continuation_candidate"].clone();
+        donor = connections["source_continuation_candidate"].clone();
     }
     let empty = crate::raw::Tags::new();
     let mut description=execute("--source-description",json!({"schema_version":21,"source_node_id":source,
@@ -167,7 +171,7 @@ pub(crate) fn build(data: &pbf::Imported, state: Value, c: Configuration) -> Res
     for row in array(&c.way_river_ids)? {
         identities.insert(id(&row["way_id"])?.to_string(), row["river_id"].clone());
     }
-    let mut mouth_receiver = state["mouth_receiver"].clone();
+    let mut mouth_receiver = connections["mouth_receiver"].clone();
     let compact_receiver = |v: &Value| {
         if v.is_null() {
             Value::Null
@@ -235,6 +239,7 @@ pub(crate) fn build(data: &pbf::Imported, state: Value, c: Configuration) -> Res
         model["river_id"] = json!(identity);
         model["wikidata_id"] = Value::Null;
     }
-    state["model"] = model;
-    Ok(state)
+    let mut updates = connections;
+    updates["model"] = model;
+    Ok(updates)
 }

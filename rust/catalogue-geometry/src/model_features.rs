@@ -47,7 +47,7 @@ fn event(raw: &Value, node: Value, object_type: &str, osm: Value, method: Value)
 }
 pub(super) fn build(
     data: &pbf::Imported,
-    mut state: Value,
+    state: &Value,
     config: Configuration,
 ) -> Result<Value, String> {
     if config.schema_version != 76 || state["schema_version"] != 1 || !state.is_object() {
@@ -266,8 +266,9 @@ pub(super) fn build(
         "fraction":e["fraction"],"offset_squared":e["offset_squared"]})
         })
         .collect();
-    state["passages"] = json!(passages);
-    state["projected_events"] = json!(projected);
-    state["network_projection_audit"] = json!(audit);
-    Ok(state)
+    Ok(crate::worker_protocol::model_fields([
+        ("passages", Value::Array(passages)),
+        ("projected_events", Value::Array(projected)),
+        ("network_projection_audit", Value::Array(audit)),
+    ]))
 }

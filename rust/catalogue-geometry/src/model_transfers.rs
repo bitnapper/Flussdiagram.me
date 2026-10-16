@@ -21,7 +21,7 @@ fn ids(value: &Value) -> Result<Vec<i64>, String> {
 }
 pub(super) fn build(
     data: &pbf::Imported,
-    mut state: Value,
+    state: &Value,
     config: Configuration,
 ) -> Result<Value, String> {
     if config.schema_version != 78
@@ -165,9 +165,10 @@ pub(super) fn build(
     request["graphs"] = prepared["graphs"].clone();
     request["views"] = json!(views);
     request["mode"] = json!("finish");
-    let result = execute("--transfers", request)?;
-    state["transfer_branches"] = result["branches"].clone();
-    state["transfer_way_ids"] = result["consumed_way_ids"].clone();
-    state["river_name"] = json!(name);
-    Ok(state)
+    let mut result = execute("--transfers", request)?;
+    Ok(crate::worker_protocol::model_fields([
+        ("transfer_branches", result["branches"].take()),
+        ("transfer_way_ids", result["consumed_way_ids"].take()),
+        ("river_name", Value::String(name)),
+    ]))
 }

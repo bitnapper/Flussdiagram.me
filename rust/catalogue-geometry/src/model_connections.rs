@@ -36,7 +36,7 @@ fn receiver(mut value: Value) -> Result<Value, String> {
 }
 pub(super) fn build(
     data: &pbf::Imported,
-    mut state: Value,
+    state: &Value,
     config: Configuration,
 ) -> Result<Value, String> {
     if config.schema_version != 77 || state["schema_version"] != 1 || !state.is_object() {
@@ -138,8 +138,9 @@ pub(super) fn build(
     } else {
         Value::Null
     };
-    state["mouth_receiver"] = mouth;
-    state["source_continuation_candidate"] = continuation;
-    state["terminal_source_donor"] = terminal_donor;
-    Ok(state)
+    Ok(crate::worker_protocol::model_fields([
+        ("mouth_receiver", mouth),
+        ("source_continuation_candidate", continuation),
+        ("terminal_source_donor", terminal_donor),
+    ]))
 }

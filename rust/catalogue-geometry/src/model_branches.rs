@@ -94,7 +94,7 @@ pub(crate) fn memberships(data: &pbf::Imported) -> Result<BTreeMap<i64, Vec<i64>
 }
 pub(crate) fn build(
     data: &pbf::Imported,
-    mut state: Value,
+    state: &Value,
     c: Configuration,
 ) -> Result<Value, String> {
     if c.schema_version != 80
@@ -144,7 +144,7 @@ pub(crate) fn build(
         })
         .collect::<Result<Vec<_>, String>>()?;
     for b in &mut branches {
-        let runs = crate::model_underground::runs(data, &state, &c, Some(b))?;
+        let runs = crate::model_underground::runs(data, state, &c, Some(b))?;
         b["underground_sections"] = runs["sections"].clone();
         b["underground"] = runs["full"].clone();
     }
@@ -183,24 +183,31 @@ pub(crate) fn build(
             .unwrap_or(&context["way_ids"])
             .clone()
     };
-    let direct = execute(
+    let mut direct = execute(
         "--direct-branches",
         json!({"schema_version":42,"nodes":nodes,"ways":ways,"relations":relations,"memberships":memberships(data)?,"edges":edges,
         "path":path,"main_nodes":path,"main_index":path.iter().enumerate().map(|(index,node)|json!({"node":node,"index":index})).collect::<Vec<_>>(),
         "distances":path.iter().zip(distances).map(|(node,distance_m)|json!({"node":node,"distance_m":distance_m})).collect::<Vec<_>>(),"mouth":path[0],"main_name":state["river_name"],
         "main_way_ids":state["graph"]["main_way_ids"],"parent_way_ids":parent_ids,"side_way_ids":state["side_stream_way_ids"],"transfer_way_ids":state["transfer_way_ids"]}),
     )?;
-    let mut flagger = crate::model_underground::Flagger::new(data, &state, &c)?;
+    let mut flagger = crate::model_underground::Flagger::new(data, state, &c)?;
     for raw in array(&direct["branches"])? {
         let mut b = complete(raw.clone())?;
         b["underground"] = json!(flagger.branch(id(&b["way_id"])?, b["relation_id"].as_i64())?);
         branches.push(b);
     }
-    crate::model_side_features::attach(data, &state, &c, &mut branches, &mut flagger)?;
-    let main_runs = crate::model_underground::runs(data, &state, &c, None)?;
-    state["branches"] = json!(branches);
-    state["suppressed_mouth_way_ids"] = direct["suppressed_mouth_way_ids"].clone();
-    state["incomplete_side_stream_paths"] = direct["incomplete_side_paths"].clone();
-    state["underground_main_sections"] = main_runs["sections"].clone();
-    Ok(state)
+    crate::model_side_features::attach(data, state, &c, &mut branches, &mut flagger)?;
+    let mut main_runs = crate::model_underground::runs(data, state, &c, None)?;
+    Ok(crate::worker_protocol::model_fields([
+        ("branches", Value::Array(branches)),
+        (
+            "suppressed_mouth_way_ids",
+            direct["suppressed_mouth_way_ids"].take(),
+        ),
+        (
+            "incomplete_side_stream_paths",
+            direct["incomplete_side_paths"].take(),
+        ),
+        ("underground_main_sections", main_runs["sections"].take()),
+    ]))
 }

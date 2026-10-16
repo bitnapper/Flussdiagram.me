@@ -11,6 +11,15 @@ pub(crate) fn read_request<T: DeserializeOwned>() -> Result<T, serde_json::Error
         None => serde_json::from_reader(std::io::stdin().lock()),
     }
 }
+/// Move computed fields into an owned update without cloning their JSON trees.
+pub(crate) fn model_fields<const N: usize>(fields: [(&str, Value); N]) -> Value {
+    Value::Object(
+        fields
+            .into_iter()
+            .map(|(key, value)| (key.to_string(), value))
+            .collect(),
+    )
+}
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Frame {
@@ -289,17 +298,96 @@ impl Store {
         Ok(json!({"key":key,"estimated_bytes":bytes,"dataset_counts":counts}))
     }
     fn with_model(
-        &self,
+        &mut self,
         key: &str,
         model_key: &str,
-        compute: impl FnOnce(&crate::pbf::Imported, Value) -> Result<Value, String>,
+        save_as: String,
+        compute: impl FnOnce(&crate::pbf::Imported, &Value) -> Result<Value, String>,
     ) -> Result<Value, String> {
         let (data, _, revision) = self.datasets.get(key).ok_or("unknown retained dataset")?;
-        let state = self.get(model_key, "")?;
+        let state = &self
+            .values
+            .get(model_key)
+            .ok_or("unknown retained value")?
+            .0;
         if state["dataset_snapshot"] != json!({"key":key,"revision":revision}) {
             return Err("model state belongs to a different dataset snapshot".into());
         }
-        compute(data, state)
+        let updates = compute(data, state)?;
+        self.model_updates(model_key, save_as, updates)
+    }
+    /// Validate the entire update before committing any field or accounting change.
+    fn model_updates(
+        &mut self,
+        source: &str,
+        target: String,
+        updates: Value,
+    ) -> Result<Value, String> {
+        let Value::Object(updates) = updates else {
+            return Err("invalid model updates".into());
+        };
+        if target.is_empty() || target.len() > 256 {
+            return Err("invalid retained value key".into());
+        }
+        if self.datasets.contains_key(&target) {
+            return Err("retained key already holds a dataset".into());
+        }
+        let (state, old_size) = self.values.get(source).ok_or("unknown retained value")?;
+        let object = state.as_object().ok_or("invalid retained model object")?;
+        let measured = |value: &Value| -> Result<usize, String> {
+            let mut count = SerializedBytes::default();
+            serde_json::to_writer(&mut count, value).map_err(|e| e.to_string())?;
+            Ok(count.0)
+        };
+        let mut size = *old_size;
+        let mut fields = object.len();
+        for (key, value) in &updates {
+            if let Some(old) = object.get(key) {
+                size = size
+                    .checked_sub(measured(old)?)
+                    .ok_or("retained value accounting overflow")?;
+            } else {
+                let overhead = measured(&json!(key))?
+                    .checked_add(1 + usize::from(fields > 0))
+                    .ok_or("retained value accounting overflow")?;
+                size = size
+                    .checked_add(overhead)
+                    .ok_or("retained value accounting overflow")?;
+                fields += 1;
+            }
+            size = size
+                .checked_add(measured(value)?)
+                .ok_or("retained value accounting overflow")?;
+        }
+        let replaced = self.values.get(&target).map_or(0, |v| v.1);
+        let total = self
+            .bytes
+            .checked_sub(replaced)
+            .and_then(|n| n.checked_add(size))
+            .ok_or("retained value accounting overflow")?;
+        if total
+            .checked_add(self.dataset_bytes)
+            .is_none_or(|n| n > self.limit)
+        {
+            return Err("retained JSON byte limit exceeded".into());
+        }
+        // Separate destinations preserve their source prefix. The normal native
+        // pipeline uses the same key and never clones unchanged state fields.
+        if source != target {
+            self.values.insert(target.clone(), (state.clone(), size));
+        }
+        let slot = self
+            .values
+            .get_mut(&target)
+            .ok_or("unknown retained value")?;
+        let object = slot
+            .0
+            .as_object_mut()
+            .ok_or("invalid retained model object")?;
+        object.extend(updates);
+        slot.1 = size;
+        self.bytes = total;
+        Ok(json!({"retained":{"key":target,"bytes":size}}))
     }
     fn dataset_graph(
         &mut self,
@@ -472,67 +560,49 @@ pub(crate) fn serve(limit: usize) -> Result<(), String> {
                             model_key,
                             configuration,
                             save_as,
-                        } => {
-                            let result = store.with_model(&key, &model_key, |data, state| {
-                                crate::model_features::build(data, state, configuration)
-                            });
-                            result.and_then(|value| store.result(value, Some(save_as), false))
-                        }
+                        } => store.with_model(&key, &model_key, save_as, |data, state| {
+                            crate::model_features::build(data, state, configuration)
+                        }),
                         Operation::DatasetModelFinalize {
                             key,
                             model_key,
                             configuration,
                             save_as,
-                        } => {
-                            let result = store.with_model(&key, &model_key, |data, state| {
-                                crate::model_complete::build(data, state, configuration)
-                            });
-                            result.and_then(|value| store.result(value, Some(save_as), false))
-                        }
+                        } => store.with_model(&key, &model_key, save_as, |data, state| {
+                            crate::model_complete::build(data, state, configuration)
+                        }),
                         Operation::DatasetModelBranches {
                             key,
                             model_key,
                             configuration,
                             save_as,
-                        } => {
-                            let result = store.with_model(&key, &model_key, |data, state| {
-                                crate::model_branches::build(data, state, configuration)
-                            });
-                            result.and_then(|value| store.result(value, Some(save_as), false))
-                        }
+                        } => store.with_model(&key, &model_key, save_as, |data, state| {
+                            crate::model_branches::build(data, state, configuration)
+                        }),
                         Operation::DatasetModelSideNetworks {
                             key,
                             model_key,
                             configuration,
                             save_as,
-                        } => {
-                            let result = store.with_model(&key, &model_key, |data, state| {
-                                crate::model_side_networks::build(data, state, configuration)
-                            });
-                            result.and_then(|value| store.result(value, Some(save_as), false))
-                        }
+                        } => store.with_model(&key, &model_key, save_as, |data, state| {
+                            crate::model_side_networks::build(data, state, configuration)
+                        }),
                         Operation::DatasetModelTransfers {
                             key,
                             model_key,
                             configuration,
                             save_as,
-                        } => {
-                            let result = store.with_model(&key, &model_key, |data, state| {
-                                crate::model_transfers::build(data, state, configuration)
-                            });
-                            result.and_then(|value| store.result(value, Some(save_as), false))
-                        }
+                        } => store.with_model(&key, &model_key, save_as, |data, state| {
+                            crate::model_transfers::build(data, state, configuration)
+                        }),
                         Operation::DatasetModelConnections {
                             key,
                             model_key,
                             configuration,
                             save_as,
-                        } => {
-                            let result = store.with_model(&key, &model_key, |data, state| {
-                                crate::model_connections::build(data, state, configuration)
-                            });
-                            result.and_then(|value| store.result(value, Some(save_as), false))
-                        }
+                        } => store.with_model(&key, &model_key, save_as, |data, state| {
+                            crate::model_connections::build(data, state, configuration)
+                        }),
                         Operation::DatasetModelStart {
                             key,
                             configuration,
@@ -584,5 +654,102 @@ pub(crate) fn serve(limit: usize) -> Result<(), String> {
         if shutdown {
             return Ok(());
         }
+    }
+}
+
+#[cfg(test)]
+mod model_update_tests {
+    use super::*;
+    fn store(limit: usize) -> Store {
+        Store {
+            values: BTreeMap::new(),
+            datasets: BTreeMap::new(),
+            dataset_revision: 0,
+            bytes: 0,
+            dataset_bytes: 0,
+            limit,
+        }
+    }
+    fn exact_accounting(s: &Store) {
+        let total: usize = s
+            .values
+            .values()
+            .map(|(v, bytes)| {
+                assert_eq!(*bytes, serde_json::to_vec(v).unwrap().len());
+                *bytes
+            })
+            .sum();
+        assert_eq!(s.bytes, total);
+    }
+    #[test]
+    fn updates_preserve_prefixes_and_exact_utf8_json_accounting() {
+        let mut s = store(100_000);
+        s.put("prefix".into(), json!({})).unwrap();
+        for update in [
+            json!({"a":[],"quoted\"key":"Katze 🐈\n"}),
+            json!({"a":{"nested":[1,null,"ä"]}}),
+            json!({"a":null,"other":true}),
+            json!({}),
+        ] {
+            s.model_updates("prefix", "prefix".into(), update).unwrap();
+            exact_accounting(&s);
+        }
+        let prefix = s.get("prefix", "").unwrap();
+        s.put("target".into(), json!({"old":1})).unwrap();
+        s.model_updates("prefix", "target".into(), json!({"a":42}))
+            .unwrap();
+        assert_eq!(s.get("prefix", "").unwrap(), prefix);
+        assert_eq!(s.get("target", "/a").unwrap(), json!(42));
+        exact_accounting(&s);
+    }
+    #[test]
+    fn limit_failures_preserve_both_destinations_and_accounting() {
+        let mut s = store(1000);
+        s.put("prefix".into(), json!({"a":"old"})).unwrap();
+        s.put("target".into(), json!({"keep":true})).unwrap();
+        s.dataset_bytes = 100;
+        s.limit = s.bytes + s.dataset_bytes;
+        let before = s.bytes;
+        let values = s.values.clone();
+        for target in ["prefix", "target", "new", ""] {
+            assert!(s
+                .model_updates(
+                    "prefix",
+                    target.into(),
+                    json!({"a":"x".repeat(1000),"added":true})
+                )
+                .is_err());
+            assert_eq!(s.values, values);
+            assert_eq!(s.bytes, before);
+        }
+        s.model_updates("prefix", "prefix".into(), json!({"a":0}))
+            .unwrap();
+        exact_accounting(&s);
+    }
+    #[test]
+    fn failed_stage_computation_preserves_source() {
+        let mut s = store(10000);
+        let data = crate::pbf::Imported {
+            nodes: HashMap::new(),
+            ways: HashMap::new(),
+            relations: HashMap::new(),
+            node_tags: HashMap::new(),
+            order: None,
+        };
+        s.retain_dataset("data".into(), data).unwrap();
+        s.put(
+            "model".into(),
+            json!({"dataset_snapshot":{"key":"data","revision":1},"keep":[1,2]}),
+        )
+        .unwrap();
+        let values = s.values.clone();
+        let bytes = s.bytes;
+        assert!(s
+            .with_model("data", "model", "model".into(), |_, _| Err(
+                "stage failed".into()
+            ))
+            .is_err());
+        assert_eq!(s.values, values);
+        assert_eq!(s.bytes, bytes);
     }
 }
