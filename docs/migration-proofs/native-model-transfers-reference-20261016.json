@@ -1,0 +1,46 @@
+{
+  "date": "2026-10-16",
+  "base_commit": "eafbe390745aab27c164ca38c8d31eb553ca7c4f",
+  "source_commit": "ac5ad2272161e2ffd90223830d1816e6a4b8e089",
+  "source_tree": "289375556b3579ab81e0a271b60c659092aef862",
+  "validation": {
+    "full_python_integration_tests": 8995,
+    "full_suite_worker_profile": "debug",
+    "release_targeted_tests": 409,
+    "new_retained_transfer_cases": 62,
+    "rust_tests": 34,
+    "rustfmt": true,
+    "clippy_deny_warnings_all_targets": true,
+    "debug_build": true,
+    "release_build": true,
+    "installed_wheel_composition_smoke": true,
+    "id_set_reference": {
+      "cases": 512,
+      "seed": 78,
+      "maximum_ids": 80000,
+      "python_contract": "CPython 64-bit",
+      "all_equal": true
+    }
+  },
+  "source_sha256": {
+    "rust/catalogue-geometry/src/id_order.rs": "4eb31f5e1f4f37c139388ab89c1c6b0e6791b8be6e10fd4a4087086652d6d280",
+    "rust/catalogue-geometry/src/main.rs": "103cdc21340dc133e924ba91078655b5b8438357f29de12b7e65357e622a379d",
+    "rust/catalogue-geometry/src/model_transfers.rs": "36d870f342d92e6787912b3f8ac5270a23d8aebf311b6c7326675aa624c0bf68",
+    "rust/catalogue-geometry/src/worker_protocol.rs": "74b4b389cfc8eabe1e94db65a26fee6a335ee95241b79b269dc76733dff4de62",
+    "src/riverfahrplan/worker_session.py": "1df1ce4a3ec4c39bf94a6b201732a95e014b547957136906b9ae2a38d000d20d",
+    "tests/test_model_transfers_rust.py": "c858bd0e61a1f1d893b1daf81d69c55cbaa60b846d7dcf574c88da9ea2e8de07"
+  },
+  "release_worker_sha256": "0174d13ff529d9faabc60a5c42227fcc275fac1d077846ce0278a1a4cd4e422c",
+  "limits": [
+    "Python remains the default; normal model driver still uses its existing adapters.",
+    "Side networks, source/donor decisions, finalization and regional/CLI orchestration remain open.",
+    "Internal JSON copies remain; no performance or hard RSS guarantee.",
+    "Large real-world PBF/time/RSS acceptance is outstanding."
+  ],
+  "github_ci": {
+    "run": 38853116400,
+    "result": "failed before runner allocation",
+    "all_runner_ids": 0,
+    "executed_steps": 0
+  }
+}

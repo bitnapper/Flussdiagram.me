@@ -22,6 +22,7 @@ mod model_features;
 mod model_finalize;
 mod model_qa;
 mod model_start;
+mod model_transfers;
 mod network_projection;
 mod osm_metadata;
 mod passage_nodes;

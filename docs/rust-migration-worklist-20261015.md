@@ -42,3 +42,8 @@ Gerichtete Empfänger, bewiesene Elternzuweisung und ein vorläufiger
 Quellfortsetzungskandidat werden ebenfalls im gehaltenen nativen Modell
 komponiert; siehe native-model-connections-migration.md. Endgültige Quelle
 bleibt bis zur Zweig-/Umleitungs-/Quellbildungsentscheidung offen.
+
+Gerichtete Transfers einschließlich Graph-/Komponentenansichten und
+Integer-Set-Reihenfolgen werden ebenfalls im gehaltenen Modell komponiert;
+siehe native-model-transfers-migration.md. Seitenlaufmontage und abschließende
+Quell-/Spender-/Modellentscheidungen bleiben der nächste Abschnitt.
