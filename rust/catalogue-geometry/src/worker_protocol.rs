@@ -114,6 +114,20 @@ enum Operation {
         configuration: crate::model_start::Configuration,
         save_as: String,
     },
+    DatasetRegionalIndex {
+        key: String,
+        geos_library: String,
+        geos_version: String,
+    },
+    DatasetRegionalSelect {
+        key: String,
+        river_id: String,
+    },
+    DatasetRegionalSubset {
+        key: String,
+        river_id: String,
+        save_as: String,
+    },
     DatasetGraph {
         key: String,
         river_id: String,
@@ -161,6 +175,8 @@ fn parse_operation(
 struct Store {
     values: BTreeMap<String, (Value, usize)>,
     datasets: BTreeMap<String, (crate::pbf::Imported, usize, u64)>,
+    regional_indices: BTreeMap<String, crate::regional_subset::Index>,
+    regional_bytes: usize,
     dataset_revision: u64,
     bytes: usize,
     dataset_bytes: usize,
@@ -199,6 +215,7 @@ impl Store {
             .ok_or("retained value accounting overflow")?;
         if total
             .checked_add(self.dataset_bytes)
+            .and_then(|n| n.checked_add(self.regional_bytes))
             .is_none_or(|n| n > self.limit)
         {
             return Err("retained JSON byte limit exceeded".into());
@@ -316,7 +333,16 @@ impl Store {
             .checked_sub(old)
             .and_then(|n| n.checked_add(bytes))
             .ok_or("dataset accounting overflow")?;
-        if total.checked_add(self.bytes).is_none_or(|n| n > self.limit) {
+        let old_index = self.regional_indices.get(&key).map_or(0, |i| i.bytes);
+        let remaining_indices = self
+            .regional_bytes
+            .checked_sub(old_index)
+            .ok_or("regional index accounting overflow")?;
+        if total
+            .checked_add(self.bytes)
+            .and_then(|n| n.checked_add(remaining_indices))
+            .is_none_or(|n| n > self.limit)
+        {
             return Err("retained dataset byte estimate limit exceeded".into());
         }
         let counts = data.counts();
@@ -324,10 +350,72 @@ impl Store {
             .dataset_revision
             .checked_add(1)
             .ok_or("dataset revision overflow")?;
+        self.regional_indices.remove(&key);
+        self.regional_bytes = remaining_indices;
         self.datasets.insert(key.clone(), (data, bytes, revision));
         self.dataset_revision = revision;
         self.dataset_bytes = total;
         Ok(json!({"key":key,"estimated_bytes":bytes,"dataset_counts":counts}))
+    }
+    fn regional_index(
+        &mut self,
+        key: String,
+        library: String,
+        version: String,
+    ) -> Result<Value, String> {
+        let (data, _, revision) = self.datasets.get(&key).ok_or("unknown retained dataset")?;
+        if let Some(index) = self.regional_indices.get(&key) {
+            if index.library == library && index.version == version {
+                return Ok(
+                    json!({"key":key,"estimated_bytes":index.bytes,"dataset_revision":revision}),
+                );
+            }
+        }
+        let index = crate::regional_subset::Index::new(data, &library, &version)?;
+        let old = self.regional_indices.get(&key).map_or(0, |i| i.bytes);
+        let bytes = self
+            .regional_bytes
+            .checked_sub(old)
+            .and_then(|n| n.checked_add(index.bytes))
+            .ok_or("regional index accounting overflow")?;
+        if bytes
+            .checked_add(self.dataset_bytes)
+            .and_then(|n| n.checked_add(self.bytes))
+            .is_none_or(|n| n > self.limit)
+        {
+            return Err("regional index byte estimate limit exceeded".into());
+        }
+        let result = json!({"key":key,"estimated_bytes":index.bytes,"dataset_revision":revision});
+        self.regional_indices.insert(key, index);
+        self.regional_bytes = bytes;
+        Ok(result)
+    }
+    fn regional_select(
+        &self,
+        key: &str,
+        river: &str,
+    ) -> Result<crate::regional_subset::Selection, String> {
+        let data = &self.datasets.get(key).ok_or("unknown retained dataset")?.0;
+        self.regional_indices
+            .get(key)
+            .ok_or("regional dataset index not prepared")?
+            .select(data, river)
+    }
+    fn regional_subset(
+        &mut self,
+        key: String,
+        river: String,
+        target: String,
+    ) -> Result<Value, String> {
+        if key == target {
+            return Err("regional subset requires a separate dataset key".into());
+        }
+        if target.is_empty() || target.len() > 256 || self.values.contains_key(&target) {
+            return Err("invalid dataset key or retained key type".into());
+        }
+        let selection = self.regional_select(&key, &river)?;
+        let data = selection.materialize(&self.datasets[&key].0);
+        self.retain_dataset(target, data)
     }
     fn with_model(
         &mut self,
@@ -399,6 +487,7 @@ impl Store {
             .ok_or("retained value accounting overflow")?;
         if total
             .checked_add(self.dataset_bytes)
+            .and_then(|n| n.checked_add(self.regional_bytes))
             .is_none_or(|n| n > self.limit)
         {
             return Err("retained JSON byte limit exceeded".into());
@@ -503,6 +592,8 @@ pub(crate) fn serve(limit: usize) -> Result<(), String> {
     let mut store = Store {
         values: BTreeMap::new(),
         datasets: BTreeMap::new(),
+        regional_indices: BTreeMap::new(),
+        regional_bytes: 0,
         dataset_revision: 0,
         bytes: 0,
         dataset_bytes: 0,
@@ -573,16 +664,21 @@ pub(crate) fn serve(limit: usize) -> Result<(), String> {
                                     Operation::Put { key, value } => store.put(key, value),
                                     Operation::Get { key, pointer } => store.get(&key, &pointer),
                                     Operation::Drop { key } => {
-                                        let removed =
-                                            if let Some((_, n, _)) = store.datasets.remove(&key) {
-                                                store.dataset_bytes -= n;
-                                                true
-                                            } else if let Some((_, n)) = store.values.remove(&key) {
-                                                store.bytes -= n;
-                                                true
-                                            } else {
-                                                false
-                                            };
+                                        let removed = if let Some((_, n, _)) =
+                                            store.datasets.remove(&key)
+                                        {
+                                            store.dataset_bytes -= n;
+                                            if let Some(index) = store.regional_indices.remove(&key)
+                                            {
+                                                store.regional_bytes -= index.bytes;
+                                            }
+                                            true
+                                        } else if let Some((_, n)) = store.values.remove(&key) {
+                                            store.bytes -= n;
+                                            true
+                                        } else {
+                                            false
+                                        };
                                         Ok(json!({"dropped":removed}))
                                     }
                                     Operation::ImportPbf {
@@ -710,6 +806,19 @@ pub(crate) fn serve(limit: usize) -> Result<(), String> {
                                             store.result(value, Some(save_as), false)
                                         })
                                     }
+                                    Operation::DatasetRegionalIndex {
+                                        key,
+                                        geos_library,
+                                        geos_version,
+                                    } => store.regional_index(key, geos_library, geos_version),
+                                    Operation::DatasetRegionalSelect { key, river_id } => store
+                                        .regional_select(&key, &river_id)
+                                        .map(|selection| selection.value()),
+                                    Operation::DatasetRegionalSubset {
+                                        key,
+                                        river_id,
+                                        save_as,
+                                    } => store.regional_subset(key, river_id, save_as),
                                     Operation::DatasetGraph {
                                         key,
                                         river_id,
@@ -724,7 +833,7 @@ pub(crate) fn serve(limit: usize) -> Result<(), String> {
                                         return_result,
                                     ),
                                     Operation::Stats {} => Ok(
-                                        json!({"pid":std::process::id(),"retained_values":store.values.len(),"retained_json_bytes":store.bytes,"retained_json_limit":store.limit,"retained_datasets":store.datasets.len(),"retained_dataset_estimated_bytes":store.dataset_bytes}),
+                                        json!({"pid":std::process::id(),"retained_values":store.values.len(),"retained_json_bytes":store.bytes,"retained_json_limit":store.limit,"retained_datasets":store.datasets.len(),"retained_regional_indices":store.regional_indices.len(),"retained_regional_index_estimated_bytes":store.regional_bytes,"retained_dataset_estimated_bytes":store.dataset_bytes}),
                                     ),
                                     Operation::Shutdown {} => Ok(json!({"shutdown":true})),
                                 },
@@ -757,6 +866,8 @@ mod model_update_tests {
         Store {
             values: BTreeMap::new(),
             datasets: BTreeMap::new(),
+            regional_indices: BTreeMap::new(),
+            regional_bytes: 0,
             dataset_revision: 0,
             bytes: 0,
             dataset_bytes: 0,

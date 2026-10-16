@@ -132,3 +132,16 @@ steigt leicht. 771 Release-Tests, 40 Rust-Tests, rustfmt und Clippy bestehen.
 Erneut zwölf bytegleiche regionale Dateien; 121,00 s und 5,27 GiB sind
 Einzelwerte ohne umfassende Leistungs-/RAM-Abnahme. Details:
 native-direct-import.md. Python bleibt Standard; lokale Prüfungen sind maßgeblich.
+
+
+Eine gehaltene Region besitzt nun wiederverwendbare native Auswahlindizes und
+kann geordnete Teilmengen direkt als Worker-Datensätze bereitstellen. Die
+Auswahl bewahrt Python-ID-/GEOS-Kandidatenreihenfolgen; Indexlebensdauer und
+Speicherbudget sind an den Quelldatensatz gebunden. 834 erweiterte Release-Tests,
+40 Rust-Tests, rustfmt und Clippy bestehen. Nach einmaligem nativem Import des
+Niedersachsen-Auszuges stimmen für Elbe, Oker und Mühlengraben geordnete IDs,
+vollständige Modelle und neun Pipeline-Dateien mit frischen Python-Referenzen
+überein. Der bestehende Regional-Treiber wird noch nicht umgestellt; regionale
+Gebietszuordnung, Katalog/Manifest, Cache und Jobkoordination bleiben der nächste
+Integrationsschritt. Kein End-to-End-Leistungs-/RAM-Nachweis. Details:
+native-regional-subsets.md. Python bleibt Standard; lokale Prüfungen sind maßgeblich.

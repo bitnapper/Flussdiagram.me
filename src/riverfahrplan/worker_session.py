@@ -129,6 +129,20 @@ class RustWorkerSession:
                                'osmium_command':os.fspath(osmium_command),'filters':list(REGIONAL_FILTER_EXPRESSIONS if filters is None else filters),
                                'casefold':folds,'whitespace':spaces},timeout=timeout)
 
+    def dataset_regional_index(self,key,*,timeout=300):
+        """Prepare reusable selection indexes for one retained region."""
+        from .passage_polygons import geos_runtime
+        library,version=geos_runtime()
+        return self.operation({'op':'dataset_regional_index','key':key,'geos_library':library,'geos_version':version},timeout=timeout)
+
+    def dataset_regional_select(self,key,river_id,*,timeout=300):
+        """Return ordered subset IDs without transferring OSM records."""
+        return self.operation({'op':'dataset_regional_select','key':key,'river_id':river_id},timeout=timeout)
+
+    def dataset_regional_subset(self,key,river_id,*,save_as,timeout=300):
+        """Create a typed retained river dataset from a prepared region."""
+        return self.operation({'op':'dataset_regional_subset','key':key,'river_id':river_id,'save_as':save_as},timeout=timeout)
+
     def dataset_graph(self,key,river_id,*,save_as=None,return_result=True,timeout=300):
         from .graph_rust import geodesic_runtime_contract
         return self.operation({'op':'dataset_graph','key':key,'river_id':river_id,'geodesic_runtime':geodesic_runtime_contract(),

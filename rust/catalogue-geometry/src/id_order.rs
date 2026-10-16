@@ -113,7 +113,7 @@ impl<T: IdHash> IdSet<T> {
         result.merge(self);
         result
     }
-    fn merge(&mut self, other: &Self) {
+    pub(crate) fn merge(&mut self, other: &Self) {
         if other.used == 0 {
             return;
         }
@@ -139,6 +139,20 @@ impl<T: IdHash> IdSet<T> {
                 self.insert(key);
             }
         }
+    }
+    pub(crate) fn contains(&self, key: T) -> bool {
+        self.slot(key, key.id_hash()).1
+    }
+    pub(crate) fn intersection(&self, other: &Self) -> Self {
+        let (small, large) = if other.used <= self.used {
+            (other, self)
+        } else {
+            (self, other)
+        };
+        Self::from_iter(small.iter().filter(|id| large.contains(*id)))
+    }
+    pub(crate) fn estimated_bytes(&self) -> usize {
+        self.slots.capacity() * std::mem::size_of::<Option<(T, u64)>>() + self.dummy.capacity()
     }
     pub(crate) fn union(&self, other: &Self) -> Self {
         let mut result = self.copied();
