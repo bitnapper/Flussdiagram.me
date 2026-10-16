@@ -907,6 +907,10 @@ def build_regional_site(
     stage_times["index_seconds"] = round(time.perf_counter() - stage_started, 3)
     if _native_region is not None:
         stage_times.update(_native_region.timings)
+    if _native_region is not None:
+        _native_region.release_python_region()
+        if _native_region.python_region_released:
+            progress("Native Region: temporäre Python-Region nach Katalog und QA freigegeben")
     stage_started = time.perf_counter()
     successful_dirs = []
     results = []
@@ -1138,6 +1142,14 @@ def build_regional_site(
     # Global publication uses Python records and independent adapter calls.
     # Release the native source/index before its large geometry payloads.
     if _native_region is not None:
+        if _native_region.python_region_released:
+            # Only one river subset and the conservative global adapter view survive.
+            river_dataset = None
+            publication_started = time.perf_counter()
+            dataset = _native_region.publication_dataset(source_catalogue, successful_dirs)
+            stage_times["publication_records_seconds"] = round(time.perf_counter() - publication_started, 3)
+            stage_times["publication_records_counts"] = {
+                name: len(getattr(dataset, name)) for name in ("nodes", "ways", "relations")}
         _native_region.close()
     stage_times["rivers_seconds"] = round(time.perf_counter() - stage_started, 3)
     stage_started = time.perf_counter()
@@ -1437,26 +1449,28 @@ def main():
             )
             quiet_status.start()
         pbf_started = time.perf_counter()
-        dataset = OsmDataset()
+        dataset = None if args.regional_backend == "native" else OsmDataset()
         boundary_dataset = OsmDataset()
         for position, path in enumerate(args.pbf_input, start=1):
             progress(f"[{position}/{len(args.pbf_input)}] PBF: {path}")
-            dataset.merge_dataset(
-                load_pbf_dataset(
-                    path,
-                    args.osmium_command,
-                    REGIONAL_FILTER_EXPRESSIONS,
+            if dataset is not None:
+                dataset.merge_dataset(
+                    load_pbf_dataset(
+                        path,
+                        args.osmium_command,
+                        REGIONAL_FILTER_EXPRESSIONS,
+                    )
                 )
-            )
             boundary_dataset.merge_dataset(
                 load_pbf_dataset(path, args.osmium_command,
                                  BOUNDARY_FILTER_EXPRESSIONS)
             )
-            progress(
-                f"  Datensatz: {len(dataset.nodes)} Nodes, "
-                f"{len(dataset.ways)} Ways, "
-                f"{len(dataset.relations)} Relationen"
-            )
+            if dataset is not None:
+                progress(
+                    f"  Datensatz: {len(dataset.nodes)} Nodes, "
+                    f"{len(dataset.ways)} Ways, "
+                    f"{len(dataset.relations)} Relationen"
+                )
         report = build_regional_site(
             dataset,
             args.output,

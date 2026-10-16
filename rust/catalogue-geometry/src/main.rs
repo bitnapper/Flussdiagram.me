@@ -40,6 +40,7 @@ mod pbf;
 mod proj_geod;
 mod radial_svg;
 mod raw;
+mod regional_records;
 mod regional_subset;
 mod river_document;
 mod river_geojson;

@@ -1,0 +1,145 @@
+//! Bounded adapter records and conservative standing-water publication candidates.
+use crate::{pbf, raw};
+use serde_json::{json, Value};
+use std::collections::HashSet;
+
+pub(super) fn records(
+    data: &pbf::Imported,
+    nodes: Vec<i64>,
+    ways: Vec<i64>,
+    relations: Vec<i64>,
+) -> Result<Value, String> {
+    let mut out = Vec::new();
+    let mut seen = HashSet::new();
+    for id in nodes {
+        if !seen.insert(id) {
+            return Err("duplicate exported node ID".into());
+        }
+        let n = data.nodes.get(&id).ok_or("unknown exported node")?;
+        let tags = data.node_tags.get(&id).cloned().unwrap_or_default();
+        out.push(json!({"type":"node","id":id,"lon":n.lon,"lat":n.lat,"tags":tags}));
+    }
+    seen.clear();
+    for id in ways {
+        if !seen.insert(id) {
+            return Err("duplicate exported way ID".into());
+        }
+        let w = data.ways.get(&id).ok_or("unknown exported way")?;
+        out.push(json!({"type":"way","id":id,"nodes":w.nodes,"tags":w.tags}));
+    }
+    seen.clear();
+    for id in relations {
+        if !seen.insert(id) {
+            return Err("duplicate exported relation ID".into());
+        }
+        let r = data.relations.get(&id).ok_or("unknown exported relation")?;
+        out.push(json!({"type":"relation","id":id,"members":r.members,"tags":r.tags}));
+    }
+    Ok(json!({"elements":out}))
+}
+fn standing(tags: &raw::Tags) -> bool {
+    if raw::tag(tags, "waterway") == "riverbank"
+        || raw::tag(tags, "natural") != "water" && raw::tag(tags, "landuse") != "reservoir"
+    {
+        return false;
+    }
+    let water = raw::tag(tags, "water");
+    let kind = if !water.is_empty() {
+        water
+    } else if raw::tag(tags, "landuse") == "reservoir" {
+        "reservoir"
+    } else {
+        "water"
+    };
+    matches!(kind, "lake" | "pond" | "reservoir" | "basin" | "water")
+}
+fn nearby(data: &pbf::Imported, ways: &[i64], bounds: &[[f64; 4]]) -> bool {
+    if ways.is_empty() || ways.iter().any(|id| !data.ways.contains_key(id)) {
+        return false;
+    }
+    let mut bbox: Option<[f64; 4]> = None;
+    let mut nonfinite = false;
+    for id in ways.iter().flat_map(|id| &data.ways[id].nodes) {
+        let Some(n) = data.nodes.get(id) else {
+            return false;
+        };
+        nonfinite |= !n.lon.is_finite() || !n.lat.is_finite();
+        bbox = Some(match bbox {
+            None => [n.lon, n.lat, n.lon, n.lat],
+            Some(b) => [
+                b[0].min(n.lon),
+                b[1].min(n.lat),
+                b[2].max(n.lon),
+                b[3].max(n.lat),
+            ],
+        });
+    }
+    // Nonfinite complete candidates produce findings before the spatial filter.
+    nonfinite
+        || bbox.is_some_and(|b| {
+            bounds
+                .iter()
+                .any(|a| b[0] <= a[2] && b[2] >= a[0] && b[1] <= a[3] && b[3] >= a[1])
+        })
+}
+pub(super) fn publication(
+    data: &pbf::Imported,
+    river_ways: Vec<i64>,
+    bounds: Vec<[f64; 4]>,
+    extra_nodes: Vec<i64>,
+) -> Result<Value, String> {
+    if bounds
+        .iter()
+        .any(|b| b.iter().any(|n| !n.is_finite()) || b[0] > b[2] || b[1] > b[3])
+    {
+        return Err("invalid publication bounds".into());
+    }
+    let order = data
+        .order
+        .as_ref()
+        .ok_or("missing retained dataset order")?;
+    let mut ways: HashSet<i64> = river_ways
+        .into_iter()
+        .filter(|id| data.ways.contains_key(id))
+        .collect();
+    let mut rels = HashSet::new();
+    let mut members = HashSet::new();
+    for id in &order.relations {
+        let r = &data.relations[id];
+        if !standing(&r.tags) || raw::tag(&r.tags, "type") != "multipolygon" {
+            continue;
+        }
+        // Keep all candidate relation metadata to preserve suppression of member Ways,
+        // even when the relation is incomplete or outside all river envelopes.
+        rels.insert(*id);
+        let ids: Vec<_> = r
+            .members
+            .iter()
+            .filter(|m| m.kind == "way")
+            .filter_map(|m| m.r#ref)
+            .collect();
+        members.extend(ids.iter().copied());
+        if nearby(data, &ids, &bounds) {
+            ways.extend(ids);
+        }
+    }
+    for id in &order.ways {
+        let w = &data.ways[id];
+        if standing(&w.tags)
+            && !members.contains(id)
+            && w.nodes.len() >= 4
+            && w.nodes.first() == w.nodes.last()
+            && nearby(data, &[*id], &bounds)
+        {
+            ways.insert(*id);
+        }
+    }
+    let mut nodes: HashSet<_> = ways
+        .iter()
+        .flat_map(|id| data.ways[id].nodes.iter().copied())
+        .collect();
+    nodes.extend(extra_nodes);
+    Ok(
+        json!({"node_ids":order.nodes.iter().filter(|id|nodes.contains(id)).collect::<Vec<_>>(),"way_ids":order.ways.iter().filter(|id|ways.contains(id)).collect::<Vec<_>>(),"relation_ids":order.relations.iter().filter(|id|rels.contains(id)).collect::<Vec<_>>() }),
+    )
+}

@@ -114,6 +114,18 @@ enum Operation {
         configuration: crate::model_start::Configuration,
         save_as: String,
     },
+    DatasetRecords {
+        key: String,
+        node_ids: Vec<i64>,
+        way_ids: Vec<i64>,
+        relation_ids: Vec<i64>,
+    },
+    DatasetPublicationSelect {
+        key: String,
+        river_way_ids: Vec<i64>,
+        river_bounds: Vec<[f64; 4]>,
+        extra_node_ids: Vec<i64>,
+    },
     DatasetRegionalIndex {
         key: String,
         geos_library: String,
@@ -806,6 +818,40 @@ pub(crate) fn serve(limit: usize) -> Result<(), String> {
                                             store.result(value, Some(save_as), false)
                                         })
                                     }
+                                    Operation::DatasetRecords {
+                                        key,
+                                        node_ids,
+                                        way_ids,
+                                        relation_ids,
+                                    } => store
+                                        .datasets
+                                        .get(&key)
+                                        .ok_or_else(|| "unknown retained dataset".to_string())
+                                        .and_then(|(data, _, _)| {
+                                            crate::regional_records::records(
+                                                data,
+                                                node_ids,
+                                                way_ids,
+                                                relation_ids,
+                                            )
+                                        }),
+                                    Operation::DatasetPublicationSelect {
+                                        key,
+                                        river_way_ids,
+                                        river_bounds,
+                                        extra_node_ids,
+                                    } => store
+                                        .datasets
+                                        .get(&key)
+                                        .ok_or_else(|| "unknown retained dataset".to_string())
+                                        .and_then(|(data, _, _)| {
+                                            crate::regional_records::publication(
+                                                data,
+                                                river_way_ids,
+                                                river_bounds,
+                                                extra_node_ids,
+                                            )
+                                        }),
                                     Operation::DatasetRegionalIndex {
                                         key,
                                         geos_library,

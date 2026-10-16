@@ -129,6 +129,16 @@ class RustWorkerSession:
                                'osmium_command':os.fspath(osmium_command),'filters':list(REGIONAL_FILTER_EXPRESSIONS if filters is None else filters),
                                'casefold':folds,'whitespace':spaces},timeout=timeout)
 
+    def dataset_records(self,key,*,node_ids=(),way_ids=(),relation_ids=(),timeout=300):
+        """Export requested records in the supplied order without retaining copies."""
+        return self.operation({'op':'dataset_records','key':key,'node_ids':list(node_ids),
+                               'way_ids':list(way_ids),'relation_ids':list(relation_ids)},timeout=timeout)
+
+    def dataset_publication_select(self,key,*,river_way_ids=(),river_bounds=(),extra_node_ids=(),timeout=300):
+        """Conservative standing-water candidates and river/path adapter records."""
+        return self.operation({'op':'dataset_publication_select','key':key,'river_way_ids':list(river_way_ids),
+                               'river_bounds':list(river_bounds),'extra_node_ids':list(extra_node_ids)},timeout=timeout)
+
     def dataset_regional_index(self,key,*,timeout=300):
         """Prepare reusable selection indexes for one retained region."""
         from .passage_polygons import geos_runtime
