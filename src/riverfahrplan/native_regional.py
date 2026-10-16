@@ -14,6 +14,7 @@ class RetainedRegionalIndex:
     """Keep selection in Rust; expose shared Python records to existing adapters."""
 
     def __init__(self, dataset, session, paths=None, osmium_command='osmium'):
+        self._closed = False
         self.dataset = dataset
         self.session = session
         self.key = 'regional-' + uuid4().hex
@@ -64,12 +65,15 @@ class RetainedRegionalIndex:
         self.session.drop(self.river_key)
 
     def close(self, *, suppress_errors=False):
+        if self._closed:
+            return
         first_error = None
         for key in (self.river_key, self.key):
             try:
                 self.session.drop(key)
             except Exception as error:
                 first_error = first_error or error
+        self._closed = True
         if first_error is not None and not suppress_errors:
             raise first_error
 

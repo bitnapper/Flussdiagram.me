@@ -158,3 +158,21 @@ def test_options_fail_before_worker_or_output(options, match, tmp_path):
     with pytest.raises(ValueError, match=match):
         regional.build_regional_site(data(), tmp_path/'site', default_web_dir(), **kwargs)
     assert not (tmp_path/'site').exists()
+
+
+
+def test_region_released_before_global_postprocessing(worker, tmp_path, monkeypatch):
+    original = regional.publish_connected_waterbodies
+    observed = []
+    with RustWorkerSession(worker) as session:
+        session.put('caller', {'keep': 1})
+        before = session.stats()
+        def publish(*args, **kwargs):
+            assert session.stats() == before
+            observed.append(True)
+            return original(*args, **kwargs)
+        monkeypatch.setattr(regional, 'publish_connected_waterbodies', publish)
+        report = build(data(), tmp_path/'site', session, retained=True, boundary_dataset=boundary())
+        assert report['summary']['rendered_rivers'] == 2
+        assert observed == [True]
+        assert session.stats() == before

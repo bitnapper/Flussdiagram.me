@@ -1135,6 +1135,10 @@ def build_regional_site(
             task_id, payload, preparation = completed[position]
             record(task_id, payload, preparation)
 
+    # Global publication uses Python records and independent adapter calls.
+    # Release the native source/index before its large geometry payloads.
+    if _native_region is not None:
+        _native_region.close()
     stage_times["rivers_seconds"] = round(time.perf_counter() - stage_started, 3)
     stage_started = time.perf_counter()
 
