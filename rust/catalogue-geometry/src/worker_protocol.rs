@@ -26,7 +26,7 @@ struct Frame<'a> {
     schema_version: u32,
     id: u64,
     #[serde(borrow)]
-    operation: Operation<'a>,
+    operation: &'a serde_json::value::RawValue,
 }
 fn yes() -> bool {
     true
@@ -41,7 +41,7 @@ struct Binding {
 }
 #[derive(Deserialize)]
 #[serde(tag = "op", rename_all = "snake_case", deny_unknown_fields)]
-enum Operation<'a> {
+enum Operation {
     Call {
         mode: String,
         request: Value,
@@ -65,11 +65,6 @@ enum Operation<'a> {
     },
     Stats {},
     Shutdown {},
-    ImportDataset {
-        key: String,
-        #[serde(borrow)]
-        dataset: &'a serde_json::value::RawValue,
-    },
     ImportPbf {
         key: String,
         paths: Vec<String>,
@@ -127,6 +122,41 @@ enum Operation<'a> {
         #[serde(default = "yes")]
         return_result: bool,
     },
+}
+// Internally tagged serde enums buffer fields, which cannot preserve RawValue
+// borrows. Inspect the operation tag before deserializing the selected packet.
+enum ParsedOperation<'a> {
+    ImportDataset {
+        key: String,
+        dataset: &'a serde_json::value::RawValue,
+    },
+    Other(Box<Operation>),
+}
+fn parse_operation(
+    raw: &serde_json::value::RawValue,
+) -> Result<ParsedOperation<'_>, serde_json::Error> {
+    #[derive(Deserialize)]
+    struct Tag {
+        op: String,
+    }
+    #[derive(Deserialize)]
+    #[serde(deny_unknown_fields)]
+    struct Dataset<'a> {
+        #[serde(rename = "op")]
+        _op: String,
+        key: String,
+        #[serde(borrow)]
+        dataset: &'a serde_json::value::RawValue,
+    }
+    if serde_json::from_str::<Tag>(raw.get())?.op == "import_dataset" {
+        let packet: Dataset<'_> = serde_json::from_str(raw.get())?;
+        Ok(ParsedOperation::ImportDataset {
+            key: packet.key,
+            dataset: packet.dataset,
+        })
+    } else {
+        serde_json::from_str(raw.get()).map(|op| ParsedOperation::Other(Box::new(op)))
+    }
 }
 struct Store {
     values: BTreeMap<String, (Value, usize)>,
@@ -512,135 +542,196 @@ pub(crate) fn serve(limit: usize) -> Result<(), String> {
                         false,
                     )
                 } else {
-                    last = f.id;
-                    let shutdown = matches!(f.operation, Operation::Shutdown {});
-                    let result = match f.operation {
-                        Operation::Call {
-                            mode,
-                            request,
-                            bindings,
-                            save_as,
-                            return_result,
-                        } => store.call(mode, request, bindings, save_as, return_result),
-                        Operation::Put { key, value } => store.put(key, value),
-                        Operation::Get { key, pointer } => store.get(&key, &pointer),
-                        Operation::Drop { key } => {
-                            let removed = if let Some((_, n, _)) = store.datasets.remove(&key) {
-                                store.dataset_bytes -= n;
-                                true
-                            } else if let Some((_, n)) = store.values.remove(&key) {
-                                store.bytes -= n;
-                                true
-                            } else {
-                                false
+                    match parse_operation(f.operation) {
+                        Err(e) => (
+                            Value::Null,
+                            Err(format!("invalid worker frame: {e}")),
+                            false,
+                        ),
+                        Ok(operation) => {
+                            last = f.id;
+                            let shutdown = matches!(&operation, ParsedOperation::Other(op) if matches!(op.as_ref(),Operation::Shutdown {}));
+                            let result = match operation {
+                                ParsedOperation::ImportDataset { key, dataset } => {
+                                    serde_json::from_str::<crate::dataset_input::Input>(
+                                        dataset.get(),
+                                    )
+                                    .map_err(|e| e.to_string())
+                                    .and_then(|input| input.read())
+                                    .and_then(|data| store.retain_dataset(key, data))
+                                }
+                                ParsedOperation::Other(operation) => match *operation {
+                                    Operation::Call {
+                                        mode,
+                                        request,
+                                        bindings,
+                                        save_as,
+                                        return_result,
+                                    } => {
+                                        store.call(mode, request, bindings, save_as, return_result)
+                                    }
+                                    Operation::Put { key, value } => store.put(key, value),
+                                    Operation::Get { key, pointer } => store.get(&key, &pointer),
+                                    Operation::Drop { key } => {
+                                        let removed =
+                                            if let Some((_, n, _)) = store.datasets.remove(&key) {
+                                                store.dataset_bytes -= n;
+                                                true
+                                            } else if let Some((_, n)) = store.values.remove(&key) {
+                                                store.bytes -= n;
+                                                true
+                                            } else {
+                                                false
+                                            };
+                                        Ok(json!({"dropped":removed}))
+                                    }
+                                    Operation::ImportPbf {
+                                        key,
+                                        paths,
+                                        osmium_command,
+                                        filters,
+                                        casefold,
+                                        whitespace,
+                                    } => store.import_pbf(
+                                        key,
+                                        paths,
+                                        osmium_command,
+                                        filters,
+                                        casefold,
+                                        whitespace,
+                                    ),
+                                    Operation::DatasetModelFeatures {
+                                        key,
+                                        model_key,
+                                        configuration,
+                                        save_as,
+                                    } => store.with_model(
+                                        &key,
+                                        &model_key,
+                                        save_as,
+                                        |data, state| {
+                                            crate::model_features::build(data, state, configuration)
+                                        },
+                                    ),
+                                    Operation::DatasetModelFinalize {
+                                        key,
+                                        model_key,
+                                        configuration,
+                                        save_as,
+                                    } => store.with_model(
+                                        &key,
+                                        &model_key,
+                                        save_as,
+                                        |data, state| {
+                                            crate::model_complete::build(data, state, configuration)
+                                        },
+                                    ),
+                                    Operation::DatasetModelBranches {
+                                        key,
+                                        model_key,
+                                        configuration,
+                                        save_as,
+                                    } => store.with_model(
+                                        &key,
+                                        &model_key,
+                                        save_as,
+                                        |data, state| {
+                                            crate::model_branches::build(data, state, configuration)
+                                        },
+                                    ),
+                                    Operation::DatasetModelSideNetworks {
+                                        key,
+                                        model_key,
+                                        configuration,
+                                        save_as,
+                                    } => store.with_model(
+                                        &key,
+                                        &model_key,
+                                        save_as,
+                                        |data, state| {
+                                            crate::model_side_networks::build(
+                                                data,
+                                                state,
+                                                configuration,
+                                            )
+                                        },
+                                    ),
+                                    Operation::DatasetModelTransfers {
+                                        key,
+                                        model_key,
+                                        configuration,
+                                        save_as,
+                                    } => store.with_model(
+                                        &key,
+                                        &model_key,
+                                        save_as,
+                                        |data, state| {
+                                            crate::model_transfers::build(
+                                                data,
+                                                state,
+                                                configuration,
+                                            )
+                                        },
+                                    ),
+                                    Operation::DatasetModelConnections {
+                                        key,
+                                        model_key,
+                                        configuration,
+                                        save_as,
+                                    } => store.with_model(
+                                        &key,
+                                        &model_key,
+                                        save_as,
+                                        |data, state| {
+                                            crate::model_connections::build(
+                                                data,
+                                                state,
+                                                configuration,
+                                            )
+                                        },
+                                    ),
+                                    Operation::DatasetModelStart {
+                                        key,
+                                        configuration,
+                                        save_as,
+                                    } => {
+                                        let result = store
+                                            .datasets
+                                            .get(&key)
+                                            .ok_or_else(|| "unknown retained dataset".to_string())
+                                            .and_then(|(data, _, revision)| {
+                                                let mut state =
+                                                    crate::model_start::build(data, configuration)?;
+                                                state["dataset_snapshot"] =
+                                                    json!({"key":key,"revision":revision});
+                                                Ok(state)
+                                            });
+                                        result.and_then(|value| {
+                                            store.result(value, Some(save_as), false)
+                                        })
+                                    }
+                                    Operation::DatasetGraph {
+                                        key,
+                                        river_id,
+                                        geodesic_runtime,
+                                        save_as,
+                                        return_result,
+                                    } => store.dataset_graph(
+                                        key,
+                                        river_id,
+                                        geodesic_runtime,
+                                        save_as,
+                                        return_result,
+                                    ),
+                                    Operation::Stats {} => Ok(
+                                        json!({"pid":std::process::id(),"retained_values":store.values.len(),"retained_json_bytes":store.bytes,"retained_json_limit":store.limit,"retained_datasets":store.datasets.len(),"retained_dataset_estimated_bytes":store.dataset_bytes}),
+                                    ),
+                                    Operation::Shutdown {} => Ok(json!({"shutdown":true})),
+                                },
                             };
-                            Ok(json!({"dropped":removed}))
+                            (id, result, shutdown)
                         }
-                        Operation::ImportDataset { key, dataset } => {
-                            serde_json::from_str::<crate::dataset_input::Input>(dataset.get())
-                                .map_err(|e| e.to_string())
-                                .and_then(|input| input.read())
-                                .and_then(|data| store.retain_dataset(key, data))
-                        }
-                        Operation::ImportPbf {
-                            key,
-                            paths,
-                            osmium_command,
-                            filters,
-                            casefold,
-                            whitespace,
-                        } => store.import_pbf(
-                            key,
-                            paths,
-                            osmium_command,
-                            filters,
-                            casefold,
-                            whitespace,
-                        ),
-                        Operation::DatasetModelFeatures {
-                            key,
-                            model_key,
-                            configuration,
-                            save_as,
-                        } => store.with_model(&key, &model_key, save_as, |data, state| {
-                            crate::model_features::build(data, state, configuration)
-                        }),
-                        Operation::DatasetModelFinalize {
-                            key,
-                            model_key,
-                            configuration,
-                            save_as,
-                        } => store.with_model(&key, &model_key, save_as, |data, state| {
-                            crate::model_complete::build(data, state, configuration)
-                        }),
-                        Operation::DatasetModelBranches {
-                            key,
-                            model_key,
-                            configuration,
-                            save_as,
-                        } => store.with_model(&key, &model_key, save_as, |data, state| {
-                            crate::model_branches::build(data, state, configuration)
-                        }),
-                        Operation::DatasetModelSideNetworks {
-                            key,
-                            model_key,
-                            configuration,
-                            save_as,
-                        } => store.with_model(&key, &model_key, save_as, |data, state| {
-                            crate::model_side_networks::build(data, state, configuration)
-                        }),
-                        Operation::DatasetModelTransfers {
-                            key,
-                            model_key,
-                            configuration,
-                            save_as,
-                        } => store.with_model(&key, &model_key, save_as, |data, state| {
-                            crate::model_transfers::build(data, state, configuration)
-                        }),
-                        Operation::DatasetModelConnections {
-                            key,
-                            model_key,
-                            configuration,
-                            save_as,
-                        } => store.with_model(&key, &model_key, save_as, |data, state| {
-                            crate::model_connections::build(data, state, configuration)
-                        }),
-                        Operation::DatasetModelStart {
-                            key,
-                            configuration,
-                            save_as,
-                        } => {
-                            let result = store
-                                .datasets
-                                .get(&key)
-                                .ok_or_else(|| "unknown retained dataset".to_string())
-                                .and_then(|(data, _, revision)| {
-                                    let mut state = crate::model_start::build(data, configuration)?;
-                                    state["dataset_snapshot"] =
-                                        json!({"key":key,"revision":revision});
-                                    Ok(state)
-                                });
-                            result.and_then(|value| store.result(value, Some(save_as), false))
-                        }
-                        Operation::DatasetGraph {
-                            key,
-                            river_id,
-                            geodesic_runtime,
-                            save_as,
-                            return_result,
-                        } => store.dataset_graph(
-                            key,
-                            river_id,
-                            geodesic_runtime,
-                            save_as,
-                            return_result,
-                        ),
-                        Operation::Stats {} => Ok(
-                            json!({"pid":std::process::id(),"retained_values":store.values.len(),"retained_json_bytes":store.bytes,"retained_json_limit":store.limit,"retained_datasets":store.datasets.len(),"retained_dataset_estimated_bytes":store.dataset_bytes}),
-                        ),
-                        Operation::Shutdown {} => Ok(json!({"shutdown":true})),
-                    };
-                    (id, result, shutdown)
+                    }
                 }
             }
         };
@@ -753,5 +844,46 @@ mod model_update_tests {
             .is_err());
         assert_eq!(s.values, values);
         assert_eq!(s.bytes, bytes);
+    }
+}
+
+#[cfg(test)]
+mod raw_import_tests {
+    use super::*;
+    #[test]
+    fn dataset_borrows_survive_operation_tag_in_any_position() {
+        for raw in [
+            r#"{"schema_version":1,"id":9,"operation":{"op":"import_dataset","key":"data","dataset":{"schema_version":82,"nodes":[],"ways":[],"relations":[],"casefold":{},"whitespace":""}}}"#,
+            r#"{"schema_version":1,"id":9,"operation":{"dataset":{"schema_version":82,"nodes":[],"ways":[],"relations":[],"casefold":{},"whitespace":""},"key":"data","op":"import_dataset"}}"#,
+        ] {
+            let frame: Frame<'_> = serde_json::from_str(raw).unwrap();
+            assert_eq!(frame.id, 9);
+            let ParsedOperation::ImportDataset { key, dataset } =
+                parse_operation(frame.operation).unwrap()
+            else {
+                panic!("wrong operation")
+            };
+            assert_eq!(key, "data");
+            let data = serde_json::from_str::<crate::dataset_input::Input>(dataset.get())
+                .unwrap()
+                .read()
+                .unwrap();
+            assert_eq!(data.counts(), json!({"nodes":0,"ways":0,"relations":0}));
+        }
+    }
+    #[test]
+    fn bad_dataset_types_remain_operation_errors() {
+        for dataset in ["[]", "false", "null", r#"{"schema_version":82}"#] {
+            let raw = format!(
+                r#"{{"schema_version":1,"id":9,"operation":{{"op":"import_dataset","key":"data","dataset":{dataset}}}}}"#
+            );
+            let frame: Frame<'_> = serde_json::from_str(&raw).unwrap();
+            let ParsedOperation::ImportDataset { dataset, .. } =
+                parse_operation(frame.operation).unwrap()
+            else {
+                panic!("wrong operation")
+            };
+            assert!(serde_json::from_str::<crate::dataset_input::Input>(dataset.get()).is_err());
+        }
     }
 }
