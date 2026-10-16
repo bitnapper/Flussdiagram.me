@@ -141,7 +141,7 @@ fn shared_event(
         boundary_osm_id: None,
     })
 }
-fn build(r: Request) -> Result<Value, String> {
+fn build(r: Request, retained: bool) -> Result<Value, String> {
     if r.schema_version != 15 {
         return Err("unsupported structure events schema_version".into());
     }
@@ -171,9 +171,13 @@ fn build(r: Request) -> Result<Value, String> {
     let mut index = HashMap::new();
     let mut distances = HashMap::new();
     for (i, p) in r.path.iter().enumerate() {
-        if !p.distance_m.is_finite() || index.insert(p.id, i).is_some() {
+        if !p.distance_m.is_finite()
+            || distances.get(&p.id).is_some_and(|old| *old != p.distance_m)
+            || (!retained && index.contains_key(&p.id))
+        {
             return Err("invalid structure path position".into());
         }
+        index.insert(p.id, i);
         distances.insert(p.id, p.distance_m);
     }
     let mut node_events = HashMap::new();
@@ -182,6 +186,11 @@ fn build(r: Request) -> Result<Value, String> {
             return Err("duplicate node event".into());
         }
     }
+    let retained_pairs: HashSet<_> = if retained {
+        r.path.windows(2).map(|p| [p[0].id, p[1].id]).collect()
+    } else {
+        HashSet::new()
+    };
     for s in &r.segments {
         if s.nodes.iter().any(|id| !nodes.contains_key(id))
             || !s.length_m.is_finite()
@@ -189,7 +198,11 @@ fn build(r: Request) -> Result<Value, String> {
             || !s.start_distance_m.is_finite()
             || distances.get(&s.nodes[0]) != Some(&s.start_distance_m)
             || !index.contains_key(&s.nodes[1])
-            || index[&s.nodes[0]] + 1 != index[&s.nodes[1]]
+            || if retained {
+                !retained_pairs.contains(&s.nodes)
+            } else {
+                index[&s.nodes[0]] + 1 != index[&s.nodes[1]]
+            }
         {
             return Err("invalid structure segment".into());
         }
@@ -378,5 +391,18 @@ fn build(r: Request) -> Result<Value, String> {
 pub fn run() -> Result<Value, String> {
     let mut value: Value = crate::worker_protocol::read_request().map_err(|e| e.to_string())?;
     crate::proj_geod::prepare_segments(&mut value, 38, 15)?;
-    build(serde_json::from_value(value).map_err(|e| e.to_string())?)
+    build(
+        serde_json::from_value(value).map_err(|e| e.to_string())?,
+        false,
+    )
+}
+
+/// Trusted retained routes may revisit a node. Python indexes the last occurrence;
+/// segments still follow the original route, including every repeated visit.
+pub(crate) fn retained(mut value: Value) -> Result<Value, String> {
+    crate::proj_geod::prepare_segments(&mut value, 38, 15)?;
+    build(
+        serde_json::from_value(value).map_err(|e| e.to_string())?,
+        true,
+    )
 }

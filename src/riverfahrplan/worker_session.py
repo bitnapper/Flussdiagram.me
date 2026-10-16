@@ -154,6 +154,21 @@ class RustWorkerSession:
                 'way_rules':WAY_EVENT_RULES,'relation_rules':STRUCTURE_EVENT_RULES,
                 'whitespace':unicode_name_contract()[1]}},timeout=timeout)
 
+    def dataset_model_branches(self,key,model_key,*,save_as,timeout=300):
+        from .main_path_rust import id_order_contract
+        from .catalogue_rust import unicode_name_contract
+        from .passage_polygons import geos_runtime
+        from .path_events import feature_rules
+        from .structure_relations import WAY_EVENT_RULES,STRUCTURE_EVENT_RULES
+        from .hydrology import MIN_UNDERGROUND_KM
+        library,version=geos_runtime()
+        return self.operation({'op':'dataset_model_branches','key':key,'model_key':model_key,'save_as':save_as,
+            'configuration':{'schema_version':80,'ordering':id_order_contract(),
+                'sum_mode':'compensated' if sum([1e16,1.0,1.0])==1e16+2.0 else 'plain',
+                'minimum_km':MIN_UNDERGROUND_KM,'whitespace':unicode_name_contract()[1],
+                'geos_library':library,'geos_version':version,'feature_specs':feature_rules(),
+                'way_rules':WAY_EVENT_RULES,'relation_rules':STRUCTURE_EVENT_RULES}},timeout=timeout)
+
     def dataset_model_side_networks(self,key,model_key,*,save_as,timeout=300):
         from .main_path_rust import id_order_contract
         return self.operation({'op':'dataset_model_side_networks','key':key,'model_key':model_key,'save_as':save_as,
