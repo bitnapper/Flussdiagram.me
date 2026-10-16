@@ -163,3 +163,23 @@ zusätzlich erforderlich. Offen: parallele Koordination, weitere native
 Katalog-/Cache-/QA-/Exportgrenzen und eine wiederholte breite Abnahme.
 Details: native-regional-driver.md. Python bleibt Standard; lokale Prüfungen
 sind maßgeblich.
+
+
+Der native Regional-CLI-Modus hält seine vollständige Python-Region nur noch
+für die anfängliche Katalog-/QA-/Identitätsvorbereitung. Vor den Flussjobs
+werden die eigenen OSM-Dictionaries geleert; geordnete Adapterrecords kommen
+in Paketen aus dem gehaltenen nativen Datensatz. Abweichende Tag-Schlüsselfolgen
+bleiben ohne vollständige OSM-Objekte für bytegleiche Metadaten erhalten.
+Eine konservative Publikationssicht erhält Wasserflächen-Kandidaten,
+Mitglied-Way-Unterdrückung und Hauptpfadkoordinaten. API-Aufruferdaten bleiben
+unverändert; `dataset=None` mit nativen PBF-Eingaben wählt den besessenen Pfad.
+381 gezielte Release-Tests, 40 Rust-Tests, rustfmt und Clippy bestehen.
+Der echte Niedersachsen-Build liefert für drei Diagramme, 12.089
+Kataloggewässer und die Nachbereitung erneut 475 bytegleiche Dateien sowie
+gleiche fachliche QA-/Buildfelder. Die Publikationssicht enthält 291.325
+statt 2.967.300 Nodes. Der neue native Einzellauf benötigt 125,12 s und
+4,68 GiB Prozessbaum-RSS, der frische Python-Lauf 92,49 s und 4,06 GiB.
+Zuvor wurden für Native 136,14 s und 6,56 GiB gemessen; das ist kein
+wiederholter kontrollierter Versionsvergleich. Offen bleiben die anfängliche
+Python-Katalog-/QA-Vorbereitung, parallele Koordination und breitere wiederholte
+Abnahmen. Details: native-compact-region.md. Python bleibt Standard.

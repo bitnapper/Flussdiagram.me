@@ -1,0 +1,718 @@
+{
+  "date": "2026-10-16",
+  "input": {
+    "url": "https://download.geofabrik.de/europe/germany/niedersachsen-261015.osm.pbf",
+    "bytes": 508022013,
+    "md5": "712fcaeb5ae99d15dd35b739ad89af0e",
+    "md5_matches_geofabrik": true,
+    "sha256": "36e4dd51aecbcae3df419343d818cab1c9e924fa57a59fff65fa83130abc6fa2",
+    "replication_timestamp": "2026-10-15T20:21:00Z"
+  },
+  "input_sha256_rechecked_after_run": "36e4dd51aecbcae3df419343d818cab1c9e924fa57a59fff65fa83130abc6fa2",
+  "source": {
+    "source_commit": "f8e1ee8aa1f55b17fa0b383613c2a96a210f466e",
+    "source_tree": "99c050751171b893d455b6928d2a1aced96da970",
+    "source_sha256": {
+      "rust/catalogue-geometry/src/main.rs": "52a5a9e45278b6f30ecc09aeb02b850d42153ab070a04175953ebf35c2462df9",
+      "rust/catalogue-geometry/src/regional_records.rs": "ab3f3031de588a96ed977e4b6d6258267bdbbee53ebdd3add73ecdc2a2b42e6d",
+      "rust/catalogue-geometry/src/worker_protocol.rs": "6d2b71e23d9b496d4f25b6e53ff1f3549b65458d4057f2593e82381e119c5f7e",
+      "src/riverfahrplan/native_regional.py": "a8e022fee75f929cc288c194bc831d4c5f10d79e42fe66065468480bba289d09",
+      "src/riverfahrplan/regional.py": "f070bd0768560340a33df28c29e377c2a174d244cc968f64aaebe35409ed9251",
+      "src/riverfahrplan/worker_session.py": "0700c68df13568ce3910827079ef5d425068190204103995fcb61b6bc0aaab06",
+      "tests/test_compact_python_region.py": "6cdeb02289fe4f7f2a1a0cb46b95804be86dc4f9956bf42dbdd606389afd3c4f"
+    },
+    "generator_sha256": "62d53126fbe69cc65bea1d3993f920938dea826f86381b2b2a9e76141a158ca4",
+    "worker_sha256": "d3613fda5daef8fb6270b25ac24c8c65e3b666b29ccd8688e8f79fb22145ee81",
+    "sampler_sha256": "2d32551e1cc4d97218cf7f86fb6cf8cc57aaa18bbb8fe22d5836adb9d50fe787"
+  },
+  "environment": {
+    "memory_limit_bytes": 8589934592,
+    "cpu_limit": 8,
+    "native_cache_limit_bytes": 6442450944,
+    "no_parallel_builds_or_tests_during_accepted_runs": true
+  },
+  "runs": {
+    "python": {
+      "measurement": {
+        "phase_sampled_peak_tree_rss_bytes": {
+          "input_and_catalogue": 4354707456,
+          "rivers_and_adapter_selection": 3099750400,
+          "global_publication": 3166797824
+        },
+        "exit_code": 0,
+        "wall_seconds": 92.48793827999998,
+        "sampled_peak_tree_rss_bytes": 4354707456,
+        "samples": 1797,
+        "maximum_sampled_process_count": 2,
+        "sample_interval_seconds": 0.05,
+        "memory_guard_triggered": false,
+        "guard_scope": "cgroup anon+kernel+shmem; excludes reclaimable file cache",
+        "scope": "regional CLI and all descendants, including Rust/osmium; excludes sampler",
+        "limitations": "sampled RSS sum may double-count shared pages and miss brief peaks; single run per mode; sequential Python then native, no alternating repeated benchmark"
+      },
+      "request": {
+        "arguments": [
+          "--pbf-input",
+          "/workspace/scratch/b9892e6ab6f4/pbf-input/niedersachsen-261015.osm.pbf",
+          "--osmium-command",
+          "/workspace/scratch/3555bd5ecfa0/native-tools/usr/bin/osmium",
+          "--jobs",
+          "1",
+          "--output",
+          "/workspace/scratch/b9892e6ab6f4/real-pbf-tests/compact-region-python/site",
+          "--fail-on-render-error",
+          "--layout-preset",
+          "metro",
+          "--wikidata-id",
+          "Q1644",
+          "--wikidata-id",
+          "Q701512",
+          "--wikidata-id",
+          "Q89992007"
+        ]
+      },
+      "summary": {
+        "catalogue_rivers": 12089,
+        "requested_rivers": 3,
+        "rendered_rivers": 3,
+        "newly_rendered_rivers": 3,
+        "reused_rivers": 0,
+        "failed_rivers": 0,
+        "incomplete_catalogue_geometries": 146
+      },
+      "backends": {
+        "components": {
+          "model": "python",
+          "areas": "python",
+          "structural_qa": "python",
+          "manifest": "python",
+          "tiles": "python",
+          "connected_waterbodies": "python",
+          "regional": "python"
+        },
+        "selection_schema": 1
+      },
+      "timings": {
+        "pbf_load_seconds": 50.652,
+        "catalogue_seconds": 1.537,
+        "structural_qa_seconds": 0.305,
+        "index_seconds": 11.732,
+        "rivers_seconds": 17.675,
+        "areas_seconds": 1.361,
+        "cache_state_seconds": 0.003,
+        "manifest_seconds": 0.024,
+        "catalogue_geometry_seconds": 0.77,
+        "connected_waterbodies_seconds": 3.847,
+        "web_catalogue_seconds": 2.92,
+        "web_site_seconds": 0.079,
+        "finalization_seconds": 7.646,
+        "total_build_seconds": 40.256,
+        "total_run_seconds": 90.908
+      },
+      "river_time_totals": {
+        "preparation_seconds": 4.257,
+        "render_seconds": 13.411,
+        "seconds": 17.668,
+        "preparation_phase_seconds": {
+          "subset_stages_seconds": {
+            "main_members_seconds": 0.00046600000000000005,
+            "neighborhood_seconds": 0.012593,
+            "spatial_query_stages_seconds": {
+              "bounds_seconds": 0.005801,
+              "water_area_ways_seconds": 0.006765,
+              "bridges_seconds": 0.001892,
+              "water_area_relations_seconds": 0.0016699999999999998,
+              "structure_relations_seconds": 0.00018999999999999998
+            },
+            "spatial_candidates_seconds": 0.016336,
+            "connected_relations_seconds": 0.06367300000000001,
+            "boundary_structures_seconds": 0.26826799999999995,
+            "materialization_seconds": 0.285887
+          },
+          "subset_seconds": 0.660644,
+          "links_seconds": 0.003379,
+          "fingerprint_seconds": 3.581943
+        },
+        "phase_seconds": {
+          "graph_seconds": 4.135,
+          "model_stages_seconds": {
+            "relation_index_seconds": 0.008,
+            "main_path_seconds": 0.136,
+            "mouth_receiver_seconds": 0.324,
+            "source_waterbody_seconds": 0.263,
+            "passages_seconds": 1.708,
+            "waterbodies_and_passages_seconds": 2.293,
+            "events_and_crossings_seconds": 3.2969999999999997,
+            "side_networks_seconds": 1.769,
+            "branch_classification_seconds": 0.053000000000000005,
+            "side_features_seconds": 0.657,
+            "source_and_finalize_seconds": 0.047
+          },
+          "metadata_seconds": 0.006,
+          "qa_seconds": 0.8260000000000001,
+          "model_and_qa_seconds": 9.114999999999998,
+          "data_export_seconds": 0.073,
+          "svg_seconds": 0.044000000000000004
+        }
+      },
+      "rivers": [
+        {
+          "wikidata_id": "Q1644",
+          "name": "Elbe",
+          "status": "ok",
+          "preparation_seconds": 3.521,
+          "preparation_phase_seconds": {
+            "subset_stages_seconds": {
+              "main_members_seconds": 0.000143,
+              "neighborhood_seconds": 0.004458,
+              "spatial_query_stages_seconds": {
+                "bounds_seconds": 0.001377,
+                "water_area_ways_seconds": 0.005757,
+                "bridges_seconds": 0.000845,
+                "water_area_relations_seconds": 0.001284,
+                "structure_relations_seconds": 9.1e-05
+              },
+              "spatial_candidates_seconds": 0.009362,
+              "connected_relations_seconds": 0.041679,
+              "boundary_structures_seconds": 0.239752,
+              "materialization_seconds": 0.238183
+            },
+            "subset_seconds": 0.545173,
+            "links_seconds": 0.002743,
+            "fingerprint_seconds": 2.973111
+          },
+          "render_seconds": 4.343,
+          "seconds": 7.864,
+          "worker_process_peak_rss_mib": 2941.21,
+          "phase_seconds": {
+            "graph_seconds": 0.19,
+            "model_stages_seconds": {
+              "relation_index_seconds": 0.004,
+              "main_path_seconds": 0.024,
+              "mouth_receiver_seconds": 0.277,
+              "source_waterbody_seconds": 0.233,
+              "passages_seconds": 1.454,
+              "waterbodies_and_passages_seconds": 1.964,
+              "events_and_crossings_seconds": 0.64,
+              "side_networks_seconds": 0.734,
+              "branch_classification_seconds": 0.034,
+              "side_features_seconds": 0.0,
+              "source_and_finalize_seconds": 0.03
+            },
+            "metadata_seconds": 0.002,
+            "qa_seconds": 0.669,
+            "model_and_qa_seconds": 4.111,
+            "data_export_seconds": 0.019,
+            "svg_seconds": 0.003
+          }
+        },
+        {
+          "wikidata_id": "Q701512",
+          "name": "Oker",
+          "status": "ok",
+          "preparation_seconds": 0.692,
+          "preparation_phase_seconds": {
+            "subset_stages_seconds": {
+              "main_members_seconds": 0.000275,
+              "neighborhood_seconds": 0.007793,
+              "spatial_query_stages_seconds": {
+                "bounds_seconds": 0.004253,
+                "water_area_ways_seconds": 0.000823,
+                "bridges_seconds": 0.000925,
+                "water_area_relations_seconds": 0.000349,
+                "structure_relations_seconds": 7.6e-05
+              },
+              "spatial_candidates_seconds": 0.006434,
+              "connected_relations_seconds": 0.021103,
+              "boundary_structures_seconds": 0.02787,
+              "materialization_seconds": 0.045569
+            },
+            "subset_seconds": 0.110808,
+            "links_seconds": 0.000608,
+            "fingerprint_seconds": 0.571671
+          },
+          "render_seconds": 8.994,
+          "seconds": 9.686,
+          "worker_process_peak_rss_mib": 2955.82,
+          "phase_seconds": {
+            "graph_seconds": 3.921,
+            "model_stages_seconds": {
+              "relation_index_seconds": 0.004,
+              "main_path_seconds": 0.106,
+              "mouth_receiver_seconds": 0.046,
+              "source_waterbody_seconds": 0.03,
+              "passages_seconds": 0.251,
+              "waterbodies_and_passages_seconds": 0.326,
+              "events_and_crossings_seconds": 2.651,
+              "side_networks_seconds": 1.013,
+              "branch_classification_seconds": 0.019,
+              "side_features_seconds": 0.655,
+              "source_and_finalize_seconds": 0.016
+            },
+            "metadata_seconds": 0.004,
+            "qa_seconds": 0.156,
+            "model_and_qa_seconds": 4.961,
+            "data_export_seconds": 0.051,
+            "svg_seconds": 0.039
+          }
+        },
+        {
+          "wikidata_id": "Q89992007",
+          "name": "Mühlengraben",
+          "status": "ok",
+          "preparation_seconds": 0.044,
+          "preparation_phase_seconds": {
+            "subset_stages_seconds": {
+              "main_members_seconds": 4.8e-05,
+              "neighborhood_seconds": 0.000342,
+              "spatial_query_stages_seconds": {
+                "bounds_seconds": 0.000171,
+                "water_area_ways_seconds": 0.000185,
+                "bridges_seconds": 0.000122,
+                "water_area_relations_seconds": 3.7e-05,
+                "structure_relations_seconds": 2.3e-05
+              },
+              "spatial_candidates_seconds": 0.00054,
+              "connected_relations_seconds": 0.000891,
+              "boundary_structures_seconds": 0.000646,
+              "materialization_seconds": 0.002135
+            },
+            "subset_seconds": 0.004663,
+            "links_seconds": 2.8e-05,
+            "fingerprint_seconds": 0.037161
+          },
+          "render_seconds": 0.074,
+          "seconds": 0.118,
+          "worker_process_peak_rss_mib": 2955.82,
+          "phase_seconds": {
+            "graph_seconds": 0.024,
+            "model_stages_seconds": {
+              "relation_index_seconds": 0.0,
+              "main_path_seconds": 0.006,
+              "mouth_receiver_seconds": 0.001,
+              "source_waterbody_seconds": 0.0,
+              "passages_seconds": 0.003,
+              "waterbodies_and_passages_seconds": 0.003,
+              "events_and_crossings_seconds": 0.006,
+              "side_networks_seconds": 0.022,
+              "branch_classification_seconds": 0.0,
+              "side_features_seconds": 0.002,
+              "source_and_finalize_seconds": 0.001
+            },
+            "metadata_seconds": 0.0,
+            "qa_seconds": 0.001,
+            "model_and_qa_seconds": 0.043,
+            "data_export_seconds": 0.003,
+            "svg_seconds": 0.002
+          }
+        }
+      ]
+    },
+    "native": {
+      "measurement": {
+        "phase_sampled_peak_tree_rss_bytes": {
+          "input_and_catalogue": 5024751616,
+          "rivers_and_adapter_selection": 4357885952,
+          "global_publication": 4849356800
+        },
+        "exit_code": 0,
+        "wall_seconds": 125.11738754899943,
+        "sampled_peak_tree_rss_bytes": 5024751616,
+        "samples": 2430,
+        "maximum_sampled_process_count": 3,
+        "sample_interval_seconds": 0.05,
+        "memory_guard_triggered": false,
+        "guard_scope": "cgroup anon+kernel+shmem; excludes reclaimable file cache",
+        "scope": "regional CLI and all descendants, including Rust/osmium; excludes sampler",
+        "limitations": "sampled RSS sum may double-count shared pages and miss brief peaks; single run per mode; sequential Python then native, no alternating repeated benchmark"
+      },
+      "request": {
+        "arguments": [
+          "--pbf-input",
+          "/workspace/scratch/b9892e6ab6f4/pbf-input/niedersachsen-261015.osm.pbf",
+          "--osmium-command",
+          "/workspace/scratch/3555bd5ecfa0/native-tools/usr/bin/osmium",
+          "--jobs",
+          "1",
+          "--output",
+          "/workspace/scratch/b9892e6ab6f4/real-pbf-tests/compact-region-native/site",
+          "--fail-on-render-error",
+          "--layout-preset",
+          "metro",
+          "--wikidata-id",
+          "Q1644",
+          "--wikidata-id",
+          "Q701512",
+          "--wikidata-id",
+          "Q89992007",
+          "--model-backend",
+          "native",
+          "--regional-backend",
+          "native",
+          "--native-cache-mib",
+          "6144",
+          "--rust-command",
+          "/workspace/scratch/b9892e6ab6f4/osm-river-fahrplan/rust/catalogue-geometry/target/release/riverfahrplan-catalogue-geometry"
+        ]
+      },
+      "summary": {
+        "catalogue_rivers": 12089,
+        "requested_rivers": 3,
+        "rendered_rivers": 3,
+        "newly_rendered_rivers": 3,
+        "reused_rivers": 0,
+        "failed_rivers": 0,
+        "incomplete_catalogue_geometries": 146
+      },
+      "backends": {
+        "components": {
+          "model": "native",
+          "areas": "python",
+          "structural_qa": "python",
+          "manifest": "python",
+          "tiles": "rust",
+          "connected_waterbodies": "rust",
+          "regional": "native"
+        },
+        "selection_schema": 1,
+        "command": [
+          "/workspace/scratch/b9892e6ab6f4/osm-river-fahrplan/rust/catalogue-geometry/target/release/riverfahrplan-catalogue-geometry"
+        ],
+        "worker_sha256": "d3613fda5daef8fb6270b25ac24c8c65e3b666b29ccd8688e8f79fb22145ee81",
+        "argument_files": [],
+        "proj": {
+          "version": "9.8.1",
+          "sha256": "92640976599c97c860554b14c5ae692719800486aefe24b9b527c0cf29298807"
+        },
+        "geos": {
+          "version": "3.14.1-CAPI-1.20.5",
+          "sha256": "47a714ef803c586c8ec85473efe42fab96dadc1fe51663fc7123dd4743acb9a8",
+          "companions": [
+            [
+              "libgeos-d1e818bb.so.3.14.1",
+              "1e9192b9f1b9f43cd7adbb9999d23d9efda34695cc057bb1911bfc1f9c1d1c9d"
+            ],
+            [
+              "libgeos_c-ac38a227.so.1.20.5",
+              "47a714ef803c586c8ec85473efe42fab96dadc1fe51663fc7123dd4743acb9a8"
+            ]
+          ]
+        }
+      },
+      "timings": {
+        "pbf_load_seconds": 14.239,
+        "catalogue_seconds": 1.486,
+        "structural_qa_seconds": 0.318,
+        "index_seconds": 3.414,
+        "native_regional_import_seconds": 8.629,
+        "python_region_preparation_seconds": 37.64,
+        "publication_records_seconds": 3.599,
+        "rivers_seconds": 33.817,
+        "areas_seconds": 1.536,
+        "cache_state_seconds": 0.003,
+        "manifest_seconds": 0.038,
+        "catalogue_geometry_seconds": 0.832,
+        "connected_waterbodies_seconds": 16.65,
+        "web_catalogue_seconds": 3.75,
+        "web_site_seconds": 0.07,
+        "finalization_seconds": 21.349,
+        "total_build_seconds": 109.89,
+        "total_run_seconds": 124.129
+      },
+      "river_time_totals": {
+        "preparation_seconds": 8.625,
+        "render_seconds": 20.145000000000003,
+        "seconds": 28.77,
+        "preparation_phase_seconds": {
+          "subset_stages_seconds": {
+            "native_selection_seconds": 0.579047,
+            "materialization_seconds": 3.6188740000000004
+          },
+          "subset_seconds": 4.2029380000000005,
+          "links_seconds": 0.00397,
+          "fingerprint_seconds": 3.631708,
+          "native_subset_seconds": 0.704818
+        },
+        "phase_seconds": {
+          "native_model_seconds": 16.236,
+          "model_stages_seconds": {
+            "native_start_seconds": 1.778,
+            "native_features_seconds": 2.6369999999999996,
+            "native_connections_seconds": 0.867,
+            "native_transfers_seconds": 1.213,
+            "native_side_networks_seconds": 1.9329999999999998,
+            "native_branches_seconds": 4.2379999999999995,
+            "native_finalize_seconds": 1.102
+          },
+          "metadata_seconds": 0.14100000000000001,
+          "qa_seconds": 0.398,
+          "model_and_qa_seconds": 16.796,
+          "data_export_seconds": 3.027,
+          "svg_seconds": 0.268
+        }
+      },
+      "rivers": [
+        {
+          "wikidata_id": "Q1644",
+          "name": "Elbe",
+          "status": "ok",
+          "preparation_seconds": 7.098,
+          "preparation_phase_seconds": {
+            "subset_stages_seconds": {
+              "native_selection_seconds": 0.484372,
+              "materialization_seconds": 3.123629
+            },
+            "subset_seconds": 3.612144,
+            "links_seconds": 0.003253,
+            "fingerprint_seconds": 2.919641,
+            "native_subset_seconds": 0.56298
+          },
+          "render_seconds": 11.629,
+          "seconds": 18.727,
+          "worker_process_peak_rss_mib": 2141.88,
+          "phase_seconds": {
+            "native_model_seconds": 9.827,
+            "model_stages_seconds": {
+              "native_start_seconds": 1.428,
+              "native_features_seconds": 1.931,
+              "native_connections_seconds": 0.698,
+              "native_transfers_seconds": 0.893,
+              "native_side_networks_seconds": 0.595,
+              "native_branches_seconds": 1.511,
+              "native_finalize_seconds": 0.894
+            },
+            "metadata_seconds": 0.108,
+            "qa_seconds": 0.317,
+            "model_and_qa_seconds": 10.261,
+            "data_export_seconds": 1.323,
+            "svg_seconds": 0.022
+          }
+        },
+        {
+          "wikidata_id": "Q701512",
+          "name": "Oker",
+          "status": "ok",
+          "preparation_seconds": 1.418,
+          "preparation_phase_seconds": {
+            "subset_stages_seconds": {
+              "native_selection_seconds": 0.088779,
+              "materialization_seconds": 0.47018
+            },
+            "subset_seconds": 0.559789,
+            "links_seconds": 0.000687,
+            "fingerprint_seconds": 0.657976,
+            "native_subset_seconds": 0.133643
+          },
+          "render_seconds": 8.297,
+          "seconds": 9.715,
+          "worker_process_peak_rss_mib": 2141.88,
+          "phase_seconds": {
+            "native_model_seconds": 6.24,
+            "model_stages_seconds": {
+              "native_start_seconds": 0.322,
+              "native_features_seconds": 0.696,
+              "native_connections_seconds": 0.162,
+              "native_transfers_seconds": 0.306,
+              "native_side_networks_seconds": 1.321,
+              "native_branches_seconds": 2.699,
+              "native_finalize_seconds": 0.2
+            },
+            "metadata_seconds": 0.031,
+            "qa_seconds": 0.078,
+            "model_and_qa_seconds": 6.361,
+            "data_export_seconds": 1.68,
+            "svg_seconds": 0.229
+          }
+        },
+        {
+          "wikidata_id": "Q89992007",
+          "name": "Mühlengraben",
+          "status": "ok",
+          "preparation_seconds": 0.109,
+          "preparation_phase_seconds": {
+            "subset_stages_seconds": {
+              "native_selection_seconds": 0.005896,
+              "materialization_seconds": 0.025065
+            },
+            "subset_seconds": 0.031005,
+            "links_seconds": 3e-05,
+            "fingerprint_seconds": 0.054091,
+            "native_subset_seconds": 0.008195
+          },
+          "render_seconds": 0.219,
+          "seconds": 0.328,
+          "worker_process_peak_rss_mib": 2141.88,
+          "phase_seconds": {
+            "native_model_seconds": 0.169,
+            "model_stages_seconds": {
+              "native_start_seconds": 0.028,
+              "native_features_seconds": 0.01,
+              "native_connections_seconds": 0.007,
+              "native_transfers_seconds": 0.014,
+              "native_side_networks_seconds": 0.017,
+              "native_branches_seconds": 0.028,
+              "native_finalize_seconds": 0.008
+            },
+            "metadata_seconds": 0.002,
+            "qa_seconds": 0.003,
+            "model_and_qa_seconds": 0.174,
+            "data_export_seconds": 0.024,
+            "svg_seconds": 0.017
+          }
+        }
+      ]
+    }
+  },
+  "artifact_comparison": [
+    {
+      "path": "rivers/Q1644/river.json",
+      "python_sha256": "f4bf7842d428439fb47c3ec1995dcbc38f6b2cd7aab556320af3aa10778fca9e",
+      "native_sha256": "f4bf7842d428439fb47c3ec1995dcbc38f6b2cd7aab556320af3aa10778fca9e",
+      "byte_equal": true,
+      "equal_to_previous_python_reference": true
+    },
+    {
+      "path": "rivers/Q1644/Q1644.svg",
+      "python_sha256": "477df9ccc6e8a2878aeda7c963b64da4e353758e7a83528ffe0b96ee4766b75b",
+      "native_sha256": "477df9ccc6e8a2878aeda7c963b64da4e353758e7a83528ffe0b96ee4766b75b",
+      "byte_equal": true,
+      "equal_to_previous_python_reference": true
+    },
+    {
+      "path": "rivers/Q1644/Q1644.geojson",
+      "python_sha256": "a769120ab2f18ca74996b3dfd89f59aca64cc23317815a33924732e2feb9b850",
+      "native_sha256": "a769120ab2f18ca74996b3dfd89f59aca64cc23317815a33924732e2feb9b850",
+      "byte_equal": true,
+      "equal_to_previous_python_reference": true
+    },
+    {
+      "path": "rivers/Q701512/river.json",
+      "python_sha256": "19f6eb64094710a145382ab4082bfced7c99822173df52389d1613b235eee31c",
+      "native_sha256": "19f6eb64094710a145382ab4082bfced7c99822173df52389d1613b235eee31c",
+      "byte_equal": true,
+      "equal_to_previous_python_reference": true
+    },
+    {
+      "path": "rivers/Q701512/Q701512.svg",
+      "python_sha256": "adae7e1f9eae5c2475ae09aeffd9da95942f10f02b98a5348fa94b06c9a42c7c",
+      "native_sha256": "adae7e1f9eae5c2475ae09aeffd9da95942f10f02b98a5348fa94b06c9a42c7c",
+      "byte_equal": true,
+      "equal_to_previous_python_reference": true
+    },
+    {
+      "path": "rivers/Q701512/Q701512.geojson",
+      "python_sha256": "de38d1174221411c8c32ac0f74fe3d195bf9e588fea7713b567a9278c502a6b9",
+      "native_sha256": "de38d1174221411c8c32ac0f74fe3d195bf9e588fea7713b567a9278c502a6b9",
+      "byte_equal": true,
+      "equal_to_previous_python_reference": true
+    },
+    {
+      "path": "rivers/Q89992007/river.json",
+      "python_sha256": "fe106bd0ce02655768efd56cb7cdd8ab22b3327c57d1ef1849e65ae72a57f91c",
+      "native_sha256": "fe106bd0ce02655768efd56cb7cdd8ab22b3327c57d1ef1849e65ae72a57f91c",
+      "byte_equal": true,
+      "equal_to_previous_python_reference": true
+    },
+    {
+      "path": "rivers/Q89992007/Q89992007.svg",
+      "python_sha256": "e3b54285703e43f2598f0fbe77d9bcee69f31a9881b6db21570d18d6b82b4662",
+      "native_sha256": "e3b54285703e43f2598f0fbe77d9bcee69f31a9881b6db21570d18d6b82b4662",
+      "byte_equal": true,
+      "equal_to_previous_python_reference": true
+    },
+    {
+      "path": "rivers/Q89992007/Q89992007.geojson",
+      "python_sha256": "fe59796447bd0d3c1e2ef3964d7e160ad7bb5e56b744e11557a90cb138cbc09a",
+      "native_sha256": "fe59796447bd0d3c1e2ef3964d7e160ad7bb5e56b744e11557a90cb138cbc09a",
+      "byte_equal": true,
+      "equal_to_previous_python_reference": true
+    },
+    {
+      "path": "manifest.json",
+      "python_sha256": "cae5ad97a54a2dc91e7bd4cb42bffdfe29c7e6492183fe973fc2720251a2e0af",
+      "native_sha256": "cae5ad97a54a2dc91e7bd4cb42bffdfe29c7e6492183fe973fc2720251a2e0af",
+      "byte_equal": true,
+      "equal_to_previous_python_reference": true
+    },
+    {
+      "path": "catalogue.geojson",
+      "python_sha256": "970f65b053ee4c913e84f96f10bee18bd17f354f11af2768c326d1e2e53e275e",
+      "native_sha256": "970f65b053ee4c913e84f96f10bee18bd17f354f11af2768c326d1e2e53e275e",
+      "byte_equal": true,
+      "equal_to_previous_python_reference": true
+    },
+    {
+      "path": "web-index.json",
+      "python_sha256": "d4f9e39249afefa33d0c5c7bc59d7113f3b3154df65c9b32dc51bab1c662c852",
+      "native_sha256": "d4f9e39249afefa33d0c5c7bc59d7113f3b3154df65c9b32dc51bab1c662c852",
+      "byte_equal": true,
+      "equal_to_previous_python_reference": true
+    }
+  ],
+  "publication_comparison": {
+    "compared_files": 475,
+    "all_byte_equal": true,
+    "mismatches": [],
+    "scope": "all site files except build report, timing reports and per-river cache state",
+    "ordered_path_and_sha256_manifest_digest": "5dab706ff926d2826d0f4acae89da3475504151c317f9748c5483e340ff017fd"
+  },
+  "report_semantic_parity": {
+    "summary": true,
+    "qa": true,
+    "rivers": true,
+    "selection": true,
+    "connected_waterbodies": true
+  },
+  "compact_region_evidence": {
+    "owned_python_region_release_logged_before_first_river": true,
+    "publication_records_counts": {
+      "nodes": 291325,
+      "ways": 19265,
+      "relations": 1558
+    },
+    "same_input_reference_region_counts": {
+      "nodes": 2967300,
+      "ways": 432634,
+      "relations": 8516
+    }
+  },
+  "local_validation": {
+    "targeted_release_worker_pytest": {
+      "passed": 381,
+      "seconds": 26.37,
+      "new_compact_region_tests": 37
+    },
+    "full_python_suite_rerun": false,
+    "rust_tests_passed": 40,
+    "rustfmt_check": "passed",
+    "clippy_all_targets_locked_deny_warnings": "passed",
+    "github_ci_completion_gate": false
+  },
+  "limits": [
+    "Whole Niedersachsen import/catalogue with three selected river diagrams; not all 12089 diagrams.",
+    "Full Python region still loaded temporarily for initial catalogue and structural QA; caller-owned API datasets remain held by their caller.",
+    "One fresh sequential Python/native run each; no alternating repeated benchmark, broad speedup or RAM reduction claim.",
+    "Sampled process-tree RSS includes CLI descendants, may double-count shared pages and miss brief peaks."
+  ],
+  "remaining": [
+    "Move initial temporary Python catalogue/structural-QA preparation to retained native boundaries.",
+    "Parallel coordination for retained regional mode.",
+    "Controlled repeated time/RSS measurements and broader regional diagram coverage."
+  ],
+  "historical_native_driver_reference": {
+    "source_commit": "31a64ea16a5a637185b47e3e6762ccb72bd670ad",
+    "measurement": {
+      "exit_code": 0,
+      "wall_seconds": 136.14433755400023,
+      "sampled_peak_tree_rss_bytes": 7043239936,
+      "samples": 2641,
+      "maximum_sampled_process_count": 3,
+      "sample_interval_seconds": 0.05,
+      "memory_guard_triggered": false,
+      "guard_scope": "cgroup anon+kernel+shmem; excludes reclaimable file cache",
+      "scope": "regional CLI and all descendants, including Rust/osmium; excludes sampler",
+      "limitations": "sampled RSS sum may double-count shared pages and miss brief peaks; single run per mode; sequential Python then native, no alternating repeated benchmark"
+    },
+    "scope": "Earlier single native driver run in the same environment; not an alternating paired benchmark with this change."
+  }
+}
