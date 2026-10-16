@@ -1,0 +1,52 @@
+{
+  "date": "2026-10-16",
+  "parent_commit": "d97e693cca2a6fc72393be624f720f3517dd4600",
+  "source_commit": "7108d80c06e9c5694c2373dca7b943e00ac7fb84",
+  "source_tree": "831ccc8d56fc7e5909c8ac8ea2f60eba61fb663a",
+  "source_sha256": {
+    "rust/catalogue-geometry/src/main.rs": "19853ea4d9738541c5b6203305059cb8cce10a4087833986b52e6b161a510b76",
+    "rust/catalogue-geometry/src/model_branches.rs": "bf22adc741a6b6c76f8e87dc4f81cbc9b6b7c974bbbd35488817498ce7922a6d",
+    "rust/catalogue-geometry/src/model_side_features.rs": "2a575441cd71e199baab6eda3cb597c5bde0421610145e5988ff040e03ae278c",
+    "rust/catalogue-geometry/src/model_underground.rs": "efe1fbfd541697a0663c9432ac62fd5a0ad2e1374060c19795141c9adb8e45e5",
+    "rust/catalogue-geometry/src/structure_events.rs": "7b0c831c03fae3cf415a3d1b50db6299443f4998e9d512fcd8b9041a0c4f6be5",
+    "rust/catalogue-geometry/src/worker_protocol.rs": "9974dcda79cc884d7c5c600073c63324b3b0a2f2a14920d47484a8bf9e98a33e",
+    "src/riverfahrplan/worker_session.py": "1614dc28d562082ab943e5be6521b165a610da037d943fc11826e75cf3ca0745",
+    "tests/test_model_branches_rust.py": "a75518a57733412c9b8204109e9cf249209d4a4c66744924ec7968b077801b3a"
+  },
+  "release_worker_sha256": "063dedeee31c75b1a96f8ebbd095a9ba6b1a17798c4715d6548dc27d821cc855",
+  "composition": [
+    "merge side networks and transfers",
+    "terminal parent publication filter",
+    "direct main-stem branches",
+    "main/side underground runs",
+    "intrinsic Way/Relation underground flags",
+    "side passages, structures, crossings and points",
+    "side children and alternate routes"
+  ],
+  "limits": [
+    "Python remains default; normal driver still uses existing adapters.",
+    "Source/donor decisions and final model/regional/CLI orchestration remain open.",
+    "Internal JSON copies remain; no performance or hard RSS guarantee.",
+    "Large real-world PBF/time/RSS acceptance remains outstanding."
+  ],
+  "github_ci": {
+    "run": 38871175390,
+    "result": "failed before runner allocation",
+    "all_runner_ids": 0,
+    "executed_steps": 0
+  },
+  "validation": {
+    "full_python_integration_tests": 9246,
+    "full_suite_worker_profile": "debug",
+    "full_suite_seconds": 277.69,
+    "release_targeted_tests": 1064,
+    "release_targeted_seconds": 75.28,
+    "new_retained_branch_cases": 167,
+    "rust_tests": 35,
+    "rustfmt": true,
+    "clippy_deny_warnings_all_targets": true,
+    "debug_build": true,
+    "release_build": true,
+    "installed_wheel_full_composition_smoke_debug_and_release": true
+  }
+}

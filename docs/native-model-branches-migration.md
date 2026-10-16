@@ -10,7 +10,7 @@ RiverBranch-Felder einschließlich Seitenereignissen und Seitenzuflüssen.
 Rust führt Seitennetze und Transfers zusammen, verwirft unbewiesene
 Terminal-Elternzweige und ermittelt Untergrundabschnitte. Danach folgen direkte
 Hauptlaufzweige, intrinsische Untergrundkennzeichen sowie die Montage von
-Punktereignissen, Wasserflächenpassagen, Struktureignissen, Querungen und
+Punktereignissen, Wasserflächenpassagen, Strukturereignissen, Querungen und
 Seitenzuflüssen auf Haupt- und Alternativrouten. Die vorhandenen nativen
 Fachkerne erhalten weiterhin die bisherigen Ordnungs-, Summations- und
 Laufzeitverträge. Python übergibt Handles und deklarative Regeln; keine
@@ -50,5 +50,16 @@ Abnahme mit großen realen PBFs.
 
 ## Prüfstand
 
-Die abschließenden Prüfzahlen und der Quellnachweis werden nach der vollständigen
-Debug-/Release-Prüfung ergänzt.
+9.246 vollständige Python-/Integrationstests mit frischem Debug-Worker und
+osmium sowie 1.064 gezielte Tests mit frischem Release-Worker bestehen.
+35 Rust-Tests, rustfmt und Clippy mit `-D warnings` für alle Targets bestehen
+ebenfalls. Ein separat installiertes Wheel prüft die gesamte Verkettung bis zur
+Zweigmontage mit Seitenereignissen, Alternativroute und unterirdischem
+Seitenzufluss sowohl mit Debug- als auch Release-Worker.
+
+Der Quellnachweis steht unter
+`migration-proofs/native-model-branches-reference-20261016.json`.
+GitHub-CI scheitert erneut vor Runnerzuweisung: Im Lauf 38871175390 haben
+alle fünf Jobs `runner_id=0` und keine ausgeführten Schritte. Die Ursache ist
+aus diesen Jobdaten nicht bestimmbar. Lokale Prüfungen ersetzen keine
+erfolgreiche GitHub-CI; der PR bleibt Draft.
