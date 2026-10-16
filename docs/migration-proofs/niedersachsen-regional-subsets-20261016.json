@@ -1,0 +1,246 @@
+{
+  "date": "2026-10-16",
+  "input": {
+    "url": "https://download.geofabrik.de/europe/germany/niedersachsen-261015.osm.pbf",
+    "bytes": 508022013,
+    "md5": "712fcaeb5ae99d15dd35b739ad89af0e",
+    "md5_matches_geofabrik": true,
+    "sha256": "36e4dd51aecbcae3df419343d818cab1c9e924fa57a59fff65fa83130abc6fa2",
+    "replication_timestamp": "2026-10-15T20:21:00Z"
+  },
+  "input_sha256_rechecked_after_run": "36e4dd51aecbcae3df419343d818cab1c9e924fa57a59fff65fa83130abc6fa2",
+  "source": {
+    "source_commit": "a6a0d1ae0d1d18f3f9fc6f5391cde93cf6e53e35",
+    "source_tree": "b64d147dbf919d240109a048c656de18a1710d60",
+    "source_sha256": {
+      "rust/catalogue-geometry/src/geos.rs": "e4d838723f3b714c8588b2f58077cb2e4b32966a1f26f512879098738de89f61",
+      "rust/catalogue-geometry/src/id_order.rs": "3dcb0faf5b593ef7205c55ebff6fd2668971c429e284aa12fa8311518a0891d4",
+      "rust/catalogue-geometry/src/main.rs": "c59358137d9c7d64ed418c5cd76989bb9cefa050ec72952506cd02881893e221",
+      "rust/catalogue-geometry/src/regional_subset.rs": "13ffaeab5ffeffe8dfe7a456fef1152d1d27d807c4ca2e4e15786ceb07441d60",
+      "rust/catalogue-geometry/src/worker_protocol.rs": "7768497cff458bee6ce27d52361752b4f1602e1396f35bd6a57116a2ec8f23a8",
+      "src/riverfahrplan/worker_session.py": "015c5d2d89fcf7f76daefcd71af0b8bd343d6fda08f9dd94be8d9e0eb00a3a5e",
+      "tests/test_regional_subset_rust.py": "9cbb6b4fb86a0d3e8f7d73076cd116381fc12e752773bd69b1dbb8739a0f8386"
+    },
+    "worker_sha256": "fc8e595fa3751696e9d07169e64a4a2624e0bd9871f9d72f00597da0f456db83",
+    "scenario_script_sha256": "0652a9890d04e21195b34fa0190e4cac9f60b1721e30c22db43b76e0a8e9a111",
+    "reference_selection_sha256": "d154b04735ea1576f097209f9e7382b4999d79355f786346a5fee683f11e06da",
+    "reference_script_sha256": "fca1491b5051eb4bff663ea8f09d87332cea0dae09e02347b14be18a22229ccc"
+  },
+  "environment": {
+    "memory_limit_bytes": 8589934592,
+    "cpu_limit": 8,
+    "worker_cache_limit_bytes": 6442450944
+  },
+  "reference_selection": {
+    "Q1644": {
+      "node_ids": {
+        "count": 415114,
+        "ordered_ids_sha256": "c4b4e761c24437dc0983f9d83939d52ee8194ed58fd5b13fb69ca2c2566061dd"
+      },
+      "way_ids": {
+        "count": 21764,
+        "ordered_ids_sha256": "40295dc5a0faef7517b15ae827fafca11e90b113394c03c807345ec856901905"
+      },
+      "relation_ids": {
+        "count": 879,
+        "ordered_ids_sha256": "fb477eca1884fa55d69b71a6f2aa2aeb5f7c22efce28db7a39578986e86c7069"
+      }
+    },
+    "Q701512": {
+      "node_ids": {
+        "count": 84778,
+        "ordered_ids_sha256": "3e39328c315adfd61cabe42fa64977b18492f08ef04c2e1955b81b780094592e"
+      },
+      "way_ids": {
+        "count": 4849,
+        "ordered_ids_sha256": "0569b9ffb24646c9aa8aca1f326b40d168605ad2ace096e31727469e6e011665"
+      },
+      "relation_ids": {
+        "count": 491,
+        "ordered_ids_sha256": "630167d0b074d15e08084e8a4eb43736abe778e660b0d1a2efc23294e155db8c"
+      }
+    },
+    "Q89992007": {
+      "node_ids": {
+        "count": 3800,
+        "ordered_ids_sha256": "0e162f2e08a10f2a2b8d7b6c34c9911525b72350b183e35f07f330e5e85c4f25"
+      },
+      "way_ids": {
+        "count": 134,
+        "ordered_ids_sha256": "bdc1634fecd7d30726068d335efc6c82b6e14c970e88bcb5175e1c06542783a0"
+      },
+      "relation_ids": {
+        "count": 21,
+        "ordered_ids_sha256": "4ef088ac95d3f60440cac485f1fff1b98e72471e8ec99e64e2ec38faea76d2ea"
+      }
+    }
+  },
+  "python_reference_acquisition": {
+    "source_counts": {
+      "nodes": 2967300,
+      "ways": 432634,
+      "relations": 8516
+    },
+    "diagnostic_wall_seconds": 58.33014107300005,
+    "scope": "reference acquisition while compiling; not a performance comparison"
+  },
+  "native_scenario": {
+    "imported_region": {
+      "dataset_counts": {
+        "nodes": 2967300,
+        "relations": 8516,
+        "ways": 432634
+      },
+      "estimated_bytes": 523930755,
+      "key": "region"
+    },
+    "index": {
+      "dataset_revision": 1,
+      "estimated_bytes": 468451283,
+      "key": "region"
+    },
+    "import_seconds": 8.83214396600033,
+    "index_seconds": 2.0754844490002142,
+    "records": [
+      {
+        "river_id": "Q1644",
+        "counts": {
+          "nodes": 415114,
+          "relations": 879,
+          "ways": 21764
+        },
+        "all_ordered_ids_equal": true,
+        "all_model_fields_equal": true,
+        "selection_seconds": 0.45503699999972014,
+        "subset_materialization_seconds": 0.6528242579997823,
+        "native_model_seconds": 8.002348167000491,
+        "artifacts": [
+          {
+            "path": "rivers/Q1644/river.json",
+            "sha256": "226c9bb28304406194fb35a51d254a8f11c7effee484dc5415928aaf0a3a6e4d",
+            "python_sha256": "226c9bb28304406194fb35a51d254a8f11c7effee484dc5415928aaf0a3a6e4d",
+            "byte_equal_to_python": true
+          },
+          {
+            "path": "rivers/Q1644/Q1644.svg",
+            "sha256": "477df9ccc6e8a2878aeda7c963b64da4e353758e7a83528ffe0b96ee4766b75b",
+            "python_sha256": "477df9ccc6e8a2878aeda7c963b64da4e353758e7a83528ffe0b96ee4766b75b",
+            "byte_equal_to_python": true
+          },
+          {
+            "path": "rivers/Q1644/Q1644.geojson",
+            "sha256": "a769120ab2f18ca74996b3dfd89f59aca64cc23317815a33924732e2feb9b850",
+            "python_sha256": "a769120ab2f18ca74996b3dfd89f59aca64cc23317815a33924732e2feb9b850",
+            "byte_equal_to_python": true
+          }
+        ]
+      },
+      {
+        "river_id": "Q701512",
+        "counts": {
+          "nodes": 84778,
+          "relations": 491,
+          "ways": 4849
+        },
+        "all_ordered_ids_equal": true,
+        "all_model_fields_equal": true,
+        "selection_seconds": 0.11744099000043207,
+        "subset_materialization_seconds": 0.139351261000229,
+        "native_model_seconds": 5.755189656000766,
+        "artifacts": [
+          {
+            "path": "rivers/Q701512/river.json",
+            "sha256": "004f5810bdd6b85fe8fbe4382bc9e792b5809ab50cf2fd4c652ccf2fc5977653",
+            "python_sha256": "004f5810bdd6b85fe8fbe4382bc9e792b5809ab50cf2fd4c652ccf2fc5977653",
+            "byte_equal_to_python": true
+          },
+          {
+            "path": "rivers/Q701512/Q701512.svg",
+            "sha256": "adae7e1f9eae5c2475ae09aeffd9da95942f10f02b98a5348fa94b06c9a42c7c",
+            "python_sha256": "adae7e1f9eae5c2475ae09aeffd9da95942f10f02b98a5348fa94b06c9a42c7c",
+            "byte_equal_to_python": true
+          },
+          {
+            "path": "rivers/Q701512/Q701512.geojson",
+            "sha256": "de38d1174221411c8c32ac0f74fe3d195bf9e588fea7713b567a9278c502a6b9",
+            "python_sha256": "de38d1174221411c8c32ac0f74fe3d195bf9e588fea7713b567a9278c502a6b9",
+            "byte_equal_to_python": true
+          }
+        ]
+      },
+      {
+        "river_id": "Q89992007",
+        "counts": {
+          "nodes": 3800,
+          "relations": 21,
+          "ways": 134
+        },
+        "all_ordered_ids_equal": true,
+        "all_model_fields_equal": true,
+        "selection_seconds": 0.0061434580002242,
+        "subset_materialization_seconds": 0.004575599000418151,
+        "native_model_seconds": 0.10163252599977568,
+        "artifacts": [
+          {
+            "path": "rivers/Q89992007/river.json",
+            "sha256": "7a54002329ea9c4b25271a4a63dc7035b70c23b13decbb2edb7c25800308e6dd",
+            "python_sha256": "7a54002329ea9c4b25271a4a63dc7035b70c23b13decbb2edb7c25800308e6dd",
+            "byte_equal_to_python": true
+          },
+          {
+            "path": "rivers/Q89992007/Q89992007.svg",
+            "sha256": "e3b54285703e43f2598f0fbe77d9bcee69f31a9881b6db21570d18d6b82b4662",
+            "python_sha256": "e3b54285703e43f2598f0fbe77d9bcee69f31a9881b6db21570d18d6b82b4662",
+            "byte_equal_to_python": true
+          },
+          {
+            "path": "rivers/Q89992007/Q89992007.geojson",
+            "sha256": "fe59796447bd0d3c1e2ef3964d7e160ad7bb5e56b744e11557a90cb138cbc09a",
+            "python_sha256": "fe59796447bd0d3c1e2ef3964d7e160ad7bb5e56b744e11557a90cb138cbc09a",
+            "byte_equal_to_python": true
+          }
+        ]
+      }
+    ],
+    "final_stats": {
+      "pid": 14,
+      "retained_dataset_estimated_bytes": 0,
+      "retained_datasets": 0,
+      "retained_json_bytes": 0,
+      "retained_json_limit": 6442450944,
+      "retained_regional_index_estimated_bytes": 0,
+      "retained_regional_indices": 0,
+      "retained_values": 0
+    },
+    "scenario_wall_seconds": 57.11803603000044,
+    "sampled_scenario_peak_tree_rss_bytes": 3024056320,
+    "sample_count": 654,
+    "sample_interval_seconds": 0.05,
+    "scope": "native PBF region import once; retained native index and three ordered subsets/models; Python references and existing QA/export adapters use saved Python subsets; not complete regional driver",
+    "limits": [
+      "Scenario includes Python reference-model calculation and artifact comparisons; no end-to-end speedup or RAM comparison with regional CLI.",
+      "50-ms RSS sum may double-count shared pages and miss short peaks.",
+      "Three selected rivers, not full regional batch.",
+      "Artifacts compared with fresh Python pipeline using identical flags; regional postprocessing/area enrichment and global catalogue/manifest are outside this scenario.",
+      "Startup overlapped a Rust test run; all timings and RSS are diagnostic only, not isolated benchmark measurements."
+    ]
+  },
+  "local_validation": {
+    "release_pytest": {
+      "passed": 834,
+      "seconds": 96.95,
+      "includes_new_regional_tests": 63
+    },
+    "rust_tests_passed": 40,
+    "rustfmt_check": "passed",
+    "clippy_all_targets_locked_deny_warnings": "passed",
+    "full_python_suite_rerun": false,
+    "github_ci_completion_gate": false
+  },
+  "remaining": [
+    "Wire retained regional source/index/subsets into existing regional driver.",
+    "Preserve catalogue, cache fingerprints, area enrichment, QA/export and job coordination contracts.",
+    "Repeat final regional artifact comparison including catalogue/manifest and area enrichment.",
+    "Measure controlled end-to-end time and process-tree RSS before changing defaults."
+  ]
+}
