@@ -24,6 +24,7 @@ mod model_complete;
 mod model_connections;
 mod model_features;
 mod model_finalize;
+mod model_geometry_input;
 mod model_qa;
 mod model_side_features;
 mod model_side_networks;

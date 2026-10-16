@@ -96,3 +96,15 @@ PBF-Laden und unverändert rund 5,29 GiB abgetasteter Prozessbaum-RSS.
 590 gezielte Release-Tests und 35 Rust-Tests bestehen. Details:
 native-polygon-route-index.md. Große interne JSON-Pakete/Kopien und die
 umfassende Leistungs-/RAM-Abnahme bleiben offen; Python bleibt Standard.
+
+
+Interne Geometriepakete für Flächen, Bauwerke und Brücken sind nun auf
+Kandidaten, Pfad und benötigte Mitglieder/Wasserflächengrenzen begrenzt. Alle
+zwölf Ergebnisdateien der Niedersachsen-Auswahl bleiben bytegleich. Im
+abwechselnden direkten Elbe-Vergleich sinkt die Modellzeit von 15,5–16,2 auf
+13,5–14,0 s; die Oker-Zweigstufe sinkt im regionalen Einzellauf von 8,0 auf
+4,1 s. Der Gesamtlauf ist wegen auch langsamerer anderer Phasen diesmal
+länger (183,9 statt 145,1 s), ohne nachgewiesenen RAM-Vorteil. 590 gezielte
+Release-Tests, 35 Rust-Tests, rustfmt und Clippy bestehen. Details:
+native-geometry-packets.md. Lokale Prüfungen sind maßgeblich; GitHub-CI wird
+auf Nutzerwunsch nicht als Abschlussbedingung verwendet. Python bleibt Standard.

@@ -74,29 +74,15 @@ pub(super) fn build(
         .map(|(id, distance)| json!({"id":id,"distance_m":distance}))
         .collect();
     let main_ids = &state["graph"]["main_way_ids"];
-    let nodes: Vec<_> = order
-        .nodes
-        .iter()
-        .map(|id| {
-            let n = &data.nodes[id];
-            json!({"id":id,"lon":n.lon,"lat":n.lat})
-        })
-        .collect();
-    let ways: Vec<_> = order
-        .ways
-        .iter()
-        .map(|id| {
-            let w = &data.ways[id];
-            json!({"id":id,"nodes":w.nodes,"tags":w.tags})
-        })
-        .collect();
-    let relations:Vec<_>=order.relations.iter().map(|id|{let r=&data.relations[id];json!({"id":id,"tags":r.tags,
-        "outer_way_ids":r.members.iter().filter(|m|m.kind=="way" && m.role.as_deref()!=Some("inner")).filter_map(|m|m.r#ref).collect::<Vec<_>>(),
-        "inner_way_ids":r.members.iter().filter(|m|m.kind=="way" && m.role.as_deref()==Some("inner")).filter_map(|m|m.r#ref).collect::<Vec<_>>()})}).collect();
     let plans = execute(
         "--passage-nodes",
-        json!({"schema_version":17,"nodes":nodes,"ways":ways,"relations":relations,
-        "path":path,"relation_ids":order.relations,"way_ids":order.ways,"member_way_ids":[]}),
+        crate::model_geometry_input::passages(
+            data,
+            &path,
+            &order.relations,
+            &order.ways,
+            &HashSet::new(),
+        )?,
     )?;
     let plain_ways: Vec<_> = order
         .ways
@@ -211,23 +197,17 @@ pub(super) fn build(
         .iter()
         .map(|s| json!({"nodes":s["nodes"],"start_distance_m":s["start_distance_m"]}))
         .collect();
-    let structure_relations: Vec<_> = relation_members
-        .iter()
-        .map(|r| {
-            let id = r["id"].as_i64().unwrap();
-            let mut r = r.clone();
-            r["tags"] = json!(data.relations[&id].tags);
-            r
-        })
-        .collect();
     let structure = execute(
         "--structure-events",
-        json!({"schema_version":38,"geodesic_runtime":state["geodesic_runtime"],"relations_only":false,
-        "nodes":nodes,"ways":ways,"relations":structure_relations,"path":path,"segments":short_segments,
+        crate::model_geometry_input::structures(
+            data,
+            json!({"schema_version":38,"geodesic_runtime":state["geodesic_runtime"],"relations_only":false,
+        "path":path,"segments":short_segments,
         "node_events":array(&state["events"] )?.iter().map(|e|json!({"id":e["node_id"],"kind":e["kind"]})).collect::<Vec<_>>(),
         "passages":passages.iter().map(|p|json!({"object_type":p["object_type"],"osm_id":p["osm_id"],"downstream_node_id":p["downstream_node_id"],
             "upstream_node_id":p["upstream_node_id"],"downstream_km":p["downstream_km"],"upstream_km":p["upstream_km"]})).collect::<Vec<_>>(),
         "way_rules":config.way_rules,"relation_rules":config.relation_rules}),
+        )?,
     )?;
     for e in array(&structure["events"])? {
         projected.push(event(
@@ -240,28 +220,14 @@ pub(super) fn build(
             e["match_method"].clone(),
         ));
     }
-    let spaces: HashSet<_> = config.whitespace.chars().collect();
-    let crossing_ways: Vec<_> = ways
-        .iter()
-        .map(|w| {
-            let mut w = w.clone();
-            let tunnel = w["tags"]["tunnel"].as_str().unwrap_or("");
-            let normalized = if tunnel
-                .trim_matches(|c| spaces.contains(&c))
-                .eq_ignore_ascii_case("culvert")
-            {
-                "culvert"
-            } else {
-                ""
-            };
-            w["tunnel_normalized"] = json!(normalized);
-            w
-        })
-        .collect();
     let crossings = execute(
         "--crossings",
-        json!({"schema_version":37,"geodesic_runtime":state["geodesic_runtime"],
-        "main_way_ids":main_ids,"segments":short_segments,"nodes":nodes,"ways":crossing_ways}),
+        crate::model_geometry_input::crossings(
+            data,
+            json!({"schema_version":37,"geodesic_runtime":state["geodesic_runtime"],
+        "main_way_ids":main_ids,"segments":short_segments}),
+            &config.whitespace,
+        )?,
     )?;
     for e in array(&crossings["events"])? {
         projected.push(event(
