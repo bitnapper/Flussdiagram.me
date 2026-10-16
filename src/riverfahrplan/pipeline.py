@@ -244,7 +244,10 @@ def process(
     geojson_backend=None,
     model_backend="python",
     model_json_backend=None,
+    native_dataset_key=None,
 ):
+    if native_dataset_key is not None and model_backend != "native":
+        raise ValueError("A retained dataset requires the native model backend")
     validate_model_backend(model_backend, rust_command)
     adapter_backend=model_adapter_backend(model_backend)
     metadata_backend = adapter_backend if metadata_backend is None else metadata_backend
@@ -260,7 +263,7 @@ def process(
         from .native_model import native_model_result
         progress("Hydrologie: berechne vollständiges Modell im nativen Worker …")
         result,model=native_model_result(dataset,wikidata_id,rust_command=rust_command,
-            way_river_ids=way_river_ids,stage_timings=model_stages)
+            way_river_ids=way_river_ids,stage_timings=model_stages,retained_dataset_key=native_dataset_key)
         if phase_timings is not None:
             phase_timings["native_model_seconds"]=round(time.perf_counter()-phase_started,3)
     else:

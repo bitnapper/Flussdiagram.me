@@ -166,3 +166,25 @@ def test_worker_change_invalidates_measurement(setup,monkeypatch,tmp_path):
     monkeypatch.setattr(benchmark.subprocess,'run',changed)
     assert benchmark.main([*args,'--model-backend','native','--rust-command',str(worker)])==1
     assert json.loads((output/'benchmark.json').read_text())['status']=='failed'
+
+
+def test_retained_regional_flags_are_recorded_and_forwarded(setup, monkeypatch, tmp_path):
+    _, output, calls, args = setup
+    worker = tmp_path/'worker'
+    worker.write_text('binary')
+    monkeypatch.setattr(benchmark, 'backend_fingerprint', lambda components, command: {'components': components})
+    assert benchmark.main([*args, '--model-backend', 'native', '--rust-command', str(worker),
+                           '--regional-backend', 'native', '--native-cache-mib', '6144', '--jobs', '1']) == 0
+    report = json.loads((output/'benchmark.json').read_text())
+    assert report['backends']['regional_backend'] == 'native'
+    assert report['options']['native_cache_mib'] == 6144
+    assert all(c[c.index('--regional-backend')+1] == 'native' and
+               c[c.index('--native-cache-mib')+1] == '6144' for c in calls)
+
+
+@pytest.mark.parametrize('options', [[], ['--model-backend', 'native'],
+                                    ['--model-backend', 'native', '--jobs', '1', '--native-cache-mib', '0']])
+def test_invalid_retained_regional_options_do_not_start_build(setup, options):
+    _, output, calls, args = setup
+    assert benchmark.main([*args, '--regional-backend', 'native', *options]) == 1
+    assert not calls and not output.exists()

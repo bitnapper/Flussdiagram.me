@@ -37,22 +37,26 @@ def _restore(value):
     return RiverModel.from_dict(value)
 
 
-def native_model_result(dataset,river_id,*,rust_command,way_river_ids=None,stage_timings=None,pbf=False,osmium_command='osmium',timeout=300,include_graph=True):
+def native_model_result(dataset,river_id,*,rust_command,way_river_ids=None,stage_timings=None,pbf=False,osmium_command='osmium',timeout=300,include_graph=True,retained_dataset_key=None):
     """Return native graph and model; reuse caller sessions without retaining temporaries.
 
     The pipeline restores the native graph for existing QA/export adapters.
+    A supplied retained dataset stays owned by its caller.
     Pure model APIs omit that graph transfer. PBF import constructs no Python OSM data.
     """
+    if retained_dataset_key is not None and (pbf or not isinstance(rust_command,RustWorkerSession)):
+        raise ValueError('A retained dataset requires its caller-owned worker session')
     context=nullcontext(rust_command) if isinstance(rust_command,RustWorkerSession) else RustWorkerSession(rust_command)
     with context as session:
-        key='native-'+uuid4().hex;model_key=key+'-model'
+        key=retained_dataset_key or 'native-'+uuid4().hex;model_key='native-model-'+uuid4().hex
         def timed(name,call):
             started=time.perf_counter();result=call()
             if stage_timings is not None:stage_timings[name]=round(time.perf_counter()-started,3)
             return result
         try:
-            if pbf:timed('native_import_seconds',lambda:session.import_pbf(key,dataset,osmium_command=osmium_command,timeout=timeout))
-            else:timed('native_import_seconds',lambda:session.import_dataset(key,dataset,timeout=timeout))
+            if retained_dataset_key is None:
+                if pbf:timed('native_import_seconds',lambda:session.import_pbf(key,dataset,osmium_command=osmium_command,timeout=timeout))
+                else:timed('native_import_seconds',lambda:session.import_dataset(key,dataset,timeout=timeout))
             timed('native_start_seconds',lambda:session.dataset_model_start(key,river_id,save_as=model_key,timeout=timeout))
             for stage in ('features','connections','transfers','side_networks','branches','finalize'):
                 options={'way_river_ids':way_river_ids} if stage=='finalize' else {}
@@ -61,7 +65,7 @@ def native_model_result(dataset,river_id,*,rust_command,way_river_ids=None,stage
             return graph,_restore(session.get(model_key,pointer='/model'))
         finally:
             failed=sys.exc_info()[0] is not None
-            for handle in (model_key,key):
+            for handle in ((model_key,) if retained_dataset_key is not None else (model_key,key)):
                 try:session.drop(handle)
                 except ValueError:
                     if not failed:raise
