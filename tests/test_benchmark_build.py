@@ -138,3 +138,31 @@ def test_make_uses_only_configured_extracts_and_preserves_argument_boundaries(tm
     assert args[args.index("--work-dir")+1] == "space in path"
     assert [args[i+1] for i, a in enumerate(args) if a == "--pbf-input"] == [
         "var/pbf/germany-latest.osm.pbf", "var/pbf/france-latest.osm.pbf"]
+
+
+def test_native_backend_is_explicit_and_fingerprinted(setup,monkeypatch,tmp_path):
+    _,output,calls,args=setup
+    worker=tmp_path/'worker';worker.write_text('binary')
+    monkeypatch.setattr(benchmark,'backend_fingerprint',lambda components,command:{'components':components,'worker_sha256':benchmark.file_digest(command)})
+    assert benchmark.main([*args,'--model-backend','native','--rust-command',str(worker)])==0
+    report=json.loads((output/'benchmark.json').read_text())
+    assert report['backend']=='native' and report['backends']['components']['model']=='native'
+    assert all(c[c.index('--model-backend')+1]=='native' and c[c.index('--rust-command')+1]==str(worker) for c in calls)
+
+
+def test_native_without_worker_never_starts_build(setup):
+    _,output,calls,args=setup
+    assert benchmark.main([*args,'--model-backend','native'])==1
+    assert not calls and not output.exists()
+
+
+def test_worker_change_invalidates_measurement(setup,monkeypatch,tmp_path):
+    _,output,calls,args=setup
+    worker=tmp_path/'worker';worker.write_text('binary')
+    monkeypatch.setattr(benchmark,'backend_fingerprint',lambda components,command:{'components':components,'worker_sha256':benchmark.file_digest(command)})
+    original=benchmark.subprocess.run
+    def changed(command,check):
+        result=original(command,check);worker.write_text('changed');return result
+    monkeypatch.setattr(benchmark.subprocess,'run',changed)
+    assert benchmark.main([*args,'--model-backend','native','--rust-command',str(worker)])==1
+    assert json.loads((output/'benchmark.json').read_text())['status']=='failed'
