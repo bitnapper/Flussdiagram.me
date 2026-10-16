@@ -1,0 +1,206 @@
+//! Retained branch assembly through direct contacts, underground and side features.
+use crate::{pbf, raw, worker_protocol::execute};
+use serde::Deserialize;
+use serde_json::{json, Value};
+use std::collections::{BTreeMap, HashSet};
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct Configuration {
+    schema_version: u32,
+    ordering: String,
+    pub(crate) sum_mode: String,
+    pub(crate) minimum_km: f64,
+    pub(crate) whitespace: String,
+    pub(crate) geos_library: String,
+    pub(crate) geos_version: String,
+    pub(crate) feature_specs: Value,
+    pub(crate) way_rules: Value,
+    pub(crate) relation_rules: Value,
+}
+pub(crate) fn array(v: &Value) -> Result<&Vec<Value>, String> {
+    v.as_array()
+        .ok_or_else(|| "missing branch composition list".into())
+}
+pub(crate) fn id(v: &Value) -> Result<i64, String> {
+    v.as_i64()
+        .ok_or_else(|| "invalid branch composition ID".into())
+}
+pub(crate) fn number(v: &Value) -> Result<f64, String> {
+    v.as_f64()
+        .filter(|n| n.is_finite())
+        .ok_or_else(|| "invalid branch composition number".into())
+}
+pub(crate) fn complete(mut b: Value) -> Result<Value, String> {
+    let object = b
+        .as_object_mut()
+        .ok_or("invalid branch composition record")?;
+    for k in [
+        "side",
+        "rejoin_node_id",
+        "rejoin_km",
+        "waterway_type",
+        "ref",
+        "relation_id",
+        "wikidata_id",
+        "river_id",
+        "path_length_km",
+        "name_source",
+        "side_distance_km",
+        "side_route_index",
+        "junction_lon",
+        "junction_lat",
+        "transfer_role",
+    ] {
+        object.entry(k).or_insert(Value::Null);
+    }
+    for k in [
+        "way_ids",
+        "path_node_ids",
+        "connections",
+        "qa_flags",
+        "side_tributaries",
+        "side_events",
+        "side_paths",
+        "underground_sections",
+        "junction_areas",
+        "transfer_connections",
+    ] {
+        object.entry(k).or_insert_with(|| json!([]));
+    }
+    object.entry("underground").or_insert(json!(false));
+    Ok(b)
+}
+pub(crate) fn memberships(data: &pbf::Imported) -> Result<BTreeMap<i64, Vec<i64>>, String> {
+    let order = data.order.as_ref().ok_or("missing native dataset order")?;
+    let mut index: BTreeMap<i64, Vec<i64>> = BTreeMap::new();
+    for rid in &order.relations {
+        let r = &data.relations[rid];
+        if raw::tag(&r.tags, "type") != "waterway" && !r.tags.contains_key("waterway") {
+            continue;
+        }
+        let mut seen = HashSet::new();
+        for wid in r
+            .members
+            .iter()
+            .filter(|m| m.kind == "way")
+            .filter_map(|m| m.r#ref)
+        {
+            if seen.insert(wid) {
+                index.entry(wid).or_default().push(*rid);
+            }
+        }
+    }
+    Ok(index)
+}
+pub(crate) fn build(
+    data: &pbf::Imported,
+    mut state: Value,
+    c: Configuration,
+) -> Result<Value, String> {
+    if c.schema_version != 80
+        || c.ordering != "cpython_64_networkx_filtered_v1"
+        || !matches!(c.sum_mode.as_str(), "plain" | "compensated")
+        || !c.minimum_km.is_finite()
+        || c.minimum_km < 0.
+        || state["schema_version"] != 1
+        || !state.is_object()
+    {
+        return Err("model branches requires schema_version 80 and native model state".into());
+    }
+    let path = array(&state["positions"]["path_node_ids"])?;
+    let distances = array(&state["positions"]["distances_m"])?;
+    if path.is_empty() || path.len() != distances.len() {
+        return Err("invalid retained branch positions".into());
+    }
+    for (node, distance) in path.iter().zip(distances) {
+        if !data.nodes.contains_key(&id(node)?) {
+            return Err("unknown retained branch node".into());
+        }
+        number(distance)?;
+    }
+    array(&state["passages"]).map_err(|_| "branches require feature composition")?;
+    array(&state["projected_events"]).map_err(|_| "branches require feature composition")?;
+    let mut branches = array(&state["side_network_branches"])?.clone();
+    branches.extend(array(&state["transfer_branches"])?.iter().cloned());
+    let records:Vec<_>=branches.iter().map(|b|json!({"kind":b["kind"],"relation_id":b["relation_id"],"junction_node_id":b["junction_node_id"],"rejoin_node_id":b["rejoin_node_id"],
+        "contact_ids":b["connections"].as_array().map(|ports|ports.iter().map(|p|p["node_id"].clone()).collect::<Vec<_>>()).unwrap_or_default()})).collect();
+    let keep = execute(
+        "--model-finalize",
+        json!({"schema_version":35,"mode":"filter","endpoints":[path[0],path[path.len()-1]],"diagnostics":state["terminal_diagnostics"],"branches":records}),
+    )?;
+    branches = array(&keep["keep_indices"])?
+        .iter()
+        .map(|i| {
+            let index = i
+                .as_u64()
+                .and_then(|n| usize::try_from(n).ok())
+                .ok_or("invalid publication index")?;
+            complete(
+                branches
+                    .get(index)
+                    .ok_or("unknown publication index")?
+                    .clone(),
+            )
+        })
+        .collect::<Result<Vec<_>, String>>()?;
+    for b in &mut branches {
+        let runs = crate::model_underground::runs(data, &state, &c, Some(b))?;
+        b["underground_sections"] = runs["sections"].clone();
+        b["underground"] = runs["full"].clone();
+    }
+    let order = data.order.as_ref().ok_or("missing native dataset order")?;
+    let nodes: Vec<_> = order
+        .nodes
+        .iter()
+        .map(|id| {
+            let n = &data.nodes[id];
+            json!({"id":id,"lon":n.lon,"lat":n.lat})
+        })
+        .collect();
+    let ways: Vec<_> = order
+        .ways
+        .iter()
+        .map(|id| {
+            let w = &data.ways[id];
+            json!({"id":id,"nodes":w.nodes,"tags":w.tags})
+        })
+        .collect();
+    let relations: Vec<_> = order
+        .relations
+        .iter()
+        .map(|id| json!({"id":id,"tags":data.relations[id].tags}))
+        .collect();
+    let edges: Vec<_> = array(&state["graph"]["edges"])?
+        .iter()
+        .map(|e| json!({"a":e["nodes"][0],"b":e["nodes"][1],"way_ids":e["way_ids"]}))
+        .collect();
+    let context = &state["terminal_context"];
+    let parent_ids = if context.is_null() {
+        json!([])
+    } else {
+        context
+            .get("all_parent_way_ids")
+            .unwrap_or(&context["way_ids"])
+            .clone()
+    };
+    let direct = execute(
+        "--direct-branches",
+        json!({"schema_version":42,"nodes":nodes,"ways":ways,"relations":relations,"memberships":memberships(data)?,"edges":edges,
+        "path":path,"main_nodes":path,"main_index":path.iter().enumerate().map(|(index,node)|json!({"node":node,"index":index})).collect::<Vec<_>>(),
+        "distances":path.iter().zip(distances).map(|(node,distance_m)|json!({"node":node,"distance_m":distance_m})).collect::<Vec<_>>(),"mouth":path[0],"main_name":state["river_name"],
+        "main_way_ids":state["graph"]["main_way_ids"],"parent_way_ids":parent_ids,"side_way_ids":state["side_stream_way_ids"],"transfer_way_ids":state["transfer_way_ids"]}),
+    )?;
+    let mut flagger = crate::model_underground::Flagger::new(data, &state, &c)?;
+    for raw in array(&direct["branches"])? {
+        let mut b = complete(raw.clone())?;
+        b["underground"] = json!(flagger.branch(id(&b["way_id"])?, b["relation_id"].as_i64())?);
+        branches.push(b);
+    }
+    crate::model_side_features::attach(data, &state, &c, &mut branches, &mut flagger)?;
+    let main_runs = crate::model_underground::runs(data, &state, &c, None)?;
+    state["branches"] = json!(branches);
+    state["suppressed_mouth_way_ids"] = direct["suppressed_mouth_way_ids"].clone();
+    state["incomplete_side_stream_paths"] = direct["incomplete_side_paths"].clone();
+    state["underground_main_sections"] = main_runs["sections"].clone();
+    Ok(state)
+}

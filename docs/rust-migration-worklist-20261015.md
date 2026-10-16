@@ -54,3 +54,9 @@ Pfadsuche, Gruppen, Metadaten und Routen-/Zweigmontage. Details:
 native-model-side-networks-migration.md. Nächste Grenze ist die Zusammenführung
 mit Transfers, direkten Hauptlaufzweigen und der Untergrund-/Merkmalsmontage;
 danach folgen Quellbildung, Spenderentscheidungen und Modellfinalisierung.
+
+Auch die Zusammenführung von Seitennetzen und Transfers, direkte
+Hauptlaufzweige sowie Untergrund- und Seitenmerkmalsmontage laufen nun aus dem
+gehaltenen Zustand; siehe native-model-branches-migration.md. Nächste Grenze
+sind Quellbildung, Spenderentscheidungen und Modellfinalisierung, anschließend
+Regional-/CLI-Komposition. Python bleibt weiterhin Standard.
