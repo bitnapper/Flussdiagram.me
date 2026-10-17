@@ -177,6 +177,21 @@ class RustWorkerSession:
         """Create a typed retained river dataset from a prepared region."""
         return self.operation({'op':'dataset_regional_subset','key':key,'river_id':river_id,'save_as':save_as},timeout=timeout)
 
+    def dataset_regional_model_batch(self, key, jobs, *, way_river_ids=None,
+                                     include_graph=False, timeout=1800):
+        """Select and compute ordered jobs in one serial Rust request (schema 85).
+
+        Jobs contain river_id and a fresh save_as key. Successful graph/model
+        values are caller-owned until drop; item errors do not stop later jobs.
+        The timeout covers the entire request, and kills it without retry.
+        """
+        return self.operation({'op':'dataset_regional_model_batch','key':key,
+            'schema_version':85,'jobs':list(jobs),'include_graph':include_graph,
+            'configuration':{stage:model_configuration(stage, river_id='',
+                way_river_ids=way_river_ids if stage == 'finalize' else None)
+                for stage in ('start','features','connections','transfers','side_networks','branches','finalize')}},
+            timeout=timeout)
+
     def dataset_graph(self,key,river_id,*,save_as=None,return_result=True,timeout=300):
         from .graph_rust import geodesic_runtime_contract
         return self.operation({'op':'dataset_graph','key':key,'river_id':river_id,'geodesic_runtime':geodesic_runtime_contract(),
@@ -191,65 +206,25 @@ class RustWorkerSession:
             return_result=return_result,timeout=timeout)
 
     def dataset_model_start(self,key,river_id,*,save_as,timeout=300):
-        from .graph_rust import geodesic_runtime_contract
-        from .main_path_rust import id_order_contract
-        from .path_events import feature_rules
-        return self.operation({'op':'dataset_model_start','key':key,'save_as':save_as,
-            'configuration':{'schema_version':75,'river_id':river_id,
-                'geodesic_runtime':geodesic_runtime_contract(),'ordering':id_order_contract(),
-                'sum_mode':'compensated' if sum([1e16,1.0,1.0])==1e16+2.0 else 'plain',
-                'feature_specs':feature_rules()}},timeout=timeout)
+        return self.operation({'op': 'dataset_model_start', 'key': key, 'save_as': save_as, 'configuration': model_configuration('start', river_id=river_id, way_river_ids=None)}, timeout=timeout)
 
     def dataset_model_features(self,key,model_key,*,save_as,timeout=300):
-        from .passage_polygons import geos_runtime
-        from .path_events import feature_rules
-        from .feature_specs import NETWORK_NODE_SCOPE
-        from .structure_relations import WAY_EVENT_RULES,STRUCTURE_EVENT_RULES
-        from .catalogue_rust import unicode_name_contract
-        library,version=geos_runtime()
-        return self.operation({'op':'dataset_model_features','key':key,'model_key':model_key,'save_as':save_as,
-            'configuration':{'schema_version':76,'geos_library':library,'geos_version':version,
-                'feature_specs':feature_rules(),'network_feature_specs':feature_rules((NETWORK_NODE_SCOPE,)),
-                'way_rules':WAY_EVENT_RULES,'relation_rules':STRUCTURE_EVENT_RULES,
-                'whitespace':unicode_name_contract()[1]}},timeout=timeout)
+        return self.operation({'op': 'dataset_model_features', 'key': key, 'model_key': model_key, 'save_as': save_as, 'configuration': model_configuration('features', river_id=None, way_river_ids=None)}, timeout=timeout)
 
     def dataset_model_finalize(self,key,model_key,*,save_as,way_river_ids=None,timeout=300):
-        from .catalogue_rust import unicode_name_contract
-        return self.operation({'op':'dataset_model_finalize','key':key,'model_key':model_key,'save_as':save_as,
-            'configuration':{'schema_version':81,'casefold':unicode_name_contract()[0],
-                'way_river_ids':[{'way_id':way_id,'river_id':river_id} for way_id,river_id in (way_river_ids or {}).items()]}},timeout=timeout)
+        return self.operation({'op': 'dataset_model_finalize', 'key': key, 'model_key': model_key, 'save_as': save_as, 'configuration': model_configuration('finalize', river_id=None, way_river_ids=way_river_ids)}, timeout=timeout)
 
     def dataset_model_branches(self,key,model_key,*,save_as,timeout=300):
-        from .main_path_rust import id_order_contract
-        from .catalogue_rust import unicode_name_contract
-        from .passage_polygons import geos_runtime
-        from .path_events import feature_rules
-        from .structure_relations import WAY_EVENT_RULES,STRUCTURE_EVENT_RULES
-        from .hydrology import MIN_UNDERGROUND_KM
-        library,version=geos_runtime()
-        return self.operation({'op':'dataset_model_branches','key':key,'model_key':model_key,'save_as':save_as,
-            'configuration':{'schema_version':80,'ordering':id_order_contract(),
-                'sum_mode':'compensated' if sum([1e16,1.0,1.0])==1e16+2.0 else 'plain',
-                'minimum_km':MIN_UNDERGROUND_KM,'whitespace':unicode_name_contract()[1],
-                'geos_library':library,'geos_version':version,'feature_specs':feature_rules(),
-                'way_rules':WAY_EVENT_RULES,'relation_rules':STRUCTURE_EVENT_RULES}},timeout=timeout)
+        return self.operation({'op': 'dataset_model_branches', 'key': key, 'model_key': model_key, 'save_as': save_as, 'configuration': model_configuration('branches', river_id=None, way_river_ids=None)}, timeout=timeout)
 
     def dataset_model_side_networks(self,key,model_key,*,save_as,timeout=300):
-        from .main_path_rust import id_order_contract
-        return self.operation({'op':'dataset_model_side_networks','key':key,'model_key':model_key,'save_as':save_as,
-            'configuration':{'schema_version':79,'ordering':id_order_contract(),
-                'sum_mode':'compensated' if sum([1e16,1.0,1.0])==1e16+2.0 else 'plain'}},timeout=timeout)
+        return self.operation({'op': 'dataset_model_side_networks', 'key': key, 'model_key': model_key, 'save_as': save_as, 'configuration': model_configuration('side_networks', river_id=None, way_river_ids=None)}, timeout=timeout)
 
     def dataset_model_transfers(self,key,model_key,*,save_as,timeout=300):
-        from .main_path_rust import id_order_contract
-        return self.operation({'op':'dataset_model_transfers','key':key,'model_key':model_key,'save_as':save_as,
-            'configuration':{'schema_version':78,'ordering':id_order_contract(),
-                'sum_mode':'compensated' if sum([1e16,1.0,1.0])==1e16+2.0 else 'plain'}},timeout=timeout)
+        return self.operation({'op': 'dataset_model_transfers', 'key': key, 'model_key': model_key, 'save_as': save_as, 'configuration': model_configuration('transfers', river_id=None, way_river_ids=None)}, timeout=timeout)
 
     def dataset_model_connections(self,key,model_key,*,save_as,way_river_ids=None,timeout=300):
-        return self.operation({'op':'dataset_model_connections','key':key,'model_key':model_key,'save_as':save_as,
-            'configuration':{'schema_version':77,'way_river_ids':[
-                {'way_id':way_id,'river_id':river_id} for way_id,river_id in (way_river_ids or {}).items()]}},timeout=timeout)
+        return self.operation({'op': 'dataset_model_connections', 'key': key, 'model_key': model_key, 'save_as': save_as, 'configuration': model_configuration('connections', river_id=None, way_river_ids=way_river_ids)}, timeout=timeout)
 
     def close(self):
         if os.getpid()!=self.owner:self._closed=True;return
@@ -285,3 +260,41 @@ def native_pipeline_session(function):
             bound.arguments['rust_command']=session
             return function(*bound.args,**bound.kwargs)
     return wrapped
+
+
+def model_configuration(stage, *, river_id=None, way_river_ids=None):
+    """One runtime/rule contract for staged and batch native models."""
+    if stage == 'start':
+        from .graph_rust import geodesic_runtime_contract
+        from .main_path_rust import id_order_contract
+        from .path_events import feature_rules
+        return {'schema_version': 75, 'river_id': river_id, 'geodesic_runtime': geodesic_runtime_contract(), 'ordering': id_order_contract(), 'sum_mode': 'compensated' if sum([1e+16, 1.0, 1.0]) == 1e+16 + 2.0 else 'plain', 'feature_specs': feature_rules()}
+    if stage == 'features':
+        from .passage_polygons import geos_runtime
+        from .path_events import feature_rules
+        from .feature_specs import NETWORK_NODE_SCOPE
+        from .structure_relations import WAY_EVENT_RULES, STRUCTURE_EVENT_RULES
+        from .catalogue_rust import unicode_name_contract
+        library, version = geos_runtime()
+        return {'schema_version': 76, 'geos_library': library, 'geos_version': version, 'feature_specs': feature_rules(), 'network_feature_specs': feature_rules((NETWORK_NODE_SCOPE,)), 'way_rules': WAY_EVENT_RULES, 'relation_rules': STRUCTURE_EVENT_RULES, 'whitespace': unicode_name_contract()[1]}
+    if stage == 'connections':
+        return {'schema_version': 77, 'way_river_ids': [{'way_id': way_id, 'river_id': river_id} for way_id, river_id in (way_river_ids or {}).items()]}
+    if stage == 'transfers':
+        from .main_path_rust import id_order_contract
+        return {'schema_version': 78, 'ordering': id_order_contract(), 'sum_mode': 'compensated' if sum([1e+16, 1.0, 1.0]) == 1e+16 + 2.0 else 'plain'}
+    if stage == 'side_networks':
+        from .main_path_rust import id_order_contract
+        return {'schema_version': 79, 'ordering': id_order_contract(), 'sum_mode': 'compensated' if sum([1e+16, 1.0, 1.0]) == 1e+16 + 2.0 else 'plain'}
+    if stage == 'branches':
+        from .main_path_rust import id_order_contract
+        from .catalogue_rust import unicode_name_contract
+        from .passage_polygons import geos_runtime
+        from .path_events import feature_rules
+        from .structure_relations import WAY_EVENT_RULES, STRUCTURE_EVENT_RULES
+        from .hydrology import MIN_UNDERGROUND_KM
+        library, version = geos_runtime()
+        return {'schema_version': 80, 'ordering': id_order_contract(), 'sum_mode': 'compensated' if sum([1e+16, 1.0, 1.0]) == 1e+16 + 2.0 else 'plain', 'minimum_km': MIN_UNDERGROUND_KM, 'whitespace': unicode_name_contract()[1], 'geos_library': library, 'geos_version': version, 'feature_specs': feature_rules(), 'way_rules': WAY_EVENT_RULES, 'relation_rules': STRUCTURE_EVENT_RULES}
+    if stage == 'finalize':
+        from .catalogue_rust import unicode_name_contract
+        return {'schema_version': 81, 'casefold': unicode_name_contract()[0], 'way_river_ids': [{'way_id': way_id, 'river_id': river_id} for way_id, river_id in (way_river_ids or {}).items()]}
+    raise ValueError(f"unknown native model stage: {stage}")

@@ -195,3 +195,15 @@ Publikationsmontage bleiben teilweise Python. Die vollständige Ablösung wird
 weiter grob auf 85 Prozent nach Funktionsumfang geschätzt (±10 Prozentpunkte,
 keine Zeitprognose). CLI-/Netzwerk-/Einzugsgebietsarbeiten, Installation und
 breite reale Abnahmen bleiben offen.
+
+## Serieller nativer Regionalmodell-Batch
+
+Schema 85 übernimmt eine geordnete Flussliste und führt native Auswahl und die
+vollständige Modellkette ohne Python-Aufruf zwischen den Modellstufen aus.
+Ergebnisse bleiben budgetiert abrufbar; Flussfehler werden samt Phase gesammelt,
+temporärer Zustand wird vor dem nächsten Fluss freigegeben. Ein eigener CLI
+exportiert neutrale Modelle und Fehlerberichte aus PBF-Eingaben. Details:
+[native-regional-model-batch.md](native-regional-model-batch.md).
+Die bestehende regionale Website-Schleife ist noch nicht auf Batches umgestellt;
+diese Anbindung folgt vor einem begrenzten Rust-Threadpool. Die grobe
+Gesamtschätzung bleibt deshalb unverändert.
