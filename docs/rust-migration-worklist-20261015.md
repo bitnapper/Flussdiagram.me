@@ -204,6 +204,19 @@ Ergebnisse bleiben budgetiert abrufbar; Flussfehler werden samt Phase gesammelt,
 temporärer Zustand wird vor dem nächsten Fluss freigegeben. Ein eigener CLI
 exportiert neutrale Modelle und Fehlerberichte aus PBF-Eingaben. Details:
 [native-regional-model-batch.md](native-regional-model-batch.md).
-Die bestehende regionale Website-Schleife ist noch nicht auf Batches umgestellt;
-diese Anbindung folgt vor einem begrenzten Rust-Threadpool. Die grobe
-Gesamtschätzung bleibt deshalb unverändert.
+Die Website-Integration ist inzwischen experimentell zuschaltbar; siehe den
+folgenden Abschnitt. Ein begrenzter Rust-Threadpool bleibt offen. Die grobe
+Gesamtschätzung bleibt unverändert.
+
+
+## Modell-Batches im regionalen Website-Build
+
+`--native-model-batch-size N --jobs 1` kann die native Modellsteuerung im
+Website-Build experimentell zuschalten. Nur offene Flüsse gelangen nach
+Fingerprint-/Cache-/Zurückstellungsprüfung in den Rust-Aufruf. Die bestehenden
+Adapter veröffentlichen fertige Modelle; Ergebnisse und temporärer Zustand
+werden auch an Fehlergrenzen freigegeben. Cacheumschaltung und Ausgabeparität
+sind geprüft. Details: [Website-Integration](native-regional-model-batch-site.md).
+Der Standard bleibt aus. Begrenzte native Parallelität und weitere
+Cache-/Fortsetzungs-/Publikationssteuerung bleiben offen; die grobe
+Gesamtschätzung wird durch diese Teilintegration nicht neu beziffert.

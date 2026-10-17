@@ -8,7 +8,9 @@ Python übergibt gemeinsame Laufzeit-/Regelverträge und übernimmt danach die
 Ergebnisse. Es steuert die einzelnen Modellphasen nicht mehr.
 
 Dies ist die erste Batch-Schnittstelle für die Regional-Orchestrierung.
-`riverfahrplan-regional-build` verwendet weiterhin seinen bisherigen Ablauf.
+`riverfahrplan-regional-build` verwendet standardmäßig seinen bisherigen Ablauf;
+experimentell kann die [Website-Integration](native-regional-model-batch-site.md)
+mit `--native-model-batch-size N` und `--jobs 1` zugeschaltet werden.
 Der neue Exporter erzeugt neutrale Modelle und optional Graphen, keine Website,
 SVGs oder Publikationsartefakte. Python bleibt der Standardpfad.
 
@@ -131,8 +133,8 @@ jedem Lauf die unveränderten Haltezähler. Der Nachweis steht unter
 `docs/migration-proofs/niedersachsen-native-model-batch-20261017.json`.
 Diese Prüfung ersetzt keine Website-, RAM- oder Deutschland-Abnahme.
 
-Als Nächstes folgen die Anbindung dieser Schnittstelle an den regionalen
-Publikationsablauf und anschließend begrenzte native Parallelität. Cache,
+Die [Anbindung an den regionalen Publikationsablauf](native-regional-model-batch-site.md)
+ist experimentell zuschaltbar. Als Nächstes folgt begrenzte native Parallelität. Cache,
 Fortsetzung, Gesamtressourcensteuerung und verbleibende CLI-/Netzwerkpfade
 bleiben offen.
 

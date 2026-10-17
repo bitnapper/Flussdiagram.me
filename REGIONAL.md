@@ -333,6 +333,7 @@ mit explizitem Schalter, Zustandsprüfung und Neustart nach Fehlern.
 
 Ein separater serieller Modell-Batch ist mit `python -m riverfahrplan.native_batch`
 verfügbar. Er verarbeitet eine Flussliste in Rust und exportiert neutrale Modelle
-mit `batch-report.json`; die Website-Erzeugung verwendet weiterhin ihren
-bisherigen Ablauf. Der neue Worker muss gebaut werden. Aufruf, Fehlerbericht,
+mit `batch-report.json`. Im Website-Build ist die Integration experimentell
+mit `--native-model-batch-size N --jobs 1` zuschaltbar; siehe
+[Website-Integration](docs/native-regional-model-batch-site.md). Der neue Worker muss gebaut werden. Aufruf, Fehlerbericht,
 Budgets und API: [Nativer Modell-Batch](docs/native-regional-model-batch.md).
