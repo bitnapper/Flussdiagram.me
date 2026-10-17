@@ -3,6 +3,10 @@
 use libloading::Library;
 use serde::{Deserialize, Serialize};
 use std::ffi::{c_char, c_int, CStr};
+use std::sync::Mutex;
+// proj_info returns pointers into shared mutable info/version buffers. Keep
+// both the call and pointer reads together; geodesic computations stay unlocked.
+static PROJ_INFO_LOCK: Mutex<()> = Mutex::new(());
 #[repr(C)]
 #[derive(Default)]
 struct Ellipsoid {
@@ -101,18 +105,24 @@ impl Geod {
         };
         // SAFETY: signatures and layouts match the public C ABI. Function
         // pointers and dependency handles outlive all calls; storage is owned.
-        let version: Version = unsafe { *library.get(b"proj_info\0").map_err(|e| e.to_string())? };
-        let info = unsafe { version() };
-        if info.version.is_null()
-            || unsafe { CStr::from_ptr(info.version) }
-                .to_str()
-                .map_err(|e| e.to_string())?
-                != expected
         {
-            return Err("PROJ runtime version mismatch".into());
-        }
-        if info.major != 9 {
-            return Err("PROJ geodesic ABI requires PROJ 9".into());
+            let _info_guard = PROJ_INFO_LOCK
+                .lock()
+                .map_err(|_| "PROJ runtime info lock poisoned".to_string())?;
+            let version: Version =
+                unsafe { *library.get(b"proj_info\0").map_err(|e| e.to_string())? };
+            let info = unsafe { version() };
+            if info.version.is_null()
+                || unsafe { CStr::from_ptr(info.version) }
+                    .to_str()
+                    .map_err(|e| e.to_string())?
+                    != expected
+            {
+                return Err("PROJ runtime version mismatch".into());
+            }
+            if info.major != 9 {
+                return Err("PROJ geodesic ABI requires PROJ 9".into());
+            }
         }
         let init: Init = unsafe { *library.get(b"geod_init\0").map_err(|e| e.to_string())? };
         let inverse: Inverse =

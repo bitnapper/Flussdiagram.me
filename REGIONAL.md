@@ -337,3 +337,10 @@ mit `batch-report.json`. Im Website-Build ist die Integration experimentell
 mit `--native-model-batch-size N --jobs 1` zuschaltbar; siehe
 [Website-Integration](docs/native-regional-model-batch-site.md). Der neue Worker muss gebaut werden. Aufruf, Fehlerbericht,
 Budgets und API: [Nativer Modell-Batch](docs/native-regional-model-batch.md).
+
+
+Mit aktivierter Modell-Batch-Integration können `--native-model-workers 2`
+zusätzlich zwei Rust-Modellthreads verwenden, während `--jobs 1` bleibt.
+Standard ist ein Modellthread. Die neue parallele Operation erfordert einen
+aktuellen Rust-Build. Besitz, feste Budgetanteile, Fehlergrenzen und Messung:
+[Native Modellparallelität](docs/native-model-parallel.md).

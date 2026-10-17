@@ -86,7 +86,8 @@ Berichtsdatei wird nicht überschrieben.
   Allocatorseiten können zusätzlich Speicher benötigen.
 - `--batch-size` begrenzt gemeinsam gehaltene Ergebnisse im CLI (Standard 8,
   Bereich 1–1024). Kleinere Batches lassen früher wieder Ergebnisbudget frei.
-  Der CLI verarbeitet Batches nacheinander; es gibt noch keinen Rust-Threadpool.
+  Der CLI verarbeitet Batches nacheinander. Innerhalb einer Anfrage ist
+  [begrenzte Modellparallelität](native-model-parallel.md) optional verfügbar.
 - `--timeout` gilt pro Import-/Katalog-/Indexaufruf und für einen **ganzen**
   Batch-Aufruf (Standard 1800 Sekunden), nicht pro Fluss. Die bestehende
   Session beendet bei Timeout den Worker samt Kindern. Ein unterbrochener Batch
@@ -134,7 +135,8 @@ jedem Lauf die unveränderten Haltezähler. Der Nachweis steht unter
 Diese Prüfung ersetzt keine Website-, RAM- oder Deutschland-Abnahme.
 
 Die [Anbindung an den regionalen Publikationsablauf](native-regional-model-batch-site.md)
-ist experimentell zuschaltbar. Als Nächstes folgt begrenzte native Parallelität. Cache,
+ist experimentell zuschaltbar. Auch [begrenzte native Parallelität](native-model-parallel.md)
+ist inzwischen optional verfügbar. Cache,
 Fortsetzung, Gesamtressourcensteuerung und verbleibende CLI-/Netzwerkpfade
 bleiben offen.
 

@@ -31,6 +31,9 @@ struct Frame<'a> {
     #[serde(borrow)]
     operation: &'a serde_json::value::RawValue,
 }
+fn one() -> usize {
+    1
+}
 fn yes() -> bool {
     true
 }
@@ -172,6 +175,8 @@ enum Operation {
         save_as: String,
     },
     DatasetRegionalModelBatch {
+        #[serde(default = "one")]
+        workers: usize,
         key: String,
         schema_version: u32,
         jobs: Vec<batch::Job>,
@@ -344,10 +349,7 @@ impl Store {
         }
         self.retain_dataset(key, data)
     }
-    fn retain_dataset(&mut self, key: String, data: crate::pbf::Imported) -> Result<Value, String> {
-        if key.is_empty() || key.len() > 256 || self.values.contains_key(&key) {
-            return Err("invalid dataset key or retained key type".into());
-        }
+    fn estimated_dataset_bytes(data: &crate::pbf::Imported) -> usize {
         let mut bytes = data
             .nodes
             .capacity()
@@ -386,6 +388,25 @@ impl Store {
         if let Some(orders) = &data.tag_orders {
             bytes = bytes.saturating_add(orders.estimated_bytes());
         }
+        bytes
+    }
+    fn empty(limit: usize) -> Self {
+        Self {
+            values: BTreeMap::new(),
+            datasets: BTreeMap::new(),
+            regional_indices: BTreeMap::new(),
+            regional_bytes: 0,
+            dataset_revision: 0,
+            bytes: 0,
+            dataset_bytes: 0,
+            limit,
+        }
+    }
+    fn retain_dataset(&mut self, key: String, data: crate::pbf::Imported) -> Result<Value, String> {
+        if key.is_empty() || key.len() > 256 || self.values.contains_key(&key) {
+            return Err("invalid dataset key or retained key type".into());
+        }
+        let bytes = Self::estimated_dataset_bytes(&data);
         let old = self.datasets.get(&key).map_or(0, |v| v.1);
         let total = self
             .dataset_bytes
@@ -963,6 +984,7 @@ pub(crate) fn serve(limit: usize) -> Result<(), String> {
                                         save_as,
                                     } => store.regional_subset(key, river_id, save_as),
                                     Operation::DatasetRegionalModelBatch {
+                                        workers,
                                         key,
                                         schema_version,
                                         jobs,
@@ -974,6 +996,7 @@ pub(crate) fn serve(limit: usize) -> Result<(), String> {
                                         jobs,
                                         configuration,
                                         include_graph,
+                                        workers,
                                     ),
                                     Operation::DatasetGraph {
                                         key,

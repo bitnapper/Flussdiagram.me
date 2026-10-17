@@ -178,15 +178,18 @@ class RustWorkerSession:
         return self.operation({'op':'dataset_regional_subset','key':key,'river_id':river_id,'save_as':save_as},timeout=timeout)
 
     def dataset_regional_model_batch(self, key, jobs, *, way_river_ids=None,
-                                     include_graph=False, timeout=1800):
-        """Select and compute ordered jobs in one serial Rust request (schema 85).
+                                     include_graph=False, workers=1, timeout=1800):
+        """Select and compute ordered jobs in one native request (serial 85 / parallel 86).
 
         Jobs contain river_id and a fresh save_as key. Successful graph/model
         values are caller-owned until drop; item errors do not stop later jobs.
         The timeout covers the entire request, and kills it without retry.
         """
+        if type(workers) is not int or not 1 <= workers <= 32:
+            raise ValueError('native model workers must be between 1 and 32')
         return self.operation({'op':'dataset_regional_model_batch','key':key,
-            'schema_version':85,'jobs':list(jobs),'include_graph':include_graph,
+            **({'workers':workers} if workers > 1 else {}),
+            'schema_version':85 if workers == 1 else 86,'jobs':list(jobs),'include_graph':include_graph,
             'configuration':{stage:model_configuration(stage, river_id='',
                 way_river_ids=way_river_ids if stage == 'finalize' else None)
                 for stage in ('start','features','connections','transfers','side_networks','branches','finalize')}},

@@ -217,6 +217,17 @@ Fingerprint-/Cache-/Zurückstellungsprüfung in den Rust-Aufruf. Die bestehenden
 Adapter veröffentlichen fertige Modelle; Ergebnisse und temporärer Zustand
 werden auch an Fehlergrenzen freigegeben. Cacheumschaltung und Ausgabeparität
 sind geprüft. Details: [Website-Integration](native-regional-model-batch-site.md).
-Der Standard bleibt aus. Begrenzte native Parallelität und weitere
-Cache-/Fortsetzungs-/Publikationssteuerung bleiben offen; die grobe
+Der Standard bleibt aus. Begrenzte native Parallelität ist inzwischen optional
+verfügbar. Weitere Cache-/Fortsetzungs-/Publikationssteuerung bleibt offen; die grobe
 Gesamtschätzung wird durch diese Teilintegration nicht neu beziffert.
+
+
+## Begrenzte native Modellparallelität
+
+`--native-model-workers N` verteilt einen aktivierten Modell-Batch in begrenzten
+Wellen auf eigene Rust-Modellthreads. Auswahlindex und Quelle bleiben im
+Anfragethread, C-Kontexte und Modellzustände gehören dem jeweiligen Modellthread.
+Feste Anteile am freien Haltebudget und geordnete Ergebnisübernahme vermeiden
+vom Threadtiming abhängige Budgetfehler. Der Standard bleibt seriell. Details:
+[native-model-parallel.md](native-model-parallel.md). Adaptive Verteilung,
+Threadwiederverwendung und breite Skalierungs-/Ressourcenabnahmen bleiben offen.

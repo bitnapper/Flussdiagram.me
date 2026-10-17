@@ -1,4 +1,4 @@
-"""Opt-in serial regional batches; publication and cache contracts stay shared."""
+"""Opt-in native regional batches; publication and cache contracts stay shared."""
 import sys
 import time
 from uuid import uuid4
@@ -6,7 +6,7 @@ from uuid import uuid4
 from .build_cache import STATE_FILE
 
 
-def render_regional_model_batches(identities, size, region, *, prepare, cached, failed,
+def render_regional_model_batches(identities, size, region, *, workers=1, prepare, cached, failed,
         record, report_completion, progress, names, output_dir, layout_preset,
         vertical_scale, stylesheet_path, standalone_svg, render_case, batches):
     """Hold at most one chunk of adapter datasets and completed native models.
@@ -42,7 +42,8 @@ def render_regional_model_batches(identities, size, region, *, prepare, cached, 
                 batch_number = len(batches)+1
                 try:
                     response = region.session.dataset_regional_model_batch(
-                        region.key, jobs, way_river_ids=links, include_graph=True)
+                        region.key, jobs, way_river_ids=links, include_graph=True,
+                        **({'workers':workers} if workers > 1 else {}))
                     rows = response['jobs']
                     if len(rows) != len(jobs):
                         raise ValueError('Native batch returned a different number of jobs')
@@ -58,14 +59,16 @@ def render_regional_model_batches(identities, size, region, *, prepare, cached, 
                             entry['payload'] = failed(entry['identity'], ValueError(
                                 'native worker request failed: '+row['error']['message']))
                         entry['batch_info'] = {'batch':batch_number,
-                            'phase_seconds':row['phase_seconds']}
+                            'phase_seconds':row['phase_seconds'],
+                            **({'parallel':row['parallel']} if 'parallel' in row else {})}
                 except Exception as error:
                     batch_error = error
                     for entry in pending:
                         entry['payload'] = failed(entry['identity'], error)
                 elapsed = time.perf_counter()-started
                 batches.append({'batch':batch_number, 'river_count':len(jobs),
-                    'seconds':elapsed, 'request_error':str(batch_error) if batch_error else None})
+                    'seconds':elapsed, 'request_error':str(batch_error) if batch_error else None,
+                    'parallel':response.get('parallel') if batch_error is None else None})
                 # Batch wall time is shared, not an individual per-river measurement.
                 for entry in pending:
                     entry['preparation'] += elapsed/len(pending)
