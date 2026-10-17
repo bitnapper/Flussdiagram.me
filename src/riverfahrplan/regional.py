@@ -305,7 +305,7 @@ def _missing_main_edges_details(dataset, river_id):
 def _render_river_case(wikidata_id, river_dataset, case_dir, layout_preset,
                        vertical_scale, stylesheet_path, way_river_ids=None,
                        standalone_svg=False, *, model_backend="python", rust_command=None,
-                       native_dataset_key=None):
+                       native_dataset_key=None, native_model_key=None):
     """Render one isolated river; return messages for ordered parent output."""
     started = time.perf_counter()
     messages = []
@@ -323,6 +323,7 @@ def _render_river_case(wikidata_id, river_dataset, case_dir, layout_preset,
             phase_timings=phase_seconds,
             way_river_ids=way_river_ids,
             **({} if native_dataset_key is None else {"native_dataset_key": native_dataset_key}),
+            **({} if native_model_key is None else {"native_model_key": native_model_key}),
             **({} if model_backend == "python" else
                {"model_backend": model_backend, "rust_command": rust_command}),
         )
@@ -878,6 +879,7 @@ def build_regional_site(
     regional_backend="python",
     native_cache_mib=2048,
     native_worker_reuse=False,
+    native_model_batch_size=0,
     native_region_pbf_paths=None,
     osmium_command="osmium",
     _native_region=None,
@@ -885,6 +887,9 @@ def build_regional_site(
     validate_model_backend(model_backend, rust_command)
     if type(native_worker_reuse) is not bool or (native_worker_reuse and regional_backend != "native"):
         raise ValueError("native_worker_reuse requires a boolean and --regional-backend native")
+    if (type(native_model_batch_size) is not int or not 0 <= native_model_batch_size <= 1024
+            or (native_model_batch_size and (regional_backend != "native" or jobs != 1))):
+        raise ValueError("native_model_batch_size requires 0..1024, --regional-backend native and --jobs 1 when enabled")
     tiles_backend = model_adapter_backend(model_backend) if tiles_backend is None else tiles_backend
     connected_waterbodies_backend = model_adapter_backend(model_backend) if connected_waterbodies_backend is None else connected_waterbodies_backend
     backend_context = backend_fingerprint({"model": model_backend, "areas": areas_backend,
@@ -970,6 +975,7 @@ def build_regional_site(
     reused_count = 0
     signatures = {}
     preparation_stages = {}
+    native_model_batches = []
     requested_id_set = set(requested_ids) - DEFERRALS.keys()
     fingerprints = DatasetFingerprints()
     deferrals = BuildDeferrals(output_dir)
@@ -1063,6 +1069,7 @@ def build_regional_site(
         nonlocal reused_count
         result, messages, render_seconds, worker_peak, phase_seconds = payload
         native_worker = result.pop('_native_worker', None)
+        native_batch = result.pop('_native_model_batch', None)
         reused_count += bool(result.get("reused"))
         if result["status"] == "error":
             result["name"] = names.get(wikidata_id) or wikidata_id
@@ -1088,6 +1095,7 @@ def build_regional_site(
             "worker_process_peak_rss_mib": worker_peak,
             "phase_seconds": phase_seconds,
             **({"native_worker": native_worker} if native_worker is not None else {}),
+            **({"native_model_batch": native_batch} if native_batch is not None else {}),
             **({"reused": True} if result.get("reused") else {}),
         })
 
@@ -1103,7 +1111,16 @@ def build_regional_site(
             f"{_format_duration(elapsed)}"
         )
 
-    if effective_jobs == 1:
+    if native_model_batch_size:
+        from .regional_model_batch import render_regional_model_batches
+        render_regional_model_batches(
+            requested_ids, native_model_batch_size, _native_region,
+            prepare=prepare, cached=cached, failed=failed, record=record,
+            report_completion=report_completion, progress=progress, names=names,
+            output_dir=output_dir, layout_preset=layout_preset, vertical_scale=vertical_scale,
+            stylesheet_path=stylesheet_path, standalone_svg=standalone_svg,
+            render_case=_render_river_case, batches=native_model_batches)
+    elif effective_jobs == 1:
         for position, wikidata_id in enumerate(requested_ids, start=1):
             progress(f"[{position}/{len(requested_ids)}] "
                      f"{names.get(wikidata_id) or wikidata_id} ({wikidata_id})")
@@ -1408,6 +1425,10 @@ def build_regional_site(
         "jobs": effective_jobs,
         "jobs_requested": jobs,
         "native_worker_reuse": native_worker_reuse and effective_jobs > 1,
+        "native_model_batch_size": native_model_batch_size,
+        "native_model_batch_requests": len(native_model_batches),
+        "native_model_batch_seconds": round(sum(batch['seconds'] for batch in native_model_batches), 3),
+        "native_model_batch_request_errors": sum(batch['request_error'] is not None for batch in native_model_batches),
         "job_limits": job_limits,
         "rivers": river_times,
         "slowest_rivers": slowest_rivers,
@@ -1458,6 +1479,8 @@ def make_parser():
                         help="native: Region einmal im Worker halten; benötigt --model-backend native")
     parser.add_argument("--native-cache-mib", type=int, default=2048,
                         help="geschätztes Budget je Rust-Worker im nativen Regionalmodus; keine Gesamt-RAM-Grenze (Standard: 2048 MiB)")
+    parser.add_argument("--native-model-batch-size", type=int, default=0,
+                        help="experimentell: 1–1024 Modelle je Rust-Batch, benötigt native und jobs=1; 0: aus")
     parser.add_argument("--native-worker-reuse", action="store_true",
                         help="experimentell: private Rust-Worker über parallele native Flussjobs wiederverwenden")
     parser.add_argument("--rust-command", type=Path, help="Pfad zum nativen Worker")
@@ -1521,6 +1544,9 @@ def main():
         make_parser().error("--regional-backend native requires --model-backend native")
     if args.native_worker_reuse and args.regional_backend != "native":
         make_parser().error("--native-worker-reuse requires --regional-backend native")
+    if (not 0 <= args.native_model_batch_size <= 1024 or
+            (args.native_model_batch_size and (args.regional_backend != "native" or args.jobs != 1))):
+        make_parser().error("--native-model-batch-size requires 0..1024, --regional-backend native and --jobs 1 when enabled")
     if args.native_cache_mib <= 0:
         make_parser().error("--native-cache-mib must be positive")
     if args.resume and (args.model_backend != "python" or args.structural_qa_backend != "python"):
@@ -1591,6 +1617,7 @@ def main():
             regional_backend=args.regional_backend,
             native_cache_mib=args.native_cache_mib,
             native_worker_reuse=args.native_worker_reuse,
+            native_model_batch_size=args.native_model_batch_size,
             native_region_pbf_paths=args.pbf_input if args.regional_backend == "native" else None,
             osmium_command=args.osmium_command,
             structural_qa_backend=args.structural_qa_backend,

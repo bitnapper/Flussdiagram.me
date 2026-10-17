@@ -245,9 +245,12 @@ def process(
     model_backend="python",
     model_json_backend=None,
     native_dataset_key=None,
+    native_model_key=None,
 ):
     if native_dataset_key is not None and model_backend != "native":
         raise ValueError("A retained dataset requires the native model backend")
+    if native_model_key is not None and (model_backend != "native" or native_dataset_key is not None):
+        raise ValueError("A retained model requires native backend and no retained dataset key")
     validate_model_backend(model_backend, rust_command)
     adapter_backend=model_adapter_backend(model_backend)
     metadata_backend = adapter_backend if metadata_backend is None else metadata_backend
@@ -260,12 +263,16 @@ def process(
     phase_started = time.perf_counter()
     model_stages = {} if phase_timings is not None else None
     if model_backend == "native":
-        from .native_model import native_model_result
-        progress("Hydrologie: berechne vollständiges Modell im nativen Worker …")
-        result,model=native_model_result(dataset,wikidata_id,rust_command=rust_command,
-            way_river_ids=way_river_ids,stage_timings=model_stages,retained_dataset_key=native_dataset_key)
+        from .native_model import native_model_result, read_retained_native_model
+        if native_model_key is not None:
+            progress("Hydrologie: übernehme fertig berechnetes natives Batch-Modell …")
+            result, model = read_retained_native_model(rust_command, native_model_key, wikidata_id)
+        else:
+            progress("Hydrologie: berechne vollständiges Modell im nativen Worker …")
+            result,model=native_model_result(dataset,wikidata_id,rust_command=rust_command,
+                way_river_ids=way_river_ids,stage_timings=model_stages,retained_dataset_key=native_dataset_key)
         if phase_timings is not None:
-            phase_timings["native_model_seconds"]=round(time.perf_counter()-phase_started,3)
+            phase_timings["native_model_decode_seconds" if native_model_key is not None else "native_model_seconds"]=round(time.perf_counter()-phase_started,3)
     else:
         progress("Graph: baue Gewässergraph …")
         result = build_graph(dataset, wikidata_id,
