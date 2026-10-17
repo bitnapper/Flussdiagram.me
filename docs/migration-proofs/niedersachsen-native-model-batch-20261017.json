@@ -1,0 +1,662 @@
+{
+  "schema_version": 1,
+  "scope": "neutral models only; warm shared region; no website/RSS/scaling acceptance",
+  "python": "3.12.14",
+  "worker_sha256": "725ab43c4d244f5bc0d4c967d4236f82e91115656b9a3313380d0828d63d1c72",
+  "inputs": [
+    {
+      "name": "niedersachsen-261015.osm.pbf",
+      "bytes": 508022013,
+      "sha256": "36e4dd51aecbcae3df419343d818cab1c9e924fa57a59fff65fa83130abc6fa2"
+    }
+  ],
+  "command": [
+    "scripts/check-native-model-batch.py",
+    "--pbf-input",
+    "/workspace/scratch/9a62a99b2f0c/niedersachsen-261015.osm.pbf",
+    "--rust-command",
+    "./rust/catalogue-geometry/target/release/riverfahrplan-catalogue-geometry",
+    "--osmium-command",
+    "/workspace/scratch/3555bd5ecfa0/native-tools/usr/bin/osmium",
+    "--river-id",
+    "Q1644",
+    "--river-id",
+    "Q701512",
+    "--river-id",
+    "Q89992007",
+    "--river-id",
+    "QMISSING",
+    "--river-id",
+    "Q316186",
+    "--river-id",
+    "Q3346",
+    "--river-id",
+    "Q562356",
+    "--river-id",
+    "Q708857",
+    "--river-id",
+    "Q161051",
+    "--report",
+    "docs/migration-proofs/niedersachsen-native-model-batch-20261017.json"
+  ],
+  "runs": [
+    {
+      "mode": "staged",
+      "seconds": 40.87404111199976,
+      "jobs": [
+        {
+          "river_id": "Q1644",
+          "status": "ok",
+          "model": {
+            "bytes": 52604,
+            "sha256": "46a17143948bb57d82877140435d53b246e8d68809cc7d552002d319b882588b"
+          }
+        },
+        {
+          "river_id": "Q701512",
+          "status": "ok",
+          "model": {
+            "bytes": 410303,
+            "sha256": "e14f38cc3cd7dbb8ee5e7237da05c204e74a241e0a887926a572c29475ff7eac"
+          }
+        },
+        {
+          "river_id": "Q89992007",
+          "status": "ok",
+          "model": {
+            "bytes": 22288,
+            "sha256": "bc9aa0d0a3df87c7a323f21d3c675cf498578c5adefb34c94ce7a035eaeba160"
+          }
+        },
+        {
+          "river_id": "QMISSING",
+          "status": "error",
+          "error": {
+            "phase": "start",
+            "message": "No main-river edges were found"
+          }
+        },
+        {
+          "river_id": "Q316186",
+          "status": "ok",
+          "model": {
+            "bytes": 123894,
+            "sha256": "5eb0ddc3ac826f86ab7ef3000fae461d853970f358d89698b860df7517c720c2"
+          }
+        },
+        {
+          "river_id": "Q3346",
+          "status": "ok",
+          "model": {
+            "bytes": 164109,
+            "sha256": "40cc356a2404f9d31686eb8a427f728bd594387c7fd9108d76710942f6f482d4"
+          }
+        },
+        {
+          "river_id": "Q562356",
+          "status": "ok",
+          "model": {
+            "bytes": 264072,
+            "sha256": "84f7f7d9a0bcbee5359aac822559d32062e960a5c3033f7ef932ff1ac851f081"
+          }
+        },
+        {
+          "river_id": "Q708857",
+          "status": "ok",
+          "model": {
+            "bytes": 310378,
+            "sha256": "8cee8eface23eec1f843945dbc2c4e76b561e6874ec1585d9408e4d1d0735b61"
+          }
+        },
+        {
+          "river_id": "Q161051",
+          "status": "ok",
+          "model": {
+            "bytes": 670742,
+            "sha256": "06a5dc2012b7887b427c893138b4ca82d7a91811ba4f1aecced6d8d83e41efba"
+          }
+        }
+      ],
+      "before": {
+        "pid": 4,
+        "retained_dataset_estimated_bytes": 523930755,
+        "retained_datasets": 1,
+        "retained_json_bytes": 0,
+        "retained_json_limit": 2147483648,
+        "retained_regional_index_estimated_bytes": 468451283,
+        "retained_regional_indices": 1,
+        "retained_values": 0
+      },
+      "after": {
+        "pid": 4,
+        "retained_dataset_estimated_bytes": 523930755,
+        "retained_datasets": 1,
+        "retained_json_bytes": 0,
+        "retained_json_limit": 2147483648,
+        "retained_regional_index_estimated_bytes": 468451283,
+        "retained_regional_indices": 1,
+        "retained_values": 0
+      },
+      "source_and_counters_preserved": true
+    },
+    {
+      "mode": "batch",
+      "seconds": 40.8885951999996,
+      "jobs": [
+        {
+          "phase_seconds": {
+            "branches": 1.5037388109999998,
+            "connections": 0.745941987,
+            "features": 1.960493974,
+            "finalize": 0.739313105,
+            "result": 0.019997275,
+            "selection": 0.534698913,
+            "side_networks": 0.606197555,
+            "start": 1.3971545189999999,
+            "transfers": 0.837013632
+          },
+          "river_id": "Q1644",
+          "status": "ok",
+          "model": {
+            "bytes": 52604,
+            "sha256": "46a17143948bb57d82877140435d53b246e8d68809cc7d552002d319b882588b"
+          }
+        },
+        {
+          "phase_seconds": {
+            "branches": 2.793853232,
+            "connections": 0.164878062,
+            "features": 0.784841369,
+            "finalize": 0.19210419,
+            "result": 0.024087804,
+            "selection": 0.110987341,
+            "side_networks": 1.360299836,
+            "start": 0.403144415,
+            "transfers": 0.300767888
+          },
+          "river_id": "Q701512",
+          "status": "ok",
+          "model": {
+            "bytes": 410303,
+            "sha256": "e14f38cc3cd7dbb8ee5e7237da05c204e74a241e0a887926a572c29475ff7eac"
+          }
+        },
+        {
+          "phase_seconds": {
+            "branches": 0.046297078,
+            "connections": 0.006929638,
+            "features": 0.011806054,
+            "finalize": 0.007386563,
+            "result": 0.002274463,
+            "selection": 0.006206754,
+            "side_networks": 0.033727377,
+            "start": 0.030834366,
+            "transfers": 0.02605779
+          },
+          "river_id": "Q89992007",
+          "status": "ok",
+          "model": {
+            "bytes": 22288,
+            "sha256": "bc9aa0d0a3df87c7a323f21d3c675cf498578c5adefb34c94ce7a035eaeba160"
+          }
+        },
+        {
+          "error": {
+            "message": "No main-river edges were found",
+            "phase": "start"
+          },
+          "phase_seconds": {
+            "selection": 2.0131e-05,
+            "start": 0.002750557
+          },
+          "river_id": "QMISSING",
+          "status": "error"
+        },
+        {
+          "phase_seconds": {
+            "branches": 0.5537993,
+            "connections": 0.075977963,
+            "features": 0.151659614,
+            "finalize": 0.077051304,
+            "result": 0.011927818,
+            "selection": 0.061432059,
+            "side_networks": 0.306995228,
+            "start": 0.232217249,
+            "transfers": 0.132769269
+          },
+          "river_id": "Q316186",
+          "status": "ok",
+          "model": {
+            "bytes": 123894,
+            "sha256": "5eb0ddc3ac826f86ab7ef3000fae461d853970f358d89698b860df7517c720c2"
+          }
+        },
+        {
+          "phase_seconds": {
+            "branches": 1.089710748,
+            "connections": 0.122217145,
+            "features": 0.341435089,
+            "finalize": 0.167614713,
+            "result": 0.018705077,
+            "selection": 0.081947881,
+            "side_networks": 0.93601447,
+            "start": 0.328451444,
+            "transfers": 0.221571606
+          },
+          "river_id": "Q3346",
+          "status": "ok",
+          "model": {
+            "bytes": 164109,
+            "sha256": "40cc356a2404f9d31686eb8a427f728bd594387c7fd9108d76710942f6f482d4"
+          }
+        },
+        {
+          "phase_seconds": {
+            "branches": 0.853973933,
+            "connections": 0.098288871,
+            "features": 0.303317985,
+            "finalize": 0.106068691,
+            "result": 0.016496111,
+            "selection": 0.065427032,
+            "side_networks": 0.707203466,
+            "start": 0.232979634,
+            "transfers": 0.183209264
+          },
+          "river_id": "Q562356",
+          "status": "ok",
+          "model": {
+            "bytes": 264072,
+            "sha256": "84f7f7d9a0bcbee5359aac822559d32062e960a5c3033f7ef932ff1ac851f081"
+          }
+        },
+        {
+          "phase_seconds": {
+            "branches": 1.416466694,
+            "connections": 0.10728172,
+            "features": 0.380605672,
+            "finalize": 0.125565704,
+            "result": 0.019124045,
+            "selection": 0.080831944,
+            "side_networks": 0.80637153,
+            "start": 0.32055887,
+            "transfers": 0.191234607
+          },
+          "river_id": "Q708857",
+          "status": "ok",
+          "model": {
+            "bytes": 310378,
+            "sha256": "8cee8eface23eec1f843945dbc2c4e76b561e6874ec1585d9408e4d1d0735b61"
+          }
+        },
+        {
+          "phase_seconds": {
+            "branches": 5.98651897,
+            "connections": 0.327820306,
+            "features": 2.449229051,
+            "finalize": 0.376396904,
+            "result": 0.032280874,
+            "selection": 0.26791429,
+            "side_networks": 4.431986634,
+            "start": 0.781273391,
+            "transfers": 0.477788885
+          },
+          "river_id": "Q161051",
+          "status": "ok",
+          "model": {
+            "bytes": 670742,
+            "sha256": "06a5dc2012b7887b427c893138b4ca82d7a91811ba4f1aecced6d8d83e41efba"
+          }
+        }
+      ],
+      "before": {
+        "pid": 4,
+        "retained_dataset_estimated_bytes": 523930755,
+        "retained_datasets": 1,
+        "retained_json_bytes": 0,
+        "retained_json_limit": 2147483648,
+        "retained_regional_index_estimated_bytes": 468451283,
+        "retained_regional_indices": 1,
+        "retained_values": 0
+      },
+      "after": {
+        "pid": 4,
+        "retained_dataset_estimated_bytes": 523930755,
+        "retained_datasets": 1,
+        "retained_json_bytes": 0,
+        "retained_json_limit": 2147483648,
+        "retained_regional_index_estimated_bytes": 468451283,
+        "retained_regional_indices": 1,
+        "retained_values": 0
+      },
+      "source_and_counters_preserved": true
+    },
+    {
+      "mode": "batch",
+      "seconds": 41.656099452000035,
+      "jobs": [
+        {
+          "phase_seconds": {
+            "branches": 1.470641514,
+            "connections": 0.725932856,
+            "features": 1.76777031,
+            "finalize": 0.72540062,
+            "result": 0.019137018,
+            "selection": 0.515128191,
+            "side_networks": 0.615584789,
+            "start": 1.209372209,
+            "transfers": 0.81961847
+          },
+          "river_id": "Q1644",
+          "status": "ok",
+          "model": {
+            "bytes": 52604,
+            "sha256": "46a17143948bb57d82877140435d53b246e8d68809cc7d552002d319b882588b"
+          }
+        },
+        {
+          "phase_seconds": {
+            "branches": 3.5004651300000003,
+            "connections": 0.173306005,
+            "features": 0.7313135,
+            "finalize": 0.217104614,
+            "result": 0.027068627,
+            "selection": 0.102975569,
+            "side_networks": 1.896284977,
+            "start": 0.368220181,
+            "transfers": 0.313940839
+          },
+          "river_id": "Q701512",
+          "status": "ok",
+          "model": {
+            "bytes": 410303,
+            "sha256": "e14f38cc3cd7dbb8ee5e7237da05c204e74a241e0a887926a572c29475ff7eac"
+          }
+        },
+        {
+          "phase_seconds": {
+            "branches": 0.035206601,
+            "connections": 0.00720746,
+            "features": 0.011009602,
+            "finalize": 0.008003163,
+            "result": 0.002610536,
+            "selection": 0.011526387,
+            "side_networks": 0.022482719,
+            "start": 0.029732571,
+            "transfers": 0.024772483
+          },
+          "river_id": "Q89992007",
+          "status": "ok",
+          "model": {
+            "bytes": 22288,
+            "sha256": "bc9aa0d0a3df87c7a323f21d3c675cf498578c5adefb34c94ce7a035eaeba160"
+          }
+        },
+        {
+          "error": {
+            "message": "No main-river edges were found",
+            "phase": "start"
+          },
+          "phase_seconds": {
+            "selection": 1.6635e-05,
+            "start": 0.001876504
+          },
+          "river_id": "QMISSING",
+          "status": "error"
+        },
+        {
+          "phase_seconds": {
+            "branches": 0.686989438,
+            "connections": 0.096461825,
+            "features": 0.227304592,
+            "finalize": 0.108031029,
+            "result": 0.014909128,
+            "selection": 0.056603151,
+            "side_networks": 0.290189717,
+            "start": 0.172083643,
+            "transfers": 0.131570699
+          },
+          "river_id": "Q316186",
+          "status": "ok",
+          "model": {
+            "bytes": 123894,
+            "sha256": "5eb0ddc3ac826f86ab7ef3000fae461d853970f358d89698b860df7517c720c2"
+          }
+        },
+        {
+          "phase_seconds": {
+            "branches": 1.154999356,
+            "connections": 0.160949036,
+            "features": 0.334264825,
+            "finalize": 0.161727332,
+            "result": 0.023827469,
+            "selection": 0.147214541,
+            "side_networks": 1.110328233,
+            "start": 0.400553845,
+            "transfers": 0.280931295
+          },
+          "river_id": "Q3346",
+          "status": "ok",
+          "model": {
+            "bytes": 164109,
+            "sha256": "40cc356a2404f9d31686eb8a427f728bd594387c7fd9108d76710942f6f482d4"
+          }
+        },
+        {
+          "phase_seconds": {
+            "branches": 0.758243865,
+            "connections": 0.105040516,
+            "features": 0.303030401,
+            "finalize": 0.098833716,
+            "result": 0.015330147,
+            "selection": 0.087779542,
+            "side_networks": 0.76731633,
+            "start": 0.243345215,
+            "transfers": 0.178560858
+          },
+          "river_id": "Q562356",
+          "status": "ok",
+          "model": {
+            "bytes": 264072,
+            "sha256": "84f7f7d9a0bcbee5359aac822559d32062e960a5c3033f7ef932ff1ac851f081"
+          }
+        },
+        {
+          "phase_seconds": {
+            "branches": 1.40777565,
+            "connections": 0.101276941,
+            "features": 0.390072958,
+            "finalize": 0.116770744,
+            "result": 0.019270488,
+            "selection": 0.077997799,
+            "side_networks": 0.766048773,
+            "start": 0.259623835,
+            "transfers": 0.176897472
+          },
+          "river_id": "Q708857",
+          "status": "ok",
+          "model": {
+            "bytes": 310378,
+            "sha256": "8cee8eface23eec1f843945dbc2c4e76b561e6874ec1585d9408e4d1d0735b61"
+          }
+        },
+        {
+          "phase_seconds": {
+            "branches": 5.55262444,
+            "connections": 0.355249056,
+            "features": 2.739377743,
+            "finalize": 0.355932942,
+            "result": 0.032303815,
+            "selection": 0.249070012,
+            "side_networks": 4.202632748,
+            "start": 0.70548222,
+            "transfers": 0.494045076
+          },
+          "river_id": "Q161051",
+          "status": "ok",
+          "model": {
+            "bytes": 670742,
+            "sha256": "06a5dc2012b7887b427c893138b4ca82d7a91811ba4f1aecced6d8d83e41efba"
+          }
+        }
+      ],
+      "before": {
+        "pid": 4,
+        "retained_dataset_estimated_bytes": 523930755,
+        "retained_datasets": 1,
+        "retained_json_bytes": 0,
+        "retained_json_limit": 2147483648,
+        "retained_regional_index_estimated_bytes": 468451283,
+        "retained_regional_indices": 1,
+        "retained_values": 0
+      },
+      "after": {
+        "pid": 4,
+        "retained_dataset_estimated_bytes": 523930755,
+        "retained_datasets": 1,
+        "retained_json_bytes": 0,
+        "retained_json_limit": 2147483648,
+        "retained_regional_index_estimated_bytes": 468451283,
+        "retained_regional_indices": 1,
+        "retained_values": 0
+      },
+      "source_and_counters_preserved": true
+    },
+    {
+      "mode": "staged",
+      "seconds": 39.975762912999926,
+      "jobs": [
+        {
+          "river_id": "Q1644",
+          "status": "ok",
+          "model": {
+            "bytes": 52604,
+            "sha256": "46a17143948bb57d82877140435d53b246e8d68809cc7d552002d319b882588b"
+          }
+        },
+        {
+          "river_id": "Q701512",
+          "status": "ok",
+          "model": {
+            "bytes": 410303,
+            "sha256": "e14f38cc3cd7dbb8ee5e7237da05c204e74a241e0a887926a572c29475ff7eac"
+          }
+        },
+        {
+          "river_id": "Q89992007",
+          "status": "ok",
+          "model": {
+            "bytes": 22288,
+            "sha256": "bc9aa0d0a3df87c7a323f21d3c675cf498578c5adefb34c94ce7a035eaeba160"
+          }
+        },
+        {
+          "river_id": "QMISSING",
+          "status": "error",
+          "error": {
+            "phase": "start",
+            "message": "No main-river edges were found"
+          }
+        },
+        {
+          "river_id": "Q316186",
+          "status": "ok",
+          "model": {
+            "bytes": 123894,
+            "sha256": "5eb0ddc3ac826f86ab7ef3000fae461d853970f358d89698b860df7517c720c2"
+          }
+        },
+        {
+          "river_id": "Q3346",
+          "status": "ok",
+          "model": {
+            "bytes": 164109,
+            "sha256": "40cc356a2404f9d31686eb8a427f728bd594387c7fd9108d76710942f6f482d4"
+          }
+        },
+        {
+          "river_id": "Q562356",
+          "status": "ok",
+          "model": {
+            "bytes": 264072,
+            "sha256": "84f7f7d9a0bcbee5359aac822559d32062e960a5c3033f7ef932ff1ac851f081"
+          }
+        },
+        {
+          "river_id": "Q708857",
+          "status": "ok",
+          "model": {
+            "bytes": 310378,
+            "sha256": "8cee8eface23eec1f843945dbc2c4e76b561e6874ec1585d9408e4d1d0735b61"
+          }
+        },
+        {
+          "river_id": "Q161051",
+          "status": "ok",
+          "model": {
+            "bytes": 670742,
+            "sha256": "06a5dc2012b7887b427c893138b4ca82d7a91811ba4f1aecced6d8d83e41efba"
+          }
+        }
+      ],
+      "before": {
+        "pid": 4,
+        "retained_dataset_estimated_bytes": 523930755,
+        "retained_datasets": 1,
+        "retained_json_bytes": 0,
+        "retained_json_limit": 2147483648,
+        "retained_regional_index_estimated_bytes": 468451283,
+        "retained_regional_indices": 1,
+        "retained_values": 0
+      },
+      "after": {
+        "pid": 4,
+        "retained_dataset_estimated_bytes": 523930755,
+        "retained_datasets": 1,
+        "retained_json_bytes": 0,
+        "retained_json_limit": 2147483648,
+        "retained_regional_index_estimated_bytes": 468451283,
+        "retained_regional_indices": 1,
+        "retained_values": 0
+      },
+      "source_and_counters_preserved": true
+    }
+  ],
+  "source_sha256": {
+    "rust/catalogue-geometry/src/worker_batch.rs": "7e9c46daeca64d1c5c75f51fe5a6c6977462970db5717be2f49f0bc9f91fe721",
+    "rust/catalogue-geometry/src/worker_protocol.rs": "35c0cc71ec26f4b386d7c9fc8c3341bc80be262a0d28f7709039f67ddf688da6",
+    "src/riverfahrplan/worker_session.py": "5361ff7e64a816237afc58850a3a35ef807f5c4996230aa683234029539ce450",
+    "src/riverfahrplan/native_model.py": "16cea57a3ac8aa292bed62e8821126db72758c7d87957234c890d88d6fc5895c",
+    "src/riverfahrplan/native_batch.py": "56d5d692a5a2398f4f46c7763db101a4a4739bd02383de9828e23b94e1115770",
+    "scripts/check-native-model-batch.py": "e062ee098c289d7cdc9fd6f66228eb32d8529cb073d12aee16ec2fc3b9e160f8"
+  },
+  "catalogue_features": 12085,
+  "preparation_seconds": 13.821206116000212,
+  "models_and_errors_equal": true,
+  "retained_after_close": {
+    "retained_dataset_estimated_bytes": 0,
+    "retained_datasets": 0,
+    "retained_json_bytes": 0,
+    "retained_regional_index_estimated_bytes": 0,
+    "retained_regional_indices": 0,
+    "retained_values": 0
+  },
+  "passed": true,
+  "base_commit": "e39c991934aa8e31a0188451efa6174dcac35c5a",
+  "rust_version": "rustc 1.99.0",
+  "dependency_versions": {
+    "networkx": "3.7",
+    "shapely": "2.2.0",
+    "pyproj": "3.8.0",
+    "pytest": "9.1.1"
+  },
+  "validation": {
+    "python_integration": "563 passed in 37.20s",
+    "new_batch_tests": 45,
+    "rust_tests": 49,
+    "rustfmt": "passed",
+    "clippy": "passed with -D warnings",
+    "full_python_suite": "not rerun",
+    "python_test_log_sha256": "f3c0ff76ba2c5b2e998d26b482d9b572b291d07ec490a5461e0895c3c5313824"
+  },
+  "interpretation": "Eight real neutral models are byte-identical in four runs; one deliberately missing river produces the same error without stopping later rivers. Shared warm source; no concurrent builds/tests. No website publication or peak RSS measured; no general performance benefit established."
+}

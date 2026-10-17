@@ -174,3 +174,54 @@ def test_cli_invalid_options_before_import(extra,worker,tmp_path):
         main(['--pbf-input','absent.pbf','--river-id','QTEST','--rust-command',worker,
             '--output-dir',str(tmp_path/'output'),*extra])
     assert not (tmp_path/'output').exists()
+
+
+def test_one_request_and_link_configuration_matches_native_entry(worker,monkeypatch):
+    from riverfahrplan import hydrology, graph
+    with RustWorkerSession(worker) as s:
+        before=prepare(s,data())
+        links={wid:'QOTHER' for wid in data().ways}
+        s.dataset_regional_subset('region','QTEST',save_as='single')
+        _, expected=native_model_result(None,'QTEST',rust_command=s,
+            retained_dataset_key='single',way_river_ids=links,include_graph=False)
+        s.drop('single')
+        def forbidden(*args,**kwargs):raise AssertionError('Python algorithm or staged RPC executed')
+        monkeypatch.setattr(hydrology,'build_river_model',forbidden)
+        monkeypatch.setattr(graph,'build_graph',forbidden)
+        for stage in STAGES:monkeypatch.setattr(s,'dataset_model_'+stage,forbidden)
+        packets=[]
+        original=s.operation
+        def operation(packet,**kwargs):
+            packets.append(packet)
+            return original(packet,**kwargs)
+        s.operation=operation
+        rows=s.dataset_regional_model_batch('region',[job(),job(key='again')],way_river_ids=links)['jobs']
+        assert len(packets)==1 and packets[0]['op']=='dataset_regional_model_batch'
+        assert packets[0]['configuration']['connections']['way_river_ids']==[]
+        assert rows[0]['status']==rows[1]['status']=='ok'
+        assert _restore(s.get('result')['model']).as_dict()==expected.as_dict()
+        s.drop('result');s.drop('again')
+        assert s.stats()==before
+
+
+def test_cli_infrastructure_error_publishes_no_partial_output(worker,tmp_path,monkeypatch):
+    def fail(*args,**kwargs):raise ValueError('source import failed')
+    monkeypatch.setattr(RustWorkerSession,'import_pbf',fail)
+    with pytest.raises(ValueError,match='source import failed'):
+        main(['--pbf-input','absent.pbf','--river-id','QTEST','--rust-command',worker,
+              '--output-dir',str(tmp_path/'output')])
+    assert not (tmp_path/'output').exists()
+    assert not list(tmp_path.glob('.native-batch-*'))
+
+
+def test_batch_timeout_terminates_worker_without_retry(worker,monkeypatch):
+    import queue
+    with RustWorkerSession(worker) as s:
+        prepare(s,data())
+        def timeout(*args,**kwargs):raise queue.Empty
+        monkeypatch.setattr(s._responses,'get',timeout)
+        with pytest.raises(ValueError,match='timed out'):
+            s.dataset_regional_model_batch('region',[job()])
+        assert s.process.poll() is not None
+        with pytest.raises(ValueError,match='closed'):
+            s.dataset_regional_model_batch('region',[job()])

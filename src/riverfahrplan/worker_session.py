@@ -187,7 +187,8 @@ class RustWorkerSession:
         """
         return self.operation({'op':'dataset_regional_model_batch','key':key,
             'schema_version':85,'jobs':list(jobs),'include_graph':include_graph,
-            'configuration':{stage:model_configuration(stage, river_id='', way_river_ids=way_river_ids)
+            'configuration':{stage:model_configuration(stage, river_id='',
+                way_river_ids=way_river_ids if stage == 'finalize' else None)
                 for stage in ('start','features','connections','transfers','side_networks','branches','finalize')}},
             timeout=timeout)
 
