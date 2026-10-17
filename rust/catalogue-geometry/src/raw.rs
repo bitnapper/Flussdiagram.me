@@ -164,6 +164,31 @@ pub(super) fn prepare(raw: RawRequest) -> Result<Request, String> {
             return Err("duplicate relation ID".into());
         }
     }
+    let (groups, _) = groups(&nodes, &ways, &relations, raw.diagram_ids.as_ref());
+    Ok(Request {
+        schema_version: 2,
+        nodes: raw.nodes,
+        ways: ways
+            .into_values()
+            .map(|w| Way {
+                id: w.id,
+                nodes: w.nodes,
+            })
+            .collect(),
+        groups,
+        generator: Some(raw.generator),
+        region_bbox: raw.region_bbox,
+        measure_phases: raw.measure_phases,
+    })
+}
+
+/// Group retained records without cloning tags or node sequences.
+pub(super) fn groups(
+    nodes: &HashSet<i64>,
+    ways: &HashMap<i64, RawWay>,
+    relations: &HashMap<i64, Relation>,
+    diagram_ids: Option<&HashSet<String>>,
+) -> (Vec<Group>, BTreeMap<i64, String>) {
     let mut groups: BTreeMap<String, RawGroup> = BTreeMap::new();
     let mut relation_ids: Vec<_> = relations.keys().copied().collect();
     relation_ids.sort_unstable();
@@ -173,8 +198,8 @@ pub(super) fn prepare(raw: RawRequest) -> Result<Request, String> {
         if !waterway(r) {
             continue;
         }
-        related.extend(walk(id, &relations, false).0);
-        if tag(&r.tags, "wikidata").is_empty() && !renderable(r, &ways, &nodes) {
+        related.extend(walk(id, relations, false).0);
+        if tag(&r.tags, "wikidata").is_empty() && !renderable(r, ways, nodes) {
             continue;
         }
         let ident = if tag(&r.tags, "wikidata").is_empty() {
@@ -184,7 +209,7 @@ pub(super) fn prepare(raw: RawRequest) -> Result<Request, String> {
         };
         let g = groups.entry(ident).or_default();
         g.relations.push(id);
-        let (members, missing) = walk(id, &relations, true);
+        let (members, missing) = walk(id, relations, true);
         g.ways.extend(members);
         g.missing.extend(missing);
     }
@@ -225,8 +250,12 @@ pub(super) fn prepare(raw: RawRequest) -> Result<Request, String> {
             components.entry(root).or_default().insert(id);
         }
     }
+    let mut way_river_ids = BTreeMap::new();
     for ids in components.into_values() {
         let first = ids.first().unwrap();
+        for id in &ids {
+            way_river_ids.insert(*id, format!("W{first}"));
+        }
         groups.insert(
             format!("W{first}"),
             RawGroup {
@@ -246,22 +275,66 @@ pub(super) fn prepare(raw: RawRequest) -> Result<Request, String> {
             "name":names.first(), "waterway_types":types, "osm_relation_ids":g.relations,
             "osm_way_ids":g.ways, "geometry_complete":g.missing.is_empty()});
         if osm_only(&id) { properties["river_id"]=json!(id); }
-        if let Some(diagrams)=&raw.diagram_ids { properties["diagram_available"]=json!(diagrams.contains(&id)); }
+        if let Some(diagrams)=diagram_ids { properties["diagram_available"]=json!(diagrams.contains(&id)); }
         Group{id,way_ids:g.ways.into_iter().collect(),properties:Some(properties.as_object().unwrap().clone())}
     }).collect();
-    Ok(Request {
-        schema_version: 2,
-        nodes: raw.nodes,
-        ways: ways
-            .into_values()
-            .map(|w| Way {
-                id: w.id,
-                nodes: w.nodes,
-            })
-            .collect(),
-        groups,
-        generator: Some(raw.generator),
-        region_bbox: raw.region_bbox,
-        measure_phases: raw.measure_phases,
-    })
+    (groups, way_river_ids)
+}
+
+pub(super) fn retained_catalogue(
+    data: &crate::pbf::Imported,
+    generator: Value,
+) -> Result<Value, String> {
+    let nodes = data.nodes.keys().copied().collect();
+    let (groups, identities) = groups(&nodes, &data.ways, &data.relations, None);
+    let mut features = Vec::new();
+    let mut overall: Option<[f64; 4]> = None;
+    for mut group in groups {
+        let mut properties = group
+            .properties
+            .take()
+            .ok_or("missing catalogue properties")?;
+        let geometry = crate::group_geometry(
+            group,
+            |id| data.nodes.get(id).map(|n| [n.lon, n.lat]),
+            |id| data.ways.get(id).map(|w| w.nodes.as_slice()),
+        )?;
+        let complete = properties["geometry_complete"]
+            .as_bool()
+            .ok_or("invalid completeness")?
+            && geometry.missing_way_ids.is_empty()
+            && geometry.missing_node_ids.is_empty();
+        properties.insert("geometry_complete".into(), json!(complete));
+        let line = match geometry.segments.len() {
+            0 => Value::Null,
+            1 => json!({"type":"LineString", "coordinates":geometry.segments[0]}),
+            _ => json!({"type":"MultiLineString", "coordinates":geometry.segments}),
+        };
+        let mut feature = json!({"type":"Feature", "id":format!("waterway-{}",geometry.id),
+            "properties":properties, "geometry":line});
+        if let Some(b) = geometry.bbox {
+            feature["bbox"] = json!(b);
+            match &mut overall {
+                None => overall = Some(b),
+                Some(current) => {
+                    for i in 0..2 {
+                        if b[i] < current[i] {
+                            current[i] = b[i];
+                        }
+                        if b[i + 2] > current[i + 2] {
+                            current[i + 2] = b[i + 2];
+                        }
+                    }
+                }
+            }
+        }
+        features.push(feature);
+    }
+    let mut catalogue = json!({"type":"FeatureCollection", "schema_version":1,
+        "generator":generator, "features":features});
+    if let Some(b) = overall {
+        catalogue["bbox"] = json!(b);
+    }
+    Ok(json!({"schema_version":1, "catalogue":catalogue,
+        "way_river_ids":identities.into_iter().map(|(way_id,river_id)| json!({"way_id":way_id,"river_id":river_id})).collect::<Vec<_>>() }))
 }

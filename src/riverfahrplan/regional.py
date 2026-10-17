@@ -859,7 +859,8 @@ def build_regional_site(
     output_dir.mkdir(parents=True, exist_ok=True)
 
     catalogue_started = time.perf_counter()
-    source_catalogue = build_catalogue(dataset)
+    source_catalogue = (_native_region.catalogue if _native_region is not None
+                        and _native_region.catalogue is not None else build_catalogue(dataset))
     initial_catalogue = filter_catalogue(source_catalogue, region_bbox)
     stage_times["catalogue_seconds"] = round(time.perf_counter() - catalogue_started, 3)
     stage_started = time.perf_counter()
@@ -913,7 +914,9 @@ def build_regional_site(
     if _native_region is not None:
         _native_region.release_python_region()
         if _native_region.python_region_released:
-            progress("Native Region: temporäre Python-Region nach Katalog und QA freigegeben")
+            progress("Native Region: Katalog und QA ohne vollständige Python-Region vorbereitet"
+                     if _native_region.native_preparation else
+                     "Native Region: temporäre Python-Region nach Katalog und QA freigegeben")
     stage_started = time.perf_counter()
     successful_dirs = []
     results = []
@@ -1375,6 +1378,8 @@ def make_parser():
     parser.add_argument("--native-cache-mib", type=int, default=2048,
                         help="geschätztes Worker-Speicherbudget für nativen Regionalmodus (Standard: 2048 MiB)")
     parser.add_argument("--rust-command", type=Path, help="Pfad zum nativen Worker")
+    parser.add_argument("--structural-qa-backend", choices=["python", "rust", "compare"], default="python",
+                        help="Strukturprüfung; rust ermöglicht native PBF-Vorbereitung ohne vollständige Python-Region")
     parser.add_argument(
         "--wikidata-id",
         action="append",
@@ -1427,11 +1432,13 @@ def main():
     args = make_parser().parse_args()
     if args.model_backend != "python" and not args.rust_command:
         make_parser().error("--model-backend requires --rust-command")
+    if args.structural_qa_backend != "python" and not args.rust_command:
+        make_parser().error("--structural-qa-backend requires --rust-command")
     if args.regional_backend == "native" and (args.model_backend != "native" or args.jobs != 1):
         make_parser().error("--regional-backend native requires --model-backend native --jobs 1")
     if args.native_cache_mib <= 0:
         make_parser().error("--native-cache-mib must be positive")
-    if args.resume and args.model_backend != "python":
+    if args.resume and (args.model_backend != "python" or args.structural_qa_backend != "python"):
         make_parser().error("--resume cannot validate native backends; use --incremental")
     if args.catchment_jobs is not None and not 1 <= args.catchment_jobs <= 32:
         make_parser().error("--catchment-jobs benötigt einen Wert zwischen 1 und 32")
@@ -1500,8 +1507,10 @@ def main():
             native_cache_mib=args.native_cache_mib,
             native_region_pbf_paths=args.pbf_input if args.regional_backend == "native" else None,
             osmium_command=args.osmium_command,
+            structural_qa_backend=args.structural_qa_backend,
+            rust_command=args.rust_command,
             **({} if args.model_backend == "python" else
-               {"model_backend": args.model_backend, "rust_command": args.rust_command}),
+               {"model_backend": args.model_backend}),
         )
         summary = report["summary"]
         if quiet_status is not None:

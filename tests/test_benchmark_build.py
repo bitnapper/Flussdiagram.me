@@ -168,18 +168,23 @@ def test_worker_change_invalidates_measurement(setup,monkeypatch,tmp_path):
     assert json.loads((output/'benchmark.json').read_text())['status']=='failed'
 
 
-def test_retained_regional_flags_are_recorded_and_forwarded(setup, monkeypatch, tmp_path):
+@pytest.mark.parametrize('structural_backend', ['python', 'rust', 'compare'])
+def test_retained_regional_flags_are_recorded_and_forwarded(setup, monkeypatch, tmp_path, structural_backend):
     _, output, calls, args = setup
     worker = tmp_path/'worker'
     worker.write_text('binary')
     monkeypatch.setattr(benchmark, 'backend_fingerprint', lambda components, command: {'components': components})
     assert benchmark.main([*args, '--model-backend', 'native', '--rust-command', str(worker),
-                           '--regional-backend', 'native', '--native-cache-mib', '6144', '--jobs', '1']) == 0
+                           '--regional-backend', 'native', '--native-cache-mib', '6144', '--jobs', '1',
+                           '--structural-qa-backend', structural_backend]) == 0
     report = json.loads((output/'benchmark.json').read_text())
     assert report['backends']['regional_backend'] == 'native'
     assert report['options']['native_cache_mib'] == 6144
+    assert report['options']['structural_qa_backend'] == structural_backend
+    assert report['backends']['components']['structural_qa'] == structural_backend
     assert all(c[c.index('--regional-backend')+1] == 'native' and
-               c[c.index('--native-cache-mib')+1] == '6144' for c in calls)
+               c[c.index('--native-cache-mib')+1] == '6144' and
+               c[c.index('--structural-qa-backend')+1] == structural_backend for c in calls)
 
 
 @pytest.mark.parametrize('options', [[], ['--model-backend', 'native'],

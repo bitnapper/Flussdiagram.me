@@ -36,7 +36,7 @@ def measure(args):
         raise ValueError('Native regional selection requires --model-backend native --jobs 1')
     if args.native_cache_mib <= 0:
         raise ValueError('Native cache MiB must be positive')
-    backend_context = backend_fingerprint({"model":args.model_backend}, args.rust_command)
+    backend_context = backend_fingerprint({"model":args.model_backend, "structural_qa":args.structural_qa_backend}, args.rust_command)
     backend_context["regional_backend"] = args.regional_backend
     paths = [path.resolve(strict=True) for path in args.pbf_input]
     if any(not path.is_file() or path.stat().st_size == 0 for path in paths):
@@ -79,6 +79,7 @@ def measure(args):
               "inputs": inputs, "options": {"jobs": args.jobs, "river_ids": identities,
               "layout_preset": args.layout_preset, "catchments": None,
               "regional_backend": args.regional_backend, "native_cache_mib": args.native_cache_mib,
+              "structural_qa_backend": args.structural_qa_backend,
               "vertical_scale": "uniform", "standalone_svg": False,
               "incremental": False, "resume": False}, "runs": []}
     write_report(report_path, report)
@@ -91,7 +92,7 @@ def measure(args):
             raise ValueError("Benchmark-Code während der Messung geändert")
         if generator_digest() != code_digest:
             raise ValueError("Python-Code während der Messung geändert; Vergleich ungültig")
-        current_backend = backend_fingerprint({"model":args.model_backend}, args.rust_command)
+        current_backend = backend_fingerprint({"model":args.model_backend, "structural_qa":args.structural_qa_backend}, args.rust_command)
         current_backend["regional_backend"] = args.regional_backend
         if current_backend != backend_context:
             raise ValueError("Backend oder Worker/Laufzeit während der Messung geändert")
@@ -109,8 +110,11 @@ def measure(args):
                        "--osmium-command", str(osmium),
                        "--output", str(output), "--fail-on-render-error"]
             command.extend(["--regional-backend", args.regional_backend, "--native-cache-mib", str(args.native_cache_mib)])
+            command.extend(["--structural-qa-backend",args.structural_qa_backend])
             if args.model_backend != "python":
-                command.extend(["--model-backend",args.model_backend,"--rust-command",str(args.rust_command)])
+                command.extend(["--model-backend",args.model_backend])
+            if args.model_backend != "python" or args.structural_qa_backend != "python":
+                command.extend(["--rust-command",str(args.rust_command)])
             for p in paths:
                 command.extend(["--pbf-input", str(p)])
             for ident in identities:
@@ -165,6 +169,7 @@ def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--pbf-input", type=Path, action="append", required=True)
     parser.add_argument("--model-backend",choices=["python","rust","compare","native"],default="python")
+    parser.add_argument("--structural-qa-backend", choices=["python","rust","compare"], default="python")
     parser.add_argument("--regional-backend", choices=["python", "native"], default="python")
     parser.add_argument("--native-cache-mib", type=int, default=2048)
     parser.add_argument("--rust-command",type=Path)

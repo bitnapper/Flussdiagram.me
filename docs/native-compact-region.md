@@ -1,5 +1,11 @@
 # Begrenzte Python-Datenhaltung im nativen Regionalmodus
 
+Aktueller Zusatz: Mit expliziter nativer Strukturprüfung kann nun auch die
+anfängliche vollständige Python-OSM-Region entfallen:
+[native Regionalvorbereitung](native-regional-preparation.md). Die folgenden
+Messungen und Lebenszyklusangaben dokumentieren den ursprünglichen #442-Modus
+mit standardmäßiger Python-Strukturprüfung.
+
 Der native Regional-CLI-Modus benötigt die vollständige Python-Region jetzt
 nur noch vorübergehend für Katalog, strukturelle QA und die bestehenden
 Way-Identitäten. Danach werden deren Node-, Way- und Relations-Dictionaries
