@@ -10,6 +10,19 @@ impl Store {
         if schema_version != 87 || river_id.is_empty() || river_id.len() > 256 {
             return Err("model publication requires schema 87 and a river ID".into());
         }
+        let (model, graph) = self.publication_source(key, river_id)?;
+        let parts = &graph["main_way_parts"];
+        // No graph clone/deserialization and no retained temporary handle. The
+        // model still crosses the boundary for existing Python output adapters.
+        Ok(
+            json!({"schema_version":87,"river_id":river_id,"model":model,
+            "graph":{"node_count":graph["node_order"].as_array().unwrap().len(),
+                "edge_count":graph["edges"].as_array().unwrap().len(),
+                "main_way_ids":graph["main_way_ids"],"main_way_parts":parts,
+                "main_edge_order":graph["main_edge_order"]}}),
+        )
+    }
+    fn publication_source(&self, key: &str, river_id: &str) -> Result<(&Value, &Value), String> {
         let (value, _) = self.values.get(key).ok_or("unknown retained value")?;
         let object = value
             .as_object()
@@ -50,15 +63,21 @@ impl Store {
         if !parts.is_null() && !parts.is_object() {
             return Err("invalid main way set history".into());
         }
-        // No graph clone/deserialization and no retained temporary handle. The
-        // model still crosses the boundary for existing Python output adapters.
-        Ok(
-            json!({"schema_version":87,"river_id":river_id,"model":model,
-            "graph":{"node_count":graph["node_order"].as_array().unwrap().len(),
-                "edge_count":graph["edges"].as_array().unwrap().len(),
-                "main_way_ids":graph["main_way_ids"],"main_way_parts":parts,
-                "main_edge_order":graph["main_edge_order"]}}),
-        )
+        Ok((model, graph))
+    }
+
+    pub(super) fn model_qa(
+        &self,
+        key: &str,
+        river_id: &str,
+        schema_version: u32,
+        dataset: Value,
+    ) -> Result<Value, String> {
+        if schema_version != 88 || river_id.is_empty() || river_id.len() > 256 {
+            return Err("retained model QA requires schema 88 and a river ID".into());
+        }
+        let (model, graph) = self.publication_source(key, river_id)?;
+        crate::model_qa::build_retained(dataset, graph, model, river_id)
     }
 }
 #[cfg(test)]

@@ -3,7 +3,7 @@ from .graph_rust import _run
 from .structural_qa_rust import reference_id
 
 
-def collect(dataset, result, model, *, backend, rust_command, reference):
+def collect(dataset, result, model, *, backend, rust_command, reference, retained_model_key=None):
     from .qa import QaFinding
     if backend not in {"python", "rust", "compare"}:
         raise ValueError("unknown model QA backend")
@@ -17,22 +17,24 @@ def collect(dataset, result, model, *, backend, rust_command, reference):
     def obj(o, name):
         return None if o is None else {"name": name, "object_type": o.object_type, "osm_id": o.osm_id}
 
-    request = {"schema_version": 46, "node_ids": list(dataset.nodes),
+    dataset_request = {"node_ids": list(dataset.nodes),
                "ways": [{"key": key, "nodes": way.node_ids, "tags": way.tags}
                         for key, way in dataset.ways.items()],
                "relations": [{"key": key, "id": rel.osm_id, "tags": rel.tags,
                               "members": [{"kind": m.get("type"), "reference": reference_id(m.get("ref"))}
-                                          for m in rel.members]} for key, rel in dataset.relations.items()],
-               "main_way_ids": list(result.main_way_ids), "main_edges": list(result.main_edge_keys),
-               "model": {"wikidata_id": model.wikidata_id, "main_path": model.main_path,
-                         "branches": [branch(b, b.label) for b in model.branches],
-                         "source_branches": [branch(b, b.name) for b in model.source_branches],
-                         "passages": [obj(p, p.label) for p in model.passages],
-                         "source_waterbody": obj(model.source_waterbody, model.source_waterbody.name if model.source_waterbody else None),
-                         "mouth_receiver": obj(model.mouth_receiver, model.mouth_receiver.name if model.mouth_receiver else None),
-                         "metadata": {key: model.metadata[key] for key in
-                                      ("unresolved_side_stream_components", "terminal_connection_diagnostics", "incomplete_side_stream_paths")
-                                      if key in model.metadata}}}
+                                          for m in rel.members]} for key, rel in dataset.relations.items()]}
+    if retained_model_key is None:
+        request = {"schema_version": 46, **dataset_request,
+                   "main_way_ids": list(result.main_way_ids), "main_edges": list(result.main_edge_keys),
+                   "model": {"wikidata_id": model.wikidata_id, "main_path": model.main_path,
+                             "branches": [branch(b, b.label) for b in model.branches],
+                             "source_branches": [branch(b, b.name) for b in model.source_branches],
+                             "passages": [obj(p, p.label) for p in model.passages],
+                             "source_waterbody": obj(model.source_waterbody, model.source_waterbody.name if model.source_waterbody else None),
+                             "mouth_receiver": obj(model.mouth_receiver, model.mouth_receiver.name if model.mouth_receiver else None),
+                             "metadata": {key: model.metadata[key] for key in
+                                          ("unresolved_side_stream_components", "terminal_connection_diagnostics", "incomplete_side_stream_paths")
+                                          if key in model.metadata}}}
     fields = {"code", "message", "severity", "wikidata_id", "object_type", "osm_id", "details"}
     codes = {"multiple_main_relations", "missing_main_relation_members", "duplicate_main_relation_members",
              "unsupported_main_waterway_type", "missing_main_way_nodes", "disconnected_main_relation",
@@ -75,7 +77,13 @@ def collect(dataset, result, model, *, backend, rust_command, reference):
             findings.append(QaFinding(**f))
         return findings
 
-    actual = _run(rust_command, "--model-qa", request, 300, decoder=decode)
+    if retained_model_key is None:
+        actual = _run(rust_command, "--model-qa", request, 300, decoder=decode)
+    else:
+        from .worker_session import RustWorkerSession
+        if not isinstance(rust_command, RustWorkerSession):
+            raise ValueError("retained model QA requires a caller-owned worker session")
+        actual = decode(rust_command.model_qa(retained_model_key, model.wikidata_id, dataset_request))
     if backend == "compare":
         expected = reference()
         if actual != expected:

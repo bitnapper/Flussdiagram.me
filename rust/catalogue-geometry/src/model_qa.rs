@@ -488,6 +488,94 @@ fn build(r: Request) -> Result<Value, String> {
     }
     Ok(json!({"schema_version":1,"findings":out}))
 }
+// The publication adapter supplies its exact OSM selection; model/topology
+// remain owned by the completed batch result. Only QA fields are copied.
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct DatasetRequest {
+    node_ids: Vec<i64>,
+    ways: Vec<Way>,
+    relations: Vec<Relation>,
+}
+pub(crate) fn build_retained(
+    dataset: Value,
+    graph: &Value,
+    model: &Value,
+    river_id: &str,
+) -> Result<Value, String> {
+    let dataset: DatasetRequest = serde_json::from_value(dataset).map_err(|e| e.to_string())?;
+    fn project(value: &Value, fields: &[&str]) -> Value {
+        Value::Object(
+            fields
+                .iter()
+                .map(|key| ((*key).into(), value[*key].clone()))
+                .collect(),
+        )
+    }
+    fn branches(model: &Value, field: &str, name: &str) -> Result<Vec<Branch>, String> {
+        model[field]
+            .as_array()
+            .ok_or("invalid retained QA branches")?
+            .iter()
+            .map(|v| {
+                let mut p = project(v, &["waterway_type", "relation_id", "way_id", "way_ids"]);
+                p["name"] = v[name].clone();
+                serde_json::from_value(p).map_err(|e| e.to_string())
+            })
+            .collect()
+    }
+    fn object(value: &Value, name: &str) -> Result<Object, String> {
+        let mut p = project(value, &["object_type", "osm_id"]);
+        p["name"] = value[name].clone();
+        serde_json::from_value(p).map_err(|e| e.to_string())
+    }
+    let optional_object = |field: &str| {
+        if model[field].is_null() {
+            Ok(None)
+        } else {
+            object(&model[field], "name").map(Some)
+        }
+    };
+    build(Request {
+        schema_version: 46,
+        node_ids: dataset.node_ids,
+        ways: dataset.ways,
+        relations: dataset.relations,
+        main_way_ids: serde_json::from_value(graph["main_way_ids"].clone())
+            .map_err(|e| e.to_string())?,
+        main_edges: serde_json::from_value(graph["main_edge_keys"].clone())
+            .map_err(|e| e.to_string())?,
+        model: Model {
+            wikidata_id: river_id.into(),
+            main_path: serde_json::from_value(model["main_path"].clone())
+                .map_err(|e| e.to_string())?,
+            branches: branches(model, "branches", "label")?,
+            source_branches: branches(model, "source_branches", "name")?,
+            passages: model["passages"]
+                .as_array()
+                .ok_or("invalid retained QA passages")?
+                .iter()
+                .map(|v| object(v, "label"))
+                .collect::<Result<_, _>>()?,
+            source_waterbody: optional_object("source_waterbody")?,
+            mouth_receiver: optional_object("mouth_receiver")?,
+            metadata: Value::Object(
+                [
+                    "unresolved_side_stream_components",
+                    "terminal_connection_diagnostics",
+                    "incomplete_side_stream_paths",
+                ]
+                .iter()
+                .filter_map(|key| {
+                    model["metadata"]
+                        .get(*key)
+                        .map(|v| ((*key).into(), v.clone()))
+                })
+                .collect(),
+            ),
+        },
+    })
+}
 pub fn run() -> Result<Value, String> {
     let request = crate::worker_protocol::read_request().map_err(|e| e.to_string())?;
     build(request)

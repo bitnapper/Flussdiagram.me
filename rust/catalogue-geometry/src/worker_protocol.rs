@@ -73,6 +73,12 @@ enum Operation {
         #[serde(default)]
         pointer: String,
     },
+    ModelQa {
+        key: String,
+        river_id: String,
+        schema_version: u32,
+        dataset: Value,
+    },
     ModelPublication {
         key: String,
         river_id: String,
@@ -788,6 +794,12 @@ pub(crate) fn serve(limit: usize) -> Result<(), String> {
                                     }
                                     Operation::Put { key, value } => store.put(key, value),
                                     Operation::Get { key, pointer } => store.get(&key, &pointer),
+                                    Operation::ModelQa {
+                                        key,
+                                        river_id,
+                                        schema_version,
+                                        dataset,
+                                    } => store.model_qa(&key, &river_id, schema_version, dataset),
                                     Operation::ModelPublication {
                                         key,
                                         river_id,

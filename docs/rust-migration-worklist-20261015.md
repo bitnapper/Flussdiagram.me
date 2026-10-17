@@ -265,3 +265,13 @@ erhalten. Das Modell selbst und die OSM-Ausgabeadapter bleiben noch in Python;
 der vollständige Graph bleibt bis zum Drop im Worker. Vollständig native
 Publikation und weitere Verringerung der Transfers bleiben offen.
 Details: [native-model-publication-view.md](native-model-publication-view.md).
+
+
+## Modell-QA direkt aus dem gehaltenen Batch-Ergebnis
+
+Schema 88 verwendet Modell und Hauptlauftopologie im Worker und übernimmt nur
+noch die genaue OSM-Publikationsauswahl aus Python. Regeln, Befunddecoder und
+Python-Vergleich bleiben gemeinsam genutzt; Besitzer und Budget des Ergebnisses
+ändern sich nicht. OSM-Adapterdaten und das Modell für die Ausgabe werden weiter
+übertragen. Vollständig native Publikation bleibt offen.
+Details: [native-retained-model-qa.md](native-retained-model-qa.md).

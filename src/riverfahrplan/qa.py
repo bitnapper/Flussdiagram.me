@@ -408,10 +408,11 @@ def _missing_wikidata_findings(dataset, model):
     return findings
 
 
-def collect_osm_qa_findings(dataset, result, model, *, backend="python", rust_command=None):
+def collect_osm_qa_findings(dataset, result, model, *, backend="python", rust_command=None, retained_model_key=None):
     from .model_qa_rust import collect
     return collect(dataset, result, model, backend=backend, rust_command=rust_command,
-                   reference=lambda: collect_osm_qa_findings_python(dataset, result, model))
+                   reference=lambda: collect_osm_qa_findings_python(dataset, result, model),
+                   retained_model_key=retained_model_key)
 
 
 def collect_osm_qa_findings_python(dataset, result, model):
