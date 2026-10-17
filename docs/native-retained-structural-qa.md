@@ -33,10 +33,11 @@ gehaltene Datensatz enthält normalisierte OSM-Records; die gesonderten
 Standalone-Verträge für nicht normalisierte Relationsmitglieder bleiben dort
 geprüft.
 
-Dies ist ein Vorbereitungsschritt für einen Regionalstart ohne vollständige
-Python-OSM-Region. Das anfängliche Python-Laden für Katalog, Way-Identitäten
-und Tag-Reihenfolgeausnahmen besteht weiter. Es wird kein Zeit- oder
-RAM-Vorteil für vollständige reale Regionalbuilds behauptet.
+Dies ist der QA-Baustein für einen Regionalstart ohne vollständige
+Python-OSM-Region. Der neue explizite PBF-Pfad verwendet ihn inzwischen auch
+für die [native Regionalvorbereitung](native-regional-preparation.md).
+Die folgenden Prüfwerte betreffen den ursprünglichen QA-Teilschritt; aus
+ihnen wird kein Zeit- oder RAM-Vorteil für vollständige Regionalbuilds abgeleitet.
 
 ## Lokale Prüfung
 

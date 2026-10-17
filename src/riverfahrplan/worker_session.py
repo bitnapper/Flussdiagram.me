@@ -135,6 +135,14 @@ class RustWorkerSession:
         return decode(self.operation({'op':'dataset_structural_qa','key':key,
             'selected_ids':None if selected_ids is None else list(selected_ids)},timeout=timeout))
 
+    def dataset_catalogue(self,key,*,timeout=300):
+        """Build the initial catalogue and way-only identities in the held region."""
+        from . import __version__
+        from .native_catalogue import decode
+        generator = {'name':'osm-river-fahrplan','version':__version__}
+        return decode(self.operation({'op':'dataset_catalogue','key':key,
+            'generator':generator},timeout=timeout), generator)
+
     def dataset_records(self,key,*,node_ids=(),way_ids=(),relation_ids=(),timeout=300):
         """Export requested records in the supplied order without retaining copies."""
         return self.operation({'op':'dataset_records','key':key,'node_ids':list(node_ids),

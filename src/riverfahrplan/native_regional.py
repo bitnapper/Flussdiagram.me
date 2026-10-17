@@ -14,8 +14,11 @@ from .worker_session import RustWorkerSession
 class RetainedRegionalIndex:
     """Keep selection in Rust; expose shared Python records to existing adapters."""
 
-    def __init__(self, dataset, session, paths=None, osmium_command='osmium', *, owns_dataset=False):
+    def __init__(self, dataset, session, paths=None, osmium_command='osmium', *, owns_dataset=False,
+                 native_preparation=False):
         self.owns_dataset = owns_dataset
+        self.native_preparation = native_preparation
+        self.catalogue = None
         self.python_region_released = False
         self.tag_orders = {}
         self._closed = False
@@ -27,21 +30,32 @@ class RetainedRegionalIndex:
         self.timings = {}
         self.started = started = time.perf_counter()
         try:
+            if native_preparation and (not owns_dataset or not paths):
+                raise ValueError('Native preparation requires owned PBF inputs')
             if paths is None:
                 session.import_dataset(self.key, dataset, timeout=1800)
             else:
                 imported = session.import_pbf(self.key, paths, osmium_command=osmium_command, timeout=1800)
                 expected = {name: len(getattr(dataset, name)) for name in ('nodes', 'ways', 'relations')}
-                if imported['dataset_counts'] != expected:
+                if not native_preparation and imported['dataset_counts'] != expected:
                     raise ValueError('Native regional PBF source differs from the Python dataset')
             self.timings['native_regional_import_seconds'] = round(time.perf_counter() - started, 3)
             started = time.perf_counter()
+            if native_preparation:
+                self.catalogue, self.way_river_ids = session.dataset_catalogue(self.key)
+                self.timings['native_catalogue_seconds'] = round(time.perf_counter() - started, 3)
+                started = time.perf_counter()
+                from .pbf import load_pbf_tag_orders
+                self.tag_orders = load_pbf_tag_orders(paths, osmium_command)
+                self.timings['tag_order_scan_seconds'] = round(time.perf_counter() - started, 3)
+                started = time.perf_counter()
             session.dataset_regional_index(self.key)
             # Existing links use the same synthetic way identities as the catalogue.
             from .river_identity import way_only_components
             from .catalogue import CATALOGUE_WATERWAYS
-            for identity, ways in way_only_components(dataset, CATALOGUE_WATERWAYS).items():
-                self.way_river_ids.update(dict.fromkeys(ways, identity))
+            if not native_preparation:
+                for identity, ways in way_only_components(dataset, CATALOGUE_WATERWAYS).items():
+                    self.way_river_ids.update(dict.fromkeys(ways, identity))
             self.timings['index_seconds'] = round(time.perf_counter() - started, 3)
         except BaseException:
             self.close(suppress_errors=True)
@@ -84,10 +98,11 @@ class RetainedRegionalIndex:
         if self.owns_dataset and not self.python_region_released:
             # Native tag maps are canonical; keep only exceptions needed for the
             # established metadata byte order, without retaining OSM objects.
-            self.tag_orders = {
-                name: {oid: tuple(obj.tags) for oid, obj in getattr(self.dataset, name).items()
-                       if list(obj.tags) != sorted(obj.tags)}
-                for name in ('nodes', 'ways', 'relations')}
+            if not self.native_preparation:
+                self.tag_orders = {
+                    name: {oid: tuple(obj.tags) for oid, obj in getattr(self.dataset, name).items()
+                           if list(obj.tags) != sorted(obj.tags)}
+                    for name in ('nodes', 'ways', 'relations')}
             self.dataset.nodes.clear()
             self.dataset.ways.clear()
             self.dataset.relations.clear()
@@ -176,16 +191,19 @@ def native_regional_session(function):
             if options['progress'] is not None:
                 options['progress']('Native Region: Quelle importieren und Auswahlindizes vorbereiten …')
             owns_dataset = options['dataset'] is None
+            native_preparation = owns_dataset and options['structural_qa_backend'] == 'rust'
             preparation_started = time.perf_counter()
             if owns_dataset:
                 if not options['native_region_pbf_paths']:
                     raise ValueError('A dataset-free regional build requires native PBF inputs')
                 from .pbf import load_pbf_dataset, REGIONAL_FILTER_EXPRESSIONS
                 options['dataset'] = OsmDataset()
-                for path in options['native_region_pbf_paths']:
-                    options['dataset'].merge_dataset(load_pbf_dataset(path, options['osmium_command'], REGIONAL_FILTER_EXPRESSIONS))
+                if not native_preparation:
+                    for path in options['native_region_pbf_paths']:
+                        options['dataset'].merge_dataset(load_pbf_dataset(path, options['osmium_command'], REGIONAL_FILTER_EXPRESSIONS))
             python_preparation_seconds = time.perf_counter() - preparation_started
-            region = RetainedRegionalIndex(options['dataset'], session, options['native_region_pbf_paths'], options['osmium_command'], owns_dataset=owns_dataset)
+            region = RetainedRegionalIndex(options['dataset'], session, options['native_region_pbf_paths'],
+                options['osmium_command'], owns_dataset=owns_dataset, native_preparation=native_preparation)
             region.started = preparation_started
             if owns_dataset:
                 region.timings['python_region_preparation_seconds'] = round(python_preparation_seconds, 3)

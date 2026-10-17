@@ -148,63 +148,78 @@ fn build(request: Request) -> Result<Response, String> {
         if group.way_ids.windows(2).any(|pair| pair[0] >= pair[1]) {
             return Err("way IDs must be sorted and unique".into());
         }
-        let mut segments = Vec::new();
-        let mut missing_way_ids = Vec::new();
-        let mut missing_node_ids = BTreeSet::new();
-        for way_id in group.way_ids {
-            let Some(node_ids) = ways.get(&way_id) else {
-                missing_way_ids.push(way_id);
-                continue;
-            };
-            let mut current = Vec::new();
-            for node_id in node_ids {
-                if let Some(point) = nodes.get(node_id) {
-                    current.push(*point);
-                } else {
-                    missing_node_ids.insert(*node_id);
-                    if current.len() >= 2 {
-                        segments.push(std::mem::take(&mut current));
-                    }
-                    current.clear();
-                }
-            }
-            if current.len() >= 2 {
-                segments.push(current);
-            }
-        }
-        let mut bbox: Option<[f64; 4]> = None;
-        for p in segments.iter().flatten() {
-            match &mut bbox {
-                None => bbox = Some([p[0], p[1], p[0], p[1]]),
-                Some(b) => {
-                    // Strict comparisons preserve the first occurrence on ties,
-                    // including signed zero, as Python min/max do.
-                    if p[0] < b[0] {
-                        b[0] = p[0];
-                    }
-                    if p[1] < b[1] {
-                        b[1] = p[1];
-                    }
-                    if p[0] > b[2] {
-                        b[2] = p[0];
-                    }
-                    if p[1] > b[3] {
-                        b[3] = p[1];
-                    }
-                }
-            }
-        }
-        groups.push(Geometry {
-            id: group.id,
-            segments,
-            missing_way_ids,
-            missing_node_ids: missing_node_ids.into_iter().collect(),
-            bbox,
-        });
+        groups.push(group_geometry(
+            group,
+            |id| nodes.get(id).copied(),
+            |id| ways.get(id).map(Vec::as_slice),
+        )?);
     }
     Ok(Response {
         schema_version: 1,
         groups,
+    })
+}
+
+fn group_geometry<'a>(
+    group: Group,
+    node_point: impl Fn(&i64) -> Option<[f64; 2]>,
+    way_nodes: impl Fn(&i64) -> Option<&'a [i64]>,
+) -> Result<Geometry, String> {
+    let mut segments = Vec::new();
+    let mut missing_way_ids = Vec::new();
+    let mut missing_node_ids = BTreeSet::new();
+    for way_id in group.way_ids {
+        let Some(node_ids) = way_nodes(&way_id) else {
+            missing_way_ids.push(way_id);
+            continue;
+        };
+        let mut current = Vec::new();
+        for node_id in node_ids {
+            if let Some(point) = node_point(node_id) {
+                if !point.iter().all(|v| v.is_finite()) {
+                    return Err("non-finite coordinate".into());
+                }
+                current.push(point);
+            } else {
+                missing_node_ids.insert(*node_id);
+                if current.len() >= 2 {
+                    segments.push(std::mem::take(&mut current));
+                }
+                current.clear();
+            }
+        }
+        if current.len() >= 2 {
+            segments.push(current);
+        }
+    }
+    let mut bbox: Option<[f64; 4]> = None;
+    for p in segments.iter().flatten() {
+        match &mut bbox {
+            None => bbox = Some([p[0], p[1], p[0], p[1]]),
+            Some(b) => {
+                // Strict comparisons preserve the first occurrence on ties,
+                // including signed zero, as Python min/max do.
+                if p[0] < b[0] {
+                    b[0] = p[0];
+                }
+                if p[1] < b[1] {
+                    b[1] = p[1];
+                }
+                if p[0] > b[2] {
+                    b[2] = p[0];
+                }
+                if p[1] > b[3] {
+                    b[3] = p[1];
+                }
+            }
+        }
+    }
+    Ok(Geometry {
+        id: group.id,
+        segments,
+        missing_way_ids,
+        missing_node_ids: missing_node_ids.into_iter().collect(),
+        bbox,
     })
 }
 

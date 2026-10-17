@@ -124,6 +124,10 @@ enum Operation {
         key: String,
         selected_ids: Option<HashSet<String>>,
     },
+    DatasetCatalogue {
+        key: String,
+        generator: Value,
+    },
     DatasetPublicationSelect {
         key: String,
         river_way_ids: Vec<i64>,
@@ -822,6 +826,13 @@ pub(crate) fn serve(limit: usize) -> Result<(), String> {
                                             store.result(value, Some(save_as), false)
                                         })
                                     }
+                                    Operation::DatasetCatalogue { key, generator } => store
+                                        .datasets
+                                        .get(&key)
+                                        .ok_or_else(|| "unknown retained dataset".to_string())
+                                        .and_then(|(data, _, _)| {
+                                            crate::raw::retained_catalogue(data, generator)
+                                        }),
                                     Operation::DatasetStructuralQa { key, selected_ids } => store
                                         .datasets
                                         .get(&key)

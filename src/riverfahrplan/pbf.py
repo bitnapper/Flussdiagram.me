@@ -64,12 +64,15 @@ def load_pbf_dataset(
     expressions=OSMIUM_FILTER_EXPRESSIONS,
 ):
     """Extract selected OSM objects from a PBF and return an OsmDataset."""
+    return _read_filtered_pbf(path, osmium_command, expressions, OsmDataset())
+
+
+def _read_filtered_pbf(path, osmium_command, expressions, dataset):
     path = Path(path)
     if not path.is_file():
         raise OSError(f"PBF input does not exist: {path}")
 
     command = osmium_filter_command(path, osmium_command, expressions)
-    dataset = OsmDataset()
     with tempfile.TemporaryFile() as stderr:
         try:
             process = subprocess.Popen(
@@ -102,6 +105,9 @@ def load_pbf_dataset(
                     f"osmium tags-filter failed ({return_code}){detail}"
                 ) from exc
             raise
+        finally:
+            if process.stdout is not None:
+                process.stdout.close()
 
         stderr.seek(0)
         error_text = stderr.read().decode("utf-8", errors="replace").strip()
@@ -110,3 +116,39 @@ def load_pbf_dataset(
             raise OSError(f"osmium tags-filter failed ({return_code}){detail}")
 
     return dataset
+
+
+def load_pbf_tag_orders(paths, osmium_command="osmium"):
+    """Stream tag keys only; preserve per-file merge and cross-file replacement."""
+    import xml.etree.ElementTree as ET
+    result = {name:{} for name in ('nodes', 'ways', 'relations')}
+
+    class Orders:
+        def merge_xml(self, source):
+            local = {name:{} for name in result}
+            parser = ET.iterparse(source, events=('start', 'end'))
+            _event, root = next(parser)
+            for event, element in parser:
+                kind = element.tag.rsplit('}', 1)[-1]
+                if event != 'end' or kind not in {'node', 'way', 'relation'}:
+                    continue
+                name = kind + 's'
+                oid = int(element.attrib['id'])
+                keys = dict.fromkeys(child.attrib['k'] for child in element if child.tag.rsplit('}', 1)[-1] == 'tag')
+                if name != 'relations':
+                    keys = dict.fromkeys((*local[name].get(oid, ()), *keys))
+                # Every occurrence in a later extract replaces the earlier
+                # extract's complete object, including its tag-order exception.
+                result[name].pop(oid, None)
+                if keys:
+                    local[name][oid] = tuple(keys)
+                else:
+                    local[name].pop(oid, None)
+                root.clear()
+            for name, orders in local.items():
+                result[name].update((oid, keys) for oid, keys in orders.items()
+                                    if list(keys) != sorted(keys))
+
+    for path in paths:
+        _read_filtered_pbf(path, osmium_command, REGIONAL_FILTER_EXPRESSIONS, Orders())
+    return result
