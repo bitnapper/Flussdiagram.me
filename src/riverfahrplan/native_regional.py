@@ -21,6 +21,7 @@ class RetainedRegionalIndex:
         self.catalogue = None
         self.python_region_released = False
         self.tag_orders = {}
+        self._last_selection = None
         self._closed = False
         self.dataset = dataset
         self.session = session
@@ -61,6 +62,7 @@ class RetainedRegionalIndex:
     def subset_for(self, river_id, timings=None):
         started = time.perf_counter()
         selected = self.session.dataset_regional_select(self.key, river_id)
+        self._last_selection = (river_id, selected)
         if timings is not None:
             timings['native_selection_seconds'] = round(time.perf_counter() - started, 6)
         started = time.perf_counter()
@@ -74,6 +76,13 @@ class RetainedRegionalIndex:
         if timings is not None:
             timings['materialization_seconds'] = round(time.perf_counter() - started, 6)
         return subset
+
+    def subset_file(self, river_id, path):
+        if self._last_selection is None or self._last_selection[0] != river_id:
+            raise ValueError('Native transfer requires the most recently selected river')
+        selected = self._last_selection[1]
+        return self.session.dataset_subset_file(self.key, path,
+            **{field:selected[field] for field in ('node_ids','way_ids','relation_ids')})
 
     def structural_findings(self, selected_ids, backend):
         """Use the held region for native QA, preserving explicit comparisons."""
@@ -157,6 +166,7 @@ class RetainedRegionalIndex:
             except Exception as error:
                 first_error = first_error or error
         self._closed = True
+        self._last_selection = None
         if first_error is not None and not suppress_errors:
             raise first_error
 

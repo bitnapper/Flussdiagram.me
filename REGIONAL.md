@@ -318,3 +318,7 @@ Flussjobs ist auf die effektive Prozesszahl begrenzt. `--native-cache-mib`
 gilt als geschätztes Budget je Rust-Worker, nicht als gemeinsames RAM-Limit.
 Der serielle Modus mit `--jobs 1` nutzt weiterhin direkt gehaltene Teilmengen.
 Details: [native Parallelisierung](docs/native-regional-parallel.md).
+Die parallelen Flussworker erhalten ihre nativen Daten inzwischen direkt
+über temporäre, von Rust geschriebene Teilmengen. Dafür den Rust-Worker neu
+kompilieren; die CLI-Optionen bleiben gleich. Ablauf, Grenzen und Messwerte:
+[direkte Flussdatenübergabe](docs/native-subset-transfer.md).

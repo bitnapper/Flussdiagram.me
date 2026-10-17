@@ -2,7 +2,7 @@
 use super::*;
 use std::collections::BTreeMap;
 pub(super) type Tags = BTreeMap<String, String>;
-#[derive(Deserialize)]
+#[derive(Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 pub(super) struct RawWay {
     pub(super) id: i64,

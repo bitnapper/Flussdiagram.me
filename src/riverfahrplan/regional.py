@@ -1,5 +1,6 @@
 import argparse
 from collections import Counter
+from contextlib import nullcontext
 from concurrent.futures import ProcessPoolExecutor, as_completed
 import multiprocessing
 import json
@@ -8,6 +9,7 @@ from pathlib import Path
 import re
 import sys
 import threading
+from tempfile import TemporaryDirectory
 import time
 
 from shapely import box as boxes
@@ -352,10 +354,16 @@ def _render_river_case(wikidata_id, river_dataset, case_dir, layout_preset,
             _peak_rss_mib(), phase_seconds)
 
 
-def _render_native_regional_case(*args, worker_argv, cache_limit_bytes, **kwargs):
+def _render_native_regional_case(*args, worker_argv, cache_limit_bytes, subset_file, **kwargs):
     """Own a fresh worker for one compact subset; never transfer a live session."""
     with RustWorkerSession(worker_argv, cache_limit_bytes=cache_limit_bytes) as session:
-        return _render_river_case(*args, model_backend="native", rust_command=session, **kwargs)
+        started = time.perf_counter()
+        session.import_subset_file('river', subset_file)
+        imported = time.perf_counter() - started
+        result, messages, seconds, peak, phases = _render_river_case(
+            *args, model_backend="native", rust_command=session, native_dataset_key='river', **kwargs)
+        phases['native_subset_import_seconds'] = round(imported, 3)
+        return result, messages, round(seconds + imported, 3), peak, phases
 
 
 def _bbox_for_way(dataset, way):
@@ -1106,11 +1114,14 @@ def build_regional_site(
         # isolates their ownership and avoids copying a caller's Python region.
         pool_options = ({"mp_context": multiprocessing.get_context("spawn")}
                         if _native_region is not None else {})
-        with ProcessPoolExecutor(max_workers=effective_jobs, **pool_options) as pool:
+        transfer_context = (TemporaryDirectory(prefix='riverfahrplan-subsets-')
+                            if _native_region is not None else nullcontext(None))
+        with transfer_context as transfer_dir, ProcessPoolExecutor(max_workers=effective_jobs, **pool_options) as pool:
             for position, wikidata_id in enumerate(requested_ids, start=1):
                 progress(f"[{position}/{len(requested_ids)}] "
                          f"{names.get(wikidata_id) or wikidata_id} ({wikidata_id})")
                 started = time.perf_counter()
+                subset_file = None
                 try:
                     river_dataset, way_river_ids = prepare(wikidata_id)
                     payload = cached(wikidata_id)
@@ -1120,11 +1131,18 @@ def build_regional_site(
                         completed[position] = (wikidata_id, payload, preparation)
                     else:
                         (output_dir / "rivers" / wikidata_id / STATE_FILE).unlink(missing_ok=True)
+                        if _native_region is not None:
+                            transfer_started = time.perf_counter()
+                            subset_file = Path(transfer_dir) / f'{wikidata_id}.json'
+                            transferred = _native_region.subset_file(wikidata_id, subset_file)
+                            preparation_stages[wikidata_id]['native_subset_export_seconds'] = round(time.perf_counter() - transfer_started, 6)
+                            preparation_stages[wikidata_id]['native_subset_transfer_bytes'] = transferred['bytes']
                         preparation = time.perf_counter() - started
                         render_case = (_render_native_regional_case if _native_region is not None
                                        else _render_river_case)
                         worker_options = (
                             {"worker_argv": list(_native_region.session.argv),
+                             "subset_file": subset_file,
                              "cache_limit_bytes": native_cache_mib * 1024**2}
                             if _native_region is not None else
                             ({} if model_backend == "python" else
@@ -1136,27 +1154,35 @@ def build_regional_site(
                             standalone_svg,
                             **worker_options,
                         )
-                        pending[future] = (position, wikidata_id, preparation)
+                        pending[future] = (position, wikidata_id, preparation, subset_file)
                 except Exception as exc:
+                    if subset_file is not None:
+                        subset_file.unlink(missing_ok=True)
                     preparation = time.perf_counter() - started
                     payload = failed(wikidata_id, exc)
                     report_completion(wikidata_id, payload, preparation)
                     completed[position] = (wikidata_id, payload, preparation)
                 if len(pending) >= effective_jobs:
                     future = next(as_completed(pending))
-                    task_position, task_id, preparation = pending.pop(future)
+                    task_position, task_id, preparation, subset_file = pending.pop(future)
                     try:
                         payload = future.result()
                     except Exception as exc:
                         payload = failed(task_id, exc)
+                    finally:
+                        if subset_file is not None:
+                            subset_file.unlink(missing_ok=True)
                     report_completion(task_id, payload, preparation)
                     completed[task_position] = (task_id, payload, preparation)
             for future in as_completed(pending):
-                task_position, task_id, preparation = pending[future]
+                task_position, task_id, preparation, subset_file = pending[future]
                 try:
                     payload = future.result()
                 except Exception as exc:
                     payload = failed(task_id, exc)
+                finally:
+                    if subset_file is not None:
+                        subset_file.unlink(missing_ok=True)
                 report_completion(task_id, payload, preparation)
                 completed[task_position] = (task_id, payload, preparation)
         for position in sorted(completed):
