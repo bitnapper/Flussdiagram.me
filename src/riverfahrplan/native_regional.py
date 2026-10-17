@@ -1,4 +1,4 @@
-"""Serial regional selection with a retained native source and model inputs."""
+"""Regional selection with a retained native source and isolated river jobs."""
 from contextlib import ExitStack
 from functools import wraps
 import inspect
@@ -162,7 +162,7 @@ class RetainedRegionalIndex:
 
 
 def native_regional_session(function):
-    """Own one session/source for the opt-in serial driver, including failures."""
+    """Own one session/source for the opt-in native driver, including failures."""
     signature = inspect.signature(function)
 
     @wraps(function)
@@ -179,8 +179,9 @@ def native_regional_session(function):
             return function(*args, **kwargs)
         if options['model_backend'] != 'native':
             raise ValueError('Native regional selection requires model_backend="native"')
-        if options['jobs'] != 1:
-            raise ValueError('Native regional selection currently requires jobs=1')
+        jobs = options['jobs']
+        if jobs != 'auto' and (type(jobs) is not int or jobs < 1):
+            raise ValueError("jobs must be 'auto' or a positive integer")
         if options['resume']:
             raise ValueError('--resume cannot validate native backends; use --incremental')
         if not options['rust_command']:

@@ -32,8 +32,8 @@ def write_report(path, report):
 def measure(args):
     if Path(riverfahrplan.__file__).resolve() != (ROOT / "src/riverfahrplan/__init__.py").resolve():
         raise ValueError("Python lädt ein anderes Projektpaket; im Checkout pip install -e '.[dev]' ausführen")
-    if args.regional_backend == 'native' and (args.model_backend != 'native' or args.jobs != 1):
-        raise ValueError('Native regional selection requires --model-backend native --jobs 1')
+    if args.regional_backend == 'native' and args.model_backend != 'native':
+        raise ValueError('Native regional selection requires --model-backend native')
     if args.native_cache_mib <= 0:
         raise ValueError('Native cache MiB must be positive')
     backend_context = backend_fingerprint({"model":args.model_backend, "structural_qa":args.structural_qa_backend}, args.rust_command)

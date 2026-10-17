@@ -1,5 +1,9 @@
 # Gehaltene Region im seriellen Regional-Build
 
+Historischer Nachweis des ersten seriellen Einstiegs. Der aktuelle Modus
+unterstützt auch [parallele Flussjobs](native-regional-parallel.md) und
+[Vorbereitung ohne vollständige Python-Region](native-regional-preparation.md).
+
 Der Regional-Build kann die Region samt Auswahlindizes in einem nativen Worker
 halten. Der neue Modus ist ausdrücklich wählbar; Python bleibt Standard:
 

@@ -80,7 +80,8 @@ Gebietsgrenzen, Kataloggeometrien, Fingerprint-Digests, Tag-Reihenfolgeausnahmen
 und die jeweils benötigten Adapterdaten in Python. Für viele angeforderte Flüsse
 oder große überlappende Bounds kann auch die Publikationssicht groß werden.
 Dies ist noch kein vollständig nativer Regional-Treiber. Python bleibt Standard;
-der native Regionalmodus bleibt seriell.
+der damalige native Regionalmodus bleibt seriell. Inzwischen unterstützt er
+auch [parallele Flussjobs](native-regional-parallel.md).
 
 381 gezielte Release-Tests bestehen, darunter 37 neue Fälle für Record-Export,
 konservative Wasserflächen, leere/fehlgeschlagene Builds, vollständige

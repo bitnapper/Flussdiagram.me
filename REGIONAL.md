@@ -302,7 +302,7 @@ Fingerabdruck. `--resume` ist dabei wie bei den bisherigen Rust-Backends
 gesperrt. Python bleibt Standard. Details und verbleibende Python-Anteile:
 [nativer Modelleinstieg](docs/native-model-entry-migration.md).
 
-Für serielle PBF-Builds kann zusätzlich `--regional-backend native --jobs 1
+Für PBF-Builds kann zusätzlich `--regional-backend native --jobs 2
 --structural-qa-backend rust` gewählt werden. Dieser Einstieg bereitet Katalog
 und QA ohne vollständige Python-OSM-Region vor. Die ursprüngliche
 Tag-Schlüsselreihenfolge wird direkt beim nativen Import erhalten; ein
@@ -310,3 +310,11 @@ zusätzlicher XML-Schlüsselstrom ist nicht mehr nötig. Python bleibt Standard.
 Details und Messgrenzen:
 [native Regionalvorbereitung](docs/native-regional-preparation.md) und
 [PBF-Tag-Reihenfolge](docs/native-pbf-tag-order.md).
+
+Der native Regionalmodus unterstützt auch `--jobs N` und `--jobs auto`.
+Die Region bleibt einmal im Koordinator; parallele Prozesse erhalten nur
+Flussausschnitte und starten dafür eigene Rust-Worker. Die Zahl wartender
+Flussjobs ist auf die effektive Prozesszahl begrenzt. `--native-cache-mib`
+gilt als geschätztes Budget je Rust-Worker, nicht als gemeinsames RAM-Limit.
+Der serielle Modus mit `--jobs 1` nutzt weiterhin direkt gehaltene Teilmengen.
+Details: [native Parallelisierung](docs/native-regional-parallel.md).

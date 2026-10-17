@@ -147,7 +147,8 @@ def test_retained_model_preserves_source_on_success_and_failure(worker):
 
 
 @pytest.mark.parametrize('options,match', [
-    ({'jobs': 2}, 'jobs=1'), ({'jobs': 'auto'}, 'jobs=1'),
+    ({'jobs': 0}, 'positive integer'), ({'jobs': True}, 'positive integer'),
+    ({'jobs': 1.5}, 'positive integer'),
     ({'model_backend': 'python'}, 'model_backend'), ({'resume': True}, '--resume'),
     ({'native_cache_mib': 0}, 'positive integer'), ({'native_cache_mib': 1.5}, 'positive integer'),
     ({'regional_backend': 'invalid'}, 'unknown regional'),
