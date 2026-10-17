@@ -183,3 +183,15 @@ Zuvor wurden für Native 136,14 s und 6,56 GiB gemessen; das ist kein
 wiederholter kontrollierter Versionsvergleich. Offen bleiben die anfängliche
 Python-Katalog-/QA-Vorbereitung, parallele Koordination und breitere wiederholte
 Abnahmen. Details: native-compact-region.md. Python bleibt Standard.
+
+## Optional wiederverwendete Flussworker
+
+`--native-worker-reuse` bietet einen privaten Rust-Worker pro Poolprozess über
+mehrere erfolgreiche Jobs mit vollständiger Zustandsfreigabe und Neustart
+nach Fehlern. Der Schalter bleibt wegen fehlenden allgemeinen Leistungs-/
+Speichervorteils standardmäßig aus; siehe [Worker-Wiederverwendung](native-worker-reuse.md).
+Regionale Jobkoordination, Cache-/Fortsetzungssteuerung und globale
+Publikationsmontage bleiben teilweise Python. Die vollständige Ablösung wird
+weiter grob auf 85 Prozent nach Funktionsumfang geschätzt (±10 Prozentpunkte,
+keine Zeitprognose). CLI-/Netzwerk-/Einzugsgebietsarbeiten, Installation und
+breite reale Abnahmen bleiben offen.
