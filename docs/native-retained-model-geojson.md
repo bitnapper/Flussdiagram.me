@@ -46,3 +46,48 @@ vorhandenen Zieldatei nach Geometrie-, Antwort- und Vergleichsfehlern geprüft.
 ```sh
 cargo build --release --locked --manifest-path rust/catalogue-geometry/Cargo.toml
 ```
+
+
+### Reale Abnahme vom 17. Oktober 2026
+
+Zwei frische Builds für Elbe, Oker, Mühlengraben, Ise, Ilmenau, Böhme, Innerste
+und Leine verwenden dieselbe gepinnte Niedersachsen-PBF, denselben Quellstand
+und dasselbe Release-Binary. Je vier Flüsse pro Batch, zwei native Modellthreads,
+ein Python-Buildjob, keine nebenläufigen Tests oder Builds. Der kontrollierte
+Referenzlauf entfernt nur den gehaltenen Modellschlüssel am GeoJSON-Dateiadapter
+und verwendet dadurch weiterhin Schema 50. Kompakte Publikationsansicht,
+gehaltene QA und Metadaten-Rollenplan sind in beiden Läufen gleich.
+
+| Messgröße | Freier GeoJSON-Aufruf | Gehaltenes Modell |
+| --- | ---: | ---: |
+| GeoJSON-Anfrageframes | 61.328.735 Byte | 60.897.766 Byte |
+| GeoJSON-Antwortframes | 6.576.420 Byte | 6.576.204 Byte |
+| Anfrage und Antwort zusammen | 67.905.155 Byte | 67.473.970 Byte |
+| CLI-Wallzeit | 104,687 s | 102,218 s |
+| Summe Datenexport-Phasen, inkl. Modell-JSON | 5,242 s | 3,279 s |
+| Abgetasteter Prozessbaum-RSS-Peak | 4,453 GiB | 4,455 GiB |
+| Öffentliche Dateien | 608 | 608 |
+
+Die tatsächlichen GeoJSON-Frames einschließlich Hülle und Zeilenende sinken
+in beiden Richtungen zusammen um **431.185 Byte / 0,635 %**.
+Die Anfragen allein sinken um 0,703 %; jeder Fluss hat
+kleinere Anfragen und insgesamt weniger GeoJSON-Framebytes. OSM-Geometriedaten
+bleiben in diesen Anfragen enthalten. Gemessen wird nur GeoJSON, nicht der
+gesamte IPC-Verkehr. Ein einzelnes Messpaar belegt keinen allgemeinen
+Geschwindigkeits- oder Skalierungsgewinn.
+
+Alle 608 öffentlichen Dateien stimmen zwischen den Läufen und mit dem vorherigen
+Rollenplannachweis bytegenau überein. Die Buildberichte sind nach Entfernung
+lediglich von `slowest_phase` gleich. Beide Läufe veröffentlichen acht Flüsse ohne
+Cachetreffer, Batchfehler, Speicherwächter-Eingriff, übriggebliebene
+Staging-Verzeichnisse oder Worker. Je ein Rust-Prozess, vier Modellthreadstarts
+und höchstens zwei aktive Modellworker. RSS wird alle 50 ms abgetastet und kann
+gemeinsame Speicherseiten mehrfach zählen. Die Abnahme gilt für acht Flüsse,
+nicht für den gesamten Katalog oder Deutschland.
+
+Validierung: **1.383 verschiedene Python-Prüffälle** (723 gezielt, 660 weitere),
+**63 Rust-Tests**, `cargo fmt --check` und Clippy `--all-targets -- -D warnings`
+bestanden. Die komplette Python-Suite wurde nicht ausgeführt. Der maschinenlesbare
+[Nachweis](migration-proofs/niedersachsen-native-retained-model-geojson-20261017.json)
+enthält Quell-/Binary-/PBF-Hashes, Messskripte, tatsächliche Framegrößen beider
+Richtungen je Fluss, Artefakthashes, vollständige Buildmetriken und Messgrenzen.
