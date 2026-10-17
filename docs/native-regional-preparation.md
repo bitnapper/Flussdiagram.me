@@ -41,7 +41,9 @@ Mergeregeln und Speicherabrechnung:
 Kataloggeometrien, separat geladene Gebietsgrenzen, Fingerprints und gezielte
 Adapterdatensätze bleiben in Python. Große Publikationssichten können
 weiterhin viel Speicher benötigen.
-Native Regionalbuilds bleiben seriell.
+Native Regionalbuilds unterstützen inzwischen auch `--jobs N` und `auto`;
+siehe [parallele Flussjobs](native-regional-parallel.md). Der hier dokumentierte
+Vergleich verwendet weiterhin den seriellen Pfad.
 Die Katalogantwort wird als zusammenhängende Worker-Antwort übertragen; die
 bestehende Antwortgrenze von standardmäßig 512 MiB gilt weiterhin.
 

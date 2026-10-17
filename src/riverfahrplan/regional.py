@@ -1,6 +1,7 @@
 import argparse
 from collections import Counter
 from concurrent.futures import ProcessPoolExecutor, as_completed
+import multiprocessing
 import json
 import os
 from pathlib import Path
@@ -19,7 +20,7 @@ except ImportError:  # Windows has no resource module.
     resource = None
 
 from . import __version__
-from .worker_session import native_pipeline_session
+from .worker_session import RustWorkerSession, native_pipeline_session
 from .native_regional import native_regional_session
 from .build_metrics import write_build_metrics
 from .build_deferrals import BuildDeferrals, DEFERRALS
@@ -349,6 +350,12 @@ def _render_river_case(wikidata_id, river_dataset, case_dir, layout_preset,
             )
     return (result, messages, round(time.perf_counter() - started, 3),
             _peak_rss_mib(), phase_seconds)
+
+
+def _render_native_regional_case(*args, worker_argv, cache_limit_bytes, **kwargs):
+    """Own a fresh worker for one compact subset; never transfer a live session."""
+    with RustWorkerSession(worker_argv, cache_limit_bytes=cache_limit_bytes) as session:
+        return _render_river_case(*args, model_backend="native", rust_command=session, **kwargs)
 
 
 def _bbox_for_way(dataset, way):
@@ -1095,7 +1102,11 @@ def build_regional_site(
         # dataset stays in the parent, avoiding one copy per process.
         completed = {}
         pending = {}
-        with ProcessPoolExecutor(max_workers=effective_jobs) as pool:
+        # A native parent already has reader threads and live pipes. Spawn
+        # isolates their ownership and avoids copying a caller's Python region.
+        pool_options = ({"mp_context": multiprocessing.get_context("spawn")}
+                        if _native_region is not None else {})
+        with ProcessPoolExecutor(max_workers=effective_jobs, **pool_options) as pool:
             for position, wikidata_id in enumerate(requested_ids, start=1):
                 progress(f"[{position}/{len(requested_ids)}] "
                          f"{names.get(wikidata_id) or wikidata_id} ({wikidata_id})")
@@ -1110,13 +1121,20 @@ def build_regional_site(
                     else:
                         (output_dir / "rivers" / wikidata_id / STATE_FILE).unlink(missing_ok=True)
                         preparation = time.perf_counter() - started
+                        render_case = (_render_native_regional_case if _native_region is not None
+                                       else _render_river_case)
+                        worker_options = (
+                            {"worker_argv": list(_native_region.session.argv),
+                             "cache_limit_bytes": native_cache_mib * 1024**2}
+                            if _native_region is not None else
+                            ({} if model_backend == "python" else
+                             {"model_backend": model_backend, "rust_command": rust_command}))
                         future = pool.submit(
-                            _render_river_case, wikidata_id, river_dataset,
+                            render_case, wikidata_id, river_dataset,
                             output_dir / "rivers" / wikidata_id,
                             layout_preset, vertical_scale, stylesheet_path, way_river_ids,
                             standalone_svg,
-                            **({} if model_backend == "python" else
-                               {"model_backend": model_backend, "rust_command": rust_command}),
+                            **worker_options,
                         )
                         pending[future] = (position, wikidata_id, preparation)
                 except Exception as exc:
@@ -1374,9 +1392,9 @@ def make_parser():
     parser.add_argument("--model-backend", choices=["python", "rust", "compare", "native"], default="python",
                         help="portierte Modell-, QA- und statische Exportstufen (Standard: python)")
     parser.add_argument("--regional-backend", choices=["python", "native"], default="python",
-                        help="native: Region im Worker halten; benötigt --model-backend native --jobs 1")
+                        help="native: Region einmal im Worker halten; benötigt --model-backend native")
     parser.add_argument("--native-cache-mib", type=int, default=2048,
-                        help="geschätztes Worker-Speicherbudget für nativen Regionalmodus (Standard: 2048 MiB)")
+                        help="geschätztes Budget je Rust-Worker im nativen Regionalmodus; keine Gesamt-RAM-Grenze (Standard: 2048 MiB)")
     parser.add_argument("--rust-command", type=Path, help="Pfad zum nativen Worker")
     parser.add_argument("--structural-qa-backend", choices=["python", "rust", "compare"], default="python",
                         help="Strukturprüfung; rust ermöglicht native PBF-Vorbereitung ohne vollständige Python-Region")
@@ -1434,8 +1452,8 @@ def main():
         make_parser().error("--model-backend requires --rust-command")
     if args.structural_qa_backend != "python" and not args.rust_command:
         make_parser().error("--structural-qa-backend requires --rust-command")
-    if args.regional_backend == "native" and (args.model_backend != "native" or args.jobs != 1):
-        make_parser().error("--regional-backend native requires --model-backend native --jobs 1")
+    if args.regional_backend == "native" and args.model_backend != "native":
+        make_parser().error("--regional-backend native requires --model-backend native")
     if args.native_cache_mib <= 0:
         make_parser().error("--native-cache-mib must be positive")
     if args.resume and (args.model_backend != "python" or args.structural_qa_backend != "python"):
