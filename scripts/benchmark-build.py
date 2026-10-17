@@ -34,6 +34,8 @@ def measure(args):
         raise ValueError("Python lädt ein anderes Projektpaket; im Checkout pip install -e '.[dev]' ausführen")
     if args.regional_backend == 'native' and args.model_backend != 'native':
         raise ValueError('Native regional selection requires --model-backend native')
+    if args.native_worker_reuse and args.regional_backend != 'native':
+        raise ValueError('--native-worker-reuse requires --regional-backend native')
     if args.native_cache_mib <= 0:
         raise ValueError('Native cache MiB must be positive')
     backend_context = backend_fingerprint({"model":args.model_backend, "structural_qa":args.structural_qa_backend}, args.rust_command)
@@ -79,6 +81,7 @@ def measure(args):
               "inputs": inputs, "options": {"jobs": args.jobs, "river_ids": identities,
               "layout_preset": args.layout_preset, "catchments": None,
               "regional_backend": args.regional_backend, "native_cache_mib": args.native_cache_mib,
+              "native_worker_reuse": args.native_worker_reuse,
               "structural_qa_backend": args.structural_qa_backend,
               "vertical_scale": "uniform", "standalone_svg": False,
               "incremental": False, "resume": False}, "runs": []}
@@ -111,6 +114,8 @@ def measure(args):
                        "--output", str(output), "--fail-on-render-error"]
             command.extend(["--regional-backend", args.regional_backend, "--native-cache-mib", str(args.native_cache_mib)])
             command.extend(["--structural-qa-backend",args.structural_qa_backend])
+            if args.native_worker_reuse:
+                command.append("--native-worker-reuse")
             if args.model_backend != "python":
                 command.extend(["--model-backend",args.model_backend])
             if args.model_backend != "python" or args.structural_qa_backend != "python":
@@ -172,6 +177,7 @@ def main(argv=None):
     parser.add_argument("--structural-qa-backend", choices=["python","rust","compare"], default="python")
     parser.add_argument("--regional-backend", choices=["python", "native"], default="python")
     parser.add_argument("--native-cache-mib", type=int, default=2048)
+    parser.add_argument("--native-worker-reuse", action="store_true")
     parser.add_argument("--rust-command",type=Path)
     parser.add_argument("--jobs", default="14", help="feste Workerzahl; kein auto")
     parser.add_argument("--runs", type=int, default=3)
