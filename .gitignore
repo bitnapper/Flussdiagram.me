@@ -10,6 +10,7 @@ cache/*.json
 dist-*/
 dist/
 gkz-*
+logs/
 missing-members-audit.json
 private/
 test-output/
