@@ -6,7 +6,7 @@ Der Aufruf enthält den caller-eigenen Ergebnisschlüssel, die Flusskennung und
 nur noch die verfügbaren OSM-IDs und Relationseigenschaften des Ausgabeadapters.
 Modellreferenzen und Hauptlauf-Way-IDs werden direkt aus dem gehaltenen
 `{graph, model}`-Ergebnis gelesen. Die bestehenden Schema-43-Auswahlregeln und
-der Python-Befunddecoder werden gemeinsam verwendet.
+der Python-Antwortdecoder werden gemeinsam verwendet.
 
 Die Objektauswahl stammt weiterhin exakt aus dem Python-Publikationsdatensatz.
 Tags einschließlich opaker Werte und ihrer ursprünglichen Schlüsselreihenfolge
@@ -42,3 +42,44 @@ Ein neuer Rust-Build ist erforderlich:
 ```sh
 cargo build --release --locked --manifest-path rust/catalogue-geometry/Cargo.toml
 ```
+
+
+### Reale Abnahme vom 17. Oktober 2026
+
+Zwei frische Builds für Elbe, Oker, Mühlengraben, Ise, Ilmenau, Böhme, Innerste
+und Leine verwenden dieselbe gepinnte Niedersachsen-PBF, denselben Quellstand
+und dasselbe Release-Binary. Je vier Flüsse pro Batch, zwei native Modellthreads,
+ein Python-Buildjob, keine nebenläufigen Tests oder Builds. Der kontrollierte
+Referenzlauf entfernt nur den gehaltenen Modellschlüssel beim Metadatenaufruf
+und verwendet damit die bisherige Schema-43-Anfrage. Kompakte Publikationsansicht
+und gehaltene Modell-QA bleiben in beiden Läufen gleich.
+
+| Messgröße | Bisheriger Aufruf | Gehaltenes Modell |
+| --- | ---: | ---: |
+| Metadaten-Anfrageframes, acht Flüsse | 10.622.559 Byte | 10.425.237 Byte |
+| CLI-Wallzeit | 103,555 s | 102,637 s |
+| Summe Metadaten-Phasen | 0,257 s | 0,307 s |
+| Abgetasteter Prozessbaum-RSS-Peak | 4,455 GiB | 4,457 GiB |
+| Öffentliche Dateien | 608 | 608 |
+
+Die tatsächlich geschriebenen Anfrageframes inklusive Hülle und Zeilenende
+sinken zusammen um **197.322 Byte / 1,858 %**;
+jeder Einzelaufruf wird kleiner. Gemessen wird nur die Metadaten-Rollenauswahl,
+nicht der gesamte IPC-Verkehr. Ein einzelnes Messpaar belegt keinen allgemeinen
+Geschwindigkeits- oder Skalierungsgewinn.
+
+Alle 608 öffentlichen Dateien stimmen zwischen den Läufen und mit dem vorherigen
+QA-Nachweis bytegenau überein. Die Buildberichte sind nach Entfernung ausschließlich
+von `slowest_phase` gleich. Beide Läufe veröffentlichen acht Flüsse ohne
+Cachetreffer, Batchfehler, Speicherwächter-Eingriff, übriggebliebene
+Staging-Verzeichnisse oder Worker. Je ein Rust-Prozess, vier Modellthreadstarts
+und höchstens zwei aktive Modellworker. RSS wird alle 50 ms abgetastet und kann
+gemeinsame Speicherseiten mehrfach zählen. Diese Abnahme gilt für acht Flüsse,
+nicht für den gesamten Katalog oder Deutschland.
+
+Validierung: **1.184 verschiedene Python-Prüffälle** (524 gezielt, 660 weitere),
+**62 Rust-Tests**, `cargo fmt --check` und Clippy `--all-targets -- -D warnings`
+bestanden. Die komplette Python-Suite wurde nicht ausgeführt. Der maschinenlesbare
+[Nachweis](migration-proofs/niedersachsen-native-retained-model-metadata-20261017.json)
+enthält Quell-/Binary-/PBF-Hashes, Messskripte, tatsächliche Framegrößen je Fluss,
+Artefakthashes, vollständige Buildmetriken und die Grenzen der Messung.
