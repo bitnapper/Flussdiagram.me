@@ -285,3 +285,13 @@ Relationseigenschaften und ergänzt weiterhin die unveränderten Tags. Regeln,
 Decoder und Vergleich werden gemeinsam genutzt; Besitz/Budget bleiben erhalten.
 Vollständig native Publikation und die übrigen OSM-Adapter bleiben offen.
 Details: [native-retained-model-metadata.md](native-retained-model-metadata.md).
+
+
+## Metadaten-Verfügbarkeit lokal abgleichen
+
+Schema 90 liefert einen validierten Objekt-/Rollenplan aus dem gehaltenen Modell.
+Python gleicht ihn mit den vorhandenen Publikationsobjekten ab und ergänzt deren
+Tags. Vollständige OSM-ID-Listen entfallen aus dieser Anfrage; Relationseigenschaften
+und die übrigen Publikationsadapter bleiben erhalten. Schema 89 bleibt direkt
+verfügbar. Vollständig native Publikation bleibt offen.
+Details: [native-metadata-role-plan.md](native-metadata-role-plan.md).
