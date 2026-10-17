@@ -1,0 +1,4 @@
+Contact: mailto:webmaster@thorsten-alge.de
+Expires: 2027-10-17T14:26:06Z
+Preferred-Languages: de,en
+Canonical: https://flussdiagram.me/.well-known/security.txt
