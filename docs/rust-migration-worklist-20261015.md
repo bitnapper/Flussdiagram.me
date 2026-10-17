@@ -231,3 +231,14 @@ Feste Anteile am freien Haltebudget und geordnete Ergebnisübernahme vermeiden
 vom Threadtiming abhängige Budgetfehler. Der Standard bleibt seriell. Details:
 [native-model-parallel.md](native-model-parallel.md). Adaptive Verteilung,
 Threadwiederverwendung und breite Skalierungs-/Ressourcenabnahmen bleiben offen.
+
+
+## Gewichtete Budgetanteile der Modellwellen
+
+Das verfügbare Schema-86-Haltebudget wird jetzt vor Threadstart anhand der
+Datensatzgrößen verteilt. Datensätze werden in Eingabereihenfolge reserviert;
+zu große Datensätze blockieren kleinere spätere Jobs nicht. Das übrige Budget
+wird proportional verteilt, Rundungsbytes bleiben geordnet. Modellbedarf kann
+vom Datensatzgewicht abweichen; es gibt weiterhin keinen Retry und keine
+allgemeine Passgarantie. Serielle Standards und Besitzverträge bleiben erhalten.
+Details und Validierung: [native-model-parallel.md](native-model-parallel.md).

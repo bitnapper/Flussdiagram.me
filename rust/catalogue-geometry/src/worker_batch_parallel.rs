@@ -40,6 +40,39 @@ fn catch_model(job: Job, run: impl FnOnce() -> Outcome) -> Outcome {
         Err(_) => error(job, "worker", "native model thread panicked".into(), 0.0),
     }
 }
+// Reserve datasets in input order, then weight remaining model headroom by
+// dataset size. Integer arithmetic and fixed shares avoid timing-dependent OOMs.
+fn lane_limits(available: usize, estimates: &[usize]) -> Vec<Option<usize>> {
+    let mut remaining = available;
+    let mut limits: Vec<_> = estimates
+        .iter()
+        .map(|&bytes| {
+            let weight = bytes.max(1);
+            if weight <= remaining {
+                remaining -= weight;
+                Some(weight)
+            } else {
+                None
+            }
+        })
+        .collect();
+    let total = available - remaining;
+    if total == 0 {
+        return limits;
+    }
+    let mut extras = remaining;
+    for limit in limits.iter_mut().flatten() {
+        // usize is at most 64 bits on supported targets; widen before multiplying.
+        let extra = ((remaining as u128 * *limit as u128) / total as u128) as usize;
+        *limit += extra;
+        extras -= extra;
+    }
+    // Floor-division leaves fewer than one byte per admitted lane.
+    for limit in limits.iter_mut().flatten().take(extras) {
+        *limit += 1;
+    }
+    limits
+}
 impl Store {
     pub(super) fn parallel_model_batch(
         &mut self,
@@ -55,7 +88,7 @@ impl Store {
         let mut results = Vec::with_capacity(jobs.len());
         for (wave_index, wave) in jobs.chunks(workers).enumerate() {
             // Charge the source/index, foreign values and previous results first.
-            // Fixed per-lane shares make failures independent of thread timing.
+            // Determine all shares before any model thread starts.
             let available = self
                 .limit
                 .saturating_sub(self.bytes)
@@ -65,7 +98,6 @@ impl Store {
             let mut tasks = Vec::with_capacity(shares);
             let mut outcomes: Vec<Option<Outcome>> = (0..shares).map(|_| None).collect();
             for (slot, job) in wave.iter().enumerate() {
-                let lane_limit = available / shares + usize::from(slot < available % shares);
                 let started = Instant::now();
                 let selected = self
                     .regional_select(key, &job.river_id)
@@ -80,28 +112,40 @@ impl Store {
                         ))
                     }
                     Ok(data) => {
-                        if lane_limit == 0 || Self::estimated_dataset_bytes(&data) > lane_limit {
-                            outcomes[slot] = Some(error(
-                                job.clone(),
-                                "selection",
-                                "parallel lane dataset byte estimate limit exceeded".into(),
-                                started.elapsed().as_secs_f64(),
-                            ));
-                        } else {
-                            tasks.push((
-                                slot,
-                                job.clone(),
-                                data,
-                                lane_limit,
-                                started.elapsed().as_secs_f64(),
-                            ));
-                        }
+                        let estimate = Self::estimated_dataset_bytes(&data);
+                        tasks.push((
+                            slot,
+                            job.clone(),
+                            data,
+                            estimate,
+                            started.elapsed().as_secs_f64(),
+                        ));
                     }
                 }
             }
+            let estimates: Vec<_> = tasks.iter().map(|task| task.3).collect();
+            let limits = lane_limits(available, &estimates);
+            let tasks: Vec<_> = tasks
+                .into_iter()
+                .zip(limits)
+                .filter_map(
+                    |((slot, job, data, estimate, seconds), limit)| match limit {
+                        Some(limit) => Some((slot, job, data, estimate, limit, seconds)),
+                        None => {
+                            outcomes[slot] = Some(error(
+                                job,
+                                "selection",
+                                "parallel wave dataset byte estimate limit exceeded".into(),
+                                seconds,
+                            ));
+                            None
+                        }
+                    },
+                )
+                .collect();
             std::thread::scope(|scope| {
                 let mut handles = Vec::with_capacity(tasks.len());
-                for (slot, job, data, lane_limit, selection_seconds) in tasks {
+                for (slot, job, data, dataset_bytes, lane_limit, selection_seconds) in tasks {
                     let fallback = job.clone();
                     let current = Arc::clone(&active);
                     let peak = Arc::clone(&peak);
@@ -129,7 +173,7 @@ impl Store {
                             });
                             drop(guard);
                             outcome.row["parallel"] = json!({"wave":wave_index+1,"slot":slot,
-                                "thread_id":thread_id,"lane_limit_bytes":lane_limit,
+                                "thread_id":thread_id,"lane_limit_bytes":lane_limit,"dataset_estimated_bytes":dataset_bytes,
                                 "started_seconds":started,"finished_seconds":epoch.elapsed().as_secs_f64()});
                             outcome
                         });
@@ -177,7 +221,7 @@ impl Store {
         Ok(
             json!({"schema_version":86,"execution":"parallel","jobs":results,
             "parallel":{"workers_requested":workers,"max_active_workers":peak.load(Ordering::SeqCst),
-                "waves":jobs.len().div_ceil(workers),"budget_policy":"equal_share_per_wave"}}),
+                "waves":jobs.len().div_ceil(workers),"budget_policy":"dataset_weighted_per_wave"}}),
         )
     }
 }
@@ -185,6 +229,60 @@ impl Store {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn weighted_shares_admit_large_dataset_and_conserve_budget() {
+        assert_eq!(lane_limits(100, &[60, 10]), vec![Some(86), Some(14)]);
+        assert_eq!(lane_limits(101, &[10, 10]), vec![Some(51), Some(50)]);
+    }
+    #[test]
+    fn admission_skips_oversized_dataset_without_blocking_later_jobs() {
+        assert_eq!(
+            lane_limits(100, &[101, 60, 50, 10]),
+            vec![None, Some(86), None, Some(14)]
+        );
+        assert_eq!(lane_limits(0, &[0, 1]), vec![None, None]);
+        assert_eq!(lane_limits(5, &[]), vec![]);
+        assert_eq!(lane_limits(5, &[0, 0]), vec![Some(3), Some(2)]);
+    }
+    #[test]
+    fn weighted_shares_do_not_overflow() {
+        let max = usize::MAX;
+        assert_eq!(lane_limits(max, &[max, 1]), vec![Some(max), None]);
+        let limits = lane_limits(max, &[max / 2, max / 2]);
+        assert_eq!(limits.iter().flatten().sum::<usize>(), max);
+    }
+    #[test]
+    fn exhaustive_small_budgets_conserve_and_cover_admitted_datasets() {
+        for a in 0..7 {
+            for b in 0..7 {
+                for c in 0..7 {
+                    for available in 0..40 {
+                        let estimates = [a, b, c];
+                        let limits = lane_limits(available, &estimates);
+                        let mut remaining = available;
+                        for (&estimate, limit) in estimates.iter().zip(&limits) {
+                            let weight = estimate.max(1);
+                            assert_eq!(limit.is_some(), weight <= remaining);
+                            if let Some(limit) = limit {
+                                assert!(*limit >= weight);
+                                remaining -= weight;
+                            }
+                        }
+                        let sum: usize = limits.iter().flatten().sum();
+                        assert_eq!(
+                            sum,
+                            if limits.iter().any(Option::is_some) {
+                                available
+                            } else {
+                                0
+                            }
+                        );
+                        assert_eq!(limits, lane_limits(available, &estimates));
+                    }
+                }
+            }
+        }
+    }
     #[test]
     fn panic_releases_active_guard_and_preserves_identity() {
         let current = Arc::new(AtomicUsize::new(0));

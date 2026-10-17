@@ -58,24 +58,36 @@ vollständige Region.
 
 Vor jeder Welle wird das verbleibende geschätzte Haltebudget berechnet:
 Gesamtbudget abzüglich Quelle, Regionalindex, fremder Handles und erfolgreicher
-Ergebnisse früherer Wellen. Dieses Restbudget wird gleichmäßig auf die Plätze
-**dieser** Welle verteilt; einzelne Restbytes gehen in Eingabereihenfolge an die
-ersten Plätze. Die Summe der Platzbudgets überschreitet das Restbudget nicht.
+Ergebnisse früherer Wellen. Die geschätzten Größen der materialisierten
+Flussdatensätze werden in Eingabereihenfolge reserviert. Passt ein Datensatz
+nicht mehr hinein, erhält er einen Auswahlfehler; kleinere spätere Datensätze
+können noch zugelassen werden. Ein leerer Datensatz reserviert mindestens ein
+Byte. Auswahlfehler belegen keinen Anteil.
+
+Das übrige Budget wird proportional zu diesen reservierten Größen verteilt.
+Einzelne Rundungsbytes gehen in Eingabereihenfolge an zugelassene Plätze. Die
+Summe der Platzbudgets ist exakt das Restbudget, sofern mindestens ein Platz
+zugelassen wurde. Beispielsweise erhalten Datensätze mit 60 und 10 geschätzten
+Bytes bei 100 verfügbaren Bytes die Anteile 86 und 14. Die vorherige gleichmäßige
+Aufteilung hätte den großen Datensatz bereits bei der Auswahl abgelehnt.
 
 Jeder private Store zählt Flussdatensatz, Modellzustände und Ergebnis gegen
-seinen festen Anteil. Zu große Datensätze werden nach der Materialisierung vor
-dem Threadstart abgelehnt. Nach den Threads werden erfolgreiche Ergebnisse
-unter dem bereits geprüften gemeinsamen Budget in den Quell-Store verschoben.
-Zwischenzustände und private Stores enden mit dem jeweiligen Thread. Die nächste
-Welle teilt das dann noch freie Budget erneut auf.
+seinen vor dem Threadstart festgelegten Anteil. Nach den Threads werden
+Ergebnisse in Eingabereihenfolge in den Quell-Store verschoben. Zwischenzustände
+und private Stores enden mit dem jeweiligen Thread. Die nächste Welle teilt das
+dann freie Budget erneut auf. Metriken melden die Politik
+`dataset_weighted_per_wave` und pro gestartetem Fluss zusätzlich
+`dataset_estimated_bytes` neben `lane_limit_bytes`.
 
-Diese Politik macht Budgetfehler unabhängig von der zeitlichen Reihenfolge der
-Threads. Ungenutztes Budget eines fehlgeschlagenen oder früh fertigen Platzes
-wird innerhalb derselben Welle nicht verliehen. Deshalb kann ein Fluss parallel
-am kleineren Anteil scheitern, obwohl er seriell in das Gesamtbudget passt.
-Es gibt keine automatische Wiederholung, Threadzahlverringerung oder
-Budgeterhöhung. Weniger Threads, kleinere Batches oder ein passend höheres
-`--native-cache-mib` sind explizite Entscheidungen des Aufrufers.
+Die Aufteilung bleibt unabhängig von der zeitlichen Reihenfolge der Threads.
+Datensatzgröße ist nur eine Heuristik für den Modellbedarf: Ein kleiner
+Datensatz kann vergleichsweise viel Modellbudget benötigen. Daher kann ein
+Fluss weiterhin parallel scheitern, obwohl er seriell passt; die Gewichtung ist
+keine allgemeine Verbesserung jeder Lastverteilung. Ungenutztes Budget wird
+nach Threadstart innerhalb derselben Welle nicht verliehen. Es gibt keine
+Wiederholung, Threadzahlverringerung oder Budgeterhöhung. Weniger Threads,
+kleinere Batches oder ein höheres `--native-cache-mib` bleiben Entscheidungen
+des Aufrufers.
 
 Das ist ein Budget für gehaltene JSON-Bytes und geschätzte Datensatz-/Indexbytes,
 keine harte RSS-Grenze. Materialisierung, temporäre Rechenobjekte,
@@ -116,7 +128,7 @@ die Versionsprüfung wird weder übersprungen noch durch einen Retry verdeckt.
 
 ## Validierung und Grenzen
 
-Lokal bestehen 719 gezielte Python-/Integrationstests, 50 Rust-Tests, rustfmt
+Die ursprüngliche Abnahme mit gleichmäßigen Anteilen umfasste 719 gezielte Python-/Integrationstests, 50 Rust-Tests, rustfmt
 und Clippy mit `-D warnings`. Dazu gehören Modell-/Graph-Parität für alle
 Referenzfixtures, vollständige Website-Ausgaben mit PBF/nativer Vorbereitung,
 Cacheumschaltung, Fehler zwischen Erfolgen und in jeder Modellphase, feste
@@ -130,7 +142,7 @@ Gleichzeitigkeit im Schema-86-Modelllauf. Im nicht instrumentierten seriellen
 Schema-85-Pfad bleibt sie 0. Rust-Thread-IDs und Intervalle dienen dem
 Parallelitätsnachweis und sind keine stabilen fachlichen Kennungen.
 
-Der reale Nachweis mit acht ausgewählten Niedersachsen-Flüssen, vollständiger
+Der ursprüngliche reale Nachweis mit gleichmäßigen Anteilen und acht ausgewählten Niedersachsen-Flüssen, vollständiger
 Website-Veröffentlichung, Batchgröße 4 und 1/2/2/1 Modellthreads liegt unter
 `docs/migration-proofs/niedersachsen-native-model-parallel-20261017.json`.
 Es ist keine Abnahme aller regionalen Gewässer oder eines Deutschland-Builds.
@@ -169,3 +181,29 @@ Summen residenter Seiten beobachteter Prozesse; geteilte Seiten können mehrfach
 zählen. Die kleine Auswahl und zwei Läufe pro Modus belegen keine allgemeine
 Skalierung. Der Standard bleibt ein Modellthread; höhere Parallelität ist eine
 explizite Entscheidung mit zusätzlichem Speicherbedarf.
+
+
+## Gewichtete Budgetverteilung
+
+Die Folgeänderung ersetzt nur die Schema-86-Budgetpolitik; CLI, Standards,
+Wellenanzahl und serielles Schema 85 bleiben erhalten. Ein aktueller Rust-Build
+ist erforderlich. Vier zusätzliche Rust-Tests prüfen Größenverhältnisse,
+Zulassung in Eingabereihenfolge, leere/Null-Budgets, Integergrenzen und sämtliche
+Dreierkombinationen kleiner Datensatzgrößen unter 40 Budgetgrenzen. Ein neuer
+Integrationstest verwendet zwei sehr unterschiedlich große Flussdatensätze:
+Der große Datensatz übersteigt die vorherige halbe Budgetgrenze. Beide Modelle
+müssen mit gewichteten Anteilen gelingen und bytegleich zum seriellen Modell
+sein, in beiden Eingabereihenfolgen und bei wiederholten Aufrufen ohne
+verbliebene Handles.
+
+Die oben genannten Laufzeit-/RSS-Werte stammen vom vorherigen Worker und
+belegen keine Beschleunigung oder Speicherersparnis durch die Gewichtung.
+
+Aktuell bestehen 722 gezielte Python-/Integrationstests (721 im breiten Lauf,
+ein zusätzlicher Zulassungs-/Besitztest), 54 Rust-Tests, rustfmt und Clippy mit
+`-D warnings`. Der Zulassungstest prüft einen zu großen Datensatz vor einem
+kleinen erfolgreichen Fluss, vollständige Budgetzuteilung an den kleinen Fluss
+und unveränderte Store-Zähler nach wiederholten Aufrufen. Beide neuen
+Größenverhältnis-Tests scheitern mit dem vorherigen Worker nachweislich an dessen
+hälftigem Datensatzlimit und bestehen mit dem gewichteten Worker. Die gesamte
+Python-Suite wurde nicht erneut ausgeführt.
