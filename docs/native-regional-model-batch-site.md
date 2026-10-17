@@ -42,7 +42,7 @@ Rendercache-Treffer und zurückgestellte Flüsse gehen nicht in den Rust-Batch.
 Bei ausschließlich wiederverwendeten Flüssen erfolgt kein Modell-Batch-Aufruf.
 
 Rust erhält die verbleibenden Flüsse gemeinsam und berechnet Auswahl, Graph und
-Modell. Python ruft die fertigen Graph-/Modellpaare ab; die einzelnen Python-Aufrufe
+Modell. Python ruft die fertigen Modelle mit kompakten Publikationsfakten ab; die einzelnen Python-Aufrufe
 zum Halten des Flussdatensatzes und die bisherigen sieben Modell-RPCs entfallen.
 Der Batch erzeugt den temporären Flussdatensatz innerhalb von Rust weiterhin. Metadaten, QA, SVG, GeoJSON, Standalone-Export und globale
 Veröffentlichung verwenden dieselben Adapter wie der bisherige native Ablauf.
@@ -161,3 +161,10 @@ Prozessbaum-Peak-RSS. Zwei Läufe je Modus und die Streuung des Referenzablaufs
 belegen keinen allgemeinen Vorteil. Die Speicherwerte sind im Abstand von
 50 ms gemessene Summen residenter Seiten von CLI und beobachteten Kindern;
 geteilte Seiten können mehrfach zählen. Der Standardschalter bleibt aus.
+
+
+Die aktuelle Batch-Publikation verwendet eine
+[kompakte Publikationsansicht](native-model-publication-view.md), statt den
+vollständigen Graphen nach Python zu übertragen und zu rekonstruieren. Dafür
+ist ein neuer Rust-Worker mit Schema 87 erforderlich. Die Modell-Batch-Aufrufe
+bleiben Schema 85/86; ihre Budget-/Fehlerverträge bleiben erhalten.
