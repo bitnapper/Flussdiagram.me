@@ -1,5 +1,9 @@
 # GeoJSON aus dem gehaltenen Batch-Modell
 
+Für den Dateiexport nutzt die Publikation inzwischen die
+[Dateibestätigung mit Schema 92](native-geojson-file-ack.md). Schema 91 bleibt
+für In-Memory-Ergebnisse und direkte Aufrufe mit vollständiger Antwort erhalten.
+
 Schema 91 (`model_geojson`) erzeugt GeoJSON für die Publikation fertiger nativer
 Batch-Modelle direkt aus dem gehaltenen `{graph, model}`-Ergebnis. Python überträgt
 weiterhin die genaue OSM-Publikationsauswahl mit Koordinaten, Ways, benötigten
@@ -23,8 +27,9 @@ Fehler lassen die bisherige Zieldatei bestehen und entfernen das Staging-Verzeic
 
 Der lesende Aufruf erzeugt keine Halteschlüssel und verändert Besitzer oder
 Budgetbuchung des Modells nicht. Identität, Schema und Ergebnishülle werden vor
-Geometrieberechnung oder Dateischreiben geprüft. Native Publikation nutzt ihn
-automatisch, wenn ein gehaltenes Modell vorhanden ist. Python-GeoJSON, freie
+Geometrieberechnung oder Dateischreiben geprüft. Der In-Memory-Adapter nutzt ihn
+automatisch, wenn ein gehaltenes Modell vorhanden ist; der Dateiadapter verwendet
+Schema 92. Python-GeoJSON, freie
 Modelle sowie Schema 47/50 bleiben erhalten. Ein fachlich nachträglich verändertes
 Python-Modell muss über den freien Aufruf exportiert werden. Alte Worker ohne
 Schema 91 liefern einen Fehler, ohne stillen Fallback.
