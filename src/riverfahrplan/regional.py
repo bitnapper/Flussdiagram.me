@@ -354,16 +354,44 @@ def _render_river_case(wikidata_id, river_dataset, case_dir, layout_preset,
             _peak_rss_mib(), phase_seconds)
 
 
+_native_job_worker = None
+
+
+def _initialize_native_job_worker(worker_argv, cache_limit_bytes):
+    """Initialize ownership in the spawned child; start Rust lazily on first job."""
+    from multiprocessing.util import Finalize
+    from .native_job_worker import NativeJobWorker
+    global _native_job_worker
+    _native_job_worker = NativeJobWorker(worker_argv, cache_limit_bytes)
+    Finalize(None, _native_job_worker.close, exitpriority=20)
+
+
+def _render_native_subset(session, *args, subset_file, **kwargs):
+    started = time.perf_counter()
+    session.import_subset_file('river', subset_file)
+    imported = time.perf_counter() - started
+    result, messages, seconds, peak, phases = _render_river_case(
+        *args, model_backend="native", rust_command=session, native_dataset_key='river', **kwargs)
+    phases['native_subset_import_seconds'] = round(imported, 3)
+    return result, messages, round(seconds + imported, 3), peak, phases
+
+
 def _render_native_regional_case(*args, worker_argv, cache_limit_bytes, subset_file, **kwargs):
-    """Own a fresh worker for one compact subset; never transfer a live session."""
-    with RustWorkerSession(worker_argv, cache_limit_bytes=cache_limit_bytes) as session:
-        started = time.perf_counter()
-        session.import_subset_file('river', subset_file)
-        imported = time.perf_counter() - started
-        result, messages, seconds, peak, phases = _render_river_case(
-            *args, model_backend="native", rust_command=session, native_dataset_key='river', **kwargs)
-        phases['native_subset_import_seconds'] = round(imported, 3)
-        return result, messages, round(seconds + imported, 3), peak, phases
+    """Reuse the spawned process's worker; standalone calls own a fresh session."""
+    owner = _native_job_worker
+    if owner is None:
+        with RustWorkerSession(worker_argv, cache_limit_bytes=cache_limit_bytes) as session:
+            return _render_native_subset(session, *args, subset_file=subset_file, **kwargs)
+    if owner.argv != list(worker_argv) or owner.cache_limit_bytes != cache_limit_bytes:
+        raise ValueError('native job worker configuration differs from its pool')
+    started = time.perf_counter()
+    with owner.job() as (session, info):
+        payload = _render_native_subset(session, *args, subset_file=subset_file, **kwargs)
+        if payload[0]['status'] == 'error':
+            owner.close()
+    result, messages, seconds, peak, phases = payload
+    result['_native_worker'] = info
+    return result, messages, round(time.perf_counter() - started, 3), peak, phases
 
 
 def _bbox_for_way(dataset, way):
@@ -849,11 +877,14 @@ def build_regional_site(
     connected_waterbodies_backend=None,
     regional_backend="python",
     native_cache_mib=2048,
+    native_worker_reuse=False,
     native_region_pbf_paths=None,
     osmium_command="osmium",
     _native_region=None,
 ):
     validate_model_backend(model_backend, rust_command)
+    if type(native_worker_reuse) is not bool or (native_worker_reuse and regional_backend != "native"):
+        raise ValueError("native_worker_reuse requires a boolean and --regional-backend native")
     tiles_backend = model_adapter_backend(model_backend) if tiles_backend is None else tiles_backend
     connected_waterbodies_backend = model_adapter_backend(model_backend) if connected_waterbodies_backend is None else connected_waterbodies_backend
     backend_context = backend_fingerprint({"model": model_backend, "areas": areas_backend,
@@ -1031,6 +1062,7 @@ def build_regional_site(
     def record(wikidata_id, payload, preparation_seconds):
         nonlocal reused_count
         result, messages, render_seconds, worker_peak, phase_seconds = payload
+        native_worker = result.pop('_native_worker', None)
         reused_count += bool(result.get("reused"))
         if result["status"] == "error":
             result["name"] = names.get(wikidata_id) or wikidata_id
@@ -1055,6 +1087,7 @@ def build_regional_site(
             "seconds": round(preparation_seconds + render_seconds, 3),
             "worker_process_peak_rss_mib": worker_peak,
             "phase_seconds": phase_seconds,
+            **({"native_worker": native_worker} if native_worker is not None else {}),
             **({"reused": True} if result.get("reused") else {}),
         })
 
@@ -1114,6 +1147,9 @@ def build_regional_site(
         # isolates their ownership and avoids copying a caller's Python region.
         pool_options = ({"mp_context": multiprocessing.get_context("spawn")}
                         if _native_region is not None else {})
+        if _native_region is not None and native_worker_reuse:
+            pool_options.update(initializer=_initialize_native_job_worker,
+                                initargs=(list(_native_region.session.argv), native_cache_mib * 1024**2))
         transfer_context = (TemporaryDirectory(prefix='riverfahrplan-subsets-')
                             if _native_region is not None else nullcontext(None))
         with transfer_context as transfer_dir, ProcessPoolExecutor(max_workers=effective_jobs, **pool_options) as pool:
@@ -1371,6 +1407,7 @@ def build_regional_site(
         "parent_peak_rss_mib": _peak_rss_mib(),
         "jobs": effective_jobs,
         "jobs_requested": jobs,
+        "native_worker_reuse": native_worker_reuse and effective_jobs > 1,
         "job_limits": job_limits,
         "rivers": river_times,
         "slowest_rivers": slowest_rivers,
@@ -1421,6 +1458,8 @@ def make_parser():
                         help="native: Region einmal im Worker halten; benötigt --model-backend native")
     parser.add_argument("--native-cache-mib", type=int, default=2048,
                         help="geschätztes Budget je Rust-Worker im nativen Regionalmodus; keine Gesamt-RAM-Grenze (Standard: 2048 MiB)")
+    parser.add_argument("--native-worker-reuse", action="store_true",
+                        help="experimentell: private Rust-Worker über parallele native Flussjobs wiederverwenden")
     parser.add_argument("--rust-command", type=Path, help="Pfad zum nativen Worker")
     parser.add_argument("--structural-qa-backend", choices=["python", "rust", "compare"], default="python",
                         help="Strukturprüfung; rust ermöglicht native PBF-Vorbereitung ohne vollständige Python-Region")
@@ -1480,6 +1519,8 @@ def main():
         make_parser().error("--structural-qa-backend requires --rust-command")
     if args.regional_backend == "native" and args.model_backend != "native":
         make_parser().error("--regional-backend native requires --model-backend native")
+    if args.native_worker_reuse and args.regional_backend != "native":
+        make_parser().error("--native-worker-reuse requires --regional-backend native")
     if args.native_cache_mib <= 0:
         make_parser().error("--native-cache-mib must be positive")
     if args.resume and (args.model_backend != "python" or args.structural_qa_backend != "python"):
@@ -1549,6 +1590,7 @@ def main():
             catchment_jobs=args.catchment_jobs,
             regional_backend=args.regional_backend,
             native_cache_mib=args.native_cache_mib,
+            native_worker_reuse=args.native_worker_reuse,
             native_region_pbf_paths=args.pbf_input if args.regional_backend == "native" else None,
             osmium_command=args.osmium_command,
             structural_qa_backend=args.structural_qa_backend,

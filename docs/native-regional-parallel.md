@@ -15,10 +15,11 @@ riverfahrplan-regional-build \
 Die Quelldaten werden einmal in den regionalen Rust-Worker importiert.
 Katalog, QA, Auswahl und Fingerprints laufen im Koordinator wie zuvor.
 Nur kompakte Flussausschnitte und Renderoptionen werden an die Prozesse
-übergeben. Jeder neue Flussjob öffnet und schließt einen eigenen Rust-Worker,
-liest seine Teilmenge direkt aus einer vom Regionalworker geschriebenen
-temporären Datei und führt die gehaltene Modellkomposition sowie die Ausgabe
-aus. Python serialisiert keinen zweiten OSM-Import für diesen Worker.
+übergeben. Standardmäßig öffnet und schließt jeder neue Flussjob einen eigenen
+Rust-Worker. Optional verwendet `--native-worker-reuse` einen Worker pro
+Poolprozess über mehrere Jobs wieder; siehe [Lebensdauer und Fehlergrenzen](native-worker-reuse.md).
+Jeder Job liest seine frische Teilmenge direkt aus einer vom Regionalworker
+geschriebenen temporären Datei und führt Modellkomposition und Ausgabe aus. Python serialisiert keinen zweiten OSM-Import für diesen Worker.
 Details: [direkte Übergabe](native-subset-transfer.md).
 Es gibt keinen PBF-Import pro Renderprozess und keine
 vollständige Python-Region im nativen PBF-Vorbereitungspfad.

@@ -327,3 +327,6 @@ Transport und begrenzt Wasserflächen-Anfragen auf die veröffentlichten
 Flüsse: [Publikations-JSON](docs/native-publication-json.md) und
 [JSON-Text ohne Typbaum](docs/native-json-text.md).
 Bei temporären Kachelresten: [Diagnose und Fehlerbericht](docs/native-tile-cleanup.md).
+
+Experimentelle [Wiederverwendung privater Rust-Poolworker](docs/native-worker-reuse.md)
+mit explizitem Schalter, Zustandsprüfung und Neustart nach Fehlern.
