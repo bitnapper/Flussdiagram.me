@@ -1,4 +1,5 @@
 //! Compact UTF-8 JSON with the established Python float spelling and field order.
+use serde::de::{EnumAccess, VariantAccess, Visitor};
 use serde::Deserialize;
 use serde_json::{json, Value};
 #[derive(Deserialize)]
@@ -77,17 +78,88 @@ struct OrderedRequest {
     output_path: std::path::PathBuf,
     newline: bool,
 }
+/// A smaller wire envelope deserializes directly into the established tree.
+struct Compact(Ordered);
+impl<'de> Deserialize<'de> for Compact {
+    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        struct CompactVisitor;
+        impl<'de> Visitor<'de> for CompactVisitor {
+            type Value = Compact;
+            fn expecting(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
+                f.write_str("a compact ordered JSON value")
+            }
+            fn visit_enum<A: EnumAccess<'de>>(self, access: A) -> Result<Compact, A::Error> {
+                let (tag, value) = access.variant::<String>()?;
+                let result = match tag.as_str() {
+                    "n" => {
+                        value.unit_variant()?;
+                        Ordered::Null
+                    }
+                    "b" => Ordered::Bool(value.newtype_variant()?),
+                    "i" => Ordered::Int(value.newtype_variant()?),
+                    "f" => Ordered::Float(value.newtype_variant()?),
+                    "s" => Ordered::String(value.newtype_variant()?),
+                    "a" => Ordered::Array(
+                        value
+                            .newtype_variant::<Vec<Compact>>()?
+                            .into_iter()
+                            .map(|v| v.0)
+                            .collect(),
+                    ),
+                    "o" => Ordered::Object(
+                        value
+                            .newtype_variant::<Vec<(Compact, Compact)>>()?
+                            .into_iter()
+                            .map(|(k, v)| (k.0, v.0))
+                            .collect(),
+                    ),
+                    _ => {
+                        return Err(serde::de::Error::unknown_variant(
+                            &tag,
+                            &["n", "b", "i", "f", "s", "a", "o"],
+                        ))
+                    }
+                };
+                Ok(Compact(result))
+            }
+        }
+        deserializer.deserialize_enum(
+            "CompactOrdered",
+            &["n", "b", "i", "f", "s", "a", "o"],
+            CompactVisitor,
+        )
+    }
+}
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct CompactRequest {
+    schema_version: u32,
+    value: Compact,
+    output_path: std::path::PathBuf,
+    newline: bool,
+}
+pub fn run_compact_ordered() -> Result<Value, String> {
+    let request: CompactRequest =
+        crate::worker_protocol::read_request().map_err(|e| e.to_string())?;
+    if request.schema_version != 83 {
+        return Err("invalid compact ordered JSON schema".into());
+    }
+    write_ordered(request.value.0, &request.output_path, request.newline)
+}
 pub fn run_ordered() -> Result<Value, String> {
     let request: OrderedRequest =
         crate::worker_protocol::read_request().map_err(|e| e.to_string())?;
     if request.schema_version != 52 {
         return Err("invalid ordered JSON schema".into());
     }
-    let mut content = request.value.encode()?;
-    if request.newline {
+    write_ordered(request.value, &request.output_path, request.newline)
+}
+fn write_ordered(value: Ordered, path: &std::path::Path, newline: bool) -> Result<Value, String> {
+    let mut content = value.encode()?;
+    if newline {
         content.push('\n');
     }
-    write(&request.output_path, &content)?;
+    write(path, &content)?;
     Ok(json!({"schema_version":1,"bytes":content.len()}))
 }
 pub(crate) fn number(number: &serde_json::Number) -> String {
@@ -196,6 +268,31 @@ pub fn run() -> Result<Value, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn compact_tree_keeps_order_and_numeric_types() {
+        let wire = json!({"o":[[{"s":"z"},{"a":["n",{"b":true},{"i":"123456789012345678901234567890"}]}],
+            [{"s":"a"},{"f":-0.0}]]});
+        let compact: Compact = serde_json::from_value(wire).unwrap();
+        assert_eq!(
+            compact.0.encode().unwrap(),
+            "{\"z\":[null,true,123456789012345678901234567890],\"a\":-0.0}"
+        );
+    }
+    #[test]
+    fn compact_tree_rejects_bad_tags_and_shapes() {
+        for value in [
+            json!({"unknown":1}),
+            json!({"i":1}),
+            json!({"b":"true"}),
+            json!({"a":false}),
+            json!({"o":[["n"]]}),
+            json!({"i":"1","f":1.}),
+        ] {
+            assert!(serde_json::from_value::<Compact>(value).is_err());
+        }
+        let bad_integer: Compact = serde_json::from_value(json!({"i":"01"})).unwrap();
+        assert!(bad_integer.0.encode().is_err());
+    }
     #[test]
     fn float_notation_and_signed_zero() {
         for (value, expected) in [

@@ -9,25 +9,27 @@ from .backend_selection import validate_backend
 from .graph_rust import _run
 
 
-def ordered(value):
+def ordered(value, *, compact=False):
     if value is None:
-        return {"type": "null"}
+        return "n" if compact else {"type": "null"}
     if isinstance(value, bool):
-        return {"type": "bool", "value": value}
+        return {"b": value} if compact else {"type": "bool", "value": value}
     if isinstance(value, int):
-        return {"type": "int", "value": str(value)}
+        return {"i": str(value)} if compact else {"type": "int", "value": str(value)}
     if isinstance(value, float):
         if not math.isfinite(value):
             raise ValueError("native JSON requires finite numbers")
-        return {"type": "float", "value": value}
+        return {"f": value} if compact else {"type": "float", "value": value}
     if isinstance(value, str):
-        return {"type": "string", "value": value}
+        return {"s": value} if compact else {"type": "string", "value": value}
     if isinstance(value, (list, tuple)):
-        return {"type": "array", "value": [ordered(item) for item in value]}
+        items = [ordered(item, compact=compact) for item in value]
+        return {"a": items} if compact else {"type": "array", "value": items}
     if isinstance(value, dict):
         if any(key is not None and not isinstance(key, (str, int, float)) for key in value):
             raise TypeError("unsupported JSON object key")
-        return {"type": "object", "value": [[ordered(key), ordered(item)] for key, item in value.items()]}
+        items = [[ordered(key, compact=compact), ordered(item, compact=compact)] for key, item in value.items()]
+        return {"o": items} if compact else {"type": "object", "value": items}
     raise TypeError(f"unsupported JSON value: {type(value).__name__}")
 
 
@@ -38,7 +40,7 @@ def write_json(value, path, *, backend="python", rust_command=None, newline=Fals
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(json.dumps(value, ensure_ascii=False, separators=(",", ":")) + ("\n" if newline else ""), encoding="utf-8")
         return path
-    request = {"schema_version": 52, "value": ordered(value), "newline": newline}
+    request = {"schema_version": 83, "value": ordered(value, compact=True), "newline": newline}
     with staged_artifact(path) as staged:
         request["output_path"] = os.fspath(staged)
         def decode(result):
@@ -46,7 +48,7 @@ def write_json(value, path, *, backend="python", rust_command=None, newline=Fals
                     or type(result["schema_version"]) is not int or result["schema_version"] != 1
                     or type(result["bytes"]) is not int or result["bytes"] != staged.stat().st_size):
                 raise ValueError("invalid native JSON write response")
-        _run(rust_command, "--ordered-json", request, 300, decoder=decode)
+        _run(rust_command, "--compact-ordered-json", request, 300, decoder=decode)
         if backend == "compare":
             expected = (json.dumps(value, ensure_ascii=False, separators=(",", ":")) + ("\n" if newline else "")).encode("utf-8")
             if staged.read_bytes() != expected:

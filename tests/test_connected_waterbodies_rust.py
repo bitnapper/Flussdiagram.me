@@ -57,6 +57,28 @@ def snapshot(root):
 
 CASES=['base','nearby','missing_node','nonfinite','invalid','reservoir','flowing_area','riverbank','bad_qid','identity_collision','no_success','no_qid',
        'relation','island','inside_island','nested','unknown_role','missing_member','split_relation','grouped','separate','overlap','tangent','shared_tangent']
+
+@pytest.mark.parametrize('identity',['Q1','R777','W888'])
+def test_prepare_transfers_only_selected_geometries(identity,worker,monkeypatch):
+    from riverfahrplan import connected_waterbodies_rust as native
+    d=fixture();catalogue=build_catalogue(d,{'Q1'})
+    river=next(f for f in catalogue['features'] if f['properties'].get('wikidata_id')=='Q1')
+    river['properties']['river_id']=identity
+    outside=deepcopy(river);outside['properties']['river_id']='QOUTSIDE'
+    no_geometry=deepcopy(river);no_geometry['geometry']=None
+    catalogue['features'].extend([outside,no_geometry])
+    before=deepcopy(catalogue);seen=[];original=native._run
+    def checked(command,flag,request,timeout,*,decoder):
+        if request.get('mode')=='prepare':
+            seen.append(request)
+            assert request['catalogue']['features']==[river]
+        return original(command,flag,request,timeout,decoder=decoder)
+    monkeypatch.setattr(native,'_run',checked)
+    expected=water.prepare_waterbodies_python(d,catalogue,{identity})
+    actual=native.prepare(d,catalogue,{identity},backend='compare',rust_command=worker,reference=lambda:expected)
+    assert len(seen)==1 and catalogue==before
+    assert json.dumps(actual,ensure_ascii=False)==json.dumps(expected,ensure_ascii=False)
+
 @pytest.mark.parametrize('case',CASES)
 @pytest.mark.parametrize('backend',['rust','compare'])
 def test_complete_waterbody_publication_matches_reference(case,backend,worker,tmp_path):
