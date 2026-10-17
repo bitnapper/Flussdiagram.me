@@ -514,6 +514,118 @@ fn build(r: Request) -> Result<Value, String> {
     }
     Ok(json!({"schema_version":1,"geojson":data}))
 }
+// Preserve the publication adapter's exact OSM selection and staged file path.
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct DatasetRequest {
+    nodes: Vec<Node>,
+    ways: Vec<Way>,
+    relations: Vec<Relation>,
+    #[serde(default)]
+    output_path: Option<std::path::PathBuf>,
+}
+pub(crate) fn build_retained(
+    dataset: Value,
+    model: &Value,
+    river_id: &str,
+) -> Result<Value, String> {
+    let dataset: DatasetRequest = serde_json::from_value(dataset).map_err(|e| e.to_string())?;
+    fn project(value: &Value, fields: &[&str]) -> Value {
+        Value::Object(
+            fields
+                .iter()
+                .map(|key| ((*key).into(), value[*key].clone()))
+                .collect(),
+        )
+    }
+    fn records(value: &Value, fields: &[&str]) -> Result<Value, String> {
+        Ok(Value::Array(
+            value
+                .as_array()
+                .ok_or("invalid retained GeoJSON records")?
+                .iter()
+                .map(|v| project(v, fields))
+                .collect(),
+        ))
+    }
+    const EVENT: &[&str] = &["object_type", "osm_id", "node_id", "kind", "label"];
+    fn branches(value: &Value, child: bool) -> Result<Value, String> {
+        value
+            .as_array()
+            .ok_or("invalid retained GeoJSON branches")?
+            .iter()
+            .map(|v| {
+                let mut b = project(v, &["way_id", "way_ids", "relation_id", "kind", "label"]);
+                // The public adapter intentionally includes only one child level.
+                b["side_paths"] = if child {
+                    json!([])
+                } else {
+                    records(&v["side_paths"], &["way_ids"])?
+                };
+                b["side_tributaries"] = if child {
+                    json!([])
+                } else {
+                    branches(&v["side_tributaries"], true)?
+                };
+                b["side_events"] = if child {
+                    json!([])
+                } else {
+                    records(&v["side_events"], EVENT)?
+                };
+                Ok(b)
+            })
+            .collect::<Result<Vec<_>, String>>()
+            .map(Value::Array)
+    }
+    let object = |value: &Value, name: &str| {
+        if value.is_null() {
+            Value::Null
+        } else {
+            let mut out = project(value, &["object_type", "osm_id", "kind"]);
+            out["label"] = value[name].clone();
+            out
+        }
+    };
+    let mut projection = project(
+        model,
+        &[
+            "name",
+            "main_path",
+            "source_node_id",
+            "mouth_node_id",
+            "main_length_km",
+        ],
+    );
+    projection["wikidata_id"] = json!(river_id);
+    projection["events"] = records(&model["events"], EVENT)?;
+    projection["branches"] = branches(&model["branches"], false)?;
+    projection["passages"] = Value::Array(
+        model["passages"]
+            .as_array()
+            .ok_or("invalid retained GeoJSON passages")?
+            .iter()
+            .map(|v| object(v, "label"))
+            .collect(),
+    );
+    projection["mouth_receiver"] = object(&model["mouth_receiver"], "name");
+    projection["source_waterbody"] = object(&model["source_waterbody"], "name");
+    projection["source_branches"] = records(
+        &model["source_branches"],
+        &["way_id", "way_ids", "relation_id", "waterway_type", "name"],
+    )?;
+    build(Request {
+        schema_version: if dataset.output_path.is_some() {
+            50
+        } else {
+            47
+        },
+        nodes: dataset.nodes,
+        ways: dataset.ways,
+        relations: dataset.relations,
+        model: serde_json::from_value(projection).map_err(|e| e.to_string())?,
+        output_path: dataset.output_path,
+    })
+}
 pub fn run() -> Result<Value, String> {
     let request = crate::worker_protocol::read_request().map_err(|e| e.to_string())?;
     build(request)

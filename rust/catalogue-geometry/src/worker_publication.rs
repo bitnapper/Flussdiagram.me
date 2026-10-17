@@ -66,6 +66,20 @@ impl Store {
         Ok((model, graph))
     }
 
+    pub(super) fn model_geojson(
+        &self,
+        key: &str,
+        river_id: &str,
+        schema_version: u32,
+        dataset: Value,
+    ) -> Result<Value, String> {
+        if schema_version != 91 || river_id.is_empty() || river_id.len() > 256 {
+            return Err("retained model GeoJSON requires schema 91 and a river ID".into());
+        }
+        let (model, _) = self.publication_source(key, river_id)?;
+        crate::river_geojson::build_retained(dataset, model, river_id)
+    }
+
     pub(super) fn model_metadata_plan(
         &self,
         key: &str,

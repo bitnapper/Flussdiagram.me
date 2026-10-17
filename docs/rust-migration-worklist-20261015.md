@@ -295,3 +295,13 @@ Tags. Vollständige OSM-ID-Listen entfallen aus dieser Anfrage; Relationseigensc
 und die übrigen Publikationsadapter bleiben erhalten. Schema 89 bleibt direkt
 verfügbar. Vollständig native Publikation bleibt offen.
 Details: [native-metadata-role-plan.md](native-metadata-role-plan.md).
+
+
+## GeoJSON direkt aus gehaltenen Modellen
+
+Schema 91 verwendet die GeoJSON-relevanten Felder des gehaltenen Batch-Modells
+und übernimmt nur die genaue OSM-Geometrieauswahl und den temporären Ausgabepfad
+aus Python. Bestehende Feature-Erzeugung, Byteformat, Koordinatenprüfung und
+atomare Veröffentlichung bleiben erhalten. OSM-Geometriedaten und die übrigen
+Ausgabeadapter werden weiter übertragen bzw. verwendet.
+Details: [native-retained-model-geojson.md](native-retained-model-geojson.md).

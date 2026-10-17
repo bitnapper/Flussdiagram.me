@@ -8,7 +8,7 @@ from .artifact_writes import staged_artifact
 from .structural_qa_rust import reference_id
 
 
-def collect(model, dataset, *, backend, rust_command, reference, output_path=None):
+def collect(model, dataset, *, backend, rust_command, reference, output_path=None, retained_model_key=None):
     if backend not in {"python", "rust", "compare"}:
         raise ValueError("unknown river GeoJSON backend")
     if backend == "python":
@@ -27,7 +27,7 @@ def collect(model, dataset, *, backend, rust_command, reference, output_path=Non
         return None if o is None else {"object_type": o.object_type, "osm_id": o.osm_id,
                                       "kind": o.kind, "label": name}
 
-    request = {"schema_version": 47,
+    dataset_request = {
                "nodes": [{"key": key, "lon": n.lon, "lat": n.lat} for key, n in dataset.nodes.items()],
                "ways": [{"key": key, "nodes": w.node_ids, "tags": {k: w.tags[k] for k in ("area", "natural", "water") if k in w.tags}}
                         for key, w in dataset.ways.items()],
@@ -35,16 +35,22 @@ def collect(model, dataset, *, backend, rust_command, reference, output_path=Non
                               "tags": {k: r.tags[k] for k in ("wikidata", "type", "waterway") if k in r.tags},
                               "members": [{"kind": m.get("type"), "reference": reference_id(m.get("ref"))} for m in r.members]}
                              for key, r in dataset.relations.items()],
-               "model": {**{k: getattr(model, k) for k in ("wikidata_id", "name", "main_path", "source_node_id", "mouth_node_id", "main_length_km")},
-                         "events": [event(e) for e in model.events],
-                         "branches": [branch(b) for b in model.branches],
-                         "passages": [obj(p, p.label) for p in model.passages],
-                         "mouth_receiver": obj(model.mouth_receiver, model.mouth_receiver.name if model.mouth_receiver else None),
-                         "source_waterbody": obj(model.source_waterbody, model.source_waterbody.name if model.source_waterbody else None),
-                         "source_branches": [{k: getattr(b, k) for k in ("way_id", "way_ids", "relation_id", "waterway_type", "name")}
-                                             for b in model.source_branches]}}
+    }
+    if retained_model_key is None:
+        request = {"schema_version": 47, **dataset_request,
+                   "model": {**{k: getattr(model, k) for k in ("wikidata_id", "name", "main_path", "source_node_id", "mouth_node_id", "main_length_km")},
+                             "events": [event(e) for e in model.events],
+                             "branches": [branch(b) for b in model.branches],
+                             "passages": [obj(p, p.label) for p in model.passages],
+                             "mouth_receiver": obj(model.mouth_receiver, model.mouth_receiver.name if model.mouth_receiver else None),
+                             "source_waterbody": obj(model.source_waterbody, model.source_waterbody.name if model.source_waterbody else None),
+                             "source_branches": [{k: getattr(b, k) for k in ("way_id", "way_ids", "relation_id", "waterway_type", "name")}
+                                                 for b in model.source_branches]}}
+    else:
+        request = dataset_request
     if output_path is not None:
-        request["schema_version"] = 50
+        if retained_model_key is None:
+            request["schema_version"] = 50
         request["output_path"] = os.fspath(output_path)
     known_coordinates = {(n.lon, n.lat) for n in dataset.nodes.values()}
 
@@ -140,7 +146,13 @@ def collect(model, dataset, *, backend, rust_command, reference, output_path=Non
     with staged_artifact(output_path) as staged:
         if staged is not None:
             request["output_path"] = os.fspath(staged)
-        actual = _run(rust_command, "--river-geojson", request, 300, decoder=decode)
+        if retained_model_key is None:
+            actual = _run(rust_command, "--river-geojson", request, 300, decoder=decode)
+        else:
+            from .worker_session import RustWorkerSession
+            if not isinstance(rust_command, RustWorkerSession):
+                raise ValueError("retained GeoJSON requires a caller-owned worker session")
+            actual = decode(rust_command.model_geojson(retained_model_key, model.wikidata_id, request))
         if backend == "compare":
             expected = reference()
             if actual != expected:
