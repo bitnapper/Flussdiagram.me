@@ -302,7 +302,8 @@ def process(
     )
     qa_started = time.perf_counter()
     qa_findings = collect_osm_qa_findings(dataset, result, model,
-        **({} if qa_backend == "python" else {"backend": qa_backend, "rust_command": rust_command}))
+        **({} if qa_backend == "python" else {"backend": qa_backend, "rust_command": rust_command,
+            **({"retained_model_key": native_model_key} if native_model_key is not None else {})}))
     if phase_timings is not None:
         phase_timings["qa_seconds"] = round(time.perf_counter() - qa_started, 3)
     model.metadata["qa_findings"] = [
