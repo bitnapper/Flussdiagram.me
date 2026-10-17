@@ -217,6 +217,100 @@ fn build(r: Request) -> Result<Value, String> {
         json!({"schema_version":1,"objects":records.into_iter().map(|((kind,id),roles)|json!({"object_type":kind,"osm_id":id,"roles":roles})).collect::<Vec<_>>()}),
     )
 }
+// Keep the publication adapter's object availability and relation identities.
+// All model references come from the caller-owned finished batch result.
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct DatasetRequest {
+    known_objects: HashMap<String, Vec<i64>>,
+    relations: Vec<Relation>,
+}
+pub(crate) fn build_retained(
+    dataset: Value,
+    graph: &Value,
+    model: &Value,
+    river_id: &str,
+) -> Result<Value, String> {
+    let dataset: DatasetRequest = serde_json::from_value(dataset).map_err(|e| e.to_string())?;
+    fn project(value: &Value, fields: &[&str]) -> Value {
+        Value::Object(
+            fields
+                .iter()
+                .map(|key| ((*key).into(), value[*key].clone()))
+                .collect(),
+        )
+    }
+    fn records<T: serde::de::DeserializeOwned>(
+        value: &Value,
+        fields: &[&str],
+    ) -> Result<Vec<T>, String> {
+        value
+            .as_array()
+            .ok_or("invalid retained metadata records")?
+            .iter()
+            .map(|v| serde_json::from_value(project(v, fields)).map_err(|e| e.to_string()))
+            .collect()
+    }
+    const REF: &[&str] = &["object_type", "osm_id"];
+    let optional_ref = |field: &str| -> Result<Option<Ref>, String> {
+        if model[field].is_null() {
+            Ok(None)
+        } else {
+            serde_json::from_value(project(&model[field], REF))
+                .map(Some)
+                .map_err(|e| e.to_string())
+        }
+    };
+    let branches = model["branches"]
+        .as_array()
+        .ok_or("invalid retained metadata branches")?
+        .iter()
+        .map(|v| {
+            Ok(Branch {
+                way_id: serde_json::from_value(v["way_id"].clone()).map_err(|e| e.to_string())?,
+                way_ids: serde_json::from_value(v["way_ids"].clone()).map_err(|e| e.to_string())?,
+                relation_id: serde_json::from_value(v["relation_id"].clone())
+                    .map_err(|e| e.to_string())?,
+                junction_node_id: serde_json::from_value(v["junction_node_id"].clone())
+                    .map_err(|e| e.to_string())?,
+                side_events: records(&v["side_events"], REF)?,
+            })
+        })
+        .collect::<Result<Vec<_>, String>>()?;
+    build(Request {
+        schema_version: 43,
+        known_objects: dataset.known_objects,
+        relations: dataset.relations,
+        main_way_ids: serde_json::from_value(graph["main_way_ids"].clone())
+            .map_err(|e| e.to_string())?,
+        model: Model {
+            wikidata_id: river_id.into(),
+            mouth_node_id: serde_json::from_value(model["mouth_node_id"].clone())
+                .map_err(|e| e.to_string())?,
+            source_node_id: serde_json::from_value(model["source_node_id"].clone())
+                .map_err(|e| e.to_string())?,
+            events: records(
+                &model["events"],
+                &[
+                    "object_type",
+                    "osm_id",
+                    "node_id",
+                    "boundary_object_type",
+                    "boundary_osm_id",
+                ],
+            )?,
+            branches,
+            passages: records(&model["passages"], REF)?,
+            mouth_receiver: optional_ref("mouth_receiver")?,
+            source_waterbody: optional_ref("source_waterbody")?,
+            source_donor: optional_ref("source_donor")?,
+            source_branches: records(
+                &model["source_branches"],
+                &["way_id", "way_ids", "relation_id"],
+            )?,
+        },
+    })
+}
 pub fn run() -> Result<Value, String> {
     let request = crate::worker_protocol::read_request().map_err(|e| e.to_string())?;
     build(request)

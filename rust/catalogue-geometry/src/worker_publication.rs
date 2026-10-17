@@ -66,6 +66,20 @@ impl Store {
         Ok((model, graph))
     }
 
+    pub(super) fn model_metadata(
+        &self,
+        key: &str,
+        river_id: &str,
+        schema_version: u32,
+        dataset: Value,
+    ) -> Result<Value, String> {
+        if schema_version != 89 || river_id.is_empty() || river_id.len() > 256 {
+            return Err("retained model metadata requires schema 89 and a river ID".into());
+        }
+        let (model, graph) = self.publication_source(key, river_id)?;
+        crate::osm_metadata::build_retained(dataset, graph, model, river_id)
+    }
+
     pub(super) fn model_qa(
         &self,
         key: &str,

@@ -275,3 +275,13 @@ Python-Vergleich bleiben gemeinsam genutzt; Besitzer und Budget des Ergebnisses
 ändern sich nicht. OSM-Adapterdaten und das Modell für die Ausgabe werden weiter
 übertragen. Vollständig native Publikation bleibt offen.
 Details: [native-retained-model-qa.md](native-retained-model-qa.md).
+
+
+## OSM-Metadaten aus dem gehaltenen Batch-Modell
+
+Schema 89 bestimmt öffentliche Objektrollen aus dem im Worker gehaltenen Modell
+und dessen Hauptlauf-Way-IDs. Python liefert die genaue Objektverfügbarkeit und
+Relationseigenschaften und ergänzt weiterhin die unveränderten Tags. Regeln,
+Decoder und Vergleich werden gemeinsam genutzt; Besitz/Budget bleiben erhalten.
+Vollständig native Publikation und die übrigen OSM-Adapter bleiben offen.
+Details: [native-retained-model-metadata.md](native-retained-model-metadata.md).
