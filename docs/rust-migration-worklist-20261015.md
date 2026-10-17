@@ -253,3 +253,15 @@ Besitzgrenzen. Vor der Batchantwort enden sämtliche Threads. Der interne
 Anfragepuffer wird auch bei Unwind freigegeben. Adaptive Verteilung und
 Wiederverwendung über Batchgrenzen bleiben offen.
 Details: [native-model-thread-reuse.md](native-model-thread-reuse.md).
+
+
+## Kompakte Rückübertragung für die Batch-Publikation
+
+Der native Website-Batch kann Modell und Publikationsfakten per Schema 87 aus
+dem gehaltenen Ergebnis lesen. Ein vollständiger Graph und sein Python-
+Richtungsgraph müssen dafür nicht mehr zurückübertragen und rekonstruiert werden.
+Hauptlaufmengen und deren Konstruktionsreihenfolge bleiben für Metadaten und QA
+erhalten. Das Modell selbst und die OSM-Ausgabeadapter bleiben noch in Python;
+der vollständige Graph bleibt bis zum Drop im Worker. Vollständig native
+Publikation und weitere Verringerung der Transfers bleiben offen.
+Details: [native-model-publication-view.md](native-model-publication-view.md).
