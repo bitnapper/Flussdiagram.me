@@ -181,6 +181,10 @@ def native_regional_session(function):
         bound.apply_defaults()
         options = bound.arguments
         backend = options['regional_backend']
+        size = options['native_model_batch_size']
+        if (type(size) is not int or not 0 <= size <= 1024
+                or (size and (backend != 'native' or options['jobs'] != 1))):
+            raise ValueError('native_model_batch_size requires 0..1024, native regional backend and jobs=1 when enabled')
         if backend not in {'python', 'native'}:
             raise ValueError(f'unknown regional backend: {backend}')
         if backend == 'python':

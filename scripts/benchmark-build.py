@@ -36,6 +36,9 @@ def measure(args):
         raise ValueError('Native regional selection requires --model-backend native')
     if args.native_worker_reuse and args.regional_backend != 'native':
         raise ValueError('--native-worker-reuse requires --regional-backend native')
+    if (not 0 <= args.native_model_batch_size <= 1024 or
+            (args.native_model_batch_size and (args.regional_backend != 'native' or args.jobs != 1))):
+        raise ValueError('--native-model-batch-size requires 0..1024, native regional backend and jobs=1 when enabled')
     if args.native_cache_mib <= 0:
         raise ValueError('Native cache MiB must be positive')
     backend_context = backend_fingerprint({"model":args.model_backend, "structural_qa":args.structural_qa_backend}, args.rust_command)
@@ -82,6 +85,7 @@ def measure(args):
               "layout_preset": args.layout_preset, "catchments": None,
               "regional_backend": args.regional_backend, "native_cache_mib": args.native_cache_mib,
               "native_worker_reuse": args.native_worker_reuse,
+              "native_model_batch_size": args.native_model_batch_size,
               "structural_qa_backend": args.structural_qa_backend,
               "vertical_scale": "uniform", "standalone_svg": False,
               "incremental": False, "resume": False}, "runs": []}
@@ -114,6 +118,8 @@ def measure(args):
                        "--output", str(output), "--fail-on-render-error"]
             command.extend(["--regional-backend", args.regional_backend, "--native-cache-mib", str(args.native_cache_mib)])
             command.extend(["--structural-qa-backend",args.structural_qa_backend])
+            if args.native_model_batch_size:
+                command.extend(['--native-model-batch-size', str(args.native_model_batch_size)])
             if args.native_worker_reuse:
                 command.append("--native-worker-reuse")
             if args.model_backend != "python":
@@ -177,6 +183,7 @@ def main(argv=None):
     parser.add_argument("--structural-qa-backend", choices=["python","rust","compare"], default="python")
     parser.add_argument("--regional-backend", choices=["python", "native"], default="python")
     parser.add_argument("--native-cache-mib", type=int, default=2048)
+    parser.add_argument("--native-model-batch-size", type=int, default=0)
     parser.add_argument("--native-worker-reuse", action="store_true")
     parser.add_argument("--rust-command",type=Path)
     parser.add_argument("--jobs", default="14", help="feste Workerzahl; kein auto")

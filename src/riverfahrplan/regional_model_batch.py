@@ -1,0 +1,101 @@
+"""Opt-in serial regional batches; publication and cache contracts stay shared."""
+import sys
+import time
+from uuid import uuid4
+
+from .build_cache import STATE_FILE
+
+
+def render_regional_model_batches(identities, size, region, *, prepare, cached, failed,
+        record, report_completion, progress, names, output_dir, layout_preset,
+        vertical_scale, stylesheet_path, standalone_svg, render_case, batches):
+    """Hold at most one chunk of adapter datasets and completed native models.
+
+    Only uncached, nondeferred jobs enter Rust. Record public results in request
+    order. The context owns only successful batch handles, never caller handles.
+    """
+    for offset in range(0, len(identities), size):
+        entries = []
+        for position, identity in enumerate(identities[offset:offset+size], start=offset+1):
+            progress(f'[{position}/{len(identities)}] {names.get(identity) or identity} ({identity})')
+            started = time.perf_counter()
+            entry = {'identity':identity, 'payload':None}
+            try:
+                entry['dataset'], entry['links'] = prepare(identity)
+                entry['payload'] = cached(identity)
+                if entry['payload'] is None:
+                    (output_dir/'rivers'/identity/STATE_FILE).unlink(missing_ok=True)
+            except Exception as error:
+                entry['payload'] = failed(identity, error)
+            entry['preparation'] = time.perf_counter()-started
+            entries.append(entry)
+        pending = [entry for entry in entries if entry['payload'] is None]
+        owned = []
+        batch_error = None
+        try:
+            if pending:
+                prefix = 'regional-model-'+uuid4().hex
+                jobs = [{'river_id':entry['identity'], 'save_as':f'{prefix}-{index}'}
+                        for index, entry in enumerate(pending)]
+                links = {wid:identity for entry in pending for wid,identity in entry['links'].items()}
+                started = time.perf_counter()
+                batch_number = len(batches)+1
+                try:
+                    response = region.session.dataset_regional_model_batch(
+                        region.key, jobs, way_river_ids=links, include_graph=True)
+                    rows = response['jobs']
+                    if len(rows) != len(jobs):
+                        raise ValueError('Native batch returned a different number of jobs')
+                    for entry, job, row in zip(pending, jobs, rows):
+                        if row['river_id'] != job['river_id'] or row['status'] not in {'ok','error'}:
+                            raise ValueError('Native batch returned an unexpected river or status')
+                        if row['status'] == 'ok':
+                            if row['retained']['key'] != job['save_as']:
+                                raise ValueError('Native batch returned an unexpected result key')
+                            owned.append(job['save_as'])
+                            entry['model_key'] = job['save_as']
+                        else:
+                            entry['payload'] = failed(entry['identity'], ValueError(
+                                'native worker request failed: '+row['error']['message']))
+                        entry['batch_info'] = {'batch':batch_number,
+                            'phase_seconds':row['phase_seconds']}
+                except Exception as error:
+                    batch_error = error
+                    for entry in pending:
+                        entry['payload'] = failed(entry['identity'], error)
+                elapsed = time.perf_counter()-started
+                batches.append({'batch':batch_number, 'river_count':len(jobs),
+                    'seconds':elapsed, 'request_error':str(batch_error) if batch_error else None})
+                # Batch wall time is shared, not an individual per-river measurement.
+                for entry in pending:
+                    entry['preparation'] += elapsed/len(pending)
+                    entry.setdefault('batch_info', {'batch':batch_number})['allocated_batch_seconds'] = elapsed/len(pending)
+            for entry in entries:
+                identity = entry['identity']
+                if entry['payload'] is None:
+                    try:
+                        entry['payload'] = render_case(
+                            identity, entry['dataset'], output_dir/'rivers'/identity,
+                            layout_preset, vertical_scale, stylesheet_path, entry['links'],
+                            standalone_svg, model_backend='native', rust_command=region.session,
+                            native_model_key=entry['model_key'])
+                    except Exception as error:
+                        entry['payload'] = failed(identity, error)
+                if 'batch_info' in entry:
+                    entry['payload'][0]['_native_model_batch'] = entry['batch_info']
+                record(identity, entry['payload'], entry['preparation'])
+                report_completion(identity, entry['payload'], entry['preparation'])
+                if entry.get('model_key') in owned:
+                    region.session.drop(entry['model_key'])
+                    owned.remove(entry['model_key'])
+        finally:
+            # Attempt every owned key, preserving an already propagating failure.
+            propagating = sys.exc_info()[0] is not None
+            cleanup_error = None
+            for key in owned:
+                try:
+                    region.session.drop(key)
+                except Exception as error:
+                    cleanup_error = cleanup_error or error
+            if cleanup_error is not None and not propagating and batch_error is None:
+                raise cleanup_error

@@ -204,3 +204,25 @@ def test_reuse_requires_native_region(setup):
     _, output, calls, args = setup
     assert benchmark.main([*args, '--native-worker-reuse']) == 1
     assert not calls and not output.exists()
+
+
+def test_native_model_batch_option_is_recorded_and_forwarded(setup,monkeypatch,tmp_path):
+    _,output,calls,args=setup
+    worker=tmp_path/'worker';worker.write_text('binary')
+    monkeypatch.setattr(benchmark,'backend_fingerprint',lambda components,command:{'components':components})
+    assert benchmark.main([*args,'--model-backend','native','--regional-backend','native',
+        '--rust-command',str(worker),'--jobs','1','--native-model-batch-size','4'])==0
+    report=json.loads((output/'benchmark.json').read_text())
+    assert report['options']['native_model_batch_size']==4
+    assert all(command[command.index('--native-model-batch-size')+1]=='4' for command in calls)
+
+
+@pytest.mark.parametrize('size,jobs,backend',[('-1','1','native'),('1025','1','native'),
+    ('2','2','native'),('2','1','python')])
+def test_native_batch_invalid_benchmark_stops_before_build(setup,monkeypatch,tmp_path,size,jobs,backend):
+    _,output,calls,args=setup
+    worker=tmp_path/'worker';worker.write_text('binary')
+    monkeypatch.setattr(benchmark,'backend_fingerprint',lambda components,command:{'components':components})
+    assert benchmark.main([*args,'--model-backend','native','--regional-backend',backend,
+        '--rust-command',str(worker),'--jobs',jobs,'--native-model-batch-size',size])==1
+    assert not calls and not output.exists()
