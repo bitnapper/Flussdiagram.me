@@ -242,10 +242,10 @@ def _diagram_features(model, dataset):
     return features
 
 
-def river_geojson(model, dataset, *, backend="python", rust_command=None):
+def river_geojson(model, dataset, *, backend="python", rust_command=None, retained_model_key=None):
     from .river_geojson_rust import collect
     return collect(model, dataset, backend=backend, rust_command=rust_command,
-                   reference=lambda: river_geojson_python(model, dataset))
+                   reference=lambda: river_geojson_python(model, dataset), retained_model_key=retained_model_key)
 
 
 def river_geojson_python(model, dataset):
@@ -320,11 +320,11 @@ def river_geojson_python(model, dataset):
     }
 
 
-def write_river_geojson(model, dataset, path, progress=None, *, backend="python", rust_command=None):
+def write_river_geojson(model, dataset, path, progress=None, *, backend="python", rust_command=None, retained_model_key=None):
     path = Path(path)
     if backend != "python":
         from .river_geojson_rust import collect
-        collect(model, dataset, backend=backend, rust_command=rust_command, output_path=path,
+        collect(model, dataset, backend=backend, rust_command=rust_command, output_path=path, retained_model_key=retained_model_key,
                 reference=lambda: river_geojson_python(model, dataset))
         if progress is not None:
             progress(f"GeoJSON: geschrieben nach {path}")

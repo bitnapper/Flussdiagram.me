@@ -107,6 +107,10 @@ class RustWorkerSession:
     def put(self,key,value):return self.operation({'op':'put','key':key,'value':value})
     def get(self,key,*,pointer=''):return self.operation({'op':'get','key':key,'pointer':pointer})
 
+    def model_geojson(self,key,river_id,dataset,*,timeout=300):
+        return self.operation({'op':'model_geojson','schema_version':91,
+            'key':key,'river_id':river_id,'dataset':dataset},timeout=timeout)
+
     def model_metadata_plan(self,key,river_id,dataset,*,timeout=300):
         return self.operation({'op':'model_metadata_plan','schema_version':90,
             'key':key,'river_id':river_id,'dataset':dataset},timeout=timeout)

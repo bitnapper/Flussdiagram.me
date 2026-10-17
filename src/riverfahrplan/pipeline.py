@@ -366,7 +366,8 @@ def process(
 
     if geojson_path is not None:
         write_river_geojson(model, dataset, geojson_path, progress=progress,
-            **({} if geojson_backend == "python" else {"backend": geojson_backend, "rust_command": rust_command}))
+            **({} if geojson_backend == "python" else {"backend": geojson_backend, "rust_command": rust_command,
+                **({"retained_model_key": native_model_key} if native_model_key is not None else {})}))
 
     if phase_timings is not None:
         phase_timings["data_export_seconds"] = round(time.perf_counter() - phase_started, 3)
