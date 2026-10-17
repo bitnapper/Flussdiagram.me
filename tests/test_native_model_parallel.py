@@ -36,7 +36,7 @@ def test_parallel_results_equal_serial(name,filename,identity,old,workers,graph,
         assert s.get('caller')=={'keep':True}
 
 
-def test_actual_overlap_fixed_shares_and_error_order(worker):
+def test_actual_overlap_weighted_shares_and_error_order(worker):
     with RustWorkerSession(worker) as s:
         before=prepare(s,data())
         jobs=[job('QTEST','a'),job('QOTHER','b'),job('QMISSING','missing'),job('QTEST','c')]
@@ -44,6 +44,7 @@ def test_actual_overlap_fixed_shares_and_error_order(worker):
         assert [r['river_id'] for r in response['jobs']]==[j['river_id'] for j in jobs]
         assert [r['status'] for r in response['jobs']]==['ok','ok','error','ok']
         assert response['parallel']['max_active_workers']==2
+        assert response['parallel']['budget_policy']=='dataset_weighted_per_wave'
         first,second=response['jobs'][:2]
         assert first['parallel']['thread_id']!=second['parallel']['thread_id']
         assert max(first['parallel']['started_seconds'],second['parallel']['started_seconds']) < min(
@@ -204,3 +205,62 @@ def test_repeated_concurrent_proj_version_reads(worker):
                 assert all(row['status']=='ok' for row in rows),rows
                 for row in rows:s.drop(row['retained']['key'])
                 assert s.stats()==before
+
+
+@pytest.mark.parametrize('reverse',[False,True])
+def test_large_dataset_uses_more_than_equal_share_without_retry(reverse,worker):
+    dataset=data()
+    for way in dataset.ways.values():
+        way.tags['note']='x'*(200000 if way.osm_id < 100000 else 20000)
+    identities=['QTEST','QOTHER']
+    with RustWorkerSession(worker) as s:
+        stats=prepare(s,dataset)
+        source=sum(stats[k] for k in ('retained_json_bytes','retained_dataset_estimated_bytes',
+            'retained_regional_index_estimated_bytes'))
+        estimates={}
+        expected={}
+        for identity in identities:
+            estimates[identity]=s.dataset_regional_subset('region',identity,save_as='subset')['estimated_bytes']
+            s.drop('subset')
+            row=s.dataset_regional_model_batch('region',[job(identity) ])['jobs'][0]
+            assert row['status']=='ok',row
+            expected[identity]=s.get('result');s.drop('result')
+    available=sum(estimates.values())*18//10
+    assert estimates['QTEST'] > available//2  # the old policy rejected selection
+    if reverse:identities.reverse()
+    with RustWorkerSession(worker,cache_limit_bytes=source+available) as s:
+        before=prepare(s,dataset)
+        signatures=[]
+        for repeat in range(2):
+            rows=s.dataset_regional_model_batch('region',[
+                job(identity,f'r{i}') for i,identity in enumerate(identities)],workers=2)['jobs']
+            assert all(row['status']=='ok' for row in rows),rows
+            assert sum(row['parallel']['lane_limit_bytes'] for row in rows)==available
+            for row in rows:
+                assert row['parallel']['dataset_estimated_bytes']==estimates[row['river_id']]
+                assert s.get(row['retained']['key'])==expected[row['river_id']]
+                s.drop(row['retained']['key'])
+            signatures.append([(r['status'],r['parallel']['lane_limit_bytes']) for r in rows])
+            assert s.stats()==before
+        assert signatures[0]==signatures[1]
+
+
+def test_oversized_selection_does_not_reserve_budget_or_block_later_job(worker):
+    dataset=data()
+    for way in dataset.ways.values():
+        if way.osm_id < 100000:way.tags['note']='x'*200000
+    with RustWorkerSession(worker) as s:
+        before=prepare(s,dataset)
+        source=sum(before[k] for k in ('retained_json_bytes','retained_dataset_estimated_bytes',
+            'retained_regional_index_estimated_bytes'))
+    with RustWorkerSession(worker,cache_limit_bytes=source+100000) as s:
+        before=prepare(s,dataset)
+        for repeat in range(2):
+            rows=s.dataset_regional_model_batch('region',[
+                job('QTEST','large'),job('QOTHER','small')],workers=2)['jobs']
+            assert rows[0]['error']['phase']=='selection' and 'parallel' not in rows[0]
+            assert rows[1]['status']=='ok',rows
+            assert rows[1]['parallel']['lane_limit_bytes']==100000
+            s.drop('small')
+            assert s.drop('large')['dropped'] is False
+            assert s.stats()==before
