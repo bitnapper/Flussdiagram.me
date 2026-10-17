@@ -880,6 +880,7 @@ def build_regional_site(
     native_cache_mib=2048,
     native_worker_reuse=False,
     native_model_batch_size=0,
+    native_model_workers=1,
     native_region_pbf_paths=None,
     osmium_command="osmium",
     _native_region=None,
@@ -890,6 +891,9 @@ def build_regional_site(
     if (type(native_model_batch_size) is not int or not 0 <= native_model_batch_size <= 1024
             or (native_model_batch_size and (regional_backend != "native" or jobs != 1))):
         raise ValueError("native_model_batch_size requires 0..1024, --regional-backend native and --jobs 1 when enabled")
+    if (type(native_model_workers) is not int or not 1 <= native_model_workers <= 32
+            or (native_model_workers > 1 and not native_model_batch_size)):
+        raise ValueError("native_model_workers requires 1..32 and an enabled native model batch")
     tiles_backend = model_adapter_backend(model_backend) if tiles_backend is None else tiles_backend
     connected_waterbodies_backend = model_adapter_backend(model_backend) if connected_waterbodies_backend is None else connected_waterbodies_backend
     backend_context = backend_fingerprint({"model": model_backend, "areas": areas_backend,
@@ -1114,7 +1118,7 @@ def build_regional_site(
     if native_model_batch_size:
         from .regional_model_batch import render_regional_model_batches
         render_regional_model_batches(
-            requested_ids, native_model_batch_size, _native_region,
+            requested_ids, native_model_batch_size, _native_region, workers=native_model_workers,
             prepare=prepare, cached=cached, failed=failed, record=record,
             report_completion=report_completion, progress=progress, names=names,
             output_dir=output_dir, layout_preset=layout_preset, vertical_scale=vertical_scale,
@@ -1426,6 +1430,9 @@ def build_regional_site(
         "jobs_requested": jobs,
         "native_worker_reuse": native_worker_reuse and effective_jobs > 1,
         "native_model_batch_size": native_model_batch_size,
+        "native_model_workers": native_model_workers,
+        "native_model_max_active_workers": max((batch['parallel']['max_active_workers']
+            for batch in native_model_batches if batch.get('parallel')), default=0),
         "native_model_batch_requests": len(native_model_batches),
         "native_model_batch_seconds": round(sum(batch['seconds'] for batch in native_model_batches), 3),
         "native_model_batch_request_errors": sum(batch['request_error'] is not None for batch in native_model_batches),
@@ -1479,6 +1486,8 @@ def make_parser():
                         help="native: Region einmal im Worker halten; benötigt --model-backend native")
     parser.add_argument("--native-cache-mib", type=int, default=2048,
                         help="geschätztes Budget je Rust-Worker im nativen Regionalmodus; keine Gesamt-RAM-Grenze (Standard: 2048 MiB)")
+    parser.add_argument("--native-model-workers", type=int, default=1,
+                        help="1–32 Rust-Modellthreads; >1 benötigt aktivierten nativen Modell-Batch (Standard: 1)")
     parser.add_argument("--native-model-batch-size", type=int, default=0,
                         help="experimentell: 1–1024 Modelle je Rust-Batch, benötigt native und jobs=1; 0: aus")
     parser.add_argument("--native-worker-reuse", action="store_true",
@@ -1547,6 +1556,9 @@ def main():
     if (not 0 <= args.native_model_batch_size <= 1024 or
             (args.native_model_batch_size and (args.regional_backend != "native" or args.jobs != 1))):
         make_parser().error("--native-model-batch-size requires 0..1024, --regional-backend native and --jobs 1 when enabled")
+    if (not 1 <= args.native_model_workers <= 32 or
+            (args.native_model_workers > 1 and not args.native_model_batch_size)):
+        make_parser().error("--native-model-workers requires 1..32 and an enabled native model batch")
     if args.native_cache_mib <= 0:
         make_parser().error("--native-cache-mib must be positive")
     if args.resume and (args.model_backend != "python" or args.structural_qa_backend != "python"):
@@ -1618,6 +1630,7 @@ def main():
             native_cache_mib=args.native_cache_mib,
             native_worker_reuse=args.native_worker_reuse,
             native_model_batch_size=args.native_model_batch_size,
+            native_model_workers=args.native_model_workers,
             native_region_pbf_paths=args.pbf_input if args.regional_backend == "native" else None,
             osmium_command=args.osmium_command,
             structural_qa_backend=args.structural_qa_backend,

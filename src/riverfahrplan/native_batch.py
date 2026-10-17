@@ -1,4 +1,4 @@
-"""Serial native regional models without a Python loop over model stages.
+"""Native regional models without a Python loop over model stages.
 
 This command exports neutral models, not a regional website. Publication,
 rendercache and resumption remain with riverfahrplan-regional-build.
@@ -24,6 +24,8 @@ def make_parser():
                         help='models retained together per request (1–1024; default: 8)')
     parser.add_argument('--timeout', type=float, default=1800,
                         help='seconds for each whole batch request (default: 1800)')
+    parser.add_argument('--native-model-workers', type=int, default=1,
+                        help='bounded Rust model threads, 1–32 (default: 1)')
     parser.add_argument('--include-graph', action='store_true')
     return parser
 
@@ -34,6 +36,8 @@ def main(argv=None):
     import math
     if args.native_cache_mib <= 0 or not 1 <= args.batch_size <= 1024:
         parser.error('positive native-cache-mib and batch-size between 1 and 1024 required')
+    if not 1 <= args.native_model_workers <= 32:
+        parser.error('native-model-workers must be between 1 and 32')
     if not math.isfinite(args.timeout) or args.timeout <= 0:
         parser.error('positive finite timeout required')
     if any(not identity or len(identity.encode('utf-8')) > 256 for identity in args.river_id):
@@ -42,7 +46,9 @@ def main(argv=None):
     if target.exists():
         parser.error('output-dir must not already exist')
     target.parent.mkdir(parents=True, exist_ok=True)
-    report = {'schema_version':85, 'execution':'serial', 'jobs':[]}
+    report = {'schema_version':85 if args.native_model_workers == 1 else 86,
+        'execution':'serial' if args.native_model_workers == 1 else 'parallel',
+        'native_model_workers':args.native_model_workers, 'native_model_max_active_workers':0, 'jobs':[]}
     with tempfile.TemporaryDirectory(prefix='.native-batch-', dir=target.parent) as temp:
         output = Path(temp) / 'output'
         output.mkdir()
@@ -57,7 +63,10 @@ def main(argv=None):
                 jobs = [{'river_id':identity, 'save_as':f'model-{offset+i}'}
                         for i,identity in enumerate(args.river_id[offset:offset+args.batch_size])]
                 batch = session.dataset_regional_model_batch('region', jobs, way_river_ids=way_river_ids,
-                    include_graph=args.include_graph, timeout=args.timeout)
+                    include_graph=args.include_graph, timeout=args.timeout,
+                    **({'workers':args.native_model_workers} if args.native_model_workers > 1 else {}))
+                report['native_model_max_active_workers'] = max(report['native_model_max_active_workers'],
+                    batch.get('parallel', {}).get('max_active_workers', 0))
                 for index, item in enumerate(batch['jobs'], start=offset+1):
                     item = dict(item)
                     if item['status'] == 'ok':

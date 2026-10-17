@@ -182,6 +182,10 @@ def native_regional_session(function):
         options = bound.arguments
         backend = options['regional_backend']
         size = options['native_model_batch_size']
+        workers = options['native_model_workers']
+        if (type(workers) is not int or not 1 <= workers <= 32
+                or (workers > 1 and not size)):
+            raise ValueError('native_model_workers requires 1..32 and an enabled native model batch')
         if (type(size) is not int or not 0 <= size <= 1024
                 or (size and (backend != 'native' or options['jobs'] != 1))):
             raise ValueError('native_model_batch_size requires 0..1024, native regional backend and jobs=1 when enabled')

@@ -1,8 +1,10 @@
-//! Serial native selection and model composition. No Python scheduling between stages.
+//! Bounded native selection and model composition. No Python scheduling between stages.
+#[path = "worker_batch_parallel.rs"]
+mod parallel;
 use super::*;
 use std::time::Instant;
 
-#[derive(Deserialize)]
+#[derive(Clone, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub(super) struct Job {
     river_id: String,
@@ -38,10 +40,14 @@ impl Store {
         jobs: Vec<Job>,
         configuration: Value,
         include_graph: bool,
+        workers: usize,
     ) -> Result<Value, String> {
-        if schema_version != 85 || jobs.len() > 1024 {
+        if !(1..=32).contains(&workers)
+            || schema_version != if workers == 1 { 85 } else { 86 }
+            || jobs.len() > 1024
+        {
             return Err(
-                "regional model batch requires schema_version 85 and at most 1024 jobs".into(),
+                "regional model batch requires schema 85/workers=1 or schema 86/workers=2..32 and at most 1024 jobs".into(),
             );
         }
         if !self.datasets.contains_key(key) || !self.regional_indices.contains_key(key) {
@@ -69,82 +75,103 @@ impl Store {
                 }
             }
         }
+        if workers > 1 {
+            return self.parallel_model_batch(key, jobs, configuration, include_graph, workers);
+        }
         let mut results = Vec::with_capacity(jobs.len());
         for job in jobs {
             let dataset_key = format!("{}:dataset", job.save_as);
-            let mut config = configuration.clone();
-            config["start"]["river_id"] = json!(job.river_id);
-            let config: Configuration =
-                serde_json::from_value(config).map_err(|e| e.to_string())?;
-            let mut phase = "selection";
-            let mut timings = serde_json::Map::new();
-            let mut started = Instant::now();
-            let result = (|| -> Result<Value, String> {
-                self.regional_subset(key.to_string(), job.river_id.clone(), dataset_key.clone())?;
-                timings.insert(phase.into(), json!(started.elapsed().as_secs_f64()));
-                phase = "start";
-                started = Instant::now();
-                let (data, _, revision) = &self.datasets[&dataset_key];
-                let mut state = crate::model_start::build(data, config.start)?;
-                state["dataset_snapshot"] = json!({"key":dataset_key,"revision":revision});
-                self.put(job.save_as.clone(), state)?;
-                timings.insert(phase.into(), json!(started.elapsed().as_secs_f64()));
-                macro_rules! stage {
-                    ($name:literal, $module:ident, $config:expr) => {{
-                        phase = $name;
-                        started = Instant::now();
-                        self.with_model(
-                            &dataset_key,
-                            &job.save_as,
-                            job.save_as.clone(),
-                            |data, state| crate::$module::build(data, state, $config),
-                        )?;
-                        timings.insert(phase.into(), json!(started.elapsed().as_secs_f64()));
-                    }};
-                }
-                stage!("features", model_features, config.features);
-                stage!("connections", model_connections, config.connections);
-                stage!("transfers", model_transfers, config.transfers);
-                stage!("side_networks", model_side_networks, config.side_networks);
-                stage!("branches", model_branches, config.branches);
-                stage!("finalize", model_complete, config.finalize);
-                phase = "result";
-                started = Instant::now();
-                // Move only the public results out; release all intermediate state.
-                let (mut state, bytes) = self
-                    .values
-                    .remove(&job.save_as)
-                    .ok_or("missing batch state")?;
-                self.bytes -= bytes;
-                let fields = state.as_object_mut().ok_or("invalid batch state")?;
-                let mut result = serde_json::Map::new();
-                result.insert(
-                    "model".into(),
-                    fields.remove("model").ok_or("missing batch model")?,
-                );
-                if include_graph {
-                    result.insert(
-                        "graph".into(),
-                        fields.remove("graph").ok_or("missing batch graph")?,
-                    );
-                }
-                drop(state);
-                let retained = self.put(job.save_as.clone(), Value::Object(result))?;
-                timings.insert(phase.into(), json!(started.elapsed().as_secs_f64()));
-                Ok(retained)
-            })();
-            self.discard_batch_key(&dataset_key);
-            match result {
-                Ok(retained) => results.push(json!({"river_id":job.river_id,"status":"ok",
-                    "retained":retained,"phase_seconds":timings})),
-                Err(message) => {
-                    timings.insert(phase.into(), json!(started.elapsed().as_secs_f64()));
-                    self.discard_batch_key(&job.save_as);
-                    results.push(json!({"river_id":job.river_id,"status":"error",
-                        "error":{"phase":phase,"message":message},"phase_seconds":timings}));
-                }
+            let started = Instant::now();
+            match self.regional_subset(key.to_string(), job.river_id.clone(), dataset_key.clone()) {
+                Ok(_) => results.push(self.batch_model(
+                    job,
+                    dataset_key,
+                    &configuration,
+                    include_graph,
+                    started.elapsed().as_secs_f64(),
+                )?),
+                Err(message) => results.push(json!({"river_id":job.river_id,"status":"error",
+                    "error":{"phase":"selection","message":message},
+                    "phase_seconds":{"selection":started.elapsed().as_secs_f64()}})),
             }
         }
         Ok(json!({"schema_version":85,"execution":"serial","jobs":results}))
+    }
+    fn batch_model(
+        &mut self,
+        job: Job,
+        dataset_key: String,
+        configuration: &Value,
+        include_graph: bool,
+        selection_seconds: f64,
+    ) -> Result<Value, String> {
+        let mut config = configuration.clone();
+        config["start"]["river_id"] = json!(job.river_id);
+        let config: Configuration = serde_json::from_value(config).map_err(|e| e.to_string())?;
+        let mut phase = "start";
+        let mut timings = serde_json::Map::new();
+        timings.insert("selection".into(), json!(selection_seconds));
+        let mut started = Instant::now();
+        let result = (|| -> Result<Value, String> {
+            let (data, _, revision) = &self.datasets[&dataset_key];
+            let mut state = crate::model_start::build(data, config.start)?;
+            state["dataset_snapshot"] = json!({"key":dataset_key,"revision":revision});
+            self.put(job.save_as.clone(), state)?;
+            timings.insert(phase.into(), json!(started.elapsed().as_secs_f64()));
+            macro_rules! stage {
+                ($name:literal, $module:ident, $config:expr) => {{
+                    phase = $name;
+                    started = Instant::now();
+                    self.with_model(
+                        &dataset_key,
+                        &job.save_as,
+                        job.save_as.clone(),
+                        |data, state| crate::$module::build(data, state, $config),
+                    )?;
+                    timings.insert(phase.into(), json!(started.elapsed().as_secs_f64()));
+                }};
+            }
+            stage!("features", model_features, config.features);
+            stage!("connections", model_connections, config.connections);
+            stage!("transfers", model_transfers, config.transfers);
+            stage!("side_networks", model_side_networks, config.side_networks);
+            stage!("branches", model_branches, config.branches);
+            stage!("finalize", model_complete, config.finalize);
+            phase = "result";
+            started = Instant::now();
+            // Move only the public results out; release all intermediate state.
+            let (mut state, bytes) = self
+                .values
+                .remove(&job.save_as)
+                .ok_or("missing batch state")?;
+            self.bytes -= bytes;
+            let fields = state.as_object_mut().ok_or("invalid batch state")?;
+            let mut result = serde_json::Map::new();
+            result.insert(
+                "model".into(),
+                fields.remove("model").ok_or("missing batch model")?,
+            );
+            if include_graph {
+                result.insert(
+                    "graph".into(),
+                    fields.remove("graph").ok_or("missing batch graph")?,
+                );
+            }
+            drop(state);
+            let retained = self.put(job.save_as.clone(), Value::Object(result))?;
+            timings.insert(phase.into(), json!(started.elapsed().as_secs_f64()));
+            Ok(retained)
+        })();
+        self.discard_batch_key(&dataset_key);
+        match result {
+            Ok(retained) => Ok(json!({"river_id":job.river_id,"status":"ok",
+                    "retained":retained,"phase_seconds":timings})),
+            Err(message) => {
+                timings.insert(phase.into(), json!(started.elapsed().as_secs_f64()));
+                self.discard_batch_key(&job.save_as);
+                Ok(json!({"river_id":job.river_id,"status":"error",
+                        "error":{"phase":phase,"message":message},"phase_seconds":timings}))
+            }
+        }
     }
 }
