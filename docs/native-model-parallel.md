@@ -41,12 +41,14 @@ Modellzustände werden nicht zwischen Threads geteilt. Es gibt keine neuen
 unsicheren `Send`-/`Sync`-Implementierungen. Der vorhandene interne
 Anfragepuffer ist threadlokal.
 
-Je Welle werden höchstens N Threads gestartet und vollständig verbunden,
-bevor die nächste Welle beginnt. Es handelt sich um begrenzte Wellen, nicht um
-einen persistenten Threadpool oder einen adaptiven Arbeitsverteiler. Ein kurzer
-Job kann daher auf den längsten Job seiner Welle warten. Mit weniger offenen
-Flüssen als konfigurierten Threads werden nur die vorhandenen Flüsse gestartet.
-Die Konfiguration richtet sich nicht automatisch nach CPU- oder RAM-Ausstattung.
+Innerhalb eines Batches werden höchstens N Threads bedarfsgesteuert gestartet
+und über spätere Wellen auf demselben Platz wiederverwendet. Pro Fluss entstehen
+ein frischer Store und eigene C-Kontexte. Eine Welle endet vollständig, bevor
+die nächste beginnt. Alle Threads enden vor der Batchantwort. Ein kurzer Job
+kann daher auf den längsten Job seiner Welle warten. Leere oder vollständig
+abgelehnte Anfragen starten keine Threads. CPU- oder RAM-Ausstattung ändern
+die konfigurierte Threadzahl nicht automatisch.
+Details: [Threadwiederverwendung](native-model-thread-reuse.md).
 
 Die Ergebnisse werden nach Abschluss der Welle in Eingabereihenfolge in den
 Quell-Store übernommen. Doppelte Fluss-IDs mit unterschiedlichen Ergebnisnamen
@@ -72,7 +74,7 @@ Bytes bei 100 verfügbaren Bytes die Anteile 86 und 14. Die vorherige gleichmä�
 Aufteilung hätte den großen Datensatz bereits bei der Auswahl abgelehnt.
 
 Jeder private Store zählt Flussdatensatz, Modellzustände und Ergebnis gegen
-seinen vor dem Threadstart festgelegten Anteil. Nach den Threads werden
+seinen vor dem Jobstart festgelegten Anteil. Nach den Threads werden
 Ergebnisse in Eingabereihenfolge in den Quell-Store verschoben. Zwischenzustände
 und private Stores enden mit dem jeweiligen Thread. Die nächste Welle teilt das
 dann freie Budget erneut auf. Metriken melden die Politik
@@ -84,7 +86,7 @@ Datensatzgröße ist nur eine Heuristik für den Modellbedarf: Ein kleiner
 Datensatz kann vergleichsweise viel Modellbudget benötigen. Daher kann ein
 Fluss weiterhin parallel scheitern, obwohl er seriell passt; die Gewichtung ist
 keine allgemeine Verbesserung jeder Lastverteilung. Ungenutztes Budget wird
-nach Threadstart innerhalb derselben Welle nicht verliehen. Es gibt keine
+nach Jobstart innerhalb derselben Welle nicht verliehen. Es gibt keine
 Wiederholung, Threadzahlverringerung oder Budgeterhöhung. Weniger Threads,
 kleinere Batches oder ein höheres `--native-cache-mib` bleiben Entscheidungen
 des Aufrufers.
@@ -146,7 +148,7 @@ Der ursprüngliche reale Nachweis mit gleichmäßigen Anteilen und acht ausgewä
 Website-Veröffentlichung, Batchgröße 4 und 1/2/2/1 Modellthreads liegt unter
 `docs/migration-proofs/niedersachsen-native-model-parallel-20261017.json`.
 Es ist keine Abnahme aller regionalen Gewässer oder eines Deutschland-Builds.
-Adaptive Arbeitsverteilung, Wiederverwendung der Modellthreads und breitere
+Adaptive Arbeitsverteilung, Wiederverwendung über Batchgrenzen und breitere
 Ressourcen-/Skalierungsabnahmen bleiben offen. Mehr Threads werden nicht
 standardmäßig eingeschaltet.
 
@@ -230,3 +232,9 @@ Die 50-ms-RSS-Summe kann geteilte Seiten mehrfach zählen. Während der Messung
 liefen keine weiteren Tests oder Builds; Eingabe, Generator und Worker waren
 gepinnt. Die Gewichtung wird dadurch für diese acht Flüsse bestätigt, nicht für
 alle 12.117 Katalogeinträge oder Deutschland.
+
+
+Die aktuelle Folgeänderung verwendet die gewichteten Anteile mit
+[batchweise wiederverwendeten Threads](native-model-thread-reuse.md).
+Die historischen Nachweise oben mit acht unterschiedlichen Modellthread-IDs
+beziehen sich auf den vorherigen Worker mit einem neuen Thread pro Fluss.

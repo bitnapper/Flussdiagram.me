@@ -230,15 +230,26 @@ Anfragethread, C-Kontexte und Modellzustände gehören dem jeweiligen Modellthre
 Feste Anteile am freien Haltebudget und geordnete Ergebnisübernahme vermeiden
 vom Threadtiming abhängige Budgetfehler. Der Standard bleibt seriell. Details:
 [native-model-parallel.md](native-model-parallel.md). Adaptive Verteilung,
-Threadwiederverwendung und breite Skalierungs-/Ressourcenabnahmen bleiben offen.
+Wiederverwendung über Batchgrenzen und breite Skalierungs-/Ressourcenabnahmen bleiben offen.
 
 
 ## Gewichtete Budgetanteile der Modellwellen
 
-Das verfügbare Schema-86-Haltebudget wird jetzt vor Threadstart anhand der
+Das verfügbare Schema-86-Haltebudget wird jetzt vor Jobstart anhand der
 Datensatzgrößen verteilt. Datensätze werden in Eingabereihenfolge reserviert;
 zu große Datensätze blockieren kleinere spätere Jobs nicht. Das übrige Budget
 wird proportional verteilt, Rundungsbytes bleiben geordnet. Modellbedarf kann
 vom Datensatzgewicht abweichen; es gibt weiterhin keinen Retry und keine
 allgemeine Passgarantie. Serielle Standards und Besitzverträge bleiben erhalten.
 Details und Validierung: [native-model-parallel.md](native-model-parallel.md).
+
+
+## Modellthreads innerhalb eines Batches wiederverwenden
+
+Jeder zugelassene Schema-86-Platz startet seinen Thread erst bei Bedarf und
+nutzt ihn in späteren Wellen erneut. Begrenzte Kanäle, vollständige
+Wellenbarrieren und frische Stores/C-Kontexte pro Fluss erhalten Budget- und
+Besitzgrenzen. Vor der Batchantwort enden sämtliche Threads. Der interne
+Anfragepuffer wird auch bei Unwind freigegeben. Adaptive Verteilung und
+Wiederverwendung über Batchgrenzen bleiben offen.
+Details: [native-model-thread-reuse.md](native-model-thread-reuse.md).
