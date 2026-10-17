@@ -64,13 +64,17 @@ struct Request {
 }
 fn add(
     records: &mut BTreeMap<(String, i64), BTreeSet<String>>,
-    known: &HashMap<String, HashSet<i64>>,
+    known: &Option<HashMap<String, HashSet<i64>>>,
     kind: Option<&str>,
     id: Option<i64>,
     role: &str,
 ) {
     if let (Some(kind), Some(id)) = (kind, id) {
-        if known.get(kind).is_some_and(|ids| ids.contains(&id)) {
+        if matches!(kind, "node" | "way" | "relation")
+            && known
+                .as_ref()
+                .is_none_or(|objects| objects.get(kind).is_some_and(|ids| ids.contains(&id)))
+        {
             records
                 .entry((kind.into(), id))
                 .or_default()
@@ -79,6 +83,9 @@ fn add(
     }
 }
 fn build(r: Request) -> Result<Value, String> {
+    build_roles(r, false)
+}
+fn build_roles(r: Request, plan: bool) -> Result<Value, String> {
     if r.schema_version != 43 {
         return Err("invalid OSM metadata schema".into());
     }
@@ -100,6 +107,7 @@ fn build(r: Request) -> Result<Value, String> {
             }
         })
         .collect::<Result<HashMap<_, _>, _>>()?;
+    let known = if plan { None } else { Some(known) };
     let m = r.model;
     let mut records = BTreeMap::new();
     for id in r.main_way_ids {
@@ -214,7 +222,7 @@ fn build(r: Request) -> Result<Value, String> {
         );
     }
     Ok(
-        json!({"schema_version":1,"objects":records.into_iter().map(|((kind,id),roles)|json!({"object_type":kind,"osm_id":id,"roles":roles})).collect::<Vec<_>>()}),
+        json!({"schema_version":if plan {90} else {1},"objects":records.into_iter().map(|((kind,id),roles)|json!({"object_type":kind,"osm_id":id,"roles":roles})).collect::<Vec<_>>()}),
     )
 }
 // Keep the publication adapter's object availability and relation identities.
@@ -232,6 +240,38 @@ pub(crate) fn build_retained(
     river_id: &str,
 ) -> Result<Value, String> {
     let dataset: DatasetRequest = serde_json::from_value(dataset).map_err(|e| e.to_string())?;
+    project_retained(dataset, graph, model, river_id, false)
+}
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct PlanRequest {
+    relations: Vec<Relation>,
+}
+pub(crate) fn build_retained_plan(
+    dataset: Value,
+    graph: &Value,
+    model: &Value,
+    river_id: &str,
+) -> Result<Value, String> {
+    let dataset: PlanRequest = serde_json::from_value(dataset).map_err(|e| e.to_string())?;
+    project_retained(
+        DatasetRequest {
+            known_objects: HashMap::new(),
+            relations: dataset.relations,
+        },
+        graph,
+        model,
+        river_id,
+        true,
+    )
+}
+fn project_retained(
+    dataset: DatasetRequest,
+    graph: &Value,
+    model: &Value,
+    river_id: &str,
+    plan: bool,
+) -> Result<Value, String> {
     fn project(value: &Value, fields: &[&str]) -> Value {
         Value::Object(
             fields
@@ -277,41 +317,95 @@ pub(crate) fn build_retained(
             })
         })
         .collect::<Result<Vec<_>, String>>()?;
-    build(Request {
-        schema_version: 43,
-        known_objects: dataset.known_objects,
-        relations: dataset.relations,
-        main_way_ids: serde_json::from_value(graph["main_way_ids"].clone())
-            .map_err(|e| e.to_string())?,
-        model: Model {
-            wikidata_id: river_id.into(),
-            mouth_node_id: serde_json::from_value(model["mouth_node_id"].clone())
+    build_roles(
+        Request {
+            schema_version: 43,
+            known_objects: dataset.known_objects,
+            relations: dataset.relations,
+            main_way_ids: serde_json::from_value(graph["main_way_ids"].clone())
                 .map_err(|e| e.to_string())?,
-            source_node_id: serde_json::from_value(model["source_node_id"].clone())
-                .map_err(|e| e.to_string())?,
-            events: records(
-                &model["events"],
-                &[
-                    "object_type",
-                    "osm_id",
-                    "node_id",
-                    "boundary_object_type",
-                    "boundary_osm_id",
-                ],
-            )?,
-            branches,
-            passages: records(&model["passages"], REF)?,
-            mouth_receiver: optional_ref("mouth_receiver")?,
-            source_waterbody: optional_ref("source_waterbody")?,
-            source_donor: optional_ref("source_donor")?,
-            source_branches: records(
-                &model["source_branches"],
-                &["way_id", "way_ids", "relation_id"],
-            )?,
+            model: Model {
+                wikidata_id: river_id.into(),
+                mouth_node_id: serde_json::from_value(model["mouth_node_id"].clone())
+                    .map_err(|e| e.to_string())?,
+                source_node_id: serde_json::from_value(model["source_node_id"].clone())
+                    .map_err(|e| e.to_string())?,
+                events: records(
+                    &model["events"],
+                    &[
+                        "object_type",
+                        "osm_id",
+                        "node_id",
+                        "boundary_object_type",
+                        "boundary_osm_id",
+                    ],
+                )?,
+                branches,
+                passages: records(&model["passages"], REF)?,
+                mouth_receiver: optional_ref("mouth_receiver")?,
+                source_waterbody: optional_ref("source_waterbody")?,
+                source_donor: optional_ref("source_donor")?,
+                source_branches: records(
+                    &model["source_branches"],
+                    &["way_id", "way_ids", "relation_id"],
+                )?,
+            },
         },
-    })
+        plan,
+    )
 }
 pub fn run() -> Result<Value, String> {
     let request = crate::worker_protocol::read_request().map_err(|e| e.to_string())?;
     build(request)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn role_union_commutes_with_availability_for_all_small_subsets() {
+        let request = json!({"schema_version":43,"known_objects":{},
+            "relations":[{"osm_id":20,"wikidata_id":"Q1"}],"main_way_ids":[10,10,99],
+            "model":{"wikidata_id":"Q1","mouth_node_id":1,"source_node_id":2,
+                "events":[{"object_type":"way","osm_id":10,"node_id":1,"boundary_object_type":"relation","boundary_osm_id":21},
+                          {"object_type":"unknown","osm_id":99,"node_id":null,"boundary_object_type":null,"boundary_osm_id":null}],
+                "branches":[{"way_id":11,"way_ids":[10,11],"relation_id":21,"junction_node_id":2,"side_events":[{"object_type":"way","osm_id":11}]}],
+                "passages":[{"object_type":"node","osm_id":2}],"mouth_receiver":null,
+                "source_waterbody":{"object_type":"relation","osm_id":21},"source_donor":null,
+                "source_branches":[{"way_id":10,"way_ids":[],"relation_id":20}]}});
+        let plan = build_roles(serde_json::from_value(request.clone()).unwrap(), true).unwrap();
+        assert_eq!(plan["schema_version"], 90);
+        let universe = [
+            ("node", 1),
+            ("node", 2),
+            ("way", 10),
+            ("way", 11),
+            ("relation", 20),
+            ("relation", 21),
+        ];
+        for mask in 0..64 {
+            let mut known = json!({"node":[],"way":[],"relation":[]});
+            for (i, (kind, id)) in universe.iter().enumerate() {
+                if mask & (1 << i) != 0 {
+                    known[*kind].as_array_mut().unwrap().push(json!(id));
+                }
+            }
+            let mut input = request.clone();
+            input["known_objects"] = known.clone();
+            let filtered: Vec<_> = plan["objects"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .filter(|o| {
+                    known[o["object_type"].as_str().unwrap()]
+                        .as_array()
+                        .unwrap()
+                        .contains(&o["osm_id"])
+                })
+                .cloned()
+                .collect();
+            let exact = build(serde_json::from_value(input).unwrap()).unwrap();
+            assert_eq!(exact["objects"], json!(filtered), "mask {mask}");
+        }
+    }
 }

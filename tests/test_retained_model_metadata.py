@@ -107,11 +107,11 @@ def test_pipeline_artifacts_and_routing_match_free_metadata(backend, worker, tmp
         before = s.stats()
         assert run('after') == expected
         assert s.stats() == before
-        packets = [p for p in calls if p['op'] == 'model_metadata']
+        packets = [p for p in calls if p['op'] == 'model_metadata_plan']
         assert len(packets) == (backend != 'python')
         if packets:
             assert set(packets[0]) == {'op', 'schema_version', 'key', 'river_id', 'dataset'}
-            assert set(packets[0]['dataset']) == {'known_objects', 'relations'}
+            assert set(packets[0]['dataset']) == {'relations'}
         assert not [p for p in calls if p['op'] == 'call' and p.get('mode') == '--osm-metadata']
 
 
@@ -124,7 +124,7 @@ def test_actual_request_frames_are_smaller(worker):
             rust_command=s, retained_model_key='held') == expected
         legacy, held = stream.frames
         assert len(held) < len(legacy)
-        assert json.loads(held)['operation']['op'] == 'model_metadata'
+        assert json.loads(held)['operation']['op'] == 'model_metadata_plan'
 
 
 def test_compare_detects_python_model_changed_after_retention(worker):
@@ -139,7 +139,7 @@ def test_compare_detects_python_model_changed_after_retention(worker):
 def test_held_response_uses_existing_decoder(worker, monkeypatch):
     dataset, model = example()
     with RustWorkerSession(worker) as s:
-        monkeypatch.setattr(s, 'model_metadata', lambda *a, **kw: {'schema_version': True, 'objects': []})
+        monkeypatch.setattr(s, 'model_metadata_plan', lambda *a, **kw: {'schema_version': True, 'objects': []})
         with pytest.raises(ValueError, match='metadata response'):
             metadata.collect_osm_metadata(dataset, model, [], backend='rust',
                 rust_command=s, retained_model_key='held')
