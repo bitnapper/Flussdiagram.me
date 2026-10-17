@@ -7,10 +7,11 @@ def _object(dataset, object_type, osm_id):
     return collection.get(osm_id) if collection is not None else None
 
 
-def collect_osm_metadata(dataset, model, main_way_ids, *, backend="python", rust_command=None):
+def collect_osm_metadata(dataset, model, main_way_ids, *, backend="python", rust_command=None, retained_model_key=None):
     from .osm_metadata_rust import collect
     return collect(dataset,model,main_way_ids,backend=backend,rust_command=rust_command,
-        reference=lambda: collect_osm_metadata_python(dataset,model,main_way_ids))
+        reference=lambda: collect_osm_metadata_python(dataset,model,main_way_ids),
+        retained_model_key=retained_model_key)
 
 
 def collect_osm_metadata_python(dataset, model, main_way_ids):

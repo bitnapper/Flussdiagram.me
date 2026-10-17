@@ -292,6 +292,7 @@ def process(
     model.metadata["osm_objects"] = collect_osm_metadata(
         dataset, model, result.main_way_ids,
         backend=metadata_backend, rust_command=rust_command,
+        **({"retained_model_key": native_model_key} if native_model_key is not None and metadata_backend != "python" else {}),
     )
     if phase_timings is not None:
         phase_timings["metadata_seconds"] = round(time.perf_counter() - metadata_started, 3)
