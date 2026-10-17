@@ -1,0 +1,1162 @@
+{
+  "date": "2026-10-17",
+  "base_pr": 449,
+  "base_commit": "e65f6485a800e25074621b485799f684559bf5b3",
+  "base_tree": "2c0ed5d31adf9f5569e441f575588f227eea64a7",
+  "conclusion": {
+    "status": "environment-dependent observation; exact cause remains open",
+    "production_changes": false,
+    "observed": "Some staging paths disappear after the write and reappear later under the workspace path, also with the pre-449 worker. Recorded application rmdir calls succeed; the instrumented mkdir entry point does not subsequently recreate those paths.",
+    "inference": "The clean /tmp controls support a path- or timing-dependent environment effect. This is not proof of a specific OS, filesystem, Python, or Rust defect, and does not justify changing the production tile writer.",
+    "not_a_general_guarantee": "The six runs of the new diagnostic are clean on both roots. More instrumentation can change timing; clean individual runs do not disprove earlier intermittent remnants."
+  },
+  "environment": {
+    "python": "3.12.14 (main, Aug 25 2026, 14:00:49) [Clang 22.1.3 ]",
+    "platform": "Linux-6.18.55-x86_64-with-glibc2.39"
+  },
+  "full_build_control": {
+    "input_sha256": "36e4dd51aecbcae3df419343d818cab1c9e924fa57a59fff65fa83130abc6fa2",
+    "worker_sha256": "da1a6eb39c4dbe861c388c84c656eb40936d3e04f1bec920af2961d85da43e03",
+    "sample_interval_seconds": 0.05,
+    "sampler_host_pid": 98912,
+    "runs": {
+      "control": {
+        "jobs": 2,
+        "worker_sha256": "da1a6eb39c4dbe861c388c84c656eb40936d3e04f1bec920af2961d85da43e03",
+        "repository": "/workspace/scratch/9a62a99b2f0c/osm-river-fahrplan",
+        "exit_code": 0,
+        "wall_seconds": 62.291,
+        "sampled_process_tree_peak_rss_bytes": 4529938432,
+        "maximum_sampled_process_count": 7,
+        "maximum_simultaneous_native_workers": 3,
+        "samples_with_source_and_two_river_workers": 158,
+        "samples": 1215,
+        "resolved_host_pid": 98913,
+        "namespace_pid": 7,
+        "memory_guard_triggered": false,
+        "arguments": [
+          "--pbf-input",
+          "/workspace/scratch/9a62a99b2f0c/niedersachsen-261015.osm.pbf",
+          "--output",
+          "/tmp/riverfahrplan-native-cleanup-full-control/control",
+          "--osmium-command",
+          "/workspace/scratch/3555bd5ecfa0/native-tools/usr/bin/osmium",
+          "--jobs",
+          "2",
+          "--layout-preset",
+          "metro",
+          "--fail-on-render-error",
+          "--model-backend",
+          "native",
+          "--regional-backend",
+          "native",
+          "--structural-qa-backend",
+          "rust",
+          "--native-cache-mib",
+          "6144",
+          "--rust-command",
+          "/workspace/scratch/9a62a99b2f0c/osm-river-fahrplan/rust/catalogue-geometry/target/release/riverfahrplan-catalogue-geometry",
+          "--wikidata-id",
+          "Q1644",
+          "--wikidata-id",
+          "Q701512",
+          "--wikidata-id",
+          "Q89992007"
+        ],
+        "summary": {
+          "catalogue_rivers": 12089,
+          "requested_rivers": 3,
+          "rendered_rivers": 3,
+          "newly_rendered_rivers": 3,
+          "reused_rivers": 0,
+          "failed_rivers": 0,
+          "incomplete_catalogue_geometries": 146
+        },
+        "metrics": {
+          "schema_version": 2,
+          "pbf_load_seconds": 14.578,
+          "catalogue_seconds": 0.0,
+          "structural_qa_seconds": 0.597,
+          "index_seconds": 1.817,
+          "native_regional_import_seconds": 8.363,
+          "native_catalogue_seconds": 3.615,
+          "python_region_preparation_seconds": 0.0,
+          "publication_records_seconds": 3.928,
+          "publication_records_counts": {
+            "nodes": 291325,
+            "ways": 19265,
+            "relations": 1558
+          },
+          "rivers_seconds": 24.615,
+          "areas_seconds": 1.393,
+          "cache_state_seconds": 0.003,
+          "manifest_seconds": 0.034,
+          "catalogue_geometry_seconds": 0.73,
+          "connected_waterbodies_seconds": 2.558,
+          "web_catalogue_seconds": 3.163,
+          "web_site_seconds": 0.038,
+          "finalization_seconds": 6.531,
+          "total_build_seconds": 46.948,
+          "total_run_seconds": 61.526,
+          "parent_peak_rss_mib": 1203.6,
+          "jobs": 2,
+          "jobs_requested": 2,
+          "job_limits": {
+            "mode": "explicit",
+            "requested": 2
+          },
+          "rivers": [
+            {
+              "wikidata_id": "Q1644",
+              "name": "Elbe",
+              "status": "ok",
+              "preparation_seconds": 6.572,
+              "preparation_phase_seconds": {
+                "subset_stages_seconds": {
+                  "native_selection_seconds": 0.463015,
+                  "materialization_seconds": 3.065463
+                },
+                "subset_seconds": 3.528509,
+                "links_seconds": 0.002699,
+                "fingerprint_seconds": 2.747426,
+                "native_subset_export_seconds": 0.292808,
+                "native_subset_transfer_bytes": 32551076
+              },
+              "render_seconds": 10.961,
+              "seconds": 17.533,
+              "worker_process_peak_rss_mib": 965.63,
+              "phase_seconds": {
+                "native_model_seconds": 9.173,
+                "model_stages_seconds": {
+                  "native_start_seconds": 1.495,
+                  "native_features_seconds": 2.1,
+                  "native_connections_seconds": 0.682,
+                  "native_transfers_seconds": 0.942,
+                  "native_side_networks_seconds": 0.642,
+                  "native_branches_seconds": 1.765,
+                  "native_finalize_seconds": 0.808
+                },
+                "metadata_seconds": 0.093,
+                "qa_seconds": 0.271,
+                "model_and_qa_seconds": 9.542,
+                "data_export_seconds": 1.096,
+                "svg_seconds": 0.026,
+                "native_subset_import_seconds": 0.281
+              }
+            },
+            {
+              "wikidata_id": "Q701512",
+              "name": "Oker",
+              "status": "ok",
+              "preparation_seconds": 2.373,
+              "preparation_phase_seconds": {
+                "subset_stages_seconds": {
+                  "native_selection_seconds": 1.187311,
+                  "materialization_seconds": 0.470247
+                },
+                "subset_seconds": 1.657714,
+                "links_seconds": 0.000646,
+                "fingerprint_seconds": 0.645724,
+                "native_subset_export_seconds": 0.068644,
+                "native_subset_transfer_bytes": 7088948
+              },
+              "render_seconds": 7.831,
+              "seconds": 10.204,
+              "worker_process_peak_rss_mib": 1122.21,
+              "phase_seconds": {
+                "native_model_seconds": 6.889,
+                "model_stages_seconds": {
+                  "native_start_seconds": 0.415,
+                  "native_features_seconds": 0.929,
+                  "native_connections_seconds": 0.171,
+                  "native_transfers_seconds": 0.345,
+                  "native_side_networks_seconds": 1.332,
+                  "native_branches_seconds": 2.908,
+                  "native_finalize_seconds": 0.181
+                },
+                "metadata_seconds": 0.029,
+                "qa_seconds": 0.085,
+                "model_and_qa_seconds": 7.01,
+                "data_export_seconds": 0.519,
+                "svg_seconds": 0.217,
+                "native_subset_import_seconds": 0.07
+              }
+            },
+            {
+              "wikidata_id": "Q89992007",
+              "name": "Mühlengraben",
+              "status": "ok",
+              "preparation_seconds": 0.067,
+              "preparation_phase_seconds": {
+                "subset_stages_seconds": {
+                  "native_selection_seconds": 0.012905,
+                  "materialization_seconds": 0.018538
+                },
+                "subset_seconds": 0.031466,
+                "links_seconds": 3.5e-05,
+                "fingerprint_seconds": 0.022215,
+                "native_subset_export_seconds": 0.004614,
+                "native_subset_transfer_bytes": 318120
+              },
+              "render_seconds": 0.21,
+              "seconds": 0.277,
+              "worker_process_peak_rss_mib": 1122.21,
+              "phase_seconds": {
+                "native_model_seconds": 0.145,
+                "model_stages_seconds": {
+                  "native_start_seconds": 0.026,
+                  "native_features_seconds": 0.012,
+                  "native_connections_seconds": 0.006,
+                  "native_transfers_seconds": 0.016,
+                  "native_side_networks_seconds": 0.015,
+                  "native_branches_seconds": 0.028,
+                  "native_finalize_seconds": 0.007
+                },
+                "metadata_seconds": 0.002,
+                "qa_seconds": 0.003,
+                "model_and_qa_seconds": 0.15,
+                "data_export_seconds": 0.034,
+                "svg_seconds": 0.02,
+                "native_subset_import_seconds": 0.004
+              }
+            }
+          ],
+          "slowest_rivers": [
+            {
+              "wikidata_id": "Q1644",
+              "name": "Elbe",
+              "status": "ok",
+              "seconds": 17.533
+            },
+            {
+              "wikidata_id": "Q701512",
+              "name": "Oker",
+              "status": "ok",
+              "seconds": 10.204
+            },
+            {
+              "wikidata_id": "Q89992007",
+              "name": "Mühlengraben",
+              "status": "ok",
+              "seconds": 0.277
+            }
+          ],
+          "slowest_phase": {
+            "key": "rivers_seconds",
+            "name": "Gewässer prüfen und bauen",
+            "seconds": 24.615
+          },
+          "newly_rendered_rivers": 3,
+          "reused_rivers": 0,
+          "river_count": 3,
+          "river_limit": 100,
+          "details_file": "build-metrics-details.json.gz",
+          "river_time_totals": {
+            "preparation_seconds": 9.012,
+            "render_seconds": 19.002000000000002,
+            "seconds": 28.014000000000003,
+            "preparation_phase_seconds": {
+              "subset_stages_seconds": {
+                "native_selection_seconds": 1.663231,
+                "materialization_seconds": 3.554248
+              },
+              "subset_seconds": 5.217689,
+              "links_seconds": 0.0033799999999999998,
+              "fingerprint_seconds": 3.415365,
+              "native_subset_export_seconds": 0.366066,
+              "native_subset_transfer_bytes": 39958144.0
+            },
+            "phase_seconds": {
+              "native_model_seconds": 16.207,
+              "model_stages_seconds": {
+                "native_start_seconds": 1.9360000000000002,
+                "native_features_seconds": 3.041,
+                "native_connections_seconds": 0.8590000000000001,
+                "native_transfers_seconds": 1.303,
+                "native_side_networks_seconds": 1.989,
+                "native_branches_seconds": 4.701,
+                "native_finalize_seconds": 0.9960000000000001
+              },
+              "metadata_seconds": 0.124,
+              "qa_seconds": 0.35900000000000004,
+              "model_and_qa_seconds": 16.701999999999998,
+              "data_export_seconds": 1.6490000000000002,
+              "svg_seconds": 0.263,
+              "native_subset_import_seconds": 0.35500000000000004
+            }
+          }
+        }
+      }
+    },
+    "source_sha256": {
+      "src/riverfahrplan/json_writer_rust.py": "935c098447f59b3dda49f80ee4ae3610109a1d30617210fa98e880d7339748d2",
+      "src/riverfahrplan/connected_waterbodies_rust.py": "36ea29a6224829e876c93c729e7c7899d649f72384070c8fe6a8b365c13ff618",
+      "rust/catalogue-geometry/src/artifact_json.rs": "e8322a1c2b8d0495835b7e2e2accd06a8542fb5c120294d749aa1fb1196c73dc",
+      "rust/catalogue-geometry/src/worker_protocol.rs": "1cbd639ea51af814fa170cf6c60df515adf36d45a511b4b489c4b563d5e05bf8",
+      "rust/catalogue-geometry/src/main.rs": "c59d01430a3032a9ca3f1a1650d868dcfdd8c426f0799bba57e84aed1e422981"
+    },
+    "artifact_differences": [],
+    "published_artifact_count": 475,
+    "temporary_directories": []
+  },
+  "full_build_report_semantic_fields_equal": true,
+  "full_build_report_excluded_fields": [
+    "backends",
+    "slowest_phase"
+  ],
+  "full_build_sampler_source": "import hashlib, json, os, signal, subprocess, sys, time\nfrom pathlib import Path\nroot = Path(__file__).parent\nrepo = root/'osm-river-fahrplan'\noutput = Path('/tmp/riverfahrplan-native-cleanup-full-control')\noutput.mkdir(exist_ok=True)\nsource = root/'niedersachsen-261015.osm.pbf'\nworker = repo/'rust/catalogue-geometry/target/release/riverfahrplan-catalogue-geometry'\ndef digest(p):\n    h=hashlib.sha256()\n    with p.open('rb') as f:\n        for b in iter(lambda:f.read(1024*1024),b''): h.update(b)\n    return h.hexdigest()\nassert digest(source)=='36e4dd51aecbcae3df419343d818cab1c9e924fa57a59fff65fa83130abc6fa2'\nsampler_host=int(Path('/proc/self/stat').read_text().split()[0])\npagesize=os.sysconf('SC_PAGE_SIZE')\ndef sample(host):\n    records={}\n    for p in Path('/proc').iterdir():\n        if p.name.isdigit():\n            try:\n                s=(p/'stat').read_text().rsplit(')',1)[1].split()\n                records[int(p.name)]=(int(s[1]),int(s[21])*pagesize)\n            except (OSError,ValueError,IndexError): pass\n    if host is None:\n        candidates=[pid for pid,(parent,rss) in records.items() if parent==sampler_host]\n        if len(candidates)==1: host=candidates[0]\n    if host is None:return None,0,[],[]\n    ids={host}\n    while True:\n        more={pid for pid,(parent,rss) in records.items() if parent in ids}\n        if more<=ids:break\n        ids|=more\n    native=[]\n    for pid in ids:\n        try:\n            cmd=(Path('/proc')/str(pid)/'cmdline').read_bytes().split(b'\\0')\n            if b'--serve' in cmd:native.append(pid)\n        except OSError:pass\n    return host,sum(records.get(pid,(0,0))[1] for pid in ids),sorted(ids),native\nreport={'input_sha256':digest(source),'worker_sha256':digest(worker),'sample_interval_seconds':.05,\n        'sampler_host_pid':sampler_host,'runs':{},'source_sha256':{str(p.relative_to(repo)):digest(p) for p in [repo/name for name in ['src/riverfahrplan/json_writer_rust.py','src/riverfahrplan/connected_waterbodies_rust.py','rust/catalogue-geometry/src/artifact_json.rs','rust/catalogue-geometry/src/worker_protocol.rs','rust/catalogue-geometry/src/main.rs']]}}\nfor label,repo,worker in [('control',root/'osm-river-fahrplan',worker)]:\n    jobs=2\n    target=output/label\n    assert not target.exists()\n    args=[sys.executable,'-m','riverfahrplan.regional','--pbf-input',str(source),'--output',str(target),\n          '--osmium-command','/workspace/scratch/3555bd5ecfa0/native-tools/usr/bin/osmium',\n          '--jobs',str(jobs),'--layout-preset','metro','--fail-on-render-error','--model-backend','native',\n          '--regional-backend','native','--structural-qa-backend','rust','--native-cache-mib','6144','--rust-command',str(worker)]\n    for q in ['Q1644','Q701512','Q89992007']: args+=['--wikidata-id',q]\n    start=time.perf_counter();peak=0;max_count=0;max_native=0;overlap_samples=0;host=None;samples=0;guard=False\n    print(label+' started',flush=True)\n    with (output/(label+'.log')).open('w') as log:\n        proc=subprocess.Popen(args,cwd=repo,env={**os.environ,'PYTHONPATH':str(repo/'src'),'PYTHONUNBUFFERED':'1'},stdout=log,stderr=subprocess.STDOUT,start_new_session=True)\n        while proc.poll() is None:\n            host,rss,ids,native=sample(host)\n            peak=max(peak,rss);max_count=max(max_count,len(ids));max_native=max(max_native,len(native));samples+=1\n            overlap_samples+=len(native)>=3\n            mem=dict(line.split() for line in Path('/sys/fs/cgroup/memory.stat').read_text().splitlines())\n            if sum(int(mem.get(k,0)) for k in ['anon','kernel','shmem'])>7.25*1024**3:\n                guard=True\n                # The Rust workers have their own process groups; terminate all\n                # descendants by their namespace-local PIDs before the CLI.\n                for pid in reversed(ids):\n                    try:\n                        status=(Path('/proc')/str(pid)/'status').read_text()\n                        line=next(x for x in status.splitlines() if x.startswith('NSpid:'))\n                        os.kill(int(line.split()[-1]),signal.SIGTERM)\n                    except (OSError,StopIteration):pass\n                proc.wait(timeout=10)\n            time.sleep(.05)\n        code=proc.wait()\n    result={'jobs':jobs,'worker_sha256':digest(worker),'repository':str(repo),'exit_code':code,'wall_seconds':round(time.perf_counter()-start,3),\n            'sampled_process_tree_peak_rss_bytes':peak,'maximum_sampled_process_count':max_count,\n            'maximum_simultaneous_native_workers':max_native,'samples_with_source_and_two_river_workers':overlap_samples,\n            'samples':samples,'resolved_host_pid':host,'namespace_pid':proc.pid,'memory_guard_triggered':guard,'arguments':args[3:]}\n    report['runs'][label]=result\n    (output/'measurement.json').write_text(json.dumps(report,indent=2)+'\\n')\n    print(label+' finished '+str(result),flush=True)\n    assert code==0 and not guard\n    result['summary']=json.loads((target/'build-report.json').read_text())['summary']\n    result['metrics']=json.loads((target/'build-metrics.json').read_text())\n    if jobs>1:assert max_native>=3 and overlap_samples>0\n\nignored={'build-report.json','build-metrics.json','build-metrics-details.json.gz','.render-state.json'}\ndef artifacts(directory):\n return {str(p.relative_to(directory)):digest(p) for p in directory.rglob('*') if p.is_file() and p.name not in ignored}\nfiles=artifacts(output/'control');reference=artifacts(root/'real-raw-publication/before-1')\nreport['artifact_differences']=sorted(k for k in files.keys()|reference.keys() if files.get(k)!=reference.get(k))\nreport['published_artifact_count']=len(files)\nreport['temporary_directories']=[str(p.relative_to(output/'control')) for p in (output/'control').rglob('.riverfahrplan-*')]\nassert not report['artifact_differences'],report['artifact_differences']\nassert not report['temporary_directories'],report['temporary_directories']\n(output/'measurement.json').write_text(json.dumps(report,indent=2)+'\\n')\n(root/'cleanup-full-control.json').write_text(json.dumps(report,indent=2)+'\\n')\nprint('Full build: 475 published files byte-equal, no temporary directories',flush=True)\n",
+  "full_build_log_sha256": "dc92eab60395ce36ead52b0ca6f797b46af299c97864254d117203c78d4611c7",
+  "tile_controls": {
+    "initial_immediate_rechecks": [
+      {
+        "label": "before",
+        "iteration": 0,
+        "leftover_directories": []
+      },
+      {
+        "label": "before",
+        "iteration": 1,
+        "leftover_directories": []
+      },
+      {
+        "label": "before",
+        "iteration": 2,
+        "leftover_directories": []
+      },
+      {
+        "label": "after",
+        "iteration": 0,
+        "leftover_directories": []
+      },
+      {
+        "label": "after",
+        "iteration": 1,
+        "leftover_directories": []
+      },
+      {
+        "label": "after",
+        "iteration": 2,
+        "leftover_directories": []
+      }
+    ],
+    "pre449_worker_sha256": "05c3f5acae8f08c69d4a4b2a7816b633c64468ae74ff3d094a4f7f23666e72d9",
+    "later_workspace_rechecks": {
+      "tile-cleanup-recheck": {
+        "after-0/.riverfahrplan-tiles-89dti_kc": {
+          "exists": true,
+          "files": 0
+        },
+        "after-1/.riverfahrplan-tiles-6tdqtkg_": {
+          "exists": true,
+          "files": 0
+        },
+        "after-2/.riverfahrplan-tiles-x801h9ja": {
+          "exists": true,
+          "files": 0
+        },
+        "before-0/.riverfahrplan-tiles-kfxdt7ny": {
+          "exists": true,
+          "files": 35
+        },
+        "before-1/.riverfahrplan-tiles-spfr9gvk": {
+          "exists": true,
+          "files": 0
+        },
+        "before-2/.riverfahrplan-tiles-1uv3afzj": {
+          "exists": true,
+          "files": 0
+        }
+      },
+      "tile-cleanup-traced": {
+        "0/.riverfahrplan-tiles-kjngp86m": {
+          "exists": true,
+          "files": 0
+        },
+        "1/.riverfahrplan-tiles-4t_ul8rj": {
+          "exists": true,
+          "files": 0
+        },
+        "2/.riverfahrplan-tiles-h7eygbsk": {
+          "exists": true,
+          "files": 0
+        }
+      },
+      "tile-cleanup-traced-audit": {
+        "0/.riverfahrplan-tiles-46gcr4mx": {
+          "exists": true,
+          "files": 0
+        }
+      }
+    },
+    "workspace_trace_log": "after-write-0 {}\nafter-write-1 {'0/.riverfahrplan-tiles-46gcr4mx': 0}\nafter-write-2 {'0/.riverfahrplan-tiles-46gcr4mx': 0}\nbefore-worker-shutdown {'0/.riverfahrplan-tiles-46gcr4mx': 0}\nafter-worker-shutdown {'0/.riverfahrplan-tiles-46gcr4mx': 0}\n",
+    "workspace_trace_source": "import json,os,sys,time\nfrom pathlib import Path\nfrom riverfahrplan.catalogue_tiles_rust import write\nfrom riverfahrplan.worker_session import RustWorkerSession\nroot=Path(__file__).parent\nsource=root/'real-raw-publication/after-1'\nc=json.loads((source/'catalogue.geojson').read_text());m=json.loads((source/'manifest.json').read_text())\nworker=root/'osm-river-fahrplan/rust/catalogue-geometry/target/release/riverfahrplan-catalogue-geometry'\nbase=root/'tile-cleanup-traced-audit'\nreport=[]\ndef snapshot(stage):\n report.append({'stage':stage,'directories':{str(d.relative_to(base)):[str(p.relative_to(d)) for p in d.rglob('*') if p.is_file()] for d in base.glob('*/.riverfahrplan-tiles-*')}})\n print(stage,{k:len(v) for k,v in report[-1]['directories'].items()},flush=True)\nbase.mkdir(exist_ok=True)\nwith RustWorkerSession(worker) as session:\n for i in range(3):\n  write(c,m,base/str(i),backend='rust',rust_command=session,reference=None)\n  snapshot('after-write-'+str(i))\n snapshot('before-worker-shutdown')\nsnapshot('after-worker-shutdown')\n(root/'tile-cleanup-trace-report.json').write_text(json.dumps(report,indent=2)+'\\n')\n",
+    "libc_interposition_source": "#define _GNU_SOURCE\n#include <dlfcn.h>\n#include <sys/stat.h>\n#include <sys/syscall.h>\n#include <unistd.h>\n#include <fcntl.h>\n#include <stdio.h>\n#include <string.h>\n#include <time.h>\n#include <errno.h>\nstatic void log_call(const char *op,const char *path,int result) {\n if (!path || !strstr(path,\"tile-cleanup-traced\")) return;\n int saved=errno;\n struct timespec t;clock_gettime(CLOCK_REALTIME,&t);\n char b[4096];int n=snprintf(b,sizeof(b),\"%ld.%09ld %d %s %d %s\\n\",t.tv_sec,t.tv_nsec,getpid(),op,result,path);\n int fd=syscall(SYS_openat,AT_FDCWD,\"/workspace/scratch/9a62a99b2f0c/cleanup-fs-audit.log\",O_WRONLY|O_APPEND|O_CREAT,0600);\n if(fd>=0){syscall(SYS_write,fd,b,n);syscall(SYS_close,fd);}errno=saved;\n}\nint mkdir(const char *path,mode_t mode){int (*fn)(const char*,mode_t)=dlsym(RTLD_NEXT,\"mkdir\");int r=fn(path,mode);log_call(\"mkdir\",path,r);return r;}\nint rmdir(const char *path){int (*fn)(const char*)=dlsym(RTLD_NEXT,\"rmdir\");int r=fn(path);log_call(\"rmdir\",path,r);return r;}\nint unlinkat(int fd,const char *path,int flags){int (*fn)(int,const char*,int)=dlsym(RTLD_NEXT,\"unlinkat\");int r=fn(fd,path,flags);log_call(\"unlinkat\",path,r);return r;}\n",
+    "libc_log_sha256": "9b87ee467a01d47d153a2a349f40548077dde39b02372d676de1761cae02a82d",
+    "libc_successful_mkdir_and_root_rmdir_events": [
+      "1792230128.342953841 12 mkdir 0 /workspace/scratch/9a62a99b2f0c/tile-cleanup-traced-audit",
+      "1792230128.344134094 12 mkdir 0 /workspace/scratch/9a62a99b2f0c/tile-cleanup-traced-audit/0",
+      "1792230128.344590963 12 mkdir 0 /workspace/scratch/9a62a99b2f0c/tile-cleanup-traced-audit/0/.riverfahrplan-tiles-46gcr4mx",
+      "1792230130.444070359 21 mkdir 0 /workspace/scratch/9a62a99b2f0c/tile-cleanup-traced-audit/0/.riverfahrplan-tiles-46gcr4mx/catalogue-tiles",
+      "1792230132.034417820 12 mkdir 0 /workspace/scratch/9a62a99b2f0c/tile-cleanup-traced-audit/0/catalogue-tiles",
+      "1792230132.039917079 12 rmdir 0 /workspace/scratch/9a62a99b2f0c/tile-cleanup-traced-audit/0/.riverfahrplan-tiles-46gcr4mx",
+      "1792230132.040156655 12 mkdir 0 /workspace/scratch/9a62a99b2f0c/tile-cleanup-traced-audit/1",
+      "1792230132.040358284 12 mkdir 0 /workspace/scratch/9a62a99b2f0c/tile-cleanup-traced-audit/1/.riverfahrplan-tiles-ur7xjiek",
+      "1792230134.271979055 21 mkdir 0 /workspace/scratch/9a62a99b2f0c/tile-cleanup-traced-audit/1/.riverfahrplan-tiles-ur7xjiek/catalogue-tiles",
+      "1792230135.501668793 12 mkdir 0 /workspace/scratch/9a62a99b2f0c/tile-cleanup-traced-audit/1/catalogue-tiles",
+      "1792230135.505974061 12 rmdir 0 /workspace/scratch/9a62a99b2f0c/tile-cleanup-traced-audit/1/.riverfahrplan-tiles-ur7xjiek",
+      "1792230135.506208780 12 mkdir 0 /workspace/scratch/9a62a99b2f0c/tile-cleanup-traced-audit/2",
+      "1792230135.506373565 12 mkdir 0 /workspace/scratch/9a62a99b2f0c/tile-cleanup-traced-audit/2/.riverfahrplan-tiles-d7a0yx5p",
+      "1792230137.672170325 21 mkdir 0 /workspace/scratch/9a62a99b2f0c/tile-cleanup-traced-audit/2/.riverfahrplan-tiles-d7a0yx5p/catalogue-tiles",
+      "1792230139.173943247 12 mkdir 0 /workspace/scratch/9a62a99b2f0c/tile-cleanup-traced-audit/2/catalogue-tiles",
+      "1792230139.178632613 12 rmdir 0 /workspace/scratch/9a62a99b2f0c/tile-cleanup-traced-audit/2/.riverfahrplan-tiles-d7a0yx5p"
+    ],
+    "instrumentation_limit": "LD_PRELOAD interposes mkdir/rmdir/unlinkat entry points; this is not a complete system-call trace. ptrace is unavailable in this execution environment.",
+    "tmp_control_report": [
+      {
+        "stage": "after-write-0",
+        "directories": {}
+      },
+      {
+        "stage": "after-write-1",
+        "directories": {}
+      },
+      {
+        "stage": "after-write-2",
+        "directories": {}
+      },
+      {
+        "stage": "before-worker-shutdown",
+        "directories": {}
+      },
+      {
+        "stage": "after-worker-shutdown",
+        "directories": {}
+      }
+    ],
+    "tmp_control_log": "after-write-0 {}\nafter-write-1 {}\nafter-write-2 {}\nbefore-worker-shutdown {}\nafter-worker-shutdown {}\n",
+    "tmp_control_source": "import json,os,sys,time\nfrom pathlib import Path\nfrom riverfahrplan.catalogue_tiles_rust import write\nfrom riverfahrplan.worker_session import RustWorkerSession\nroot=Path(__file__).parent\nsource=root/'real-raw-publication/after-1'\nc=json.loads((source/'catalogue.geojson').read_text());m=json.loads((source/'manifest.json').read_text())\nworker=root/'osm-river-fahrplan/rust/catalogue-geometry/target/release/riverfahrplan-catalogue-geometry'\nbase=Path('/tmp/riverfahrplan-tile-cleanup-control')\nreport=[]\ndef snapshot(stage):\n report.append({'stage':stage,'directories':{str(d.relative_to(base)):[str(p.relative_to(d)) for p in d.rglob('*') if p.is_file()] for d in base.glob('*/.riverfahrplan-tiles-*')}})\n print(stage,{k:len(v) for k,v in report[-1]['directories'].items()},flush=True)\nbase.mkdir(exist_ok=True)\nwith RustWorkerSession(worker) as session:\n for i in range(3):\n  write(c,m,base/str(i),backend='rust',rust_command=session,reference=None)\n  snapshot('after-write-'+str(i))\n snapshot('before-worker-shutdown')\nsnapshot('after-worker-shutdown')\n(root/'tile-cleanup-tmp-control-report.json').write_text(json.dumps(report,indent=2)+'\\n')\n",
+    "small_control_reports": {
+      "cleanup-minimal-report.json": [
+        {
+          "writer": "parent",
+          "iteration": 0,
+          "path": "/workspace/scratch/9a62a99b2f0c/cleanup-minimal/parent-bh5qprv5",
+          "exists_after_cleanup": false,
+          "listed_after_cleanup": false
+        },
+        {
+          "writer": "parent",
+          "iteration": 1,
+          "path": "/workspace/scratch/9a62a99b2f0c/cleanup-minimal/parent-8m13m7ow",
+          "exists_after_cleanup": false,
+          "listed_after_cleanup": false
+        },
+        {
+          "writer": "parent",
+          "iteration": 2,
+          "path": "/workspace/scratch/9a62a99b2f0c/cleanup-minimal/parent-cb5649ui",
+          "exists_after_cleanup": false,
+          "listed_after_cleanup": false
+        },
+        {
+          "writer": "child",
+          "iteration": 0,
+          "path": "/workspace/scratch/9a62a99b2f0c/cleanup-minimal/child-qmyqugbh",
+          "exists_after_cleanup": false,
+          "listed_after_cleanup": false
+        },
+        {
+          "writer": "child",
+          "iteration": 1,
+          "path": "/workspace/scratch/9a62a99b2f0c/cleanup-minimal/child-p8263vx6",
+          "exists_after_cleanup": false,
+          "listed_after_cleanup": false
+        },
+        {
+          "writer": "child",
+          "iteration": 2,
+          "path": "/workspace/scratch/9a62a99b2f0c/cleanup-minimal/child-sx2_shzl",
+          "exists_after_cleanup": false,
+          "listed_after_cleanup": false
+        },
+        {
+          "end_listing": []
+        }
+      ],
+      "cleanup-live-child-report.json": [
+        {
+          "stage": 0,
+          "path": "/workspace/scratch/9a62a99b2f0c/cleanup-live-child/live-sakk6mx_",
+          "exists": false,
+          "entries": []
+        },
+        {
+          "stage": 1,
+          "path": "/workspace/scratch/9a62a99b2f0c/cleanup-live-child/live-4psgi8gx",
+          "exists": false,
+          "entries": []
+        },
+        {
+          "stage": 2,
+          "path": "/workspace/scratch/9a62a99b2f0c/cleanup-live-child/live-ma_pmhkx",
+          "exists": false,
+          "entries": []
+        },
+        {
+          "stage": "closed",
+          "entries": []
+        }
+      ],
+      "cleanup-live-rust-report.json": [
+        {
+          "stage": 0,
+          "path": "/workspace/scratch/9a62a99b2f0c/cleanup-live-rust-output/rust-xuxn7a1k",
+          "exists": false,
+          "entries": []
+        },
+        {
+          "stage": 1,
+          "path": "/workspace/scratch/9a62a99b2f0c/cleanup-live-rust-output/rust-rn43ghn0",
+          "exists": false,
+          "entries": []
+        },
+        {
+          "stage": 2,
+          "path": "/workspace/scratch/9a62a99b2f0c/cleanup-live-rust-output/rust-v9wrjsom",
+          "exists": false,
+          "entries": []
+        },
+        {
+          "stage": "closed",
+          "entries": []
+        }
+      ],
+      "cleanup-many-report.json": [
+        {
+          "stage": 0,
+          "path": "/workspace/scratch/9a62a99b2f0c/cleanup-many-output/rust-9vyhj4sg",
+          "exists": false,
+          "temporary_entries": []
+        },
+        {
+          "stage": 1,
+          "path": "/workspace/scratch/9a62a99b2f0c/cleanup-many-output/rust-7o5o2dfl",
+          "exists": false,
+          "temporary_entries": []
+        },
+        {
+          "stage": 2,
+          "path": "/workspace/scratch/9a62a99b2f0c/cleanup-many-output/rust-dy5lsa6q",
+          "exists": false,
+          "temporary_entries": []
+        },
+        {
+          "stage": "closed",
+          "temporary_entries": []
+        }
+      ],
+      "cleanup-native-json-report.json": [
+        {
+          "stage": 0,
+          "entries": []
+        },
+        {
+          "stage": 1,
+          "entries": []
+        },
+        {
+          "stage": 2,
+          "entries": []
+        },
+        {
+          "stage": 3,
+          "entries": []
+        },
+        {
+          "stage": "before-close",
+          "entries": []
+        },
+        {
+          "stage": "after-close",
+          "entries": []
+        }
+      ]
+    }
+  },
+  "new_diagnostic": {
+    "report": {
+      "schema_version": 1,
+      "work_directories": [
+        "/workspace/scratch/9a62a99b2f0c/tile-diagnostic-workspace/riverfahrplan-tile-check-oo7e9pq_",
+        "/tmp/riverfahrplan-tile-diagnostic-control/riverfahrplan-tile-check-rgvri764"
+      ],
+      "runs": [
+        {
+          "output": "/workspace/scratch/9a62a99b2f0c/tile-diagnostic-workspace/riverfahrplan-tile-check-oo7e9pq_/run-1",
+          "completed": true
+        },
+        {
+          "output": "/workspace/scratch/9a62a99b2f0c/tile-diagnostic-workspace/riverfahrplan-tile-check-oo7e9pq_/run-2",
+          "completed": true
+        },
+        {
+          "output": "/workspace/scratch/9a62a99b2f0c/tile-diagnostic-workspace/riverfahrplan-tile-check-oo7e9pq_/run-3",
+          "completed": true
+        },
+        {
+          "output": "/tmp/riverfahrplan-tile-diagnostic-control/riverfahrplan-tile-check-rgvri764/run-1",
+          "completed": true
+        },
+        {
+          "output": "/tmp/riverfahrplan-tile-diagnostic-control/riverfahrplan-tile-check-rgvri764/run-2",
+          "completed": true
+        },
+        {
+          "output": "/tmp/riverfahrplan-tile-diagnostic-control/riverfahrplan-tile-check-rgvri764/run-3",
+          "completed": true
+        }
+      ],
+      "observations": [
+        {
+          "stage": "after-write:/workspace/scratch/9a62a99b2f0c/tile-diagnostic-workspace/riverfahrplan-tile-check-oo7e9pq_/run-1",
+          "outputs": [
+            {
+              "output": "/workspace/scratch/9a62a99b2f0c/tile-diagnostic-workspace/riverfahrplan-tile-check-oo7e9pq_/run-1",
+              "completed": true,
+              "published_files": 162,
+              "artifact_differences": [],
+              "temporary_directories": []
+            }
+          ]
+        },
+        {
+          "stage": "after-write:/workspace/scratch/9a62a99b2f0c/tile-diagnostic-workspace/riverfahrplan-tile-check-oo7e9pq_/run-2",
+          "outputs": [
+            {
+              "output": "/workspace/scratch/9a62a99b2f0c/tile-diagnostic-workspace/riverfahrplan-tile-check-oo7e9pq_/run-1",
+              "completed": true,
+              "published_files": 162,
+              "artifact_differences": [],
+              "temporary_directories": []
+            },
+            {
+              "output": "/workspace/scratch/9a62a99b2f0c/tile-diagnostic-workspace/riverfahrplan-tile-check-oo7e9pq_/run-2",
+              "completed": true,
+              "published_files": 162,
+              "artifact_differences": [],
+              "temporary_directories": []
+            }
+          ]
+        },
+        {
+          "stage": "after-write:/workspace/scratch/9a62a99b2f0c/tile-diagnostic-workspace/riverfahrplan-tile-check-oo7e9pq_/run-3",
+          "outputs": [
+            {
+              "output": "/workspace/scratch/9a62a99b2f0c/tile-diagnostic-workspace/riverfahrplan-tile-check-oo7e9pq_/run-1",
+              "completed": true,
+              "published_files": 162,
+              "artifact_differences": [],
+              "temporary_directories": []
+            },
+            {
+              "output": "/workspace/scratch/9a62a99b2f0c/tile-diagnostic-workspace/riverfahrplan-tile-check-oo7e9pq_/run-2",
+              "completed": true,
+              "published_files": 162,
+              "artifact_differences": [],
+              "temporary_directories": []
+            },
+            {
+              "output": "/workspace/scratch/9a62a99b2f0c/tile-diagnostic-workspace/riverfahrplan-tile-check-oo7e9pq_/run-3",
+              "completed": true,
+              "published_files": 162,
+              "artifact_differences": [],
+              "temporary_directories": []
+            }
+          ]
+        },
+        {
+          "stage": "after-worker-close:/workspace/scratch/9a62a99b2f0c/tile-diagnostic-workspace/riverfahrplan-tile-check-oo7e9pq_",
+          "outputs": [
+            {
+              "output": "/workspace/scratch/9a62a99b2f0c/tile-diagnostic-workspace/riverfahrplan-tile-check-oo7e9pq_/run-1",
+              "completed": true,
+              "published_files": 162,
+              "artifact_differences": [],
+              "temporary_directories": []
+            },
+            {
+              "output": "/workspace/scratch/9a62a99b2f0c/tile-diagnostic-workspace/riverfahrplan-tile-check-oo7e9pq_/run-2",
+              "completed": true,
+              "published_files": 162,
+              "artifact_differences": [],
+              "temporary_directories": []
+            },
+            {
+              "output": "/workspace/scratch/9a62a99b2f0c/tile-diagnostic-workspace/riverfahrplan-tile-check-oo7e9pq_/run-3",
+              "completed": true,
+              "published_files": 162,
+              "artifact_differences": [],
+              "temporary_directories": []
+            }
+          ]
+        },
+        {
+          "stage": "after-write:/tmp/riverfahrplan-tile-diagnostic-control/riverfahrplan-tile-check-rgvri764/run-1",
+          "outputs": [
+            {
+              "output": "/workspace/scratch/9a62a99b2f0c/tile-diagnostic-workspace/riverfahrplan-tile-check-oo7e9pq_/run-1",
+              "completed": true,
+              "published_files": 162,
+              "artifact_differences": [],
+              "temporary_directories": []
+            },
+            {
+              "output": "/workspace/scratch/9a62a99b2f0c/tile-diagnostic-workspace/riverfahrplan-tile-check-oo7e9pq_/run-2",
+              "completed": true,
+              "published_files": 162,
+              "artifact_differences": [],
+              "temporary_directories": []
+            },
+            {
+              "output": "/workspace/scratch/9a62a99b2f0c/tile-diagnostic-workspace/riverfahrplan-tile-check-oo7e9pq_/run-3",
+              "completed": true,
+              "published_files": 162,
+              "artifact_differences": [],
+              "temporary_directories": []
+            },
+            {
+              "output": "/tmp/riverfahrplan-tile-diagnostic-control/riverfahrplan-tile-check-rgvri764/run-1",
+              "completed": true,
+              "published_files": 162,
+              "artifact_differences": [],
+              "temporary_directories": []
+            }
+          ]
+        },
+        {
+          "stage": "after-write:/tmp/riverfahrplan-tile-diagnostic-control/riverfahrplan-tile-check-rgvri764/run-2",
+          "outputs": [
+            {
+              "output": "/workspace/scratch/9a62a99b2f0c/tile-diagnostic-workspace/riverfahrplan-tile-check-oo7e9pq_/run-1",
+              "completed": true,
+              "published_files": 162,
+              "artifact_differences": [],
+              "temporary_directories": []
+            },
+            {
+              "output": "/workspace/scratch/9a62a99b2f0c/tile-diagnostic-workspace/riverfahrplan-tile-check-oo7e9pq_/run-2",
+              "completed": true,
+              "published_files": 162,
+              "artifact_differences": [],
+              "temporary_directories": []
+            },
+            {
+              "output": "/workspace/scratch/9a62a99b2f0c/tile-diagnostic-workspace/riverfahrplan-tile-check-oo7e9pq_/run-3",
+              "completed": true,
+              "published_files": 162,
+              "artifact_differences": [],
+              "temporary_directories": []
+            },
+            {
+              "output": "/tmp/riverfahrplan-tile-diagnostic-control/riverfahrplan-tile-check-rgvri764/run-1",
+              "completed": true,
+              "published_files": 162,
+              "artifact_differences": [],
+              "temporary_directories": []
+            },
+            {
+              "output": "/tmp/riverfahrplan-tile-diagnostic-control/riverfahrplan-tile-check-rgvri764/run-2",
+              "completed": true,
+              "published_files": 162,
+              "artifact_differences": [],
+              "temporary_directories": []
+            }
+          ]
+        },
+        {
+          "stage": "after-write:/tmp/riverfahrplan-tile-diagnostic-control/riverfahrplan-tile-check-rgvri764/run-3",
+          "outputs": [
+            {
+              "output": "/workspace/scratch/9a62a99b2f0c/tile-diagnostic-workspace/riverfahrplan-tile-check-oo7e9pq_/run-1",
+              "completed": true,
+              "published_files": 162,
+              "artifact_differences": [],
+              "temporary_directories": []
+            },
+            {
+              "output": "/workspace/scratch/9a62a99b2f0c/tile-diagnostic-workspace/riverfahrplan-tile-check-oo7e9pq_/run-2",
+              "completed": true,
+              "published_files": 162,
+              "artifact_differences": [],
+              "temporary_directories": []
+            },
+            {
+              "output": "/workspace/scratch/9a62a99b2f0c/tile-diagnostic-workspace/riverfahrplan-tile-check-oo7e9pq_/run-3",
+              "completed": true,
+              "published_files": 162,
+              "artifact_differences": [],
+              "temporary_directories": []
+            },
+            {
+              "output": "/tmp/riverfahrplan-tile-diagnostic-control/riverfahrplan-tile-check-rgvri764/run-1",
+              "completed": true,
+              "published_files": 162,
+              "artifact_differences": [],
+              "temporary_directories": []
+            },
+            {
+              "output": "/tmp/riverfahrplan-tile-diagnostic-control/riverfahrplan-tile-check-rgvri764/run-2",
+              "completed": true,
+              "published_files": 162,
+              "artifact_differences": [],
+              "temporary_directories": []
+            },
+            {
+              "output": "/tmp/riverfahrplan-tile-diagnostic-control/riverfahrplan-tile-check-rgvri764/run-3",
+              "completed": true,
+              "published_files": 162,
+              "artifact_differences": [],
+              "temporary_directories": []
+            }
+          ]
+        },
+        {
+          "stage": "after-worker-close:/tmp/riverfahrplan-tile-diagnostic-control/riverfahrplan-tile-check-rgvri764",
+          "outputs": [
+            {
+              "output": "/workspace/scratch/9a62a99b2f0c/tile-diagnostic-workspace/riverfahrplan-tile-check-oo7e9pq_/run-1",
+              "completed": true,
+              "published_files": 162,
+              "artifact_differences": [],
+              "temporary_directories": []
+            },
+            {
+              "output": "/workspace/scratch/9a62a99b2f0c/tile-diagnostic-workspace/riverfahrplan-tile-check-oo7e9pq_/run-2",
+              "completed": true,
+              "published_files": 162,
+              "artifact_differences": [],
+              "temporary_directories": []
+            },
+            {
+              "output": "/workspace/scratch/9a62a99b2f0c/tile-diagnostic-workspace/riverfahrplan-tile-check-oo7e9pq_/run-3",
+              "completed": true,
+              "published_files": 162,
+              "artifact_differences": [],
+              "temporary_directories": []
+            },
+            {
+              "output": "/tmp/riverfahrplan-tile-diagnostic-control/riverfahrplan-tile-check-rgvri764/run-1",
+              "completed": true,
+              "published_files": 162,
+              "artifact_differences": [],
+              "temporary_directories": []
+            },
+            {
+              "output": "/tmp/riverfahrplan-tile-diagnostic-control/riverfahrplan-tile-check-rgvri764/run-2",
+              "completed": true,
+              "published_files": 162,
+              "artifact_differences": [],
+              "temporary_directories": []
+            },
+            {
+              "output": "/tmp/riverfahrplan-tile-diagnostic-control/riverfahrplan-tile-check-rgvri764/run-3",
+              "completed": true,
+              "published_files": 162,
+              "artifact_differences": [],
+              "temporary_directories": []
+            }
+          ]
+        },
+        {
+          "stage": "end-of-run",
+          "outputs": [
+            {
+              "output": "/workspace/scratch/9a62a99b2f0c/tile-diagnostic-workspace/riverfahrplan-tile-check-oo7e9pq_/run-1",
+              "completed": true,
+              "published_files": 162,
+              "artifact_differences": [],
+              "temporary_directories": []
+            },
+            {
+              "output": "/workspace/scratch/9a62a99b2f0c/tile-diagnostic-workspace/riverfahrplan-tile-check-oo7e9pq_/run-2",
+              "completed": true,
+              "published_files": 162,
+              "artifact_differences": [],
+              "temporary_directories": []
+            },
+            {
+              "output": "/workspace/scratch/9a62a99b2f0c/tile-diagnostic-workspace/riverfahrplan-tile-check-oo7e9pq_/run-3",
+              "completed": true,
+              "published_files": 162,
+              "artifact_differences": [],
+              "temporary_directories": []
+            },
+            {
+              "output": "/tmp/riverfahrplan-tile-diagnostic-control/riverfahrplan-tile-check-rgvri764/run-1",
+              "completed": true,
+              "published_files": 162,
+              "artifact_differences": [],
+              "temporary_directories": []
+            },
+            {
+              "output": "/tmp/riverfahrplan-tile-diagnostic-control/riverfahrplan-tile-check-rgvri764/run-2",
+              "completed": true,
+              "published_files": 162,
+              "artifact_differences": [],
+              "temporary_directories": []
+            },
+            {
+              "output": "/tmp/riverfahrplan-tile-diagnostic-control/riverfahrplan-tile-check-rgvri764/run-3",
+              "completed": true,
+              "published_files": 162,
+              "artifact_differences": [],
+              "temporary_directories": []
+            }
+          ]
+        },
+        {
+          "stage": "later-inspection",
+          "outputs": [
+            {
+              "output": "/workspace/scratch/9a62a99b2f0c/tile-diagnostic-workspace/riverfahrplan-tile-check-oo7e9pq_/run-1",
+              "completed": true,
+              "published_files": 162,
+              "artifact_differences": [],
+              "temporary_directories": []
+            },
+            {
+              "output": "/workspace/scratch/9a62a99b2f0c/tile-diagnostic-workspace/riverfahrplan-tile-check-oo7e9pq_/run-2",
+              "completed": true,
+              "published_files": 162,
+              "artifact_differences": [],
+              "temporary_directories": []
+            },
+            {
+              "output": "/workspace/scratch/9a62a99b2f0c/tile-diagnostic-workspace/riverfahrplan-tile-check-oo7e9pq_/run-3",
+              "completed": true,
+              "published_files": 162,
+              "artifact_differences": [],
+              "temporary_directories": []
+            },
+            {
+              "output": "/tmp/riverfahrplan-tile-diagnostic-control/riverfahrplan-tile-check-rgvri764/run-1",
+              "completed": true,
+              "published_files": 162,
+              "artifact_differences": [],
+              "temporary_directories": []
+            },
+            {
+              "output": "/tmp/riverfahrplan-tile-diagnostic-control/riverfahrplan-tile-check-rgvri764/run-2",
+              "completed": true,
+              "published_files": 162,
+              "artifact_differences": [],
+              "temporary_directories": []
+            },
+            {
+              "output": "/tmp/riverfahrplan-tile-diagnostic-control/riverfahrplan-tile-check-rgvri764/run-3",
+              "completed": true,
+              "published_files": 162,
+              "artifact_differences": [],
+              "temporary_directories": []
+            }
+          ]
+        }
+      ],
+      "errors": [],
+      "inputs": {
+        "catalogue": {
+          "path": "/workspace/scratch/9a62a99b2f0c/real-raw-publication/after-1/catalogue.geojson",
+          "sha256": "970f65b053ee4c913e84f96f10bee18bd17f354f11af2768c326d1e2e53e275e"
+        },
+        "manifest": {
+          "path": "/workspace/scratch/9a62a99b2f0c/real-raw-publication/after-1/manifest.json",
+          "sha256": "cae5ad97a54a2dc91e7bd4cb42bffdfe29c7e6492183fe973fc2720251a2e0af"
+        },
+        "worker": {
+          "path": "/workspace/scratch/9a62a99b2f0c/osm-river-fahrplan/rust/catalogue-geometry/target/release/riverfahrplan-catalogue-geometry",
+          "sha256": "da1a6eb39c4dbe861c388c84c656eb40936d3e04f1bec920af2961d85da43e03"
+        }
+      },
+      "exit_code": 0,
+      "reference_artifacts": {
+        "web-index.json": "d4f9e39249afefa33d0c5c7bc59d7113f3b3154df65c9b32dc51bab1c662c852",
+        "catalogue-tiles/25_214-81804495d274.geojson": "81804495d27456c404d8e7206e436fca0d804b2f048da54a8d092231d64f5e97",
+        "catalogue-tiles/26_209-df3fba8b1fb8.geojson": "df3fba8b1fb82bcec9de427f5e66d1069f4e1b5fb5e95fe241c059f40db54ac6",
+        "catalogue-tiles/26_210-91bfd6b698ba.geojson": "91bfd6b698ba2f715d7251eb2d98e06bbc09e1fbcb170e8772d430239150ba3e",
+        "catalogue-tiles/26_213-447d44805534.geojson": "447d44805534f67684037277b3538dad62b3cee1a12859abf4a0b756cb662923",
+        "catalogue-tiles/26_214-d5631efc1351.geojson": "d5631efc1351d7acc6474190a3cd62f64e8858759f47a1b3d5d2a80b2d4c919d",
+        "catalogue-tiles/27_209-909711e294ca.geojson": "909711e294caaae0839347103338392251419ebfbb3aeb16ae8ed46be560e78f",
+        "catalogue-tiles/27_210-63221e8ccd78.geojson": "63221e8ccd783a08e23312f706d28dcd3b05f930cb5f5092d63b6e8585451eb1",
+        "catalogue-tiles/27_213-fa1701cccdd8.geojson": "fa1701cccdd846381881b22a4904fe51bf8576e9ea81aae692c4365a1d6e2201",
+        "catalogue-tiles/27_214-74060de5d501.geojson": "74060de5d501fa8ce6fcdfceb0cdbeeae314d572bf9ba6f176797e3dbce71152",
+        "catalogue-tiles/28_208-eafedcae4813.geojson": "eafedcae4813cdd1e4ca1e628f8a35ac581ac18cdd4873e4ef2bf511935ec7cc",
+        "catalogue-tiles/28_209-0bb8de49fc4b.geojson": "0bb8de49fc4b4134acb1e5093e00835f48a60295a811b5551d8ba79b485ae5ca",
+        "catalogue-tiles/28_210-6c28ffac30e2.geojson": "6c28ffac30e20753166cbf8692395e1a953a2d0d5890599cf4576c2ed10b03f3",
+        "catalogue-tiles/28_211-080168867d82.geojson": "080168867d8229e979f2dcc621c9f960ee23819d6a3ce1d70013725061b67601",
+        "catalogue-tiles/28_212-26e8af8a2740.geojson": "26e8af8a27409417e886f7db12e3424b25694665361402539a828584d0fa3898",
+        "catalogue-tiles/28_213-b511d98e8d06.geojson": "b511d98e8d06747c6ccf6cc1e782b029d0220effff15a00108b68e1c806b75c6",
+        "catalogue-tiles/28_214-d06c59767270.geojson": "d06c59767270ac5f3a80b7a0fc3ed290831abb6682e6c8022f0402ba38416645",
+        "catalogue-tiles/28_215-3921e50881a6.geojson": "3921e50881a68658aeb0ebba2013e2fd1787c1dabcc7f5cac2d5285d59348438",
+        "catalogue-tiles/29_208-5afa423468f4.geojson": "5afa423468f4eb3aa1dd6c4b110219f22123617d62854e2462fba44366cc134b",
+        "catalogue-tiles/29_209-0e5c005722b5.geojson": "0e5c005722b53d15c52f871073b1241aa88ee1ed40338962359930f5a9c5a9c0",
+        "catalogue-tiles/29_210-a2bc847fedec.geojson": "a2bc847fedeca3cb2ecf0d047e16e5666c0b6ea128cebaa3ecd50773e7dabb77",
+        "catalogue-tiles/29_211-0df8736daf0b.geojson": "0df8736daf0bab52c9ba368c58f10ce5c8692e34566728f88f4d7cd5e2eeadeb",
+        "catalogue-tiles/29_212-83247b39908e.geojson": "83247b39908eb07f6ff500160882ad8be8e5cc0fdfcf7dae51f688977f9b75d6",
+        "catalogue-tiles/29_213-c1444c5e4800.geojson": "c1444c5e48000d5e6329522f3ef1cfeaadcef7730c44ee553955032848f9aead",
+        "catalogue-tiles/29_214-e5ad75df940c.geojson": "e5ad75df940c5bd38ca5cf7b3fb6d7c05a7e54cc22045c92c2e8e04de6dc95ed",
+        "catalogue-tiles/29_215-08fd48d9bbd3.geojson": "08fd48d9bbd3d904bee836e296842bb0de6ec5e5a25fba30904bf13572b16e79",
+        "catalogue-tiles/30_209-68032e1218f6.geojson": "68032e1218f64d0359066dcbc20cc53d5bbf603766a347d7272b574f6f938d04",
+        "catalogue-tiles/30_210-ce5987780b85.geojson": "ce5987780b859ef5fbefabaf4aac070caae88ed243008219fc4c435caa645005",
+        "catalogue-tiles/30_211-68f5fb656aeb.geojson": "68f5fb656aebf221e672fbea03cc4828e6709d1b1c5ee8475fa72ee38e985e0b",
+        "catalogue-tiles/30_212-a402f332188b.geojson": "a402f332188b2d6014d4a02a7f382b98a058313deff557b372ef9cd1092c34fa",
+        "catalogue-tiles/30_213-3fb0aaa1fa86.geojson": "3fb0aaa1fa860729c025bfd5d6fc47f1531a817167c5795d15e6b6bbcdc74ce1",
+        "catalogue-tiles/30_214-7f38bd1519d9.geojson": "7f38bd1519d948768fe7c684544e37baabf86194e0d4084ad31fe164bec2565d",
+        "catalogue-tiles/30_215-283569d63fcd.geojson": "283569d63fcd4c4748c3d03f21d80ae461823e7dd295fa649460a0d3143607fe",
+        "catalogue-tiles/31_208-b96d6ab95c20.geojson": "b96d6ab95c20d14e13722f9b3373f7cc21c0c23905ca808cad6d171397960dee",
+        "catalogue-tiles/31_209-4ca9ae5cb983.geojson": "4ca9ae5cb983199b398a46ef4c8cf034c62d25a98a7d5d8b80af5bb2d9f36909",
+        "catalogue-tiles/31_210-6652a45e81ee.geojson": "6652a45e81ee15515253943817507b19ce2e71245d570d2249de46e9f8d853dd",
+        "catalogue-tiles/31_211-77a6d2d34dad.geojson": "77a6d2d34dadf1e5127cd5938860a5191b87b414e4e113c3eb3bf45b10e782f5",
+        "catalogue-tiles/31_212-993df5713dc4.geojson": "993df5713dc4111dffb63bd3180f41b58318f7299301017ff34db43073747a98",
+        "catalogue-tiles/31_213-0a8f2f0c01b6.geojson": "0a8f2f0c01b621794cdbf61d3104eeba28657a9fdf76163208b3dc9e7fa76c4b",
+        "catalogue-tiles/31_214-5f0d8a3c2495.geojson": "5f0d8a3c2495900e8164244657958383eec9369d3b72e72f729ecc7127364bc6",
+        "catalogue-tiles/31_215-0ebbf42d78db.geojson": "0ebbf42d78db6d749af180edce8269dd33ed76b98df938097dccd6966117e5c1",
+        "catalogue-tiles/32_208-7c7b310bc60b.geojson": "7c7b310bc60b5c34562f20f800fb7b232a9a0fb3fd7aea9b9f3ae39361d4c94c",
+        "catalogue-tiles/32_209-4eeb5a88e911.geojson": "4eeb5a88e911ca02a158c8b0a705b67101ef090c934287d1b8f678dd4b5582dc",
+        "catalogue-tiles/32_210-16a7b1565967.geojson": "16a7b1565967089973e27fdcf9fe01893a6bcdeee727fa97be8cc3475ae99b49",
+        "catalogue-tiles/32_211-c1a49abe2739.geojson": "c1a49abe27392701e1179c55e4b226dd15878691c0fbb4ec81bc7a24c435fea0",
+        "catalogue-tiles/32_212-f25c39d35f6c.geojson": "f25c39d35f6ca647bd1d2c912d68f4fe2007c73b511dda31eaf4391a555923b7",
+        "catalogue-tiles/32_213-6dd7afab60d8.geojson": "6dd7afab60d8b01be9525680a8fe08d3e5cde8bac2f99064fac8f06e84a786a4",
+        "catalogue-tiles/32_214-edc673638ef1.geojson": "edc673638ef1cd26a2274dadad8db12c3fb60c1daf92f52ddccd02f5656b9165",
+        "catalogue-tiles/32_215-8b1b9e40a241.geojson": "8b1b9e40a241d3988fb1ec6fb0b7c012b51c519e3e652e8d951d8cf143c6e549",
+        "catalogue-tiles/32_216-61b38c84584f.geojson": "61b38c84584f86dd798a2f5391d9c5b3ffddc0aaee2cd451ba27dd79bc72cfd4",
+        "catalogue-tiles/33_208-dbf949014603.geojson": "dbf94901460300e2f2aae59aa8e085655de7b107ee8a5c33b440ed0971eb933f",
+        "catalogue-tiles/33_209-61a0d5b9e034.geojson": "61a0d5b9e034d8edbb3fb9ae4ba851f528a35145bff9d217dd5bffcbb121539d",
+        "catalogue-tiles/33_210-e1d2e668e514.geojson": "e1d2e668e51451727c17fe9b9cf5f023e552ec543146d511a89b389413b8d1a7",
+        "catalogue-tiles/33_211-22cc70a72d79.geojson": "22cc70a72d79ed30ad8823d5df553d42c2d4f502165869ce384e04d60a02365a",
+        "catalogue-tiles/33_212-ce816ca5f52b.geojson": "ce816ca5f52bc9a173f501cb4c44f962632203fae7a6a20b24eac7916b9ccd0f",
+        "catalogue-tiles/33_213-d8cd5b025861.geojson": "d8cd5b0258611d6fffa8634c401fa0556f19a817d267077d427aacd012a0e563",
+        "catalogue-tiles/33_214-6f6e79b16f38.geojson": "6f6e79b16f38f49715d28e64d962ef7311ed1ece2998bd4d58ba418b31e3cfe6",
+        "catalogue-tiles/33_215-69530035e11f.geojson": "69530035e11f7dddb20712d1723b61eb7f7ae390a7eb189e67a45345d3a08aaf",
+        "catalogue-tiles/33_216-98d58461e886.geojson": "98d58461e88608c0c8f7873ed1ebd145c3b80577b74fc8c3befab955f3001fe3",
+        "catalogue-tiles/34_208-8cba0e2b7632.geojson": "8cba0e2b7632cc9c17f7701da2c339f4ef9dd3576be172a8a7d28c12de8e490e",
+        "catalogue-tiles/34_209-7ceb3f6b3062.geojson": "7ceb3f6b3062181909166e91bfba6a92cdcedec9d39ea9714bda9e9546c3773e",
+        "catalogue-tiles/34_210-ab10f2786a31.geojson": "ab10f2786a316a5dc5abfc8458ed401102b9ad5467bddc0a6a008c4a0820b2ec",
+        "catalogue-tiles/34_211-a989f80bfa7c.geojson": "a989f80bfa7c6123f74f444fe38fac881ffdfd33b3df410304dfb65935a24f4a",
+        "catalogue-tiles/34_212-108f6f70aedd.geojson": "108f6f70aeddcb47798db8de9025ad50e63733ac6dcdf245752ec09015e640c0",
+        "catalogue-tiles/34_213-ab72bb9ab43c.geojson": "ab72bb9ab43cdee3eb3b830cd2da009d47142defd17d0b5c9b67330cae890125",
+        "catalogue-tiles/34_214-2bd6b6707460.geojson": "2bd6b6707460b1b3cfbb7023d50ff0f0fcdcb99eba9ebfbf9bcd52b95021a046",
+        "catalogue-tiles/34_215-7772bb8ad52c.geojson": "7772bb8ad52cb6ee5a47d2cba935d182979e1dd4a65d5a4894492386c07ff2a6",
+        "catalogue-tiles/34_216-7da30090ed2c.geojson": "7da30090ed2cb4c232e7d8066d39f145cf53974cec3693d6c64d7657d3fd0f3a",
+        "catalogue-tiles/35_208-7d2b761ae6e7.geojson": "7d2b761ae6e72cdb1ea816a4d082c3eceb3e883b36640c599d8c7ded5af3a015",
+        "catalogue-tiles/35_209-afbddd806e6b.geojson": "afbddd806e6b2afebd53db674f6424c064f5d1aa8f017b6088466e30407415c8",
+        "catalogue-tiles/35_210-ea6bc29e1e59.geojson": "ea6bc29e1e5974b018294ee9eae5f91a4110b8b2ece16a8b52305961399fec14",
+        "catalogue-tiles/35_211-8f357886270e.geojson": "8f357886270e20ffd10e8efcc90f9ce9eee4b45b38e41513bb305283af15a4a7",
+        "catalogue-tiles/35_212-5a6cfced5f06.geojson": "5a6cfced5f0654b1908f9f6195564fadfd4729f3d40e83b884d399d6ae81916a",
+        "catalogue-tiles/35_213-eb571e756d75.geojson": "eb571e756d756c1b8782da88bd86df63f5dab856089d482281f658a81c484d85",
+        "catalogue-tiles/35_214-2a1e73d3ff9f.geojson": "2a1e73d3ff9f97b1adb565013a181a1e3e279cb0138d9f4f8477d03bfc0606d3",
+        "catalogue-tiles/35_215-7c29aeb9ade7.geojson": "7c29aeb9ade776dc6f211b50a2e5576ebb8d7ac1042baf654e6bac1804737997",
+        "catalogue-tiles/35_216-bc4b1f3a4cac.geojson": "bc4b1f3a4cacbfec64bb748ebf81c9ffdd80b093661308a892e5e2f426b567e1",
+        "catalogue-tiles/36_207-a2bf6a323989.geojson": "a2bf6a3239894ad30f190051531de83578a5f45452221128fa2874cc84930b62",
+        "catalogue-tiles/36_208-1d94d266b87a.geojson": "1d94d266b87add7cd76a1f98b14362c4fd9e12c9b7e52a0e15ad5b0b9e1bbe0a",
+        "catalogue-tiles/36_209-48229b59ba4e.geojson": "48229b59ba4e35c9d23ae13887ef4b280aede1a6df5f5d88816340bfb665a04a",
+        "catalogue-tiles/36_210-c3161fc8deab.geojson": "c3161fc8deabba502a7568e87a29f0a4b75e0bab9c3533333eb040441ed68e3b",
+        "catalogue-tiles/36_211-c52daa8081e1.geojson": "c52daa8081e1a6be659a1509ca920d52debaf40d52f77df6eb4f664e9c67944e",
+        "catalogue-tiles/36_212-c1ea90dc54f3.geojson": "c1ea90dc54f324abca6a2062faff12fb135efc239bf2e66a157cc586cec845c3",
+        "catalogue-tiles/36_213-0905d17df4a2.geojson": "0905d17df4a2775d1c98449160a84c7187f521f236b22720192da51b949e6885",
+        "catalogue-tiles/36_214-f609c9d1747c.geojson": "f609c9d1747c70237ea3de371e6f72aaea9961db6efe01dd9ec2f59440f9c555",
+        "catalogue-tiles/36_215-a1b57157d713.geojson": "a1b57157d7131dbd08507d2a325fca835a547bd532591ee7da4cedfec7778817",
+        "catalogue-tiles/37_206-3b85da177552.geojson": "3b85da17755236b31b392f035cf252f3e80b9ff58c01b66fb6d7c0f8ad16c105",
+        "catalogue-tiles/37_207-bf6fe2e4285b.geojson": "bf6fe2e4285b2600bb1390aca3fb3f7bc9554d7b4b9a57fd1bdc134929eb0802",
+        "catalogue-tiles/37_208-8d7417b2c5e6.geojson": "8d7417b2c5e65fa507a058f658c33ea837aff06b29f2b8b6d62f142a82355b49",
+        "catalogue-tiles/37_209-9d3b450baa33.geojson": "9d3b450baa33ac6180611a84e5939859223465a022dc518eb715a96d64a13d64",
+        "catalogue-tiles/37_210-c98e96257040.geojson": "c98e9625704094905a87a959079bb03908b02d27030667525be9e2c46a8b9264",
+        "catalogue-tiles/37_211-c81ee1275322.geojson": "c81ee12753227064a355511801905ff6dad41460705acafa9c6ee1c4300f9de7",
+        "catalogue-tiles/37_212-083ca52f4242.geojson": "083ca52f4242ed22e73b0a6d6fa126f7b93fdf989a6ccceea07cfeca45d25123",
+        "catalogue-tiles/37_213-ecb78566966a.geojson": "ecb78566966ab82a2278ba6a420a7241bdb749b7955fdd76f10ba4cf2a004114",
+        "catalogue-tiles/37_214-4760ddf95fae.geojson": "4760ddf95fae25ab4d559fa37f87335ec3f460b6c2e8ea745ae787b36e639af3",
+        "catalogue-tiles/37_215-2086c0a519fc.geojson": "2086c0a519fc5e0b443c664dc357c07077e880fec5f903ed6dbcf2006bae7b4b",
+        "catalogue-tiles/38_205-e5cec914b223.geojson": "e5cec914b223b63e8d229815bed0810208f4c55623796a9183029e2db38e0132",
+        "catalogue-tiles/38_206-264b9cc352a2.geojson": "264b9cc352a2570102ae1f023a5ec77abbda6e55545dc349bec47da13e5b8587",
+        "catalogue-tiles/38_207-7f5766737481.geojson": "7f5766737481a5f99609d4a9f4e533de4bffd0f7492931c1e0427d588ac7eb87",
+        "catalogue-tiles/38_208-c05f58b7e589.geojson": "c05f58b7e589d1712cb078b9fca4cadc60f29c181650ba0fe90949f16bc32481",
+        "catalogue-tiles/38_209-a49a4d6637a0.geojson": "a49a4d6637a0dd0a8993f8b2271650ed3cb7e30acc26fb6025f0545d457e2602",
+        "catalogue-tiles/38_210-46deac14c4cd.geojson": "46deac14c4cd3713c4d18dbc21327bc1b16a4fa5f39beefd258cf8b5cf1aa795",
+        "catalogue-tiles/38_211-c8ee2b292a56.geojson": "c8ee2b292a5608d4710e532a6904c98a02becc34455ed1e1df4e964a37aba4d9",
+        "catalogue-tiles/38_212-9f892c74021c.geojson": "9f892c74021c78d46865ad0404aa3344dc6438b9e0f9353f55a2c14a1f28d166",
+        "catalogue-tiles/38_213-918b8c7326d2.geojson": "918b8c7326d2cf9ca6093535ef202eb450477c0f08068c566c8de4422e54c557",
+        "catalogue-tiles/38_214-6d6fcedbefa1.geojson": "6d6fcedbefa119d0279eb85e9bec85ed1aae74d9374285f3d200d60d6383db04",
+        "catalogue-tiles/39_205-6dbfc2ad8ff2.geojson": "6dbfc2ad8ff2ad1cd747b109dd9a22209dbf456bc6598d901e9d2e28012ebed3",
+        "catalogue-tiles/39_206-48bf48ff3a55.geojson": "48bf48ff3a552851df43f49af4ebb08471fd88f631b31b17599421a7c9fbdad3",
+        "catalogue-tiles/39_207-deaa448b9545.geojson": "deaa448b95458c5ef606ce59d2c1cf5363a7254bfd9cbfad84fd168405765ac7",
+        "catalogue-tiles/39_208-a8567a828343.geojson": "a8567a828343712647ae8568dc5ec8473359a6387c71229d4f0dd8c0a493c4ea",
+        "catalogue-tiles/39_209-725ee4434f87.geojson": "725ee4434f87957adbdc513e947a66bb707c50ace17709e81d8c3c24f5276104",
+        "catalogue-tiles/39_210-cffc8de12405.geojson": "cffc8de12405430daf9be4e8a9d189bf9e3bb6ac517f741bf1abd0d9cc2fae6b",
+        "catalogue-tiles/39_211-a897f3c05eb9.geojson": "a897f3c05eb9b0095495d7ad2e16682bd08de254f98a322a7c8bfb86610d8945",
+        "catalogue-tiles/39_212-47490f51f169.geojson": "47490f51f1695d7894da1692d98cd7514b51d9e4164fddd904593868b48b17b0",
+        "catalogue-tiles/39_213-86552e9756b3.geojson": "86552e9756b34c69fef777884510c6973b3f7b30eeafd387238a8451cc59f226",
+        "catalogue-tiles/39_214-5f09a2ae36eb.geojson": "5f09a2ae36ebf68498a5473dc102528fd7e4d9cee8318795ca7b09077b2b2a50",
+        "catalogue-tiles/40_205-fb30695bc472.geojson": "fb30695bc472b9da656192a9aaee30746422cdac96b3c0df25ceee14a36fa020",
+        "catalogue-tiles/40_206-a36995970cf2.geojson": "a36995970cf257858516c74e6cdfd6f1f4629cc9c871da135d5f1c8b596b06bd",
+        "catalogue-tiles/40_207-42cb46df99ef.geojson": "42cb46df99efe839f56291405b760c989e67b9d3f730ba95b737b061d22a530b",
+        "catalogue-tiles/40_208-0d2cc31b1c74.geojson": "0d2cc31b1c74889cf741e372ee6a07b403f68aaf7182061e2a6aa7f4eaad2870",
+        "catalogue-tiles/40_209-876743ec4a78.geojson": "876743ec4a78b14498c14d1b8994da4d409819ca765f10fe6cbb0d68a70d107a",
+        "catalogue-tiles/40_210-947aecda1a39.geojson": "947aecda1a395dc34c5b5838dd27054fbb764cf75918f9925e440b84a9620cf5",
+        "catalogue-tiles/40_211-dfa41a6ed104.geojson": "dfa41a6ed104436aa73c584e75dcf50ccaede469597bf301670e5575b7f7f654",
+        "catalogue-tiles/40_212-938f3c528fae.geojson": "938f3c528faea24d1b7e0c6ca3321635274d28ce59414e79b6468abcae7291a5",
+        "catalogue-tiles/40_213-ed160b394c8f.geojson": "ed160b394c8fe28024a25528c541dd5538f6fff5e9f69687dc4b43d6ad88d499",
+        "catalogue-tiles/40_214-c534efd9df79.geojson": "c534efd9df7948633ee1660b62da8ff0caa88617cc77890f5bd8022df2d242da",
+        "catalogue-tiles/41_205-230813bc9e8c.geojson": "230813bc9e8ce73bedf793578de128c97e85c2cc7f2333d8f8a8abdcfad18cc3",
+        "catalogue-tiles/41_206-1694ed25c511.geojson": "1694ed25c5113c4b7080af177e245333d66f7c6f20495d869ccd71bd97ea00a1",
+        "catalogue-tiles/41_207-9b751b5cc59f.geojson": "9b751b5cc59f8f4a991ebcbd7f45d1399e13413d1014275e9b925b0a8d14b1ac",
+        "catalogue-tiles/41_208-afe5192fa782.geojson": "afe5192fa78212a1481200c1c45567101ea9b9656564bdd39b2af1a240142716",
+        "catalogue-tiles/41_209-13bee92850eb.geojson": "13bee92850eb95b9ddd81efe656985feb2a871f8c0ba695920bc55dbb4cd7e2d",
+        "catalogue-tiles/41_210-b7f14b8d0a09.geojson": "b7f14b8d0a095a6613d74d31c8363cafcea20d6344839e40bddf92f409c06316",
+        "catalogue-tiles/41_211-509831542dee.geojson": "509831542dee0ae9e0bcd3acf0aa1d4ed51f3ebafe2e1ba98a3b90ef53027fd8",
+        "catalogue-tiles/41_212-d9844333fd31.geojson": "d9844333fd3167612c3b525b7b086ae0e4a730d31f79e5c0485b18344dec7d58",
+        "catalogue-tiles/41_213-e07671d10c97.geojson": "e07671d10c970faff5a68adf3011c852e96e0130553bf4a42f61d312eb2b4f81",
+        "catalogue-tiles/42_206-db2245e2b6e3.geojson": "db2245e2b6e381875199991881f2ac3a7fb769363ec9ffb828c7b9dec2bcbc6a",
+        "catalogue-tiles/42_207-cc9c210445d2.geojson": "cc9c210445d27105eb394f1d0152cb82c62db9f19b303dd33f5a7ae40b4649be",
+        "catalogue-tiles/42_208-ed57b687b892.geojson": "ed57b687b89243304b26efe7ef4e55e1672b96021e44174356481a4cdf5e97f9",
+        "catalogue-tiles/42_209-cb2a5f1ebab2.geojson": "cb2a5f1ebab256efd1ef7481c6188ac885099f3a3fbb92b339f0bddfd6db424e",
+        "catalogue-tiles/42_210-4f5c71c1d664.geojson": "4f5c71c1d66432a5f70c564655eba3c4bccedeceda8832c79d04d27773f38957",
+        "catalogue-tiles/42_211-8cf948d653bf.geojson": "8cf948d653bf15fd466e58b4ba9e7f5208fe2ed8488bd9adbcb5562e71a4d28c",
+        "catalogue-tiles/42_212-d825927b8ec4.geojson": "d825927b8ec43c1d6f3caa69f464f574bc7f4da04028036b78b9c70dbe736f34",
+        "catalogue-tiles/42_213-259d8d3df3b4.geojson": "259d8d3df3b4f1fccb58095425801f570781053518244077e18a863efb09eb00",
+        "catalogue-tiles/43_207-047cfd7e3413.geojson": "047cfd7e34133a48c6920649ff7a068e0c8137e3714797ba0726e2870afb3c13",
+        "catalogue-tiles/43_208-37a77d8cbfc2.geojson": "37a77d8cbfc2b78e24171f2badc8ffef501936aff979a7213a2dc12655bf079c",
+        "catalogue-tiles/43_209-12291a4c43a2.geojson": "12291a4c43a2ccc1325ea247e2ff6f1a389fdfbba797d16bc071c3e777346dea",
+        "catalogue-tiles/43_210-81b0a66ec096.geojson": "81b0a66ec0961eaa97f53b82a325d223e1eed4c1c34dc6ebfed34dc047f0a0f7",
+        "catalogue-tiles/43_211-0145dc6e7bc8.geojson": "0145dc6e7bc853727e00728588005d36def0991eccba36a6e4d701064920bf5c",
+        "catalogue-tiles/43_212-70ad71b91224.geojson": "70ad71b91224565830d36a08b4201476e12f2ca01b05eecad067cfd271df1d09",
+        "catalogue-tiles/43_213-85d47afc8ee4.geojson": "85d47afc8ee401e6129ef81aef1f419d4628339c664148645ea3c6580b1efacd",
+        "catalogue-tiles/44_208-124656c285f3.geojson": "124656c285f378311e52d98ac453aa9cf070089a898801cfc6289951aa964f89",
+        "catalogue-tiles/44_209-1afab4ea8f2a.geojson": "1afab4ea8f2acb2b3d50cdf1d5505b69051818c79101e9f0e194b0b077b363b5",
+        "catalogue-tiles/44_210-3868b8414d4b.geojson": "3868b8414d4be3dcfbf04672234fa66344e5c4c61c8b3739cbae580b5a89e974",
+        "catalogue-tiles/44_211-b4c30f6241f9.geojson": "b4c30f6241f9bc7384c009e039de70af5774462ab9c6adaff870d68b64ea1dbd",
+        "catalogue-tiles/44_212-94d674cde8c4.geojson": "94d674cde8c4aa4cb61b4fe18f78f0d1ab4995a62b4b4a09bdf85787a24df1d4",
+        "catalogue-tiles/44_213-afa3c630aaf3.geojson": "afa3c630aaf3d014be7a4d5ab645166ce3c837415f6e09f3db82d7d7e1697ebc",
+        "catalogue-tiles/45_209-ea59af02a13d.geojson": "ea59af02a13d217243592ef371734266c77365d748d0e8341a180139a16a27d2",
+        "catalogue-tiles/45_211-2c79c5152384.geojson": "2c79c51523849990b4011cd57034deb6c44985e69e9accb761c0b5f042f73226",
+        "catalogue-tiles/45_212-3f1a452766c7.geojson": "3f1a452766c74827bd150746da4d33d67347b0dd36689711489614cd9e0467d1",
+        "catalogue-tiles/45_213-ca212adbf39a.geojson": "ca212adbf39ac5c5e452d9ee2bb3af55e3e900b329ea46a48f040180f0d37e5e",
+        "catalogue-tiles/46_211-573ed5a5b548.geojson": "573ed5a5b54803612537c37e2dd65c424182a7f66bd617d0de9f6d1ea0528849",
+        "catalogue-tiles/46_212-3d89d594c2be.geojson": "3d89d594c2be92deae60e9aa560dd06af5f797775ba20ad90d6fe9a5a8ce89a2"
+      }
+    },
+    "source": "scripts/check-native-tile-cleanup.py",
+    "sha256": "0a3ab8d0877de3720a7a10b5e69722274ab034e01a8a84e7e58527e41a8d234a"
+  },
+  "validation": {
+    "targeted_python_tests_passed": 41,
+    "tests_log": ".........................................                                [100%]\n41 passed in 0.89s\n",
+    "rust_rebuilt_or_retested": false,
+    "production_worker_unchanged_from_pr449": true,
+    "worker_sha256": "da1a6eb39c4dbe861c388c84c656eb40936d3e04f1bec920af2961d85da43e03"
+  },
+  "limits": [
+    "One execution environment and one full /tmp control build; not a new performance benchmark.",
+    "Three selected diagrams, not all catalogue entries or Germany.",
+    "The standalone diagnostic compares native tile sets with the first native tile set, not a Python or full-build reference.",
+    "The exact cause of late workspace staging remnants is unresolved; no production cleanup fix is claimed."
+  ]
+}
