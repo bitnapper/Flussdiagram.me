@@ -8,6 +8,30 @@ from .artifact_writes import staged_artifact
 from .structural_qa_rust import reference_id
 
 
+def _read_staged_geojson(session, path, river_id, acknowledgement):
+    value = acknowledgement
+    if (type(value) is not dict or set(value) != {"schema_version", "river_id", "output_path", "bytes"}
+            or type(value["schema_version"]) is not int or value["schema_version"] != 92
+            or value["river_id"] != river_id or value["output_path"] != os.fspath(path)
+            or type(value["bytes"]) is not int or value["bytes"] <= 0):
+        raise ValueError("invalid GeoJSON file acknowledgement")
+    # The existing session payload limit also bounds file reads; an acknowledgement
+    # cannot turn a large file into an unbounded Python allocation.
+    if value["bytes"] > session._response_limit:
+        raise ValueError("GeoJSON file byte limit exceeded")
+    try:
+        with path.open("rb") as stream:
+            content = stream.read(value["bytes"] + 1)
+    except OSError as error:
+        raise ValueError("cannot read staged GeoJSON file") from error
+    if len(content) != value["bytes"]:
+        raise ValueError("invalid GeoJSON file byte count")
+    try:
+        return content, json.loads(content)
+    except (ValueError, UnicodeDecodeError) as error:
+        raise ValueError("invalid GeoJSON file JSON") from error
+
+
 def collect(model, dataset, *, backend, rust_command, reference, output_path=None, retained_model_key=None):
     if backend not in {"python", "rust", "compare"}:
         raise ValueError("unknown river GeoJSON backend")
@@ -143,6 +167,7 @@ def collect(model, dataset, *, backend, rust_command, reference, output_path=Non
         # Restore the established serializer's field order for byte-for-byte files.
         return {"type": "FeatureCollection", "schema_version": 2, "bbox": data["bbox"], "features": features}
 
+    file_bytes = None
     with staged_artifact(output_path) as staged:
         if staged is not None:
             request["output_path"] = os.fspath(staged)
@@ -152,12 +177,17 @@ def collect(model, dataset, *, backend, rust_command, reference, output_path=Non
             from .worker_session import RustWorkerSession
             if not isinstance(rust_command, RustWorkerSession):
                 raise ValueError("retained GeoJSON requires a caller-owned worker session")
-            actual = decode(rust_command.model_geojson(retained_model_key, model.wikidata_id, request))
+            if staged is None:
+                actual = decode(rust_command.model_geojson(retained_model_key, model.wikidata_id, request))
+            else:
+                acknowledgement = rust_command.model_geojson_file(retained_model_key, model.wikidata_id, request)
+                file_bytes, data = _read_staged_geojson(rust_command, staged, model.wikidata_id, acknowledgement)
+                actual = decode({"schema_version": 1, "geojson": data})
         if backend == "compare":
             expected = reference()
             if actual != expected:
                 raise ValueError("Rust/Python river GeoJSON mismatch")
-            if output_path is not None and staged.read_bytes() != json.dumps(expected, ensure_ascii=False, separators=(",", ":")).encode("utf-8"):
+            if output_path is not None and (file_bytes if file_bytes is not None else staged.read_bytes()) != json.dumps(expected, ensure_ascii=False, separators=(",", ":")).encode("utf-8"):
                 raise ValueError("Rust/Python GeoJSON file mismatch")
             return expected
         return actual

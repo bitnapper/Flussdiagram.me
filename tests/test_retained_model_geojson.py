@@ -65,10 +65,10 @@ def test_file_survives_decoder_comparison_and_geometry_failures(failure, worker,
     with RustWorkerSession(worker) as s:
         s.put('held', retained(model)); before = s.stats()
         if failure == 'response':
-            operation = s.model_geojson
+            operation = s.model_geojson_file
             def invalid(*args, **kw):
                 result = operation(*args, **kw); result['schema_version'] = True; return result
-            monkeypatch.setattr(s, 'model_geojson', invalid)
+            monkeypatch.setattr(s, 'model_geojson_file', invalid)
         if failure == 'compare': model.events[0].label = 'changed after retention'
         if failure == 'geometry': del dataset.nodes[1]
         with pytest.raises(ValueError):
@@ -132,7 +132,7 @@ def test_pipeline_outputs_and_routing_match_free_geojson(backend, worker, tmp_pa
         def capture(packet, **kw): calls.append(deepcopy(packet)); return operation(packet, **kw)
         monkeypatch.setattr(s, 'operation', capture); before = s.stats()
         assert run('after') == expected and s.stats() == before
-        packets = [p for p in calls if p['op'] == 'model_geojson']
+        packets = [p for p in calls if p['op'] == 'model_geojson_file']
         assert len(packets) == (backend != 'python')
         if packets: assert set(packets[0]['dataset']) == {'nodes', 'ways', 'relations', 'output_path'}
         assert not [p for p in calls if p['op'] == 'call' and p.get('mode') == '--river-geojson']
