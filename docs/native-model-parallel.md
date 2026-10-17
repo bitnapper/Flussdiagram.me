@@ -192,8 +192,8 @@ Zulassung in Eingabereihenfolge, leere/Null-Budgets, Integergrenzen und sämtlic
 Dreierkombinationen kleiner Datensatzgrößen unter 40 Budgetgrenzen. Ein neuer
 Integrationstest verwendet zwei sehr unterschiedlich große Flussdatensätze:
 Der große Datensatz übersteigt die vorherige halbe Budgetgrenze. Beide Modelle
-müssen mit gewichteten Anteilen gelingen und bytegleich zum seriellen Modell
-sein, in beiden Eingabereihenfolgen und bei wiederholten Aufrufen ohne
+müssen mit gewichteten Anteilen gelingen und dem seriellen Modell inhaltlich
+entsprechen, in beiden Eingabereihenfolgen und bei wiederholten Aufrufen ohne
 verbliebene Handles.
 
 Die oben genannten Laufzeit-/RSS-Werte stammen vom vorherigen Worker und
@@ -207,3 +207,26 @@ und unveränderte Store-Zähler nach wiederholten Aufrufen. Beide neuen
 Größenverhältnis-Tests scheitern mit dem vorherigen Worker nachweislich an dessen
 hälftigem Datensatzlimit und bestehen mit dem gewichteten Worker. Die gesamte
 Python-Suite wurde nicht erneut ausgeführt.
+
+
+Der neue reale Nachweis liegt unter
+`docs/migration-proofs/niedersachsen-native-model-weighted-20261017.json`.
+Zwei frische Website-Builds mit denselben acht Niedersachsen-Flüssen,
+Batchgröße 4 und `native-cache-mib=6144` sind erfolgreich. Alle 608 öffentlichen
+Dateien sind bytegleich zwischen seriell und gewichtet parallel sowie zum
+vorherigen Nachweis. Der fachliche Bericht stimmt nach Entfernung ausschließlich
+von `slowest_phase` überein. Es gibt keine Cache-Treffer, Anfragefehler,
+Speicherschutzabbrüche, temporären Artefakte oder verbliebenen beobachteten
+Rust-Prozesse. Vier Zweierwellen überlappen tatsächlich.
+
+| Modellthreads / Budgetpolitik | CLI-Dauer | Prozessbaum-Peak-RSS |
+| --- | ---: | ---: |
+| 1 / seriell | 113,607 s | 3,506 GiB |
+| 2 / datensatzgewichtet | 108,582 s | 4,461 GiB |
+
+Dies ist je ein Lauf zur Ausgabe-/Ressourcenabnahme, kein Vergleich zur
+vorherigen parallelen Budgetpolitik und kein belastbarer Geschwindigkeitsnachweis.
+Die 50-ms-RSS-Summe kann geteilte Seiten mehrfach zählen. Während der Messung
+liefen keine weiteren Tests oder Builds; Eingabe, Generator und Worker waren
+gepinnt. Die Gewichtung wird dadurch für diese acht Flüsse bestätigt, nicht für
+alle 12.117 Katalogeinträge oder Deutschland.
