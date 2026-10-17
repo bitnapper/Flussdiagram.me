@@ -262,11 +262,13 @@ def process(
     progress = progress or _noop
     phase_started = time.perf_counter()
     model_stages = {} if phase_timings is not None else None
+    publication_counts = None
     if model_backend == "native":
-        from .native_model import native_model_result, read_retained_native_model
+        from .native_model import native_model_result, read_retained_native_publication
         if native_model_key is not None:
             progress("Hydrologie: übernehme fertig berechnetes natives Batch-Modell …")
-            result, model = read_retained_native_model(rust_command, native_model_key, wikidata_id)
+            result, model = read_retained_native_publication(rust_command, native_model_key, wikidata_id)
+            publication_counts = (result.node_count, result.edge_count)
         else:
             progress("Hydrologie: berechne vollständiges Modell im nativen Worker …")
             result,model=native_model_result(dataset,wikidata_id,rust_command=rust_command,
@@ -283,7 +285,8 @@ def process(
         progress("Hydrologie: bestimme Hauptlauf, Mündung, Distanzen und Ereignisse …")
         model = build_river_model(dataset, result, wikidata_id, stage_timings=model_stages,
             way_river_ids=way_river_ids,**model_options(model_backend, rust_command))
-    progress(f"Graph: {result.graph.number_of_nodes()} Knoten, {result.graph.number_of_edges()} Kanten")
+    node_count, edge_count = publication_counts or (result.graph.number_of_nodes(), result.graph.number_of_edges())
+    progress(f"Graph: {node_count} Knoten, {edge_count} Kanten")
     if phase_timings is not None:phase_timings["model_stages_seconds"] = model_stages
     metadata_started = time.perf_counter()
     model.metadata["osm_objects"] = collect_osm_metadata(

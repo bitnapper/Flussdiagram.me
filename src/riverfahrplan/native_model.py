@@ -94,3 +94,20 @@ def read_retained_native_model(session, key, river_id):
     if model.wikidata_id != river_id:
         raise ValueError('Retained model belongs to a different river')
     return _decode(value['graph']), model
+
+
+def read_retained_native_publication(session, key, river_id):
+    """Read completed model with only the graph facts used by publication/QA."""
+    if not isinstance(session, RustWorkerSession):
+        raise ValueError('A retained model requires its caller-owned worker session')
+    from .publication_graph import decode
+    value=session.model_publication(key,river_id)
+    if (type(value) is not dict or set(value)!={'schema_version','river_id','model','graph'}
+            or type(value['schema_version']) is not int or value['schema_version']!=87
+            or value['river_id']!=river_id):
+        raise ValueError('invalid retained publication response')
+    graph=decode(value['graph'])
+    model=_restore(value['model'])
+    if model.wikidata_id!=river_id:
+        raise ValueError('Retained model belongs to a different river')
+    return graph,model

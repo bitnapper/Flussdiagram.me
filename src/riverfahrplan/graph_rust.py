@@ -44,6 +44,24 @@ def _run(command, mode, request, timeout, *, decoder=None):
         raise ValueError(f"Rust-Graph liefert ungültiges Ergebnis: {error}") from error
 
 
+def _restore_main_way_ids(main_ids, parts):
+    """Validate and preserve the original Python set construction history."""
+    def ids(items):
+        if type(items) is not list or any(type(n) is not int for n in items) or len(set(items)) != len(items):
+            raise ValueError("invalid integer IDs")
+        return items
+    main_ids = ids(main_ids)
+    if parts is None:
+        main_set = set(main_ids)
+    else:
+        if type(parts) is not dict or set(parts) != {"direct", "included", "excluded"} or any(type(v) is not list for v in parts.values()):
+            raise ValueError("invalid main way set history")
+        main_set = (set(ids(parts["direct"])) - set(ids(parts["excluded"]))) | set(ids(parts["included"]))
+        if main_set != set(main_ids):
+            raise ValueError("inconsistent main way IDs")
+    return main_set
+
+
 def _decode(value):
     from .graph import GraphResult
     keys = {"schema_version", "node_order", "edges", "directed_votes",
@@ -65,15 +83,7 @@ def _decode(value):
 
     ids(value["node_order"])
     main_ids = ids(value["main_way_ids"])
-    parts = value["main_way_parts"]
-    if parts is None:
-        main_set = set(main_ids)
-    else:
-        if type(parts) is not dict or set(parts) != {"direct", "included", "excluded"} or any(type(v) is not list for v in parts.values()):
-            raise ValueError("invalid main way set history")
-        main_set = (set(ids(parts["direct"])) - set(ids(parts["excluded"]))) | set(ids(parts["included"]))
-        if main_set != set(main_ids):
-            raise ValueError("inconsistent main way IDs")
+    main_set = _restore_main_way_ids(main_ids, value["main_way_parts"])
     graph, directed = nx.Graph(), nx.DiGraph()
     for e in value["edges"]:
         if type(e) is not dict or set(e) != {"nodes", "length_m", "way_ids", "is_main"}:
