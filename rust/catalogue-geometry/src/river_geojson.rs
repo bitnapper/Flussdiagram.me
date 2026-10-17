@@ -335,6 +335,9 @@ fn branch(view: &View<'_>, b: &Branch) -> Result<Option<Value>, String> {
     ))
 }
 fn build(r: Request) -> Result<Value, String> {
+    build_output(r, false)
+}
+fn build_output(r: Request, file_only: bool) -> Result<Value, String> {
     if !matches!(
         (r.schema_version, r.output_path.is_some()),
         (47, false) | (50, true)
@@ -510,7 +513,13 @@ fn build(r: Request) -> Result<Value, String> {
     let data =
         json!({"type":"FeatureCollection","schema_version":2,"bbox":bbox,"features":features});
     if let Some(path) = &r.output_path {
-        crate::artifact_json::write(path, &artifact_json(&data))?;
+        let encoded = artifact_json(&data);
+        crate::artifact_json::write(path, &encoded)?;
+        if file_only {
+            return Ok(
+                json!({"schema_version":92,"river_id":wid,"output_path":path,"bytes":encoded.len()}),
+            );
+        }
     }
     Ok(json!({"schema_version":1,"geojson":data}))
 }
@@ -529,7 +538,25 @@ pub(crate) fn build_retained(
     model: &Value,
     river_id: &str,
 ) -> Result<Value, String> {
+    project_retained(dataset, model, river_id, false)
+}
+pub(crate) fn build_retained_file(
+    dataset: Value,
+    model: &Value,
+    river_id: &str,
+) -> Result<Value, String> {
+    project_retained(dataset, model, river_id, true)
+}
+fn project_retained(
+    dataset: Value,
+    model: &Value,
+    river_id: &str,
+    file_only: bool,
+) -> Result<Value, String> {
     let dataset: DatasetRequest = serde_json::from_value(dataset).map_err(|e| e.to_string())?;
+    if file_only && dataset.output_path.is_none() {
+        return Err("retained GeoJSON file requires an output path".into());
+    }
     fn project(value: &Value, fields: &[&str]) -> Value {
         Value::Object(
             fields
@@ -613,18 +640,21 @@ pub(crate) fn build_retained(
         &model["source_branches"],
         &["way_id", "way_ids", "relation_id", "waterway_type", "name"],
     )?;
-    build(Request {
-        schema_version: if dataset.output_path.is_some() {
-            50
-        } else {
-            47
+    build_output(
+        Request {
+            schema_version: if dataset.output_path.is_some() {
+                50
+            } else {
+                47
+            },
+            nodes: dataset.nodes,
+            ways: dataset.ways,
+            relations: dataset.relations,
+            model: serde_json::from_value(projection).map_err(|e| e.to_string())?,
+            output_path: dataset.output_path,
         },
-        nodes: dataset.nodes,
-        ways: dataset.ways,
-        relations: dataset.relations,
-        model: serde_json::from_value(projection).map_err(|e| e.to_string())?,
-        output_path: dataset.output_path,
-    })
+        file_only,
+    )
 }
 pub fn run() -> Result<Value, String> {
     let request = crate::worker_protocol::read_request().map_err(|e| e.to_string())?;

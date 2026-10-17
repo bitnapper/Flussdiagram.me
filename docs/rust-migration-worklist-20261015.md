@@ -305,3 +305,13 @@ aus Python. Bestehende Feature-Erzeugung, Byteformat, Koordinatenprüfung und
 atomare Veröffentlichung bleiben erhalten. OSM-Geometriedaten und die übrigen
 Ausgabeadapter werden weiter übertragen bzw. verwendet.
 Details: [native-retained-model-geojson.md](native-retained-model-geojson.md).
+
+
+## GeoJSON-Datei lokal prüfen statt erneut übertragen
+
+Schema 92 bestätigt die temporär geschriebene GeoJSON-Datei mit Identität, Pfad
+und Länge. Python liest sie begrenzt ein und verwendet die bestehenden
+Geometrie-/Vergleichsprüfungen vor atomarer Veröffentlichung. Die vollständige
+GeoJSON-Antwort entfällt beim gehaltenen Dateiexport; Schema 91 bleibt für
+In-Memory-Ergebnisse erhalten. OSM-Geometrieanfragen und übrige Adapter bleiben.
+Details: [native-geojson-file-ack.md](native-geojson-file-ack.md).
