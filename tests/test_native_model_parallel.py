@@ -27,6 +27,10 @@ def test_parallel_results_equal_serial(name,filename,identity,old,workers,graph,
         assert rows['execution']=='parallel' and rows['schema_version']==86
         assert 1 <= rows['parallel']['max_active_workers'] <= workers
         assert rows['parallel']['waves']==(5+workers-1)//workers
+        assert rows['parallel']['thread_policy']=='reuse_per_batch'
+        assert rows['parallel']['threads_started']==workers
+        for slot in range(workers):
+            assert len({r['parallel']['thread_id'] for r in rows['jobs'] if r['parallel']['slot']==slot})==1
         for row in rows['jobs']:
             assert row['status']=='ok',row
             assert s.get(row['retained']['key'])==expected
@@ -126,6 +130,7 @@ def test_parallel_empty_batch(worker):
         before=prepare(s,data())
         result=s.dataset_regional_model_batch('region',[],workers=32)
         assert result['jobs']==[] and result['parallel']['max_active_workers']==0
+        assert result['parallel']['threads_started']==0
         assert s.stats()==before
 
 
@@ -143,6 +148,8 @@ def test_website_parallel_parity_and_cache(workers,size,pbf,worker,osmium,tmp_pa
         actual=build(dataset,tmp_path/'parallel',s,retained=True,native_model_batch_size=size,
             native_model_workers=workers,incremental=True,**options)
         assert s.stats()==before
+        details=json.loads(gzip.decompress((tmp_path/'parallel/build-metrics-details.json.gz').read_bytes()))
+        assert details['native_model_threads_started']==2
         def forbidden(*a,**k):raise AssertionError('Cached parallel models recomputed')
         s.dataset_regional_model_batch=forbidden
         assert build(dataset,tmp_path/'parallel',s,retained=True,native_model_batch_size=size,
@@ -160,6 +167,7 @@ def test_parallel_cli_export_and_report(worker,osmium,tmp_path):
         '--native-model-workers','2','--output-dir',str(output)])==1
     report=json.loads((output/'batch-report.json').read_text())
     assert report['execution']=='parallel' and report['schema_version']==86
+    assert report['native_model_threads_started']==2
     assert report['summary']=={'ok':2,'error':1}
     assert all(v==0 for v in report['retained_after_export'].values())
 
@@ -257,10 +265,58 @@ def test_oversized_selection_does_not_reserve_budget_or_block_later_job(worker):
         before=prepare(s,dataset)
         for repeat in range(2):
             rows=s.dataset_regional_model_batch('region',[
-                job('QTEST','large'),job('QOTHER','small')],workers=2)['jobs']
+                job('QTEST','large'),job('QOTHER','small'),job('QOTHER','later')],workers=2)['jobs']
             assert rows[0]['error']['phase']=='selection' and 'parallel' not in rows[0]
             assert rows[1]['status']=='ok',rows
             assert rows[1]['parallel']['lane_limit_bytes']==100000
-            s.drop('small')
+            assert rows[2]['status']=='ok',rows
+            assert rows[2]['parallel']['slot']==0 and rows[2]['parallel']['wave']==2
+            assert rows[2]['parallel']['thread_id']!=rows[1]['parallel']['thread_id']
+            s.drop('small');s.drop('later')
             assert s.drop('large')['dropped'] is False
             assert s.stats()==before
+
+
+@pytest.mark.parametrize('workers',[2,4])
+def test_threads_reused_after_item_errors_but_joined_between_requests(workers,worker):
+    identities=['QTEST','QOTHER','QMISSING','QTEST','QOTHER','QTEST','QOTHER','QMISSING','QTEST']
+    with RustWorkerSession(worker) as s:
+        s.put('caller',{'keep':True})
+        before=prepare(s,data());previous=set()
+        for repeat in range(3):
+            response=s.dataset_regional_model_batch('region',[
+                job(identity,f'r{i}') for i,identity in enumerate(identities)],workers=workers)
+            rows=response['jobs']
+            for wave in range(2,response['parallel']['waves']+1):
+                previous_end=max(row['parallel']['finished_seconds'] for row in rows if row['parallel']['wave']==wave-1)
+                next_start=min(row['parallel']['started_seconds'] for row in rows if row['parallel']['wave']==wave)
+                assert previous_end<=next_start
+            ids={row['parallel']['thread_id'] for row in rows}
+            assert len(ids)==workers and ids.isdisjoint(previous)
+            assert response['parallel']['threads_started']==workers
+            previous|=ids
+            for slot in range(workers):
+                assert len({row['parallel']['thread_id'] for row in rows if row['parallel']['slot']==slot})==1
+            for identity,row in zip(identities,rows):
+                assert row['river_id']==identity
+                if identity=='QMISSING':
+                    assert row['status']=='error' and row['error']['phase']=='start'
+                else:
+                    assert row['status']=='ok',row
+                    s.drop(row['retained']['key'])
+            assert s.get('caller')=={'keep':True}
+            assert s.stats()==before
+
+
+def test_all_selection_rejections_start_no_threads(worker):
+    with RustWorkerSession(worker) as s:
+        stats=prepare(s,data())
+        source=sum(stats[k] for k in ('retained_json_bytes','retained_dataset_estimated_bytes',
+            'retained_regional_index_estimated_bytes'))
+    with RustWorkerSession(worker,cache_limit_bytes=source+1) as s:
+        before=prepare(s,data())
+        response=s.dataset_regional_model_batch('region',[job(key=f'r{i}') for i in range(5)],workers=2)
+        assert response['parallel']['threads_started']==0
+        assert response['parallel']['max_active_workers']==0
+        assert all(row['status']=='error' and row['error']['phase']=='selection' for row in response['jobs'])
+        assert s.stats()==before

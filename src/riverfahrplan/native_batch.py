@@ -48,7 +48,8 @@ def main(argv=None):
     target.parent.mkdir(parents=True, exist_ok=True)
     report = {'schema_version':85 if args.native_model_workers == 1 else 86,
         'execution':'serial' if args.native_model_workers == 1 else 'parallel',
-        'native_model_workers':args.native_model_workers, 'native_model_max_active_workers':0, 'jobs':[]}
+        'native_model_workers':args.native_model_workers, 'native_model_max_active_workers':0,
+        'native_model_threads_started':0, 'jobs':[]}
     with tempfile.TemporaryDirectory(prefix='.native-batch-', dir=target.parent) as temp:
         output = Path(temp) / 'output'
         output.mkdir()
@@ -67,6 +68,7 @@ def main(argv=None):
                     **({'workers':args.native_model_workers} if args.native_model_workers > 1 else {}))
                 report['native_model_max_active_workers'] = max(report['native_model_max_active_workers'],
                     batch.get('parallel', {}).get('max_active_workers', 0))
+                report['native_model_threads_started'] += batch.get('parallel', {}).get('threads_started', 0)
                 for index, item in enumerate(batch['jobs'], start=offset+1):
                     item = dict(item)
                     if item['status'] == 'ok':

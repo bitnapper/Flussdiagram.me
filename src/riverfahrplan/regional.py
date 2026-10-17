@@ -1433,6 +1433,8 @@ def build_regional_site(
         "native_model_workers": native_model_workers,
         "native_model_max_active_workers": max((batch['parallel']['max_active_workers']
             for batch in native_model_batches if batch.get('parallel')), default=0),
+        "native_model_threads_started": sum(batch['parallel'].get('threads_started', 0)
+            for batch in native_model_batches if batch.get('parallel')),
         "native_model_batch_requests": len(native_model_batches),
         "native_model_batch_seconds": round(sum(batch['seconds'] for batch in native_model_batches), 3),
         "native_model_batch_request_errors": sum(batch['request_error'] is not None for batch in native_model_batches),

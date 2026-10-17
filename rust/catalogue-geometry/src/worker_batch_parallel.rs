@@ -1,9 +1,13 @@
 //! Deterministic bounded waves. Region/GEOS index stay on the request thread.
-//! Only owned OSM subsets and JSON cross threads; each thread creates its Store.
+//! Only owned OSM subsets and JSON cross threads; every job creates a fresh Store.
 use super::*;
 use std::panic::{catch_unwind, AssertUnwindSafe};
 use std::sync::atomic::{AtomicUsize, Ordering};
-use std::sync::Arc;
+use std::sync::{
+    mpsc::{self, Receiver, SyncSender},
+    Arc,
+};
+use std::thread::{Scope, ScopedJoinHandle};
 
 struct Outcome {
     job: Job,
@@ -41,7 +45,7 @@ fn catch_model(job: Job, run: impl FnOnce() -> Outcome) -> Outcome {
     }
 }
 // Reserve datasets in input order, then weight remaining model headroom by
-// dataset size. Integer arithmetic and fixed shares avoid timing-dependent OOMs.
+// dataset size. Integer arithmetic and fixed shares avoid timing-dependent budget failures.
 fn lane_limits(available: usize, estimates: &[usize]) -> Vec<Option<usize>> {
     let mut remaining = available;
     let mut limits: Vec<_> = estimates
@@ -73,6 +77,101 @@ fn lane_limits(available: usize, estimates: &[usize]) -> Vec<Option<usize>> {
     }
     limits
 }
+struct Task {
+    job: Job,
+    data: crate::pbf::Imported,
+    dataset_bytes: usize,
+    lane_limit: usize,
+    selection_seconds: f64,
+    wave: usize,
+}
+struct Run {
+    configuration: Value,
+    include_graph: bool,
+    epoch: Instant,
+    active: Arc<AtomicUsize>,
+    peak: Arc<AtomicUsize>,
+}
+struct Lane<'scope> {
+    tx: Option<SyncSender<Task>>,
+    rx: Receiver<Outcome>,
+    handle: Option<ScopedJoinHandle<'scope, ()>>,
+}
+impl Drop for Lane<'_> {
+    fn drop(&mut self) {
+        // Close input before joining, including early-return/unwind paths.
+        // One buffered result per lane prevents shutdown waiting on the reader.
+        self.tx.take();
+        if let Some(handle) = self.handle.take() {
+            let _ = handle.join();
+        }
+    }
+}
+fn serve<T, R>(rx: Receiver<T>, tx: SyncSender<R>, mut run: impl FnMut(T) -> R) {
+    while let Ok(task) = rx.recv() {
+        if tx.send(run(task)).is_err() {
+            break;
+        }
+    }
+}
+fn start_lane<'scope, 'env>(
+    scope: &'scope Scope<'scope, 'env>,
+    slot: usize,
+    run: &'env Run,
+) -> Result<Lane<'scope>, String> {
+    let (tx, input) = mpsc::sync_channel(0);
+    let (output, rx) = mpsc::sync_channel(1);
+    let handle = std::thread::Builder::new()
+        .name(format!("river-model-{slot}"))
+        .spawn_scoped(scope, move || {
+            serve(input, output, |task| model_task(task, slot, run))
+        })
+        .map_err(|message| format!("native model thread start failed: {message}"))?;
+    Ok(Lane {
+        tx: Some(tx),
+        rx,
+        handle: Some(handle),
+    })
+}
+fn model_task(task: Task, slot: usize, run: &Run) -> Outcome {
+    let Task {
+        job,
+        data,
+        dataset_bytes,
+        lane_limit,
+        selection_seconds,
+        wave,
+    } = task;
+    let started = run.epoch.elapsed().as_secs_f64();
+    let thread_id = format!("{:?}", std::thread::current().id());
+    let guard = Active::enter(Arc::clone(&run.active), &run.peak);
+    let mut outcome = catch_model(job.clone(), || {
+        // Every job gets fresh non-Send state on its persistent owning thread.
+        let mut local = Store::empty(lane_limit);
+        let dataset_key = format!("{}:dataset", job.save_as);
+        if let Err(message) = local.retain_dataset(dataset_key.clone(), data) {
+            return error(job, "selection", message, selection_seconds);
+        }
+        match local.batch_model(
+            job.clone(),
+            dataset_key,
+            &run.configuration,
+            run.include_graph,
+            selection_seconds,
+        ) {
+            Ok(row) => {
+                let model = local.values.remove(&job.save_as).map(|(v, _)| v);
+                Outcome { job, row, model }
+            }
+            Err(message) => error(job, "worker", message, 0.0),
+        }
+    });
+    drop(guard);
+    outcome.row["parallel"] = json!({"wave":wave,"slot":slot,
+        "thread_id":thread_id,"lane_limit_bytes":lane_limit,"dataset_estimated_bytes":dataset_bytes,
+        "started_seconds":started,"finished_seconds":run.epoch.elapsed().as_secs_f64()});
+    outcome
+}
 impl Store {
     pub(super) fn parallel_model_batch(
         &mut self,
@@ -82,153 +181,242 @@ impl Store {
         include_graph: bool,
         workers: usize,
     ) -> Result<Value, String> {
-        let epoch = Instant::now();
-        let active = Arc::new(AtomicUsize::new(0));
-        let peak = Arc::new(AtomicUsize::new(0));
-        let mut results = Vec::with_capacity(jobs.len());
-        for (wave_index, wave) in jobs.chunks(workers).enumerate() {
-            // Charge the source/index, foreign values and previous results first.
-            // Determine all shares before any model thread starts.
-            let available = self
-                .limit
-                .saturating_sub(self.bytes)
-                .saturating_sub(self.dataset_bytes)
-                .saturating_sub(self.regional_bytes);
-            let shares = wave.len();
-            let mut tasks = Vec::with_capacity(shares);
-            let mut outcomes: Vec<Option<Outcome>> = (0..shares).map(|_| None).collect();
-            for (slot, job) in wave.iter().enumerate() {
-                let started = Instant::now();
-                let selected = self
-                    .regional_select(key, &job.river_id)
-                    .map(|selection| selection.materialize(&self.datasets[key].0));
-                match selected {
-                    Err(message) => {
-                        outcomes[slot] = Some(error(
-                            job.clone(),
-                            "selection",
-                            message,
-                            started.elapsed().as_secs_f64(),
-                        ))
-                    }
-                    Ok(data) => {
-                        let estimate = Self::estimated_dataset_bytes(&data);
-                        tasks.push((
-                            slot,
-                            job.clone(),
-                            data,
-                            estimate,
-                            started.elapsed().as_secs_f64(),
-                        ));
-                    }
-                }
-            }
-            let estimates: Vec<_> = tasks.iter().map(|task| task.3).collect();
-            let limits = lane_limits(available, &estimates);
-            let tasks: Vec<_> = tasks
-                .into_iter()
-                .zip(limits)
-                .filter_map(
-                    |((slot, job, data, estimate, seconds), limit)| match limit {
-                        Some(limit) => Some((slot, job, data, estimate, limit, seconds)),
-                        None => {
-                            outcomes[slot] = Some(error(
-                                job,
-                                "selection",
-                                "parallel wave dataset byte estimate limit exceeded".into(),
-                                seconds,
-                            ));
-                            None
-                        }
-                    },
-                )
-                .collect();
-            std::thread::scope(|scope| {
-                let mut handles = Vec::with_capacity(tasks.len());
-                for (slot, job, data, dataset_bytes, lane_limit, selection_seconds) in tasks {
-                    let fallback = job.clone();
-                    let current = Arc::clone(&active);
-                    let peak = Arc::clone(&peak);
-                    let configuration = &configuration;
-                    let handle = std::thread::Builder::new().name(format!("river-model-{slot}"))
-                        .spawn_scoped(scope, move || {
-                            let started = epoch.elapsed().as_secs_f64();
-                            let thread_id = format!("{:?}", std::thread::current().id());
-                            let guard = Active::enter(current, &peak);
-                            let mut outcome = catch_model(job.clone(), || {
-                                // Construct non-Send geometry state only on its owning thread.
-                                let mut local = Store::empty(lane_limit);
-                                let dataset_key = format!("{}:dataset", job.save_as);
-                                if let Err(message) = local.retain_dataset(dataset_key.clone(), data) {
-                                    return error(job, "selection", message, selection_seconds);
-                                }
-                                match local.batch_model(job.clone(), dataset_key, configuration,
-                                    include_graph, selection_seconds) {
-                                    Ok(row) => {
-                                        let model = local.values.remove(&job.save_as).map(|(v, _)| v);
-                                        Outcome { job, row, model }
-                                    }
-                                    Err(message) => error(job, "worker", message, 0.0),
-                                }
-                            });
-                            drop(guard);
-                            outcome.row["parallel"] = json!({"wave":wave_index+1,"slot":slot,
-                                "thread_id":thread_id,"lane_limit_bytes":lane_limit,"dataset_estimated_bytes":dataset_bytes,
-                                "started_seconds":started,"finished_seconds":epoch.elapsed().as_secs_f64()});
-                            outcome
-                        });
-                    match handle {
-                        Ok(handle) => handles.push((slot, fallback, handle)),
+        let run = Run {
+            configuration,
+            include_graph,
+            epoch: Instant::now(),
+            active: Arc::new(AtomicUsize::new(0)),
+            peak: Arc::new(AtomicUsize::new(0)),
+        };
+        std::thread::scope(|scope| {
+            let mut lanes: Vec<Option<Lane<'_>>> =
+                (0..workers.min(jobs.len())).map(|_| None).collect();
+            let mut failed_lanes = vec![None; lanes.len()];
+            let mut results = Vec::with_capacity(jobs.len());
+            for (wave_index, wave) in jobs.chunks(workers).enumerate() {
+                // Charge the source/index, foreign values and previous results first.
+                // Determine all shares before any model thread starts.
+                let available = self
+                    .limit
+                    .saturating_sub(self.bytes)
+                    .saturating_sub(self.dataset_bytes)
+                    .saturating_sub(self.regional_bytes);
+                let shares = wave.len();
+                let mut tasks = Vec::with_capacity(shares);
+                let mut outcomes: Vec<Option<Outcome>> = (0..shares).map(|_| None).collect();
+                for (slot, job) in wave.iter().enumerate() {
+                    let started = Instant::now();
+                    let selected = self
+                        .regional_select(key, &job.river_id)
+                        .map(|selection| selection.materialize(&self.datasets[key].0));
+                    match selected {
                         Err(message) => {
                             outcomes[slot] = Some(error(
-                                fallback,
-                                "worker",
-                                format!("native model thread start failed: {message}"),
-                                0.0,
+                                job.clone(),
+                                "selection",
+                                message,
+                                started.elapsed().as_secs_f64(),
                             ))
                         }
-                    }
-                }
-                for (slot, fallback, handle) in handles {
-                    outcomes[slot] = Some(match handle.join() {
-                        Ok(outcome) => outcome,
-                        Err(_) => error(
-                            fallback,
-                            "worker",
-                            "native model thread join failed".into(),
-                            0.0,
-                        ),
-                    });
-                }
-            });
-            debug_assert_eq!(active.load(Ordering::SeqCst), 0);
-            // All threads are joined. Move outputs into the parent in input order.
-            for outcome in outcomes {
-                let mut outcome = outcome.ok_or("missing native model thread outcome")?;
-                if let Some(value) = outcome.model {
-                    match self.put(outcome.job.save_as.clone(), value) {
-                        Ok(retained) => outcome.row["retained"] = retained,
-                        Err(message) => {
-                            outcome.row.as_object_mut().unwrap().remove("retained");
-                            outcome.row["status"] = json!("error");
-                            outcome.row["error"] = json!({"phase":"result","message":message});
+                        Ok(data) => {
+                            let estimate = Self::estimated_dataset_bytes(&data);
+                            tasks.push((
+                                slot,
+                                job.clone(),
+                                data,
+                                estimate,
+                                started.elapsed().as_secs_f64(),
+                            ));
                         }
                     }
                 }
-                results.push(outcome.row);
+                let estimates: Vec<_> = tasks.iter().map(|task| task.3).collect();
+                let limits = lane_limits(available, &estimates);
+                let tasks: Vec<_> = tasks
+                    .into_iter()
+                    .zip(limits)
+                    .filter_map(
+                        |((slot, job, data, estimate, seconds), limit)| match limit {
+                            Some(limit) => Some((slot, job, data, estimate, limit, seconds)),
+                            None => {
+                                outcomes[slot] = Some(error(
+                                    job,
+                                    "selection",
+                                    "parallel wave dataset byte estimate limit exceeded".into(),
+                                    seconds,
+                                ));
+                                None
+                            }
+                        },
+                    )
+                    .collect();
+                let mut pending = Vec::with_capacity(tasks.len());
+                for (slot, job, data, dataset_bytes, lane_limit, selection_seconds) in tasks {
+                    if lanes[slot].is_none() && failed_lanes[slot].is_none() {
+                        match start_lane(scope, slot, &run) {
+                            Ok(lane) => lanes[slot] = Some(lane),
+                            Err(message) => failed_lanes[slot] = Some(message),
+                        }
+                    }
+                    if let Some(message) = &failed_lanes[slot] {
+                        outcomes[slot] = Some(error(job, "worker", message.clone(), 0.0));
+                        continue;
+                    }
+                    let lane = lanes[slot].as_ref().unwrap();
+                    let fallback = job.clone();
+                    let task = Task {
+                        job,
+                        data,
+                        dataset_bytes,
+                        lane_limit,
+                        selection_seconds,
+                        wave: wave_index + 1,
+                    };
+                    if lane.tx.as_ref().unwrap().send(task).is_err() {
+                        let message = "native model thread input disconnected".to_string();
+                        failed_lanes[slot] = Some(message.clone());
+                        outcomes[slot] = Some(error(fallback, "worker", message, 0.0));
+                    } else {
+                        pending.push((slot, fallback));
+                    }
+                }
+                for (slot, fallback) in pending {
+                    outcomes[slot] = Some(match lanes[slot].as_ref().unwrap().rx.recv() {
+                        Ok(outcome) => outcome,
+                        Err(_) => {
+                            let message = "native model thread output disconnected".to_string();
+                            failed_lanes[slot] = Some(message.clone());
+                            error(fallback, "worker", message, 0.0)
+                        }
+                    });
+                }
+                debug_assert_eq!(run.active.load(Ordering::SeqCst), 0);
+                // All jobs finished; threads wait without model state. Commit in input order.
+                for outcome in outcomes {
+                    let mut outcome = outcome.ok_or("missing native model thread outcome")?;
+                    if let Some(value) = outcome.model {
+                        match self.put(outcome.job.save_as.clone(), value) {
+                            Ok(retained) => outcome.row["retained"] = retained,
+                            Err(message) => {
+                                outcome.row.as_object_mut().unwrap().remove("retained");
+                                outcome.row["status"] = json!("error");
+                                outcome.row["error"] = json!({"phase":"result","message":message});
+                            }
+                        }
+                    }
+                    results.push(outcome.row);
+                }
             }
-        }
-        Ok(
-            json!({"schema_version":86,"execution":"parallel","jobs":results,
-            "parallel":{"workers_requested":workers,"max_active_workers":peak.load(Ordering::SeqCst),
+            let threads_started = lanes.iter().filter(|lane| lane.is_some()).count();
+            drop(lanes); // Close all inputs and join every thread before replying.
+            Ok(
+                json!({"schema_version":86,"execution":"parallel","jobs":results,
+            "parallel":{"workers_requested":workers,"max_active_workers":run.peak.load(Ordering::SeqCst),
+                "threads_started":threads_started,"thread_policy":"reuse_per_batch",
                 "waves":jobs.len().div_ceil(workers),"budget_policy":"dataset_weighted_per_wave"}}),
-        )
+            )
+        })
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn channel_runner_reuses_thread_after_caught_job_panic() {
+        std::thread::scope(|scope| {
+            let (tx, input) = mpsc::sync_channel(0);
+            let (output, rx) = mpsc::sync_channel(1);
+            let current = Arc::new(AtomicUsize::new(0));
+            let thread_current = Arc::clone(&current);
+            let peak = AtomicUsize::new(0);
+            let handle = scope.spawn(move || {
+                serve(input, output, |job: Job| {
+                    let mut outcome = catch_model(job.clone(), || {
+                        let _guard = Active::enter(Arc::clone(&thread_current), &peak);
+                        if job.river_id == "PANIC" {
+                            panic!("deliberate lane failure");
+                        }
+                        error(job, "test", "next job reached".into(), 0.0)
+                    });
+                    outcome.row["thread_id"] = json!(format!("{:?}", std::thread::current().id()));
+                    outcome
+                })
+            });
+            let mut ids = Vec::new();
+            for id in ["PANIC", "NEXT"] {
+                tx.send(Job {
+                    river_id: id.into(),
+                    save_as: id.into(),
+                })
+                .unwrap();
+                let result = rx.recv().unwrap();
+                assert_eq!(result.row["river_id"], id);
+                assert_eq!(
+                    result.row["error"]["phase"],
+                    if id == "PANIC" { "worker" } else { "test" }
+                );
+                ids.push(result.row["thread_id"].clone());
+                assert_eq!(current.load(Ordering::SeqCst), 0);
+            }
+            assert_eq!(ids[0], ids[1]);
+            drop(tx);
+            handle.join().unwrap();
+        });
+    }
+    #[test]
+    fn lane_drop_closes_input_and_joins_with_unread_buffered_result() {
+        std::thread::scope(|scope| {
+            let (tx, input) = mpsc::sync_channel::<Task>(0);
+            let (output, rx) = mpsc::sync_channel(1);
+            let joined = Arc::new(AtomicUsize::new(0));
+            let thread_joined = Arc::clone(&joined);
+            let handle = scope.spawn(move || {
+                output
+                    .send(error(
+                        Job {
+                            river_id: "BUFFERED".into(),
+                            save_as: "test".into(),
+                        },
+                        "test",
+                        "buffered".into(),
+                        0.0,
+                    ))
+                    .ok();
+                assert!(input.recv().is_err());
+                thread_joined.store(1, Ordering::SeqCst);
+            });
+            let result = catch_unwind(AssertUnwindSafe(|| {
+                let _lane = Lane {
+                    tx: Some(tx),
+                    rx,
+                    handle: Some(handle),
+                };
+                panic!("deliberate parent unwind");
+            }));
+            assert!(result.is_err());
+            assert_eq!(joined.load(Ordering::SeqCst), 1);
+        });
+    }
+    #[test]
+    fn lane_drop_joins_panicked_worker_without_propagating_scope_panic() {
+        std::thread::scope(|scope| {
+            let (tx, input) = mpsc::sync_channel::<Task>(0);
+            let (output, rx) = mpsc::sync_channel::<Outcome>(1);
+            let handle = scope.spawn(move || {
+                drop(input);
+                drop(output);
+                panic!("deliberate worker termination");
+            });
+            let lane = Lane {
+                tx: Some(tx),
+                rx,
+                handle: Some(handle),
+            };
+            assert!(lane.rx.recv().is_err());
+            drop(lane);
+        });
+    }
     #[test]
     fn weighted_shares_admit_large_dataset_and_conserve_budget() {
         assert_eq!(lane_limits(100, &[60, 10]), vec![Some(86), Some(14)]);
