@@ -21,11 +21,16 @@ rust/catalogue-geometry/Cargo.toml` aktualisiert werden. `osmium` wird weiterhin
 benötigt. Mehrere PBF-Eingaben und die bestehenden nativen Vorbereitungsvarianten
 bleiben möglich.
 
+Optional kann jetzt [begrenzte Rust-Modellparallelität](native-model-parallel.md)
+mit `--native-model-workers N` aktiviert werden. Dafür ist ein neuer Worker
+erforderlich; die folgenden Hinweise zum bisherigen Worker gelten für den
+seriellen Betrieb.
+
 Die Python-API heißt `build_regional_site(..., regional_backend="native",
 model_backend="native", jobs=1, native_model_batch_size=4, rust_command=...)`.
 Der Wert 0 schaltet die Integration aus; 1–1024 aktiviert sie. Ein explizites
 `jobs=1` ist erforderlich. `auto` und mehrere Jobs werden vor dem Regionsimport
-abgelehnt. Dies ist noch kein nativer Threadpool. Der bestehende parallele
+abgelehnt. Ohne `--native-model-workers N` bleibt die Modellberechnung seriell. Der bestehende parallele
 Regionalpfad und dessen optionale Worker-Wiederverwendung bleiben separat.
 
 ## Ablauf und Cache
@@ -127,8 +132,9 @@ Die reale Abnahme mit acht ausgewählten Niedersachsen-Flüssen, frischen
 Website-Ausgaben und der Reihenfolge aus/ein/ein/aus steht unter
 `docs/migration-proofs/niedersachsen-regional-model-batch-20261017.json`.
 Sie ersetzt keine Abnahme aller regionalen Flüsse oder eines Deutschland-Builds.
-Begrenzte Rust-Parallelität, weitere Ressourcensteuerung und eine vollständige
-native Cache-/Fortsetzungs-/Publikationssteuerung bleiben nächste Schritte.
+Begrenzte Rust-Parallelität ist [optional verfügbar](native-model-parallel.md).
+Weitere Ressourcensteuerung und eine vollständige native
+Cache-/Fortsetzungs-/Publikationssteuerung bleiben offen.
 
 Die reale Abnahme verwendet dieselbe gepinnte Niedersachsen-PBF und acht Flüsse:
 Leine, Elbe, Ise, Ilmenau, Böhme, Oker, Innerste und Mühlengraben. Alle Läufe
