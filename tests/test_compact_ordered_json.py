@@ -31,7 +31,10 @@ def test_compact_and_legacy_writers_are_byte_equal(newline,backend,worker,tmp_pa
         legacy=tmp_path/'old.json'
         session.call('--ordered-json',{'schema_version':52,'value':writer.ordered(value),
             'output_path':str(legacy),'newline':newline})
-        assert actual.read_bytes()==legacy.read_bytes()==expected
+        compact=tmp_path/'compact.json'
+        session.call('--compact-ordered-json',{'schema_version':83,'value':writer.ordered(value,compact=True),
+            'output_path':str(compact),'newline':newline})
+        assert actual.read_bytes()==compact.read_bytes()==legacy.read_bytes()==expected
         assert len(json.dumps(writer.ordered(value,compact=True))) < .7*len(json.dumps(writer.ordered(value)))
 
 
@@ -49,9 +52,9 @@ def test_bad_transport_or_response_preserves_artifact(corruption,worker,tmp_path
     original=writer._run
     def corrupt(command,flag,request,timeout,*,decoder):
         if corruption=='schema':request['schema_version']=52
-        elif corruption=='tag':request['value']={'bad':1}
-        elif corruption=='int':request['value']={'i':'01'}
-        elif corruption=='pair':request['value']={'o':[['n']]}
+        elif corruption=='tag':request['json']='{bad:1}'
+        elif corruption=='int':request['json']='01'
+        elif corruption=='pair':request['json']='{"x":}'
         if corruption in {'response','timeout'}:
             result=original(command,flag,request,timeout,decoder=decoder)
             if corruption=='timeout':raise ValueError('late timeout')

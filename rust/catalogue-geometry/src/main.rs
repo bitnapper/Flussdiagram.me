@@ -420,6 +420,10 @@ fn main() {
             println!("{}", artifact_json::run_ordered()?);
             return Ok(());
         }
+        if args.len() == 1 && args[0] == "--raw-ordered-json" {
+            println!("{}", artifact_json::run_raw_ordered()?);
+            return Ok(());
+        }
         if args.len() == 1 && args[0] == "--compact-ordered-json" {
             println!("{}", artifact_json::run_compact_ordered()?);
             return Ok(());

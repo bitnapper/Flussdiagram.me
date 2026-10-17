@@ -324,4 +324,5 @@ kompilieren; die CLI-Optionen bleiben gleich. Ablauf, Grenzen und Messwerte:
 [direkte Flussdatenübergabe](docs/native-subset-transfer.md).
 Die native JSON-Publikation nutzt außerdem einen kompakteren geordneten
 Transport und begrenzt Wasserflächen-Anfragen auf die veröffentlichten
-Flüsse: [Publikations-JSON](docs/native-publication-json.md).
+Flüsse: [Publikations-JSON](docs/native-publication-json.md) und
+[JSON-Text ohne Typbaum](docs/native-json-text.md).
