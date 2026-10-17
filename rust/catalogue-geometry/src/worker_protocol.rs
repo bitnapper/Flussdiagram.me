@@ -1,6 +1,8 @@
 //! Framed sequential requests, retained JSON and native PBF dataset handles.
 #[path = "worker_batch.rs"]
 mod batch;
+#[path = "worker_publication.rs"]
+mod publication;
 use serde::{de::DeserializeOwned, Deserialize};
 use serde_json::{json, Value};
 use std::cell::RefCell;
@@ -70,6 +72,11 @@ enum Operation {
         key: String,
         #[serde(default)]
         pointer: String,
+    },
+    ModelPublication {
+        key: String,
+        river_id: String,
+        schema_version: u32,
     },
     Drop {
         key: String,
@@ -781,6 +788,11 @@ pub(crate) fn serve(limit: usize) -> Result<(), String> {
                                     }
                                     Operation::Put { key, value } => store.put(key, value),
                                     Operation::Get { key, pointer } => store.get(&key, &pointer),
+                                    Operation::ModelPublication {
+                                        key,
+                                        river_id,
+                                        schema_version,
+                                    } => store.model_publication(&key, &river_id, schema_version),
                                     Operation::Drop { key } => {
                                         let removed = if let Some((_, n, _)) =
                                             store.datasets.remove(&key)

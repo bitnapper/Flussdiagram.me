@@ -106,6 +106,11 @@ class RustWorkerSession:
 
     def put(self,key,value):return self.operation({'op':'put','key':key,'value':value})
     def get(self,key,*,pointer=''):return self.operation({'op':'get','key':key,'pointer':pointer})
+
+    def model_publication(self,key,river_id,*,timeout=300):
+        return self.operation({'op':'model_publication','schema_version':87,
+            'key':key,'river_id':river_id},timeout=timeout)
+
     def drop(self,key):return self.operation({'op':'drop','key':key})
     def stats(self):return self.operation({'op':'stats'})
 
