@@ -2,6 +2,7 @@
 from contextlib import ExitStack
 from functools import wraps
 import inspect
+import json
 import sys
 import time
 from uuid import uuid4
@@ -13,7 +14,10 @@ from .worker_session import RustWorkerSession
 class RetainedRegionalIndex:
     """Keep selection in Rust; expose shared Python records to existing adapters."""
 
-    def __init__(self, dataset, session, paths=None, osmium_command='osmium'):
+    def __init__(self, dataset, session, paths=None, osmium_command='osmium', *, owns_dataset=False):
+        self.owns_dataset = owns_dataset
+        self.python_region_released = False
+        self.tag_orders = {}
         self._closed = False
         self.dataset = dataset
         self.session = session
@@ -49,13 +53,55 @@ class RetainedRegionalIndex:
         if timings is not None:
             timings['native_selection_seconds'] = round(time.perf_counter() - started, 6)
         started = time.perf_counter()
-        subset = OsmDataset(**{
-            name: {oid: getattr(self.dataset, name)[oid] for oid in selected[field]}
-            for name, field in [('nodes', 'node_ids'), ('ways', 'way_ids'), ('relations', 'relation_ids')]
-        })
+        if self.python_region_released:
+            subset = self.export_records(selected)
+        else:
+            subset = OsmDataset(**{
+                name: {oid: getattr(self.dataset, name)[oid] for oid in selected[field]}
+                for name, field in [('nodes', 'node_ids'), ('ways', 'way_ids'), ('relations', 'relation_ids')]
+            })
         if timings is not None:
             timings['materialization_seconds'] = round(time.perf_counter() - started, 6)
         return subset
+
+    def release_python_region(self):
+        if self.owns_dataset and not self.python_region_released:
+            # Native tag maps are canonical; keep only exceptions needed for the
+            # established metadata byte order, without retaining OSM objects.
+            self.tag_orders = {
+                name: {oid: tuple(obj.tags) for oid, obj in getattr(self.dataset, name).items()
+                       if list(obj.tags) != sorted(obj.tags)}
+                for name in ('nodes', 'ways', 'relations')}
+            self.dataset.nodes.clear()
+            self.dataset.ways.clear()
+            self.dataset.relations.clear()
+            self.python_region_released = True
+
+    def export_records(self, selection):
+        dataset = OsmDataset()
+        for field in ('node_ids', 'way_ids', 'relation_ids'):
+            ids = selection[field]
+            for offset in range(0, len(ids), 4096):
+                dataset.merge_json(self.session.dataset_records(self.key, **{field: ids[offset:offset+4096]}))
+        for name, orders in self.tag_orders.items():
+            for oid, obj in getattr(dataset, name).items():
+                if oid in orders:
+                    obj.tags = {key: obj.tags[key] for key in orders[oid]}
+        return dataset
+
+    def publication_dataset(self, catalogue, successful_dirs):
+        successful_ids = {path.name for path in successful_dirs}
+        rivers = [f for f in catalogue['features'] if
+                  (f['properties'].get('river_id') or f['properties'].get('wikidata_id')) in successful_ids
+                  and f.get('geometry')]
+        main_nodes = set()
+        for directory in successful_dirs:
+            model = json.loads((directory/'river.json').read_text(encoding='utf-8'))
+            main_nodes.update(model['main_path'])
+        selection = self.session.dataset_publication_select(self.key,
+            river_way_ids=sorted({wid for f in rivers for wid in f['properties'].get('osm_way_ids', [])}),
+            river_bounds=[f['bbox'] for f in rivers], extra_node_ids=sorted(main_nodes))
+        return self.export_records(selection)
 
     def retain_river(self, river_id):
         self.session.dataset_regional_subset(self.key, river_id, save_as=self.river_key)
@@ -105,13 +151,28 @@ def native_regional_session(function):
         limit = options['native_cache_mib']
         if type(limit) is not int or limit <= 0:
             raise ValueError('Native cache MiB must be a positive integer')
+        if options['dataset'] is None and not options['native_region_pbf_paths']:
+            raise ValueError('A dataset-free regional build requires native PBF inputs')
         with ExitStack() as stack:
             session = options['rust_command']
             if not isinstance(session, RustWorkerSession):
                 session = stack.enter_context(RustWorkerSession(session, cache_limit_bytes=limit * 1024**2))
             if options['progress'] is not None:
                 options['progress']('Native Region: Quelle importieren und Auswahlindizes vorbereiten …')
-            region = RetainedRegionalIndex(options['dataset'], session, options['native_region_pbf_paths'], options['osmium_command'])
+            owns_dataset = options['dataset'] is None
+            preparation_started = time.perf_counter()
+            if owns_dataset:
+                if not options['native_region_pbf_paths']:
+                    raise ValueError('A dataset-free regional build requires native PBF inputs')
+                from .pbf import load_pbf_dataset, REGIONAL_FILTER_EXPRESSIONS
+                options['dataset'] = OsmDataset()
+                for path in options['native_region_pbf_paths']:
+                    options['dataset'].merge_dataset(load_pbf_dataset(path, options['osmium_command'], REGIONAL_FILTER_EXPRESSIONS))
+            python_preparation_seconds = time.perf_counter() - preparation_started
+            region = RetainedRegionalIndex(options['dataset'], session, options['native_region_pbf_paths'], options['osmium_command'], owns_dataset=owns_dataset)
+            region.started = preparation_started
+            if owns_dataset:
+                region.timings['python_region_preparation_seconds'] = round(python_preparation_seconds, 3)
             options['rust_command'] = session
             options['_native_region'] = region
             try:

@@ -112,3 +112,7 @@ Eingabe-, Quell-, Worker- und Artefakthashes sowie Zeit-/RSS-Werte stehen im
 Offen bleiben parallele Koordination, Abbau der vollständigen Python-Region
 und eine wiederholte breitere Leistungs-/RAM-Abnahme. GitHub-CI ist auf
 Nutzerwunsch keine Abschlussbedingung; Python bleibt Standard.
+
+Der anschließende kompakte CLI-Pfad gibt die temporäre Python-Region bereits
+nach Katalog und QA frei und lädt gezielte Adapterrecords nach. Ablauf,
+Besitzvertrag und neuer Nachweis: [native-compact-region.md](native-compact-region.md).
