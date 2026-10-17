@@ -1,5 +1,9 @@
 # Kompakter Transport für die native JSON-Publikation
 
+Dieser Nachweis beschreibt den Schritt aus #448. Der aktuelle Publikationspfad
+verwendet anschließend [JSON-Text ohne Typbaum](native-json-text.md); Schema 83
+bleibt verfügbar.
+
 Das Profil der Niedersachsen-Publikation zeigt einen großen Aufwand im
 geordneten JSON-Dateischreiber: rund 11 von 14 profilierten Sekunden der
 Wasserflächen-Publikation betreffen die zehn JSON-Schreiboperationen.

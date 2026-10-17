@@ -1,5 +1,5 @@
 //! Compact UTF-8 JSON with the established Python float spelling and field order.
-use serde::de::{EnumAccess, VariantAccess, Visitor};
+use serde::de::{EnumAccess, MapAccess, VariantAccess, Visitor};
 use serde::Deserialize;
 use serde_json::{json, Value};
 #[derive(Deserialize)]
@@ -146,6 +146,94 @@ pub fn run_compact_ordered() -> Result<Value, String> {
     }
     write_ordered(request.value.0, &request.output_path, request.newline)
 }
+/// JSON text protects object order and integer lexemes from the worker envelope.
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct RawRequest {
+    schema_version: u32,
+    json: String,
+    output_path: std::path::PathBuf,
+    newline: bool,
+}
+struct RawObject<'a>(Vec<(String, &'a serde_json::value::RawValue)>);
+impl<'de> Deserialize<'de> for RawObject<'de> {
+    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        struct ObjectVisitor;
+        impl<'de> Visitor<'de> for ObjectVisitor {
+            type Value = RawObject<'de>;
+            fn expecting(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
+                f.write_str("an ordered JSON object")
+            }
+            fn visit_map<A: MapAccess<'de>>(self, mut map: A) -> Result<Self::Value, A::Error> {
+                let mut fields = Vec::new();
+                while let Some(pair) = map.next_entry()? {
+                    fields.push(pair);
+                }
+                Ok(RawObject(fields))
+            }
+        }
+        deserializer.deserialize_map(ObjectVisitor)
+    }
+}
+/// Re-encode into one output buffer without constructing a typed value tree.
+/// RawValue preserves unbounded integer tokens and duplicate object members.
+fn encode_raw(raw: &serde_json::value::RawValue, out: &mut String) -> Result<(), String> {
+    let text = raw.get();
+    match text.as_bytes()[0] {
+        b'{' => {
+            let fields: RawObject<'_> = serde_json::from_str(text).map_err(|e| e.to_string())?;
+            out.push('{');
+            for (i, (key, value)) in fields.0.into_iter().enumerate() {
+                if i > 0 {
+                    out.push(',');
+                }
+                out.push_str(&serde_json::to_string(&key).map_err(|e| e.to_string())?);
+                out.push(':');
+                encode_raw(value, out)?;
+            }
+            out.push('}');
+        }
+        b'[' => {
+            let values: Vec<&serde_json::value::RawValue> =
+                serde_json::from_str(text).map_err(|e| e.to_string())?;
+            out.push('[');
+            for (i, value) in values.into_iter().enumerate() {
+                if i > 0 {
+                    out.push(',');
+                }
+                encode_raw(value, out)?;
+            }
+            out.push(']');
+        }
+        b'"' => {
+            let value: String = serde_json::from_str(text).map_err(|e| e.to_string())?;
+            out.push_str(&serde_json::to_string(&value).map_err(|e| e.to_string())?);
+        }
+        b'n' | b't' | b'f' => out.push_str(text),
+        _ if text.contains(['.', 'e', 'E']) => {
+            let value: f64 = serde_json::from_str(text).map_err(|e| e.to_string())?;
+            let value = serde_json::Number::from_f64(value).ok_or("non-finite JSON number")?;
+            out.push_str(&number(&value));
+        }
+        _ => out.push_str(if text == "-0" { "0" } else { text }),
+    }
+    Ok(())
+}
+pub fn run_raw_ordered() -> Result<Value, String> {
+    let request: RawRequest = crate::worker_protocol::read_request().map_err(|e| e.to_string())?;
+    if request.schema_version != 84 {
+        return Err("invalid raw ordered JSON schema".into());
+    }
+    let raw: &serde_json::value::RawValue =
+        serde_json::from_str(&request.json).map_err(|e| e.to_string())?;
+    let mut content = String::with_capacity(request.json.len() + usize::from(request.newline));
+    encode_raw(raw, &mut content)?;
+    if request.newline {
+        content.push('\n');
+    }
+    write(&request.output_path, &content)?;
+    Ok(json!({"schema_version":1,"bytes":content.len()}))
+}
 pub fn run_ordered() -> Result<Value, String> {
     let request: OrderedRequest =
         crate::worker_protocol::read_request().map_err(|e| e.to_string())?;
@@ -268,6 +356,26 @@ pub fn run() -> Result<Value, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn raw_json_preserves_duplicate_members_and_integer_tokens() {
+        let raw = serde_json::from_str(
+            r#"{"z":[123456789012345678901234567890,1E-5,-0.00],"a":null,"z":true}"#,
+        )
+        .unwrap();
+        let mut out = String::new();
+        encode_raw(raw, &mut out).unwrap();
+        assert_eq!(
+            out,
+            r#"{"z":[123456789012345678901234567890,1e-05,-0.0],"a":null,"z":true}"#
+        );
+    }
+    #[test]
+    fn raw_json_rejects_overflow_and_invalid_unicode() {
+        for text in [r#"[1e400]"#, r#"{"x":"\ud800"}"#] {
+            let raw = serde_json::from_str(text).unwrap();
+            assert!(encode_raw(raw, &mut String::new()).is_err());
+        }
+    }
     #[test]
     fn compact_tree_keeps_order_and_numeric_types() {
         let wire = json!({"o":[[{"s":"z"},{"a":["n",{"b":true},{"i":"123456789012345678901234567890"}]}],

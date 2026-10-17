@@ -1,4 +1,4 @@
-"""Native JSON spelling with an explicit ordered, lossless transport tree."""
+"""Native JSON spelling with lossless, ordered JSON text transport."""
 import json
 import math
 import os
@@ -40,7 +40,11 @@ def write_json(value, path, *, backend="python", rust_command=None, newline=Fals
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(json.dumps(value, ensure_ascii=False, separators=(",", ":")) + ("\n" if newline else ""), encoding="utf-8")
         return path
-    request = {"schema_version": 83, "value": ordered(value, compact=True), "newline": newline}
+    # Text preserves member order, duplicate converted keys and arbitrary-size
+    # integers across the worker's ordinary serde_json::Value envelope.
+    request = {"schema_version": 84, "json": json.dumps(
+        value, ensure_ascii=False, allow_nan=False, separators=(",", ":")
+    ), "newline": newline}
     with staged_artifact(path) as staged:
         request["output_path"] = os.fspath(staged)
         def decode(result):
@@ -48,7 +52,7 @@ def write_json(value, path, *, backend="python", rust_command=None, newline=Fals
                     or type(result["schema_version"]) is not int or result["schema_version"] != 1
                     or type(result["bytes"]) is not int or result["bytes"] != staged.stat().st_size):
                 raise ValueError("invalid native JSON write response")
-        _run(rust_command, "--compact-ordered-json", request, 300, decoder=decode)
+        _run(rust_command, "--raw-ordered-json", request, 300, decoder=decode)
         if backend == "compare":
             expected = (json.dumps(value, ensure_ascii=False, separators=(",", ":")) + ("\n" if newline else "")).encode("utf-8")
             if staged.read_bytes() != expected:
