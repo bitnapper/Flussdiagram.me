@@ -97,3 +97,12 @@ Die Messung umfasst drei ausgewählte Flüsse, nicht alle Kataloggewässer oder
 Deutschland. Zwei Läufe pro Stand in einer Umgebung belegen keine allgemeine
 Skalierung. Prozessbaum-RSS wird alle 50 ms abgetastet; gemeinsame Seiten
 können mehrfach zählen und kurze Spitzen fehlen.
+
+## Folgeuntersuchung zur Bereinigung
+
+Die [Kachel-Diagnose](native-tile-cleanup.md) grenzt die beobachteten Reste auf
+einen sporadischen Effekt im Arbeitsverzeichnis dieser Ausführungsumgebung
+ein. Derselbe produktive Code liefert unter `/tmp` einen vollständigen sauberen
+Regional-Build mit 475 bytegleichen veröffentlichten Dateien. Die genaue
+Ursache bleibt offen; ein Werkzeug ermöglicht den Vergleich mehrerer
+Ausgabeorte und spätere Prüfungen im selben JSON-Bericht.
