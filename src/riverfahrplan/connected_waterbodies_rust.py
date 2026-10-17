@@ -43,12 +43,15 @@ def _check_compare(actual, expected, label):
 def prepare(dataset, catalogue, successful_ids, *, backend, rust_command, reference):
     validate_backend(backend,rust_command)
     request=_request('prepare')
+    rivers=[f for f in catalogue['features']
+            if (f['properties'].get('river_id') or f['properties'].get('wikidata_id')) in successful_ids
+            and f.get('geometry')]
     def coordinate(v): return v if math.isfinite(v) else None
     request.update(geodesic_runtime=geodesic_runtime_contract(),sum_mode='compensated' if sum([1e16,1.,1.])==1e16+2. else 'plain',
         nodes=[{'id':key,'lon':coordinate(n.lon),'lat':coordinate(n.lat)} for key,n in dataset.nodes.items()],
         ways=[{'key':key,'id':w.osm_id,'nodes':w.node_ids,'tags':w.tags} for key,w in dataset.ways.items()],
         relations=[{'id':r.osm_id,'tags':r.tags,'members':[{'object_type':m.get('type'),'reference':reference_id(m.get('ref')),'role':m.get('role')} for m in r.members]} for r in dataset.relations.values()],
-        catalogue=catalogue,successful_ids=sorted(successful_ids))
+        catalogue={**catalogue,'features':rivers},successful_ids=sorted(successful_ids))
     known={'way':{w.osm_id:w for w in dataset.ways.values()},'relation':{r.osm_id:r for r in dataset.relations.values()}}
     model_fields=('entity_kind','river_id','wikidata_id','name','waterbody_kind','area_m2','perimeter_m','connections','metadata','events','branches','passages','source_branches')
     props_fields=('entity_kind','feature_type','river_id','wikidata_id','name','diagram_available','detail_available','geometry_complete','waterway_types','osm_relation_ids','osm_way_ids')
@@ -56,7 +59,7 @@ def prepare(dataset, catalogue, successful_ids, *, backend, rust_command, refere
         if type(value) is not dict or set(value)!={'records','findings','fallback'} or type(value['records']) is not list or type(value['findings']) is not list or type(value['fallback']) is not dict:
             raise ValueError('invalid native waterbody plan')
         fallback={}
-        for f in catalogue['features']:
+        for f in rivers:
             identity=f['properties'].get('river_id') or f['properties'].get('wikidata_id')
             if identity in successful_ids and f.get('geometry'):
                 fallback[identity]=f['geometry']

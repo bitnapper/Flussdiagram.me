@@ -322,3 +322,6 @@ Die parallelen Flussworker erhalten ihre nativen Daten inzwischen direkt
 über temporäre, von Rust geschriebene Teilmengen. Dafür den Rust-Worker neu
 kompilieren; die CLI-Optionen bleiben gleich. Ablauf, Grenzen und Messwerte:
 [direkte Flussdatenübergabe](docs/native-subset-transfer.md).
+Die native JSON-Publikation nutzt außerdem einen kompakteren geordneten
+Transport und begrenzt Wasserflächen-Anfragen auf die veröffentlichten
+Flüsse: [Publikations-JSON](docs/native-publication-json.md).
