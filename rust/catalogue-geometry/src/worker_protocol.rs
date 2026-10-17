@@ -1,4 +1,6 @@
 //! Framed sequential requests, retained JSON and native PBF dataset handles.
+#[path = "worker_batch.rs"]
+mod batch;
 use serde::{de::DeserializeOwned, Deserialize};
 use serde_json::{json, Value};
 use std::cell::RefCell;
@@ -168,6 +170,14 @@ enum Operation {
         key: String,
         river_id: String,
         save_as: String,
+    },
+    DatasetRegionalModelBatch {
+        key: String,
+        schema_version: u32,
+        jobs: Vec<batch::Job>,
+        configuration: Value,
+        #[serde(default)]
+        include_graph: bool,
     },
     DatasetGraph {
         key: String,
@@ -952,6 +962,19 @@ pub(crate) fn serve(limit: usize) -> Result<(), String> {
                                         river_id,
                                         save_as,
                                     } => store.regional_subset(key, river_id, save_as),
+                                    Operation::DatasetRegionalModelBatch {
+                                        key,
+                                        schema_version,
+                                        jobs,
+                                        configuration,
+                                        include_graph,
+                                    } => store.regional_model_batch(
+                                        &key,
+                                        schema_version,
+                                        jobs,
+                                        configuration,
+                                        include_graph,
+                                    ),
                                     Operation::DatasetGraph {
                                         key,
                                         river_id,
