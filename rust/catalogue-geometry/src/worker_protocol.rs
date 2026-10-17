@@ -661,11 +661,19 @@ fn dispatch(mode: &str) -> Result<Value, String> {
         _ => Err("unsupported persistent worker mode".into()),
     }
 }
-pub(crate) fn execute(mode: &str, value: Value) -> Result<Value, String> {
+struct RequestGuard;
+impl Drop for RequestGuard {
+    fn drop(&mut self) {
+        REQUEST.with(|r| r.borrow_mut().take());
+    }
+}
+fn with_request<T>(value: Value, run: impl FnOnce() -> T) -> T {
     REQUEST.with(|r| *r.borrow_mut() = Some(value));
-    let result = dispatch(mode);
-    REQUEST.with(|r| r.borrow_mut().take());
-    result
+    let _guard = RequestGuard;
+    run()
+}
+pub(crate) fn execute(mode: &str, value: Value) -> Result<Value, String> {
+    with_request(value, || dispatch(mode))
 }
 pub(crate) fn serve(limit: usize) -> Result<(), String> {
     if limit == 0 {
@@ -1176,5 +1184,29 @@ mod raw_import_tests {
             };
             assert!(serde_json::from_str::<crate::dataset_input::Input>(dataset.get()).is_err());
         }
+    }
+}
+
+#[cfg(test)]
+mod request_cleanup_tests {
+    use super::*;
+    #[test]
+    fn unwind_clears_unconsumed_request_before_next_job() {
+        let result = std::panic::catch_unwind(|| {
+            with_request(json!({"previous":"payload"}), || {
+                assert!(REQUEST.with(|r| r.borrow().is_some()));
+                panic!("deliberate request failure");
+            })
+        });
+        assert!(result.is_err());
+        assert!(REQUEST.with(|r| r.borrow().is_none()));
+        let next: Value = with_request(json!({"next":true}), || read_request().unwrap());
+        assert_eq!(next, json!({"next":true}));
+        assert!(REQUEST.with(|r| r.borrow().is_none()));
+    }
+    #[test]
+    fn dispatch_error_clears_unconsumed_request() {
+        assert!(execute("--unsupported-test-mode", json!({"unread":true})).is_err());
+        assert!(REQUEST.with(|r| r.borrow().is_none()));
     }
 }
