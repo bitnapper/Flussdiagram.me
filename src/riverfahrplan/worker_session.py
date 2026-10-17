@@ -129,6 +129,12 @@ class RustWorkerSession:
                                'osmium_command':os.fspath(osmium_command),'filters':list(REGIONAL_FILTER_EXPRESSIONS if filters is None else filters),
                                'casefold':folds,'whitespace':spaces},timeout=timeout)
 
+    def dataset_structural_qa(self,key,selected_ids=None,*,timeout=300):
+        """Read structural findings directly from a retained source."""
+        from .structural_qa_rust import decode
+        return decode(self.operation({'op':'dataset_structural_qa','key':key,
+            'selected_ids':None if selected_ids is None else list(selected_ids)},timeout=timeout))
+
     def dataset_records(self,key,*,node_ids=(),way_ids=(),relation_ids=(),timeout=300):
         """Export requested records in the supplied order without retaining copies."""
         return self.operation({'op':'dataset_records','key':key,'node_ids':list(node_ids),

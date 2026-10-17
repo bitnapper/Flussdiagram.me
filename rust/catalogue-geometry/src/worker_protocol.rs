@@ -120,6 +120,10 @@ enum Operation {
         way_ids: Vec<i64>,
         relation_ids: Vec<i64>,
     },
+    DatasetStructuralQa {
+        key: String,
+        selected_ids: Option<HashSet<String>>,
+    },
     DatasetPublicationSelect {
         key: String,
         river_way_ids: Vec<i64>,
@@ -818,6 +822,13 @@ pub(crate) fn serve(limit: usize) -> Result<(), String> {
                                             store.result(value, Some(save_as), false)
                                         })
                                     }
+                                    Operation::DatasetStructuralQa { key, selected_ids } => store
+                                        .datasets
+                                        .get(&key)
+                                        .ok_or_else(|| "unknown retained dataset".to_string())
+                                        .and_then(|(data, _, _)| {
+                                            crate::structural_qa::retained(data, selected_ids)
+                                        }),
                                     Operation::DatasetRecords {
                                         key,
                                         node_ids,

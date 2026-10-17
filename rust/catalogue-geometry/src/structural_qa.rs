@@ -2,6 +2,7 @@
 use crate::raw::{self, Tags};
 use serde::Deserialize;
 use serde_json::{json, Value};
+use std::borrow::Cow;
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -17,26 +18,26 @@ struct Member {
 }
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
-struct Relation {
+struct Relation<'a> {
     id: i64,
-    tags: Tags,
+    tags: Cow<'a, Tags>,
     members: Vec<RawMember>,
 }
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
-struct Way {
+struct Way<'a> {
     key: i64,
-    nodes: Vec<i64>,
-    tags: Tags,
+    nodes: Cow<'a, [i64]>,
+    tags: Cow<'a, Tags>,
 }
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
-struct Request {
+struct Request<'a> {
     schema_version: u32,
     node_ids: Vec<i64>,
     relation_keys: Vec<i64>,
-    ways: Vec<Way>,
-    relations: Vec<Relation>,
+    ways: Vec<Way<'a>>,
+    relations: Vec<Relation<'a>>,
     selected_ids: Option<HashSet<String>>,
 }
 fn finding(
@@ -100,7 +101,7 @@ fn build(r: Request) -> Result<Value, String> {
         .filter(|rel| {
             raw::waterway(&raw::Relation {
                 id: rel.id,
-                tags: rel.tags.clone(),
+                tags: rel.tags.as_ref().clone(),
                 members: Vec::new(),
             }) && r
                 .selected_ids
@@ -311,4 +312,53 @@ fn build(r: Request) -> Result<Value, String> {
 pub fn run() -> Result<Value, String> {
     let request = crate::worker_protocol::read_request().map_err(|e| e.to_string())?;
     build(request)
+}
+
+/// Run the same rules over retained records without copying Way geometry/tags.
+pub(super) fn retained(
+    data: &crate::pbf::Imported,
+    selected_ids: Option<HashSet<String>>,
+) -> Result<Value, String> {
+    let order = data
+        .order
+        .as_ref()
+        .ok_or("missing dataset insertion order")?;
+    build(Request {
+        schema_version: 45,
+        node_ids: order.nodes.clone(),
+        relation_keys: order.relations.clone(),
+        ways: order
+            .ways
+            .iter()
+            .map(|id| {
+                let way = &data.ways[id];
+                Way {
+                    key: *id,
+                    nodes: Cow::Borrowed(&way.nodes),
+                    tags: Cow::Borrowed(&way.tags),
+                }
+            })
+            .collect(),
+        relations: order
+            .relations
+            .iter()
+            .map(|id| {
+                let rel = &data.relations[id];
+                Relation {
+                    id: *id,
+                    tags: Cow::Borrowed(&rel.tags),
+                    members: rel
+                        .members
+                        .iter()
+                        .map(|m| RawMember {
+                            kind: Some(m.kind.clone()),
+                            reference: m.r#ref.map(|id| json!(id)),
+                            role: m.role.clone(),
+                        })
+                        .collect(),
+                }
+            })
+            .collect(),
+        selected_ids,
+    })
 }
