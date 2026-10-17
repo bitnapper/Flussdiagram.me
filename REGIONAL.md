@@ -301,3 +301,12 @@ serielle und parallele Läufe sowie `--incremental` mit eigenem Backend-
 Fingerabdruck. `--resume` ist dabei wie bei den bisherigen Rust-Backends
 gesperrt. Python bleibt Standard. Details und verbleibende Python-Anteile:
 [nativer Modelleinstieg](docs/native-model-entry-migration.md).
+
+Für serielle PBF-Builds kann zusätzlich `--regional-backend native --jobs 1
+--structural-qa-backend rust` gewählt werden. Dieser Einstieg bereitet Katalog
+und QA ohne vollständige Python-OSM-Region vor. Die ursprüngliche
+Tag-Schlüsselreihenfolge wird direkt beim nativen Import erhalten; ein
+zusätzlicher XML-Schlüsselstrom ist nicht mehr nötig. Python bleibt Standard.
+Details und Messgrenzen:
+[native Regionalvorbereitung](docs/native-regional-preparation.md) und
+[PBF-Tag-Reihenfolge](docs/native-pbf-tag-order.md).

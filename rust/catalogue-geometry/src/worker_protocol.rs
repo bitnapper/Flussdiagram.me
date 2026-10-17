@@ -31,6 +31,11 @@ struct Frame<'a> {
 fn yes() -> bool {
     true
 }
+struct PbfImportOptions {
+    casefold: HashMap<char, String>,
+    whitespace: String,
+    preserve_tag_order: bool,
+}
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Binding {
@@ -72,6 +77,8 @@ enum Operation {
         filters: Vec<String>,
         casefold: HashMap<char, String>,
         whitespace: String,
+        #[serde(default)]
+        preserve_tag_order: bool,
     },
     DatasetModelFinalize {
         key: String,
@@ -119,6 +126,8 @@ enum Operation {
         node_ids: Vec<i64>,
         way_ids: Vec<i64>,
         relation_ids: Vec<i64>,
+        #[serde(default)]
+        preserve_tag_order: bool,
     },
     DatasetStructuralQa {
         key: String,
@@ -295,13 +304,18 @@ impl Store {
         paths: Vec<String>,
         command: String,
         filters: Vec<String>,
-        folds: HashMap<char, String>,
-        spaces: String,
+        options: PbfImportOptions,
     ) -> Result<Value, String> {
+        let PbfImportOptions {
+            casefold: folds,
+            whitespace: spaces,
+            preserve_tag_order,
+        } = options;
         if key.is_empty() || key.len() > 256 || self.values.contains_key(&key) {
             return Err("invalid dataset key or retained key type".into());
         }
-        let mut data = crate::pbf::read(paths, &command, &filters, true)?;
+        let mut data =
+            crate::pbf::read_with_tag_order(paths, &command, &filters, true, preserve_tag_order)?;
         let spaces: HashSet<char> = spaces.chars().collect();
         for w in data.ways.values_mut() {
             w.name_key = crate::pbf::normalize(crate::raw::tag(&w.tags, "name"), &folds, &spaces);
@@ -346,6 +360,9 @@ impl Store {
             bytes = bytes.saturating_add(
                 (o.nodes.capacity() + o.ways.capacity() + o.relations.capacity()).saturating_mul(8),
             );
+        }
+        if let Some(orders) = &data.tag_orders {
+            bytes = bytes.saturating_add(orders.estimated_bytes());
         }
         let old = self.datasets.get(&key).map_or(0, |v| v.1);
         let total = self
@@ -708,13 +725,17 @@ pub(crate) fn serve(limit: usize) -> Result<(), String> {
                                         filters,
                                         casefold,
                                         whitespace,
+                                        preserve_tag_order,
                                     } => store.import_pbf(
                                         key,
                                         paths,
                                         osmium_command,
                                         filters,
-                                        casefold,
-                                        whitespace,
+                                        PbfImportOptions {
+                                            casefold,
+                                            whitespace,
+                                            preserve_tag_order,
+                                        },
                                     ),
                                     Operation::DatasetModelFeatures {
                                         key,
@@ -845,6 +866,7 @@ pub(crate) fn serve(limit: usize) -> Result<(), String> {
                                         node_ids,
                                         way_ids,
                                         relation_ids,
+                                        preserve_tag_order,
                                     } => store
                                         .datasets
                                         .get(&key)
@@ -855,6 +877,7 @@ pub(crate) fn serve(limit: usize) -> Result<(), String> {
                                                 node_ids,
                                                 way_ids,
                                                 relation_ids,
+                                                preserve_tag_order,
                                             )
                                         }),
                                     Operation::DatasetPublicationSelect {
@@ -1006,6 +1029,7 @@ mod model_update_tests {
             ways: HashMap::new(),
             relations: HashMap::new(),
             node_tags: HashMap::new(),
+            tag_orders: None,
             order: None,
         };
         s.retain_dataset("data".into(), data).unwrap();

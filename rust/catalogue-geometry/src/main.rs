@@ -37,6 +37,7 @@ mod passage_nodes;
 mod passage_polygons;
 mod path_events;
 mod pbf;
+mod pbf_tag_order;
 mod proj_geod;
 mod radial_svg;
 mod raw;

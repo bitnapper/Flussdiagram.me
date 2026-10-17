@@ -314,6 +314,7 @@ pub(super) fn run(pbf: bool) -> Result<GraphResponse, String> {
         ways: HashMap::new(),
         relations: HashMap::new(),
         node_tags: HashMap::new(),
+        tag_orders: None,
         order: Some(pbf::DatasetOrder::default()),
     };
     for n in input.nodes {

@@ -35,7 +35,8 @@ class RetainedRegionalIndex:
             if paths is None:
                 session.import_dataset(self.key, dataset, timeout=1800)
             else:
-                imported = session.import_pbf(self.key, paths, osmium_command=osmium_command, timeout=1800)
+                imported = session.import_pbf(self.key, paths, osmium_command=osmium_command, timeout=1800,
+                    **({'preserve_tag_order':True} if native_preparation else {}))
                 expected = {name: len(getattr(dataset, name)) for name in ('nodes', 'ways', 'relations')}
                 if not native_preparation and imported['dataset_counts'] != expected:
                     raise ValueError('Native regional PBF source differs from the Python dataset')
@@ -44,10 +45,6 @@ class RetainedRegionalIndex:
             if native_preparation:
                 self.catalogue, self.way_river_ids = session.dataset_catalogue(self.key)
                 self.timings['native_catalogue_seconds'] = round(time.perf_counter() - started, 3)
-                started = time.perf_counter()
-                from .pbf import load_pbf_tag_orders
-                self.tag_orders = load_pbf_tag_orders(paths, osmium_command)
-                self.timings['tag_order_scan_seconds'] = round(time.perf_counter() - started, 3)
                 started = time.perf_counter()
             session.dataset_regional_index(self.key)
             # Existing links use the same synthetic way identities as the catalogue.
@@ -113,7 +110,16 @@ class RetainedRegionalIndex:
         for field in ('node_ids', 'way_ids', 'relation_ids'):
             ids = selection[field]
             for offset in range(0, len(ids), 4096):
-                dataset.merge_json(self.session.dataset_records(self.key, **{field: ids[offset:offset+4096]}))
+                records = self.session.dataset_records(self.key,
+                    preserve_tag_order=self.native_preparation, **{field: ids[offset:offset+4096]})
+                for obj in records.get('elements', []):
+                    if 'tag_keys' in obj:
+                        keys, tags = obj['tag_keys'], obj['tags']
+                        if (type(keys) is not list or any(type(k) is not str for k in keys)
+                                or len(keys) != len(tags) or set(keys) != set(tags)):
+                            raise ValueError('invalid native PBF tag-key order')
+                        obj['tags'] = {key:tags[key] for key in keys}
+                dataset.merge_json(records)
         for name, orders in self.tag_orders.items():
             for oid, obj in getattr(dataset, name).items():
                 if oid in orders:

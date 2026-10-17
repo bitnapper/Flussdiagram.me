@@ -104,6 +104,10 @@ impl Selection {
     }
     pub(crate) fn materialize(&self, data: &pbf::Imported) -> pbf::Imported {
         pbf::Imported {
+            tag_orders: data
+                .tag_orders
+                .as_ref()
+                .map(|orders| orders.subset(&self.nodes, &self.ways, &self.relations)),
             nodes: self
                 .nodes
                 .iter()
