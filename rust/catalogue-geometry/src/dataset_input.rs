@@ -37,6 +37,7 @@ impl Input {
             ways: HashMap::new(),
             relations: HashMap::new(),
             node_tags: HashMap::new(),
+            tag_orders: None,
             order: Some(pbf::DatasetOrder::default()),
         };
         let order = data.order.as_mut().unwrap();

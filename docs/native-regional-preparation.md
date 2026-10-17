@@ -31,21 +31,16 @@ Zurück kommen der Katalog und die Zuordnung der Way-only-Komponenten.
 Python validiert die Antwort und stellt die bisherige Reihenfolge der
 Dokumentschlüssel für bytegleiche Publikation her.
 
-Rust-Tags besitzen eine kanonische Schlüsselreihenfolge. Um die bisherige
-Reihenfolge der Metadaten zu erhalten, liest Python zusätzlich den gefilterten
-OSM-XML-Strom und speichert Tag-Schlüssel. Dabei werden keine regionalen
-`OsmNode`-, `OsmWay`- oder `OsmRelation`-Objekte und keine Koordinaten oder
-Mitgliedslisten aufgebaut. Innerhalb eines Extrakts gelten die bisherigen
-Tag-Mergeregeln; ein späterer Extrakt ersetzt das frühere Objekt vollständig.
-Ein leerer oder kanonischer Ersatz entfernt eine alte Reihenfolgeausnahme.
-Nach jedem Extrakt bleiben nur nichtkanonische Schlüsselfolgen erhalten.
+Rust-Tags besitzen eine kanonische Schlüsselreihenfolge. Die ursprüngliche
+Metadatenreihenfolge wird inzwischen direkt beim nativen PBF-Import erfasst
+und bei den gezielten Record-Exporten wiederhergestellt. Der ursprüngliche
+zusätzliche XML-Schlüsselstrom aus #444 entfällt. Details zu Opt-in,
+Mergeregeln und Speicherabrechnung:
+[native PBF-Tag-Reihenfolge](native-pbf-tag-order.md).
 
-Der Strom ist kein konstanter Speicherverbrauch: während eines Extrakts
-werden die Schlüssel der getaggten Objekte für deren Mergeregeln gehalten.
-Die Region wird außerdem weiterhin einmal nativ und einmal für diesen
-XML-Schlüsselstrom gelesen. Kataloggeometrien, separat geladene Gebietsgrenzen,
-Fingerprints, Reihenfolgeausnahmen und gezielte Adapterdatensätze bleiben in
-Python. Große Publikationssichten können weiterhin viel Speicher benötigen.
+Kataloggeometrien, separat geladene Gebietsgrenzen, Fingerprints und gezielte
+Adapterdatensätze bleiben in Python. Große Publikationssichten können
+weiterhin viel Speicher benötigen.
 Native Regionalbuilds bleiben seriell.
 Die Katalogantwort wird als zusammenhängende Worker-Antwort übertragen; die
 bestehende Antwortgrenze von standardmäßig 512 MiB gilt weiterhin.
@@ -53,10 +48,14 @@ bestehende Antwortgrenze von standardmäßig 512 MiB gilt weiterhin.
 Die erste vollständige Python-OSM-Region entfällt in diesem expliziten Modus.
 Die späteren Flussmodelle, begrenzten Adapterexporte und die Freigabe der
 nativen Region vor globaler Publikation folgen dem Ablauf aus #442/#443.
-Die Metriken enthalten `native_catalogue_seconds` und
-`tag_order_scan_seconds` neben Import- und Indexzeiten.
+Die Metriken enthalten `native_catalogue_seconds` neben Import- und
+Indexzeiten. `tag_order_scan_seconds` entfällt mit dem zusätzlichen Strom.
 
 ## Lokale Prüfung
+
+Die hier aufgeführten Zahlen dokumentieren den ursprünglichen #444-Stand
+mit zusätzlichem XML-Schlüsselstrom. Die neue Schlüsselaufnahme wird separat
+im oben verlinkten Nachweis geprüft.
 
 Die neuen Tests vergleichen Katalogwerte und JSON-Schlüsselreihenfolgen,
 Way-Identitäten, komplette Fixture-Publikationen mit Gebietszuordnung,

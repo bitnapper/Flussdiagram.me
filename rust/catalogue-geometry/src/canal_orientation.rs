@@ -53,6 +53,7 @@ fn prepare(r: Prepare) -> Result<Value, String> {
         ways: HashMap::new(),
         relations: HashMap::new(),
         node_tags: HashMap::new(),
+        tag_orders: None,
         order: None,
     };
     for w in r.ways {

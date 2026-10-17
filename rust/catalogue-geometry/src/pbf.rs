@@ -52,6 +52,7 @@ pub(super) struct Imported {
     pub(super) relations: HashMap<i64, raw::Relation>,
     // Only tagged nodes allocate another entry; catalogue-only imports stay unchanged.
     pub(super) node_tags: HashMap<i64, raw::Tags>,
+    pub(super) tag_orders: Option<crate::pbf_tag_order::TagOrders>,
     pub(super) order: Option<DatasetOrder>,
 }
 impl Imported {
@@ -85,6 +86,19 @@ pub(super) fn read(
     filters: &[String],
     full_dataset: bool,
 ) -> Result<Imported, String> {
+    read_with_tag_order(paths, osmium_command, filters, full_dataset, false)
+}
+
+pub(super) fn read_with_tag_order(
+    paths: Vec<String>,
+    osmium_command: &str,
+    filters: &[String],
+    full_dataset: bool,
+    preserve_tag_order: bool,
+) -> Result<Imported, String> {
+    if preserve_tag_order && !full_dataset {
+        return Err("PBF tag order requires full dataset import".into());
+    }
     if paths.is_empty() || filters.is_empty() {
         return Err("PBF import requires paths and filters".into());
     }
@@ -94,6 +108,7 @@ pub(super) fn read(
         HashMap::new(),
     );
     let mut node_tags = HashMap::<i64, raw::Tags>::new();
+    let mut tag_orders = preserve_tag_order.then(crate::pbf_tag_order::TagOrders::default);
     let mut order = full_dataset.then(DatasetOrder::default);
     for path in paths {
         File::open(&path).map_err(|e| format!("PBF {path}: {e}"))?;
@@ -119,88 +134,148 @@ pub(super) fn read(
         let result = (|| -> Result<(), String> {
             let source = child.stdout.take().ok_or("missing osmium stdout")?;
             let mut reader = OsmPbfReader::new(source);
-            for object in reader.iter() {
-                match object.map_err(|e| format!("PBF decode: {e}"))? {
-                    OsmObj::Node(n) => {
-                        if let Some(order) = &mut order {
-                            if !nodes.contains_key(&n.id.0) {
-                                order.nodes.push(n.id.0);
-                            }
-                        }
-                        if full_dataset && (!n.tags.is_empty() || node_tags.contains_key(&n.id.0)) {
-                            merge_node_tags(
-                                &mut node_tags,
-                                &mut seen_tagged_nodes,
-                                n.id.0,
-                                tags(n.tags),
-                            );
-                        }
-
-                        nodes.insert(
-                            n.id.0,
-                            Node {
-                                id: n.id.0,
-                                // Division yields the same closest f64 as Python parsing osmium's decimal XML.
-                                lon: f64::from(n.decimicro_lon) / 10_000_000.0,
-                                lat: f64::from(n.decimicro_lat) / 10_000_000.0,
-                            },
-                        );
-                    }
-                    OsmObj::Way(w) => {
-                        let id = w.id.0;
-                        if let Some(order) = &mut order {
-                            if !ways.contains_key(&id) {
-                                order.ways.push(id);
-                            }
-                        }
-                        let mut record = raw::RawWay {
-                            id,
-                            nodes: w.nodes.into_iter().map(|n| n.0).collect(),
-                            tags: tags(w.tags),
-                            name_key: String::new(),
+            for block in reader.primitive_blocks() {
+                let block = block.map_err(|e| format!("PBF decode: {e}"))?;
+                for group in &block.primitivegroup {
+                    let mut keys = if preserve_tag_order {
+                        Some(crate::pbf_tag_order::group_orders(group, &block)?.into_iter())
+                    } else {
+                        None
+                    };
+                    for object in osmpbfreader::groups::iter(group, &block) {
+                        let object_keys = match &mut keys {
+                            Some(keys) => keys.next().ok_or("missing PBF tag-order record")?,
+                            None => None,
                         };
-                        if !seen_ways.insert(id) {
-                            if let Some(previous) = ways.remove(&id) {
-                                if record.nodes.is_empty() {
-                                    record.nodes = previous.nodes;
+                        match object {
+                            OsmObj::Node(n) => {
+                                if let Some(order) = &mut order {
+                                    if !nodes.contains_key(&n.id.0) {
+                                        order.nodes.push(n.id.0);
+                                    }
                                 }
-                                let mut merged = previous.tags;
-                                merged.extend(record.tags);
-                                record.tags = merged;
+                                if full_dataset
+                                    && (!n.tags.is_empty() || node_tags.contains_key(&n.id.0))
+                                {
+                                    let current = tags(n.tags);
+                                    if let Some(orders) = &mut tag_orders {
+                                        crate::pbf_tag_order::update(
+                                            &mut orders.nodes,
+                                            n.id.0,
+                                            object_keys,
+                                            &current,
+                                            if seen_tagged_nodes.contains(&n.id.0) {
+                                                node_tags.get(&n.id.0)
+                                            } else {
+                                                None
+                                            },
+                                        );
+                                    }
+                                    merge_node_tags(
+                                        &mut node_tags,
+                                        &mut seen_tagged_nodes,
+                                        n.id.0,
+                                        current,
+                                    );
+                                }
+
+                                nodes.insert(
+                                    n.id.0,
+                                    Node {
+                                        id: n.id.0,
+                                        // Division yields the same closest f64 as Python parsing osmium's decimal XML.
+                                        lon: f64::from(n.decimicro_lon) / 10_000_000.0,
+                                        lat: f64::from(n.decimicro_lat) / 10_000_000.0,
+                                    },
+                                );
                             }
-                        }
-                        ways.insert(id, record);
-                    }
-                    OsmObj::Relation(r) => {
-                        if let Some(order) = &mut order {
-                            if !relations.contains_key(&r.id.0) {
-                                order.relations.push(r.id.0);
-                            }
-                        }
-                        let members = r
-                            .refs
-                            .into_iter()
-                            .map(|m| {
-                                let (kind, id) = match m.member {
-                                    OsmId::Node(n) => ("node", n.0),
-                                    OsmId::Way(w) => ("way", w.0),
-                                    OsmId::Relation(r) => ("relation", r.0),
+                            OsmObj::Way(w) => {
+                                let id = w.id.0;
+                                if let Some(order) = &mut order {
+                                    if !ways.contains_key(&id) {
+                                        order.ways.push(id);
+                                    }
+                                }
+                                let mut record = raw::RawWay {
+                                    id,
+                                    nodes: w.nodes.into_iter().map(|n| n.0).collect(),
+                                    tags: tags(w.tags),
+                                    name_key: String::new(),
                                 };
-                                raw::Member {
-                                    kind: kind.into(),
-                                    r#ref: Some(id),
-                                    role: Some(m.role.to_string()),
+                                if full_dataset {
+                                    if let Some(orders) = &mut tag_orders {
+                                        crate::pbf_tag_order::update(
+                                            &mut orders.ways,
+                                            id,
+                                            object_keys,
+                                            &record.tags,
+                                            if seen_ways.contains(&id) {
+                                                ways.get(&id).map(|w| &w.tags)
+                                            } else {
+                                                None
+                                            },
+                                        );
+                                    }
                                 }
-                            })
-                            .collect();
-                        relations.insert(
-                            r.id.0,
-                            raw::Relation {
-                                id: r.id.0,
-                                tags: tags(r.tags),
-                                members,
-                            },
-                        );
+                                if !seen_ways.insert(id) {
+                                    if let Some(previous) = ways.remove(&id) {
+                                        if record.nodes.is_empty() {
+                                            record.nodes = previous.nodes;
+                                        }
+                                        let mut merged = previous.tags;
+                                        merged.extend(record.tags);
+                                        record.tags = merged;
+                                    }
+                                }
+                                ways.insert(id, record);
+                            }
+                            OsmObj::Relation(r) => {
+                                if let Some(order) = &mut order {
+                                    if !relations.contains_key(&r.id.0) {
+                                        order.relations.push(r.id.0);
+                                    }
+                                }
+                                let current_tags = tags(r.tags);
+                                if full_dataset {
+                                    if let Some(orders) = &mut tag_orders {
+                                        crate::pbf_tag_order::update(
+                                            &mut orders.relations,
+                                            r.id.0,
+                                            object_keys,
+                                            &current_tags,
+                                            None,
+                                        );
+                                    }
+                                }
+                                let members = r
+                                    .refs
+                                    .into_iter()
+                                    .map(|m| {
+                                        let (kind, id) = match m.member {
+                                            OsmId::Node(n) => ("node", n.0),
+                                            OsmId::Way(w) => ("way", w.0),
+                                            OsmId::Relation(r) => ("relation", r.0),
+                                        };
+                                        raw::Member {
+                                            kind: kind.into(),
+                                            r#ref: Some(id),
+                                            role: Some(m.role.to_string()),
+                                        }
+                                    })
+                                    .collect();
+                                relations.insert(
+                                    r.id.0,
+                                    raw::Relation {
+                                        id: r.id.0,
+                                        tags: current_tags,
+                                        members,
+                                    },
+                                );
+                            }
+                        }
+                    }
+                    if keys.is_some_and(|mut keys| keys.next().is_some()) {
+                        return Err("excess PBF tag-order records".into());
                     }
                 }
             }
@@ -226,6 +301,7 @@ pub(super) fn read(
         ways,
         relations,
         node_tags,
+        tag_orders,
         order,
     })
 }

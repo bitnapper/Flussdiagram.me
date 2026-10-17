@@ -120,14 +120,15 @@ class RustWorkerSession:
                 {'type':m['type'],'ref':int(m['ref']) if m.get('ref') is not None else None,'role':m.get('role')}
                 for m in r.members]} for r in dataset.relations.values()]}},timeout=timeout)
 
-    def import_pbf(self,key,paths,*,osmium_command='osmium',filters=None,timeout=1800):
+    def import_pbf(self,key,paths,*,osmium_command='osmium',filters=None,preserve_tag_order=False,timeout=1800):
         from pathlib import Path
         from .catalogue_rust import unicode_name_contract
         from .pbf import REGIONAL_FILTER_EXPRESSIONS
         folds,spaces=unicode_name_contract()
         return self.operation({'op':'import_pbf','key':key,'paths':[str(Path(p).resolve(strict=True)) for p in paths],
                                'osmium_command':os.fspath(osmium_command),'filters':list(REGIONAL_FILTER_EXPRESSIONS if filters is None else filters),
-                               'casefold':folds,'whitespace':spaces},timeout=timeout)
+                               'casefold':folds,'whitespace':spaces,
+                               **({'preserve_tag_order':True} if preserve_tag_order else {})},timeout=timeout)
 
     def dataset_structural_qa(self,key,selected_ids=None,*,timeout=300):
         """Read structural findings directly from a retained source."""
@@ -143,10 +144,11 @@ class RustWorkerSession:
         return decode(self.operation({'op':'dataset_catalogue','key':key,
             'generator':generator},timeout=timeout), generator)
 
-    def dataset_records(self,key,*,node_ids=(),way_ids=(),relation_ids=(),timeout=300):
+    def dataset_records(self,key,*,node_ids=(),way_ids=(),relation_ids=(),preserve_tag_order=False,timeout=300):
         """Export requested records in the supplied order without retaining copies."""
         return self.operation({'op':'dataset_records','key':key,'node_ids':list(node_ids),
-                               'way_ids':list(way_ids),'relation_ids':list(relation_ids)},timeout=timeout)
+                               'way_ids':list(way_ids),'relation_ids':list(relation_ids),
+                               **({'preserve_tag_order':True} if preserve_tag_order else {})},timeout=timeout)
 
     def dataset_publication_select(self,key,*,river_way_ids=(),river_bounds=(),extra_node_ids=(),timeout=300):
         """Conservative standing-water candidates and river/path adapter records."""

@@ -1,6 +1,5 @@
 """Catalogue parity and an owned native start without a full Python region."""
 from copy import deepcopy
-import io
 import json
 import pytest
 
@@ -40,6 +39,7 @@ def test_native_preparation_never_loads_full_python_region(name, filename, ident
     def forbidden(*args, **kwargs):
         raise AssertionError('full Python regional preparation used')
     monkeypatch.setattr(pbf, 'load_pbf_dataset', forbidden)
+    monkeypatch.setattr(pbf, '_read_filtered_pbf', forbidden)
     monkeypatch.setattr(regional, 'build_catalogue', forbidden)
     monkeypatch.setattr('riverfahrplan.river_identity.way_only_components', forbidden)
     seen = []
@@ -61,30 +61,6 @@ def test_native_preparation_never_loads_full_python_region(name, filename, ident
         assert session.stats() == before
     assert seen == [True]
     assert artifacts(tmp_path/'native') == artifacts(tmp_path/'python')
-
-
-def test_tag_orders_overlap_replacement_and_duplicate_records(tmp_path, monkeypatch):
-    first = b'''<osm><node id="1" lon="0" lat="0"><tag k="z" v="1"/></node>
-      <node id="1" lon="0" lat="0"><tag k="a" v="2"/></node>
-      <way id="2"><nd ref="1"/><tag k="z" v="1"/><tag k="a" v="2"/></way>
-      <relation id="3"><tag k="z" v="1"/><tag k="a" v="2"/></relation></osm>'''
-    second = b'''<osm><node id="1" lon="0" lat="0"/>
-      <way id="2"><nd ref="1"/><tag k="a" v="1"/><tag k="z" v="2"/></way>
-      <relation id="3"><tag k="name" v="X"/><tag k="a" v="2"/></relation></osm>'''
-    streams = {'a':first, 'b':second}
-    def read(path, command, expressions, consumer):
-        consumer.merge_xml(io.BytesIO(streams[path]))
-        return consumer
-    monkeypatch.setattr(pbf, '_read_filtered_pbf', read)
-    for paths in [['a'], ['a','b'], ['b','a']]:
-        dataset = OsmDataset()
-        for path in paths:
-            part = OsmDataset()
-            part.merge_xml(io.BytesIO(streams[path]))
-            dataset.merge_dataset(part)
-        expected = {name:{oid:tuple(obj.tags) for oid,obj in getattr(dataset,name).items()
-                          if list(obj.tags) != sorted(obj.tags)} for name in ('nodes','ways','relations')}
-        assert pbf.load_pbf_tag_orders(paths) == expected
 
 
 def test_multi_pbf_replacement_and_incremental_reuse(worker, osmium, tmp_path):
@@ -111,7 +87,7 @@ def test_multi_pbf_replacement_and_incremental_reuse(worker, osmium, tmp_path):
     assert artifacts(tmp_path/'native') == artifacts(tmp_path/'python')
 
 
-def test_catalogue_errors_and_failed_tag_scan_preserve_caller_state(worker, osmium, tmp_path, monkeypatch):
+def test_catalogue_errors_and_failed_native_catalogue_preserve_caller_state(worker, osmium, tmp_path, monkeypatch):
     with RustWorkerSession(worker) as session:
         session.put('caller', {'keep':True})
         before = session.stats()
@@ -120,9 +96,9 @@ def test_catalogue_errors_and_failed_tag_scan_preserve_caller_state(worker, osmi
         assert session.stats() == before
         source = pbf_fixtures.make_pbf(reference.load_case('simple_river.json').to_overpass_json(),tmp_path/'input.pbf',osmium)
         def fail(*args, **kwargs):
-            raise OSError('injected tag scan error')
-        monkeypatch.setattr(pbf,'load_pbf_tag_orders',fail)
-        with pytest.raises(OSError,match='injected'):
+            raise ValueError('injected native catalogue error')
+        monkeypatch.setattr(RustWorkerSession,'dataset_catalogue',fail)
+        with pytest.raises(ValueError,match='injected'):
             regional.build_regional_site(None,tmp_path/'failed',default_web_dir(),jobs=1,
                 model_backend='native',regional_backend='native',structural_qa_backend='rust',rust_command=session,
                 native_region_pbf_paths=[source],osmium_command=osmium)
@@ -141,6 +117,7 @@ def test_native_preparation_cli(worker, osmium, tmp_path, monkeypatch):
     assert report['summary']['rendered_rivers'] == 1 and not report['summary']['failed_rivers']
     metrics = json.loads((tmp_path/'cli/build-metrics.json').read_text())
     assert 'native_catalogue_seconds' in metrics
+    assert 'tag_order_scan_seconds' not in metrics
 
 
 @pytest.mark.parametrize('corruption',['schema','features','geometry','ids','extra','bbox'])

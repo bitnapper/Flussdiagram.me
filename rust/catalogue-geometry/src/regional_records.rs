@@ -8,7 +8,17 @@ pub(super) fn records(
     nodes: Vec<i64>,
     ways: Vec<i64>,
     relations: Vec<i64>,
+    preserve_tag_order: bool,
 ) -> Result<Value, String> {
+    let orders = if preserve_tag_order {
+        Some(
+            data.tag_orders
+                .as_ref()
+                .ok_or("PBF tag-key order unavailable for this dataset")?,
+        )
+    } else {
+        None
+    };
     let mut out = Vec::new();
     let mut seen = HashSet::new();
     for id in nodes {
@@ -17,7 +27,13 @@ pub(super) fn records(
         }
         let n = data.nodes.get(&id).ok_or("unknown exported node")?;
         let tags = data.node_tags.get(&id).cloned().unwrap_or_default();
-        out.push(json!({"type":"node","id":id,"lon":n.lon,"lat":n.lat,"tags":tags}));
+        let mut record = json!({"type":"node","id":id,"lon":n.lon,"lat":n.lat,"tags":tags});
+        if let Some(orders) = orders {
+            if let Some(keys) = orders.nodes.get(&id) {
+                record["tag_keys"] = json!(keys);
+            }
+        }
+        out.push(record);
     }
     seen.clear();
     for id in ways {
@@ -25,7 +41,13 @@ pub(super) fn records(
             return Err("duplicate exported way ID".into());
         }
         let w = data.ways.get(&id).ok_or("unknown exported way")?;
-        out.push(json!({"type":"way","id":id,"nodes":w.nodes,"tags":w.tags}));
+        let mut record = json!({"type":"way","id":id,"nodes":w.nodes,"tags":w.tags});
+        if let Some(orders) = orders {
+            if let Some(keys) = orders.ways.get(&id) {
+                record["tag_keys"] = json!(keys);
+            }
+        }
+        out.push(record);
     }
     seen.clear();
     for id in relations {
@@ -33,7 +55,13 @@ pub(super) fn records(
             return Err("duplicate exported relation ID".into());
         }
         let r = data.relations.get(&id).ok_or("unknown exported relation")?;
-        out.push(json!({"type":"relation","id":id,"members":r.members,"tags":r.tags}));
+        let mut record = json!({"type":"relation","id":id,"members":r.members,"tags":r.tags});
+        if let Some(orders) = orders {
+            if let Some(keys) = orders.relations.get(&id) {
+                record["tag_keys"] = json!(keys);
+            }
+        }
+        out.push(record);
     }
     Ok(json!({"elements":out}))
 }
