@@ -1,7 +1,9 @@
 # OSM-Metadaten mit gehaltenem Batch-Modell
 
-Die native Publikation fertiger Website-Batches verwendet Schema 89
-(`model_metadata`) für die Auswahl öffentlicher OSM-Objekte und ihrer Rollen.
+Schema 89 (`model_metadata`) bleibt als direkter Aufruf für die Auswahl
+öffentlicher OSM-Objekte und ihrer Rollen verfügbar. Die aktuelle native
+Publikation verwendet inzwischen den [Rollenplan mit Schema 90](native-metadata-role-plan.md),
+der die vollständigen Verfügbarkeitslisten aus dieser Anfrage entfernt.
 Der Aufruf enthält den caller-eigenen Ergebnisschlüssel, die Flusskennung und
 nur noch die verfügbaren OSM-IDs und Relationseigenschaften des Ausgabeadapters.
 Modellreferenzen und Hauptlauf-Way-IDs werden direkt aus dem gehaltenen
@@ -16,8 +18,8 @@ keinen Besitz, erzeugt keinen Halteschlüssel und verändert die Budgetbuchung
 nicht. Identität, Schema und Ergebnishülle werden vor der Auswahl geprüft;
 R-/W-Kennungen verwenden bei null `wikidata_id` die öffentliche `river_id`.
 
-Die Option ist automatisch bei gehaltenen nativen Modellen mit nativen
-Metadaten aktiv; der API-Vergleichsmodus `metadata_backend="compare"` prüft die
+Der API-Vergleichsmodus `metadata_backend="compare"` prüft bei gehaltenen nativen
+Modellen über Schema 90 weiterhin die
 gesamte Liste gegen Python. Python-Metadaten, freie Modelle und Standards bleiben
 erhalten. Bei einem nachträglich fachlich veränderten Python-Modell muss der
 freie Aufruf verwendet werden: die gehaltene Variante verwendet das ursprüngliche

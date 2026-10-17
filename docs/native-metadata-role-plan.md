@@ -49,3 +49,48 @@ der Prüfung.
 ```sh
 cargo build --release --locked --manifest-path rust/catalogue-geometry/Cargo.toml
 ```
+
+
+### Reale Abnahme vom 17. Oktober 2026
+
+Zwei frische Builds für Elbe, Oker, Mühlengraben, Ise, Ilmenau, Böhme, Innerste
+und Leine verwenden dieselbe gepinnte Niedersachsen-PBF, denselben Quellstand
+und dasselbe Release-Binary. Je vier Flüsse pro Batch, zwei native Modellthreads,
+ein Python-Buildjob, keine nebenläufigen Tests oder Builds. Der kontrollierte
+Referenzlauf ersetzt ausschließlich den Planaufruf durch Schema 89 mit allen
+verfügbaren IDs und passt dessen Antwortschema für den gemeinsamen Decoder an.
+Die Messung erfasst die tatsächlichen Schema-89-/90-Frames vor dieser Anpassung.
+Kompakte Publikationsansicht und gehaltene Modell-QA sind in beiden Läufen gleich.
+
+| Messgröße | Schema 89 | Rollenplan, Schema 90 |
+| --- | ---: | ---: |
+| Metadaten-Anfrageframes | 10.425.237 Byte | 105.497 Byte |
+| Metadaten-Antwortframes | 234.901 Byte | 244.042 Byte |
+| Anfrage und Antwort zusammen | 10.660.138 Byte | 349.539 Byte |
+| CLI-Wallzeit | 104,197 s | 101,076 s |
+| Summe Metadaten-Phasen | 0,258 s | 0,036 s |
+| Abgetasteter Prozessbaum-RSS-Peak | 4,456 GiB | 4,455 GiB |
+| Öffentliche Dateien | 608 | 608 |
+
+Die tatsächlichen Metadaten-Frames einschließlich Hülle und Zeilenende sinken
+in beiden Richtungen zusammen um **10.310.599 Byte / 96,721 %**.
+Die Anfragen allein sinken um 98,988 %; jeder Fluss hat
+kleinere Anfragen und insgesamt weniger Metadaten-Framebytes. Gemessen wird nur
+die Metadaten-Rollenauswahl, nicht der gesamte IPC-Verkehr. Ein einzelnes Messpaar
+belegt keinen allgemeinen Geschwindigkeits- oder Skalierungsgewinn.
+
+Alle 608 öffentlichen Dateien stimmen zwischen den Läufen und mit dem vorherigen
+Metadatennachweis bytegenau überein. Die Buildberichte sind nach Entfernung
+lediglich von `slowest_phase` gleich. Beide Läufe veröffentlichen acht Flüsse ohne
+Cachetreffer, Batchfehler, Speicherwächter-Eingriff, übriggebliebene
+Staging-Verzeichnisse oder Worker. Je ein Rust-Prozess, vier Modellthreadstarts
+und höchstens zwei aktive Modellworker. RSS wird alle 50 ms abgetastet und kann
+gemeinsame Speicherseiten mehrfach zählen. Die Abnahme gilt für acht Flüsse,
+nicht für den gesamten Katalog oder Deutschland.
+
+Validierung: **1.199 verschiedene Python-Prüffälle** (539 gezielt, 660 weitere),
+**63 Rust-Tests**, `cargo fmt --check` und Clippy `--all-targets -- -D warnings`
+bestanden. Die komplette Python-Suite wurde nicht ausgeführt. Der maschinenlesbare
+[Nachweis](migration-proofs/niedersachsen-native-metadata-role-plan-20261017.json)
+enthält Quell-/Binary-/PBF-Hashes, Messskripte, tatsächliche Framegrößen beider
+Richtungen je Fluss, Artefakthashes, vollständige Buildmetriken und Messgrenzen.
