@@ -120,6 +120,14 @@ class RustWorkerSession:
                 {'type':m['type'],'ref':int(m['ref']) if m.get('ref') is not None else None,'role':m.get('role')}
                 for m in r.members]} for r in dataset.relations.values()]}},timeout=timeout)
 
+    def import_subset_file(self,key,path,*,timeout=300):
+        return self.operation({'op':'import_subset_file','key':key,'path':os.path.abspath(path)},timeout=timeout)
+
+    def dataset_subset_file(self,key,path,*,node_ids=(),way_ids=(),relation_ids=(),timeout=300):
+        return self.operation({'op':'dataset_subset_file','key':key,'path':os.path.abspath(path),
+                               'node_ids':list(node_ids),'way_ids':list(way_ids),
+                               'relation_ids':list(relation_ids)},timeout=timeout)
+
     def import_pbf(self,key,paths,*,osmium_command='osmium',filters=None,preserve_tag_order=False,timeout=1800):
         from pathlib import Path
         from .catalogue_rust import unicode_name_contract

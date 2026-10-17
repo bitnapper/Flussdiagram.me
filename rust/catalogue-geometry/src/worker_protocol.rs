@@ -4,6 +4,7 @@ use serde_json::{json, Value};
 use std::cell::RefCell;
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::io::{BufRead, Read, Write};
+use std::path::Path;
 thread_local! {static REQUEST:RefCell<Option<Value>>=const{RefCell::new(None)};}
 pub(crate) fn read_request<T: DeserializeOwned>() -> Result<T, serde_json::Error> {
     match REQUEST.with(|r| r.borrow_mut().take()) {
@@ -79,6 +80,17 @@ enum Operation {
         whitespace: String,
         #[serde(default)]
         preserve_tag_order: bool,
+    },
+    ImportSubsetFile {
+        key: String,
+        path: String,
+    },
+    DatasetSubsetFile {
+        key: String,
+        path: String,
+        node_ids: Vec<i64>,
+        way_ids: Vec<i64>,
+        relation_ids: Vec<i64>,
     },
     DatasetModelFinalize {
         key: String,
@@ -689,6 +701,34 @@ pub(crate) fn serve(limit: usize) -> Result<(), String> {
                                     .and_then(|data| store.retain_dataset(key, data))
                                 }
                                 ParsedOperation::Other(operation) => match *operation {
+                                    Operation::ImportSubsetFile { key, path } => {
+                                        crate::dataset_transfer::import(
+                                            Path::new(&path),
+                                            store.limit,
+                                        )
+                                        .and_then(|data| store.retain_dataset(key, data))
+                                    }
+                                    Operation::DatasetSubsetFile {
+                                        key,
+                                        path,
+                                        node_ids,
+                                        way_ids,
+                                        relation_ids,
+                                    } => store
+                                        .datasets
+                                        .get(&key)
+                                        .ok_or_else(|| "unknown retained dataset".to_string())
+                                        .and_then(|(data, _, _)| {
+                                            crate::dataset_transfer::export(
+                                                data,
+                                                crate::regional_subset::Selection {
+                                                    nodes: node_ids,
+                                                    ways: way_ids,
+                                                    relations: relation_ids,
+                                                },
+                                                Path::new(&path),
+                                            )
+                                        }),
                                     Operation::Call {
                                         mode,
                                         request,

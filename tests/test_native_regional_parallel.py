@@ -52,7 +52,9 @@ def test_spawned_build_matches_serial(direct_pbf, jobs, worker, osmium, tmp_path
     assert artifacts(tmp_path/'parallel') == artifacts(tmp_path/'serial')
     metrics = json.loads((tmp_path/'parallel/build-metrics.json').read_text())
     assert metrics['jobs'] == 2
-    assert all(r['phase_seconds']['model_stages_seconds']['native_import_seconds'] >= 0
+    assert all('native_import_seconds' not in r['phase_seconds']['model_stages_seconds']
+               and r['phase_seconds']['native_subset_import_seconds'] >= 0
+               and r['preparation_phase_seconds']['native_subset_transfer_bytes'] > 0
                for r in metrics['rivers'])
 
 
@@ -69,6 +71,7 @@ def test_cache_reused_across_job_counts_without_starting_pool(worker, tmp_path, 
         raise AssertionError('cached river submitted or retained')
     monkeypatch.setattr(regional.ProcessPoolExecutor, 'submit', forbidden)
     monkeypatch.setattr(RetainedRegionalIndex, 'retain_river', forbidden)
+    monkeypatch.setattr(RetainedRegionalIndex, 'subset_file', forbidden)
     for jobs in [1, 2, 'auto']:
         result = regional.build_regional_site(data(), target, default_web_dir(), jobs=jobs, **options)
         assert result['summary']['reused_rivers'] == 2
@@ -76,6 +79,15 @@ def test_cache_reused_across_job_counts_without_starting_pool(worker, tmp_path, 
 
 
 def test_parallel_river_failure_and_publication_failure_preserve_caller(worker, tmp_path, monkeypatch):
+    from contextlib import contextmanager
+    original_temporary = regional.TemporaryDirectory
+    transfers = []
+    @contextmanager
+    def temporary(**kwargs):
+        with original_temporary(dir=tmp_path, **kwargs) as directory:
+            transfers.append(directory)
+            yield directory
+    monkeypatch.setattr(regional, 'TemporaryDirectory', temporary)
     with RustWorkerSession(worker) as session:
         session.put('caller', {'keep': 1})
         before = session.stats()
@@ -95,10 +107,42 @@ def test_parallel_river_failure_and_publication_failure_preserve_caller(worker, 
             regional.build_regional_site(data(), tmp_path/'broken', default_web_dir(), **options)
         assert session.stats() == before
         assert session.get('caller') == {'keep': 1}
+    assert len(transfers) == 2
+    from pathlib import Path
+    assert all(not Path(directory).exists() for directory in transfers)
+
+
+def test_submission_failure_removes_transfer_files_and_preserves_source(worker, tmp_path, monkeypatch):
+    from contextlib import contextmanager
+    from pathlib import Path
+    original_temporary = regional.TemporaryDirectory
+    transfers = []
+    @contextmanager
+    def temporary(**kwargs):
+        with original_temporary(dir=tmp_path, **kwargs) as directory:
+            transfers.append(directory)
+            yield directory
+    def broken_submit(*args, **kwargs):
+        raise RuntimeError('submission failed')
+    monkeypatch.setattr(regional, 'TemporaryDirectory', temporary)
+    monkeypatch.setattr(regional.ProcessPoolExecutor, 'submit', broken_submit)
+    with RustWorkerSession(worker) as session:
+        before=session.stats()
+        report=regional.build_regional_site(data(),tmp_path/'site',default_web_dir(),
+            wikidata_ids=['QTEST','QOTHER'],jobs=2,model_backend='native',regional_backend='native',rust_command=session)
+        assert report['summary']['failed_rivers']==2
+        assert all(r['message']=='submission failed' for r in report['rivers'])
+        assert session.stats()==before
+    assert len(transfers)==1 and not Path(transfers[0]).exists()
 
 
 @pytest.mark.parametrize('fails', [False, True])
-def test_job_owns_and_closes_its_worker(fails, worker, monkeypatch):
+def test_job_owns_and_closes_its_worker(fails, worker, monkeypatch, tmp_path):
+    from riverfahrplan.osm import OsmDataset
+    subset = tmp_path/'subset.json'
+    with RustWorkerSession(worker) as session:
+        session.import_dataset('source', OsmDataset())
+        session.dataset_subset_file('source', subset)
     sessions = []
     def render(*args, **kwargs):
         session = kwargs['rust_command']
@@ -107,14 +151,14 @@ def test_job_owns_and_closes_its_worker(fails, worker, monkeypatch):
         session.put('temporary', {'job': 1})
         if fails:
             raise RuntimeError('job failed')
-        return 'done'
+        return 'done', [], 0., None, {}
     monkeypatch.setattr(regional, '_render_river_case', render)
-    options = dict(worker_argv=[worker], cache_limit_bytes=1024)
+    options = dict(worker_argv=[worker], cache_limit_bytes=1024, subset_file=subset)
     if fails:
         with pytest.raises(RuntimeError, match='job failed'):
             regional._render_native_regional_case(**options)
     else:
-        assert regional._render_native_regional_case(**options) == 'done'
+        assert regional._render_native_regional_case(**options)[0] == 'done'
     assert len(sessions) == 1
     assert sessions[0].process.poll() == 0
     with pytest.raises(ValueError, match='closed'):

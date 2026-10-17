@@ -16,8 +16,11 @@ Die Quelldaten werden einmal in den regionalen Rust-Worker importiert.
 Katalog, QA, Auswahl und Fingerprints laufen im Koordinator wie zuvor.
 Nur kompakte Flussausschnitte und Renderoptionen werden an die Prozesse
 übergeben. Jeder neue Flussjob öffnet und schließt einen eigenen Rust-Worker,
-importiert seine Teilmenge und führt die gehaltene Modellkomposition sowie
-die Ausgabe aus. Es gibt keinen PBF-Import pro Renderprozess und keine
+liest seine Teilmenge direkt aus einer vom Regionalworker geschriebenen
+temporären Datei und führt die gehaltene Modellkomposition sowie die Ausgabe
+aus. Python serialisiert keinen zweiten OSM-Import für diesen Worker.
+Details: [direkte Übergabe](native-subset-transfer.md).
+Es gibt keinen PBF-Import pro Renderprozess und keine
 vollständige Python-Region im nativen PBF-Vorbereitungspfad.
 
 Die Prozesse starten mit `spawn`. Sie erben keine laufenden Sessions,
@@ -54,13 +57,16 @@ PBF-Vorbereitung, Auswahl und globale Publikation bleiben seriell.
   Jobzahl. Wiederverwendete Gewässer starten keinen Renderjob oder Rust-Worker.
   `--resume` bleibt für native Backends gesperrt.
 - `build-metrics.json` enthält effektive/angeforderte Jobzahl und Jobgrenzen.
-  Parallele Modellstufen erfassen den zusätzlichen `native_import_seconds`
-  unter `rivers[].phase_seconds.model_stages_seconds`.
+  Der direkte Transfer erfasst Exportzeit und Dateigröße unter
+  `rivers[].preparation_phase_seconds` sowie `native_subset_import_seconds`
+  unter `rivers[].phase_seconds`. Die ursprüngliche Variante aus #446 erfasste
+  stattdessen `native_import_seconds` unter `model_stages_seconds`.
 - `worker_process_peak_rss_mib` erfasst weiterhin nur den Python-Prozess,
   nicht seinen Rust-Unterprozess. Auch der RSS-Wert des Benchmarkskripts ist
   kein Gesamt-RAM-Wert; dafür muss der gesamte Prozessbaum gemessen werden.
 
-Der Rust-Worker und sein Protokoll sind für diesen Schritt unverändert.
+Für die ursprüngliche Parallelisierung aus #446 blieben Rust-Worker und
+Protokoll unverändert; die anschließende direkte Übergabe erweitert beide.
 Eine gemeinsame, gleichzeitig von mehreren Modelljobs verwendete native
 Region und parallele globale Publikation sind noch nicht implementiert.
 
@@ -78,7 +84,7 @@ den Workerbesitz bei normaler Rückkehr und unerwarteter Ausnahme. Die gesamte
 Python-Suite wurde nicht erneut ausgeführt. Rust-Quellen und Release-Worker
 sind gegenüber #445 unverändert; die Integrationstests nutzen diesen Worker.
 
-## Niedersachsen: zwei Läufe je Jobzahl
+## Niedersachsen: zwei Läufe je Jobzahl, Stand #446
 
 Gleiche 508-MB-PBF vom 15.10.2026, Metro, Elbe, Oker und Mühlengraben,
 keine Wiederverwendung. Die vier frischen Builds liefen nacheinander in der
