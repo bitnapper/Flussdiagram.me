@@ -81,8 +81,8 @@ def test_invalid_symbol_preserves_file(failure, worker, monkeypatch, tmp_path):
     model = event_model('weir'); path = tmp_path/'river.svg'; path.write_bytes(b'previous')
     original = native._run
     def corrupted(command, mode, request, timeout, *, decoder):
-        def corrupt(value):
-            value = deepcopy(value); symbols = value['event_symbols']
+        def corrupt(envelope):
+            value = deepcopy(envelope.get('plan', envelope)); symbols = value['event_symbols']
             if failure == 'list': value['event_symbols'] = None
             if failure == 'index': symbols[0][0] = 999
             if failure == 'empty': symbols[0][1] = ''
@@ -94,9 +94,11 @@ def test_invalid_symbol_preserves_file(failure, worker, monkeypatch, tmp_path):
             if failure == 'path': symbols[0][1] = symbols[0][1].replace('M -9 -5', 'M -9')
             if failure == 'radius': symbols[0][1] = symbols[0][1].replace('r="12"', 'r="-12"')
             if failure == 'compare': symbols[0][1] = symbols[0][1].replace('r="12"', 'r="13"')
-            return decoder(value)
+            return decoder({**envelope, 'plan': value} if 'plan' in envelope else value)
         return original(command, mode, request, timeout, decoder=corrupt)
     monkeypatch.setattr(native, '_run', corrupted)
+    from riverfahrplan import river_document_rust
+    monkeypatch.setattr(river_document_rust, '_run', corrupted)
     with pytest.raises(ValueError):
         svg.render_svg(model, path, backend='compare' if failure == 'compare' else 'rust', rust_command=worker)
     assert path.read_bytes() == b'previous'

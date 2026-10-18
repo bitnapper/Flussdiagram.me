@@ -103,8 +103,8 @@ def test_invalid_side_symbol_preserves_file(failure, preset, worker, monkeypatch
     model = side_model(); path = tmp_path/'river.svg'; path.write_bytes(b'previous')
     original = native._run
     def corrupted(command, mode, request, timeout, *, decoder):
-        def corrupt(value):
-            value = deepcopy(value); symbols = value['side_event_symbols']
+        def corrupt(envelope):
+            value = deepcopy(envelope.get('plan', envelope)); symbols = value['side_event_symbols']
             if failure == 'list': value['side_event_symbols'] = None
             if failure == 'parent': symbols[0][0] = 999
             if failure == 'index': symbols[0][1] = 999
@@ -117,9 +117,11 @@ def test_invalid_side_symbol_preserves_file(failure, preset, worker, monkeypatch
             if failure == 'element': symbols[0][2] = symbols[0][2].replace('<title>', '<script>')
             if failure == 'nan': symbols[0][2] = symbols[0][2].replace('translate(', 'translate(nan ')
             if failure == 'compare': symbols[0][2] = symbols[0][2].replace('r="12"', 'r="13"')
-            return decoder(value)
+            return decoder({**envelope, 'plan': value} if 'plan' in envelope else value)
         return original(command, mode, request, timeout, decoder=corrupt)
     monkeypatch.setattr(native, '_run', corrupted)
+    from riverfahrplan import river_document_rust
+    monkeypatch.setattr(river_document_rust, '_run', corrupted)
     with pytest.raises(ValueError):
         svg.render_svg(model, path, layout_preset=preset, backend='compare' if failure=='compare' else 'rust', rust_command=worker)
     assert path.read_bytes() == b'previous'

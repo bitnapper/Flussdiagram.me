@@ -72,8 +72,8 @@ def test_invalid_interaction_preserves_file(failure, preset, worker, monkeypatch
     model = passage_model(); path = tmp_path/'river.svg'; path.write_bytes(b'previous')
     original = native._run
     def corrupted(command, mode, request, timeout, *, decoder):
-        def corrupt(value):
-            value = deepcopy(value); entries = value['passage_interactions']; lines = entries[0][1]
+        def corrupt(envelope):
+            value = deepcopy(envelope.get('plan', envelope)); entries = value['passage_interactions']; lines = entries[0][1]
             if failure == 'list': value['passage_interactions'] = None
             if failure == 'index': entries[0][0] = 999
             if failure == 'boolean': entries[0][0] = False
@@ -90,9 +90,11 @@ def test_invalid_interaction_preserves_file(failure, preset, worker, monkeypatch
             if failure == 'nan': lines[1] = lines[1].replace('M ', 'M nan ')
             if failure == 'grammar': lines[1] = lines[1].replace(' L ', ' Q ')
             if failure == 'compare': lines[1] = lines[1].replace('d="M ', 'd="M -', 1)
-            return decoder(value)
+            return decoder({**envelope, 'plan': value} if 'plan' in envelope else value)
         return original(command, mode, request, timeout, decoder=corrupt)
     monkeypatch.setattr(native, '_run', corrupted)
+    from riverfahrplan import river_document_rust
+    monkeypatch.setattr(river_document_rust, '_run', corrupted)
     with pytest.raises(ValueError):
         svg.render_svg(model, path, layout_preset=preset, backend='compare' if failure=='compare' else 'rust', rust_command=worker)
     assert path.read_bytes() == b'previous'
@@ -104,16 +106,18 @@ def test_invalid_visible_leader_preserves_file(failure, preset, worker, monkeypa
     model = passage_model('nested'); path = tmp_path/'river.svg'; path.write_bytes(b'previous')
     original = native._run
     def corrupted(command, mode, request, timeout, *, decoder):
-        def corrupt(value):
-            value = deepcopy(value)
+        def corrupt(envelope):
+            value = deepcopy(envelope.get('plan', envelope))
             lines = next(entry[1] for entry in value['passage_interactions'] if entry[1][0])
             if failure == 'xml': lines[0] = '<path '
             if failure == 'identity': lines[0] = lines[0].replace('passage-label-leader-', 'wrong-')
             if failure == 'grammar': lines[0] = lines[0].replace(' L ', ' Q ')
             if failure == 'compare': lines[0] = lines[0].replace('d="M ', 'd="M -', 1)
-            return decoder(value)
+            return decoder({**envelope, 'plan': value} if 'plan' in envelope else value)
         return original(command, mode, request, timeout, decoder=corrupt)
     monkeypatch.setattr(native, '_run', corrupted)
+    from riverfahrplan import river_document_rust
+    monkeypatch.setattr(river_document_rust, '_run', corrupted)
     with pytest.raises(ValueError):
         svg.render_svg(model, path, layout_preset=preset, backend='compare' if failure=='compare' else 'rust', rust_command=worker)
     assert path.read_bytes() == b'previous'

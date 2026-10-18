@@ -83,8 +83,8 @@ def test_invalid_annotations_preserve_file(failure,preset,worker,monkeypatch,tmp
     model=event_model('weir'); path=tmp_path/'river.svg'; path.write_bytes(b'previous')
     original=native._run
     def corrupted(command,mode,request,timeout,*,decoder):
-        def corrupt(value):
-            value=deepcopy(value); entries=value['event_annotations']; parts=entries[0][1]
+        def corrupt(envelope):
+            value = deepcopy(envelope.get('plan', envelope)); entries=value['event_annotations']; parts=entries[0][1]
             hit=next(i for i,p in enumerate(parts) if 'class="interaction-hitbox' in p)
             text=len(parts)-1
             if failure=='list': value['event_annotations']=None
@@ -112,9 +112,11 @@ def test_invalid_annotations_preserve_file(failure,preset,worker,monkeypatch,tmp
             if failure=='attribute': parts[text]=parts[text].replace('<text ','<text onclick="bad" ')
             if failure=='order': parts.reverse()
             if failure=='compare': parts[text]=parts[text].replace(' y="',' y="-',1)
-            return decoder(value)
+            return decoder({**envelope, 'plan': value} if 'plan' in envelope else value)
         return original(command,mode,request,timeout,decoder=corrupt)
     monkeypatch.setattr(native,'_run',corrupted)
+    from riverfahrplan import river_document_rust
+    monkeypatch.setattr(river_document_rust, '_run', corrupted)
     with pytest.raises(ValueError):
         svg.render_svg(model,path,layout_preset=preset,debug=True,backend='compare' if failure=='compare' else 'rust',rust_command=worker)
     assert path.read_bytes()==b'previous'

@@ -324,3 +324,12 @@ Export. Python schließt Relations-Ways und Knoten ein und überträgt alle
 Relationsidentitäten, aber keine unbenutzten Knoten-/Way-Geometrien.
 In-Memory- und Dateiexport behalten ihre bestehenden Ausgabeprüfungen.
 Details: [native-geojson-geometry-subset.md](native-geojson-geometry-subset.md).
+
+
+## Renderplan beim vollständigen SVG nur einmal berechnen
+
+Schema 94 erzeugt Plan und vollständiges SVG gemeinsam. Der produktive Rust-/
+Compare-Pfad validiert weiterhin beide Ergebnisse; die zweite Modellpaketierung,
+Übertragung und native Planberechnung entfallen. Eigenständige Pläne und direkte
+Schema-1-Dokumentaufrufe bleiben verfügbar.
+Details: [native-svg-single-plan.md](native-svg-single-plan.md).

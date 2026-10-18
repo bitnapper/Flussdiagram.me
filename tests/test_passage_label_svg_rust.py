@@ -68,8 +68,8 @@ def test_invalid_label_preserves_file(failure, preset, worker, monkeypatch, tmp_
     model = passage_model(); path = tmp_path/'river.svg'; path.write_bytes(b'previous')
     original = native._run
     def corrupted(command, mode, request, timeout, *, decoder):
-        def corrupt(value):
-            value = deepcopy(value); labels = value['passage_labels']
+        def corrupt(envelope):
+            value = deepcopy(envelope.get('plan', envelope)); labels = value['passage_labels']
             if failure == 'list': value['passage_labels'] = None
             if failure == 'index': labels[0][0] = 999
             if failure == 'boolean': labels[0][0] = False
@@ -87,9 +87,11 @@ def test_invalid_label_preserves_file(failure, preset, worker, monkeypatch, tmp_
             if failure == 'extra_attribute': labels[0][1] = labels[0][1].replace('<text ', '<text onclick="bad" ', 1)
             if failure == 'debug_presence': labels[0][1] = labels[0][1].replace(' <a class="debug-trigger"', '<a class="debug-trigger"')
             if failure == 'compare': labels[0][1] = labels[0][1].replace(' x="', ' x="-', 1)
-            return decoder(value)
+            return decoder({**envelope, 'plan': value} if 'plan' in envelope else value)
         return original(command, mode, request, timeout, decoder=corrupt)
     monkeypatch.setattr(native, '_run', corrupted)
+    from riverfahrplan import river_document_rust
+    monkeypatch.setattr(river_document_rust, '_run', corrupted)
     with pytest.raises(ValueError):
         svg.render_svg(model, path, layout_preset=preset, debug=True,
                        backend='compare' if failure=='compare' else 'rust', rust_command=worker)

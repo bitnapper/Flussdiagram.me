@@ -934,7 +934,8 @@ impl Document<'_> {
 }
 pub(crate) fn run() -> Result<Value, String> {
     let input: Input = crate::worker_protocol::read_request().map_err(|e| e.to_string())?;
-    if input.schema_version != 1
+    if ![1, 94].contains(&input.schema_version)
+        || (input.schema_version == 94 && input.component != "document")
         || !["none", "direct", "host", "standalone"].contains(&input.waterway_link_mode.as_str())
     {
         return Err("invalid river document options".into());
@@ -957,9 +958,15 @@ pub(crate) fn run() -> Result<Value, String> {
         let (parts, cards) = d.branches()?;
         Ok(json!({"schema_version":1,"parts":parts,"debug_cards":cards}))
     } else if input.component == "document" {
-        Ok(
-            json!({"schema_version":1,"svg":d.document(input.stylesheet.as_deref(),input.stylesheet_reference.as_deref())?}),
-        )
+        let svg = d.document(
+            input.stylesheet.as_deref(),
+            input.stylesheet_reference.as_deref(),
+        )?;
+        if input.schema_version == 94 {
+            Ok(json!({"schema_version":94,"plan":p,"svg":svg}))
+        } else {
+            Ok(json!({"schema_version":1,"svg":svg}))
+        }
     } else if input.component == "terminals" {
         let mut parts = d.mouth()?;
         parts.extend(d.source_waterbody()?);

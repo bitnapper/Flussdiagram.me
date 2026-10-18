@@ -93,8 +93,8 @@ def test_invalid_surface_preserves_file(failure, preset, worker, monkeypatch, tm
     model = passage_model(); path = tmp_path/'river.svg'; path.write_bytes(b'previous')
     original = native._run
     def corrupted(command, mode, request, timeout, *, decoder):
-        def corrupt(value):
-            value = deepcopy(value); shapes = value['passage_shapes']
+        def corrupt(envelope):
+            value = deepcopy(envelope.get('plan', envelope)); shapes = value['passage_shapes']
             if failure == 'list': value['passage_shapes'] = None
             if failure == 'index': shapes[0][0] = 999
             if failure == 'boolean': shapes[0][0] = False
@@ -109,9 +109,11 @@ def test_invalid_surface_preserves_file(failure, preset, worker, monkeypatch, tm
             if failure == 'height': shapes[0][1] = shapes[0][1].replace('height="', 'height="-')
             if failure == 'radius': shapes[0][1] = shapes[0][1].replace('rx="18.00"', 'rx="19.00"')
             if failure == 'compare': shapes[0][1] = shapes[0][1].replace('width="74.00"', 'width="75.00"')
-            return decoder(value)
+            return decoder({**envelope, 'plan': value} if 'plan' in envelope else value)
         return original(command, mode, request, timeout, decoder=corrupt)
     monkeypatch.setattr(native, '_run', corrupted)
+    from riverfahrplan import river_document_rust
+    monkeypatch.setattr(river_document_rust, '_run', corrupted)
     with pytest.raises(ValueError):
         svg.render_svg(model, path, layout_preset=preset, backend='compare' if failure=='compare' else 'rust', rust_command=worker)
     assert path.read_bytes() == b'previous'

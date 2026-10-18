@@ -100,8 +100,8 @@ def test_invalid_legend_preserves_file(failure, worker, monkeypatch, tmp_path):
     model = legend_model('mixed'); path = tmp_path/'river.svg'; path.write_bytes(b'previous')
     original = native._run
     def corrupted(command, mode, request, timeout, *, decoder):
-        def corrupt(value):
-            value = deepcopy(value); lines = value['legend_layer']
+        def corrupt(envelope):
+            value = deepcopy(envelope.get('plan', envelope)); lines = value['legend_layer']
             if failure == 'schema': value['legend_layer'] = True
             if failure == 'empty': value['legend_layer'] = []
             if failure == 'xml': lines[0] = '<g '
@@ -113,9 +113,11 @@ def test_invalid_legend_preserves_file(failure, worker, monkeypatch, tmp_path):
             if failure == 'clip': lines[2] = lines[2].replace('clip-path="url(#', 'clip-path="url(https://')
             if failure == 'compare': lines[3] = lines[3].replace('Hauptlauf', 'Anderer Lauf')
             if failure == 'disabled': value['legend_layer'] = ['<g id="legend"/>']
-            return decoder(value)
+            return decoder({**envelope, 'plan': value} if 'plan' in envelope else value)
         return original(command, mode, request, timeout, decoder=corrupt)
     monkeypatch.setattr(native, '_run', corrupted)
+    from riverfahrplan import river_document_rust
+    monkeypatch.setattr(river_document_rust, '_run', corrupted)
     with pytest.raises(ValueError):
         svg.render_svg(model, path, legend=failure != 'disabled', show_fish_passes=True,
                        backend='compare' if failure == 'compare' else 'rust', rust_command=worker)

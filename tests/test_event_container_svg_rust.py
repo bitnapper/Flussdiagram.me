@@ -60,8 +60,8 @@ def test_invalid_container_preserves_file(failure,preset,worker,monkeypatch,tmp_
     model=event_model('weir'); path=tmp_path/'river.svg'; path.write_bytes(b'previous')
     original=native._run
     def corrupted(command,mode,request,timeout,*,decoder):
-        def corrupt(value):
-            value=deepcopy(value); entries=value['event_containers']; parts=entries[0][1]
+        def corrupt(envelope):
+            value = deepcopy(envelope.get('plan', envelope)); entries=value['event_containers']; parts=entries[0][1]
             if failure=='list': value['event_containers']=None
             if failure=='index': entries[0][0]=999
             if failure=='boolean': entries[0][0]=False
@@ -79,9 +79,11 @@ def test_invalid_container_preserves_file(failure,preset,worker,monkeypatch,tmp_
             if failure=='closing': parts[1]='</g><g/>'
             if failure=='nested': parts[0]+='<g/>'
             if failure=='compare': parts[0]=parts[0].replace(' class=','  class=')
-            return decoder(value)
+            return decoder({**envelope, 'plan': value} if 'plan' in envelope else value)
         return original(command,mode,request,timeout,decoder=corrupt)
     monkeypatch.setattr(native,'_run',corrupted)
+    from riverfahrplan import river_document_rust
+    monkeypatch.setattr(river_document_rust, '_run', corrupted)
     with pytest.raises(ValueError):
         svg.render_svg(model,path,layout_preset=preset,backend='compare' if failure=='compare' else 'rust',rust_command=worker)
     assert path.read_bytes()==b'previous'
