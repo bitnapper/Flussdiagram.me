@@ -124,6 +124,24 @@ pub(super) fn publication_files(
     files: Value,
     limit: u64,
 ) -> Result<Value, String> {
+    serde_json::to_value(publication_selection_files(
+        data, river_ways, bounds, files, limit,
+    )?)
+    .map_err(|e| e.to_string())
+}
+#[derive(serde::Serialize)]
+pub(super) struct PublicationSelection {
+    pub(super) node_ids: Vec<i64>,
+    pub(super) way_ids: Vec<i64>,
+    pub(super) relation_ids: Vec<i64>,
+}
+pub(super) fn publication_selection_files(
+    data: &pbf::Imported,
+    river_ways: Vec<i64>,
+    bounds: Vec<[f64; 4]>,
+    files: Value,
+    limit: u64,
+) -> Result<PublicationSelection, String> {
     if limit == 0 || limit == u64::MAX {
         return Err("invalid publication file limit".into());
     }
@@ -136,15 +154,15 @@ pub(super) fn publication_files(
             &file.river_id,
         )?);
     }
-    publication(data, river_ways, bounds, nodes.into_iter().collect())
+    publication_selection(data, river_ways, bounds, nodes.into_iter().collect())
 }
 
-pub(super) fn publication(
+fn publication_selection(
     data: &pbf::Imported,
     river_ways: Vec<i64>,
     bounds: Vec<[f64; 4]>,
     extra_nodes: Vec<i64>,
-) -> Result<Value, String> {
+) -> Result<PublicationSelection, String> {
     if bounds
         .iter()
         .any(|b| b.iter().any(|n| !n.is_finite()) || b[0] > b[2] || b[1] > b[3])
@@ -196,7 +214,39 @@ pub(super) fn publication(
         .flat_map(|id| data.ways[id].nodes.iter().copied())
         .collect();
     nodes.extend(extra_nodes);
-    Ok(
-        json!({"node_ids":order.nodes.iter().filter(|id|nodes.contains(id)).collect::<Vec<_>>(),"way_ids":order.ways.iter().filter(|id|ways.contains(id)).collect::<Vec<_>>(),"relation_ids":order.relations.iter().filter(|id|rels.contains(id)).collect::<Vec<_>>() }),
-    )
+    Ok(PublicationSelection {
+        node_ids: order
+            .nodes
+            .iter()
+            .filter(|id| nodes.contains(id))
+            .copied()
+            .collect(),
+        way_ids: order
+            .ways
+            .iter()
+            .filter(|id| ways.contains(id))
+            .copied()
+            .collect(),
+        relation_ids: order
+            .relations
+            .iter()
+            .filter(|id| rels.contains(id))
+            .copied()
+            .collect(),
+    })
+}
+
+pub(super) fn publication(
+    data: &pbf::Imported,
+    river_ways: Vec<i64>,
+    bounds: Vec<[f64; 4]>,
+    extra_nodes: Vec<i64>,
+) -> Result<Value, String> {
+    serde_json::to_value(publication_selection(
+        data,
+        river_ways,
+        bounds,
+        extra_nodes,
+    )?)
+    .map_err(|e| e.to_string())
 }

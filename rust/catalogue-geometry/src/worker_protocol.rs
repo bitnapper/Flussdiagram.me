@@ -239,6 +239,11 @@ enum Operation {
         key: String,
         generator: Value,
     },
+    DatasetPublicationFile {
+        key: String,
+        schema_version: u32,
+        request: Value,
+    },
     DatasetPublicationFiles {
         key: String,
         schema_version: u32,
@@ -1314,6 +1319,32 @@ pub(crate) fn serve(limit: usize) -> Result<(), String> {
                                                 preserve_tag_order,
                                             )
                                         }),
+                                    Operation::DatasetPublicationFile {
+                                        key,
+                                        schema_version,
+                                        request,
+                                    } => {
+                                        if schema_version != 108 {
+                                            Err("publication file export requires schema 108"
+                                                .into())
+                                        } else {
+                                            store
+                                                .datasets
+                                                .get(&key)
+                                                .ok_or_else(|| {
+                                                    "unknown retained dataset".to_owned()
+                                                })
+                                                .and_then(|(data, _, _)| {
+                                                    crate::regional_publication_file::write(
+                                                        data, request,
+                                                    )
+                                                })
+                                                .map(|mut value| {
+                                                    value["key"] = json!(key);
+                                                    value
+                                                })
+                                        }
+                                    }
                                     Operation::DatasetPublicationFiles {
                                         key,
                                         schema_version,

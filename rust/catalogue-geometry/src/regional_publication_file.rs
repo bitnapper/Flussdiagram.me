@@ -1,0 +1,92 @@
+//! Stream the conservative publication view without exposing selection IDs to Python.
+use crate::{pbf, regional_records};
+use serde::Deserialize;
+use serde_json::{json, Value};
+use sha2::{Digest, Sha256};
+use std::io::{BufWriter, Write};
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Request {
+    schema_version: u32,
+    river_way_ids: Vec<i64>,
+    river_bounds: Vec<[f64; 4]>,
+    files: Value,
+    input_limit_bytes: u64,
+    output_path: std::path::PathBuf,
+    record_limit_bytes: u64,
+    #[serde(default)]
+    preserve_tag_order: bool,
+}
+
+pub(super) fn write(data: &pbf::Imported, value: Value) -> Result<Value, String> {
+    let r: Request = serde_json::from_value(value).map_err(|e| e.to_string())?;
+    if r.schema_version != 108 || r.record_limit_bytes == 0 || r.record_limit_bytes == u64::MAX {
+        return Err("invalid publication file export request".into());
+    }
+    let selection = regional_records::publication_selection_files(
+        data,
+        r.river_way_ids,
+        r.river_bounds,
+        r.files,
+        r.input_limit_bytes,
+    )?;
+    if r.preserve_tag_order && data.tag_orders.is_none() {
+        return Err("PBF tag-key order unavailable for this dataset".into());
+    }
+    // Never truncate a caller's file, including model inputs and symlinks.
+    let file = std::fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .open(&r.output_path)
+        .map_err(|e| e.to_string())?;
+    let result = (|| -> Result<Value, String> {
+        let mut writer = BufWriter::new(file);
+        let mut digest = Sha256::new();
+        let mut bytes = 0u64;
+        let mut chunks = 0u64;
+        let counts = json!({"node_ids":selection.node_ids.len(),"way_ids":selection.way_ids.len(),"relation_ids":selection.relation_ids.len()});
+        for (field, ids) in [
+            ("node_ids", selection.node_ids),
+            ("way_ids", selection.way_ids),
+            ("relation_ids", selection.relation_ids),
+        ] {
+            for (batch, part) in ids.chunks(4096).enumerate() {
+                let nodes = if field == "node_ids" {
+                    part.to_vec()
+                } else {
+                    Vec::new()
+                };
+                let ways = if field == "way_ids" {
+                    part.to_vec()
+                } else {
+                    Vec::new()
+                };
+                let relations = if field == "relation_ids" {
+                    part.to_vec()
+                } else {
+                    Vec::new()
+                };
+                let records =
+                    regional_records::records(data, nodes, ways, relations, r.preserve_tag_order)?;
+                let mut encoded = serde_json::to_vec(&json!({"schema_version":108,"field":field,"offset":batch*4096,"records":records})).map_err(|e|e.to_string())?;
+                encoded.push(b'\n');
+                if encoded.len() as u64 > r.record_limit_bytes {
+                    return Err("publication record byte limit exceeded".into());
+                }
+                writer.write_all(&encoded).map_err(|e| e.to_string())?;
+                digest.update(&encoded);
+                bytes += encoded.len() as u64;
+                chunks += 1;
+            }
+        }
+        writer.flush().map_err(|e| e.to_string())?;
+        Ok(
+            json!({"schema_version":108,"output_path":r.output_path,"bytes":bytes,"sha256":format!("{:x}",digest.finalize()),"counts":counts,"chunks":chunks}),
+        )
+    })();
+    if result.is_err() {
+        let _ = std::fs::remove_file(&r.output_path);
+    }
+    result
+}

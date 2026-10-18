@@ -154,11 +154,11 @@ def test_empty_files_use_existing_conservative_selection(worker):
 def test_pipeline_failure_releases_source_and_area_index(failure,worker,osmium,tmp_path,monkeypatch):
     rivers_path,areas_path=sources(tmp_path,osmium)
     with RustWorkerSession(worker) as session:
-        session.put('caller',{'keep':True});before=session.stats();select=session.dataset_publication_files
+        session.put('caller',{'keep':True});before=session.stats();select=session.dataset_publication_file
         def fail(*a,**kw):
             if failure=='request':raise ValueError('publication files failed')
             select(*a,**kw);raise ValueError('invalid publication file selection')
-        monkeypatch.setattr(session,'dataset_publication_files',fail)
+        monkeypatch.setattr(session,'dataset_publication_file',fail)
         with pytest.raises(ValueError):build(None,tmp_path/'out',session,retained=True,
             native_region_pbf_paths=[rivers_path],native_area_pbf_paths=[areas_path],osmium_command=osmium,
             structural_qa_backend='rust',native_model_batch_size=2)
