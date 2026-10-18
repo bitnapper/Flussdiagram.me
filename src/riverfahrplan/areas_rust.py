@@ -83,53 +83,54 @@ class NativeAreaIndex:
             raise
         return self
 
-    def _query(self, mode, coordinates):
+    def _decode(self, mode, value):
         fields = {"object_type", "osm_id", "category", "name", "wikidata_id", "admin_level", "boundary"}
         allowed = self._allowed
 
-        def decode(value):
-            if (type(value) is not dict or set(value) != {"schema_version", "areas"}
-                    or type(value["schema_version"]) is not int or value["schema_version"] != 1
-                    or type(value["areas"]) is not list):
-                raise ValueError("invalid native area response")
-            if allowed is None:
-                # Initial metadata is native-owned. Validate the complete compact
-                # manifest before using it as the immutable query whitelist.
-                identities = set()
-                for area in value['areas']:
-                    if (type(area) is not dict or set(area) != fields
-                            or type(area['osm_id']) is not int
-                            or type(area['object_type']) is not str or area['object_type'] not in {'way', 'relation'}
-                            or any(area[k] is not None and type(area[k]) is not str
-                                   for k in ('name', 'wikidata_id', 'admin_level', 'boundary'))
-                            or not ((area['category'] == 'protected' and area['boundary'] in {'national_park', 'protected_area'})
-                                    or (area['category'] == 'administrative' and area['boundary'] == 'administrative'
-                                        and area['admin_level'] not in {None, '2', '4'}))
-                            or (area['osm_id'], area['object_type']) in identities):
-                        raise ValueError('invalid native PBF area manifest')
-                    identities.add((area['osm_id'], area['object_type']))
-                self._allowed = {(a['osm_id'], a['object_type']): {
-                    'name': a['name'], 'wikidata': a['wikidata_id'],
-                    'admin_level': a['admin_level'], 'boundary': a['boundary']} for a in value['areas']}
-            expected_sources = self._allowed
-            for area in value["areas"]:
-                expected_fields = fields | ({"match"} if mode == "point" else set())
-                if (type(area) is not dict or set(area) != expected_fields
-                        or type(area["osm_id"]) is not int or type(area["object_type"]) is not str
-                        or (area["osm_id"], area["object_type"]) not in expected_sources
-                        or area["category"] not in {"administrative", "protected"}
-                        or mode == "point" and area["match"] not in {"interior", "boundary"}):
-                    raise ValueError("invalid native area identity")
-                tags = expected_sources[area["osm_id"], area["object_type"]]
-                if any(area[key] != tags.get(tag) for key, tag in
-                       (("name", "name"), ("wikidata_id", "wikidata"),
-                        ("admin_level", "admin_level"), ("boundary", "boundary"))):
-                    raise ValueError("invalid native area metadata")
-            if mode != "index" and value["areas"] != sorted(value["areas"], key=lambda a: (
-                    a["category"], a["admin_level"] or "", a["name"] or "", a["object_type"], a["osm_id"])):
-                raise ValueError("invalid native area order")
-            return value["areas"]
+        if (type(value) is not dict or set(value) != {"schema_version", "areas"}
+                or type(value["schema_version"]) is not int or value["schema_version"] != 1
+                or type(value["areas"]) is not list):
+            raise ValueError("invalid native area response")
+        if allowed is None:
+            # Initial metadata is native-owned. Validate the complete compact
+            # manifest before using it as the immutable query whitelist.
+            identities = set()
+            for area in value['areas']:
+                if (type(area) is not dict or set(area) != fields
+                        or type(area['osm_id']) is not int
+                        or type(area['object_type']) is not str or area['object_type'] not in {'way', 'relation'}
+                        or any(area[k] is not None and type(area[k]) is not str
+                               for k in ('name', 'wikidata_id', 'admin_level', 'boundary'))
+                        or not ((area['category'] == 'protected' and area['boundary'] in {'national_park', 'protected_area'})
+                                or (area['category'] == 'administrative' and area['boundary'] == 'administrative'
+                                    and area['admin_level'] not in {None, '2', '4'}))
+                        or (area['osm_id'], area['object_type']) in identities):
+                    raise ValueError('invalid native PBF area manifest')
+                identities.add((area['osm_id'], area['object_type']))
+            self._allowed = {(a['osm_id'], a['object_type']): {
+                'name': a['name'], 'wikidata': a['wikidata_id'],
+                'admin_level': a['admin_level'], 'boundary': a['boundary']} for a in value['areas']}
+        expected_sources = self._allowed
+        for area in value["areas"]:
+            expected_fields = fields | ({"match"} if mode == "point" else set())
+            if (type(area) is not dict or set(area) != expected_fields
+                    or type(area["osm_id"]) is not int or type(area["object_type"]) is not str
+                    or (area["osm_id"], area["object_type"]) not in expected_sources
+                    or area["category"] not in {"administrative", "protected"}
+                    or mode == "point" and area["match"] not in {"interior", "boundary"}):
+                raise ValueError("invalid native area identity")
+            tags = expected_sources[area["osm_id"], area["object_type"]]
+            if any(area[key] != tags.get(tag) for key, tag in
+                   (("name", "name"), ("wikidata_id", "wikidata"),
+                    ("admin_level", "admin_level"), ("boundary", "boundary"))):
+                raise ValueError("invalid native area metadata")
+        if mode != "index" and value["areas"] != sorted(value["areas"], key=lambda a: (
+                a["category"], a["admin_level"] or "", a["name"] or "", a["object_type"], a["osm_id"])):
+            raise ValueError("invalid native area order")
+        return value["areas"]
 
+    def _query(self, mode, coordinates):
+        allowed = self._allowed
         if self._closed: raise ValueError('native area index is closed')
         if isinstance(self.rust_command, RustWorkerSession):
             if self._key is None:
@@ -149,12 +150,53 @@ class NativeAreaIndex:
                 if (type(value) is not dict or set(value) != {'schema_version', 'key', 'result'}
                         or type(value['schema_version']) is not int or value['schema_version'] != 102 or value['key'] != self._key):
                     raise ValueError('invalid retained area query response')
-            result = decode(value['result'])
+            result = self._decode(mode, value['result'])
             # Validation needs only tag snapshots, not repeated source geometry.
             if mode == 'index': self.request = None
             return result
         return _run(self.rust_command, "--areas", {**self.request, "mode": mode,
-                    "coordinates": coordinates}, 300, decoder=decode)
+                    "coordinates": coordinates}, 300, decoder=lambda value: self._decode(mode, value))
+
+    def _intersections(self, values):
+        result = [self._records[a['object_type'], a['osm_id']] for a in values]
+        result.sort(key=lambda a: (a['category'], a['admin_level'] or '', a['name'] or '', a['object_type'], a['osm_id']))
+        return result
+
+    def _points(self, values):
+        result = [{**self._records[a['object_type'], a['osm_id']], 'match': a['match']} for a in values]
+        result.sort(key=lambda a: (a['category'], a['admin_level'] or '', a['name'] or '', a['object_type'], a['osm_id']))
+        return result
+
+    def intersect_and_points(self, path, nodes, points):
+        """One ordered batch per river, split at the native 1024-query bound."""
+        if self._closed: raise ValueError('native area index is closed')
+        points = list(points)
+        if not isinstance(self.rust_command, RustWorkerSession):
+            return {'traversed_areas': self.intersect(path, nodes),
+                    'junction_areas': [self.containing_point(lon, lat) for lon, lat in points]}
+        if self._key is None: raise ValueError('native area index is not initialized')
+        coordinates = [] if any(n not in nodes for n in path) else [(nodes[n].lon, nodes[n].lat) for n in path]
+        queries = [{'schema_version': 102, 'mode': 'intersect', 'coordinates': coordinates}]
+        queries += [{'schema_version': 102, 'mode': 'point',
+                     'coordinates': [] if lon is None or lat is None else [[lon, lat]]} for lon, lat in points]
+        decoded = []
+        for offset in range(0, len(queries), 1024):
+            group = queries[offset:offset+1024]
+            value = self.rust_command.area_query_batch(self._key, group)
+            if (type(value) is not dict or set(value) != {'schema_version', 'key', 'results'}
+                    or type(value['schema_version']) is not int or value['schema_version'] != 104
+                    or value['key'] != self._key or type(value['results']) is not list
+                    or len(value['results']) != len(group)):
+                raise ValueError('invalid native area batch response')
+            decoded.extend(self._decode(q['mode'], result) for q, result in zip(group, value['results']))
+        result = {'traversed_areas': self._intersections(decoded[0]),
+                  'junction_areas': [self._points(values) for values in decoded[1:]]}
+        if self.reference is not None:
+            expected = {'traversed_areas': self.reference.intersect(path, nodes),
+                        'junction_areas': [self.reference.containing_point(lon, lat) for lon, lat in points]}
+            if result != expected: raise ValueError('Rust/Python area batch mismatch')
+            return expected
+        return result
 
     def close(self):
         if self._closed: return
@@ -172,8 +214,7 @@ class NativeAreaIndex:
     def intersect(self, path, nodes):
         coordinates = [] if any(n not in nodes for n in path) else [(nodes[n].lon, nodes[n].lat) for n in path]
         actual = self._query("intersect", coordinates)
-        actual = [self._records[a["object_type"], a["osm_id"]] for a in actual]
-        actual.sort(key=lambda a: (a["category"], a["admin_level"] or "", a["name"] or "", a["object_type"], a["osm_id"]))
+        actual = self._intersections(actual)
         if self.reference is not None:
             expected = self.reference.intersect(path, nodes)
             if actual != expected:
@@ -183,8 +224,7 @@ class NativeAreaIndex:
 
     def containing_point(self, lon, lat):
         actual = self._query("point", [] if lon is None or lat is None else [[lon, lat]])
-        actual = [{**self._records[a["object_type"], a["osm_id"]], "match": a["match"]} for a in actual]
-        actual.sort(key=lambda a: (a["category"], a["admin_level"] or "", a["name"] or "", a["object_type"], a["osm_id"]))
+        actual = self._points(actual)
         if self.reference is not None:
             expected = self.reference.containing_point(lon, lat)
             if actual != expected:
