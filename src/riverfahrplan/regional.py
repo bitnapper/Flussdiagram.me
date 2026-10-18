@@ -1277,8 +1277,8 @@ def build_regional_site(
                     branch.get("junction_lon"),
                     branch.get("junction_lat"),
                 )
-            from .json_writer_rust import write_json
-            write_json(river, river_path, backend=model_adapter_backend(model_backend), rust_command=rust_command)
+            from .json_writer_rust import write_area_json
+            write_area_json(river, river_path, backend=model_adapter_backend(model_backend), rust_command=rust_command)
             if position % 5000 == 0 or position == len(successful_dirs):
                 progress(f"Abschluss: Bereichsmetadaten {position}/{len(successful_dirs)} Gewässer")
         stage_times["areas_seconds"] = round(time.perf_counter() - stage_started, 3)

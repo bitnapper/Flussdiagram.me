@@ -96,3 +96,42 @@ def write_model_json(model, path, *, backend='python', rust_command=None, retain
             expected = json.dumps(model.as_dict(), ensure_ascii=False, separators=(',', ':')).encode('utf-8')
             if content != expected: raise ValueError('Rust/Python retained model JSON byte mismatch')
     return path
+
+
+def write_area_json(river, path, *, backend='python', rust_command=None):
+    """Patch existing river JSON with computed areas, without resending its model."""
+    validate_backend(backend, rust_command)
+    if backend == 'python':
+        return write_json(river, path)
+    path = Path(path)
+    identity = river.get('river_id') or river.get('wikidata_id')
+    limit = getattr(rust_command, '_response_limit', 512*1024*1024)
+    areas = {'traversed_areas': river['metadata']['traversed_areas'],
+             'junction_areas': [branch['junction_areas'] for branch in river.get('branches', [])]}
+    request = {'schema_version': 98, 'river_id': identity, 'input_path': os.fspath(path),
+               'input_limit_bytes': limit,
+               'areas_json': json.dumps(areas, ensure_ascii=False, allow_nan=False, separators=(',', ':'))}
+    with staged_artifact(path) as staged:
+        request['output_path'] = os.fspath(staged)
+        def decode(value):
+            if (type(value) is not dict or set(value) != {'schema_version', 'river_id', 'output_path', 'bytes'}
+                    or type(value['schema_version']) is not int or value['schema_version'] != 98
+                    or value['river_id'] != identity or value['output_path'] != os.fspath(staged)
+                    or type(value['bytes']) is not int or value['bytes'] <= 0):
+                raise ValueError('invalid area JSON file acknowledgement')
+            if value['bytes'] > limit:
+                raise ValueError('area JSON file byte limit exceeded')
+            try:
+                with staged.open('rb') as stream: content = stream.read(value['bytes'] + 1)
+                if len(content) != value['bytes']: raise ValueError('invalid area JSON file byte count')
+                data = json.loads(content)
+            except (OSError, ValueError, UnicodeDecodeError) as error:
+                raise ValueError('invalid area JSON file') from error
+            if (type(data) is not dict or (data.get('river_id') or data.get('wikidata_id')) != identity
+                    or (identity.startswith(('R', 'W')) and data.get('wikidata_id') is not None)):
+                raise ValueError('invalid area JSON file identity')
+            if backend == 'compare':
+                expected = json.dumps(river, ensure_ascii=False, separators=(',', ':')).encode('utf-8')
+                if content != expected: raise ValueError('Rust/Python area JSON byte mismatch')
+        _run(rust_command, '--river-area-json', request, 300, decoder=decode)
+    return path

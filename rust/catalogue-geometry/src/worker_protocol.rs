@@ -672,6 +672,7 @@ fn dispatch(mode: &str) -> Result<Value, String> {
         "--connected-waterbodies" => v!(crate::connected_waterbodies::run()),
         "--web-catalogue" => v!(crate::catalogue_tiles::run()),
         "--ordered-json" => v!(crate::artifact_json::run_ordered()),
+        "--river-area-json" => v!(crate::area_json::run()),
         "--raw-ordered-json" => v!(crate::artifact_json::run_raw_ordered()),
         "--compact-ordered-json" => v!(crate::artifact_json::run_compact_ordered()),
         "--artifact-json" => v!(crate::artifact_json::run()),

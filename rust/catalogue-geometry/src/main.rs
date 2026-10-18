@@ -1,4 +1,5 @@
 //! One versioned catalogue-geometry request per process; diagnostics on stderr.
+mod area_json;
 mod areas;
 mod artifact_json;
 mod branch_geometry;
@@ -419,6 +420,10 @@ fn main() {
         }
         if args.len() == 1 && args[0] == "--ordered-json" {
             println!("{}", artifact_json::run_ordered()?);
+            return Ok(());
+        }
+        if args.len() == 1 && args[0] == "--river-area-json" {
+            println!("{}", area_json::run()?);
             return Ok(());
         }
         if args.len() == 1 && args[0] == "--raw-ordered-json" {
