@@ -1,6 +1,19 @@
 //! Read-only projection of completed batch results for publication adapters.
 use super::*;
 impl Store {
+    pub(super) fn model_svg_file(
+        &self,
+        key: &str,
+        river_id: &str,
+        schema_version: u32,
+        request: Value,
+    ) -> Result<Value, String> {
+        if schema_version != 96 || river_id.is_empty() || river_id.len() > 256 {
+            return Err("retained SVG file requires schema 96 and a river ID".into());
+        }
+        let (model, _) = self.publication_source(key, river_id)?;
+        crate::river_document::retained_file(model, river_id, request)
+    }
     pub(super) fn model_publication(
         &self,
         key: &str,

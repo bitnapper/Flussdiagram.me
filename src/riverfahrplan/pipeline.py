@@ -387,6 +387,7 @@ def process(
         embedded=embedded,
         waterway_link_mode=waterway_link_mode,
         **({} if model_backend == "python" else {"backend": adapter_backend, "rust_command": rust_command}),
+        **({"retained_model_key": native_model_key} if native_model_key is not None else {}),
     )
     progress(f"SVG: geschrieben nach {Path(svg_path)}")
     if phase_timings is not None:

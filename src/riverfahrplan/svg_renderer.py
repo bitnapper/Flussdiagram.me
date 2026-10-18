@@ -2930,7 +2930,7 @@ def render_svg(
     stylesheet_reference=None,
     embedded=False,
     waterway_link_mode=DEFAULT_WATERWAY_LINK_MODE,
-    *, backend="python", rust_command=None,
+    *, backend="python", rust_command=None, retained_model_key=None,
 ):
     # Altwasser areas remain in River-JSON/GeoJSON for identity and highlighting.
     # Hide them before planning so they add neither labels nor layout space.
@@ -2978,7 +2978,8 @@ def render_svg(
         with staged_artifact(output) as staged:
             content = native_document(model, layout, options, rust_command,
                                       mode=waterway_link_mode, stylesheet=css,
-                                      stylesheet_reference=stylesheet_reference, compare=backend == "compare", output_path=staged)
+                                      stylesheet_reference=stylesheet_reference, compare=backend == "compare", output_path=staged,
+                                      retained_model_key=retained_model_key)
             if backend == "compare":
                 from tempfile import TemporaryDirectory
                 with TemporaryDirectory() as directory:

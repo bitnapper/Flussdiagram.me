@@ -111,6 +111,10 @@ class RustWorkerSession:
         return self.operation({'op':'model_geojson_roots','schema_version':93,
             'key':key,'river_id':river_id},timeout=timeout)
 
+    def model_svg_file(self,key,river_id,request,*,timeout=300):
+        return self.operation({'op':'model_svg_file','schema_version':96,
+            'key':key,'river_id':river_id,'request':request},timeout=timeout)
+
     def model_geojson_file(self,key,river_id,dataset,*,timeout=300):
         return self.operation({'op':'model_geojson_file','schema_version':92,
             'key':key,'river_id':river_id,'dataset':dataset},timeout=timeout)

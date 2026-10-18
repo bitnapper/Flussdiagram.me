@@ -343,3 +343,12 @@ bisher und ersetzt das Ziel erst nach erfolgreichem Vergleich atomar. Die
 vollständige SVG-Antwort über die Pipe entfällt. Der Plan und die Eingabedaten
 werden weiterhin übertragen.
 Details: [native-svg-file-ack.md](native-svg-file-ack.md).
+
+
+## SVG direkt aus dem gehaltenen Batch-Modell
+
+Schema 96 verwendet das fertige native Modell für den bestehenden SVG-Planer und
+Dokumentschreiber. Python liefert Optionen, Abfragekilometer und Identitätstoken,
+aber kein vollständiges Modell mehr für diesen Export. Plan-/Dokumentvergleich,
+begrenztes Dateilesen und atomare Veröffentlichung bleiben erhalten.
+Details: [native-retained-model-svg.md](native-retained-model-svg.md).

@@ -935,6 +935,110 @@ impl Document<'_> {
 }
 pub(crate) fn run() -> Result<Value, String> {
     let input: Input = crate::worker_protocol::read_request().map_err(|e| e.to_string())?;
+    build(input)
+}
+
+pub(crate) fn retained_file(
+    model: &Value,
+    river_id: &str,
+    mut request: Value,
+) -> Result<Value, String> {
+    if request["schema_version"] != 96 {
+        return Err("retained SVG file requires schema 96".into());
+    }
+    let object = request
+        .as_object_mut()
+        .ok_or("invalid retained SVG request")?;
+    let event_tokens = object
+        .remove("event_tokens")
+        .ok_or("missing SVG event tokens")?;
+    let passage_tokens = object
+        .remove("passage_tokens")
+        .ok_or("missing SVG passage tokens")?;
+    let mut model = model.clone();
+    let m = model.as_object_mut().ok_or("invalid retained SVG model")?;
+    m.insert("wikidata_id".into(), json!(river_id));
+    m.remove("river_id");
+    let sections = m
+        .get("metadata")
+        .and_then(|v| v.get("underground_main_sections"))
+        .cloned()
+        .unwrap_or(json!([]));
+    m.remove("metadata");
+    m.insert("underground_main_sections".into(), sections);
+    m.entry("source_kind").or_insert(json!("point"));
+    m.get_mut("passages")
+        .and_then(Value::as_array_mut)
+        .ok_or("invalid retained SVG passages")?
+        .retain(|p| p["kind"] != "oxbow");
+    for field in ["mouth_receiver", "source_waterbody"] {
+        if m.get(field).is_some_and(|v| v["kind"] == "oxbow") {
+            m.insert(field.into(), Value::Null);
+        }
+    }
+    fn identifiers(value: &mut Value, id_field: bool) -> Result<(), String> {
+        match value {
+            Value::Object(map) => {
+                for (key, value) in map {
+                    identifiers(
+                        value,
+                        key.ends_with("_id") || key.ends_with("_ids") || key == "main_path",
+                    )?;
+                }
+            }
+            Value::Array(rows) => {
+                for value in rows {
+                    identifiers(value, id_field)?;
+                }
+            }
+            Value::Number(number) if id_field && (number.is_i64() || number.is_u64()) => {
+                *value = Value::String(number.to_string());
+            }
+            Value::Number(_) | Value::Bool(_) if id_field => {
+                return Err("retained SVG IDs require integers or decimal strings".into());
+            }
+            _ => {}
+        }
+        Ok(())
+    }
+    identifiers(&mut model, false)?;
+    for (field, tokens) in [("events", event_tokens), ("passages", passage_tokens)] {
+        let records = model[field]
+            .as_array_mut()
+            .ok_or("invalid retained SVG objects")?;
+        let tokens = tokens.as_array().ok_or("invalid SVG object tokens")?;
+        if records.len() != tokens.len() {
+            return Err("SVG object token count mismatch".into());
+        }
+        for (index, (record, token)) in records.iter_mut().zip(tokens).enumerate() {
+            let token = token
+                .as_u64()
+                .filter(|token| *token <= index as u64)
+                .ok_or("invalid SVG object token")? as usize;
+            if tokens[token].as_u64() != Some(token as u64) {
+                return Err("noncanonical SVG object token".into());
+            }
+            record
+                .as_object_mut()
+                .ok_or("invalid SVG object")?
+                .insert("_object_token".into(), json!(token));
+        }
+    }
+    let plan = object
+        .get_mut("plan_request")
+        .and_then(Value::as_object_mut)
+        .ok_or("invalid retained SVG plan request")?;
+    if plan.contains_key("model") {
+        return Err("retained SVG request must not contain a model".into());
+    }
+    plan.insert("model".into(), model);
+    object.insert("schema_version".into(), json!(95));
+    let mut result = build(serde_json::from_value(request).map_err(|e| e.to_string())?)?;
+    result["schema_version"] = json!(96);
+    Ok(result)
+}
+
+fn build(input: Input) -> Result<Value, String> {
     if ![1, 94, 95].contains(&input.schema_version)
         || (input.schema_version != 1 && input.component != "document")
         || ((input.schema_version == 95) != input.output_path.is_some())

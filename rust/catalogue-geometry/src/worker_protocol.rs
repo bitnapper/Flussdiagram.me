@@ -55,6 +55,12 @@ struct Binding {
 #[derive(Deserialize)]
 #[serde(tag = "op", rename_all = "snake_case", deny_unknown_fields)]
 enum Operation {
+    ModelSvgFile {
+        key: String,
+        river_id: String,
+        schema_version: u32,
+        request: Value,
+    },
     Call {
         mode: String,
         request: Value,
@@ -823,6 +829,17 @@ pub(crate) fn serve(limit: usize) -> Result<(), String> {
                                     }
                                     Operation::Put { key, value } => store.put(key, value),
                                     Operation::Get { key, pointer } => store.get(&key, &pointer),
+                                    Operation::ModelSvgFile {
+                                        key,
+                                        river_id,
+                                        schema_version,
+                                        request,
+                                    } => store.model_svg_file(
+                                        &key,
+                                        &river_id,
+                                        schema_version,
+                                        request,
+                                    ),
                                     Operation::ModelGeojsonRoots {
                                         key,
                                         river_id,

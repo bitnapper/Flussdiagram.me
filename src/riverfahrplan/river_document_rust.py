@@ -106,16 +106,26 @@ def _read_staged_svg(command, path, river_id, value):
 
 
 def render_planned(model, layout, options, command, *, mode, stylesheet, stylesheet_reference, compare=False,
-                   output_path=None):
+                   output_path=None, retained_model_key=None):
     """Plan once in Rust and validate that plan alongside its complete document."""
     from .river_render_plan_rust import decode, equivalent
-    plan_request = packet(model, layout, options)
-    schema = 94 if output_path is None else 95
+    if retained_model_key is not None:
+        from .worker_session import RustWorkerSession
+        if not isinstance(command, RustWorkerSession) or output_path is None:
+            raise ValueError('retained SVG requires an output path and caller-owned worker session')
+        from .river_render_plan_rust import packet_options
+        plan_request = packet_options(model, layout, options)
+    else:
+        plan_request = packet(model, layout, options)
+    schema = 96 if retained_model_key is not None else (94 if output_path is None else 95)
     request = {'schema_version': schema, 'plan_request': plan_request,
                'waterway_link_mode': mode, 'component': 'document', 'stylesheet': stylesheet,
                'stylesheet_reference': None if stylesheet_reference is None else str(stylesheet_reference)}
     if output_path is not None:
         request['output_path'] = os.fspath(output_path)
+    if retained_model_key is not None:
+        from .river_render_plan_rust import object_tokens
+        request.update(event_tokens=object_tokens(model.events), passage_tokens=object_tokens(model.passages))
     def decoder(value):
         fields = {'schema_version', 'plan', 'svg'} if schema == 94 else {
             'schema_version', 'plan', 'river_id', 'output_path', 'bytes'}
@@ -129,4 +139,6 @@ def render_planned(model, layout, options, command, *, mode, stylesheet, stylesh
         content = value['svg'] if schema == 94 else _read_staged_svg(command, output_path, model.wikidata_id, value)
         return validate({'schema_version': 1, 'svg': content}, model, plan,
                         embedded=options['embedded'], mode=mode, scale=options['vertical_scale'])
+    if retained_model_key is not None:
+        return decoder(command.model_svg_file(retained_model_key, model.wikidata_id, request))
     return _run(command, '--river-svg-document', request, 300, decoder=decoder)
