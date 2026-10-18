@@ -459,3 +459,14 @@ Cachebudgets können entsprechend früher scheitern. Details und vollständige
 Phasen-/Prozessnachweise: [native-area-memory-scheduling.md](native-area-memory-scheduling.md).
 Verbleibend ist insbesondere die Bündelung der einzelnen Gebietsabfragen
 und ihrer Dateianreicherung sowie die weitere globale Orchestrierung.
+
+Schema 104 bündelt nun Hauptpfad-/Zweigpunktabfragen in Pakete mit höchstens
+1.024 Einträgen. Im vollständigen Acht-Fluss-Vergleich sinken Query-RPCs von
+757 auf acht; alle 608 aktuellen öffentlichen Dateien bleiben bytegleich.
+Die 757 geometrischen Prüfungen bleiben erhalten. Einschließlich Schema-99/100-
+Dateiaufrufen, Indexerstellung und Drop sinkt der Gebietsverkehr um
+11,995 Prozent; andere Workertransfers sind ausgeschlossen.
+1.010 Python-Fälle und 64 Rust-Tests bestehen. Details:
+[native-area-query-batches.md](native-area-query-batches.md). Offen bleibt die
+Zusammenführung von Gebietszuordnung und Dateiaktualisierung sowie weitere
+globale Orchestrierung. Der Impressum-Footer auf main bleibt erhalten.
