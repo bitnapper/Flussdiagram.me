@@ -352,3 +352,12 @@ Dokumentschreiber. Python liefert Optionen, Abfragekilometer und Identitätstoke
 aber kein vollständiges Modell mehr für diesen Export. Plan-/Dokumentvergleich,
 begrenztes Dateilesen und atomare Veröffentlichung bleiben erhalten.
 Details: [native-retained-model-svg.md](native-retained-model-svg.md).
+
+
+## Gehaltenes Modell auch für zusätzliche Standalone-SVGs
+
+Der native Regionalbatch gibt denselben Modellschlüssel an die primäre und die
+optionale Standalone-SVG weiter. Beide verwenden Schema 96 innerhalb der
+bestehenden Besitzer-Lebensdauer. Cache-, Fehler- und Freigabeverhalten bleiben
+geprüft; ein neues Rust-Protokoll ist nicht erforderlich.
+Details: [native-retained-standalone-svg.md](native-retained-standalone-svg.md).
