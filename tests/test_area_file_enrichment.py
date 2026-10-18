@@ -66,7 +66,7 @@ def test_chunks_identities_and_missing_nodes(count, identity, worker, tmp_path):
     assert path.read_bytes() == encoded(source, AreaIndex(dataset), {})
 
 
-@pytest.mark.parametrize('mutation', ['name', 'extra', 'order'])
+@pytest.mark.parametrize('mutation', ['name', 'extra', 'order', 'numeric_type'])
 @pytest.mark.parametrize('backend', ['rust', 'compare'])
 def test_public_metadata_mutations_use_existing_adapter(mutation, backend, worker, tmp_path, monkeypatch):
     dataset = data('way'); source = model(); path = tmp_path/'river.json'; path.write_text(json.dumps(source))
@@ -75,6 +75,7 @@ def test_public_metadata_mutations_use_existing_adapter(mutation, backend, worke
             record = index.areas[0]
             if mutation == 'name': record['name'] = 'Neu 🦖'
             elif mutation == 'extra': record['custom'] = [1,2]
+            elif mutation == 'numeric_type': record['osm_id'] = float(record['osm_id'])
             else: record['name'] = record.pop('name')
             expected = encoded(source, index, dataset.nodes)
             def forbidden(*a, **kw): raise AssertionError('mutated metadata sent to native file path')

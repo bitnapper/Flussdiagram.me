@@ -86,7 +86,8 @@ class NativeAreaIndex:
         return self
 
     def _file_metadata(self):
-        return tuple((key, tuple(record.items())) for key, record in self._records.items())
+        return tuple((key, tuple((field, type(value), value) for field, value in record.items()))
+                     for key, record in self._records.items())
 
     def can_enrich_file(self, command):
         if self._closed: raise ValueError('native area index is closed')
