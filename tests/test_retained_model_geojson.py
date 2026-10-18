@@ -105,8 +105,9 @@ def test_model_references_are_not_reserialized_and_actual_request_shrinks(worker
             'source_node_id', 'mouth_node_id', 'main_length_km')})
         assert geojson.river_geojson(header, dataset, backend='rust', rust_command=s,
             retained_model_key='held') == expected
-        free, held = stream.frames
-        assert len(held) < len(free)
+        free, roots, held = stream.frames
+        assert len(roots) + len(held) < len(free)
+        assert json.loads(roots)["operation"]["op"] == "model_geojson_roots"
         packet = json.loads(held)['operation']
         assert packet['op'] == 'model_geojson'
         assert set(packet['dataset']) == {'nodes', 'ways', 'relations'}

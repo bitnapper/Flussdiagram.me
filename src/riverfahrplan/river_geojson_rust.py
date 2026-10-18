@@ -5,7 +5,6 @@ import os
 from pathlib import Path
 from .graph_rust import _run
 from .artifact_writes import staged_artifact
-from .structural_qa_rust import reference_id
 
 
 def _read_staged_geojson(session, path, river_id, acknowledgement):
@@ -51,15 +50,14 @@ def collect(model, dataset, *, backend, rust_command, reference, output_path=Non
         return None if o is None else {"object_type": o.object_type, "osm_id": o.osm_id,
                                       "kind": o.kind, "label": name}
 
-    dataset_request = {
-               "nodes": [{"key": key, "lon": n.lon, "lat": n.lat} for key, n in dataset.nodes.items()],
-               "ways": [{"key": key, "nodes": w.node_ids, "tags": {k: w.tags[k] for k in ("area", "natural", "water") if k in w.tags}}
-                        for key, w in dataset.ways.items()],
-               "relations": [{"key": key, "id": r.osm_id,
-                              "tags": {k: r.tags[k] for k in ("wikidata", "type", "waterway") if k in r.tags},
-                              "members": [{"kind": m.get("type"), "reference": reference_id(m.get("ref"))} for m in r.members]}
-                             for key, r in dataset.relations.items()],
-    }
+    from .geojson_geometry_subset import geometry_request
+    roots = None
+    if retained_model_key is not None:
+        from .worker_session import RustWorkerSession
+        if not isinstance(rust_command, RustWorkerSession):
+            raise ValueError("retained GeoJSON requires a caller-owned worker session")
+        roots = rust_command.model_geojson_roots(retained_model_key, model.wikidata_id)
+    dataset_request = geometry_request(dataset, roots, model.wikidata_id)
     if retained_model_key is None:
         request = {"schema_version": 47, **dataset_request,
                    "model": {**{k: getattr(model, k) for k in ("wikidata_id", "name", "main_path", "source_node_id", "mouth_node_id", "main_length_km")},
