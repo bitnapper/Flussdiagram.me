@@ -90,3 +90,8 @@ Die komplette Python-Suite wurde nicht ausgeführt. Der
 [maschinenlesbare Nachweis](migration-proofs/niedersachsen-native-retained-svg-20261018.json)
 enthält Quell-/Binary-/PBF-Hashes, Messskripte, Framegrößen beider Richtungen
 je Fluss, Artefakthashes, Buildmetriken und Messgrenzen.
+
+Die spätere Ergänzung [native-retained-standalone-svg.md](native-retained-standalone-svg.md)
+bindet auch die optionalen zusätzlichen regionalen Standalone-SVGs an denselben
+gehaltenen Schlüssel an. Die oben dokumentierte Abnahme dieser Stufe umfasst
+weiterhin die primären SVGs.
