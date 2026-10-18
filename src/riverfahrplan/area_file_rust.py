@@ -20,11 +20,42 @@ def _coordinate(value):
     except OverflowError: return False
 
 
-def enrich_area_file(path, river_id, area_index, nodes, *, backend='rust', rust_command=None):
+def _validate_update(value, staged, river_id, limit, schema, reference=None):
+    if (type(value) is not dict or set(value) != {'schema_version', 'river_id', 'output_path', 'bytes', 'sha256'}
+            or type(value['schema_version']) is not int or value['schema_version'] != schema
+            or value['river_id'] != river_id or value['output_path'] != os.fspath(staged)
+            or type(value['bytes']) is not int or value['bytes'] <= 0 or not _hash(value['sha256'])):
+        raise ValueError('invalid area file update acknowledgement')
+    if value['bytes'] > limit: raise ValueError('area file output byte limit exceeded')
+    count = 0; digest = hashlib.sha256()
+    try:
+        with staged.open('rb') as stream:
+            while count <= value['bytes']:
+                chunk = stream.read(min(65536, value['bytes'] - count + 1))
+                if not chunk: break
+                count += len(chunk); digest.update(chunk)
+    except OSError as error: raise ValueError('cannot read staged area file') from error
+    if count != value['bytes'] or digest.hexdigest() != value['sha256']:
+        raise ValueError('invalid area file length or hash')
+    if reference is not None:
+        expected = json.dumps(reference, ensure_ascii=False, separators=(',', ':')).encode('utf-8')
+        if staged.read_bytes() != expected: raise ValueError('Rust/Python area file byte mismatch')
+
+def enrich_area_file(path, river_id, area_index, nodes, *, backend='rust', rust_command=None, native_dataset_key=None):
     validate_backend(backend, rust_command)
     if backend == 'python': raise ValueError('area file view requires a native backend')
     path = Path(path)
     limit = getattr(rust_command, '_response_limit', 512*1024*1024)
+    native = getattr(area_index, 'can_enrich_file', lambda command: False)(rust_command)
+    if native and area_index.reference is not None and backend != 'compare':
+        native = False
+    if native and native_dataset_key is not None and backend == 'rust':
+        with staged_artifact(path) as staged:
+            request = {'schema_version':106, 'river_id':river_id, 'input_path':os.fspath(path),
+                       'output_path':os.fspath(staged), 'input_limit_bytes':limit}
+            value = rust_command.area_file_dataset(area_index._key, native_dataset_key, request)
+            _validate_update(value, staged, river_id, limit, 106)
+        return path
     reference = json.loads(path.read_text(encoding='utf-8')) if backend == 'compare' else None
     request = {'schema_version': 99, 'river_id': river_id, 'input_path': os.fspath(path), 'input_limit_bytes': limit}
     def decode_view(value):
@@ -49,11 +80,6 @@ def enrich_area_file(path, river_id, area_index, nodes, *, backend='rust', rust_
         expected_points = [[b.get('junction_lon'), b.get('junction_lat')] for b in reference.get('branches', [])]
         if ids != reference['main_path'] or points != expected_points:
             raise ValueError('Rust/Python area file view mismatch')
-    native = getattr(area_index, 'can_enrich_file', lambda command: False)(rust_command)
-    # Area and model backends can be selected independently. A compare index
-    # still needs its geometry check when file serialization uses plain Rust.
-    if native and area_index.reference is not None and backend != 'compare':
-        native = False
     batch = getattr(area_index, 'intersect_and_points', None)
     query_index = area_index.reference if native and area_index.reference is not None else area_index
     if native and reference is None:
@@ -76,25 +102,7 @@ def enrich_area_file(path, river_id, area_index, nodes, *, backend='rust', rust_
         else:
             update['areas_json'] = json.dumps(areas, ensure_ascii=False, allow_nan=False, separators=(',', ':'))
         def decode_update(value):
-            if (type(value) is not dict or set(value) != {'schema_version', 'river_id', 'output_path', 'bytes', 'sha256'}
-                    or type(value['schema_version']) is not int or value['schema_version'] != schema
-                    or value['river_id'] != river_id or value['output_path'] != os.fspath(staged)
-                    or type(value['bytes']) is not int or value['bytes'] <= 0 or not _hash(value['sha256'])):
-                raise ValueError('invalid area file update acknowledgement')
-            if value['bytes'] > limit: raise ValueError('area file output byte limit exceeded')
-            count = 0; digest = hashlib.sha256()
-            try:
-                with staged.open('rb') as stream:
-                    while count <= value['bytes']:
-                        chunk = stream.read(min(65536, value['bytes'] - count + 1))
-                        if not chunk: break
-                        count += len(chunk); digest.update(chunk)
-            except OSError as error: raise ValueError('cannot read staged area file') from error
-            if count != value['bytes'] or digest.hexdigest() != value['sha256']:
-                raise ValueError('invalid area file length or hash')
-            if reference is not None:
-                expected = json.dumps(reference, ensure_ascii=False, separators=(',', ':')).encode('utf-8')
-                if staged.read_bytes() != expected: raise ValueError('Rust/Python area file byte mismatch')
+            return _validate_update(value, staged, river_id, limit, schema, reference)
         if native:
             decode_update(rust_command.area_file_enrich(area_index._key, update))
         else:
