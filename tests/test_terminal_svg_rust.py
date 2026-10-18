@@ -87,8 +87,8 @@ def test_invalid_terminal_preserves_file(failure, worker, monkeypatch, tmp_path)
     model = model_for('lake'); path = tmp_path/'river.svg'; path.write_bytes(b'previous')
     original = native._run
     def corrupted(command, mode, request, timeout, *, decoder):
-        def corrupt(value):
-            value = deepcopy(value); fragments = value['terminal_geometry']
+        def corrupt(envelope):
+            value = deepcopy(envelope.get('plan', envelope)); fragments = value['terminal_geometry']
             key = 'mouth-receiver-shape'
             if failure == 'schema': value['terminal_geometry'] = []
             if failure == 'missing': fragments.pop(key)
@@ -100,9 +100,11 @@ def test_invalid_terminal_preserves_file(failure, worker, monkeypatch, tmp_path)
             if failure == 'arc': fragments[key] = fragments[key].replace(' A ', ' A 1 ')
             if failure == 'clip': fragments[key] = fragments[key].replace(' d=', ' clip-path="url(https://example.org)" d=')
             if failure == 'compare': fragments[key] = fragments[key].replace(' 16 0 0 ', ' 17 0 0 ')
-            return decoder(value)
+            return decoder({**envelope, 'plan': value} if 'plan' in envelope else value)
         return original(command, mode, request, timeout, decoder=corrupt)
     monkeypatch.setattr(native, '_run', corrupted)
+    from riverfahrplan import river_document_rust
+    monkeypatch.setattr(river_document_rust, '_run', corrupted)
     with pytest.raises(ValueError):
         svg.render_svg(model, path, backend='compare' if failure == 'compare' else 'rust', rust_command=worker)
     assert path.read_bytes() == b'previous'

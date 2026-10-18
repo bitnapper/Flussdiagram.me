@@ -71,8 +71,8 @@ def test_invalid_main_layer_preserves_existing_svg(failure, worker, monkeypatch,
     path.write_bytes(b'previous')
     original = native._run
     def corrupted(command, mode, request, timeout, *, decoder):
-        def corrupt(value):
-            value = deepcopy(value)
+        def corrupt(envelope):
+            value = deepcopy(envelope.get('plan', envelope))
             lines = value['main_stem_layer']
             if failure == 'schema': value['main_stem_layer'] = True
             if failure == 'xml': lines[0] = '<g '
@@ -82,9 +82,11 @@ def test_invalid_main_layer_preserves_existing_svg(failure, worker, monkeypatch,
             if failure == 'interval': lines[1] = lines[1].replace('id="main-stem"', 'id="extra"')
             if failure == 'element': lines.insert(1, '<script/>')
             if failure == 'compare': lines[1] = lines[1].replace('y1="100.00"', 'y1="101.00"')
-            return decoder(value)
+            return decoder({**envelope, 'plan': value} if 'plan' in envelope else value)
         return original(command, mode, request, timeout, decoder=corrupt)
     monkeypatch.setattr(native, '_run', corrupted)
+    from riverfahrplan import river_document_rust
+    monkeypatch.setattr(river_document_rust, '_run', corrupted)
     with pytest.raises(ValueError):
         svg.render_svg(model, path, backend='compare' if failure == 'compare' else 'rust', rust_command=worker)
     assert path.read_bytes() == b'previous'

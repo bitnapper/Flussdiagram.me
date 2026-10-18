@@ -905,12 +905,15 @@ def validate_legend_layer(value, model, request):
 
 
 def build(model, layout, options, command):
-    from .svg_renderer import SvgRenderPlan
     request = packet(model, layout, options)
-    def call(request):
-        return _run(command, '--river-render-plan', request, 300,
-                    decoder=lambda value: validate(value, model, layout, request))
-    result = call(request)
+    return _run(command, '--river-render-plan', request, 300,
+                decoder=lambda value: decode(value, model, layout, options, command, request))
+
+
+def decode(result, model, layout, options, command, request):
+    """Validate and decode standalone and document-associated native plans alike."""
+    from .svg_renderer import SvgRenderPlan
+    validate(result, model, layout, request)
     projected = dict(result['y_values'])
     def y(km):
         finite(km)
@@ -918,7 +921,9 @@ def build(model, layout, options, command):
             # Public plans also allow arbitrary interpolation/extrapolation.
             # These uncommon queries are still calculated by Rust, never by a
             # duplicated Python geometry implementation.
-            extra = call({**request, 'y_queries': [float(km)]})
+            extra_request = {**request, 'y_queries': [float(km)]}
+            extra = _run(command, '--river-render-plan', extra_request, 300,
+                         decoder=lambda value: validate(value, model, layout, extra_request))
             projected[km] = extra['y_values'][0][1]
         return projected[km]
     placements = []

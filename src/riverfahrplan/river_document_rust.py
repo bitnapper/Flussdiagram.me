@@ -82,3 +82,23 @@ def render(model, layout, options, plan, command, *, mode, stylesheet, styleshee
     return _run(command, '--river-svg-document', request, 300,
                 decoder=lambda value: validate(value, model, plan, embedded=options['embedded'],
                                                mode=mode, scale=options['vertical_scale']))
+
+
+def render_planned(model, layout, options, command, *, mode, stylesheet, stylesheet_reference, compare=False):
+    """Plan once in Rust and validate that plan alongside its complete document."""
+    from .river_render_plan_rust import decode, equivalent
+    plan_request = packet(model, layout, options)
+    request = {'schema_version': 94, 'plan_request': plan_request,
+               'waterway_link_mode': mode, 'component': 'document', 'stylesheet': stylesheet,
+               'stylesheet_reference': None if stylesheet_reference is None else str(stylesheet_reference)}
+    def decoder(value):
+        if (type(value) is not dict or set(value) != {'schema_version', 'plan', 'svg'}
+                or type(value['schema_version']) is not int or value['schema_version'] != 94):
+            raise ValueError('invalid native planned SVG document envelope')
+        plan = decode(value['plan'], model, layout, options, command, plan_request)
+        if compare:
+            from .svg_renderer import _build_render_plan_python
+            equivalent(plan, _build_render_plan_python(model, layout, **options), model)
+        return validate({'schema_version': 1, 'svg': value['svg']}, model, plan,
+                        embedded=options['embedded'], mode=mode, scale=options['vertical_scale'])
+    return _run(command, '--river-svg-document', request, 300, decoder=decoder)

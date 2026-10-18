@@ -115,8 +115,8 @@ def test_invalid_metro_plan_preserves_svg(failure, worker, monkeypatch, tmp_path
     path.write_bytes(b'previous')
     original = native._run
     def corrupted(command, mode, request, timeout, *, decoder):
-        def corrupt(value):
-            value = deepcopy(value)
+        def corrupt(envelope):
+            value = deepcopy(envelope.get('plan', envelope))
             if failure == 'box': value['metro_labels'][0]['box'] = [0, 0, -1, -1]
             if failure == 'identity': value['metro_labels'][0]['key'] = ['branch', '99999']
             if failure == 'angle': value['metro_labels'][0]['angle'] = float('nan')
@@ -124,9 +124,11 @@ def test_invalid_metro_plan_preserves_svg(failure, worker, monkeypatch, tmp_path
             if failure == 'lines': value['event_label_lines'][0][1] = [True]
             if failure == 'offset': value['event_label_offsets'][0][1] = -1
             if failure == 'compare': value['metro_labels'][0]['angle'] += 1
-            return decoder(value)
+            return decoder({**envelope, 'plan': value} if 'plan' in envelope else value)
         return original(command, mode, request, timeout, decoder=corrupt)
     monkeypatch.setattr(native, '_run', corrupted)
+    from riverfahrplan import river_document_rust
+    monkeypatch.setattr(river_document_rust, '_run', corrupted)
     with pytest.raises(ValueError):
         svg.render_svg(model, path, layout_preset='metro',
                        backend='compare' if failure == 'compare' else 'rust', rust_command=worker)

@@ -115,8 +115,8 @@ def test_invalid_plan_preserves_existing_svg(failure, worker, monkeypatch, tmp_p
     path.write_bytes(b'previous')
     original = native._run
     def corrupted(command, mode, request, timeout, *, decoder):
-        def corrupt(value):
-            value = deepcopy(value)
+        def corrupt(envelope):
+            value = deepcopy(envelope.get('plan', envelope))
             if failure == 'schema': value['extra'] = 1
             if failure == 'boolean': value['schema_version'] = True
             if failure == 'dimensions': value['width'] = -1
@@ -125,9 +125,11 @@ def test_invalid_plan_preserves_existing_svg(failure, worker, monkeypatch, tmp_p
             if failure == 'passage': value['passage_placements'][0]['passage_index'] = 9999
             if failure == 'side': value['event_label_sides'][0][1] = 0
             if failure == 'compare': value['label_positions'][0][1] += 1
-            return decoder(value)
+            return decoder({**envelope, 'plan': value} if 'plan' in envelope else value)
         return original(command, mode, request, timeout, decoder=corrupt)
     monkeypatch.setattr(native, '_run', corrupted)
+    from riverfahrplan import river_document_rust
+    monkeypatch.setattr(river_document_rust, '_run', corrupted)
     with pytest.raises(ValueError):
         svg.render_svg(model, path, backend='compare' if failure == 'compare' else 'rust', rust_command=worker)
     assert path.read_bytes() == b'previous'

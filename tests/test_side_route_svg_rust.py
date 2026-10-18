@@ -73,8 +73,8 @@ def test_invalid_route_preserves_file(failure, preset, worker, monkeypatch, tmp_
     model = route_model('ordinary'); path = tmp_path/'river.svg'; path.write_bytes(b'previous')
     original = native._run
     def corrupted(command, mode, request, timeout, *, decoder):
-        def corrupt(value):
-            value = deepcopy(value); entries = value['side_route_geometry']; lines = entries[0][1]
+        def corrupt(envelope):
+            value = deepcopy(envelope.get('plan', envelope)); entries = value['side_route_geometry']; lines = entries[0][1]
             if failure == 'list': value['side_route_geometry'] = None
             if failure == 'parent': entries[0][0] = True
             if failure == 'missing': lines.pop(0)
@@ -90,9 +90,11 @@ def test_invalid_route_preserves_file(failure, preset, worker, monkeypatch, tmp_
             if failure == 'offset_nan': entries[0][2][0][1] = float('nan')
             if failure == 'offset_compare': entries[0][2][0][1] += .25
             if failure == 'flow_compare': lines[-1] = lines[-1].replace('flow-indicator-branch', 'flow-indicator-main-stem')
-            return decoder(value)
+            return decoder({**envelope, 'plan': value} if 'plan' in envelope else value)
         return original(command, mode, request, timeout, decoder=corrupt)
     monkeypatch.setattr(native, '_run', corrupted)
+    from riverfahrplan import river_document_rust
+    monkeypatch.setattr(river_document_rust, '_run', corrupted)
     with pytest.raises(ValueError):
         svg.render_svg(model, path, layout_preset=preset,
                        backend='compare' if failure.endswith('compare') else 'rust', rust_command=worker)

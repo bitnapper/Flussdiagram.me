@@ -2967,25 +2967,16 @@ def render_svg(
     else:
         css = None
 
-    plan = _build_render_plan(
-        model,
-        layout,
-        debug=debug,
-        embedded=embedded,
-        legend=legend,
-        show_unnamed_tributaries=show_unnamed_tributaries,
-        show_fish_passes=show_fish_passes,
-        vertical_scale=vertical_scale,
-        backend=backend, rust_command=rust_command,
-    )
+    from .backend_selection import validate_backend
+    validate_backend(backend, rust_command)
     if backend != "python":
-        from .river_document_rust import render as native_document
+        from .river_document_rust import render_planned as native_document
         options = dict(debug=debug, embedded=embedded, legend=legend,
                        show_unnamed_tributaries=show_unnamed_tributaries,
                        show_fish_passes=show_fish_passes, vertical_scale=vertical_scale)
-        content = native_document(model, layout, options, plan, rust_command,
+        content = native_document(model, layout, options, rust_command,
                                   mode=waterway_link_mode, stylesheet=css,
-                                  stylesheet_reference=stylesheet_reference)
+                                  stylesheet_reference=stylesheet_reference, compare=backend == "compare")
         if backend == "compare":
             from tempfile import TemporaryDirectory
             with TemporaryDirectory() as directory:
@@ -3000,6 +2991,17 @@ def render_svg(
         output.parent.mkdir(parents=True, exist_ok=True)
         output.write_text(content, encoding="utf-8")
         return output
+    plan = _build_render_plan(
+        model,
+        layout,
+        debug=debug,
+        embedded=embedded,
+        legend=legend,
+        show_unnamed_tributaries=show_unnamed_tributaries,
+        show_fish_passes=show_fish_passes,
+        vertical_scale=vertical_scale,
+        backend=backend, rust_command=rust_command,
+    )
     width = plan.width
     top = plan.top
     x = plan.x
