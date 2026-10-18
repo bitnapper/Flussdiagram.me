@@ -55,6 +55,12 @@ struct Binding {
 #[derive(Deserialize)]
 #[serde(tag = "op", rename_all = "snake_case", deny_unknown_fields)]
 enum Operation {
+    AreaFileDataset {
+        key: String,
+        dataset_key: String,
+        schema_version: u32,
+        request: Value,
+    },
     AreaFileEnrich {
         key: String,
         schema_version: u32,
@@ -1040,6 +1046,38 @@ pub(crate) fn serve(limit: usize) -> Result<(), String> {
                                         schema_version,
                                         request,
                                     } => store.area_index(key, schema_version, request),
+                                    Operation::AreaFileDataset {
+                                        key,
+                                        dataset_key,
+                                        schema_version,
+                                        request,
+                                    } => {
+                                        if schema_version != 106 {
+                                            Err("dataset area file enrichment requires schema 106"
+                                                .into())
+                                        } else {
+                                            store
+                                                .area_indices
+                                                .get(&key)
+                                                .ok_or_else(|| {
+                                                    "unknown retained area index".to_owned()
+                                                })
+                                                .and_then(|index| {
+                                                    store
+                                                        .datasets
+                                                        .get(&dataset_key)
+                                                        .ok_or_else(|| {
+                                                            "unknown retained area source dataset"
+                                                                .to_owned()
+                                                        })
+                                                        .and_then(|(dataset, _, _)| {
+                                                            crate::area_json::enrich_dataset(
+                                                                request, index, dataset,
+                                                            )
+                                                        })
+                                                })
+                                        }
+                                    }
                                     Operation::AreaFileEnrich {
                                         key,
                                         schema_version,

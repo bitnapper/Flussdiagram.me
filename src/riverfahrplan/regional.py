@@ -1259,18 +1259,25 @@ def build_regional_site(
             task_id, payload, preparation = completed[position]
             record(task_id, payload, preparation)
 
-    # Global publication uses Python records and independent adapter calls.
-    # Release the native source/index before its large geometry payloads.
+    # Hold the immutable, owned PBF source through native area publication so
+    # main-path coordinates can be resolved without another Python file view.
+    native_area_dataset_key = None
     if _native_region is not None:
         if _native_region.python_region_released:
-            # Only one river subset and the conservative global adapter view survive.
+            # Export the conservative Python view; keep the immutable native
+            # source available until eligible area lookups finish.
             river_dataset = None
             publication_started = time.perf_counter()
             dataset = _native_region.publication_dataset(source_catalogue, successful_dirs)
             stage_times["publication_records_seconds"] = round(time.perf_counter() - publication_started, 3)
             stage_times["publication_records_counts"] = {
                 name: len(getattr(dataset, name)) for name in ("nodes", "ways", "relations")}
-        _native_region.close()
+        if (_native_region.native_preparation and _native_region.python_region_released
+                and _native_area_index is not None and areas_backend == 'rust'
+                and model_adapter_backend(model_backend) == 'rust' and has_boundaries):
+            native_area_dataset_key = _native_region.key
+        else:
+            _native_region.close()
     stage_times["rivers_seconds"] = round(time.perf_counter() - stage_started, 3)
     stage_started = time.perf_counter()
 
@@ -1292,7 +1299,9 @@ def build_regional_site(
                 if model_adapter_backend(model_backend) != "python":
                     from .area_file_rust import enrich_area_file
                     enrich_area_file(river_path, case_dir.name, area_index, dataset.nodes,
-                                     backend=model_adapter_backend(model_backend), rust_command=rust_command)
+                                     backend=model_adapter_backend(model_backend), rust_command=rust_command,
+                                     **({'native_dataset_key':native_area_dataset_key}
+                                        if native_area_dataset_key is not None else {}))
                 else:
                     river = json.loads(river_path.read_text(encoding="utf-8"))
                     areas = area_index.intersect(river["main_path"], dataset.nodes)
@@ -1309,6 +1318,8 @@ def build_regional_site(
         finally:
             close_areas = getattr(area_index, "close", None)
             if close_areas is not None: close_areas()
+        if native_area_dataset_key is not None:
+            _native_region.close()
         stage_times["areas_seconds"] = round(time.perf_counter() - stage_started, 3)
         stage_started = time.perf_counter()
 

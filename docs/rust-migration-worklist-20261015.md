@@ -483,3 +483,18 @@ Im finalen Acht-Fluss-Paar bleiben 608 öffentliche Dateien bytegleich;
 Gebiets-RPCs sinken von 26 auf 18 und der Gebietsverkehr um 24,287 Prozent.
 Offen bleiben die Schema-99-Dateiansicht, Hauptpfad-Koordinatenbildung in
 Python sowie weitere globale Orchestrierung. Der Impressum-Footer bleibt erhalten.
+
+Schema 106 löst Hauptpfadknoten nun direkt gegen die gehaltene native PBF-Region
+auf und liest das Modell für die Gebietszuordnung im Worker. Im geeigneten
+nativen Standardpfad entfallen Schema 99 und das Hauptpfad-Koordinatenpaket.
+Die Quelle bleibt dafür bis zum Ende der Gebietsphase reserviert und wird
+vor den weiteren globalen Adaptern freigegeben. Compare und veränderte
+öffentliche Metadaten behalten ihre bisherigen Prüfpfade. 1.199 verschiedene
+Python-Fälle und 64 Rust-Tests bestehen. Details und reale Abnahme:
+[native-area-dataset-file.md](native-area-dataset-file.md). Im Acht-Fluss-Paar
+bleiben 608 öffentliche Dateien bytegleich; Gebiets-RPCs sinken von 18 auf zehn
+und der Gebietsverkehr um 66,891 Prozent. Der Prozessbaum-Peak bleibt im
+Messpaar ähnlich (3,849 → 3,838 GiB); eine allgemeine Laufzeit-/Speicherzusage
+ist daraus nicht abgeleitet.
+Offen bleiben insbesondere die Python-Modelllesungen beim Sammeln zusätzlicher
+Hauptpfadknoten in `publication_dataset()` und weitere globale Orchestrierung.

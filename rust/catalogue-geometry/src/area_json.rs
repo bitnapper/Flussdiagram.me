@@ -211,13 +211,8 @@ struct ViewRequest {
     input_path: std::path::PathBuf,
     input_limit_bytes: u64,
 }
-pub fn run_view() -> Result<Value, String> {
-    let r: ViewRequest = crate::worker_protocol::read_request().map_err(|e| e.to_string())?;
-    if r.schema_version != 99 {
-        return Err("area file view requires schema 99".into());
-    }
-    let (model, hash) = read_model(&r.input_path, r.input_limit_bytes, &r.river_id)?;
-    let path = model
+fn main_path(model: &Node) -> Result<Vec<String>, String> {
+    model
         .get("main_path")
         .ok_or("missing area main path")?
         .array()?
@@ -230,7 +225,15 @@ pub fn run_view() -> Result<Value, String> {
             }
             Ok(text)
         })
-        .collect::<Result<Vec<_>, _>>()?;
+        .collect::<Result<Vec<_>, _>>()
+}
+pub fn run_view() -> Result<Value, String> {
+    let r: ViewRequest = crate::worker_protocol::read_request().map_err(|e| e.to_string())?;
+    if r.schema_version != 99 {
+        return Err("area file view requires schema 99".into());
+    }
+    let (model, hash) = read_model(&r.input_path, r.input_limit_bytes, &r.river_id)?;
+    let path = main_path(&model)?;
     let mut points = Vec::new();
     if let Some(branches) = model.get("branches") {
         for branch in branches.array()? {
@@ -302,8 +305,75 @@ pub(crate) fn enrich(value: Value, index: &crate::areas::Index) -> Result<Value,
     if r.input_sha256 != hash {
         return Err("area file changed after view".into());
     }
+    enrich_model(
+        model,
+        r.main_coordinates,
+        index,
+        &r.river_id,
+        &r.output_path,
+        r.input_limit_bytes,
+        105,
+    )
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct DatasetEnrichRequest {
+    schema_version: u32,
+    river_id: String,
+    input_path: std::path::PathBuf,
+    output_path: std::path::PathBuf,
+    input_limit_bytes: u64,
+}
+
+/// Read one model snapshot and resolve its path against the held regional source.
+pub(crate) fn enrich_dataset(
+    value: Value,
+    index: &crate::areas::Index,
+    dataset: &crate::pbf::Imported,
+) -> Result<Value, String> {
+    let r: DatasetEnrichRequest = serde_json::from_value(value).map_err(|e| e.to_string())?;
+    if r.schema_version != 106 || r.input_path == r.output_path {
+        return Err("dataset area file enrichment requires schema 106 and separate paths".into());
+    }
+    let (model, _) = read_model(&r.input_path, r.input_limit_bytes, &r.river_id)?;
+    let mut coordinates = Vec::new();
+    let mut missing = false;
+    for identity in main_path(&model)? {
+        match identity
+            .parse::<i64>()
+            .ok()
+            .and_then(|id| dataset.nodes.get(&id))
+        {
+            Some(node) => coordinates.push([node.lon, node.lat]),
+            None => missing = true,
+        }
+    }
+    if missing {
+        coordinates.clear();
+    }
+    enrich_model(
+        model,
+        coordinates,
+        index,
+        &r.river_id,
+        &r.output_path,
+        r.input_limit_bytes,
+        106,
+    )
+}
+
+fn enrich_model(
+    model: Node,
+    main_coordinates: Vec<[f64; 2]>,
+    index: &crate::areas::Index,
+    river_id: &str,
+    output_path: &std::path::Path,
+    limit: u64,
+    schema: u32,
+) -> Result<Value, String> {
     let mut queries =
-        vec![json!({"schema_version":102,"mode":"intersect","coordinates":r.main_coordinates})];
+        vec![json!({"schema_version":102,"mode":"intersect","coordinates":main_coordinates})];
     if let Some(branches) = model.get("branches") {
         for branch in branches.array()? {
             if !matches!(branch, Node::Object(_)) {
@@ -361,11 +431,11 @@ pub(crate) fn enrich(value: Value, index: &crate::areas::Index) -> Result<Value,
     }
     let traversed = results.remove(0);
     let encoded = patch_areas(model, traversed, results)?;
-    if encoded.len() as u64 > r.input_limit_bytes {
+    if encoded.len() as u64 > limit {
         return Err("area file output byte limit exceeded".into());
     }
-    crate::artifact_json::write(&r.output_path, &encoded)?;
+    crate::artifact_json::write(output_path, &encoded)?;
     Ok(
-        json!({"schema_version":105,"river_id":r.river_id,"output_path":r.output_path,"bytes":encoded.len(),"sha256":format!("{:x}",Sha256::digest(encoded.as_bytes()))}),
+        json!({"schema_version":schema,"river_id":river_id,"output_path":output_path,"bytes":encoded.len(),"sha256":format!("{:x}",Sha256::digest(encoded.as_bytes()))}),
     )
 }
