@@ -55,6 +55,16 @@ struct Binding {
 #[derive(Deserialize)]
 #[serde(tag = "op", rename_all = "snake_case", deny_unknown_fields)]
 enum Operation {
+    AreaIndex {
+        key: String,
+        schema_version: u32,
+        request: Value,
+    },
+    AreaQuery {
+        key: String,
+        schema_version: u32,
+        request: Value,
+    },
     ModelJsonFile {
         key: String,
         river_id: String,
@@ -287,6 +297,8 @@ struct Store {
     datasets: BTreeMap<String, (crate::pbf::Imported, usize, u64)>,
     regional_indices: BTreeMap<String, crate::regional_subset::Index>,
     regional_bytes: usize,
+    area_indices: BTreeMap<String, crate::areas::Index>,
+    area_bytes: usize,
     dataset_revision: u64,
     bytes: usize,
     dataset_bytes: usize,
@@ -307,11 +319,43 @@ impl Write for SerializedBytes {
     }
 }
 impl Store {
+    fn area_index(&mut self, key: String, schema: u32, request: Value) -> Result<Value, String> {
+        if schema != 101
+            || key.is_empty()
+            || key.len() > 256
+            || self.values.contains_key(&key)
+            || self.datasets.contains_key(&key)
+            || self.area_indices.contains_key(&key)
+        {
+            return Err("area creation requires schema 101 and a fresh key".into());
+        }
+        let mut counter = SerializedBytes::default();
+        serde_json::to_writer(&mut counter, &request).map_err(|e| e.to_string())?;
+        let bytes = counter
+            .0
+            .checked_mul(16)
+            .and_then(|n| n.checked_add(2 * 1024 * 1024))
+            .ok_or("area index estimate overflow")?;
+        if self
+            .bytes
+            .checked_add(self.dataset_bytes)
+            .and_then(|n| n.checked_add(self.regional_bytes))
+            .and_then(|n| n.checked_add(self.area_bytes))
+            .and_then(|n| n.checked_add(bytes))
+            .is_none_or(|n| n > self.limit)
+        {
+            return Err("retained area index byte estimate limit exceeded".into());
+        }
+        let (index, result) = crate::areas::Index::new(request, bytes)?;
+        self.area_indices.insert(key.clone(), index);
+        self.area_bytes += bytes;
+        Ok(json!({"schema_version":101,"key":key,"estimated_bytes":bytes,"result":result}))
+    }
     fn put(&mut self, key: String, value: Value) -> Result<Value, String> {
         if key.is_empty() || key.len() > 256 {
             return Err("invalid retained value key".into());
         }
-        if self.datasets.contains_key(&key) {
+        if self.datasets.contains_key(&key) || self.area_indices.contains_key(&key) {
             return Err("retained key already holds a dataset".into());
         }
         let mut counter = SerializedBytes::default();
@@ -326,6 +370,7 @@ impl Store {
         if total
             .checked_add(self.dataset_bytes)
             .and_then(|n| n.checked_add(self.regional_bytes))
+            .and_then(|n| n.checked_add(self.area_bytes))
             .is_none_or(|n| n > self.limit)
         {
             return Err("retained JSON byte limit exceeded".into());
@@ -392,7 +437,10 @@ impl Store {
             whitespace: spaces,
             preserve_tag_order,
         } = options;
-        if key.is_empty() || key.len() > 256 || self.values.contains_key(&key) {
+        if key.is_empty()
+            || key.len() > 256
+            || (self.values.contains_key(&key) || self.area_indices.contains_key(&key))
+        {
             return Err("invalid dataset key or retained key type".into());
         }
         let mut data =
@@ -450,6 +498,8 @@ impl Store {
             datasets: BTreeMap::new(),
             regional_indices: BTreeMap::new(),
             regional_bytes: 0,
+            area_indices: BTreeMap::new(),
+            area_bytes: 0,
             dataset_revision: 0,
             bytes: 0,
             dataset_bytes: 0,
@@ -457,7 +507,10 @@ impl Store {
         }
     }
     fn retain_dataset(&mut self, key: String, data: crate::pbf::Imported) -> Result<Value, String> {
-        if key.is_empty() || key.len() > 256 || self.values.contains_key(&key) {
+        if key.is_empty()
+            || key.len() > 256
+            || (self.values.contains_key(&key) || self.area_indices.contains_key(&key))
+        {
             return Err("invalid dataset key or retained key type".into());
         }
         let bytes = Self::estimated_dataset_bytes(&data);
@@ -475,6 +528,7 @@ impl Store {
         if total
             .checked_add(self.bytes)
             .and_then(|n| n.checked_add(remaining_indices))
+            .and_then(|n| n.checked_add(self.area_bytes))
             .is_none_or(|n| n > self.limit)
         {
             return Err("retained dataset byte estimate limit exceeded".into());
@@ -515,6 +569,7 @@ impl Store {
         if bytes
             .checked_add(self.dataset_bytes)
             .and_then(|n| n.checked_add(self.bytes))
+            .and_then(|n| n.checked_add(self.area_bytes))
             .is_none_or(|n| n > self.limit)
         {
             return Err("regional index byte estimate limit exceeded".into());
@@ -544,7 +599,10 @@ impl Store {
         if key == target {
             return Err("regional subset requires a separate dataset key".into());
         }
-        if target.is_empty() || target.len() > 256 || self.values.contains_key(&target) {
+        if target.is_empty()
+            || target.len() > 256
+            || (self.values.contains_key(&target) || self.area_indices.contains_key(&target))
+        {
             return Err("invalid dataset key or retained key type".into());
         }
         let selection = self.regional_select(&key, &river)?;
@@ -583,7 +641,7 @@ impl Store {
         if target.is_empty() || target.len() > 256 {
             return Err("invalid retained value key".into());
         }
-        if self.datasets.contains_key(&target) {
+        if self.datasets.contains_key(&target) || self.area_indices.contains_key(&target) {
             return Err("retained key already holds a dataset".into());
         }
         let (state, old_size) = self.values.get(source).ok_or("unknown retained value")?;
@@ -622,6 +680,7 @@ impl Store {
         if total
             .checked_add(self.dataset_bytes)
             .and_then(|n| n.checked_add(self.regional_bytes))
+            .and_then(|n| n.checked_add(self.area_bytes))
             .is_none_or(|n| n > self.limit)
         {
             return Err("retained JSON byte limit exceeded".into());
@@ -741,6 +800,8 @@ pub(crate) fn serve(limit: usize) -> Result<(), String> {
         datasets: BTreeMap::new(),
         regional_indices: BTreeMap::new(),
         regional_bytes: 0,
+        area_indices: BTreeMap::new(),
+        area_bytes: 0,
         dataset_revision: 0,
         bytes: 0,
         dataset_bytes: 0,
@@ -920,6 +981,22 @@ pub(crate) fn serve(limit: usize) -> Result<(), String> {
                                         river_id,
                                         schema_version,
                                     } => store.model_publication(&key, &river_id, schema_version),
+                                    Operation::AreaIndex {
+                                        key,
+                                        schema_version,
+                                        request,
+                                    } => store.area_index(key, schema_version, request),
+                                    Operation::AreaQuery {
+                                        key,
+                                        schema_version,
+                                        request,
+                                    } => {
+                                        if schema_version != 102 {
+                                            Err("area query requires schema 102".into())
+                                        } else {
+                                            store.area_indices.get(&key).ok_or_else(||"unknown retained area index".to_owned()).and_then(|index|index.query(request)).map(|result|json!({"schema_version":102,"key":key,"result":result}))
+                                        }
+                                    }
                                     Operation::Drop { key } => {
                                         let removed = if let Some((_, n, _)) =
                                             store.datasets.remove(&key)
@@ -929,6 +1006,11 @@ pub(crate) fn serve(limit: usize) -> Result<(), String> {
                                             {
                                                 store.regional_bytes -= index.bytes;
                                             }
+                                            true
+                                        } else if let Some(index) = store.area_indices.remove(&key)
+                                        {
+                                            store.area_bytes -= index.bytes;
+                                            drop(index);
                                             true
                                         } else if let Some((_, n)) = store.values.remove(&key) {
                                             store.bytes -= n;
@@ -1159,7 +1241,7 @@ pub(crate) fn serve(limit: usize) -> Result<(), String> {
                                         return_result,
                                     ),
                                     Operation::Stats {} => Ok(
-                                        json!({"pid":std::process::id(),"retained_values":store.values.len(),"retained_json_bytes":store.bytes,"retained_json_limit":store.limit,"retained_datasets":store.datasets.len(),"retained_regional_indices":store.regional_indices.len(),"retained_regional_index_estimated_bytes":store.regional_bytes,"retained_dataset_estimated_bytes":store.dataset_bytes}),
+                                        json!({"pid":std::process::id(),"retained_values":store.values.len(),"retained_json_bytes":store.bytes,"retained_json_limit":store.limit,"retained_datasets":store.datasets.len(),"retained_area_indices":store.area_indices.len(),"retained_area_index_estimated_bytes":store.area_bytes,"retained_regional_indices":store.regional_indices.len(),"retained_regional_index_estimated_bytes":store.regional_bytes,"retained_dataset_estimated_bytes":store.dataset_bytes}),
                                     ),
                                     Operation::Shutdown {} => Ok(json!({"shutdown":true})),
                                 },
@@ -1194,6 +1276,8 @@ mod model_update_tests {
             datasets: BTreeMap::new(),
             regional_indices: BTreeMap::new(),
             regional_bytes: 0,
+            area_indices: BTreeMap::new(),
+            area_bytes: 0,
             dataset_revision: 0,
             bytes: 0,
             dataset_bytes: 0,

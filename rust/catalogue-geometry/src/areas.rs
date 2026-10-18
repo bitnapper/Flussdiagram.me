@@ -51,7 +51,7 @@ fn member_id(member: &Member) -> Result<i64, String> {
         _ => Err("missing area member reference".into()),
     }
 }
-#[derive(Deserialize, PartialEq)]
+#[derive(Clone, Copy, Deserialize, PartialEq)]
 #[serde(rename_all = "snake_case")]
 enum Mode {
     Index,
@@ -111,7 +111,10 @@ fn record(kind: &str, id: i64, tags: &HashMap<String, String>, category: &str) -
     json!({"object_type":kind,"osm_id":id,"category":category,"name":tags.get("name"),
         "wikidata_id":tags.get("wikidata"),"admin_level":tags.get("admin_level"),"boundary":tags.get("boundary")})
 }
-fn build(r: Request) -> Result<Value, String> {
+fn with_index<T>(
+    r: Request,
+    run: impl for<'a> FnOnce(&'a Context, Vec<(Value, Geometry<'a>)>) -> Result<T, String>,
+) -> Result<T, String> {
     if r.schema_version != 44 {
         return Err("invalid area schema".into());
     }
@@ -200,27 +203,37 @@ fn build(r: Request) -> Result<Value, String> {
             areas.push((record("way", way.id, &way.tags, cat), polygon));
         }
     }
+    drop(ways);
+    drop(nodes);
+    drop(r);
+    run(&context, areas)
+}
+fn query(
+    context: &Context,
+    areas: &[(Value, Geometry<'_>)],
+    mode: Mode,
+    coordinates: Vec<[f64; 2]>,
+) -> Result<Value, String> {
     let mut result = Vec::new();
-    let target = match r.mode {
+    let target = match mode {
         Mode::Index => None,
-        Mode::Intersect if r.coordinates.len() < 2 => {
+        Mode::Intersect if coordinates.len() < 2 => {
             return Ok(json!({"schema_version":1,"areas":[]}))
         }
-        Mode::Intersect => Some(context.line(&r.coordinates)?),
-        Mode::Point if r.coordinates.is_empty() => {
-            return Ok(json!({"schema_version":1,"areas":[]}))
-        }
-        Mode::Point if r.coordinates.len() == 1 => Some(context.point(r.coordinates[0])?),
+        Mode::Intersect => Some(context.line(&coordinates)?),
+        Mode::Point if coordinates.is_empty() => return Ok(json!({"schema_version":1,"areas":[]})),
+        Mode::Point if coordinates.len() == 1 => Some(context.point(coordinates[0])?),
         Mode::Point => return Err("area point requires one coordinate".into()),
     };
-    for (mut area, polygon) in areas {
+    for (record, polygon) in areas {
+        let mut area = record.clone();
         if let Some(target) = &target {
             let a = polygon.bounds()?;
             let b = target.bounds()?;
             if a[0] > b[2] || b[0] > a[2] || a[1] > b[3] || b[1] > a[3] {
                 continue;
             }
-            if r.mode == Mode::Intersect {
+            if mode == Mode::Intersect {
                 if polygon
                     .intersection(target)?
                     .difference(&polygon.boundary()?)?
@@ -242,7 +255,7 @@ fn build(r: Request) -> Result<Value, String> {
         }
         result.push(area);
     }
-    if r.mode != Mode::Index {
+    if mode != Mode::Index {
         result.sort_by(|a, b| {
             for key in ["category", "admin_level", "name", "object_type"] {
                 let cmp = a[key]
@@ -260,5 +273,102 @@ fn build(r: Request) -> Result<Value, String> {
 }
 pub fn run() -> Result<Value, String> {
     let request: Request = crate::worker_protocol::read_request().map_err(|e| e.to_string())?;
-    build(request)
+    let mode = request.mode;
+    let coordinates = request.coordinates.clone();
+    with_index(request, |context, areas| {
+        query(context, &areas, mode, coordinates)
+    })
+}
+
+// GEOS objects are created, queried and destroyed on this one thread. The
+// context outlives every borrowing polygon without lifetime casts or Send impls.
+struct Job {
+    mode: Mode,
+    coordinates: Vec<[f64; 2]>,
+    reply: std::sync::mpsc::SyncSender<Result<Value, String>>,
+}
+pub(crate) struct Index {
+    sender: Option<std::sync::mpsc::Sender<Job>>,
+    thread: Option<std::thread::JoinHandle<()>>,
+    pub bytes: usize,
+}
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Query {
+    schema_version: u32,
+    mode: Mode,
+    coordinates: Vec<[f64; 2]>,
+}
+impl Index {
+    pub fn new(value: Value, bytes: usize) -> Result<(Self, Value), String> {
+        let request: Request = serde_json::from_value(value).map_err(|e| e.to_string())?;
+        if request.mode != Mode::Index || !request.coordinates.is_empty() {
+            return Err("area creation requires index mode and no coordinates".into());
+        }
+        let (sender, receiver) = std::sync::mpsc::channel::<Job>();
+        let (ready, started) = std::sync::mpsc::sync_channel(1);
+        let thread = std::thread::Builder::new()
+            .name("retained-areas".into())
+            .spawn(move || {
+                let result = with_index(request, |context, areas| {
+                    let initial = query(context, &areas, Mode::Index, Vec::new())?;
+                    if ready.send(Ok(initial)).is_err() {
+                        return Ok(());
+                    }
+                    while let Ok(job) = receiver.recv() {
+                        let result = query(context, &areas, job.mode, job.coordinates);
+                        let _ = job.reply.send(result);
+                    }
+                    Ok(())
+                });
+                if let Err(error) = result {
+                    let _ = ready.send(Err(error));
+                }
+            })
+            .map_err(|e| e.to_string())?;
+        let mut index = Self {
+            sender: Some(sender),
+            thread: Some(thread),
+            bytes,
+        };
+        match started.recv() {
+            Ok(Ok(initial)) => Ok((index, initial)),
+            Ok(Err(error)) => {
+                index.close();
+                Err(error)
+            }
+            Err(error) => {
+                index.close();
+                Err(format!("area index initialization failed: {error}"))
+            }
+        }
+    }
+    pub fn query(&self, value: Value) -> Result<Value, String> {
+        let q: Query = serde_json::from_value(value).map_err(|e| e.to_string())?;
+        if q.schema_version != 102 {
+            return Err("area query requires schema 102".into());
+        }
+        let (reply, response) = std::sync::mpsc::sync_channel(1);
+        self.sender
+            .as_ref()
+            .ok_or("closed area index")?
+            .send(Job {
+                mode: q.mode,
+                coordinates: q.coordinates,
+                reply,
+            })
+            .map_err(|e| e.to_string())?;
+        response.recv().map_err(|e| e.to_string())?
+    }
+    fn close(&mut self) {
+        self.sender.take();
+        if let Some(thread) = self.thread.take() {
+            let _ = thread.join();
+        }
+    }
+}
+impl Drop for Index {
+    fn drop(&mut self) {
+        self.close();
+    }
 }
