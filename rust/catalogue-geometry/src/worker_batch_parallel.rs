@@ -200,7 +200,8 @@ impl Store {
                     .limit
                     .saturating_sub(self.bytes)
                     .saturating_sub(self.dataset_bytes)
-                    .saturating_sub(self.regional_bytes);
+                    .saturating_sub(self.regional_bytes)
+                    .saturating_sub(self.area_bytes);
                 let shares = wave.len();
                 let mut tasks = Vec::with_capacity(shares);
                 let mut outcomes: Vec<Option<Outcome>> = (0..shares).map(|_| None).collect();

@@ -69,6 +69,7 @@ impl Store {
             for target in [job.save_as.clone(), format!("{}:dataset", job.save_as)] {
                 if self.values.contains_key(&target)
                     || self.datasets.contains_key(&target)
+                    || self.area_indices.contains_key(&target)
                     || !reserved.insert(target)
                 {
                     return Err("batch keys must be fresh and distinct".into());

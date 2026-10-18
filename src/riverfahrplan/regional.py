@@ -1267,25 +1267,29 @@ def build_regional_site(
         progress("Abschluss: Bereichsmetadaten zuordnen …")
         area_index = (AreaIndex(boundary_dataset) if areas_backend == "python" else
                       AreaIndex(boundary_dataset, backend=areas_backend, rust_command=rust_command))
-        for position, case_dir in enumerate(successful_dirs, start=1):
-            river_path = case_dir / "river.json"
-            if model_adapter_backend(model_backend) != "python":
-                from .area_file_rust import enrich_area_file
-                enrich_area_file(river_path, case_dir.name, area_index, dataset.nodes,
-                                 backend=model_adapter_backend(model_backend), rust_command=rust_command)
-            else:
-                river = json.loads(river_path.read_text(encoding="utf-8"))
-                areas = area_index.intersect(river["main_path"], dataset.nodes)
-                river.setdefault("metadata", {})["traversed_areas"] = areas
-                for branch in river.get("branches", []):
-                    branch["junction_areas"] = area_index.containing_point(
-                        branch.get("junction_lon"),
-                        branch.get("junction_lat"),
-                    )
-                from .json_writer_rust import write_area_json
-                write_area_json(river, river_path, backend=model_adapter_backend(model_backend), rust_command=rust_command)
-            if position % 5000 == 0 or position == len(successful_dirs):
-                progress(f"Abschluss: Bereichsmetadaten {position}/{len(successful_dirs)} Gewässer")
+        try:
+            for position, case_dir in enumerate(successful_dirs, start=1):
+                river_path = case_dir / "river.json"
+                if model_adapter_backend(model_backend) != "python":
+                    from .area_file_rust import enrich_area_file
+                    enrich_area_file(river_path, case_dir.name, area_index, dataset.nodes,
+                                     backend=model_adapter_backend(model_backend), rust_command=rust_command)
+                else:
+                    river = json.loads(river_path.read_text(encoding="utf-8"))
+                    areas = area_index.intersect(river["main_path"], dataset.nodes)
+                    river.setdefault("metadata", {})["traversed_areas"] = areas
+                    for branch in river.get("branches", []):
+                        branch["junction_areas"] = area_index.containing_point(
+                            branch.get("junction_lon"),
+                            branch.get("junction_lat"),
+                        )
+                    from .json_writer_rust import write_area_json
+                    write_area_json(river, river_path, backend=model_adapter_backend(model_backend), rust_command=rust_command)
+                if position % 5000 == 0 or position == len(successful_dirs):
+                    progress(f"Abschluss: Bereichsmetadaten {position}/{len(successful_dirs)} Gewässer")
+        finally:
+            close_areas = getattr(area_index, "close", None)
+            if close_areas is not None: close_areas()
         stage_times["areas_seconds"] = round(time.perf_counter() - stage_started, 3)
         stage_started = time.perf_counter()
 

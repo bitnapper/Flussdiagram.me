@@ -1,5 +1,7 @@
 """Native boundary area queries using the exact reference GEOS runtime."""
 from .graph_rust import _run
+from .worker_session import RustWorkerSession
+from uuid import uuid4
 from .passage_polygons import geos_runtime
 
 
@@ -17,6 +19,8 @@ class NativeAreaIndex:
         from .areas import PythonAreaIndex
         self.backend = backend
         self.rust_command = rust_command
+        self._key = None
+        self._closed = False
         self.reference = PythonAreaIndex(dataset) if backend == "compare" else None
         library, version = geos_runtime()
         # Snapshot raw inputs at construction, matching the legacy geometry index.
@@ -32,8 +36,16 @@ class NativeAreaIndex:
                                         "role": member.get("role")} for member in rel.members]}
                           for rel in dataset.relations.values()],
         }
-        self.areas = self._query("index", [])
+        self._allowed = {(obj['id'], kind): dict(obj['tags'])
+                         for kind, collection in (('way', self.request['ways']), ('relation', self.request['relations']))
+                         for obj in collection}
+        try:
+            self.areas = self._query("index", [])
+        except BaseException:
+            self.close()
+            raise
         if self.reference is not None and self.areas != self.reference.areas:
+            self.close()
             raise ValueError("Rust/Python area index mismatch")
         if self.reference is not None:
             self.areas = self.reference.areas
@@ -41,9 +53,7 @@ class NativeAreaIndex:
 
     def _query(self, mode, coordinates):
         fields = {"object_type", "osm_id", "category", "name", "wikidata_id", "admin_level", "boundary"}
-        allowed = {(obj["id"], kind): obj["tags"]
-                   for kind, collection in (("way", self.request["ways"]),
-                                            ("relation", self.request["relations"])) for obj in collection}
+        allowed = self._allowed
 
         def decode(value):
             if (type(value) is not dict or set(value) != {"schema_version", "areas"}
@@ -68,8 +78,42 @@ class NativeAreaIndex:
                 raise ValueError("invalid native area order")
             return value["areas"]
 
+        if self._closed: raise ValueError('native area index is closed')
+        if isinstance(self.rust_command, RustWorkerSession):
+            if self._key is None:
+                if mode != 'index': raise ValueError('native area index is not initialized')
+                key = 'areas-' + uuid4().hex
+                value = self.rust_command.area_index(key, {**self.request, 'mode': 'index', 'coordinates': []})
+                self._key = key
+                if (type(value) is not dict or set(value) != {'schema_version', 'key', 'estimated_bytes', 'result'}
+                        or type(value['schema_version']) is not int or value['schema_version'] != 101
+                        or value['key'] != self._key or type(value['estimated_bytes']) is not int or value['estimated_bytes'] <= 0):
+                    raise ValueError('invalid retained area index response')
+                self.estimated_bytes = value['estimated_bytes']
+            else:
+                value = self.rust_command.area_query(self._key, mode, coordinates)
+                if (type(value) is not dict or set(value) != {'schema_version', 'key', 'result'}
+                        or type(value['schema_version']) is not int or value['schema_version'] != 102 or value['key'] != self._key):
+                    raise ValueError('invalid retained area query response')
+            result = decode(value['result'])
+            # Validation needs only tag snapshots, not repeated source geometry.
+            if mode == 'index': self.request = None
+            return result
         return _run(self.rust_command, "--areas", {**self.request, "mode": mode,
                     "coordinates": coordinates}, 300, decoder=decode)
+
+    def close(self):
+        if self._closed: return
+        self._closed = True
+        key, self._key = self._key, None
+        if key is not None and not self.rust_command._closed:
+            self.rust_command.drop(key)
+
+    def __enter__(self): return self
+    def __exit__(self, *args): self.close()
+    def __del__(self):
+        try: self.close()
+        except Exception: pass
 
     def intersect(self, path, nodes):
         coordinates = [] if any(n not in nodes for n in path) else [(nodes[n].lon, nodes[n].lat) for n in path]

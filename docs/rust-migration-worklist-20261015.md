@@ -408,3 +408,11 @@ gegenüber Schema 98. Vollständige Python-Modell-Dekodierungen in der Gebietsst
 die zusätzliche Ansicht und ihre Daten sind in der Abnahme enthalten.
 757 Python-Prüffälle und 64 Rust-Tests bestehen.
 Weitere globale Adapter sowie Gebietsabfragen bleiben Python-Orchestrierung.
+
+Schema 101/102 hält nun die zusammengesetzten GEOS-Gebietspolygone in einer
+aufrufereigenen Worker-Session. Quelldaten werden einmal übertragen; folgende
+Abfragen senden nur Modus und Koordinaten. Ein eigener Kontextthread wahrt
+die GEOS-Lebensdauer ohne Casts. Budgetschätzung, Typkollisionen, explizites
+Close und `finally`-Freigabe sind integriert. Details und reale Abnahme:
+[native-retained-area-index.md](native-retained-area-index.md). Gebietsabfragen,
+Koordinaten und die weitere Orchestrierung bleiben Python-Aufgaben.
