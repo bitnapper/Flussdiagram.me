@@ -1035,7 +1035,11 @@ pub(crate) fn serve(limit: usize) -> Result<(), String> {
                                         schema_version,
                                         request,
                                     } => store.area_index(key, schema_version, request),
-                                    Operation::AreaQueryBatch { key, schema_version, request } => {
+                                    Operation::AreaQueryBatch {
+                                        key,
+                                        schema_version,
+                                        request,
+                                    } => {
                                         if schema_version != 104 {
                                             Err("area batch requires schema 104".into())
                                         } else {
