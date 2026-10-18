@@ -511,3 +511,15 @@ Modelllesungen sinken von acht auf null. Die Auswahl-Anfrage sinkt um
 der gesamte Publikationsverkehr um 0,398 Prozent. Die Aufrufzahl bleibt 118.
 Offen bleiben insbesondere die Übertragung der Auswahl-IDs und der anschließende
 Datensatzexport in die globale Python-Ansicht sowie weitere globale Adapter.
+
+Schema 108 bündelt Auswahl und Datensatzexport in einer temporären, blockweise
+geprüften Übergabedatei. Die Auswahl-ID-Listen bleiben im Worker; Python baut
+die weiterhin benötigte globale Ansicht aus denselben Datensatzblöcken auf.
+Längen-/Hashprüfung, Reihenfolge, Zahlen und Aufräumen sind integriert.
+1.401 verschiedene Python-Fälle (69 neue) und 64 Rust-Tests bestehen. Details
+und reale Abnahme: [native-publication-export.md](native-publication-export.md).
+Im Acht-Fluss-Paar bleiben 608 öffentliche Dateien, die geordnete Auswahl und
+die Inhalte aller 117 Datensatzblöcke gleich. Publikations-RPCs sinken von
+118 auf einen; einschließlich der 41.080.258 Byte großen Übergabedatei sinkt
+der logische Transfer um 20,061 Prozent. Die Datei wird danach entfernt.
+Offen bleibt insbesondere die globale Python-Datenansicht für weitere Adapter.
