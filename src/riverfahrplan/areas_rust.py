@@ -53,6 +53,7 @@ class NativeAreaIndex:
             order = ('object_type', 'osm_id', 'category', 'name', 'wikidata_id', 'admin_level', 'boundary')
             self.areas = [{key: area[key] for key in order} for area in self.areas]
         self._records = {(a["object_type"], a["osm_id"]): a for a in self.areas}
+        self._file_snapshot = self._file_metadata()
 
     @classmethod
     def from_pbf(cls, paths, *, osmium_command, rust_command):
@@ -78,10 +79,21 @@ class NativeAreaIndex:
             order = ('object_type', 'osm_id', 'category', 'name', 'wikidata_id', 'admin_level', 'boundary')
             self.areas = [{key: area[key] for key in order} for area in self.areas]
             self._records = {(a['object_type'], a['osm_id']): a for a in self.areas}
+            self._file_snapshot = self._file_metadata()
         except BaseException:
             self.close()
             raise
         return self
+
+    def _file_metadata(self):
+        return tuple((key, tuple(record.items())) for key, record in self._records.items())
+
+    def can_enrich_file(self, command):
+        if self._closed: raise ValueError('native area index is closed')
+        # Public records are mutable. Preserve their values and insertion order
+        # through the existing adapter if the caller changes them.
+        return (isinstance(command, RustWorkerSession) and command is self.rust_command
+                and self._key is not None and self._file_metadata() == self._file_snapshot)
 
     def _decode(self, mode, value):
         fields = {"object_type", "osm_id", "category", "name", "wikidata_id", "admin_level", "boundary"}

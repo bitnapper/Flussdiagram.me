@@ -55,6 +55,11 @@ struct Binding {
 #[derive(Deserialize)]
 #[serde(tag = "op", rename_all = "snake_case", deny_unknown_fields)]
 enum Operation {
+    AreaFileEnrich {
+        key: String,
+        schema_version: u32,
+        request: Value,
+    },
     AreaQueryBatch {
         key: String,
         schema_version: u32,
@@ -1035,6 +1040,25 @@ pub(crate) fn serve(limit: usize) -> Result<(), String> {
                                         schema_version,
                                         request,
                                     } => store.area_index(key, schema_version, request),
+                                    Operation::AreaFileEnrich {
+                                        key,
+                                        schema_version,
+                                        request,
+                                    } => {
+                                        if schema_version != 105 {
+                                            Err("area file enrichment requires schema 105".into())
+                                        } else {
+                                            store
+                                                .area_indices
+                                                .get(&key)
+                                                .ok_or_else(|| {
+                                                    "unknown retained area index".to_owned()
+                                                })
+                                                .and_then(|index| {
+                                                    crate::area_json::enrich(request, index)
+                                                })
+                                        }
+                                    }
                                     Operation::AreaQueryBatch {
                                         key,
                                         schema_version,
