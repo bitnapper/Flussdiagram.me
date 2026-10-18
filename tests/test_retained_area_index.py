@@ -187,3 +187,33 @@ def test_parallel_model_lanes_respect_held_area_reservation(worker):
             for key in ('a','b'):session.drop(key)
             assert session.stats()==held
         assert session.stats()==before
+
+
+@pytest.mark.parametrize('selection',[None,'python','rust','compare'])
+def test_native_area_backend_selection_and_cleanup(selection,worker,tmp_path):
+    from test_native_regional_driver import data as river_data,boundary,build
+    options={} if selection is None else {'areas_backend':selection}
+    with RustWorkerSession(worker) as session:
+        before=session.stats()
+        result=build(river_data(),tmp_path/'site',session,retained=True,boundary_dataset=boundary(),**options)
+        assert result['backends']['components']['areas']==(selection or 'rust')
+        assert session.stats()==before and not threads(session)
+
+
+def test_area_backend_cli_validation(monkeypatch):
+    import sys
+    from riverfahrplan import regional
+    options=regional.make_parser().parse_args(['--pbf-input','input.pbf','--output','site','--areas-backend','compare'])
+    assert options.areas_backend=='compare'
+    monkeypatch.setattr(sys,'argv',['regional','--pbf-input','missing.pbf','--output','site','--areas-backend','rust'])
+    with pytest.raises(SystemExit) as error:regional.main()
+    assert error.value.code==2
+
+
+def test_area_record_field_order_matches_python(worker):
+    import json
+    dataset=data('sort');expected=AreaIndex(dataset)
+    with RustWorkerSession(worker) as session:
+        with AreaIndex(dataset,backend='rust',rust_command=session) as index:
+            assert json.dumps(index.areas,ensure_ascii=False)==json.dumps(expected.areas,ensure_ascii=False)
+            assert json.dumps(index.containing_point(0.5,0.5),ensure_ascii=False)==json.dumps(expected.containing_point(0.5,0.5),ensure_ascii=False)

@@ -870,7 +870,7 @@ def build_regional_site(
     catchment_cache=None,
     refresh_catchments=False,
     catchment_jobs=None,
-    areas_backend="python",
+    areas_backend=None,
     rust_command=None,
     structural_qa_backend="python",
     manifest_backend="python",
@@ -887,6 +887,12 @@ def build_regional_site(
     _native_region=None,
 ):
     validate_model_backend(model_backend, rust_command)
+    if areas_backend is None:
+        areas_backend = "rust" if model_backend == "native" else "python"
+    if areas_backend not in {"python", "rust", "compare"}:
+        raise ValueError("unknown area backend")
+    if areas_backend != "python" and not rust_command:
+        raise ValueError("Rust area backend requires --rust-command")
     if type(native_worker_reuse) is not bool or (native_worker_reuse and regional_backend != "native"):
         raise ValueError("native_worker_reuse requires a boolean and --regional-backend native")
     if (type(native_model_batch_size) is not int or not 0 <= native_model_batch_size <= 1024
@@ -1494,6 +1500,8 @@ def make_parser():
     parser.add_argument("--osmium-command", default="osmium")
     parser.add_argument("--model-backend", choices=["python", "rust", "compare", "native"], default="python",
                         help="portierte Modell-, QA- und statische Exportstufen (Standard: python)")
+    parser.add_argument("--areas-backend", choices=["python", "rust", "compare"],
+                        help="Gebietszuordnung: Standard rust bei --model-backend native, sonst python")
     parser.add_argument("--regional-backend", choices=["python", "native"], default="python",
                         help="native: Region einmal im Worker halten; benötigt --model-backend native")
     parser.add_argument("--native-cache-mib", type=int, default=2048,
@@ -1559,6 +1567,8 @@ def main():
     args = make_parser().parse_args()
     if args.model_backend != "python" and not args.rust_command:
         make_parser().error("--model-backend requires --rust-command")
+    if args.areas_backend not in {None, "python"} and not args.rust_command:
+        make_parser().error("--areas-backend requires --rust-command")
     if args.structural_qa_backend != "python" and not args.rust_command:
         make_parser().error("--structural-qa-backend requires --rust-command")
     if args.regional_backend == "native" and args.model_backend != "native":
@@ -1573,7 +1583,7 @@ def main():
         make_parser().error("--native-model-workers requires 1..32 and an enabled native model batch")
     if args.native_cache_mib <= 0:
         make_parser().error("--native-cache-mib must be positive")
-    if args.resume and (args.model_backend != "python" or args.structural_qa_backend != "python"):
+    if args.resume and (args.model_backend != "python" or args.structural_qa_backend != "python" or args.areas_backend not in {None, "python"}):
         make_parser().error("--resume cannot validate native backends; use --incremental")
     if args.catchment_jobs is not None and not 1 <= args.catchment_jobs <= 32:
         make_parser().error("--catchment-jobs benötigt einen Wert zwischen 1 und 32")
@@ -1645,6 +1655,7 @@ def main():
             native_model_workers=args.native_model_workers,
             native_region_pbf_paths=args.pbf_input if args.regional_backend == "native" else None,
             osmium_command=args.osmium_command,
+            areas_backend=args.areas_backend,
             structural_qa_backend=args.structural_qa_backend,
             rust_command=args.rust_command,
             **({} if args.model_backend == "python" else

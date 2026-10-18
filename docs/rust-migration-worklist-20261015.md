@@ -416,3 +416,7 @@ die GEOS-Lebensdauer ohne Casts. Budgetschätzung, Typkollisionen, explizites
 Close und `finally`-Freigabe sind integriert. Details und reale Abnahme:
 [native-retained-area-index.md](native-retained-area-index.md). Gebietsabfragen,
 Koordinaten und die weitere Orchestrierung bleiben Python-Aufgaben.
+Der Regional-CLI unterstützt außerdem `--areas-backend python|rust|compare`.
+Ohne ausdrückliche Auswahl verwendet `--model-backend native` nun Rust-Gebiete;
+andere Modellbackends behalten den bisherigen Python-Gebietsstandard. Die
+aufgelöste Auswahl wird im Backend-/Cache-Fingerprint berücksichtigt.

@@ -49,6 +49,9 @@ class NativeAreaIndex:
             raise ValueError("Rust/Python area index mismatch")
         if self.reference is not None:
             self.areas = self.reference.areas
+        else:
+            order = ('object_type', 'osm_id', 'category', 'name', 'wikidata_id', 'admin_level', 'boundary')
+            self.areas = [{key: area[key] for key in order} for area in self.areas]
         self._records = {(a["object_type"], a["osm_id"]): a for a in self.areas}
 
     def _query(self, mode, coordinates):

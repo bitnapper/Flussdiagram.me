@@ -6,7 +6,11 @@ werden einmal übertragen und ihre GEOS-Polygone einmal zusammengesetzt.
 Schema 102 (`area_query`) überträgt anschließend nur Indexschlüssel, Modus und
 Koordinaten. Schnittlängen, Randtreffer, Löcher, Kategorien, Sortierung und die
 Referenzprüfung verwenden dieselben Regeln wie der freie Schema-44-Adapter.
-Dieser bleibt für eigenständige Prozessaufrufe verfügbar.
+Dieser bleibt für eigenständige Prozessaufrufe verfügbar. Bei
+`--model-backend native` wird die Gebietszuordnung nun standardmäßig mit Rust
+ausgeführt; der bisherige Python-Modellpfad behält Python-Gebiete als Standard.
+`--areas-backend python|rust|compare` kann die Auswahl ausdrücklich überschreiben.
+Der aufgelöste Backendwert geht in Cache-Fingerprints ein.
 
 Der Index besitzt einen eigenen Ausführungsthread. Er erzeugt, verwendet und
 zerstört den GEOS-Kontext und alle daran gebundenen Polygone auf diesem Thread.
