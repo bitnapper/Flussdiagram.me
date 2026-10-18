@@ -498,3 +498,16 @@ Messpaar ähnlich (3,849 → 3,838 GiB); eine allgemeine Laufzeit-/Speicherzusag
 ist daraus nicht abgeleitet.
 Offen bleiben insbesondere die Python-Modelllesungen beim Sammeln zusätzlicher
 Hauptpfadknoten in `publication_dataset()` und weitere globale Orchestrierung.
+
+Schema 107 sammelt diese zusätzlichen Hauptpfadknoten nun aus den Modelldateien
+im Worker. Die bisherige konservative Publikationsauswahl wird unverändert
+weiterverwendet; Python übergibt Modellpfade und erhält die geprüfte Auswahl.
+1.332 verschiedene Python-Fälle (74 neue) und 64 Rust-Tests bestehen.
+Details und reale Abnahme:
+[native-publication-model-files.md](native-publication-model-files.md). Im Acht-Fluss-Paar bleiben
+608 öffentliche Dateien sowie alle 117 Exportantwortframes bytegleich. Python-
+Modelllesungen sinken von acht auf null. Die Auswahl-Anfrage sinkt um
+96,195 Prozent; einschließlich des weiterhin nötigen Datensatzexports sinkt
+der gesamte Publikationsverkehr um 0,398 Prozent. Die Aufrufzahl bleibt 118.
+Offen bleiben insbesondere die Übertragung der Auswahl-IDs und der anschließende
+Datensatzexport in die globale Python-Ansicht sowie weitere globale Adapter.

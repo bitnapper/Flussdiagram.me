@@ -239,6 +239,14 @@ enum Operation {
         key: String,
         generator: Value,
     },
+    DatasetPublicationFiles {
+        key: String,
+        schema_version: u32,
+        river_way_ids: Vec<i64>,
+        river_bounds: Vec<[f64; 4]>,
+        files: Value,
+        input_limit_bytes: u64,
+    },
     DatasetPublicationSelect {
         key: String,
         river_way_ids: Vec<i64>,
@@ -1306,6 +1314,22 @@ pub(crate) fn serve(limit: usize) -> Result<(), String> {
                                                 preserve_tag_order,
                                             )
                                         }),
+                                    Operation::DatasetPublicationFiles {
+                                        key,
+                                        schema_version,
+                                        river_way_ids,
+                                        river_bounds,
+                                        files,
+                                        input_limit_bytes,
+                                    } => {
+                                        if schema_version != 107 {
+                                            Err("publication files require schema 107".into())
+                                        } else {
+                                            store.datasets.get(&key).ok_or_else(|| "unknown retained dataset".to_owned())
+                                                .and_then(|(data,_,_)| crate::regional_records::publication_files(data, river_way_ids, river_bounds, files, input_limit_bytes))
+                                                .map(|selection| json!({"schema_version":107,"key":key,"selection":selection}))
+                                        }
+                                    }
                                     Operation::DatasetPublicationSelect {
                                         key,
                                         river_way_ids,

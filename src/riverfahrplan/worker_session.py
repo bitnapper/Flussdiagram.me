@@ -215,6 +215,21 @@ class RustWorkerSession:
         return self.operation({'op':'dataset_publication_select','key':key,'river_way_ids':list(river_way_ids),
                                'river_bounds':list(river_bounds),'extra_node_ids':list(extra_node_ids)},timeout=timeout)
 
+    def dataset_publication_files(self,key,*,files=(),river_way_ids=(),river_bounds=(),timeout=300):
+        value = self.operation({'op':'dataset_publication_files','schema_version':107,'key':key,
+            'files':list(files),'river_way_ids':list(river_way_ids),'river_bounds':list(river_bounds),
+            'input_limit_bytes':self._response_limit},timeout=timeout)
+        if (type(value) is not dict or set(value) != {'schema_version','key','selection'}
+                or type(value['schema_version']) is not int or value['schema_version'] != 107
+                or value['key'] != key or type(value['selection']) is not dict
+                or set(value['selection']) != {'node_ids','way_ids','relation_ids'}):
+            raise ValueError('invalid publication file selection')
+        for ids in value['selection'].values():
+            if (type(ids) is not list or any(type(oid) is not int or not -(2**63) <= oid < 2**63 for oid in ids)
+                    or len(set(ids)) != len(ids)):
+                raise ValueError('invalid publication selection IDs')
+        return value['selection']
+
     def dataset_regional_index(self,key,*,timeout=300):
         """Prepare reusable selection indexes for one retained region."""
         from .passage_polygons import geos_runtime

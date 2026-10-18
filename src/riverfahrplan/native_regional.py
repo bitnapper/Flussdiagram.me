@@ -2,7 +2,6 @@
 from contextlib import ExitStack
 from functools import wraps
 import inspect
-import json
 import sys
 import time
 from uuid import uuid4
@@ -136,17 +135,16 @@ class RetainedRegionalIndex:
         return dataset
 
     def publication_dataset(self, catalogue, successful_dirs):
+        successful_dirs = list(successful_dirs)
         successful_ids = {path.name for path in successful_dirs}
         rivers = [f for f in catalogue['features'] if
                   (f['properties'].get('river_id') or f['properties'].get('wikidata_id')) in successful_ids
                   and f.get('geometry')]
-        main_nodes = set()
-        for directory in successful_dirs:
-            model = json.loads((directory/'river.json').read_text(encoding='utf-8'))
-            main_nodes.update(model['main_path'])
-        selection = self.session.dataset_publication_select(self.key,
+        selection = self.session.dataset_publication_files(self.key,
             river_way_ids=sorted({wid for f in rivers for wid in f['properties'].get('osm_way_ids', [])}),
-            river_bounds=[f['bbox'] for f in rivers], extra_node_ids=sorted(main_nodes))
+            river_bounds=[f['bbox'] for f in rivers],
+            files=[{'river_id':directory.name,'input_path':str(directory/'river.json')}
+                   for directory in successful_dirs])
         return self.export_records(selection)
 
     def retain_river(self, river_id):

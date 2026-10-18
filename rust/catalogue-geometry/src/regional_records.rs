@@ -110,6 +110,35 @@ fn nearby(data: &pbf::Imported, ways: &[i64], bounds: &[[f64; 4]]) -> bool {
                 .any(|a| b[0] <= a[2] && b[2] >= a[0] && b[1] <= a[3] && b[3] >= a[1])
         })
 }
+#[derive(serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(super) struct PublicationFile {
+    river_id: String,
+    input_path: std::path::PathBuf,
+}
+
+pub(super) fn publication_files(
+    data: &pbf::Imported,
+    river_ways: Vec<i64>,
+    bounds: Vec<[f64; 4]>,
+    files: Value,
+    limit: u64,
+) -> Result<Value, String> {
+    if limit == 0 || limit == u64::MAX {
+        return Err("invalid publication file limit".into());
+    }
+    let files: Vec<PublicationFile> = serde_json::from_value(files).map_err(|e| e.to_string())?;
+    let mut nodes = std::collections::BTreeSet::new();
+    for file in files {
+        nodes.extend(crate::area_json::publication_main_nodes(
+            &file.input_path,
+            limit,
+            &file.river_id,
+        )?);
+    }
+    publication(data, river_ways, bounds, nodes.into_iter().collect())
+}
+
 pub(super) fn publication(
     data: &pbf::Imported,
     river_ways: Vec<i64>,
