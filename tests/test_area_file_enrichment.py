@@ -157,3 +157,21 @@ def test_source_change_after_view_is_rejected(worker, tmp_path, monkeypatch):
             with pytest.raises(ValueError,match='changed after view'):
                 enrich_area_file(path,'Q1',index,dataset.nodes,rust_command=session)
     assert path.read_bytes()==changed and not list(tmp_path.glob('.riverfahrplan-*'))
+
+
+@pytest.mark.parametrize('mismatch', [False, True])
+def test_compare_index_keeps_geometry_checks_with_rust_file_backend(mismatch, worker, tmp_path, monkeypatch):
+    dataset=data('way'); source=model(); path=tmp_path/'river.json'; path.write_text(json.dumps(source)); previous=path.read_bytes()
+    expected=encoded(source, AreaIndex(dataset), dataset.nodes)
+    with RustWorkerSession(worker) as session:
+        with AreaIndex(dataset,backend='compare',rust_command=session) as index:
+            def forbidden(*a, **kw): raise AssertionError('mixed compare settings bypassed geometry validation')
+            monkeypatch.setattr(session,'area_file_enrich',forbidden)
+            if mismatch:
+                monkeypatch.setattr(index.reference,'intersect',lambda *a: ['wrong'])
+                with pytest.raises(ValueError,match='area batch mismatch'):
+                    enrich_area_file(path,'Q1',index,dataset.nodes,rust_command=session)
+            else:
+                enrich_area_file(path,'Q1',index,dataset.nodes,rust_command=session)
+    assert path.read_bytes()==(previous if mismatch else expected)
+    assert not list(tmp_path.glob('.riverfahrplan-*'))

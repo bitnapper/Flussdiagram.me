@@ -50,6 +50,10 @@ def enrich_area_file(path, river_id, area_index, nodes, *, backend='rust', rust_
         if ids != reference['main_path'] or points != expected_points:
             raise ValueError('Rust/Python area file view mismatch')
     native = getattr(area_index, 'can_enrich_file', lambda command: False)(rust_command)
+    # Area and model backends can be selected independently. A compare index
+    # still needs its geometry check when file serialization uses plain Rust.
+    if native and area_index.reference is not None and backend != 'compare':
+        native = False
     batch = getattr(area_index, 'intersect_and_points', None)
     query_index = area_index.reference if native and area_index.reference is not None else area_index
     if native and reference is None:
