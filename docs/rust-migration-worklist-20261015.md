@@ -371,3 +371,10 @@ Veröffentlichung stehen vor der Freigabe der Ausgabe. Details und reale Abnahme
 [native-retained-model-json.md](native-retained-model-json.md). Das vollständige
 Modell wird weiterhin für andere Python-Adapter gelesen; vollständig native
 Publikation und Graphfreigabe bleiben offen.
+
+Die reale Schema-97-Abnahme umfasst 16 River-JSON-Schreibaufrufe: acht
+anfängliche Exporte und acht unveränderte freie Schema-84-Neuschreibungen nach
+Verwaltungsgebietszuordnung. Zusammen sinkt dieser Verkehr um 30,807 %, bei
+608 bytegleichen öffentlichen Dateien. 853 verschiedene Python-Prüffälle und
+64 Rust-Tests bestehen. Die Gebietszuordnung verändert auch Zweigfelder und
+bleibt eine offene Grenze der vollständigen nativen Veröffentlichung.
