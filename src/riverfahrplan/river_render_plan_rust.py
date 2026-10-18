@@ -36,6 +36,15 @@ def queries(model):
     return sorted(result)
 
 
+def packet_options(model, layout, options):
+    return {'schema_version': 73, 'layout': asdict(layout), **options, 'y_queries': queries(model)}
+
+
+def object_tokens(objects):
+    seen = {}
+    return [seen.setdefault(id(obj), i) for i, obj in enumerate(objects)]
+
+
 def packet(model, layout, options):
     data = asdict(model)
     data.pop('metadata', None)
@@ -51,11 +60,9 @@ def packet(model, layout, options):
     data = identifiers(data)
     # Preserve object identity for repeated references, separately from OSM IDs.
     for field in ('events', 'passages'):
-        seen = {}
-        for i, (obj, record) in enumerate(zip(getattr(model, field), data[field])):
-            record['_object_token'] = seen.setdefault(id(obj), i)
-    return {'schema_version': 73, 'model': data, 'layout': asdict(layout),
-            **options, 'y_queries': queries(model)}
+        for token, record in zip(object_tokens(getattr(model, field)), data[field]):
+            record['_object_token'] = token
+    return {**packet_options(model, layout, options), 'model': data}
 
 
 def identifier(value):
@@ -921,7 +928,8 @@ def decode(result, model, layout, options, command, request):
             # Public plans also allow arbitrary interpolation/extrapolation.
             # These uncommon queries are still calculated by Rust, never by a
             # duplicated Python geometry implementation.
-            extra_request = {**request, 'y_queries': [float(km)]}
+            source = request if 'model' in request else packet(model, layout, options)
+            extra_request = {**source, 'y_queries': [float(km)]}
             extra = _run(command, '--river-render-plan', extra_request, 300,
                          decoder=lambda value: validate(value, model, layout, extra_request))
             projected[km] = extra['y_values'][0][1]
