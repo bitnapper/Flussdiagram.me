@@ -385,3 +385,10 @@ Nur die berechneten Gebietssätze werden übertragen. Modelle und Graphen sind
 weiterhin vor dieser Stufe freigegeben. Details, Grenzen und Prüfstand:
 [native-area-json-patch.md](native-area-json-patch.md). Das Lesen und Ergänzen
 des Python-Dictionaries sowie die bisherigen Gebietsabfragen bleiben bestehen.
+
+Die reale Schema-98-Abnahme bestätigt 608 bytegleiche öffentliche Dateien.
+Der Verkehr der acht Gebiets-Neuschreibungen sinkt um 93,787 %,
+über alle 16 River-JSON-Aufrufe um 69,829 %.
+686 verschiedene Python-Prüffälle, 64 Rust-Tests,
+Formatprüfung und Clippy bestehen. Python liest das Modell weiterhin für die
+Gebietsabfragen; diese Orchestrierung bleibt die nächste offene Grenze.
