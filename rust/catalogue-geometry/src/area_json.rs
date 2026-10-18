@@ -124,11 +124,11 @@ struct Areas<'a> {
     #[serde(borrow)]
     junction_areas: Vec<&'a RawValue>,
 }
-fn read_model(
+fn read_content(
     input_path: &std::path::Path,
     limit: u64,
     river_id: &str,
-) -> Result<(Node, String), String> {
+) -> Result<String, String> {
     if river_id.is_empty() || river_id.len() > 256 || limit == 0 || limit == u64::MAX {
         return Err("invalid area JSON file request".into());
     }
@@ -141,6 +141,14 @@ fn read_model(
     if content.len() as u64 > limit {
         return Err("area JSON input byte limit exceeded".into());
     }
+    Ok(content)
+}
+fn read_model(
+    input_path: &std::path::Path,
+    limit: u64,
+    river_id: &str,
+) -> Result<(Node, String), String> {
+    let content = read_content(input_path, limit, river_id)?;
     let raw: &RawValue = serde_json::from_str(&content).map_err(|e| e.to_string())?;
     let model = Node::parse(raw)?;
     let id = if river_id.starts_with(['R', 'W']) {
@@ -155,6 +163,56 @@ fn read_model(
         return Err("area JSON river identity mismatch".into());
     }
     Ok((model, format!("{:x}", Sha256::digest(content.as_bytes()))))
+}
+
+/// Borrow only identity/path fields; publication does not need a complete model tree.
+pub(crate) fn publication_main_nodes(
+    input_path: &std::path::Path,
+    limit: u64,
+    river_id: &str,
+) -> Result<Vec<i64>, String> {
+    let content = read_content(input_path, limit, river_id)?;
+    let fields: RawObject<'_> = serde_json::from_str(&content).map_err(|e| e.to_string())?;
+    // Match Python JSON duplicate-field semantics: the last value wins.
+    let get = |key| {
+        fields
+            .0
+            .iter()
+            .rev()
+            .find(|(k, _)| k == key)
+            .map(|(_, v)| *v)
+    };
+    let id_key = if river_id.starts_with(['R', 'W']) {
+        "river_id"
+    } else {
+        "wikidata_id"
+    };
+    let identity: String = serde_json::from_str(
+        get(id_key)
+            .ok_or("missing publication river identity")?
+            .get(),
+    )
+    .map_err(|e| e.to_string())?;
+    if identity != river_id
+        || (id_key == "river_id" && get("wikidata_id").map(RawValue::get) != Some("null"))
+    {
+        return Err("publication model identity mismatch".into());
+    }
+    let values: Vec<&RawValue> = serde_json::from_str(
+        get("main_path")
+            .ok_or("missing publication main path")?
+            .get(),
+    )
+    .map_err(|e| e.to_string())?;
+    values
+        .into_iter()
+        .map(|raw| {
+            let mut text = String::new();
+            crate::artifact_json::encode_raw(raw, &mut text)?;
+            text.parse::<i64>()
+                .map_err(|_| "publication main path requires i64 integer node IDs".to_owned())
+        })
+        .collect()
 }
 fn patch(model: Node, areas_json: &str) -> Result<String, String> {
     let areas: Areas<'_> = serde_json::from_str(areas_json).map_err(|e| e.to_string())?;
