@@ -29,8 +29,8 @@ def test_actual_file_reply_is_small_and_file_bytes_match_schema91(worker, tmp_pa
         second = tmp_path/'after.geojson'
         geojson.write_river_geojson(model, dataset, second, backend='compare', rust_command=s, retained_model_key='held')
         assert first.read_bytes() == second.read_bytes()
-        assert s._responses.sizes[1] < s._responses.sizes[0]
-        assert [json.loads(f)['operation']['op'] for f in stream.frames] == ['model_geojson', 'model_geojson_file']
+        assert s._responses.sizes[3] < s._responses.sizes[1]
+        assert [json.loads(f)['operation']['op'] for f in stream.frames] == ['model_geojson_roots', 'model_geojson', 'model_geojson_roots', 'model_geojson_file']
         assert s.stats() == before
         assert not list(tmp_path.glob('.riverfahrplan-*'))
 

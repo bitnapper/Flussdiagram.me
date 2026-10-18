@@ -73,6 +73,11 @@ enum Operation {
         #[serde(default)]
         pointer: String,
     },
+    ModelGeojsonRoots {
+        key: String,
+        river_id: String,
+        schema_version: u32,
+    },
     ModelGeojsonFile {
         key: String,
         river_id: String,
@@ -818,6 +823,11 @@ pub(crate) fn serve(limit: usize) -> Result<(), String> {
                                     }
                                     Operation::Put { key, value } => store.put(key, value),
                                     Operation::Get { key, pointer } => store.get(&key, &pointer),
+                                    Operation::ModelGeojsonRoots {
+                                        key,
+                                        river_id,
+                                        schema_version,
+                                    } => store.model_geojson_roots(&key, &river_id, schema_version),
                                     Operation::ModelGeojsonFile {
                                         key,
                                         river_id,

@@ -315,3 +315,12 @@ Geometrie-/Vergleichsprüfungen vor atomarer Veröffentlichung. Die vollständig
 GeoJSON-Antwort entfällt beim gehaltenen Dateiexport; Schema 91 bleibt für
 In-Memory-Ergebnisse erhalten. OSM-Geometrieanfragen und übrige Adapter bleiben.
 Details: [native-geojson-file-ack.md](native-geojson-file-ack.md).
+
+
+## GeoJSON-Geometrieauswahl aus dem gehaltenen Modell
+
+Schema 93 liefert die benötigten Objektkennungen für den gehaltenen GeoJSON-
+Export. Python schließt Relations-Ways und Knoten ein und überträgt alle
+Relationsidentitäten, aber keine unbenutzten Knoten-/Way-Geometrien.
+In-Memory- und Dateiexport behalten ihre bestehenden Ausgabeprüfungen.
+Details: [native-geojson-geometry-subset.md](native-geojson-geometry-subset.md).

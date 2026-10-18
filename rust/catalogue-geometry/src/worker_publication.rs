@@ -66,6 +66,19 @@ impl Store {
         Ok((model, graph))
     }
 
+    pub(super) fn model_geojson_roots(
+        &self,
+        key: &str,
+        river_id: &str,
+        schema_version: u32,
+    ) -> Result<Value, String> {
+        if schema_version != 93 || river_id.is_empty() || river_id.len() > 256 {
+            return Err("retained GeoJSON roots require schema 93 and a river ID".into());
+        }
+        let (model, _) = self.publication_source(key, river_id)?;
+        crate::river_geojson::retained_roots(model, river_id)
+    }
+
     pub(super) fn model_geojson_file(
         &self,
         key: &str,

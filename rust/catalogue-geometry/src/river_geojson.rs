@@ -557,6 +557,24 @@ fn project_retained(
     if file_only && dataset.output_path.is_none() {
         return Err("retained GeoJSON file requires an output path".into());
     }
+    let model = retained_model(model, river_id)?;
+    build_output(
+        Request {
+            schema_version: if dataset.output_path.is_some() {
+                50
+            } else {
+                47
+            },
+            nodes: dataset.nodes,
+            ways: dataset.ways,
+            relations: dataset.relations,
+            model,
+            output_path: dataset.output_path,
+        },
+        file_only,
+    )
+}
+fn retained_model(model: &Value, river_id: &str) -> Result<Model, String> {
     fn project(value: &Value, fields: &[&str]) -> Value {
         Value::Object(
             fields
@@ -640,23 +658,105 @@ fn project_retained(
         &model["source_branches"],
         &["way_id", "way_ids", "relation_id", "waterway_type", "name"],
     )?;
-    build_output(
-        Request {
-            schema_version: if dataset.output_path.is_some() {
-                50
-            } else {
-                47
-            },
-            nodes: dataset.nodes,
-            ways: dataset.ways,
-            relations: dataset.relations,
-            model: serde_json::from_value(projection).map_err(|e| e.to_string())?,
-            output_path: dataset.output_path,
-        },
-        file_only,
-    )
+    serde_json::from_value(projection).map_err(|e| e.to_string())
 }
+pub(crate) fn retained_roots(model: &Value, river_id: &str) -> Result<Value, String> {
+    let model = retained_model(model, river_id)?;
+    let mut roots = [BTreeSet::new(), BTreeSet::new(), BTreeSet::new()];
+    fn object(roots: &mut [BTreeSet<i64>; 3], kind: &str, id: i64) -> Result<(), String> {
+        let index = match kind {
+            "node" => 0,
+            "way" => 1,
+            "relation" => 2,
+            _ => return Err("invalid diagram object type".into()),
+        };
+        roots[index].insert(id);
+        Ok(())
+    }
+    fn event(roots: &mut [BTreeSet<i64>; 3], event: &Event) -> Result<(), String> {
+        if let Some(id) = event.osm_id.or(event.node_id) {
+            object(
+                roots,
+                event
+                    .object_type
+                    .as_deref()
+                    .filter(|kind| !kind.is_empty())
+                    .unwrap_or("node"),
+                id,
+            )?;
+        }
+        Ok(())
+    }
+    fn branch(roots: &mut [BTreeSet<i64>; 3], branch: &Branch) {
+        roots[1].insert(branch.way_id);
+        roots[1].extend(&branch.way_ids);
+        roots[2].extend(branch.relation_id);
+    }
+    roots[0].extend(&model.main_path);
+    for e in &model.events {
+        event(&mut roots, e)?;
+    }
+    for b in &model.branches {
+        branch(&mut roots, b);
+        for route in &b.side_paths {
+            roots[1].extend(&route.way_ids);
+        }
+        for child in &b.side_tributaries {
+            branch(&mut roots, child);
+        }
+        for e in &b.side_events {
+            event(&mut roots, e)?;
+        }
+    }
+    for o in model
+        .passages
+        .iter()
+        .chain(model.mouth_receiver.iter())
+        .chain(model.source_waterbody.iter())
+    {
+        object(&mut roots, &o.object_type, o.osm_id)?;
+    }
+    for b in &model.source_branches {
+        roots[1].insert(b.way_id);
+        roots[1].extend(&b.way_ids);
+        roots[2].extend(b.relation_id);
+    }
+    Ok(json!({"schema_version":93,"river_id":river_id,
+        "node_ids":roots[0],"way_ids":roots[1],"relation_ids":roots[2]}))
+}
+
 pub fn run() -> Result<Value, String> {
     let request = crate::worker_protocol::read_request().map_err(|e| e.to_string())?;
     build(request)
+}
+
+#[cfg(test)]
+mod roots_tests {
+    use super::*;
+    #[test]
+    fn geometry_roots_include_routes_and_one_child_level_only() {
+        let branch = |way| {
+            json!({"way_id":way,"way_ids":[],"relation_id":null,
+            "kind":"side_stream","label":null,"side_paths":[],"side_tributaries":[],"side_events":[]})
+        };
+        let mut child = branch(11);
+        child["side_paths"] = json!([{"way_ids":[99]}]);
+        child["side_tributaries"] = json!([branch(98)]);
+        child["side_events"] =
+            json!([{"object_type":"node","osm_id":97,"node_id":97,"kind":"weir","label":null}]);
+        let mut parent = branch(10);
+        parent["relation_id"] = json!(20);
+        parent["side_paths"] = json!([{"way_ids":[12,12]}]);
+        parent["side_tributaries"] = json!([child]);
+        let model = json!({"name":"test","main_path":[3,2,1],"source_node_id":1,"mouth_node_id":3,"main_length_km":2.0,
+            "events":[{"object_type":"","osm_id":0,"node_id":7,"kind":"weir","label":null}],
+            "branches":[parent],"passages":[{"object_type":"way","osm_id":13,"kind":"lake","label":null}],
+            "mouth_receiver":{"object_type":"relation","osm_id":21,"kind":null,"name":null},
+            "source_waterbody":null,"source_branches":[{"way_id":14,"way_ids":[14],"relation_id":22,"waterway_type":"stream","name":null}]});
+        assert_eq!(
+            retained_roots(&model, "R20").unwrap(),
+            json!({"schema_version":93,"river_id":"R20",
+            "node_ids":[0,1,2,3],"way_ids":[10,11,12,13,14],"relation_ids":[20,21,22]})
+        );
+    }
 }
