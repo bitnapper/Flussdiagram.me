@@ -92,6 +92,7 @@ def test_corrupt_batch_response_preserves_original_file(failure,worker,tmp_path,
     path=tmp_path/'river.json';path.write_text(json.dumps(model()));previous=path.read_bytes();dataset=data('hole')
     with RustWorkerSession(worker) as session:
         with AreaIndex(dataset,backend='rust',rust_command=session) as index:
+            monkeypatch.setattr(index,'can_enrich_file',lambda command:False)
             before=session.stats();batch=session.area_query_batch
             def corrupt(*a,**kw):
                 value=batch(*a,**kw)
@@ -118,6 +119,7 @@ def test_second_chunk_failure_does_not_publish_partial_result(worker,tmp_path,mo
     path=tmp_path/'river.json';path.write_text(json.dumps(source));previous=path.read_bytes();dataset=data('hole')
     with RustWorkerSession(worker) as session:
         with AreaIndex(dataset,backend='rust',rust_command=session) as index:
+            monkeypatch.setattr(index,'can_enrich_file',lambda command:False)
             batch=session.area_query_batch;calls=[];before=session.stats()
             def fail(key,queries):
                 calls.append(len(queries))

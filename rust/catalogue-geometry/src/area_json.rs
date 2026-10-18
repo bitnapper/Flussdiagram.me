@@ -156,7 +156,7 @@ fn read_model(
     }
     Ok((model, format!("{:x}", Sha256::digest(content.as_bytes()))))
 }
-fn patch(mut model: Node, areas_json: &str) -> Result<String, String> {
+fn patch(model: Node, areas_json: &str) -> Result<String, String> {
     let areas: Areas<'_> = serde_json::from_str(areas_json).map_err(|e| e.to_string())?;
     let traversed = Node::parse(areas.traversed_areas)?;
     traversed.array()?;
@@ -169,6 +169,9 @@ fn patch(mut model: Node, areas_json: &str) -> Result<String, String> {
             Ok(n)
         })
         .collect::<Result<Vec<_>, String>>()?;
+    patch_areas(model, traversed, junctions)
+}
+fn patch_areas(mut model: Node, traversed: Node, junctions: Vec<Node>) -> Result<String, String> {
     if model.get("metadata").is_none() {
         model.set("metadata".into(), Node::Object(Vec::new()))?;
     }
@@ -274,5 +277,95 @@ pub fn run_update() -> Result<Value, String> {
     crate::artifact_json::write(&r.output_path, &encoded)?;
     Ok(
         json!({"schema_version":100,"river_id":r.river_id,"output_path":r.output_path,"bytes":encoded.len(),"sha256":format!("{:x}",Sha256::digest(encoded.as_bytes()))}),
+    )
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct EnrichRequest {
+    schema_version: u32,
+    river_id: String,
+    input_path: std::path::PathBuf,
+    output_path: std::path::PathBuf,
+    input_limit_bytes: u64,
+    input_sha256: String,
+    main_coordinates: Vec<[f64; 2]>,
+}
+
+/// Query the held GEOS context and publish ordered metadata without a Python roundtrip.
+pub(crate) fn enrich(value: Value, index: &crate::areas::Index) -> Result<Value, String> {
+    let r: EnrichRequest = serde_json::from_value(value).map_err(|e| e.to_string())?;
+    if r.schema_version != 105 || r.input_path == r.output_path {
+        return Err("area file enrichment requires schema 105 and separate paths".into());
+    }
+    let (model, hash) = read_model(&r.input_path, r.input_limit_bytes, &r.river_id)?;
+    if r.input_sha256 != hash {
+        return Err("area file changed after view".into());
+    }
+    let mut queries =
+        vec![json!({"schema_version":102,"mode":"intersect","coordinates":r.main_coordinates})];
+    if let Some(branches) = model.get("branches") {
+        for branch in branches.array()? {
+            if !matches!(branch, Node::Object(_)) {
+                return Err("area branch must be an object".into());
+            }
+            let coordinate = |key| -> Result<Option<f64>, String> {
+                let text = branch
+                    .get(key)
+                    .map(Node::encode)
+                    .unwrap_or_else(|| "null".into());
+                let number: Option<f64> = serde_json::from_str(&text).map_err(|e| e.to_string())?;
+                if number.is_some_and(|v| !v.is_finite()) {
+                    return Err("invalid area file branch coordinates".into());
+                }
+                Ok(number)
+            };
+            let coordinates = match (coordinate("junction_lon")?, coordinate("junction_lat")?) {
+                (Some(lon), Some(lat)) => vec![[lon, lat]],
+                _ => Vec::new(),
+            };
+            queries.push(json!({"schema_version":102,"mode":"point","coordinates":coordinates}));
+        }
+    }
+    let mut results = Vec::with_capacity(queries.len());
+    for group in queries.chunks(1024) {
+        let batch = index.query_batch(json!({"schema_version":104,"queries":group}))?;
+        for result in batch.as_array().ok_or("invalid internal area batch")? {
+            let mut records = Vec::new();
+            for record in result["areas"]
+                .as_array()
+                .ok_or("invalid internal area result")?
+            {
+                // This is Python's public insertion order, including match last.
+                let mut fields = Vec::new();
+                for key in [
+                    "object_type",
+                    "osm_id",
+                    "category",
+                    "name",
+                    "wikidata_id",
+                    "admin_level",
+                    "boundary",
+                    "match",
+                ] {
+                    if let Some(value) = record.get(key) {
+                        let text = serde_json::to_string(value).map_err(|e| e.to_string())?;
+                        let raw = serde_json::from_str(&text).map_err(|e| e.to_string())?;
+                        fields.push((key.to_owned(), Node::parse(raw)?));
+                    }
+                }
+                records.push(Node::Object(fields));
+            }
+            results.push(Node::Array(records));
+        }
+    }
+    let traversed = results.remove(0);
+    let encoded = patch_areas(model, traversed, results)?;
+    if encoded.len() as u64 > r.input_limit_bytes {
+        return Err("area file output byte limit exceeded".into());
+    }
+    crate::artifact_json::write(&r.output_path, &encoded)?;
+    Ok(
+        json!({"schema_version":105,"river_id":r.river_id,"output_path":r.output_path,"bytes":encoded.len(),"sha256":format!("{:x}",Sha256::digest(encoded.as_bytes()))}),
     )
 }

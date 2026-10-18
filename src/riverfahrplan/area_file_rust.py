@@ -49,20 +49,35 @@ def enrich_area_file(path, river_id, area_index, nodes, *, backend='rust', rust_
         expected_points = [[b.get('junction_lon'), b.get('junction_lat')] for b in reference.get('branches', [])]
         if ids != reference['main_path'] or points != expected_points:
             raise ValueError('Rust/Python area file view mismatch')
+    native = getattr(area_index, 'can_enrich_file', lambda command: False)(rust_command)
+    # Area and model backends can be selected independently. A compare index
+    # still needs its geometry check when file serialization uses plain Rust.
+    if native and area_index.reference is not None and backend != 'compare':
+        native = False
     batch = getattr(area_index, 'intersect_and_points', None)
-    areas = (batch(ids, nodes, points) if batch is not None else
-             {'traversed_areas': area_index.intersect(ids, nodes),
-              'junction_areas': [area_index.containing_point(lon, lat) for lon, lat in points]})
+    query_index = area_index.reference if native and area_index.reference is not None else area_index
+    if native and reference is None:
+        areas = None
+    elif not native and batch is not None:
+        areas = batch(ids, nodes, points)
+    else:
+        areas = {'traversed_areas': query_index.intersect(ids, nodes),
+                 'junction_areas': [query_index.containing_point(lon, lat) for lon, lat in points]}
     if reference is not None:
         reference.setdefault('metadata', {})['traversed_areas'] = areas['traversed_areas']
         for branch, values in zip(reference.get('branches', []), areas['junction_areas']): branch['junction_areas'] = values
     with staged_artifact(path) as staged:
-        update = {**request, 'schema_version': 100, 'input_sha256': view['input_sha256'],
-                  'output_path': os.fspath(staged),
-                  'areas_json': json.dumps(areas, ensure_ascii=False, allow_nan=False, separators=(',', ':'))}
+        schema = 105 if native else 100
+        update = {**request, 'schema_version': schema, 'input_sha256': view['input_sha256'],
+                  'output_path': os.fspath(staged)}
+        if native:
+            update['main_coordinates'] = ([] if any(n not in nodes for n in ids)
+                                          else [[nodes[n].lon, nodes[n].lat] for n in ids])
+        else:
+            update['areas_json'] = json.dumps(areas, ensure_ascii=False, allow_nan=False, separators=(',', ':'))
         def decode_update(value):
             if (type(value) is not dict or set(value) != {'schema_version', 'river_id', 'output_path', 'bytes', 'sha256'}
-                    or type(value['schema_version']) is not int or value['schema_version'] != 100
+                    or type(value['schema_version']) is not int or value['schema_version'] != schema
                     or value['river_id'] != river_id or value['output_path'] != os.fspath(staged)
                     or type(value['bytes']) is not int or value['bytes'] <= 0 or not _hash(value['sha256'])):
                 raise ValueError('invalid area file update acknowledgement')
@@ -80,5 +95,8 @@ def enrich_area_file(path, river_id, area_index, nodes, *, backend='rust', rust_
             if reference is not None:
                 expected = json.dumps(reference, ensure_ascii=False, separators=(',', ':')).encode('utf-8')
                 if staged.read_bytes() != expected: raise ValueError('Rust/Python area file byte mismatch')
-        _run(rust_command, '--river-area-update', update, 300, decoder=decode_update)
+        if native:
+            decode_update(rust_command.area_file_enrich(area_index._key, update))
+        else:
+            _run(rust_command, '--river-area-update', update, 300, decoder=decode_update)
     return path

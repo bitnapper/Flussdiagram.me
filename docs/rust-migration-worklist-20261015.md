@@ -470,3 +470,16 @@ Dateiaufrufen, Indexerstellung und Drop sinkt der Gebietsverkehr um
 [native-area-query-batches.md](native-area-query-batches.md). Offen bleibt die
 Zusammenführung von Gebietszuordnung und Dateiaktualisierung sowie weitere
 globale Orchestrierung. Der Impressum-Footer auf main bleibt erhalten.
+
+Schema 105 führt die gehaltenen Gebietsabfragen und die Dateiaktualisierung
+nun im Worker zusammen. Ergebnis-Metadaten und `areas_json` passieren Python
+im unveränderten nativen Standardpfad nicht mehr. Hashbindung, blockweise
+Dateiprüfung und atomare Veröffentlichung bleiben erhalten; öffentliche
+Metadatenänderungen und gemischte Compare-Einstellungen behalten die dafür
+notwendigen bisherigen Adapterprüfungen. 1.117 Python-Prüffälle und 64
+Rust-Tests bestehen. Details und reale Abnahme:
+[native-area-file-enrichment.md](native-area-file-enrichment.md).
+Im finalen Acht-Fluss-Paar bleiben 608 öffentliche Dateien bytegleich;
+Gebiets-RPCs sinken von 26 auf 18 und der Gebietsverkehr um 24,287 Prozent.
+Offen bleiben die Schema-99-Dateiansicht, Hauptpfad-Koordinatenbildung in
+Python sowie weitere globale Orchestrierung. Der Impressum-Footer bleibt erhalten.

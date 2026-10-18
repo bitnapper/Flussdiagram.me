@@ -154,6 +154,8 @@ class RustWorkerSession:
     def area_query_batch(self,key,queries):
         return self.operation({'op':'area_query_batch','schema_version':104,'key':key,
             'request':{'schema_version':104,'queries':queries}},timeout=300)
+    def area_file_enrich(self,key,request):
+        return self.operation({'op':'area_file_enrich','schema_version':105,'key':key,'request':request},timeout=300)
     def stats(self):return self.operation({'op':'stats'})
 
     def import_dataset(self,key,dataset,*,timeout=300):
