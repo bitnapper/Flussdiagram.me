@@ -378,3 +378,10 @@ Verwaltungsgebietszuordnung. Zusammen sinkt dieser Verkehr um 30,807 %, bei
 608 bytegleichen öffentlichen Dateien. 853 verschiedene Python-Prüffälle und
 64 Rust-Tests bestehen. Die Gebietszuordnung verändert auch Zweigfelder und
 bleibt eine offene Grenze der vollständigen nativen Veröffentlichung.
+
+Schema 98 ergänzt die anschließenden Gebietsmetadaten nun aus der vorhandenen
+`river.json`, ohne das vollständige Python-Modell erneut zu Rust zu senden.
+Nur die berechneten Gebietssätze werden übertragen. Modelle und Graphen sind
+weiterhin vor dieser Stufe freigegeben. Details, Grenzen und Prüfstand:
+[native-area-json-patch.md](native-area-json-patch.md). Das Lesen und Ergänzen
+des Python-Dictionaries sowie die bisherigen Gebietsabfragen bleiben bestehen.
