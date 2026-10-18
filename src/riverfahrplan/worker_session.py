@@ -146,6 +146,8 @@ class RustWorkerSession:
     def drop(self,key):return self.operation({'op':'drop','key':key})
     def area_index(self,key,request):
         return self.operation({'op':'area_index','schema_version':101,'key':key,'request':request},timeout=300)
+    def area_index_pbf(self,key,request):
+        return self.operation({'op':'area_index_pbf','schema_version':103,'key':key,'request':request},timeout=300)
     def area_query(self,key,mode,coordinates):
         return self.operation({'op':'area_query','schema_version':102,'key':key,
             'request':{'schema_version':102,'mode':mode,'coordinates':coordinates}},timeout=300)

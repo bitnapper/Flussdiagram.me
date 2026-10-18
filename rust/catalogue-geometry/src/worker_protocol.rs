@@ -55,6 +55,11 @@ struct Binding {
 #[derive(Deserialize)]
 #[serde(tag = "op", rename_all = "snake_case", deny_unknown_fields)]
 enum Operation {
+    AreaIndexPbf {
+        key: String,
+        schema_version: u32,
+        request: Value,
+    },
     AreaIndex {
         key: String,
         schema_version: u32,
@@ -318,6 +323,16 @@ impl Write for SerializedBytes {
         Ok(())
     }
 }
+fn area_estimate(request: &impl serde::Serialize) -> Result<usize, String> {
+    let mut counter = SerializedBytes::default();
+    // Count without allocating a serialized JSON buffer or a Value geometry tree.
+    serde_json::to_writer(&mut counter, request).map_err(|e| e.to_string())?;
+    counter
+        .0
+        .checked_mul(16)
+        .and_then(|n| n.checked_add(2 * 1024 * 1024))
+        .ok_or_else(|| "area index estimate overflow".into())
+}
 impl Store {
     fn area_index(&mut self, key: String, schema: u32, request: Value) -> Result<Value, String> {
         if schema != 101
@@ -329,13 +344,40 @@ impl Store {
         {
             return Err("area creation requires schema 101 and a fresh key".into());
         }
-        let mut counter = SerializedBytes::default();
-        serde_json::to_writer(&mut counter, &request).map_err(|e| e.to_string())?;
-        let bytes = counter
-            .0
-            .checked_mul(16)
-            .and_then(|n| n.checked_add(2 * 1024 * 1024))
-            .ok_or("area index estimate overflow")?;
+        let bytes = area_estimate(&request)?;
+        self.check_area_budget(bytes)?;
+        let (index, result) = crate::areas::Index::new(request, bytes)?;
+        self.area_indices.insert(key.clone(), index);
+        self.area_bytes += bytes;
+        Ok(json!({"schema_version":101,"key":key,"estimated_bytes":bytes,"result":result}))
+    }
+    fn area_index_pbf(
+        &mut self,
+        key: String,
+        schema: u32,
+        request: Value,
+    ) -> Result<Value, String> {
+        if schema != 103
+            || key.is_empty()
+            || key.len() > 256
+            || self.values.contains_key(&key)
+            || self.datasets.contains_key(&key)
+            || self.area_indices.contains_key(&key)
+        {
+            return Err("PBF area creation requires schema 103 and a fresh key".into());
+        }
+        // Reject impossible reservations before starting osmium. Import scratch
+        // is transient, as with dataset imports; the estimate is not an RSS cap.
+        self.check_area_budget(2 * 1024 * 1024)?;
+        let request = crate::areas::Request::from_pbf(request)?;
+        let bytes = area_estimate(&request)?;
+        self.check_area_budget(bytes)?;
+        let (index, result) = crate::areas::Index::from_request(request, bytes)?;
+        self.area_indices.insert(key.clone(), index);
+        self.area_bytes += bytes;
+        Ok(json!({"schema_version":103,"key":key,"estimated_bytes":bytes,"result":result}))
+    }
+    fn check_area_budget(&self, bytes: usize) -> Result<(), String> {
         if self
             .bytes
             .checked_add(self.dataset_bytes)
@@ -346,10 +388,7 @@ impl Store {
         {
             return Err("retained area index byte estimate limit exceeded".into());
         }
-        let (index, result) = crate::areas::Index::new(request, bytes)?;
-        self.area_indices.insert(key.clone(), index);
-        self.area_bytes += bytes;
-        Ok(json!({"schema_version":101,"key":key,"estimated_bytes":bytes,"result":result}))
+        Ok(())
     }
     fn put(&mut self, key: String, value: Value) -> Result<Value, String> {
         if key.is_empty() || key.len() > 256 {
@@ -981,6 +1020,11 @@ pub(crate) fn serve(limit: usize) -> Result<(), String> {
                                         river_id,
                                         schema_version,
                                     } => store.model_publication(&key, &river_id, schema_version),
+                                    Operation::AreaIndexPbf {
+                                        key,
+                                        schema_version,
+                                        request,
+                                    } => store.area_index_pbf(key, schema_version, request),
                                     Operation::AreaIndex {
                                         key,
                                         schema_version,

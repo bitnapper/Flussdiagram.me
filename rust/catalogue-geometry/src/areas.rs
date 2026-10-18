@@ -1,17 +1,17 @@
 //! Boundary polygon assembly and exact GEOS area membership.
 use crate::geos::{Context, Geometry};
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use std::collections::{HashMap, HashSet};
 
-#[derive(Deserialize)]
+#[derive(Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 struct Node {
     id: i64,
     lon: f64,
     lat: f64,
 }
-#[derive(Deserialize)]
+#[derive(Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 struct Way {
     key: i64,
@@ -19,14 +19,14 @@ struct Way {
     nodes: Vec<i64>,
     tags: HashMap<String, String>,
 }
-#[derive(Deserialize)]
+#[derive(Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 struct Member {
     object_type: Option<String>,
     reference: Option<Value>,
     role: Option<String>,
 }
-#[derive(Deserialize)]
+#[derive(Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 struct Relation {
     id: i64,
@@ -51,16 +51,16 @@ fn member_id(member: &Member) -> Result<i64, String> {
         _ => Err("missing area member reference".into()),
     }
 }
-#[derive(Clone, Copy, Deserialize, PartialEq)]
+#[derive(Clone, Copy, Deserialize, Serialize, PartialEq)]
 #[serde(rename_all = "snake_case")]
 enum Mode {
     Index,
     Intersect,
     Point,
 }
-#[derive(Deserialize)]
+#[derive(Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
-struct Request {
+pub(crate) struct Request {
     schema_version: u32,
     geos_library: String,
     geos_version: String,
@@ -69,6 +69,83 @@ struct Request {
     relations: Vec<Relation>,
     mode: Mode,
     coordinates: Vec<[f64; 2]>,
+}
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct PbfSource {
+    paths: Vec<String>,
+    osmium_command: String,
+    geos_library: String,
+    geos_version: String,
+}
+impl Request {
+    pub(crate) fn from_pbf(value: Value) -> Result<Self, String> {
+        let source: PbfSource = serde_json::from_value(value).map_err(|e| e.to_string())?;
+        // The same separate boundary selection as the Python CLI. Input order
+        // and overlapping-extract merge rules are provided by the PBF importer.
+        let mut data = crate::pbf::read(
+            source.paths,
+            &source.osmium_command,
+            &["wr/boundary=administrative,national_park,protected_area".into()],
+            true,
+        )?;
+        let order = data.order.take().ok_or("missing boundary PBF order")?;
+        let nodes = order
+            .nodes
+            .into_iter()
+            .map(|id| {
+                let n = data.nodes.remove(&id).expect("imported node order");
+                Node {
+                    id,
+                    lon: n.lon,
+                    lat: n.lat,
+                }
+            })
+            .collect();
+        let ways = order
+            .ways
+            .into_iter()
+            .map(|key| {
+                let w = data.ways.remove(&key).expect("imported way order");
+                Way {
+                    key,
+                    id: w.id,
+                    nodes: w.nodes,
+                    tags: w.tags.into_iter().collect(),
+                }
+            })
+            .collect();
+        let relations = order
+            .relations
+            .into_iter()
+            .map(|id| {
+                let r = data.relations.remove(&id).expect("imported relation order");
+                Relation {
+                    id: r.id,
+                    tags: r.tags.into_iter().collect(),
+                    members: r
+                        .members
+                        .into_iter()
+                        .map(|m| Member {
+                            object_type: Some(m.kind),
+                            reference: m.r#ref.map(Value::from),
+                            role: m.role,
+                        })
+                        .collect(),
+                }
+            })
+            .collect();
+        Ok(Self {
+            schema_version: 44,
+            geos_library: source.geos_library,
+            geos_version: source.geos_version,
+            nodes,
+            ways,
+            relations,
+            mode: Mode::Index,
+            coordinates: Vec::new(),
+        })
+    }
 }
 fn category(tags: &HashMap<String, String>) -> Option<&'static str> {
     match tags.get("boundary").map(String::as_str) {
@@ -292,7 +369,7 @@ pub(crate) struct Index {
     thread: Option<std::thread::JoinHandle<()>>,
     pub bytes: usize,
 }
-#[derive(Deserialize)]
+#[derive(Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 struct Query {
     schema_version: u32,
@@ -302,6 +379,9 @@ struct Query {
 impl Index {
     pub fn new(value: Value, bytes: usize) -> Result<(Self, Value), String> {
         let request: Request = serde_json::from_value(value).map_err(|e| e.to_string())?;
+        Self::from_request(request, bytes)
+    }
+    pub(crate) fn from_request(request: Request, bytes: usize) -> Result<(Self, Value), String> {
         if request.mode != Mode::Index || !request.coordinates.is_empty() {
             return Err("area creation requires index mode and no coordinates".into());
         }

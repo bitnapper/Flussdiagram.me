@@ -1,5 +1,9 @@
 # Gehaltene GEOS-Gebietsindizes
 
+Fortsetzung: Der [direkte PBF-Gebietsimport](native-pbf-area-index.md) ersetzt
+im nativen Regional-CLI inzwischen die hier gemessene Python-Quellübergabe.
+Die folgenden Messwerte beschreiben den vorangegangenen Schema-101-Schritt.
+
 Bei einer aufrufereigenen `RustWorkerSession` erstellt `NativeAreaIndex` nun
 mit Schema 101 (`area_index`) einen nativen Index. Die Schema-44-Quelldaten
 werden einmal übertragen und ihre GEOS-Polygone einmal zusammengesetzt.
