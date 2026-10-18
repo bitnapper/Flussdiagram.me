@@ -215,6 +215,13 @@ class RustWorkerSession:
         return self.operation({'op':'dataset_publication_select','key':key,'river_way_ids':list(river_way_ids),
                                'river_bounds':list(river_bounds),'extra_node_ids':list(extra_node_ids)},timeout=timeout)
 
+    def dataset_publication_file(self,key,*,output_path,files=(),river_way_ids=(),river_bounds=(),preserve_tag_order=False,timeout=300):
+        return self.operation({'op':'dataset_publication_file','schema_version':108,'key':key,
+            'request':{'schema_version':108,'files':list(files),'river_way_ids':list(river_way_ids),
+                'river_bounds':list(river_bounds),'preserve_tag_order':preserve_tag_order,
+                'output_path':os.fspath(output_path),'input_limit_bytes':self._response_limit,
+                'record_limit_bytes':self._response_limit}},timeout=timeout)
+
     def dataset_publication_files(self,key,*,files=(),river_way_ids=(),river_bounds=(),timeout=300):
         value = self.operation({'op':'dataset_publication_files','schema_version':107,'key':key,
             'files':list(files),'river_way_ids':list(river_way_ids),'river_bounds':list(river_bounds),

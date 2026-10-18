@@ -43,6 +43,7 @@ mod pbf_tag_order;
 mod proj_geod;
 mod radial_svg;
 mod raw;
+mod regional_publication_file;
 mod regional_records;
 mod regional_subset;
 mod retained_model_json;

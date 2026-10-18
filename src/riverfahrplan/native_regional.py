@@ -7,6 +7,7 @@ import time
 from uuid import uuid4
 
 from .osm import OsmDataset
+from .publication_file_rust import merge_records, read_publication_file
 from .worker_session import RustWorkerSession
 
 
@@ -120,14 +121,10 @@ class RetainedRegionalIndex:
             for offset in range(0, len(ids), 4096):
                 records = self.session.dataset_records(self.key,
                     preserve_tag_order=self.native_preparation, **{field: ids[offset:offset+4096]})
-                for obj in records.get('elements', []):
-                    if 'tag_keys' in obj:
-                        keys, tags = obj['tag_keys'], obj['tags']
-                        if (type(keys) is not list or any(type(k) is not str for k in keys)
-                                or len(keys) != len(tags) or set(keys) != set(tags)):
-                            raise ValueError('invalid native PBF tag-key order')
-                        obj['tags'] = {key:tags[key] for key in keys}
-                dataset.merge_json(records)
+                merge_records(dataset, records)
+        return self._restore_tag_orders(dataset)
+
+    def _restore_tag_orders(self, dataset):
         for name, orders in self.tag_orders.items():
             for oid, obj in getattr(dataset, name).items():
                 if oid in orders:
@@ -140,12 +137,13 @@ class RetainedRegionalIndex:
         rivers = [f for f in catalogue['features'] if
                   (f['properties'].get('river_id') or f['properties'].get('wikidata_id')) in successful_ids
                   and f.get('geometry')]
-        selection = self.session.dataset_publication_files(self.key,
+        dataset = read_publication_file(self.session, self.key,
+            preserve_tag_order=self.native_preparation,
             river_way_ids=sorted({wid for f in rivers for wid in f['properties'].get('osm_way_ids', [])}),
             river_bounds=[f['bbox'] for f in rivers],
             files=[{'river_id':directory.name,'input_path':str(directory/'river.json')}
                    for directory in successful_dirs])
-        return self.export_records(selection)
+        return self._restore_tag_orders(dataset)
 
     def retain_river(self, river_id):
         self.session.dataset_regional_subset(self.key, river_id, save_as=self.river_key)
