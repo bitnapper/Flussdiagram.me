@@ -213,11 +213,23 @@ def native_regional_session(function):
             session = options['rust_command']
             if not isinstance(session, RustWorkerSession):
                 session = stack.enter_context(RustWorkerSession(session, cache_limit_bytes=limit * 1024**2))
-            if options['progress'] is not None:
-                options['progress']('Native Region: Quelle importieren und Auswahlindizes vorbereiten …')
             owns_dataset = options['dataset'] is None
             native_preparation = owns_dataset and options['structural_qa_backend'] == 'rust'
             preparation_started = time.perf_counter()
+            area_preparation_seconds = None
+            if options['native_area_pbf_paths'] is not None:
+                if options['areas_backend'] not in {None, 'rust'}:
+                    raise ValueError('Native area PBF paths require Rust areas')
+                from .areas_rust import NativeAreaIndex
+                if options['progress'] is not None:
+                    options['progress']('Native Region: Gebietsindex vor dem Modellbau vorbereiten …')
+                options['_native_area_index'] = stack.enter_context(NativeAreaIndex.from_pbf(
+                    options['native_area_pbf_paths'], osmium_command=options['osmium_command'],
+                    rust_command=session))
+                area_preparation_seconds = time.perf_counter() - preparation_started
+            if options['progress'] is not None:
+                options['progress']('Native Region: Quelle importieren und Auswahlindizes vorbereiten …')
+            python_preparation_started = time.perf_counter()
             if owns_dataset:
                 if not options['native_region_pbf_paths']:
                     raise ValueError('A dataset-free regional build requires native PBF inputs')
@@ -226,10 +238,12 @@ def native_regional_session(function):
                 if not native_preparation:
                     for path in options['native_region_pbf_paths']:
                         options['dataset'].merge_dataset(load_pbf_dataset(path, options['osmium_command'], REGIONAL_FILTER_EXPRESSIONS))
-            python_preparation_seconds = time.perf_counter() - preparation_started
+            python_preparation_seconds = time.perf_counter() - python_preparation_started
             region = RetainedRegionalIndex(options['dataset'], session, options['native_region_pbf_paths'],
                 options['osmium_command'], owns_dataset=owns_dataset, native_preparation=native_preparation)
             region.started = preparation_started
+            if area_preparation_seconds is not None:
+                region.timings['native_area_preparation_seconds'] = round(area_preparation_seconds, 3)
             if owns_dataset:
                 region.timings['python_region_preparation_seconds'] = round(python_preparation_seconds, 3)
             options['rust_command'] = session

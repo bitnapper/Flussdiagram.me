@@ -448,3 +448,14 @@ Die Gesamtmessung zeigt gleichzeitig höheren Prozessbaum-RSS (4,339 → 5,590 G
 und höhere CLI-Zeit (141,423 → 147,639 s); ein allgemeiner Performancevorteil ist
 nicht belegt. Das Eingrenzen der höheren Speicherspitze ist der nächste
 Untersuchungsschritt vor weiterer Bündelung der Gebietsabfragen.
+
+Die Speicherüberlagerung ist jetzt lokalisiert und durch früh vorbereitete
+Schema-103-Gebietsindizes reduziert: Im kontrollierten Paar sinkt der
+Prozessbaum-Peak von 5,503 auf 3,779 GiB
+(31,337 Prozent), bei praktisch gleicher CLI-Zeit und
+608 bytegleichen öffentlichen Dateien. 921 Python-Prüffälle bestehen. Die
+frühe Reservierung wird bei parallelen Modell-Lanes berücksichtigt; kleine
+Cachebudgets können entsprechend früher scheitern. Details und vollständige
+Phasen-/Prozessnachweise: [native-area-memory-scheduling.md](native-area-memory-scheduling.md).
+Verbleibend ist insbesondere die Bündelung der einzelnen Gebietsabfragen
+und ihrer Dateianreicherung sowie die weitere globale Orchestrierung.

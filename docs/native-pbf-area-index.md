@@ -1,5 +1,9 @@
 # Gebietsindex direkt aus PBF
 
+Fortsetzung: Die hier gemessene Speicherüberlagerung wird durch
+[vorgezogenen Indexaufbau](native-area-memory-scheduling.md) behoben. Die
+folgenden Zahlen dokumentieren den vorherigen Ablauf von #477.
+
 Der native Regional-CLI lädt die Grenzgeometrie jetzt im Worker. Bei
 `--regional-backend native --model-backend native` und automatischer oder
 expliziter Rust-Gebietszuordnung entfällt der Python-Grenzdatensatz vollständig.
