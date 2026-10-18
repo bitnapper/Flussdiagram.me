@@ -420,3 +420,12 @@ Der Regional-CLI unterstützt außerdem `--areas-backend python|rust|compare`.
 Ohne ausdrückliche Auswahl verwendet `--model-backend native` nun Rust-Gebiete;
 andere Modellbackends behalten den bisherigen Python-Gebietsstandard. Die
 aufgelöste Auswahl wird im Backend-/Cache-Fingerprint berücksichtigt.
+
+Die reale Schema-101/102-Abnahme bestätigt 608 bytegleiche
+öffentliche Dateien zwischen vorherigen Python-Gebieten und vollständig
+gehaltenen Rust-Gebieten. Alle 758 Abfragedeskriptoren stimmen überein; der
+Rust-Pfad sendet die Geometrie einmal und gibt Thread sowie Budget wieder frei.
+Ein separat begrenzter nativer Vergleich (Index plus zwei echte Abfragen)
+reduziert seine Geometriepakete von drei auf eins. Diese Teilmessung ist keine
+IPC-Senkung gegenüber dem Python-Produktionspfad. 875
+Python-Prüffälle und 64 Rust-Tests bestehen; weitere globale Orchestrierung bleibt.
