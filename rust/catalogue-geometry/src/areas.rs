@@ -359,9 +359,12 @@ pub fn run() -> Result<Value, String> {
 
 // GEOS objects are created, queried and destroyed on this one thread. The
 // context outlives every borrowing polygon without lifetime casts or Send impls.
+enum Work {
+    Single(Query),
+    Batch(Vec<Query>),
+}
 struct Job {
-    mode: Mode,
-    coordinates: Vec<[f64; 2]>,
+    work: Work,
     reply: std::sync::mpsc::SyncSender<Result<Value, String>>,
 }
 pub(crate) struct Index {
@@ -375,6 +378,12 @@ struct Query {
     schema_version: u32,
     mode: Mode,
     coordinates: Vec<[f64; 2]>,
+}
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Batch {
+    schema_version: u32,
+    queries: Vec<Query>,
 }
 impl Index {
     pub fn new(value: Value, bytes: usize) -> Result<(Self, Value), String> {
@@ -396,7 +405,14 @@ impl Index {
                         return Ok(());
                     }
                     while let Ok(job) = receiver.recv() {
-                        let result = query(context, &areas, job.mode, job.coordinates);
+                        let result = match job.work {
+                            Work::Single(q) => query(context, &areas, q.mode, q.coordinates),
+                            Work::Batch(queries) => queries
+                                .into_iter()
+                                .map(|q| query(context, &areas, q.mode, q.coordinates))
+                                .collect::<Result<Vec<_>, _>>()
+                                .map(Value::Array),
+                        };
                         let _ = job.reply.send(result);
                     }
                     Ok(())
@@ -428,15 +444,27 @@ impl Index {
         if q.schema_version != 102 {
             return Err("area query requires schema 102".into());
         }
+        self.send(Work::Single(q))
+    }
+    pub fn query_batch(&self, value: Value) -> Result<Value, String> {
+        let batch: Batch = serde_json::from_value(value).map_err(|e| e.to_string())?;
+        if batch.schema_version != 104
+            || batch.queries.len() > 1024
+            || batch
+                .queries
+                .iter()
+                .any(|q| q.schema_version != 102 || q.mode == Mode::Index)
+        {
+            return Err("area batch requires schema 104 and at most 1024 schema-102 point/intersect queries".into());
+        }
+        self.send(Work::Batch(batch.queries))
+    }
+    fn send(&self, work: Work) -> Result<Value, String> {
         let (reply, response) = std::sync::mpsc::sync_channel(1);
         self.sender
             .as_ref()
             .ok_or("closed area index")?
-            .send(Job {
-                mode: q.mode,
-                coordinates: q.coordinates,
-                reply,
-            })
+            .send(Job { work, reply })
             .map_err(|e| e.to_string())?;
         response.recv().map_err(|e| e.to_string())?
     }

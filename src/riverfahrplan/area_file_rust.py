@@ -49,8 +49,10 @@ def enrich_area_file(path, river_id, area_index, nodes, *, backend='rust', rust_
         expected_points = [[b.get('junction_lon'), b.get('junction_lat')] for b in reference.get('branches', [])]
         if ids != reference['main_path'] or points != expected_points:
             raise ValueError('Rust/Python area file view mismatch')
-    areas = {'traversed_areas': area_index.intersect(ids, nodes),
-             'junction_areas': [area_index.containing_point(lon, lat) for lon, lat in points]}
+    batch = getattr(area_index, 'intersect_and_points', None)
+    areas = (batch(ids, nodes, points) if batch is not None else
+             {'traversed_areas': area_index.intersect(ids, nodes),
+              'junction_areas': [area_index.containing_point(lon, lat) for lon, lat in points]})
     if reference is not None:
         reference.setdefault('metadata', {})['traversed_areas'] = areas['traversed_areas']
         for branch, values in zip(reference.get('branches', []), areas['junction_areas']): branch['junction_areas'] = values

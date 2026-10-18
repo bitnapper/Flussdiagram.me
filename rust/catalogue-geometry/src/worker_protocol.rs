@@ -55,6 +55,11 @@ struct Binding {
 #[derive(Deserialize)]
 #[serde(tag = "op", rename_all = "snake_case", deny_unknown_fields)]
 enum Operation {
+    AreaQueryBatch {
+        key: String,
+        schema_version: u32,
+        request: Value,
+    },
     AreaIndexPbf {
         key: String,
         schema_version: u32,
@@ -1030,6 +1035,19 @@ pub(crate) fn serve(limit: usize) -> Result<(), String> {
                                         schema_version,
                                         request,
                                     } => store.area_index(key, schema_version, request),
+                                    Operation::AreaQueryBatch {
+                                        key,
+                                        schema_version,
+                                        request,
+                                    } => {
+                                        if schema_version != 104 {
+                                            Err("area batch requires schema 104".into())
+                                        } else {
+                                            store.area_indices.get(&key).ok_or_else(|| "unknown retained area index".to_owned())
+                                                .and_then(|index| index.query_batch(request))
+                                                .map(|results| json!({"schema_version":104,"key":key,"results":results}))
+                                        }
+                                    }
                                     Operation::AreaQuery {
                                         key,
                                         schema_version,
