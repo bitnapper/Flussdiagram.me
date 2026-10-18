@@ -54,6 +54,35 @@ class NativeAreaIndex:
             self.areas = [{key: area[key] for key in order} for area in self.areas]
         self._records = {(a["object_type"], a["osm_id"]): a for a in self.areas}
 
+    @classmethod
+    def from_pbf(cls, paths, *, osmium_command, rust_command):
+        """Use native source metadata; queries validate against its initial manifest.
+
+        Independent Python source/geometry comparison remains available through
+        the dataset-based compare backend.
+        """
+        if not isinstance(rust_command, RustWorkerSession):
+            raise ValueError('PBF area index requires a RustWorkerSession')
+        self = cls.__new__(cls)
+        self.backend = 'rust'
+        self.rust_command = rust_command
+        self._key = None
+        self._closed = False
+        self.reference = None
+        self._allowed = None
+        library, version = geos_runtime()
+        self.request = {'paths': [str(path) for path in paths], 'osmium_command': str(osmium_command),
+                        'geos_library': library, 'geos_version': version}
+        try:
+            self.areas = self._query('index', [])
+            order = ('object_type', 'osm_id', 'category', 'name', 'wikidata_id', 'admin_level', 'boundary')
+            self.areas = [{key: area[key] for key in order} for area in self.areas]
+            self._records = {(a['object_type'], a['osm_id']): a for a in self.areas}
+        except BaseException:
+            self.close()
+            raise
+        return self
+
     def _query(self, mode, coordinates):
         fields = {"object_type", "osm_id", "category", "name", "wikidata_id", "admin_level", "boundary"}
         allowed = self._allowed
@@ -63,15 +92,35 @@ class NativeAreaIndex:
                     or type(value["schema_version"]) is not int or value["schema_version"] != 1
                     or type(value["areas"]) is not list):
                 raise ValueError("invalid native area response")
+            if allowed is None:
+                # Initial metadata is native-owned. Validate the complete compact
+                # manifest before using it as the immutable query whitelist.
+                identities = set()
+                for area in value['areas']:
+                    if (type(area) is not dict or set(area) != fields
+                            or type(area['osm_id']) is not int
+                            or type(area['object_type']) is not str or area['object_type'] not in {'way', 'relation'}
+                            or any(area[k] is not None and type(area[k]) is not str
+                                   for k in ('name', 'wikidata_id', 'admin_level', 'boundary'))
+                            or not ((area['category'] == 'protected' and area['boundary'] in {'national_park', 'protected_area'})
+                                    or (area['category'] == 'administrative' and area['boundary'] == 'administrative'
+                                        and area['admin_level'] not in {None, '2', '4'}))
+                            or (area['osm_id'], area['object_type']) in identities):
+                        raise ValueError('invalid native PBF area manifest')
+                    identities.add((area['osm_id'], area['object_type']))
+                self._allowed = {(a['osm_id'], a['object_type']): {
+                    'name': a['name'], 'wikidata': a['wikidata_id'],
+                    'admin_level': a['admin_level'], 'boundary': a['boundary']} for a in value['areas']}
+            expected_sources = self._allowed
             for area in value["areas"]:
                 expected_fields = fields | ({"match"} if mode == "point" else set())
                 if (type(area) is not dict or set(area) != expected_fields
                         or type(area["osm_id"]) is not int or type(area["object_type"]) is not str
-                        or (area["osm_id"], area["object_type"]) not in allowed
+                        or (area["osm_id"], area["object_type"]) not in expected_sources
                         or area["category"] not in {"administrative", "protected"}
                         or mode == "point" and area["match"] not in {"interior", "boundary"}):
                     raise ValueError("invalid native area identity")
-                tags = allowed[area["osm_id"], area["object_type"]]
+                tags = expected_sources[area["osm_id"], area["object_type"]]
                 if any(area[key] != tags.get(tag) for key, tag in
                        (("name", "name"), ("wikidata_id", "wikidata"),
                         ("admin_level", "admin_level"), ("boundary", "boundary"))):
@@ -86,10 +135,12 @@ class NativeAreaIndex:
             if self._key is None:
                 if mode != 'index': raise ValueError('native area index is not initialized')
                 key = 'areas-' + uuid4().hex
-                value = self.rust_command.area_index(key, {**self.request, 'mode': 'index', 'coordinates': []})
+                pbf = allowed is None
+                value = (self.rust_command.area_index_pbf(key, self.request) if pbf else
+                         self.rust_command.area_index(key, {**self.request, 'mode': 'index', 'coordinates': []}))
                 self._key = key
                 if (type(value) is not dict or set(value) != {'schema_version', 'key', 'estimated_bytes', 'result'}
-                        or type(value['schema_version']) is not int or value['schema_version'] != 101
+                        or type(value['schema_version']) is not int or value['schema_version'] != (103 if pbf else 101)
                         or value['key'] != self._key or type(value['estimated_bytes']) is not int or value['estimated_bytes'] <= 0):
                     raise ValueError('invalid retained area index response')
                 self.estimated_bytes = value['estimated_bytes']

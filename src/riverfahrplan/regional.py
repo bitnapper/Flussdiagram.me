@@ -883,6 +883,7 @@ def build_regional_site(
     native_model_batch_size=0,
     native_model_workers=1,
     native_region_pbf_paths=None,
+    native_area_pbf_paths=None,
     osmium_command="osmium",
     _native_region=None,
 ):
@@ -910,6 +911,9 @@ def build_regional_site(
     backend_context["components"]["regional"] = regional_backend
     if resume and any(value != "python" for value in backend_context["components"].values()):
         raise ValueError("--resume cannot validate native backends; use --incremental")
+    if native_area_pbf_paths is not None and (areas_backend != "rust" or not isinstance(rust_command, RustWorkerSession)):
+        raise ValueError("Native area PBF paths require Rust areas and a worker session")
+    has_boundaries = boundary_dataset is not None or native_area_pbf_paths is not None
     progress = progress or (lambda _message: None)
     if catchment_jobs is not None and (not isinstance(catchment_jobs, int) or not 1 <= catchment_jobs <= 32):
         raise ValueError("Catchment jobs must be between 1 and 32")
@@ -993,7 +997,7 @@ def build_regional_site(
     deferred_results = {}
     render_options = {"generator": generator_digest(stylesheet_path), "layout": layout_preset,
                       "vertical_scale": vertical_scale, "standalone_svg": standalone_svg,
-                      "boundary_metadata": boundary_dataset is not None,
+                      "boundary_metadata": has_boundaries,
                       "backends": backend_context}
 
     def cached(wikidata_id):
@@ -1269,10 +1273,15 @@ def build_regional_site(
     stage_started = time.perf_counter()
 
     progress("Abschluss: Gewässerverarbeitung beendet; Nachbereitung beginnt …")
-    if boundary_dataset is not None:
+    if has_boundaries:
         progress("Abschluss: Bereichsmetadaten zuordnen …")
-        area_index = (AreaIndex(boundary_dataset) if areas_backend == "python" else
-                      AreaIndex(boundary_dataset, backend=areas_backend, rust_command=rust_command))
+        if native_area_pbf_paths is not None:
+            from .areas_rust import NativeAreaIndex
+            area_index = NativeAreaIndex.from_pbf(native_area_pbf_paths,
+                osmium_command=osmium_command, rust_command=rust_command)
+        else:
+            area_index = (AreaIndex(boundary_dataset) if areas_backend == "python" else
+                          AreaIndex(boundary_dataset, backend=areas_backend, rust_command=rust_command))
         try:
             for position, case_dir in enumerate(successful_dirs, start=1):
                 river_path = case_dir / "river.json"
@@ -1304,7 +1313,7 @@ def build_regional_site(
         progress("Abschluss: Cache-Status und Datei-Prüfsummen schreiben …")
         reused_ids = {result["wikidata_id"] for result in results if result.get("reused")}
         for position, case_dir in enumerate(successful_dirs, start=1):
-            if case_dir.name not in reused_ids or boundary_dataset is not None:
+            if case_dir.name not in reused_ids or has_boundaries:
                 save_state(case_dir, signatures[case_dir.name], case_dir.name, standalone_svg,
                            backend_context=backend_context)
             if position % 5000 == 0 or position == len(successful_dirs):
@@ -1605,7 +1614,9 @@ def main():
             quiet_status.start()
         pbf_started = time.perf_counter()
         dataset = None if args.regional_backend == "native" else OsmDataset()
-        boundary_dataset = OsmDataset()
+        native_area_pbf = (args.regional_backend == "native"
+                           and args.areas_backend in {None, "rust"})
+        boundary_dataset = None if native_area_pbf else OsmDataset()
         for position, path in enumerate(args.pbf_input, start=1):
             progress(f"[{position}/{len(args.pbf_input)}] PBF: {path}")
             if dataset is not None:
@@ -1616,10 +1627,11 @@ def main():
                         REGIONAL_FILTER_EXPRESSIONS,
                     )
                 )
-            boundary_dataset.merge_dataset(
-                load_pbf_dataset(path, args.osmium_command,
-                                 BOUNDARY_FILTER_EXPRESSIONS)
-            )
+            if boundary_dataset is not None:
+                boundary_dataset.merge_dataset(
+                    load_pbf_dataset(path, args.osmium_command,
+                                     BOUNDARY_FILTER_EXPRESSIONS)
+                )
             if dataset is not None:
                 progress(
                     f"  Datensatz: {len(dataset.nodes)} Nodes, "
@@ -1640,6 +1652,7 @@ def main():
             pbf_load_seconds=time.perf_counter() - pbf_started,
             jobs=args.jobs,
             boundary_dataset=boundary_dataset,
+            native_area_pbf_paths=args.pbf_input if native_area_pbf else None,
             site_url=args.site_url,
             resume=args.resume,
             incremental=args.incremental,

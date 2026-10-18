@@ -429,3 +429,22 @@ Ein separat begrenzter nativer Vergleich (Index plus zwei echte Abfragen)
 reduziert seine Geometriepakete von drei auf eins. Diese Teilmessung ist keine
 IPC-Senkung gegenüber dem Python-Produktionspfad. 875
 Python-Prüffälle und 64 Rust-Tests bestehen; weitere globale Orchestrierung bleibt.
+
+Der native Regional-CLI kann Grenzdaten nun direkt im Worker aus PBF laden
+(Schema 103). Das vollständige Python-Grenzdataset und sein Geometrie-IPC-Paket
+entfallen; der bestehende Schema-102-Index bleibt für die Abfragen erhalten.
+Python-/Compare-Optionen und Dataset-Aufrufer behalten ihre bisherigen Pfade.
+915 verschiedene Python-Fälle und 64 Rust-Tests bestehen. Details:
+[native-pbf-area-index.md](native-pbf-area-index.md). Die verbleibende globale
+Orchestrierung, Koordinatenbildung und Gebiets-Dateianreicherung bleiben offen.
+
+Die reale Schema-103-Abnahme bestätigt erneut 608 bytegleiche öffentliche
+Dateien und 758 gleiche Gebietsdeskriptoren. Das Python-Geometriepaket entfällt;
+der gemessene Gebietsverkehr beider Richtungen sinkt um 98,540 Prozent
+(alle anderen Workertransfers ausgeschlossen). Index, Budget und Thread sind
+nach Drop frei. Verbleibend sind insbesondere die einzelnen Python-gesteuerten
+Gebietsabfragen und die weitere Dateianreicherung/Orchestrierung.
+Die Gesamtmessung zeigt gleichzeitig höheren Prozessbaum-RSS (4,339 → 5,590 GiB)
+und höhere CLI-Zeit (141,423 → 147,639 s); ein allgemeiner Performancevorteil ist
+nicht belegt. Das Eingrenzen der höheren Speicherspitze ist der nächste
+Untersuchungsschritt vor weiterer Bündelung der Gebietsabfragen.
