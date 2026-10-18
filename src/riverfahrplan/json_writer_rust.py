@@ -58,3 +58,41 @@ def write_json(value, path, *, backend="python", rust_command=None, newline=Fals
             if staged.read_bytes() != expected:
                 raise ValueError("Rust/Python ordered JSON byte mismatch")
     return path
+
+
+def write_model_json(model, path, *, backend='python', rust_command=None, retained_model_key=None):
+    """Write held native model fields with the current Python publication metadata."""
+    validate_backend(backend, rust_command)
+    if retained_model_key is None or backend == 'python':
+        return write_json(model.as_dict(), path, backend=backend, rust_command=rust_command)
+    from .worker_session import RustWorkerSession
+    if not isinstance(rust_command, RustWorkerSession):
+        raise ValueError('retained model JSON requires a caller-owned worker session')
+    path = Path(path)
+    metadata = json.dumps(model.metadata, ensure_ascii=False, allow_nan=False, separators=(',', ':'))
+    with staged_artifact(path) as staged:
+        value = rust_command.model_json_file(retained_model_key, model.wikidata_id,
+            {'schema_version': 97, 'metadata_json': metadata, 'output_path': os.fspath(staged)})
+        if (type(value) is not dict or set(value) != {'schema_version', 'river_id', 'output_path', 'bytes'}
+                or type(value['schema_version']) is not int or value['schema_version'] != 97
+                or value['river_id'] != model.wikidata_id or value['output_path'] != os.fspath(staged)
+                or type(value['bytes']) is not int or value['bytes'] <= 0):
+            raise ValueError('invalid model JSON file acknowledgement')
+        if value['bytes'] > rust_command._response_limit:
+            raise ValueError('model JSON file byte limit exceeded')
+        try:
+            with staged.open('rb') as stream: content = stream.read(value['bytes'] + 1)
+        except OSError as error:
+            raise ValueError('cannot read staged model JSON file') from error
+        if len(content) != value['bytes']: raise ValueError('invalid model JSON file byte count')
+        try: data = json.loads(content)
+        except (ValueError, UnicodeDecodeError) as error: raise ValueError('invalid model JSON file') from error
+        if type(data) is not dict: raise ValueError('invalid model JSON file object')
+        identity = data.get('river_id') if model.wikidata_id.startswith(('R', 'W')) else data.get('wikidata_id')
+        if (identity != model.wikidata_id
+                or (model.wikidata_id.startswith(('R', 'W')) and data.get('wikidata_id') is not None)):
+            raise ValueError('invalid model JSON file identity')
+        if backend == 'compare':
+            expected = json.dumps(model.as_dict(), ensure_ascii=False, separators=(',', ':')).encode('utf-8')
+            if content != expected: raise ValueError('Rust/Python retained model JSON byte mismatch')
+    return path

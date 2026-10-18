@@ -361,3 +361,13 @@ optionale Standalone-SVG weiter. Beide verwenden Schema 96 innerhalb der
 bestehenden Besitzer-Lebensdauer. Cache-, Fehler- und Freigabeverhalten bleiben
 geprüft; ein neues Rust-Protokoll ist nicht erforderlich.
 Details: [native-retained-standalone-svg.md](native-retained-standalone-svg.md).
+
+Schema 97 exportiert nun auch `river.json` direkt aus dem gehaltenen fertigen
+Batch-Modell. Nur die aktuellen Publikationsmetadaten werden dafür noch von
+Python serialisiert; die vollständigen Modellfelder entfallen in dieser Anfrage.
+Geordneter Metadaten-Text, Dataclass-Feldreihenfolge und -Standardwerte sowie
+Q-/R-/W-Identitäten bleiben erhalten. Bestätigungs-/Dateiprüfung und atomare
+Veröffentlichung stehen vor der Freigabe der Ausgabe. Details und reale Abnahme:
+[native-retained-model-json.md](native-retained-model-json.md). Das vollständige
+Modell wird weiterhin für andere Python-Adapter gelesen; vollständig native
+Publikation und Graphfreigabe bleiben offen.

@@ -38,18 +38,21 @@ def test_ordered_free_metadata_keys_large_integers_and_float_spelling(worker, tm
     assert path.read_bytes() == json.dumps(value, ensure_ascii=False, separators=(',', ':')).encode()
 
 
-def test_native_writer_does_not_use_python_artifact_serializer(worker, monkeypatch, tmp_path):
+def test_native_writer_uses_text_transport_without_python_file_writer(worker, monkeypatch, tmp_path):
     value = {'wikidata_id': 'Q1', 'metadata': {'z': 0., 'a': -0.}}
     expected = json.dumps(value, ensure_ascii=False, separators=(',', ':')).encode()
-    original = json.dumps
-    def checked(value, *args, **kwargs):
-        if isinstance(value, dict) and 'wikidata_id' in value:
-            raise AssertionError('Python artifact serializer executed')
-        return original(value, *args, **kwargs)
-    monkeypatch.setattr(json, 'dumps', checked)
+    original = json_writer_rust._run
+    captured = []
+    def checked(command, mode, request, timeout, *, decoder):
+        captured.append((mode, request.copy()))
+        return original(command, mode, request, timeout, decoder=decoder)
+    monkeypatch.setattr(json_writer_rust, '_run', checked)
     monkeypatch.setattr(Path, 'write_text', lambda *a, **k: pytest.fail('Python artifact writer executed'))
     path = json_writer_rust.write_json(value, tmp_path / 'native.json', backend='rust', rust_command=worker)
     assert path.read_bytes() == expected
+    assert len(captured) == 1 and captured[0][0] == '--raw-ordered-json'
+    assert captured[0][1]['schema_version'] == 84
+    assert captured[0][1]['json'].encode('utf-8') == expected
 
 
 @pytest.mark.parametrize('failure', ['response', 'bytes', 'timeout', 'compare', 'nonfinite'])

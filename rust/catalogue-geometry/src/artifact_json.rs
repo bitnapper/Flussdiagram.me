@@ -177,7 +177,10 @@ impl<'de> Deserialize<'de> for RawObject<'de> {
 }
 /// Re-encode into one output buffer without constructing a typed value tree.
 /// RawValue preserves unbounded integer tokens and duplicate object members.
-fn encode_raw(raw: &serde_json::value::RawValue, out: &mut String) -> Result<(), String> {
+pub(crate) fn encode_raw(
+    raw: &serde_json::value::RawValue,
+    out: &mut String,
+) -> Result<(), String> {
     let text = raw.get();
     match text.as_bytes()[0] {
         b'{' => {
