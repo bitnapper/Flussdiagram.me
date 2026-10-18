@@ -422,6 +422,14 @@ fn main() {
             println!("{}", artifact_json::run_ordered()?);
             return Ok(());
         }
+        if args.len() == 1 && args[0] == "--river-area-view" {
+            println!("{}", area_json::run_view()?);
+            return Ok(());
+        }
+        if args.len() == 1 && args[0] == "--river-area-update" {
+            println!("{}", area_json::run_update()?);
+            return Ok(());
+        }
         if args.len() == 1 && args[0] == "--river-area-json" {
             println!("{}", area_json::run()?);
             return Ok(());

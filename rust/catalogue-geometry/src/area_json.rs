@@ -2,6 +2,7 @@
 use serde::de::{MapAccess, Visitor};
 use serde::Deserialize;
 use serde_json::{json, value::RawValue, Value};
+use sha2::{Digest, Sha256};
 use std::io::Read;
 
 struct RawObject<'a>(Vec<(String, &'a RawValue)>);
@@ -123,40 +124,40 @@ struct Areas<'a> {
     #[serde(borrow)]
     junction_areas: Vec<&'a RawValue>,
 }
-pub fn run() -> Result<Value, String> {
-    let r: Request = crate::worker_protocol::read_request().map_err(|e| e.to_string())?;
-    if r.schema_version != 98
-        || r.river_id.is_empty()
-        || r.river_id.len() > 256
-        || r.input_limit_bytes == 0
-        || r.input_limit_bytes == u64::MAX
-        || r.input_path == r.output_path
-    {
-        return Err("invalid area JSON request".into());
+fn read_model(
+    input_path: &std::path::Path,
+    limit: u64,
+    river_id: &str,
+) -> Result<(Node, String), String> {
+    if river_id.is_empty() || river_id.len() > 256 || limit == 0 || limit == u64::MAX {
+        return Err("invalid area JSON file request".into());
     }
     let mut content = String::new();
-    std::fs::File::open(&r.input_path)
+    std::fs::File::open(input_path)
         .map_err(|e| e.to_string())?
-        .take(r.input_limit_bytes + 1)
+        .take(limit + 1)
         .read_to_string(&mut content)
         .map_err(|e| e.to_string())?;
-    if content.len() as u64 > r.input_limit_bytes {
+    if content.len() as u64 > limit {
         return Err("area JSON input byte limit exceeded".into());
     }
     let raw: &RawValue = serde_json::from_str(&content).map_err(|e| e.to_string())?;
-    let mut model = Node::parse(raw)?;
-    let id = if r.river_id.starts_with(['R', 'W']) {
+    let model = Node::parse(raw)?;
+    let id = if river_id.starts_with(['R', 'W']) {
         "river_id"
     } else {
         "wikidata_id"
     };
-    let expected = Node::Scalar(serde_json::to_string(&r.river_id).map_err(|e| e.to_string())?);
+    let expected = Node::Scalar(serde_json::to_string(&river_id).map_err(|e| e.to_string())?);
     if model.get(id).map(Node::encode) != Some(expected.encode())
         || (id == "river_id" && model.get("wikidata_id").map(Node::encode) != Some("null".into()))
     {
         return Err("area JSON river identity mismatch".into());
     }
-    let areas: Areas<'_> = serde_json::from_str(&r.areas_json).map_err(|e| e.to_string())?;
+    Ok((model, format!("{:x}", Sha256::digest(content.as_bytes()))))
+}
+fn patch(mut model: Node, areas_json: &str) -> Result<String, String> {
+    let areas: Areas<'_> = serde_json::from_str(areas_json).map_err(|e| e.to_string())?;
     let traversed = Node::parse(areas.traversed_areas)?;
     traversed.array()?;
     let junctions = areas
@@ -184,9 +185,94 @@ pub fn run() -> Result<Value, String> {
         None if junctions.is_empty() => {}
         _ => return Err("area JSON branch count or type mismatch".into()),
     }
-    let encoded = model.encode();
+    Ok(model.encode())
+}
+
+pub fn run() -> Result<Value, String> {
+    let r: Request = crate::worker_protocol::read_request().map_err(|e| e.to_string())?;
+    if r.schema_version != 98 || r.input_path == r.output_path {
+        return Err("invalid area JSON request".into());
+    }
+    let (model, _) = read_model(&r.input_path, r.input_limit_bytes, &r.river_id)?;
+    let encoded = patch(model, &r.areas_json)?;
     crate::artifact_json::write(&r.output_path, &encoded)?;
     Ok(
         json!({"schema_version":98,"river_id":r.river_id,"output_path":r.output_path,"bytes":encoded.len()}),
+    )
+}
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct ViewRequest {
+    schema_version: u32,
+    river_id: String,
+    input_path: std::path::PathBuf,
+    input_limit_bytes: u64,
+}
+pub fn run_view() -> Result<Value, String> {
+    let r: ViewRequest = crate::worker_protocol::read_request().map_err(|e| e.to_string())?;
+    if r.schema_version != 99 {
+        return Err("area file view requires schema 99".into());
+    }
+    let (model, hash) = read_model(&r.input_path, r.input_limit_bytes, &r.river_id)?;
+    let path = model
+        .get("main_path")
+        .ok_or("missing area main path")?
+        .array()?
+        .iter()
+        .map(|n| {
+            let text = n.encode();
+            let digits = text.strip_prefix('-').unwrap_or(&text);
+            if digits.is_empty() || !digits.bytes().all(|b| b.is_ascii_digit()) {
+                return Err("area main path requires integer node IDs".to_owned());
+            }
+            Ok(text)
+        })
+        .collect::<Result<Vec<_>, _>>()?;
+    let mut points = Vec::new();
+    if let Some(branches) = model.get("branches") {
+        for branch in branches.array()? {
+            if !matches!(branch, Node::Object(_)) {
+                return Err("area branch must be an object".into());
+            }
+            let coordinate = |key| -> Result<Value, String> {
+                serde_json::from_str(
+                    &branch
+                        .get(key)
+                        .map(Node::encode)
+                        .unwrap_or_else(|| "null".into()),
+                )
+                .map_err(|e| e.to_string())
+            };
+            points.push([coordinate("junction_lon")?, coordinate("junction_lat")?]);
+        }
+    }
+    Ok(
+        json!({"schema_version":99,"river_id":r.river_id,"input_sha256":hash,"main_path":path,"branch_coordinates":points}),
+    )
+}
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct UpdateRequest {
+    schema_version: u32,
+    river_id: String,
+    input_path: std::path::PathBuf,
+    output_path: std::path::PathBuf,
+    input_limit_bytes: u64,
+    input_sha256: String,
+    areas_json: String,
+}
+pub fn run_update() -> Result<Value, String> {
+    let r: UpdateRequest = crate::worker_protocol::read_request().map_err(|e| e.to_string())?;
+    if r.schema_version != 100 || r.input_path == r.output_path {
+        return Err("area file update requires schema 100 and separate paths".into());
+    }
+    let (model, hash) = read_model(&r.input_path, r.input_limit_bytes, &r.river_id)?;
+    if r.input_sha256 != hash {
+        return Err("area file changed after view".into());
+    }
+    let encoded = patch(model, &r.areas_json)?;
+    crate::artifact_json::write(&r.output_path, &encoded)?;
+    Ok(
+        json!({"schema_version":100,"river_id":r.river_id,"output_path":r.output_path,"bytes":encoded.len(),"sha256":format!("{:x}",Sha256::digest(encoded.as_bytes()))}),
     )
 }

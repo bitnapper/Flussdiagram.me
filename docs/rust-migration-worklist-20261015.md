@@ -392,3 +392,19 @@ Der Verkehr der acht Gebiets-Neuschreibungen sinkt um 93,787 %,
 686 verschiedene Python-Prüffälle, 64 Rust-Tests,
 Formatprüfung und Clippy bestehen. Python liest das Modell weiterhin für die
 Gebietsabfragen; diese Orchestrierung bleibt die nächste offene Grenze.
+
+Schema 99 liefert für die Gebietszuordnung nur Hauptpfad und Zweigkoordinaten
+aus `river.json`. Schema 100 bindet das Update an den Eingabe-Hash; die
+Ausgabekontrolle liest höchstens 64 KiB pro Block und prüft Länge/SHA-256.
+Damit entfallen vollständige Python-Modell-Dictionaries in dieser nativen
+Stufe einschließlich der bisherigen JSON-Ausgabevalidierung. Compare behält
+die vollständige Referenz. Details: [native-area-file-view.md](native-area-file-view.md).
+Weitere Publikationsadapter, Gebietsabfragen und Python-Orchestrierung bleiben.
+
+Die reale Schema-99/100-Abnahme bestätigt 608 bytegleiche
+öffentliche Dateien und 64 unveränderte Flussdateien
+gegenüber Schema 98. Vollständige Python-Modell-Dekodierungen in der Gebietsstufe:
+16 → 0. Der gemessene Datei-IPC steigt dabei um 28,333 %;
+die zusätzliche Ansicht und ihre Daten sind in der Abnahme enthalten.
+757 Python-Prüffälle und 64 Rust-Tests bestehen.
+Weitere globale Adapter sowie Gebietsabfragen bleiben Python-Orchestrierung.
