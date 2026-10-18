@@ -2,6 +2,8 @@
 from xml.etree import ElementTree
 import math
 import re
+import os
+from pathlib import Path
 from .graph_rust import _run
 from .river_render_plan_rust import packet
 
@@ -84,21 +86,47 @@ def render(model, layout, options, plan, command, *, mode, stylesheet, styleshee
                                                mode=mode, scale=options['vertical_scale']))
 
 
-def render_planned(model, layout, options, command, *, mode, stylesheet, stylesheet_reference, compare=False):
+def _read_staged_svg(command, path, river_id, value):
+    if (value['river_id'] != river_id or value['output_path'] != os.fspath(path)
+            or type(value['bytes']) is not int or value['bytes'] <= 0):
+        raise ValueError('invalid SVG file acknowledgement')
+    if value['bytes'] > getattr(command, '_response_limit', 512 * 1024 * 1024):
+        raise ValueError('SVG file byte limit exceeded')
+    try:
+        with Path(path).open('rb') as stream:
+            content = stream.read(value['bytes'] + 1)
+    except OSError as error:
+        raise ValueError('cannot read staged SVG file') from error
+    if len(content) != value['bytes']:
+        raise ValueError('invalid SVG file byte count')
+    try:
+        return content.decode('utf-8')
+    except UnicodeDecodeError as error:
+        raise ValueError('invalid SVG file UTF-8') from error
+
+
+def render_planned(model, layout, options, command, *, mode, stylesheet, stylesheet_reference, compare=False,
+                   output_path=None):
     """Plan once in Rust and validate that plan alongside its complete document."""
     from .river_render_plan_rust import decode, equivalent
     plan_request = packet(model, layout, options)
-    request = {'schema_version': 94, 'plan_request': plan_request,
+    schema = 94 if output_path is None else 95
+    request = {'schema_version': schema, 'plan_request': plan_request,
                'waterway_link_mode': mode, 'component': 'document', 'stylesheet': stylesheet,
                'stylesheet_reference': None if stylesheet_reference is None else str(stylesheet_reference)}
+    if output_path is not None:
+        request['output_path'] = os.fspath(output_path)
     def decoder(value):
-        if (type(value) is not dict or set(value) != {'schema_version', 'plan', 'svg'}
-                or type(value['schema_version']) is not int or value['schema_version'] != 94):
+        fields = {'schema_version', 'plan', 'svg'} if schema == 94 else {
+            'schema_version', 'plan', 'river_id', 'output_path', 'bytes'}
+        if (type(value) is not dict or set(value) != fields
+                or type(value['schema_version']) is not int or value['schema_version'] != schema):
             raise ValueError('invalid native planned SVG document envelope')
         plan = decode(value['plan'], model, layout, options, command, plan_request)
         if compare:
             from .svg_renderer import _build_render_plan_python
             equivalent(plan, _build_render_plan_python(model, layout, **options), model)
-        return validate({'schema_version': 1, 'svg': value['svg']}, model, plan,
+        content = value['svg'] if schema == 94 else _read_staged_svg(command, output_path, model.wikidata_id, value)
+        return validate({'schema_version': 1, 'svg': content}, model, plan,
                         embedded=options['embedded'], mode=mode, scale=options['vertical_scale'])
     return _run(command, '--river-svg-document', request, 300, decoder=decoder)

@@ -1,5 +1,6 @@
 """Full native SVG documents: no Python serializers, parity and safe failures."""
 from copy import deepcopy
+from pathlib import Path
 import pytest
 from riverfahrplan import svg_renderer as svg, river_document_rust as native
 from riverfahrplan.model import RiverEvent
@@ -77,6 +78,8 @@ def test_invalid_document_preserves_existing_file(failure,preset,worker,monkeypa
     def corrupted(command,mode,request,timeout,*,decoder):
         def corrupt(value):
             value=deepcopy(value)
+            staged = value.get('output_path')
+            if staged is not None: value['svg'] = Path(staged).read_text(encoding='utf-8')
             if failure=='envelope': value['extra']=None
             if failure=='schema': value['schema_version']=2
             if failure=='boolean': value['schema_version']=True
@@ -92,6 +95,12 @@ def test_invalid_document_preserves_existing_file(failure,preset,worker,monkeypa
             if failure=='geometry': value['svg']=value['svg'].replace(' d="',' d="NaN ',1)
             if failure=='layers': value['svg']=value['svg'].replace('id="event-layer"','id="wrong"',1)
             if failure=='compare': value['svg']=value['svg'].replace('id="background"','id="background" ',1)
+            if staged is not None:
+                content = value.pop('svg', None)
+                if type(content) is str:
+                    data = content.encode('utf-8'); Path(staged).write_bytes(data); value['bytes'] = len(data)
+                else:
+                    value['bytes'] = False
             return decoder(value)
         return original(command,mode,request,timeout,decoder=corrupt)
     monkeypatch.setattr(native,'_run',corrupted)

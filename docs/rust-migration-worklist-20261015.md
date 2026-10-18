@@ -333,3 +333,13 @@ Compare-Pfad validiert weiterhin beide Ergebnisse; die zweite Modellpaketierung,
 Übertragung und native Planberechnung entfallen. Eigenständige Pläne und direkte
 Schema-1-Dokumentaufrufe bleiben verfügbar.
 Details: [native-svg-single-plan.md](native-svg-single-plan.md).
+
+
+## Native SVG-Datei lokal validieren und atomar veröffentlichen
+
+Schema 95 liefert den einmalig berechneten Plan und eine Bestätigung der von
+Rust temporär geschriebenen SVG-Datei. Python liest begrenzt ein, validiert wie
+bisher und ersetzt das Ziel erst nach erfolgreichem Vergleich atomar. Die
+vollständige SVG-Antwort über die Pipe entfällt. Der Plan und die Eingabedaten
+werden weiterhin übertragen.
+Details: [native-svg-file-ack.md](native-svg-file-ack.md).

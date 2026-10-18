@@ -35,7 +35,7 @@ def test_one_worker_call_matches_legacy_plan_and_document(preset, scale, worker,
                        layout_preset=preset, waterway_link_mode='host', **opts)
         assert target.read_bytes() == expected.encode('utf-8')
         assert len(records) == 1 and records[0]['mode'] == '--river-svg-document'
-        assert records[0]['request']['schema_version'] == 94
+        assert records[0]['request']['schema_version'] == 95
         monkeypatch.setattr(session, '_exchange', exchange)
         assert session.stats() == before
 
@@ -66,7 +66,7 @@ def test_invalid_returned_plan_preserves_existing_document(preset, failure, work
     assert target.read_bytes() == b'previous'
 
 
-@pytest.mark.parametrize('schema,component', [(94, 'branches'), (94, 'terminals'), (93, 'document'), (95, 'document')])
+@pytest.mark.parametrize('schema,component', [(94, 'branches'), (94, 'terminals'), (93, 'document'), (96, 'document')])
 def test_combined_schema_rejects_non_document_operations_without_state_changes(schema, component, worker):
     model = complete_model(); layout = svg.SVG_LAYOUT_PRESETS['compact']
     request = dict(schema_version=schema, component=component, waterway_link_mode='none',

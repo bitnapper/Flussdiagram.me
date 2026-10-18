@@ -295,6 +295,7 @@ struct Input {
     component: String,
     stylesheet: Option<String>,
     stylesheet_reference: Option<String>,
+    output_path: Option<String>,
 }
 struct Document<'a> {
     r: &'a Request,
@@ -934,8 +935,9 @@ impl Document<'_> {
 }
 pub(crate) fn run() -> Result<Value, String> {
     let input: Input = crate::worker_protocol::read_request().map_err(|e| e.to_string())?;
-    if ![1, 94].contains(&input.schema_version)
-        || (input.schema_version == 94 && input.component != "document")
+    if ![1, 94, 95].contains(&input.schema_version)
+        || (input.schema_version != 1 && input.component != "document")
+        || ((input.schema_version == 95) != input.output_path.is_some())
         || !["none", "direct", "host", "standalone"].contains(&input.waterway_link_mode.as_str())
     {
         return Err("invalid river document options".into());
@@ -962,7 +964,13 @@ pub(crate) fn run() -> Result<Value, String> {
             input.stylesheet.as_deref(),
             input.stylesheet_reference.as_deref(),
         )?;
-        if input.schema_version == 94 {
+        if let Some(path) = input.output_path {
+            crate::artifact_json::write(std::path::Path::new(&path), &svg)?;
+            Ok(
+                json!({"schema_version":95,"plan":p,"river_id":r.model["wikidata_id"],
+                "output_path":path,"bytes":svg.len()}),
+            )
+        } else if input.schema_version == 94 {
             Ok(json!({"schema_version":94,"plan":p,"svg":svg}))
         } else {
             Ok(json!({"schema_version":1,"svg":svg}))
