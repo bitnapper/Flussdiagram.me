@@ -120,6 +120,7 @@ def _slowest_phase(stage_times, pbf_load_seconds=None):
     names = {"pbf_load_seconds": "PBF laden", "catalogue_seconds": "Katalog erfassen",
              "structural_qa_seconds": "Strukturelle QA", "index_seconds": "Nachbarschaftsindex",
              "rivers_seconds": "Gewässer prüfen und bauen", "areas_seconds": "Bereichsmetadaten",
+             "native_area_preparation_seconds": "Gebietsindex vorbereiten",
              "finalization_seconds": "Website und Katalog ausgeben", "catchments_seconds": "Einzugsgebiete"}
     measured = {**stage_times, "pbf_load_seconds": pbf_load_seconds}
     phases = [(key, value) for key, value in measured.items() if key in names and isinstance(value, (int, float)) and value >= 0]
@@ -886,6 +887,7 @@ def build_regional_site(
     native_area_pbf_paths=None,
     osmium_command="osmium",
     _native_region=None,
+    _native_area_index=None,
 ):
     validate_model_backend(model_backend, rust_command)
     if areas_backend is None:
@@ -1275,7 +1277,9 @@ def build_regional_site(
     progress("Abschluss: Gewässerverarbeitung beendet; Nachbereitung beginnt …")
     if has_boundaries:
         progress("Abschluss: Bereichsmetadaten zuordnen …")
-        if native_area_pbf_paths is not None:
+        if _native_area_index is not None:
+            area_index = _native_area_index
+        elif native_area_pbf_paths is not None:
             from .areas_rust import NativeAreaIndex
             area_index = NativeAreaIndex.from_pbf(native_area_pbf_paths,
                 osmium_command=osmium_command, rust_command=rust_command)
