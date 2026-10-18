@@ -360,8 +360,9 @@ def process(
         phase_timings["model_and_qa_seconds"] = round(time.perf_counter() - phase_started, 3)
     phase_started = time.perf_counter()
     river_json_path = Path(river_json_path)
-    from .json_writer_rust import write_json
-    write_json(model.as_dict(), river_json_path, backend=model_json_backend, rust_command=rust_command)
+    from .json_writer_rust import write_model_json
+    write_model_json(model, river_json_path, backend=model_json_backend, rust_command=rust_command,
+                     retained_model_key=native_model_key)
     progress(f"River-JSON: geschrieben nach {river_json_path}")
 
     if geojson_path is not None:

@@ -1,6 +1,19 @@
 //! Read-only projection of completed batch results for publication adapters.
 use super::*;
 impl Store {
+    pub(super) fn model_json_file(
+        &self,
+        key: &str,
+        river_id: &str,
+        schema_version: u32,
+        request: Value,
+    ) -> Result<Value, String> {
+        if schema_version != 97 || river_id.is_empty() || river_id.len() > 256 {
+            return Err("retained model JSON requires schema 97 and a river ID".into());
+        }
+        let (model, _) = self.publication_source(key, river_id)?;
+        crate::retained_model_json::write(model, river_id, request)
+    }
     pub(super) fn model_svg_file(
         &self,
         key: &str,

@@ -44,6 +44,7 @@ mod radial_svg;
 mod raw;
 mod regional_records;
 mod regional_subset;
+mod retained_model_json;
 mod river_document;
 mod river_geojson;
 mod river_render_plan;
