@@ -574,6 +574,22 @@ fn render(r: &Request) -> Result<String, String> {
     out.push("</svg>".into());
     Ok(out.join("\n"))
 }
+pub(super) fn publication_svg(
+    data: &Value,
+    primary: &Value,
+    embedded: bool,
+) -> Result<String, String> {
+    let area_decimal = data["area_m2"]
+        .as_number()
+        .filter(|n| n.as_f64().is_some_and(|v| v > 0.0))
+        .map(artifact_json::number);
+    let request: Request = serde_json::from_value(json!({"schema_version":55,"data":data,
+        "primary_outflow":primary,"allow_unresolved":true,"embedded":embedded,
+        "area_decimal":area_decimal,"output_path":null}))
+    .map_err(|e| e.to_string())?;
+    render(&request)
+}
+
 pub fn run() -> Result<Value, String> {
     let request: Request = crate::worker_protocol::read_request().map_err(|e| e.to_string())?;
     if request.schema_version != 55 {

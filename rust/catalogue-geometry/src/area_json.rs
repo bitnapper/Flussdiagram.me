@@ -26,13 +26,13 @@ impl<'de> Deserialize<'de> for RawObject<'de> {
     }
 }
 #[derive(Clone)]
-enum Node {
+pub(crate) enum Node {
     Object(Vec<(String, Node)>),
     Array(Vec<Node>),
     Scalar(String),
 }
 impl Node {
-    fn parse(raw: &RawValue) -> Result<Self, String> {
+    pub(crate) fn parse(raw: &RawValue) -> Result<Self, String> {
         let text = raw.get();
         Ok(match text.as_bytes()[0] {
             b'{' => {
@@ -60,19 +60,19 @@ impl Node {
             }
         })
     }
-    fn get(&self, key: &str) -> Option<&Self> {
+    pub(crate) fn get(&self, key: &str) -> Option<&Self> {
         match self {
             Self::Object(fields) => fields.iter().find(|(k, _)| k == key).map(|(_, v)| v),
             _ => None,
         }
     }
-    fn get_mut(&mut self, key: &str) -> Option<&mut Self> {
+    pub(crate) fn get_mut(&mut self, key: &str) -> Option<&mut Self> {
         match self {
             Self::Object(fields) => fields.iter_mut().find(|(k, _)| k == key).map(|(_, v)| v),
             _ => None,
         }
     }
-    fn set(&mut self, key: String, value: Self) -> Result<(), String> {
+    pub(crate) fn set(&mut self, key: String, value: Self) -> Result<(), String> {
         let Self::Object(fields) = self else {
             return Err("area JSON requires an object".into());
         };
@@ -83,13 +83,13 @@ impl Node {
         }
         Ok(())
     }
-    fn array(&self) -> Result<&[Self], String> {
+    pub(crate) fn array(&self) -> Result<&[Self], String> {
         match self {
             Self::Array(values) => Ok(values),
             _ => Err("area JSON requires an array".into()),
         }
     }
-    fn encode(&self) -> String {
+    pub(crate) fn encode(&self) -> String {
         match self {
             Self::Object(fields) => crate::artifact_json::named_raw(
                 fields.iter().map(|(k, v)| (k.as_str(), v.encode())),

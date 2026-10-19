@@ -1,0 +1,503 @@
+//! Finalize a validated waterbody plan from published river files in one job.
+//! All output stays in a private staging tree until Python validates the reply.
+use crate::{area_json::Node, geos::Context};
+use serde::Deserialize;
+use serde_json::{json, value::RawValue, Value};
+use sha2::{Digest, Sha256};
+use std::{
+    collections::HashMap,
+    io::Read,
+    path::{Component, Path, PathBuf},
+};
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Request {
+    schema_version: u32,
+    prepared_json: String,
+    catalogue_json: String,
+    manifest_json: String,
+    source_root: PathBuf,
+    staging_root: PathBuf,
+    input_limit_bytes: u64,
+    output_limit_bytes: u64,
+    standalone_svg: bool,
+    geos_library: String,
+    geos_version: String,
+}
+fn parse(text: &str) -> Result<Node, String> {
+    let raw: &RawValue = serde_json::from_str(text).map_err(|e| e.to_string())?;
+    Node::parse(raw)
+}
+fn field<'a>(node: &'a Node, name: &str) -> Result<&'a Node, String> {
+    node.get(name)
+        .ok_or_else(|| format!("missing publication field {name}"))
+}
+fn value(node: &Node) -> Result<Value, String> {
+    serde_json::from_str(&node.encode()).map_err(|e| e.to_string())
+}
+fn scalar(v: Value) -> Result<Node, String> {
+    parse(&v.to_string())
+}
+fn text(node: &Node) -> Result<String, String> {
+    value(node)?
+        .as_str()
+        .map(str::to_owned)
+        .ok_or("expected publication string".into())
+}
+fn push(node: &mut Node, item: Node) -> Result<(), String> {
+    let Node::Array(items) = node else {
+        return Err("expected publication array".into());
+    };
+    items.push(item);
+    Ok(())
+}
+fn object(fields: &[(&str, Value)]) -> Result<Node, String> {
+    Ok(Node::Object(
+        fields
+            .iter()
+            .map(|(k, v)| Ok(((*k).into(), scalar(v.clone())?)))
+            .collect::<Result<_, String>>()?,
+    ))
+}
+fn identity(id: &str) -> bool {
+    if let Some(digits) = id.strip_prefix('Q') {
+        !digits.is_empty() && !digits.starts_with('0') && digits.bytes().all(|b| b.is_ascii_digit())
+    } else if let Some(digits) = id.strip_prefix(['R', 'W']) {
+        let digits = digits.strip_prefix('-').unwrap_or(digits);
+        !digits.is_empty() && digits.bytes().all(|b| b.is_ascii_digit())
+    } else {
+        false
+    }
+}
+// Follow symlinks before interpreting '..', including in missing paths.
+fn resolve(path: &Path, depth: usize) -> Result<PathBuf, String> {
+    if depth > 40 {
+        return Err("publication artifact symlink loop".into());
+    }
+    let parts: Vec<_> = path.components().collect();
+    let mut result = PathBuf::new();
+    for (i, part) in parts.iter().enumerate() {
+        match part {
+            Component::ParentDir => {
+                result.pop();
+            }
+            Component::CurDir => {}
+            _ => result.push(part.as_os_str()),
+        }
+        if std::fs::symlink_metadata(&result).is_ok_and(|m| m.file_type().is_symlink()) {
+            let target = std::fs::read_link(&result).map_err(|e| e.to_string())?;
+            let mut next = result.parent().unwrap_or(Path::new("/")).join(target);
+            for part in &parts[i + 1..] {
+                next.push(part.as_os_str());
+            }
+            return resolve(&next, depth + 1);
+        }
+    }
+    Ok(result)
+}
+fn artifact(root: &Path, relative: &str) -> Result<PathBuf, String> {
+    let path = resolve(&root.join(relative), 0)?;
+    if !path.starts_with(root) {
+        return Err("river artifact outside publication root".into());
+    }
+    Ok(path)
+}
+enum ReadArtifact {
+    Missing,
+    Invalid,
+    Value(Value),
+}
+// Python loads these tokens, but its finite native transport rejects them.
+fn nonfinite_json(content: &str) -> bool {
+    let bytes = content.as_bytes();
+    let mut out = Vec::new();
+    let (mut quoted, mut escaped, mut found) = (false, false, false);
+    let mut i = 0;
+    while i < bytes.len() {
+        let b = bytes[i];
+        if quoted {
+            if escaped {
+                escaped = false;
+            } else if b == b'\\' {
+                escaped = true;
+            } else if b == b'"' {
+                quoted = false;
+            }
+        } else if b == b'"' {
+            quoted = true;
+        } else if let Some(token) = [b"-Infinity".as_slice(), b"Infinity", b"NaN"]
+            .into_iter()
+            .find(|t| bytes[i..].starts_with(t))
+        {
+            out.extend_from_slice(b"null");
+            i += token.len();
+            found = true;
+            continue;
+        }
+        out.push(b);
+        i += 1;
+    }
+    found && serde_json::from_slice::<Value>(&out).is_ok()
+}
+fn decode_content(content: &str) -> ReadArtifact {
+    match serde_json::from_str(content) {
+        Ok(v) => ReadArtifact::Value(v),
+        Err(e)
+            if e.is_data()
+                || e.to_string().contains("number out of range")
+                || e.to_string().contains("unicode code point")
+                || e.to_string().contains("lone leading surrogate")
+                || e.to_string().contains("unexpected end of hex escape")
+                || nonfinite_json(content) =>
+        {
+            ReadArtifact::Invalid
+        }
+        Err(_) => ReadArtifact::Missing,
+    }
+}
+fn read(root: &Path, relative: &str, limit: u64) -> Result<ReadArtifact, String> {
+    let path = artifact(root, relative)?;
+    let file = match std::fs::File::open(path) {
+        Ok(f) => f,
+        Err(_) => return Ok(ReadArtifact::Missing),
+    };
+    let mut content = String::new();
+    match file.take(limit + 1).read_to_string(&mut content) {
+        Ok(_) => {}
+        Err(e) if e.kind() == std::io::ErrorKind::InvalidData => return Err(e.to_string()),
+        Err(_) => return Ok(ReadArtifact::Missing),
+    }
+    if content.len() as u64 > limit {
+        return Err("river artifact input byte limit exceeded".into());
+    }
+    Ok(decode_content(&content))
+}
+fn fallback_geojson(fallback: &Value) -> Value {
+    let parts = match fallback["type"].as_str() {
+        Some("LineString") => vec![fallback.clone()],
+        Some("MultiLineString") => fallback["coordinates"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .map(|c| json!({"type":"LineString","coordinates":c}))
+            .collect(),
+        _ => Vec::new(),
+    };
+    json!({"features":parts.into_iter().map(|g|json!({"properties":{"feature_type":"main_stem"},"geometry":g})).collect::<Vec<_>>()})
+}
+fn ordered_ports(ports: &Value) -> Result<Node, String> {
+    Ok(Node::Array(
+        ports
+            .as_array()
+            .ok_or("invalid publication ports")?
+            .iter()
+            .map(|p| {
+                object(&[
+                    ("river_id", p["river_id"].clone()),
+                    ("name", p["name"].clone()),
+                    ("direction", p["direction"].clone()),
+                    ("evidence", p["evidence"].clone()),
+                    ("lon", p["lon"].clone()),
+                    ("lat", p["lat"].clone()),
+                ])
+            })
+            .collect::<Result<_, _>>()?,
+    ))
+}
+struct Outputs<'a> {
+    root: &'a Path,
+    limit: u64,
+    files: Vec<Value>,
+}
+impl Outputs<'_> {
+    fn write(&mut self, path: &str, content: &str) -> Result<(), String> {
+        if content.len() as u64 > self.limit {
+            return Err("publication output byte limit exceeded".into());
+        }
+        let target = self.root.join(path);
+        std::fs::create_dir_all(target.parent().ok_or("invalid publication path")?)
+            .map_err(|e| e.to_string())?;
+        use std::io::Write;
+        let mut file = std::fs::OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .open(target)
+            .map_err(|e| e.to_string())?;
+        file.write_all(content.as_bytes())
+            .map_err(|e| e.to_string())?;
+        self.files.push(json!({"path":path,"bytes":content.len(),"sha256":format!("{:x}",Sha256::digest(content.as_bytes()))}));
+        Ok(())
+    }
+    fn json(&mut self, path: &str, node: &Node) -> Result<(), String> {
+        self.write(path, &(node.encode() + "\n"))
+    }
+}
+pub fn run() -> Result<Value, String> {
+    let r: Request = crate::worker_protocol::read_request().map_err(|e| e.to_string())?;
+    if r.schema_version != 111
+        || [r.input_limit_bytes, r.output_limit_bytes]
+            .iter()
+            .any(|n| *n == 0 || *n == u64::MAX)
+    {
+        return Err("invalid waterbody publication request".into());
+    }
+    let source = r.source_root.canonicalize().map_err(|e| e.to_string())?;
+    let staging = r.staging_root.canonicalize().map_err(|e| e.to_string())?;
+    if staging == source
+        || !staging.starts_with(&source)
+        || std::fs::read_dir(&staging)
+            .map_err(|e| e.to_string())?
+            .next()
+            .is_some()
+    {
+        return Err(
+            "publication staging must be an empty private directory below source root".into(),
+        );
+    }
+    let prepared = parse(&r.prepared_json)?;
+    let mut catalogue = parse(&r.catalogue_json)?;
+    let mut manifest = parse(&r.manifest_json)?;
+    let records = field(&prepared, "records")?.array()?;
+    let fallback = value(field(&prepared, "fallback")?)?;
+    field(&prepared, "findings")?.array()?;
+    let mut entries = HashMap::new();
+    for e in field(&manifest, "rivers")?.array()? {
+        let id = e
+            .get("river_id")
+            .filter(|v| value(v).is_ok_and(|v| v.as_str().is_some_and(|s| !s.is_empty())))
+            .or_else(|| e.get("wikidata_id"))
+            .ok_or("missing manifest identity")?;
+        entries.insert(text(id)?, e.clone());
+    }
+    let ctx = Context::new(&r.geos_library, &r.geos_version)?;
+    let temp = tempfile::Builder::new()
+        .prefix(".publication-")
+        .tempdir_in(&staging)
+        .map_err(|e| e.to_string())?;
+    let mut out = Outputs {
+        root: temp.path(),
+        limit: r.output_limit_bytes,
+        files: Vec::new(),
+    };
+    let mut diagrams = Vec::new();
+    let mut remove = Vec::new();
+    let mut previous = None;
+    for record in records {
+        let mut model = field(record, "model")?.clone();
+        let feature = field(record, "feature")?;
+        let geojson = field(record, "geojson")?;
+        let id = text(field(&model, "river_id")?)?;
+        if !identity(&id) || previous.as_ref().is_some_and(|p| p >= &id) {
+            return Err("invalid publication waterbody identity/order".into());
+        }
+        previous = Some(id.clone());
+        if text(field(feature, "id")?)? != id {
+            return Err("waterbody feature identity mismatch".into());
+        }
+        let mut rivers = Vec::new();
+        let mut unavailable = Vec::new();
+        for c in field(&model, "connections")?.array()? {
+            let connection = value(c)?;
+            let river_id = connection["river_id"]
+                .as_str()
+                .ok_or("invalid connection identity")?;
+            if !identity(river_id) {
+                return Err("invalid connection identity".into());
+            }
+            let artifacts = entries.get(river_id).and_then(|e| e.get("artifacts"));
+            if artifacts.is_some_and(|a| !matches!(a, Node::Object(_))) {
+                return Err("invalid manifest artifact map".into());
+            }
+            let path = |key: &str, default: String| -> Result<String, String> {
+                artifacts
+                    .and_then(|a| a.get(key))
+                    .map(text)
+                    .unwrap_or(Ok(default))
+            };
+            let river_path = path("river_json", format!("rivers/{river_id}/river.json"))?;
+            let river = read(&source, &river_path, r.input_limit_bytes)?;
+            let pair = match river {
+                ReadArtifact::Missing => None,
+                river => {
+                    let geo_path =
+                        path("geojson", format!("rivers/{river_id}/{river_id}.geojson"))?;
+                    match (river, read(&source, &geo_path, r.input_limit_bytes)?) {
+                        (_, ReadArtifact::Missing) => None,
+                        (ReadArtifact::Value(m), ReadArtifact::Value(g)) => Some((m, g)),
+                        _ => {
+                            return Err(
+                                "river artifact violates finite Unicode JSON contract".into()
+                            )
+                        }
+                    }
+                }
+            };
+            let (river, geo) = pair.unwrap_or_else(|| {
+                unavailable.push(river_id.to_owned());
+                (json!({}), fallback_geojson(&fallback[river_id]))
+            });
+            rivers.push(json!({"connection":connection,"model":river,"geojson":geo,"fallback":fallback[river_id]}));
+        }
+        let result = crate::connected_waterbodies::publication_ports(
+            value(&model)?,
+            value(field(feature, "geometry")?)?,
+            rivers,
+            &ctx,
+        )?;
+        let data = &result["data"];
+        let mut diagram = object(&[("kind", json!("radial"))])?;
+        diagram.set("ports".into(), ordered_ports(&data["ports"])?)?;
+        diagram.set(
+            "primary_outflow_id".into(),
+            scalar(result["primary"].clone())?,
+        )?;
+        diagram.set(
+            "primary_selection".into(),
+            scalar(result["reason"].clone())?,
+        )?;
+        diagram.set(
+            "unavailable_river_artifacts".into(),
+            scalar(json!(unavailable))?,
+        )?;
+        model.set("diagram".into(), diagram)?;
+        let base = format!("waterbodies/{id}");
+        let svg = format!("{base}/{id}.svg");
+        out.write(
+            &svg,
+            &crate::radial_svg::publication_svg(data, &result["primary"], true)?,
+        )?;
+        let standalone = format!("{base}/{id}-standalone.svg");
+        if r.standalone_svg {
+            out.write(
+                &standalone,
+                &crate::radial_svg::publication_svg(data, &result["primary"], false)?,
+            )?;
+        } else {
+            remove.push(standalone.clone());
+        }
+        let model_path = format!("{base}/waterbody.json");
+        let geo_path = format!("{base}/{id}.geojson");
+        out.json(&model_path, &model)?;
+        out.json(&geo_path, geojson)?;
+        let mut entry = field(feature, "properties")?.clone();
+        entry.set("bbox".into(), field(feature, "bbox")?.clone())?;
+        entry.set("lawa_ids".into(), scalar(json!([]))?)?;
+        let connections = field(&model, "connections")?
+            .array()?
+            .iter()
+            .map(|c| text(field(c, "river_id")?))
+            .collect::<Result<Vec<_>, _>>()?;
+        entry.set("connected_river_ids".into(), scalar(json!(connections))?)?;
+        let mut artifacts = object(&[
+            ("river_json", json!(model_path)),
+            ("geojson", json!(geo_path)),
+            ("svg", json!(svg)),
+        ])?;
+        if r.standalone_svg {
+            artifacts.set("standalone_svg".into(), scalar(json!(standalone))?)?;
+        }
+        entry.set("artifacts".into(), artifacts)?;
+        push(
+            manifest
+                .get_mut("rivers")
+                .ok_or("missing manifest rivers")?,
+            entry,
+        )?;
+        push(
+            catalogue
+                .get_mut("features")
+                .ok_or("missing catalogue features")?,
+            feature.clone(),
+        )?;
+        diagrams.push(json!({"river_id":id,"data":data,"primary":result["primary"],"reason":result["reason"],"unavailable":unavailable}));
+    }
+    out.json("manifest.json", &manifest)?;
+    if !records.is_empty() {
+        let bounds = field(&catalogue, "features")?
+            .array()?
+            .iter()
+            .filter_map(|f| f.get("bbox"))
+            .filter(|b| !matches!(b,Node::Array(v) if v.is_empty()))
+            .map(|b| b.array())
+            .collect::<Result<Vec<_>, _>>()?;
+        let mut bbox = Vec::new();
+        for axis in 0..4 {
+            let mut best: Option<(f64, Node)> = None;
+            for b in &bounds {
+                let n = b.get(axis).ok_or("invalid catalogue bbox")?;
+                let number = value(n)?
+                    .as_f64()
+                    .filter(|n| n.is_finite())
+                    .ok_or("invalid catalogue bbox number")?;
+                if best.as_ref().is_none_or(|(old, _)| {
+                    if axis < 2 {
+                        number < *old
+                    } else {
+                        number > *old
+                    }
+                }) {
+                    best = Some((number, n.clone()));
+                }
+            }
+            bbox.push(best.ok_or("missing catalogue bounds")?.1);
+        }
+        catalogue.set("bbox".into(), Node::Array(bbox))?;
+        out.json("catalogue.geojson", &catalogue)?;
+    }
+    let files = std::mem::take(&mut out.files);
+    std::fs::rename(temp.path(), staging.join("result")).map_err(|e| e.to_string())?;
+    Ok(
+        json!({"schema_version":111,"count":records.len(),"files":files,"diagrams":diagrams,"remove":remove}),
+    )
+}
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn finite_contract_errors_are_not_missing_artifacts() {
+        for content in [
+            r#"{"x":NaN}"#,
+            r#"{"x":Infinity}"#,
+            r#"{"x":-Infinity}"#,
+            r#"{"x":1e999}"#,
+            r#"{"x":"\ud800"}"#,
+        ] {
+            assert!(
+                matches!(decode_content(content), ReadArtifact::Invalid),
+                "{content}"
+            );
+        }
+        assert!(matches!(
+            decode_content(r#"{"x":"NaN and Infinity"}"#),
+            ReadArtifact::Value(_)
+        ));
+        assert!(matches!(
+            decode_content(r#"{"x":NaN,}"#),
+            ReadArtifact::Missing
+        ));
+        assert!(matches!(decode_content("{"), ReadArtifact::Missing));
+    }
+    #[test]
+    fn identity_cannot_be_a_path() {
+        for id in ["Q1", "R-20", "W0"] {
+            assert!(identity(id));
+        }
+        for id in ["Q0", "../Q1", "R1/../../x", "W", "Q١"] {
+            assert!(!identity(id));
+        }
+    }
+    #[cfg(unix)]
+    #[test]
+    fn containment_follows_links_before_parent_components() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path().join("root");
+        std::fs::create_dir_all(root.join("inside")).unwrap();
+        std::os::unix::fs::symlink(dir.path(), root.join("outside")).unwrap();
+        assert!(artifact(&root, "outside/missing.json").is_err());
+        assert_eq!(
+            artifact(&root, "inside/../missing.json").unwrap(),
+            root.join("missing.json")
+        );
+    }
+}

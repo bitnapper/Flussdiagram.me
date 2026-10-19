@@ -66,6 +66,7 @@ mod transfer_donor;
 mod transfers;
 mod underground_flags;
 mod underground_runs;
+mod waterbody_publication;
 mod way_metadata;
 mod worker_protocol;
 use serde::{Deserialize, Serialize};
@@ -413,6 +414,10 @@ fn main() {
         }
         if args.len() == 1 && args[0] == "--connected-waterbodies" {
             println!("{}", connected_waterbodies::run()?);
+            return Ok(());
+        }
+        if args.len() == 1 && args[0] == "--waterbody-publication" {
+            println!("{}", waterbody_publication::run()?);
             return Ok(());
         }
         if args.len() == 1 && args[0] == "--web-catalogue" {

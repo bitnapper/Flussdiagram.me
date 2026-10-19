@@ -5,6 +5,8 @@ preparation point. Preparation RPC frames are counted separately from publicatio
 exports. Memory sampling includes this process and its descendants, resolving host /proc PID values.
 Use --control-provenance to retain schema 109 but restore the schema-108
 coordinate/topology export. Publication file and pipe bytes are reported apart.
+Use --control-publication to restore the previous per-artifact native loop.
+All RPC frames within waterbody publication are recorded separately.
 """
 import argparse
 import hashlib
@@ -17,6 +19,7 @@ from unittest.mock import patch
 
 from riverfahrplan import connected_waterbodies_rust as native
 from riverfahrplan import regional
+from riverfahrplan import connected_waterbodies as water
 from riverfahrplan.native_regional import RetainedRegionalIndex
 from riverfahrplan.worker_session import RustWorkerSession
 
@@ -57,6 +60,7 @@ def main():
     controls = parser.add_mutually_exclusive_group()
     controls.add_argument('--control-transport', action='store_true')
     controls.add_argument('--control-provenance', action='store_true')
+    controls.add_argument('--control-publication', action='store_true')
     parser.add_argument('--guard-bytes', type=int, default=7 * 1024**3)
     options, arguments = parser.parse_known_args()
     sys.argv = [sys.argv[0], *arguments]
@@ -65,6 +69,9 @@ def main():
     prepare = native.prepare
     write_manifest = regional.write_manifest
     publication_dataset = RetainedRegionalIndex.publication_dataset
+    publish = water._publish_prepared_waterbodies
+    publication_frames = []
+    publishing = False
 
     def initialize(self, *a, **kw):
         init(self, *a, **kw)
@@ -77,6 +84,10 @@ def main():
                     (packet['op'] == 'call' and packet.get('mode') == '--connected-waterbodies'
                      and packet['request'].get('mode') == 'prepare'))
         value = operation(self, packet, **kw)
+        if publishing:
+            publication_frames.append({'operation':packet['op'], 'mode':packet.get('mode'),
+                'request_frame_bytes':self._measurement_send_bytes,
+                'response_frame_bytes':self._measurement_receive_bytes})
         if packet['op'] == 'dataset_publication_file':
             publications.append({'schema_version':value['schema_version'], 'file_bytes':value['bytes'],
                 'counts':value['counts'], 'chunks':value['chunks'],
@@ -108,6 +119,15 @@ def main():
     def manifest(*a, **kw):
         manifests.extend(session.stats() for session in sessions if not session._closed)
         return write_manifest(*a, **kw)
+
+    def publication_phase(*a, **kw):
+        nonlocal publishing
+        publishing = True
+        try:
+            method = water._publish_prepared_waterbodies_reference if options.control_publication else publish
+            return method(*a, **kw)
+        finally:
+            publishing = False
 
     done = threading.Event()
     memory = {'peak_rss_bytes': 0, 'samples': 0, 'maximum_processes': 0, 'guard_triggered': False,
@@ -145,6 +165,8 @@ def main():
         with patch.object(RustWorkerSession, '__init__', initialize), patch.object(RustWorkerSession, 'operation', measured), \
              patch.object(RustWorkerSession, 'close', finish), patch.object(regional, 'write_manifest', manifest), \
              patch.object(RetainedRegionalIndex, 'publication_dataset', publication), \
+             patch.object(water, '_publish_prepared_waterbodies', publication_phase), \
+             patch.object(regional, '_publish_prepared_waterbodies', publication_phase), \
              patch.object(native, 'prepare', control if options.control_transport else prepare):
             code = regional.main()
     finally:
@@ -152,10 +174,12 @@ def main():
         done.set()
         watcher.join(timeout=2)
     value = {'mode': ('adapter-control' if options.control_transport else
-                     'full-publication-control' if options.control_provenance else 'retained'), 'exit_code': code,
+                     'full-publication-control' if options.control_provenance else
+                     'per-artifact-publication-control' if options.control_publication else 'retained'), 'exit_code': code,
              'cli_seconds': seconds, 'frames': frames, 'publication_files':publications, 'memory': memory,
              'source_state_before_manifest': manifests, 'state_before_shutdown': final_stats,
              'all_workers_exited': all(s.process.poll() is not None for s in sessions)}
+    value['publication_rpc_frames'] = publication_frames
     options.measurement.parent.mkdir(parents=True, exist_ok=True)
     options.measurement.write_text(json.dumps(value, indent=2) + '\n')
     return code
