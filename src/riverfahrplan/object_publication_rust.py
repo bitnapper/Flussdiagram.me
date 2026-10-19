@@ -122,18 +122,23 @@ def publish(destination, records, *, backend, rust_command, reference):
             return value
 
         _run(rust_command, '--object-publication', request, 300, decoder=decode)
+        adoption = {name: stage / 'result' / name for name in expected_names[:256]}
         if backend == 'compare':
             target = stage / 'reference'
             reference(target)
             for name in [*expected_names[:256], 'cache.json']:
                 path = (target / 'object-index' / name if name != 'cache.json' else
                         stage / '.reference-object-index-cache.json')
-                if path.read_bytes() != contents[name]:
+                reference_content = path.read_bytes()
+                if reference_content != contents[name]:
                     raise ValueError('Rust/Python object publication byte mismatch')
+                contents[name] = reference_content
+                if name != 'cache.json':
+                    adoption[name] = path
         for name in expected_names[:256]:
             path = directory / name
             if not path.is_file() or path.read_text(encoding='utf-8') != contents[name].decode('ascii'):
-                os.replace(stage / 'result' / name, path)
+                os.replace(adoption[name], path)
         # The cache lives beside the output root, possibly on another filesystem.
         # Copy validated native bytes to a private sibling before atomic adoption.
         temporary_cache = None

@@ -47,6 +47,7 @@ def main():
     a.proof.parent.mkdir(parents=True,exist_ok=True)
     proof['source_files_sha256']=source_hashes
     baseline_report=None
+    baseline_cache=None
     for pair in range(3):
         for mode in (['scanned','published'] if pair%2==0 else ['published','scanned']):
             label=f'{pair+1}-{mode}'
@@ -70,6 +71,17 @@ def main():
                     for p in output.rglob('*') if p.is_file() and not p.name.startswith(('.','build-'))}
                 assert hashes==proof['public_files_sha256'],(label,'public files',len(hashes))
                 row.update(public_file_count=len(hashes),public_bytes_equal=True,previous_acceptance_equal=True)
+                raw_cache=(output.parent/f'.{output.name}-object-index-cache.json').read_bytes()
+                cache=json.loads(raw_cache)
+                assert json.dumps(cache,ensure_ascii=True,separators=(',', ':')).encode('ascii')==raw_cache
+                row['cache_bytes']=len(raw_cache)
+                row['cache_raw_sha256']=hashlib.sha256(raw_cache).hexdigest()
+                for entry in cache.values():entry['stamp'][1]=0
+                cache_hash=hashlib.sha256(json.dumps(cache,ensure_ascii=True,separators=(',', ':')).encode('ascii')).hexdigest()
+                if baseline_cache is None:baseline_cache=cache_hash
+                assert cache_hash==baseline_cache,(label,'cache after mtime-only normalization')
+                row['cache_equal_normalizing_only_mtime_ns']=True
+                row['cache_normalized_sha256']=cache_hash
                 report=json.loads((output/'build-report.json').read_text());report.pop('slowest_phase',None)
                 if baseline_report is None:baseline_report=report
                 assert report==baseline_report,(label,'semantic report')
@@ -100,6 +112,8 @@ def main():
                 print(label,round(row['cli_seconds'],3),row['object_rpc_count'],row['object_pipe_bytes'],flush=True)
     plans={f['canonical_plan_sha256'] for row in proof['runs'] for f in row['frames']}
     assert len(plans)==1 and next(iter(plans))==reference['canonical_plan_sha256']
+    proof['cache_normalized_mtime_only_sha256']=baseline_cache
+    proof['cache_normalization']='Only stamp[1] (model mtime_ns) is set to zero; order, keys, relative paths, sizes and all other fields remain unchanged.'
     proof['canonical_plan_sha256']=plans.pop();proof['medians']={}
     for mode in ('scanned','published'):
         rows=[r for r in proof['runs'] if r['label'].endswith('-'+mode)]
