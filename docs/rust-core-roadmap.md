@@ -102,3 +102,10 @@ Messaufbau und Grenzen stehen in der verlinkten Abnahme.
 Python→Rust-Datensatzübergabe für Modell-QA. Der allgemeine Export für die
 verbleibenden Veröffentlichungsadapter und die Python-Modellrekonstruktion
 bleiben die anschließende Kernarbeit.
+
+Die [reale Schema-118-Abnahme](native-batch-qa.md#reale-abnahme-32-gewässer-vier-builds)
+belegt über vier Builds 1.056 bytegleiche Dateien, 32 gleiche Render-States und
+37.786.851 entfallene QA-Request-Bytes im frischen Lauf. Wegen nur eines Paars je
+Variante und Schwankungen auch unveränderter Phasen wird daraus kein zusätzlicher
+Gesamtzeit-/Speichergewinn abgeleitet. Als nächste Grenze bleiben die übrigen
+Veröffentlichungsadapter auf der gehaltenen Quelle und dem gehaltenen Modell.

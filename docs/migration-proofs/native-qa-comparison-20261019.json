@@ -1,0 +1,83 @@
+{
+  "schema_version": 1,
+  "base_commit": "75a4155015421d21d47c211e7461870c1915d2d4",
+  "implementation_commit": "8408269e880c44bdc34c5a75133d9432dfb710fe",
+  "public_file_count": 1056,
+  "all_public_files_equal": true,
+  "both_pair_render_states_equal": true,
+  "render_state_count": 32,
+  "all_final_incremental_qa_reports_equal": true,
+  "all_four_trace_hashes_verified": true,
+  "all_retained_counts_zero": true,
+  "all_workers_exited": true,
+  "full_qa_request_bytes_fresh_control": 37786851,
+  "full_qa_request_bytes_fresh_native": 0,
+  "single_pair_diagnostic": true,
+  "measurements": {
+    "fresh": {
+      "control": {
+        "cli_seconds": 536.9814500269999,
+        "tree_peak_rss_bytes": 3837677568,
+        "rpc_request_bytes": 91711711,
+        "rpc_response_bytes": 173612634,
+        "publication_qa_seconds": 4.515999999999999,
+        "native_model_batch_wall_seconds": 218.807
+      },
+      "native": {
+        "cli_seconds": 282.84636028700015,
+        "tree_peak_rss_bytes": 3834494976,
+        "rpc_request_bytes": 53924686,
+        "rpc_response_bytes": 173611888,
+        "publication_qa_seconds": 0.008,
+        "native_model_batch_wall_seconds": 105.705
+      },
+      "observed_wall_change_percent": -47.32660499300705,
+      "observed_rss_change_percent": -0.08293015615844501
+    },
+    "incremental": {
+      "control": {
+        "cli_seconds": 192.94504406500005,
+        "tree_peak_rss_bytes": 3044081664,
+        "rpc_request_bytes": 26318010,
+        "rpc_response_bytes": 26281339,
+        "publication_qa_seconds": 0,
+        "native_model_batch_wall_seconds": 0
+      },
+      "native": {
+        "cli_seconds": 162.86785473500004,
+        "tree_peak_rss_bytes": 3029626880,
+        "rpc_request_bytes": 26317780,
+        "rpc_response_bytes": 26281307,
+        "publication_qa_seconds": 0,
+        "native_model_batch_wall_seconds": 0
+      },
+      "observed_wall_change_percent": -15.588474674616414,
+      "observed_rss_change_percent": -0.4748487588537964
+    }
+  },
+  "per_river_findings_count": 383,
+  "unchanged_phase_diagnostic": {
+    "control": {
+      "native_regional_import_seconds": 82.148,
+      "native_area_preparation_seconds": 31.698,
+      "finalization_seconds": 56.416
+    },
+    "native": {
+      "native_regional_import_seconds": 25.064,
+      "native_area_preparation_seconds": 32.456,
+      "finalization_seconds": 41.465
+    }
+  },
+  "method": "One fresh/incremental pair per variant; reference group before native group, identical sources/binary/options. No concurrent tests/builds during timing; no imposed cold OS page cache.",
+  "limitations": [
+    "One pair per variant is a functional/transport proof, not a statistically supported speedup estimate.",
+    "One pinned Niedersachsen extract and 32 selected rivers, not Germany/DACH.",
+    "Group order not randomized or interleaved.",
+    "Unchanged import/preparation phases also vary substantially; total-time differences cannot be attributed to the QA handoff.",
+    "QA is inactive for warm hits in both variants; warm timing differences cannot be attributed to prepared QA.",
+    "RSS is sampled process-tree sum and may count shared pages repeatedly.",
+    "Other publication adapters still export datasets.",
+    "QA computation moved into native batch time; pipeline QA time alone is not total QA cost.",
+    "QA report comparison covers final incremental reports; per-river findings are covered by byte-equal river.json files in all four builds."
+  ]
+}

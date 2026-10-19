@@ -66,3 +66,53 @@ Datensatzadapters mit dem bisherigen QA-Aufruf für acht Referenzfälle in beide
 Batch-Modi. Vollständige Veröffentlichungen bleiben bytegleich, die Rückübertragung
 ist im Test verboten, inkrementelle Treffer werden wiederverwendet, Caller-/Worker-
 Zustände bleiben nach Fehlern erhalten und ein Folgelauf funktioniert.
+
+Nach Wiederherstellung der Arbeitsumgebung wurden die Quellfingerprints und die
+neu gebaute Release-Binärdatei gegen diesen Prüfnachweis abgeglichen; beide sind
+identisch. Auch GEOS-/PROJ-Bibliotheken wurden geprüft. Die 117 gezielten Tests
+wurden danach erneut erfolgreich ausgeführt. Die vollständige Suite und der
+Wheel-Smoke-Test stammen aus dem gespeicherten ursprünglichen Prüflauf.
+
+
+## Reale Abnahme: 32 Gewässer, vier Builds
+
+[Kontrolle](migration-proofs/native-qa-control-20261019.json),
+[native QA](migration-proofs/native-qa-native-20261019.json) und
+[Vergleich](migration-proofs/native-qa-comparison-20261019.json) enthalten je einen
+frischen und inkrementellen Lauf pro Variante mit derselben Binärdatei, Quelle,
+Auswahl, Optionen und Bibliotheks-Fingerprints. Die Kontrolle nutzt ausschließlich
+`--legacy-qa-handoff`; Schema 117 bleibt in beiden Varianten aktiv. Verwendet wird
+der gepinnte Niedersachsen-Extrakt vom 15. Oktober 2026 mit 32 gemischten
+Q-/R-/W-Gewässern aus der vorhandenen
+[Auswahl](migration-proofs/native-core-selection-20261019.json).
+
+* Alle vier Builds sind erfolgreich und liefern dieselben 1.056 öffentlichen
+  Dateien. Die 32 vollständigen Render-States beider Paare sind identisch.
+* Beide inkrementellen Läufe verwenden alle 32 Gewässer wieder. Die abschließenden
+  QA-/Gewässerberichte stimmen überein; die bytegleichen `river.json`-Dateien
+  sichern die 383 gewässerbezogenen Findings für alle vier Builds ab.
+* Frisch entfallen 32 `model_qa`-Aufrufe mit insgesamt **37.786.851 Request-Bytes**.
+  Die Findings kommen in acht vorhandenen Modellbatch-Antworten zurück.
+* Der übrige Datensatzexport bleibt unverändert: frisch 412 `dataset_records`-
+  Aufrufe mit 123.241.343 Response-Bytes je Variante; inkrementell keine.
+* Alle vier verlustfreien Mess-Traces wurden nach Dekompression per SHA-256
+  geprüft. Vor Manifest/Shutdown sind sämtliche gehaltenen Zähler null, alle
+  Worker beendet, keine Speicherwache ausgelöst und keine Staging-Reste vorhanden.
+
+Die folgenden Werte sind **Einzelmessungen (n = 1 je Variante und Modus)**:
+
+| Modus | Kontrolle | Native QA | Prozessbaum-RSS Kontrolle / Native QA |
+| --- | ---: | ---: | ---: |
+| Frische Ausgabe | 536,981 s | 282,846 s | 3.837.677.568 / 3.834.494.976 B |
+| Inkrementell | 192,945 s | 162,868 s | 3.044.081.664 / 3.029.626.880 B |
+
+Daraus wird **kein zusätzlicher Gesamtzeit- oder Speichergewinn abgeleitet**.
+Schon der unveränderte native Import schwankt von 82,148 auf 25,064 s; die
+Kontrollgruppe lief vor der neuen Variante, ohne randomisierte Reihenfolge.
+Inkrementell ist die Modell-QA bei beiden Varianten ohnehin inaktiv. Die QA-Arbeit
+ist außerdem in die Batchphase verschoben; die verbleibende Python-QA-Zeit allein
+misst ihre Kosten nicht. RSS wird abgetastet und kann gemeinsam genutzte Seiten
+mehrfach zählen. Frühere Schema-117-Mediane aus einer anderen Ausführungsumgebung
+sind kein zeitlicher Vergleichsmaßstab für diese Läufe. Diese Abnahme belegt den
+entfallenen Rücktransport, Ausgabeparität und Ressourcenfreigabe für die Auswahl;
+eine vollständige Harz-/Deutschland-Abnahme bleibt davon unberührt.
