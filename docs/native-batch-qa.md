@@ -55,3 +55,14 @@ Cachevorbereitung und denselben Render-Fingerprints. Die Vergleichsvariante läs
 diesen Schalter weg. Die Funktionalität wird über vollständige Dateien, Findings,
 Render-State, Cachetreffer und gehaltene Zustände geprüft; Transportabbau allein
 belegt noch keinen Gesamtzeit- oder Speichergewinn.
+
+## Funktionale Prüfung
+
+[Lokaler Prüfnachweis](migration-proofs/full-suite-schema118-20261019.json):
+12.047 Python-Tests, darunter 21 neue Prüfungen der vorbereiteten QA; 78 Rust-Tests,
+fmt, Clippy mit `-D warnings` und installierter Wheel-Smoke-Test. Die gezielte
+Teilmenge umfasst 117 Tests. Sie vergleicht die Findings des direkten nativen
+Datensatzadapters mit dem bisherigen QA-Aufruf für acht Referenzfälle in beiden
+Batch-Modi. Vollständige Veröffentlichungen bleiben bytegleich, die Rückübertragung
+ist im Test verboten, inkrementelle Treffer werden wiederverwendet, Caller-/Worker-
+Zustände bleiben nach Fehlern erhalten und ein Folgelauf funktioniert.

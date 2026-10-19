@@ -1,0 +1,29 @@
+{
+  "schema_version": 1,
+  "base_commit": "75a4155015421d21d47c211e7461870c1915d2d4",
+  "implementation_commit": "8408269e880c44bdc34c5a75133d9432dfb710fe",
+  "python": {
+    "passed": 12047,
+    "seconds": 389.1,
+    "log_sha256": "23b373926ba3aef1a493711380aba2d6d540705e8f2676b596de3b13b5e0ba51",
+    "command": "PYTHONPATH=src RIVERFAHRPLAN_TEST_RUST_COMMAND=<release-worker> RIVERFAHRPLAN_TEST_OSMIUM_COMMAND=<osmium> python -m pytest -q --tb=short"
+  },
+  "targeted": {
+    "passed": 117,
+    "seconds": 13.3,
+    "new_prepared_qa_tests": 21
+  },
+  "rust": {
+    "passed": 78,
+    "fmt_check": true,
+    "clippy_all_targets_deny_warnings": true,
+    "rust_log_sha256": "b79db6a25167d619a5d334cdc2e5445dbd2e0d8dd7f1b805c4049f5ce9b73c3c",
+    "clippy_log_sha256": "eab293fc6853e04a165991fcdb23ae099e106ec8b69664fd7b938f7d25759635"
+  },
+  "wheel": {
+    "installed_resource_and_cli_smoke": true,
+    "wheel_log_sha256": "e3ef9adbf78171ee81a0807695af35bb8ae87a2d4689339e0d07490d6212829a"
+  },
+  "generator_sha256": "886754c4bca6d2f1ae95b3a2c8c0d57ec17b303e0dfeaa31c3a843f76270cc5b",
+  "worker_sha256": "24cce516f66e7785cf9d15d7caa8d5d81c3d699bbffb51054c1c7ddbe0793e84"
+}
