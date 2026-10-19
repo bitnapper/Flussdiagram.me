@@ -961,6 +961,334 @@
       "html_request_frame_bytes": 12152,
       "html_response_frame_bytes": 5459,
       "html_pipe_bytes": 17611
+    },
+    {
+      "mode": "retained",
+      "exit_code": 0,
+      "cli_seconds": 84.49578017800013,
+      "frames": [
+        {
+          "operation": "dataset_waterbody_prepare",
+          "request_frame_bytes": 508355,
+          "response_frame_bytes": 633704,
+          "osm_arrays_in_request": [],
+          "canonical_plan_sha256": "80fc36049c379a560ad6e39dfa32937d06948704d2d9cb1b0a73606a92ecd455"
+        }
+      ],
+      "publication_files": [
+        {
+          "schema_version": 110,
+          "file_bytes": 2387223,
+          "counts": {
+            "node_ids": 0,
+            "relation_ids": 1558,
+            "way_ids": 27227
+          },
+          "chunks": 8,
+          "request_frame_bytes": 7367,
+          "response_frame_bytes": 349
+        }
+      ],
+      "memory": {
+        "peak_rss_bytes": 4133654528,
+        "samples": 1349,
+        "maximum_processes": 3,
+        "guard_triggered": false,
+        "sample_interval_seconds": 0.05,
+        "scope": "sum of sampled process-tree RSS; shared pages may count multiple times"
+      },
+      "source_state_before_manifest": [
+        {
+          "pid": 823,
+          "retained_area_index_estimated_bytes": 0,
+          "retained_area_indices": 0,
+          "retained_dataset_estimated_bytes": 0,
+          "retained_datasets": 0,
+          "retained_json_bytes": 0,
+          "retained_json_limit": 6442450944,
+          "retained_regional_index_estimated_bytes": 0,
+          "retained_regional_indices": 0,
+          "retained_values": 0
+        }
+      ],
+      "state_before_shutdown": [
+        {
+          "pid": 823,
+          "retained_area_index_estimated_bytes": 0,
+          "retained_area_indices": 0,
+          "retained_dataset_estimated_bytes": 0,
+          "retained_datasets": 0,
+          "retained_json_bytes": 0,
+          "retained_json_limit": 6442450944,
+          "retained_regional_index_estimated_bytes": 0,
+          "retained_regional_indices": 0,
+          "retained_values": 0
+        }
+      ],
+      "all_workers_exited": true,
+      "publication_rpc_frames": [
+        {
+          "operation": "call",
+          "mode": "--waterbody-publication",
+          "request_frame_bytes": 24098322,
+          "response_frame_bytes": 31841
+        }
+      ],
+      "tile_rpc_frames": [
+        {
+          "schema_version": 112,
+          "request_frame_bytes": 748,
+          "response_frame_bytes": 33522,
+          "input_files": {
+            "catalogue_file": {
+              "path": "/tmp/river-seo-html-iyimjmxg/site/catalogue.geojson",
+              "bytes": 22953552,
+              "sha256": "607fe21b8df05e64601ea8f9c1045a2c705cc42b69df621aa05cfe0e11cd1592"
+            },
+            "manifest_file": {
+              "path": "/tmp/river-seo-html-iyimjmxg/site/manifest.json",
+              "bytes": 24491,
+              "sha256": "1370d24e6880d401e34e599ff6fb8df209a4d769bac1aa1c5dee167a7de5df5d"
+            }
+          }
+        }
+      ],
+      "object_index_rpc_frames": [
+        {
+          "schema_version": 114,
+          "files": 40,
+          "input_bytes": 2134765,
+          "request_frame_bytes": 7862,
+          "response_frame_bytes": 27995
+        }
+      ],
+      "object_index_measurements": [
+        {
+          "seconds": 0.08610792699982994,
+          "python_model_reads": {
+            "files": 0,
+            "bytes": 0
+          },
+          "manifest_model_paths": 40
+        }
+      ],
+      "seo_html_rpc_frames": [
+        {
+          "schema_version": 116,
+          "records": 40,
+          "template_bytes": 23612,
+          "request_frame_bytes": 12152,
+          "response_frame_bytes": 5459
+        }
+      ],
+      "seo_html_measurements": [
+        {
+          "seconds": 0.011200944999927742
+        }
+      ],
+      "sitemap_rpc_frames": [
+        {
+          "schema_version": 115,
+          "request_frame_bytes": 2555,
+          "response_frame_bytes": 330
+        }
+      ],
+      "sitemap_measurements": [
+        {
+          "seconds": 0.0016477659996780858
+        }
+      ],
+      "label": "2-native",
+      "pair": 2,
+      "public_file_count": 608,
+      "public_bytes_equal": true,
+      "previous_acceptance_equal": true,
+      "cache_bytes": 89202,
+      "cache_raw_sha256": "7c0f88403e606f5b94cdef30709fe42fa038edc159f70d71fc94cfb133804743",
+      "cache_equal_normalizing_only_mtime_ns": true,
+      "cache_normalized_sha256": "9d25ff3daf9ad10b88186ee699cf886192346ee746d13c6086ba1570870a502e",
+      "semantic_report_equal_removing_only_slowest_phase": true,
+      "build_metrics": {
+        "total_run_seconds": 84.202,
+        "publication_records_seconds": 0.781,
+        "publication_records_counts": {
+          "nodes": 0,
+          "ways": 27227,
+          "relations": 1558
+        },
+        "native_waterbody_preparation_seconds": 1.585,
+        "connected_waterbodies_seconds": 3.862,
+        "web_catalogue_seconds": 3.429,
+        "web_site_seconds": 0.109,
+        "areas_seconds": 2.442,
+        "parent_peak_rss_mib": 895.44,
+        "native_model_batch_request_errors": 0,
+        "native_model_max_active_workers": 2
+      },
+      "html_rpc_count": 1,
+      "html_request_frame_bytes": 12152,
+      "html_response_frame_bytes": 5459,
+      "html_pipe_bytes": 17611
+    },
+    {
+      "mode": "retained",
+      "exit_code": 0,
+      "cli_seconds": 91.45846317299993,
+      "frames": [
+        {
+          "operation": "dataset_waterbody_prepare",
+          "request_frame_bytes": 508355,
+          "response_frame_bytes": 633704,
+          "osm_arrays_in_request": [],
+          "canonical_plan_sha256": "80fc36049c379a560ad6e39dfa32937d06948704d2d9cb1b0a73606a92ecd455"
+        }
+      ],
+      "publication_files": [
+        {
+          "schema_version": 110,
+          "file_bytes": 2387223,
+          "counts": {
+            "node_ids": 0,
+            "relation_ids": 1558,
+            "way_ids": 27227
+          },
+          "chunks": 8,
+          "request_frame_bytes": 7367,
+          "response_frame_bytes": 349
+        }
+      ],
+      "memory": {
+        "peak_rss_bytes": 4069949440,
+        "samples": 1439,
+        "maximum_processes": 3,
+        "guard_triggered": false,
+        "sample_interval_seconds": 0.05,
+        "scope": "sum of sampled process-tree RSS; shared pages may count multiple times"
+      },
+      "source_state_before_manifest": [
+        {
+          "pid": 1226,
+          "retained_area_index_estimated_bytes": 0,
+          "retained_area_indices": 0,
+          "retained_dataset_estimated_bytes": 0,
+          "retained_datasets": 0,
+          "retained_json_bytes": 0,
+          "retained_json_limit": 6442450944,
+          "retained_regional_index_estimated_bytes": 0,
+          "retained_regional_indices": 0,
+          "retained_values": 0
+        }
+      ],
+      "state_before_shutdown": [
+        {
+          "pid": 1226,
+          "retained_area_index_estimated_bytes": 0,
+          "retained_area_indices": 0,
+          "retained_dataset_estimated_bytes": 0,
+          "retained_datasets": 0,
+          "retained_json_bytes": 0,
+          "retained_json_limit": 6442450944,
+          "retained_regional_index_estimated_bytes": 0,
+          "retained_regional_indices": 0,
+          "retained_values": 0
+        }
+      ],
+      "all_workers_exited": true,
+      "publication_rpc_frames": [
+        {
+          "operation": "call",
+          "mode": "--waterbody-publication",
+          "request_frame_bytes": 24098322,
+          "response_frame_bytes": 31841
+        }
+      ],
+      "tile_rpc_frames": [
+        {
+          "schema_version": 112,
+          "request_frame_bytes": 748,
+          "response_frame_bytes": 33522,
+          "input_files": {
+            "catalogue_file": {
+              "path": "/tmp/river-seo-html-cwar8i56/site/catalogue.geojson",
+              "bytes": 22953552,
+              "sha256": "607fe21b8df05e64601ea8f9c1045a2c705cc42b69df621aa05cfe0e11cd1592"
+            },
+            "manifest_file": {
+              "path": "/tmp/river-seo-html-cwar8i56/site/manifest.json",
+              "bytes": 24491,
+              "sha256": "1370d24e6880d401e34e599ff6fb8df209a4d769bac1aa1c5dee167a7de5df5d"
+            }
+          }
+        }
+      ],
+      "object_index_rpc_frames": [
+        {
+          "schema_version": 114,
+          "files": 40,
+          "input_bytes": 2134765,
+          "request_frame_bytes": 7862,
+          "response_frame_bytes": 27995
+        }
+      ],
+      "object_index_measurements": [
+        {
+          "seconds": 0.11063713600015035,
+          "python_model_reads": {
+            "files": 0,
+            "bytes": 0
+          },
+          "manifest_model_paths": 40
+        }
+      ],
+      "seo_html_rpc_frames": [],
+      "seo_html_measurements": [
+        {
+          "seconds": 0.006648613000379555
+        }
+      ],
+      "sitemap_rpc_frames": [
+        {
+          "schema_version": 115,
+          "request_frame_bytes": 2555,
+          "response_frame_bytes": 330
+        }
+      ],
+      "sitemap_measurements": [
+        {
+          "seconds": 0.00248482500001046
+        }
+      ],
+      "label": "2-python",
+      "pair": 2,
+      "public_file_count": 608,
+      "public_bytes_equal": true,
+      "previous_acceptance_equal": true,
+      "cache_bytes": 89202,
+      "cache_raw_sha256": "fca665b4bc6193f123a59501613f0e8a96a837ca3ab6b2ca4138df0c7d437442",
+      "cache_equal_normalizing_only_mtime_ns": true,
+      "cache_normalized_sha256": "9d25ff3daf9ad10b88186ee699cf886192346ee746d13c6086ba1570870a502e",
+      "semantic_report_equal_removing_only_slowest_phase": true,
+      "build_metrics": {
+        "total_run_seconds": 91.141,
+        "publication_records_seconds": 0.936,
+        "publication_records_counts": {
+          "nodes": 0,
+          "ways": 27227,
+          "relations": 1558
+        },
+        "native_waterbody_preparation_seconds": 1.883,
+        "connected_waterbodies_seconds": 4.303,
+        "web_catalogue_seconds": 4.278,
+        "web_site_seconds": 0.13,
+        "areas_seconds": 2.444,
+        "parent_peak_rss_mib": 904.04,
+        "native_model_batch_request_errors": 0,
+        "native_model_max_active_workers": 2
+      },
+      "html_rpc_count": 0,
+      "html_request_frame_bytes": 0,
+      "html_response_frame_bytes": 0,
+      "html_pipe_bytes": 0
     }
   ],
   "limitations": [
