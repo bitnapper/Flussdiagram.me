@@ -56,6 +56,24 @@ validation failures preserve the previous shards/cache. OS failures during final
 adoption retain the existing per-file semantics, without a whole-generation
 rollback guarantee. Temporary trees/cache siblings are cleaned on failure.
 
+## Validation
+
+The complete local Python suite passes in one clean run: 11,845 cases, including
+89 new publication cases (609.03 seconds; no failures/skips). All 74 Rust tests,
+rustfmt, Clippy `--all-targets -- -D warnings` and the non-editable wheel smoke
+test pass. The wheel test installs outside the repository and checks resources
+and CLI entry points. This is local validation, not a GitHub Actions claim.
+
+Coverage includes Python/Rust/Compare byte equality, warm caches and shard mtimes,
+Unicode/ASCII escape spelling, duplicate-ID shard unions and ordered cache
+replacement, empty/changed/missing models, corrupt acknowledgements and staged
+files, invalid cache/history/paths/stamps/quotas, late model failure and Compare
+detection of a consistently wrong cache/index relation. The historical schema-113
+scanner tests explicitly retain their previous writer control.
+
+Exact versions, worker/source hashes and commands are in
+[the full-suite record](migration-proofs/full-suite-schema114-20261019.json).
+
 ## Reproduction
 
 ```bash
