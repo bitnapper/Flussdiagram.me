@@ -25,5 +25,19 @@
     "wheel_log_sha256": "e3ef9adbf78171ee81a0807695af35bb8ae87a2d4689339e0d07490d6212829a"
   },
   "generator_sha256": "886754c4bca6d2f1ae95b3a2c8c0d57ec17b303e0dfeaa31c3a843f76270cc5b",
-  "worker_sha256": "24cce516f66e7785cf9d15d7caa8d5d81c3d699bbffb51054c1c7ddbe0793e84"
+  "worker_sha256": "24cce516f66e7785cf9d15d7caa8d5d81c3d699bbffb51054c1c7ddbe0793e84",
+  "restoration_verification": {
+    "source_and_rebuilt_worker_match_original_hashes": true,
+    "targeted_tests_repeated": 117,
+    "targeted_seconds": 77.06,
+    "targeted_log_sha256": "785477bc8901afb37beabe02c01da8999f08d0c916c879823055eda48b132d8a",
+    "geos": {
+      "version": "3.14.1-CAPI-1.20.5",
+      "sha256": "47a714ef803c586c8ec85473efe42fab96dadc1fe51663fc7123dd4743acb9a8"
+    },
+    "proj": {
+      "version": "9.8.1",
+      "sha256": "92640976599c97c860554b14c5ae692719800486aefe24b9b527c0cf29298807"
+    }
+  }
 }
