@@ -1,0 +1,72 @@
+# Produktiver Rust-Kern und bewusste Python-Werkzeuge
+
+Beschlossene Zielpräzisierung vom 19. Oktober 2026 nach #494. Sie ersetzt das
+bisherige pauschale Ziel einer vollständigen Ablösung von Python. Historische
+Einzelabnahmen behalten ihre jeweilige Gültigkeit und Nachweisgrenze.
+
+## Ziel und Grenze
+
+Der produktive Offline-Ablauf von PBF über Auswahl, Graph und Hydrologie zu
+Gewässermodell, GeoJSON, SVG, Manifest und Katalog soll zusammenhängend in Rust
+laufen. Cache/Wiederaufnahme, Ressourcensteuerung, QA/Metadaten und betriebliche
+Berichte gehören zu diesem Buildvertrag. Der Kern soll direkt aufrufbar sein,
+ohne Python-Datenmodelle und ohne Python zur Auflösung nativer Bibliotheken.
+Dünne kompatible Python-CLI-Wrapper sind möglich. osmium, GEOS und PROJ dürfen
+bewährte native Abhängigkeiten bleiben; ihre Algorithmen werden nicht neu erfunden.
+
+Python bleibt als unabhängige Referenz und Fallback und für Tests, Benchmarks,
+Profiler, Datenbeschaffung (Wikidata/Overpass), Datenbereinigung, Audits,
+Größenanalysen, Vorschauen und geeignete Verwaltungshelfer sinnvoll. Helfer
+sollen den Kern aufrufen und Ergebnisse auswerten, nicht produktive Algorithmen
+unbemerkt duplizieren. Shell/Makefile und JavaScript der Webseite bleiben passend.
+Optionale Einzugsgebiets-/Höhenprofilwerkzeuge bleiben zunächst Python; ein
+nachgewiesener rechenintensiver Teil kann später eine eigene native Grenze bilden.
+
+## Stand und neue Priorität
+
+PBF/Katalog, Graph/Hydrologie, Geometrie, Modell-/GeoJSON-/SVG-Schreiber, Kacheln,
+Objektindex und zuletzt SEO-HTML/Sitemaps haben bereits native Implementierungen.
+Die offene Kernarbeit liegt vor allem in der zusammenhängenden Steuerung und
+verbliebenen Python-Modell-/Datensatzübergaben. Der aktuelle native Batchpfad
+rekonstruiert insbesondere noch Python-Modelle für die Veröffentlichung und führt
+Cache-/Auftragskoordination aus Python aus. Das ist ein konkreter Messkandidat,
+noch kein nachgewiesener dominierender Engpass.
+
+| Priorität | Schritt | Abnahme |
+| --- | --- | --- |
+| 1 | Größere reale Auswahl, frischer Ausgabecache und inkrementelle Wiederholung profilieren | PBF-/Code-/Binary-Hashes, Auswahl, Zeit/Prozessbaum-RSS, RPC-Mengen und Phasen; Grenzen offenlegen |
+| 2 | Gemessene Datensatz-/Modellrundreisen und wiederholte Serialisierung abbauen | Gleiche Ausgaben, QA, Cache-/Fehlerregeln; Gesamtwirkung und Zusatzspeicher messen |
+| 3 | Vorhandene Rust-Stufen zu einem nativen Buildauftrag verbinden | Auswahl, begrenzte Parallelität, Cache, Freigabe bei Fehlern, betriebliche Reports |
+| 4 | Eigenständigen Einstieg und native Laufzeitinstallation abschließen | Bestehende CLI-Verträge, Installation, frische/inkrementelle Builds ohne Python im Kern |
+| Zurückgestellt | Webressourcen kopieren/versionieren, kleine Hilfsserializer, pauschale Helper-Portierungen | Nur vorziehen, wenn Messung oder Betriebsvertrag das begründet |
+
+Die Anzahl verbleibender Python-Dateien ist kein Fortschrittsmaß. SEO und
+Sitemaps sind inzwischen nativ verfügbar, erhöhten aber ihre kleinen Phasenzeiten.
+Es folgen keine weiteren Sprachwechsel kleiner Nebenarbeiten allein der
+Vollständigkeit halber. Eine größere Umstellung kann einen notwendigen nativen
+Buildvertrag schließen; ihr Performance-/Speichereffekt muss trotzdem offen sein.
+
+## Mess- und Freigaberegeln
+
+* Zuerst den aktuellen Ablauf messen, dann eine konkrete Grenze ändern. Keine
+  Gesamtbeschleunigung aus Pipe-Bytes, isolierten Rust-Zeiten oder kleinen
+  HTML-/Sitemap-Phasen ableiten.
+* Einen frischen **Ausgabecache** und einen expliziten `--incremental`-Folgelauf
+  unterscheiden. Das ist kein erzwungen kalter Betriebssystem-Dateicache.
+* Dieselben PBFs, Auswahl, Parameter, Binärdateien und Ressourcen verwenden.
+  Profilerläufe separat kennzeichnen: cProfile-Zeiten sind keine unverfälschten
+  Performancewerte. RPC-Wartezeit enthält Rust-Rechnung und Transport und darf
+  nicht pauschal Python angelastet werden.
+* Gesamtzeit, Phasen, Übertragungsmengen, Prozessbaum-Speicher und Cachetreffer
+  erfassen. Abgetasteter RSS ist keine exakte Heapmessung; geteilte Seiten können
+  mehrfach zählen. Native CPU-Hotspots benötigen bei Bedarf zusätzlich einen
+  nativen Profiler.
+* Größere gemischte Stichproben ergänzen die vorhandene Acht-Gewässer-Parität.
+  Sie ersetzen keine vollständige Harz-/Deutschland-Abnahme. Fehler, explizite
+  Zurückstellungen und unvollständige Geometrien werden nicht still entfernt.
+* Öffentliche Artefakte, fachliche Berichte und Cacheverhalten erhalten;
+  Fehler-/Ressourcenfreigaben und passende Tests/Installation prüfen.
+  Python-Fallback und Standard bleiben bis zur gesonderten Abnahme unverändert.
+
+Jeder geschlossene Schritt erhält einen eigenen prüfbaren PR. Es gibt weder
+Auto-Merge noch eine Produktionsumschaltung im Rahmen dieser Zielpräzisierung.

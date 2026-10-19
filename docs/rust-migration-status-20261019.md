@@ -1,6 +1,7 @@
 # Migrationsstand am 19. Oktober 2026
 
-Abgleich mit `main` d9152f2 nach #493. Dieser Überblick ergänzt den ursprünglichen
+Abgleich mit `main` 2c9583d nach #494. Zielpräzisierung vom 19. Oktober:
+[Produktiver Rust-Kern und bewusste Python-Werkzeuge](rust-core-roadmap.md). Dieser Überblick ergänzt den ursprünglichen
 [Migrationsplan](rust-migration.md); er ersetzt keine Abnahme einzelner Komponenten.
 Eine Prozentzahl nach Dateien oder Zeilen wäre irreführend: Python enthält sowohl
 Referenzalgorithmen als auch dünne Adapter und weiterhin eigenständige Werkzeuge.
@@ -17,7 +18,7 @@ Referenzalgorithmen als auch dünne Adapter und weiterhin eigenständige Werkzeu
 | Stehende Gewässer | Vorbereitung aus der gehaltenen Quelle; Veröffentlichung in einem nativen Auftrag mit Python-Ausgabeprüfung. |
 | Webkatalog/Kacheln | Native Berechnung; #490 liest geprüfte fertige Indizes über Dateien. |
 | SEO-HTML | Schema 116 lokal abgenommen: Gewässerseiten, Verzeichnis, JSON-LD und Basis-URL-Anpassung nativ. Python bereitet Sortierung, Skalare und URLs vor. |
-| Sitemap/robots.txt | Schema 115 lokal abgenommen: XML-Aufteilung und robots.txt nativ; HTML und URL-Aufbereitung bleiben Python. |
+| Sitemap/robots.txt | Schema 115 lokal abgenommen: XML-Aufteilung und robots.txt nativ; URL-Aufbereitung bleibt Python. |
 | Objektverweis-Index | Schema 114 für Scan, Aggregation und Schreiben gemergt. Python wählt Eingaben/Cache und validiert/übernimmt Dateien. |
 
 Die Komponenten sind damit nicht aus Python entfernt. Der Python-Pfad bleibt
@@ -55,20 +56,24 @@ und den Cache-Inhalt (nur Modell-mtime normalisiert). Die Objektindexphase wird
 um etwa 45 ms langsamer; der Pipe-Verkehr sinkt um 60,7 %. Daraus wird keine
 Gesamtbeschleunigung abgeleitet. Details: [Objektindex-Veröffentlichung](object-publication.md).
 
-## Wesentliche verbleibende Python-Arbeit
+## Verbleibende Arbeit am produktiven Kern
 
-* Eingabeauswahl, Cache-Lookups und die noch benötigten Validierungs-/Übernahmeadapter.
-* Kopieren/Versionieren der Webressourcen und die gemeinsame Vorbereitung von SEO-Sortierung, Skalaren und URLs. HTML-Serialisierung und Sitemap/robots.txt sind nativ lokal abgenommen.
-* Regional-/CLI-Orchestrierung, Cacheverwaltung, Metriken und Build-Berichte sowie
-  die verbliebenen Python-Adapter und unabhängige Netzwerk-/Wikidata-Werkzeuge.
-* Installation, Kommandozeilenkompatibilität und abschließende Abnahme des
-  vollständigen nativen Arbeitsablaufs vor einer Standardumschaltung/Entfernung.
+* Verbliebene Modell-/Datensatz-Rundreisen, Auswahl, Cache-Lookups und
+  Validierungs-/Übernahmeadapter messen und entlang produktiver Aufträge bündeln.
+* Regional-/CLI-Orchestrierung, Auftrags-/Speichersteuerung, Cacheverwaltung,
+  betriebliche Metriken und Build-Berichte im eigenständig ausführbaren Rust-Kern
+  zusammenführen; native Bibliotheken ohne Python zur Laufzeit auflösen.
+* Größere reale frische und inkrementelle Builds messen, Ausgabeparität und
+  Fehler-/Cacheverhalten absichern und erst danach eine Standardumschaltung prüfen.
 
-Sinnvolle nächste Grenzen sind die Website-/SEO-Erzeugung und danach die
-zusammenhängende Orchestrierung. Neue Messergebnisse können diese Reihenfolge ändern. Die
-fachlichen OSM-Regeln und das öffentliche Ausgabeformat sollen dabei unverändert
-bleiben. Die Entfernung von Referenz/Fallback oder eine Produktionsumschaltung
-bleibt eine eigene Entscheidung.
+## Bewusst verbleibende Python-Werkzeuge
+
+Referenz-/Vergleichstests, Benchmarks/Profiler, Audits/Größenanalysen, Vorschauen,
+Netzwerk-/Wikidata-Werkzeuge und geeignete Verwaltungshelfer dürfen Python bleiben.
+Optionale Einzugsgebiets-/Höhenprofilwerkzeuge werden nur bei belegtem Rechenbedarf
+im Kern portiert. Webressourcen-Kopieren/Versionieren und kleine SEO-Vorbereitungen
+sind zurückgestellt, sofern sie keine gemessene Kernbremse sind. Der Python-Fallback
+bleibt erhalten; es gibt keine neue Standard- oder Produktionsumschaltung.
 
 Der erste Website-Schritt für Sitemaps und robots.txt besteht 11.905 Python-Tests,
 76 Rust-Tests und sechs weitere Builds mit je 608 bytegleichen Dateien. Er fügt
@@ -80,5 +85,5 @@ Schema 116 für SEO-HTML besteht 11.988 Python- und 78 Rust-Tests sowie sechs we
 Builds mit jeweils 608 bytegleichen Dateien. Die HTML-Phase hat einen kleinen
 zusätzlichen Aufwand; eine Gesamtbeschleunigung wird daraus nicht abgeleitet.
 [Native SEO-HTML-Erzeugung](seo-html.md) dokumentiert Vorbereitung, Grenzen und
-Messungen. Als nächste Website-Grenze bleiben Kopieren/Versionieren der Ressourcen,
-danach weitere gemeinsame Vorbereitung und Orchestrierung.
+Messungen. Webressourcen-Kopieren/Versionieren werden jetzt zugunsten größerer realer
+Profile und der zusammenhängenden nativen Kernsteuerung zurückgestellt.

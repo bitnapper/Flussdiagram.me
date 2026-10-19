@@ -3,19 +3,27 @@
 > Aktueller Implementierungsüberblick: [Migrationsstand 19. Oktober 2026](rust-migration-status-20261019.md).
 > Die ursprünglichen Planabschnitte unten sind keine aktuelle Liste offener Implementierungsaufgaben.
 
-Planstand: 12. Oktober 2026. Ausgangspunkt ist die
+Ziel und Prioritäten am 19. Oktober 2026 auf Benutzerwunsch präzisiert:
+[Produktiver Rust-Kern und bewusste Python-Werkzeuge](rust-core-roadmap.md).
+Die historische Phasenplanung stammt vom 12. Oktober 2026. Ausgangspunkt ist die
 [Projektprüfung](project-review-2026-10-11.md). Dieser Plan schaltet noch keine
 Komponente um. Python bleibt die Referenzimplementierung und der funktionsfähige
 Fallback, bis jede einzelne Rust-Komponente die unten genannten Kriterien erfüllt.
-Das Endziel ist die vollständige Ablösung von Python. Laufzeitmessungen bestimmen
-die Reihenfolge und machen Rückschritte sichtbar; sie begrenzen die Migration
-nicht auf Funktionen, die unmittelbar schneller werden.
+Das Endziel ist ein zusammenhängender produktiver Offline-Build von PBF zu
+Gewässermodell, GeoJSON, SVG, Manifest und Katalog in Rust. Python bleibt für
+Referenz-/Vergleichstests, Messung, Datenbeschaffung, Analyse und geeignete
+administrative Helfer erhalten. Eine vollständige Entfernung aller Python-Dateien
+ist ausdrücklich kein Ziel. Messungen größerer realer Builds bestimmen nun die
+nächsten Schritte; Sprachwechsel kleiner Nebenarbeiten haben keine eigene Priorität.
 
 ## Grenzen und Reihenfolge
 
 Die Webseite bleibt JavaScript; Makefile und schlanke Shell-Skripte können bleiben.
-Zu portieren sind schrittweise die Python-Komponenten. `osmium-tool` bleibt zunächst
-der externe PBF-Adapter. Es wird kein neues Server-Backend, Datenbanksystem oder
+Zu portieren bzw. zusammenzuführen sind die noch nötigen Komponenten des
+produktiven Rust-Kerns. Netzwerk-/Wikidata-Werkzeuge, Tests, Benchmarks und
+Analysehelfer sind keine pauschale Portierungsliste. Webressourcen-Kopieren und
+Versionieren werden zugunsten des Kernpfads zurückgestellt. `osmium-tool` bleibt
+zunächst der externe PBF-Adapter; GEOS/PROJ dürfen native Laufzeitabhängigkeiten bleiben. Es wird kein neues Server-Backend, Datenbanksystem oder
 allgemeines Plugin-Framework eingeführt.
 
 | Phase | Bestehende Grenze | Inhalt und Voraussetzung |
@@ -27,7 +35,7 @@ allgemeines Plugin-Framework eingeführt.
 | 4 | `sources.py`, `terminal_connections.py`, `side_networks.py`, `transfers.py`, `hydrology.py` | Klassifikation pro fachlich abgeschlossener Funktion umstellen. Identität und gerichtete Topologie erhalten; Namen oder `waterway=canal` ersetzen keinen Anschlussbeleg. |
 | 5 | `geojson.py`, Manifest/Katalog/Kacheln, `connected_waterbodies.py` | Statische Artefakte und See-Anschlüsse übernehmen; Q-/R-/W-Identitäten, Karten-Highlighting und Auswahl müssen kompatibel bleiben. Reihenfolge dieser Schritte nach Messwerten anpassen. |
 | 6 | `svg_renderer.py`, `metro_layout.py`, `waterbody_radial.py` | Gemeinsamen Renderplan und einzelne Serializer portieren. Alle Layouts, Labelkollisionen, Links, Kilometerangaben und Hell-/Darkmode visuell prüfen. |
-| 7 | `regional.py`, `pbf.py`, QA, Metadaten, Einzugsgebiete und Wikidata-CLIs | Orchestrierung, Eingabeadapter und verbleibende Python-Funktionen einzeln übernehmen. Bestehende Kommandozeilen und Offline-Arbeitsweise erhalten; Netzwerkfehler und Exportreferenzen separat prüfen. |
+| 7 | Nativer Regional-Build, Cache und Veröffentlichung | Verbliebene Modell-/Datensatz-Rundreisen messen und abbauen; produktive Auswahl, Auftrags-/Speichersteuerung, Cache, QA/Metadaten und Ausgabe in einem Rust-Build verbinden. Bestehende CLI-Verträge erhalten. Optionale Einzugsgebiete/Höhenprofile nur bei belegtem Bedarf; Wikidata-/Netzwerk-CLIs bleiben geeignete Python-Werkzeuge. |
 
 Phase 1 ist bewusst ein begrenzter Machbarkeitsnachweis. Zeigt die bestehende
 `build-metrics.json` stattdessen einen anderen dominierenden Schritt, wird dessen
@@ -120,7 +128,7 @@ Wikidata-Schreibaktionen gehören nicht in den Vergleichslauf.
 5. **Leistung:** Zielverbesserung und zulässigen RAM-Bedarf anhand der Baseline
    festlegen. Transportkosten und Rückschritte im Gesamtlauf offen dokumentieren;
    kein Wechsel aufgrund isolierter Rust-Mikrobenchmarks. Eine langsamere
-   Komponente kann zum vollständigen Rust-Ziel gehören, benötigt vor der
+   Komponente kann zum notwendigen Rust-Kern gehören, benötigt vor der
    Standardumschaltung aber eine bewusste Bewertung des Rückschritts.
 6. **Freigabe:** Gesamte bestehende Suite, neue Paritäts-/Fallbacktests und Paket-
    installation bestehen. Produktionsvergleich mit aktuellem PBF und Abnahme der
@@ -144,10 +152,15 @@ Python samt seinen benötigten Abhängigkeiten bleibt installierbar und wird wei
 in CI getestet. Rust ist zuerst optional; der reine Python-Installationsweg darf
 weder Compiler noch Binary verlangen. Vor Verteilung stehen unterstützte Systeme,
 Binary-/Quellinstallation und die offene Lizenzentscheidung #179 fest.
-Die vorhandenen elf CLI-Namen bleiben gültig. Ein späterer vollständiger Wechsel
-der Orchestrierung ersetzt sie schrittweise, ohne zugleich Nutzungsoptionen umzubauen.
+Die vorhandenen CLI-Namen bleiben gültig. Ein eigenständig ausführbarer Rust-Build
+kann dünne Python-Kompatibilitätswrapper behalten; der produktive Kern benötigt
+keine Python-Modelle oder Python-Auflösung nativer Bibliotheken mehr. Die Auswahl
+des Standards erfolgt erst nach der dokumentierten Gesamtabnahme.
 
-Jede Phase bekommt einen eigenen PR. Zuerst Vergleichsmodus, dann ausdrücklich
+Jeder geschlossene Schritt bekommt einen eigenen PR. Die aktuelle Reihenfolge
+lautet: größere reale Profile für frische und inkrementelle Builds, danach die
+gemessenen Daten-/Modellübergaben und die zusammenhängende Kernsteuerung.
+ Zuerst Vergleichsmodus, dann ausdrücklich
 freigegebene Nutzung mit Fallback; Python bleibt bis zur dokumentierten Abnahme
 und erfolgreichen realen Build-Vergleichen erhalten. Die Entfernung einer
 Python-Komponente erfordert anschließend eine separate Entscheidung mit
