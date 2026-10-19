@@ -45,3 +45,16 @@ werden je Paar getrennt gemessen; cProfile bleibt eine separate Diagnose.
 Die Abnahme vergleicht öffentliche Dateien und die gespeicherten Render-Signaturen,
 Cachetreffer, RPC-Mengen, Gesamtlaufzeit und abgetasteten Prozessbaum-RSS. Ein
 kleinerer Transportumfang ist für sich noch kein Nachweis einer Beschleunigung.
+
+## Funktionale Prüfung
+
+[Lokaler Prüfnachweis](migration-proofs/full-suite-schema117-20261019.json):
+12.026 Python-Tests, darunter 17 neue Tests der Cachegrenze, sowie 78 Rust-Tests.
+`cargo fmt --check`, Clippy mit `-D warnings` und der Wheel-Installationstest
+mit Ressourcen und CLI-Einstiegspunkten außerhalb des Repositories bestehen.
+Die gezielte Teilmenge umfasst 103 Tests. Sie prüft insbesondere kompatible
+Fingerprints, Unicode, negative Null und Float-Schreibweisen, numerische
+Linksortierung, geordnete Nodes/Mitglieder, Inhaltsänderungen, Cacheübernahme
+aus der Python-Vorbereitung, beschädigte Artefakte, Protokollbestätigungen und
+unveränderten Caller-/Workerzustand bei Fehlern. Einzeljobs und Modellbatches
+überspringen bei Cachetreffern nachweislich die Datensatzmaterialisierung.
