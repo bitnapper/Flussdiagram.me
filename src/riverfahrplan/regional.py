@@ -1265,17 +1265,24 @@ def build_regional_site(
     native_area_dataset_key = None
     prepared_waterbodies = None
     if _native_region is not None:
+        retained_waterbodies = (_native_region.native_preparation
+            and _native_region.python_region_released and connected_waterbodies_backend == 'rust')
+        if (_native_region.native_preparation and _native_region.python_region_released
+                and _native_area_index is not None and areas_backend == 'rust'
+                and model_adapter_backend(model_backend) == 'rust' and has_boundaries):
+            native_area_dataset_key = _native_region.key
+        provenance_only = retained_waterbodies and (not has_boundaries or native_area_dataset_key is not None)
         if _native_region.python_region_released:
-            # Export the conservative Python view; keep the immutable native
-            # source available until eligible area lookups finish.
+            # Native preparation validates against source tags; only independent
+            # area/waterbody adapters need the complete coordinate/topology view.
             river_dataset = None
             publication_started = time.perf_counter()
-            dataset = _native_region.publication_dataset(source_catalogue, successful_dirs)
+            dataset = _native_region.publication_dataset(source_catalogue, successful_dirs,
+                **({'provenance_only':True} if provenance_only else {}))
             stage_times["publication_records_seconds"] = round(time.perf_counter() - publication_started, 3)
             stage_times["publication_records_counts"] = {
                 name: len(getattr(dataset, name)) for name in ("nodes", "ways", "relations")}
-        if (_native_region.native_preparation and _native_region.python_region_released
-                and connected_waterbodies_backend == 'rust'):
+        if retained_waterbodies:
             from .connected_waterbodies_rust import prepare as prepare_waterbodies
             preparation_started = time.perf_counter()
             publication_catalogue = catalogue_for_publication(
@@ -1285,11 +1292,7 @@ def build_regional_site(
                 rust_command=rust_command, reference=None, native_dataset_key=_native_region.key)
             del publication_catalogue
             stage_times['native_waterbody_preparation_seconds'] = round(time.perf_counter() - preparation_started, 3)
-        if (_native_region.native_preparation and _native_region.python_region_released
-                and _native_area_index is not None and areas_backend == 'rust'
-                and model_adapter_backend(model_backend) == 'rust' and has_boundaries):
-            native_area_dataset_key = _native_region.key
-        else:
+        if native_area_dataset_key is None:
             _native_region.close()
     stage_times["rivers_seconds"] = round(time.perf_counter() - stage_started, 3)
     stage_started = time.perf_counter()

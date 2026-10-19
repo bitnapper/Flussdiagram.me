@@ -1,8 +1,10 @@
 """Instrument one fresh regional CLI run; pass normal regional arguments through.
 
 Use --control-transport to execute the schema-54 adapter at the same early
-preparation point. Only preparation RPC frames are counted. Memory sampling
-includes this process and its descendants, resolving host /proc PID values.
+preparation point. Preparation RPC frames are counted separately from publication
+exports. Memory sampling includes this process and its descendants, resolving host /proc PID values.
+Use --control-provenance to retain schema 109 but restore the schema-108
+coordinate/topology export. Publication file and pipe bytes are reported apart.
 """
 import argparse
 import hashlib
@@ -15,6 +17,7 @@ from unittest.mock import patch
 
 from riverfahrplan import connected_waterbodies_rust as native
 from riverfahrplan import regional
+from riverfahrplan.native_regional import RetainedRegionalIndex
 from riverfahrplan.worker_session import RustWorkerSession
 
 
@@ -51,14 +54,17 @@ class Responses:
 def main():
     parser = argparse.ArgumentParser(description=__doc__, add_help=False)
     parser.add_argument('--measurement', type=Path, required=True)
-    parser.add_argument('--control-transport', action='store_true')
+    controls = parser.add_mutually_exclusive_group()
+    controls.add_argument('--control-transport', action='store_true')
+    controls.add_argument('--control-provenance', action='store_true')
     parser.add_argument('--guard-bytes', type=int, default=7 * 1024**3)
     options, arguments = parser.parse_known_args()
     sys.argv = [sys.argv[0], *arguments]
-    sessions, frames, manifests, final_stats = [], [], [], []
+    sessions, frames, manifests, final_stats, publications = [], [], [], [], []
     init, operation, close = RustWorkerSession.__init__, RustWorkerSession.operation, RustWorkerSession.close
     prepare = native.prepare
     write_manifest = regional.write_manifest
+    publication_dataset = RetainedRegionalIndex.publication_dataset
 
     def initialize(self, *a, **kw):
         init(self, *a, **kw)
@@ -71,6 +77,11 @@ def main():
                     (packet['op'] == 'call' and packet.get('mode') == '--connected-waterbodies'
                      and packet['request'].get('mode') == 'prepare'))
         value = operation(self, packet, **kw)
+        if packet['op'] == 'dataset_publication_file':
+            publications.append({'schema_version':value['schema_version'], 'file_bytes':value['bytes'],
+                'counts':value['counts'], 'chunks':value['chunks'],
+                'request_frame_bytes':self._measurement_send_bytes,
+                'response_frame_bytes':self._measurement_receive_bytes})
         if relevant:
             plan = value['plan'] if packet['op'] == 'dataset_waterbody_prepare' else value['result']['result']
             frames.append({'operation': packet['op'], 'request_frame_bytes': self._measurement_send_bytes,
@@ -88,6 +99,11 @@ def main():
     def control(*a, **kw):
         kw.pop('native_dataset_key', None)
         return prepare(*a, **kw)
+
+    def publication(*a, **kw):
+        if options.control_provenance or options.control_transport:
+            kw.pop('provenance_only', None)
+        return publication_dataset(*a, **kw)
 
     def manifest(*a, **kw):
         manifests.extend(session.stats() for session in sessions if not session._closed)
@@ -128,14 +144,16 @@ def main():
     try:
         with patch.object(RustWorkerSession, '__init__', initialize), patch.object(RustWorkerSession, 'operation', measured), \
              patch.object(RustWorkerSession, 'close', finish), patch.object(regional, 'write_manifest', manifest), \
+             patch.object(RetainedRegionalIndex, 'publication_dataset', publication), \
              patch.object(native, 'prepare', control if options.control_transport else prepare):
             code = regional.main()
     finally:
         seconds = time.perf_counter() - started
         done.set()
         watcher.join(timeout=2)
-    value = {'mode': 'adapter-control' if options.control_transport else 'retained', 'exit_code': code,
-             'cli_seconds': seconds, 'frames': frames, 'memory': memory,
+    value = {'mode': ('adapter-control' if options.control_transport else
+                     'full-publication-control' if options.control_provenance else 'retained'), 'exit_code': code,
+             'cli_seconds': seconds, 'frames': frames, 'publication_files':publications, 'memory': memory,
              'source_state_before_manifest': manifests, 'state_before_shutdown': final_stats,
              'all_workers_exited': all(s.process.poll() is not None for s in sessions)}
     options.measurement.parent.mkdir(parents=True, exist_ok=True)

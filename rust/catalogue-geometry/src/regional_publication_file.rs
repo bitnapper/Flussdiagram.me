@@ -21,16 +21,37 @@ struct Request {
 
 pub(super) fn write(data: &pbf::Imported, value: Value) -> Result<Value, String> {
     let r: Request = serde_json::from_value(value).map_err(|e| e.to_string())?;
-    if r.schema_version != 108 || r.record_limit_bytes == 0 || r.record_limit_bytes == u64::MAX {
+    if !matches!(r.schema_version, 108 | 110)
+        || r.record_limit_bytes == 0
+        || r.record_limit_bytes == u64::MAX
+    {
         return Err("invalid publication file export request".into());
     }
-    let selection = regional_records::publication_selection_files(
-        data,
-        r.river_way_ids,
-        r.river_bounds,
-        r.files,
-        r.input_limit_bytes,
-    )?;
+    let provenance_only = r.schema_version == 110;
+    let selection = if provenance_only {
+        if r.files != json!([]) {
+            return Err("provenance export does not accept model files".into());
+        }
+        let mut selected = regional_records::publication_selection(
+            data,
+            r.river_way_ids,
+            r.river_bounds,
+            Vec::new(),
+        )?;
+        selected.node_ids.clear();
+        selected
+            .way_ids
+            .retain(|id| regional_records::standing(&data.ways[id].tags));
+        selected
+    } else {
+        regional_records::publication_selection_files(
+            data,
+            r.river_way_ids,
+            r.river_bounds,
+            r.files,
+            r.input_limit_bytes,
+        )?
+    };
     if r.preserve_tag_order && data.tag_orders.is_none() {
         return Err("PBF tag-key order unavailable for this dataset".into());
     }
@@ -67,9 +88,17 @@ pub(super) fn write(data: &pbf::Imported, value: Value) -> Result<Value, String>
                 } else {
                     Vec::new()
                 };
-                let records =
-                    regional_records::records(data, nodes, ways, relations, r.preserve_tag_order)?;
-                let mut encoded = serde_json::to_vec(&json!({"schema_version":108,"field":field,"offset":batch*4096,"records":records})).map_err(|e|e.to_string())?;
+                let records = if provenance_only {
+                    regional_records::provenance_records(
+                        data,
+                        ways,
+                        relations,
+                        r.preserve_tag_order,
+                    )?
+                } else {
+                    regional_records::records(data, nodes, ways, relations, r.preserve_tag_order)?
+                };
+                let mut encoded = serde_json::to_vec(&json!({"schema_version":r.schema_version,"field":field,"offset":batch*4096,"records":records})).map_err(|e|e.to_string())?;
                 encoded.push(b'\n');
                 if encoded.len() as u64 > r.record_limit_bytes {
                     return Err("publication record byte limit exceeded".into());
@@ -82,7 +111,7 @@ pub(super) fn write(data: &pbf::Imported, value: Value) -> Result<Value, String>
         }
         writer.flush().map_err(|e| e.to_string())?;
         Ok(
-            json!({"schema_version":108,"output_path":r.output_path,"bytes":bytes,"sha256":format!("{:x}",digest.finalize()),"counts":counts,"chunks":chunks}),
+            json!({"schema_version":r.schema_version,"output_path":r.output_path,"bytes":bytes,"sha256":format!("{:x}",digest.finalize()),"counts":counts,"chunks":chunks}),
         )
     })();
     if result.is_err() {

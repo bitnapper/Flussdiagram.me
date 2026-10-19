@@ -131,7 +131,7 @@ class RetainedRegionalIndex:
                     obj.tags = {key: obj.tags[key] for key in orders[oid]}
         return dataset
 
-    def publication_dataset(self, catalogue, successful_dirs):
+    def publication_dataset(self, catalogue, successful_dirs, *, provenance_only=False):
         successful_dirs = list(successful_dirs)
         successful_ids = {path.name for path in successful_dirs}
         rivers = [f for f in catalogue['features'] if
@@ -141,8 +141,10 @@ class RetainedRegionalIndex:
             preserve_tag_order=self.native_preparation,
             river_way_ids=sorted({wid for f in rivers for wid in f['properties'].get('osm_way_ids', [])}),
             river_bounds=[f['bbox'] for f in rivers],
-            files=[{'river_id':directory.name,'input_path':str(directory/'river.json')}
-                   for directory in successful_dirs])
+            files=[] if provenance_only else [
+                {'river_id':directory.name,'input_path':str(directory/'river.json')}
+                for directory in successful_dirs],
+            **({'provenance_only':True} if provenance_only else {}))
         return self._restore_tag_orders(dataset)
 
     def retain_river(self, river_id):

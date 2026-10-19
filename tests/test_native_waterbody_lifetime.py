@@ -45,6 +45,8 @@ def test_owned_pbf_build_matches_adapter_with_unchanged_source_lifetime(case, ba
             views = []
             publication_dataset = RetainedRegionalIndex.publication_dataset
             def publication_view(*a, **kw):
+                if not retained:
+                    kw.pop('provenance_only', None)
                 view = publication_dataset(*a, **kw)
                 views.append(weakref.ref(view))
                 return view
