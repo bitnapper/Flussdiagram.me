@@ -133,7 +133,7 @@ def test_native_path_does_not_invoke_reference_writer(worker,tmp_path,monkeypatc
     assert set(files(tmp_path)) == {'sitemap.xml','robots.txt'}
 
 
-@pytest.mark.parametrize('change', ['schema','relative_root','relative_stage','outside','nonempty','max_urls','max_bytes','max_parts','quota','long','unknown'])
+@pytest.mark.parametrize('change', ['schema','relative_root','relative_stage','outside','nonempty','max_urls','max_bytes','max_parts','quota','long','unknown','entry_bytes','parts','index','root_stage'])
 def test_native_request_rejection_cleans_stage(change,worker,tmp_path):
     stage=tmp_path/'private';stage.mkdir()
     r=dict(schema_version=115,root=str(tmp_path),staging_root=str(stage),urls=['https://test/'],
@@ -145,7 +145,11 @@ def test_native_request_rejection_cleans_stage(change,worker,tmp_path):
     elif change == 'outside':r['root']=str(tmp_path/'other');Path(r['root']).mkdir()
     elif change == 'nonempty':(stage/'existing').write_text('keep')
     elif change in {'max_urls','max_bytes','max_parts'}:r[change]=0
-    elif change == 'quota':r['output_limit_bytes']=150
+    elif change == 'quota':r.update(output_limit_bytes=300,max_urls=1,urls=['https://test/1','https://test/2'])
+    elif change == 'entry_bytes':r['max_bytes']=140
+    elif change == 'parts':r.update(max_urls=1,max_parts=2,urls=['https://test/'+str(i) for i in range(4)])
+    elif change == 'index':r.update(max_urls=1,max_bytes=200,urls=['https://test/'+str(i) for i in range(4)])
+    elif change == 'root_stage':r['root']=str(stage)
     elif change == 'long':r['urls']=['🦖'*2048]
     else:r['extra']=True
     with pytest.raises(ValueError):native._run(worker,'--sitemap',r,10,decoder=lambda v:v)
