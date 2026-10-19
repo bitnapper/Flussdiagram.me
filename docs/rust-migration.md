@@ -1,5 +1,8 @@
 # Schrittweise Migration von Python nach Rust
 
+> Aktueller Implementierungsüberblick: [Migrationsstand 19. Oktober 2026](rust-migration-status-20261019.md).
+> Die ursprünglichen Planabschnitte unten sind keine aktuelle Liste offener Implementierungsaufgaben.
+
 Planstand: 12. Oktober 2026. Ausgangspunkt ist die
 [Projektprüfung](project-review-2026-10-11.md). Dieser Plan schaltet noch keine
 Komponente um. Python bleibt die Referenzimplementierung und der funktionsfähige
