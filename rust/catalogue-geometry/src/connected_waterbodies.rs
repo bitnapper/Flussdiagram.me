@@ -713,6 +713,18 @@ fn ports(r: Request, ctx: &Context) -> Result<Value, String> {
         json!({"data":{"name":r.model["name"],"river_id":r.model["river_id"],"area_m2":r.model["area_m2"],"waterbody_kind":r.model["waterbody_kind"],"center":center,"ports":ports},"primary":primary,"reason":reason}),
     )
 }
+pub(super) fn publication_ports(
+    model: Value,
+    geometry: Value,
+    rivers: Vec<Value>,
+    ctx: &Context,
+) -> Result<Value, String> {
+    let request = serde_json::from_value(json!({"schema_version":54,"mode":"ports",
+        "geos_library":"","geos_version":"","model":model,"geometry":geometry,"rivers":rivers}))
+    .map_err(|e| e.to_string())?;
+    ports(request, ctx)
+}
+
 pub fn run() -> Result<Value, String> {
     let r: Request = crate::worker_protocol::read_request().map_err(|e| e.to_string())?;
     if r.schema_version != 54 {

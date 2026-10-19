@@ -145,21 +145,23 @@ def prepare(dataset, catalogue, successful_ids, *, backend, rust_command, refere
     return actual
 
 
+def decode_ports(value, model, allowed):
+    if type(value) is not dict or set(value)!={'data','primary','reason'} or value['reason'] not in {'single_outflow','unique_through_watercourse','ambiguous_outflows','no_proven_outflow'}:raise ValueError('invalid native waterbody ports')
+    d=value['data'];fields=('name','river_id','area_m2','waterbody_kind','center','ports')
+    if type(d) is not dict or set(d)!=set(fields) or any(d[k]!=model.get(k) for k in fields[:4]) or type(d['center']) is not list or len(d['center'])!=2 or type(d['ports']) is not list:raise ValueError('invalid native diagram data')
+    pfields=('river_id','name','direction','evidence','lon','lat');decoded=[]
+    for p in d['ports']:
+        if type(p) is not dict or set(p)!=set(pfields) or p['river_id'] not in allowed or p['direction'] not in {'inflow','outflow','unknown'} or p['evidence'] not in {'directed_boundary_crossing','source_waterbody','mouth_receiver','boundary_contact','connected_catalogue_without_directed_port'} or any(type(p[k]) not in (int,float) or not math.isfinite(p[k]) for k in ('lon','lat')):raise ValueError('invalid native directed port')
+        decoded.append({k:p[k] for k in pfields})
+    if value['primary'] is not None and value['primary'] not in {p['river_id'] for p in decoded if p['direction']=='outflow'}:raise ValueError('invalid primary outflow')
+    data={k:d[k] for k in fields};data['ports']=decoded
+    return data,value['primary'],value['reason']
+
+
 def ports(model, geojson, rivers, fallback, *, backend, rust_command, reference):
     validate_backend(backend,rust_command)
     request=_request('ports');request.update(model=model,geometry=geojson,rivers=[{'connection':c,'model':m,'geojson':g,'fallback':fallback.get(c['river_id'])} for c,m,g in rivers])
-    def decode(value):
-        if type(value) is not dict or set(value)!={'data','primary','reason'} or value['reason'] not in {'single_outflow','unique_through_watercourse','ambiguous_outflows','no_proven_outflow'}:raise ValueError('invalid native waterbody ports')
-        d=value['data'];fields=('name','river_id','area_m2','waterbody_kind','center','ports')
-        if type(d) is not dict or set(d)!=set(fields) or any(d[k]!=model.get(k) for k in fields[:4]) or type(d['center']) is not list or len(d['center'])!=2 or type(d['ports']) is not list:raise ValueError('invalid native diagram data')
-        allowed={c['river_id'] for c,m,g in rivers};pfields=('river_id','name','direction','evidence','lon','lat');decoded=[]
-        for p in d['ports']:
-            if type(p) is not dict or set(p)!=set(pfields) or p['river_id'] not in allowed or p['direction'] not in {'inflow','outflow','unknown'} or p['evidence'] not in {'directed_boundary_crossing','source_waterbody','mouth_receiver','boundary_contact','connected_catalogue_without_directed_port'} or any(type(p[k]) not in (int,float) or not math.isfinite(p[k]) for k in ('lon','lat')):raise ValueError('invalid native directed port')
-            decoded.append({k:p[k] for k in pfields})
-        if value['primary'] is not None and value['primary'] not in {p['river_id'] for p in decoded if p['direction']=='outflow'}:raise ValueError('invalid primary outflow')
-        data={k:d[k] for k in fields};data['ports']=decoded
-        return data,value['primary'],value['reason']
-    actual=_execute(request,rust_command,decode)
+    actual=_execute(request,rust_command,lambda value: decode_ports(value,model,{c['river_id'] for c,m,g in rivers}))
     if backend=='compare':_check_compare(actual,reference(),'ports')
     return actual
 
