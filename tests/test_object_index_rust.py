@@ -10,6 +10,13 @@ from riverfahrplan.worker_session import RustWorkerSession
 from test_catalogue_tiles_rust import worker
 
 
+@pytest.fixture(autouse=True)
+def schema113_publication_control(monkeypatch):
+    # These tests exercise the retained schema-113 scanner boundary explicitly.
+    from functools import partial
+    monkeypatch.setattr(web, 'build_object_index', partial(web.build_object_index, _native_publication=False))
+
+
 CASES = [None, [], True, 3, 'See 🦖',
     {'node_id': 2, 'way_id': 3, 'relation_id': 4},
     {'extension': 10**400, 'node_ids': [10**400, -10**400, 2]},

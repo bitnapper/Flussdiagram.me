@@ -35,6 +35,7 @@ mod model_transfers;
 mod model_underground;
 mod network_projection;
 mod object_index;
+mod object_publication;
 mod osm_metadata;
 mod passage_nodes;
 mod passage_polygons;
@@ -427,6 +428,10 @@ fn main() {
         }
         if args.len() == 1 && args[0] == "--object-index" {
             println!("{}", object_index::run()?);
+            return Ok(());
+        }
+        if args.len() == 1 && args[0] == "--object-publication" {
+            println!("{}", object_publication::run()?);
             return Ok(());
         }
         if args.len() == 1 && args[0] == "--ordered-json" {

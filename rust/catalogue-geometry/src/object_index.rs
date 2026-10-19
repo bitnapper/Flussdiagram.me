@@ -5,15 +5,15 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::io::Read;
 use std::path::PathBuf;
 
-const SAFE_ID: u64 = 9_007_199_254_740_991;
+pub(super) const SAFE_ID: u64 = 9_007_199_254_740_991;
 const INPUT_LIMIT: u64 = 512 * 1024 * 1024;
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
-struct File {
-    path: PathBuf,
-    bytes: u64,
-    mtime_ns: i64,
+pub(super) struct File {
+    pub(super) path: PathBuf,
+    pub(super) bytes: u64,
+    pub(super) mtime_ns: i64,
 }
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -102,6 +102,48 @@ fn stamp(metadata: &std::fs::Metadata) -> Result<i64, String> {
     };
     i64::try_from(nanos).map_err(|e| e.to_string())
 }
+pub(super) fn open_file(
+    root: &std::path::Path,
+    input: &File,
+    limit: u64,
+) -> Result<std::fs::File, String> {
+    if !input.path.is_absolute() || input.bytes > limit {
+        return Err("invalid object-index input path/limit".into());
+    }
+    let path = input.path.canonicalize().map_err(|e| e.to_string())?;
+    if !path.starts_with(&root) {
+        return Err("object-index input outside root".into());
+    }
+    let file = std::fs::File::open(path).map_err(|e| e.to_string())?;
+    let metadata = file.metadata().map_err(|e| e.to_string())?;
+    if !metadata.is_file() || metadata.len() != input.bytes || stamp(&metadata)? != input.mtime_ns {
+        return Err("object-index input stamp mismatch".into());
+    }
+    Ok(file)
+}
+pub(super) fn file_keys(
+    root: &std::path::Path,
+    input: &File,
+    limit: u64,
+) -> Result<BTreeSet<String>, String> {
+    let file = open_file(root, input, limit)?;
+    let mut bytes = Vec::new();
+    (&file)
+        .take(limit + 1)
+        .read_to_end(&mut bytes)
+        .map_err(|e| e.to_string())?;
+    let after = file.metadata().map_err(|e| e.to_string())?;
+    if bytes.len() as u64 != input.bytes
+        || after.len() != input.bytes
+        || stamp(&after)? != input.mtime_ns
+    {
+        return Err("object-index input changed while reading".into());
+    }
+    let data: &RawValue = serde_json::from_slice(&bytes).map_err(|e| e.to_string())?;
+    let mut keys = BTreeSet::new();
+    identities(data, &mut keys)?;
+    Ok(keys)
+}
 fn build(request: Request) -> Result<Value, String> {
     if request.schema_version != 113
         || request.files.len() > 32
@@ -114,37 +156,7 @@ fn build(request: Request) -> Result<Value, String> {
     let root = request.root.canonicalize().map_err(|e| e.to_string())?;
     let mut records = Vec::new();
     for input in request.files {
-        if !input.path.is_absolute() || input.bytes > request.input_limit_bytes {
-            return Err("invalid object-index input path/limit".into());
-        }
-        let path = input.path.canonicalize().map_err(|e| e.to_string())?;
-        if !path.starts_with(&root) {
-            return Err("object-index input outside root".into());
-        }
-        let file = std::fs::File::open(path).map_err(|e| e.to_string())?;
-        let metadata = file.metadata().map_err(|e| e.to_string())?;
-        if !metadata.is_file()
-            || metadata.len() != input.bytes
-            || stamp(&metadata)? != input.mtime_ns
-        {
-            return Err("object-index input stamp mismatch".into());
-        }
-        let mut bytes = Vec::new();
-        (&file)
-            .take(request.input_limit_bytes + 1)
-            .read_to_end(&mut bytes)
-            .map_err(|e| e.to_string())?;
-        let after = file.metadata().map_err(|e| e.to_string())?;
-        if bytes.len() as u64 != input.bytes
-            || after.len() != input.bytes
-            || stamp(&after)? != input.mtime_ns
-        {
-            return Err("object-index input changed while reading".into());
-        }
-        let data: &RawValue = serde_json::from_slice(&bytes).map_err(|e| e.to_string())?;
-        let mut keys = BTreeSet::new();
-        identities(data, &mut keys)?;
-        records.push(json!({"keys": keys}));
+        records.push(json!({"keys": file_keys(&root, &input, request.input_limit_bytes)?}));
     }
     Ok(json!({"schema_version":113,"records":records}))
 }
