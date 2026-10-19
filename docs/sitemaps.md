@@ -50,8 +50,52 @@ erzeugte HTML-Seiten gehören nicht zu dieser Fehlerisolationsgrenze.
 
 ## Prüfung
 
-Die Abnahme und Messwerte werden nach Abschluss ergänzt. Der reproduzierbare
-Sechslaufvergleich steht in `scripts/check-sitemaps.py`; er schaltet ausschließlich
-diesen Schreiber um und vergleicht sämtliche öffentlichen Dateihashes mit der
-vorherigen Niedersachsen-Abnahme. Ein nativer Aufruf fügt gegenüber dem bisherigen
-Python-Schreiber einen RPC hinzu; geringerer Pipe-Verkehr wird hier nicht erwartet.
+Die vollständige lokale Python-Suite besteht **11.905 Tests in 364,57 Sekunden**
+in einem grünen Lauf, ohne Skips. Dazu kommen **76 Rust-Tests**, Formatprüfung,
+Clippy über alle Targets mit `-D warnings` und der Wheel-Installationstest.
+Die neue Schnittstelle umfasst 60 Python-Testfälle: direkte und Session-Aufrufe,
+Rust/Compare, vollständige SEO-Parität, Unicode-/XML-Grenzen, Aufteilung,
+veraltete Teile, manipulierte Antworten/Dateien und Fehlerisolierung.
+Der genaue [Suite-Nachweis](migration-proofs/full-suite-schema115-20261019.json)
+ist ein lokales Ergebnis, kein CI-Ergebnis.
+
+Der reproduzierbare Sechslaufvergleich steht in `scripts/check-sitemaps.py`:
+
+```sh
+PYTHONPATH=src python scripts/check-sitemaps.py \
+  --pbf-input /tmp/niedersachsen-261015.osm.pbf \
+  --osmium-command /tmp/osmium-runtime/usr/bin/osmium \
+  --rust-command /path/to/riverfahrplan-catalogue-geometry
+```
+
+Er schaltet ausschließlich diesen Schreiber um. Drei frische Builds pro Modus
+laufen paarweise in wechselnder Reihenfolge, mit demselben Code, Binary, PBF,
+Ressourcen und acht Gewässerkennungen. Alle öffentlichen Dateihashes werden mit
+der vorherigen Niedersachsen-Abnahme verglichen. Ein nativer Aufruf fügt
+einen RPC gegenüber dem Python-Schreiber hinzu; geringerer Pipe-Verkehr wird
+hier nicht erwartet.
+
+Alle sechs Builds bestehen: jeweils **608 bytegleiche öffentliche Dateien**,
+identische Build-Berichte nach Entfernen ausschließlich von `slowest_phase`
+und identische Cache-Inhalte nach Normalisierung ausschließlich der Modell-mtime.
+Keine wiederverwendeten Gewässer, Batchfehler, Guard-Auslösungen oder
+Staging-Reste; sämtliche Worker wurden beendet und gehaltene Quellen freigegeben.
+Der [vollständige Bericht](migration-proofs/niedersachsen-sitemaps-20261019.json)
+enthält Eingabe-/Binary-/Quellhashes und alle Einzelmessungen.
+
+| Median | Python-Schreiber | Nativer Schreiber |
+| --- | ---: | ---: |
+| Sitemap-/robots-Phase | 0.381 ms | 2.290 ms |
+| Sitemap-RPCs | 0 | 1 |
+| Anfrage + Antwort | 0 Bytes | 2883 Bytes |
+| Instrumentierter Gesamtlauf | 88.602 s | 93.342 s |
+| Abgetastete Prozessbaum-RSS-Spitze | 4067266560 Bytes | 4133691392 Bytes |
+
+Die native Phase kostet hier rund 1.91 ms zusätzlich.
+Dieser Schritt schließt eine Sprachgrenze; er weist keine Gesamtbeschleunigung
+oder Speicherverbesserung nach. Gesamtlaufwerte enthalten natürliche Streuung,
+Python-Start/Imports sind ausgeschlossen. Die RSS-Abtastung erfolgt nominal alle
+50 ms und kann gemeinsam genutzte Seiten mehrfach zählen. Es gibt weder eine
+physische I/O-Messung noch einen erzwungen kalten Dateisystemcache. Die kleine
+Gewässerauswahl erreicht keine reale 50.000-URL-Grenze; Teilung und Limits sind
+zusätzlich gezielt über verkleinerte Grenzen geprüft.
