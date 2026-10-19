@@ -53,6 +53,7 @@ mod river_document;
 mod river_geojson;
 mod river_render_plan;
 mod river_svg;
+mod seo_html;
 mod side_feature_assembly;
 mod side_groups;
 mod side_metadata;
@@ -429,6 +430,10 @@ fn main() {
         }
         if args.len() == 1 && args[0] == "--object-index" {
             println!("{}", object_index::run()?);
+            return Ok(());
+        }
+        if args.len() == 1 && args[0] == "--seo-html" {
+            println!("{}", seo_html::run()?);
             return Ok(());
         }
         if args.len() == 1 && args[0] == "--sitemap" {

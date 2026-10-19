@@ -1,0 +1,29 @@
+{
+  "schema_version": 1,
+  "completed": true,
+  "base_commit": "cb3babe0d40d8a0d7d0740d58baa42d08bed4be1",
+  "python": "3.12.14",
+  "worker_sha256": "592513dd56cb62343800ef5319c172694c34088fe098aa7e404f26f5700fc222",
+  "targeted_python": {
+    "passed": 237,
+    "new_html_cases": 83
+  },
+  "rust_tests": {
+    "passed": 78,
+    "failed": 0
+  },
+  "cargo_fmt_check": "passed",
+  "clippy_all_targets_deny_warnings": "passed",
+  "wheel_installation_smoke": "passed",
+  "python_full_suite": {
+    "status": "passed",
+    "invocation": "PATH=/root/.cargo/bin:$PATH PYTHONPATH=src RIVERFAHRPLAN_TEST_RUST_COMMAND=/workspace/scratch/34ed4e7a8aa1/repo/rust/catalogue-geometry/target/release/riverfahrplan-catalogue-geometry RIVERFAHRPLAN_TEST_OSMIUM_COMMAND=/tmp/osmium-runtime/usr/bin/osmium python -m pytest -q",
+    "passed": 11988,
+    "failed": 0,
+    "skipped": 0,
+    "seconds": 375.79,
+    "summary": "11988 passed in 375.79s (0:06:15)"
+  },
+  "scope": "One complete green local Python invocation with native worker and osmium enabled, plus native/static/installation checks. Not a CI result.",
+  "code_commit": "47455c79713d29a095dfe7b05ee9b5ce7f532152"
+}

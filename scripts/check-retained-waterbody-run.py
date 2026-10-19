@@ -69,6 +69,7 @@ def main():
     controls.add_argument('--control-object-index', action='store_true')
     controls.add_argument('--control-object-publication', action='store_true')
     controls.add_argument('--control-sitemap', action='store_true')
+    controls.add_argument('--control-seo-html', action='store_true')
     parser.add_argument('--guard-bytes', type=int, default=7 * 1024**3)
     options, arguments = parser.parse_known_args()
     sys.argv = [sys.argv[0], *arguments]
@@ -83,6 +84,8 @@ def main():
     object_frames, object_measurements = [], []
     sitemap_frames, sitemap_measurements = [], []
     write_sitemaps = web_assets._write_sitemaps
+    html_frames, html_measurements = [], []
+    write_html = web_assets._write_seo_html
     build_object_index = web_assets.build_object_index
     write_web_catalogue = regional.write_web_catalogue
     publishing = False
@@ -104,6 +107,12 @@ def main():
                      [{'bytes': r['stamp'][2]} for r in request['records'] if r['keys'] is None])
             object_frames.append({'schema_version': request['schema_version'],
                 'files': len(files), 'input_bytes': sum(f['bytes'] for f in files),
+                'request_frame_bytes': self._measurement_send_bytes,
+                'response_frame_bytes': self._measurement_receive_bytes})
+        if packet['op'] == 'call' and packet.get('mode') == '--seo-html':
+            html_frames.append({'schema_version': packet['request']['schema_version'],
+                'records': len(packet['request']['records']),
+                'template_bytes': sum(t['bytes'] for t in packet['request']['templates']),
                 'request_frame_bytes': self._measurement_send_bytes,
                 'response_frame_bytes': self._measurement_receive_bytes})
         if packet['op'] == 'call' and packet.get('mode') == '--sitemap':
@@ -179,6 +188,13 @@ def main():
             'python_model_reads': reads, 'manifest_model_paths': len(model_paths)})
         return result
 
+    def html(destination, entries, versions, site_url, **kw):
+        started = time.perf_counter()
+        if options.control_seo_html: kw = {}
+        result = write_html(destination, entries, versions, site_url, **kw)
+        html_measurements.append({'seconds': time.perf_counter() - started})
+        return result
+
     def sitemaps(destination, urls, site_url, **kw):
         started = time.perf_counter()
         if options.control_sitemap:
@@ -238,6 +254,7 @@ def main():
              patch.object(water, '_publish_prepared_waterbodies', publication_phase), \
              patch.object(regional, '_publish_prepared_waterbodies', publication_phase), \
              patch.object(regional, 'write_web_catalogue', tiles), \
+             patch.object(web_assets, '_write_seo_html', html), \
              patch.object(web_assets, '_write_sitemaps', sitemaps), \
              patch.object(web_assets, 'build_object_index', objects), \
              patch.object(native, 'prepare', control if options.control_transport else prepare):
@@ -259,6 +276,8 @@ def main():
     value['tile_rpc_frames'] = tile_frames
     value['object_index_rpc_frames'] = object_frames
     value['object_index_measurements'] = object_measurements
+    value['seo_html_rpc_frames'] = html_frames
+    value['seo_html_measurements'] = html_measurements
     value['sitemap_rpc_frames'] = sitemap_frames
     value['sitemap_measurements'] = sitemap_measurements
     options.measurement.parent.mkdir(parents=True, exist_ok=True)
