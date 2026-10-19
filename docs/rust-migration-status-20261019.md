@@ -16,7 +16,7 @@ Referenzalgorithmen als auch dünne Adapter und weiterhin eigenständige Werkzeu
 | Durchflossene Gebiete | Native Schnittberechnung und dateibasierte Modellergänzung integriert. |
 | Stehende Gewässer | Vorbereitung aus der gehaltenen Quelle; Veröffentlichung in einem nativen Auftrag mit Python-Ausgabeprüfung. |
 | Webkatalog/Kacheln | Native Berechnung; #490 liest geprüfte fertige Indizes über Dateien. |
-| Objektverweis-Index | Neuer Schema-113-Scanner in Abnahme; Python aggregiert und schreibt weiterhin die 256 Shards und den Cache. |
+| Objektverweis-Index | Schema-113-Scanner lokal geprüft, Review ausstehend; Python aggregiert und schreibt weiterhin die 256 Shards und den Cache. |
 
 Die Komponenten sind damit nicht aus Python entfernt. Der Python-Pfad bleibt
 Referenz und Rückkehrmöglichkeit; native Backends werden ausdrücklich ausgewählt.
@@ -39,6 +39,12 @@ Für #490 wurden sämtliche 11.676 gesammelten Python-Testfälle erfolgreich gep
 Repositorydateien. Das war kein einzelner vollständig grüner Lauf und kein CI-Lauf.
 Der genaue [Prüfbericht](migration-proofs/full-suite-schema112-20261019.json)
 hält diese Unterscheidung fest. Er gilt nicht automatisch für spätere Änderungen.
+
+Der Schema-113-Schritt besteht 372 gezielte Python- und 72 Rust-Tests sowie
+sechs bytegleiche Niedersachsen-Builds. Python-Modellreads fallen von 40 auf null,
+die Objektindexphase von 0,124 auf 0,081 s. Für den gesamten Build ist dabei weder
+eine Laufzeit- noch eine Speicherverbesserung nachgewiesen. Details:
+[Native Objektverweise](object-identities.md).
 
 ## Wesentliche verbleibende Python-Arbeit
 

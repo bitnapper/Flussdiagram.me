@@ -35,6 +35,19 @@ Scan/protocol/validation errors leave existing shards/cache unchanged. Final
 OS-level file writes retain the existing per-file behavior, with no site-wide
 transaction guarantee. Rebuild the worker for schema 113.
 
+## Targeted validation
+
+372 Python cases pass across eleven modules, including 80 new identity-scan
+cases. They cover Python/Rust/Compare byte equality in one-shot and persistent
+workers, 67-file batch partitioning, direct native reads without Python model
+loading/traversal, warm cache reuse, invalidation, duplicate entries and removal.
+Failure coverage includes malformed/nonfinite/invalid-Unicode inputs, path/stamp/
+length/limit/schema failures, corrupt responses, valid-but-wrong keys in Compare,
+and a third-batch failure preserving the entire prior shard/cache generation.
+All 72 Rust tests pass, including three new raw-number/type/duplicate-member
+cases. rustfmt and Clippy `--all-targets -- -D warnings` pass. The full Python
+suite was not rerun for schema 113; the earlier full inventory is recorded below.
+
 ## Reproduction
 
 ```bash
@@ -64,3 +77,32 @@ The complete 11,676-case schema-112 test inventory was verified before this phas
 repository files. Details are in
 [the separate validation record](migration-proofs/full-suite-schema112-20261019.json).
 That result does not claim full-suite validation of schema 113.
+
+## Pinned Niedersachsen result (19 October 2026)
+
+Three fresh runs per variant reproduce all 608 public file hashes from the
+previous acceptance. Reports agree after removing only `slowest_phase`. No
+cache reuse, batch errors, memory-guard intervention or staging remnants occurred;
+all retained state was released and every worker exited. Implementation source
+hashes and the worker hash remained unchanged across the six runs.
+
+| Median | Python scan | Native scan |
+| --- | ---: | ---: |
+| Python model reads | 40 | 0 |
+| Python logical model bytes | 2,134,765 | 0 |
+| Object-index phase seconds | 0.124172 | 0.080846 |
+| Added native RPCs | 0 | 2 |
+| Native request bytes | 0 | 5,612 |
+| Native response bytes | 0 | 86,050 |
+| Instrumented regional.main seconds | 86.778 | 88.450 |
+| Sampled process-tree peak RSS bytes | 4,074,582,016 | 4,131,565,568 |
+
+Rust still reads the same 2,134,765 model-file bytes; only Python model loading
+and traversal disappear. Descriptors and returned keys add 91,662 worker pipe
+bytes where Python previously needed no worker call. The phase saves about
+43 ms in this selection. There is no measured improvement in whole-build median
+time or peak RSS, and no causal attribution of their variation. This is a small
+remaining language boundary, not a major whole-build performance result.
+
+Full hashes, measurements and limits are in
+[the acceptance proof](migration-proofs/niedersachsen-object-identities-20261019.json).
