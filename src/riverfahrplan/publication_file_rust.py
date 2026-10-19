@@ -23,9 +23,10 @@ def _uint(value):
     return type(value) is int and 0 <= value < 2**64
 
 
-def _read(path, ack, key, limit):
+def _read(path, ack, key, limit, *, provenance_only=False):
+    schema = 110 if provenance_only else 108
     if (type(ack) is not dict or set(ack) != {'schema_version','key','output_path','bytes','sha256','counts','chunks'}
-            or type(ack['schema_version']) is not int or ack['schema_version'] != 108 or ack['key'] != key
+            or type(ack['schema_version']) is not int or ack['schema_version'] != schema or ack['key'] != key
             or ack['output_path'] != str(path) or not _uint(ack['bytes']) or not _uint(ack['chunks'])
             or type(ack['sha256']) is not str or len(ack['sha256']) != 64
             or any(c not in '0123456789abcdef' for c in ack['sha256'])
@@ -33,6 +34,8 @@ def _read(path, ack, key, limit):
             or any(not _uint(n) for n in ack['counts'].values())
             or ack['chunks'] != sum((n+4095)//4096 for n in ack['counts'].values())):
         raise ValueError('invalid publication file acknowledgement')
+    if provenance_only and ack['counts']['node_ids']:
+        raise ValueError('provenance export contains coordinates')
     dataset = OsmDataset(); digest = hashlib.sha256(); count = 0
     with path.open('rb') as stream:
         for field, (kind, collection) in FIELDS.items():
@@ -44,7 +47,7 @@ def _read(path, ack, key, limit):
                 count += len(raw); digest.update(raw)
                 frame = json.loads(raw)
                 if (type(frame) is not dict or set(frame) != {'schema_version','field','offset','records'}
-                        or type(frame['schema_version']) is not int or frame['schema_version'] != 108
+                        or type(frame['schema_version']) is not int or frame['schema_version'] != schema
                         or frame['field'] != field or type(frame['offset']) is not int or frame['offset'] != offset
                         or type(frame['records']) is not dict or set(frame['records']) != {'elements'}
                         or type(frame['records']['elements']) is not list
@@ -54,6 +57,13 @@ def _read(path, ack, key, limit):
                     if (type(obj) is not dict or obj.get('type') != kind or type(obj.get('id')) is not int
                             or not -(2**63) <= obj['id'] < 2**63):
                         raise ValueError('invalid publication record identity')
+                    if provenance_only:
+                        topology = 'nodes' if kind == 'way' else 'members'
+                        if (set(obj) - {'tag_keys'} != {'type','id','tags',topology}
+                                or type(obj.get(topology)) is not list or obj[topology]
+                                or type(obj.get('tags')) is not dict
+                                or any(type(k) is not str or type(v) is not str for k,v in obj['tags'].items())):
+                            raise ValueError('invalid publication provenance record')
                 merge_records(dataset, frame['records'])
             if len(getattr(dataset, collection)) != total:
                 raise ValueError('invalid publication record count')
@@ -62,12 +72,13 @@ def _read(path, ack, key, limit):
     return dataset
 
 
-def read_publication_file(session, key, *, files, river_way_ids, river_bounds, preserve_tag_order):
+def read_publication_file(session, key, *, files, river_way_ids, river_bounds, preserve_tag_order, provenance_only=False):
     with TemporaryDirectory(prefix='riverfahrplan-publication-') as directory:
         path = Path(directory)/'publication.jsonl'
         ack = session.dataset_publication_file(key, files=files, river_way_ids=river_way_ids,
-            river_bounds=river_bounds, preserve_tag_order=preserve_tag_order, output_path=path)
+            river_bounds=river_bounds, preserve_tag_order=preserve_tag_order, output_path=path,
+            **({'provenance_only':True} if provenance_only else {}))
         try:
-            return _read(path, ack, key, session._response_limit)
+            return _read(path, ack, key, session._response_limit, provenance_only=provenance_only)
         except (OSError, TypeError, KeyError, UnicodeError) as error:
             raise ValueError(f'invalid native publication file: {error}') from error

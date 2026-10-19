@@ -1,5 +1,9 @@
 # Stehende Gewässer aus der gehaltenen Quelle vorbereiten
 
+Folgeschritt: [Schema 110](publication-provenance.md) ersetzt die hier noch
+vollständige Python-Publikationsansicht für geeignete native Builds durch
+eine reine Provenienzansicht. Der folgende Nachweis beschreibt Schema 109.
+
 `dataset_waterbody_prepare` (Schema 109) berechnet den bisherigen Wasserflächenplan
 direkt aus einer gehaltenen OSM-Quelle. Python überträgt Kataloggeometrien,
 erfolgreiche Flussidentitäten sowie die bestehenden GEOS-/PROJ- und

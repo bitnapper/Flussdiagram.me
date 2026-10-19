@@ -10,6 +10,26 @@ pub(super) fn records(
     relations: Vec<i64>,
     preserve_tag_order: bool,
 ) -> Result<Value, String> {
+    export_records(data, nodes, ways, relations, preserve_tag_order, true)
+}
+
+pub(super) fn provenance_records(
+    data: &pbf::Imported,
+    ways: Vec<i64>,
+    relations: Vec<i64>,
+    preserve_tag_order: bool,
+) -> Result<Value, String> {
+    export_records(data, Vec::new(), ways, relations, preserve_tag_order, false)
+}
+
+fn export_records(
+    data: &pbf::Imported,
+    nodes: Vec<i64>,
+    ways: Vec<i64>,
+    relations: Vec<i64>,
+    preserve_tag_order: bool,
+    topology: bool,
+) -> Result<Value, String> {
     let orders = if preserve_tag_order {
         Some(
             data.tag_orders
@@ -41,7 +61,8 @@ pub(super) fn records(
             return Err("duplicate exported way ID".into());
         }
         let w = data.ways.get(&id).ok_or("unknown exported way")?;
-        let mut record = json!({"type":"way","id":id,"nodes":w.nodes,"tags":w.tags});
+        let nodes = if topology { json!(w.nodes) } else { json!([]) };
+        let mut record = json!({"type":"way","id":id,"nodes":nodes,"tags":w.tags});
         if let Some(orders) = orders {
             if let Some(keys) = orders.ways.get(&id) {
                 record["tag_keys"] = json!(keys);
@@ -55,7 +76,12 @@ pub(super) fn records(
             return Err("duplicate exported relation ID".into());
         }
         let r = data.relations.get(&id).ok_or("unknown exported relation")?;
-        let mut record = json!({"type":"relation","id":id,"members":r.members,"tags":r.tags});
+        let members = if topology {
+            json!(r.members)
+        } else {
+            json!([])
+        };
+        let mut record = json!({"type":"relation","id":id,"members":members,"tags":r.tags});
         if let Some(orders) = orders {
             if let Some(keys) = orders.relations.get(&id) {
                 record["tag_keys"] = json!(keys);
@@ -65,7 +91,7 @@ pub(super) fn records(
     }
     Ok(json!({"elements":out}))
 }
-fn standing(tags: &raw::Tags) -> bool {
+pub(super) fn standing(tags: &raw::Tags) -> bool {
     if raw::tag(tags, "waterway") == "riverbank"
         || raw::tag(tags, "natural") != "water" && raw::tag(tags, "landuse") != "reservoir"
     {

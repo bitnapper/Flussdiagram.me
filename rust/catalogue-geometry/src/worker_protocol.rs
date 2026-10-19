@@ -1342,8 +1342,11 @@ pub(crate) fn serve(limit: usize) -> Result<(), String> {
                                         schema_version,
                                         request,
                                     } => {
-                                        if schema_version != 108 {
-                                            Err("publication file export requires schema 108"
+                                        if !matches!(schema_version, 108 | 110)
+                                            || request["schema_version"].as_u64()
+                                                != Some(schema_version as u64)
+                                        {
+                                            Err("publication file export requires matching schema 108 or 110"
                                                 .into())
                                         } else {
                                             store
