@@ -40,17 +40,45 @@ def _check_compare(actual, expected, label):
         raise ValueError(f'Rust/Python standing-water {label} mismatch')
 
 
+def _preparation_dataset(dataset, rivers):
+    """Keep only objects read by standing-water preparation, in source order."""
+    from .connected_waterbodies import _kind
+    from .osm import OsmDataset
+
+    if not rivers:
+        return OsmDataset()
+    relations = {key: relation for key, relation in dataset.relations.items()
+                 if _kind(relation.tags) and relation.tags.get('type') == 'multipolygon'}
+    # Include all member roles, even unknown ones: the existing native reader
+    # checks their boundary completeness before attempting polygon assembly.
+    required_ways = {reference_id(member.get('ref')) for relation in relations.values()
+                     for member in relation.members if member.get('type') == 'way'}
+    required_ways.update(way_id for river in rivers
+                         for way_id in river['properties'].get('osm_way_ids', []))
+    ways = {key: way for key, way in dataset.ways.items()
+            if key in required_ways or (_kind(way.tags) and len(way.node_ids) >= 4
+                                      and way.node_ids[0] == way.node_ids[-1])}
+    required_nodes = {node_id for way in ways.values() for node_id in way.node_ids}
+    nodes = {key: node for key, node in dataset.nodes.items() if key in required_nodes}
+    return OsmDataset(nodes=nodes, ways=ways, relations=relations)
+
+
 def prepare(dataset, catalogue, successful_ids, *, backend, rust_command, reference):
+    from .connected_waterbodies import _kind
     validate_backend(backend,rust_command)
     request=_request('prepare')
     rivers=[f for f in catalogue['features']
             if (f['properties'].get('river_id') or f['properties'].get('wikidata_id')) in successful_ids
             and f.get('geometry')]
+    scoped = _preparation_dataset(dataset, rivers)
     def coordinate(v): return v if math.isfinite(v) else None
     request.update(geodesic_runtime=geodesic_runtime_contract(),sum_mode='compensated' if sum([1e16,1.,1.])==1e16+2. else 'plain',
-        nodes=[{'id':key,'lon':coordinate(n.lon),'lat':coordinate(n.lat)} for key,n in dataset.nodes.items()],
-        ways=[{'key':key,'id':w.osm_id,'nodes':w.node_ids,'tags':w.tags} for key,w in dataset.ways.items()],
-        relations=[{'id':r.osm_id,'tags':r.tags,'members':[{'object_type':m.get('type'),'reference':reference_id(m.get('ref')),'role':m.get('role')} for m in r.members]} for r in dataset.relations.values()],
+        nodes=[{'id':key,'lon':coordinate(n.lon),'lat':coordinate(n.lat)} for key,n in scoped.nodes.items()],
+        # Non-standing ways supply node contacts only; their tags cannot appear
+        # in a waterbody model. Keep candidate tags intact for provenance.
+        ways=[{'key':key,'id':w.osm_id,'nodes':w.node_ids,'tags':w.tags if _kind(w.tags) else {}}
+              for key,w in scoped.ways.items()],
+        relations=[{'id':r.osm_id,'tags':r.tags,'members':[{'object_type':m.get('type'),'reference':reference_id(m.get('ref')),'role':m.get('role')} for m in r.members]} for r in scoped.relations.values()],
         catalogue={**catalogue,'features':rivers},successful_ids=sorted(successful_ids))
     known={'way':{w.osm_id:w for w in dataset.ways.values()},'relation':{r.osm_id:r for r in dataset.relations.values()}}
     model_fields=('entity_kind','river_id','wikidata_id','name','waterbody_kind','area_m2','perimeter_m','connections','metadata','events','branches','passages','source_branches')
