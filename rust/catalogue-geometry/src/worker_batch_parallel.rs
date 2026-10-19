@@ -87,7 +87,7 @@ struct Task {
 }
 struct Run {
     configuration: Value,
-    include_graph: bool,
+    options: Options,
     epoch: Instant,
     active: Arc<AtomicUsize>,
     peak: Arc<AtomicUsize>,
@@ -156,7 +156,7 @@ fn model_task(task: Task, slot: usize, run: &Run) -> Outcome {
             job.clone(),
             dataset_key,
             &run.configuration,
-            run.include_graph,
+            run.options,
             selection_seconds,
         ) {
             Ok(row) => {
@@ -178,12 +178,12 @@ impl Store {
         key: &str,
         jobs: Vec<Job>,
         configuration: Value,
-        include_graph: bool,
+        options: Options,
         workers: usize,
     ) -> Result<Value, String> {
         let run = Run {
             configuration,
-            include_graph,
+            options,
             epoch: Instant::now(),
             active: Arc::new(AtomicUsize::new(0)),
             peak: Arc::new(AtomicUsize::new(0)),
@@ -300,6 +300,7 @@ impl Store {
                             Ok(retained) => outcome.row["retained"] = retained,
                             Err(message) => {
                                 outcome.row.as_object_mut().unwrap().remove("retained");
+                                outcome.row.as_object_mut().unwrap().remove("qa");
                                 outcome.row["status"] = json!("error");
                                 outcome.row["error"] = json!({"phase":"result","message":message});
                             }
@@ -311,7 +312,7 @@ impl Store {
             let threads_started = lanes.iter().filter(|lane| lane.is_some()).count();
             drop(lanes); // Close all inputs and join every thread before replying.
             Ok(
-                json!({"schema_version":86,"execution":"parallel","jobs":results,
+                json!({"schema_version":if options.prepare_qa {118} else {86},"execution":"parallel","jobs":results,
             "parallel":{"workers_requested":workers,"max_active_workers":run.peak.load(Ordering::SeqCst),
                 "threads_started":threads_started,"thread_policy":"reuse_per_batch",
                 "waves":jobs.len().div_ceil(workers),"budget_policy":"dataset_weighted_per_wave"}}),

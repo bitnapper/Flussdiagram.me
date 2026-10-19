@@ -21,6 +21,11 @@ struct Configuration {
     branches: crate::model_branches::Configuration,
     finalize: crate::model_complete::Configuration,
 }
+#[derive(Clone, Copy)]
+pub(super) struct Options {
+    pub(super) include_graph: bool,
+    pub(super) prepare_qa: bool,
+}
 impl Store {
     fn discard_batch_key(&mut self, key: &str) {
         if let Some((_, bytes)) = self.values.remove(key) {
@@ -39,15 +44,23 @@ impl Store {
         schema_version: u32,
         jobs: Vec<Job>,
         configuration: Value,
-        include_graph: bool,
+        options: Options,
         workers: usize,
     ) -> Result<Value, String> {
         if !(1..=32).contains(&workers)
-            || schema_version != if workers == 1 { 85 } else { 86 }
+            || schema_version
+                != if options.prepare_qa {
+                    118
+                } else if workers == 1 {
+                    85
+                } else {
+                    86
+                }
+            || options.prepare_qa && !options.include_graph
             || jobs.len() > 1024
         {
             return Err(
-                "regional model batch requires schema 85/workers=1 or schema 86/workers=2..32 and at most 1024 jobs".into(),
+                "regional model batch requires schema 85/86 or schema 118 with prepared QA and graph, workers=1..32 and at most 1024 jobs".into(),
             );
         }
         if !self.datasets.contains_key(key) || !self.regional_indices.contains_key(key) {
@@ -77,7 +90,7 @@ impl Store {
             }
         }
         if workers > 1 {
-            return self.parallel_model_batch(key, jobs, configuration, include_graph, workers);
+            return self.parallel_model_batch(key, jobs, configuration, options, workers);
         }
         let mut results = Vec::with_capacity(jobs.len());
         for job in jobs {
@@ -88,7 +101,7 @@ impl Store {
                     job,
                     dataset_key,
                     &configuration,
-                    include_graph,
+                    options,
                     started.elapsed().as_secs_f64(),
                 )?),
                 Err(message) => results.push(json!({"river_id":job.river_id,"status":"error",
@@ -96,14 +109,16 @@ impl Store {
                     "phase_seconds":{"selection":started.elapsed().as_secs_f64()}})),
             }
         }
-        Ok(json!({"schema_version":85,"execution":"serial","jobs":results}))
+        Ok(
+            json!({"schema_version":if options.prepare_qa {118} else {85},"execution":"serial","jobs":results}),
+        )
     }
     fn batch_model(
         &mut self,
         job: Job,
         dataset_key: String,
         configuration: &Value,
-        include_graph: bool,
+        options: Options,
         selection_seconds: f64,
     ) -> Result<Value, String> {
         let mut config = configuration.clone();
@@ -113,6 +128,7 @@ impl Store {
         let mut timings = serde_json::Map::new();
         timings.insert("selection".into(), json!(selection_seconds));
         let mut started = Instant::now();
+        let mut prepared_qa = None;
         let result = (|| -> Result<Value, String> {
             let (data, _, revision) = &self.datasets[&dataset_key];
             let mut state = crate::model_start::build(data, config.start)?;
@@ -138,6 +154,18 @@ impl Store {
             stage!("side_networks", model_side_networks, config.side_networks);
             stage!("branches", model_branches, config.branches);
             stage!("finalize", model_complete, config.finalize);
+            if options.prepare_qa {
+                phase = "qa";
+                started = Instant::now();
+                let state = &self.values[&job.save_as].0;
+                prepared_qa = Some(crate::model_qa::build_native(
+                    &self.datasets[&dataset_key].0,
+                    &state["graph"],
+                    &state["model"],
+                    &job.river_id,
+                )?);
+                timings.insert(phase.into(), json!(started.elapsed().as_secs_f64()));
+            }
             phase = "result";
             started = Instant::now();
             // Move only the public results out; release all intermediate state.
@@ -152,7 +180,7 @@ impl Store {
                 "model".into(),
                 fields.remove("model").ok_or("missing batch model")?,
             );
-            if include_graph {
+            if options.include_graph {
                 result.insert(
                     "graph".into(),
                     fields.remove("graph").ok_or("missing batch graph")?,
@@ -165,8 +193,14 @@ impl Store {
         })();
         self.discard_batch_key(&dataset_key);
         match result {
-            Ok(retained) => Ok(json!({"river_id":job.river_id,"status":"ok",
-                    "retained":retained,"phase_seconds":timings})),
+            Ok(retained) => {
+                let mut row = json!({"river_id":job.river_id,"status":"ok",
+                    "retained":retained,"phase_seconds":timings});
+                if let Some(qa) = prepared_qa {
+                    row["qa"] = qa;
+                }
+                Ok(row)
+            }
             Err(message) => {
                 timings.insert(phase.into(), json!(started.elapsed().as_secs_f64()));
                 self.discard_batch_key(&job.save_as);

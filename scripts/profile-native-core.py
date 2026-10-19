@@ -114,6 +114,7 @@ def child(argv):
     parser.add_argument('--child', action='store_true')
     parser.add_argument('--measurement', type=Path, required=True)
     parser.add_argument('--python-profile', type=Path)
+    parser.add_argument('--legacy-qa-handoff', action='store_true')
     parser.add_argument('--python-cache-preparation', action='store_true')
     args, regional_args = parser.parse_known_args(argv)
     if regional_args[:1] == ['--']: regional_args.pop(0)
@@ -124,6 +125,9 @@ def child(argv):
     from riverfahrplan.native_regional import RetainedRegionalIndex
     if args.python_cache_preparation:
         RetainedRegionalIndex._native_cache_preparation = False
+    if args.legacy_qa_handoff:
+        from riverfahrplan import regional_model_batch
+        regional_model_batch._PREPARE_NATIVE_QA = False
     rows = []; original = RustWorkerSession.operation
     profile = cProfile.Profile() if args.python_profile else None
     sys.argv = [str(helper), '--measurement', str(args.measurement), *regional_args]
@@ -167,6 +171,7 @@ def main(argv=None):
     parser.add_argument('--report', type=Path)
     parser.add_argument('--runs', type=int, default=3)
     parser.add_argument('--with-python-profile', action='store_true')
+    parser.add_argument('--legacy-qa-handoff', action='store_true')
     parser.add_argument('--python-cache-preparation', action='store_true',
                         help='Reference preparation with the same source, binary and cache signatures')
     args = parser.parse_args(argv)
@@ -205,6 +210,7 @@ def main(argv=None):
     proof = dict(schema_version=1, completed=False, timed_pairs=args.runs, input=inputs, selection=selected,
         worker_sha256=worker_hash, osmium_sha256=osmium_hash, source_files_sha256=sources,
         generator_sha256=generator, backends=backend, runs=[],
+        qa_handoff='legacy' if args.legacy_qa_handoff else 'prepared-native',
         cache_preparation='python-reference' if args.python_cache_preparation else 'native',
         design='Paired fresh-output/incremental runs, same site directory within each pair; optional separate cProfile diagnostic. No before/after optimization claim.',
         timing_scope='Instrumented regional.main; process startup/imports and parent hash/verification excluded. No imposed cold OS page cache.',
@@ -224,6 +230,7 @@ def main(argv=None):
         measurement = directory/(mode+'.json'); log = directory/(mode+'.log')
         command = [sys.executable,str(Path(__file__).resolve()),'--child','--measurement',str(measurement)]
         if args.python_cache_preparation: command.append('--python-cache-preparation')
+        if args.legacy_qa_handoff: command.append('--legacy-qa-handoff')
         if mode=='python-profile': command += ['--python-profile',str(directory/'python.pstats')]
         command += ['--pbf-input',str(pbf),'--output',str(output),'--osmium-command',str(osmium),
             '--rust-command',str(worker),'--jobs','1','--layout-preset','metro','--model-backend','native',
