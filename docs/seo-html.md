@@ -55,6 +55,52 @@ Ein nachfolgender Sitemapfehler rollt zuvor übernommenes HTML nicht zurück.
 
 ## Abnahme
 
-Tests und sechs reale Vergleichsbuilds werden nach ihrem Abschluss hier ergänzt.
+Die vollständige lokale Python-Suite besteht **11.988 Tests in 375,79 Sekunden**
+in einem grünen Lauf ohne Skips. Hinzu kommen **78 Rust-Tests**, Clippy für alle
+Targets mit `-D warnings`, Formatprüfung und der Wheel-Installationstest. Vorher
+bestanden 237 gezielte Python-Fälle, darunter 83 neue HTML-Fälle. Diese prüfen
+Rust/Compare und direkte/Session-Aufrufe, vollständige öffentliche Ausgabe,
+Unicode- und JSON-LD-Escaping, Zahlen-/Namenskonvertierung, doppelte Kennungen,
+Template-Newlines, Protokollfehler, Symlinks, Quoten und Validierungsfehler vor der
+Veröffentlichung. Der [Suite-Nachweis](migration-proofs/full-suite-schema116-20261019.json)
+gilt lokal und ist keine CI-Behauptung.
+
 `scripts/check-seo-html.py` schaltet ausschließlich den HTML-Schreiber um;
 Sortierung, Modell-/Objektindex-, Kachel- und Sitemap-Backends bleiben identisch.
+
+Reproduktion des realen Vergleichs:
+
+```sh
+PYTHONPATH=src python scripts/check-seo-html.py \
+  --pbf-input /tmp/niedersachsen-261015.osm.pbf \
+  --osmium-command /tmp/osmium-runtime/usr/bin/osmium \
+  --rust-command /path/to/riverfahrplan-catalogue-geometry
+```
+
+Alle sechs frischen Builds bestehen mit jeweils **608 bytegleichen öffentlichen
+Dateien**, gleichen Build-Berichten nach Entfernen ausschließlich von
+`slowest_phase` und gleichen Cache-Inhalten nach Normalisierung ausschließlich
+der Modell-mtime. Es gab keine wiederverwendeten Gewässer, Batchfehler,
+Guard-Auslösungen oder Staging-Reste; alle Worker wurden beendet und gehaltene
+Quellen freigegeben. Der [vollständige Bericht](migration-proofs/niedersachsen-seo-html-20261019.json)
+enthält Quell-, Binary- und PBF-Hashes, die Gewässerauswahl und Einzelmessungen.
+
+| Median | Python-HTML | Natives HTML |
+| --- | ---: | ---: |
+| HTML-Phase | 6.649 ms | 11.201 ms |
+| HTML-RPCs | 0 | 1 |
+| Anfrage + Antwort | 0 Bytes | 17611 Bytes |
+| Instrumentierter Gesamtlauf | 88.862 s | 85.245 s |
+| Abgetastete Prozessbaum-RSS-Spitze | 4070887424 Bytes | 4075380736 Bytes |
+
+Die native HTML-Phase kostet hier rund 4.55 ms zusätzlich.
+Das ist ein Schritt zur vollständigen nativen Verarbeitung, kein Nachweis einer
+Gesamtbeschleunigung oder Speicherverbesserung. Die HTML-Messung enthält
+Skalaraufbereitung, Template-Hashing, Worker, Dateiprüfung, Übernahme und Cleanup;
+sie schließt das vorher gemeinsame Lesen/Sortieren des Manifests und die
+Basis-URL-Normalisierung aus. Der Gesamtlauf schließt Python-Start/Imports aus.
+RSS wird nominal alle 50 ms abgetastet und kann geteilte Seiten mehrfach zählen.
+Es wurden weder physisches I/O noch ein erzwungen kalter Dateisystemcache gemessen.
+Die Abnahme gilt für diese eine Region/Auswahl; Grenz- und Fehlerfälle sind
+zusätzlich gezielt geprüft. Webressourcen-Kopieren/Versionieren und die
+verbliebene Python-Vorbereitung/Orchestrierung sind weitere Migrationsarbeit.
