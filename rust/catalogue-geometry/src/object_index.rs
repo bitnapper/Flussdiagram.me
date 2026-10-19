@@ -84,10 +84,11 @@ fn identities(raw: &RawValue, keys: &mut BTreeSet<String>) -> Result<(), String>
         b'"' => {
             serde_json::from_str::<String>(text).map_err(|e| e.to_string())?;
         }
-        _ if text.contains(['.', 'e', 'E']) && !matches!(text, "true" | "false") => {
-            if !text.parse::<f64>().map_err(|e| e.to_string())?.is_finite() {
-                return Err("nonfinite object-index number".into());
-            }
+        _ if text.contains(['.', 'e', 'E'])
+            && !matches!(text, "true" | "false")
+            && !text.parse::<f64>().map_err(|e| e.to_string())?.is_finite() =>
+        {
+            return Err("nonfinite object-index number".into());
         }
         _ => {}
     }

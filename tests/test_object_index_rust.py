@@ -170,3 +170,24 @@ def test_compare_bypasses_warm_cache_and_detects_valid_but_wrong_keys(worker, mo
     with pytest.raises(ValueError, match='identity mismatch'):
         web.build_object_index(tmp_path, entries, backend='compare', rust_command=worker)
     assert published(tmp_path) == before
+
+
+def test_late_batch_failure_preserves_entire_published_generation(worker, tmp_path):
+    entries = models(tmp_path, [{'node_id': i+1} for i in range(65)])
+    web.build_object_index(tmp_path, entries)
+    before = published(tmp_path)
+    (tmp_path / '64.json').write_text('{')
+    with RustWorkerSession(worker) as command:
+        with pytest.raises(ValueError):
+            web.build_object_index(tmp_path, entries, backend='compare', rust_command=command)
+    assert published(tmp_path) == before
+
+
+def test_python_size_guard_precedes_native_call(worker, monkeypatch, tmp_path):
+    entries = models(tmp_path, [{'node_ids': [1, 2, 3]}])
+    monkeypatch.setattr(native, 'INPUT_LIMIT', 2)
+    def forbidden(*a, **kw): raise AssertionError('oversize input reached worker')
+    monkeypatch.setattr(native, '_run', forbidden)
+    with pytest.raises(ValueError, match='byte limit'):
+        web.build_object_index(tmp_path, entries, backend='rust', rust_command=worker)
+    assert published(tmp_path) == {}
