@@ -33,8 +33,9 @@ bleiben unverändert.
 
 Das Workerprotokoll und der Rust-Code ändern sich nicht. Ein Worker-Neubau ist
 für diese Änderung nicht erforderlich. Die globale Python-Publikationsansicht
-und ihr Dateiexport bleiben bestehen; die direkte Vorbereitung aus der
-gehaltenen nativen Quelle ist weiterhin offen.
+und ihr Dateiexport bleiben bestehen. Der Folgeschritt
+[Vorbereitung aus der gehaltenen Quelle](retained-waterbody-preparation.md)
+ergänzt Schema 109 und gibt diese Python-Ansicht nach der Gebietszuordnung frei.
 
 ## Prüfungen
 

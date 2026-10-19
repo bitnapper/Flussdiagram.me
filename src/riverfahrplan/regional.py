@@ -32,12 +32,13 @@ from .areas import AreaIndex
 from .catalogue import (
     CATALOGUE_WATERWAYS,
     build_catalogue,
+    catalogue_for_publication,
     filter_catalogue,
     parse_region_bbox,
     write_catalogue,
 )
 from .catalogue_tiles import write_web_catalogue
-from .connected_waterbodies import publish_connected_waterbodies
+from .connected_waterbodies import publish_connected_waterbodies, _publish_prepared_waterbodies
 from .graph import determine_main_way_ids, inferred_main_way_ids, is_flowing_waterway
 from .manifest import manifest_entry, write_manifest
 from .river_identity import relation_river_id, way_only_components
@@ -1262,6 +1263,7 @@ def build_regional_site(
     # Hold the immutable, owned PBF source through native area publication so
     # main-path coordinates can be resolved without another Python file view.
     native_area_dataset_key = None
+    prepared_waterbodies = None
     if _native_region is not None:
         if _native_region.python_region_released:
             # Export the conservative Python view; keep the immutable native
@@ -1272,6 +1274,17 @@ def build_regional_site(
             stage_times["publication_records_seconds"] = round(time.perf_counter() - publication_started, 3)
             stage_times["publication_records_counts"] = {
                 name: len(getattr(dataset, name)) for name in ("nodes", "ways", "relations")}
+        if (_native_region.native_preparation and _native_region.python_region_released
+                and connected_waterbodies_backend == 'rust'):
+            from .connected_waterbodies_rust import prepare as prepare_waterbodies
+            preparation_started = time.perf_counter()
+            publication_catalogue = catalogue_for_publication(
+                source_catalogue, {directory.name for directory in successful_dirs}, region_bbox)
+            prepared_waterbodies = prepare_waterbodies(dataset, publication_catalogue,
+                {directory.name for directory in successful_dirs}, backend='rust',
+                rust_command=rust_command, reference=None, native_dataset_key=_native_region.key)
+            del publication_catalogue
+            stage_times['native_waterbody_preparation_seconds'] = round(time.perf_counter() - preparation_started, 3)
         if (_native_region.native_preparation and _native_region.python_region_released
                 and _native_area_index is not None and areas_backend == 'rust'
                 and model_adapter_backend(model_backend) == 'rust' and has_boundaries):
@@ -1323,6 +1336,11 @@ def build_regional_site(
         stage_times["areas_seconds"] = round(time.perf_counter() - stage_started, 3)
         stage_started = time.perf_counter()
 
+    if prepared_waterbodies is not None:
+        # Area adapters have finished. The validated plan owns the waterbody
+        # metadata it needs; subsequent catalogue writing reuses source geometry.
+        dataset = OsmDataset()
+
     cache_state_started = time.perf_counter()
     if not resume:
         progress("Abschluss: Cache-Status und Datei-Prüfsummen schreiben …")
@@ -1358,11 +1376,16 @@ def build_regional_site(
     progress("Abschluss: Verbundene stehende Gewässer und Kreisdiagramme aufbereiten …")
     waterbody_started = time.perf_counter()
     waterbody_findings = []
-    connected_waterbody_count = publish_connected_waterbodies(
-        dataset, catalogue, manifest, output_dir, successful_ids, findings=waterbody_findings, standalone_svg=standalone_svg,
-        **({} if connected_waterbodies_backend == "python" else
-           {"backend": connected_waterbodies_backend, "rust_command": rust_command}),
-    )
+    if prepared_waterbodies is None:
+        connected_waterbody_count = publish_connected_waterbodies(
+            dataset, catalogue, manifest, output_dir, successful_ids, findings=waterbody_findings, standalone_svg=standalone_svg,
+            **({} if connected_waterbodies_backend == "python" else
+               {"backend": connected_waterbodies_backend, "rust_command": rust_command}),
+        )
+    else:
+        connected_waterbody_count = _publish_prepared_waterbodies(
+            prepared_waterbodies, catalogue, manifest, output_dir, findings=waterbody_findings,
+            standalone_svg=standalone_svg, backend='rust', rust_command=rust_command)
     stage_times["connected_waterbodies_seconds"] = round(time.perf_counter() - waterbody_started, 3)
     progress(f"Gewässerflächen: {connected_waterbody_count} veröffentlicht; "
              f"{len(waterbody_findings)} Geometriehinweise (Details: build-report.json)")

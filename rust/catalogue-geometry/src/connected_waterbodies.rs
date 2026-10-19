@@ -62,6 +62,109 @@ struct Request {
     #[serde(default)]
     rivers: Vec<Value>,
 }
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct RetainedRequest {
+    schema_version: u32,
+    mode: String,
+    geos_library: String,
+    geos_version: String,
+    geodesic_runtime: Runtime,
+    sum_mode: SumMode,
+    catalogue: Value,
+    successful_ids: Vec<String>,
+}
+
+/// Build the existing preparation input directly from the immutable source.
+/// Selection is shared with the publication export; extra model-path nodes
+/// cannot affect standing-water preparation and need not be read from files.
+pub(super) fn prepare_retained(data: &crate::pbf::Imported, value: Value) -> Result<Value, String> {
+    let r: RetainedRequest = serde_json::from_value(value).map_err(|e| e.to_string())?;
+    if r.schema_version != 109 || r.mode != "prepare" {
+        return Err("retained standing-water preparation requires schema 109".into());
+    }
+    let selected: HashSet<_> = r.successful_ids.iter().map(String::as_str).collect();
+    let rivers = r.catalogue["features"]
+        .as_array()
+        .ok_or("invalid connected catalogue")?
+        .iter()
+        .filter(|f| {
+            identity(&f["properties"]).is_ok_and(|id| selected.contains(id))
+                && truth(&f["geometry"])
+        })
+        .collect::<Vec<_>>();
+    let mut river_ways = Vec::new();
+    let mut bounds = Vec::new();
+    for river in &rivers {
+        bounds.push(
+            serde_json::from_value::<[f64; 4]>(river["bbox"].clone()).map_err(|e| e.to_string())?,
+        );
+        if let Some(ids) = river["properties"]["osm_way_ids"].as_array() {
+            for id in ids {
+                river_ways.push(id.as_i64().ok_or("invalid connected river way ID")?);
+            }
+        }
+    }
+    let mut nodes = Vec::new();
+    let mut ways = Vec::new();
+    let mut relations = Vec::new();
+    if !rivers.is_empty() {
+        let selection =
+            crate::regional_records::publication_selection(data, river_ways, bounds, Vec::new())?;
+        for id in selection.node_ids {
+            let n = &data.nodes[&id];
+            nodes.push(Node {
+                id,
+                lon: n.lon.is_finite().then_some(n.lon),
+                lat: n.lat.is_finite().then_some(n.lat),
+            });
+        }
+        for id in selection.way_ids {
+            let w = &data.ways[&id];
+            ways.push(Way {
+                key: id,
+                id: w.id,
+                nodes: w.nodes.clone(),
+                tags: serde_json::to_value(&w.tags).map_err(|e| e.to_string())?,
+            });
+        }
+        for id in selection.relation_ids {
+            let rel = &data.relations[&id];
+            relations.push(Relation {
+                id: rel.id,
+                tags: serde_json::to_value(&rel.tags).map_err(|e| e.to_string())?,
+                members: rel
+                    .members
+                    .iter()
+                    .map(|m| Member {
+                        object_type: Some(m.kind.clone()),
+                        reference: m.r#ref,
+                        role: m.role.clone(),
+                    })
+                    .collect(),
+            });
+        }
+    }
+    let request = Request {
+        schema_version: 54,
+        mode: "prepare".into(),
+        geos_library: r.geos_library,
+        geos_version: r.geos_version,
+        geodesic_runtime: Some(r.geodesic_runtime),
+        sum_mode: Some(r.sum_mode),
+        nodes,
+        ways,
+        relations,
+        catalogue: r.catalogue,
+        successful_ids: r.successful_ids,
+        model: Value::Null,
+        geometry: Value::Null,
+        rivers: Vec::new(),
+    };
+    let ctx = Context::new(&request.geos_library, &request.geos_version)?;
+    prepare(request, &ctx)
+}
 fn truth(v: &Value) -> bool {
     match v {
         Value::Null => false,
@@ -630,4 +733,60 @@ pub fn run() -> Result<Value, String> {
         _ => return Err("invalid standing-water mode".into()),
     };
     Ok(json!({"schema_version":1,"result":result}))
+}
+
+#[cfg(test)]
+mod retained_tests {
+    use super::*;
+
+    fn source() -> crate::pbf::Imported {
+        serde_json::from_value::<crate::dataset_input::Input>(json!({
+            "schema_version":82,"nodes":[],"ways":[],"relations":[],
+            "casefold":{},"whitespace":" "
+        }))
+        .unwrap()
+        .read()
+        .unwrap()
+    }
+
+    fn request() -> Value {
+        json!({"schema_version":109,"mode":"prepare","geos_library":"missing",
+        "geos_version":"missing","geodesic_runtime":{"library":"missing","version":"missing","a":6378137.,"f":0.},
+        "sum_mode":"plain","successful_ids":["Q1"],"catalogue":{"features":[{
+            "properties":{"river_id":"Q1","osm_way_ids":[]},"bbox":[0,0,1,1],
+            "geometry":{"type":"LineString","coordinates":[[0,0],[1,1]]}
+        }]}})
+    }
+
+    #[test]
+    fn schema_and_payload_errors_precede_runtime_loading() {
+        for (field, value) in [
+            ("schema_version", json!(108)),
+            ("mode", json!("ports")),
+            ("nodes", json!([])),
+        ] {
+            let mut r = request();
+            r[field] = value;
+            let error = prepare_retained(&source(), r).unwrap_err();
+            assert!(!error.contains("cannot open"), "{error}");
+            assert!(
+                error.contains("schema 109") || error.contains("unknown field"),
+                "{error}"
+            );
+        }
+    }
+
+    #[test]
+    fn invalid_selection_is_rejected_before_geometry_loading() {
+        let mut r = request();
+        r["catalogue"]["features"][0]["bbox"] = json!([2, 0, 1, 1]);
+        assert!(prepare_retained(&source(), r)
+            .unwrap_err()
+            .contains("bounds"));
+        let mut r = request();
+        r["catalogue"]["features"][0]["properties"]["osm_way_ids"] = json!([true]);
+        assert!(prepare_retained(&source(), r)
+            .unwrap_err()
+            .contains("way ID"));
+    }
 }

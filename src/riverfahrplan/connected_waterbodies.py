@@ -276,6 +276,13 @@ def publish_connected_waterbodies(dataset, catalogue, manifest, output_dir, succ
         from .connected_waterbodies_rust import prepare
         prepared = prepare(dataset, catalogue, successful_ids, backend=backend, rust_command=rust_command,
                            reference=lambda: prepare_waterbodies_python(dataset, catalogue, successful_ids))
+    return _publish_prepared_waterbodies(prepared, catalogue, manifest, output_dir,
+        findings=findings, standalone_svg=standalone_svg, backend=backend, rust_command=rust_command)
+
+
+def _publish_prepared_waterbodies(prepared, catalogue, manifest, output_dir, *, findings=None,
+                                  standalone_svg=False, backend="python", rust_command=None):
+    """Publish a validated plan after the native source has been released."""
     if findings is not None:
         findings.extend(prepared['findings'])
     if not prepared['fallback']:
