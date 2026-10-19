@@ -95,3 +95,15 @@ Die erste Messung zur neuen Priorität ist [abgeschlossen](native-core-profile.m
 weiterhin vollständige Python-Datensätze und berechnet ihre Fingerprints.
 Nächste Grenze ist deshalb die native Cachevorbereitung vor diesem Export,
 anschließend die Verbindung von QA/Veröffentlichung mit der gehaltenen Quelle.
+
+
+## Native Cachevorbereitung (Schema 117)
+
+Die [Abnahme](native-cache-preparation.md) umfasst 12.026 Python- und 78 Rust-Tests,
+fmt/Clippy und installierten Wheel-Smoke-Test. Zwölf Builds mit 32 realen Gewässern
+liefern 1.056 bytegleiche öffentliche Dateien und identische Render-States/QA.
+Im kontrollierten Vergleich mit derselben Binärdatei sinkt der Median frisch von
+122,775 auf 108,962 s, inkrementell von 68,164 auf 49,387 s. Gültige Treffer exportieren
+keine Gewässerdatensätze mehr. Ein inkrementeller Speichergewinn ist nicht belegt.
+Nächste Grenze bleibt QA/Veröffentlichung auf gehaltenen nativen Daten für Fehltreffer;
+Python-Referenz, Datenwerkzeuge und Messhelfer bleiben wie beschlossen erhalten.
