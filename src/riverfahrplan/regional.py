@@ -1395,7 +1395,8 @@ def build_regional_site(
     progress("Abschluss: Web-Index und Katalogkacheln erstellen …")
     web_catalogue_started = time.perf_counter()
     web_index_path, tile_count = write_web_catalogue(catalogue, manifest, output_dir,
-        **({} if tiles_backend == "python" else {"backend": tiles_backend, "rust_command": rust_command}))
+        **({} if tiles_backend == "python" else {"backend": tiles_backend, "rust_command": rust_command,
+                                               **({'input_files': True} if tiles_backend == 'rust' else {})}))
     stage_times["web_catalogue_seconds"] = round(time.perf_counter() - web_catalogue_started, 3)
     progress(f"Web-Index: {web_index_path}; {tile_count} Katalogkacheln")
     progress("Abschluss: Website und SEO-Seiten erstellen …")

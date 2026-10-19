@@ -10,7 +10,42 @@ from .graph_rust import _run
 from .passage_polygons import geos_runtime
 
 
-def write(catalogue, manifest, output_dir, *, backend, rust_command, reference):
+INPUT_LIMIT = 512 * 1024 * 1024
+
+
+def _input_file(path, expected):
+    """Bind an already published compact JSON file to the caller's exact value."""
+    digest = hashlib.sha256()
+    size = 0
+    encoder = json.JSONEncoder(ensure_ascii=False, allow_nan=False, separators=(',', ':'))
+    for part in encoder.iterencode(expected):
+        content = part.encode('utf-8')
+        size += len(content)
+        if size + 1 > INPUT_LIMIT:
+            raise ValueError('native tile input byte limit exceeded')
+        digest.update(content)
+    digest.update(b'\n')
+    size += 1
+    path = path.absolute()
+    if path.is_symlink() or not path.is_file() or path.stat().st_size != size:
+        raise ValueError('native tile input file mismatch')
+    actual = hashlib.sha256()
+    with path.open('rb') as stream:
+        remaining = size
+        while remaining:
+            content = stream.read(min(1024 * 1024, remaining))
+            if not content:
+                raise ValueError('native tile input file truncated')
+            actual.update(content)
+            remaining -= len(content)
+        if stream.read(1):
+            raise ValueError('native tile input file grew')
+    if actual.digest() != digest.digest():
+        raise ValueError('native tile input content mismatch')
+    return {'path': os.fspath(path), 'bytes': size, 'sha256': digest.hexdigest()}
+
+
+def write(catalogue, manifest, output_dir, *, backend, rust_command, reference, input_files=False):
     validate_backend(backend, rust_command)
     output_dir = Path(output_dir)
     output_dir.mkdir(parents=True, exist_ok=True)
@@ -19,6 +54,12 @@ def write(catalogue, manifest, output_dir, *, backend, rust_command, reference):
         staged = Path(directory)
         request = {'schema_version': 53, 'catalogue': catalogue, 'manifest': manifest,
                    'geos_library': library, 'geos_version': version, 'output_dir': os.fspath(staged)}
+        if input_files:
+            request = {'schema_version': 112,
+                       'catalogue_file': _input_file(output_dir / 'catalogue.geojson', catalogue),
+                       'manifest_file': _input_file(output_dir / 'manifest.json', manifest),
+                       'geos_library': library, 'geos_version': version,
+                       'output_dir': os.fspath(staged), 'input_limit_bytes': INPUT_LIMIT}
         def decode(value):
             if (type(value) is not dict or set(value) != {'schema_version', 'index', 'files'}
                     or type(value['schema_version']) is not int or value['schema_version'] != 1
