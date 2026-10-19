@@ -87,3 +87,10 @@ zusätzlichen Aufwand; eine Gesamtbeschleunigung wird daraus nicht abgeleitet.
 [Native SEO-HTML-Erzeugung](seo-html.md) dokumentiert Vorbereitung, Grenzen und
 Messungen. Webressourcen-Kopieren/Versionieren werden jetzt zugunsten größerer realer
 Profile und der zusammenhängenden nativen Kernsteuerung zurückgestellt.
+
+Die erste Messung zur neuen Priorität ist [abgeschlossen](native-core-profile.md):
+32 Gewässer, drei frische/inkrementelle Paare plus separater cProfile-Lauf,
+1.056 gleiche öffentliche Dateien. Die inkrementelle Vorbereitung materialisiert
+weiterhin vollständige Python-Datensätze und berechnet ihre Fingerprints.
+Nächste Grenze ist deshalb die native Cachevorbereitung vor diesem Export,
+anschließend die Verbindung von QA/Veröffentlichung mit der gehaltenen Quelle.

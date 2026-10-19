@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "completed": false,
+  "completed": true,
   "timed_pairs": 3,
   "input": {
     "bytes": 508022013,
@@ -2268,6 +2268,1614 @@
       "trace_encoding": "zlib+base64 of original UTF-8 JSON measurement",
       "trace_sha256": "1bf712c009eb55cfbf65ec3f32eb91706c55286bd07afebb1ff9255a756e4e4d",
       "trace_zlib_base64": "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"
+    },
+    {
+      "pair": 0,
+      "mode": "python-profile",
+      "cli_seconds": 139.0331560960003,
+      "summary": {
+        "catalogue_rivers": 12205,
+        "requested_rivers": 32,
+        "rendered_rivers": 32,
+        "newly_rendered_rivers": 32,
+        "reused_rivers": 0,
+        "failed_rivers": 0,
+        "incomplete_catalogue_geometries": 146
+      },
+      "failures": [],
+      "memory": {
+        "peak_rss_bytes": 3969998848,
+        "samples": 1926,
+        "maximum_processes": 3,
+        "guard_triggered": false,
+        "sample_interval_seconds": 0.05,
+        "scope": "sum of sampled process-tree RSS; shared pages may count multiple times"
+      },
+      "public_file_count": 1056,
+      "public_bytes_equal": true,
+      "rpc_by_operation": [
+        {
+          "operation": "dataset_records",
+          "calls": 412,
+          "errors": 0,
+          "seconds": 6.675003391005703,
+          "request_frame_bytes": 15161136,
+          "response_frame_bytes": 123241343
+        },
+        {
+          "operation": "model_qa",
+          "calls": 32,
+          "errors": 0,
+          "seconds": 1.0404579469977762,
+          "request_frame_bytes": 37786851,
+          "response_frame_bytes": 139049
+        },
+        {
+          "operation": "call:--waterbody-publication",
+          "calls": 1,
+          "errors": 0,
+          "seconds": 11.416107211000053,
+          "request_frame_bytes": 24933010,
+          "response_frame_bytes": 115353
+        },
+        {
+          "operation": "dataset_catalogue",
+          "calls": 1,
+          "errors": 0,
+          "seconds": 2.222051900999759,
+          "request_frame_bytes": 177,
+          "response_frame_bytes": 24013734
+        },
+        {
+          "operation": "dataset_regional_select",
+          "calls": 32,
+          "errors": 0,
+          "seconds": 1.7036740720004673,
+          "request_frame_bytes": 4705,
+          "response_frame_bytes": 15087444
+        },
+        {
+          "operation": "model_geojson_file",
+          "calls": 32,
+          "errors": 0,
+          "seconds": 1.0890717099982794,
+          "request_frame_bytes": 10419666,
+          "response_frame_bytes": 7034
+        },
+        {
+          "operation": "model_svg_file",
+          "calls": 32,
+          "errors": 0,
+          "seconds": 0.4699445749993174,
+          "request_frame_bytes": 296599,
+          "response_frame_bytes": 4999856
+        },
+        {
+          "operation": "model_publication",
+          "calls": 32,
+          "errors": 0,
+          "seconds": 0.1168987599967295,
+          "request_frame_bytes": 5414,
+          "response_frame_bytes": 3032438
+        },
+        {
+          "operation": "dataset_waterbody_prepare",
+          "calls": 1,
+          "errors": 0,
+          "seconds": 2.2907919250001214,
+          "request_frame_bytes": 932162,
+          "response_frame_bytes": 1436852
+        },
+        {
+          "operation": "model_json_file",
+          "calls": 32,
+          "errors": 0,
+          "seconds": 0.10429266400024062,
+          "request_frame_bytes": 1367092,
+          "response_frame_bytes": 6831
+        },
+        {
+          "operation": "model_metadata_plan",
+          "calls": 32,
+          "errors": 0,
+          "seconds": 0.0568106490009086,
+          "request_frame_bytes": 147664,
+          "response_frame_bytes": 404439
+        },
+        {
+          "operation": "dataset_structural_qa",
+          "calls": 1,
+          "errors": 0,
+          "seconds": 0.6791490300001897,
+          "request_frame_bytes": 149191,
+          "response_frame_bytes": 252190
+        },
+        {
+          "operation": "model_geojson_roots",
+          "calls": 32,
+          "errors": 0,
+          "seconds": 0.0325764959998196,
+          "request_frame_bytes": 5478,
+          "response_frame_bytes": 393436
+        },
+        {
+          "operation": "area_index_pbf",
+          "calls": 1,
+          "errors": 0,
+          "seconds": 7.993347612999969,
+          "request_frame_bytes": 381,
+          "response_frame_bytes": 348864
+        },
+        {
+          "operation": "dataset_regional_model_batch",
+          "calls": 8,
+          "errors": 0,
+          "seconds": 43.31162019900239,
+          "request_frame_bytes": 200974,
+          "response_frame_bytes": 19207
+        },
+        {
+          "operation": "call:--seo-html",
+          "calls": 1,
+          "errors": 0,
+          "seconds": 0.009842285000559059,
+          "request_frame_bytes": 42272,
+          "response_frame_bytes": 19255
+        },
+        {
+          "operation": "call:--object-publication",
+          "calls": 1,
+          "errors": 0,
+          "seconds": 0.08080439799960004,
+          "request_frame_bytes": 31453,
+          "response_frame_bytes": 28102
+        },
+        {
+          "operation": "call:--web-catalogue",
+          "calls": 1,
+          "errors": 0,
+          "seconds": 2.6378114549997917,
+          "request_frame_bytes": 793,
+          "response_frame_bytes": 49414
+        },
+        {
+          "operation": "area_file_dataset",
+          "calls": 32,
+          "errors": 0,
+          "seconds": 1.862720207998791,
+          "request_frame_bytes": 15602,
+          "response_frame_bytes": 9295
+        },
+        {
+          "operation": "import_pbf",
+          "calls": 1,
+          "errors": 0,
+          "seconds": 9.209272510000119,
+          "request_frame_bytes": 18768,
+          "response_frame_bytes": 183
+        },
+        {
+          "operation": "dataset_publication_file",
+          "calls": 1,
+          "errors": 0,
+          "seconds": 0.79588741400039,
+          "request_frame_bytes": 15337,
+          "response_frame_bytes": 350
+        },
+        {
+          "operation": "call:--sitemap",
+          "calls": 1,
+          "errors": 0,
+          "seconds": 0.0016103600000860752,
+          "request_frame_bytes": 8090,
+          "response_frame_bytes": 332
+        },
+        {
+          "operation": "drop",
+          "calls": 35,
+          "errors": 0,
+          "seconds": 1.6095480290032356,
+          "request_frame_bytes": 3969,
+          "response_frame_bytes": 1961
+        },
+        {
+          "operation": "stats",
+          "calls": 2,
+          "errors": 0,
+          "seconds": 0.00228336300006049,
+          "request_frame_bytes": 114,
+          "response_frame_bytes": 656
+        },
+        {
+          "operation": "dataset_regional_index",
+          "calls": 1,
+          "errors": 0,
+          "seconds": 2.194774034999682,
+          "request_frame_bytes": 259,
+          "response_frame_bytes": 138
+        }
+      ],
+      "metrics": {
+        "schema_version": 2,
+        "pbf_load_seconds": 0.0,
+        "catalogue_seconds": 0.0,
+        "structural_qa_seconds": 0.694,
+        "index_seconds": 2.196,
+        "native_regional_import_seconds": 9.843,
+        "native_catalogue_seconds": 4.042,
+        "native_area_preparation_seconds": 8.014,
+        "python_region_preparation_seconds": 0.0,
+        "publication_records_seconds": 1.112,
+        "publication_records_counts": {
+          "nodes": 0,
+          "ways": 36896,
+          "relations": 1558
+        },
+        "native_waterbody_preparation_seconds": 3.467,
+        "rivers_seconds": 90.666,
+        "areas_seconds": 3.62,
+        "cache_state_seconds": 0.031,
+        "manifest_seconds": 0.493,
+        "catalogue_geometry_seconds": 1.028,
+        "connected_waterbodies_seconds": 13.241,
+        "web_catalogue_seconds": 4.306,
+        "web_site_seconds": 0.378,
+        "finalization_seconds": 19.499,
+        "total_build_seconds": 138.593,
+        "total_run_seconds": 138.593,
+        "parent_peak_rss_mib": 853.57,
+        "jobs": 1,
+        "jobs_requested": 1,
+        "native_worker_reuse": false,
+        "native_model_batch_size": 4,
+        "native_model_workers": 2,
+        "native_model_max_active_workers": 2,
+        "native_model_threads_started": 16,
+        "native_model_batch_requests": 8,
+        "native_model_batch_seconds": 43.323,
+        "native_model_batch_request_errors": 0,
+        "job_limits": {
+          "mode": "explicit",
+          "requested": 1
+        },
+        "slowest_rivers": [
+          {
+            "wikidata_id": "Q1644",
+            "name": "Elbe",
+            "status": "ok",
+            "seconds": 16.905
+          },
+          {
+            "wikidata_id": "Q161051",
+            "name": "Leine",
+            "status": "ok",
+            "seconds": 11.788
+          },
+          {
+            "wikidata_id": "Q700566",
+            "name": "Hase",
+            "status": "ok",
+            "seconds": 8.137
+          },
+          {
+            "wikidata_id": "Q48480",
+            "name": "Mittellandkanal",
+            "status": "ok",
+            "seconds": 7.437
+          },
+          {
+            "wikidata_id": "Q701512",
+            "name": "Oker",
+            "status": "ok",
+            "seconds": 6.323
+          }
+        ],
+        "slowest_phase": {
+          "key": "rivers_seconds",
+          "name": "Gewässer prüfen und bauen",
+          "seconds": 90.666
+        },
+        "newly_rendered_rivers": 32,
+        "reused_rivers": 0,
+        "river_count": 32,
+        "river_limit": 100,
+        "details_file": "build-metrics-details.json.gz",
+        "river_time_totals": {
+          "preparation_seconds": 74.402,
+          "render_seconds": 11.258,
+          "seconds": 85.66,
+          "preparation_phase_seconds": {
+            "subset_stages_seconds": {
+              "native_selection_seconds": 1.7225149999999996,
+              "materialization_seconds": 13.799544
+            },
+            "subset_seconds": 15.523752999999997,
+            "links_seconds": 0.013660000000000002,
+            "fingerprint_seconds": 15.538109999999998
+          },
+          "phase_seconds": {
+            "native_model_decode_seconds": 0.21100000000000008,
+            "model_stages_seconds": {},
+            "metadata_seconds": 0.10400000000000002,
+            "qa_seconds": 1.2439999999999993,
+            "model_and_qa_seconds": 1.5539999999999992,
+            "data_export_seconds": 7.608999999999998,
+            "svg_seconds": 2.0759999999999996
+          }
+        }
+      },
+      "trace_encoding": "zlib+base64 of original UTF-8 JSON measurement",
+      "trace_sha256": "f3db198e216e91875d9038346619ab003eaf3c4ac0c26380d3c42f35b273a059",
+      "trace_zlib_base64": "eNrtvV1vpMmNLnjvXyHUzdy41UEyyIjwLAbYARY4Zy92dj0LnIuDgZAlZVVprC8rJbsbB97fvmS8kkof+SapVCoV1dOeQbddSqnECAY/Hz78X384OPh0fnmy/PSng0/Xy5vF6cXy5NMf7U+Xv5zeHB1PX0r9T47PTo9Wy+PLi5OV/hlQO0xEwJKapJSof+bL9eJ8aV/+n/q/Dg7+V/+n/vnl1fJ6cXN6eWF/0cniZrFa3hz9fXGzvP58efLr0dX18mpxvex/c//89fKvt8vVzVH/eUeff73pP7QRguCjD62uLi9Wy2efgkxS+fvHLlfnR4vr68Wvq6PTi6O7n2y/4n88fOR4cXF5cXq8ODu6OltcHK2+LZDFftVjbliTwPLkuPHis1RcnmSGdHJ8gscCkLDAQk5AT0P0S+m4EfFimeHk83KJ9cun/jf8Q//Z/7JPV7efz/TvsZM4+nJ6tu6oVsfflueLo78tr1fTeenf8vCL2vc8CKqHX6SU71Jc3l7c2Bfuf5b+2YXe4NFpv7GHn9KP7mz6JaYvAXN99NW/L369+4KeZJO7L/zj+1/07fbiL/37wLkxYKLiXRhxenZM58vzy+tfHyT5dLVc/OXoerX6/i1NWmu15rtf+9NqcX41HSc0lLs/PF/8cnp+e67qdXm8XK2m77z72tfbxfXJ0c316devy2tV+j8dfFmcrZZPfpzqi2ro31Qtvut9Okx8/6FjVWvTktXt+cHll4Ppm04O7v66n26ul8uDP//7v//zgSrUtX1h8XW5Ojhf/HrQr+rg/Pbs5lS/5eDm1F7NH+7O+NPq8vb6eHm0utEHcvR5+eXyenl0vrg4/XKnuE8V5urUfvsMOT066Okpq94vFyrFyfKXI/3e03P9gScPh7jh86fHc5+4f7yhH3f34Zmv/udKFXDDd/evn52en5rQkjNmTi3nlx+8Xn5VXdZreoWkj79nXlq9+9vpa8809MndrL7d3pxc/v3i97sZ4m4WZ2dHf7+8/ota0CNzY/1131zfLl+Y4Our46OQy1LXcPbdO917zJ9+enBhPz36sZ4bw6xeIkFyHZlaT6Znwt2YB9j0e6/xH+j8QqWR97vkpkr88KHTi6vbmwcH9sjd6AEszi6/3i77F598zY5+cfPNzu3nm/Orn7+c3aqNPNb385MaTPv4T5hQIEH7+eR08fXiUlXl+OeV3t/PDz/28Ovy0lTv0x8f/9yHgyVAhopPvvjdmeMx8fESlse5nHAx90GY8+cFyfHi85dU25fSjtsSvzAJU25MFRiWrK5ew4AEnx5+7D8eOct7w7xbie9/6uG8tLVo9DEj6kLyskFdpIRLDVUEF+XLMtNxVnHyArJ8Xhx/zl8YVVCqnxm/yGK5bGlRT/i4pvRI1D88/vd3Pbz8/J/L45u7V/1KfcxP4pkpTsBnyvU9OKgkIo4GE2R2dRirxmubxDhfLla318vz5RRGPRfkUQyg55apiGSNfLHQQ/D06erXm29qWMxCnKkdW5w8eyD3Aj8Oxh4s4YtA60G3pp9n2nR3Ws/d0fLy6NvN+dlrb+Lxuapinjy/i5ulhjTd0z08MXHNSUYsfpTekHlOivhFpKL6wQn7RbSK7fmP1Md0vrh67bmwI2JNzTXfRDjzy7xCvJQFa2mg0a56jZpxja8z2R681VpP1k3C93Dj6vOXF87s4vbs7LtEp3oYRz12efLn33+1ctjUieWi2qC/mkbj3gOt4J5XrlW+m4bl9fXl9d0v8IdHz+KZWKfnV5fXN7sQqR1iaqq5mt7pfwA8kaAWqa6aV3qtRPdR3IPTe6tgeIiIiaGlpFdV2BWsuCmbvjegQnlb2Z5GhW8XEFouJSd12qqL1TNQ+OQI1t/bI5v+StlWGmoe39xeq3R/XbxVtHQo+vpzS9SVsrbiXV5WY+G+NWSERxZs29tbLc/Ue4Zl/PT/ABbJ2D6tlVQNeONUi4maQQjJlZU9QauGhLK9nJNPfPMdaoQnjdS0mJdiDSW9eCYL+ZdIqdSaBhAuF1DP1B2BxkTgxmoJXbuJSdVkgItLxU5Zo39VSRSS7AjHjcC3LQ0JB5ANqRUwt6DWRTSbcAM78B0DwqMP7c+uUKmiGR3PWJYkmsFxMRuaVEOr6wKzq6E5Uxvh8UnRsIUt/s25VD82p+IaTWzAqY2goBpiqUaZYcka6ZP3+qBVV0MtcxvBsGDScL5MoaYqJ3iOPVf/3qRl+IDHJ6DR5fqXZ+qWOUm1wKw0134GXDoicW08glNPmv0kVtFQILtPj6FGfDqNELCog9IED6jXN5owucIhiy+cqBUewWZq/qKRqDkDNePFl40ocHGc6whKyVRbd3QpE4J/cXoIAeESj+DsWJpVbk0rM6TGvnB+im43V/IIWkktq2mzmyspN18txXcJlCrnEW6uYuXW/R1n3w3kLKn5srXHRucDZdNfBLi/OM2DAraScsQRtDRAkgClsjruqXJUH+cts16u+KVRTQGBRshcWR14rj14Toy8IxeOQ3gCzQnU0dUpLdcEyX1ztQSMpTyur32gcBlT6f0XJnpaXV5/cxkCN1fzWwLoHeZ0qdZeLdJAjAIGRX1HpFpEbQQf3kqbinyaNhQMRF+AkTc3hrUUFY/6zbH+Rq6f4xoKLfMIN4fWGCnFhAP9J/vCPS3hzuYENEBOgKjpALW7AlHx3VyRQICipzVCvlM5TQUyjbzyU5jOTGQpgSdXQUYQjjWaqDh1foqA7wkkp4BwScoInkDYes3mwzWvY/HdXArkBI1oiADFOr69/qyuPFBA0Y9HAhSodQi1rCUnM5mIzKn5N/ckK5r1BG0ItbTkhLsn4NZ8razQQpkqDFH5MpMyhc0ae0UKKJGcAIYooFTWF9drDFgb1uq78BLQyjZE6cs6BVmS3Ry3Gqh8YSQlaCxDVL40rmQxc8IpU8QRZIl4uTpEAaVYVknmwgFrIA2nSOWrDFJjUA3SXNWEsz6rf3NAofiERnAEhQvhVLOsOZLvEIR6IHkE4Rpgq9R7dCSl+pmqBqEBg5KGaF5polqnAgrqP9l9c5l8UKdG4qmOkKkaMgaKvbmSS5VASgChNkEbotpcivQWj94him8sA9Boy1RBhnBzRQ1Kf3FFk1Y/auYUKQ7REMZSqoZT1eKTLBoyBfoEGGnwANIQPdWWpj5BzRLQSoxk4VJkiM6cZgWSe8lS7yRwcRCKmmUEW6lGJBfstlKjLzUuvnAt0jDmCkPEJ2r+au6OgKgGnlwKlBgq4gjFZk3gpKQO/SoqY6CsV34cT5BbSQBWs6QWwzFw5ObKED5cY3z1AWUyKBKoNlMksqzYcAzhUKSjayoIuTUGQY5kc60MYVBKatBxDFkzcr+n2mqLRM1D1GNLVtnYLg4BI5UvKRhqO47gwwuKxs5mTxq0GshUMdTq19R3ADApG+4kdXtiHX93SARqdgOUClAGcASap0qtVDtQtrjdHcASGO4RPaYBknA2x12l965Szr5wj2czZ4WzdzlCEq5m3cIug8eSmkp25+kSuldnP3GIDogmqbV2D65ZHbiwKENQBobq5EOGsiTn9ehtTgJNU/JeJaLkg7d9HgENVMco7qkL0MS5TG0eDICAcyh4rmPUnFED3T6QxUiZOABDCTX8h8jpNLrE3li1HhY3DLRCItAvhhHCFKOewGYzBfrsSqBbIMXPxtVvwAg1ZyoIGXIvNZAE+nPph8kLqqRKYC2sop7Br6ZDC+Q8kqEMkYoD1zZRLAhmP+nBFgK18RDZquRS+ohZJdJ0zRWOQ+1+LEOU01MWzh34xeLXUDSoiQD2BIaoW9bE0if+VTPJRyNmdV+RVgEPUnEGSgawIcQIHBFCiL1RcF82XtZHArM/1GkPLtIGoSFeHHHB3NkJuQr6wYna1hzBpRccoscjGpX04KS26uPSc4v0QaqMwWKgpqTXm1tL1WV/UXOSIwDgx4WWD5RNMxzoXi4b8Ueg3hybmxsD00bUxMhDNJEDCBT2IqGX9WjHuDjRWKK3eFotgSwVIqGXDOHkSN1czdDnCSAC06AaSQjG6BmbmUy9viC15ACm7fGE7bytrENkO5orG/Kid0H0946gESNtkMfgsA/NUlOzjlsz6kG/f8WYQ3O4aYzYy1jAuPPJZUH/5jhHYOmPaW8+UC2rqC+YoAwqXgCE0nKogcVjzKoWqubDqzTMLaCWAZxGq0OopTCj+XFVS0AOcGlgKpGC5RC4r6xerlbrq1p/NUEAJBuamxsDpyGAIvbm0CaI/QiFKILTyENM9mtYIhNRCBj7XmBcAkvEWsoIFC/quAsKdmYe9Xi0m454HQN1ryYSUqaezSUuvp8rjKF5iTTCzZEGXr2AUjURL27KIxCCD9UhUG3G59tsqioVI/UMqGWAtgASD8EDKXrG0rk8MQlAwKBEKrKNhpjsLzkh8V2fgCKT/RIaBhkC1Saql1w67L5zT/gMNi0CjmIag0Qw6S/c/Vwz6s0ABjgiHAxR/Co1qTLWqev4tLA1U9lrkdiylSFG+80ZTCTcWZXJvzmhkHCAIxBOqHvTgKKHX8UnxMotMFwGtrVqCK1sNuvYydNrDYSWKZCrAsEQZUvhSrlP9hslpx+g5Bbg01ctL0OElkl9XLkjocsR8LaEypYj9K8saC6qnFMb5Gk7eK4+FGmDDMEnq04LNYm5g903CLi5SPRlg/RDzAVW9XK9siel+tOqqrmRVkGrgwgHBvsygDNRxFqW0Ph7GcNaJso4zVDn5tdkc40JNwgUMWegviIyq38KzM7lSAmFhyDfbrmVJpO1lOTjLHON0FrWPIS1JFEX3uNmIyHC3dRkAXAICuBsrkD6eJmZy0AHK8JCpz5zgIwHSy55wjZrSs6BIkOAu5nsnEbQSv1P6oh0Cy4js7g5NPQ4BMAm117ysouriVOgaUw5UvsaA/ZF3LhDZGuSAHdziMqs0hBsGlmzSgGZCDtV5wKNAvxRhMMkVobsqWptOWJPIglPLUM051jQdj12gr0cw/9GSl9ZhmjOVVLj3tcOVZEARlZaCCOLQ7RVa6u2HK816My9AfhQBI3IY3T7m4ZfndUSOt2Lby2JAxUUHmP2qglxB36JGhb2GwVcI0XLLDBGi6dO6OaKkorr5yRFKrIN0hCsUdKsttBjLwigh1LEzUlLQ+C+KNkCyGmla4ogGSRE9zUEqK2QJjC1A2zqM3zJGyj2GrUx3ByU1EfEi/q5gCfAEMvLGGEzZ2Me4m4sNe3BnVBOpDYGkWwufRFWj75SDlDsJQk1HnGIxiNLI6y9xhBph7cIF3zlIfYviKnZBJK1Nq9fsywtNlHAYxDdl4mXWv0uBkYKcmRzRstD8KUXZBvivCufBKp6mCIw0iEWZ2gKR6WXLPXXJgzQ80Ak9qIhJgoYmUvNHYEiFIhPOEIkWzCNAYzSQLhnqtbCDiyIapF6bG1DjKrWagzAZRoy9rvhzJGVbLUNQVhgi73uGMXt9eFueDRqrUNseKyQsXR6Y82dI1pZQpQFPIZw2QjaLLBMVQKhVw0wTaTHC20+kHuoCZbW11dqDg4BUstQPfYxHuAjl4lr5tn3bZtNCQSWhC00LDEGtrlaJGwunI20zaeuqSFsMwyxnFNfB9aJ35hb3c0CpTZGu9iGCCYfx9xyZDtUZPiqPm7ffShblKan1i7G8mzb2hz+JLQydggvJ9XGbzu9sTTfEdhka2RqjseonmgUjLlXT54xF79h8WiRIaqxWRC6H2hGYhO4uRrJ5Sz1HaRJIDRBvjAwB5Kf4tbnKwxDzDsiUOu5nK2JioxKRNo7NgE7xNSc0Xz1XTUgTzmn30ITwmWIjSdS1F72fMdocgP4kxQbLBtjH640JpoYgCVQjqXIqMQT+oMP7V3l1NXSJowDu35DG5TqENMEYlvvUt++gBgwJxKZMG5pCNk0F1A30ElySy2BTb81tHxhiJ3vDAAEPSHINpsTWEAdo4viMUjMammdsQA4snU0h5RyiC6/+mxkNNgQ6f35+06yMEQIH0dICJKh0yY2BspUXXyGsUO6NwdGWDBAnqoXIXrME9UE+fVKfZ+uGwAsgiO0+e22NCax6IRL8glQIAUuTkMBGIGNwcAkeAe2NzSyL5wPYbDJBBiBUimraGDTwIY+YX+SAAIcqwAtD1GONS9nM6qWhbeAUpbAiyNOQ5T09ISNm623CMDdPg2U0G8VG4RsBCdn7NppwsZmaG7IXHKg+2Hz5fRmknuT6ezo8+Lm+NtbBYV2qN4OoGKn8yd3FSLmpxzIc2T+r77BSair289np8eLGxX0NST+6oIytk8zHt0y1dQXTVjPIINnPMGHtvETcN+rRDxf3izsSo+uzhY7FFKD+pYJ+kg1ZnHHJyCw7EuYaTsh/7rYnWRcs95ejzYzJjcvV1/CfnEd2uuDzUm0/1xdXhx9OT1b7k5CQznnCaluo7kVXBEDgKItqIgmAb8uL7uM15eXN6sdCpkKTnNZhNSqu47u6b6btSKWvO0jvJdxt/dYCglwBwjXQF4EtvUl+/fYtpNx9bevO5avlkStWJimvlHEw+VX8IeY9OdsgeS41n/vINWDRhOJurp58ffYgM9W/fpU4U1+j4q15SrPvjlN8qDD3ZLNe7vom8Cbq1Rpz47PkzKx2PK2PmWt2Vrzly2BH2Nv0TPfxvV5slFLVrk1FbV0zeuaGx0hBezmHl2fe3vVtkn1zDYFukHCPlsKvn5zyBtdnytkBk3aLVEqKTdidzIG/BZ6y3m/zs8TspIt7ZG+BobJ3W2gBrf5s5JbTMxv7/48CREg1c6Tn3Mpyd1QJJV9/455C2afHXlAxGQ0zxaUMdnK2R/OBYoGGfBplhPZdgN3qm4w+lk38fNTov6C9+wAN8mYOAu22onkLXZzizA5AGUU2WKD9Tbub4NkoElstVTWfF+qLospMxquwH1uSQj26P426ydbZbAjIfQW3RqTvlbmQOKHe/Z+G/UzF4DW6RXRGMrdCMYvo1V8DB/ci+vbIKFls6qobIMXxWcSRjAMReAS6/7c3qb7K61K7bPYrTZ3C6b6Mr/E20qG+lEuDwmsx9CZfWoFdxh0QI83t7E09ezc2CKbIcAx+4VO3xPofdZ9u7sNAtoIycT4iZWylyyQgXT8Nhi1/Ti7ObnQVpBKH5ZsGoG6+7mtn4TU3Mt7Qkq1B1e34d56sN8bRXprbpCCtqDD9+T7zvI2CGgthkwTv08FlrdHmqCWB/bs5WblYzFi4Ls1mK6PMzKKSJYOe3Rx81dnixQBp/3xgJFGn+8RzPp+kIMjRskpT2+NWvsI//b2vdxoGxcKzSbiZPRf0Efnm7uCKcCqyGmEqXl14JUzdSijvqAIetg3k41GgB4ZfgWMKNKq0iIuF2YpAQuZ2gAoCJWHDeHWRxEqudvU0SfqNujg/t8caSJQZebJqdUrUPqsqyEb3S3PEQCxyBiTrjaNUHGymAUDO89KYB4BEo6xBTkVLubdDLlfA6wAEVZFhiEQxCXnrMFWZx4sNUDxxoExGasUDrGXgtQBypTrgKQI3xQF1HIM5kHji0TpYzL2e7vCUaBVoEnG4+m8D+WbKtwjSlOmHBjAjgw4ZRxi1FWNSZ52nhWEEuCHSYGJSQ0JRnDleluNZCrloabknlqiVH/ACSo/Lgt+3HQ5V0q2ssCqQ41cD47cfF4Ae8U0QuRc9Ca4czKJ5t9udNL87Uu2LjSnDwjDrI8hLc02DQy13Zen8DO08Po4zI+j5YmR+tDNurU2w8FpFIL+igqSQKySGIdge7M1IMRT/lMDdjNnkQgd7RATQSz6/nqrroAtV/TnlSki3BA3lzRuVtPSwRtWdvXMJjW/6Q+W+QwhG6hM3Efw1KknTzh+2mCeA562EcjeUjZ+JuG+nkL9utu8Yr8xridUPyIzpzyXl+ulqeervXegnsNtHfgbrYvBrYdYhimV6h27VqArkrlSYAWaOpYx5kONn2Nq1UENbE9BCSwYQRpCODZeh77GlGzmMJCXc2R7ShliBVoFNZi9WVdy8XHs6scDW+Sh5TREXq46BH1HqwYpPt7UuMMCRQemIUjfRA0kTvGlUKkYoF4PbNfNbYhFWqyvqKYpAcIAA1UK0EADDJG5gpFqqUUxF6c5LASWhEX2RVpiPsS2bkgCnZMWQqscYlrJQyQGRZ8aZprqfAH+7pJDjmAIkibOqo3YXbg6BX+2N0TbCibeEHv5RJ9Hh0lZISjQiIwsMX08vveR+0X0xjoZjubPENj4nHOksi5DCGfrG1Lr8xRG9xDZBxCpz9aaxuCQ1Ailr6nAAGsrBWayDZ06QgGzgaaoHUFkaOfAlKu/cFCTjDLCEi3b7MZEdySLuQYIHrJfnrWJmoQjIBuaObhOqiKI5HfGAw/ORrgHeG9o+O0mk2jN3UKOBdiH7VVuMhIJQj6s+uBSq71ll8nnQAD25wweM7zuARbsAKbUIxTi3EvrBbILUglwIOQEe0YGezJqQKZxSF/L0UMzDx3sQ9VtL9IeoMGeYFVsDLQvP2DV0uYPD/r1FK57xAZ7AooGZJ3lLhsfu7+RVjIPNwbjyajG8X5bctWUD94+i8217RUg7N5ihtp5VtR/21ShV29XrznSHIz7CnPDia0QakaX/kDYZ6kS3GKh0Y5mP42wvHS6NA2k9AG2H20SZiNeUaOymngymulZPLklIr81gj1zH2wWEURMNNPI1FBccF99Svk3g1YR4T24vI2SYa4dSZumeMxtaiUq7BeOwIoa+/N5m++ObDK5V9ptZTK4AZnYGszhfN5mGTVuoVo7MLpYv6u8ffazMchefd5GCY0kzkplvdhC7DL+kKb20N6NvmILn7dZvGyMadkMDFN10XBgs0F++qdqLx/l80q1TeWtt5Q1QvnhGH8cbJiNIqg/kA55qE9IIrd+cSDEbc9ez5EySWXqtWkNpLG4zw4p+XyhW2xz3cbtOaK1TkGfOwBV0C9Ngw1T+9WkPaZ6roome4LcO8wasriEAJw4kCXwnv2ep6HZGAFSn+cldQy+5/M7Q6WV/Xo+R0bhPG2vtcIZgW9Lje3dZ8PB/fk+T1MbJ0rYZ165FBfpIQX9qrUGCu3DvB807JvnNcD+qNHQN3m/eRicmUy9zU6DY4xi+HbqA4NnlX17vg0SYiqZSgd4aDTtEqXZHpriR2NNcB9ub16ubPeG2JtDge1ifYbUX7yiCRXskeVuo2aaUpaOjc5GC+oOz4M/m/B4h/t+HN4GAXsrvZOIZY3FeBc0WyAotF9vNy8g215PjVWmyq03t4zGTDIS98EGySwCy/rqehWC0H98kPzGAjLX9lHsB2B4I5LOeKr+O+cfk/4g11xn4hLjamcjeuuBVxYf8e0vgihCFQeYv7Oud4G+jVGQq7/uCCRHUEdDrHJqdmelOwOAEsANPx5DnhNOAwIcYqdfxtymSh9xCeD8UmTdkTAOsRjOVoT2YjQi+2s0WWoEfSpDwIYNp488Nc1LC2yalMiTI5ExyA9sbqInBTX7nCP65CKgaKQ2gnCazQFmnLi9a+DJRcBwOdU6BmsFSx8gQRuX9AdISmhFKKUx6EZUtsmciET23uXIAImaqSEmQRvlyYMb3ChgLAO7nGw6BobYxmj0g6mrJdnyYR+ASgF78mQv1AcKB01/lz4LiiXkw0PBVxsCONyxb0XuHl1kEEHaD0OmMgH7rMJgG6bEx7MTB1Zh60MegW8kkyljnd5c829OfX7kzWEbAPSNGgYTd8iiXlyJTJAEoMNENMQ+5So2sdl5FRO3QPCFge3zmkGVIYZAc+XOLG/cTBDYXYuBAMXaKWNEXxpQdbLPyuLPgDIFhrao5SHynazvrXfmWidd95O5yGhywhGEw1JVsr5H09TSD08gMEmYWuIR2IsSIRTsC+5SCchGNTIvzyPQfoINkOgxW/WkldDqeYywoWEZIZcrjZlbd+BWY6iB0MvXSkxDELaivTPutSFOWSQwJhmZb4Uh5lurxSe2gV6DE+HAuB1wJPJ6vKTjIy+OrFXTCbtbaAYUA4xFlTKPwPRGWFtfKJlKQQ6wOEQGXDmPMOBq01c0ZTzQIPmRV+KIkytDJDsqUJW+YKpaKSXA1ppC8/Ij8DFhskRnmrEz0GxAKyUQMyMOke0U0DxVesyMmGtALX1yRfVyY9TRG9nuTwuaCUpNvicIkRUVHqK9I1Vzyo6K0vhSAgzJ1ecJG4f+WWPLaWGK2kxyQUM5Y4405hK2IZLwpnrZEVFYA3Q+qQToImvJQ3AVWSYn2EfmEf3AEgOVIWg4RL3S+Hw6xtkW71Z340YvH/lLwWAEqiLbxmdc+ebBhcFFMCQhH4GvkTjAAKkclwpIHbuN1ttwtdIu2ZVOfUUbgR7Mkp1SYGqo1uTWvZ5xgc4s32gwxI6KYo1+tP5HRqNq9elFfA7TRJDz/rFRahWJZ7F6Qrn25CCpMxcXzxBYU2FgqzJEcsBGtNtnQ6y76pdlAy7BhppHqIDZpk+biLQWVvXzHo605/QVD9ISZ6ml0w5WKoFFDjXAE5YqDwH8Yiqaq3ZSeQAMkLSKhOooQyA1rFzX+nSnLTwJaCVzRDbkMTKDmqqNQtqYA7qRisSiZ6o4BAGtRsR9oQ8QVL/mzE8Xz8/ldFiGwCO2fm09CjOIW6A/F1DLBkPkBmz7Wfu0hCV1gVJDiiyGGSN+BiPmU82cSBUZ/Yy1QcRYbrEo8j1cuF4X1d7EUm8X0MpAY9W6YiPQ5Ge17aVX98DlRK7ojydxLiPwu5EavlqpE3XrQ3JnCejJYrq5TJwaDgFoS9ZOnRgVibLLGozo409sY/tH5DzF8LAyNxAiqnHQ0rQNM+9gMx8UDetkDKPSeo6iFjOrgD4xWAoMTaRSxqDsJvUDffsGVwF/8aCkHBFOEIYgW7edG73i0DL4jtxg+gHhOA1xc6y/SYd/2eyUv6eVn5ZcZnPxIbCyhjKcdlkjNQBfLUsAjaL56hAQbiOqTr0+K5UDOZ1AYCQklTZECGZ7N6Dv2CUJTM+1wDZMMydD4PZUgaTzZQGRO4WrprJCpOvPQ8jGlKd+CNWnzJ3rZcMSWZ41xlSBGCwqGfqLi39rKBAC2QxRY1DTSH3UmGyGmn3hQg6uDpGpdspu6BRLGl76k3Oa9oVsSR2hkC62WG6aEa8tIBpHlganEVjksbJxJ3ayCb0S37tJCHMPaYhtz8WUsU3gZmG/ASIRLEPhIXRS7y1XgE6VmIkDpaEWmeHJMkQdXcMSNZZmTQjQ30khHFns2XiI9o5em0HSO0yW/Tq67VWJ7CDHIVbcFOscT4vc2Hff3DgSK6ch3LfK1vqohOTm8wNrIpBbRDgZYntPTr36Ze47+S5OpMbqzENMOyKq9euhiQ0Y+8YEApMgxq01RiqgovVlYEI54OJKiihlgRFcnIbt3HrqrWEzlBLITyXU5B9iejrngh1gI1Ze9AtCoW4q1DE4QtRE9gU3zeZxfa1sMXaXMVrFmFvfpt765JHft2ohc1KH8AOUC/AdAYrGlZF8ICQcDJEP2C5P6KOctm820BuIhMz6iofA1UiiWnqfv2LyUelCoepCQRyCAaVm6SAGsWpOAHsSGb4qY0xPi83094XcLIEWv+RIdQFwCHCG9atKH3LRfMDH/wpE8rjShlDKgrZRri8MQfY9uL63AOJeas5DTPRjk76nwDYfB0h5kkRKXkNYSio1MffiAiL7w9NEJbAmnrdgvX8X4EklDSjTxLLqAtka+P5b8PFE5McthZQCtgqwezifh8EQwoEFL8YiMoJsNdXcRwk0V/Wdt4EAfOGyDCGcWkluxn5lCXgp/vROCcCZSYYowyapkjJPBKRSXUsJzac+UTWQt6So22OGgAFnMEO5mdnsm3Qtc307ZKiJLcMZIfxC5kJTObakAN0EBjrFkPIIARgmC6l4Av8GkL85BfZKgOGQRhhvsU5MtVw126BLQLYW4UAZAnWiYZetyOi7AzkHLg4pdHGAQ5AWGFvB1JfLAP6McYo1VIcg+pKGNffosjxtSq2PLSVCIMs4BEKvFHN3lhRwAfAL6RQjfJREQ7CEFMy9xKA+msB/cBHuGr25AWrNHW7WuO8jyM3nZ8ssEWNSYAQeDdH0RCOX3pYrFMjmOMKolESGKOpByTYEYitcgAJ81FRDWlnGQNUYfbSFzkZLIwEm8UALxPY50BAFFGnURwHVqPhjxZlaiZHj5iFCZnUEuQunPiFAJR7Y89gpVgeAMKCRTdTSeQNLCtT1cpBtu46BZi4aA/b+DuXU/KCZIjSkiUcggTeMnljPpueoNbHvCoRCPnyITSd9lKHTDhVjJPWZvrhFyLBGGGzRnAvbNH+Lll36gWWEAx7GAKKLFJYeoBA8BqDNKmWNEInjEDykqdTaJsZHq4B7SmmExdVfdVUYB3DhUm2Csw/zaybno+wTpwh3jQ1ujXBz2eTrMAYDGHq2srD/4hDrY574j7MmBoSasOjG1ek7OWqRdEfeMmt1V5OddrJ9Xtwcf3uroACHmtSJDTB2u+kCUWz1iyunupktN1hut6Fzw94yK1jaRGDHa6imutxYIIHSemltyzWP267o3CgiZhLskzy1T2u6hXV1kP4l2lq0PSzp3LR0zhBgpHHhVHiOvEGj/nefIdctt49us+Jx481VNIKTvremQXUJ/SGpLQqsedzy3rZd07lRRICKuS8eUoWSp5sP1z/A5nd9EN4m4Q7vUANOYx6dakdPEc1zqOcSuMIt7csWmzo3CcckGVl61xUwYFhKAFdUuG5B+rKjbdSU1UL0NnKTj9rU+RZft5GHLhVSX8B3M2Yt+Z1kn/ReHUvZdj36tt5us5Bkex871K1Ks61/HjyFA5sRrWm3B2+3UbIMtaY6dZFbcdsHkG0DnXuBDZLsz91tvjpNgZj6hIgYoScEyC79zb+A+3V3m0VEIL26foNZmr9xFQILEo3jba8Ob6OIZMO5MC18qeBOxXPLCQK3WPbm8TZKp+6Os2ahfYqJyPcQz/YNzjCy6o/ED/J5gGoBUSwEE/3vbjF6OJ+3iYeo740ybtJpYUihHbg8DeMez5vsxeVtlDGx8Zxhh0BzqS7fZc1+71VD8ZL34PE2kkjZxq8Eua+ewOJD8jXYJh9cpE8YeH8ub7N69rnxvpDOXB55bS5MWP0FFHv3eZvVE1kNHHRMh9hWsvx2n2dEoftN8jaJaGt7EtfW14gg+E4djVklUKWue3N6G29Q0zZqre+jyCmT59I1PfWbXkWjn5I+yucxFeDKvUfp7+8c0OXNw2htUkSIepCZDXpe3u7yDNCy7yxvo4yJVQ2BeuckPy63zpnNAPWSZh+v39qzlcvbIJg+s6KJa8f2leYCVlDMe/hDCLQFke5bXN4m9YRUDLPWFwuy3zqBqtdSBnR5m9QTG2CeOumcKrq9r4DLsw3J+3Z5G8D6SV1eTjIRRRZ/pwGJVJaR8ryNN8j2/iRTN6L+4nEoyK6BUY8nW3C77cjlacBEPEHhipoW/gift4sBklq5zMUpoMm55u59tBzePj+i919hBOwK2oQrc9/InaD4fABPAS6zFFpDcBWZy+skipoDlQC1Jz+t6c6SdI8A+SaBXGuVvvSSArxuENlEoW5zgItDizKxk0xlyAHccIpsEKlDDJUblU+nVlcfR9knF8EIV1HDnIYYsaiAnZlbRBM1f+6nRpaV6oHREBdn4z7TfuDSfNlajeC9SxtkkzpVTH3XUi7+7uNcAzMWyc5piEm7rAFzr6BI82ndcqHIiEUZYWWPhl2qQNgbd/qYAmhvCj24PML4iPFDWg2lbz4mH1ebn671mVXKIUimSrZtzn3FBuvji8RdEQLMMdjBmkXLnc2H1VIE1FJyiN1zBD4ANGYKGwI1cpHaXOpSjOxogNKGWNkjoGkAcbcnPrmnfTCyN1EgDRBU2qrbhl020ZQafCYHHxAGGvLIB5AdaChbaQ47BRpVUS4GXsxUkssUFtmQ0sdLhxhMS6qXnXfQeCsCE0AUGW+qI1AC6MsrnOq0zfMp08bMXFqEtggYh3h8ovHlNN2UrY/gltWbn/eoNtAQ+7KabczC2onCgNzwubDfoYOqYesIstk4YemYG0R5CgJej3lzg+eqYegH1Pdqq1ZXznOFdf0SS5mItQzV7lrNAIKR0ggsP5VtXDl3sHcjl3wKCf1wDGz/6QiGxXZmSQcKq1cvyH7HFf0UiJBGWGMNDEkIJ26fzP4CcvfaMFVIH/H2en15rrqeBNVy0kSORsDl7W8vk9QyBF2+hva9Ag2ae6cAN5q/EwY17RhhNatG9rlSH5LJRpPmhiwai/h8fTxGtgAaWqQ+PpLYyEfc6VC/lAlPlr4NMIXHU0RtVMndOaA/hOevPMCc0n4RKxv6dqkmltTBHAZZgR2MJWhsgLRvwMomEQmNxmKa9LVN0F5szYHws5PX7wWxskEyDcdA0+s+wiVPSThmBrgyZ1c/CwvsE7Cy6erUKRbqVPOskSf6Q0GJiwwIWNkkI0LGibSDxFaQ7GIuASCnPQNWNogoxKzqOVmZ6haqi3HjtbHwKhukI2lClVJvxgJXfy5B/Gl7BsT0cRjNiqUvr0jgUloMh9DcWPtLWSxN7+6OU2Cw13d4YBsx9jx1vllGUBdcp6BaRLK7fJ2qT4ENNi68B4e3uXKbKVfphkRszsmLxzSXZ5++yeZs9+fwNl8dttpI7sYuCF1bSWpz6nAOz1FPDVakTTtAKfvlwIDDA42CaK8Ob6OIKKxBp0ysw89irrW3WFr1hdynx9v8DEFjMWDTUiDjj/emnpKfFbUnBAp7nj1nVgveYfuVxa9sDufxnMqtMQ3nznWkYZigP3QReHDWN9mzz3OkTJ2Xt1dbrO3oN4ggQPIKLdV9eD1HNsy2mvaOHEFcMGPB3AIQ2z3OJbiXV3uK16e4jH3XizqFKGAvec9uzxOS1OP1SkS1Vib70P0SmC/Jbb+Ob7OQYPxcZSpVg/4P3/UxBLjHcH+ez3uKZFy9PXrhkrM71izVz2XBqOg+yvlBtY1iFqtwLiTy43m/zb0T0GtKnKdVyk9i/e29n8botG/vt1nKTviAEzG9oQFdKSHCxwVtL85vs2hUK0wDXZq8a67q0yToJftTsHmf3s9RUTQCrs42VjXDzej3iQKEjft3f46KWncd+/Iq24UnUN7u/jSYxT27P6dT2zpG0KRFkOYODIFGAj6+bL8OcLOE2WacBSfAC7nI3ILVNTTGtfdh/g/VPzBIB0i0+mMO5/0ZEAyHNDsVm0m9Qy19GErEpx8LgHdkiz7Re2DLmtHB9hYRF2yeTbHbhgDcmGgEAAFqkAl9clQNHSd/GDb5FCVkYesAshlyrnInqy8lNQhwW/iAx7csLdn67WV132oWZzMGNW9twuQWYzjcweMDWz8xAvhR7U613p7F1qkGcEngr45rmfIQb0+zoWm1WuWMPtMFBqDUmjyOAJzrk2wdSI2o8aZ4b48CKqkeCD7i8fWu6wbUam3Sm7MYYmAOCFqIR/AN6vbKhIZX5aRAJ7P5s212kmkE4cBWqnTAgNQq/m4k8ZlYNBynEQDj6ily6Yulc9Nszy11oh+v4Ju2E2/99GrSE61zhUANp+s0B9bBc25Bwl/cZeuzR4g51Wa2xKWHLmJq5Q4nlgBmJ5Wahtjf2JKkNK1/Ivb3AErAZlIaY3mEBvY2WNpnZg0/4O62MkaTwM0NsfrcwGOSe+0haUiWfLQqkJ8K9QUGAwhXqFXoi7uK8Y+5ZQcOMFeRPK53f6C3K1QmQicsidwCZwBkDEUSjwSlTodsA/iQ+1IFrlh97UTfp1Ore+w1uGUWY0xrHZCrj7HlHTTac0l7pv9zhUxs3ANlAlRDcfvs5A81QMU9gMtcyVDU4XVci5FyVtexi+0ndXW0bLt0Z4v6tK+hYJ2wTkHTND7zubpSBPO/51ZDQEX1Bjv+KtsOM8YdNNpTrXmfrQZXSGNLrzhtEbdpQ88j1gwwUKMh8BqtPGFeUewxusB4qT6Dl7EUfdiKE+DC2JcsVNsfyz9Yp90tdNo+1dw3LHQ0z06oN7fGrm7t/VwhSc3+NKiPBaoXx9QWYMmgug/v59WpkfR5YAeCSMkuWTiXgGevUvbo/Ly7k6yhS2e6aub9xEVXR3xf3rPv84RUtUxdQbn0jfBv9315WxDktp7PERHA+rXYJ26ooV9bIkz+RW67u2wb1+cJKDAxUbdK5HMtiARYJaB8HMRMj3/i/8iiWV0tP57n29xlAGsQ1WnGFLFl2YHn0x9X9+36Nktp/Usb3dDcgTSV97c+BnZZbkuO/krPt1kwY96Zmn2omag7L5VTgGxObY7s0/M5Cgq55lwnkEtgoaVAbeNlfZ5+MttAu4FcNGxMbRdZH1Lec9bnNTTFKhR98WPRzFbc3c6Veay0z3uMhkLusw5SAavL6mLhnA8MYfg47ydqNK2n0rd2lvTjeb+NjT7D56pL7wPsoDYm+Yu+XNNSy2OU1n6c32Yh1SswlGnfqhR3WW7JftaXWt6L89vcprVhB+BO62UVJdepJyTxR2qT4B6dn3N11ULtzj6niba7Q4ko5Ptoz75vs4ygGV+mfouFODDXHpj4pq0L19u6vs2aahh5mKjhNQBFV8Rqs0W+50v783yOfMAN5O4O3d1RmvaSb2KMrfbDgNW2bzX1NTVqYBh/UGR1zWYZ5y6Nmrr0jmLNXFpqb0e5qJMZYRGDMc4x9uUgyJQClPcQQEpoFDQCTa7qWlHrMHFZ+k0wxBphWxXGEYCrtiTVNnC3Ztty3VoEsz9LpMnsGMBVQO64R6MLtOTH3dLmL5moj8ch9mdWGmiIS7ObO1VBk0wdTCNocykkAiCsMfhyKVeVxm6QNKDObu22BMwKlzTGQEM2/KxFnFbkFFc3/fKDDAHzNwYv7NGlFKrudvjIpAa9hUB220eHtgIRU5t/dNnoFXoPRWwI6O2PTh6PlH3gq9M4lztbp0agmV3Oe0l+DpRTHsKiGEeH/qezwtssQ/OHpALV28cLyz+SZdX4/NNkU8hHJAWggdTKBzw9JtA8fL71rOHYNJCi0UguO1jJ0NIQU0RkK1elt7445Vbcci34eIFcGg8RjBmfak8RoK8Y9cfWm0/agi23IQLN1qAXbVH6Ilm3Cu37vFISjIXJJcqavgrccUMFRlEkgsnl/VanNyXo6sk5U69CENcSWMntF6czb8u5s31xeqOMYHjV3n4uhitzRxXFp8ewNQB7geRulmxaUDq1nOlpTLJ+LYrGdz7uvzXYZ3V6o4RYudhAUWtU1Ya6gw0kmMuA5enNCkqZMPdpWiJIAQ6eACFpLrLn8vTGSqANYUpn4FEvj+6ovv6oEmgztD1WpzeKZzm7XmIvB3JyUWX6cANT7Ekkf1h5Ott24N5nBqOT/fHask4JKbVcUzXLkm3FnM/kHKAgpZT37Pk8IWvWr5f+XwDdOWEC9qm3ZR9+z5ELO8tqmkicmz+4TtkPQIn32ZT1Ls7muzu6Xx8i5uzC+9X08HhgXFdKFClWxi2g0XPKO6C8ant2e66ZEaDJ79nKQdfxIVccCovrVeLRUtwOnVOFBXeoTwLrQ2QLWtld+b1EFXAaXmeAQvij+T23igtsoBZr7mUAaDsA4+oxbbtQY1vH50mZxFByPG22DrT5xB+OUq3Yh+tz7w8N1M89m9WcqPjEO5zcdKGVPQ5huhLqxU1LyfXeSFwCdT2GPBwa11XQzsc2rXzJtcgO2B6r8F5dnyciCmqUJp17TrM5t+4CFOhm7hOL6wqYWbD7dkuQ2B3cKBDA/DOmD8TiNn1L1HtF2aKzH835be6jJA0ziXshsOjj88ULrLeh0vZc7XRkNIrcvsKnGhWp26TFABmwprV5D55vs2DQyGa0+zbTltzxy8zgb5c3A7w/v+fIh4XvciHDJYG/za0EMgWA/bo9RzkzAeU8LX7JZRe7bep+V7l5nVqr305k3LVBdcdPCAO0c7ht3LmFy9ssnv663HpyJOqn/H57Sf4bzNheL9/Osr1iC0z73AIxU/0xUbj/A9DAHeq+5xe7gabprUw08c2X05/gy1DTCJxlxGC1zU5mklMLTCdCgJSGqbQxgEm9Dm+w1YT+UKkdhaugW806vwd4pxD2zQVWiHcB8JR8jHFuOX3E62M2ihmY9wpSGDp+pyT2PXtgOkrPjga4w8wq+zTZbQrqmhWs5N5i1ehuBMAqMIr0sWcb/Crsr34JZHeEY8CMa1L/PZVYbE+ymyWg3z4BSR/w+NBYxtSlzTZmayo0se4YKRvugOFYM0gawfOJ2IIJq+Q2Ixp3+QaKv/XMVnDhCLJxzcUa6Z1Ej7M/X8OtBOZrHm+b+kDhhIvGYtMmEZ8jKavnCNxcgSGIt/WINRhNExEiuDenyQ2UgGPnIYDiRb04TSQK1fZIecNDObKpO28D83gHn9BsbWVvmRgBqWcp2e83G71S/QiXgGb255kBEQFS7i0+EWxvdwmkfyGPMLhH1frpPc60tNaFw1d/ShaTlRPHwIozGeO0bS1Ql+/vssk+moWHmLi0kctEE6VVhgY+OTW6DoHLDmaIdgqnLlmSaHjRt0NKcbVTPb8fUOe0zwZDoNJiZJzQl75UrgS0izVuWPbLdRURs2Cx4plRCqm7cHekFB85npnfv8sQqZVVaHdD61KpunlfelJQmd1tsz9QdUBGNThQ+tLrWqpgYNlgYM8G1L02GyJamqmRmM+wRnRGH+wSyHP3yvYYEJI0Qai1d8bU+ZM7psIkJWBy9tVziGgrc5HO5YwadSd/381TOuT1wWltH9Znrw/FeA3ZKP1obXa/4mlUsqXPvqHaF5/L2R9osCGlfftAX0gqRTpNRmCgPQcSppb34gEdwchY9GqHCNas8Yn33DTOYfT5Ffbp/7yr4zJtFO4LTgldEB3A+7Vpt3d/roLq79RjNFY3GGEcd61mln17P09X0UKT0qk7oQYITwIVGcx79H1+70jdY3+LpXFyF04J+xPSvMV+9p1BzKqhqzvLP/CTnV4/iO9zGg6aM5AmBL0f3TQuo7dDXDTi3DYz2tb3eUKCZkiZe0Amzbcr1Z92wwr78H1eu6jUpjeS090AnMv3aKgtDnRr90fz796d+oSSa8dX5xRYjdlkPLJjV8gkejMdiaWJnyaBO6jCCGXaq+/zZKydw9HQdCLELrFsQ/LLFHuEV7vyieaphvu04e/AqsUC/sQwp7oFrmc3rg/YIKwyMWCpjSk/nufb3FfpNJZgqAIqzXbO72CyqOZ9p32elFlSzR3Lo85d/M60X4nIVdpeXJ8jGDYNj/tgkUZoLpmEOkd/Zor3iK/29VNjbezdMaqob9HHYWHAYO7f822W0kqetW/x4T4etoOZWoI9Z32ejKRXk2kan7J9Uy52UGpJY7m+zQJiS9YGnFZuFHflqVR/iAOf4LX3nvVVIxrvMWdL6BNwj4mzRksONA2fZ6shQ1D13h8YuHwHaDPhIZCebCtzwYpJuWjM5o6dAj/N7WdYahK3EYgEjWSh5mnm1LaCuew0fgPFBgtGICdVjw4dWICNkMVN1tEPWFDeQh647eNjzeRsBGzm8aFVk0oX1RZ+7eLpFcgwABhS8zbsMbXRfGETt9HAyedYIMA8BNKzFDUBHUJe9Xdyw2kmvxJPxuszAKTOFrhWW7XUeu7t4zxLBGYNVUYgiVf1qdJDsKLxtBtm6id9GgK1PU2GANLZWHeeGkTZpYaSFqiQ8RMw6AeObIikhnZx1DTG9Oelkg+iY24f4A9yRrAu/mxCy/rljo9XtwAScAn+3E0raQSsbrGZKWi9B90e0+DNFeAD+Q+gNKEhGKtZQ80+spGaBtRuspB87L/aqkpDsOBrVt6XzNfCAj4gKTCzgR/w+GpR01GlzNZu0SAgU9sykO75wVgGGmEqDNToMN55Bo1I3XVZajD8GlLBMTYZYLHYsQ9vqPfz+TFKrQEYMg2BsCY2es5uVEDjlmHGTXcKsZYElRH6iD7mwIoNH++IeVtSyy27DE6NJRWjkcWJ+VGk7IC3syWCPTcZPCHVbhBOXQZO/jAO+q2vxxxo79hkcAQDm7jo1rOHb374qUGOjAQtc29OMLc+k1nUq5UA5WqAeW7vPQZXPVNhgM7KnVpuO+gx5P3yuLgiqnYaYPyOoa34iGM9iaE6DF6pWo1K7TUlI8dnFyAh0gKT0dsMD++qxaDmpPW0oe+HRPjR2utOfVMFJE3bO2pcNPSmugvizsz7Zaz2pbSxvb4ATXVJI203BiUQv8Fe9uH7HNGgSO9V9i0+mj2RW+pk8XcZABDvz/t5t0fFwHMTzVBBPzaThGk47+cJqRGosbXdLR+EQjuY8MuS9+r+PBn1Yop0FGtRc1qau5jJDmIk/+dqaioFml2iFdTZbTyUyOaUyh9HZWZrtOhuh12mAFvNaO7PK+dqRFPTtPMTNPPDHSzxtrk52rP/88TUYAwAzEvkrpjuSINPIGgo0X34P/cGuSFmuusZleomfxp0+uj4vEeImSsiVMzQ4YFoTTEvRrOVob7/K3v2f66KsgGqessWEgTKhD4EEgn26/88GakycVdVzeYBfLKJJgFwNe/P/7kCNszG228OIwALkRbAQhLwh/k/tJEUsdJSBfUPPx682mupJDYWpGnpDSbgvIOFRbnsufDpCkmNsK8T6Yyl1aeVKP7I4j6SP78hpllo6dtAGSG7mVGKgAr2Wfj0BNRkAQ3OZ75dX2IgKwoMhe15YZGvnmpUaQpgCiP6m3gD4Oq038KnI6KqJmjY1TM/G8/0rUwVn9Nzn5mfq6iaJGHtA5qUK7t3KAFqwUofl/hZgy71NRtNk0AW+Uhs9SPX97p7m2eNUqdXS+70uW67HZjI54Hkrbu2f1/cLK8/X578enR1vbxaXL9ZPjzsdIkw7XoDdBti6h4DW4Yha4T+ejpIFWjRr+3oTuAd6CcxqFJONBmNXTqsHIBWtzSCYEZCx6kHZGTu2hOs+bjq14NW30EwstYst858rGKhe2E+hOD1/IHvcWFsvIGlzzCgbWT3BIsMrechNJFbbtPenmQ7BtsO3tgYV1YtCy+d3oONyfk3o4upZYEiBgS0uShXML8O9hjS9HGCgSZvmoV3Flmhx+tn3vDIeAjr0dPvXmBIhH7tsvpo91pGuLFCiDXVzpUg4POI/yhvzLrlqWIfuE+UkX8rgmmw2F9Z36yXfWKEH0cwKsZM0vdVY3Y3k/441t6Q0Fg6bTgguqWRH0cwsEgxF+iaSNXfvvOj+DFjOMIK7W6c0N8M9eNIpgoIau173lKa4G8m9rDKv2W9E6sftZ1cGQxxZaDpfJrojJjJBXb/OFfG1dgqEPoOVR+09+NUB9gmYNrko1UZ8bdT9sjVmM07xDmZfL+dV0YaVHEy+wFNSv3t+DJqYP3bNBEot52k0XUMZZRUpulxquzDtLM/ToeNx6jpUE4593UX2Z7bLsqLNEbM2Krtfu2WEar8hmJGUn827T7CqkEj/3Yiq4KI0wZDvbOWfkN3hj0l6+PGzRb+/Ya0sYBBlzo1MjV3L8AP06AwdDLTBKawcnf9mEB/Z8BdG+boO7Ebs1/NAZ+f5+NAWCmj5idT9VfSY6KSuV40+gPEHyEMHJJ6ps4S2K05+nid3d/K6mZxsxvWgUq20q1XeEmDW3e3m99Dx1fHf8eLs7MXwnz66aeHnvpPa3FzgbuCwwwC6qMAphaYB9bMRisB/niUMZrSzuRcfv5JhVucXX69XX56FUbAJhkAcuf6Lc0FoxbfkueWX4+tmpPs8vN/Lo9vtr0+a/Pp/xlJs5kNMyLuzGxmChCKJ9yVhKvl5U/fbs7PPr22y1czYuXO+9ESu0G8RiI+tqPh6+ngZwU7vVmeL65eK5c9twkgoEY+FXd5t+YvPpCf8MMMJORcuDvhathFt9H8VgOp//wP+/Kn66tj/Zajy6vl9fRw/nTwP59L+v1L88QYdr93hPRP/9ou4Rqp5VCsIEBkNKNcfJKdvqbCR/qBrbgGyjRzbY+EeYmyvZeCgkKAtVYyl5bF4IrFJ4ItRYMSBp+xX3Oc5otgv/CfXBd2LxYEpXpff+ZLda9la7zVK0XBQ80bjcwpTaucfUrwEuAj0cyGclyMWZaj16ubvhMpttqqLwf0y00B8h8wTvqcc/S9rIf9bvFyakvWau3rq4pP4ZAyaEzvc3EkCovyEtz7WjHSob38rCbAbDdB8WkIIwtyuiNgicqx8dHHRQGb16nFsicp2Pzl0j6Ql5JaY6rxt7IB4Pr6p/+OyNbo1ezgqejFdG58mVY35CQ+J4Hou/IXilSCqBwz8zavl8XmhMFYA43jK/nLTXMRyf4cbdbwPa5lq5vr2+Ob2+vFevcPUWHEoP5t4hOC6i95ycZ46TN1WoXzteb42aTJFhdDyAYI7DtZwQW/cAA5R03jsIAV6zW604uT5S9HV5+/bH0f5dAWteQ73oDmIqLJh8iRLWHaxtWvZVW7l6fG5Ml0SGCEHWCUeOgOHxi9nM+npgYxlXBk+TLxfPUjeccsNCzGpgrB6wV6t3JBPOBfX8t5tYt8p8JO8MmvL8u/PpSsogqTbIuvLSl0RxtZ/M0ATeMfX4rT86vL65s3Ga12iIbNw77v21Bf/i478Ymw6iuyrPmRqVe/jHeZlYrbque1pC1M1TsVlgK38aRp8PAGOPoGJPUJBY151ZH79Cv01D3OmFgJxIfPamD3v3k87jAqOKIJ2C7J3X0RGB+USOr0wmX3AOQNthRaLpqb9yqe+IyZ7J//feL0pFq3OlYxTID/45crfbenNwer5WqlIhw+iHfQf87qjwenF8dntyenF18P/s9//7f/62B5caxhyc8nS/vXHw/+fLu6+fnmenGxMit28PfF6c3qnw/0Pq9vbq9+Xn27vTm5/PvFwcnptfrOg+Uvx98WF1+Xq4Pzxa8Hn5cHl7c3q9OT5cHNt9PVQf+tDvvpfbr69eab2pKr68tuTv50dwGfbi6vrATy5aHG+P1q9Kt3n/30/z1cgf7h2enF8vGB2+duL47v7/B/07Tk2+XJwT8tjv96q7/mPx1cfjn4p6Obb+pdTg7PLo//on/SXf/qXx7/2Ie71VxEHv351fXp+enN6d+WRw9qDN/du2nQ3y+Ovt95rYdUzHzXaZczPP4rbs9vzxb9Zz2K6DD3vngprba7z/7jjzs+C5PdPnt3GKeXh/96++XL8np58mf9yvJ685GUkjYeyKMa2ovz4MOqySnWRuKdBB9qqN6ERDBwDpPiXh9e/brmQPB7jevZkag/uJ6+dZ2kiK0+Gulaf/0vPvNcYmHMGnXjxMgNvtzFuEEsAw7IfbW4+XZ2+nlO7jlVuCs0qjm5PF+r9skSpY2CU+U8L3Y+BM7ABlOMiQ2SDrlgTXeWebPYR2qLT2+OjtbL/WjL9jO5T27Pr1azV/09X52/6iefeSqzGnhWAcqjrHFWWj7U9AAQpZSAuJM9ntFuynlG2uvF34+mb117x4SbH/KzDzwXNpWCNoDQh0bS94B5TmY9HmiUpEyBrEYhb33X8/fsvOk3XrTmE9lQPY+IvWYvWj9ba7a9o/ie5vy7Kf9/l7/c/Pd/+x/Xi6srz5JrEFhx8yN/zLu05hwEMBmIK7t+7bA2Y83RYw0cw+r6+OfeFv2y+HZt9cSfL1fnMzpQZo7nfHn9ddmrq+tEz7jZuj39+nOxORXUZ15zWPVttVkmvAuXd6gEn29Pz25+Or04uNOG/r9PL1aHpyv9583i4ng5E9hkjVwab7YALz/0/CiyoHBqVNyXoB/VvCnrz3vvM7BnoMHmxXqlL6nBZqV/vDxwjch6l5oE5kbB2+/mQlifSdlK9028E/3tjr8tZ97ArLs71Wj8Zu3165t9xOy3/vZffOb5SRiLjZ5ncs1gOyQm2/yQJtsfeQaaL/w6Iy/UOYGXyyv7vnUiC9RH4Pr1hj/DBrOfDltHGJQ8UZwFgppDyUnjYdjO6N1X7vXfqtnXvx6tbj9rQjp3KHOx3vHl5bWmeIub9Q5RDDC9ORJ4+ZnnJ2O7gowIIWAGBI0D9g45kNK7ucWvy5vJK56cHt9sdoT6muFpsPzyDF5+5sUZWOhX+Ylyrj2DRx+N6MXx9enVzepnff7Hf/npenmz0AM4eYTouL69mIkM51TCKjK3q/UhAdfshARPP/H8FIpgFQtu/VTX5iGzFdGmHCG//yOZCxY0nbhZfl1er30g1ZqRm13Gy8+8OBYqTFJq9h8IqMUwtMz7OAspr46ZbQkucPWcxbPPvDgB1Bg4P60OzGXANg/GWd6aAEOqc0/g69nl57UPwNKZzQ+gPFpwuk7OJI01tYOgk1CzcmjdImNfnNbpvHd8dHW5Ov3lcHW8uDg5vf6XmVNwqjz6ibzpFDrtPEw9vcgpqHPNBYxlt6RwiPAG04hzh/V1ebH85Wr9sSCoAgs59cDnn3l+NFyrnguleBSRjPEKS6a3PwicE9yyyKMbTR7nMkX2MsXMG4TOtvkkE90J7WeMYG1UrmKK9F4hwurq7PQuSFjdOMkyQtFbY+fun3/mxTGYbSiA6L+Hh4/uLWVUKdbnipq65rS5UvDyMy9FF8b69GmsFZ00X2pULRbfygVOgOoH2MvtaiYYqHNP4Wpxer2+aNDAMYsvPvLyFAxuOs1wd2MfiAcq2nAj8TsHzEdHy1+sqPq9lnT03//tXxerpVNFKgCex0x146PIVkNgDJyF5hgaW+aC8bN4qSAXi7tf7w4esV49uGzlIqxPn51o8cVnXpwItFawVPbNRKdxqBVy3G1uLqrONkvui+5zZdUG6JZVn37mpdil1QJC0ceh34K2kFvd03u9inNDaE1P4np5+H8vbjS2uHCahoUInPbJy8+8OIxkAWHDyCHcf/S9DmHSmKinRCsJe22z5595Lr4GmB2WS774Dx99L/G/LX+ZSml3pvHbYtVjrP/2v//7f3NUAWzRMHip07PPvDgLfRZVCgYqCw8ffe+oQd/Ft8PT1RezCetLzJybEGxOG19+5oXs+rZF46ASkP3+o28Pk2eNoNWVZ8rK7JaVaVPGRCi12ayAnx+n0uNievdC+r2im9Sr1dnR6tsCWTZoOgU0fZPRoyTq3nMgXaRU0EaQeG/h8ery+mZ5sl7VNa3ZXFp+/onngqM13DX/DedHnQaZDYEWcfkT4OX04utcOjzXQjDMz1p9z06Q87TW/kJcs1HtEa3sbDKgeSCog4dEVPZQIIRtgj7IT5CA63X/xWdenEkpzM88wVytJEkWQn63qOc/L08vou6ebNeSE/G++MxL4UWMZk3i+q/fUgxgwu9aKeLZCuJy7cMoTqG0bCySqnUlvVfB6DG0fEhWek6tYjT+3w5Ad6U+4A5ncHa6cjoqaANV4sAsXnzm5Wmghck+zOLRR+/l7//+jz9+BxZ+/8bN8ELHVAqVV5pKldEJhh9tSF1/Cvr/2UXMZVbDUDWCgDq5kXeLh3+jYMr/or2E/zKxwX9RsOT2vk/mNP5cf8Tao9gcAs2eQNFg9h5I2E9g+VOgMkrtMFEVrMjt7XoOMIsls2hol+KCpqqpxWXUFFnjpxyteLqC8myJz5700ZfL66Mbwwgsj8yo71byTBXjkrNNADPtQOg0Cxo6+myTsTfXjwaDHsdzsq2sdxyZti8wKKz5R9yFKif2hT06vbhYj3h4k8hmDTFze3jKUdnZJvBDuLALa1POGnKeRTjcNzjWxyYOEnLjNSdQiTlwzfXQKPRaAYI39y/u55LmgLEy57Y7Nvhkl89aDnNq6an9luhpMLQp7dvuNP5+ef2X5fXR/YzTTAyTt9GJLU8jG2t4iRm5fgRkuxrbu7pyyHPqYBXc1bfdGnn1pRKXPxtvBeb3u/1ZbOTx2eVquUvRJ2PAmulQUHYbyezEhzH1v1OAu9G5nyZT8NPx5fVMF7NuKGRfP51zf1LEKE4Ro2z2AahGTlx72MqhAGi6ol7+3W6/4cecQG3Vn3LTE8ga2FGJoR+3fv6tzY5JLFa31+u9QWFxzmCzVxRN12tAC1jDYZsKl4kAHn6v572unrfdu5A5h3B0P8i7++OwvWSiBs9/F6jvopWElOR9jwF57mmEKFvWkbasPZi62WfYkADnFI6ajfoF1c3YOuTfQeRvBZGHogjKrw+oxTmHTf0g2wXKco+HjWRS9W7YGMvvM7Q7Ch7mjOQTutrHneDNXeANOQNiplDMnA81mGc1j1zfL32Uuahp6p5ajWjt08c36DuUYvjZe18ZmKyjQ7EdYcwZ39UIYppzEo+5ca6+LXabTbTD2lqwWnaINmomecs86qvasG8bwLIwpw/6PRe7fAjdG5aWuaS4NwQ8LK0Ze2z9fao8ApHe+PYpzYaG18sLPbijCWJ9PKPubzICyYZKK8orLh/MdrJZj98HJH6fK36fQGDeKqyheNuB6Vd7TvjIBKYccQNNX0LKFWP97i1PYraS+IShbC1H2czLcJwBVfH5Baq+BiCwbY1biW58g6sNDnC2o2Jt4V3ffreDgOrQa9wOVgM7iGoNtXc5AcizbcO/3i6vf93lAdRD24z9yoZw7buKxPbRvbc1yHPx4AxT7W565JJe22OZGG+Nj/r9EmNMxa2gPF0GsX4dxHqoyMaBkYTQUMCnHSiHGhiX2updOh1RDVXqudkg4LzPKqJ6NzGoHIVtgRwmxmZw0vo7i9xTFrknwMCr60v7HQOsg/+1OYl+jx5/Z2n5nZvjd26OV3Fz/D6a/fs48u8jO1uM7Gz/cMpcXnJxe/55vQ2tXLMzqfHiIy/Owfb42qamaOVev8XWVCVo9z3P/L4GhbZSEqzGVuoQXzz/zIvDScaiKRSYYsk11WaNoHsT9C6JfG3bHEbRd+3gQZ594vlBgIFD9awi4zwas2N9xyrWb62bO/c07gr29icbNALnsr2/na7Wz3iAZVXlLcdBNu6QJYUJolRx9GGQvCkWffWMy/XpzfLoiZnZecujNKYqnH1iHK7JRmPSKxiU32Az5+q8/evrdEJz0M0v5PknXh5F0RxGOKwVcKgula080t4ScExHcnKpf8fy4mbDmchWppNs54MzCfb8Iy+PBoX09F7xYGx9mkYneTvXer64OP2ynO8Hz8ajZ4vzzyeLf9n5M5Gq1hAyRaizbMt7qffhyHbv5H776yZ1mEOHXJ49WeS5syPQ2+RaayAzwWzQGGjvmJLIbKe0j4euk75VqU9i1Jcn8OIjL06BS7NpqNe8hFIrIuA+eHjrbGX47rvv1r3sXDkMMYEpR5gjDCehpni7wOKvi/WS53mY/fQcji5X5/aevpxe2OzSavcnoL9CyfkhxvJHUDQ4t94I3LfZ8J0KO3Ods9XpV31rt9e7x1HkarkEf+8fB4LumthGx943FZsNvN/LaObSEjZ4ANdyoDRuQOWiofdWJ/F8X9qmnipsbBVsapy9oVtghyKaaGrm6p9FQeBKWfI7zqrNdkw0pDJwxYZzeJtqSCnABOkVJT8ohev9asn3TMpa3TCxtb5NANJqdRrMzz/yEqNvWzooUMJJwk0dSZX3jblz2a7Al1J1SjfPP/LyKKyVRD71Rve+FelhKcTb6lnBpL3NeZW/Lc5OT2x8+/P14uL420Pgshanufn9bCx/6vn0tnokeTd+A1v2/e7HMkvT8Zfl2gPIhbJjQyhtrGvZMYBgiZuRri96IvzdK73zI4Lm6MrObSvZtpcSyNYQi41vCLwpBvt95OlVURjALIpvdmPY29RBHQ+kEI2jGH/l215E1FSgZ0GXf7N3tfr1/PPl2Wo92auzQ6nw5mOx3hsGSuKpoqCUe0b9LfXD6w3MTsse60kuL65P1Z082QG8K/3AVmrBEnC1ZDkKAb9/WTxLiunH4uLi8qYH/LuPUbFkLlRKREMSVEhbZi2WnGuUsDDQ3qaoA/drN5A0QecIBZy+JdasB7+74XdXkKd0ZXtxq4gtldxKirdaNYDV76ip/A4BfSUE9G3aIXMJ3OmJGo3TL6frG/L0TJp1VMJPP/HyTJI+BH4g00yBKOzl97x37WO2KLY5r9Og0iPref6Rl3jaZnDJCLW6fVTtyoNNeVeMT05bnYht2mkOAuzZR9aeCEIusRNhrPi+8elsHLIpl9V34ZnWvJm2o1q1sEXKQNk06KEJgb9P4r5qEnej3eizqK+MPjb3X1USj5AAU3ZOxKDSkTBENaiol6nveQ6Q9xuFQclEFEtTUpOqOdw72kmYs5OfP1/+sh7IlZzxzOefWHMCKWeJHAAbPgO2ZCsPHsBWz0DUw28+heefeHkKYitQBUJuQrPVJO2d61qpznahH2K0i/Vwrre9COuhCnDcRB4arKVWI/d57/G0WS7b3Q/rAxk2tEiKd+NtbXwt9FAv3S7SnKaLjh4bzA1qIluhp7k5Xbbnn1hzPEn9BoXS14JU0pZ2o4NVXju3eb1c3Vxe37cJZla/iRtZbpQfSxEK2QvmYqX49Kb6VjSO2A4PnJjd3OPZR16eiGYTuUYyMiPqbbhle+1VoBXaCkNP1sJw+M2ffmLNYVC2zVWvsB4JjUmBBd/ZsWDbGGK9Q9BtUBSEAFCDrduESNv1GB9ii6Mb/cxqqyaB03p1t5/lzbvP9CyoVX4FCUg3NfpgSuPfmSR3D/ec3Zd79FAJPzldqME9P5qKWzeny5lSODhsEE8/8JIXoU+f1Yg+lGwUOe8YZjWPOvDhqe2aHKLW1p5ump13Itlc8Ps3S9rsEME75aRqLvUMiF9hIzJAbYXvp1q37BC8woDK/FDr1a3qx7fbi7+sJ9PLXtv5+SfWnE8WpkhHrWjwVRHvseWwdlTexnCvr4w17V6If7XtAKcXXw+mx3JgywNWB6cXx2e3J8uDP+upHBxfnquc/Tt+vtEoc2Vwrn8++P57HNycni9XB5d6vmeLq4PFxcnBuX3jxeXNweflwer2/Hx5cvjpD/bb/OMP/z8AwkeA",
+      "python_profile": {
+        "top_self": [
+          {
+            "file": "~",
+            "line": 0,
+            "function": "<method 'acquire' of '_thread.lock' objects>",
+            "calls": 16816,
+            "primitive_calls": 2104,
+            "own_seconds": 88.37209281300001,
+            "cumulative_seconds": 424.013777989
+          },
+          {
+            "file": "~",
+            "line": 0,
+            "function": "<method 'readline' of '_io.BufferedReader' objects>",
+            "calls": 770,
+            "primitive_calls": 759,
+            "own_seconds": 5.806228936,
+            "cumulative_seconds": 5.933963662
+          },
+          {
+            "file": "encoder.py",
+            "line": 205,
+            "function": "iterencode",
+            "calls": 2298807,
+            "primitive_calls": 2298807,
+            "own_seconds": 5.652497423000001,
+            "cumulative_seconds": 5.769471064
+          },
+          {
+            "file": "pathlib.py",
+            "line": 200,
+            "function": "_select_from",
+            "calls": 109933,
+            "primitive_calls": 38547,
+            "own_seconds": 4.154150196000001,
+            "cumulative_seconds": 160.5728056
+          },
+          {
+            "file": "__init__.py",
+            "line": 183,
+            "function": "dumps",
+            "calls": 2298878,
+            "primitive_calls": 2298878,
+            "own_seconds": 2.152807381,
+            "cumulative_seconds": 15.439122677
+          },
+          {
+            "file": "decoder.py",
+            "line": 344,
+            "function": "raw_decode",
+            "calls": 1320,
+            "primitive_calls": 1320,
+            "own_seconds": 2.0772281980000002,
+            "cumulative_seconds": 2.1193067510000003
+          },
+          {
+            "file": "encoder.py",
+            "line": 183,
+            "function": "encode",
+            "calls": 2298878,
+            "primitive_calls": 2298878,
+            "own_seconds": 1.843078349,
+            "cumulative_seconds": 11.888453522
+          },
+          {
+            "file": "~",
+            "line": 0,
+            "function": "<method 'read' of '_io.TextIOWrapper' objects>",
+            "calls": 35682,
+            "primitive_calls": 35655,
+            "own_seconds": 1.612037104,
+            "cumulative_seconds": 4.892089878
+          },
+          {
+            "file": "src/riverfahrplan/osm.py",
+            "line": 17,
+            "function": "merge_json",
+            "calls": 423,
+            "primitive_calls": 423,
+            "own_seconds": 1.5072738840000002,
+            "cumulative_seconds": 2.293243261
+          },
+          {
+            "file": "~",
+            "line": 0,
+            "function": "<built-in method builtins.isinstance>",
+            "calls": 16421095,
+            "primitive_calls": 16421095,
+            "own_seconds": 1.462650937,
+            "cumulative_seconds": 1.463604109
+          },
+          {
+            "file": "~",
+            "line": 0,
+            "function": "<built-in method _io.open>",
+            "calls": 37091,
+            "primitive_calls": 36974,
+            "own_seconds": 1.2931614930000002,
+            "cumulative_seconds": 1.843657107
+          },
+          {
+            "file": "src/riverfahrplan/build_cache.py",
+            "line": 13,
+            "function": "digest",
+            "calls": 1104967,
+            "primitive_calls": 1104967,
+            "own_seconds": 1.148637009,
+            "cumulative_seconds": 9.353018501000001
+          },
+          {
+            "file": "copy.py",
+            "line": 118,
+            "function": "deepcopy",
+            "calls": 618496,
+            "primitive_calls": 24178,
+            "own_seconds": 0.9161137490000001,
+            "cumulative_seconds": 1.64075918
+          },
+          {
+            "file": "src/riverfahrplan/geojson_geometry_subset.py",
+            "line": 11,
+            "function": "_coordinate",
+            "calls": 2605210,
+            "primitive_calls": 2605210,
+            "own_seconds": 0.875653577,
+            "cumulative_seconds": 1.6247002110000002
+          },
+          {
+            "file": "~",
+            "line": 0,
+            "function": "<method 'get' of 'dict' objects>",
+            "calls": 6141200,
+            "primitive_calls": 6141200,
+            "own_seconds": 0.807388518,
+            "cumulative_seconds": 0.807388518
+          },
+          {
+            "file": "scripts/check-retained-waterbody-run.py",
+            "line": 31,
+            "function": "status",
+            "calls": 35584,
+            "primitive_calls": 35584,
+            "own_seconds": 0.762864391,
+            "cumulative_seconds": 42.008486076000004
+          },
+          {
+            "file": "src/riverfahrplan/geojson_geometry_subset.py",
+            "line": 7,
+            "function": "_integer",
+            "calls": 2806491,
+            "primitive_calls": 2806491,
+            "own_seconds": 0.737536784,
+            "cumulative_seconds": 1.17593301
+          },
+          {
+            "file": "src/riverfahrplan/build_cache.py",
+            "line": 67,
+            "function": "encode",
+            "calls": 1105158,
+            "primitive_calls": 1105158,
+            "own_seconds": 0.725224759,
+            "cumulative_seconds": 5.71391546
+          },
+          {
+            "file": "pathlib.py",
+            "line": 1081,
+            "function": "glob",
+            "calls": 38000,
+            "primitive_calls": 37966,
+            "own_seconds": 0.7069512210000001,
+            "cumulative_seconds": 412.80434877000005
+          },
+          {
+            "file": "~",
+            "line": 0,
+            "function": "<built-in method posix.scandir>",
+            "calls": 38070,
+            "primitive_calls": 38046,
+            "own_seconds": 0.6017312850000001,
+            "cumulative_seconds": 0.9471423170000001
+          },
+          {
+            "file": "scripts/check-retained-waterbody-run.py",
+            "line": 32,
+            "function": "<genexpr>",
+            "calls": 2124763,
+            "primitive_calls": 2124763,
+            "own_seconds": 0.5882853090000001,
+            "cumulative_seconds": 1.030542743
+          },
+          {
+            "file": "pathlib.py",
+            "line": 1022,
+            "function": "read_text",
+            "calls": 35685,
+            "primitive_calls": 35645,
+            "own_seconds": 0.49519433900000004,
+            "cumulative_seconds": 10.085866017
+          },
+          {
+            "file": "~",
+            "line": 0,
+            "function": "<method 'split' of 'str' objects>",
+            "calls": 2172855,
+            "primitive_calls": 2172855,
+            "own_seconds": 0.469517122,
+            "cumulative_seconds": 0.469517122
+          },
+          {
+            "file": "~",
+            "line": 0,
+            "function": "<built-in method builtins.all>",
+            "calls": 1243402,
+            "primitive_calls": 1243402,
+            "own_seconds": 0.466528763,
+            "cumulative_seconds": 3.849384178
+          },
+          {
+            "file": "src/riverfahrplan/river_geojson_rust.py",
+            "line": 82,
+            "function": "pair",
+            "calls": 429170,
+            "primitive_calls": 429170,
+            "own_seconds": 0.46220550200000005,
+            "cumulative_seconds": 1.1827222350000002
+          },
+          {
+            "file": "~",
+            "line": 0,
+            "function": "<method '__exit__' of '_io._IOBase' objects>",
+            "calls": 37110,
+            "primitive_calls": 37085,
+            "own_seconds": 0.442650525,
+            "cumulative_seconds": 1.5354394720000002
+          },
+          {
+            "file": "src/riverfahrplan/native_catalogue.py",
+            "line": 57,
+            "function": "<genexpr>",
+            "calls": 2251041,
+            "primitive_calls": 2251041,
+            "own_seconds": 0.419972785,
+            "cumulative_seconds": 0.5620688140000001
+          },
+          {
+            "file": "encoder.py",
+            "line": 105,
+            "function": "__init__",
+            "calls": 2298912,
+            "primitive_calls": 2298912,
+            "own_seconds": 0.41798716300000005,
+            "cumulative_seconds": 0.423965568
+          },
+          {
+            "file": "~",
+            "line": 0,
+            "function": "<method 'match' of 're.Pattern' objects>",
+            "calls": 1733133,
+            "primitive_calls": 1733133,
+            "own_seconds": 0.408770925,
+            "cumulative_seconds": 0.408770925
+          },
+          {
+            "file": "~",
+            "line": 0,
+            "function": "<method 'encode' of 'str' objects>",
+            "calls": 2237107,
+            "primitive_calls": 2237107,
+            "own_seconds": 0.380500013,
+            "cumulative_seconds": 0.380500013
+          },
+          {
+            "file": "~",
+            "line": 0,
+            "function": "<method 'hexdigest' of '_hashlib.HASH' objects>",
+            "calls": 1106201,
+            "primitive_calls": 1106201,
+            "own_seconds": 0.379886728,
+            "cumulative_seconds": 0.379886728
+          },
+          {
+            "file": "~",
+            "line": 0,
+            "function": "<built-in method math.isfinite>",
+            "calls": 5496318,
+            "primitive_calls": 5496318,
+            "own_seconds": 0.356861717,
+            "cumulative_seconds": 0.356861717
+          },
+          {
+            "file": "pathlib.py",
+            "line": 1005,
+            "function": "open",
+            "calls": 37051,
+            "primitive_calls": 36936,
+            "own_seconds": 0.326896994,
+            "cumulative_seconds": 5.07866013
+          },
+          {
+            "file": "~",
+            "line": 0,
+            "function": "<built-in method _hashlib.openssl_sha256>",
+            "calls": 1106203,
+            "primitive_calls": 1106203,
+            "own_seconds": 0.30639441,
+            "cumulative_seconds": 0.307261075
+          },
+          {
+            "file": "~",
+            "line": 0,
+            "function": "<built-in method builtins.sorted>",
+            "calls": 59006,
+            "primitive_calls": 59006,
+            "own_seconds": 0.29933142900000004,
+            "cumulative_seconds": 0.305560751
+          },
+          {
+            "file": "threading.py",
+            "line": 323,
+            "function": "wait",
+            "calls": 3441,
+            "primitive_calls": 496,
+            "own_seconds": 0.286729697,
+            "cumulative_seconds": 310.165510337
+          },
+          {
+            "file": "src/riverfahrplan/geojson_geometry_subset.py",
+            "line": 71,
+            "function": "<genexpr>",
+            "calls": 1460752,
+            "primitive_calls": 1460752,
+            "own_seconds": 0.277556201,
+            "cumulative_seconds": 0.906463258
+          },
+          {
+            "file": "~",
+            "line": 0,
+            "function": "<method 'join' of 'str' objects>",
+            "calls": 2336871,
+            "primitive_calls": 2336871,
+            "own_seconds": 0.27668821600000004,
+            "cumulative_seconds": 0.276701965
+          },
+          {
+            "file": "scripts/check-retained-waterbody-run.py",
+            "line": 51,
+            "function": "get",
+            "calls": 758,
+            "primitive_calls": 758,
+            "own_seconds": 0.25633256200000004,
+            "cumulative_seconds": 94.36491098200001
+          },
+          {
+            "file": "~",
+            "line": 0,
+            "function": "<method 'append' of 'list' objects>",
+            "calls": 2001268,
+            "primitive_calls": 2001268,
+            "own_seconds": 0.252733149,
+            "cumulative_seconds": 0.252733149
+          }
+        ],
+        "top_cumulative": [
+          {
+            "file": "threading.py",
+            "line": 637,
+            "function": "wait",
+            "calls": 2687,
+            "primitive_calls": 2135,
+            "own_seconds": 0.25225246,
+            "cumulative_seconds": 450.98699182900003
+          },
+          {
+            "file": "~",
+            "line": 0,
+            "function": "<method 'acquire' of '_thread.lock' objects>",
+            "calls": 16816,
+            "primitive_calls": 2104,
+            "own_seconds": 88.37209281300001,
+            "cumulative_seconds": 424.013777989
+          },
+          {
+            "file": "pathlib.py",
+            "line": 1081,
+            "function": "glob",
+            "calls": 38000,
+            "primitive_calls": 37966,
+            "own_seconds": 0.7069512210000001,
+            "cumulative_seconds": 412.80434877000005
+          },
+          {
+            "file": "threading.py",
+            "line": 323,
+            "function": "wait",
+            "calls": 3441,
+            "primitive_calls": 496,
+            "own_seconds": 0.286729697,
+            "cumulative_seconds": 310.165510337
+          },
+          {
+            "file": "pathlib.py",
+            "line": 200,
+            "function": "_select_from",
+            "calls": 109933,
+            "primitive_calls": 38547,
+            "own_seconds": 4.154150196000001,
+            "cumulative_seconds": 160.5728056
+          },
+          {
+            "file": "scripts/check-retained-waterbody-run.py",
+            "line": 61,
+            "function": "main",
+            "calls": 1,
+            "primitive_calls": 1,
+            "own_seconds": 7.309800000000001e-05,
+            "cumulative_seconds": 139.038628259
+          },
+          {
+            "file": "threading.py",
+            "line": 1117,
+            "function": "join",
+            "calls": 1,
+            "primitive_calls": 1,
+            "own_seconds": 1.3509e-05,
+            "cumulative_seconds": 139.03631368400002
+          },
+          {
+            "file": "threading.py",
+            "line": 1155,
+            "function": "_wait_for_tstate_lock",
+            "calls": 1,
+            "primitive_calls": 1,
+            "own_seconds": 1.4382e-05,
+            "cumulative_seconds": 139.035908653
+          },
+          {
+            "file": "threading.py",
+            "line": 1018,
+            "function": "_bootstrap",
+            "calls": 761,
+            "primitive_calls": 1,
+            "own_seconds": 0.005343932,
+            "cumulative_seconds": 139.035681629
+          },
+          {
+            "file": "threading.py",
+            "line": 1058,
+            "function": "_bootstrap_inner",
+            "calls": 761,
+            "primitive_calls": 1,
+            "own_seconds": 0.010992459000000001,
+            "cumulative_seconds": 139.035651214
+          },
+          {
+            "file": "contextlib.py",
+            "line": 567,
+            "function": "__exit__",
+            "calls": 16,
+            "primitive_calls": 16,
+            "own_seconds": 0.000145952,
+            "cumulative_seconds": 138.95559713100002
+          },
+          {
+            "file": "src/riverfahrplan/native_regional.py",
+            "line": 176,
+            "function": "wrapped",
+            "calls": 1,
+            "primitive_calls": 1,
+            "own_seconds": 6.409000000000001e-06,
+            "cumulative_seconds": 138.95555191600002
+          },
+          {
+            "file": "src/riverfahrplan/worker_session.py",
+            "line": 324,
+            "function": "__exit__",
+            "calls": 1,
+            "primitive_calls": 1,
+            "own_seconds": 4.0587e-05,
+            "cumulative_seconds": 138.955377529
+          },
+          {
+            "file": "scripts/check-retained-waterbody-run.py",
+            "line": 146,
+            "function": "finish",
+            "calls": 1,
+            "primitive_calls": 1,
+            "own_seconds": 1.1116e-05,
+            "cumulative_seconds": 138.954640024
+          },
+          {
+            "file": "src/riverfahrplan/worker_session.py",
+            "line": 311,
+            "function": "close",
+            "calls": 1,
+            "primitive_calls": 1,
+            "own_seconds": 0.000151683,
+            "cumulative_seconds": 138.95448022800002
+          },
+          {
+            "file": "scripts/profile-native-core.py",
+            "line": 85,
+            "function": "operation",
+            "calls": 757,
+            "primitive_calls": 757,
+            "own_seconds": 0.010255962,
+            "cumulative_seconds": 97.611434908
+          },
+          {
+            "file": "src/riverfahrplan/worker_session.py",
+            "line": 92,
+            "function": "operation",
+            "calls": 757,
+            "primitive_calls": 757,
+            "own_seconds": 0.010289836,
+            "cumulative_seconds": 97.48403704
+          },
+          {
+            "file": "scripts/check-retained-waterbody-run.py",
+            "line": 99,
+            "function": "measured",
+            "calls": 756,
+            "primitive_calls": 756,
+            "own_seconds": 0.006372862,
+            "cumulative_seconds": 95.35887467500001
+          },
+          {
+            "file": "scripts/check-retained-waterbody-run.py",
+            "line": 51,
+            "function": "get",
+            "calls": 758,
+            "primitive_calls": 758,
+            "own_seconds": 0.25633256200000004,
+            "cumulative_seconds": 94.36491098200001
+          },
+          {
+            "file": "src/riverfahrplan/worker_session.py",
+            "line": 66,
+            "function": "_exchange",
+            "calls": 758,
+            "primitive_calls": 758,
+            "own_seconds": 0.032868026,
+            "cumulative_seconds": 92.48970230600001
+          },
+          {
+            "file": "src/riverfahrplan/worker_session.py",
+            "line": 259,
+            "function": "dataset_regional_model_batch",
+            "calls": 8,
+            "primitive_calls": 8,
+            "own_seconds": 0.0005918540000000001,
+            "cumulative_seconds": 43.321680141
+          },
+          {
+            "file": "scripts/check-retained-waterbody-run.py",
+            "line": 31,
+            "function": "status",
+            "calls": 35584,
+            "primitive_calls": 35584,
+            "own_seconds": 0.762864391,
+            "cumulative_seconds": 42.008486076000004
+          },
+          {
+            "file": "src/riverfahrplan/worker_session.py",
+            "line": 334,
+            "function": "wrapped",
+            "calls": 64,
+            "primitive_calls": 32,
+            "own_seconds": 0.08675617000000001,
+            "cumulative_seconds": 18.65249727
+          },
+          {
+            "file": "__init__.py",
+            "line": 183,
+            "function": "dumps",
+            "calls": 2298878,
+            "primitive_calls": 2298878,
+            "own_seconds": 2.152807381,
+            "cumulative_seconds": 15.439122677
+          },
+          {
+            "file": "src/riverfahrplan/worker_session.py",
+            "line": 96,
+            "function": "call",
+            "calls": 5,
+            "primitive_calls": 5,
+            "own_seconds": 4.2243e-05,
+            "cumulative_seconds": 14.146548958
+          },
+          {
+            "file": "src/riverfahrplan/native_regional.py",
+            "line": 62,
+            "function": "subset_for",
+            "calls": 32,
+            "primitive_calls": 32,
+            "own_seconds": 0.017772852000000002,
+            "cumulative_seconds": 13.600375542
+          },
+          {
+            "file": "scripts/check-retained-waterbody-run.py",
+            "line": 209,
+            "function": "publication_phase",
+            "calls": 1,
+            "primitive_calls": 1,
+            "own_seconds": 9.8992e-05,
+            "cumulative_seconds": 13.240756424
+          },
+          {
+            "file": "src/riverfahrplan/graph_rust.py",
+            "line": 12,
+            "function": "_run",
+            "calls": 5,
+            "primitive_calls": 5,
+            "own_seconds": 0.0007945700000000001,
+            "cumulative_seconds": 12.799115383
+          },
+          {
+            "file": "encoder.py",
+            "line": 183,
+            "function": "encode",
+            "calls": 2298878,
+            "primitive_calls": 2298878,
+            "own_seconds": 1.843078349,
+            "cumulative_seconds": 11.888453522
+          },
+          {
+            "file": "src/riverfahrplan/regional.py",
+            "line": 306,
+            "function": "_render_river_case",
+            "calls": 32,
+            "primitive_calls": 32,
+            "own_seconds": 0.0014868260000000001,
+            "cumulative_seconds": 11.224517773
+          },
+          {
+            "file": "pathlib.py",
+            "line": 1022,
+            "function": "read_text",
+            "calls": 35685,
+            "primitive_calls": 35645,
+            "own_seconds": 0.49519433900000004,
+            "cumulative_seconds": 10.085866017
+          },
+          {
+            "file": "src/riverfahrplan/build_cache.py",
+            "line": 13,
+            "function": "digest",
+            "calls": 1104967,
+            "primitive_calls": 1104967,
+            "own_seconds": 1.148637009,
+            "cumulative_seconds": 9.353018501000001
+          },
+          {
+            "file": "src/riverfahrplan/worker_session.py",
+            "line": 183,
+            "function": "import_pbf",
+            "calls": 1,
+            "primitive_calls": 1,
+            "own_seconds": 3.2327000000000004e-05,
+            "cumulative_seconds": 9.220482989
+          },
+          {
+            "file": "src/riverfahrplan/worker_session.py",
+            "line": 146,
+            "function": "drop",
+            "calls": 35,
+            "primitive_calls": 35,
+            "own_seconds": 0.000738637,
+            "cumulative_seconds": 8.081318398
+          },
+          {
+            "file": "src/riverfahrplan/areas_rust.py",
+            "line": 58,
+            "function": "from_pbf",
+            "calls": 1,
+            "primitive_calls": 1,
+            "own_seconds": 0.0011207580000000001,
+            "cumulative_seconds": 8.013632739
+          },
+          {
+            "file": "src/riverfahrplan/areas_rust.py",
+            "line": 145,
+            "function": "_query",
+            "calls": 1,
+            "primitive_calls": 1,
+            "own_seconds": 8.908200000000001e-05,
+            "cumulative_seconds": 8.005460044000001
+          },
+          {
+            "file": "src/riverfahrplan/worker_session.py",
+            "line": 149,
+            "function": "area_index_pbf",
+            "calls": 1,
+            "primitive_calls": 1,
+            "own_seconds": 7.360000000000001e-06,
+            "cumulative_seconds": 7.993368524
+          },
+          {
+            "file": "src/riverfahrplan/worker_session.py",
+            "line": 207,
+            "function": "dataset_records",
+            "calls": 412,
+            "primitive_calls": 412,
+            "own_seconds": 0.021926177,
+            "cumulative_seconds": 7.424789817000001
+          },
+          {
+            "file": "queue.py",
+            "line": 154,
+            "function": "get",
+            "calls": 758,
+            "primitive_calls": 758,
+            "own_seconds": 0.010612683000000001,
+            "cumulative_seconds": 6.052955628
+          },
+          {
+            "file": "~",
+            "line": 0,
+            "function": "<method 'readline' of '_io.BufferedReader' objects>",
+            "calls": 770,
+            "primitive_calls": 759,
+            "own_seconds": 5.806228936,
+            "cumulative_seconds": 5.933963662
+          }
+        ],
+        "project_self": [
+          {
+            "file": "src/riverfahrplan/osm.py",
+            "line": 17,
+            "function": "merge_json",
+            "calls": 423,
+            "primitive_calls": 423,
+            "own_seconds": 1.5072738840000002,
+            "cumulative_seconds": 2.293243261
+          },
+          {
+            "file": "src/riverfahrplan/build_cache.py",
+            "line": 13,
+            "function": "digest",
+            "calls": 1104967,
+            "primitive_calls": 1104967,
+            "own_seconds": 1.148637009,
+            "cumulative_seconds": 9.353018501000001
+          },
+          {
+            "file": "src/riverfahrplan/geojson_geometry_subset.py",
+            "line": 11,
+            "function": "_coordinate",
+            "calls": 2605210,
+            "primitive_calls": 2605210,
+            "own_seconds": 0.875653577,
+            "cumulative_seconds": 1.6247002110000002
+          },
+          {
+            "file": "src/riverfahrplan/geojson_geometry_subset.py",
+            "line": 7,
+            "function": "_integer",
+            "calls": 2806491,
+            "primitive_calls": 2806491,
+            "own_seconds": 0.737536784,
+            "cumulative_seconds": 1.17593301
+          },
+          {
+            "file": "src/riverfahrplan/build_cache.py",
+            "line": 67,
+            "function": "encode",
+            "calls": 1105158,
+            "primitive_calls": 1105158,
+            "own_seconds": 0.725224759,
+            "cumulative_seconds": 5.71391546
+          },
+          {
+            "file": "src/riverfahrplan/river_geojson_rust.py",
+            "line": 82,
+            "function": "pair",
+            "calls": 429170,
+            "primitive_calls": 429170,
+            "own_seconds": 0.46220550200000005,
+            "cumulative_seconds": 1.1827222350000002
+          },
+          {
+            "file": "src/riverfahrplan/native_catalogue.py",
+            "line": 57,
+            "function": "<genexpr>",
+            "calls": 2251041,
+            "primitive_calls": 2251041,
+            "own_seconds": 0.419972785,
+            "cumulative_seconds": 0.5620688140000001
+          },
+          {
+            "file": "src/riverfahrplan/geojson_geometry_subset.py",
+            "line": 71,
+            "function": "<genexpr>",
+            "calls": 1460752,
+            "primitive_calls": 1460752,
+            "own_seconds": 0.277556201,
+            "cumulative_seconds": 0.906463258
+          },
+          {
+            "file": "src/riverfahrplan/river_geojson_rust.py",
+            "line": 79,
+            "function": "number",
+            "calls": 858468,
+            "primitive_calls": 858468,
+            "own_seconds": 0.21091709900000002,
+            "cumulative_seconds": 0.26740019400000004
+          },
+          {
+            "file": "src/riverfahrplan/river_geojson_rust.py",
+            "line": 83,
+            "function": "<genexpr>",
+            "calls": 1287510,
+            "primitive_calls": 1287510,
+            "own_seconds": 0.205655639,
+            "cumulative_seconds": 0.48089224300000005
+          },
+          {
+            "file": "src/riverfahrplan/areas_rust.py",
+            "line": 89,
+            "function": "<genexpr>",
+            "calls": 70686,
+            "primitive_calls": 70686,
+            "own_seconds": 0.101095109,
+            "cumulative_seconds": 0.29632889
+          },
+          {
+            "file": "src/riverfahrplan/worker_session.py",
+            "line": 334,
+            "function": "wrapped",
+            "calls": 64,
+            "primitive_calls": 32,
+            "own_seconds": 0.08675617000000001,
+            "cumulative_seconds": 18.65249727
+          },
+          {
+            "file": "src/riverfahrplan/river_render_plan_rust.py",
+            "line": 20,
+            "function": "visit",
+            "calls": 139637,
+            "primitive_calls": 32,
+            "own_seconds": 0.08319604600000001,
+            "cumulative_seconds": 0.109430362
+          },
+          {
+            "file": "src/riverfahrplan/geojson.py",
+            "line": 323,
+            "function": "write_river_geojson",
+            "calls": 32,
+            "primitive_calls": 32,
+            "own_seconds": 0.079538654,
+            "cumulative_seconds": 3.5807296010000003
+          },
+          {
+            "file": "src/riverfahrplan/river_geojson_rust.py",
+            "line": 86,
+            "function": "line",
+            "calls": 15074,
+            "primitive_calls": 15074,
+            "own_seconds": 0.07705265600000001,
+            "cumulative_seconds": 1.3255106190000001
+          },
+          {
+            "file": "src/riverfahrplan/river_document_rust.py",
+            "line": 69,
+            "function": "<genexpr>",
+            "calls": 303490,
+            "primitive_calls": 303490,
+            "own_seconds": 0.07263074600000001,
+            "cumulative_seconds": 0.090856244
+          },
+          {
+            "file": "src/riverfahrplan/manifest.py",
+            "line": 127,
+            "function": "<lambda>",
+            "calls": 32,
+            "primitive_calls": 32,
+            "own_seconds": 0.068249143,
+            "cumulative_seconds": 0.46425578900000003
+          },
+          {
+            "file": "src/riverfahrplan/model_qa_rust.py",
+            "line": 6,
+            "function": "collect",
+            "calls": 32,
+            "primitive_calls": 32,
+            "own_seconds": 0.066245888,
+            "cumulative_seconds": 1.124122619
+          },
+          {
+            "file": "src/riverfahrplan/native_catalogue.py",
+            "line": 6,
+            "function": "require",
+            "calls": 986879,
+            "primitive_calls": 986879,
+            "own_seconds": 0.05796840600000001,
+            "cumulative_seconds": 0.078822128
+          },
+          {
+            "file": "src/riverfahrplan/geojson_geometry_subset.py",
+            "line": 18,
+            "function": "geometry_request",
+            "calls": 32,
+            "primitive_calls": 32,
+            "own_seconds": 0.057002044,
+            "cumulative_seconds": 0.353835077
+          },
+          {
+            "file": "src/riverfahrplan/qa.py",
+            "line": 411,
+            "function": "collect_osm_qa_findings",
+            "calls": 32,
+            "primitive_calls": 32,
+            "own_seconds": 0.054117447000000006,
+            "cumulative_seconds": 1.2085241800000002
+          },
+          {
+            "file": "src/riverfahrplan/build_cache.py",
+            "line": 65,
+            "function": "signature",
+            "calls": 32,
+            "primitive_calls": 32,
+            "own_seconds": 0.048808950000000004,
+            "cumulative_seconds": 0.280510584
+          },
+          {
+            "file": "src/riverfahrplan/river_geojson_rust.py",
+            "line": 34,
+            "function": "collect",
+            "calls": 32,
+            "primitive_calls": 32,
+            "own_seconds": 0.047902914000000005,
+            "cumulative_seconds": 2.203287972
+          },
+          {
+            "file": "src/riverfahrplan/publication_file_rust.py",
+            "line": 11,
+            "function": "merge_records",
+            "calls": 423,
+            "primitive_calls": 423,
+            "own_seconds": 0.046892875,
+            "cumulative_seconds": 2.721583464
+          },
+          {
+            "file": "src/riverfahrplan/native_regional.py",
+            "line": 117,
+            "function": "export_records",
+            "calls": 32,
+            "primitive_calls": 32,
+            "own_seconds": 0.046771531000000005,
+            "cumulative_seconds": 1.117758255
+          },
+          {
+            "file": "src/riverfahrplan/river_render_plan_rust.py",
+            "line": 98,
+            "function": "finite",
+            "calls": 169881,
+            "primitive_calls": 169881,
+            "own_seconds": 0.03987832,
+            "cumulative_seconds": 0.065938386
+          },
+          {
+            "file": "src/riverfahrplan/river_document_rust.py",
+            "line": 47,
+            "function": "<genexpr>",
+            "calls": 140080,
+            "primitive_calls": 140080,
+            "own_seconds": 0.034863346,
+            "cumulative_seconds": 0.057823493000000004
+          },
+          {
+            "file": "src/riverfahrplan/river_render_plan_rust.py",
+            "line": 295,
+            "function": "validate_branch_geometry",
+            "calls": 52,
+            "primitive_calls": 52,
+            "own_seconds": 0.034424781,
+            "cumulative_seconds": 0.115013032
+          },
+          {
+            "file": "src/riverfahrplan/river_render_plan_rust.py",
+            "line": 81,
+            "function": "key",
+            "calls": 47342,
+            "primitive_calls": 33086,
+            "own_seconds": 0.034416271000000005,
+            "cumulative_seconds": 0.057150514000000006
+          },
+          {
+            "file": "src/riverfahrplan/river_document_rust.py",
+            "line": 19,
+            "function": "validate",
+            "calls": 32,
+            "primitive_calls": 32,
+            "own_seconds": 0.03360473,
+            "cumulative_seconds": 0.22760766100000002
+          },
+          {
+            "file": "src/riverfahrplan/worker_session.py",
+            "line": 66,
+            "function": "_exchange",
+            "calls": 758,
+            "primitive_calls": 758,
+            "own_seconds": 0.032868026,
+            "cumulative_seconds": 92.48970230600001
+          },
+          {
+            "file": "src/riverfahrplan/river_geojson_rust.py",
+            "line": 116,
+            "function": "decode",
+            "calls": 32,
+            "primitive_calls": 32,
+            "own_seconds": 0.031691017,
+            "cumulative_seconds": 0.366728006
+          },
+          {
+            "file": "src/riverfahrplan/river_render_plan_rust.py",
+            "line": 812,
+            "function": "validate_event_symbols",
+            "calls": 175,
+            "primitive_calls": 175,
+            "own_seconds": 0.031104129,
+            "cumulative_seconds": 0.08262678500000001
+          },
+          {
+            "file": "src/riverfahrplan/areas_rust.py",
+            "line": 92,
+            "function": "can_enrich_file",
+            "calls": 32,
+            "primitive_calls": 32,
+            "own_seconds": 0.029787276,
+            "cumulative_seconds": 0.310583157
+          },
+          {
+            "file": "src/riverfahrplan/river_render_plan_rust.py",
+            "line": 460,
+            "function": "validate_event_annotations",
+            "calls": 32,
+            "primitive_calls": 32,
+            "own_seconds": 0.027457377,
+            "cumulative_seconds": 0.080181072
+          },
+          {
+            "file": "src/riverfahrplan/osm_metadata_rust.py",
+            "line": 22,
+            "function": "decode",
+            "calls": 32,
+            "primitive_calls": 32,
+            "own_seconds": 0.023852549,
+            "cumulative_seconds": 0.031542321000000005
+          },
+          {
+            "file": "src/riverfahrplan/river_render_plan_rust.py",
+            "line": 104,
+            "function": "validate",
+            "calls": 32,
+            "primitive_calls": 32,
+            "own_seconds": 0.022907497000000002,
+            "cumulative_seconds": 0.346749807
+          },
+          {
+            "file": "src/riverfahrplan/worker_session.py",
+            "line": 207,
+            "function": "dataset_records",
+            "calls": 412,
+            "primitive_calls": 412,
+            "own_seconds": 0.021926177,
+            "cumulative_seconds": 7.424789817000001
+          },
+          {
+            "file": "src/riverfahrplan/river_render_plan_rust.py",
+            "line": 68,
+            "function": "identifier",
+            "calls": 36177,
+            "primitive_calls": 36177,
+            "own_seconds": 0.020423516000000003,
+            "cumulative_seconds": 0.020423516000000003
+          },
+          {
+            "file": "src/riverfahrplan/publication_file_rust.py",
+            "line": 65,
+            "function": "<genexpr>",
+            "calls": 104716,
+            "primitive_calls": 104716,
+            "own_seconds": 0.019507225,
+            "cumulative_seconds": 0.019531510000000002
+          },
+          {
+            "file": "src/riverfahrplan/native_catalogue.py",
+            "line": 40,
+            "function": "<genexpr>",
+            "calls": 117319,
+            "primitive_calls": 117319,
+            "own_seconds": 0.019502147,
+            "cumulative_seconds": 0.019552821
+          },
+          {
+            "file": "src/riverfahrplan/river_geojson_rust.py",
+            "line": 92,
+            "function": "geometry",
+            "calls": 3612,
+            "primitive_calls": 3247,
+            "own_seconds": 0.018047995,
+            "cumulative_seconds": 1.1450724060000002
+          },
+          {
+            "file": "src/riverfahrplan/native_regional.py",
+            "line": 62,
+            "function": "subset_for",
+            "calls": 32,
+            "primitive_calls": 32,
+            "own_seconds": 0.017772852000000002,
+            "cumulative_seconds": 13.600375542
+          },
+          {
+            "file": "src/riverfahrplan/publication_graph.py",
+            "line": 22,
+            "function": "<genexpr>",
+            "calls": 35204,
+            "primitive_calls": 35204,
+            "own_seconds": 0.017732619,
+            "cumulative_seconds": 0.047979818
+          },
+          {
+            "file": "src/riverfahrplan/publication_graph.py",
+            "line": 14,
+            "function": "decode",
+            "calls": 32,
+            "primitive_calls": 32,
+            "own_seconds": 0.017433329,
+            "cumulative_seconds": 0.080968366
+          },
+          {
+            "file": "src/riverfahrplan/native_catalogue.py",
+            "line": 10,
+            "function": "bbox",
+            "calls": 12085,
+            "primitive_calls": 12085,
+            "own_seconds": 0.01704469,
+            "cumulative_seconds": 0.056010137
+          },
+          {
+            "file": "src/riverfahrplan/native_catalogue.py",
+            "line": 12,
+            "function": "<genexpr>",
+            "calls": 60425,
+            "primitive_calls": 60425,
+            "own_seconds": 0.016161161,
+            "cumulative_seconds": 0.019267069
+          },
+          {
+            "file": "src/riverfahrplan/river_document_rust.py",
+            "line": 108,
+            "function": "render_planned",
+            "calls": 32,
+            "primitive_calls": 32,
+            "own_seconds": 0.015383615000000002,
+            "cumulative_seconds": 1.5600884910000001
+          },
+          {
+            "file": "src/riverfahrplan/worker_session.py",
+            "line": 100,
+            "function": "run",
+            "calls": 5,
+            "primitive_calls": 5,
+            "own_seconds": 0.013846876000000001,
+            "cumulative_seconds": 0.22818737100000003
+          },
+          {
+            "file": "src/riverfahrplan/object_publication_rust.py",
+            "line": 16,
+            "function": "<genexpr>",
+            "calls": 25923,
+            "primitive_calls": 25923,
+            "own_seconds": 0.013032639,
+            "cumulative_seconds": 0.037237037
+          },
+          {
+            "file": "src/riverfahrplan/model.py",
+            "line": 145,
+            "function": "restore_branch",
+            "calls": 1246,
+            "primitive_calls": 1173,
+            "own_seconds": 0.01277631,
+            "cumulative_seconds": 0.015577342000000001
+          },
+          {
+            "file": "src/riverfahrplan/publication_graph.py",
+            "line": 23,
+            "function": "<genexpr>",
+            "calls": 105516,
+            "primitive_calls": 105516,
+            "own_seconds": 0.01151483,
+            "cumulative_seconds": 0.011559286
+          },
+          {
+            "file": "src/riverfahrplan/geojson_geometry_subset.py",
+            "line": 31,
+            "function": "<genexpr>",
+            "calls": 37150,
+            "primitive_calls": 37150,
+            "own_seconds": 0.011347092000000001,
+            "cumulative_seconds": 0.025645562
+          },
+          {
+            "file": "src/riverfahrplan/river_document_rust.py",
+            "line": 129,
+            "function": "decoder",
+            "calls": 32,
+            "primitive_calls": 32,
+            "own_seconds": 0.010852214,
+            "cumulative_seconds": 0.516272234
+          },
+          {
+            "file": "src/riverfahrplan/catalogue_tiles_rust.py",
+            "line": 116,
+            "function": "<genexpr>",
+            "calls": 14133,
+            "primitive_calls": 14133,
+            "own_seconds": 0.010398560000000001,
+            "cumulative_seconds": 0.012115795
+          },
+          {
+            "file": "src/riverfahrplan/worker_session.py",
+            "line": 92,
+            "function": "operation",
+            "calls": 757,
+            "primitive_calls": 757,
+            "own_seconds": 0.010289836,
+            "cumulative_seconds": 97.48403704
+          },
+          {
+            "file": "src/riverfahrplan/manifest.py",
+            "line": 32,
+            "function": "_validate_diagram_identities",
+            "calls": 3215,
+            "primitive_calls": 3215,
+            "own_seconds": 0.00915468,
+            "cumulative_seconds": 0.017445351
+          },
+          {
+            "file": "src/riverfahrplan/worker_session.py",
+            "line": 199,
+            "function": "dataset_catalogue",
+            "calls": 1,
+            "primitive_calls": 1,
+            "own_seconds": 0.008899855,
+            "cumulative_seconds": 0.011427767
+          },
+          {
+            "file": "src/riverfahrplan/river_render_plan_rust.py",
+            "line": 920,
+            "function": "decode",
+            "calls": 32,
+            "primitive_calls": 32,
+            "own_seconds": 0.008598535000000001,
+            "cumulative_seconds": 0.41189751100000005
+          },
+          {
+            "file": "src/riverfahrplan/catalogue_tiles_rust.py",
+            "line": 16,
+            "function": "_input_chunks",
+            "calls": 24758,
+            "primitive_calls": 24758,
+            "own_seconds": 0.008465376,
+            "cumulative_seconds": 0.7015822460000001
+          }
+        ],
+        "interpretation": "Blocking worker waits include Rust computation/transport; cumulative times overlap and must not be summed."
+      }
     }
   ],
   "design": "Paired fresh-output/incremental runs, same site directory within each pair; optional separate cProfile diagnostic. No before/after optimization claim.",
@@ -3335,5 +4943,39 @@
     "waterbodies/W94838201/W94838201.svg": "a02b8ad2f22a586188982beed420c74324ffa630907dda1b2df6f0f1b5823e3f",
     "waterbodies/W94838201/waterbody.json": "1a4ea5261e63f5a263b468bce8a407e7cb8703e9575e74bbe76d60ace8af4766",
     "web-index.json": "c46d821b88936b7122cb4fcaeea4676f7e5b02a9dea41fdbe1f2bd90b511b1dd"
+  },
+  "medians": {
+    "fresh": {
+      "cli_seconds": 117.30527933900066,
+      "peak_rss_bytes": 3972276224
+    },
+    "incremental": {
+      "cli_seconds": 67.02866172100039,
+      "peak_rss_bytes": 3052109824
+    }
+  },
+  "derived_analysis": {
+    "source_state_and_shutdown_retained_counts_zero": true,
+    "all_trace_hashes_verified": true,
+    "python_preparation_medians": {
+      "fresh": {
+        "materialization": 12.225309999999997,
+        "fingerprint": 8.773631999999997
+      },
+      "incremental": {
+        "materialization": 11.047857000000002,
+        "fingerprint": 8.198814
+      }
+    },
+    "next_boundary": "Native selection/fingerprint/cache decision before Python subset materialization; only misses should need the remaining publication adapter data.",
+    "no_new_performance_optimization_claim": true,
+    "base_commit": "2c9583d77b95ae1cdcef2477596428978994b054",
+    "validation": {
+      "targeted_python_tests": 60,
+      "new_profiler_tests": 21,
+      "real_synthetic_builds": 3,
+      "full_suite_rerun": false,
+      "production_code_changed": false
+    }
   }
 }

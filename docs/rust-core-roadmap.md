@@ -70,3 +70,14 @@ Buildvertrag schließen; ihr Performance-/Speichereffekt muss trotzdem offen sei
 
 Jeder geschlossene Schritt erhält einen eigenen prüfbaren PR. Es gibt weder
 Auto-Merge noch eine Produktionsumschaltung im Rahmen dieser Zielpräzisierung.
+
+## Erste Messung und festgelegte nächste Grenze
+
+Die [32-Gewässer-Profilierung](native-core-profile.md) ist abgeschlossen: sieben
+bytegleiche Builds, davon drei frische/inkrementelle Paare und ein separater
+Python-Profillauf. Trotz 32 Cachetreffern bleiben vollständige Datensatzexports
+und Python-Fingerprints erhalten. Deshalb folgt als nächster Kernschritt die
+native Auswahl-/Fingerprint-/Cachevorbereitung vor Python-Materialisierung;
+anschließend werden QA und Veröffentlichung stärker an die gehaltene Quelle
+gebunden. Ein tatsächlicher Performancegewinn ist erst nach Umsetzung und
+kontrolliertem Vergleich nachgewiesen. Keine Webressourcen-Portierung dazwischen.
