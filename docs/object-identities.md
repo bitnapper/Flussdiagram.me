@@ -1,5 +1,8 @@
 # Native finished-model identity scans
 
+> This documents the retained schema-113 scanner boundary. The complete native
+> scan/aggregation/file publication is described in [schema 114](object-publication.md).
+
 The website's object-to-diagram index previously loaded and traversed every
 uncached model in Python. Schema 113 (`--object-index`) reads finished model
 files in Rust, returning only sorted, unique browser-safe OSM identity keys.

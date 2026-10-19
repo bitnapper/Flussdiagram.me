@@ -385,7 +385,7 @@ def _object_identities(value):
             yield from _object_identities(child)
 
 
-def build_object_index(destination, entries, *, backend="python", rust_command=None):
+def build_object_index(destination, entries, *, backend="python", rust_command=None, _native_publication=True):
     """Shard object-to-diagram links; reuse unchanged per-river identity lists."""
     from .backend_selection import validate_backend
     validate_backend(backend, rust_command)
@@ -397,9 +397,6 @@ def build_object_index(destination, entries, *, backend="python", rust_command=N
         previous = json.loads(cache_path.read_text(encoding="utf-8"))
     except (OSError, ValueError):
         previous = {}
-    cache = {}
-    shards = [{} for _ in range(256)]
-
     records = []
     pending = []
     for entry in entries:
@@ -423,12 +420,32 @@ def build_object_index(destination, entries, *, backend="python", rust_command=N
             else:
                 pending.append(record)
         records.append(record)
+    if backend != "python" and _native_publication:
+        from .object_publication_rust import publish
+        return publish(destination, records, backend=backend, rust_command=rust_command,
+                       reference=lambda target: _write_object_reference(target, records))
     if pending:
         from .object_index_rust import read_keys
         values = read_keys(destination, pending, backend=backend, rust_command=rust_command,
                            reference=_object_identities)
         for record, keys in zip(pending, values):
             record["keys"] = keys
+    return _write_object_records(destination, records)
+
+
+def _write_object_reference(destination, records):
+    values = [{**record, "keys": (record["keys"] if record["keys"] is not None else
+               sorted(set(_object_identities(json.loads(record["path"].read_text(encoding="utf-8"))))))}
+              for record in records]
+    return _write_object_records(destination, values)
+
+
+def _write_object_records(destination, records):
+    directory = destination / "object-index"
+    directory.mkdir(parents=True, exist_ok=True)
+    cache_path = destination.parent / f".{destination.name}-object-index-cache.json"
+    cache = {}
+    shards = [{} for _ in range(256)]
     for record in records:
         river_id, stamp, keys = record["river_id"], record["stamp"], record["keys"]
         cache[river_id] = {"stamp": stamp, "keys": keys}

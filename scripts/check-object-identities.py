@@ -54,6 +54,7 @@ def main():
                 directory=Path(directory);output=directory/'site';measurement=directory/'measurement.json';log=directory/'run.log'
                 command=[sys.executable,'scripts/check-retained-waterbody-run.py','--measurement',str(measurement)]
                 if mode=='python':command.append('--control-object-index')
+                else:command.append('--control-object-publication')
                 command+=['--pbf-input',str(a.pbf_input),'--output',str(output),'--osmium-command',str(a.osmium_command),
                     '--jobs','1','--layout-preset','metro','--fail-on-render-error','--model-backend','native',
                     '--regional-backend','native','--structural-qa-backend','rust','--native-cache-mib','6144',
