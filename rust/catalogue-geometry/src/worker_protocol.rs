@@ -804,6 +804,7 @@ fn dispatch(mode: &str) -> Result<Value, String> {
         "--connected-waterbodies" => v!(crate::connected_waterbodies::run()),
         "--waterbody-publication" => v!(crate::waterbody_publication::run()),
         "--web-catalogue" => v!(crate::catalogue_tiles::run()),
+        "--object-index" => v!(crate::object_index::run()),
         "--ordered-json" => v!(crate::artifact_json::run_ordered()),
         "--river-area-view" => v!(crate::area_json::run_view()),
         "--river-area-update" => v!(crate::area_json::run_update()),

@@ -366,8 +366,30 @@ def build_seo_files(destination, versions, site_url=DEFAULT_SITE_URL):
     return len(entries)
 
 
-def build_object_index(destination, entries):
+def _object_identities(value):
+    if isinstance(value, list):
+        for item in value:
+            yield from _object_identities(item)
+    elif isinstance(value, dict):
+        pairs = [(value.get("object_type"), value.get("osm_id"))]
+        pairs.extend((kind, value.get(kind + "_id"))
+                     for kind in ("node", "way", "relation"))
+        for kind, number in pairs:
+            if kind in ("node", "way", "relation") and isinstance(number, int) and not isinstance(number, bool) and 0 < number <= 9007199254740991:
+                yield f"{kind}/{number}"
+        for kind in ("node", "way", "relation"):
+            for number in value.get(kind + "_ids", []) or []:
+                if isinstance(number, int) and not isinstance(number, bool) and 0 < number <= 9007199254740991:
+                    yield f"{kind}/{number}"
+        for child in value.values():
+            yield from _object_identities(child)
+
+
+def build_object_index(destination, entries, *, backend="python", rust_command=None):
     """Shard object-to-diagram links; reuse unchanged per-river identity lists."""
+    from .backend_selection import validate_backend
+    validate_backend(backend, rust_command)
+    destination = Path(destination)
     directory = destination / "object-index"
     directory.mkdir(exist_ok=True)
     cache_path = destination.parent / f".{destination.name}-object-index-cache.json"
@@ -378,24 +400,8 @@ def build_object_index(destination, entries):
     cache = {}
     shards = [{} for _ in range(256)]
 
-    def identities(value):
-        if isinstance(value, list):
-            for item in value:
-                yield from identities(item)
-        elif isinstance(value, dict):
-            pairs = [(value.get("object_type"), value.get("osm_id"))]
-            pairs.extend((kind, value.get(kind + "_id"))
-                         for kind in ("node", "way", "relation"))
-            for kind, number in pairs:
-                if kind in ("node", "way", "relation") and isinstance(number, int) and not isinstance(number, bool) and 0 < number <= 9007199254740991:
-                    yield f"{kind}/{number}"
-            for kind in ("node", "way", "relation"):
-                for number in value.get(kind + "_ids", []) or []:
-                    if isinstance(number, int) and not isinstance(number, bool) and 0 < number <= 9007199254740991:
-                        yield f"{kind}/{number}"
-            for child in value.values():
-                yield from identities(child)
-
+    records = []
+    pending = []
     for entry in entries:
         river_id = entry.get("river_id") or entry.get("wikidata_id")
         relative = entry.get("artifacts", {}).get("river_json")
@@ -409,9 +415,22 @@ def build_object_index(destination, entries):
         stat = path.stat()
         stamp = [relative, stat.st_mtime_ns, stat.st_size]
         old = previous.get(river_id, {})
-        keys = old.get("keys") if old.get("stamp") == stamp else None
+        keys = old.get("keys") if old.get("stamp") == stamp and backend != "compare" else None
+        record = {"river_id": river_id, "stamp": stamp, "path": path, "keys": keys}
         if keys is None:
-            keys = sorted(set(identities(json.loads(path.read_text(encoding="utf-8")))))
+            if backend == "python":
+                record["keys"] = sorted(set(_object_identities(json.loads(path.read_text(encoding="utf-8")))))
+            else:
+                pending.append(record)
+        records.append(record)
+    if pending:
+        from .object_index_rust import read_keys
+        values = read_keys(destination, pending, backend=backend, rust_command=rust_command,
+                           reference=_object_identities)
+        for record, keys in zip(pending, values):
+            record["keys"] = keys
+    for record in records:
+        river_id, stamp, keys = record["river_id"], record["stamp"], record["keys"]
         cache[river_id] = {"stamp": stamp, "keys": keys}
         for key in keys:
             bucket = shards[int(key.split("/")[1]) % 256]
@@ -429,7 +448,7 @@ def build_object_index(destination, entries):
     temporary.replace(cache_path)
 
 
-def prepare_web_site(source, destination, site_url=DEFAULT_SITE_URL):
+def prepare_web_site(source, destination, site_url=DEFAULT_SITE_URL, *, object_index_backend="python", rust_command=None):
     """Stage assets and generate every manifest-derived discovery page."""
     destination = Path(destination)
     index = destination / "web-index.json"
@@ -470,7 +489,9 @@ def prepare_web_site(source, destination, site_url=DEFAULT_SITE_URL):
             data, destination
         )
     if manifest.is_file():
-        build_object_index(destination, data.get("rivers", []))
+        build_object_index(destination, data.get("rivers", []),
+            **({} if object_index_backend == "python" else
+               {"backend": object_index_backend, "rust_command": rust_command}))
     versions = copy_web_assets(source, destination)
     river_count = build_seo_files(destination, versions, site_url)
     return versions, river_count

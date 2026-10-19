@@ -910,6 +910,7 @@ def build_regional_site(
     backend_context = backend_fingerprint({"model": model_backend, "areas": areas_backend,
                                           "structural_qa": structural_qa_backend,
                                           "manifest": manifest_backend, "tiles": tiles_backend,
+                                          "object_index": model_adapter_backend(model_backend),
                                           "connected_waterbodies": connected_waterbodies_backend}, rust_command)
     backend_context["components"]["regional"] = regional_backend
     if resume and any(value != "python" for value in backend_context["components"].values()):
@@ -1400,7 +1401,9 @@ def build_regional_site(
     progress(f"Web-Index: {web_index_path}; {tile_count} Katalogkacheln")
     progress("Abschluss: Website und SEO-Seiten erstellen …")
     web_site_started = time.perf_counter()
-    _versions, seo_river_count = prepare_web_site(web_dir, output_dir, site_url)
+    _versions, seo_river_count = prepare_web_site(web_dir, output_dir, site_url,
+        **({} if model_backend == "python" else
+           {"object_index_backend": model_adapter_backend(model_backend), "rust_command": rust_command}))
     stage_times["web_site_seconds"] = round(time.perf_counter() - web_site_started, 3)
     progress(f"SEO-Seiten: {seo_river_count} Gewässer")
 
