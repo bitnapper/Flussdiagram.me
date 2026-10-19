@@ -272,6 +272,14 @@ enum Operation {
         key: String,
         river_id: String,
     },
+    DatasetRegionalFingerprint {
+        schema_version: u32,
+        key: String,
+        river_id: String,
+        links: std::collections::BTreeMap<i64, String>,
+        options: Value,
+        include_selection: bool,
+    },
     DatasetRegionalSubset {
         key: String,
         river_id: String,
@@ -1412,6 +1420,31 @@ pub(crate) fn serve(limit: usize) -> Result<(), String> {
                                     Operation::DatasetRegionalSelect { key, river_id } => store
                                         .regional_select(&key, &river_id)
                                         .map(|selection| selection.value()),
+                                    Operation::DatasetRegionalFingerprint {
+                                        schema_version,
+                                        key,
+                                        river_id,
+                                        links,
+                                        options,
+                                        include_selection,
+                                    } => {
+                                        (|| {
+                                            if schema_version != 117 {
+                                                return Err("regional fingerprint requires schema_version 117".into());
+                                            }
+                                            let selection =
+                                                store.regional_select(&key, &river_id)?;
+                                            let data = &store.datasets[&key].0;
+                                            let signature = crate::dataset_fingerprint::signature(
+                                                data, &selection, &links, &options,
+                                            );
+                                            let mut result = json!({"schema_version":117,"key":key,"river_id":river_id,"signature":signature});
+                                            if include_selection {
+                                                result["selection"] = selection.value();
+                                            }
+                                            Ok(result)
+                                        })()
+                                    }
                                     Operation::DatasetRegionalSubset {
                                         key,
                                         river_id,

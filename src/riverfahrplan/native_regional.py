@@ -14,6 +14,9 @@ from .worker_session import RustWorkerSession
 class RetainedRegionalIndex:
     """Keep selection in Rust; expose shared Python records to existing adapters."""
 
+    # Private reference switch for controlled profiling with identical binaries.
+    _native_cache_preparation = True
+
     def __init__(self, dataset, session, paths=None, osmium_command='osmium', *, owns_dataset=False,
                  native_preparation=False):
         self.owns_dataset = owns_dataset
@@ -59,9 +62,21 @@ class RetainedRegionalIndex:
             self.close(suppress_errors=True)
             raise
 
+    def fingerprint(self, river_id, links, options, *, include_selection=False):
+        """Compute the established cache key on the held source, without records."""
+        self._last_selection = None
+        value = self.session.dataset_regional_fingerprint(self.key, river_id, links, options,
+            include_selection=include_selection)
+        if include_selection:
+            self._last_selection = (river_id, value['selection'])
+        return value['signature']
+
     def subset_for(self, river_id, timings=None):
         started = time.perf_counter()
-        selected = self.session.dataset_regional_select(self.key, river_id)
+        if self._last_selection is not None and self._last_selection[0] == river_id:
+            selected = self._last_selection[1]
+        else:
+            selected = self.session.dataset_regional_select(self.key, river_id)
         self._last_selection = (river_id, selected)
         if timings is not None:
             timings['native_selection_seconds'] = round(time.perf_counter() - started, 6)
