@@ -174,7 +174,7 @@ def test_native_request_errors_clean_stage(failure,worker,tmp_path,monkeypatch):
 
 @pytest.mark.parametrize('kind',['template','directory'])
 def test_output_symlinks_rejected_before_publication(kind,worker,tmp_path):
-    setup(tmp_path,[]);outside=tmp_path.parent/'outside';outside.mkdir();(outside/'index.html').write_text('external')
+    setup(tmp_path,[]);outside=tmp_path.parent/(tmp_path.name+'-outside');outside.mkdir();(outside/'index.html').write_text('external')
     if kind=='template':
         (tmp_path/'index.html').unlink();(tmp_path/'index.html').symlink_to(outside/'index.html')
     else:

@@ -76,6 +76,11 @@ def publish(destination, entries, versions, site_url, *, backend, rust_command, 
                 raise ValueError('invalid SEO HTML acknowledgement')
             result = stage / 'result'
             if result.is_symlink() or not result.is_dir(): raise ValueError('invalid SEO HTML stage')
+            paths = list(result.rglob('*'))
+            if (any(p.is_symlink() for p in paths) or
+                    {p.relative_to(result).as_posix() for p in paths} != {*expected, 'rivers'}
+                    or not (result / 'rivers').is_dir()):
+                raise ValueError('unexpected SEO HTML files/directories')
             total = 0
             for row, name in zip(value['files'], expected):
                 if (type(row) is not dict or set(row) != {'path', 'bytes', 'sha256'}
@@ -93,18 +98,14 @@ def publish(destination, entries, versions, site_url, *, backend, rust_command, 
                         digest.update(block); remaining -= len(block)
                     if stream.read(1): raise ValueError('oversized SEO HTML output')
                 if digest.hexdigest() != row['sha256']: raise ValueError('invalid SEO HTML output hash')
-            paths = list(result.rglob('*'))
-            if (any(p.is_symlink() for p in paths) or
-                    {p.relative_to(result).as_posix() for p in paths} != {*expected, 'rivers'}
-                    or not (result / 'rivers').is_dir()):
-                raise ValueError('unexpected SEO HTML files/directories')
             return value
         _run(rust_command, '--seo-html', request, 300, decoder=decode)
         adoption = stage / 'result'
         if backend == 'compare':
             target = stage / 'reference'; target.mkdir()
             for template in templates:
-                content = (root / template['name']).read_bytes()
+                with (root / template['name']).open('rb') as stream:
+                    content = stream.read(template['bytes'] + 1)
                 if len(content) != template['bytes'] or hashlib.sha256(content).hexdigest() != template['sha256']:
                     raise ValueError('SEO HTML reference template changed')
                 (target / template['name']).write_bytes(content)
