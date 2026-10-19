@@ -92,6 +92,13 @@ erhält Ausgaben und prüft Inhalte, Code und Optionen. `make update-pbf` und
 `make upload` bleiben unabhängige Schritte. Ohne explizite Auswahl verwendet
 das Update den DACH-Extrakt; eine konfigurierte Auswahl bleibt maßgeblich.
 Python bleibt Referenz und Fallback während der geplanten Rust-Migration.
+Seit der Zielpräzisierung vom 19. Oktober 2026 ist der produktive Offline-Pfad
+von PBF zu Gewässermodell, GeoJSON/SVG, Manifest und Katalog der Rust-Kern.
+Tests, Benchmarks, Netzwerk-/Wikidata-Werkzeuge und geeignete Verwaltungshelfer
+dürfen bewusst Python bleiben; nicht jede Python-Datei muss portiert werden.
+Größere reale Profile, der Abbau von Datenrundreisen und die zusammenhängende
+Buildsteuerung haben Vorrang vor Webressourcen-Kopieren/Versionieren.
+Maßgeblich ist die [aktuelle Rust-Kern-Roadmap](docs/rust-core-roadmap.md).
 `scripts/build-regional-site.sh` bleibt
 für bereits separat gerenderte Ausgabeordner erhalten.
 Vor einer Fortsetzung immer den tatsächlichen Stand von `main` und offener Pull

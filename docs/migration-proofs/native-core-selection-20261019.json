@@ -1,0 +1,406 @@
+{
+  "schema_version": 1,
+  "input": {
+    "bytes": 508022013,
+    "sha256": "36e4dd51aecbcae3df419343d818cab1c9e924fa57a59fff65fa83130abc6fa2"
+  },
+  "worker_sha256": "592513dd56cb62343800ef5319c172694c34088fe098aa7e404f26f5700fc222",
+  "catalogue_features": 12085,
+  "method": "Eight pinned acceptance anchors, then round-robin Q/R/W x river/canal/stream/other with largest/median/smallest quantile order. Incomplete geometry is retained.",
+  "excluded_explicit_deferrals": [
+    "Q258109",
+    "Q91891598"
+  ],
+  "river_ids": [
+    "Q1644",
+    "Q701512",
+    "Q89992007",
+    "Q316186",
+    "Q3346",
+    "Q562356",
+    "Q708857",
+    "Q161051",
+    "Q48480",
+    "Q1276429",
+    "Q700566",
+    "Q827830",
+    "R1806378",
+    "R12198772",
+    "R1849805",
+    "R14941154",
+    "W51363784",
+    "W26214802",
+    "W26166469",
+    "W544216895",
+    "Q137869985",
+    "Q2452873",
+    "Q32213690",
+    "Q89820404",
+    "R14266045",
+    "R19174136",
+    "R20110209",
+    "R531286",
+    "W29170795",
+    "W1207980160",
+    "W87914867",
+    "W125516111"
+  ],
+  "rivers": [
+    {
+      "river_id": "Q1644",
+      "name": "Elbe",
+      "waterway_types": [
+        "river"
+      ],
+      "geometry_complete": false,
+      "vertices": 1329,
+      "stratum": "Q/river",
+      "reason": "previous eight-river acceptance anchor"
+    },
+    {
+      "river_id": "Q701512",
+      "name": "Oker",
+      "waterway_types": [
+        "ditch",
+        "river"
+      ],
+      "geometry_complete": true,
+      "vertices": 3876,
+      "stratum": "Q/river",
+      "reason": "previous eight-river acceptance anchor"
+    },
+    {
+      "river_id": "Q89992007",
+      "name": "Mühlengraben",
+      "waterway_types": [
+        "drain"
+      ],
+      "geometry_complete": true,
+      "vertices": 176,
+      "stratum": "Q/other",
+      "reason": "previous eight-river acceptance anchor"
+    },
+    {
+      "river_id": "Q316186",
+      "name": "Ise",
+      "waterway_types": [
+        "river",
+        "stream"
+      ],
+      "geometry_complete": false,
+      "vertices": 741,
+      "stratum": "Q/river",
+      "reason": "previous eight-river acceptance anchor"
+    },
+    {
+      "river_id": "Q3346",
+      "name": "Ilmenau",
+      "waterway_types": [
+        "river"
+      ],
+      "geometry_complete": true,
+      "vertices": 2046,
+      "stratum": "Q/river",
+      "reason": "previous eight-river acceptance anchor"
+    },
+    {
+      "river_id": "Q562356",
+      "name": "Böhme",
+      "waterway_types": [
+        "river"
+      ],
+      "geometry_complete": true,
+      "vertices": 2989,
+      "stratum": "Q/river",
+      "reason": "previous eight-river acceptance anchor"
+    },
+    {
+      "river_id": "Q708857",
+      "name": "Innerste",
+      "waterway_types": [
+        "river"
+      ],
+      "geometry_complete": true,
+      "vertices": 2597,
+      "stratum": "Q/river",
+      "reason": "previous eight-river acceptance anchor"
+    },
+    {
+      "river_id": "Q161051",
+      "name": "Leine",
+      "waterway_types": [
+        "river"
+      ],
+      "geometry_complete": false,
+      "vertices": 7713,
+      "stratum": "Q/river",
+      "reason": "previous eight-river acceptance anchor"
+    },
+    {
+      "river_id": "Q48480",
+      "name": "Mittellandkanal",
+      "waterway_types": [
+        "canal"
+      ],
+      "geometry_complete": false,
+      "vertices": 1269,
+      "stratum": "Q/canal",
+      "reason": "round-robin identity/type stratum; size-ranked quantile order"
+    },
+    {
+      "river_id": "Q1276429",
+      "name": "Vechtaer Moorbach",
+      "waterway_types": [
+        "ditch"
+      ],
+      "geometry_complete": true,
+      "vertices": 595,
+      "stratum": "Q/other",
+      "reason": "round-robin identity/type stratum; size-ranked quantile order"
+    },
+    {
+      "river_id": "Q700566",
+      "name": "Hase",
+      "waterway_types": [
+        "river"
+      ],
+      "geometry_complete": true,
+      "vertices": 6827,
+      "stratum": "Q/river",
+      "reason": "round-robin identity/type stratum; size-ranked quantile order"
+    },
+    {
+      "river_id": "Q827830",
+      "name": "Stederau",
+      "waterway_types": [
+        "stream"
+      ],
+      "geometry_complete": true,
+      "vertices": 1505,
+      "stratum": "Q/stream",
+      "reason": "round-robin identity/type stratum; size-ranked quantile order"
+    },
+    {
+      "river_id": "R1806378",
+      "name": "Burlage-Langholter Tief mit Hauptfehnkanal",
+      "waterway_types": [
+        "canal"
+      ],
+      "geometry_complete": true,
+      "vertices": 1230,
+      "stratum": "R/canal",
+      "reason": "round-robin identity/type stratum; size-ranked quantile order"
+    },
+    {
+      "river_id": "R12198772",
+      "name": null,
+      "waterway_types": [
+        "ditch"
+      ],
+      "geometry_complete": true,
+      "vertices": 991,
+      "stratum": "R/other",
+      "reason": "round-robin identity/type stratum; size-ranked quantile order"
+    },
+    {
+      "river_id": "R1849805",
+      "name": "Aue",
+      "waterway_types": [
+        "river"
+      ],
+      "geometry_complete": false,
+      "vertices": 997,
+      "stratum": "R/river",
+      "reason": "round-robin identity/type stratum; size-ranked quantile order"
+    },
+    {
+      "river_id": "R14941154",
+      "name": "Düsterbeek",
+      "waterway_types": [
+        "stream"
+      ],
+      "geometry_complete": true,
+      "vertices": 1105,
+      "stratum": "R/stream",
+      "reason": "round-robin identity/type stratum; size-ranked quantile order"
+    },
+    {
+      "river_id": "W51363784",
+      "name": "Nüttermoorer Sieltief",
+      "waterway_types": [
+        "canal",
+        "ditch"
+      ],
+      "geometry_complete": true,
+      "vertices": 250,
+      "stratum": "W/canal",
+      "reason": "round-robin identity/type stratum; size-ranked quantile order"
+    },
+    {
+      "river_id": "W26214802",
+      "name": "Streek",
+      "waterway_types": [
+        "ditch"
+      ],
+      "geometry_complete": true,
+      "vertices": 327,
+      "stratum": "W/other",
+      "reason": "round-robin identity/type stratum; size-ranked quantile order"
+    },
+    {
+      "river_id": "W26166469",
+      "name": "Despe",
+      "waterway_types": [
+        "river",
+        "stream"
+      ],
+      "geometry_complete": true,
+      "vertices": 548,
+      "stratum": "W/river",
+      "reason": "round-robin identity/type stratum; size-ranked quantile order"
+    },
+    {
+      "river_id": "W544216895",
+      "name": "Melstruper Beeke",
+      "waterway_types": [
+        "stream"
+      ],
+      "geometry_complete": true,
+      "vertices": 1171,
+      "stratum": "W/stream",
+      "reason": "round-robin identity/type stratum; size-ranked quantile order"
+    },
+    {
+      "river_id": "Q137869985",
+      "name": "Mühlengraben",
+      "waterway_types": [
+        "canal"
+      ],
+      "geometry_complete": true,
+      "vertices": 73,
+      "stratum": "Q/canal",
+      "reason": "round-robin identity/type stratum; size-ranked quantile order"
+    },
+    {
+      "river_id": "Q2452873",
+      "name": "Triebjebach",
+      "waterway_types": [
+        "ditch"
+      ],
+      "geometry_complete": true,
+      "vertices": 79,
+      "stratum": "Q/other",
+      "reason": "round-robin identity/type stratum; size-ranked quantile order"
+    },
+    {
+      "river_id": "Q32213690",
+      "name": "Alte Leine",
+      "waterway_types": [
+        "river"
+      ],
+      "geometry_complete": true,
+      "vertices": 336,
+      "stratum": "Q/river",
+      "reason": "round-robin identity/type stratum; size-ranked quantile order"
+    },
+    {
+      "river_id": "Q89820404",
+      "name": "Abbe",
+      "waterway_types": [
+        "stream"
+      ],
+      "geometry_complete": true,
+      "vertices": 106,
+      "stratum": "Q/stream",
+      "reason": "round-robin identity/type stratum; size-ranked quantile order"
+    },
+    {
+      "river_id": "R14266045",
+      "name": "Teddefeld Graben",
+      "waterway_types": [
+        "canal"
+      ],
+      "geometry_complete": true,
+      "vertices": 36,
+      "stratum": "R/canal",
+      "reason": "round-robin identity/type stratum; size-ranked quantile order"
+    },
+    {
+      "river_id": "R19174136",
+      "name": "Thornsielgraben",
+      "waterway_types": [
+        "ditch"
+      ],
+      "geometry_complete": true,
+      "vertices": 16,
+      "stratum": "R/other",
+      "reason": "round-robin identity/type stratum; size-ranked quantile order"
+    },
+    {
+      "river_id": "R20110209",
+      "name": "Norder Waterloose",
+      "waterway_types": [
+        "river"
+      ],
+      "geometry_complete": true,
+      "vertices": 50,
+      "stratum": "R/river",
+      "reason": "round-robin identity/type stratum; size-ranked quantile order"
+    },
+    {
+      "river_id": "R531286",
+      "name": "Neuenwalder-Ahlener-Randkanal",
+      "waterway_types": [
+        "stream"
+      ],
+      "geometry_complete": true,
+      "vertices": 46,
+      "stratum": "R/stream",
+      "reason": "round-robin identity/type stratum; size-ranked quantile order"
+    },
+    {
+      "river_id": "W29170795",
+      "name": "Warberscher Entlastungsgraben",
+      "waterway_types": [
+        "canal"
+      ],
+      "geometry_complete": true,
+      "vertices": 21,
+      "stratum": "W/canal",
+      "reason": "round-robin identity/type stratum; size-ranked quantile order"
+    },
+    {
+      "river_id": "W1207980160",
+      "name": "Alte Nette",
+      "waterway_types": [
+        "ditch"
+      ],
+      "geometry_complete": true,
+      "vertices": 17,
+      "stratum": "W/other",
+      "reason": "round-robin identity/type stratum; size-ranked quantile order"
+    },
+    {
+      "river_id": "W87914867",
+      "name": "Mühlengraben",
+      "waterway_types": [
+        "river"
+      ],
+      "geometry_complete": true,
+      "vertices": 17,
+      "stratum": "W/river",
+      "reason": "round-robin identity/type stratum; size-ranked quantile order"
+    },
+    {
+      "river_id": "W125516111",
+      "name": "Papenbuschgraben",
+      "waterway_types": [
+        "stream"
+      ],
+      "geometry_complete": true,
+      "vertices": 36,
+      "stratum": "W/stream",
+      "reason": "round-robin identity/type stratum; size-ranked quantile order"
+    }
+  ]
+}
