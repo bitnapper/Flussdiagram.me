@@ -4,7 +4,6 @@ import json
 import os
 from pathlib import Path
 import re
-import shutil
 import tempfile
 
 from .graph_rust import _run
@@ -141,8 +140,7 @@ def publish(destination, records, *, backend, rust_command, reference):
         try:
             with tempfile.NamedTemporaryFile(prefix='.riverfahrplan-object-cache-', dir=cache_path.parent, delete=False) as stream:
                 temporary_cache = Path(stream.name)
-                with (stage / 'result/cache.json').open('rb') as source:
-                    shutil.copyfileobj(source, stream)
+                stream.write(contents['cache.json'])
             os.replace(temporary_cache, cache_path)
         finally:
             if temporary_cache is not None:

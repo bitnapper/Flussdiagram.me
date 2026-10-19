@@ -111,7 +111,7 @@ pub(super) fn open_file(
         return Err("invalid object-index input path/limit".into());
     }
     let path = input.path.canonicalize().map_err(|e| e.to_string())?;
-    if !path.starts_with(&root) {
+    if !path.starts_with(root) {
         return Err("object-index input outside root".into());
     }
     let file = std::fs::File::open(path).map_err(|e| e.to_string())?;

@@ -9,6 +9,7 @@ Use --control-publication to restore the previous per-artifact native loop.
 All RPC frames within waterbody publication are recorded separately.
 Use --control-tile-inputs to restore inline schema 53 for catalogue tiles.
 Tile RPC frames and input file descriptors are recorded separately.
+Use --control-object-publication to keep schema-113 scans and Python shard/cache writers.
 """
 import argparse
 import hashlib
@@ -66,6 +67,7 @@ def main():
     controls.add_argument('--control-publication', action='store_true')
     controls.add_argument('--control-tile-inputs', action='store_true')
     controls.add_argument('--control-object-index', action='store_true')
+    controls.add_argument('--control-object-publication', action='store_true')
     parser.add_argument('--guard-bytes', type=int, default=7 * 1024**3)
     options, arguments = parser.parse_known_args()
     sys.argv = [sys.argv[0], *arguments]
@@ -93,10 +95,12 @@ def main():
                     (packet['op'] == 'call' and packet.get('mode') == '--connected-waterbodies'
                      and packet['request'].get('mode') == 'prepare'))
         value = operation(self, packet, **kw)
-        if packet['op'] == 'call' and packet.get('mode') == '--object-index':
+        if packet['op'] == 'call' and packet.get('mode') in {'--object-index', '--object-publication'}:
             request = packet['request']
+            files = (request['files'] if request['schema_version'] == 113 else
+                     [{'bytes': r['stamp'][2]} for r in request['records'] if r['keys'] is None])
             object_frames.append({'schema_version': request['schema_version'],
-                'files': len(request['files']), 'input_bytes': sum(f['bytes'] for f in request['files']),
+                'files': len(files), 'input_bytes': sum(f['bytes'] for f in files),
                 'request_frame_bytes': self._measurement_send_bytes,
                 'response_frame_bytes': self._measurement_receive_bytes})
         if packet['op'] == 'call' and packet.get('mode') == '--web-catalogue':
@@ -159,6 +163,8 @@ def main():
             return content
         if options.control_object_index:
             kw = {'backend': 'python'}
+        elif options.control_object_publication:
+            kw['_native_publication'] = False
         started = time.perf_counter()
         with patch.object(Path, 'read_text', reading):
             result = build_object_index(destination, entries, **kw)
@@ -224,6 +230,7 @@ def main():
     value = {'mode': ('adapter-control' if options.control_transport else
                      'inline-tile-control' if options.control_tile_inputs else
                      'python-object-index-control' if options.control_object_index else
+                     'scanned-object-publication-control' if options.control_object_publication else
                      'full-publication-control' if options.control_provenance else
                      'per-artifact-publication-control' if options.control_publication else 'retained'), 'exit_code': code,
              'cli_seconds': seconds, 'frames': frames, 'publication_files':publications, 'memory': memory,
