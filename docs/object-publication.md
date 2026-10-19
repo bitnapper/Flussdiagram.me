@@ -93,3 +93,36 @@ both variants. Phase timing includes independent validation and adoption; pipe
 bytes exclude local file I/O. Whole-build timing excludes Python startup/imports.
 RSS sampling may double-count shared pages; no physical-I/O or cold-cache claim
 is made. A completed proof is required before reporting performance results.
+
+## Pinned Niedersachsen result (19 October 2026)
+
+All six builds reproduce the previous 608 public file hashes. Reports agree
+after removing only `slowest_phase`. The cache is canonical on all runs and
+identical after setting only each model's `stamp[1]` (mtime_ns) to zero; all
+order, keys, paths, sizes and other fields remain untouched. Exact unnormalized
+cache byte equality is separately covered with fixed-mtime fixtures. No reuse,
+batch errors, memory-guard intervention or staging remnants occurred. Retained
+state is released, all workers exit and pinned source/worker hashes remain fixed.
+
+| Median | Schema 113 + Python writer | Complete schema 114 |
+| --- | ---: | ---: |
+| Object RPCs | 2 | 1 |
+| Actual request bytes | 5,612 | 8,030 |
+| Actual response bytes | 86,050 | 27,995 |
+| Total object pipe bytes | 91,662 | 36,025 |
+| Python model reads | 0 | 0 |
+| Object phase seconds | 0.089499 | 0.134751 |
+| Instrumented regional.main seconds | 141.913 | 130.944 |
+| Sampled process-tree peak RSS bytes | 4,078,436,352 | 4,065,218,560 |
+
+Object pipe traffic falls by 60.698%. Both modes still read the same 2,134,765
+model bytes natively. The staged-file validation/adoption path makes the object
+phase about 45 ms slower in this selection. This small regression is accepted
+for the explicitly selected native path as part of completing the Rust boundary;
+the default Python path is unchanged. Whole-run times vary substantially; their
+median difference cannot be attributed to this small phase. No general whole-
+build speed or peak-memory gain is claimed. Only fresh builds are measured;
+unchanged warm-cache shard mtimes are tested, not a warm-cache speedup.
+
+Full hashes, cache checks, measurements and limitations are in
+[the six-run proof](migration-proofs/niedersachsen-object-publication-20261019.json).

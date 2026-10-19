@@ -1,6 +1,6 @@
 # Migrationsstand am 19. Oktober 2026
 
-Abgleich mit `main` d2fa736 nach #490. Dieser Überblick ergänzt den ursprünglichen
+Abgleich mit `main` 302c0f6 nach #491. Dieser Überblick ergänzt den ursprünglichen
 [Migrationsplan](rust-migration.md); er ersetzt keine Abnahme einzelner Komponenten.
 Eine Prozentzahl nach Dateien oder Zeilen wäre irreführend: Python enthält sowohl
 Referenzalgorithmen als auch dünne Adapter und weiterhin eigenständige Werkzeuge.
@@ -16,7 +16,7 @@ Referenzalgorithmen als auch dünne Adapter und weiterhin eigenständige Werkzeu
 | Durchflossene Gebiete | Native Schnittberechnung und dateibasierte Modellergänzung integriert. |
 | Stehende Gewässer | Vorbereitung aus der gehaltenen Quelle; Veröffentlichung in einem nativen Auftrag mit Python-Ausgabeprüfung. |
 | Webkatalog/Kacheln | Native Berechnung; #490 liest geprüfte fertige Indizes über Dateien. |
-| Objektverweis-Index | Schema-113-Scanner lokal geprüft, Review ausstehend; Python aggregiert und schreibt weiterhin die 256 Shards und den Cache. |
+| Objektverweis-Index | Schema-113-Scanner gemergt; Schema 114 führt Scan, Aggregation und Schreiben nativ aus (lokal geprüft, neuer PR). Python wählt Eingaben/Cache und validiert/übernimmt Dateien. |
 
 Die Komponenten sind damit nicht aus Python entfernt. Der Python-Pfad bleibt
 Referenz und Rückkehrmöglichkeit; native Backends werden ausdrücklich ausgewählt.
@@ -46,18 +46,24 @@ die Objektindexphase von 0,124 auf 0,081 s. Für den gesamten Build ist dabei we
 eine Laufzeit- noch eine Speicherverbesserung nachgewiesen. Details:
 [Native Objektverweise](object-identities.md).
 
+Der vollständige Schema-114-Auftrag besteht die gesamte lokale Python-Suite
+mit 11.845 Fällen in einem grünen Lauf, 74 Rust-Tests, Clippy, Formatprüfung und
+den Installationstest. Sechs weitere Builds behalten 608 öffentliche Dateihashes
+und den Cache-Inhalt (nur Modell-mtime normalisiert). Die Objektindexphase wird
+um etwa 45 ms langsamer; der Pipe-Verkehr sinkt um 60,7 %. Daraus wird keine
+Gesamtbeschleunigung abgeleitet. Details: [Objektindex-Veröffentlichung](object-publication.md).
+
 ## Wesentliche verbleibende Python-Arbeit
 
-* Indexaggregation und Dateiveröffentlichung für Objektverweise.
+* Eingabeauswahl, Cache-Lookups und die noch benötigten Validierungs-/Übernahmeadapter.
 * Kopieren/Versionieren der Webressourcen, SEO-Seiten, Sitemaps und robots.txt.
 * Regional-/CLI-Orchestrierung, Cacheverwaltung, Metriken und Build-Berichte sowie
   die verbliebenen Python-Adapter und unabhängige Netzwerk-/Wikidata-Werkzeuge.
 * Installation, Kommandozeilenkompatibilität und abschließende Abnahme des
   vollständigen nativen Arbeitsablaufs vor einer Standardumschaltung/Entfernung.
 
-Sinnvolle nächste Grenzen sind zuerst die restliche Objektindex-Veröffentlichung,
-danach die Website-/SEO-Erzeugung und schließlich die zusammenhängende
-Orchestrierung. Neue Messergebnisse können diese Reihenfolge ändern. Die
+Sinnvolle nächste Grenzen sind die Website-/SEO-Erzeugung und danach die
+zusammenhängende Orchestrierung. Neue Messergebnisse können diese Reihenfolge ändern. Die
 fachlichen OSM-Regeln und das öffentliche Ausgabeformat sollen dabei unverändert
 bleiben. Die Entfernung von Referenz/Fallback oder eine Produktionsumschaltung
 bleibt eine eigene Entscheidung.

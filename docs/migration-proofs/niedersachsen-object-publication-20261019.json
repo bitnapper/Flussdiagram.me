@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "completed": false,
+  "completed": true,
   "base_commit": "302c0f66942e3b7620272d93c087066ab769bab6",
   "river_ids": [
     "Q1644",
@@ -1364,6 +1364,148 @@
       "object_request_frame_bytes": 5612,
       "object_response_frame_bytes": 86050,
       "object_pipe_bytes": 91662
+    },
+    {
+      "mode": "retained",
+      "exit_code": 0,
+      "cli_seconds": 141.50734245900003,
+      "frames": [
+        {
+          "operation": "dataset_waterbody_prepare",
+          "request_frame_bytes": 508355,
+          "response_frame_bytes": 633704,
+          "osm_arrays_in_request": [],
+          "canonical_plan_sha256": "80fc36049c379a560ad6e39dfa32937d06948704d2d9cb1b0a73606a92ecd455"
+        }
+      ],
+      "publication_files": [
+        {
+          "schema_version": 110,
+          "file_bytes": 2387223,
+          "counts": {
+            "node_ids": 0,
+            "relation_ids": 1558,
+            "way_ids": 27227
+          },
+          "chunks": 8,
+          "request_frame_bytes": 7367,
+          "response_frame_bytes": 349
+        }
+      ],
+      "memory": {
+        "peak_rss_bytes": 4065218560,
+        "samples": 2237,
+        "maximum_processes": 3,
+        "guard_triggered": false,
+        "sample_interval_seconds": 0.05,
+        "scope": "sum of sampled process-tree RSS; shared pages may count multiple times"
+      },
+      "source_state_before_manifest": [
+        {
+          "pid": 2023,
+          "retained_area_index_estimated_bytes": 0,
+          "retained_area_indices": 0,
+          "retained_dataset_estimated_bytes": 0,
+          "retained_datasets": 0,
+          "retained_json_bytes": 0,
+          "retained_json_limit": 6442450944,
+          "retained_regional_index_estimated_bytes": 0,
+          "retained_regional_indices": 0,
+          "retained_values": 0
+        }
+      ],
+      "state_before_shutdown": [
+        {
+          "pid": 2023,
+          "retained_area_index_estimated_bytes": 0,
+          "retained_area_indices": 0,
+          "retained_dataset_estimated_bytes": 0,
+          "retained_datasets": 0,
+          "retained_json_bytes": 0,
+          "retained_json_limit": 6442450944,
+          "retained_regional_index_estimated_bytes": 0,
+          "retained_regional_indices": 0,
+          "retained_values": 0
+        }
+      ],
+      "all_workers_exited": true,
+      "publication_rpc_frames": [
+        {
+          "operation": "call",
+          "mode": "--waterbody-publication",
+          "request_frame_bytes": 24098330,
+          "response_frame_bytes": 31841
+        }
+      ],
+      "tile_rpc_frames": [
+        {
+          "schema_version": 112,
+          "request_frame_bytes": 760,
+          "response_frame_bytes": 33522,
+          "input_files": {
+            "catalogue_file": {
+              "path": "/tmp/river-object-index-59o1oum2/site/catalogue.geojson",
+              "bytes": 22953552,
+              "sha256": "607fe21b8df05e64601ea8f9c1045a2c705cc42b69df621aa05cfe0e11cd1592"
+            },
+            "manifest_file": {
+              "path": "/tmp/river-object-index-59o1oum2/site/manifest.json",
+              "bytes": 24491,
+              "sha256": "1370d24e6880d401e34e599ff6fb8df209a4d769bac1aa1c5dee167a7de5df5d"
+            }
+          }
+        }
+      ],
+      "object_index_rpc_frames": [
+        {
+          "schema_version": 114,
+          "files": 40,
+          "input_bytes": 2134765,
+          "request_frame_bytes": 8030,
+          "response_frame_bytes": 27995
+        }
+      ],
+      "object_index_measurements": [
+        {
+          "seconds": 0.13894219400026486,
+          "python_model_reads": {
+            "files": 0,
+            "bytes": 0
+          },
+          "manifest_model_paths": 40
+        }
+      ],
+      "label": "3-published",
+      "pair": 3,
+      "public_file_count": 608,
+      "public_bytes_equal": true,
+      "previous_acceptance_equal": true,
+      "cache_bytes": 89202,
+      "cache_raw_sha256": "dc8f439edc768da8864a4cae6c4d3a734f27ba9f66446e3a93c5f3903e5e32a1",
+      "cache_equal_normalizing_only_mtime_ns": true,
+      "cache_normalized_sha256": "9d25ff3daf9ad10b88186ee699cf886192346ee746d13c6086ba1570870a502e",
+      "semantic_report_equal_removing_only_slowest_phase": true,
+      "build_metrics": {
+        "total_run_seconds": 141.218,
+        "publication_records_seconds": 1.005,
+        "publication_records_counts": {
+          "nodes": 0,
+          "ways": 27227,
+          "relations": 1558
+        },
+        "native_waterbody_preparation_seconds": 2.205,
+        "connected_waterbodies_seconds": 6.692,
+        "web_catalogue_seconds": 4.379,
+        "web_site_seconds": 0.155,
+        "areas_seconds": 4.124,
+        "parent_peak_rss_mib": 895.22,
+        "native_model_batch_request_errors": 0,
+        "native_model_max_active_workers": 2
+      },
+      "object_rpc_count": 1,
+      "object_request_frame_bytes": 8030,
+      "object_response_frame_bytes": 27995,
+      "object_pipe_bytes": 36025
     }
   ],
   "limitations": [
@@ -1384,5 +1526,50 @@
     "rust/catalogue-geometry/src/worker_protocol.rs": "47509e62463dadcf92e94f90bdf510cc2867f1f9cee6e7d6efc80beb0601874e",
     "scripts/check-retained-waterbody-run.py": "8d2fba5eadb4f546ee2587a38f315803d45e0714f27f71f8286af3e9705efce7",
     "scripts/check-object-publication.py": "2ba9029dbf941247d5e5661742921e6082f2f8dcc39318bf459b26f61945f14e"
+  },
+  "cache_normalized_mtime_only_sha256": "9d25ff3daf9ad10b88186ee699cf886192346ee746d13c6086ba1570870a502e",
+  "cache_normalization": "Only stamp[1] (model mtime_ns) is set to zero; order, keys, relative paths, sizes and all other fields remain unchanged.",
+  "canonical_plan_sha256": "80fc36049c379a560ad6e39dfa32937d06948704d2d9cb1b0a73606a92ecd455",
+  "medians": {
+    "scanned": {
+      "cli_seconds": 141.91260038100017,
+      "peak_process_tree_rss_bytes": 4078436352,
+      "object_seconds": 0.08949862600002234,
+      "object_rpc_count": 2,
+      "object_request_frame_bytes": 5612,
+      "object_response_frame_bytes": 86050,
+      "object_pipe_bytes": 91662
+    },
+    "published": {
+      "cli_seconds": 130.944407255,
+      "peak_process_tree_rss_bytes": 4065218560,
+      "object_seconds": 0.13475098599974444,
+      "object_rpc_count": 1,
+      "object_request_frame_bytes": 8030,
+      "object_response_frame_bytes": 27995,
+      "object_pipe_bytes": 36025
+    }
+  },
+  "object_pipe_reduction_percent": 60.69799917086688,
+  "validation": {
+    "full_python_cases": 11845,
+    "python_failures": 0,
+    "python_skips": 0,
+    "single_clean_full_run": true,
+    "new_publication_cases": 89,
+    "rust_tests": 74,
+    "rustfmt_check": true,
+    "clippy_all_targets_deny_warnings": true,
+    "wheel_smoke_test": true,
+    "ci_claimed": false
+  },
+  "environment": {
+    "python": "3.12.14 (main, Aug 25 2026, 14:00:49) [Clang 22.1.3 ]",
+    "shapely": "2.2.0",
+    "geos": "3.14.1",
+    "pyproj": "3.8.0",
+    "proj": "9.8.1",
+    "networkx": "3.7",
+    "requests": "2.34.2"
   }
 }
