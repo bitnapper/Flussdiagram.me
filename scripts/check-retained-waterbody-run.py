@@ -7,6 +7,8 @@ Use --control-provenance to retain schema 109 but restore the schema-108
 coordinate/topology export. Publication file and pipe bytes are reported apart.
 Use --control-publication to restore the previous per-artifact native loop.
 All RPC frames within waterbody publication are recorded separately.
+Use --control-tile-inputs to restore inline schema 53 for catalogue tiles.
+Tile RPC frames and input file descriptors are recorded separately.
 """
 import argparse
 import hashlib
@@ -189,6 +191,7 @@ def main():
         done.set()
         watcher.join(timeout=2)
     value = {'mode': ('adapter-control' if options.control_transport else
+                     'inline-tile-control' if options.control_tile_inputs else
                      'full-publication-control' if options.control_provenance else
                      'per-artifact-publication-control' if options.control_publication else 'retained'), 'exit_code': code,
              'cli_seconds': seconds, 'frames': frames, 'publication_files':publications, 'memory': memory,

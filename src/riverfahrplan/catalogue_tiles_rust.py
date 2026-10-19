@@ -13,12 +13,34 @@ from .passage_polygons import geos_runtime
 INPUT_LIMIT = 512 * 1024 * 1024
 
 
+def _input_chunks(value):
+    """Use the C encoder per top-level record, avoiding per-coordinate hashing."""
+    def encode(part):
+        return json.dumps(part, ensure_ascii=False, allow_nan=False, separators=(',', ':'))
+    if type(value) is not dict or any(type(key) is not str for key in value):
+        yield encode(value)
+        return
+    yield '{'
+    for position, (key, part) in enumerate(value.items()):
+        if position: yield ','
+        yield encode(key)
+        yield ':'
+        if type(part) is list:
+            yield '['
+            for index, record in enumerate(part):
+                if index: yield ','
+                yield encode(record)
+            yield ']'
+        else:
+            yield encode(part)
+    yield '}'
+
+
 def _input_file(path, expected):
     """Bind an already published compact JSON file to the caller's exact value."""
     digest = hashlib.sha256()
     size = 0
-    encoder = json.JSONEncoder(ensure_ascii=False, allow_nan=False, separators=(',', ':'))
-    for part in encoder.iterencode(expected):
+    for part in _input_chunks(expected):
         content = part.encode('utf-8')
         size += len(content)
         if size + 1 > INPUT_LIMIT:

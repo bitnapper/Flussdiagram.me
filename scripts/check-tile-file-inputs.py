@@ -26,6 +26,10 @@ def main():
     assert a.pbf_input.stat().st_size==508022013 and hashlib.sha256(a.pbf_input.read_bytes()).hexdigest()==PBF_SHA
     reference=json.loads((ROOT/'docs/migration-proofs/niedersachsen-publication-provenance-20261019.json').read_text())
     worker_sha=hashlib.sha256(a.rust_command.read_bytes()).hexdigest()
+    source_paths=['src/riverfahrplan/catalogue_tiles.py','src/riverfahrplan/catalogue_tiles_rust.py',
+        'src/riverfahrplan/regional.py','rust/catalogue-geometry/src/catalogue_tiles.rs',
+        'scripts/check-retained-waterbody-run.py','scripts/check-tile-file-inputs.py']
+    source_hashes={p:hashlib.sha256((ROOT/p).read_bytes()).hexdigest() for p in source_paths}
     proof={'schema_version':1,'completed':False,'base_commit':a.base_commit,'river_ids':IDS,
         'input':{'url':'https://download.geofabrik.de/europe/germany/niedersachsen-261015.osm.pbf','bytes':508022013,'sha256':PBF_SHA},
         'worker_sha256':worker_sha,'design':'Three fresh runs per mode, alternating paired order. Same code/binary/PBF/resources. Only tile input transport changes: inline schema 53 versus verified published files in schema 112. Waterbody publication stays schema 111 in both variants.',
@@ -40,6 +44,7 @@ def main():
             'Python still validates the plan and staged output and adopts files; full Rust orchestration is not complete.',
             'Final file adoption is atomic per file, not a transaction across the whole site.']}
     a.proof.parent.mkdir(parents=True,exist_ok=True)
+    proof['source_files_sha256']=source_hashes
     baseline_report=None
     for pair in range(3):
         for mode in (['inline','files'] if pair%2==0 else ['files','inline']):
@@ -96,6 +101,7 @@ def main():
             'tile_seconds':statistics.median(r['build_metrics']['web_catalogue_seconds'] for r in rows),
             **{k:statistics.median(r[k] for r in rows) for k in ['tile_rpc_count','tile_request_frame_bytes','tile_response_frame_bytes','tile_pipe_bytes']}}
     assert hashlib.sha256(a.rust_command.read_bytes()).hexdigest()==worker_sha
+    assert {p:hashlib.sha256((ROOT/p).read_bytes()).hexdigest() for p in source_paths}==source_hashes
     proof['tile_pipe_reduction_percent']=(1-proof['medians']['files']['tile_pipe_bytes']/proof['medians']['inline']['tile_pipe_bytes'])*100
     proof['completed']=True;a.proof.write_text(json.dumps(proof,ensure_ascii=False,indent=2)+'\n')
     print(json.dumps(proof['medians']),flush=True)

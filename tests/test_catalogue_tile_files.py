@@ -17,6 +17,13 @@ def inputs(root, catalogue, manifest):
         (root / name).write_text(json.dumps(value, ensure_ascii=False, separators=(',', ':')) + '\n', encoding='utf-8')
 
 
+@pytest.mark.parametrize('value', [{}, {'features': [], 'bbox': None},
+    {'features': [{'id': 9007199254740993, 'coordinates': [[-0.0, 1e-6]], 'name': 'See 🦖'}], 'tail': True},
+    {'rivers': [None, {}, [], 'a\\b"c', False, 3.0]}, {1: 'integer key'}, [1, 2]])
+def test_record_chunks_keep_exact_python_json(value):
+    assert ''.join(native._input_chunks(value)) == json.dumps(value, ensure_ascii=False, allow_nan=False, separators=(',', ':'))
+
+
 @pytest.mark.parametrize('case', ['line', 'boundary', 'signed_zero', 'multipart', 'collection',
                                  'polygon', 'island', 'multipolygon', 'empty', 'missing_geometry'])
 @pytest.mark.parametrize('session', [False, True])

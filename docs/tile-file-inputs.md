@@ -8,7 +8,10 @@ SHA-256 hashes instead. The tile algorithm, response, staged output validation
 and index-last adoption remain the existing implementation.
 
 Python incrementally hashes the expected compact UTF-8 JSON, including its final
-newline, with finite numbers required. It checks the published regular file's
+newline, with finite numbers required. The C JSON encoder handles each top-level
+list record (feature/manifest entry) in one call; hashing does not visit individual
+coordinate tokens in Python. Temporary encoded content is bounded by the largest
+record rather than the complete index. It checks the published regular file's
 length and hash using bounded reads. This binds the file to the caller's actual
 objects, preserving key order, integer/float spelling and signed zero, without
 creating another full serialized request string. Missing, stale, differently
