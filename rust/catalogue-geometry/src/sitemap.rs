@@ -162,7 +162,7 @@ fn build(r: Request) -> Result<Value, String> {
     Ok(json!({"schema_version":115,"files":files,"urls":r.urls.len()}))
 }
 pub fn run() -> Result<Value, String> {
-    let request: Request = serde_json::from_reader(std::io::stdin()).map_err(|e| e.to_string())?;
+    let request: Request = crate::worker_protocol::read_request().map_err(|e| e.to_string())?;
     build(request)
 }
 #[cfg(test)]

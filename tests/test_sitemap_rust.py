@@ -17,7 +17,7 @@ def files(root):
 @pytest.mark.parametrize('backend', ['rust', 'compare'])
 @pytest.mark.parametrize('session', [False, True])
 @pytest.mark.parametrize('urls', [[], ['https://test/ä🦖?a=1&b=<x>\'"'],
-    ['https://test/' + str(i) for i in range(8)]])
+    ['https://test/' + str(i) for i in range(8)], ['🦖' * 2047]])
 def test_exact_sitemap_and_robots_bytes(backend, session, urls, worker, tmp_path, monkeypatch):
     monkeypatch.setattr(web, 'SITEMAP_MAX_URLS', 3)
     expected = tmp_path / 'python'; actual = tmp_path / 'native'
@@ -151,3 +151,26 @@ def test_native_request_rejection_cleans_stage(change,worker,tmp_path):
     with pytest.raises(ValueError):native._run(worker,'--sitemap',r,10,decoder=lambda v:v)
     assert not (stage/'result').exists()
     assert {p.name for p in stage.iterdir()} == ({'existing'} if change=='nonempty' else set())
+
+
+def test_compare_adopts_reference_files(worker, tmp_path, monkeypatch):
+    original = native.os.replace
+    adopted = []
+    def replace(source, target):
+        adopted.append(Path(source).parent.name)
+        return original(source, target)
+    monkeypatch.setattr(native.os, 'replace', replace)
+    web._write_sitemaps(tmp_path, [], 'https://test/', backend='compare', rust_command=worker)
+    assert adopted == ['reference', 'reference']
+
+
+def test_python_default_requires_no_worker(tmp_path):
+    web._write_sitemaps(tmp_path, [], 'https://test/')
+    assert (tmp_path / 'sitemap.xml').read_bytes() == native.HEADER + native.FOOTER
+
+
+@pytest.mark.parametrize('backend', ['unknown', 'RUST'])
+def test_unknown_backend_fails_before_publication(backend, tmp_path):
+    with pytest.raises(ValueError, match='Unknown sitemap backend'):
+        web._write_sitemaps(tmp_path, [], 'https://test/', backend=backend)
+    assert files(tmp_path) == {}
