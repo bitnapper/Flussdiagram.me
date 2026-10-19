@@ -1,6 +1,6 @@
 # Migrationsstand am 19. Oktober 2026
 
-Abgleich mit `main` 302c0f6 nach #491. Dieser Überblick ergänzt den ursprünglichen
+Abgleich mit `main` fd52706 nach #492. Dieser Überblick ergänzt den ursprünglichen
 [Migrationsplan](rust-migration.md); er ersetzt keine Abnahme einzelner Komponenten.
 Eine Prozentzahl nach Dateien oder Zeilen wäre irreführend: Python enthält sowohl
 Referenzalgorithmen als auch dünne Adapter und weiterhin eigenständige Werkzeuge.
@@ -16,7 +16,8 @@ Referenzalgorithmen als auch dünne Adapter und weiterhin eigenständige Werkzeu
 | Durchflossene Gebiete | Native Schnittberechnung und dateibasierte Modellergänzung integriert. |
 | Stehende Gewässer | Vorbereitung aus der gehaltenen Quelle; Veröffentlichung in einem nativen Auftrag mit Python-Ausgabeprüfung. |
 | Webkatalog/Kacheln | Native Berechnung; #490 liest geprüfte fertige Indizes über Dateien. |
-| Objektverweis-Index | Schema-113-Scanner gemergt; Schema 114 führt Scan, Aggregation und Schreiben nativ aus (lokal geprüft, neuer PR). Python wählt Eingaben/Cache und validiert/übernimmt Dateien. |
+| Sitemap/robots.txt | Schema 115 lokal abgenommen: XML-Aufteilung und robots.txt nativ; HTML und URL-Aufbereitung bleiben Python. |
+| Objektverweis-Index | Schema 114 für Scan, Aggregation und Schreiben gemergt. Python wählt Eingaben/Cache und validiert/übernimmt Dateien. |
 
 Die Komponenten sind damit nicht aus Python entfernt. Der Python-Pfad bleibt
 Referenz und Rückkehrmöglichkeit; native Backends werden ausdrücklich ausgewählt.
@@ -56,7 +57,7 @@ Gesamtbeschleunigung abgeleitet. Details: [Objektindex-Veröffentlichung](object
 ## Wesentliche verbleibende Python-Arbeit
 
 * Eingabeauswahl, Cache-Lookups und die noch benötigten Validierungs-/Übernahmeadapter.
-* Kopieren/Versionieren der Webressourcen, SEO-Seiten, Sitemaps und robots.txt.
+* Kopieren/Versionieren der Webressourcen und SEO-HTML-Seiten. Sitemap/robots.txt ist über Schema 115 lokal abgenommen.
 * Regional-/CLI-Orchestrierung, Cacheverwaltung, Metriken und Build-Berichte sowie
   die verbliebenen Python-Adapter und unabhängige Netzwerk-/Wikidata-Werkzeuge.
 * Installation, Kommandozeilenkompatibilität und abschließende Abnahme des
@@ -67,3 +68,9 @@ zusammenhängende Orchestrierung. Neue Messergebnisse können diese Reihenfolge 
 fachlichen OSM-Regeln und das öffentliche Ausgabeformat sollen dabei unverändert
 bleiben. Die Entfernung von Referenz/Fallback oder eine Produktionsumschaltung
 bleibt eine eigene Entscheidung.
+
+Der erste Website-Schritt für Sitemaps und robots.txt besteht 11.905 Python-Tests,
+76 Rust-Tests und sechs weitere Builds mit je 608 bytegleichen Dateien. Er fügt
+einen nativen RPC und einen kleinen Laufzeitaufwand hinzu; HTML-Seiten,
+Unicode-Sortierung, URL-Aufbereitung und Webressourcen bleiben Python. Details:
+[Native Sitemaps](sitemaps.md). Die HTML-Erzeugung ist die nächste Website-Grenze.

@@ -223,7 +223,18 @@ def _river_page(entry, *, site_url, stylesheet, favicon):
 """
 
 
-def _write_sitemaps(destination, urls, site_url):
+def _write_sitemaps(destination, urls, site_url, *, backend="python", rust_command=None):
+    if backend not in {"python", "rust", "compare"}:
+        raise ValueError(f"Unknown sitemap backend: {backend}")
+    if backend != "python":
+        from .sitemap_rust import publish
+        return publish(destination, urls, site_url, backend=backend, rust_command=rust_command,
+                       max_urls=SITEMAP_MAX_URLS, max_bytes=SITEMAP_MAX_BYTES,
+                       max_parts=SITEMAP_INDEX_MAX_ENTRIES, reference=_write_sitemaps)
+    return _write_sitemaps_python(destination, urls, site_url)
+
+
+def _write_sitemaps_python(destination, urls, site_url):
     """Keep XML within the Sitemap protocol's URL-count and byte limits."""
     header = '<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n'
     footer = '</urlset>\n'
@@ -265,7 +276,7 @@ def _write_sitemaps(destination, urls, site_url):
             old.unlink()
 
 
-def build_seo_files(destination, versions, site_url=DEFAULT_SITE_URL):
+def build_seo_files(destination, versions, site_url=DEFAULT_SITE_URL, *, sitemap_backend="python", rust_command=None):
     """Create crawlable pages and discovery files from an existing manifest."""
     destination = Path(destination)
     manifest_path = destination / "manifest.json"
@@ -358,12 +369,18 @@ def build_seo_files(destination, versions, site_url=DEFAULT_SITE_URL):
 """
     (destination / "rivers.html").write_text(river_index, encoding="utf-8")
 
-    _write_sitemaps(destination, sitemap_urls, site_url)
+    _write_sitemaps(destination, sitemap_urls, site_url,
+                    **({} if sitemap_backend == "python" else {"backend": sitemap_backend, "rust_command": rust_command}))
+    if sitemap_backend == "python":
+        _write_robots(destination, site_url)
+    return len(entries)
+
+
+def _write_robots(destination, site_url):
     (destination / "robots.txt").write_text(
         f"User-agent: *\nAllow: /\nSitemap: {urljoin(site_url, 'sitemap.xml')}\n",
         encoding="utf-8",
     )
-    return len(entries)
 
 
 def _object_identities(value):
@@ -465,7 +482,7 @@ def _write_object_records(destination, records):
     temporary.replace(cache_path)
 
 
-def prepare_web_site(source, destination, site_url=DEFAULT_SITE_URL, *, object_index_backend="python", rust_command=None):
+def prepare_web_site(source, destination, site_url=DEFAULT_SITE_URL, *, object_index_backend="python", sitemap_backend="python", rust_command=None):
     """Stage assets and generate every manifest-derived discovery page."""
     destination = Path(destination)
     index = destination / "web-index.json"
@@ -510,7 +527,8 @@ def prepare_web_site(source, destination, site_url=DEFAULT_SITE_URL, *, object_i
             **({} if object_index_backend == "python" else
                {"backend": object_index_backend, "rust_command": rust_command}))
     versions = copy_web_assets(source, destination)
-    river_count = build_seo_files(destination, versions, site_url)
+    river_count = build_seo_files(destination, versions, site_url,
+        **({} if sitemap_backend == "python" else {"sitemap_backend": sitemap_backend, "rust_command": rust_command}))
     return versions, river_count
 
 

@@ -58,6 +58,7 @@ mod side_groups;
 mod side_metadata;
 mod side_paths;
 mod side_routes;
+mod sitemap;
 mod source_classification;
 mod stem;
 mod structural_qa;
@@ -428,6 +429,10 @@ fn main() {
         }
         if args.len() == 1 && args[0] == "--object-index" {
             println!("{}", object_index::run()?);
+            return Ok(());
+        }
+        if args.len() == 1 && args[0] == "--sitemap" {
+            println!("{}", sitemap::run()?);
             return Ok(());
         }
         if args.len() == 1 && args[0] == "--object-publication" {
