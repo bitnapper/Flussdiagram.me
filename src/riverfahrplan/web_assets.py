@@ -276,7 +276,7 @@ def _write_sitemaps_python(destination, urls, site_url):
             old.unlink()
 
 
-def build_seo_files(destination, versions, site_url=DEFAULT_SITE_URL, *, sitemap_backend="python", rust_command=None):
+def build_seo_files(destination, versions, site_url=DEFAULT_SITE_URL, *, sitemap_backend="python", html_backend="python", rust_command=None):
     """Create crawlable pages and discovery files from an existing manifest."""
     destination = Path(destination)
     manifest_path = destination / "manifest.json"
@@ -287,9 +287,40 @@ def build_seo_files(destination, versions, site_url=DEFAULT_SITE_URL, *, sitemap
     if not isinstance(rivers, list):
         raise ValueError(f"Manifest has no river list: {manifest_path}")
     site_url = _site_url(site_url)
+    entries = _seo_entries(rivers)
+    sitemap_urls = _write_seo_html(destination, entries, versions, site_url,
+        **({} if html_backend == "python" else {"backend": html_backend, "rust_command": rust_command}))
+
+    _write_sitemaps(destination, sitemap_urls, site_url,
+                    **({} if sitemap_backend == "python" else {"backend": sitemap_backend, "rust_command": rust_command}))
+    if sitemap_backend == "python":
+        _write_robots(destination, site_url)
+    return len(entries)
+
+
+def _seo_entries(rivers):
+    return sorted(
+        rivers,
+        key=lambda item: (
+            str(item.get("name", "")).casefold(),
+            item.get("river_id") or item.get("wikidata_id") or "",
+        ),
+    )
+
+
+def _write_seo_html(destination, entries, versions, site_url, *, backend="python", rust_command=None):
+    if backend not in {"python", "rust", "compare"}:
+        raise ValueError(f"Unknown SEO HTML backend: {backend}")
+    if backend != "python":
+        from .seo_html_rust import publish
+        return publish(destination, entries, versions, site_url, backend=backend,
+                       rust_command=rust_command, reference=_write_seo_html_python)
+    return _write_seo_html_python(destination, entries, versions, site_url)
+
+
+def _write_seo_html_python(destination, entries, versions, site_url):
     stylesheet = f"../app.css?v={versions['app.css']}"
     favicon = f"../favicon.svg?v={versions['favicon.svg']}"
-
     # The source templates name the documented production origin. An explicit
     # --site-url must consistently replace it in copied canonical, Open Graph,
     # navigation and JSON-LD URLs as well as in generated pages.
@@ -303,13 +334,6 @@ def build_seo_files(destination, versions, site_url=DEFAULT_SITE_URL, *, sitemap
     river_dir = destination / "rivers"
     river_dir.mkdir(parents=True, exist_ok=True)
     generated_names = set()
-    entries = sorted(
-        rivers,
-        key=lambda item: (
-            str(item.get("name", "")).casefold(),
-            item.get("river_id") or item.get("wikidata_id") or "",
-        ),
-    )
     links = []
     sitemap_urls = [
         site_url,
@@ -369,11 +393,7 @@ def build_seo_files(destination, versions, site_url=DEFAULT_SITE_URL, *, sitemap
 """
     (destination / "rivers.html").write_text(river_index, encoding="utf-8")
 
-    _write_sitemaps(destination, sitemap_urls, site_url,
-                    **({} if sitemap_backend == "python" else {"backend": sitemap_backend, "rust_command": rust_command}))
-    if sitemap_backend == "python":
-        _write_robots(destination, site_url)
-    return len(entries)
+    return sitemap_urls
 
 
 def _write_robots(destination, site_url):
@@ -482,7 +502,7 @@ def _write_object_records(destination, records):
     temporary.replace(cache_path)
 
 
-def prepare_web_site(source, destination, site_url=DEFAULT_SITE_URL, *, object_index_backend="python", sitemap_backend="python", rust_command=None):
+def prepare_web_site(source, destination, site_url=DEFAULT_SITE_URL, *, object_index_backend="python", sitemap_backend="python", html_backend="python", rust_command=None):
     """Stage assets and generate every manifest-derived discovery page."""
     destination = Path(destination)
     index = destination / "web-index.json"
@@ -528,7 +548,8 @@ def prepare_web_site(source, destination, site_url=DEFAULT_SITE_URL, *, object_i
                {"backend": object_index_backend, "rust_command": rust_command}))
     versions = copy_web_assets(source, destination)
     river_count = build_seo_files(destination, versions, site_url,
-        **({} if sitemap_backend == "python" else {"sitemap_backend": sitemap_backend, "rust_command": rust_command}))
+        **({} if sitemap_backend == html_backend == "python" else
+           {"sitemap_backend": sitemap_backend, "html_backend": html_backend, "rust_command": rust_command}))
     return versions, river_count
 
 
