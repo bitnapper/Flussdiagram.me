@@ -1,0 +1,20 @@
+{
+  "schema_version": 1,
+  "completed": false,
+  "base_commit": "fd52706cfa9c2d032fb6b57ea72de6a61ca61484",
+  "code_commit": "7c77da1cd99ff9bbf39f2a8de90c9781fef53503",
+  "python": "3.12.14",
+  "worker_sha256": "7bb9620a4459cf65b5cfb21aeb7320c786b68795067bfec06571380ea0f4915d",
+  "rust_tests": {
+    "passed": 76,
+    "failed": 0
+  },
+  "cargo_fmt_check": "passed",
+  "clippy_all_targets_deny_warnings": "passed",
+  "wheel_installation_smoke": "passed",
+  "python_full_suite": {
+    "status": "running",
+    "invocation": "PATH=/root/.cargo/bin:$PATH PYTHONPATH=src RIVERFAHRPLAN_TEST_RUST_COMMAND=/workspace/scratch/34ed4e7a8aa1/repo/rust/catalogue-geometry/target/release/riverfahrplan-catalogue-geometry RIVERFAHRPLAN_TEST_OSMIUM_COMMAND=/tmp/osmium-runtime/usr/bin/osmium python -m pytest -q"
+  },
+  "scope": "Local validation, not CI. No completed full-suite result is claimed until completed=true."
+}
