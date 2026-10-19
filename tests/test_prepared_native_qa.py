@@ -74,3 +74,24 @@ def test_missing_graph_rejected_without_changing_caller_state(workers,worker):
                     prepare_qa=True,workers=workers)
             assert session.stats()==before
         finally:index.close()
+
+
+def test_bad_first_qa_releases_every_result_and_can_retry(worker,osmium,tmp_path,monkeypatch):
+    path=pbf_fixtures.make_pbf(data().to_overpass_json(),tmp_path/'input.pbf',osmium)
+    options=dict(structural_qa_backend='rust',native_region_pbf_paths=[path],osmium_command=osmium,
+        boundary_dataset=boundary(),native_model_batch_size=2,native_model_workers=2)
+    with RustWorkerSession(worker) as session:
+        session.put('caller',{'keep':True});before=session.stats()
+        original=session.dataset_regional_model_batch
+        def invalid(*args,**kwargs):
+            value=original(*args,**kwargs)
+            value['jobs'][0]['qa']={'schema_version':1,'findings':[{}]}
+            return value
+        with monkeypatch.context() as patch:
+            patch.setattr(session,'dataset_regional_model_batch',invalid)
+            result=build(None,tmp_path/'bad',session,retained=True,**options)
+        assert result['summary']['failed_rivers']==1
+        assert session.stats()==before and session.get('caller')=={'keep':True}
+        result=build(None,tmp_path/'retry',session,retained=True,**options)
+        assert result['summary']['failed_rivers']==0
+        assert session.stats()==before

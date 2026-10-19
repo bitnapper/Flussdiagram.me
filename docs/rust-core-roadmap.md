@@ -95,3 +95,10 @@ Der kontrollierte 32-Gewässer-Vergleich über zwölf Builds belegt für diese A
 belegt. Fehltreffer exportieren weiterhin ihre Datensätze; QA/Veröffentlichung auf
 gehaltenen Daten hat deshalb Vorrang vor weiteren kleinen Helper-Portierungen.
 Messaufbau und Grenzen stehen in der verlinkten Abnahme.
+
+## QA vor Freigabe des Batch-Datensatzes
+
+[Schema 118](native-batch-qa.md) beseitigt die erneute vollständige
+Python→Rust-Datensatzübergabe für Modell-QA. Der allgemeine Export für die
+verbleibenden Veröffentlichungsadapter und die Python-Modellrekonstruktion
+bleiben die anschließende Kernarbeit.

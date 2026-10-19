@@ -107,3 +107,11 @@ Im kontrollierten Vergleich mit derselben Binärdatei sinkt der Median frisch vo
 keine Gewässerdatensätze mehr. Ein inkrementeller Speichergewinn ist nicht belegt.
 Nächste Grenze bleibt QA/Veröffentlichung auf gehaltenen nativen Daten für Fehltreffer;
 Python-Referenz, Datenwerkzeuge und Messhelfer bleiben wie beschlossen erhalten.
+
+
+## Modell-QA im nativen Batch (Schema 118)
+
+Die [neue Grenze](native-batch-qa.md) berechnet Findings vor Freigabe des
+nativen Gewässerdatensatzes und übergibt nur das QA-Ergebnis an die
+Veröffentlichung. Python-Referenz und bisherige QA-Operation bleiben verfügbar.
+Der restliche Datensatzexport für Veröffentlichung ist damit noch nicht entfernt.

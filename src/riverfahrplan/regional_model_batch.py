@@ -54,13 +54,17 @@ def render_regional_model_batches(identities, size, region, *, workers=1, prepar
                     rows = response['jobs']
                     if len(rows) != len(jobs):
                         raise ValueError('Native batch returned a different number of jobs')
+                    # Claim every acknowledged result before validating QA, so a
+                    # malformed early finding cannot strand later batch handles.
+                    for job, row in zip(jobs, rows):
+                        if row.get('status') == 'ok' and row.get('retained', {}).get('key') == job['save_as']:
+                            owned.append(job['save_as'])
                     for entry, job, row in zip(pending, jobs, rows):
                         if row['river_id'] != job['river_id'] or row['status'] not in {'ok','error'}:
                             raise ValueError('Native batch returned an unexpected river or status')
                         if row['status'] == 'ok':
                             if row['retained']['key'] != job['save_as']:
                                 raise ValueError('Native batch returned an unexpected result key')
-                            owned.append(job['save_as'])
                             entry['model_key'] = job['save_as']
                             if prepare_qa:
                                 if type(row.get('qa')) is not dict:
