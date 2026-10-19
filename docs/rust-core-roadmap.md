@@ -81,3 +81,17 @@ native Auswahl-/Fingerprint-/Cachevorbereitung vor Python-Materialisierung;
 anschließend werden QA und Veröffentlichung stärker an die gehaltene Quelle
 gebunden. Ein tatsächlicher Performancegewinn ist erst nach Umsetzung und
 kontrolliertem Vergleich nachgewiesen. Keine Webressourcen-Portierung dazwischen.
+
+## Cachevorbereitung auf der nativen Quelle
+
+Der erste Schritt zum Abbau der gemessenen Datensatzrundreisen ist
+[Schema 117: native Cachevorbereitung](native-cache-preparation.md).
+Gültige Treffer werden vor Export und Python-Materialisierung entschieden.
+Die Veröffentlichung von Fehltreffern bleibt der nächste Übergabepunkt.
+
+Der kontrollierte 32-Gewässer-Vergleich über zwölf Builds belegt für diese Auswahl
+11,25 % weniger Zeit bei frischer Ausgabe und 27,55 % inkrementell, mit identischen
+1.056 öffentlichen Dateien und Cache-States. Inkrementell ist kein Speichergewinn
+belegt. Fehltreffer exportieren weiterhin ihre Datensätze; QA/Veröffentlichung auf
+gehaltenen Daten hat deshalb Vorrang vor weiteren kleinen Helper-Portierungen.
+Messaufbau und Grenzen stehen in der verlinkten Abnahme.

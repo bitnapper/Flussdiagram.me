@@ -1,6 +1,6 @@
 # Migrationsstand am 19. Oktober 2026
 
-Abgleich mit `main` 2c9583d nach #494. Zielpräzisierung vom 19. Oktober:
+Abgleich mit `main` 4f474ce nach #495; anschließend native Cachevorbereitung (Schema 117). Zielpräzisierung vom 19. Oktober:
 [Produktiver Rust-Kern und bewusste Python-Werkzeuge](rust-core-roadmap.md). Dieser Überblick ergänzt den ursprünglichen
 [Migrationsplan](rust-migration.md); er ersetzt keine Abnahme einzelner Komponenten.
 Eine Prozentzahl nach Dateien oder Zeilen wäre irreführend: Python enthält sowohl
@@ -19,6 +19,7 @@ Referenzalgorithmen als auch dünne Adapter und weiterhin eigenständige Werkzeu
 | Webkatalog/Kacheln | Native Berechnung; #490 liest geprüfte fertige Indizes über Dateien. |
 | SEO-HTML | Schema 116 lokal abgenommen: Gewässerseiten, Verzeichnis, JSON-LD und Basis-URL-Anpassung nativ. Python bereitet Sortierung, Skalare und URLs vor. |
 | Sitemap/robots.txt | Schema 115 lokal abgenommen: XML-Aufteilung und robots.txt nativ; URL-Aufbereitung bleibt Python. |
+| Cachevorbereitung | Schema 117 berechnet den kompatiblen Fingerprint auf der gehaltenen Quelle; gültige Treffer überspringen den Python-Datensatzexport. [Vertrag und Messung](native-cache-preparation.md). |
 | Objektverweis-Index | Schema 114 für Scan, Aggregation und Schreiben gemergt. Python wählt Eingaben/Cache und validiert/übernimmt Dateien. |
 
 Die Komponenten sind damit nicht aus Python entfernt. Der Python-Pfad bleibt
@@ -94,3 +95,15 @@ Die erste Messung zur neuen Priorität ist [abgeschlossen](native-core-profile.m
 weiterhin vollständige Python-Datensätze und berechnet ihre Fingerprints.
 Nächste Grenze ist deshalb die native Cachevorbereitung vor diesem Export,
 anschließend die Verbindung von QA/Veröffentlichung mit der gehaltenen Quelle.
+
+
+## Native Cachevorbereitung (Schema 117)
+
+Die [Abnahme](native-cache-preparation.md) umfasst 12.026 Python- und 78 Rust-Tests,
+fmt/Clippy und installierten Wheel-Smoke-Test. Zwölf Builds mit 32 realen Gewässern
+liefern 1.056 bytegleiche öffentliche Dateien und identische Render-States/QA.
+Im kontrollierten Vergleich mit derselben Binärdatei sinkt der Median frisch von
+122,775 auf 108,962 s, inkrementell von 68,164 auf 49,387 s. Gültige Treffer exportieren
+keine Gewässerdatensätze mehr. Ein inkrementeller Speichergewinn ist nicht belegt.
+Nächste Grenze bleibt QA/Veröffentlichung auf gehaltenen nativen Daten für Fehltreffer;
+Python-Referenz, Datenwerkzeuge und Messhelfer bleiben wie beschlossen erhalten.

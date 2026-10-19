@@ -99,6 +99,9 @@ dürfen bewusst Python bleiben; nicht jede Python-Datei muss portiert werden.
 Größere reale Profile, der Abbau von Datenrundreisen und die zusammenhängende
 Buildsteuerung haben Vorrang vor Webressourcen-Kopieren/Versionieren.
 Maßgeblich ist die [aktuelle Rust-Kern-Roadmap](docs/rust-core-roadmap.md).
+Schema 117 berechnet native Cachefingerprints auf der gehaltenen PBF-Quelle;
+gültige Treffer überspringen den Gewässerexport und die Python-Materialisierung.
+Vertrag und Messung: [Native Cachevorbereitung](docs/native-cache-preparation.md).
 `scripts/build-regional-site.sh` bleibt
 für bereits separat gerenderte Ausgabeordner erhalten.
 Vor einer Fortsetzung immer den tatsächlichen Stand von `main` und offener Pull

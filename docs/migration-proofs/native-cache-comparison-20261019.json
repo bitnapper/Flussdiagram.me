@@ -1,0 +1,73 @@
+{
+  "schema_version": 1,
+  "base_commit": "4f474ce094447cd9d04906960cde2911d38defb0",
+  "implementation_commit": "232ef48fc12e7630eaba9abea5c35d8e106f8afb",
+  "method": "Three fresh-output/incremental pairs per variant; reference group then native group; same inputs, sources, binary, options and render signatures. No other tests/builds concurrent with timed runs. No imposed cold OS page cache.",
+  "proofs": {
+    "control": "native-cache-control-20261019.json",
+    "native": "native-cache-native-20261019.json"
+  },
+  "public_file_count": 1056,
+  "all_public_outputs_equal": true,
+  "render_states_equal_across_all_six_pairs": true,
+  "render_state_count": 32,
+  "qa_and_river_results_equal": true,
+  "all_12_trace_hashes_verified": true,
+  "all_retained_state_counters_zero_before_manifest_and_shutdown": true,
+  "medians": {
+    "fresh": {
+      "control": {
+        "cli_seconds": 122.7748642460001,
+        "sampled_tree_peak_rss_bytes": 3977879552,
+        "python_materialization_seconds": 11.931405999999999,
+        "python_fingerprint_seconds": 8.800018000000001,
+        "native_fingerprint_seconds": 0,
+        "rpc_request_bytes": 91545201,
+        "rpc_response_bytes": 173607011
+      },
+      "native": {
+        "cli_seconds": 108.96187389100032,
+        "sampled_tree_peak_rss_bytes": 3833585664,
+        "python_materialization_seconds": 11.725461000000001,
+        "python_fingerprint_seconds": 0.0,
+        "native_fingerprint_seconds": 4.585790000000002,
+        "rpc_request_bytes": 91712363,
+        "rpc_response_bytes": 173612819
+      },
+      "wall_reduction_percent": 11.250666363860217,
+      "speedup": 1.1267690235285195,
+      "rss_reduction_percent": 3.6274071679081366
+    },
+    "incremental": {
+      "control": {
+        "cli_seconds": 68.16373349700007,
+        "sampled_tree_peak_rss_bytes": 3045470208,
+        "python_materialization_seconds": 11.324971999999997,
+        "python_fingerprint_seconds": 8.448552,
+        "native_fingerprint_seconds": 0,
+        "rpc_request_bytes": 41312391,
+        "rpc_response_bytes": 164603482
+      },
+      "native": {
+        "cli_seconds": 49.386645644000055,
+        "sampled_tree_peak_rss_bytes": 3058655232,
+        "python_materialization_seconds": 0,
+        "python_fingerprint_seconds": 0,
+        "native_fingerprint_seconds": 3.9668969999999995,
+        "rpc_request_bytes": 26318470,
+        "rpc_response_bytes": 26281405
+      },
+      "wall_reduction_percent": 27.54703548306433,
+      "speedup": 1.3802057744183163,
+      "rss_reduction_percent": -0.43293885999491355
+    }
+  },
+  "limitations": [
+    "One Niedersachsen extract and 32 stratified rivers; no full Germany/DACH build.",
+    "Reference runs precede native runs; no randomized/interleaved group order.",
+    "Sampled process-tree RSS can count shared pages repeatedly; not exact heap memory.",
+    "Incremental misses repeat native selection; misses still use the Python publication/QA adapter.",
+    "RPC time includes native work and transport, not solely Python CPU."
+  ],
+  "qa_comparison_scope": "Final incremental reports from all six pairs. Fresh public artifacts/models are independently covered by the twelve-run byte comparison."
+}

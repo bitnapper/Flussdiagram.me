@@ -16,6 +16,8 @@ administrative Helfer erhalten. Eine vollständige Entfernung aller Python-Datei
 ist ausdrücklich kein Ziel. Messungen größerer realer Builds bestimmen nun die
 nächsten Schritte; Sprachwechsel kleiner Nebenarbeiten haben keine eigene Priorität.
 
+Nächster geschlossener Kernschritt: [Native Cachevorbereitung vor der Materialisierung](native-cache-preparation.md), Worker-Schema 117.
+
 ## Grenzen und Reihenfolge
 
 Die Webseite bleibt JavaScript; Makefile und schlanke Shell-Skripte können bleiben.

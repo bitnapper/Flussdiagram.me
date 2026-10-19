@@ -1,0 +1,31 @@
+{
+  "schema_version": 1,
+  "base_commit": "4f474ce094447cd9d04906960cde2911d38defb0",
+  "implementation_commit": "232ef48fc12e7630eaba9abea5c35d8e106f8afb",
+  "python": {
+    "passed": 12026,
+    "seconds": 366.73,
+    "command": "PYTHONPATH=src RIVERFAHRPLAN_TEST_RUST_COMMAND=<release-worker> RIVERFAHRPLAN_TEST_OSMIUM_COMMAND=<osmium> python -m pytest -q --tb=short",
+    "log_sha256": "cb413492d50ae950722807c4d9a3c2bb62723f760824819412d47b81f1d177d7"
+  },
+  "targeted": {
+    "passed": 103,
+    "seconds": 28.8,
+    "new_native_cache_tests": 17
+  },
+  "rust": {
+    "passed": 78,
+    "fmt_check": true,
+    "clippy_all_targets_deny_warnings": true,
+    "rust_log_sha256": "94e1f062d80353c6580c609d01807374955ec1b6ab1c3f8a4bf43030042b2040",
+    "clippy_log_sha256": "975a704531a3c6e138c3b1630d315d562855057cd4714fbe7ee2b351747d8343"
+  },
+  "wheel": {
+    "build": true,
+    "isolated_install_resource_and_entrypoint_smoke": true,
+    "log_sha256": "16f7f464a574b49f5a75a9d2f4caabf0a0c53d7bf0fd7959f762bedb22189ff8"
+  },
+  "scope": "All tests on productive source used for the controlled native-cache comparison. GitHub CI status recorded separately.",
+  "generator_sha256": "231f27c4c01e3084bd2533bfbd050d5bac6de3957e60e45b29f192300dd697ed",
+  "worker_sha256": "d3e5cf26a3ad36d295f23837e9293017a301ea0f6a928f98ead39c04dead1033"
+}

@@ -1001,12 +1001,20 @@ def build_regional_site(
     fingerprints = DatasetFingerprints()
     deferrals = BuildDeferrals(output_dir)
     deferred_results = {}
+    early_cached = {}
+    native_fingerprints = (_native_region is not None and _native_region.native_preparation
+                           and _native_region._native_cache_preparation
+                           and "compare" not in backend_context["components"].values())
+    fingerprint_links = ({wid:identity for wid,identity in index.way_river_ids.items()
+                          if identity in requested_id_set} if native_fingerprints else {})
     render_options = {"generator": generator_digest(stylesheet_path), "layout": layout_preset,
                       "vertical_scale": vertical_scale, "standalone_svg": standalone_svg,
                       "boundary_metadata": has_boundaries,
                       "backends": backend_context}
 
     def cached(wikidata_id):
+        if wikidata_id in early_cached:
+            return early_cached[wikidata_id]
         if wikidata_id in deferred_results:
             result = deferred_results[wikidata_id]
             return result, [result["message"]], 0.0, None, {}
@@ -1058,6 +1066,17 @@ def build_regional_site(
         stages = preparation_stages[wikidata_id] = {}
         started = time.perf_counter()
         stages["subset_stages_seconds"] = {}
+        use_native_fingerprint = native_fingerprints and wikidata_id not in DEFERRALS
+        if use_native_fingerprint:
+            signatures[wikidata_id] = _native_region.fingerprint(wikidata_id,
+                fingerprint_links, render_options, include_selection=not incremental)
+            stages["native_fingerprint_seconds"] = round(time.perf_counter() - started, 6)
+            payload = cached(wikidata_id)
+            if payload is not None:
+                early_cached[wikidata_id] = payload
+                stages["cache_before_materialization"] = True
+                return None, {}
+            started = time.perf_counter()
         river_dataset = index.subset_for(wikidata_id, stages["subset_stages_seconds"])
         stages["subset_seconds"] = round(time.perf_counter() - started, 6)
         started = time.perf_counter()
@@ -1069,7 +1088,8 @@ def build_regional_site(
         }
         stages["links_seconds"] = round(time.perf_counter() - started, 6)
         started = time.perf_counter()
-        signatures[wikidata_id] = fingerprints.signature(river_dataset, way_river_ids, render_options)
+        if not use_native_fingerprint:
+            signatures[wikidata_id] = fingerprints.signature(river_dataset, way_river_ids, render_options)
         stages["fingerprint_seconds"] = round(time.perf_counter() - started, 6)
         if wikidata_id in DEFERRALS:
             data_fingerprint = fingerprints.signature(river_dataset, {}, {"review_schema": 1})

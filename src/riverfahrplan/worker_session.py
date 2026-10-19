@@ -252,6 +252,29 @@ class RustWorkerSession:
         """Return ordered subset IDs without transferring OSM records."""
         return self.operation({'op':'dataset_regional_select','key':key,'river_id':river_id},timeout=timeout)
 
+    def dataset_regional_fingerprint(self, key, river_id, links, options, *, include_selection=False, timeout=300):
+        """Hash a selected retained source without exporting its records (117)."""
+        value = self.operation({'op':'dataset_regional_fingerprint', 'schema_version':117,
+            'key':key, 'river_id':river_id, 'links':list(links.items()), 'options':options,
+            'include_selection':include_selection}, timeout=timeout)
+        fields = {'schema_version','key','river_id','signature'} | ({'selection'} if include_selection else set())
+        if (type(value) is not dict or set(value) != fields or type(value['schema_version']) is not int
+                or value['schema_version'] != 117 or value['key'] != key or value['river_id'] != river_id
+                or type(value['signature']) is not str or len(value['signature']) != 64
+                or any(c not in '0123456789abcdef' for c in value['signature'])):
+            raise ValueError('invalid regional fingerprint acknowledgement')
+        if include_selection:
+            selection = value['selection']
+            if (type(selection) is not dict or set(selection) != {'schema_version','node_ids','way_ids','relation_ids'}
+                    or type(selection['schema_version']) is not int or selection['schema_version'] != 1):
+                raise ValueError('invalid fingerprint selection')
+            for field in ('node_ids','way_ids','relation_ids'):
+                ids = selection[field]
+                if (type(ids) is not list or any(type(oid) is not int or not -(2**63) <= oid < 2**63 for oid in ids)
+                        or len(set(ids)) != len(ids)):
+                    raise ValueError('invalid fingerprint selection IDs')
+        return value
+
     def dataset_regional_subset(self,key,river_id,*,save_as,timeout=300):
         """Create a typed retained river dataset from a prepared region."""
         return self.operation({'op':'dataset_regional_subset','key':key,'river_id':river_id,'save_as':save_as},timeout=timeout)
