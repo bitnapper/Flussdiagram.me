@@ -61,6 +61,7 @@ def main():
     controls.add_argument('--control-transport', action='store_true')
     controls.add_argument('--control-provenance', action='store_true')
     controls.add_argument('--control-publication', action='store_true')
+    controls.add_argument('--control-tile-inputs', action='store_true')
     parser.add_argument('--guard-bytes', type=int, default=7 * 1024**3)
     options, arguments = parser.parse_known_args()
     sys.argv = [sys.argv[0], *arguments]
@@ -71,6 +72,8 @@ def main():
     publication_dataset = RetainedRegionalIndex.publication_dataset
     publish = water._publish_prepared_waterbodies
     publication_frames = []
+    tile_frames = []
+    write_web_catalogue = regional.write_web_catalogue
     publishing = False
 
     def initialize(self, *a, **kw):
@@ -84,6 +87,12 @@ def main():
                     (packet['op'] == 'call' and packet.get('mode') == '--connected-waterbodies'
                      and packet['request'].get('mode') == 'prepare'))
         value = operation(self, packet, **kw)
+        if packet['op'] == 'call' and packet.get('mode') == '--web-catalogue':
+            request = packet['request']
+            tile_frames.append({'schema_version': request['schema_version'],
+                'request_frame_bytes': self._measurement_send_bytes,
+                'response_frame_bytes': self._measurement_receive_bytes,
+                'input_files': {key: request[key] for key in ('catalogue_file', 'manifest_file') if key in request}})
         if publishing:
             publication_frames.append({'operation':packet['op'], 'mode':packet.get('mode'),
                 'request_frame_bytes':self._measurement_send_bytes,
@@ -119,6 +128,11 @@ def main():
     def manifest(*a, **kw):
         manifests.extend(session.stats() for session in sessions if not session._closed)
         return write_manifest(*a, **kw)
+
+    def tiles(*a, **kw):
+        if options.control_tile_inputs:
+            kw['input_files'] = False
+        return write_web_catalogue(*a, **kw)
 
     def publication_phase(*a, **kw):
         nonlocal publishing
@@ -167,6 +181,7 @@ def main():
              patch.object(RetainedRegionalIndex, 'publication_dataset', publication), \
              patch.object(water, '_publish_prepared_waterbodies', publication_phase), \
              patch.object(regional, '_publish_prepared_waterbodies', publication_phase), \
+             patch.object(regional, 'write_web_catalogue', tiles), \
              patch.object(native, 'prepare', control if options.control_transport else prepare):
             code = regional.main()
     finally:
@@ -180,6 +195,7 @@ def main():
              'source_state_before_manifest': manifests, 'state_before_shutdown': final_stats,
              'all_workers_exited': all(s.process.poll() is not None for s in sessions)}
     value['publication_rpc_frames'] = publication_frames
+    value['tile_rpc_frames'] = tile_frames
     options.measurement.parent.mkdir(parents=True, exist_ok=True)
     options.measurement.write_text(json.dumps(value, indent=2) + '\n')
     return code
