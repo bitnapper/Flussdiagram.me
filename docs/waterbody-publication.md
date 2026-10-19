@@ -93,3 +93,42 @@ werden nicht profiliert. Frische `/tmp`-Ausgaben folgen der bisherigen Diagnose
 unter `native-tile-cleanup.md`. Messwerte gelten für diese Auswahl und Maschine.
 
 Nachweis: `migration-proofs/niedersachsen-waterbody-publication-20261019.json`.
+
+## Abnahme am 19. Oktober 2026
+
+Der gepinnte Niedersachsen-Extrakt umfasst 508.022.013 Bytes, SHA-256
+`36e4dd51aecbcae3df419343d818cab1c9e924fa57a59fff65fa83130abc6fa2`.
+Alle sechs frischen Läufe liefern dieselben **608 öffentlichen Dateien**, auch
+identisch zur bisherigen Schema-110-Abnahme. Vorbereitungspläne stimmen überein;
+Reports sind nach Entfernen ausschließlich von `slowest_phase` gleich. Es gibt
+keine wiederverwendeten Flüsse, Batchfehler, Guard-Eingriffe oder Stagingreste.
+Vor Manifest und Shutdown sind alle gehaltenen Quellen-/Index-/JSON-Zähler null;
+sämtliche Worker sind beendet.
+
+| Messung, Median aus drei Läufen | Bisherige native Schleife | Gemeinsamer Auftrag |
+| --- | ---: | ---: |
+| Veröffentlichungs-RPCs | 130 | 1 |
+| Anfrageframes, Bytes | 77.641.645 | 24.098.328 |
+| Antwortframes, Bytes | 28.131 | 31.841 |
+| Pipe gesamt, Bytes | 77.669.776 | 24.130.169 |
+| Wasserflächenphase, s | 5,763 | 3,902 |
+| Instrumentiertes `regional.main`, s | 88,958 | 83,974 |
+| Prozessbaum-RSS-Spitze, Bytes | 4.133.216.256 | 4.067.123.200 |
+
+Der Pipe-Verkehr dieser Phase sinkt um **68,93 %**. Dateiverkehr sowie andere
+Workerphasen sind darin nicht enthalten. Vorbereitung und Provenienzexport
+bleiben separat erfasst. Die gehaltene Quellen-/Modellphase bestimmt weiterhin
+den Spitzenbedarf; die kleine RSS-Differenz begründet keine Speicherzusage für
+andere Regionen. Gesamtzeiten streuen: Kontrolle 88,958/85,697/90,788 s,
+gemeinsamer Auftrag 80,545/83,974/87,806 s. Aus den Gesamtzeiten folgt keine
+allgemeine Geschwindigkeitszusage oder exakte Zuordnung der gesamten Differenz
+allein zur Veröffentlichungsgrenze.
+
+1.044 unterschiedliche gezielte Python-Fälle, darunter 113 neue, und alle
+69 Rust-Tests, darunter drei neue, sind bestanden. `cargo fmt --check` und
+`cargo clippy --all-targets -- -D warnings` sind bestanden. Die vollständige
+Python-Suite wurde nicht ausgeführt. Die neuen Fälle prüfen Python-/Alt-Rust-
+Byteparität, verschiedene Artefaktzustände, Zahlen-/Tag-Reihenfolge, Standalone-
+Ausgabe, direkte Rust-Dateilesung sowie manipulierte Antworten und Dateien.
+Die geprüften Berechnungs-, Protokoll- und Validierungsfehler übernehmen keine
+öffentlichen Dateien und verändern keinen Aufruferzustand.
