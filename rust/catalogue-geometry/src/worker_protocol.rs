@@ -276,7 +276,7 @@ enum Operation {
         schema_version: u32,
         key: String,
         river_id: String,
-        links: std::collections::BTreeMap<i64, String>,
+        links: Vec<(i64, String)>,
         options: Value,
         include_selection: bool,
     },
@@ -1431,6 +1431,11 @@ pub(crate) fn serve(limit: usize) -> Result<(), String> {
                                         (|| {
                                             if schema_version != 117 {
                                                 return Err("regional fingerprint requires schema_version 117".into());
+                                            }
+                                            let count = links.len();
+                                            let links: BTreeMap<_, _> = links.into_iter().collect();
+                                            if links.len() != count {
+                                                return Err("duplicate fingerprint link ID".into());
                                             }
                                             let selection =
                                                 store.regional_select(&key, &river_id)?;

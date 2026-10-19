@@ -255,7 +255,7 @@ class RustWorkerSession:
     def dataset_regional_fingerprint(self, key, river_id, links, options, *, include_selection=False, timeout=300):
         """Hash a selected retained source without exporting its records (117)."""
         value = self.operation({'op':'dataset_regional_fingerprint', 'schema_version':117,
-            'key':key, 'river_id':river_id, 'links':links, 'options':options,
+            'key':key, 'river_id':river_id, 'links':list(links.items()), 'options':options,
             'include_selection':include_selection}, timeout=timeout)
         fields = {'schema_version','key','river_id','signature'} | ({'selection'} if include_selection else set())
         if (type(value) is not dict or set(value) != fields or type(value['schema_version']) is not int
