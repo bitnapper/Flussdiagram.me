@@ -1,0 +1,36 @@
+{
+  "schema_version": 1,
+  "source_commit": "58bc23044f22fb705cc9f0cf4c1e495831c70d49",
+  "worker_sha256": "0ff8a99dcc6b1eda895890cd8ad89f6ab7681db0ffc8640ec8d69ea256534af7",
+  "all_collected_cases_verified": true,
+  "single_clean_full_run": false,
+  "distinct_cases": 11676,
+  "runs": [
+    {
+      "command": "PATH=/root/.cargo/bin:$PATH PYTHONPATH=src RIVERFAHRPLAN_TEST_RUST_COMMAND=rust/catalogue-geometry/target/release/riverfahrplan-catalogue-geometry RIVERFAHRPLAN_TEST_OSMIUM_COMMAND=/tmp/osmium-runtime/usr/bin/osmium python -m pytest -q",
+      "passed": 11651,
+      "failed": 25,
+      "seconds": 325.53,
+      "failure_cause": "Five unmodified repository files missing in the local restored checkout: Makefile, deploy/nginx-cache.conf, build.sh, upload.sh, update-pbf.sh. All 25 failures are FileNotFoundError for these files."
+    },
+    {
+      "command": "PATH=/root/.cargo/bin:$PATH PYTHONPATH=src RIVERFAHRPLAN_TEST_RUST_COMMAND=/tmp/river-worker-schema112 RIVERFAHRPLAN_TEST_OSMIUM_COMMAND=/tmp/osmium-runtime/usr/bin/osmium python -m pytest -q --lf",
+      "passed": 25,
+      "failed": 0,
+      "seconds": 2.73
+    }
+  ],
+  "restored_files_sha256": {
+    "Makefile": "15ba46a4757ce9c9d7e3e5e7606ed6f23029798e4aad4d0f99f1301b145f69ec",
+    "deploy/nginx-cache.conf": "a3ab72ae9991dd1289b8a7c6d8bb041866bb9984a229aea2ec815c756f4b1b13",
+    "build.sh": "a443a7280e77c5fc972d88e19a3083d6508c0b909959d36d6f3de1463ee78daf",
+    "upload.sh": "863d665133de2bf64416a4061973562efe1a442549b4cba62431edf616ed11dc",
+    "update-pbf.sh": "ad106a4e21b8c8a3da3529f179f2670465b6ce49bddc33ace9aa1524c7aeced4"
+  },
+  "notes": [
+    "No product code changed to resolve the missing-file failures.",
+    "The same schema-112 release binary was copied before the next phase was built.",
+    "This verifies PR490; it is not a full-suite claim for subsequent object-index changes.",
+    "Local execution, not a GitHub Actions result."
+  ]
+}

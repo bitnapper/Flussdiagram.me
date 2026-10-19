@@ -22,6 +22,7 @@ from unittest.mock import patch
 from riverfahrplan import connected_waterbodies_rust as native
 from riverfahrplan import regional
 from riverfahrplan import connected_waterbodies as water
+from riverfahrplan import web_assets
 from riverfahrplan.native_regional import RetainedRegionalIndex
 from riverfahrplan.worker_session import RustWorkerSession
 
@@ -64,6 +65,7 @@ def main():
     controls.add_argument('--control-provenance', action='store_true')
     controls.add_argument('--control-publication', action='store_true')
     controls.add_argument('--control-tile-inputs', action='store_true')
+    controls.add_argument('--control-object-index', action='store_true')
     parser.add_argument('--guard-bytes', type=int, default=7 * 1024**3)
     options, arguments = parser.parse_known_args()
     sys.argv = [sys.argv[0], *arguments]
@@ -75,6 +77,8 @@ def main():
     publish = water._publish_prepared_waterbodies
     publication_frames = []
     tile_frames = []
+    object_frames, object_measurements = [], []
+    build_object_index = web_assets.build_object_index
     write_web_catalogue = regional.write_web_catalogue
     publishing = False
 
@@ -89,6 +93,12 @@ def main():
                     (packet['op'] == 'call' and packet.get('mode') == '--connected-waterbodies'
                      and packet['request'].get('mode') == 'prepare'))
         value = operation(self, packet, **kw)
+        if packet['op'] == 'call' and packet.get('mode') == '--object-index':
+            request = packet['request']
+            object_frames.append({'schema_version': request['schema_version'],
+                'files': len(request['files']), 'input_bytes': sum(f['bytes'] for f in request['files']),
+                'request_frame_bytes': self._measurement_send_bytes,
+                'response_frame_bytes': self._measurement_receive_bytes})
         if packet['op'] == 'call' and packet.get('mode') == '--web-catalogue':
             request = packet['request']
             tile_frames.append({'schema_version': request['schema_version'],
@@ -135,6 +145,26 @@ def main():
         if options.control_tile_inputs:
             kw['input_files'] = False
         return write_web_catalogue(*a, **kw)
+
+    def objects(destination, entries, **kw):
+        model_paths = {(Path(destination) / e['artifacts']['river_json']).resolve()
+            for e in entries if e.get('artifacts', {}).get('river_json')}
+        read_text = Path.read_text
+        reads = {'files': 0, 'bytes': 0}
+        def reading(path, *a, **k):
+            content = read_text(path, *a, **k)
+            if path.resolve() in model_paths:
+                reads['files'] += 1
+                reads['bytes'] += path.stat().st_size
+            return content
+        if options.control_object_index:
+            kw = {'backend': 'python'}
+        started = time.perf_counter()
+        with patch.object(Path, 'read_text', reading):
+            result = build_object_index(destination, entries, **kw)
+        object_measurements.append({'seconds': time.perf_counter() - started,
+            'python_model_reads': reads, 'manifest_model_paths': len(model_paths)})
+        return result
 
     def publication_phase(*a, **kw):
         nonlocal publishing
@@ -184,6 +214,7 @@ def main():
              patch.object(water, '_publish_prepared_waterbodies', publication_phase), \
              patch.object(regional, '_publish_prepared_waterbodies', publication_phase), \
              patch.object(regional, 'write_web_catalogue', tiles), \
+             patch.object(web_assets, 'build_object_index', objects), \
              patch.object(native, 'prepare', control if options.control_transport else prepare):
             code = regional.main()
     finally:
@@ -192,6 +223,7 @@ def main():
         watcher.join(timeout=2)
     value = {'mode': ('adapter-control' if options.control_transport else
                      'inline-tile-control' if options.control_tile_inputs else
+                     'python-object-index-control' if options.control_object_index else
                      'full-publication-control' if options.control_provenance else
                      'per-artifact-publication-control' if options.control_publication else 'retained'), 'exit_code': code,
              'cli_seconds': seconds, 'frames': frames, 'publication_files':publications, 'memory': memory,
@@ -199,6 +231,8 @@ def main():
              'all_workers_exited': all(s.process.poll() is not None for s in sessions)}
     value['publication_rpc_frames'] = publication_frames
     value['tile_rpc_frames'] = tile_frames
+    value['object_index_rpc_frames'] = object_frames
+    value['object_index_measurements'] = object_measurements
     options.measurement.parent.mkdir(parents=True, exist_ok=True)
     options.measurement.write_text(json.dumps(value, indent=2) + '\n')
     return code
