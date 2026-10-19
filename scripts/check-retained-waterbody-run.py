@@ -1,0 +1,147 @@
+"""Instrument one fresh regional CLI run; pass normal regional arguments through.
+
+Use --control-transport to execute the schema-54 adapter at the same early
+preparation point. Only preparation RPC frames are counted. Memory sampling
+includes this process and its descendants, resolving host /proc PID values.
+"""
+import argparse
+import hashlib
+import json
+from pathlib import Path
+import sys
+import threading
+import time
+from unittest.mock import patch
+
+from riverfahrplan import connected_waterbodies_rust as native
+from riverfahrplan import regional
+from riverfahrplan.worker_session import RustWorkerSession
+
+
+def status(path):
+    return dict(line.split(':', 1) for line in path.read_text().splitlines() if ':' in line)
+
+
+class Input:
+    def __init__(self, stream, session):
+        self.stream, self.session = stream, session
+
+    def write(self, value):
+        self.session._measurement_send_bytes = len(value)
+        return self.stream.write(value)
+
+    def __getattr__(self, name):
+        return getattr(self.stream, name)
+
+
+class Responses:
+    def __init__(self, queue, session):
+        self.queue, self.session = queue, session
+
+    def get(self, *a, **kw):
+        kind, payload = self.queue.get(*a, **kw)
+        if kind == 'response':
+            self.session._measurement_receive_bytes = len(payload)
+        return kind, payload
+
+    def put(self, *a, **kw):
+        return self.queue.put(*a, **kw)
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__, add_help=False)
+    parser.add_argument('--measurement', type=Path, required=True)
+    parser.add_argument('--control-transport', action='store_true')
+    parser.add_argument('--guard-bytes', type=int, default=7 * 1024**3)
+    options, arguments = parser.parse_known_args()
+    sys.argv = [sys.argv[0], *arguments]
+    sessions, frames, manifests, final_stats = [], [], [], []
+    init, operation, close = RustWorkerSession.__init__, RustWorkerSession.operation, RustWorkerSession.close
+    prepare = native.prepare
+    write_manifest = regional.write_manifest
+
+    def initialize(self, *a, **kw):
+        init(self, *a, **kw)
+        self.process.stdin = Input(self.process.stdin, self)
+        self._responses = Responses(self._responses, self)
+        sessions.append(self)
+
+    def measured(self, packet, **kw):
+        relevant = (packet['op'] == 'dataset_waterbody_prepare' or
+                    (packet['op'] == 'call' and packet.get('mode') == '--connected-waterbodies'
+                     and packet['request'].get('mode') == 'prepare'))
+        value = operation(self, packet, **kw)
+        if relevant:
+            plan = value['plan'] if packet['op'] == 'dataset_waterbody_prepare' else value['result']['result']
+            frames.append({'operation': packet['op'], 'request_frame_bytes': self._measurement_send_bytes,
+                'response_frame_bytes': self._measurement_receive_bytes,
+                'osm_arrays_in_request': sorted({'nodes', 'ways', 'relations'} & packet['request'].keys()),
+                'canonical_plan_sha256': hashlib.sha256(json.dumps(plan, ensure_ascii=False, allow_nan=False,
+                    sort_keys=True, separators=(',', ':')).encode()).hexdigest()})
+        return value
+
+    def finish(self):
+        if not self._closed:
+            final_stats.append(operation(self, {'op': 'stats'}))
+        close(self)
+
+    def control(*a, **kw):
+        kw.pop('native_dataset_key', None)
+        return prepare(*a, **kw)
+
+    def manifest(*a, **kw):
+        manifests.extend(session.stats() for session in sessions if not session._closed)
+        return write_manifest(*a, **kw)
+
+    done = threading.Event()
+    memory = {'peak_rss_bytes': 0, 'samples': 0, 'maximum_processes': 0, 'guard_triggered': False,
+              'sample_interval_seconds': .05, 'scope': 'sum of sampled process-tree RSS; shared pages may count multiple times'}
+    host_pid = int(status(Path('/proc/self/status'))['Pid'])
+    def watch():
+        while not done.is_set():
+            processes = {}
+            for path in Path('/proc').glob('[0-9]*/status'):
+                try:
+                    row = status(path)
+                    processes[int(row['Pid'])] = (int(row['PPid']), int(row.get('VmRSS', '0 kB').split()[0]) * 1024)
+                except (OSError, ValueError, KeyError):
+                    continue
+            owned = {host_pid}
+            while True:
+                children = {pid for pid, (parent, _) in processes.items() if parent in owned}
+                if children <= owned:
+                    break
+                owned |= children
+            rss = sum(processes.get(pid, (0, 0))[1] for pid in owned)
+            memory['peak_rss_bytes'] = max(memory['peak_rss_bytes'], rss)
+            memory['maximum_processes'] = max(memory['maximum_processes'], len(owned))
+            memory['samples'] += 1
+            if rss > options.guard_bytes:
+                memory['guard_triggered'] = True
+                for session in sessions:
+                    session._abort()
+                break
+            done.wait(.05)
+    watcher = threading.Thread(target=watch, daemon=True)
+    started = time.perf_counter()
+    watcher.start()
+    try:
+        with patch.object(RustWorkerSession, '__init__', initialize), patch.object(RustWorkerSession, 'operation', measured), \
+             patch.object(RustWorkerSession, 'close', finish), patch.object(regional, 'write_manifest', manifest), \
+             patch.object(native, 'prepare', control if options.control_transport else prepare):
+            code = regional.main()
+    finally:
+        seconds = time.perf_counter() - started
+        done.set()
+        watcher.join(timeout=2)
+    value = {'mode': 'adapter-control' if options.control_transport else 'retained', 'exit_code': code,
+             'cli_seconds': seconds, 'frames': frames, 'memory': memory,
+             'source_state_before_manifest': manifests, 'state_before_shutdown': final_stats,
+             'all_workers_exited': all(s.process.poll() is not None for s in sessions)}
+    options.measurement.parent.mkdir(parents=True, exist_ok=True)
+    options.measurement.write_text(json.dumps(value, indent=2) + '\n')
+    return code
+
+
+if __name__ == '__main__':
+    raise SystemExit(main())

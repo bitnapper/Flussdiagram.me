@@ -63,23 +63,27 @@ def _preparation_dataset(dataset, rivers):
     return OsmDataset(nodes=nodes, ways=ways, relations=relations)
 
 
-def prepare(dataset, catalogue, successful_ids, *, backend, rust_command, reference):
+def prepare(dataset, catalogue, successful_ids, *, backend, rust_command, reference, native_dataset_key=None):
     from .connected_waterbodies import _kind
+    from .worker_session import RustWorkerSession
     validate_backend(backend,rust_command)
+    if native_dataset_key is not None and (backend != 'rust' or not isinstance(rust_command, RustWorkerSession)):
+        raise ValueError('retained waterbody preparation requires Rust and a caller-owned session')
     request=_request('prepare')
     rivers=[f for f in catalogue['features']
             if (f['properties'].get('river_id') or f['properties'].get('wikidata_id')) in successful_ids
             and f.get('geometry')]
-    scoped = _preparation_dataset(dataset, rivers)
-    def coordinate(v): return v if math.isfinite(v) else None
     request.update(geodesic_runtime=geodesic_runtime_contract(),sum_mode='compensated' if sum([1e16,1.,1.])==1e16+2. else 'plain',
-        nodes=[{'id':key,'lon':coordinate(n.lon),'lat':coordinate(n.lat)} for key,n in scoped.nodes.items()],
-        # Non-standing ways supply node contacts only; their tags cannot appear
-        # in a waterbody model. Keep candidate tags intact for provenance.
-        ways=[{'key':key,'id':w.osm_id,'nodes':w.node_ids,'tags':w.tags if _kind(w.tags) else {}}
-              for key,w in scoped.ways.items()],
-        relations=[{'id':r.osm_id,'tags':r.tags,'members':[{'object_type':m.get('type'),'reference':reference_id(m.get('ref')),'role':m.get('role')} for m in r.members]} for r in scoped.relations.values()],
         catalogue={**catalogue,'features':rivers},successful_ids=sorted(successful_ids))
+    if native_dataset_key is None:
+        scoped = _preparation_dataset(dataset, rivers)
+        def coordinate(v): return v if math.isfinite(v) else None
+        request.update(
+            nodes=[{'id':key,'lon':coordinate(n.lon),'lat':coordinate(n.lat)} for key,n in scoped.nodes.items()],
+            # Candidate tags remain complete for provenance validation.
+            ways=[{'key':key,'id':w.osm_id,'nodes':w.node_ids,'tags':w.tags if _kind(w.tags) else {}}
+                  for key,w in scoped.ways.items()],
+            relations=[{'id':r.osm_id,'tags':r.tags,'members':[{'object_type':m.get('type'),'reference':reference_id(m.get('ref')),'role':m.get('role')} for m in r.members]} for r in scoped.relations.values()])
     known={'way':{w.osm_id:w for w in dataset.ways.values()},'relation':{r.osm_id:r for r in dataset.relations.values()}}
     model_fields=('entity_kind','river_id','wikidata_id','name','waterbody_kind','area_m2','perimeter_m','connections','metadata','events','branches','passages','source_branches')
     props_fields=('entity_kind','feature_type','river_id','wikidata_id','name','diagram_available','detail_available','geometry_complete','waterway_types','osm_relation_ids','osm_way_ids')
@@ -125,7 +129,18 @@ def prepare(dataset, catalogue, successful_ids, *, backend, rust_command, refere
             if type(f) is not dict or set(f)!={'code','object_type','osm_id','name','detail'} or f['object_type'] not in known or f['osm_id'] not in known[f['object_type']] or f['code'] not in {'waterbody_geometry_error','nonfinite_waterbody_coordinates'} or type(f['detail']) is not str:raise ValueError('invalid native waterbody diagnostic')
             findings.append({key:f[key] for key in ('code','object_type','osm_id','name','detail')})
         return {'records':records,'findings':findings,'fallback':fallback}
-    actual=_execute(request,rust_command,decode)
+    if native_dataset_key is None:
+        actual=_execute(request,rust_command,decode)
+    else:
+        value=rust_command.dataset_waterbody_prepare(native_dataset_key,request)
+        if (type(value) is not dict or set(value) != {'schema_version','key','plan'}
+                or type(value['schema_version']) is not int or value['schema_version'] != 109
+                or value['key'] != native_dataset_key):
+            raise ValueError('invalid retained standing-water response')
+        try:
+            actual=decode(value['plan'])
+        except (ValueError, TypeError, KeyError) as error:
+            raise ValueError(f'invalid retained standing-water plan: {error}') from error
     if backend=='compare':_check_compare(actual,reference(),'preparation')
     return actual
 

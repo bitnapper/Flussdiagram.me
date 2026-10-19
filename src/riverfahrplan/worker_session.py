@@ -210,6 +210,10 @@ class RustWorkerSession:
                                'way_ids':list(way_ids),'relation_ids':list(relation_ids),
                                **({'preserve_tag_order':True} if preserve_tag_order else {})},timeout=timeout)
 
+    def dataset_waterbody_prepare(self,key,request,*,timeout=300):
+        return self.operation({'op':'dataset_waterbody_prepare','schema_version':109,'key':key,
+            'request':{**request,'schema_version':109}},timeout=timeout)
+
     def dataset_publication_select(self,key,*,river_way_ids=(),river_bounds=(),extra_node_ids=(),timeout=300):
         """Conservative standing-water candidates and river/path adapter records."""
         return self.operation({'op':'dataset_publication_select','key':key,'river_way_ids':list(river_way_ids),

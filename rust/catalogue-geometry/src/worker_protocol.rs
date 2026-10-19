@@ -239,6 +239,11 @@ enum Operation {
         key: String,
         generator: Value,
     },
+    DatasetWaterbodyPrepare {
+        key: String,
+        schema_version: u32,
+        request: Value,
+    },
     DatasetPublicationFile {
         key: String,
         schema_version: u32,
@@ -1319,6 +1324,19 @@ pub(crate) fn serve(limit: usize) -> Result<(), String> {
                                                 preserve_tag_order,
                                             )
                                         }),
+                                    Operation::DatasetWaterbodyPrepare {
+                                        key,
+                                        schema_version,
+                                        request,
+                                    } => {
+                                        if schema_version != 109 {
+                                            Err("retained standing-water preparation requires schema 109".into())
+                                        } else {
+                                            store.datasets.get(&key).ok_or_else(|| "unknown retained dataset".to_owned())
+                                                .and_then(|(data, _, _)| crate::connected_waterbodies::prepare_retained(data, request))
+                                                .map(|plan| json!({"schema_version":109,"key":key,"plan":plan}))
+                                        }
+                                    }
                                     Operation::DatasetPublicationFile {
                                         key,
                                         schema_version,

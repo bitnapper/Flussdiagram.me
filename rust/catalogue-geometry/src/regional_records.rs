@@ -157,7 +157,7 @@ pub(super) fn publication_selection_files(
     publication_selection(data, river_ways, bounds, nodes.into_iter().collect())
 }
 
-fn publication_selection(
+pub(super) fn publication_selection(
     data: &pbf::Imported,
     river_ways: Vec<i64>,
     bounds: Vec<[f64; 4]>,
