@@ -116,3 +116,19 @@ def test_file_compare_and_generation_retention(worker, tmp_path):
                 rust_command=worker, input_files=backend == 'compare')
             results.append(snapshot(root))
         assert results[0] == results[1]
+
+
+def test_large_published_input_does_not_consume_request_frame_budget(worker, tmp_path):
+    catalogue, manifest = data('empty')
+    catalogue['extension'] = 'x' * (17 * 1024 * 1024)
+    inputs(tmp_path, catalogue, manifest)
+    # The minimum session request budget is 16 MiB. The same valid catalogue
+    # exceeds it inline, but file transport only sends descriptors.
+    with RustWorkerSession(worker, cache_limit_bytes=1024) as command:
+        with pytest.raises(ValueError, match='request byte limit'):
+            catalogue_tiles.write_web_catalogue(catalogue, manifest, tmp_path,
+                backend='rust', rust_command=command)
+    with RustWorkerSession(worker, cache_limit_bytes=1024) as command:
+        path, count = catalogue_tiles.write_web_catalogue(catalogue, manifest, tmp_path,
+            backend='rust', rust_command=command, input_files=True)
+        assert count == 0 and json.loads(path.read_text())['rivers']
