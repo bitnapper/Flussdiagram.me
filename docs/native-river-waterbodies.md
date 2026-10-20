@@ -41,7 +41,8 @@ unter `features` deren bestehende GeoJSON-Features. Seine Artefaktpfade beziehen
 sich auf den Build-Ausgabeordner. Er dient der folgenden regionalen Integration;
 der optionale [globale Daten-Snapshot](native-global-publication.md) übernimmt
 diese Einträge in Manifest und Katalog samt Browserindex und Kacheln. Die
-Website-Ressourcen folgen separat.
+[Website-Finalisierung](native-website-finalization.md) ergänzt optional
+den vollständigen Webbestand.
 
 ## Cache, Veröffentlichung und Fehler
 
@@ -82,8 +83,8 @@ müssen weiterhin null sein.
 `phase_seconds`. Bei Treffern sind Phasen leer und die aktuelle Planschätzung
 null. Die Wasserflächen-Anzahl ist unabhängig von der bisherigen Gewässersumme.
 
-Die HTML-/SEO-/Webressourcen-Finalisierung sowie das installierbare native
-Standardprofil bleiben offen. Regionale CLI- und Backend-Standards werden
+Die [Website-Finalisierung](native-website-finalization.md) ist optional integriert.
+Das installierbare native Standardprofil und die regionale Integration bleiben offen. Regionale CLI- und Backend-Standards werden
 mit diesem Schritt nicht geändert.
 
 ## Abnahme
