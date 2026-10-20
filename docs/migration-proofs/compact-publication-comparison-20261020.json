@@ -1,0 +1,158 @@
+{
+  "schema_version": 1,
+  "base_commit": "7e67420166c2fb6357d946cc79be9c49f12ab439",
+  "public_file_count": 1056,
+  "all_public_files_equal": true,
+  "render_state_count": 32,
+  "both_pair_render_states_equal": true,
+  "all_final_incremental_qa_reports_equal": true,
+  "all_four_trace_hashes_verified": true,
+  "all_retained_counts_zero": true,
+  "all_workers_exited": true,
+  "single_pair_diagnostic": true,
+  "measurements": {
+    "fresh": {
+      "control": {
+        "cli_seconds": 103.00527837699974,
+        "tree_peak_rss_bytes": 3819286528,
+        "full_record_rpc_calls": 412,
+        "full_record_rpc_response_bytes": 123241343,
+        "publication_record_files": {
+          "files": 0,
+          "bytes": 0,
+          "chunks": 0,
+          "counts": {
+            "node_ids": 0,
+            "way_ids": 0,
+            "relation_ids": 0
+          },
+          "scope": "Per-river native batch handoff files in measured metrics; excludes final regional publication view."
+        },
+        "all_rpc_request_bytes": 53923816,
+        "all_rpc_response_bytes": 173611499,
+        "native_import_seconds": 7.916,
+        "native_batch_wall_seconds": 39.649
+      },
+      "native": {
+        "cli_seconds": 89.19554435199962,
+        "tree_peak_rss_bytes": 3573125120,
+        "full_record_rpc_calls": 0,
+        "full_record_rpc_response_bytes": 0,
+        "publication_record_files": {
+          "files": 32,
+          "bytes": 15417256,
+          "chunks": 120,
+          "counts": {
+            "node_ids": 134774,
+            "way_ids": 8222,
+            "relation_ids": 3552
+          },
+          "scope": "Per-river native batch handoff files in measured metrics; excludes final regional publication view."
+        },
+        "all_rpc_request_bytes": 38766221,
+        "all_rpc_response_bytes": 50381422,
+        "native_import_seconds": 8.181,
+        "native_batch_wall_seconds": 38.719
+      }
+    },
+    "incremental": {
+      "control": {
+        "cli_seconds": 49.19978898199997,
+        "tree_peak_rss_bytes": 3048886272,
+        "full_record_rpc_calls": 0,
+        "full_record_rpc_response_bytes": 0,
+        "publication_record_files": {
+          "files": 0,
+          "bytes": 0,
+          "chunks": 0,
+          "counts": {
+            "node_ids": 0,
+            "way_ids": 0,
+            "relation_ids": 0
+          },
+          "scope": "Per-river native batch handoff files in measured metrics; excludes final regional publication view."
+        },
+        "all_rpc_request_bytes": 26317198,
+        "all_rpc_response_bytes": 26281211,
+        "native_import_seconds": 8.822,
+        "native_batch_wall_seconds": 0
+      },
+      "native": {
+        "cli_seconds": 48.12183676500035,
+        "tree_peak_rss_bytes": 3056820224,
+        "full_record_rpc_calls": 0,
+        "full_record_rpc_response_bytes": 0,
+        "publication_record_files": {
+          "files": 0,
+          "bytes": 0,
+          "chunks": 0,
+          "counts": {
+            "node_ids": 0,
+            "way_ids": 0,
+            "relation_ids": 0
+          },
+          "scope": "Per-river native batch handoff files in measured metrics; excludes final regional publication view."
+        },
+        "all_rpc_request_bytes": 26316968,
+        "all_rpc_response_bytes": 26281181,
+        "native_import_seconds": 8.186,
+        "native_batch_wall_seconds": 0
+      }
+    }
+  },
+  "per_river_source_handoff_bytes": {
+    "legacy_rpc_responses": 123241343,
+    "compact_jsonl_files": 15417256,
+    "observed_reduction_percent": 87.49019150172683,
+    "scope": "Includes full record RPC response framing versus compact JSONL framing; excludes equal site artifacts and the final regional publication view."
+  },
+  "per_river_findings_count": 383,
+  "render_state_sha256": {
+    "Q1644": "d1defdf2362c68a92cedad8506ace435e2c3967e492a4f4c7d2dd16c20539a46",
+    "R1806378": "7ebbf5fe96b8eef2387112b1623a2983cff4e90ce1628922510ed94e107abd28",
+    "Q708857": "f0196e3fdc8236b68b73eed16515d7b830d7b50a7694a03ddfd2487603e66f1f",
+    "Q700566": "04c5e799ea9d40d1e525c5e62530e7bdfb9fb2c4849a332b794d11334921aa7f",
+    "Q2452873": "76c1cf06f389b7bb01f9bc0e3b77f77856387ef2a2d0bd8d40f015b17076045f",
+    "Q32213690": "20f093e59844aa2da3d0573853861c10a0acb2413921275e66c44d80265b1348",
+    "R12198772": "48a499b0467da150967b9d1973fd16ee8f84b197534644c5f4f6341bd1c685ec",
+    "R20110209": "7f282af2c33caec7330044b6bc4201d37df858de1d78ca0161ec4114a945009a",
+    "Q827830": "65864474257cd736835b823817dace9f25fca3172302269040093a0b2e5a4fcc",
+    "R531286": "d3b9745e8c3d282a6c7a7dd01922200b3e76ac0ff4891e9e4639cc00620f2266",
+    "W87914867": "2ffb872815a55f451278a79c2d205015fcfdbf737ebd706b6fda1f3c6f9ba13b",
+    "Q562356": "3e5f097eeecdb05820bea94577c16e50d252b16f0f63a94cc833120d9b6a7505",
+    "W26166469": "19ee3977ace14e3063d26451d7c7659a279018a9848d69a886668df7d9be9b1d",
+    "W26214802": "400a627854c27f5db855aa74c6a1f3cdd4cace0f98449ce59c9c0869dc1fc79e",
+    "R1849805": "3143ff227ee5c79aefda80bf1b3d9743f3cbc264a224cd0ad159b64306eb7bc4",
+    "Q316186": "cf0746ac29eb5eb01ac35ce5927fff6d7593feb3e4661e5324b31dafa2553f03",
+    "W1207980160": "6b94cb6eefc49f9378da331882a094c8ea368fdfc291e42cd578a48de086cd8f",
+    "Q701512": "a769f9aec5b79fe8f3fc8b0477db3d4ddac4580de8785904b7c8af85df1d39d6",
+    "Q1276429": "a7b1d6ff87a375111cc41e306133fa7ca7a8ab78adf93ec5dc4211701ee5708c",
+    "Q137869985": "a233b776dc710aa529059b038316e9fba20b2951b8f55d172492f7717a7189f7",
+    "Q89992007": "b4330ede3327c1f9a4ddfb16ed395878ee64dbc5f500411b19d334fd739d3d82",
+    "R14941154": "46ea899552747ecb32045dd6963543ce1431051f581918344240675a8e2e9412",
+    "Q3346": "6e590ab642158c80b609186233d45e7110400c02b9b3b6123e7e054b65fb55ab",
+    "W544216895": "342cba891324108330948d23f3781b49a4caea6546af548bad9cc64585b6ae23",
+    "W51363784": "66470004cb30e785d5ac97f459704b9f7d2122d6b8a327f7e6d517c3b8dc5836",
+    "Q89820404": "4f80768bffaf456942ac92a7aa54196f8574f871daa1f6677a9204e9bb6a215b",
+    "W29170795": "0bfd26058dc77ca74e8bffebb2717bce0bc90699c15bf1af58fcc9749bc4bf46",
+    "Q48480": "e2aa9774498303c5d270e3992b603f5e628a1c6e56afbf6de7f5a04120dbdb62",
+    "W125516111": "03633852903f96c34df2249f7b1c253662f89ca53b9cd75d78950ce0f7308045",
+    "Q161051": "70457e6243ac5a8c892f2ff64e0a98026171bd9e8cbaa1654ede532632bba81c",
+    "R19174136": "0e942a74e32d2e61b36699f5ef16f65703b3b798b7ace3765a119b8337d8460b",
+    "R14266045": "fb3a63ec94fdcd5c29e5afabea8832c2f3e8f791ce4d89e526e2238e9293a4da"
+  },
+  "method": "One fresh/incremental pair per variant; full-record control then model-dependency files. Same code, binary, PBF, selection and backend options; no concurrent builds/tests during timing; no imposed cold OS page cache.",
+  "limitations": [
+    "One pair per variant is a functional/transport proof, not a statistically supported speedup or RAM estimate.",
+    "One pinned Niedersachsen extract and 32 rivers, not a Harz/Germany-wide acceptance.",
+    "Group order is not randomized/interleaved; unchanged phases may vary.",
+    "Warm cache hits use neither per-river record export, so warm differences cannot be attributed to this change.",
+    "RSS is sampled process-tree sum and can count shared pages repeatedly.",
+    "Compact source records still cross into Python; GeoJSON geometry is sent back to Rust and Python model reconstruction remains.",
+    "All original Relations are retained; worst-case dependency selection may approach full subset size.",
+    "QA report comparison covers final incremental reports; all four byte-identical river.json outputs cover per-river findings."
+  ],
+  "implementation_commit": "31fc870adefabf3478764ee153a29e9f7903c2c6",
+  "tested_generator_sha256": "8b372e486f3d7faa7a076bb903e27148a74e327ce7fb190b0b14a385b47e7326",
+  "tested_worker_sha256": "9f68e3ba390a624bc246b239861a76300d39d5d9845c20cad7c5e7c3501d1308"
+}

@@ -1008,6 +1008,11 @@ def build_regional_site(
                            and "compare" not in backend_context["components"].values())
     fingerprint_links = ({wid:identity for wid,identity in index.way_river_ids.items()
                           if identity in requested_id_set} if native_fingerprints else {})
+    from .regional_model_batch import _PREPARE_NATIVE_QA
+    compact_publication = bool(native_fingerprints and native_model_batch_size
+        and _native_region._compact_publication_records and _PREPARE_NATIVE_QA)
+    if _native_region is not None:
+        _native_region.compact_publication = compact_publication
     render_options = {"generator": generator_digest(stylesheet_path), "layout": layout_preset,
                       "vertical_scale": vertical_scale, "standalone_svg": standalone_svg,
                       "boundary_metadata": has_boundaries,
@@ -1078,12 +1083,19 @@ def build_regional_site(
                 stages["cache_before_materialization"] = True
                 return None, {}
             started = time.perf_counter()
-        river_dataset = index.subset_for(wikidata_id, stages["subset_stages_seconds"])
+        if compact_publication and use_native_fingerprint:
+            selection = index.select_for(wikidata_id, stages["subset_stages_seconds"])
+            river_dataset = None
+            selected_way_ids = selection["way_ids"]
+            stages["publication_records_deferred_to_batch"] = True
+        else:
+            river_dataset = index.subset_for(wikidata_id, stages["subset_stages_seconds"])
+            selected_way_ids = river_dataset.ways
         stages["subset_seconds"] = round(time.perf_counter() - started, 6)
         started = time.perf_counter()
         way_river_ids = {
             way_id: index.way_river_ids[way_id]
-            for way_id in river_dataset.ways
+            for way_id in selected_way_ids
             if way_id in index.way_river_ids
             and index.way_river_ids[way_id] in requested_id_set
         }

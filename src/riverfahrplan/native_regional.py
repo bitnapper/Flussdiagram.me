@@ -16,6 +16,7 @@ class RetainedRegionalIndex:
 
     # Private reference switch for controlled profiling with identical binaries.
     _native_cache_preparation = True
+    _compact_publication_records = True
 
     def __init__(self, dataset, session, paths=None, osmium_command='osmium', *, owns_dataset=False,
                  native_preparation=False):
@@ -73,7 +74,7 @@ class RetainedRegionalIndex:
             self._prepared_selection = (river_id, value['selection'])
         return value['signature']
 
-    def subset_for(self, river_id, timings=None):
+    def select_for(self, river_id, timings=None):
         started = time.perf_counter()
         prepared, self._prepared_selection = self._prepared_selection, None
         if prepared is not None and prepared[0] == river_id:
@@ -83,6 +84,10 @@ class RetainedRegionalIndex:
         self._last_selection = (river_id, selected)
         if timings is not None:
             timings['native_selection_seconds'] = round(time.perf_counter() - started, 6)
+        return selected
+
+    def subset_for(self, river_id, timings=None):
+        selected = self.select_for(river_id, timings)
         started = time.perf_counter()
         if self.python_region_released:
             subset = self.export_records(selected)

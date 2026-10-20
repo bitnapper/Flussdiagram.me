@@ -4,6 +4,7 @@ import argparse
 import base64
 import cProfile
 import hashlib
+import gzip
 import importlib.util
 import json
 import os
@@ -115,6 +116,7 @@ def child(argv):
     parser.add_argument('--measurement', type=Path, required=True)
     parser.add_argument('--python-profile', type=Path)
     parser.add_argument('--legacy-qa-handoff', action='store_true')
+    parser.add_argument('--legacy-publication-records', action='store_true')
     parser.add_argument('--python-cache-preparation', action='store_true')
     args, regional_args = parser.parse_known_args(argv)
     if regional_args[:1] == ['--']: regional_args.pop(0)
@@ -125,6 +127,8 @@ def child(argv):
     from riverfahrplan.native_regional import RetainedRegionalIndex
     if args.python_cache_preparation:
         RetainedRegionalIndex._native_cache_preparation = False
+    if args.legacy_publication_records:
+        RetainedRegionalIndex._compact_publication_records = False
     if args.legacy_qa_handoff:
         from riverfahrplan import regional_model_batch
         regional_model_batch._PREPARE_NATIVE_QA = False
@@ -172,6 +176,7 @@ def main(argv=None):
     parser.add_argument('--runs', type=int, default=3)
     parser.add_argument('--with-python-profile', action='store_true')
     parser.add_argument('--legacy-qa-handoff', action='store_true')
+    parser.add_argument('--legacy-publication-records', action='store_true')
     parser.add_argument('--python-cache-preparation', action='store_true',
                         help='Reference preparation with the same source, binary and cache signatures')
     args = parser.parse_args(argv)
@@ -210,6 +215,7 @@ def main(argv=None):
     proof = dict(schema_version=1, completed=False, timed_pairs=args.runs, input=inputs, selection=selected,
         worker_sha256=worker_hash, osmium_sha256=osmium_hash, source_files_sha256=sources,
         generator_sha256=generator, backends=backend, runs=[],
+        publication_records='legacy-full' if args.legacy_publication_records else 'model-dependencies',
         qa_handoff='legacy' if args.legacy_qa_handoff else 'prepared-native',
         cache_preparation='python-reference' if args.python_cache_preparation else 'native',
         design='Paired fresh-output/incremental runs, same site directory within each pair; optional separate cProfile diagnostic. No before/after optimization claim.',
@@ -231,6 +237,7 @@ def main(argv=None):
         command = [sys.executable,str(Path(__file__).resolve()),'--child','--measurement',str(measurement)]
         if args.python_cache_preparation: command.append('--python-cache-preparation')
         if args.legacy_qa_handoff: command.append('--legacy-qa-handoff')
+        if args.legacy_publication_records: command.append('--legacy-publication-records')
         if mode=='python-profile': command += ['--python-profile',str(directory/'python.pstats')]
         command += ['--pbf-input',str(pbf),'--output',str(output),'--osmium-command',str(osmium),
             '--rust-command',str(worker),'--jobs','1','--layout-preset','metro','--model-backend','native',
@@ -261,6 +268,13 @@ def main(argv=None):
             trace_encoding='zlib+base64 of original UTF-8 JSON measurement', trace_sha256=hashlib.sha256(raw).hexdigest(),
             trace_zlib_base64=base64.b64encode(packed).decode('ascii'))
         assert zlib.decompress(base64.b64decode(row['trace_zlib_base64']))==raw
+        river_details = json.loads(gzip.decompress((output/'build-metrics-details.json.gz').read_bytes()))['rivers']
+        publication_files = [r['native_model_batch']['publication_records'] for r in river_details
+            if r.get('native_model_batch', {}).get('publication_records')]
+        row['publication_record_files'] = dict(files=len(publication_files),
+            bytes=sum(r['bytes'] for r in publication_files), chunks=sum(r['chunks'] for r in publication_files),
+            counts={k:sum(r['counts'][k] for r in publication_files) for k in ('node_ids','way_ids','relation_ids')},
+            scope='Per-river native batch handoff files in measured metrics; excludes final regional publication view.')
         if 'python_profile' in value: row['python_profile'] = value['python_profile']
         proof['runs'].append(row); save(args.report,proof)
         print(pair,mode,round(row['cli_seconds'],3),summary['rendered_rivers'],summary['reused_rivers'],len(hashes),flush=True)
