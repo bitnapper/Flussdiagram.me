@@ -396,6 +396,14 @@ fn export(mut request: Request, path: &Path, receive_seconds: f64) -> Result<Val
 fn main() {
     let result = (|| -> Result<(), String> {
         let args: Vec<_> = std::env::args_os().skip(1).collect();
+        if args.len() == 1 && args[0] == "--build-rivers" {
+            let report = worker_protocol::build_rivers()?;
+            println!("{report}");
+            if report["summary"]["failed"].as_u64().unwrap_or(0) > 0 {
+                std::process::exit(2);
+            }
+            return Ok(());
+        }
         if (args.len() == 1 || args.len() == 2) && args[0] == "--serve" {
             let limit = if args.len() == 2 {
                 args[1]
