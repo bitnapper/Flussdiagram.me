@@ -135,6 +135,35 @@ def test_budget_failure_keeps_prior_files_and_state(worker,osmium,tmp_path):
     assert artifacts(target)==before and (target/'rivers/QTEST'/STATE).read_bytes()==state
 
 
+def test_failed_area_enrichment_preserves_prior_checkpoint(worker,osmium,tmp_path):
+    data=dataset();data.relations[6000].tags['name']='x'*50000
+    source=pbf_fixtures.make_pbf(data.to_overpass_json(),tmp_path/'input.pbf',osmium)
+    target=tmp_path/'output';plan=prepare.plan([source],['QTEST'],target,osmium_command=osmium)
+    initial=checked(execute(worker,plan),target);before=artifacts(target)
+    state=(target/'rivers/QTEST'/STATE).read_bytes()
+    plan.update(incremental=True,areas=True,file_limit_bytes=max(f['bytes'] for f in initial['rivers'][0]['files'])+1)
+    failed=execute(worker,plan);assert failed.returncode==2,failed.stderr
+    row=json.loads(failed.stdout)['rivers'][0]
+    assert row['status']=='error' and row['cache_status']=='failed'
+    assert row['error']['phase']=='publication' and 'area file output byte limit' in row['error']['message']
+    assert artifacts(target)==before and (target/'rivers/QTEST'/STATE).read_bytes()==state
+
+
+def test_boundary_import_once_across_batches_and_absent_on_hits(worker,osmium,tmp_path):
+    source=pbf_fixtures.make_pbf(dataset().to_overpass_json(),tmp_path/'input.pbf',osmium)
+    calls=tmp_path/'calls';wrapper=tmp_path/'osmium'
+    wrapper.write_text(f'#!/bin/sh\nprintf "%s\\n" "$*" >> "{calls}"\nexec "{osmium}" "$@"\n');wrapper.chmod(0o755)
+    target=tmp_path/'output';plan=prepare.plan([source],['QTEST','R900'],target,
+        osmium_command=wrapper,areas=True,batch_size=1)
+    checked(execute(worker,plan),target)
+    assert len(calls.read_text().splitlines())==2
+    assert sum('wr/boundary=' in line for line in calls.read_text().splitlines())==1
+    calls.write_text('');plan['incremental']=True
+    report=checked(execute(worker,plan),target)
+    assert report['cache']['reused']==2
+    assert len(calls.read_text().splitlines())==1 and 'wr/boundary=' not in calls.read_text()
+
+
 def test_area_executor_never_calls_python(worker,osmium,tmp_path):
     source=pbf_fixtures.make_pbf(dataset().to_overpass_json(),tmp_path/'input.pbf',osmium)
     guards=tmp_path/'guards';guards.mkdir();marker=tmp_path/'called'
