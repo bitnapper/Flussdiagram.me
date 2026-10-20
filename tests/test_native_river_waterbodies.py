@@ -10,6 +10,7 @@ from riverfahrplan import connected_waterbodies as water
 from riverfahrplan.catalogue import build_catalogue
 from riverfahrplan.osm import OsmRelation
 from riverfahrplan.pbf import load_pbf_dataset
+from riverfahrplan.worker_session import RustWorkerSession
 from test_connected_waterbodies_rust import data, CASES
 from test_native_river_build import worker, osmium, pbf_fixtures, prepare, execute, checked
 
@@ -126,6 +127,39 @@ def test_enable_disable_does_not_rebuild_rivers(built,worker):
     assert snapshot(root/'waterbodies')==before
     plan['waterbodies']=True
     assert checked_water(execute(worker,plan),root)['waterbodies']['cache_status']=='reused'
+
+
+def test_first_enable_reuses_existing_river_checkpoint(worker,osmium,tmp_path):
+    plan,root,source=setup(tmp_path,osmium);plan['waterbodies']=False
+    checked(execute(worker,plan),root)
+    plan.update(waterbodies=True,incremental=True)
+    result=checked_water(execute(worker,plan),root)
+    assert result['cache']['reused']==1 and result['batches']==[]
+    assert result['waterbodies']['cache_status']=='published'
+
+
+def test_snapshot_and_input_renaming_keep_content_identity(built,worker,tmp_path):
+    plan,root,initial=built;renamed=tmp_path/'renamed';root.rename(renamed)
+    source=tmp_path/'renamed.pbf';shutil.copyfile(plan['paths'][0],source)
+    plan.update(output_path=str(renamed),paths=[str(source)],workers=1,batch_size=1)
+    result=checked_water(execute(worker,plan),renamed)
+    assert result['cache']['reused']==1 and result['waterbodies']['cache_status']=='reused'
+
+
+def test_shared_budget_checks_plan_only_on_snapshot_miss(built,worker,osmium):
+    plan,root,initial=built
+    with RustWorkerSession(worker) as session:
+        session.import_pbf('region',plan['paths'],osmium_command=osmium,filters=plan['filters'],preserve_tag_order=True)
+        session.dataset_regional_index('region');stats=session.stats()
+    held=sum(stats[k] for k in ('retained_json_bytes','retained_dataset_estimated_bytes','retained_regional_index_estimated_bytes','retained_area_index_estimated_bytes'))
+    plan['retained_limit_bytes']=held+initial['waterbodies']['plan_estimated_bytes']//2
+    result=checked_water(execute(worker,plan),root)
+    assert result['waterbodies']['cache_status']=='reused'
+    (root/'waterbodies/Q2/Q2.svg').unlink();before=snapshot(root/'waterbodies')
+    state=(root/'waterbodies'/STATE).read_bytes()
+    failed=execute(worker,plan)
+    assert failed.returncode==1 and 'retained standing-water plan byte estimate limit exceeded' in failed.stderr
+    assert snapshot(root/'waterbodies')==before and (root/'waterbodies'/STATE).read_bytes()==state
 
 
 @pytest.mark.parametrize('kind',['snapshot','backup'])
