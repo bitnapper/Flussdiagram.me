@@ -83,8 +83,8 @@ sein.
 `build-report.json` ergänzt `publication.enabled`, `cache_status`, `rivers`,
 `waterbodies`, `catalogue_features`, `tiles`, `estimated_plan_bytes`, `files`
 und `phase_seconds`. Die Gewässerzahlen beziehen sich auf den aktuellen Snapshot;
-`tiles` zählt die vom Kachelschreiber bestätigten Dateien einschließlich
-Browserindex. Bei Treffern sind Phasen leer und die aktuelle Planschätzung null.
+`tiles` zählt die Kacheldateien; der Browserindex wird separat mit
+veröffentlicht. Bei Treffern sind Phasen leer und die aktuelle Planschätzung null.
 
 ## Abnahme und nächster Schritt
 
