@@ -23,6 +23,10 @@ erfolgreichen Gewässerdateien. Mit `publication: true` beziehungsweise
 mit Manifest, Gesamtkatalog, Browserindex und Kacheln. Der vollständige Webbestand
 folgt separat.
 
+Der [native Profileinstieg](native-runtime-profile.md) bereitet Pläne ohne Python
+vor und führt sie mit `--native-build` direkt aus. Der bisherige Helfer bleibt
+als Referenz und für bestehende Abläufe erhalten.
+
 ## Aufruf
 
 Der vorhandene Python-Regel-/Layoutvertrag kann einmalig als expliziter Plan

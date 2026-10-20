@@ -146,6 +146,9 @@ zusammenhängenden `site/`-Snapshot mit Manifest, Gesamtkatalog, Browserindex un
 Kacheln. HTML-/SEO-/Webressourcen-Finalisierung und das installierte native
 Laufzeitprofil bleiben offen.
 [Aufruf, Fehlervertrag und Abnahme](docs/native-river-build.md).
+Der [installierbare native Einstieg](docs/native-runtime-profile.md) ergänzt
+`--native-build` mit eingebetteten Regeln, Unicode, Layouts und CSS sowie
+expliziten GEOS-/PROJ-Hostbindungen. Die regionale CLI-Integration bleibt separat.
 `scripts/build-regional-site.sh` bleibt
 für bereits separat gerenderte Ausgabeordner erhalten.
 Vor einer Fortsetzung immer den tatsächlichen Stand von `main` und offener Pull
