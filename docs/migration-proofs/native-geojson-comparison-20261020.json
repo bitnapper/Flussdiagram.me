@@ -1,0 +1,182 @@
+{
+  "schema_version": 1,
+  "base_commit": "790b081f4ccb4bc04ec23401c9362b99250a6126",
+  "implementation_commit": "1728e20607fd6e9baf53f881d485e92e96702f99",
+  "public_file_count": 1056,
+  "all_public_files_equal": true,
+  "render_state_count": 32,
+  "both_pair_render_states_equal": true,
+  "all_final_incremental_qa_reports_equal": true,
+  "all_four_trace_hashes_verified": true,
+  "all_retained_counts_zero": true,
+  "all_workers_exited": true,
+  "single_pair_diagnostic": true,
+  "measurements": {
+    "fresh": {
+      "control": {
+        "cli_seconds": 95.36795262099986,
+        "tree_peak_rss_bytes": 3581091840,
+        "geometry_file_rpc_calls": 32,
+        "geometry_request_bytes": 10419111,
+        "roots_rpc_calls": 32,
+        "roots_response_bytes": 393425,
+        "prepared_geojson_files": {
+          "files": 0,
+          "bytes": 0
+        },
+        "publication_record_files": {
+          "files": 32,
+          "bytes": 15417256,
+          "chunks": 120,
+          "counts": {
+            "node_ids": 134774,
+            "way_ids": 8222,
+            "relation_ids": 3552
+          },
+          "scope": "Per-river native batch handoff files in measured metrics; excludes final regional publication view."
+        },
+        "all_rpc_request_bytes": 38765243,
+        "all_rpc_response_bytes": 50381046,
+        "native_batch_wall_seconds": 41.247,
+        "native_import_seconds": 9.113
+      },
+      "native": {
+        "cli_seconds": 90.48778469099989,
+        "tree_peak_rss_bytes": 3604168704,
+        "geometry_file_rpc_calls": 0,
+        "geometry_request_bytes": 0,
+        "roots_rpc_calls": 0,
+        "roots_response_bytes": 0,
+        "prepared_geojson_files": {
+          "files": 32,
+          "bytes": 10784886
+        },
+        "publication_record_files": {
+          "files": 32,
+          "bytes": 15417256,
+          "chunks": 120,
+          "counts": {
+            "node_ids": 134774,
+            "way_ids": 8222,
+            "relation_ids": 3552
+          },
+          "scope": "Per-river native batch handoff files in measured metrics; excludes final regional publication view."
+        },
+        "all_rpc_request_bytes": 28343093,
+        "all_rpc_response_bytes": 49990794,
+        "native_batch_wall_seconds": 39.781,
+        "native_import_seconds": 8.255
+      }
+    },
+    "incremental": {
+      "control": {
+        "cli_seconds": 48.79045899099992,
+        "tree_peak_rss_bytes": 3037802496,
+        "geometry_file_rpc_calls": 0,
+        "geometry_request_bytes": 0,
+        "roots_rpc_calls": 0,
+        "roots_response_bytes": 0,
+        "prepared_geojson_files": {
+          "files": 0,
+          "bytes": 0
+        },
+        "publication_record_files": {
+          "files": 0,
+          "bytes": 0,
+          "chunks": 0,
+          "counts": {
+            "node_ids": 0,
+            "way_ids": 0,
+            "relation_ids": 0
+          },
+          "scope": "Per-river native batch handoff files in measured metrics; excludes final regional publication view."
+        },
+        "all_rpc_request_bytes": 26316278,
+        "all_rpc_response_bytes": 26281083,
+        "native_batch_wall_seconds": 0,
+        "native_import_seconds": 8.477
+      },
+      "native": {
+        "cli_seconds": 46.792085626000244,
+        "tree_peak_rss_bytes": 3026325504,
+        "geometry_file_rpc_calls": 0,
+        "geometry_request_bytes": 0,
+        "roots_rpc_calls": 0,
+        "roots_response_bytes": 0,
+        "prepared_geojson_files": {
+          "files": 0,
+          "bytes": 0
+        },
+        "publication_record_files": {
+          "files": 0,
+          "bytes": 0,
+          "chunks": 0,
+          "counts": {
+            "node_ids": 0,
+            "way_ids": 0,
+            "relation_ids": 0
+          },
+          "scope": "Per-river native batch handoff files in measured metrics; excludes final regional publication view."
+        },
+        "all_rpc_request_bytes": 26316048,
+        "all_rpc_response_bytes": 26281051,
+        "native_batch_wall_seconds": 0,
+        "native_import_seconds": 8.357
+      }
+    }
+  },
+  "public_river_geojson_bytes": 10784886,
+  "geometry_request_bytes_fresh_control": 10419111,
+  "geometry_request_bytes_fresh_native": 0,
+  "per_river_findings_count": 383,
+  "render_state_sha256": {
+    "Q1644": "c502ac989baeefe547804b09eeaeee96b6f5941f880b83768eab816059bb003e",
+    "R1806378": "0b125b347709f5c9953f0abb9af19f11620494ea877e32e4261fec3d9c7172fa",
+    "Q708857": "a9243aa4c02c2143707d1c2955d3e4601509fa68433c5e00eb403285bd95d231",
+    "Q700566": "6d1783418e4cc7485c3c5060a8e6017e157f2bc6cc015c1845b67855fc037740",
+    "Q2452873": "ac4c25c85dfdfcdbe4a2f12b0665e5c23b14fa1a5db1355e8d68ab482c9e04e3",
+    "Q32213690": "256ae8aca0541e9afbecde452a2d94c73d7b95f183191ef9e5e311f2483ac3c7",
+    "R12198772": "147630cfb2bf5ea6575249d7941844aeb420a8af2b037e2e829c6a6b78b605ef",
+    "R20110209": "92836dd872599ee096cb0e0ca3bc23eeaf019de7ccf4b5f453ff6c7da81a04d7",
+    "Q827830": "40edbc76548ae516b3ec115e2c2bb611d53294cc97352944391fb631a07927cd",
+    "R531286": "3e9983befa0a306ed2f609eb4df68d85d9b490407a779b5b7feb8c0034c56e67",
+    "W87914867": "3e55b28b15b2227e502038f0a432a2e88753f094a00ba9f2da128fdcdfdb3a39",
+    "Q562356": "cc5137277f785241b3079d33e677c7e9b3b8700e55ba941ca277de66fe99c549",
+    "W26166469": "043abdbc80394921d4deabdd72b90da1d4e2c74554d85edf06e1f7cd58dea0b0",
+    "W26214802": "ccd8f57d0eef8feaf5ce7f4c6d1efa56c77f58d560286010a0c3ec2c8a5cebb6",
+    "R1849805": "7284762874467c5fb8a8ec634761452ca12d1eff25789f8d006648a07361906f",
+    "Q316186": "cb78e0b72364e622519ebea3152880af28d9f5f423efdf2f2a0fcb77d243e736",
+    "W1207980160": "98655c0b01b336da64990d3747d0dced77a6ae9c0247d37fc06f000a6c343b7c",
+    "Q701512": "6e0d7917e5848631bdab6f416534879a678df5204f47c830355e172081edfd3e",
+    "Q1276429": "031aa77cb20b5ecb3a4729116ab365aff2e3d90eaa5a6006714b0fb77b9d3bbf",
+    "Q137869985": "d2173f7a1c5abab0ceb88e61989d94a32d38f4c943a3fe460a5d45fb9d4ff69f",
+    "Q89992007": "fc363dd69284aa90e1af9f1957ee09cb1ffe828aaa307001ab5461f030556397",
+    "R14941154": "a844496e16305b8710752a4139551890ee9731a2785d2c9052a22e71b2d83baf",
+    "Q3346": "9a9dbef59dda3ce31b036c12b074edeb0040f3b93e3352be4e0a42312b0dd231",
+    "W544216895": "355f2c9f941e32224e072c83fee156fc781f8047e96c03107992d7eaad50b3d5",
+    "W51363784": "0442c4cd4914790fe4161e797b972b695ad0c88741c75d89cb88c3257c581abc",
+    "Q89820404": "2e58762c8634902276e5a8ceef549eb4b139ac331e1bd37e4266f951142a4128",
+    "W29170795": "c389ee5a756e1e7425fb4d25f4ffc0562a5d6e0c077e13d61da25b44fdcfe262",
+    "Q48480": "ac9462f8b18614c9bc15eee506c9fa0c7a3cba27d230bffaf93b883e752c53b2",
+    "W125516111": "b7f452cbe3e607c44fcf89668cf2df88ff4fa0ff2658400e18a6a1b255b8163c",
+    "Q161051": "392634a88db02e56184e3e0fbce40c6e6fe59ebf2c899e0385c1f87e288f8f2f",
+    "R19174136": "bb1037fff5e4fcd38542d6d7dd1d4fda59402b608fc04cffb22d2d9bbd25e839",
+    "R14266045": "57c425decea3a76abd958bb5f28e9ad8c9c3640b09d7536b825612a2cb9819ac"
+  },
+  "method": "One fresh/incremental pair per variant; legacy GeoJSON handoff then prepared-native. Same source, worker, PBF, selection, compact records, QA and cache fingerprints. No concurrent tests/builds during timing; no imposed cold OS page cache.",
+  "limitations": [
+    "One pair is a functional/transport proof, not a statistically supported overall speedup or RAM estimate.",
+    "Group order is not randomized/interleaved; unchanged phases may vary.",
+    "One pinned Niedersachsen extract and 32 rivers, not a full Harz/Germany acceptance.",
+    "Warm hits run neither GeoJSON path, so warm differences cannot be attributed to this change.",
+    "RSS is sampled process-tree sum and can count shared pages repeatedly.",
+    "The same compact 15,417,256 record bytes still cross to Python for metadata/provenance.",
+    "Finished GeoJSON is still read and validated in Python; validated bytes are copied to output staging.",
+    "GeoJSON computation moves into batch time; a smaller Python export phase alone is not total work saved.",
+    "Python model reconstruction remains.",
+    "QA report comparison covers final incremental reports; all four byte-identical river.json outputs cover per-river findings."
+  ],
+  "tested_generator_sha256": "2b5471edd0af10b7297a1a5fcc434db6158577d7774a7ae0a072088979fc5cbf",
+  "tested_worker_sha256": "06479fd4c28327305854625c0be3c9b402f8fad80a77f256fa153c9fb333636b",
+  "main_after_parent_merge": "37b1ee64c567107a240f4ba8846f8fff5f1ed569"
+}

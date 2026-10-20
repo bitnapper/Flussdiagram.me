@@ -123,3 +123,20 @@ und 32 identische Render-States. Die übergebenen Record-Antworten/Dateien sinke
 von 123.241.343 auf 15.417.256 Byte (−87,49 %); neue Dateibytes sind mitgerechnet.
 Beide inkrementellen Läufe verwenden alle Gewässer wieder. Die Einzelmessungen
 belegen keinen statistisch abgesicherten zusätzlichen Gesamtzeit-/Speichergewinn.
+
+
+## GeoJSON auf dem gehaltenen nativen Datensatz
+
+[Schema 120](native-batch-geojson.md) erzeugt GeoJSON vor Freigabe des Batch-
+Datensatzes direkt aus nativen Records. Der bisherige Geometrieauftrag aus Python
+und der separate Wurzelaufruf entfallen. Die bestehenden Datei-/Inhalts-/Provenienz-
+prüfungen und Compare bleiben erhalten. Kompakte Records und fertiges GeoJSON
+werden weiterhin in Python gelesen; die nächste größere Grenze bleibt die
+Python-Modellrekonstruktion und die zusammenhängende native Veröffentlichungssteuerung.
+
+Die reale Schema-120-Abnahme über vier Builds belegt 1.056 bytegleiche Dateien,
+32 gleiche Render-States und 383 gleiche Findings. 32 Geometrieaufträge mit
+10.419.111 Request-Bytes und 32 Wurzelaufrufe entfallen frisch. Die 15.417.256 Byte
+kompakten Records sowie das Lesen und Prüfen des fertigen GeoJSON bleiben erhalten.
+Die Zeit-/RSS-Einzelmessungen belegen keinen zusätzlichen allgemeinen Performance-
+oder Speichergewinn; frisch liegt der gemessene RSS leicht höher.

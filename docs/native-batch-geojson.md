@@ -79,3 +79,62 @@ Pfad, fehlende Dateien, fremde Koordinaten und Compare-Abweichungen ab. Das vori
 führen zur Freigabe des Jobzustands; falsche Protokolloptionen erzeugen keine
 Dateien. Ein fehlerhaftes erstes Ergebnis lässt spätere Modelle weiterlaufen,
 sämtliche eigenen Zustände werden freigegeben und ein Folgelauf funktioniert.
+
+
+## Reale Abnahme: 32 Gewässer, vier Builds
+
+[Kontrolle](migration-proofs/native-geojson-control-20261020.json),
+[vorbereitetes GeoJSON](migration-proofs/native-geojson-native-20261020.json) und
+[Vergleich](migration-proofs/native-geojson-comparison-20261020.json) enthalten je
+einen frischen und inkrementellen Lauf pro Variante. Beide nutzen dieselbe
+getestete Quelle und Binärdatei, PBF, Auswahl, Optionen und Cachefingerprints.
+Kompakte Records und vorbereitete QA sind in beiden Varianten aktiv; nur die
+Kontrolle erhält `--legacy-geojson-handoff`. Grundlage sind der gepinnte
+Niedersachsen-Extrakt vom 15. Oktober 2026 und die bestehende gemischte
+[32-Gewässer-Auswahl](migration-proofs/native-core-selection-20261019.json).
+
+* Alle vier Builds sind erfolgreich und erzeugen dieselben 1.056 öffentlichen
+  Dateien. Die 32 vollständigen Render-States beider Paare sind identisch; ihre
+  kanonischen Hashes stehen zusätzlich im Vergleichsnachweis.
+* Beide inkrementellen Läufe verwenden alle 32 Gewässer wieder. Die abschließenden
+  QA-/Gewässerberichte stimmen überein; bytegleiche `river.json`-Dateien sichern die
+  383 gewässerbezogenen Findings für alle vier Builds ab.
+* Frisch entfallen 32 `model_geojson_file`-Aufrufe mit **10.419.111 Request-Bytes**
+  und 32 `model_geojson_roots`-Aufrufe mit 393.425 Response-Bytes. Die vorbereitete
+  Variante verwendet keine dieser beiden Operationen und sendet keinen erneuten
+  Geometrieauftrag aus Python.
+* Die 32 vorbereiteten GeoJSON-Dateien haben zusammen **10.784.886 Byte** – exakt
+  die Größe der bytegleichen öffentlichen Gewässer-GeoJSON-Dateien. Diese
+  fertigen Dateien werden weiterhin gelesen, geprüft und ins Ausgabestaging
+  kopiert. Die kompakten Records bleiben in beiden frischen Varianten bei
+  **15.417.256 Byte**; sie werden für Metadaten und Provenienz weiter benötigt.
+  Der Datentransport insgesamt ist nicht auf null gesunken.
+* Inkrementell wird in beiden Varianten weder GeoJSON neu berechnet noch eine
+  Record-/GeoJSON-Übergabedatei erzeugt. Alle vier verlustfreien Traces wurden nach
+  Dekompression per SHA-256 geprüft. Vor Manifest/Shutdown sind sämtliche
+  gehaltenen Zähler null, alle Worker beendet, keine Speicherwache ausgelöst und
+  keine Staging-Reste vorhanden.
+
+Zeit-/Speicherwerte sind **Einzelmessungen (n = 1 je Variante und Modus)**:
+
+| Modus | Kontrolle | Vorbereitetes GeoJSON | Prozessbaum-RSS Kontrolle / neue Variante |
+| --- | ---: | ---: | ---: |
+| Frische Ausgabe | 95,368 s | 90,488 s | 3.581.091.840 / 3.604.168.704 B |
+| Inkrementell | 48,790 s | 46,792 s | 3.037.802.496 / 3.026.325.504 B |
+
+Daraus wird kein statistisch abgesicherter zusätzlicher Gesamtzeit-/Speichergewinn
+abgeleitet. Die Kontrolle lief zuerst; die Reihenfolge wurde nicht randomisiert.
+Es wurde kein kalter Betriebssystem-Dateicache erzwungen, und während der Messung
+liefen keine weiteren Tests oder Builds. Unveränderte Phasen können schwanken.
+Inkrementell ist diese GeoJSON-Arbeit bei beiden Varianten inaktiv; deren
+Zeitdifferenz ist kein Effekt dieser Umstellung. Der abgetastete RSS kann geteilte
+Seiten mehrfach zählen; frisch ist der gemessene Wert sogar leicht höher. Ein
+Speichergewinn ist nicht belegt.
+
+Die GeoJSON-Rechnung wird in die Batchphase vorgezogen; eine kleinere Python-
+Exportphase allein wäre deshalb kein Nachweis eingesparter Gesamtrechnung. Die
+zusätzliche Veröffentlichungskopie ist in den obigen Laufzeiten enthalten. Die
+Abnahme gilt für diese Auswahl und ersetzt keine vollständige Harz-/Deutschland-
+Abnahme. Frühere Messungen anderer Ausführungsumgebungen sind kein Zeitvergleich.
+Die nächste größere Grenze bleibt die Python-Modellrekonstruktion und die
+zusammenhängende native Veröffentlichungssteuerung.
