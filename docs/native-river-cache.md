@@ -84,9 +84,11 @@ bestätigtes Gewässer wird bei behandelten fatalen Fehlern entfernt.
 Die Sperre und Wiederherstellung sind für Prozessabbrüche ausgelegt; eine
 Transaktion des gesamten regionalen Webbestands ist damit nicht verbunden.
 Der optionale [Wasserflächen-Snapshot](native-river-waterbodies.md) besitzt einen
-eigenen Cache auf Basis der erfolgreichen Gewässerdateien. Globales
-Manifest/Katalog, Website-Finalisierung und das
-installierbare native Standardprofil bleiben weitere Integrationsarbeit.
+eigenen Cache auf Basis der erfolgreichen Gewässerdateien. Der optionale
+[globale Daten-Snapshot](native-global-publication.md) bindet Manifest,
+Gesamtkatalog, Browserindex und Kacheln an dieselbe aktuelle Auswahl.
+HTML-/SEO-/Webressourcen-Finalisierung und das installierbare native
+Standardprofil bleiben weitere Integrationsarbeit.
 
 ## Abnahme
 

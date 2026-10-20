@@ -81,7 +81,8 @@ def main():
              'input': previous['input'], 'selection': previous['selection'], 'worker_sha256': worker_sha,
              'osmium_sha256': osmium_sha, 'tracked_source_test_blobs_verified': len(source_manifest),
              'source_test_blobs': source_manifest, 'runs': [],
-             'scope': 'Functional data publication and cache acceptance; no full-region performance/RSS claim.'}
+             'scope': 'Functional data publication and cache acceptance; no full-region performance/RSS claim.',
+             'reference_scope': 'Core payloads copied into canonical paths; Python independently builds manifest, full catalogue, standing-water publication, browser index and tiles. Previous acceptance additionally binds 64 core JSON/GeoJSON and 361 standing-water files; core SVGs intentionally switch to embedded mode.'}
     proof_path = work/'proof.json'
 
     def save():
