@@ -172,8 +172,9 @@ Die [native Cache-/Wiederaufnahme](native-river-cache.md) ist integriert: Inhalt
 und Ausgaben werden in Rust geprüft; bestätigte Gewässer überstehen einen
 Prozessabbruch. Die optionale [Gebietszuordnung](native-river-areas.md) ergänzt
 Hauptlauf- und Abzweigmetadaten vor dem Gewässercheckpoint. Als nächste
-Integrationsgrenze folgt die regionale Finalisierung mit stehenden Gewässern,
-Manifest/Katalog und Webbestand.
+Integrationsgrenze folgt die regionale Finalisierung mit globalem Manifest/Katalog
+und Webbestand. Der optionale [Wasserflächen-Snapshot](native-river-waterbodies.md)
+veröffentlicht verbundene stehende Gewässer einschließlich radialer SVGs in Rust.
 Ein installiertes natives Standardprofil und die abschließende regionale Abnahme
 bleiben offen. Einzelne Performance-Hotspots werden dafür
 nicht mehr als vorgeschaltete Abschlussbedingung behandelt.

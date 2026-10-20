@@ -63,8 +63,9 @@ sie ist bereits in der Veröffentlichungszeit enthalten. Bei Treffern bleibt
 `phase_seconds` leer. Die zusätzlichen Retained-Zähler `area_indices` und
 `area_bytes` sind bei vollständigem Abschluss null.
 
-Stehende Gewässer, Manifest/Katalog, Website-Finalisierung und das installierbare
-native Standardprofil bleiben nächste Integrationsgrenzen. Bestehende regionale
+Der optionale [Wasserflächen-Snapshot](native-river-waterbodies.md) ist integriert.
+Globales Manifest/Katalog, Website-Finalisierung und das installierbare native
+Standardprofil bleiben nächste Integrationsgrenzen. Bestehende regionale
 CLI- und Backend-Standards werden mit diesem Schritt nicht umgestellt.
 
 ## Abnahme
