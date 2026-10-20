@@ -99,6 +99,10 @@ dürfen bewusst Python bleiben; nicht jede Python-Datei muss portiert werden.
 Größere reale Profile, der Abbau von Datenrundreisen und die zusammenhängende
 Buildsteuerung haben Vorrang vor Webressourcen-Kopieren/Versionieren.
 Maßgeblich ist die [aktuelle Rust-Kern-Roadmap](docs/rust-core-roadmap.md).
+Die [native Modellphasen-Profilierung](docs/native-model-phase-profile.md) sichert
+die vollständigen Batch-Stufenzeiten vor dem inkrementellen Folgelauf. Sie dient
+der Auswahl der nächsten Optimierung nach der kompakten Modellveröffentlichung;
+überlappende Auftragssummen sind keine Batch-Wandzeit oder CPU-Messung.
 Schema 117 berechnet native Cachefingerprints auf der gehaltenen PBF-Quelle;
 gültige Treffer überspringen den Gewässerexport und die Python-Materialisierung.
 Vertrag und Messung: [Native Cachevorbereitung](docs/native-cache-preparation.md).

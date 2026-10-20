@@ -27,10 +27,13 @@ nachgewiesener rechenintensiver Teil kann später eine eigene native Grenze bild
 PBF/Katalog, Graph/Hydrologie, Geometrie, Modell-/GeoJSON-/SVG-Schreiber, Kacheln,
 Objektindex und zuletzt SEO-HTML/Sitemaps haben bereits native Implementierungen.
 Die offene Kernarbeit liegt vor allem in der zusammenhängenden Steuerung und
-verbliebenen Python-Modell-/Datensatzübergaben. Der aktuelle native Batchpfad
-rekonstruiert insbesondere noch Python-Modelle für die Veröffentlichung und führt
-Cache-/Auftragskoordination aus Python aus. Das ist ein konkreter Messkandidat,
-noch kein nachgewiesener dominierender Engpass.
+verbliebenen Datensatzübergaben. Im vorbereiteten nativen Veröffentlichungspfad
+entfällt seit Schema 124–126 die vollständige Python-Modellrekonstruktion;
+Referenz-, Compare- und gewöhnliche Aufrufpfade bleiben erhalten. Python führt
+weiterhin Cache-/Auftragskoordination aus. Die letzte Einzelmessung belegt keinen
+zusätzlichen Laufzeitgewinn durch die kompaktere Modellübergabe. Deshalb folgt
+die [dauerhafte Auswertung der nativen Modellphasen](native-model-phase-profile.md),
+bevor die nächste Rechengrenze geändert wird.
 
 | Priorität | Schritt | Abnahme |
 | --- | --- | --- |
