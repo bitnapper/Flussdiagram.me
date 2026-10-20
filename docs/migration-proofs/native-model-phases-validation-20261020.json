@@ -1,0 +1,133 @@
+{
+  "schema_version": 1,
+  "implementation_commit": "f437c46f0926626c1307856abd1ac1dabb18f51c",
+  "parent_main": "4145bbb514ddd7ff8908e2c2b3c69bc2ba4c4971",
+  "scope": "Profiler and documentation only; no production package or Rust source changes.",
+  "tests": {
+    "command": "PYTHONPATH=src RIVERFAHRPLAN_TEST_RUST_COMMAND=<release-worker> RIVERFAHRPLAN_TEST_OSMIUM_COMMAND=<osmium> python -m pytest -q tests/test_profile_native_core.py --tb=short",
+    "passed": 32,
+    "seconds": 3.07,
+    "rust_release_build": true,
+    "full_python_suite_rerun": false,
+    "rust_test_suite_rerun": false
+  },
+  "proof_sha256": "849a2da7b889c932845a64e7bb721ae0c41a8fd350b178317f631cfe310d3230",
+  "worker_sha256": "c4056ec574d31918030b9048c2515456b05ea830e1e17d38717d65bd08433e7b",
+  "trace_checks": [
+    {
+      "pair": 1,
+      "mode": "fresh",
+      "trace_sha256": "f47b4a462f573f56fb974f4035d2ae628c6eb7989fb450dba14565aa3903890e",
+      "native_jobs": 32,
+      "workers_exited": true,
+      "retained_state_zero": true,
+      "rpc_errors": 0,
+      "memory_guard_triggered": false
+    },
+    {
+      "pair": 1,
+      "mode": "incremental",
+      "trace_sha256": "89c8a891358779a22702fa22a64616330378768b0378e9c28fb0949545d54e81",
+      "native_jobs": 0,
+      "workers_exited": true,
+      "retained_state_zero": true,
+      "rpc_errors": 0,
+      "memory_guard_triggered": false
+    },
+    {
+      "pair": 2,
+      "mode": "fresh",
+      "trace_sha256": "b54624d644401444e28b2cda863bb9c0f3ebdea5018fe4669636948bf4965c38",
+      "native_jobs": 32,
+      "workers_exited": true,
+      "retained_state_zero": true,
+      "rpc_errors": 0,
+      "memory_guard_triggered": false
+    },
+    {
+      "pair": 2,
+      "mode": "incremental",
+      "trace_sha256": "bcf83629d2e1115cbb1a977057ba18de48cad178517eb774b3e32ba006014214",
+      "native_jobs": 0,
+      "workers_exited": true,
+      "retained_state_zero": true,
+      "rpc_errors": 0,
+      "memory_guard_triggered": false
+    },
+    {
+      "pair": 3,
+      "mode": "fresh",
+      "trace_sha256": "23621067f4fd0a0151ee93378373f83f26f797d92ca8f763a2ffba348989d729",
+      "native_jobs": 32,
+      "workers_exited": true,
+      "retained_state_zero": true,
+      "rpc_errors": 0,
+      "memory_guard_triggered": false
+    },
+    {
+      "pair": 3,
+      "mode": "incremental",
+      "trace_sha256": "2b34ad1eb070444ee6e0f42a527883d35544a74ca59768d1caea4a0f712d521b",
+      "native_jobs": 0,
+      "workers_exited": true,
+      "retained_state_zero": true,
+      "rpc_errors": 0,
+      "memory_guard_triggered": false
+    }
+  ],
+  "public_files": 1056,
+  "cache_state_sha256": {
+    "rivers/Q1276429/.render-state.json": "6426c15a3c7efe1839c1f3982bd8925ee1797b318d0bf5cb1fb5fbc74be3ca18",
+    "rivers/Q137869985/.render-state.json": "b845a68f4d318b527b095c481d12b9540bd2d73a931f6ddd1aca146db2871504",
+    "rivers/Q161051/.render-state.json": "c025ee0b31d22a33f135d9aca79c99bc9e0a0e41ab94e852e568600ac218c671",
+    "rivers/Q1644/.render-state.json": "23305cd8b090779cf35bb038bacd05a80a399bebba6c260230128fb6ace4d644",
+    "rivers/Q2452873/.render-state.json": "91b3bbcc86e70147abca3583f162c3e253514941b19d2eb06361699555c349eb",
+    "rivers/Q316186/.render-state.json": "a9482024d6321019583b277646d30fe6d8e7db59b9c090ae6ebd688244caa540",
+    "rivers/Q32213690/.render-state.json": "d2e37b3a526f08661352e4f61b28d25353054f19011a34ed7eda74fc7800f52d",
+    "rivers/Q3346/.render-state.json": "2bc941ce2f9e3a6eb649c23d5bca9acbe6ff4d47b5df5a105c1166e52357fead",
+    "rivers/Q48480/.render-state.json": "042006151d00e7ece966a2f398f0a3c6770555645fa3171f5a374e63ef7c3a80",
+    "rivers/Q562356/.render-state.json": "2a1e09dac39ce1bef28dfd512634067df139585730f8964e25d3ef894c355a91",
+    "rivers/Q700566/.render-state.json": "4e3382c9dec0fa359c171a82d2b14c2e52eca75c8615fdff602f32a6de7c0bdb",
+    "rivers/Q701512/.render-state.json": "1115a3cbd91ebf37d538257c198e0a64adf1fccefed75e5a8fdf96e2a4ad3d96",
+    "rivers/Q708857/.render-state.json": "d15ada3767990eb6e5bf4e4b4bdd172f4f027382f20c8f8d9764e4c040b4b413",
+    "rivers/Q827830/.render-state.json": "66eef5e80045ba3958425d93e4831b5f251fbb4571e63b7b687f1cdabad52d48",
+    "rivers/Q89820404/.render-state.json": "fe1974e411bbc9a3010fedd4da46160142637505d92051b613d50f388a3d8047",
+    "rivers/Q89992007/.render-state.json": "2762e3c2a4d10b7acd0636f765022bbc0f99a941501540f5b5831e996e9a4051",
+    "rivers/R12198772/.render-state.json": "9c52a1b109be90eff52f1514168fc330ee7328fa0b9689e5222024745711cb55",
+    "rivers/R14266045/.render-state.json": "98c8855de6aabb08864515f8cde7795abed9996c6d214c0ea8532182149bb545",
+    "rivers/R14941154/.render-state.json": "0e83ef94298456a55e5145d19e9480e3431117ad1d41a1a890169f7a3fcef25c",
+    "rivers/R1806378/.render-state.json": "01802e18ecada13246e5605a2adc9be09988e78f2ef9834243ad748b8b2d6902",
+    "rivers/R1849805/.render-state.json": "fe3edcae584b87c710750509f895dbd1b84c2c830f80ef434bc43701be436b2f",
+    "rivers/R19174136/.render-state.json": "2fdda6dcaaa53c04783bd6d1401d20786df630f1bf0ee052551e1c04fb838381",
+    "rivers/R20110209/.render-state.json": "d90f9704758a59a284d9ee55b71b0e6c3a47221f0b7529015118130d98e99b7a",
+    "rivers/R531286/.render-state.json": "5d607d7bb98cd22c1d73c6650c94f9fbab30f6bd272cecc1c82c9a17209f7b87",
+    "rivers/W1207980160/.render-state.json": "7e72981f7b2846dd7e6045627e9df2940cf121c73031728b8c4e90d3931320c6",
+    "rivers/W125516111/.render-state.json": "f56d360cbddb89697ed46c17be1f3b42fd937514718d4d5bdca109625300a846",
+    "rivers/W26166469/.render-state.json": "0b0cd305370b7c9ba3626194f19acda7cdd2fc270f887ce54150f7225f720e63",
+    "rivers/W26214802/.render-state.json": "2c2bb90770db131ccc07525025da737dd643c1760c6024cc4fc15ce87d19bea1",
+    "rivers/W29170795/.render-state.json": "0cb4dd4750816f7ee70ae1e467b34d02049668af54b2e090a081fa8ac3d56d64",
+    "rivers/W51363784/.render-state.json": "1d3306636fc44d9211ae625d60eab3ab89dffc8cc232681d963026993b493c17",
+    "rivers/W544216895/.render-state.json": "3b367440a6fc572b5fc59b37c01ec4613b4836bea5db4b7f6366298d9d915349",
+    "rivers/W87914867/.render-state.json": "4281f9aa7efc5d039f747e161fddaa2e52f27a66a45cec6a253af321cafa2b36"
+  },
+  "cache_states_equal_across_three_pairs": true,
+  "qa_summary": {
+    "findings": 390,
+    "errors": 351,
+    "warnings": 39
+  },
+  "qa_equal_across_three_pairs": true,
+  "statuses_equal_across_three_pairs": true,
+  "limitations": [
+    "Elapsed phase timings may overlap and do not isolate CPU or accounting costs.",
+    "Three repeats of the same implementation are not an optimization comparison.",
+    "One pinned regional selection, not a full Germany acceptance."
+  ],
+  "previous_acceptance": {
+    "proof": "docs/migration-proofs/compact-native-model-native-20261020.json",
+    "worker_equal": true,
+    "generator_equal": true,
+    "public_file_hashes_equal": true,
+    "comparison": "Exact hash mapping compared after loading both reports; unchanged implementation, not a speed comparison."
+  }
+}
