@@ -1,8 +1,6 @@
 """Native checkpoints validate contents and survive interrupted directory replacement."""
-from copy import deepcopy
 import json
 import os
-from pathlib import Path
 import shutil
 import signal
 import subprocess
@@ -120,9 +118,11 @@ def test_interrupted_replacement_is_recovered(build,worker,installed):
     assert not backups.exists() and not stale.exists()
 
 
-def test_failed_rebuild_preserves_old_files_but_never_reports_a_hit(build,worker):
+@pytest.mark.parametrize('failure',['svg','file_limit'])
+def test_failed_rebuild_preserves_old_files_but_never_reports_a_hit(build,worker,failure):
     plan,target,initial=build;before=artifacts(target)
-    plan['svg_request']['component']='invalid'
+    if failure=='svg':plan['svg_request']['component']='invalid'
+    else:plan['file_limit_bytes']=1
     result=execute(worker,plan);assert result.returncode==2,result.stderr
     report=json.loads(result.stdout)
     assert report['cache']=={'incremental':True,'reused':0,'rebuilt':0}
@@ -130,6 +130,16 @@ def test_failed_rebuild_preserves_old_files_but_never_reports_a_hit(build,worker
     assert artifacts(target)==before
     result=execute(worker,plan);assert json.loads(result.stdout)['cache']['reused']==0
     plan['svg_request']['component']='document'
+    plan['file_limit_bytes']=512*1024**2
+    assert checked(execute(worker,plan),target)['cache']['reused']==2
+
+
+def test_fatal_incremental_failure_preserves_completed_output(build,worker):
+    plan,target,initial=build;before=artifacts(target)
+    plan['retained_limit_bytes']=1
+    assert execute(worker,plan).returncode==1
+    assert artifacts(target)==before
+    plan['retained_limit_bytes']=6144*1024**2
     assert checked(execute(worker,plan),target)['cache']['reused']==2
 
 
