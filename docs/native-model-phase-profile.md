@@ -101,3 +101,9 @@ Untergrundklassifikation, QA und Ausgabe müssen dabei unverändert bleiben.
 `side_networks` und `features` folgen in dieser Reihenfolge. Netzwerk-/Wikidata-,
 Benchmark- und geeignete Verwaltungshelfer bleiben Python. Ihr pauschaler
 Sprachwechsel adressiert die hier gemessene native Modellzeit nicht.
+
+Die anschließende Diagnose grenzt 9,47 Sekunden auf die Untergrundabschnitte der
+Seitenäste ein; Zustandsübernahme und Speicherabrechnung sind mit 0,0076 Sekunden
+kein maßgeblicher Anteil. Umsetzung und kontrollierter Vergleich der einmal je
+Gewässer vorbereiteten Topologie stehen unter
+[Native Untergrundvorbereitung](native-underground-preparation.md).
