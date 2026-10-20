@@ -1,9 +1,7 @@
 """Direct standing-water snapshots match the existing Python publisher."""
-from copy import deepcopy
 import hashlib
 import json
 import os
-from pathlib import Path
 import shutil
 
 import pytest
@@ -142,15 +140,10 @@ def test_directory_symlinks_are_rejected_without_write_through(built,worker,tmp_
 
 def test_file_limit_failure_preserves_previous_snapshot(built,worker):
     plan,root,initial=built;before=snapshot(root/'waterbodies');state=(root/'waterbodies'/STATE).read_bytes()
-    # River files remain admissible; the combined waterbody index is larger.
-    limit=max(f['bytes'] for row in initial['rivers'] for f in row['files'])
-    plan['file_limit_bytes']=limit
-    # Force a fresh standing-water publication without changing river artifacts.
-    (root/'waterbodies'/STATE).write_text('{}')
+    plan['file_limit_bytes']=1
     process=execute(worker,plan)
-    if process.returncode==0:
-        pytest.skip('fixture snapshot fits the maximum river-file size')
     assert process.returncode==1 and snapshot(root/'waterbodies')==before
+    assert 'byte limit exceeded' in process.stderr and (root/'waterbodies'/STATE).read_bytes()==state
 
 
 def test_native_executor_does_not_call_python(worker,osmium,tmp_path):
