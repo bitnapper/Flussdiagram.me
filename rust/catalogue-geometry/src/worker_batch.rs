@@ -17,6 +17,8 @@ pub(super) struct Job {
 struct PublicationFile {
     output_path: std::path::PathBuf,
     record_limit_bytes: u64,
+    #[serde(default)]
+    geojson_output_path: Option<std::path::PathBuf>,
 }
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -34,6 +36,7 @@ pub(super) struct Options {
     pub(super) include_graph: bool,
     pub(super) prepare_qa: bool,
     pub(super) prepare_publication: bool,
+    pub(super) prepare_geojson: bool,
 }
 impl Store {
     fn discard_batch_key(&mut self, key: &str) {
@@ -58,7 +61,9 @@ impl Store {
     ) -> Result<Value, String> {
         if !(1..=32).contains(&workers)
             || schema_version
-                != if options.prepare_publication {
+                != if options.prepare_geojson {
+                    120
+                } else if options.prepare_publication {
                     119
                 } else if options.prepare_qa {
                     118
@@ -69,10 +74,11 @@ impl Store {
                 }
             || options.prepare_qa && !options.include_graph
             || options.prepare_publication && !options.prepare_qa
+            || options.prepare_geojson && !options.prepare_publication
             || jobs.len() > 1024
         {
             return Err(
-                "regional model batch requires schema 85/86, schema 118 with QA and graph, or schema 119 with publication files, workers=1..32 and at most 1024 jobs".into(),
+                "regional model batch requires schema 85/86, schema 118 with QA and graph, or schemas 119/120 with publication files, workers=1..32 and at most 1024 jobs".into(),
             );
         }
         if !self.datasets.contains_key(key) || !self.regional_indices.contains_key(key) {
@@ -100,6 +106,14 @@ impl Store {
                 return Err(
                     "publication files require schema 119 with QA and a record byte limit".into(),
                 );
+            }
+            if options.prepare_geojson
+                != job
+                    .publication
+                    .as_ref()
+                    .is_some_and(|p| p.geojson_output_path.is_some())
+            {
+                return Err("prepared GeoJSON requires schema 120 and a new output path".into());
             }
             for target in [job.save_as.clone(), format!("{}:dataset", job.save_as)] {
                 if self.values.contains_key(&target)
@@ -132,7 +146,7 @@ impl Store {
             }
         }
         Ok(
-            json!({"schema_version":if options.prepare_publication {119} else if options.prepare_qa {118} else {85},"execution":"serial","jobs":results}),
+            json!({"schema_version":if options.prepare_geojson {120} else if options.prepare_publication {119} else if options.prepare_qa {118} else {85},"execution":"serial","jobs":results}),
         )
     }
     fn batch_model(
@@ -152,6 +166,7 @@ impl Store {
         let mut started = Instant::now();
         let mut prepared_qa = None;
         let mut publication = None;
+        let mut geojson = None;
         let result = (|| -> Result<Value, String> {
             let (data, _, revision) = &self.datasets[&dataset_key];
             let mut state = crate::model_start::build(data, config.start)?;
@@ -205,6 +220,23 @@ impl Store {
                 publication = Some(ack);
                 timings.insert(phase.into(), json!(started.elapsed().as_secs_f64()));
             }
+            if let Some(file) = &job.publication {
+                if let Some(path) = &file.geojson_output_path {
+                    phase = "geojson";
+                    started = Instant::now();
+                    let state = &self.values[&job.save_as].0;
+                    let mut ack = crate::river_geojson::build_native_file(
+                        &self.datasets[&dataset_key].0,
+                        &state["model"],
+                        &job.river_id,
+                        path.clone(),
+                        file.record_limit_bytes,
+                    )?;
+                    ack["key"] = json!(job.save_as);
+                    geojson = Some(ack);
+                    timings.insert(phase.into(), json!(started.elapsed().as_secs_f64()));
+                }
+            }
             phase = "result";
             started = Instant::now();
             // Move only the public results out; release all intermediate state.
@@ -241,9 +273,22 @@ impl Store {
                 if let Some(ack) = publication {
                     row["publication"] = ack;
                 }
+                if let Some(ack) = geojson {
+                    row["geojson"] = ack;
+                }
                 Ok(row)
             }
             Err(message) => {
+                if geojson.is_some() {
+                    let _ = std::fs::remove_file(
+                        job.publication
+                            .as_ref()
+                            .unwrap()
+                            .geojson_output_path
+                            .as_ref()
+                            .unwrap(),
+                    );
+                }
                 if publication.is_some() {
                     let _ = std::fs::remove_file(&job.publication.as_ref().unwrap().output_path);
                 }

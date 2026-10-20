@@ -1,5 +1,6 @@
 """Native GeoJSON feature assembly and strict compatibility serialization."""
 import math
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -31,9 +32,11 @@ def _read_staged_geojson(session, path, river_id, acknowledgement):
         raise ValueError("invalid GeoJSON file JSON") from error
 
 
-def collect(model, dataset, *, backend, rust_command, reference, output_path=None, retained_model_key=None):
+def collect(model, dataset, *, backend, rust_command, reference, output_path=None, retained_model_key=None, prepared_geojson=None):
     if backend not in {"python", "rust", "compare"}:
         raise ValueError("unknown river GeoJSON backend")
+    if prepared_geojson is not None and (retained_model_key is None or output_path is None or backend == "python"):
+        raise ValueError("Prepared GeoJSON requires its retained model and native file adapter")
     if backend == "python":
         return reference()
 
@@ -50,30 +53,32 @@ def collect(model, dataset, *, backend, rust_command, reference, output_path=Non
         return None if o is None else {"object_type": o.object_type, "osm_id": o.osm_id,
                                       "kind": o.kind, "label": name}
 
-    from .geojson_geometry_subset import geometry_request
-    roots = None
-    if retained_model_key is not None:
-        from .worker_session import RustWorkerSession
-        if not isinstance(rust_command, RustWorkerSession):
-            raise ValueError("retained GeoJSON requires a caller-owned worker session")
-        roots = rust_command.model_geojson_roots(retained_model_key, model.wikidata_id)
-    dataset_request = geometry_request(dataset, roots, model.wikidata_id)
-    if retained_model_key is None:
-        request = {"schema_version": 47, **dataset_request,
-                   "model": {**{k: getattr(model, k) for k in ("wikidata_id", "name", "main_path", "source_node_id", "mouth_node_id", "main_length_km")},
-                             "events": [event(e) for e in model.events],
-                             "branches": [branch(b) for b in model.branches],
-                             "passages": [obj(p, p.label) for p in model.passages],
-                             "mouth_receiver": obj(model.mouth_receiver, model.mouth_receiver.name if model.mouth_receiver else None),
-                             "source_waterbody": obj(model.source_waterbody, model.source_waterbody.name if model.source_waterbody else None),
-                             "source_branches": [{k: getattr(b, k) for k in ("way_id", "way_ids", "relation_id", "waterway_type", "name")}
-                                                 for b in model.source_branches]}}
-    else:
-        request = dataset_request
-    if output_path is not None:
+    request = None
+    if prepared_geojson is None:
+        from .geojson_geometry_subset import geometry_request
+        roots = None
+        if retained_model_key is not None:
+            from .worker_session import RustWorkerSession
+            if not isinstance(rust_command, RustWorkerSession):
+                raise ValueError("retained GeoJSON requires a caller-owned worker session")
+            roots = rust_command.model_geojson_roots(retained_model_key, model.wikidata_id)
+        dataset_request = geometry_request(dataset, roots, model.wikidata_id)
         if retained_model_key is None:
-            request["schema_version"] = 50
-        request["output_path"] = os.fspath(output_path)
+            request = {"schema_version": 47, **dataset_request,
+                       "model": {**{k: getattr(model, k) for k in ("wikidata_id", "name", "main_path", "source_node_id", "mouth_node_id", "main_length_km")},
+                                 "events": [event(e) for e in model.events],
+                                 "branches": [branch(b) for b in model.branches],
+                                 "passages": [obj(p, p.label) for p in model.passages],
+                                 "mouth_receiver": obj(model.mouth_receiver, model.mouth_receiver.name if model.mouth_receiver else None),
+                                 "source_waterbody": obj(model.source_waterbody, model.source_waterbody.name if model.source_waterbody else None),
+                                 "source_branches": [{k: getattr(b, k) for k in ("way_id", "way_ids", "relation_id", "waterway_type", "name")}
+                                                     for b in model.source_branches]}}
+        else:
+            request = dataset_request
+        if output_path is not None:
+            if retained_model_key is None:
+                request["schema_version"] = 50
+            request["output_path"] = os.fspath(output_path)
     known_coordinates = {(n.lon, n.lat) for n in dataset.nodes.values()}
 
     def number(n):
@@ -167,9 +172,25 @@ def collect(model, dataset, *, backend, rust_command, reference, output_path=Non
 
     file_bytes = None
     with staged_artifact(output_path) as staged:
-        if staged is not None:
+        if staged is not None and prepared_geojson is None:
             request["output_path"] = os.fspath(staged)
-        if retained_model_key is None:
+        if prepared_geojson is not None:
+            from .worker_session import RustWorkerSession
+            if not isinstance(rust_command, RustWorkerSession):
+                raise ValueError("prepared GeoJSON requires a caller-owned worker session")
+            if type(prepared_geojson) is not dict or set(prepared_geojson) != {'path','ack'}:
+                raise ValueError("invalid prepared GeoJSON handoff")
+            ack = prepared_geojson['ack']
+            if (type(ack) is not dict or set(ack) != {'key','file','sha256'}
+                    or ack['key'] != retained_model_key or type(ack['sha256']) is not str
+                    or len(ack['sha256']) != 64 or any(c not in '0123456789abcdef' for c in ack['sha256'])):
+                raise ValueError("invalid prepared GeoJSON acknowledgement")
+            file_bytes, data = _read_staged_geojson(rust_command, Path(prepared_geojson['path']), model.wikidata_id, ack['file'])
+            if hashlib.sha256(file_bytes).hexdigest() != ack['sha256']:
+                raise ValueError("invalid prepared GeoJSON hash")
+            actual = decode({'schema_version':1,'geojson':data})
+            staged.write_bytes(file_bytes)
+        elif retained_model_key is None:
             actual = _run(rust_command, "--river-geojson", request, 300, decoder=decode)
         else:
             from .worker_session import RustWorkerSession

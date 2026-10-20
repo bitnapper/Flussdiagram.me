@@ -320,11 +320,14 @@ def river_geojson_python(model, dataset):
     }
 
 
-def write_river_geojson(model, dataset, path, progress=None, *, backend="python", rust_command=None, retained_model_key=None):
+def write_river_geojson(model, dataset, path, progress=None, *, backend="python", rust_command=None, retained_model_key=None, prepared_geojson=None):
+    if prepared_geojson is not None and backend == "python":
+        raise ValueError("Prepared GeoJSON requires a native adapter")
     path = Path(path)
     if backend != "python":
         from .river_geojson_rust import collect
         collect(model, dataset, backend=backend, rust_command=rust_command, output_path=path, retained_model_key=retained_model_key,
+                **({"prepared_geojson":prepared_geojson} if prepared_geojson is not None else {}),
                 reference=lambda: river_geojson_python(model, dataset))
         if progress is not None:
             progress(f"GeoJSON: geschrieben nach {path}")

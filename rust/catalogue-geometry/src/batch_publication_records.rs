@@ -25,46 +25,7 @@ fn selection(
         .order
         .as_ref()
         .ok_or("missing publication dataset order")?;
-    let roots = crate::river_geojson::retained_roots(model, river_id)?;
-    let ids = |field: &str| -> Result<HashSet<i64>, String> {
-        roots[field]
-            .as_array()
-            .ok_or("invalid publication roots")?
-            .iter()
-            .map(|v| {
-                v.as_i64()
-                    .ok_or_else(|| "invalid publication root ID".into())
-            })
-            .collect()
-    };
-    let mut nodes = ids("node_ids")?;
-    let mut ways = ids("way_ids")?;
-    let mut pending: Vec<_> = ids("relation_ids")?.into_iter().collect();
-    let mut seen = HashSet::new();
-    while let Some(id) = pending.pop() {
-        if !seen.insert(id) {
-            continue;
-        }
-        if let Some(relation) = data.relations.get(&id) {
-            for member in &relation.members {
-                if let Some(id) = member.r#ref {
-                    match member.kind.as_str() {
-                        "way" => {
-                            ways.insert(id);
-                        }
-                        "relation" => pending.push(id),
-                        _ => (),
-                    }
-                }
-            }
-        }
-    }
-    // Geometry closure first: metadata-only Ways need tags, not extra coordinates.
-    for id in &ways {
-        if let Some(way) = data.ways.get(id) {
-            nodes.extend(&way.nodes);
-        }
-    }
+    let (mut nodes, mut ways) = geometry_ids(data, model, river_id)?;
     let relations: Vec<_> = order
         .relations
         .iter()
@@ -114,6 +75,54 @@ fn selection(
             .collect(),
         relation_ids: order.relations.clone(),
     })
+}
+
+pub(crate) fn geometry_ids(
+    data: &pbf::Imported,
+    model: &Value,
+    river_id: &str,
+) -> Result<(HashSet<i64>, HashSet<i64>), String> {
+    let roots = crate::river_geojson::retained_roots(model, river_id)?;
+    let ids = |field: &str| -> Result<HashSet<i64>, String> {
+        roots[field]
+            .as_array()
+            .ok_or("invalid publication roots")?
+            .iter()
+            .map(|v| {
+                v.as_i64()
+                    .ok_or_else(|| "invalid publication root ID".into())
+            })
+            .collect()
+    };
+    let mut nodes = ids("node_ids")?;
+    let mut ways = ids("way_ids")?;
+    let mut pending: Vec<_> = ids("relation_ids")?.into_iter().collect();
+    let mut seen = HashSet::new();
+    while let Some(id) = pending.pop() {
+        if !seen.insert(id) {
+            continue;
+        }
+        if let Some(relation) = data.relations.get(&id) {
+            for member in &relation.members {
+                if let Some(id) = member.r#ref {
+                    match member.kind.as_str() {
+                        "way" => {
+                            ways.insert(id);
+                        }
+                        "relation" => pending.push(id),
+                        _ => (),
+                    }
+                }
+            }
+        }
+    }
+    // Geometry closure first: metadata-only Ways need tags, not extra coordinates.
+    for id in &ways {
+        if let Some(way) = data.ways.get(id) {
+            nodes.extend(&way.nodes);
+        }
+    }
+    Ok((nodes, ways))
 }
 
 #[cfg(test)]
