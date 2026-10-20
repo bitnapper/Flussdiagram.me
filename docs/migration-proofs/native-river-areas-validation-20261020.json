@@ -53,10 +53,19 @@
       "result": "passed",
       "log_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
       "tail": []
+    },
+    "full_python": {
+      "result": "passed",
+      "log_sha256": "75d9779fa52b8cd0ceb436415960a759c5591d27406d92dfcb0672b1c1e293da",
+      "tail": [
+        "........................................................................ [ 99%]",
+        "...                                                                      [100%]",
+        "12459 passed in 373.38s (0:06:13)"
+      ]
     }
   },
   "source_verification": {
     "files": 476,
-    "result": "All exact against implementation Git tree before full suite and real acceptance."
+    "result": "All 476 exact before and after full suite; worker SHA unchanged."
   }
 }
