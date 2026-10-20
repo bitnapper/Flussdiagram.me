@@ -57,6 +57,7 @@ mod river_document;
 mod river_geojson;
 mod river_render_plan;
 mod river_svg;
+mod runtime_profile;
 mod seo_html;
 mod side_feature_assembly;
 mod side_groups;
@@ -396,6 +397,16 @@ fn export(mut request: Request, path: &Path, receive_seconds: f64) -> Result<Val
 fn main() {
     let result = (|| -> Result<(), String> {
         let args: Vec<_> = std::env::args_os().skip(1).collect();
+        if args.first().is_some_and(|s| s == "--native-build") {
+            let report = runtime_profile::run(&args[1..])?;
+            if report.get("help").is_none() {
+                println!("{report}");
+            }
+            if report["summary"]["failed"].as_u64().unwrap_or(0) > 0 {
+                std::process::exit(2);
+            }
+            return Ok(());
+        }
         if args.len() == 1 && args[0] == "--build-rivers" {
             let report = worker_protocol::build_rivers()?;
             println!("{report}");
