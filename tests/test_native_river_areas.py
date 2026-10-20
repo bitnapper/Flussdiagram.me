@@ -12,6 +12,7 @@ from riverfahrplan.areas import AreaIndex
 from riverfahrplan.osm import OsmDataset
 from riverfahrplan.pbf import load_pbf_dataset, REGIONAL_FILTER_EXPRESSIONS, BOUNDARY_FILTER_EXPRESSIONS
 from test_native_river_build import worker, osmium, pbf_fixtures, reference, prepare, execute, checked
+from test_native_river_build import data as two_rivers
 from test_native_river_cache import artifacts, STATE
 
 
@@ -136,7 +137,9 @@ def test_budget_failure_keeps_prior_files_and_state(worker,osmium,tmp_path):
 
 
 def test_failed_area_enrichment_preserves_prior_checkpoint(worker,osmium,tmp_path):
-    data=dataset();data.relations[6000].tags['name']='x'*50000
+    data=dataset()
+    data.merge_json({'elements':[dict(type='way',id=7000+n,nodes=[1000,1001,1002,1003,1000],
+        tags={'boundary':'protected_area','name':'x'*200+str(n)}) for n in range(100)]})
     source=pbf_fixtures.make_pbf(data.to_overpass_json(),tmp_path/'input.pbf',osmium)
     target=tmp_path/'output';plan=prepare.plan([source],['QTEST'],target,osmium_command=osmium)
     initial=checked(execute(worker,plan),target);before=artifacts(target)
@@ -150,10 +153,11 @@ def test_failed_area_enrichment_preserves_prior_checkpoint(worker,osmium,tmp_pat
 
 
 def test_boundary_import_once_across_batches_and_absent_on_hits(worker,osmium,tmp_path):
-    source=pbf_fixtures.make_pbf(dataset().to_overpass_json(),tmp_path/'input.pbf',osmium)
+    data=dataset();data.merge_json(two_rivers().to_overpass_json())
+    source=pbf_fixtures.make_pbf(data.to_overpass_json(),tmp_path/'input.pbf',osmium)
     calls=tmp_path/'calls';wrapper=tmp_path/'osmium'
     wrapper.write_text(f'#!/bin/sh\nprintf "%s\\n" "$*" >> "{calls}"\nexec "{osmium}" "$@"\n');wrapper.chmod(0o755)
-    target=tmp_path/'output';plan=prepare.plan([source],['QTEST','R900'],target,
+    target=tmp_path/'output';plan=prepare.plan([source],['QTEST','QOTHER'],target,
         osmium_command=wrapper,areas=True,batch_size=1)
     checked(execute(worker,plan),target)
     assert len(calls.read_text().splitlines())==2
@@ -190,8 +194,10 @@ def test_helper_exports_explicit_area_flag(osmium,tmp_path):
 
 
 def test_sigkill_checkpoint_already_contains_areas(worker,osmium,tmp_path):
-    source=pbf_fixtures.make_pbf(dataset().to_overpass_json(),tmp_path/'input.pbf',osmium)
-    target=tmp_path/'output';plan=prepare.plan([source],['QTEST']+[f'QABSENT{i}' for i in range(1000)]+['R900'],
+    data=dataset();data.merge_json(two_rivers().to_overpass_json())
+    data.nodes[1001].lon=data.nodes[1002].lon=10.2
+    source=pbf_fixtures.make_pbf(data.to_overpass_json(),tmp_path/'input.pbf',osmium)
+    target=tmp_path/'output';plan=prepare.plan([source],['QTEST']+[f'QABSENT{i}' for i in range(1000)]+['QOTHER'],
         target,osmium_command=osmium,areas=True,batch_size=1)
     request=tmp_path/'plan.json';request.write_text(json.dumps(plan))
     with request.open() as stream,(tmp_path/'stdout').open('w') as stdout,(tmp_path/'stderr').open('w') as stderr:
@@ -206,8 +212,8 @@ def test_sigkill_checkpoint_already_contains_areas(worker,osmium,tmp_path):
             if process.poll() is None:process.kill();process.wait(timeout=10)
     assert json.loads((target/'rivers/QTEST/river.json').read_text())['metadata']['traversed_areas']
     before=(target/'rivers/QTEST'/STATE).read_bytes()
-    plan.update(river_ids=['QTEST','R900'],incremental=True,batch_size=2)
+    plan.update(river_ids=['QTEST','QOTHER'],incremental=True,batch_size=2)
     report=checked(execute(worker,plan),target)
     assert report['cache']=={'incremental':True,'reused':1,'rebuilt':1}
     assert (target/'rivers/QTEST'/STATE).read_bytes()==before
-    assert json.loads((target/'rivers/R900/river.json').read_text())['metadata']['traversed_areas']
+    assert json.loads((target/'rivers/QOTHER/river.json').read_text())['metadata']['traversed_areas']
