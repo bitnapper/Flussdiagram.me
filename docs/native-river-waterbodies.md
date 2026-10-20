@@ -39,7 +39,9 @@ Pro Wasserfläche wird standardmäßig ein eingebettetes SVG erzeugt. Der neue I
 enthält unter `entries` die bestehenden Manifest-Einträge für Wasserflächen und
 unter `features` deren bestehende GeoJSON-Features. Seine Artefaktpfade beziehen
 sich auf den Build-Ausgabeordner. Er dient der folgenden regionalen Integration;
-ein globales Manifest, Katalogkacheln und die Website entstehen hier noch nicht.
+der optionale [globale Daten-Snapshot](native-global-publication.md) übernimmt
+diese Einträge in Manifest und Katalog samt Browserindex und Kacheln. Die
+Website-Ressourcen folgen separat.
 
 ## Cache, Veröffentlichung und Fehler
 
@@ -80,8 +82,8 @@ müssen weiterhin null sein.
 `phase_seconds`. Bei Treffern sind Phasen leer und die aktuelle Planschätzung
 null. Die Wasserflächen-Anzahl ist unabhängig von der bisherigen Gewässersumme.
 
-Die globale Manifest-/Katalog- und Website-Finalisierung sowie das installierbare
-native Standardprofil bleiben offen. Regionale CLI- und Backend-Standards werden
+Die HTML-/SEO-/Webressourcen-Finalisierung sowie das installierbare native
+Standardprofil bleiben offen. Regionale CLI- und Backend-Standards werden
 mit diesem Schritt nicht geändert.
 
 ## Abnahme

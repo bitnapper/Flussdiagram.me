@@ -140,8 +140,11 @@ Helfer vorbereitet. [Cache und Wiederaufnahme](docs/native-river-cache.md) laufe
 im Rust-Auftrag. Die optionale [Gebietszuordnung](docs/native-river-areas.md)
 ergänzt Hauptlauf- und Abzweigmetadaten vor der Checkpoint-Veröffentlichung;
 der optionale [Wasserflächen-Snapshot](docs/native-river-waterbodies.md) ergänzt
-verbundene stehende Gewässer mit Detaildaten und radialen SVGs. Die globale
-Manifest-/Katalog- und Website-Finalisierung folgt.
+verbundene stehende Gewässer mit Detaildaten und radialen SVGs. Die optionale
+[globale Datenveröffentlichung](docs/native-global-publication.md) ergänzt einen
+zusammenhängenden `site/`-Snapshot mit Manifest, Gesamtkatalog, Browserindex und
+Kacheln. HTML-/SEO-/Webressourcen-Finalisierung und das installierte native
+Laufzeitprofil bleiben offen.
 [Aufruf, Fehlervertrag und Abnahme](docs/native-river-build.md).
 `scripts/build-regional-site.sh` bleibt
 für bereits separat gerenderte Ausgabeordner erhalten.
