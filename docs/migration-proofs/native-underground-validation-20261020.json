@@ -1,0 +1,129 @@
+{
+  "schema_version": 1,
+  "implementation_commit": "e4f9dd5f9478a73bb961fac89b3897e6e789addd",
+  "parent_main": "7891d721d6750e787c31956f9f7d08ecefa4f640",
+  "worker_sha256": "ee3c464cca2856dde62857e8c939318e8c611c9a132ba75de5415babb78c0ee9",
+  "proof_sha256": "52d73d517e5b57933bd7e00d32bf6d13037e35451c409e6dfb4dbe78da1aa3c0",
+  "test_receipt": {
+    "source": "Successful tool output observed in this chat before runtime reset; tests were run on the unchanged implementation commit.",
+    "python_tests": 12335,
+    "python_seconds": 360.85,
+    "rust_tests": 87,
+    "targeted_tests": 297,
+    "targeted_seconds": 17.83,
+    "rust_fmt_check": true,
+    "rust_clippy_all_targets_deny_warnings": true,
+    "installed_wheel_smoke_outside_repository": true
+  },
+  "all_tracked_code": {
+    "blobs": 469,
+    "unchanged_from_tested_commit": true,
+    "verification": "Git trees compared after recovery"
+  },
+  "trace_checks": [
+    {
+      "pair": 1,
+      "variant": "control",
+      "mode": "fresh",
+      "trace_sha256": "74e63e5d485da82966bee2fcb018c87c5eac6acfe8602c0adfd93a56c2a95d98",
+      "trace_valid": true,
+      "retained_state_zero": true,
+      "workers_exited": true,
+      "rpc_errors": 0,
+      "memory_guard_triggered": false
+    },
+    {
+      "pair": 1,
+      "variant": "control",
+      "mode": "incremental",
+      "trace_sha256": "047290f11f4654e3f36474f19597a920b23b0a6dc0df9a4d951c60cce9dddbe5",
+      "trace_valid": true,
+      "retained_state_zero": true,
+      "workers_exited": true,
+      "rpc_errors": 0,
+      "memory_guard_triggered": false
+    },
+    {
+      "pair": 1,
+      "variant": "prepared",
+      "mode": "fresh",
+      "trace_sha256": "1324091aea71b1f52a8e7d724bfe91d329398a8742d5240b14756b75c91433cf",
+      "trace_valid": true,
+      "retained_state_zero": true,
+      "workers_exited": true,
+      "rpc_errors": 0,
+      "memory_guard_triggered": false
+    },
+    {
+      "pair": 1,
+      "variant": "prepared",
+      "mode": "incremental",
+      "trace_sha256": "69f84e5e2f374f80d00fdf1bdd21fb578c6854e9526066156df8d69e7a971b02",
+      "trace_valid": true,
+      "retained_state_zero": true,
+      "workers_exited": true,
+      "rpc_errors": 0,
+      "memory_guard_triggered": false
+    },
+    {
+      "pair": 2,
+      "variant": "prepared",
+      "mode": "fresh",
+      "trace_sha256": "3f062da87ac541b086ba48818642ae5481f67a783829c4daa12d5bedd70edbde",
+      "trace_valid": true,
+      "retained_state_zero": true,
+      "workers_exited": true,
+      "rpc_errors": 0,
+      "memory_guard_triggered": false
+    },
+    {
+      "pair": 2,
+      "variant": "prepared",
+      "mode": "incremental",
+      "trace_sha256": "111f0382c178c6c162009d808c35a465c2895099ee5986f955646c0a86bffece",
+      "trace_valid": true,
+      "retained_state_zero": true,
+      "workers_exited": true,
+      "rpc_errors": 0,
+      "memory_guard_triggered": false
+    },
+    {
+      "pair": 2,
+      "variant": "control",
+      "mode": "fresh",
+      "trace_sha256": "c33bc786a08316494d8ce5bb321683ffdfa7d08b78868bac5e4c1c353f5058a4",
+      "trace_valid": true,
+      "retained_state_zero": true,
+      "workers_exited": true,
+      "rpc_errors": 0,
+      "memory_guard_triggered": false
+    },
+    {
+      "pair": 2,
+      "variant": "control",
+      "mode": "incremental",
+      "trace_sha256": "62b9ff4815e3ef875b10143427b9119eb1fa1738fc5091d33215540f1e9abb67",
+      "trace_valid": true,
+      "retained_state_zero": true,
+      "workers_exited": true,
+      "rpc_errors": 0,
+      "memory_guard_triggered": false
+    }
+  ],
+  "public_files": 1056,
+  "public_hashes_equal_previous_acceptance": true,
+  "cache_states": 32,
+  "cache_and_qa_equality": "Asserted during the original measurements before each checkpoint; retained hashes and summary preserved in comparison report.",
+  "qa_summary": {
+    "findings": 390,
+    "errors": 351,
+    "warnings": 39
+  },
+  "retained_raw_traces_revalidated_after_recovery": true,
+  "limitations": [
+    "Two complete opposite-order comparisons of one pinned regional selection.",
+    "Elapsed job phases overlap and are not CPU time; RSS is sampled and may count shared pages more than once.",
+    "Incremental runs skip the changed model phases.",
+    "Third comparison is excluded because its raw measurement files were not durably checkpointed before runtime reset."
+  ]
+}

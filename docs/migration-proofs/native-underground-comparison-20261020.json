@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
-  "completed": false,
-  "design": "Three comparison pairs in alternating order, C/P P/C C/P. Each invocation runs a fresh output build followed by its own explicit incremental build. Same source, binary, selection and parameters; only branches.reuse_underground differs.",
+  "completed": true,
+  "design": "Two complete comparison pairs in opposite orders C/P and P/C, each with fresh output and explicit incremental follow-up; same source, binary, selection and parameters, only branches.reuse_underground differs.",
   "scope": "Elapsed CLI/build phases and sampled process-tree RSS for one pinned 32-river regional cohort; no imposed cold OS cache, no Germany-wide or statistical guarantee.",
   "schedule": [
     [
@@ -19,14 +19,6 @@
     [
       2,
       "control"
-    ],
-    [
-      3,
-      "control"
-    ],
-    [
-      3,
-      "prepared"
     ]
   ],
   "runs": [
@@ -7054,5 +7046,37 @@
     "warnings": 39
   },
   "qa_sha256": "afa57d5f418deabad41862066f6ec776f83ad4db6a2013dfadfd6e590d855159",
-  "public_files_equal_previous_acceptance": true
+  "public_files_equal_previous_acceptance": true,
+  "timed_pairs": 2,
+  "preservation_scope": "This report includes the eight builds durably checkpointed in Git. A third comparison completed in the original session but its raw files were lost on runtime reset; it is excluded from this report and its medians.",
+  "medians": {
+    "control": {
+      "fresh": {
+        "cli_seconds": 93.01517642400017,
+        "peak_rss_bytes": 3601479680.0,
+        "native_model_batch_seconds": 41.9585,
+        "branches_summed_seconds": 20.185345366
+      },
+      "incremental": {
+        "cli_seconds": 49.962473396499945,
+        "peak_rss_bytes": 3053187072.0,
+        "native_model_batch_seconds": 0.0,
+        "branches_summed_seconds": 0.0
+      }
+    },
+    "prepared": {
+      "fresh": {
+        "cli_seconds": 84.99636451850006,
+        "peak_rss_bytes": 3602372608.0,
+        "native_model_batch_seconds": 34.224000000000004,
+        "branches_summed_seconds": 9.316789146
+      },
+      "incremental": {
+        "cli_seconds": 49.74448998449998,
+        "peak_rss_bytes": 3046098944.0,
+        "native_model_batch_seconds": 0.0,
+        "branches_summed_seconds": 0.0
+      }
+    }
+  }
 }

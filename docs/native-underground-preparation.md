@@ -58,8 +58,8 @@ mit gleichen IDs sowie ungültige Kontext-/Topologieabfragen. Die bisherigen
 unabhängigen Python-Referenzprüfungen bleiben Teil der Abnahme.
 
 Die reale Messung verwendet dieselbe gepinnte Niedersachsen-Auswahl mit 32
-Gewässern und drei Vergleiche in der Reihenfolge Kontrolle/Standard,
-Standard/Kontrolle, Kontrolle/Standard. Jede Variante erzeugt einen neuen
+Gewässern und zwei vollständige Vergleiche in entgegengesetzter Reihenfolge:
+Kontrolle/Standard und Standard/Kontrolle. Jede Variante erzeugt einen neuen
 Ausgabeordner und führt danach einen expliziten inkrementellen Build aus.
 Beide Varianten verwenden denselben finalen Worker
 (`ee3c464cca2856dde62857e8c939318e8c611c9a132ba75de5415babb78c0ee9`),
@@ -67,6 +67,49 @@ dieselben Paket-/Profilerquellen, Backend-Kennungen und Parameter. Ein kalter
 Betriebssystem-Dateicache wird nicht erzwungen. Auswertung und Quellenprüfungen
 des Elternprozesses liegen außerhalb der gemessenen CLI-Zeit.
 
-Die Ergebnisse des kontrollierten Vergleichs werden nach Abschluss ergänzt.
-Eine allgemeine Beschleunigung oder RAM-Einsparung wird daraus nicht vorab
-abgeleitet.
+Der [Vergleichsbericht](migration-proofs/native-underground-comparison-20261020.json)
+enthält acht dauerhaft gesicherte Builds mit verlustlosen, SHA-geprüften RPC-Traces.
+Die [Abnahmeprüfungen](migration-proofs/native-underground-validation-20261020.json)
+halten den beobachteten Teststand und die erneut geprüften Traces fest. Alle 469
+verfolgten Code-/Testdateien entsprechen unverändert dem getesteten
+Implementierungscommit `e4f9dd5f9478a73bb961fac89b3897e6e789addd`.
+
+| Frischer Build, CLI-Sekunden | Kontrolle | Vorbereitung je Gewässer | Kürzer |
+| --- | ---: | ---: | ---: |
+| Vergleich 1, Kontrolle zuerst | 91,41 | 85,61 | 6,3 % |
+| Vergleich 2, Vorbereitung zuerst | 94,63 | 84,38 | 10,8 % |
+
+| Median der zwei frischen Läufe | Kontrolle | Vorbereitung je Gewässer | Differenz aus Medianen |
+| --- | ---: | ---: | ---: |
+| CLI-Zeit, Sekunden | 93,02 | 85,00 | −8,6 % |
+| Native Modellbatches, Wandzeit in Sekunden | 41,96 | 34,22 | −18,4 % |
+| `branches`, aufsummierte Auftragssekunden | 20,19 | 9,32 | −53,8 % |
+| Abgetasteter Prozessbaum-RSS, MiB | 3.434,64 | 3.435,49 | praktisch unverändert |
+
+Der frische Build ist in beiden Vergleichen schneller. Die Aussage gilt für
+diese Auswahl mit zwei nativen Workern und Batchgröße vier. Die aufsummierten
+Auftragszeiten überlappen und sind keine CPU-Zeit. Der abgetastete Prozessbaum-RSS
+kann geteilte Seiten mehrfach zählen; ein Gesamt-RAM-Gewinn ist hier nicht belegt.
+
+Die inkrementellen Mediane betragen 49,96 beziehungsweise 49,74 Sekunden. Alle
+vier Cache-Läufe verwenden 32 Gewässer wieder und führen keine nativen
+Modellphasen aus; ihre Zeitdifferenz wird dieser Änderung nicht zugerechnet.
+Alle acht Builds liefern dieselben 1.056 öffentlichen Dateien, auch gegenüber
+der vorherigen Abnahme. Die vier abschließenden Ausgabeordner wurden auf dieselben
+32 Cache-States, Gewässerstatus und 390 QA-Findings geprüft. Alle Worker sind
+beendet und die gehaltenen Bestände vor Manifest und Shutdown freigegeben.
+Keine fehlgeschlagenen Gewässer, RPC-Fehler oder Speicherwächter-Auslösungen.
+
+Ein dritter Vergleich wurde im ursprünglichen Lauf ebenfalls abgeschlossen und
+geprüft. Seine Rohmessdateien waren beim Zurücksetzen der Arbeitsumgebung noch
+nicht in Git gesichert. Er ist aus dieser Abnahme und allen Kennzahlen ausgeschlossen.
+Die acht gesicherten Traces wurden nach Wiederherstellung erneut geprüft; die
+oben genannten Tests beziehen sich auf den unveränderten Implementierungscommit.
+
+## Nächste gemessene Grenze
+
+Nach der Änderung ist `side_networks` mit 12,74 aufsummierten Auftragssekunden im
+Median die größte Modellphase; es folgen `features` mit 10,53 und `branches` mit
+9,32 Sekunden. Als nächstes folgt die genauere Untersuchung der Seitennetze.
+Benchmark-, Netzwerk-/Wikidata- und geeignete Verwaltungshelfer bleiben Python.
+
