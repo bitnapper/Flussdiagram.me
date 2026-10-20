@@ -14,7 +14,8 @@ WORKER=ROOT/'rust/catalogue-geometry/target/release/riverfahrplan-catalogue-geom
 OSMIUM='/workspace/scratch/34ed4e7a8aa1/osmium-runtime/usr/bin/osmium'
 WORK=Path('/tmp/native-river-areas-20261020');OUT=ROOT/'docs/migration-proofs/native-river-areas-20261020.json'
 REFERENCE=json.loads(Path('/tmp/areas-reference.json').read_text())
-OLD=json.loads(zlib.decompress(base64.b64decode(REFERENCE['native_report_zlib_base64'])))
+oldraw=zlib.decompress(base64.b64decode(REFERENCE['native_report_zlib_base64']))
+assert hashlib.sha256(oldraw).hexdigest()==REFERENCE['native_report_sha256'];OLD=json.loads(oldraw)
 
 def digest(path):
     h=hashlib.sha256()
@@ -77,10 +78,12 @@ else:
         path=guards/name;path.write_text(f'#!/bin/sh\necho called > "{WORK}/python-called"\nexit 97\n');path.chmod(0o755)
     proof=dict(schema_version=1,completed=False,implementation_commit='ab3afeb53943b6c8507bd4e99b8f3660a8be933d',
         input=REFERENCE['input'],selection=REFERENCE['selection'],worker_sha256=digest(WORKER),osmium_sha256=digest(OSMIUM),
-        tracked_source_test_blobs_verified=count,reference_acceptance='native-river-build-20261020.json',runs=[],
+        tracked_source_test_blobs_verified=count,reference_acceptance='native-river-build-20261020.json',
+        reference_report_sha256=REFERENCE['native_report_sha256'],runs=[],
         scope='Functional area integration, Python geometry parity, cache hits and enriched-file repair on 32 pinned rivers; no full-region performance or RSS claim.')
 assert digest(WORKER)==proof['worker_sha256'] and digest(OSMIUM)==proof['osmium_sha256']
 phase=len(proof['runs']);assert phase<4
+print(f'phase {phase}: native build starting',flush=True)
 target=WORK/('plain' if phase==0 else 'enriched')
 plan=helper.plan([PBF],REFERENCE['selection']['river_ids'],target,osmium_command=OSMIUM,
     batch_size=4,areas=phase>0,incremental=phase>=2)
@@ -93,6 +96,7 @@ with request.open() as stream,stdout.open('w') as output,stderr.open('w') as err
     process=subprocess.run([str(WORKER),'--build-rivers'],stdin=stream,stdout=output,stderr=errors,
         env={**os.environ,'PATH':str(WORK/'guards'),'PYTHONPATH':'/nonexistent'},timeout=900)
 elapsed=time.perf_counter()-started
+print(f'phase {phase}: native build finished ({process.returncode})',flush=True)
 assert process.returncode==0,stderr.read_text();assert not (WORK/'python-called').exists()
 raw=stdout.read_bytes();report=json.loads(raw)
 assert report==json.loads((target/'build-report.json').read_text()) and report['completed']
@@ -111,6 +115,7 @@ row=dict(mode=['plain-baseline','area-enriched','all-hits','enriched-file-repair
     model_qa_identical=383,structural_qa_identical=7,all_retained_cleared=True)
 if phase==1:
     assert report['cache']['rebuilt']==32 and report['areas']['index_prepared']
+    print('independent Python area reference starting',flush=True)
     row['independent_python_reference']=independent_reference(target)
 if phase>=2:
     prior=proof['runs'][1];assert actual==prior['public_files_sha256']
