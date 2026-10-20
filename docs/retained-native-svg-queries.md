@@ -34,3 +34,10 @@ Altarmfilterung, wiederholte Objektidentitäten, native Batch-Referenzfälle,
 Standalone-SVGs und Fehlerbereinigung ab. Zusätzlich werden Schema 96 und 121
 direkt auf gleiche Pläne und gleiche SVG-Bytes geprüft. Reale regionale
 Laufzeit- oder RSS-Gewinne werden aus diesen Vertragsprüfungen nicht abgeleitet.
+
+Prüfstand vom 20. Oktober 2026: 134 gezielte Python-Tests und die vollständige
+Suite mit 12.131 Tests bestanden (316,85 s), jeweils mit aktiviertem Rust-Worker
+und für die Gesamtsuite verfügbarem osmium. Außerdem bestanden 79 Rust-Tests,
+`cargo fmt --check`, Clippy für alle Targets mit `-D warnings` und der
+Wheel-Smoke-Test außerhalb des Quellverzeichnisses. Quell- und Binärhashes sowie
+die Prüfkommandos stehen im [maschinenlesbaren Beleg](migration-proofs/retained-native-svg-queries-20261020.json).

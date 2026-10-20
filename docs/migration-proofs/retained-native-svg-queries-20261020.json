@@ -1,0 +1,55 @@
+{
+  "schema_version": 1,
+  "date": "2026-10-20",
+  "implementation_commit": "ca2ee7b22a25e7423d00cc06c91bcd29fd1d390a",
+  "parent_commit": "ae6d42d76d83afb9334b3353688fc0922493d684",
+  "scope": "Retained SVG query preparation, schema 121; Python model reconstruction still required",
+  "python": "3.12.14",
+  "worker_sha256": "88df7d27136b23d6c36604c2ca89cdc452a4ea7869feba5e29b976d390207e4f",
+  "files": {
+    "PROJECT.md": "9dc2d6aca99a14eabd689bbf2938b266f6e356e3279e38b67a9e3242d79e132e",
+    "docs/retained-native-svg-queries.md": "eaa19bcacb746ae23d3a804789c0385f2df2d2d37d4805b3287ac885fbe5bd88",
+    "rust/catalogue-geometry/src/river_document.rs": "90621673db456823f5ef4bc8d0e408065ce7dee1c0e29ddb9d319b30beb0fa62",
+    "rust/catalogue-geometry/src/worker_publication.rs": "5dd3995dc5615a31fdca1b49656ee8452d36c906b35f8f2f2bb00a1851aeb311",
+    "src/riverfahrplan/river_document_rust.py": "9a52b547910cd3a09c66f3d3fb79bf2c85b4d08385ea4253dfecd9f7be1f2350",
+    "src/riverfahrplan/river_render_plan_rust.py": "9a4bbba19c9e204598f5920b455552d1eb2aa7e3f7664dd33cace02971463f1d",
+    "src/riverfahrplan/worker_session.py": "0754fd1e293368bab16cabe7f9bea1d1b7eef5bee9f83dd8c26242d38d96d4c6",
+    "tests/test_retained_model_svg.py": "c0147e9cd550a295d13c31fd59de0888785cb85d40065f3b90a931d73b7317cd",
+    "tests/test_retained_svg_queries.py": "8b3bce3e98df6dfef76944e7cb51d69342736523b590600bb14c27b386a83f7c"
+  },
+  "checks": {
+    "targeted_python": {
+      "passed": 134,
+      "seconds": 6.96
+    },
+    "rust": {
+      "passed": 79
+    },
+    "cargo_fmt_check": "passed",
+    "clippy_all_targets_deny_warnings": "passed",
+    "installed_wheel_outside_repository": "passed",
+    "full_python": {
+      "passed": 12131,
+      "seconds": 316.85,
+      "rust_worker_enabled": true,
+      "osmium_enabled": true,
+      "summary": "12131 passed in 316.85s (0:05:16)"
+    }
+  },
+  "performance_claim": null,
+  "regional_performance_benchmark": false,
+  "limitations": [
+    "No measured regional speedup or RSS claim",
+    "Schema 87 model transfer and Python reconstruction remain",
+    "Python still independently validates native SVG plans and computes object identity tokens",
+    "Schema 96 remains supported"
+  ],
+  "commands": {
+    "python": "PYTHONPATH=src RIVERFAHRPLAN_TEST_RUST_COMMAND=<release-worker> RIVERFAHRPLAN_TEST_OSMIUM_COMMAND=<osmium> python -m pytest -q --tb=short",
+    "targeted_python": "python -m pytest -q tests/test_retained_svg_queries.py tests/test_retained_model_svg.py tests/test_retained_standalone_svg.py tests/test_svg_single_plan.py --tb=short",
+    "rust": "cargo test --manifest-path rust/catalogue-geometry/Cargo.toml",
+    "format": "cargo fmt --manifest-path rust/catalogue-geometry/Cargo.toml --check",
+    "clippy": "cargo clippy --manifest-path rust/catalogue-geometry/Cargo.toml --all-targets -- -D warnings",
+    "wheel": "bash scripts/smoke-test-wheel.sh"
+  }
+}
