@@ -7550,5 +7550,17 @@
         "side_networks_summed_seconds": 0.0
       }
     }
-  }
+  },
+  "verification": {
+    "original_traces_verified": 8,
+    "public_files_identical": 1056,
+    "cache_states_identical": 32,
+    "qa_findings_identical": 390,
+    "rpc_errors": 0,
+    "all_workers_exited": true,
+    "retained_state_cleared": true,
+    "tracked_code_test_blobs_exact_before_and_after": 470,
+    "expected_git_tree": "31d76b0aebdc351a32b2a6a04ae0d37dea63715a"
+  },
+  "interpretation": "Side-network elapsed job sums decreased in this cohort. Overall CLI and native-batch medians increased; no additional end-to-end or memory improvement established. Incremental jobs do not execute the changed phase. Only two observations per variant/mode; unchanged phases also vary."
 }
