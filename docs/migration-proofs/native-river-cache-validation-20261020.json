@@ -64,6 +64,48 @@
   "regression": "Exported plans deep-copy shared Unicode/feature rule objects; targeted source-classification and complete suite pass after the isolation fix.",
   "source_verification": {
     "files": 475,
-    "result": "all exact before real acceptance"
+    "result": "All 475 exact before and after every real acceptance phase and at final audit."
+  },
+  "real_acceptance": {
+    "proof": "native-river-cache-20261020.json",
+    "completed": true,
+    "phases": [
+      {
+        "mode": "interrupted-fresh",
+        "cache": null,
+        "exit_code": -9
+      },
+      {
+        "mode": "resumed",
+        "cache": {
+          "incremental": true,
+          "rebuilt": 31,
+          "reused": 1
+        },
+        "exit_code": 0
+      },
+      {
+        "mode": "all-hits",
+        "cache": {
+          "incremental": true,
+          "rebuilt": 0,
+          "reused": 32
+        },
+        "exit_code": 0
+      },
+      {
+        "mode": "one-file-repair",
+        "cache": {
+          "incremental": true,
+          "rebuilt": 1,
+          "reused": 31
+        },
+        "exit_code": 0
+      }
+    ],
+    "public_files_byte_identical": 96,
+    "qa_identical": 390,
+    "compressed_plans_and_reports_sha256_verified": true,
+    "final_artifact_sha256_verified": true
   }
 }
