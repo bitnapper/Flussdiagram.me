@@ -14,6 +14,8 @@ pub(super) struct Request {
     schema_version: u32,
     #[serde(default)]
     incremental: bool,
+    #[serde(default)]
+    areas: bool,
     paths: Vec<String>,
     osmium_command: String,
     filters: Vec<String>,
@@ -120,6 +122,19 @@ fn publish(
         "metadata_file":row["metadata"],"metadata_limit_bytes":r.file_limit_bytes,
         "output_path":directory.join("river.json")}),
     )?;
+    let area_started = Instant::now();
+    if r.areas {
+        let enriched = directory.join("river.areas.json");
+        crate::area_json::enrich_dataset(
+            json!({"schema_version":106,"river_id":id,
+                "input_path":directory.join("river.json"),"output_path":enriched,
+                "input_limit_bytes":r.file_limit_bytes}),
+            &store.area_indices["areas"],
+            &store.datasets["region"].0,
+        )?;
+        fs::rename(enriched, directory.join("river.json")).map_err(|e| e.to_string())?;
+    }
+    let area_seconds = area_started.elapsed().as_secs_f64();
     let mut svg = r.svg_request.clone();
     svg["output_path"] = json!(directory.join("river.svg"));
     store.model_svg_file(key, id, 125, svg)?;
@@ -135,7 +150,10 @@ fn publish(
             r.file_limit_bytes,
         )?);
     }
-    Ok(json!({"files":files,"facts":store.model_publication(key,id,124)?["facts"]}))
+    Ok(
+        json!({"files":files,"facts":store.model_publication(key,id,124)?["facts"],
+        "area_seconds":if r.areas {area_seconds} else {0.0}}),
+    )
 }
 pub(super) fn run(mut r: Request) -> Result<Value, String> {
     validate(&r)?;
@@ -213,6 +231,8 @@ pub(super) fn run(mut r: Request) -> Result<Value, String> {
     let mut reused_count = 0;
     let mut rows = Vec::new();
     let mut batches = Vec::new();
+    let mut area_index = Value::Null;
+    let mut area_index_seconds = 0.0;
     for (number, ids) in r.river_ids.chunks(r.batch_size).enumerate() {
         let checks: Vec<_> = ids
             .iter()
@@ -233,6 +253,19 @@ pub(super) fn run(mut r: Request) -> Result<Value, String> {
             .collect();
         let mut batch_rows = std::collections::VecDeque::new();
         if !pending.is_empty() {
+            // Hits already bind final enriched files. Import boundaries once,
+            // only for rebuilding, within the shared retained budget.
+            if r.areas && store.area_indices.is_empty() {
+                let phase = Instant::now();
+                area_index = store.area_index_pbf(
+                    "areas".into(),
+                    103,
+                    json!({"paths":r.paths,"osmium_command":r.osmium_command,
+                        "geos_library":r.model_configuration["features"]["geos_library"],
+                        "geos_version":r.model_configuration["features"]["geos_version"]}),
+                )?;
+                area_index_seconds = phase.elapsed().as_secs_f64();
+            }
             let jobs: Vec<batch::Job> = pending
                 .iter()
                 .map(|(i, id)| {
@@ -298,6 +331,10 @@ pub(super) fn run(mut r: Request) -> Result<Value, String> {
                         let result = publish(&store, &key, id, &original, &directory, &r)?;
                         row["files"] = result["files"].clone();
                         row["facts"] = result["facts"].clone();
+                        if r.areas {
+                            row["phase_seconds"]["area_enrichment"] =
+                                result["area_seconds"].clone();
+                        }
                         row["phase_seconds"]["publication"] = json!(phase.elapsed().as_secs_f64());
                         cache::save(&directory, &signature, id, &row)?;
                         cache::commit(&r.output_path, &directory, id)?;
@@ -338,27 +375,36 @@ pub(super) fn run(mut r: Request) -> Result<Value, String> {
         fs::remove_dir_all(&work).map_err(|e| e.to_string())?;
         fs::create_dir(&work).map_err(|e| e.to_string())?;
     }
+    if let Some(index) = store.area_indices.remove("areas") {
+        store.area_bytes -= index.bytes;
+        drop(index);
+    }
     store.discard_batch_key("region");
     if !store.values.is_empty()
         || !store.datasets.is_empty()
         || !store.regional_indices.is_empty()
+        || !store.area_indices.is_empty()
         || store.bytes != 0
         || store.dataset_bytes != 0
         || store.regional_bytes != 0
+        || store.area_bytes != 0
     {
         return Err("native build retained state was not released".into());
     }
     let failed = rows.iter().filter(|row| row["status"] != "ok").count();
     let report = json!({"schema_version":127,"completed":true,
-        "scope":"river files with native cache; no areas, standing waters or regional website",
+        "scope":"river files with native cache and optional areas; no standing waters or regional website",
+        "areas":{"enabled":r.areas,"index_prepared":!area_index.is_null(),"index":area_index},
         "cache":{"incremental":r.incremental,"reused":reused_count,"rebuilt":rows.len()-failed-reused_count},
         "summary":{"requested":rows.len(),"rendered":rows.len()-failed,"failed":failed},
         "dataset_counts":imported["dataset_counts"],"workers":r.workers,"batch_size":r.batch_size,
         "structural_qa":structural_qa,
         "timings":{"import_seconds":import_seconds,"index_seconds":index_seconds,
             "structural_qa_seconds":structural_qa_seconds,
+            "area_index_seconds":area_index_seconds,
             "total_seconds":started.elapsed().as_secs_f64()},"batches":batches,"rivers":rows,
         "retained_after":{"values":store.values.len(),"datasets":store.datasets.len(),
+            "area_indices":store.area_indices.len(),"area_bytes":store.area_bytes,
             "regional_indices":store.regional_indices.len(),"json_bytes":store.bytes,
             "dataset_bytes":store.dataset_bytes,"regional_bytes":store.regional_bytes}});
     cache::report(&r.output_path, &report)?;
