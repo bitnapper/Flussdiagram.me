@@ -227,8 +227,13 @@ pub(super) fn publish(
             )
         })
         .collect();
+    let web = r
+        .website
+        .as_ref()
+        .map(|w| website::prepare(w, r.file_limit_bytes))
+        .transpose()?;
     let signature = hash(&json!({"schema_version":1,"base":base,"rivers":selected,
-        "waterbodies_enabled":r.waterbodies,"waterbody_files":water.get("files")}));
+        "website":web.as_ref().map(|w|&w.signature),"waterbodies_enabled":r.waterbodies,"waterbody_files":water.get("files")}));
     if r.incremental {
         if let Some(result) = reused(&r.output_path, &signature, r.file_limit_bytes) {
             return Ok(result);
@@ -348,6 +353,7 @@ pub(super) fn publish(
         .0
         .checked_add(manifest.len())
         .and_then(|n| n.checked_mul(16))
+        .and_then(|n| n.checked_add(web.as_ref().map_or(0, |w| w.estimated_bytes)))
         .ok_or("publication plan estimate overflow")?;
     let held = store
         .bytes
@@ -366,7 +372,18 @@ pub(super) fn publish(
     let tiles = crate::catalogue_tiles::publish(json!({"schema_version":53,"catalogue":catalogue,
         "manifest":serde_json::from_str::<Value>(&manifest).map_err(|e|e.to_string())?,
         "geos_library":runtime["geos_library"],"geos_version":runtime["geos_version"],"output_dir":target}))?;
-    let result = json!({"enabled":true,"cache_status":"published","rivers":selected.len(),"waterbodies":water_count,
+    let website = match (&r.website, web) {
+        (Some(request), Some(prepared)) => website::publish(
+            request,
+            prepared,
+            &target,
+            &serde_json::from_str::<Value>(&manifest).map_err(|e| e.to_string())?,
+            &r.casefold,
+            r.file_limit_bytes,
+        )?,
+        _ => json!({"enabled":false}),
+    };
+    let result = json!({"enabled":true,"website":website,"cache_status":"published","rivers":selected.len(),"waterbodies":water_count,
         "catalogue_features":catalogue["features"].as_array().unwrap().len(),"tiles":tiles["files"].as_array().ok_or("invalid publication tiles")?.len(),
         "estimated_plan_bytes":estimate,"files":snapshot_files(&target,r.file_limit_bytes)?,"phase_seconds":{"total":started.elapsed().as_secs_f64()}});
     let state = json!({"schema_version":1,"signature":signature,"result_sha256":hash(&result),"result":result});

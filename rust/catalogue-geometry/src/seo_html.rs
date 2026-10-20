@@ -384,6 +384,9 @@ fn build(r: Request) -> Result<Value, String> {
     std::fs::rename(owned.path(), stage.join("result")).map_err(|e| e.to_string())?;
     Ok(json!({"schema_version":116,"records":r.records.len(),"pages":last.len(),"files":files}))
 }
+pub(crate) fn publish(request: Value) -> Result<Value, String> {
+    build(serde_json::from_value(request).map_err(|e| e.to_string())?)
+}
 pub fn run() -> Result<Value, String> {
     build(crate::worker_protocol::read_request().map_err(|e| e.to_string())?)
 }
