@@ -97,7 +97,8 @@ Auswahl wie die vorherigen Abnahmen. Alle 96 Gewässerdateien sind bytegleich zu
 bestehenden nativen Modell-/Python-Veröffentlichungsweg; 383 Modell- und sieben
 Structural-QA-Befunde sind einschließlich ihrer Details identisch. Alle
 abschließenden Retained-Zähler sind null. Plan, Eingabe-/Binary-Hashes,
-Originalbericht und Dateihashes sind gespeichert; das
+Originalbericht und Dateihashes sind gespeichert. Rohbericht, Plan und
+Referenzzeilen sind verlustfrei komprimiert und per SHA-256 gebunden; das
 [ausgeführte Prüfskript](migration-proofs/native-river-build-20261020.py) ist archiviert.
 
 Synthetische Tests vergleichen acht Referenzfälle seriell und parallel, alle
