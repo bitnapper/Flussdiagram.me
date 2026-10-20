@@ -61,15 +61,16 @@ Der Helfer überschreibt ebenfalls keinen vorhandenen Plan.
   kompakte Gewässerfakten, Batches, Phasenzeiten und die abschließenden
   Retained-Zähler. Der Bericht ist kein regionaler Schema-2-Build-Report.
 * Modellfehler stoppen weitere Gewässer nicht. Scheitert eine Veröffentlichung,
-  werden ihre bereits geschriebenen Dateien entfernt; es entsteht kein halbes
-  veröffentlichtes Gewässer. Erfolgreiche andere Gewässer bleiben erhalten.
+  wird ihr Staging verworfen; es entsteht kein halbes veröffentlichtes Gewässer.
+  Bei einem Ersatz bleiben die bisherigen Dateien erhalten. Erfolgreiche andere
+  Gewässer bleiben ebenfalls erhalten.
 * Dateien und Cachezustand werden zunächst im Staging erstellt und gemeinsam
   je Gewässer veröffentlicht. Bestätigte Gewässer sind sofort wiederaufnehmbar.
   Fortschritts- und Abschlussbericht werden atomar ersetzt. Dies ist keine
   atomare Umschaltung eines vorhandenen regionalen Webbestands.
 * Bei behandelten fatalen Fehlern bleiben bestehende oder bereits bestätigte
-  Ausgaben erhalten. Ein neuer Ordner ohne bestätigtes Gewässer wird entfernt. Retained-Region, Indizes und Modelle gehören dem
-  Auftrag; bei normalem Abschluss sind die berichteten Zähler null.
+  Ausgaben erhalten. Ein neuer Ordner ohne bestätigtes Gewässer wird entfernt.
+  Retained-Region, Indizes und Modelle gehören dem Auftrag; bei normalem Abschluss sind die berichteten Zähler null.
 * Exit 0: alle Gewässer erfolgreich; Exit 2: vollständiger Bericht mit einzelnen
   Gewässerfehlern; Exit 1: strukturell ungültiger Plan oder fataler Fehler, Fehlermeldung auf
   stderr. Ungültige fachliche Modell-/Rendereroptionen können als Fehler der
