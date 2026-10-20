@@ -61,3 +61,22 @@ Der JSON-Dateischreiber überträgt die validierten Metadaten derzeit weiterhin
 an Rust. Die direkte Wiederverwendung dieser Datei beim nativen Schreiben und
 eine kompakte Modellprojektion sind die nächsten zusammenhängenden Schritte.
 Aus dieser Vorbereitung allein wird kein Laufzeit- oder RSS-Gewinn abgeleitet.
+
+## Abnahme vom 20. Oktober 2026
+
+120 gezielte Python-Tests, darunter 47 neue Prüfungen, und die vollständige Suite
+mit 12.260 Tests bestanden (394,56 s, Rust-Worker und osmium aktiviert). Außerdem
+bestanden 83 Rust-Tests, Formatprüfung, Clippy für alle Targets mit `-D warnings`
+und der Wheel-Smoke-Test außerhalb des Quellverzeichnisses. Kommandos und
+Quell-/Binärhashes stehen im [Prüfbeleg](migration-proofs/native-publication-metadata-validation-20261020.json).
+
+Der [Fixture-Beleg](migration-proofs/native-publication-metadata-fixture-20261020.json)
+vergleicht vier vollständige Builds mit derselben Binärdatei: je einen frischen
+und einen warmen Lauf für bisherigen und neuen Pfad, mit zwei Gewässern,
+Originaltags in nicht alphabetischer Reihenfolge, zwei nativen Workern und
+Standalone-SVGs. 299 öffentliche Dateien, QA und Cachezustände stimmen überein;
+beide warmen Läufe verwenden beide Gewässer wieder. Alle gehaltenen Zustände
+bleiben unverändert. Zwei Metadatenplan-RPCs (381 Request- und 919 Response-Byte
+ohne äußeres Worker-Envelope) entfallen; stattdessen werden zwei gebundene Dateien
+mit zusammen 3.263 Byte geprüft. Das ist ein Funktions- und Übergabebeleg auf
+Fixtures, keine Aussage über Netto-Datenmenge, regionale Laufzeit oder RAM.
