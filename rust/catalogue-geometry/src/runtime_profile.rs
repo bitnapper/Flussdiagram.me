@@ -175,7 +175,7 @@ pub(crate) fn run(args: &[OsString]) -> Result<Value, String> {
             .map_err(|e| e.to_string())?;
         serde_json::to_writer(&mut file, &plan).map_err(|e| e.to_string())?;
         file.write_all(b"\n").map_err(|e| e.to_string())?;
-        Ok(json!({"prepared":true,"schema_version":127,"plan":path}))
+        Ok(json!({"prepared":true,"schema_version":127,"plan":Path::new(path)}))
     } else {
         crate::worker_protocol::build_rivers_from_plan(plan)
     }

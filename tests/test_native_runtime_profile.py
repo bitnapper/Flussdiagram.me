@@ -49,6 +49,7 @@ def test_native_prepared_plan_matches_python(configured, worker, tmp_path, layou
              '--incremental', '--areas', '--waterbodies']
     if publication: args += ['--publication']
     result = call(worker, args); assert result.returncode == 0, result.stderr
+    assert json.loads(result.stdout)['plan'] == str(path)
     expected = prepare.plan(baseline['paths'], ['QTEST'], baseline['output_path'], osmium_command=baseline['osmium_command'],
                             layout_preset=layout, vertical_scale=scale, workers=1, batch_size=2,
                             retained_limit_bytes=1024**3, file_limit_bytes=128*1024**2,
@@ -100,7 +101,8 @@ def test_direct_entry_reuses_checkpoints(configured, worker):
 def test_installed_binary_and_external_native_libraries_need_no_python(configured, worker, tmp_path):
     args, baseline, path = configured
     native = tmp_path/'installed'; native.mkdir(); binary = native/'riverfahrplan-catalogue-geometry'
-    shutil.copyfile(worker, binary); binary.chmod(0o755)
+    subprocess.run(['sh', str(ROOT/'scripts/install-native-runtime.sh'), str(native), worker], check=True)
+    binary = native/'bin/riverfahrplan-catalogue-geometry'
     runtime = json.loads(path.read_text())
     for field in ('geos_library', 'proj_library'):
         source = Path(runtime[field]); target = native/(field+'-libs'); shutil.copytree(source.parent, target)
