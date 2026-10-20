@@ -11,6 +11,7 @@ from riverfahrplan import pipeline
 from riverfahrplan.native_regional import RetainedRegionalIndex
 from riverfahrplan.osm import OsmDataset
 from riverfahrplan.publication_file_rust import _read
+from riverfahrplan.structural_qa_rust import decode as decode_structural_qa
 from riverfahrplan.worker_session import RustWorkerSession
 from test_graph_rust import ROOT, module, worker, osmium, pbf_fixtures, reference
 from test_native_regional_driver import data
@@ -76,7 +77,7 @@ def test_direct_pbf_files_match_existing_publication(name,filename,identity,old,
         qa,structural=legacy(session,source,identity,tmp_path/'legacy',osmium)
     for name in ('river.json','river.geojson','river.svg'):
         assert (target/'rivers'/identity/name).read_bytes()==(tmp_path/'legacy'/name).read_bytes()
-    assert report['rivers'][0]['qa']==qa and report['structural_qa']==structural
+    assert report['rivers'][0]['qa']==qa and decode_structural_qa(report['structural_qa'])==structural
 
 
 @pytest.mark.parametrize('preset',['compact','wide','metro'])
@@ -149,6 +150,22 @@ def test_executor_never_calls_python(worker,osmium,tmp_path):
     plan=prepare.plan([source],['QTEST'],target,osmium_command=osmium)
     checked(execute(worker,plan,env={**os.environ,'PATH':str(guards),'PYTHONPATH':'/nonexistent'}),target)
     assert not marker.exists()
+
+
+def test_multiple_pbf_inputs_share_one_build(worker,osmium,tmp_path):
+    elements=data().to_overpass_json()['elements']
+    sources=[pbf_fixtures.make_pbf({'elements':[e for e in elements if (e['id']>=100000)==second]},
+        tmp_path/f'input-{second}.pbf',osmium) for second in (False,True)]
+    combined=pbf_fixtures.make_pbf({'elements':elements},tmp_path/'combined.pbf',osmium)
+    target=tmp_path/'direct'
+    report=checked(execute(worker,prepare.plan(sources,['QTEST','QOTHER'],target,osmium_command=osmium)),target)
+    assert report['summary']=={'requested':2,'rendered':2,'failed':0}
+    with RustWorkerSession(worker) as session:
+        for identity in ('QTEST','QOTHER'):
+            expected=tmp_path/identity
+            legacy(session,combined,identity,expected,osmium)
+            for name in ('river.json','river.geojson','river.svg'):
+                assert (target/'rivers'/identity/name).read_bytes()==(expected/name).read_bytes()
 
 
 def test_helper_exports_reusable_plan(osmium,tmp_path):

@@ -27,7 +27,7 @@ def plan(paths, river_ids, output_path, *, osmium_command='osmium', workers=2, b
         model_configuration={stage:model_configuration(stage,river_id='') for stage in STAGES},
         svg_request=dict(schema_version=125,
             plan_request=dict(schema_version=73,layout=asdict(svg.SVG_LAYOUT_PRESETS[layout_preset]),
-                debug=False,embedded=False,legend=True,show_unnamed_tributaries=False,
+                debug=False,embedded=False,legend=False,show_unnamed_tributaries=False,
                 show_fish_passes=False,vertical_scale=vertical_scale),
             waterway_link_mode='host',component='document',
             stylesheet=svg.DEFAULT_STYLESHEET.read_text(encoding='utf-8'),stylesheet_reference=None),
