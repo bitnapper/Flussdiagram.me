@@ -8,10 +8,14 @@ Es gibt zwischen diesen Stufen keine Python-Aufrufe oder Modellrekonstruktion.
 Die bestehenden fachlichen Algorithmen und Dateischreiber werden wiederverwendet.
 
 Dies ist der erste zusammenhängende native Gewässer-Build, noch kein Ersatz für
-`riverfahrplan-regional-build`: Gebietsanreicherung,
-stehende Gewässer, Manifest/Katalog, Webressourcen und die regionale
+`riverfahrplan-regional-build`: Stehende Gewässer, Manifest/Katalog,
+Webressourcen und die regionale
 Veröffentlichungssteuerung bleiben weitere Integrationsarbeit. Backend-Standards
 und bestehende regionale Aufrufe werden nicht umgestellt.
+
+Die optionale [Gebietszuordnung](native-river-areas.md) ist mit `areas: true`
+beziehungsweise `--areas` im Plan-Helfer integriert. Sie wird vor der Veröffentlichung
+eines Gewässercheckpoints vollständig in Rust ausgeführt.
 
 ## Aufruf
 

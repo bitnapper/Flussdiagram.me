@@ -31,7 +31,9 @@ nicht als reguläre Build-Verzeichnisse übernommen.
 Die Inhaltsbindung umfasst geordnete SHA-256 der PBF-Dateien, Filter und Unicode-
 Normalisierung, die tatsächliche Modellkonfiguration einschließlich nativer
 Way-Verknüpfungen, SVG-Optionen/CSS, das Rust-Binary, das osmium-Kommando und die
-gewählten GEOS-/PROJ-Dateien einschließlich ihrer Bibliotheksbegleiter.
+gewählten GEOS-/PROJ-Dateien einschließlich ihrer Bibliotheksbegleiter. Auch die
+optionale [Gebietszuordnung](native-river-areas.md) ist Teil der Inhaltsbindung;
+geprüft wird die endgültige angereicherte Datei.
 
 Die PBF-Bindung ist zunächst konservativ: Jede inhaltliche PBF-Änderung macht
 alle angeforderten Gewässer ungültig. Sie ist kein selektiver Objektfingerprint
@@ -81,7 +83,7 @@ bestätigtes Gewässer wird bei behandelten fatalen Fehlern entfernt.
 
 Die Sperre und Wiederherstellung sind für Prozessabbrüche ausgelegt; eine
 Transaktion des gesamten regionalen Webbestands ist damit nicht verbunden.
-Gebiete, stehende Gewässer, Manifest/Katalog, Website-Finalisierung und das
+Stehende Gewässer, Manifest/Katalog, Website-Finalisierung und das
 installierbare native Standardprofil bleiben weitere Integrationsarbeit.
 
 ## Abnahme
