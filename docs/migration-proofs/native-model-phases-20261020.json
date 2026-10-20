@@ -1791,6 +1791,1347 @@
         "files": 0,
         "bytes": 0
       }
+    },
+    {
+      "pair": 2,
+      "mode": "fresh",
+      "cli_seconds": 88.43854877400008,
+      "summary": {
+        "catalogue_rivers": 12205,
+        "requested_rivers": 32,
+        "rendered_rivers": 32,
+        "newly_rendered_rivers": 32,
+        "reused_rivers": 0,
+        "failed_rivers": 0,
+        "incomplete_catalogue_geometries": 146
+      },
+      "failures": [],
+      "memory": {
+        "peak_rss_bytes": 3603193856,
+        "samples": 1575,
+        "maximum_processes": 3,
+        "guard_triggered": false,
+        "sample_interval_seconds": 0.05,
+        "scope": "sum of sampled process-tree RSS; shared pages may count multiple times"
+      },
+      "public_file_count": 1056,
+      "public_bytes_equal": true,
+      "rpc_by_operation": [
+        {
+          "operation": "call:--waterbody-publication",
+          "calls": 1,
+          "errors": 0,
+          "seconds": 10.04871193200006,
+          "request_frame_bytes": 24933004,
+          "response_frame_bytes": 115353
+        },
+        {
+          "operation": "dataset_catalogue",
+          "calls": 1,
+          "errors": 0,
+          "seconds": 2.069802246999984,
+          "request_frame_bytes": 177,
+          "response_frame_bytes": 24013734
+        },
+        {
+          "operation": "dataset_regional_fingerprint",
+          "calls": 32,
+          "errors": 0,
+          "seconds": 3.8350423849999515,
+          "request_frame_bytes": 172174,
+          "response_frame_bytes": 15093383
+        },
+        {
+          "operation": "dataset_waterbody_prepare",
+          "calls": 1,
+          "errors": 0,
+          "seconds": 2.0449842049999916,
+          "request_frame_bytes": 932162,
+          "response_frame_bytes": 1436852
+        },
+        {
+          "operation": "dataset_structural_qa",
+          "calls": 1,
+          "errors": 0,
+          "seconds": 0.5186404260000472,
+          "request_frame_bytes": 149191,
+          "response_frame_bytes": 252190
+        },
+        {
+          "operation": "dataset_regional_model_batch",
+          "calls": 8,
+          "errors": 0,
+          "seconds": 38.659296208,
+          "request_frame_bytes": 210801,
+          "response_frame_bytes": 188731
+        },
+        {
+          "operation": "model_publication",
+          "calls": 32,
+          "errors": 0,
+          "seconds": 0.02618209900003876,
+          "request_frame_bytes": 5428,
+          "response_frame_bytes": 362877
+        },
+        {
+          "operation": "area_index_pbf",
+          "calls": 1,
+          "errors": 0,
+          "seconds": 6.445531962000018,
+          "request_frame_bytes": 435,
+          "response_frame_bytes": 348864
+        },
+        {
+          "operation": "model_svg_file",
+          "calls": 32,
+          "errors": 0,
+          "seconds": 0.31724760200006585,
+          "request_frame_bytes": 208481,
+          "response_frame_bytes": 12787
+        },
+        {
+          "operation": "call:--seo-html",
+          "calls": 1,
+          "errors": 0,
+          "seconds": 0.011212210000053346,
+          "request_frame_bytes": 42257,
+          "response_frame_bytes": 19255
+        },
+        {
+          "operation": "call:--object-publication",
+          "calls": 1,
+          "errors": 0,
+          "seconds": 0.06729130899998381,
+          "request_frame_bytes": 30991,
+          "response_frame_bytes": 28102
+        },
+        {
+          "operation": "call:--web-catalogue",
+          "calls": 1,
+          "errors": 0,
+          "seconds": 2.0182934249999107,
+          "request_frame_bytes": 784,
+          "response_frame_bytes": 49414
+        },
+        {
+          "operation": "model_json_file",
+          "calls": 32,
+          "errors": 0,
+          "seconds": 0.07242213099959827,
+          "request_frame_bytes": 20277,
+          "response_frame_bytes": 11038
+        },
+        {
+          "operation": "area_file_dataset",
+          "calls": 32,
+          "errors": 0,
+          "seconds": 1.7095834200002855,
+          "request_frame_bytes": 15410,
+          "response_frame_bytes": 9199
+        },
+        {
+          "operation": "import_pbf",
+          "calls": 1,
+          "errors": 0,
+          "seconds": 8.21417463900002,
+          "request_frame_bytes": 18822,
+          "response_frame_bytes": 183
+        },
+        {
+          "operation": "dataset_publication_file",
+          "calls": 1,
+          "errors": 0,
+          "seconds": 0.7534942320000937,
+          "request_frame_bytes": 15337,
+          "response_frame_bytes": 350
+        },
+        {
+          "operation": "call:--sitemap",
+          "calls": 1,
+          "errors": 0,
+          "seconds": 0.0006227410000292366,
+          "request_frame_bytes": 8084,
+          "response_frame_bytes": 332
+        },
+        {
+          "operation": "drop",
+          "calls": 35,
+          "errors": 0,
+          "seconds": 1.3108806209993418,
+          "request_frame_bytes": 3952,
+          "response_frame_bytes": 1944
+        },
+        {
+          "operation": "stats",
+          "calls": 2,
+          "errors": 0,
+          "seconds": 0.0008878179999101121,
+          "request_frame_bytes": 114,
+          "response_frame_bytes": 654
+        },
+        {
+          "operation": "dataset_regional_index",
+          "calls": 1,
+          "errors": 0,
+          "seconds": 2.0419461359999787,
+          "request_frame_bytes": 259,
+          "response_frame_bytes": 138
+        }
+      ],
+      "metrics": {
+        "schema_version": 2,
+        "pbf_load_seconds": 0.0,
+        "catalogue_seconds": 0.0,
+        "structural_qa_seconds": 0.527,
+        "index_seconds": 2.042,
+        "native_regional_import_seconds": 8.341,
+        "native_catalogue_seconds": 2.673,
+        "native_area_preparation_seconds": 6.454,
+        "python_region_preparation_seconds": 0.0,
+        "publication_records_seconds": 0.914,
+        "publication_records_counts": {
+          "nodes": 0,
+          "ways": 36896,
+          "relations": 1558
+        },
+        "native_waterbody_preparation_seconds": 2.567,
+        "rivers_seconds": 49.144,
+        "areas_seconds": 3.058,
+        "cache_state_seconds": 0.022,
+        "manifest_seconds": 0.365,
+        "catalogue_geometry_seconds": 0.716,
+        "connected_waterbodies_seconds": 11.371,
+        "web_catalogue_seconds": 3.344,
+        "web_site_seconds": 0.175,
+        "finalization_seconds": 16.011,
+        "total_build_seconds": 88.271,
+        "total_run_seconds": 88.271,
+        "parent_peak_rss_mib": 466.33,
+        "jobs": 1,
+        "jobs_requested": 1,
+        "native_worker_reuse": false,
+        "native_model_batch_size": 4,
+        "native_model_workers": 2,
+        "native_model_max_active_workers": 2,
+        "native_model_threads_started": 16,
+        "native_model_batch_requests": 8,
+        "native_model_batch_seconds": 39.341,
+        "native_model_batch_request_errors": 0,
+        "job_limits": {
+          "mode": "explicit",
+          "requested": 1
+        },
+        "slowest_rivers": [
+          {
+            "wikidata_id": "Q1644",
+            "name": "Elbe",
+            "status": "ok",
+            "seconds": 5.649
+          },
+          {
+            "wikidata_id": "Q161051",
+            "name": "Leine",
+            "status": "ok",
+            "seconds": 5.618
+          },
+          {
+            "wikidata_id": "Q1276429",
+            "name": "Vechtaer Moorbach",
+            "status": "ok",
+            "seconds": 4.433
+          },
+          {
+            "wikidata_id": "Q137869985",
+            "name": "Mühlengraben",
+            "status": "ok",
+            "seconds": 4.384
+          },
+          {
+            "wikidata_id": "Q701512",
+            "name": "Oker",
+            "status": "ok",
+            "seconds": 3.481
+          }
+        ],
+        "slowest_phase": {
+          "key": "rivers_seconds",
+          "name": "Gewässer prüfen und bauen",
+          "seconds": 49.144
+        },
+        "newly_rendered_rivers": 32,
+        "reused_rivers": 0,
+        "river_count": 32,
+        "river_limit": 100,
+        "details_file": "build-metrics-details.json.gz",
+        "river_time_totals": {
+          "preparation_seconds": 43.35699999999999,
+          "render_seconds": 2.0829999999999993,
+          "seconds": 45.44000000000001,
+          "preparation_phase_seconds": {
+            "subset_stages_seconds": {
+              "native_selection_seconds": 1.4000000000000003e-05
+            },
+            "native_fingerprint_seconds": 4.004691,
+            "subset_seconds": 0.00014099999999999998,
+            "links_seconds": 0.007318000000000001,
+            "fingerprint_seconds": 0.0
+          },
+          "phase_seconds": {
+            "native_model_decode_seconds": 0.02700000000000001,
+            "model_stages_seconds": {},
+            "metadata_seconds": 0.04600000000000001,
+            "qa_seconds": 0.0,
+            "model_and_qa_seconds": 0.07800000000000001,
+            "data_export_seconds": 1.335999999999999,
+            "svg_seconds": 0.6530000000000001
+          }
+        }
+      },
+      "trace_encoding": "zlib+base64 of original UTF-8 JSON measurement",
+      "trace_sha256": "b54624d644401444e28b2cda863bb9c0f3ebdea5018fe4669636948bf4965c38",
+      "trace_zlib_base64": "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",
+      "native_model_phases": {
+        "scope": "Elapsed per-job phases, including failed jobs with measured phases. Native workers may overlap: sums are not batch wall time or CPU time. Missing phases are unmeasured, not zero. All detailed rivers are included.",
+        "jobs": 32,
+        "by_phase": [
+          {
+            "phase": "branches",
+            "jobs": 32,
+            "summed_seconds": 19.405607805,
+            "median_seconds": 0.0503535405,
+            "max_seconds": 5.975509801,
+            "slowest_river_id": "Q161051"
+          },
+          {
+            "phase": "side_networks",
+            "jobs": 32,
+            "summed_seconds": 12.071369187999998,
+            "median_seconds": 0.029490204,
+            "max_seconds": 4.838035729,
+            "slowest_river_id": "Q161051"
+          },
+          {
+            "phase": "features",
+            "jobs": 32,
+            "summed_seconds": 9.510079954,
+            "median_seconds": 0.0239544755,
+            "max_seconds": 2.716552856,
+            "slowest_river_id": "Q161051"
+          },
+          {
+            "phase": "start",
+            "jobs": 32,
+            "summed_seconds": 5.43315773,
+            "median_seconds": 0.0322130505,
+            "max_seconds": 1.60339269,
+            "slowest_river_id": "Q1644"
+          },
+          {
+            "phase": "transfers",
+            "jobs": 32,
+            "summed_seconds": 3.898582277,
+            "median_seconds": 0.021002424,
+            "max_seconds": 1.14086005,
+            "slowest_river_id": "Q1644"
+          },
+          {
+            "phase": "finalize",
+            "jobs": 32,
+            "summed_seconds": 2.712570949,
+            "median_seconds": 0.0106244045,
+            "max_seconds": 0.851216823,
+            "slowest_river_id": "Q1644"
+          },
+          {
+            "phase": "connections",
+            "jobs": 32,
+            "summed_seconds": 2.46515603,
+            "median_seconds": 0.010271748,
+            "max_seconds": 0.773738103,
+            "slowest_river_id": "Q1644"
+          },
+          {
+            "phase": "selection",
+            "jobs": 32,
+            "summed_seconds": 1.546482162,
+            "median_seconds": 0.007205682999999999,
+            "max_seconds": 0.507869703,
+            "slowest_river_id": "Q1644"
+          },
+          {
+            "phase": "geojson",
+            "jobs": 32,
+            "summed_seconds": 0.60648642,
+            "median_seconds": 0.0027667505,
+            "max_seconds": 0.222409278,
+            "slowest_river_id": "Q161051"
+          },
+          {
+            "phase": "publication_records",
+            "jobs": 32,
+            "summed_seconds": 0.473723278,
+            "median_seconds": 0.004771269,
+            "max_seconds": 0.085681702,
+            "slowest_river_id": "Q161051"
+          },
+          {
+            "phase": "result",
+            "jobs": 32,
+            "summed_seconds": 0.199993206,
+            "median_seconds": 0.002278598,
+            "max_seconds": 0.024341897,
+            "slowest_river_id": "Q161051"
+          },
+          {
+            "phase": "qa",
+            "jobs": 32,
+            "summed_seconds": 0.137251864,
+            "median_seconds": 0.0009175355000000001,
+            "max_seconds": 0.042431861,
+            "slowest_river_id": "Q1644"
+          },
+          {
+            "phase": "metadata",
+            "jobs": 32,
+            "summed_seconds": 0.043013786,
+            "median_seconds": 0.0003997315,
+            "max_seconds": 0.007121994,
+            "slowest_river_id": "Q161051"
+          }
+        ],
+        "rivers": [
+          {
+            "river_id": "Q1276429",
+            "status": "ok",
+            "batch": 1,
+            "phase_seconds": {
+              "branches": 0.065505059,
+              "connections": 0.010132749,
+              "features": 0.035510105,
+              "finalize": 0.012187966,
+              "geojson": 0.002969895,
+              "metadata": 0.000633555,
+              "publication_records": 0.004780294,
+              "qa": 0.001046688,
+              "result": 0.002035638,
+              "selection": 0.009882872,
+              "side_networks": 0.023886274,
+              "start": 0.030582795,
+              "transfers": 0.017913683
+            }
+          },
+          {
+            "river_id": "Q137869985",
+            "status": "ok",
+            "batch": 1,
+            "phase_seconds": {
+              "branches": 0.034059174,
+              "connections": 0.006067883,
+              "features": 0.010855909,
+              "finalize": 0.009060843,
+              "geojson": 0.003491761,
+              "metadata": 0.000255465,
+              "publication_records": 0.005943706,
+              "qa": 0.000453202,
+              "result": 0.003127794,
+              "selection": 0.004528494,
+              "side_networks": 0.024436643,
+              "start": 0.030973794,
+              "transfers": 0.020191746
+            }
+          },
+          {
+            "river_id": "Q161051",
+            "status": "ok",
+            "batch": 1,
+            "phase_seconds": {
+              "branches": 5.975509801,
+              "connections": 0.341266114,
+              "features": 2.716552856,
+              "finalize": 0.359687311,
+              "geojson": 0.222409278,
+              "metadata": 0.007121994,
+              "publication_records": 0.085681702,
+              "qa": 0.019316143,
+              "result": 0.024341897,
+              "selection": 0.252948465,
+              "side_networks": 4.838035729,
+              "start": 0.855751046,
+              "transfers": 0.565624248
+            }
+          },
+          {
+            "river_id": "Q1644",
+            "status": "ok",
+            "batch": 1,
+            "phase_seconds": {
+              "branches": 1.832327405,
+              "connections": 0.773738103,
+              "features": 2.136228682,
+              "finalize": 0.851216823,
+              "geojson": 0.028898004,
+              "metadata": 0.001504451,
+              "publication_records": 0.05707124,
+              "qa": 0.042431861,
+              "result": 0.01627704,
+              "selection": 0.507869703,
+              "side_networks": 0.685062271,
+              "start": 1.60339269,
+              "transfers": 1.14086005
+            }
+          },
+          {
+            "river_id": "Q2452873",
+            "status": "ok",
+            "batch": 2,
+            "phase_seconds": {
+              "branches": 0.002239436,
+              "connections": 0.000635986,
+              "features": 0.001162677,
+              "finalize": 0.001511803,
+              "geojson": 0.000191679,
+              "metadata": 0.000201212,
+              "publication_records": 0.000441734,
+              "qa": 0.000115674,
+              "result": 0.000174192,
+              "selection": 0.000685801,
+              "side_networks": 0.002749663,
+              "start": 0.0039121,
+              "transfers": 0.001465793
+            }
+          },
+          {
+            "river_id": "Q316186",
+            "status": "ok",
+            "batch": 2,
+            "phase_seconds": {
+              "branches": 0.611955226,
+              "connections": 0.063421394,
+              "features": 0.124187048,
+              "finalize": 0.071118292,
+              "geojson": 0.007771309,
+              "metadata": 0.001430534,
+              "publication_records": 0.014093728,
+              "qa": 0.003281359,
+              "result": 0.007977179,
+              "selection": 0.034486895,
+              "side_networks": 0.276416443,
+              "start": 0.130355699,
+              "transfers": 0.108898788
+            }
+          },
+          {
+            "river_id": "Q32213690",
+            "status": "ok",
+            "batch": 2,
+            "phase_seconds": {
+              "branches": 0.1058087,
+              "connections": 0.023628906,
+              "features": 0.032038934,
+              "finalize": 0.038368152,
+              "geojson": 0.003138351,
+              "metadata": 0.000298395,
+              "publication_records": 0.006887382,
+              "qa": 0.001520715,
+              "result": 0.012031644,
+              "selection": 0.012192168,
+              "side_networks": 0.142106216,
+              "start": 0.074933931,
+              "transfers": 0.07648572
+            }
+          },
+          {
+            "river_id": "Q3346",
+            "status": "ok",
+            "batch": 2,
+            "phase_seconds": {
+              "branches": 1.021259866,
+              "connections": 0.128210897,
+              "features": 0.315516205,
+              "finalize": 0.143329105,
+              "geojson": 0.020563012,
+              "metadata": 0.002784643,
+              "publication_records": 0.030211201,
+              "qa": 0.008025265,
+              "result": 0.01611676,
+              "selection": 0.07294309,
+              "side_networks": 0.943186982,
+              "start": 0.285998093,
+              "transfers": 0.214083895
+            }
+          },
+          {
+            "river_id": "Q48480",
+            "status": "ok",
+            "batch": 3,
+            "phase_seconds": {
+              "branches": 0.732094891,
+              "connections": 0.316597022,
+              "features": 0.790176885,
+              "finalize": 0.291291343,
+              "geojson": 0.016015127,
+              "metadata": 0.002617089,
+              "publication_records": 0.025240615,
+              "qa": 0.011702306,
+              "result": 0.003980632,
+              "selection": 0.164016494,
+              "side_networks": 0.300150915,
+              "start": 0.473474718,
+              "transfers": 0.332386531
+            }
+          },
+          {
+            "river_id": "Q562356",
+            "status": "ok",
+            "batch": 3,
+            "phase_seconds": {
+              "branches": 0.652422771,
+              "connections": 0.084138939,
+              "features": 0.275348547,
+              "finalize": 0.097016547,
+              "geojson": 0.015829647,
+              "metadata": 0.002704441,
+              "publication_records": 0.025167242,
+              "qa": 0.005389846,
+              "result": 0.012869294,
+              "selection": 0.049552052,
+              "side_networks": 0.643506865,
+              "start": 0.196911356,
+              "transfers": 0.145177143
+            }
+          },
+          {
+            "river_id": "Q700566",
+            "status": "ok",
+            "batch": 3,
+            "phase_seconds": {
+              "branches": 2.526952951,
+              "connections": 0.279258569,
+              "features": 1.446036471,
+              "finalize": 0.312769261,
+              "geojson": 0.159230557,
+              "metadata": 0.006303204,
+              "publication_records": 0.053581332,
+              "qa": 0.016159753,
+              "result": 0.018436767,
+              "selection": 0.164005128,
+              "side_networks": 1.133662212,
+              "start": 0.477124878,
+              "transfers": 0.374022357
+            }
+          },
+          {
+            "river_id": "Q701512",
+            "status": "ok",
+            "batch": 3,
+            "phase_seconds": {
+              "branches": 3.610563581,
+              "connections": 0.159435253,
+              "features": 0.739486414,
+              "finalize": 0.193021423,
+              "geojson": 0.048705264,
+              "metadata": 0.006267589,
+              "publication_records": 0.05835186,
+              "qa": 0.009966079,
+              "result": 0.022202647,
+              "selection": 0.09610006,
+              "side_networks": 1.514057869,
+              "start": 0.374390557,
+              "transfers": 0.332621932
+            }
+          },
+          {
+            "river_id": "Q708857",
+            "status": "ok",
+            "batch": 4,
+            "phase_seconds": {
+              "branches": 1.401864144,
+              "connections": 0.106195389,
+              "features": 0.452922908,
+              "finalize": 0.116779162,
+              "geojson": 0.029920294,
+              "metadata": 0.003007161,
+              "publication_records": 0.030606363,
+              "qa": 0.006046301,
+              "result": 0.015563086,
+              "selection": 0.066599176,
+              "side_networks": 0.924463835,
+              "start": 0.298926844,
+              "transfers": 0.205160089
+            }
+          },
+          {
+            "river_id": "Q827830",
+            "status": "ok",
+            "batch": 4,
+            "phase_seconds": {
+              "branches": 0.158674936,
+              "connections": 0.024030895,
+              "features": 0.099860052,
+              "finalize": 0.035935314,
+              "geojson": 0.010992864,
+              "metadata": 0.001489135,
+              "publication_records": 0.019819759,
+              "qa": 0.001902441,
+              "result": 0.004987351,
+              "selection": 0.012041712,
+              "side_networks": 0.072449249,
+              "start": 0.085003512,
+              "transfers": 0.051059053
+            }
+          },
+          {
+            "river_id": "Q89820404",
+            "status": "ok",
+            "batch": 4,
+            "phase_seconds": {
+              "branches": 0.023817925,
+              "connections": 0.003562013,
+              "features": 0.007998728,
+              "finalize": 0.006224327,
+              "geojson": 0.001244537,
+              "metadata": 0.00033314,
+              "publication_records": 0.002265429,
+              "qa": 0.000362544,
+              "result": 0.002274873,
+              "selection": 0.002060631,
+              "side_networks": 0.020116948,
+              "start": 0.013006091,
+              "transfers": 0.013019671
+            }
+          },
+          {
+            "river_id": "Q89992007",
+            "status": "ok",
+            "batch": 4,
+            "phase_seconds": {
+              "branches": 0.027865001,
+              "connections": 0.010410747,
+              "features": 0.011147613,
+              "finalize": 0.006444448,
+              "geojson": 0.002563606,
+              "metadata": 0.000408162,
+              "publication_records": 0.004077156,
+              "qa": 0.000422303,
+              "result": 0.001701823,
+              "selection": 0.003327341,
+              "side_networks": 0.02529774,
+              "start": 0.025440684,
+              "transfers": 0.018602275
+            }
+          },
+          {
+            "river_id": "R12198772",
+            "status": "ok",
+            "batch": 5,
+            "phase_seconds": {
+              "branches": 0.020816708,
+              "connections": 0.002762574,
+              "features": 0.015522426,
+              "finalize": 0.00340632,
+              "geojson": 0.001681623,
+              "metadata": 0.000219329,
+              "publication_records": 0.002667842,
+              "qa": 0.000534221,
+              "result": 0.001643775,
+              "selection": 0.002874542,
+              "side_networks": 0.014602616,
+              "start": 0.016453302,
+              "transfers": 0.006229505
+            }
+          },
+          {
+            "river_id": "R14266045",
+            "status": "ok",
+            "batch": 5,
+            "phase_seconds": {
+              "branches": 0.011904217,
+              "connections": 0.002471417,
+              "features": 0.007021082,
+              "finalize": 0.00329973,
+              "geojson": 0.000470917,
+              "metadata": 0.000184227,
+              "publication_records": 0.000850807,
+              "qa": 0.000178357,
+              "result": 0.001137647,
+              "selection": 0.001456705,
+              "side_networks": 0.018143598,
+              "start": 0.008958178,
+              "transfers": 0.007194162
+            }
+          },
+          {
+            "river_id": "R14941154",
+            "status": "ok",
+            "batch": 5,
+            "phase_seconds": {
+              "branches": 0.035202022,
+              "connections": 0.002459189,
+              "features": 0.015162957,
+              "finalize": 0.002805729,
+              "geojson": 0.002321643,
+              "metadata": 0.000231227,
+              "publication_records": 0.002831789,
+              "qa": 0.000500831,
+              "result": 0.001051577,
+              "selection": 0.0038125,
+              "side_networks": 0.007478569,
+              "start": 0.014711659,
+              "transfers": 0.005785819
+            }
+          },
+          {
+            "river_id": "R1806378",
+            "status": "ok",
+            "batch": 5,
+            "phase_seconds": {
+              "branches": 0.113485657,
+              "connections": 0.025160904,
+              "features": 0.072821781,
+              "finalize": 0.029508916,
+              "geojson": 0.007713481,
+              "metadata": 0.001030666,
+              "publication_records": 0.007098839,
+              "qa": 0.00155989,
+              "result": 0.002282323,
+              "selection": 0.016986091,
+              "side_networks": 0.033682668,
+              "start": 0.055888409,
+              "transfers": 0.030463062
+            }
+          },
+          {
+            "river_id": "R1849805",
+            "status": "ok",
+            "batch": 6,
+            "phase_seconds": {
+              "branches": 0.087263576,
+              "connections": 0.008897858,
+              "features": 0.050332074,
+              "finalize": 0.02087877,
+              "geojson": 0.005202675,
+              "metadata": 0.001074913,
+              "publication_records": 0.009129916,
+              "qa": 0.001115333,
+              "result": 0.001739249,
+              "selection": 0.012468914,
+              "side_networks": 0.04768334,
+              "start": 0.033452307,
+              "transfers": 0.01141843
+            }
+          },
+          {
+            "river_id": "R19174136",
+            "status": "ok",
+            "batch": 6,
+            "phase_seconds": {
+              "branches": 0.000542985,
+              "connections": 0.000254963,
+              "features": 0.000332399,
+              "finalize": 0.001549174,
+              "geojson": 0.0001867,
+              "metadata": 9.1838e-05,
+              "publication_records": 0.000356906,
+              "qa": 2.9845e-05,
+              "result": 4.3845e-05,
+              "selection": 0.000128984,
+              "side_networks": 0.000419349,
+              "start": 0.002259975,
+              "transfers": 0.000315614
+            }
+          },
+          {
+            "river_id": "R20110209",
+            "status": "ok",
+            "batch": 6,
+            "phase_seconds": {
+              "branches": 0.020983548,
+              "connections": 0.001092248,
+              "features": 0.004196885,
+              "finalize": 0.001887181,
+              "geojson": 0.000545299,
+              "metadata": 0.000293751,
+              "publication_records": 0.000901342,
+              "qa": 0.000127952,
+              "result": 0.000460902,
+              "selection": 0.000826019,
+              "side_networks": 0.004649495,
+              "start": 0.005291177,
+              "transfers": 0.003428904
+            }
+          },
+          {
+            "river_id": "R531286",
+            "status": "ok",
+            "batch": 6,
+            "phase_seconds": {
+              "branches": 0.020557349,
+              "connections": 0.001214592,
+              "features": 0.003690797,
+              "finalize": 0.002340501,
+              "geojson": 0.000986279,
+              "metadata": 0.000292749,
+              "publication_records": 0.001303876,
+              "qa": 0.000197376,
+              "result": 0.000363716,
+              "selection": 0.001200701,
+              "side_networks": 0.005417858,
+              "start": 0.0056197,
+              "transfers": 0.004723286
+            }
+          },
+          {
+            "river_id": "W1207980160",
+            "status": "ok",
+            "batch": 7,
+            "phase_seconds": {
+              "branches": 0.021402967,
+              "connections": 0.00635941,
+              "features": 0.01054558,
+              "finalize": 0.006522705,
+              "geojson": 0.00096984,
+              "metadata": 0.000152118,
+              "publication_records": 0.001103285,
+              "qa": 0.000357647,
+              "result": 0.003890245,
+              "selection": 0.003183526,
+              "side_networks": 0.035166233,
+              "start": 0.025361826,
+              "transfers": 0.021813102
+            }
+          },
+          {
+            "river_id": "W125516111",
+            "status": "ok",
+            "batch": 7,
+            "phase_seconds": {
+              "branches": 0.008179059,
+              "connections": 0.002348343,
+              "features": 0.006863617,
+              "finalize": 0.003658949,
+              "geojson": 0.00044691,
+              "metadata": 9.7206e-05,
+              "publication_records": 0.001237857,
+              "qa": 0.000195483,
+              "result": 0.000854051,
+              "selection": 0.001489344,
+              "side_networks": 0.012694133,
+              "start": 0.010779761,
+              "transfers": 0.009600712
+            }
+          },
+          {
+            "river_id": "W26166469",
+            "status": "ok",
+            "batch": 7,
+            "phase_seconds": {
+              "branches": 0.112863048,
+              "connections": 0.029826644,
+              "features": 0.04567677,
+              "finalize": 0.036885372,
+              "geojson": 0.001943044,
+              "metadata": 0.000336064,
+              "publication_records": 0.004762244,
+              "qa": 0.001247902,
+              "result": 0.011478829,
+              "selection": 0.015844669,
+              "side_networks": 0.147621979,
+              "start": 0.120841597,
+              "transfers": 0.075544706
+            }
+          },
+          {
+            "river_id": "W26214802",
+            "status": "ok",
+            "batch": 7,
+            "phase_seconds": {
+              "branches": 0.030726893,
+              "connections": 0.005008853,
+              "features": 0.015870017,
+              "finalize": 0.007297147,
+              "geojson": 0.00145964,
+              "metadata": 0.000496325,
+              "publication_records": 0.002723525,
+              "qa": 0.000543104,
+              "result": 0.001587943,
+              "selection": 0.003547321,
+              "side_networks": 0.022465961,
+              "start": 0.015907833,
+              "transfers": 0.014231348
+            }
+          },
+          {
+            "river_id": "W29170795",
+            "status": "ok",
+            "batch": 8,
+            "phase_seconds": {
+              "branches": 0.01961418,
+              "connections": 0.001735684,
+              "features": 0.008481783,
+              "finalize": 0.003221908,
+              "geojson": 0.002198067,
+              "metadata": 0.000184379,
+              "publication_records": 0.003110153,
+              "qa": 0.000168173,
+              "result": 0.001475718,
+              "selection": 0.002428924,
+              "side_networks": 0.01687738,
+              "start": 0.010919441,
+              "transfers": 0.014944417
+            }
+          },
+          {
+            "river_id": "W51363784",
+            "status": "ok",
+            "batch": 8,
+            "phase_seconds": {
+              "branches": 0.072260049,
+              "connections": 0.028797078,
+              "features": 0.032229555,
+              "finalize": 0.031422623,
+              "geojson": 0.001533488,
+              "metadata": 0.000436813,
+              "publication_records": 0.00380518,
+              "qa": 0.001264207,
+              "result": 0.00457892,
+              "selection": 0.020282056,
+              "side_networks": 0.107122141,
+              "start": 0.088464298,
+              "transfers": 0.044788292
+            }
+          },
+          {
+            "river_id": "W544216895",
+            "status": "ok",
+            "batch": 8,
+            "phase_seconds": {
+              "branches": 0.026512876,
+              "connections": 0.002946858,
+              "features": 0.014199623,
+              "finalize": 0.004338684,
+              "geojson": 0.001279761,
+              "metadata": 0.000391301,
+              "publication_records": 0.001983912,
+              "qa": 0.000788383,
+              "result": 0.001456958,
+              "selection": 0.002523696,
+              "side_networks": 0.008126397,
+              "start": 0.017301723,
+              "transfers": 0.006085605
+            }
+          },
+          {
+            "river_id": "W87914867",
+            "status": "ok",
+            "batch": 8,
+            "phase_seconds": {
+              "branches": 0.020371804,
+              "connections": 0.013088556,
+              "features": 0.012102574,
+              "finalize": 0.00758512,
+              "geojson": 0.003611868,
+              "metadata": 0.00014071,
+              "publication_records": 0.005635062,
+              "qa": 0.00030068,
+              "result": 0.001848891,
+              "selection": 0.004188088,
+              "side_networks": 0.019631617,
+              "start": 0.040767756,
+              "transfers": 0.024442339
+            }
+          }
+        ]
+      },
+      "publication_record_files": {
+        "files": 32,
+        "bytes": 15417256,
+        "chunks": 120,
+        "counts": {
+          "node_ids": 134774,
+          "way_ids": 8222,
+          "relation_ids": 3552
+        },
+        "scope": "Per-river native batch handoff files in measured metrics; excludes final regional publication view."
+      },
+      "prepared_geojson_files": {
+        "files": 32,
+        "bytes": 10784886
+      }
+    },
+    {
+      "pair": 2,
+      "mode": "incremental",
+      "cli_seconds": 46.962304692999965,
+      "summary": {
+        "catalogue_rivers": 12205,
+        "requested_rivers": 32,
+        "rendered_rivers": 32,
+        "newly_rendered_rivers": 0,
+        "reused_rivers": 32,
+        "failed_rivers": 0,
+        "incomplete_catalogue_geometries": 146
+      },
+      "failures": [],
+      "memory": {
+        "peak_rss_bytes": 3045720064,
+        "samples": 801,
+        "maximum_processes": 3,
+        "guard_triggered": false,
+        "sample_interval_seconds": 0.05,
+        "scope": "sum of sampled process-tree RSS; shared pages may count multiple times"
+      },
+      "public_file_count": 1056,
+      "public_bytes_equal": true,
+      "rpc_by_operation": [
+        {
+          "operation": "call:--waterbody-publication",
+          "calls": 1,
+          "errors": 0,
+          "seconds": 9.547009850999984,
+          "request_frame_bytes": 24933003,
+          "response_frame_bytes": 115352
+        },
+        {
+          "operation": "dataset_catalogue",
+          "calls": 1,
+          "errors": 0,
+          "seconds": 2.0304154110000354,
+          "request_frame_bytes": 177,
+          "response_frame_bytes": 24013734
+        },
+        {
+          "operation": "dataset_waterbody_prepare",
+          "calls": 1,
+          "errors": 0,
+          "seconds": 2.0685236750000513,
+          "request_frame_bytes": 932161,
+          "response_frame_bytes": 1436851
+        },
+        {
+          "operation": "dataset_structural_qa",
+          "calls": 1,
+          "errors": 0,
+          "seconds": 0.5563967169999842,
+          "request_frame_bytes": 149191,
+          "response_frame_bytes": 252190
+        },
+        {
+          "operation": "area_index_pbf",
+          "calls": 1,
+          "errors": 0,
+          "seconds": 6.445481735000044,
+          "request_frame_bytes": 435,
+          "response_frame_bytes": 348864
+        },
+        {
+          "operation": "dataset_regional_fingerprint",
+          "calls": 32,
+          "errors": 0,
+          "seconds": 3.9939483999999084,
+          "request_frame_bytes": 172194,
+          "response_frame_bytes": 6786
+        },
+        {
+          "operation": "call:--seo-html",
+          "calls": 1,
+          "errors": 0,
+          "seconds": 0.013438156999995954,
+          "request_frame_bytes": 42256,
+          "response_frame_bytes": 19254
+        },
+        {
+          "operation": "call:--object-publication",
+          "calls": 1,
+          "errors": 0,
+          "seconds": 0.07186499600004481,
+          "request_frame_bytes": 30990,
+          "response_frame_bytes": 28101
+        },
+        {
+          "operation": "call:--web-catalogue",
+          "calls": 1,
+          "errors": 0,
+          "seconds": 2.1110299110000597,
+          "request_frame_bytes": 783,
+          "response_frame_bytes": 49413
+        },
+        {
+          "operation": "area_file_dataset",
+          "calls": 32,
+          "errors": 0,
+          "seconds": 1.7093824770003039,
+          "request_frame_bytes": 15378,
+          "response_frame_bytes": 9167
+        },
+        {
+          "operation": "import_pbf",
+          "calls": 1,
+          "errors": 0,
+          "seconds": 8.298307244000057,
+          "request_frame_bytes": 18822,
+          "response_frame_bytes": 183
+        },
+        {
+          "operation": "dataset_publication_file",
+          "calls": 1,
+          "errors": 0,
+          "seconds": 0.8872916630000418,
+          "request_frame_bytes": 15336,
+          "response_frame_bytes": 349
+        },
+        {
+          "operation": "call:--sitemap",
+          "calls": 1,
+          "errors": 0,
+          "seconds": 0.0009060990000762104,
+          "request_frame_bytes": 8083,
+          "response_frame_bytes": 331
+        },
+        {
+          "operation": "stats",
+          "calls": 2,
+          "errors": 0,
+          "seconds": 0.001063503000068522,
+          "request_frame_bytes": 112,
+          "response_frame_bytes": 652
+        },
+        {
+          "operation": "drop",
+          "calls": 3,
+          "errors": 0,
+          "seconds": 1.1879481670000587,
+          "request_frame_bytes": 318,
+          "response_frame_bytes": 166
+        },
+        {
+          "operation": "dataset_regional_index",
+          "calls": 1,
+          "errors": 0,
+          "seconds": 1.8678428030000305,
+          "request_frame_bytes": 259,
+          "response_frame_bytes": 138
+        }
+      ],
+      "metrics": {
+        "schema_version": 2,
+        "pbf_load_seconds": 0.0,
+        "catalogue_seconds": 0.0,
+        "structural_qa_seconds": 0.563,
+        "index_seconds": 1.868,
+        "native_regional_import_seconds": 8.411,
+        "native_catalogue_seconds": 2.667,
+        "native_area_preparation_seconds": 6.456,
+        "python_region_preparation_seconds": 0.0,
+        "publication_records_seconds": 1.092,
+        "publication_records_counts": {
+          "nodes": 0,
+          "ways": 36896,
+          "relations": 1558
+        },
+        "native_waterbody_preparation_seconds": 2.249,
+        "rivers_seconds": 8.039,
+        "areas_seconds": 3.383,
+        "cache_state_seconds": 0.024,
+        "manifest_seconds": 0.291,
+        "catalogue_geometry_seconds": 0.618,
+        "connected_waterbodies_seconds": 10.821,
+        "web_catalogue_seconds": 3.457,
+        "web_site_seconds": 0.196,
+        "finalization_seconds": 15.421,
+        "total_build_seconds": 46.827,
+        "total_run_seconds": 46.827,
+        "parent_peak_rss_mib": 453.5,
+        "jobs": 1,
+        "jobs_requested": 1,
+        "native_worker_reuse": false,
+        "native_model_batch_size": 4,
+        "native_model_workers": 2,
+        "native_model_max_active_workers": 0,
+        "native_model_threads_started": 0,
+        "native_model_batch_requests": 0,
+        "native_model_batch_seconds": 0,
+        "native_model_batch_request_errors": 0,
+        "job_limits": {
+          "mode": "explicit",
+          "requested": 1
+        },
+        "slowest_rivers": [
+          {
+            "wikidata_id": "Q1644",
+            "name": "Elbe",
+            "status": "ok",
+            "seconds": 1.176
+          },
+          {
+            "wikidata_id": "Q161051",
+            "name": "Leine",
+            "status": "ok",
+            "seconds": 0.694
+          },
+          {
+            "wikidata_id": "Q700566",
+            "name": "Hase",
+            "status": "ok",
+            "seconds": 0.602
+          },
+          {
+            "wikidata_id": "Q48480",
+            "name": "Mittellandkanal",
+            "status": "ok",
+            "seconds": 0.479
+          },
+          {
+            "wikidata_id": "R14941154",
+            "name": "Düsterbeek",
+            "status": "ok",
+            "seconds": 0.33
+          }
+        ],
+        "slowest_phase": {
+          "key": "finalization_seconds",
+          "name": "Website und Katalog ausgeben",
+          "seconds": 15.421
+        },
+        "newly_rendered_rivers": 0,
+        "reused_rivers": 32,
+        "river_count": 32,
+        "river_limit": 100,
+        "details_file": "build-metrics-details.json.gz",
+        "river_time_totals": {
+          "preparation_seconds": 4.684,
+          "render_seconds": 0.0,
+          "seconds": 4.684,
+          "preparation_phase_seconds": {
+            "subset_stages_seconds": {},
+            "native_fingerprint_seconds": 3.996373
+          },
+          "phase_seconds": {}
+        }
+      },
+      "trace_encoding": "zlib+base64 of original UTF-8 JSON measurement",
+      "trace_sha256": "bcf83629d2e1115cbb1a977057ba18de48cad178517eb774b3e32ba006014214",
+      "trace_zlib_base64": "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",
+      "native_model_phases": {
+        "scope": "Elapsed per-job phases, including failed jobs with measured phases. Native workers may overlap: sums are not batch wall time or CPU time. Missing phases are unmeasured, not zero. All detailed rivers are included.",
+        "jobs": 0,
+        "by_phase": [],
+        "rivers": []
+      },
+      "publication_record_files": {
+        "files": 0,
+        "bytes": 0,
+        "chunks": 0,
+        "counts": {
+          "node_ids": 0,
+          "way_ids": 0,
+          "relation_ids": 0
+        },
+        "scope": "Per-river native batch handoff files in measured metrics; excludes final regional publication view."
+      },
+      "prepared_geojson_files": {
+        "files": 0,
+        "bytes": 0
+      }
     }
   ],
   "model_publication": "compact-native",
