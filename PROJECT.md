@@ -121,6 +121,11 @@ Schema 123 schreibt Veröffentlichungsmetadaten mit Originaltags und geordneter
 QA-Provenienz auf dem noch gehaltenen nativen Batch-Datensatz. Python prüft eine
 gebundene Datei statt Metadatenplan-RPC und Tag-Anbindung. Der vollständige
 Modelltransfer bleibt bestehen. [Vertrag](docs/native-publication-metadata.md).
+Schema 124 ersetzt den vollständigen Modelltransfer im vollständig vorbereiteten
+nativen Veröffentlichungsweg durch Hauptlauf, Zähler und Diagnosefakten. Schema
+125 erzeugt SVG-Objektzuordnungen in Rust; Schema 126 liest die Metadatendatei
+direkt für River-JSON. Python rekonstruiert dort kein RiverModel mehr. Compare und
+bisherige APIs bleiben erhalten. [Vertrag](docs/compact-native-model-publication.md).
 `scripts/build-regional-site.sh` bleibt
 für bereits separat gerenderte Ausgabeordner erhalten.
 Vor einer Fortsetzung immer den tatsächlichen Stand von `main` und offener Pull

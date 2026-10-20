@@ -118,6 +118,7 @@ def child(argv):
     parser.add_argument('--legacy-qa-handoff', action='store_true')
     parser.add_argument('--legacy-publication-records', action='store_true')
     parser.add_argument('--legacy-geojson-handoff', action='store_true')
+    parser.add_argument('--legacy-model-publication', action='store_true')
     parser.add_argument('--python-cache-preparation', action='store_true')
     args, regional_args = parser.parse_known_args(argv)
     if regional_args[:1] == ['--']: regional_args.pop(0)
@@ -128,6 +129,8 @@ def child(argv):
     from riverfahrplan.native_regional import RetainedRegionalIndex
     if args.python_cache_preparation:
         RetainedRegionalIndex._native_cache_preparation = False
+    if args.legacy_model_publication:
+        RetainedRegionalIndex._compact_native_publication = False
     if args.legacy_geojson_handoff:
         RetainedRegionalIndex._prepared_batch_geojson = False
     if args.legacy_publication_records:
@@ -181,6 +184,7 @@ def main(argv=None):
     parser.add_argument('--legacy-qa-handoff', action='store_true')
     parser.add_argument('--legacy-publication-records', action='store_true')
     parser.add_argument('--legacy-geojson-handoff', action='store_true')
+    parser.add_argument('--legacy-model-publication', action='store_true')
     parser.add_argument('--python-cache-preparation', action='store_true',
                         help='Reference preparation with the same source, binary and cache signatures')
     args = parser.parse_args(argv)
@@ -219,6 +223,8 @@ def main(argv=None):
     proof = dict(schema_version=1, completed=False, timed_pairs=args.runs, input=inputs, selection=selected,
         worker_sha256=worker_hash, osmium_sha256=osmium_hash, source_files_sha256=sources,
         generator_sha256=generator, backends=backend, runs=[],
+        model_publication='legacy-full-model' if (args.legacy_model_publication or args.legacy_geojson_handoff
+            or args.legacy_publication_records or args.legacy_qa_handoff or args.python_cache_preparation) else 'compact-native',
         geojson_handoff='legacy' if (args.legacy_geojson_handoff or args.legacy_publication_records
             or args.legacy_qa_handoff or args.python_cache_preparation) else 'prepared-native',
         publication_records='legacy-full' if args.legacy_publication_records else 'model-dependencies',
@@ -245,6 +251,7 @@ def main(argv=None):
         if args.legacy_qa_handoff: command.append('--legacy-qa-handoff')
         if args.legacy_publication_records: command.append('--legacy-publication-records')
         if args.legacy_geojson_handoff: command.append('--legacy-geojson-handoff')
+        if args.legacy_model_publication: command.append('--legacy-model-publication')
         if mode=='python-profile': command += ['--python-profile',str(directory/'python.pstats')]
         command += ['--pbf-input',str(pbf),'--output',str(output),'--osmium-command',str(osmium),
             '--rust-command',str(worker),'--jobs','1','--layout-preset','metro','--model-backend','native',

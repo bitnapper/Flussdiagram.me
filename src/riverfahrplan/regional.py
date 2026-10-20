@@ -307,7 +307,7 @@ def _missing_main_edges_details(dataset, river_id):
 def _render_river_case(wikidata_id, river_dataset, case_dir, layout_preset,
                        vertical_scale, stylesheet_path, way_river_ids=None,
                        standalone_svg=False, *, model_backend="python", rust_command=None,
-                       native_dataset_key=None, native_model_key=None, prepared_qa=None, prepared_geojson=None, prepared_metadata=None):
+                       native_dataset_key=None, native_model_key=None, prepared_qa=None, prepared_geojson=None, prepared_metadata=None, compact_native_publication=False):
     """Render one isolated river; return messages for ordered parent output."""
     started = time.perf_counter()
     messages = []
@@ -329,16 +329,19 @@ def _render_river_case(wikidata_id, river_dataset, case_dir, layout_preset,
             **({} if prepared_qa is None else {"prepared_qa": prepared_qa}),
             **({} if prepared_geojson is None else {"prepared_geojson": prepared_geojson}),
             **({} if prepared_metadata is None else {"prepared_metadata": prepared_metadata}),
+            **({"compact_native_publication":True} if compact_native_publication else {}),
             **({} if model_backend == "python" else
                {"model_backend": model_backend, "rust_command": rust_command}),
         )
         (case_dir / f"{wikidata_id}-embedded.svg").unlink(missing_ok=True)
         if standalone_svg:
             standalone_started = time.perf_counter()
+            from .native_publication import NativePublicationView
             render_svg(
                 model, case_dir / f"{wikidata_id}-standalone.svg",
                 layout_preset=layout_preset, vertical_scale=vertical_scale,
                 stylesheet_path=stylesheet_path, waterway_link_mode="standalone",
+                **({'native_publication':True} if isinstance(model, NativePublicationView) else {}),
                 **({} if model_backend == "python" else {"backend": model_adapter_backend(model_backend), "rust_command": rust_command}),
                 **({"retained_model_key": native_model_key} if native_model_key is not None else {}),
             )

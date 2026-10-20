@@ -2,6 +2,7 @@
 import json
 import math
 import os
+import hashlib
 from pathlib import Path
 
 from .artifact_writes import staged_artifact
@@ -60,24 +61,39 @@ def write_json(value, path, *, backend="python", rust_command=None, newline=Fals
     return path
 
 
-def write_model_json(model, path, *, backend='python', rust_command=None, retained_model_key=None):
+def write_model_json(model, path, *, backend='python', rust_command=None, retained_model_key=None, prepared_metadata=None):
     """Write held native model fields with the current Python publication metadata."""
     validate_backend(backend, rust_command)
+    if prepared_metadata is not None and (retained_model_key is None or backend == 'python'):
+        raise ValueError('Prepared model JSON requires its retained native model')
     if retained_model_key is None or backend == 'python':
         return write_json(model.as_dict(), path, backend=backend, rust_command=rust_command)
     from .worker_session import RustWorkerSession
     if not isinstance(rust_command, RustWorkerSession):
         raise ValueError('retained model JSON requires a caller-owned worker session')
     path = Path(path)
-    metadata = json.dumps(model.metadata, ensure_ascii=False, allow_nan=False, separators=(',', ':'))
+    metadata = None if prepared_metadata is not None else json.dumps(model.metadata, ensure_ascii=False, allow_nan=False, separators=(',', ':'))
     with staged_artifact(path) as staged:
-        value = rust_command.model_json_file(retained_model_key, model.wikidata_id,
-            {'schema_version': 97, 'metadata_json': metadata, 'output_path': os.fspath(staged)})
-        if (type(value) is not dict or set(value) != {'schema_version', 'river_id', 'output_path', 'bytes'}
-                or type(value['schema_version']) is not int or value['schema_version'] != 97
+        schema = 126 if prepared_metadata is not None else 97
+        request = {'schema_version':schema, 'output_path':os.fspath(staged)}
+        if prepared_metadata is not None:
+            if (type(prepared_metadata) is not dict or set(prepared_metadata) != {'path','ack'}
+                    or type(prepared_metadata['ack']) is not dict
+                    or prepared_metadata['ack'].get('output_path') != os.fspath(prepared_metadata['path'])):
+                raise ValueError('invalid prepared model metadata handoff')
+            request.update(metadata_file=prepared_metadata['ack'], metadata_limit_bytes=rust_command._response_limit)
+        else:
+            request['metadata_json'] = metadata
+        value = rust_command.model_json_file(retained_model_key, model.wikidata_id, request)
+        fields = {'schema_version','river_id','output_path','bytes'} | ({'key','sha256'} if schema == 126 else set())
+        if (type(value) is not dict or set(value) != fields
+                or type(value['schema_version']) is not int or value['schema_version'] != schema
                 or value['river_id'] != model.wikidata_id or value['output_path'] != os.fspath(staged)
                 or type(value['bytes']) is not int or value['bytes'] <= 0):
             raise ValueError('invalid model JSON file acknowledgement')
+        if schema == 126 and (value['key'] != retained_model_key or type(value['sha256']) is not str
+                or len(value['sha256']) != 64 or any(c not in '0123456789abcdef' for c in value['sha256'])):
+            raise ValueError('invalid prepared model JSON file binding')
         if value['bytes'] > rust_command._response_limit:
             raise ValueError('model JSON file byte limit exceeded')
         try:
@@ -85,6 +101,8 @@ def write_model_json(model, path, *, backend='python', rust_command=None, retain
         except OSError as error:
             raise ValueError('cannot read staged model JSON file') from error
         if len(content) != value['bytes']: raise ValueError('invalid model JSON file byte count')
+        if schema == 126 and hashlib.sha256(content).hexdigest() != value['sha256']:
+            raise ValueError('invalid prepared model JSON file hash')
         try: data = json.loads(content)
         except (ValueError, UnicodeDecodeError) as error: raise ValueError('invalid model JSON file') from error
         if type(data) is not dict: raise ValueError('invalid model JSON file object')

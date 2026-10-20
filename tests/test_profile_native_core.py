@@ -77,6 +77,7 @@ def mocked(tmp_path,monkeypatch):
     state={'fault':None}
     def run(command,*,cwd,env,stdout,stderr):
         assert env['PYTHONPATH']==str(ROOT/'src')
+        if state.get('legacy_model'): assert '--legacy-model-publication' in command
         output=Path(command[command.index('--output')+1]);output.mkdir(parents=True,exist_ok=True)
         warm='--incremental' in command;diagnostic='--python-profile' in command
         (output/'manifest.json').write_text('changed' if warm and state['fault']=='output' else 'same')
@@ -108,6 +109,12 @@ def test_cache_pairs_exclude_diagnostic_from_medians(mocked):
     for row in d['runs']:
         raw=zlib.decompress(base64.b64decode(row['trace_zlib_base64']))
         assert profile.hashlib.sha256(raw).hexdigest()==row['trace_sha256']
+
+
+def test_model_publication_control_reaches_child_and_report(mocked):
+    args,report,_,state,_=mocked;state['legacy_model']=True
+    assert profile.main([*args,'--legacy-model-publication'])==0
+    assert json.loads(report.read_text())['model_publication']=='legacy-full-model'
 
 
 def test_handoff_bytes_include_files_outside_top_100(mocked):

@@ -2930,19 +2930,22 @@ def render_svg(
     stylesheet_reference=None,
     embedded=False,
     waterway_link_mode=DEFAULT_WATERWAY_LINK_MODE,
-    *, backend="python", rust_command=None, retained_model_key=None,
+    *, backend="python", rust_command=None, retained_model_key=None, native_publication=False,
 ):
     # Altwasser areas remain in River-JSON/GeoJSON for identity and highlighting.
     # Hide them before planning so they add neither labels nor layout space.
     # Independently classified side_stream branches are deliberately retained.
-    model = replace(
-        model,
-        passages=[passage for passage in model.passages if passage.kind != "oxbow"],
-        mouth_receiver=(None if model.mouth_receiver is not None
-                        and model.mouth_receiver.kind == "oxbow" else model.mouth_receiver),
-        source_waterbody=(None if model.source_waterbody is not None
-                          and model.source_waterbody.kind == "oxbow" else model.source_waterbody),
-    )
+    if native_publication and (backend != 'rust' or retained_model_key is None):
+        raise ValueError('native publication SVG requires its held native model')
+    if not native_publication:
+        model = replace(
+            model,
+            passages=[passage for passage in model.passages if passage.kind != "oxbow"],
+            mouth_receiver=(None if model.mouth_receiver is not None
+                            and model.mouth_receiver.kind == "oxbow" else model.mouth_receiver),
+            source_waterbody=(None if model.source_waterbody is not None
+                              and model.source_waterbody.kind == "oxbow" else model.source_waterbody),
+        )
     output = Path(output)
     try:
         layout = SVG_LAYOUT_PRESETS[layout_preset]
@@ -2979,7 +2982,7 @@ def render_svg(
             content = native_document(model, layout, options, rust_command,
                                       mode=waterway_link_mode, stylesheet=css,
                                       stylesheet_reference=stylesheet_reference, compare=backend == "compare", output_path=staged,
-                                      retained_model_key=retained_model_key)
+                                      retained_model_key=retained_model_key, native_publication=native_publication)
             if backend == "compare":
                 from tempfile import TemporaryDirectory
                 with TemporaryDirectory() as directory:

@@ -19,6 +19,7 @@ class RetainedRegionalIndex:
     _compact_publication_records = True
     _prepared_batch_geojson = True
     _prepared_batch_metadata = True
+    _compact_native_publication = True
 
     def __init__(self, dataset, session, paths=None, osmium_command='osmium', *, owns_dataset=False,
                  native_preparation=False):

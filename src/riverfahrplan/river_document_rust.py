@@ -107,9 +107,11 @@ def _read_staged_svg(command, path, river_id, value):
 
 
 def render_planned(model, layout, options, command, *, mode, stylesheet, stylesheet_reference, compare=False,
-                   output_path=None, retained_model_key=None):
+                   output_path=None, retained_model_key=None, native_publication=False):
     """Plan once in Rust and validate that plan alongside its complete document."""
     from .river_render_plan_rust import decode, equivalent
+    if native_publication and (retained_model_key is None or compare):
+        raise ValueError('native publication SVG requires its held model and native file path')
     if retained_model_key is not None:
         from .worker_session import RustWorkerSession
         if not isinstance(command, RustWorkerSession) or output_path is None:
@@ -118,21 +120,21 @@ def render_planned(model, layout, options, command, *, mode, stylesheet, stylesh
         plan_request = {'schema_version': 73, 'layout': asdict(layout), **options}
     else:
         plan_request = packet(model, layout, options)
-    schema = (121 if compare else 122) if retained_model_key is not None else (94 if output_path is None else 95)
+    schema = 125 if native_publication else (121 if compare else 122) if retained_model_key is not None else (94 if output_path is None else 95)
     request = {'schema_version': schema, 'plan_request': plan_request,
                'waterway_link_mode': mode, 'component': 'document', 'stylesheet': stylesheet,
                'stylesheet_reference': None if stylesheet_reference is None else str(stylesheet_reference)}
     if output_path is not None:
         request['output_path'] = os.fspath(output_path)
-    if retained_model_key is not None:
+    if retained_model_key is not None and not native_publication:
         from .river_render_plan_rust import object_tokens
         request.update(event_tokens=object_tokens(model.events), passage_tokens=object_tokens(model.passages))
     def decoder(value):
-        if schema == 122:
+        if schema in (122, 125):
             from types import SimpleNamespace
             fields = {'schema_version', 'key', 'river_id', 'output_path', 'bytes', 'sha256', 'dimensions'}
             if (type(value) is not dict or set(value) != fields
-                    or type(value['schema_version']) is not int or value['schema_version'] != 122
+                    or type(value['schema_version']) is not int or value['schema_version'] != schema
                     or value['key'] != retained_model_key
                     or type(value['sha256']) is not str or not re.fullmatch('[0-9a-f]{64}', value['sha256'])):
                 raise ValueError('invalid compact SVG file acknowledgement')
