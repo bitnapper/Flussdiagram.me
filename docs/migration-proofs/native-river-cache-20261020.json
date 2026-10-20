@@ -1,0 +1,535 @@
+{
+  "schema_version": 1,
+  "completed": false,
+  "implementation_commit": "bbd768bfea79a63746c2ac09eb4a18222c5f1a53",
+  "input": {
+    "bytes": 508022013,
+    "sha256": "36e4dd51aecbcae3df419343d818cab1c9e924fa57a59fff65fa83130abc6fa2"
+  },
+  "selection": {
+    "schema_version": 1,
+    "input": {
+      "bytes": 508022013,
+      "sha256": "36e4dd51aecbcae3df419343d818cab1c9e924fa57a59fff65fa83130abc6fa2"
+    },
+    "worker_sha256": "592513dd56cb62343800ef5319c172694c34088fe098aa7e404f26f5700fc222",
+    "catalogue_features": 12085,
+    "method": "Eight pinned acceptance anchors, then round-robin Q/R/W x river/canal/stream/other with largest/median/smallest quantile order. Incomplete geometry is retained.",
+    "excluded_explicit_deferrals": [
+      "Q258109",
+      "Q91891598"
+    ],
+    "river_ids": [
+      "Q1644",
+      "Q701512",
+      "Q89992007",
+      "Q316186",
+      "Q3346",
+      "Q562356",
+      "Q708857",
+      "Q161051",
+      "Q48480",
+      "Q1276429",
+      "Q700566",
+      "Q827830",
+      "R1806378",
+      "R12198772",
+      "R1849805",
+      "R14941154",
+      "W51363784",
+      "W26214802",
+      "W26166469",
+      "W544216895",
+      "Q137869985",
+      "Q2452873",
+      "Q32213690",
+      "Q89820404",
+      "R14266045",
+      "R19174136",
+      "R20110209",
+      "R531286",
+      "W29170795",
+      "W1207980160",
+      "W87914867",
+      "W125516111"
+    ],
+    "rivers": [
+      {
+        "river_id": "Q1644",
+        "name": "Elbe",
+        "waterway_types": [
+          "river"
+        ],
+        "geometry_complete": false,
+        "vertices": 1329,
+        "stratum": "Q/river",
+        "reason": "previous eight-river acceptance anchor"
+      },
+      {
+        "river_id": "Q701512",
+        "name": "Oker",
+        "waterway_types": [
+          "ditch",
+          "river"
+        ],
+        "geometry_complete": true,
+        "vertices": 3876,
+        "stratum": "Q/river",
+        "reason": "previous eight-river acceptance anchor"
+      },
+      {
+        "river_id": "Q89992007",
+        "name": "Mühlengraben",
+        "waterway_types": [
+          "drain"
+        ],
+        "geometry_complete": true,
+        "vertices": 176,
+        "stratum": "Q/other",
+        "reason": "previous eight-river acceptance anchor"
+      },
+      {
+        "river_id": "Q316186",
+        "name": "Ise",
+        "waterway_types": [
+          "river",
+          "stream"
+        ],
+        "geometry_complete": false,
+        "vertices": 741,
+        "stratum": "Q/river",
+        "reason": "previous eight-river acceptance anchor"
+      },
+      {
+        "river_id": "Q3346",
+        "name": "Ilmenau",
+        "waterway_types": [
+          "river"
+        ],
+        "geometry_complete": true,
+        "vertices": 2046,
+        "stratum": "Q/river",
+        "reason": "previous eight-river acceptance anchor"
+      },
+      {
+        "river_id": "Q562356",
+        "name": "Böhme",
+        "waterway_types": [
+          "river"
+        ],
+        "geometry_complete": true,
+        "vertices": 2989,
+        "stratum": "Q/river",
+        "reason": "previous eight-river acceptance anchor"
+      },
+      {
+        "river_id": "Q708857",
+        "name": "Innerste",
+        "waterway_types": [
+          "river"
+        ],
+        "geometry_complete": true,
+        "vertices": 2597,
+        "stratum": "Q/river",
+        "reason": "previous eight-river acceptance anchor"
+      },
+      {
+        "river_id": "Q161051",
+        "name": "Leine",
+        "waterway_types": [
+          "river"
+        ],
+        "geometry_complete": false,
+        "vertices": 7713,
+        "stratum": "Q/river",
+        "reason": "previous eight-river acceptance anchor"
+      },
+      {
+        "river_id": "Q48480",
+        "name": "Mittellandkanal",
+        "waterway_types": [
+          "canal"
+        ],
+        "geometry_complete": false,
+        "vertices": 1269,
+        "stratum": "Q/canal",
+        "reason": "round-robin identity/type stratum; size-ranked quantile order"
+      },
+      {
+        "river_id": "Q1276429",
+        "name": "Vechtaer Moorbach",
+        "waterway_types": [
+          "ditch"
+        ],
+        "geometry_complete": true,
+        "vertices": 595,
+        "stratum": "Q/other",
+        "reason": "round-robin identity/type stratum; size-ranked quantile order"
+      },
+      {
+        "river_id": "Q700566",
+        "name": "Hase",
+        "waterway_types": [
+          "river"
+        ],
+        "geometry_complete": true,
+        "vertices": 6827,
+        "stratum": "Q/river",
+        "reason": "round-robin identity/type stratum; size-ranked quantile order"
+      },
+      {
+        "river_id": "Q827830",
+        "name": "Stederau",
+        "waterway_types": [
+          "stream"
+        ],
+        "geometry_complete": true,
+        "vertices": 1505,
+        "stratum": "Q/stream",
+        "reason": "round-robin identity/type stratum; size-ranked quantile order"
+      },
+      {
+        "river_id": "R1806378",
+        "name": "Burlage-Langholter Tief mit Hauptfehnkanal",
+        "waterway_types": [
+          "canal"
+        ],
+        "geometry_complete": true,
+        "vertices": 1230,
+        "stratum": "R/canal",
+        "reason": "round-robin identity/type stratum; size-ranked quantile order"
+      },
+      {
+        "river_id": "R12198772",
+        "name": null,
+        "waterway_types": [
+          "ditch"
+        ],
+        "geometry_complete": true,
+        "vertices": 991,
+        "stratum": "R/other",
+        "reason": "round-robin identity/type stratum; size-ranked quantile order"
+      },
+      {
+        "river_id": "R1849805",
+        "name": "Aue",
+        "waterway_types": [
+          "river"
+        ],
+        "geometry_complete": false,
+        "vertices": 997,
+        "stratum": "R/river",
+        "reason": "round-robin identity/type stratum; size-ranked quantile order"
+      },
+      {
+        "river_id": "R14941154",
+        "name": "Düsterbeek",
+        "waterway_types": [
+          "stream"
+        ],
+        "geometry_complete": true,
+        "vertices": 1105,
+        "stratum": "R/stream",
+        "reason": "round-robin identity/type stratum; size-ranked quantile order"
+      },
+      {
+        "river_id": "W51363784",
+        "name": "Nüttermoorer Sieltief",
+        "waterway_types": [
+          "canal",
+          "ditch"
+        ],
+        "geometry_complete": true,
+        "vertices": 250,
+        "stratum": "W/canal",
+        "reason": "round-robin identity/type stratum; size-ranked quantile order"
+      },
+      {
+        "river_id": "W26214802",
+        "name": "Streek",
+        "waterway_types": [
+          "ditch"
+        ],
+        "geometry_complete": true,
+        "vertices": 327,
+        "stratum": "W/other",
+        "reason": "round-robin identity/type stratum; size-ranked quantile order"
+      },
+      {
+        "river_id": "W26166469",
+        "name": "Despe",
+        "waterway_types": [
+          "river",
+          "stream"
+        ],
+        "geometry_complete": true,
+        "vertices": 548,
+        "stratum": "W/river",
+        "reason": "round-robin identity/type stratum; size-ranked quantile order"
+      },
+      {
+        "river_id": "W544216895",
+        "name": "Melstruper Beeke",
+        "waterway_types": [
+          "stream"
+        ],
+        "geometry_complete": true,
+        "vertices": 1171,
+        "stratum": "W/stream",
+        "reason": "round-robin identity/type stratum; size-ranked quantile order"
+      },
+      {
+        "river_id": "Q137869985",
+        "name": "Mühlengraben",
+        "waterway_types": [
+          "canal"
+        ],
+        "geometry_complete": true,
+        "vertices": 73,
+        "stratum": "Q/canal",
+        "reason": "round-robin identity/type stratum; size-ranked quantile order"
+      },
+      {
+        "river_id": "Q2452873",
+        "name": "Triebjebach",
+        "waterway_types": [
+          "ditch"
+        ],
+        "geometry_complete": true,
+        "vertices": 79,
+        "stratum": "Q/other",
+        "reason": "round-robin identity/type stratum; size-ranked quantile order"
+      },
+      {
+        "river_id": "Q32213690",
+        "name": "Alte Leine",
+        "waterway_types": [
+          "river"
+        ],
+        "geometry_complete": true,
+        "vertices": 336,
+        "stratum": "Q/river",
+        "reason": "round-robin identity/type stratum; size-ranked quantile order"
+      },
+      {
+        "river_id": "Q89820404",
+        "name": "Abbe",
+        "waterway_types": [
+          "stream"
+        ],
+        "geometry_complete": true,
+        "vertices": 106,
+        "stratum": "Q/stream",
+        "reason": "round-robin identity/type stratum; size-ranked quantile order"
+      },
+      {
+        "river_id": "R14266045",
+        "name": "Teddefeld Graben",
+        "waterway_types": [
+          "canal"
+        ],
+        "geometry_complete": true,
+        "vertices": 36,
+        "stratum": "R/canal",
+        "reason": "round-robin identity/type stratum; size-ranked quantile order"
+      },
+      {
+        "river_id": "R19174136",
+        "name": "Thornsielgraben",
+        "waterway_types": [
+          "ditch"
+        ],
+        "geometry_complete": true,
+        "vertices": 16,
+        "stratum": "R/other",
+        "reason": "round-robin identity/type stratum; size-ranked quantile order"
+      },
+      {
+        "river_id": "R20110209",
+        "name": "Norder Waterloose",
+        "waterway_types": [
+          "river"
+        ],
+        "geometry_complete": true,
+        "vertices": 50,
+        "stratum": "R/river",
+        "reason": "round-robin identity/type stratum; size-ranked quantile order"
+      },
+      {
+        "river_id": "R531286",
+        "name": "Neuenwalder-Ahlener-Randkanal",
+        "waterway_types": [
+          "stream"
+        ],
+        "geometry_complete": true,
+        "vertices": 46,
+        "stratum": "R/stream",
+        "reason": "round-robin identity/type stratum; size-ranked quantile order"
+      },
+      {
+        "river_id": "W29170795",
+        "name": "Warberscher Entlastungsgraben",
+        "waterway_types": [
+          "canal"
+        ],
+        "geometry_complete": true,
+        "vertices": 21,
+        "stratum": "W/canal",
+        "reason": "round-robin identity/type stratum; size-ranked quantile order"
+      },
+      {
+        "river_id": "W1207980160",
+        "name": "Alte Nette",
+        "waterway_types": [
+          "ditch"
+        ],
+        "geometry_complete": true,
+        "vertices": 17,
+        "stratum": "W/other",
+        "reason": "round-robin identity/type stratum; size-ranked quantile order"
+      },
+      {
+        "river_id": "W87914867",
+        "name": "Mühlengraben",
+        "waterway_types": [
+          "river"
+        ],
+        "geometry_complete": true,
+        "vertices": 17,
+        "stratum": "W/river",
+        "reason": "round-robin identity/type stratum; size-ranked quantile order"
+      },
+      {
+        "river_id": "W125516111",
+        "name": "Papenbuschgraben",
+        "waterway_types": [
+          "stream"
+        ],
+        "geometry_complete": true,
+        "vertices": 36,
+        "stratum": "W/stream",
+        "reason": "round-robin identity/type stratum; size-ranked quantile order"
+      }
+    ]
+  },
+  "worker_sha256": "009923c0544737965790d222eeedb4f320277294fae2d0cee5c9455a052a9350",
+  "osmium_sha256": "0c729fe0b4175fd1404ee0485e82717f01abce63fcd5c7cef9fbb61a1ca01de9",
+  "tracked_source_test_blobs_verified": 475,
+  "reference_acceptance": "native-river-build-20261020.json",
+  "reference_report_sha256": "e4466037395d53e6b9b582eb910f6328ac23d69669318042a00e02c9789e0fbf",
+  "public_files_sha256": {
+    "rivers/Q1644/river.json": "d68dfbe13a19845339755941c600f58eca97435b41e3c090a22842255770c0b8",
+    "rivers/Q1644/river.geojson": "a769120ab2f18ca74996b3dfd89f59aca64cc23317815a33924732e2feb9b850",
+    "rivers/Q1644/river.svg": "82d57120f9ded746bbc8e79a585f4fdc4df9e009c8b794a85d8536cbe4a3c0b8",
+    "rivers/Q701512/river.json": "b4f69ce18b90c0fc496b2462517977a3c7a0b5351f213869b2cdc3571f4e5a9b",
+    "rivers/Q701512/river.geojson": "de38d1174221411c8c32ac0f74fe3d195bf9e588fea7713b567a9278c502a6b9",
+    "rivers/Q701512/river.svg": "102f02ed9155628acb9c8c5e01f2ab03891c6a28b5d311c66320671d77b5c4be",
+    "rivers/Q89992007/river.json": "7a54002329ea9c4b25271a4a63dc7035b70c23b13decbb2edb7c25800308e6dd",
+    "rivers/Q89992007/river.geojson": "fe59796447bd0d3c1e2ef3964d7e160ad7bb5e56b744e11557a90cb138cbc09a",
+    "rivers/Q89992007/river.svg": "ecf991b85055c2c639147a3830178bb56f754512ad3e55a286ffe64d02aaa8c4",
+    "rivers/Q316186/river.json": "97057e70ca7af17ed353d6e88be8e459453e91482d1c39f91823ab336ac86b72",
+    "rivers/Q316186/river.geojson": "49cb945c798e8d9f2e6f35c046ce7b34019b8e2b0d653665f005a63d5ac7fbd5",
+    "rivers/Q316186/river.svg": "d139cd01ffaef5d3ece7d5be00ecd8b4e263affffa40bd3b3c7b480fb604de8e",
+    "rivers/Q3346/river.json": "3dac5e9d7178bb4ad9f7e5a43e1e43b1596bcfcb923054e2f4f5621ca42ee0c7",
+    "rivers/Q3346/river.geojson": "37f0791775b56293c3f7880ed5edc7286ba15ac9769b39fbcc44381d9be78971",
+    "rivers/Q3346/river.svg": "036e5676f6e9c511534e6acbc0f451f66c7acdf18a8d8e309bcbe2c52e27617e",
+    "rivers/Q562356/river.json": "96e6921801c95dcb5571a12a90fac88c91f511b3cba8811fd0fd7697ed361bd1",
+    "rivers/Q562356/river.geojson": "43806775cb67c3a6ce8612fcf8afd1a3d53124b5683d82c4a9a20e357a126a54",
+    "rivers/Q562356/river.svg": "ea80bba64003e370c05697d9f4272fd771229bb3cc18dd932a02fa9f4eeb3401",
+    "rivers/Q708857/river.json": "d0e03293f51d3e0bdc9a72dc853842d1dd9d5eb4a80ca4954a3c2eed31972eb8",
+    "rivers/Q708857/river.geojson": "d428c70e3fd007d5f1c2c195807a1798f60af8c3e1ec9ea67420f621d4444570",
+    "rivers/Q708857/river.svg": "1fa33e6d4aff9bb11a106cead42d7c83a102cd0315cdbafa39d17c503e3e29a2",
+    "rivers/Q161051/river.json": "e31c12dcecc78331adaab45736007baee67efeb92ed3acfdfde85cb8f5cb9e4e",
+    "rivers/Q161051/river.geojson": "fd0e42331a0c209c4602adeb51fc913705f2c5c0cf650276f8fc2777acaf47a0",
+    "rivers/Q161051/river.svg": "9fb40c77650e345e81e021b0dc69c8da914edb6039080395a20afc62003d2493",
+    "rivers/Q48480/river.json": "db22ae56a05d5f58f689db23007c8c93b9bfb5f467180fd19800262701123878",
+    "rivers/Q48480/river.geojson": "daca99fe5a457512dd3e89689edabe50d95baf071e3ae5cafe2a6bb294752df2",
+    "rivers/Q48480/river.svg": "dec8bd63dd2845dbf5cbf729a83447ba24a681bca83f55a53c68d97225fe4c4a",
+    "rivers/Q1276429/river.json": "9848c129bd1110360d69f5eb16dbf7afd781e0e3c3d5c3095fd774f198ab3367",
+    "rivers/Q1276429/river.geojson": "219cc11b9931e6242f867711c0e387a5e78ae00004cd80a56bc7f2c76276aa01",
+    "rivers/Q1276429/river.svg": "eccec360b159d6ad3205085f5674a932840889742ff5c4f57e8373173c149712",
+    "rivers/Q700566/river.json": "c3d5ca93dd0c6847217afd934e46825fdc4327a9392564d45e6e901a2fb7043c",
+    "rivers/Q700566/river.geojson": "5d6fe2b593d9674950c8a5a600f3fb20a8504882dab8b9aa2ccee69f4930eb2b",
+    "rivers/Q700566/river.svg": "c30fba7b54efd6bb7ec64f20ee36e916c60fa114166db518aa12fb3d02a54ea6",
+    "rivers/Q827830/river.json": "6d1a5306a69bcd8a5234779c15076947f9e2940aea4c2982717a076d650d6ed3",
+    "rivers/Q827830/river.geojson": "f080241503538083c484d47cc4ffd506523ac22da35788c31aa767592745a030",
+    "rivers/Q827830/river.svg": "2319611f5380cabdf205df30a868dbacc7c4798ff8bb5dbd091d2b22e47f6644",
+    "rivers/R1806378/river.json": "2af50e09f0689a3ff30a37a7bca482d062b485205a0695fddeed50f50e431e99",
+    "rivers/R1806378/river.geojson": "b3e667fdf2e1333af56acef898da9e8566516c92a85402bcc5d00ff9789bf932",
+    "rivers/R1806378/river.svg": "e4ad3f635e7738792e1e3efe5141117ed3b7929b9116f02acd826e19a313cec9",
+    "rivers/R12198772/river.json": "4b18cfac76cbd589bbce8e22eb033b4ac2ff8dfd2f2b209bdff85e5ad8bf96e2",
+    "rivers/R12198772/river.geojson": "49d297d37edbd2437b9c701e60c0bbf12adde8a9191c17eb7d6398b6a23a1645",
+    "rivers/R12198772/river.svg": "dc6cc513c78ee39ceb309f0b655466518cfdff5a01f3086bb2653e0d6d343b5b",
+    "rivers/R1849805/river.json": "45d08bfe42762605332152e6f377585384a26a77a38c63f2781004e5b51900cc",
+    "rivers/R1849805/river.geojson": "044f1b33c3297458a56b5203ddaad35f733f8b111bc1c19dd0e2f18afdceab25",
+    "rivers/R1849805/river.svg": "5218d98fb4d560d82686ac9123ee4803ae1986f8d5f9eb9d5e73ed416c01aadb",
+    "rivers/R14941154/river.json": "bd81ce6f882425119ccda8a2bab40ac16f41661ea56f3ade0f489cb06a943609",
+    "rivers/R14941154/river.geojson": "9570e4725f55317488f2a1eae05efce5c66768c76568d6004f8d9803de401442",
+    "rivers/R14941154/river.svg": "f3c60b295ef2d80466158b004b02dd951be7ee9519d784fa6916decd9dd0c1cd",
+    "rivers/W51363784/river.json": "ecd1bc818d7d782d077f3c2c08ef6f765587b5015df30524280040b06071cae5",
+    "rivers/W51363784/river.geojson": "cc9f6644cb0ed0a34a0f34593f7bd07786cd759635ad37c63bee310706fd0fb9",
+    "rivers/W51363784/river.svg": "2448fa17f2711ae722329210e4c9ce1feaefc1386b67613d676fa2e2e3b0c28a",
+    "rivers/W26214802/river.json": "868a8559028d874037c36111017e0f19988bae52eba5bf48f253bc9926e5177c",
+    "rivers/W26214802/river.geojson": "351341d608e50a0c05f5a7faedfd7f756eedcb2c734fcf4b184fa7c763f4170a",
+    "rivers/W26214802/river.svg": "9119ce760ea54acd2bee1b590761be9106d15fd88d77c05783339624b7d22f81",
+    "rivers/W26166469/river.json": "993ef816f7292c31957ba27c0aebc820b24ffaa6d212bb21f8189bfdc3a5e050",
+    "rivers/W26166469/river.geojson": "3997df8b1d303679f07d20fbca6c8e3179411b582e8e894249bcc5a2cc52ed80",
+    "rivers/W26166469/river.svg": "0e402cdd6d0fadda181a31969bce88b46c4fa323c7f553bc06b02aaf5c420902",
+    "rivers/W544216895/river.json": "57f420d30554fa9140a738e6e86bf42a0b58223fa110fd6f8269bab0de278160",
+    "rivers/W544216895/river.geojson": "87247998faa3b90010c72e121d11ff6aedc13f9e469a3059077396b57687a67a",
+    "rivers/W544216895/river.svg": "f4b98766dc8c55720059a028880215c61b376c7c30ae4bdf626aa3738d4b0df8",
+    "rivers/Q137869985/river.json": "2b9a84998bf8f7adb7e0e08098918f01106f3a126760650fc65c48db5255fead",
+    "rivers/Q137869985/river.geojson": "781309f7227eea8cbf14f4aaa5cef0e0f38333d64cf99844891563a45e046570",
+    "rivers/Q137869985/river.svg": "5f4a08c2d21f79c21fc6d6d2a33891308a5ab6c99509b642f5c1d66aa6325b30",
+    "rivers/Q2452873/river.json": "ad502f0cd04bbc51c95f35b560f7116fe6cf809bafe2386d6d7add5d358f15e5",
+    "rivers/Q2452873/river.geojson": "478ae27e391fbdc590e6bf0a369c476248364269f2d823d0c36a5e67ec99805d",
+    "rivers/Q2452873/river.svg": "7f8ac053e0820089dada1eada95e356c99c3f5fd4ced8266c2f3f2975196f8ba",
+    "rivers/Q32213690/river.json": "743b82580f796d274ca3d0e7057d7ba7eb4febeea00d9d482b9f654353cdbcab",
+    "rivers/Q32213690/river.geojson": "eb69e4026f1f3e8e9e11a87182314a2910ac8a7954c0a3217d9c9e92f6b39c13",
+    "rivers/Q32213690/river.svg": "8b23c502874bde2c2c9251a35eec24312df205aff3a7ce8dd63b521b5b0fff14",
+    "rivers/Q89820404/river.json": "6bc14221a8eaea1afec75066f57160766addcd06adea1cca7a77355fcc9eef5a",
+    "rivers/Q89820404/river.geojson": "6bad59e91086e7ce066b95aef94b0f9064094c251cd741e25f00ce62b18c83ed",
+    "rivers/Q89820404/river.svg": "cad5481d9b784bd60e790e83b6e7a58cf1e843e94caeb1e40953fe55203b1ed6",
+    "rivers/R14266045/river.json": "d6e52d428cf1d1766d55b8eb0464fd94b34a4c54766b8384453eeb89d7d282f9",
+    "rivers/R14266045/river.geojson": "8dc125e65b1e13f6259a159188fb89f288e66d33480f8a9a9b3092ec779662ef",
+    "rivers/R14266045/river.svg": "c617692d6c1e33e40f7b60a92ac619c40dcbc8c6817f9fb0230f0236a374ec53",
+    "rivers/R19174136/river.json": "20cf0002f42f74619ddf92550335d85f19ca30751d8b6cb5cca12fe7d872c050",
+    "rivers/R19174136/river.geojson": "3091473c872c3b7a7ae7fee41e65009481027bdc46cd2dc0606af37c20b15a39",
+    "rivers/R19174136/river.svg": "511cfb3cf897aa03ac361bb2d685f91900c4da0bd9fca267f480651be49dc493",
+    "rivers/R20110209/river.json": "36afe6a6ab68058f8e7f02bb906cdc337e933567477913acc9f413507c5a9c61",
+    "rivers/R20110209/river.geojson": "701ad7580a161096695819c0ab19804e5948fc221fb78cf63420ebd36a4f1fdf",
+    "rivers/R20110209/river.svg": "ed3d16f704900685be76b0db1167043a4e3038a63219aaf0cf61d142b11ab899",
+    "rivers/R531286/river.json": "3873899af5383ed3438c46b49e7e16965b4f8fb72b17cf59c67af31512a56d05",
+    "rivers/R531286/river.geojson": "6fa416d228735335b6c77d710654023ad493d4af52e25ca4769f1a5ff692646d",
+    "rivers/R531286/river.svg": "ffa08f3d09bd938d5cb2ccee68a830311d43ae6576232ff60fc15cda217d0dc3",
+    "rivers/W29170795/river.json": "42b6833253c6059cb9387dbce495d769ddd518f2617885add95ba8df53499e58",
+    "rivers/W29170795/river.geojson": "94c06b2c5c25e209c8d64ae4c72562dfe9339f8c854b95e758528dc971d4c839",
+    "rivers/W29170795/river.svg": "c95e8af2af17210fef52a6c39e01bc32e8ca3465118b3476fb08921c31e53626",
+    "rivers/W1207980160/river.json": "77fa41c4076ff8342fc537b443416c0dfe2fb27e816dea2b3ccd0c014eee8136",
+    "rivers/W1207980160/river.geojson": "318e3bf9e8d7657780dde19370fd194ff3d0d8bdeddb0df944ac2f2d417177c1",
+    "rivers/W1207980160/river.svg": "c805bdc2a43e8f0b7676a9c60d5ed5fbfe0ef738bde309aec77e2b40984c91e8",
+    "rivers/W87914867/river.json": "b6db71e421d2a1c14b01eabab39d6a9778b82a4e269d273031cd6f28c8f08604",
+    "rivers/W87914867/river.geojson": "13bad9fb7983c34a733080c16b0c3cb71bee85e6f3d2ccf72f4843ad136b40f4",
+    "rivers/W87914867/river.svg": "3aeedc87b50d568e31a8daa37533c600113366456f7f4215b21bd8d7c7c8e603",
+    "rivers/W125516111/river.json": "76d2a352ad4c4ef541edfb52fb40d692ead57fed49491779026ef6bb2668fdcc",
+    "rivers/W125516111/river.geojson": "1f824c2c351271b3a931f1afb4efe69dfed0f24775a205c33ecd53034b8df91f",
+    "rivers/W125516111/river.svg": "3f9e5656ddcb29fbdddc0bbe7f43ed8745000fb7e09299679965fd94e3cd7a46"
+  },
+  "runs": [
+    {
+      "mode": "interrupted-fresh",
+      "exit_code": -9,
+      "process_seconds": 24.367983503000232,
+      "plan": {
+        "encoding": "zlib+base64 of original UTF-8 JSON",
+        "sha256": "6b447fe8f77b0bf2d4822472bb09ca8931cdc4de61024ab49bbe617a94dd7784",
+        "zlib_base64": "eNrtndlzG1mW3t/9VzDUL10TIkWAq1TRDo/HHrvtGXumPXbbnupggGRSRAsEOAAolVpREZRIahcgCSIkUQSofScEZmrBKkb0EARYUcKOehf8Vi/tP8GZ33eSAEGyFrnC9jgyZqL6/hKJzJvn+865iZtU3lMHfGOTypRj5Lji9Tk97gNHumz2oYNdB5zuMa8ypbj9Dpe+bcLh8in61mmHf9Kn898fOHTC4z3mm3aMKYd8Y16Hf2zyUF+/Mt6vDDmGHQ7bIbdTGdcP6Rib9Cnubvugrdc20OPxTfVMj04c+J1+KL3tnJkaGfNMTTnc4/oxf/CQ/Ea3d8btd04ph2Z83kOjTrdsPqAfcsLp8uvnRP/ch044dDjhOPmrE4rTa3zctmncMdWxBQ39Ml0d272Oaee4r2OjyzN2bOSoTh3bfa4Z55iy1ycTLo9nfK/tTt/kyLTDJ2cYdXi9TsXb1mVzy3aP3Q7/jNfh+pVv2ut0H+W2CY93nC09liNTjnHlV1NOt+KbdEz4je0ntk9okPeQ/+S08qudm3ZSez8OyqlPeLfPjZ1lW6u9/fGYx+Hzu/QOcPOeBzs06nWOH1VghTGHT5nwuAwTnDrw54YVHMY+/9JojRqtvzBaY0brXxktXOu/Nlo4w18arQmj9W+MFmLyb43WpNH6tdFyGq1/Z7R+b7T+vdE6ZrT+ymhB8782WujbfzBabqP1H42Wx2j9jdGaNlp/a7T+wWj9xmjh0v+T0YKEf2e0EPP/bLRmjNZ/MVrHjdZvjdYJo/VfjdaXRuu/GS2E/b8brT8YrT++MZrFjNH+x1mj/Y930T6N9j20z6B9H+05tB+gPY/2Q7QX0H6E9lm0H6N9Du0naJ9H+ynaF9B+hvZFtJ+jfQntF2hfRvsl2lfQXkU7gHYM7SDar9C+inYc7Wtor6F9HW0V7RDaGto30H6N9iLab9AOo/0W7VtoJ9C+jXYS7SW0U2jfQTuN9jLajGcE7SzaUbTfo70CEaHiBmK+cRptxHljDm3EdmMBbcRz4xzaiOHGBbQRt41LaCNWG1fQRnw2gmgjJhvX0EYcNkJo49o3FtHG9W7cRBvXu3EbbVzjxh20cV0bEbRxLRsraN9FGz7ZuI82vLHxEG34YeMx2vDAxlO0ofvGc7Sh9cZLtKHvRgxtaLoRR1J9w4tX8QHE23iNNgTbeIv2O7STaEOYjTTaEGMjizYE2Fg32rlZo52D0XNn0Ia5c/Now9C5s2jDxLnzaMO4X2eQtTkokIMCOSiQgwI5KJCDAjkokIMCOSiQgwI5KJCDAjkokIMCOSiQgwI5KJCDAjkokIMCOSiQgwI5KJCDAjkokIMCOSiQgwI5KJCDAjkokIMCOSiQgwI5KJCDAjkokIMCOSiQQyblIEAOAuQgQA4C5CBADgLkEnD6OtoQIwcxchAjBzFyECMHMXLr2yVtE1psITybSIZNJMMmkmETybCJZNi6gTZ02YQum9BlK4w2ZNlCODdRUDYvow1Z8gjhJgrHFsK8CYm2EOZNFI7N62ijWGyhIG5Cri2EdhNybSGEmzfRRlHbhHSbPCbk2kIIN1EItlCANpH8WwjbJqTbhHSbkG6Tx4d0m5BuE9J9Da9uPsF2nusZtjM+kG4T0m1Cuq8Zk1fYjoK4uYbtF9GGjF/Dtpsa9kER3MRgsInCt/kO+zAOkHQThW8zgzaKWh665JEj+YW2NnTJo0jlz7e1oUseWuQvtbVR3PMBtKFL/ira0CKPPuShRR6651Gs89A6j/jnb6GNAp1fQhtFOb+MNtIlj3TJI+Z5xDyPmOcR8zxinkfM84h5HumSR7rkoXUe6ZJHuuQR8zxinkfM89A6j3T5/Te8MAQ9j3zJq21t5E4eJsgjdzZRB/II+iZyJ4+g5xH0fAptjDB5CJCnAO/Rxv4FjCQFjCQFJE8B5ihApAKSp4DkKaCYFiBMAcIUIEwBhiigjhVQxwpImALqWAFJUkAdK6COFZCoBSRGAf0vIDEKSLwCkqGAZCigjhWQYAUkRgFJWIAwBQhTYDJE0YYwBQhTgDAFCFOAMAUIU4AwBQhTgDAFCFOAMAUIU4AwBQhTgDAF1LECtChAiwJi21zjCVCkCihSBRSpTbip8J474Z5mi2UKQ8YWhoxNpOcWIv01IrqFdPgaLthiyULUtxD1Le7DMoWobyHqW4j6FqK+hah/wHGKcMEHXMEHXMEHXMEHXMEHOOgDqu8HVNMSthdx3iLun4o4bxFRKaJUFnH/VEQfiohQEX0ooc9F9KGE/hSRkiWkZ/Eq+/PN+W/gtCJStIg+FeGKIspcEelaZD/gkCJKTBGpW4Tzi3BLEeWmiDQu4hqKcE4R91zF263rL8JFRYwmRaR3ERlRXG7dwxZRaovIjiLcVcQoU0TZLSJTinBaCZoV76HNa3mANrKmCNeVcCtQfIQ2MqgIB5ZQ5oooxyXoWoQbSyi7RZTmEjQuwpkllN3iC7ShdzHOY5pxLJ1pnbvEeCOLSldbMS1da8WltNjqRyncup4SYldC1pUQrxKyroQYlZB1JcSlhKwrMRYohyVkXQlZV+L1IylKvGZkXYnXiawr8dqQdSVkXQn+KiHrSvBUKd7SrLTWinXpddu1vGl5ooQKWOJ23D2UeO3I0hL0LiExP7CNxPwA7Uvw/gdoX0Y1rGAYKSNfK6hcZcS5giGljNytoIqVkbsVDC9l5FwFFa2MHKpgqCljWKtAlzLyqYJhp4x8qiDmZeRTBUWjjCGugviXkVsVDEdlDHcVaFFGnlVQ9crQvQJdytC9jKG7DN3LyLEycqyMmJSRY2XkWBk5VkaOleGNMuJZhjfKyLEycqyMHCvDJ2XEuYwcKyPHyvBMGXqVkWNlxLkM/5QR5zJyrMw4w0tl5FgZOVZGjpXhqwo8WUaOVaB7GR6roHaWkW8VeL4Mv1WQb2XkWwX5Vob3KvB5GflWQb6V4cMK8q2MfKsg38rwZAX5Vka+VZBvZfizgtpWXkUbta0Mr1ZQ28q4Xaqg7lbYf+RFhX1GXlTYT+RFhX1DXlTYH+RFhX1AXlR4XuRFhedCXlSQFxVoWkEtr0DHCvKiAu0qqOsV6FXB3UAFGlWQCxXoUsHdQAVaVJALFcS/Cv9XEfMqPFlFHKrwYRXXXoX3qrjeKvxWRY5U4bEq8qIKX1WRC1V4qQr/V+GfKjxfhWeq8HkVPqnC21V4owo/VxHPKuJZRTyriGcV8awinlXEs4p4VhHPKuJZRTyriGcV8awinlXEs4p4VhHPKuJZRTyriGcV8awinlXEs4p4VhHPKuJZRTyriGcV8awinlXEs4p41hDPGmJVQz2pwcM11JAafFtD3ajBqzXUihr8WUN9qMGTNdSEGnxYQx2owXs1xL+G+NcQ/xriX0P8a4h/DfGvIf41xL+G+NcQ/xriX0P8a4h/DfGvIf41xL+G+NcQ/xriX0P8a4h/DfGvIf41xL+G+NcQ/xriX0P8a4h/DfGvIf41xL+G+NcQ/xriX0P8a4h/DfGvIf41xL+G+NcQ/xriX0P8a4h/DfGvIf51xL8OP9dRw+uoG3XU7TpqRR21uo76UEd9rqMm1OH/Ovxfh//r8H8d/q9D0zriX0f864h/HfGvI/51xL+O+NcR/zriX0f864h/HfGvI/51xL+O+NcR/zriX0f864h/HfGvI/51xL+O+NcR/zriX0f864h/HfGvI/51xL+O+NcR/zrG1gaPj/g3MF9Xx8+7Bs8FLRqYr6tjzG3wvNClgXvbOsbfBvsAjRr4uVnHWNxgf6BXA/N1ddwwN9g3aNfA/WYdY3SD/YSODdxv1jFGN9DnBjRtYIxrIKca8E8D+jYwxjWQXw14qQGtGxjjGsi1BnzVgO4NjHEN5F0DHmvAAw2McQ3kYAN+a8APDYxxDeRjA95rwBsNjHEN5GYDPmzAJw2McQ2M0Q14sgHPfIsxroEx+lv4swH/fIv60MAY/S282oCXvkWtaGCM/ha+bcBX36JufMv+P+K3P56BbZqvZ0n3SKdJ90my5wPSHOkhaZ70iLRAekw6S3pCOkd6SjpPeka6QHpOukh6QbpEekm6TFolXSHFSAHSK1KQFCddJa2RrpFU0nWSRgqRXpNukN6QFklvSWHSO9JNUoJ0i5Qk3Sbxh+DrJVKadIeUIS2TsqQIib8NX0dJ6yRk/ce5WdJd0mnSPdIZ0n3SHOkBaZ70kLRAekQ6R3pCukJCpn0M4vo+BuOkJGmNlCKppDRJI2VIr0lZErLrozrbuuX8qJ5u3Wd+VM+0bv4+qnOtu7yP6nzrNu+jutAOZ1s3aB/Vc607q48q0vW723SUiuT6OEdnqNdIdIZ6nURnqCESnaHeINEZ6iKJzlDDJDpDvUmiM9RbJDpDvU2iM9QlEp2h3iHRGeoyic5QIyQ6Q42S6Ax1hURnqHdJdIZ6j0RnqPdJdIb6gCRRekiiM9RHJDpDfUx6THpCok/Up6SnpGekZ6TnpOekF6QXpJekl6RVEt2mxkgx0ivSK1KcRCeqayQ6UVVJYimNRCeqr0nisDckceJb0lvSO9I7Ep0/lyDR+XNJEp0/lyLR3XNZ0nuSmHidhPr+MQHnf0zQ04kzJFbYxDyJNTVxlsQqmjhPYt1MXCTR14nLJNbGRIDEapig5xN0eYIuT9DXCfo6QScn6OQEvZugdxN0a4JuTdCfCfozQUcm6MgEPZigBxN0XYKuS9BnCfosQWcl6KwEvZSglxJ0T4LuSdAvCfolQYck6JAEPZGgJxJ0QYIuSFD3BHVPUOkElU5Q2wS1TVDNBNVMpEmsXAmqmaCaCeqXpH5J6pekfknql6R+SeqXpH5J6pekfknql6R+SeqXpH5J6pekfknql6R+SeqXpH5J6pekfknql6R+SeqXpH5J6pekfknql6R+SeqXpH5J6pekfknql6R+SeqXpH5J6pekfknql6R+SeqXpH5J6pekfknql6R+SeqXpH5J6pekfknql6R+SeqXpH5J6pekfknql6R+SeqXpH5J6pekfknql6J+KeqXon4p6peifinql6J+KeqXon4p6peifinql6J+KeqXon4p6peifinql6J+KeqXon4p6peCfpPfMBIpjCT+b3jXlIKaJ77hEJfCSHLSJGjr+JrVJnWnXb9UtPVY+GOK0qbkI0qborQpSpuitClKm6K0KUqborQpSpuitClKm6K0KUqborQpSpuSC6K0KUqborQpSpuitClKm6K0KUqborQpSpuitClKm6K0KUqbprRpSpumtGlKm6a0aUqbprRpSpumtGlKm6a0aUqbprRpSpumtGlKm6a0aUqbprRpSpumtGlKm2ZqppmaaaZmmqmZZmqmmZpppmaaqZlmaqaZmmnql6Z+aeqXpn5p6pemfmnql6Z+aeqXpn5p6pemfmnql6Z+aeqXpn5p6pemfmnql6Z+aeqXpn5p6pemfmnql6Z+aeqXpn5p6pemfmnql6Z+GeqQ4Q+TzAUS1cxQlQxv+DKXSNQ2Q40y/GGSuUKi0hkqluEPk0yQRN0z1CHD28EMb88yVDNDVTK8HcwwqTLUNkONMrwdzPD2LEOlM4x1hrdgGd4SZahYhpHP8BYsw1uiDPXLUIcMb8EyvCXKUM0MVcnwFizDW6IMtc0w1hneEmV4i5KhYhlGPsNbogxvzjPUL0MdMrwlyvD2JUM1M1Qlw1uiDG9fMtQ2S42y1ChLjbLUKEuNstQoS42y1ChLjbLUKEuNstQoe1WeWzC82esmfiNnubG9QU4UNjd8kHNRuyy1y1KtrByO+mSpT5Y3zFlmYpZqZalWlmplqVaWamWpVpZqZalWlmplqVaWamWpVpZqZalWlmplqdb7WXE4Hz59fH9aPG7yGXG5yXPic5PnxekmL4jXTT4rbjf5nPjd5PMd57/Qcf6LHee/1HH+yx3nv9Jx/kDH+YMd578q2WHyNckPk69Lhpgckhwx+YZkicmLkicmhyVTTL4puWLyrY7z3+44/1LH+e90nH+54/yRjvNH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"
+      },
+      "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "published_checkpoints_sha256": {
+        "rivers/Q1644/.native-build-state.json": "2159a4c16a92a134ce252955f714a0eb1fdd0569ac91950e1eada887f421f1dc"
+      }
+    }
+  ],
+  "scope": "Functional acceptance of native process interruption, resume, all hits and one-file repair on 32 pinned rivers. No controlled full-regional performance or RSS claim; input and native index/structural QA are still recomputed."
+}
