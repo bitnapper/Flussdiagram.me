@@ -7,6 +7,7 @@ import hashlib
 import gzip
 import importlib.util
 import json
+import math
 import os
 from pathlib import Path
 import pstats
@@ -33,6 +34,44 @@ def save(path, value):
     temporary = path.with_name(path.name + '.tmp')
     temporary.write_text(json.dumps(value, ensure_ascii=False, indent=2, allow_nan=False) + '\n')
     temporary.replace(path)
+
+
+def native_model_phases(river_details):
+    """Preserve fresh batch timings before the incremental build replaces details.
+
+    These are elapsed job phases, potentially overlapping across native workers.
+    Their sum is neither batch wall time nor native CPU time.
+    """
+    jobs = []
+    phases = {}
+    for river in river_details:
+        batch = river.get('native_model_batch')
+        if batch is None:
+            continue
+        timings = batch['phase_seconds']
+        if not isinstance(timings, dict) or any(
+                not isinstance(name, str) or not name
+                or type(seconds) not in (int, float)
+                or not math.isfinite(seconds) or seconds < 0
+                for name, seconds in timings.items()):
+            raise ValueError('invalid native model phase timings')
+        identity = river['wikidata_id']
+        jobs.append(dict(river_id=identity, status=river['status'],
+                         batch=batch['batch'], phase_seconds=timings))
+        for name, seconds in timings.items():
+            phases.setdefault(name, []).append((identity, seconds))
+    ranked = []
+    for name, values in phases.items():
+        slowest = min(values, key=lambda item: (-item[1], item[0]))
+        ranked.append(dict(phase=name, jobs=len(values),
+            summed_seconds=math.fsum(seconds for _, seconds in values),
+            median_seconds=statistics.median(seconds for _, seconds in values),
+            max_seconds=slowest[1], slowest_river_id=slowest[0]))
+    ranked.sort(key=lambda phase: (-phase['summed_seconds'], phase['phase']))
+    return dict(scope='Elapsed per-job phases, including failed jobs with measured phases. '
+                'Native workers may overlap: sums are not batch wall time or CPU time. '
+                'Missing phases are unmeasured, not zero. All detailed rivers are included.',
+                jobs=len(jobs), by_phase=ranked, rivers=jobs)
 
 
 def selection(catalogue, count, excluded):
@@ -283,6 +322,7 @@ def main(argv=None):
             trace_zlib_base64=base64.b64encode(packed).decode('ascii'))
         assert zlib.decompress(base64.b64decode(row['trace_zlib_base64']))==raw
         river_details = json.loads(gzip.decompress((output/'build-metrics-details.json.gz').read_bytes()))['rivers']
+        row['native_model_phases'] = native_model_phases(river_details)
         publication_files = [r['native_model_batch']['publication_records'] for r in river_details
             if r.get('native_model_batch', {}).get('publication_records')]
         row['publication_record_files'] = dict(files=len(publication_files),

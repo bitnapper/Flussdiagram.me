@@ -86,6 +86,10 @@ def mocked(tmp_path,monkeypatch):
         rivers = [] if warm else [{'native_model_batch': {'publication_records': {
             'bytes': 100, 'chunks': 3, 'counts': {'node_ids': 2, 'way_ids': 1, 'relation_ids': 3}}}}
             for _ in range(state.get('publication_files', 0))]
+        for index, river in enumerate(rivers):
+            river.update(wikidata_id=f'Q{index+1}', status='ok')
+            river['native_model_batch'].update(batch=index//4+1,
+                phase_seconds={'features':index+0.25, 'result':0.125})
         (output/'build-metrics.json').write_text(json.dumps({'rivers':rivers[:100]}))
         (output/'build-metrics-details.json.gz').write_bytes(gzip.compress(json.dumps({'rivers':rivers}).encode()))
         value={'exit_code':0,'all_workers_exited':state['fault']!='worker',
@@ -125,6 +129,37 @@ def test_handoff_bytes_include_files_outside_top_100(mocked):
         value=row['publication_record_files'];count=0 if row['mode']=='incremental' else 101
         assert value['files']==count and value['bytes']==100*count and value['chunks']==3*count
         assert value['counts']=={'node_ids':2*count,'way_ids':count,'relation_ids':3*count}
+        phases=row['native_model_phases']
+        assert phases['jobs']==count and len(phases['rivers'])==count
+        if count:
+            assert phases['by_phase'][0]==dict(phase='features', jobs=101,
+                summed_seconds=5075.25, median_seconds=50.25,
+                max_seconds=100.25, slowest_river_id='Q101')
+            assert phases['rivers'][-1]['phase_seconds']['features']==100.25
+        else:
+            assert phases['by_phase']==[]
+
+
+def test_native_phases_keep_partial_failures_unknown_phases_and_ties():
+    rivers=[{'wikidata_id':'Q2','status':'error', 'native_model_batch':{
+        'batch':1, 'phase_seconds':{'selection':0.5, 'future_phase':2}}},
+        {'wikidata_id':'Q1','status':'ok', 'native_model_batch':{
+        'batch':1, 'phase_seconds':{'selection':0.5, 'features':0}}},
+        {'wikidata_id':'Q3','status':'ok','reused':True}]
+    phases=profile.native_model_phases(rivers)
+    assert phases['jobs']==2 and phases['rivers'][0]['status']=='error'
+    assert [r['phase'] for r in phases['by_phase']]==['future_phase','selection','features']
+    assert phases['by_phase'][0]['jobs']==1
+    assert phases['by_phase'][1]['slowest_river_id']=='Q1'
+    assert phases['rivers'][0]['phase_seconds']=={'selection':0.5,'future_phase':2}
+
+
+@pytest.mark.parametrize('timings',[None, [], {'features':True}, {'features':-1},
+    {'features':float('nan')}, {'features':float('inf')}, {'features':'1'}, {'':1}])
+def test_native_phases_reject_invalid_timings(timings):
+    with pytest.raises(ValueError,match='native model phase timings'):
+        profile.native_model_phases([{'wikidata_id':'Q1','status':'ok',
+            'native_model_batch':{'batch':1,'phase_seconds':timings}}])
 
 
 @pytest.mark.parametrize('fault',['output','cache','worker','guard'])
@@ -162,6 +197,14 @@ def test_real_native_fresh_cache_and_diagnostic_match(worker,osmium,tmp_path):
     d=json.loads(report.read_text());assert d['completed'] and len(d['runs'])==3
     assert all(r['public_bytes_equal'] for r in d['runs']) and d['runs'][1]['summary']['reused_rivers']==1
     assert d['runs'][2]['python_profile']['top_self']
+    for row in d['runs']:
+        phases=row['native_model_phases']
+        assert phases['jobs']==(0 if row['mode']=='incremental' else 1)
+        if phases['jobs']:
+            assert phases['rivers'][0]['river_id']==identity
+            assert phases['rivers'][0]['status']=='ok'
+            assert {'start','features','connections','transfers','side_networks',
+                'branches','finalize','qa','result'} <= {r['phase'] for r in phases['by_phase']}
     for row in d['runs']:
         trace=json.loads(zlib.decompress(base64.b64decode(row['trace_zlib_base64'])))
         assert trace['all_workers_exited'] and trace['all_rpc_operations']
