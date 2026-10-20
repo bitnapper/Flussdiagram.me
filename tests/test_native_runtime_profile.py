@@ -54,6 +54,9 @@ def test_native_prepared_plan_matches_python(configured, worker, tmp_path, layou
                             layout_preset=layout, vertical_scale=scale, workers=1, batch_size=2,
                             retained_limit_bytes=1024**3, file_limit_bytes=128*1024**2,
                             incremental=True, areas=True, waterbodies=True, publication=publication)
+    # The portable profile selects compensated sums on every host Python.
+    for stage in ('start', 'transfers', 'side_networks', 'branches'):
+        expected['model_configuration'][stage]['sum_mode'] = 'compensated'
     if expected.get('website') is None:
         expected.pop('website', None)
     assert json.loads(path.read_text()) == json.loads(json.dumps(expected))

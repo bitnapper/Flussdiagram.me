@@ -2,7 +2,7 @@
 
 `riverfahrplan-catalogue-geometry --native-build` bereitet seinen Schema-127-Plan
 selbst vor und führt ihn anschließend direkt aus. Regeln, Unicode-Casefold,
-Whitespace, Summier-/Ordnungsvertrag, drei Layouts und SVG-CSS sind im Binary
+Whitespace, kompensierter Summier-/Ordnungsvertrag, drei Layouts und SVG-CSS sind im Binary
 enthalten. Der produktive Einstieg benötigt weder Python noch den Quellbaum.
 Die bestehende regionale Python-CLI und der explizite `--build-rivers`-Planaufruf
 bleiben erhalten.
@@ -70,6 +70,9 @@ während das eingebettete Standardprofil portabel ist. Die Profilversion wird
 `rust/catalogue-geometry/native-defaults.json` ist die eingecheckte Quelle des
 kompilierten Profils. `scripts/export-native-defaults.py` regeneriert sie bewusst
 als Entwicklungs-/Paketierungshelfer aus der unabhängigen Python-Referenz.
+Der portable Vertrag verwendet ausdrücklich kompensierte Summierung, auch wenn
+der Entwicklungshelfer unter Python 3.10/3.11 läuft. Eine andere Summierstrategie
+kann weiterhin über einen expliziten Schema-127-Plan gewählt werden.
 Ein Test vergleicht das gesamte Profil; weitere Tests vergleichen alle Layouts,
 Skalen und den Publikationsmodus mit dem bisherigen Python-Plan. Der installierte
 Produktionsaufruf startet diesen Exporter nie. Regeländerungen erfordern eine

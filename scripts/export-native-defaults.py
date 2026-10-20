@@ -17,6 +17,10 @@ def defaults():
     module = importlib.util.module_from_spec(spec); spec.loader.exec_module(module)
     plan = module.plan([], [], Path('/unused'))
     model = plan['model_configuration']
+    # The portable native profile fixes the accepted compensated-sum contract;
+    # regeneration must not select a different algorithm on Python 3.10/3.11.
+    for stage in ('start', 'transfers', 'side_networks', 'branches'):
+        model[stage]['sum_mode'] = 'compensated'
     for stage in ('features', 'branches'):
         model[stage]['geos_library'] = None; model[stage]['geos_version'] = None
     model['start']['geodesic_runtime']['library'] = None
