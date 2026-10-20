@@ -249,6 +249,7 @@ def process(
     prepared_qa=None,
     prepared_geojson=None,
     prepared_metadata=None,
+    compact_native_publication=False,
 ):
     if native_dataset_key is not None and model_backend != "native":
         raise ValueError("A retained dataset requires the native model backend")
@@ -268,6 +269,17 @@ def process(
     model_json_backend = adapter_backend if model_json_backend is None else model_json_backend
     for backend in (metadata_backend, qa_backend, geojson_backend, model_json_backend):
         validate_backend(backend, rust_command)
+    if compact_native_publication:
+        if native_model_key is None or prepared_metadata is None or prepared_geojson is None or prepared_qa is None:
+            raise ValueError('Compact native publication requires its model, metadata, GeoJSON and QA')
+        if all(backend == 'rust' for backend in (metadata_backend, qa_backend, geojson_backend, model_json_backend)):
+            from .native_publication import process_prepared
+            return process_prepared(wikidata_id, dataset, river_json_path, svg_path, native_model_key, rust_command,
+                prepared_metadata, prepared_geojson, prepared_qa, progress=progress, phase_timings=phase_timings,
+                geojson_path=geojson_path, debug=debug, show_unnamed_tributaries=show_unnamed_tributaries,
+                show_fish_passes=show_fish_passes, legend=legend, layout_preset=layout_preset,
+                vertical_scale=vertical_scale, stylesheet_path=stylesheet_path, stylesheet_reference=stylesheet_reference,
+                embedded=embedded, waterway_link_mode=waterway_link_mode)
     progress = progress or _noop
     phase_started = time.perf_counter()
     model_stages = {} if phase_timings is not None else None
@@ -344,49 +356,7 @@ def process(
     ]
     for finding in qa_findings:
         progress(f"QA-Hinweis [{finding.code}]: {finding.message}")
-    branch_kind_titles = {
-        "tributary": "Zufluss",
-        "distributary": "Abfluss",
-        "side_stream": "Seitennetz",
-        "transfer": "Überleitung",
-    }
-    for branch in model.branches:
-        if "name_from_relation_missing_way_name" in branch.qa_flags:
-            kind = branch_kind_titles.get(branch.kind, branch.kind)
-            progress(
-                f"QA-Hinweis: {kind} {branch.label!r}: OSM-Way {branch.way_id} "
-                f"ohne name=*; Name aus OSM-Relation {branch.relation_id}"
-            )
-        if "junction_in_way_interior" in branch.qa_flags:
-            progress(
-                f"QA-Hinweis [junction_in_way_interior]: OSM-Way "
-                f"{branch.way_id} berührt den Hauptlauf am inneren Node "
-                f"{branch.junction_node_id}; Zu-/Abflussrichtung ist dadurch "
-                "nicht eindeutig"
-            )
-    source_candidates = model.metadata.get("source_waterbody_candidates", [])
-    if model.source_waterbody is not None and not model.source_waterbody.name:
-        progress(
-            "QA-Hinweis: Unbenannte Wasserfläche am Quellknoten "
-            f"{model.source_node_id}: OSM-{model.source_waterbody.object_type} "
-            f"{model.source_waterbody.osm_id}"
-        )
-    if len(source_candidates) > 1:
-        objects = ", ".join(
-            f"OSM-{candidate['object_type']} {candidate['osm_id']}"
-            for candidate in source_candidates
-        )
-        progress(
-            f"QA-Hinweis: Mehrere Wasserflächen am Quellknoten "
-            f"{model.source_node_id}; gewählt wurde {objects.split(', ', 1)[0]}; "
-            f"Kandidaten: {objects}"
-        )
-    if model.metadata.get("source_formation_rejected_reason") == "target_continuation":
-        progress(
-            "QA-Hinweis: Gewässer mit der Identität des Hauptflusses endet am "
-            f"oberen Endpunkt {model.source_node_id}; keine Entstehung aus "
-            "gleichrangigen Quellflüssen angenommen"
-        )
+    _report_model_diagnostics(model.branches, model.source_waterbody, model.source_node_id, model.metadata, progress)
 
     if phase_timings is not None:
         phase_timings["model_and_qa_seconds"] = round(time.perf_counter() - phase_started, 3)
@@ -427,3 +397,50 @@ def process(
     if phase_timings is not None:
         phase_timings["svg_seconds"] = round(time.perf_counter() - phase_started, 3)
     return model
+
+
+def _report_model_diagnostics(branches, source_waterbody, source_node_id, metadata, progress):
+    branch_kind_titles = {
+        "tributary": "Zufluss",
+        "distributary": "Abfluss",
+        "side_stream": "Seitennetz",
+        "transfer": "Überleitung",
+    }
+    for branch in branches:
+        if "name_from_relation_missing_way_name" in branch.qa_flags:
+            kind = branch_kind_titles.get(branch.kind, branch.kind)
+            progress(
+                f"QA-Hinweis: {kind} {branch.label!r}: OSM-Way {branch.way_id} "
+                f"ohne name=*; Name aus OSM-Relation {branch.relation_id}"
+            )
+        if "junction_in_way_interior" in branch.qa_flags:
+            progress(
+                f"QA-Hinweis [junction_in_way_interior]: OSM-Way "
+                f"{branch.way_id} berührt den Hauptlauf am inneren Node "
+                f"{branch.junction_node_id}; Zu-/Abflussrichtung ist dadurch "
+                "nicht eindeutig"
+            )
+    source_candidates = metadata.get("source_waterbody_candidates", [])
+    if source_waterbody is not None and not source_waterbody.name:
+        progress(
+            "QA-Hinweis: Unbenannte Wasserfläche am Quellknoten "
+            f"{source_node_id}: OSM-{source_waterbody.object_type} "
+            f"{source_waterbody.osm_id}"
+        )
+    if len(source_candidates) > 1:
+        objects = ", ".join(
+            f"OSM-{candidate['object_type']} {candidate['osm_id']}"
+            for candidate in source_candidates
+        )
+        progress(
+            f"QA-Hinweis: Mehrere Wasserflächen am Quellknoten "
+            f"{source_node_id}; gewählt wurde {objects.split(', ', 1)[0]}; "
+            f"Kandidaten: {objects}"
+        )
+    if metadata.get("source_formation_rejected_reason") == "target_continuation":
+        progress(
+            "QA-Hinweis: Gewässer mit der Identität des Hauptflusses endet am "
+            f"oberen Endpunkt {source_node_id}; keine Entstehung aus "
+            "gleichrangigen Quellflüssen angenommen"
+        )
+

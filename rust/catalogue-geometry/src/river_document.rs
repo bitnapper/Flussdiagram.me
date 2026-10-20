@@ -944,18 +944,20 @@ pub(crate) fn retained_file(
     mut request: Value,
 ) -> Result<Value, String> {
     let schema = request["schema_version"].as_u64().unwrap_or(0);
-    if ![96, 121, 122].contains(&schema) {
-        return Err("retained SVG file requires schema 96, 121 or 122".into());
+    if ![96, 121, 122, 125].contains(&schema) {
+        return Err("retained SVG file requires schema 96, 121, 122 or 125".into());
     }
     let object = request
         .as_object_mut()
         .ok_or("invalid retained SVG request")?;
-    let event_tokens = object
-        .remove("event_tokens")
-        .ok_or("missing SVG event tokens")?;
-    let passage_tokens = object
-        .remove("passage_tokens")
-        .ok_or("missing SVG passage tokens")?;
+    let event_tokens = object.remove("event_tokens");
+    let passage_tokens = object.remove("passage_tokens");
+    if schema == 125 && (event_tokens.is_some() || passage_tokens.is_some()) {
+        return Err("native publication SVG derives object tokens".into());
+    }
+    if schema != 125 && (event_tokens.is_none() || passage_tokens.is_none()) {
+        return Err("missing SVG object tokens".into());
+    }
     let mut model = model.clone();
     let m = model.as_object_mut().ok_or("invalid retained SVG model")?;
     m.insert("wikidata_id".into(), json!(river_id));
@@ -1002,12 +1004,18 @@ pub(crate) fn retained_file(
         }
         Ok(())
     }
-    let native_queries = if schema == 121 || schema == 122 {
+    let native_queries = if [121, 122, 125].contains(&schema) {
         Some(retained_queries(&model)?)
     } else {
         None
     };
     identifiers(&mut model, false)?;
+    let event_tokens = event_tokens.unwrap_or_else(|| {
+        json!((0..model["events"].as_array().map_or(0, Vec::len)).collect::<Vec<_>>())
+    });
+    let passage_tokens = passage_tokens.unwrap_or_else(|| {
+        json!((0..model["passages"].as_array().map_or(0, Vec::len)).collect::<Vec<_>>())
+    });
     for (field, tokens) in [("events", event_tokens), ("passages", passage_tokens)] {
         let records = model[field]
             .as_array_mut()
@@ -1047,7 +1055,7 @@ pub(crate) fn retained_file(
     object.insert("schema_version".into(), json!(95));
     let mut result = build_output(
         serde_json::from_value(request).map_err(|e| e.to_string())?,
-        schema == 122,
+        schema == 122 || schema == 125,
     )?;
     result["schema_version"] = json!(schema);
     Ok(result)

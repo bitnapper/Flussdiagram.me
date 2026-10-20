@@ -127,6 +127,7 @@ def render_regional_model_batches(identities, size, region, *, workers=1, prepar
                                 layout_preset, vertical_scale, stylesheet_path, entry['links'],
                                 standalone_svg, model_backend='native', rust_command=region.session,
                                 native_model_key=entry['model_key'],
+                                **({'compact_native_publication':True} if 'prepared_metadata' in entry and getattr(region, '_compact_native_publication', False) else {}),
                                 **({'prepared_qa':entry['prepared_qa']} if 'prepared_qa' in entry else {}),
                                 **({'prepared_geojson':entry['prepared_geojson']} if 'prepared_geojson' in entry else {}),
                                 **({'prepared_metadata':entry['prepared_metadata']} if 'prepared_metadata' in entry else {}))

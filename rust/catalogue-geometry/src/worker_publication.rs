@@ -8,11 +8,18 @@ impl Store {
         schema_version: u32,
         request: Value,
     ) -> Result<Value, String> {
-        if schema_version != 97 || river_id.is_empty() || river_id.len() > 256 {
-            return Err("retained model JSON requires schema 97 and a river ID".into());
+        if ![97, 126].contains(&schema_version) || river_id.is_empty() || river_id.len() > 256 {
+            return Err("retained model JSON requires schema 97 or 126 and a river ID".into());
         }
         let (model, _) = self.publication_source(key, river_id)?;
-        crate::retained_model_json::write(model, river_id, request)
+        if request["schema_version"] != schema_version {
+            return Err("retained model JSON schema mismatch".into());
+        }
+        if schema_version == 126 {
+            crate::retained_model_json::write_prepared(model, key, river_id, request)
+        } else {
+            crate::retained_model_json::write(model, river_id, request)
+        }
     }
     pub(super) fn model_svg_file(
         &self,
@@ -21,16 +28,20 @@ impl Store {
         schema_version: u32,
         request: Value,
     ) -> Result<Value, String> {
-        if ![96, 121, 122].contains(&schema_version) || river_id.is_empty() || river_id.len() > 256
+        if ![96, 121, 122, 125].contains(&schema_version)
+            || river_id.is_empty()
+            || river_id.len() > 256
         {
-            return Err("retained SVG file requires schema 96, 121 or 122 and a river ID".into());
+            return Err(
+                "retained SVG file requires schema 96, 121, 122 or 125 and a river ID".into(),
+            );
         }
         if request["schema_version"] != schema_version {
             return Err("retained SVG schema mismatch".into());
         }
         let (model, _) = self.publication_source(key, river_id)?;
         let mut result = crate::river_document::retained_file(model, river_id, request)?;
-        if schema_version == 122 {
+        if schema_version == 122 || schema_version == 125 {
             result["key"] = json!(key);
         }
         Ok(result)
@@ -41,10 +52,15 @@ impl Store {
         river_id: &str,
         schema_version: u32,
     ) -> Result<Value, String> {
-        if schema_version != 87 || river_id.is_empty() || river_id.len() > 256 {
-            return Err("model publication requires schema 87 and a river ID".into());
+        if ![87, 124].contains(&schema_version) || river_id.is_empty() || river_id.len() > 256 {
+            return Err("model publication requires schema 87 or 124 and a river ID".into());
         }
         let (model, graph) = self.publication_source(key, river_id)?;
+        if schema_version == 124 {
+            let mut view = crate::publication_view::build(model, graph, river_id)?;
+            view["key"] = json!(key);
+            return Ok(view);
+        }
         let parts = &graph["main_way_parts"];
         // No graph clone/deserialization and no retained temporary handle. The
         // model still crosses the boundary for existing Python output adapters.

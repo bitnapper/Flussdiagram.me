@@ -16,7 +16,10 @@ def test_both_svg_variants_use_same_model_until_publication_completes(preset, sc
     original = regional.render_svg
     def legacy(*args, retained_model_key=None, **kwargs): return original(*args, **kwargs)
     monkeypatch.setattr(regional, 'render_svg', legacy)
-    expected = build(data(), tmp_path/'before', worker, retained=True, **options)
+    from riverfahrplan.native_regional import RetainedRegionalIndex
+    with monkeypatch.context() as patch:
+        patch.setattr(RetainedRegionalIndex, '_compact_native_publication', False)
+        expected = build(data(), tmp_path/'before', worker, retained=True, **options)
     monkeypatch.setattr(regional, 'render_svg', original)
     with RustWorkerSession(worker) as session:
         session.put('caller', {'keep': True}); before = session.stats(); events = []

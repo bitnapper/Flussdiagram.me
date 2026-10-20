@@ -329,3 +329,74 @@ pub(crate) fn write(model: &Value, river_id: &str, request: Value) -> Result<Val
         json!({"schema_version":97,"river_id":river_id,"output_path":r.output_path,"bytes":content.len()}),
     )
 }
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct MetadataFile {
+    schema_version: u32,
+    key: String,
+    river_id: String,
+    output_path: std::path::PathBuf,
+    bytes: u64,
+    sha256: String,
+}
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct PreparedRequest {
+    schema_version: u32,
+    metadata_file: MetadataFile,
+    metadata_limit_bytes: u64,
+    output_path: std::path::PathBuf,
+}
+
+pub(crate) fn write_prepared(
+    model: &Value,
+    key: &str,
+    river_id: &str,
+    request: Value,
+) -> Result<Value, String> {
+    use sha2::{Digest, Sha256};
+    use std::io::Read;
+    let r: PreparedRequest = serde_json::from_value(request).map_err(|e| e.to_string())?;
+    let file = &r.metadata_file;
+    if r.schema_version != 126
+        || file.schema_version != 123
+        || file.key != key
+        || file.river_id != river_id
+        || file.bytes == 0
+        || file.bytes > r.metadata_limit_bytes
+        || r.metadata_limit_bytes == u64::MAX
+        || file.sha256.len() != 64
+        || !file
+            .sha256
+            .bytes()
+            .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
+    {
+        return Err("invalid prepared model metadata file binding".into());
+    }
+    let mut bytes = Vec::new();
+    std::fs::File::open(&file.output_path)
+        .map_err(|e| e.to_string())?
+        .take(file.bytes + 1)
+        .read_to_end(&mut bytes)
+        .map_err(|e| e.to_string())?;
+    if bytes.len() as u64 != file.bytes || format!("{:x}", Sha256::digest(&bytes)) != file.sha256 {
+        return Err("prepared model metadata file changed".into());
+    }
+    let raw: &serde_json::value::RawValue =
+        serde_json::from_slice(&bytes).map_err(|e| e.to_string())?;
+    if !raw.get().starts_with('{') {
+        return Err("prepared model metadata must be an object".into());
+    }
+    let mut metadata = String::new();
+    crate::artifact_json::encode_raw(raw, &mut metadata)?;
+    if metadata.as_bytes() != bytes {
+        return Err("prepared model metadata must be canonical".into());
+    }
+    let content = record(Kind::Model, model, river_id, &metadata)?;
+    crate::artifact_json::write(&r.output_path, &content)?;
+    Ok(
+        json!({"schema_version":126,"key":key,"river_id":river_id,"output_path":r.output_path,
+        "bytes":content.len(),"sha256":format!("{:x}", Sha256::digest(content.as_bytes()))}),
+    )
+}

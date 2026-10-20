@@ -46,6 +46,7 @@ mod path_events;
 mod pbf;
 mod pbf_tag_order;
 mod proj_geod;
+mod publication_view;
 mod radial_svg;
 mod raw;
 mod regional_publication_file;
