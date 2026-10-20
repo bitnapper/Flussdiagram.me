@@ -5,6 +5,9 @@ from uuid import uuid4
 
 from .build_cache import STATE_FILE
 
+# Private control for measuring the previous QA handoff with identical binaries.
+_PREPARE_NATIVE_QA = True
+
 
 def render_regional_model_batches(identities, size, region, *, workers=1, prepare, cached, failed,
         record, report_completion, progress, names, output_dir, layout_preset,
@@ -34,6 +37,7 @@ def render_regional_model_batches(identities, size, region, *, workers=1, prepar
         batch_error = None
         try:
             if pending:
+                prepare_qa = region.native_preparation and _PREPARE_NATIVE_QA
                 prefix = 'regional-model-'+uuid4().hex
                 jobs = [{'river_id':entry['identity'], 'save_as':f'{prefix}-{index}'}
                         for index, entry in enumerate(pending)]
@@ -43,18 +47,29 @@ def render_regional_model_batches(identities, size, region, *, workers=1, prepar
                 try:
                     response = region.session.dataset_regional_model_batch(
                         region.key, jobs, way_river_ids=links, include_graph=True,
-                        **({'workers':workers} if workers > 1 else {}))
+                        **({'workers':workers} if workers > 1 else {}),
+                        **({'prepare_qa':True} if prepare_qa else {}))
+                    if prepare_qa and response.get('schema_version') != 118:
+                        raise ValueError('Native QA batch returned an unexpected schema')
                     rows = response['jobs']
                     if len(rows) != len(jobs):
                         raise ValueError('Native batch returned a different number of jobs')
+                    # Claim every acknowledged result before validating QA, so a
+                    # malformed early finding cannot strand later batch handles.
+                    for job, row in zip(jobs, rows):
+                        if row.get('status') == 'ok' and row.get('retained', {}).get('key') == job['save_as']:
+                            owned.append(job['save_as'])
                     for entry, job, row in zip(pending, jobs, rows):
                         if row['river_id'] != job['river_id'] or row['status'] not in {'ok','error'}:
                             raise ValueError('Native batch returned an unexpected river or status')
                         if row['status'] == 'ok':
                             if row['retained']['key'] != job['save_as']:
                                 raise ValueError('Native batch returned an unexpected result key')
-                            owned.append(job['save_as'])
                             entry['model_key'] = job['save_as']
+                            if prepare_qa:
+                                if type(row.get('qa')) is not dict:
+                                    raise ValueError('Native batch omitted prepared QA')
+                                entry['prepared_qa'] = row['qa']
                         else:
                             entry['payload'] = failed(entry['identity'], ValueError(
                                 'native worker request failed: '+row['error']['message']))
@@ -81,7 +96,8 @@ def render_regional_model_batches(identities, size, region, *, workers=1, prepar
                             identity, entry['dataset'], output_dir/'rivers'/identity,
                             layout_preset, vertical_scale, stylesheet_path, entry['links'],
                             standalone_svg, model_backend='native', rust_command=region.session,
-                            native_model_key=entry['model_key'])
+                            native_model_key=entry['model_key'],
+                            **({'prepared_qa':entry['prepared_qa']} if 'prepared_qa' in entry else {}))
                     except Exception as error:
                         entry['payload'] = failed(identity, error)
                 if 'batch_info' in entry:

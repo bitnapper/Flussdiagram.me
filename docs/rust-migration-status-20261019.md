@@ -1,6 +1,8 @@
 # Migrationsstand am 19. Oktober 2026
 
-Abgleich mit `main` 4f474ce nach #495; anschließend native Cachevorbereitung (Schema 117). Zielpräzisierung vom 19. Oktober:
+Abgleich mit `main` 75a4155 nach #496: native Cachevorbereitung (Schema 117) gemergt;
+anschließend vorbereitete Modell-QA (Schema 118) im separaten Änderungsvorschlag.
+Zielpräzisierung vom 19. Oktober:
 [Produktiver Rust-Kern und bewusste Python-Werkzeuge](rust-core-roadmap.md). Dieser Überblick ergänzt den ursprünglichen
 [Migrationsplan](rust-migration.md); er ersetzt keine Abnahme einzelner Komponenten.
 Eine Prozentzahl nach Dateien oder Zeilen wäre irreführend: Python enthält sowohl
@@ -107,3 +109,20 @@ Im kontrollierten Vergleich mit derselben Binärdatei sinkt der Median frisch vo
 keine Gewässerdatensätze mehr. Ein inkrementeller Speichergewinn ist nicht belegt.
 Nächste Grenze bleibt QA/Veröffentlichung auf gehaltenen nativen Daten für Fehltreffer;
 Python-Referenz, Datenwerkzeuge und Messhelfer bleiben wie beschlossen erhalten.
+
+
+## Modell-QA im nativen Batch (Schema 118)
+
+Die [neue Grenze](native-batch-qa.md) berechnet Findings vor Freigabe des
+nativen Gewässerdatensatzes und übergibt nur das QA-Ergebnis an die
+Veröffentlichung. Python-Referenz und bisherige QA-Operation bleiben verfügbar.
+Der restliche Datensatzexport für Veröffentlichung ist damit noch nicht entfernt.
+
+Abnahme: 12.047 Python-Tests, 78 Rust-Tests, fmt/Clippy und installierter
+Wheel-Smoke-Test; nach Wiederherstellung identische Quellen/Binärdatei und 117
+gezielte Tests erneut erfolgreich. Vier reale Builds mit 32 Gewässern erzeugen
+1.056 bytegleiche Dateien, identische Render-States und 383 gleiche Findings.
+32 QA-Rückübertragungen mit 37.786.851 Request-Bytes entfallen frisch. Die
+Einzelmessungen belegen keinen zusätzlichen Gesamtzeit-/Speichergewinn; Details
+und Grenzen stehen in der verlinkten Abnahme. Nächster Schritt sind die übrigen
+Veröffentlichungsadapter auf den gehaltenen nativen Daten.

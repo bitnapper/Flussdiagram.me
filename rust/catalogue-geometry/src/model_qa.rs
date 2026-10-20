@@ -503,7 +503,63 @@ pub(crate) fn build_retained(
     model: &Value,
     river_id: &str,
 ) -> Result<Value, String> {
-    let dataset: DatasetRequest = serde_json::from_value(dataset).map_err(|e| e.to_string())?;
+    let dataset = serde_json::from_value(dataset).map_err(|e| e.to_string())?;
+    build_dataset(dataset, graph, model, river_id)
+}
+/// Read the exact ordered batch subset before its owner releases it.
+pub(crate) fn build_native(
+    data: &crate::pbf::Imported,
+    graph: &Value,
+    model: &Value,
+    river_id: &str,
+) -> Result<Value, String> {
+    let order = data
+        .order
+        .as_ref()
+        .ok_or("missing native QA dataset order")?;
+    let dataset = DatasetRequest {
+        node_ids: order.nodes.clone(),
+        ways: order
+            .ways
+            .iter()
+            .map(|id| {
+                let w = &data.ways[id];
+                Way {
+                    key: *id,
+                    nodes: w.nodes.clone(),
+                    tags: w.tags.clone(),
+                }
+            })
+            .collect(),
+        relations: order
+            .relations
+            .iter()
+            .map(|id| {
+                let r = &data.relations[id];
+                Relation {
+                    key: *id,
+                    id: r.id,
+                    tags: r.tags.clone(),
+                    members: r
+                        .members
+                        .iter()
+                        .map(|m| Member {
+                            kind: Some(m.kind.clone()),
+                            reference: m.r#ref.map(|id| json!(id)),
+                        })
+                        .collect(),
+                }
+            })
+            .collect(),
+    };
+    build_dataset(dataset, graph, model, river_id)
+}
+fn build_dataset(
+    dataset: DatasetRequest,
+    graph: &Value,
+    model: &Value,
+    river_id: &str,
+) -> Result<Value, String> {
     fn project(value: &Value, fields: &[&str]) -> Value {
         Value::Object(
             fields

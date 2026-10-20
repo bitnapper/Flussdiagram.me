@@ -246,11 +246,14 @@ def process(
     model_json_backend=None,
     native_dataset_key=None,
     native_model_key=None,
+    prepared_qa=None,
 ):
     if native_dataset_key is not None and model_backend != "native":
         raise ValueError("A retained dataset requires the native model backend")
     if native_model_key is not None and (model_backend != "native" or native_dataset_key is not None):
         raise ValueError("A retained model requires native backend and no retained dataset key")
+    if prepared_qa is not None and native_model_key is None:
+        raise ValueError("Prepared QA requires its retained native model")
     validate_model_backend(model_backend, rust_command)
     adapter_backend=model_adapter_backend(model_backend)
     metadata_backend = adapter_backend if metadata_backend is None else metadata_backend
@@ -303,6 +306,7 @@ def process(
     )
     qa_started = time.perf_counter()
     qa_findings = collect_osm_qa_findings(dataset, result, model,
+        **({"prepared_qa": prepared_qa} if prepared_qa is not None else {}),
         **({} if qa_backend == "python" else {"backend": qa_backend, "rust_command": rust_command,
             **({"retained_model_key": native_model_key} if native_model_key is not None else {})}))
     if phase_timings is not None:

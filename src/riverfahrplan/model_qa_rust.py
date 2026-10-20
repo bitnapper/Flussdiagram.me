@@ -3,12 +3,15 @@ from .graph_rust import _run
 from .structural_qa_rust import reference_id
 
 
-def collect(dataset, result, model, *, backend, rust_command, reference, retained_model_key=None):
+def collect(dataset, result, model, *, backend, rust_command, reference, retained_model_key=None, prepared_qa=None):
     from .qa import QaFinding
     if backend not in {"python", "rust", "compare"}:
         raise ValueError("unknown model QA backend")
     if backend == "python":
         return reference()
+
+    if prepared_qa is not None and retained_model_key is None:
+        raise ValueError("Prepared QA requires its retained model")
 
     def branch(b, name):
         return {"name": name, "waterway_type": b.waterway_type,
@@ -17,7 +20,7 @@ def collect(dataset, result, model, *, backend, rust_command, reference, retaine
     def obj(o, name):
         return None if o is None else {"name": name, "object_type": o.object_type, "osm_id": o.osm_id}
 
-    dataset_request = {"node_ids": list(dataset.nodes),
+    dataset_request = None if prepared_qa is not None else {"node_ids": list(dataset.nodes),
                "ways": [{"key": key, "nodes": way.node_ids, "tags": way.tags}
                         for key, way in dataset.ways.items()],
                "relations": [{"key": key, "id": rel.osm_id, "tags": rel.tags,
@@ -77,7 +80,11 @@ def collect(dataset, result, model, *, backend, rust_command, reference, retaine
             findings.append(QaFinding(**f))
         return findings
 
-    if retained_model_key is None:
+    if prepared_qa is not None:
+        if retained_model_key is None:
+            raise ValueError("Prepared QA requires its retained model")
+        actual = decode(prepared_qa)
+    elif retained_model_key is None:
         actual = _run(rust_command, "--model-qa", request, 300, decoder=decode)
     else:
         from .worker_session import RustWorkerSession
