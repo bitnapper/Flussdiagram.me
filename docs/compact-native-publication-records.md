@@ -60,3 +60,21 @@ sonstige bestehende Pfade bleiben erhalten. Der produktive Standard ändert sich
 nicht. `scripts/profile-native-core.py --legacy-publication-records` schaltet nur
 im Messprozess zur vollständigen bisherigen Übergabe zurück; Quelle, Binärdatei,
 Fingerprints und vorbereitete QA sind bei beiden Varianten gleich.
+
+## Funktionale Prüfung
+
+Der [Prüfnachweis](migration-proofs/full-suite-schema119-20261020.json) umfasst
+12.079 Python-Tests und 79 Rust-Tests, fmt, Clippy mit `-D warnings` und den
+installierten Wheel-Smoke-Test außerhalb des Repositorys. Neu sind 31 Python-
+Prüfungen für kompakte Records, eine Profiler-Prüfung für Dateibytes jenseits der
+100 Kurzberichtseinträge und ein Rust-Test für die Abhängigkeitsauswahl.
+
+Acht Referenzfälle werden seriell und parallel mit vollständigen und kompakten
+Records veröffentlicht; River-JSON, SVG und GeoJSON bleiben bytegleich. Ein
+vollständiger PBF-Build prüft zusätzlich Standalone-SVG, Gebiete, Cache-States und
+inkrementelle Wiederverwendung, während der bisherige `dataset_records`-Aufruf
+verboten ist. Schreibgrenzen, vorhandene Dateien, ungültige Protokolloptionen und
+beschädigte Dateibestätigungen werden mit Erhalt des Caller-Zustands und Freigabe
+sämtlicher eigenen Modell-Handles geprüft. Nach Fehlern funktioniert ein Folgelauf.
+Der Rust-Test deckt Relationszyklen, fehlende Referenzen, Metadaten-Ways ohne
+zusätzlich benötigte Koordinaten und die ursprüngliche Record-Reihenfolge ab.
