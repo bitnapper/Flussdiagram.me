@@ -1,0 +1,299 @@
+//! Direct PBF-to-river-files execution. Regional website/cache orchestration is separate.
+use super::*;
+use serde::Deserialize;
+use sha2::{Digest, Sha256};
+use std::fs;
+use std::path::PathBuf;
+use std::time::Instant;
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(super) struct Request {
+    schema_version: u32,
+    paths: Vec<String>,
+    osmium_command: String,
+    filters: Vec<String>,
+    casefold: HashMap<char, String>,
+    whitespace: String,
+    river_ids: Vec<String>,
+    model_configuration: Value,
+    svg_request: Value,
+    workers: usize,
+    batch_size: usize,
+    retained_limit_bytes: usize,
+    file_limit_bytes: u64,
+    output_path: PathBuf,
+}
+
+// This invocation exclusively owns a new output directory. Fatal errors remove
+// its partial output; an existing directory is never adopted or overwritten.
+struct Output {
+    path: PathBuf,
+    committed: bool,
+}
+impl Drop for Output {
+    fn drop(&mut self) {
+        if !self.committed {
+            let _ = fs::remove_dir_all(&self.path);
+        }
+    }
+}
+fn identity(id: &str) -> bool {
+    let mut chars = id.chars();
+    matches!(chars.next(), Some('Q' | 'R' | 'W'))
+        && id.len() > 1
+        && id.len() <= 256
+        && chars.all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '-')
+}
+fn validate(r: &Request) -> Result<(), String> {
+    let mut ids = HashSet::new();
+    if r.schema_version != 127
+        || r.paths.is_empty()
+        || r.osmium_command.is_empty()
+        || r.filters.is_empty()
+        || r.river_ids.is_empty()
+        || r.river_ids.len() > 100_000
+        || r.river_ids
+            .iter()
+            .any(|id| !identity(id) || !ids.insert(id))
+        || !(1..=32).contains(&r.workers)
+        || !(1..=1024).contains(&r.batch_size)
+        || r.retained_limit_bytes == 0
+        || r.file_limit_bytes == 0
+        || r.file_limit_bytes == u64::MAX
+        || !r.output_path.is_absolute()
+    {
+        return Err("invalid schema-127 native build plan or limits".into());
+    }
+    serde_json::from_value::<batch::Configuration>(r.model_configuration.clone())
+        .map_err(|e| e.to_string())?;
+    if r.svg_request["schema_version"] != 125
+        || r.svg_request.get("output_path").is_some()
+        || r.svg_request.get("event_tokens").is_some()
+        || r.svg_request.get("passage_tokens").is_some()
+        || !r.svg_request["plan_request"].is_object()
+        || r.svg_request["plan_request"].get("model").is_some()
+        || r.svg_request["plan_request"].get("y_queries").is_some()
+    {
+        return Err("native build requires an unbound schema-125 SVG request".into());
+    }
+    Ok(())
+}
+fn file(path: &Path, relative: &str, limit: u64) -> Result<Value, String> {
+    let mut stream = fs::File::open(path)
+        .map_err(|e| e.to_string())?
+        .take(limit + 1);
+    let mut hash = Sha256::new();
+    let mut bytes = 0u64;
+    let mut buffer = [0u8; 64 * 1024];
+    loop {
+        let count = stream.read(&mut buffer).map_err(|e| e.to_string())?;
+        if count == 0 {
+            break;
+        }
+        bytes += count as u64;
+        hash.update(&buffer[..count]);
+    }
+    if bytes == 0 || bytes > limit {
+        return Err("native build output byte limit exceeded".into());
+    }
+    Ok(json!({"path":relative,"bytes":bytes,"sha256":format!("{:x}",hash.finalize())}))
+}
+fn publish(
+    store: &Store,
+    key: &str,
+    id: &str,
+    row: &Value,
+    directory: &Path,
+    r: &Request,
+) -> Result<Value, String> {
+    fs::create_dir(directory).map_err(|e| e.to_string())?;
+    store.model_json_file(
+        key,
+        id,
+        126,
+        json!({"schema_version":126,
+        "metadata_file":row["metadata"],"metadata_limit_bytes":r.file_limit_bytes,
+        "output_path":directory.join("river.json")}),
+    )?;
+    let mut svg = r.svg_request.clone();
+    svg["output_path"] = json!(directory.join("river.svg"));
+    store.model_svg_file(key, id, 125, svg)?;
+    let geojson = row["geojson"]["file"]["output_path"]
+        .as_str()
+        .ok_or("missing prepared GeoJSON path")?;
+    fs::rename(geojson, directory.join("river.geojson")).map_err(|e| e.to_string())?;
+    let mut files = Vec::new();
+    for name in ["river.json", "river.geojson", "river.svg"] {
+        files.push(file(
+            &directory.join(name),
+            &format!("rivers/{id}/{name}"),
+            r.file_limit_bytes,
+        )?);
+    }
+    Ok(json!({"files":files,"facts":store.model_publication(key,id,124)?["facts"]}))
+}
+pub(super) fn run(mut r: Request) -> Result<Value, String> {
+    validate(&r)?;
+    let started = Instant::now();
+    fs::create_dir(&r.output_path).map_err(|e| format!("new native output directory: {e}"))?;
+    let mut output = Output {
+        path: r.output_path.clone(),
+        committed: false,
+    };
+    let staging = tempfile::Builder::new()
+        .prefix(".riverfahrplan-build-")
+        .tempdir_in(&r.output_path)
+        .map_err(|e| e.to_string())?;
+    let rivers = staging.path().join("rivers");
+    let work = staging.path().join("work");
+    fs::create_dir(&rivers).map_err(|e| e.to_string())?;
+    fs::create_dir(&work).map_err(|e| e.to_string())?;
+    let mut store = Store::empty(r.retained_limit_bytes);
+    let phase = Instant::now();
+    let imported = store.import_pbf(
+        "region".into(),
+        r.paths.clone(),
+        r.osmium_command.clone(),
+        r.filters.clone(),
+        PbfImportOptions {
+            casefold: r.casefold.clone(),
+            whitespace: r.whitespace.clone(),
+            preserve_tag_order: true,
+        },
+    )?;
+    let import_seconds = phase.elapsed().as_secs_f64();
+    let phase = Instant::now();
+    let data = &store.datasets["region"].0;
+    let (_, links) = crate::raw::groups(
+        &data.nodes.keys().copied().collect(),
+        &data.ways,
+        &data.relations,
+        None,
+    );
+    r.model_configuration["finalize"]["way_river_ids"] = json!(links
+        .into_iter()
+        .map(|(way_id, river_id)| json!({"way_id":way_id,"river_id":river_id}))
+        .collect::<Vec<_>>());
+    let features = &r.model_configuration["features"];
+    store.regional_index(
+        "region".into(),
+        features["geos_library"]
+            .as_str()
+            .ok_or("missing GEOS library")?
+            .into(),
+        features["geos_version"]
+            .as_str()
+            .ok_or("missing GEOS version")?
+            .into(),
+    )?;
+    let index_seconds = phase.elapsed().as_secs_f64();
+    let phase = Instant::now();
+    let structural_qa = crate::structural_qa::retained(
+        &store.datasets["region"].0,
+        Some(r.river_ids.iter().cloned().collect()),
+    )?;
+    let structural_qa_seconds = phase.elapsed().as_secs_f64();
+    let mut rows = Vec::new();
+    let mut batches = Vec::new();
+    for (number, ids) in r.river_ids.chunks(r.batch_size).enumerate() {
+        let jobs: Vec<batch::Job> = ids
+            .iter()
+            .enumerate()
+            .map(|(i, id)| {
+                serde_json::from_value(json!({"river_id":id,"save_as":format!("job-{i}"),
+                "publication":{"output_path":work.join(format!("{i}.jsonl")),
+                "geojson_output_path":work.join(format!("{i}.geojson")),
+                "metadata_output_path":work.join(format!("{i}.metadata.json")),
+                "record_limit_bytes":r.file_limit_bytes}}))
+                .map_err(|e| e.to_string())
+            })
+            .collect::<Result<_, _>>()?;
+        let phase = Instant::now();
+        let batch = store.regional_model_batch(
+            "region",
+            123,
+            jobs,
+            r.model_configuration.clone(),
+            batch::Options {
+                include_graph: true,
+                prepare_qa: true,
+                prepare_publication: true,
+                prepare_geojson: true,
+                prepare_metadata: true,
+            },
+            r.workers,
+        )?;
+        batches.push(
+            json!({"batch":number+1,"seconds":phase.elapsed().as_secs_f64(),
+            "execution":batch["execution"],"parallel":batch.get("parallel"),"jobs":ids.len()}),
+        );
+        for (i, id) in ids.iter().enumerate() {
+            let key = format!("job-{i}");
+            let mut row = batch["jobs"][i].clone();
+            if row["river_id"] != *id {
+                return Err("native batch identity mismatch".into());
+            }
+            row.as_object_mut()
+                .ok_or("invalid batch row")?
+                .remove("retained");
+            for field in ["publication", "geojson", "metadata"] {
+                row.as_object_mut().unwrap().remove(field);
+            }
+            if row["status"] == "ok" {
+                let phase = Instant::now();
+                match publish(&store, &key, id, &batch["jobs"][i], &rivers.join(id), &r) {
+                    Ok(result) => {
+                        row["files"] = result["files"].clone();
+                        row["facts"] = result["facts"].clone();
+                    }
+                    Err(message) => {
+                        let directory = rivers.join(id);
+                        if directory.exists() {
+                            fs::remove_dir_all(directory).map_err(|e| e.to_string())?;
+                        }
+                        row["status"] = json!("error");
+                        row["error"] = json!({"phase":"publication","message":message});
+                    }
+                }
+                row["phase_seconds"]["publication"] = json!(phase.elapsed().as_secs_f64());
+            }
+            store.discard_batch_key(&key);
+            rows.push(row);
+        }
+        // Every file here belongs to the current batch and is no longer needed.
+        fs::remove_dir_all(&work).map_err(|e| e.to_string())?;
+        fs::create_dir(&work).map_err(|e| e.to_string())?;
+    }
+    store.discard_batch_key("region");
+    if !store.values.is_empty()
+        || !store.datasets.is_empty()
+        || !store.regional_indices.is_empty()
+        || store.bytes != 0
+        || store.dataset_bytes != 0
+        || store.regional_bytes != 0
+    {
+        return Err("native build retained state was not released".into());
+    }
+    let failed = rows.iter().filter(|row| row["status"] != "ok").count();
+    let report = json!({"schema_version":127,"completed":true,
+        "scope":"river files only; no incremental cache, areas, standing waters or regional website",
+        "summary":{"requested":rows.len(),"rendered":rows.len()-failed,"failed":failed},
+        "dataset_counts":imported["dataset_counts"],"workers":r.workers,"batch_size":r.batch_size,
+        "structural_qa":structural_qa,
+        "timings":{"import_seconds":import_seconds,"index_seconds":index_seconds,
+            "structural_qa_seconds":structural_qa_seconds,
+            "total_seconds":started.elapsed().as_secs_f64()},"batches":batches,"rivers":rows,
+        "retained_after":{"values":store.values.len(),"datasets":store.datasets.len(),
+            "regional_indices":store.regional_indices.len(),"json_bytes":store.bytes,
+            "dataset_bytes":store.dataset_bytes,"regional_bytes":store.regional_bytes}});
+    fs::rename(&rivers, r.output_path.join("rivers")).map_err(|e| e.to_string())?;
+    crate::artifact_json::write(
+        &r.output_path.join("build-report.json"),
+        &serde_json::to_string(&report).map_err(|e| e.to_string())?,
+    )?;
+    // Remove all private files before acknowledging the completed directory.
+    staging.close().map_err(|e| e.to_string())?;
+    output.committed = true;
+    Ok(report)
+}

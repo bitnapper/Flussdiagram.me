@@ -24,7 +24,7 @@ struct PublicationFile {
 }
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
-struct Configuration {
+pub(super) struct Configuration {
     start: crate::model_start::Configuration,
     features: crate::model_features::Configuration,
     connections: crate::model_connections::Configuration,
@@ -42,7 +42,7 @@ pub(super) struct Options {
     pub(super) prepare_metadata: bool,
 }
 impl Store {
-    fn discard_batch_key(&mut self, key: &str) {
+    pub(super) fn discard_batch_key(&mut self, key: &str) {
         if let Some((_, bytes)) = self.values.remove(key) {
             self.bytes -= bytes;
         }

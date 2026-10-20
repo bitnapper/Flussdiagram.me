@@ -1,6 +1,8 @@
 //! Framed sequential requests, retained JSON and native PBF dataset handles.
 #[path = "worker_batch.rs"]
 mod batch;
+#[path = "native_build.rs"]
+mod native_build;
 #[path = "worker_publication.rs"]
 mod publication;
 use serde::{de::DeserializeOwned, Deserialize};
@@ -15,6 +17,9 @@ pub(crate) fn read_request<T: DeserializeOwned>() -> Result<T, serde_json::Error
         Some(v) => serde_json::from_value(v),
         None => serde_json::from_reader(std::io::stdin().lock()),
     }
+}
+pub(crate) fn build_rivers() -> Result<Value, String> {
+    native_build::run(read_request().map_err(|e| e.to_string())?)
 }
 /// Move computed fields into an owned update without cloning their JSON trees.
 pub(crate) fn model_fields<const N: usize>(fields: [(&str, Value); N]) -> Value {
