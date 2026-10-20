@@ -142,3 +142,22 @@ Record-Antworten/Dateien sinken frisch von 123.241.343 auf 15.417.256 Byte
 Einzelmessungen; ein zusätzlicher Gesamtzeit-/Speichergewinn ist nicht statistisch
 abgesichert. Nächste Grenzen bleiben GeoJSON-Geometrieübergabe und Python-
 Modellrekonstruktion. Python-Referenz und geeignete Werkzeuge bleiben erhalten.
+
+
+## Fortschreibung vom 20. Oktober: GeoJSON im nativen Batch (Schema 120)
+
+Auf #500 (nun `main` 37b1ee6) baut der separate
+[GeoJSON-Schritt](native-batch-geojson.md) auf. Der bestehende GeoJSON-Algorithmus
+verarbeitet native Records vor Freigabe des Gewässerdatensatzes; die Datei erhält
+Modellbindung und SHA-256 und durchläuft weiterhin die bisherigen Python-
+Inhalts-/Provenienzprüfungen. 12.121 Python- und 79 Rust-Tests, fmt/Clippy und
+installierter Wheel-Smoke-Test bestehen, darunter 42 neue GeoJSON-Prüfungen.
+Python-Modellrekonstruktion, Lesen der kompakten Records und Prüfung des fertigen
+GeoJSON bleiben erhalten. Die Produktionsstandards ändern sich nicht.
+
+Die reale Abnahme umfasst vier Builds mit 32 Gewässern: 1.056 bytegleiche Dateien,
+32 gleiche Render-States, 383 gleiche Findings und vollständige inkrementelle
+Wiederverwendung. Frisch entfallen 32 Geometrieaufträge mit 10.419.111 Request-Bytes
+und 32 Wurzelaufrufe. Die fertig erzeugten GeoJSON-Dateien (10.784.886 Byte) werden
+weiter in Python geprüft; die kompakten Records bleiben bei 15.417.256 Byte. Die
+Einzelmessungen belegen keinen statistisch abgesicherten Gesamtzeit-/Speichergewinn.

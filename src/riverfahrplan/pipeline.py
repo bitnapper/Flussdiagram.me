@@ -247,6 +247,7 @@ def process(
     native_dataset_key=None,
     native_model_key=None,
     prepared_qa=None,
+    prepared_geojson=None,
 ):
     if native_dataset_key is not None and model_backend != "native":
         raise ValueError("A retained dataset requires the native model backend")
@@ -254,6 +255,8 @@ def process(
         raise ValueError("A retained model requires native backend and no retained dataset key")
     if prepared_qa is not None and native_model_key is None:
         raise ValueError("Prepared QA requires its retained native model")
+    if prepared_geojson is not None and (native_model_key is None or geojson_path is None):
+        raise ValueError("Prepared GeoJSON requires its retained native model and output path")
     validate_model_backend(model_backend, rust_command)
     adapter_backend=model_adapter_backend(model_backend)
     metadata_backend = adapter_backend if metadata_backend is None else metadata_backend
@@ -371,6 +374,7 @@ def process(
 
     if geojson_path is not None:
         write_river_geojson(model, dataset, geojson_path, progress=progress,
+            **({"prepared_geojson": prepared_geojson} if prepared_geojson is not None else {}),
             **({} if geojson_backend == "python" else {"backend": geojson_backend, "rust_command": rust_command,
                 **({"retained_model_key": native_model_key} if native_model_key is not None else {})}))
 

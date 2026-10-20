@@ -298,6 +298,8 @@ enum Operation {
         prepare_qa: bool,
         #[serde(default)]
         prepare_publication: bool,
+        #[serde(default)]
+        prepare_geojson: bool,
     },
     DatasetGraph {
         key: String,
@@ -1468,6 +1470,7 @@ pub(crate) fn serve(limit: usize) -> Result<(), String> {
                                         include_graph,
                                         prepare_qa,
                                         prepare_publication,
+                                        prepare_geojson,
                                     } => store.regional_model_batch(
                                         &key,
                                         schema_version,
@@ -1477,6 +1480,7 @@ pub(crate) fn serve(limit: usize) -> Result<(), String> {
                                             include_graph,
                                             prepare_qa,
                                             prepare_publication,
+                                            prepare_geojson,
                                         },
                                         workers,
                                     ),

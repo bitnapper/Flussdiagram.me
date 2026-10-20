@@ -547,6 +547,112 @@ pub(crate) fn build_retained_file(
 ) -> Result<Value, String> {
     project_retained(dataset, model, river_id, true)
 }
+pub(crate) fn build_native_file(
+    data: &crate::pbf::Imported,
+    model: &Value,
+    river_id: &str,
+    output_path: std::path::PathBuf,
+    byte_limit: u64,
+) -> Result<Value, String> {
+    use sha2::{Digest, Sha256};
+    use std::io::Write;
+    if byte_limit == 0 || byte_limit == u64::MAX {
+        return Err("invalid prepared GeoJSON byte limit".into());
+    }
+    let order = data
+        .order
+        .as_ref()
+        .ok_or("missing native GeoJSON dataset order")?;
+    let (node_ids, way_ids) =
+        crate::batch_publication_records::geometry_ids(data, model, river_id)?;
+    let tags = |source: &crate::raw::Tags, fields: &[&str]| -> HashMap<String, Value> {
+        source
+            .iter()
+            .filter(|(key, _)| fields.contains(&key.as_str()))
+            .map(|(key, value)| (key.clone(), json!(value)))
+            .collect()
+    };
+    let nodes = order
+        .nodes
+        .iter()
+        .filter(|id| node_ids.contains(*id))
+        .map(|id| {
+            let node = &data.nodes[id];
+            Node {
+                key: *id,
+                lon: json!(node.lon),
+                lat: json!(node.lat),
+            }
+        })
+        .collect();
+    let ways = order
+        .ways
+        .iter()
+        .filter(|id| way_ids.contains(*id))
+        .map(|id| {
+            let way = &data.ways[id];
+            Way {
+                key: *id,
+                nodes: way.nodes.clone(),
+                tags: tags(&way.tags, &["area", "natural", "water"]),
+            }
+        })
+        .collect();
+    let relations = order
+        .relations
+        .iter()
+        .map(|id| {
+            let relation = &data.relations[id];
+            Relation {
+                key: *id,
+                id: relation.id,
+                tags: tags(&relation.tags, &["wikidata", "type", "waterway"]),
+                members: relation
+                    .members
+                    .iter()
+                    .map(|member| Member {
+                        kind: Some(member.kind.clone()),
+                        reference: member.r#ref.map(|id| json!(id)),
+                    })
+                    .collect(),
+            }
+        })
+        .collect();
+    let built = build_output(
+        Request {
+            schema_version: 47,
+            nodes,
+            ways,
+            relations,
+            model: retained_model(model, river_id)?,
+            output_path: None,
+        },
+        false,
+    )?;
+    let encoded = artifact_json(&built["geojson"]);
+    if encoded.len() as u64 > byte_limit {
+        return Err("prepared GeoJSON file byte limit exceeded".into());
+    }
+    // Never replace an existing caller file or symlink.
+    let mut file = std::fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .open(&output_path)
+        .map_err(|e| e.to_string())?;
+    if let Err(error) = file
+        .write_all(encoded.as_bytes())
+        .and_then(|_| file.flush())
+    {
+        drop(file);
+        let _ = std::fs::remove_file(&output_path);
+        return Err(error.to_string());
+    }
+    Ok(
+        json!({"file":{"schema_version":92,"river_id":river_id,"output_path":output_path,"bytes":encoded.len()},
+        "sha256":format!("{:x}",Sha256::digest(encoded.as_bytes()))}),
+    )
+}
+
 fn project_retained(
     dataset: Value,
     model: &Value,

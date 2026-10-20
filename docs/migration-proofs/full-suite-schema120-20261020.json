@@ -1,0 +1,36 @@
+{
+  "schema_version": 1,
+  "base_commit": "790b081f4ccb4bc04ec23401c9362b99250a6126",
+  "implementation_commit": "1728e20607fd6e9baf53f881d485e92e96702f99",
+  "python": {
+    "passed": 12121,
+    "seconds": 366.23,
+    "log_sha256": "ef450eb6e8f265755ca4ad65290826e6558e1d76d31a3d64ba454d96f1334b9d",
+    "command": "PYTHONPATH=src RIVERFAHRPLAN_TEST_RUST_COMMAND=<release-worker> RIVERFAHRPLAN_TEST_OSMIUM_COMMAND=<osmium> python -m pytest -q --tb=short",
+    "new_prepared_geojson_tests": 42
+  },
+  "targeted": {
+    "passed": 116,
+    "log_sha256": "de31b859bb6237d8485a4f1e1b06bf74c75e4256ccde46cd18dba8237bd6aee8"
+  },
+  "rust": {
+    "passed": 79,
+    "fmt_check": true,
+    "clippy_all_targets_deny_warnings": true,
+    "rust_log_sha256": "1dc47e16637ab2ac2c489a64bcaa56babc906626dd1f583583fcc87d13a02d32",
+    "clippy_log_sha256": "9e59c1bb1e482552b48bcda22dd1f7279cdfd652a1a3d795313a1fb9ecd02bc9"
+  },
+  "wheel": {
+    "installed_resource_and_cli_smoke": true,
+    "log_sha256": "8846a7a1a9316a2af3031815d884f97ffd48cbc0a51ffd0bf6b42701b6aad192"
+  },
+  "python_version": "3.12.14",
+  "pytest": "9.1.1",
+  "shapely": "2.2.0",
+  "geos": "3.14.1",
+  "pyproj": "3.8.0",
+  "proj": "9.8.1",
+  "networkx": "3.7",
+  "generator_sha256": "2b5471edd0af10b7297a1a5fcc434db6158577d7774a7ae0a072088979fc5cbf",
+  "worker_sha256": "06479fd4c28327305854625c0be3c9b402f8fad80a77f256fa153c9fb333636b"
+}

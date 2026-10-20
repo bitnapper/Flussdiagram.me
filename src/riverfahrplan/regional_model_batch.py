@@ -43,6 +43,7 @@ def render_regional_model_batches(identities, size, region, *, workers=1, prepar
                 if pending:
                     prepare_qa = region.native_preparation and _PREPARE_NATIVE_QA
                     prepare_publication = getattr(region, "compact_publication", False)
+                    prepare_geojson = prepare_publication and getattr(region, "_prepared_batch_geojson", False)
                     prefix = 'regional-model-'+uuid4().hex
                     jobs = [{'river_id':entry['identity'], 'save_as':f'{prefix}-{index}'}
                             for index, entry in enumerate(pending)]
@@ -50,6 +51,8 @@ def render_regional_model_batches(identities, size, region, *, workers=1, prepar
                         for number, job in enumerate(jobs):
                             job['publication'] = {'output_path':str(Path(publication_dir)/f'{number}.jsonl'),
                                 'record_limit_bytes':region.session._response_limit}
+                            if prepare_geojson:
+                                job['publication']['geojson_output_path'] = str(Path(publication_dir)/f'{number}.geojson')
                     links = {wid:identity for entry in pending for wid,identity in entry['links'].items()}
                     started = time.perf_counter()
                     batch_number = len(batches)+1
@@ -58,8 +61,9 @@ def render_regional_model_batches(identities, size, region, *, workers=1, prepar
                             region.key, jobs, way_river_ids=links, include_graph=True,
                             **({'workers':workers} if workers > 1 else {}),
                             **({'prepare_qa':True} if prepare_qa else {}),
-                            **({'prepare_publication':True} if prepare_publication else {}))
-                        if prepare_qa and response.get('schema_version') != (119 if prepare_publication else 118):
+                            **({'prepare_publication':True} if prepare_publication else {}),
+                            **({'prepare_geojson':True} if prepare_geojson else {}))
+                        if prepare_qa and response.get('schema_version') != (120 if prepare_geojson else 119 if prepare_publication else 118):
                             raise ValueError('Native QA batch returned an unexpected schema')
                         rows = response['jobs']
                         if len(rows) != len(jobs):
@@ -83,10 +87,14 @@ def render_regional_model_batches(identities, size, region, *, workers=1, prepar
                                 if prepare_publication:
                                     entry['dataset'] = _read(Path(job['publication']['output_path']),
                                         row['publication'], job['save_as'], region.session._response_limit)
+                                if prepare_geojson:
+                                    entry['prepared_geojson'] = {'path':Path(job['publication']['geojson_output_path']), 'ack':row['geojson']}
                             else:
                                 entry['payload'] = failed(entry['identity'], ValueError(
                                     'native worker request failed: '+row['error']['message']))
                             entry['batch_info'] = {'batch':batch_number,
+                                **({'prepared_geojson_bytes':row['geojson']['file']['bytes']}
+                                   if prepare_geojson and row['status']=='ok' else {}),
                                 **({'publication_records':{k:row['publication'][k] for k in ('bytes','counts','chunks')}}
                                    if prepare_publication and row['status']=='ok' else {}),
                                 'phase_seconds':row['phase_seconds'],
@@ -112,7 +120,8 @@ def render_regional_model_batches(identities, size, region, *, workers=1, prepar
                                 layout_preset, vertical_scale, stylesheet_path, entry['links'],
                                 standalone_svg, model_backend='native', rust_command=region.session,
                                 native_model_key=entry['model_key'],
-                                **({'prepared_qa':entry['prepared_qa']} if 'prepared_qa' in entry else {}))
+                                **({'prepared_qa':entry['prepared_qa']} if 'prepared_qa' in entry else {}),
+                                **({'prepared_geojson':entry['prepared_geojson']} if 'prepared_geojson' in entry else {}))
                         except Exception as error:
                             entry['payload'] = failed(identity, error)
                     if 'batch_info' in entry:
