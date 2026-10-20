@@ -12,8 +12,13 @@ use std::collections::{BTreeMap, BTreeSet, HashSet};
 #[serde(deny_unknown_fields)]
 pub(super) struct Configuration {
     schema_version: u32,
+    #[serde(default = "reuse_metadata_default")]
+    reuse_metadata: bool,
     ordering: String,
     sum_mode: String,
+}
+fn reuse_metadata_default() -> bool {
+    true
 }
 fn array(v: &Value) -> Result<&Vec<Value>, String> {
     v.as_array()
@@ -152,6 +157,7 @@ pub(super) fn build(
     let main: HashSet<_> = path.iter().copied().collect();
     let mut consumed = BTreeSet::new();
     let mut branches = Vec::new();
+    let mut metadata_context: Option<crate::side_metadata::Prepared> = None;
     for group in array(&groups["groups"])? {
         let group_paths: Vec<_> = array(&group["candidate_indices"])?
             .iter()
@@ -164,12 +170,26 @@ pub(super) fn build(
             })
             .collect::<Result<_, String>>()?;
         let metadata_paths:Vec<_>=group_paths.iter().map(|c|json!({"nodes":c["nodes"],"alternatives":c.get("alternatives").and_then(Value::as_array).map(|a|a.iter().map(|v|v["nodes"].clone()).collect::<Vec<_>>()).unwrap_or_default()})).collect();
-        let selection = execute(
-            "--side-metadata",
-            json!({"schema_version":28,"river_name":name,"paths":metadata_paths,
+        let selection = if config.reuse_metadata {
+            if metadata_context.is_none() {
+                metadata_context = Some(crate::side_metadata::Prepared::prepare(
+                    json!({"schema_version":28,"river_name":"","paths":[],
+                    "edges":metadata_edges,"ways":tagged_ways,"relations":relations,
+                    "relation_index":relation_index.iter().map(|(way_id,relation_ids)|json!({"way_id":way_id,"relation_ids":relation_ids})).collect::<Vec<_>>()}),
+                )?);
+            }
+            metadata_context
+                .as_ref()
+                .ok_or("missing side metadata context")?
+                .run(name, json!(metadata_paths))?
+        } else {
+            execute(
+                "--side-metadata",
+                json!({"schema_version":28,"river_name":name,"paths":metadata_paths,
             "edges":metadata_edges,"ways":tagged_ways,"relations":relations,
             "relation_index":relation_index.iter().map(|(way_id,relation_ids)|json!({"way_id":way_id,"relation_ids":relation_ids})).collect::<Vec<_>>()}),
-        )?;
+            )?
+        };
         let selected_ids = ids(&selection["way_ids"])?;
         consumed.extend(selected_ids.iter().copied());
         if selection["published"] != true {

@@ -159,6 +159,7 @@ def child(argv):
     parser.add_argument('--legacy-geojson-handoff', action='store_true')
     parser.add_argument('--legacy-model-publication', action='store_true')
     parser.add_argument('--legacy-underground-preparation', action='store_true')
+    parser.add_argument('--legacy-side-metadata-preparation', action='store_true')
     parser.add_argument('--python-cache-preparation', action='store_true')
     args, regional_args = parser.parse_known_args(argv)
     if regional_args[:1] == ['--']: regional_args.pop(0)
@@ -167,12 +168,13 @@ def child(argv):
     module = importlib.util.module_from_spec(spec); spec.loader.exec_module(module)
     from riverfahrplan.worker_session import RustWorkerSession
     from riverfahrplan.native_regional import RetainedRegionalIndex
-    if args.legacy_underground_preparation:
+    if args.legacy_underground_preparation or args.legacy_side_metadata_preparation:
         from riverfahrplan import worker_session
         configuration = worker_session.model_configuration
         def legacy_configuration(stage, **kwargs):
             result = configuration(stage, **kwargs)
-            if stage == 'branches': result['reuse_underground'] = False
+            if stage == 'branches' and args.legacy_underground_preparation: result['reuse_underground'] = False
+            if stage == 'side_networks' and args.legacy_side_metadata_preparation: result['reuse_metadata'] = False
             return result
         worker_session.model_configuration = legacy_configuration
     if args.python_cache_preparation:
@@ -234,6 +236,7 @@ def main(argv=None):
     parser.add_argument('--legacy-geojson-handoff', action='store_true')
     parser.add_argument('--legacy-model-publication', action='store_true')
     parser.add_argument('--legacy-underground-preparation', action='store_true')
+    parser.add_argument('--legacy-side-metadata-preparation', action='store_true')
     parser.add_argument('--python-cache-preparation', action='store_true',
                         help='Reference preparation with the same source, binary and cache signatures')
     args = parser.parse_args(argv)
@@ -273,6 +276,7 @@ def main(argv=None):
         worker_sha256=worker_hash, osmium_sha256=osmium_hash, source_files_sha256=sources,
         generator_sha256=generator, backends=backend, runs=[],
         underground_preparation='per-query' if args.legacy_underground_preparation else 'per-river',
+        side_metadata_preparation='per-group' if args.legacy_side_metadata_preparation else 'per-river',
         model_publication='legacy-full-model' if (args.legacy_model_publication or args.legacy_geojson_handoff
             or args.legacy_publication_records or args.legacy_qa_handoff or args.python_cache_preparation) else 'compact-native',
         geojson_handoff='legacy' if (args.legacy_geojson_handoff or args.legacy_publication_records
@@ -303,6 +307,7 @@ def main(argv=None):
         if args.legacy_geojson_handoff: command.append('--legacy-geojson-handoff')
         if args.legacy_model_publication: command.append('--legacy-model-publication')
         if args.legacy_underground_preparation: command.append('--legacy-underground-preparation')
+        if args.legacy_side_metadata_preparation: command.append('--legacy-side-metadata-preparation')
         if mode=='python-profile': command += ['--python-profile',str(directory/'python.pstats')]
         command += ['--pbf-input',str(pbf),'--output',str(output),'--osmium-command',str(osmium),
             '--rust-command',str(worker),'--jobs','1','--layout-preset','metro','--model-backend','native',
