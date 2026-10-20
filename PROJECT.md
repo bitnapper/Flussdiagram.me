@@ -103,6 +103,8 @@ Die [native Modellphasen-Profilierung](docs/native-model-phase-profile.md) siche
 die vollständigen Batch-Stufenzeiten vor dem inkrementellen Folgelauf. Sie dient
 der Auswahl der nächsten Optimierung nach der kompakten Modellveröffentlichung;
 überlappende Auftragssummen sind keine Batch-Wandzeit oder CPU-Messung.
+Der daraus abgeleitete native Astaufbau bereitet die Untergrundtopologie einmal
+je Gewässer statt je Abfrage vor; [Vertrag und Abnahme](docs/native-underground-preparation.md).
 Schema 117 berechnet native Cachefingerprints auf der gehaltenen PBF-Quelle;
 gültige Treffer überspringen den Gewässerexport und die Python-Materialisierung.
 Vertrag und Messung: [Native Cachevorbereitung](docs/native-cache-preparation.md).

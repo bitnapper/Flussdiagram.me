@@ -187,6 +187,16 @@ pub(crate) fn runs(
         .map(|id| json!({"id":id,"tags":data.ways[id].tags}))
         .collect();
     let edges:Vec<_>=array(&state["graph"]["edges"])?.iter().map(|e|json!({"a":e["nodes"][0],"b":e["nodes"][1],"length_m":e["length_m"],"way_ids":e["way_ids"]})).collect();
+    let mut request = run_request(state, c, branch)?;
+    request["ways"] = json!(ways);
+    request["edges"] = json!(edges);
+    execute("--underground-runs", request)
+}
+pub(crate) fn run_request(
+    state: &Value,
+    c: &Configuration,
+    branch: Option<&Value>,
+) -> Result<Value, String> {
     let (mode, path, selected, path_length, connections, distances) = if let Some(b) = branch {
         (
             "side",
@@ -210,10 +220,9 @@ pub(crate) fn runs(
                 .collect::<Vec<_>>()),
         )
     };
-    execute(
-        "--underground-runs",
+    Ok(
         json!({"schema_version":30,"mode":mode,"path":path,"selected_way_ids":selected,
-        "ways":ways,"edges":edges,"distances":distances,"path_length_km":path_length,"connections":connections,
+        "ways":[],"edges":[],"distances":distances,"path_length_km":path_length,"connections":connections,
         "minimum_km":c.minimum_km,"whitespace":c.whitespace}),
     )
 }

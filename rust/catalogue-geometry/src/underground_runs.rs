@@ -46,18 +46,121 @@ struct Request {
     whitespace: String,
 }
 pub(crate) fn tagged(tags: &HashMap<String, String>, spaces: &str) -> bool {
-    let tunnel = tags
-        .get("tunnel")
-        .map(|s| s.trim_matches(|c| spaces.contains(c)).to_ascii_lowercase())
-        .unwrap_or_default();
+    tagged_values(
+        tags.get("tunnel").map(String::as_str),
+        tags.get("covered").map(String::as_str),
+        tags.get("location").map(String::as_str),
+        spaces,
+    )
+}
+fn tagged_values(
+    tunnel: Option<&str>,
+    covered: Option<&str>,
+    location: Option<&str>,
+    spaces: &str,
+) -> bool {
+    let tunnel = tunnel
+        .unwrap_or_default()
+        .trim_matches(|c| spaces.contains(c))
+        .to_ascii_lowercase();
     if tunnel == "culvert" {
         return false;
     }
     (!tunnel.is_empty() && !matches!(tunnel.as_str(), "no" | "false" | "0"))
-        || tags.get("covered").map(String::as_str) == Some("yes")
-        || tags.get("location").map(String::as_str) == Some("underground")
+        || covered == Some("yes")
+        || location == Some("underground")
+}
+
+/// One immutable, job-local topology shared by all main/side run queries.
+pub(crate) struct Prepared {
+    ways: HashMap<i64, bool>,
+    edges: HashMap<(i64, i64), Edge>,
+    whitespace: String,
+}
+impl Prepared {
+    fn new(
+        ways: impl IntoIterator<Item = (i64, bool)>,
+        edges: impl IntoIterator<Item = Edge>,
+        whitespace: String,
+    ) -> Result<Self, String> {
+        let mut prepared = Self {
+            ways: HashMap::new(),
+            edges: HashMap::new(),
+            whitespace,
+        };
+        for (id, flag) in ways {
+            if prepared.ways.insert(id, flag).is_some() {
+                return Err("duplicate Way".into());
+            }
+        }
+        for edge in edges {
+            if !edge.length_m.is_finite()
+                || edge.length_m < 0.
+                || prepared
+                    .edges
+                    .insert((edge.a.min(edge.b), edge.a.max(edge.b)), edge)
+                    .is_some()
+            {
+                return Err("invalid underground edge".into());
+            }
+        }
+        Ok(prepared)
+    }
+    pub(crate) fn native(
+        data: &crate::pbf::Imported,
+        graph: &Value,
+        whitespace: &str,
+    ) -> Result<Self, String> {
+        let order = data.order.as_ref().ok_or("missing native dataset order")?;
+        let ways = order.ways.iter().map(|id| {
+            let tags = &data.ways[id].tags;
+            (
+                *id,
+                tagged_values(
+                    tags.get("tunnel").map(String::as_str),
+                    tags.get("covered").map(String::as_str),
+                    tags.get("location").map(String::as_str),
+                    whitespace,
+                ),
+            )
+        });
+        let integer = |v: &Value| v.as_i64().ok_or("invalid underground edge ID");
+        let mut edges = Vec::new();
+        for edge in graph["edges"]
+            .as_array()
+            .ok_or("missing native underground edges")?
+        {
+            edges.push(Edge {
+                a: integer(&edge["nodes"][0])?,
+                b: integer(&edge["nodes"][1])?,
+                length_m: edge["length_m"]
+                    .as_f64()
+                    .ok_or("invalid underground edge length")?,
+                way_ids: edge["way_ids"]
+                    .as_array()
+                    .ok_or("missing underground edge Ways")?
+                    .iter()
+                    .map(integer)
+                    .collect::<Result<_, _>>()?,
+            });
+        }
+        Self::new(ways, edges, whitespace.into())
+    }
+    pub(crate) fn run(&self, request: Value) -> Result<Value, String> {
+        let request: Request = serde_json::from_value(request).map_err(|e| e.to_string())?;
+        if request.whitespace != self.whitespace
+            || !request.ways.is_empty()
+            || !request.edges.is_empty()
+        {
+            return Err("prepared underground context mismatch".into());
+        }
+        build_with(request, Some(self))
+    }
 }
 fn build(r: Request) -> Result<Value, String> {
+    build_with(r, None)
+}
+fn build_with(r: Request, prepared: Option<&Prepared>) -> Result<Value, String> {
     if r.schema_version != 30
         || !r.minimum_km.is_finite()
         || r.minimum_km < 0.0
@@ -87,21 +190,22 @@ fn build(r: Request) -> Result<Value, String> {
         }
     }
     let selected: HashSet<_> = r.selected_way_ids.into_iter().collect();
-    let mut ways = HashMap::new();
-    for w in r.ways {
-        if ways.insert(w.id, w.tags).is_some() {
-            return Err("duplicate Way".into());
-        }
-    }
-    let mut edges = HashMap::new();
-    for e in r.edges {
-        if !e.length_m.is_finite()
-            || e.length_m < 0.0
-            || edges.insert((e.a.min(e.b), e.a.max(e.b)), e).is_some()
-        {
-            return Err("invalid underground edge".into());
-        }
-    }
+    let owned = if prepared.is_none() {
+        Some(Prepared::new(
+            r.ways
+                .into_iter()
+                .map(|w| (w.id, tagged(&w.tags, &r.whitespace))),
+            r.edges,
+            r.whitespace.clone(),
+        )?)
+    } else {
+        None
+    };
+    let prepared = prepared
+        .or(owned.as_ref())
+        .ok_or("missing underground context")?;
+    let ways = &prepared.ways;
+    let edges = &prepared.edges;
     let mut distances = HashMap::new();
     for d in r.distances {
         if !d.distance_m.is_finite() || distances.insert(d.node, d.distance_m).is_some() {
@@ -120,12 +224,7 @@ fn build(r: Request) -> Result<Value, String> {
             .ok_or("missing path edge")?;
         let mut underground = false;
         for id in &e.way_ids {
-            if selected.contains(id)
-                && tagged(
-                    ways.get(id).ok_or("missing underground Way")?,
-                    &r.whitespace,
-                )
-            {
+            if selected.contains(id) && *ways.get(id).ok_or("missing underground Way")? {
                 underground = true;
                 break;
             }
@@ -201,6 +300,84 @@ pub fn run() -> Result<Value, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    fn query(mode: &str, selected: &[i64]) -> Value {
+        json!({"schema_version":30,"mode":mode,"path":[1,2,3,4],"selected_way_ids":selected,
+            "ways":[],"edges":[],"distances":[{"node":1,"distance_m":0.},{"node":2,"distance_m":100.},
+                {"node":3,"distance_m":200.},{"node":4,"distance_m":300.}],
+            "path_length_km":0.3,"connections":[{"node_id":1,"role":"outlet","km":10.},
+                {"node_id":4,"role":"inlet","km":7.}],"minimum_km":0.05,"whitespace":" "})
+    }
+    fn context(flag: bool) -> Prepared {
+        Prepared::new(
+            [(10, flag), (20, false)],
+            [(1, 2, 10), (2, 3, 20), (3, 4, 10)].map(|(a, b, way)| Edge {
+                a,
+                b,
+                length_m: 100.,
+                way_ids: vec![way],
+            }),
+            " ".into(),
+        )
+        .unwrap()
+    }
+    #[test]
+    fn prepared_queries_keep_selection_projection_and_job_isolation() {
+        let prepared = context(true);
+        assert_eq!(
+            prepared.run(query("main", &[10])).unwrap()["sections"],
+            json!([[0., 0.1], [0.2, 0.3]])
+        );
+        assert_eq!(
+            prepared.run(query("side", &[10])).unwrap()["sections"],
+            json!([[10., 9.], [8., 7.]])
+        );
+        assert_eq!(
+            prepared.run(query("side", &[20])).unwrap()["sections"],
+            json!([])
+        );
+        assert_eq!(
+            context(false).run(query("main", &[10])).unwrap()["sections"],
+            json!([])
+        );
+        assert_eq!(
+            prepared.run(query("main", &[10])).unwrap()["sections"],
+            json!([[0., 0.1], [0.2, 0.3]])
+        );
+    }
+    #[test]
+    fn prepared_queries_reject_context_changes_and_missing_topology() {
+        let prepared = context(true);
+        let mut changed = query("main", &[10]);
+        changed["whitespace"] = json!("\t");
+        assert!(prepared
+            .run(changed)
+            .unwrap_err()
+            .contains("context mismatch"));
+        let mut changed = query("main", &[10]);
+        changed["ways"] = json!([{"id":10,"tags":{}}]);
+        assert!(prepared
+            .run(changed)
+            .unwrap_err()
+            .contains("context mismatch"));
+        let mut changed = query("main", &[10]);
+        changed["path"] = json!([1, 5]);
+        assert!(prepared
+            .run(changed)
+            .unwrap_err()
+            .contains("missing path edge"));
+        assert!(Prepared::new([(10, true), (10, false)], [], " ".into()).is_err());
+        assert!(Prepared::new(
+            [],
+            [Edge {
+                a: 1,
+                b: 2,
+                length_m: f64::NAN,
+                way_ids: vec![]
+            }],
+            " ".into()
+        )
+        .is_err());
+    }
     #[test]
     fn culvert_overrides_covered_and_unicode_spaces_strip() {
         let tags = HashMap::from([

@@ -35,6 +35,12 @@ zusätzlichen Laufzeitgewinn durch die kompaktere Modellübergabe. Deshalb folgt
 die [dauerhafte Auswertung der nativen Modellphasen](native-model-phase-profile.md),
 bevor die nächste Rechengrenze geändert wird.
 
+Die anschließende Diagnose identifiziert wiederholte Untergrundaufbereitung der
+Seitenäste als größten Teil des Astaufbaus. Die
+[native Untergrundvorbereitung](native-underground-preparation.md) ersetzt diese
+Wiederholung durch einen lokalen Index je Gewässer; der kontrollierte Vergleich
+verwendet denselben Worker für Standard und Aufbereitung je Abfrage.
+
 | Priorität | Schritt | Abnahme |
 | --- | --- | --- |
 | 1 | Größere reale Auswahl, frischer Ausgabecache und inkrementelle Wiederholung profilieren | PBF-/Code-/Binary-Hashes, Auswahl, Zeit/Prozessbaum-RSS, RPC-Mengen und Phasen; Grenzen offenlegen |
