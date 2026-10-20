@@ -7,6 +7,8 @@ use std::collections::{BTreeMap, HashSet};
 #[serde(deny_unknown_fields)]
 pub(crate) struct Configuration {
     schema_version: u32,
+    #[serde(default = "reuse_underground_default")]
+    reuse_underground: bool,
     ordering: String,
     pub(crate) sum_mode: String,
     pub(crate) minimum_km: f64,
@@ -16,6 +18,9 @@ pub(crate) struct Configuration {
     pub(crate) feature_specs: Value,
     pub(crate) way_rules: Value,
     pub(crate) relation_rules: Value,
+}
+fn reuse_underground_default() -> bool {
+    true
 }
 pub(crate) fn array(v: &Value) -> Result<&Vec<Value>, String> {
     v.as_array()
@@ -143,8 +148,19 @@ pub(crate) fn build(
             )
         })
         .collect::<Result<Vec<_>, String>>()?;
+    let prepared = c
+        .reuse_underground
+        .then(|| crate::underground_runs::Prepared::native(data, &state["graph"], &c.whitespace))
+        .transpose()?;
+    let underground = |branch: Option<&Value>| {
+        if let Some(prepared) = &prepared {
+            prepared.run(crate::model_underground::run_request(state, &c, branch)?)
+        } else {
+            crate::model_underground::runs(data, state, &c, branch)
+        }
+    };
     for b in &mut branches {
-        let runs = crate::model_underground::runs(data, state, &c, Some(b))?;
+        let runs = underground(Some(b))?;
         b["underground_sections"] = runs["sections"].clone();
         b["underground"] = runs["full"].clone();
     }
@@ -197,7 +213,7 @@ pub(crate) fn build(
         branches.push(b);
     }
     crate::model_side_features::attach(data, state, &c, &mut branches, &mut flagger)?;
-    let mut main_runs = crate::model_underground::runs(data, state, &c, None)?;
+    let mut main_runs = underground(None)?;
     Ok(crate::worker_protocol::model_fields([
         ("branches", Value::Array(branches)),
         (

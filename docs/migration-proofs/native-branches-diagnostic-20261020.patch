@@ -1,0 +1,83 @@
+--- a/rust/catalogue-geometry/src/model_branches.rs
++++ b/rust/catalogue-geometry/src/model_branches.rs
+@@ -97,6 +97,8 @@
+     state: &Value,
+     c: Configuration,
+ ) -> Result<Value, String> {
++    let mut profile = serde_json::Map::new();
++    let mut stamp = std::time::Instant::now();
+     if c.schema_version != 80
+         || c.ordering != "cpython_64_networkx_filtered_v1"
+         || !matches!(c.sum_mode.as_str(), "plain" | "compensated")
+@@ -143,11 +145,15 @@
+             )
+         })
+         .collect::<Result<Vec<_>, String>>()?;
++    profile.insert("prepare".into(), json!(stamp.elapsed().as_secs_f64()));
++    stamp = std::time::Instant::now();
+     for b in &mut branches {
+         let runs = crate::model_underground::runs(data, state, &c, Some(b))?;
+         b["underground_sections"] = runs["sections"].clone();
+         b["underground"] = runs["full"].clone();
+     }
++    profile.insert("side_underground".into(), json!(stamp.elapsed().as_secs_f64()));
++    stamp = std::time::Instant::now();
+     let order = data.order.as_ref().ok_or("missing native dataset order")?;
+     let nodes: Vec<_> = order
+         .nodes
+@@ -190,15 +196,23 @@
+         "distances":path.iter().zip(distances).map(|(node,distance_m)|json!({"node":node,"distance_m":distance_m})).collect::<Vec<_>>(),"mouth":path[0],"main_name":state["river_name"],
+         "main_way_ids":state["graph"]["main_way_ids"],"parent_way_ids":parent_ids,"side_way_ids":state["side_stream_way_ids"],"transfer_way_ids":state["transfer_way_ids"]}),
+     )?;
++    profile.insert("direct".into(), json!(stamp.elapsed().as_secs_f64()));
++    stamp = std::time::Instant::now();
+     let mut flagger = crate::model_underground::Flagger::new(data, state, &c)?;
+     for raw in array(&direct["branches"])? {
+         let mut b = complete(raw.clone())?;
+         b["underground"] = json!(flagger.branch(id(&b["way_id"])?, b["relation_id"].as_i64())?);
+         branches.push(b);
+     }
++    profile.insert("flags".into(), json!(stamp.elapsed().as_secs_f64()));
++    stamp = std::time::Instant::now();
+     crate::model_side_features::attach(data, state, &c, &mut branches, &mut flagger)?;
++    profile.insert("side_features".into(), json!(stamp.elapsed().as_secs_f64()));
++    stamp = std::time::Instant::now();
+     let mut main_runs = crate::model_underground::runs(data, state, &c, None)?;
+-    Ok(crate::worker_protocol::model_fields([
++    profile.insert("main_underground".into(), json!(stamp.elapsed().as_secs_f64()));
++    stamp = std::time::Instant::now();
++    let result = crate::worker_protocol::model_fields([
+         ("branches", Value::Array(branches)),
+         (
+             "suppressed_mouth_way_ids",
+@@ -209,5 +223,8 @@
+             direct["incomplete_side_paths"].take(),
+         ),
+         ("underground_main_sections", main_runs["sections"].take()),
+-    ]))
+-}
++    ]);
++    profile.insert("output".into(), json!(stamp.elapsed().as_secs_f64()));
++    eprintln!("BRANCH_PROFILE {}", json!({"river_id":state["river_id"],"phases":profile}));
++    Ok(result)
++}
+--- a/rust/catalogue-geometry/src/worker_protocol.rs
++++ b/rust/catalogue-geometry/src/worker_protocol.rs
+@@ -714,8 +714,16 @@
+         if state["dataset_snapshot"] != json!({"key":key,"revision":revision}) {
+             return Err("model state belongs to a different dataset snapshot".into());
+         }
++        let stamp = std::time::Instant::now();
+         let updates = compute(data, state)?;
+-        self.model_updates(model_key, save_as, updates)
++        let compute_seconds = stamp.elapsed().as_secs_f64();
++        let profiled = updates.get("branches").is_some();
++        let stamp = std::time::Instant::now();
++        let result = self.model_updates(model_key, save_as, updates);
++        if profiled {
++            eprintln!("BRANCH_PROFILE {}", json!({"key":model_key,"compute_seconds":compute_seconds,"commit_seconds":stamp.elapsed().as_secs_f64()}));
++        }
++        result
+     }
+     /// Validate the entire update before committing any field or accounting change.
+     fn model_updates(

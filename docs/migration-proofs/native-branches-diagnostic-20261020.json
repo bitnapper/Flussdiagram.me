@@ -1,0 +1,1087 @@
+{
+  "schema_version": 1,
+  "scope": "Instrumented diagnostic only; elapsed job phases overlap and are not a performance comparison or CPU profile.",
+  "base_commit": "e09359904b2917354610430e84ebde1c7eee3cd3",
+  "command": [
+    "/opt/codex/runtimes/codex-primary-runtime/dependencies/python/bin/python",
+    "/workspace/scratch/34ed4e7a8aa1/repo113/scripts/profile-native-core.py",
+    "--child",
+    "--measurement",
+    "/tmp/native-branch-diagnostic-20261020/measurement.json",
+    "--pbf-input",
+    "/workspace/scratch/34ed4e7a8aa1/niedersachsen-261015.osm.pbf",
+    "--output",
+    "/tmp/native-branch-diagnostic-20261020/site",
+    "--osmium-command",
+    "/workspace/scratch/34ed4e7a8aa1/osmium-runtime/usr/bin/osmium",
+    "--rust-command",
+    "/tmp/branch-diagnostic-worker",
+    "--jobs",
+    "1",
+    "--layout-preset",
+    "metro",
+    "--model-backend",
+    "native",
+    "--regional-backend",
+    "native",
+    "--structural-qa-backend",
+    "rust",
+    "--areas-backend",
+    "rust",
+    "--native-cache-mib",
+    "6144",
+    "--native-model-batch-size",
+    "4",
+    "--native-model-workers",
+    "2",
+    "--quiet",
+    "--wikidata-id",
+    "Q1644",
+    "--wikidata-id",
+    "Q701512",
+    "--wikidata-id",
+    "Q89992007",
+    "--wikidata-id",
+    "Q316186",
+    "--wikidata-id",
+    "Q3346",
+    "--wikidata-id",
+    "Q562356",
+    "--wikidata-id",
+    "Q708857",
+    "--wikidata-id",
+    "Q161051",
+    "--wikidata-id",
+    "Q48480",
+    "--wikidata-id",
+    "Q1276429",
+    "--wikidata-id",
+    "Q700566",
+    "--wikidata-id",
+    "Q827830",
+    "--wikidata-id",
+    "R1806378",
+    "--wikidata-id",
+    "R12198772",
+    "--wikidata-id",
+    "R1849805",
+    "--wikidata-id",
+    "R14941154",
+    "--wikidata-id",
+    "W51363784",
+    "--wikidata-id",
+    "W26214802",
+    "--wikidata-id",
+    "W26166469",
+    "--wikidata-id",
+    "W544216895",
+    "--wikidata-id",
+    "Q137869985",
+    "--wikidata-id",
+    "Q2452873",
+    "--wikidata-id",
+    "Q32213690",
+    "--wikidata-id",
+    "Q89820404",
+    "--wikidata-id",
+    "R14266045",
+    "--wikidata-id",
+    "R19174136",
+    "--wikidata-id",
+    "R20110209",
+    "--wikidata-id",
+    "R531286",
+    "--wikidata-id",
+    "W29170795",
+    "--wikidata-id",
+    "W1207980160",
+    "--wikidata-id",
+    "W87914867",
+    "--wikidata-id",
+    "W125516111"
+  ],
+  "patch": "docs/migration-proofs/native-branches-diagnostic-20261020.patch",
+  "patch_sha256": "320d014c05ed8759bff0cd51b0ced16bff4b21add8f69ae246d77e827bcddbf1",
+  "diagnostic_worker_sha256": "ef826c5c942a560d95d02435edad79465d70f07bd5f06647eb77352d405ac02a",
+  "baseline_worker_sha256": "c4056ec574d31918030b9048c2515456b05ea830e1e17d38717d65bd08433e7b",
+  "pbf": {
+    "bytes": 508022013,
+    "sha256": "36e4dd51aecbcae3df419343d818cab1c9e924fa57a59fff65fa83130abc6fa2"
+  },
+  "selection": {
+    "schema_version": 1,
+    "input": {
+      "bytes": 508022013,
+      "sha256": "36e4dd51aecbcae3df419343d818cab1c9e924fa57a59fff65fa83130abc6fa2"
+    },
+    "worker_sha256": "592513dd56cb62343800ef5319c172694c34088fe098aa7e404f26f5700fc222",
+    "catalogue_features": 12085,
+    "method": "Eight pinned acceptance anchors, then round-robin Q/R/W x river/canal/stream/other with largest/median/smallest quantile order. Incomplete geometry is retained.",
+    "excluded_explicit_deferrals": [
+      "Q258109",
+      "Q91891598"
+    ],
+    "river_ids": [
+      "Q1644",
+      "Q701512",
+      "Q89992007",
+      "Q316186",
+      "Q3346",
+      "Q562356",
+      "Q708857",
+      "Q161051",
+      "Q48480",
+      "Q1276429",
+      "Q700566",
+      "Q827830",
+      "R1806378",
+      "R12198772",
+      "R1849805",
+      "R14941154",
+      "W51363784",
+      "W26214802",
+      "W26166469",
+      "W544216895",
+      "Q137869985",
+      "Q2452873",
+      "Q32213690",
+      "Q89820404",
+      "R14266045",
+      "R19174136",
+      "R20110209",
+      "R531286",
+      "W29170795",
+      "W1207980160",
+      "W87914867",
+      "W125516111"
+    ],
+    "rivers": [
+      {
+        "river_id": "Q1644",
+        "name": "Elbe",
+        "waterway_types": [
+          "river"
+        ],
+        "geometry_complete": false,
+        "vertices": 1329,
+        "stratum": "Q/river",
+        "reason": "previous eight-river acceptance anchor"
+      },
+      {
+        "river_id": "Q701512",
+        "name": "Oker",
+        "waterway_types": [
+          "ditch",
+          "river"
+        ],
+        "geometry_complete": true,
+        "vertices": 3876,
+        "stratum": "Q/river",
+        "reason": "previous eight-river acceptance anchor"
+      },
+      {
+        "river_id": "Q89992007",
+        "name": "Mühlengraben",
+        "waterway_types": [
+          "drain"
+        ],
+        "geometry_complete": true,
+        "vertices": 176,
+        "stratum": "Q/other",
+        "reason": "previous eight-river acceptance anchor"
+      },
+      {
+        "river_id": "Q316186",
+        "name": "Ise",
+        "waterway_types": [
+          "river",
+          "stream"
+        ],
+        "geometry_complete": false,
+        "vertices": 741,
+        "stratum": "Q/river",
+        "reason": "previous eight-river acceptance anchor"
+      },
+      {
+        "river_id": "Q3346",
+        "name": "Ilmenau",
+        "waterway_types": [
+          "river"
+        ],
+        "geometry_complete": true,
+        "vertices": 2046,
+        "stratum": "Q/river",
+        "reason": "previous eight-river acceptance anchor"
+      },
+      {
+        "river_id": "Q562356",
+        "name": "Böhme",
+        "waterway_types": [
+          "river"
+        ],
+        "geometry_complete": true,
+        "vertices": 2989,
+        "stratum": "Q/river",
+        "reason": "previous eight-river acceptance anchor"
+      },
+      {
+        "river_id": "Q708857",
+        "name": "Innerste",
+        "waterway_types": [
+          "river"
+        ],
+        "geometry_complete": true,
+        "vertices": 2597,
+        "stratum": "Q/river",
+        "reason": "previous eight-river acceptance anchor"
+      },
+      {
+        "river_id": "Q161051",
+        "name": "Leine",
+        "waterway_types": [
+          "river"
+        ],
+        "geometry_complete": false,
+        "vertices": 7713,
+        "stratum": "Q/river",
+        "reason": "previous eight-river acceptance anchor"
+      },
+      {
+        "river_id": "Q48480",
+        "name": "Mittellandkanal",
+        "waterway_types": [
+          "canal"
+        ],
+        "geometry_complete": false,
+        "vertices": 1269,
+        "stratum": "Q/canal",
+        "reason": "round-robin identity/type stratum; size-ranked quantile order"
+      },
+      {
+        "river_id": "Q1276429",
+        "name": "Vechtaer Moorbach",
+        "waterway_types": [
+          "ditch"
+        ],
+        "geometry_complete": true,
+        "vertices": 595,
+        "stratum": "Q/other",
+        "reason": "round-robin identity/type stratum; size-ranked quantile order"
+      },
+      {
+        "river_id": "Q700566",
+        "name": "Hase",
+        "waterway_types": [
+          "river"
+        ],
+        "geometry_complete": true,
+        "vertices": 6827,
+        "stratum": "Q/river",
+        "reason": "round-robin identity/type stratum; size-ranked quantile order"
+      },
+      {
+        "river_id": "Q827830",
+        "name": "Stederau",
+        "waterway_types": [
+          "stream"
+        ],
+        "geometry_complete": true,
+        "vertices": 1505,
+        "stratum": "Q/stream",
+        "reason": "round-robin identity/type stratum; size-ranked quantile order"
+      },
+      {
+        "river_id": "R1806378",
+        "name": "Burlage-Langholter Tief mit Hauptfehnkanal",
+        "waterway_types": [
+          "canal"
+        ],
+        "geometry_complete": true,
+        "vertices": 1230,
+        "stratum": "R/canal",
+        "reason": "round-robin identity/type stratum; size-ranked quantile order"
+      },
+      {
+        "river_id": "R12198772",
+        "name": null,
+        "waterway_types": [
+          "ditch"
+        ],
+        "geometry_complete": true,
+        "vertices": 991,
+        "stratum": "R/other",
+        "reason": "round-robin identity/type stratum; size-ranked quantile order"
+      },
+      {
+        "river_id": "R1849805",
+        "name": "Aue",
+        "waterway_types": [
+          "river"
+        ],
+        "geometry_complete": false,
+        "vertices": 997,
+        "stratum": "R/river",
+        "reason": "round-robin identity/type stratum; size-ranked quantile order"
+      },
+      {
+        "river_id": "R14941154",
+        "name": "Düsterbeek",
+        "waterway_types": [
+          "stream"
+        ],
+        "geometry_complete": true,
+        "vertices": 1105,
+        "stratum": "R/stream",
+        "reason": "round-robin identity/type stratum; size-ranked quantile order"
+      },
+      {
+        "river_id": "W51363784",
+        "name": "Nüttermoorer Sieltief",
+        "waterway_types": [
+          "canal",
+          "ditch"
+        ],
+        "geometry_complete": true,
+        "vertices": 250,
+        "stratum": "W/canal",
+        "reason": "round-robin identity/type stratum; size-ranked quantile order"
+      },
+      {
+        "river_id": "W26214802",
+        "name": "Streek",
+        "waterway_types": [
+          "ditch"
+        ],
+        "geometry_complete": true,
+        "vertices": 327,
+        "stratum": "W/other",
+        "reason": "round-robin identity/type stratum; size-ranked quantile order"
+      },
+      {
+        "river_id": "W26166469",
+        "name": "Despe",
+        "waterway_types": [
+          "river",
+          "stream"
+        ],
+        "geometry_complete": true,
+        "vertices": 548,
+        "stratum": "W/river",
+        "reason": "round-robin identity/type stratum; size-ranked quantile order"
+      },
+      {
+        "river_id": "W544216895",
+        "name": "Melstruper Beeke",
+        "waterway_types": [
+          "stream"
+        ],
+        "geometry_complete": true,
+        "vertices": 1171,
+        "stratum": "W/stream",
+        "reason": "round-robin identity/type stratum; size-ranked quantile order"
+      },
+      {
+        "river_id": "Q137869985",
+        "name": "Mühlengraben",
+        "waterway_types": [
+          "canal"
+        ],
+        "geometry_complete": true,
+        "vertices": 73,
+        "stratum": "Q/canal",
+        "reason": "round-robin identity/type stratum; size-ranked quantile order"
+      },
+      {
+        "river_id": "Q2452873",
+        "name": "Triebjebach",
+        "waterway_types": [
+          "ditch"
+        ],
+        "geometry_complete": true,
+        "vertices": 79,
+        "stratum": "Q/other",
+        "reason": "round-robin identity/type stratum; size-ranked quantile order"
+      },
+      {
+        "river_id": "Q32213690",
+        "name": "Alte Leine",
+        "waterway_types": [
+          "river"
+        ],
+        "geometry_complete": true,
+        "vertices": 336,
+        "stratum": "Q/river",
+        "reason": "round-robin identity/type stratum; size-ranked quantile order"
+      },
+      {
+        "river_id": "Q89820404",
+        "name": "Abbe",
+        "waterway_types": [
+          "stream"
+        ],
+        "geometry_complete": true,
+        "vertices": 106,
+        "stratum": "Q/stream",
+        "reason": "round-robin identity/type stratum; size-ranked quantile order"
+      },
+      {
+        "river_id": "R14266045",
+        "name": "Teddefeld Graben",
+        "waterway_types": [
+          "canal"
+        ],
+        "geometry_complete": true,
+        "vertices": 36,
+        "stratum": "R/canal",
+        "reason": "round-robin identity/type stratum; size-ranked quantile order"
+      },
+      {
+        "river_id": "R19174136",
+        "name": "Thornsielgraben",
+        "waterway_types": [
+          "ditch"
+        ],
+        "geometry_complete": true,
+        "vertices": 16,
+        "stratum": "R/other",
+        "reason": "round-robin identity/type stratum; size-ranked quantile order"
+      },
+      {
+        "river_id": "R20110209",
+        "name": "Norder Waterloose",
+        "waterway_types": [
+          "river"
+        ],
+        "geometry_complete": true,
+        "vertices": 50,
+        "stratum": "R/river",
+        "reason": "round-robin identity/type stratum; size-ranked quantile order"
+      },
+      {
+        "river_id": "R531286",
+        "name": "Neuenwalder-Ahlener-Randkanal",
+        "waterway_types": [
+          "stream"
+        ],
+        "geometry_complete": true,
+        "vertices": 46,
+        "stratum": "R/stream",
+        "reason": "round-robin identity/type stratum; size-ranked quantile order"
+      },
+      {
+        "river_id": "W29170795",
+        "name": "Warberscher Entlastungsgraben",
+        "waterway_types": [
+          "canal"
+        ],
+        "geometry_complete": true,
+        "vertices": 21,
+        "stratum": "W/canal",
+        "reason": "round-robin identity/type stratum; size-ranked quantile order"
+      },
+      {
+        "river_id": "W1207980160",
+        "name": "Alte Nette",
+        "waterway_types": [
+          "ditch"
+        ],
+        "geometry_complete": true,
+        "vertices": 17,
+        "stratum": "W/other",
+        "reason": "round-robin identity/type stratum; size-ranked quantile order"
+      },
+      {
+        "river_id": "W87914867",
+        "name": "Mühlengraben",
+        "waterway_types": [
+          "river"
+        ],
+        "geometry_complete": true,
+        "vertices": 17,
+        "stratum": "W/river",
+        "reason": "round-robin identity/type stratum; size-ranked quantile order"
+      },
+      {
+        "river_id": "W125516111",
+        "name": "Papenbuschgraben",
+        "waterway_types": [
+          "stream"
+        ],
+        "geometry_complete": true,
+        "vertices": 36,
+        "stratum": "W/stream",
+        "reason": "round-robin identity/type stratum; size-ranked quantile order"
+      }
+    ]
+  },
+  "summed_phase_seconds": {
+    "direct": 1.646472591,
+    "flags": 1.87986201,
+    "main_underground": 0.5849370259999999,
+    "output": 9.921800000000001e-05,
+    "prepare": 0.010887683999999995,
+    "side_features": 5.277514093000001,
+    "side_underground": 9.468577246000006
+  },
+  "summed_compute_seconds": 19.241456505,
+  "summed_commit_seconds": 0.00760074,
+  "records": [
+    {
+      "phases": {
+        "direct": 0.006772724,
+        "flags": 0.009327286,
+        "main_underground": 0.006486634,
+        "output": 2.053e-06,
+        "prepare": 3.309e-05,
+        "side_features": 0.015970604,
+        "side_underground": 1.6e-07
+      },
+      "river_id": "Q137869985"
+    },
+    {
+      "commit_seconds": 1.7446e-05,
+      "compute_seconds": 0.042384902,
+      "key": "regional-model-1ca8149309c54ae18652936dc3435678-1"
+    },
+    {
+      "phases": {
+        "direct": 0.008488714,
+        "flags": 0.050637777,
+        "main_underground": 0.003672492,
+        "output": 1.702e-06,
+        "prepare": 7.1097e-05,
+        "side_features": 0.019490157,
+        "side_underground": 3.4e-07
+      },
+      "river_id": "Q1276429"
+    },
+    {
+      "commit_seconds": 5.7787e-05,
+      "compute_seconds": 0.084486153,
+      "key": "regional-model-1ca8149309c54ae18652936dc3435678-0"
+    },
+    {
+      "phases": {
+        "direct": 0.454402475,
+        "flags": 0.07148632,
+        "main_underground": 0.089651344,
+        "output": 4.357e-06,
+        "prepare": 0.000223192,
+        "side_features": 1.036047442,
+        "side_underground": 1.6e-07
+      },
+      "river_id": "Q1644"
+    },
+    {
+      "commit_seconds": 0.000138793,
+      "compute_seconds": 1.768626549,
+      "key": "regional-model-1ca8149309c54ae18652936dc3435678-3"
+    },
+    {
+      "phases": {
+        "direct": 0.240297389,
+        "flags": 0.21299228,
+        "main_underground": 0.084174955,
+        "output": 3.045e-06,
+        "prepare": 0.001835129,
+        "side_features": 1.255233393,
+        "side_underground": 3.765821673
+      },
+      "river_id": "Q161051"
+    },
+    {
+      "commit_seconds": 0.000963217,
+      "compute_seconds": 5.61456739,
+      "key": "regional-model-1ca8149309c54ae18652936dc3435678-2"
+    },
+    {
+      "phases": {
+        "direct": 0.000582738,
+        "flags": 2.113e-06,
+        "main_underground": 0.000531641,
+        "output": 1.012e-06,
+        "prepare": 8.933e-06,
+        "side_features": 0.000986576,
+        "side_underground": 3.11e-07
+      },
+      "river_id": "Q2452873"
+    },
+    {
+      "commit_seconds": 2.714e-06,
+      "compute_seconds": 0.002290831,
+      "key": "regional-model-c4a2e66bbb824e47b7c7e90e0cc5babe-0"
+    },
+    {
+      "phases": {
+        "direct": 0.04387367,
+        "flags": 0.058255982,
+        "main_underground": 0.019675875,
+        "output": 2.404e-06,
+        "prepare": 0.000461896,
+        "side_features": 0.106242056,
+        "side_underground": 0.28948176
+      },
+      "river_id": "Q316186"
+    },
+    {
+      "commit_seconds": 0.000259841,
+      "compute_seconds": 0.526973585,
+      "key": "regional-model-c4a2e66bbb824e47b7c7e90e0cc5babe-1"
+    },
+    {
+      "phases": {
+        "direct": 0.028724973,
+        "flags": 0.009389111,
+        "main_underground": 0.015850824,
+        "output": 2.754e-06,
+        "prepare": 0.000211539,
+        "side_features": 0.043200115,
+        "side_underground": 0.015342899
+      },
+      "river_id": "Q32213690"
+    },
+    {
+      "commit_seconds": 3.1117e-05,
+      "compute_seconds": 0.117488735,
+      "key": "regional-model-c4a2e66bbb824e47b7c7e90e0cc5babe-2"
+    },
+    {
+      "phases": {
+        "direct": 0.090260378,
+        "flags": 0.091336551,
+        "main_underground": 0.042562733,
+        "output": 2.995e-06,
+        "prepare": 0.00073713,
+        "side_features": 0.230355768,
+        "side_underground": 0.59250918
+      },
+      "river_id": "Q3346"
+    },
+    {
+      "commit_seconds": 0.002560921,
+      "compute_seconds": 1.064261276,
+      "key": "regional-model-c4a2e66bbb824e47b7c7e90e0cc5babe-3"
+    },
+    {
+      "phases": {
+        "direct": 0.067860404,
+        "flags": 0.330582037,
+        "main_underground": 0.042740691,
+        "output": 2.784e-06,
+        "prepare": 0.000675208,
+        "side_features": 0.192413231,
+        "side_underground": 0.320504875
+      },
+      "river_id": "Q562356"
+    },
+    {
+      "commit_seconds": 0.000495186,
+      "compute_seconds": 0.965837564,
+      "key": "regional-model-161356dc8982429691b7d3fcbefba09a-1"
+    },
+    {
+      "phases": {
+        "direct": 0.146646323,
+        "flags": 0.028199988,
+        "main_underground": 0.02972697,
+        "output": 2.484e-06,
+        "prepare": 0.000385852,
+        "side_features": 0.347057428,
+        "side_underground": 0.16938118
+      },
+      "river_id": "Q48480"
+    },
+    {
+      "commit_seconds": 0.000135614,
+      "compute_seconds": 0.749743268,
+      "key": "regional-model-161356dc8982429691b7d3fcbefba09a-0"
+    },
+    {
+      "phases": {
+        "direct": 0.17594586,
+        "flags": 0.383712384,
+        "main_underground": 0.08424972,
+        "output": 3.145e-06,
+        "prepare": 0.002096658,
+        "side_features": 0.823270272,
+        "side_underground": 1.086125854
+      },
+      "river_id": "Q700566"
+    },
+    {
+      "commit_seconds": 0.000861303,
+      "compute_seconds": 2.601060781,
+      "key": "regional-model-161356dc8982429691b7d3fcbefba09a-2"
+    },
+    {
+      "phases": {
+        "direct": 0.169694274,
+        "flags": 0.300323597,
+        "main_underground": 0.052708425,
+        "output": 3.886e-06,
+        "prepare": 0.001647183,
+        "side_features": 0.676860583,
+        "side_underground": 2.382551077
+      },
+      "river_id": "Q701512"
+    },
+    {
+      "commit_seconds": 0.000927893,
+      "compute_seconds": 3.618093899,
+      "key": "regional-model-161356dc8982429691b7d3fcbefba09a-3"
+    },
+    {
+      "phases": {
+        "direct": 0.016528151,
+        "flags": 0.046540335,
+        "main_underground": 0.009907112,
+        "output": 3.1997e-05,
+        "prepare": 0.000377474,
+        "side_features": 0.032563489,
+        "side_underground": 0.032181467
+      },
+      "river_id": "Q827830"
+    },
+    {
+      "commit_seconds": 9.6181e-05,
+      "compute_seconds": 0.141911975,
+      "key": "regional-model-957d9897d26648139f1261ce4c527044-1"
+    },
+    {
+      "phases": {
+        "direct": 0.073415926,
+        "flags": 0.082557474,
+        "main_underground": 0.039412863,
+        "output": 2.844e-06,
+        "prepare": 0.000825662,
+        "side_features": 0.281755402,
+        "side_underground": 0.785063455
+      },
+      "river_id": "Q708857"
+    },
+    {
+      "commit_seconds": 0.000471673,
+      "compute_seconds": 1.278095574,
+      "key": "regional-model-957d9897d26648139f1261ce4c527044-0"
+    },
+    {
+      "phases": {
+        "direct": 0.003752251,
+        "flags": 0.002282973,
+        "main_underground": 0.002185706,
+        "output": 1.592e-06,
+        "prepare": 9.4512e-05,
+        "side_features": 0.004819215,
+        "side_underground": 0.003838071
+      },
+      "river_id": "Q89820404"
+    },
+    {
+      "commit_seconds": 1.9329e-05,
+      "compute_seconds": 0.017882374,
+      "key": "regional-model-957d9897d26648139f1261ce4c527044-2"
+    },
+    {
+      "phases": {
+        "direct": 0.004730081,
+        "flags": 0.001479975,
+        "main_underground": 0.003099029,
+        "output": 1.923e-06,
+        "prepare": 6.3415e-05,
+        "side_features": 0.014347059,
+        "side_underground": 0.002830195
+      },
+      "river_id": "Q89992007"
+    },
+    {
+      "commit_seconds": 2.1642e-05,
+      "compute_seconds": 0.027909669,
+      "key": "regional-model-957d9897d26648139f1261ce4c527044-3"
+    },
+    {
+      "phases": {
+        "direct": 0.003473602,
+        "flags": 0.005491956,
+        "main_underground": 0.002342482,
+        "output": 1.632e-06,
+        "prepare": 2.0661e-05,
+        "side_features": 0.004904844,
+        "side_underground": 2e-07
+      },
+      "river_id": "R14266045"
+    },
+    {
+      "commit_seconds": 7.421e-06,
+      "compute_seconds": 0.017109782,
+      "key": "regional-model-5c72dc9c27674f5482badbec8bafb5cc-1"
+    },
+    {
+      "phases": {
+        "direct": 0.006633032,
+        "flags": 0.009740193,
+        "main_underground": 0.002926059,
+        "output": 2.093e-06,
+        "prepare": 0.000125158,
+        "side_features": 0.005284745,
+        "side_underground": 1.8e-07
+      },
+      "river_id": "R12198772"
+    },
+    {
+      "commit_seconds": 2.5298e-05,
+      "compute_seconds": 0.025704774,
+      "key": "regional-model-5c72dc9c27674f5482badbec8bafb5cc-0"
+    },
+    {
+      "phases": {
+        "direct": 0.00473608,
+        "flags": 0.031178133,
+        "main_underground": 0.003430557,
+        "output": 1.943e-06,
+        "prepare": 3.3871e-05,
+        "side_features": 0.005452096,
+        "side_underground": 2.1e-07
+      },
+      "river_id": "R14941154"
+    },
+    {
+      "commit_seconds": 4.4387e-05,
+      "compute_seconds": 0.045827607,
+      "key": "regional-model-5c72dc9c27674f5482badbec8bafb5cc-2"
+    },
+    {
+      "phases": {
+        "direct": 0.015258048,
+        "flags": 0.038214491,
+        "main_underground": 0.005799438,
+        "output": 1.783e-06,
+        "prepare": 0.000200852,
+        "side_features": 0.042828643,
+        "side_underground": 0.007060084
+      },
+      "river_id": "R1806378"
+    },
+    {
+      "commit_seconds": 0.000120682,
+      "compute_seconds": 0.113530525,
+      "key": "regional-model-5c72dc9c27674f5482badbec8bafb5cc-3"
+    },
+    {
+      "phases": {
+        "direct": 0.000133982,
+        "flags": 2.514e-06,
+        "main_underground": 8.1092e-05,
+        "output": 9.01e-07,
+        "prepare": 7.762e-06,
+        "side_features": 0.000172018,
+        "side_underground": 1.6e-07
+      },
+      "river_id": "R19174136"
+    },
+    {
+      "commit_seconds": 2.473e-06,
+      "compute_seconds": 0.000593181,
+      "key": "regional-model-adfda3f91b784166b62884346a403866-1"
+    },
+    {
+      "phases": {
+        "direct": 0.009478539,
+        "flags": 0.029207689,
+        "main_underground": 0.00349864,
+        "output": 1.913e-06,
+        "prepare": 0.000161923,
+        "side_features": 0.031670091,
+        "side_underground": 0.012682321
+      },
+      "river_id": "R1849805"
+    },
+    {
+      "commit_seconds": 7.3942e-05,
+      "compute_seconds": 0.088926802,
+      "key": "regional-model-adfda3f91b784166b62884346a403866-0"
+    },
+    {
+      "phases": {
+        "direct": 0.001023299,
+        "flags": 0.023221449,
+        "main_underground": 0.000863738,
+        "output": 1.612e-06,
+        "prepare": 5.1437e-05,
+        "side_features": 0.001854377,
+        "side_underground": 0.001215788
+      },
+      "river_id": "R20110209"
+    },
+    {
+      "commit_seconds": 2.8934e-05,
+      "compute_seconds": 0.028697663,
+      "key": "regional-model-adfda3f91b784166b62884346a403866-2"
+    },
+    {
+      "phases": {
+        "direct": 0.001877012,
+        "flags": 0.019293334,
+        "main_underground": 0.000836948,
+        "output": 1.101e-06,
+        "prepare": 0.000296075,
+        "side_features": 0.002786599,
+        "side_underground": 0.001984153
+      },
+      "river_id": "R531286"
+    },
+    {
+      "commit_seconds": 2.2273e-05,
+      "compute_seconds": 0.027608645,
+      "key": "regional-model-adfda3f91b784166b62884346a403866-3"
+    },
+    {
+      "phases": {
+        "direct": 0.002146107,
+        "flags": 3.205e-06,
+        "main_underground": 0.001279133,
+        "output": 1.282e-06,
+        "prepare": 1.2479e-05,
+        "side_features": 0.002732648,
+        "side_underground": 1.7e-07
+      },
+      "river_id": "W125516111"
+    },
+    {
+      "commit_seconds": 3.406e-06,
+      "compute_seconds": 0.006482014,
+      "key": "regional-model-820597baebdf443da7191e3296795196-1"
+    },
+    {
+      "phases": {
+        "direct": 0.006270537,
+        "flags": 4.4066e-05,
+        "main_underground": 0.004326163,
+        "output": 1.833e-06,
+        "prepare": 2.0741e-05,
+        "side_features": 0.009561303,
+        "side_underground": 1.61e-07
+      },
+      "river_id": "W1207980160"
+    },
+    {
+      "commit_seconds": 9.604e-06,
+      "compute_seconds": 0.022018651,
+      "key": "regional-model-820597baebdf443da7191e3296795196-0"
+    },
+    {
+      "phases": {
+        "direct": 0.004933286,
+        "flags": 0.011595482,
+        "main_underground": 0.002013227,
+        "output": 2.283e-06,
+        "prepare": 3.5874e-05,
+        "side_features": 0.006047952,
+        "side_underground": 1.61e-07
+      },
+      "river_id": "W26214802"
+    },
+    {
+      "commit_seconds": 2.1172e-05,
+      "compute_seconds": 0.025773056,
+      "key": "regional-model-820597baebdf443da7191e3296795196-3"
+    },
+    {
+      "phases": {
+        "direct": 0.026791727,
+        "flags": 0.005890756,
+        "main_underground": 0.014822573,
+        "output": 2.043e-06,
+        "prepare": 7.8278e-05,
+        "side_features": 0.035248611,
+        "side_underground": 1.6e-07
+      },
+      "river_id": "W26166469"
+    },
+    {
+      "commit_seconds": 0.000109344,
+      "compute_seconds": 0.087677729,
+      "key": "regional-model-820597baebdf443da7191e3296795196-2"
+    },
+    {
+      "phases": {
+        "direct": 0.002398847,
+        "flags": 0.007406425,
+        "main_underground": 0.001522909,
+        "output": 1.863e-06,
+        "prepare": 1.3641e-05,
+        "side_features": 0.003065939,
+        "side_underground": 3.3e-07
+      },
+      "river_id": "W29170795"
+    },
+    {
+      "commit_seconds": 1.3279e-05,
+      "compute_seconds": 0.01493307,
+      "key": "regional-model-d532c3c2b4b7444ab7c8c3d436a1aa83-0"
+    },
+    {
+      "phases": {
+        "direct": 0.020581191,
+        "flags": 0.007910803,
+        "main_underground": 0.007828799,
+        "output": 2.374e-06,
+        "prepare": 5.0747e-05,
+        "side_features": 0.032708792,
+        "side_underground": 1.6e-07
+      },
+      "river_id": "W51363784"
+    },
+    {
+      "commit_seconds": 3.4422e-05,
+      "compute_seconds": 0.073055336,
+      "key": "regional-model-d532c3c2b4b7444ab7c8c3d436a1aa83-1"
+    },
+    {
+      "phases": {
+        "direct": 0.002890105,
+        "flags": 0.011546849,
+        "main_underground": 0.00259433,
+        "output": 1.802e-06,
+        "prepare": 1.6705e-05,
+        "side_features": 0.003913263,
+        "side_underground": 1.7e-07
+      },
+      "river_id": "W544216895"
+    },
+    {
+      "commit_seconds": 1.7587e-05,
+      "compute_seconds": 0.021696548,
+      "key": "regional-model-d532c3c2b4b7444ab7c8c3d436a1aa83-2"
+    },
+    {
+      "phases": {
+        "direct": 0.005870866,
+        "flags": 8.482e-06,
+        "main_underground": 0.004133924,
+        "output": 1.783e-06,
+        "prepare": 1.351e-05,
+        "side_features": 0.008669382,
+        "side_underground": 1.81e-07
+      },
+      "river_id": "W87914867"
+    },
+    {
+      "commit_seconds": 5.859e-06,
+      "compute_seconds": 0.020206597,
+      "key": "regional-model-d532c3c2b4b7444ab7c8c3d436a1aa83-3"
+    }
+  ],
+  "public_files": 1056,
+  "public_hashes_equal_previous_acceptance": true,
+  "qa_summary": {
+    "findings": 390,
+    "errors": 351,
+    "warnings": 39
+  },
+  "trace_sha256": "92bba37a39b2b97fd9847976587b438b61afe9b9d6d3f2f59dadd7a8a6457432",
+  "trace_encoding": "zlib+base64 of original UTF-8 JSON measurement",
+  "trace_zlib_base64": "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",
+  "wrapper_script": "#!/bin/sh\nexec /tmp/native-branches-diagnostic \"$@\" 2>> /tmp/native-branch-diagnostic-20261020/stderr.jsonl\n",
+  "wrapper_sha256": "a93f8cd935ce5c684aa0c1932a2f768fbe132222efb62573121f7e68e78a2fc4",
+  "build_command": "CARGO_TARGET_DIR=<shared-target> cargo build --release --manifest-path rust/catalogue-geometry/Cargo.toml (baseline plus recorded diagnostic patch)"
+}
