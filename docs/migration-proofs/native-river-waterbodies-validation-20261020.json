@@ -1,0 +1,60 @@
+{
+  "schema_version": 1,
+  "completed": false,
+  "implementation_commit": "7d2c5aee463bcb77c3d0d01b391cee03efc5f540",
+  "worker_sha256": "c7bb2e186ff65b84eb620813175dcfcd7d3c567d1fd4bf21da5f4932bbb4c001",
+  "checks": {
+    "targeted_python": {
+      "result": "passed",
+      "log_sha256": "e6e649313f1e34aec7a968408e7d0b2d5b274a136734a94ee5c50fa64ca81171",
+      "tail": [
+        "........................................................................ [ 91%]",
+        ".......................................                                  [100%]",
+        "471 passed in 34.48s"
+      ]
+    },
+    "rust": {
+      "result": "passed",
+      "log_sha256": "860d3a00cb77fc12d739de2c24d7fd6f88aeb4e0f9ba138c40764ef125052b22",
+      "tail": [
+        "",
+        "test result: ok. 91 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 42.12s",
+        ""
+      ]
+    },
+    "release": {
+      "result": "passed",
+      "log_sha256": "5e667bfd19226ce24c620537129f586051d9def04c741d2aae0113b78f114ded",
+      "tail": [
+        "   Compiling riverfahrplan-catalogue-geometry v0.1.0 (/workspace/scratch/34ed4e7a8aa1/repo115/rust/catalogue-geometry)",
+        "    Finished `release` profile [optimized] target(s) in 2m 36s"
+      ]
+    },
+    "clippy": {
+      "result": "passed",
+      "log_sha256": "9bb1b4b75342c7499a17404ed146567ac2b0f7779a9226cedf57686e43319f17",
+      "tail": [
+        "    Checking riverfahrplan-catalogue-geometry v0.1.0 (/workspace/scratch/34ed4e7a8aa1/repo115/rust/catalogue-geometry)",
+        "    Finished `dev` profile [unoptimized + debuginfo] target(s) in 14.07s"
+      ]
+    },
+    "rustfmt": {
+      "result": "passed",
+      "log_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "tail": []
+    },
+    "wheel": {
+      "result": "passed",
+      "log_sha256": "d9cb49012d2e92f8faf403ffd0c3ee5302018c7b06a5fb2fb49369a0347b6891",
+      "tail": [
+        "Installing collected packages: osm-river-fahrplan",
+        "Successfully installed osm-river-fahrplan-0.1.0",
+        "Wheel smoke test passed."
+      ]
+    }
+  },
+  "source_verification": {
+    "files": 478,
+    "result": "All exact before full suite and real acceptance."
+  }
+}
