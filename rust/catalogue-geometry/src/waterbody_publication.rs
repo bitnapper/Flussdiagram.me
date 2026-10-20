@@ -235,6 +235,15 @@ impl Outputs<'_> {
 }
 pub fn run() -> Result<Value, String> {
     let r: Request = crate::worker_protocol::read_request().map_err(|e| e.to_string())?;
+    build(r)
+}
+
+/// Reuse the same publisher inside the direct build without a worker roundtrip.
+pub(crate) fn publish(value: Value) -> Result<Value, String> {
+    build(serde_json::from_value(value).map_err(|e| e.to_string())?)
+}
+
+fn build(r: Request) -> Result<Value, String> {
     if r.schema_version != 111
         || [r.input_limit_bytes, r.output_limit_bytes]
             .iter()

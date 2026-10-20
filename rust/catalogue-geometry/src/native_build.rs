@@ -1,6 +1,8 @@
 //! Direct PBF-to-river-files execution with native cache and checkpoint recovery.
 #[path = "native_build_cache.rs"]
 mod cache;
+#[path = "native_build_waterbodies.rs"]
+mod waterbodies;
 use super::*;
 use serde::Deserialize;
 use sha2::{Digest, Sha256};
@@ -16,6 +18,8 @@ pub(super) struct Request {
     incremental: bool,
     #[serde(default)]
     areas: bool,
+    #[serde(default)]
+    waterbodies: bool,
     paths: Vec<String>,
     osmium_command: String,
     filters: Vec<String>,
@@ -174,6 +178,7 @@ pub(super) fn run(mut r: Request) -> Result<Value, String> {
         fs::create_dir(r.output_path.join("rivers")).map_err(|e| e.to_string())?;
     }
     cache::recover(&r.output_path)?;
+    waterbodies::recover(&r.output_path)?;
     let staging = tempfile::Builder::new()
         .prefix(".riverfahrplan-build-")
         .tempdir_in(&r.output_path)
@@ -379,6 +384,11 @@ pub(super) fn run(mut r: Request) -> Result<Value, String> {
         store.area_bytes -= index.bytes;
         drop(index);
     }
+    let waterbodies = if r.waterbodies {
+        waterbodies::publish(&store, &r, &rows, &signature, staging.path())?
+    } else {
+        json!({"enabled":false})
+    };
     store.discard_batch_key("region");
     if !store.values.is_empty()
         || !store.datasets.is_empty()
@@ -393,7 +403,8 @@ pub(super) fn run(mut r: Request) -> Result<Value, String> {
     }
     let failed = rows.iter().filter(|row| row["status"] != "ok").count();
     let report = json!({"schema_version":127,"completed":true,
-        "scope":"river files with native cache and optional areas; no standing waters or regional website",
+        "scope":"river files with native cache, optional areas and standing-water snapshot; no regional website",
+        "waterbodies":waterbodies,
         "areas":{"enabled":r.areas,"index_prepared":!area_index.is_null(),"index":area_index},
         "cache":{"incremental":r.incremental,"reused":reused_count,"rebuilt":rows.len()-failed-reused_count},
         "summary":{"requested":rows.len(),"rendered":rows.len()-failed,"failed":failed},
