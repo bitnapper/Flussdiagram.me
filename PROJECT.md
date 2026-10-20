@@ -136,7 +136,8 @@ direkt für River-JSON. Python rekonstruiert dort kein RiverModel mehr. Compare 
 bisherige APIs bleiben erhalten. [Vertrag](docs/compact-native-model-publication.md).
 Schema 127 verbindet PBF-Import, begrenzte Modellbatches und Gewässerdateien in
 einem direkt aufrufbaren Rust-Auftrag. Der Plan wird vorerst mit einem Python-
-Helfer vorbereitet; Cache/Wiederaufnahme und regionale Finalisierung folgen.
+Helfer vorbereitet. [Cache und Wiederaufnahme](docs/native-river-cache.md) laufen
+im Rust-Auftrag; die regionale Finalisierung folgt.
 [Aufruf, Fehlervertrag und Abnahme](docs/native-river-build.md).
 `scripts/build-regional-site.sh` bleibt
 für bereits separat gerenderte Ausgabeordner erhalten.

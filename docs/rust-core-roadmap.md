@@ -168,8 +168,9 @@ Dateien ohne Python-Steuerung zwischen den Stufen. Ein expliziter Plan übernimm
 zunächst die bestehenden Regel-, Layout- und Laufzeitverträge aus einem Python-
 Vorbereitungsschritt. Die regionale CLI bleibt unverändert.
 
-Als nächste Integrationsgrenzen folgen Cache/Wiederaufnahme und die regionale
-Finalisierung einschließlich Gebieten, stehenden Gewässern, Manifest/Katalog
-und Webbestand. Ein installiertes natives Standardprofil und die abschließende
+Die [native Cache-/Wiederaufnahme](native-river-cache.md) ist integriert: Inhalte
+und Ausgaben werden in Rust geprüft; bestätigte Gewässer überstehen einen
+Prozessabbruch. Als nächste Integrationsgrenze folgt die regionale Finalisierung
+einschließlich Gebieten, stehenden Gewässern, Manifest/Katalog und Webbestand. Ein installiertes natives Standardprofil und die abschließende
 regionale Abnahme bleiben offen. Einzelne Performance-Hotspots werden dafür
 nicht mehr als vorgeschaltete Abschlussbedingung behandelt.
