@@ -48,7 +48,8 @@ def test_held_svg_matches_free_and_python_without_model_packet(case, preset, sca
         assert target.read_bytes() == expected.read_bytes() and session.stats() == before
         assert session.get('held') == retained(model)
         assert len(requests) == 1 and 'model' not in requests[0]['plan_request']
-        assert requests[0]['schema_version'] == 96
+        assert requests[0]['schema_version'] == 121
+        assert 'y_queries' not in requests[0]['plan_request']
         assert not list(tmp_path.glob('.riverfahrplan-*'))
 
 
