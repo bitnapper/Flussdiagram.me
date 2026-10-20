@@ -67,7 +67,7 @@ def test_native_snapshot_matches_existing_publication(case,identity,worker,osmiu
     assert index['successful_river_ids']==sorted(successful)
     assert index['geometry_findings']==report['waterbodies']['geometry_findings']==findings
     assert index['entries']==[e for e in manifest['rivers'] if e.get('entity_kind')=='waterbody']
-    assert index['features']==[r['feature'] for r in prepared['records']]
+    assert index['features']==json.loads(json.dumps([r['feature'] for r in prepared['records']]))
 
 
 @pytest.fixture
