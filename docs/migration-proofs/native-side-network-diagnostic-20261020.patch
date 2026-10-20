@@ -1,0 +1,122 @@
+--- a/rust/catalogue-geometry/src/model_side_networks.rs
++++ b/rust/catalogue-geometry/src/model_side_networks.rs
+@@ -38,6 +38,8 @@
+     state: &Value,
+     config: Configuration,
+ ) -> Result<Value, String> {
++    let mut measured = serde_json::Map::new();
++    let mut stamp = std::time::Instant::now();
+     if config.schema_version != 79
+         || config.ordering != "cpython_64_networkx_filtered_v1"
+         || !matches!(config.sum_mode.as_str(), "plain" | "compensated")
+@@ -92,8 +94,12 @@
+     for edge in edges {
+         graph.add(edge);
+     }
++    measured.insert("graph".into(), json!(stamp.elapsed().as_secs_f64()));
++    stamp = std::time::Instant::now();
+     let direction_diagnostics =
+         crate::model_canals::orient(data, state, &path, &mut graph, &config.sum_mode)?;
++    measured.insert("orientation".into(), json!(stamp.elapsed().as_secs_f64()));
++    stamp = std::time::Instant::now();
+     let edges = graph.ordered_edges();
+     let adjacency:Vec<_>=graph.order.iter().map(|node|json!({"node":node,"successors":graph.succ[node],"predecessors":graph.pred[node]})).collect();
+     let plans = execute(
+@@ -102,11 +108,15 @@
+         "main_way_ids":[],"excluded_way_ids":[],"ways":[],"edges":edges,"node_order":graph.order,"adjacency":adjacency,
+         "main_nodes":path.iter().copied().collect::<BTreeSet<_>>()}),
+     )?;
++    measured.insert("paths".into(), json!(stamp.elapsed().as_secs_f64()));
++    stamp = std::time::Instant::now();
+     let candidates = array(&plans["candidates"])?;
+     let groups = execute(
+         "--side-groups",
+         json!({"schema_version":27,"candidate_nodes":candidates.iter().map(|c|&c["nodes"]).collect::<Vec<_>>()}),
+     )?;
++    measured.insert("groups".into(), json!(stamp.elapsed().as_secs_f64()));
++    stamp = std::time::Instant::now();
+     let mut relation_index: BTreeMap<i64, Vec<i64>> = BTreeMap::new();
+     for rid in &order.relations {
+         let r = &data.relations[rid];
+@@ -152,6 +162,8 @@
+     let main: HashSet<_> = path.iter().copied().collect();
+     let mut consumed = BTreeSet::new();
+     let mut branches = Vec::new();
++    measured.insert("metadata_context".into(), json!(stamp.elapsed().as_secs_f64()));
++    stamp = std::time::Instant::now();
+     for group in array(&groups["groups"])? {
+         let group_paths: Vec<_> = array(&group["candidate_indices"])?
+             .iter()
+@@ -164,15 +176,24 @@
+             })
+             .collect::<Result<_, String>>()?;
+         let metadata_paths:Vec<_>=group_paths.iter().map(|c|json!({"nodes":c["nodes"],"alternatives":c.get("alternatives").and_then(Value::as_array).map(|a|a.iter().map(|v|v["nodes"].clone()).collect::<Vec<_>>()).unwrap_or_default()})).collect();
++        let seconds = measured.get("query").and_then(Value::as_f64).unwrap_or(0.) + stamp.elapsed().as_secs_f64();
++        measured.insert("query".into(), json!(seconds));
++        stamp = std::time::Instant::now();
+         let selection = execute(
+             "--side-metadata",
+             json!({"schema_version":28,"river_name":name,"paths":metadata_paths,
+             "edges":metadata_edges,"ways":tagged_ways,"relations":relations,
+             "relation_index":relation_index.iter().map(|(way_id,relation_ids)|json!({"way_id":way_id,"relation_ids":relation_ids})).collect::<Vec<_>>()}),
+         )?;
++        let seconds = measured.get("metadata").and_then(Value::as_f64).unwrap_or(0.) + stamp.elapsed().as_secs_f64();
++        measured.insert("metadata".into(), json!(seconds));
++        stamp = std::time::Instant::now();
+         let selected_ids = ids(&selection["way_ids"])?;
+         consumed.extend(selected_ids.iter().copied());
+         if selection["published"] != true {
++            let seconds = measured.get("selection").and_then(Value::as_f64).unwrap_or(0.) + stamp.elapsed().as_secs_f64();
++        measured.insert("selection".into(), json!(seconds));
++        stamp = std::time::Instant::now();
+             continue;
+         }
+         let selected: Vec<_> = array(&selection["path_indices"])?
+@@ -213,6 +234,9 @@
+                 .map(|c| id(&c["inlet"]))
+                 .collect::<Result<Vec<_>, _>>()?,
+         );
++        let seconds = measured.get("selection").and_then(Value::as_f64).unwrap_or(0.) + stamp.elapsed().as_secs_f64();
++        measured.insert("selection".into(), json!(seconds));
++        stamp = std::time::Instant::now();
+         let route = execute(
+             "--side-routes",
+             json!({"schema_version":29,"paths":selected.iter().map(candidate).collect::<Vec<_>>(),
+@@ -220,6 +244,9 @@
+             "distances":path.iter().zip(distances).map(|(node,distance_m)|json!({"node":node,"distance_m":distance_m})).collect::<Vec<_>>(),
+             "outlet_order":outlet.iter().collect::<Vec<_>>(),"inlet_order":inlet.iter().collect::<Vec<_>>()}),
+         )?;
++        let seconds = measured.get("routes").and_then(Value::as_f64).unwrap_or(0.) + stamp.elapsed().as_secs_f64();
++        measured.insert("routes".into(), json!(seconds));
++        stamp = std::time::Instant::now();
+         let junction = id(&route["junction"])?;
+         let rejoin = id(&route["rejoin"])?;
+         let ji = path
+@@ -262,10 +289,15 @@
+             "waterway_type":metadata["waterway_type"],"ref":metadata["ref"],"path_node_ids":representative["nodes"],
+             "path_length_km":representative["length_m"].as_f64().ok_or("invalid representative length")?/1000.,"side_paths":route["side_paths"],
+             "connections":route["connections"],"name_source":metadata["name_source"]}));
++        let seconds = measured.get("geometry").and_then(Value::as_f64).unwrap_or(0.) + stamp.elapsed().as_secs_f64();
++        measured.insert("geometry".into(), json!(seconds));
++        stamp = std::time::Instant::now();
+     }
+     let mut diagnostics = array(&plans["diagnostics"])?.clone();
+     diagnostics.extend(direction_diagnostics);
+-    Ok(crate::worker_protocol::model_fields([
++    measured.insert("diagnostics".into(), json!(stamp.elapsed().as_secs_f64()));
++    stamp = std::time::Instant::now();
++    let result = crate::worker_protocol::model_fields([
+         ("side_network_branches", Value::Array(branches)),
+         ("side_stream_way_ids", json!(consumed)),
+         (
+@@ -276,5 +308,8 @@
+             "side_network_graph",
+             json!({"node_order":graph.order,"edges":edges,"adjacency":adjacency}),
+         ),
+-    ]))
+-}
++    ]);
++    measured.insert("output".into(), json!(stamp.elapsed().as_secs_f64()));
++    eprintln!("SIDE_PROFILE {}", json!({"river_id":state["river_id"],"groups":groups["groups"].as_array().unwrap().len(),"phases":measured}));
++    Ok(result)
++}
