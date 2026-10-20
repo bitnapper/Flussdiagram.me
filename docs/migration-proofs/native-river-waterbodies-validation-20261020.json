@@ -51,10 +51,19 @@
         "Successfully installed osm-river-fahrplan-0.1.0",
         "Wheel smoke test passed."
       ]
+    },
+    "full_python": {
+      "result": "passed",
+      "log_sha256": "546d1a99b83fcf22d599dffb31e288d7f3cc8e1424427d221fcdad0de58f4e8e",
+      "tail": [
+        "........................................................................ [ 99%]",
+        "..................                                                       [100%]",
+        "12546 passed in 426.42s (0:07:06)"
+      ]
     }
   },
   "source_verification": {
     "files": 478,
-    "result": "All exact before full suite and real acceptance."
+    "result": "All 478 exact before and after full suite; tested worker SHA unchanged."
   }
 }
