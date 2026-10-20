@@ -87,8 +87,9 @@ Der optionale [Wasserflächen-Snapshot](native-river-waterbodies.md) besitzt ein
 eigenen Cache auf Basis der erfolgreichen Gewässerdateien. Der optionale
 [globale Daten-Snapshot](native-global-publication.md) bindet Manifest,
 Gesamtkatalog, Browserindex und Kacheln an dieselbe aktuelle Auswahl.
-HTML-/SEO-/Webressourcen-Finalisierung und das installierbare native
-Standardprofil bleiben weitere Integrationsarbeit.
+Die optionale [Website-Finalisierung](native-website-finalization.md) integriert
+HTML/SEO, Objektindex und Webressourcen in denselben Snapshot. Das installierbare
+native Standardprofil und die abschließende regionale Integration bleiben offen.
 
 ## Abnahme
 
