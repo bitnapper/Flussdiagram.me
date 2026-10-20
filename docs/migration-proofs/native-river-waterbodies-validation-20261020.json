@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "completed": false,
+  "completed": true,
   "implementation_commit": "7d2c5aee463bcb77c3d0d01b391cee03efc5f540",
   "worker_sha256": "c7bb2e186ff65b84eb620813175dcfcd7d3c567d1fd4bf21da5f4932bbb4c001",
   "checks": {
@@ -64,6 +64,26 @@
   },
   "source_verification": {
     "files": 478,
-    "result": "All 478 exact before and after full suite; tested worker SHA unchanged."
+    "result": "All 478 exact before and after each real phase and at final audit; tested worker unchanged."
+  },
+  "real_acceptance": {
+    "proof": "native-river-waterbodies-20261020.json",
+    "completed": true,
+    "core_files_byte_identical": 96,
+    "qa_identical": 390,
+    "waterbodies": 120,
+    "waterbody_files_byte_identical_to_python": 360,
+    "snapshot_files_including_index": 361,
+    "geometry_findings": 0,
+    "port_directions": {
+      "inflow": 53,
+      "outflow": 52,
+      "unknown": 80
+    },
+    "core_cache_reused_after_first_phase": 32,
+    "snapshot_cache_hit_verified": true,
+    "snapshot_repair_verified": true,
+    "compressed_plans_reports_sha256_verified": 8,
+    "final_file_hashes_verified": 457
   }
 }
