@@ -307,7 +307,7 @@ def _missing_main_edges_details(dataset, river_id):
 def _render_river_case(wikidata_id, river_dataset, case_dir, layout_preset,
                        vertical_scale, stylesheet_path, way_river_ids=None,
                        standalone_svg=False, *, model_backend="python", rust_command=None,
-                       native_dataset_key=None, native_model_key=None, prepared_qa=None, prepared_geojson=None):
+                       native_dataset_key=None, native_model_key=None, prepared_qa=None, prepared_geojson=None, prepared_metadata=None):
     """Render one isolated river; return messages for ordered parent output."""
     started = time.perf_counter()
     messages = []
@@ -328,6 +328,7 @@ def _render_river_case(wikidata_id, river_dataset, case_dir, layout_preset,
             **({} if native_model_key is None else {"native_model_key": native_model_key}),
             **({} if prepared_qa is None else {"prepared_qa": prepared_qa}),
             **({} if prepared_geojson is None else {"prepared_geojson": prepared_geojson}),
+            **({} if prepared_metadata is None else {"prepared_metadata": prepared_metadata}),
             **({} if model_backend == "python" else
                {"model_backend": model_backend, "rust_command": rust_command}),
         )

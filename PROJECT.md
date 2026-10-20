@@ -117,6 +117,10 @@ Schema 122 hält den vollständigen nativen SVG-Renderplan im Worker und bestät
 die Datei mit Modellbindung, Abmessungen und SHA-256. Python prüft die SVG-Datei;
 Compare behält die unabhängige vollständige Planprüfung. Die Python-Modell-
 rekonstruktion bleibt vorerst nötig. [Vertrag](docs/compact-retained-svg-publication.md).
+Schema 123 schreibt Veröffentlichungsmetadaten mit Originaltags und geordneter
+QA-Provenienz auf dem noch gehaltenen nativen Batch-Datensatz. Python prüft eine
+gebundene Datei statt Metadatenplan-RPC und Tag-Anbindung. Der vollständige
+Modelltransfer bleibt bestehen. [Vertrag](docs/native-publication-metadata.md).
 `scripts/build-regional-site.sh` bleibt
 für bereits separat gerenderte Ausgabeordner erhalten.
 Vor einer Fortsetzung immer den tatsächlichen Stand von `main` und offener Pull

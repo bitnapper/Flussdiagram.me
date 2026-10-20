@@ -1,0 +1,60 @@
+{
+  "schema_version": 1,
+  "date": "2026-10-20",
+  "implementation_commit": "58df92bf4d26342ce7a5f87d61fd7224bba519b8",
+  "parent_commit": "7fc6e42354311b2be3f82363ffc82ced4d7726b5",
+  "python": "3.12.14",
+  "rustc": "1.99.1 (58cf8f9c3 2026-10-13)",
+  "worker_sha256": "ba3f4b28714f8f65d7bafc02d79ae33c099fa208875f22149cef89239b56493a",
+  "files": {
+    "PROJECT.md": "826514502602c1fc239b315d967a18d97e8d4b7dab52513e17df5c232c4f9a65",
+    "docs/native-publication-metadata.md": "8dd9592715ff93a2e262486e572f85c141ce8c9cddc73d44d754aaa0ec602d76",
+    "rust/catalogue-geometry/src/batch_publication_metadata.rs": "2b212f9dd185b5f0a79083ae23b029fd329359bd1c53b105c7ae48c0950fd70a",
+    "rust/catalogue-geometry/src/main.rs": "4fa2d80f5e61fca003779a71cadca52cdf36a38cc9d03e2b514c15d870625ec1",
+    "rust/catalogue-geometry/src/retained_model_json.rs": "94213070c635b7202350819e2416cd08310411e077e9a093d2baa4c75dea6c25",
+    "rust/catalogue-geometry/src/worker_batch.rs": "30441f8ec3dd3da12c0ad253cac91958b433a28ca9d8d4c2acd2375a0da60f89",
+    "rust/catalogue-geometry/src/worker_batch_parallel.rs": "b52484319baba6c32160b2e23e69a806f36332afafb41fa0eddd27a51042d160",
+    "rust/catalogue-geometry/src/worker_protocol.rs": "423603f1fd9b6f592167c207d2ea9ee19d12da6c570957151ae704dac0ec1b7b",
+    "src/riverfahrplan/native_regional.py": "e5ae39557aff313f8e762761d0436698774cc4a78d6dce8a887d07b2ca7b1714",
+    "src/riverfahrplan/pipeline.py": "d6297327fdb345de1917471965c37819c2f43c2627c9873a6d5886676a519262",
+    "src/riverfahrplan/prepared_metadata.py": "3692cea7eb33675cb2613b4a66f7433e3df21d7e39746283ecc948a46342edf4",
+    "src/riverfahrplan/regional.py": "a0fcf0740ac968da5115a23a94ad7bc3393a8b1d186c6ba909cbe9e8ed072b09",
+    "src/riverfahrplan/regional_model_batch.py": "62a30f3bf2d605c7750ba8234d2b528c9cb17d89f492e0ab4f7122e643d6e50e",
+    "src/riverfahrplan/worker_session.py": "1110eade07b5d3e7fa35d57eb12895b88ee4660c982759994951dad180dbcd56",
+    "tests/test_prepared_native_metadata.py": "6edf53f9cba5ed2a7ec12b5f94923ad442afb8c0caffed8c87e5d052c002755b"
+  },
+  "checks": {
+    "targeted_python": {
+      "passed": 120,
+      "seconds": 26.38,
+      "new_tests": 47
+    },
+    "rust": {
+      "passed": 83
+    },
+    "cargo_fmt_check": "passed",
+    "clippy_all_targets_deny_warnings": "passed",
+    "installed_wheel_outside_repository": "passed",
+    "full_python": {
+      "passed": 12260,
+      "seconds": 394.56,
+      "rust_worker_enabled": true,
+      "osmium_enabled": true,
+      "summary": "12260 passed in 394.56s (0:06:34)"
+    }
+  },
+  "remaining_boundaries": [
+    "Schema 87 still transfers and reconstructs the complete Python RiverModel",
+    "Compact OSM records still support source provenance validation and GeoJSON checks",
+    "The JSON writer still sends validated metadata back to Rust"
+  ],
+  "regional_runtime_or_rss_claim": null,
+  "commands": {
+    "full_python": "PYTHONPATH=src RIVERFAHRPLAN_TEST_RUST_COMMAND=<release-worker> RIVERFAHRPLAN_TEST_OSMIUM_COMMAND=<osmium> python -m pytest -q --tb=short",
+    "targeted_python": "python -m pytest -q tests/test_prepared_native_metadata.py tests/test_prepared_native_geojson.py tests/test_compact_native_publication_records.py --tb=short",
+    "rust": "cargo test --manifest-path rust/catalogue-geometry/Cargo.toml",
+    "format": "cargo fmt --manifest-path rust/catalogue-geometry/Cargo.toml --check",
+    "clippy": "cargo clippy --manifest-path rust/catalogue-geometry/Cargo.toml --all-targets -- -D warnings",
+    "wheel": "bash scripts/smoke-test-wheel.sh"
+  }
+}

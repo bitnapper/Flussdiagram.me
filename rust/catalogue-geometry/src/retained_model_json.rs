@@ -190,7 +190,7 @@ fn array(
             .join(",")
     ))
 }
-fn ordered_map(value: &Value, keys: &[&str]) -> Result<String, String> {
+pub(crate) fn ordered_map(value: &Value, keys: &[&str]) -> Result<String, String> {
     let map = value
         .as_object()
         .ok_or("invalid retained model JSON mapping")?;

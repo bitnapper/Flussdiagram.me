@@ -330,6 +330,24 @@ impl Store {
                                             .unwrap(),
                                     );
                                 }
+                                if outcome
+                                    .row
+                                    .as_object_mut()
+                                    .unwrap()
+                                    .remove("metadata")
+                                    .is_some()
+                                {
+                                    let _ = std::fs::remove_file(
+                                        outcome
+                                            .job
+                                            .publication
+                                            .as_ref()
+                                            .unwrap()
+                                            .metadata_output_path
+                                            .as_ref()
+                                            .unwrap(),
+                                    );
+                                }
                                 outcome.row["status"] = json!("error");
                                 outcome.row["error"] = json!({"phase":"result","message":message});
                             }
@@ -341,7 +359,7 @@ impl Store {
             let threads_started = lanes.iter().filter(|lane| lane.is_some()).count();
             drop(lanes); // Close all inputs and join every thread before replying.
             Ok(
-                json!({"schema_version":if options.prepare_geojson {120} else if options.prepare_publication {119} else if options.prepare_qa {118} else {86},"execution":"parallel","jobs":results,
+                json!({"schema_version":if options.prepare_metadata {123} else if options.prepare_geojson {120} else if options.prepare_publication {119} else if options.prepare_qa {118} else {86},"execution":"parallel","jobs":results,
             "parallel":{"workers_requested":workers,"max_active_workers":run.peak.load(Ordering::SeqCst),
                 "threads_started":threads_started,"thread_policy":"reuse_per_batch",
                 "waves":jobs.len().div_ceil(workers),"budget_policy":"dataset_weighted_per_wave"}}),

@@ -248,6 +248,7 @@ def process(
     native_model_key=None,
     prepared_qa=None,
     prepared_geojson=None,
+    prepared_metadata=None,
 ):
     if native_dataset_key is not None and model_backend != "native":
         raise ValueError("A retained dataset requires the native model backend")
@@ -257,6 +258,8 @@ def process(
         raise ValueError("Prepared QA requires its retained native model")
     if prepared_geojson is not None and (native_model_key is None or geojson_path is None):
         raise ValueError("Prepared GeoJSON requires its retained native model and output path")
+    if prepared_metadata is not None and (native_model_key is None or prepared_qa is None):
+        raise ValueError("Prepared metadata requires its retained native model and QA")
     validate_model_backend(model_backend, rust_command)
     adapter_backend=model_adapter_backend(model_backend)
     metadata_backend = adapter_backend if metadata_backend is None else metadata_backend
@@ -295,11 +298,33 @@ def process(
     progress(f"Graph: {node_count} Knoten, {edge_count} Kanten")
     if phase_timings is not None:phase_timings["model_stages_seconds"] = model_stages
     metadata_started = time.perf_counter()
-    model.metadata["osm_objects"] = collect_osm_metadata(
-        dataset, model, result.main_way_ids,
-        backend=metadata_backend, rust_command=rust_command,
-        **({"retained_model_key": native_model_key} if native_model_key is not None and metadata_backend != "python" else {}),
-    )
+    prepared_findings = None
+    if prepared_metadata is not None:
+        if metadata_backend not in {'rust', 'compare'} or qa_backend not in {'rust', 'compare'}:
+            raise ValueError('Prepared metadata requires native metadata and QA adapters')
+        from .prepared_metadata import read as read_prepared_metadata
+        metadata, prepared_findings = read_prepared_metadata(prepared_metadata, dataset, wikidata_id,
+            native_model_key, rust_command, prepared_qa)
+        if metadata_backend == 'compare':
+            expected = collect_osm_metadata(dataset, model, result.main_way_ids)
+            if metadata['osm_objects'] != expected:
+                raise ValueError('Rust/Python prepared metadata mismatch')
+        if qa_backend == 'compare':
+            expected = collect_osm_qa_findings(dataset, result, model)
+            if prepared_findings != expected:
+                raise ValueError('Rust/Python prepared QA mismatch')
+        if 'compare' in (metadata_backend, qa_backend):
+            expected = {**model.metadata, 'osm_objects':metadata['osm_objects'],
+                        'qa_findings':[finding.as_dict() for finding in prepared_findings]}
+            if json.dumps(metadata, ensure_ascii=False, separators=(',', ':')) != json.dumps(expected, ensure_ascii=False, separators=(',', ':')):
+                raise ValueError('Rust/Python prepared metadata byte mismatch')
+        model.metadata = metadata
+    else:
+        model.metadata["osm_objects"] = collect_osm_metadata(
+            dataset, model, result.main_way_ids,
+            backend=metadata_backend, rust_command=rust_command,
+            **({"retained_model_key": native_model_key} if native_model_key is not None and metadata_backend != "python" else {}),
+        )
     if phase_timings is not None:
         phase_timings["metadata_seconds"] = round(time.perf_counter() - metadata_started, 3)
     progress(
@@ -308,7 +333,7 @@ def process(
         f"{len(model.passages)} durchflossene Abschnitte"
     )
     qa_started = time.perf_counter()
-    qa_findings = collect_osm_qa_findings(dataset, result, model,
+    qa_findings = prepared_findings if prepared_findings is not None else collect_osm_qa_findings(dataset, result, model,
         **({"prepared_qa": prepared_qa} if prepared_qa is not None else {}),
         **({} if qa_backend == "python" else {"backend": qa_backend, "rust_command": rust_command,
             **({"retained_model_key": native_model_key} if native_model_key is not None else {})}))

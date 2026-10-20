@@ -280,7 +280,7 @@ class RustWorkerSession:
         return self.operation({'op':'dataset_regional_subset','key':key,'river_id':river_id,'save_as':save_as},timeout=timeout)
 
     def dataset_regional_model_batch(self, key, jobs, *, way_river_ids=None,
-                                     include_graph=False, workers=1, prepare_qa=False, prepare_publication=False, prepare_geojson=False, timeout=1800):
+                                     include_graph=False, workers=1, prepare_qa=False, prepare_publication=False, prepare_geojson=False, prepare_metadata=False, timeout=1800):
         """Select and compute ordered jobs in one native request (serial 85 / parallel 86).
 
         Jobs contain river_id and a fresh save_as key. Successful graph/model
@@ -291,10 +291,11 @@ class RustWorkerSession:
             raise ValueError('native model workers must be between 1 and 32')
         return self.operation({'op':'dataset_regional_model_batch','key':key,
             **({'workers':workers} if workers > 1 else {}),
-            'schema_version':120 if prepare_geojson else 119 if prepare_publication else 118 if prepare_qa else 85 if workers == 1 else 86,
+            'schema_version':123 if prepare_metadata else 120 if prepare_geojson else 119 if prepare_publication else 118 if prepare_qa else 85 if workers == 1 else 86,
             **({'prepare_qa':True} if prepare_qa else {}),
             **({'prepare_publication':True} if prepare_publication else {}),
-            **({'prepare_geojson':True} if prepare_geojson else {}),'jobs':list(jobs),'include_graph':include_graph,
+            **({'prepare_geojson':True} if prepare_geojson else {}),
+            **({'prepare_metadata':True} if prepare_metadata else {}),'jobs':list(jobs),'include_graph':include_graph,
             'configuration':{stage:model_configuration(stage, river_id='',
                 way_river_ids=way_river_ids if stage == 'finalize' else None)
                 for stage in ('start','features','connections','transfers','side_networks','branches','finalize')}},
