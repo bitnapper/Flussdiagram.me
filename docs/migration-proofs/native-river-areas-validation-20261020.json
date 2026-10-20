@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "completed": false,
+  "completed": true,
   "implementation_commit": "ab3afeb53943b6c8507bd4e99b8f3660a8be933d",
   "worker_sha256": "cbaf47ed9befd2dbd4e065fb1fa8b695adbbbbdf76500cc31b4660e0f002db6e",
   "checks": {
@@ -66,6 +66,54 @@
   },
   "source_verification": {
     "files": 476,
-    "result": "All 476 exact before and after full suite; worker SHA unchanged."
+    "result": "All 476 exact before and after every real phase and at final audit; tested worker SHA unchanged."
+  },
+  "real_acceptance": {
+    "proof": "native-river-areas-20261020.json",
+    "completed": true,
+    "phases": [
+      {
+        "mode": "plain-baseline",
+        "cache": {
+          "incremental": false,
+          "rebuilt": 32,
+          "reused": 0
+        }
+      },
+      {
+        "mode": "area-enriched",
+        "cache": {
+          "incremental": false,
+          "rebuilt": 32,
+          "reused": 0
+        }
+      },
+      {
+        "mode": "all-hits",
+        "cache": {
+          "incremental": true,
+          "rebuilt": 0,
+          "reused": 32
+        }
+      },
+      {
+        "mode": "enriched-file-repair",
+        "cache": {
+          "incremental": true,
+          "rebuilt": 1,
+          "reused": 31
+        }
+      }
+    ],
+    "plain_files_byte_identical": 96,
+    "enriched_json_byte_identical_to_python": 32,
+    "svg_geojson_unchanged": 64,
+    "qa_unchanged": 390,
+    "main_area_matches": 162,
+    "branch_area_matches": 780,
+    "source_index_area_count": 2141,
+    "compressed_plans_reports_sha256_verified": true,
+    "final_96_artifact_hashes_verified": true,
+    "proof_postprocessing": "Duplicated area-index records in row summaries replaced by count/estimate summaries. Original report and plan bytes remain losslessly archived and SHA-256 verified."
   }
 }
