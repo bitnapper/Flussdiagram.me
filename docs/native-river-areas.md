@@ -69,4 +69,42 @@ CLI- und Backend-Standards werden mit diesem Schritt nicht umgestellt.
 
 ## Abnahme
 
-Die Abnahmebelege werden nach den Prüfungen ergänzt.
+Geprüft sind 12.459 Python-Tests, 91 Rust-Tests, Rustfmt, Clippy mit
+`-D warnings`, Release-Build und Installationstest des Wheels. 667 gezielte
+Python-Tests sind Teil der Gesamtsuite; darunter sind 44 neue Integrationsfälle.
+Sie vergleichen Q-/R-/W-Gewässer mit unabhängiger Python-Geometrie, Innenringe,
+Grenzverläufe, Berührungen, unvollständige Relationen und PBF-Überlappungen.
+Sie prüfen auch Optionswechsel, geänderte Grenzen, Dateigrenzen, knappes Budget,
+Python-Kommandowächter und Wiederaufnahme nach SIGKILL.
+
+Die reale Abnahme verwendet denselben fixierten Niedersachsen-PBF und dieselben
+32 Gewässer wie die vorherige direkte Build-Abnahme:
+
+| Lauf | Ergebnis |
+| --- | --- |
+| Ohne Gebiete | 96 Dateien bytegleich zur bisherigen Abnahme |
+| Mit Gebieten | 32 River-JSON-Dateien bytegleich zur unabhängigen Python-Referenz |
+| Vollständiger Trefferlauf | 32 Treffer, kein Modellbatch und kein Grenzimport |
+| Beschädigte angereicherte River-JSON | 31 Treffer, genau ein Gewässer neu berechnet |
+
+Die Python-Referenz verwendet einen eigenen Gebietsindex mit 2.141 Gebieten und
+32.876 separat aus dem PBF gelesenen Hauptlaufknoten. 162 Hauptlauf- und 780
+Abzweig-Gebietszuordnungen stimmen einschließlich Reihenfolge und Match-Typen
+überein. Alle 64 SVG-/GeoJSON-Dateien und 390 QA-Befunde (383 Modell-, 7 Structural
+QA) bleiben unverändert. Die Reparatur stellt alle 96 angereicherten Dateien
+bytegenau wieder her; unbetroffene Checkpoints bleiben unverändert. Alle
+abschließenden Retained-Zähler sind null.
+
+476 Quell-/Testdateien wurden vor und nach jedem realen Lauf gegen den
+Implementierungsstand geprüft. Der native Prozess lief mit fehlschlagenden
+Python-Kommandowächtern. Diese funktionale Abnahme ist kein kontrollierter
+Gesamtregions-Performance- oder RSS-Vergleich.
+
+[Testnachweise](migration-proofs/native-river-areas-validation-20261020.json),
+[Originalpläne, Berichte und Dateihashes](migration-proofs/native-river-areas-20261020.json)
+und das [ausgeführte Skript](migration-proofs/native-river-areas-20261020.py) sind
+archiviert. Die Originalpläne/-berichte sind verlustfrei komprimiert und durch
+SHA-256 gebunden. Doppelte Indexeinträge in den Zusammenfassungen sind durch
+Anzahl/Schätzung ersetzt; die Originalberichte bleiben vollständig erhalten.
+Das Skript dokumentiert die damaligen absoluten Laufzeitpfade. PBF, Werkzeuge und
+lokale Hilfsdateien werden aus den gebundenen Eingaben und dem Git-Stand ergänzt.
