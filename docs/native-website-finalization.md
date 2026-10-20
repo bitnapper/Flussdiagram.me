@@ -40,7 +40,8 @@ umgestellt; die Seitensortierung nutzt den Unicode-Casefold-Vertrag des Plans.
 
 Der Ressourcenpfad muss absolut sein. Dateien und Verzeichnisse dürfen keine
 Symlinks oder Spezialdateien sein; Tiefe und Anzahl sind begrenzt. Ressourcen mit
-reservierten generierten Namen werden abgewiesen. Die öffentliche URL muss eine
+reservierten generierten Namen werden abgewiesen. Auf der obersten Ebene sind
+versteckte Namen außer dem regulären `.well-known`-Ordner reserviert. Die öffentliche URL muss eine
 absolute HTTP(S)-Basis ohne Query/Fragment und mit abschließendem Slash sein;
 der Helfer normalisiert den Slash. Unterpfade und explizite Ports sind möglich.
 `website` ohne `publication` wird vor dem Anlegen der Ausgabe abgewiesen.
@@ -84,6 +85,35 @@ teilweise erfolgreiche Auswahl, Wasserflächen, eigene URLs, Assetänderungen,
 Cachetreffer, Reparatur, fehlerhafte Vorlagen, Symlinks und den Erhalt eines alten
 Snapshots nach neu bestätigtem Flusscheckpoint. Ein Python-Kommandowächter prüft
 den direkten Ausführungsweg.
+
+Geprüft sind 12.740 Python-Tests einschließlich 105 neuer Website-Fälle,
+194 gezielte Integrationsfälle, 91 Rust-Tests, Rustfmt, Clippy mit `-D warnings`,
+Release-Build und Wheel-Installationstest. Der
+[vollständige Prüfstand](migration-proofs/native-website-finalization-validation-20261020.json)
+sichert Logs, Binary-Hash, Referenznachweise und 483 Quell-/Testblobs.
+
+Die [reale Abnahme](migration-proofs/native-website-finalization-20261020.json)
+verwendet den fixierten Niedersachsen-PBF mit derselben Auswahl von 32 Flüssen
+und 120 verbundenen Wasserflächen. Sie erzeugt 1.056 öffentliche Dateien,
+152 Gewässerseiten, 256 Objektindex-Shards und 161 Katalogkacheln.
+Alle 620 Dateien der vorherigen globalen Datenabnahme bleiben bytegleich.
+Modell-/Structural-QA bleiben gleich und alle Retained-Zähler enden bei null.
+PBF, Binary, osmium und 483 Quell-/Testblobs werden vor und nach jeder Phase geprüft.
+
+| Lauf | Nativer Prozess | Ergebnis |
+| --- | --- | --- |
+| Frischer Ausgabecache | 83,62 s | Vollständiger Website-Snapshot |
+| Vollständiger Treffer | 13,87 s | 32 Flusstreffer, Wasserflächen und Website wiederverwendet |
+| Beschädigte Gewässerseite | 17,49 s | Identischer Website-Snapshot repariert, keine neuen Flussmodelle |
+
+Der Referenzlauf übernimmt die bestätigten Flussdateien als Eingabe und
+berechnet Wasserflächen, Manifest, Gesamtkatalog, Kacheln, Objektindex,
+Ressourcenversionierung, SEO-Seiten, Sitemaps und `robots.txt` unabhängig in Python.
+Alle 1.056 öffentlichen Dateien stimmen bytegenau mit diesem Referenzbestand
+überein. Die Einzelzeiten sind kein kontrollierter Sprach-/Backendvergleich und keine
+vollständige regionale Abnahme. Der Nachweis enthält Pläne, Originalberichte,
+Dateihashes und den genauen Vergleichsumfang. Das erweiterte
+[Prüfskript](../scripts/check-native-global-publication.py) nutzt `--website`.
 
 Ein installiertes natives Laufzeitprofil, die Einbindung in den regionalen
 Standardaufruf und die abschließende regionale Abnahme bleiben offen. Es gibt
