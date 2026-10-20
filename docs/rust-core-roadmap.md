@@ -158,3 +158,18 @@ Aufbereitung unveränderter Metadatenindizes. Ein lokaler Kontext pro Gewässer
 ersetzt die erneute Vorbereitung je Pfadgruppe. Gruppenabhängige Auswahl und
 Kanalorientierung bleiben erhalten. Die kontrollierte Messung verwendet dasselbe
 Binary für beide Varianten und umfasst frische und inkrementelle Läufe.
+
+
+## Zusammenhängender nativer Gewässer-Build
+
+[Schema 127: direkter Rust-Auftrag](native-river-build.md) verbindet jetzt PBF-
+Import, Verknüpfungen, Index, QA, begrenzte Modellbatches und JSON/GeoJSON/SVG-
+Dateien ohne Python-Steuerung zwischen den Stufen. Ein expliziter Plan übernimmt
+zunächst die bestehenden Regel-, Layout- und Laufzeitverträge aus einem Python-
+Vorbereitungsschritt. Die regionale CLI bleibt unverändert.
+
+Als nächste Integrationsgrenzen folgen Cache/Wiederaufnahme und die regionale
+Finalisierung einschließlich Gebieten, stehenden Gewässern, Manifest/Katalog
+und Webbestand. Ein installiertes natives Standardprofil und die abschließende
+regionale Abnahme bleiben offen. Einzelne Performance-Hotspots werden dafür
+nicht mehr als vorgeschaltete Abschlussbedingung behandelt.

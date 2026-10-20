@@ -134,6 +134,10 @@ nativen Veröffentlichungsweg durch Hauptlauf, Zähler und Diagnosefakten. Schem
 125 erzeugt SVG-Objektzuordnungen in Rust; Schema 126 liest die Metadatendatei
 direkt für River-JSON. Python rekonstruiert dort kein RiverModel mehr. Compare und
 bisherige APIs bleiben erhalten. [Vertrag](docs/compact-native-model-publication.md).
+Schema 127 verbindet PBF-Import, begrenzte Modellbatches und Gewässerdateien in
+einem direkt aufrufbaren Rust-Auftrag. Der Plan wird vorerst mit einem Python-
+Helfer vorbereitet; Cache/Wiederaufnahme und regionale Finalisierung folgen.
+[Aufruf, Fehlervertrag und Abnahme](docs/native-river-build.md).
 `scripts/build-regional-site.sh` bleibt
 für bereits separat gerenderte Ausgabeordner erhalten.
 Vor einer Fortsetzung immer den tatsächlichen Stand von `main` und offener Pull
