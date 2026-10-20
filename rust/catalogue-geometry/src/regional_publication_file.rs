@@ -52,6 +52,40 @@ pub(super) fn write(data: &pbf::Imported, value: Value) -> Result<Value, String>
             r.input_limit_bytes,
         )?
     };
+    write_selection(data, r, selection)
+}
+
+pub(super) fn write_selected(
+    data: &pbf::Imported,
+    selection: regional_records::PublicationSelection,
+    output_path: std::path::PathBuf,
+    record_limit_bytes: u64,
+) -> Result<Value, String> {
+    if record_limit_bytes == 0 || record_limit_bytes == u64::MAX {
+        return Err("invalid publication record byte limit".into());
+    }
+    write_selection(
+        data,
+        Request {
+            schema_version: 108,
+            river_way_ids: Vec::new(),
+            river_bounds: Vec::new(),
+            files: json!([]),
+            input_limit_bytes: 0,
+            output_path,
+            record_limit_bytes,
+            preserve_tag_order: true,
+        },
+        selection,
+    )
+}
+
+fn write_selection(
+    data: &pbf::Imported,
+    r: Request,
+    selection: regional_records::PublicationSelection,
+) -> Result<Value, String> {
+    let provenance_only = r.schema_version == 110;
     if r.preserve_tag_order && data.tag_orders.is_none() {
         return Err("PBF tag-key order unavailable for this dataset".into());
     }

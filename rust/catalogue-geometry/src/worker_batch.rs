@@ -9,6 +9,14 @@ use std::time::Instant;
 pub(super) struct Job {
     river_id: String,
     save_as: String,
+    #[serde(default)]
+    publication: Option<PublicationFile>,
+}
+#[derive(Clone, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct PublicationFile {
+    output_path: std::path::PathBuf,
+    record_limit_bytes: u64,
 }
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -25,6 +33,7 @@ struct Configuration {
 pub(super) struct Options {
     pub(super) include_graph: bool,
     pub(super) prepare_qa: bool,
+    pub(super) prepare_publication: bool,
 }
 impl Store {
     fn discard_batch_key(&mut self, key: &str) {
@@ -49,7 +58,9 @@ impl Store {
     ) -> Result<Value, String> {
         if !(1..=32).contains(&workers)
             || schema_version
-                != if options.prepare_qa {
+                != if options.prepare_publication {
+                    119
+                } else if options.prepare_qa {
                     118
                 } else if workers == 1 {
                     85
@@ -57,6 +68,7 @@ impl Store {
                     86
                 }
             || options.prepare_qa && !options.include_graph
+            || options.prepare_publication && !options.prepare_qa
             || jobs.len() > 1024
         {
             return Err(
@@ -78,6 +90,16 @@ impl Store {
                 || job.save_as.len() > 240
             {
                 return Err("invalid batch river ID or result key".into());
+            }
+            if options.prepare_publication != job.publication.is_some()
+                || job
+                    .publication
+                    .as_ref()
+                    .is_some_and(|p| p.record_limit_bytes == 0 || p.record_limit_bytes == u64::MAX)
+            {
+                return Err(
+                    "publication files require schema 119 with QA and a record byte limit".into(),
+                );
             }
             for target in [job.save_as.clone(), format!("{}:dataset", job.save_as)] {
                 if self.values.contains_key(&target)
@@ -110,7 +132,7 @@ impl Store {
             }
         }
         Ok(
-            json!({"schema_version":if options.prepare_qa {118} else {85},"execution":"serial","jobs":results}),
+            json!({"schema_version":if options.prepare_publication {119} else if options.prepare_qa {118} else {85},"execution":"serial","jobs":results}),
         )
     }
     fn batch_model(
@@ -129,6 +151,7 @@ impl Store {
         timings.insert("selection".into(), json!(selection_seconds));
         let mut started = Instant::now();
         let mut prepared_qa = None;
+        let mut publication = None;
         let result = (|| -> Result<Value, String> {
             let (data, _, revision) = &self.datasets[&dataset_key];
             let mut state = crate::model_start::build(data, config.start)?;
@@ -166,6 +189,22 @@ impl Store {
                 )?);
                 timings.insert(phase.into(), json!(started.elapsed().as_secs_f64()));
             }
+            if let Some(file) = &job.publication {
+                phase = "publication_records";
+                started = Instant::now();
+                let state = &self.values[&job.save_as].0;
+                let mut ack = crate::batch_publication_records::write(
+                    &self.datasets[&dataset_key].0,
+                    &state["graph"],
+                    &state["model"],
+                    &job.river_id,
+                    file.output_path.clone(),
+                    file.record_limit_bytes,
+                )?;
+                ack["key"] = json!(job.save_as);
+                publication = Some(ack);
+                timings.insert(phase.into(), json!(started.elapsed().as_secs_f64()));
+            }
             phase = "result";
             started = Instant::now();
             // Move only the public results out; release all intermediate state.
@@ -199,9 +238,15 @@ impl Store {
                 if let Some(qa) = prepared_qa {
                     row["qa"] = qa;
                 }
+                if let Some(ack) = publication {
+                    row["publication"] = ack;
+                }
                 Ok(row)
             }
             Err(message) => {
+                if publication.is_some() {
+                    let _ = std::fs::remove_file(&job.publication.as_ref().unwrap().output_path);
+                }
                 timings.insert(phase.into(), json!(started.elapsed().as_secs_f64()));
                 self.discard_batch_key(&job.save_as);
                 Ok(json!({"river_id":job.river_id,"status":"error",

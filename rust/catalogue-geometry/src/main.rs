@@ -2,6 +2,7 @@
 mod area_json;
 mod areas;
 mod artifact_json;
+mod batch_publication_records;
 mod branch_geometry;
 mod branch_topology;
 mod canal_orientation;

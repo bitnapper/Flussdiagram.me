@@ -296,6 +296,8 @@ enum Operation {
         include_graph: bool,
         #[serde(default)]
         prepare_qa: bool,
+        #[serde(default)]
+        prepare_publication: bool,
     },
     DatasetGraph {
         key: String,
@@ -1465,6 +1467,7 @@ pub(crate) fn serve(limit: usize) -> Result<(), String> {
                                         configuration,
                                         include_graph,
                                         prepare_qa,
+                                        prepare_publication,
                                     } => store.regional_model_batch(
                                         &key,
                                         schema_version,
@@ -1473,6 +1476,7 @@ pub(crate) fn serve(limit: usize) -> Result<(), String> {
                                         batch::Options {
                                             include_graph,
                                             prepare_qa,
+                                            prepare_publication,
                                         },
                                         workers,
                                     ),
