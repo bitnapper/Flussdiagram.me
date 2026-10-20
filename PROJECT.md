@@ -113,6 +113,10 @@ mehr aus Python an Rust zurückgesendet. [Vertrag und Abnahme](docs/native-batch
 Schema 121 leitet die SVG-Kilometerabfragen im gehaltenen Rust-Modell ab und
 vermeidet die vollständige Python-Modellkopie für diese Vorbereitung. Die
 Python-Rekonstruktion bleibt bestehen. [Vertrag](docs/retained-native-svg-queries.md).
+Schema 122 hält den vollständigen nativen SVG-Renderplan im Worker und bestätigt
+die Datei mit Modellbindung, Abmessungen und SHA-256. Python prüft die SVG-Datei;
+Compare behält die unabhängige vollständige Planprüfung. Die Python-Modell-
+rekonstruktion bleibt vorerst nötig. [Vertrag](docs/compact-retained-svg-publication.md).
 `scripts/build-regional-site.sh` bleibt
 für bereits separat gerenderte Ausgabeordner erhalten.
 Vor einer Fortsetzung immer den tatsächlichen Stand von `main` und offener Pull

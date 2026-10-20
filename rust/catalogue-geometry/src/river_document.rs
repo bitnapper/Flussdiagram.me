@@ -944,8 +944,8 @@ pub(crate) fn retained_file(
     mut request: Value,
 ) -> Result<Value, String> {
     let schema = request["schema_version"].as_u64().unwrap_or(0);
-    if ![96, 121].contains(&schema) {
-        return Err("retained SVG file requires schema 96 or 121".into());
+    if ![96, 121, 122].contains(&schema) {
+        return Err("retained SVG file requires schema 96, 121 or 122".into());
     }
     let object = request
         .as_object_mut()
@@ -1002,7 +1002,7 @@ pub(crate) fn retained_file(
         }
         Ok(())
     }
-    let native_queries = if schema == 121 {
+    let native_queries = if schema == 121 || schema == 122 {
         Some(retained_queries(&model)?)
     } else {
         None
@@ -1039,13 +1039,16 @@ pub(crate) fn retained_file(
     }
     if let Some(queries) = native_queries {
         if plan.contains_key("y_queries") {
-            return Err("schema 121 derives SVG queries from the retained model".into());
+            return Err("native SVG schema derives queries from the retained model".into());
         }
         plan.insert("y_queries".into(), queries);
     }
     plan.insert("model".into(), model);
     object.insert("schema_version".into(), json!(95));
-    let mut result = build(serde_json::from_value(request).map_err(|e| e.to_string())?)?;
+    let mut result = build_output(
+        serde_json::from_value(request).map_err(|e| e.to_string())?,
+        schema == 122,
+    )?;
     result["schema_version"] = json!(schema);
     Ok(result)
 }
@@ -1089,7 +1092,121 @@ fn retained_queries(model: &Value) -> Result<Value, String> {
     Ok(json!(queries))
 }
 
+// The compact file contract keeps its generated plan inside Rust. Check the
+// plan's dimensions and source bindings before writing, rather than relying on
+// a round trip through Python's model-bound plan decoder. Detailed independent
+// layout equivalence remains exercised by schema 121 / compare mode.
+fn validate_retained_plan(plan: &Value, request: &Request) -> Result<(), String> {
+    let finite = |value: &Value| {
+        value
+            .as_f64()
+            .filter(|n| n.is_finite())
+            .ok_or("invalid compact SVG plan number")
+    };
+    let diagonal = request.layout["diagonal"] == true;
+    for field in [
+        "width",
+        "x",
+        "top",
+        "bottom",
+        "plot",
+        "height",
+        "proportional_reference_plot",
+    ] {
+        if finite(&plan[field])? < 0.
+            || ((!diagonal || ["width", "x", "proportional_reference_plot"].contains(&field))
+                && plan[field].as_u64().is_none())
+        {
+            return Err("invalid compact SVG plan dimensions".into());
+        }
+    }
+    let width = finite(&plan["width"])?;
+    let x = finite(&plan["x"])?;
+    if width < finite(&request.layout["width"])?
+        || x < finite(&request.layout["main_x"])?
+        || (!diagonal
+            && (plan["width"] != request.layout["width"] || plan["x"] != request.layout["main_x"]))
+        || finite(&plan["plot"])? < 300.
+        || finite(&plan["height"])?
+            != finite(&plan["top"])? + finite(&plan["plot"])? + finite(&plan["bottom"])?
+        || finite(&plan["max_km"])? <= 0.
+    {
+        return Err("inconsistent compact SVG plan dimensions".into());
+    }
+    for (field, source) in [
+        ("visible_branches", "branches"),
+        ("visible_events", "events"),
+    ] {
+        let count = request.model[source]
+            .as_array()
+            .ok_or("missing compact SVG source objects")?
+            .len();
+        let mut previous = None;
+        for index in plan[field]
+            .as_array()
+            .ok_or("invalid compact SVG visibility")?
+        {
+            let index = index
+                .as_u64()
+                .ok_or("invalid compact SVG visibility index")?;
+            if index >= count as u64 || previous.is_some_and(|p| index <= p) {
+                return Err("invalid compact SVG visibility order".into());
+            }
+            previous = Some(index);
+        }
+    }
+    let values = plan["y_values"]
+        .as_array()
+        .ok_or("invalid compact SVG projections")?;
+    if values.len() != request.y_queries.len() {
+        return Err("invalid compact SVG projection count".into());
+    }
+    for (value, expected) in values.iter().zip(&request.y_queries) {
+        let pair = value
+            .as_array()
+            .filter(|p| p.len() == 2)
+            .ok_or("invalid compact SVG projection")?;
+        if finite(&pair[0])? != *expected {
+            return Err("invalid compact SVG projection identity".into());
+        }
+        finite(&pair[1])?;
+    }
+    let passages = request.model["passages"]
+        .as_array()
+        .ok_or("missing compact SVG passages")?;
+    let placements = plan["passage_placements"]
+        .as_array()
+        .ok_or("invalid compact SVG placements")?;
+    let mut seen = std::collections::HashSet::new();
+    if placements.len() != passages.len() {
+        return Err("invalid compact SVG passage count".into());
+    }
+    for placement in placements {
+        let index = placement["passage_index"]
+            .as_u64()
+            .ok_or("invalid compact SVG passage index")?;
+        if index >= passages.len() as u64 || !seen.insert(index) {
+            return Err("invalid compact SVG passage ownership".into());
+        }
+        let passage = &passages[index as usize];
+        if placement["key"] != json!([passage["object_type"], passage["osm_id"]])
+            || placement["depth"].as_u64().is_none()
+            || finite(&placement["width"])? < 34.
+        {
+            return Err("invalid compact SVG passage binding".into());
+        }
+        for field in ["top_y", "bottom_y", "desired_label_y"] {
+            finite(&placement[field])?;
+        }
+    }
+    Ok(())
+}
+
 fn build(input: Input) -> Result<Value, String> {
+    build_output(input, false)
+}
+
+fn build_output(input: Input, compact: bool) -> Result<Value, String> {
     if ![1, 94, 95].contains(&input.schema_version)
         || (input.schema_version != 1 && input.component != "document")
         || ((input.schema_version == 95) != input.output_path.is_some())
@@ -1106,6 +1223,9 @@ fn build(input: Input) -> Result<Value, String> {
     } else {
         crate::river_render_plan::run_request(r, None)?
     };
+    if compact {
+        validate_retained_plan(&p, r)?;
+    }
     let d = Document {
         r,
         p: &p,
@@ -1121,6 +1241,15 @@ fn build(input: Input) -> Result<Value, String> {
         )?;
         if let Some(path) = input.output_path {
             crate::artifact_json::write(std::path::Path::new(&path), &svg)?;
+            if compact {
+                use sha2::{Digest, Sha256};
+                return Ok(
+                    json!({"schema_version":122,"river_id":r.model["wikidata_id"],
+                    "output_path":path,"bytes":svg.len(),
+                    "sha256":format!("{:x}", Sha256::digest(svg.as_bytes())),
+                    "dimensions":{"width":p["width"],"height":p["height"]}}),
+                );
+            }
             Ok(
                 json!({"schema_version":95,"plan":p,"river_id":r.model["wikidata_id"],
                 "output_path":path,"bytes":svg.len()}),
@@ -1664,5 +1793,66 @@ impl Document<'_> {
         }
         out.push("</svg>".into());
         Ok(out.join("\n"))
+    }
+}
+
+#[cfg(test)]
+mod compact_contract_tests {
+    use super::*;
+
+    fn fixture() -> (Value, Request) {
+        let plan = json!({"width":400,"x":200,"top":20,"bottom":20,"plot":300,
+            "height":340,"proportional_reference_plot":300,"max_km":5.,
+            "visible_branches":[0],"visible_events":[0,1],"y_values":[[0.,320.],[5.,20.]],
+            "passage_placements":[{"passage_index":0,"key":["way","10"],"depth":0,
+                "width":34,"top_y":20.,"bottom_y":100.,"desired_label_y":60.}]});
+        let request = serde_json::from_value(json!({"schema_version":73,
+            "layout":{"diagonal":false,"width":400,"main_x":200},
+            "model":{"branches":[{}],"events":[{},{}],"passages":[{"object_type":"way","osm_id":"10"}]},
+            "debug":false,"embedded":false,"legend":false,"show_unnamed_tributaries":false,
+            "show_fish_passes":false,"vertical_scale":"uniform","y_queries":[0.,5.]})).unwrap();
+        (plan, request)
+    }
+
+    #[test]
+    fn generated_plan_contract_preserves_source_and_plan() {
+        let (plan, request) = fixture();
+        let original = plan.clone();
+        validate_retained_plan(&plan, &request).unwrap();
+        assert_eq!(plan, original);
+        assert_eq!(request.model["events"].as_array().unwrap().len(), 2);
+    }
+
+    #[test]
+    fn invalid_dimensions_indices_projections_and_passage_bindings_are_errors() {
+        for (pointer, value) in [
+            ("/width", json!(-1)),
+            ("/width", json!(400.5)),
+            ("/x", json!(199)),
+            ("/plot", json!(299)),
+            ("/height", json!(341)),
+            ("/max_km", json!(0)),
+            ("/visible_events", json!([2])),
+            ("/visible_events", json!([1, 0])),
+            ("/visible_events", json!([true])),
+            ("/visible_branches", json!([0, 0])),
+            ("/y_values", json!([])),
+            ("/y_values/0", json!([0.])),
+            ("/y_values/0/0", json!(1.)),
+            ("/y_values/0/1", Value::Null),
+            ("/passage_placements", json!([])),
+            ("/passage_placements/0/passage_index", json!(2)),
+            ("/passage_placements/0/key", json!(["way", "11"])),
+            ("/passage_placements/0/depth", json!(-1)),
+            ("/passage_placements/0/width", json!(33)),
+            ("/passage_placements/0/top_y", json!("invalid")),
+        ] {
+            let (mut plan, request) = fixture();
+            *plan.pointer_mut(pointer).unwrap() = value;
+            assert!(
+                validate_retained_plan(&plan, &request).is_err(),
+                "{pointer}"
+            );
+        }
     }
 }
