@@ -1,0 +1,338 @@
+//! Content-bound checkpoints and recoverable directory replacement for the direct build.
+use super::*;
+use serde::{Deserialize, Serialize};
+use std::io::Write;
+
+pub(super) const STATE: &str = ".native-build-state.json";
+const OWNER: &str = ".native-build.json";
+const LOCK: &str = ".native-build.lock";
+const BACKUPS: &str = ".native-build-backups";
+
+pub(super) fn digest(path: &Path) -> Result<String, String> {
+    let mut file = fs::File::open(path).map_err(|e| e.to_string())?;
+    let mut hash = Sha256::new();
+    let mut buffer = [0; 64 * 1024];
+    loop {
+        let n = file.read(&mut buffer).map_err(|e| e.to_string())?;
+        if n == 0 {
+            break;
+        }
+        hash.update(&buffer[..n]);
+    }
+    Ok(format!("{:x}", hash.finalize()))
+}
+fn hash(value: &Value) -> String {
+    format!("{:x}", Sha256::digest(serde_json::to_vec(value).unwrap()))
+}
+fn executable(command: &str) -> Result<PathBuf, String> {
+    let path = PathBuf::from(command);
+    if path.is_absolute() || path.components().count() > 1 {
+        return Ok(path);
+    }
+    std::env::split_paths(&std::env::var_os("PATH").unwrap_or_default())
+        .map(|p| p.join(command))
+        .find(|p| p.is_file())
+        .ok_or("osmium command not found".into())
+}
+pub(super) fn signature(r: &Request) -> Result<String, String> {
+    let inputs = r
+        .paths
+        .iter()
+        .map(|p| digest(Path::new(p)))
+        .collect::<Result<Vec<_>, _>>()?;
+    let mut libraries = BTreeMap::new();
+    for library in [
+        &r.model_configuration["features"]["geos_library"],
+        &r.model_configuration["start"]["geodesic_runtime"]["library"],
+    ] {
+        let path = Path::new(library.as_str().ok_or("missing native runtime path")?);
+        libraries.insert(path.to_path_buf(), digest(path)?);
+        if let Some(parent) = path.parent() {
+            for entry in fs::read_dir(parent).map_err(|e| e.to_string())? {
+                let entry = entry.map_err(|e| e.to_string())?;
+                let name = entry.file_name();
+                let name = name.to_string_lossy();
+                if (name.starts_with("libgeos") || name.starts_with("libproj"))
+                    && entry.path().is_file()
+                {
+                    libraries.insert(entry.path(), digest(&entry.path())?);
+                }
+            }
+        }
+    }
+    Ok(hash(
+        &json!({"cache_schema":1,"inputs":inputs,"filters":r.filters,
+        "casefold":r.casefold,"whitespace":r.whitespace,"model":r.model_configuration,
+        "svg":r.svg_request,"libraries":libraries,
+        "worker":digest(&std::env::current_exe().map_err(|e|e.to_string())?)?,
+        "osmium":digest(&executable(&r.osmium_command)?)?}),
+    ))
+}
+pub(super) fn directory(path: &Path) -> Result<(), String> {
+    let kind = fs::symlink_metadata(path)
+        .map_err(|e| e.to_string())?
+        .file_type();
+    if !kind.is_dir() || kind.is_symlink() {
+        return Err("native cache requires an ordinary directory".into());
+    }
+    Ok(())
+}
+pub(super) fn initialize(path: &Path, existing: bool) -> Result<fs::File, String> {
+    directory(path)?;
+    let owner = json!({"schema_version":1,"kind":"native-river-build"});
+    if existing {
+        let p = path.join(OWNER);
+        if fs::symlink_metadata(&p)
+            .map_err(|e| e.to_string())?
+            .file_type()
+            .is_symlink()
+        {
+            return Err("invalid native output ownership".into());
+        }
+        let mut bytes = Vec::new();
+        fs::File::open(p)
+            .map_err(|e| e.to_string())?
+            .take(4097)
+            .read_to_end(&mut bytes)
+            .map_err(|e| e.to_string())?;
+        if serde_json::from_slice::<Value>(&bytes).ok() != Some(owner.clone()) {
+            return Err("incremental output requires native build ownership".into());
+        }
+    } else {
+        crate::artifact_json::write(&path.join(OWNER), &owner.to_string())?;
+    }
+    let lock = path.join(LOCK);
+    if fs::symlink_metadata(&lock).is_ok_and(|m| m.file_type().is_symlink()) {
+        return Err("native build lock must not be a symlink".into());
+    }
+    let file = fs::OpenOptions::new()
+        .create(true)
+        .truncate(false)
+        .read(true)
+        .write(true)
+        .open(lock)
+        .map_err(|e| e.to_string())?;
+    file.try_lock()
+        .map_err(|e| format!("native output is locked: {e:?}"))?;
+    Ok(file)
+}
+pub(super) fn recover(root: &Path) -> Result<(), String> {
+    directory(&root.join("rivers"))?;
+    let backups = root.join(BACKUPS);
+    if backups.try_exists().map_err(|e| e.to_string())? {
+        directory(&backups)?;
+        for entry in fs::read_dir(&backups).map_err(|e| e.to_string())? {
+            let entry = entry.map_err(|e| e.to_string())?;
+            let name = entry.file_name();
+            let id = name.to_str().ok_or("invalid backup identity")?;
+            if !identity(id) {
+                return Err("invalid native backup identity".into());
+            }
+            directory(&entry.path())?;
+            let target = root.join("rivers").join(id);
+            if target.try_exists().map_err(|e| e.to_string())? {
+                directory(&target)?;
+                fs::remove_dir_all(entry.path()).map_err(|e| e.to_string())?;
+            } else {
+                fs::rename(entry.path(), target).map_err(|e| e.to_string())?;
+            }
+        }
+        fs::remove_dir(&backups).map_err(|e| e.to_string())?;
+    }
+    for entry in fs::read_dir(root).map_err(|e| e.to_string())? {
+        let entry = entry.map_err(|e| e.to_string())?;
+        if entry
+            .file_name()
+            .to_string_lossy()
+            .starts_with(".riverfahrplan-build-")
+        {
+            directory(&entry.path())?;
+            fs::remove_dir_all(entry.path()).map_err(|e| e.to_string())?;
+        }
+        if entry
+            .file_name()
+            .to_string_lossy()
+            .starts_with(".native-build-report-")
+        {
+            if !entry.file_type().map_err(|e| e.to_string())?.is_file() {
+                return Err("invalid native report temporary file".into());
+            }
+            fs::remove_file(entry.path()).map_err(|e| e.to_string())?;
+        }
+    }
+    Ok(())
+}
+#[derive(Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct State {
+    schema_version: u32,
+    signature: String,
+    river_id: String,
+    row_sha256: String,
+    row: Value,
+}
+pub(super) fn save(directory: &Path, signature: &str, id: &str, row: &Value) -> Result<(), String> {
+    let state = State {
+        schema_version: 1,
+        signature: signature.into(),
+        river_id: id.into(),
+        row_sha256: hash(row),
+        row: row.clone(),
+    };
+    crate::artifact_json::write(
+        &directory.join(STATE),
+        &serde_json::to_string(&state).map_err(|e| e.to_string())?,
+    )
+}
+pub(super) fn reused(root: &Path, signature: &str, id: &str, limit: u64) -> Option<Value> {
+    let directory = root.join("rivers").join(id);
+    self::directory(&directory).ok()?;
+    let path = directory.join(STATE);
+    if !fs::symlink_metadata(&path).ok()?.file_type().is_file() {
+        return None;
+    }
+    let mut bytes = Vec::new();
+    fs::File::open(path)
+        .ok()?
+        .take(limit + 1)
+        .read_to_end(&mut bytes)
+        .ok()?;
+    if bytes.len() as u64 > limit {
+        return None;
+    }
+    let state: State = serde_json::from_slice(&bytes).ok()?;
+    if state.schema_version != 1
+        || state.signature != signature
+        || state.river_id != id
+        || state.row_sha256 != hash(&state.row)
+        || state.row["river_id"] != id
+        || state.row["status"] != "ok"
+        || !state.row["facts"].is_object()
+        || !state.row["qa"].is_object()
+    {
+        return None;
+    }
+    let expected = state.row["files"].as_array()?;
+    if expected.len() != 3 {
+        return None;
+    }
+    for (name, ack) in ["river.json", "river.geojson", "river.svg"]
+        .into_iter()
+        .zip(expected)
+    {
+        let path = directory.join(name);
+        if !fs::symlink_metadata(&path).ok()?.file_type().is_file() {
+            return None;
+        }
+        if file(&path, &format!("rivers/{id}/{name}"), limit)
+            .ok()?
+            .ne(ack)
+        {
+            return None;
+        }
+    }
+    Some(state.row)
+}
+pub(super) fn commit(root: &Path, staged: &Path, id: &str) -> Result<(), String> {
+    let target = root.join("rivers").join(id);
+    let backups = root.join(BACKUPS);
+    let backup = backups.join(id);
+    let existing = fs::symlink_metadata(&target).is_ok();
+    if existing {
+        directory(&target)?;
+        if !backups.exists() {
+            fs::create_dir(&backups).map_err(|e| e.to_string())?;
+        }
+        directory(&backups)?;
+        fs::rename(&target, &backup).map_err(|e| e.to_string())?;
+    }
+    if let Err(error) = fs::rename(staged, &target) {
+        if existing {
+            fs::rename(&backup, &target).map_err(|e| format!("replacement rollback: {e}"))?;
+        }
+        return Err(error.to_string());
+    }
+    if existing {
+        let _ = fs::remove_dir_all(backup);
+        let _ = fs::remove_dir(backups);
+    }
+    Ok(())
+}
+pub(super) fn report(root: &Path, value: &Value) -> Result<(), String> {
+    let mut temporary = tempfile::Builder::new()
+        .prefix(".native-build-report-")
+        .tempfile_in(root)
+        .map_err(|e| e.to_string())?;
+    temporary
+        .write_all(value.to_string().as_bytes())
+        .map_err(|e| e.to_string())?;
+    temporary
+        .persist(root.join("build-report.json"))
+        .map_err(|e| e.to_string())?;
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    fn request(root: &Path) -> Request {
+        let input = root.join("input.pbf");
+        fs::write(&input, b"input").unwrap();
+        let library = root.join("runtime.so");
+        fs::write(&library, b"runtime").unwrap();
+        Request {
+            schema_version: 127,
+            incremental: false,
+            paths: vec![input.to_string_lossy().into()],
+            osmium_command: std::env::current_exe().unwrap().to_string_lossy().into(),
+            filters: vec!["waterway".into()],
+            casefold: HashMap::new(),
+            whitespace: " ".into(),
+            river_ids: vec!["QTEST".into()],
+            model_configuration: json!({
+                "features":{"geos_library":library},"start":{"geodesic_runtime":{"library":library}}}),
+            svg_request: json!({"stylesheet":"css"}),
+            workers: 1,
+            batch_size: 1,
+            retained_limit_bytes: 1024,
+            file_limit_bytes: 1024,
+            output_path: root.join("output"),
+        }
+    }
+    #[test]
+    fn cache_identity_ignores_paths_selection_and_scheduling_but_tracks_content() {
+        let root = tempfile::tempdir().unwrap();
+        let mut r = request(root.path());
+        let original = signature(&r).unwrap();
+        let renamed = root.path().join("renamed.pbf");
+        fs::rename(&r.paths[0], &renamed).unwrap();
+        r.paths = vec![renamed.to_string_lossy().into()];
+        r.workers = 2;
+        r.batch_size = 4;
+        r.river_ids = vec!["QOTHER".into()];
+        r.incremental = true;
+        r.retained_limit_bytes *= 2;
+        assert_eq!(signature(&r).unwrap(), original);
+        r.svg_request["stylesheet"] = json!("changed");
+        assert_ne!(signature(&r).unwrap(), original);
+        r.svg_request["stylesheet"] = json!("css");
+        fs::write(renamed, b"changed input").unwrap();
+        assert_ne!(signature(&r).unwrap(), original);
+    }
+    #[test]
+    fn native_runtime_and_companion_contents_bind_cache_identity() {
+        let root = tempfile::tempdir().unwrap();
+        let r = request(root.path());
+        let original = signature(&r).unwrap();
+        let companion = root.path().join("libgeos-companion.so");
+        fs::write(&companion, b"v1").unwrap();
+        let added = signature(&r).unwrap();
+        assert_ne!(added, original);
+        fs::write(&companion, b"v2").unwrap();
+        assert_ne!(signature(&r).unwrap(), added);
+        fs::remove_file(companion).unwrap();
+        assert_eq!(signature(&r).unwrap(), original);
+        fs::write(root.path().join("runtime.so"), b"v2").unwrap();
+        assert_ne!(signature(&r).unwrap(), original);
+    }
+}

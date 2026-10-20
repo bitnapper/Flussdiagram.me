@@ -19,9 +19,9 @@ STAGES = ('start', 'features', 'connections', 'transfers', 'side_networks', 'bra
 
 def plan(paths, river_ids, output_path, *, osmium_command='osmium', workers=2, batch_size=4,
          retained_limit_bytes=6144*1024**2, file_limit_bytes=512*1024**2,
-         layout_preset='metro', vertical_scale='uniform'):
+         layout_preset='metro', vertical_scale='uniform', incremental=False):
     folds, spaces = unicode_name_contract()
-    return dict(schema_version=127, paths=[str(Path(p).resolve(strict=True)) for p in paths],
+    return dict(schema_version=127, incremental=incremental, paths=[str(Path(p).resolve(strict=True)) for p in paths],
         osmium_command=str(osmium_command), filters=list(REGIONAL_FILTER_EXPRESSIONS),
         casefold=folds, whitespace=spaces, river_ids=list(river_ids),
         model_configuration={stage:model_configuration(stage,river_id='') for stage in STAGES},
@@ -42,6 +42,7 @@ def main(argv=None):
     p.add_argument('--output',required=True,type=Path)
     p.add_argument('--plan',required=True,type=Path)
     p.add_argument('--osmium-command',default='osmium')
+    p.add_argument('--incremental',action='store_true')
     p.add_argument('--workers',type=int,default=2)
     p.add_argument('--batch-size',type=int,default=4)
     p.add_argument('--native-cache-mib',type=int,default=6144)
@@ -51,7 +52,7 @@ def main(argv=None):
     a=p.parse_args(argv)
     value=plan(a.pbf_input,a.river_id,a.output,osmium_command=a.osmium_command,
         workers=a.workers,batch_size=a.batch_size,retained_limit_bytes=a.native_cache_mib*1024**2,
-        file_limit_bytes=a.file_limit_mib*1024**2,layout_preset=a.layout_preset,vertical_scale=a.vertical_scale)
+        file_limit_bytes=a.file_limit_mib*1024**2,layout_preset=a.layout_preset,vertical_scale=a.vertical_scale,incremental=a.incremental)
     with a.plan.open('x',encoding='utf-8') as stream:
         json.dump(value,stream,ensure_ascii=False,indent=2);stream.write('\n')
     return 0
