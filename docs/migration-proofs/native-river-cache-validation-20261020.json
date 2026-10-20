@@ -1,0 +1,69 @@
+{
+  "schema_version": 1,
+  "implementation_commit": "bbd768bfea79a63746c2ac09eb4a18222c5f1a53",
+  "rust_release_commit": "74c934320228ba4384a012affca3abaf817ed97c",
+  "rust_changes_after_release": "Only three comment lines changed, without line shifts; executable Rust source verified unchanged.",
+  "worker_sha256": "009923c0544737965790d222eeedb4f320277294fae2d0cee5c9455a052a9350",
+  "checks": {
+    "targeted_python": {
+      "result": "passed",
+      "log_sha256": "dccf4569a63887bfc793007e8f662a135b585fd7512b3a83e07c528d16b5813a",
+      "tail": [
+        "........................................................................ [ 87%]",
+        "................................                                         [100%]",
+        "248 passed in 18.87s"
+      ]
+    },
+    "full_python": {
+      "result": "passed",
+      "log_sha256": "5fa00132a0112433af841f9b5f06f6e3af1dbad3d6bff48c2494a936327fc5dd",
+      "tail": [
+        "........................................................................ [ 99%]",
+        "...............................                                          [100%]",
+        "12415 passed in 442.00s (0:07:21)"
+      ]
+    },
+    "rust": {
+      "result": "passed",
+      "log_sha256": "ef8980244e8e096fa2d8e8db0f7758a1f42266e7753a46a64866e9638d4197b9",
+      "tail": [
+        "",
+        "test result: ok. 91 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 47.06s",
+        ""
+      ]
+    },
+    "clippy": {
+      "result": "passed",
+      "log_sha256": "4b637d73d8e9373c8c068ba7f530f8a5ab081de6453c672705457dba0d60909a",
+      "tail": [
+        "    Checking riverfahrplan-catalogue-geometry v0.1.0 (/workspace/scratch/34ed4e7a8aa1/repo113/rust/catalogue-geometry)",
+        "    Finished `dev` profile [unoptimized + debuginfo] target(s) in 11.70s"
+      ]
+    },
+    "release": {
+      "result": "passed",
+      "log_sha256": "963fcc420a03bd88d68fd6aedb5cb690a51d350cc8ca4261e7f60f2b4d42ce7b",
+      "tail": [
+        "   Compiling riverfahrplan-catalogue-geometry v0.1.0 (/workspace/scratch/34ed4e7a8aa1/repo113/rust/catalogue-geometry)",
+        "    Finished `release` profile [optimized] target(s) in 2m 36s"
+      ]
+    },
+    "wheel": {
+      "result": "passed",
+      "log_sha256": "11534c900447340733248e6bc595121ba7afd61f9c656ea283cedac614112f2f",
+      "tail": [
+        "Installing collected packages: osm-river-fahrplan",
+        "Successfully installed osm-river-fahrplan-0.1.0",
+        "Wheel smoke test passed."
+      ]
+    },
+    "rustfmt": {
+      "result": "passed"
+    }
+  },
+  "regression": "Exported plans deep-copy shared Unicode/feature rule objects; targeted source-classification and complete suite pass after the isolation fix.",
+  "source_verification": {
+    "files": 475,
+    "result": "all exact before real acceptance"
+  }
+}
