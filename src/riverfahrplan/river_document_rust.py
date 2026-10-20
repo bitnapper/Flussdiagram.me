@@ -3,6 +3,7 @@ from xml.etree import ElementTree
 import math
 import re
 import os
+import hashlib
 from pathlib import Path
 from .graph_rust import _run
 from .river_render_plan_rust import packet
@@ -117,7 +118,7 @@ def render_planned(model, layout, options, command, *, mode, stylesheet, stylesh
         plan_request = {'schema_version': 73, 'layout': asdict(layout), **options}
     else:
         plan_request = packet(model, layout, options)
-    schema = 121 if retained_model_key is not None else (94 if output_path is None else 95)
+    schema = (121 if compare else 122) if retained_model_key is not None else (94 if output_path is None else 95)
     request = {'schema_version': schema, 'plan_request': plan_request,
                'waterway_link_mode': mode, 'component': 'document', 'stylesheet': stylesheet,
                'stylesheet_reference': None if stylesheet_reference is None else str(stylesheet_reference)}
@@ -127,6 +128,26 @@ def render_planned(model, layout, options, command, *, mode, stylesheet, stylesh
         from .river_render_plan_rust import object_tokens
         request.update(event_tokens=object_tokens(model.events), passage_tokens=object_tokens(model.passages))
     def decoder(value):
+        if schema == 122:
+            from types import SimpleNamespace
+            fields = {'schema_version', 'key', 'river_id', 'output_path', 'bytes', 'sha256', 'dimensions'}
+            if (type(value) is not dict or set(value) != fields
+                    or type(value['schema_version']) is not int or value['schema_version'] != 122
+                    or value['key'] != retained_model_key
+                    or type(value['sha256']) is not str or not re.fullmatch('[0-9a-f]{64}', value['sha256'])):
+                raise ValueError('invalid compact SVG file acknowledgement')
+            dimensions = value['dimensions']
+            if (type(dimensions) is not dict or set(dimensions) != {'width', 'height'}
+                    or type(dimensions['width']) is not int or dimensions['width'] < layout.width
+                    or type(dimensions['height']) not in (int, float)
+                    or not math.isfinite(dimensions['height']) or dimensions['height'] < 300
+                    or not layout.diagonal and type(dimensions['height']) is not int):
+                raise ValueError('invalid compact SVG dimensions')
+            content = _read_staged_svg(command, output_path, model.wikidata_id, value)
+            if hashlib.sha256(content.encode('utf-8')).hexdigest() != value['sha256']:
+                raise ValueError('invalid compact SVG file hash')
+            return validate({'schema_version': 1, 'svg': content}, model, SimpleNamespace(**dimensions),
+                            embedded=options['embedded'], mode=mode, scale=options['vertical_scale'])
         fields = {'schema_version', 'plan', 'svg'} if schema == 94 else {
             'schema_version', 'plan', 'river_id', 'output_path', 'bytes'}
         if (type(value) is not dict or set(value) != fields

@@ -21,14 +21,19 @@ impl Store {
         schema_version: u32,
         request: Value,
     ) -> Result<Value, String> {
-        if ![96, 121].contains(&schema_version) || river_id.is_empty() || river_id.len() > 256 {
-            return Err("retained SVG file requires schema 96 or 121 and a river ID".into());
+        if ![96, 121, 122].contains(&schema_version) || river_id.is_empty() || river_id.len() > 256
+        {
+            return Err("retained SVG file requires schema 96, 121 or 122 and a river ID".into());
         }
         if request["schema_version"] != schema_version {
             return Err("retained SVG schema mismatch".into());
         }
         let (model, _) = self.publication_source(key, river_id)?;
-        crate::river_document::retained_file(model, river_id, request)
+        let mut result = crate::river_document::retained_file(model, river_id, request)?;
+        if schema_version == 122 {
+            result["key"] = json!(key);
+        }
+        Ok(result)
     }
     pub(super) fn model_publication(
         &self,
