@@ -3,6 +3,7 @@ import base64
 import cProfile
 import importlib.util
 import json
+import gzip
 from pathlib import Path
 import subprocess
 import zlib
@@ -81,7 +82,11 @@ def mocked(tmp_path,monkeypatch):
         (output/'manifest.json').write_text('changed' if warm and state['fault']=='output' else 'same')
         summary={'rendered_rivers':1,'reused_rivers':int(warm and state['fault']!='cache'),'failed_rivers':0}
         (output/'build-report.json').write_text(json.dumps({'summary':summary,'rivers':[]}))
-        (output/'build-metrics.json').write_text(json.dumps({'rivers':[]}))
+        rivers = [] if warm else [{'native_model_batch': {'publication_records': {
+            'bytes': 100, 'chunks': 3, 'counts': {'node_ids': 2, 'way_ids': 1, 'relation_ids': 3}}}}
+            for _ in range(state.get('publication_files', 0))]
+        (output/'build-metrics.json').write_text(json.dumps({'rivers':rivers[:100]}))
+        (output/'build-metrics-details.json.gz').write_bytes(gzip.compress(json.dumps({'rivers':rivers}).encode()))
         value={'exit_code':0,'all_workers_exited':state['fault']!='worker',
             'memory':{'guard_triggered':state['fault']=='guard','peak_rss_bytes':100},
             'cli_seconds':10000 if diagnostic else 5 if warm else 10,'rpc_by_operation':[],'all_rpc_operations':[]}
@@ -103,6 +108,16 @@ def test_cache_pairs_exclude_diagnostic_from_medians(mocked):
     for row in d['runs']:
         raw=zlib.decompress(base64.b64decode(row['trace_zlib_base64']))
         assert profile.hashlib.sha256(raw).hexdigest()==row['trace_sha256']
+
+
+def test_handoff_bytes_include_files_outside_top_100(mocked):
+    args,report,_,state,_=mocked;state['publication_files']=101
+    assert profile.main(args)==0
+    runs=json.loads(report.read_text())['runs']
+    for row in runs:
+        value=row['publication_record_files'];count=0 if row['mode']=='incremental' else 101
+        assert value['files']==count and value['bytes']==100*count and value['chunks']==3*count
+        assert value['counts']=={'node_ids':2*count,'way_ids':count,'relation_ids':3*count}
 
 
 @pytest.mark.parametrize('fault',['output','cache','worker','guard'])
