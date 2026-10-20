@@ -1,0 +1,556 @@
+{
+  "schema_version": 1,
+  "date": "2026-10-20",
+  "scope": "Frozen OSM reference fixtures, not a regional PBF performance benchmark",
+  "response_measure": "UTF-8 compact JSON operation result bytes, excluding the worker envelope",
+  "worker_sha256": "6fecf7bf91a44f667286b088bb2bb0f591152345847aa7b5e6d6fb7f68d93882",
+  "rows": [
+    {
+      "case": "simple",
+      "river_id": "QTEST",
+      "layout": "compact",
+      "scale": "uniform",
+      "full_response_bytes": 12613,
+      "compact_response_bytes": 228,
+      "svg_bytes": 15621,
+      "svg_sha256": "1b13e1e5914a98a8d2aca9269be37dd14fccbae43927fc06fae9e94a08ca5b95"
+    },
+    {
+      "case": "simple",
+      "river_id": "QTEST",
+      "layout": "compact",
+      "scale": "proportional",
+      "full_response_bytes": 16215,
+      "compact_response_bytes": 229,
+      "svg_bytes": 19076,
+      "svg_sha256": "0bd3e5322351dd36a9b30e8a3964c79862c62b6558203c4d51ce269f84b34dd4"
+    },
+    {
+      "case": "simple",
+      "river_id": "QTEST",
+      "layout": "wide",
+      "scale": "uniform",
+      "full_response_bytes": 13087,
+      "compact_response_bytes": 229,
+      "svg_bytes": 16087,
+      "svg_sha256": "6c2dd51db9e7dd1b273ba057fec05d5c826e1e8a1cd907b28a18d0c153d03324"
+    },
+    {
+      "case": "simple",
+      "river_id": "QTEST",
+      "layout": "wide",
+      "scale": "proportional",
+      "full_response_bytes": 16689,
+      "compact_response_bytes": 230,
+      "svg_bytes": 19542,
+      "svg_sha256": "a03c71861de9e08f75c6ac2547d039d786b2eddf485491daf6c7db57ed0f3a13"
+    },
+    {
+      "case": "simple",
+      "river_id": "QTEST",
+      "layout": "metro",
+      "scale": "uniform",
+      "full_response_bytes": 13384,
+      "compact_response_bytes": 242,
+      "svg_bytes": 15878,
+      "svg_sha256": "901b3b1e815c9ab9eae3173f6d1057d7c18a2ea7bc4937e9e35fc44f3a71183d"
+    },
+    {
+      "case": "simple",
+      "river_id": "QTEST",
+      "layout": "metro",
+      "scale": "proportional",
+      "full_response_bytes": 16612,
+      "compact_response_bytes": 229,
+      "svg_bytes": 19025,
+      "svg_sha256": "8533dedc3796c8892edcd41a68d513e1f57db99481f41f75b2b9d024dee1b950"
+    },
+    {
+      "case": "side_stream",
+      "river_id": "QTEST",
+      "layout": "compact",
+      "scale": "uniform",
+      "full_response_bytes": 10893,
+      "compact_response_bytes": 228,
+      "svg_bytes": 13572,
+      "svg_sha256": "29b045875807bc32e74544e920fff286748c8e280f18a89e812f8fcbb016bdd3"
+    },
+    {
+      "case": "side_stream",
+      "river_id": "QTEST",
+      "layout": "compact",
+      "scale": "proportional",
+      "full_response_bytes": 16615,
+      "compact_response_bytes": 229,
+      "svg_bytes": 19067,
+      "svg_sha256": "4a7a8261db7c2ce48a83bf216b599a2ec6c6dcb570e83254a9fdc17234f39531"
+    },
+    {
+      "case": "side_stream",
+      "river_id": "QTEST",
+      "layout": "wide",
+      "scale": "uniform",
+      "full_response_bytes": 11840,
+      "compact_response_bytes": 229,
+      "svg_bytes": 14493,
+      "svg_sha256": "7f7fccc55021a5f1fcd2a6fa61acca65a5adebf4b9012eb81114da803350979b"
+    },
+    {
+      "case": "side_stream",
+      "river_id": "QTEST",
+      "layout": "wide",
+      "scale": "proportional",
+      "full_response_bytes": 17562,
+      "compact_response_bytes": 230,
+      "svg_bytes": 19988,
+      "svg_sha256": "17a10e19a96b75454fe023e2c99f228079557a3d9be57e7133d0972a53941df8"
+    },
+    {
+      "case": "side_stream",
+      "river_id": "QTEST",
+      "layout": "metro",
+      "scale": "uniform",
+      "full_response_bytes": 12109,
+      "compact_response_bytes": 241,
+      "svg_bytes": 14298,
+      "svg_sha256": "8e18d3167b80d886e2698fd3ac9eab45d7077c512b64a7cc3d3cf076f09335cc"
+    },
+    {
+      "case": "side_stream",
+      "river_id": "QTEST",
+      "layout": "metro",
+      "scale": "proportional",
+      "full_response_bytes": 16431,
+      "compact_response_bytes": 229,
+      "svg_bytes": 18499,
+      "svg_sha256": "f06b74ec139689e91ca7c0f7f0c0597bac1ee1cb5da4a7d07941ea08dcd8b19d"
+    },
+    {
+      "case": "osm_relation",
+      "river_id": "R901",
+      "layout": "compact",
+      "scale": "uniform",
+      "full_response_bytes": 11659,
+      "compact_response_bytes": 227,
+      "svg_bytes": 13167,
+      "svg_sha256": "aef92ec775ac7c314143342591071791db8583e09e10cb0c90a21c44aad84f4b"
+    },
+    {
+      "case": "osm_relation",
+      "river_id": "R901",
+      "layout": "compact",
+      "scale": "proportional",
+      "full_response_bytes": 15226,
+      "compact_response_bytes": 228,
+      "svg_bytes": 16622,
+      "svg_sha256": "61300389e67c2064d69418b88a0d48fc9ebe5c4350259d24a6439ce637182703"
+    },
+    {
+      "case": "osm_relation",
+      "river_id": "R901",
+      "layout": "wide",
+      "scale": "uniform",
+      "full_response_bytes": 12368,
+      "compact_response_bytes": 228,
+      "svg_bytes": 13856,
+      "svg_sha256": "151732ff88c67a4e90b312560f4de56644e6ce459cd506f5f7f67688c4e7d431"
+    },
+    {
+      "case": "osm_relation",
+      "river_id": "R901",
+      "layout": "wide",
+      "scale": "proportional",
+      "full_response_bytes": 15935,
+      "compact_response_bytes": 229,
+      "svg_bytes": 17311,
+      "svg_sha256": "175344535c0e0508808635854d70efba57a49dce4a3b6094bc03c677b43ab1b5"
+    },
+    {
+      "case": "osm_relation",
+      "river_id": "R901",
+      "layout": "metro",
+      "scale": "uniform",
+      "full_response_bytes": 11164,
+      "compact_response_bytes": 227,
+      "svg_bytes": 12625,
+      "svg_sha256": "c121c32c5888c5aa4d565cee5a65b5787fbaa45bf4f0e7bc14ebccdc5750efa7"
+    },
+    {
+      "case": "osm_relation",
+      "river_id": "R901",
+      "layout": "metro",
+      "scale": "proportional",
+      "full_response_bytes": 14731,
+      "compact_response_bytes": 228,
+      "svg_bytes": 16080,
+      "svg_sha256": "151f6f96637c38ee66109ccb0838498135dd944d55aef7657ed1074064ab06b4"
+    },
+    {
+      "case": "rhumekanal",
+      "river_id": "Q141637948",
+      "layout": "compact",
+      "scale": "uniform",
+      "full_response_bytes": 15611,
+      "compact_response_bytes": 233,
+      "svg_bytes": 19197,
+      "svg_sha256": "fb199882ae3610f191a6d20f6dd0f34e15dec64dda0788c7d85c3d567faabaf2"
+    },
+    {
+      "case": "rhumekanal",
+      "river_id": "Q141637948",
+      "layout": "compact",
+      "scale": "proportional",
+      "full_response_bytes": 19259,
+      "compact_response_bytes": 234,
+      "svg_bytes": 22662,
+      "svg_sha256": "d6bdc67b946d0e446e5d6bd8801916f5a55ddd9a192a6191f7a00feb4d56085f"
+    },
+    {
+      "case": "rhumekanal",
+      "river_id": "Q141637948",
+      "layout": "wide",
+      "scale": "uniform",
+      "full_response_bytes": 16793,
+      "compact_response_bytes": 234,
+      "svg_bytes": 20347,
+      "svg_sha256": "9945300182eeb5e74f99a5177454efc04b0f719cee5782c23ad33556e862ed1e"
+    },
+    {
+      "case": "rhumekanal",
+      "river_id": "Q141637948",
+      "layout": "wide",
+      "scale": "proportional",
+      "full_response_bytes": 20441,
+      "compact_response_bytes": 235,
+      "svg_bytes": 23812,
+      "svg_sha256": "7bc5c846e65e649c80d755c45a12458b735ec8bb9b9cf653994a32b37be48f6e"
+    },
+    {
+      "case": "rhumekanal",
+      "river_id": "Q141637948",
+      "layout": "metro",
+      "scale": "uniform",
+      "full_response_bytes": 15763,
+      "compact_response_bytes": 246,
+      "svg_bytes": 18949,
+      "svg_sha256": "66d9e26ee0e20434bab4b77d1caf81aa317cc8b86c1e3d51fe4dbc5512ef4d29"
+    },
+    {
+      "case": "rhumekanal",
+      "river_id": "Q141637948",
+      "layout": "metro",
+      "scale": "proportional",
+      "full_response_bytes": 19955,
+      "compact_response_bytes": 247,
+      "svg_bytes": 22999,
+      "svg_sha256": "18d34e48d75c88ad400fe97b769f611a2628d396958c7c38c39bb9034fe4a61c"
+    },
+    {
+      "case": "rhumekanal_old",
+      "river_id": "W202939662",
+      "layout": "compact",
+      "scale": "uniform",
+      "full_response_bytes": 15611,
+      "compact_response_bytes": 233,
+      "svg_bytes": 19194,
+      "svg_sha256": "21a2376b5f697bb460a085149292997c28acb6322c536bf1928053371ee4daef"
+    },
+    {
+      "case": "rhumekanal_old",
+      "river_id": "W202939662",
+      "layout": "compact",
+      "scale": "proportional",
+      "full_response_bytes": 19259,
+      "compact_response_bytes": 234,
+      "svg_bytes": 22659,
+      "svg_sha256": "dd5ed8fb7741cfb12cf0e78116df719ee438b1c12c4839242158e0266dad44db"
+    },
+    {
+      "case": "rhumekanal_old",
+      "river_id": "W202939662",
+      "layout": "wide",
+      "scale": "uniform",
+      "full_response_bytes": 16793,
+      "compact_response_bytes": 234,
+      "svg_bytes": 20344,
+      "svg_sha256": "8fd27681e95e7c949c2cc02006882a69cb06d6491993d31d8568b030a80e8d67"
+    },
+    {
+      "case": "rhumekanal_old",
+      "river_id": "W202939662",
+      "layout": "wide",
+      "scale": "proportional",
+      "full_response_bytes": 20441,
+      "compact_response_bytes": 235,
+      "svg_bytes": 23809,
+      "svg_sha256": "267686d8ab31cc37c12917e6ff358d7907b4873032b52bbd2b5eeddb6e7f5022"
+    },
+    {
+      "case": "rhumekanal_old",
+      "river_id": "W202939662",
+      "layout": "metro",
+      "scale": "uniform",
+      "full_response_bytes": 15763,
+      "compact_response_bytes": 246,
+      "svg_bytes": 18946,
+      "svg_sha256": "6bb4382c919a97eb264a0b3026f4899062c74156004566b33027ba8c905ab499"
+    },
+    {
+      "case": "rhumekanal_old",
+      "river_id": "W202939662",
+      "layout": "metro",
+      "scale": "proportional",
+      "full_response_bytes": 19955,
+      "compact_response_bytes": 247,
+      "svg_bytes": 22996,
+      "svg_sha256": "cbccafec4f0bd92ee0f0b9ada8fc4ba9513abf426b924c2fd0253434e25f5703"
+    },
+    {
+      "case": "muehlengraben",
+      "river_id": "Q89992007",
+      "layout": "compact",
+      "scale": "uniform",
+      "full_response_bytes": 29371,
+      "compact_response_bytes": 233,
+      "svg_bytes": 41676,
+      "svg_sha256": "f3b0869896674b5186f9b7f610b78186f444936f558f3f8ce1b1ed45d23b47a6"
+    },
+    {
+      "case": "muehlengraben",
+      "river_id": "Q89992007",
+      "layout": "compact",
+      "scale": "proportional",
+      "full_response_bytes": 30786,
+      "compact_response_bytes": 233,
+      "svg_bytes": 43109,
+      "svg_sha256": "2d81bdffa604926a72a66f4926308d33d3c022d4cb0afecc8e7af947196538c6"
+    },
+    {
+      "case": "muehlengraben",
+      "river_id": "Q89992007",
+      "layout": "wide",
+      "scale": "uniform",
+      "full_response_bytes": 31499,
+      "compact_response_bytes": 234,
+      "svg_bytes": 43756,
+      "svg_sha256": "085195fa873433880288fcf8c00861134750ac8269ab376d0e7651481b93f32a"
+    },
+    {
+      "case": "muehlengraben",
+      "river_id": "Q89992007",
+      "layout": "wide",
+      "scale": "proportional",
+      "full_response_bytes": 32914,
+      "compact_response_bytes": 234,
+      "svg_bytes": 45189,
+      "svg_sha256": "788e5630983539744d6901e8e9e36e7b73aaab938cccc6c59fb8e370982ffb35"
+    },
+    {
+      "case": "muehlengraben",
+      "river_id": "Q89992007",
+      "layout": "metro",
+      "scale": "uniform",
+      "full_response_bytes": 32507,
+      "compact_response_bytes": 247,
+      "svg_bytes": 43089,
+      "svg_sha256": "7e73244284477b9db2416429401041f2bc4cdba467e93b408af0002ea6e8f193"
+    },
+    {
+      "case": "muehlengraben",
+      "river_id": "Q89992007",
+      "layout": "metro",
+      "scale": "proportional",
+      "full_response_bytes": 34852,
+      "compact_response_bytes": 247,
+      "svg_bytes": 45360,
+      "svg_sha256": "a944a1b70b6493f094c04078a25b3a4baeb1c4b2c9e922a07c928ce2ac04bfce"
+    },
+    {
+      "case": "edge_cases",
+      "river_id": "R100",
+      "layout": "compact",
+      "scale": "uniform",
+      "full_response_bytes": 19199,
+      "compact_response_bytes": 227,
+      "svg_bytes": 24942,
+      "svg_sha256": "62293daee655dad607602c2ff9a8f4e0b234296a1a9d75e2fa3a000f3328f40a"
+    },
+    {
+      "case": "edge_cases",
+      "river_id": "R100",
+      "layout": "compact",
+      "scale": "proportional",
+      "full_response_bytes": 27426,
+      "compact_response_bytes": 228,
+      "svg_bytes": 32851,
+      "svg_sha256": "0ea7238c835b6eeed70150e8ea3379dc494e18771ff2796216b36254be5bb3e6"
+    },
+    {
+      "case": "edge_cases",
+      "river_id": "R100",
+      "layout": "wide",
+      "scale": "uniform",
+      "full_response_bytes": 21918,
+      "compact_response_bytes": 228,
+      "svg_bytes": 27579,
+      "svg_sha256": "c8a3cdf1ef364f2f4e306b58e2d9fd85bbb840f58bb97618a1038257ccd36b2d"
+    },
+    {
+      "case": "edge_cases",
+      "river_id": "R100",
+      "layout": "wide",
+      "scale": "proportional",
+      "full_response_bytes": 30145,
+      "compact_response_bytes": 229,
+      "svg_bytes": 35488,
+      "svg_sha256": "dd753d5ab68cce871d1e914a9f4f7d9796f05b92d2df286512426b1ee1d2bc30"
+    },
+    {
+      "case": "edge_cases",
+      "river_id": "R100",
+      "layout": "metro",
+      "scale": "uniform",
+      "full_response_bytes": 21137,
+      "compact_response_bytes": 241,
+      "svg_bytes": 25912,
+      "svg_sha256": "c447badebe096b29894236ff5fd0046aa949e67103dbac40e014056ab47835b2"
+    },
+    {
+      "case": "edge_cases",
+      "river_id": "R100",
+      "layout": "metro",
+      "scale": "proportional",
+      "full_response_bytes": 27350,
+      "compact_response_bytes": 228,
+      "svg_bytes": 31969,
+      "svg_sha256": "b970777baa6723aa1ba28aac071278dae5958b72dda3b305406efafc99a5d6ec"
+    },
+    {
+      "case": "equal_paths",
+      "river_id": "R100",
+      "layout": "compact",
+      "scale": "uniform",
+      "full_response_bytes": 19199,
+      "compact_response_bytes": 227,
+      "svg_bytes": 24942,
+      "svg_sha256": "62293daee655dad607602c2ff9a8f4e0b234296a1a9d75e2fa3a000f3328f40a"
+    },
+    {
+      "case": "equal_paths",
+      "river_id": "R100",
+      "layout": "compact",
+      "scale": "proportional",
+      "full_response_bytes": 27426,
+      "compact_response_bytes": 228,
+      "svg_bytes": 32851,
+      "svg_sha256": "0ea7238c835b6eeed70150e8ea3379dc494e18771ff2796216b36254be5bb3e6"
+    },
+    {
+      "case": "equal_paths",
+      "river_id": "R100",
+      "layout": "wide",
+      "scale": "uniform",
+      "full_response_bytes": 21918,
+      "compact_response_bytes": 228,
+      "svg_bytes": 27579,
+      "svg_sha256": "c8a3cdf1ef364f2f4e306b58e2d9fd85bbb840f58bb97618a1038257ccd36b2d"
+    },
+    {
+      "case": "equal_paths",
+      "river_id": "R100",
+      "layout": "wide",
+      "scale": "proportional",
+      "full_response_bytes": 30145,
+      "compact_response_bytes": 229,
+      "svg_bytes": 35488,
+      "svg_sha256": "dd753d5ab68cce871d1e914a9f4f7d9796f05b92d2df286512426b1ee1d2bc30"
+    },
+    {
+      "case": "equal_paths",
+      "river_id": "R100",
+      "layout": "metro",
+      "scale": "uniform",
+      "full_response_bytes": 21137,
+      "compact_response_bytes": 241,
+      "svg_bytes": 25912,
+      "svg_sha256": "c447badebe096b29894236ff5fd0046aa949e67103dbac40e014056ab47835b2"
+    },
+    {
+      "case": "equal_paths",
+      "river_id": "R100",
+      "layout": "metro",
+      "scale": "proportional",
+      "full_response_bytes": 27350,
+      "compact_response_bytes": 228,
+      "svg_bytes": 31969,
+      "svg_sha256": "b970777baa6723aa1ba28aac071278dae5958b72dda3b305406efafc99a5d6ec"
+    }
+  ],
+  "comparisons": 48,
+  "full_response_bytes": 957056,
+  "compact_response_bytes": 11188,
+  "removed_response_bytes": 945868,
+  "reduction_percent": 98.83099839507824,
+  "all_svg_bytes_equal": true,
+  "retained_stats_unchanged": true,
+  "regional_runtime_or_rss_claim": null,
+  "implementation_commit": "bb469f897702b85ecfe35485341cd2ff8fc2cf48",
+  "fixture_inputs": [
+    {
+      "case": "simple",
+      "filename": "simple_river.json",
+      "river_id": "QTEST",
+      "old_canal": false,
+      "sha256": "2dffb51dfe8c27d9ea71fa45a7b66174d3e398d79668d80f6ec6630b3b0e1de5"
+    },
+    {
+      "case": "side_stream",
+      "filename": "multiway_side_stream.json",
+      "river_id": "QTEST",
+      "old_canal": false,
+      "sha256": "eb811748901176b189861493a016136cfef20c6800e50d233a7f4ed541950088"
+    },
+    {
+      "case": "osm_relation",
+      "filename": "multiway_side_stream.json",
+      "river_id": "R901",
+      "old_canal": false,
+      "sha256": "eb811748901176b189861493a016136cfef20c6800e50d233a7f4ed541950088"
+    },
+    {
+      "case": "rhumekanal",
+      "filename": "rhumekanal_terminal_connections.json",
+      "river_id": "Q141637948",
+      "old_canal": false,
+      "sha256": "692e8d12214e33b6c99b9e3f73c8e7982091ea78e6e6eb3adc81172b91954d3e"
+    },
+    {
+      "case": "rhumekanal_old",
+      "filename": "rhumekanal_terminal_connections.json",
+      "river_id": "W202939662",
+      "old_canal": true,
+      "sha256": "692e8d12214e33b6c99b9e3f73c8e7982091ea78e6e6eb3adc81172b91954d3e"
+    },
+    {
+      "case": "muehlengraben",
+      "filename": "muehlengraben_terminal_and_lake.json",
+      "river_id": "Q89992007",
+      "old_canal": false,
+      "sha256": "2536411ff8000fd9cf6b387dfad440138f95bff88f1f45af209c03739de29a48"
+    },
+    {
+      "case": "edge_cases",
+      "filename": "graph_contract_edges.json",
+      "river_id": "R100",
+      "old_canal": false,
+      "sha256": "2b844b2fc1f6bfa775ac2ce571efb7d1a58de056c4742b1fd92c03ab4470d8d5"
+    },
+    {
+      "case": "equal_paths",
+      "filename": "graph_contract_edges.json",
+      "river_id": "R100",
+      "old_canal": false,
+      "sha256": "2b844b2fc1f6bfa775ac2ce571efb7d1a58de056c4742b1fd92c03ab4470d8d5"
+    }
+  ]
+}
