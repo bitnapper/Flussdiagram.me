@@ -102,6 +102,9 @@ Maßgeblich ist die [aktuelle Rust-Kern-Roadmap](docs/rust-core-roadmap.md).
 Schema 117 berechnet native Cachefingerprints auf der gehaltenen PBF-Quelle;
 gültige Treffer überspringen den Gewässerexport und die Python-Materialisierung.
 Vertrag und Messung: [Native Cachevorbereitung](docs/native-cache-preparation.md).
+Schema 119 schreibt modellabhängige Veröffentlichungs-Records vor Freigabe des
+nativen Batch-Datensatzes; Metadaten- und GeoJSON-Prüfungen verwenden diese
+kompaktere Sicht. [Vertrag und Abnahme](docs/compact-native-publication-records.md).
 Schema 118 berechnet Modell-QA auf dem gehaltenen Batch-Datensatz vor dessen
 Freigabe; [Vertrag und Abnahme](docs/native-batch-qa.md).
 `scripts/build-regional-site.sh` bleibt

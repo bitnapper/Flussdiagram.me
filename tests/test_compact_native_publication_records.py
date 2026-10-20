@@ -5,7 +5,6 @@ import json
 import pytest
 
 from riverfahrplan.native_regional import RetainedRegionalIndex
-from riverfahrplan.native_model import read_retained_native_publication
 from riverfahrplan.osm import OsmDataset
 from riverfahrplan.publication_file_rust import _read
 from riverfahrplan.pipeline import process
@@ -114,3 +113,23 @@ def test_corrupt_ack_releases_every_model_and_removes_temporary_files(worker, os
         assert session.stats() == before and all(not path.exists() for path in paths)
         result = build(None, tmp_path/'retry', session, retained=True, **options)
         assert result['summary']['failed_rivers'] == 0 and session.stats() == before
+
+
+@pytest.mark.parametrize('workers', [1, 2])
+@pytest.mark.parametrize('invalid', ['graph', 'qa', 'file', 'option'])
+def test_invalid_contract_does_not_create_files_or_change_owner(invalid, workers, worker, osmium, tmp_path):
+    path = pbf_fixtures.make_pbf(data().to_overpass_json(), tmp_path/'input.pbf', osmium)
+    with RustWorkerSession(worker) as session:
+        region = RetainedRegionalIndex(OsmDataset(), session, [path], osmium,
+            owns_dataset=True, native_preparation=True)
+        try:
+            file = tmp_path/'publication.jsonl'; before = session.stats()
+            job = dict(river_id='QTEST', save_as='model', publication=dict(
+                output_path=str(file), record_limit_bytes=session._response_limit))
+            if invalid == 'file': job.pop('publication')
+            with pytest.raises(ValueError):
+                session.dataset_regional_model_batch(region.key, [job], workers=workers,
+                    include_graph=invalid != 'graph', prepare_qa=invalid != 'qa',
+                    prepare_publication=invalid != 'option')
+            assert not file.exists() and session.stats() == before
+        finally: region.close()

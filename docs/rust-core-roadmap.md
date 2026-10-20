@@ -109,3 +109,11 @@ belegt über vier Builds 1.056 bytegleiche Dateien, 32 gleiche Render-States und
 Variante und Schwankungen auch unveränderter Phasen wird daraus kein zusätzlicher
 Gesamtzeit-/Speichergewinn abgeleitet. Als nächste Grenze bleiben die übrigen
 Veröffentlichungsadapter auf der gehaltenen Quelle und dem gehaltenen Modell.
+
+## Modellabhängige Veröffentlichungs-Records
+
+[Schema 119](compact-native-publication-records.md) ersetzt den vollständigen
+Gewässerexport vor dem Modellbatch durch die aus dem fertigen Modell abgeleiteten
+Geometrie- und Metadatenabhängigkeiten. Bestehende Ausgabe-/Provenienzprüfungen und
+sämtliche Relationsidentitäten bleiben erhalten. Die nächsten Grenzen sind die
+GeoJSON-Geometrieübergabe an Rust und die verbleibende Python-Modellrekonstruktion.

@@ -72,7 +72,7 @@ impl Store {
             || jobs.len() > 1024
         {
             return Err(
-                "regional model batch requires schema 85/86 or schema 118 with prepared QA and graph, workers=1..32 and at most 1024 jobs".into(),
+                "regional model batch requires schema 85/86, schema 118 with QA and graph, or schema 119 with publication files, workers=1..32 and at most 1024 jobs".into(),
             );
         }
         if !self.datasets.contains_key(key) || !self.regional_indices.contains_key(key) {

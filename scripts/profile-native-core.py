@@ -4,6 +4,7 @@ import argparse
 import base64
 import cProfile
 import hashlib
+import gzip
 import importlib.util
 import json
 import os
@@ -267,6 +268,13 @@ def main(argv=None):
             trace_encoding='zlib+base64 of original UTF-8 JSON measurement', trace_sha256=hashlib.sha256(raw).hexdigest(),
             trace_zlib_base64=base64.b64encode(packed).decode('ascii'))
         assert zlib.decompress(base64.b64decode(row['trace_zlib_base64']))==raw
+        river_details = json.loads(gzip.decompress((output/'build-metrics-details.json.gz').read_bytes()))['rivers']
+        publication_files = [r['native_model_batch']['publication_records'] for r in river_details
+            if r.get('native_model_batch', {}).get('publication_records')]
+        row['publication_record_files'] = dict(files=len(publication_files),
+            bytes=sum(r['bytes'] for r in publication_files), chunks=sum(r['chunks'] for r in publication_files),
+            counts={k:sum(r['counts'][k] for r in publication_files) for k in ('node_ids','way_ids','relation_ids')},
+            scope='Per-river native batch handoff files in measured metrics; excludes final regional publication view.')
         if 'python_profile' in value: row['python_profile'] = value['python_profile']
         proof['runs'].append(row); save(args.report,proof)
         print(pair,mode,round(row['cli_seconds'],3),summary['rendered_rivers'],summary['reused_rivers'],len(hashes),flush=True)

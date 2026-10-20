@@ -69,7 +69,12 @@ def test_hits_skip_export_and_corrupt_artifact_rebuilds(batch, worker, osmium, t
         monkeypatch.setattr(RetainedRegionalIndex, 'subset_for', observed)
         rebuilt = build(None,target,session,retained=True,incremental=True,**options)
         assert rebuilt['summary']['reused_rivers'] == 1
-        assert seen == ['QTEST']
+        assert seen == ([] if batch else ['QTEST'])
+        if batch:
+            metrics = json.loads((target/'build-metrics.json').read_text())
+            assert metrics['native_model_batch_requests'] == 1
+            miss = next(row for row in metrics['rivers'] if row['wikidata_id'] == 'QTEST')
+            assert miss['native_model_batch']['publication_records']['bytes'] > 0
         assert artifacts(target) == expected
         assert session.stats() == before
 

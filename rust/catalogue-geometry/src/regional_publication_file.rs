@@ -20,7 +20,7 @@ struct Request {
 }
 
 pub(super) fn write(data: &pbf::Imported, value: Value) -> Result<Value, String> {
-    let r: Request = serde_json::from_value(value).map_err(|e| e.to_string())?;
+    let mut r: Request = serde_json::from_value(value).map_err(|e| e.to_string())?;
     if !matches!(r.schema_version, 108 | 110)
         || r.record_limit_bytes == 0
         || r.record_limit_bytes == u64::MAX
@@ -34,8 +34,8 @@ pub(super) fn write(data: &pbf::Imported, value: Value) -> Result<Value, String>
         }
         let mut selected = regional_records::publication_selection(
             data,
-            r.river_way_ids,
-            r.river_bounds,
+            std::mem::take(&mut r.river_way_ids),
+            std::mem::take(&mut r.river_bounds),
             Vec::new(),
         )?;
         selected.node_ids.clear();
@@ -46,9 +46,9 @@ pub(super) fn write(data: &pbf::Imported, value: Value) -> Result<Value, String>
     } else {
         regional_records::publication_selection_files(
             data,
-            r.river_way_ids,
-            r.river_bounds,
-            r.files,
+            std::mem::take(&mut r.river_way_ids),
+            std::mem::take(&mut r.river_bounds),
+            std::mem::take(&mut r.files),
             r.input_limit_bytes,
         )?
     };
