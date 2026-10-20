@@ -75,7 +75,7 @@ def main():
         path = work/f'{phase}-plan.json'
         plan = subprocess.run(invocation+['--plan', str(path)], capture_output=True, env=environment, cwd=install, timeout=120)
         assert plan.returncode == 0, plan.stderr.decode()
-        assert json.loads(path.read_bytes()) == expected_plan
+        assert json.loads(path.read_bytes()) == json.loads(json.dumps(expected_plan))
         if phase == 'repair_index': (output/'site/web-index.json').write_text('damaged')
         print('starting '+phase, flush=True); started = time.perf_counter()
         run = subprocess.run(invocation, capture_output=True, env=environment, cwd=install, timeout=900)

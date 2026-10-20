@@ -15,7 +15,7 @@ export = module('native_defaults_reference', ROOT/'scripts/export-native-default
 
 def test_compiled_profile_matches_reference():
     actual = json.loads((ROOT/'rust/catalogue-geometry/native-defaults.json').read_text())
-    assert actual == export.defaults()
+    assert actual == json.loads(json.dumps(export.defaults()))
     text = json.dumps(actual)
     assert 'site-packages' not in text and '/root/' not in text
 
@@ -56,7 +56,7 @@ def test_native_prepared_plan_matches_python(configured, worker, tmp_path, layou
                             incremental=True, areas=True, waterbodies=True, publication=publication)
     if expected.get('website') is None:
         expected.pop('website', None)
-    assert json.loads(path.read_text()) == expected
+    assert json.loads(path.read_text()) == json.loads(json.dumps(expected))
     assert not Path(baseline['output_path']).exists()
     assert call(worker, args).returncode == 1
 
