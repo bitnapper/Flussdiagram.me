@@ -60,6 +60,11 @@ Records, QA und denselben Cachefingerprints.
 
 ## Gezielte Prüfung
 
+Der [vollständige Prüfnachweis](migration-proofs/full-suite-schema120-20261020.json)
+umfasst 12.121 Python-Tests, 79 Rust-Tests, fmt, Clippy mit `-D warnings` und den
+installierten Wheel-Smoke-Test außerhalb des Repositorys. Quelle und Binärdatei
+werden vor den realen Messungen gegen die getesteten Fingerprints abgeglichen.
+
 116 gezielte Tests umfassen 42 neue GeoJSON-Prüfungen sowie die bisherigen
 kompakten Records, vorbereitete QA und den Profiler. Acht Referenzfälle werden
 seriell und parallel gegen den bisherigen nativen Dateiadapter und die unabhängige
