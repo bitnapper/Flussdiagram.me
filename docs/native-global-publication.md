@@ -94,9 +94,37 @@ Wasserflächenfälle. Weitere Tests prüfen Treffer, Erstaktivierung, Teilfehler
 leere Auswahl, Datei- und Verzeichnisschäden, beide Journalpositionen, Symlinks,
 knappes gemeinsames Budget und Python-Kommandowächter.
 
-Die reale Abnahme und die vollständigen Prüfergebnisse werden unter
-`docs/migration-proofs/` gesichert. Daraus folgt kein allgemeiner Performance-
-oder RSS-Gewinn und keine vollständige regionale Abnahme.
+Geprüft sind 12.635 Python-Tests einschließlich 89 neuer Integrationsfälle,
+91 Rust-Tests, Rustfmt, Clippy mit `-D warnings`, Release-Build und der
+Wheel-Installationstest. [Vollständiger Prüfstand](migration-proofs/native-global-publication-validation-20261020.json).
+
+Die [reale Abnahme](migration-proofs/native-global-publication-20261020.json)
+verwendet den fixierten Niedersachsen-PBF und dieselben 32 Gewässer wie die
+Wasserflächen-Abnahme. Der Bestand umfasst 620 öffentliche Dateien,
+12.205 Katalogfeatures (12.085 Fließgewässer und 120 Wasserflächen) und
+161 Kacheln.
+
+| Lauf | Nativer Prozess | Ergebnis |
+| --- | --- | --- |
+| Frischer Ausgabecache | 81,49 s | 32 Flüsse, 120 Wasserflächen und globaler Datenbestand |
+| Vollständiger Treffer | 13,55 s | 32 Gewässertreffer, Wasserflächen und globale Daten wiederverwendet |
+| Beschädigter Browserindex | 17,60 s | Gesamter Daten-Snapshot identisch wiederhergestellt; keine neuen Flussmodelle |
+
+64 Fluss-JSON-/GeoJSON-Dateien und alle 361 Dateien des Wasserflächen-Snapshots
+sind bytegleich zur vorherigen realen Abnahme. Die Fluss-SVGs wechseln bewusst
+in den eingebetteten Modus. Modell- und Structural-QA bleiben vollständig gleich;
+alle abschließenden Retained-Zähler sind null. PBF, Worker, osmium und 481
+getrackte Quell-/Testdateien werden vor und nach jeder Phase geprüft. Pläne,
+Originalberichte und Dateihashes sind im Nachweis gesichert. Das ausführbare
+[Prüfskript](../scripts/check-native-global-publication.py) bleibt bewusst Python.
+
+Der Referenzlauf übernimmt die 96 bestätigten Flussdateien als Eingaben und
+berechnet Manifest, vollständigen Katalog, Wasserflächen, Browserindex und
+Kacheln unabhängig in Python. Alle 620 öffentlichen Dateien stimmen bytegenau
+mit diesem Referenzbestand überein. Der genaue Vergleichsumfang steht im Nachweis.
+Die Einzelzeiten sind kein kontrollierter Sprach-/Backendvergleich. Daraus
+folgt kein allgemeiner Performance- oder RSS-Gewinn und keine vollständige
+regionale Abnahme.
 
 Es folgen die Einbindung der vorhandenen nativen HTML-/SEO-Stufen und
 Webressourcen, ein installiertes natives Laufzeitprofil und die abschließende
