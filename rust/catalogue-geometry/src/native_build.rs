@@ -1,4 +1,6 @@
-//! Direct PBF-to-river-files execution. Regional website/cache orchestration is separate.
+//! Direct PBF-to-river-files execution with native cache and checkpoint recovery.
+#[path = "native_build_cache.rs"]
+mod cache;
 use super::*;
 use serde::Deserialize;
 use sha2::{Digest, Sha256};
@@ -10,6 +12,8 @@ use std::time::Instant;
 #[serde(deny_unknown_fields)]
 pub(super) struct Request {
     schema_version: u32,
+    #[serde(default)]
+    incremental: bool,
     paths: Vec<String>,
     osmium_command: String,
     filters: Vec<String>,
@@ -25,8 +29,8 @@ pub(super) struct Request {
     output_path: PathBuf,
 }
 
-// This invocation exclusively owns a new output directory. Fatal errors remove
-// its partial output; an existing directory is never adopted or overwritten.
+// Preserve existing output and every completed river checkpoint on fatal errors.
+// Roll back only a new output directory without a completed checkpoint.
 struct Output {
     path: PathBuf,
     committed: bool,
@@ -136,11 +140,22 @@ fn publish(
 pub(super) fn run(mut r: Request) -> Result<Value, String> {
     validate(&r)?;
     let started = Instant::now();
-    fs::create_dir(&r.output_path).map_err(|e| format!("new native output directory: {e}"))?;
+    let existing = r.output_path.try_exists().map_err(|e| e.to_string())?;
+    if existing && !r.incremental {
+        return Err("new native output directory already exists".into());
+    }
+    if !existing {
+        fs::create_dir(&r.output_path).map_err(|e| e.to_string())?;
+    }
     let mut output = Output {
         path: r.output_path.clone(),
-        committed: false,
+        committed: existing,
     };
+    let _lock = cache::initialize(&r.output_path, existing)?;
+    if !existing {
+        fs::create_dir(r.output_path.join("rivers")).map_err(|e| e.to_string())?;
+    }
+    cache::recover(&r.output_path)?;
     let staging = tempfile::Builder::new()
         .prefix(".riverfahrplan-build-")
         .tempdir_in(&r.output_path)
@@ -194,74 +209,132 @@ pub(super) fn run(mut r: Request) -> Result<Value, String> {
         Some(r.river_ids.iter().cloned().collect()),
     )?;
     let structural_qa_seconds = phase.elapsed().as_secs_f64();
+    let signature = cache::signature(&r)?;
+    let mut reused_count = 0;
     let mut rows = Vec::new();
     let mut batches = Vec::new();
     for (number, ids) in r.river_ids.chunks(r.batch_size).enumerate() {
-        let jobs: Vec<batch::Job> = ids
+        let checks: Vec<_> = ids
+            .iter()
+            .map(|id| {
+                let started = Instant::now();
+                let hit = if r.incremental {
+                    cache::reused(&r.output_path, &signature, id, r.file_limit_bytes)
+                } else {
+                    None
+                };
+                (hit, started.elapsed().as_secs_f64())
+            })
+            .collect();
+        let pending: Vec<_> = ids
             .iter()
             .enumerate()
-            .map(|(i, id)| {
-                serde_json::from_value(json!({"river_id":id,"save_as":format!("job-{i}"),
-                "publication":{"output_path":work.join(format!("{i}.jsonl")),
-                "geojson_output_path":work.join(format!("{i}.geojson")),
-                "metadata_output_path":work.join(format!("{i}.metadata.json")),
-                "record_limit_bytes":r.file_limit_bytes}}))
-                .map_err(|e| e.to_string())
-            })
-            .collect::<Result<_, _>>()?;
-        let phase = Instant::now();
-        let batch = store.regional_model_batch(
-            "region",
-            123,
-            jobs,
-            r.model_configuration.clone(),
-            batch::Options {
-                include_graph: true,
-                prepare_qa: true,
-                prepare_publication: true,
-                prepare_geojson: true,
-                prepare_metadata: true,
-            },
-            r.workers,
-        )?;
-        batches.push(
-            json!({"batch":number+1,"seconds":phase.elapsed().as_secs_f64(),
-            "execution":batch["execution"],"parallel":batch.get("parallel"),"jobs":ids.len()}),
-        );
+            .filter(|(i, _)| checks[*i].0.is_none())
+            .collect();
+        let mut batch_rows = std::collections::VecDeque::new();
+        if !pending.is_empty() {
+            let jobs: Vec<batch::Job> = pending
+                .iter()
+                .map(|(i, id)| {
+                    serde_json::from_value(json!({"river_id":id,"save_as":format!("job-{i}"),
+                    "publication":{"output_path":work.join(format!("{i}.jsonl")),
+                    "geojson_output_path":work.join(format!("{i}.geojson")),
+                    "metadata_output_path":work.join(format!("{i}.metadata.json")),
+                    "record_limit_bytes":r.file_limit_bytes}}))
+                    .map_err(|e| e.to_string())
+                })
+                .collect::<Result<_, _>>()?;
+            let phase = Instant::now();
+            let batch = store.regional_model_batch(
+                "region",
+                123,
+                jobs,
+                r.model_configuration.clone(),
+                batch::Options {
+                    include_graph: true,
+                    prepare_qa: true,
+                    prepare_publication: true,
+                    prepare_geojson: true,
+                    prepare_metadata: true,
+                },
+                r.workers,
+            )?;
+            batches.push(json!({"batch":number+1,"seconds":phase.elapsed().as_secs_f64(),
+                "execution":batch["execution"],"parallel":batch.get("parallel"),"jobs":pending.len()}));
+            batch_rows.extend(
+                batch["jobs"]
+                    .as_array()
+                    .ok_or("invalid native batch rows")?
+                    .iter()
+                    .cloned(),
+            );
+        }
         for (i, id) in ids.iter().enumerate() {
             let key = format!("job-{i}");
-            let mut row = batch["jobs"][i].clone();
-            if row["river_id"] != *id {
-                return Err("native batch identity mismatch".into());
-            }
-            row.as_object_mut()
-                .ok_or("invalid batch row")?
-                .remove("retained");
-            for field in ["publication", "geojson", "metadata"] {
-                row.as_object_mut().unwrap().remove(field);
-            }
-            if row["status"] == "ok" {
-                let phase = Instant::now();
-                match publish(&store, &key, id, &batch["jobs"][i], &rivers.join(id), &r) {
-                    Ok(result) => {
+            let mut row;
+            if let Some(hit) = &checks[i].0 {
+                row = hit.clone();
+                row["phase_seconds"] = json!({});
+                row.as_object_mut().unwrap().remove("parallel");
+                row["cache_status"] = json!("reused");
+                reused_count += 1;
+            } else {
+                let original = batch_rows
+                    .pop_front()
+                    .ok_or("missing native batch result")?;
+                row = original.clone();
+                if row["river_id"] != *id {
+                    return Err("native batch identity mismatch".into());
+                }
+                for field in ["retained", "publication", "geojson", "metadata"] {
+                    row.as_object_mut()
+                        .ok_or("invalid native batch row")?
+                        .remove(field);
+                }
+                if row["status"] == "ok" {
+                    let phase = Instant::now();
+                    let directory = rivers.join(id);
+                    let result = (|| -> Result<(), String> {
+                        let result = publish(&store, &key, id, &original, &directory, &r)?;
                         row["files"] = result["files"].clone();
                         row["facts"] = result["facts"].clone();
-                    }
-                    Err(message) => {
-                        let directory = rivers.join(id);
-                        if directory.exists() {
-                            fs::remove_dir_all(directory).map_err(|e| e.to_string())?;
+                        row["phase_seconds"]["publication"] = json!(phase.elapsed().as_secs_f64());
+                        cache::save(&directory, &signature, id, &row)?;
+                        cache::commit(&r.output_path, &directory, id)?;
+                        Ok(())
+                    })();
+                    match result {
+                        Ok(()) => {
+                            output.committed = true;
                         }
-                        row["status"] = json!("error");
-                        row["error"] = json!({"phase":"publication","message":message});
+                        Err(message) => {
+                            if directory.exists() {
+                                fs::remove_dir_all(&directory).map_err(|e| e.to_string())?;
+                            }
+                            row["status"] = json!("error");
+                            row["error"] = json!({"phase":"publication","message":message});
+                            row.as_object_mut().unwrap().remove("files");
+                        }
                     }
                 }
-                row["phase_seconds"]["publication"] = json!(phase.elapsed().as_secs_f64());
+                row["cache_status"] = json!(if row["status"] == "ok" {
+                    "rendered"
+                } else {
+                    "failed"
+                });
+                store.discard_batch_key(&key);
             }
-            store.discard_batch_key(&key);
+            row["cache_check_seconds"] = json!(checks[i].1);
             rows.push(row);
+            let failures = rows.iter().filter(|row| row["status"] != "ok").count();
+            cache::report(
+                &r.output_path,
+                &json!({"schema_version":127,"completed":false,
+                "processed":rows.len(),"last_river":id,
+                "summary":{"requested":r.river_ids.len(),"rendered":rows.len()-failures,"failed":failures},
+                "cache":{"reused":reused_count,"rebuilt":rows.len()-failures-reused_count}}),
+            )?;
         }
-        // Every file here belongs to the current batch and is no longer needed.
         fs::remove_dir_all(&work).map_err(|e| e.to_string())?;
         fs::create_dir(&work).map_err(|e| e.to_string())?;
     }
@@ -277,7 +350,8 @@ pub(super) fn run(mut r: Request) -> Result<Value, String> {
     }
     let failed = rows.iter().filter(|row| row["status"] != "ok").count();
     let report = json!({"schema_version":127,"completed":true,
-        "scope":"river files only; no incremental cache, areas, standing waters or regional website",
+        "scope":"river files with native cache; no areas, standing waters or regional website",
+        "cache":{"incremental":r.incremental,"reused":reused_count,"rebuilt":rows.len()-failed-reused_count},
         "summary":{"requested":rows.len(),"rendered":rows.len()-failed,"failed":failed},
         "dataset_counts":imported["dataset_counts"],"workers":r.workers,"batch_size":r.batch_size,
         "structural_qa":structural_qa,
@@ -287,11 +361,7 @@ pub(super) fn run(mut r: Request) -> Result<Value, String> {
         "retained_after":{"values":store.values.len(),"datasets":store.datasets.len(),
             "regional_indices":store.regional_indices.len(),"json_bytes":store.bytes,
             "dataset_bytes":store.dataset_bytes,"regional_bytes":store.regional_bytes}});
-    fs::rename(&rivers, r.output_path.join("rivers")).map_err(|e| e.to_string())?;
-    crate::artifact_json::write(
-        &r.output_path.join("build-report.json"),
-        &serde_json::to_string(&report).map_err(|e| e.to_string())?,
-    )?;
+    cache::report(&r.output_path, &report)?;
     // Remove all private files before acknowledging the completed directory.
     staging.close().map_err(|e| e.to_string())?;
     output.committed = true;

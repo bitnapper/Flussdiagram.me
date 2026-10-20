@@ -8,7 +8,7 @@ Es gibt zwischen diesen Stufen keine Python-Aufrufe oder Modellrekonstruktion.
 Die bestehenden fachlichen Algorithmen und Dateischreiber werden wiederverwendet.
 
 Dies ist der erste zusammenhängende native Gewässer-Build, noch kein Ersatz für
-`riverfahrplan-regional-build`: Rendercache/Wiederaufnahme, Gebietsanreicherung,
+`riverfahrplan-regional-build`: Gebietsanreicherung,
 stehende Gewässer, Manifest/Katalog, Webressourcen und die regionale
 Veröffentlichungssteuerung bleiben weitere Integrationsarbeit. Backend-Standards
 und bestehende regionale Aufrufe werden nicht umgestellt.
@@ -48,8 +48,10 @@ stabile öffentliche CLI-Abstraktion für alle bisherigen Optionen.
 
 ## Ausgabe und Fehlervertrag
 
-Der absolute Ausgabeordner muss neu sein; sein Elternverzeichnis muss bestehen.
-Ein vorhandener Ordner, auch ein leerer, wird abgewiesen und bleibt unverändert.
+Ohne `incremental` muss der absolute Ausgabeordner neu sein; sein Elternverzeichnis
+muss bestehen. Ein vorhandener Ordner wird dann abgewiesen. Die optionale
+[native Cache-/Wiederaufnahme](native-river-cache.md) übernimmt ausschließlich
+Ausgaben mit nativem Besitzmarker und prüft Inhalt und Konfiguration.
 Der Helfer überschreibt ebenfalls keinen vorhandenen Plan.
 
 * Erfolgreiche Gewässer erzeugen `rivers/ID/river.json`, `river.geojson` und
@@ -59,15 +61,16 @@ Der Helfer überschreibt ebenfalls keinen vorhandenen Plan.
   kompakte Gewässerfakten, Batches, Phasenzeiten und die abschließenden
   Retained-Zähler. Der Bericht ist kein regionaler Schema-2-Build-Report.
 * Modellfehler stoppen weitere Gewässer nicht. Scheitert eine Veröffentlichung,
-  werden ihre bereits geschriebenen Dateien entfernt; es entsteht kein halbes
-  veröffentlichtes Gewässer. Erfolgreiche andere Gewässer bleiben erhalten.
-* Die Dateien werden zunächst unter einem auftragseigenen Stagingverzeichnis
-  erstellt und geprüft. Erst nach Abschluss werden Gewässerverzeichnis und
-  Bericht in den neuen Ausgabeordner übernommen. Dies ist keine atomare
-  Umschaltung eines vorhandenen regionalen Webbestands.
-* Bei behandelten fatalen Fehlern wird der ausschließlich neu angelegte
-  Ausgabeordner entfernt. Retained-Region, Indizes und Modelle gehören dem
-  Auftrag; bei normalem Abschluss sind die berichteten Zähler null.
+  wird ihr Staging verworfen; es entsteht kein halbes veröffentlichtes Gewässer.
+  Bei einem Ersatz bleiben die bisherigen Dateien erhalten. Erfolgreiche andere
+  Gewässer bleiben ebenfalls erhalten.
+* Dateien und Cachezustand werden zunächst im Staging erstellt und gemeinsam
+  je Gewässer veröffentlicht. Bestätigte Gewässer sind sofort wiederaufnehmbar.
+  Fortschritts- und Abschlussbericht werden atomar ersetzt. Dies ist keine
+  atomare Umschaltung eines vorhandenen regionalen Webbestands.
+* Bei behandelten fatalen Fehlern bleiben bestehende oder bereits bestätigte
+  Ausgaben erhalten. Ein neuer Ordner ohne bestätigtes Gewässer wird entfernt.
+  Retained-Region, Indizes und Modelle gehören dem Auftrag; bei normalem Abschluss sind die berichteten Zähler null.
 * Exit 0: alle Gewässer erfolgreich; Exit 2: vollständiger Bericht mit einzelnen
   Gewässerfehlern; Exit 1: strukturell ungültiger Plan oder fataler Fehler, Fehlermeldung auf
   stderr. Ungültige fachliche Modell-/Rendereroptionen können als Fehler der
@@ -113,7 +116,7 @@ Variante, unterschiedliche Koordinations-/Messgrenzen und keinen vollständigen
 regionalen Webbuild. Ein allgemeiner Gesamtzeit- oder RAM-Gewinn wird daraus
 nicht abgeleitet.
 
-Die nächste Abschlussarbeit ist die native Cache-/Wiederaufnahmesteuerung um
-diesen Auftrag und danach die übrige regionale Finalisierung. Weitere isolierte
+Die [native Cache-/Wiederaufnahmesteuerung](native-river-cache.md) ist ergänzt.
+Die nächste Abschlussarbeit ist die übrige regionale Finalisierung. Weitere isolierte
 Performanceoptimierungen sind dafür keine Voraussetzung. Python-Referenz,
 Compare, Tests und geeignete Verwaltungshelfer bleiben erhalten.

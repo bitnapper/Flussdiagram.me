@@ -30,7 +30,7 @@ def checked(process, output, expected_exit=0):
     assert report == json.loads((output/'build-report.json').read_text())
     assert report['schema_version']==127 and report['completed']
     assert all(value==0 for value in report['retained_after'].values())
-    assert set(p.name for p in output.iterdir())=={'rivers','build-report.json'}
+    assert set(p.name for p in output.iterdir())=={'rivers','build-report.json','.native-build.json','.native-build.lock'}
     for row in report['rivers']:
         if row['status']=='error':
             assert not (output/'rivers'/row['river_id']).exists()
