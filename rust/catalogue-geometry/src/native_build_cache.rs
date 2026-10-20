@@ -63,7 +63,7 @@ pub(super) fn signature(r: &Request) -> Result<String, String> {
     Ok(hash(
         &json!({"cache_schema":1,"inputs":inputs,"filters":r.filters,
         "casefold":r.casefold,"whitespace":r.whitespace,"model":r.model_configuration,
-        "svg":r.svg_request,"libraries":libraries,
+        "svg":r.svg_request,"areas":r.areas,"libraries":libraries,
         "worker":digest(&std::env::current_exe().map_err(|e|e.to_string())?)?,
         "osmium":digest(&executable(&r.osmium_command)?)?}),
     ))
@@ -283,6 +283,7 @@ mod tests {
         Request {
             schema_version: 127,
             incremental: false,
+            areas: false,
             paths: vec![input.to_string_lossy().into()],
             osmium_command: std::env::current_exe().unwrap().to_string_lossy().into(),
             filters: vec!["waterway".into()],

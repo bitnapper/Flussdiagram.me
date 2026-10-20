@@ -170,8 +170,10 @@ Vorbereitungsschritt. Die regionale CLI bleibt unverändert.
 
 Die [native Cache-/Wiederaufnahme](native-river-cache.md) ist integriert: Inhalte
 und Ausgaben werden in Rust geprüft; bestätigte Gewässer überstehen einen
-Prozessabbruch. Als nächste Integrationsgrenze folgt die regionale Finalisierung
-einschließlich Gebieten, stehenden Gewässern, Manifest/Katalog und Webbestand.
+Prozessabbruch. Die optionale [Gebietszuordnung](native-river-areas.md) ergänzt
+Hauptlauf- und Abzweigmetadaten vor dem Gewässercheckpoint. Als nächste
+Integrationsgrenze folgt die regionale Finalisierung mit stehenden Gewässern,
+Manifest/Katalog und Webbestand.
 Ein installiertes natives Standardprofil und die abschließende regionale Abnahme
 bleiben offen. Einzelne Performance-Hotspots werden dafür
 nicht mehr als vorgeschaltete Abschlussbedingung behandelt.

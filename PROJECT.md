@@ -137,7 +137,9 @@ bisherige APIs bleiben erhalten. [Vertrag](docs/compact-native-model-publication
 Schema 127 verbindet PBF-Import, begrenzte Modellbatches und Gewässerdateien in
 einem direkt aufrufbaren Rust-Auftrag. Der Plan wird vorerst mit einem Python-
 Helfer vorbereitet. [Cache und Wiederaufnahme](docs/native-river-cache.md) laufen
-im Rust-Auftrag; die regionale Finalisierung folgt.
+im Rust-Auftrag. Die optionale [Gebietszuordnung](docs/native-river-areas.md)
+ergänzt Hauptlauf- und Abzweigmetadaten vor der Checkpoint-Veröffentlichung;
+stehende Gewässer und die übrige regionale Finalisierung folgen.
 [Aufruf, Fehlervertrag und Abnahme](docs/native-river-build.md).
 `scripts/build-regional-site.sh` bleibt
 für bereits separat gerenderte Ausgabeordner erhalten.
