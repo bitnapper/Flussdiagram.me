@@ -117,3 +117,9 @@ Gewässerexport vor dem Modellbatch durch die aus dem fertigen Modell abgeleitet
 Geometrie- und Metadatenabhängigkeiten. Bestehende Ausgabe-/Provenienzprüfungen und
 sämtliche Relationsidentitäten bleiben erhalten. Die nächsten Grenzen sind die
 GeoJSON-Geometrieübergabe an Rust und die verbleibende Python-Modellrekonstruktion.
+
+Die reale Abnahme über vier Builds belegt für 32 Gewässer 1.056 bytegleiche Dateien
+und 32 identische Render-States. Die übergebenen Record-Antworten/Dateien sinken
+von 123.241.343 auf 15.417.256 Byte (−87,49 %); neue Dateibytes sind mitgerechnet.
+Beide inkrementellen Läufe verwenden alle Gewässer wieder. Die Einzelmessungen
+belegen keinen statistisch abgesicherten zusätzlichen Gesamtzeit-/Speichergewinn.

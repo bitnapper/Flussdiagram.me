@@ -78,3 +78,56 @@ beschädigte Dateibestätigungen werden mit Erhalt des Caller-Zustands und Freig
 sämtlicher eigenen Modell-Handles geprüft. Nach Fehlern funktioniert ein Folgelauf.
 Der Rust-Test deckt Relationszyklen, fehlende Referenzen, Metadaten-Ways ohne
 zusätzlich benötigte Koordinaten und die ursprüngliche Record-Reihenfolge ab.
+
+
+## Reale Abnahme: 32 Gewässer, vier Builds
+
+[Kontrolle](migration-proofs/compact-publication-control-20261020.json),
+[modellabhängige Records](migration-proofs/compact-publication-native-20261020.json)
+und [Vergleich](migration-proofs/compact-publication-comparison-20261020.json)
+enthalten je einen frischen und inkrementellen Lauf pro Variante mit derselben
+getesteten Quelle, Binärdatei, Auswahl, Optionen und Backend-Fingerprints. Die
+Kontrolle nutzt `--legacy-publication-records`; native Fingerprints und vorbereitete
+QA sind in beiden Varianten aktiv. Grundlage sind der gepinnte Niedersachsen-
+Extrakt vom 15. Oktober 2026 und die bestehende gemischte
+[32-Gewässer-Auswahl](migration-proofs/native-core-selection-20261019.json).
+
+* Alle vier Builds sind erfolgreich und liefern dieselben 1.056 öffentlichen
+  Dateien. Die 32 vollständigen Render-States beider Paare sind identisch; ihre
+  kanonischen Hashes stehen zusätzlich im Vergleichsnachweis.
+* Beide inkrementellen Läufe verwenden alle 32 Gewässer wieder. Die abschließenden
+  QA-/Gewässerberichte stimmen überein; bytegleiche `river.json`-Dateien sichern die
+  383 gewässerbezogenen Findings für alle vier Builds ab.
+* Frisch entfallen 412 `dataset_records`-Aufrufe. Die bisherigen Record-Antworten
+  mit 123.241.343 Byte werden durch **15.417.256 Byte** in 32 JSONL-Dateien ersetzt:
+  **87,49 % weniger Record-Bytes** für diese Auswahl, einschließlich der jeweiligen
+  Antwort-/Dateirahmung. Die entfallenen Requests mit den Objekt-IDs sind in dieser
+  Quote nicht mitgerechnet; sämtliche RPC-Bytes stehen separat im Vergleich.
+* Die Dateien enthalten zusammen 134.774 Nodes, 8.222 Ways und 3.552 Relationen in
+  120 geprüften Blöcken. Diese neuen Dateibytes werden ausdrücklich mitgemessen;
+  der Transport ist nicht auf null gesunken. Inkrementell gibt es in beiden
+  Varianten weder vollständige Record-RPCs noch neue Übergabedateien.
+* Alle vier verlustfreien Mess-Traces wurden nach Dekompression per SHA-256
+  geprüft. Vor Manifest/Shutdown sind sämtliche gehaltenen Zähler null, alle
+  Worker beendet, keine Speicherwache ausgelöst und keine Staging-Reste vorhanden.
+
+Zeit-/Speicherwerte sind **Einzelmessungen (n = 1 je Variante und Modus)**:
+
+| Modus | Kontrolle | Modellabhängige Records | Prozessbaum-RSS Kontrolle / neue Variante |
+| --- | ---: | ---: | ---: |
+| Frische Ausgabe | 103,005 s | 89,196 s | 3.819.286.528 / 3.573.125.120 B |
+| Inkrementell | 49,200 s | 48,122 s | 3.048.886.272 / 3.056.820.224 B |
+
+Die Werte sind kein statistisch abgesicherter Gesamtzeit-/Speichergewinn. Die
+Kontrollgruppe lief zuerst; die Reihenfolge wurde nicht randomisiert. Es wurde
+kein kalter Betriebssystem-Dateicache erzwungen, und während der Messung liefen
+keine weiteren Tests oder Builds. Inkrementell ist diese Record-Übergabe bei
+beiden Varianten ohnehin inaktiv. Der abgetastete RSS kann gemeinsam genutzte
+Seiten mehrfach zählen; insbesondere ist kein inkrementeller Speichergewinn
+belegt. Die Abnahme gilt für diese Auswahl und ersetzt keine vollständige
+Harz-/Deutschland-Abnahme. Frühere Messungen anderer Ausführungsumgebungen sind
+kein Zeitvergleich für diese Läufe.
+
+Die nächste Grenze bleibt die Geometrieübergabe an Rust sowie die Rekonstruktion
+von Python-Modellobjekten. Explizit zurückgestellte Fälle, Compare-/Referenzpfade
+und Builds ohne diese native Batchvorbereitung behalten ihre bisherigen Verträge.

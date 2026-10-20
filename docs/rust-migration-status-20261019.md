@@ -126,3 +126,19 @@ gezielte Tests erneut erfolgreich. Vier reale Builds mit 32 Gewässern erzeugen
 Einzelmessungen belegen keinen zusätzlichen Gesamtzeit-/Speichergewinn; Details
 und Grenzen stehen in der verlinkten Abnahme. Nächster Schritt sind die übrigen
 Veröffentlichungsadapter auf den gehaltenen nativen Daten.
+
+
+## Fortschreibung vom 20. Oktober: Veröffentlichungs-Records (Schema 119)
+
+`main` 7e67420 enthält #499 und vorbereitete QA. Der anschließende separate
+[Änderungsvorschlag](compact-native-publication-records.md) materialisiert
+Geometrie-/Metadatenabhängigkeiten erst aus dem fertigen nativen Modell. Alle
+ursprünglichen Relationsidentitäten und die bisherigen Ausgabe-/Provenienzprüfungen
+bleiben erhalten. 12.079 Python- und 79 Rust-Tests, fmt/Clippy und installierter
+Wheel-Smoke-Test bestehen. Vier reale Builds mit 32 Gewässern liefern 1.056
+bytegleiche Dateien, identische Render-States und 383 gleiche Findings. Die
+Record-Antworten/Dateien sinken frisch von 123.241.343 auf 15.417.256 Byte
+(−87,49 %). Beide Cacheläufe verwenden alle Gewässer wieder. Laufzeit und RSS sind
+Einzelmessungen; ein zusätzlicher Gesamtzeit-/Speichergewinn ist nicht statistisch
+abgesichert. Nächste Grenzen bleiben GeoJSON-Geometrieübergabe und Python-
+Modellrekonstruktion. Python-Referenz und geeignete Werkzeuge bleiben erhalten.
