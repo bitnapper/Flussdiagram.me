@@ -8,8 +8,8 @@ Es gibt zwischen diesen Stufen keine Python-Aufrufe oder Modellrekonstruktion.
 Die bestehenden fachlichen Algorithmen und Dateischreiber werden wiederverwendet.
 
 Dies ist der erste zusammenhängende native Gewässer-Build, noch kein Ersatz für
-`riverfahrplan-regional-build`: Webressourcen, HTML/SEO und die regionale
-Veröffentlichungssteuerung bleiben weitere Integrationsarbeit. Backend-Standards
+`riverfahrplan-regional-build`: Das installierte native Laufzeitprofil und die
+regionale Integration bleiben weitere Abschlussarbeit. Backend-Standards
 und bestehende regionale Aufrufe werden nicht umgestellt.
 
 Die optionale [Gebietszuordnung](native-river-areas.md) ist mit `areas: true`
@@ -21,7 +21,8 @@ vollständigen [Wasserflächen-Snapshot](native-river-waterbodies.md) aus den
 erfolgreichen Gewässerdateien. Mit `publication: true` beziehungsweise
 `--publication` entsteht außerdem der [globale Daten-Snapshot](native-global-publication.md)
 mit Manifest, Gesamtkatalog, Browserindex und Kacheln. Der vollständige Webbestand
-folgt separat.
+ist mit der optionalen [Website-Finalisierung](native-website-finalization.md)
+über `--website` integriert.
 
 ## Aufruf
 

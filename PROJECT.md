@@ -143,8 +143,10 @@ der optionale [Wasserflächen-Snapshot](docs/native-river-waterbodies.md) ergän
 verbundene stehende Gewässer mit Detaildaten und radialen SVGs. Die optionale
 [globale Datenveröffentlichung](docs/native-global-publication.md) ergänzt einen
 zusammenhängenden `site/`-Snapshot mit Manifest, Gesamtkatalog, Browserindex und
-Kacheln. HTML-/SEO-/Webressourcen-Finalisierung und das installierte native
-Laufzeitprofil bleiben offen.
+Kacheln. Die optionale [Website-Finalisierung](docs/native-website-finalization.md)
+ergänzt versionierte Webressourcen, Objektindex, SEO-Seiten und Sitemaps im selben
+Snapshot. Das installierte native Laufzeitprofil und die abschließende regionale
+Integration bleiben offen.
 [Aufruf, Fehlervertrag und Abnahme](docs/native-river-build.md).
 `scripts/build-regional-site.sh` bleibt
 für bereits separat gerenderte Ausgabeordner erhalten.
