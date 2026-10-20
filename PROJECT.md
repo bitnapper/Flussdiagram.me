@@ -1,6 +1,3 @@
-Warning: truncated output (original token count: 17174)
-Total output lines: 943
-
 > Aktueller Abgleich: 11. Oktober 2026. Ergänzend gelten [ARCHITECTURE.md](ARCHITECTURE.md), [REGIONAL.md](REGIONAL.md) und die thematischen Anleitungen unter `docs/`. Frühere Designüberlegungen in den folgenden Abschnitten sind keine Liste offener Implementierungsaufgaben. Der aktuelle Prüfstand steht in [docs/project-review-2026-10-11.md](docs/project-review-2026-10-11.md), die geplante Umstellung in [docs/rust-migration.md](docs/rust-migration.md).
 
 # Projektübergabe: OSM River Fahrplan
@@ -373,7 +370,260 @@ Der Graph verwendet eine Positivliste tatsächlicher Fließgewässer. `waterway=
 
 ### Durchflossene Abschnitte
 
-Geschlossene Wasser-Ways und Wasser-Multipolygone werden bei mindestens zwei gem…5174 tokens truncated…andalone.svg`, `Q1234-debug.svg`, `Q1234.svg` und `Q1234-unlinked.svg`. Das Skript verwendet vorhandene Caches, lädt fehlende Daten und kann mit `--refresh-cache` den Standalone-Lauf jedes Gewässers ausdrücklich aktualisieren; alle drei nachfolgenden Renderläufe verwenden dasselbe soeben berechnete `river.json` direkt als `--river-json-input`. Sie starten daher weder die OSM-Auswertung noch eine weitere Overpass-Abfrage. Schlägt der Standalone-Lauf fehl, werden die anderen Modi übersprungen. Einzelfehler werden in `summary.tsv` festgehalten und stoppen die restliche Serie nicht.
+Geschlossene Wasser-Ways und Wasser-Multipolygone werden bei mindestens zwei gemeinsamen Hauptpfad-Nodes oder mindestens zwei innerhalb ihrer vollständig geladenen Fläche liegenden Hauptpfad-Nodes als `RiverPassage` mit Eintritts- und Austrittskilometer modelliert. Innere Multipolygonringe werden von der Flächenprüfung ausgenommen. Dasselbe Modell gilt für lineare `waterway=rapids`-Ways, die weiterhin gemeinsame Nodes benötigen. Flussbetten mit `water=river` oder `waterway=riverbank` sind ausgeschlossen. Multipolygon-Relationen unterdrücken doppelte Darstellungen ihrer Mitglieds-Ways. Das SVG zeichnet diese Abschnitte als abgerundete Flächen in einer eigenen Ebene hinter Ästen und Hauptlauf; vollständig enthaltene Abschnitte werden schmaler verschachtelt. Referenzfälle sind der Okerstausee, Way `4933680`, sowie Ausgleichsbecken Odertalsperre, Odertalsperre und Oderteich.
+
+Ein Damm-Way ohne gemeinsamen Hauptlauf-Node kann über gemeinsame Nodes mit dem Rand einer erkannten Passage zugeordnet werden. Der Vergleich seiner Entfernung zum unteren und oberen Passageanker bestimmt die nähere Grenze; dort wird er als einzelnes Ereignis positioniert. River-JSON und Debug-Infobox kennzeichnen diese Zuordnung als `waterbody_boundary` und bewahren die Identität der begrenzten Wasserfläche. Eine weitergehende geometrische Projektion für andere korrekt kreuzende oder überlagernde Objekte ohne gemeinsamen Node bleibt Zukunftsarbeit und darf keine hydrologischen Graphkanten erzeugen.
+
+### Labels
+
+- sichtbare Labels möglichst einzeilig;
+- normales Schriftgewicht;
+- Text darf keinen `stroke` von Symbolklassen erben;
+- Objektgruppen und eigentliche Symbolklassen müssen deshalb getrennt bleiben.
+- Ast-, Passage- und Ereignislabels werden vor dem Rendern gemeinsam gesammelt, je Darstellungsseite sortiert und auf mindestens 18 SVG-Einheiten Abstand verteilt;
+- Astseiten stammen weiterhin aus der lokalen Gewässergeometrie; Passage- und Ereignislabels wählen anhand aller bereits belegten Labelpositionen die lokal weniger belastete Seite;
+- das Ereignissymbol beziehungsweise der Anschluss bleibt am metrisch korrekten `y(km)`;
+- verschobene Labels erhalten eine Führungslinie mit `.label-leader`;
+- Ereignissymbole selbst werden nicht verschoben und können bei fast identischen Kilometern weiterhin überlappen;
+
+### Vertikale Punktverteilung
+
+Der Standardmodus ist `uniform`: Alle unterschiedlichen sichtbaren Hauptlaufpositionen werden nach Flusskilometer sortiert und mit gleichen vertikalen Schritten gezeichnet. Als Positionen zählen Endpunkte, Ereignisse, normale Astanschlüsse sowie sämtliche Seitennetz-Ports. Mehrere Objekte am exakt selben Kilometer teilen weiterhin einen Anker; ausgeblendete unbenannte Zuflüsse beeinflussen die Geometrie nicht. Die Kilometerwerte bleiben reale Distanzen entlang des Hauptlaufgraphen und werden nur von der visuellen Abstandsberechnung entkoppelt.
+
+Mit `--vertical-scale proportional` bleibt die bisherige lineare Formel `y(km)` verfügbar. Der gewählte Modus erscheint am SVG-Wurzelelement als `data-vertical-scale`. Horizontale Presets bleiben davon unabhängig. Die Einstufung eines physisch kurzen Seitennetzes wird weiterhin aus seinem Kilometerabstand in der proportionalen Referenzgeometrie abgeleitet, damit der Wechsel zu `uniform` nicht versehentlich dessen kompakte horizontale Ausladung entfernt.
+- echte Textbreiten werden noch nicht gemessen.
+
+### Legende
+
+Die Legende ist **standardmäßig aus** und wird nur mit
+
+```bash
+--legend
+```
+
+gerendert.
+
+Die vom Nutzer positiv bewertete Designrichtung ist eine kompakte, klar gegliederte Legende wie in der visuellen Skizze aus der Entwicklungssitzung. Die aktuelle Implementierung ist funktional, aber diese Gestaltung ist noch nicht als endgültig abgenommen.
+
+Legenden-Symbole sollen möglichst dieselben semantischen CSS-Klassen wie die eigentlichen Kartenobjekte verwenden.
+
+---
+
+## 5. Debug-Modus als OSM-QA-Werkzeug
+
+`--debug` dient dem direkten Abgleich mit OSM. Normale Labels enthalten dabei nur ein kleines `ⓘ`. Es öffnet über einen SVG-Anker und CSS `:target` eine Infobox oberhalb des Diagramms; `×` oder ein Klick auf den abgedunkelten Hintergrund schließt sie. Dafür wird kein JavaScript verwendet.
+
+Angezeigt werden je nach Objekt u. a.:
+
+- OSM Node ID
+- OSM Way ID
+- bei Seitennetzen alle Ausleitungs- und Wiedereinleitungs-Nodes samt Rolle
+- Rohinformationen wie `waterway=*` und `ref=*`
+
+**Nur das Info-Symbol und der eigentliche OSM-ID-Text innerhalb der Infobox sollen klickbar sein.** Namen, Kilometerangaben, Symbole und komplette Labels dürfen nicht pauschal zu OSM verlinkt werden.
+
+Zielworkflow:
+
+```text
+auffällige Darstellung
+→ Debug-ID anklicken
+→ OSM prüfen/korrigieren
+→ --refresh-cache
+→ erneut rendern
+```
+
+---
+
+## 6. Aktuelle Hydrologie- und Datenmodellierung
+
+### RiverModel
+
+Das neutrale Modell enthält derzeit im Wesentlichen:
+
+- Wikidata-ID und Name
+- Mouth/Source Node ID
+- Hauptlauflänge
+- `main_path`
+- Ereignisse
+- Nebenäste (`RiverBranch`)
+- optionales `mouth_receiver`
+- Metadaten
+
+`metadata.osm_objects` bewahrt für alle in der öffentlichen Flussansicht
+referenzierten Nodes, Ways und Relationen die exakten OSM-Tags sowie ihre Rollen
+im Modell (`main`, `event`, `branch`, `passage`, `source_branch`,
+`source_waterbody` oder `mouth_receiver`). Die statische Webansicht nutzt diese
+Daten, um Namens-Tags mit dem jeweiligen OSM-Ursprungsobjekt zu zeigen. Ältere
+River-JSON-Dateien ohne diese optionale Sammlung bleiben darstellbar.
+
+Die Webansicht lädt Wikidata-Metadaten erst beim Öffnen eines Gewässers direkt
+von der Wikibase-API. Laufende und abgeschlossene Anfragen werden pro QID für die
+Browser-Sitzung wiederverwendet; Fehler bleiben auf den Metadatenbereich
+beschränkt und können erneut versucht werden. Die Sprachreihenfolge folgt den
+Browsersprachen und enthält zusätzlich immer Deutsch und Englisch. Der
+Namensabgleich unterscheidet nur sichere Gleichheit, einfache typografische
+Varianten sowie einseitig vorhandene Namen; eine unscharfe Ähnlichkeitssuche ist
+bewusst ausgeschlossen.
+
+Der Faktenabgleich ergänzt die bestehende Ansicht um Wikidata-Länge (`P2043`),
+Quelle (`P885`) und Mündung (`P403`). Verknüpfte Quell- und Mündungsobjekte
+werden in einer zweiten, auf höchstens 50 IDs begrenzten Wikibase-Anfrage
+beschriftet; schlägt nur diese Beschriftung fehl, bleiben die QID-Links nutzbar.
+Längen in Metern oder Kilometern werden auf Kilometer vereinheitlicht und mit
+der berechneten OSM-Hauptlauflänge verglichen. Bis einschließlich fünf Prozent
+Unterschied gilt die Anzeige als nah beieinander; größere Unterschiede werden
+neutral als Abweichung markiert und verändern das Modell nicht. Quell- und
+Mündungswerte werden nur über vorhandene Wikidata-IDs verglichen, nie über
+Namensähnlichkeit.
+
+Zusätzlich zeigt die Metadatenansicht die LAWA-Gewässerkennzahl aus `P3866` und
+höchstens das erste best-rank Bild aus `P18`. Die größenbegrenzte Bildvorschau
+wird erst nach Auswahl eines Gewässers von Wikimedia Commons geladen, verwendet
+Lazy Loading und übermittelt keinen Referrer. Dateiname und Commons-Dateiseite
+bleiben als Herkunft sichtbar; ein Ladefehler entfernt nur die defekte
+Vorschau. Die Datenschutzerklärung nennt Commons und den Wikimedia-Medienserver
+als zusätzliche externe Bildziele.
+
+`RiverBranch` besitzt weiterhin `way_id` als stabile repräsentative ID für vorhandene SVG-IDs. Zusätzlich enthält es:
+
+- `way_ids`: alle Ways des tatsächlich verwendeten Pfads;
+- `relation_id`: die passendste Wasserweg-Relation des Ausleitungs-Ways, falls vorhanden;
+- `path_node_ids`: Node-Folge des erkannten Pfads;
+- `path_length_km`: Länge dieses Pfads, soweit graphweit ermittelt.
+- `connections`: alle Hauptlaufports mit `node_id`, `km` und `role = outlet|inlet`.
+- `name_source`: Herkunft des sichtbaren Namens (`way` oder `relation`);
+- `qa_flags`: maschinenlesbare Prüfhinweise, derzeit insbesondere `name_from_relation_missing_way_name` und `junction_in_way_interior`.
+
+### Konsolen-QA
+
+`qa.collect_osm_qa_findings()` erzeugt ausschließlich Konsolenhinweise für hochgradig belastbare Topologieauffälligkeiten: mehrere Relationen mit der Wikidata-ID des Hauptflusses, fehlende oder doppelte Way-Mitglieder der Hauptrelation, fehlende Nodes in Hauptlauf-Ways, mehrere unverbundene Hauptlaufkomponenten sowie einzelne umgekehrt oder innerhalb desselben Ways gemischt gerichtete Segmente des erkannten Hauptpfads. `unsupported_main_waterway_type` weist auf ein als Hauptlauf identifiziertes Way hin, dessen `waterway=*`-Wert nicht als hydrologische Linie unterstützt wird und das den Hauptpfad daher vorzeitig abschneiden kann. Zusätzlich meldet die Pipeline `junction_in_way_interior`, wenn ein Neben-Way den Hauptlauf nur an einem inneren Way-Node berührt und die Klassifikation als Zu- oder Abfluss deshalb auf einer Heuristik beruht. Die Meldungen verändern weder Modell noch SVG und werden mit `--quiet` unterdrückt.
+
+`named_waterway_without_wikidata` ist bewusst kein Fehlerurteil, sondern eine Kandidatenliste für Wikidata-Arbeit. Geprüft werden benannte Gewässer, die als Zu- oder Abfluss, Seitenkanal, Quellfluss, durchflossenes Gewässer oder Quell-/Mündungsgewässer in das Modell gelangt sind. Für eine Wasserweg-Relation zählen ihre eigenen Tags und die Tags aller geladenen Way-Mitglieder gemeinsam; sobald irgendwo `wikidata=*` vorhanden ist, entfällt der Hinweis. Unvollständig geladene Relationen und Fischpässe werden nicht gemeldet. Reale Referenz ist der Schmidtstalbach, OSM-Relation `19145558`.
+
+Bewusste Grenze: Ist die gesamte Hauptrelation konsistent, aber vollständig gegen die reale Fließrichtung gemappt, kann dies ohne unabhängigen Mündungsbeleg nicht aus derselben Way-Richtung erkannt werden. Namensabweichungen, fehlende Namen, ungewöhnliche Längen und komplexe Verzweigungen werden ebenfalls nicht pauschal als Fehler gemeldet, da sie zulässige Modellierung oder reale Hydrologie darstellen können.
+
+### MouthReceiver
+
+Aktuell gespeichert werden:
+
+- `object_type` (`way` oder `relation`)
+- OSM-ID
+- Name
+- Art des Gewässers
+- bei linearen Gewässern ggf. `bank = left|right`
+- `wikidata_id`, direkt vom Objekt oder aus seiner Wasserweg-Relation
+
+### Mündungsgewässer
+
+Lineare `waterway=*`-Objekte werden bevorzugt, wenn sie vom Mündungsnode in OSM-Fließrichtung weiterlaufen. Wasserflächen bzw. Küstenlinien werden als richtungslose Empfänger berücksichtigt. Wasserrelationen werden als Fallback betrachtet.
+
+---
+
+## 7. Overpass-Aufteilung
+
+Die Abfragen liegen bewusst separat unter
+`src/riverfahrplan/resources/queries/`, derzeit insbesondere:
+
+```text
+main_river.overpass
+connected_waterways.overpass
+side_stream_relations.overpass
+features.overpass
+```
+
+`connected_waterways.overpass` holt derzeit neben verbundenen `waterway`-Ways auch berührende Wasserflächen, `water=*`, `natural=water`, `natural=coastline` und zugehörige Wasserrelationen, damit ein Mündungsgewässer als Fluss oder Fläche erkannt werden kann. `features.overpass` lädt zusätzlich Ways für Dämme, Wehre, Stromschnellen und Wasserflächen an Hauptlauf-Nodes sowie deren Wasser-Multipolygone und vollständige Mitgliedsgeometrie. Über `is_in` werden außerdem Wasserflächen ermittelt, die Hauptlauf-Nodes räumlich enthalten, ohne Rand-Nodes mit dem Hauptlauf zu teilen; anschließend werden Damm- und Wehr-Ways an deren geladenen Grenzen ergänzt. Brücken-Ways im Umkreis von 20 Metern um die Hauptlauf-Ways werden ebenfalls geladen. Der Regional-PBF-Build bewahrt `bridge=*`-Ways und übernimmt pro Fluss nur Kandidaten, deren Geometrie-Boundingbox einen Hauptlauf-Way schneidet. `crossings.py` prüft ihre Segmente anschließend auf echte geometrische Schnitte ohne gemeinsamen OSM-Node und projiziert erkannte Straßen-/Bahnbrücken und Aquädukte als Ereignisse auf den Flusskilometer, ohne eine Graphverbindung zu erzeugen.
+
+Für mehrteilige lineare Gewässer werden zunächst zwei begrenzte Way-Nachbarschaftsstufen ab den direkt am Hauptlauf liegenden Waterways geladen. `connected_waterways.overpass` gibt berührende Wasserweg-Relationen nur als Relationskörper mit Tags und Mitglieds-IDs aus; es expandiert nicht mehr sämtliche Relationen vollständig.
+
+Nach diesen drei Standardabfragen bestimmt `pipeline.side_stream_relation_ids()` anhand der Way-Richtung, welche direkt berührenden Ways tatsächlich vom Hauptlauf wegführen. Nur Wasserweg-Relationen, die einen solchen Ausleitungs-Way enthalten, werden anschließend durch `side_stream_relations.overpass` vollständig mit Mitglieds-Ways und Nodes nachgeladen. In den bereitgestellten Oder-Daten sinkt der reproduzierte Bestand dadurch von 841 auf 163 Ways und von 47 vollständig expandierten auf 7 gezielt ausgewählte Ausleitungsrelationen. `--refresh-cache` ist nach dieser Query-Änderung erforderlich; durch den Query-Hash entstehen automatisch neue Cache-Dateien.
+
+---
+
+## 8. Bekannte Grenzen und technische Schulden
+
+Diese Punkte nicht mit „funktioniert bereits“ verwechseln:
+
+### Mündungsunterdrückung ist noch zu breit
+
+In `build_river_model()` werden derzeit alle einzelnen angeschlossenen Wasserwege am exakt gleichen Mündungsnode unterdrückt:
+
+```python
+if junction == mouth and rejoin is None:
+    ...
+    continue
+```
+
+Das kann einen echten zusätzlichen Zufluss ausblenden, der zufällig genau an der Mündung einmündet. Besser wäre später, nur das tatsächlich identifizierte Mündungsgewässer bzw. eindeutig zugehörige Segmente zu unterdrücken.
+
+### Mündungsgewässer kann segmentiert sein
+
+Ein aufnehmender Fluss kann an der Mündung in mehrere Ways aufgeteilt sein. Name und Relation können auf einem anderen Segment liegen. Das aktuelle Modell gruppiert diese Segmente noch nicht zu einem vollständigen Mündungsgewässer-Teilgraphen.
+
+### Meer / Küstenlinie
+
+`natural=coastline` kann als `sea` erkannt werden, liefert aber nicht automatisch den Namen des Meeres. Für Namen wie „Ostsee“ wäre ggf. zusätzlicher räumlicher Kontext nötig.
+
+### Seitenarme / verzweigte Hauptläufe
+
+- `main_path` ist aktuell eine einzelne Node-Liste;
+- echte gleichwertige Hauptarm-Aufspaltungen brauchen später eher einen DAG/Korridor als einen einzelnen Pfad;
+- Seitennetze werden als gerichtete Ausleitungs-/Wiedereinleitungspfade erkannt und können mehrere Hauptlaufports besitzen;
+- bei mehreren Routen pro Portpaar wird nur der nach `length_m` kürzeste Pfad verwendet;
+- überlappende Pfade werden zwar als ein Netz gruppiert, ihre innere Verzweigungsgeometrie wird im SVG noch nicht gezeigt;
+- verschachtelte Seitenarme, Ereignisse auf Seitenarmen und Zuflüsse, die nur in das Seitennetz münden, fehlen;
+- lange unrelationierte Way-Ketten außerhalb der zwei abgefragten Nachbarschaftsstufen können unvollständig bleiben;
+- `metadata.unresolved_side_stream_components` bleibt vorerst aus JSON-Kompatibilitätsgründen vorhanden, wird von der gerichteten Erkennung aber aktuell leer ausgegeben.
+
+### Mündungs- und Hauptlaufbestimmung
+
+Die Wahl von Mündung und Hauptpfad ist weiterhin heuristisch. Braided rivers, Schleifen, Deltas und unvollständige OSM-Relationen können problematisch sein. Ein späterer manueller Override ist sinnvoll.
+
+### Kreuzungen ohne gemeinsamen OSM-Node
+
+Für geladene Ways mit `bridge=*` ist die geometrische Schnitt- und
+Projektionslogik implementiert. Straßen- und Bahnbrücken sowie als Wasserweg
+erkennbare Aquädukte erscheinen als Ereignisse, ohne eine hydrologische
+Graphverbindung zu erzeugen. Wasserwegabschnitte mit `tunnel=culvert` werden
+bewusst weder als Kreuzungsereignis noch als unterirdischer Verlauf dargestellt.
+Noch nicht abgedeckt sind insbesondere ungetaggte Querungen und Pipelines.
+
+### Label-Kollisionen
+
+Die Kollisionsvermeidung sammelt einzeilige Ast-, Passage- und Ereignislabels in einem globalen Durchlauf. Astlabels behalten ihre aus der Gewässergeometrie abgeleitete Seite; Passage- und Ereignislabels wählen die lokal weniger belastete Seite. Anschließend werden alle Labels getrennt für links und rechts gemeinsam verteilt, halten mindestens 18 SVG-Einheiten Abstand und erhalten bei Verschiebungen Führungslinien. Die Logik berücksichtigt noch keine gemessenen Textbreiten oder überlappende Ereignissymbole. Lange Debug-Texte beeinflussen das Layout nicht, da sie nur in anklickbaren Infoboxen erscheinen.
+
+### Quellen und Quellgebiete
+
+Das neutrale Modell hält unter `source` eine eigenständige, von der Webansicht
+unabhängige Quellenbeschreibung. `kind` unterscheidet `point`, `named_source`,
+`spring`, `confluence` und `source_area`; OSM-Objekttyp, ID, Name, Wikidata-ID
+und ein genauerer `subtype` bleiben dabei erhalten. Ein ungetaggtes oberes Ende
+ist lediglich ein Quellpunkt. Ein Name macht daraus einen benannten Quellpunkt,
+`natural=spring` eine explizit gemappte Quelle. Der Zusammenfluss gleichrangiger
+Quellflüsse wird weiterhin durch `source_branches` belegt.
+
+Ein Quellgebiet wird niemals über räumliche Nähe geraten. Eine Wasser- oder
+Feuchtgebietsfläche muss den obersten Node des Hauptpfads auf ihrer Grenze
+führen oder ihn geometrisch enthalten. So kann beispielsweise ein explizit
+angeschlossenes `natural=wetland` + `wetland=bog` als Moor erscheinen, während
+ein bloß benachbartes Moor unberücksichtigt bleibt.
+
+Neben dem Mündungsgewässer kann das Modell unter `source_waterbody` nun eine Wasserfläche am Quellknoten führen. Die Erkennung ist rein topologisch: Der oberste Node des Hauptpfads muss unmittelbar zu einem geschlossenen Way oder einer Multipolygon-Relation mit `natural=water` beziehungsweise `water=*` gehören. Flussflächen mit `water=river` und dem älteren `waterway=riverbank`, lineare Wasserwege sowie Dämme sind absichtlich ausgeschlossen, damit weder das Flussbett des Hauptlaufs noch ein vermeintlicher Quellfluss als Quellgewässer erscheint. Bei Multipolygonen wird die Relation als Identität verwendet und ihr Mitglieds-Way nicht zusätzlich als Kandidat gezählt.
+
+Das SVG zeichnet das Quellgewässer in der hinteren Gewässerebene als nach oben offene untere Ovalhälfte. Ihr tiefster Punkt liegt exakt am Quellnode; der Hauptlauf beginnt dort und reicht nicht in die Gewässerfläche hinein. Die optionale Legende verwendet dieselbe U-förmige Kontur. Der Quellmarker liegt zuletzt über beiden Ebenen, und seine Infobox verlinkt das OSM-Objekt. Mehrdeutige oder unbenannte Kandidaten erzeugen ausschließlich Konsolen-QA-Hinweise. Der Rehberger Graben ist der reale Referenzfall: Sein Quellnode `6419404663` liegt auf dem Oderteich-Way `896062955`.
+
+### Entstehung aus gleichrangigen Quellflüssen
+
+Wenn am oberen Hauptlauf-Endpunkt keine geeignete Wasserfläche liegt, kann das Modell stattdessen eine Entstehung aus Quellflüssen erkennen. Voraussetzungen sind mindestens zwei gerichtete Zuflüsse, die genau an diesem Node enden, eigenständige Namen tragen und verschiedene Gewässeridentitäten bilden. Way-Fragmente werden bevorzugt über eine Wasserweg-Relation, sonst über den normalisierten Namen gruppiert. Die normale Astliste wird anschließend um diese Quellflüsse bereinigt.
+
+Ein Kandidat mit dem Namen oder der Wikidata-ID des Ziel-Hauptflusses sperrt die Erkennung vollständig. Der Fall gilt dann als mögliche unvollständige Hauptlauf-Fortsetzung und erzeugt nur einen Konsolen-QA-Hinweis. Diese Sperre ist entscheidend, um den früheren Oker-Sonderfall mit einem fehlenden Relationsmitglied nicht als echte Entstehung zu kaschieren. Die Reihenfolge lautet damit: Quellgewässer vor Quellfluss-Zusammenfluss vor einfachem Quellpunkt.
+
+Das ältere Kompatibilitätsfeld verwendet weiterhin `source_kind = point|waterbody|confluence`. Die genauere Klassifikation steht in `source.kind`. Für `confluence` stehen die gleichrangigen Arme in `source_branches`; das Endpunktereignis heißt `formation`. Das SVG zeichnet sie symmetrisch und hinter dem Hauptlauf, mit diagonalen Chevrons zum gemeinsamen Node. Die Hauptflusskilometer enden dort, die Längen der Quellflüsse werden nicht aufgeschlagen. Die Debug-Infobox verlinkt deren Relationen beziehungsweise Ways und nennt vorhandene Wikidata-IDs.
+
+Realer Referenzfall ist die Oker `Q701512`: Am Node `2331912573` enden die Große Oker (Relation `1657787`, Way `4999027`) und die Kleine Oker (Relation `2405418`, Way `224377527`). Der geprüfte Oker-Hauptlauf bleibt bis zu diesem Zusammenfluss rund `124,274 km` lang.
+
+### Render-Testserie
+
+`scripts/render-test-series.sh` erzeugt für zehn regionale Testfälle jeweils ein gemeinsames `river.json`, ein direkt verlinktes Standalone-SVG, ein Debug-SVG, ein Embedded-/Host-SVG und ein unverlinktes SVG sowie getrennte Logs. Die Dateinamen verwenden die Wikidata-ID: `Q1234-standalone.svg`, `Q1234-debug.svg`, `Q1234.svg` und `Q1234-unlinked.svg`. Das Skript verwendet vorhandene Caches, lädt fehlende Daten und kann mit `--refresh-cache` den Standalone-Lauf jedes Gewässers ausdrücklich aktualisieren; alle drei nachfolgenden Renderläufe verwenden dasselbe soeben berechnete `river.json` direkt als `--river-json-input`. Sie starten daher weder die OSM-Auswertung noch eine weitere Overpass-Abfrage. Schlägt der Standalone-Lauf fehl, werden die anderen Modi übersprungen. Einzelfehler werden in `summary.tsv` festgehalten und stoppen die restliche Serie nicht.
 
 Das Skript bevorzugt `uv run --project "$repo_root" riverfahrplan`. Wenn `uv` fehlt, startet es die installierte Kommandohülle mit `PYTHONPATH=$repo_root/src`, sodass deren Python-Umgebung und Abhängigkeiten, aber der Code aus dem aktuellen Checkout verwendet werden. Damit rendert es nach einem Git-Update tatsächlich den ausgecheckten Quellstand und nicht versehentlich eine ältere Installation.
 
