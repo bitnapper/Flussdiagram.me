@@ -50,6 +50,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     for name in ('worker', 'osmium', 'pbf', 'workdir', 'source-manifest', 'implementation-commit'):
         parser.add_argument('--'+name, required=True)
+    parser.add_argument("--website", action="store_true", help="Accept the complete website as well as global data")
     args = parser.parse_args()
     source_manifest = json.loads(Path(args.source_manifest).read_text())
     previous = json.loads((ROOT/'docs/migration-proofs/native-river-waterbodies-20261020.json').read_text())
@@ -61,7 +62,7 @@ def main():
     prepare = importlib.util.module_from_spec(spec); spec.loader.exec_module(prepare)
     output = work/'output'
     plan = prepare.plan([pbf], identities, output, osmium_command=str(osmium),
-                        areas=True, waterbodies=True, publication=True)
+                        areas=True, waterbodies=True, publication=True, website=args.website)
     worker_sha = sha(worker.read_bytes()); osmium_sha = sha(osmium.read_bytes())
     assert pbf.stat().st_size == previous['input']['bytes']
     assert sha(pbf.read_bytes()) == previous['input']['sha256']
@@ -81,7 +82,8 @@ def main():
              'input': previous['input'], 'selection': previous['selection'], 'worker_sha256': worker_sha,
              'osmium_sha256': osmium_sha, 'tracked_source_test_blobs_verified': len(source_manifest),
              'source_test_blobs': source_manifest, 'runs': [],
-             'scope': 'Functional data publication and cache acceptance; no full-region performance/RSS claim.',
+             'website': args.website,
+             'scope': 'Functional data/website publication and cache acceptance; no full-region performance/RSS claim.',
              'reference_scope': 'Core payloads copied into canonical paths; Python independently builds manifest, full catalogue, standing-water publication, browser index and tiles. Previous acceptance additionally binds 64 core JSON/GeoJSON and 361 standing-water files; core SVGs intentionally switch to embedded mode.'}
     proof_path = work/'proof.json'
 
@@ -89,9 +91,10 @@ def main():
         proof_path.write_text(json.dumps(proof, ensure_ascii=False, indent=2)+'\n')
 
     public = None
-    for phase in ('fresh', 'all_hits', 'repair_index'):
+    for phase in ('fresh', 'all_hits', 'repair_html' if args.website else 'repair_index'):
         if phase != 'fresh': plan['incremental'] = True
         if phase == 'repair_index': (output/'site/web-index.json').write_text('damaged')
+        if phase == 'repair_html': (output/'site/rivers'/f'{identities[0]}.html').write_text('damaged')
         sources(); content = json.dumps(plan, ensure_ascii=False).encode()
         (work/f'{phase}-plan.json').write_bytes(content)
         print('starting '+phase, flush=True); started = time.perf_counter()
@@ -116,6 +119,11 @@ def main():
         for p, expected in previous['waterbody_files_sha256'].items():
             assert sha((output/'waterbodies'/p).read_bytes()) == expected, p
         actual = files(output/'site')
+        if args.website:
+            data_proof = json.loads((ROOT/'docs/migration-proofs/native-global-publication-20261020.json').read_text())
+            for path, expected in data_proof['public_site_files_sha256'].items():
+                assert actual[path] == expected, path
+            assert report['publication']['website']['object_shards'] == 256
         if public is None: public = actual
         else: assert actual == public
         for ack in report['publication']['files']:
@@ -152,6 +160,10 @@ def main():
         (reference/name).write_text(json.dumps(value, ensure_ascii=False, separators=(',', ':'))+'\n')
     print('Python manifest/catalogue/waterbodies published', flush=True)
     write_web_catalogue(catalogue, manifest, reference)
+    if args.website:
+        from riverfahrplan.web_assets import prepare_web_site
+        from riverfahrplan.resources import default_web_dir
+        prepare_web_site(default_web_dir(), reference)
     expected = files(reference)
     differences = sorted(p for p in set(expected)|set(public) if expected.get(p) != public.get(p))
     assert not differences, differences

@@ -67,7 +67,7 @@ fn walk(
             .to_string_lossy()
             .into_owned();
         let first = relative.split('/').next().unwrap();
-        if first.starts_with('.')
+        if (first.starts_with('.') && first != ".well-known")
             || matches!(
                 first,
                 "rivers"
