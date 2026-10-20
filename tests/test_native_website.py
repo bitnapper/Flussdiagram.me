@@ -168,3 +168,20 @@ def test_website_executor_never_invokes_python(worker, osmium, tmp_path):
         path = guards/name; path.write_text(f'#!/bin/sh\necho called > "{marker}"\nexit 97\n'); path.chmod(0o755)
     checked_site(execute(worker, plan, {**os.environ, 'PATH': str(guards), 'PYTHONPATH': '/nonexistent'}), root)
     assert not marker.exists()
+
+
+@pytest.mark.parametrize('quote', ["'", '"', ''])
+def test_existing_css_and_html_versions_are_replaced(built, worker, osmium, tmp_path, quote):
+    import re
+    from riverfahrplan.web_assets import FONT_ASSETS
+    plan, root, source, initial = built
+    assets = Path(plan['website']['assets_path'])
+    css = (assets/'app.css').read_text()
+    for font in FONT_ASSETS:
+        css = re.sub(r'url\([\'\"]?'+re.escape(font)+r'[\'\"]?\)',
+                     lambda match: f'url({quote}{font}?v=old{quote})', css)
+    (assets/'app.css').write_text(css)
+    path = assets/'index.html'; path.write_text(path.read_text().replace('src="app.js"', 'src="app.js?v=old"'))
+    report = checked_site(execute(worker, plan), root)
+    assert report['cache']['reused'] == 1
+    assert snapshot(root/'site') == expected(plan, root, source, report, tmp_path/'reference', osmium)
