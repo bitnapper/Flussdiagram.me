@@ -15,7 +15,7 @@ struct Request {
     #[serde(default)]
     output_path: Option<PathBuf>,
 }
-fn artifact_json(manifest: &Value) -> String {
+pub(crate) fn artifact_json(manifest: &Value) -> String {
     let entries = manifest["rivers"]
         .as_array()
         .unwrap()
@@ -378,4 +378,8 @@ fn build(r: Request) -> Result<Value, String> {
 pub fn run() -> Result<Value, String> {
     let request = crate::worker_protocol::read_request().map_err(|e| e.to_string())?;
     build(request)
+}
+
+pub(crate) fn publish(request: Value) -> Result<Value, String> {
+    build(serde_json::from_value(request).map_err(|e| e.to_string())?)
 }

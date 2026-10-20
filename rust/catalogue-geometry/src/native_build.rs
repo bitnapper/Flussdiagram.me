@@ -1,6 +1,8 @@
 //! Direct PBF-to-river-files execution with native cache and checkpoint recovery.
 #[path = "native_build_cache.rs"]
 mod cache;
+#[path = "native_build_publication.rs"]
+mod publication;
 #[path = "native_build_waterbodies.rs"]
 mod waterbodies;
 use super::*;
@@ -20,6 +22,8 @@ pub(super) struct Request {
     areas: bool,
     #[serde(default)]
     waterbodies: bool,
+    #[serde(default)]
+    publication: bool,
     paths: Vec<String>,
     osmium_command: String,
     filters: Vec<String>,
@@ -77,6 +81,9 @@ fn validate(r: &Request) -> Result<(), String> {
     }
     serde_json::from_value::<batch::Configuration>(r.model_configuration.clone())
         .map_err(|e| e.to_string())?;
+    if r.publication && r.svg_request["plan_request"]["embedded"] != true {
+        return Err("native publication requires embedded river SVGs".into());
+    }
     if r.svg_request["schema_version"] != 125
         || r.svg_request.get("output_path").is_some()
         || r.svg_request.get("event_tokens").is_some()
@@ -179,6 +186,7 @@ pub(super) fn run(mut r: Request) -> Result<Value, String> {
     }
     cache::recover(&r.output_path)?;
     waterbodies::recover(&r.output_path)?;
+    waterbodies::recover_named(&r.output_path, "site", ".native-site-backup")?;
     let staging = tempfile::Builder::new()
         .prefix(".riverfahrplan-build-")
         .tempdir_in(&r.output_path)
@@ -389,6 +397,11 @@ pub(super) fn run(mut r: Request) -> Result<Value, String> {
     } else {
         json!({"enabled":false})
     };
+    let publication = if r.publication {
+        publication::publish(&store, &r, &rows, &signature, &waterbodies, staging.path())?
+    } else {
+        json!({"enabled":false})
+    };
     store.discard_batch_key("region");
     if !store.values.is_empty()
         || !store.datasets.is_empty()
@@ -403,7 +416,8 @@ pub(super) fn run(mut r: Request) -> Result<Value, String> {
     }
     let failed = rows.iter().filter(|row| row["status"] != "ok").count();
     let report = json!({"schema_version":127,"completed":true,
-        "scope":"river files with native cache, optional areas and standing-water snapshot; no regional website",
+        "scope":"native river, area, standing-water and global data publication; no HTML/assets/SEO finalization",
+        "publication":publication,
         "waterbodies":waterbodies,
         "areas":{"enabled":r.areas,"index_prepared":!area_index.is_null(),"index":area_index},
         "cache":{"incremental":r.incremental,"reused":reused_count,"rebuilt":rows.len()-failed-reused_count},

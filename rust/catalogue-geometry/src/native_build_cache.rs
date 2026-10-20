@@ -285,6 +285,7 @@ mod tests {
             incremental: false,
             areas: false,
             waterbodies: false,
+            publication: false,
             paths: vec![input.to_string_lossy().into()],
             osmium_command: std::env::current_exe().unwrap().to_string_lossy().into(),
             filters: vec!["waterway".into()],

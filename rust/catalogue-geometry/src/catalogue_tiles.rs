@@ -324,3 +324,8 @@ pub fn run() -> Result<Value, String> {
     let input: Input = crate::worker_protocol::read_request().map_err(|e| e.to_string())?;
     build(input.request()?)
 }
+
+pub(crate) fn publish(request: Value) -> Result<Value, String> {
+    let input: Input = serde_json::from_value(request).map_err(|e| e.to_string())?;
+    build(input.request()?)
+}

@@ -8,8 +8,7 @@ Es gibt zwischen diesen Stufen keine Python-Aufrufe oder Modellrekonstruktion.
 Die bestehenden fachlichen Algorithmen und Dateischreiber werden wiederverwendet.
 
 Dies ist der erste zusammenhängende native Gewässer-Build, noch kein Ersatz für
-`riverfahrplan-regional-build`: Globales Manifest/Katalog,
-Webressourcen und die regionale
+`riverfahrplan-regional-build`: Webressourcen, HTML/SEO und die regionale
 Veröffentlichungssteuerung bleiben weitere Integrationsarbeit. Backend-Standards
 und bestehende regionale Aufrufe werden nicht umgestellt.
 
@@ -19,7 +18,10 @@ eines Gewässercheckpoints vollständig in Rust ausgeführt.
 
 Mit `waterbodies: true` beziehungsweise `--waterbodies` ergänzt der Build einen
 vollständigen [Wasserflächen-Snapshot](native-river-waterbodies.md) aus den
-erfolgreichen Gewässerdateien. Der globale Webbestand folgt separat.
+erfolgreichen Gewässerdateien. Mit `publication: true` beziehungsweise
+`--publication` entsteht außerdem der [globale Daten-Snapshot](native-global-publication.md)
+mit Manifest, Gesamtkatalog, Browserindex und Kacheln. Der vollständige Webbestand
+folgt separat.
 
 ## Aufruf
 
