@@ -1,0 +1,62 @@
+{
+  "schema_version": 1,
+  "completed": false,
+  "implementation_commit": "ab3afeb53943b6c8507bd4e99b8f3660a8be933d",
+  "worker_sha256": "cbaf47ed9befd2dbd4e065fb1fa8b695adbbbbdf76500cc31b4660e0f002db6e",
+  "checks": {
+    "targeted_python": {
+      "result": "passed",
+      "log_sha256": "3bebbf254d601ea0f0cddc9d4eee1b9fa82f30c52811a96f1d6adb337726d7ef",
+      "tail": [
+        "........................................................................ [ 97%]",
+        "...................                                                      [100%]",
+        "667 passed in 33.01s"
+      ]
+    },
+    "rust": {
+      "result": "passed",
+      "log_sha256": "0fa589c46207182835b756cbdedb33dd382869995457a827098efab982ad0b5d",
+      "tail": [
+        "",
+        "test result: ok. 91 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 45.42s",
+        ""
+      ]
+    },
+    "release": {
+      "result": "passed",
+      "log_sha256": "81a1fb575d6f8712f89a923b06aa6167a8cb967aa16d255ac0b965d1c284cb93",
+      "tail": [
+        "   Compiling osmpbfreader v0.19.1",
+        "   Compiling riverfahrplan-catalogue-geometry v0.1.0 (/workspace/scratch/34ed4e7a8aa1/repo114/rust/catalogue-geometry)",
+        "    Finished `release` profile [optimized] target(s) in 3m 30s"
+      ]
+    },
+    "clippy": {
+      "result": "passed",
+      "log_sha256": "8aee4559cde8fc3e614cd4b381fb3776f2c9de5f39c82100b01311a02542da85",
+      "tail": [
+        "   Compiling osmpbfreader v0.19.1",
+        "    Checking riverfahrplan-catalogue-geometry v0.1.0 (/workspace/scratch/34ed4e7a8aa1/repo114/rust/catalogue-geometry)",
+        "    Finished `dev` profile [unoptimized + debuginfo] target(s) in 25.28s"
+      ]
+    },
+    "wheel": {
+      "result": "passed",
+      "log_sha256": "29c25a9b386c5d5024b68ebf97d721b994e5177a49a2ddf1be5aa6ff6b2566ec",
+      "tail": [
+        "Installing collected packages: osm-river-fahrplan",
+        "Successfully installed osm-river-fahrplan-0.1.0",
+        "Wheel smoke test passed."
+      ]
+    },
+    "rustfmt": {
+      "result": "passed",
+      "log_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "tail": []
+    }
+  },
+  "source_verification": {
+    "files": 476,
+    "result": "All exact against implementation Git tree before full suite and real acceptance."
+  }
+}
