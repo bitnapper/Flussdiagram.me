@@ -79,6 +79,7 @@ def mocked(tmp_path,monkeypatch):
         assert env['PYTHONPATH']==str(ROOT/'src')
         if state.get('legacy_model'): assert '--legacy-model-publication' in command
         if state.get('legacy_underground'): assert '--legacy-underground-preparation' in command
+        if state.get('legacy_side_metadata'): assert '--legacy-side-metadata-preparation' in command
         output=Path(command[command.index('--output')+1]);output.mkdir(parents=True,exist_ok=True)
         warm='--incremental' in command;diagnostic='--python-profile' in command
         (output/'manifest.json').write_text('changed' if warm and state['fault']=='output' else 'same')
@@ -126,6 +127,12 @@ def test_underground_control_reaches_child_and_report(mocked):
     args,report,_,state,_=mocked;state['legacy_underground']=True
     assert profile.main([*args,'--legacy-underground-preparation'])==0
     assert json.loads(report.read_text())['underground_preparation']=='per-query'
+
+
+def test_side_metadata_control_reaches_child_and_report(mocked):
+    args,report,_,state,_=mocked;state['legacy_side_metadata']=True
+    assert profile.main([*args,'--legacy-side-metadata-preparation'])==0
+    assert json.loads(report.read_text())['side_metadata_preparation']=='per-group'
 
 
 def test_handoff_bytes_include_files_outside_top_100(mocked):
@@ -193,7 +200,8 @@ from test_graph_rust import worker,osmium,pbf_fixtures,reference
 
 
 @pytest.mark.parametrize('legacy_underground',[False,True])
-def test_real_native_fresh_cache_and_diagnostic_match(worker,osmium,tmp_path,legacy_underground):
+@pytest.mark.parametrize('legacy_side_metadata',[False,True])
+def test_real_native_fresh_cache_and_diagnostic_match(worker,osmium,tmp_path,legacy_underground,legacy_side_metadata):
     _,filename,identity,old=reference.CASES[0]
     pbf=pbf_fixtures.make_pbf(reference.load_case(filename,old).to_overpass_json(),tmp_path/'input.pbf',osmium)
     selection=tmp_path/'selection.json';selection.write_text(json.dumps({'schema_version':1,
@@ -202,9 +210,11 @@ def test_real_native_fresh_cache_and_diagnostic_match(worker,osmium,tmp_path,leg
     assert profile.main(['--pbf-input',str(pbf),'--rust-command',worker,'--osmium-command',osmium,
         '--selection',str(selection),'--work-dir',str(tmp_path/'work'),'--report',str(report),
         '--runs','1','--with-python-profile',
-        *(['--legacy-underground-preparation'] if legacy_underground else [])])==0
+        *(['--legacy-underground-preparation'] if legacy_underground else []),
+        *(['--legacy-side-metadata-preparation'] if legacy_side_metadata else [])])==0
     d=json.loads(report.read_text());assert d['completed'] and len(d['runs'])==3
     assert d['underground_preparation']==('per-query' if legacy_underground else 'per-river')
+    assert d['side_metadata_preparation']==('per-group' if legacy_side_metadata else 'per-river')
     assert all(r['public_bytes_equal'] for r in d['runs']) and d['runs'][1]['summary']['reused_rivers']==1
     assert d['runs'][2]['python_profile']['top_self']
     for row in d['runs']:

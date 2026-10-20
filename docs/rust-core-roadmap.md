@@ -149,3 +149,12 @@ Die reale Schema-120-Abnahme über vier Builds belegt 1.056 bytegleiche Dateien,
 kompakten Records sowie das Lesen und Prüfen des fertigen GeoJSON bleiben erhalten.
 Die Zeit-/RSS-Einzelmessungen belegen keinen zusätzlichen allgemeinen Performance-
 oder Speichergewinn; frisch liegt der gemessene RSS leicht höher.
+
+
+## Metadatenindizes im nativen Seitennetz
+
+Die [Seitennetz-Abnahme](native-side-metadata-preparation.md) isoliert die wiederholte
+Aufbereitung unveränderter Metadatenindizes. Ein lokaler Kontext pro Gewässer
+ersetzt die erneute Vorbereitung je Pfadgruppe. Gruppenabhängige Auswahl und
+Kanalorientierung bleiben erhalten. Die kontrollierte Messung verwendet dasselbe
+Binary für beide Varianten und umfasst frische und inkrementelle Läufe.
