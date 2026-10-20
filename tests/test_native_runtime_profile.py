@@ -13,11 +13,17 @@ from test_graph_rust import module, ROOT
 export = module('native_defaults_reference', ROOT/'scripts/export-native-defaults.py')
 
 
-def test_compiled_profile_matches_reference():
+def test_compiled_profile_matches_reference(monkeypatch):
     actual = json.loads((ROOT/'rust/catalogue-geometry/native-defaults.json').read_text())
     assert actual == json.loads(json.dumps(export.defaults()))
     text = json.dumps(actual)
     assert 'site-packages' not in text and '/root/' not in text
+    def plain_sum(values, start=0):
+        result = start
+        for value in values: result += value
+        return result
+    monkeypatch.setattr('builtins.sum', plain_sum)
+    assert actual == json.loads(json.dumps(export.defaults()))
 
 
 @pytest.fixture
