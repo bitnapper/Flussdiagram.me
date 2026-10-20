@@ -60,3 +60,42 @@ Batch-Modelle werden nach den bisherigen Besitzregeln freigegeben.
 Die historische Metrik `native_model_decode_seconds` misst im neuen Weg das
 Lesen/Dekodieren der kompakten Sicht. Sie bedeutet dort keine RiverModel-
 Restaurierung. Cachetreffer führen weiterhin keine Modellveröffentlichung aus.
+
+## Abnahme vom 20. Oktober 2026
+
+12.316 Python-Tests bestanden mit Rust-Worker und osmium (355,74 s), außerdem
+139 gezielte Prüfungen, 85 Rust-Tests, Formatprüfung, Clippy für alle Targets mit
+`-D warnings` und der Wheel-Smoke-Test außerhalb des Quellverzeichnisses.
+Die ursprünglichen Schema-87-Tests bleiben erhalten. Neue Prüfungen verbieten
+die vollständige Modellantwort und RiverModel-Restaurierung im vorbereiteten
+Weg, vergleichen Dateien und Diagnosemeldungen, prüfen Standalone/Cache sowie
+geänderte Metadatendateien und beschädigte Bestätigungen.
+[Prüfbeleg mit Quell-/Binärhashes](migration-proofs/compact-native-model-validation-20261020.json).
+
+Der [Niedersachsen-Vergleich](migration-proofs/compact-native-model-comparison-20261020.json)
+verwendet denselben verifizierten 508.022.013-Byte-PBF, dieselbe 32-Gewässer-
+Auswahl, Quellfassung, Binärdatei und Optionen. Je Variante wurden ein frischer
+und ein warmer Lauf ausgeführt. 1.056 öffentliche Dateien, 32 Cachezustände und
+alle 390 QA-Findings stimmen überein; beide warmen Läufe verwenden alle 32
+Gewässer wieder. Alle vier Messspuren sind hashgeprüft, alle Worker beendet,
+die Retained-Zähler vor Manifest und Shutdown null, ohne ausgelösten Speicherwächter.
+
+| Übergabe im frischen Lauf | Bisher | Kompakte Veröffentlichung |
+| --- | ---: | ---: |
+| `model_publication`, Antwortframes | 3.032.420 B | 362.877 B |
+| `model_json_file`, Requestframes | 1.366.979 B | 20.245 B |
+| `model_svg_file`, Requestframes | 215.283 B | 208.449 B |
+
+Die jeweils 32 RPCs bleiben bestehen; die Nutzlast wird kleiner. Die getrennten
+Dateien bleiben Bestandteil der Übergabe und sind in diesen Framezahlen nicht
+enthalten. Die Messspuren stehen vollständig in
+[Kontrolle](migration-proofs/compact-native-model-control-20261020.json) und
+[neuem Pfad](migration-proofs/compact-native-model-native-20261020.json).
+
+Ein Laufzeit- oder RAM-Gewinn ist damit **nicht belegt**: frisch 86,719 → 98,084 s,
+warm 47,005 → 47,731 s; frischer Prozessbaum-RSS etwa 3,605 → 3,603 GB. In diesem
+Einzelpaar liegt ein großer Teil der Zeitdifferenz im Modell-Batch (37,625 →
+45,394 s), dessen Implementierung zwischen beiden Varianten gleich ist. Aus
+dem Einzelpaar lässt sich die Ursache nicht zuordnen. Warme Läufe verwenden
+den geänderten Publikationsweg nicht. Die Messung ist eine Diagnose auf einer
+Auswahl, keine statistische oder vollständige Harz-/Deutschland-Abnahme.

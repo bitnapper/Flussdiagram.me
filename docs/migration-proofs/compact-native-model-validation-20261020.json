@@ -1,0 +1,63 @@
+{
+  "schema_version": 1,
+  "date": "2026-10-20",
+  "implementation_commit": "565514b46c5ed8abcb0538660c4d87e2b550f8d4",
+  "parent_commit": "78ba5875bb2782e4c0ac5770b5b9f082122e5593",
+  "python": "3.12.14",
+  "rustc": "1.99.1 (58cf8f9c3 2026-10-13)",
+  "worker_sha256": "c4056ec574d31918030b9048c2515456b05ea830e1e17d38717d65bd08433e7b",
+  "files": {
+    "PROJECT.md": "6158baeda6637d85b719b4da1d6eb6d0af5ae878dfec6528b1e8744ac6cd0416",
+    "docs/compact-native-model-publication.md": "056bba7a1058222d8f88bbede1b02cf3a3c6992c8c3cb3a71a76a2f6d88945b4",
+    "rust/catalogue-geometry/src/main.rs": "fd019c5aa0fc9a00352bd38a31f38288389b81994ba1fe00ea57af059698533a",
+    "rust/catalogue-geometry/src/publication_view.rs": "dc81a95f2676b857fb783b61c8964437d89d8468043933f5d80321db2ab8dfaa",
+    "rust/catalogue-geometry/src/retained_model_json.rs": "65250c5293b065400267542009773e73021b404e9259624dc28ba96270f5a10d",
+    "rust/catalogue-geometry/src/river_document.rs": "38d0e8850e92c9bbaba5308640e263905f9931482b8d41b2522f63c97e052012",
+    "rust/catalogue-geometry/src/worker_publication.rs": "e8f3a72b7fc4d404cc288c985b8e92fe74087ef189a24047a1cdd814ef357825",
+    "scripts/profile-native-core.py": "02d0080d719a88dfcaf7f03a7c0ce50f8b9109652b0329c2f55044bb43acc2a6",
+    "src/riverfahrplan/json_writer_rust.py": "7b847fac0837c3f8a0ba3983b41f06db76e91b2b8953f9c4eaf371f0360e3e38",
+    "src/riverfahrplan/native_publication.py": "97612d0fbd708a9e0ade04c8cb127994d80bc2a56b23aee0ffd0c240a2d2d1a7",
+    "src/riverfahrplan/native_regional.py": "d564be7753467951b3943febb76fd2ffedef56608890dc1b0ea3c9b4809424c8",
+    "src/riverfahrplan/pipeline.py": "fd400dc82e5d6f688aaaa60f3ec021a0748de38105aef27b6ffd9c28a211d3da",
+    "src/riverfahrplan/regional.py": "1d5a38b49c080a73b3729b7e3927aa7b89d25db5d8e9a2458b28f7ae163abbbc",
+    "src/riverfahrplan/regional_model_batch.py": "33c4c585aebcd0a8f2db7b069acf8e4ee7609b15a3488eacf95f2107369fd948",
+    "src/riverfahrplan/river_document_rust.py": "6f00f5057fcb602e4fd9522fb641b45334ce3731497b631f4d43dd7d1febc710",
+    "src/riverfahrplan/svg_renderer.py": "5ae81c0fbeadd4f690e6c110a2c9a38177e478c5356ba925ade649109c34254a",
+    "src/riverfahrplan/worker_session.py": "1e877e7a8122a82247460e1c8de11c46facb44e97bb4c975f0e0e7c5ba673926",
+    "tests/test_compact_native_model_publication.py": "70f2993437d0afacaaebefae996e1f22c770945e0b74818e3275aef437ba249b",
+    "tests/test_profile_native_core.py": "9584d7e5bd4475449c98eccc5de0104dd1aa0a3dd320611db31d381dbe246ef6",
+    "tests/test_retained_standalone_svg.py": "dfc28908b31d53fd44001bed6976e697c42aa81083d8a6e9208f7aeb4101c22d"
+  },
+  "checks": {
+    "full_python": {
+      "passed": 12316,
+      "seconds": 355.74,
+      "rust_worker_enabled": true,
+      "osmium_enabled": true
+    },
+    "targeted_python": {
+      "passed": 139,
+      "seconds": 21.16,
+      "note": "New test file was renamed to test_compact_native_model_publication.py after resolving an existing filename collision; the original tracked tests were restored and the final full suite passed."
+    },
+    "rust": {
+      "passed": 85
+    },
+    "cargo_fmt_check": "passed",
+    "clippy_all_targets_deny_warnings": "passed",
+    "installed_wheel_outside_repository": "passed"
+  },
+  "commands": {
+    "full_python": "PYTHONPATH=src RIVERFAHRPLAN_TEST_RUST_COMMAND=<release-worker> RIVERFAHRPLAN_TEST_OSMIUM_COMMAND=<osmium> python -m pytest -q --tb=short",
+    "rust": "cargo test --manifest-path rust/catalogue-geometry/Cargo.toml",
+    "format": "cargo fmt --manifest-path rust/catalogue-geometry/Cargo.toml --check",
+    "clippy": "cargo clippy --manifest-path rust/catalogue-geometry/Cargo.toml --all-targets -- -D warnings",
+    "wheel": "bash scripts/smoke-test-wheel.sh"
+  },
+  "remaining_boundaries": [
+    "Python still reads/decodes final JSON files for artifact validation.",
+    "Compact OSM records still support metadata and GeoJSON provenance.",
+    "Compare, ordinary process calls and incomplete/native-fallback paths still use RiverModel."
+  ],
+  "performance_claim": "No overall runtime or RAM gain established by the single-pair comparison."
+}
