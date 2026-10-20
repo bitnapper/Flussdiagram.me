@@ -5,6 +5,7 @@ This preparation helper is not invoked by --build-rivers. The resulting plan
 contains native library paths and must be prepared for the execution host.
 """
 import argparse
+from copy import deepcopy
 from dataclasses import asdict
 import json
 from pathlib import Path
@@ -21,7 +22,7 @@ def plan(paths, river_ids, output_path, *, osmium_command='osmium', workers=2, b
          retained_limit_bytes=6144*1024**2, file_limit_bytes=512*1024**2,
          layout_preset='metro', vertical_scale='uniform', incremental=False):
     folds, spaces = unicode_name_contract()
-    return dict(schema_version=127, incremental=incremental, paths=[str(Path(p).resolve(strict=True)) for p in paths],
+    return deepcopy(dict(schema_version=127, incremental=incremental, paths=[str(Path(p).resolve(strict=True)) for p in paths],
         osmium_command=str(osmium_command), filters=list(REGIONAL_FILTER_EXPRESSIONS),
         casefold=folds, whitespace=spaces, river_ids=list(river_ids),
         model_configuration={stage:model_configuration(stage,river_id='') for stage in STAGES},
@@ -32,7 +33,7 @@ def plan(paths, river_ids, output_path, *, osmium_command='osmium', workers=2, b
             waterway_link_mode='host',component='document',
             stylesheet=svg.DEFAULT_STYLESHEET.read_text(encoding='utf-8'),stylesheet_reference=None),
         workers=workers,batch_size=batch_size,retained_limit_bytes=retained_limit_bytes,
-        file_limit_bytes=file_limit_bytes,output_path=str(Path(output_path).resolve()))
+        file_limit_bytes=file_limit_bytes,output_path=str(Path(output_path).resolve())))
 
 
 def main(argv=None):

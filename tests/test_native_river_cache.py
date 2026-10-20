@@ -1,5 +1,6 @@
 """Native checkpoints validate contents and survive interrupted directory replacement."""
 import json
+from copy import deepcopy
 import os
 import shutil
 import signal
@@ -198,3 +199,17 @@ def test_incremental_execution_does_not_require_python(build,worker,tmp_path):
         script=guards/name;script.write_text(f'#!/bin/sh\necho called > "{marker}"\nexit 97\n');script.chmod(0o755)
     report=checked(execute(worker,plan,env={**os.environ,'PATH':str(guards),'PYTHONPATH':'/nonexistent'}),target)
     assert report['cache']['reused']==2 and not marker.exists()
+
+
+def test_plan_edits_do_not_mutate_shared_rules_or_other_plans(tmp_path):
+    from riverfahrplan.catalogue_rust import unicode_name_contract
+    source=tmp_path/'input.pbf';source.write_bytes(b'fixture')
+    before=deepcopy(unicode_name_contract())
+    first=prepare.plan([source],['QTEST'],tmp_path/'first')
+    second=prepare.plan([source],['QTEST'],tmp_path/'second')
+    pristine=deepcopy(second)
+    first['casefold']['Z']='changed'
+    first['model_configuration']['finalize']['casefold']['A']='changed'
+    first['model_configuration']['features']['feature_specs'].clear()
+    assert unicode_name_contract()==before
+    assert second==pristine
