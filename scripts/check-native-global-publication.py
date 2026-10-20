@@ -114,7 +114,7 @@ def main():
         stable_core = {p: h for p, h in previous['core_public_files_sha256'].items() if not p.endswith('.svg')}
         for p, expected in stable_core.items(): assert sha((output/p).read_bytes()) == expected, p
         for p, expected in previous['waterbody_files_sha256'].items():
-            assert sha((output/p).read_bytes()) == expected, p
+            assert sha((output/'waterbodies'/p).read_bytes()) == expected, p
         actual = files(output/'site')
         if public is None: public = actual
         else: assert actual == public
