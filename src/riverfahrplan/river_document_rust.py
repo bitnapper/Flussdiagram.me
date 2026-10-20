@@ -113,11 +113,11 @@ def render_planned(model, layout, options, command, *, mode, stylesheet, stylesh
         from .worker_session import RustWorkerSession
         if not isinstance(command, RustWorkerSession) or output_path is None:
             raise ValueError('retained SVG requires an output path and caller-owned worker session')
-        from .river_render_plan_rust import packet_options
-        plan_request = packet_options(model, layout, options)
+        from dataclasses import asdict
+        plan_request = {'schema_version': 73, 'layout': asdict(layout), **options}
     else:
         plan_request = packet(model, layout, options)
-    schema = 96 if retained_model_key is not None else (94 if output_path is None else 95)
+    schema = 121 if retained_model_key is not None else (94 if output_path is None else 95)
     request = {'schema_version': schema, 'plan_request': plan_request,
                'waterway_link_mode': mode, 'component': 'document', 'stylesheet': stylesheet,
                'stylesheet_reference': None if stylesheet_reference is None else str(stylesheet_reference)}
@@ -132,7 +132,11 @@ def render_planned(model, layout, options, command, *, mode, stylesheet, stylesh
         if (type(value) is not dict or set(value) != fields
                 or type(value['schema_version']) is not int or value['schema_version'] != schema):
             raise ValueError('invalid native planned SVG document envelope')
-        plan = decode(value['plan'], model, layout, options, command, plan_request)
+        validation_request = plan_request
+        if retained_model_key is not None:
+            from .river_render_plan_rust import queries
+            validation_request = {**plan_request, 'y_queries': queries(model)}
+        plan = decode(value['plan'], model, layout, options, command, validation_request)
         if compare:
             from .svg_renderer import _build_render_plan_python
             equivalent(plan, _build_render_plan_python(model, layout, **options), model)

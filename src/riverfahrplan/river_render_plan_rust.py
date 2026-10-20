@@ -28,11 +28,21 @@ def queries(model):
             if not math.isfinite(value):
                 raise ValueError('non-finite render-plan distance')
             result.add(float(value))
-    data = asdict(model)
-    # Metadata can include non-layout user data. Only main-stem underground
-    # endpoints are consumed by the SVG serializer.
-    data['metadata'] = {'underground_main_sections': model.metadata.get('underground_main_sections', [])}
-    visit(data)
+    # Walk fields without asdict's recursive copy of the complete model. This
+    # remains the independent check of queries derived by the retained worker.
+    def visit_record(value, distance=False):
+        from dataclasses import is_dataclass
+        if is_dataclass(value):
+            for f in fields(value):
+                if value is model and f.name == 'metadata':
+                    visit(model.metadata.get('underground_main_sections', []), True)
+                else:
+                    visit_record(getattr(value, f.name), 'km' in f.name or 'sections' in f.name)
+        elif isinstance(value, (list, tuple)):
+            for item in value: visit_record(item, distance)
+        else:
+            visit(value, distance)
+    visit_record(model)
     return sorted(result)
 
 

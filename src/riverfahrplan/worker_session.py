@@ -112,7 +112,7 @@ class RustWorkerSession:
             'key':key,'river_id':river_id},timeout=timeout)
 
     def model_svg_file(self,key,river_id,request,*,timeout=300):
-        return self.operation({'op':'model_svg_file','schema_version':96,
+        return self.operation({'op':'model_svg_file','schema_version':request.get('schema_version',96),
             'key':key,'river_id':river_id,'request':request},timeout=timeout)
 
     def model_json_file(self,key,river_id,request,*,timeout=300):

@@ -943,8 +943,9 @@ pub(crate) fn retained_file(
     river_id: &str,
     mut request: Value,
 ) -> Result<Value, String> {
-    if request["schema_version"] != 96 {
-        return Err("retained SVG file requires schema 96".into());
+    let schema = request["schema_version"].as_u64().unwrap_or(0);
+    if ![96, 121].contains(&schema) {
+        return Err("retained SVG file requires schema 96 or 121".into());
     }
     let object = request
         .as_object_mut()
@@ -1001,6 +1002,11 @@ pub(crate) fn retained_file(
         }
         Ok(())
     }
+    let native_queries = if schema == 121 {
+        Some(retained_queries(&model)?)
+    } else {
+        None
+    };
     identifiers(&mut model, false)?;
     for (field, tokens) in [("events", event_tokens), ("passages", passage_tokens)] {
         let records = model[field]
@@ -1031,11 +1037,56 @@ pub(crate) fn retained_file(
     if plan.contains_key("model") {
         return Err("retained SVG request must not contain a model".into());
     }
+    if let Some(queries) = native_queries {
+        if plan.contains_key("y_queries") {
+            return Err("schema 121 derives SVG queries from the retained model".into());
+        }
+        plan.insert("y_queries".into(), queries);
+    }
     plan.insert("model".into(), model);
     object.insert("schema_version".into(), json!(95));
     let mut result = build(serde_json::from_value(request).map_err(|e| e.to_string())?)?;
-    result["schema_version"] = json!(96);
+    result["schema_version"] = json!(schema);
     Ok(result)
+}
+
+// Match the reference query contract on the filtered publication model before
+// decimal-string ID conversion. Integer IDs are not layout distances; floats
+// and numeric values in distance/section fields are. Metadata is already
+// reduced to underground_main_sections by retained_file.
+fn retained_queries(model: &Value) -> Result<Value, String> {
+    fn visit(value: &Value, distance: bool, out: &mut Vec<f64>) -> Result<(), String> {
+        match value {
+            Value::Object(map) => {
+                for (key, item) in map {
+                    visit(item, key.contains("km") || key.contains("sections"), out)?;
+                }
+            }
+            Value::Array(items) => {
+                for item in items {
+                    visit(item, distance, out)?;
+                }
+            }
+            Value::Number(n) if distance || n.is_f64() => {
+                let number = n
+                    .as_f64()
+                    .filter(|n| n.is_finite())
+                    .ok_or("non-finite retained SVG distance")?;
+                out.push(number);
+            }
+            _ => {}
+        }
+        Ok(())
+    }
+    let length = model["main_length_km"]
+        .as_f64()
+        .filter(|n| n.is_finite())
+        .ok_or("invalid retained SVG main length")?;
+    let mut queries = vec![0., length];
+    visit(model, false, &mut queries)?;
+    queries.sort_by(f64::total_cmp);
+    queries.dedup_by(|a, b| *a == *b);
+    Ok(json!(queries))
 }
 
 fn build(input: Input) -> Result<Value, String> {

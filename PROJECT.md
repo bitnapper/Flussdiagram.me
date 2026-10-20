@@ -110,6 +110,9 @@ kompaktere Sicht. [Vertrag und Abnahme](docs/compact-native-publication-records.
 Schema 120 berechnet GeoJSON auf dem gehaltenen Batch-Datensatz und übergibt eine
 gebundene Datei zur bisherigen Inhalts-/Provenienzprüfung. Die Geometrie wird nicht
 mehr aus Python an Rust zurückgesendet. [Vertrag und Abnahme](docs/native-batch-geojson.md).
+Schema 121 leitet die SVG-Kilometerabfragen im gehaltenen Rust-Modell ab und
+vermeidet die vollständige Python-Modellkopie für diese Vorbereitung. Die
+Python-Rekonstruktion bleibt bestehen. [Vertrag](docs/retained-native-svg-queries.md).
 `scripts/build-regional-site.sh` bleibt
 für bereits separat gerenderte Ausgabeordner erhalten.
 Vor einer Fortsetzung immer den tatsächlichen Stand von `main` und offener Pull
