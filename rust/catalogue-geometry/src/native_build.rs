@@ -1,4 +1,4 @@
-//! Direct PBF-to-river-files execution. Regional website/cache orchestration is separate.
+//! Direct PBF-to-river-files execution with native cache and checkpoint recovery.
 #[path = "native_build_cache.rs"]
 mod cache;
 use super::*;
@@ -29,8 +29,8 @@ pub(super) struct Request {
     output_path: PathBuf,
 }
 
-// This invocation exclusively owns a new output directory. Fatal errors remove
-// its partial output; an existing directory is never adopted or overwritten.
+// Preserve existing output and every completed river checkpoint on fatal errors.
+// Roll back only a new output directory without a completed checkpoint.
 struct Output {
     path: PathBuf,
     committed: bool,
