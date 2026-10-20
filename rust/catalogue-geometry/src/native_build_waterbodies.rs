@@ -9,8 +9,11 @@ fn hash(value: &Value) -> String {
     format!("{:x}", Sha256::digest(serde_json::to_vec(value).unwrap()))
 }
 pub(super) fn recover(root: &Path) -> Result<(), String> {
-    let target = root.join("waterbodies");
-    let backup = root.join(BACKUP);
+    recover_named(root, "waterbodies", BACKUP)
+}
+pub(super) fn recover_named(root: &Path, name: &str, backup_name: &str) -> Result<(), String> {
+    let target = root.join(name);
+    let backup = root.join(backup_name);
     if fs::symlink_metadata(&target).is_ok() {
         cache::directory(&target)?;
     }
@@ -25,8 +28,16 @@ pub(super) fn recover(root: &Path) -> Result<(), String> {
     Ok(())
 }
 fn install(root: &Path, staged: &Path) -> Result<(), String> {
-    let target = root.join("waterbodies");
-    let backup = root.join(BACKUP);
+    install_named(root, staged, "waterbodies", BACKUP)
+}
+pub(super) fn install_named(
+    root: &Path,
+    staged: &Path,
+    name: &str,
+    backup_name: &str,
+) -> Result<(), String> {
+    let target = root.join(name);
+    let backup = root.join(backup_name);
     let existing = fs::symlink_metadata(&target).is_ok();
     if existing {
         cache::directory(&target)?;
@@ -34,7 +45,7 @@ fn install(root: &Path, staged: &Path) -> Result<(), String> {
     }
     if let Err(error) = fs::rename(staged, target) {
         if existing {
-            fs::rename(&backup, root.join("waterbodies")).map_err(|e| e.to_string())?;
+            fs::rename(&backup, root.join(name)).map_err(|e| e.to_string())?;
         }
         return Err(error.to_string());
     }
