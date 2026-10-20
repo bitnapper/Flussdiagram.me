@@ -1,0 +1,89 @@
+# Verbundene stehende Gewässer im direkten Rust-Build
+
+Schema 127 unterstützt das optionale Feld `waterbodies` (Standard `false`).
+Der Plan-Helfer setzt es mit `--waterbodies`; die Ausführung bleibt ein einzelner
+Rust-Prozess. `--areas` ist davon unabhängig. Ältere Pläne ohne das neue Feld
+behalten ihre bisherigen Dateien.
+
+```sh
+PYTHONPATH=src python scripts/prepare-native-river-build.py \
+  --pbf-input region.osm.pbf --river-id Q701512 \
+  --output /absolute/output --plan /absolute/plan.json --areas --waterbodies
+riverfahrplan-catalogue-geometry --build-rivers < /absolute/plan.json
+```
+
+## Daten und Ausgabe
+
+Nach den Gewässerbatches verwendet Rust die noch gehaltene PBF-Quelle für die
+bestehende Wasserflächen-Vorbereitung. Geometrie, Gruppierung, Flächen-/Uferlängen,
+gerichtete Anschlüsse und radiale SVGs verwenden die vorhandenen nativen
+Algorithmen. Die Veröffentlichung liest die bereits bestätigten River-JSON- und
+GeoJSON-Dateien direkt. Python rekonstruiert keine Modelle oder Polygone.
+Originaltags und die öffentliche Feldreihenfolge bleiben erhalten.
+
+Maßgeblich sind ausschließlich die in diesem Auftrag erfolgreich veröffentlichten
+oder wiederverwendeten Gewässer. Fehlgeschlagene und nicht angeforderte Gewässer
+werden nicht über alte Dateien stillschweigend hinzugefügt. Die PBF-Auswahl folgt
+den expliziten Filtern des Plans; beispielsweise benötigt ein ausschließlich mit
+`landuse=reservoir` markiertes Objekt einen entsprechenden Importfilter.
+
+Ein vollständiger Snapshot unter `waterbodies/` enthält:
+
+* `ID/waterbody.json`, `ID/ID.geojson` und `ID/ID.svg` je verbundenem Gewässer;
+* `index.json` mit Schema 1, erfolgreichen Gewässer-IDs, Manifest-Einträgen,
+  Katalogfeatures und Geometriehinweisen;
+* `.native-waterbodies-state.json` als privaten Cachezustand.
+
+Die drei Gewässerdateien entsprechen dem bisherigen Veröffentlichungsformat.
+Pro Wasserfläche wird standardmäßig ein eingebettetes SVG erzeugt. Der neue Index
+enthält unter `entries` die bestehenden Manifest-Einträge für Wasserflächen und
+unter `features` deren bestehende GeoJSON-Features. Seine Artefaktpfade beziehen
+sich auf den Build-Ausgabeordner. Er dient der folgenden regionalen Integration;
+ein globales Manifest, Katalogkacheln und die Website entstehen hier noch nicht.
+
+## Cache, Veröffentlichung und Fehler
+
+Der Wasserflächen-Cache ist getrennt von den Gewässercheckpoints. Seine Signatur
+bindet den nativen Buildkontext und die sortierte Auswahl erfolgreicher Gewässer
+einschließlich ihrer drei Dateihashes. Das An-/Abschalten der Wasserflächen allein
+invalidiert keine Gewässerdateien. Ein vollständiger Treffer prüft den Inhalt
+sämtlicher Snapshotdateien und überspringt Vorbereitung und Veröffentlichung.
+Zusätzliche, fehlende, beschädigte oder verlinkte Dateien erzwingen einen Ersatz.
+Die aktuelle Dateigrenze gilt auch bei Treffern.
+
+Neue Dateien werden vollständig im privaten Staging geschrieben und ihre Größen
+und SHA-256 geprüft. Erst dann wird das gesamte Wasserflächenverzeichnis samt
+Index und Cachezustand ersetzt. Der bisherige Snapshot liegt während des
+Austauschs unter `.native-waterbodies-backup`. Beim nächsten Start unter der
+Buildsperre wird ein fehlendes Ziel aus dem Backup wiederhergestellt; bei bereits
+installiertem Ziel wird das Backup entfernt. Symlinks als Ziel oder Backup werden
+abgewiesen. Die Wiederherstellung gilt für Prozessabbrüche und ist keine
+Transaktion eines kompletten regionalen Webbestands.
+
+Ein Fehler in der Vorbereitung oder Veröffentlichung beendet den Auftrag mit
+Exit 1. Vorherige Wasserflächen und bestätigte Gewässercheckpoints bleiben
+erhalten; der Auftrag bestätigt keinen neuen vollständigen Build. Die
+Wiederaufnahme kann die bestätigten Gewässer wiederverwenden und die
+Wasserflächen erneut erzeugen. Ein erfolgreicher Ersatz räumt veraltete
+Wasserflächen aus der vorherigen Auswahl mit dem gesamten Snapshot weg.
+Auch ein leerer Snapshot ist gültig. Ist `waterbodies` ausgeschaltet, bleiben
+vorhandene Snapshots unangetastet; der Bericht meldet ausschließlich `enabled: false`.
+
+Die Schätzung des vorbereiteten Wasserflächenplans wird gegen das verbleibende
+Retained-Budget aus Quelle, Indizes und anderen gehaltenen Daten geprüft.
+Vorübergehende Vorbereitungs-/Serializerallokationen sind damit keine RSS-Grenze.
+Der Gebietsindex wird vorher freigegeben. Alle abschließenden Retained-Zähler
+müssen weiterhin null sein.
+
+`build-report.json` ergänzt `waterbodies.enabled`, `cache_status`, `count`,
+`geometry_findings`, die finalen `files`, `plan_estimated_bytes` und
+`phase_seconds`. Bei Treffern sind Phasen leer und die aktuelle Planschätzung
+null. Die Wasserflächen-Anzahl ist unabhängig von der bisherigen Gewässersumme.
+
+Die globale Manifest-/Katalog- und Website-Finalisierung sowie das installierbare
+native Standardprofil bleiben offen. Regionale CLI- und Backend-Standards werden
+mit diesem Schritt nicht geändert.
+
+## Abnahme
+
+Die Abnahmebelege werden nach den Prüfungen ergänzt.
