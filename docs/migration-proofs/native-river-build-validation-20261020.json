@@ -62,6 +62,6 @@
   "source_verification": {
     "tracked_code_test_files": 473,
     "implementation_commit": "6dc43b12215fb7f60f3b7095c910fc0c60e88342",
-    "result": "all exact before real acceptance"
+    "result": "all exact before and after real acceptance"
   }
 }
