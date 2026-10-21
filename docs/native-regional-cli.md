@@ -96,3 +96,58 @@ Der native Bericht enthält native Stufenzeiten; die bisherigen Python-
 `build-metrics.json`-Dateien werden in diesem Modus nicht erzeugt. Vollständige
 regionale Betriebsabnahme, Umschaltung der operativen Standardkonfiguration und
 kontrollierter Gesamtzeit-/Speichervergleich bleiben anschließende Arbeit.
+
+## Abnahme vom 21. Oktober 2026
+
+Der Produktions-/Teststand `d12e1ac2301491e200ba59a652d97a1605296589` besteht
+12.837 Python-Tests und 92 Rust-Tests, einschließlich 337 gezielter Tests
+mit 35 neuen CLI-/Review-Fällen. Geprüft sind bestehende und neue Baselines,
+geänderte Geometrien, Cleanup, ungültige und gesperrte Zustände, fehlende
+Python-PBF-/Modellaufrufe, Fehlerstatus und Jobs-/Katalogfilter-Verträge.
+Die Rust-Tests prüfen die Scheduling-Grenzen auch mit unbekanntem RAM und
+kleinen CPU-/Aufgabenzahlen. rustfmt, Clippy und Release-Build sind bestanden.
+
+Der [Validierungsnachweis](migration-proofs/native-regional-cli-validation-20261021.json)
+enthält Logs, Versionen und 497 Quell-/Test-Blobs. Nach der vollständigen Suite
+wurden ausschließlich der Referenzadapter im Abnahmescript und die Wheel-
+Paketliste korrigiert; Produktionscode und Tests blieben unverändert. Der
+erneute Wheel-Smoke-Test und die vollständige reale Abnahme prüfen diesen
+endgültigen Paketierungsstand. `icons/README.md` und `.well-known/security.txt`
+sind jetzt auch im installierten Ressourcenbestand enthalten.
+
+Die [reale Abnahme](migration-proofs/native-regional-cli-20261021.json)
+verwendet den Stand `6688d33e3b3bcfd72ed1f2c18c1969c4af44de19`, ein
+nicht-editierbar installiertes Wheel und das separat installierte Rust-Binary.
+Der fixierte Niedersachsen-PBF enthält 508.022.013 Bytes. Die 27 bisherigen
+Q-/R-/W-Diagramme werden um den expliziten Review-Fall Kleine Schweimke
+(`Q258109`) ergänzt, insgesamt also 28 angeforderte Gewässer.
+
+Der Python-Fingerprint wird unabhängig über den nativen Export ausschließlich
+dieses Review-Teildatensatzes berechnet und als bestehende Python-Baseline
+gespeichert. Der produktive Build verwendet diesen Export nicht. Die native
+Review-Prüfung liefert denselben SHA-256, erhält die Baseline und überspringt
+die Modellberechnung für das zurückgestellte Gewässer. Eine anschließend
+abweichend gesetzte bestätigte Baseline ergibt dauerhaft `review_required`,
+auch nach Löschen des Buildordners und neuem Aufbau. Die synthetischen Tests
+prüfen zusätzlich tatsächliche Geometrieänderungen für beide bekannten Fälle.
+
+| Lauf | CLI-Prozesszeit | Cache-Treffer | Öffentliche Dateien |
+| --- | ---: | ---: | ---: |
+| Neuaufbau mit bestehender Python-Baseline | 27,414 s | 0 | 494 bytegleich |
+| Inkrementeller Lauf | 13,131 s | 27 | 494 bytegleich |
+| Abweichende bestätigte Baseline | 13,525 s | 27 | 494 bytegleich |
+| Reparatur des beschädigten Website-Index | 14,952 s | 27 | 494 bytegleich |
+| Neuaufbau nach Cleanup | 26,483 s | 0 | 494 bytegleich |
+
+Alle 27 Diagramme und 24 verbundenen Stillgewässer werden erfolgreich
+veröffentlicht. Sämtliche öffentlichen Dateien entsprechen der vorherigen
+regionalen Auswahl-Abnahme bytegenau. Die drei inkrementellen Läufe berechnen
+keinen Modellbatch. Automatisch werden in diesen Läufen drei Threads anhand
+der protokollierten CPU-/RAM-Grenzen gewählt. Alle Retained-Zähler werden
+freigegeben; vor und nach jedem Lauf sind PBF, Programme und alle 497 Quell-/
+Test-Blobs geprüft. Die aufrufende Python-CLI bleibt der dünne Adapter;
+zusätzliche Python-Unterprozesse sind im nativen Ablauf per PATH gesperrt.
+Die Zeiten sind einzelne Funktionsläufe, kein allgemeiner Performance-/RSS-
+Nachweis. Linux ist geprüft; eine FreeBSD-Betriebsabnahme ist nicht erfolgt.
+
+Reproduktion: `PYTHONPATH=src python scripts/check-native-regional-cli.py --help`.
