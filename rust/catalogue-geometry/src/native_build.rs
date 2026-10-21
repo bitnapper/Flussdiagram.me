@@ -242,6 +242,7 @@ pub(super) fn run(mut r: Request) -> Result<Value, String> {
         r.river_ids = ids;
         Some(report)
     } else {
+        drop(groups);
         None
     };
     r.model_configuration["finalize"]["way_river_ids"] = json!(links
