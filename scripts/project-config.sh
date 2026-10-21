@@ -10,7 +10,7 @@ elif [ -n "${RIVERFAHRPLAN_CONFIG-}" ]; then
 fi
 : "${BUILD_OUTPUT=dist-germany}"
 : "${BUILD_JOBS=14}"
-: "${BUILD_ENGINE=python}"
+: "${BUILD_ENGINE=rust}"
 : "${BUILD_RUST_COMMAND=}"
 : "${BUILD_RUNTIME_CONFIG=}"
 : "${BUILD_CATCHMENTS=nlwkn}"

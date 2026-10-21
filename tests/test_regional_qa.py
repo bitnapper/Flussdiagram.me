@@ -316,7 +316,7 @@ def test_regional_quiet_cli_prints_summary_without_river_logs(tmp_path, monkeypa
 
     monkeypatch.setattr(regional, "load_pbf_dataset", load_fixture)
     monkeypatch.setattr(sys, "argv", [
-        "riverfahrplan-regional-build", "--quiet", "--jobs", "1",
+        "riverfahrplan-regional-build", "--build-engine", "python", "--quiet", "--jobs", "1",
         "--pbf-input", "region.osm.pbf", "--wikidata-id", "QTEST",
         "--output", str(tmp_path / "dist"),
     ])

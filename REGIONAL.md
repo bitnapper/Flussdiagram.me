@@ -4,13 +4,17 @@
 local OSM PBF extracts. It does not contact Overpass and does not require
 server-side code after the build.
 
-An explicit `--build-engine rust` now routes this same command through the
-complete Rust pipeline, including compatible review baselines and automatic
-model-thread selection. It requires `--rust-command` and `--runtime-config`;
-the public website is the resulting **`OUTPUT/site/`** directory. The existing
-Python engine remains the default until full regional operational acceptance.
-See [native regional CLI](docs/native-regional-cli.md) for supported options,
-installation, output ownership and the remaining operational switch.
+Rust is the default engine. The command uses the complete Rust pipeline,
+including compatible review baselines and automatic model-thread selection.
+Provide `--rust-command` and `--runtime-config`; publish only **`OUTPUT/site/`**.
+See [native regional CLI](docs/native-regional-cli.md) for installation and options.
+There is no automatic fallback when the native runtime is missing.
+
+Use `--build-engine python` explicitly for the Python reference/fallback and its
+component-level comparison options. The detailed Python examples below select
+that engine deliberately; their output/cache contracts belong to that path.
+For Make, set `BUILD_ENGINE=python` to retain a Python installation, or configure
+`BUILD_RUST_COMMAND` and `BUILD_RUNTIME_CONFIG` for the default Rust path.
 
 ## Build dependency
 
@@ -74,7 +78,7 @@ Every `--pbf-input` is filtered once and merged by stable OSM object ID. This
 allows neighbouring extracts to complete cross-boundary waterways:
 
 ```bash
-riverfahrplan-regional-build \
+riverfahrplan-regional-build --build-engine python \
   --pbf-input data/niedersachsen-latest.osm.pbf \
   --pbf-input data/sachsen-anhalt-latest.osm.pbf \
   --pbf-input data/thueringen-latest.osm.pbf \
@@ -97,7 +101,7 @@ Use repeatable `--wikidata-id` options to validate a few known rivers before a
 full regional run:
 
 ```bash
-riverfahrplan-regional-build \
+riverfahrplan-regional-build --build-engine python \
   --pbf-input data/niedersachsen-latest.osm.pbf \
   --pbf-input data/sachsen-anhalt-latest.osm.pbf \
   --pbf-input data/thueringen-latest.osm.pbf \
@@ -115,7 +119,7 @@ Several large neighbouring PBF extracts can be used for complete source data
 while the published site is limited to a smaller working area:
 
 ```bash
-riverfahrplan-regional-build \
+riverfahrplan-regional-build --build-engine python \
   --pbf-input data/niedersachsen-latest.osm.pbf \
   --pbf-input data/sachsen-anhalt-latest.osm.pbf \
   --pbf-input data/thueringen-latest.osm.pbf \
@@ -210,7 +214,7 @@ the CPU, river-count, and four-worker limits still apply.
 Use an explicit value to override that conservative choice:
 
 ```bash
-riverfahrplan-regional-build \
+riverfahrplan-regional-build --build-engine python \
   --pbf-input data/region.osm.pbf \
   --jobs 2 \
   --output dist

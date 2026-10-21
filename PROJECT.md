@@ -145,8 +145,8 @@ verbundene stehende Gewässer mit Detaildaten und radialen SVGs. Die optionale
 zusammenhängenden `site/`-Snapshot mit Manifest, Gesamtkatalog, Browserindex und
 Kacheln. Die optionale [Website-Finalisierung](docs/native-website-finalization.md)
 ergänzt versionierte Webressourcen, Objektindex, SEO-Seiten und Sitemaps im selben
-Snapshot. Der regionale Standardaufruf bietet einen expliziten Rust-Modus;
-die operative Standardumschaltung bleibt an die regionale Betriebsabnahme gebunden.
+Snapshot. Der regionale Standardaufruf verwendet nach der Betriebsabnahme Rust
+als Standard; `--build-engine python` erhält den ausdrücklichen Referenz-/Fallbackpfad.
 [Aufruf, Fehlervertrag und Abnahme](docs/native-river-build.md).
 Der [installierbare native Einstieg](docs/native-runtime-profile.md) ergänzt
 `--native-build` mit eingebetteten Regeln, Unicode, Layouts und CSS sowie
@@ -157,7 +157,9 @@ Q-/R-/W-Ziele und eine optionale Bounding Box. Der
 und automatische Threadwahl. Die [operativen Einstiegspunkte](docs/native-operational-build.md)
 binden den Rust-Modus ausdrücklich über `BUILD_ENGINE=rust` an Make/Buildscript
 und laden ausschließlich `OUTPUT/site/` hoch. Offizielle Catchments bleiben ein
-separater Python-Nachlauf. Die globale Standardumschaltung bleibt separat.
+separater Python-Nachlauf. Auch Make/Buildscript und Upload wählen ohne Engine-
+Angabe Rust. Bestehende Python-Konfigurationen benötigen `BUILD_ENGINE=python`;
+für Rust sind Binary und Laufzeitprofil ausdrücklich zu konfigurieren.
 `scripts/build-regional-site.sh` bleibt
 für bereits separat gerenderte Ausgabeordner erhalten.
 Vor einer Fortsetzung immer den tatsächlichen Stand von `main` und offener Pull

@@ -108,7 +108,7 @@ def test_catalogue_errors_and_failed_native_catalogue_preserve_caller_state(work
 
 def test_native_preparation_cli(worker, osmium, tmp_path, monkeypatch):
     source = pbf_fixtures.make_pbf(reference.load_case('simple_river.json').to_overpass_json(),tmp_path/'input.pbf',osmium)
-    monkeypatch.setattr('sys.argv',['regional','--pbf-input',str(source),'--osmium-command',str(osmium),
+    monkeypatch.setattr('sys.argv',['regional','--build-engine','python','--pbf-input',str(source),'--osmium-command',str(osmium),
         '--output',str(tmp_path/'cli'),'--wikidata-id','QTEST','--jobs','1','--model-backend','native',
         '--regional-backend','native','--structural-qa-backend','rust','--rust-command',str(worker),
         '--fail-on-render-error'])

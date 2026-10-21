@@ -4,7 +4,7 @@ Die [operativen Einstiegspunkte](native-operational-build.md) beschreiben die
 Konfiguration für `make build`, `make incremental` und den öffentlichen Upload
 sowie den separaten Python-Catchment-Schritt.
 
-`riverfahrplan-regional-build --build-engine rust` verbindet den bestehenden
+`riverfahrplan-regional-build` verwendet standardmäßig Rust und verbindet den bestehenden
 CLI-Einstieg mit dem zusammenhängenden Rust-Build. Python übersetzt Optionen
 und liest den Abschlussbericht; PBF-Import, Auswahl, Index, Fingerprints,
 Review-State, Modelle und vollständige Website-Veröffentlichung laufen in Rust.
@@ -22,9 +22,10 @@ riverfahrplan-regional-build --build-engine rust \
 Installation und Hostkonfiguration: [nativer Einstieg](native-runtime-profile.md).
 Der öffentliche Ordner ist **`dist-region/site/`**. Der übergeordnete Ordner
 enthält native Checkpoints und den Build-Report und wird nicht als Website
-ausgeliefert. Der Python-Modus bleibt bis zur vollständigen regionalen
-Betriebsabnahme Standard. `BUILD_ENGINE=rust` bindet den nativen Ablauf
-ausdrücklich an `build.sh`, Make-Ziele und die Upload-Konfiguration.
+ausgeliefert. `--build-engine python` wählt den Python-Referenz-/Fallbackpfad
+ausdrücklich. Für `build.sh`, Make und Upload ist `BUILD_ENGINE=rust` ebenfalls
+Standard; `BUILD_ENGINE=python` erhält den bisherigen Python-Betrieb. Fehlende
+native Laufzeitoptionen führen zu einem Fehler, nicht zu einem stillen Fallback.
 
 Mehrere PBFs und `--wikidata-id` mit Q-, R- oder W-Kennungen sind wie bisher möglich.
 Explizite IDs überstimmen die automatische Zielauswahl; eine zusätzlich

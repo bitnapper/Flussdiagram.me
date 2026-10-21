@@ -130,7 +130,7 @@ else
         set -- --catchments nlwkn --catchment-jobs "$BUILD_CATCHMENT_JOBS" \
             --catchment-cache "$BUILD_CATCHMENT_CACHE" "$@"
     fi
-    set -- riverfahrplan-regional-build --jobs "$BUILD_JOBS" \
+    set -- riverfahrplan-regional-build --build-engine python --jobs "$BUILD_JOBS" \
         --layout-preset metro --output "$BUILD_OUTPUT" "$@"
 fi
 exec bash scripts/notify-job.sh --label Build --report "$build_output/build-report.json" -- "$@"

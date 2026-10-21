@@ -253,12 +253,20 @@ and copy the static browser client:
 
 ```bash
 riverfahrplan-regional-build \
+  --rust-command /absolute/prefix/bin/riverfahrplan-catalogue-geometry \
+  --runtime-config /absolute/runtime.json \
   --pbf-input ../var/pbf/niedersachsen-latest.osm.pbf \
   --pbf-input ../var/pbf/sachsen-anhalt-latest.osm.pbf \
   --pbf-input ../var/pbf/thueringen-latest.osm.pbf \
   --region-bbox 9.8,51.3,11.7,52.1 \
   --output dist
 ```
+
+Rust is the default. Install the [native runtime](docs/native-runtime-profile.md)
+and provide its GEOS/PROJ configuration before building. Publish only `dist/site/`.
+Use `--build-engine python` explicitly for the Python reference/fallback; its
+public output remains `dist/`. Make uses the same default through `BUILD_ENGINE`;
+existing Python configurations should set `BUILD_ENGINE=python`.
 
 Individual failures are recorded in `dist/build-report.json` without stopping
 the remaining rivers. A smaller validation run can repeat `--wikidata-id` for

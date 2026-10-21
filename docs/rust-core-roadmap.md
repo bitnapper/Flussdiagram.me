@@ -36,8 +36,8 @@ Die Messgrenzen und RSS-Einschränkungen stehen im verlinkten Nachweis.
 Der Vergleich deckte einen Fehler bei Links auf nicht ausgewählte Gewässer auf;
 PR #519 korrigiert ihn und sichert Auswahl, Zurückstellungen und Cachewechsel
 durch Regressionstests. Die vollständige Niedersachsen-Abnahme bleibt an ihr
-damaliges Binary gebunden. Offen ist die gesonderte Freigabe einer globalen
-Standardumschaltung. Weitere pauschale Helper-Portierungen gehören nicht zum
+damaliges Binary gebunden. Die anschließende Standardumschaltung setzt Rust für regionalen CLI und
+Make/Buildscript/Upload als Standard; Python bleibt ausdrücklich auswählbar. Weitere pauschale Helper-Portierungen gehören nicht zum
 Abschluss der vereinbarten Kernumstellung.
 
 ## Ausgangslage und Prioritäten vom 19. Oktober
@@ -227,5 +227,5 @@ Die [vollständige Niedersachsen-Abnahme](native-full-region.md) prüft die
 ungefilterte Auswahl, Cache-Wiederverwendung und Reparatur des Webindex.
 Ihr maschineller Abschlussstatus ist maßgeblich; ein Fortschrittscheckpoint
 ist keine Abnahme. Der kontrollierte Gesamtzeit-/Speichervergleich ist für die festgelegte
-28-Ziele-Auswahl abgeschlossen. Die globale Standardumschaltung bleibt eine
-getrennte Freigabe.
+28-Ziele-Auswahl abgeschlossen. Die Standardumschaltung ist anschließend umgesetzt; die lokale native
+Laufzeitkonfiguration bleibt Voraussetzung jeder Installation.

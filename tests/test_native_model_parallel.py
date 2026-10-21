@@ -182,7 +182,7 @@ def test_regional_worker_validation_before_source(workers,size,worker,tmp_path):
 @pytest.mark.parametrize('workers,size',[('0','2'),('33','2'),('2','0')])
 def test_regional_cli_threads_checked_before_input(workers,size,worker,tmp_path,monkeypatch):
     import sys
-    monkeypatch.setattr(sys,'argv',['regional','--rust-command',worker,'--model-backend','native',
+    monkeypatch.setattr(sys,'argv',['regional','--build-engine','python','--rust-command',worker,'--model-backend','native',
         '--regional-backend','native','--jobs','1','--pbf-input',str(tmp_path/'missing.pbf'),
         '--output',str(tmp_path/'site'),'--native-model-workers',workers,'--native-model-batch-size',size])
     with pytest.raises(SystemExit) as exc:regional.main()

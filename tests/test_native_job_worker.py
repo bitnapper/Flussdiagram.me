@@ -163,7 +163,7 @@ def test_reuse_requires_native_region(tmp_path):
 
 
 def test_cli_validation_precedes_input(tmp_path, monkeypatch):
-    monkeypatch.setattr(sys, 'argv', ['regional','--pbf-input',str(tmp_path/'absent.pbf'),
+    monkeypatch.setattr(sys, 'argv', ['regional','--build-engine','python','--pbf-input',str(tmp_path/'absent.pbf'),
                                     '--output',str(tmp_path/'site'),'--native-worker-reuse'])
     with pytest.raises(SystemExit) as error:
         regional.main()

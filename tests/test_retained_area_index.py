@@ -205,7 +205,7 @@ def test_area_backend_cli_validation(monkeypatch):
     from riverfahrplan import regional
     options=regional.make_parser().parse_args(['--pbf-input','input.pbf','--output','site','--areas-backend','compare'])
     assert options.areas_backend=='compare'
-    monkeypatch.setattr(sys,'argv',['regional','--pbf-input','missing.pbf','--output','site','--areas-backend','rust'])
+    monkeypatch.setattr(sys,'argv',['regional','--build-engine','python','--pbf-input','missing.pbf','--output','site','--areas-backend','rust'])
     with pytest.raises(SystemExit) as error:regional.main()
     assert error.value.code==2
 

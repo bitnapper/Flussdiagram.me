@@ -98,7 +98,7 @@ def test_cli_native_skips_python_boundary_import(worker,osmium,tmp_path,monkeypa
         return {'summary':{k:0 for k in ('newly_rendered_rivers','reused_rivers','failed_rivers','requested_rivers','catalogue_rivers')},'rivers':[]}
     monkeypatch.setattr(regional,'load_pbf_dataset',forbidden)
     monkeypatch.setattr(regional,'build_regional_site',build)
-    monkeypatch.setattr(sys,'argv',['riverfahrplan-regional-build','--pbf-input',str(tmp_path/'source.pbf'),
+    monkeypatch.setattr(sys,'argv',['riverfahrplan-regional-build','--build-engine','python','--pbf-input',str(tmp_path/'source.pbf'),
                       '--output',str(tmp_path/'out'),'--model-backend','native','--regional-backend','native',
                       '--rust-command',worker])
     assert regional.main() == 0
@@ -145,7 +145,7 @@ def test_cli_explicit_reference_keeps_python_boundary_source(backend,worker,tmp_
         return {'summary':{k:0 for k in ('newly_rendered_rivers','reused_rivers','failed_rivers','requested_rivers','catalogue_rivers')}}
     monkeypatch.setattr(regional,'load_pbf_dataset',load)
     monkeypatch.setattr(regional,'build_regional_site',build)
-    monkeypatch.setattr(sys,'argv',['regional','--pbf-input',str(tmp_path/'input.pbf'),'--output',str(tmp_path/'out'),
+    monkeypatch.setattr(sys,'argv',['regional','--build-engine','python','--pbf-input',str(tmp_path/'input.pbf'),'--output',str(tmp_path/'out'),
         '--model-backend','native','--regional-backend','native','--rust-command',worker,'--areas-backend',backend])
     assert regional.main()==0
     assert imports==[BOUNDARY_FILTER_EXPRESSIONS]

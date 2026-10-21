@@ -16,7 +16,8 @@ def run(args, parser, argv):
     if used:
         parser.error('Rust-Build unterstützt diese Zusatzoptionen nicht: '+', '.join(used))
     if not args.rust_command or not args.runtime_config:
-        parser.error('--build-engine rust benötigt --rust-command und --runtime-config')
+        parser.error('Rust ist der Standard und benötigt --rust-command und --runtime-config; '
+                     'Python ausdrücklich mit --build-engine python auswählen')
     if args.jobs != 'auto' and not 1 <= args.jobs <= 32:
         parser.error('Rust --jobs benötigt auto oder 1..32')
     if args.native_cache_mib < 1 or not 0 <= args.native_model_batch_size <= 1024:

@@ -1,8 +1,8 @@
 # Native Builds über Make, Buildscript und Upload
 
-Der zusammenhängende Rust-Modus ist auch über die bestehenden operativen
-Einstiege konfigurierbar. Bestehende Konfigurationen ohne `BUILD_ENGINE`
-verwenden weiterhin Python. Für eine native Konfiguration:
+Rust ist der Standard für den regionalen CLI und die operativen Einstiegspunkte.
+Auch bestehende Konfigurationen ohne `BUILD_ENGINE` wählen jetzt Rust. Vor dem
+ersten Build müssen Binary und Laufzeitprofil installiert und konfiguriert sein:
 
 ```sh
 PBF_REGIONS='europe/germany/niedersachsen'
@@ -53,10 +53,8 @@ Die öffentliche `.well-known/security.txt` bleibt übertragbar.
 
 Build und Upload bleiben getrennte Aktionen. Die Entwicklungstests ersetzen
 rsync und Apprise durch lokale Testprogramme; sie veröffentlichen keine Daten
-und senden keine Nachrichten. Die operative Standardumschaltung bleibt bis
-zur vollständigen regionalen Abnahme und dem kontrollierten Performance-/
-Speichervergleich ausdrücklich konfiguriert, statt bestehende Installationen
-automatisch umzuschalten.
+und senden keine Nachrichten. Die Standardumschaltung erfolgt nach der unten
+dokumentierten Betriebsabnahme und dem kontrollierten Vergleich.
 
 
 ## Validierung vom 21. Oktober 2026
@@ -78,7 +76,7 @@ installierten regionalen CLI ist mit drei erfolgreichen Läufen separat gesicher
 Der zusätzliche reale Durchlauf über `make build` und `make incremental` ist
 inzwischen abgeschlossen (siehe unten). Der kontrollierte Python/Rust-Zeit-/Speichervergleich ist inzwischen für die
 festgelegte 28-Ziele-Auswahl abgeschlossen (siehe unten). Die Entscheidung über
-den globalen Standard bleibt separat.
+den globalen Standard wird mit der unten beschriebenen Umstellung umgesetzt.
 
 
 ## Reale Make-Abnahme nach Wiederherstellung
@@ -174,6 +172,45 @@ auf `main` bleiben erhalten; die Messartefakte gehören ausdrücklich zum oben
 gebundenen Quellstand.
 
 Der produktive Rust-Kern und seine expliziten Betriebseinstiege sind damit
-implementiert und für diese Abnahme geprüft. Die globale Standardumschaltung
-bleibt eine gesonderte Freigabe; Python-Referenz/Fallback und geeignete Helfer
-bleiben bewusst erhalten.
+implementiert und für diese Abnahme geprüft. Die anschließende Standardumschaltung ist unten beschrieben;
+Python-Referenz/Fallback und geeignete Helfer bleiben bewusst erhalten.
+
+## Umstellung bestehender Installationen
+
+Ohne Engine-Angabe wählen CLI, Make/Buildscript und Upload jetzt Rust. Für den
+weiteren Python-Betrieb vor dem nächsten Lauf `BUILD_ENGINE=python` in
+`build.local.conf` eintragen; beim direkten CLI `--build-engine python` setzen.
+Das Buildscript reicht die Python-Auswahl ausdrücklich weiter. Vergleichs- und
+Profilierungshelfer wählen ihren bisherigen Python-Steuerungspfad ebenfalls
+explizit; ihre komponentenweisen Rust-/Compare-Optionen bleiben erhalten.
+
+Für Rust `BUILD_RUST_COMMAND` und `BUILD_RUNTIME_CONFIG` konfigurieren. Fehlende
+Voraussetzungen stoppen das Buildscript vor dem Cleanup. Der direkte CLI nennt
+bei fehlenden Laufzeitoptionen auch den expliziten Python-Rückfall. Python- und
+Rust-Caches bleiben getrennt: einen neuen Ausgabeordner oder einen bewussten
+Neuaufbau verwenden, nicht einen vorhandenen Python-Ordner inkrementell übernehmen.
+`make upload` erwartet nun standardmäßig `BUILD_OUTPUT/site/`; für alte Python-
+Ausgaben `BUILD_ENGINE=python` oder einen ausdrücklichen `--source` verwenden.
+Es wird kein Ausgabeordner automatisch erkannt oder umgedeutet.
+
+Diese Änderung schaltet die Standardwerte im Quellcode um. Sie installiert keine
+Laufzeit auf einem Produktionsserver und löst keinen Build oder Upload dort aus.
+Python bleibt Referenz, ausdrücklicher Fallback und Sprache geeigneter Helfer.
+
+## Validierung der Standardumschaltung
+
+Der [Validierungsnachweis](migration-proofs/rust-default-validation-20261021.json)
+bindet die Prüfung an `99ffa0e2da0a12803a892a4f60068e4238f00dd3`.
+Der verfügbare Gesamtsuitenlauf ergibt 1.459 bestandene und 11.420 übersprungene
+Tests. Der abschließende gezielte Lauf ergibt 89 bestandene und 40 übersprungene
+Tests; er enthält auch den nach der Gesamtsuiten-Erfassung ergänzten Test für
+den ausdrücklichen Python-CLI-Override. Ein vollständiger nativer Integrationslauf
+wurde für diese Änderung der Standardwerte nicht erneut durchgeführt.
+
+Shell-/Python-Syntaxprüfungen sind erfolgreich. Das nicht-editierbar installierte
+Paket stimmt in allen 109 Python-Dateien mit dem geprüften Quellstand überein.
+Ein CLI-Aufruf außerhalb des Repositorys bestätigt Rust als Standard, Python
+als ausdrückliche Auswahl und den Abbruch bei fehlender nativer Konfiguration,
+ohne vorhandene Ausgaben zu verändern. Der Rust-Rechenkern bleibt unverändert;
+seine bisherigen Funktions- und Performance-Nachweise behalten ihre jeweilige
+Quellbindung. Es wurde kein Produktionsbuild oder Upload ausgelöst.
