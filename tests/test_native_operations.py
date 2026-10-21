@@ -159,3 +159,41 @@ def test_cli_python_override_does_not_require_native_runtime(project):
     args = next(a for n, a in calls(project) if n == 'riverfahrplan-regional-build')
     assert args[args.index('--build-engine')+1] == 'python'
     assert '--catchments' in args
+
+
+def test_default_rust_jobs_and_memory_are_automatic(project):
+    configure(project)
+    root, config, source, env, _ = project
+    config.write_text(config.read_text().replace('BUILD_JOBS=auto\n', ''))
+    result = subprocess.run(['sh', 'build.sh', '--pbf-input', str(source)], cwd=root,
+                            env=env, capture_output=True, text=True)
+    assert result.returncode == 0, result.stderr
+    args = next(a for n, a in calls(project) if n == 'riverfahrplan-regional-build')
+    assert args[args.index('--jobs')+1] == 'auto'
+    assert args[args.index('--native-cache-mib')+1] == 'auto'
+
+
+@pytest.mark.parametrize('value', ['0', '-1', 'invalid', ''])
+def test_bad_memory_budget_stops_before_cleanup(project, value):
+    configure(project, extra=f"BUILD_NATIVE_CACHE_MIB='{value}'\n")
+    root, _, source, env, _ = project
+    output = root/'dist-test'
+    output.mkdir()
+    (output/'build-report.json').write_text('{}')
+    (output/'keep').write_text('existing')
+    result = subprocess.run(['sh', 'build.sh', '--pbf-input', str(source)], cwd=root,
+                            env=env, capture_output=True, text=True)
+    assert result.returncode == 2 and not calls(project)
+    assert (output/'keep').read_text() == 'existing'
+
+
+@pytest.mark.parametrize('override', [[], ['--native-cache-mib', '8192'], ['--native-cache-mib=8192']])
+def test_memory_config_and_cli_override(project, override):
+    configure(project, extra='BUILD_NATIVE_CACHE_MIB=16384\n')
+    root, _, source, env, _ = project
+    result = subprocess.run(['sh', 'build.sh', '--pbf-input', str(source), *override], cwd=root,
+                            env=env, capture_output=True, text=True)
+    assert result.returncode == 0, result.stderr
+    args = next(a for n, a in calls(project) if n == 'riverfahrplan-regional-build')
+    # The wrapper's first explicit value already reflects the effective override.
+    assert args[args.index('--native-cache-mib')+1] == ('8192' if override else '16384')

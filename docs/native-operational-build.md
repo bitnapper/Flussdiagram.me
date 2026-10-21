@@ -9,6 +9,7 @@ PBF_REGIONS='europe/germany/niedersachsen'
 BUILD_OUTPUT='dist-niedersachsen'
 BUILD_ENGINE=rust
 BUILD_JOBS=auto
+BUILD_NATIVE_CACHE_MIB=auto
 BUILD_RUST_COMMAND=/absolute/prefix/bin/riverfahrplan-catalogue-geometry
 BUILD_RUNTIME_CONFIG=/absolute/runtime.json
 BUILD_CATCHMENTS=none
@@ -17,11 +18,30 @@ BUILD_CATCHMENTS=none
 Installation und Hostprofil beschreibt der [regionale Rust-Modus](native-regional-cli.md).
 `make build CONFIG=...` führt wie bisher Cleanup und Build aus;
 `make incremental CONFIG=...` erhält bestätigte native Checkpoints.
-`--build-engine`, `--rust-command`, `--runtime-config`, `--jobs` und `--output`
+`--build-engine`, `--rust-command`, `--runtime-config`, `--jobs`,
+`--native-cache-mib` und `--output`
 können die Konfigurationswerte ausdrücklich überschreiben. Fehlende native
 Programme/Hostkonfigurationen und ungültige native Jobgrenzen werden vor dem
 Cleanup abgewiesen. Das normale Cleanup bleibt auf echte `dist-*`-Ordner direkt
 im Projekt beschränkt. Der externe Review-State wird dabei erhalten.
+
+## RAM-Budget für größere Regionen
+
+Rust verwendet ohne konfigurierte Vorgaben `BUILD_JOBS=auto` und
+`BUILD_NATIVE_CACHE_MIB=auto`. Bestehende explizite Einstellungen, etwa
+`BUILD_JOBS=14`, bleiben wirksam; für die automatische Parallelität diese Zeile
+in der lokalen Konfiguration auf `auto` ändern. Python behält ohne Jobvorgabe
+seinen bisherigen Buildscript-Standard von 14.
+
+Das automatische Datenbudget verwendet verfügbaren RAM mit 25 % Reserve
+(mindestens 1024 MiB); Einzelheiten und Grenzen stehen im
+[regionalen CLI-Vertrag](native-regional-cli.md). Es ersetzt die pauschale
+2048-MiB-Grenze, die große Eingaben wie `europe/dach` früh abweisen konnte.
+`BUILD_NATIVE_CACHE_MIB` akzeptiert auch eine positive MiB-Zahl; ein CLI-Override
+hat Vorrang. Ungültige explizite Werte werden vor dem Cleanup abgewiesen.
+Die RAM-Erkennung erfolgt beim Start des regionalen CLI. Dieses Schätzbudget ist
+keine Garantie für den gesamten Prozessverbrauch. Eine DACH-Abnahme unter
+30 GiB steht noch aus.
 
 ## Catchments bleiben ein eigener Python-Schritt
 
@@ -196,21 +216,3 @@ Es wird kein Ausgabeordner automatisch erkannt oder umgedeutet.
 Diese Änderung schaltet die Standardwerte im Quellcode um. Sie installiert keine
 Laufzeit auf einem Produktionsserver und löst keinen Build oder Upload dort aus.
 Python bleibt Referenz, ausdrücklicher Fallback und Sprache geeigneter Helfer.
-
-## Validierung der Standardumschaltung
-
-Der [Validierungsnachweis](migration-proofs/rust-default-validation-20261021.json)
-bindet die Prüfung an `99ffa0e2da0a12803a892a4f60068e4238f00dd3`.
-Der verfügbare Gesamtsuitenlauf ergibt 1.459 bestandene und 11.420 übersprungene
-Tests. Der abschließende gezielte Lauf ergibt 89 bestandene und 40 übersprungene
-Tests; er enthält auch den nach der Gesamtsuiten-Erfassung ergänzten Test für
-den ausdrücklichen Python-CLI-Override. Ein vollständiger nativer Integrationslauf
-wurde für diese Änderung der Standardwerte nicht erneut durchgeführt.
-
-Shell-/Python-Syntaxprüfungen sind erfolgreich. Das nicht-editierbar installierte
-Paket stimmt in allen 109 Python-Dateien mit dem geprüften Quellstand überein.
-Ein CLI-Aufruf außerhalb des Repositorys bestätigt Rust als Standard, Python
-als ausdrückliche Auswahl und den Abbruch bei fehlender nativer Konfiguration,
-ohne vorhandene Ausgaben zu verändern. Der Rust-Rechenkern bleibt unverändert;
-seine bisherigen Funktions- und Performance-Nachweise behalten ihre jeweilige
-Quellbindung. Es wurde kein Produktionsbuild oder Upload ausgelöst.

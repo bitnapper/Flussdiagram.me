@@ -166,7 +166,7 @@ def _available_memory_mib(meminfo_path=Path("/proc/meminfo"),
     try:
         pages = os.sysconf("SC_AVPHYS_PAGES")
         page_size = os.sysconf("SC_PAGE_SIZE")
-        if pages > 0 and page_size > 0:
+        if not candidates and pages > 0 and page_size > 0:
             candidates.append(pages * page_size / (1024 * 1024))
     except (AttributeError, OSError, ValueError):
         pass
@@ -1605,8 +1605,10 @@ def make_parser():
                         help="Gebietszuordnung: Standard rust bei --model-backend native, sonst python")
     parser.add_argument("--regional-backend", choices=["python", "native"], default="python",
                         help="native: Region einmal im Worker halten; benötigt --model-backend native")
-    parser.add_argument("--native-cache-mib", type=int, default=2048,
-                        help="geschätztes Budget je Rust-Worker im nativen Regionalmodus; keine Gesamt-RAM-Grenze (Standard: 2048 MiB)")
+    from .native_memory import parse_budget
+    parser.add_argument("--native-cache-mib", type=parse_budget, default="auto",
+                        help="Rust-Build: auto aus verfügbarem RAM mit Reserve oder positive MiB-Zahl; "
+                             "gemeinsames Schätzbudget, keine RSS-Grenze. Python-Steuerung: auto = bisherige 2048 MiB je Worker")
     parser.add_argument("--native-model-workers", type=int, default=1,
                         help="1–32 Rust-Modellthreads; >1 benötigt aktivierten nativen Modell-Batch (Standard: 1)")
     parser.add_argument("--native-model-batch-size", type=int, default=0,
@@ -1669,6 +1671,8 @@ def main():
     if args.build_engine == "rust":
         from .regional_native_cli import run
         return run(args, make_parser(), sys.argv[1:])
+    if args.native_cache_mib == "auto":
+        args.native_cache_mib = 2048
     if args.runtime_config or args.web_assets or args.review_state:
         make_parser().error("--runtime-config, --web-assets und --review-state benötigen --build-engine rust")
     if args.model_backend != "python" and not args.rust_command:

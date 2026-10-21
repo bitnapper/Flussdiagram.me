@@ -5,6 +5,7 @@ import subprocess
 import sys
 
 from .resources import default_web_dir
+from .native_memory import resolve_budget
 
 
 def run(args, parser, argv):
@@ -20,8 +21,15 @@ def run(args, parser, argv):
                      'Python ausdrücklich mit --build-engine python auswählen')
     if args.jobs != 'auto' and not 1 <= args.jobs <= 32:
         parser.error('Rust --jobs benötigt auto oder 1..32')
-    if args.native_cache_mib < 1 or not 0 <= args.native_model_batch_size <= 1024:
+    if not 0 <= args.native_model_batch_size <= 1024:
         parser.error('Ungültiges natives Speicherbudget oder Batch-Limit')
+    from .regional import _available_memory_mib
+    try:
+        budget, memory = resolve_budget(
+            args.native_cache_mib,
+            _available_memory_mib() if args.native_cache_mib == 'auto' else None)
+    except ValueError as exc:
+        parser.error(str(exc))
     if args.output.is_symlink():
         parser.error('Rust-Ausgabe darf kein Symlink sein')
     output = args.output.resolve()
@@ -32,7 +40,7 @@ def run(args, parser, argv):
                '--runtime-config', str(args.runtime_config.resolve()), '--output', str(output),
                '--osmium-command', args.osmium_command, '--jobs', str(args.jobs),
                '--batch-size', str(args.native_model_batch_size or 4),
-               '--native-cache-mib', str(args.native_cache_mib),
+               '--native-cache-mib', str(budget),
                '--layout-preset', args.layout_preset, '--vertical-scale', args.vertical_scale,
                '--review-state', str(review.resolve()), '--areas', '--waterbodies', '--website',
                '--web-assets', str((args.web_assets or default_web_dir()).resolve()), '--site-url', args.site_url]
@@ -55,9 +63,17 @@ def run(args, parser, argv):
             output.rmdir()
         if not args.quiet:
             print(f'Rust-Regional-Build: {len(args.pbf_input)} PBF-Dateien, Ausgabe {output}', flush=True)
+            print(f'Rust-Speicherbudget: {budget} MiB ({memory["mode"]}); '
+                  f'verfügbar: {memory.get("available_mib", "nicht ermittelt")} MiB, '
+                  f'Reserve: {memory.get("reserve_mib", "manuell")} MiB; keine RSS-Grenze', flush=True)
         result = subprocess.run(command, capture_output=True, text=True)
         if result.returncode not in (0, 2):
             print(result.stderr.strip() or 'Rust-Build fehlgeschlagen', file=sys.stderr)
+            if 'byte estimate limit exceeded' in result.stderr:
+                print(f'Internes Rust-Schätzbudget von {budget} MiB überschritten. '
+                      'Das ist keine Betriebssystem-OOM-Meldung. '
+                      'Budget mit --native-cache-mib oder BUILD_NATIVE_CACHE_MIB '
+                      'nur bei ausreichendem verfügbarem RAM anpassen.', file=sys.stderr)
             return 1
         report = json.loads(result.stdout)
         summary = report['summary']
