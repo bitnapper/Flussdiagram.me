@@ -57,3 +57,25 @@ und senden keine Nachrichten. Die operative Standardumschaltung bleibt bis
 zur vollständigen regionalen Abnahme und dem kontrollierten Performance-/
 Speichervergleich ausdrücklich konfiguriert, statt bestehende Installationen
 automatisch umzuschalten.
+
+
+## Validierung vom 21. Oktober 2026
+
+88 gezielte Tests und die vollständige Python-Suite mit 12.859 Tests sind
+bestanden. Rust-Worker und osmium waren für die Integrationstests ausdrücklich
+konfiguriert. Die 22 neuen operativen Fälle prüfen Routing, Cleanup, CLI-Overrides,
+Fehlerweitergabe, Benachrichtigungen und den öffentlichen Upload-Ordner mit lokalen
+Testprogrammen. Auch Syntaxprüfungen und `make help` sind bestanden.
+
+Der [Validierungsvermerk](migration-proofs/native-operational-validation-20261021.json)
+bindet die Ergebnisse an den eingefrorenen Quellstand. Nach dem beobachteten
+Testabschluss wurde die Laufzeitumgebung zurückgesetzt; die vollständigen lokalen
+pytest-Logs sind verloren. Die beobachteten Ergebnisse werden deshalb als
+Sitzungsnachweis und nicht als wiederhergestellte Rohlogs festgehalten.
+
+Die [vollständige Niedersachsen-Abnahme](native-full-region.md) über den
+installierten regionalen CLI ist mit drei erfolgreichen Läufen separat gesichert.
+Ein zusätzlicher realer Durchlauf über `make build` und `make incremental`
+bleibt nach dem Verlust seiner vorbereiteten Laufzeitumgebung offen. Ebenfalls
+offen sind der kontrollierte Python/Rust-Zeit-/Speichervergleich und die
+anschließende Entscheidung über den globalen Standard.

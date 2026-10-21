@@ -10,7 +10,8 @@ produktiven PBF-/Modell-/Veröffentlichungspfad an Rust.
 ## Ergebnis vom 21. Oktober 2026
 
 Alle drei Läufe sind abgeschlossen: jeweils 12.084 erfolgreiche Gewässer,
-0 Renderfehler und die bekannte Zurückstellung von `Q258109`. Die 61.320
+0 Renderfehler und die bekannte Zurückstellung von `Q258109`. Der öffentliche
+Katalog enthält außerdem 3.134 verbundene Stillgewässer. Die 61.320
 öffentlichen Dateien sind nach vollständiger Cache-Wiederverwendung und nach
 Reparatur des beschädigten Webindex bytegleich zum frischen Snapshot.
 Beide Folgeläufe verwenden alle 12.084 Gewässer wieder; nur der Reparaturlauf

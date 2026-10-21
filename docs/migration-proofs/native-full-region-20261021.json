@@ -539,7 +539,7 @@
       "errors": [],
       "review": [
         {
-          "cache_check_seconds": 2.9e-08,
+          "cache_check_seconds": 2.9e-8,
           "category": "incomplete_mapping",
           "message": "Kleine Schweimke: Mapping unvollständig; ohne belastbare Quelle derzeit nicht korrigierbar.",
           "name": "Kleine Schweimke",
@@ -610,7 +610,7 @@
       "errors": [],
       "review": [
         {
-          "cache_check_seconds": 5.9e-08,
+          "cache_check_seconds": 5.9e-8,
           "category": "incomplete_mapping",
           "message": "Kleine Schweimke: Mapping unvollständig; ohne belastbare Quelle derzeit nicht korrigierbar.",
           "name": "Kleine Schweimke",
@@ -679,7 +679,7 @@
       "errors": [],
       "review": [
         {
-          "cache_check_seconds": 5e-08,
+          "cache_check_seconds": 5e-8,
           "category": "incomplete_mapping",
           "message": "Kleine Schweimke: Mapping unvollständig; ohne belastbare Quelle derzeit nicht korrigierbar.",
           "name": "Kleine Schweimke",
@@ -731,7 +731,9 @@
     "checkpoint_commit": "1693a13d70ad2623397967627244cb03cf5eefbb",
     "path": "docs/migration-proofs/native-full-region-20261021.json",
     "field": "fresh_report",
-    "note": "The complete compressed report is preserved once in the immutable fresh-acceptance checkpoint; retrieve with git show COMMIT:PATH and decode its fresh_report field."
+    "note": "The complete compressed report is preserved once in the immutable fresh-acceptance checkpoint; retrieve with git show COMMIT:PATH and decode its fresh_report field.",
+    "checkpoint_git_blob_sha1": "d2f7bdba547b510607b167aefd09f78ca21796bf",
+    "checkpoint_bytes": 13781919
   },
   "execution_driver": {
     "encoding": "zlib+base64",
