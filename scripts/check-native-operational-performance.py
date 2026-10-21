@@ -1,0 +1,187 @@
+#!/usr/bin/env python3
+"""Check real Make routing, or compare installed Python/Rust CLIs on fixed input."""
+import argparse
+import base64
+import hashlib
+import importlib.util
+import json
+import os
+from pathlib import Path
+import shlex
+import statistics
+import subprocess
+import sys
+import time
+import zlib
+
+
+def digest(path):
+    h = hashlib.sha256()
+    with Path(path).open('rb') as stream:
+        for block in iter(lambda: stream.read(1024 * 1024), b''):
+            h.update(block)
+    return h.hexdigest()
+
+
+def save(path, value):
+    temporary = path.with_suffix('.tmp')
+    temporary.write_text(json.dumps(value, ensure_ascii=False, indent=2) + '\n')
+    temporary.replace(path)
+
+
+def public_files(output):
+    private = {'build-report.json', 'build-metrics.json', 'build-metrics-details.json.gz'}
+    return {p.relative_to(output).as_posix(): digest(p) for p in output.rglob('*')
+            if p.is_file() and not p.name.startswith('.') and p.name not in private}
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--phase', choices=['make', 'benchmark'], required=True)
+    for key in ('source-root', 'workdir', 'worker', 'osmium', 'runtime-config',
+                'reference', 'source-manifest', 'implementation-commit'):
+        parser.add_argument('--' + key, required=True)
+    parser.add_argument('--pbf', required=True)
+    parser.add_argument('--jobs', type=int, default=2)
+    parser.add_argument('--repetitions', type=int, default=3)
+    args = parser.parse_args()
+    if not 1 <= args.jobs <= 32 or args.repetitions < 3:
+        parser.error('jobs must be 1..32 and repetitions at least three')
+    root = Path(args.source_root).resolve()
+    work = Path(args.workdir).resolve(); work.mkdir()
+    worker, osmium, runtime, pbf = [Path(p).resolve() for p in
+                                   (args.worker, args.osmium, args.runtime_config, args.pbf)]
+    reference = json.loads(Path(args.reference).read_bytes())
+    manifest = json.loads(Path(args.source_manifest).read_bytes())
+    expected = reference['public_site_files_sha256']
+    baseline = zlib.decompress(base64.b64decode(reference['review_state']['zlib_base64']))
+    bindings = {str(p): digest(p) for p in (worker, osmium, runtime, pbf, Path(__file__))}
+    assert pbf.stat().st_size == reference['input']['bytes']
+    assert digest(pbf) == reference['input']['sha256']
+    assert len(reference['river_ids']) == 28 and len(expected) == 494
+    environment = {**os.environ, 'PYTHONPATH': ''}
+    proof = dict(schema_version=1, completed=False, phase=args.phase,
+                 implementation_commit=args.implementation_commit, bindings=bindings,
+                 source_blobs=manifest, input=reference['input'], river_ids=reference['river_ids'],
+                 bbox=reference['region_bbox'], jobs=args.jobs, runs=[], python=sys.version,
+                 limits='Fixed 28-target selection, one known deferred river, full Niedersachsen input. '
+                        'Fresh output cache is not a cold OS cache. Sampled summed process-tree RSS '
+                        'may count shared pages more than once; 50 ms polling can miss short peaks. '
+                        'No upload or real notifications; catchments disabled.')
+    proof_path = work/'proof.json'
+
+    def verify():
+        for path, sha in manifest.items():
+            b = (root/path).read_bytes()
+            assert hashlib.sha1(b'blob '+str(len(b)).encode()+b'\0'+b).hexdigest() == sha, path
+        assert all(digest(p) == sha for p, sha in bindings.items())
+
+    common = ['--pbf-input', str(pbf), '--osmium-command', str(osmium),
+              '--jobs', str(args.jobs), '--layout-preset', 'metro', '--region-bbox',
+              ','.join(map(str, reference['region_bbox'])), '--fail-on-render-error']
+    for identity in reference['river_ids']:
+        common += ['--wikidata-id', identity]
+    native = ['--build-engine', 'rust', '--rust-command', str(worker),
+              '--runtime-config', str(runtime), '--native-cache-mib', '6144']
+    module = importlib.util.spec_from_file_location('rss_sampler', root/'scripts/benchmark-catalogue-pbf.py')
+    sampler = importlib.util.module_from_spec(module); module.loader.exec_module(sampler)
+
+    def execute(name, command, output, engine, incremental, measure=False):
+        verify(); print('starting', name, flush=True)
+        pid_path = work/(name+'.pid')
+        if measure:
+            wrapper = ('import os,sys;from pathlib import Path;'
+                       'Path(sys.argv[1]).write_text(Path("/proc/self/stat").read_text().split(" ",1)[0]);'
+                       'os.execv(sys.argv[2],sys.argv[2:])')
+            command = [sys.executable, '-c', wrapper, str(pid_path), *command]
+        started = time.perf_counter(); peak = samples = 0
+        with (work/(name+'.stdout')).open('w') as stdout, (work/(name+'.stderr')).open('w') as stderr:
+            process = subprocess.Popen(command, cwd=root if args.phase == 'make' else work,
+                                       env=environment, stdout=stdout, stderr=stderr)
+            while process.poll() is None:
+                if measure and pid_path.exists():
+                    snapshot = sampler.process_tree_rss(int(pid_path.read_text()))
+                    if snapshot:
+                        samples += 1; peak = max(peak, sum(snapshot.values()))
+                try:
+                    process.wait(timeout=0.05)
+                except subprocess.TimeoutExpired:
+                    pass
+        seconds = time.perf_counter() - started
+        row = dict(name=name, engine=engine, incremental=incremental, command=command,
+                   exit_code=process.returncode, seconds=seconds,
+                   sampled_peak_tree_rss_bytes=peak if measure else None, samples=samples)
+        proof['runs'].append(row); save(proof_path, proof)
+        assert process.returncode == 0, (name, (work/(name+'.stderr')).read_text()[-3000:])
+        report_path = output/'build-report.json'; report = json.loads(report_path.read_bytes())
+        row['report_sha256'] = digest(report_path); row['summary'] = report['summary']
+        summary = report['summary']
+        assert summary['requested_rivers'] == 28 and summary['rendered_rivers'] == 27
+        assert summary['failed_rivers'] == 0
+        statuses = {(r.get('river_id') or r.get('wikidata_id')): r['status'] for r in report['rivers']}
+        assert statuses == {i: 'deferred' if i == 'Q258109' else 'ok' for i in reference['river_ids']}
+        reused = report.get('cache', {}).get('reused', summary.get('reused_rivers', 0))
+        assert reused == (27 if incremental else 0)
+        row['reused'] = reused
+        actual = public_files(output/'site' if engine == 'rust' else output)
+        row['public_files'] = len(actual)
+        row['file_mismatches'] = sorted(k for k in set(actual) | set(expected) if actual.get(k) != expected.get(k))
+        row['public_snapshot_sha256'] = hashlib.sha256(json.dumps(actual, sort_keys=True, separators=(',', ':')).encode()).hexdigest()
+        (work/(name+'-report.json')).write_bytes(report_path.read_bytes())
+        save(proof_path, proof)
+        assert not row['file_mismatches'], row['file_mismatches'][:20]
+        assert (output.parent/(output.name+'-review-state.json')).read_bytes() == baseline
+        if measure:
+            assert samples > 0 and peak > 0
+        verify(); row['accepted'] = True; save(proof_path, proof)
+        print('accepted', name, round(seconds, 3), 'seconds', peak, 'RSS bytes', flush=True)
+
+    if args.phase == 'make':
+        output = root/'dist-native-make-check'; output.mkdir()
+        (output/'build-report.json').write_text('{}'); (output/'cleanup-marker').write_text('old')
+        (output.parent/(output.name+'-review-state.json')).write_bytes(baseline)
+        commands = work/'commands'; commands.mkdir()
+        notify = commands/'apprise'
+        notify.write_text('#!'+sys.executable+'\nimport json,sys\nfrom pathlib import Path\n'
+                          'with Path('+repr(str(work/'notifications.jsonl'))+').open("a") as f:'
+                          'f.write(json.dumps(sys.argv[1:])+"\\n")\n')
+        notify.chmod(0o755)
+        environment['PATH'] = str(commands)+os.pathsep+str(Path(sys.executable).parent)+os.pathsep+os.environ['PATH']
+        config = work/'build.conf'
+        config.write_text('BUILD_ENGINE=rust\nBUILD_OUTPUT=dist-native-make-check\nBUILD_CATCHMENTS=none\n'
+                          + 'BUILD_JOBS='+str(args.jobs)+'\nBUILD_RUST_COMMAND='+shlex.quote(str(worker))
+                          + '\nBUILD_RUNTIME_CONFIG='+shlex.quote(str(runtime))+'\n')
+        for incremental in (False, True):
+            target = 'incremental' if incremental else 'build'
+            execute(target, ['make', target, 'CONFIG='+str(config),
+                             'ARGS='+shlex.join(common+['--native-cache-mib', '6144'])],
+                    output, 'rust', incremental)
+            assert not (output/'cleanup-marker').exists()
+            notifications = [json.loads(line) for line in (work/'notifications.jsonl').read_text().splitlines()]
+            last = notifications[-1]
+            assert last[last.index('--title')+1] == 'Build erfolgreich'
+            expected_message = '0 neu gebaut, 27 wiederverwendet' if incremental else '27 neu gebaut, 0 wiederverwendet'
+            assert expected_message in last[last.index('--body')+1]
+        proof['notifications'] = notifications
+    else:
+        for repeat in range(args.repetitions):
+            order = ['python', 'rust'] if repeat % 2 == 0 else ['rust', 'python']
+            for engine in order:
+                output = work/(str(repeat+1)+'-'+engine)
+                (output.parent/(output.name+'-review-state.json')).write_bytes(baseline)
+                for incremental in (False, True):
+                    name = f'{repeat+1}-{engine}-'+('incremental' if incremental else 'fresh')
+                    command = [sys.executable, '-m', 'riverfahrplan.regional', *common,
+                               '--output', str(output), *(native if engine == 'rust' else ['--build-engine', 'python']),
+                               *(['--incremental'] if incremental else [])]
+                    execute(name, command, output, engine, incremental, measure=True)
+        proof['medians'] = {engine: {mode: {
+            key: statistics.median(r[key] for r in proof['runs'] if r['engine'] == engine and r['incremental'] == incremental)
+            for key in ('seconds', 'sampled_peak_tree_rss_bytes')}
+            for mode, incremental in [('fresh', False), ('incremental', True)]}
+            for engine in ('python', 'rust')}
+    proof['completed'] = True; save(proof_path, proof)
+
+
+if __name__ == '__main__':
+    main()
