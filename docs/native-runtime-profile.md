@@ -92,3 +92,38 @@ Die automatische regionale Auswahl und die Einbindung in den bisherigen
 regionalen Standardaufruf bleiben anschließende Integration. Die abschließende
 regionale Abnahme und ein kontrollierter Gesamtzeit-/Speichervergleich bleiben
 erforderlich.
+
+## Abnahme vom 21. Oktober 2026
+
+Der mit aktuellem `main` zusammengeführte Implementierungsstand
+`ba590ba7e31a8ecf814d7ad1ee968a0bc3d80d17` besteht 12.777 Python-Tests,
+91 Rust-Tests, rustfmt, Clippy und den Wheel-Smoke-Test. Die 271 gezielten
+Tests enthalten 37 neue Fälle für Profil, Optionen, Hostbindungen, Installation
+und Website-Aufruf. Ein Installationstest verwendet separat kopierte native
+Bibliotheken, ein fremdes Arbeitsverzeichnis und gesperrte Python-Aufrufe.
+Der [Validierungsnachweis](migration-proofs/native-runtime-profile-validation-20261021.json)
+enthält Versionen, Logs, Binary-Prüfsumme und 489 verifizierte Quell-/Test-Blobs.
+
+Die [reale Abnahme](migration-proofs/native-runtime-profile-20261021.json)
+verwendet den fixierten Niedersachsen-PBF vom 15. Oktober 2026
+(508.022.013 Bytes, SHA-256 im Nachweis), das installierte Release-Binary,
+explizite GEOS-/PROJ-Bindungen und separat installierte Webressourcen.
+Planerzeugung und Build laufen außerhalb des Repositorys mit gesperrtem
+Python-PATH; Python orchestriert ausschließlich die Abnahme.
+
+| Lauf | Native Prozesszeit | Öffentliche Dateien |
+| --- | ---: | ---: |
+| Neuaufbau | 74,978 s | 1.056 bytegleich |
+| Vollständiger Cache-Treffer | 12,775 s | 1.056 bytegleich |
+| Reparatur des beschädigten Website-Index | 16,918 s | 1.056 bytegleich |
+
+Die Ausgabe umfasst 32 Fließgewässer, 120 Stillgewässer, 161 Kacheln,
+256 Objektindex-Shards und 152 SEO-Objektseiten. Alle drei nativ erzeugten
+Pläne entsprechen der Python-Referenz; QA-Ergebnisse bleiben gleich und alle
+Retained-Zähler werden freigegeben. Cache- und Reparaturlauf verwenden jeweils
+alle 32 Kern-Ergebnisse erneut. Der Dateivergleich bindet an die bestehende
+Website-Abnahme vom 20. Oktober samt deren unabhängiger Python-Referenz;
+eine neue vollständige Python-Referenz wurde hier nicht berechnet.
+Die Zeiten sind einzelne Funktionsläufe und kein allgemeiner Performance-
+oder Speichervergleich. Die Abnahme erfolgte unter Linux; FreeBSD wurde
+damit nicht geprüft.
