@@ -1,0 +1,34 @@
+{
+  "source_commit": "bf914ef3396be27baec6b2f9594c177d932dee40",
+  "date": "2026-10-21",
+  "scope": "Automatic retained-data budget and Make job defaults; no native Rust code change",
+  "source_sha256": {
+    "build.sh": "6d6f2ef09a170b6c80530e1032a83f289cd8701f1eeaadcbbef4a1552674af60",
+    "config/build.conf.example": "61313ec259d7f8e1d2fc2c15cbf08828b8ab4567a3cc864041f0f5d86f5e8bcf",
+    "scripts/project-config.sh": "93d29066fb1985cfab6ba6776e5e0f54af41df6994415456c103e6fbbe66f7dc",
+    "src/riverfahrplan/regional.py": "0d34df9ba7be6c843ae3dd77275ee40b807dda034ca6b6172a76bbd7bf61fea7",
+    "src/riverfahrplan/regional_native_cli.py": "e6d4e515211d412ff0e9f1a2cc0128ccd5763f97ee27d2885e6f46f8ceabdc6c",
+    "tests/test_native_operations.py": "997c622d8e3421337e246334e6d76f2f00db2b5ed2b26edcd6ad683c795dedb9",
+    "src/riverfahrplan/native_memory.py": "a92f9393af58c218250a49b6cccbeb38f432aa86909e05ec27193bf2ac231524",
+    "tests/test_native_memory_budget.py": "a5ad6d37f253a7f6375a0a40923e07de58294b2a584deb982a58f4aa34c4a171"
+  },
+  "targeted": {
+    "passed": 122,
+    "seconds": 17.67
+  },
+  "available_full_suite": {
+    "passed": 1493,
+    "skipped": 11420,
+    "seconds": 144.23,
+    "command": "PYTHONPATH=repo125/src runtime-python/bin/python -m pytest -q repo125/tests",
+    "native_worker_configured": false
+  },
+  "syntax_checks": "bash -n build.sh scripts/project-config.sh; Python compileall for modified modules: passed",
+  "package_install": "Not verified: pip --no-build-isolation could not import setuptools.build_meta in the available environment",
+  "limits": [
+    "Native integration cases skipped without native runtime configuration",
+    "No real DACH build or 30 GiB acceptance run",
+    "Budget estimates retained data and does not cap process RSS",
+    "No upload, production build, notification or merge"
+  ]
+}
