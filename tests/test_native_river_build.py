@@ -51,7 +51,8 @@ def legacy(session, source, identity, root, osmium, preset='metro',scale='unifor
         publication=dict(output_path=str(root/'records.jsonl'),metadata_output_path=str(root/'metadata.json'),
             geojson_output_path=str(root/'prepared.geojson'),record_limit_bytes=session._response_limit)
         row=session.dataset_regional_model_batch(region.key,[dict(river_id=identity,save_as='held',publication=publication)],
-            way_river_ids=region.way_river_ids,include_graph=True,prepare_qa=True,
+            way_river_ids={wid: rid for wid, rid in region.way_river_ids.items() if rid == identity},
+            include_graph=True,prepare_qa=True,
             prepare_publication=True,prepare_geojson=True,prepare_metadata=True)['jobs'][0]
         assert row['status']=='ok',row
         dataset=_read(Path(publication['output_path']),row['publication'],'held',session._response_limit)

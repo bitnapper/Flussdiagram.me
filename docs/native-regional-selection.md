@@ -66,8 +66,10 @@ sichtbar. Verbundene Stillgewässer werden wie bisher anschließend ergänzt.
 Bereits gerenderte private Checkpoints bleiben bei einer kleineren Auswahl
 erhalten. Der öffentliche Site-Snapshot enthält ausschließlich aktuell
 erfolgreiche Diagramme. Eine spätere Erweiterung der Auswahl kann unveränderte
-Checkpoints wiederverwenden. Die Box bindet den Site-Cache, ohne die
-gewässerspezifischen Kern-Ergebnisse unnötig zu invalidieren.
+Checkpoints wiederverwenden, sofern auch die daraus abgeleitete Linktabelle
+unverändert ist. Eine Änderung der ausgewählten Linkziele invalidiert die
+angeforderten Kern-Checkpoints konservativ. Die Box bindet den Site-Cache;
+bei identischer Gewässerauswahl bleibt der Kern-Cache verwendbar.
 
 Die regionale Standard-CLI bietet inzwischen einen expliziten Rust-Modus
 mit automatischer Threadwahl und kompatiblem Review-State.

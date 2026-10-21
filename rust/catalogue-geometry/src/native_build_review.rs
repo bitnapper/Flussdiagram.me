@@ -13,7 +13,7 @@ pub(super) struct Decision {
 #[serde(deny_unknown_fields)]
 pub(super) struct Request {
     pub(super) state_path: PathBuf,
-    decisions: BTreeMap<String, Decision>,
+    pub(super) decisions: BTreeMap<String, Decision>,
 }
 fn normalized(path: &Path) -> Result<PathBuf, String> {
     if !path.is_absolute() || path.is_symlink() {

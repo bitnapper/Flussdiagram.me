@@ -289,8 +289,21 @@ pub(super) fn run(mut r: Request) -> Result<Value, String> {
         r.workers = workers;
         limits
     });
+    // Match the regional Python contract: fallback links may only name a
+    // requested target that is not excluded by the active review decisions.
+    let link_targets: HashSet<&str> = r
+        .river_ids
+        .iter()
+        .map(String::as_str)
+        .filter(|id| {
+            !r.review
+                .as_ref()
+                .is_some_and(|review| review.decisions.contains_key(*id))
+        })
+        .collect();
     r.model_configuration["finalize"]["way_river_ids"] = json!(links
         .into_iter()
+        .filter(|(_, river_id)| link_targets.contains(river_id.as_str()))
         .map(|(way_id, river_id)| json!({"way_id":way_id,"river_id":river_id}))
         .collect::<Vec<_>>());
     let features = &r.model_configuration["features"];
