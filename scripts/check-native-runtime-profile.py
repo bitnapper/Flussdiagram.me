@@ -12,6 +12,7 @@ import json
 import os
 from pathlib import Path
 import subprocess
+import shutil
 import time
 import zlib
 
@@ -30,6 +31,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     for name in ('worker', 'osmium', 'pbf', 'workdir', 'source-manifest', 'implementation-commit'):
         parser.add_argument('--'+name, required=True)
+    parser.add_argument("--website", action="store_true")
     args = parser.parse_args(); work = Path(args.workdir).resolve(); work.mkdir()
     previous = json.loads((ROOT/'docs/migration-proofs/native-global-publication-20261020.json').read_text())
     sources = json.loads(Path(args.source_manifest).read_text())
@@ -43,7 +45,13 @@ def main():
     spec = importlib.util.spec_from_file_location('native_acceptance_reference', ROOT/'scripts/prepare-native-river-build.py')
     prepare = importlib.util.module_from_spec(spec); spec.loader.exec_module(prepare)
     identities = previous['selection']['river_ids']; output = work/'output'
-    expected_plan = prepare.plan([pbf], identities, output, osmium_command=str(osmium), areas=True, waterbodies=True, publication=True)
+    assets = install/'share/riverfahrplan/web'
+    if args.website:
+        shutil.copytree(ROOT/'src/riverfahrplan/resources/web', assets)
+    expected_plan = prepare.plan([pbf], identities, output, osmium_command=str(osmium), areas=True, waterbodies=True, publication=True, website=args.website, web_assets=assets if args.website else None)
+    if expected_plan.get('website') is None: expected_plan.pop('website', None)
+    reference_name = 'native-website-finalization-20261020.json' if args.website else 'native-global-publication-20261020.json'
+    reference = json.loads((ROOT/'docs/migration-proofs'/reference_name).read_text())
     model = expected_plan['model_configuration']; geod = model['start']['geodesic_runtime']
     runtime = dict(schema_version=1, geos_library=model['features']['geos_library'], geos_version=model['features']['geos_version'], proj_library=geod['library'], proj_version=geod['version'])
     config = work/'runtime.json'; config.write_text(json.dumps(runtime))
@@ -54,11 +62,12 @@ def main():
     command = [str(worker), '--native-build', '--runtime-config', str(config), '--pbf-input', str(pbf),
                '--osmium-command', str(osmium), '--output', str(output), '--areas', '--waterbodies', '--publication']
     for identity in identities: command += ['--river-id', identity]
+    if args.website: command += ['--website', '--web-assets', str(assets)]
     proof = dict(schema_version=1, completed=False, implementation_commit=args.implementation_commit,
                  input=previous['input'], selection=previous['selection'], worker_sha256=worker_sha,
                  osmium_sha256=osmium_sha, tracked_source_test_blobs=len(sources), source_test_blobs=sources,
-                 reference_acceptance='native-global-publication-20261020.json', runtime_config=runtime, runs=[],
-                 scope='Installed native preparation/execution, pinned 620-file parity, cache and repair. No full-region performance/RSS claim.')
+                 reference_acceptance=reference_name, runtime_config=runtime, runs=[],
+                 scope='Installed native preparation/execution, pinned publication-file parity, cache and repair. No full-region performance/RSS claim.')
     old = zlib.decompress(base64.b64decode(previous['runs'][0]['report']['zlib_base64']))
     assert digest(old) == previous['runs'][0]['report']['sha256']; baseline = json.loads(old)
 
@@ -88,7 +97,7 @@ def main():
         assert report['structural_qa'] == baseline['structural_qa']
         assert {r['river_id']:r['qa'] for r in report['rivers']} == {r['river_id']:r['qa'] for r in baseline['rivers']}
         actual = {p.relative_to(output/'site').as_posix():digest(p.read_bytes()) for p in (output/'site').rglob('*') if p.is_file() and p.name != '.native-publication-state.json'}
-        assert actual == previous['public_site_files_sha256']
+        assert actual == reference['public_site_files_sha256']
         if phase != 'fresh': assert report['cache']['reused'] == 32 and report['batches'] == []
         assert report['publication']['cache_status'] == ('reused' if phase == 'all_hits' else 'published')
         verify(); proof['runs'].append(dict(mode=phase, exit_code=0, native_process_seconds=seconds,

@@ -62,7 +62,7 @@ fn read_runtime(path: &Path) -> Result<Runtime, String> {
 }
 pub(crate) fn run(args: &[OsString]) -> Result<Value, String> {
     if args.len() == 1 && args[0] == "--help" {
-        println!("Native river build (no Python at runtime)\nRequired: --runtime-config FILE --pbf-input FILE --river-id ID --output DIR\nRepeat --pbf-input/--river-id. Options: --plan FILE (prepare only), --incremental, --areas, --waterbodies, --publication, --osmium-command COMMAND, --workers N, --batch-size N, --native-cache-mib N, --file-limit-mib N, --layout-preset metro|compact|wide, --vertical-scale uniform|proportional");
+        println!("Native river build (no Python at runtime)\nRequired: --runtime-config FILE --pbf-input FILE --river-id ID --output DIR\nRepeat --pbf-input/--river-id. Options: --plan FILE (prepare only), --incremental, --areas, --waterbodies, --publication, --website --web-assets DIR [--site-url URL], --osmium-command COMMAND, --workers N, --batch-size N, --native-cache-mib N, --file-limit-mib N, --layout-preset metro|compact|wide, --vertical-scale uniform|proportional");
         return Ok(json!({"help":true}));
     }
     let mut options = std::collections::BTreeMap::<String, OsString>::new();
@@ -75,7 +75,7 @@ pub(crate) fn run(args: &[OsString]) -> Result<Value, String> {
         i += 1;
         if matches!(
             key.as_str(),
-            "--incremental" | "--areas" | "--waterbodies" | "--publication"
+            "--incremental" | "--areas" | "--waterbodies" | "--publication" | "--website"
         ) {
             if !flags.insert(key) {
                 return Err("duplicate native flag".into());
@@ -85,6 +85,8 @@ pub(crate) fn run(args: &[OsString]) -> Result<Value, String> {
         if !matches!(
             key.as_str(),
             "--runtime-config"
+                | "--web-assets"
+                | "--site-url"
                 | "--pbf-input"
                 | "--river-id"
                 | "--output"
@@ -158,14 +160,24 @@ pub(crate) fn run(args: &[OsString]) -> Result<Value, String> {
     }
     config["start"]["geodesic_runtime"]["library"] = json!(runtime.proj_library);
     config["start"]["geodesic_runtime"]["version"] = json!(runtime.proj_version);
-    let publication = flags.contains("--publication");
+    let website = flags.contains("--website");
+    if !website && (options.contains_key("--web-assets") || options.contains_key("--site-url")) {
+        return Err("website resource/URL options require --website".into());
+    }
+    let publication = flags.contains("--publication") || website;
     let mut svg = profile["svg_request"].take();
     svg["plan_request"]["layout"] = layout;
     svg["plan_request"]["embedded"] = json!(publication);
     svg["plan_request"]["vertical_scale"] = json!(scale);
     let limit =
         |key, default| number(key, default, usize::MAX / (1024 * 1024)).map(|n| n * 1024 * 1024);
-    let plan = json!({"schema_version":127,"incremental":flags.contains("--incremental"),"areas":flags.contains("--areas"),"waterbodies":flags.contains("--waterbodies"),"publication":publication,"paths":paths,"river_ids":ids,"output_path":destination,"osmium_command":text("--osmium-command","osmium")?,"workers":number("--workers",2,32)?,"batch_size":number("--batch-size",4,1024)?,"retained_limit_bytes":limit("--native-cache-mib",6144)?,"file_limit_bytes":limit("--file-limit-mib",512)?,"filters":profile["filters"],"casefold":profile["casefold"],"whitespace":profile["whitespace"],"model_configuration":profile["model_configuration"],"svg_request":svg});
+    let mut plan = json!({"schema_version":127,"incremental":flags.contains("--incremental"),"areas":flags.contains("--areas"),"waterbodies":flags.contains("--waterbodies"),"publication":publication,"paths":paths,"river_ids":ids,"output_path":destination,"osmium_command":text("--osmium-command","osmium")?,"workers":number("--workers",2,32)?,"batch_size":number("--batch-size",4,1024)?,"retained_limit_bytes":limit("--native-cache-mib",6144)?,"file_limit_bytes":limit("--file-limit-mib",512)?,"filters":profile["filters"],"casefold":profile["casefold"],"whitespace":profile["whitespace"],"model_configuration":profile["model_configuration"],"svg_request":svg});
+    if website {
+        let assets = absolute(Path::new(required("--web-assets")?))?;
+        let url = text("--site-url", "https://flussdiagram.me/")?;
+        plan["website"] =
+            json!({"assets_path":assets,"site_url":format!("{}/",url.trim_end_matches('/'))});
+    }
     crate::worker_protocol::validate_river_plan(plan.clone())?;
     if let Some(path) = options.get("--plan") {
         let mut file = std::fs::OpenOptions::new()

@@ -73,7 +73,8 @@ def test_native_prepared_plan_matches_python(configured, worker, tmp_path, layou
 @pytest.mark.parametrize('extra', [['--workers', '0'], ['--workers', '33'], ['--batch-size', '0'],
                                   ['--native-cache-mib', '0'], ['--file-limit-mib', '0'],
                                   ['--layout-preset', 'other'], ['--vertical-scale', 'other'],
-                                  ['--unknown'], ['--workers'], ['--areas', '--areas']])
+                                  ['--unknown'], ['--workers'], ['--areas', '--areas'],
+                                  ['--website'], ['--web-assets', '/tmp'], ['--site-url', 'https://example.org/']])
 def test_invalid_options_do_not_touch_output(configured, worker, tmp_path, extra):
     args, baseline, runtime = configured
     result = call(worker, args+extra)
@@ -132,3 +133,27 @@ def test_installed_binary_and_external_native_libraries_need_no_python(configure
 def test_help_is_native(worker):
     result = call(worker, ['--native-build', '--help'])
     assert result.returncode == 0 and '--runtime-config' in result.stdout
+
+
+@pytest.mark.parametrize('url', ['https://flussdiagram.me/', 'https://example.org/sub'])
+def test_native_website_plan_and_execution(configured, worker, tmp_path, url):
+    from riverfahrplan.resources import default_web_dir
+    args, baseline, runtime = configured
+    assets = Path(str(default_web_dir())).resolve()
+    args += ['--website', '--web-assets', str(assets), '--site-url', url]
+    path = tmp_path/'website-plan.json'
+    prepared = call(worker, args+['--plan', str(path)])
+    assert prepared.returncode == 0, prepared.stderr
+    expected = prepare.plan(baseline['paths'], ['QTEST'], baseline['output_path'],
+                            osmium_command=baseline['osmium_command'], website=True,
+                            web_assets=assets, site_url=url)
+    for stage in ('start', 'transfers', 'side_networks', 'branches'):
+        expected['model_configuration'][stage]['sum_mode'] = 'compensated'
+    assert json.loads(path.read_text()) == json.loads(json.dumps(expected))
+    built = call(worker, args); assert built.returncode == 0, built.stderr
+    report = json.loads(built.stdout)
+    assert report['publication']['website']['enabled']
+    root = Path(baseline['output_path'])
+    assert (root/'site/index.html').is_file() and (root/'site/rivers/QTEST.html').is_file()
+    cached = call(worker, args+['--incremental']); assert cached.returncode == 0, cached.stderr
+    assert json.loads(cached.stdout)['publication']['cache_status'] == 'reused'

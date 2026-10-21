@@ -5,6 +5,8 @@ mod cache;
 mod publication;
 #[path = "native_build_waterbodies.rs"]
 mod waterbodies;
+#[path = "native_build_website.rs"]
+mod website;
 use super::*;
 use serde::Deserialize;
 use sha2::{Digest, Sha256};
@@ -24,6 +26,8 @@ pub(super) struct Request {
     waterbodies: bool,
     #[serde(default)]
     publication: bool,
+    #[serde(default)]
+    website: Option<website::Request>,
     paths: Vec<String>,
     osmium_command: String,
     filters: Vec<String>,
@@ -60,6 +64,12 @@ fn identity(id: &str) -> bool {
         && chars.all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '-')
 }
 pub(super) fn validate(r: &Request) -> Result<(), String> {
+    if let Some(web) = &r.website {
+        website::validate(web)?;
+        if !r.publication {
+            return Err("website requires publication".into());
+        }
+    }
     let mut ids = HashSet::new();
     if r.schema_version != 127
         || r.paths.is_empty()
@@ -416,7 +426,7 @@ pub(super) fn run(mut r: Request) -> Result<Value, String> {
     }
     let failed = rows.iter().filter(|row| row["status"] != "ok").count();
     let report = json!({"schema_version":127,"completed":true,
-        "scope":"native river, area, standing-water and global data publication; no HTML/assets/SEO finalization",
+        "scope":"native river, area, standing-water, global data and optional complete website publication",
         "publication":publication,
         "waterbodies":waterbodies,
         "areas":{"enabled":r.areas,"index_prepared":!area_index.is_null(),"index":area_index},

@@ -78,9 +78,17 @@ Skalen und den Publikationsmodus mit dem bisherigen Python-Plan. Der installiert
 Produktionsaufruf startet diesen Exporter nie. Regeländerungen erfordern eine
 bewusste Regeneration und einen neuen Binary-Build.
 
-Dieser Schritt ist unabhängig von der noch separat geprüften Website-
-Finalisierung. Der neue Einstieg veröffentlicht zunächst den auf `main`
-verfügbaren globalen Datenbestand. Die Website-Option, automatische regionale
-Auswahl und die Einbindung in den bisherigen regionalen Standardaufruf bleiben
-anschließende Integration. Die abschließende regionale Abnahme und ein
-kontrollierter Gesamtzeit-/Speichervergleich bleiben erforderlich.
+Der native Einstieg unterstützt auch `--website --web-assets /absolute/web`
+und optional `--site-url https://example.org/sub/`. `--website` impliziert
+`--publication` und eingebettete SVGs. Ressourcen- und URL-Optionen ohne
+Website-Modus werden abgewiesen. Der Installer kopiert nur das Binary; die
+statischen Webressourcen werden separat an den gewählten Ressourcenpfad
+übertragen. Beispielsweise kann der mitgelieferte Ordner
+`src/riverfahrplan/resources/web` vollständig in ein eigenes Installations- oder
+Konfigurationsverzeichnis kopiert werden. Anpassungen an Impressum, Datenschutz
+und `config.js` gehören in diesen expliziten Ressourcenbestand.
+
+Die automatische regionale Auswahl und die Einbindung in den bisherigen
+regionalen Standardaufruf bleiben anschließende Integration. Die abschließende
+regionale Abnahme und ein kontrollierter Gesamtzeit-/Speichervergleich bleiben
+erforderlich.

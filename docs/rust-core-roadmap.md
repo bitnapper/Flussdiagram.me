@@ -173,8 +173,9 @@ und Ausgaben werden in Rust geprüft; bestätigte Gewässer überstehen einen
 Prozessabbruch. Die optionale [Gebietszuordnung](native-river-areas.md) ergänzt
 Hauptlauf- und Abzweigmetadaten vor dem Gewässercheckpoint. Der optionale
 [globale Daten-Snapshot](native-global-publication.md) integriert Manifest,
-Gesamtkatalog, Browserindex und Kacheln. Als nächste Integrationsgrenze folgt
-die HTML-/SEO- und Webressourcen-Finalisierung. Der optionale [Wasserflächen-Snapshot](native-river-waterbodies.md)
+Gesamtkatalog, Browserindex und Kacheln. Die optionale
+[Website-Finalisierung](native-website-finalization.md) integriert Webressourcen,
+Objektindex, HTML/SEO und Sitemaps im selben Snapshot. Der optionale [Wasserflächen-Snapshot](native-river-waterbodies.md)
 veröffentlicht verbundene stehende Gewässer einschließlich radialer SVGs in Rust.
 Ein installiertes natives Standardprofil und die abschließende regionale Abnahme
 bleiben offen. Einzelne Performance-Hotspots werden dafür
@@ -185,8 +186,7 @@ nicht mehr als vorgeschaltete Abschlussbedingung behandelt.
 
 Der [native Einstieg](native-runtime-profile.md) stellt Regeln, Unicode, Layouts
 und CSS im installierten Binary bereit. Eine explizite Hostkonfiguration bindet
-GEOS und PROJ, die bestehenden ABI-Wrapper prüfen ihre Versionen. Die
-Planvorbereitung und direkte Ausführung benötigen kein Python. Exporter und
-Paritätstests bleiben bewusst Python. Die Website-Integration und der regionale
-Standardaufruf werden separat zusammengeführt; eine Produktionsumschaltung ist
-damit weiterhin nicht verbunden.
+GEOS und PROJ; die bestehenden ABI-Wrapper prüfen ihre Versionen. Planvorbereitung
+und direkte Ausführung einschließlich Website benötigen kein Python. Exporter
+und Paritätstests bleiben bewusst Python. Automatische regionale Auswahl und
+regionaler Standardaufruf bleiben abschließende Integration.

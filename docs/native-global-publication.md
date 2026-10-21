@@ -47,8 +47,9 @@ eines solchen Gewässer-Neubaus auf den bisherigen Dateien. Externe Änderungen
 am Inhalt eines Hardlinks ändern beide Ansichten; die nächste Inhaltsprüfung
 erkennt diese Beschädigung. Dateien daher über den Build ersetzen.
 
-Dies ist ein Datenbestand. HTML, JavaScript/CSS, SEO-Seiten und Sitemaps werden
-hier noch nicht hinzugefügt; `site/` allein ist noch keine vollständige Website.
+Ohne weitere Option ist dies ein Datenbestand. Die optionale
+[Website-Finalisierung](native-website-finalization.md) ergänzt mit `--website`
+HTML, Webressourcen, Objektindex, SEO-Seiten und Sitemaps im selben Snapshot.
 Die regionale CLI und ihre Backend-Standards bleiben unverändert.
 
 ## Cache, Austausch und Fehler
@@ -126,7 +127,7 @@ Die Einzelzeiten sind kein kontrollierter Sprach-/Backendvergleich. Daraus
 folgt kein allgemeiner Performance- oder RSS-Gewinn und keine vollständige
 regionale Abnahme.
 
-Es folgen die Einbindung der vorhandenen nativen HTML-/SEO-Stufen und
-Webressourcen, ein installiertes natives Laufzeitprofil und die abschließende
-regionale Abnahme. Referenzen, Tests, Benchmarks und geeignete Verwaltungs- und
+Die [Website-Finalisierung](native-website-finalization.md) ist optional integriert.
+Es folgen ein installiertes natives Laufzeitprofil, die regionale Integration und
+die abschließende regionale Abnahme. Referenzen, Tests, Benchmarks und geeignete Verwaltungs- und
 Netzwerkhelfer bleiben bewusst Python.

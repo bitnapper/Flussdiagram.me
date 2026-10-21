@@ -20,9 +20,13 @@ STAGES = ('start', 'features', 'connections', 'transfers', 'side_networks', 'bra
 
 def plan(paths, river_ids, output_path, *, osmium_command='osmium', workers=2, batch_size=4,
          retained_limit_bytes=6144*1024**2, file_limit_bytes=512*1024**2,
-         layout_preset='metro', vertical_scale='uniform', incremental=False, areas=False, waterbodies=False, publication=False):
+         layout_preset='metro', vertical_scale='uniform', incremental=False, areas=False, waterbodies=False, publication=False, website=False, web_assets=None, site_url="https://flussdiagram.me/"):
+    from riverfahrplan.resources import default_web_dir
+    from riverfahrplan.web_assets import _site_url
+    publication = publication or website
+    web = dict(assets_path=str(Path(web_assets or str(default_web_dir())).resolve(strict=True)), site_url=_site_url(site_url)) if website else None
     folds, spaces = unicode_name_contract()
-    return deepcopy(dict(schema_version=127, incremental=incremental, areas=areas, waterbodies=waterbodies, publication=publication, paths=[str(Path(p).resolve(strict=True)) for p in paths],
+    return deepcopy(dict(schema_version=127, incremental=incremental, areas=areas, waterbodies=waterbodies, publication=publication, website=web, paths=[str(Path(p).resolve(strict=True)) for p in paths],
         osmium_command=str(osmium_command), filters=list(REGIONAL_FILTER_EXPRESSIONS),
         casefold=folds, whitespace=spaces, river_ids=list(river_ids),
         model_configuration={stage:model_configuration(stage,river_id='') for stage in STAGES},
@@ -47,6 +51,9 @@ def main(argv=None):
     p.add_argument('--areas',action='store_true',help='Enrich river and branch metadata with administrative/protected areas')
     p.add_argument('--waterbodies',action='store_true',help='Publish a connected standing-water snapshot with radial diagrams')
     p.add_argument('--publication',action='store_true',help='Publish a coherent site data snapshot with embedded river SVGs and browser indexes')
+    p.add_argument('--website',action='store_true',help='Publish the complete static website; implies --publication')
+    p.add_argument('--web-assets',type=Path,help='Explicit source directory for website resources')
+    p.add_argument('--site-url',default='https://flussdiagram.me/')
     p.add_argument('--workers',type=int,default=2)
     p.add_argument('--batch-size',type=int,default=4)
     p.add_argument('--native-cache-mib',type=int,default=6144)
@@ -56,7 +63,7 @@ def main(argv=None):
     a=p.parse_args(argv)
     value=plan(a.pbf_input,a.river_id,a.output,osmium_command=a.osmium_command,
         workers=a.workers,batch_size=a.batch_size,retained_limit_bytes=a.native_cache_mib*1024**2,
-        file_limit_bytes=a.file_limit_mib*1024**2,layout_preset=a.layout_preset,vertical_scale=a.vertical_scale,incremental=a.incremental,areas=a.areas,waterbodies=a.waterbodies,publication=a.publication)
+        file_limit_bytes=a.file_limit_mib*1024**2,layout_preset=a.layout_preset,vertical_scale=a.vertical_scale,incremental=a.incremental,areas=a.areas,waterbodies=a.waterbodies,publication=a.publication,website=a.website,web_assets=a.web_assets,site_url=a.site_url)
     with a.plan.open('x',encoding='utf-8') as stream:
         json.dump(value,stream,ensure_ascii=False,indent=2);stream.write('\n')
     return 0
