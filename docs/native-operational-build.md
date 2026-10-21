@@ -76,9 +76,9 @@ Sitzungsnachweis und nicht als wiederhergestellte Rohlogs festgehalten.
 Die [vollständige Niedersachsen-Abnahme](native-full-region.md) über den
 installierten regionalen CLI ist mit drei erfolgreichen Läufen separat gesichert.
 Der zusätzliche reale Durchlauf über `make build` und `make incremental` ist
-inzwischen abgeschlossen (siehe unten). Offen bleiben der kontrollierte
-Python/Rust-Zeit-/Speichervergleich und die anschließende Entscheidung über den
-globalen Standard.
+inzwischen abgeschlossen (siehe unten). Der kontrollierte Python/Rust-Zeit-/Speichervergleich ist inzwischen für die
+festgelegte 28-Ziele-Auswahl abgeschlossen (siehe unten). Die Entscheidung über
+den globalen Standard bleibt separat.
 
 
 ## Reale Make-Abnahme nach Wiederherstellung
@@ -116,4 +116,64 @@ Neuberechnung angeforderter Checkpoints. Vier neue Regressionstests vergleichen
 JSON und SVG mit der unabhängigen Python-Pipeline und prüfen Auswahländerungen.
 Die [gesicherte Python-Referenz](migration-proofs/native-python-reference-20261021.json)
 enthält die im Pilot beobachteten Hashes. Die erneute vollständige Prüfung aller
-494 Dateien im kontrollierten Python-Lauf ist Voraussetzung für eine Messabnahme.
+494 Dateien ist in allen zwölf kontrollierten Python-/Rust-Läufen bestanden.
+
+## Abgeschlossener Python-/Rust-Vergleich und Make-Nachtest
+
+Der [vollständige Messnachweis](migration-proofs/native-performance-20261021.json)
+bindet zwölf akzeptierte Läufe an Implementierung
+`d054594c88ac7bf6930db2a69ca282493640fe70`, 509 Quell-/Test-/Ressourcendateien,
+installierten Python-Code, Release-Binary, Laufzeitprofil und Referenzdateien.
+Je Backend werden drei Paare aus Neuaufbau und inkrementellem Lauf gerechnet;
+die Backend-Reihenfolge wechselt zwischen den Wiederholungen. Gemeinsame Parameter:
+vollständiger Niedersachsen-PBF vom 15. Oktober (508.022.013 Bytes), zwei Arbeiter,
+Metro-Layout, 28 festgelegte Ziele und dieselbe Veröffentlichungsbox.
+
+Jeder Lauf liefert 27 erfolgreiche Gewässer, eine bekannte Zurückstellung,
+keinen Fehler und alle 494 öffentlichen Dateien bytegleich zur unabhängig
+bestätigten Python-Referenz. Inkrementell werden jeweils alle 27 Gewässer
+wiederverwendet. Der externe Review-State bleibt unverändert. Die Berichte
+bestätigen reine Python-Komponenten im Referenzpfad und freigegebene Retained-
+Zähler im Rust-Pfad.
+
+| Modus | Python-Median | Rust-Median | Verhältnis Python/Rust | Summierter Spitzen-RSS Python / Rust |
+| --- | ---: | ---: | ---: | ---: |
+| Neuaufbau | 70,165 s | 26,122 s | 2,69× | 7,99 / 3,24 GiB |
+| Inkrementell | 68,057 s | 13,257 s | 5,13× | 4,20 / 2,81 GiB |
+
+Die Laufzeiten reichen frisch von 65,321–77,449 s (Python) und
+25,599–27,838 s (Rust), inkrementell von 64,659–73,101 s beziehungsweise
+13,216–13,609 s. Die Medianzeit sinkt in dieser Auswahl um 62,77 % beziehungsweise
+80,52 %. Der Median des abgetasteten summierten Spitzen-RSS sinkt um 59,45 %
+beziehungsweise 33,10 %. Dieser RSS-Wert kann gemeinsam genutzte Seiten mehrfach
+zählen und ist keine Messung des tatsächlichen gesamten physischen RAM-Verbrauchs.
+50-ms-Abtastung kann kurze Spitzen übersehen.
+
+Während der Messung liefen keine lokalen Compiler oder Tests parallel. Gemessen
+wurde auf einem geteilten Linux-Host, mit 8 GiB cgroup-Speicherlimit und acht
+CPU-Zeitkontingenten. Der Ausgabecache war frisch beziehungsweise ausdrücklich
+inkrementell; der Betriebssystem-Cache wurde nicht geleert. Drei Wiederholungen
+belegen den Effekt für diese feste Auswahl, keine allgemeine Beschleunigung
+aller 12.085 Gewässer oder anderer Betriebsumgebungen. Die ältere vollständige
+Niedersachsen-Abnahme wird durch diesen Nachweis nicht rückwirkend einem neuen
+Binary zugeschrieben.
+
+Der [Make-Nachtest nach der Linkkorrektur](migration-proofs/native-make-post-link-fix-20261021.json)
+besteht ebenfalls: `make build` in 25,853 s und `make incremental` in 13,589 s,
+jeweils 494 bytegleiche Dateien. Cleanup, unveränderter Review-State, 27 Cache-
+Treffer im Folgelauf und korrekte lokal aufgezeichnete Benachrichtigungen sind
+geprüft. Diese beiden Funktionsläufe fließen nicht in die obigen Mediane ein.
+Es gab keinen Upload und keine echte Benachrichtigung.
+
+Die Linkkorrektur besteht 327 gezielte Integrationstests, 92 Rust-Tests,
+Rustfmt, Clippy und den Release-Build; [Logs und Quellbindung](migration-proofs/native-link-scope-validation-20261021.json).
+Die vollständige Python-Suite wurde für diese kleine Korrektur nicht erneut
+ausgeführt. PR #519 wurde während der Messreihe zusammengeführt; dieser Nachtrag
+ergänzt die abschließenden Nachweise. Die beiden neueren Impressumsänderungen
+auf `main` bleiben erhalten; die Messartefakte gehören ausdrücklich zum oben
+gebundenen Quellstand.
+
+Der produktive Rust-Kern und seine expliziten Betriebseinstiege sind damit
+implementiert und für diese Abnahme geprüft. Die globale Standardumschaltung
+bleibt eine gesonderte Freigabe; Python-Referenz/Fallback und geeignete Helfer
+bleiben bewusst erhalten.
