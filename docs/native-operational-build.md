@@ -196,3 +196,21 @@ Es wird kein Ausgabeordner automatisch erkannt oder umgedeutet.
 Diese Änderung schaltet die Standardwerte im Quellcode um. Sie installiert keine
 Laufzeit auf einem Produktionsserver und löst keinen Build oder Upload dort aus.
 Python bleibt Referenz, ausdrücklicher Fallback und Sprache geeigneter Helfer.
+
+## Validierung der Standardumschaltung
+
+Der [Validierungsnachweis](migration-proofs/rust-default-validation-20261021.json)
+bindet die Prüfung an `99ffa0e2da0a12803a892a4f60068e4238f00dd3`.
+Der verfügbare Gesamtsuitenlauf ergibt 1.459 bestandene und 11.420 übersprungene
+Tests. Der abschließende gezielte Lauf ergibt 89 bestandene und 40 übersprungene
+Tests; er enthält auch den nach der Gesamtsuiten-Erfassung ergänzten Test für
+den ausdrücklichen Python-CLI-Override. Ein vollständiger nativer Integrationslauf
+wurde für diese Änderung der Standardwerte nicht erneut durchgeführt.
+
+Shell-/Python-Syntaxprüfungen sind erfolgreich. Das nicht-editierbar installierte
+Paket stimmt in allen 109 Python-Dateien mit dem geprüften Quellstand überein.
+Ein CLI-Aufruf außerhalb des Repositorys bestätigt Rust als Standard, Python
+als ausdrückliche Auswahl und den Abbruch bei fehlender nativer Konfiguration,
+ohne vorhandene Ausgaben zu verändern. Der Rust-Rechenkern bleibt unverändert;
+seine bisherigen Funktions- und Performance-Nachweise behalten ihre jeweilige
+Quellbindung. Es wurde kein Produktionsbuild oder Upload ausgelöst.
