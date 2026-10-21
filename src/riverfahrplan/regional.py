@@ -1593,8 +1593,8 @@ def make_parser():
         help="regionaler OSM-PBF-Extrakt; kann mehrfach angegeben werden",
     )
     parser.add_argument("--output", type=Path, required=True)
-    parser.add_argument("--build-engine", choices=["python", "rust"], default="python",
-                        help="rust: zusammenhängender nativer Build mit site/-Snapshot; Standard python bis zur regionalen Betriebsabnahme")
+    parser.add_argument("--build-engine", choices=["python", "rust"], default="rust",
+                        help="Standard rust: nativer Build mit site/-Snapshot; python: ausdrücklicher Referenz-/Fallbackpfad")
     parser.add_argument("--runtime-config", type=Path, help="native GEOS-/PROJ-Hostkonfiguration für --build-engine rust")
     parser.add_argument("--web-assets", type=Path, help="eigener Webressourcenbestand für --build-engine rust")
     parser.add_argument("--review-state", type=Path, help="native Review-State-Datei; Standard neben dem Ausgabeordner")

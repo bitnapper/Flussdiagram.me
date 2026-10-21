@@ -116,7 +116,7 @@ def measure(args):
             output = root / f"run-{index:02d}"
             command = [sys.executable, "-c",
                        "from riverfahrplan.regional import main; raise SystemExit(main())",
-                       "--jobs", str(args.jobs), "--layout-preset", args.layout_preset,
+                       "--build-engine", "python", "--jobs", str(args.jobs), "--layout-preset", args.layout_preset,
                        "--vertical-scale", "uniform",
                        "--osmium-command", str(osmium),
                        "--output", str(output), "--fail-on-render-error"]

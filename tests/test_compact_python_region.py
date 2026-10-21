@@ -130,7 +130,7 @@ def test_compact_multi_pbf_cache_and_caller_data(worker,osmium,tmp_path):
 
 def test_dataset_free_cli(worker,osmium,tmp_path,monkeypatch):
     source=pbf_fixtures.make_pbf(reference.load_case('simple_river.json').to_overpass_json(),tmp_path/'input.pbf',osmium)
-    monkeypatch.setattr('sys.argv',['regional','--pbf-input',str(source),'--osmium-command',str(osmium),
+    monkeypatch.setattr('sys.argv',['regional','--build-engine','python','--pbf-input',str(source),'--osmium-command',str(osmium),
         '--output',str(tmp_path/'cli'),'--wikidata-id','QTEST','--jobs','1','--model-backend','native',
         '--regional-backend','native','--rust-command',str(worker),'--fail-on-render-error'])
     assert regional.main()==0

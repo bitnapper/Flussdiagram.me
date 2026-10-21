@@ -56,8 +56,12 @@ def calls(project):
 @pytest.mark.parametrize('incremental', [False, True])
 @pytest.mark.parametrize('catchments', ['none', 'nlwkn'])
 @pytest.mark.parametrize('equals_output', [False, True])
-def test_native_operational_build_routes_correctly(project, incremental, catchments, equals_output):
+@pytest.mark.parametrize('explicit_engine', [False, True])
+def test_native_operational_build_routes_correctly(project, incremental, catchments, equals_output, explicit_engine):
     configure(project, catchments=catchments); root, _, source, env, _ = project
+    if not explicit_engine:
+        config = project[1]
+        config.write_text(config.read_text().replace('BUILD_ENGINE=rust\n', ''))
     output = root/'dist-override'; output.mkdir(); (output/'build-report.json').write_text('{}'); (output/'old').write_text('old')
     review = root/'dist-override-review-state.json'; review.write_text('preserve')
     result = subprocess.run(['sh', 'build.sh', '--pbf-input', str(source),
@@ -75,18 +79,20 @@ def test_native_operational_build_routes_correctly(project, incremental, catchme
     assert '1 neu gebaut, 2 wiederverwendet' in notification[notification.index('--body')+1]
 
 
-def test_old_python_configuration_is_preserved(project):
+def test_explicit_python_configuration_is_preserved(project):
+    configure(project, engine='python', catchments='nlwkn')
     root, _, source, env, _ = project
     result = subprocess.run(['sh', 'build.sh', '--pbf-input', str(source)], cwd=root, env=env, capture_output=True, text=True)
     assert result.returncode == 0, result.stderr
     args = next(a for n,a in calls(project) if n == 'riverfahrplan-regional-build')
     assert '--catchments' in args and args[args.index('--catchments')+1] == 'nlwkn'
-    assert '--build-engine' not in args
+    assert args[args.index('--build-engine')+1] == 'python'
 
 
 @pytest.mark.parametrize('failure', ['runtime', 'worker', 'jobs', 'engine', 'catchments'])
 def test_bad_native_configuration_preserves_existing_output(project, failure):
     configure(project); root, config, source, env, _ = project
+    config.write_text(config.read_text().replace('BUILD_ENGINE=rust\n', ''))
     if failure == 'runtime': (root/'runtime.json').unlink()
     if failure == 'worker': (root/'worker').chmod(0o644)
     if failure == 'jobs': config.write_text(config.read_text()+'BUILD_JOBS=33\n')
@@ -108,11 +114,14 @@ def test_native_stage_errors_propagate(project, failure):
     assert 'Build fehlgeschlagen' in next(a for n,a in invocations if n == 'apprise')[1]
 
 
-@pytest.mark.parametrize('engine', ['python', 'rust'])
+@pytest.mark.parametrize('engine', ['python', 'rust', None])
 @pytest.mark.parametrize('explicit', [False, True])
 def test_upload_uses_public_directory_and_excludes_native_state(project, engine, explicit):
     configure(project, engine=engine); root, _, _, env, _ = project
-    expected = 'custom' if explicit else ('dist-test/site' if engine == 'rust' else 'dist-test')
+    if engine is None:
+        config = project[1]
+        config.write_text(config.read_text().replace('BUILD_ENGINE=None\n', ''))
+    expected = 'custom' if explicit else ('dist-test' if engine == 'python' else 'dist-test/site')
     public = root/expected; public.mkdir(parents=True); (public/'web-index.json').write_text('{}'); (public/'rivers').mkdir()
     result = subprocess.run(['sh', 'upload.sh', '--dry-run', *(['--source', expected] if explicit else [])], cwd=root, env=env, capture_output=True, text=True)
     assert result.returncode == 0, result.stderr
@@ -130,9 +139,23 @@ def test_native_upload_never_falls_back_to_private_root(project):
 
 
 def test_cli_engine_override_is_honored(project):
+    configure(project, engine='python')
     root, _, source, env, _ = project
     result = subprocess.run(['sh','build.sh','--build-engine=rust','--rust-command',str(root/'worker'),
         '--runtime-config='+str(root/'runtime.json'),'--pbf-input',str(source),'--jobs=2'], cwd=root, env=env, capture_output=True, text=True)
     assert result.returncode == 0, result.stderr
     args = next(a for n,a in calls(project) if n == 'riverfahrplan-regional-build')
     assert '--build-engine=rust' in args and '--jobs=2' in args and '--catchments' not in args
+
+
+def test_cli_python_override_does_not_require_native_runtime(project):
+    root, _, source, env, _ = project
+    (root/'worker').unlink()
+    (root/'runtime.json').unlink()
+    result = subprocess.run(['sh', 'build.sh', '--build-engine', 'python',
+                             '--pbf-input', str(source)], cwd=root, env=env,
+                            capture_output=True, text=True)
+    assert result.returncode == 0, result.stderr
+    args = next(a for n, a in calls(project) if n == 'riverfahrplan-regional-build')
+    assert args[args.index('--build-engine')+1] == 'python'
+    assert '--catchments' in args

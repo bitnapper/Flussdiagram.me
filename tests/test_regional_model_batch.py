@@ -190,7 +190,7 @@ def test_deferred_river_never_enters_model_batch(worker,tmp_path,monkeypatch):
 ])
 def test_cli_validation_before_pbf_read(flags,worker,tmp_path,monkeypatch):
     import sys
-    monkeypatch.setattr(sys,'argv',['riverfahrplan-regional-build','--pbf-input',str(tmp_path/'absent.pbf'),
+    monkeypatch.setattr(sys,'argv',['riverfahrplan-regional-build','--build-engine','python','--pbf-input',str(tmp_path/'absent.pbf'),
         '--output',str(tmp_path/'site'),'--rust-command',worker,*flags])
     with pytest.raises(SystemExit) as error:regional.main()
     assert error.value.code==2

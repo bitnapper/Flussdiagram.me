@@ -7,10 +7,10 @@ PBF_REGIONS='europe/dach'
 # State extracts: europe/germany/hamburg, europe/germany/niedersachsen, ...
 BUILD_OUTPUT='dist-germany'
 BUILD_JOBS=14
-BUILD_ENGINE=python
+BUILD_ENGINE=rust
 BUILD_CATCHMENTS=nlwkn
-# Native operation (after installing/configuring the runtime):
-# BUILD_ENGINE=rust
+# Rust is the default; install/configure the runtime before the first build.
+# Existing Python installations can keep BUILD_ENGINE=python explicitly.
 # BUILD_JOBS=auto
 # BUILD_RUST_COMMAND=/absolute/prefix/bin/riverfahrplan-catalogue-geometry
 # BUILD_RUNTIME_CONFIG=/absolute/runtime.json

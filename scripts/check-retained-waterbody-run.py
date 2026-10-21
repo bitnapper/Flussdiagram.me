@@ -72,7 +72,7 @@ def main():
     controls.add_argument('--control-seo-html', action='store_true')
     parser.add_argument('--guard-bytes', type=int, default=7 * 1024**3)
     options, arguments = parser.parse_known_args()
-    sys.argv = [sys.argv[0], *arguments]
+    sys.argv = [sys.argv[0], "--build-engine", "python", *arguments]
     sessions, frames, manifests, final_stats, publications = [], [], [], [], []
     init, operation, close = RustWorkerSession.__init__, RustWorkerSession.operation, RustWorkerSession.close
     prepare = native.prepare

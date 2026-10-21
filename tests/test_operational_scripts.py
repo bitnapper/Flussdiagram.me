@@ -19,7 +19,7 @@ def sandbox(tmp_path, script):
     regions = ('europe/germany/hamburg europe/germany/niedersachsen '
                'europe/germany/sachsen-anhalt europe/germany/thueringen europe/germany'
                if script == 'update-pbf.sh' else 'europe/germany')
-    (repo / 'build.local.conf').write_text(f"PBF_REGIONS='{regions}'\n")
+    (repo / 'build.local.conf').write_text(f"PBF_REGIONS='{regions}'\nBUILD_ENGINE=python\n")
     if script == 'build.sh':
         (repo / 'var/pbf').mkdir(parents=True)
         (repo / 'var/pbf/germany-latest.osm.pbf').write_bytes(b'fixture')
@@ -309,7 +309,7 @@ def test_empty_invalid_and_colliding_selections_never_download(tmp_path):
     fake_download(bin_dir)
     for regions in ['', '  ', '../germany', 'europe/germany europe/germany',
                     'asia/georgia north-america/us/georgia', 'europe/*', 'europe//germany']:
-        (repo / 'build.local.conf').write_text(f"PBF_REGIONS='{regions}'\n")
+        (repo / 'build.local.conf').write_text(f"PBF_REGIONS='{regions}'\nBUILD_ENGINE=python\n")
         result = run(repo, 'update-pbf.sh', env)
         assert result.returncode == 2, (regions, result.stdout, result.stderr)
     assert not Path(env['COMMAND_LOG']).exists()
@@ -330,7 +330,7 @@ def test_missing_configured_pbf_preserves_existing_build(tmp_path):
 
 def test_make_build_inputs_match_update_selection_and_incremental_flag(tmp_path):
     repo, bin_dir, env = sandbox(tmp_path, 'build.sh')
-    (repo / 'build.local.conf').write_text("PBF_REGIONS='europe/france europe/denmark'\nBUILD_OUTPUT='dist-europe'\nBUILD_JOBS=3\n")
+    (repo / 'build.local.conf').write_text("PBF_REGIONS='europe/france europe/denmark'\nBUILD_ENGINE=python\nBUILD_OUTPUT='dist-europe'\nBUILD_JOBS=3\n")
     for region in ['france', 'denmark']:
         (repo / f'var/pbf/{region}-latest.osm.pbf').write_bytes(b'fixture')
     fake_command(bin_dir, 'riverfahrplan-regional-build', '''import json,os,sys
@@ -370,7 +370,7 @@ Path('dist-germany/build-report.json').write_text(json.dumps({'summary':{'render
 
 def test_make_upload_uses_configured_output_without_build_or_update(tmp_path):
     repo, bin_dir, env = sandbox(tmp_path, 'upload.sh')
-    (repo / 'build.local.conf').write_text("BUILD_OUTPUT='dist-europe'\n")
+    (repo / 'build.local.conf').write_text("BUILD_OUTPUT='dist-europe'\nBUILD_ENGINE=python\n")
     (repo / 'dist-europe/rivers').mkdir(parents=True)
     (repo / 'dist-europe/web-index.json').write_text('{}')
     for name in ['curl', 'riverfahrplan-regional-build']:
@@ -390,7 +390,7 @@ def test_invalid_configured_jobs_or_output_does_not_cleanup(tmp_path):
     output.mkdir()
     (output / 'build-report.json').write_text('keep')
     for settings in ["BUILD_OUTPUT=''", "BUILD_JOBS=''", "BUILD_JOBS=0", "BUILD_JOBS=invalid"]:
-        (repo / 'build.local.conf').write_text("PBF_REGIONS='europe/germany'\n" + settings + '\n')
+        (repo / 'build.local.conf').write_text("PBF_REGIONS='europe/germany'\nBUILD_ENGINE=python\n" + settings + '\n')
         result = run(repo, 'build.sh', env)
         assert result.returncode == 2, (settings, result.stdout, result.stderr)
         assert (output / 'build-report.json').read_text() == 'keep'

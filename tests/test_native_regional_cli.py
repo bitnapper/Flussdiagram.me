@@ -117,13 +117,17 @@ def cli(configured, worker, extra=()):
 
 
 @pytest.mark.parametrize('explicit', [False, True])
-def test_standard_cli_uses_native_pipeline_and_preserves_cache(configured, worker, monkeypatch, explicit):
+@pytest.mark.parametrize('explicit_engine', [False, True])
+def test_standard_cli_uses_native_pipeline_and_preserves_cache(configured, worker, monkeypatch, explicit, explicit_engine):
     def unexpected(*a, **kw): raise AssertionError('Python PBF/model path must not run')
     monkeypatch.setattr(regional, 'load_pbf_dataset', unexpected)
     monkeypatch.setattr(regional, 'build_regional_site', unexpected)
     extra = ['--region-bbox', '9.98,49.99,10.02,50.03', '--jobs', 'auto']
     if explicit: extra += ['--wikidata-id', 'QTEST']
-    argv = cli(configured, worker, extra); monkeypatch.setattr(sys, 'argv', argv)
+    argv = cli(configured, worker, extra)
+    if not explicit_engine:
+        del argv[1:3]
+    monkeypatch.setattr(sys, 'argv', argv)
     output = Path(configured[1]['output_path']); output.mkdir()  # operational cleanup leaves empty root
     assert regional.main() == 0
     first = json.loads((output/'build-report.json').read_text())
