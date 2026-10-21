@@ -6,6 +6,7 @@ import hashlib
 import importlib.util
 import json
 import os
+import platform
 from pathlib import Path
 import shlex
 import statistics
@@ -55,7 +56,11 @@ def main():
     manifest = json.loads(Path(args.source_manifest).read_bytes())
     expected = reference['public_site_files_sha256']
     baseline = zlib.decompress(base64.b64decode(reference['review_state']['zlib_base64']))
-    bindings = {str(p): digest(p) for p in (worker, osmium, runtime, pbf, Path(__file__))}
+    bindings = {str(p): digest(p) for p in (
+        worker, osmium, runtime, pbf, Path(__file__).resolve(),
+        Path(args.reference).resolve(), Path(args.source_manifest).resolve())}
+    import riverfahrplan
+    installed_package = Path(riverfahrplan.__file__).parent
     assert pbf.stat().st_size == reference['input']['bytes']
     assert digest(pbf) == reference['input']['sha256']
     assert len(reference['river_ids']) == 28 and len(expected) == 494
@@ -64,6 +69,13 @@ def main():
                  implementation_commit=args.implementation_commit, bindings=bindings,
                  source_blobs=manifest, input=reference['input'], river_ids=reference['river_ids'],
                  bbox=reference['region_bbox'], jobs=args.jobs, runs=[], python=sys.version,
+                 runtime_config=json.loads(runtime.read_bytes()),
+                 installed_package=str(installed_package),
+                 host=dict(platform=platform.platform(),
+                           cpu_affinity_count=len(os.sched_getaffinity(0)) if hasattr(os, 'sched_getaffinity') else None,
+                           cgroup_limits={name: (Path('/sys/fs/cgroup')/name).read_text().strip()
+                                          for name in ('cpu.max', 'memory.max')
+                                          if (Path('/sys/fs/cgroup')/name).exists()}),
                  limits='Fixed 28-target selection, one known deferred river, full Niedersachsen input. '
                         'Fresh output cache is not a cold OS cache. Sampled summed process-tree RSS '
                         'may count shared pages more than once; 50 ms polling can miss short peaks. '
@@ -75,6 +87,9 @@ def main():
             b = (root/path).read_bytes()
             assert hashlib.sha1(b'blob '+str(len(b)).encode()+b'\0'+b).hexdigest() == sha, path
         assert all(digest(p) == sha for p, sha in bindings.items())
+        for path in (root/'src/riverfahrplan').rglob('*.py'):
+            installed = installed_package/path.relative_to(root/'src/riverfahrplan')
+            assert installed.read_bytes() == path.read_bytes(), str(installed)
 
     common = ['--pbf-input', str(pbf), '--osmium-command', str(osmium),
               '--jobs', str(args.jobs), '--layout-preset', 'metro', '--region-bbox',
