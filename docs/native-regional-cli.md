@@ -172,3 +172,28 @@ Die Zeiten sind einzelne Funktionsläufe, kein allgemeiner Performance-/RSS-
 Nachweis. Linux ist geprüft; eine FreeBSD-Betriebsabnahme ist nicht erfolgt.
 
 Reproduktion: `PYTHONPATH=src python scripts/check-native-regional-cli.py --help`.
+
+## Große automatische Auswahlen und laufende Diagnose
+
+Die automatische Katalogauswahl hat keine feste Grenze von 100.000 Gewässern
+mehr. Diese zusätzliche Rust-Grenze verhinderte DACH-Builds, obwohl der Import
+sein Speicherbudget bereits eingehalten hatte. Die Auswahl wird nicht gekürzt;
+Sortierung, Duplikatentfernung, Bounding Box und Ausschlüsse bleiben wirksam.
+Die separaten Validierungsgrenzen für explizite Plan-IDs, Ausschlusslisten und
+Review-Konfigurationen bleiben bestehen. Modellaufträge laufen weiterhin in
+begrenzten Batches; das ist keine Garantie für den gesamten Speicherverbrauch.
+
+Rust meldet Importbeginn und -abschluss mit Objektzahlen, ausgewählte Zielzahl,
+Index-/QA-Phasen, Gebietsdatenimport und Fortschritt nach dem ersten, jedem 25.
+und dem letzten Batch. Der regionale CLI reicht stderr während des Prozesses
+weiter; stdout bleibt der abschließende JSON-Bericht. `--quiet` unterdrückt die
+laufenden Meldungen, zeigt bei fatalen Fehlern aber die letzten 200 stderr-Zeilen.
+Für diese Änderung muss das Rust-Binary neu gebaut und am konfigurierten
+`BUILD_RUST_COMMAND` aktualisiert werden; außerdem den Python-Aufrufer aktualisieren.
+
+Der Regressionstest umfasst 100.002 automatisch ausgewählte Ziele sowie
+Duplikate und Ausschlüsse. Das ist kein vollständiger DACH-Build und keine
+30-GiB-Speicherabnahme. Die bisherige Meldung
+`native selection exceeds 100000 rivers` bezeichnete eine feste Anzahlgrenze,
+keinen RAM-Peak oder OOM. Ein höheres `--native-cache-mib` beseitigt diese
+Anzahlgrenze in einem alten Binary nicht.

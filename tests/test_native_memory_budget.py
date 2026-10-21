@@ -78,13 +78,13 @@ def test_regional_cli_passes_budget_to_worker_and_explains_limit(budget, expecte
     (output/'keep').write_text('existing')
     monkeypatch.setattr(regional, '_available_memory_mib', lambda: 22528)
     calls = []
-    def worker(command, **kwargs):
+    def worker(command, quiet):
         calls.append(command)
         return SimpleNamespace(returncode=1 if failed else 0,
             stderr='catalogue geometry: retained dataset byte estimate limit exceeded' if failed else '',
             stdout=json.dumps({'completed': True, 'workers': 1,
                                'summary': {'rendered': 0, 'failed': 0, 'deferred': 0, 'review_required': 0}}))
-    monkeypatch.setattr(regional_native_cli.subprocess, 'run', worker)
+    monkeypatch.setattr(regional_native_cli, '_run_native', worker)
     monkeypatch.setattr(sys, 'argv', ['regional', '--pbf-input', 'input.pbf', '--output', str(output),
                                     '--rust-command', 'worker', '--runtime-config', 'runtime.json', *budget])
     assert regional.main() == int(failed)
@@ -102,7 +102,7 @@ def test_unknown_ram_stops_before_worker_and_output_mutation(tmp_path, monkeypat
     monkeypatch.setattr(regional, '_available_memory_mib', lambda: None)
     def unexpected(*args, **kwargs):
         raise AssertionError('worker must not start')
-    monkeypatch.setattr(regional_native_cli.subprocess, 'run', unexpected)
+    monkeypatch.setattr(regional_native_cli, '_run_native', unexpected)
     monkeypatch.setattr(sys, 'argv', ['regional', '--pbf-input', 'input.pbf', '--output', str(output),
                                     '--rust-command', 'worker', '--runtime-config', 'runtime.json'])
     with pytest.raises(SystemExit) as error:

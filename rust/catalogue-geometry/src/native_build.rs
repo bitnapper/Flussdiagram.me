@@ -238,6 +238,7 @@ pub(super) fn run(mut r: Request) -> Result<Value, String> {
     fs::create_dir(&work).map_err(|e| e.to_string())?;
     let mut store = Store::empty(r.retained_limit_bytes);
     let phase = Instant::now();
+    eprintln!("Rust: PBF import started ({} input files)", r.paths.len());
     let imported = store.import_pbf(
         "region".into(),
         r.paths.clone(),
@@ -250,6 +251,10 @@ pub(super) fn run(mut r: Request) -> Result<Value, String> {
         },
     )?;
     let import_seconds = phase.elapsed().as_secs_f64();
+    eprintln!(
+        "Rust: PBF import completed in {:.1}s; dataset counts: {}. Selecting targets...",
+        import_seconds, imported["dataset_counts"]
+    );
     let phase = Instant::now();
     let data = &store.datasets["region"].0;
     let (groups, links) = crate::raw::groups(
@@ -284,6 +289,7 @@ pub(super) fn run(mut r: Request) -> Result<Value, String> {
         drop(groups);
         None
     };
+    eprintln!("Rust: selected {} river targets", r.river_ids.len());
     let job_limits = r.jobs.as_ref().map(|mode| {
         let (workers, limits) = jobs::host(mode, r.river_ids.len());
         r.workers = workers;
@@ -307,6 +313,10 @@ pub(super) fn run(mut r: Request) -> Result<Value, String> {
         .map(|(way_id, river_id)| json!({"way_id":way_id,"river_id":river_id}))
         .collect::<Vec<_>>());
     let features = &r.model_configuration["features"];
+    eprintln!(
+        "Rust: preparing regional index ({} workers, batch size {})",
+        r.workers, r.batch_size
+    );
     store.regional_index(
         "region".into(),
         features["geos_library"]
@@ -320,6 +330,7 @@ pub(super) fn run(mut r: Request) -> Result<Value, String> {
     )?;
     let index_seconds = phase.elapsed().as_secs_f64();
     let phase = Instant::now();
+    eprintln!("Rust: regional index ready; structural QA started");
     let structural_qa = crate::structural_qa::retained(
         &store.datasets["region"].0,
         Some(r.river_ids.iter().cloned().collect()),
@@ -331,6 +342,7 @@ pub(super) fn run(mut r: Request) -> Result<Value, String> {
     let mut batches = Vec::new();
     let mut area_index = Value::Null;
     let mut area_index_seconds = 0.0;
+    eprintln!("Rust: structural QA completed; processing river batches");
     for (number, ids) in r.river_ids.chunks(r.batch_size).enumerate() {
         let mut review_rows = ids
             .iter()
@@ -368,6 +380,7 @@ pub(super) fn run(mut r: Request) -> Result<Value, String> {
             // only for rebuilding, within the shared retained budget.
             if r.areas && store.area_indices.is_empty() {
                 let phase = Instant::now();
+                eprintln!("Rust: importing boundary data and preparing area index");
                 area_index = store.area_index_pbf(
                     "areas".into(),
                     103,
@@ -376,6 +389,7 @@ pub(super) fn run(mut r: Request) -> Result<Value, String> {
                         "geos_version":r.model_configuration["features"]["geos_version"]}),
                 )?;
                 area_index_seconds = phase.elapsed().as_secs_f64();
+                eprintln!("Rust: area index ready in {:.1}s", area_index_seconds);
             }
             let jobs: Vec<batch::Job> = pending
                 .iter()
@@ -486,6 +500,12 @@ pub(super) fn run(mut r: Request) -> Result<Value, String> {
                 "cache":{"reused":reused_count,"rebuilt":rendered-reused_count}}),
             )?;
         }
+        if number == 0 || (number + 1) % 25 == 0 || rows.len() == r.river_ids.len() {
+            eprintln!(
+                "Rust: processed {}/{} river targets; elapsed {:.1}s",
+                rows.len(), r.river_ids.len(), started.elapsed().as_secs_f64()
+            );
+        }
         fs::remove_dir_all(&work).map_err(|e| e.to_string())?;
         fs::create_dir(&work).map_err(|e| e.to_string())?;
     }
@@ -493,6 +513,7 @@ pub(super) fn run(mut r: Request) -> Result<Value, String> {
         store.area_bytes -= index.bytes;
         drop(index);
     }
+    eprintln!("Rust: river processing complete; finalizing waterbodies and website");
     let waterbodies = if r.waterbodies {
         waterbodies::publish(&store, &r, &rows, &signature, staging.path())?
     } else {

@@ -62,9 +62,8 @@ pub(super) fn resolve(
         .iter()
         .cloned()
         .partition(|id| excluded.contains(id));
-    if selected.len() > 100_000 {
-        return Err("native selection exceeds 100000 rivers".into());
-    }
+    // The automatic regional build covers the entire catalogue, just like Python.
+    // Model memory is bounded by batch_size, not by an arbitrary target count.
     let report = json!({"mode":"catalogue","region_bbox":r.region_bbox,
         "available":available.len(),"excluded_river_ids":skipped,
         "requested_exclusions":r.exclude_river_ids,"river_ids":selected});
@@ -94,4 +93,46 @@ pub(super) fn filter_catalogue(catalogue: &mut Value, b: [f64; 4]) -> Result<(),
     catalogue.as_object_mut().unwrap().remove("bbox");
     catalogue["region_bbox"] = json!(b);
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn automatic_selection_keeps_more_than_one_hundred_thousand_targets() {
+        let data = crate::pbf::Imported {
+            nodes: HashMap::new(),
+            ways: HashMap::new(),
+            relations: HashMap::new(),
+            node_tags: HashMap::new(),
+            tag_orders: None,
+            order: None,
+        };
+        let mut groups: Vec<_> = (0..100_003)
+            .rev()
+            .map(|id| crate::Group {
+                id: format!("W{id}"),
+                way_ids: vec![],
+                properties: None,
+            })
+            .collect();
+        groups.push(crate::Group {
+            id: "W42".into(),
+            way_ids: vec![],
+            properties: None,
+        });
+        let request = Request {
+            region_bbox: None,
+            exclude_river_ids: vec!["W0".into(), "W999999".into()],
+        };
+        let (ids, report) = resolve(groups, &data, &request).unwrap();
+        assert_eq!(ids.len(), 100_002);
+        assert!(ids.windows(2).all(|pair| pair[0] < pair[1]));
+        assert!(!ids.iter().any(|id| id == "W0"));
+        assert!(ids.iter().any(|id| id == "W100002"));
+        assert_eq!(report["available"], 100_003);
+        assert_eq!(report["excluded_river_ids"], json!(["W0"]));
+        assert_eq!(report["river_ids"], json!(ids));
+    }
 }
