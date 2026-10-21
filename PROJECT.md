@@ -145,13 +145,16 @@ verbundene stehende Gewässer mit Detaildaten und radialen SVGs. Die optionale
 zusammenhängenden `site/`-Snapshot mit Manifest, Gesamtkatalog, Browserindex und
 Kacheln. Die optionale [Website-Finalisierung](docs/native-website-finalization.md)
 ergänzt versionierte Webressourcen, Objektindex, SEO-Seiten und Sitemaps im selben
-Snapshot. Die abschließende regionale CLI-Integration bleibt offen.
+Snapshot. Der regionale Standardaufruf bietet einen expliziten Rust-Modus;
+die operative Standardumschaltung bleibt an die regionale Betriebsabnahme gebunden.
 [Aufruf, Fehlervertrag und Abnahme](docs/native-river-build.md).
 Der [installierbare native Einstieg](docs/native-runtime-profile.md) ergänzt
 `--native-build` mit eingebetteten Regeln, Unicode, Layouts und CSS sowie
 expliziten GEOS-/PROJ-Hostbindungen. Er unterstützt auch die Website-Ausgabe;
 die [regionale Auswahl](docs/native-regional-selection.md) ergänzt automatische
-Q-/R-/W-Ziele und eine optionale Bounding Box. Die regionale CLI-Integration bleibt separat.
+Q-/R-/W-Ziele und eine optionale Bounding Box. Der
+[Rust-Modus im regionalen CLI](docs/native-regional-cli.md) übernimmt Review-State
+und automatische Threadwahl. Die operative Standardumschaltung bleibt separat.
 `scripts/build-regional-site.sh` bleibt
 für bereits separat gerenderte Ausgabeordner erhalten.
 Vor einer Fortsetzung immer den tatsächlichen Stand von `main` und offener Pull

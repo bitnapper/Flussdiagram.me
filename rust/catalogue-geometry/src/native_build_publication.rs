@@ -236,7 +236,7 @@ pub(super) fn publish(
         .map(|w| website::prepare(w, r.file_limit_bytes))
         .transpose()?;
     let signature = hash(&json!({"schema_version":1,"base":base,"rivers":selected,
-        "region_bbox":r.selection.as_ref().and_then(|s|s.region_bbox),
+        "region_bbox":r.publication_bbox.or(r.selection.as_ref().and_then(|s|s.region_bbox)),
         "website":web.as_ref().map(|w|&w.signature),"waterbodies_enabled":r.waterbodies,"waterbody_files":water.get("files")}));
     if r.incremental {
         if let Some(result) = reused(&r.output_path, &signature, r.file_limit_bytes) {
@@ -274,7 +274,10 @@ pub(super) fn publish(
         json!({"name":"osm-river-fahrplan","version":env!("CARGO_PKG_VERSION")}),
     )?["catalogue"]
         .take();
-    if let Some(bbox) = r.selection.as_ref().and_then(|s| s.region_bbox) {
+    if let Some(bbox) = r
+        .publication_bbox
+        .or(r.selection.as_ref().and_then(|s| s.region_bbox))
+    {
         selection::filter_catalogue(&mut catalogue, bbox)?;
     }
     for f in catalogue["features"]

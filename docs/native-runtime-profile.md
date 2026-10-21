@@ -90,8 +90,8 @@ und `config.js` gehören in diesen expliziten Ressourcenbestand.
 
 Die [automatische regionale Auswahl](native-regional-selection.md) ergänzt
 `--all-rivers`, eine optionale `--region-bbox` und explizite Ausschlüsse.
-Die Einbindung in den bisherigen regionalen Standardaufruf bleibt anschließende
-Integration. Die abschließende
+Der [regionale Standardaufruf](native-regional-cli.md) unterstützt inzwischen
+einen expliziten Rust-Modus mit Review-State und automatischer Threadwahl. Die abschließende
 regionale Abnahme und ein kontrollierter Gesamtzeit-/Speichervergleich bleiben
 erforderlich.
 

@@ -63,6 +63,7 @@ fn read_runtime(path: &Path) -> Result<Runtime, String> {
 pub(crate) fn run(args: &[OsString]) -> Result<Value, String> {
     if args.len() == 1 && args[0] == "--help" {
         println!("Native river build (no Python at runtime)\nRequired: --runtime-config FILE --pbf-input FILE --output DIR and either --river-id ID or --all-rivers\nRepeat --pbf-input/--river-id. Selection: --all-rivers [--region-bbox WEST,SOUTH,EAST,NORTH] [--exclude-river-id ID (repeatable)]. Options: --plan FILE (prepare only; automatic selection resolves during build), --incremental, --areas, --waterbodies, --publication, --website --web-assets DIR [--site-url URL], --osmium-command COMMAND, --workers N, --batch-size N, --native-cache-mib N, --file-limit-mib N, --layout-preset metro|compact|wide, --vertical-scale uniform|proportional");
+        println!("Regional options: --jobs auto|1..32 (instead of --workers), --review-state FILE (embedded decisions), --publication-bbox WEST,SOUTH,EAST,NORTH (explicit IDs and publication only)");
         return Ok(json!({"help":true}));
     }
     let mut options = std::collections::BTreeMap::<String, OsString>::new();
@@ -101,6 +102,9 @@ pub(crate) fn run(args: &[OsString]) -> Result<Value, String> {
                 | "--plan"
                 | "--osmium-command"
                 | "--workers"
+                | "--jobs"
+                | "--review-state"
+                | "--publication-bbox"
                 | "--batch-size"
                 | "--native-cache-mib"
                 | "--file-limit-mib"
@@ -189,6 +193,30 @@ pub(crate) fn run(args: &[OsString]) -> Result<Value, String> {
     let limit =
         |key, default| number(key, default, usize::MAX / (1024 * 1024)).map(|n| n * 1024 * 1024);
     let mut plan = json!({"schema_version":127,"incremental":flags.contains("--incremental"),"areas":flags.contains("--areas"),"waterbodies":flags.contains("--waterbodies"),"publication":publication,"paths":paths,"river_ids":ids,"output_path":destination,"osmium_command":text("--osmium-command","osmium")?,"workers":number("--workers",2,32)?,"batch_size":number("--batch-size",4,1024)?,"retained_limit_bytes":limit("--native-cache-mib",6144)?,"file_limit_bytes":limit("--file-limit-mib",512)?,"filters":profile["filters"],"casefold":profile["casefold"],"whitespace":profile["whitespace"],"model_configuration":profile["model_configuration"],"svg_request":svg});
+    if options.contains_key("--jobs") {
+        if options.contains_key("--workers") {
+            return Err("--jobs and --workers are mutually exclusive".into());
+        }
+        plan["jobs"] = if text("--jobs", "auto")? == "auto" {
+            json!("auto")
+        } else {
+            json!(number("--jobs", 1, 32)?)
+        };
+    }
+    if let Some(path) = options.get("--review-state") {
+        plan["review"] =
+            json!({"state_path":output(Path::new(path))?,"decisions":profile["review_decisions"]});
+    }
+    if options.contains_key("--publication-bbox") {
+        if automatic || !publication {
+            return Err("--publication-bbox requires explicit IDs and publication".into());
+        }
+        let bbox = text("--publication-bbox", "")?
+            .split(',')
+            .map(|s| s.trim().parse::<f64>().map_err(|e| e.to_string()))
+            .collect::<Result<Vec<_>, _>>()?;
+        plan["publication_bbox"] = json!(bbox);
+    }
     if automatic {
         let bbox = options
             .get("--region-bbox")

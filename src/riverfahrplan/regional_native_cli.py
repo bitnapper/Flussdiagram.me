@@ -1,0 +1,72 @@
+"""Thin regional CLI adapter; Rust owns PBF, model, review and publication work."""
+import json
+from pathlib import Path
+import subprocess
+import sys
+
+from .resources import default_web_dir
+
+
+def run(args, parser, argv):
+    unsupported = {'--model-backend', '--areas-backend', '--structural-qa-backend',
+                   '--regional-backend', '--native-worker-reuse', '--native-model-workers',
+                   '--resume', '--standalone-svg', '--stylesheet', '--catchments',
+                   '--catchment-cache', '--refresh-catchments', '--catchment-jobs'}
+    used = sorted({a.split('=', 1)[0] for a in argv} & unsupported)
+    if used:
+        parser.error('Rust-Build unterstützt diese Zusatzoptionen nicht: '+', '.join(used))
+    if not args.rust_command or not args.runtime_config:
+        parser.error('--build-engine rust benötigt --rust-command und --runtime-config')
+    if args.jobs != 'auto' and not 1 <= args.jobs <= 32:
+        parser.error('Rust --jobs benötigt auto oder 1..32')
+    if args.native_cache_mib < 1 or not 0 <= args.native_model_batch_size <= 1024:
+        parser.error('Ungültiges natives Speicherbudget oder Batch-Limit')
+    if args.output.is_symlink():
+        parser.error('Rust-Ausgabe darf kein Symlink sein')
+    output = args.output.resolve()
+    review = args.review_state or output.parent/(output.name+'-review-state.json')
+    if review.is_symlink():
+        parser.error('Review-State darf kein Symlink sein')
+    command = [str(args.rust_command.resolve()), '--native-build',
+               '--runtime-config', str(args.runtime_config.resolve()), '--output', str(output),
+               '--osmium-command', args.osmium_command, '--jobs', str(args.jobs),
+               '--batch-size', str(args.native_model_batch_size or 4),
+               '--native-cache-mib', str(args.native_cache_mib),
+               '--layout-preset', args.layout_preset, '--vertical-scale', args.vertical_scale,
+               '--review-state', str(review.resolve()), '--areas', '--waterbodies', '--website',
+               '--web-assets', str((args.web_assets or default_web_dir()).resolve()), '--site-url', args.site_url]
+    for path in args.pbf_input:
+        command += ['--pbf-input', str(path.resolve())]
+    if args.wikidata_ids:
+        for identity in sorted(set(args.wikidata_ids)):
+            command += ['--river-id', identity]
+        bbox_option = '--publication-bbox'
+    else:
+        command += ['--all-rivers']
+        bbox_option = '--region-bbox'
+    if args.region_bbox:
+        command += [bbox_option, ','.join(map(str, args.region_bbox))]
+    if args.incremental:
+        command += ['--incremental']
+    try:
+        # build.sh cleanup leaves an empty directory. Never remove populated output.
+        if not args.incremental and output.is_dir() and not any(output.iterdir()):
+            output.rmdir()
+        if not args.quiet:
+            print(f'Rust-Regional-Build: {len(args.pbf_input)} PBF-Dateien, Ausgabe {output}', flush=True)
+        result = subprocess.run(command, capture_output=True, text=True)
+        if result.returncode not in (0, 2):
+            print(result.stderr.strip() or 'Rust-Build fehlgeschlagen', file=sys.stderr)
+            return 1
+        report = json.loads(result.stdout)
+        summary = report['summary']
+        if not report.get('completed'):
+            raise ValueError('Unvollständiger nativer Build-Report')
+        print(f"Abschluss: {summary['rendered']} gerendert, {summary['failed']} Fehler, "
+              f"{summary['deferred']} zurückgestellt, {summary['review_required']} erneut prüfen; "
+              f"{report['workers']} Rust-Threads. Website: {output/'site'}", flush=True)
+        return int(args.fail_on_render_error and summary['failed'] > 0)
+    except (OSError, ValueError, KeyError) as exc:
+        print(f'Rust-Regional-Build: {exc}', file=sys.stderr)
+        return 1
+

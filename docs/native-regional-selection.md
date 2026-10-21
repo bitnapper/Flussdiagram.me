@@ -31,12 +31,12 @@ Ein Ausschluss außerhalb der verfügbaren Auswahl ist zulässig und bleibt im
 Bericht als angeforderter Ausschluss nachvollziehbar. Höchstens 100.000
 ausgewählte Identitäten werden verarbeitet.
 
-Die Ausschlüsse sind explizite Aufrufoptionen. Der native Einstieg liest keine
-Python-Deferrals oder bestehenden regionalen Review-State-Dateien ein. Im
-Beispiel stehen die beiden bisher zurückgestellten Fälle; ihr bestehender
-Fingerprint-/Wiedervorlage-Vertrag muss bei der späteren regionalen CLI-
-Integration übernommen werden. Dieser Schritt führt keine neue automatische
-Zurückstellungsentscheidung ein.
+Die Ausschlüsse sind explizite Aufrufoptionen und unabhängig vom Review-State.
+Der [regionale Rust-Modus](native-regional-cli.md) übernimmt inzwischen den
+bestehenden Fingerprint-/Wiedervorlage-Vertrag. Der direkte native Einstieg
+aktiviert diese Prüfung optional mit `--review-state`; ohne diese Option
+liest er keine Review-State-Datei ein. Im Beispiel stehen die beiden bisher
+zurückgestellten Fälle als explizite Ausschlüsse.
 
 ## Plan, Ausgabe und Cache
 
@@ -69,8 +69,8 @@ erfolgreiche Diagramme. Eine spätere Erweiterung der Auswahl kann unveränderte
 Checkpoints wiederverwenden. Die Box bindet den Site-Cache, ohne die
 gewässerspezifischen Kern-Ergebnisse unnötig zu invalidieren.
 
-Die bisherige regionale Standard-CLI, automatische Workerwahl und der
-Review-State-Vertrag bleiben für den nächsten Integrationsschritt erhalten.
+Die regionale Standard-CLI bietet inzwischen einen expliziten Rust-Modus
+mit automatischer Threadwahl und kompatiblem Review-State.
 Eine vollständige regionale Betriebsabnahme und der kontrollierte Vergleich von
 Gesamtzeit und Speicher sind weiterhin ausstehend.
 

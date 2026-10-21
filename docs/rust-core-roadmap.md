@@ -177,8 +177,8 @@ Gesamtkatalog, Browserindex und Kacheln. Die optionale
 [Website-Finalisierung](native-website-finalization.md) integriert Webressourcen,
 Objektindex, HTML/SEO und Sitemaps im selben Snapshot. Der optionale [Wasserflächen-Snapshot](native-river-waterbodies.md)
 veröffentlicht verbundene stehende Gewässer einschließlich radialer SVGs in Rust.
-Das installierbare native Standardprofil ist vorhanden; die regionale Standard-
-CLI-Integration und abschließende regionale Abnahme bleiben offen. Einzelne Performance-Hotspots werden dafür
+Das installierbare native Standardprofil ist vorhanden; die operative
+Standardumschaltung und abschließende regionale Abnahme bleiben offen. Einzelne Performance-Hotspots werden dafür
 nicht mehr als vorgeschaltete Abschlussbedingung behandelt.
 
 
@@ -190,5 +190,7 @@ GEOS und PROJ; die bestehenden ABI-Wrapper prüfen ihre Versionen. Planvorbereit
 und direkte Ausführung einschließlich Website benötigen kein Python. Exporter
 und Paritätstests bleiben bewusst Python. Die [regionale Auswahl](native-regional-selection.md)
 ermittelt Q-/R-/W-Ziele mit optionaler Linien-/Gebietsprüfung direkt auf der
-gehaltenen PBF-Quelle. Regionaler Standardaufruf einschließlich Review-State und
-automatischer Workerwahl bleibt abschließende Integration.
+gehaltenen PBF-Quelle. Der [Rust-Modus im regionalen Standardaufruf](native-regional-cli.md)
+übernimmt jetzt Review-State und automatische Threadwahl. Operative Standard-
+umschaltung, vollständige regionale Betriebsabnahme und kontrollierter
+Gesamtzeit-/Speichervergleich bleiben abschließende Arbeit.
