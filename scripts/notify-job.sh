@@ -42,7 +42,7 @@ import sys
 with open(sys.argv[1], encoding="utf-8") as stream:
     report = json.load(stream)
     summary = report["summary"]
-reused = summary.get("reused_rivers", 0)
+reused = summary.get("reused_rivers", (report.get("cache") or {}).get("reused", 0))
 new = summary.get("newly_rendered_rivers", summary["rendered_rivers"] - reused)
 print(f"{new} neu gebaut, {reused} wiederverwendet, "
       f"{summary['failed_rivers']} Fehler, "

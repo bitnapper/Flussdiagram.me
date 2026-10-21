@@ -154,7 +154,10 @@ expliziten GEOS-/PROJ-Hostbindungen. Er unterstützt auch die Website-Ausgabe;
 die [regionale Auswahl](docs/native-regional-selection.md) ergänzt automatische
 Q-/R-/W-Ziele und eine optionale Bounding Box. Der
 [Rust-Modus im regionalen CLI](docs/native-regional-cli.md) übernimmt Review-State
-und automatische Threadwahl. Die operative Standardumschaltung bleibt separat.
+und automatische Threadwahl. Die [operativen Einstiegspunkte](docs/native-operational-build.md)
+binden den Rust-Modus ausdrücklich über `BUILD_ENGINE=rust` an Make/Buildscript
+und laden ausschließlich `OUTPUT/site/` hoch. Offizielle Catchments bleiben ein
+separater Python-Nachlauf. Die globale Standardumschaltung bleibt separat.
 `scripts/build-regional-site.sh` bleibt
 für bereits separat gerenderte Ausgabeordner erhalten.
 Vor einer Fortsetzung immer den tatsächlichen Stand von `main` und offener Pull

@@ -1,0 +1,59 @@
+# Native Builds über Make, Buildscript und Upload
+
+Der zusammenhängende Rust-Modus ist auch über die bestehenden operativen
+Einstiege konfigurierbar. Bestehende Konfigurationen ohne `BUILD_ENGINE`
+verwenden weiterhin Python. Für eine native Konfiguration:
+
+```sh
+PBF_REGIONS='europe/germany/niedersachsen'
+BUILD_OUTPUT='dist-niedersachsen'
+BUILD_ENGINE=rust
+BUILD_JOBS=auto
+BUILD_RUST_COMMAND=/absolute/prefix/bin/riverfahrplan-catalogue-geometry
+BUILD_RUNTIME_CONFIG=/absolute/runtime.json
+BUILD_CATCHMENTS=none
+```
+
+Installation und Hostprofil beschreibt der [regionale Rust-Modus](native-regional-cli.md).
+`make build CONFIG=...` führt wie bisher Cleanup und Build aus;
+`make incremental CONFIG=...` erhält bestätigte native Checkpoints.
+`--build-engine`, `--rust-command`, `--runtime-config`, `--jobs` und `--output`
+können die Konfigurationswerte ausdrücklich überschreiben. Fehlende native
+Programme/Hostkonfigurationen und ungültige native Jobgrenzen werden vor dem
+Cleanup abgewiesen. Das normale Cleanup bleibt auf echte `dist-*`-Ordner direkt
+im Projekt beschränkt. Der externe Review-State wird dabei erhalten.
+
+## Catchments bleiben ein eigener Python-Schritt
+
+`BUILD_CATCHMENTS=nlwkn` erhält den offiziellen Datenimport als separaten
+Schritt nach erfolgreichem Rust-Build. Der native PBF-/Modellpfad erhält keine
+Catchment-Optionen und führt keinen Python-Datentransfer aus. Der Helfer
+`riverfahrplan-catchments --all --nlwkn` arbeitet auf `OUTPUT/site/`.
+`BUILD_CATCHMENT_CACHE` und `BUILD_CATCHMENT_JOBS` konfigurieren ihn; Standard
+sind `var/catchments/nlwkn-all.geojson` und vier Helferprozesse.
+`BUILD_CATCHMENTS=none` schaltet diesen Schritt aus, beispielsweise für einen
+vollständig offline durchgeführten Kern-Build.
+
+Schlägt der Rust-Aufruf fehl, startet der Import nicht. Ein Fehler des
+separaten Imports ergibt im neuen Rust-Betriebsablauf einen Fehlerstatus,
+obwohl die native Kern-Website bereits erfolgreich erzeugt sein kann.
+Die bestehende Python-Buildroute behält ihren integrierten Import.
+Der Benachrichtigungshelfer übernimmt native Cache-Treffer aus `cache.reused`,
+wenn die ältere Zusammenfassung kein eigenes `reused_rivers` enthält.
+
+## Öffentlichen Ordner hochladen
+
+Bei `BUILD_ENGINE=rust` verwendet `make upload CONFIG=...` ausschließlich
+`BUILD_OUTPUT/site/`; Python verwendet weiterhin `BUILD_OUTPUT/`.
+Ein explizites `upload.sh --source ORDNER` bezeichnet immer genau den
+öffentlichen Ordner. Es wird kein Verzeichnis erraten und kein privater
+Buildordner als Ersatz verwendet. Der native Veröffentlichungszustand
+`.native-publication-state.json` ist zusätzlich von rsync ausgeschlossen.
+Die öffentliche `.well-known/security.txt` bleibt übertragbar.
+
+Build und Upload bleiben getrennte Aktionen. Die Entwicklungstests ersetzen
+rsync und Apprise durch lokale Testprogramme; sie veröffentlichen keine Daten
+und senden keine Nachrichten. Die operative Standardumschaltung bleibt bis
+zur vollständigen regionalen Abnahme und dem kontrollierten Performance-/
+Speichervergleich ausdrücklich konfiguriert, statt bestehende Installationen
+automatisch umzuschalten.

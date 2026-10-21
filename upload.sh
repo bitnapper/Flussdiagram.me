@@ -12,6 +12,11 @@ shift
 
 # Local configuration selects the build; preserve the existing server path.
 source_dir=$BUILD_OUTPUT
+case "$BUILD_ENGINE" in
+    rust) source_dir=$BUILD_OUTPUT/site ;;
+    python) ;;
+    *) echo "Fehler: BUILD_ENGINE muss python oder rust sein." >&2; exit 2 ;;
+esac
 dry_run=false
 while [ "$#" -gt 0 ]; do
     case "$1" in
@@ -36,6 +41,7 @@ case "$source_dir" in
 esac
 set -- -a -e ssh --checksum --delay-updates --delete-delay --stats \
     --exclude='.render-state.json' \
+    --exclude='/.native-publication-state.json' \
     --exclude='/build-metrics-details.json.gz' \
     --exclude='/build-metrics.json' \
     --exclude='/build-report.json' \
