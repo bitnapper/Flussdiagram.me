@@ -7,6 +7,16 @@ Der installierte Rust-Worker und das nicht-editierbar installierte Python-CLI
 stammen aus dem zusammengeführten Stand von #517. Der Wrapper delegiert den
 produktiven PBF-/Modell-/Veröffentlichungspfad an Rust.
 
+## Ergebnis vom 21. Oktober 2026
+
+Alle drei Läufe sind abgeschlossen: jeweils 12.084 erfolgreiche Gewässer,
+0 Renderfehler und die bekannte Zurückstellung von `Q258109`. Die 61.320
+öffentlichen Dateien sind nach vollständiger Cache-Wiederverwendung und nach
+Reparatur des beschädigten Webindex bytegleich zum frischen Snapshot.
+Beide Folgeläufe verwenden alle 12.084 Gewässer wieder; nur der Reparaturlauf
+veröffentlicht den Snapshot neu. Alle 96 Referenzdateien und die QA der
+32 Vergleichsgewässer stimmen überein. Die nativen Freigabezähler sind jeweils null.
+
 ## Prüfvertrag
 
 Drei getrennte CLI-Aufrufe verwenden dieselben PBF-, Binary- und Quellstände:
@@ -38,7 +48,11 @@ für Python-Unterprozesse sichern die Grenze zum nativen Kern.
 
 Der [maschinelle Nachweis](migration-proofs/native-full-region-20261021.json)
 enthält den Abschlussstatus, Quellen und Eingabehash, Fortschritt beziehungsweise
-Ergebnisse, Reporthashes und den komprimierten vollständigen Erstbericht.
+Ergebnisse und Reporthashes. Der komprimierte vollständige Erstbericht ist einmal
+im unveränderlichen [Erstbuild-Checkpoint](https://github.com/bitnapper/osm-river-fahrplan/blob/1693a13d70ad2623397967627244cb03cf5eefbb/docs/migration-proofs/native-full-region-20261021.json)
+gesichert; `fresh_report` im Abschlussnachweis verweist mit Commit, Pfad und
+Berichtshash darauf. Die große Datei lässt sich mit `git show COMMIT:PFAD`
+auslesen und das dortige Feld `fresh_report.zlib_base64` dekodieren.
 Die SHA-256-Prüfsumme der kanonischen öffentlichen Pfad-/Hash-Zuordnung bindet
 den gesamten geprüften Snapshot. Die vollständige Zuordnung und die drei
 Reports werden außerdem im Arbeitsverzeichnis des Prüflaufs abgelegt.
