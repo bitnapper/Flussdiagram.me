@@ -63,7 +63,7 @@ fn identity(id: &str) -> bool {
         && id.len() <= 256
         && chars.all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '-')
 }
-fn validate(r: &Request) -> Result<(), String> {
+pub(super) fn validate(r: &Request) -> Result<(), String> {
     if let Some(web) = &r.website {
         website::validate(web)?;
         if !r.publication {

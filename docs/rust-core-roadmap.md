@@ -180,3 +180,13 @@ veröffentlicht verbundene stehende Gewässer einschließlich radialer SVGs in R
 Ein installiertes natives Standardprofil und die abschließende regionale Abnahme
 bleiben offen. Einzelne Performance-Hotspots werden dafür
 nicht mehr als vorgeschaltete Abschlussbedingung behandelt.
+
+
+## Eingebettetes natives Standardprofil
+
+Der [native Einstieg](native-runtime-profile.md) stellt Regeln, Unicode, Layouts
+und CSS im installierten Binary bereit. Eine explizite Hostkonfiguration bindet
+GEOS und PROJ; die bestehenden ABI-Wrapper prüfen ihre Versionen. Planvorbereitung
+und direkte Ausführung einschließlich Website benötigen kein Python. Exporter
+und Paritätstests bleiben bewusst Python. Automatische regionale Auswahl und
+regionaler Standardaufruf bleiben abschließende Integration.

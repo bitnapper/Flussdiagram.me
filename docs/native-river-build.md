@@ -24,6 +24,10 @@ mit Manifest, Gesamtkatalog, Browserindex und Kacheln. Der vollständige Webbest
 ist mit der optionalen [Website-Finalisierung](native-website-finalization.md)
 über `--website` integriert.
 
+Der [native Profileinstieg](native-runtime-profile.md) bereitet Pläne ohne Python
+vor und führt sie mit `--native-build` direkt aus, einschließlich der optionalen
+Website. Der bisherige Helfer bleibt als Referenz und für bestehende Abläufe erhalten.
+
 ## Aufruf
 
 Der vorhandene Python-Regel-/Layoutvertrag kann einmalig als expliziter Plan

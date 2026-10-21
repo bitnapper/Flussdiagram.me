@@ -148,6 +148,10 @@ ergänzt versionierte Webressourcen, Objektindex, SEO-Seiten und Sitemaps im sel
 Snapshot. Das installierte native Laufzeitprofil und die abschließende regionale
 Integration bleiben offen.
 [Aufruf, Fehlervertrag und Abnahme](docs/native-river-build.md).
+Der [installierbare native Einstieg](docs/native-runtime-profile.md) ergänzt
+`--native-build` mit eingebetteten Regeln, Unicode, Layouts und CSS sowie
+expliziten GEOS-/PROJ-Hostbindungen. Er unterstützt auch die Website-Ausgabe;
+die automatische regionale Auswahl und die regionale CLI-Integration bleiben separat.
 `scripts/build-regional-site.sh` bleibt
 für bereits separat gerenderte Ausgabeordner erhalten.
 Vor einer Fortsetzung immer den tatsächlichen Stand von `main` und offener Pull
