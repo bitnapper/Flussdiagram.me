@@ -55,7 +55,7 @@ def main():
     with RustWorkerSession(str(worker), cache_limit_bytes=6*1024**3) as session:
         region = RetainedRegionalIndex(OsmDataset(), session, [pbf], str(osmium), owns_dataset=True, native_preparation=True)
         try:
-            subset = region.subset_for(identity)
+            subset = region.export_records(region.select_for(identity))
             fingerprint = DatasetFingerprints().signature(subset, {}, {'review_schema': 1})
         finally:
             region.close()
