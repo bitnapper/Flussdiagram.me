@@ -14,6 +14,7 @@ build_engine=$BUILD_ENGINE
 build_rust_command=$BUILD_RUST_COMMAND
 build_runtime_config=$BUILD_RUNTIME_CONFIG
 build_jobs=$BUILD_JOBS
+build_native_cache_mib=$BUILD_NATIVE_CACHE_MIB
 expect_setting=
 clean_output=1
 for argument in "$@"; do
@@ -24,6 +25,7 @@ for argument in "$@"; do
             rust) build_rust_command=$argument ;;
             runtime) build_runtime_config=$argument ;;
             jobs) build_jobs=$argument ;;
+            memory) build_native_cache_mib=$argument ;;
         esac
         expect_setting=
     else
@@ -39,6 +41,8 @@ for argument in "$@"; do
             --runtime-config=*) build_runtime_config=${argument#--runtime-config=} ;;
             --jobs) expect_setting=jobs ;;
             --jobs=*) build_jobs=${argument#--jobs=} ;;
+            --native-cache-mib) expect_setting=memory ;;
+            --native-cache-mib=*) build_native_cache_mib=${argument#--native-cache-mib=} ;;
         esac
     fi
 done
@@ -61,6 +65,10 @@ if [ "$BUILD_CATCHMENTS" = nlwkn ] && ! printf '%s\n' "$BUILD_CATCHMENT_JOBS" | 
     exit 2
 fi
 if [ "$build_engine" = rust ]; then
+    if [ "$build_native_cache_mib" != auto ] && ! printf '%s\n' "$build_native_cache_mib" | awk '/^[0-9]+$/ && $0+0 > 0 { valid=1 } END { exit !valid }'; then
+        echo "Fehler: BUILD_NATIVE_CACHE_MIB muss auto oder eine positive MiB-Zahl sein." >&2
+        exit 2
+    fi
     if [ ! -x "$build_rust_command" ] || [ ! -s "$build_runtime_config" ]; then
         echo "Fehler: Rust benötigt BUILD_RUST_COMMAND (ausführbar) und BUILD_RUNTIME_CONFIG (Hostkonfiguration), oder entsprechende CLI-Optionen." >&2
         exit 2
@@ -120,6 +128,7 @@ fi
 if [ "$build_engine" = rust ]; then
     set -- riverfahrplan-regional-build --build-engine rust \
         --rust-command "$build_rust_command" --runtime-config "$build_runtime_config" \
+        --native-cache-mib "$build_native_cache_mib" \
         --jobs "$BUILD_JOBS" --layout-preset metro --output "$BUILD_OUTPUT" "$@"
     if [ "$BUILD_CATCHMENTS" = nlwkn ]; then
         set -- sh scripts/native-build-with-catchments.sh "$build_output" \

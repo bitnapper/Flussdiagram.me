@@ -9,8 +9,13 @@ elif [ -n "${RIVERFAHRPLAN_CONFIG-}" ]; then
     exit 2
 fi
 : "${BUILD_OUTPUT=dist-germany}"
-: "${BUILD_JOBS=14}"
 : "${BUILD_ENGINE=rust}"
+if [ "$BUILD_ENGINE" = rust ]; then
+    : "${BUILD_JOBS=auto}"
+else
+    : "${BUILD_JOBS=14}"
+fi
+: "${BUILD_NATIVE_CACHE_MIB=auto}"
 : "${BUILD_RUST_COMMAND=}"
 : "${BUILD_RUNTIME_CONFIG=}"
 : "${BUILD_CATCHMENTS=nlwkn}"

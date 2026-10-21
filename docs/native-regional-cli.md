@@ -37,7 +37,23 @@ Ressourcenbestand; Standard sind die installierten Paketressourcen.
 `--site-url`, Layout, Vertikalskalierung und `--incremental` werden übernommen.
 `--native-model-batch-size 0` verwendet hier den nativen Standard von vier
 Modellen; 1–1024 wählt ein explizites Batch-Limit. Das CLI-Speicherbudget
-`--native-cache-mib` bleibt standardmäßig 2048 MiB.
+`--native-cache-mib` verwendet standardmäßig `auto`: verfügbarer RAM abzüglich
+25 % Reserve, mindestens jedoch 1024 MiB Reserve. Linux verwendet `MemAvailable`
+und erkennbare cgroup-Grenzen; freier RAM ist nur ein Fallback, Swap zählt nicht.
+Bei 22 GiB verfügbarem RAM ergibt das 16896 MiB Budget und 5632 MiB Reserve.
+Eine positive MiB-Zahl überschreibt die Automatik. Ohne ermittelbaren RAM oder
+bei zu wenig verbleibendem RAM verlangt der CLI eine explizite Einstellung bzw.
+mehr verfügbaren RAM. Der Start protokolliert das gewählte Budget.
+
+Das Budget begrenzt die geschätzten gehaltenen Daten gemeinsam, nicht den RSS
+des Gesamtprozesses. Temporäre Importdaten und Modellberechnungen benötigen
+zusätzlich Speicher. `retained dataset byte estimate limit exceeded` meldet die
+interne Schätzgrenze, keinen nachgewiesenen Betriebssystem-Speichermangel.
+Die Automatik ersetzt die für DACH zu kleine feste 2048-MiB-Vorgabe; ein vollständiger
+DACH-Build auf einem 30-GiB-Rechner ist damit noch nicht abgenommen.
+Im Python-Steuerungspfad bedeutet `auto` weiterhin 2048 MiB je nativem Worker.
+Der direkte Rust-Binary-Aufruf behält seine numerische Vorgabe von 6144 MiB;
+die hier beschriebene Automatik gehört zum regionalen CLI und Make.
 
 Ein leerer, nach Cleanup verbliebener Ausgabeordner wird vor einem frischen
 Aufruf entfernt. Befüllte Ordner werden dabei nicht gelöscht oder übernommen;
