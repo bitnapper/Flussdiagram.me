@@ -1,11 +1,29 @@
 """Thin regional CLI adapter; Rust owns PBF, model, review and publication work."""
+from collections import deque
 import json
 from pathlib import Path
 import subprocess
 import sys
+import tempfile
 
 from .resources import default_web_dir
 from .native_memory import resolve_budget
+
+
+def _run_native(command, quiet):
+    # Keep stdout exclusively for the JSON report. Stream stderr while Rust runs;
+    # retain only a bounded tail for quiet-mode errors and limit diagnostics.
+    tail = deque(maxlen=200)
+    with tempfile.TemporaryFile(mode='w+', encoding='utf-8') as report:
+        with subprocess.Popen(command, stdout=report, stderr=subprocess.PIPE,
+                              text=True) as process:
+            for line in process.stderr:
+                tail.append(line)
+                if not quiet:
+                    print(line, end='', file=sys.stderr, flush=True)
+            returncode = process.wait()
+        report.seek(0)
+        return subprocess.CompletedProcess(command, returncode, report.read(), ''.join(tail))
 
 
 def run(args, parser, argv):
@@ -66,9 +84,10 @@ def run(args, parser, argv):
             print(f'Rust-Speicherbudget: {budget} MiB ({memory["mode"]}); '
                   f'verfügbar: {memory.get("available_mib", "nicht ermittelt")} MiB, '
                   f'Reserve: {memory.get("reserve_mib", "manuell")} MiB; keine RSS-Grenze', flush=True)
-        result = subprocess.run(command, capture_output=True, text=True)
+        result = _run_native(command, args.quiet)
         if result.returncode not in (0, 2):
-            print(result.stderr.strip() or 'Rust-Build fehlgeschlagen', file=sys.stderr)
+            if args.quiet or not result.stderr.strip():
+                print(result.stderr.strip() or 'Rust-Build fehlgeschlagen', file=sys.stderr)
             if 'byte estimate limit exceeded' in result.stderr:
                 print(f'Internes Rust-Schätzbudget von {budget} MiB überschritten. '
                       'Das ist keine Betriebssystem-OOM-Meldung. '
