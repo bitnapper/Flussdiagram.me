@@ -177,8 +177,8 @@ Gesamtkatalog, Browserindex und Kacheln. Die optionale
 [Website-Finalisierung](native-website-finalization.md) integriert Webressourcen,
 Objektindex, HTML/SEO und Sitemaps im selben Snapshot. Der optionale [Wasserflächen-Snapshot](native-river-waterbodies.md)
 veröffentlicht verbundene stehende Gewässer einschließlich radialer SVGs in Rust.
-Ein installiertes natives Standardprofil und die abschließende regionale Abnahme
-bleiben offen. Einzelne Performance-Hotspots werden dafür
+Das installierbare native Standardprofil ist vorhanden; die regionale Standard-
+CLI-Integration und abschließende regionale Abnahme bleiben offen. Einzelne Performance-Hotspots werden dafür
 nicht mehr als vorgeschaltete Abschlussbedingung behandelt.
 
 

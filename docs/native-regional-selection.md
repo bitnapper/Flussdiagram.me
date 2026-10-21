@@ -73,3 +73,50 @@ Die bisherige regionale Standard-CLI, automatische Workerwahl und der
 Review-State-Vertrag bleiben für den nächsten Integrationsschritt erhalten.
 Eine vollständige regionale Betriebsabnahme und der kontrollierte Vergleich von
 Gesamtzeit und Speicher sind weiterhin ausstehend.
+
+## Abnahme vom 21. Oktober 2026
+
+Der Implementierungsstand `88da631cce98003ab22076145f30955703233173` besteht
+12.802 Python-Tests und 91 Rust-Tests sowie rustfmt, Clippy, Release-Build und
+Wheel-Smoke-Test. 296 gezielte Tests enthalten 25 neue Auswahlfälle. Sie prüfen
+unter anderem echte Linienkontakte, bloß überlappende Hüllrechtecke,
+Randberührungen, leere Auswahlen, Ausschlüsse und spätere Wiederaufnahme,
+geänderte Boxen bei identischer Gewässerauswahl sowie Plan-/CLI-Fehler.
+Der [Validierungsnachweis](migration-proofs/native-regional-selection-validation-20261021.json)
+enthält Logs, Versionen und die 492 verifizierten Quell-/Test-Blobs.
+
+Die [reale Abnahme](migration-proofs/native-regional-selection-20261021.json)
+verwendet denselben fixierten Niedersachsen-PBF (508.022.013 Bytes) wie die
+vorherige Laufzeitprofil-Abnahme. Der Python-Gebietsfilter auf deren gebundenem
+Gesamtkatalog liefert für `[10.36, 51.90, 10.48, 51.96]` exakt dieselben
+27 Gewässer wie die native Auswahl: acht Q-, 17 R- und zwei W-Identitäten.
+Es wurde kein neuer vollständiger Python-PBF-Build gerechnet.
+
+Alle 27 Diagramme werden erfolgreich erzeugt. Ein separater nativer Aufruf
+mit den expliziten Referenz-IDs erzeugt dieselben 204 Dateien unter `rivers/`
+und `waterbodies/`, einschließlich JSON, GeoJSON, SVG und SEO-HTML.
+QA-Ergebnisse stimmen überein. Der regionale Fließgewässerkatalog entspricht
+dem unabhängigen Python-Filter; 24 verbundene Stillgewässer werden ergänzt.
+Die regionale Site enthält 51 Katalogobjekte, drei Kacheln, 51 SEO-Objektseiten,
+256 Objektindex-Shards und insgesamt 494 öffentliche Dateien.
+
+| Lauf | Native Prozesszeit | Öffentliche Dateien |
+| --- | ---: | ---: |
+| Automatische Auswahl und Neuaufbau | 26,842 s | 494 |
+| Explizite Referenz-IDs, vollständiger Quellkatalog | 28,429 s | 652 |
+| Automatische Auswahl mit Cache-Treffern | 12,107 s | 494 bytegleich zum Neuaufbau |
+| Reparatur des beschädigten Website-Index | 14,307 s | 494 bytegleich zum Neuaufbau |
+
+Der explizite Referenzlauf veröffentlicht weiterhin den gesamten Quellkatalog
+mit 161 Kacheln; die verschiedenen Dateizahlen sind daher beabsichtigt.
+Beide inkrementellen Läufe verwenden alle 27 Gewässer erneut und berechnen
+keinen Modellbatch. Die ausgeführten Programme stammen aus einem separaten
+Installationsverzeichnis; Python-Aufrufe sind für native Planerzeugung und
+Build gesperrt. Alle Retained-Zähler werden freigegeben. Vor und nach jedem
+Lauf sind PBF, Programme und alle 492 Quell-/Test-Blobs geprüft.
+Diese einzelnen Funktionsläufe belegen keinen allgemeinen Zeit- oder
+Speichervorteil. Geprüft wurde Linux, keine FreeBSD-Betriebsumgebung.
+
+Reproduktion: `PYTHONPATH=src python scripts/check-native-regional-selection.py --help`.
+Der Prüfer benötigt zusätzlich den gebundenen vollständigen Referenzkatalog aus
+der Laufzeitprofil-Abnahme; dessen SHA-256 wird vor Verwendung abgeglichen.
