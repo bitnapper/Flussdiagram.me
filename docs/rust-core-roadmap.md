@@ -22,7 +22,29 @@ unbemerkt duplizieren. Shell/Makefile und JavaScript der Webseite bleiben passen
 Optionale Einzugsgebiets-/Höhenprofilwerkzeuge bleiben zunächst Python; ein
 nachgewiesener rechenintensiver Teil kann später eine eigene native Grenze bilden.
 
-## Stand und neue Priorität
+## Aktueller Abschlussstand vom 21. Oktober 2026
+
+Der zusammenhängende Rust-Kern, native Auswahl, Cache/Wiederaufnahme,
+GEOS-/PROJ-Laufzeitprofil und die expliziten Make-/CLI-Einstiege sind implementiert.
+Die [operative Abnahme](native-operational-build.md) ergänzt jetzt einen
+kontrollierten Vergleich über zwölf Builds: 494 bytegleiche öffentliche Dateien,
+27 erfolgreiche Gewässer und eine bekannte Zurückstellung auf dem vollständigen
+Niedersachsen-PBF. Für diese feste Auswahl ist Rust im Median 2,69× beim
+Neuaufbau und 5,13× inkrementell schneller als der reine Python-Referenzpfad.
+Die Messgrenzen und RSS-Einschränkungen stehen im verlinkten Nachweis.
+
+Der Vergleich deckte einen Fehler bei Links auf nicht ausgewählte Gewässer auf;
+PR #519 korrigiert ihn und sichert Auswahl, Zurückstellungen und Cachewechsel
+durch Regressionstests. Die vollständige Niedersachsen-Abnahme bleibt an ihr
+damaliges Binary gebunden. Offen ist die gesonderte Freigabe einer globalen
+Standardumschaltung. Weitere pauschale Helper-Portierungen gehören nicht zum
+Abschluss der vereinbarten Kernumstellung.
+
+## Ausgangslage und Prioritäten vom 19. Oktober
+
+Die folgenden Meilensteine dokumentieren die Entwicklung bis zu den unten
+beschriebenen nativen Betriebseinstiegen; ihre damaligen nächsten Schritte
+sind keine zusätzliche aktuelle Aufgabenliste.
 
 PBF/Katalog, Graph/Hydrologie, Geometrie, Modell-/GeoJSON-/SVG-Schreiber, Kacheln,
 Objektindex und zuletzt SEO-HTML/Sitemaps haben bereits native Implementierungen.
@@ -204,5 +226,6 @@ Die [operativen Einstiegspunkte](native-operational-build.md) erlauben jetzt
 Die [vollständige Niedersachsen-Abnahme](native-full-region.md) prüft die
 ungefilterte Auswahl, Cache-Wiederverwendung und Reparatur des Webindex.
 Ihr maschineller Abschlussstatus ist maßgeblich; ein Fortschrittscheckpoint
-ist keine Abnahme. Die globale Standardumschaltung und der kontrollierte
-Gesamtzeit-/Speichervergleich bleiben getrennte Abschlussarbeiten.
+ist keine Abnahme. Der kontrollierte Gesamtzeit-/Speichervergleich ist für die festgelegte
+28-Ziele-Auswahl abgeschlossen. Die globale Standardumschaltung bleibt eine
+getrennte Freigabe.

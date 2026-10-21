@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "completed": false,
+  "completed": true,
   "phase": "benchmark",
   "implementation_commit": "d054594c88ac7bf6930db2a69ca282493640fe70",
   "bindings": {
@@ -669,7 +669,29 @@
       "public_files": 494,
       "file_mismatches": [],
       "public_snapshot_sha256": "842571d0cdf8172cd64a469d797fcc7e14aab5e72036b3cbc14de50970ff951e",
-      "accepted": true
+      "accepted": true,
+      "verified_report_excerpt": {
+        "backends": {
+          "components": {
+            "model": "python",
+            "areas": "python",
+            "structural_qa": "python",
+            "manifest": "python",
+            "tiles": "python",
+            "object_index": "python",
+            "sitemap": "python",
+            "seo_html": "python",
+            "connected_waterbodies": "python",
+            "regional": "python"
+          },
+          "selection_schema": 1
+        },
+        "qa_summary": {
+          "findings": 1,
+          "errors": 1,
+          "warnings": 0
+        }
+      }
     },
     {
       "name": "1-python-incremental",
@@ -776,7 +798,29 @@
       "public_files": 494,
       "file_mismatches": [],
       "public_snapshot_sha256": "842571d0cdf8172cd64a469d797fcc7e14aab5e72036b3cbc14de50970ff951e",
-      "accepted": true
+      "accepted": true,
+      "verified_report_excerpt": {
+        "backends": {
+          "components": {
+            "model": "python",
+            "areas": "python",
+            "structural_qa": "python",
+            "manifest": "python",
+            "tiles": "python",
+            "object_index": "python",
+            "sitemap": "python",
+            "seo_html": "python",
+            "connected_waterbodies": "python",
+            "regional": "python"
+          },
+          "selection_schema": 1
+        },
+        "qa_summary": {
+          "findings": 1,
+          "errors": 1,
+          "warnings": 0
+        }
+      }
     },
     {
       "name": "1-rust-fresh",
@@ -889,7 +933,36 @@
       "public_files": 494,
       "file_mismatches": [],
       "public_snapshot_sha256": "842571d0cdf8172cd64a469d797fcc7e14aab5e72036b3cbc14de50970ff951e",
-      "accepted": true
+      "accepted": true,
+      "verified_report_excerpt": {
+        "cache": {
+          "incremental": false,
+          "rebuilt": 27,
+          "reused": 0
+        },
+        "retained_after": {
+          "area_bytes": 0,
+          "area_indices": 0,
+          "dataset_bytes": 0,
+          "datasets": 0,
+          "json_bytes": 0,
+          "regional_bytes": 0,
+          "regional_indices": 0,
+          "values": 0
+        },
+        "timings": {
+          "area_index_seconds": 7.579439094,
+          "import_seconds": 9.526227668,
+          "index_seconds": 1.7885370379999999,
+          "structural_qa_seconds": 0.234974773,
+          "total_seconds": 25.060262748
+        },
+        "workers": 2,
+        "job_limits": {
+          "mode": "explicit",
+          "requested": 2
+        }
+      }
     },
     {
       "name": "1-rust-incremental",
@@ -1003,7 +1076,36 @@
       "public_files": 494,
       "file_mismatches": [],
       "public_snapshot_sha256": "842571d0cdf8172cd64a469d797fcc7e14aab5e72036b3cbc14de50970ff951e",
-      "accepted": true
+      "accepted": true,
+      "verified_report_excerpt": {
+        "cache": {
+          "incremental": true,
+          "rebuilt": 0,
+          "reused": 27
+        },
+        "retained_after": {
+          "area_bytes": 0,
+          "area_indices": 0,
+          "dataset_bytes": 0,
+          "datasets": 0,
+          "json_bytes": 0,
+          "regional_bytes": 0,
+          "regional_indices": 0,
+          "values": 0
+        },
+        "timings": {
+          "area_index_seconds": 0,
+          "import_seconds": 9.625242369,
+          "index_seconds": 1.9106997620000001,
+          "structural_qa_seconds": 0.248947209,
+          "total_seconds": 13.189563163
+        },
+        "workers": 2,
+        "job_limits": {
+          "mode": "explicit",
+          "requested": 2
+        }
+      }
     },
     {
       "name": "2-rust-fresh",
@@ -1116,7 +1218,36 @@
       "public_files": 494,
       "file_mismatches": [],
       "public_snapshot_sha256": "842571d0cdf8172cd64a469d797fcc7e14aab5e72036b3cbc14de50970ff951e",
-      "accepted": true
+      "accepted": true,
+      "verified_report_excerpt": {
+        "cache": {
+          "incremental": false,
+          "rebuilt": 27,
+          "reused": 0
+        },
+        "retained_after": {
+          "area_bytes": 0,
+          "area_indices": 0,
+          "dataset_bytes": 0,
+          "datasets": 0,
+          "json_bytes": 0,
+          "regional_bytes": 0,
+          "regional_indices": 0,
+          "values": 0
+        },
+        "timings": {
+          "area_index_seconds": 7.920365218,
+          "import_seconds": 9.575481535,
+          "index_seconds": 1.785254556,
+          "structural_qa_seconds": 0.219661677,
+          "total_seconds": 25.641786707
+        },
+        "workers": 2,
+        "job_limits": {
+          "mode": "explicit",
+          "requested": 2
+        }
+      }
     },
     {
       "name": "2-rust-incremental",
@@ -1230,7 +1361,36 @@
       "public_files": 494,
       "file_mismatches": [],
       "public_snapshot_sha256": "842571d0cdf8172cd64a469d797fcc7e14aab5e72036b3cbc14de50970ff951e",
-      "accepted": true
+      "accepted": true,
+      "verified_report_excerpt": {
+        "cache": {
+          "incremental": true,
+          "rebuilt": 0,
+          "reused": 27
+        },
+        "retained_after": {
+          "area_bytes": 0,
+          "area_indices": 0,
+          "dataset_bytes": 0,
+          "datasets": 0,
+          "json_bytes": 0,
+          "regional_bytes": 0,
+          "regional_indices": 0,
+          "values": 0
+        },
+        "timings": {
+          "area_index_seconds": 0,
+          "import_seconds": 9.351931374,
+          "index_seconds": 1.927753242,
+          "structural_qa_seconds": 0.242324432,
+          "total_seconds": 12.769709241
+        },
+        "workers": 2,
+        "job_limits": {
+          "mode": "explicit",
+          "requested": 2
+        }
+      }
     },
     {
       "name": "2-python-fresh",
@@ -1336,7 +1496,29 @@
       "public_files": 494,
       "file_mismatches": [],
       "public_snapshot_sha256": "842571d0cdf8172cd64a469d797fcc7e14aab5e72036b3cbc14de50970ff951e",
-      "accepted": true
+      "accepted": true,
+      "verified_report_excerpt": {
+        "backends": {
+          "components": {
+            "model": "python",
+            "areas": "python",
+            "structural_qa": "python",
+            "manifest": "python",
+            "tiles": "python",
+            "object_index": "python",
+            "sitemap": "python",
+            "seo_html": "python",
+            "connected_waterbodies": "python",
+            "regional": "python"
+          },
+          "selection_schema": 1
+        },
+        "qa_summary": {
+          "findings": 1,
+          "errors": 1,
+          "warnings": 0
+        }
+      }
     },
     {
       "name": "2-python-incremental",
@@ -1443,7 +1625,571 @@
       "public_files": 494,
       "file_mismatches": [],
       "public_snapshot_sha256": "842571d0cdf8172cd64a469d797fcc7e14aab5e72036b3cbc14de50970ff951e",
-      "accepted": true
+      "accepted": true,
+      "verified_report_excerpt": {
+        "backends": {
+          "components": {
+            "model": "python",
+            "areas": "python",
+            "structural_qa": "python",
+            "manifest": "python",
+            "tiles": "python",
+            "object_index": "python",
+            "sitemap": "python",
+            "seo_html": "python",
+            "connected_waterbodies": "python",
+            "regional": "python"
+          },
+          "selection_schema": 1
+        },
+        "qa_summary": {
+          "findings": 1,
+          "errors": 1,
+          "warnings": 0
+        }
+      }
+    },
+    {
+      "name": "3-python-fresh",
+      "engine": "python",
+      "incremental": false,
+      "command": [
+        "/workspace/scratch/34ed4e7a8aa1/runtime-python/bin/python",
+        "-c",
+        "import os,sys;from pathlib import Path;Path(sys.argv[1]).write_text(Path(\"/proc/self/stat\").read_text().split(\" \",1)[0]);os.execv(sys.argv[2],sys.argv[2:])",
+        "/workspace/scratch/34ed4e7a8aa1/performance-fixed/3-python-fresh.pid",
+        "/workspace/scratch/34ed4e7a8aa1/runtime-python/bin/python",
+        "-m",
+        "riverfahrplan.regional",
+        "--pbf-input",
+        "/workspace/scratch/34ed4e7a8aa1/niedersachsen-261015.osm.pbf",
+        "--osmium-command",
+        "/workspace/scratch/34ed4e7a8aa1/osmium-runtime/usr/bin/osmium",
+        "--jobs",
+        "2",
+        "--layout-preset",
+        "metro",
+        "--region-bbox",
+        "10.36,51.9,10.48,51.96",
+        "--fail-on-render-error",
+        "--wikidata-id",
+        "Q137807905",
+        "--wikidata-id",
+        "Q137847968",
+        "--wikidata-id",
+        "Q137919417",
+        "--wikidata-id",
+        "Q137919669",
+        "--wikidata-id",
+        "Q1499765",
+        "--wikidata-id",
+        "Q15061703",
+        "--wikidata-id",
+        "Q1543059",
+        "--wikidata-id",
+        "Q258109",
+        "--wikidata-id",
+        "Q336685",
+        "--wikidata-id",
+        "R10774001",
+        "--wikidata-id",
+        "R10786740",
+        "--wikidata-id",
+        "R11191121",
+        "--wikidata-id",
+        "R11191122",
+        "--wikidata-id",
+        "R11191123",
+        "--wikidata-id",
+        "R11191124",
+        "--wikidata-id",
+        "R13734656",
+        "--wikidata-id",
+        "R15635261",
+        "--wikidata-id",
+        "R15635265",
+        "--wikidata-id",
+        "R15638740",
+        "--wikidata-id",
+        "R15638741",
+        "--wikidata-id",
+        "R15638742",
+        "--wikidata-id",
+        "R15638743",
+        "--wikidata-id",
+        "R15638744",
+        "--wikidata-id",
+        "R16147132",
+        "--wikidata-id",
+        "R16186981",
+        "--wikidata-id",
+        "R16711629",
+        "--wikidata-id",
+        "W214759502",
+        "--wikidata-id",
+        "W218924808",
+        "--output",
+        "/workspace/scratch/34ed4e7a8aa1/performance-fixed/3-python",
+        "--build-engine",
+        "python"
+      ],
+      "exit_code": 0,
+      "seconds": 70.16461921299992,
+      "sampled_peak_tree_rss_bytes": 8579371008,
+      "samples": 1348,
+      "report_sha256": "350a8c998e5c10c0e0881fa4220773652ef8e7baede5bc1dba9a04f9dbe7abd6",
+      "summary": {
+        "catalogue_rivers": 51,
+        "requested_rivers": 28,
+        "rendered_rivers": 27,
+        "newly_rendered_rivers": 27,
+        "reused_rivers": 0,
+        "failed_rivers": 0,
+        "incomplete_catalogue_geometries": 0,
+        "deferred_rivers": 1,
+        "review_required_rivers": 0
+      },
+      "reused": 0,
+      "public_files": 494,
+      "file_mismatches": [],
+      "public_snapshot_sha256": "842571d0cdf8172cd64a469d797fcc7e14aab5e72036b3cbc14de50970ff951e",
+      "accepted": true,
+      "verified_report_excerpt": {
+        "backends": {
+          "components": {
+            "model": "python",
+            "areas": "python",
+            "structural_qa": "python",
+            "manifest": "python",
+            "tiles": "python",
+            "object_index": "python",
+            "sitemap": "python",
+            "seo_html": "python",
+            "connected_waterbodies": "python",
+            "regional": "python"
+          },
+          "selection_schema": 1
+        },
+        "qa_summary": {
+          "findings": 1,
+          "errors": 1,
+          "warnings": 0
+        }
+      }
+    },
+    {
+      "name": "3-python-incremental",
+      "engine": "python",
+      "incremental": true,
+      "command": [
+        "/workspace/scratch/34ed4e7a8aa1/runtime-python/bin/python",
+        "-c",
+        "import os,sys;from pathlib import Path;Path(sys.argv[1]).write_text(Path(\"/proc/self/stat\").read_text().split(\" \",1)[0]);os.execv(sys.argv[2],sys.argv[2:])",
+        "/workspace/scratch/34ed4e7a8aa1/performance-fixed/3-python-incremental.pid",
+        "/workspace/scratch/34ed4e7a8aa1/runtime-python/bin/python",
+        "-m",
+        "riverfahrplan.regional",
+        "--pbf-input",
+        "/workspace/scratch/34ed4e7a8aa1/niedersachsen-261015.osm.pbf",
+        "--osmium-command",
+        "/workspace/scratch/34ed4e7a8aa1/osmium-runtime/usr/bin/osmium",
+        "--jobs",
+        "2",
+        "--layout-preset",
+        "metro",
+        "--region-bbox",
+        "10.36,51.9,10.48,51.96",
+        "--fail-on-render-error",
+        "--wikidata-id",
+        "Q137807905",
+        "--wikidata-id",
+        "Q137847968",
+        "--wikidata-id",
+        "Q137919417",
+        "--wikidata-id",
+        "Q137919669",
+        "--wikidata-id",
+        "Q1499765",
+        "--wikidata-id",
+        "Q15061703",
+        "--wikidata-id",
+        "Q1543059",
+        "--wikidata-id",
+        "Q258109",
+        "--wikidata-id",
+        "Q336685",
+        "--wikidata-id",
+        "R10774001",
+        "--wikidata-id",
+        "R10786740",
+        "--wikidata-id",
+        "R11191121",
+        "--wikidata-id",
+        "R11191122",
+        "--wikidata-id",
+        "R11191123",
+        "--wikidata-id",
+        "R11191124",
+        "--wikidata-id",
+        "R13734656",
+        "--wikidata-id",
+        "R15635261",
+        "--wikidata-id",
+        "R15635265",
+        "--wikidata-id",
+        "R15638740",
+        "--wikidata-id",
+        "R15638741",
+        "--wikidata-id",
+        "R15638742",
+        "--wikidata-id",
+        "R15638743",
+        "--wikidata-id",
+        "R15638744",
+        "--wikidata-id",
+        "R16147132",
+        "--wikidata-id",
+        "R16186981",
+        "--wikidata-id",
+        "R16711629",
+        "--wikidata-id",
+        "W214759502",
+        "--wikidata-id",
+        "W218924808",
+        "--output",
+        "/workspace/scratch/34ed4e7a8aa1/performance-fixed/3-python",
+        "--build-engine",
+        "python",
+        "--incremental"
+      ],
+      "exit_code": 0,
+      "seconds": 73.10099985700003,
+      "sampled_peak_tree_rss_bytes": 4508758016,
+      "samples": 1425,
+      "report_sha256": "b219088534447eaad59fa36ab33f8cf9a844449fef1e21e19cbaefc811f11a9a",
+      "summary": {
+        "catalogue_rivers": 51,
+        "requested_rivers": 28,
+        "rendered_rivers": 27,
+        "newly_rendered_rivers": 0,
+        "reused_rivers": 27,
+        "failed_rivers": 0,
+        "incomplete_catalogue_geometries": 0,
+        "deferred_rivers": 1,
+        "review_required_rivers": 0
+      },
+      "reused": 27,
+      "public_files": 494,
+      "file_mismatches": [],
+      "public_snapshot_sha256": "842571d0cdf8172cd64a469d797fcc7e14aab5e72036b3cbc14de50970ff951e",
+      "accepted": true,
+      "verified_report_excerpt": {
+        "backends": {
+          "components": {
+            "model": "python",
+            "areas": "python",
+            "structural_qa": "python",
+            "manifest": "python",
+            "tiles": "python",
+            "object_index": "python",
+            "sitemap": "python",
+            "seo_html": "python",
+            "connected_waterbodies": "python",
+            "regional": "python"
+          },
+          "selection_schema": 1
+        },
+        "qa_summary": {
+          "findings": 1,
+          "errors": 1,
+          "warnings": 0
+        }
+      }
+    },
+    {
+      "name": "3-rust-fresh",
+      "engine": "rust",
+      "incremental": false,
+      "command": [
+        "/workspace/scratch/34ed4e7a8aa1/runtime-python/bin/python",
+        "-c",
+        "import os,sys;from pathlib import Path;Path(sys.argv[1]).write_text(Path(\"/proc/self/stat\").read_text().split(\" \",1)[0]);os.execv(sys.argv[2],sys.argv[2:])",
+        "/workspace/scratch/34ed4e7a8aa1/performance-fixed/3-rust-fresh.pid",
+        "/workspace/scratch/34ed4e7a8aa1/runtime-python/bin/python",
+        "-m",
+        "riverfahrplan.regional",
+        "--pbf-input",
+        "/workspace/scratch/34ed4e7a8aa1/niedersachsen-261015.osm.pbf",
+        "--osmium-command",
+        "/workspace/scratch/34ed4e7a8aa1/osmium-runtime/usr/bin/osmium",
+        "--jobs",
+        "2",
+        "--layout-preset",
+        "metro",
+        "--region-bbox",
+        "10.36,51.9,10.48,51.96",
+        "--fail-on-render-error",
+        "--wikidata-id",
+        "Q137807905",
+        "--wikidata-id",
+        "Q137847968",
+        "--wikidata-id",
+        "Q137919417",
+        "--wikidata-id",
+        "Q137919669",
+        "--wikidata-id",
+        "Q1499765",
+        "--wikidata-id",
+        "Q15061703",
+        "--wikidata-id",
+        "Q1543059",
+        "--wikidata-id",
+        "Q258109",
+        "--wikidata-id",
+        "Q336685",
+        "--wikidata-id",
+        "R10774001",
+        "--wikidata-id",
+        "R10786740",
+        "--wikidata-id",
+        "R11191121",
+        "--wikidata-id",
+        "R11191122",
+        "--wikidata-id",
+        "R11191123",
+        "--wikidata-id",
+        "R11191124",
+        "--wikidata-id",
+        "R13734656",
+        "--wikidata-id",
+        "R15635261",
+        "--wikidata-id",
+        "R15635265",
+        "--wikidata-id",
+        "R15638740",
+        "--wikidata-id",
+        "R15638741",
+        "--wikidata-id",
+        "R15638742",
+        "--wikidata-id",
+        "R15638743",
+        "--wikidata-id",
+        "R15638744",
+        "--wikidata-id",
+        "R16147132",
+        "--wikidata-id",
+        "R16186981",
+        "--wikidata-id",
+        "R16711629",
+        "--wikidata-id",
+        "W214759502",
+        "--wikidata-id",
+        "W218924808",
+        "--output",
+        "/workspace/scratch/34ed4e7a8aa1/performance-fixed/3-rust",
+        "--build-engine",
+        "rust",
+        "--rust-command",
+        "/workspace/scratch/34ed4e7a8aa1/native-installed/bin/riverfahrplan-catalogue-geometry",
+        "--runtime-config",
+        "/workspace/scratch/34ed4e7a8aa1/runtime.json",
+        "--native-cache-mib",
+        "6144"
+      ],
+      "exit_code": 0,
+      "seconds": 27.837802259,
+      "sampled_peak_tree_rss_bytes": 3477475328,
+      "samples": 543,
+      "report_sha256": "a0742c29be6467f37e6ed362a7f4766f94495500a1a430c945b1509c10e76e24",
+      "summary": {
+        "deferred": 1,
+        "deferred_rivers": 1,
+        "failed": 0,
+        "failed_rivers": 0,
+        "rendered": 27,
+        "rendered_rivers": 27,
+        "requested": 28,
+        "requested_rivers": 28,
+        "review_required": 0,
+        "review_required_rivers": 0
+      },
+      "reused": 0,
+      "public_files": 494,
+      "file_mismatches": [],
+      "public_snapshot_sha256": "842571d0cdf8172cd64a469d797fcc7e14aab5e72036b3cbc14de50970ff951e",
+      "accepted": true,
+      "verified_report_excerpt": {
+        "cache": {
+          "incremental": false,
+          "rebuilt": 27,
+          "reused": 0
+        },
+        "retained_after": {
+          "area_bytes": 0,
+          "area_indices": 0,
+          "dataset_bytes": 0,
+          "datasets": 0,
+          "json_bytes": 0,
+          "regional_bytes": 0,
+          "regional_indices": 0,
+          "values": 0
+        },
+        "timings": {
+          "area_index_seconds": 8.008363649,
+          "import_seconds": 10.703350043,
+          "index_seconds": 1.9502136700000001,
+          "structural_qa_seconds": 0.268840711,
+          "total_seconds": 27.314874287
+        },
+        "workers": 2,
+        "job_limits": {
+          "mode": "explicit",
+          "requested": 2
+        }
+      }
+    },
+    {
+      "name": "3-rust-incremental",
+      "engine": "rust",
+      "incremental": true,
+      "command": [
+        "/workspace/scratch/34ed4e7a8aa1/runtime-python/bin/python",
+        "-c",
+        "import os,sys;from pathlib import Path;Path(sys.argv[1]).write_text(Path(\"/proc/self/stat\").read_text().split(\" \",1)[0]);os.execv(sys.argv[2],sys.argv[2:])",
+        "/workspace/scratch/34ed4e7a8aa1/performance-fixed/3-rust-incremental.pid",
+        "/workspace/scratch/34ed4e7a8aa1/runtime-python/bin/python",
+        "-m",
+        "riverfahrplan.regional",
+        "--pbf-input",
+        "/workspace/scratch/34ed4e7a8aa1/niedersachsen-261015.osm.pbf",
+        "--osmium-command",
+        "/workspace/scratch/34ed4e7a8aa1/osmium-runtime/usr/bin/osmium",
+        "--jobs",
+        "2",
+        "--layout-preset",
+        "metro",
+        "--region-bbox",
+        "10.36,51.9,10.48,51.96",
+        "--fail-on-render-error",
+        "--wikidata-id",
+        "Q137807905",
+        "--wikidata-id",
+        "Q137847968",
+        "--wikidata-id",
+        "Q137919417",
+        "--wikidata-id",
+        "Q137919669",
+        "--wikidata-id",
+        "Q1499765",
+        "--wikidata-id",
+        "Q15061703",
+        "--wikidata-id",
+        "Q1543059",
+        "--wikidata-id",
+        "Q258109",
+        "--wikidata-id",
+        "Q336685",
+        "--wikidata-id",
+        "R10774001",
+        "--wikidata-id",
+        "R10786740",
+        "--wikidata-id",
+        "R11191121",
+        "--wikidata-id",
+        "R11191122",
+        "--wikidata-id",
+        "R11191123",
+        "--wikidata-id",
+        "R11191124",
+        "--wikidata-id",
+        "R13734656",
+        "--wikidata-id",
+        "R15635261",
+        "--wikidata-id",
+        "R15635265",
+        "--wikidata-id",
+        "R15638740",
+        "--wikidata-id",
+        "R15638741",
+        "--wikidata-id",
+        "R15638742",
+        "--wikidata-id",
+        "R15638743",
+        "--wikidata-id",
+        "R15638744",
+        "--wikidata-id",
+        "R16147132",
+        "--wikidata-id",
+        "R16186981",
+        "--wikidata-id",
+        "R16711629",
+        "--wikidata-id",
+        "W214759502",
+        "--wikidata-id",
+        "W218924808",
+        "--output",
+        "/workspace/scratch/34ed4e7a8aa1/performance-fixed/3-rust",
+        "--build-engine",
+        "rust",
+        "--rust-command",
+        "/workspace/scratch/34ed4e7a8aa1/native-installed/bin/riverfahrplan-catalogue-geometry",
+        "--runtime-config",
+        "/workspace/scratch/34ed4e7a8aa1/runtime.json",
+        "--native-cache-mib",
+        "6144",
+        "--incremental"
+      ],
+      "exit_code": 0,
+      "seconds": 13.256863010000188,
+      "sampled_peak_tree_rss_bytes": 3018805248,
+      "samples": 258,
+      "report_sha256": "2257d04b4e126abe68454bcb0fc6a682deb9d1e8dbb1e8a182116a11b6d811fc",
+      "summary": {
+        "deferred": 1,
+        "deferred_rivers": 1,
+        "failed": 0,
+        "failed_rivers": 0,
+        "rendered": 27,
+        "rendered_rivers": 27,
+        "requested": 28,
+        "requested_rivers": 28,
+        "review_required": 0,
+        "review_required_rivers": 0
+      },
+      "reused": 27,
+      "public_files": 494,
+      "file_mismatches": [],
+      "public_snapshot_sha256": "842571d0cdf8172cd64a469d797fcc7e14aab5e72036b3cbc14de50970ff951e",
+      "accepted": true,
+      "verified_report_excerpt": {
+        "cache": {
+          "incremental": true,
+          "rebuilt": 0,
+          "reused": 27
+        },
+        "retained_after": {
+          "area_bytes": 0,
+          "area_indices": 0,
+          "dataset_bytes": 0,
+          "datasets": 0,
+          "json_bytes": 0,
+          "regional_bytes": 0,
+          "regional_indices": 0,
+          "values": 0
+        },
+        "timings": {
+          "area_index_seconds": 0,
+          "import_seconds": 9.215038953,
+          "index_seconds": 1.9379113000000001,
+          "structural_qa_seconds": 0.249878375,
+          "total_seconds": 12.731487183
+        },
+        "workers": 2,
+        "job_limits": {
+          "mode": "explicit",
+          "requested": 2
+        }
+      }
     }
   ],
   "python": "3.12.14 (main, Aug 25 2026, 14:00:49) [Clang 22.1.3 ]",
@@ -1463,5 +2209,29 @@
       "memory.max": "8589934592"
     }
   },
-  "limits": "Fixed 28-target selection, one known deferred river, full Niedersachsen input. Fresh output cache is not a cold OS cache. Sampled summed process-tree RSS may count shared pages more than once; 50 ms polling can miss short peaks. No upload or real notifications; catchments disabled."
+  "limits": "Fixed 28-target selection, one known deferred river, full Niedersachsen input. Fresh output cache is not a cold OS cache. Sampled summed process-tree RSS may count shared pages more than once; 50 ms polling can miss short peaks. No upload or real notifications; catchments disabled.",
+  "medians": {
+    "python": {
+      "fresh": {
+        "seconds": 70.16461921299992,
+        "sampled_peak_tree_rss_bytes": 8579371008
+      },
+      "incremental": {
+        "seconds": 68.05655664599988,
+        "sampled_peak_tree_rss_bytes": 4512514048
+      }
+    },
+    "rust": {
+      "fresh": {
+        "seconds": 26.12236736800014,
+        "sampled_peak_tree_rss_bytes": 3478659072
+      },
+      "incremental": {
+        "seconds": 13.256863010000188,
+        "sampled_peak_tree_rss_bytes": 3018805248
+      }
+    }
+  },
+  "acceptance": "All twelve runs accepted: 27 successful rivers, one known deferral, zero failures, 494 byte-identical public files, unchanged review baseline; 27 reused on each incremental run.",
+  "measurement_environment": "No concurrent local compiler or test process; shared host, no forced cold OS cache; no profiler enabled."
 }
