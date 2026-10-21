@@ -39,8 +39,14 @@ Die PBF-Bindung ist zunächst konservativ: Jede inhaltliche PBF-Änderung macht
 alle angeforderten Gewässer ungültig. Sie ist kein selektiver Objektfingerprint
 wie im regionalen Python-Cache. Dateiname und mtime sind dagegen keine
 Inhaltsidentität. Reihenfolge der Eingaben bleibt wegen der Importregeln relevant.
-Die ID-Auswahl, Workerzahl, Batchgröße und Retained-Grenze sind keine fachlichen
-Renderoptionen und erzwingen allein keine Neuberechnung.
+Workerzahl, Batchgröße und Retained-Grenze erzwingen allein keine Neuberechnung.
+Die ID-Auswahl begrenzt die Way-Verknüpfungen auf angeforderte, nicht durch eine
+aktive Review-Entscheidung zurückgestellte Ziele. Ändert sich dadurch die
+Linktabelle, werden angeforderte Checkpoints konservativ neu berechnet; sonst
+könnten JSON und SVG Links auf nicht veröffentlichte Diagramme behalten.
+Nicht angeforderte private Checkpoints bleiben erhalten. Eine unveränderte
+Auswahl oder eine Änderung ausschließlich nicht vorhandener IDs kann weiterhin
+Treffer liefern.
 
 Jeder Zustand bindet Gewässer-ID, erfolgreichen Ergebnisdatensatz, QA und Fakten
 sowie die exakt drei Ausgabedateien. Ihre tatsächlichen Größen und SHA-256 werden

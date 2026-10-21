@@ -91,10 +91,29 @@ gegen Git beziehungsweise den bekannten Eingabehash geprüft.
 
 `make build` und `make incremental` verarbeiten dieselben 28 festgelegten Ziele:
 27 erfolgreich, eine bekannte Zurückstellung, keine Renderfehler. Beide erzeugen
-alle 494 öffentlichen Referenzdateien bytegleich. Der zweite Lauf verwendet alle
+alle 494 öffentlichen Dateien bytegleich zur damaligen nativen Referenz. Dieser
+Vergleich belegte noch keine vollständige Python-Parität. Der zweite Lauf verwendet alle
 27 Gewässer wieder. Ein alter Cleanup-Marker wird entfernt, der externe
 Review-State bleibt bytegleich, und die Benachrichtigungen melden korrekt
 27 neue beziehungsweise 27 wiederverwendete Gewässer. Apprise wird ausschließlich
 durch ein lokales Aufzeichnungsprogramm ersetzt; Catchments sind abgeschaltet.
 
 Reproduktion: `scripts/check-native-operational-performance.py --phase make --help`.
+
+## Auswahlabhängige Links: Korrektur vor der Zeitmessung
+
+Der erste unabhängige Python-Pilot mit derselben 28-Ziele-Auswahl deckte zwei
+Abweichungen auf: `rivers/Q137807905/river.json` und das zugehörige SVG.
+Rust verlinkte den nicht ausgewählten `W643211565` (Innerste-Überleitung),
+während Python das fallbackbasierte Linkziel leer lässt. Die übrigen 492
+öffentlichen Dateien waren bytegleich. Der Pilot zählt nicht als akzeptierte
+Performance-Messreihe.
+
+Der native Build begrenzt seine Way-Linktabelle nun nach Auflösung der Auswahl
+auf angeforderte, nicht durch aktive Review-Entscheidungen zurückgestellte Ziele.
+Die Linktabelle ist bereits Teil der Cachebindung; eine Änderung erzwingt die
+Neuberechnung angeforderter Checkpoints. Vier neue Regressionstests vergleichen
+JSON und SVG mit der unabhängigen Python-Pipeline und prüfen Auswahländerungen.
+Die [gesicherte Python-Referenz](migration-proofs/native-python-reference-20261021.json)
+enthält die im Pilot beobachteten Hashes. Die erneute vollständige Prüfung aller
+494 Dateien im kontrollierten Python-Lauf ist Voraussetzung für eine Messabnahme.
