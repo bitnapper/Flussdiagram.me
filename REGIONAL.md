@@ -4,6 +4,14 @@
 local OSM PBF extracts. It does not contact Overpass and does not require
 server-side code after the build.
 
+An explicit `--build-engine rust` now routes this same command through the
+complete Rust pipeline, including compatible review baselines and automatic
+model-thread selection. It requires `--rust-command` and `--runtime-config`;
+the public website is the resulting **`OUTPUT/site/`** directory. The existing
+Python engine remains the default until full regional operational acceptance.
+See [native regional CLI](docs/native-regional-cli.md) for supported options,
+installation, output ownership and the remaining operational switch.
+
 ## Build dependency
 
 The build machine needs the `osmium` executable from `osmium-tool`. The Python

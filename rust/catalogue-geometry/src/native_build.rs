@@ -1,8 +1,12 @@
 //! Direct PBF-to-river-files execution with native cache and checkpoint recovery.
 #[path = "native_build_cache.rs"]
 mod cache;
+#[path = "native_build_jobs.rs"]
+mod jobs;
 #[path = "native_build_publication.rs"]
 mod publication;
+#[path = "native_build_review.rs"]
+mod review;
 #[path = "native_build_selection.rs"]
 mod selection;
 #[path = "native_build_waterbodies.rs"]
@@ -38,6 +42,12 @@ pub(super) struct Request {
     river_ids: Vec<String>,
     #[serde(default)]
     selection: Option<selection::Request>,
+    #[serde(default)]
+    review: Option<review::Request>,
+    #[serde(default)]
+    jobs: Option<Value>,
+    #[serde(default)]
+    publication_bbox: Option<[f64; 4]>,
     model_configuration: Value,
     svg_request: Value,
     workers: usize,
@@ -68,6 +78,16 @@ fn identity(id: &str) -> bool {
         && chars.all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '-')
 }
 pub(super) fn validate(r: &Request) -> Result<(), String> {
+    if let Some(review) = &r.review {
+        review::validate(review, &r.output_path)?;
+    }
+    if r.publication_bbox.is_some() && (!r.publication || r.selection.is_some())
+        || r.jobs.as_ref().is_some_and(|v| !jobs::validate(v))
+        || r.publication_bbox
+            .is_some_and(|b| b.iter().any(|v| !v.is_finite()) || b[0] >= b[2] || b[1] >= b[3])
+    {
+        return Err("invalid native jobs or publication bbox".into());
+    }
     if let Some(selection) = &r.selection {
         selection::validate(selection)?;
         if !r.river_ids.is_empty() {
@@ -188,6 +208,7 @@ fn publish(
 }
 pub(super) fn run(mut r: Request) -> Result<Value, String> {
     validate(&r)?;
+    let mut review_state = r.review.as_ref().map(review::State::open).transpose()?;
     let started = Instant::now();
     let existing = r.output_path.try_exists().map_err(|e| e.to_string())?;
     if existing && !r.incremental {
@@ -237,6 +258,24 @@ pub(super) fn run(mut r: Request) -> Result<Value, String> {
         &data.relations,
         None,
     );
+    let names: BTreeMap<_, _> = if r.review.is_some() {
+        groups
+            .iter()
+            .map(|g| {
+                (
+                    g.id.clone(),
+                    g.properties
+                        .as_ref()
+                        .and_then(|p| p.get("name"))
+                        .and_then(Value::as_str)
+                        .unwrap_or(&g.id)
+                        .to_owned(),
+                )
+            })
+            .collect()
+    } else {
+        BTreeMap::new()
+    };
     let selection_report = if let Some(selection) = &r.selection {
         let (ids, report) = selection::resolve(groups, data, selection)?;
         r.river_ids = ids;
@@ -245,6 +284,11 @@ pub(super) fn run(mut r: Request) -> Result<Value, String> {
         drop(groups);
         None
     };
+    let job_limits = r.jobs.as_ref().map(|mode| {
+        let (workers, limits) = jobs::host(mode, r.river_ids.len());
+        r.workers = workers;
+        limits
+    });
     r.model_configuration["finalize"]["way_river_ids"] = json!(links
         .into_iter()
         .map(|(way_id, river_id)| json!({"way_id":way_id,"river_id":river_id}))
@@ -275,11 +319,24 @@ pub(super) fn run(mut r: Request) -> Result<Value, String> {
     let mut area_index = Value::Null;
     let mut area_index_seconds = 0.0;
     for (number, ids) in r.river_ids.chunks(r.batch_size).enumerate() {
+        let mut review_rows = ids
+            .iter()
+            .map(|id| match (&r.review, &mut review_state) {
+                (Some(config), Some(state)) => state.result(
+                    config,
+                    &store,
+                    id,
+                    names.get(id).map_or(id.as_str(), String::as_str),
+                ),
+                _ => Ok(None),
+            })
+            .collect::<Result<Vec<_>, String>>()?;
         let checks: Vec<_> = ids
             .iter()
-            .map(|id| {
+            .enumerate()
+            .map(|(i, id)| {
                 let started = Instant::now();
-                let hit = if r.incremental {
+                let hit = if r.incremental && review_rows[i].is_none() {
                     cache::reused(&r.output_path, &signature, id, r.file_limit_bytes)
                 } else {
                     None
@@ -290,7 +347,7 @@ pub(super) fn run(mut r: Request) -> Result<Value, String> {
         let pending: Vec<_> = ids
             .iter()
             .enumerate()
-            .filter(|(i, _)| checks[*i].0.is_none())
+            .filter(|(i, _)| checks[*i].0.is_none() && review_rows[*i].is_none())
             .collect();
         let mut batch_rows = std::collections::VecDeque::new();
         if !pending.is_empty() {
@@ -346,7 +403,9 @@ pub(super) fn run(mut r: Request) -> Result<Value, String> {
         for (i, id) in ids.iter().enumerate() {
             let key = format!("job-{i}");
             let mut row;
-            if let Some(hit) = &checks[i].0 {
+            if let Some(review) = review_rows[i].take() {
+                row = review;
+            } else if let Some(hit) = &checks[i].0 {
                 row = hit.clone();
                 row["phase_seconds"] = json!({});
                 row.as_object_mut().unwrap().remove("parallel");
@@ -404,13 +463,14 @@ pub(super) fn run(mut r: Request) -> Result<Value, String> {
             }
             row["cache_check_seconds"] = json!(checks[i].1);
             rows.push(row);
-            let failures = rows.iter().filter(|row| row["status"] != "ok").count();
+            let failures = rows.iter().filter(|row| row["status"] == "error").count();
+            let rendered = rows.iter().filter(|row| row["status"] == "ok").count();
             cache::report(
                 &r.output_path,
                 &json!({"schema_version":127,"completed":false,
                 "processed":rows.len(),"last_river":id,
-                "summary":{"requested":r.river_ids.len(),"rendered":rows.len()-failures,"failed":failures},
-                "cache":{"reused":reused_count,"rebuilt":rows.len()-failures-reused_count}}),
+                "summary":{"requested":r.river_ids.len(),"rendered":rendered,"failed":failures},
+                "cache":{"reused":reused_count,"rebuilt":rendered-reused_count}}),
             )?;
         }
         fs::remove_dir_all(&work).map_err(|e| e.to_string())?;
@@ -442,14 +502,23 @@ pub(super) fn run(mut r: Request) -> Result<Value, String> {
     {
         return Err("native build retained state was not released".into());
     }
-    let failed = rows.iter().filter(|row| row["status"] != "ok").count();
+    let failed = rows.iter().filter(|row| row["status"] == "error").count();
+    let deferred = rows
+        .iter()
+        .filter(|row| row["status"] == "deferred")
+        .count();
+    let review_required = rows
+        .iter()
+        .filter(|row| row["status"] == "review_required")
+        .count();
+    let rendered = rows.len() - failed - deferred - review_required;
     let mut report = json!({"schema_version":127,"completed":true,
         "scope":"native river, area, standing-water, global data and optional complete website publication",
         "publication":publication,
         "waterbodies":waterbodies,
         "areas":{"enabled":r.areas,"index_prepared":!area_index.is_null(),"index":area_index},
-        "cache":{"incremental":r.incremental,"reused":reused_count,"rebuilt":rows.len()-failed-reused_count},
-        "summary":{"requested":rows.len(),"rendered":rows.len()-failed,"failed":failed},
+        "cache":{"incremental":r.incremental,"reused":reused_count,"rebuilt":rendered-reused_count},
+        "summary":{"requested":rows.len(),"rendered":rendered,"failed":failed},
         "dataset_counts":imported["dataset_counts"],"workers":r.workers,"batch_size":r.batch_size,
         "structural_qa":structural_qa,
         "timings":{"import_seconds":import_seconds,"index_seconds":index_seconds,
@@ -462,6 +531,20 @@ pub(super) fn run(mut r: Request) -> Result<Value, String> {
             "dataset_bytes":store.dataset_bytes,"regional_bytes":store.regional_bytes}});
     if let Some(selection) = selection_report {
         report["selection"] = selection;
+    }
+    if let Some(limits) = job_limits {
+        report["job_limits"] = limits;
+    }
+    if let Some(review) = &r.review {
+        report["review_state_path"] = json!(review.state_path);
+        let s = &mut report["summary"];
+        s["deferred"] = json!(deferred);
+        s["review_required"] = json!(review_required);
+        s["requested_rivers"] = json!(rows.len());
+        s["rendered_rivers"] = json!(rendered);
+        s["failed_rivers"] = json!(failed);
+        s["deferred_rivers"] = json!(deferred);
+        s["review_required_rivers"] = json!(review_required);
     }
     cache::report(&r.output_path, &report)?;
     // Remove all private files before acknowledging the completed directory.

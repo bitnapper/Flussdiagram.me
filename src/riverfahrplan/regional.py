@@ -1593,6 +1593,11 @@ def make_parser():
         help="regionaler OSM-PBF-Extrakt; kann mehrfach angegeben werden",
     )
     parser.add_argument("--output", type=Path, required=True)
+    parser.add_argument("--build-engine", choices=["python", "rust"], default="python",
+                        help="rust: zusammenhängender nativer Build mit site/-Snapshot; Standard python bis zur regionalen Betriebsabnahme")
+    parser.add_argument("--runtime-config", type=Path, help="native GEOS-/PROJ-Hostkonfiguration für --build-engine rust")
+    parser.add_argument("--web-assets", type=Path, help="eigener Webressourcenbestand für --build-engine rust")
+    parser.add_argument("--review-state", type=Path, help="native Review-State-Datei; Standard neben dem Ausgabeordner")
     parser.add_argument("--osmium-command", default="osmium")
     parser.add_argument("--model-backend", choices=["python", "rust", "compare", "native"], default="python",
                         help="portierte Modell-, QA- und statische Exportstufen (Standard: python)")
@@ -1661,6 +1666,11 @@ def make_parser():
 
 def main():
     args = make_parser().parse_args()
+    if args.build_engine == "rust":
+        from .regional_native_cli import run
+        return run(args, make_parser(), sys.argv[1:])
+    if args.runtime_config or args.web_assets or args.review_state:
+        make_parser().error("--runtime-config, --web-assets und --review-state benötigen --build-engine rust")
     if args.model_backend != "python" and not args.rust_command:
         make_parser().error("--model-backend requires --rust-command")
     if args.areas_backend not in {None, "python"} and not args.rust_command:

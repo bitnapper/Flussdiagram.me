@@ -8,6 +8,7 @@ import json
 from pathlib import Path
 from dataclasses import asdict
 from riverfahrplan import svg_renderer as svg
+from riverfahrplan.build_deferrals import DEFERRALS
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -28,7 +29,8 @@ def defaults():
     return dict(schema_version=1, profile='reference-20261020',
                 filters=plan['filters'], casefold=plan['casefold'], whitespace=plan['whitespace'],
                 model_configuration=model, svg_request=plan['svg_request'],
-                layouts={name:asdict(layout) for name,layout in svg.SVG_LAYOUT_PRESETS.items()})
+                layouts={name:asdict(layout) for name,layout in svg.SVG_LAYOUT_PRESETS.items()},
+                review_decisions=DEFERRALS)
 
 
 if __name__ == '__main__':
