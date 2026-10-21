@@ -554,5 +554,20 @@
     "networkx": "3.7",
     "pytest": "9.1.1"
   },
-  "scope": "Functional tests, static checks and packaging. Installed real-PBF selection acceptance is recorded separately; no performance/RSS claim."
+  "scope": "Functional tests, static checks and packaging. Installed real-PBF selection acceptance is recorded separately; no performance/RSS claim.",
+  "post_suite_validation": {
+    "acceptance_implementation_commit": "6688d33e3b3bcfd72ed1f2c18c1969c4af44de19",
+    "changes": [
+      "scripts/check-native-regional-cli.py",
+      "pyproject.toml"
+    ],
+    "scope": "Acceptance reference adapter correction and package-data globs only; production src/rust and tests unchanged after the full suite. Final wheel and installed real-PBF acceptance verify these changes.",
+    "production_and_test_blobs_unchanged": true,
+    "pyproject_git_blob_sha": "ad64fdf1eccb593a0094036aa23634d37fb06908",
+    "wheel_smoke": {
+      "exit_code": 0,
+      "log_sha256": "7e8984cdbcf6e779debb4445a9b99fb26f425d74d3cb94cb99b022fc887aa440",
+      "log": "Processing ./.\n  Installing build dependencies: started\n  Installing build dependencies: finished with status 'done'\n  Getting requirements to build wheel: started\n  Getting requirements to build wheel: finished with status 'done'\n  Preparing metadata (pyproject.toml): started\n  Preparing metadata (pyproject.toml): finished with status 'done'\nBuilding wheels for collected packages: osm-river-fahrplan\n  Building wheel for osm-river-fahrplan (pyproject.toml): started\n  Building wheel for osm-river-fahrplan (pyproject.toml): finished with status 'done'\n  Created wheel for osm-river-fahrplan: filename=osm_river_fahrplan-0.1.0-py3-none-any.whl size=1232534 sha256=e5ae53e20a1f0b23a5554c56cc9dec717ded0dc9eb53444091710e01fc2c3e3e\n  Stored in directory: /tmp/pip-ephem-wheel-cache-f3qlcx8k/wheels/30/f7/33/65692233f1f758bc72be2c10062476098c03186a7f61dde5ca\nSuccessfully built osm-river-fahrplan\n\n[notice] A new release of pip is available: 26.2.1 -> 26.2.2\n[notice] To update, run: pip install --upgrade pip\nProcessing /tmp/tmp.GwOjNak16Q/wheels/osm_river_fahrplan-0.1.0-py3-none-any.whl\nRequirement already satisfied: requests>=2.31 in /root/.local/lib/python3.12/site-packages (from osm-river-fahrplan==0.1.0) (2.34.2)\nRequirement already satisfied: networkx>=3.2 in /root/.local/lib/python3.12/site-packages (from osm-river-fahrplan==0.1.0) (3.7)\nRequirement already satisfied: pyproj>=3.6 in /root/.local/lib/python3.12/site-packages (from osm-river-fahrplan==0.1.0) (3.8.0)\nRequirement already satisfied: shapely>=2.0 in /root/.local/lib/python3.12/site-packages (from osm-river-fahrplan==0.1.0) (2.2.0)\nRequirement already satisfied: certifi in /root/.local/lib/python3.12/site-packages (from pyproj>=3.6->osm-river-fahrplan==0.1.0) (2026.10.19)\nRequirement already satisfied: charset_normalizer<4,>=2 in /opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/site-packages (from requests>=2.31->osm-river-fahrplan==0.1.0) (3.5.2)\nRequirement already satisfied: idna<4,>=2.5 in /opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/site-packages (from requests>=2.31->osm-river-fahrplan==0.1.0) (3.19)\nRequirement already satisfied: urllib3<3,>=1.26 in /root/.local/lib/python3.12/site-packages (from requests>=2.31->osm-river-fahrplan==0.1.0) (2.8.0)\nRequirement already satisfied: numpy>=1.26 in /opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/site-packages (from shapely>=2.0->osm-river-fahrplan==0.1.0) (2.3.5)\nInstalling collected packages: osm-river-fahrplan\nSuccessfully installed osm-river-fahrplan-0.1.0\nWheel smoke test passed.\n"
+    }
+  }
 }
