@@ -135,8 +135,8 @@ nativen Veröffentlichungsweg durch Hauptlauf, Zähler und Diagnosefakten. Schem
 direkt für River-JSON. Python rekonstruiert dort kein RiverModel mehr. Compare und
 bisherige APIs bleiben erhalten. [Vertrag](docs/compact-native-model-publication.md).
 Schema 127 verbindet PBF-Import, begrenzte Modellbatches und Gewässerdateien in
-einem direkt aufrufbaren Rust-Auftrag. Der Plan wird vorerst mit einem Python-
-Helfer vorbereitet. [Cache und Wiederaufnahme](docs/native-river-cache.md) laufen
+einem direkt aufrufbaren Rust-Auftrag. Der Plan kann mit dem nativen Einstieg
+oder dem Python-Referenzhelfer vorbereitet werden. [Cache und Wiederaufnahme](docs/native-river-cache.md) laufen
 im Rust-Auftrag. Die optionale [Gebietszuordnung](docs/native-river-areas.md)
 ergänzt Hauptlauf- und Abzweigmetadaten vor der Checkpoint-Veröffentlichung;
 der optionale [Wasserflächen-Snapshot](docs/native-river-waterbodies.md) ergänzt
@@ -145,13 +145,13 @@ verbundene stehende Gewässer mit Detaildaten und radialen SVGs. Die optionale
 zusammenhängenden `site/`-Snapshot mit Manifest, Gesamtkatalog, Browserindex und
 Kacheln. Die optionale [Website-Finalisierung](docs/native-website-finalization.md)
 ergänzt versionierte Webressourcen, Objektindex, SEO-Seiten und Sitemaps im selben
-Snapshot. Das installierte native Laufzeitprofil und die abschließende regionale
-Integration bleiben offen.
+Snapshot. Die abschließende regionale CLI-Integration bleibt offen.
 [Aufruf, Fehlervertrag und Abnahme](docs/native-river-build.md).
 Der [installierbare native Einstieg](docs/native-runtime-profile.md) ergänzt
 `--native-build` mit eingebetteten Regeln, Unicode, Layouts und CSS sowie
 expliziten GEOS-/PROJ-Hostbindungen. Er unterstützt auch die Website-Ausgabe;
-die automatische regionale Auswahl und die regionale CLI-Integration bleiben separat.
+die [regionale Auswahl](docs/native-regional-selection.md) ergänzt automatische
+Q-/R-/W-Ziele und eine optionale Bounding Box. Die regionale CLI-Integration bleibt separat.
 `scripts/build-regional-site.sh` bleibt
 für bereits separat gerenderte Ausgabeordner erhalten.
 Vor einer Fortsetzung immer den tatsächlichen Stand von `main` und offener Pull
