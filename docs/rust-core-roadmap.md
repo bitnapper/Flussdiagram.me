@@ -194,3 +194,15 @@ gehaltenen PBF-Quelle. Der [Rust-Modus im regionalen Standardaufruf](native-regi
 übernimmt jetzt Review-State und automatische Threadwahl. Operative Standard-
 umschaltung, vollständige regionale Betriebsabnahme und kontrollierter
 Gesamtzeit-/Speichervergleich bleiben abschließende Arbeit.
+
+
+## Operative Einbindung
+
+Die [operativen Einstiegspunkte](native-operational-build.md) erlauben jetzt
+`BUILD_ENGINE=rust` für Make und Buildscript. Uploads verwenden dann ausschließlich
+`OUTPUT/site/`; offizielle Catchments bleiben ein separater Python-Nachlauf.
+Die [vollständige Niedersachsen-Abnahme](native-full-region.md) prüft die
+ungefilterte Auswahl, Cache-Wiederverwendung und Reparatur des Webindex.
+Ihr maschineller Abschlussstatus ist maßgeblich; ein Fortschrittscheckpoint
+ist keine Abnahme. Die globale Standardumschaltung und der kontrollierte
+Gesamtzeit-/Speichervergleich bleiben getrennte Abschlussarbeiten.

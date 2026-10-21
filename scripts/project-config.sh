@@ -10,6 +10,12 @@ elif [ -n "${RIVERFAHRPLAN_CONFIG-}" ]; then
 fi
 : "${BUILD_OUTPUT=dist-germany}"
 : "${BUILD_JOBS=14}"
+: "${BUILD_ENGINE=python}"
+: "${BUILD_RUST_COMMAND=}"
+: "${BUILD_RUNTIME_CONFIG=}"
+: "${BUILD_CATCHMENTS=nlwkn}"
+: "${BUILD_CATCHMENT_JOBS=4}"
+: "${BUILD_CATCHMENT_CACHE=var/catchments/nlwkn-all.geojson}"
 
 validate_pbf_regions() {
     if [ -z "${PBF_REGIONS-}" ]; then

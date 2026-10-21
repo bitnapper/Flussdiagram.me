@@ -7,3 +7,13 @@ PBF_REGIONS='europe/dach'
 # State extracts: europe/germany/hamburg, europe/germany/niedersachsen, ...
 BUILD_OUTPUT='dist-germany'
 BUILD_JOBS=14
+BUILD_ENGINE=python
+BUILD_CATCHMENTS=nlwkn
+# Native operation (after installing/configuring the runtime):
+# BUILD_ENGINE=rust
+# BUILD_JOBS=auto
+# BUILD_RUST_COMMAND=/absolute/prefix/bin/riverfahrplan-catalogue-geometry
+# BUILD_RUNTIME_CONFIG=/absolute/runtime.json
+# BUILD_CATCHMENTS=none  # or nlwkn as a separate Python step after Rust
+# BUILD_CATCHMENT_JOBS=4
+# BUILD_CATCHMENT_CACHE=var/catchments/nlwkn-all.geojson

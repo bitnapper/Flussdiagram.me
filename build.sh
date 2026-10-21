@@ -10,24 +10,65 @@ cd "$repo_root"
 # Normal builds clear the output first; resume/incremental builds retain it.
 # Usage: ./build.sh [--resume|--incremental] [other regional-build options]
 build_output=$BUILD_OUTPUT
-expect_output=0
+build_engine=$BUILD_ENGINE
+build_rust_command=$BUILD_RUST_COMMAND
+build_runtime_config=$BUILD_RUNTIME_CONFIG
+build_jobs=$BUILD_JOBS
+expect_setting=
 clean_output=1
 for argument in "$@"; do
-    if [ "$expect_output" = 1 ]; then
-        build_output=$argument
-        expect_output=0
+    if [ -n "$expect_setting" ]; then
+        case "$expect_setting" in
+            output) build_output=$argument ;;
+            engine) build_engine=$argument ;;
+            rust) build_rust_command=$argument ;;
+            runtime) build_runtime_config=$argument ;;
+            jobs) build_jobs=$argument ;;
+        esac
+        expect_setting=
     else
         case "$argument" in
             --resume|--incremental) clean_output=0 ;;
-            --output) expect_output=1 ;;
+            --output) expect_setting=output ;;
             --output=*) build_output=${argument#--output=} ;;
+            --build-engine) expect_setting=engine ;;
+            --build-engine=*) build_engine=${argument#--build-engine=} ;;
+            --rust-command) expect_setting=rust ;;
+            --rust-command=*) build_rust_command=${argument#--rust-command=} ;;
+            --runtime-config) expect_setting=runtime ;;
+            --runtime-config=*) build_runtime_config=${argument#--runtime-config=} ;;
+            --jobs) expect_setting=jobs ;;
+            --jobs=*) build_jobs=${argument#--jobs=} ;;
         esac
     fi
 done
 
-if [ "$expect_output" = 1 ] || [ -z "$build_output" ]; then
-    echo "Fehler: --output benötigt ein Verzeichnis." >&2
+if [ -n "$expect_setting" ] || [ -z "$build_output" ]; then
+    echo "Fehler: Build-Option benötigt einen Wert oder --output ist leer." >&2
     exit 2
+fi
+
+case "$build_engine" in
+    python|rust) ;;
+    *) echo "Fehler: BUILD_ENGINE muss python oder rust sein." >&2; exit 2 ;;
+esac
+case "$BUILD_CATCHMENTS" in
+    none|nlwkn) ;;
+    *) echo "Fehler: BUILD_CATCHMENTS muss none oder nlwkn sein." >&2; exit 2 ;;
+esac
+if [ "$BUILD_CATCHMENTS" = nlwkn ] && ! printf '%s\n' "$BUILD_CATCHMENT_JOBS" | awk '/^[0-9]+$/ && $0+0 >= 1 && $0+0 <= 32 { valid=1 } END { exit !valid }'; then
+    echo "Fehler: BUILD_CATCHMENT_JOBS muss zwischen 1 und 32 liegen." >&2
+    exit 2
+fi
+if [ "$build_engine" = rust ]; then
+    if [ ! -x "$build_rust_command" ] || [ ! -s "$build_runtime_config" ]; then
+        echo "Fehler: Rust benötigt BUILD_RUST_COMMAND (ausführbar) und BUILD_RUNTIME_CONFIG (Hostkonfiguration), oder entsprechende CLI-Optionen." >&2
+        exit 2
+    fi
+    if [ "$build_jobs" != auto ] && ! printf '%s\n' "$build_jobs" | awk '/^[0-9]+$/ && $0+0 >= 1 && $0+0 <= 32 { valid=1 } END { exit !valid }'; then
+        echo "Fehler: Rust --jobs muss auto oder 1..32 sein." >&2
+        exit 2
+    fi
 fi
 
 if [ "$BUILD_JOBS" != auto ] && ! printf '%s\n' "$BUILD_JOBS" | awk '/^[0-9]+$/ && $0+0 > 0 { valid=1 } END { exit !valid }'; then
@@ -76,12 +117,20 @@ if [ "$clean_output" = 1 ] && { [ -e "$build_output" ] || [ -L "$build_output" ]
     find "$cleanup_dir" -mindepth 1 -maxdepth 1 -exec rm -rf -- {} +
 fi
 
-exec bash scripts/notify-job.sh --label Build --report "$build_output/build-report.json" -- \
-    riverfahrplan-regional-build \
-    --jobs "$BUILD_JOBS" \
-    --catchments nlwkn \
-    --catchment-jobs 4 \
-    --catchment-cache var/catchments/nlwkn-all.geojson \
-    --layout-preset metro \
-    --output "$BUILD_OUTPUT" \
-    "$@"
+if [ "$build_engine" = rust ]; then
+    set -- riverfahrplan-regional-build --build-engine rust \
+        --rust-command "$build_rust_command" --runtime-config "$build_runtime_config" \
+        --jobs "$BUILD_JOBS" --layout-preset metro --output "$BUILD_OUTPUT" "$@"
+    if [ "$BUILD_CATCHMENTS" = nlwkn ]; then
+        set -- sh scripts/native-build-with-catchments.sh "$build_output" \
+            "$BUILD_CATCHMENT_CACHE" "$BUILD_CATCHMENT_JOBS" -- "$@"
+    fi
+else
+    if [ "$BUILD_CATCHMENTS" = nlwkn ]; then
+        set -- --catchments nlwkn --catchment-jobs "$BUILD_CATCHMENT_JOBS" \
+            --catchment-cache "$BUILD_CATCHMENT_CACHE" "$@"
+    fi
+    set -- riverfahrplan-regional-build --jobs "$BUILD_JOBS" \
+        --layout-preset metro --output "$BUILD_OUTPUT" "$@"
+fi
+exec bash scripts/notify-job.sh --label Build --report "$build_output/build-report.json" -- "$@"

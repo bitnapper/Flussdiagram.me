@@ -1,0 +1,138 @@
+"""Operational routing with local command doubles; never upload or notify externally."""
+import json
+import os
+from pathlib import Path
+import shutil
+import subprocess
+
+import pytest
+
+ROOT = Path(__file__).parents[1]
+
+
+@pytest.fixture
+def project(tmp_path):
+    root = tmp_path/'project'; root.mkdir()
+    for relative in ['build.sh', 'upload.sh', 'scripts/project-config.sh', 'scripts/notify-job.sh',
+                     'scripts/native-build-with-catchments.sh']:
+        target = root/relative; target.parent.mkdir(exist_ok=True); shutil.copy2(ROOT/relative, target)
+    commands = root/'commands'; commands.mkdir(); log = root/'calls.jsonl'
+    program = '''#!/usr/bin/env python3
+import json,os,sys
+from pathlib import Path
+name=Path(sys.argv[0]).name;args=sys.argv[1:]
+with Path(os.environ['CALL_LOG']).open('a') as f:f.write(json.dumps([name,args])+'\\n')
+if name=='riverfahrplan-regional-build':
+ output=None
+ for i,arg in enumerate(args):
+  if arg=='--output':output=args[i+1]
+  if arg.startswith('--output='):output=arg.split('=',1)[1]
+ out=Path(output);out.mkdir(exist_ok=True)
+ if os.environ.get('MOCK_BUILD_FAIL'):raise SystemExit(7)
+ (out/'build-report.json').write_text(json.dumps({'summary':{'rendered_rivers':3,'failed_rivers':0,'requested_rivers':3},'cache':{'reused':2}}))
+ (out/'site').mkdir(exist_ok=True)
+if name=='riverfahrplan-catchments' and os.environ.get('MOCK_CATCHMENT_FAIL'):raise SystemExit(9)
+'''
+    for name in ['riverfahrplan-regional-build', 'riverfahrplan-catchments', 'apprise', 'rsync']:
+        path = commands/name; path.write_text(program); path.chmod(0o755)
+    worker = root/'worker'; worker.write_text('#!/bin/sh\nexit 0\n'); worker.chmod(0o755)
+    runtime = root/'runtime.json'; runtime.write_text('{}')
+    config = root/'test.conf'; config.write_text("BUILD_OUTPUT='dist-test'\nBUILD_JOBS=auto\n")
+    source = root/'input.pbf'; source.write_bytes(b'fixture')
+    env = {**os.environ, 'RIVERFAHRPLAN_CONFIG': str(config), 'PATH': str(commands)+os.pathsep+os.environ['PATH'], 'CALL_LOG': str(log)}
+    return root, config, source, env, log
+
+
+def configure(project, engine='rust', catchments='none', extra=''):
+    root, config, *_ = project
+    config.write_text(f"BUILD_OUTPUT='dist-test'\nBUILD_JOBS=auto\nBUILD_ENGINE={engine}\nBUILD_CATCHMENTS={catchments}\nBUILD_RUST_COMMAND='{root/'worker'}'\nBUILD_RUNTIME_CONFIG='{root/'runtime.json'}'\n"+extra)
+
+
+def calls(project):
+    p = project[-1]
+    return [json.loads(line) for line in p.read_text().splitlines()] if p.exists() else []
+
+
+@pytest.mark.parametrize('incremental', [False, True])
+@pytest.mark.parametrize('catchments', ['none', 'nlwkn'])
+@pytest.mark.parametrize('equals_output', [False, True])
+def test_native_operational_build_routes_correctly(project, incremental, catchments, equals_output):
+    configure(project, catchments=catchments); root, _, source, env, _ = project
+    output = root/'dist-override'; output.mkdir(); (output/'build-report.json').write_text('{}'); (output/'old').write_text('old')
+    review = root/'dist-override-review-state.json'; review.write_text('preserve')
+    result = subprocess.run(['sh', 'build.sh', '--pbf-input', str(source),
+                             *(['--output=dist-override'] if equals_output else ['--output', 'dist-override']),
+                             *(['--incremental'] if incremental else [])], cwd=root, env=env, capture_output=True, text=True)
+    assert result.returncode == 0, result.stderr
+    assert (output/'old').exists() == incremental and review.read_text() == 'preserve'
+    invocations = calls(project); name, args = next(c for c in invocations if c[0] == 'riverfahrplan-regional-build')
+    assert args[args.index('--build-engine')+1] == 'rust' and '--catchments' not in args
+    assert args[args.index('--rust-command')+1] == str(root/'worker')
+    helper = [a for n,a in invocations if n == 'riverfahrplan-catchments']
+    assert bool(helper) == (catchments == 'nlwkn')
+    if helper: assert helper[0][helper[0].index('--output')+1] == 'dist-override/site'
+    notification = next(a for n,a in invocations if n == 'apprise')
+    assert '1 neu gebaut, 2 wiederverwendet' in notification[notification.index('--body')+1]
+
+
+def test_old_python_configuration_is_preserved(project):
+    root, _, source, env, _ = project
+    result = subprocess.run(['sh', 'build.sh', '--pbf-input', str(source)], cwd=root, env=env, capture_output=True, text=True)
+    assert result.returncode == 0, result.stderr
+    args = next(a for n,a in calls(project) if n == 'riverfahrplan-regional-build')
+    assert '--catchments' in args and args[args.index('--catchments')+1] == 'nlwkn'
+    assert '--build-engine' not in args
+
+
+@pytest.mark.parametrize('failure', ['runtime', 'worker', 'jobs', 'engine', 'catchments'])
+def test_bad_native_configuration_preserves_existing_output(project, failure):
+    configure(project); root, config, source, env, _ = project
+    if failure == 'runtime': (root/'runtime.json').unlink()
+    if failure == 'worker': (root/'worker').chmod(0o644)
+    if failure == 'jobs': config.write_text(config.read_text()+'BUILD_JOBS=33\n')
+    if failure == 'engine': config.write_text(config.read_text()+'BUILD_ENGINE=other\n')
+    if failure == 'catchments': config.write_text(config.read_text()+'BUILD_CATCHMENTS=other\n')
+    output = root/'dist-test'; output.mkdir(); (output/'build-report.json').write_text('{}'); (output/'keep').write_text('keep')
+    result = subprocess.run(['sh', 'build.sh', '--pbf-input', str(source)], cwd=root, env=env, capture_output=True, text=True)
+    assert result.returncode == 2 and (output/'keep').read_text() == 'keep' and not calls(project)
+
+
+@pytest.mark.parametrize('failure', ['build', 'catchment'])
+def test_native_stage_errors_propagate(project, failure):
+    configure(project, catchments='nlwkn'); root, _, source, env, _ = project
+    env['MOCK_BUILD_FAIL' if failure == 'build' else 'MOCK_CATCHMENT_FAIL'] = '1'
+    result = subprocess.run(['sh', 'build.sh', '--pbf-input', str(source)], cwd=root, env=env, capture_output=True, text=True)
+    assert result.returncode == (7 if failure == 'build' else 9)
+    invocations = calls(project)
+    assert bool([c for c in invocations if c[0] == 'riverfahrplan-catchments']) == (failure != 'build')
+    assert 'Build fehlgeschlagen' in next(a for n,a in invocations if n == 'apprise')[1]
+
+
+@pytest.mark.parametrize('engine', ['python', 'rust'])
+@pytest.mark.parametrize('explicit', [False, True])
+def test_upload_uses_public_directory_and_excludes_native_state(project, engine, explicit):
+    configure(project, engine=engine); root, _, _, env, _ = project
+    expected = 'custom' if explicit else ('dist-test/site' if engine == 'rust' else 'dist-test')
+    public = root/expected; public.mkdir(parents=True); (public/'web-index.json').write_text('{}'); (public/'rivers').mkdir()
+    result = subprocess.run(['sh', 'upload.sh', '--dry-run', *(['--source', expected] if explicit else [])], cwd=root, env=env, capture_output=True, text=True)
+    assert result.returncode == 0, result.stderr
+    args = next(a for n,a in calls(project) if n == 'rsync')
+    assert args[-2] == './'+expected+'/' and '--dry-run' in args
+    assert '--exclude=/.native-publication-state.json' in args
+    assert not any('.well-known' in a for a in args)
+
+
+def test_native_upload_never_falls_back_to_private_root(project):
+    configure(project); root, _, _, env, _ = project
+    private = root/'dist-test'; private.mkdir(); (private/'web-index.json').write_text('{}'); (private/'rivers').mkdir()
+    result = subprocess.run(['sh', 'upload.sh', '--dry-run'], cwd=root, env=env, capture_output=True, text=True)
+    assert result.returncode != 0 and not any(n == 'rsync' for n,a in calls(project))
+
+
+def test_cli_engine_override_is_honored(project):
+    root, _, source, env, _ = project
+    result = subprocess.run(['sh','build.sh','--build-engine=rust','--rust-command',str(root/'worker'),
+        '--runtime-config='+str(root/'runtime.json'),'--pbf-input',str(source),'--jobs=2'], cwd=root, env=env, capture_output=True, text=True)
+    assert result.returncode == 0, result.stderr
+    args = next(a for n,a in calls(project) if n == 'riverfahrplan-regional-build')
+    assert '--build-engine=rust' in args and '--jobs=2' in args and '--catchments' not in args
