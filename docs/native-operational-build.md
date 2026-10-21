@@ -75,7 +75,26 @@ Sitzungsnachweis und nicht als wiederhergestellte Rohlogs festgehalten.
 
 Die [vollständige Niedersachsen-Abnahme](native-full-region.md) über den
 installierten regionalen CLI ist mit drei erfolgreichen Läufen separat gesichert.
-Ein zusätzlicher realer Durchlauf über `make build` und `make incremental`
-bleibt nach dem Verlust seiner vorbereiteten Laufzeitumgebung offen. Ebenfalls
-offen sind der kontrollierte Python/Rust-Zeit-/Speichervergleich und die
-anschließende Entscheidung über den globalen Standard.
+Der zusätzliche reale Durchlauf über `make build` und `make incremental` ist
+inzwischen abgeschlossen (siehe unten). Offen bleiben der kontrollierte
+Python/Rust-Zeit-/Speichervergleich und die anschließende Entscheidung über den
+globalen Standard.
+
+
+## Reale Make-Abnahme nach Wiederherstellung
+
+Der [Make-Nachweis](migration-proofs/native-make-20261021.json) verwendet den
+zusammengeführten Stand von #518, ein neu gebautes/installiertes Release-Binary
+und ein nicht-editierbar installiertes Python-Paket. Die 507 Quell-, Ressourcen-,
+Test- und operativen Dateien sowie der ursprüngliche Niedersachsen-PBF wurden
+gegen Git beziehungsweise den bekannten Eingabehash geprüft.
+
+`make build` und `make incremental` verarbeiten dieselben 28 festgelegten Ziele:
+27 erfolgreich, eine bekannte Zurückstellung, keine Renderfehler. Beide erzeugen
+alle 494 öffentlichen Referenzdateien bytegleich. Der zweite Lauf verwendet alle
+27 Gewässer wieder. Ein alter Cleanup-Marker wird entfernt, der externe
+Review-State bleibt bytegleich, und die Benachrichtigungen melden korrekt
+27 neue beziehungsweise 27 wiederverwendete Gewässer. Apprise wird ausschließlich
+durch ein lokales Aufzeichnungsprogramm ersetzt; Catchments sind abgeschaltet.
+
+Reproduktion: `scripts/check-native-operational-performance.py --phase make --help`.
