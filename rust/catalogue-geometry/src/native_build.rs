@@ -3,6 +3,8 @@
 mod cache;
 #[path = "native_build_publication.rs"]
 mod publication;
+#[path = "native_build_selection.rs"]
+mod selection;
 #[path = "native_build_waterbodies.rs"]
 mod waterbodies;
 #[path = "native_build_website.rs"]
@@ -34,6 +36,8 @@ pub(super) struct Request {
     casefold: HashMap<char, String>,
     whitespace: String,
     river_ids: Vec<String>,
+    #[serde(default)]
+    selection: Option<selection::Request>,
     model_configuration: Value,
     svg_request: Value,
     workers: usize,
@@ -64,6 +68,12 @@ fn identity(id: &str) -> bool {
         && chars.all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '-')
 }
 pub(super) fn validate(r: &Request) -> Result<(), String> {
+    if let Some(selection) = &r.selection {
+        selection::validate(selection)?;
+        if !r.river_ids.is_empty() {
+            return Err("native selection and explicit river IDs are mutually exclusive".into());
+        }
+    }
     if let Some(web) = &r.website {
         website::validate(web)?;
         if !r.publication {
@@ -75,7 +85,7 @@ pub(super) fn validate(r: &Request) -> Result<(), String> {
         || r.paths.is_empty()
         || r.osmium_command.is_empty()
         || r.filters.is_empty()
-        || r.river_ids.is_empty()
+        || r.river_ids.is_empty() && r.selection.is_none()
         || r.river_ids.len() > 100_000
         || r.river_ids
             .iter()
@@ -221,12 +231,19 @@ pub(super) fn run(mut r: Request) -> Result<Value, String> {
     let import_seconds = phase.elapsed().as_secs_f64();
     let phase = Instant::now();
     let data = &store.datasets["region"].0;
-    let (_, links) = crate::raw::groups(
+    let (groups, links) = crate::raw::groups(
         &data.nodes.keys().copied().collect(),
         &data.ways,
         &data.relations,
         None,
     );
+    let selection_report = if let Some(selection) = &r.selection {
+        let (ids, report) = selection::resolve(groups, data, selection)?;
+        r.river_ids = ids;
+        Some(report)
+    } else {
+        None
+    };
     r.model_configuration["finalize"]["way_river_ids"] = json!(links
         .into_iter()
         .map(|(way_id, river_id)| json!({"way_id":way_id,"river_id":river_id}))
@@ -425,7 +442,7 @@ pub(super) fn run(mut r: Request) -> Result<Value, String> {
         return Err("native build retained state was not released".into());
     }
     let failed = rows.iter().filter(|row| row["status"] != "ok").count();
-    let report = json!({"schema_version":127,"completed":true,
+    let mut report = json!({"schema_version":127,"completed":true,
         "scope":"native river, area, standing-water, global data and optional complete website publication",
         "publication":publication,
         "waterbodies":waterbodies,
@@ -442,6 +459,9 @@ pub(super) fn run(mut r: Request) -> Result<Value, String> {
             "area_indices":store.area_indices.len(),"area_bytes":store.area_bytes,
             "regional_indices":store.regional_indices.len(),"json_bytes":store.bytes,
             "dataset_bytes":store.dataset_bytes,"regional_bytes":store.regional_bytes}});
+    if let Some(selection) = selection_report {
+        report["selection"] = selection;
+    }
     cache::report(&r.output_path, &report)?;
     // Remove all private files before acknowledging the completed directory.
     staging.close().map_err(|e| e.to_string())?;

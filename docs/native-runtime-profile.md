@@ -88,8 +88,10 @@ statischen Webressourcen werden separat an den gewählten Ressourcenpfad
 Konfigurationsverzeichnis kopiert werden. Anpassungen an Impressum, Datenschutz
 und `config.js` gehören in diesen expliziten Ressourcenbestand.
 
-Die automatische regionale Auswahl und die Einbindung in den bisherigen
-regionalen Standardaufruf bleiben anschließende Integration. Die abschließende
+Die [automatische regionale Auswahl](native-regional-selection.md) ergänzt
+`--all-rivers`, eine optionale `--region-bbox` und explizite Ausschlüsse.
+Die Einbindung in den bisherigen regionalen Standardaufruf bleibt anschließende
+Integration. Die abschließende
 regionale Abnahme und ein kontrollierter Gesamtzeit-/Speichervergleich bleiben
 erforderlich.
 

@@ -293,6 +293,7 @@ mod tests {
             casefold: HashMap::new(),
             whitespace: " ".into(),
             river_ids: vec!["QTEST".into()],
+            selection: None,
             model_configuration: json!({
                 "features":{"geos_library":library},"start":{"geodesic_runtime":{"library":library}}}),
             svg_request: json!({"stylesheet":"css"}),

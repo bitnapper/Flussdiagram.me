@@ -188,5 +188,7 @@ Der [native Einstieg](native-runtime-profile.md) stellt Regeln, Unicode, Layouts
 und CSS im installierten Binary bereit. Eine explizite Hostkonfiguration bindet
 GEOS und PROJ; die bestehenden ABI-Wrapper prüfen ihre Versionen. Planvorbereitung
 und direkte Ausführung einschließlich Website benötigen kein Python. Exporter
-und Paritätstests bleiben bewusst Python. Automatische regionale Auswahl und
-regionaler Standardaufruf bleiben abschließende Integration.
+und Paritätstests bleiben bewusst Python. Die [regionale Auswahl](native-regional-selection.md)
+ermittelt Q-/R-/W-Ziele mit optionaler Linien-/Gebietsprüfung direkt auf der
+gehaltenen PBF-Quelle. Regionaler Standardaufruf einschließlich Review-State und
+automatischer Workerwahl bleibt abschließende Integration.
