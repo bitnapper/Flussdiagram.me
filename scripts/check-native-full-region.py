@@ -1,4 +1,9 @@
 #!/usr/bin/env python3
+"""Pinned Niedersachsen whole-extract acceptance against the installed #517 runtime.
+
+Use the frozen implementation checkout and its source manifest, not a modified
+working tree. This is a functional/cache check, not a timing comparison.
+"""
 from pathlib import Path
 import argparse,hashlib,json,subprocess,sys,os,time,base64,zlib
 parser=argparse.ArgumentParser(description='Complete fixed-extract installed native CLI acceptance, cache and repair')
@@ -42,7 +47,8 @@ for mode in ['fresh','all_hits','repair_index']:
    time.sleep(5)
  seconds=time.perf_counter()-started
  assert child.returncode==0,(child.returncode,(WORK/f'{mode}-stderr.log').read_text()[-2000:]);b=(out/'build-report.json').read_bytes();(WORK/f'{mode}-report.json').write_bytes(b);r=json.loads(b);assert r['completed'];assert [row['river_id'] for row in r['rivers']]==ids;assert all(n==0 for n in r['retained_after'].values()) and not marker.exists()
- errors=[row for row in r['rivers'] if row['status']=='error'];review=[row for row in r['rivers'] if row['status'] in ['deferred','review_required']];assert len(review)==1 and review[0]['river_id']=='Q258109' and review[0]['status']=='deferred'
+ errors=[row for row in r['rivers'] if row['status']=='error'];assert not errors, errors
+ review=[row for row in r['rivers'] if row['status'] in ['deferred','review_required']];assert len(review)==1 and review[0]['river_id']=='Q258109' and review[0]['status']=='deferred'
  actual=public_hashes();assert all(actual.get(k)==v for k,v in anchors.items());assert {row['river_id']:row['qa'] for row in r['rivers'] if row['river_id'] in anchor_qa}==anchor_qa
  if mode=='fresh':base_files=actual;first=r;(WORK/'public-files-sha256.json').write_text(json.dumps(actual,sort_keys=True));proof['fresh_report']=pack(b)
  else:

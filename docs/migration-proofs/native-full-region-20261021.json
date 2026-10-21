@@ -515,11 +515,11 @@
   "scope": "Full-extract functional acceptance, cache and repair. No controlled Python/Rust speed or RSS claim.",
   "progress": {
     "mode": "fresh",
-    "processed": 4300,
-    "seconds": 845.1736040220003,
+    "processed": 6224,
+    "seconds": 1100.2152849719996,
     "summary": {
       "failed": 0,
-      "rendered": 4299,
+      "rendered": 6223,
       "requested": 12085
     }
   },
