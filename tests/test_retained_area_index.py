@@ -217,3 +217,23 @@ def test_area_record_field_order_matches_python(worker):
         with AreaIndex(dataset,backend='rust',rust_command=session) as index:
             assert json.dumps(index.areas,ensure_ascii=False)==json.dumps(expected.areas,ensure_ascii=False)
             assert json.dumps(index.containing_point(0.5,0.5),ensure_ascii=False)==json.dumps(expected.containing_point(0.5,0.5),ensure_ascii=False)
+
+
+def test_large_unused_boundary_input_fits_retained_polygon_budget(worker):
+    # A large import payload must not reserve 16x its serialized size after
+    # construction. Polygon/query results and held ownership stay unchanged.
+    dataset = data('hole')
+    expected = AreaIndex(dataset)
+    with RustWorkerSession(worker, cache_limit_bytes=4 * 1024 * 1024) as session:
+        before = session.stats()
+        with AreaIndex(dataset, backend='rust', rust_command=session) as clean:
+            clean_estimate = clean.estimated_bytes
+        dataset.relations[20].tags['source'] = 'unused provenance ' * 40_000
+        for ident in range(100, 10_100):
+            dataset.nodes[ident] = OsmNode(ident, 40., 40.)
+        with AreaIndex(dataset, backend='rust', rust_command=session) as index:
+            assert index.estimated_bytes == clean_estimate < 4 * 1024 * 1024
+            assert index.areas == expected.areas
+            for point in [(.5, .5), (1., 1.), (0., .5), (40., 40.)]:
+                assert index.containing_point(*point) == expected.containing_point(*point)
+        assert session.stats() == before and not threads(session)
