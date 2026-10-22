@@ -1,6 +1,8 @@
 //! Bounded native selection and model composition. No Python scheduling between stages.
 #[path = "worker_batch_parallel.rs"]
 mod parallel;
+#[path = "worker_batch_trace.rs"]
+pub(super) mod trace;
 use super::*;
 use std::time::Instant;
 
@@ -171,6 +173,7 @@ impl Store {
         options: Options,
         selection_seconds: f64,
     ) -> Result<Value, String> {
+        trace::snapshot("model_start", Some(&job.river_id), self);
         let mut config = configuration.clone();
         config["start"]["river_id"] = json!(job.river_id);
         let config: Configuration = serde_json::from_value(config).map_err(|e| e.to_string())?;
@@ -188,6 +191,7 @@ impl Store {
             state["dataset_snapshot"] = json!({"key":dataset_key,"revision":revision});
             self.put(job.save_as.clone(), state)?;
             timings.insert(phase.into(), json!(started.elapsed().as_secs_f64()));
+            trace::snapshot(phase, Some(&job.river_id), self);
             macro_rules! stage {
                 ($name:literal, $module:ident, $config:expr) => {{
                     phase = $name;
@@ -199,6 +203,7 @@ impl Store {
                         |data, state| crate::$module::build(data, state, $config),
                     )?;
                     timings.insert(phase.into(), json!(started.elapsed().as_secs_f64()));
+                    trace::snapshot(phase, Some(&job.river_id), self);
                 }};
             }
             stage!("features", model_features, config.features);
@@ -218,6 +223,7 @@ impl Store {
                     &job.river_id,
                 )?);
                 timings.insert(phase.into(), json!(started.elapsed().as_secs_f64()));
+                trace::snapshot(phase, Some(&job.river_id), self);
             }
             if let Some(file) = &job.publication {
                 phase = "publication_records";
@@ -234,6 +240,7 @@ impl Store {
                 ack["key"] = json!(job.save_as);
                 publication = Some(ack);
                 timings.insert(phase.into(), json!(started.elapsed().as_secs_f64()));
+                trace::snapshot(phase, Some(&job.river_id), self);
             }
             if let Some(file) = &job.publication {
                 if let Some(path) = &file.geojson_output_path {
@@ -250,6 +257,7 @@ impl Store {
                     ack["key"] = json!(job.save_as);
                     geojson = Some(ack);
                     timings.insert(phase.into(), json!(started.elapsed().as_secs_f64()));
+                    trace::snapshot(phase, Some(&job.river_id), self);
                 }
             }
             if options.prepare_metadata {
@@ -269,6 +277,7 @@ impl Store {
                 ack["key"] = json!(job.save_as);
                 metadata = Some(ack);
                 timings.insert(phase.into(), json!(started.elapsed().as_secs_f64()));
+                trace::snapshot(phase, Some(&job.river_id), self);
             }
             phase = "result";
             started = Instant::now();
@@ -293,9 +302,12 @@ impl Store {
             drop(state);
             let retained = self.put(job.save_as.clone(), Value::Object(result))?;
             timings.insert(phase.into(), json!(started.elapsed().as_secs_f64()));
+            trace::snapshot(phase, Some(&job.river_id), self);
             Ok(retained)
         })();
+        trace::snapshot("before_dataset_release", Some(&job.river_id), self);
         self.discard_batch_key(&dataset_key);
+        trace::snapshot("after_dataset_release", Some(&job.river_id), self);
         match result {
             Ok(retained) => {
                 let mut row = json!({"river_id":job.river_id,"status":"ok",
@@ -339,6 +351,7 @@ impl Store {
                     let _ = std::fs::remove_file(&job.publication.as_ref().unwrap().output_path);
                 }
                 timings.insert(phase.into(), json!(started.elapsed().as_secs_f64()));
+                trace::snapshot(phase, Some(&job.river_id), self);
                 self.discard_batch_key(&job.save_as);
                 Ok(json!({"river_id":job.river_id,"status":"error",
                         "error":{"phase":phase,"message":message},"phase_seconds":timings}))
