@@ -1,5 +1,5 @@
 //! Boundary polygon assembly and exact GEOS area membership.
-use crate::geos::{Context, Geometry};
+use crate::geos::{Context, Geometry, SpatialIndex};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use std::collections::{HashMap, HashSet};
@@ -82,7 +82,7 @@ impl Request {
     // Estimate the retained polygons and compact records, not the transient
     // serialized boundary input. GEOS has no portable allocator-size API: allow
     // 128 bytes per contributing coordinate, 1024 per ring and 2048 per area,
-    // plus 16 times the compact record JSON. Count repeated Way membership each
+    // plus 256 bytes per area for the spatial tree, and 16 times the compact record JSON. Count repeated Way membership each
     // time. Invalid/incomplete candidate polygons may conservatively count too.
     pub(crate) fn estimated_retained_bytes(&self) -> Result<usize, String> {
         let ways: HashMap<_, _> = self.ways.iter().map(|w| (w.key, w)).collect();
@@ -206,7 +206,7 @@ fn add_retained_area_estimate<'a>(
     let metadata = serde_json::to_vec(record).map_err(|e| e.to_string())?.len();
     *bytes = metadata
         .checked_mul(16)
-        .and_then(|n| n.checked_add(2048))
+        .and_then(|n| n.checked_add(2048 + 256))
         .and_then(|n| bytes.checked_add(n))
         .ok_or(overflow)?;
     for way in ways {
@@ -360,7 +360,9 @@ fn with_index<T>(
 }
 fn query(
     context: &Context,
-    areas: &[(Value, Geometry<'_>)],
+    records: &[Value],
+    polygons: &[Geometry<'_>],
+    index: &SpatialIndex<'_>,
     mode: Mode,
     coordinates: Vec<[f64; 2]>,
 ) -> Result<Value, String> {
@@ -375,14 +377,21 @@ fn query(
         Mode::Point if coordinates.len() == 1 => Some(context.point(coordinates[0])?),
         Mode::Point => return Err("area point requires one coordinate".into()),
     };
-    for (record, polygon) in areas {
-        let mut area = record.clone();
+    // STRtree filters by inclusive envelopes only. Exact predicates below still
+    // decide holes, boundary-only contact and positive-length interior overlap.
+    let candidates = match &target {
+        Some(target) => {
+            let mut ids = index.query(target)?;
+            // Preserve input order for ties in the stable public record sort.
+            ids.sort_unstable();
+            ids
+        }
+        None => (0..records.len()).collect(),
+    };
+    for id in candidates {
+        let polygon = &polygons[id];
+        let mut point_match = None;
         if let Some(target) = &target {
-            let a = polygon.bounds()?;
-            let b = target.bounds()?;
-            if a[0] > b[2] || b[0] > a[2] || a[1] > b[3] || b[1] > a[3] {
-                continue;
-            }
             if mode == Mode::Intersect {
                 if polygon
                     .intersection(target)?
@@ -396,12 +405,17 @@ fn query(
                 if !polygon.covers(target)? {
                     continue;
                 }
-                area["match"] = json!(if polygon.contains(target)? {
+                point_match = Some(if polygon.contains(target)? {
                     "interior"
                 } else {
                     "boundary"
                 });
             }
+        }
+        // Copy metadata only for actual matches, never for rejected candidates.
+        let mut area = records[id].clone();
+        if let Some(point_match) = point_match {
+            area["match"] = json!(point_match);
         }
         result.push(area);
     }
@@ -426,7 +440,9 @@ pub fn run() -> Result<Value, String> {
     let mode = request.mode;
     let coordinates = request.coordinates.clone();
     with_index(request, |context, areas| {
-        query(context, &areas, mode, coordinates)
+        let (records, polygons): (Vec<_>, Vec<_>) = areas.into_iter().unzip();
+        let index = context.spatial_index(&polygons)?;
+        query(context, &records, &polygons, &index, mode, coordinates)
     })
 }
 
@@ -469,16 +485,36 @@ impl Index {
             .name("retained-areas".into())
             .spawn(move || {
                 let result = with_index(request, |context, areas| {
-                    let initial = query(context, &areas, Mode::Index, Vec::new())?;
+                    let (records, polygons): (Vec<_>, Vec<_>) = areas.into_iter().unzip();
+                    let index = context.spatial_index(&polygons)?;
+                    let initial = query(
+                        context,
+                        &records,
+                        &polygons,
+                        &index,
+                        Mode::Index,
+                        Vec::new(),
+                    )?;
                     if ready.send(Ok(initial)).is_err() {
                         return Ok(());
                     }
                     while let Ok(job) = receiver.recv() {
                         let result = match job.work {
-                            Work::Single(q) => query(context, &areas, q.mode, q.coordinates),
+                            Work::Single(q) => {
+                                query(context, &records, &polygons, &index, q.mode, q.coordinates)
+                            }
                             Work::Batch(queries) => queries
                                 .into_iter()
-                                .map(|q| query(context, &areas, q.mode, q.coordinates))
+                                .map(|q| {
+                                    query(
+                                        context,
+                                        &records,
+                                        &polygons,
+                                        &index,
+                                        q.mode,
+                                        q.coordinates,
+                                    )
+                                })
                                 .collect::<Result<Vec<_>, _>>()
                                 .map(Value::Array),
                         };

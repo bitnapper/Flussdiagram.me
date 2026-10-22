@@ -1,0 +1,62 @@
+{
+  "date": "2026-10-22",
+  "base_commit": "2372f61904dcf6d2b12034f4454029861f298e93",
+  "change": "Reuse a GEOS STRtree for held area candidates; retain exact predicates and stable order",
+  "rust_tests": {
+    "passed": 105,
+    "seconds": 35.99
+  },
+  "integration_tests": {
+    "passed": 360,
+    "seconds": 23,
+    "files": [
+      "test_areas_rust.py",
+      "test_retained_area_index.py",
+      "test_area_query_batch.py",
+      "test_area_file_enrichment.py",
+      "test_area_spatial_queries.py"
+    ]
+  },
+  "new_tests_against_baseline": {
+    "passed": 6,
+    "seconds": 3.13
+  },
+  "format": "cargo fmt --check passed",
+  "build": "cargo build --locked (dev) passed",
+  "benchmark": {
+    "polygons": 5001,
+    "queries_per_batch": 101,
+    "results": [
+      {
+        "binary": "baseline dev build",
+        "setup_seconds": 0.6569336910001766,
+        "query_seconds": [
+          1.0154811659999723,
+          1.1522826899999927,
+          0.9468509040000299,
+          0.8519867310001246
+        ],
+        "median_warm_seconds": 0.9468509040000299,
+        "result_sha256": "b710b1a1415126ea156b8618ea3aff8ab7589258f6c6d41700dfcf67a40ae631"
+      },
+      {
+        "binary": "candidate dev build",
+        "setup_seconds": 0.5810580419999951,
+        "query_seconds": [
+          0.006042641000021831,
+          0.01034724200007986,
+          0.0068422249999002815,
+          0.006264720999979545
+        ],
+        "median_warm_seconds": 0.0068422249999002815,
+        "result_sha256": "b710b1a1415126ea156b8618ea3aff8ab7589258f6c6d41700dfcf67a40ae631"
+      }
+    ]
+  },
+  "limitations": [
+    "Synthetic sparse polygons; dev builds, not release performance.",
+    "No DACH end-to-end or process-memory acceptance.",
+    "Additional spatial-tree budget allowance is an estimate, not measured RSS."
+  ],
+  "reproduce": "python scripts/check-area-spatial-query.py BEFORE_BINARY AFTER_BINARY"
+}
