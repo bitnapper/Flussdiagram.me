@@ -209,7 +209,8 @@ Budget vor dem Polygonaufbau abweisen.
 
 Die neue Schätzung zählt 128 Bytes je beitragender Koordinate, 1024 Bytes je
 beitragendem Way, 2048 Bytes je Gebiet und das 16-Fache der kompakten
-Metadaten-JSON-Länge, zuzüglich 2 MiB Grundreserve. Mehrfach verwendete Ways
+Metadaten-JSON-Länge, zuzüglich 256 Bytes je Gebiet für den räumlichen Suchindex
+und 2 MiB Grundreserve. Mehrfach verwendete Ways
 werden je Gebiet erneut gezählt; unvollständige/ungültige Kandidaten können
 konservativ mitgezählt werden. Beide Eingänge (PBF und Schema 101) verwenden
 dieselbe Rechnung. Geometrieaufbau, Gebietsfilter und Abfragen bleiben gleich.
@@ -293,3 +294,30 @@ starten und die ersten drei bis fünf Fortschritts- und Timing-Meldungen
 einschließlich Prozessspeicherwerten prüfen. Ein neues Binary kann bestehende
 Cachekennungen ungültig machen. Es ist dafür kein mehrstündiger Vollaufbau nötig.
 Die Messung identifiziert Engpässe; sie belegt noch keinen DACH-Performancegewinn.
+
+## Räumliche Vorauswahl für Gebietsabfragen
+
+Der gehaltene Gebietsindex baut einmal einen GEOS-STRtree auf den vorhandenen
+Polygonen auf. Flusslinien und Abzweigpunkte fragen zuerst diesen Baum ab.
+Nur Kandidaten mit überlappenden Begrenzungsrechtecken gelangen in die
+unveränderten exakten GEOS-Operationen. Damit entfallen pro Abfrage der
+vollständige Gebietsdurchlauf, wiederholte Rechteckabfragen und Metadatenkopien
+für nicht getroffene Gebiete.
+
+Die Linienprüfung verwendet weiterhin Schnitt minus Polygonrand und verlangt
+positive Länge. Löcher, reine Berührungen und Grenzverläufe werden daher nicht
+als durchflossenes Gebiet gewertet. Punkte behalten die Unterscheidung
+`interior`/`boundary`. Kandidaten werden vor der bisherigen stabilen
+Ergebnissortierung in Eingabereihenfolge gebracht; auch gleiche Sortierschlüssel
+bleiben deterministisch. Indexauflistung und öffentliche Metadaten bleiben gleich.
+
+Baum, Polygone und GEOS-Kontext bleiben im selben bestehenden Gebietsthread.
+Die Polygone werden weder dupliziert noch auf zusätzliche Threads verteilt.
+Der Baum wird vor den referenzierten Polygonen freigegeben. Das interne
+Schätzbudget erhält 256 Bytes Zuschlag je Gebietskandidat für die Baumstruktur;
+das ist weiterhin keine gemessene RSS-Obergrenze.
+
+Diese Optimierung betrifft Gebietsabfragen. Der bei großen Flussbatches
+beobachtete spätere RAM-/Swap-Anstieg ist damit noch nicht erklärt oder behoben.
+Ein DACH-Vergleich muss die neuen `area_enrichment`-Zeiten und den
+Prozessspeicher über die früher auffälligen Fortschrittsstände hinaus prüfen.
