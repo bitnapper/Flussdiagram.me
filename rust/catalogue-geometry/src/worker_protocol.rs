@@ -384,16 +384,6 @@ impl Write for SerializedBytes {
         Ok(())
     }
 }
-fn area_estimate(request: &impl serde::Serialize) -> Result<usize, String> {
-    let mut counter = SerializedBytes::default();
-    // Count without allocating a serialized JSON buffer or a Value geometry tree.
-    serde_json::to_writer(&mut counter, request).map_err(|e| e.to_string())?;
-    counter
-        .0
-        .checked_mul(16)
-        .and_then(|n| n.checked_add(2 * 1024 * 1024))
-        .ok_or_else(|| "area index estimate overflow".into())
-}
 impl Store {
     fn area_index(&mut self, key: String, schema: u32, request: Value) -> Result<Value, String> {
         if schema != 101
@@ -405,9 +395,12 @@ impl Store {
         {
             return Err("area creation requires schema 101 and a fresh key".into());
         }
-        let bytes = area_estimate(&request)?;
+        self.check_area_budget(2 * 1024 * 1024)?;
+        let request: crate::areas::Request =
+            serde_json::from_value(request).map_err(|e| e.to_string())?;
+        let bytes = request.estimated_retained_bytes()?;
         self.check_area_budget(bytes)?;
-        let (index, result) = crate::areas::Index::new(request, bytes)?;
+        let (index, result) = crate::areas::Index::from_request(request, bytes)?;
         self.area_indices.insert(key.clone(), index);
         self.area_bytes += bytes;
         Ok(json!({"schema_version":101,"key":key,"estimated_bytes":bytes,"result":result}))
@@ -431,7 +424,7 @@ impl Store {
         // is transient, as with dataset imports; the estimate is not an RSS cap.
         self.check_area_budget(2 * 1024 * 1024)?;
         let request = crate::areas::Request::from_pbf(request)?;
-        let bytes = area_estimate(&request)?;
+        let bytes = request.estimated_retained_bytes()?;
         self.check_area_budget(bytes)?;
         let (index, result) = crate::areas::Index::from_request(request, bytes)?;
         self.area_indices.insert(key.clone(), index);
@@ -439,15 +432,32 @@ impl Store {
         Ok(json!({"schema_version":103,"key":key,"estimated_bytes":bytes,"result":result}))
     }
     fn check_area_budget(&self, bytes: usize) -> Result<(), String> {
-        if self
+        let required = self
             .bytes
             .checked_add(self.dataset_bytes)
             .and_then(|n| n.checked_add(self.regional_bytes))
             .and_then(|n| n.checked_add(self.area_bytes))
             .and_then(|n| n.checked_add(bytes))
-            .is_none_or(|n| n > self.limit)
-        {
-            return Err("retained area index byte estimate limit exceeded".into());
+            .ok_or("area index total byte accounting overflow")?;
+        if required > self.limit {
+            const MIB: usize = 1024 * 1024;
+            return Err(format!(
+                "retained area index byte estimate limit exceeded: budget={} MiB ({} bytes), \
+                 required={} MiB ({} bytes), deficit={} MiB; \
+                 estimated components: datasets={} bytes, regional_indices={} bytes, \
+                 retained_json={} bytes, existing_area_indices={} bytes, new_area_index={} bytes. \
+                 Shared retained-data estimate, not process RSS or a full-build prediction.",
+                self.limit / MIB,
+                self.limit,
+                required.div_ceil(MIB),
+                required,
+                (required - self.limit).div_ceil(MIB),
+                self.dataset_bytes,
+                self.regional_bytes,
+                self.bytes,
+                self.area_bytes,
+                bytes,
+            ));
         }
         Ok(())
     }
@@ -1722,5 +1732,43 @@ mod request_cleanup_tests {
     fn dispatch_error_clears_unconsumed_request() {
         assert!(execute("--unsupported-test-mode", json!({"unread":true})).is_err());
         assert!(REQUEST.with(|r| r.borrow().is_none()));
+    }
+}
+
+#[cfg(test)]
+mod area_budget_diagnostic_tests {
+    use super::*;
+
+    #[test]
+    fn area_budget_counts_all_held_components_and_admits_exact_limit() {
+        let mut store = Store::empty(100);
+        store.dataset_bytes = 30;
+        store.regional_bytes = 20;
+        store.bytes = 10;
+        store.area_bytes = 5;
+        assert!(store.check_area_budget(35).is_ok());
+        let error = store.check_area_budget(36).unwrap_err();
+        for detail in [
+            "(100 bytes)",
+            "(101 bytes)",
+            "datasets=30 bytes",
+            "regional_indices=20 bytes",
+            "retained_json=10 bytes",
+            "existing_area_indices=5 bytes",
+            "new_area_index=36 bytes",
+        ] {
+            assert!(error.contains(detail), "{error}");
+        }
+        assert_eq!(store.area_bytes, 5);
+    }
+
+    #[test]
+    fn area_budget_overflow_is_distinct_from_budget_excess() {
+        let mut store = Store::empty(usize::MAX);
+        store.dataset_bytes = usize::MAX;
+        assert_eq!(
+            store.check_area_budget(1).unwrap_err(),
+            "area index total byte accounting overflow"
+        );
     }
 }

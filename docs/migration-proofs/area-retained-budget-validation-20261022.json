@@ -1,0 +1,41 @@
+{
+  "date": "2026-10-22",
+  "production_source_commit": "0a73232fc1fa1267b2d4713b274747c78eced432",
+  "scope": "Boundary retained-data estimation and diagnostics; geometry construction unchanged",
+  "rust": {
+    "passed": 100,
+    "failed": 0,
+    "seconds": 30.76,
+    "profile": "test",
+    "compiler": "1.99.1"
+  },
+  "native_python_parity": {
+    "passed": 152,
+    "deselected": 5,
+    "seconds": 12.84,
+    "files": [
+      "tests/test_areas_rust.py",
+      "tests/test_retained_area_index.py"
+    ],
+    "filter": "not native_area_backend_selection_and_cleanup and not parallel_model_lanes and not native_regional"
+  },
+  "additional_regressions": {
+    "passed": 2,
+    "seconds": 0.82,
+    "filter": "large_unused_boundary_input or parallel_model_lanes"
+  },
+  "build": "cargo build --locked: successful dev binary",
+  "format": "changed Rust files pass rustfmt with skip_children=true; full recursive formatting reports an existing native_build.rs formatting difference",
+  "limits": [
+    "No real DACH build or peak-RSS measurement",
+    "No release rebuild or full-project integration suite",
+    "Retained estimate uses explicit coordinate/Way/metadata allowances, not allocator measurements",
+    "Temporary import and polygon construction allocations are outside retained accounting",
+    "No upload, deployment, notification or merge"
+  ],
+  "source_sha256": {
+    "rust/catalogue-geometry/src/areas.rs": "228d9e718e02bc14172c942d1986561ebb26e2aac6c572f795356a2834610e95",
+    "rust/catalogue-geometry/src/worker_protocol.rs": "4bc854beb1c7bc20aef09799ba67e2bef37906eb6fdde6720dea7193cbbe0a4f",
+    "tests/test_retained_area_index.py": "966b27a23b07a06be1ed3047a04fcf9b7e0c1988095b53f4852a593abd5bd4e9"
+  }
+}

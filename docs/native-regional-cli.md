@@ -197,3 +197,26 @@ Duplikate und Ausschlüsse. Das ist kein vollständiger DACH-Build und keine
 `native selection exceeds 100000 rivers` bezeichnete eine feste Anzahlgrenze,
 keinen RAM-Peak oder OOM. Ein höheres `--native-cache-mib` beseitigt diese
 Anzahlgrenze in einem alten Binary nicht.
+
+## Speicherreservierung des Gebietsindex
+
+Der Gebietsindex reserviert eine Schätzung der dauerhaft gehaltenen Polygone
+und kompakten Metadaten. Die frühere Rechnung aus dem 16-Fachen der gesamten
+serialisierten Grenz-Eingabe entfällt: Rohknoten, unbenutzte Tags und Ways sowie
+die Eingabecontainer werden nach dem Aufbau freigegeben und sind keine dauerhaft
+gehaltenen Indexdaten. Diese Rechnung konnte DACH auch mit rund 21 GiB gemeinsamem
+Budget vor dem Polygonaufbau abweisen.
+
+Die neue Schätzung zählt 128 Bytes je beitragender Koordinate, 1024 Bytes je
+beitragendem Way, 2048 Bytes je Gebiet und das 16-Fache der kompakten
+Metadaten-JSON-Länge, zuzüglich 2 MiB Grundreserve. Mehrfach verwendete Ways
+werden je Gebiet erneut gezählt; unvollständige/ungültige Kandidaten können
+konservativ mitgezählt werden. Beide Eingänge (PBF und Schema 101) verwenden
+dieselbe Rechnung. Geometrieaufbau, Gebietsfilter und Abfragen bleiben gleich.
+
+Das ist eine explizite Schätzregel mit Zuschlägen, keine Messung der GEOS-
+Allokationen und keine harte RSS-Grenze. Import und Polygonaufbau benötigen
+vorübergehend zusätzlichen Speicher; geometrische Operationen können weitere
+Koordinaten erzeugen. Ein erfolgreicher vollständiger DACH-Lauf unter 30 GiB
+ist weiterhin erforderlich. Die Budgetprüfung bleibt aktiv und meldet bei
+Überschreitung Gesamtbedarf, Fehlbetrag und die einzelnen gehaltenen Komponenten.
