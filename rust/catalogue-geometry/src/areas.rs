@@ -79,6 +79,56 @@ struct PbfSource {
     geos_version: String,
 }
 impl Request {
+    // Estimate the retained polygons and compact records, not the transient
+    // serialized boundary input. GEOS has no portable allocator-size API: allow
+    // 128 bytes per contributing coordinate, 1024 per ring and 2048 per area,
+    // plus 16 times the compact record JSON. Count repeated Way membership each
+    // time. Invalid/incomplete candidate polygons may conservatively count too.
+    pub(crate) fn estimated_retained_bytes(&self) -> Result<usize, String> {
+        let ways: HashMap<_, _> = self.ways.iter().map(|w| (w.key, w)).collect();
+        let mut relation_ways = HashSet::new();
+        let mut bytes = 2 * 1024 * 1024usize;
+        for rel in &self.relations {
+            let Some(cat) = category(&rel.tags) else {
+                continue;
+            };
+            let mut members = Vec::new();
+            for member in &rel.members {
+                if member.object_type.as_deref() == Some("way") {
+                    let id = member_id(member)?;
+                    relation_ways.insert(id);
+                    if let Some(way) = ways.get(&id) {
+                        members.push(*way);
+                    }
+                }
+            }
+            if rel
+                .members
+                .iter()
+                .any(|m| m.object_type.as_deref() != Some("way"))
+            {
+                continue;
+            }
+            add_retained_area_estimate(
+                &mut bytes,
+                members.into_iter(),
+                &record("relation", rel.id, &rel.tags, cat),
+            )?;
+        }
+        for way in &self.ways {
+            let Some(cat) = category(&way.tags) else {
+                continue;
+            };
+            if !relation_ways.contains(&way.id) {
+                add_retained_area_estimate(
+                    &mut bytes,
+                    std::iter::once(way),
+                    &record("way", way.id, &way.tags, cat),
+                )?;
+            }
+        }
+        Ok(bytes)
+    }
     pub(crate) fn from_pbf(value: Value) -> Result<Self, String> {
         let source: PbfSource = serde_json::from_value(value).map_err(|e| e.to_string())?;
         // The same separate boundary selection as the Python CLI. Input order
@@ -146,6 +196,29 @@ impl Request {
             coordinates: Vec::new(),
         })
     }
+}
+fn add_retained_area_estimate<'a>(
+    bytes: &mut usize,
+    ways: impl Iterator<Item = &'a Way>,
+    record: &Value,
+) -> Result<(), String> {
+    let overflow = "area index estimate overflow";
+    let metadata = serde_json::to_vec(record).map_err(|e| e.to_string())?.len();
+    *bytes = metadata
+        .checked_mul(16)
+        .and_then(|n| n.checked_add(2048))
+        .and_then(|n| bytes.checked_add(n))
+        .ok_or(overflow)?;
+    for way in ways {
+        *bytes = way
+            .nodes
+            .len()
+            .checked_mul(128)
+            .and_then(|n| n.checked_add(1024))
+            .and_then(|n| bytes.checked_add(n))
+            .ok_or(overflow)?;
+    }
+    Ok(())
 }
 fn category(tags: &HashMap<String, String>) -> Option<&'static str> {
     match tags.get("boundary").map(String::as_str) {
@@ -386,10 +459,6 @@ struct Batch {
     queries: Vec<Query>,
 }
 impl Index {
-    pub fn new(value: Value, bytes: usize) -> Result<(Self, Value), String> {
-        let request: Request = serde_json::from_value(value).map_err(|e| e.to_string())?;
-        Self::from_request(request, bytes)
-    }
     pub(crate) fn from_request(request: Request, bytes: usize) -> Result<(Self, Value), String> {
         if request.mode != Mode::Index || !request.coordinates.is_empty() {
             return Err("area creation requires index mode and no coordinates".into());
@@ -478,5 +547,88 @@ impl Index {
 impl Drop for Index {
     fn drop(&mut self) {
         self.close();
+    }
+}
+
+#[cfg(test)]
+mod estimate_tests {
+    use super::*;
+
+    fn request() -> Request {
+        serde_json::from_value(json!({"schema_version":44,"geos_library":"unused",
+            "geos_version":"unused","mode":"index","coordinates":[],
+            "nodes":[],"relations":[],
+            "ways":[{"key":1,"id":1,"nodes":[1,2,3,4,1],
+                "tags":{"boundary":"protected_area","name":"Park"}}]}))
+        .unwrap()
+    }
+
+    #[test]
+    fn unused_source_data_does_not_reserve_retained_polygon_memory() {
+        let mut r = request();
+        let expected = r.estimated_retained_bytes().unwrap();
+        r.nodes = (0..10_000)
+            .map(|id| Node {
+                id,
+                lon: 0.0,
+                lat: 0.0,
+            })
+            .collect();
+        r.ways[0].tags.insert("source".into(), "x".repeat(100_000));
+        r.ways.push(Way {
+            key: 2,
+            id: 2,
+            nodes: vec![1; 10_000],
+            tags: HashMap::new(),
+        });
+        assert_eq!(r.estimated_retained_bytes().unwrap(), expected);
+        let old_input_estimate = serde_json::to_vec(&r).unwrap().len() * 16 + 2 * 1024 * 1024;
+        assert!(old_input_estimate > expected * 2);
+    }
+
+    #[test]
+    fn coordinates_and_published_metadata_increase_reservation() {
+        let mut r = request();
+        let initial = r.estimated_retained_bytes().unwrap();
+        r.ways[0].nodes.extend([5, 6]);
+        assert_eq!(r.estimated_retained_bytes().unwrap(), initial + 256);
+        r.ways[0]
+            .tags
+            .insert("name".into(), "longer park name".into());
+        assert!(r.estimated_retained_bytes().unwrap() > initial + 256);
+    }
+
+    #[test]
+    fn shared_relation_ways_are_counted_for_each_polygon() {
+        let mut r = request();
+        r.relations = serde_json::from_value(json!([
+            {"id":10,"tags":{"boundary":"protected_area"},
+             "members":[{"object_type":"way","reference":1,"role":"outer"}]},
+            {"id":11,"tags":{"boundary":"protected_area"},
+             "members":[{"object_type":"way","reference":1,"role":"outer"}]}
+        ]))
+        .unwrap();
+        let two = r.estimated_retained_bytes().unwrap();
+        r.relations.pop();
+        let one = r.estimated_retained_bytes().unwrap();
+        assert_eq!(two - 2 * 1024 * 1024, 2 * (one - 2 * 1024 * 1024));
+    }
+
+    #[test]
+    fn excluded_admin_levels_only_reserve_base_overhead() {
+        let mut r = request();
+        for level in ["2", "4"] {
+            r.ways[0].tags = HashMap::from([
+                ("boundary".into(), "administrative".into()),
+                ("admin_level".into(), level.into()),
+            ]);
+            assert_eq!(r.estimated_retained_bytes().unwrap(), 2 * 1024 * 1024);
+        }
+    }
+
+    #[test]
+    fn estimate_overflow_is_rejected() {
+        let mut bytes = usize::MAX;
+        assert!(add_retained_area_estimate(&mut bytes, std::iter::empty(), &json!({})).is_err());
     }
 }
