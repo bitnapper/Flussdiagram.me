@@ -666,13 +666,32 @@ impl Store {
             .checked_sub(old)
             .and_then(|n| n.checked_add(index.bytes))
             .ok_or("regional index accounting overflow")?;
-        if bytes
+        let required = bytes
             .checked_add(self.dataset_bytes)
             .and_then(|n| n.checked_add(self.bytes))
             .and_then(|n| n.checked_add(self.area_bytes))
-            .is_none_or(|n| n > self.limit)
-        {
-            return Err("regional index byte estimate limit exceeded".into());
+            .ok_or("regional index total byte accounting overflow")?;
+        if required > self.limit {
+            const MIB: usize = 1024 * 1024;
+            return Err(format!(
+                "regional index byte estimate limit exceeded: budget={} MiB ({} bytes), \
+                 required={} MiB ({} bytes), deficit={} MiB; \
+                 estimated components: datasets={} bytes, regional_indices={} bytes \
+                 (new_index={} bytes, replaced_index={} bytes), retained_json={} bytes, \
+                 area_indices={} bytes. This is a shared retained-data estimate, not process RSS. \
+                 The required value covers this stage only, not later model/area allocations.",
+                self.limit / MIB,
+                self.limit,
+                required.div_ceil(MIB),
+                required,
+                (required - self.limit).div_ceil(MIB),
+                self.dataset_bytes,
+                bytes,
+                index.bytes,
+                old,
+                self.bytes,
+                self.area_bytes,
+            ));
         }
         let result = json!({"key":key,"estimated_bytes":index.bytes,"dataset_revision":revision});
         self.regional_indices.insert(key, index);
