@@ -1,0 +1,33 @@
+{
+  "date": "2026-10-22",
+  "production_source_commit": "0c5406e142c3c71cec406bd495ec1de036d04ccd",
+  "rust": {
+    "compiler": "1.99.1",
+    "passed": 104,
+    "failed": 0,
+    "seconds": 42.55
+  },
+  "native_integration": {
+    "file": "tests/test_native_link_scope.py",
+    "passed": 13,
+    "seconds": 89.54,
+    "scope": "Byte-identical river JSON/SVG versus independent Python reference for selected/unselected/deferred links, workers 1/2 and batch sizes 1/4; target changes invalidate checkpoints"
+  },
+  "build": "cargo build --locked: dev binary succeeded",
+  "format": "cargo fmt --check passed",
+  "limits": [
+    "No full DACH run",
+    "No measured RSS, swap or wall-time improvement claim",
+    "Synthetic 100000-link regression measures bounded JSON configuration size, not allocator memory",
+    "Process telemetry excludes osmium subprocesses and other applications",
+    "Selection is read once extra to constrain batch links; no OSM dataset is materialized by that extra read",
+    "No release build or full project Python suite",
+    "No deployment, upload, notification or merge"
+  ],
+  "source_sha256": {
+    "rust/catalogue-geometry/src/native_build.rs": "ce17e4189203db6678a0aa9608b1bc1851e2e1a0b7b14a1da306a2e11b37cf84",
+    "rust/catalogue-geometry/src/native_build_links.rs": "240f0339fccdab144e92a0368abf65e961d0ba3396f1bd365fd7b3b601b0dd0e",
+    "rust/catalogue-geometry/src/native_build_memory.rs": "eb8eb32b80220049623ceb33d03343daba1e79ef51499c26c5d9c87ae783a59a",
+    "tests/test_native_link_scope.py": "28f2da3538dd4d44dde7428530a5dcc92b57eb0410a70761a9a16765a63a2003"
+  }
+}
