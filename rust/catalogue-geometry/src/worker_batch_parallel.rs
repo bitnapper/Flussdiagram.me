@@ -142,6 +142,13 @@ fn model_task(task: Task, slot: usize, run: &Run) -> Outcome {
         selection_seconds,
         wave,
     } = task;
+    trace::emit(
+        "worker_received",
+        Some(&job.river_id),
+        json!({"wave":wave,"slot":slot,
+        "dataset_estimated_bytes":dataset_bytes,"lane_limit_bytes":lane_limit,
+        "nodes":data.nodes.len(),"ways":data.ways.len(),"relations":data.relations.len()}),
+    );
     let started = run.epoch.elapsed().as_secs_f64();
     let thread_id = format!("{:?}", std::thread::current().id());
     let guard = Active::enter(Arc::clone(&run.active), &run.peak);
@@ -166,6 +173,12 @@ fn model_task(task: Task, slot: usize, run: &Run) -> Outcome {
             Err(message) => error(job, "worker", message, 0.0),
         }
     });
+    trace::emit(
+        "worker_finished",
+        Some(&outcome.job.river_id),
+        json!({"wave":wave,"slot":slot,
+        "status":outcome.row["status"],"result_buffered":outcome.model.is_some()}),
+    );
     drop(guard);
     outcome.row["parallel"] = json!({"wave":wave,"slot":slot,
         "thread_id":thread_id,"lane_limit_bytes":lane_limit,"dataset_estimated_bytes":dataset_bytes,
@@ -221,6 +234,13 @@ impl Store {
                         }
                         Ok(data) => {
                             let estimate = Self::estimated_dataset_bytes(&data);
+                            trace::emit(
+                                "subset_materialized",
+                                Some(&job.river_id),
+                                json!({
+                                "wave":wave_index+1,"slot":slot,"dataset_estimated_bytes":estimate,
+                                "nodes":data.nodes.len(),"ways":data.ways.len(),"relations":data.relations.len()}),
+                            );
                             tasks.push((
                                 slot,
                                 job.clone(),
@@ -232,6 +252,12 @@ impl Store {
                     }
                 }
                 let estimates: Vec<_> = tasks.iter().map(|task| task.3).collect();
+                trace::emit(
+                    "wave_materialized",
+                    None,
+                    json!({"river_ids":wave.iter().map(|j|j.river_id.as_str()).collect::<Vec<_>>(),
+                    "dataset_estimates":estimates,"available_estimated_bytes":available}),
+                );
                 let limits = lane_limits(available, &estimates);
                 let tasks: Vec<_> = tasks
                     .into_iter()
@@ -291,6 +317,7 @@ impl Store {
                         }
                     });
                 }
+                trace::snapshot("wave_workers_finished", None, self);
                 debug_assert_eq!(run.active.load(Ordering::SeqCst), 0);
                 // All jobs finished; threads wait without model state. Commit in input order.
                 for outcome in outcomes {
@@ -356,6 +383,7 @@ impl Store {
                     results.push(outcome.row);
                 }
             }
+            trace::snapshot("batch_results_retained", None, self);
             let threads_started = lanes.iter().filter(|lane| lane.is_some()).count();
             drop(lanes); // Close all inputs and join every thread before replying.
             Ok(

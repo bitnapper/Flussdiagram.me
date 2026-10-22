@@ -444,6 +444,14 @@ pub(super) fn run(mut r: Request) -> Result<Value, String> {
                 preparation_started.elapsed().as_secs_f64(),
             );
             let phase = Instant::now();
+            if batch::trace::enabled() {
+                batch::trace::emit(
+                    "batch_begin",
+                    None,
+                    json!({"batch":number+1,"river_ids":ids}),
+                );
+                batch::trace::snapshot("batch_store_before", None, &store);
+            }
             let batch = store.regional_model_batch(
                 "region",
                 123,
@@ -458,6 +466,7 @@ pub(super) fn run(mut r: Request) -> Result<Value, String> {
                 },
                 r.workers,
             )?;
+            batch::trace::snapshot("batch_store_after", None, &store);
             let batch_seconds = phase.elapsed().as_secs_f64();
             live_timings.wall("model_batch", batch_seconds);
             batches.push(json!({"batch":number+1,"seconds":batch_seconds,
@@ -529,7 +538,9 @@ pub(super) fn run(mut r: Request) -> Result<Value, String> {
                 } else {
                     "failed"
                 });
+                batch::trace::snapshot("before_model_release", Some(id), &store);
                 store.discard_batch_key(&key);
+                batch::trace::snapshot("after_model_release", Some(id), &store);
             }
             row["cache_check_seconds"] = json!(checks[i].1);
             live_timings.row(&row);
@@ -562,6 +573,7 @@ pub(super) fn run(mut r: Request) -> Result<Value, String> {
         }
         fs::remove_dir_all(&work).map_err(|e| e.to_string())?;
         fs::create_dir(&work).map_err(|e| e.to_string())?;
+        batch::trace::snapshot("batch_cleanup_complete", None, &store);
     }
     if let Some(index) = store.area_indices.remove("areas") {
         store.area_bytes -= index.bytes;

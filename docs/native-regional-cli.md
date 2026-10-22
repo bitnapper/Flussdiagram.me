@@ -321,3 +321,50 @@ Diese Optimierung betrifft Gebietsabfragen. Der bei großen Flussbatches
 beobachtete spätere RAM-/Swap-Anstieg ist damit noch nicht erklärt oder behoben.
 Ein DACH-Vergleich muss die neuen `area_enrichment`-Zeiten und den
 Prozessspeicher über die früher auffälligen Fortschrittsstände hinaus prüfen.
+
+## Modellbatch-Speicherdiagnose
+
+Mit `RIVERFAHRPLAN_NATIVE_TRACE_MEMORY=1` erzeugt der native Prozess zusätzlich
+`Rust: memory trace {...}` auf stderr. Ohne exakt diesen Wert bleibt die
+Diagnose aus. Der regionale CLI leitet die Zeilen wie andere Fortschrittsmeldungen
+weiter; `--quiet` unterdrückt auch diese Meldungen.
+
+Die Ereignisse nennen Batch-Ziele, Fluss-ID, Thread, Zeit seit dem ersten
+Trace-Ereignis und Prozesswerte in **KiB** (`rss_kib`, `peak_rss_kib`,
+`swap_kib`). Ohne Linux-Prozesswerte bleibt `process` leer. Alle Speicherwerte
+gehören zum **gesamten Rust-Prozess**, nicht zum genannten Modellthread;
+parallele Ereignisse dürfen nicht als getrennte Speicherverbräuche addiert
+oder einzelne Phasendifferenzen als sicherer Verbrauch dieses Flusses
+interpretiert werden.
+
+`subset_materialized` nennt im parallelen Ablauf Knoten-/Way-/Relationszahlen
+und die Datensatzschätzung. `wave_materialized` zeigt die gemeinsam
+vorbereiteten Datensätze vor dem Start. Die Ereignisse der Modellphasen
+(`start`, `features`, `side_networks`, `branches` usw.) zeigen die
+jeweils gehaltenen Store-Zähler. Diese zählen serialisierte JSON-Bytes bzw.
+geschätzte Datensatz-/Indexbytes, keine vollständigen Heap-Allokationen.
+Lokale temporäre Daten innerhalb einer Phase erscheinen dort nicht;
+der Prozesshöchstwert kann deren RSS-Peak trotzdem erfassen.
+
+`before_dataset_release` und `after_dataset_release` zeigen die Freigabe
+des Eingabeteildatensatzes. `worker_finished` markiert ein gegebenenfalls
+gepuffertes Ergebnis, `batch_results_retained` dessen Übernahme in den
+übergeordneten Store. `before_model_release`, `after_model_release` und
+`batch_cleanup_complete` zeigen Veröffentlichung und Freigabe der Modelle.
+Die regionale Quelle und ihre Indizes bleiben zu diesem Zeitpunkt absichtlich
+gehalten. Nach Freigabe kann der Allocator Speicher behalten; gleichbleibender
+RSS allein beweist deshalb kein noch lebendes Modell oder Speicherleck.
+
+Beispiel nach Neubau des konfigurierten Release-Binary:
+
+```sh
+RIVERFAHRPLAN_NATIVE_TRACE_MEMORY=1 make incremental \
+  ARGS="--native-cache-mib auto --jobs auto" 2>&1 | tee build-memory-trace.log
+```
+
+Beim deutlichen Speicher-/Swap-Anstieg abbrechen und das Log auswerten.
+Es enthält viele Detailzeilen; die bisherigen 100-Flüsse-Intervalle reichen
+zur Identifikation des auslösenden Auftrags nicht. Die Diagnose verändert
+weder Scheduling noch Speicherbudget und ist selbst keine Speicheroptimierung.
+Die zusätzliche Protokollierung beeinflusst Laufzeiten; solche Läufe sind
+keine unverfälschten Performancebenchmarks.
