@@ -20,13 +20,16 @@ def run(worker, plan):
     return report
 
 
+@pytest.mark.parametrize('workers', [1, 2])
+@pytest.mark.parametrize('batch_size', [1, 4])
 @pytest.mark.parametrize('scope', ['unselected', 'selected', 'deferred'])
-def test_fallback_link_matches_selected_non_deferred_python_targets(scope, worker, osmium, tmp_path):
+def test_fallback_link_matches_selected_non_deferred_python_targets(scope, workers, batch_size, worker, osmium, tmp_path):
     dataset = reference.load_case('simple_river.json')
     source = pbf_fixtures.make_pbf(dataset.to_overpass_json(), tmp_path/'input.pbf', osmium)
     selected = ['QTEST'] + ([] if scope == 'unselected' else ['W200'])
     output = tmp_path/'native'
-    plan = prepare.plan([source], selected, output, osmium_command=osmium)
+    plan = prepare.plan([source], selected, output, osmium_command=osmium,
+                        workers=workers, batch_size=batch_size)
     if scope == 'deferred':
         plan['review'] = dict(state_path=str(tmp_path/'review.json'),
                              decisions={'W200': dict(category='test', reason='explicitly deferred')})

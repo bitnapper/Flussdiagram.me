@@ -220,3 +220,29 @@ vorübergehend zusätzlichen Speicher; geometrische Operationen können weitere
 Koordinaten erzeugen. Ein erfolgreicher vollständiger DACH-Lauf unter 30 GiB
 ist weiterhin erforderlich. Die Budgetprüfung bleibt aktiv und meldet bei
 Überschreitung Gesamtbedarf, Fehlbetrag und die einzelnen gehaltenen Komponenten.
+
+## DACH: begrenzte Linkkonfiguration und Prozessmesswerte
+
+Die globale Way-/Gewässer-Zuordnung wird nach Berechnung der vollständigen
+Cachekennung aus der JSON-Modellkonfiguration entfernt und einmal als
+geordnete ID-/String-Tabelle gehalten. Pro Batch werden nur Einträge für Ways
+seiner ausgewählten Teildatensätze als JSON erzeugt. Dadurch kopieren
+Batchvalidierung und einzelne Modelle keine vollständige regionale Linkliste
+mehr. Auswahl- und Review-Filter der Linkziele bleiben erhalten. Die Auswahl
+für diese Eingrenzung liest den Index zusätzlich, materialisiert dabei aber
+keine OSM-Datensätze; der Modellrunner behält seine Fehlerbehandlung je Gewässer.
+
+Unter Linux melden die Zwischenstände für den Rust-Prozess `rss`,
+`peak_rss` und `swap` in MiB aus `/proc/self/status`. Messpunkte liegen nach
+PBF-Import, Regionalindex, Konfigurationsvorbereitung und Gebietsindex sowie
+bei den bisherigen Batch-Zwischenständen. `peak_rss` ist der bisherige
+Prozesshöchstwert; der aktuelle Swap-Wert ist kein Swap-Höchstwert. Externe
+osmium-Prozesse und andere Anwendungen sind in diesen Werten nicht enthalten.
+Auf Plattformen ohne diese Angaben wird die Messung als nicht verfügbar gemeldet.
+
+Die Änderung behebt einen im Quellcode nachgewiesenen globalen Kopierpfad.
+Sie ist noch kein Nachweis für den gesamten DACH-Speicherbedarf oder dessen
+Laufzeit. Die vorherige Abnahme für Niedersachsen darf nicht als DACH-Nachweis
+verstanden werden. Bereits erzeugte native Checkpoints sollten erhalten
+bleiben; ein neu gebautes Binary kann wegen der gebundenen Programmkennung
+aber eine Neuberechnung auslösen. `make build` führt weiterhin Cleanup aus.

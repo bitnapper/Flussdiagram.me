@@ -3,6 +3,10 @@
 mod cache;
 #[path = "native_build_jobs.rs"]
 mod jobs;
+#[path = "native_build_links.rs"]
+mod links;
+#[path = "native_build_memory.rs"]
+mod memory;
 #[path = "native_build_publication.rs"]
 mod publication;
 #[path = "native_build_review.rs"]
@@ -255,6 +259,7 @@ pub(super) fn run(mut r: Request) -> Result<Value, String> {
         "Rust: PBF import completed in {:.1}s; dataset counts: {}. Selecting targets...",
         import_seconds, imported["dataset_counts"]
     );
+    eprintln!("Rust: {}", memory::status());
     let phase = Instant::now();
     let data = &store.datasets["region"].0;
     let (groups, links) = crate::raw::groups(
@@ -330,13 +335,20 @@ pub(super) fn run(mut r: Request) -> Result<Value, String> {
     )?;
     let index_seconds = phase.elapsed().as_secs_f64();
     let phase = Instant::now();
-    eprintln!("Rust: regional index ready; structural QA started");
+    eprintln!(
+        "Rust: regional index ready; {}; structural QA started",
+        memory::status()
+    );
     let structural_qa = crate::structural_qa::retained(
         &store.datasets["region"].0,
         Some(r.river_ids.iter().cloned().collect()),
     )?;
     let structural_qa_seconds = phase.elapsed().as_secs_f64();
     let signature = cache::signature(&r)?;
+    // Keep the complete mapping in the cache identity, but out of every later
+    // configuration clone. Model batches only need links for their own Ways.
+    let scoped_links = links::Links::take(&mut r.model_configuration)?;
+    eprintln!("Rust: model configuration prepared; {}", memory::status());
     let mut reused_count = 0;
     let mut rows = Vec::new();
     let mut batches = Vec::new();
@@ -389,7 +401,11 @@ pub(super) fn run(mut r: Request) -> Result<Value, String> {
                         "geos_version":r.model_configuration["features"]["geos_version"]}),
                 )?;
                 area_index_seconds = phase.elapsed().as_secs_f64();
-                eprintln!("Rust: area index ready in {:.1}s", area_index_seconds);
+                eprintln!(
+                    "Rust: area index ready in {:.1}s; {}",
+                    area_index_seconds,
+                    memory::status()
+                );
             }
             let jobs: Vec<batch::Job> = pending
                 .iter()
@@ -402,12 +418,20 @@ pub(super) fn run(mut r: Request) -> Result<Value, String> {
                     .map_err(|e| e.to_string())
                 })
                 .collect::<Result<_, _>>()?;
+            // Selection failures remain per-river failures in the batch runner.
+            // This extra read-only selection limits configuration size without
+            // materializing or copying OSM data here.
+            let selected_ways = pending
+                .iter()
+                .filter_map(|(_, id)| store.regional_select("region", id).ok())
+                .flat_map(|selection| selection.ways);
+            let configuration = scoped_links.configuration(&r.model_configuration, selected_ways);
             let phase = Instant::now();
             let batch = store.regional_model_batch(
                 "region",
                 123,
                 jobs,
-                r.model_configuration.clone(),
+                configuration,
                 batch::Options {
                     include_graph: true,
                     prepare_qa: true,
@@ -502,8 +526,11 @@ pub(super) fn run(mut r: Request) -> Result<Value, String> {
         }
         if number == 0 || (number + 1) % 25 == 0 || rows.len() == r.river_ids.len() {
             eprintln!(
-                "Rust: processed {}/{} river targets; elapsed {:.1}s",
-                rows.len(), r.river_ids.len(), started.elapsed().as_secs_f64()
+                "Rust: processed {}/{} river targets; elapsed {:.1}s; {}",
+                rows.len(),
+                r.river_ids.len(),
+                started.elapsed().as_secs_f64(),
+                memory::status()
             );
         }
         fs::remove_dir_all(&work).map_err(|e| e.to_string())?;
