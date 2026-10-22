@@ -246,3 +246,50 @@ Laufzeit. Die vorherige Abnahme für Niedersachsen darf nicht als DACH-Nachweis
 verstanden werden. Bereits erzeugte native Checkpoints sollten erhalten
 bleiben; ein neu gebautes Binary kann wegen der gebundenen Programmkennung
 aber eine Neuberechnung auslösen. `make build` führt weiterhin Cleanup aus.
+
+## Laufende Phasenmessung für große Builds
+
+Nach jeder Fortschrittsmeldung folgt `Rust: timing interval ...` mit Zeiten in
+Sekunden **seit der vorherigen Timing-Meldung**, beim ersten Mal seit Beginn
+der Flussbatches. `wall_seconds` enthält getrennte Messbereiche im Hauptthread:
+
+- `review_cache`: Review-Prüfung und Prüfung vorhandener Checkpoints;
+- `batch_preparation`: Auftragsvorbereitung und zusätzliche Auswahl für die Linkkonfiguration;
+- `model_batch`: vollständiger Modellbatch einschließlich Auswahl, Modellphasen,
+  QA, GeoJSON und vorbereiteter Veröffentlichungsmetadaten;
+- `publish_checkpoint`: River-JSON, Gebietszuordnung, SVG, Dateiprüfung und
+  Speichern/Übernehmen der Checkpoints;
+- `progress_report`: Schreiben der laufenden Berichtssnapshots.
+
+Diese Bereiche sind nicht die gesamte Laufzeit: einmalige Import-/Indexphasen,
+Aufräumen, sonstige Verwaltung und die abschließende Website-Veröffentlichung
+liegen außerhalb. `job_phase_seconds` summiert die vorhandenen Modellstufen
+(`selection`, `start`, `features`, `connections`, `transfers`,
+`side_networks`, `branches`, `finalize`, QA und Veröffentlichungsstufen)
+sowie die neuen Details `river_json`, `area_enrichment`, `svg` und
+`files_and_hashes`. Letzteres umfasst GeoJSON-Verschieben, Hashes und
+Veröffentlichungsfakten. Die bestehende Stufe `publication` enthält diese
+vier Details bereits, aber noch nicht den Checkpoint-Commit.
+
+**Worker-Summen können sich zeitlich überlappen; sie sind weder CPU-Zeiten noch
+zur Batch-Wandzeit zu addieren.** Ebenso dürfen `publication` und ihre Details
+nicht zusammengerechnet werden. Bei Fehlern im Veröffentlichungsablauf bleibt
+dessen äußere Wandzeit messbar; unvollendete Detailmessungen fehlen.
+Cache-Treffer übernehmen keine alten Phasenzeiten in die Summen.
+
+`build-report.json` enthält unter `live_timings` dieselben Kategorien als
+kumulative Summen des aktuellen Laufs, schon während der Verarbeitung nach
+jedem abgeschlossenen Fluss. Die Schreibzeit des gerade geschriebenen
+Snapshots kann erst im folgenden Snapshot enthalten sein. Einzelne
+Modellphasen innerhalb eines noch laufenden Batches sind dort noch nicht
+sichtbar. Der abschließende Report enthält zusätzlich weiterhin Einzelzeilen.
+Die Aggregation hält nur eine feste Zahl von Phasenzählern. Fortschrittszähler
+für erfolgreiche/fehlgeschlagene Flüsse werden fortgeschrieben; die bisherigen
+zwei vollständigen Durchläufe über alle bisherigen Ergebnisse je Fluss entfallen.
+
+Für eine Diagnose zunächst nach Aktualisierung und Neubau des konfigurierten
+Rust-Binary `make incremental ARGS="--native-cache-mib auto --jobs auto"`
+starten und die ersten drei bis fünf Fortschritts- und Timing-Meldungen
+einschließlich Prozessspeicherwerten prüfen. Ein neues Binary kann bestehende
+Cachekennungen ungültig machen. Es ist dafür kein mehrstündiger Vollaufbau nötig.
+Die Messung identifiziert Engpässe; sie belegt noch keinen DACH-Performancegewinn.

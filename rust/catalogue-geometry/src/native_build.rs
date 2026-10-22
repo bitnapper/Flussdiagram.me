@@ -13,6 +13,8 @@ mod publication;
 mod review;
 #[path = "native_build_selection.rs"]
 mod selection;
+#[path = "native_build_timings.rs"]
+mod timings;
 #[path = "native_build_waterbodies.rs"]
 mod waterbodies;
 #[path = "native_build_website.rs"]
@@ -169,6 +171,7 @@ fn publish(
     r: &Request,
 ) -> Result<Value, String> {
     fs::create_dir(directory).map_err(|e| e.to_string())?;
+    let json_started = Instant::now();
     store.model_json_file(
         key,
         id,
@@ -177,6 +180,7 @@ fn publish(
         "metadata_file":row["metadata"],"metadata_limit_bytes":r.file_limit_bytes,
         "output_path":directory.join("river.json")}),
     )?;
+    let json_seconds = json_started.elapsed().as_secs_f64();
     let area_started = Instant::now();
     if r.areas {
         let enriched = directory.join("river.areas.json");
@@ -190,9 +194,12 @@ fn publish(
         fs::rename(enriched, directory.join("river.json")).map_err(|e| e.to_string())?;
     }
     let area_seconds = area_started.elapsed().as_secs_f64();
+    let svg_started = Instant::now();
     let mut svg = r.svg_request.clone();
     svg["output_path"] = json!(directory.join("river.svg"));
     store.model_svg_file(key, id, 125, svg)?;
+    let svg_seconds = svg_started.elapsed().as_secs_f64();
+    let files_started = Instant::now();
     let geojson = row["geojson"]["file"]["output_path"]
         .as_str()
         .ok_or("missing prepared GeoJSON path")?;
@@ -207,7 +214,9 @@ fn publish(
     }
     Ok(
         json!({"files":files,"facts":store.model_publication(key,id,124)?["facts"],
-        "area_seconds":if r.areas {area_seconds} else {0.0}}),
+        "phase_seconds":{"river_json":json_seconds,"svg":svg_seconds,
+            "files_and_hashes":files_started.elapsed().as_secs_f64(),
+            "area_enrichment":if r.areas {area_seconds} else {0.0}}}),
     )
 }
 pub(super) fn run(mut r: Request) -> Result<Value, String> {
@@ -349,6 +358,7 @@ pub(super) fn run(mut r: Request) -> Result<Value, String> {
     // configuration clone. Model batches only need links for their own Ways.
     let scoped_links = links::Links::take(&mut r.model_configuration)?;
     eprintln!("Rust: model configuration prepared; {}", memory::status());
+    let mut live_timings = timings::Timings::default();
     let mut reused_count = 0;
     let mut rows = Vec::new();
     let mut batches = Vec::new();
@@ -356,6 +366,7 @@ pub(super) fn run(mut r: Request) -> Result<Value, String> {
     let mut area_index_seconds = 0.0;
     eprintln!("Rust: structural QA completed; processing river batches");
     for (number, ids) in r.river_ids.chunks(r.batch_size).enumerate() {
+        let preparation_started = Instant::now();
         let mut review_rows = ids
             .iter()
             .map(|id| match (&r.review, &mut review_state) {
@@ -386,6 +397,7 @@ pub(super) fn run(mut r: Request) -> Result<Value, String> {
             .enumerate()
             .filter(|(i, _)| checks[*i].0.is_none() && review_rows[*i].is_none())
             .collect();
+        live_timings.wall("review_cache", preparation_started.elapsed().as_secs_f64());
         let mut batch_rows = std::collections::VecDeque::new();
         if !pending.is_empty() {
             // Hits already bind final enriched files. Import boundaries once,
@@ -407,6 +419,7 @@ pub(super) fn run(mut r: Request) -> Result<Value, String> {
                     memory::status()
                 );
             }
+            let preparation_started = Instant::now();
             let jobs: Vec<batch::Job> = pending
                 .iter()
                 .map(|(i, id)| {
@@ -426,6 +439,10 @@ pub(super) fn run(mut r: Request) -> Result<Value, String> {
                 .filter_map(|(_, id)| store.regional_select("region", id).ok())
                 .flat_map(|selection| selection.ways);
             let configuration = scoped_links.configuration(&r.model_configuration, selected_ways);
+            live_timings.wall(
+                "batch_preparation",
+                preparation_started.elapsed().as_secs_f64(),
+            );
             let phase = Instant::now();
             let batch = store.regional_model_batch(
                 "region",
@@ -441,7 +458,9 @@ pub(super) fn run(mut r: Request) -> Result<Value, String> {
                 },
                 r.workers,
             )?;
-            batches.push(json!({"batch":number+1,"seconds":phase.elapsed().as_secs_f64(),
+            let batch_seconds = phase.elapsed().as_secs_f64();
+            live_timings.wall("model_batch", batch_seconds);
+            batches.push(json!({"batch":number+1,"seconds":batch_seconds,
                 "execution":batch["execution"],"parallel":batch.get("parallel"),"jobs":pending.len()}));
             batch_rows.extend(
                 batch["jobs"]
@@ -482,15 +501,15 @@ pub(super) fn run(mut r: Request) -> Result<Value, String> {
                         let result = publish(&store, &key, id, &original, &directory, &r)?;
                         row["files"] = result["files"].clone();
                         row["facts"] = result["facts"].clone();
-                        if r.areas {
-                            row["phase_seconds"]["area_enrichment"] =
-                                result["area_seconds"].clone();
+                        for (name, seconds) in result["phase_seconds"].as_object().unwrap() {
+                            row["phase_seconds"][name] = seconds.clone();
                         }
                         row["phase_seconds"]["publication"] = json!(phase.elapsed().as_secs_f64());
                         cache::save(&directory, &signature, id, &row)?;
                         cache::commit(&r.output_path, &directory, id)?;
                         Ok(())
                     })();
+                    live_timings.wall("publish_checkpoint", phase.elapsed().as_secs_f64());
                     match result {
                         Ok(()) => {
                             output.committed = true;
@@ -513,16 +532,20 @@ pub(super) fn run(mut r: Request) -> Result<Value, String> {
                 store.discard_batch_key(&key);
             }
             row["cache_check_seconds"] = json!(checks[i].1);
+            live_timings.row(&row);
             rows.push(row);
-            let failures = rows.iter().filter(|row| row["status"] == "error").count();
-            let rendered = rows.iter().filter(|row| row["status"] == "ok").count();
+            let failures = live_timings.failed;
+            let rendered = live_timings.rendered;
+            let report_started = Instant::now();
             cache::report(
                 &r.output_path,
                 &json!({"schema_version":127,"completed":false,
                 "processed":rows.len(),"last_river":id,
                 "summary":{"requested":r.river_ids.len(),"rendered":rendered,"failed":failures},
-                "cache":{"reused":reused_count,"rebuilt":rendered-reused_count}}),
+                "cache":{"reused":reused_count,"rebuilt":rendered-reused_count},
+                "live_timings":live_timings.report()}),
             )?;
+            live_timings.wall("progress_report", report_started.elapsed().as_secs_f64());
         }
         if number == 0 || (number + 1) % 25 == 0 || rows.len() == r.river_ids.len() {
             eprintln!(
@@ -531,6 +554,10 @@ pub(super) fn run(mut r: Request) -> Result<Value, String> {
                 r.river_ids.len(),
                 started.elapsed().as_secs_f64(),
                 memory::status()
+            );
+            eprintln!(
+                "Rust: timing interval (seconds; worker sums overlap): {}",
+                live_timings.take_window()
             );
         }
         fs::remove_dir_all(&work).map_err(|e| e.to_string())?;
@@ -582,6 +609,7 @@ pub(super) fn run(mut r: Request) -> Result<Value, String> {
         "summary":{"requested":rows.len(),"rendered":rendered,"failed":failed},
         "dataset_counts":imported["dataset_counts"],"workers":r.workers,"batch_size":r.batch_size,
         "structural_qa":structural_qa,
+        "live_timings":live_timings.report(),
         "timings":{"import_seconds":import_seconds,"index_seconds":index_seconds,
             "structural_qa_seconds":structural_qa_seconds,
             "area_index_seconds":area_index_seconds,
