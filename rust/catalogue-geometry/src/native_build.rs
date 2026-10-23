@@ -250,6 +250,7 @@ pub(super) fn run(mut r: Request) -> Result<Value, String> {
     fs::create_dir(&rivers).map_err(|e| e.to_string())?;
     fs::create_dir(&work).map_err(|e| e.to_string())?;
     let mut store = Store::empty(r.retained_limit_bytes);
+    store.model_pool = Some(batch::parallel::Pool::default());
     let phase = Instant::now();
     eprintln!("Rust: PBF import started ({} input files)", r.paths.len());
     let imported = store.import_pbf(
@@ -579,6 +580,7 @@ pub(super) fn run(mut r: Request) -> Result<Value, String> {
         store.area_bytes -= index.bytes;
         drop(index);
     }
+    drop(store.model_pool.take());
     eprintln!("Rust: river processing complete; finalizing waterbodies and website");
     let waterbodies = if r.waterbodies {
         waterbodies::publish(&store, &r, &rows, &signature, staging.path())?

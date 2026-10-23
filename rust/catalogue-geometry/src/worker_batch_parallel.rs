@@ -7,7 +7,7 @@ use std::sync::{
     mpsc::{self, Receiver, SyncSender},
     Arc,
 };
-use std::thread::{Scope, ScopedJoinHandle};
+use std::thread::JoinHandle;
 
 struct Outcome {
     job: Job,
@@ -78,6 +78,7 @@ fn lane_limits(available: usize, estimates: &[usize]) -> Vec<Option<usize>> {
     limits
 }
 struct Task {
+    run: Arc<Run>,
     job: Job,
     data: crate::pbf::Imported,
     dataset_bytes: usize,
@@ -92,12 +93,12 @@ struct Run {
     active: Arc<AtomicUsize>,
     peak: Arc<AtomicUsize>,
 }
-struct Lane<'scope> {
+struct Lane {
     tx: Option<SyncSender<Task>>,
     rx: Receiver<Outcome>,
-    handle: Option<ScopedJoinHandle<'scope, ()>>,
+    handle: Option<JoinHandle<()>>,
 }
-impl Drop for Lane<'_> {
+impl Drop for Lane {
     fn drop(&mut self) {
         // Close input before joining, including early-return/unwind paths.
         // One buffered result per lane prevents shutdown waiting on the reader.
@@ -114,18 +115,12 @@ fn serve<T, R>(rx: Receiver<T>, tx: SyncSender<R>, mut run: impl FnMut(T) -> R) 
         }
     }
 }
-fn start_lane<'scope, 'env>(
-    scope: &'scope Scope<'scope, 'env>,
-    slot: usize,
-    run: &'env Run,
-) -> Result<Lane<'scope>, String> {
+fn start_lane(slot: usize) -> Result<Lane, String> {
     let (tx, input) = mpsc::sync_channel(0);
     let (output, rx) = mpsc::sync_channel(1);
     let handle = std::thread::Builder::new()
         .name(format!("river-model-{slot}"))
-        .spawn_scoped(scope, move || {
-            serve(input, output, |task| model_task(task, slot, run))
-        })
+        .spawn(move || serve(input, output, |task| model_task(task, slot)))
         .map_err(|message| format!("native model thread start failed: {message}"))?;
     Ok(Lane {
         tx: Some(tx),
@@ -133,8 +128,9 @@ fn start_lane<'scope, 'env>(
         handle: Some(handle),
     })
 }
-fn model_task(task: Task, slot: usize, run: &Run) -> Outcome {
+fn model_task(task: Task, slot: usize) -> Outcome {
     let Task {
+        run,
         job,
         data,
         dataset_bytes,
@@ -185,6 +181,26 @@ fn model_task(task: Task, slot: usize, run: &Run) -> Outcome {
         "started_seconds":started,"finished_seconds":run.epoch.elapsed().as_secs_f64()});
     outcome
 }
+// Only the direct build opts into cross-batch thread reuse. Ordinary worker
+// requests retain their existing per-batch lifetime and cleanup contract.
+#[derive(Default)]
+pub(crate) struct Pool {
+    lanes: Vec<Option<Lane>>,
+    failed_lanes: Vec<Option<String>>,
+}
+impl Pool {
+    fn prepare(&mut self, count: usize) {
+        self.lanes.resize_with(self.lanes.len().max(count), || None);
+        self.failed_lanes.resize(self.lanes.len(), None);
+        // A disconnected/failed lane may be retried on the next batch, just as
+        // with the former fresh pool. Drop joins a terminated thread safely.
+        for (lane, failure) in self.lanes.iter_mut().zip(&mut self.failed_lanes) {
+            if failure.take().is_some() {
+                lane.take();
+            }
+        }
+    }
+}
 impl Store {
     pub(super) fn parallel_model_batch(
         &mut self,
@@ -194,17 +210,20 @@ impl Store {
         options: Options,
         workers: usize,
     ) -> Result<Value, String> {
-        let run = Run {
+        let run = Arc::new(Run {
             configuration,
             options,
             epoch: Instant::now(),
             active: Arc::new(AtomicUsize::new(0)),
             peak: Arc::new(AtomicUsize::new(0)),
-        };
-        std::thread::scope(|scope| {
-            let mut lanes: Vec<Option<Lane<'_>>> =
-                (0..workers.min(jobs.len())).map(|_| None).collect();
-            let mut failed_lanes = vec![None; lanes.len()];
+        });
+        let persistent = self.model_pool.is_some();
+        let mut pool = self.model_pool.take().unwrap_or_default();
+        pool.prepare(workers.min(jobs.len()));
+        let result = (|| {
+            let lanes = &mut pool.lanes;
+            let failed_lanes = &mut pool.failed_lanes;
+            let mut threads_started = 0;
             let mut results = Vec::with_capacity(jobs.len());
             for (wave_index, wave) in jobs.chunks(workers).enumerate() {
                 // Charge the source/index, foreign values and previous results first.
@@ -280,8 +299,11 @@ impl Store {
                 let mut pending = Vec::with_capacity(tasks.len());
                 for (slot, job, data, dataset_bytes, lane_limit, selection_seconds) in tasks {
                     if lanes[slot].is_none() && failed_lanes[slot].is_none() {
-                        match start_lane(scope, slot, &run) {
-                            Ok(lane) => lanes[slot] = Some(lane),
+                        match start_lane(slot) {
+                            Ok(lane) => {
+                                lanes[slot] = Some(lane);
+                                threads_started += 1;
+                            }
                             Err(message) => failed_lanes[slot] = Some(message),
                         }
                     }
@@ -292,6 +314,7 @@ impl Store {
                     let lane = lanes[slot].as_ref().unwrap();
                     let fallback = job.clone();
                     let task = Task {
+                        run: Arc::clone(&run),
                         job,
                         data,
                         dataset_bytes,
@@ -384,15 +407,19 @@ impl Store {
                 }
             }
             trace::snapshot("batch_results_retained", None, self);
-            let threads_started = lanes.iter().filter(|lane| lane.is_some()).count();
-            drop(lanes); // Close all inputs and join every thread before replying.
+            let pool_threads = lanes.iter().filter(|lane| lane.is_some()).count();
             Ok(
                 json!({"schema_version":if options.prepare_metadata {123} else if options.prepare_geojson {120} else if options.prepare_publication {119} else if options.prepare_qa {118} else {86},"execution":"parallel","jobs":results,
             "parallel":{"workers_requested":workers,"max_active_workers":run.peak.load(Ordering::SeqCst),
-                "threads_started":threads_started,"thread_policy":"reuse_per_batch",
+                "threads_started":threads_started,"pool_threads":pool_threads,
+                "thread_policy":if persistent {"reuse_per_build"} else {"reuse_per_batch"},
                 "waves":jobs.len().div_ceil(workers),"budget_policy":"dataset_weighted_per_wave"}}),
             )
-        })
+        })();
+        if persistent {
+            self.model_pool = Some(pool);
+        } // Otherwise drop and join the ephemeral pool before replying.
+        result
     }
 }
 
@@ -444,12 +471,12 @@ mod tests {
     }
     #[test]
     fn lane_drop_closes_input_and_joins_with_unread_buffered_result() {
-        std::thread::scope(|scope| {
+        std::thread::scope(|_scope| {
             let (tx, input) = mpsc::sync_channel::<Task>(0);
             let (output, rx) = mpsc::sync_channel(1);
             let joined = Arc::new(AtomicUsize::new(0));
             let thread_joined = Arc::clone(&joined);
-            let handle = scope.spawn(move || {
+            let handle = std::thread::spawn(move || {
                 output
                     .send(error(
                         Job {
@@ -479,10 +506,10 @@ mod tests {
     }
     #[test]
     fn lane_drop_joins_panicked_worker_without_propagating_scope_panic() {
-        std::thread::scope(|scope| {
+        std::thread::scope(|_scope| {
             let (tx, input) = mpsc::sync_channel::<Task>(0);
             let (output, rx) = mpsc::sync_channel::<Outcome>(1);
-            let handle = scope.spawn(move || {
+            let handle = std::thread::spawn(move || {
                 drop(input);
                 drop(output);
                 panic!("deliberate worker termination");

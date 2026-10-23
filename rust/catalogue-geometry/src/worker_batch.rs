@@ -1,6 +1,6 @@
 //! Bounded native selection and model composition. No Python scheduling between stages.
 #[path = "worker_batch_parallel.rs"]
-mod parallel;
+pub(super) mod parallel;
 #[path = "worker_batch_trace.rs"]
 pub(super) mod trace;
 use super::*;
