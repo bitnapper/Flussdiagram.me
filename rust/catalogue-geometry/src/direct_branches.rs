@@ -226,6 +226,78 @@ fn build(r: Request) -> Result<Value, String> {
         json!({"schema_version":1,"branches":branches,"suppressed_mouth_way_ids":suppressed,"incomplete_side_paths":incomplete}),
     )
 }
+/// Build the same validated request without materializing full dataset JSON.
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct RetainedOptions {
+    memberships: HashMap<i64, Vec<i64>>,
+    edges: Vec<Edge>,
+    path: Vec<i64>,
+    main_nodes: Vec<i64>,
+    main_index: Vec<Index>,
+    distances: Vec<Distance>,
+    mouth: i64,
+    main_name: String,
+    main_way_ids: Vec<i64>,
+    parent_way_ids: Vec<i64>,
+    side_way_ids: Vec<i64>,
+    transfer_way_ids: Vec<i64>,
+}
+pub(crate) fn retained(data: &crate::pbf::Imported, options: Value) -> Result<Value, String> {
+    let options: RetainedOptions = serde_json::from_value(options).map_err(|e| e.to_string())?;
+    let order = data.order.as_ref().ok_or("missing native dataset order")?;
+    build(Request {
+        schema_version: 42,
+        memberships: options.memberships,
+        edges: options.edges,
+        path: options.path,
+        main_nodes: options.main_nodes,
+        main_index: options.main_index,
+        distances: options.distances,
+        mouth: options.mouth,
+        main_name: options.main_name,
+        main_way_ids: options.main_way_ids,
+        parent_way_ids: options.parent_way_ids,
+        side_way_ids: options.side_way_ids,
+        transfer_way_ids: options.transfer_way_ids,
+        nodes: order
+            .nodes
+            .iter()
+            .map(|id| {
+                let n = &data.nodes[id];
+                branch_geometry::Node {
+                    id: *id,
+                    lon: n.lon,
+                    lat: n.lat,
+                }
+            })
+            .collect(),
+        ways: order
+            .ways
+            .iter()
+            .map(|id| {
+                let w = &data.ways[id];
+                Way {
+                    id: *id,
+                    nodes: w.nodes.clone(),
+                    tags: w.tags.iter().map(|(k, v)| (k.clone(), v.clone())).collect(),
+                }
+            })
+            .collect(),
+        relations: order
+            .relations
+            .iter()
+            .map(|id| {
+                let r = &data.relations[id];
+                crate::way_metadata::Relation {
+                    id: *id,
+                    tags: r.tags.iter().map(|(k, v)| (k.clone(), v.clone())).collect(),
+                }
+            })
+            .collect(),
+    })
+}
+
 pub fn run() -> Result<Value, String> {
     let request = crate::worker_protocol::read_request().map_err(|e| e.to_string())?;
     build(request)

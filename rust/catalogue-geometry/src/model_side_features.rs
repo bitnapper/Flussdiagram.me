@@ -243,29 +243,6 @@ pub(crate) fn attach(
     branches: &mut [Value],
     flagger: &mut crate::model_underground::Flagger<'_>,
 ) -> Result<(), String> {
-    let order = data.order.as_ref().ok_or("missing native dataset order")?;
-    let empty = raw::Tags::new();
-    let nodes: Vec<_> = order
-        .nodes
-        .iter()
-        .map(|id| {
-            let n = &data.nodes[id];
-            json!({"id":id,"lon":n.lon,"lat":n.lat,"tags":data.node_tags.get(id).unwrap_or(&empty)})
-        })
-        .collect();
-    let ways: Vec<_> = order
-        .ways
-        .iter()
-        .map(|id| {
-            let w = &data.ways[id];
-            json!({"id":id,"nodes":w.nodes,"tags":w.tags})
-        })
-        .collect();
-    let relations: Vec<_> = order
-        .relations
-        .iter()
-        .map(|id| json!({"id":id,"tags":data.relations[id].tags}))
-        .collect();
     let edges: Vec<_> = array(&state["graph"]["edges"])?
         .iter()
         .map(|e| json!({"a":e["nodes"][0],"b":e["nodes"][1],"length_m":e["length_m"]}))
@@ -322,9 +299,9 @@ pub(crate) fn attach(
             "existing_child_kms":array(&b["side_tributaries"] )?.iter().map(|e|&e["junction_km"]).collect::<Vec<_>>()}));
     }
     let owners: Vec<_> = (0..branches.len()).collect();
-    let prepared = execute(
-        "--side-feature-assembly",
-        json!({"schema_version":41,"mode":"prepare","nodes":nodes,"ways":ways,"relations":relations,
+    let prepared = crate::side_feature_assembly::retained(
+        data,
+        json!({
         "memberships":memberships(data)?,"edges":edges,"main_nodes":state["positions"]["path_node_ids"],"main_way_ids":state["graph"]["main_way_ids"],
         "side_node_orders":orders,"event_owners":owners,"child_owners":owners,"parents":parents,"assigned_events":identities,
         "feature_specs":c.feature_specs,"sum_mode":c.sum_mode}),
