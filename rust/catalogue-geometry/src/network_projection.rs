@@ -186,9 +186,217 @@ pub fn run() -> Result<Value, String> {
     build(request)
 }
 
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct RetainedOptions {
+    main_way_ids: Vec<i64>,
+    assigned_node_ids: Vec<i64>,
+    segments: Vec<Segment>,
+    feature_specs: Vec<Spec>,
+    network_feature_specs: Vec<Spec>,
+}
+
+/// Keep the schema-13 algorithm and validation, but avoid whole-dataset JSON
+/// trees when the model already holds an imported native dataset.
+pub(crate) fn retained(data: &crate::pbf::Imported, options: Value) -> Result<Value, String> {
+    let options: RetainedOptions = serde_json::from_value(options).map_err(|e| e.to_string())?;
+    let order = data.order.as_ref().ok_or("missing native dataset order")?;
+    build(Request {
+        schema_version: 13,
+        nodes: order
+            .nodes
+            .iter()
+            .map(|id| {
+                let n = &data.nodes[id];
+                Node {
+                    id: *id,
+                    lon: n.lon,
+                    lat: n.lat,
+                    tags: data
+                        .node_tags
+                        .get(id)
+                        .into_iter()
+                        .flatten()
+                        .map(|(k, v)| (k.clone(), v.clone()))
+                        .collect(),
+                }
+            })
+            .collect(),
+        ways: order
+            .ways
+            .iter()
+            .map(|id| Way {
+                id: *id,
+                nodes: data.ways[id].nodes.clone(),
+            })
+            .collect(),
+        relations: order
+            .relations
+            .iter()
+            .map(|id| {
+                let r = &data.relations[id];
+                Relation {
+                    id: *id,
+                    way_ids: r
+                        .members
+                        .iter()
+                        .filter(|m| m.kind == "way")
+                        .filter_map(|m| m.r#ref)
+                        .collect(),
+                    node_ids: r
+                        .members
+                        .iter()
+                        .filter(|m| m.kind == "node")
+                        .filter_map(|m| m.r#ref)
+                        .collect(),
+                }
+            })
+            .collect(),
+        main_way_ids: options.main_way_ids,
+        assigned_node_ids: options.assigned_node_ids,
+        segments: options.segments,
+        feature_specs: options.feature_specs,
+        network_feature_specs: options.network_feature_specs,
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn retained_matches_json_membership_order_and_validation() {
+        let spec =
+            json!([{"kind":"weir","tags":[["waterway","weir"]],"present_tags":[],"variants":[]}]);
+        let packet = json!({"schema_version":13,
+            "nodes":[{"id":1,"lon":0.,"lat":0.,"tags":{}},
+                     {"id":2,"lon":1.,"lat":0.,"tags":{}},
+                     {"id":3,"lon":0.5,"lat":0.1,"tags":{"waterway":"weir","name":"Wehr"}}],
+            "ways":[{"id":10,"nodes":[1,2]},{"id":11,"nodes":[3,99]}],
+            "relations":[{"id":20,"way_ids":[10,999],"node_ids":[3,3,99]},
+                         {"id":21,"way_ids":[10,11,11],"node_ids":[]}],
+            "main_way_ids":[10],"assigned_node_ids":[],
+            "segments":[{"nodes":[1,2],"length_m":100.,"start_distance_m":0.}],
+            "feature_specs":spec,"network_feature_specs":spec});
+        let source: Request = serde_json::from_value(packet.clone()).unwrap();
+        let mut data = crate::pbf::Imported {
+            nodes: source
+                .nodes
+                .iter()
+                .map(|n| {
+                    (
+                        n.id,
+                        crate::Node {
+                            id: n.id,
+                            lon: n.lon,
+                            lat: n.lat,
+                        },
+                    )
+                })
+                .collect(),
+            node_tags: source
+                .nodes
+                .iter()
+                .filter(|n| !n.tags.is_empty())
+                .map(|n| {
+                    (
+                        n.id,
+                        n.tags.iter().map(|(k, v)| (k.clone(), v.clone())).collect(),
+                    )
+                })
+                .collect(),
+            ways: source
+                .ways
+                .iter()
+                .map(|w| {
+                    (
+                        w.id,
+                        crate::raw::RawWay {
+                            id: w.id,
+                            nodes: w.nodes.clone(),
+                            tags: Default::default(),
+                            name_key: String::new(),
+                        },
+                    )
+                })
+                .collect(),
+            relations: source
+                .relations
+                .iter()
+                .map(|r| {
+                    (
+                        r.id,
+                        crate::raw::Relation {
+                            id: r.id,
+                            tags: Default::default(),
+                            members: r
+                                .way_ids
+                                .iter()
+                                .map(|id| crate::raw::Member {
+                                    kind: "way".into(),
+                                    r#ref: Some(*id),
+                                    role: None,
+                                })
+                                .chain(r.node_ids.iter().map(|id| crate::raw::Member {
+                                    kind: "node".into(),
+                                    r#ref: Some(*id),
+                                    role: None,
+                                }))
+                                .collect(),
+                        },
+                    )
+                })
+                .collect(),
+            tag_orders: None,
+            order: Some(crate::pbf::DatasetOrder {
+                nodes: vec![1, 2, 3],
+                ways: vec![10, 11],
+                relations: vec![20, 21],
+            }),
+        };
+        for change in [
+            "normal",
+            "assigned",
+            "duplicate_main",
+            "missing_endpoint",
+            "no_segments",
+            "invalid_rule",
+        ] {
+            let mut full = packet.clone();
+            match change {
+                "assigned" => full["assigned_node_ids"] = json!([3]),
+                "duplicate_main" => full["main_way_ids"] = json!([10, 10]),
+                "missing_endpoint" => full["segments"][0]["nodes"] = json!([1, 99]),
+                "no_segments" => full["segments"] = json!([]),
+                "invalid_rule" => full["feature_specs"][0]["kind"] = json!(""),
+                _ => (),
+            }
+            let expected = build(serde_json::from_value(full.clone()).unwrap());
+            for key in ["schema_version", "nodes", "ways", "relations"] {
+                full.as_object_mut().unwrap().remove(key);
+            }
+            assert_eq!(retained(&data, full), expected, "{change}");
+        }
+        let mut options = packet.clone();
+        for key in ["schema_version", "nodes", "ways", "relations"] {
+            options.as_object_mut().unwrap().remove(key);
+        }
+        let first = retained(&data, options.clone()).unwrap();
+        assert_eq!(
+            first["events"][0]["match_method"],
+            "relation_node_projection"
+        );
+        data.order.as_mut().unwrap().relations.reverse();
+        let reversed = retained(&data, options.clone()).unwrap();
+        assert_eq!(
+            reversed["events"][0]["match_method"],
+            "network_node_projection"
+        );
+        data.order.as_mut().unwrap().nodes.push(1);
+        assert_eq!(
+            retained(&data, options).unwrap_err(),
+            "invalid or duplicate projection node"
+        );
+    }
     #[test]
     fn square_uses_reference_runtime_power_rounding() {
         let x = std::hint::black_box(-0.19560765443721428);
