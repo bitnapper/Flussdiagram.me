@@ -529,8 +529,85 @@ fn finish(r: Request) -> Result<Value, String> {
     }
     Ok(json!({"schema_version":1,"branches":branches,"consumed_way_ids":consumed}))
 }
-pub fn run() -> Result<Value, String> {
-    let r: Request = crate::worker_protocol::read_request().map_err(|e| e.to_string())?;
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct RetainedOptions {
+    mode: String,
+    path: Vec<i64>,
+    main_way_ids: Vec<i64>,
+    distances: Vec<Distance>,
+    river_name: String,
+    way_iteration: Vec<Iteration>,
+    geodesic_runtime: Runtime,
+    sum_mode: SumMode,
+    graphs: Vec<Frame>,
+    views: Vec<View>,
+}
+/// Each phase consumes a typed dataset copy; no full JSON request is retained
+/// or cloned between prepare and finish. Both paths use the existing algorithms.
+pub(crate) fn retained(data: &crate::pbf::Imported, options: Value) -> Result<Value, String> {
+    let options: RetainedOptions = serde_json::from_value(options).map_err(|e| e.to_string())?;
+    let order = data.order.as_ref().ok_or("missing native dataset order")?;
+    let r = Request {
+        schema_version: 34,
+        mode: options.mode,
+        path: options.path,
+        main_way_ids: options.main_way_ids,
+        distances: options.distances,
+        river_name: options.river_name,
+        way_iteration: options.way_iteration,
+        geodesic_runtime: options.geodesic_runtime,
+        sum_mode: options.sum_mode,
+        graphs: options.graphs,
+        views: options.views,
+        nodes: order
+            .nodes
+            .iter()
+            .map(|id| {
+                let n = &data.nodes[id];
+                Node {
+                    id: *id,
+                    lon: n.lon,
+                    lat: n.lat,
+                }
+            })
+            .collect(),
+        ways: order
+            .ways
+            .iter()
+            .map(|id| {
+                let w = &data.ways[id];
+                Way {
+                    id: *id,
+                    nodes: w.nodes.clone(),
+                    tags: w.tags.iter().map(|(k, v)| (k.clone(), v.clone())).collect(),
+                }
+            })
+            .collect(),
+        relations: order
+            .relations
+            .iter()
+            .map(|id| {
+                let r = &data.relations[id];
+                Relation {
+                    id: *id,
+                    tags: r.tags.iter().map(|(k, v)| (k.clone(), v.clone())).collect(),
+                    members: r
+                        .members
+                        .iter()
+                        .map(|m| Member {
+                            object_type: Some(m.kind.clone()),
+                            reference: m.r#ref,
+                            valid: true,
+                        })
+                        .collect(),
+                }
+            })
+            .collect(),
+    };
+    dispatch(r)
+}
+fn dispatch(r: Request) -> Result<Value, String> {
     if r.schema_version != 34 {
         return Err("invalid transfer schema".into());
     }
@@ -539,4 +616,9 @@ pub fn run() -> Result<Value, String> {
         "finish" => finish(r),
         _ => Err("invalid transfer mode".into()),
     }
+}
+
+pub fn run() -> Result<Value, String> {
+    let r: Request = crate::worker_protocol::read_request().map_err(|e| e.to_string())?;
+    dispatch(r)
 }

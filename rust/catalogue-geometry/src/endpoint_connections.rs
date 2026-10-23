@@ -389,6 +389,74 @@ fn build(r: Request) -> Result<Value, String> {
     };
     Ok(json!({"schema_version":1,"receiver":receiver}))
 }
+/// Retained models bypass the temporary full-dataset JSON tree.
+/// Build and validate the same typed request as the external Schema-22 API.
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct RetainedOptions {
+    mode: Mode,
+    path: Vec<i64>,
+    main_way_ids: Vec<i64>,
+    relation_index: Option<Vec<IndexEntry>>,
+    way_river_ids: Vec<RiverId>,
+}
+pub(crate) fn retained(data: &crate::pbf::Imported, options: Value) -> Result<Value, String> {
+    let options: RetainedOptions = serde_json::from_value(options).map_err(|e| e.to_string())?;
+    let order = data.order.as_ref().ok_or("missing native dataset order")?;
+    build(Request {
+        schema_version: 22,
+        mode: options.mode,
+        path: options.path,
+        main_way_ids: options.main_way_ids,
+        relation_index: options.relation_index,
+        way_river_ids: options.way_river_ids,
+        nodes: order
+            .nodes
+            .iter()
+            .map(|id| {
+                let n = &data.nodes[id];
+                Node {
+                    id: *id,
+                    lon: n.lon,
+                    lat: n.lat,
+                }
+            })
+            .collect(),
+        ways: order
+            .ways
+            .iter()
+            .map(|id| {
+                let w = &data.ways[id];
+                Way {
+                    id: *id,
+                    nodes: w.nodes.clone(),
+                    tags: w.tags.iter().map(|(k, v)| (k.clone(), v.clone())).collect(),
+                }
+            })
+            .collect(),
+        relations: order
+            .relations
+            .iter()
+            .map(|id| {
+                let r = &data.relations[id];
+                Relation {
+                    id: *id,
+                    tags: r.tags.iter().map(|(k, v)| (k.clone(), v.clone())).collect(),
+                    members: r
+                        .members
+                        .iter()
+                        .map(|m| Member {
+                            object_type: Some(m.kind.clone()),
+                            reference: m.r#ref,
+                            direct_reference: m.r#ref,
+                        })
+                        .collect(),
+                }
+            })
+            .collect(),
+    })
+}
+
 pub fn run() -> Result<Value, String> {
     let r = crate::worker_protocol::read_request()
         .map_err(|e| format!("invalid endpoint connections request: {e}"))?;
@@ -397,6 +465,117 @@ pub fn run() -> Result<Value, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn retained_matches_json_for_modes_metadata_missing_members_and_validation() {
+        let source = json!({"schema_version":22,"mode":"mouth","path":[1,2],
+            "main_way_ids":[10],"nodes":[{"id":1,"lon":0.,"lat":0.},
+                {"id":2,"lon":1.,"lat":1.},{"id":3,"lon":2.,"lat":0.}],
+            "ways":[{"id":10,"nodes":[2,1],"tags":{"waterway":"stream","wikidata":"Q1"}},
+                {"id":11,"nodes":[1,3,99],"tags":{"waterway":"river","name":"","wikidata":"Q2"}}],
+            "relations":[{"id":20,"tags":{"type":"waterway","name":"Parent"},"members":[
+                {"object_type":"way","reference":11,"direct_reference":11},
+                {"object_type":"way","reference":999,"direct_reference":999},
+                {"object_type":"node","reference":3,"direct_reference":3},
+                {"object_type":"way","reference":null,"direct_reference":null}]}],
+            "relation_index":[{"way_id":11,"relation_ids":[20]}],
+            "way_river_ids":[{"way_id":11,"river_id":"R20"}]});
+        let r: Request = serde_json::from_value(source.clone()).unwrap();
+        let mut data = crate::pbf::Imported {
+            nodes: r
+                .nodes
+                .iter()
+                .map(|n| {
+                    (
+                        n.id,
+                        crate::Node {
+                            id: n.id,
+                            lon: n.lon,
+                            lat: n.lat,
+                        },
+                    )
+                })
+                .collect(),
+            ways: r
+                .ways
+                .iter()
+                .map(|w| {
+                    (
+                        w.id,
+                        crate::raw::RawWay {
+                            id: w.id,
+                            nodes: w.nodes.clone(),
+                            tags: w.tags.iter().map(|(k, v)| (k.clone(), v.clone())).collect(),
+                            name_key: String::new(),
+                        },
+                    )
+                })
+                .collect(),
+            relations: r
+                .relations
+                .iter()
+                .map(|r| {
+                    (
+                        r.id,
+                        crate::raw::Relation {
+                            id: r.id,
+                            tags: r.tags.iter().map(|(k, v)| (k.clone(), v.clone())).collect(),
+                            members: r
+                                .members
+                                .iter()
+                                .map(|m| crate::raw::Member {
+                                    kind: m.object_type.clone().unwrap(),
+                                    r#ref: m.reference,
+                                    role: None,
+                                })
+                                .collect(),
+                        },
+                    )
+                })
+                .collect(),
+            node_tags: Default::default(),
+            tag_orders: None,
+            order: Some(crate::pbf::DatasetOrder {
+                nodes: vec![1, 2, 3],
+                ways: vec![10, 11],
+                relations: vec![20],
+            }),
+        };
+        for mode in ["mouth", "source"] {
+            for change in [
+                "base",
+                "automatic_index",
+                "bad_index",
+                "unsorted_main",
+                "empty_path",
+                "duplicate_node",
+            ] {
+                let mut full = source.clone();
+                full["mode"] = json!(mode);
+                match change {
+                    "automatic_index" => full["relation_index"] = Value::Null,
+                    "bad_index" => full["relation_index"][0]["relation_ids"] = json!([999]),
+                    "unsorted_main" => full["main_way_ids"] = json!([11, 10]),
+                    "empty_path" => full["path"] = json!([]),
+                    "duplicate_node" => {
+                        let duplicate = full["nodes"][0].clone();
+                        full["nodes"].as_array_mut().unwrap().push(duplicate);
+                        data.order.as_mut().unwrap().nodes.push(1);
+                    }
+                    _ => {}
+                }
+                let mut options = full.clone();
+                for key in ["schema_version", "nodes", "ways", "relations"] {
+                    options.as_object_mut().unwrap().remove(key);
+                }
+                assert_eq!(
+                    retained(&data, options),
+                    build(serde_json::from_value(full).unwrap()),
+                    "{mode}/{change}"
+                );
+                data.order.as_mut().unwrap().nodes.truncate(3);
+            }
+        }
+    }
     #[test]
     fn empty_last_or_value_is_preserved() {
         assert_eq!(or(Some(""), Some("")), Some("".into()));
