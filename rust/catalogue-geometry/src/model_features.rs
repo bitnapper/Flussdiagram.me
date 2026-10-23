@@ -1,5 +1,8 @@
 //! Passage and projected-event composition from retained native model state.
-use crate::{pbf, worker_protocol::execute};
+use crate::{
+    pbf,
+    worker_protocol::{execute, feature_step},
+};
 use serde::Deserialize;
 use serde_json::{json, Value};
 use std::collections::{HashMap, HashSet};
@@ -53,6 +56,7 @@ pub(super) fn build(
     if config.schema_version != 76 || state["schema_version"] != 1 || !state.is_object() {
         return Err("model features requires schema_version 76 and a native model state".into());
     }
+    let river_id = state["river_id"].as_str();
     let order = data.order.as_ref().ok_or("missing native dataset order")?;
     let ids: Vec<_> = array(&state["positions"]["path_node_ids"])?
         .iter()
@@ -74,68 +78,75 @@ pub(super) fn build(
         .map(|(id, distance)| json!({"id":id,"distance_m":distance}))
         .collect();
     let main_ids = &state["graph"]["main_way_ids"];
-    let plans = execute(
-        "--passage-nodes",
+    let passage_input = feature_step("passage_input", river_id, || {
         crate::model_geometry_input::passages(
             data,
             &path,
             &order.relations,
             &order.ways,
             &HashSet::new(),
-        )?,
-    )?;
-    let polygon_route = crate::passage_polygons::RetainedRoute::new(
-        data,
-        &path,
-        &config.geos_library,
-        &config.geos_version,
-    )?;
-    let mut passages = Vec::new();
-    for plan in array(&plans["plans"])? {
-        let mut passage = plan["passage"].clone();
-        if plan["needs_polygon"] == true {
-            let id = integer(&plan["osm_id"])?;
-            let target = if plan["object_type"] == "way" {
-                let way = data.ways.get(&id).ok_or("unknown passage way")?;
-                json!({"object_type":"way","osm_id":id,"tags":way.tags,"node_ids":way.nodes,"members":[]})
-            } else {
-                let relation = data.relations.get(&id).ok_or("unknown passage relation")?;
-                json!({"object_type":"relation","osm_id":id,"tags":relation.tags,"node_ids":[],
+        )
+    })?;
+    let plans = feature_step("passage_nodes", river_id, || {
+        execute("--passage-nodes", passage_input)
+    })?;
+    let polygon_route = feature_step("polygon_route", river_id, || {
+        crate::passage_polygons::RetainedRoute::new(
+            data,
+            &path,
+            &config.geos_library,
+            &config.geos_version,
+        )
+    })?;
+    let passages = feature_step("passage_polygons", river_id, || {
+        let mut passages = Vec::new();
+        for plan in array(&plans["plans"])? {
+            let mut passage = plan["passage"].clone();
+            if plan["needs_polygon"] == true {
+                let id = integer(&plan["osm_id"])?;
+                let target = if plan["object_type"] == "way" {
+                    let way = data.ways.get(&id).ok_or("unknown passage way")?;
+                    json!({"object_type":"way","osm_id":id,"tags":way.tags,"node_ids":way.nodes,"members":[]})
+                } else {
+                    let relation = data.relations.get(&id).ok_or("unknown passage relation")?;
+                    json!({"object_type":"relation","osm_id":id,"tags":relation.tags,"node_ids":[],
                     "members":relation.members.iter().map(|m|json!({"object_type":m.kind,"reference":m.r#ref,"role":m.role})).collect::<Vec<_>>()})
-            };
-            let result = polygon_route.passage(data, target)?;
-            passage = result["passage"].clone();
+                };
+                let result = polygon_route.passage(data, target)?;
+                passage = result["passage"].clone();
+            }
+            if passage.is_null() {
+                continue;
+            }
+            let source = &state["source_waterbody"];
+            if !source.is_null()
+                && passage["object_type"] == source["object_type"]
+                && passage["osm_id"] == source["osm_id"]
+            {
+                continue;
+            }
+            number(&passage["downstream_km"])?;
+            number(&passage["upstream_km"])?;
+            passages.push(passage);
         }
-        if passage.is_null() {
-            continue;
-        }
-        let source = &state["source_waterbody"];
-        if !source.is_null()
-            && passage["object_type"] == source["object_type"]
-            && passage["osm_id"] == source["osm_id"]
-        {
-            continue;
-        }
-        number(&passage["downstream_km"])?;
-        number(&passage["upstream_km"])?;
-        passages.push(passage);
-    }
-    passages.sort_by(|a, b| {
-        a["downstream_km"]
-            .as_f64()
-            .unwrap()
-            .partial_cmp(&b["downstream_km"].as_f64().unwrap())
-            .unwrap()
-            .then_with(|| {
-                b["upstream_km"]
-                    .as_f64()
-                    .unwrap()
-                    .partial_cmp(&a["upstream_km"].as_f64().unwrap())
-                    .unwrap()
-            })
-            .then_with(|| a["object_type"].as_str().cmp(&b["object_type"].as_str()))
-            .then_with(|| a["osm_id"].as_i64().cmp(&b["osm_id"].as_i64()))
-    });
+        passages.sort_by(|a, b| {
+            a["downstream_km"]
+                .as_f64()
+                .unwrap()
+                .partial_cmp(&b["downstream_km"].as_f64().unwrap())
+                .unwrap()
+                .then_with(|| {
+                    b["upstream_km"]
+                        .as_f64()
+                        .unwrap()
+                        .partial_cmp(&a["upstream_km"].as_f64().unwrap())
+                        .unwrap()
+                })
+                .then_with(|| a["object_type"].as_str().cmp(&b["object_type"].as_str()))
+                .then_with(|| a["osm_id"].as_i64().cmp(&b["osm_id"].as_i64()))
+        });
+        Ok(passages)
+    })?;
     let edges: HashMap<_, _> = array(&state["graph"]["edges"])?
         .iter()
         .map(|e| {
@@ -157,11 +168,13 @@ pub(super) fn build(
             Ok(json!({"nodes":pair,"length_m":length,"start_distance_m":distance}))
         })
         .collect::<Result<_, String>>()?;
-    let network = crate::network_projection::retained(
-        data,
-        json!({"main_way_ids":main_ids,"assigned_node_ids":array(&state["events"] )?.iter().map(|e|&e["node_id"]).collect::<Vec<_>>(),
+    let network = feature_step("network_projection", river_id, || {
+        crate::network_projection::retained(
+            data,
+            json!({"main_way_ids":main_ids,"assigned_node_ids":array(&state["events"] )?.iter().map(|e|&e["node_id"]).collect::<Vec<_>>(),
         "segments":segments,"feature_specs":config.feature_specs,"network_feature_specs":config.network_feature_specs}),
-    )?;
+        )
+    })?;
     let mut projected: Vec<_> = array(&network["events"])?
         .iter()
         .map(|e| {
@@ -178,8 +191,7 @@ pub(super) fn build(
         .iter()
         .map(|s| json!({"nodes":s["nodes"],"start_distance_m":s["start_distance_m"]}))
         .collect();
-    let structure = execute(
-        "--structure-events",
+    let structure_input = feature_step("structure_input", river_id, || {
         crate::model_geometry_input::structures(
             data,
             json!({"schema_version":38,"geodesic_runtime":state["geodesic_runtime"],"relations_only":false,
@@ -188,8 +200,11 @@ pub(super) fn build(
         "passages":passages.iter().map(|p|json!({"object_type":p["object_type"],"osm_id":p["osm_id"],"downstream_node_id":p["downstream_node_id"],
             "upstream_node_id":p["upstream_node_id"],"downstream_km":p["downstream_km"],"upstream_km":p["upstream_km"]})).collect::<Vec<_>>(),
         "way_rules":config.way_rules,"relation_rules":config.relation_rules}),
-        )?,
-    )?;
+        )
+    })?;
+    let structure = feature_step("structure_events", river_id, || {
+        execute("--structure-events", structure_input)
+    })?;
     for e in array(&structure["events"])? {
         projected.push(event(
             e,
@@ -201,15 +216,17 @@ pub(super) fn build(
             e["match_method"].clone(),
         ));
     }
-    let crossings = execute(
-        "--crossings",
+    let crossing_input = feature_step("crossing_input", river_id, || {
         crate::model_geometry_input::crossings(
             data,
             json!({"schema_version":37,"geodesic_runtime":state["geodesic_runtime"],
         "main_way_ids":main_ids,"segments":short_segments}),
             &config.whitespace,
-        )?,
-    )?;
+        )
+    })?;
+    let crossings = feature_step("crossings", river_id, || {
+        execute("--crossings", crossing_input)
+    })?;
     for e in array(&crossings["events"])? {
         projected.push(event(
             e,
@@ -219,13 +236,15 @@ pub(super) fn build(
             json!("geometric_intersection"),
         ));
     }
-    let updates = execute(
-        "--dam-boundaries",
-        json!({"schema_version":16,
+    let updates = feature_step("dam_boundaries", river_id, || {
+        execute(
+            "--dam-boundaries",
+            json!({"schema_version":16,
         "events":projected.iter().map(|e|json!({"kind":e["kind"],"matched_node_ids":e["matched_node_ids"]})).collect::<Vec<_>>(),
         "passages":passages.iter().map(|p|json!({"object_type":p["object_type"],"osm_id":p["osm_id"],
             "downstream_node_id":p["downstream_node_id"],"downstream_km":p["downstream_km"],"upstream_km":p["upstream_km"]})).collect::<Vec<_>>()}),
-    )?;
+        )
+    })?;
     for update in array(&updates["updates"])? {
         let e = update["event_index"]
             .as_u64()

@@ -223,6 +223,8 @@ pub(super) fn run(mut r: Request) -> Result<Value, String> {
     validate(&r)?;
     let mut review_state = r.review.as_ref().map(review::State::open).transpose()?;
     let started = Instant::now();
+    let runtime = cache::runtime_identity()?;
+    eprintln!("Rust: runtime {}", runtime);
     let existing = r.output_path.try_exists().map_err(|e| e.to_string())?;
     if existing && !r.incremental {
         return Err("new native output directory already exists".into());
@@ -551,7 +553,7 @@ pub(super) fn run(mut r: Request) -> Result<Value, String> {
             let report_started = Instant::now();
             cache::report(
                 &r.output_path,
-                &json!({"schema_version":127,"completed":false,
+                &json!({"schema_version":127,"completed":false,"runtime":runtime,
                 "processed":rows.len(),"last_river":id,
                 "summary":{"requested":r.river_ids.len(),"rendered":rendered,"failed":failures},
                 "cache":{"reused":reused_count,"rebuilt":rendered-reused_count},
@@ -614,7 +616,7 @@ pub(super) fn run(mut r: Request) -> Result<Value, String> {
         .filter(|row| row["status"] == "review_required")
         .count();
     let rendered = rows.len() - failed - deferred - review_required;
-    let mut report = json!({"schema_version":127,"completed":true,
+    let mut report = json!({"schema_version":127,"completed":true,"runtime":runtime,
         "scope":"native river, area, standing-water, global data and optional complete website publication",
         "publication":publication,
         "waterbodies":waterbodies,
