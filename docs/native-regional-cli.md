@@ -368,3 +368,41 @@ zur Identifikation des auslösenden Auftrags nicht. Die Diagnose verändert
 weder Scheduling noch Speicherbudget und ist selbst keine Speicheroptimierung.
 Die zusätzliche Protokollierung beeinflusst Laufzeiten; solche Läufe sind
 keine unverfälschten Performancebenchmarks.
+
+## Modellthreads über Batchgrenzen hinweg
+
+Der direkte Rust-Build hält seine Modellthreads jetzt bis zum Abschluss der
+Flussbatches. Bei vier tatsächlich eingesetzten Workern werden im fehlerfreien
+Lauf höchstens vier Threads gestartet, statt vier neue Threads je Batch.
+Die Threads erhalten pro Auftrag weiterhin einen frischen Store und die
+Konfiguration des aktuellen Batches. Nach einem Auftrag bleibt dort kein
+Modell-/Datensatz-Store erhalten. Die bestehende Begrenzung gleichzeitig
+materialisierter Teildatensätze und gepufferter Ergebnisse bleibt bestehen.
+
+Einzelne Modellfehler werden weiterhin pro Fluss behandelt. Ein abgebrochener
+oder nicht gestarteter Thread kann beim nächsten Batch ersetzt werden.
+Beim Abschluss, fatalen Fehler oder Rust-Unwind werden die Kanäle geschlossen
+und alle gestarteten Poolthreads gejoint. Gewöhnliche Worker-Protokollaufrufe
+behalten ihre bisherige Threadlebensdauer je Batch.
+
+Im direkten Abschlussbericht bezeichnet `parallel.thread_policy`
+`reuse_per_build`. `threads_started` zählt neu gestartete Threads dieses
+Batches; spätere Batches melden normalerweise null.
+`pool_threads` nennt die vorhandenen Poolthreads. Flusszeilen desselben Slots
+haben über Batchgrenzen hinweg dieselbe Thread-ID.
+
+Diese Änderung beseitigt die wiederholte Threaderzeugung. Sie ist kein Beweis,
+dass Allocator-Retention den beobachteten RAM-/Swap-Anstieg verursacht hat,
+und keine harte Speichergrenze. Die Berichtszeilen und QA-Daten werden weiterhin
+bis zum Abschluss gesammelt; vollständige Modelle werden nach Veröffentlichung
+aus dem zentralen Store entfernt.
+
+Für den nächsten DACH-Vergleich die ausführliche Phasendiagnose ausschalten:
+
+```sh
+RIVERFAHRPLAN_NATIVE_TRACE_MEMORY=0 make incremental ARGS="--native-cache-mib auto --jobs auto"
+```
+
+Zunächst die gewöhnlichen Speicher-/Timing-Zeilen um die zuvor auffälligen
+Ziele 1900–2500 prüfen. Bei erneut stark wachsendem Swap abbrechen.
+Ein vollständiger DACH-Lauf auf 30 GiB RAM ist weiterhin nicht abgenommen.

@@ -359,6 +359,7 @@ fn parse_operation(
     }
 }
 struct Store {
+    model_pool: Option<batch::parallel::Pool>,
     values: BTreeMap<String, (Value, usize)>,
     datasets: BTreeMap<String, (crate::pbf::Imported, usize, u64)>,
     regional_indices: BTreeMap<String, crate::regional_subset::Index>,
@@ -609,6 +610,7 @@ impl Store {
             regional_indices: BTreeMap::new(),
             regional_bytes: 0,
             area_indices: BTreeMap::new(),
+            model_pool: None,
             area_bytes: 0,
             dataset_revision: 0,
             bytes: 0,
@@ -935,6 +937,7 @@ pub(crate) fn serve(limit: usize) -> Result<(), String> {
         regional_indices: BTreeMap::new(),
         regional_bytes: 0,
         area_indices: BTreeMap::new(),
+        model_pool: None,
         area_bytes: 0,
         dataset_revision: 0,
         bytes: 0,
@@ -1578,6 +1581,7 @@ mod model_update_tests {
             regional_indices: BTreeMap::new(),
             regional_bytes: 0,
             area_indices: BTreeMap::new(),
+            model_pool: None,
             area_bytes: 0,
             dataset_revision: 0,
             bytes: 0,
