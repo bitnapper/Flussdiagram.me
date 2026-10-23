@@ -347,9 +347,146 @@ pub fn run() -> Result<Value, String> {
     build(request)
 }
 
+/// Use the same validated selector without materializing a serde_json tree for
+/// every node, way and relation of an already imported model dataset.
+pub(crate) fn retained(
+    data: &crate::pbf::Imported,
+    main_way_ids: &std::collections::BTreeSet<i64>,
+    node_id: i64,
+    mode: &str,
+) -> Result<Value, String> {
+    let mode = match mode {
+        "source" => Mode::Source,
+        "mouth" => Mode::Mouth,
+        _ => return Err("invalid terminal waterbodies mode".into()),
+    };
+    let order = data.order.as_ref().ok_or("missing native dataset order")?;
+    let tags = |tags: &crate::raw::Tags| tags.iter().map(|(k, v)| (k.clone(), v.clone())).collect();
+    build(Request {
+        schema_version: 19,
+        mode,
+        node_id,
+        main_way_ids: main_way_ids.iter().copied().collect(),
+        nodes: order
+            .nodes
+            .iter()
+            .map(|id| {
+                let n = &data.nodes[id];
+                Node {
+                    id: *id,
+                    lon: n.lon,
+                    lat: n.lat,
+                }
+            })
+            .collect(),
+        ways: order
+            .ways
+            .iter()
+            .map(|id| {
+                let w = &data.ways[id];
+                Way {
+                    id: *id,
+                    nodes: w.nodes.clone(),
+                    tags: tags(&w.tags),
+                }
+            })
+            .collect(),
+        relations: order
+            .relations
+            .iter()
+            .map(|id| {
+                let r = &data.relations[id];
+                Relation {
+                    id: *id,
+                    tags: tags(&r.tags),
+                    members: r
+                        .members
+                        .iter()
+                        .map(|m| Member {
+                            object_type: Some(m.kind.clone()),
+                            reference: m.r#ref,
+                            role: m.role.clone(),
+                        })
+                        .collect(),
+                }
+            })
+            .collect(),
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn retained_matches_json_for_source_mouth_and_incomplete_members() {
+        let mut data = crate::pbf::Imported {
+            nodes: [(1, (0., 0.)), (2, (1., 0.)), (3, (1., 1.)), (4, (0., 1.))]
+                .into_iter()
+                .map(|(id, (lon, lat))| (id, crate::Node { id, lon, lat }))
+                .collect(),
+            ways: HashMap::new(),
+            relations: HashMap::new(),
+            node_tags: HashMap::new(),
+            tag_orders: None,
+            order: Some(crate::pbf::DatasetOrder {
+                nodes: vec![4, 2, 1, 3],
+                ways: vec![10],
+                relations: vec![20],
+            }),
+        };
+        data.ways.insert(
+            10,
+            crate::raw::RawWay {
+                id: 10,
+                nodes: vec![1, 2, 3, 4, 1],
+                tags: [
+                    ("natural".into(), "water".into()),
+                    ("name".into(), "See".into()),
+                ]
+                .into(),
+                name_key: "see".into(),
+            },
+        );
+        for role in [
+            None,
+            Some(""),
+            Some("outer"),
+            Some("inner"),
+            Some("unknown"),
+        ] {
+            for reference in [Some(10), Some(99), None] {
+                data.relations.insert(
+                    20,
+                    crate::raw::Relation {
+                        id: 20,
+                        tags: [
+                            ("type".into(), "multipolygon".into()),
+                            ("natural".into(), "water".into()),
+                        ]
+                        .into(),
+                        members: vec![crate::raw::Member {
+                            kind: "way".into(),
+                            r#ref: reference,
+                            role: role.map(str::to_owned),
+                        }],
+                    },
+                );
+                for mode in ["source", "mouth"] {
+                    let order = data.order.as_ref().unwrap();
+                    let request = json!({"schema_version":19,"mode":mode,"node_id":1,"main_way_ids":[10],
+                        "nodes":order.nodes.iter().map(|id| { let n = &data.nodes[id]; json!({"id":id,"lon":n.lon,"lat":n.lat}) }).collect::<Vec<_>>(),
+                        "ways":order.ways.iter().map(|id| { let w = &data.ways[id]; json!({"id":id,"nodes":w.nodes,"tags":w.tags}) }).collect::<Vec<_>>(),
+                        "relations":order.relations.iter().map(|id| { let r = &data.relations[id]; json!({"id":id,"tags":r.tags,"members":r.members.iter().map(|m|json!({"object_type":m.kind,"reference":m.r#ref,"role":m.role})).collect::<Vec<_>>()}) }).collect::<Vec<_>>()});
+                    assert_eq!(
+                        retained(&data, &[10].into(), 1, mode).unwrap(),
+                        build(serde_json::from_value(request).unwrap()).unwrap()
+                    );
+                }
+            }
+        }
+        assert!(retained(&data, &Default::default(), 99, "source").is_err());
+        assert!(retained(&data, &Default::default(), 1, "invalid").is_err());
+    }
     #[test]
     fn boundary_tolerance_is_not_geos_covers() {
         let ring = [[0., 0.], [1., 0.], [1., 1.], [0., 1.], [0., 0.]];

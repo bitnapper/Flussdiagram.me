@@ -133,30 +133,7 @@ pub(crate) fn terminal_area(
     node: i64,
     mode: &str,
 ) -> Result<Value, String> {
-    let order = data.order.as_ref().ok_or("missing native dataset order")?;
-    let nodes: Vec<_> = order
-        .nodes
-        .iter()
-        .map(|id| {
-            let n = &data.nodes[id];
-            json!({"id":id,"lon":n.lon,"lat":n.lat})
-        })
-        .collect();
-    let ways: Vec<_> = order
-        .ways
-        .iter()
-        .map(|id| {
-            let w = &data.ways[id];
-            json!({"id":id,"nodes":w.nodes,"tags":w.tags})
-        })
-        .collect();
-    let relations:Vec<_>=order.relations.iter().map(|id| {let r=&data.relations[id];json!({"id":id,"tags":r.tags,
-        "members":r.members.iter().map(|m|json!({"object_type":m.kind,"reference":m.r#ref,"role":m.role})).collect::<Vec<_>>()})}).collect();
-    execute(
-        "--terminal-waterbodies",
-        json!({"schema_version":19,"mode":mode,"node_id":node,
-        "main_way_ids":main_way_ids,"nodes":nodes,"ways":ways,"relations":relations}),
-    )
+    crate::terminal_waterbodies::retained(data, main_way_ids, node, mode)
 }
 
 pub(super) fn build(data: &pbf::Imported, config: Configuration) -> Result<Value, String> {
