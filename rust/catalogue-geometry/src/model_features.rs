@@ -1,5 +1,5 @@
 //! Passage and projected-event composition from retained native model state.
-use crate::{pbf, raw, worker_protocol::execute};
+use crate::{pbf, worker_protocol::execute};
 use serde::Deserialize;
 use serde_json::{json, Value};
 use std::collections::{HashMap, HashSet};
@@ -84,11 +84,6 @@ pub(super) fn build(
             &HashSet::new(),
         )?,
     )?;
-    let plain_ways: Vec<_> = order
-        .ways
-        .iter()
-        .map(|id| json!({"id":id,"nodes":data.ways[id].nodes}))
-        .collect();
     let polygon_route = crate::passage_polygons::RetainedRoute::new(
         data,
         &path,
@@ -141,9 +136,6 @@ pub(super) fn build(
             .then_with(|| a["object_type"].as_str().cmp(&b["object_type"].as_str()))
             .then_with(|| a["osm_id"].as_i64().cmp(&b["osm_id"].as_i64()))
     });
-    let relation_members:Vec<_>=order.relations.iter().map(|id|{let r=&data.relations[id];json!({"id":id,
-        "way_ids":r.members.iter().filter(|m|m.kind=="way").filter_map(|m|m.r#ref).collect::<Vec<_>>(),
-        "node_ids":r.members.iter().filter(|m|m.kind=="node").filter_map(|m|m.r#ref).collect::<Vec<_>>()})}).collect();
     let edges: HashMap<_, _> = array(&state["graph"]["edges"])?
         .iter()
         .map(|e| {
@@ -165,20 +157,9 @@ pub(super) fn build(
             Ok(json!({"nodes":pair,"length_m":length,"start_distance_m":distance}))
         })
         .collect::<Result<_, String>>()?;
-    let empty = raw::Tags::new();
-    let tagged_nodes: Vec<_> = order
-        .nodes
-        .iter()
-        .map(|id| {
-            let n = &data.nodes[id];
-            json!({"id":id,"lon":n.lon,"lat":n.lat,
-        "tags":data.node_tags.get(id).unwrap_or(&empty)})
-        })
-        .collect();
-    let network = execute(
-        "--network-projection",
-        json!({"schema_version":13,"nodes":tagged_nodes,"ways":plain_ways,
-        "relations":relation_members,"main_way_ids":main_ids,"assigned_node_ids":array(&state["events"] )?.iter().map(|e|&e["node_id"]).collect::<Vec<_>>(),
+    let network = crate::network_projection::retained(
+        data,
+        json!({"main_way_ids":main_ids,"assigned_node_ids":array(&state["events"] )?.iter().map(|e|&e["node_id"]).collect::<Vec<_>>(),
         "segments":segments,"feature_specs":config.feature_specs,"network_feature_specs":config.network_feature_specs}),
     )?;
     let mut projected: Vec<_> = array(&network["events"])?
