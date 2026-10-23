@@ -8,6 +8,28 @@ pub(crate) fn enabled() -> bool {
         .get_or_init(|| std::env::var("RIVERFAHRPLAN_NATIVE_TRACE_MEMORY").as_deref() == Ok("1"))
 }
 
+/// Measurements are process-wide and may overlap work on other threads.
+/// Disabled tracing does not read the clock, /proc, or serialize diagnostics.
+pub(crate) fn feature_step<T>(
+    step: &str,
+    river_id: Option<&str>,
+    operation: impl FnOnce() -> Result<T, String>,
+) -> Result<T, String> {
+    if !enabled() {
+        return operation();
+    }
+    emit("features_step_begin", river_id, json!({"step":step}));
+    let started = Instant::now();
+    let result = operation();
+    let seconds = started.elapsed().as_secs_f64();
+    emit(
+        "features_step_end",
+        river_id,
+        json!({"step":step,"seconds":seconds,"status":if result.is_ok() {"ok"} else {"error"}}),
+    );
+    result
+}
+
 fn process(status: &str) -> Value {
     let mut values = serde_json::Map::new();
     for (field, name) in [

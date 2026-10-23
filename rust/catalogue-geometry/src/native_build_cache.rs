@@ -21,6 +21,16 @@ pub(super) fn digest(path: &Path) -> Result<String, String> {
     }
     Ok(format!("{:x}", hash.finalize()))
 }
+pub(super) fn runtime_identity() -> Result<Value, String> {
+    let executable = std::env::current_exe().map_err(|e| e.to_string())?;
+    // Hash the executing inode on Linux, even when its pathname was replaced.
+    #[cfg(target_os = "linux")]
+    let source = Path::new("/proc/self/exe");
+    #[cfg(not(target_os = "linux"))]
+    let source = executable.as_path();
+    Ok(json!({"executable":executable,"sha256":digest(source)?,
+        "package_version":env!("CARGO_PKG_VERSION"),"feature_trace_schema":1}))
+}
 fn hash(value: &Value) -> String {
     format!("{:x}", Sha256::digest(serde_json::to_vec(value).unwrap()))
 }

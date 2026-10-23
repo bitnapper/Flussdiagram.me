@@ -1,6 +1,7 @@
 //! Framed sequential requests, retained JSON and native PBF dataset handles.
 #[path = "worker_batch.rs"]
 mod batch;
+pub(crate) use batch::trace::feature_step;
 #[path = "native_build.rs"]
 mod native_build;
 #[path = "worker_publication.rs"]

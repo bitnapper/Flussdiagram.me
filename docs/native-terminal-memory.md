@@ -66,3 +66,34 @@ und vollständige Modelltests vergleichen zusätzlich mit der Python-Referenz.
 Der Speichergewinn dieses zweiten Schritts ist noch nicht am DACH-Datensatz
 gemessen. `transfers`, `branches`, Parallelitätswahl und Speicherfreigabe
 zwischen Modellen sind nicht Teil dieser Änderung.
+
+## Unterphasen und Kennung des laufenden Binary
+
+Der native Build schreibt beim Start eine `Rust: runtime`-JSON-Zeile mit
+Executable-Pfad, SHA-256, Paketversion und `feature_trace_schema: 1`. Dieselbe
+Kennung steht unter `runtime` in Zwischen- und Abschlussbericht. Unter Linux
+wird `/proc/self/exe` gehasht, also das laufende Binary auch dann, wenn sein
+Dateipfad inzwischen ersetzt wurde. Die Paketversion allein identifiziert
+keinen Commit; der SHA-256 lässt sich mit dem gebauten Binary vergleichen.
+
+Mit `RIVERFAHRPLAN_NATIVE_TRACE_MEMORY=1` erscheinen zusätzlich
+`features_step_begin` und `features_step_end` mit Fluss-ID und `details.step`:
+`passage_input`, `passage_nodes`, `polygon_route`, `passage_polygons`,
+`network_projection`, `structure_input`, `structure_events`, `crossing_input`,
+`crossings`, `dam_boundaries`. Am Ende stehen Dauer in Sekunden und Status
+`ok` oder `error`. Bei Prozessabbruch kann die Endzeile fehlen. Vorbereitung
+und Auswertung der JSON-Eingaben werden getrennt gemessen; für die typisierte
+Netzprojektion wird der gesamte Aufruf gemessen.
+
+RSS, bisheriger Prozesshöchstwert und Swap sind weiterhin **prozessweite**
+KiB-Momentaufnahmen, keine Heap-Belegung einzelner Funktionen oder Threads.
+Die Endmessung eines Eingabeschritts erfolgt, solange dessen Ergebnis lebt.
+Kurzzeitige Spitzen zwischen Messpunkten können im RSS fehlen; der Höchstwert
+ist kumulativ. Mehrere Worker können sich überlagern. Ein serieller Q1644-Lauf
+in einem neuen Ausgabeordner erlaubt deshalb die klarere Zuordnung.
+
+Ohne eingeschaltete Speicherdiagnose entstehen keine Unterphasen-Logs oder
+zusätzlichen Zeit-/Prozessabfragen in diesen Schritten. Die Binary-Kennung
+wird unabhängig davon einmal pro Build protokolliert. Die Diagnose ändert
+weder die Modellregeln noch die veröffentlichten Flussdateien. Sie ist noch
+keine Behebung oder ein Nachweis des DACH-Speicherproblems.
