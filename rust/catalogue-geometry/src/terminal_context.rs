@@ -89,6 +89,51 @@ fn build(r: Request) -> Result<Value, String> {
         "wikidata_id":r.parent.tags.get("wikidata"),"bank":bank,"flow_direction":flow,"connection_kind":null,"river_id":null}}),
     )
 }
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct RetainedOptions {
+    mode: Mode,
+    path: Vec<i64>,
+    route: Vec<i64>,
+    parent: Parent,
+    parent_way_ids: Vec<i64>,
+}
+/// Keep absent parent Ways and ordering identical to the model's JSON adapter.
+pub(crate) fn retained(data: &crate::pbf::Imported, options: Value) -> Result<Value, String> {
+    let options: RetainedOptions = serde_json::from_value(options).map_err(|e| e.to_string())?;
+    let order = data.order.as_ref().ok_or("missing native dataset order")?;
+    build(Request {
+        schema_version: 24,
+        mode: options.mode,
+        path: options.path,
+        route: options.route,
+        parent: options.parent,
+        ways: options
+            .parent_way_ids
+            .iter()
+            .filter_map(|id| {
+                data.ways.get(id).map(|w| Way {
+                    id: *id,
+                    nodes: w.nodes.clone(),
+                })
+            })
+            .collect(),
+        parent_way_ids: options.parent_way_ids,
+        nodes: order
+            .nodes
+            .iter()
+            .map(|id| {
+                let n = &data.nodes[id];
+                Node {
+                    id: *id,
+                    lon: n.lon,
+                    lat: n.lat,
+                }
+            })
+            .collect(),
+    })
+}
+
 pub fn run() -> Result<Value, String> {
     let r = crate::worker_protocol::read_request().map_err(|e| e.to_string())?;
     build(r)

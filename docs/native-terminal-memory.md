@@ -97,3 +97,32 @@ zusätzlichen Zeit-/Prozessabfragen in diesen Schritten. Die Binary-Kennung
 wird unabhängig davon einmal pro Build protokolliert. Die Diagnose ändert
 weder die Modellregeln noch die veröffentlichten Flussdateien. Sie ist noch
 keine Behebung oder ein Nachweis des DACH-Speicherproblems.
+
+## Direkte Eingaben für Verbindungen und Transfers
+
+Der Q1644-DACH-Lauf mit Unterphasen-Diagnose zeigte am Ende von `features`
+11,63 GiB RSS, nach `connections` 16,74 GiB und nach `transfers` 19,66 GiB.
+Die Passage-Eingabe erreichte vorübergehend 15,12 GiB. Die PBF-Objektzahlen
+unterscheiden sich vom vorigen Lauf; daraus folgt kein kontrollierter
+Vorher-/Nachher-Vergleich. Der gesamte Prozesshöchstwert lag bei 20,92 GiB.
+
+Der Modellpfad für Endpunktverbindungen und Terminalzuordnungen baut nun die
+typisierten Requests direkt aus dem gehaltenen Datensatz. Die vollständigen
+JSON-Knoten-, Way- und Relationslisten entfallen. Die externen Schema-22- und
+Schema-24-Eingänge und der direkte Eingang verwenden dieselben bestehenden
+Auswahl- und Validierungsfunktionen. Reihenfolge, Tags, fehlende Mitglieder,
+Relationsindex und die Priorität stehender Gewässer bleiben erhalten.
+
+Auch Transfer-Vorbereitung und -Auswertung verwenden direkt typisierte
+Datensatzkopien. Zwischen beiden Phasen wird kein vollständiger Datensatz als
+JSON-Request gehalten oder geklont. Der kleine Options-Request und die
+Transfergraphen/Komponentenansichten bleiben JSON; die vorbereiteten Graphen
+werden in den abschließenden Request verschoben. CPython-kompatible
+Iterationsreihenfolge, Geodäsie, Pfadauswahl und Fehlerprüfungen bleiben erhalten.
+
+Dies entfernt nachgewiesene Kopierpfade, ist aber kein Zero-Copy-Umbau:
+Koordinaten, Ways, Tags und Relationsmitglieder werden weiterhin typisiert
+kopiert. Ein Speichergewinn am DACH-Datensatz ist noch nicht gemessen.
+Für den Vergleich denselben PBF-Stand, einen Worker und einen neuen
+Ausgabeordner verwenden; `connections`, `transfers`, Prozesshöchstwert und
+Speicher nach Modellfreigabe vergleichen.

@@ -1,5 +1,5 @@
 //! Directed endpoints and proven terminal-parent assignments from held state.
-use crate::{pbf, raw, worker_protocol::execute};
+use crate::{pbf, raw};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use std::collections::BTreeMap;
@@ -48,24 +48,6 @@ pub(super) fn build(
     if path.is_empty() || path.iter().any(|id| !data.nodes.contains_key(id)) {
         return Err("invalid retained connection path".into());
     }
-    let nodes: Vec<_> = order
-        .nodes
-        .iter()
-        .map(|id| {
-            let n = &data.nodes[id];
-            json!({"id":id,"lon":n.lon,"lat":n.lat})
-        })
-        .collect();
-    let ways: Vec<_> = order
-        .ways
-        .iter()
-        .map(|id| {
-            let w = &data.ways[id];
-            json!({"id":id,"nodes":w.nodes,"tags":w.tags})
-        })
-        .collect();
-    let relations:Vec<_>=order.relations.iter().map(|id|{let r=&data.relations[id];json!({"id":id,"tags":r.tags,
-        "members":r.members.iter().map(|m|json!({"object_type":m.kind,"reference":m.r#ref,"direct_reference":m.r#ref})).collect::<Vec<_>>()})}).collect();
     let mut index: BTreeMap<i64, Vec<i64>> = BTreeMap::new();
     for id in &order.relations {
         let relation = &data.relations[id];
@@ -90,10 +72,10 @@ pub(super) fn build(
         .map(|(way_id, relation_ids)| json!({"way_id":way_id,"relation_ids":relation_ids}))
         .collect();
     let select = |mode: &str| -> Result<Value, String> {
-        let result = execute(
-            "--endpoint-connections",
-            json!({"schema_version":22,"mode":mode,"path":path,
-            "main_way_ids":state["graph"]["main_way_ids"],"nodes":nodes,"ways":ways,"relations":relations,
+        let result = crate::endpoint_connections::retained(
+            data,
+            json!({"mode":mode,"path":path,
+            "main_way_ids":state["graph"]["main_way_ids"],
             "relation_index":relation_index,"way_river_ids":if mode=="mouth" {json!([])}else{json!(config.way_river_ids)}}),
         )?;
         receiver(result["receiver"].clone())
@@ -111,15 +93,11 @@ pub(super) fn build(
                 .clone(),
         )
         .map_err(|e| e.to_string())?;
-        let parent_ways: Vec<_> = ids
-            .iter()
-            .filter_map(|id| data.ways.get(id).map(|w| json!({"id":id,"nodes":w.nodes})))
-            .collect();
-        let result = execute(
-            "--terminal-assignment",
-            json!({"schema_version":24,"mode":mode,"path":path,
+        let result = crate::terminal_context::retained(
+            data,
+            json!({"mode":mode,"path":path,
             "route":if mode=="source" {context["route"].clone()}else{json!([])},"parent":{"id":id,"tags":parent.tags},
-            "parent_way_ids":ids,"ways":parent_ways,"nodes":nodes}),
+            "parent_way_ids":ids}),
         )?;
         receiver(result["receiver"].clone())
     };

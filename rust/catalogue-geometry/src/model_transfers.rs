@@ -1,5 +1,5 @@
 //! Directed transfer composition; imported data and intermediate graphs stay native.
-use crate::{id_order::IdSet, pbf, raw, worker_protocol::execute};
+use crate::{id_order::IdSet, pbf, raw};
 use serde::Deserialize;
 use serde_json::{json, Value};
 use std::collections::HashSet;
@@ -87,31 +87,6 @@ pub(super) fn build(
             }
         }
     }
-    let nodes: Vec<_> = order
-        .nodes
-        .iter()
-        .map(|id| {
-            let n = &data.nodes[id];
-            json!({"id":id,"lon":n.lon,"lat":n.lat})
-        })
-        .collect();
-    let ways: Vec<_> = order
-        .ways
-        .iter()
-        .map(|id| {
-            let w = &data.ways[id];
-            json!({"id":id,"nodes":w.nodes,"tags":w.tags})
-        })
-        .collect();
-    let relations: Vec<_> = order
-        .relations
-        .iter()
-        .map(|id| {
-            let r = &data.relations[id];
-            json!({"id":id,"tags":r.tags,"members":r.members.iter().map(|m|
-            json!({"object_type":m.kind,"reference":m.r#ref,"valid":true})).collect::<Vec<_>>()})
-        })
-        .collect();
     let iteration: Vec<_> = order
         .relations
         .iter()
@@ -130,11 +105,11 @@ pub(super) fn build(
             Some(json!({"relation_id":id,"way_ids":members.difference_order(&main)}))
         })
         .collect();
-    let mut request = json!({"schema_version":34,"mode":"prepare","path":path,"main_way_ids":main_ids,
+    let mut request = json!({"mode":"prepare","path":path,"main_way_ids":main_ids,
         "distances":path.iter().zip(distances).map(|(node,distance_m)| json!({"node":node,"distance_m":distance_m})).collect::<Vec<_>>(),
-        "river_name":name,"nodes":nodes,"ways":ways,"relations":relations,"way_iteration":iteration,
+        "river_name":name,"way_iteration":iteration,
         "geodesic_runtime":state["geodesic_runtime"],"sum_mode":config.sum_mode,"graphs":[],"views":[]});
-    let prepared = execute("--transfers", request.clone())?;
+    let mut prepared = crate::transfers::retained(data, request.clone())?;
     let frames = prepared["graphs"]
         .as_array()
         .ok_or("missing native transfer frames")?;
@@ -162,10 +137,10 @@ pub(super) fn build(
         }
         views.push(json!({"relation_id":frame["relation_id"],"components":components}));
     }
-    request["graphs"] = prepared["graphs"].clone();
+    request["graphs"] = prepared["graphs"].take();
     request["views"] = json!(views);
     request["mode"] = json!("finish");
-    let mut result = execute("--transfers", request)?;
+    let mut result = crate::transfers::retained(data, request)?;
     Ok(crate::worker_protocol::model_fields([
         ("transfer_branches", result["branches"].take()),
         ("transfer_way_ids", result["consumed_way_ids"].take()),
