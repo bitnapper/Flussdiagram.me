@@ -239,6 +239,7 @@ pub(super) fn publish(
     let entries = manifest["rivers"]
         .as_array()
         .ok_or("missing website manifest entries")?;
+    let phase = memory::Phase::start("website_objects");
     let records=entries.iter().map(|entry| {
         let relative=entry["artifacts"]["river_json"].as_str().ok_or("missing website model path")?;let path=root.join(relative);
         Ok(json!({"river_id":entry.get("river_id").unwrap_or(&entry["wikidata_id"]),"stamp":[relative,stamp(&path)?,fs::metadata(&path).map_err(|e|e.to_string())?.len()],"path":path,"keys":null}))
@@ -252,6 +253,8 @@ pub(super) fn publish(
         &root.join("object-index"),
         (0..256).map(|n| format!("{n:03}.json")),
     )?;
+    phase.complete();
+    let phase = memory::Phase::start("website_html");
     let mut sorted = entries.iter().collect::<Vec<_>>();
     let fold = |s: &str| {
         s.chars()
@@ -296,6 +299,8 @@ pub(super) fn publish(
             .map(|f| f["path"].as_str().unwrap().to_owned()),
     )?;
     let stage = tempfile::tempdir_in(root).map_err(|e| e.to_string())?;
+    phase.complete();
+    let phase = memory::Phase::start("website_sitemaps");
     let sitemaps = crate::sitemap::publish(
         json!({"schema_version":115,"root":root,"staging_root":stage.path(),"urls":urls,"part_url_prefix":format!("{}sitemap-",r.site_url),"sitemap_url":format!("{}sitemap.xml",r.site_url),"max_urls":50_000,"max_bytes":52_428_800,"max_parts":50_000,"output_limit_bytes":512*1024*1024}),
     )?;
@@ -308,6 +313,7 @@ pub(super) fn publish(
             .iter()
             .map(|f| f["path"].as_str().unwrap().to_owned()),
     )?;
+    phase.complete();
     Ok(
         json!({"enabled":true,"asset_versions":versions,"seo_records":entries.len(),"object_shards":256,"object_records":objects["records"]}),
     )

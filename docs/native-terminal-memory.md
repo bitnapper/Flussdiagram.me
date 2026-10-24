@@ -154,3 +154,25 @@ DACH-Speichergewinn muss mit demselben PBF, einem Worker und einem frischen
 Ausgabeordner gemessen werden. Die vorhandenen Referenztests decken direkte
 Seitenarme, Ereignisse/Zuflüsse an Seitenarmen, Untergrundabschnitte, Fehlerfälle
 und vollständige Modelle ab.
+
+
+## Finalization after the river loop
+
+The regional index, area index and model pool are released before standing-water
+and site publication. The raw regional dataset remains available until both
+publishers finish. Catalogue requests and the final report take ownership of
+large JSON trees instead of retaining an extra serialized copy.
+
+A bounded number of `Rust: finalization <phase> started/completed` lines now
+reports elapsed time, current RSS, peak RSS and swap even with
+`RIVERFAHRPLAN_NATIVE_TRACE_MEMORY=0`. Phases cover the waterbody plan/artifacts,
+manifest, catalogue/tiles, website object index/HTML/sitemaps, installation,
+dataset release and report writing. An interrupted phase has a start but no
+completion line. These are checkpoints, not continuous memory sampling or an
+RSS limit; a high-water RSS reading cannot locate a peak within a phase.
+
+With detailed tracing enabled, `finalization_river_state_released` and
+`finalization_dataset_released` additionally report retained-store accounting.
+Dropping allocations does not guarantee that the allocator immediately returns
+all resident pages to the OS. Small fixture parity tests do not establish DACH
+peak memory or prove that a SIGKILL was caused by the OOM killer.

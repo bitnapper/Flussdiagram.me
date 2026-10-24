@@ -246,6 +246,7 @@ pub(super) fn publish(
     let started = Instant::now();
     let target = staging.join("site");
     fs::create_dir(&target).map_err(|e| e.to_string())?;
+    let phase = memory::Phase::start("manifest");
     let mut case_dirs = Vec::new();
     for id in selected.keys() {
         let directory = target.join("rivers").join(id);
@@ -269,6 +270,9 @@ pub(super) fn publish(
     let text = read(&target.join("manifest.json"), r.file_limit_bytes)?;
     let raw: &RawValue = serde_json::from_str(&text).map_err(|e| e.to_string())?;
     let mut manifest = Node::parse(raw)?;
+    drop(text);
+    phase.complete();
+    let phase = memory::Phase::start("catalogue");
     let mut catalogue = crate::raw::retained_catalogue(
         &store.datasets["region"].0,
         json!({"name":"osm-river-fahrplan","version":env!("CARGO_PKG_VERSION")}),
@@ -358,7 +362,9 @@ pub(super) fn publish(
     }
     let mut bytes = SerializedBytes::default();
     serde_json::to_writer(&mut bytes, &catalogue).map_err(|e| e.to_string())?;
-    let manifest = manifest.encode() + "\n";
+    let manifest_text = manifest.encode() + "\n";
+    drop(manifest);
+    let manifest = manifest_text;
     let estimate = bytes
         .0
         .checked_add(manifest.len())
@@ -378,10 +384,17 @@ pub(super) fn publish(
         &target.join("catalogue.geojson"),
         &catalogue_json(&catalogue)?,
     )?;
+    phase.complete();
+    let phase = memory::Phase::start("catalogue_tiles");
+    let catalogue_count = catalogue["features"].as_array().unwrap().len();
     let runtime = &r.model_configuration["features"];
-    let tiles = crate::catalogue_tiles::publish(json!({"schema_version":53,"catalogue":catalogue,
+    let mut tile_request = json!({"schema_version":53,"catalogue":null,
         "manifest":serde_json::from_str::<Value>(&manifest).map_err(|e|e.to_string())?,
-        "geos_library":runtime["geos_library"],"geos_version":runtime["geos_version"],"output_dir":target}))?;
+        "geos_library":runtime["geos_library"],"geos_version":runtime["geos_version"],"output_dir":target});
+    tile_request["catalogue"] = catalogue;
+    let tiles = crate::catalogue_tiles::publish(tile_request)?;
+    phase.complete();
+    let phase = memory::Phase::start("website");
     let website = match (&r.website, web) {
         (Some(request), Some(prepared)) => website::publish(
             request,
@@ -393,11 +406,15 @@ pub(super) fn publish(
         )?,
         _ => json!({"enabled":false}),
     };
+    phase.complete();
+    drop(manifest);
+    let phase = memory::Phase::start("site_install");
     let result = json!({"enabled":true,"website":website,"cache_status":"published","rivers":selected.len(),"waterbodies":water_count,
-        "catalogue_features":catalogue["features"].as_array().unwrap().len(),"tiles":tiles["files"].as_array().ok_or("invalid publication tiles")?.len(),
+        "catalogue_features":catalogue_count,"tiles":tiles["files"].as_array().ok_or("invalid publication tiles")?.len(),
         "estimated_plan_bytes":estimate,"files":snapshot_files(&target,r.file_limit_bytes)?,"phase_seconds":{"total":started.elapsed().as_secs_f64()}});
     let state = json!({"schema_version":1,"signature":signature,"result_sha256":hash(&result),"result":result});
     crate::artifact_json::write(&target.join(STATE), &state.to_string())?;
     waterbodies::install_named(&r.output_path, &target, "site", BACKUP)?;
+    phase.complete();
     Ok(result)
 }
