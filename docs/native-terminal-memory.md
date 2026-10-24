@@ -126,3 +126,31 @@ kopiert. Ein Speichergewinn am DACH-Datensatz ist noch nicht gemessen.
 Für den Vergleich denselben PBF-Stand, einen Worker und einen neuen
 Ausgabeordner verwenden; `connections`, `transfers`, Prozesshöchstwert und
 Speicher nach Modellfreigabe vergleichen.
+
+## Direkte Eingaben in der Branch-Komposition
+
+Nach dem Umbau von Verbindungen und Transfers blieb im Q1644-Einzellauf der
+Prozesshöchstwert bei rund 20,91 GiB. Der RSS stieg zwischen `side_networks`
+und `branches` von 12,20 auf 19,99 GiB. Das lokalisiert den Anstieg in dieser
+Phase, aber nicht seinen Anteil pro Unterfunktion.
+
+Die Branch-Komposition hielt alle Knoten, Ways und Relations-Tags des
+Fluss-Teildatensatzes als JSON für die direkten Seitenarme. Während diese
+Listen noch lebten, erzeugte die Seitenereignis-Komposition weitere volle
+Listen, einschließlich Knoten-Tags. Die Requests kopierten diese JSON-Bäume
+vor der Deserialisierung in typisierte Strukturen erneut.
+
+Beide Eingänge bauen nun unmittelbar typisierte Requests aus dem gehaltenen
+Datensatz. Direkte Seitenarme und die Vorbereitung der Seitenereignisse
+verwenden weiterhin dieselben Schema-42- bzw. Schema-41-Algorithmen samt
+Validierungen. Reihenfolgen, Mitgliedschaften, Tag-Werte, Ereigniszuordnung,
+CPython-kompatible Knotenmengen und Summierungsmodus bleiben erhalten.
+Die externen JSON-Schnittstellen bleiben unverändert.
+
+Typisierte Kopien sowie JSON für Modelloptionen, Graphkanten und Ergebnisse
+bleiben bestehen. Passage-/Polygonberechnung und Untergrundlogik wurden nicht
+umgestellt. Die Änderung entfernt zwei vollständige JSON-Kopierpfade; ein
+DACH-Speichergewinn muss mit demselben PBF, einem Worker und einem frischen
+Ausgabeordner gemessen werden. Die vorhandenen Referenztests decken direkte
+Seitenarme, Ereignisse/Zuflüsse an Seitenarmen, Untergrundabschnitte, Fehlerfälle
+und vollständige Modelle ab.

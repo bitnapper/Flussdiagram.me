@@ -628,6 +628,82 @@ fn finish(r: Finish) -> Result<Value, String> {
     }
     Ok(json!({"schema_version":1,"plans":plans}))
 }
+/// Build the same validated request without materializing full dataset JSON.
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct RetainedOptions {
+    memberships: HashMap<i64, Vec<i64>>,
+    edges: Vec<Edge>,
+    main_nodes: Vec<i64>,
+    main_way_ids: Vec<i64>,
+    parents: Vec<Parent>,
+    side_node_orders: Vec<Vec<i64>>,
+    event_owners: Vec<usize>,
+    child_owners: Vec<usize>,
+    assigned_events: Vec<Identity>,
+    feature_specs: Vec<path_events::Spec>,
+    sum_mode: main_path::SumMode,
+}
+pub(crate) fn retained(data: &crate::pbf::Imported, options: Value) -> Result<Value, String> {
+    let options: RetainedOptions = serde_json::from_value(options).map_err(|e| e.to_string())?;
+    let order = data.order.as_ref().ok_or("missing native dataset order")?;
+    prepare(Prepare {
+        schema_version: 41,
+        mode: "prepare".into(),
+        memberships: options.memberships,
+        edges: options.edges,
+        main_nodes: options.main_nodes,
+        main_way_ids: options.main_way_ids,
+        parents: options.parents,
+        side_node_orders: options.side_node_orders,
+        event_owners: options.event_owners,
+        child_owners: options.child_owners,
+        assigned_events: options.assigned_events,
+        feature_specs: options.feature_specs,
+        sum_mode: options.sum_mode,
+        nodes: order
+            .nodes
+            .iter()
+            .map(|id| {
+                let n = &data.nodes[id];
+                Node {
+                    id: *id,
+                    lon: n.lon,
+                    lat: n.lat,
+                    tags: data
+                        .node_tags
+                        .get(id)
+                        .map(|tags| tags.iter().map(|(k, v)| (k.clone(), v.clone())).collect())
+                        .unwrap_or_default(),
+                }
+            })
+            .collect(),
+        ways: order
+            .ways
+            .iter()
+            .map(|id| {
+                let w = &data.ways[id];
+                Way {
+                    id: *id,
+                    nodes: w.nodes.clone(),
+                    tags: w.tags.iter().map(|(k, v)| (k.clone(), v.clone())).collect(),
+                }
+            })
+            .collect(),
+        relations: order
+            .relations
+            .iter()
+            .map(|id| {
+                let r = &data.relations[id];
+                crate::way_metadata::Relation {
+                    id: *id,
+                    tags: r.tags.iter().map(|(k, v)| (k.clone(), v.clone())).collect(),
+                }
+            })
+            .collect(),
+    })
+}
+
 pub fn run() -> Result<Value, String> {
     let value: Value = crate::worker_protocol::read_request().map_err(|e| e.to_string())?;
     match value.get("mode").and_then(Value::as_str) {

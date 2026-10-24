@@ -164,28 +164,6 @@ pub(crate) fn build(
         b["underground_sections"] = runs["sections"].clone();
         b["underground"] = runs["full"].clone();
     }
-    let order = data.order.as_ref().ok_or("missing native dataset order")?;
-    let nodes: Vec<_> = order
-        .nodes
-        .iter()
-        .map(|id| {
-            let n = &data.nodes[id];
-            json!({"id":id,"lon":n.lon,"lat":n.lat})
-        })
-        .collect();
-    let ways: Vec<_> = order
-        .ways
-        .iter()
-        .map(|id| {
-            let w = &data.ways[id];
-            json!({"id":id,"nodes":w.nodes,"tags":w.tags})
-        })
-        .collect();
-    let relations: Vec<_> = order
-        .relations
-        .iter()
-        .map(|id| json!({"id":id,"tags":data.relations[id].tags}))
-        .collect();
     let edges: Vec<_> = array(&state["graph"]["edges"])?
         .iter()
         .map(|e| json!({"a":e["nodes"][0],"b":e["nodes"][1],"way_ids":e["way_ids"]}))
@@ -199,9 +177,9 @@ pub(crate) fn build(
             .unwrap_or(&context["way_ids"])
             .clone()
     };
-    let mut direct = execute(
-        "--direct-branches",
-        json!({"schema_version":42,"nodes":nodes,"ways":ways,"relations":relations,"memberships":memberships(data)?,"edges":edges,
+    let mut direct = crate::direct_branches::retained(
+        data,
+        json!({"memberships":memberships(data)?,"edges":edges,
         "path":path,"main_nodes":path,"main_index":path.iter().enumerate().map(|(index,node)|json!({"node":node,"index":index})).collect::<Vec<_>>(),
         "distances":path.iter().zip(distances).map(|(node,distance_m)|json!({"node":node,"distance_m":distance_m})).collect::<Vec<_>>(),"mouth":path[0],"main_name":state["river_name"],
         "main_way_ids":state["graph"]["main_way_ids"],"parent_way_ids":parent_ids,"side_way_ids":state["side_stream_way_ids"],"transfer_way_ids":state["transfer_way_ids"]}),
