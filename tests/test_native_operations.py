@@ -197,3 +197,75 @@ def test_memory_config_and_cli_override(project, override):
     args = next(a for n, a in calls(project) if n == 'riverfahrplan-regional-build')
     # The wrapper's first explicit value already reflects the effective override.
     assert args[args.index('--native-cache-mib')+1] == ('8192' if override else '16384')
+
+
+@pytest.mark.parametrize('engine', ['rust', 'python'])
+@pytest.mark.parametrize('absolute', [False, True])
+@pytest.mark.parametrize('direct', [False, True])
+def test_explicit_upload_accepts_native_root_and_site(project, engine, absolute, direct):
+    configure(project, engine=engine)
+    root, _, _, env, _ = project
+    build = root/'dist with spaces'
+    public = build/'site'
+    (public/'rivers').mkdir(parents=True)
+    (public/'web-index.json').write_text('{}')
+    (build/'.native-build.json').write_text('{}')
+    # Stale flat outputs must not be selected instead of the native snapshot.
+    (build/'web-index.json').write_text('{}')
+    source = public if direct else build
+    source = str(source if absolute else source.relative_to(root))
+    result = subprocess.run(['sh', 'upload.sh', '--source', source, '--dry-run'],
+                            cwd=root, env=env, capture_output=True, text=True)
+    assert result.returncode == 0, result.stdout + result.stderr
+    args = next(a for n, a in calls(project) if n == 'rsync')
+    expected = str(public) if absolute else './'+str(public.relative_to(root))
+    assert args[-2] == expected+'/'
+    assert '--dry-run' in args
+
+
+@pytest.mark.parametrize('partial_site', [False, True])
+def test_explicit_native_root_never_uploads_private_or_stale_files(project, partial_site):
+    configure(project, engine='python')
+    root, _, _, env, _ = project
+    build = root/'native'
+    (build/'rivers').mkdir(parents=True)
+    (build/'web-index.json').write_text('{}')
+    (build/'.native-build.json').write_text('{}')
+    if partial_site:
+        (build/'site').mkdir()
+    result = subprocess.run(['sh', 'upload.sh', '--source', 'native', '--dry-run'],
+                            cwd=root, env=env, capture_output=True, text=True)
+    assert result.returncode != 0
+    assert not any(n == 'rsync' for n, _ in calls(project))
+
+
+@pytest.mark.parametrize('layout', ['flat', 'native_root', 'native_site'])
+def test_site_helper_targets_public_snapshot(project, layout):
+    import sys
+    root, _, source, env, _ = project
+    shutil.copy2(ROOT/'scripts/build-regional-site.sh', root/'scripts/build-regional-site.sh')
+    build = root/'output with spaces'
+    public = build if layout == 'flat' else build/'site'
+    public.mkdir(parents=True)
+    (public/'manifest.json').write_text('{}')
+    if layout != 'flat':
+        (build/'.native-build.json').write_text('{}')
+        (build/'manifest.json').write_text('private stale manifest')
+    binaries = root/'.venv/bin'; binaries.mkdir(parents=True)
+    program = f'#!{sys.executable}\n' + """import json, os, sys
+from pathlib import Path
+with Path(os.environ['CALL_LOG']).open('a') as out:
+    out.write(json.dumps([Path(sys.argv[0]).name, sys.argv[1:]])+'\\n')
+"""
+    for name in ('python', 'riverfahrplan-catalogue'):
+        path = binaries/name; path.write_text(program); path.chmod(0o755)
+    selected = public if layout == 'native_site' else build
+    result = subprocess.run(['bash', 'scripts/build-regional-site.sh', str(source), str(selected)],
+                            cwd=root, env=env, capture_output=True, text=True)
+    assert result.returncode == 0, result.stdout + result.stderr
+    catalogue, web = calls(project)
+    assert catalogue[1][catalogue[1].index('--manifest')+1] == str(public/'manifest.json')
+    assert catalogue[1][catalogue[1].index('--output')+1] == str(public/'catalogue.geojson')
+    assert web[1][-1] == str(public)
+    if layout != 'flat':
+        assert (build/'manifest.json').read_text() == 'private stale manifest'

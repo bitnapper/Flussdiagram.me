@@ -70,6 +70,9 @@ def gzip_size(path):
 
 def analyse(root, top=10, measure_gzip=False):
     root = Path(root)
+    # Measure public artifacts once, excluding native checkpoints and work data.
+    if (root / "site").is_dir() or (root / ".native-build.json").is_file():
+        root = root / "site"
     if not root.is_dir():
         raise ValueError(f"Build-Verzeichnis fehlt: {root}")
     groups, files = inventory(root)
@@ -114,7 +117,7 @@ def human(size):
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("build_dir", type=Path, help="Ausgabeordner des Regional-Builds")
+    parser.add_argument("build_dir", type=Path, help="Buildordner oder öffentlicher Webordner (Rust: OUTPUT/site)")
     parser.add_argument("--top", type=int, default=10, help="Anzahl größter GeoJSON-Dateien")
     parser.add_argument("--gzip-startup", action="store_true",
                         help="Startdateien testweise mit gzip komprimieren (zusätzliche Lesezeit)")

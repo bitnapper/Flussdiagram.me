@@ -65,9 +65,26 @@ wenn die ältere Zusammenfassung kein eigenes `reused_rivers` enthält.
 
 Bei `BUILD_ENGINE=rust` verwendet `make upload CONFIG=...` ausschließlich
 `BUILD_OUTPUT/site/`; Python verwendet weiterhin `BUILD_OUTPUT/`.
-Ein explizites `upload.sh --source ORDNER` bezeichnet immer genau den
-öffentlichen Ordner. Es wird kein Verzeichnis erraten und kein privater
-Buildordner als Ersatz verwendet. Der native Veröffentlichungszustand
+Ein explizites `upload.sh --source ORDNER` akzeptiert den Buildordner
+(z. B. `dist-dach`) oder direkt den öffentlichen Ordner (`dist-dach/site`).
+Enthält die Quelle ein `site/`-Verzeichnis oder den nativen Marker
+`.native-build.json`, wird ausschließlich `site/` verwendet. Auch bei fehlender
+oder unvollständiger Veröffentlichung gibt es keinen Rückfall auf private
+Dateien im Buildordner. Flache Python-Ausgaben bleiben direkt verwendbar.
+
+Vor dem tatsächlichen Upload kann die Quelle geprüft werden:
+
+```sh
+make upload ARGS="--source dist-dach --dry-run"
+```
+
+`scripts/build-regional-site.sh` und `scripts/analyze-build-size.py` akzeptieren
+ebenfalls beide Verzeichnisebenen. Die Größenanalyse zählt nur die öffentliche
+Website, nicht zusätzlich die internen nativen Flusskopien und Buildberichte.
+Der Build selbst und seine Status-/Cache-Berichte verwenden weiterhin den
+Buildordner; der native Einzugsgebietshelfer arbeitet bereits auf `OUTPUT/site/`.
+Historische Migrations-Benchmarkskripte behalten ihre ausdrücklich festgelegten
+Referenzlayouts. Der native Veröffentlichungszustand
 `.native-publication-state.json` ist zusätzlich von rsync ausgeschlossen.
 Die öffentliche `.well-known/security.txt` bleibt übertragbar.
 
