@@ -36,6 +36,28 @@ fn field<'a>(node: &'a Node, name: &str) -> Result<&'a Node, String> {
 fn value(node: &Node) -> Result<Value, String> {
     serde_json::from_str(&node.encode()).map_err(|e| e.to_string())
 }
+// Node preserves large opaque integer literals. The former complete Value
+// conversion rejected numbers outside serde_json's numeric range even in unused
+// fallbacks; retain that validation without allocating a second geometry tree.
+fn validate_fallback_numbers(node: &Node) -> Result<(), String> {
+    match node {
+        Node::Object(fields) => {
+            for (_, value) in fields {
+                validate_fallback_numbers(value)?;
+            }
+        }
+        Node::Array(values) => {
+            for value in values {
+                validate_fallback_numbers(value)?;
+            }
+        }
+        Node::Scalar(text) if text.starts_with('-') || text.as_bytes()[0].is_ascii_digit() => {
+            serde_json::from_str::<serde_json::Number>(text).map_err(|e| e.to_string())?;
+        }
+        _ => {}
+    }
+    Ok(())
+}
 fn scalar(v: Value) -> Result<Node, String> {
     parse(&v.to_string())
 }
@@ -265,10 +287,23 @@ fn build(r: Request) -> Result<Value, String> {
         );
     }
     let prepared = parse(&r.prepared_json)?;
+    drop(r.prepared_json);
     let mut catalogue = parse(&r.catalogue_json)?;
+    drop(r.catalogue_json);
     let mut manifest = parse(&r.manifest_json)?;
+    drop(r.manifest_json);
     let records = field(&prepared, "records")?.array()?;
-    let fallback = value(field(&prepared, "fallback")?)?;
+    // Index borrowed geometries without serializing and parsing the entire
+    // regional fallback map into a second JSON tree. Lookup remains O(1).
+    let fallback_node = field(&prepared, "fallback")?;
+    validate_fallback_numbers(fallback_node)?;
+    let fallback: HashMap<&str, &Node> = match fallback_node {
+        Node::Object(fields) => fields
+            .iter()
+            .map(|(key, node)| (key.as_str(), node))
+            .collect(),
+        _ => HashMap::new(),
+    };
     field(&prepared, "findings")?.array()?;
     let mut entries = HashMap::new();
     for e in field(&manifest, "rivers")?.array()? {
@@ -342,11 +377,16 @@ fn build(r: Request) -> Result<Value, String> {
                     }
                 }
             };
+            let fallback_geometry = fallback
+                .get(river_id)
+                .map(|node| value(node))
+                .transpose()?
+                .unwrap_or(Value::Null);
             let (river, geo) = pair.unwrap_or_else(|| {
                 unavailable.push(river_id.to_owned());
-                (json!({}), fallback_geojson(&fallback[river_id]))
+                (json!({}), fallback_geojson(&fallback_geometry))
             });
-            rivers.push(json!({"connection":connection,"model":river,"geojson":geo,"fallback":fallback[river_id]}));
+            rivers.push(json!({"connection":connection,"model":river,"geojson":geo,"fallback":fallback_geometry}));
         }
         let result = crate::connected_waterbodies::publication_ports(
             value(&model)?,

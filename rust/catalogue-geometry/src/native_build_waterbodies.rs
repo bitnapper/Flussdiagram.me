@@ -268,7 +268,7 @@ pub(super) fn publish(
     let ids: Vec<_> = successful.keys().cloned().collect();
     let features = &r.model_configuration["features"];
     let phase = memory::Phase::start("waterbody_plan");
-    let prepared = if ids.is_empty() {
+    let mut prepared = if ids.is_empty() {
         json!({"records":[],"findings":[],"fallback":{}})
     } else {
         let mut catalogue = crate::raw::retained_catalogue(
@@ -313,13 +313,28 @@ pub(super) fn publish(
     let entries: Vec<_> = ids.iter().map(|id| json!({"river_id":id,"artifacts":{
         "river_json":format!("rivers/{id}/river.json"),"geojson":format!("rivers/{id}/river.geojson")}})).collect();
     let phase = memory::Phase::start("waterbody_artifacts");
-    let ack = crate::waterbody_publication::publish(
-        json!({"schema_version":111,"prepared_json":prepared_json(data, &prepared)?,
+    let encode_phase = memory::Phase::start("waterbody_encode");
+    let encoded = prepared_json(data, &prepared)?;
+    // Installation only needs waterbody features and findings, not all river
+    // fallback geometries and the complete duplicate model/GeoJSON plan.
+    let water_features = prepared["records"]
+        .as_array_mut()
+        .ok_or("invalid waterbody records")?
+        .iter_mut()
+        .map(|v| v["feature"].take())
+        .collect::<Vec<_>>();
+    let findings = prepared["findings"].take();
+    drop(prepared);
+    encode_phase.complete();
+    let publish_phase = memory::Phase::start("waterbody_publish");
+    let mut request = json!({"schema_version":111,"prepared_json":null,
         "catalogue_json":"{\"features\":[]}","manifest_json":json!({"rivers":entries}).to_string(),
         "source_root":r.output_path,"staging_root":publication,"input_limit_bytes":r.file_limit_bytes,
         "output_limit_bytes":r.file_limit_bytes,"standalone_svg":false,
-        "geos_library":features["geos_library"],"geos_version":features["geos_version"]}),
-    )?;
+        "geos_library":features["geos_library"],"geos_version":features["geos_version"]});
+    request["prepared_json"] = Value::String(encoded);
+    let ack = crate::waterbody_publication::publish(request)?;
+    publish_phase.complete();
     phase.complete();
     let phase = memory::Phase::start("waterbody_install");
     let published = publication.join("result");
@@ -347,16 +362,10 @@ pub(super) fn publish(
         .filter(|e| e["entity_kind"] == "waterbody")
         .cloned()
         .collect();
-    let water_features: Vec<_> = prepared["records"]
-        .as_array()
-        .ok_or("invalid waterbody records")?
-        .iter()
-        .map(|v| v["feature"].clone())
-        .collect();
-    let index = json!({"schema_version":1,"successful_river_ids":ids,"entries":entries,"features":water_features,"geometry_findings":prepared["findings"]});
+    let index = json!({"schema_version":1,"successful_river_ids":ids,"entries":entries,"features":water_features,"geometry_findings":findings});
     crate::artifact_json::write(&snapshot.join("index.json"), &index.to_string())?;
     let result = json!({"enabled":true,"cache_status":"published","count":ack["count"],
-        "geometry_findings":prepared["findings"],"files":snapshot_files(&snapshot,r.file_limit_bytes)?,
+        "geometry_findings":findings,"files":snapshot_files(&snapshot,r.file_limit_bytes)?,
         "plan_estimated_bytes":estimate,"phase_seconds":{"total":started.elapsed().as_secs_f64()}});
     let state = json!({"schema_version":1,"signature":signature,"result_sha256":hash(&result),"result":result});
     crate::artifact_json::write(&snapshot.join(STATE), &state.to_string())?;
