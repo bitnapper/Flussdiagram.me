@@ -267,6 +267,7 @@ pub(super) fn publish(
     let data = &store.datasets["region"].0;
     let ids: Vec<_> = successful.keys().cloned().collect();
     let features = &r.model_configuration["features"];
+    let phase = memory::Phase::start("waterbody_plan");
     let prepared = if ids.is_empty() {
         json!({"records":[],"findings":[],"fallback":{}})
     } else {
@@ -285,14 +286,14 @@ pub(super) fn publish(
                     .or_else(|| props["wikidata_id"].as_str())
                     .is_some_and(|id| successful.contains_key(id))
             });
-        crate::connected_waterbodies::prepare_retained(
-            data,
-            json!({"schema_version":109,"mode":"prepare",
+        let mut request = json!({"schema_version":109,"mode":"prepare",
             "geos_library":features["geos_library"],"geos_version":features["geos_version"],
             "geodesic_runtime":r.model_configuration["start"]["geodesic_runtime"],
-            "sum_mode":r.model_configuration["start"]["sum_mode"],"catalogue":catalogue,"successful_ids":ids}),
-        )?
+            "sum_mode":r.model_configuration["start"]["sum_mode"],"catalogue":null,"successful_ids":ids});
+        request["catalogue"] = catalogue;
+        crate::connected_waterbodies::prepare_retained(data, request)?
     };
+    phase.complete();
     let mut bytes = SerializedBytes::default();
     serde_json::to_writer(&mut bytes, &prepared).map_err(|e| e.to_string())?;
     let estimate = bytes
@@ -311,6 +312,7 @@ pub(super) fn publish(
     fs::create_dir(&publication).map_err(|e| e.to_string())?;
     let entries: Vec<_> = ids.iter().map(|id| json!({"river_id":id,"artifacts":{
         "river_json":format!("rivers/{id}/river.json"),"geojson":format!("rivers/{id}/river.geojson")}})).collect();
+    let phase = memory::Phase::start("waterbody_artifacts");
     let ack = crate::waterbody_publication::publish(
         json!({"schema_version":111,"prepared_json":prepared_json(data, &prepared)?,
         "catalogue_json":"{\"features\":[]}","manifest_json":json!({"rivers":entries}).to_string(),
@@ -318,6 +320,8 @@ pub(super) fn publish(
         "output_limit_bytes":r.file_limit_bytes,"standalone_svg":false,
         "geos_library":features["geos_library"],"geos_version":features["geos_version"]}),
     )?;
+    phase.complete();
+    let phase = memory::Phase::start("waterbody_install");
     let published = publication.join("result");
     for ack in ack["files"]
         .as_array()
@@ -357,5 +361,6 @@ pub(super) fn publish(
     let state = json!({"schema_version":1,"signature":signature,"result_sha256":hash(&result),"result":result});
     crate::artifact_json::write(&snapshot.join(STATE), &state.to_string())?;
     install(&r.output_path, &snapshot)?;
+    phase.complete();
     Ok(result)
 }

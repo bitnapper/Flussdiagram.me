@@ -578,23 +578,40 @@ pub(super) fn run(mut r: Request) -> Result<Value, String> {
         fs::create_dir(&work).map_err(|e| e.to_string())?;
         batch::trace::snapshot("batch_cleanup_complete", None, &store);
     }
+    let release = memory::Phase::start("release_river_state");
+    if let Some(index) = store.regional_indices.remove("region") {
+        store.regional_bytes -= index.bytes;
+        drop(index);
+    }
     if let Some(index) = store.area_indices.remove("areas") {
         store.area_bytes -= index.bytes;
         drop(index);
     }
     drop(store.model_pool.take());
+    batch::trace::snapshot("finalization_river_state_released", None, &store);
+    release.complete();
     eprintln!("Rust: river processing complete; finalizing waterbodies and website");
     let waterbodies = if r.waterbodies {
-        waterbodies::publish(&store, &r, &rows, &signature, staging.path())?
+        let phase = memory::Phase::start("waterbodies");
+        let result = waterbodies::publish(&store, &r, &rows, &signature, staging.path())?;
+        phase.complete();
+        result
     } else {
         json!({"enabled":false})
     };
     let publication = if r.publication {
-        publication::publish(&store, &r, &rows, &signature, &waterbodies, staging.path())?
+        let phase = memory::Phase::start("publication");
+        let result =
+            publication::publish(&store, &r, &rows, &signature, &waterbodies, staging.path())?;
+        phase.complete();
+        result
     } else {
         json!({"enabled":false})
     };
+    let release = memory::Phase::start("release_dataset");
     store.discard_batch_key("region");
+    batch::trace::snapshot("finalization_dataset_released", None, &store);
+    release.complete();
     if !store.values.is_empty()
         || !store.datasets.is_empty()
         || !store.regional_indices.is_empty()
@@ -616,24 +633,32 @@ pub(super) fn run(mut r: Request) -> Result<Value, String> {
         .filter(|row| row["status"] == "review_required")
         .count();
     let rendered = rows.len() - failed - deferred - review_required;
+    let phase = memory::Phase::start("build_report");
+    let requested = rows.len();
     let mut report = json!({"schema_version":127,"completed":true,"runtime":runtime,
         "scope":"native river, area, standing-water, global data and optional complete website publication",
-        "publication":publication,
-        "waterbodies":waterbodies,
+        "publication":null,
+        "waterbodies":null,
         "areas":{"enabled":r.areas,"index_prepared":!area_index.is_null(),"index":area_index},
         "cache":{"incremental":r.incremental,"reused":reused_count,"rebuilt":rendered-reused_count},
         "summary":{"requested":rows.len(),"rendered":rendered,"failed":failed},
         "dataset_counts":imported["dataset_counts"],"workers":r.workers,"batch_size":r.batch_size,
-        "structural_qa":structural_qa,
+        "structural_qa":null,
         "live_timings":live_timings.report(),
         "timings":{"import_seconds":import_seconds,"index_seconds":index_seconds,
             "structural_qa_seconds":structural_qa_seconds,
             "area_index_seconds":area_index_seconds,
-            "total_seconds":started.elapsed().as_secs_f64()},"batches":batches,"rivers":rows,
+            "total_seconds":started.elapsed().as_secs_f64()},"batches":null,"rivers":null,
         "retained_after":{"values":store.values.len(),"datasets":store.datasets.len(),
             "area_indices":store.area_indices.len(),"area_bytes":store.area_bytes,
             "regional_indices":store.regional_indices.len(),"json_bytes":store.bytes,
             "dataset_bytes":store.dataset_bytes,"regional_bytes":store.regional_bytes}});
+    // Move the large result trees rather than serializing them into duplicate Values.
+    report["publication"] = publication;
+    report["waterbodies"] = waterbodies;
+    report["structural_qa"] = structural_qa;
+    report["batches"] = Value::Array(batches);
+    report["rivers"] = Value::Array(rows);
     if let Some(selection) = selection_report {
         report["selection"] = selection;
     }
@@ -645,13 +670,14 @@ pub(super) fn run(mut r: Request) -> Result<Value, String> {
         let s = &mut report["summary"];
         s["deferred"] = json!(deferred);
         s["review_required"] = json!(review_required);
-        s["requested_rivers"] = json!(rows.len());
+        s["requested_rivers"] = json!(requested);
         s["rendered_rivers"] = json!(rendered);
         s["failed_rivers"] = json!(failed);
         s["deferred_rivers"] = json!(deferred);
         s["review_required_rivers"] = json!(review_required);
     }
     cache::report(&r.output_path, &report)?;
+    phase.complete();
     // Remove all private files before acknowledging the completed directory.
     staging.close().map_err(|e| e.to_string())?;
     output.committed = true;

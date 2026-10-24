@@ -152,7 +152,10 @@ def test_shared_budget_checks_plan_only_on_snapshot_miss(built,worker,osmium):
         session.import_pbf('region',plan['paths'],osmium_command=osmium,filters=plan['filters'],preserve_tag_order=True)
         session.dataset_regional_index('region');stats=session.stats()
     held=sum(stats[k] for k in ('retained_json_bytes','retained_dataset_estimated_bytes','retained_regional_index_estimated_bytes','retained_area_index_estimated_bytes'))
-    plan['retained_limit_bytes']=held+initial['waterbodies']['plan_estimated_bytes']//2
+    # Only the raw dataset remains held during standing-water publication.
+    publication_held=held-stats['retained_regional_index_estimated_bytes']
+    plan['retained_limit_bytes']=max(held,publication_held+initial['waterbodies']['plan_estimated_bytes']//2)
+    assert plan['retained_limit_bytes'] < publication_held+initial['waterbodies']['plan_estimated_bytes']
     result=checked_water(execute(worker,plan),root)
     assert result['waterbodies']['cache_status']=='reused'
     (root/'waterbodies/Q2/Q2.svg').unlink();before=snapshot(root/'waterbodies')
