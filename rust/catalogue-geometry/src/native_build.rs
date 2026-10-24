@@ -6,9 +6,11 @@ mod jobs;
 #[path = "native_build_links.rs"]
 mod links;
 #[path = "native_build_memory.rs"]
-mod memory;
+pub(super) mod memory;
 #[path = "native_build_publication.rs"]
 mod publication;
+#[path = "native_build_replay.rs"]
+mod replay;
 #[path = "native_build_review.rs"]
 mod review;
 #[path = "native_build_selection.rs"]
@@ -32,6 +34,8 @@ pub(super) struct Request {
     schema_version: u32,
     #[serde(default)]
     incremental: bool,
+    #[serde(default)]
+    finalize_from: Option<PathBuf>,
     #[serde(default)]
     areas: bool,
     #[serde(default)]
@@ -111,7 +115,7 @@ pub(super) fn validate(r: &Request) -> Result<(), String> {
         || r.paths.is_empty()
         || r.osmium_command.is_empty()
         || r.filters.is_empty()
-        || r.river_ids.is_empty() && r.selection.is_none()
+        || r.river_ids.is_empty() && r.selection.is_none() && r.finalize_from.is_none()
         || r.river_ids.len() > 100_000
         || r.river_ids
             .iter()
@@ -221,6 +225,9 @@ fn publish(
 }
 pub(super) fn run(mut r: Request) -> Result<Value, String> {
     validate(&r)?;
+    if r.finalize_from.is_some() {
+        return replay::run(r);
+    }
     let mut review_state = r.review.as_ref().map(review::State::open).transpose()?;
     let started = Instant::now();
     let runtime = cache::runtime_identity()?;
@@ -637,6 +644,7 @@ pub(super) fn run(mut r: Request) -> Result<Value, String> {
     let requested = rows.len();
     let mut report = json!({"schema_version":127,"completed":true,"runtime":runtime,
         "scope":"native river, area, standing-water, global data and optional complete website publication",
+        "publication_bbox":r.publication_bbox,
         "publication":null,
         "waterbodies":null,
         "areas":{"enabled":r.areas,"index_prepared":!area_index.is_null(),"index":area_index},

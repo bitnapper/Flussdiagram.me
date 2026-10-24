@@ -30,19 +30,19 @@ pub(super) fn status() -> String {
 }
 /// A small, always-on set of checkpoints also works with per-river tracing disabled.
 /// A missing completion line identifies the phase interrupted by an external kill.
-pub(super) struct Phase {
+pub(crate) struct Phase {
     name: &'static str,
     started: std::time::Instant,
 }
 impl Phase {
-    pub(super) fn start(name: &'static str) -> Self {
+    pub(crate) fn start(name: &'static str) -> Self {
         eprintln!("Rust: finalization {name} started; {}", status());
         Self {
             name,
             started: std::time::Instant::now(),
         }
     }
-    pub(super) fn complete(self) {
+    pub(crate) fn complete(self) {
         eprintln!(
             "Rust: finalization {} completed in {:.3}s; {}",
             self.name,

@@ -20,13 +20,13 @@ STAGES = ('start', 'features', 'connections', 'transfers', 'side_networks', 'bra
 
 def plan(paths, river_ids, output_path, *, osmium_command='osmium', workers=2, batch_size=4,
          retained_limit_bytes=6144*1024**2, file_limit_bytes=512*1024**2,
-         layout_preset='metro', vertical_scale='uniform', incremental=False, areas=False, waterbodies=False, publication=False, website=False, web_assets=None, site_url="https://flussdiagram.me/"):
+         layout_preset='metro', vertical_scale='uniform', incremental=False, areas=False, waterbodies=False, publication=False, website=False, web_assets=None, site_url="https://flussdiagram.me/", finalize_from=None):
     from riverfahrplan.resources import default_web_dir
     from riverfahrplan.web_assets import _site_url
     publication = publication or website
     web = dict(assets_path=str(Path(web_assets or str(default_web_dir())).resolve(strict=True)), site_url=_site_url(site_url)) if website else None
     folds, spaces = unicode_name_contract()
-    return deepcopy(dict(schema_version=127, incremental=incremental, areas=areas, waterbodies=waterbodies, publication=publication, website=web, paths=[str(Path(p).resolve(strict=True)) for p in paths],
+    value = deepcopy(dict(schema_version=127, incremental=incremental, areas=areas, waterbodies=waterbodies, publication=publication, website=web, paths=[str(Path(p).resolve(strict=True)) for p in paths],
         osmium_command=str(osmium_command), filters=list(REGIONAL_FILTER_EXPRESSIONS),
         casefold=folds, whitespace=spaces, river_ids=list(river_ids),
         model_configuration={stage:model_configuration(stage,river_id='') for stage in STAGES},
@@ -38,12 +38,17 @@ def plan(paths, river_ids, output_path, *, osmium_command='osmium', workers=2, b
             stylesheet=svg.DEFAULT_STYLESHEET.read_text(encoding='utf-8'),stylesheet_reference=None),
         workers=workers,batch_size=batch_size,retained_limit_bytes=retained_limit_bytes,
         file_limit_bytes=file_limit_bytes,output_path=str(Path(output_path).resolve())))
+    if finalize_from is not None:
+        value["finalize_from"] = str(Path(finalize_from).resolve(strict=True))
+    return value
 
 
 def main(argv=None):
     p=argparse.ArgumentParser(description=__doc__)
     p.add_argument('--pbf-input',action='append',required=True,type=Path)
-    p.add_argument('--river-id',action='append',required=True)
+    selection = p.add_mutually_exclusive_group(required=True)
+    selection.add_argument('--river-id',action='append')
+    selection.add_argument('--finalize-from',type=Path,help='Diagnostic replay from a completed native build; output must be new')
     p.add_argument('--output',required=True,type=Path)
     p.add_argument('--plan',required=True,type=Path)
     p.add_argument('--osmium-command',default='osmium')
@@ -61,9 +66,9 @@ def main(argv=None):
     p.add_argument('--layout-preset',choices=svg.SVG_LAYOUT_PRESETS,default='metro')
     p.add_argument('--vertical-scale',choices=('uniform','proportional'),default='uniform')
     a=p.parse_args(argv)
-    value=plan(a.pbf_input,a.river_id,a.output,osmium_command=a.osmium_command,
+    value=plan(a.pbf_input,a.river_id or [],a.output,osmium_command=a.osmium_command,
         workers=a.workers,batch_size=a.batch_size,retained_limit_bytes=a.native_cache_mib*1024**2,
-        file_limit_bytes=a.file_limit_mib*1024**2,layout_preset=a.layout_preset,vertical_scale=a.vertical_scale,incremental=a.incremental,areas=a.areas,waterbodies=a.waterbodies,publication=a.publication,website=a.website,web_assets=a.web_assets,site_url=a.site_url)
+        file_limit_bytes=a.file_limit_mib*1024**2,layout_preset=a.layout_preset,vertical_scale=a.vertical_scale,incremental=a.incremental,areas=a.areas,waterbodies=a.waterbodies or bool(a.finalize_from),publication=a.publication,website=a.website or bool(a.finalize_from),web_assets=a.web_assets,site_url=a.site_url,finalize_from=a.finalize_from)
     with a.plan.open('x',encoding='utf-8') as stream:
         json.dump(value,stream,ensure_ascii=False,indent=2);stream.write('\n')
     return 0

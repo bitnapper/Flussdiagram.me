@@ -66,6 +66,8 @@ struct Request {
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct RetainedRequest {
+    #[serde(default)]
+    diagnostics: bool,
     schema_version: u32,
     mode: String,
     geos_library: String,
@@ -84,6 +86,9 @@ pub(super) fn prepare_retained(data: &crate::pbf::Imported, value: Value) -> Res
     if r.schema_version != 109 || r.mode != "prepare" {
         return Err("retained standing-water preparation requires schema 109".into());
     }
+    let phase = r
+        .diagnostics
+        .then(|| crate::worker_protocol::FinalizationPhase::start("waterbody_inputs"));
     let selected: HashSet<_> = r.successful_ids.iter().map(String::as_str).collect();
     let rivers = r.catalogue["features"]
         .as_array()
@@ -163,7 +168,10 @@ pub(super) fn prepare_retained(data: &crate::pbf::Imported, value: Value) -> Res
         rivers: Vec::new(),
     };
     let ctx = Context::new(&request.geos_library, &request.geos_version)?;
-    prepare(request, &ctx)
+    if let Some(phase) = phase {
+        phase.complete();
+    }
+    prepare(request, &ctx, r.diagnostics)
 }
 fn truth(v: &Value) -> bool {
     match v {
@@ -317,7 +325,7 @@ struct Group<'a> {
     objects: Vec<Value>,
     connections: BTreeMap<String, Value>,
 }
-fn prepare(mut r: Request, ctx: &Context) -> Result<Value, String> {
+fn prepare(mut r: Request, ctx: &Context, diagnostics: bool) -> Result<Value, String> {
     let selected: HashSet<_> = r.successful_ids.iter().map(String::as_str).collect();
     let rivers = r.catalogue["features"]
         .as_array()
@@ -331,6 +339,8 @@ fn prepare(mut r: Request, ctx: &Context) -> Result<Value, String> {
     if rivers.is_empty() {
         return Ok(json!({"records":[],"findings":[],"fallback":{}}));
     }
+    let phase = diagnostics
+        .then(|| crate::worker_protocol::FinalizationPhase::start("waterbody_geometry_index"));
     let lines = rivers
         .iter()
         .map(|f| ctx.read_geojson(&f["geometry"]))
@@ -373,6 +383,11 @@ fn prepare(mut r: Request, ctx: &Context) -> Result<Value, String> {
             candidates.push((false, position, HashSet::from([way.id]), k));
         }
     }
+    if let Some(phase) = phase {
+        phase.complete();
+    }
+    let phase =
+        diagnostics.then(|| crate::worker_protocol::FinalizationPhase::start("waterbody_polygons"));
     let mut groups: BTreeMap<String, Group<'_>> = BTreeMap::new();
     let mut findings = Vec::new();
     for (relation, position, ids, k) in candidates {
@@ -511,6 +526,11 @@ fn prepare(mut r: Request, ctx: &Context) -> Result<Value, String> {
             .push(json!({"object_type":object_type,"osm_id":id,"tags":tags,"roles":["main"]}));
         group.connections.extend(connections);
     }
+    if let Some(phase) = phase {
+        phase.complete();
+    }
+    let phase = diagnostics
+        .then(|| crate::worker_protocol::FinalizationPhase::start("waterbody_union_metrics"));
     let geod = r
         .geodesic_runtime
         .ok_or("missing standing-water geodesic runtime")?
@@ -541,6 +561,9 @@ fn prepare(mut r: Request, ctx: &Context) -> Result<Value, String> {
         let feature =
             json!({"type":"Feature","id":id,"bbox":bbox,"geometry":geometry,"properties":props});
         records.push(json!({"model":model,"feature":feature,"geojson":{"type":"FeatureCollection","schema_version":2,"bbox":bbox,"features":[feature]}}));
+    }
+    if let Some(phase) = phase {
+        phase.complete();
     }
     // The geometric index and borrowed catalogue views are no longer needed.
     // Move fallback geometries out of the input instead of duplicating every river.
@@ -744,7 +767,7 @@ pub fn run() -> Result<Value, String> {
     }
     let ctx = Context::new(&r.geos_library, &r.geos_version)?;
     let result = match r.mode.as_str() {
-        "prepare" => prepare(r, &ctx)?,
+        "prepare" => prepare(r, &ctx, false)?,
         "ports" => ports(r, &ctx)?,
         "measure" => {
             let polygon = ctx.read_geojson(&r.geometry)?.union()?;

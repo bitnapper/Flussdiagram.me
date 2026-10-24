@@ -4,6 +4,7 @@ mod batch;
 pub(crate) use batch::trace::feature_step;
 #[path = "native_build.rs"]
 mod native_build;
+pub(crate) use native_build::memory::Phase as FinalizationPhase;
 #[path = "worker_publication.rs"]
 mod publication;
 use serde::{de::DeserializeOwned, Deserialize};

@@ -13,6 +13,8 @@ use std::{
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Request {
+    #[serde(default)]
+    diagnostics: bool,
     schema_version: u32,
     prepared_json: String,
     catalogue_json: String,
@@ -266,6 +268,10 @@ pub(crate) fn publish(value: Value) -> Result<Value, String> {
 }
 
 fn build(r: Request) -> Result<Value, String> {
+    let parse_started = std::time::Instant::now();
+    let parse_phase = r
+        .diagnostics
+        .then(|| crate::worker_protocol::FinalizationPhase::start("waterbody_parse"));
     if r.schema_version != 111
         || [r.input_limit_bytes, r.output_limit_bytes]
             .iter()
@@ -327,6 +333,14 @@ fn build(r: Request) -> Result<Value, String> {
     let mut diagrams = Vec::new();
     let mut remove = Vec::new();
     let mut previous = None;
+    let parse_seconds = parse_started.elapsed().as_secs_f64();
+    if let Some(phase) = parse_phase {
+        phase.complete();
+    }
+    let mut read_seconds = 0.;
+    let mut ports_seconds = 0.;
+    let mut write_seconds = 0.;
+    let mut connections = 0usize;
     for record in records {
         let mut model = field(record, "model")?.clone();
         let feature = field(record, "feature")?;
@@ -339,9 +353,11 @@ fn build(r: Request) -> Result<Value, String> {
         if text(field(feature, "id")?)? != id {
             return Err("waterbody feature identity mismatch".into());
         }
+        let read_started = std::time::Instant::now();
         let mut rivers = Vec::new();
         let mut unavailable = Vec::new();
         for c in field(&model, "connections")?.array()? {
+            connections += 1;
             let connection = value(c)?;
             let river_id = connection["river_id"]
                 .as_str()
@@ -388,12 +404,16 @@ fn build(r: Request) -> Result<Value, String> {
             });
             rivers.push(json!({"connection":connection,"model":river,"geojson":geo,"fallback":fallback_geometry}));
         }
+        read_seconds += read_started.elapsed().as_secs_f64();
+        let ports_started = std::time::Instant::now();
         let result = crate::connected_waterbodies::publication_ports(
             value(&model)?,
             value(field(feature, "geometry")?)?,
             rivers,
             &ctx,
         )?;
+        ports_seconds += ports_started.elapsed().as_secs_f64();
+        let write_started = std::time::Instant::now();
         let data = &result["data"];
         let mut diagram = object(&[("kind", json!("radial"))])?;
         diagram.set("ports".into(), ordered_ports(&data["ports"])?)?;
@@ -460,7 +480,9 @@ fn build(r: Request) -> Result<Value, String> {
             feature.clone(),
         )?;
         diagrams.push(json!({"river_id":id,"data":data,"primary":result["primary"],"reason":result["reason"],"unavailable":unavailable}));
+        write_seconds += write_started.elapsed().as_secs_f64();
     }
+    let write_started = std::time::Instant::now();
     out.json("manifest.json", &manifest)?;
     if !records.is_empty() {
         let bounds = field(&catalogue, "features")?
@@ -496,6 +518,16 @@ fn build(r: Request) -> Result<Value, String> {
     }
     let files = std::mem::take(&mut out.files);
     std::fs::rename(temp.path(), staging.join("result")).map_err(|e| e.to_string())?;
+    write_seconds += write_started.elapsed().as_secs_f64();
+    if r.diagnostics {
+        eprintln!(
+            "Rust: waterbody publication timing {}",
+            json!({
+            "parse_validate_seconds":parse_seconds,"river_inputs_seconds":read_seconds,
+            "ports_seconds":ports_seconds,"output_seconds":write_seconds,
+            "waterbodies":records.len(),"connections":connections})
+        );
+    }
     Ok(
         json!({"schema_version":111,"count":records.len(),"files":files,"diagrams":diagrams,"remove":remove}),
     )
