@@ -194,7 +194,10 @@ def test_shared_budget_failure_preserves_previous_site(built, worker, osmium):
         session.dataset_regional_index('region'); stats = session.stats()
     held = sum(stats[k] for k in ('retained_json_bytes', 'retained_dataset_estimated_bytes',
                                   'retained_regional_index_estimated_bytes', 'retained_area_index_estimated_bytes'))
-    plan['retained_limit_bytes'] = held + initial['publication']['estimated_plan_bytes']//2
+    # The regional index is needed for preparation, but released before publication.
+    publication_held = held - stats['retained_regional_index_estimated_bytes']
+    plan['retained_limit_bytes'] = max(held, publication_held + initial['publication']['estimated_plan_bytes']//2)
+    assert plan['retained_limit_bytes'] < publication_held + initial['publication']['estimated_plan_bytes']
     assert checked_site(execute(worker, plan), root)['publication']['cache_status'] == 'reused'
     (root/'site/web-index.json').write_text('broken')
     before = snapshot(root/'site'); state = (root/'site'/STATE).read_bytes()
