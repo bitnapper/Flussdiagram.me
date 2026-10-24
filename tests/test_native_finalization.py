@@ -20,6 +20,8 @@ def test_finalization_lifetime_and_checkpoints(trace, worker, osmium, tmp_path):
     lines = [line for line in process.stderr.splitlines()
              if line.startswith('Rust: finalization ')]
     phases = ('release_river_state', 'waterbodies', 'waterbody_plan',
+              'waterbody_catalogue', 'waterbody_inputs', 'waterbody_geometry_index',
+              'waterbody_polygons', 'waterbody_union_metrics', 'waterbody_parse',
               'waterbody_artifacts', 'waterbody_encode', 'waterbody_publish',
               'waterbody_install', 'publication',
               'manifest', 'catalogue', 'catalogue_tiles', 'website',

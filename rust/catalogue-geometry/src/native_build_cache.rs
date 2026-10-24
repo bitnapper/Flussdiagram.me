@@ -293,6 +293,7 @@ mod tests {
         Request {
             schema_version: 127,
             incremental: false,
+            finalize_from: None,
             areas: false,
             waterbodies: false,
             publication: false,

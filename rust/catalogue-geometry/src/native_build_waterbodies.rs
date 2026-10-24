@@ -271,6 +271,7 @@ pub(super) fn publish(
     let mut prepared = if ids.is_empty() {
         json!({"records":[],"findings":[],"fallback":{}})
     } else {
+        let catalogue_phase = memory::Phase::start("waterbody_catalogue");
         let mut catalogue = crate::raw::retained_catalogue(
             data,
             json!({"name":"osm-river-fahrplan","version":env!("CARGO_PKG_VERSION")}),
@@ -286,7 +287,8 @@ pub(super) fn publish(
                     .or_else(|| props["wikidata_id"].as_str())
                     .is_some_and(|id| successful.contains_key(id))
             });
-        let mut request = json!({"schema_version":109,"mode":"prepare",
+        catalogue_phase.complete();
+        let mut request = json!({"schema_version":109,"mode":"prepare","diagnostics":true,
             "geos_library":features["geos_library"],"geos_version":features["geos_version"],
             "geodesic_runtime":r.model_configuration["start"]["geodesic_runtime"],
             "sum_mode":r.model_configuration["start"]["sum_mode"],"catalogue":null,"successful_ids":ids});
@@ -327,7 +329,7 @@ pub(super) fn publish(
     drop(prepared);
     encode_phase.complete();
     let publish_phase = memory::Phase::start("waterbody_publish");
-    let mut request = json!({"schema_version":111,"prepared_json":null,
+    let mut request = json!({"schema_version":111,"diagnostics":true,"prepared_json":null,
         "catalogue_json":"{\"features\":[]}","manifest_json":json!({"rivers":entries}).to_string(),
         "source_root":r.output_path,"staging_root":publication,"input_limit_bytes":r.file_limit_bytes,
         "output_limit_bytes":r.file_limit_bytes,"standalone_svg":false,
