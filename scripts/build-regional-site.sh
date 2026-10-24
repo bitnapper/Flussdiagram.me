@@ -20,6 +20,10 @@ if [[ ! -f "$pbf_input" ]]; then
   echo "PBF input not found: $pbf_input" >&2
   exit 1
 fi
+# Native builds keep their public snapshot below the build root.
+if [[ -d "$output_dir/site" || -f "$output_dir/.native-build.json" ]]; then
+  output_dir=$output_dir/site
+fi
 if [[ ! -f "$output_dir/manifest.json" ]]; then
   echo "Manifest not found: $output_dir/manifest.json" >&2
   echo "Render the diagram cases into OUTPUT_DIR before building the regional site." >&2

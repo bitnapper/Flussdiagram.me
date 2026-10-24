@@ -26,9 +26,15 @@ while [ "$#" -gt 0 ]; do
             shift 2
             ;;
         --dry-run) dry_run=true; shift ;;
-        *) echo "Usage: $0 [--source BUILDORDNER] [--dry-run]" >&2; exit 2 ;;
+        *) echo "Usage: $0 [--source BUILDODERWEBORDNER] [--dry-run]" >&2; exit 2 ;;
     esac
 done
+
+# Accept a native build root as well as an already selected public directory.
+# A partial native publication must never fall back to old files in its root.
+if [ -d "$source_dir/site" ] || [ -f "$source_dir/.native-build.json" ]; then
+    source_dir=$source_dir/site
+fi
 
 if [ ! -s "$source_dir/web-index.json" ] || [ ! -d "$source_dir/rivers" ]; then
     echo "Fehler: $source_dir enthält keinen vorbereiteten Build." >&2
