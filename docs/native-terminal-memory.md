@@ -176,3 +176,19 @@ With detailed tracing enabled, `finalization_river_state_released` and
 Dropping allocations does not guarantee that the allocator immediately returns
 all resident pages to the OS. Small fixture parity tests do not establish DACH
 peak memory or prove that a SIGKILL was caused by the OOM killer.
+
+
+## Catalogue and standing-water plan ownership
+
+The DACH run after #536 completed publication, but `waterbody_plan` increased
+sampled RSS plus swap from about 18.8 to 26.8 GiB. The catalogue builder now
+releases the all-node membership set after grouping and moves feature/property/
+geometry trees into their containers. It also moves the completed catalogue into
+the response instead of serializing another copy of the whole tree.
+
+Standing-water preparation releases the river spatial index and line geometries
+before collecting fallbacks. Fallback geometries are moved from the consumed
+catalogue; records, findings and fallbacks are moved into the result. Selection,
+geometry predicates and the JSON result contract remain unchanged. The retained
+source, typed preparation records and GEOS geometry still consume memory; this
+change is not a fixed RSS cap or a measured DACH memory reduction.

@@ -317,7 +317,7 @@ struct Group<'a> {
     objects: Vec<Value>,
     connections: BTreeMap<String, Value>,
 }
-fn prepare(r: Request, ctx: &Context) -> Result<Value, String> {
+fn prepare(mut r: Request, ctx: &Context) -> Result<Value, String> {
     let selected: HashSet<_> = r.successful_ids.iter().map(String::as_str).collect();
     let rivers = r.catalogue["features"]
         .as_array()
@@ -542,14 +542,26 @@ fn prepare(r: Request, ctx: &Context) -> Result<Value, String> {
             json!({"type":"Feature","id":id,"bbox":bbox,"geometry":geometry,"properties":props});
         records.push(json!({"model":model,"feature":feature,"geojson":{"type":"FeatureCollection","schema_version":2,"bbox":bbox,"features":[feature]}}));
     }
+    // The geometric index and borrowed catalogue views are no longer needed.
+    // Move fallback geometries out of the input instead of duplicating every river.
+    drop(index);
+    drop(lines);
+    drop(rivers);
     let mut fallback = serde_json::Map::new();
-    for f in rivers {
-        fallback.insert(
-            identity(&f["properties"])?.to_owned(),
-            f["geometry"].clone(),
-        );
+    let Value::Array(features) = r.catalogue["features"].take() else {
+        return Err("invalid connected catalogue".into());
+    };
+    for mut f in features {
+        if identity(&f["properties"]).is_ok_and(|id| selected.contains(id)) && truth(&f["geometry"])
+        {
+            fallback.insert(identity(&f["properties"])?.to_owned(), f["geometry"].take());
+        }
     }
-    Ok(json!({"records":records,"findings":findings,"fallback":fallback}))
+    let mut result = json!({"records":null,"findings":null,"fallback":null});
+    result["records"] = Value::Array(records);
+    result["findings"] = Value::Array(findings);
+    result["fallback"] = Value::Object(fallback);
+    Ok(result)
 }
 fn contacts<'a>(g: &Geometry<'a>) -> Result<Vec<Geometry<'a>>, String> {
     if g.empty()? {

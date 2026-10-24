@@ -287,6 +287,8 @@ pub(super) fn retained_catalogue(
 ) -> Result<Value, String> {
     let nodes = data.nodes.keys().copied().collect();
     let (groups, identities) = groups(&nodes, &data.ways, &data.relations, None);
+    // Membership is only needed while forming groups, not while building geometry.
+    drop(nodes);
     let mut features = Vec::new();
     let mut overall: Option<[f64; 4]> = None;
     for mut group in groups {
@@ -311,7 +313,9 @@ pub(super) fn retained_catalogue(
             _ => json!({"type":"MultiLineString", "coordinates":geometry.segments}),
         };
         let mut feature = json!({"type":"Feature", "id":format!("waterway-{}",geometry.id),
-            "properties":properties, "geometry":line});
+            "properties":null, "geometry":null});
+        feature["properties"] = Value::Object(properties);
+        feature["geometry"] = line;
         if let Some(b) = geometry.bbox {
             feature["bbox"] = json!(b);
             match &mut overall {
@@ -331,10 +335,13 @@ pub(super) fn retained_catalogue(
         features.push(feature);
     }
     let mut catalogue = json!({"type":"FeatureCollection", "schema_version":1,
-        "generator":generator, "features":features});
+        "generator":generator, "features":null});
+    catalogue["features"] = Value::Array(features);
     if let Some(b) = overall {
         catalogue["bbox"] = json!(b);
     }
-    Ok(json!({"schema_version":1, "catalogue":catalogue,
-        "way_river_ids":identities.into_iter().map(|(way_id,river_id)| json!({"way_id":way_id,"river_id":river_id})).collect::<Vec<_>>() }))
+    let mut result = json!({"schema_version":1, "catalogue":null,
+        "way_river_ids":identities.into_iter().map(|(way_id,river_id)| json!({"way_id":way_id,"river_id":river_id})).collect::<Vec<_>>() });
+    result["catalogue"] = catalogue;
+    Ok(result)
 }
