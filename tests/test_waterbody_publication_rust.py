@@ -140,7 +140,7 @@ def test_bad_ack_or_staged_file_never_changes_public_or_caller_state(failure,wor
     assert not list(tmp_path.glob('.riverfahrplan-*'))
 
 
-@pytest.mark.parametrize('failure',['schema','extra','input_limit','output_limit','geos','identity','late_geometry','outside','symlink'])
+@pytest.mark.parametrize('failure',['schema','extra','input_limit','output_limit','geos','identity','late_geometry','unused_fallback_number','outside','symlink'])
 def test_native_failures_clean_staging_and_keep_public_files(failure,worker,tmp_path,monkeypatch):
     prepared,catalogue,manifest=inputs('separate');river_files(tmp_path,manifest)
     state=deepcopy((prepared,catalogue,manifest));files=snapshot(tmp_path);run=native._run
@@ -150,9 +150,10 @@ def test_native_failures_clean_staging_and_keep_public_files(failure,worker,tmp_
         elif failure=='input_limit':request['input_limit_bytes']=2
         elif failure=='output_limit':request['output_limit_bytes']=2
         elif failure=='geos':request['geos_library']='/missing/geos.so'
-        elif failure in {'identity','late_geometry'}:
+        elif failure in {'identity','late_geometry','unused_fallback_number'}:
             plan=json.loads(request['prepared_json'])
             if failure=='identity':plan['records'][0]['model']['river_id']='../foreign'
+            elif failure=='unused_fallback_number':plan['fallback']['Q999']={'unused':10**1000}
             else:plan['records'][1]['feature']['geometry']={'type':'Point','coordinates':[0,0]}
             request['prepared_json']=json.dumps(plan)
         else:

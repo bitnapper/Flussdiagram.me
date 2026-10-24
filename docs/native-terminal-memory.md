@@ -192,3 +192,24 @@ catalogue; records, findings and fallbacks are moved into the result. Selection,
 geometry predicates and the JSON result contract remain unchanged. The retained
 source, typed preparation records and GEOS geometry still consume memory; this
 change is not a fixed RSS cap or a measured DACH memory reduction.
+
+
+## Standing-water artifact publication
+
+The subsequent DACH log (`build-dach-538.log`) sampled 21.6 GiB RSS plus swap
+at the start of `waterbody_artifacts` and 27.6 GiB at its end. The native
+caller now preserves only the waterbody features and findings needed for
+installation, releases the full prepared plan after encoding, and moves the
+encoded string into the publication request.
+
+The publisher drops input JSON strings after parsing. It indexes borrowed
+fallback geometry nodes instead of encoding and decoding the entire fallback
+map into another JSON tree. Each connection converts only its own fallback.
+Numeric-range validation still covers unused fallbacks, preserving the previous
+failure contract. Ordered JSON output and publication schema 111 are unchanged.
+
+`waterbody_encode` and `waterbody_publish` now divide the existing artifact
+phase into two always-on timing/memory checkpoints. The encode completion is
+after releasing the original plan. Serialization and the ordered input tree
+still consume memory; these changes do not impose an RSS cap. DACH savings
+remain to be measured under comparable available-RAM conditions.
