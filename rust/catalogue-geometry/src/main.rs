@@ -407,6 +407,11 @@ fn main() {
             }
             return Ok(());
         }
+        if args.len() == 2 && args[0] == "--native-build-stage" {
+            return worker_protocol::native_build_stage(
+                args[1].to_str().ok_or("invalid native build stage")?,
+            );
+        }
         if args.len() == 1 && args[0] == "--build-rivers" {
             let report = worker_protocol::build_rivers()?;
             println!("{report}");

@@ -7,6 +7,8 @@ mod jobs;
 mod links;
 #[path = "native_build_memory.rs"]
 pub(super) mod memory;
+#[path = "native_build_processes.rs"]
+pub(super) mod processes;
 #[path = "native_build_publication.rs"]
 mod publication;
 #[path = "native_build_replay.rs"]
@@ -223,11 +225,19 @@ fn publish(
             "area_enrichment":if r.areas {area_seconds} else {0.0}}}),
     )
 }
-pub(super) fn run(mut r: Request) -> Result<Value, String> {
+pub(super) fn run(r: Request) -> Result<Value, String> {
+    run_stage(r, false)
+}
+pub(super) fn run_stage(mut r: Request, defer_finalization: bool) -> Result<Value, String> {
     validate(&r)?;
     if r.finalize_from.is_some() {
         return replay::run(r);
     }
+    let finalization_input_signature = if defer_finalization {
+        Some(cache::signature(&r)?)
+    } else {
+        None
+    };
     let mut review_state = r.review.as_ref().map(review::State::open).transpose()?;
     let started = Instant::now();
     let runtime = cache::runtime_identity()?;
@@ -597,8 +607,15 @@ pub(super) fn run(mut r: Request) -> Result<Value, String> {
     drop(store.model_pool.take());
     batch::trace::snapshot("finalization_river_state_released", None, &store);
     release.complete();
-    eprintln!("Rust: river processing complete; finalizing waterbodies and website");
-    let waterbodies = if r.waterbodies {
+    eprintln!(
+        "Rust: river processing complete; {}",
+        if defer_finalization {
+            "saving finalization checkpoint"
+        } else {
+            "finalizing waterbodies and website"
+        }
+    );
+    let waterbodies = if r.waterbodies && !defer_finalization {
         let phase = memory::Phase::start("waterbodies");
         let result = waterbodies::publish(&store, &r, &rows, &signature, staging.path())?;
         phase.complete();
@@ -606,7 +623,7 @@ pub(super) fn run(mut r: Request) -> Result<Value, String> {
     } else {
         json!({"enabled":false})
     };
-    let publication = if r.publication {
+    let publication = if r.publication && !defer_finalization {
         let phase = memory::Phase::start("publication");
         let result =
             publication::publish(&store, &r, &rows, &signature, &waterbodies, staging.path())?;
@@ -640,7 +657,7 @@ pub(super) fn run(mut r: Request) -> Result<Value, String> {
         .filter(|row| row["status"] == "review_required")
         .count();
     let rendered = rows.len() - failed - deferred - review_required;
-    let phase = memory::Phase::start("build_report");
+    let phase = (!defer_finalization).then(|| memory::Phase::start("build_report"));
     let requested = rows.len();
     let mut report = json!({"schema_version":127,"completed":true,"runtime":runtime,
         "scope":"native river, area, standing-water, global data and optional complete website publication",
@@ -684,8 +701,17 @@ pub(super) fn run(mut r: Request) -> Result<Value, String> {
         s["deferred_rivers"] = json!(deferred);
         s["review_required_rivers"] = json!(review_required);
     }
+    if defer_finalization {
+        report["completed"] = json!(false);
+        report["finalization_pending"] = json!(true);
+        report["finalization_signature"] = json!(signature);
+        report["finalization_input_signature"] = json!(finalization_input_signature);
+        report["model_process_id"] = json!(std::process::id());
+    }
     cache::report(&r.output_path, &report)?;
-    phase.complete();
+    if let Some(phase) = phase {
+        phase.complete();
+    }
     // Remove all private files before acknowledging the completed directory.
     staging.close().map_err(|e| e.to_string())?;
     output.committed = true;
