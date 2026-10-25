@@ -27,7 +27,10 @@ pub(crate) fn validate_river_plan(plan: Value) -> Result<(), String> {
     native_build::validate(&serde_json::from_value(plan).map_err(|e| e.to_string())?)
 }
 pub(crate) fn build_rivers_from_plan(plan: Value) -> Result<Value, String> {
-    native_build::run(serde_json::from_value(plan).map_err(|e| e.to_string())?)
+    native_build::processes::run(plan)
+}
+pub(crate) fn native_build_stage(stage: &str) -> Result<(), String> {
+    native_build::processes::stage(stage, read_request().map_err(|e| e.to_string())?)
 }
 /// Move computed fields into an owned update without cloning their JSON trees.
 pub(crate) fn model_fields<const N: usize>(fields: [(&str, Value); N]) -> Value {

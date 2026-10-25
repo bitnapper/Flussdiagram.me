@@ -1,0 +1,311 @@
+//! Lightweight supervisor: model allocations die before finalization starts.
+use super::*;
+use std::io::{BufReader, Write};
+use std::process::{Command, Stdio};
+
+const RESULT: &str = ".native-finalization-result.json";
+
+fn ordinary(path: &Path) -> Result<(), String> {
+    if !fs::symlink_metadata(path)
+        .map_err(|e| e.to_string())?
+        .file_type()
+        .is_file()
+    {
+        return Err(format!(
+            "native stage requires an ordinary file: {}",
+            path.display()
+        ));
+    }
+    Ok(())
+}
+// A stable sibling lock survives the gap between child processes and a new
+// output's rollback. Keep its inode after unlocking to avoid split-lock races.
+fn lock(root: &Path) -> Result<fs::File, String> {
+    let absolute = if root.is_absolute() {
+        root.to_owned()
+    } else {
+        std::env::current_dir()
+            .map_err(|e| e.to_string())?
+            .join(root)
+    };
+    let parent = absolute
+        .parent()
+        .ok_or("missing output parent")?
+        .canonicalize()
+        .map_err(|e| e.to_string())?;
+    let normalized = parent.join(absolute.file_name().ok_or("missing output name")?);
+    let key = format!(
+        "{:x}",
+        Sha256::digest(normalized.to_string_lossy().as_bytes())
+    );
+    let path = parent.join(format!(".native-run-{key}.lock"));
+    if fs::symlink_metadata(&path).is_ok() {
+        ordinary(&path)?;
+    }
+    let file = fs::OpenOptions::new()
+        .read(true)
+        .write(true)
+        .create(true)
+        .truncate(false)
+        .open(path)
+        .map_err(|e| e.to_string())?;
+    file.try_lock()
+        .map_err(|e| format!("native build is locked: {e:?}"))?;
+    Ok(file)
+}
+fn child(stage: &str, input: &Value) -> Result<(), String> {
+    let mut child = Command::new(std::env::current_exe().map_err(|e| e.to_string())?)
+        .args(["--native-build-stage", stage])
+        .stdin(Stdio::piped())
+        .stdout(Stdio::null())
+        .stderr(Stdio::inherit())
+        .spawn()
+        .map_err(|e| e.to_string())?;
+    eprintln!("Rust: isolated {stage} process started; pid={}", child.id());
+    let written = serde_json::to_writer(child.stdin.take().ok_or("missing stage input")?, input);
+    if let Err(error) = written {
+        let _ = child.kill();
+        let _ = child.wait();
+        return Err(format!("native {stage} input failed: {error}"));
+    }
+    let status = child.wait().map_err(|e| e.to_string())?;
+    if !status.success() {
+        return Err(format!(
+            "native {stage} process failed ({status}); completed river checkpoints are retained"
+        ));
+    }
+    eprintln!("Rust: isolated {stage} process exited; pid={}", child.id());
+    Ok(())
+}
+pub(crate) fn run(plan: Value) -> Result<Value, String> {
+    let r: Request = serde_json::from_value(plan.clone()).map_err(|e| e.to_string())?;
+    validate(&r)?;
+    // Replay validates source/destination before touching either tree and has
+    // its own source lock plus exclusive destination creation.
+    if r.finalize_from.is_some() {
+        return super::run(r);
+    }
+    let _run_lock = lock(&r.output_path)?;
+    if !(r.waterbodies || r.publication) {
+        return super::run(r);
+    }
+    let started = Instant::now();
+    child("models", &plan)?;
+    let report_path = r.output_path.join("build-report.json");
+    ordinary(&report_path)?;
+    let checkpoint_hash = cache::digest(&report_path)?;
+    child(
+        "finalize",
+        &json!({"plan":plan,"report_sha256":checkpoint_hash}),
+    )?;
+    // Read the large QA/report tree only after BOTH memory-heavy children exit.
+    let _output_lock = cache::initialize(&r.output_path, true)?;
+    let phase = memory::Phase::start("build_report");
+    if cache::digest(&report_path)? != checkpoint_hash {
+        return Err("native finalization checkpoint changed".into());
+    }
+    let result_path = r.output_path.join(RESULT);
+    ordinary(&result_path)?;
+    let mut result: Value = serde_json::from_reader(BufReader::new(
+        fs::File::open(&result_path).map_err(|e| e.to_string())?,
+    ))
+    .map_err(|e| e.to_string())?;
+    if result["report_sha256"] != checkpoint_hash {
+        return Err("native finalization result does not match checkpoint".into());
+    }
+    let mut report: Value = serde_json::from_reader(BufReader::new(
+        fs::File::open(&report_path).map_err(|e| e.to_string())?,
+    ))
+    .map_err(|e| e.to_string())?;
+    report["waterbodies"] = result["waterbodies"].take();
+    report["publication"] = result["publication"].take();
+    report["processes"] = json!({"models":report["model_process_id"],
+        "finalization":result["process_id"],"supervisor":std::process::id()});
+    report["timings"]["model_process_seconds"] = report["timings"]["total_seconds"].take();
+    report["timings"]["finalization_seconds"] = result["seconds"].take();
+    report["timings"]["finalization_import_seconds"] = result["import_seconds"].take();
+    report["timings"]["total_seconds"] = json!(started.elapsed().as_secs_f64());
+    for key in [
+        "finalization_pending",
+        "finalization_signature",
+        "finalization_input_signature",
+        "model_process_id",
+    ] {
+        report
+            .as_object_mut()
+            .ok_or("invalid checkpoint report")?
+            .remove(key);
+    }
+    report["completed"] = json!(true);
+    fs::remove_file(result_path).map_err(|e| e.to_string())?;
+    cache::report(&r.output_path, &report)?;
+    phase.complete();
+    Ok(report)
+}
+
+#[derive(Deserialize)]
+struct Checkpoint {
+    schema_version: u32,
+    completed: bool,
+    finalization_pending: bool,
+    finalization_signature: String,
+    finalization_input_signature: String,
+    dataset_counts: Value,
+    rivers: Vec<River>,
+}
+#[derive(Deserialize)]
+struct River {
+    river_id: String,
+    status: String,
+    #[serde(default)]
+    files: Vec<Value>,
+}
+pub(crate) fn stage(stage: &str, value: Value) -> Result<(), String> {
+    match stage {
+        "models" => {
+            let r: Request = serde_json::from_value(value).map_err(|e| e.to_string())?;
+            if r.finalize_from.is_some() {
+                return Err("replay cannot be a model stage".into());
+            }
+            super::run_stage(r, true)?;
+            Ok(())
+        }
+        "finalize" => finalize(value),
+        _ => Err("invalid native build stage".into()),
+    }
+}
+fn finalize(mut value: Value) -> Result<(), String> {
+    let r: Request = serde_json::from_value(value["plan"].take()).map_err(|e| e.to_string())?;
+    validate(&r)?;
+    if r.finalize_from.is_some() {
+        return Err("replay cannot be a finalization stage".into());
+    }
+    let started = Instant::now();
+    let _lock = cache::initialize(&r.output_path, true)?;
+    let report_path = r.output_path.join("build-report.json");
+    ordinary(&report_path)?;
+    let report_hash = cache::digest(&report_path)?;
+    if value["report_sha256"] != report_hash {
+        return Err("native finalization checkpoint changed".into());
+    }
+    let checkpoint: Checkpoint = serde_json::from_reader(BufReader::new(
+        fs::File::open(&report_path).map_err(|e| e.to_string())?,
+    ))
+    .map_err(|e| e.to_string())?;
+    if checkpoint.schema_version != 127 || checkpoint.completed || !checkpoint.finalization_pending
+    {
+        return Err("native finalization requires a pending model checkpoint".into());
+    }
+    if cache::signature(&r)? != checkpoint.finalization_input_signature {
+        return Err("native finalization input/runtime changed since model processing".into());
+    }
+    let mut rows = Vec::new();
+    let mut seen = HashSet::new();
+    for river in checkpoint.rivers {
+        if !identity(&river.river_id)
+            || !seen.insert(river.river_id.clone())
+            || !matches!(
+                river.status.as_str(),
+                "ok" | "error" | "deferred" | "review_required"
+            )
+        {
+            return Err("invalid finalization river identity/status".into());
+        }
+        if river.status == "ok" {
+            if river.files.len() != 3 {
+                return Err("invalid finalization file list".into());
+            }
+            let root = r.output_path.join("rivers").join(&river.river_id);
+            cache::directory(&root)?;
+            for (name, ack) in ["river.json", "river.geojson", "river.svg"]
+                .into_iter()
+                .zip(&river.files)
+            {
+                let path = root.join(name);
+                ordinary(&path)?;
+                if file(
+                    &path,
+                    &format!("rivers/{}/{name}", river.river_id),
+                    r.file_limit_bytes,
+                )? != *ack
+                {
+                    return Err(format!(
+                        "finalization artifact checksum mismatch: {}",
+                        path.display()
+                    ));
+                }
+            }
+        }
+        rows.push(json!({"river_id":river.river_id,"status":river.status,"files":river.files}));
+    }
+    let phase = memory::Phase::start("finalization_import");
+    let import_started = Instant::now();
+    let mut store = Store::empty(r.retained_limit_bytes);
+    let imported = store.import_pbf(
+        "region".into(),
+        r.paths.clone(),
+        r.osmium_command.clone(),
+        r.filters.clone(),
+        PbfImportOptions {
+            casefold: r.casefold.clone(),
+            whitespace: r.whitespace.clone(),
+            preserve_tag_order: true,
+        },
+    )?;
+    let import_seconds = import_started.elapsed().as_secs_f64();
+    if imported["dataset_counts"] != checkpoint.dataset_counts {
+        return Err("finalization dataset counts changed".into());
+    }
+    phase.complete();
+    let staging = tempfile::Builder::new()
+        .prefix(".riverfahrplan-build-")
+        .tempdir_in(&r.output_path)
+        .map_err(|e| e.to_string())?;
+    let water = if r.waterbodies {
+        let phase = memory::Phase::start("waterbodies");
+        let result = waterbodies::publish(
+            &store,
+            &r,
+            &rows,
+            &checkpoint.finalization_signature,
+            staging.path(),
+        )?;
+        phase.complete();
+        result
+    } else {
+        json!({"enabled":false})
+    };
+    let publication = if r.publication {
+        let phase = memory::Phase::start("publication");
+        let result = publication::publish(
+            &store,
+            &r,
+            &rows,
+            &checkpoint.finalization_signature,
+            &water,
+            staging.path(),
+        )?;
+        phase.complete();
+        result
+    } else {
+        json!({"enabled":false})
+    };
+    let phase = memory::Phase::start("finalization_release_dataset");
+    store.discard_batch_key("region");
+    drop(store);
+    phase.complete();
+    staging.close().map_err(|e| e.to_string())?;
+    let result = json!({"report_sha256":report_hash,"process_id":std::process::id(),
+        "seconds":started.elapsed().as_secs_f64(),"import_seconds":import_seconds,
+        "waterbodies":water,"publication":publication});
+    // Reuse the recoverable report-temporary prefix for a kill during writing.
+    let mut temp = tempfile::Builder::new()
+        .prefix(".native-build-report-")
+        .tempfile_in(&r.output_path)
+        .map_err(|e| e.to_string())?;
+    serde_json::to_writer(temp.as_file_mut(), &result).map_err(|e| e.to_string())?;
+    temp.flush().map_err(|e| e.to_string())?;
+    temp.persist(r.output_path.join(RESULT))
+        .map_err(|e| e.to_string())?;
+    Ok(())
+}
