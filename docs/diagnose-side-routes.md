@@ -108,3 +108,67 @@ frische Worker, wechselnde Reihenfolge, in-place Modellübergabe und unvollstän
 Berichte bei Modell-/Datensatzabweichung. Worker-Tests verwenden Testdoubles.
 Ein echter Rust/PBF-End-to-End-Lauf dieses Helfers und der DACH-A/B-Vergleich
 stehen noch aus; daraus werden noch keine Performancebehauptungen abgeleitet.
+
+## 3. Import, Modellphasen und Speicherfreigabe einzeln messen
+
+Nach dem erfolgreichen A/B-Lauf kann dessen bestehender Arbeitsordner weiter
+verwendet werden. Weder PBF-Import noch Regionalindex-Aufbau müssen wiederholt
+werden. Es genügt die vorhandene #542-Binary; die Erweiterung betrifft Python.
+
+```sh
+PYTHONPATH=src python scripts/diagnose-side-routes.py profile \
+  --previous side-route-ab/comparison.json \
+  --worker rust/catalogue-geometry/target/release/riverfahrplan-catalogue-geometry \
+  --build-report dist-dach/build-report.json \
+  --native-cache-mib 18830 \
+  --output-dir side-route-phases
+```
+
+Das neue Zielverzeichnis darf noch nicht existieren. Der Helfer prüft Binary
+und Teilnetzdateien gegen die Hashes des abgeschlossenen Vergleichs. Er lädt
+jedes der ausgewählten Teilnetze in einen frischen Worker und misst einmal mit
+aktiver Index-Wiederverwendung: `import_subset`, `start`, `features`,
+`connections`, `transfers`, `side_networks`, `branches`, `finalize`,
+`release_model` und `release_dataset`. Die drei diagnostischen Modellabrufe mit
+Hashbildung werden separat als `diagnostic_*_hash` erfasst: Auch der Abruf kann
+im Worker temporäre Serialisierungsallokationen verursachen. Diese Messungen
+sind keine Produktionsphasen und dürfen nicht als solche interpretiert werden.
+Alle drei Modellhashes müssen erneut mit dem abgeschlossenen A/B-Bericht
+übereinstimmen. Der Bericht enthält auch bei einem regulär abgefangenen Fehler
+die bereits gemessenen Phasen; `completed` bleibt dann false.
+
+Pro Phase stehen Zeit, RSS/Swap und Major-Fault-Zähler vor/nach dem Aufruf sowie
+Stichprobenmaxima in `side-route-phases/phases.json`. `VmHWM` bleibt ein seit
+Prozessstart kumulativer Höchstwert. Zur Lokalisierung eines neuen Peaks daher
+HWM vor/nach, phasenweise RSS-Maxima und die diagnostischen Hashabrufe gemeinsam
+betrachten. Nach `drop` weiterhin sichtbarer RSS beweist weder lebende Modelle
+noch ein Speicherleck: Der Allocator kann bereits freigegebenen Speicher halten.
+Gemessen wird die öffentliche Worker-Operation einschließlich Zustandsübernahme,
+nicht nur der interne Algorithmus. Ein einzelner Lauf dient der Lokalisierung,
+nicht einer erneuten belastbaren Laufzeitabnahme.
+
+`--build-report` ist optional. Falls angegeben, muss sein Datei-Hash zum Bericht
+passen, aus dem die ursprüngliche Auswahl stammt. Der Helfer extrahiert kompakt
+die übrigen Gewässer derselben Batches (unterstützte Batchgröße 1–32) samt
+`parallel`-Metadaten. `overlaps_target` wird nur bei vorhandenen Zeitintervallen
+frisch berechneter Jobs bestimmt; bei fehlenden oder wiederverwendeten Daten ist
+es null. Zeiten werden ausschließlich innerhalb desselben Batches verglichen.
+Die Batchnummer allein belegt keine gleichzeitige Bearbeitung. Auch überlappende
+Jobintervalle belegen keine gleichzeitigen Speicherpeaks einzelner Phasen.
+
+Der geprüfte Rust-Pfad materialisiert Teilnetze einer Welle vor dem Start der
+Modellaufträge und hält fertige Resultate bis zur gemeinsamen Übernahme. Die
+Budgetanteile beruhen auf Schätzungen; sie sind keine RSS-Begrenzung. Dieser
+Ablauf ist ein Untersuchungsansatz, noch keine Diagnose für den DACH-Swap.
+Die isolierten Phasenmessungen können die regionalen Indizes, den Gebietsindex,
+Allocator-Verhalten langlebiger Threads und parallel gepufferte Ergebnisse
+nicht nachbilden. Ihre Einzelpeaks dürfen nicht als tatsächlicher gemeinsamer
+Speicherverbrauch addiert werden.
+
+Für die nächste Auswertung genügt **`side-route-phases/phases.json`**. Die
+bestehenden Teilnetze, DACH-Ausgaben und A/B-Messungen werden nicht verändert.
+
+Die Erweiterung besteht 22 lokale Tests insgesamt, darunter neue Prüfungen für
+Phasenreihenfolge, Fehleraufzeichnung, Hashabweichungen, Batchgrenzen und
+Zeitintervall-Überlappung. Worker-Aufrufe sind in diesen Tests simuliert; eine
+reale Phasenmessung mit den DACH-Teilnetzen steht noch aus.
