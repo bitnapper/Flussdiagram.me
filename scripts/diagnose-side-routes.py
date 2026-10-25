@@ -104,7 +104,7 @@ def report_rows(path, metadata):
                         reader.expect(',')
                 reader.expect(']')
             else:
-                keep = key in {'schema_version', 'completed', 'runtime', 'dataset_counts'}
+                keep = key in {'schema_version', 'completed', 'runtime', 'dataset_counts', 'batch_size', 'workers'}
                 value = reader.value(keep)
                 if keep:
                     metadata[key] = value
@@ -223,27 +223,134 @@ def state_hash(session, key):
     return h.hexdigest()
 
 
-def trial(worker, subset, identity, reuse, budget, timeout):
+def phase_call(session, records, name, operation):
+    if records is None:
+        return operation()
+    status = 'error'
+    try:
+        with Monitor(session.process.pid) as monitor:
+            started = time.perf_counter()
+            try:
+                result = operation()
+                status = 'ok'
+                return result
+            finally:
+                elapsed = time.perf_counter()-started
+    finally:
+        records.append(dict(phase=name, seconds=elapsed, status=status, memory=monitor.result()))
+
+
+def trial(worker, subset, identity, reuse, budget, timeout, phases=None):
     from riverfahrplan.worker_session import RustWorkerSession, model_configuration
     with RustWorkerSession(worker, cache_limit_bytes=budget) as session:
-        session.import_subset_file('data', subset, timeout=timeout)
-        session.dataset_model_start('data', identity, save_as='prefix', timeout=timeout)
+        def call(name, operation):
+            return phase_call(session, phases, name, operation)
+        call('import_subset', lambda: session.import_subset_file('data', subset, timeout=timeout))
+        call('start', lambda: session.dataset_model_start('data', identity, save_as='prefix', timeout=timeout))
         for stage in ('features', 'connections', 'transfers'):
-            getattr(session, 'dataset_model_'+stage)('data', 'prefix', save_as='prefix', timeout=timeout)
-        prefix = state_hash(session, 'prefix')
+            call(stage, lambda: getattr(session, 'dataset_model_'+stage)(
+                'data', 'prefix', save_as='prefix', timeout=timeout))
+        prefix = call('diagnostic_prefix_hash', lambda: state_hash(session, 'prefix'))
         config = model_configuration('side_networks')
         config['reuse_routes'] = reuse
         with Monitor(session.process.pid) as monitor:
             start = time.perf_counter()
-            session.operation(dict(op='dataset_model_side_networks', key='data', model_key='prefix',
-                                   save_as='prefix', configuration=config), timeout=timeout)
+            call('side_networks', lambda: session.operation(dict(op='dataset_model_side_networks',
+                key='data', model_key='prefix', save_as='prefix', configuration=config), timeout=timeout))
             elapsed = time.perf_counter()-start
-        side = state_hash(session, 'prefix')
+        side = call('diagnostic_side_hash', lambda: state_hash(session, 'prefix'))
         for stage in ('branches', 'finalize'):
-            getattr(session, 'dataset_model_'+stage)('data', 'prefix', save_as='prefix', timeout=timeout)
-        final = state_hash(session, 'prefix')
+            call(stage, lambda: getattr(session, 'dataset_model_'+stage)(
+                'data', 'prefix', save_as='prefix', timeout=timeout))
+        final = call('diagnostic_final_hash', lambda: state_hash(session, 'prefix'))
+        if phases is not None:
+            call('release_model', lambda: session.drop('prefix'))
+            call('release_dataset', lambda: session.drop('data'))
     return dict(reuse_routes=reuse, worker_pid=session.process.pid, seconds=elapsed, memory=monitor.result(),
                 prefix_sha256=prefix, side_sha256=side, final_sha256=final)
+
+
+def batch_context(path, selection):
+    if digest(path) != selection['report_sha256']:
+        raise ValueError('build report does not match the original selection')
+    positions = [r['position'] for r in selection['rivers']]
+    metadata, nearby = {}, []
+    for position, row in enumerate(report_rows(path, metadata), 1):
+        if any(abs(position-p) <= 31 for p in positions):
+            nearby.append(dict(position=position, river_id=row['river_id'],
+                status=row.get('status'), cache_status=row.get('cache_status'),
+                parallel=row.get('parallel'), phase_seconds=row.get('phase_seconds', {})))
+    size = metadata.get('batch_size')
+    if type(size) is not int or not 1 <= size <= 32:
+        raise ValueError('batch context requires report batch_size in 1..32')
+    result = []
+    for target in selection['rivers']:
+        batch = (target['position']-1)//size
+        peers = [r for r in nearby if (r['position']-1)//size == batch]
+        own = next((r for r in peers if r['river_id'] == target['river_id']), None)
+        if own is None:
+            raise ValueError('target position differs from source report')
+        def overlap(peer):
+            a, b = own['parallel'], peer['parallel']
+            if not a or not b or own['cache_status'] == 'reused' or peer['cache_status'] == 'reused':
+                return None
+            keys = ('started_seconds', 'finished_seconds')
+            if not all(type(v.get(k)) in (int, float) and math.isfinite(v[k]) for v in (a, b) for k in keys):
+                return None
+            return max(a[keys[0]], b[keys[0]]) < min(a[keys[1]], b[keys[1]])
+        result.append(dict(river_id=target['river_id'], batch=batch+1,
+            peers=[dict(r, overlaps_target=overlap(r)) for r in peers if r is not own]))
+    return dict(batch_size=size, workers=metadata.get('workers'), targets=result,
+        scope='Overlap of job intervals within the same batch, not simultaneous phase/RSS measurements; null means unavailable')
+
+
+def profile(args):
+    previous_path = args.previous.resolve(strict=True)
+    previous = json.loads(previous_path.read_text())
+    if previous.get('completed') is not True:
+        raise ValueError('requires a completed A/B comparison')
+    worker = args.worker.resolve(strict=True)
+    worker_hash = digest(worker)
+    if previous['inputs_sha256'].get(str(worker)) != worker_hash:
+        raise ValueError('worker differs from the completed comparison')
+    ids = [r['river_id'] for r in previous['selection']['rivers']]
+    if not ids or len(set(ids)) != len(ids) or any(not re.fullmatch(r'(Q[0-9A-Za-z_-]+|[RW][1-9][0-9]*)', i) for i in ids):
+        raise ValueError('invalid selection identities')
+    subsets = {i: previous_path.parent/(i+'.json') for i in ids}
+    def unchanged():
+        if digest(worker) != worker_hash or any(digest(p) != previous['subset_sha256'][i] for i,p in subsets.items()):
+            raise ValueError('worker/subset changed')
+    unchanged()
+    context = batch_context(args.build_report, previous['selection']) if args.build_report else None
+    args.output_dir.mkdir(parents=True, exist_ok=False)
+    output = args.output_dir/'phases.json'
+    proof = dict(schema_version=1, completed=False, previous_sha256=digest(previous_path),
+        worker_sha256=worker_hash, helper_sha256=digest(__file__), subset_sha256=previous['subset_sha256'],
+        batch_context=context, runs=[], scope='Fresh isolated worker per river; reuse_routes=true; no regional/area index; phase RSS samples, cumulative process HWM')
+    save(output, proof)
+    try:
+        for identity in ids:
+            phases = []
+            record = dict(river_id=identity, phases=phases)
+            proof['runs'].append(record)
+            print(f'{identity}: import and all model phases', flush=True)
+            result = trial(worker, subsets[identity], identity, True,
+                args.native_cache_mib*1024**2, args.timeout, phases=phases)
+            record.update(result)
+            expected = [r for r in previous['runs'] if r['river_id'] == identity]
+            if not expected or any(result[k] != r[k] for r in expected
+                    for k in ('prefix_sha256', 'side_sha256', 'final_sha256')):
+                raise ValueError(f'model mismatch for {identity}')
+            record['models_equal_previous'] = True
+            save(output, proof)
+            unchanged()
+        proof['completed'] = True
+    except BaseException as error:
+        proof['error'] = str(error) or type(error).__name__
+        raise
+    finally:
+        save(output, proof)
+    print(output)
 
 
 def run(args):
@@ -330,6 +437,13 @@ def main(argv=None):
     execute.add_argument('--native-cache-mib', type=int, default=18830)
     execute.add_argument('--runs', type=int, default=3)
     execute.add_argument('--timeout', type=int, default=1800)
+    phases = commands.add_parser('profile')
+    phases.add_argument('--previous', required=True, type=Path)
+    phases.add_argument('--worker', required=True, type=Path)
+    phases.add_argument('--output-dir', required=True, type=Path)
+    phases.add_argument('--build-report', type=Path)
+    phases.add_argument('--native-cache-mib', type=int, default=18830)
+    phases.add_argument('--timeout', type=int, default=1800)
     args = parser.parse_args(argv)
     if args.command == 'select':
         if args.top < 1 or args.top > 10:
@@ -340,6 +454,10 @@ def main(argv=None):
             json.dump(value, stream, indent=2)
             stream.write('\n')
         print(json.dumps(value, indent=2))
+    elif args.command == 'profile':
+        if min(args.native_cache_mib, args.timeout) < 1:
+            parser.error('budget and timeout must be positive')
+        profile(args)
     else:
         if min(args.native_cache_mib, args.runs, args.timeout) < 1:
             parser.error('budget, runs and timeout must be positive')

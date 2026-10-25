@@ -121,7 +121,12 @@ class Tests(unittest.TestCase):
         module.model_configuration = lambda stage: {'schema_version': 79}
         with patch.dict('sys.modules', {'riverfahrplan.worker_session': module}):
             first = m.trial('worker', 'subset', 'Q1', False, 1024, 10)
-            second = m.trial('worker', 'subset', 'Q1', True, 1024, 10)
+            phases = []
+            second = m.trial('worker', 'subset', 'Q1', True, 1024, 10, phases=phases)
+            self.assertEqual([p['phase'] for p in phases], ['import_subset', 'start', 'features',
+                'connections', 'transfers', 'diagnostic_prefix_hash', 'side_networks',
+                'diagnostic_side_hash', 'branches', 'finalize', 'diagnostic_final_hash',
+                'release_model', 'release_dataset'])
         self.assertEqual(first['final_sha256'], second['final_sha256'])
         self.assertEqual(len(instances), 2)
         self.assertTrue(all(x.closed for x in instances))
@@ -181,6 +186,78 @@ class Tests(unittest.TestCase):
         result = self.fake_run(bad_counts=True)
         self.assertFalse(result['completed'])
         self.assertEqual(result['runs'], [])
+
+
+    def test_phase_failure_records_memory_and_reraises(self):
+        records = []
+        session = types.SimpleNamespace(process=types.SimpleNamespace(pid=os.getpid()))
+        with self.assertRaisesRegex(ValueError, 'broken'):
+            m.phase_call(session, records, 'features', lambda: (_ for _ in ()).throw(ValueError('broken')))
+        self.assertEqual(records[0]['status'], 'error')
+        self.assertEqual(records[0]['phase'], 'features')
+        self.assertIn('after', records[0]['memory'])
+
+    def test_batch_context_uses_timing_overlap_not_just_membership(self):
+        def timed(identity, start, end, **extra):
+            return row(identity, 1, parallel=dict(started_seconds=start, finished_seconds=end), **extra)
+        path = self.report([timed('Q1', 0, 2), timed('Q2', 1, 3), timed('Q3', 3, 4),
+                            timed('Q4', 0, 2, cache_status='reused')], batch_size=4, workers=4)
+        selection = dict(report_sha256=m.digest(path), rivers=[dict(river_id='Q1', position=1)])
+        result = m.batch_context(path, selection)
+        peers = result['targets'][0]['peers']
+        self.assertEqual([p['overlaps_target'] for p in peers], [True, False, None])
+        self.assertEqual(result['targets'][0]['batch'], 1)
+        selection['report_sha256'] = 'changed'
+        with self.assertRaisesRegex(ValueError, 'does not match'):
+            m.batch_context(path, selection)
+
+    def test_batch_boundary_does_not_include_next_batch(self):
+        path = self.report([row('Q'+str(i), 1) for i in range(1, 7)], batch_size=2)
+        selection = dict(report_sha256=m.digest(path), rivers=[dict(river_id='Q2', position=2)])
+        self.assertEqual([r['river_id'] for r in m.batch_context(path, selection)['targets'][0]['peers']], ['Q1'])
+
+    def phase_profile(self, *, tamper=False, mismatch=False, fail=False):
+        worker = self.root/'worker'; worker.write_text('binary')
+        subset = self.root/'Q1.json'; subset.write_text('subset')
+        previous = self.root/'comparison.json'
+        hashes = dict(prefix_sha256='a', side_sha256='b', final_sha256='c')
+        previous.write_text(json.dumps(dict(completed=True,
+            inputs_sha256={str(worker): m.digest(worker)}, subset_sha256={'Q1': m.digest(subset)},
+            selection={'rivers': [{'river_id': 'Q1', 'position': 1}]},
+            runs=[dict(river_id='Q1', **hashes)])))
+        if tamper: subset.write_text('changed')
+        args = types.SimpleNamespace(previous=previous, worker=worker, build_report=None,
+            output_dir=self.root/'profile', native_cache_mib=128, timeout=10)
+        def trial(*a, phases):
+            phases.append(dict(phase='import_subset', status='ok'))
+            if fail: raise ValueError('stage failed')
+            return dict(hashes, final_sha256='wrong' if mismatch else 'c')
+        with patch.object(m, 'trial', trial):
+            if tamper or mismatch or fail:
+                with self.assertRaises(ValueError): m.profile(args)
+            else: m.profile(args)
+        if tamper:
+            self.assertFalse(args.output_dir.exists())
+            return
+        return json.loads((args.output_dir/'phases.json').read_text())
+
+    def test_profile_reuses_verified_subsets_and_compares_old_hashes(self):
+        result = self.phase_profile()
+        self.assertTrue(result['completed'])
+        self.assertTrue(result['runs'][0]['models_equal_previous'])
+
+    def test_profile_rejects_tampered_subset_before_output(self):
+        self.phase_profile(tamper=True)
+
+    def test_profile_mismatch_keeps_incomplete_result(self):
+        result = self.phase_profile(mismatch=True)
+        self.assertFalse(result['completed'])
+        self.assertIn('mismatch', result['error'])
+
+    def test_profile_stage_error_keeps_partial_phases(self):
+        result = self.phase_profile(fail=True)
+        self.assertFalse(result['completed'])
+        self.assertEqual(result['runs'][0]['phases'][0]['phase'], 'import_subset')
 
 
 if __name__ == '__main__':
