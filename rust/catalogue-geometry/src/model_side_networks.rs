@@ -14,8 +14,13 @@ pub(super) struct Configuration {
     schema_version: u32,
     #[serde(default = "reuse_metadata_default")]
     reuse_metadata: bool,
+    #[serde(default = "reuse_routes_default")]
+    reuse_routes: bool,
     ordering: String,
     sum_mode: String,
+}
+fn reuse_routes_default() -> bool {
+    true
 }
 fn reuse_metadata_default() -> bool {
     true
@@ -158,6 +163,7 @@ pub(super) fn build(
     let mut consumed = BTreeSet::new();
     let mut branches = Vec::new();
     let mut metadata_context: Option<crate::side_metadata::Prepared> = None;
+    let mut route_context = None;
     for group in array(&groups["groups"])? {
         let group_paths: Vec<_> = array(&group["candidate_indices"])?
             .iter()
@@ -233,13 +239,45 @@ pub(super) fn build(
                 .map(|c| id(&c["inlet"]))
                 .collect::<Result<Vec<_>, _>>()?,
         );
-        let route = execute(
-            "--side-routes",
-            json!({"schema_version":29,"paths":selected.iter().map(candidate).collect::<Vec<_>>(),
+        let route = if config.reuse_routes {
+            if route_context.is_none() {
+                route_context = Some(crate::side_routes::Prepared::retained(
+                    &edges, &path, distances,
+                )?);
+            }
+            route_context
+                .as_ref()
+                .ok_or("missing side route context")?
+                .run(crate::side_routes::Query {
+                    paths: selected
+                        .iter()
+                        .map(|c| {
+                            Ok(crate::side_routes::Path {
+                                nodes: ids(&c["nodes"])?,
+                                outlet: id(&c["outlet"])?,
+                                inlet: id(&c["inlet"])?,
+                                length_m: c["length_m"]
+                                    .as_f64()
+                                    .ok_or("invalid side route length")?,
+                            })
+                        })
+                        .collect::<Result<Vec<_>, String>>()?,
+                    alternatives: alternatives
+                        .iter()
+                        .map(ids)
+                        .collect::<Result<Vec<_>, _>>()?,
+                    outlet_order: outlet.iter().collect(),
+                    inlet_order: inlet.iter().collect(),
+                })?
+        } else {
+            execute(
+                "--side-routes",
+                json!({"schema_version":29,"paths":selected.iter().map(candidate).collect::<Vec<_>>(),
             "alternatives":alternatives,"edges":edges,"main_index":path.iter().enumerate().map(|(index,node)|json!({"node":node,"index":index})).collect::<Vec<_>>(),
             "distances":path.iter().zip(distances).map(|(node,distance_m)|json!({"node":node,"distance_m":distance_m})).collect::<Vec<_>>(),
             "outlet_order":outlet.iter().collect::<Vec<_>>(),"inlet_order":inlet.iter().collect::<Vec<_>>()}),
-        )?;
+            )?
+        };
         let junction = id(&route["junction"])?;
         let rejoin = id(&route["rejoin"])?;
         let ji = path
