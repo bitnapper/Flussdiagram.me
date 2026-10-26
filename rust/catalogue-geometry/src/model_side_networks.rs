@@ -87,21 +87,22 @@ pub(super) fn build(
         })
         .collect();
     let original_edges:Vec<_>=array(&state["graph"]["edges"] )?.iter().map(|e|json!({"a":e["nodes"][0],"b":e["nodes"][1],"length_m":e["length_m"],"way_ids":e["way_ids"]})).collect();
-    let prepared = execute(
-        "--side-paths",
-        json!({"schema_version":25,"mode":"graph","sum_mode":config.sum_mode,
-        "main_way_ids":state["graph"]["main_way_ids"],"excluded_way_ids":excluded,"ways":ways,
-        "edges":original_edges,"node_order":[],"adjacency":[],"main_nodes":[]}),
-    )?;
+    let mut graph_request = json!({"schema_version":25,"mode":"graph","sum_mode":config.sum_mode,
+        "main_way_ids":state["graph"]["main_way_ids"],"excluded_way_ids":excluded,
+        "node_order":[],"adjacency":[],"main_nodes":[]});
+    graph_request["ways"] = Value::Array(ways);
+    graph_request["edges"] = Value::Array(original_edges);
+    let mut prepared = execute("--side-paths", graph_request)?;
     let mut graph = Graph::default();
     for node in ids(&prepared["node_order"])? {
         graph.node(node);
     }
     let edges: Vec<Edge> =
-        serde_json::from_value(prepared["edge_order"].clone()).map_err(|e| e.to_string())?;
+        serde_json::from_value(prepared["edge_order"].take()).map_err(|e| e.to_string())?;
     for edge in edges {
         graph.add(edge);
     }
+    drop(prepared);
     let direction_diagnostics =
         crate::model_canals::orient(data, state, &path, &mut graph, &config.sum_mode)?;
     let edges = graph.ordered_edges();
@@ -135,14 +136,14 @@ pub(super) fn build(
             }
         }
     }
-    let relations:Vec<_>=order.relations.iter().map(|rid|{let r=&data.relations[rid];json!({"id":rid,"tags":r.tags,
+    let mut relations:Vec<_>=order.relations.iter().map(|rid|{let r=&data.relations[rid];json!({"id":rid,"tags":r.tags,
         "members":r.members.iter().map(|m|json!({"object_type":m.kind,"index_reference":null,"direct_reference":m.r#ref})).collect::<Vec<_>>()})}).collect();
-    let tagged_ways: Vec<_> = order
+    let mut tagged_ways: Vec<_> = order
         .ways
         .iter()
         .map(|wid| json!({"id":wid,"tags":data.ways[wid].tags}))
         .collect();
-    let metadata_edges: Vec<_> = edges
+    let mut metadata_edges: Vec<_> = edges
         .iter()
         .map(|e| json!({"a":e.a,"b":e.b,"way_ids":e.way_ids}))
         .collect();
@@ -171,30 +172,29 @@ pub(super) fn build(
                 let index = position(i)?;
                 candidates
                     .get(index)
-                    .cloned()
                     .ok_or_else(|| "invalid group candidate".to_string())
             })
             .collect::<Result<_, String>>()?;
         let metadata_paths:Vec<_>=group_paths.iter().map(|c|json!({"nodes":c["nodes"],"alternatives":c.get("alternatives").and_then(Value::as_array).map(|a|a.iter().map(|v|v["nodes"].clone()).collect::<Vec<_>>()).unwrap_or_default()})).collect();
         let selection = if config.reuse_metadata {
             if metadata_context.is_none() {
-                metadata_context = Some(crate::side_metadata::Prepared::prepare(
-                    json!({"schema_version":28,"river_name":"","paths":[],
-                    "edges":metadata_edges,"ways":tagged_ways,"relations":relations,
-                    "relation_index":relation_index.iter().map(|(way_id,relation_ids)|json!({"way_id":way_id,"relation_ids":relation_ids})).collect::<Vec<_>>()}),
-                )?);
+                let mut request = json!({"schema_version":28,"river_name":"","paths":[],
+                    "relation_index":relation_index.iter().map(|(way_id,relation_ids)|json!({"way_id":way_id,"relation_ids":relation_ids})).collect::<Vec<_>>()});
+                request["edges"] = Value::Array(std::mem::take(&mut metadata_edges));
+                request["ways"] = Value::Array(std::mem::take(&mut tagged_ways));
+                request["relations"] = Value::Array(std::mem::take(&mut relations));
+                metadata_context = Some(crate::side_metadata::Prepared::prepare(request)?);
             }
             metadata_context
                 .as_ref()
                 .ok_or("missing side metadata context")?
-                .run(name, json!(metadata_paths))?
+                .run(name, Value::Array(metadata_paths))?
         } else {
-            execute(
-                "--side-metadata",
-                json!({"schema_version":28,"river_name":name,"paths":metadata_paths,
-            "edges":metadata_edges,"ways":tagged_ways,"relations":relations,
-            "relation_index":relation_index.iter().map(|(way_id,relation_ids)|json!({"way_id":way_id,"relation_ids":relation_ids})).collect::<Vec<_>>()}),
-            )?
+            let mut request = json!({"schema_version":28,"river_name":name,
+                "edges":metadata_edges,"ways":tagged_ways,"relations":relations,
+                "relation_index":relation_index.iter().map(|(way_id,relation_ids)|json!({"way_id":way_id,"relation_ids":relation_ids})).collect::<Vec<_>>()});
+            request["paths"] = Value::Array(metadata_paths);
+            execute("--side-metadata", request)?
         };
         let selected_ids = ids(&selection["way_ids"])?;
         consumed.extend(selected_ids.iter().copied());
@@ -272,7 +272,7 @@ pub(super) fn build(
         } else {
             execute(
                 "--side-routes",
-                json!({"schema_version":29,"paths":selected.iter().map(candidate).collect::<Vec<_>>(),
+                json!({"schema_version":29,"paths":selected.iter().map(|c| candidate(c)).collect::<Vec<_>>(),
             "alternatives":alternatives,"edges":edges,"main_index":path.iter().enumerate().map(|(index,node)|json!({"node":node,"index":index})).collect::<Vec<_>>(),
             "distances":path.iter().zip(distances).map(|(node,distance_m)|json!({"node":node,"distance_m":distance_m})).collect::<Vec<_>>(),
             "outlet_order":outlet.iter().collect::<Vec<_>>(),"inlet_order":inlet.iter().collect::<Vec<_>>()}),
