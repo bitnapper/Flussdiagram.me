@@ -242,6 +242,7 @@ def phase_call(session, records, name, operation):
 
 def trial(worker, subset, identity, reuse, budget, timeout, phases=None):
     from riverfahrplan.worker_session import RustWorkerSession, model_configuration
+    store_after_release = None
     with RustWorkerSession(worker, cache_limit_bytes=budget) as session:
         def call(name, operation):
             return phase_call(session, phases, name, operation)
@@ -266,8 +267,10 @@ def trial(worker, subset, identity, reuse, budget, timeout, phases=None):
         if phases is not None:
             call('release_model', lambda: session.drop('prefix'))
             call('release_dataset', lambda: session.drop('data'))
+            store_after_release = session.stats()
     return dict(reuse_routes=reuse, worker_pid=session.process.pid, seconds=elapsed, memory=monitor.result(),
-                prefix_sha256=prefix, side_sha256=side, final_sha256=final)
+                prefix_sha256=prefix, side_sha256=side, final_sha256=final,
+                store_after_release=store_after_release)
 
 
 def batch_context(path, selection):
@@ -311,8 +314,11 @@ def profile(args):
         raise ValueError('requires a completed A/B comparison')
     worker = args.worker.resolve(strict=True)
     worker_hash = digest(worker)
-    if previous['inputs_sha256'].get(str(worker)) != worker_hash:
-        raise ValueError('worker differs from the completed comparison')
+    previous_worker_hash = previous['inputs_sha256'].get(str(worker))
+    if previous_worker_hash is None:
+        raise ValueError('worker path is absent from the completed comparison')
+    if previous_worker_hash != worker_hash and not args.allow_worker_change:
+        raise ValueError('worker differs from the completed comparison; use --allow-worker-change for an explicit cross-version model comparison')
     ids = [r['river_id'] for r in previous['selection']['rivers']]
     if not ids or len(set(ids)) != len(ids) or any(not re.fullmatch(r'(Q[0-9A-Za-z_-]+|[RW][1-9][0-9]*)', i) for i in ids):
         raise ValueError('invalid selection identities')
@@ -325,7 +331,8 @@ def profile(args):
     args.output_dir.mkdir(parents=True, exist_ok=False)
     output = args.output_dir/'phases.json'
     proof = dict(schema_version=1, completed=False, previous_sha256=digest(previous_path),
-        worker_sha256=worker_hash, helper_sha256=digest(__file__), subset_sha256=previous['subset_sha256'],
+        worker_sha256=worker_hash, previous_worker_sha256=previous_worker_hash,
+        worker_changed=worker_hash != previous_worker_hash, helper_sha256=digest(__file__), subset_sha256=previous['subset_sha256'],
         batch_context=context, runs=[], scope='Fresh isolated worker per river; reuse_routes=true; no regional/area index; phase RSS samples, cumulative process HWM')
     save(output, proof)
     try:
@@ -442,6 +449,8 @@ def main(argv=None):
     phases.add_argument('--worker', required=True, type=Path)
     phases.add_argument('--output-dir', required=True, type=Path)
     phases.add_argument('--build-report', type=Path)
+    phases.add_argument('--allow-worker-change', action='store_true',
+                        help='Explicitly compare a new binary against the previous model hashes')
     phases.add_argument('--native-cache-mib', type=int, default=18830)
     phases.add_argument('--timeout', type=int, default=1800)
     args = parser.parse_args(argv)

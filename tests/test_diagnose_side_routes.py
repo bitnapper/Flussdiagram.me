@@ -112,6 +112,7 @@ class Tests(unittest.TestCase):
             def __enter__(self): return self
             def __exit__(self, *a): self.closed = True
             def get(self, key): return self.state.copy()
+            def stats(self): return {'retained_values': 0, 'retained_datasets': 0}
             def operation(self, request, **kw):
                 self.request = request
                 self.state['side'] = [1, 2]
@@ -128,6 +129,8 @@ class Tests(unittest.TestCase):
                 'diagnostic_side_hash', 'branches', 'finalize', 'diagnostic_final_hash',
                 'release_model', 'release_dataset'])
         self.assertEqual(first['final_sha256'], second['final_sha256'])
+        self.assertEqual(second['store_after_release'], {'retained_values': 0, 'retained_datasets': 0})
+        self.assertIsNone(first['store_after_release'])
         self.assertEqual(len(instances), 2)
         self.assertTrue(all(x.closed for x in instances))
         self.assertEqual(instances[0].request['save_as'], 'prefix')
@@ -216,7 +219,7 @@ class Tests(unittest.TestCase):
         selection = dict(report_sha256=m.digest(path), rivers=[dict(river_id='Q2', position=2)])
         self.assertEqual([r['river_id'] for r in m.batch_context(path, selection)['targets'][0]['peers']], ['Q1'])
 
-    def phase_profile(self, *, tamper=False, mismatch=False, fail=False):
+    def phase_profile(self, *, tamper=False, mismatch=False, fail=False, new_worker=False, allow=False):
         worker = self.root/'worker'; worker.write_text('binary')
         subset = self.root/'Q1.json'; subset.write_text('subset')
         previous = self.root/'comparison.json'
@@ -226,20 +229,35 @@ class Tests(unittest.TestCase):
             selection={'rivers': [{'river_id': 'Q1', 'position': 1}]},
             runs=[dict(river_id='Q1', **hashes)])))
         if tamper: subset.write_text('changed')
+        if new_worker: worker.write_text('new binary')
         args = types.SimpleNamespace(previous=previous, worker=worker, build_report=None,
-            output_dir=self.root/'profile', native_cache_mib=128, timeout=10)
+            output_dir=self.root/'profile', native_cache_mib=128, timeout=10, allow_worker_change=allow)
         def trial(*a, phases):
             phases.append(dict(phase='import_subset', status='ok'))
             if fail: raise ValueError('stage failed')
             return dict(hashes, final_sha256='wrong' if mismatch else 'c')
         with patch.object(m, 'trial', trial):
-            if tamper or mismatch or fail:
+            if tamper or mismatch or fail or (new_worker and not allow):
                 with self.assertRaises(ValueError): m.profile(args)
             else: m.profile(args)
-        if tamper:
+        if tamper or (new_worker and not allow):
             self.assertFalse(args.output_dir.exists())
             return
         return json.loads((args.output_dir/'phases.json').read_text())
+
+    def test_new_worker_requires_explicit_opt_in(self):
+        self.phase_profile(new_worker=True)
+
+    def test_new_worker_still_checks_model_hashes(self):
+        result = self.phase_profile(new_worker=True, allow=True, mismatch=True)
+        self.assertFalse(result['completed'])
+        self.assertTrue(result['worker_changed'])
+        self.assertNotEqual(result['worker_sha256'], result['previous_worker_sha256'])
+
+    def test_new_worker_opt_in_preserves_previous_hash(self):
+        result = self.phase_profile(new_worker=True, allow=True)
+        self.assertTrue(result['completed'])
+        self.assertTrue(result['worker_changed'])
 
     def test_profile_reuses_verified_subsets_and_compares_old_hashes(self):
         result = self.phase_profile()
