@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Select expensive DACH targets and compare side-route preparation in fresh workers."""
 import argparse
+from contextlib import nullcontext
 import gzip
 import hashlib
 import json
@@ -215,8 +216,16 @@ class Monitor:
                     scope='Rust worker only; 20ms samples; VmHWM includes import/prefix; not total machine RAM')
 
 
-def state_hash(session, key):
+def state_hash(session, key, *, normalize_revision=False):
     value = session.get(key)
+    if normalize_revision:
+        # Fresh A/B workers import exactly one dataset (revision 1). Repeated
+        # imports increment only this process-local provenance counter.
+        snapshot = value.get('dataset_snapshot', {})
+        revision = snapshot.get('revision')
+        if type(revision) is not int or revision < 1:
+            raise ValueError('invalid dataset snapshot revision')
+        snapshot['revision'] = 1
     h = hashlib.sha256()
     for chunk in json.JSONEncoder(sort_keys=True, separators=(',', ':'), allow_nan=False).iterencode(value):
         h.update(chunk.encode())
@@ -240,10 +249,14 @@ def phase_call(session, records, name, operation):
         records.append(dict(phase=name, seconds=elapsed, status=status, memory=monitor.result()))
 
 
-def trial(worker, subset, identity, reuse, budget, timeout, phases=None):
+def trial(worker, subset, identity, reuse, budget, timeout, phases=None, session=None):
     from riverfahrplan.worker_session import RustWorkerSession, model_configuration
     store_after_release = None
-    with RustWorkerSession(worker, cache_limit_bytes=budget) as session:
+    shared_session = session is not None
+    if session is not None and phases is None:
+        raise ValueError("shared session requires phase recording and explicit release")
+    with (nullcontext(session) if session is not None else
+          RustWorkerSession(worker, cache_limit_bytes=budget)) as session:
         def call(name, operation):
             return phase_call(session, phases, name, operation)
         call('import_subset', lambda: session.import_subset_file('data', subset, timeout=timeout))
@@ -251,7 +264,7 @@ def trial(worker, subset, identity, reuse, budget, timeout, phases=None):
         for stage in ('features', 'connections', 'transfers'):
             call(stage, lambda: getattr(session, 'dataset_model_'+stage)(
                 'data', 'prefix', save_as='prefix', timeout=timeout))
-        prefix = call('diagnostic_prefix_hash', lambda: state_hash(session, 'prefix'))
+        prefix = call('diagnostic_prefix_hash', lambda: state_hash(session, 'prefix', normalize_revision=shared_session))
         config = model_configuration('side_networks')
         config['reuse_routes'] = reuse
         with Monitor(session.process.pid) as monitor:
@@ -259,11 +272,11 @@ def trial(worker, subset, identity, reuse, budget, timeout, phases=None):
             call('side_networks', lambda: session.operation(dict(op='dataset_model_side_networks',
                 key='data', model_key='prefix', save_as='prefix', configuration=config), timeout=timeout))
             elapsed = time.perf_counter()-start
-        side = call('diagnostic_side_hash', lambda: state_hash(session, 'prefix'))
+        side = call('diagnostic_side_hash', lambda: state_hash(session, 'prefix', normalize_revision=shared_session))
         for stage in ('branches', 'finalize'):
             call(stage, lambda: getattr(session, 'dataset_model_'+stage)(
                 'data', 'prefix', save_as='prefix', timeout=timeout))
-        final = call('diagnostic_final_hash', lambda: state_hash(session, 'prefix'))
+        final = call('diagnostic_final_hash', lambda: state_hash(session, 'prefix', normalize_revision=shared_session))
         if phases is not None:
             call('release_model', lambda: session.drop('prefix'))
             call('release_dataset', lambda: session.drop('data'))
@@ -308,6 +321,9 @@ def batch_context(path, selection):
 
 
 def profile(args):
+    rounds = getattr(args, 'repeat_in_worker', None)
+    if rounds is not None and not 2 <= rounds <= 20:
+        raise ValueError('--repeat-in-worker must be in 2..20')
     previous_path = args.previous.resolve(strict=True)
     previous = json.loads(previous_path.read_text())
     if previous.get('completed') is not True:
@@ -334,23 +350,39 @@ def profile(args):
         worker_sha256=worker_hash, previous_worker_sha256=previous_worker_hash,
         worker_changed=worker_hash != previous_worker_hash, helper_sha256=digest(__file__), subset_sha256=previous['subset_sha256'],
         batch_context=context, runs=[], scope='Fresh isolated worker per river; reuse_routes=true; no regional/area index; phase RSS samples, cumulative process HWM')
+    if rounds:
+        proof.update(repeat_in_worker=rounds, hash_normalization='dataset_snapshot.revision=1 (fresh A/B import); all other fields unchanged', scope='One persistent isolated worker, sequential rounds in selection order; no regional/area index or build thread pool; diagnostic hashes also allocate; no full-build RSS claim')
     save(output, proof)
     try:
-        for identity in ids:
-            phases = []
-            record = dict(river_id=identity, phases=phases)
-            proof['runs'].append(record)
-            print(f'{identity}: import and all model phases', flush=True)
-            result = trial(worker, subsets[identity], identity, True,
-                args.native_cache_mib*1024**2, args.timeout, phases=phases)
-            record.update(result)
-            expected = [r for r in previous['runs'] if r['river_id'] == identity]
-            if not expected or any(result[k] != r[k] for r in expected
-                    for k in ('prefix_sha256', 'side_sha256', 'final_sha256')):
-                raise ValueError(f'model mismatch for {identity}')
-            record['models_equal_previous'] = True
-            save(output, proof)
-            unchanged()
+        if rounds:
+            from riverfahrplan.worker_session import RustWorkerSession
+            context_manager = RustWorkerSession(worker, cache_limit_bytes=args.native_cache_mib*1024**2)
+        else:
+            context_manager = nullcontext(None)
+        with context_manager as shared:
+            for round_number, identity in ((n, i) for n in range(1, (rounds or 1)+1) for i in ids):
+                phases = []
+                record = dict(river_id=identity, round=round_number, phases=phases)
+                unchanged()
+                proof['runs'].append(record)
+                print(f'Round {round_number}: {identity}: import and all model phases', flush=True)
+                result = trial(worker, subsets[identity], identity, True,
+                    args.native_cache_mib*1024**2, args.timeout, phases=phases, **({'session': shared} if rounds else {}))
+                record.update(result)
+                expected = [r for r in previous['runs'] if r['river_id'] == identity]
+                if not expected or any(result[k] != r[k] for r in expected
+                        for k in ('prefix_sha256', 'side_sha256', 'final_sha256')):
+                    raise ValueError(f'model mismatch for {identity}')
+                record['models_equal_previous'] = True
+                if rounds:
+                    counts = result['store_after_release']
+                    if any(counts[k] != 0 for k in ('retained_values', 'retained_datasets',
+                            'retained_area_indices', 'retained_regional_indices', 'retained_json_bytes',
+                            'retained_dataset_estimated_bytes', 'retained_area_index_estimated_bytes',
+                            'retained_regional_index_estimated_bytes')):
+                        raise ValueError(f'Store not empty after {identity}')
+                save(output, proof)
+                unchanged()
         proof['completed'] = True
     except BaseException as error:
         proof['error'] = str(error) or type(error).__name__
@@ -453,6 +485,8 @@ def main(argv=None):
                         help='Explicitly compare a new binary against the previous model hashes')
     phases.add_argument('--native-cache-mib', type=int, default=18830)
     phases.add_argument('--timeout', type=int, default=1800)
+    phases.add_argument('--repeat-in-worker', type=int, metavar='ROUNDS',
+                        help='Repeat all selected subsets in one persistent worker (2..20 rounds)')
     args = parser.parse_args(argv)
     if args.command == 'select':
         if args.top < 1 or args.top > 10:
@@ -464,6 +498,8 @@ def main(argv=None):
             stream.write('\n')
         print(json.dumps(value, indent=2))
     elif args.command == 'profile':
+        if args.repeat_in_worker is not None and not 2 <= args.repeat_in_worker <= 20:
+            parser.error('--repeat-in-worker must be in 2..20')
         if min(args.native_cache_mib, args.timeout) < 1:
             parser.error('budget and timeout must be positive')
         profile(args)
