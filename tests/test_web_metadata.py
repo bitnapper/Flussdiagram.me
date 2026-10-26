@@ -1366,3 +1366,50 @@ def test_operator_links_use_browser_language_then_english_then_wikidata(browser,
     ''')
     assert result['item']['url'] == expected
     assert 'sitelinks%2Furls' in result['requests'][1]
+
+
+@pytest.mark.skipif(NODE is None, reason="Node.js is not available")
+@pytest.mark.parametrize("kind,river_id,relations,ways,expected", [
+    ("waterbody", "Q42", [], [101], [("OSM-Way", "101", "way/101")]),
+    ("waterbody", "W101", [], [101], [("OSM-Way", "101", "way/101")]),
+    ("waterbody", "Q42", [], [101, 102, 101], [("OSM-Way", "101, 102", "way/101,way/102")]),
+    ("waterbody", "Q42", [50], [101], [("OSM-Relation", "50", "relation/50")]),
+    ("waterbody", "W101", [50], [101], [("OSM-Relation", "50", "relation/50")]),
+    ("waterbody", "Q42", [], [], []),
+    ("waterbody", "Q42", None, [101], [("OSM-Way", "101", "way/101")]),
+    ("river", "Q42", [], [101], []),
+    ("river", "W101", [], [101, 102], [("OSM-Way", "101", "way/101")]),
+])
+def test_waterbody_way_identifiers_without_relation(kind, river_id, relations, ways, expected):
+    source = r'''
+const fs=require('node:fs'), vm=require('node:vm');
+const app=fs.readFileSync(__APP__, 'utf8');
+function extract(name) {
+ const start=app.indexOf('  function '+name+'(');
+ return app.slice(start,app.indexOf('\n  function ',start+10));
+}
+class Node {
+ constructor(){this.children=[];this.text='';}
+ append(...values){this.children.push(...values);}
+ replaceChildren(){this.children=[];this.text='';}
+ set textContent(value){this.text=value;this.children=[];}
+ get textContent(){return this.text+this.children.map(v=>typeof v==='string'?v:v.textContent).join('');}
+}
+const document={createElement:()=>new Node(), createDocumentFragment:()=>new Node()};
+const rows=[];
+const ctx={document,elements:{riverIdentifiers:new Node(),riverMetadata:new Node(),riverNameSummary:new Node()},
+ addMetadataRow:(list,label,value)=>rows.push({label,value})};
+vm.createContext(ctx);
+const render=extract('renderRiverMetadata').split('    const osmWaterbodyIds =')[0]+'\n  }';
+vm.runInContext(extract('osmObjectLink')+extract('osmRelationLinks')+render,ctx);
+ctx.renderRiverMetadata(__ENTRY__, {entity_kind:__KIND__});
+function links(n){return (n.href?[n]:[]).concat(...n.children.filter(v=>typeof v!=='string').map(links));}
+console.log(JSON.stringify(rows.map(({label,value})=>({label,text:value.textContent,
+ links:links(value).map(n=>({href:n.href,target:n.target,rel:n.rel}))}))));
+'''
+    entry = dict(river_id=river_id, osm_relation_ids=relations, osm_way_ids=ways)
+    result = _run_node(source.replace('__APP__', json.dumps(str(APP_JS)))
+                       .replace('__ENTRY__', json.dumps(entry)).replace('__KIND__', json.dumps(kind)))
+    assert result == [dict(label=label, text=text, links=[
+        dict(href='https://www.openstreetmap.org/'+path, target='_blank', rel='noreferrer')
+        for path in paths.split(',')]) for label, text, paths in expected]

@@ -1126,7 +1126,16 @@
         osmRelationLinks(entry.osm_relation_ids)
       );
     }
-    if (entry.river_id?.startsWith("W") && entry.osm_way_ids?.length) {
+    if (river.entity_kind === "waterbody" && !entry.osm_relation_ids?.length && entry.osm_way_ids?.length) {
+      const links = document.createDocumentFragment();
+      [...new Set(entry.osm_way_ids)].forEach((wayId, index) => {
+        if (index) links.append(", ");
+        const link = osmObjectLink({ object_type: "way", osm_id: wayId });
+        link.textContent = String(wayId);
+        links.append(link);
+      });
+      addMetadataRow(elements.riverIdentifiers, "OSM-Way", links);
+    } else if (river.entity_kind !== "waterbody" && entry.river_id?.startsWith("W") && entry.osm_way_ids?.length) {
       const wayId = Number(entry.river_id.slice(1));
       const link = document.createElement("a");
       link.href = `https://www.openstreetmap.org/way/${wayId}`;
