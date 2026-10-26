@@ -403,6 +403,8 @@ pub(super) fn publish(
             &serde_json::from_str::<Value>(&manifest).map_err(|e| e.to_string())?,
             &r.casefold,
             r.file_limit_bytes,
+            &r.paths,
+            &r.osmium_command,
         )?,
         _ => json!({"enabled":false}),
     };
