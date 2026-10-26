@@ -200,6 +200,65 @@ fn adopt(stage: &Path, target: &Path, names: impl Iterator<Item = String>) -> Re
     }
     Ok(())
 }
+fn source_timestamp(value: &str) -> Option<&str> {
+    let value = value.trim();
+    let bytes = value.as_bytes();
+    if bytes.len() != 20 || bytes[4] != b'-' || bytes[7] != b'-'
+        || bytes[10] != b'T' || bytes[13] != b':' || bytes[16] != b':' || bytes[19] != b'Z'
+        || !bytes.iter().enumerate().all(|(i, b)| [4,7,10,13,16,19].contains(&i) || b.is_ascii_digit()) {
+        return None;
+    }
+    let year: u32 = value[0..4].parse().ok()?;
+    let month: usize = value[5..7].parse().ok()?;
+    let day: u32 = value[8..10].parse().ok()?;
+    let leap = year % 4 == 0 && (year % 100 != 0 || year % 400 == 0);
+    let days = [31, if leap {29} else {28}, 31,30,31,30,31,31,30,31,30,31];
+    if year == 0 || !(1..=12).contains(&month) || day == 0 || day > days[month-1]
+        || value[11..13].parse::<u32>().ok()? > 23
+        || value[14..16].parse::<u32>().ok()? > 59
+        || value[17..19].parse::<u32>().ok()? > 59 { return None; }
+    Some(value)
+}
+fn escape_source(value: &str) -> String {
+    value.replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;").replace('"', "&quot;").replace('\'', "&#39;")
+}
+fn source_dates_html(sources: &[(String, Option<String>)]) -> String {
+    let mut html = String::from("<h2>OSM-Datenstand</h2><p>Datenstand der verwendeten PBF-Exporte (UTC), nicht das Datum der Diagrammerzeugung:</p><ul>");
+    for (name, timestamp) in sources {
+        html.push_str(&format!("<li>{}: ", escape_source(name)));
+        match timestamp.as_deref().and_then(source_timestamp) {
+            Some(stamp) => html.push_str(&format!("<time datetime=\"{stamp}\">{stamp}</time>")),
+            None => html.push_str("nicht im PBF-Header angegeben oder nicht lesbar"),
+        }
+        html.push_str("</li>");
+    }
+    html.push_str("</ul>");
+    html
+}
+fn inject_source_dates(html: &str, sources: &[(String, Option<String>)]) -> String {
+    const START: &str = "<!-- OSM_DATA_START -->";
+    const END: &str = "<!-- OSM_DATA_END -->";
+    if let Some(start) = html.find(START) {
+        let content = start + START.len();
+        if let Some(end) = html[content..].find(END) {
+            return format!("{}\n{}\n{}", &html[..content], source_dates_html(sources), &html[content+end..]);
+        }
+    }
+    // Custom legal templates without the marker remain untouched.
+    html.to_owned()
+}
+fn pbf_source_dates(paths: &[String], osmium: &str) -> Vec<(String, Option<String>)> {
+    paths.iter().map(|path| {
+        let name = Path::new(path).file_name().unwrap_or_default().to_string_lossy().into_owned();
+        let stamp = std::process::Command::new(osmium)
+            .args(["fileinfo", "-g", "header.option.osmosis_replication_timestamp", path])
+            .output().ok().filter(|o| o.status.success())
+            .and_then(|o| String::from_utf8(o.stdout).ok())
+            .and_then(|s| source_timestamp(&s).map(str::to_owned));
+        (name, stamp)
+    }).collect()
+}
+
 pub(super) fn publish(
     r: &Request,
     mut prepared: Prepared,
@@ -207,7 +266,11 @@ pub(super) fn publish(
     manifest: &Value,
     folds: &HashMap<char, String>,
     limit: u64,
+    paths: &[String],
+    osmium: &str,
 ) -> Result<Value, String> {
+    let legal = text(&prepared.files["impressum.html"])?;
+    prepared.files.insert("impressum.html".into(), inject_source_dates(&legal, &pbf_source_dates(paths, osmium)).into_bytes());
     let mut versions = BTreeMap::new();
     for name in FONTS {
         versions.insert(*name, version(&prepared.files[*name]));
@@ -317,4 +380,33 @@ pub(super) fn publish(
     Ok(
         json!({"enabled":true,"asset_versions":versions,"seo_records":entries.len(),"object_shards":256,"object_records":objects["records"]}),
     )
+}
+
+#[cfg(test)]
+mod source_date_tests {
+    use super::*;
+    #[test]
+    fn validates_header_timestamp_without_build_time_fallback() {
+        assert_eq!(source_timestamp("2024-02-29T12:34:56Z\n"), Some("2024-02-29T12:34:56Z"));
+        for bad in ["", "2025-02-29T12:34:56Z", "2026-13-01T00:00:00Z", "2026-01-01T24:00:00Z", "<script>"] {
+            assert_eq!(source_timestamp(bad), None);
+        }
+    }
+    #[test]
+    fn keeps_each_source_and_unknown_dates_and_escapes_names() {
+        let html = source_dates_html(&[("a<&.pbf".into(), Some("2026-10-25T20:00:00Z".into())), ("b.pbf".into(), None)]);
+        assert!(html.contains("a&lt;&amp;.pbf"));
+        assert!(html.contains("datetime=\"2026-10-25T20:00:00Z\""));
+        assert!(html.contains("b.pbf: nicht im PBF-Header"));
+    }
+    #[test]
+    fn replaces_only_marked_source_section_and_is_repeatable() {
+        let source = "Kontakt<!-- OSM_DATA_START -->old<!-- OSM_DATA_END -->Medien";
+        let dates = vec![("a.pbf".into(), None)];
+        let changed = inject_source_dates(source, &dates);
+        assert!(changed.starts_with("Kontakt<!-- OSM_DATA_START -->"));
+        assert!(changed.ends_with("<!-- OSM_DATA_END -->Medien"));
+        assert_eq!(inject_source_dates(&changed, &dates), changed);
+        assert_eq!(inject_source_dates("Custom contact", &dates), "Custom contact");
+    }
 }
