@@ -125,15 +125,16 @@ pub(crate) fn build(
     }
     array(&state["passages"]).map_err(|_| "branches require feature composition")?;
     array(&state["projected_events"]).map_err(|_| "branches require feature composition")?;
-    let mut branches = array(&state["side_network_branches"])?.clone();
-    branches.extend(array(&state["transfer_branches"])?.iter().cloned());
-    let records:Vec<_>=branches.iter().map(|b|json!({"kind":b["kind"],"relation_id":b["relation_id"],"junction_node_id":b["junction_node_id"],"rejoin_node_id":b["rejoin_node_id"],
+    let source_branches: Vec<_> = array(&state["side_network_branches"])?
+        .iter()
+        .chain(array(&state["transfer_branches"])?.iter())
+        .collect();
+    let records:Vec<_>=source_branches.iter().map(|b|json!({"kind":b["kind"],"relation_id":b["relation_id"],"junction_node_id":b["junction_node_id"],"rejoin_node_id":b["rejoin_node_id"],
         "contact_ids":b["connections"].as_array().map(|ports|ports.iter().map(|p|p["node_id"].clone()).collect::<Vec<_>>()).unwrap_or_default()})).collect();
-    let keep = execute(
-        "--model-finalize",
-        json!({"schema_version":35,"mode":"filter","endpoints":[path[0],path[path.len()-1]],"diagnostics":state["terminal_diagnostics"],"branches":records}),
-    )?;
-    branches = array(&keep["keep_indices"])?
+    let mut filter_request = json!({"schema_version":35,"mode":"filter","endpoints":[path[0],path[path.len()-1]],"diagnostics":state["terminal_diagnostics"]});
+    filter_request["branches"] = Value::Array(records);
+    let keep = execute("--model-finalize", filter_request)?;
+    let mut branches = array(&keep["keep_indices"])?
         .iter()
         .map(|i| {
             let index = i
@@ -141,9 +142,9 @@ pub(crate) fn build(
                 .and_then(|n| usize::try_from(n).ok())
                 .ok_or("invalid publication index")?;
             complete(
-                branches
+                (*source_branches
                     .get(index)
-                    .ok_or("unknown publication index")?
+                    .ok_or("unknown publication index")?)
                     .clone(),
             )
         })
@@ -160,9 +161,9 @@ pub(crate) fn build(
         }
     };
     for b in &mut branches {
-        let runs = underground(Some(b))?;
-        b["underground_sections"] = runs["sections"].clone();
-        b["underground"] = runs["full"].clone();
+        let mut runs = underground(Some(b))?;
+        b["underground_sections"] = runs["sections"].take();
+        b["underground"] = runs["full"].take();
     }
     let edges: Vec<_> = array(&state["graph"]["edges"])?
         .iter()
@@ -177,16 +178,17 @@ pub(crate) fn build(
             .unwrap_or(&context["way_ids"])
             .clone()
     };
-    let mut direct = crate::direct_branches::retained(
-        data,
-        json!({"memberships":memberships(data)?,"edges":edges,
+    let mut direct_request = json!({"memberships":memberships(data)?,
         "path":path,"main_nodes":path,"main_index":path.iter().enumerate().map(|(index,node)|json!({"node":node,"index":index})).collect::<Vec<_>>(),
         "distances":path.iter().zip(distances).map(|(node,distance_m)|json!({"node":node,"distance_m":distance_m})).collect::<Vec<_>>(),"mouth":path[0],"main_name":state["river_name"],
-        "main_way_ids":state["graph"]["main_way_ids"],"parent_way_ids":parent_ids,"side_way_ids":state["side_stream_way_ids"],"transfer_way_ids":state["transfer_way_ids"]}),
-    )?;
+        "main_way_ids":state["graph"]["main_way_ids"],"parent_way_ids":parent_ids,"side_way_ids":state["side_stream_way_ids"],"transfer_way_ids":state["transfer_way_ids"]});
+    direct_request["edges"] = Value::Array(edges);
+    let mut direct = crate::direct_branches::retained(data, direct_request)?;
     let mut flagger = crate::model_underground::Flagger::new(data, state, &c)?;
-    for raw in array(&direct["branches"])? {
-        let mut b = complete(raw.clone())?;
+    array(&direct["branches"])?;
+    let Value::Array(direct_branches) = direct["branches"].take() else { unreachable!() };
+    for raw in direct_branches {
+        let mut b = complete(raw)?;
         b["underground"] = json!(flagger.branch(id(&b["way_id"])?, b["relation_id"].as_i64())?);
         branches.push(b);
     }
