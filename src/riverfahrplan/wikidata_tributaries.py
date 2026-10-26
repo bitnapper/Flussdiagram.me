@@ -199,10 +199,16 @@ def build_waterbody_export(model, entities, *, diagram_retrieved=None, osm_retri
 
 
 def build_export(model, entities, *, diagram_retrieved=None, osm_retrieved=None,
-                 site_url=DEFAULT_SITE_URL):
+                 site_url=DEFAULT_SITE_URL, _include_basins=True):
     """Return QS lines and review entries; never mutate claims or the model."""
     if getattr(model, "entity_kind", None) == "waterbody":
-        return build_waterbody_export(model, entities, diagram_retrieved=diagram_retrieved, osm_retrieved=osm_retrieved, site_url=site_url)
+        lines, rows = build_waterbody_export(model, entities, diagram_retrieved=diagram_retrieved, osm_retrieved=osm_retrieved, site_url=site_url)
+        if _include_basins:
+            from .wikidata_basins import basin_export
+            extra, review = basin_export([model], entities, source_date(diagram_retrieved) or date.today().isoformat())
+            lines.extend(extra)
+            rows.extend(review)
+        return lines, rows
     diagram_retrieved = source_date(diagram_retrieved) or date.today().isoformat()
     osm_retrieved = source_date(osm_retrieved) or date.today().isoformat()
     origin = _site_url(site_url)
@@ -295,6 +301,11 @@ def build_export(model, entities, *, diagram_retrieved=None, osm_retrieved=None,
                     fields.extend([qualifier, _quickstatements_value(value, unit, qualifier)])
                 lines.extend(_quickstatements_source_lines(fields, sources))
     relation_lines, relation_rows = build_relation_export(model, entities, osm_retrieved)
+    if _include_basins:
+        from .wikidata_basins import basin_export
+        basin_lines, basin_rows = basin_export([model], entities, diagram_retrieved)
+        lines.extend(basin_lines)
+        rows.extend(basin_rows)
     return list(dict.fromkeys([*lines,*relation_lines])), [*rows,*relation_rows]
 
 
@@ -376,7 +387,7 @@ def export_models(models, entities, **options):
             rows.append(dict(name=model.name, qid=model.wikidata_id, direction='Rekursion',
                              status='review', reason='Keine Wikidata-ID für dieses aufnehmende Gewässer; dessen Nebenflüsse werden trotzdem weiter untersucht'))
             continue
-        current_lines, current_rows = build_export(model, entities, **options)
+        current_lines, current_rows = build_export(model, entities, _include_basins=False, **options)
         for line in current_lines:
             subject, prop, target = line.split('|')[:3]
             if (prop == 'P403' and subject in ambiguous) or (prop in {'P974','P200'} and target in ambiguous):
@@ -387,7 +398,9 @@ def export_models(models, entities, **options):
                 row = {**row, 'status': 'review',
                        'reason': 'Mehrere aufnehmende Gewässer in den lokalen Modellen: ' + ', '.join(sorted(receivers[row['qid']]))}
             rows.append({**row, 'name': f"{model.name} → {row['name']}"})
-    return list(dict.fromkeys(lines)), rows
+    from .wikidata_basins import basin_export
+    basin_lines, basin_rows = basin_export(models, entities, source_date(options.get('diagram_retrieved')) or date.today().isoformat())
+    return list(dict.fromkeys([*lines, *basin_lines])), [*rows, *basin_rows]
 
 
 def review_markdown(rows):

@@ -284,6 +284,14 @@ def build_import_proposal(model, retrieved, language="de", entities=None):
                     base_reference,
                 ),
             })
+        from .wikidata_basins import own_basin, natural_connection
+        parent_entity = (entities or {}).get(model.wikidata_id, {})
+        basin = own_basin(parent_entity) if isinstance(parent_entity, dict) and parent_entity.get('id') == model.wikidata_id and 'missing' not in parent_entity and 'redirect' not in parent_entity else None
+        if basin and natural_connection(model, branch):
+            operations.append({"action": "add_statement", **statement(subject, "P4614", basin, [], {
+                "reference_urls": [{"property": "P854", "value": f"https://www.wikidata.org/wiki/{model.wikidata_id}"}],
+                "retrieved": {"property": "P813", "value": retrieved},
+            })})
         operations.append({
             "action": "add_statement",
             **statement(
@@ -555,7 +563,8 @@ def main():
     if not isinstance(model.wikidata_id,str) or not QID.fullmatch(model.wikidata_id):
         raise ValueError("Aufnehmendes Gewässer benötigt eine gültige Wikidata-ID")
     candidates = {qid for qid in relation_candidates(model) if isinstance(qid,str) and QID.fullmatch(qid)}
-    entities = fetch_entities(candidates, maxlag=args.maxlag) if candidates else {}
+    candidates.add(model.wikidata_id)
+    entities = fetch_entities(candidates, maxlag=args.maxlag)
     output, proposal = write_import_proposal(
         model,
         args.output,
