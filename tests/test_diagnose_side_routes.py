@@ -278,5 +278,94 @@ class Tests(unittest.TestCase):
         self.assertEqual(result['runs'][0]['phases'][0]['phase'], 'import_subset')
 
 
+    def repeated_profile(self, failure=None):
+        worker = self.root/'worker'; worker.write_text('binary')
+        ids = ['Q1', 'Q2']
+        for identity in ids:
+            (self.root/(identity+'.json')).write_text(identity)
+        previous = self.root/'comparison.json'
+        hashes = dict(prefix_sha256='a', side_sha256='b', final_sha256='c')
+        previous.write_text(json.dumps(dict(completed=True,
+            inputs_sha256={str(worker): m.digest(worker)},
+            subset_sha256={i: m.digest(self.root/(i+'.json')) for i in ids},
+            selection={'rivers': [dict(river_id=i) for i in ids]},
+            runs=[dict(river_id=i, **hashes) for i in ids])))
+        instances, seen = [], []
+        class Worker:
+            def __init__(self, *a, **kw):
+                self.closed = False
+                instances.append(self)
+            def __enter__(self): return self
+            def __exit__(self, *a): self.closed = True
+        module = types.ModuleType('riverfahrplan.worker_session')
+        module.RustWorkerSession = Worker
+        def trial(worker, subset, identity, *a, phases, session):
+            self.assertIs(session, instances[0])
+            self.assertFalse(session.closed)
+            seen.append(identity)
+            phases.append(dict(phase='start', status='ok'))
+            if failure == 'stage' and len(seen) == 3:
+                raise ValueError('stage failed')
+            counts = dict.fromkeys(('retained_values', 'retained_datasets',
+                'retained_area_indices', 'retained_regional_indices', 'retained_json_bytes',
+                'retained_dataset_estimated_bytes', 'retained_area_index_estimated_bytes',
+                'retained_regional_index_estimated_bytes'), 0)
+            if failure == 'store' and len(seen) == 3: counts['retained_values'] = 1
+            result = dict(hashes, store_after_release=counts, worker_pid=123)
+            if failure == 'hash' and len(seen) == 3: result['final_sha256'] = 'wrong'
+            return result
+        args = types.SimpleNamespace(previous=previous, worker=worker, build_report=None,
+            output_dir=self.root/'repeat', native_cache_mib=128, timeout=10,
+            allow_worker_change=False, repeat_in_worker=3)
+        with patch.dict('sys.modules', {'riverfahrplan.worker_session': module}), patch.object(m, 'trial', trial):
+            if failure:
+                with self.assertRaises(ValueError): m.profile(args)
+            else: m.profile(args)
+        self.assertEqual(len(instances), 1)
+        self.assertTrue(instances[0].closed)
+        result = json.loads((args.output_dir/'phases.json').read_text())
+        self.assertEqual(result['completed'], not bool(failure))
+        return result, seen
+
+    def test_repeat_uses_one_worker_and_selection_order(self):
+        result, seen = self.repeated_profile()
+        self.assertEqual(seen, ['Q1', 'Q2']*3)
+        self.assertEqual([r['round'] for r in result['runs']], [1, 1, 2, 2, 3, 3])
+        self.assertTrue(all(r['models_equal_previous'] for r in result['runs']))
+
+    def test_repeat_rejects_retained_store(self):
+        result, seen = self.repeated_profile('store')
+        self.assertEqual(len(seen), 3)
+        self.assertIn('Store not empty', result['error'])
+
+    def test_repeat_checks_hashes_after_first_round(self):
+        result, seen = self.repeated_profile('hash')
+        self.assertEqual(len(seen), 3)
+        self.assertIn('model mismatch', result['error'])
+
+    def test_repeat_failure_closes_worker_and_saves_partial_phase(self):
+        result, seen = self.repeated_profile('stage')
+        self.assertEqual(len(seen), 3)
+        self.assertEqual(result['runs'][-1]['phases'][0]['phase'], 'start')
+
+    def test_repeat_rejects_invalid_round_count_before_io(self):
+        for count in (0, 1, 21):
+            with self.subTest(count=count), self.assertRaisesRegex(ValueError, '2..20'):
+                m.profile(types.SimpleNamespace(repeat_in_worker=count))
+
+    def test_shared_hash_normalizes_only_import_revision(self):
+        def session(revision, content):
+            return types.SimpleNamespace(get=lambda key: dict(
+                dataset_snapshot=dict(revision=revision, counts={'nodes': 2}),
+                model=content))
+        baseline = m.state_hash(session(1, 'original'), 'model')
+        self.assertEqual(baseline, m.state_hash(session(3, 'original'), 'model', normalize_revision=True))
+        self.assertNotEqual(baseline, m.state_hash(session(3, 'changed'), 'model', normalize_revision=True))
+        self.assertNotEqual(baseline, m.state_hash(session(3, 'original'), 'model'))
+        for revision in (None, True, 0, '1'):
+            with self.subTest(revision=revision), self.assertRaises(ValueError):
+                m.state_hash(session(revision, 'original'), 'model', normalize_revision=True)
+
+
 if __name__ == '__main__':
     unittest.main()
