@@ -106,7 +106,8 @@
   );
   const wikidataClient = metadataApi.createClient({
     endpoint: config.wikidataApiUrl,
-    languages: metadataLanguages
+    languages: metadataLanguages,
+    browserLanguages: navigator.languages || [navigator.language]
   });
   const commonsClient = metadataApi.createCommonsClient({
     endpoint: config.commonsApiUrl,
@@ -1726,7 +1727,7 @@
     if (river.entity_kind === "waterbody") {
       const value = item => item.objectType ? externalLink(
         `https://www.openstreetmap.org/${item.objectType}/${item.objectId}`, item.label) :
-        item.qid ? wikidataLink(item.qid, item.label) : document.createTextNode(item.label || item.value);
+        item.qid ? (item.url ? externalLink(item.url, item.label) : wikidataLink(item.qid, item.label)) : document.createTextNode(item.label || item.value);
       metadataApi.waterbodyFactRows(osmRiverNameObjects(river), facts || {}, river).forEach(row => {
         addFactRow(body, row.label,
           row.osm.length && row.osm[0].key ? metadataValueList(row.osm, item => document.createTextNode(item.value)) : metadataValueList(row.osm, value),
@@ -1734,6 +1735,13 @@
       });
       table.append(caption, head, body);
       return table;
+    }
+
+    const operators = facts?.operators || [];
+    if (operators.length) {
+      addFactRow(body, "Betreiber (P137)", document.createTextNode("—"),
+        metadataValueList(operators, item => item.url ? externalLink(item.url, item.label) : wikidataLink(item.qid, item.label)),
+        factStatus("unverified", "Angabe aus Wikidata"));
     }
 
     const administrativeAreas = river.metadata?.traversed_areas || [];
