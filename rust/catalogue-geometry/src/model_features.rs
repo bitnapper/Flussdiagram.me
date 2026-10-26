@@ -147,6 +147,9 @@ pub(super) fn build(
         });
         Ok(passages)
     })?;
+    // Polygon plans and GEOS route state are no longer needed by later stages.
+    drop(plans);
+    drop(polygon_route);
     let edges: HashMap<_, _> = array(&state["graph"]["edges"])?
         .iter()
         .map(|e| {
@@ -168,6 +171,7 @@ pub(super) fn build(
             Ok(json!({"nodes":pair,"length_m":length,"start_distance_m":distance}))
         })
         .collect::<Result<_, String>>()?;
+    drop(edges);
     let network = feature_step("network_projection", river_id, || {
         crate::network_projection::retained(
             data,
@@ -191,6 +195,7 @@ pub(super) fn build(
         .iter()
         .map(|s| json!({"nodes":s["nodes"],"start_distance_m":s["start_distance_m"]}))
         .collect();
+    drop(segments);
     let structure_input = feature_step("structure_input", river_id, || {
         crate::model_geometry_input::structures(
             data,
@@ -216,6 +221,7 @@ pub(super) fn build(
             e["match_method"].clone(),
         ));
     }
+    drop(structure);
     let crossing_input = feature_step("crossing_input", river_id, || {
         crate::model_geometry_input::crossings(
             data,
@@ -236,6 +242,7 @@ pub(super) fn build(
             json!("geometric_intersection"),
         ));
     }
+    drop(crossings);
     let updates = feature_step("dam_boundaries", river_id, || {
         execute(
             "--dam-boundaries",

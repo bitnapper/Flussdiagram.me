@@ -107,9 +107,9 @@ pub(crate) fn passages(
             way(data, *id)
         })
         .collect();
-    packet["nodes"] = json!(nodes(data, &selected_nodes));
-    packet["ways"] = json!(ways);
-    packet["relations"] = json!(relations);
+    packet["nodes"] = Value::Array(nodes(data, &selected_nodes));
+    packet["ways"] = Value::Array(ways);
+    packet["relations"] = Value::Array(relations);
     packet["relation_ids"] = json!(selected_relations);
     packet["way_ids"] = json!(candidates);
     Ok(packet)
@@ -167,9 +167,9 @@ pub(crate) fn structures(data: &pbf::Imported, mut packet: Value) -> Result<Valu
             ways.push(way(data, *id));
         }
     }
-    packet["nodes"] = json!(nodes(data, &selected_nodes));
-    packet["ways"] = json!(ways);
-    packet["relations"] = json!(relations);
+    packet["nodes"] = Value::Array(nodes(data, &selected_nodes));
+    packet["ways"] = Value::Array(ways);
+    packet["relations"] = Value::Array(relations);
     Ok(packet)
 }
 
@@ -201,7 +201,7 @@ pub(crate) fn crossings(
         item["tunnel_normalized"] = json!(normalized);
         ways.push(item);
     }
-    packet["nodes"] = json!(nodes(data, &selected_nodes));
-    packet["ways"] = json!(ways);
+    packet["nodes"] = Value::Array(nodes(data, &selected_nodes));
+    packet["ways"] = Value::Array(ways);
     Ok(packet)
 }
