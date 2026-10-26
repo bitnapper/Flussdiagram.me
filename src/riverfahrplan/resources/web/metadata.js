@@ -728,7 +728,20 @@
     ])).slice(0, 50);
   }
 
-  function applyRelatedEntities(data, payload, languages) {
+  function operatorUrl(entity, qid, languages) {
+    // Prefer browser languages, then English; no unrelated-language fallback.
+    for (const language of Array.from(new Set([...(languages || []).flatMap(l => {
+      const code = String(l).toLowerCase().replace(/_/g, "-");
+      return /^[a-z][a-z0-9-]*$/.test(code) ? [code, code.split("-")[0]] : [];
+    }), "en"]))) {
+      const link = entity?.sitelinks?.[`${language}wiki`];
+      if (typeof link?.title !== "string" || !link.title.trim()) continue;
+      return `https://${language}.wikipedia.org/wiki/${encodeURIComponent(link.title.replace(/ /g, "_"))}`;
+    }
+    return `https://www.wikidata.org/wiki/${qid}`;
+  }
+
+  function applyRelatedEntities(data, payload, languages, operatorLanguages = languages) {
     const labels = new Map();
     Object.entries(payload.entities || {}).forEach(([qid, entity]) => {
       if (!Object.prototype.hasOwnProperty.call(entity, "missing")) {
@@ -759,7 +772,8 @@
         administrativeEntities: labelItems(
           data.facts.administrativeEntities
         ),
-        operators: labelItems(data.facts.operators || []),
+        operators: labelItems(data.facts.operators || []).map(item => ({...item,
+          url: operatorUrl(payload.entities?.[item.qid], item.qid, operatorLanguages)})),
         heritageDesignations: labelItems(data.facts.heritageDesignations || []),
         tributarySides
       }
@@ -990,9 +1004,9 @@
           try {
             const payload = await requestJson(requestUrl(
               relatedIds,
-              "labels|claims|info"
+              "labels|claims|info|sitelinks/urls"
             ));
-            return applyRelatedEntities(data, payload, languages);
+            return applyRelatedEntities(data, payload, languages, options.browserLanguages || languages);
           } catch (error) {
             return data;
           }

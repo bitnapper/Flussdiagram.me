@@ -478,7 +478,7 @@ def test_metadata_client_normalises_length_source_and_mouth():
 
     assert result == {
         "calls": 2,
-        "relatedProps": "labels|claims|info",
+        "relatedProps": "labels|claims|info|sitelinks/urls",
         "lengths": [
             {"amount": 102.5, "unitQid": "Q828224", "kilometres": 102.5, "resolution": 0.1}
         ],
@@ -1339,3 +1339,30 @@ console.log(JSON.stringify({area,missing,different}));
     assert result['area']['wikidata']==[{'label':'1,24 km²'}]
     assert result['different']['status']=='different'
     assert result['missing'] is False
+
+@pytest.mark.skipif(NODE is None, reason="Node.js is not available")
+@pytest.mark.parametrize('browser,sitelinks,expected', [
+    (['fr-CH'], {'frwiki': {'title': 'Opérateur A'}, 'enwiki': {'title': 'Operator'}}, 'https://fr.wikipedia.org/wiki/Op%C3%A9rateur_A'),
+    (['en'], {'dewiki': {'title': 'Betreiber'}, 'enwiki': {'title': 'Operator'}}, 'https://en.wikipedia.org/wiki/Operator'),
+    (['fr'], {'dewiki': {'title': 'Betreiber'}, 'enwiki': {'title': 'Operator'}}, 'https://en.wikipedia.org/wiki/Operator'),
+    (['fr'], {'dewiki': {'title': 'Betreiber'}}, 'https://www.wikidata.org/wiki/Q2'),
+    (['de'], {'dewiki': {'title': 'A', 'url': 'javascript:alert(1)'}}, 'https://de.wikipedia.org/wiki/A'),
+])
+def test_operator_links_use_browser_language_then_english_then_wikidata(browser, sitelinks, expected):
+    main = {'Q1': {'claims': {'P137': [{'rank':'normal', 'mainsnak': {'snaktype':'value', 'datavalue': {'value': {'id':'Q2'}}}}]}}}
+    related = {'Q2': {'labels': {'en': {'value':'Operator'}}, 'sitelinks': sitelinks}}
+    result = _run_node(f'''
+      require({json.dumps(str(METADATA_JS))});
+      const api = globalThis.RIVERFAHRPLAN_METADATA;
+      const requests = [];
+      const client = api.createClient({{endpoint:'https://www.wikidata.org/w/api.php',
+        languages:['fr', 'de', 'en'], browserLanguages:{json.dumps(browser)},
+        fetchImpl: async url => {{
+          requests.push(String(url));
+          const entities = requests.length === 1 ? {json.dumps(main)} : {json.dumps(related)};
+          return {{ok:true, json:async()=>({{entities}})}};
+        }} }});
+      client.load('Q1').then(data=>console.log(JSON.stringify({{item:data.facts.operators[0], requests}})));
+    ''')
+    assert result['item']['url'] == expected
+    assert 'sitelinks%2Furls' in result['requests'][1]
