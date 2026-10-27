@@ -14,7 +14,9 @@ text{font-family:sans-serif;fill:#111;font-weight:normal;stroke:none}
 .branch-side-stream-short{}
 .branch-side-stream-long{}
 .branch-side-network{}
-.branch-transfer{stroke-dasharray:12 3}
+/* Transfers use the same continuous flow line as other branches.
+   A second dash rhythm interferes with the overlaid chevron bands. */
+.branch-transfer{}
 .branch-fish-pass{stroke-dasharray:7 3}
 .branch-object-fish-pass{}
 .fish-pass-symbol-tail,.fish-pass-symbol-body{fill:white;stroke:var(--flow-main);stroke-width:1.5;stroke-linejoin:round}
