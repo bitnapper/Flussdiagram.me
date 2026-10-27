@@ -43,5 +43,8 @@ riverfahrplan = [
     "resources/web/fonts/*",
     "resources/web/vendor/*",
     "resources/web/icons/*",
+    "resources/web/errors/*.html",
+    "resources/web/errors/*.css",
+    "resources/web/errors/images/*.png",
     "resources/web/.well-known/*",
 ]
