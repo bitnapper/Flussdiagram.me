@@ -457,3 +457,107 @@ def test_recursive_exports_deeper_wikidata_children_after_osm_only_parent(tmp_pa
     assert lines[0].startswith('Q400|P974|Q500|')
     assert lines[2].startswith('Q500|P403|Q400|')
     assert any(row['status'] == 'review' for row in rows)
+
+
+def test_known_name_variants_do_not_block_identity_but_conflicting_qids_do():
+    model, entities = fixture()
+    branch = model.branches[0]
+    branch.label = 'Sachsengraben'
+    branch.relation_id = 3824516
+    model.metadata['osm_objects'] = [
+        {'object_type': 'way', 'osm_id': 300,
+         'tags': {'name': 'Sachsengraben', 'alt_name': 'Uffe', 'wikidata': 'Q300'}},
+        {'object_type': 'relation', 'osm_id': 3824516,
+         'tags': {'name': 'Uffe', 'alt_name': 'Sachsengraben', 'wikidata': 'Q300'}},
+    ]
+    before = deepcopy((model, entities))
+    assert len([line for line in export(model, entities)[0] if '|P974|' in line or '|P403|' in line]) == 4
+    assert (model, entities) == before
+    model.metadata['osm_objects'][0]['tags']['wikidata'] = 'Q400'
+    assert not any('|P974|' in line or '|P403|' in line for line in export(model, entities)[0])
+
+
+@pytest.mark.parametrize('prop,subject', [('P974', 'Q100'), ('P403', 'Q300')])
+def test_side_conflict_allows_only_missing_distance_at_verified_mouth(prop, subject):
+    model, entities = fixture()
+    complete(entities)
+    statement = entities[subject]['claims'][prop][0]
+    statement['qualifiers'].pop('P2148')
+    statement['qualifiers']['P3871'] = [snak({'id': 'Q27834806'})]
+    statement['references'] = []
+    before = deepcopy(entities)
+    lines, rows = export(model, entities)
+    target = 'Q300' if prop == 'P974' else 'Q100'
+    assert lines == [f'{subject}|{prop}|{target}|P2148|+3.46U828224']
+    row = next(row for row in rows if row['direction'] == f'{subject} {prop} {target}')
+    assert 'Teilergänzung' in row['reason'] and 'P3871 weicht ab' in row['reason']
+    assert row['added_references'] == []
+    assert entities == before
+    statement['qualifiers']['P2148'] = [snak({
+        'amount': '+3.46', 'unit': 'http://www.wikidata.org/entity/Q828224'})]
+    repeated_lines, repeated_rows = export(model, entities)
+    assert not repeated_lines
+    assert any(row['status'] == 'review' and 'P3871 weicht ab' in row['reason']
+               for row in repeated_rows)
+
+
+@pytest.mark.parametrize('mouth', ['missing', 'far', 'duplicate', 'deprecated', 'unknown', 'other_receiver'])
+def test_side_conflict_needs_unambiguous_matching_mouth(mouth):
+    model, entities = fixture()
+    complete(entities)
+    forward = entities['Q100']['claims']['P974'][0]
+    forward['qualifiers'].pop('P2148')
+    forward['qualifiers']['P3871'] = [snak({'id': 'Q27834806'})]
+    reverse = entities['Q300']['claims']['P403'][0]
+    coords = reverse['qualifiers']['P625']
+    if mouth == 'missing':
+        reverse['qualifiers'].pop('P625')
+    elif mouth == 'far':
+        coords[0]['datavalue']['value']['longitude'] += .1
+    elif mouth == 'duplicate':
+        coords.append(deepcopy(coords[0]))
+    elif mouth == 'deprecated':
+        reverse['rank'] = 'deprecated'
+    elif mouth == 'unknown':
+        coords[0] = {'snaktype': 'somevalue'}
+    else:
+        reverse['mainsnak'] = snak({'id': 'Q400'})
+    lines, rows = export(model, entities)
+    assert not any(line.startswith('Q100|P974') for line in lines)
+    assert rows[0]['status'] == 'review'
+
+
+@pytest.mark.parametrize('offset,precision,accepted', [
+    (.000001, .00001, True),  # rounding within stated precision
+    (.000001, None, False),  # no invented accuracy
+    (.001, 1., False),       # coarse precision cannot license a distant mouth
+    (.0001, .001, False),    # cap at five metres
+])
+def test_coordinate_precision_and_review_details(offset, precision, accepted):
+    model, entities = fixture()
+    complete(entities)
+    for subject, prop in [('Q100', 'P974'), ('Q300', 'P403')]:
+        entities[subject]['claims'][prop][0]['qualifiers'].pop('P2148')
+    coordinates = entities['Q300']['claims']['P403'][0]['qualifiers']['P625'][0]['datavalue']['value']
+    coordinates['latitude'] += offset
+    if precision is not None:
+        coordinates['precision'] = precision
+    before = deepcopy(entities)
+    lines, rows = export(model, entities)
+    if accepted:
+        assert len(lines) == 2
+        assert all('|P2148|' in line and '|P625|' not in line for line in lines)
+    else:
+        assert not lines
+        report = review_markdown(rows)
+        for text in ['vorhanden=', 'berechnet=', 'Abstand=', 'Toleranz=', 'https://www.openstreetmap.org/node/5']:
+            assert text in report
+    assert entities == before
+
+
+@pytest.mark.parametrize('value', [True, float('nan'), float('inf'), 91])
+def test_invalid_coordinates_never_match(value):
+    from riverfahrplan.wikidata_tributaries import _equal
+    assert not _equal({'latitude': value, 'longitude': 10.25,
+                       'globe': 'http://www.wikidata.org/entity/Q2', 'precision': 1},
+                      {'latitude': 51.5, 'longitude': 10.25})

@@ -33,6 +33,28 @@ def _value(snak):
     return snak.get('datavalue', {}).get('value') if snak.get('snaktype') == 'value' else None
 
 
+def _coordinate_comparison(actual, expected):
+    """Return distance/tolerance in metres; never accept coarse precision blindly."""
+    if not isinstance(actual, dict) or actual.get('globe') != 'http://www.wikidata.org/entity/Q2':
+        return None
+    for value in (actual, expected):
+        for key, limit in [('latitude', 90), ('longitude', 180)]:
+            number = value.get(key)
+            if isinstance(number, bool) or not isinstance(number, (int, float)) or not math.isfinite(number) or abs(number) > limit:
+                return None
+    lat1, lat2 = map(math.radians, (actual['latitude'], expected['latitude']))
+    dlat = lat2 - lat1
+    dlon = math.radians(expected['longitude'] - actual['longitude'])
+    a = math.sin(dlat / 2)**2 + math.cos(lat1)*math.cos(lat2)*math.sin(dlon / 2)**2
+    distance = 6371008.8 * 2 * math.asin(math.sqrt(min(1, max(0, a))))
+    precision = actual.get('precision')
+    tolerance = 0.02
+    if not isinstance(precision, bool) and isinstance(precision, (int, float)) and math.isfinite(precision) and precision > 0:
+        # Half the diagonal of the stated angular rounding cell, capped at 5 m.
+        tolerance = max(tolerance, min(5., 111195. * precision / 2 * math.sqrt(1 + math.cos(lat1)**2)))
+    return distance, tolerance
+
+
 def _equal(actual, expected, unit=None):
     if unit:
         try:
@@ -46,10 +68,8 @@ def _equal(actual, expected, unit=None):
         except (KeyError, TypeError, ValueError):
             return False
     if isinstance(expected, dict):
-        return (isinstance(actual, dict) and actual.get('globe') == 'http://www.wikidata.org/entity/Q2'
-                and all(isinstance(actual.get(key), (int, float))
-                        and math.isclose(actual[key], expected[key], abs_tol=1e-7, rel_tol=0)
-                        for key in ('latitude', 'longitude')))
+        comparison = _coordinate_comparison(actual, expected)
+        return comparison is not None and comparison[0] <= comparison[1]
     return isinstance(actual, dict) and actual.get('id') == expected
 
 
@@ -81,7 +101,15 @@ def _reference_present(claim, expected):
     return False
 
 
-def _existing(entity, prop, target, qualifiers, references):
+def _verified_mouth(entity, target, coordinates):
+    claims = entity['claims'].get('P403', [])
+    if len(claims) != 1 or claims[0].get('rank') not in {'normal', 'preferred'} or not _equal(_value(claims[0].get('mainsnak', {})), target):
+        return False
+    values = claims[0].get('qualifiers', {}).get('P625', [])
+    return len(values) == 1 and _equal(_value(values[0]), coordinates)
+
+
+def _existing(entity, prop, target, qualifiers, references, *, junction_verified=False):
     claims = entity['claims'].get(prop, [])
     if any(_value(c.get('mainsnak', {})) is None for c in claims):
         return 'review', 'Unbekannte/Keine-Wert-Aussage vorhanden', [], []
@@ -94,12 +122,27 @@ def _existing(entity, prop, target, qualifiers, references):
         return 'review', 'Mehrere passende oder verworfene Aussagen vorhanden', [], []
     existing = matching[0].get('qualifiers', {})
     missing = []
+    conflicts = []
     for prop_id, expected, unit in qualifiers:
         values = existing.get(prop_id, [])
         if not values:
             missing.append((prop_id, expected, unit))
         elif len(values) != 1 or not _equal(_value(values[0]), expected, unit):
-            return 'review', f'{prop_id} weicht ab; vorhandene Aussage manuell prüfen ({matching[0].get("id", "ohne ID")})', [], []
+            actual = [_value(value) for value in values]
+            detail = f'{prop_id} weicht ab: vorhanden={json.dumps(actual, ensure_ascii=False, sort_keys=True)}, berechnet={json.dumps(expected, ensure_ascii=False, sort_keys=True)}'
+            if prop_id == 'P625' and len(actual) == 1:
+                comparison = _coordinate_comparison(actual[0], expected)
+                if comparison is not None:
+                    detail += f'; Abstand={comparison[0]:.2f} m; Toleranz={comparison[1]:.2f} m'
+            conflicts.append((prop_id, detail))
+    if conflicts:
+        reason = '; '.join(detail for _, detail in conflicts) + f'; vorhandene Aussage manuell prüfen ({matching[0].get("id", "ohne ID")})'
+        # References apply to the whole statement, including its conflicting side.
+        # Only a missing distance can be added independently at a verified mouth.
+        independent = [item for item in missing if item[0] == 'P2148']
+        if junction_verified and independent and {key for key, _ in conflicts} == {'P3871'}:
+            return 'ready', 'Teilergänzung: nur P2148; Quellen zurückgehalten; ' + reason, independent, []
+        return 'review', reason, [], []
     sources = [reference for reference in references if not _reference_present(matching[0], reference)]
     if missing or sources:
         return 'ready', 'Vorhandene Aussage ergänzen: ' + ', '.join(
@@ -282,16 +325,23 @@ def build_export(model, entities, *, diagram_retrieved=None, osm_retrieved=None,
         specs = [(main, 'P974', qid, node_problem or metric_problem),
                  (qid, 'P403', main, node_problem)]
         for subject, prop, target, blocked in specs:
+            if prop == 'P974' and not blocked and entities[qid]['claims'].get('P403'):
+                mouth_status, mouth_reason, _, _ = _existing(
+                    entities[qid], 'P403', main, [('P625', coordinates, None)], [])
+                if mouth_status == 'review':
+                    blocked = 'Mündungsabgleich der Gegenrichtung: ' + mouth_reason
             qualifiers = ([('P625', coordinates, None)] if prop == 'P403' else []) + metric_qualifiers
             if blocked:
                 status, reason, additions, sources = 'review', blocked, [], []
             else:
                 status, reason, additions, sources = _existing(
-                    entities[subject], prop, target, qualifiers, references)
+                    entities[subject], prop, target, qualifiers, references,
+                    junction_verified=_verified_mouth(entities[qid], main, coordinates))
             row = dict(name=branch.label, qid=qid, direction=f'{subject} {prop} {target}',
                        status=status, reason=reason, qualifiers=qualifiers,
                        references=references, added_qualifiers=additions,
                        added_references=sources)
+            row['confluence_url'] = f'https://www.openstreetmap.org/node/{node}'
             if metric_problem and prop == 'P403':
                 row['warning'] = metric_problem + '; P2148/P3871 nicht exportiert'
             rows.append(row)
@@ -416,6 +466,8 @@ def review_markdown(rows):
             detail += f'; {prop}={value}' + (' km' if unit else '')
         if row.get('warning'):
             detail += '; ' + row['warning']
+        if row.get('confluence_url'):
+            detail += '; Mündung: ' + row['confluence_url']
         for ref in row.get('references', []):
             for key in ('stated_in', 'osm_node_id'):
                 if ref.get(key):
