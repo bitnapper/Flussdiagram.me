@@ -166,13 +166,13 @@ fn build(r: Request) -> Result<Value, String> {
         let rel_name = relation
             .and_then(|r| r.tags.get("name"))
             .filter(|s| !s.is_empty());
-        let label = way_name
-            .or(rel_name)
+        let label = rel_name
+            .or(way_name)
             .filter(|s| !(kind == "side_stream" && ***s == r.main_name));
-        let name_source = if way_name.is_some() {
-            Some("way")
-        } else if rel_name.is_some() {
+        let name_source = if rel_name.is_some() {
             Some("relation")
+        } else if way_name.is_some() {
+            Some("way")
         } else {
             None
         };

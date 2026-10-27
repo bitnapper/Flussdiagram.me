@@ -934,9 +934,9 @@ def _direct_branches_python(dataset,result,path,distances,main_nodes,main_index,
         relation = waterway_relation_for_ways(dataset, {way.osm_id}, relation_index)
         way_name = way.tags.get("name")
         relation_name = relation.tags.get("name") if relation else None
-        raw_name = way_name or relation_name
+        raw_name = relation_name or way_name
         label = raw_name if raw_name and not (kind == "side_stream" and raw_name == name) else None
-        name_source = "way" if way_name else ("relation" if relation_name else None)
+        name_source = "relation" if relation_name else ("way" if way_name else None)
         qa_flags = []
         if incomplete_side_path:
             qa_flags.append("incomplete_side_stream_path")
