@@ -9,7 +9,7 @@ from .structure_relations import is_waterway_relation
 from .geojson import write_river_geojson
 from .hydrology import build_river_model
 from .metadata import collect_osm_metadata
-from .model import RiverModel
+from .model_io import load_river_model_file
 from .osm import OsmDataset
 from .overpass import OverpassClient
 from .query_loader import QueryLoader
@@ -192,18 +192,6 @@ def load_dataset_file(path, progress=None):
         f"{len(dataset.relations)} Relationen"
     )
     return dataset
-
-
-def load_river_model_file(path, progress=None):
-    progress = progress or _noop
-    path = Path(path)
-    progress(f"River-JSON: lese {path}")
-    model = RiverModel.from_dict(json.loads(path.read_text(encoding="utf-8")))
-    progress(
-        f"River-JSON: {len(model.events)} Ereignisse, "
-        f"{len(model.branches)} Nebenäste, {len(model.passages)} Abschnitte"
-    )
-    return model
 
 
 def write_dataset_file(dataset, path, progress=None):

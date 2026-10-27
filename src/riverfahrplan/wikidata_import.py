@@ -3,7 +3,7 @@ import json
 from datetime import date
 from pathlib import Path
 
-from .pipeline import load_river_model_file
+from .model_io import load_river_model_file
 from .wikidata_waterbodies import load_import_model, relation_candidates
 from .wikidata_gkz import fetch_entities, QID
 

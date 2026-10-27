@@ -5,7 +5,7 @@ from pathlib import Path
 from types import SimpleNamespace
 
 from .model import RiverBranch
-from .pipeline import load_river_model_file
+from .model_io import load_river_model_file
 
 
 def load_import_model(path, dist=None, protected_paths=()):

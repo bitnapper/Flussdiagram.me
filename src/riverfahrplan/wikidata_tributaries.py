@@ -7,7 +7,7 @@ from datetime import date
 import math
 from pathlib import Path
 
-from .pipeline import load_river_model_file
+from .model_io import load_river_model_file
 from .wikidata_waterbodies import load_import_model, relation_candidates
 from .web_assets import DEFAULT_SITE_URL, _site_url
 from .wikidata_gkz import QID, _write, fetch_entities
