@@ -65,7 +65,7 @@ def test_both_links_with_separate_sources_and_qualifiers():
     assert len(lines) == 4
     assert lines[0].startswith('Q100|P974|Q300|P2148|+3.46U828224|P3871|Q25303601|')
     assert '#wikidata=Q100' in lines[0] and 'S813|+2026-09-29' in lines[0]
-    assert lines[2].startswith('Q300|P403|Q100|P625|@51.5/10.25|P2148|+3.46U828224|P3871|Q25303601|')
+    assert lines[2].startswith('Q300|P403|Q100|P625|@51.5/10.25|P3871|Q25303601|')
     for line in lines:
         assert '|!S' not in line
         assert ('S248|Q936' in line) != ('flussdiagram.me' in line)
@@ -225,6 +225,9 @@ def test_enriches_only_missing_parts_of_existing_statements(subject, prop, missi
         del statement['qualifiers'][missing]
     before = deepcopy(entities)
     lines, rows = export(model, entities)
+    if missing == 'P2148' and prop == 'P403':
+        assert not lines and entities == before
+        return
     assert len(lines) == (2 if missing == "sources" else 1) and lines[0].startswith(f'{subject}|{prop}|')
     if missing == 'sources':
         assert '|P625|' not in lines[0] and '|P2148|' not in lines[0] and '|P3871|' not in lines[0]
@@ -343,7 +346,7 @@ def test_recursive_chain_uses_each_receivers_own_distance_and_bank(tmp_path):
     lines, rows = export_models(models, entities)
     assert len(lines) == 8
     assert any(line.startswith('Q300|P974|Q400|P2148|+1.25U828224|P3871|Q27834806|') for line in lines)
-    assert any(line.startswith('Q400|P403|Q300|P625|') and '|P2148|+1.25U828224|' in line for line in lines)
+    assert any(line.startswith('Q400|P403|Q300|P625|') and '|P2148|' not in line for line in lines)
     assert any(row['name'].startswith('Bach →') for row in rows)
 
 
@@ -488,6 +491,10 @@ def test_side_conflict_allows_only_missing_distance_at_verified_mouth(prop, subj
     before = deepcopy(entities)
     lines, rows = export(model, entities)
     target = 'Q300' if prop == 'P974' else 'Q100'
+    if prop == 'P403':
+        assert not lines and entities == before
+        assert any(row['status'] == 'review' for row in rows)
+        return
     assert lines == [f'{subject}|{prop}|{target}|P2148|+3.46U828224']
     row = next(row for row in rows if row['direction'] == f'{subject} {prop} {target}')
     assert 'Teilergänzung' in row['reason'] and 'P3871 weicht ab' in row['reason']
@@ -545,7 +552,7 @@ def test_coordinate_precision_and_review_details(offset, precision, accepted):
     before = deepcopy(entities)
     lines, rows = export(model, entities)
     if accepted:
-        assert len(lines) == 2
+        assert len(lines) == 1 and lines[0].startswith('Q100|P974|Q300|')
         assert all('|P2148|' in line and '|P625|' not in line for line in lines)
     else:
         assert not lines
@@ -561,3 +568,26 @@ def test_invalid_coordinates_never_match(value):
     assert not _equal({'latitude': value, 'longitude': 10.25,
                        'globe': 'http://www.wikidata.org/entity/Q2', 'precision': 1},
                       {'latitude': 51.5, 'longitude': 10.25})
+
+
+@pytest.mark.parametrize('reverse_distance', [None, '+3.46', '+999'])
+def test_missing_receiving_river_distance_is_never_written_to_mouth(reverse_distance):
+    model, entities = fixture()
+    complete(entities)
+    forward = entities['Q100']['claims']['P974'][0]
+    reverse = entities['Q300']['claims']['P403'][0]
+    forward['qualifiers'].pop('P2148')
+    reverse['qualifiers'].pop('P2148')
+    if reverse_distance is not None:
+        reverse['qualifiers']['P2148'] = [snak({
+            'amount': reverse_distance, 'unit': 'http://www.wikidata.org/entity/Q828224'})]
+    # Missing reverse references must not cause stationing to be reintroduced.
+    reverse['references'] = []
+    before = deepcopy(entities)
+    lines, rows = export(model, entities)
+    assert lines[0] == 'Q100|P974|Q300|P2148|+3.46U828224'
+    assert all('|P2148|' not in line for line in lines if line.startswith('Q300|P403|'))
+    reverse_row = next(row for row in rows if row['direction'] == 'Q300 P403 Q100')
+    assert all(item[0] != 'P2148' for item in reverse_row['qualifiers'])
+    assert all(item[0] != 'P2148' for item in reverse_row['added_qualifiers'])
+    assert entities == before

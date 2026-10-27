@@ -140,7 +140,7 @@ def _existing(entity, prop, target, qualifiers, references, *, junction_verified
         # References apply to the whole statement, including its conflicting side.
         # Only a missing distance can be added independently at a verified mouth.
         independent = [item for item in missing if item[0] == 'P2148']
-        if junction_verified and independent and {key for key, _ in conflicts} == {'P3871'}:
+        if prop == 'P974' and junction_verified and independent and {key for key, _ in conflicts} == {'P3871'}:
             return 'ready', 'Teilergänzung: nur P2148; Quellen zurückgehalten; ' + reason, independent, []
         return 'review', reason, [], []
     sources = [reference for reference in references if not _reference_present(matching[0], reference)]
@@ -309,8 +309,8 @@ def build_export(model, entities, *, diagram_retrieved=None, osm_retrieved=None,
              'osm_node_id': {'property': 'P11693', 'value': str(node)},
              'retrieved': {'property': 'P813', 'value': osm_retrieved}},
         ]
-        # Both directions describe the same junction. P2148 always measures
-        # distance to the RECEIVING main river's mouth, never tributary length.
+        # P2148 is stationing on the receiving river and belongs only to its
+        # P974 statement, never to the tributary's P403 mouth statement.
         metric_problem = (
             'Hauptlauf-/Richtungs-QA: Kilometer und Seite prüfen' if unsafe_main or branch.qa_flags else
             'Seite unbekannt' if branch.side not in SIDE_ITEMS else
@@ -330,7 +330,9 @@ def build_export(model, entities, *, diagram_retrieved=None, osm_retrieved=None,
                     entities[qid], 'P403', main, [('P625', coordinates, None)], [])
                 if mouth_status == 'review':
                     blocked = 'Mündungsabgleich der Gegenrichtung: ' + mouth_reason
-            qualifiers = ([('P625', coordinates, None)] if prop == 'P403' else []) + metric_qualifiers
+            qualifiers = ([("P625", coordinates, None)] +
+                          [item for item in metric_qualifiers if item[0] != 'P2148']
+                          if prop == 'P403' else metric_qualifiers)
             if blocked:
                 status, reason, additions, sources = 'review', blocked, [], []
             else:
@@ -343,7 +345,7 @@ def build_export(model, entities, *, diagram_retrieved=None, osm_retrieved=None,
                        added_references=sources)
             row['confluence_url'] = f'https://www.openstreetmap.org/node/{node}'
             if metric_problem and prop == 'P403':
-                row['warning'] = metric_problem + '; P2148/P3871 nicht exportiert'
+                row['warning'] = metric_problem + '; P3871 nicht exportiert'
             rows.append(row)
             if status == 'ready':
                 fields = [subject, prop, target]
