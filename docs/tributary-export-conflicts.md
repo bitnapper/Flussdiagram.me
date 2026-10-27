@@ -12,7 +12,13 @@ höchstens jedoch 5 m. Das ist eine begrenzte Rundungstoleranz, kein Beweis für
 die hydrologische Identität nahe beieinanderliegender Mündungen. Bestehende
 Koordinaten werden niemals ersetzt.
 
-Eine abweichende Zuflussseite P3871 darf ausschließlich eine fehlende
+Die Kilometerangabe P2148 gehört ausschließlich an die P974-Aussage des
+aufnehmenden Gewässers: Sie misst dort die Entfernung zur Mündung dieses
+Gewässers. Die P403-Aussage des Nebenflusses erhält keine Kilometerangabe.
+Bereits vorhandene P2148-Qualifikatoren an P403 werden nicht automatisch
+gelöscht; früher importierte Angaben müssen separat geprüft und entfernt werden.
+
+Eine abweichende Zuflussseite P3871 darf bei P974 ausschließlich eine fehlende
 Kilometerangabe P2148 passieren lassen, wenn eine einzige aktive P403-Aussage
 zum selben aufnehmenden Gewässer genau eine passende Mündungskoordinate
 enthält. Der Export kennzeichnet dies als Teilergänzung und nennt weiterhin
