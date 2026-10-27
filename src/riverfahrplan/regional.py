@@ -1650,6 +1650,10 @@ def make_parser():
               "mit 512 MiB je Worker und verwendet höchstens 4 (Standard: auto)"),
     )
     parser.add_argument("--quiet", action="store_true")
+    parser.add_argument("-v", "--verbose", action="store_true",
+                        help="Rust: ausführliche Fortschritts-, Zeit- und Speichermeldungen")
+    parser.add_argument("--stats", action="store_true",
+                        help="Rust: Abschlussstatistik mit Abschnittszeiten und langsamsten Flüssen")
     parser.add_argument(
         "--resume", action="store_true",
         help="vollständige vorhandene Diagramme im Ausgabeordner wiederverwenden; nur mit denselben PBFs und Renderoptionen",
@@ -1671,6 +1675,8 @@ def main():
     if args.build_engine == "rust":
         from .regional_native_cli import run
         return run(args, make_parser(), sys.argv[1:])
+    if args.verbose or args.stats:
+        make_parser().error("--verbose und --stats benötigen --build-engine rust")
     if args.native_cache_mib == "auto":
         args.native_cache_mib = 2048
     if args.runtime_config or args.web_assets or args.review_state:

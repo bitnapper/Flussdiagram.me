@@ -5,28 +5,35 @@ from pathlib import Path
 import subprocess
 import sys
 import tempfile
+import time
 
 from .resources import default_web_dir
 from .native_memory import resolve_budget
+from .native_build_output import Progress, statistics
 
 
-def _run_native(command, quiet):
+def _run_native(command, quiet, verbose=False):
     # Keep stdout exclusively for the JSON report. Stream stderr while Rust runs;
     # retain only a bounded tail for quiet-mode errors and limit diagnostics.
     tail = deque(maxlen=200)
+    progress = Progress(quiet=quiet, verbose=verbose)
     with tempfile.TemporaryFile(mode='w+', encoding='utf-8') as report:
         with subprocess.Popen(command, stdout=report, stderr=subprocess.PIPE,
                               text=True) as process:
             for line in process.stderr:
                 tail.append(line)
-                if not quiet:
-                    print(line, end='', file=sys.stderr, flush=True)
+                displayed = progress.line(line)
+                if displayed is not None:
+                    print(displayed, end='', file=sys.stderr, flush=True)
             returncode = process.wait()
         report.seek(0)
         return subprocess.CompletedProcess(command, returncode, report.read(), ''.join(tail))
 
 
 def run(args, parser, argv):
+    started = time.monotonic()
+    if args.quiet and args.verbose:
+        parser.error('--quiet und --verbose können nicht kombiniert werden')
     unsupported = {'--model-backend', '--areas-backend', '--structural-qa-backend',
                    '--regional-backend', '--native-worker-reuse', '--native-model-workers',
                    '--resume', '--standalone-svg', '--stylesheet', '--catchments',
@@ -84,7 +91,7 @@ def run(args, parser, argv):
             print(f'Rust-Speicherbudget: {budget} MiB ({memory["mode"]}); '
                   f'verfügbar: {memory.get("available_mib", "nicht ermittelt")} MiB, '
                   f'Reserve: {memory.get("reserve_mib", "manuell")} MiB; keine RSS-Grenze', flush=True)
-        result = _run_native(command, args.quiet)
+        result = _run_native(command, args.quiet, args.verbose)
         if result.returncode not in (0, 2):
             if args.quiet or not result.stderr.strip():
                 print(result.stderr.strip() or 'Rust-Build fehlgeschlagen', file=sys.stderr)
@@ -101,6 +108,9 @@ def run(args, parser, argv):
         print(f"Abschluss: {summary['rendered']} gerendert, {summary['failed']} Fehler, "
               f"{summary['deferred']} zurückgestellt, {summary['review_required']} erneut prüfen; "
               f"{report['workers']} Rust-Threads. Website: {output/'site'}", flush=True)
+        if args.stats:
+            for line in statistics(report, time.monotonic() - started):
+                print(line, flush=True)
         return int(args.fail_on_render_error and summary['failed'] > 0)
     except (OSError, ValueError, KeyError) as exc:
         print(f'Rust-Regional-Build: {exc}', file=sys.stderr)
