@@ -39,6 +39,13 @@ entfallen beide PBF-Importe, Regionalindex, Modellaufbau und Finalisierung.
 `cache.whole_build_reused` und Nullwerte für die Importzeiten kennzeichnen diesen
 Fall. Die Meldung lautet `unchanged build reused; no PBF import or rendering`.
 
+Das interne Speicherbudget (`retained_limit_bytes`, CLI `--native-cache-mib`)
+ist kein Bestandteil der Inhaltsidentität. Insbesondere darf ein schwankender
+Wert bei `auto` den Schnellpfad nicht verhindern. Beim normalen Build gilt das
+jeweils aktuelle Budget weiterhin. Das Dateigrößenlimit und alle fachlichen
+Einstellungen bleiben Bestandteil der Prüfung. Das Receipt verwendet Format 3;
+ältere Receipts werden beim nächsten regulären Lauf ersetzt.
+
 Die Prüfung liest Dateien für SHA-256 blockweise; sie lädt keine OSM-Datensätze.
 Sie ist daher weiterhin von Datenmenge und Datenträger abhängig und kein
 konstanter Zeitaufwand. Nachläufe des separaten Catchment-Helfers invalidieren

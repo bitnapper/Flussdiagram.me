@@ -4,11 +4,19 @@ use std::io::BufReader;
 
 const RECEIPT: &str = ".native-noop-state.json";
 
-pub(super) fn input(r: &Request, plan: &Value) -> Result<String, String> {
+fn content_plan(plan: &Value) -> Result<Value, String> {
     let mut plan = plan.clone();
-    plan.as_object_mut()
-        .ok_or("invalid build plan")?
-        .remove("incremental");
+    let fields = plan.as_object_mut().ok_or("invalid build plan")?;
+    fields.remove("incremental");
+    // This limits retained intermediate data, not the generated content. In
+    // auto mode it changes with available host memory between identical runs.
+    // Keep file_limit_bytes: it also constrains which cached files are valid.
+    fields.remove("retained_limit_bytes");
+    Ok(plan)
+}
+
+pub(super) fn input(r: &Request, plan: &Value) -> Result<String, String> {
+    let plan = content_plan(plan)?;
     let web = r
         .website
         .as_ref()
@@ -19,7 +27,7 @@ pub(super) fn input(r: &Request, plan: &Value) -> Result<String, String> {
         "{:x}",
         Sha256::digest(
             serde_json::to_vec(
-                &json!({"schema":2,"plan":plan,"core":cache::signature(r)?,"web":web})
+                &json!({"schema":3,"plan":plan,"core":cache::signature(r)?,"web":web})
             )
             .map_err(|e| e.to_string())?
         )
@@ -106,7 +114,7 @@ pub(super) fn save(r: &Request, plan: &Value, report: &Value, before: &str) -> R
     if review != report["review_state_sha256"] {
         return Err("review state changed since model processing".into());
     }
-    let value = json!({"schema":2,"input":after,"review":review,"outputs":outputs(r)?,
+    let value = json!({"schema":3,"input":after,"review":review,"outputs":outputs(r)?,
         "report":cache::digest(&r.output_path.join("build-report.json"))?});
     write_receipt(r, &value)
 }
@@ -135,10 +143,16 @@ pub(super) fn reuse(r: &Request, plan: &Value) -> Option<(Value, Value)> {
         return None;
     }
     let receipt: Value = serde_json::from_reader(fs::File::open(path).ok()?).ok()?;
-    if receipt["schema"] != 2
-        || receipt["input"] != input(r, plan).ok()?
-        || receipt["review"] != review_digest(r).ok()?
-    {
+    if receipt["schema"] != 3 {
+        eprintln!("Rust: whole-build reuse unavailable: receipt version changed");
+        return None;
+    }
+    if receipt["input"] != input(r, plan).ok()? {
+        eprintln!("Rust: whole-build reuse unavailable: build inputs changed");
+        return None;
+    }
+    if receipt["review"] != review_digest(r).ok()? {
+        eprintln!("Rust: whole-build reuse unavailable: review state changed");
         return None;
     }
     eprintln!("Rust: unchanged inputs; verifying native output files before PBF import");
@@ -198,6 +212,30 @@ pub(super) fn reuse(r: &Request, plan: &Value) -> Option<(Value, Value)> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn auto_memory_budget_does_not_change_content_identity() {
+        let plan = json!({"incremental":false,"retained_limit_bytes":18681u64 * 1024 * 1024,
+            "file_limit_bytes":1024,"svg_request":{"stylesheet":"css"},
+            "selection":{"all":true},"future_option":true});
+        let expected = content_plan(&plan).unwrap();
+        let mut changed = plan.clone();
+        changed["incremental"] = json!(true);
+        for mib in [17432u64, 20000] {
+            changed["retained_limit_bytes"] = json!(mib * 1024 * 1024);
+            assert_eq!(content_plan(&changed).unwrap(), expected);
+        }
+        for key in [
+            "file_limit_bytes",
+            "svg_request",
+            "selection",
+            "future_option",
+        ] {
+            let mut changed = plan.clone();
+            changed[key] = Value::Null;
+            assert_ne!(content_plan(&changed).unwrap(), expected, "{key}");
+        }
+        assert!(content_plan(&Value::Null).is_err());
+    }
     #[test]
     fn completed_mixed_results_are_reusable_but_incomplete_or_unknown_are_not() {
         let mut report = json!({"completed":true,"schema_version":127,"rivers":[
