@@ -289,8 +289,7 @@ def build_import_proposal(model, retrieved, language="de", entities=None):
         basin = own_basin(parent_entity) if isinstance(parent_entity, dict) and parent_entity.get('id') == model.wikidata_id and 'missing' not in parent_entity and 'redirect' not in parent_entity else None
         if basin and natural_connection(model, branch):
             operations.append({"action": "add_statement", **statement(subject, "P4614", basin, [], {
-                "reference_urls": [{"property": "P854", "value": f"https://www.wikidata.org/wiki/{model.wikidata_id}"}],
-                "retrieved": {"property": "P813", "value": retrieved},
+                "derived_from": {"property": "P3452", "value": model.wikidata_id},
             })})
         operations.append({
             "action": "add_statement",
@@ -439,6 +438,9 @@ def _quickstatements_value(value, unit=None, property_id=None):
 
 def _quickstatements_reference(reference):
     fields = []
+    derived_from = reference.get("derived_from")
+    if derived_from:
+        fields.extend(["S" + derived_from["property"][1:], derived_from["value"]])
     stated_in = reference.get("stated_in")
     if stated_in:
         fields.extend(["S" + stated_in["property"][1:], stated_in["value"]])

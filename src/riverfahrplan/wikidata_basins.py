@@ -100,8 +100,8 @@ def basin_export(models, entities, retrieved):
             reason = 'Wikidata-Objekt nicht prüfbar'
         elif len({b for b, _ in values}) == 1:
             basin = next(iter(values))[0]
-            refs = [{'reference_urls': [{'property':'P854', 'value':f'https://www.wikidata.org/wiki/{origin}'}],
-                     'retrieved': {'property':'P813', 'value':retrieved}} for origin in sorted({o for _,o in values})]
+            refs = [{'derived_from': {'property': 'P3452', 'value': origin}}
+                    for origin in sorted({o for _,o in values})]
             lines.extend(_quickstatements_source_lines([child, 'P4614', basin], refs))
             status, reason = 'ready', f'Einzugsgebiet {basin} über natürliche Zuflussverbindung abgeleitet; vor Import prüfen'
         elif values:

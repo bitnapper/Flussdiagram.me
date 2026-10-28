@@ -19,7 +19,7 @@ def basin_lines(models, entities):
 def test_single_export_inherits_basin_with_wikidata_source():
     model, entities = case()
     lines, rows = build_export(model, entities)
-    assert any(l.startswith('Q300|P4614|Q900|') and 'https://www.wikidata.org/wiki/Q100' in l for l in lines)
+    assert [l for l in lines if '|P4614|' in l] == ['Q300|P4614|Q900|S3452|Q100']
     assert any(r.get('property') == 'P4614' and r['status'] == 'ready' for r in rows)
 
 
@@ -45,7 +45,7 @@ def test_preserves_specific_existing_basin_and_propagates_it_downstream():
     entities['Q300']['claims']['P4614'] = [claim('Q901')]
     entities['Q400'] = {'id':'Q400', 'claims':{}}
     lines = basin_lines([model, child], entities)
-    assert len(lines) == 1 and lines[0].startswith('Q400|P4614|Q901|')
+    assert lines == ['Q400|P4614|Q901|S3452|Q300']
 
 
 def test_recursive_inheritance_is_order_independent_and_does_not_mutate_entities():
@@ -57,7 +57,7 @@ def test_recursive_inheritance_is_order_independent_and_does_not_mutate_entities
     before = deepcopy(entities)
     lines = basin_lines([child, model], entities)
     assert len(lines) == 2
-    assert any(l.startswith('Q400|P4614|Q900|') for l in lines)
+    assert set(lines) == {'Q300|P4614|Q900|S3452|Q100', 'Q400|P4614|Q900|S3452|Q100'}
     assert entities == before
 
 
@@ -85,7 +85,12 @@ def test_new_item_proposal_includes_basin_only_for_natural_tributary():
     model, entities = case()
     model.branches[0].wikidata_id = None
     proposal = build_import_proposal(model, '2026-10-26', entities=entities)
-    assert 'P4614' in str(proposal)
+    basin_ops = [op for entry in proposal['tributaries'] for op in entry['operations'] if op.get('property') == 'P4614']
+    assert len(basin_ops) == 1
+    assert basin_ops[0]['references'] == [{'derived_from': {'property': 'P3452', 'value': 'Q100'}}]
+    from riverfahrplan.wikidata_import import proposal_to_quickstatements
+    qs = proposal_to_quickstatements(proposal, allow_unverified=True)
+    assert [line for line in qs.splitlines() if '|P4614|' in line] == ['LAST|P4614|Q900|S3452|Q100']
     model.branches[0].waterway_type = 'canal'
     assert 'P4614' not in str(build_import_proposal(model, '2026-10-26', entities=entities))
 
@@ -108,7 +113,7 @@ def test_osm_only_intermediate_can_pass_basin_to_existing_child():
     child.branches[0].wikidata_id = 'Q400'
     entities['Q400'] = {'id':'Q400', 'claims':{}}
     lines = basin_lines([child, model], entities)
-    assert len(lines) == 1 and lines[0].startswith('Q400|P4614|Q900|')
+    assert lines == ['Q400|P4614|Q900|S3452|Q100']
 
 
 def test_mixed_duplicate_and_two_junctions_block_basin():
