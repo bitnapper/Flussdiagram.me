@@ -53,11 +53,62 @@ def test_changed_input_or_output_falls_back(worker, osmium, tmp_path, damage):
     assert 'PBF import started' in process.stderr
 
 
-def test_failed_rivers_never_get_a_whole_build_receipt(worker, osmium, tmp_path):
+def test_failed_rivers_keep_error_status_when_reused(worker, osmium, tmp_path):
     plan, root, source = setup(tmp_path, osmium, case='no_success')
     process = execute(worker, plan)
     assert process.returncode == 2, process.stderr
-    assert not (root / '.native-noop-state.json').exists()
+    assert (root / '.native-noop-state.json').exists()
+    plan['incremental'] = True
+    cached = execute(worker, plan)
+    assert cached.returncode == 2, cached.stderr
+    report = json.loads(cached.stdout)
+    assert report['cache']['whole_build_reused']
+    assert report['cache']['reused'] == 0
+    assert report['cache']['known_errors_reused'] == 1
+    assert report['rivers'][0]['status'] == 'error'
+
+
+def test_mixed_build_reuses_success_errors_and_new_review_baseline(worker, osmium, tmp_path):
+    import os
+    plan, root, source = setup(tmp_path, osmium)
+    plan['river_ids'] = ['Q1', 'Q999', 'W10']
+    plan['review'] = {'state_path': str(tmp_path / 'review.json'),
+                      'decisions': {'W10': {'category': 'mapping', 'reason': 'manual review'}}}
+    first = execute(worker, plan)
+    assert first.returncode == 2, first.stderr
+    original = json.loads(first.stdout)
+    assert [r['status'] for r in original['rivers']] == ['ok', 'error', 'deferred']
+    assert (root / '.native-noop-state.json').is_file(), first.stderr
+    plan['incremental'] = True
+    for _ in range(2):
+        process = execute(worker, plan)
+        assert process.returncode == 2, process.stderr
+        cached = json.loads(process.stdout)
+        assert cached['summary'] == original['summary']
+        assert cached['cache']['reused'] == 1
+        assert cached['cache']['known_errors_reused'] == 1
+        assert cached['cache']['whole_build_reused']
+        assert [r['status'] for r in cached['rivers']] == ['ok', 'error', 'deferred']
+        assert cached['rivers'][1]['error'] == original['rivers'][1]['error']
+        assert cached['rivers'][2]['review'] == original['rivers'][2]['review']
+        assert 'PBF import started' not in process.stderr
+    retry = execute(worker, plan, {**os.environ, 'RIVERFAHRPLAN_NATIVE_RETRY_ERRORS': '1'})
+    assert retry.returncode == 2, retry.stderr
+    retried = json.loads(retry.stdout)
+    assert 'retrying 1 known river errors' in retry.stderr
+    assert not retried['cache'].get('whole_build_reused')
+    assert retried['cache']['reused'] == 1
+    assert [r['status'] for r in retried['rivers']] == ['ok', 'error', 'deferred']
+    # Changing an external review baseline must invalidate the early shortcut.
+    review_path = tmp_path / 'review.json'
+    state = json.loads(review_path.read_text())
+    state['rivers']['W10']['data_fingerprint'] = 'different baseline'
+    review_path.write_text(json.dumps(state))
+    changed = execute(worker, plan)
+    assert changed.returncode == 2, changed.stderr
+    result = json.loads(changed.stdout)
+    assert not result['cache'].get('whole_build_reused')
+    assert result['rivers'][2]['status'] == 'review_required'
 
 
 def test_native_website_can_refresh_without_touching_models(worker, osmium, tmp_path, website_assets):

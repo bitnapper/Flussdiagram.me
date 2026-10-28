@@ -153,7 +153,11 @@ pub(crate) fn run(plan: Value) -> Result<Value, String> {
     cache::report(&r.output_path, &report)?;
     // A failed receipt write must not turn a completed build into a failure.
     if let Some(before) = reuse_input {
-        if let Err(error) = noop::save(&r, &plan, &report, &before) {
+        let saved = (|| {
+            let _review_lock = r.review.as_ref().map(review::State::open).transpose()?;
+            noop::save(&r, &plan, &report, &before)
+        })();
+        if let Err(error) = saved {
             eprintln!("Rust: early reuse checkpoint unavailable: {error}");
         }
     }

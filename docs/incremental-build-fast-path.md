@@ -31,7 +31,8 @@ Diagrammdateien und zusätzliche Catchment-Daten werden nicht angefasst.
 
 ## Früher Schnellpfad im nativen inkrementellen Build
 
-Ein erfolgreicher Build speichert `.native-noop-state.json`. Beim folgenden
+Ein vollständig abgeschlossener Build speichert `.native-noop-state.json`, auch
+wenn einzelne Gewässer Fehler, Zurückstellungen oder erneuten Prüfbedarf melden. Beim folgenden
 inkrementellen Lauf werden Eingaben, Laufzeit, Konfiguration, Webressourcen,
 Review-State und erzeugte Dateien inhaltlich geprüft. Stimmen sie überein,
 entfallen beide PBF-Importe, Regionalindex, Modellaufbau und Finalisierung.
@@ -43,10 +44,34 @@ Sie ist daher weiterhin von Datenmenge und Datenträger abhängig und kein
 konstanter Zeitaufwand. Nachläufe des separaten Catchment-Helfers invalidieren
 den Schnellpfad nicht. Geänderte Review-Entscheidungen tun dies dagegen schon.
 
+Bekannte Fehler behalten Status, Fehlerdetails und die bestehende Exitstatus-
+Behandlung. Sie werden nicht als erfolgreiche Cache-Treffer gezählt:
+`cache.reused` zählt nur erfolgreiche Gewässer, `cache.known_errors_reused`
+zählt übernommene Fehler. Zurückstellungen und Prüfhinweise bleiben erhalten.
+Der Review-State wird im Modellprozess unter dessen Lock erfasst. Dadurch sind
+auch erstmals angelegte Zurückstellungs-Baselines wiederverwendbar; spätere
+Änderungen an Entscheidungen oder Baselines invalidieren den Schnellpfad.
+
+Bekannte Fehler ausdrücklich erneut versuchen:
+
+```sh
+RIVERFAHRPLAN_NATIVE_RETRY_ERRORS=1 make incremental ARGS="--native-cache-mib auto --jobs auto --stats"
+```
+
+Dies überspringt den frühen Schnellpfad bei vorhandenen Fehlern. Der normale
+Build importiert/indexiert die PBF erneut, verwendet aber weiterhin gültige
+Checkpoints erfolgreicher Gewässer. Unveränderte Zurückstellungen bleiben bestehen.
+Es ist kein speicherfreier Einzelobjekt-Replay und kein vollständiger Neubau.
+
 Ohne Checkpoint, nach Änderungen oder bei beschädigten Ausgaben greift der
-bisherige Buildpfad. Builds mit fehlerhaften oder zurückgestellten Gewässern
-werden nicht als vollständig wiederverwendbar markiert. Nach Installation eines
-geänderten Rust-Binaries ist deshalb zunächst ein normaler Lauf erforderlich.
+bisherige Buildpfad. Nach Installation eines geänderten Rust-Binaries ist
+weiterhin zunächst ein normaler Lauf erforderlich.
+
+Alte Reports ohne Checkpoint werden nicht automatisch übernommen. Die bisherigen
+abgeschlossenen Reports enthalten keine vollständige, nachprüfbare Bindung an
+Plan und Review-State; die Finalisierungs-Eingabesignatur wurde entfernt. Die
+Summen oder `completed: true` allein beweisen weder identische Eingaben noch
+identische Einstellungen. Kein Löschen vorhandener Ausgaben ist erforderlich.
 
 ## Noch kein objektspezifischer Änderungsindex
 
