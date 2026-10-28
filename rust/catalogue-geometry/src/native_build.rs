@@ -5,6 +5,8 @@ mod cache;
 mod jobs;
 #[path = "native_build_links.rs"]
 mod links;
+#[path = "native_build_noop.rs"]
+mod noop;
 #[path = "native_build_memory.rs"]
 pub(super) mod memory;
 #[path = "native_build_processes.rs"]

@@ -90,13 +90,25 @@ pub(crate) fn run(plan: Value) -> Result<Value, String> {
         return super::run(r);
     }
     let started = Instant::now();
+    if r.incremental && r.output_path.is_dir() {
+        let _output_lock = cache::initialize(&r.output_path, true)?;
+        let _review_lock = r.review.as_ref().map(review::State::open).transpose()?;
+        if let Some((report, receipt)) = noop::reuse(&r, &plan) {
+            cache::report(&r.output_path, &report)?;
+            noop::update_report(&r, receipt)?;
+            return Ok(report);
+        }
+    }
+    // Receipt preparation must not prevent the normal build (e.g. invalid web
+    // assets are reported by finalization after recoverable river checkpoints).
+    let reuse_input = noop::input(&r, &plan).ok();
     child("models", &plan)?;
     let report_path = r.output_path.join("build-report.json");
     ordinary(&report_path)?;
     let checkpoint_hash = cache::digest(&report_path)?;
     child(
         "finalize",
-        &json!({"plan":plan,"report_sha256":checkpoint_hash}),
+        &json!({"plan":&plan,"report_sha256":checkpoint_hash}),
     )?;
     // Read the large QA/report tree only after BOTH memory-heavy children exit.
     let _output_lock = cache::initialize(&r.output_path, true)?;
@@ -139,6 +151,12 @@ pub(crate) fn run(plan: Value) -> Result<Value, String> {
     report["completed"] = json!(true);
     fs::remove_file(result_path).map_err(|e| e.to_string())?;
     cache::report(&r.output_path, &report)?;
+    // A failed receipt write must not turn a completed build into a failure.
+    if let Some(before) = reuse_input {
+        if let Err(error) = noop::save(&r, &plan, &report, &before) {
+            eprintln!("Rust: early reuse checkpoint unavailable: {error}");
+        }
+    }
     phase.complete();
     Ok(report)
 }
