@@ -689,6 +689,7 @@ pub(super) fn run_stage(mut r: Request, defer_finalization: bool) -> Result<Valu
     if let Some(selection) = selection_report {
         report["selection"] = selection;
     }
+    report["review_state_sha256"] = noop::review_digest(&r)?;
     if let Some(limits) = job_limits {
         report["job_limits"] = limits;
     }

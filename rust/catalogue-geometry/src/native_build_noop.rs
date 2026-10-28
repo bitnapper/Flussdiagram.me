@@ -9,19 +9,21 @@ pub(super) fn input(r: &Request, plan: &Value) -> Result<String, String> {
     plan.as_object_mut()
         .ok_or("invalid build plan")?
         .remove("incremental");
-    let review = match &r.review {
-        Some(review) if review.state_path.exists() => Some(cache::digest(&review.state_path)?),
-        _ => None,
-    };
     let web = r
         .website
         .as_ref()
         .map(|w| website::prepare(w, r.file_limit_bytes))
         .transpose()?
         .map(|w| w.signature);
-    Ok(format!("{:x}", Sha256::digest(serde_json::to_vec(
-        &json!({"schema":1,"plan":plan,"core":cache::signature(r)?,"review":review,"web":web})
-    ).map_err(|e|e.to_string())?)))
+    Ok(format!(
+        "{:x}",
+        Sha256::digest(
+            serde_json::to_vec(
+                &json!({"schema":2,"plan":plan,"core":cache::signature(r)?,"web":web})
+            )
+            .map_err(|e| e.to_string())?
+        )
+    ))
 }
 
 fn tree(root: &Path, path: &Path, hash: &mut Sha256) -> Result<(), String> {
@@ -68,23 +70,43 @@ fn outputs(r: &Request) -> Result<String, String> {
     Ok(format!("{:x}", hash.finalize()))
 }
 
-fn successful(report: &Value) -> bool {
+pub(super) fn review_digest(r: &Request) -> Result<Value, String> {
+    match &r.review {
+        Some(review) if review.state_path.try_exists().map_err(|e| e.to_string())? => {
+            Ok(json!(cache::digest(&review.state_path)?))
+        }
+        _ => Ok(Value::Null),
+    }
+}
+
+fn reusable_report(report: &Value) -> bool {
     report["completed"] == true
         && report["schema_version"] == 127
-        && report["rivers"]
-            .as_array()
-            .is_some_and(|rows| rows.iter().all(|r| r["status"] == "ok"))
+        && report["rivers"].as_array().is_some_and(|rows| {
+            rows.iter().all(|r| {
+                matches!(
+                    r["status"].as_str(),
+                    Some("ok" | "error" | "deferred" | "review_required")
+                )
+            })
+        })
 }
 
 pub(super) fn save(r: &Request, plan: &Value, report: &Value, before: &str) -> Result<(), String> {
-    if !successful(report) {
+    if !reusable_report(report) {
         return Ok(());
     }
     let after = input(r, plan)?;
     if after != before {
         return Err("build inputs changed during processing".into());
     }
-    let value = json!({"schema":1,"input":after,"outputs":outputs(r)?,
+    let review = review_digest(r)?;
+    // The model process records this while holding the review lock, including
+    // legitimate first-time baselines. External edits must not be blessed here.
+    if review != report["review_state_sha256"] {
+        return Err("review state changed since model processing".into());
+    }
+    let value = json!({"schema":2,"input":after,"review":review,"outputs":outputs(r)?,
         "report":cache::digest(&r.output_path.join("build-report.json"))?});
     write_receipt(r, &value)
 }
@@ -113,7 +135,10 @@ pub(super) fn reuse(r: &Request, plan: &Value) -> Option<(Value, Value)> {
         return None;
     }
     let receipt: Value = serde_json::from_reader(fs::File::open(path).ok()?).ok()?;
-    if receipt["schema"] != 1 || receipt["input"] != input(r, plan).ok()? {
+    if receipt["schema"] != 2
+        || receipt["input"] != input(r, plan).ok()?
+        || receipt["review"] != review_digest(r).ok()?
+    {
         return None;
     }
     eprintln!("Rust: unchanged inputs; verifying native output files before PBF import");
@@ -131,12 +156,18 @@ pub(super) fn reuse(r: &Request, plan: &Value) -> Option<(Value, Value)> {
     }
     let mut report: Value =
         serde_json::from_reader(BufReader::new(fs::File::open(report_path).ok()?)).ok()?;
-    if !successful(&report) {
+    if !reusable_report(&report) {
         return None;
     }
-    let count = report["rivers"].as_array()?.len();
-    report["cache"] =
-        json!({"incremental":true,"reused":count,"rebuilt":0,"whole_build_reused":true});
+    let rows = report["rivers"].as_array()?;
+    let count = rows.iter().filter(|r| r["status"] == "ok").count();
+    let errors = rows.iter().filter(|r| r["status"] == "error").count();
+    if errors > 0 && std::env::var("RIVERFAHRPLAN_NATIVE_RETRY_ERRORS").as_deref() == Ok("1") {
+        eprintln!("Rust: retrying {errors} known river errors; successful river checkpoints remain eligible");
+        return None;
+    }
+    report["cache"] = json!({"incremental":true,"reused":count,"rebuilt":0,"whole_build_reused":true,
+            "known_errors_reused":errors});
     report["batches"] = json!([]);
     report["live_timings"] = json!({});
     report["timings"] = json!({"import_seconds":0.0,"index_seconds":0.0,
@@ -160,13 +191,24 @@ pub(super) fn reuse(r: &Request, plan: &Value) -> Option<(Value, Value)> {
             report[key][estimate] = json!(0);
         }
     }
-    eprintln!("Rust: unchanged build reused; no PBF import or rendering ({count} rivers)");
+    eprintln!("Rust: unchanged build reused; no PBF import or rendering ({count} successful rivers, {errors} known errors; review statuses preserved)");
     Some((report, receipt))
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn completed_mixed_results_are_reusable_but_incomplete_or_unknown_are_not() {
+        let mut report = json!({"completed":true,"schema_version":127,"rivers":[
+            {"status":"ok"},{"status":"error"},{"status":"deferred"},{"status":"review_required"}]});
+        assert!(reusable_report(&report));
+        report["completed"] = json!(false);
+        assert!(!reusable_report(&report));
+        report["completed"] = json!(true);
+        report["rivers"][0]["status"] = json!("pending");
+        assert!(!reusable_report(&report));
+    }
     fn fingerprint(root: &Path) -> String {
         let mut hash = Sha256::new();
         tree(root, &root.join("site"), &mut hash).unwrap();
