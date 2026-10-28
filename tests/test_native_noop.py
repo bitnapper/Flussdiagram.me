@@ -13,7 +13,9 @@ def test_unchanged_build_skips_both_imports_and_can_repeat(worker, osmium, tmp_p
     checked_water(execute(worker, plan), root)
     assert (root / '.native-noop-state.json').is_file()
     plan['incremental'] = True
-    for _ in range(2):
+    # auto RAM budgets vary between runs even when all build inputs match.
+    for mib in (18681, 17432, 20000):
+        plan['retained_limit_bytes'] = mib * 1024**2
         process = execute(worker, plan)
         report = checked_water(process, root)
         assert report['cache']['whole_build_reused']
@@ -25,7 +27,7 @@ def test_unchanged_build_skips_both_imports_and_can_repeat(worker, osmium, tmp_p
         assert report['batches'] == []
 
 
-@pytest.mark.parametrize('damage', ['river', 'water', 'receipt', 'report', 'options', 'pbf'])
+@pytest.mark.parametrize('damage', ['river', 'water', 'receipt', 'report', 'options', 'file_limit', 'pbf'])
 def test_changed_input_or_output_falls_back(worker, osmium, tmp_path, damage):
     plan, root, source = setup(tmp_path, osmium)
     checked_water(execute(worker, plan), root)
@@ -41,6 +43,8 @@ def test_changed_input_or_output_falls_back(worker, osmium, tmp_path, damage):
         (root / 'build-report.json').write_text('{}')
     elif damage == 'options':
         plan['svg_request']['stylesheet'] += '\n/* changed */'
+    elif damage == 'file_limit':
+        plan['file_limit_bytes'] += 1
     else:
         # Valid PBF with identical objects but changed header bytes.
         import subprocess
