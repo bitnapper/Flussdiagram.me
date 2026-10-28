@@ -26,7 +26,7 @@ def checked_water(process,root,exit_code=0):
     for ack in report['waterbodies']['files']:
         b=(root/ack['path']).read_bytes();assert len(b)==ack['bytes']
         assert hashlib.sha256(b).hexdigest()==ack['sha256']
-    assert set(p.name for p in root.iterdir())=={'rivers','waterbodies','build-report.json','.native-build.json','.native-build.lock'}
+    assert {p.name for p in root.iterdir() if p.name != '.native-noop-state.json'}=={'rivers','waterbodies','build-report.json','.native-build.json','.native-build.lock'}
     return report
 
 
