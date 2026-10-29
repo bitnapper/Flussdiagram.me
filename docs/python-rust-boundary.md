@@ -12,8 +12,11 @@ argument validation:
 - `--river-json-input` reads the neutral model through `model_io` and renders
   it without importing the OSM pipeline, graph or hydrology. This applies to
   Python SVG output and the `rust`, `native` and `compare` adapter selections.
-- Raw OSM input and Overpass still load the existing Python orchestration.
-  Its options and the single-river CLI's default Python backend are unchanged.
+- Raw OSM input and Overpass use `osm_acquisition` first. Download/cache,
+  relation expansion and raw JSON read/write do not import graph, hydrology or
+  rendering modules. The processing pipeline is imported only after successful
+  acquisition (and optional raw-data output). CLI options and the default
+  Python backend are unchanged.
 - The generic worker transport no longer imports NetworkX. NetworkX is loaded
   only when decoding an actual graph response.
 
@@ -63,3 +66,26 @@ the current stylesheet and produce identical output; neither output matches
 that older embedded CSS. The existing compiled-profile equality test continues
 to expose this mismatch. Regenerating the embedded profile is a separate
 behavior change requiring a Rust rebuild and cache-impact assessment.
+
+
+## OSM acquisition and remaining single-river work
+
+`waterway_selection` owns the shared tag/membership rules used to select main
+Ways and request complete side-stream/transfer relations. `graph` re-exports
+these definitions; their semantics and ordering are unchanged. `pipeline`
+likewise re-exports its former acquisition functions for existing callers.
+The new acquisition entry point can use an injected Overpass client without
+loading `requests`; the real HTTP client is loaded when needed.
+
+The native single-river backend already computes the model in Rust, but its
+existing publication adapters still reconstruct a Python graph for QA/export.
+This extraction does not remove that reconstruction or change the default
+backend. Removing it requires preserving QA, metadata, GeoJSON, diagnostics
+and all individual SVG options through the native publication contracts.
+The Python reference algorithms therefore remain until that work is complete.
+
+Focused acquisition tests run with graph/hydrology/rendering and third-party
+imports blocked. They cover raw-data round trips, expanded Overpass queries,
+cache hits, forced refresh, disabled cache, explicit membership roles and a
+CLI input failure before processing imports. Existing CLI, feature and reviewed
+graph-reference tests additionally check output behavior.

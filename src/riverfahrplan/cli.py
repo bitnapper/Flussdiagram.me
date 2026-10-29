@@ -208,8 +208,8 @@ def main():
             )
             progress(f"SVG: geschrieben nach {args.svg_output}")
         else:
-            from .pipeline import (
-                load_dataset_file, load_osm_data, process, write_dataset_file,
+            from .osm_acquisition import (
+                load_dataset_file, load_osm_data, write_dataset_file,
             )
 
             progress(f"Fluss: {args.wikidata_id}")
@@ -234,6 +234,8 @@ def main():
             )
             if args.osm_output:
                 write_dataset_file(dataset, args.osm_output, progress=progress)
+
+            from .pipeline import process
 
             model = process(
                 args.wikidata_id,
