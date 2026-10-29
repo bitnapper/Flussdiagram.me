@@ -10,6 +10,7 @@ import time
 
 from .resources import default_web_dir
 from .native_memory import resolve_budget
+from .system_memory import available_memory_mib
 from .native_build_output import Progress, completion
 
 
@@ -49,11 +50,10 @@ def run(args, parser, argv):
         parser.error('Rust --jobs benötigt auto oder 1..32')
     if not 0 <= args.native_model_batch_size <= 1024:
         parser.error('Ungültiges natives Speicherbudget oder Batch-Limit')
-    from .regional import _available_memory_mib
     try:
         budget, memory = resolve_budget(
             args.native_cache_mib,
-            _available_memory_mib() if args.native_cache_mib == 'auto' else None)
+            available_memory_mib() if args.native_cache_mib == 'auto' else None)
     except ValueError as exc:
         parser.error(str(exc))
     if args.output.is_symlink():

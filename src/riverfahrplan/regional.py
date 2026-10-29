@@ -1,4 +1,3 @@
-import argparse
 from collections import Counter
 from contextlib import nullcontext
 from concurrent.futures import ProcessPoolExecutor, as_completed
@@ -21,6 +20,9 @@ try:
 except ImportError:  # Windows has no resource module.
     resource = None
 
+from .regional_cli import main, make_parser
+from .build_options import parse_jobs as _parse_jobs
+from .system_memory import available_memory_mib as _available_memory_mib
 from . import __version__
 from .worker_session import RustWorkerSession, native_pipeline_session
 from .native_regional import native_regional_session
@@ -146,65 +148,6 @@ def _slowest_rivers(river_times, limit=5):
         }
         for item in ordered[:limit]
     ]
-
-
-def _available_memory_mib(meminfo_path=Path("/proc/meminfo"),
-                          cgroup_root=Path("/sys/fs/cgroup")):
-    """Best-effort available physical memory without another dependency."""
-    candidates = []
-    try:
-        values = {}
-        for line in meminfo_path.read_text(encoding="ascii").splitlines():
-            key, separator, value = line.partition(":")
-            if separator:
-                values[key] = int(value.strip().split()[0]) / 1024
-        if "MemAvailable" in values:
-            candidates.append(values["MemAvailable"])
-    except (OSError, ValueError, IndexError):
-        pass
-
-    try:
-        pages = os.sysconf("SC_AVPHYS_PAGES")
-        page_size = os.sysconf("SC_PAGE_SIZE")
-        if not candidates and pages > 0 and page_size > 0:
-            candidates.append(pages * page_size / (1024 * 1024))
-    except (AttributeError, OSError, ValueError):
-        pass
-
-    for limit_path, usage_path in (
-        (cgroup_root / "memory.max", cgroup_root / "memory.current"),
-        (cgroup_root / "memory" / "memory.limit_in_bytes",
-         cgroup_root / "memory" / "memory.usage_in_bytes"),
-    ):
-        try:
-            limit_text = limit_path.read_text(encoding="ascii").strip()
-            if limit_text == "max":
-                continue
-            limit = int(limit_text)
-            usage = int(usage_path.read_text(encoding="ascii").strip())
-            # Some cgroup-v1 hosts expose an enormous sentinel for no limit.
-            if 0 < limit < 1 << 60:
-                candidates.append(max(0, limit - usage) / (1024 * 1024))
-                break
-        except (OSError, ValueError):
-            continue
-    return round(min(candidates), 2) if candidates else None
-
-
-def _parse_jobs(value):
-    if value == "auto":
-        return value
-    try:
-        jobs = int(value)
-    except (TypeError, ValueError) as exc:
-        raise argparse.ArgumentTypeError(
-            "jobs muss 'auto' oder mindestens 1 sein"
-        ) from exc
-    if jobs < 1:
-        raise argparse.ArgumentTypeError(
-            "jobs muss 'auto' oder mindestens 1 sein"
-        )
-    return jobs
 
 
 def _resolve_jobs(jobs, task_count, available_memory_mib=None,
@@ -1581,128 +1524,35 @@ def build_regional_site(
     return report
 
 
-def make_parser():
-    parser = argparse.ArgumentParser(
-        description="Regionale statische Fluss-Webseite aus OSM-PBFs erzeugen"
-    )
-    parser.add_argument(
-        "--pbf-input",
-        action="append",
-        type=Path,
-        required=True,
-        help="regionaler OSM-PBF-Extrakt; kann mehrfach angegeben werden",
-    )
-    parser.add_argument("--output", type=Path, required=True)
-    parser.add_argument("--build-engine", choices=["python", "rust"], default="rust",
-                        help="Standard rust: nativer Build mit site/-Snapshot; python: ausdrücklicher Referenz-/Fallbackpfad")
-    parser.add_argument("--runtime-config", type=Path, help="native GEOS-/PROJ-Hostkonfiguration für --build-engine rust")
-    parser.add_argument("--web-assets", type=Path, help="eigener Webressourcenbestand für --build-engine rust")
-    parser.add_argument("--review-state", type=Path, help="native Review-State-Datei; Standard neben dem Ausgabeordner")
-    parser.add_argument("--osmium-command", default="osmium")
-    parser.add_argument("--model-backend", choices=["python", "rust", "compare", "native"], default="python",
-                        help="portierte Modell-, QA- und statische Exportstufen (Standard: python)")
-    parser.add_argument("--areas-backend", choices=["python", "rust", "compare"],
-                        help="Gebietszuordnung: Standard rust bei --model-backend native, sonst python")
-    parser.add_argument("--regional-backend", choices=["python", "native"], default="python",
-                        help="native: Region einmal im Worker halten; benötigt --model-backend native")
-    from .native_memory import parse_budget
-    parser.add_argument("--native-cache-mib", type=parse_budget, default="auto",
-                        help="Rust-Build: auto aus verfügbarem RAM mit Reserve oder positive MiB-Zahl; "
-                             "gemeinsames Schätzbudget, keine RSS-Grenze. Python-Steuerung: auto = bisherige 2048 MiB je Worker")
-    parser.add_argument("--native-model-workers", type=int, default=1,
-                        help="1–32 Rust-Modellthreads; >1 benötigt aktivierten nativen Modell-Batch (Standard: 1)")
-    parser.add_argument("--native-model-batch-size", type=int, default=0,
-                        help="experimentell: 1–1024 Modelle je Rust-Batch, benötigt native und jobs=1; 0: aus")
-    parser.add_argument("--native-worker-reuse", action="store_true",
-                        help="experimentell: private Rust-Worker über parallele native Flussjobs wiederverwenden")
-    parser.add_argument("--rust-command", type=Path, help="Pfad zum nativen Worker")
-    parser.add_argument("--structural-qa-backend", choices=["python", "rust", "compare"], default="python",
-                        help="Strukturprüfung; rust ermöglicht native PBF-Vorbereitung ohne vollständige Python-Region")
-    parser.add_argument(
-        "--wikidata-id",
-        action="append",
-        dest="wikidata_ids",
-        help="nur diese QID oder OSM-Kennung R123/W123 rendern; kann mehrfach angegeben werden",
-    )
-    parser.add_argument(
-        "--region-bbox",
-        type=parse_region_bbox,
-        metavar="MIN_LON,MIN_LAT,MAX_LON,MAX_LAT",
-        help="nur Gewässer rendern und veröffentlichen, die den Bereich schneiden",
-    )
-    parser.add_argument(
-        "--layout-preset",
-        choices=sorted(SVG_LAYOUT_PRESETS),
-        default=DEFAULT_LAYOUT_PRESET,
-        help="SVG-Layout: compact, wide oder metro mit diagonalen Anschlüssen",
-    )
-    parser.add_argument(
-        "--vertical-scale",
-        choices=VERTICAL_SCALE_MODES,
-        default=DEFAULT_VERTICAL_SCALE,
-    )
-    parser.add_argument("--stylesheet", type=Path)
-    parser.add_argument("--site-url", default=DEFAULT_SITE_URL,
-                        help="öffentliche Basis-URL für Canonicals und Sitemap")
-    parser.add_argument(
-        "--jobs", type=_parse_jobs, default="auto", metavar="N|auto",
-        help=("parallele Flussprozesse; 'auto' reserviert 1 GiB RAM, rechnet "
-              "mit 512 MiB je Worker und verwendet höchstens 4 (Standard: auto)"),
-    )
-    parser.add_argument("--quiet", action="store_true")
-    parser.add_argument("-v", "--verbose", action="store_true",
-                        help="Rust: ausführliche Fortschritts-, Zeit- und Speichermeldungen")
-    parser.add_argument("--stats", action="store_true",
-                        help="Rust: Abschlussstatistik mit Abschnittszeiten und langsamsten Flüssen")
-    parser.add_argument(
-        "--resume", action="store_true",
-        help="vollständige vorhandene Diagramme im Ausgabeordner wiederverwenden; nur mit denselben PBFs und Renderoptionen",
-    )
-    parser.add_argument("--incremental", action="store_true",
-                        help="nur Gewässer mit veränderten OSM-Inhalten, Nachbarschaft, Rendercode oder Einstellungen neu bauen")
-    parser.add_argument("--fail-on-render-error", action="store_true")
-    parser.add_argument("--standalone-svg", action="store_true",
-                        help="zusätzlich eigenständige SVG-Exporte mit direkten Links erzeugen")
-    parser.add_argument("--catchments", choices=["nlwkn"], help="optional alle eindeutigen Einzugsgebiete nach dem Rendern importieren")
-    parser.add_argument("--catchment-cache", type=Path, default=Path("var/catchments/nlwkn-all.geojson"))
-    parser.add_argument("--refresh-catchments", action="store_true", help="amtlichen Cache erneut herunterladen")
-    parser.add_argument("--catchment-jobs", type=int, help="parallele Einzugsgebiete, 1 bis 32; Standard höchstens 4 Render-Worker")
-    return parser
-
-
-def main():
-    args = make_parser().parse_args()
-    if args.build_engine == "rust":
-        from .regional_native_cli import run
-        return run(args, make_parser(), sys.argv[1:])
+def _run_python(args, parser):
     if args.verbose or args.stats:
-        make_parser().error("--verbose und --stats benötigen --build-engine rust")
+        parser.error("--verbose und --stats benötigen --build-engine rust")
     if args.native_cache_mib == "auto":
         args.native_cache_mib = 2048
     if args.runtime_config or args.web_assets or args.review_state:
-        make_parser().error("--runtime-config, --web-assets und --review-state benötigen --build-engine rust")
+        parser.error("--runtime-config, --web-assets und --review-state benötigen --build-engine rust")
     if args.model_backend != "python" and not args.rust_command:
-        make_parser().error("--model-backend requires --rust-command")
+        parser.error("--model-backend requires --rust-command")
     if args.areas_backend not in {None, "python"} and not args.rust_command:
-        make_parser().error("--areas-backend requires --rust-command")
+        parser.error("--areas-backend requires --rust-command")
     if args.structural_qa_backend != "python" and not args.rust_command:
-        make_parser().error("--structural-qa-backend requires --rust-command")
+        parser.error("--structural-qa-backend requires --rust-command")
     if args.regional_backend == "native" and args.model_backend != "native":
-        make_parser().error("--regional-backend native requires --model-backend native")
+        parser.error("--regional-backend native requires --model-backend native")
     if args.native_worker_reuse and args.regional_backend != "native":
-        make_parser().error("--native-worker-reuse requires --regional-backend native")
+        parser.error("--native-worker-reuse requires --regional-backend native")
     if (not 0 <= args.native_model_batch_size <= 1024 or
             (args.native_model_batch_size and (args.regional_backend != "native" or args.jobs != 1))):
-        make_parser().error("--native-model-batch-size requires 0..1024, --regional-backend native and --jobs 1 when enabled")
+        parser.error("--native-model-batch-size requires 0..1024, --regional-backend native and --jobs 1 when enabled")
     if (not 1 <= args.native_model_workers <= 32 or
             (args.native_model_workers > 1 and not args.native_model_batch_size)):
-        make_parser().error("--native-model-workers requires 1..32 and an enabled native model batch")
+        parser.error("--native-model-workers requires 1..32 and an enabled native model batch")
     if args.native_cache_mib <= 0:
-        make_parser().error("--native-cache-mib must be positive")
+        parser.error("--native-cache-mib must be positive")
     if args.resume and (args.model_backend != "python" or args.structural_qa_backend != "python" or args.areas_backend not in {None, "python"}):
-        make_parser().error("--resume cannot validate native backends; use --incremental")
+        parser.error("--resume cannot validate native backends; use --incremental")
     if args.catchment_jobs is not None and not 1 <= args.catchment_jobs <= 32:
-        make_parser().error("--catchment-jobs benötigt einen Wert zwischen 1 und 32")
+        parser.error("--catchment-jobs benötigt einen Wert zwischen 1 und 32")
     quiet_status = _QuietStatus() if args.quiet else None
     started = time.perf_counter()
 

@@ -5,6 +5,7 @@ from dataclasses import dataclass, replace
 from html import escape
 from pathlib import Path
 
+from .build_options import DEFAULT_LAYOUT_PRESET, DEFAULT_VERTICAL_SCALE, VERTICAL_SCALE_MODES
 from . import metro_layout as metro
 
 
@@ -118,11 +119,8 @@ class SvgRenderPlan:
     debug: bool = False
 
 
-DEFAULT_LAYOUT_PRESET = "compact"
-DEFAULT_VERTICAL_SCALE = "uniform"
 DEFAULT_WATERWAY_LINK_MODE = "direct"
 WATERWAY_LINK_MODES = ("direct", "host", "none", "standalone")
-VERTICAL_SCALE_MODES = ("proportional", "uniform")
 UNIFORM_POINT_GAP = 54
 SVG_LAYOUT_PRESETS = {
     "metro": SvgLayout(

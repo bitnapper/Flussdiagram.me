@@ -5,6 +5,7 @@ from pathlib import Path
 import time
 import tempfile
 
+from .build_options import parse_region_bbox
 from . import __version__
 from .graph import CATALOGUE_WATERWAYS, is_flowing_waterway, untyped_waterway_member
 from .osm import OsmDataset
@@ -15,22 +16,6 @@ from .river_identity import relation_river_id, actual_wikidata_id, way_only_comp
 
 
 CATALOGUE_SCHEMA_VERSION = 1
-def parse_region_bbox(value):
-    try:
-        bbox = tuple(float(part.strip()) for part in value.split(","))
-    except ValueError as exc:
-        raise argparse.ArgumentTypeError(
-            "Bounding Box muss vier kommagetrennte Zahlen enthalten"
-        ) from exc
-    if len(bbox) != 4:
-        raise argparse.ArgumentTypeError(
-            "Bounding Box muss MIN_LON,MIN_LAT,MAX_LON,MAX_LAT enthalten"
-        )
-    if bbox[0] >= bbox[2] or bbox[1] >= bbox[3]:
-        raise argparse.ArgumentTypeError(
-            "Bounding Box benötigt MIN_LON < MAX_LON und MIN_LAT < MAX_LAT"
-        )
-    return bbox
 
 
 def _is_waterway_relation(relation):
