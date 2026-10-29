@@ -22,7 +22,7 @@ elevation = ["rasterio>=1.3"]
 riverfahrplan = "riverfahrplan.cli:main"
 riverfahrplan-manifest = "riverfahrplan.manifest:main"
 riverfahrplan-catalogue = "riverfahrplan.catalogue:main"
-riverfahrplan-regional-build = "riverfahrplan.regional:main"
+riverfahrplan-regional-build = "riverfahrplan.regional_cli:main"
 riverfahrplan-native-model-batch = "riverfahrplan.native_batch:main"
 riverfahrplan-wikidata-tributaries-export = "riverfahrplan.wikidata_tributaries:main"
 riverfahrplan-wikidata-import = "riverfahrplan.wikidata_import:main"

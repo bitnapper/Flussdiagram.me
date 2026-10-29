@@ -8,7 +8,31 @@ sowie den separaten Python-Catchment-Schritt.
 CLI-Einstieg mit dem zusammenhängenden Rust-Build. Python übersetzt Optionen
 und liest den Abschlussbericht; PBF-Import, Auswahl, Index, Fingerprints,
 Review-State, Modelle und vollständige Website-Veröffentlichung laufen in Rust.
-Die Python-Datensatz- und Modellpfade werden in diesem Modus nicht aufgerufen.
+Der installierte Einstieg verwendet `regional_cli.main`. Parser und gemeinsame
+Optionswerte liegen unabhängig vom alten Build in `regional_cli.py` und
+`build_options.py`; die Host-/cgroup-RAM-Erkennung liegt in `system_memory.py`.
+Der Rust-Modus importiert weder `regional.py` noch Python-Graph, Hydrologie,
+Pipeline, Renderer, NetworkX, Shapely oder PyProj. Sein CLI-Adapter benötigt nur
+die Python-Standardbibliothek und startet den vorhandenen nativen Worker.
+
+Nach Übernahme der neuen Konsolen-Zuordnung die bestehende Installation einmal
+aktualisieren (in derselben virtuellen Umgebung wie bisher):
+
+```sh
+python -m pip install -e .
+```
+
+Ein Rust-Neubau ist nicht erforderlich; native Gewässer-Checkpoints bleiben
+gültig. Als Moduleinstieg steht auch `python -m riverfahrplan.regional_cli` bereit.
+`regional.main`, `regional.make_parser` und die bisherigen privaten RAM-/Jobs-
+Hilfsnamen bleiben als Kompatibilitätsimporte erhalten. Ein ausdrücklicher Import
+des alten Moduls lädt weiterhin dessen Abhängigkeiten.
+
+Erst `--build-engine python` lädt den bisherigen Regional-Build. Seine
+Verarbeitung und Optionen bleiben erhalten. Die Python-Algorithmen und die
+gemeinsamen Paketabhängigkeiten werden in diesem Schritt nicht entfernt:
+Referenzpfade und geeignete Helfer verwenden sie weiterhin. Die Entkopplung ist
+kein Nachweis einer zusätzlichen Beschleunigung des eigentlichen Rust-Builds.
 
 ```sh
 riverfahrplan-regional-build --build-engine rust \

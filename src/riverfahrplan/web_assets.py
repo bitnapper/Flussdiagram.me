@@ -9,6 +9,7 @@ import re
 from urllib.parse import quote, urljoin, urlsplit, urlunsplit
 from xml.sax.saxutils import escape as xml_escape
 
+from .build_options import DEFAULT_SITE_URL
 from .resources import default_web_dir
 
 
@@ -24,7 +25,6 @@ VERSIONED_ASSETS = (
     "catchments.js",
     "app.js",
 )
-DEFAULT_SITE_URL = "https://flussdiagram.me/"
 SITEMAP_INDEX_MAX_ENTRIES = 50_000
 SITEMAP_MAX_URLS = 50_000
 SITEMAP_MAX_BYTES = 52_428_800

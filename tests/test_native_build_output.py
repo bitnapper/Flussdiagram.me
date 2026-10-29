@@ -78,7 +78,7 @@ def test_reused_summary_never_claims_rerendering():
 @pytest.mark.parametrize('flags', [[], ['-v'], ['--stats'], ['--quiet', '--stats']])
 def test_cli_options_and_success_summary(tmp_path, monkeypatch, capsys, flags):
     import subprocess
-    from riverfahrplan.regional import make_parser
+    from riverfahrplan.regional_cli import make_parser
     from riverfahrplan import regional_native_cli as cli
     parser = make_parser()
     argv = ['--pbf-input', str(tmp_path/'input.pbf'), '--output', str(tmp_path/'output'),
@@ -100,7 +100,7 @@ def test_cli_options_and_success_summary(tmp_path, monkeypatch, capsys, flags):
 
 
 def test_cli_rejects_conflicting_output_modes(tmp_path):
-    from riverfahrplan.regional import make_parser
+    from riverfahrplan.regional_cli import make_parser
     from riverfahrplan.regional_native_cli import run
     parser = make_parser()
     args = parser.parse_args(['--pbf-input', 'in.pbf', '--output', str(tmp_path), '--quiet', '-v'])
@@ -111,7 +111,7 @@ def test_cli_rejects_conflicting_output_modes(tmp_path):
 
 def test_cli_defers_only_summary_to_wrapper(tmp_path, monkeypatch, capsys):
     import subprocess
-    from riverfahrplan.regional import make_parser
+    from riverfahrplan.regional_cli import make_parser
     from riverfahrplan import regional_native_cli as cli
     target = tmp_path/'summary'
     monkeypatch.setenv('RIVERFAHRPLAN_BUILD_SUMMARY', str(target))
