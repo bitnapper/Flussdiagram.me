@@ -6,8 +6,6 @@ from pathlib import Path
 import signal
 import subprocess
 
-import networkx as nx
-
 
 def _run(command, mode, request, timeout, *, decoder=None):
     if not command or not math.isfinite(timeout) or timeout <= 0:
@@ -63,6 +61,8 @@ def _restore_main_way_ids(main_ids, parts):
 
 
 def _decode(value):
+    import networkx as nx
+
     from .graph import GraphResult
     keys = {"schema_version", "node_order", "edges", "directed_votes",
             "main_way_ids", "main_edge_keys", "main_edge_order", "main_way_parts"}
