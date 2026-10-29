@@ -149,6 +149,20 @@ def test_audit_cli_and_argument_validation(tmp_path,monkeypatch):
     with pytest.raises(ValueError):batch.run_batch(output,cache=output/'cache.geojson',audit_only=True)
 
 
+@pytest.mark.parametrize('mode,visible', [('--quiet', False), ('--verbose', True)])
+def test_batch_cli_progress_modes(tmp_path, monkeypatch, capsys, mode, visible):
+    def run(*args, progress, **kwargs):
+        progress('GKZ-Prüfung: 1000/3000 Gewässer …')
+        progress('GKZ-Prüfung: 2000/3000 Gewässer …')
+        return {'summary': {'error': 1}}
+    monkeypatch.setattr(batch, 'run_batch', run)
+    monkeypatch.setattr('sys.argv', ['catchments', '--output', str(tmp_path), '--all', mode])
+    assert catchments.main() == 1
+    text = capsys.readouterr().out
+    assert ('1000/3000' in text) == visible
+    assert ('2000/3000' in text) == visible
+
+
 def test_regional_optional_import_records_report_and_metrics(tmp_path,monkeypatch):
     fixture=Path(__file__).parent/'fixtures'/'simple_river.json'
     ds=load_dataset_file(fixture)

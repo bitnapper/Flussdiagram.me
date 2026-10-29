@@ -1,6 +1,7 @@
 """Thin regional CLI adapter; Rust owns PBF, model, review and publication work."""
 from collections import deque
 import json
+import os
 from pathlib import Path
 import subprocess
 import sys
@@ -9,7 +10,7 @@ import time
 
 from .resources import default_web_dir
 from .native_memory import resolve_budget
-from .native_build_output import Progress, statistics
+from .native_build_output import Progress, completion
 
 
 def _run_native(command, quiet, verbose=False):
@@ -105,12 +106,12 @@ def run(args, parser, argv):
         summary = report['summary']
         if not report.get('completed'):
             raise ValueError('Unvollständiger nativer Build-Report')
-        print(f"Abschluss: {summary['rendered']} gerendert, {summary['failed']} Fehler, "
-              f"{summary['deferred']} zurückgestellt, {summary['review_required']} erneut prüfen; "
-              f"{report['workers']} Rust-Threads. Website: {output/'site'}", flush=True)
-        if args.stats:
-            for line in statistics(report, time.monotonic() - started):
-                print(line, flush=True)
+        text = '\n'.join(completion(report, time.monotonic() - started, output, stats=args.stats)) + '\n'
+        destination = os.environ.get('RIVERFAHRPLAN_BUILD_SUMMARY')
+        if destination:
+            Path(destination).write_text(text, encoding='utf-8')
+        else:
+            print(text, end='', flush=True)
         return int(args.fail_on_render_error and summary['failed'] > 0)
     except (OSError, ValueError, KeyError) as exc:
         print(f'Rust-Regional-Build: {exc}', file=sys.stderr)

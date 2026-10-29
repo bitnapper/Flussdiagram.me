@@ -72,3 +72,35 @@ def test_incremental_notification_reports_reuse_and_slowest_phase(tmp_path):
     assert result.returncode==0
     assert '2 neu gebaut, 3 wiederverwendet, 1 Fehler, 6 verarbeitet' in notification
     assert 'Nachbarschaftsindex (12.3 s)' in notification
+
+
+def test_progress_is_rewritten_through_notification_pipeline(tmp_path):
+    import pty
+    master, slave = pty.openpty()
+    mock = tmp_path/'apprise'
+    mock.write_text('#!/bin/sh\nexit 0\n')
+    mock.chmod(0o755)
+    env = {**os.environ, 'TERM': 'xterm', 'PATH': f'{tmp_path}:{os.environ["PATH"]}'}
+    code = 'print("GKZ-Prüfung: 1000/3000 Gewässer …"); print("GKZ-Prüfung: 2000/3000 Gewässer …"); print("Fertig")'
+    try:
+        result = subprocess.run(['bash', str(SCRIPT), '--label', 'Build', '--', sys.executable, '-c', code],
+                                env=env, stdin=subprocess.DEVNULL, stdout=slave, stderr=slave, timeout=10)
+        os.close(slave)
+        slave = None
+        chunks = []
+        while True:
+            try:
+                chunk = os.read(master, 4096)
+            except OSError:
+                break
+            if not chunk:
+                break
+            chunks.append(chunk)
+        text = b''.join(chunks).decode()
+        assert result.returncode == 0
+        assert '\rGKZ-Prüfung: 1000/3000' in text and '\rGKZ-Prüfung: 2000/3000' in text
+        assert text.count('\n') == 2  # one completed progress line, then Fertig
+    finally:
+        os.close(master)
+        if slave is not None:
+            os.close(slave)
