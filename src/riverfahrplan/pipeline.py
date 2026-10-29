@@ -88,11 +88,12 @@ def process(
         if native_model_key is not None:
             progress("Hydrologie: übernehme fertig berechnetes natives Batch-Modell …")
             result, model = read_retained_native_publication(rust_command, native_model_key, wikidata_id)
-            publication_counts = (result.node_count, result.edge_count)
         else:
             progress("Hydrologie: berechne vollständiges Modell im nativen Worker …")
             result,model=native_model_result(dataset,wikidata_id,rust_command=rust_command,
-                way_river_ids=way_river_ids,stage_timings=model_stages,retained_dataset_key=native_dataset_key)
+                way_river_ids=way_river_ids,stage_timings=model_stages,retained_dataset_key=native_dataset_key,
+                publication_graph=True)
+        publication_counts = (result.node_count, result.edge_count)
         if phase_timings is not None:
             phase_timings["native_model_decode_seconds" if native_model_key is not None else "native_model_seconds"]=round(time.perf_counter()-phase_started,3)
     else:

@@ -77,15 +77,34 @@ likewise re-exports its former acquisition functions for existing callers.
 The new acquisition entry point can use an injected Overpass client without
 loading `requests`; the real HTTP client is loaded when needed.
 
-The native single-river backend already computes the model in Rust, but its
-existing publication adapters still reconstruct a Python graph for QA/export.
-This extraction does not remove that reconstruction or change the default
-backend. Removing it requires preserving QA, metadata, GeoJSON, diagnostics
-and all individual SVG options through the native publication contracts.
-The Python reference algorithms therefore remain until that work is complete.
+The native single-river pipeline now uses the existing schema-87 publication
+response after all model stages. It transfers the neutral model plus main-Way
+IDs, main-edge keys and graph counts instead of fetching and decoding the full
+NetworkX graph. The retained-batch and freshly computed single-river paths use
+the same validated publication response. Model/dataset handle ownership and
+cleanup remain unchanged.
+
+The general `native_model_result` API still returns the full graph by default
+for reference callers; the pipeline opts into `publication_graph=True`.
+Model-only callers retain `include_graph=False`. Conflicting options fail
+before work starts. Python/compare graph backends are unchanged.
+
+This removes the full graph round trip, not all Python work: the neutral model
+is still reconstructed and publication adapters still run in Python. Python
+reference QA may construct a smaller main-edge graph, and package dependencies
+remain necessary. Further retirement must preserve those contracts before
+removing the reference implementations.
 
 Focused acquisition tests run with graph/hydrology/rendering and third-party
 imports blocked. They cover raw-data round trips, expanded Overpass queries,
 cache hits, forced refresh, disabled cache, explicit membership roles and a
 CLI input failure before processing imports. Existing CLI, feature and reviewed
 graph-reference tests additionally check output behavior.
+
+
+Single-river publication tests cover validated compact facts, forbidden full
+graph decoding, caller-owned dataset retention, cleanup on stage/response errors,
+model-only/full-graph API compatibility and reference-QA parity. Native integration
+tests compare River-JSON, GeoJSON and SVG byte-for-byte against a full-graph
+transfer baseline across layouts, scales and link modes; they require the
+configured Rust test binary.

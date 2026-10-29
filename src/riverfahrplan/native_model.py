@@ -37,13 +37,15 @@ def _restore(value):
     return RiverModel.from_dict(value)
 
 
-def native_model_result(dataset,river_id,*,rust_command,way_river_ids=None,stage_timings=None,pbf=False,osmium_command='osmium',timeout=300,include_graph=True,retained_dataset_key=None):
+def native_model_result(dataset,river_id,*,rust_command,way_river_ids=None,stage_timings=None,pbf=False,osmium_command='osmium',timeout=300,include_graph=True,retained_dataset_key=None,publication_graph=False):
     """Return native graph and model; reuse caller sessions without retaining temporaries.
 
-    The pipeline restores the native graph for existing QA/export adapters.
+    Publication callers request compact graph facts for existing QA/export adapters.
     A supplied retained dataset stays owned by its caller.
     Pure model APIs omit that graph transfer. PBF import constructs no Python OSM data.
     """
+    if publication_graph and not include_graph:
+        raise ValueError("Publication graph facts require include_graph=True")
     if retained_dataset_key is not None and (pbf or not isinstance(rust_command,RustWorkerSession)):
         raise ValueError('A retained dataset requires its caller-owned worker session')
     context=nullcontext(rust_command) if isinstance(rust_command,RustWorkerSession) else RustWorkerSession(rust_command)
@@ -61,6 +63,8 @@ def native_model_result(dataset,river_id,*,rust_command,way_river_ids=None,stage
             for stage in ('features','connections','transfers','side_networks','branches','finalize'):
                 options={'way_river_ids':way_river_ids} if stage=='finalize' else {}
                 timed('native_'+stage+'_seconds',lambda stage=stage,options=options:getattr(session,'dataset_model_'+stage)(key,model_key,save_as=model_key,timeout=timeout,**options))
+            if publication_graph:
+                return read_retained_native_publication(session, model_key, river_id)
             graph=_decode(session.get(model_key,pointer='/graph')) if include_graph else None
             return graph,_restore(session.get(model_key,pointer='/model'))
         finally:
