@@ -36,7 +36,8 @@ class Progress:
         diagnostics = ('Rust: runtime ', 'Rust: isolated ', 'Rust: finalization ',
                        'Rust: Rust process:', 'Rust: PBF import completed',
                        'Rust: regional index ready', 'Rust: model configuration prepared',
-                       'Rust: area index ready', 'Rust: timing interval ', 'Rust: memory trace ')
+                       'Rust: area index ready', 'Rust: timing interval ', 'Rust: memory trace ',
+                       'Rust: waterbody publication timing ')
         return None if line.startswith(diagnostics) else line
 
 
@@ -55,15 +56,32 @@ def river_seconds(row):
     return sum(valid) if valid else None
 
 
-def statistics(report, elapsed):
-    yield f'Build-Statistik: Gesamtlaufzeit {elapsed:.2f} s (nativer Build inkl. Reportübernahme; ohne nachgelagerten GKZ-Import)'
+def overview(report):
     summary, cache = report.get('summary', {}), report.get('cache', {})
+    reused = cache.get('reused', 0)
+    rebuilt = cache.get('rebuilt', max(0, summary.get('rendered', 0) - reused))
     yield (f"Flüsse: {summary.get('requested', 0)} verarbeitet; "
-           f"{cache.get('rebuilt', 0)} neu gerendert, {cache.get('reused', 0)} wiederverwendet, "
+           f"{rebuilt} neu gerendert, {reused} wiederverwendet, "
            f"{summary.get('failed', 0)} Fehler, {summary.get('deferred', 0)} zurückgestellt, "
            f"{summary.get('review_required', 0)} erneut prüfen")
     water = report.get('waterbodies') or {}
     yield f"Stehende Gewässer: {water.get('count', 0)}; Status: {water.get('cache_status', 'nicht aktiviert')}"
+
+
+def completion(report, elapsed, output, *, stats=False):
+    yield 'Build-Abschluss:'
+    yield from overview(report)
+    yield f'Website: {output}/site'
+    if stats:
+        yield from statistics(report, elapsed, include_overview=False)
+    else:
+        yield f'Nativer Build: {elapsed:.2f} s'
+
+
+def statistics(report, elapsed, *, include_overview=True):
+    yield f'Build-Statistik: Nativer Build {elapsed:.2f} s (inkl. Reportübernahme; ohne GKZ-Import)'
+    if include_overview:
+        yield from overview(report)
     yield 'Abschnitte (Wandzeit; Unterabschnitte nicht zur Gesamtlaufzeit addieren):'
     labels = {'import_seconds':'PBF-Import', 'index_seconds':'Regionalindex',
               'structural_qa_seconds':'Strukturelle QA', 'area_index_seconds':'Gebietsindex',
@@ -82,42 +100,74 @@ def statistics(report, elapsed):
     for key, value in sorted(live.get('wall_seconds', {}).items()):
         if seconds(value) is not None:
             yield f'  {key}: {value:.2f} s'
-    yield 'Modellphasen (Worker-Zeitsummen; parallel überlappend, keine CPU-Zeiten):'
-    for key, value in sorted(live.get('job_phase_seconds', {}).items()):
-        if seconds(value) is not None:
+    phases = [(key, value) for key, value in sorted(live.get('job_phase_seconds', {}).items())
+              if seconds(value) is not None and value > 0]
+    if phases:
+        yield 'Modellphasen (Worker-Zeitsummen; parallel überlappend, keine CPU-Zeiten):'
+        for key, value in phases:
             yield f'  {key}: {value:.2f} s'
-    yield 'Langsamste Flüsse dieses Laufs (gemessene Phasensumme, ohne Cache-Treffer):'
     def measured():
         for row in report.get('rivers') or []:
             value = river_seconds(row)
             if value is not None:
                 yield value, str(row.get('river_id', '')), row
     top = heapq.nsmallest(10, measured(), key=lambda item: (-item[0], item[1]))
+    if top:
+        yield 'Langsamste Flüsse dieses Laufs (gemessene Phasensumme, ohne Cache-Treffer):'
     for value, identity, row in top:
         name = row.get('name') or (row.get('facts') or {}).get('name') or identity
         yield f"  {identity} – {name}: {value:.2f} s ({row.get('status')})"
-    if not top:
-        yield '  Keine neu gemessenen Flüsse.'
 
 
 def with_catchments(argv):
-    """Time the optional external GKZ step as well as the complete command."""
+    """Defer the compact native summary until the external GKZ step has ended."""
+    import os
     import subprocess
+    import tempfile
+    import sys
     from pathlib import Path
     if len(argv) < 5 or argv[3] != '--':
         raise ValueError('Expected OUTPUT CACHE JOBS -- COMMAND ...')
     output, cache, jobs = argv[:3]
     started = time.monotonic()
-    result = subprocess.run(argv[4:])
-    if result.returncode:
-        return result.returncode if result.returncode > 0 else 128 - result.returncode
-    catchments_started = time.monotonic()
-    result = subprocess.run(['riverfahrplan-catchments', '--output', str(Path(output)/'site'),
-                             '--all', '--nlwkn', '--cache', cache, '--jobs', jobs])
-    finished = time.monotonic()
-    print(f'GKZ-Import: {finished - catchments_started:.2f} s; Exitstatus: {result.returncode}', flush=True)
-    print(f'Gesamtlaufzeit einschließlich GKZ-Import: {finished - started:.2f} s', flush=True)
-    return result.returncode if result.returncode >= 0 else 128 - result.returncode
+    # The CLI writes only its small formatted summary here. Never load the
+    # potentially huge build-report a second time or replay an old summary.
+    with tempfile.TemporaryDirectory(prefix='riverfahrplan-summary-') as temporary:
+        summary = Path(temporary)/'summary.txt'
+        env = {**os.environ, 'RIVERFAHRPLAN_BUILD_SUMMARY': str(summary)}
+        try:
+            native_status = subprocess.run(argv[4:], env=env).returncode
+        except OSError as error:
+            print(f'Fehler beim Start des nativen Builds: {error}', file=sys.stderr, flush=True)
+            native_status = 127
+        catchments_started = None
+        if native_status == 0 and not summary.is_file():
+            print('Fehler: Der native Build hat keine Abschlussübersicht geliefert.', file=sys.stderr, flush=True)
+            native_status = 1
+        status = native_status
+        if native_status == 0:
+            catchments_started = time.monotonic()
+            command = ['riverfahrplan-catchments', '--output', str(Path(output)/'site'),
+                       '--all', '--nlwkn', '--cache', cache, '--jobs', jobs]
+            if '--quiet' in argv[4:]:
+                command.append('--quiet')
+            elif '-v' in argv[4:] or '--verbose' in argv[4:]:
+                command.append('--verbose')
+            try:
+                status = subprocess.run(command).returncode
+            except OSError as error:
+                print(f'Fehler beim Start des GKZ-Imports: {error}', file=sys.stderr, flush=True)
+                status = 127
+        finished = time.monotonic()
+        if summary.is_file():
+            print(summary.read_text(encoding='utf-8'), end='', flush=True)
+        if catchments_started is not None:
+            print(f'GKZ-Import: {finished - catchments_started:.2f} s; Exitstatus: {status}', flush=True)
+            print(f'Gesamtlaufzeit einschließlich GKZ-Import: {finished - started:.2f} s', flush=True)
+        else:
+            print(f'GKZ-Import: nicht gestartet; nativer Exitstatus: {native_status}', flush=True)
+            print(f'Gesamtlaufzeit: {finished - started:.2f} s', flush=True)
+        return status if status >= 0 else 128 - status
 
 
 if __name__ == '__main__':

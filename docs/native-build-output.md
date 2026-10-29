@@ -20,7 +20,10 @@ ausgegeben. `--quiet` und `-v` schließen sich aus. `--stats` ist davon unabhän
 Die neuen Optionen gelten für `--build-engine rust`; der Python-Fallback lehnt
 sie ausdrücklich ab. Direkte Aufrufe des Rust-Workers bleiben unverändert.
 
-`--stats` ergänzt nach dem nativen Lauf:
+Die Abschlussübersicht unterscheidet immer zwischen neu gerenderten und
+wiederverwendeten Flüssen. Sie nennt Fehler, Zurückstellungen und Prüfbedarf,
+stehende Gewässer, Website-Pfad und Laufzeit. Ein Cache-Treffer wird nicht mehr
+als neues Rendering bezeichnet. `--stats` ergänzt die Details:
 
 - Gesamtdauer des CLI-Aufrufs einschließlich Übernahme des Rust-Reports;
 - verarbeitete Flussziele, neue Ergebnisse, Cache-Treffer, Fehler und Reviewfälle;
@@ -36,16 +39,44 @@ sich nicht um CPU-Zeiten oder um den Beitrag eines Flusses zur Gesamtlaufzeit:
 Worker laufen parallel. Zeiten verschiedener Ebenen dürfen nicht addiert werden.
 Für stehende Gewässer liegt bisher nur die gemeinsame Veröffentlichungszeit vor,
 keine individuelle Rangliste. Fehlende Messwerte werden nicht erfunden.
+Leere Modellphasen und Ranglisten werden nicht ausgegeben. Die rohe
+`waterbody publication timing`-Diagnose erscheint nur mit `-v`.
 
-Bei `BUILD_CATCHMENTS=nlwkn` misst der bestehende Wrapper mit `--stats` zusätzlich
-den GKZ-Schritt und meldet danach die Gesamtdauer einschließlich GKZ-Import.
-Die native Statistik davor ist ausdrücklich ohne diesen nachgelagerten Schritt.
-Ein fehlgeschlagener Build startet keinen GKZ-Import; dessen Fehlerstatus wird
-weitergegeben. Ohne `--stats` bleibt die bisherige Wrapper-Ausführung erhalten.
+Bei `BUILD_CATCHMENTS=nlwkn` erscheint die gesamte Abschlussübersicht einschließlich
+optionaler Statistik **nach dem GKZ-Import**. Native Laufzeit, GKZ-Laufzeit und
+Gesamtdauer bleiben getrennt erkennbar, auch ohne `--stats`. Dazu übergibt der
+CLI-Adapter dem Wrapper ausschließlich den kleinen formatierten Abschlusstext
+über eine private temporäre Datei (`RIVERFAHRPLAN_BUILD_SUMMARY`); der große
+Build-Report wird dafür nicht erneut geladen. Ohne GKZ-Nachlauf erscheint die
+Übersicht direkt nach dem nativen Build.
+
+Ein fehlgeschlagener Build startet keinen GKZ-Import. Scheitert der GKZ-Import,
+bleiben die native Abschlussübersicht und der GKZ-Fehlerstatus sichtbar; der
+Fehlerstatus wird weitergegeben. Ein fehlender frischer Abschlusstext wird als
+Fehler behandelt, statt eine alte Übersicht auszugeben.
+
+## Fortschritt im Terminal und in Logs
+
+Zähler wie `GKZ-Prüfung: 45000/122729 Gewässer …` und der NLWKN-Downloadfortschritt überschreiben im Terminal
+dieselbe Zeile. Vor normalen Meldungen und Fehlern wird die Fortschrittszeile
+abgeschlossen. Auch der Benachrichtigungs-Wrapper berücksichtigt dies: Seine
+Ausgabeumleitung rendert Fortschritt im Terminal und protokolliert gleichzeitig
+normale Textzeilen ohne zusätzliche Steuerzeichen.
+
+Bei Umleitung in eine Datei oder eine externe Pipe gibt es keine Wagenrückläufe
+oder ANSI-Sequenzen. Wiederholte Zähler erscheinen dann höchstens einmal pro
+Minute; der erste und ein gemeldeter vollständiger Zähler bleiben sichtbar.
+`-v` behält jede Fortschrittszeile bei. `--quiet` unterdrückt auch laufende
+GKZ-Meldungen, während Abschluss und Fehlerstatus erhalten bleiben. Der direkte
+Aufruf von `riverfahrplan-catchments` unterstützt dieselben Ausgabemodi.
 
 Die Darstellung nutzt vorhandene Reports und Zeitmessungen. Die Top-10-Auswahl
 hält nur zehn zusätzliche Kandidaten; es werden keine Geometrien kopiert und
-keine weiteren Worker gestartet. Speicherbudgets, Caches und Renderverhalten
-bleiben unverändert. Ein Geschwindigkeitsgewinn durch diese Änderung wird nicht
+keine weiteren Worker gestartet. Native Speicherbudgets, Gewässer-Checkpoints
+und Renderverhalten bleiben unverändert. Ein Rust-Neubau ist nicht erforderlich.
+Der separate GKZ-Cache bindet weiterhin den gesamten Python-Implementierungscode;
+nach dessen Änderung kann einmalig eine erneute GKZ-Aufbereitung nötig sein.
+Ein
+Geschwindigkeitsgewinn durch diese Änderung wird nicht
 behauptet. Für spätere Optimierungen zuerst einen vergleichbaren Lauf mit
 `--stats` und bei Bedarf `-v` verwenden; Laufzeit und RAM/Swap gemeinsam prüfen.

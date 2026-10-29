@@ -24,7 +24,14 @@ start_marker=$(mktemp) || { rm -f "$log_file"; exit 1; }
 trap 'rm -f "$log_file" "$start_marker"' EXIT
 started=$SECONDS
 
-"$@" 2>&1 | tee "$log_file"
+progress_script="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../src/riverfahrplan" && pwd)/console_progress.py"
+progress_flags=()
+for argument in "$@"; do
+  if [[ "$argument" == -v || "$argument" == --verbose ]]; then
+    progress_flags=(--verbose)
+  fi
+done
+RIVERFAHRPLAN_PROGRESS_RELAY=1 "$@" 2>&1 | python3 "$progress_script" "$log_file" "${progress_flags[@]}"
 status=${PIPESTATUS[0]}
 elapsed=$((SECONDS - started))
 report_summary=

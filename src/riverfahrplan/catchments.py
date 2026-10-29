@@ -239,6 +239,9 @@ def main():
     parser.add_argument('--refresh', action='store_true', help='gemeinsamen NLWKN-Cache erneut herunterladen')
     parser.add_argument('--audit-only', action='store_true', help='mit --all nur Kennzahlen und Zuordnungen prüfen, keine Polygone importieren')
     parser.add_argument('--jobs', type=int, default=1, help='parallele Vorbereitungen im Gesamtlauf, 1 bis 32')
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument('--quiet', action='store_true', help='laufende Meldungen unterdrücken')
+    mode.add_argument('-v', '--verbose', action='store_true', help='jeden Fortschritt als eigene Zeile ausgeben')
     args = parser.parse_args()
     if not args.input:
         args.nlwkn = True
@@ -247,8 +250,10 @@ def main():
             if args.gkz or args.save_input:
                 raise ValueError('--gkz und --save-input gelten nur für Einzelimporte; --all verwendet --cache')
             from .catchment_batch import run_batch
-            report = run_batch(args.output, cache=args.cache, refresh=args.refresh,
-                               input_path=args.input, audit_only=args.audit_only, jobs=args.jobs, progress=print)
+            from .console_progress import ProgressWriter
+            with ProgressWriter(quiet=args.quiet, verbose=args.verbose) as progress:
+                report = run_batch(args.output, cache=args.cache, refresh=args.refresh,
+                                   input_path=args.input, audit_only=args.audit_only, jobs=args.jobs, progress=progress)
             return int(report['summary'].get('error', 0) > 0)
         if not args.gkz or args.audit_only or args.refresh:
             raise ValueError('Einzelimport benötigt --gkz; --audit-only und --refresh gelten nur mit --all')
