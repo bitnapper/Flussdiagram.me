@@ -4,6 +4,7 @@ import math
 import networkx as nx
 
 from .graph_rust import _run
+from .native_contracts import ID_ORDER_CONTRACT
 
 
 def id_order_contract():
@@ -15,7 +16,7 @@ def id_order_contract():
             or not (3, 10) <= sys.version_info[:2] <= (3, 14)
             or not (3, 0) <= version <= (3, 7)):
         raise ValueError('retained main path requires the CPython 64-bit / NetworkX 3.0–3.7 ordering contract')
-    return 'cpython_64_networkx_filtered_v1'
+    return ID_ORDER_CONTRACT
 
 
 def select_main_path_rust(result, *, command, timeout=300):

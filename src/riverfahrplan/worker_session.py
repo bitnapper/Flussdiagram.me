@@ -7,6 +7,8 @@ import signal
 import subprocess
 import threading
 
+from .native_configuration import model_configuration
+
 
 class RustWorkerSession:
     """A sequential worker owned by one process; use as a context manager."""
@@ -373,40 +375,3 @@ def native_pipeline_session(function):
             return function(*bound.args,**bound.kwargs)
     return wrapped
 
-
-def model_configuration(stage, *, river_id=None, way_river_ids=None):
-    """One runtime/rule contract for staged and batch native models."""
-    if stage == 'start':
-        from .graph_rust import geodesic_runtime_contract
-        from .main_path_rust import id_order_contract
-        from .path_events import feature_rules
-        return {'schema_version': 75, 'river_id': river_id, 'geodesic_runtime': geodesic_runtime_contract(), 'ordering': id_order_contract(), 'sum_mode': 'compensated' if sum([1e+16, 1.0, 1.0]) == 1e+16 + 2.0 else 'plain', 'feature_specs': feature_rules()}
-    if stage == 'features':
-        from .passage_polygons import geos_runtime
-        from .path_events import feature_rules
-        from .feature_specs import NETWORK_NODE_SCOPE
-        from .structure_relations import WAY_EVENT_RULES, STRUCTURE_EVENT_RULES
-        from .catalogue_rust import unicode_name_contract
-        library, version = geos_runtime()
-        return {'schema_version': 76, 'geos_library': library, 'geos_version': version, 'feature_specs': feature_rules(), 'network_feature_specs': feature_rules((NETWORK_NODE_SCOPE,)), 'way_rules': WAY_EVENT_RULES, 'relation_rules': STRUCTURE_EVENT_RULES, 'whitespace': unicode_name_contract()[1]}
-    if stage == 'connections':
-        return {'schema_version': 77, 'way_river_ids': [{'way_id': way_id, 'river_id': river_id} for way_id, river_id in (way_river_ids or {}).items()]}
-    if stage == 'transfers':
-        from .main_path_rust import id_order_contract
-        return {'schema_version': 78, 'ordering': id_order_contract(), 'sum_mode': 'compensated' if sum([1e+16, 1.0, 1.0]) == 1e+16 + 2.0 else 'plain'}
-    if stage == 'side_networks':
-        from .main_path_rust import id_order_contract
-        return {'schema_version': 79, 'ordering': id_order_contract(), 'sum_mode': 'compensated' if sum([1e+16, 1.0, 1.0]) == 1e+16 + 2.0 else 'plain'}
-    if stage == 'branches':
-        from .main_path_rust import id_order_contract
-        from .catalogue_rust import unicode_name_contract
-        from .passage_polygons import geos_runtime
-        from .path_events import feature_rules
-        from .structure_relations import WAY_EVENT_RULES, STRUCTURE_EVENT_RULES
-        from .hydrology import MIN_UNDERGROUND_KM
-        library, version = geos_runtime()
-        return {'schema_version': 80, 'ordering': id_order_contract(), 'sum_mode': 'compensated' if sum([1e+16, 1.0, 1.0]) == 1e+16 + 2.0 else 'plain', 'minimum_km': MIN_UNDERGROUND_KM, 'whitespace': unicode_name_contract()[1], 'geos_library': library, 'geos_version': version, 'feature_specs': feature_rules(), 'way_rules': WAY_EVENT_RULES, 'relation_rules': STRUCTURE_EVENT_RULES}
-    if stage == 'finalize':
-        from .catalogue_rust import unicode_name_contract
-        return {'schema_version': 81, 'casefold': unicode_name_contract()[0], 'way_river_ids': [{'way_id': way_id, 'river_id': river_id} for way_id, river_id in (way_river_ids or {}).items()]}
-    raise ValueError(f"unknown native model stage: {stage}")

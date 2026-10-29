@@ -2,6 +2,7 @@
 import math
 
 from . import feature_specs
+from .feature_specs import feature_rules
 from .graph_rust import _run
 from .model import RiverEvent
 
@@ -34,14 +35,6 @@ def main_path_events_python(dataset, path, distances):
         if event:
             add(node, *event)
     return events
-
-
-def feature_rules(scopes=None):
-    """Serialize the shared declarative rules, preserving specification order."""
-    return [{'kind': spec.kind, 'tags': list(spec.tags),
-             'present_tags': list(spec.present_tags), 'variants': [
-                 {'kind': v.kind, 'tags': list(v.tags)} for v in spec.variants]}
-            for spec in feature_specs.POINT_FEATURES if scopes is None or spec.scope in scopes]
 
 
 def main_path_events(dataset, path, distances, *, backend='python', rust_command=None):

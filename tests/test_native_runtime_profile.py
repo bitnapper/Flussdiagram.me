@@ -26,6 +26,29 @@ def test_compiled_profile_matches_reference(monkeypatch):
     assert actual == json.loads(json.dumps(export.defaults()))
 
 
+def test_portable_profile_matches_executable_reference_plan():
+    """Compare independent composition, retaining executable host validation."""
+    from dataclasses import asdict
+    from riverfahrplan import svg_renderer
+    from riverfahrplan.build_deferrals import DEFERRALS
+    plan = prepare.plan([], [], Path('/unused'))
+    model = plan['model_configuration']
+    for stage in ('start', 'transfers', 'side_networks', 'branches'):
+        model[stage]['sum_mode'] = 'compensated'
+    for stage in ('features', 'branches'):
+        model[stage]['geos_library'] = None
+        model[stage]['geos_version'] = None
+    model['start']['geodesic_runtime']['library'] = None
+    model['start']['geodesic_runtime']['version'] = None
+    expected = dict(schema_version=1, profile='reference-20261020',
+                    filters=plan['filters'], casefold=plan['casefold'], whitespace=plan['whitespace'],
+                    model_configuration=model, svg_request=plan['svg_request'],
+                    layouts={name: asdict(layout) for name, layout in svg_renderer.SVG_LAYOUT_PRESETS.items()},
+                    review_decisions=DEFERRALS)
+    assert json.dumps(export.defaults(), ensure_ascii=False, separators=(',', ':')) == json.dumps(
+        expected, ensure_ascii=False, separators=(',', ':'))
+
+
 @pytest.fixture
 def configured(tmp_path, osmium):
     source = pbf_fixtures.make_pbf(data().to_overpass_json(), tmp_path/'input.pbf', osmium)

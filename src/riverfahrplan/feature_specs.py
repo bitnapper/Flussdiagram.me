@@ -135,3 +135,13 @@ def query_placeholders():
         "POINT_FEATURES": overpass_point_feature_selectors(),
         "TRANSFER_RELATION_IDS": "0",
     }
+
+
+def feature_rules(scopes=None):
+    """Serialize the shared declarative rules, preserving specification order."""
+    return [{'kind': spec.kind, 'tags': list(spec.tags),
+             'present_tags': list(spec.present_tags), 'variants': [
+                 {'kind': v.kind, 'tags': list(v.tags)} for v in spec.variants]}
+            for spec in POINT_FEATURES if scopes is None or spec.scope in scopes]
+
+

@@ -1,15 +1,5 @@
 """Classify water-control structures represented by OSM relations."""
-
-
-WAY_EVENT_RULES = (
-    ("waterway", "dam", "dam"), ("waterway", "weir", "weir"),
-    ("barrier", "dam", "dam"), ("barrier", "weir", "weir"),
-)
-STRUCTURE_EVENT_RULES = (
-    ("waterway", "dam", "dam"), ("waterway", "weir", "weir"),
-    ("waterway", "security_lock", "weir"),
-    ("barrier", "dam", "dam"), ("barrier", "weir", "weir"),
-)
+from .model_rules import WAY_EVENT_RULES, STRUCTURE_EVENT_RULES
 
 
 def event_kind_from_rules(tags, rules):
