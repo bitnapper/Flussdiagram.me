@@ -3,21 +3,13 @@ import argparse
 import os
 from pathlib import Path
 
-from .pipeline import (
-    load_dataset_file,
-    load_osm_data,
-    load_river_model_file,
-    process,
-    write_dataset_file,
-)
 from .resources import default_query_dir
-from .svg_renderer import (
+from .build_options import (
     DEFAULT_LAYOUT_PRESET,
     DEFAULT_VERTICAL_SCALE,
-    SVG_LAYOUT_PRESETS,
+    LAYOUT_PRESET_NAMES,
     VERTICAL_SCALE_MODES,
     WATERWAY_LINK_MODES,
-    render_svg,
 )
 
 
@@ -139,7 +131,7 @@ def make_parser():
     )
     parser.add_argument(
         "--layout-preset",
-        choices=sorted(SVG_LAYOUT_PRESETS),
+        choices=sorted(LAYOUT_PRESET_NAMES),
         default=DEFAULT_LAYOUT_PRESET,
         help="SVG-Layout: compact, wide oder metro mit diagonalen Anschlüssen (Standard: compact)",
     )
@@ -187,6 +179,9 @@ def main():
                     "--river-json-input kann nicht mit OSM-, GeoJSON- oder "
                     "Cache-Optionen kombiniert werden"
                 )
+            from .model_io import load_river_model_file
+            from .svg_renderer import render_svg
+
             model = load_river_model_file(args.river_json_input, progress=progress)
             if args.svg_output is None:
                 args.svg_output = default_svg_output(
@@ -213,6 +208,10 @@ def main():
             )
             progress(f"SVG: geschrieben nach {args.svg_output}")
         else:
+            from .pipeline import (
+                load_dataset_file, load_osm_data, process, write_dataset_file,
+            )
+
             progress(f"Fluss: {args.wikidata_id}")
             if args.svg_output is None:
                 args.svg_output = default_svg_output(

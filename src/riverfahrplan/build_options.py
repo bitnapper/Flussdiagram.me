@@ -4,6 +4,7 @@ import argparse
 DEFAULT_LAYOUT_PRESET = "compact"
 DEFAULT_VERTICAL_SCALE = "uniform"
 VERTICAL_SCALE_MODES = ("proportional", "uniform")
+WATERWAY_LINK_MODES = ("direct", "host", "none", "standalone")
 LAYOUT_PRESET_NAMES = ("compact", "metro", "wide")
 DEFAULT_SITE_URL = "https://flussdiagram.me/"
 
