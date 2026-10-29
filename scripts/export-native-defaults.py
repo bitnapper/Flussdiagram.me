@@ -1,36 +1,37 @@
 #!/usr/bin/env python3
-"""Regenerate checked-in portable native defaults from the Python reference.
+"""Regenerate portable native defaults from shared declarative contracts.
 
 Packaging/development helper only; the installed Rust entry never runs Python.
+No graph, renderer or host geometry runtime is needed to generate this profile.
 """
-import importlib.util
+from copy import deepcopy
 import json
 from pathlib import Path
 from dataclasses import asdict
-from riverfahrplan import svg_renderer as svg
+
 from riverfahrplan.build_deferrals import DEFERRALS
+from riverfahrplan.native_configuration import STAGES, model_configuration
+from riverfahrplan.native_contracts import unicode_name_contract
+from riverfahrplan.pbf_filters import REGIONAL_FILTER_EXPRESSIONS
+from riverfahrplan.svg_layout import DEFAULT_STYLESHEET, SVG_LAYOUT_PRESETS
 
 ROOT = Path(__file__).resolve().parents[1]
 
 
 def defaults():
-    spec = importlib.util.spec_from_file_location('native_reference_plan', ROOT/'scripts/prepare-native-river-build.py')
-    module = importlib.util.module_from_spec(spec); spec.loader.exec_module(module)
-    plan = module.plan([], [], Path('/unused'))
-    model = plan['model_configuration']
-    # The portable native profile fixes the accepted compensated-sum contract;
-    # regeneration must not select a different algorithm on Python 3.10/3.11.
-    for stage in ('start', 'transfers', 'side_networks', 'branches'):
-        model[stage]['sum_mode'] = 'compensated'
-    for stage in ('features', 'branches'):
-        model[stage]['geos_library'] = None; model[stage]['geos_version'] = None
-    model['start']['geodesic_runtime']['library'] = None
-    model['start']['geodesic_runtime']['version'] = None
-    return dict(schema_version=1, profile='reference-20261020',
-                filters=plan['filters'], casefold=plan['casefold'], whitespace=plan['whitespace'],
-                model_configuration=model, svg_request=plan['svg_request'],
-                layouts={name:asdict(layout) for name,layout in svg.SVG_LAYOUT_PRESETS.items()},
-                review_decisions=DEFERRALS)
+    folds, spaces = unicode_name_contract()
+    return deepcopy(dict(schema_version=1, profile='reference-20261020',
+                filters=list(REGIONAL_FILTER_EXPRESSIONS), casefold=folds, whitespace=spaces,
+                model_configuration={stage: model_configuration(stage, river_id='', portable=True)
+                                     for stage in STAGES},
+                svg_request=dict(schema_version=125,
+                    plan_request=dict(schema_version=73, layout=asdict(SVG_LAYOUT_PRESETS['metro']),
+                        debug=False, embedded=False, legend=False, show_unnamed_tributaries=False,
+                        show_fish_passes=False, vertical_scale='uniform'),
+                    waterway_link_mode='host', component='document',
+                    stylesheet=DEFAULT_STYLESHEET.read_text(encoding='utf-8'), stylesheet_reference=None),
+                layouts={name: asdict(layout) for name, layout in SVG_LAYOUT_PRESETS.items()},
+                review_decisions=DEFERRALS))
 
 
 if __name__ == '__main__':

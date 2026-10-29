@@ -9,6 +9,7 @@ from .graph import (
     select_main_path,
 )
 from .crossings import find_crossings
+from .model_rules import MIN_UNDERGROUND_KM
 from .model import (
     MouthReceiver,
     RiverBranch,
@@ -38,8 +39,6 @@ from .water_features import (
     water_kind, waterway_relation_for_ways, waterway_relation_index,
 )
 
-
-MIN_UNDERGROUND_KM = 0.15
 
 
 def terminal_diversion_donor_python(branches, source_node_id, mouth_node_id,

@@ -10,12 +10,11 @@ from dataclasses import asdict
 import json
 from pathlib import Path
 
-from riverfahrplan.catalogue_rust import unicode_name_contract
-from riverfahrplan.pbf import REGIONAL_FILTER_EXPRESSIONS
-from riverfahrplan import svg_renderer as svg
-from riverfahrplan.worker_session import model_configuration
+from riverfahrplan.native_contracts import unicode_name_contract
+from riverfahrplan.pbf_filters import REGIONAL_FILTER_EXPRESSIONS
+from riverfahrplan import svg_layout as svg
+from riverfahrplan.native_configuration import STAGES, model_configuration
 
-STAGES = ('start', 'features', 'connections', 'transfers', 'side_networks', 'branches', 'finalize')
 
 
 def plan(paths, river_ids, output_path, *, osmium_command='osmium', workers=2, batch_size=4,

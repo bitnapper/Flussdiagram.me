@@ -6,6 +6,8 @@ from pathlib import Path
 import signal
 import subprocess
 
+from .native_contracts import WGS84_A, WGS84_F
+
 
 def _run(command, mode, request, timeout, *, decoder=None):
     if not command or not math.isfinite(timeout) or timeout <= 0:
@@ -125,7 +127,7 @@ def geodesic_runtime_contract():
     library,version=proj_runtime()
     # This graph boundary has always specified WGS84 independently of Python
     # inverse calls; pass the identical public ellipsoid constants as config.
-    return {"library":library,"version":version,"a":6378137.0,"f":1.0/298.257223563}
+    return {"library":library,"version":version,"a":WGS84_A,"f":WGS84_F}
 
 
 def build_graph_rust(dataset, river_id, *, command, timeout=300):

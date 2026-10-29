@@ -1,6 +1,6 @@
 """Optional catalogue geometry worker; the pure Python path needs no Rust."""
 import json
-from functools import lru_cache
+from .native_contracts import unicode_name_contract, _unicode_name_contract
 import math
 import subprocess
 from pathlib import Path
@@ -239,24 +239,6 @@ def write_raw_rust_catalogue(dataset, path, diagram_wikidata_ids=None, region_bb
         if phase_times is not None:
             phase_times['export_finalize_seconds'] = time.perf_counter()-started
     return result
-
-
-def unicode_name_contract():
-    """Unicode contract for this interpreter, independent of OSM data."""
-    # Cache only the reference normalization table; no dataset or PBF cache.
-    return _unicode_name_contract()
-
-
-@lru_cache(maxsize=1)
-def _unicode_name_contract():
-    folds = {}
-    spaces = []
-    for codepoint in range(0x110000):
-        char = chr(codepoint)
-        folded = char.casefold()
-        if folded != char: folds[char] = folded
-        if char.isspace(): spaces.append(char)
-    return folds, ''.join(spaces)
 
 
 def _run_pbf_worker(command, mode, temporary, encoded, timeout, label):
