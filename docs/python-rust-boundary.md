@@ -108,3 +108,26 @@ model-only/full-graph API compatibility and reference-QA parity. Native integrat
 tests compare River-JSON, GeoJSON and SVG byte-for-byte against a full-graph
 transfer baseline across layouts, scales and link modes; they require the
 configured Rust test binary.
+
+
+## Staged publication compatibility
+
+The schema-87 switch in #570 exposed a worker-side assumption: publication
+accepted only a two-field batch envelope, while individual model stages retain
+additional working fields. The worker now also accepts completed staged values
+with schema version 1, matching `river_id`, and a live `dataset_snapshot` whose
+revision still matches the retained source. Graph/model validation is unchanged.
+Incomplete, foreign, missing-source and stale-source states are rejected; the
+projection does not mutate retained values or accounting. Two-field batch
+results remain independent of source lifetime.
+
+This correction changes the Rust binary. Rebuild the worker before testing
+native single-river publication. A changed binary hash can invalidate native
+build caches, so an incremental DACH run is not guaranteed to remain a cache hit.
+
+
+Verification of the staged compatibility correction: the old debug worker
+reproduced `publication requires graph and model`. After rebuilding, all five
+Rust publication tests passed and all 32 selected Python/worker/CLI tests passed,
+including the four previously skipped real-worker byte comparisons. This is a
+synthetic single-river check, not a full DACH build or performance measurement.
