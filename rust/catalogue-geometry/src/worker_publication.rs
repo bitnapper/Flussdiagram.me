@@ -77,8 +77,32 @@ impl Store {
         let object = value
             .as_object()
             .ok_or("publication requires graph and model")?;
-        if object.len() != 2 || !object.contains_key("model") || !object.contains_key("graph") {
+        if !object.contains_key("model") || !object.contains_key("graph") {
             return Err("publication requires graph and model".into());
+        }
+        // Batch results contain only graph/model. A completed single-river
+        // state also retains intermediate fields and its source binding.
+        if object.len() != 2 {
+            if object.get("schema_version") != Some(&json!(1))
+                || object.get("river_id").and_then(Value::as_str) != Some(river_id)
+            {
+                return Err("invalid staged publication state".into());
+            }
+            let snapshot = object
+                .get("dataset_snapshot")
+                .and_then(Value::as_object)
+                .ok_or("staged publication requires a dataset snapshot")?;
+            let dataset_key = snapshot
+                .get("key")
+                .and_then(Value::as_str)
+                .ok_or("invalid staged publication dataset key")?;
+            let (_, _, revision) = self
+                .datasets
+                .get(dataset_key)
+                .ok_or("staged publication source dataset is no longer retained")?;
+            if snapshot.len() != 2 || snapshot.get("revision") != Some(&json!(revision)) {
+                return Err("staged publication source dataset changed".into());
+            }
         }
         let model = &object["model"];
         let identity = model
@@ -225,6 +249,107 @@ mod tests {
         assert!(store.model_publication("model", "QOTHER", 87).is_err());
         assert!(store.model_publication("model", "QTEST", 86).is_err());
         assert!(store.model_publication("missing", "QTEST", 87).is_err());
+    }
+    fn retain_source(store: &mut Store) {
+        store
+            .retain_dataset(
+                "data".into(),
+                crate::pbf::Imported {
+                    nodes: HashMap::new(),
+                    ways: HashMap::new(),
+                    relations: HashMap::new(),
+                    node_tags: HashMap::new(),
+                    tag_orders: None,
+                    order: None,
+                },
+            )
+            .unwrap();
+    }
+    fn staged_example() -> Value {
+        let mut value = example();
+        value["schema_version"] = json!(1);
+        value["river_id"] = json!("QTEST");
+        value["dataset_snapshot"] = json!({"key":"data","revision":1});
+        value["intermediate"] = json!({"kept":"unchanged"});
+        value
+    }
+    #[test]
+    fn completed_staged_projection_matches_batch_without_mutation() {
+        let mut store = Store::empty(100000);
+        retain_source(&mut store);
+        let staged = staged_example();
+        store.put("staged".into(), staged.clone()).unwrap();
+        store.put("batch".into(), example()).unwrap();
+        let before = (
+            store.bytes,
+            store.dataset_bytes,
+            store.values.len(),
+            store.datasets.len(),
+        );
+        assert_eq!(
+            store.model_publication("staged", "QTEST", 87).unwrap(),
+            store.model_publication("batch", "QTEST", 87).unwrap()
+        );
+        assert_eq!(
+            (
+                store.bytes,
+                store.dataset_bytes,
+                store.values.len(),
+                store.datasets.len()
+            ),
+            before
+        );
+        assert_eq!(store.values["staged"].0, staged);
+        assert!(store.model_publication("staged", "QOTHER", 87).is_err());
+        // Replacing the same source key must invalidate the old revision.
+        retain_source(&mut store);
+        assert!(store.model_publication("staged", "QTEST", 87).is_err());
+        // Batch projections remain independent of the original source handle.
+        assert!(store.model_publication("batch", "QTEST", 87).is_ok());
+    }
+    #[test]
+    fn invalid_or_incomplete_staged_sources_are_rejected() {
+        for (field, value) in [
+            ("schema_version", json!(2)),
+            ("river_id", json!("QOTHER")),
+            ("dataset_snapshot", json!(null)),
+            ("dataset_snapshot", json!({"key":"missing","revision":1})),
+            ("dataset_snapshot", json!({"key":"data","revision":2})),
+            (
+                "dataset_snapshot",
+                json!({"key":"data","revision":1,"extra":true}),
+            ),
+            ("model", json!({"wikidata_id":"QOTHER"})),
+            ("graph", json!({})),
+        ] {
+            let mut store = Store::empty(100000);
+            retain_source(&mut store);
+            let mut staged = staged_example();
+            staged[field] = value;
+            store.put("staged".into(), staged.clone()).unwrap();
+            let before = (
+                store.bytes,
+                store.dataset_bytes,
+                store.values.len(),
+                store.datasets.len(),
+            );
+            assert!(store.model_publication("staged", "QTEST", 87).is_err());
+            assert_eq!(
+                (
+                    store.bytes,
+                    store.dataset_bytes,
+                    store.values.len(),
+                    store.datasets.len()
+                ),
+                before
+            );
+            assert_eq!(store.values["staged"].0, staged);
+        }
+        let mut store = Store::empty(100000);
+        let mut staged = staged_example();
+        staged.as_object_mut().unwrap().remove("model");
+        store.put("unfinished".into(), staged).unwrap();
+        assert!(store.model_publication("unfinished", "QTEST", 87).is_err());
     }
     #[test]
     fn non_wikidata_identity_uses_public_river_id() {
