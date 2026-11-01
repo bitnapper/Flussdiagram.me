@@ -3,15 +3,17 @@
 set -u -o pipefail
 
 usage() {
-  echo "Usage: $0 --label NAME [--report BUILD_REPORT_JSON] -- COMMAND [ARG ...]" >&2
+  echo "Usage: $0 --label NAME [--report BUILD_REPORT_JSON] [--pbf-summary] -- COMMAND [ARG ...]" >&2
   exit 2
 }
 
 label=
 report=
+pbf_summary=0
 while (( $# )); do
   case "$1" in
     --label) (( $# >= 2 )) || usage; label=$2; shift 2 ;;
+    --pbf-summary) pbf_summary=1; shift ;;
     --report) (( $# >= 2 )) || usage; report=$2; shift 2 ;;
     --) shift; break ;;
     *) usage ;;
@@ -72,7 +74,42 @@ PY
   fi
 fi
 
-if (( status != 0 )); then
+if (( pbf_summary )); then
+  report_summary=$(python3 - "$log_file" "$status" <<'PY'
+import re
+import sys
+
+updated, unchanged = [], []
+error = None
+# Universal newline reading also splits curl's carriage-return progress.
+with open(sys.argv[1], encoding="utf-8", errors="replace") as stream:
+    for line in stream:
+        line = line.strip()
+        if line.startswith("Aktualisiert: "):
+            updated.append(line.removeprefix("Aktualisiert: "))
+        elif line.startswith("Unverändert: "):
+            unchanged.append(line.removeprefix("Unverändert: "))
+        elif line.startswith("Fehler:") or re.match(r"^curl: \(\d+\)", line):
+            error = line[:400]
+print(f"{len(updated)} aktualisiert, {len(unchanged)} unverändert.")
+for label, names in (("Aktualisiert", updated), ("Unverändert", unchanged)):
+    if names:
+        suffix = f" (+{len(names) - 5} weitere)" if len(names) > 5 else ""
+        print(f"{label}: {', '.join(names[:5])}{suffix}")
+if sys.argv[2] != "0":
+    print(error or "Update abgebrochen; Details in der Konsolenausgabe.")
+PY
+  )
+fi
+
+if (( pbf_summary )); then
+  if (( status != 0 )); then
+    title="$label fehlgeschlagen (Exit $status)"
+  else
+    title="$label erfolgreich"
+  fi
+  body="Laufzeit: ${elapsed} s. ${report_summary}"
+elif (( status != 0 )); then
   title="$label fehlgeschlagen (Exit $status)"
   detail=$(tail -n 8 "$log_file")
   if (( ${#detail} > 1500 )); then

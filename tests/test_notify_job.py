@@ -8,6 +8,49 @@ import sys
 SCRIPT = Path(__file__).parents[1] / "scripts" / "notify-job.sh"
 
 
+def test_pbf_notification_excludes_curl_progress_and_reports_results(tmp_path):
+    output = '  % Total    % Received\n' + '\r  12  345M    0  123M' * 100
+    output += '\nAktualisiert: dach-latest.osm.pbf\nUnverändert: france-latest.osm.pbf\n'
+    result, notification = run_notified(tmp_path, [
+        '--label', 'PBF-Update', '--pbf-summary', '--', sys.executable, '-c',
+        f'print({output!r})',
+    ])
+    assert result.returncode == 0
+    assert 'PBF-Update erfolgreich' in notification
+    assert '1 aktualisiert, 1 unverändert.' in notification
+    assert 'dach-latest.osm.pbf' in notification
+    assert 'france-latest.osm.pbf' in notification
+    assert 'Laufzeit:' in notification
+    assert '% Total' not in notification and '345M' not in notification
+    assert len(notification) < 400
+
+
+def test_pbf_notification_reports_last_error_and_completed_downloads(tmp_path):
+    output = 'Aktualisiert: dach-latest.osm.pbf\n\r  0  999M\rcurl: (28) Operation timed out\n'
+    result, notification = run_notified(tmp_path, [
+        '--label', 'PBF-Update', '--pbf-summary', '--', sys.executable, '-c',
+        f'import sys; print({output!r}); sys.exit(28)',
+    ])
+    assert result.returncode == 28
+    assert 'fehlgeschlagen (Exit 28)' in notification
+    assert '1 aktualisiert, 0 unverändert.' in notification
+    assert 'curl: (28) Operation timed out' in notification
+    assert '999M' not in notification
+
+
+def test_pbf_notification_bounds_file_list_and_handles_unknown_failure(tmp_path):
+    output = ''.join(f'Unverändert: region-{i}.osm.pbf\n' for i in range(20))
+    result, notification = run_notified(tmp_path, [
+        '--label', 'PBF-Update', '--pbf-summary', '--', sys.executable, '-c',
+        f'import sys; print({output!r}); sys.exit(1)',
+    ])
+    assert result.returncode == 1
+    assert '0 aktualisiert, 20 unverändert.' in notification
+    assert '(+15 weitere)' in notification
+    assert 'Details in der Konsolenausgabe' in notification
+    assert 'region-19' not in notification
+
+
 def run_notified(tmp_path, arguments):
     mock = tmp_path / "apprise"
     mock.write_text('#!/bin/sh\nprintf "%s\\n" "$@" > "$NOTIFICATION_LOG"\n')
@@ -104,3 +147,44 @@ def test_progress_is_rewritten_through_notification_pipeline(tmp_path):
         os.close(master)
         if slave is not None:
             os.close(slave)
+
+
+def test_relay_emits_carriage_return_before_newline_or_eof(tmp_path):
+    import select
+    relay = SCRIPT.parents[1] / 'src/riverfahrplan/console_progress.py'
+    child = subprocess.Popen([sys.executable, str(relay), str(tmp_path/'log')],
+                             stdin=subprocess.PIPE, stdout=subprocess.PIPE)
+    try:
+        child.stdin.write(b'first update\r')
+        child.stdin.flush()
+        assert select.select([child.stdout], [], [], 3)[0], 'CR update was buffered'
+        assert os.read(child.stdout.fileno(), 4096) == b'first update\n'
+        child.stdin.write(b'\nsecond update\r\nlast update')
+        child.stdin.close()
+        child.wait(timeout=3)
+        assert child.stdout.read() == b'second update\nlast update\n'
+        assert (tmp_path/'log').read_text() == 'first update\nsecond update\nlast update\n'
+    finally:
+        if child.poll() is None:
+            child.kill()
+            child.wait()
+
+
+def test_curl_progress_rewrites_terminal_line():
+    import importlib.util
+    import io
+    module_path = SCRIPT.parents[1] / 'src/riverfahrplan/console_progress.py'
+    spec = importlib.util.spec_from_file_location('progress_check', module_path)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    class Terminal(io.StringIO):
+        def isatty(self):
+            return True
+    stream = Terminal()
+    writer = module.ProgressWriter(stream, relay=False)
+    writer.terminal = True
+    writer('  1  100M  1  1024k  0  0  100k  0  0:10:00')
+    writer('  2  100M  2  2048k  0  0  100k  0  0:10:00')
+    writer('Aktualisiert: dach-latest.osm.pbf')
+    assert stream.getvalue().count('\n') == 2
+    assert '\r  1' in stream.getvalue() and '\r  2' in stream.getvalue()
