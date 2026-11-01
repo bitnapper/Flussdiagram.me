@@ -6,7 +6,7 @@ repo_root=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
 cd "$repo_root"
 . "$repo_root/scripts/project-config.sh"
 if [ "${1-}" != "--download" ]; then
-    exec bash scripts/notify-job.sh --label PBF-Update -- sh "$0" --download "$@"
+    exec bash scripts/notify-job.sh --label PBF-Update --pbf-summary -- sh "$0" --download "$@"
 fi
 
 shift

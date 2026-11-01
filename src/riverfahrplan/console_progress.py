@@ -1,5 +1,6 @@
 """Single-line terminal progress, with plain and throttled redirected output."""
 import os
+import codecs
 import re
 import shutil
 import sys
@@ -21,7 +22,8 @@ class ProgressWriter:
             return
         message = message.rstrip('\n')
         match = re.match(r'^(GKZ-Prüfung:|Rust: processed|NLWKN:) (\d+)(?:/(\d+))?\b', message)
-        if match and not self.verbose:
+        curl_progress = re.match(r'^\s*\d+\s+\S+\s+\d+\s+\S+\s+\d+\s+', message)
+        if (match or curl_progress) and not self.verbose:
             if self.terminal:
                 # Leave one column free to avoid wrapping the progress line.
                 text = message[:max(1, shutil.get_terminal_size().columns - 1)]
@@ -30,10 +32,12 @@ class ProgressWriter:
                 self.stream.flush()
                 return
             now = self.clock()
-            previous = self.last.get(match[1])
-            if not self.relay and previous is not None and now - previous < 60 and match[2] != match[3]:
+            key = match[1] if match else 'curl'
+            complete = bool(match and match[2] == match[3])
+            previous = self.last.get(key)
+            if not self.relay and previous is not None and now - previous < 60 and not complete:
                 return
-            self.last[match[1]] = now
+            self.last[key] = now
         self.close()
         print(message, file=self.stream, flush=True)
 
@@ -50,10 +54,35 @@ class ProgressWriter:
         self.close()
 
 
+def progress_lines(stream):
+    """Yield CR updates immediately, including before a following LF arrives."""
+    decoder = codecs.getincrementaldecoder('utf-8')(errors='replace')
+    pending = ''
+    after_cr = False
+    while True:
+        chunk = stream.read1(8192)
+        text = decoder.decode(chunk, final=not chunk)
+        for character in text:
+            if character == '\n' and after_cr:
+                after_cr = False
+                continue
+            after_cr = character == '\r'
+            if character in '\r\n':
+                if pending or character == '\n':
+                    yield pending + '\n'
+                pending = ''
+            else:
+                pending += character
+        if not chunk:
+            break
+    if pending:
+        yield pending + '\n'
+
+
 def tee(log_path, *, verbose=False):
     """Notification pipeline: render on the terminal, retain plain log lines."""
     with open(log_path, 'w', encoding='utf-8') as log, ProgressWriter(relay=False, verbose=verbose) as display:
-        for line in sys.stdin:
+        for line in progress_lines(sys.stdin.buffer):
             log.write(line)
             log.flush()
             display(line)
