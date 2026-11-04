@@ -12,6 +12,23 @@ SIDE_ITEMS = {
     "left": "Q27834806",
     "right": "Q25303601",
 }
+
+
+def orographic_side(model, branch):
+    """Convert path-relative branch side to the bank looking downstream.
+
+    Native and reference builders store the main path mouth-to-source. Never
+    change the stored side: SVG layout depends on that upstream convention.
+    Validate endpoints so an unknown orientation cannot silently export a bank.
+    """
+    path = model.main_path
+    if branch.side not in SIDE_ITEMS or len(path) < 2 or model.source_node_id == model.mouth_node_id:
+        return None
+    if (path[0], path[-1]) == (model.mouth_node_id, model.source_node_id):
+        return {'left': 'right', 'right': 'left'}[branch.side]
+    if (path[0], path[-1]) == (model.source_node_id, model.mouth_node_id):
+        return branch.side
+    return None
 WATERWAY_ITEMS = {
     "river": "Q4022",
     "stream": "Q47521",
@@ -205,7 +222,10 @@ def build_import_proposal(model, retrieved, language="de", entities=None):
             *_split_names(tags.get("old_name")),
         ]))
         aliases = [alias for alias in aliases if alias != label]
-        side_item = SIDE_ITEMS.get(branch.side)
+        unsafe_direction = branch.qa_flags or any(
+            f.get('code') in {'reversed_main_way', 'mixed_main_way_direction'}
+            or f.get('severity') == 'error' for f in model.metadata.get('qa_findings', []))
+        side_item = None if is_waterbody or unsafe_direction else SIDE_ITEMS.get(orographic_side(model, branch))
         coordinate = (
             {
                 "latitude": branch.junction_lat,

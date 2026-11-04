@@ -11,7 +11,7 @@ from .model_io import load_river_model_file
 from .wikidata_waterbodies import load_import_model, relation_candidates
 from .web_assets import DEFAULT_SITE_URL, _site_url
 from .wikidata_gkz import QID, _write, fetch_entities
-from .wikidata_import import (SIDE_ITEMS, _existing_wikidata_ids,
+from .wikidata_import import (SIDE_ITEMS, orographic_side, _existing_wikidata_ids,
                               _quickstatements_reference, _quickstatements_value, _quickstatements_source_lines)
 
 
@@ -130,6 +130,19 @@ def _existing(entity, prop, target, qualifiers, references, *, junction_verified
         elif len(values) != 1 or not _equal(_value(values[0]), expected, unit):
             actual = [_value(value) for value in values]
             detail = f'{prop_id} weicht ab: vorhanden={json.dumps(actual, ensure_ascii=False, sort_keys=True)}, berechnet={json.dumps(expected, ensure_ascii=False, sort_keys=True)}'
+            if prop_id == 'P3871':
+                bank_names = {value: key for key, value in SIDE_ITEMS.items()}
+                bank_names.update({'Q27834918': 'right', 'Q25303600': 'left'})
+                names = {'left': 'links', 'right': 'rechts'}
+                old = ', '.join(names.get(bank_names.get(v.get('id')), str(v))
+                                if isinstance(v, dict) else str(v) for v in actual)
+                new = names.get(bank_names.get(expected), expected)
+                detail += f'; orografische Seite: vorhanden {old}, erwartet {new} (stromabwärts); falschen P3871-Qualifikator nach Prüfung ersetzen, nicht zusätzlich ergänzen'
+                statement_id = matching[0].get('id', '')
+                if isinstance(statement_id, str) and '$' in statement_id:
+                    owner = statement_id.split('$', 1)[0]
+                    if QID.fullmatch(owner):
+                        detail += f'; Aussage: https://www.wikidata.org/wiki/{owner}#' + statement_id.replace('$', '-')
             if prop_id == 'P625' and len(actual) == 1:
                 comparison = _coordinate_comparison(actual[0], expected)
                 if comparison is not None:
@@ -311,9 +324,10 @@ def build_export(model, entities, *, diagram_retrieved=None, osm_retrieved=None,
         ]
         # P2148 is stationing on the receiving river and belongs only to its
         # P974 statement, never to the tributary's P403 mouth statement.
+        bank = orographic_side(model, branch)
         metric_problem = (
             'Hauptlauf-/Richtungs-QA: Kilometer und Seite prüfen' if unsafe_main or branch.qa_flags else
-            'Seite unbekannt' if branch.side not in SIDE_ITEMS else
+            'Seite oder Hauptlaufrichtung unbekannt' if bank is None else
             'Ungültige Hauptlauf-Entfernung' if not valid_km else None)
         node_problem = ('Verbindungsnode/Koordinaten fehlen oder sind ungültig'
                         if not valid_coords or isinstance(node, bool)
@@ -321,7 +335,7 @@ def build_export(model, entities, *, diagram_retrieved=None, osm_retrieved=None,
         metric_qualifiers = []
         if not metric_problem:
             metric_qualifiers += [('P2148', round(branch.junction_km, 2), 'Q828224'),
-                           ('P3871', SIDE_ITEMS[branch.side], None)]
+                           ('P3871', SIDE_ITEMS[bank], None)]
         specs = [(main, 'P974', qid, node_problem or metric_problem),
                  (qid, 'P403', main, node_problem)]
         for subject, prop, target, blocked in specs:
