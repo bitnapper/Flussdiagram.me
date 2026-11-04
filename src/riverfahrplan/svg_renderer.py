@@ -2904,6 +2904,14 @@ def render_svg(
     # Independently classified side_stream branches are deliberately retained.
     if native_publication and (backend != 'rust' or retained_model_key is None):
         raise ValueError('native publication SVG requires its held native model')
+    if native_publication:
+        from .native_svg import render_retained_svg
+        return render_retained_svg(model, output, debug=debug,
+            show_unnamed_tributaries=show_unnamed_tributaries, show_fish_passes=show_fish_passes,
+            legend=legend, layout_preset=layout_preset, vertical_scale=vertical_scale,
+            stylesheet_path=stylesheet_path, stylesheet_reference=stylesheet_reference,
+            embedded=embedded, waterway_link_mode=waterway_link_mode,
+            rust_command=rust_command, retained_model_key=retained_model_key)
     if not native_publication:
         model = replace(
             model,
@@ -2913,29 +2921,9 @@ def render_svg(
             source_waterbody=(None if model.source_waterbody is not None
                               and model.source_waterbody.kind == "oxbow" else model.source_waterbody),
         )
-    output = Path(output)
-    try:
-        layout = SVG_LAYOUT_PRESETS[layout_preset]
-    except KeyError as exc:
-        choices = ", ".join(sorted(SVG_LAYOUT_PRESETS))
-        raise ValueError(
-            f"Unbekanntes SVG-Layout-Preset {layout_preset!r}; verfügbar: {choices}"
-        ) from exc
-    if waterway_link_mode not in WATERWAY_LINK_MODES:
-        choices = ", ".join(WATERWAY_LINK_MODES)
-        raise ValueError(
-            f"Unbekannter Gewässer-Linkmodus {waterway_link_mode!r}; "
-            f"verfügbar: {choices}"
-        )
-    if stylesheet_path is not None and stylesheet_reference is not None:
-        raise ValueError(
-            "stylesheet_path und stylesheet_reference schließen sich gegenseitig aus"
-        )
-    if stylesheet_reference is None:
-        stylesheet = Path(stylesheet_path) if stylesheet_path else DEFAULT_STYLESHEET
-        css = stylesheet.read_text(encoding="utf-8")
-    else:
-        css = None
+    from .svg_output import prepare_output
+    output, layout, css = prepare_output(output, layout_preset, waterway_link_mode,
+                                          stylesheet_path, stylesheet_reference)
 
     from .backend_selection import validate_backend
     validate_backend(backend, rust_command)
