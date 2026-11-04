@@ -179,3 +179,19 @@ Die Tests sperren den Referenzrenderer während eines echten Adapteraufrufs mit
 simulierter Worker-Datei. Sie prüfen Optionsweitergabe, alle Layouts/Linkmodi,
 CSS und Ablehnung fehlerhafter Hashes. Diese Tests ersetzen keinen neuen
 Rust-Geometrie- oder Performancevergleich. Rust-Code und Cache bleiben unverändert.
+
+### Durchgängige Abnahme mit echtem Worker
+
+`tests/test_native_cli_isolation_integration.py` startet die CLI in einem neuen
+Python-Prozess und sperrt dabei NetworkX, Python-Graph/Hydrologie, die
+Referenzpipeline, Referenz-QA und den Python-SVG-Renderer. Gleichzeitig sind
+vollständiger Modell-/Graphtransfer und `RiverModel.from_dict` verboten.
+Die tatsächlichen Rust-Dateien werden für alle drei Layouts und vier Linkmodi
+byteweise mit der bisherigen nativen Pipeline verglichen (River-JSON, GeoJSON,
+SVG). Damit werden Importgrenzen und Ausgabeparität gemeinsam geprüft.
+
+Der bestehende CI-Job `catalogue-rust` baut den Worker und setzt
+`RIVERFAHRPLAN_TEST_RUST_COMMAND` für die komplette pytest-Suite unter Python
+3.10, 3.12 und 3.14. Der Test läuft dort automatisch mit. Ohne diese Variable
+wird er wie die übrigen optionalen Worker-Tests übersprungen. Er ersetzt keinen
+DACH-Lasttest und misst weder Geschwindigkeit noch Spitzenverbrauch.
