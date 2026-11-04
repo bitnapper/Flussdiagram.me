@@ -119,3 +119,23 @@ class SingleNativePublicationTests(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+
+
+def test_retained_model_lives_until_publication_finishes_and_cleans_up_errors():
+    worker = Worker()
+    with patch.object(native_model, '_restore', side_effect=AssertionError('model decoded')):
+        with native_model.retained_native_model(None, 'Q1', rust_command=worker) as (session, key):
+            assert session is worker
+            assert key.startswith('native-model-')
+            assert not any(c[0] in {'drop', 'get', 'publication'} for c in worker.calls)
+    assert len([c for c in worker.calls if c[0] == 'drop']) == 2
+    worker = Worker()
+    worker.fail_drop = True
+    try:
+        with native_model.retained_native_model(None, 'Q1', rust_command=worker):
+            raise RuntimeError('publication failed')
+    except RuntimeError as error:
+        assert str(error) == 'publication failed'
+    else:
+        raise AssertionError('publication failure was swallowed')
+    assert len([c for c in worker.calls if c[0] == 'drop']) == 2

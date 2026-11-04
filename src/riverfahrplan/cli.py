@@ -235,7 +235,10 @@ def main():
             if args.osm_output:
                 write_dataset_file(dataset, args.osm_output, progress=progress)
 
-            from .pipeline import process
+            if args.model_backend == "native":
+                from .native_publication import process_single as process
+            else:
+                from .pipeline import process
 
             model = process(
                 args.wikidata_id,
@@ -255,7 +258,8 @@ def main():
                 waterway_link_mode=link_mode,
                 geojson_path=args.geojson_output,
                 **({} if args.model_backend == "python" else
-                   {"model_backend": args.model_backend, "rust_command": args.rust_command}),
+                   ({"rust_command": args.rust_command} if args.model_backend == "native" else
+                    {"model_backend": args.model_backend, "rust_command": args.rust_command})),
             )
         outputs = [
             f"Fertig: {model.name} ({model.wikidata_id}), "

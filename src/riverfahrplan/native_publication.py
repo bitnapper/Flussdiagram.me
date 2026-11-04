@@ -66,6 +66,48 @@ def read_view(session, key, river_id):
         source_waterbody=None if source is None else SimpleNamespace(**source))
 
 
+def process_single(river_id, dataset, river_json_path, svg_path, *, rust_command,
+                   progress=None, geojson_path=None, **svg_options):
+    """Publish a single river while its complete model remains in Rust."""
+    from .native_model import retained_native_model, restore_native_metadata
+    from .osm_metadata_rust import collect as collect_metadata
+    from .model_qa_rust import collect as collect_qa
+    from .pipeline import _report_model_diagnostics
+    from .json_writer_rust import write_model_json
+    from .geojson import write_river_geojson
+    from .svg_renderer import render_svg
+    progress = progress or (lambda message: None)
+    progress('Hydrologie: berechne vollständiges Modell im nativen Worker …')
+    with retained_native_model(dataset, river_id, rust_command=rust_command) as (session, key):
+        view = read_view(session, key, river_id)
+        # Only metadata crosses the boundary, not events/branches or the graph.
+        model = SimpleNamespace(**vars(view), metadata=restore_native_metadata(
+            session.get(key, pointer='/model/metadata')))
+        progress(f'Graph: {view.node_count} Knoten, {view.edge_count} Kanten')
+        model.metadata['osm_objects'] = collect_metadata(dataset, model, None,
+            backend='rust', rust_command=session, reference=None, retained_model_key=key)
+        progress(f'Hydrologie: Hauptlauf {view.main_length_km:.1f} km, {view.event_count} Ereignisse, '
+                 f'{view.branch_count} Nebenäste, {view.passage_count} durchflossene Abschnitte')
+        findings = collect_qa(dataset, None, model, backend='rust', rust_command=session,
+                              reference=None, retained_model_key=key)
+        model.metadata['qa_findings'] = [finding.as_dict() for finding in findings]
+        for finding in findings:
+            progress(f'QA-Hinweis [{finding.code}]: {finding.message}')
+        _report_model_diagnostics(view.diagnostic_branches, view.source_waterbody,
+                                  view.source_node_id, model.metadata, progress)
+        write_model_json(model, river_json_path, backend='rust', rust_command=session,
+                         retained_model_key=key)
+        progress(f'River-JSON: geschrieben nach {Path(river_json_path)}')
+        if geojson_path is not None:
+            write_river_geojson(model, dataset, geojson_path, progress=progress,
+                backend='rust', rust_command=session, retained_model_key=key)
+        progress('SVG: rendere Fahrplan …')
+        render_svg(view, svg_path, backend='rust', rust_command=session,
+                   retained_model_key=key, native_publication=True, **svg_options)
+        progress(f'SVG: geschrieben nach {Path(svg_path)}')
+        return view
+
+
 def process_prepared(river_id, dataset, river_json_path, svg_path, key, session,
                      prepared_metadata, prepared_geojson, prepared_qa, *, progress=None,
                      phase_timings=None, geojson_path=None, **svg_options):

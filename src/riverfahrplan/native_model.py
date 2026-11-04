@@ -1,5 +1,5 @@
 """Complete native hydrology; Python acquires, transports and restores records."""
-from contextlib import nullcontext
+from contextlib import nullcontext, contextmanager
 import sys
 import time
 from uuid import uuid4
@@ -22,7 +22,13 @@ def _branch_order(branch):
 def _restore(value):
     """Restore established field order at the serialization boundary."""
     for branch in value['branches']:_branch_order(branch)
-    value['metadata']=m=_record(value['metadata'],('main_way_count','terminal_parent_connection',
+    value['metadata'] = restore_native_metadata(value['metadata'])
+    return RiverModel.from_dict(value)
+
+
+def restore_native_metadata(metadata):
+    """Preserve metadata serialization order without decoding the model."""
+    m=_record(metadata,('main_way_count','terminal_parent_connection',
         'terminal_connection_diagnostics','underground_main_sections','node_count','edge_count',
         'suppressed_mouth_way_ids','unresolved_side_stream_components','source_waterbody_candidates',
         'source_formation_candidates','source_formation_rejected_reason','incomplete_side_stream_paths'))
@@ -34,7 +40,7 @@ def _restore(value):
         ('source_formation_candidates',('name','way_ids','relation_id','wikidata_id','destination')),
         ('incomplete_side_stream_paths',('way_id','missing_segments','node_ids'))]:
         if key in m:m[key]=[_record(d,order) for d in m[key]]
-    return RiverModel.from_dict(value)
+    return m
 
 
 def native_model_result(dataset,river_id,*,rust_command,way_river_ids=None,stage_timings=None,pbf=False,osmium_command='osmium',timeout=300,include_graph=True,retained_dataset_key=None,publication_graph=False):
@@ -46,6 +52,21 @@ def native_model_result(dataset,river_id,*,rust_command,way_river_ids=None,stage
     """
     if publication_graph and not include_graph:
         raise ValueError("Publication graph facts require include_graph=True")
+    with retained_native_model(dataset, river_id, rust_command=rust_command,
+            way_river_ids=way_river_ids, stage_timings=stage_timings, pbf=pbf,
+            osmium_command=osmium_command, timeout=timeout,
+            retained_dataset_key=retained_dataset_key) as (session, model_key):
+        if publication_graph:
+            return read_retained_native_publication(session, model_key, river_id)
+        graph = _decode(session.get(model_key, pointer='/graph')) if include_graph else None
+        return graph, _restore(session.get(model_key, pointer='/model'))
+
+
+@contextmanager
+def retained_native_model(dataset, river_id, *, rust_command, way_river_ids=None,
+                          stage_timings=None, pbf=False, osmium_command='osmium',
+                          timeout=300, retained_dataset_key=None):
+    """Keep the completed model alive through publication; release owned handles."""
     if retained_dataset_key is not None and (pbf or not isinstance(rust_command,RustWorkerSession)):
         raise ValueError('A retained dataset requires its caller-owned worker session')
     context=nullcontext(rust_command) if isinstance(rust_command,RustWorkerSession) else RustWorkerSession(rust_command)
@@ -63,10 +84,7 @@ def native_model_result(dataset,river_id,*,rust_command,way_river_ids=None,stage
             for stage in ('features','connections','transfers','side_networks','branches','finalize'):
                 options={'way_river_ids':way_river_ids} if stage=='finalize' else {}
                 timed('native_'+stage+'_seconds',lambda stage=stage,options=options:getattr(session,'dataset_model_'+stage)(key,model_key,save_as=model_key,timeout=timeout,**options))
-            if publication_graph:
-                return read_retained_native_publication(session, model_key, river_id)
-            graph=_decode(session.get(model_key,pointer='/graph')) if include_graph else None
-            return graph,_restore(session.get(model_key,pointer='/model'))
+            yield session, model_key
         finally:
             failed=sys.exc_info()[0] is not None
             for handle in ((model_key,) if retained_dataset_key is not None else (model_key,key)):

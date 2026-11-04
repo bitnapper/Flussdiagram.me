@@ -71,3 +71,61 @@ def test_native_output_matches_full_graph_transfer(worker, tmp_path, monkeypatch
     assert actual.as_dict() == expected.as_dict()
     for name in ('river.json', 'river.geojson', 'river.svg'):
         assert (tmp_path/'compact'/name).read_bytes() == (tmp_path/'full'/name).read_bytes()
+
+
+@pytest.mark.parametrize('layout,scale,link_mode,embedded', [
+    ('compact', 'uniform', 'direct', False),
+    ('wide', 'proportional', 'none', False),
+    ('metro', 'uniform', 'host', True),
+    ('metro', 'proportional', 'standalone', False),
+])
+@pytest.mark.parametrize('geojson', [False, True])
+def test_single_retained_publication_avoids_model_restore(worker, tmp_path, monkeypatch,
+                                                        layout, scale, link_mode, embedded, geojson):
+    from riverfahrplan.native_publication import process_single
+    from riverfahrplan.worker_session import RustWorkerSession
+    dataset = load_dataset_file(FIXTURE)
+    options = dict(layout_preset=layout, vertical_scale=scale, waterway_link_mode=link_mode,
+                   embedded=embedded, debug=True, legend=True, show_unnamed_tributaries=True,
+                   show_fish_passes=True, stylesheet_reference='custom.css' if geojson else None)
+    expected_messages, actual_messages = [], []
+    for name in ('before', 'after'):
+        (tmp_path/name).mkdir()
+    before, after = tmp_path/'before', tmp_path/'after'
+    expected = pipeline.process('QTEST', dataset, before/'river.json', before/'river.svg',
+        model_backend='native', rust_command=worker, progress=expected_messages.append,
+        geojson_path=before/'river.geojson' if geojson else None, **options)
+    def forbidden(*args, **kwargs):
+        raise AssertionError('full Python model/graph reconstruction')
+    monkeypatch.setattr(native_model, '_restore', forbidden)
+    monkeypatch.setattr(native_model, '_decode', forbidden)
+    original_get = RustWorkerSession.get
+    def guarded_get(self, key, *, pointer='', **kwargs):
+        assert pointer == '/model/metadata'
+        return original_get(self, key, pointer=pointer, **kwargs)
+    monkeypatch.setattr(RustWorkerSession, 'get', guarded_get)
+    actual = process_single('QTEST', dataset, after/'river.json', after/'river.svg',
+        rust_command=worker, progress=actual_messages.append,
+        geojson_path=after/'river.geojson' if geojson else None, **options)
+    assert (actual.name, actual.wikidata_id, actual.main_length_km) == (
+        expected.name, expected.wikidata_id, expected.main_length_km)
+    for name in ['river.json', 'river.svg'] + (['river.geojson'] if geojson else []):
+        assert (before/name).read_bytes() == (after/name).read_bytes()
+    assert [s.replace(str(before), 'OUT') for s in expected_messages] == [
+        s.replace(str(after), 'OUT') for s in actual_messages]
+
+
+def test_native_cli_uses_retained_model(worker, tmp_path, monkeypatch, capsys):
+    import sys
+    from riverfahrplan import cli
+    def forbidden(*args, **kwargs):
+        raise AssertionError('CLI reconstructed full model')
+    monkeypatch.setattr(native_model, '_restore', forbidden)
+    monkeypatch.setattr(pipeline, 'process', forbidden)
+    monkeypatch.setattr(sys, 'argv', ['riverfahrplan', 'QTEST', '--osm-input', str(FIXTURE),
+        '--model-backend', 'native', '--rust-command', str(worker),
+        '--river-json-output', str(tmp_path/'river.json'), '--svg-output', str(tmp_path/'river.svg'),
+        '--quiet'])
+    assert cli.main() == 0
+    assert (tmp_path/'river.json').is_file() and (tmp_path/'river.svg').is_file()
+    assert 'Fertig:' in capsys.readouterr().out
