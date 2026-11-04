@@ -72,7 +72,7 @@ def process_single(river_id, dataset, river_json_path, svg_path, *, rust_command
     from .native_model import retained_native_model, restore_native_metadata
     from .osm_metadata_rust import collect as collect_metadata
     from .model_qa_rust import collect as collect_qa
-    from .pipeline import _report_model_diagnostics
+    from .model_diagnostics import report_model_diagnostics as _report_model_diagnostics
     from .json_writer_rust import write_model_json
     from .geojson import write_river_geojson
     from .svg_renderer import render_svg
@@ -112,7 +112,7 @@ def process_prepared(river_id, dataset, river_json_path, svg_path, key, session,
                      prepared_metadata, prepared_geojson, prepared_qa, *, progress=None,
                      phase_timings=None, geojson_path=None, **svg_options):
     from .prepared_metadata import read
-    from .pipeline import _report_model_diagnostics
+    from .model_diagnostics import report_model_diagnostics as _report_model_diagnostics
     from .json_writer_rust import write_model_json
     from .geojson import write_river_geojson
     from .svg_renderer import render_svg

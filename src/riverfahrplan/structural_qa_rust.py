@@ -34,7 +34,7 @@ def collect(dataset, selected_ids, *, backend, rust_command, reference):
 
 
 def decode(value):
-    from .qa import QaFinding
+    from .qa_finding import QaFinding
     codes = {"multiple_main_relations", "waterway_relation_without_main_stream",
              "nested_main_relation_unsupported", "unknown_waterway_member_role",
              "duplicate_main_relation_members", "missing_main_relation_members",
