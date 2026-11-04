@@ -149,3 +149,18 @@ bleiben Python; diese Änderung entfernt keine Python-Referenzalgorithmen.
 Der regionale DACH-Build wird dadurch nicht beschleunigt. Es wird kein neues
 Rust-Protokoll benötigt, aber der Worker muss die bereits eingeführte
 Unterstützung für gestufte Publikationsmodelle aus PR #572 enthalten.
+
+### Importgrenze der nativen Veröffentlichung
+
+`model_diagnostics` enthält die gemeinsamen Status-/Diagnosemeldungen,
+`qa_finding` den neutralen QA-Ergebnisdatensatz. Native Publikations- und
+QA-Adapter importieren diese Hilfen direkt und laden dafür weder `pipeline`
+noch die Python-Graph-/Hydrologieimplementierung oder NetworkX.
+`pipeline._report_model_diagnostics` und `qa.QaFinding` bleiben als Aliase
+für bisherige Aufrufer erhalten. Die Referenzalgorithmen selbst bleiben für
+`python` und `compare` verfügbar.
+
+Ein isolierter Test sperrt die Referenzimporte auch während der nativen
+Einzelgewässer-Publikationssteuerung. Dabei werden Worker und Dateischreiber
+ersetzt; QA-Dekodierung und Diagnoseausgabe laufen tatsächlich. Dies ist ein
+Importgrenzentest, kein zusätzlicher Rust-/DACH-Performance-Nachweis.

@@ -4,7 +4,7 @@ from .structural_qa_rust import reference_id
 
 
 def collect(dataset, result, model, *, backend, rust_command, reference, retained_model_key=None, prepared_qa=None):
-    from .qa import QaFinding
+    from .qa_finding import QaFinding
     if backend not in {"python", "rust", "compare"}:
         raise ValueError("unknown model QA backend")
     if backend == "python":
