@@ -131,3 +131,21 @@ reproduced `publication requires graph and model`. After rebuilding, all five
 Rust publication tests passed and all 32 selected Python/worker/CLI tests passed,
 including the four previously skipped real-worker byte comparisons. This is a
 synthetic single-river check, not a full DACH build or performance measurement.
+
+### Einzelgewässer: gehaltenes Modell bis zur Ausgabe
+
+Der Rohdatenpfad der CLI mit `--model-backend native` verwendet
+`native_publication.process_single`. Ein gemeinsamer Context Manager hält
+Datensatz und fertiges Modell bis nach QA, River-JSON, optionalem GeoJSON und
+SVG im Worker. Python liest nur Schema-124-Fakten sowie Modellmetadaten;
+`RiverModel.from_dict`, der vollständige Modelltransfer und die Graphdekodierung
+entfallen in diesem Pfad. Die vorhandenen Adapter prüfen weiterhin Identität,
+Diagnoseherkunft und Ausgabedateien. Auch bei Publikationsfehlern werden die
+gehaltenen Handles freigegeben.
+
+CLI-Standard (`python`), `rust`/`compare`, gespeicherte Modelle und die bisherige
+`pipeline.process`-API behalten ihre Verträge. Akquise, Adapter und Metadaten
+bleiben Python; diese Änderung entfernt keine Python-Referenzalgorithmen.
+Der regionale DACH-Build wird dadurch nicht beschleunigt. Es wird kein neues
+Rust-Protokoll benötigt, aber der Worker muss die bereits eingeführte
+Unterstützung für gestufte Publikationsmodelle aus PR #572 enthalten.
