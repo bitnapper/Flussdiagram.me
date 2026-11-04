@@ -17,6 +17,67 @@ def fixture():
     return model, entities
 
 
+@pytest.mark.parametrize('stored,expected', [('left', 'Q25303601'), ('right', 'Q27834806')])
+def test_upstream_model_side_is_converted_for_both_statements(stored, expected):
+    model, entities = fixture()
+    model.main_path = [1, 5, 9]  # actual builder order: mouth -> source
+    model.branches[0].side = stored
+    before = deepcopy(model)
+    lines, _ = export(model, entities)
+    assert len(lines) == 4
+    assert all(f'|P3871|{expected}|' in line for line in lines)
+    assert model == before  # SVG still needs the path-relative side
+
+
+def test_old_inverted_imports_are_detected_in_both_directions():
+    model, entities = fixture()
+    complete(entities)  # old exporter wrote right, same as the stored side
+    model.main_path = [1, 5, 9]
+    before = deepcopy(entities)
+    lines, rows = export(model, entities)
+    assert not lines
+    assert len(rows) == 2 and all(row['status'] == 'review' for row in rows)
+    for row in rows:
+        assert 'vorhanden rechts, erwartet links' in row['reason']
+        assert 'ersetzen, nicht zusätzlich ergänzen' in row['reason']
+        assert 'https://www.wikidata.org/wiki/Q100#Q100-statement' in row['reason']
+    assert entities == before
+    # After manual correction, rerunning must not add duplicate qualifiers.
+    for entity in entities.values():
+        for claims in entity['claims'].values():
+            for statement in claims:
+                statement['qualifiers']['P3871'] = [snak({'id': 'Q27834806'})]
+    assert export(model, entities)[0] == []
+
+
+@pytest.mark.parametrize('path', [[], [1], [5, 1, 9], [9, 1, 5]])
+def test_unknown_path_direction_never_exports_a_bank(path):
+    model, entities = fixture()
+    model.main_path = path
+    lines, rows = export(model, entities)
+    assert all('|P3871|' not in line for line in lines)
+    assert any(row['status'] == 'review' for row in rows)
+
+
+@pytest.mark.parametrize('flow', [(0, 1), (1, 0), (0, -1), (-1, 0)])
+@pytest.mark.parametrize('bank', ['left', 'right'])
+def test_geometric_bank_in_all_flow_directions(flow, bank):
+    from types import SimpleNamespace
+    from riverfahrplan.side_networks import branch_side_python
+    dx, dy = flow
+    # Main flow source -> junction -> mouth. Left is a 90-degree turn.
+    bx, by = (-dy, dx) if bank == 'left' else (dy, -dx)
+    nodes = {i: SimpleNamespace(lon=x, lat=y) for i, x, y in
+             [(9, -dx, -dy), (5, 0, 0), (1, dx, dy), (30, bx, by)]}
+    model, entities = fixture()
+    model.main_path = [1, 5, 9]
+    model.branches[0].side = branch_side_python(
+        SimpleNamespace(nodes=nodes), model.main_path, 5, [30, 5], set(model.main_path))
+    lines, _ = export(model, entities)
+    expected = 'Q27834806' if bank == 'left' else 'Q25303601'
+    assert all(f'|P3871|{expected}|' in line for line in lines)
+
+
 def export(model, entities, **kw):
     return build_export(model, entities, **({'diagram_retrieved': '2026-09-29',
                                            'osm_retrieved': '2026-09-28'} | kw))

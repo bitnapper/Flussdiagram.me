@@ -17,7 +17,7 @@ Vor einem Import die Prüfliste und QuickStatements ansehen. Bei API-Fehlern wer
 
 - Hauptfluss: `P974` → Nebenfluss.
 - Nebenfluss: `P403` → Hauptfluss.
-- Nur die Mündungsaussage (`P403`) erhält `P625` als Koordinate des Zusammenflusses. Die Nebenflussaussage (`P974`) erhält keine Koordinaten. Beide Richtungen erhalten `P2148` (Entfernung des Anschlusses von der Mündung des **aufnehmenden Hauptflusses**) und `P3871` (linkes/rechtes Ufer des Hauptflusses, stromabwärts gesehen). Es wird keine allgemeine Koordinate am Gewässeritem hinzugefügt.
+- Nur die Mündungsaussage (`P403`) erhält `P625` als Koordinate des Zusammenflusses. Die Nebenflussaussage (`P974`) erhält keine Koordinaten. Nur `P974` erhält `P2148` (Entfernung des Anschlusses von der Mündung des **aufnehmenden Hauptflusses**). Beide Richtungen erhalten `P3871` (linkes/rechtes Ufer des Hauptflusses, stromabwärts gesehen). Es wird keine allgemeine Koordinate am Gewässeritem hinzugefügt.
 - Beide Richtungen erhalten zwei getrennte Quellengruppen: Hauptflussdiagramm mit `#wikidata=Q…` und `P813`; sowie OpenStreetMap (`P248=Q936`), Kennung des verbindenden Nodes (`P11693`), ohne zusätzliche Node-URL und `P813`. Die QuickStatements-Ausgabe schreibt für jede Quellengruppe eine eigene Befehlszeile mit derselben Aussage. OSM und flussdiagram.me stehen niemals gemeinsam in einer Befehlszeile. Die bisherige `!S…`-Trennung wird nicht mehr verwendet.
 
 Die Entfernung übernimmt ausschließlich `junction_km` aus der Hauptlaufberechnung und wird auf 0,01 km gerundet. Dies ist eine aus OSM abgeleitete Entfernung, keine amtliche Stationierung. Die QuickStatements-Einheit lautet beispielsweise `+6.63U828224`, **ohne Q hinter U**. Der Abgleich akzeptiert Kilometer sowie Meter mit maximal 0,005 km Abweichung; Koordinaten werden auf der Erde mit 0,0000001 Grad Toleranz verglichen. Bei Hauptlauf-/Richtungsfehlern oder Anschluss-QA werden Kilometer und Seite zur Prüfung zurückgestellt. Eine eindeutige Rückverknüpfung mit gültigem Anschlussnode und gültigen Koordinaten kann weiterhin ohne diese unsicheren Qualifikatoren exportiert werden; die Prüfliste nennt die ausgelassenen Angaben.
@@ -72,3 +72,27 @@ Beide Werkzeuge prüfen zusätzlich `P402` für das betrachtete Gewässer und de
 Alle Ausgaben bleiben lokale Vorschläge. Keines der Werkzeuge schreibt unmittelbar nach Wikidata. Nach einem Import erneut exportieren und gegen den aktuellen Wikidata-Stand prüfen.
 
 Kilometerwerte für Länge (P2043) und Entfernung von der Mündung (P2148) werden in QuickStatements mit zwei Dezimalstellen ausgegeben. Vorhandene Importvorschläge werden beim Serialisieren ebenfalls gerundet; Meterwerte dieser beiden Eigenschaften werden dabei in Kilometer umgerechnet. Die interne Hauptpfadberechnung und Koordinaten werden nicht gerundet. Es werden keine zusätzlichen Längenaussagen ohne vorhandenen Vorschlag erfunden.
+
+## Korrektur vertauschter orografischer Seiten
+
+Die interne Astseite `branch.side` bezieht sich auf die Reihenfolge des
+Hauptpfads. Die produktiven Builder speichern diesen von der Mündung zur Quelle,
+also stromaufwärts. Beim Wikidata-Export wird diese Seite nun in die orografische
+Seite (stromabwärts gesehen) umgerechnet. Das gilt für `P974` und `P403` sowie
+Vorschläge für neue Gewässer. Die SVG-Seiten und gespeicherten Modelle bleiben
+unverändert. Bei nicht prüfbarer Pfadrichtung wird kein `P3871` ausgegeben.
+
+Vor dem Fix erzeugte QuickStatements-Dateien nicht weiter importieren. Ein
+Rust-Neubuild oder erneuter PBF-Build ist dafür nicht erforderlich: den Export
+mit den vorhandenen `river.json`-Dateien erneut ausführen. Mit `--recursive`
+werden auch lokal vorhandene Nebenflussmodelle geprüft.
+
+Bereits übernommene Seitenfehler erscheinen in der Prüfliste mit vorhandenem
+und erwartetem Ufer (links/rechts, stromabwärts) und einem Link auf die konkrete
+Wikidata-Aussage. Den betroffenen `P3871`-Qualifikator dort nach Prüfung ersetzen,
+nicht die ganze Aussage löschen und nicht einen zweiten Seitenwert hinzufügen.
+Andere Qualifikatoren und Quellen erhalten. Anschließend den Export erneut
+aufrufen; korrigierte Seiten dürfen nicht erneut als Konflikt erscheinen.
+Der Export schreibt selbst nicht nach Wikidata und überschreibt keine
+konkurrierenden Angaben automatisch. Ohne die betroffenen Modelle und aktuellen
+Wikidata-Aussagen ist keine vollständige Liste bereits importierter Fehler möglich.

@@ -1,5 +1,17 @@
 import json
+from copy import deepcopy
 from datetime import date
+
+
+def test_new_item_export_converts_upstream_side_without_changing_model():
+    model = model_with_tributaries()
+    model.main_path = [1, 6, 5, 9]
+    before = deepcopy(model)
+    proposal = build_import_proposal(model, '2026-09-29')
+    lines = proposal_to_quickstatements(proposal, allow_unverified=True)
+    assert 'P3871|Q25303601' in lines  # stored left is downstream right
+    assert 'P3871|Q27834806' not in lines
+    assert model == before
 
 from riverfahrplan.model import MouthReceiver, RiverBranch, RiverModel
 from riverfahrplan.wikidata_import import (
