@@ -1,7 +1,7 @@
 """Native selection with a temporary adapter for NetworkX view iteration."""
 import math
 
-import networkx as nx
+from importlib.metadata import version as distribution_version
 
 from .graph_rust import _run
 from .native_contracts import ID_ORDER_CONTRACT
@@ -10,7 +10,7 @@ from .native_contracts import ID_ORDER_CONTRACT
 def id_order_contract():
     """Versioned compatibility policy for retained native graph selection."""
     import sys
-    version = tuple(int(part) for part in nx.__version__.split('.')[:2])
+    version = tuple(int(part) for part in distribution_version('networkx').split('.')[:2])
     if (sys.implementation.name != 'cpython' or sys.hash_info.width != 64
             or sys.hash_info.modulus != (1 << 61) - 1
             or not (3, 10) <= sys.version_info[:2] <= (3, 14)
@@ -20,6 +20,8 @@ def id_order_contract():
 
 
 def select_main_path_rust(result, *, command, timeout=300):
+    import networkx as nx
+
     # Reconstruct the ordered main-edge graph; no component/path algorithm here.
     graph = nx.Graph()
     edges = []

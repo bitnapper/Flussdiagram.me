@@ -2,7 +2,6 @@
 from functools import lru_cache
 import math
 from pathlib import Path
-import networkx as nx
 from .graph_rust import _run
 from .catalogue_rust import unicode_name_contract
 
@@ -21,6 +20,7 @@ def proj_runtime():
 def select_flag(dataset,way,relation,kind,minimum_km,*,backend,rust_command,reference):
     if backend not in {"python","rust","compare"}:raise ValueError(f"unknown underground flags backend: {backend}")
     if backend=="python":return reference()
+    import networkx as nx
     from .graph import GEOD
     library,version=proj_runtime();_,spaces=unicode_name_contract()
     mode="compensated" if sum([1e16,1.,1.])==1e16+2. else "plain"
