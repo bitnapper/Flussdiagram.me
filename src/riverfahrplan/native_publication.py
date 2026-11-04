@@ -75,7 +75,7 @@ def process_single(river_id, dataset, river_json_path, svg_path, *, rust_command
     from .model_diagnostics import report_model_diagnostics as _report_model_diagnostics
     from .json_writer_rust import write_model_json
     from .geojson import write_river_geojson
-    from .svg_renderer import render_svg
+    from .native_svg import render_retained_svg
     progress = progress or (lambda message: None)
     progress('Hydrologie: berechne vollständiges Modell im nativen Worker …')
     with retained_native_model(dataset, river_id, rust_command=rust_command) as (session, key):
@@ -102,8 +102,8 @@ def process_single(river_id, dataset, river_json_path, svg_path, *, rust_command
             write_river_geojson(model, dataset, geojson_path, progress=progress,
                 backend='rust', rust_command=session, retained_model_key=key)
         progress('SVG: rendere Fahrplan …')
-        render_svg(view, svg_path, backend='rust', rust_command=session,
-                   retained_model_key=key, native_publication=True, **svg_options)
+        render_retained_svg(view, svg_path, rust_command=session,
+                   retained_model_key=key, **svg_options)
         progress(f'SVG: geschrieben nach {Path(svg_path)}')
         return view
 
@@ -115,7 +115,7 @@ def process_prepared(river_id, dataset, river_json_path, svg_path, key, session,
     from .model_diagnostics import report_model_diagnostics as _report_model_diagnostics
     from .json_writer_rust import write_model_json
     from .geojson import write_river_geojson
-    from .svg_renderer import render_svg
+    from .native_svg import render_retained_svg
     progress = progress or (lambda message: None)
     started = time.perf_counter()
     progress('Hydrologie: übernehme fertig berechnetes natives Batch-Modell …')
@@ -143,8 +143,8 @@ def process_prepared(river_id, dataset, river_json_path, svg_path, key, session,
     if phase_timings is not None: phase_timings['data_export_seconds'] = round(time.perf_counter()-started, 3)
     started = time.perf_counter()
     progress('SVG: rendere Fahrplan …')
-    render_svg(view, svg_path, backend='rust', rust_command=session, retained_model_key=key,
-               native_publication=True, **svg_options)
+    render_retained_svg(view, svg_path, rust_command=session, retained_model_key=key,
+               **svg_options)
     progress(f'SVG: geschrieben nach {Path(svg_path)}')
     if phase_timings is not None: phase_timings['svg_seconds'] = round(time.perf_counter()-started, 3)
     return view

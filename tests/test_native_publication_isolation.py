@@ -15,11 +15,11 @@ sys.path.insert(0, sys.argv[1])
 class Guard(importlib.abc.MetaPathFinder):
     def find_spec(self, fullname, path=None, target=None):
         blocked = ('networkx', 'riverfahrplan.graph', 'riverfahrplan.hydrology',
-                   'riverfahrplan.pipeline', 'riverfahrplan.qa')
+                   'riverfahrplan.pipeline', 'riverfahrplan.qa', 'riverfahrplan.svg_renderer')
         if any(fullname == name or fullname.startswith(name + '.') for name in blocked):
             raise AssertionError('reference import: ' + fullname)
 sys.meta_path.insert(0, Guard())
-from riverfahrplan import native_publication, native_model, json_writer_rust, svg_renderer
+from riverfahrplan import native_publication, native_model, json_writer_rust, native_svg
 from riverfahrplan.worker_session import RustWorkerSession
 from riverfahrplan.structural_qa_rust import decode
 from riverfahrplan.qa_finding import QaFinding
@@ -56,10 +56,10 @@ def write(model, path, **kwargs):
     assert kwargs['retained_model_key'] == 'model'
     writes.append(path)
 def render(model, path, **kwargs):
-    assert model is view and kwargs['native_publication'] is True
+    assert model is view and kwargs['retained_model_key'] == 'model'
     writes.append(path)
 json_writer_rust.write_model_json = write
-svg_renderer.render_svg = render
+native_svg.render_retained_svg = render
 messages = []
 result = native_publication.process_single('Q1', SimpleNamespace(nodes={},ways={},relations={}),
     'river.json', 'river.svg', rust_command=worker, progress=messages.append)

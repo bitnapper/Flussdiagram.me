@@ -164,3 +164,18 @@ Ein isolierter Test sperrt die Referenzimporte auch während der nativen
 Einzelgewässer-Publikationssteuerung. Dabei werden Worker und Dateischreiber
 ersetzt; QA-Dekodierung und Diagnoseausgabe laufen tatsächlich. Dies ist ein
 Importgrenzentest, kein zusätzlicher Rust-/DACH-Performance-Nachweis.
+
+### Direkter nativer SVG-Einstieg
+
+`native_svg.render_retained_svg` veröffentlicht gehaltene Modelle direkt über
+den bestehenden Schema-125-Adapter. Einzel- und Batch-Publikation laden dafür
+nicht mehr `svg_renderer`. Layoutauswahl, Linkmodus und CSS-Konfliktprüfung
+liegen gemeinsam in `svg_output`; der bisherige Renderer verwendet dieselben
+Prüfungen und delegiert seinen `native_publication=True`-Pfad an den neuen Einstieg.
+Die gestufte Dateiausgabe, Hash-/Identitäts-/XML-Prüfung bleiben im bisherigen
+Adapter. Fehler ersetzen keine vorhandene Ausgabedatei.
+
+Die Tests sperren den Referenzrenderer während eines echten Adapteraufrufs mit
+simulierter Worker-Datei. Sie prüfen Optionsweitergabe, alle Layouts/Linkmodi,
+CSS und Ablehnung fehlerhafter Hashes. Diese Tests ersetzen keinen neuen
+Rust-Geometrie- oder Performancevergleich. Rust-Code und Cache bleiben unverändert.
