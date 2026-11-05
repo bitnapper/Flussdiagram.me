@@ -386,7 +386,7 @@ def validate_branch_geometry(value, model, layout):
 
 
 def validate_terminal_geometry(value, model):
-    from .svg_renderer import _terminal_geometry_keys, AREA_RECEIVERS, _mouth_confluence_branch
+    from .svg_contract import _terminal_geometry_keys, AREA_RECEIVERS, _mouth_confluence_branch
     fragments = value['terminal_geometry']
     if type(fragments) is not dict or set(fragments) != _terminal_geometry_keys(model):
         raise ValueError('invalid native terminal geometry schema')
@@ -444,7 +444,7 @@ def validate_terminal_geometry(value, model):
 
 
 def validate_event_containers(value, model):
-    from .svg_renderer import _event_identity
+    from .svg_contract import _event_identity
     entries, visible = value['event_containers'], value['visible_events']
     if type(entries) is not list or len(entries) != len(visible):
         raise ValueError('invalid native event container list')
@@ -468,7 +468,7 @@ def validate_event_containers(value, model):
 
 
 def validate_event_annotations(value, model, request):
-    from .svg_renderer import _event_identity
+    from .svg_contract import _event_identity
     entries, visible = value['event_annotations'], value['visible_events']
     if type(entries) is not list or len(entries) != len(visible):
         raise ValueError('invalid native event annotation list')
@@ -557,7 +557,7 @@ def validate_event_annotations(value, model, request):
 
 
 def validate_passage_containers(value, model):
-    from .svg_renderer import PASSAGE_TITLES
+    from .svg_contract import PASSAGE_TITLES
     entries, placements = value['passage_containers'], value['passage_placements']
     if type(entries) is not list or len(entries) != len(placements):
         raise ValueError('invalid native passage container list')
@@ -600,7 +600,7 @@ def validate_passage_containers(value, model):
 
 
 def validate_passage_labels(value, model, request):
-    from .svg_renderer import PASSAGE_TITLES
+    from .svg_contract import PASSAGE_TITLES
     entries, placements = value['passage_labels'], value['passage_placements']
     if type(entries) is not list or len(entries) != len(placements):
         raise ValueError('invalid native passage label list')
@@ -820,7 +820,7 @@ def validate_side_event_symbols(value, model, request):
 
 
 def validate_event_symbols(value, model):
-    from .svg_renderer import _event_slug
+    from .svg_contract import _event_slug
     symbols = value['event_symbols']
     if type(symbols) is not list or len(symbols) != len(value['visible_events']):
         raise ValueError('invalid native event symbol list')
@@ -929,7 +929,7 @@ def build(model, layout, options, command):
 
 def decode(result, model, layout, options, command, request):
     """Validate and decode standalone and document-associated native plans alike."""
-    from .svg_renderer import SvgRenderPlan
+    from .svg_contract import SvgRenderPlan
     validate(result, model, layout, request)
     projected = dict(result['y_values'])
     def y(km):

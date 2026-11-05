@@ -195,3 +195,19 @@ Der bestehende CI-Job `catalogue-rust` baut den Worker und setzt
 3.10, 3.12 und 3.14. Der Test läuft dort automatisch mit. Ohne diese Variable
 wird er wie die übrigen optionalen Worker-Tests übersprungen. Er ersetzt keinen
 DACH-Lasttest und misst weder Geschwindigkeit noch Spitzenverbrauch.
+
+
+### Gespeicherte Modelle: direkter Rust-SVG-Einstieg
+
+Die CLI verwendet für `--river-json-input` mit `--model-backend rust` oder
+`native` jetzt `native_svg.render_saved_svg`. `svg_contract` enthält die
+unveränderten gemeinsamen Plan-Datentypen, Titel und Identitätsregeln; die
+native Planvalidierung importiert dafür nicht mehr den Python-Renderer.
+`python` und `compare` behalten ihren bisherigen Einstieg. Modellrekonstruktion
+und Protokollvalidierung bleiben Python; dies entfernt noch nicht den gesamten
+Referenzrenderer. Altwasserfilter, CSS-Auswahl und gestufte Dateiausgabe bleiben
+erhalten. Rust-Code, Schema und Cache werden nicht geändert.
+
+`tests/test_saved_native_svg_isolation.py` vergleicht mit echtem Worker alle
+drei Layouts und vier Linkmodi byteweise mit dem bisherigen Rust-Einstieg.
+Der CLI-Unterprozess sperrt den Referenzrenderer und die Graph-/Hydrologieimporte.

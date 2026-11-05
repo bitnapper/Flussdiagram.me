@@ -180,7 +180,10 @@ def main():
                     "Cache-Optionen kombiniert werden"
                 )
             from .model_io import load_river_model_file
-            from .svg_renderer import render_svg
+            if args.model_backend in {'rust', 'native'}:
+                from .native_svg import render_saved_svg as render_svg
+            else:
+                from .svg_renderer import render_svg
 
             model = load_river_model_file(args.river_json_input, progress=progress)
             if args.svg_output is None:
