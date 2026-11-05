@@ -1,5 +1,20 @@
 # Python/Rust entry-point boundary
 
+## Aktueller CLI-Standard
+
+`riverfahrplan` verwendet jetzt standardmäßig `--model-backend native`.
+Die nachfolgenden Abschnitte beschreiben die einzelnen historischen
+Trennungsschritte; ihre Angaben zum damaligen Python-Standard sind überholt.
+Ein expliziter `--rust-command` hat Vorrang vor dem Release-Binary im
+Quellcheckout und vor `riverfahrplan-catalogue-geometry` in `PATH`.
+Fehlt ein ausführbarer Worker, endet die CLI vor Akquise und Ausgabe mit
+Exitstatus 2 und einem Hinweis auf Installation bzw. `--model-backend python`.
+Es gibt weder automatisches Kompilieren noch einen stillen Python-Fallback.
+`--help` und die explizite Python-Auswahl benötigen keinen Worker.
+`rust` und `compare` bleiben explizite Fachadapter-Modi; Bibliotheksdefaults
+und regionaler Build ändern sich nicht.
+
+
 The regional default (`riverfahrplan-regional-build`, Rust engine) imports the
 native CLI wrapper without importing the Python regional build, graph,
 hydrology or SVG renderer. `--build-engine python` explicitly selects the

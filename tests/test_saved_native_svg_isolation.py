@@ -35,7 +35,7 @@ raise SystemExit(main())
     env = os.environ.copy()
     env['PYTHONPATH'] = os.pathsep.join([str(Path(__file__).parents[1]/'src'), env.get('PYTHONPATH', '')])
     result = subprocess.run([sys.executable, '-c', code, '--river-json-input', str(source),
-        '--svg-output', str(actual), '--model-backend', 'native', '--rust-command', worker,
+        '--svg-output', str(actual), '--rust-command', worker,
         '--layout-preset', layout, '--waterway-link-mode', mode, '--legend', '--debug', '--quiet'],
         env=env, capture_output=True, text=True, timeout=60)
     assert result.returncode == 0, result.stdout + result.stderr

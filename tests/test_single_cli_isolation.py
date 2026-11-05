@@ -37,7 +37,7 @@ class SingleCliIsolationTests(unittest.TestCase):
 from riverfahrplan.cli import make_parser
 parser = make_parser()
 args = parser.parse_args([])
-assert args.model_backend == 'python'
+assert args.model_backend == 'native'
 assert args.layout_preset == 'compact'
 assert '--river-json-input' in parser.format_help()
 assert 'riverfahrplan.svg_renderer' not in sys.modules
@@ -57,7 +57,7 @@ source.write_text(json.dumps(model.as_dict()))
 for preset in ('compact', 'wide', 'metro'):
     output = root / (preset + '.svg')
     expected = root / (preset + '-expected.svg')
-    sys.argv = ['riverfahrplan', '--river-json-input', str(source),
+    sys.argv = ['riverfahrplan', '--model-backend', 'python', '--river-json-input', str(source),
                 '--svg-output', str(output), '--layout-preset', preset,
                 '--embedded', '--legend', '--quiet']
     assert main() == 0

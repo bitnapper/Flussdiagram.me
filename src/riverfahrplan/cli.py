@@ -1,6 +1,7 @@
 from .backend_selection import model_adapter_backend
 import argparse
 import os
+import shutil
 from pathlib import Path
 
 from .resources import default_query_dir
@@ -42,6 +43,32 @@ def default_cache_dir():
     return cache_home / "osm-river-fahrplan"
 
 
+
+def resolve_rust_command(command=None):
+    """Resolve an executable without building it or falling back to Python."""
+    name = "riverfahrplan-catalogue-geometry"
+    if command is not None:
+        candidate = Path(command).expanduser()
+        if candidate.is_file() and os.access(candidate, os.X_OK):
+            return candidate.resolve()
+        # A bare command name may refer to an installed executable.
+        found = shutil.which(str(command)) if candidate.parent == Path(".") else None
+        if found:
+            return Path(found).resolve()
+        raise ValueError(f"Rust-Worker nicht ausführbar oder nicht gefunden: {command}")
+    candidate = project_root() / "rust" / "catalogue-geometry" / "target" / "release" / name
+    if candidate.is_file() and os.access(candidate, os.X_OK):
+        return candidate.resolve()
+    found = shutil.which(name)
+    if found:
+        return Path(found).resolve()
+    raise ValueError(
+        "Rust-Worker fehlt. --rust-command /pfad/zum/riverfahrplan-catalogue-geometry "
+        "angeben, das Release-Binary im Checkout bauen oder den Worker in PATH installieren. "
+        "Python-Referenz ausdrücklich mit --model-backend python wählen."
+    )
+
+
 def make_parser():
     parser = argparse.ArgumentParser(
         description="OSM-Flusssystem als schematischen SVG-Fahrplan erzeugen"
@@ -51,9 +78,9 @@ def make_parser():
     parser.add_argument("--cache-dir", type=Path, default=default_cache_dir())
     parser.add_argument("--no-cache", action="store_true")
     parser.add_argument("--refresh-cache", action="store_true")
-    parser.add_argument("--model-backend", choices=["python", "rust", "compare", "native"], default="python",
-                        help="native = gehaltene Gesamtkomposition; rust/compare = Fachadapter (Standard: python)")
-    parser.add_argument("--rust-command", type=Path, help="Pfad zum nativen Worker")
+    parser.add_argument("--model-backend", choices=["python", "rust", "compare", "native"], default="native",
+                        help="native = gehaltene Gesamtkomposition (Standard); python = Referenz; rust/compare = Fachadapter")
+    parser.add_argument("--rust-command", type=Path, help="Worker-Pfad; sonst Release-Binary im Checkout, danach PATH")
     input_group = parser.add_mutually_exclusive_group()
     input_group.add_argument(
         "--osm-input",
@@ -157,8 +184,11 @@ def make_parser():
 def main():
     parser = make_parser()
     args = parser.parse_args()
-    if args.model_backend != "python" and not args.rust_command:
-        parser.error("--model-backend requires --rust-command")
+    if args.model_backend != "python":
+        try:
+            args.rust_command = resolve_rust_command(args.rust_command)
+        except ValueError as exc:
+            parser.error(str(exc))
 
     def progress(message):
         if not args.quiet:
