@@ -116,7 +116,7 @@ assert determine_main_way_ids(source, 'R10') == {1, 2, 3}
     def test_cli_bad_raw_input_fails_before_loading_pipeline(self):
         self.isolated('''
 from riverfahrplan.cli import main
-sys.argv = ['riverfahrplan', '--osm-input', str(work / 'missing.json'), '--quiet']
+sys.argv = ['riverfahrplan', '--model-backend', 'python', '--osm-input', str(work / 'missing.json'), '--quiet']
 assert main() == 1
 assert 'riverfahrplan.pipeline' not in sys.modules
 ''')

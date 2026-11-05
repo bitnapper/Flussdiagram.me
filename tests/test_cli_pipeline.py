@@ -246,6 +246,7 @@ def test_cli_uses_model_wikidata_id_for_default_svg_name(tmp_path, monkeypatch):
         "argv",
         [
             "riverfahrplan",
+            "--model-backend", "python",
             "QTEST",
             "--osm-input",
             str(FIXTURE),
@@ -261,6 +262,7 @@ def test_cli_uses_model_wikidata_id_for_default_svg_name(tmp_path, monkeypatch):
         "argv",
         [
             "riverfahrplan",
+            "--model-backend", "python",
             "--river-json-input",
             "river.json",
             "--embedded",

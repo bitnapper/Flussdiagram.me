@@ -1,6 +1,6 @@
 # Flussdiagram.me – World Wide Waterways
 
-Modularer Python-Prototyp zur Erzeugung eines eigenständigen schematischen SVG-Flussfahrplans aus OpenStreetMap-Daten. Standard-Testfall ist die [Oder](https://flussdiagram.me/#wikidata=Q445057) (`Q445057`).
+Werkzeug mit Rust-Verarbeitung und Python-Hilfsprogrammen zur Erzeugung eines eigenständigen schematischen SVG-Flussfahrplans aus OpenStreetMap-Daten. Standard-Testfall ist die [Oder](https://flussdiagram.me/#wikidata=Q445057) (`Q445057`).
 
 Die veröffentlichte Kartenanwendung heißt **Flussdiagram.me – World Wide Waterways**. Ihre kanonische Adresse ist [flussdiagram.me](https://flussdiagram.me/); [www.flussdiagram.me](https://www.flussdiagram.me/) ist eine gleichwertige Subdomain. Die technischen Paket-, Modul- und CLI-Namen bleiben aus Kompatibilitätsgründen unverändert.
 
@@ -25,6 +25,31 @@ repository after installation. In a source checkout the default cache remains
 `cache/`; an installed wheel uses
 `$XDG_CACHE_HOME/osm-river-fahrplan` or
 `~/.cache/osm-river-fahrplan`.
+
+## Rust-Worker für die Einzelgewässer-CLI
+
+`riverfahrplan` verwendet standardmäßig das native Rust-Backend. Das Python-Wheel
+enthält das Rust-Binary nicht. Im Quellcheckout bauen:
+
+```bash
+cargo build --release --locked --manifest-path rust/catalogue-geometry/Cargo.toml
+```
+
+Die CLI sucht zuerst den mit `--rust-command` angegebenen ausführbaren Worker,
+sonst das Release-Binary im Quellcheckout und danach
+`riverfahrplan-catalogue-geometry` in `PATH`. Für eine pipx-/Wheel-Installation
+das Binary in `PATH` installieren oder den Pfad explizit angeben:
+
+```bash
+riverfahrplan Q445057 --rust-command "$PWD/rust/catalogue-geometry/target/release/riverfahrplan-catalogue-geometry"
+```
+
+Ohne Worker bricht die CLI vor dem Download ab. Die Python-Referenz bleibt
+mit `--model-backend python` verfügbar; `compare` und `rust` sind weiterhin
+explizit wählbar. Hilfe funktioniert ohne Worker. Die CLI kompiliert nicht
+automatisch. Ein neu gebautes Binary kann bestehende regionale Build-Caches
+invalidieren; für diese reine Python-CLI-Änderung ist bei vorhandenem aktuellem
+Worker kein Neubuild erforderlich.
 
 ## Development installation
 
