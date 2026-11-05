@@ -6,7 +6,7 @@ import pytest
 
 from riverfahrplan import regional, pipeline
 from riverfahrplan.build_cache import STATE_FILE
-from riverfahrplan.native_model import read_retained_native_model
+from native_model_reference import read_retained_native_model
 from riverfahrplan.native_regional import RetainedRegionalIndex
 from riverfahrplan.worker_session import RustWorkerSession
 from test_graph_rust import worker, osmium, pbf_fixtures

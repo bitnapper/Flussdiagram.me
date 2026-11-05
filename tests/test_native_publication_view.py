@@ -3,7 +3,8 @@ from copy import deepcopy
 import pytest
 
 from riverfahrplan.worker_session import RustWorkerSession
-from riverfahrplan.native_model import read_retained_native_model, read_retained_native_publication
+from riverfahrplan.native_model import read_retained_native_publication
+from native_model_reference import read_retained_native_model
 from riverfahrplan.publication_graph import decode, PublicationGraph
 from riverfahrplan import pipeline, qa
 from test_graph_rust import worker, reference
