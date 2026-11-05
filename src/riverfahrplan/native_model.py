@@ -105,19 +105,6 @@ def read_native_river_model(paths,river_id,*,rust_command,osmium_command='osmium
         pbf=True,osmium_command=osmium_command,timeout=timeout,include_graph=False)[1]
 
 
-def read_retained_native_model(session, key, river_id):
-    """Decode a caller-owned completed batch result without recomputing or dropping it."""
-    if not isinstance(session, RustWorkerSession):
-        raise ValueError('A retained model requires its caller-owned worker session')
-    value = session.get(key)
-    if not isinstance(value, dict) or set(value) != {'graph', 'model'}:
-        raise ValueError('A retained publication model requires graph and model')
-    model = _restore(value['model'])
-    if model.wikidata_id != river_id:
-        raise ValueError('Retained model belongs to a different river')
-    return _decode(value['graph']), model
-
-
 def read_retained_native_publication(session, key, river_id):
     """Read completed model with only the graph facts used by publication/QA."""
     if not isinstance(session, RustWorkerSession):

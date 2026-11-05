@@ -43,8 +43,10 @@ verwendet es für Fortschrittszahlen, Metadaten und Modell-QA. Die QA-Backends
 Python, Rust und Compare verwenden dort dieselben Hauptlaufdaten wie bisher.
 Die Python-QA kann für ihre eigene Konnektivitätsprüfung weiterhin einen kleinen
 Hauptlaufgraphen erzeugen; der vollständige Ergebnisgraph wird nicht rekonstruiert.
-Der bestehende `read_retained_native_model` bleibt unverändert für Verbraucher,
-die einen vollständigen Graphen benötigen.
+Der frühere `read_retained_native_model` hat keine produktiven Aufrufer mehr.
+Er liegt jetzt unverändert in `tests/native_model_reference.py` für die
+Vollgraph-Vergleiche und die Prüfung der Handle-Eigentümerschaft. Die weiterhin
+verwendeten allgemeinen Modell-APIs in `native_model` bleiben erhalten.
 
 Die Projektion verändert oder löscht keine gehaltenen Werte, legt keine
 zusätzlichen Handles an und ändert das Haltebudget nicht. Der aufrufende
