@@ -144,8 +144,21 @@ def main():
     measurements["boundary_changed"] = build(
         args, work, "boundary-changed", output, incremental=True
     )
-    assert measurements["boundary_changed"]["cache"]["rebuilt"] == 2
+    boundary_cache = measurements["boundary_changed"]["cache"]
+    assert boundary_cache["rebuilt"] == 0 and boundary_cache["reused"] == 2, boundary_cache
+    assert boundary_cache["areas_rechecked"] == 2, boundary_cache
+    assert boundary_cache["area_models_updated"] == 1, boundary_cache
     assert "Testgebiet Neu" in river.read_text(encoding="utf-8")
+    refreshed = {identity: artifacts(output, identity) for identity in RIVERS}
+    for identity in RIVERS:
+        for name in (f"{identity}.geojson", f"{identity}.svg"):
+            assert refreshed[identity][name] == after[identity][name], (identity, name)
+    boundary_clean = work / "boundary-clean"
+    measurements["boundary_clean"] = build(args, work, "boundary-clean", boundary_clean)
+    measurements["area_refresh_matches_clean"] = all(
+        refreshed[identity] == artifacts(boundary_clean, identity) for identity in RIVERS
+    )
+    assert measurements["area_refresh_matches_clean"], measurements
     print(json.dumps(measurements, indent=2))
 
 
