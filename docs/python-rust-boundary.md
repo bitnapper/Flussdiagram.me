@@ -226,3 +226,19 @@ erhalten. Rust-Code, Schema und Cache werden nicht geändert.
 `tests/test_saved_native_svg_isolation.py` vergleicht mit echtem Worker alle
 drei Layouts und vier Linkmodi byteweise mit dem bisherigen Rust-Einstieg.
 Der CLI-Unterprozess sperrt den Referenzrenderer und die Graph-/Hydrologieimporte.
+
+
+### Separater Katalog-CLI-Einstieg
+
+`riverfahrplan-catalogue` startet jetzt `catalogue_cli.main`. Parser und
+Rust-PBF-Ausgabe laden die Python-Katalogimplementierung nicht. Schema und
+Manifestidentitäten liegen in `catalogue_contract`; `catalogue` exportiert die
+bisherigen Namen und `main`/`make_parser` weiter. Der Python-Zweig lädt seine
+Implementierung erst nach der Backendwahl. CLI-Default bleibt Python;
+`--backend rust` bleibt auf reine PBF-Eingaben beschränkt. JSON-/Mischeingaben,
+Filter, Manifest-/BBox-Verarbeitung, Ausgabevalidierung und atomare Ersetzung
+bleiben erhalten. Kein Rust-/Schema-/Cachewechsel.
+
+Die Prüfung umfasst echte PBFs mit Rust und osmium, isolierte native CLI-Aufrufe
+mit gesperrten Referenzimporten, JSON-/Mischdaten sowie Fehlerfälle, die vorhandene
+Ausgaben bewahren. 38 Tests bestanden; kein DACH-Lastlauf.
