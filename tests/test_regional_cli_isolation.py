@@ -133,3 +133,48 @@ def test_invalid_bbox_contract(bbox):
     with pytest.raises(SystemExit) as error:
         regional_cli.make_parser().parse_args(['--pbf-input', 'in', '--output', 'out', '--region-bbox', bbox])
     assert error.value.code == 2
+
+
+@pytest.mark.parametrize("case,expected,message", [
+    ("missing_config", 2, "Rust ist der Standard"),
+    ("unsupported", 2, "Zusatzoptionen"),
+    ("quiet_verbose", 2, "--quiet und --verbose"),
+    ("jobs", 2, "Rust --jobs"),
+    ("batch", 2, "Batch-Limit"),
+    ("missing_worker", 1, "Rust-Regional-Build:"),
+    ("nonexecutable_worker", 1, "Rust-Regional-Build:"),
+])
+def test_native_failures_do_not_fallback_or_modify_output(tmp_path, case, expected, message):
+    output = tmp_path / "out"
+    output.mkdir()
+    sentinel = output / "existing.json"
+    sentinel.write_bytes(b'{"preserve":true}\n')
+    worker = tmp_path / "worker"
+    started = tmp_path / "started"
+    if case != "missing_worker":
+        worker.write_text(
+            f"#!{sys.executable}\nfrom pathlib import Path\n"
+            f"Path({str(started)!r}).touch()\n"
+        )
+        worker.chmod(0o644 if case == "nonexecutable_worker" else 0o755)
+    result = isolated("""
+from riverfahrplan.regional_cli import main
+args = ['--pbf-input', 'input.pbf', '--output', sys.argv[2],
+        '--rust-command', sys.argv[3], '--native-cache-mib', '2048']
+case = sys.argv[4]
+if case != 'missing_config':
+    args += ['--runtime-config', 'runtime.json']
+args += {
+    'unsupported': ['--model-backend=python'],
+    'quiet_verbose': ['--quiet', '--verbose'],
+    'jobs': ['--jobs', '33'],
+    'batch': ['--native-model-batch-size', '1025'],
+}.get(case, [])
+raise SystemExit(main(args))
+""", output, worker, case)
+    assert result.returncode == expected, result.stderr
+    assert message in result.stderr
+    assert "Traceback" not in result.stderr
+    assert not started.exists()
+    assert sentinel.read_bytes() == b'{"preserve":true}\n'
+    assert list(output.iterdir()) == [sentinel]
