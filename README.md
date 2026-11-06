@@ -204,7 +204,11 @@ standalone run stores its OSM source data as `osm.json` and reuses it for the
 catalogue, so this step does not add another Overpass request.
 
 For a regional catalogue, a local `.osm.pbf` extract can be processed with
-`osmium-tool` instead. This avoids an area-wide series of Overpass requests:
+`osmium-tool` instead. PBF-only input now selects Rust automatically; the worker
+must be available in the checkout release directory, on PATH, or through
+`--rust-command`. JSON/mixed inputs continue to select Python. Use
+`--backend python` for the explicit reference path. This avoids an area-wide
+series of Overpass requests:
 
 ```bash
 riverfahrplan-catalogue \

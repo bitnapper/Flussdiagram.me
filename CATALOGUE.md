@@ -99,7 +99,7 @@ the same logical catalogue rather than sending one large file.
 
 ## Optional native Rust export
 
-Python remains the default and explicit fallback (`--backend python`). For a standalone catalogue from PBF files, `--backend rust` imports filtered PBF streams directly and builds the complete catalogue natively:
+The default is `--backend auto`: PBF-only inputs use Rust; JSON or mixed JSON/PBF inputs use Python. Explicit `--backend python` and `--backend rust` remain available. The Rust worker is resolved from `--rust-command`, then the checkout release binary, then `riverfahrplan-catalogue-geometry` on PATH. Missing workers fail before input processing; no automatic compilation or Python fallback occurs. For a standalone catalogue from PBF files, Rust imports filtered PBF streams directly and builds the complete catalogue natively:
 
 ```sh
 cargo build --release --locked --manifest-path rust/catalogue-geometry/Cargo.toml
@@ -112,7 +112,7 @@ riverfahrplan-catalogue \
 
 The native path requires POSIX process groups and osmium. It uses exactly the standalone CLI's `OSMIUM_FILTER_EXPRESSIONS`, rather than the broader regional extraction used in the benchmark. Repeated PBF inputs keep their argument order; `--manifest`, `--region-bbox`, `--osmium-command` and `--rust-timeout` retain their meanings. The timeout defaults to 300 seconds. Output is staged beside the destination and atomically replaces an existing file only after a successful export and summary validation. Temporary files are removed on failure. There is no automatic Python retry; select `--backend python` explicitly if needed.
 
-JSON or mixed JSON/PBF input uses the Python backend. The older experimental `--geometry-backend rust/compare` options still operate on a Python-loaded dataset and cannot be combined with `--backend rust`. The native CLI reads the completed GeoJSON for the existing summary only after the Rust worker exits; it does not construct a Python OSM dataset or import the PBF again.
+JSON or mixed JSON/PBF input uses the Python backend. The older experimental `--geometry-backend rust/compare` options still operate on a Python-loaded dataset and require explicit `--backend python` for PBF-only input and cannot be combined with `--backend rust`. The native CLI reads the completed GeoJSON for the existing summary only after the Rust worker exits; it does not construct a Python OSM dataset or import the PBF again.
 
 This selection applies only to `riverfahrplan-catalogue`. The regional renderer, website generation and hydrology remain unchanged. See the [migration evidence and integration boundary](docs/catalogue-migration.md).
 

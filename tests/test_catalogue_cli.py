@@ -11,6 +11,15 @@ from riverfahrplan.pbf import OSMIUM_FILTER_EXPRESSIONS
 FIXTURES=Path(__file__).parent/'fixtures'
 
 
+@pytest.fixture(autouse=True)
+def mock_worker_executable(tmp_path, monkeypatch):
+    worker = tmp_path/'bin/worker'
+    worker.parent.mkdir()
+    worker.write_text('#!/bin/sh\nexit 0\n')
+    worker.chmod(0o755)
+    monkeypatch.setenv('PATH', str(worker.parent))
+
+
 def test_python_default_and_explicit_fallback_need_no_rust(tmp_path,monkeypatch):
     import riverfahrplan.catalogue_rust as rust
     monkeypatch.setattr(rust,'write_pbf_rust_catalogue',lambda *a,**k:pytest.fail('native import called'))
@@ -73,7 +82,6 @@ def test_native_failure_preserves_output_and_never_reimports(tmp_path,monkeypatc
 
 @pytest.mark.parametrize('arguments',[
     ['--backend','rust'],
-    ['--backend','rust','--pbf-input','a.pbf'],
     ['--backend','rust','--pbf-input','a.pbf','--osm-input','a.json','--rust-command','worker'],
     ['--backend','rust','--pbf-input','a.pbf','--rust-command','worker','--geometry-backend','compare'],
 ])

@@ -44,7 +44,7 @@ def default_cache_dir():
 
 
 
-def resolve_rust_command(command=None):
+def resolve_rust_command(command=None, *, python_option="--model-backend python"):
     """Resolve an executable without building it or falling back to Python."""
     name = "riverfahrplan-catalogue-geometry"
     if command is not None:
@@ -65,7 +65,7 @@ def resolve_rust_command(command=None):
     raise ValueError(
         "Rust-Worker fehlt. --rust-command /pfad/zum/riverfahrplan-catalogue-geometry "
         "angeben, das Release-Binary im Checkout bauen oder den Worker in PATH installieren. "
-        "Python-Referenz ausdrücklich mit --model-backend python wählen."
+        f"Python-Referenz ausdrücklich mit {python_option} wählen."
     )
 
 
