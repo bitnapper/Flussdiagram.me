@@ -22,6 +22,11 @@ jobs:
       - run: cargo +stable clippy --locked --manifest-path rust/catalogue-geometry/Cargo.toml -- -D warnings
       - run: cargo +stable test --locked --manifest-path rust/catalogue-geometry/Cargo.toml
       - run: cargo +stable build --release --locked --manifest-path rust/catalogue-geometry/Cargo.toml
+      - name: Smoke test the base wheel with a native PBF build
+        if: matrix.python-version == '3.12'
+        run: bash scripts/smoke-test-wheel.sh
+        env:
+          RIVERFAHRPLAN_TEST_RUST_COMMAND: ${{ github.workspace }}/rust/catalogue-geometry/target/release/riverfahrplan-catalogue-geometry
       - run: python -m pytest -q
         env:
           RIVERFAHRPLAN_TEST_RUST_COMMAND: ${{ github.workspace }}/rust/catalogue-geometry/target/release/riverfahrplan-catalogue-geometry
@@ -43,7 +48,7 @@ jobs:
           riverfahrplan-catalogue --help
           riverfahrplan-regional-build --help
       - run: python -m pytest -q
-      - run: scripts/smoke-test-wheel.sh
+      - run: bash scripts/smoke-test-wheel.sh
       - run: |
           for script in scripts/*.sh; do bash -n "$script"; done
           for script in build.sh upload.sh update-pbf.sh; do sh -n "$script"; done

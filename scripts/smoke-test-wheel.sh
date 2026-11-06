@@ -83,4 +83,9 @@ assert f'app.css?v={versions["app.css"]}' in Path("site/impressum.html").read_te
 assert f'app.css?v={versions["app.css"]}' in Path("site/datenschutz.html").read_text()
 PY
 
+if [[ -n "${RIVERFAHRPLAN_TEST_RUST_COMMAND:-}" ]]; then
+    PYTHONPATH="" "$smoke_root/venv/bin/python" "$script_dir/smoke-test-native-pbf.py" \
+        "$RIVERFAHRPLAN_TEST_RUST_COMMAND"
+fi
+
 echo "Wheel smoke test passed."
