@@ -4,18 +4,40 @@ from pathlib import Path
 
 from .worker_session import native_pipeline_session
 from .model_diagnostics import report_model_diagnostics as _report_model_diagnostics
-from .graph import build_graph
 from .geojson import write_river_geojson
-from .hydrology import build_river_model
-from .metadata import collect_osm_metadata
 from .model_io import load_river_model_file
 from .osm_acquisition import (
     QUERY_FILES, side_stream_relation_ids, transfer_hint_relation_ids,
     load_osm_data, load_dataset_file, write_dataset_file, _noop,
 )
-from .qa import collect_osm_qa_findings
-from .svg_renderer import render_svg
 from .backend_selection import model_options, validate_backend, validate_model_backend, model_adapter_backend
+
+
+# Lazy compatibility entry points: compact native publication needs none of these.
+
+def build_graph(*args, **kwargs):
+    from .graph import build_graph as implementation
+    return implementation(*args, **kwargs)
+
+
+def build_river_model(*args, **kwargs):
+    from .hydrology import build_river_model as implementation
+    return implementation(*args, **kwargs)
+
+
+def collect_osm_metadata(*args, **kwargs):
+    from .metadata import collect_osm_metadata as implementation
+    return implementation(*args, **kwargs)
+
+
+def collect_osm_qa_findings(*args, **kwargs):
+    from .qa import collect_osm_qa_findings as implementation
+    return implementation(*args, **kwargs)
+
+
+def render_svg(*args, **kwargs):
+    from .svg_renderer import render_svg as implementation
+    return implementation(*args, **kwargs)
 
 
 @native_pipeline_session
