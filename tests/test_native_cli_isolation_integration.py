@@ -52,7 +52,7 @@ def test_native_cli_end_to_end_without_reference_imports(worker, tmp_path, layou
         debug=True, legend=True, show_fish_passes=True, show_unnamed_tributaries=True)
     result = subprocess.run([sys.executable, '-c', GUARD,
         str(Path(__file__).parents[1]/'src'), 'QTEST', '--osm-input', str(FIXTURE),
-        '--model-backend', 'native', '--rust-command', worker,
+        '--rust-command', worker,
         '--river-json-output', str(isolated/'river.json'), '--svg-output', str(isolated/'river.svg'),
         '--geojson-output', str(isolated/'river.geojson'), '--layout-preset', layout,
         '--waterway-link-mode', link_mode, '--vertical-scale', 'proportional',
