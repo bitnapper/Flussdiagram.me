@@ -1,0 +1,8 @@
+[package]
+name = "riverfahrplan-node-index-bench"
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+[dependencies]
+oxicuda-sketch = "=0.5.5"
