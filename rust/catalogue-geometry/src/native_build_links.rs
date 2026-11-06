@@ -21,13 +21,11 @@ impl Links {
         }
         Ok(Self(links))
     }
-    pub(super) fn configuration(
-        &self,
-        template: &Value,
-        ways: impl IntoIterator<Item = i64>,
-    ) -> Value {
+    pub(super) fn target(&self, id: i64) -> Option<&str> {
+        self.0.get(&id).map(String::as_str)
+    }
+    pub(super) fn configuration(&self, template: &Value, ways: BTreeSet<i64>) -> Value {
         let mut configuration = template.clone();
-        let ways: BTreeSet<_> = ways.into_iter().collect();
         configuration["finalize"]["way_river_ids"] = Value::Array(
             ways.into_iter()
                 .filter_map(|id| {
@@ -54,7 +52,7 @@ mod tests {
         let mut template = original.clone();
         let links = Links::take(&mut template).unwrap();
         assert_eq!(template["finalize"]["way_river_ids"], json!([]));
-        let scoped = links.configuration(&template, [3, 1, 3, 99]);
+        let scoped = links.configuration(&template, [3, 1, 3, 99].into());
         assert_eq!(
             scoped["finalize"]["way_river_ids"],
             json!([
@@ -66,7 +64,7 @@ mod tests {
             original["finalize"]["casefold"]
         );
         assert_eq!(
-            links.configuration(&template, [2])["finalize"]["way_river_ids"],
+            links.configuration(&template, [2].into())["finalize"]["way_river_ids"],
             json!([{"way_id":2,"river_id":"W2"}])
         );
         assert_eq!(template["finalize"]["way_river_ids"], json!([]));
@@ -77,7 +75,7 @@ mod tests {
         let mut template = json!({"finalize":{"way_river_ids":
             (0..100_000).map(|id| json!({"way_id":id,"river_id":"Q1"})).collect::<Vec<_>>()}});
         let links = Links::take(&mut template).unwrap();
-        let scoped = links.configuration(&template, [42]);
+        let scoped = links.configuration(&template, [42].into());
         assert_eq!(
             scoped["finalize"]["way_river_ids"]
                 .as_array()
