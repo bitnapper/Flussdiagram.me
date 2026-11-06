@@ -227,6 +227,52 @@ fn publish(
             "area_enrichment":if r.areas {area_seconds} else {0.0}}}),
     )
 }
+// A valid render hit may have stale area fields. Re-evaluate them from
+// the same model's main path and branch coordinates, leaving SVG and GeoJSON
+// alone. Replace changed files and checkpoint together using the usual commit.
+fn refresh_cached_areas(
+    store: &Store,
+    r: &Request,
+    id: &str,
+    directory: &Path,
+    signatures: (&str, &str),
+    row: &mut Value,
+) -> Result<bool, String> {
+    let (river_signature, area_signature) = signatures;
+    let original = r.output_path.join("rivers").join(id);
+    fs::create_dir(directory).map_err(|e| e.to_string())?;
+    let refreshed = directory.join("river.json");
+    crate::area_json::enrich_dataset(
+        json!({"schema_version":106,"river_id":id,
+            "input_path":original.join("river.json"),"output_path":refreshed,
+            "input_limit_bytes":r.file_limit_bytes}),
+        &store.area_indices["areas"],
+        &store.datasets["region"].0,
+    )?;
+    let ack = file(
+        &refreshed,
+        &format!("rivers/{id}/river.json"),
+        r.file_limit_bytes,
+    )?;
+    let changed = row["files"][0] != ack;
+    if changed {
+        row["files"][0] = ack;
+        for name in ["river.geojson", "river.svg"] {
+            let from = original.join(name);
+            let to = directory.join(name);
+            if fs::hard_link(&from, &to).is_err() {
+                fs::copy(from, to).map_err(|e| e.to_string())?;
+            }
+        }
+        cache::save(directory, river_signature, Some(area_signature), id, row)?;
+        cache::commit(&r.output_path, directory, id)?;
+    } else {
+        fs::remove_dir_all(directory).map_err(|e| e.to_string())?;
+        cache::save(&original, river_signature, Some(area_signature), id, row)?;
+    }
+    Ok(changed)
+}
+
 pub(super) fn run(r: Request) -> Result<Value, String> {
     run_stage(r, false)
 }
@@ -382,6 +428,8 @@ pub(super) fn run_stage(mut r: Request, defer_finalization: bool) -> Result<Valu
     eprintln!("Rust: model configuration prepared; {}", memory::status());
     let mut live_timings = timings::Timings::default();
     let mut reused_count = 0;
+    let mut areas_rechecked = 0;
+    let mut area_models_updated = 0;
     let mut rows = Vec::new();
     let mut batches = Vec::new();
     let phase = Instant::now();
@@ -441,7 +489,6 @@ pub(super) fn run_stage(mut r: Request, defer_finalization: bool) -> Result<Valu
                             selected,
                             id,
                             &river_context,
-                            area_signature.as_deref(),
                             |way| scoped_links.target(way),
                         )
                     })
@@ -451,7 +498,13 @@ pub(super) fn run_stage(mut r: Request, defer_finalization: bool) -> Result<Valu
                         .as_ref()
                         .filter(|_| r.incremental)
                         .and_then(|signature| {
-                            cache::reused(&r.output_path, signature, id, r.file_limit_bytes)
+                            cache::reused(
+                                &r.output_path,
+                                signature,
+                                area_signature.as_deref(),
+                                id,
+                                r.file_limit_bytes,
+                            )
                         });
                 if hit.is_none() {
                     pending.push((i, id));
@@ -531,10 +584,33 @@ pub(super) fn run_stage(mut r: Request, defer_finalization: bool) -> Result<Valu
             let mut row;
             if let Some(review) = review_rows[i].take() {
                 row = review;
-            } else if let Some(hit) = &checks[i].0 {
-                row = hit.clone();
+            } else if let Some(hit) = checks[i].0.take() {
+                row = hit.row;
                 row["phase_seconds"] = json!({});
                 row.as_object_mut().unwrap().remove("parallel");
+                if !hit.area_current {
+                    let phase = Instant::now();
+                    let river = checks[i]
+                        .2
+                        .as_deref()
+                        .ok_or("missing cached river signature")?;
+                    let area = area_signature
+                        .as_deref()
+                        .ok_or("missing current area signature")?;
+                    let updated = refresh_cached_areas(
+                        &store,
+                        &r,
+                        id,
+                        &rivers.join(id),
+                        (river, area),
+                        &mut row,
+                    )?;
+                    areas_rechecked += 1;
+                    area_models_updated += usize::from(updated);
+                    let elapsed = phase.elapsed().as_secs_f64();
+                    row["phase_seconds"]["area_cache_refresh"] = json!(elapsed);
+                    live_timings.wall("area_cache_refresh", elapsed);
+                }
                 row["cache_status"] = json!("reused");
                 reused_count += 1;
             } else {
@@ -565,7 +641,13 @@ pub(super) fn run_stage(mut r: Request, defer_finalization: bool) -> Result<Valu
                             .2
                             .as_deref()
                             .ok_or("missing successful river cache signature")?;
-                        cache::save(&directory, river_signature, id, &row)?;
+                        cache::save(
+                            &directory,
+                            river_signature,
+                            area_signature.as_deref(),
+                            id,
+                            &row,
+                        )?;
                         cache::commit(&r.output_path, &directory, id)?;
                         Ok(())
                     })();
@@ -604,7 +686,8 @@ pub(super) fn run_stage(mut r: Request, defer_finalization: bool) -> Result<Valu
                 &json!({"schema_version":127,"completed":false,"runtime":runtime,
                 "processed":rows.len(),"last_river":id,
                 "summary":{"requested":r.river_ids.len(),"rendered":rendered,"failed":failures},
-                "cache":{"reused":reused_count,"rebuilt":rendered-reused_count},
+                "cache":{"reused":reused_count,"rebuilt":rendered-reused_count,
+                    "areas_rechecked":areas_rechecked,"area_models_updated":area_models_updated},
                 "live_timings":live_timings.report()}),
             )?;
             live_timings.wall("progress_report", report_started.elapsed().as_secs_f64());
@@ -696,7 +779,8 @@ pub(super) fn run_stage(mut r: Request, defer_finalization: bool) -> Result<Valu
         "publication":null,
         "waterbodies":null,
         "areas":{"enabled":r.areas,"index_prepared":!area_index.is_null(),"index":area_index},
-        "cache":{"incremental":r.incremental,"reused":reused_count,"rebuilt":rendered-reused_count},
+        "cache":{"incremental":r.incremental,"reused":reused_count,"rebuilt":rendered-reused_count,
+                    "areas_rechecked":areas_rechecked,"area_models_updated":area_models_updated},
         "summary":{"requested":rows.len(),"rendered":rendered,"failed":failed},
         "dataset_counts":imported["dataset_counts"],"workers":r.workers,"batch_size":r.batch_size,
         "structural_qa":null,

@@ -102,11 +102,10 @@ pub(crate) fn native_river<'a>(
     selection: &Selection,
     id: &str,
     context: &str,
-    areas: Option<&str>,
     link: impl Fn(i64) -> Option<&'a str>,
 ) -> Result<String, String> {
     let mut hash = Records::default();
-    hash.add(("native-river-v2", id, context, areas))?;
+    hash.add(("native-river-v3", id, context))?;
     let orders = data.tag_orders.as_ref();
     // Selection order becomes the model's DatasetOrder. It can affect
     // traversal and serialization, so do not sort these IDs.

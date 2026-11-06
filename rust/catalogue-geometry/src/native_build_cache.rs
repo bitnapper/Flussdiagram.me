@@ -85,7 +85,7 @@ pub(super) fn signatures(r: &Request) -> Result<(String, String), String> {
     let mut document = signature_document(r)?;
     let global = hash(&document);
     // Whole-file digests still bind finalization and the no-op path. A river
-    // instead binds its selected objects, its own links and the area source.
+    // instead binds its selected objects and its own links; area freshness is separate.
     document.as_object_mut().unwrap().remove("inputs");
     document["model"]["finalize"]["way_river_ids"] = json!([]);
     Ok((global, hash(&document)))
@@ -189,24 +189,49 @@ pub(super) fn recover(root: &Path) -> Result<(), String> {
 struct State {
     schema_version: u32,
     signature: String,
+    area_signature: Option<String>,
     river_id: String,
     row_sha256: String,
     row: Value,
 }
-pub(super) fn save(directory: &Path, signature: &str, id: &str, row: &Value) -> Result<(), String> {
+
+pub(super) struct Hit {
+    pub(super) row: Value,
+    pub(super) area_current: bool,
+}
+
+pub(super) fn save(
+    directory: &Path,
+    signature: &str,
+    area_signature: Option<&str>,
+    id: &str,
+    row: &Value,
+) -> Result<(), String> {
     let state = State {
-        schema_version: 2,
+        schema_version: 3,
         signature: signature.into(),
+        area_signature: area_signature.map(str::to_owned),
         river_id: id.into(),
         row_sha256: hash(row),
         row: row.clone(),
     };
-    crate::artifact_json::write(
-        &directory.join(STATE),
-        &serde_json::to_string(&state).map_err(|e| e.to_string())?,
-    )
+    // Area-only refreshes can replace the checkpoint in an existing river
+    // directory. Publish the state atomically, just like the build report.
+    let mut staged = tempfile::NamedTempFile::new_in(directory).map_err(|e| e.to_string())?;
+    serde_json::to_writer(staged.as_file_mut(), &state).map_err(|e| e.to_string())?;
+    staged
+        .persist(directory.join(STATE))
+        .map_err(|e| e.to_string())?;
+    Ok(())
 }
-pub(super) fn reused(root: &Path, signature: &str, id: &str, limit: u64) -> Option<Value> {
+
+pub(super) fn reused(
+    root: &Path,
+    signature: &str,
+    area_signature: Option<&str>,
+    id: &str,
+    limit: u64,
+) -> Option<Hit> {
     let directory = root.join("rivers").join(id);
     self::directory(&directory).ok()?;
     let path = directory.join(STATE);
@@ -223,7 +248,7 @@ pub(super) fn reused(root: &Path, signature: &str, id: &str, limit: u64) -> Opti
         return None;
     }
     let state: State = serde_json::from_slice(&bytes).ok()?;
-    if state.schema_version != 2
+    if state.schema_version != 3
         || state.signature != signature
         || state.river_id != id
         || state.row_sha256 != hash(&state.row)
@@ -253,7 +278,10 @@ pub(super) fn reused(root: &Path, signature: &str, id: &str, limit: u64) -> Opti
             return None;
         }
     }
-    Some(state.row)
+    Some(Hit {
+        row: state.row,
+        area_current: state.area_signature.as_deref() == area_signature,
+    })
 }
 pub(super) fn commit(root: &Path, staged: &Path, id: &str) -> Result<(), String> {
     let target = root.join("rivers").join(id);
