@@ -242,3 +242,15 @@ bleiben erhalten. Kein Rust-/Schema-/Cachewechsel.
 Die Prüfung umfasst echte PBFs mit Rust und osmium, isolierte native CLI-Aufrufe
 mit gesperrten Referenzimporten, JSON-/Mischdaten sowie Fehlerfälle, die vorhandene
 Ausgaben bewahren. 38 Tests bestanden; kein DACH-Lastlauf.
+
+
+### Automatische Katalog-Backendwahl
+
+Der Katalog-CLI-Standard ist jetzt `auto`: reine PBF-Eingaben verwenden Rust,
+JSON-/Mischeingaben Python. `python` und `rust` bleiben explizit wählbar.
+Die Worker-Suche verwendet dieselbe Prüfung wie die Einzelgewässer-CLI:
+expliziter Pfad, Release-Binary im Checkout, dann PATH. Fehlermeldungen nennen
+hier `--backend python`. Der experimentelle Geometrievergleich bei reinen PBFs
+benötigt ausdrücklich `--backend python`. Bibliotheksdefaults, Rust-Protokoll
+und Cache bleiben unverändert. Frühere Angaben zum Katalog-Python-Standard
+in den historischen Abschnitten gelten damit nicht mehr.

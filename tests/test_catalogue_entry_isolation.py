@@ -54,7 +54,7 @@ def test_native_pbf_isolated_matches_reference(native_tools, tmp_path, bbox):
     common = ['--pbf-input', str(source), '--osmium-command', osmium, '--manifest', str(manifest)]
     if bbox: common += ['--region-bbox', bbox]
     assert catalogue_cli.main([*common, '--backend', 'python', '--output', str(expected)]) == 0
-    result = isolated(*common, '--backend', 'rust', '--rust-command', worker, '--output', actual)
+    result = isolated(*common, '--rust-command', worker, '--output', actual)
     assert result.returncode == 0, result.stdout + result.stderr
     assert json.loads(actual.read_text()) == json.loads(expected.read_text())
 

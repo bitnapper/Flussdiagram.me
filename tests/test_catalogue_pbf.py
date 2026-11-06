@@ -302,7 +302,7 @@ def test_native_standalone_cli_matches_python_default_filters(native_tools,tmp_p
     region=[] if bbox is None else ['--region-bbox',','.join(map(str,bbox))]
     python=tmp_path/'python.geojson';rust=tmp_path/'rust.geojson'
     common=['--pbf-input',str(source),'--osmium-command',osmium,'--manifest',str(manifest),*region]
-    assert catalogue.main([*common,'--output',str(python)])==0
+    assert catalogue.main([*common,'--backend','python','--output',str(python)])==0
     monkeypatch.setattr(catalogue,'load_pbf_dataset',lambda *a,**k:pytest.fail('second PBF import'))
     rust.write_text('previous')
     assert catalogue.main([*common,'--backend','rust','--rust-command',worker,'--output',str(rust)])==0

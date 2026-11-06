@@ -42,11 +42,11 @@ def make_parser():
         help="nur Gewässer mit tatsächlicher Geometrie in diesem Bereich",
     )
     parser.add_argument("--output", type=Path, required=True)
-    parser.add_argument("--backend", choices=["python", "rust"], default="python",
-                        help="vollständiger Katalogexport; Rust nur für reine PBF-Eingaben, Standard Python")
+    parser.add_argument("--backend", choices=["auto", "python", "rust"], default="auto",
+                        help="auto (Standard): Rust für reine PBF-Eingaben, Python für JSON/Mischdaten")
     parser.add_argument("--geometry-backend", choices=["python", "rust", "compare"],
                         default="python", help="optionaler Katalogprototyp; Standard Python")
-    parser.add_argument("--rust-command", type=Path, help="Pfad zum Rust-Katalogworker")
+    parser.add_argument("--rust-command", type=Path, help="Worker-Pfad; sonst Release-Binary im Checkout, danach PATH")
     parser.add_argument("--rust-timeout", type=float, default=300,
                         help="Timeout des Rust-Workers in Sekunden")
     return parser
@@ -55,13 +55,18 @@ def make_parser():
 def main(argv=None):
     parser = make_parser()
     args = parser.parse_args(argv)
+    if args.backend == "auto":
+        args.backend = "rust" if args.pbf_input and not args.osm_input else "python"
     if args.backend == "rust":
         if not args.pbf_input or args.osm_input:
             parser.error("--backend rust benötigt reine --pbf-input-Eingaben; für JSON/Mischdaten --backend python verwenden")
-        if not args.rust_command:
-            parser.error("--backend rust benötigt --rust-command")
         if args.geometry_backend != "python":
             parser.error("--backend rust kann nicht mit --geometry-backend rust/compare kombiniert werden")
+        from .cli import resolve_rust_command
+        try:
+            args.rust_command = resolve_rust_command(args.rust_command, python_option="--backend python")
+        except ValueError as exc:
+            parser.error(str(exc))
     try:
         available = manifest_wikidata_ids(args.manifest) if args.manifest else None
         if args.backend == "rust":
