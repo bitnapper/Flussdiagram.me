@@ -51,6 +51,20 @@ automatisch. Ein neu gebautes Binary kann bestehende regionale Build-Caches
 invalidieren; für diese reine Python-CLI-Änderung ist bei vorhandenem aktuellem
 Worker kein Neubuild erforderlich.
 
+## Installation und Python-Referenzpfad
+
+Für den nativen Betrieb und die Betriebshelfer genügt `pip install .`
+im Checkout. Der Rust-Worker wird separat bereitgestellt. NetworkX ist
+nur für Pfade mit Python-Flussgraph nötig, darunter
+`--model-backend python`, `compare` und `rust` für Rohdaten,
+`--build-engine python` und Bibliotheksaufrufe mit vollständigem Graphresultat.
+Dafür `pip install '.[reference]'` verwenden. Das Extra `dev` enthält
+NetworkX bereits für die Vergleichstests.
+
+Die Python-Helfer bleiben Teil der Standardinstallation: `requests` für
+Overpass und Wikidata, `pyproj` für Geodäsie und Höhenwerkzeuge sowie
+Shapely für GKZ und Geometrieverarbeitung.
+
 ## Development installation
 
 ```bash

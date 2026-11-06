@@ -158,7 +158,7 @@ def _write_raw_request(dataset, path, diagram_ids, region_bbox, measured):
     Names use the reference interpreter's Unicode normalization until native import.
     """
     from . import __version__
-    from .graph import CATALOGUE_WATERWAYS
+    from .waterway_selection import CATALOGUE_WATERWAYS
     referenced = {int(m['ref']) for r in dataset.relations.values() for m in r.members
                   if m.get('type') == 'way' and m.get('ref') is not None}
     ways = [w for w in dataset.ways.values()

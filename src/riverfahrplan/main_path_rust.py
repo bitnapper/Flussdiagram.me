@@ -1,7 +1,7 @@
 """Native selection with a temporary adapter for NetworkX view iteration."""
 import math
 
-from importlib.metadata import version as distribution_version
+from importlib.metadata import PackageNotFoundError, version as distribution_version
 
 from .graph_rust import _run
 from .native_contracts import ID_ORDER_CONTRACT
@@ -10,11 +10,15 @@ from .native_contracts import ID_ORDER_CONTRACT
 def id_order_contract():
     """Versioned compatibility policy for retained native graph selection."""
     import sys
-    version = tuple(int(part) for part in distribution_version('networkx').split('.')[:2])
+    try:
+        version = tuple(int(part) for part in distribution_version('networkx').split('.')[:2])
+    except PackageNotFoundError:
+        # The worker implements the ordering itself; no Python graph is used.
+        version = None
     if (sys.implementation.name != 'cpython' or sys.hash_info.width != 64
             or sys.hash_info.modulus != (1 << 61) - 1
             or not (3, 10) <= sys.version_info[:2] <= (3, 14)
-            or not (3, 0) <= version <= (3, 7)):
+            or (version is not None and not (3, 0) <= version <= (3, 7))):
         raise ValueError('retained main path requires the CPython 64-bit / NetworkX 3.0–3.7 ordering contract')
     return ID_ORDER_CONTRACT
 
