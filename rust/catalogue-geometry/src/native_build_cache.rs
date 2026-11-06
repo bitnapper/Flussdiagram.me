@@ -44,7 +44,7 @@ fn executable(command: &str) -> Result<PathBuf, String> {
         .find(|p| p.is_file())
         .ok_or("osmium command not found".into())
 }
-pub(super) fn signature(r: &Request) -> Result<String, String> {
+fn signature_document(r: &Request) -> Result<Value, String> {
     let inputs = r
         .paths
         .iter()
@@ -70,13 +70,25 @@ pub(super) fn signature(r: &Request) -> Result<String, String> {
             }
         }
     }
-    Ok(hash(
-        &json!({"cache_schema":1,"inputs":inputs,"filters":r.filters,
+    Ok(json!({"cache_schema":1,"inputs":inputs,"filters":r.filters,
         "casefold":r.casefold,"whitespace":r.whitespace,"model":r.model_configuration,
         "svg":r.svg_request,"areas":r.areas,"libraries":libraries,
         "worker":digest(&std::env::current_exe().map_err(|e|e.to_string())?)?,
-        "osmium":digest(&executable(&r.osmium_command)?)?}),
-    ))
+        "osmium":digest(&executable(&r.osmium_command)?)?}))
+}
+
+pub(super) fn signature(r: &Request) -> Result<String, String> {
+    Ok(hash(&signature_document(r)?))
+}
+
+pub(super) fn signatures(r: &Request) -> Result<(String, String), String> {
+    let mut document = signature_document(r)?;
+    let global = hash(&document);
+    // Whole-file digests still bind finalization and the no-op path. A river
+    // instead binds its selected objects, its own links and the area source.
+    document.as_object_mut().unwrap().remove("inputs");
+    document["model"]["finalize"]["way_river_ids"] = json!([]);
+    Ok((global, hash(&document)))
 }
 pub(super) fn directory(path: &Path) -> Result<(), String> {
     let kind = fs::symlink_metadata(path)
@@ -183,7 +195,7 @@ struct State {
 }
 pub(super) fn save(directory: &Path, signature: &str, id: &str, row: &Value) -> Result<(), String> {
     let state = State {
-        schema_version: 1,
+        schema_version: 2,
         signature: signature.into(),
         river_id: id.into(),
         row_sha256: hash(row),
@@ -211,7 +223,7 @@ pub(super) fn reused(root: &Path, signature: &str, id: &str, limit: u64) -> Opti
         return None;
     }
     let state: State = serde_json::from_slice(&bytes).ok()?;
-    if state.schema_version != 1
+    if state.schema_version != 2
         || state.signature != signature
         || state.river_id != id
         || state.row_sha256 != hash(&state.row)

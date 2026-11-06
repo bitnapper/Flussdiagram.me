@@ -129,6 +129,25 @@ impl Request {
         }
         Ok(bytes)
     }
+    pub(crate) fn source_signature(&self) -> Result<String, String> {
+        let mut hash = crate::dataset_fingerprint::Records::default();
+        hash.add("native-area-source-v1")?;
+        // The constructor uses source order. Canonicalize only HashMap keys,
+        // not nodes, ways, relation members or their containing arrays.
+        for node in &self.nodes {
+            hash.add(("node", node.id, node.lon.to_bits(), node.lat.to_bits()))?;
+        }
+        for way in &self.ways {
+            let tags: std::collections::BTreeMap<_, _> = way.tags.iter().collect();
+            hash.add(("way", way.key, way.id, &way.nodes, tags))?;
+        }
+        for relation in &self.relations {
+            let tags: std::collections::BTreeMap<_, _> = relation.tags.iter().collect();
+            hash.add(("relation", relation.id, &relation.members, tags))?;
+        }
+        Ok(hash.finish())
+    }
+
     pub(crate) fn from_pbf(value: Value) -> Result<Self, String> {
         let source: PbfSource = serde_json::from_value(value).map_err(|e| e.to_string())?;
         // The same separate boundary selection as the Python CLI. Input order

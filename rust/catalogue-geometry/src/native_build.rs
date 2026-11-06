@@ -5,10 +5,10 @@ mod cache;
 mod jobs;
 #[path = "native_build_links.rs"]
 mod links;
-#[path = "native_build_noop.rs"]
-mod noop;
 #[path = "native_build_memory.rs"]
 pub(super) mod memory;
+#[path = "native_build_noop.rs"]
+mod noop;
 #[path = "native_build_processes.rs"]
 pub(super) mod processes;
 #[path = "native_build_publication.rs"]
@@ -375,17 +375,40 @@ pub(super) fn run_stage(mut r: Request, defer_finalization: bool) -> Result<Valu
         Some(r.river_ids.iter().cloned().collect()),
     )?;
     let structural_qa_seconds = phase.elapsed().as_secs_f64();
-    let signature = cache::signature(&r)?;
-    // Keep the complete mapping in the cache identity, but out of every later
-    // configuration clone. Model batches only need links for their own Ways.
+    let (signature, river_context) = cache::signatures(&r)?;
+    // Finalization binds the full mapping. Model batches and per-river cache
+    // checks only need links for their selected Ways.
     let scoped_links = links::Links::take(&mut r.model_configuration)?;
     eprintln!("Rust: model configuration prepared; {}", memory::status());
     let mut live_timings = timings::Timings::default();
     let mut reused_count = 0;
     let mut rows = Vec::new();
     let mut batches = Vec::new();
-    let mut area_index = Value::Null;
-    let mut area_index_seconds = 0.0;
+    let phase = Instant::now();
+    let (area_index, area_signature) = if r.areas && !r.river_ids.is_empty() {
+        eprintln!("Rust: importing boundary data and preparing area index");
+        let result = store.area_index_pbf_with_signature(
+            "areas".into(),
+            103,
+            json!({"paths":r.paths,"osmium_command":r.osmium_command,
+                "geos_library":r.model_configuration["features"]["geos_library"],
+                "geos_version":r.model_configuration["features"]["geos_version"]}),
+            true,
+        )?;
+        eprintln!(
+            "Rust: area index ready in {:.1}s; {}",
+            phase.elapsed().as_secs_f64(),
+            memory::status()
+        );
+        result
+    } else {
+        (Value::Null, None)
+    };
+    let area_index_seconds = if area_signature.is_some() {
+        phase.elapsed().as_secs_f64()
+    } else {
+        0.0
+    };
     eprintln!("Rust: structural QA completed; processing river batches");
     for (number, ids) in r.river_ids.chunks(r.batch_size).enumerate() {
         let preparation_started = Instant::now();
@@ -401,46 +424,55 @@ pub(super) fn run_stage(mut r: Request, defer_finalization: bool) -> Result<Valu
                 _ => Ok(None),
             })
             .collect::<Result<Vec<_>, String>>()?;
-        let checks: Vec<_> = ids
-            .iter()
-            .enumerate()
-            .map(|(i, id)| {
-                let started = Instant::now();
-                let hit = if r.incremental && review_rows[i].is_none() {
-                    cache::reused(&r.output_path, &signature, id, r.file_limit_bytes)
-                } else {
-                    None
-                };
-                (hit, started.elapsed().as_secs_f64())
-            })
-            .collect();
-        let pending: Vec<_> = ids
-            .iter()
-            .enumerate()
-            .filter(|(i, _)| checks[*i].0.is_none() && review_rows[*i].is_none())
-            .collect();
+        let mut checks = Vec::with_capacity(ids.len());
+        let mut pending = Vec::new();
+        let mut selected_ways = std::collections::BTreeSet::new();
+        for (i, id) in ids.iter().enumerate() {
+            let started = Instant::now();
+            let (hit, river_signature) = if review_rows[i].is_none() {
+                // Compute the same selection used by the model. Keep only a
+                // digest and the ways required for pending link configuration.
+                let selection = store.regional_select("region", id).ok();
+                let river_signature = selection
+                    .as_ref()
+                    .map(|selected| {
+                        crate::dataset_fingerprint::native_river(
+                            &store.datasets["region"].0,
+                            selected,
+                            id,
+                            &river_context,
+                            area_signature.as_deref(),
+                            |way| scoped_links.target(way),
+                        )
+                    })
+                    .transpose()?;
+                let hit =
+                    river_signature
+                        .as_ref()
+                        .filter(|_| r.incremental)
+                        .and_then(|signature| {
+                            cache::reused(&r.output_path, signature, id, r.file_limit_bytes)
+                        });
+                if hit.is_none() {
+                    pending.push((i, id));
+                    if let Some(selected) = selection {
+                        selected_ways.extend(
+                            selected
+                                .ways
+                                .into_iter()
+                                .filter(|way| scoped_links.target(*way).is_some()),
+                        );
+                    }
+                }
+                (hit, river_signature)
+            } else {
+                (None, None)
+            };
+            checks.push((hit, started.elapsed().as_secs_f64(), river_signature));
+        }
         live_timings.wall("review_cache", preparation_started.elapsed().as_secs_f64());
         let mut batch_rows = std::collections::VecDeque::new();
         if !pending.is_empty() {
-            // Hits already bind final enriched files. Import boundaries once,
-            // only for rebuilding, within the shared retained budget.
-            if r.areas && store.area_indices.is_empty() {
-                let phase = Instant::now();
-                eprintln!("Rust: importing boundary data and preparing area index");
-                area_index = store.area_index_pbf(
-                    "areas".into(),
-                    103,
-                    json!({"paths":r.paths,"osmium_command":r.osmium_command,
-                        "geos_library":r.model_configuration["features"]["geos_library"],
-                        "geos_version":r.model_configuration["features"]["geos_version"]}),
-                )?;
-                area_index_seconds = phase.elapsed().as_secs_f64();
-                eprintln!(
-                    "Rust: area index ready in {:.1}s; {}",
-                    area_index_seconds,
-                    memory::status()
-                );
-            }
             let preparation_started = Instant::now();
             let jobs: Vec<batch::Job> = pending
                 .iter()
@@ -453,13 +485,6 @@ pub(super) fn run_stage(mut r: Request, defer_finalization: bool) -> Result<Valu
                     .map_err(|e| e.to_string())
                 })
                 .collect::<Result<_, _>>()?;
-            // Selection failures remain per-river failures in the batch runner.
-            // This extra read-only selection limits configuration size without
-            // materializing or copying OSM data here.
-            let selected_ways = pending
-                .iter()
-                .filter_map(|(_, id)| store.regional_select("region", id).ok())
-                .flat_map(|selection| selection.ways);
             let configuration = scoped_links.configuration(&r.model_configuration, selected_ways);
             live_timings.wall(
                 "batch_preparation",
@@ -536,7 +561,11 @@ pub(super) fn run_stage(mut r: Request, defer_finalization: bool) -> Result<Valu
                             row["phase_seconds"][name] = seconds.clone();
                         }
                         row["phase_seconds"]["publication"] = json!(phase.elapsed().as_secs_f64());
-                        cache::save(&directory, &signature, id, &row)?;
+                        let river_signature = checks[i]
+                            .2
+                            .as_deref()
+                            .ok_or("missing successful river cache signature")?;
+                        cache::save(&directory, river_signature, id, &row)?;
                         cache::commit(&r.output_path, &directory, id)?;
                         Ok(())
                     })();
