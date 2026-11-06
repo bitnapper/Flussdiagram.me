@@ -46,8 +46,124 @@ pub(super) struct DatasetOrder {
     pub(super) ways: Vec<i64>,
     pub(super) relations: Vec<i64>,
 }
+// The sorted variant is experimental and only constructed directly from a
+// single ordered PBF. Per-river subsets and other importers keep their maps.
+pub(super) enum NodeStore {
+    Hash(HashMap<i64, Node>),
+    Sorted(Vec<Node>),
+}
+
+impl Default for NodeStore {
+    fn default() -> Self {
+        Self::Hash(HashMap::new())
+    }
+}
+
+impl FromIterator<(i64, Node)> for NodeStore {
+    fn from_iter<T: IntoIterator<Item = (i64, Node)>>(iter: T) -> Self {
+        Self::Hash(iter.into_iter().collect())
+    }
+}
+
+impl std::ops::Index<&i64> for NodeStore {
+    type Output = Node;
+
+    fn index(&self, id: &i64) -> &Node {
+        self.get(id).expect("missing node ID")
+    }
+}
+
+impl NodeStore {
+    pub(super) fn len(&self) -> usize {
+        match self {
+            Self::Hash(nodes) => nodes.len(),
+            Self::Sorted(nodes) => nodes.len(),
+        }
+    }
+
+    pub(super) fn capacity(&self) -> usize {
+        match self {
+            Self::Hash(nodes) => nodes.capacity(),
+            Self::Sorted(nodes) => nodes.capacity(),
+        }
+    }
+
+    pub(super) fn get(&self, id: &i64) -> Option<&Node> {
+        match self {
+            Self::Hash(nodes) => nodes.get(id),
+            Self::Sorted(nodes) => nodes
+                .binary_search_by_key(id, |node| node.id)
+                .ok()
+                .map(|index| &nodes[index]),
+        }
+    }
+
+    pub(super) fn contains_key(&self, id: &i64) -> bool {
+        self.get(id).is_some()
+    }
+
+    pub(super) fn insert(&mut self, id: i64, node: Node) -> Option<Node> {
+        match self {
+            Self::Hash(nodes) => nodes.insert(id, node),
+            Self::Sorted(nodes) => match nodes.binary_search_by_key(&id, |node| node.id) {
+                Ok(index) => Some(std::mem::replace(&mut nodes[index], node)),
+                Err(index) => {
+                    nodes.insert(index, node);
+                    None
+                }
+            },
+        }
+    }
+
+    pub(super) fn remove(&mut self, id: &i64) -> Option<Node> {
+        match self {
+            Self::Hash(nodes) => nodes.remove(id),
+            Self::Sorted(nodes) => nodes
+                .binary_search_by_key(id, |node| node.id)
+                .ok()
+                .map(|index| nodes.remove(index)),
+        }
+    }
+
+    pub(super) fn keys(&self) -> impl Iterator<Item = &i64> {
+        let (hash, sorted) = match self {
+            Self::Hash(nodes) => (Some(nodes.keys()), None),
+            Self::Sorted(nodes) => (None, Some(nodes.iter().map(|node| &node.id))),
+        };
+        hash.into_iter()
+            .flatten()
+            .chain(sorted.into_iter().flatten())
+    }
+
+    fn into_vec(self) -> Vec<Node> {
+        match self {
+            Self::Hash(nodes) => nodes.into_values().collect(),
+            Self::Sorted(nodes) => nodes,
+        }
+    }
+
+    fn push_imported(&mut self, node: Node) -> Result<bool, String> {
+        match self {
+            Self::Hash(nodes) => Ok(nodes.insert(node.id, node).is_none()),
+            Self::Sorted(nodes) => {
+                if let Some(last) = nodes.last_mut() {
+                    if last.id > node.id {
+                        return Err("sorted node experiment requires ascending PBF node IDs".into());
+                    }
+                    if last.id == node.id {
+                        *last = node;
+                        return Ok(false);
+                    }
+                }
+                nodes.push(node);
+                Ok(true)
+            }
+        }
+    }
+}
+
 pub(super) struct Imported {
-    pub(super) nodes: HashMap<i64, Node>,
+    pub(super) nodes: NodeStore,
     pub(super) ways: HashMap<i64, raw::RawWay>,
     pub(super) relations: HashMap<i64, raw::Relation>,
     // Only tagged nodes allocate another entry; catalogue-only imports stay unchanged.
@@ -102,11 +218,18 @@ pub(super) fn read_with_tag_order(
     if paths.is_empty() || filters.is_empty() {
         return Err("PBF import requires paths and filters".into());
     }
-    let (mut nodes, mut ways, mut relations) = (
-        HashMap::new(),
-        HashMap::<i64, raw::RawWay>::new(),
-        HashMap::new(),
-    );
+    let sorted = preserve_tag_order
+        && std::env::var_os("RIVERFAHRPLAN_EXPERIMENT_SORTED_NODES").is_some_and(|v| v == "1");
+    if sorted && paths.len() != 1 {
+        return Err("sorted node experiment requires exactly one PBF".into());
+    }
+    let mut nodes = if sorted {
+        NodeStore::Sorted(Vec::new())
+    } else {
+        NodeStore::default()
+    };
+    let mut ways = HashMap::<i64, raw::RawWay>::new();
+    let mut relations = HashMap::new();
     let mut node_tags = HashMap::<i64, raw::Tags>::new();
     let mut tag_orders = preserve_tag_order.then(crate::pbf_tag_order::TagOrders::default);
     let mut order = full_dataset.then(DatasetOrder::default);
@@ -149,11 +272,6 @@ pub(super) fn read_with_tag_order(
                         };
                         match object {
                             OsmObj::Node(n) => {
-                                if let Some(order) = &mut order {
-                                    if !nodes.contains_key(&n.id.0) {
-                                        order.nodes.push(n.id.0);
-                                    }
-                                }
                                 if full_dataset
                                     && (!n.tags.is_empty() || node_tags.contains_key(&n.id.0))
                                 {
@@ -179,15 +297,17 @@ pub(super) fn read_with_tag_order(
                                     );
                                 }
 
-                                nodes.insert(
-                                    n.id.0,
-                                    Node {
-                                        id: n.id.0,
-                                        // Division yields the same closest f64 as Python parsing osmium's decimal XML.
-                                        lon: f64::from(n.decimicro_lon) / 10_000_000.0,
-                                        lat: f64::from(n.decimicro_lat) / 10_000_000.0,
-                                    },
-                                );
+                                let inserted = nodes.push_imported(Node {
+                                    id: n.id.0,
+                                    // Division yields the same closest f64 as Python parsing osmium's decimal XML.
+                                    lon: f64::from(n.decimicro_lon) / 10_000_000.0,
+                                    lat: f64::from(n.decimicro_lat) / 10_000_000.0,
+                                })?;
+                                if let Some(order) = &mut order {
+                                    if inserted {
+                                        order.nodes.push(n.id.0);
+                                    }
+                                }
                             }
                             OsmObj::Way(w) => {
                                 let id = w.id.0;
@@ -296,6 +416,12 @@ pub(super) fn read_with_tag_order(
         }
         result?;
     }
+    if sorted {
+        eprintln!(
+            "Rust: experimental sorted node store active ({} nodes)",
+            nodes.len()
+        );
+    }
     Ok(Imported {
         nodes,
         ways,
@@ -329,7 +455,7 @@ pub(super) fn load(input: PbfRequest) -> Result<(raw::RawRequest, Value, f64), S
     Ok((
         raw::RawRequest {
             schema_version: 3,
-            nodes: nodes.into_values().collect(),
+            nodes: nodes.into_vec(),
             ways: ways.into_values().collect(),
             relations: relations.into_values().collect(),
             generator: input.generator,
@@ -345,6 +471,19 @@ pub(super) fn load(input: PbfRequest) -> Result<(raw::RawRequest, Value, f64), S
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn sorted_import_replaces_duplicate_nodes_and_rejects_disorder() {
+        let mut store = NodeStore::Sorted(Vec::new());
+        let node = |id, lat| Node { id, lon: 0., lat };
+        assert!(store.push_imported(node(1, 1.)).unwrap());
+        assert!(!store.push_imported(node(1, 2.)).unwrap());
+        assert!(store.push_imported(node(3, 3.)).unwrap());
+        assert!(store.push_imported(node(2, 4.)).is_err());
+        assert_eq!(store.keys().copied().collect::<Vec<_>>(), [1, 3]);
+        assert_eq!(store[&1].lat, 2.);
+        assert!(store.get(&2).is_none());
+    }
+
     #[test]
     fn node_tags_merge_within_extract_and_replace_between_extracts() {
         let mut tags = HashMap::new();

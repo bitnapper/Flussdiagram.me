@@ -33,7 +33,7 @@ impl Input {
             return Err("dataset import requires schema_version 82".into());
         }
         let mut data = pbf::Imported {
-            nodes: HashMap::new(),
+            nodes: Default::default(),
             ways: HashMap::new(),
             relations: HashMap::new(),
             node_tags: HashMap::new(),

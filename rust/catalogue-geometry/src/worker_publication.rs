@@ -255,7 +255,7 @@ mod tests {
             .retain_dataset(
                 "data".into(),
                 crate::pbf::Imported {
-                    nodes: HashMap::new(),
+                    nodes: Default::default(),
                     ways: HashMap::new(),
                     relations: HashMap::new(),
                     node_tags: HashMap::new(),

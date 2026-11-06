@@ -310,7 +310,7 @@ pub(super) fn run(pbf: bool) -> Result<GraphResponse, String> {
         return Err("graph requires legacy schema 6 or exact schema 32 with runtime".into());
     }
     let mut data = pbf::Imported {
-        nodes: HashMap::new(),
+        nodes: Default::default(),
         ways: HashMap::new(),
         relations: HashMap::new(),
         node_tags: HashMap::new(),

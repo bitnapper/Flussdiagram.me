@@ -49,7 +49,7 @@ fn prepare(r: Prepare) -> Result<Value, String> {
         relations: r.relations.iter().map(|r| r.id).collect(),
     };
     let mut data = pbf::Imported {
-        nodes: HashMap::new(),
+        nodes: Default::default(),
         ways: HashMap::new(),
         relations: HashMap::new(),
         node_tags: HashMap::new(),

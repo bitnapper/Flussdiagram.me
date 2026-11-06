@@ -1654,7 +1654,7 @@ mod model_update_tests {
     fn failed_stage_computation_preserves_source() {
         let mut s = store(10000);
         let data = crate::pbf::Imported {
-            nodes: HashMap::new(),
+            nodes: Default::default(),
             ways: HashMap::new(),
             relations: HashMap::new(),
             node_tags: HashMap::new(),

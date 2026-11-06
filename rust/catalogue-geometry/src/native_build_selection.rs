@@ -102,7 +102,7 @@ mod tests {
     #[test]
     fn automatic_selection_keeps_more_than_one_hundred_thousand_targets() {
         let data = crate::pbf::Imported {
-            nodes: HashMap::new(),
+            nodes: Default::default(),
             ways: HashMap::new(),
             relations: HashMap::new(),
             node_tags: HashMap::new(),
