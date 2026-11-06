@@ -4,7 +4,6 @@ import sys
 import time
 from uuid import uuid4
 from .worker_session import RustWorkerSession
-from .graph_rust import _decode
 from .model import RiverModel
 
 
@@ -58,7 +57,10 @@ def native_model_result(dataset,river_id,*,rust_command,way_river_ids=None,stage
             retained_dataset_key=retained_dataset_key) as (session, model_key):
         if publication_graph:
             return read_retained_native_publication(session, model_key, river_id)
-        graph = _decode(session.get(model_key, pointer='/graph')) if include_graph else None
+        graph = None
+        if include_graph:
+            from .graph_rust import _decode
+            graph = _decode(session.get(model_key, pointer='/graph'))
         return graph, _restore(session.get(model_key, pointer='/model'))
 
 
