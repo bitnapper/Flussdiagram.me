@@ -5,7 +5,7 @@ import time
 
 from .build_options import parse_region_bbox
 from . import __version__
-from .graph import CATALOGUE_WATERWAYS, is_flowing_waterway, untyped_waterway_member
+from .waterway_selection import CATALOGUE_WATERWAYS, is_flowing_waterway, untyped_waterway_member
 from .osm import OsmDataset
 from .pbf import load_pbf_dataset
 from .relation_members import relation_way_ids

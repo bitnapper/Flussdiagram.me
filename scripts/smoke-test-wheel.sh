@@ -25,7 +25,7 @@ with zipfile.ZipFile(sys.argv[1]) as wheel:
     assert not any("LibertinusSerif" in name and name.endswith(".ttf") for name in names), names
 PY
 
-"$python_command" -m venv --system-site-packages "$smoke_root/venv"
+"$python_command" -m venv "$smoke_root/venv"
 "$smoke_root/venv/bin/python" -m pip install "${wheels[0]}"
 
 cd -- "$smoke_root/run"
@@ -35,12 +35,19 @@ from pathlib import Path
 import sys
 import subprocess
 from importlib.metadata import distribution
+from importlib.util import find_spec
 
 import riverfahrplan
 from riverfahrplan.cli import make_parser
 from riverfahrplan.query_loader import QueryLoader
+from riverfahrplan.native_configuration import STAGES, model_configuration
 from riverfahrplan.resources import default_query_dir, default_web_dir
 from riverfahrplan.web_assets import copy_web_assets
+
+assert find_spec('networkx') is None, 'Base wheel must run without NetworkX'
+
+for stage in STAGES:
+    assert model_configuration(stage, river_id='Q445057')['schema_version'] > 0
 
 repository = Path(sys.argv[1]).resolve()
 environment = Path(sys.argv[2]).resolve()
@@ -66,6 +73,11 @@ for entry in distribution("osm-river-fahrplan").entry_points:
     if entry.group == "console_scripts":
         subprocess.run([str(environment / "bin" / entry.name), "--help"], check=True,
                        stdout=subprocess.DEVNULL)
+Path("empty.json").write_text('{"elements":[]}')
+subprocess.run([str(environment / "bin" / "riverfahrplan-catalogue"),
+                "--osm-input", "empty.json", "--output", "catalogue.json"],
+               check=True, stdout=subprocess.DEVNULL)
+assert Path("catalogue.json").is_file()
 assert f'app.css?v={versions["app.css"]}' in Path("site/index.html").read_text()
 assert f'app.css?v={versions["app.css"]}' in Path("site/impressum.html").read_text()
 assert f'app.css?v={versions["app.css"]}' in Path("site/datenschutz.html").read_text()
