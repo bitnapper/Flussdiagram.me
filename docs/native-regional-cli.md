@@ -299,6 +299,43 @@ der Flussbatches. `wall_seconds` enthält getrennte Messbereiche im Hauptthread:
   Speichern/Übernehmen der Checkpoints;
 - `progress_report`: Schreiben der laufenden Berichtssnapshots.
 
+`cache_check_seconds` zerlegt den Bereich `review_cache` zusätzlich in
+`review` (Review-Prüfung), `selection` (regionale Gewässerauswahl),
+`fingerprint` (Hash der ausgewählten Quelldaten und Links), `checkpoint`
+(Verzeichnis-/State-Prüfung, Einlesen und Validieren des Checkpoints) und
+`artifacts` (Dateitypen, Byteanzahl und SHA256 der drei Ausgabedateien).
+Diese Unterabschnitte sind bereits in `review_cache` enthalten und dürfen
+nicht zusätzlich zur Wandzeit addiert werden. Schleifenverwaltung,
+Aufräumen der Auswahl und Vorbereitung ausstehender Links liegen ebenfalls
+in `review_cache`, aber außerhalb dieser Detailmessungen.
+Auch Cache-Fehlversuche zählen; bei einem ungültigen Checkpoint entfällt
+die Dateiprüfung. Ohne inkrementellen Cache werden nur Review, Auswahl und
+Fingerprint gemessen. Ein vollständiger No-op-Lauf führt diese Schritte
+nicht aus und liefert daher keine neue Aufschlüsselung. Für einen gezielten
+warmen Messlauf mit unveränderten Eingaben kann ausschließlich die
+Wiederverwendung des gesamten Builds übersprungen werden:
+
+```sh
+RIVERFAHRPLAN_NATIVE_PROFILE_CACHE=1 make incremental
+```
+
+Dieser Schalter lässt den normalen Import-/Index- und Finalisierungspfad
+laufen, erhält aber die Cacheprüfung und Wiederverwendung einzelner Flüsse.
+Es wird kein Cache gelöscht; Dateitypen, Byteanzahl und SHA256 werden weiterhin
+vollständig geprüft. Ohne den Schalter bleibt der schnelle No-op-Pfad aktiv.
+Die Profilvariable ändert weder Plan noch per-Fluss-Signaturen.
+
+Die Werte erscheinen in der normalen Abschlussausgabe und mit `--stats`
+genau einmal, fehlen bei älteren Berichten und gelten nur für den aktuellen
+Lauf. Intervalle setzen nur ihre Detailzähler zurück, nicht die Laufsummen.
+Es entstehen fünf feste Aggregatwerte statt neuer Felder pro Gewässer;
+Dateien und Fingerprints werden für die Messung nicht erneut gelesen oder
+berechnet. Die Änderung erfordert einen Rust-Neubuild. Die vorhandene
+Bindung der Cache-Signaturen an die Worker-Binärdatei bleibt bestehen:
+Nach Installation einer neuen Binärdatei können deshalb zunächst
+Cache-Neuaufbauten anfallen; dieser erste Lauf misst nicht den warmen Cache
+der bisherigen Binärdatei. Die Detailmessung selbst ist keine Beschleunigung.
+
 Diese Bereiche sind nicht die gesamte Laufzeit: einmalige Import-/Indexphasen,
 Aufräumen, sonstige Verwaltung und die abschließende Website-Veröffentlichung
 liegen außerhalb. `job_phase_seconds` summiert die vorhandenen Modellstufen

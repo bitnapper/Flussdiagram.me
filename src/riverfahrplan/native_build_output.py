@@ -109,7 +109,22 @@ def completion(report, elapsed, output, *, stats=False):
     if stats:
         yield from statistics(report, elapsed, include_overview=False)
     else:
+        yield from cache_checks(report)
         yield f'Nativer Build: {elapsed:.2f} s'
+
+
+def cache_checks(report):
+    """Current-run cache subphases, nested within review_cache wall time."""
+    labels = {'review': 'Review-Prüfung', 'selection': 'Gewässerauswahl',
+              'fingerprint': 'Quell-Fingerprint', 'checkpoint': 'Checkpoint-Prüfung',
+              'artifacts': 'Datei-Hashes und Dateiprüfung'}
+    phases = report.get('live_timings', {}).get('cache_check_seconds', {})
+    measured = [(label, seconds(phases.get(key))) for key, label in labels.items()]
+    measured = [(label, value) for label, value in measured if value is not None]
+    if measured:
+        yield 'Cacheprüfung (Unterabschnitte von review_cache, nicht zusätzlich addieren):'
+        for label, value in measured:
+            yield f'  {label}: {value:.2f} s'
 
 
 def statistics(report, elapsed, *, include_overview=True):
@@ -135,6 +150,7 @@ def statistics(report, elapsed, *, include_overview=True):
     for key, value in sorted(live.get('wall_seconds', {}).items()):
         if seconds(value) is not None:
             yield f'  {key}: {value:.2f} s'
+    yield from cache_checks(report)
     phases = [(key, value) for key, value in sorted(live.get('job_phase_seconds', {}).items())
               if seconds(value) is not None and value > 0]
     if phases:
