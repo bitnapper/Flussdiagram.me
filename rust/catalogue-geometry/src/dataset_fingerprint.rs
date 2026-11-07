@@ -3,6 +3,7 @@
 use crate::{artifact_json::encode, pbf, regional_subset::Selection};
 use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
+use std::io::{BufWriter, Write};
 use std::collections::BTreeMap;
 
 pub(crate) fn signature(
@@ -72,9 +73,9 @@ pub(crate) fn signature(
 // Stream one JSON record at a time; do not materialize a second dataset to
 // fingerprint it. The newline separates records and cannot occur unescaped.
 #[derive(Default)]
-pub(crate) struct Records(Sha256);
+struct RecordDigest(Sha256);
 
-impl std::io::Write for Records {
+impl Write for RecordDigest {
     fn write(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
         self.0.update(bytes);
         Ok(bytes.len())
@@ -85,15 +86,30 @@ impl std::io::Write for Records {
     }
 }
 
+// serde_json writes punctuation, numbers and escaped strings in many small
+// chunks. Batch those writes before updating SHA-256, with bounded memory and
+// without changing the serialized record stream or retaining object digests.
+pub(crate) struct Records(BufWriter<RecordDigest>);
+
+impl Default for Records {
+    fn default() -> Self {
+        Self(BufWriter::with_capacity(8192, RecordDigest::default()))
+    }
+}
+
 impl Records {
     pub(crate) fn add(&mut self, value: impl serde::Serialize) -> Result<(), String> {
-        serde_json::to_writer(&mut *self, &value).map_err(|e| e.to_string())?;
-        self.0.update(b"\n");
+        serde_json::to_writer(&mut self.0, &value).map_err(|e| e.to_string())?;
+        self.0.write_all(b"\n").map_err(|e| e.to_string())?;
         Ok(())
     }
 
     pub(crate) fn finish(self) -> String {
-        format!("{:x}", self.0.finalize())
+        let digest = match self.0.into_inner() {
+            Ok(digest) => digest,
+            Err(_) => unreachable!("the in-memory record digest writer cannot fail"),
+        };
+        format!("{:x}", digest.0.finalize())
     }
 }
 
@@ -136,4 +152,72 @@ pub(crate) fn native_river<'a>(
         ))?;
     }
     Ok(hash.finish())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn buffered_records_match_the_original_byte_stream() {
+        for size in [0, 1, 8191, 8192, 8193, 32768] {
+            let values = [
+                json!(["native-river-v3", "QTEST", "context"]),
+                json!({"text": "Söse 🦦\n\t\"\\", "payload": "x".repeat(size),
+                    "float": -0.0, "nodes": [1, -2, i64::MAX]}),
+                Value::Null,
+            ];
+            let mut expected = Sha256::new();
+            let mut actual = Records::default();
+            for value in values {
+                expected.update(serde_json::to_vec(&value).unwrap());
+                expected.update(b"\n");
+                actual.add(value).unwrap();
+            }
+            assert_eq!(actual.finish(), format!("{:x}", expected.finalize()));
+        }
+    }
+
+    #[test]
+    fn empty_and_many_small_records_flush_the_final_partial_buffer() {
+        assert_eq!(
+            Records::default().finish(),
+            format!("{:x}", Sha256::digest(b""))
+        );
+        let mut actual = Records::default();
+        let mut expected = Sha256::new();
+        for id in 0..10000 {
+            let value = ("node", id, [0_u64, u64::MAX]);
+            expected.update(serde_json::to_vec(&value).unwrap());
+            expected.update(b"\n");
+            actual.add(value).unwrap();
+        }
+        assert_eq!(actual.finish(), format!("{:x}", expected.finalize()));
+    }
+
+    // Run explicitly in release mode; timing has no flaky CI threshold.
+    #[test]
+    #[ignore = "manual buffered/unbuffered fingerprint timing comparison"]
+    fn compare_buffered_and_unbuffered_records() {
+        let count = 100_000;
+        let mut direct = RecordDigest::default();
+        let started = std::time::Instant::now();
+        for id in 0..count {
+            let value = ("node", id, 1.25_f64.to_bits(), 52.0_f64.to_bits());
+            serde_json::to_writer(&mut direct, &value).unwrap();
+            direct.write_all(b"\n").unwrap();
+        }
+        let direct_seconds = started.elapsed().as_secs_f64();
+        let mut buffered = Records::default();
+        let started = std::time::Instant::now();
+        for id in 0..count {
+            let value = ("node", id, 1.25_f64.to_bits(), 52.0_f64.to_bits());
+            buffered.add(value).unwrap();
+        }
+        let actual = buffered.finish();
+        let buffered_seconds = started.elapsed().as_secs_f64();
+        assert_eq!(actual, format!("{:x}", direct.0.finalize()));
+        eprintln!("records={count} direct={direct_seconds:.6}s buffered={buffered_seconds:.6}s");
+    }
+
 }
