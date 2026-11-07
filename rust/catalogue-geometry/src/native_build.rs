@@ -460,18 +460,19 @@ pub(super) fn run_stage(mut r: Request, defer_finalization: bool) -> Result<Valu
     eprintln!("Rust: structural QA completed; processing river batches");
     for (number, ids) in r.river_ids.chunks(r.batch_size).enumerate() {
         let preparation_started = Instant::now();
-        let mut review_rows = ids
-            .iter()
-            .map(|id| match (&r.review, &mut review_state) {
-                (Some(config), Some(state)) => state.result(
-                    config,
-                    &store,
-                    id,
-                    names.get(id).map_or(id.as_str(), String::as_str),
-                ),
-                _ => Ok(None),
-            })
-            .collect::<Result<Vec<_>, String>>()?;
+        let mut review_rows = live_timings.cache_check("review", || {
+            ids.iter()
+                .map(|id| match (&r.review, &mut review_state) {
+                    (Some(config), Some(state)) => state.result(
+                        config,
+                        &store,
+                        id,
+                        names.get(id).map_or(id.as_str(), String::as_str),
+                    ),
+                    _ => Ok(None),
+                })
+                .collect::<Result<Vec<_>, String>>()
+        })?;
         let mut checks = Vec::with_capacity(ids.len());
         let mut pending = Vec::new();
         let mut selected_ways = std::collections::BTreeSet::new();
@@ -480,19 +481,22 @@ pub(super) fn run_stage(mut r: Request, defer_finalization: bool) -> Result<Valu
             let (hit, river_signature) = if review_rows[i].is_none() {
                 // Compute the same selection used by the model. Keep only a
                 // digest and the ways required for pending link configuration.
-                let selection = store.regional_select("region", id).ok();
-                let river_signature = selection
-                    .as_ref()
-                    .map(|selected| {
-                        crate::dataset_fingerprint::native_river(
-                            &store.datasets["region"].0,
-                            selected,
-                            id,
-                            &river_context,
-                            |way| scoped_links.target(way),
-                        )
-                    })
-                    .transpose()?;
+                let selection = live_timings
+                    .cache_check("selection", || store.regional_select("region", id).ok());
+                let river_signature = live_timings.cache_check("fingerprint", || {
+                    selection
+                        .as_ref()
+                        .map(|selected| {
+                            crate::dataset_fingerprint::native_river(
+                                &store.datasets["region"].0,
+                                selected,
+                                id,
+                                &river_context,
+                                |way| scoped_links.target(way),
+                            )
+                        })
+                        .transpose()
+                })?;
                 let hit =
                     river_signature
                         .as_ref()
@@ -504,6 +508,7 @@ pub(super) fn run_stage(mut r: Request, defer_finalization: bool) -> Result<Valu
                                 area_signature.as_deref(),
                                 id,
                                 r.file_limit_bytes,
+                                &mut live_timings,
                             )
                         });
                 if hit.is_none() {

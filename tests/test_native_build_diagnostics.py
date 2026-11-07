@@ -6,6 +6,22 @@ from riverfahrplan.native_build_output import completion, problems, statistics
 
 
 class BuildDiagnosticsTests(unittest.TestCase):
+    def test_cache_breakdown_is_current_bounded_and_shown_once_in_each_mode(self):
+        report = {'live_timings': {'cache_check_seconds': {
+            'review': 0.0, 'selection': 1.25, 'fingerprint': 2.5,
+            'checkpoint': 3.0, 'artifacts': 4.0, 'unknown': 900.0}}}
+        for stats in (False, True):
+            text = '\n'.join(completion(report, 20, '/output', stats=stats))
+            self.assertEqual(text.count('Cacheprüfung (Unterabschnitte'), 1)
+            self.assertIn('Gewässerauswahl: 1.25 s', text)
+            self.assertIn('Datei-Hashes und Dateiprüfung: 4.00 s', text)
+            self.assertNotIn('900.00', text)
+        text = '\n'.join(statistics(report, 20))
+        self.assertEqual(text.count('Cacheprüfung (Unterabschnitte'), 1)
+        for phases in ({}, {'selection': -1, 'fingerprint': float('nan'), 'artifacts': True}):
+            report['live_timings']['cache_check_seconds'] = phases
+            self.assertNotIn('Cacheprüfung (Unterabschnitte', '\n'.join(completion(report, 20, '/output')))
+
     def report(self):
         return {
             'summary': {'requested': 4, 'rendered': 1, 'failed': 1,

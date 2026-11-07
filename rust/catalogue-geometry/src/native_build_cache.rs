@@ -231,9 +231,17 @@ pub(super) fn reused(
     area_signature: Option<&str>,
     id: &str,
     limit: u64,
+    timings: &mut timings::Timings,
 ) -> Option<Hit> {
     let directory = root.join("rivers").join(id);
-    self::directory(&directory).ok()?;
+    let state = timings.cache_check("checkpoint", || state(&directory, signature, id, limit))?;
+    timings.cache_check("artifacts", || {
+        artifacts(&directory, state, area_signature, id, limit)
+    })
+}
+
+fn state(directory: &Path, signature: &str, id: &str, limit: u64) -> Option<State> {
+    self::directory(directory).ok()?;
     let path = directory.join(STATE);
     if !fs::symlink_metadata(&path).ok()?.file_type().is_file() {
         return None;
@@ -259,6 +267,16 @@ pub(super) fn reused(
     {
         return None;
     }
+    Some(state)
+}
+
+fn artifacts(
+    directory: &Path,
+    state: State,
+    area_signature: Option<&str>,
+    id: &str,
+    limit: u64,
+) -> Option<Hit> {
     let expected = state.row["files"].as_array()?;
     if expected.len() != 3 {
         return None;
@@ -325,6 +343,70 @@ pub(super) fn report(root: &Path, value: &Value) -> Result<(), String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn checkpoint_timings_cover_hits_and_both_kinds_of_misses() {
+        let root = tempfile::tempdir().unwrap();
+        let directory = root.path().join("rivers/QTEST");
+        fs::create_dir_all(&directory).unwrap();
+        let mut files = Vec::new();
+        for name in ["river.json", "river.geojson", "river.svg"] {
+            let path = directory.join(name);
+            fs::write(&path, name).unwrap();
+            files.push(file(&path, &format!("rivers/QTEST/{name}"), 4096).unwrap());
+        }
+        let row = json!({"river_id":"QTEST","status":"ok","facts":{},"qa":{},"files":files});
+        save(&directory, "signature", Some("area"), "QTEST", &row).unwrap();
+        let mut timings = timings::Timings::default();
+        let hit = reused(
+            root.path(),
+            "signature",
+            Some("area"),
+            "QTEST",
+            4096,
+            &mut timings,
+        )
+        .unwrap();
+        assert_eq!(hit.row, row);
+        assert!(hit.area_current);
+        assert_eq!(
+            timings.report()["cache_check_seconds"]
+                .as_object()
+                .unwrap()
+                .len(),
+            2
+        );
+        let mut timings = timings::Timings::default();
+        assert!(reused(
+            root.path(),
+            "changed",
+            Some("area"),
+            "QTEST",
+            4096,
+            &mut timings
+        )
+        .is_none());
+        assert!(timings.report()["cache_check_seconds"]
+            .get("checkpoint")
+            .is_some());
+        assert!(timings.report()["cache_check_seconds"]
+            .get("artifacts")
+            .is_none());
+        // Same byte count, changed contents: still hash every file on a hit.
+        fs::write(directory.join("river.svg"), "xxxxx.svg").unwrap();
+        let mut timings = timings::Timings::default();
+        assert!(reused(
+            root.path(),
+            "signature",
+            Some("area"),
+            "QTEST",
+            4096,
+            &mut timings
+        )
+        .is_none());
+        assert!(timings.report()["cache_check_seconds"]
+            .get("artifacts")
+            .is_some());
+    }
     fn request(root: &Path) -> Request {
         let input = root.join("input.pbf");
         fs::write(&input, b"input").unwrap();

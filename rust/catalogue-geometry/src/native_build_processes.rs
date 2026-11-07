@@ -90,7 +90,11 @@ pub(crate) fn run(plan: Value) -> Result<Value, String> {
         return super::run(r);
     }
     let started = Instant::now();
-    if r.incremental && r.output_path.is_dir() {
+    let profile_cache = std::env::var("RIVERFAHRPLAN_NATIVE_PROFILE_CACHE").as_deref() == Ok("1");
+    if profile_cache {
+        eprintln!("Rust: profiling per-river cache; whole-build reuse disabled");
+    }
+    if r.incremental && r.output_path.is_dir() && !profile_cache {
         let _output_lock = cache::initialize(&r.output_path, true)?;
         let _review_lock = r.review.as_ref().map(review::State::open).transpose()?;
         if let Some((report, receipt)) = noop::reuse(&r, &plan) {
