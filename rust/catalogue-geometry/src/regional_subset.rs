@@ -48,6 +48,18 @@ fn push(map: &mut HashMap<i64, Vec<i64>>, id: i64, value: i64) {
         v.push(value);
     }
 }
+// Store exactly the iteration order of the former temporary CPython-compatible
+// set. Preserve each Vec's capacity so retained-memory accounting stays valid.
+fn order_adjacency(map: &mut HashMap<i64, Vec<i64>>) {
+    for ids in map.values_mut().filter(|ids| ids.len() > 1) {
+        let ordered = Ids::from_iter(ids.iter().copied());
+        ids.clear();
+        ids.extend(ordered.iter());
+    }
+}
+fn adjacent(map: &HashMap<i64, Vec<i64>>, key: i64) -> impl Iterator<Item = i64> + '_ {
+    map.get(&key).into_iter().flatten().copied()
+}
 fn members(data: &pbf::Imported, id: i64, ways: &mut Ids, rels: &mut Ids, seen: &mut HashSet<i64>) {
     if !seen.insert(id) {
         return;
@@ -332,6 +344,8 @@ impl Index {
                 }
             }
         }
+        order_adjacency(&mut node_ways);
+        order_adjacency(&mut way_relations);
         let map_bytes = |m: &HashMap<i64, Vec<i64>>| {
             m.capacity() * 64 + m.values().map(|v| v.capacity() * 8).sum::<usize>()
         };
@@ -372,21 +386,14 @@ impl Index {
     fn at_nodes(&self, nodes: &Ids) -> Ids {
         let mut ids = Ids::default();
         for n in nodes.iter() {
-            if let Some(ways) = self.node_ways.get(&n) {
-                merge_iter(&mut ids, Ids::from_iter(ways.iter().copied()).iter());
-            }
+            merge_iter(&mut ids, adjacent(&self.node_ways, n));
         }
         ids
     }
     fn related(&self, ways: &Ids, data: &pbf::Imported) -> Ids {
         Ids::from_iter(
             ways.iter()
-                .flat_map(|id| {
-                    self.way_relations
-                        .get(&id)
-                        .map(|v| Ids::from_iter(v.iter().copied()).iter().collect::<Vec<_>>())
-                        .unwrap_or_default()
-                })
+                .flat_map(|id| adjacent(&self.way_relations, id))
                 .filter(|id| raw::waterway(&data.relations[id])),
         )
     }
@@ -461,7 +468,7 @@ impl Index {
         }
         for id in ways.iter() {
             if let Some(rs) = self.way_relations.get(&id) {
-                for rid in Ids::from_iter(rs.iter().copied()).iter() {
+                for rid in rs.iter().copied() {
                     if raw::waterway(&data.relations[&rid]) {
                         rels.insert(rid);
                     }
@@ -514,7 +521,7 @@ impl Index {
         // This update receives a generator in Python, not a temporary set.
         for id in neighbors.iter() {
             if let Some(rs) = self.way_relations.get(&id) {
-                for rid in Ids::from_iter(rs.iter().copied()).iter() {
+                for rid in rs.iter().copied() {
                     if raw::waterway(&data.relations[&rid]) {
                         rels.insert(rid);
                     }
@@ -572,5 +579,110 @@ impl Index {
                 .filter(|id| data.relations.contains_key(id))
                 .collect(),
         })
+    }
+}
+
+#[cfg(test)]
+mod adjacency_tests {
+    use super::*;
+
+    fn legacy(map: &HashMap<i64, Vec<i64>>, keys: &Ids) -> Ids {
+        let mut ids = Ids::default();
+        for key in keys.iter() {
+            if let Some(values) = map.get(&key) {
+                merge_iter(&mut ids, Ids::from_iter(values.iter().copied()).iter());
+            }
+        }
+        ids
+    }
+    fn prepared(map: &HashMap<i64, Vec<i64>>, keys: &Ids) -> Ids {
+        let mut ids = Ids::default();
+        for key in keys.iter() {
+            merge_iter(&mut ids, adjacent(map, key));
+        }
+        ids
+    }
+    #[test]
+    fn prepared_adjacency_preserves_exact_iteration_and_capacity() {
+        let ids = [0, -1, -2, i64::MIN, i64::MAX, (1_i64 << 61) - 1, 8, 16, 24];
+        for length in 0..256 {
+            let original: Vec<_> = (0..length).map(|i| ids[i % ids.len()]).collect();
+            let mut map = HashMap::from([(1, original.clone())]);
+            let capacity = map[&1].capacity();
+            order_adjacency(&mut map);
+            let expected: Vec<_> = Ids::from_iter(original).iter().collect();
+            assert_eq!(map[&1], expected);
+            assert_eq!(map[&1].capacity(), capacity);
+            assert_eq!(adjacent(&map, 2).count(), 0);
+        }
+    }
+    #[test]
+    fn repeated_and_overlapping_queries_preserve_final_set_order() {
+        let mut original = HashMap::new();
+        for key in -50_i64..50 {
+            let values = (0..key.unsigned_abs() % 19)
+                .map(|i| (i as i64 * 8 + key) % 53)
+                .collect();
+            original.insert(key, values);
+        }
+        let mut ordered = original.clone();
+        order_adjacency(&mut ordered);
+        for offset in -75_i64..75 {
+            let keys = Ids::from_iter((0..32).map(|i| (offset + i * 7) % 71));
+            assert_eq!(
+                prepared(&ordered, &keys).iter().collect::<Vec<_>>(),
+                legacy(&original, &keys).iter().collect::<Vec<_>>()
+            );
+            // related() feeds a generator into a second set constructor.
+            let expected = Ids::from_iter(keys.iter().flat_map(|key| {
+                original
+                    .get(&key)
+                    .map(|v| Ids::from_iter(v.iter().copied()).iter().collect::<Vec<_>>())
+                    .unwrap_or_default()
+            }));
+            let actual = Ids::from_iter(keys.iter().flat_map(|key| adjacent(&ordered, key)));
+            assert_eq!(
+                actual.iter().collect::<Vec<_>>(),
+                expected.iter().collect::<Vec<_>>()
+            );
+        }
+    }
+    #[test]
+    #[ignore = "manual release-mode adjacency preparation/query timing"]
+    fn compare_adjacency_preparation_and_queries() {
+        let original: HashMap<_, _> = (0..100_000_i64)
+            .map(|key| {
+                let degree = if key % 10 == 0 { 3 } else { 1 };
+                (
+                    key,
+                    (0..degree).map(|i| key / 4 + i * 8).collect::<Vec<_>>(),
+                )
+            })
+            .collect();
+        let keys = Ids::from_iter(0..100_000);
+        let mut ordered = original.clone();
+        let started = std::time::Instant::now();
+        order_adjacency(&mut ordered);
+        let preparation = started.elapsed().as_secs_f64();
+        let started = std::time::Instant::now();
+        let mut old = Vec::new();
+        for _ in 0..10 {
+            old = std::hint::black_box(legacy(&original, &keys))
+                .iter()
+                .collect();
+        }
+        let legacy_seconds = started.elapsed().as_secs_f64();
+        let started = std::time::Instant::now();
+        let mut new = Vec::new();
+        for _ in 0..10 {
+            new = std::hint::black_box(prepared(&ordered, &keys))
+                .iter()
+                .collect();
+        }
+        let prepared_seconds = started.elapsed().as_secs_f64();
+        assert_eq!(old, new);
+        eprintln!(
+            "prepare={preparation:.6}s legacy={legacy_seconds:.6}s prepared={prepared_seconds:.6}s"
+        );
     }
 }
