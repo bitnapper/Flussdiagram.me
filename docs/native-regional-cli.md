@@ -274,6 +274,19 @@ aber eine Neuberechnung auslösen. `make build` führt weiterhin Cleanup aus.
 
 ## Laufende Phasenmessung für große Builds
 
+Die Abschlussübersicht nennt auch die Cachezähler `areas_rechecked` und
+`area_models_updated`, sofern der Worker sie liefert. Eine erneute
+Gebietsprüfung kann ohne Änderung des gespeicherten Modells enden; diese
+Zähler sind keine zusätzlichen Renderläufe.
+
+Fehler, Zurückstellungen und nötige erneute Reviews werden mit Gewässer-ID,
+Name und Begründung ausgegeben, bei Fehlern einschließlich der Phase, sofern
+vorhanden. Die Übersicht zeigt höchstens 20 solche Einträge und nennt die
+Zahl der übrigen; alle Details bleiben in `build-report.json`. Namen und
+Meldungen werden einzeilig und in begrenzter Länge angezeigt. Diese Angaben
+erscheinen auch ohne `--stats` und bei `--quiet` in der Abschlussübersicht.
+Es wird dafür kein Bericht erneut eingelesen und kein Rust-Neubuild benötigt.
+
 Nach jeder Fortschrittsmeldung folgt `Rust: timing interval ...` mit Zeiten in
 Sekunden **seit der vorherigen Timing-Meldung**, beim ersten Mal seit Beginn
 der Flussbatches. `wall_seconds` enthält getrennte Messbereiche im Hauptthread:
@@ -430,3 +443,4 @@ RIVERFAHRPLAN_NATIVE_TRACE_MEMORY=0 make incremental ARGS="--native-cache-mib au
 Zunächst die gewöhnlichen Speicher-/Timing-Zeilen um die zuvor auffälligen
 Ziele 1900–2500 prüfen. Bei erneut stark wachsendem Swap abbrechen.
 Ein vollständiger DACH-Lauf auf 30 GiB RAM ist weiterhin nicht abgenommen.
+
