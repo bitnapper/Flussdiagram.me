@@ -3,8 +3,8 @@
 use crate::{artifact_json::encode, pbf, regional_subset::Selection};
 use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
-use std::io::{BufWriter, Write};
 use std::collections::BTreeMap;
+use std::io::{BufWriter, Write};
 
 pub(crate) fn signature(
     data: &pbf::Imported,
@@ -219,5 +219,4 @@ mod tests {
         assert_eq!(actual, format!("{:x}", direct.0.finalize()));
         eprintln!("records={count} direct={direct_seconds:.6}s buffered={buffered_seconds:.6}s");
     }
-
 }
