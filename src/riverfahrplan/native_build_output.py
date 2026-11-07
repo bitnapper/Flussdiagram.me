@@ -64,13 +64,47 @@ def overview(report):
            f"{rebuilt} neu gerendert, {reused} wiederverwendet, "
            f"{summary.get('failed', 0)} Fehler, {summary.get('deferred', 0)} zurückgestellt, "
            f"{summary.get('review_required', 0)} erneut prüfen")
+    if 'areas_rechecked' in cache or 'area_models_updated' in cache:
+        yield (f"Gebietsprüfung im Cache: {cache.get('areas_rechecked', 0)} erneut geprüft, "
+               f"{cache.get('area_models_updated', 0)} Modelle aktualisiert")
     water = report.get('waterbodies') or {}
     yield f"Stehende Gewässer: {water.get('count', 0)}; Status: {water.get('cache_status', 'nicht aktiviert')}"
+
+
+def problems(report):
+    """Bound console diagnostics without copying the report or hiding its counts."""
+    labels = {'error': 'Fehler', 'deferred': 'zurückgestellt',
+              'review_required': 'erneut prüfen'}
+    def text(value, limit=400):
+        # Names and messages can contain OSM text; keep one printable line.
+        line = ' '.join(''.join(c if c.isprintable() else ' ' for c in str(value)).split())
+        return line if len(line) <= limit else line[:limit - 1] + '…'
+    count = 0
+    for row in report.get('rivers') or []:
+        status = row.get('status')
+        if status not in labels:
+            continue
+        count += 1
+        if count == 1:
+            yield 'Fehler und zurückgestellte Flüsse:'
+        if count > 20:
+            continue
+        identity = text(row.get('river_id', '?'), 80)
+        name = text(row.get('name') or (row.get('facts') or {}).get('name') or identity, 120)
+        error = row.get('error')
+        phase = error.get('phase') if isinstance(error, dict) else None
+        message = (error.get('message') if isinstance(error, dict) else error)
+        message = message or row.get('message') or row.get('reason') or 'keine Begründung im Bericht'
+        label = labels[status] + (f', {text(phase, 80)}' if phase else '')
+        yield f'  {identity} – {name} ({label}): {text(message)}'
+    if count > 20:
+        yield f'  … {count - 20} weitere Einträge; Details in build-report.json.'
 
 
 def completion(report, elapsed, output, *, stats=False):
     yield 'Build-Abschluss:'
     yield from overview(report)
+    yield from problems(report)
     yield f'Website: {output}/site'
     if stats:
         yield from statistics(report, elapsed, include_overview=False)
@@ -82,6 +116,7 @@ def statistics(report, elapsed, *, include_overview=True):
     yield f'Build-Statistik: Nativer Build {elapsed:.2f} s (inkl. Reportübernahme; ohne GKZ-Import)'
     if include_overview:
         yield from overview(report)
+        yield from problems(report)
     yield 'Abschnitte (Wandzeit; Unterabschnitte nicht zur Gesamtlaufzeit addieren):'
     labels = {'import_seconds':'PBF-Import', 'index_seconds':'Regionalindex',
               'structural_qa_seconds':'Strukturelle QA', 'area_index_seconds':'Gebietsindex',
@@ -173,3 +208,4 @@ def with_catchments(argv):
 if __name__ == '__main__':
     import sys
     raise SystemExit(with_catchments(sys.argv[1:]))
+
