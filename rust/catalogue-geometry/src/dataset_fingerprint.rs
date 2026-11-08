@@ -5,6 +5,10 @@ use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
 use std::collections::BTreeMap;
 
+#[cfg(test)]
+#[path = "dataset_fingerprint_tests.rs"]
+mod tests;
+
 pub(crate) fn signature(
     data: &pbf::Imported,
     selection: &Selection,
@@ -86,6 +90,27 @@ impl std::io::Write for Records {
 }
 
 impl Records {
+    fn untagged_node(&mut self, id: i64, lon: u64, lat: u64) -> std::io::Result<()> {
+        use serde_json::ser::{CompactFormatter, Formatter};
+        use std::io::Write;
+        // At most 82 bytes: fixed JSON, one signed i64 and two u64s.
+        // Reuse serde_json's integer spelling, but hash this common shape once.
+        let mut bytes = [0_u8; 82];
+        let remaining = {
+            let mut out = bytes.as_mut_slice();
+            out.write_all(b"[\"node\",")?;
+            CompactFormatter.write_i64(&mut out, id)?;
+            out.write_all(b",")?;
+            CompactFormatter.write_u64(&mut out, lon)?;
+            out.write_all(b",")?;
+            CompactFormatter.write_u64(&mut out, lat)?;
+            out.write_all(b",null,null]\n")?;
+            out.len()
+        };
+        self.0.update(&bytes[..bytes.len() - remaining]);
+        Ok(())
+    }
+
     pub(crate) fn add(&mut self, value: impl serde::Serialize) -> Result<(), String> {
         serde_json::to_writer(&mut *self, &value).map_err(|e| e.to_string())?;
         self.0.update(b"\n");
@@ -111,14 +136,21 @@ pub(crate) fn native_river<'a>(
     // traversal and serialization, so do not sort these IDs.
     for id in &selection.nodes {
         let node = &data.nodes[id];
-        hash.add((
-            "node",
-            id,
-            node.lon.to_bits(),
-            node.lat.to_bits(),
-            data.node_tags.get(id),
-            orders.and_then(|o| o.nodes.get(id)),
-        ))?;
+        let tags = data.node_tags.get(id);
+        let order = orders.and_then(|o| o.nodes.get(id));
+        if tags.is_none() && order.is_none() {
+            hash.untagged_node(*id, node.lon.to_bits(), node.lat.to_bits())
+                .map_err(|e| e.to_string())?;
+        } else {
+            hash.add((
+                "node",
+                id,
+                node.lon.to_bits(),
+                node.lat.to_bits(),
+                tags,
+                order,
+            ))?;
+        }
     }
     for id in &selection.ways {
         hash.add((
