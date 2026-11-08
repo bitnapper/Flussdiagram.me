@@ -39,11 +39,10 @@ fn tree(root: &Path, path: &Path, hash: &mut Sha256) -> Result<(), String> {
     let relative = path.strip_prefix(root).map_err(|e| e.to_string())?;
     // The separate official-catchment helper owns these additions. They do not
     // change native models or the generated website snapshot.
-    if relative.parent() == Some(Path::new("site")) {
-        let name = relative.file_name().unwrap().to_string_lossy();
-        if name == "catchments" || name.starts_with("catchments-") {
-            return Ok(());
-        }
+    if relative.parent() == Some(Path::new("site"))
+        && cache::external_catchment(relative.file_name().unwrap())
+    {
+        return Ok(());
     }
     let name = relative.to_string_lossy();
     hash.update((name.len() as u64).to_le_bytes());

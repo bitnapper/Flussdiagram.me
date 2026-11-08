@@ -8,6 +8,13 @@ const OWNER: &str = ".native-build.json";
 const LOCK: &str = ".native-build.lock";
 const BACKUPS: &str = ".native-build-backups";
 
+// Reserved top-level site additions owned by the separate GKZ helper.
+// Callers must restrict this predicate to the site root; catchments.js is native.
+pub(super) fn external_catchment(name: &std::ffi::OsStr) -> bool {
+    let name = name.to_string_lossy();
+    name == "catchments" || name.starts_with("catchments-")
+}
+
 pub(super) fn digest(path: &Path) -> Result<String, String> {
     let mut file = fs::File::open(path).map_err(|e| e.to_string())?;
     let mut hash = Sha256::new();
