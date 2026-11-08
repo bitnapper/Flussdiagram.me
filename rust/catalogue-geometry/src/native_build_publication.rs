@@ -167,6 +167,9 @@ fn files(
         if directory == root && entry.file_name() == STATE {
             continue;
         }
+        if directory == root && cache::external_catchment(&entry.file_name()) {
+            continue;
+        }
         let kind = entry.file_type().map_err(|e| e.to_string())?;
         if kind.is_dir() {
             files(root, &entry.path(), depth + 1, limit, out)?;
@@ -419,4 +422,98 @@ pub(super) fn publish(
     waterbodies::install_named(&r.output_path, &target, "site", BACKUP)?;
     phase.complete();
     Ok(result)
+}
+
+#[cfg(test)]
+mod cache_tests {
+    use super::*;
+
+    fn snapshot(root: &Path) -> Value {
+        let site = root.join("site");
+        fs::create_dir(&site).unwrap();
+        fs::write(site.join("index.html"), "native page").unwrap();
+        fs::write(site.join("catchments.js"), "native script").unwrap();
+        let result = json!({"enabled":true,"cache_status":"published",
+            "files":snapshot_files(&site, 4096).unwrap(),
+            "phase_seconds":{"total":12.0},"estimated_plan_bytes":123});
+        let state = json!({"schema_version":1,"signature":"fixture",
+            "result_sha256":hash(&result),"result":result});
+        fs::write(site.join(STATE), state.to_string()).unwrap();
+        result
+    }
+
+    #[test]
+    fn official_catchment_additions_do_not_invalidate_native_publication() {
+        let root = tempfile::tempdir().unwrap();
+        let original = snapshot(root.path());
+        let site = root.path().join("site");
+        assert!(reused(root.path(), "fixture", 4096).is_some());
+        fs::create_dir(site.join("catchments")).unwrap();
+        fs::write(
+            site.join("catchments/Q1-0123456789abcdef.geojson"),
+            "area",
+        )
+        .unwrap();
+        for name in [
+            "catchments-index.json",
+            "catchments-state.json",
+            "catchments-report.json",
+            "catchments-audit.csv",
+            "catchments-official.csv",
+        ] {
+            fs::write(site.join(name), "official result").unwrap();
+        }
+        let result = reused(root.path(), "fixture", 4096)
+            .expect("GKZ helper must preserve the native cache");
+        assert_eq!(result["files"], original["files"]);
+        assert_eq!(result["cache_status"], "reused");
+        assert_eq!(result["phase_seconds"], json!({}));
+        assert_eq!(result["estimated_plan_bytes"], 0);
+        fs::write(site.join("catchments-report.json"), "updated report").unwrap();
+        assert!(reused(root.path(), "fixture", 4096).is_some());
+    }
+
+    #[test]
+    fn native_catchments_script_and_other_native_files_remain_content_bound() {
+        let root = tempfile::tempdir().unwrap();
+        snapshot(root.path());
+        let site = root.path().join("site");
+        // Equal byte count must not hide a changed native asset.
+        fs::write(site.join("catchments.js"), "edited script").unwrap();
+        assert!(reused(root.path(), "fixture", 4096).is_none());
+        fs::write(site.join("catchments.js"), "native script").unwrap();
+        assert!(reused(root.path(), "fixture", 4096).is_some());
+        fs::write(site.join("unexpected.json"), "new").unwrap();
+        assert!(reused(root.path(), "fixture", 4096).is_none());
+        fs::remove_file(site.join("unexpected.json")).unwrap();
+        fs::remove_file(site.join("index.html")).unwrap();
+        assert!(reused(root.path(), "fixture", 4096).is_none());
+    }
+
+    #[test]
+    fn reserved_catchment_names_are_excluded_only_at_the_site_root() {
+        let root = tempfile::tempdir().unwrap();
+        snapshot(root.path());
+        let nested = root.path().join("site/rivers");
+        fs::create_dir(&nested).unwrap();
+        fs::write(
+            nested.join("catchments-report.json"),
+            "unexpected nested file",
+        )
+        .unwrap();
+        assert!(reused(root.path(), "fixture", 4096).is_none());
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn native_assets_cannot_be_replaced_with_symlinks() {
+        let root = tempfile::tempdir().unwrap();
+        snapshot(root.path());
+        let asset = root.path().join("site/catchments.js");
+        let external = root.path().join("external.js");
+        fs::write(&external, "native script").unwrap();
+        fs::remove_file(&asset).unwrap();
+        std::os::unix::fs::symlink(external, asset).unwrap();
+        assert!(reused(root.path(), "fixture", 4096).is_none());
+    }
 }
