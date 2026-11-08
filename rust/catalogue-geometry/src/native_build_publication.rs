@@ -449,11 +449,7 @@ mod cache_tests {
         let site = root.path().join("site");
         assert!(reused(root.path(), "fixture", 4096).is_some());
         fs::create_dir(site.join("catchments")).unwrap();
-        fs::write(
-            site.join("catchments/Q1-0123456789abcdef.geojson"),
-            "area",
-        )
-        .unwrap();
+        fs::write(site.join("catchments/Q1-0123456789abcdef.geojson"), "area").unwrap();
         for name in [
             "catchments-index.json",
             "catchments-state.json",
