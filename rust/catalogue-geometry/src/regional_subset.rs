@@ -4,6 +4,10 @@ use serde_json::{json, Value};
 use std::collections::{HashMap, HashSet};
 type Ids = IdSet<i64>;
 type Bounds = [f64; 4];
+
+#[cfg(test)]
+#[path = "regional_expansion_tests.rs"]
+mod expansion_tests;
 fn water(t: &raw::Tags) -> bool {
     raw::tag(t, "natural") == "water" || !raw::tag(t, "water").is_empty()
 }
@@ -130,6 +134,38 @@ fn hashset(ids: &Ids) -> HashSet<i64> {
 fn merge_iter(ids: &mut Ids, values: impl IntoIterator<Item = i64>) {
     for id in values {
         ids.insert(id);
+    }
+}
+
+fn at_nodes(map: &Adjacency, nodes: &Ids) -> Ids {
+    let mut ids = Ids::default();
+    for n in nodes.iter() {
+        merge_iter(&mut ids, adjacent(map, n));
+    }
+    ids
+}
+
+fn expand_flowing(map: &Adjacency, data: &pbf::Imported, main_nodes: &Ids, ways: &mut Ids) {
+    let mut frontier = main_nodes.copied();
+    let mut expanded = Ids::default();
+    for depth in 0..3 {
+        let candidates = at_nodes(map, &frontier);
+        let flowing = Ids::from_iter(
+            candidates
+                .iter()
+                .filter(|id| !raw::tag(&data.ways[id].tags, "waterway").is_empty()),
+        );
+        ways.merge(&flowing);
+        // No fourth round consumes the final frontier or expansion history.
+        if depth == 2 {
+            break;
+        }
+        let new = flowing.difference(&hashset(&expanded));
+        expanded.merge(&new);
+        frontier = Ids::from_iter(
+            new.iter()
+                .flat_map(|id| data.ways[&id].nodes.iter().copied()),
+        );
     }
 }
 
@@ -430,11 +466,7 @@ impl Index {
         })
     }
     fn at_nodes(&self, nodes: &Ids) -> Ids {
-        let mut ids = Ids::default();
-        for n in nodes.iter() {
-            merge_iter(&mut ids, adjacent(&self.node_ways, n));
-        }
-        ids
+        at_nodes(&self.node_ways, nodes)
     }
     fn related(&self, ways: &Ids, data: &pbf::Imported) -> Ids {
         Ids::from_iter(
@@ -468,23 +500,7 @@ impl Index {
                 .filter_map(|id| data.ways.get(&id))
                 .flat_map(|w| w.nodes.iter().copied()),
         );
-        let mut frontier = main_nodes.copied();
-        let mut expanded = Ids::default();
-        for _ in 0..3 {
-            let candidates = self.at_nodes(&frontier);
-            let flowing = Ids::from_iter(
-                candidates
-                    .iter()
-                    .filter(|id| !raw::tag(&data.ways[id].tags, "waterway").is_empty()),
-            );
-            ways.merge(&flowing);
-            let new = flowing.difference(&hashset(&expanded));
-            expanded.merge(&new);
-            frontier = Ids::from_iter(
-                new.iter()
-                    .flat_map(|id| data.ways[&id].nodes.iter().copied()),
-            );
-        }
+        expand_flowing(&self.node_ways, data, &main_nodes, &mut ways);
         merge_iter(
             &mut ways,
             self.at_nodes(&main_nodes)
