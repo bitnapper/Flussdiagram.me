@@ -264,6 +264,16 @@ fn finalize(mut value: Value) -> Result<(), String> {
         }
         rows.push(json!({"river_id":river.river_id,"status":river.status,"files":river.files}));
     }
+    if r.incremental && r.waterbodies && r.publication {
+        if let Some(water) = waterbodies::cached(&r, &rows, &checkpoint.finalization_signature) {
+            if let Some(publication) =
+                publication::cached(&r, &rows, &checkpoint.finalization_signature, &water)?
+            {
+                eprintln!("Rust: finalization snapshots reused; PBF import skipped");
+                return write_result(&r, report_hash, started, 0.0, water, publication);
+            }
+        }
+    }
     let phase = memory::Phase::start("finalization_import");
     let import_started = Instant::now();
     let mut store = Store::empty(r.retained_limit_bytes);
@@ -321,6 +331,17 @@ fn finalize(mut value: Value) -> Result<(), String> {
     drop(store);
     phase.complete();
     staging.close().map_err(|e| e.to_string())?;
+    write_result(&r, report_hash, started, import_seconds, water, publication)
+}
+
+fn write_result(
+    r: &Request,
+    report_hash: String,
+    started: Instant,
+    import_seconds: f64,
+    water: Value,
+    publication: Value,
+) -> Result<(), String> {
     let result = json!({"report_sha256":report_hash,"process_id":std::process::id(),
         "seconds":started.elapsed().as_secs_f64(),"import_seconds":import_seconds,
         "waterbodies":water,"publication":publication});
@@ -334,4 +355,164 @@ fn finalize(mut value: Value) -> Result<(), String> {
     temp.persist(r.output_path.join(RESULT))
         .map_err(|e| e.to_string())?;
     Ok(())
+}
+
+#[cfg(all(test, unix))]
+mod cached_finalization_tests {
+    use super::*;
+    use std::os::unix::fs::PermissionsExt;
+
+    fn hash(value: &Value) -> String {
+        format!("{:x}", Sha256::digest(serde_json::to_vec(value).unwrap()))
+    }
+
+    fn fixture() -> (tempfile::TempDir, Value) {
+        let root = tempfile::tempdir().unwrap();
+        let path = root.path();
+        let output = path.join("output");
+        fs::create_dir(&output).unwrap();
+        drop(cache::initialize(&output, false).unwrap());
+        let input = path.join("input.pbf");
+        fs::write(&input, "fixture source, intentionally not a PBF").unwrap();
+        let library = path.join("runtime.so");
+        fs::write(&library, "fixture runtime").unwrap();
+        let osmium = path.join("osmium");
+        fs::write(
+            &osmium,
+            format!(
+                "#!/bin/sh\n: > '{}'\nexit 1\n",
+                path.join("imported").display()
+            ),
+        )
+        .unwrap();
+        fs::set_permissions(&osmium, fs::Permissions::from_mode(0o755)).unwrap();
+        let defaults: Value =
+            serde_json::from_str(include_str!("../native-defaults.json")).unwrap();
+        let mut model = defaults["model_configuration"].clone();
+        model["features"]["geos_library"] = json!(library);
+        model["features"]["geos_version"] = json!("fixture");
+        model["branches"]["geos_library"] = json!(library);
+        model["branches"]["geos_version"] = json!("fixture");
+        model["start"]["geodesic_runtime"]["library"] = json!(library);
+        model["start"]["geodesic_runtime"]["version"] = json!("fixture");
+        let mut svg = defaults["svg_request"].clone();
+        svg["plan_request"]["embedded"] = json!(true);
+        let plan = json!({"schema_version":127,"incremental":true,
+            "paths":[input],"osmium_command":osmium,"filters":defaults["filters"],
+            "casefold":defaults["casefold"],"whitespace":defaults["whitespace"],
+            "river_ids":["QTEST"],"model_configuration":model,"svg_request":svg,
+            "workers":1,"batch_size":1,"retained_limit_bytes":1048576,
+            "file_limit_bytes":1048576,"output_path":output,
+            "waterbodies":true,"publication":true});
+        let r: Request = serde_json::from_value(plan.clone()).unwrap();
+        validate(&r).unwrap();
+        let river = output.join("rivers/QTEST");
+        fs::create_dir_all(&river).unwrap();
+        let mut files = Vec::new();
+        for name in ["river.json", "river.geojson", "river.svg"] {
+            let p = river.join(name);
+            fs::write(&p, name).unwrap();
+            files.push(file(&p, &format!("rivers/QTEST/{name}"), r.file_limit_bytes).unwrap());
+        }
+        let rows = vec![json!({"river_id":"QTEST","status":"ok","files":files})];
+        let successful = cache::successful_files(&rows);
+        let water_root = output.join("waterbodies");
+        fs::create_dir(&water_root).unwrap();
+        let water_index = water_root.join("index.json");
+        fs::write(&water_index, "{}").unwrap();
+        let water = json!({"enabled":true,"cache_status":"published","count":0,
+            "files":[file(&water_index,"waterbodies/index.json",r.file_limit_bytes).unwrap()],
+            "phase_seconds":{"total":1.0},"plan_estimated_bytes":1});
+        let water_signature =
+            hash(&json!({"schema_version":1,"base":"fixture","rivers":successful}));
+        fs::write(water_root.join(".native-waterbodies-state.json"), json!({
+            "schema_version":1,"signature":water_signature,"result_sha256":hash(&water),"result":water}).to_string()).unwrap();
+        let site = output.join("site");
+        fs::create_dir(&site).unwrap();
+        let index = site.join("index.html");
+        fs::write(&index, "native site").unwrap();
+        let publication = json!({"enabled":true,"cache_status":"published",
+            "files":[file(&index,"site/index.html",r.file_limit_bytes).unwrap()],
+            "phase_seconds":{"total":1.0},"estimated_plan_bytes":1});
+        let publication_signature = hash(&json!({"schema_version":1,"base":"fixture",
+            "rivers":successful,"region_bbox":null,"website":null,
+            "waterbodies_enabled":true,"waterbody_files":water["files"]}));
+        fs::write(
+            site.join(".native-publication-state.json"),
+            json!({
+            "schema_version":1,"signature":publication_signature,
+            "result_sha256":hash(&publication),"result":publication})
+            .to_string(),
+        )
+        .unwrap();
+        cache::report(
+            &output,
+            &json!({"schema_version":127,"completed":false,
+            "finalization_pending":true,"finalization_signature":"fixture",
+            "finalization_input_signature":cache::signature(&r).unwrap(),
+            "dataset_counts":{"nodes":0,"ways":0,"relations":0},"rivers":rows}),
+        )
+        .unwrap();
+        let report_hash = cache::digest(&output.join("build-report.json")).unwrap();
+        (root, json!({"plan":plan,"report_sha256":report_hash}))
+    }
+
+    #[test]
+    fn complete_cached_snapshots_skip_the_import_and_keep_the_handoff() {
+        let (root, input) = fixture();
+        let output = root.path().join("output");
+        fs::write(
+            output.join("site/catchments-report.json"),
+            "official additions",
+        )
+        .unwrap();
+        let expected_hash = input["report_sha256"].clone();
+        finalize(input).unwrap();
+        assert!(!root.path().join("imported").exists());
+        let result: Value =
+            serde_json::from_slice(&fs::read(output.join(RESULT)).unwrap()).unwrap();
+        assert_eq!(result["report_sha256"], expected_hash);
+        assert_eq!(result["import_seconds"], 0.0);
+        assert_eq!(result["waterbodies"]["cache_status"], "reused");
+        assert_eq!(result["publication"]["cache_status"], "reused");
+        assert_eq!(
+            cache::digest(&output.join("build-report.json")).unwrap(),
+            expected_hash.as_str().unwrap()
+        );
+    }
+
+    #[test]
+    fn damaged_global_artifacts_fall_back_to_the_import_path() {
+        for artifact in [
+            "waterbodies/index.json",
+            "waterbodies/.native-waterbodies-state.json",
+            "site/index.html",
+            "site/.native-publication-state.json",
+        ] {
+            let (root, input) = fixture();
+            fs::write(root.path().join("output").join(artifact), "damaged").unwrap();
+            assert!(finalize(input).is_err());
+            assert!(root.path().join("imported").exists(), "{artifact}");
+            assert!(!root.path().join("output").join(RESULT).exists());
+        }
+    }
+
+    #[test]
+    fn changed_inputs_and_river_artifacts_are_rejected_before_cache_reuse() {
+        for artifact in ["input.pbf", "output/rivers/QTEST/river.svg"] {
+            let (root, input) = fixture();
+            fs::write(root.path().join(artifact), "damaged").unwrap();
+            assert!(finalize(input).is_err());
+            assert!(!root.path().join("imported").exists());
+            assert!(!root.path().join("output").join(RESULT).exists());
+        }
+    }
+
+    #[test]
+    fn non_incremental_finalization_keeps_the_import_path() {
+        let (root, mut input) = fixture();
+        input["plan"]["incremental"] = json!(false);
+        assert!(finalize(input).is_err());
+        assert!(root.path().join("imported").exists());
+    }
 }

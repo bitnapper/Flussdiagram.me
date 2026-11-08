@@ -15,6 +15,18 @@ pub(super) fn external_catchment(name: &std::ffi::OsStr) -> bool {
     name == "catchments" || name.starts_with("catchments-")
 }
 
+pub(super) fn successful_files(rows: &[Value]) -> BTreeMap<String, Value> {
+    rows.iter()
+        .filter(|v| v["status"] == "ok")
+        .map(|v| {
+            (
+                v["river_id"].as_str().unwrap().to_owned(),
+                v["files"].clone(),
+            )
+        })
+        .collect()
+}
+
 pub(super) fn digest(path: &Path) -> Result<String, String> {
     let mut file = fs::File::open(path).map_err(|e| e.to_string())?;
     let mut hash = Sha256::new();

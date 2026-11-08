@@ -215,24 +215,14 @@ fn reused(root: &Path, signature: &str, limit: u64) -> Option<Value> {
     Some(result)
 }
 
-pub(super) fn publish(
-    store: &Store,
-    r: &Request,
-    rows: &[Value],
-    base: &str,
-    water: &Value,
-    staging: &Path,
-) -> Result<Value, String> {
-    let selected: BTreeMap<_, _> = rows
-        .iter()
-        .filter(|v| v["status"] == "ok")
-        .map(|v| {
-            (
-                v["river_id"].as_str().unwrap().to_owned(),
-                v["files"].clone(),
-            )
-        })
-        .collect();
+struct Preparation {
+    selected: BTreeMap<String, Value>,
+    web: Option<website::Prepared>,
+    signature: String,
+}
+
+fn prepare(r: &Request, rows: &[Value], base: &str, water: &Value) -> Result<Preparation, String> {
+    let selected = cache::successful_files(rows);
     let web = r
         .website
         .as_ref()
@@ -241,6 +231,43 @@ pub(super) fn publish(
     let signature = hash(&json!({"schema_version":1,"base":base,"rivers":selected,
         "region_bbox":r.publication_bbox.or(r.selection.as_ref().and_then(|s|s.region_bbox)),
         "website":web.as_ref().map(|w|&w.signature),"waterbodies_enabled":r.waterbodies,"waterbody_files":water.get("files")}));
+    Ok(Preparation {
+        selected,
+        web,
+        signature,
+    })
+}
+
+pub(super) fn cached(
+    r: &Request,
+    rows: &[Value],
+    base: &str,
+    water: &Value,
+) -> Result<Option<Value>, String> {
+    if !r.incremental {
+        return Ok(None);
+    }
+    let prepared = prepare(r, rows, base, water)?;
+    Ok(reused(
+        &r.output_path,
+        &prepared.signature,
+        r.file_limit_bytes,
+    ))
+}
+
+pub(super) fn publish(
+    store: &Store,
+    r: &Request,
+    rows: &[Value],
+    base: &str,
+    water: &Value,
+    staging: &Path,
+) -> Result<Value, String> {
+    let Preparation {
+        selected,
+        web,
+        signature,
+    } = prepare(r, rows, base, water)?;
     if r.incremental {
         if let Some(result) = reused(&r.output_path, &signature, r.file_limit_bytes) {
             return Ok(result);

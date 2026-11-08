@@ -240,6 +240,15 @@ fn reused(root: &Path, signature: &str, limit: u64) -> Option<Value> {
     Some(result)
 }
 
+pub(super) fn cached(r: &Request, rows: &[Value], base: &str) -> Option<Value> {
+    if !r.incremental {
+        return None;
+    }
+    let successful = cache::successful_files(rows);
+    let signature = hash(&json!({"schema_version":1,"base":base,"rivers":successful}));
+    reused(&r.output_path, &signature, r.file_limit_bytes)
+}
+
 pub(super) fn publish(
     store: &Store,
     r: &Request,
@@ -247,16 +256,7 @@ pub(super) fn publish(
     base_signature: &str,
     staging: &Path,
 ) -> Result<Value, String> {
-    let successful: BTreeMap<_, _> = rows
-        .iter()
-        .filter(|v| v["status"] == "ok")
-        .map(|v| {
-            (
-                v["river_id"].as_str().unwrap().to_owned(),
-                v["files"].clone(),
-            )
-        })
-        .collect();
+    let successful = cache::successful_files(rows);
     let signature = hash(&json!({"schema_version":1,"base":base_signature,"rivers":successful}));
     if r.incremental {
         if let Some(result) = reused(&r.output_path, &signature, r.file_limit_bytes) {
