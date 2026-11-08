@@ -42,23 +42,69 @@ fn combine(a: Option<Bounds>, b: Option<Bounds>) -> Option<Bounds> {
         (a, b) => a.or(b),
     }
 }
-fn push(map: &mut HashMap<i64, Vec<i64>>, id: i64, value: i64) {
-    let v = map.entry(id).or_default();
-    if v.last() != Some(&value) {
-        v.push(value);
+enum Neighbors {
+    One(i64),
+    // Boxing the Vec header keeps the enum at two words, smaller than a Vec.
+    // Only junctions pay for this extra allocation; single neighbors use none.
+    #[allow(clippy::box_collection)]
+    Many(Box<Vec<i64>>),
+}
+impl Neighbors {
+    fn as_slice(&self) -> &[i64] {
+        match self {
+            Self::One(id) => std::slice::from_ref(id),
+            Self::Many(ids) => ids,
+        }
+    }
+    fn heap_bytes(&self) -> usize {
+        match self {
+            Self::One(_) => 0,
+            Self::Many(ids) => {
+                std::mem::size_of::<Vec<i64>>() + ids.capacity() * std::mem::size_of::<i64>()
+            }
+        }
+    }
+}
+type Adjacency = HashMap<i64, Neighbors>;
+fn push(map: &mut Adjacency, id: i64, value: i64) {
+    use std::collections::hash_map::Entry;
+    match map.entry(id) {
+        Entry::Vacant(entry) => {
+            entry.insert(Neighbors::One(value));
+        }
+        Entry::Occupied(mut entry) => {
+            let neighbors = entry.get_mut();
+            match neighbors {
+                Neighbors::One(first) if *first != value => {
+                    *neighbors = Neighbors::Many(Box::new(vec![*first, value]));
+                }
+                Neighbors::One(_) => (),
+                Neighbors::Many(ids) => {
+                    if ids.last() != Some(&value) {
+                        ids.push(value);
+                    }
+                }
+            }
+        }
     }
 }
 // Store exactly the iteration order of the former temporary CPython-compatible
 // set. Preserve each Vec's capacity so retained-memory accounting stays valid.
-fn order_adjacency(map: &mut HashMap<i64, Vec<i64>>) {
-    for ids in map.values_mut().filter(|ids| ids.len() > 1) {
+fn order_adjacency(map: &mut Adjacency) {
+    for neighbors in map.values_mut() {
+        let Neighbors::Many(ids) = neighbors else {
+            continue;
+        };
         let ordered = Ids::from_iter(ids.iter().copied());
         ids.clear();
         ids.extend(ordered.iter());
     }
 }
-fn adjacent(map: &HashMap<i64, Vec<i64>>, key: i64) -> impl Iterator<Item = i64> + '_ {
-    map.get(&key).into_iter().flatten().copied()
+fn adjacent(map: &Adjacency, key: i64) -> impl Iterator<Item = i64> + '_ {
+    map.get(&key)
+        .into_iter()
+        .flat_map(Neighbors::as_slice)
+        .copied()
 }
 fn members(data: &pbf::Imported, id: i64, ways: &mut Ids, rels: &mut Ids, seen: &mut HashSet<i64>) {
     if !seen.insert(id) {
@@ -92,8 +138,8 @@ pub(crate) struct Index {
     included: HashMap<String, Ids>,
     excluded: HashMap<String, Ids>,
     relations: HashMap<String, Ids>,
-    node_ways: HashMap<i64, Vec<i64>>,
-    way_relations: HashMap<i64, Vec<i64>>,
+    node_ways: Adjacency,
+    way_relations: Adjacency,
     transfer: Ids,
     area_ways: HashSet<i64>,
     area_relations: HashSet<i64>,
@@ -346,8 +392,8 @@ impl Index {
         }
         order_adjacency(&mut node_ways);
         order_adjacency(&mut way_relations);
-        let map_bytes = |m: &HashMap<i64, Vec<i64>>| {
-            m.capacity() * 64 + m.values().map(|v| v.capacity() * 8).sum::<usize>()
+        let map_bytes = |m: &Adjacency| {
+            m.capacity() * 64 + m.values().map(Neighbors::heap_bytes).sum::<usize>()
         };
         let seed_bytes = |m: &HashMap<String, Ids>| {
             m.capacity() * 96
@@ -468,7 +514,7 @@ impl Index {
         }
         for id in ways.iter() {
             if let Some(rs) = self.way_relations.get(&id) {
-                for rid in rs.iter().copied() {
+                for rid in rs.as_slice().iter().copied() {
                     if raw::waterway(&data.relations[&rid]) {
                         rels.insert(rid);
                     }
@@ -521,7 +567,7 @@ impl Index {
         // This update receives a generator in Python, not a temporary set.
         for id in neighbors.iter() {
             if let Some(rs) = self.way_relations.get(&id) {
-                for rid in rs.iter().copied() {
+                for rid in rs.as_slice().iter().copied() {
                     if raw::waterway(&data.relations[&rid]) {
                         rels.insert(rid);
                     }
@@ -586,6 +632,17 @@ impl Index {
 mod adjacency_tests {
     use super::*;
 
+    fn compact(original: &HashMap<i64, Vec<i64>>) -> Adjacency {
+        let mut map =
+            Adjacency::with_capacity_and_hasher(original.capacity(), original.hasher().clone());
+        for (key, values) in original {
+            for value in values {
+                push(&mut map, *key, *value);
+            }
+        }
+        order_adjacency(&mut map);
+        map
+    }
     fn legacy(map: &HashMap<i64, Vec<i64>>, keys: &Ids) -> Ids {
         let mut ids = Ids::default();
         for key in keys.iter() {
@@ -595,7 +652,7 @@ mod adjacency_tests {
         }
         ids
     }
-    fn prepared(map: &HashMap<i64, Vec<i64>>, keys: &Ids) -> Ids {
+    fn prepared(map: &Adjacency, keys: &Ids) -> Ids {
         let mut ids = Ids::default();
         for key in keys.iter() {
             merge_iter(&mut ids, adjacent(map, key));
@@ -603,16 +660,13 @@ mod adjacency_tests {
         ids
     }
     #[test]
-    fn prepared_adjacency_preserves_exact_iteration_and_capacity() {
+    fn compact_adjacency_preserves_exact_iteration() {
         let ids = [0, -1, -2, i64::MIN, i64::MAX, (1_i64 << 61) - 1, 8, 16, 24];
         for length in 0..256 {
             let original: Vec<_> = (0..length).map(|i| ids[i % ids.len()]).collect();
-            let mut map = HashMap::from([(1, original.clone())]);
-            let capacity = map[&1].capacity();
-            order_adjacency(&mut map);
+            let map = compact(&HashMap::from([(1, original.clone())]));
             let expected: Vec<_> = Ids::from_iter(original).iter().collect();
-            assert_eq!(map[&1], expected);
-            assert_eq!(map[&1].capacity(), capacity);
+            assert_eq!(adjacent(&map, 1).collect::<Vec<_>>(), expected);
             assert_eq!(adjacent(&map, 2).count(), 0);
         }
     }
@@ -625,8 +679,7 @@ mod adjacency_tests {
                 .collect();
             original.insert(key, values);
         }
-        let mut ordered = original.clone();
-        order_adjacency(&mut ordered);
+        let ordered = compact(&original);
         for offset in -75_i64..75 {
             let keys = Ids::from_iter((0..32).map(|i| (offset + i * 7) % 71));
             assert_eq!(
@@ -647,6 +700,112 @@ mod adjacency_tests {
             );
         }
     }
+
+    #[test]
+    fn singleton_promotion_deduplicates_and_accounts_for_heap_storage() {
+        assert_eq!(
+            std::mem::size_of::<Neighbors>(),
+            2 * std::mem::size_of::<i64>()
+        );
+        let mut map = Adjacency::new();
+        push(&mut map, 17, 33);
+        push(&mut map, 17, 33);
+        assert_eq!(map[&17].as_slice(), &[33]);
+        assert_eq!(map[&17].heap_bytes(), 0);
+        push(&mut map, 17, -2);
+        push(&mut map, 17, -2);
+        push(&mut map, 17, 33);
+        let Neighbors::Many(ids) = &map[&17] else {
+            panic!("junction must be promoted")
+        };
+        assert_eq!(ids.as_slice(), &[33, -2, 33]);
+        let bytes = map[&17].heap_bytes();
+        assert_eq!(
+            bytes,
+            std::mem::size_of::<Vec<i64>>() + ids.capacity() * std::mem::size_of::<i64>()
+        );
+        order_adjacency(&mut map);
+        assert_eq!(
+            map[&17].as_slice(),
+            Ids::from_iter([33, -2, 33]).iter().collect::<Vec<_>>()
+        );
+        assert_eq!(map[&17].heap_bytes(), bytes);
+    }
+
+    #[test]
+    #[ignore = "manual release-mode inline versus prepared Vec adjacency benchmark"]
+    fn compare_inline_adjacency() {
+        use std::{hint::black_box, time::Instant};
+        let count: i64 = std::env::var("RIVERFAHRPLAN_ADJACENCY_BENCH_NODES")
+            .ok()
+            .map(|s| s.parse().unwrap())
+            .unwrap_or(1_000_000);
+        let mut previous: HashMap<i64, Vec<i64>> = HashMap::new();
+        for key in 0..count {
+            let degree = if key % 10 == 0 { 3 } else { 1 };
+            for i in 0..degree {
+                let value = key / 16 + i * 8;
+                let ids = previous.entry(key).or_default();
+                if ids.last() != Some(&value) {
+                    ids.push(value);
+                }
+            }
+        }
+        let ordered = compact(&previous);
+        for values in previous.values_mut() {
+            if values.len() > 1 {
+                let ids = Ids::from_iter(values.iter().copied());
+                values.clear();
+                values.extend(ids.iter());
+            }
+        }
+        let old_bytes =
+            previous.capacity() * 64 + previous.values().map(|v| v.capacity() * 8).sum::<usize>();
+        let new_bytes =
+            ordered.capacity() * 64 + ordered.values().map(Neighbors::heap_bytes).sum::<usize>();
+        eprintln!("entries={count} previous_estimate={old_bytes} inline_estimate={new_bytes}");
+        for width in [32_i64, 4096, 65536] {
+            let keys = Ids::from_iter((0..width).map(|i| i * 104729 % count));
+            let reference = || {
+                let mut ids = Ids::default();
+                for key in keys.iter() {
+                    merge_iter(&mut ids, previous.get(&key).into_iter().flatten().copied());
+                }
+                ids
+            };
+            assert_eq!(
+                reference().iter().collect::<Vec<_>>(),
+                prepared(&ordered, &keys).iter().collect::<Vec<_>>()
+            );
+            let repeats = (1_000_000 / width).max(10);
+            for round in 0..7 {
+                let run_old = || {
+                    let started = Instant::now();
+                    for _ in 0..repeats {
+                        black_box(reference());
+                    }
+                    started.elapsed().as_secs_f64()
+                };
+                let run_new = || {
+                    let started = Instant::now();
+                    for _ in 0..repeats {
+                        black_box(prepared(&ordered, &keys));
+                    }
+                    started.elapsed().as_secs_f64()
+                };
+                let (old, new) = if round % 2 == 0 {
+                    (run_old(), run_new())
+                } else {
+                    let new = run_new();
+                    (run_old(), new)
+                };
+                eprintln!(
+                    "width={width} round={round} previous={old:.6}s inline={new:.6}s ratio={:.4}",
+                    new / old
+                );
+            }
+        }
+    }
     #[test]
     #[ignore = "manual release-mode adjacency preparation/query timing"]
     fn compare_adjacency_preparation_and_queries() {
@@ -660,9 +819,8 @@ mod adjacency_tests {
             })
             .collect();
         let keys = Ids::from_iter(0..100_000);
-        let mut ordered = original.clone();
         let started = std::time::Instant::now();
-        order_adjacency(&mut ordered);
+        let ordered = compact(&original);
         let preparation = started.elapsed().as_secs_f64();
         let started = std::time::Instant::now();
         let mut old = Vec::new();
