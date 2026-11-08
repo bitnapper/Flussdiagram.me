@@ -8,6 +8,10 @@ type Bounds = [f64; 4];
 #[cfg(test)]
 #[path = "regional_expansion_tests.rs"]
 mod expansion_tests;
+
+#[cfg(test)]
+#[path = "regional_attachment_tests.rs"]
+mod attachment_tests;
 fn water(t: &raw::Tags) -> bool {
     raw::tag(t, "natural") == "water" || !raw::tag(t, "water").is_empty()
 }
@@ -130,6 +134,21 @@ fn members(data: &pbf::Imported, id: i64, ways: &mut Ids, rels: &mut Ids, seen: 
 }
 fn hashset(ids: &Ids) -> HashSet<i64> {
     ids.iter().collect()
+}
+
+// Return (touches the main course, contains an edge leaving it).
+fn main_contact(nodes: &[i64], main: &Ids) -> (bool, bool) {
+    let mut previous = false;
+    let mut touching = false;
+    for node in nodes {
+        let current = main.contains(*node);
+        if previous && !current {
+            return (true, true);
+        }
+        touching |= current;
+        previous = current;
+    }
+    (touching, false)
 }
 fn merge_iter(ids: &mut Ids, values: impl IntoIterator<Item = i64>) {
     for id in values {
@@ -546,13 +565,11 @@ impl Index {
             if !raw::flowing(kind) || kind == "pressurised" {
                 continue;
             }
-            if w.nodes.iter().any(|n| main_nodes.contains(*n)) {
+            let (touches, leaves) = main_contact(&w.nodes, &main_nodes);
+            if touches {
                 touching.insert(id);
             }
-            if w.nodes
-                .windows(2)
-                .any(|p| main_nodes.contains(p[0]) && !main_nodes.contains(p[1]))
-            {
+            if leaves {
                 outlets.insert(id);
             }
         }
