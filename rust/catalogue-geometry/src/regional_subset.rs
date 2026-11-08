@@ -12,6 +12,10 @@ mod expansion_tests;
 #[cfg(test)]
 #[path = "regional_attachment_tests.rs"]
 mod attachment_tests;
+
+#[cfg(test)]
+#[path = "regional_neighbor_tests.rs"]
+mod neighbor_tests;
 fn water(t: &raw::Tags) -> bool {
     raw::tag(t, "natural") == "water" || !raw::tag(t, "water").is_empty()
 }
@@ -158,8 +162,21 @@ fn merge_iter(ids: &mut Ids, values: impl IntoIterator<Item = i64>) {
 
 fn at_nodes(map: &Adjacency, nodes: &Ids) -> Ids {
     let mut ids = Ids::default();
+    let mut last_single = None;
     for n in nodes.iter() {
-        merge_iter(&mut ids, adjacent(map, n));
+        match map.get(&n) {
+            Some(Neighbors::One(id)) => {
+                if last_single != Some(*id) {
+                    ids.insert(*id);
+                    last_single = Some(*id);
+                }
+            }
+            Some(Neighbors::Many(values)) => {
+                merge_iter(&mut ids, values.iter().copied());
+                last_single = None;
+            }
+            None => (),
+        }
     }
     ids
 }

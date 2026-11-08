@@ -21,8 +21,8 @@ Der Regressionstest vergleicht alle 8.191 binären Kontaktmuster für null bis
 zwölf Knoten mit den bisherigen beiden Durchläufen. Weitere Fälle prüfen
 Richtung, Duplikate, einzelne Knoten und vorzeichenbehaftete Extrem-IDs.
 Die resultierenden Wegmengen werden auf exakte Reihenfolge und Kapazität
-verglichen. Die vollständige Release-Suite besteht mit 143 erfolgreichen
-Tests; fünf manuelle Benchmarks sind von diesem Lauf ausgenommen.
+verglichen. Die vollständige Release-Suite besteht mit 145 erfolgreichen
+Tests; sechs manuelle Benchmarks sind von diesem Lauf ausgenommen.
 
 ## Lokaler Vergleich
 
