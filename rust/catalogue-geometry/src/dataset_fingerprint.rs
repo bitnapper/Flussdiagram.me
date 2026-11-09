@@ -134,23 +134,30 @@ pub(crate) fn native_river<'a>(
     let orders = data.tag_orders.as_ref();
     // Selection order becomes the model's DatasetOrder. It can affect
     // traversal and serialization, so do not sort these IDs.
-    for id in &selection.nodes {
-        let node = &data.nodes[id];
+    let mut write_node = |id: &i64, lon: u64, lat: u64| -> Result<(), String> {
         let tags = data.node_tags.get(id);
         let order = orders.and_then(|o| o.nodes.get(id));
         if tags.is_none() && order.is_none() {
-            hash.untagged_node(*id, node.lon.to_bits(), node.lat.to_bits())
-                .map_err(|e| e.to_string())?;
+            hash.untagged_node(*id, lon, lat).map_err(|e| e.to_string())
         } else {
-            hash.add((
-                "node",
-                id,
-                node.lon.to_bits(),
-                node.lat.to_bits(),
-                tags,
-                order,
-            ))?;
+            hash.add(("node", id, lon, lat, tags, order))
         }
+    };
+    const NODE_BATCH: usize = 4;
+    let mut chunks = selection.nodes.chunks_exact(NODE_BATCH);
+    for ids in &mut chunks {
+        // Gather coordinates before hashing so independent lookups can overlap.
+        let coordinates: [_; NODE_BATCH] = std::array::from_fn(|i| {
+            let node = &data.nodes[&ids[i]];
+            (node.lon.to_bits(), node.lat.to_bits())
+        });
+        for (id, (lon, lat)) in ids.iter().zip(coordinates) {
+            write_node(id, lon, lat)?;
+        }
+    }
+    for id in chunks.remainder() {
+        let node = &data.nodes[id];
+        write_node(id, node.lon.to_bits(), node.lat.to_bits())?;
     }
     for id in &selection.ways {
         hash.add((
