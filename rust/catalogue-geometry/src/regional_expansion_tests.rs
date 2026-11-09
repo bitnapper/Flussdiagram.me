@@ -56,7 +56,7 @@ fn source(ways: Vec<(i64, Vec<i64>, bool)>) -> (pbf::Imported, Adjacency) {
 fn expansion_stops_after_three_rounds() {
     let (data, map) = source((1..=8).map(|id| (id, vec![id - 1, id], true)).collect());
     let mut ways = Ids::default();
-    expand_flowing(&map, &data, &Ids::from_iter([0]), &mut ways);
+    let _ = expand_flowing(&map, &data, &Ids::from_iter([0]), &mut ways);
     assert_eq!(
         ways.iter().collect::<Vec<_>>(),
         Ids::from_iter([1, 2, 3]).iter().collect::<Vec<_>>()
@@ -89,7 +89,7 @@ fn cycles_branches_and_nonflowing_ways_preserve_exact_expansion_order() {
         let mut baseline = Ids::from_iter([999, -1, 33]);
         let mut candidate = Ids::from_iter([999, -1, 33]);
         previous_expansion(&map, &data, &nodes, &mut baseline);
-        expand_flowing(&map, &data, &nodes, &mut candidate);
+        let _ = expand_flowing(&map, &data, &nodes, &mut candidate);
         assert_eq!(
             baseline.iter().collect::<Vec<_>>(),
             candidate.iter().collect::<Vec<_>>()
@@ -97,7 +97,7 @@ fn cycles_branches_and_nonflowing_ways_preserve_exact_expansion_order() {
         assert_eq!(baseline.estimated_bytes(), candidate.estimated_bytes());
     }
     let mut ways = Ids::default();
-    expand_flowing(&map, &data, &Ids::from_iter([0]), &mut ways);
+    let _ = expand_flowing(&map, &data, &Ids::from_iter([0]), &mut ways);
     assert!(!ways.contains(57));
     assert!(!ways.contains(65));
 }
@@ -130,18 +130,28 @@ fn collision_heavy_and_signed_ids_preserve_expansion_order() {
             })
             .collect(),
     );
+    let mut reused = false;
+    let mut recomputed = false;
     for length in 0..96 {
         let nodes = Ids::from_iter((0..length).map(|i| ids[i % ids.len()]));
         let mut old = Ids::from_iter([16, -2, 0]);
         let mut new = Ids::from_iter([16, -2, 0]);
         previous_expansion(&map, &data, &nodes, &mut old);
-        expand_flowing(&map, &data, &nodes, &mut new);
+        let candidates = expand_flowing(&map, &data, &nodes, &mut new);
+        let expected = at_nodes(&map, &nodes);
+        if let Some(candidates) = candidates {
+            assert!(candidates.iter().eq(expected.iter()));
+            reused = true;
+        } else {
+            recomputed = true;
+        }
         assert_eq!(
             old.iter().collect::<Vec<_>>(),
             new.iter().collect::<Vec<_>>()
         );
         assert_eq!(old.estimated_bytes(), new.estimated_bytes());
     }
+    assert!(reused && recomputed);
 }
 
 #[test]
@@ -175,7 +185,7 @@ fn compare_last_frontier() {
         let mut old = main.copied();
         let mut new = main.copied();
         previous_expansion(&map, &data, &nodes, &mut old);
-        expand_flowing(&map, &data, &nodes, &mut new);
+        let _ = expand_flowing(&map, &data, &nodes, &mut new);
         assert_eq!(
             old.iter().collect::<Vec<_>>(),
             new.iter().collect::<Vec<_>>()
@@ -187,12 +197,12 @@ fn compare_last_frontier() {
                 for _ in 0..repeats {
                     let mut ways = black_box(&main).copied();
                     if optimized {
-                        expand_flowing(
+                        let _ = expand_flowing(
                             black_box(&map),
                             black_box(&data),
                             black_box(&nodes),
                             &mut ways,
-                        )
+                        );
                     } else {
                         previous_expansion(
                             black_box(&map),
