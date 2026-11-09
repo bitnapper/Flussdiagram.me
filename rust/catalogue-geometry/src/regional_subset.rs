@@ -222,8 +222,17 @@ fn at_nodes(map: &Adjacency, nodes: &Ids) -> Ids {
     ids
 }
 
-fn expand_flowing(map: &Adjacency, data: &pbf::Imported, main_nodes: &Ids, ways: &mut Ids) {
+fn expand_flowing(
+    map: &Adjacency,
+    data: &pbf::Imported,
+    main_nodes: &Ids,
+    ways: &mut Ids,
+) -> Option<Ids> {
     let mut frontier = main_nodes.copied();
+    // set.copy() can change iteration order. Reuse the first lookup only
+    // when it inserts neighboring ways in the same order as the main lookup.
+    let reuse_first = frontier.iter().eq(main_nodes.iter());
+    let mut main_candidates = None;
     let mut expanded = Ids::default();
     for depth in 0..3 {
         let candidates = at_nodes(map, &frontier);
@@ -232,6 +241,9 @@ fn expand_flowing(map: &Adjacency, data: &pbf::Imported, main_nodes: &Ids, ways:
                 .iter()
                 .filter(|id| !raw::tag(&data.ways[id].tags, "waterway").is_empty()),
         );
+        if depth == 0 && reuse_first {
+            main_candidates = Some(candidates);
+        }
         ways.merge(&flowing);
         // No fourth round consumes the final frontier or expansion history.
         if depth == 2 {
@@ -244,6 +256,7 @@ fn expand_flowing(map: &Adjacency, data: &pbf::Imported, main_nodes: &Ids, ways:
                 .flat_map(|id| data.ways[&id].nodes.iter().copied()),
         );
     }
+    main_candidates
 }
 
 pub(crate) struct Index {
@@ -581,13 +594,14 @@ impl Index {
                 .filter_map(|id| data.ways.get(&id))
                 .flat_map(|w| w.nodes.iter().copied()),
         );
-        expand_flowing(&self.node_ways, data, &main_nodes, &mut ways);
-        merge_iter(
-            &mut ways,
-            self.at_nodes(&main_nodes)
-                .iter()
-                .filter(|id| linear(&data.ways[id].tags)),
-        );
+        {
+            let candidates = expand_flowing(&self.node_ways, data, &main_nodes, &mut ways)
+                .unwrap_or_else(|| self.at_nodes(&main_nodes));
+            merge_iter(
+                &mut ways,
+                candidates.iter().filter(|id| linear(&data.ways[id].tags)),
+            );
+        }
         if let Some(b) = bbox(data, main_nodes.iter()) {
             let main_bounds: Vec<_> = main
                 .iter()
