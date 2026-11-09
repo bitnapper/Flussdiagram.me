@@ -1,6 +1,8 @@
 //! Direct PBF-to-river-files execution with native cache and checkpoint recovery.
 #[path = "native_build_cache.rs"]
 mod cache;
+#[path = "native_build_fingerprints.rs"]
+mod fingerprints;
 #[path = "native_build_jobs.rs"]
 mod jobs;
 #[path = "native_build_links.rs"]
@@ -30,6 +32,7 @@ use serde::Deserialize;
 use sha2::{Digest, Sha256};
 use std::fs;
 use std::path::PathBuf;
+use std::sync::Arc;
 use std::time::Instant;
 
 #[derive(Deserialize)]
@@ -457,6 +460,20 @@ pub(super) fn run_stage(mut r: Request, defer_finalization: bool) -> Result<Valu
     } else {
         0.0
     };
+    let fingerprint_source = Arc::new(fingerprints::Source::new(
+        Arc::clone(&store.datasets["region"].0),
+        scoped_links,
+        river_context,
+    ));
+    let fingerprint_worker = (r.workers > 1 && r.batch_size > 1 && r.river_ids.len() > 1)
+        .then(|| fingerprint_source.start_worker())
+        .transpose()?;
+    let fingerprint_group_size = if fingerprint_worker.is_some() {
+        fingerprints::GROUP_SIZE
+    } else {
+        1
+    };
+    let scoped_links = &fingerprint_source.links;
     eprintln!("Rust: structural QA completed; processing river batches");
     for (number, ids) in r.river_ids.chunks(r.batch_size).enumerate() {
         let preparation_started = Instant::now();
@@ -476,42 +493,49 @@ pub(super) fn run_stage(mut r: Request, defer_finalization: bool) -> Result<Valu
         let mut checks = Vec::with_capacity(ids.len());
         let mut pending = Vec::new();
         let mut selected_ways = std::collections::BTreeSet::new();
-        for (i, id) in ids.iter().enumerate() {
-            let started = Instant::now();
-            let (hit, river_signature) = if review_rows[i].is_none() {
-                // Compute the same selection used by the model. Keep only a
-                // digest and the ways required for pending link configuration.
-                let selection = live_timings
-                    .cache_check("selection", || store.regional_select("region", id).ok());
-                let river_signature = live_timings.cache_check("fingerprint", || {
-                    selection
-                        .as_ref()
-                        .map(|selected| {
-                            crate::dataset_fingerprint::native_river(
-                                &store.datasets["region"].0,
-                                selected,
-                                id,
-                                &river_context,
-                                |way| scoped_links.target(way),
-                            )
-                        })
-                        .transpose()
-                })?;
-                let hit =
-                    river_signature
-                        .as_ref()
-                        .filter(|_| r.incremental)
-                        .and_then(|signature| {
-                            cache::reused(
-                                &r.output_path,
-                                signature,
-                                area_signature.as_deref(),
-                                id,
-                                r.file_limit_bytes,
-                                &mut live_timings,
-                            )
-                        });
-                if hit.is_none() {
+        for (group_index, group) in ids.chunks(fingerprint_group_size).enumerate() {
+            let first = group_index * fingerprint_group_size;
+            let mut jobs = std::array::from_fn(|_| None);
+            let mut selection_seconds = [0.0; fingerprints::GROUP_SIZE];
+            // GEOS selection stays on this thread. Retain at most one small group
+            // of ID lists while both fingerprint workers borrow the source.
+            for (offset, id) in group.iter().enumerate() {
+                if review_rows[first + offset].is_none() {
+                    let started = Instant::now();
+                    let selection = live_timings
+                        .cache_check("selection", || store.regional_select("region", id).ok());
+                    selection_seconds[offset] = started.elapsed().as_secs_f64();
+                    jobs[offset] = selection.map(|selection| fingerprints::Job::new(id, selection));
+                }
+            }
+            live_timings.cache_check("fingerprint", || {
+                fingerprint_source.calculate_group(fingerprint_worker.as_ref(), &mut jobs)
+            })?;
+            for (offset, (id, job)) in group.iter().zip(jobs).enumerate() {
+                let started = Instant::now();
+                let i = first + offset;
+                let mut seconds = selection_seconds[offset];
+                let (selection, river_signature) = if let Some(job) = job {
+                    let (selection, signature, elapsed) = job.finish()?;
+                    seconds += elapsed;
+                    (Some(selection), Some(signature))
+                } else {
+                    (None, None)
+                };
+                let hit = river_signature
+                    .as_ref()
+                    .filter(|_| r.incremental)
+                    .and_then(|signature| {
+                        cache::reused(
+                            &r.output_path,
+                            signature,
+                            area_signature.as_deref(),
+                            id,
+                            r.file_limit_bytes,
+                            &mut live_timings,
+                        )
+                    });
+                if review_rows[i].is_none() && hit.is_none() {
                     pending.push((i, id));
                     if let Some(selected) = selection {
                         selected_ways.extend(
@@ -522,11 +546,12 @@ pub(super) fn run_stage(mut r: Request, defer_finalization: bool) -> Result<Valu
                         );
                     }
                 }
-                (hit, river_signature)
-            } else {
-                (None, None)
-            };
-            checks.push((hit, started.elapsed().as_secs_f64(), river_signature));
+                checks.push((
+                    hit,
+                    seconds + started.elapsed().as_secs_f64(),
+                    river_signature,
+                ));
+            }
         }
         live_timings.wall("review_cache", preparation_started.elapsed().as_secs_f64());
         let mut batch_rows = std::collections::VecDeque::new();
@@ -714,6 +739,8 @@ pub(super) fn run_stage(mut r: Request, defer_finalization: bool) -> Result<Valu
         fs::create_dir(&work).map_err(|e| e.to_string())?;
         batch::trace::snapshot("batch_cleanup_complete", None, &store);
     }
+    drop(fingerprint_worker);
+    drop(fingerprint_source);
     let release = memory::Phase::start("release_river_state");
     if let Some(index) = store.regional_indices.remove("region") {
         store.regional_bytes -= index.bytes;
