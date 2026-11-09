@@ -170,8 +170,9 @@ fn untagged_record_matches_serde_at_integer_and_coordinate_bit_extremes() {
 
 #[test]
 fn complete_native_fingerprints_match_the_previous_serializer() {
-    for tagged_every in [1, 3, 101, usize::MAX] {
-        let (mut data, mut selected) = fixture(1024, tagged_every);
+    // Cover a full final batch and all three possible remainder lengths.
+    for (count, tagged_every) in [(1024, 1), (1023, 3), (1022, 101), (1021, usize::MAX)] {
+        let (mut data, mut selected) = fixture(count, tagged_every);
         for variant in 0..4 {
             if variant == 1 {
                 selected.nodes.reverse();
