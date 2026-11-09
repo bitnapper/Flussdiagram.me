@@ -4,6 +4,47 @@ use serde_json::{json, Value};
 use std::collections::{HashMap, HashSet};
 type Ids = IdSet<i64>;
 type Bounds = [f64; 4];
+const MISSING_NODE_LIMIT: usize = 65_536;
+
+fn missing_node_refs(
+    data: &pbf::Imported,
+    node_ways: &Adjacency,
+    limit: usize,
+) -> Option<HashSet<i64>> {
+    // Import and materialization list each retained way once in DatasetOrder.
+    // The adjacency therefore covers every way node when that order is complete.
+    if data.order.as_ref()?.ways.len() != data.ways.len() {
+        return None;
+    }
+    let relation_nodes = data
+        .relations
+        .values()
+        .flat_map(|r| &r.members)
+        .filter(|m| m.kind == "node")
+        .filter_map(|m| m.r#ref);
+    let mut missing = HashSet::new();
+    for id in node_ways.keys().copied().chain(relation_nodes) {
+        if !data.nodes.contains_key(&id) {
+            missing.insert(id);
+            if missing.len() > limit {
+                return None;
+            }
+        }
+    }
+    Some(missing)
+}
+
+fn selected_nodes(nodes: &Ids, data: &pbf::Imported, missing: Option<&HashSet<i64>>) -> Vec<i64> {
+    // Filter only after building the IdSet: missing IDs can affect its order.
+    match missing {
+        Some(missing) if missing.is_empty() => nodes.iter().collect(),
+        Some(missing) => nodes.iter().filter(|id| !missing.contains(id)).collect(),
+        None => nodes
+            .iter()
+            .filter(|id| data.nodes.contains_key(id))
+            .collect(),
+    }
+}
 
 #[cfg(test)]
 #[path = "regional_expansion_tests.rs"]
@@ -211,6 +252,7 @@ pub(crate) struct Index {
     excluded: HashMap<String, Ids>,
     relations: HashMap<String, Ids>,
     node_ways: Adjacency,
+    missing_nodes: Option<HashSet<i64>>,
     way_relations: Adjacency,
     transfer: Ids,
     area_ways: HashSet<i64>,
@@ -464,6 +506,7 @@ impl Index {
         }
         order_adjacency(&mut node_ways);
         order_adjacency(&mut way_relations);
+        let missing_nodes = missing_node_refs(data, &node_ways, MISSING_NODE_LIMIT);
         let map_bytes = |m: &Adjacency| {
             m.capacity() * 64 + m.values().map(Neighbors::heap_bytes).sum::<usize>()
         };
@@ -474,6 +517,7 @@ impl Index {
                     .sum::<usize>()
         };
         let bytes = map_bytes(&node_ways)
+            + missing_nodes.as_ref().map_or(0, |ids| ids.capacity() * 16)
             + map_bytes(&way_relations)
             + seed_bytes(&direct)
             + seed_bytes(&included)
@@ -488,6 +532,7 @@ impl Index {
             excluded,
             relations,
             node_ways,
+            missing_nodes,
             way_relations,
             transfer,
             area_ways: waters.iter().map(|e| e.0).collect(),
@@ -665,16 +710,102 @@ impl Index {
                 .filter_map(|m| m.r#ref),
         );
         Ok(Selection {
-            nodes: nodes
-                .iter()
-                .filter(|id| data.nodes.contains_key(id))
-                .collect(),
+            nodes: selected_nodes(&nodes, data, self.missing_nodes.as_ref()),
             ways: way_ids,
             relations: rels
                 .iter()
                 .filter(|id| data.relations.contains_key(id))
                 .collect(),
         })
+    }
+}
+
+#[cfg(test)]
+mod node_reference_tests {
+    use super::*;
+
+    #[test]
+    fn missing_way_and_relation_nodes_keep_the_final_order_and_fallback() {
+        let mut data = pbf::Imported {
+            nodes: [1, 9, 25, 33, 41]
+                .into_iter()
+                .map(|id| {
+                    (
+                        id,
+                        Node {
+                            id,
+                            lon: 0.0,
+                            lat: 0.0,
+                        },
+                    )
+                })
+                .collect(),
+            ways: HashMap::from([(
+                1,
+                raw::RawWay {
+                    id: 1,
+                    nodes: vec![1, 9, 17, 25, 33],
+                    tags: Default::default(),
+                    name_key: String::new(),
+                },
+            )]),
+            relations: HashMap::from([(
+                1,
+                raw::Relation {
+                    id: 1,
+                    tags: Default::default(),
+                    members: [("node", 41), ("node", 49), ("way", 57)]
+                        .into_iter()
+                        .map(|(kind, id)| raw::Member {
+                            kind: kind.into(),
+                            r#ref: Some(id),
+                            role: None,
+                        })
+                        .collect(),
+                },
+            )]),
+            node_tags: HashMap::new(),
+            tag_orders: None,
+            order: Some(pbf::DatasetOrder {
+                nodes: vec![1, 9, 25, 33, 41],
+                ways: vec![1],
+                relations: vec![1],
+            }),
+        };
+        let mut adjacency = Adjacency::new();
+        for id in &data.ways[&1].nodes {
+            push(&mut adjacency, *id, 1);
+        }
+        let candidates = Ids::from_iter([1, 9, 17, 25, 33, 41, 49]);
+        let expected = selected_nodes(&candidates, &data, None);
+        let missing = missing_node_refs(&data, &adjacency, 2).unwrap();
+        assert_eq!(missing, HashSet::from([17, 49]));
+        assert_eq!(selected_nodes(&candidates, &data, Some(&missing)), expected);
+        let fallback = missing_node_refs(&data, &adjacency, 1);
+        assert!(fallback.is_none());
+        assert_eq!(
+            selected_nodes(&candidates, &data, fallback.as_ref()),
+            expected
+        );
+
+        for id in [17, 49] {
+            data.nodes.insert(
+                id,
+                Node {
+                    id,
+                    lon: 0.0,
+                    lat: 0.0,
+                },
+            );
+        }
+        let complete = missing_node_refs(&data, &adjacency, 0).unwrap();
+        assert!(complete.is_empty());
+        assert_eq!(
+            selected_nodes(&candidates, &data, Some(&complete)),
+            candidates.iter().collect::<Vec<_>>()
+        );
+        data.order.as_mut().unwrap().ways.clear();
+        assert!(missing_node_refs(&data, &adjacency, 2).is_none());
     }
 }
 
