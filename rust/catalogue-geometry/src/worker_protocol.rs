@@ -366,7 +366,7 @@ fn parse_operation(
 struct Store {
     model_pool: Option<batch::parallel::Pool>,
     values: BTreeMap<String, (Value, usize)>,
-    datasets: BTreeMap<String, (crate::pbf::Imported, usize, u64)>,
+    datasets: BTreeMap<String, (std::sync::Arc<crate::pbf::Imported>, usize, u64)>,
     regional_indices: BTreeMap<String, crate::regional_subset::Index>,
     regional_bytes: usize,
     area_indices: BTreeMap<String, crate::areas::Index>,
@@ -673,7 +673,8 @@ impl Store {
             .ok_or("dataset revision overflow")?;
         self.regional_indices.remove(&key);
         self.regional_bytes = remaining_indices;
-        self.datasets.insert(key.clone(), (data, bytes, revision));
+        self.datasets
+            .insert(key.clone(), (std::sync::Arc::new(data), bytes, revision));
         self.dataset_revision = revision;
         self.dataset_bytes = total;
         Ok(json!({"key":key,"estimated_bytes":bytes,"dataset_counts":counts}))
