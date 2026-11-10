@@ -50,6 +50,9 @@ pub(crate) fn artifact_json(manifest: &Value) -> String {
             if let Some(name) = entry.get("mouth_receiver_name") {
                 fields.push(("mouth_receiver_name", crate::artifact_json::encode(name)));
             }
+            if let Some(id) = entry.get("mouth_way_id") {
+                fields.push(("mouth_way_id", crate::artifact_json::encode(id)));
+            }
             crate::artifact_json::named_raw(fields)
         })
         .collect::<Vec<_>>()
@@ -327,6 +330,14 @@ fn entry(case: &Path, base: &Path) -> Result<Value, String> {
         .filter(|name| !name.is_empty())
     {
         result["mouth_receiver_name"] = json!(name);
+    }
+    if id.starts_with('W') {
+        if let Some(way) = model["metadata"]["mouth_way_id"]
+            .as_i64()
+            .filter(|way| ways.binary_search(way).is_ok())
+        {
+            result["mouth_way_id"] = json!(way);
+        }
     }
     Ok(result)
 }

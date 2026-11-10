@@ -197,6 +197,10 @@ fn rows(manifest: &Value) -> Result<Vec<Value>, String> {
             row.resize(9, Value::Null);
             row.push(json!(name));
         }
+        if let Some(way) = e["mouth_way_id"].as_i64() {
+            row.resize(10, Value::Null);
+            row.push(json!(way));
+        }
         rows.push(json!(row));
     }
     Ok(rows)

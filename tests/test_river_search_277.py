@@ -49,7 +49,10 @@ const make=()=>({children:[],append(...items){this.children.push(...items)},
 const query=make();query.value='q701512';
 const list=make(),hint=make();
 const entries=ids.entriesFromWebIndex({rivers:[
- ['Q701512','Oker',[],[],['482'],null,null,null,null,'Aller']
+ ['Q701512','Oker',[],[],['482'],null,null,null,null,'Aller'],
+ ['W10','Testbach',[],[10,20],[],null,null,null,null,null,20],
+ ['W30','Altbach',[],[30],[]],
+ ['R40','Graben',[40],[50],[],null,null,null,null,null,50]
 ]});
 const context={riverIds:ids,config:{catalogueMinZoom:13},
  state:{mode:'overview',catalogue:{},searchIndex:ids.buildSearchIndex(entries),searchQuery:'',searchMatches:[],tileActiveKeys:[],tileCache:new Map()},
@@ -63,6 +66,13 @@ context.renderOverview();
 assert.equal(list.children.length,1);assert.match(hint.textContent,/1 Treffer/);
 assert.equal(list.children[0].children[0].children[0].children[0].textContent,'Oker (Aller)');
 list.children[0].children[0].click();assert.equal(context.selected,'Q701512');
+query.value='Testbach';context.renderOverview();assert.equal(list.children.length,1);
+const shownId=()=>list.children[0].children[0].children[0].children[1].textContent;
+assert.equal(shownId(),'OSM-Way 20');
+list.children[0].children[0].click();assert.equal(context.selected,'W10');
+assert.equal(ids.resolveHash('#osm=way/20',entries).qid,'W10');
+query.value='Altbach';context.renderOverview();assert.equal(shownId(),'OSM-Way 30');
+query.value='Graben';context.renderOverview();assert.equal(shownId(),'OSM-Relation 40');
 query.value='';context.renderOverview();assert.equal(list.children.length,1);
 assert.match(hint.textContent,/Zoome/);list.children[0].children[0].click();assert.equal(context.selected,'Q2');
 context.state.searchIndex=ids.buildSearchIndex(Array.from({length:150},(_,i)=>({name:'Oker',wikidata_id:'Q'+i,lawa_ids:[]})));

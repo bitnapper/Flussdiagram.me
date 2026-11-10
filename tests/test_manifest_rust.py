@@ -22,7 +22,7 @@ def complete(root, identity="QTEST", folder="Fluss Straße"):
     return case
 
 
-@pytest.mark.parametrize("case", ["base", "standalone", "lawa", "duplicate_way", "missing_optional", "osm_identity", "backslash", "float_schema"])
+@pytest.mark.parametrize("case", ["base", "standalone", "lawa", "duplicate_way", "missing_optional", "osm_identity", "mouth_way", "backslash", "float_schema"])
 @pytest.mark.parametrize("backend", ["rust", "compare"])
 def test_manifest_entry_and_file_bytes(case, backend, worker, tmp_path):
     root = tmp_path
@@ -44,12 +44,17 @@ def test_manifest_entry_and_file_bytes(case, backend, worker, tmp_path):
         for key in ["main_length_km", "source_kind"]: model.pop(key, None)
         model.pop("metadata", None)
         geo["features"][0]["properties"].pop("osm_relation_ids", None)
-    if case == "osm_identity":
-        model["river_id"] = "R900"; model["wikidata_id"] = None
-        geo["features"][0]["properties"]["river_id"] = "R900"
+    if case in {"osm_identity", "mouth_way"}:
+        identity = "W100" if case == "mouth_way" else "R900"
+        if case == "mouth_way":
+            model["metadata"]["mouth_way_id"] = 100
+        model["river_id"] = identity
+        model["wikidata_id"] = None
+        geo["features"][0]["properties"]["river_id"] = identity
         geo["features"][0]["properties"]["wikidata_id"] = None
-        for suffix in ["svg", "geojson"]: (directory / ("QTEST." + suffix)).rename(directory / ("R900." + suffix))
-        geo_path = directory / "R900.geojson"
+        for suffix in ["svg", "geojson"]:
+            (directory / ("QTEST." + suffix)).rename(directory / f"{identity}.{suffix}")
+        geo_path = directory / f"{identity}.geojson"
     if case == "float_schema": geo["schema_version"] = 2.0
     model_path.write_text(json.dumps(model), encoding="utf-8")
     geo_path.write_text(json.dumps(geo), encoding="utf-8")
@@ -57,6 +62,8 @@ def test_manifest_entry_and_file_bytes(case, backend, worker, tmp_path):
     actual = manifest.manifest_entry(directory, root, backend=backend, rust_command=worker)
     if case == "lawa":
         assert expected["mouth_receiver_name"] == "Große Aller"
+    if case == "mouth_way":
+        assert expected["mouth_way_id"] == 100
     assert actual == expected
     assert json.dumps(actual, ensure_ascii=False) == json.dumps(expected, ensure_ascii=False)
     py_path, _ = manifest.write_manifest([directory], root / "python.json")

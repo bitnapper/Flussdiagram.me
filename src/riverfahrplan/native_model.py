@@ -30,7 +30,8 @@ def restore_native_metadata(metadata):
     m=_record(metadata,('main_way_count','terminal_parent_connection',
         'terminal_connection_diagnostics','underground_main_sections','node_count','edge_count',
         'suppressed_mouth_way_ids','unresolved_side_stream_components','source_waterbody_candidates',
-        'source_formation_candidates','source_formation_rejected_reason','incomplete_side_stream_paths'))
+        'source_formation_candidates','source_formation_rejected_reason','incomplete_side_stream_paths',
+        'mouth_way_id'))
     if m['terminal_parent_connection'] is not None:
         m['terminal_parent_connection']=_record(m['terminal_parent_connection'],('relation_id','source_node_id','mouth_node_id'))
     for key,order in [('terminal_connection_diagnostics',('reason','relation_id','relation_ids','node_ids')),

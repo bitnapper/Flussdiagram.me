@@ -115,7 +115,10 @@ directory: nginx would serve it as a file rather than apply it as configuration.
 
 The application loads `web-index.json` at startup. Search results show the
 modelled receiving water in parentheses when its name is available, and
-the name can be used to narrow the search. From the configured
+the name can be used to narrow the search. For waterways without Wikidata or
+an OSM relation, the result shows the Way on the last modelled main-stem
+segment when that Way is unique. The stable diagram identifier and OSM
+aliases continue to resolve as before. From the configured
 minimum zoom (13 by default), it loads clipped catalogue tiles for the
 viewport and lists each waterway once. A feature without a diagram remains
 visible but is marked as unavailable. Detailed

@@ -22,6 +22,7 @@ const BASE: &[&str] = &[
     "source_formation_candidates",
     "source_formation_rejected_reason",
     "incomplete_side_stream_paths",
+    "mouth_way_id",
 ];
 
 fn nested_order(key: &str) -> &'static [&'static str] {
