@@ -276,6 +276,72 @@ fn refresh_cached_areas(
     Ok(changed)
 }
 
+#[derive(Default)]
+struct BuildAreas {
+    signature: Option<String>,
+    pending: Option<(crate::areas::Request, usize, usize)>,
+    index: Value,
+    source_seconds: f64,
+    index_seconds: f64,
+}
+impl BuildAreas {
+    fn import(store: &mut Store, r: &Request) -> Result<Self, String> {
+        if !r.areas || r.river_ids.is_empty() {
+            return Ok(Self::default());
+        }
+        let started = Instant::now();
+        eprintln!("Rust: importing boundary data");
+        store.check_area_budget(2 * 1024 * 1024)?;
+        let request = crate::areas::Request::from_pbf(json!({
+            "paths":r.paths,"osmium_command":r.osmium_command,
+            "geos_library":r.model_configuration["features"]["geos_library"],
+            "geos_version":r.model_configuration["features"]["geos_version"]
+        }))?;
+        let mut areas = Self::reserve(store, request)?;
+        areas.source_seconds = started.elapsed().as_secs_f64();
+        Ok(areas)
+    }
+
+    fn reserve(store: &mut Store, request: crate::areas::Request) -> Result<Self, String> {
+        let signature = request.source_signature()?;
+        let index_bytes = request.estimated_retained_bytes()?;
+        // Preserve the index allowance during model batches and account for a
+        // larger deferred source when it contains many unused boundary records.
+        let reserved = index_bytes.max(request.pbf_source_bytes());
+        store.check_area_budget(reserved)?;
+        store.area_bytes += reserved;
+        Ok(Self {
+            signature: Some(signature),
+            pending: Some((request, index_bytes, reserved)),
+            ..Self::default()
+        })
+    }
+
+    fn ensure_index(&mut self, store: &mut Store) -> Result<(), String> {
+        if let Some((request, bytes, reserved)) = self.pending.take() {
+            let started = Instant::now();
+            store.area_bytes -= reserved;
+            self.index = store.retain_area_index("areas".into(), 103, request, bytes)?;
+            self.index_seconds = started.elapsed().as_secs_f64();
+            eprintln!(
+                "Rust: area index ready in {:.1}s; {}",
+                self.index_seconds,
+                memory::status()
+            );
+        }
+        Ok(())
+    }
+
+    fn release(&mut self, store: &mut Store) {
+        if let Some((_, _, reserved)) = self.pending.take() {
+            store.area_bytes -= reserved;
+        }
+        if let Some(index) = store.area_indices.remove("areas") {
+            store.area_bytes -= index.bytes;
+        }
+    }
+}
+
 pub(super) fn run(r: Request) -> Result<Value, String> {
     run_stage(r, false)
 }
@@ -435,31 +501,7 @@ pub(super) fn run_stage(mut r: Request, defer_finalization: bool) -> Result<Valu
     let mut area_models_updated = 0;
     let mut rows = Vec::new();
     let mut batches = Vec::new();
-    let phase = Instant::now();
-    let (area_index, area_signature) = if r.areas && !r.river_ids.is_empty() {
-        eprintln!("Rust: importing boundary data and preparing area index");
-        let result = store.area_index_pbf_with_signature(
-            "areas".into(),
-            103,
-            json!({"paths":r.paths,"osmium_command":r.osmium_command,
-                "geos_library":r.model_configuration["features"]["geos_library"],
-                "geos_version":r.model_configuration["features"]["geos_version"]}),
-            true,
-        )?;
-        eprintln!(
-            "Rust: area index ready in {:.1}s; {}",
-            phase.elapsed().as_secs_f64(),
-            memory::status()
-        );
-        result
-    } else {
-        (Value::Null, None)
-    };
-    let area_index_seconds = if area_signature.is_some() {
-        phase.elapsed().as_secs_f64()
-    } else {
-        0.0
-    };
+    let mut areas = BuildAreas::import(&mut store, &r)?;
     let fingerprint_source = Arc::new(fingerprints::Source::new(
         Arc::clone(&store.datasets["region"].0),
         scoped_links,
@@ -529,7 +571,7 @@ pub(super) fn run_stage(mut r: Request, defer_finalization: bool) -> Result<Valu
                         cache::reused(
                             &r.output_path,
                             signature,
-                            area_signature.as_deref(),
+                            areas.signature.as_deref(),
                             id,
                             r.file_limit_bytes,
                             &mut live_timings,
@@ -619,12 +661,14 @@ pub(super) fn run_stage(mut r: Request, defer_finalization: bool) -> Result<Valu
                 row["phase_seconds"] = json!({});
                 row.as_object_mut().unwrap().remove("parallel");
                 if !hit.area_current {
+                    areas.ensure_index(&mut store)?;
                     let phase = Instant::now();
                     let river = checks[i]
                         .2
                         .as_deref()
                         .ok_or("missing cached river signature")?;
-                    let area = area_signature
+                    let area = areas
+                        .signature
                         .as_deref()
                         .ok_or("missing current area signature")?;
                     let updated = refresh_cached_areas(
@@ -657,6 +701,7 @@ pub(super) fn run_stage(mut r: Request, defer_finalization: bool) -> Result<Valu
                         .remove(field);
                 }
                 if row["status"] == "ok" {
+                    areas.ensure_index(&mut store)?;
                     let phase = Instant::now();
                     let directory = rivers.join(id);
                     let result = (|| -> Result<(), String> {
@@ -674,7 +719,7 @@ pub(super) fn run_stage(mut r: Request, defer_finalization: bool) -> Result<Valu
                         cache::save(
                             &directory,
                             river_signature,
-                            area_signature.as_deref(),
+                            areas.signature.as_deref(),
                             id,
                             &row,
                         )?;
@@ -746,10 +791,7 @@ pub(super) fn run_stage(mut r: Request, defer_finalization: bool) -> Result<Valu
         store.regional_bytes -= index.bytes;
         drop(index);
     }
-    if let Some(index) = store.area_indices.remove("areas") {
-        store.area_bytes -= index.bytes;
-        drop(index);
-    }
+    areas.release(&mut store);
     drop(store.model_pool.take());
     batch::trace::snapshot("finalization_river_state_released", None, &store);
     release.complete();
@@ -810,7 +852,7 @@ pub(super) fn run_stage(mut r: Request, defer_finalization: bool) -> Result<Valu
         "publication_bbox":r.publication_bbox,
         "publication":null,
         "waterbodies":null,
-        "areas":{"enabled":r.areas,"index_prepared":!area_index.is_null(),"index":area_index},
+        "areas":{"enabled":r.areas,"index_prepared":!areas.index.is_null(),"index":areas.index},
         "cache":{"incremental":r.incremental,"reused":reused_count,"rebuilt":rendered-reused_count,
                     "areas_rechecked":areas_rechecked,"area_models_updated":area_models_updated},
         "summary":{"requested":rows.len(),"rendered":rendered,"failed":failed},
@@ -819,7 +861,8 @@ pub(super) fn run_stage(mut r: Request, defer_finalization: bool) -> Result<Valu
         "live_timings":live_timings.report(),
         "timings":{"import_seconds":import_seconds,"index_seconds":index_seconds,
             "structural_qa_seconds":structural_qa_seconds,
-            "area_index_seconds":area_index_seconds,
+            "area_index_seconds":areas.source_seconds + areas.index_seconds,
+            "area_source_seconds":areas.source_seconds,"area_geos_seconds":areas.index_seconds,
             "total_seconds":started.elapsed().as_secs_f64()},"batches":null,"rivers":null,
         "retained_after":{"values":store.values.len(),"datasets":store.datasets.len(),
             "area_indices":store.area_indices.len(),"area_bytes":store.area_bytes,
@@ -864,4 +907,38 @@ pub(super) fn run_stage(mut r: Request, defer_finalization: bool) -> Result<Valu
     staging.close().map_err(|e| e.to_string())?;
     output.committed = true;
     Ok(report)
+}
+
+#[cfg(test)]
+mod area_index_tests {
+    use super::*;
+
+    #[test]
+    fn deferred_area_source_reserves_memory_without_starting_geos() {
+        let request = || {
+            serde_json::from_value(json!({
+                "schema_version":0,"geos_library":"unused","geos_version":"unused",
+                "nodes":[],"ways":[],"relations":[],"mode":"index","coordinates":[]
+            }))
+            .unwrap()
+        };
+        let mut store = Store::empty(4 * 1024 * 1024);
+        let mut areas = BuildAreas::reserve(&mut store, request()).unwrap();
+        assert!(areas.signature.is_some());
+        assert!(areas.index.is_null());
+        assert!(store.area_indices.is_empty());
+        assert_eq!(store.area_bytes, 2 * 1024 * 1024);
+        areas.release(&mut store);
+        assert_eq!(store.area_bytes, 0);
+        assert_eq!(areas.index_seconds, 0.0);
+
+        let mut areas = BuildAreas::reserve(&mut store, request()).unwrap();
+        // Invalid schema fails only when construction is actually requested.
+        assert_eq!(
+            areas.ensure_index(&mut store),
+            Err("invalid area schema".into())
+        );
+        assert_eq!(store.area_bytes, 0);
+        assert!(store.area_indices.is_empty());
+    }
 }
