@@ -1,4 +1,4 @@
-> Aktueller Abgleich: 11. Oktober 2026. Ergänzend gelten [ARCHITECTURE.md](ARCHITECTURE.md), [REGIONAL.md](REGIONAL.md) und die thematischen Anleitungen unter `docs/`. Frühere Designüberlegungen in den folgenden Abschnitten sind keine Liste offener Implementierungsaufgaben. Der aktuelle Prüfstand steht in [docs/project-review-2026-10-11.md](docs/project-review-2026-10-11.md), die geplante Umstellung in [docs/rust-migration.md](docs/rust-migration.md).
+> Für den aktuellen Betrieb gelten [README.md](README.md), [REGIONAL.md](REGIONAL.md) und [ARCHITECTURE.md](ARCHITECTURE.md). Die [Projektprüfung vom 11. Oktober 2026](docs/project-review-2026-10-11.md) und der [ursprüngliche Rust-Migrationsplan](docs/rust-migration.md) dokumentieren frühere Projektstände. Frühere Designüberlegungen in dieser Übergabe sind keine Liste offener Implementierungsaufgaben.
 
 # Projektübergabe: OSM River Fahrplan
 
@@ -12,7 +12,9 @@ Dieses Dokument ist die Übergabe für neue Arbeitskontexte. Es hält **beschlos
 4. Nur ausdrücklich beauftragte Änderungen umsetzen. Keine beiläufigen Refactorings oder „Verbesserungen“.
 5. Nach Änderungen die tatsächlich geänderten Stellen prüfen und klar sagen, was getestet wurde und was nicht.
 
-Aktueller konsolidierter Stand: Die SVG-Linkmodi `direct`, `host`, `none` und
+## Früherer Entwicklungsstand
+
+Die SVG-Linkmodi `direct`, `host`, `none` und
 `standalone`, GeoJSON- und Manifest-Ausgabe, der identitätsbasierte Spatial Catalogue sowie die statische
 Leaflet-Webseite **Flussdiagram.me – World Wide Waterways** sind implementiert.
 Ihre kanonische Basis-URL ist `https://flussdiagram.me/`; die gleichwertige
@@ -85,17 +87,22 @@ radiale Anschlussdiagramme sowie Such- und Karteneinträge. Beide Gewässertypen
 teilen die Richtungspalette. Wikidata- und OSM-Messwerte werden mit Rangfilter und
 Zusammenfassung angezeigt; berechnete Längen höchstens mit zwei Dezimalstellen,
 Fläche und Umfang in Gewässerdaten nach oben auf zwei Dezimalstellen.
-Der Wasserflächen-Faktenabgleich aus #361 ist enthalten. Verbleibende
-Inkonsistenzen sind im aktuellen Review ausdrücklich aufgeführt.
+Der Wasserflächen-Faktenabgleich aus #361 ist enthalten.
 `make build` führt Cleanup und vollständigen Build aus; `make incremental`
 erhält Ausgaben und prüft Inhalte, Code und Optionen. `make update-pbf` und
 `make upload` bleiben unabhängige Schritte. Ohne explizite Auswahl verwendet
 das Update den DACH-Extrakt; eine konfigurierte Auswahl bleibt maßgeblich.
-Python bleibt Referenz und Fallback während der geplanten Rust-Migration.
-Seit der Zielpräzisierung vom 19. Oktober 2026 ist der produktive Offline-Pfad
-von PBF zu Gewässermodell, GeoJSON/SVG, Manifest und Katalog der Rust-Kern.
-Tests, Benchmarks, Netzwerk-/Wikidata-Werkzeuge und geeignete Verwaltungshelfer
-dürfen bewusst Python bleiben; nicht jede Python-Datei muss portiert werden.
+
+## Rust-Standard und Python-Referenz
+
+Die Einzelgewässer-CLI wählt standardmäßig `--model-backend native`.
+Der regionale PBF-Build verwendet standardmäßig `--build-engine rust`
+und erzeugt Gewässermodelle, GeoJSON, SVG, Manifest, Katalog und den statischen
+`site/`-Snapshot. Python bleibt für explizite Referenzläufe sowie für
+Overpass, Wikidata, GKZ, Tests und Betriebshelfer im Einsatz.
+Die [Übersicht der Python-Referenzpfade](docs/python-reference-callers.md)
+beschreibt die verbleibenden Aufrufer.
+
 Größere reale Profile, der Abbau von Datenrundreisen und die zusammenhängende
 Buildsteuerung haben Vorrang vor Webressourcen-Kopieren/Versionieren.
 Maßgeblich ist die [aktuelle Rust-Kern-Roadmap](docs/rust-core-roadmap.md).
