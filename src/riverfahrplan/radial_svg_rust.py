@@ -15,7 +15,8 @@ def _request(data, primary, allow_unresolved, embedded):
     return {'schema_version': 55, 'data': {
         'name': data['name'], 'river_id': data['river_id'], 'center': data['center'],
         'waterbody_kind': data.get('waterbody_kind'),
-        'ports': [{k: p[k] for k in ('name', 'river_id', 'direction', 'lon', 'lat')} for p in data['ports']],
+        'ports': [{**{k: p[k] for k in ('name', 'river_id', 'direction', 'lon', 'lat')},
+                   'shore_order': p.get('shore_order')} for p in data['ports']],
     }, 'primary_outflow': primary, 'allow_unresolved': allow_unresolved,
         'embedded': embedded, 'area_decimal': decimal, 'output_path': None}
 

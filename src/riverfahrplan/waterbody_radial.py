@@ -5,8 +5,49 @@ import re
 from html import escape
 from textwrap import wrap
 
-from shapely.geometry import Point, shape
+from shapely.geometry import LineString, Point, shape
 from shapely.ops import nearest_points
+
+
+def _rank_shore_ports(polygon, ports):
+    """Rank positions clockwise when they belong to the same exterior ring."""
+    if not ports:
+        return
+    parts = (polygon,) if polygon.geom_type == "Polygon" else polygon.geoms
+    rings = []
+    for part in parts:
+        if part.is_empty:
+            continue
+        points = list(part.exterior.coords)[:-1]
+        start = min(range(len(points)), key=points.__getitem__)
+        points = points[start:] + points[:start]
+        x, y = points[0]
+        points.append(points[0])
+        area = sum((ax-x)*(by-y) - (bx-x)*(ay-y)
+                   for (ax, ay), (bx, by) in zip(points, points[1:]))
+        if area > 0:
+            points.reverse()
+        rings.append(LineString(points))
+
+    stations = []
+    for port in ports:
+        port["shore_order"] = None
+        if port["evidence"] == "boundary_overlap":
+            continue
+        point = Point(port["lon"], port["lat"])
+        matches = [i for i, ring in enumerate(rings) if ring.distance(point) <= 1e-9]
+        if len(matches) == 1:
+            index = matches[0]
+            stations.append((index, rings[index].project(point), port))
+    if len({index for index, _, _ in stations}) != 1:
+        return
+    previous = None
+    group = 0
+    for rank, (_, position, port) in enumerate(sorted(stations, key=lambda item: item[1])):
+        if position != previous:
+            group = rank
+        port["shore_order"] = group
+        previous = position
 
 
 def connection_ports(waterbody, geometry, rivers):
@@ -27,9 +68,9 @@ def connection_ports(waterbody, geometry, rivers):
         if value.is_empty:
             return []
         if value.geom_type == 'Point':
-            return [value]
+            return [(value, False)]
         if value.geom_type == 'LineString':
-            return [value.interpolate(.5, normalized=True)]
+            return [(value.interpolate(.5, normalized=True), True)]
         return [p for part in getattr(value, 'geoms', []) for p in points(part)]
 
     for connection, model, geojson in rivers:
@@ -46,14 +87,16 @@ def connection_ports(waterbody, geometry, rivers):
             candidates = points(line.intersection(polygon.boundary))
             if not candidates and (same_body(model.get('source_waterbody')) or same_body(model.get('mouth_receiver'))):
                 terminal = Point(line.coords[0] if same_body(model.get('source_waterbody')) else line.coords[-1])
-                candidates = [nearest_points(polygon.boundary, terminal)[0]]
-            for point in sorted(candidates, key=line.project):
+                candidates = [(nearest_points(polygon.boundary, terminal)[0], False)]
+            for point, overlap in sorted(candidates, key=lambda item: line.project(item[0])):
                 station = line.project(point)
                 step = min(1e-6, line.length / 1000)
                 before = polygon.contains(line.interpolate(max(0, station - step)))
                 after = polygon.contains(line.interpolate(min(line.length, station + step)))
                 direction, evidence = 'unknown', 'boundary_contact'
-                if directed and station > step and station < line.length - step and before != after:
+                if overlap:
+                    evidence = 'boundary_overlap'
+                elif directed and station > step and station < line.length - step and before != after:
                     direction = 'outflow' if before else 'inflow'
                     evidence = 'directed_boundary_crossing'
                 elif directed and station <= step and same_body(model.get('source_waterbody')):
@@ -66,14 +109,26 @@ def connection_ports(waterbody, geometry, rivers):
                 if not any(p['river_id'] == port['river_id'] and p['direction'] == direction
                            and abs(p['lon'] - point.x) < 1e-8 and abs(p['lat'] - point.y) < 1e-8 for p in ports):
                     ports.append(port)
+    _rank_shore_ports(polygon, ports)
     return {'name': waterbody['name'], 'river_id': waterbody['river_id'],
             'area_m2': waterbody.get('area_m2'), 'waterbody_kind': waterbody.get('waterbody_kind'), 'center': [center.x, center.y], 'ports': ports}
 
 
-def _bearing(center, port):
-    x = (port['lon'] - center[0]) * math.cos(math.radians(center[1]))
-    y = port['lat'] - center[1]
-    return math.degrees(math.atan2(x, y)) % 360
+def _arranged_ports(ports, primary):
+    def stable(port):
+        return (-port["lat"], port["lon"], port["river_id"], port["direction"], port["name"])
+
+    inlets = [p for p in ports if p["direction"] == "inflow"]
+    through = [p for p in inlets if primary and p["river_id"] == primary["river_id"]]
+    anchor = through[0] if len(through) == 1 else min(inlets or ports, key=stable, default=None)
+    known = sorted((p for p in ports if p.get("shore_order") is not None),
+                   key=lambda p: (p["shore_order"], stable(p)))
+    unknown = sorted((p for p in ports if p.get("shore_order") is None and p is not anchor),
+                     key=stable)
+    for index, port in enumerate(known):
+        if port is anchor:
+            return known[index:] + known[:index] + unknown
+    return ([anchor] if anchor else []) + known + unknown
 
 
 def choose_primary_outflow(data):
@@ -96,13 +151,9 @@ def render_radial_python(data, primary_outflow=None, *, allow_unresolved=False, 
     if len(choices) != 1 and not allow_unresolved:
         raise ValueError('Primären Abfluss eindeutig auswählen; mehrere oder keine belegten Abflüsse')
     primary = choices[0] if len(choices) == 1 else None
-    # A through-watercourse selection must be passed explicitly. In unresolved
-    # diagrams the first proven outlet is merely a layout anchor, not a primary.
-    anchor = primary or (outlets[0] if outlets else (ports[0] if ports else None))
-    rotation = _bearing(data['center'], anchor) if anchor else 0
-    arranged = sorted(ports, key=lambda p: (p is not anchor,
-                      (_bearing(data['center'], p) - rotation) % 360,
-                      p['river_id'], p['direction']))
+    arranged = _arranged_ports(ports, primary)
+    shore_note = (' Die Uferreihenfolge ist für mindestens einen Anschluss ungeklärt.'
+                  if any(p.get("shore_order") is None for p in ports) else '')
     body_lines = wrap(data['name'], width=22) or [data['river_id']]
     # Reserve room for the complete central name, including its widest glyphs.
     radius = max(158, len(ports) * 14, 26 * (len(body_lines) - 1) + 48,
@@ -181,7 +232,7 @@ def render_radial_python(data, primary_outflow=None, *, allow_unresolved=False, 
                  lambda match: match[1] + 'svg.waterbody-diagram ' + match[2] + '{', css)
     output = [f'<svg class="waterbody-diagram" xmlns="http://www.w3.org/2000/svg" width="{width}" height="{height}" viewBox="0 {top} {width} {height}" data-embedded="{str(embedded).lower()}" role="img" aria-labelledby="waterbody-title waterbody-description">',
               f'<title id="waterbody-title">{escape(data["name"])} – Anschlussdiagramm</title>',
-              '<desc id="waterbody-description">Schematisches Anschlussdiagramm. Anschlüsse gleichmäßig verteilt und senkrecht zur Kreislinie. Chevrons zeigen belegte Fließrichtungen.</desc>',
+              f'<desc id="waterbody-description">Schematisches Anschlussdiagramm. Anschlüsse gleichmäßig verteilt und senkrecht zur Kreislinie. Chevrons zeigen belegte Fließrichtungen.{shore_note}</desc>',
               f'<style>{css}</style>',
               f'<rect class="background" y="{top}" width="{width}" height="{height}" fill="#f6fafc"/>',
               f'<circle class="lake" cx="{cx}" cy="{cy}" r="{radius}" fill="#d9eff5" stroke="#087ea0" stroke-width="6"/>']
@@ -201,7 +252,8 @@ def render_radial_python(data, primary_outflow=None, *, allow_unresolved=False, 
         kind, qid = port['direction'], port['river_id']
         role = ' main-flow' if primary and qid == primary['river_id'] and kind != 'unknown' else ''
         hash_value = f'wikidata={qid}' if qid.startswith('Q') else f'osm={"relation" if qid.startswith("R") else "way"}/{qid[1:]}'
-        output.append(f'<a href="https://flussdiagram.me/#{hash_value}" data-river-id="{escape(qid, quote=True)}" role="link" tabindex="0" class="waterway-link waterway-link-hosted"><title>{escape(port["name"])} – {names[kind]}</title>')
+        shore = ' – Uferposition in der Reihenfolge ungeklärt' if port.get("shore_order") is None else ''
+        output.append(f'<a href="https://flussdiagram.me/#{hash_value}" data-river-id="{escape(qid, quote=True)}" role="link" tabindex="0" class="waterway-link waterway-link-hosted"><title>{escape(port["name"])} – {names[kind]}{shore}</title>')
         output.append(f'<path class="pipe {kind}{role}" d="M {start[0]:.2f} {start[1]:.2f} L {end[0]:.2f} {end[1]:.2f}"/>')
         if kind != 'unknown':
             dx, dy = end[0] - start[0], end[1] - start[1]

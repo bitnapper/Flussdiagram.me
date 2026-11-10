@@ -149,9 +149,12 @@ def decode_ports(value, model, allowed):
     if type(value) is not dict or set(value)!={'data','primary','reason'} or value['reason'] not in {'single_outflow','unique_through_watercourse','ambiguous_outflows','no_proven_outflow'}:raise ValueError('invalid native waterbody ports')
     d=value['data'];fields=('name','river_id','area_m2','waterbody_kind','center','ports')
     if type(d) is not dict or set(d)!=set(fields) or any(d[k]!=model.get(k) for k in fields[:4]) or type(d['center']) is not list or len(d['center'])!=2 or type(d['ports']) is not list:raise ValueError('invalid native diagram data')
-    pfields=('river_id','name','direction','evidence','lon','lat');decoded=[]
+    pfields=('river_id','name','direction','evidence','lon','lat','shore_order');decoded=[]
     for p in d['ports']:
-        if type(p) is not dict or set(p)!=set(pfields) or p['river_id'] not in allowed or p['direction'] not in {'inflow','outflow','unknown'} or p['evidence'] not in {'directed_boundary_crossing','source_waterbody','mouth_receiver','boundary_contact','connected_catalogue_without_directed_port'} or any(type(p[k]) not in (int,float) or not math.isfinite(p[k]) for k in ('lon','lat')):raise ValueError('invalid native directed port')
+        if type(p) is not dict or set(p)!=set(pfields) or p['river_id'] not in allowed or p['direction'] not in {'inflow','outflow','unknown'} or p['evidence'] not in {'directed_boundary_crossing','source_waterbody','mouth_receiver','boundary_contact','boundary_overlap','connected_catalogue_without_directed_port'} or any(type(p[k]) not in (int,float) or not math.isfinite(p[k]) for k in ('lon','lat')):raise ValueError('invalid native directed port')
+        rank = p['shore_order']
+        if rank is not None and (type(rank) is not int or not 0 <= rank < len(d['ports'])):
+            raise ValueError('invalid native shoreline order')
         decoded.append({k:p[k] for k in pfields})
     if value['primary'] is not None and value['primary'] not in {p['river_id'] for p in decoded if p['direction']=='outflow'}:raise ValueError('invalid primary outflow')
     data={k:d[k] for k in fields};data['ports']=decoded

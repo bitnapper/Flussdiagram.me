@@ -82,7 +82,7 @@ def test_primary_selection_preserves_duplicate_identity_roles(worker):
         radial.render_radial(data, 'Q2', backend='rust', rust_command=worker)
 
 
-def test_generated_text_wraps_and_bearings(worker):
+def test_generated_text_wraps_and_layout(worker):
     rng = random.Random(55)
     alphabet = 'aüZ09_-\t\n\r &<>"\'漢😀\u00a0'
     for _ in range(12):
@@ -101,7 +101,7 @@ def test_native_render_and_write_never_call_python_renderer(worker, monkeypatch,
         raise AssertionError('Python renderer executed')
     monkeypatch.setattr(radial, 'render_radial_python', forbidden)
     monkeypatch.setattr(radial, 'wrap', forbidden)
-    monkeypatch.setattr(radial, '_bearing', forbidden)
+    monkeypatch.setattr(radial, '_arranged_ports', forbidden)
     assert radial.render_radial(data, allow_unresolved=True, backend='rust', rust_command=worker) == expected
     target = tmp_path / 'lake.svg'
     native.write(data, None, target, allow_unresolved=True, backend='rust', rust_command=worker)

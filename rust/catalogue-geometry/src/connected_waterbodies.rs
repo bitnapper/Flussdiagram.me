@@ -586,13 +586,13 @@ fn prepare(mut r: Request, ctx: &Context, diagnostics: bool) -> Result<Value, St
     result["fallback"] = Value::Object(fallback);
     Ok(result)
 }
-fn contacts<'a>(g: &Geometry<'a>) -> Result<Vec<Geometry<'a>>, String> {
+fn contacts<'a>(g: &Geometry<'a>) -> Result<Vec<(Geometry<'a>, bool)>, String> {
     if g.empty()? {
         return Ok(vec![]);
     }
     match g.kind()? {
-        0 => Ok(vec![g.clone_owned()?]),
-        1 => Ok(vec![g.interpolate(g.length()? * 0.5)?]),
+        0 => Ok(vec![(g.clone_owned()?, false)]),
+        1 => Ok(vec![(g.interpolate(g.length()? * 0.5)?, true)]),
         _ => {
             let mut points = Vec::new();
             for p in g.parts()? {
@@ -608,6 +608,84 @@ fn same_body(value: &Value, objects: &HashSet<(String, i64)>) -> bool {
             .as_str()
             .zip(value["osm_id"].as_i64())
             .is_some_and(|(kind, id)| objects.contains(&(kind.into(), id)))
+}
+fn rank_shore_ports(
+    ctx: &Context,
+    polygon: &Geometry<'_>,
+    ports: &mut [Value],
+) -> Result<(), String> {
+    if ports.is_empty() {
+        return Ok(());
+    }
+    let parts = if polygon.kind()? == 3 {
+        vec![polygon.clone_owned()?]
+    } else {
+        polygon.parts()?
+    };
+    let mut rings = Vec::new();
+    for part in parts {
+        let Some(mut points) = part.polygon_rings()?.into_iter().next() else {
+            continue;
+        };
+        points.pop();
+        let Some((start, origin)) = points
+            .iter()
+            .copied()
+            .enumerate()
+            .min_by(|(_, a), (_, b)| {
+                a[0].total_cmp(&b[0]).then_with(|| a[1].total_cmp(&b[1]))
+            })
+        else {
+            continue;
+        };
+        points.rotate_left(start);
+        points.push(origin);
+        let area: f64 = points
+            .windows(2)
+            .map(|p| {
+                (p[0][0] - origin[0]) * (p[1][1] - origin[1])
+                    - (p[1][0] - origin[0]) * (p[0][1] - origin[1])
+            })
+            .sum();
+        if area > 0. {
+            points.reverse();
+        }
+        rings.push(ctx.line(&points)?);
+    }
+    let mut stations = Vec::new();
+    let mut components = HashSet::new();
+    for (index, port) in ports.iter_mut().enumerate() {
+        port["shore_order"] = Value::Null;
+        if port["evidence"] == "boundary_overlap" {
+            continue;
+        }
+        let xy = [port["lon"].as_f64().unwrap(), port["lat"].as_f64().unwrap()];
+        let point = ctx.point(xy)?;
+        let mut matches = Vec::new();
+        for (component, ring) in rings.iter().enumerate() {
+            let near = ring.nearest(&point)?;
+            if (near[0] - xy[0]).hypot(near[1] - xy[1]) <= 1e-9 {
+                matches.push((component, ring));
+            }
+        }
+        if let [(component, ring)] = matches.as_slice() {
+            components.insert(*component);
+            stations.push((ring.project(&point)?, index));
+        }
+    }
+    if components.len() == 1 {
+        stations.sort_by(|a, b| a.0.total_cmp(&b.0));
+        let mut group = 0;
+        let mut previous = None;
+        for (rank, (position, index)) in stations.into_iter().enumerate() {
+            if previous != Some(position) {
+                group = rank;
+            }
+            ports[index]["shore_order"] = json!(group);
+            previous = Some(position);
+        }
+    }
+    Ok(())
 }
 fn ports(r: Request, ctx: &Context) -> Result<Value, String> {
     let polygon = ctx.read_geojson(&r.geometry)?;
@@ -658,20 +736,22 @@ fn ports(r: Request, ctx: &Context) -> Result<Value, String> {
             if points.is_empty() && (source || mouth) {
                 let endpoints = line.endpoints()?;
                 let terminal = ctx.point(endpoints[if source { 0 } else { 1 }])?;
-                points.push(ctx.point(boundary.nearest(&terminal)?)?);
+                points.push((ctx.point(boundary.nearest(&terminal)?)?, false));
             }
             let mut ranked = points
                 .iter()
-                .map(|p| Ok((line.project(p)?, p)))
+                .map(|(point, overlap)| Ok((line.project(point)?, point, *overlap)))
                 .collect::<Result<Vec<_>, String>>()?;
             ranked.sort_by(|a, b| a.0.total_cmp(&b.0));
             let length = line.length()?;
             let step = (length / 1000.).min(1e-6);
-            for (station, p) in ranked {
+            for (station, p, overlap) in ranked {
                 let before = polygon.contains(&line.interpolate((station - step).max(0.))?)?;
                 let after = polygon.contains(&line.interpolate((station + step).min(length))?)?;
                 let (mut direction, mut evidence) = ("unknown", "boundary_contact");
-                if directed && station > step && station < length - step && before != after {
+                if overlap {
+                    evidence = "boundary_overlap";
+                } else if directed && station > step && station < length - step && before != after {
                     direction = if before { "outflow" } else { "inflow" };
                     evidence = "directed_boundary_crossing";
                 } else if directed && station <= step && source {
@@ -693,6 +773,7 @@ fn ports(r: Request, ctx: &Context) -> Result<Value, String> {
             }
         }
     }
+    rank_shore_ports(ctx, &polygon, &mut ports)?;
     for river in &r.rivers {
         let c = &river["connection"];
         if ports.iter().any(|p| p["river_id"] == c["river_id"]) {
@@ -715,7 +796,7 @@ fn ports(r: Request, ctx: &Context) -> Result<Value, String> {
         } else {
             boundary.nearest(&ctx.collection(7, &geometries)?.union()?)?
         };
-        ports.push(json!({"river_id":c["river_id"],"name":c["name"],"direction":"unknown","evidence":"connected_catalogue_without_directed_port","lon":point[0],"lat":point[1]}));
+        ports.push(json!({"river_id":c["river_id"],"name":c["name"],"direction":"unknown","evidence":"connected_catalogue_without_directed_port","lon":point[0],"lat":point[1],"shore_order":null}));
     }
     let outlets = ports
         .iter()

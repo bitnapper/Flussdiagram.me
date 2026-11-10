@@ -166,3 +166,18 @@ def test_native_directed_ports_and_primary_proof(case,worker):
     expected=water.diagram_data_python(body,polygon,rivers,fallback)
     actual=ports(body,polygon,rivers,fallback,backend='compare',rust_command=worker,reference=lambda:expected)
     assert json.dumps(actual,ensure_ascii=False)==json.dumps(expected,ensure_ascii=False)
+
+
+def test_native_concave_shore_matches_python(worker):
+    from test_waterbody_radial import concave_shore_inputs
+    from riverfahrplan.connected_waterbodies_rust import ports
+    from riverfahrplan.waterbody_radial import render_radial
+
+    body, polygon, rivers = concave_shore_inputs()
+    expected = water.diagram_data_python(body, polygon, rivers, {})
+    data, primary, _ = ports(body, polygon, rivers, {}, backend='compare',
+                             rust_command=worker, reference=lambda: expected)
+    assert [p['shore_order'] for p in data['ports']] == [1, 0, 2, 3]
+    svg = render_radial(data, primary, backend='compare', rust_command=worker)
+    data['ports'].reverse()
+    assert render_radial(data, primary, backend='compare', rust_command=worker) == svg

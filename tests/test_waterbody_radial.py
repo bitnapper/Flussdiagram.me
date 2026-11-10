@@ -51,6 +51,7 @@ def test_oderteich_preview_keeps_seven_ports_and_explicit_primary():
     links = svg.findall('{http://www.w3.org/2000/svg}a')
     assert len(links) == 7
     assert sum('Q445057' in a.attrib['href'] for a in links) == 2
+    assert 'pipe inflow' in links[0].find('{http://www.w3.org/2000/svg}path').attrib['class']
     primary = links[0].find('{http://www.w3.org/2000/svg}text')
     assert float(primary.attrib['x']) == float(svg.find('{http://www.w3.org/2000/svg}circle').attrib['cx']) and primary.text == 'Oder'
 
@@ -132,6 +133,7 @@ def test_eckertalsperre_published_ports_have_ecker_top_and_three_inlets():
     ns='{http://www.w3.org/2000/svg}'
     links=svg.findall(ns+'a')
     assert len(links)==4 and links[0].attrib['data-river-id']=='Q1281562'
+    assert 'pipe inflow' in links[0].find(ns+'path').attrib['class']
     cx = float(svg.find(ns+'circle').attrib['cx'])
     assert links[0].find(ns+'path').attrib['d']==f'M {cx:.2f} 262.00 L {cx:.2f} 190.00'
     assert sum(a.attrib['data-river-id']=='Q1281562' for a in links)==2
@@ -163,3 +165,60 @@ def test_water_area_precision_and_absent_values(area, expected):
         assert expected in svg
     else:
         assert "km² Wasserfläche" not in svg
+
+
+def concave_shore_inputs():
+    body, polygon, _ = inputs([])
+    polygon['coordinates'] = [[[0, 0], [6, 0], [6, 6], [4, 6], [4, 2],
+                               [2, 2], [2, 6], [0, 6], [0, 0]]]
+    identity = {'object_type': 'way', 'osm_id': 10}
+    rivers = []
+    for qid, coords, terminal in [
+        ('Q2', [[3, 5], [2, 5]], 'mouth'),
+        ('Q3', [[-1, 4], [0, 4]], 'mouth'),
+        ('Q4', [[3, 4], [4, 4]], 'mouth'),
+        ('Q5', [[6, 4], [7, 4]], 'source'),
+    ]:
+        _, _, [river] = inputs(coords, **{terminal: identity})
+        river[0].update(river_id=qid, name=qid)
+        rivers.append(river)
+    return body, polygon, rivers
+
+
+def test_concave_shore_uses_clockwise_ring_and_stable_inlet_anchor():
+    body, polygon, rivers = concave_shore_inputs()
+    data = connection_ports(body, polygon, rivers)
+    expected_ranks = {'Q3': 0, 'Q2': 1, 'Q4': 2, 'Q5': 3}
+    assert {p['river_id']: p['shore_order'] for p in data['ports']} == expected_ranks
+    ns = '{http://www.w3.org/2000/svg}'
+    svg = render_radial(data)
+    links = ElementTree.fromstring(svg).findall(ns + 'a')
+    assert [a.attrib['data-river-id'] for a in links] == ['Q2', 'Q4', 'Q5', 'Q3']
+    assert 'Uferreihenfolge' not in svg
+
+    polygon['coordinates'][0].reverse()
+    assert render_radial(connection_ports(body, polygon, rivers[::-1])) == svg
+
+    from copy import deepcopy
+    same_point = deepcopy(rivers[0])
+    same_point[0].update(river_id='Q6', name='Q6')
+    tied = connection_ports(body, polygon, [same_point, *rivers])
+    ranks = {p['river_id']: p['shore_order'] for p in tied['ports']}
+    assert ranks['Q2'] == ranks['Q6']
+    tied_svg = render_radial(tied)
+    tied['ports'].reverse()
+    assert render_radial(tied) == tied_svg
+
+
+def test_separate_shores_and_overlaps_have_no_asserted_order():
+    body, polygon, rivers = inputs([[-1, 1], [5, 1]])
+    other = [[[3, 0], [4, 0], [4, 2], [3, 2], [3, 0]]]
+    multi = {'type': 'MultiPolygon', 'coordinates': [polygon['coordinates'], other]}
+    data = connection_ports(body, multi, rivers)
+    assert len(data['ports']) == 4
+    assert all(p['shore_order'] is None for p in data['ports'])
+    assert 'Uferreihenfolge' in render_radial(data, allow_unresolved=True)
+
+    [overlap] = connection_ports(*inputs([[-1, 0], [3, 0]]))['ports']
+    assert overlap['evidence'] == 'boundary_overlap'
+    assert overlap['shore_order'] is None
