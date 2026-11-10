@@ -4,6 +4,7 @@ from datetime import date
 from pathlib import Path
 
 from .model_io import load_river_model_file
+from .wikidata_export_paths import export_model_path, export_site
 from .wikidata_waterbodies import load_import_model, relation_candidates
 from .wikidata_gkz import fetch_entities, QID
 
@@ -550,8 +551,8 @@ def make_parser():
     parser = argparse.ArgumentParser(
         description="Privaten, prüfbaren Wikidata-Importvorschlag erzeugen"
     )
-    parser.add_argument("river_json", type=Path)
-    parser.add_argument("--output", type=Path, required=True)
+    parser.add_argument("source", metavar="QID_ODER_RIVER_JSON")
+    parser.add_argument("--output", type=Path, help="Standard bei QID: <QID>-import.json")
     parser.add_argument(
         "--quickstatements-output",
         type=Path,
@@ -577,11 +578,31 @@ def make_parser():
 
 
 def main():
-    args = make_parser().parse_args()
+    parser = make_parser()
+    args = parser.parse_args()
+    source = Path(args.source)
+    qid = args.source if QID.fullmatch(args.source) and not source.is_file() else None
+    try:
+        if qid:
+            args.dist = export_site(args.dist)
+            args.river_json = export_model_path(args.dist, qid)
+            args.output = args.output or Path(f"{qid}-import.json")
+        else:
+            args.river_json = source
+            if args.output is None:
+                parser.error("Ein River-JSON-Pfad benötigt --output")
+            if args.dist is not None:
+                args.dist = export_site(args.dist)
+    except (ValueError, OSError) as exc:
+        parser.exit(1, f"Fehler: {exc}\n")
     protected = [args.output] + ([args.quickstatements_output] if args.quickstatements_output else [])
     if len({p.resolve() for p in [args.river_json,*protected]}) != 1+len(protected):
         raise ValueError("Eingabe und Ausgaben müssen unterschiedliche Dateien sein")
+    if qid and (args.dist / "manifest.json").resolve() in {p.resolve() for p in protected}:
+        raise ValueError("Ausgaben dürfen das Build-Manifest nicht überschreiben")
     model = load_import_model(args.river_json, args.dist, protected_paths=protected)
+    if qid and model.wikidata_id != qid:
+        raise ValueError(f"River-JSON-Kennung {model.wikidata_id} passt nicht zu {qid}")
     if not isinstance(model.wikidata_id,str) or not QID.fullmatch(model.wikidata_id):
         raise ValueError("Aufnehmendes Gewässer benötigt eine gültige Wikidata-ID")
     candidates = {qid for qid in relation_candidates(model) if isinstance(qid,str) and QID.fullmatch(qid)}

@@ -16,6 +16,8 @@ from urllib.parse import urlencode, urlsplit
 
 import requests
 
+from .wikidata_export_paths import export_site
+
 PROPERTY = 'P3866'
 API = 'https://www.wikidata.org/w/api.php'
 QUERY = 'https://query.wikidata.org/sparql'
@@ -645,9 +647,9 @@ def _write(path, text):
 
 def main():
     parser = argparse.ArgumentParser(description='Fehlende LAWA-Kennzahlen als CSV und QuickStatements prüfen; keine Wikidata-Schreibzugriffe')
-    parser.add_argument('--output', type=Path, required=True, help='Buildordner mit importierten Einzugsgebieten')
-    parser.add_argument('--review', type=Path, required=True)
-    parser.add_argument('--quickstatements', type=Path, required=True)
+    parser.add_argument('--output', type=Path, help='Buildordner mit importierten Einzugsgebieten; Standard: BUILD_OUTPUT')
+    parser.add_argument('--review', type=Path, default=Path('gkz-review.csv'))
+    parser.add_argument('--quickstatements', type=Path, default=Path('gkz.qs'))
     parser.add_argument('--relations-review', type=Path, help='P402-Prüftabelle; Standard: <review>.relations.csv')
     parser.add_argument('--conflicts', type=Path, help='lesbarer Prüfbericht; Standard: <review>.conflicts.md')
     parser.add_argument('--official-input', type=Path, help='gespeicherter NLWKN-Rohabruf für Ersatzwert-Vorschläge; sonst amtliche Namensabfrage')
@@ -655,10 +657,13 @@ def main():
     parser.add_argument('--maxlag', type=int, help='für unbeaufsichtigte Läufe empfohlen: --maxlag 5; interaktiv ohne Lag-Sperre')
     args = parser.parse_args()
     try:
+        build_root = args.output
+        args.output = export_site(build_root)
+        output_root = build_root.resolve() if build_root is not None else args.output
         report_path = args.conflicts or args.review.with_suffix('.conflicts.md')
         relations_path = args.relations_review or args.review.with_suffix('.relations.csv')
         destinations = [p.resolve() for p in (args.review, args.quickstatements, report_path, relations_path)]
-        if len(set(destinations)) != len(destinations) or any(p.is_relative_to(args.output.resolve()) for p in destinations):
+        if len(set(destinations)) != len(destinations) or any(p.is_relative_to(output_root) for p in destinations):
             raise ValueError('Exportdateien müssen verschieden sein und außerhalb des Buildordners liegen')
         if args.official_input and args.official_input.resolve() in destinations:
             raise ValueError('Die amtliche Quelldatei darf nicht überschrieben werden')

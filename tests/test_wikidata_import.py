@@ -264,3 +264,20 @@ def test_every_reference_is_a_separate_command():
         assert line.count("S813|") == 1
         assert ("S248|Q936" in line) != ("flussdiagram.me" in line)
         assert "!S" not in line
+
+
+def test_cli_qid_defaults_to_json_proposal(tmp_path, monkeypatch):
+    model = model_with_tributaries()
+    directory = tmp_path / "dist" / "rivers" / model.wikidata_id
+    directory.mkdir(parents=True)
+    (directory / "river.json").write_text(json.dumps(model.as_dict()))
+    (tmp_path / "build.local.conf").write_text("BUILD_OUTPUT=dist\n")
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.delenv("RIVERFAHRPLAN_CONFIG", raising=False)
+    monkeypatch.setattr("riverfahrplan.wikidata_import.fetch_entities", lambda *args, **kwargs: {})
+    monkeypatch.setattr("sys.argv", ["riverfahrplan-wikidata-import", model.wikidata_id])
+
+    assert main() == 0
+    proposal = tmp_path / f"{model.wikidata_id}-import.json"
+    assert json.loads(proposal.read_text())["writes_performed"] is False
+    assert not list(tmp_path.glob("*.qs"))

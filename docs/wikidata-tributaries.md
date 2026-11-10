@@ -5,11 +5,17 @@ Der lokale Export prüft die aktuellen Wikidata-Aussagen für **einen Hauptfluss
 Nach `pip install -e '.[dev]'`:
 
 ```sh
-riverfahrplan-wikidata-tributaries-export \
-  --river-json dist-germany/rivers/Q701512/river.json \
-  --quickstatements oker-tributaries.qs \
-  --review oker-tributaries-review.md
+riverfahrplan-wikidata-tributaries-export Q701512
 ```
+
+Vom Projektverzeichnis aus liest der Kurzaufruf `BUILD_OUTPUT` aus
+`build.local.conf`. Mit `RIVERFAHRPLAN_CONFIG` lässt sich eine andere
+Build-Konfiguration wählen. Für native Builds wird der veröffentlichte
+`site/`-Ordner automatisch erkannt. Die QID wird über `manifest.json`
+aufgelöst. Standardausgaben im Arbeitsverzeichnis sind
+`Q701512-system.qs` und `Q701512-system-review.md`. Die Optionen
+`--dist`, `--quickstatements` und `--review` überschreiben die Vorgaben.
+Aufrufe mit `--river-json` und expliziten Ausgabepfaden bleiben gültig.
 
 `P813` verwendet standardmäßig das Datum der Exporterzeugung. Es ist weder PBF-Download- noch PBF-Datenstanddatum. Bei Bedarf können `--diagram-retrieved YYYY-MM-DD` und `--osm-retrieved YYYY-MM-DD` die beiden Quellendaten ausdrücklich überschreiben. Die Zuordnung zur öffentlichen Diagrammquelle setzt voraus, dass das veröffentlichte Diagramm zum verwendeten River-JSON passt; das Skript kann diese Übereinstimmung nicht selbst nachweisen. `--site-url` verwendet dieselbe öffentliche Basis-URL wie die Website-Generierung; Standard ist `https://flussdiagram.me/`. Optional begrenzt `--maxlag` die erlaubte Wikidata-Serververzögerung.
 
@@ -31,15 +37,10 @@ Der Export verwendet die [dokumentierte QuickStatements-V1-Befehlssyntax für Qu
 ## Rekursiver Export eines Flusssystems
 
 ```sh
-riverfahrplan-wikidata-tributaries-export \
-  --river-json dist-germany/rivers/Q701512/river.json \
-  --dist dist-germany \
-  --recursive \
-  --quickstatements oker-system.qs \
-  --review oker-system-review.md
+riverfahrplan-wikidata-tributaries-export Q701512 --recursive
 ```
 
-`--recursive` und `--dist` gehören zusammen. Der Export lädt für jedes direkte Nebengewässer dessen eigenes lokales River-JSON und folgt anschließend dessen direkten Nebenflüssen. Die Angaben kommen immer aus dem Modell des unmittelbar aufnehmenden Gewässers: Die Entfernung eines Zuflusses zur Ecker wird beispielsweise entlang der Ecker bis zu deren Mündung gemessen, nicht entlang der Oker. Alle gewählten Modelle benötigen keinen erneuten Build; der Export verwendet die vorhandenen Dateien.
+Beim Aufruf mit `--river-json` gehört ein explizites `--dist` zur Rekursion. Der Export lädt für jedes direkte Nebengewässer dessen eigenes lokales River-JSON und folgt anschließend dessen direkten Nebenflüssen. Die Angaben kommen immer aus dem Modell des unmittelbar aufnehmenden Gewässers: Die Entfernung eines Zuflusses zur Ecker wird beispielsweise entlang der Ecker bis zu deren Mündung gemessen, nicht entlang der Oker. Alle gewählten Modelle benötigen keinen erneuten Build; der Export verwendet die vorhandenen Dateien.
 
 Der Katalog in `manifest.json` liefert die Artefaktpfade. Fehlt ein Manifest oder ein Eintrag, wird der normale Pfad `rivers/<Kennung>/river.json` versucht. Nicht vorhandene, nicht lesbare oder widersprüchlich zugeordnete Modelle erscheinen in der gemeinsamen Prüfliste; die übrigen vorhandenen Modelle werden weiter geprüft. Aufnehmende Gewässer ohne Wikidata-ID erzeugen keine Aussagen, ihre lokal verfügbaren Nebenflussmodelle werden dennoch weiter untersucht. Wie bisher benötigt der Startfluss eine gültige Wikidata-ID. Stehende Wasserflächen, Seitenarme, Transfers und Kreuzungen werden nicht rekursiv als Nebenflüsse verfolgt.
 
@@ -48,6 +49,10 @@ Besuchte Kennungen begrenzen die Traversierung auch bei Zyklen und Mehrfachverwe
 Die Wikidata-IDs der geladenen Modelle und ihrer direkten Nebenflüsse werden gesammelt über den vorhandenen, gebündelten API-Abruf geprüft. Ein API-Fehler ersetzt die bisherigen Ausgaben nicht. Die Ausgabe enthält eine gemeinsame QuickStatements-Datei und eine Prüfliste mit dem jeweils aufnehmenden Fluss im Gewässernamen; die Konsole nennt die Anzahl geprüfter Modelle. Ohne die neuen Optionen bleibt der Einzelgewässer-Export erhalten.
 
 ## Stehende Gewässer und OSM-Relationen
+
+Auch `riverfahrplan-wikidata-import Q701512` kann das lokale Modell über die
+QID laden und schreibt standardmäßig `Q701512-import.json`. QuickStatements
+werden bei Angabe von `--quickstatements-output DATEI` zusätzlich erzeugt.
 
 Beide Werkzeuge akzeptieren auch ein `waterbody.json`. Die vorhandenen Diagramm-Anschlüsse und die lokalen Modelle der verbundenen Flüsse werden geprüft; ein neuer PBF-Build ist dafür nicht erforderlich. Bei älteren Dateien ohne Anschlüsse zuerst `riverfahrplan-web-assets dist-germany --waterbody-diagrams` ausführen. Das Build-Verzeichnis wird aus dem üblichen Artefaktpfad ermittelt; bei abweichender Ablage `--dist dist-germany` angeben.
 

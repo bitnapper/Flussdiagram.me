@@ -8,6 +8,7 @@ import math
 from pathlib import Path
 
 from .model_io import load_river_model_file
+from .wikidata_export_paths import export_model_path, export_site
 from .wikidata_waterbodies import load_import_model, relation_candidates
 from .web_assets import DEFAULT_SITE_URL, _site_url
 from .wikidata_gkz import QID, _write, fetch_entities
@@ -497,29 +498,47 @@ def review_markdown(rows):
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--river-json', required=True, type=Path)
+    inputs = parser.add_mutually_exclusive_group(required=True)
+    inputs.add_argument('qid', nargs='?', help='Wikidata-ID im lokalen Build, z. B. Q701512')
+    inputs.add_argument('--river-json', type=Path)
     parser.add_argument('--recursive', action='store_true', help='Direkte Nebenflüsse rekursiv aus lokalen River-JSONs prüfen')
-    parser.add_argument('--dist', type=Path, help='Build-Verzeichnis für --recursive oder ein stehendes Gewässer')
-    parser.add_argument('--quickstatements', required=True, type=Path)
-    parser.add_argument('--review', required=True, type=Path)
+    parser.add_argument('--dist', type=Path, help='Build-Verzeichnis; Standard bei QID: BUILD_OUTPUT')
+    parser.add_argument('--quickstatements', type=Path, help='Standard bei QID: <QID>-system.qs')
+    parser.add_argument('--review', type=Path, help='Standard bei QID: <QID>-system-review.md')
     parser.add_argument('--diagram-retrieved', help='P813 für die Diagrammquelle (YYYY-MM-DD; Standard: Exportdatum)')
     parser.add_argument('--osm-retrieved', help='P813 für die OSM-Quelle (YYYY-MM-DD; Standard: Exportdatum)')
     parser.add_argument('--site-url', default=DEFAULT_SITE_URL)
     parser.add_argument('--maxlag', type=int)
     args = parser.parse_args(argv)
     try:
-        if args.recursive and args.dist is None:
-            raise ValueError('--recursive und --dist müssen gemeinsam angegeben werden')
+        if args.qid:
+            if not QID.fullmatch(args.qid):
+                raise ValueError(f'Ungültige Wikidata-ID: {args.qid}')
+            args.dist = export_site(args.dist)
+            args.river_json = export_model_path(args.dist, args.qid)
+            args.quickstatements = args.quickstatements or Path(f'{args.qid}-system.qs')
+            args.review = args.review or Path(f'{args.qid}-system-review.md')
+        else:
+            if args.quickstatements is None or args.review is None:
+                parser.error('--river-json benötigt --quickstatements und --review')
+            if args.recursive and args.dist is None:
+                raise ValueError('--recursive und --dist müssen gemeinsam angegeben werden')
+            if args.dist is not None:
+                args.dist = export_site(args.dist)
         if args.dist is not None and not args.dist.is_dir():
-            raise ValueError('Build-Verzeichnis für --dist existiert nicht')
+            raise ValueError(f'Build-Verzeichnis existiert nicht: {args.dist}')
         paths = [p.resolve() for p in (args.river_json, args.quickstatements, args.review)]
         if len(set(paths)) != 3:
             raise ValueError('Eingabe und beide Ausgaben müssen unterschiedliche Dateien sein')
+        if args.qid and (args.dist / 'manifest.json').resolve() in paths[1:]:
+            raise ValueError('Ausgaben dürfen das Build-Manifest nicht überschreiben')
         source_date(args.diagram_retrieved)
         source_date(args.osm_retrieved)
         _site_url(args.site_url)
         model = load_import_model(args.river_json, args.dist, protected_paths=[args.quickstatements,args.review])
-        if args.dist is not None and not args.recursive and getattr(model, "entity_kind", None) != "waterbody":
+        if args.qid and model.wikidata_id != args.qid:
+            raise ValueError(f'River-JSON-Kennung {model.wikidata_id} passt nicht zu {args.qid}')
+        if not args.qid and args.dist is not None and not args.recursive and getattr(model, "entity_kind", None) != "waterbody":
             raise ValueError("--recursive und --dist müssen für Fließgewässer gemeinsam angegeben werden")
         if not isinstance(model.wikidata_id, str) or not QID.fullmatch(model.wikidata_id):
             raise ValueError('Hauptgewässer benötigt eine gültige Wikidata-ID')
