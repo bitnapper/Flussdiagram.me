@@ -1189,27 +1189,25 @@
     addMetadataRow(elements.riverMetadata, "Länge", `${river.main_length_km.toFixed(2)} km`);
     addMetadataRow(elements.riverMetadata, "Quelle", sourceDescription(river));
     addMetadataRow(elements.riverMetadata, "Erfasste Wegpunkte", river.events.length);
-    const sides = { left: 0, right: 0, unknown: 0 };
-    river.branches.forEach((branch) => {
-      if (branch.side === "left" || branch.side === "right") {
-        sides[branch.side] += 1;
-      } else {
-        sides.unknown += 1;
-      }
-    });
-    const sideCounts = [`links: ${sides.left}`, `rechts: ${sides.right}`];
-    if (sides.unknown) {
-      sideCounts.push(`Seite unbekannt: ${sides.unknown}`);
-    }
-    let branchSummary = `${river.branches.length}`;
     if (river.branches.length) {
-      branchSummary += ` (${sideCounts.join(", ")})`;
+      const sides = { left: 0, right: 0, unknown: 0 };
+      river.branches.forEach((branch) => {
+        if (branch.side === "left" || branch.side === "right") {
+          sides[branch.side] += 1;
+        } else {
+          sides.unknown += 1;
+        }
+      });
+      const sideCounts = [`links: ${sides.left}`, `rechts: ${sides.right}`];
+      if (sides.unknown) {
+        sideCounts.push(`Seite unbekannt: ${sides.unknown}`);
+      }
+      addMetadataRow(
+        elements.riverMetadata,
+        "Nebengewässer",
+        `${river.branches.length} (${sideCounts.join(", ")})`
+      );
     }
-    addMetadataRow(
-      elements.riverMetadata,
-      "Nebengewässer",
-      branchSummary
-    );
     const sideTributaries = river.branches.reduce(
       (count, branch) => count + (branch.side_tributaries || []).length, 0
     );
@@ -1718,8 +1716,6 @@
   function renderFactComparison(river, facts) {
     const table = document.createElement("table");
     table.className = "name-comparison fact-comparison";
-    const caption = document.createElement("caption");
-    caption.textContent = "Faktenabgleich";
     const head = document.createElement("thead");
     const headingRow = document.createElement("tr");
     ["Merkmal", "OSM-Modell", "Wikidata", "Ergebnis"].forEach((label, index) => {
@@ -1734,6 +1730,8 @@
     head.append(headingRow);
     const body = document.createElement("tbody");
     if (river.entity_kind === "waterbody") {
+      const caption = document.createElement("caption");
+      caption.textContent = "Faktenabgleich";
       const value = item => item.objectType ? externalLink(
         `https://www.openstreetmap.org/${item.objectType}/${item.objectId}`, item.label) :
         item.qid ? (item.url ? externalLink(item.url, item.label) : wikidataLink(item.qid, item.label)) : document.createTextNode(item.label || item.value);
@@ -1895,6 +1893,7 @@
         facts?.throughWaterbodies || []
       ]
     ].forEach(([label, modelCount, wikidataItems]) => {
+      if (modelCount === 0 && wikidataItems.length === 0) return;
       const status = metadataApi.compareCounts(modelCount, wikidataItems);
       addFactRow(
         body,
@@ -1907,8 +1906,13 @@
       );
     });
 
-    table.append(caption, head, body);
-    return table;
+    const details = document.createElement("details");
+    const summary = document.createElement("summary");
+    summary.textContent = "Faktenabgleich";
+    table.setAttribute("aria-label", summary.textContent);
+    table.append(head, body);
+    details.append(summary, table);
+    return details;
   }
 
   function renderWikidataIdentifiers(river, facts) {

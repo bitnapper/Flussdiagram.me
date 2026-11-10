@@ -743,13 +743,87 @@ def test_web_app_counts_only_rendered_tributaries_and_waterbodies():
     assert "metadataApi.compareCounts" in app
 
 
-def test_web_app_omits_side_breakdown_without_branches():
-    app = APP_JS.read_text(encoding="utf-8")
+@pytest.mark.skipif(NODE is None, reason="Node.js is not available")
+def test_river_metadata_and_fact_comparison_omit_empty_counts():
+    source = r'''
+const assert = require('node:assert/strict');
+const fs = require('node:fs'), vm = require('node:vm');
+const app = fs.readFileSync(__APP__, 'utf8');
+require(__MODULE__);
+function extract(name) {
+  const start = app.indexOf('  function ' + name + '(');
+  return app.slice(start, app.indexOf('\n  function ', start + 10));
+}
+class Element {
+  constructor(tag) { this.tag = tag; this.replaceChildren(); }
+  append(...items) { this.children.push(...items); }
+  replaceChildren() { this.children = []; }
+  setAttribute(key, value) { this[key] = value; }
+}
+const elements = {
+  riverIdentifiers: new Element('dl'),
+  riverMetadata: new Element('dl'),
+  riverNameSummary: new Element('div'),
+};
+const context = {
+  elements,
+  document: {createElement: tag => new Element(tag), createTextNode: value => value},
+  state: {manifest: {rivers: []}},
+  metadataApi: globalThis.RIVERFAHRPLAN_METADATA,
+  addMetadataRow: (list, label, value) => list.append([label, value]),
+  sourceDescription: () => '',
+  osmWaterbodyIdentifiers: () => [],
+  waterbodyIdentifierCell: () => '—',
+  modelSourceFacts: () => [],
+  modelMouthFacts: () => [],
+  linkedFact: item => item.label,
+  tributarySideValue: item => item.label,
+  metadataValueList: () => '—',
+  factStatus: (status, label) => label,
+  formatNumber: String,
+};
+vm.createContext(context);
+vm.runInContext([
+  'renderRiverMetadata', 'addFactRow', 'directTributaryCount',
+  'throughWaterbodyCount', 'administrativeAreaCell', 'renderFactComparison',
+].map(extract).join('\n'), context);
 
-    assert "let branchSummary = `${river.branches.length}`" in app
-    assert "if (river.branches.length)" in app
-    assert 'branchSummary += ` (${sideCounts.join(", ")})`' in app
-    assert '"Nebengewässer",\n      branchSummary' in app
+const river = {main_length_km: 1, events: [], branches: [], passages: []};
+function branchRow(branches) {
+  context.renderRiverMetadata({}, {...river, branches});
+  return elements.riverMetadata.children.find(([label]) => label === 'Nebengewässer');
+}
+assert.equal(branchRow([]), undefined);
+assert.deepEqual(branchRow([{side: 'left'}, {}]),
+                 ['Nebengewässer', '2 (links: 1, rechts: 0, Seite unbekannt: 1)']);
+
+function countRows(model, facts) {
+  const comparison = context.renderFactComparison(model, facts);
+  assert.equal(comparison.tag, 'details');
+  assert.equal(comparison.open, undefined);
+  const [summary, table] = comparison.children;
+  assert.equal(summary.tag, 'summary');
+  assert.equal(summary.textContent, 'Faktenabgleich');
+  assert.equal(table['aria-label'], summary.textContent);
+  return table.children.find(node => node.tag === 'tbody').children
+    .filter(row => ['Direkte Nebenflüsse', 'Durchflossene Gewässer'].includes(row.children[0].textContent))
+    .map(row => [row.children[0].textContent, row.children[1].children[0], row.children[2].children[0]]);
+}
+const riverWithCounts = {...river, branches: [{kind: 'tributary'}, {kind: 'side_stream'}],
+                        passages: [{kind: 'lake'}, {kind: 'weir'}]};
+const facts = {tributaries: [{qid: 'Q2'}], throughWaterbodies: [{qid: 'Q3'}]};
+assert.deepEqual(countRows(river, {}), []);
+assert.deepEqual(countRows(river, {tributaries: facts.tributaries}), [
+  ['Direkte Nebenflüsse', '0', '1'],
+]);
+assert.deepEqual(countRows(river, facts), [
+  ['Direkte Nebenflüsse', '0', '1'], ['Durchflossene Gewässer', '0', '1'],
+]);
+assert.deepEqual(countRows(riverWithCounts, {}), [
+  ['Direkte Nebenflüsse', '1', '—'], ['Durchflossene Gewässer', '1', '—'],
+]);
+'''.replace('__APP__', json.dumps(str(APP_JS))).replace('__MODULE__', json.dumps(str(METADATA_JS)))
+    subprocess.run([NODE, "-e", source], check=True)
 
 
 @pytest.mark.skipif(NODE is None, reason="Node.js is not available")
