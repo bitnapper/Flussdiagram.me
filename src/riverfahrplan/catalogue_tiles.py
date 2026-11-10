@@ -131,6 +131,10 @@ def write_web_catalogue_python(catalogue, manifest, output_dir):
             row.extend(["waterbody", entry.get("connected_river_ids", [])])
             if entry.get("diagram_available") and entry.get("artifacts", {}).get("svg"):
                 row.append(True)
+        receiver = entry.get("mouth_receiver_name")
+        if isinstance(receiver, str) and receiver:
+            row.extend([None] * (9 - len(row)))
+            row.append(receiver)
         rivers.append(row)
     index = {
         "schema_version": 1, "bbox": catalogue.get("bbox"),

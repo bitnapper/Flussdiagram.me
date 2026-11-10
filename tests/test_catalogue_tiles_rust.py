@@ -24,7 +24,7 @@ def data(case):
         if case == 'multipolygon': line={'type':'MultiPolygon','coordinates':[line['coordinates'],[[[.7,.7],[.8,.7],[.8,.8],[.7,.7]]]]}
     bbox=list(shape(line).bounds)
     catalogue={'bbox':bbox,'features':[{'type':'Feature','id':'waterway-Q1','properties':props,'bbox':bbox,'geometry':line}]}
-    manifest={'rivers':[{'wikidata_id':'Q1','name':'Grenzfluss 🦖','osm_relation_ids':[9007199254740993], 'osm_way_ids':[20],'lawa_ids':['42']},
+    manifest={'rivers':[{'wikidata_id':'Q1','name':'Grenzfluss 🦖','osm_relation_ids':[9007199254740993], 'osm_way_ids':[20],'lawa_ids':['42'],'mouth_receiver_name':'Große Aller'},
                         {'wikidata_id':None,'river_id':'R3','name':'Stollen','osm_relation_ids':[3],'osm_way_ids':[],'lawa_ids':[], 'artifacts':{'svg':'stollen/R3.svg'}},
                         {'wikidata_id':'Q2','river_id':'Q2','name':'See','osm_relation_ids':[],'osm_way_ids':[2],'lawa_ids':[],
                          'entity_kind':'waterbody','connected_river_ids':['Q1'],'diagram_available':True,'artifacts':{'river_json':'waterbodies/Q2/waterbody.json','svg':'waterbodies/Q2/Q2.svg'}}]}

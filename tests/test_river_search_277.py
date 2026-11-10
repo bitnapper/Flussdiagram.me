@@ -11,7 +11,9 @@ const entries=ids.entriesFromWebIndex({rivers:[
  ['Q701512','Oker',[1],[2],['482','4821']],
  ['Q89827788','Große Söse',[3814886],[14391188],[]],
  ['R15704005','Eckergraben',[15704005],[],['4842']],
- ['Q999','Oker',[3],[4],['999']]
+ ['Q999','Oker',[3],[4],['999']],
+ ['Q40','Frankenbach',[],[40],[],null,null,null,null,'Rhein'],
+ ['R41','Frankenbach',[41],[42],[],null,null,null,null,'Ecker']
 ]});
 const index=ids.buildSearchIndex(entries);
 const find=q=>ids.searchIndex(index,q).map(e=>e.river_id || e.wikidata_id).sort();
@@ -24,7 +26,12 @@ assert.deepEqual(find('Oker Q701512'),['Q701512']);
 assert.deepEqual(find('Eckergraben'),['R15704005']);
 assert.deepEqual(find('Oker'),['Q701512','Q999']);
 assert.deepEqual(find('does-not-exist'),[]);
-assert.equal(find('').length,4);
+assert.deepEqual(find('Frankenbach'),['Q40','R41']);
+assert.deepEqual(find('Frankenbach Rhein'),['Q40']);
+assert.deepEqual(find('Frankenbach Ecker'),['R41']);
+assert.deepEqual(find('Rhein'),[]); // a receiver narrows a river search
+assert.equal(entries[4].artifacts.river_json,'rivers/Q40/river.json');
+assert.equal(find('').length,6);
 assert.equal(entries[0].wikidata_id,'Q701512'); // indexing does not mutate entry order
 ''', str(module)], check=True)
 
@@ -41,7 +48,9 @@ const make=()=>({children:[],append(...items){this.children.push(...items)},
  replaceChildren(){this.children=[]},addEventListener(name,fn){this[name]=fn}});
 const query=make();query.value='q701512';
 const list=make(),hint=make();
-const entries=ids.entriesFromWebIndex({rivers:[['Q701512','Oker',[],[],['482']]]});
+const entries=ids.entriesFromWebIndex({rivers:[
+ ['Q701512','Oker',[],[],['482'],null,null,null,null,'Aller']
+]});
 const context={riverIds:ids,config:{catalogueMinZoom:13},
  state:{mode:'overview',catalogue:{},searchIndex:ids.buildSearchIndex(entries),searchQuery:'',searchMatches:[],tileActiveKeys:[],tileCache:new Map()},
  elements:{riverSearch:query,riverList:list,overviewHint:hint},
@@ -52,6 +61,7 @@ const context={riverIds:ids,config:{catalogueMinZoom:13},
 vm.createContext(context);vm.runInContext(source.slice(start,end),context);
 context.renderOverview();
 assert.equal(list.children.length,1);assert.match(hint.textContent,/1 Treffer/);
+assert.equal(list.children[0].children[0].children[0].children[0].textContent,'Oker (Aller)');
 list.children[0].children[0].click();assert.equal(context.selected,'Q701512');
 query.value='';context.renderOverview();assert.equal(list.children.length,1);
 assert.match(hint.textContent,/Zoome/);list.children[0].children[0].click();assert.equal(context.selected,'Q2');
