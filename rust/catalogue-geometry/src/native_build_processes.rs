@@ -1,6 +1,6 @@
 //! Lightweight supervisor: model allocations die before finalization starts.
 use super::*;
-use std::io::{BufReader, Write};
+use std::io::{BufReader, Read, Write};
 use std::process::{Command, Stdio};
 
 const RESULT: &str = ".native-finalization-result.json";
@@ -18,6 +18,43 @@ fn ordinary(path: &Path) -> Result<(), String> {
     }
     Ok(())
 }
+struct DigestReader<R> {
+    source: R,
+    hash: Sha256,
+}
+impl<R: Read> Read for DigestReader<R> {
+    fn read(&mut self, buffer: &mut [u8]) -> std::io::Result<usize> {
+        let n = self.source.read(buffer)?;
+        self.hash.update(&buffer[..n]);
+        Ok(n)
+    }
+}
+
+fn read_checkpoint<T: serde::de::DeserializeOwned>(
+    path: &Path,
+    expected_hash: &str,
+) -> Result<T, String> {
+    ordinary(path)?;
+    let mut reader = BufReader::with_capacity(
+        64 * 1024,
+        DigestReader {
+            source: fs::File::open(path).map_err(|e| e.to_string())?,
+            hash: Sha256::new(),
+        },
+    );
+    let parsed = serde_json::from_reader(&mut reader);
+    // On a parse error the reader may have stopped early. Finish hashing so
+    // changed checkpoints are rejected even when the JSON is malformed.
+    if parsed.is_err() {
+        std::io::copy(&mut reader, &mut std::io::sink()).map_err(|e| e.to_string())?;
+    }
+    let actual_hash = format!("{:x}", reader.into_inner().hash.finalize());
+    if actual_hash != expected_hash {
+        return Err("native finalization checkpoint changed".into());
+    }
+    parsed.map_err(|e| e.to_string())
+}
+
 // A stable sibling lock survives the gap between child processes and a new
 // output's rollback. Keep its inode after unlocking to avoid split-lock races.
 fn lock(root: &Path) -> Result<fs::File, String> {
@@ -120,9 +157,6 @@ pub(crate) fn run(plan: Value) -> Result<Value, String> {
     // Read the large QA/report tree only after BOTH memory-heavy children exit.
     let _output_lock = cache::initialize(&r.output_path, true)?;
     let phase = memory::Phase::start("build_report");
-    if cache::digest(&report_path)? != checkpoint_hash {
-        return Err("native finalization checkpoint changed".into());
-    }
     let result_path = r.output_path.join(RESULT);
     ordinary(&result_path)?;
     let mut result: Value = serde_json::from_reader(BufReader::new(
@@ -132,10 +166,7 @@ pub(crate) fn run(plan: Value) -> Result<Value, String> {
     if result["report_sha256"] != checkpoint_hash {
         return Err("native finalization result does not match checkpoint".into());
     }
-    let mut report: Value = serde_json::from_reader(BufReader::new(
-        fs::File::open(&report_path).map_err(|e| e.to_string())?,
-    ))
-    .map_err(|e| e.to_string())?;
+    let mut report: Value = read_checkpoint(&report_path, &checkpoint_hash)?;
     report["waterbodies"] = result["waterbodies"].take();
     report["publication"] = result["publication"].take();
     report["processes"] = json!({"models":report["model_process_id"],
@@ -214,15 +245,10 @@ fn finalize(mut value: Value) -> Result<(), String> {
     let started = Instant::now();
     let _lock = cache::initialize(&r.output_path, true)?;
     let report_path = r.output_path.join("build-report.json");
-    ordinary(&report_path)?;
-    let report_hash = cache::digest(&report_path)?;
-    if value["report_sha256"] != report_hash {
-        return Err("native finalization checkpoint changed".into());
-    }
-    let checkpoint: Checkpoint = serde_json::from_reader(BufReader::new(
-        fs::File::open(&report_path).map_err(|e| e.to_string())?,
-    ))
-    .map_err(|e| e.to_string())?;
+    let report_hash = value["report_sha256"]
+        .as_str()
+        .ok_or("native finalization checkpoint changed")?;
+    let checkpoint: Checkpoint = read_checkpoint(&report_path, report_hash)?;
     if checkpoint.schema_version != 127 || checkpoint.completed || !checkpoint.finalization_pending
     {
         return Err("native finalization requires a pending model checkpoint".into());
@@ -341,7 +367,7 @@ fn finalize(mut value: Value) -> Result<(), String> {
 
 fn write_result(
     r: &Request,
-    report_hash: String,
+    report_hash: &str,
     started: Instant,
     import_seconds: f64,
     water: Value,
@@ -484,6 +510,24 @@ mod cached_finalization_tests {
             cache::digest(&output.join("build-report.json")).unwrap(),
             expected_hash.as_str().unwrap()
         );
+    }
+
+    #[test]
+    fn changed_checkpoint_bytes_are_rejected_before_finalization() {
+        for suffix in [b"\n".as_slice(), b"invalid".as_slice()] {
+            let (root, input) = fixture();
+            let output = root.path().join("output");
+            let report_path = output.join("build-report.json");
+            let mut report = fs::read(&report_path).unwrap();
+            report.extend_from_slice(suffix);
+            fs::write(report_path, report).unwrap();
+            assert_eq!(
+                finalize(input).unwrap_err(),
+                "native finalization checkpoint changed"
+            );
+            assert!(!root.path().join("imported").exists());
+            assert!(!output.join(RESULT).exists());
+        }
     }
 
     #[test]
