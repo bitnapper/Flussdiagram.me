@@ -350,11 +350,15 @@ pub(super) fn run_stage(mut r: Request, defer_finalization: bool) -> Result<Valu
     if r.finalize_from.is_some() {
         return replay::run(r);
     }
-    let finalization_input_signature = if defer_finalization {
-        Some(cache::signature(&r)?)
-    } else {
-        None
-    };
+    // The finalizer independently hashes the inputs again when it validates
+    // this checkpoint. Both model-stage signatures can share this snapshot.
+    let initial_inputs = defer_finalization
+        .then(|| cache::input_digests(&r))
+        .transpose()?;
+    let finalization_input_signature = initial_inputs
+        .as_ref()
+        .map(|inputs| cache::signature_with_inputs(&r, inputs))
+        .transpose()?;
     let mut review_state = r.review.as_ref().map(review::State::open).transpose()?;
     let started = Instant::now();
     let runtime = cache::runtime_identity()?;
@@ -490,7 +494,11 @@ pub(super) fn run_stage(mut r: Request, defer_finalization: bool) -> Result<Valu
         Some(r.river_ids.iter().cloned().collect()),
     )?;
     let structural_qa_seconds = phase.elapsed().as_secs_f64();
-    let (signature, river_context) = cache::signatures(&r)?;
+    let inputs = match initial_inputs {
+        Some(inputs) => inputs,
+        None => cache::input_digests(&r)?,
+    };
+    let (signature, river_context) = cache::signatures(&r, &inputs)?;
     // Finalization binds the full mapping. Model batches and per-river cache
     // checks only need links for their selected Ways.
     let scoped_links = links::Links::take(&mut r.model_configuration)?;
