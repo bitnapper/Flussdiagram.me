@@ -224,6 +224,7 @@ fn ordered_ports(ports: &Value) -> Result<Node, String> {
                     ("evidence", p["evidence"].clone()),
                     ("lon", p["lon"].clone()),
                     ("lat", p["lat"].clone()),
+                    ("shore_order", p["shore_order"].clone()),
                 ])
             })
             .collect::<Result<_, _>>()?,

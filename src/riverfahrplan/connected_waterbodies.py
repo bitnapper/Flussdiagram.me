@@ -64,7 +64,7 @@ def diagram_data_python(model, geometry, rivers, fallback_geometries):
             geometries.append(shape(fallback))
         point = nearest_points(polygon.boundary, unary_union(geometries))[0] if geometries else polygon.boundary.interpolate(0)
         data['ports'].append({**connection, 'direction':'unknown', 'evidence':'connected_catalogue_without_directed_port',
-                              'lon':point.x, 'lat':point.y})
+                              'lon':point.x, 'lat':point.y, 'shore_order':None})
     primary, reason = choose_primary_outflow(data)
     return data, primary, reason
 

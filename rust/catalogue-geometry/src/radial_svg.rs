@@ -30,6 +30,7 @@ struct Port {
     direction: String,
     lon: f64,
     lat: f64,
+    shore_order: Option<usize>,
 }
 struct Label {
     port: usize,
@@ -186,15 +187,52 @@ pub(crate) fn wrap(text: &str, width: usize) -> Vec<String> {
     }
     lines
 }
-fn bearing(data: &Data, port: &Port) -> f64 {
-    let x = (port.lon - data.center[0]) * (data.center[1] * (std::f64::consts::PI / 180.)).cos();
-    let angle = x.atan2(port.lat - data.center[1]) * (180. / std::f64::consts::PI);
-    let rem = angle % 360.;
-    if rem < 0. {
-        rem + 360.
-    } else {
-        rem
+fn arranged_ports(ports: &[Port], primary: Option<usize>) -> Vec<usize> {
+    let stable = |a: usize, b: usize| {
+        let (a, b) = (&ports[a], &ports[b]);
+        b.lat
+            .partial_cmp(&a.lat)
+            .unwrap()
+            .then_with(|| a.lon.partial_cmp(&b.lon).unwrap())
+            .then_with(|| a.river_id.cmp(&b.river_id))
+            .then_with(|| a.direction.cmp(&b.direction))
+            .then_with(|| a.name.cmp(&b.name))
+    };
+    let inlets: Vec<_> = (0..ports.len())
+        .filter(|&i| ports[i].direction == "inflow")
+        .collect();
+    let through: Vec<_> = inlets
+        .iter()
+        .copied()
+        .filter(|&i| primary.is_some_and(|j| ports[i].river_id == ports[j].river_id))
+        .collect();
+    let anchor = match through.as_slice() {
+        [inlet] => Some(*inlet),
+        _ => inlets
+            .iter()
+            .copied()
+            .min_by(|&a, &b| stable(a, b))
+            .or_else(|| (0..ports.len()).min_by(|&a, &b| stable(a, b))),
+    };
+    let (mut known, mut unknown): (Vec<_>, Vec<_>) =
+        (0..ports.len()).partition(|&i| ports[i].shore_order.is_some());
+    known.sort_by(|&a, &b| {
+        ports[a]
+            .shore_order
+            .cmp(&ports[b].shore_order)
+            .then_with(|| stable(a, b))
+    });
+    unknown.sort_by(|&a, &b| stable(a, b));
+    if let Some(anchor) = anchor {
+        if let Some(index) = known.iter().position(|&i| i == anchor) {
+            known.rotate_left(index);
+        } else {
+            known.insert(0, anchor);
+            unknown.retain(|&i| i != anchor);
+        }
     }
+    known.extend(unknown);
+    known
 }
 fn position(angle: f64, distance: f64, cx: f64, cy: f64) -> (f64, f64) {
     let theta = angle * (std::f64::consts::PI / 180.);
@@ -313,26 +351,12 @@ fn render(r: &Request) -> Result<String, String> {
     } else {
         None
     };
-    let anchor = primary
-        .or_else(|| outlets.first().copied())
-        .or(if ports.is_empty() { None } else { Some(0) });
-    let rotation = anchor.map_or(0., |i| bearing(data, &ports[i]));
-    let mut arranged: Vec<_> = (0..ports.len()).collect();
-    let rotated = |i: usize| {
-        let a = (bearing(data, &ports[i]) - rotation) % 360.;
-        if a < 0. {
-            a + 360.
-        } else {
-            a
-        }
+    let arranged = arranged_ports(ports, primary);
+    let shore_note = if ports.iter().any(|p| p.shore_order.is_none()) {
+        " Die Uferreihenfolge ist für mindestens einen Anschluss ungeklärt."
+    } else {
+        ""
     };
-    arranged.sort_by(|&a, &b| {
-        (Some(a) != anchor)
-            .cmp(&(Some(b) != anchor))
-            .then_with(|| rotated(a).partial_cmp(&rotated(b)).unwrap())
-            .then_with(|| ports[a].river_id.cmp(&ports[b].river_id))
-            .then_with(|| ports[a].direction.cmp(&ports[b].direction))
-    });
     let mut body = wrap(&data.name, 22);
     if body.is_empty() {
         body.push(data.river_id.clone());
@@ -463,7 +487,7 @@ fn render(r: &Request) -> Result<String, String> {
     };
     let mut out=vec![format!(r##"<svg class="waterbody-diagram" xmlns="http://www.w3.org/2000/svg" width="{width}" height="{height_s}" viewBox="0 {top_s} {width} {height_s}" data-embedded="{}" role="img" aria-labelledby="waterbody-title waterbody-description">"##,r.embedded),
         format!("<title id=\"waterbody-title\">{} – Anschlussdiagramm</title>",esc(&data.name)),
-        "<desc id=\"waterbody-description\">Schematisches Anschlussdiagramm. Anschlüsse gleichmäßig verteilt und senkrecht zur Kreislinie. Chevrons zeigen belegte Fließrichtungen.</desc>".into(),
+        format!("<desc id=\"waterbody-description\">Schematisches Anschlussdiagramm. Anschlüsse gleichmäßig verteilt und senkrecht zur Kreislinie. Chevrons zeigen belegte Fließrichtungen.{shore_note}</desc>"),
         format!("<style>{CSS}</style>"),
         format!(r##"<rect class="background" y="{top_s}" width="{width}" height="{height_s}" fill="#f6fafc"/>"##),
         format!(r##"<circle class="lake" cx="{cx}" cy="{cy}" r="{radius}" fill="#d9eff5" stroke="#087ea0" stroke-width="6"/>"##)];
@@ -518,7 +542,12 @@ fn render(r: &Request) -> Result<String, String> {
                 id.get(1..).unwrap_or("")
             )
         };
-        out.push(format!(r##"<a href="https://flussdiagram.me/#{}" data-river-id="{}" role="link" tabindex="0" class="waterway-link waterway-link-hosted"><title>{} – {}</title>"##,hash,esc(id),esc(&port.name),role(direction)));
+        let shore = if port.shore_order.is_none() {
+            " – Uferposition in der Reihenfolge ungeklärt"
+        } else {
+            ""
+        };
+        out.push(format!(r##"<a href="https://flussdiagram.me/#{}" data-river-id="{}" role="link" tabindex="0" class="waterway-link waterway-link-hosted"><title>{} – {}{shore}</title>"##,hash,esc(id),esc(&port.name),role(direction)));
         out.push(format!(
             r##"<path class="pipe {direction}{flow}" d="M {:.2} {:.2} L {:.2} {:.2}"/>"##,
             start.0, start.1, end.0, end.1
