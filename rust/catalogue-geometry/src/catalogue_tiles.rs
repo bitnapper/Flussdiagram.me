@@ -193,6 +193,10 @@ fn rows(manifest: &Value) -> Result<Vec<Value>, String> {
                 row.push(json!(true));
             }
         }
+        if let Some(name) = e["mouth_receiver_name"].as_str().filter(|name| !name.is_empty()) {
+            row.resize(9, Value::Null);
+            row.push(json!(name));
+        }
         rows.push(json!(row));
     }
     Ok(rows)

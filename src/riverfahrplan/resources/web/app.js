@@ -862,7 +862,8 @@
       const identity = document.createElement("span");
       const name = document.createElement("span");
       name.className = "river-name";
-      name.textContent = featureName(feature);
+      const receiver = matching && feature.properties.mouth_receiver_name;
+      name.textContent = receiver ? `${featureName(feature)} (${receiver})` : featureName(feature);
       const qid = document.createElement("span");
       qid.className = "river-id";
       qid.textContent = feature.properties.wikidata_id ||

@@ -20,8 +20,14 @@ def collect(case_dirs, base_dir, *, mode, backend, rust_command, reference, outp
 
     def entry(value):
         fields = ["wikidata_id", "name", "length_km", "source_kind", "bbox", "osm_way_ids", "osm_relation_ids", "lawa_ids", "geojson_schema_version", "artifacts"]
-        if type(value) is not dict or set(value) not in (set(fields), set(fields) | {"river_id"}):
+        required = set(fields)
+        if (type(value) is not dict or not required <= value.keys()
+                or value.keys() - required - {"river_id", "mouth_receiver_name"}):
             raise ValueError("invalid native manifest entry")
+        if "mouth_receiver_name" in value and (
+            type(value["mouth_receiver_name"]) is not str or not value["mouth_receiver_name"]
+        ):
+            raise ValueError("invalid native manifest mouth receiver name")
         artifacts = value["artifacts"]
         order = ["svg", "river_json", "geojson"]
         if type(artifacts) is not dict or set(artifacts) not in (set(order), set(order) | {"standalone_svg"}):
@@ -33,6 +39,8 @@ def collect(case_dirs, base_dir, *, mode, backend, rust_command, reference, outp
         result = {key: value[key] for key in fields}
         result["artifacts"] = {key: artifacts[key] for key in order}
         if "river_id" in value: result["river_id"] = value["river_id"]
+        if "mouth_receiver_name" in value:
+            result["mouth_receiver_name"] = value["mouth_receiver_name"]
         return result
 
     def decode(value):

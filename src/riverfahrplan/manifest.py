@@ -185,6 +185,11 @@ def manifest_entry_python(case_dir, base_dir):
     }
     if model.get("river_id"):
         entry["river_id"] = wikidata_id
+    receiver = model.get("mouth_receiver")
+    if isinstance(receiver, dict):
+        receiver_name = receiver.get("name")
+        if isinstance(receiver_name, str) and receiver_name:
+            entry["mouth_receiver_name"] = receiver_name
     return entry
 
 

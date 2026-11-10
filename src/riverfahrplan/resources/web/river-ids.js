@@ -52,12 +52,13 @@
   }
 
   function entriesFromWebIndex(index) {
-    return index.rivers.map(([qid, name, relations, ways, lawa, directory, kind, connectedRiverIds, diagramAvailable]) => ({
+    return index.rivers.map(([qid, name, relations, ways, lawa, directory, kind, connectedRiverIds, diagramAvailable, receiver]) => ({
       wikidata_id: qid.startsWith("Q") ? qid : null,
       ...(qid.startsWith("Q") ? {} : { river_id: qid }),
       ...(kind ? { entity_kind: kind, connected_river_ids: connectedRiverIds || [],
         diagram_available: diagramAvailable === true, detail_available: true } : {}),
       name, osm_relation_ids: relations, osm_way_ids: ways, lawa_ids: lawa,
+      ...(receiver ? { mouth_receiver_name: receiver } : {}),
       artifacts: {
         geojson: `${directory || `rivers/${qid}`}/${qid}.geojson`,
         river_json: `${directory || `rivers/${qid}`}/${kind === "waterbody" ? "waterbody.json" : "river.json"}`,
@@ -126,15 +127,20 @@
 
   function buildSearchIndex(entries) {
     return entries.slice().sort((a, b) => a.name.localeCompare(b.name, "de"))
-      .map((entry) => ({ entry, text: searchText([
-        entry.name, entry.wikidata_id, ...(entry.lawa_ids || [])
-      ].filter(Boolean).join(" ")) }));
+      .map((entry) => ({
+        entry,
+        text: searchText([entry.name, entry.wikidata_id, ...(entry.lawa_ids || [])].filter(Boolean).join(" ")),
+        receiver: searchText(entry.mouth_receiver_name)
+      }));
   }
 
   function searchIndex(index, query) {
     const words = searchText(query).split(/\s+/).filter(Boolean);
-    return index.filter((record) => words.every((word) => record.text.includes(word)))
-      .map((record) => record.entry);
+    return index.filter(({ text, receiver }) =>
+      words.every((word) => text.includes(word)) ||
+      (words.length > 1 && receiver && words.some((word) => text.includes(word)) &&
+        words.every((word) => text.includes(word) || receiver.includes(word)))
+    ).map((record) => record.entry);
   }
 
   const api = {

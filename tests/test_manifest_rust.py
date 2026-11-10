@@ -38,6 +38,8 @@ def test_manifest_entry_and_file_bytes(case, backend, worker, tmp_path):
             {"object_type": "relation", "osm_id": 900, "roles": ["main"], "tags": {"ref:fgkz": "456;Straße 🦦"}},
             {"object_type": "way", "osm_id": 999, "roles": ["branch"], "tags": {"ref:fgkz": "ignore"}}]
     if case == "duplicate_way": model["metadata"]["osm_objects"] *= 2
+    if case == "lawa":
+        model["mouth_receiver"] = {"name": "Große Aller"}
     if case == "missing_optional":
         for key in ["main_length_km", "source_kind"]: model.pop(key, None)
         model.pop("metadata", None)
@@ -53,6 +55,8 @@ def test_manifest_entry_and_file_bytes(case, backend, worker, tmp_path):
     geo_path.write_text(json.dumps(geo), encoding="utf-8")
     expected = manifest.manifest_entry(directory, root)
     actual = manifest.manifest_entry(directory, root, backend=backend, rust_command=worker)
+    if case == "lawa":
+        assert expected["mouth_receiver_name"] == "Große Aller"
     assert actual == expected
     assert json.dumps(actual, ensure_ascii=False) == json.dumps(expected, ensure_ascii=False)
     py_path, _ = manifest.write_manifest([directory], root / "python.json")

@@ -113,7 +113,9 @@ directory: nginx would serve it as a file rather than apply it as configuration.
 
 ## Runtime data flow
 
-The application loads `web-index.json` at startup. From the configured
+The application loads `web-index.json` at startup. Search results show the
+modelled receiving water in parentheses when its name is available, and
+the name can be used to narrow the search. From the configured
 minimum zoom (13 by default), it loads clipped catalogue tiles for the
 viewport and lists each waterway once. A feature without a diagram remains
 visible but is marked as unavailable. Detailed
