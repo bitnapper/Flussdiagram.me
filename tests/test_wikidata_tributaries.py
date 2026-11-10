@@ -652,3 +652,32 @@ def test_missing_receiving_river_distance_is_never_written_to_mouth(reverse_dist
     assert all(item[0] != 'P2148' for item in reverse_row['qualifiers'])
     assert all(item[0] != 'P2148' for item in reverse_row['added_qualifiers'])
     assert entities == before
+
+
+def test_qid_cli_uses_configured_native_site_and_keeps_recursion_optional(tmp_path, monkeypatch):
+    import json
+    import riverfahrplan.wikidata_tributaries as module
+
+    root, child, grandchild, entities = chain()
+    site = tmp_path / "build with spaces" / "site"
+    write_model(site, root, "custom/Q100")
+    write_model(site, child)
+    write_model(site, grandchild)
+    (site / "manifest.json").write_text(json.dumps({"rivers": [
+        {"wikidata_id": "Q100", "artifacts": {"river_json": "custom/Q100/river.json"}},
+    ]}))
+    (tmp_path / "other.conf").write_text("suffix='with spaces'\nBUILD_OUTPUT=\"build $suffix\"\n")
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setenv("RIVERFAHRPLAN_CONFIG", "other.conf")
+    calls = []
+    def fetch(ids, **kwargs):
+        calls.append(ids)
+        return entities
+    monkeypatch.setattr(module, "fetch_entities", fetch)
+
+    assert main(["Q100"]) == 0
+    assert (tmp_path / "Q100-system.qs").is_file()
+    assert (tmp_path / "Q100-system-review.md").is_file()
+    assert main(["Q100", "--recursive", "--quickstatements", "explicit.qs"]) == 0
+    assert (tmp_path / "explicit.qs").is_file()
+    assert calls == [{"Q100", "Q300"}, {"Q100", "Q300", "Q400"}]

@@ -584,3 +584,19 @@ def test_evidence_columns_do_not_change_confirmed_export():
     g.explain_rows(rows,cs,entity())
     assert rows[0]['osm_codes']==rows[0]['official_gkz']==rows[0]['official_gwz']=='482'
     assert g.review_candidates(cs,entity(),{})[1]==before
+
+
+def test_cli_defaults_use_configured_catchments(tmp_path, monkeypatch):
+    site = tmp_path / "dist" / "site"
+    publish_catchment(site, "Q701512", {"gkz_candidates": [candidate()]})
+    (site / "manifest.json").write_text('{"rivers":[]}')
+    (tmp_path / "build.local.conf").write_text("BUILD_OUTPUT=dist\n")
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.delenv("RIVERFAHRPLAN_CONFIG", raising=False)
+    monkeypatch.setattr("sys.argv", ["riverfahrplan-wikidata-gkz-export"])
+    monkeypatch.setattr(g, "fetch_entities", lambda ids: entity())
+    monkeypatch.setattr(g, "fetch_code_owners", lambda codes: {})
+
+    g.main()
+    assert (tmp_path / "gkz.qs").read_text().startswith('Q701512|P3866|"482"')
+    assert (tmp_path / "gkz-review.csv").is_file()
