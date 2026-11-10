@@ -95,6 +95,24 @@ fn combine(a: Option<Bounds>, b: Option<Bounds>) -> Option<Bounds> {
         (a, b) => a.or(b),
     }
 }
+fn main_query_bounds(
+    data: &pbf::Imported,
+    main: &Ids,
+    main_nodes: &Ids,
+) -> (Option<Bounds>, Vec<Bounds>) {
+    let ways: Vec<_> = main
+        .iter()
+        .filter_map(|id| data.ways.get(&id))
+        .filter_map(|w| bbox(data, w.nodes.iter().copied()))
+        .collect();
+    let overall = ways.iter().copied().map(Some).fold(None, combine);
+    // Preserve the original extrema bits for signed zero and non-finite data.
+    let overall = match overall {
+        Some(b) if b.iter().any(|v| !v.is_finite() || *v == 0.0) => bbox(data, main_nodes.iter()),
+        _ => overall,
+    };
+    (overall, ways)
+}
 enum Neighbors {
     One(i64),
     // Boxing the Vec header keeps the enum at two words, smaller than a Vec.
@@ -602,12 +620,8 @@ impl Index {
                 candidates.iter().filter(|id| linear(&data.ways[id].tags)),
             );
         }
-        if let Some(b) = bbox(data, main_nodes.iter()) {
-            let main_bounds: Vec<_> = main
-                .iter()
-                .filter_map(|id| data.ways.get(&id))
-                .filter_map(|w| bbox(data, w.nodes.iter().copied()))
-                .collect();
+        let (overall, main_bounds) = main_query_bounds(data, &main, &main_nodes);
+        if let Some(b) = overall {
             ways.merge(&Ids::from_iter(self.water_index.query(b)?));
             ways.merge(&Self::query_many(&self.bridge_index, &main_bounds)?);
             let mut ids = self.relation_index.query(b)?;
@@ -737,6 +751,81 @@ impl Index {
 #[cfg(test)]
 mod node_reference_tests {
     use super::*;
+
+    #[test]
+    fn main_bounds_preserve_the_previous_query_boxes() {
+        let data = pbf::Imported {
+            nodes: [
+                (1, 7.0, 50.0),
+                (9, 8.0, 49.0),
+                (17, 6.0, 51.0),
+                (25, 0.0, 50.0),
+                (33, -0.0, 50.0),
+                (41, f64::from_bits(0x7ff8_0000_0000_0001), 50.0),
+                (49, f64::from_bits(0x7ff8_0000_0000_0002), 50.0),
+            ]
+            .into_iter()
+            .map(|(id, lon, lat)| (id, Node { id, lon, lat }))
+            .collect(),
+            ways: [
+                (1, vec![1, 9, 1, 57]),
+                (9, vec![17, 9]),
+                (17, vec![57]),
+                (25, vec![33, 25]),
+                (33, vec![25, 33, 1]),
+                (41, vec![49, 41]),
+                (49, vec![41, 1]),
+            ]
+            .into_iter()
+            .map(|(id, nodes)| {
+                (
+                    id,
+                    raw::RawWay {
+                        id,
+                        nodes,
+                        tags: Default::default(),
+                        name_key: String::new(),
+                    },
+                )
+            })
+            .collect(),
+            relations: HashMap::new(),
+            node_tags: HashMap::new(),
+            tag_orders: None,
+            order: None,
+        };
+        for ids in [
+            vec![],
+            vec![1],
+            vec![9, 1, 17, 57],
+            vec![17, 57],
+            vec![25, 33],
+            vec![41],
+            vec![1, 49, 41],
+        ] {
+            let main = Ids::from_iter(ids);
+            let ways: Vec<_> = main.iter().filter_map(|id| data.ways.get(&id)).collect();
+            let nodes = Ids::from_iter(ways.iter().flat_map(|w| w.nodes.iter().copied()));
+            let expected = bbox(&data, nodes.iter());
+            let expected_ways = ways
+                .iter()
+                .filter_map(|w| bbox(&data, w.nodes.iter().copied()))
+                .map(|b| b.map(f64::to_bits))
+                .collect::<Vec<_>>();
+            let (overall, way_bounds) = main_query_bounds(&data, &main, &nodes);
+            assert_eq!(
+                overall.map(|b| b.map(f64::to_bits)),
+                expected.map(|b| b.map(f64::to_bits))
+            );
+            assert_eq!(
+                way_bounds
+                    .into_iter()
+                    .map(|b| b.map(f64::to_bits))
+                    .collect::<Vec<_>>(),
+                expected_ways
+            );
+        }
+    }
 
     #[test]
     fn missing_way_and_relation_nodes_keep_the_final_order_and_fallback() {
