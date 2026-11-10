@@ -99,7 +99,13 @@ fn reusable_report(report: &Value) -> bool {
         })
 }
 
-pub(super) fn save(r: &Request, plan: &Value, report: &Value, before: &str) -> Result<(), String> {
+pub(super) fn save(
+    r: &Request,
+    plan: &Value,
+    report: &Value,
+    before: &str,
+    report_digest: &str,
+) -> Result<(), String> {
     if !reusable_report(report) {
         return Ok(());
     }
@@ -114,7 +120,7 @@ pub(super) fn save(r: &Request, plan: &Value, report: &Value, before: &str) -> R
         return Err("review state changed since model processing".into());
     }
     let value = json!({"schema":3,"input":after,"review":review,"outputs":outputs(r)?,
-        "report":cache::digest(&r.output_path.join("build-report.json"))?});
+        "report":report_digest});
     write_receipt(r, &value)
 }
 
@@ -126,8 +132,12 @@ fn write_receipt(r: &Request, value: &Value) -> Result<(), String> {
     Ok(())
 }
 
-pub(super) fn update_report(r: &Request, mut receipt: Value) -> Result<(), String> {
-    receipt["report"] = json!(cache::digest(&r.output_path.join("build-report.json"))?);
+pub(super) fn update_report(
+    r: &Request,
+    mut receipt: Value,
+    report_digest: &str,
+) -> Result<(), String> {
+    receipt["report"] = json!(report_digest);
     write_receipt(r, &receipt)
 }
 

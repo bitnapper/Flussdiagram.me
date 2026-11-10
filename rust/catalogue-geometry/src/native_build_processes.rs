@@ -101,8 +101,8 @@ pub(crate) fn run(plan: Value) -> Result<Value, String> {
         let _review_lock = r.review.as_ref().map(review::State::open).transpose()?;
         let input = noop::input(&r, &plan).ok();
         if let Some((report, receipt)) = input.as_deref().and_then(|input| noop::reuse(&r, input)) {
-            cache::report(&r.output_path, &report)?;
-            noop::update_report(&r, receipt)?;
+            let report_digest = cache::report_with_digest(&r.output_path, &report)?;
+            noop::update_report(&r, receipt, &report_digest)?;
             return Ok(report);
         }
         input
@@ -157,16 +157,18 @@ pub(crate) fn run(plan: Value) -> Result<Value, String> {
     }
     report["completed"] = json!(true);
     fs::remove_file(result_path).map_err(|e| e.to_string())?;
-    cache::report(&r.output_path, &report)?;
     // A failed receipt write must not turn a completed build into a failure.
     if let Some(before) = reuse_input {
+        let report_digest = cache::report_with_digest(&r.output_path, &report)?;
         let saved = (|| {
             let _review_lock = r.review.as_ref().map(review::State::open).transpose()?;
-            noop::save(&r, &plan, &report, &before)
+            noop::save(&r, &plan, &report, &before, &report_digest)
         })();
         if let Err(error) = saved {
             eprintln!("Rust: early reuse checkpoint unavailable: {error}");
         }
+    } else {
+        cache::report(&r.output_path, &report)?;
     }
     phase.complete();
     Ok(report)
