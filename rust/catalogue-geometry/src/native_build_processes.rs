@@ -94,18 +94,21 @@ pub(crate) fn run(plan: Value) -> Result<Value, String> {
     if profile_cache {
         eprintln!("Rust: profiling per-river cache; whole-build reuse disabled");
     }
-    if r.incremental && r.output_path.is_dir() && !profile_cache {
+    // Receipt preparation must not prevent the normal build (e.g. invalid web
+    // assets are reported by finalization after recoverable river checkpoints).
+    let reuse_input = if r.incremental && r.output_path.is_dir() && !profile_cache {
         let _output_lock = cache::initialize(&r.output_path, true)?;
         let _review_lock = r.review.as_ref().map(review::State::open).transpose()?;
-        if let Some((report, receipt)) = noop::reuse(&r, &plan) {
+        let input = noop::input(&r, &plan).ok();
+        if let Some((report, receipt)) = input.as_deref().and_then(|input| noop::reuse(&r, input)) {
             cache::report(&r.output_path, &report)?;
             noop::update_report(&r, receipt)?;
             return Ok(report);
         }
-    }
-    // Receipt preparation must not prevent the normal build (e.g. invalid web
-    // assets are reported by finalization after recoverable river checkpoints).
-    let reuse_input = noop::input(&r, &plan).ok();
+        input
+    } else {
+        noop::input(&r, &plan).ok()
+    };
     child("models", &plan)?;
     let report_path = r.output_path.join("build-report.json");
     ordinary(&report_path)?;

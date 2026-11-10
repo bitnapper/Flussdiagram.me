@@ -131,7 +131,7 @@ pub(super) fn update_report(r: &Request, mut receipt: Value) -> Result<(), Strin
     write_receipt(r, &receipt)
 }
 
-pub(super) fn reuse(r: &Request, plan: &Value) -> Option<(Value, Value)> {
+pub(super) fn reuse(r: &Request, input: &str) -> Option<(Value, Value)> {
     if !r.incremental {
         return None;
     }
@@ -146,7 +146,7 @@ pub(super) fn reuse(r: &Request, plan: &Value) -> Option<(Value, Value)> {
         eprintln!("Rust: whole-build reuse unavailable: receipt version changed");
         return None;
     }
-    if receipt["input"] != input(r, plan).ok()? {
+    if receipt["input"] != input {
         eprintln!("Rust: whole-build reuse unavailable: build inputs changed");
         return None;
     }
