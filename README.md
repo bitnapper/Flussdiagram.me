@@ -678,14 +678,23 @@ Für später ist außerdem Internationalisierung vorgesehen: Zahlenformat und De
 
 ## Dokumentation und Wartung
 
-Alle CLI-Programme erläutern ihre Optionen mit `--help`; separate Manpages werden nicht mehr erzeugt oder installiert. [REGIONAL.md](REGIONAL.md) beschreibt den PBF-Build und die Grenzen von `--resume`, [WEB.md](WEB.md) die Veröffentlichung. Weitere Themen: [Katalogkacheln](docs/catalogue-tiles.md), [Build-Größe](docs/build-size.md), [Benachrichtigungen](docs/notifications.md), [Metro-Layout](docs/metro-layout.md), [aktuelle Projektprüfung](docs/project-review-2026-10-11.md), [Rust-Migrationsplan](docs/rust-migration.md) und [Einzugsgebiete](docs/catchments.md).
+Alle CLI-Programme erläutern ihre Optionen mit `--help`; separate Manpages werden nicht mehr erzeugt oder installiert. [REGIONAL.md](REGIONAL.md) beschreibt den PBF-Build und die Grenzen von `--resume`, [WEB.md](WEB.md) die Veröffentlichung. Weitere Themen: [Katalogkacheln](docs/catalogue-tiles.md), [Build-Größe](docs/build-size.md), [Benachrichtigungen](docs/notifications.md), [Metro-Layout](docs/metro-layout.md), [Projektprüfung vom 11. Oktober 2026](docs/project-review-2026-10-11.md), [Rust-Kern-Roadmap](docs/rust-core-roadmap.md) und [Einzugsgebiete](docs/catchments.md).
 
+### Rust-Standard und Python-Referenz
 
-### Vollständiges natives Modell (optional)
+`riverfahrplan` verwendet standardmäßig `--model-backend native`. Die
+Einzelgewässer-CLI beschafft die OSM-Daten in Python. Der Rust-Worker
+berechnet das Modell und erzeugt die Ausgabe. Die Python-Referenz wählt
+man mit `--model-backend python`. Die Fachadapter `rust` und `compare`
+sind ebenfalls verfügbar.
 
-Mit `--model-backend native --rust-command /pfad/zum/worker` berechnen
-Einzel-CLI und Regional-Build die Hydrologie vollständig aus gehaltenem
-Rust-Worker-Zustand. Python bleibt Standard; `rust` und `compare` behalten die
-bisherigen einzelnen Fachadapter. Die Datenbeschaffung und regionale
-Build-Koordination bleiben in Python. Öffentliche Dataset-/PBF-APIs,
-Cache-Verhalten und Grenzen beschreibt [der native Modelleinstieg](docs/native-model-entry-migration.md).
+`riverfahrplan-regional-build` verwendet standardmäßig `--build-engine rust`.
+Auch `make build` und `make incremental` wählen ohne Engine-Konfiguration
+Rust. Der Rust-Build verarbeitet lokale PBFs bis zum fertigen `site/`-Snapshot.
+Den regionalen Python-Referenzpfad wählt man ausdrücklich mit
+`--build-engine python` beziehungsweise mit `BUILD_ENGINE=python` für Make.
+Der optionale GKZ-Import bleibt ein separater Python-Schritt.
+
+Weitere Details stehen in der [Anleitung zur regionalen Rust-CLI](docs/native-regional-cli.md)
+und der [Übersicht der Python-Referenzpfade](docs/python-reference-callers.md).
+Die Dataset-/PBF-APIs beschreibt der [native Modelleinstieg](docs/native-model-entry-migration.md).
