@@ -63,3 +63,18 @@ def test_way_only_waterway_is_rendered_and_catalogued_with_identity(tmp_path):
     assert feature["properties"]["osm_relation_ids"] == []
     assert feature["properties"]["osm_way_ids"] == [335590941]
     assert feature["properties"]["diagram_available"] is True
+
+
+def test_way_only_waterway_records_the_downstream_way(tmp_path):
+    from riverfahrplan.osm import OsmWay
+
+    dataset = way_only_dataset()
+    del dataset.ways[335590941]
+    tags = {"waterway": "stream", "name": "Hornungstalbach"}
+    dataset.ways[10] = OsmWay(10, [3, 2], tags)
+    dataset.ways[20] = OsmWay(20, [2, 1], tags)
+
+    model = process("W10", dataset, tmp_path / "river.json", tmp_path / "river.svg")
+
+    assert model.main_path == [1, 2, 3]
+    assert model.metadata["mouth_way_id"] == 20

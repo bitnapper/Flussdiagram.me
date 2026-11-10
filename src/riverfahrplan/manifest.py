@@ -190,6 +190,10 @@ def manifest_entry_python(case_dir, base_dir):
         receiver_name = receiver.get("name")
         if isinstance(receiver_name, str) and receiver_name:
             entry["mouth_receiver_name"] = receiver_name
+    if wikidata_id.startswith("W"):
+        mouth_way = model.get("metadata", {}).get("mouth_way_id")
+        if type(mouth_way) is int and mouth_way in entry["osm_way_ids"]:
+            entry["mouth_way_id"] = mouth_way
     return entry
 
 

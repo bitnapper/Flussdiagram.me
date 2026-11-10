@@ -866,10 +866,11 @@
       name.textContent = receiver ? `${featureName(feature)} (${receiver})` : featureName(feature);
       const qid = document.createElement("span");
       qid.className = "river-id";
-      qid.textContent = feature.properties.wikidata_id ||
-        (feature.properties.river_id?.startsWith("W")
-          ? `OSM-Way ${feature.properties.river_id.slice(1)}`
-          : `OSM-Relation ${feature.properties.osm_relation_ids[0]}`);
+      const { wikidata_id, river_id, osm_relation_ids, mouth_way_id } = feature.properties;
+      const relation = river_id?.startsWith("R") ? river_id.slice(1) : osm_relation_ids?.[0];
+      qid.textContent = wikidata_id || (relation
+        ? `OSM-Relation ${relation}`
+        : `OSM-Way ${mouth_way_id ?? river_id?.slice(1)}`);
       identity.append(name, qid);
 
       const badge = document.createElement("span");

@@ -55,6 +55,25 @@ fn prune(branches: &mut Vec<Value>, consumed: Value, donor: Option<usize>) -> Re
     *branches = ordered(branches, &plan["keep_indices"])?;
     Ok(())
 }
+fn mouth_way_id(graph: &Value, path: &[Value]) -> Option<i64> {
+    let [mouth, upstream, ..] = path else {
+        return None;
+    };
+    let main_ways = graph["main_way_ids"].as_array()?;
+    let edge = graph["edges"].as_array()?.iter().find(|edge| {
+        edge["nodes"].as_array().is_some_and(|nodes| {
+            nodes.len() == 2
+                && ((&nodes[0] == mouth && &nodes[1] == upstream)
+                    || (&nodes[1] == mouth && &nodes[0] == upstream))
+        })
+    })?;
+    let mut ways = edge["way_ids"]
+        .as_array()?
+        .iter()
+        .filter(|way| main_ways.contains(way));
+    let way = ways.next()?.as_i64()?;
+    ways.next().is_none().then_some(way)
+}
 pub(crate) fn build(
     data: &pbf::Imported,
     state: &Value,
@@ -230,6 +249,11 @@ pub(crate) fn build(
     let identity = state["river_id"]
         .as_str()
         .ok_or("missing final river identity")?;
+    if identity.starts_with('W') {
+        if let Some(way) = mouth_way_id(&state["graph"], path) {
+            metadata["mouth_way_id"] = json!(way);
+        }
+    }
     let mut model = json!({"wikidata_id":identity,"name":state["river_name"],"mouth_node_id":mouth,"source_node_id":source,
         "main_length_km":number(distances.last().ok_or("empty final distances")?)?/1000.,"main_path":path,
         "events":ordered(&events,&plan["event_order"] )?,"branches":ordered(&branches,&plan["branch_order"] )?,
@@ -242,4 +266,26 @@ pub(crate) fn build(
     let mut updates = connections;
     updates["model"] = model;
     Ok(updates)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn mouth_way_uses_the_terminal_main_edge() {
+        let mut graph = json!({
+            "main_way_ids": [10, 20],
+            "edges": [
+                {"nodes": [2, 3], "way_ids": [10]},
+                {"nodes": [1, 2], "way_ids": [20, 30]},
+            ],
+        });
+        let path = [json!(1), json!(2), json!(3)];
+        assert_eq!(mouth_way_id(&graph, &path), Some(20));
+        assert_eq!(mouth_way_id(&graph, &path[..1]), None);
+
+        graph["main_way_ids"] = json!([10, 20, 30]);
+        assert_eq!(mouth_way_id(&graph, &path), None);
+    }
 }

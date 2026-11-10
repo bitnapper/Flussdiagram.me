@@ -882,6 +882,11 @@ def build_river_model(dataset, result, wikidata_id, stage_timings=None,
     )
     if incomplete_side_paths:
         model.metadata["incomplete_side_stream_paths"] = incomplete_side_paths
+    if wikidata_id.startswith("W") and len(path) >= 2:
+        edge = result.graph[path[0]][path[1]]
+        ways = result.main_way_ids.intersection(edge["way_ids"])
+        if len(ways) == 1:
+            model.metadata["mouth_way_id"] = next(iter(ways))
     mark("source_and_finalize_seconds")
     return model
 
