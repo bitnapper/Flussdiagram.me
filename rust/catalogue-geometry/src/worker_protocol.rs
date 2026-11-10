@@ -406,10 +406,7 @@ impl Store {
             serde_json::from_value(request).map_err(|e| e.to_string())?;
         let bytes = request.estimated_retained_bytes()?;
         self.check_area_budget(bytes)?;
-        let (index, result) = crate::areas::Index::from_request(request, bytes)?;
-        self.area_indices.insert(key.clone(), index);
-        self.area_bytes += bytes;
-        Ok(json!({"schema_version":101,"key":key,"estimated_bytes":bytes,"result":result}))
+        self.retain_area_index(key, schema, request, bytes)
     }
     fn area_index_pbf(
         &mut self,
@@ -417,16 +414,6 @@ impl Store {
         schema: u32,
         request: Value,
     ) -> Result<Value, String> {
-        self.area_index_pbf_with_signature(key, schema, request, false)
-            .map(|(result, _)| result)
-    }
-    fn area_index_pbf_with_signature(
-        &mut self,
-        key: String,
-        schema: u32,
-        request: Value,
-        sign_source: bool,
-    ) -> Result<(Value, Option<String>), String> {
         if schema != 103
             || key.is_empty()
             || key.len() > 256
@@ -440,18 +427,21 @@ impl Store {
         // is transient, as with dataset imports; the estimate is not an RSS cap.
         self.check_area_budget(2 * 1024 * 1024)?;
         let request = crate::areas::Request::from_pbf(request)?;
-        let source_signature = sign_source
-            .then(|| request.source_signature())
-            .transpose()?;
         let bytes = request.estimated_retained_bytes()?;
         self.check_area_budget(bytes)?;
+        self.retain_area_index(key, schema, request, bytes)
+    }
+    fn retain_area_index(
+        &mut self,
+        key: String,
+        schema: u32,
+        request: crate::areas::Request,
+        bytes: usize,
+    ) -> Result<Value, String> {
         let (index, result) = crate::areas::Index::from_request(request, bytes)?;
         self.area_indices.insert(key.clone(), index);
         self.area_bytes += bytes;
-        Ok((
-            json!({"schema_version":103,"key":key,"estimated_bytes":bytes,"result":result}),
-            source_signature,
-        ))
+        Ok(json!({"schema_version":schema,"key":key,"estimated_bytes":bytes,"result":result}))
     }
     fn check_area_budget(&self, bytes: usize) -> Result<(), String> {
         let required = self

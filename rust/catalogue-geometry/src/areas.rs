@@ -129,6 +129,43 @@ impl Request {
         }
         Ok(bytes)
     }
+    // Boundary requests built from PBF contain only numeric member references.
+    pub(crate) fn pbf_source_bytes(&self) -> usize {
+        fn vec_bytes<T>(values: &Vec<T>) -> usize {
+            values.capacity().saturating_mul(std::mem::size_of::<T>())
+        }
+        fn tags_bytes(tags: &HashMap<String, String>) -> usize {
+            // Allow for unused buckets and the control bytes as well as the strings.
+            let buckets = tags
+                .capacity()
+                .saturating_mul(2 * (std::mem::size_of::<(String, String)>() + 1));
+            tags.iter().fold(buckets, |bytes, (key, value)| {
+                bytes.saturating_add(key.capacity()).saturating_add(value.capacity())
+            })
+        }
+        let mut bytes = vec_bytes(&self.nodes)
+            .saturating_add(vec_bytes(&self.ways))
+            .saturating_add(vec_bytes(&self.relations))
+            .saturating_add(self.geos_library.capacity())
+            .saturating_add(self.geos_version.capacity());
+        for way in &self.ways {
+            bytes = bytes
+                .saturating_add(vec_bytes(&way.nodes))
+                .saturating_add(tags_bytes(&way.tags));
+        }
+        for relation in &self.relations {
+            bytes = bytes
+                .saturating_add(vec_bytes(&relation.members))
+                .saturating_add(tags_bytes(&relation.tags));
+            for member in &relation.members {
+                bytes = bytes
+                    .saturating_add(member.object_type.as_ref().map_or(0, String::capacity))
+                    .saturating_add(member.role.as_ref().map_or(0, String::capacity));
+            }
+        }
+        bytes
+    }
+
     pub(crate) fn source_signature(&self) -> Result<String, String> {
         let mut hash = crate::dataset_fingerprint::Records::default();
         hash.add("native-area-source-v1")?;

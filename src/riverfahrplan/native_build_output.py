@@ -135,6 +135,8 @@ def statistics(report, elapsed, *, include_overview=True):
     yield 'Abschnitte (Wandzeit; Unterabschnitte nicht zur Gesamtlaufzeit addieren):'
     labels = {'import_seconds':'PBF-Import', 'index_seconds':'Regionalindex',
               'structural_qa_seconds':'Strukturelle QA', 'area_index_seconds':'Gebietsindex',
+              'area_source_seconds':'Grenzdatenimport und Fingerprint',
+              'area_geos_seconds':'GEOS-Gebietsindex',
               'model_process_seconds':'Modellprozess insgesamt',
               'finalization_seconds':'Finalisierung insgesamt',
               'finalization_import_seconds':'PBF-Import der Finalisierung'}
