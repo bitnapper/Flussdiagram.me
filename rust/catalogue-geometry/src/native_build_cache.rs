@@ -349,12 +349,22 @@ pub(super) fn commit(root: &Path, staged: &Path, id: &str) -> Result<(), String>
     Ok(())
 }
 pub(super) fn report(root: &Path, value: &Value) -> Result<(), String> {
+    write_report(root, value.to_string().as_bytes())
+}
+
+pub(super) fn report_with_digest(root: &Path, value: &Value) -> Result<String, String> {
+    let encoded = value.to_string();
+    write_report(root, encoded.as_bytes())?;
+    Ok(format!("{:x}", Sha256::digest(encoded.as_bytes())))
+}
+
+fn write_report(root: &Path, encoded: &[u8]) -> Result<(), String> {
     let mut temporary = tempfile::Builder::new()
         .prefix(".native-build-report-")
         .tempfile_in(root)
         .map_err(|e| e.to_string())?;
     temporary
-        .write_all(value.to_string().as_bytes())
+        .write_all(encoded)
         .map_err(|e| e.to_string())?;
     temporary
         .persist(root.join("build-report.json"))
@@ -365,6 +375,23 @@ pub(super) fn report(root: &Path, value: &Value) -> Result<(), String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn report_digest_matches_the_bytes_of_the_atomic_write() {
+        let root = tempfile::tempdir().unwrap();
+        let path = root.path().join("build-report.json");
+        let mut value = json!({"rivers":[{"name":"Öker\n","status":"ok"}],"completed":true});
+        report(root.path(), &value).unwrap();
+        let original = fs::read(&path).unwrap();
+        let before = report_with_digest(root.path(), &value).unwrap();
+        assert_eq!(fs::read(&path).unwrap(), original);
+        assert_eq!(before, digest(&path).unwrap());
+
+        value["cache"] = json!({"reused":1});
+        let after = report_with_digest(root.path(), &value).unwrap();
+        assert_ne!(before, after);
+        assert_eq!(after, digest(&path).unwrap());
+    }
+
     #[test]
     fn checkpoint_timings_cover_hits_and_both_kinds_of_misses() {
         let root = tempfile::tempdir().unwrap();
