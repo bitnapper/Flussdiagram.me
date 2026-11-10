@@ -63,12 +63,11 @@ fn executable(command: &str) -> Result<PathBuf, String> {
         .find(|p| p.is_file())
         .ok_or("osmium command not found".into())
 }
-fn signature_document(r: &Request) -> Result<Value, String> {
-    let inputs = r
-        .paths
-        .iter()
-        .map(|p| digest(Path::new(p)))
-        .collect::<Result<Vec<_>, _>>()?;
+pub(super) fn input_digests(r: &Request) -> Result<Vec<String>, String> {
+    r.paths.iter().map(|p| digest(Path::new(p))).collect()
+}
+
+fn signature_document(r: &Request, inputs: &[String]) -> Result<Value, String> {
     let mut libraries = BTreeMap::new();
     for library in [
         &r.model_configuration["features"]["geos_library"],
@@ -97,11 +96,15 @@ fn signature_document(r: &Request) -> Result<Value, String> {
 }
 
 pub(super) fn signature(r: &Request) -> Result<String, String> {
-    Ok(hash(&signature_document(r)?))
+    signature_with_inputs(r, &input_digests(r)?)
 }
 
-pub(super) fn signatures(r: &Request) -> Result<(String, String), String> {
-    let mut document = signature_document(r)?;
+pub(super) fn signature_with_inputs(r: &Request, inputs: &[String]) -> Result<String, String> {
+    Ok(hash(&signature_document(r, inputs)?))
+}
+
+pub(super) fn signatures(r: &Request, inputs: &[String]) -> Result<(String, String), String> {
+    let mut document = signature_document(r, inputs)?;
     let global = hash(&document);
     // Whole-file digests still bind finalization and the no-op path. A river
     // instead binds its selected objects and its own links; area freshness is separate.
@@ -479,6 +482,27 @@ mod tests {
         fs::write(renamed, b"changed input").unwrap();
         assert_ne!(signature(&r).unwrap(), original);
     }
+    #[test]
+    fn model_signatures_reuse_input_digests_but_fresh_validation_detects_changes() {
+        let root = tempfile::tempdir().unwrap();
+        let mut r = request(root.path());
+        r.model_configuration["finalize"] = json!({"way_river_ids":[]});
+        let inputs = input_digests(&r).unwrap();
+        let before = signature_with_inputs(&r, &inputs).unwrap();
+        assert_eq!(before, signature(&r).unwrap());
+
+        r.model_configuration["finalize"]["way_river_ids"] =
+            json!([{"way_id":7,"river_id":"QTEST"}]);
+        let (global, river) = signatures(&r, &inputs).unwrap();
+        assert_ne!(global, before);
+        assert_eq!(global, signature(&r).unwrap());
+
+        fs::write(&r.paths[0], b"other").unwrap();
+        assert_ne!(signature(&r).unwrap(), global);
+        assert_eq!(signatures(&r, &inputs).unwrap(), (global, river.clone()));
+        assert_eq!(signatures(&r, &input_digests(&r).unwrap()).unwrap().1, river);
+    }
+
     #[test]
     fn native_runtime_and_companion_contents_bind_cache_identity() {
         let root = tempfile::tempdir().unwrap();
