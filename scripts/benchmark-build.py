@@ -34,8 +34,6 @@ def measure(args):
         raise ValueError("Python lädt ein anderes Projektpaket; im Checkout pip install -e '.[dev]' ausführen")
     if args.regional_backend == 'native' and args.model_backend != 'native':
         raise ValueError('Native regional selection requires --model-backend native')
-    if args.native_worker_reuse and args.regional_backend != 'native':
-        raise ValueError('--native-worker-reuse requires --regional-backend native')
     if (not 0 <= args.native_model_batch_size <= 1024 or
             (args.native_model_batch_size and (args.regional_backend != 'native' or args.jobs != 1))):
         raise ValueError('--native-model-batch-size requires 0..1024, native regional backend and jobs=1 when enabled')
@@ -87,7 +85,6 @@ def measure(args):
               "inputs": inputs, "options": {"jobs": args.jobs, "river_ids": identities,
               "layout_preset": args.layout_preset, "catchments": None,
               "regional_backend": args.regional_backend, "native_cache_mib": args.native_cache_mib,
-              "native_worker_reuse": args.native_worker_reuse,
               "native_model_batch_size": args.native_model_batch_size,
               "native_model_workers": args.native_model_workers,
               "structural_qa_backend": args.structural_qa_backend,
@@ -126,8 +123,6 @@ def measure(args):
                 command.extend(['--native-model-workers', str(args.native_model_workers)])
             if args.native_model_batch_size:
                 command.extend(['--native-model-batch-size', str(args.native_model_batch_size)])
-            if args.native_worker_reuse:
-                command.append("--native-worker-reuse")
             if args.model_backend != "python":
                 command.extend(["--model-backend",args.model_backend])
             if args.model_backend != "python" or args.structural_qa_backend != "python":
@@ -191,7 +186,6 @@ def main(argv=None):
     parser.add_argument("--native-cache-mib", type=int, default=2048)
     parser.add_argument("--native-model-workers", type=int, default=1)
     parser.add_argument("--native-model-batch-size", type=int, default=0)
-    parser.add_argument("--native-worker-reuse", action="store_true")
     parser.add_argument("--rust-command",type=Path)
     parser.add_argument("--jobs", default="14", help="feste Workerzahl; kein auto")
     parser.add_argument("--runs", type=int, default=3)

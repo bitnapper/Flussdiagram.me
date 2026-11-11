@@ -1,5 +1,9 @@
 # Wiederverwendbare native Flussworker
 
+Historischer Stand des Python-Regionalbuilds. Der experimentelle Schalter wurde
+entfernt. Die folgenden Befehle und Messungen beziehen sich auf den damaligen
+Stand. Für reguläre Builds gilt der [native Regionalbuild](native-operational-build.md).
+
 `--native-worker-reuse` aktiviert experimentell einen privaten Rust-Worker pro
 Python-Poolprozess über mehrere Flussjobs. Die Option ist standardmäßig aus:
 Die bisherigen Messungen belegen keinen allgemeinen Zeit-/Speichervorteil.
