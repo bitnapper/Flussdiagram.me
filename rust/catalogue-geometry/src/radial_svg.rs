@@ -376,22 +376,19 @@ fn render(r: &Request) -> Result<String, String> {
         }
         let angle = (index * 360) as f64 / arranged.len() as f64;
         let end = position(angle, reach as f64, cx as f64, cy as f64);
-        let (mut x, mut y) = end;
+        let (x, mut y) = end;
         let alignment = if (x - cx as f64).abs() < 25. {
             y += if y < (cy as f64) {
-                -31. - (22 * lines.len()) as f64
+                -17. - (22 * (lines.len() - 1)) as f64
             } else {
                 31.
             };
             "middle"
-        } else if x > cx as f64 {
-            x += 18.;
-            "start"
         } else {
-            x -= 18.;
-            "end"
+            y += 7. - (11 * (lines.len() - 1)) as f64;
+            if x > cx as f64 { "start" } else { "end" }
         };
-        let height = 22 * (lines.len() + 1);
+        let height = 22 * (lines.len() - 1) + 24;
         labels.push(Label {
             port,
             angle,
@@ -410,30 +407,38 @@ fn render(r: &Request) -> Result<String, String> {
         .map(|l| l.lines.iter().map(|s| s.chars().count()).max().unwrap() * 19)
         .max()
         .unwrap_or(0);
-    let column = (reach + 18).max(middle_width / 2 + 28);
-    for label in &mut labels {
-        if label.alignment == "start" {
-            label.x = (cx + column) as f64;
-        } else if label.alignment == "end" {
-            label.x = cx as f64 - column as f64;
-        }
-    }
     for alignment in ["start", "end"] {
         let mut side: Vec<_> = (0..labels.len())
             .filter(|&i| labels[i].alignment == alignment)
             .collect();
-        side.sort_by(|&a, &b| labels[a].y.total_cmp(&labels[b].y));
-        for pair in side.windows(2) {
-            labels[pair[1]].y = labels[pair[1]]
-                .y
-                .max(labels[pair[0]].y + labels[pair[0]].height as f64 + 8.);
+        side.sort_by(|&a, &b| labels[a].end.1.total_cmp(&labels[b].end.1));
+        let mut next_y = f64::NEG_INFINITY;
+        for index in side {
+            let label = &mut labels[index];
+            label.y = label.y.max(next_y);
+            next_y = label.y + label.height as f64 + 8.;
+            let top = label.y - 19.;
+            let distance = (top - cy as f64)
+                .max(cy as f64 - (top + label.height as f64))
+                .max(0.);
+            // Use the widest part of the pipe envelope at the label's height.
+            let pipe_edge = ((reach * reach) as f64 - distance * distance).max(0.).sqrt();
+            let offset = (label.end.0 - cx as f64)
+                .abs()
+                .max(pipe_edge)
+                .max((middle_width / 2 + 16) as f64)
+                + 12.;
+            label.x = if alignment == "start" {
+                cx as f64 + offset
+            } else {
+                cx as f64 - offset
+            };
         }
     }
     let extent = labels
         .iter()
         .map(|l| {
-            let text_width =
-                (l.lines.iter().map(|s| s.chars().count()).max().unwrap() * 19).max(18 * 14);
+            let text_width = l.lines.iter().map(|s| s.chars().count()).max().unwrap() * 19;
             (l.x - cx as f64).abs()
                 + text_width as f64 / if l.alignment == "middle" { 2. } else { 1. }
                 + 16.
@@ -580,11 +585,14 @@ fn render(r: &Request) -> Result<String, String> {
         let y = label.y;
         let align = label.alignment;
         if align != "middle" {
-            let guide_x = if align == "start" { x - 8. } else { x + 8. };
-            out.push(format!(
-                r##"<path class="label-guide" d="M {:.2} {:.2} L {guide_x:.2} {:.2} L {guide_x:.2} {:.2} L {x:.2} {:.2}"/>"##,
-                end.0, end.1, end.1, y - 6., y - 6.
-            ));
+            let guide_y = y + (11 * (label.lines.len() - 1)) as f64 - 7.;
+            if (x - end.0).abs() > 24. || (guide_y - end.1).abs() > 16. {
+                let guide_x = if align == "start" { x - 4. } else { x + 4. };
+                out.push(format!(
+                    r##"<path class="label-guide" d="M {:.2} {:.2} L {guide_x:.2} {guide_y:.2}"/>"##,
+                    end.0, end.1
+                ));
+            }
         }
         for (i, text) in label.lines.iter().enumerate() {
             out.push(format!(
@@ -593,12 +601,7 @@ fn render(r: &Request) -> Result<String, String> {
                 esc(text)
             ));
         }
-        let label_text = if Some(label.port) == primary {
-            "Primärer Abfluss"
-        } else {
-            role(direction)
-        };
-        out.push(format!(r##"<text class="small" x="{x:.2}" y="{:.2}" text-anchor="{align}">{label_text}</text></a>"##,y+(22*label.lines.len()) as f64));
+        out.push("</a>".into());
     }
     out.push("</svg>".into());
     Ok(out.join("\n"))
