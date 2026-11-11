@@ -32,12 +32,17 @@ def assert_label_bounds(svg):
         x1, y1 = x0 + span, float(texts[-1].get('y')) + 5
         assert left <= x0 < x1 <= left + width
         assert top <= y0 < y1 <= top + height
-        if anchor == 'start':
-            assert x0 > cx + radius + 72
-        elif anchor == 'end':
-            assert x1 < cx - radius - 72
-        else:
-            assert y1 < cy - radius - 72 or y0 > cy + radius + 72
+        dx = max(x0 - cx, cx - x1, 0)
+        dy = max(y0 - cy, cy - y1, 0)
+        assert math.hypot(dx, dy) >= radius + 72
+        assert all(t.get('class') == 'name' for t in texts)
+        assert link.find(ns + 'title').text
+        guide = link.find(ns + 'path[@class="label-guide"]')
+        if guide is not None:
+            commands = guide.get('d').split()
+            assert len(commands) == 6 and commands[0] == 'M' and commands[3] == 'L'
+            pipe = link.find(ns + 'path').get('d').split()
+            assert commands[1:3] == pipe[-2:]
         boxes.append((x0, y0, x1, y1))
     for i, a in enumerate(boxes):
         for b in boxes[i + 1:]:
@@ -65,3 +70,14 @@ def test_native_crowded_labels_match_reference_and_fit(worker, embedded):
                         backend='compare', rust_command=worker)
     assert_label_bounds(svg)
 
+
+
+def test_short_labels_fit_next_to_their_ports_without_guides():
+    data = crowded_data(4, 'Bach')
+    svg = render_radial(data, allow_unresolved=True)
+    root = ET.fromstring(svg)
+    ns = '{http://www.w3.org/2000/svg}'
+    links = root.findall(ns + 'a')
+    assert all(link.find(ns + 'path[@class="label-guide"]') is None for link in links)
+    assert all(link.findtext(ns + 'text').startswith('Bach ') for link in links)
+    assert any('Zufluss' in link.findtext(ns + 'title') for link in links)

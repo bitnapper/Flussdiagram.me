@@ -173,28 +173,33 @@ def render_radial_python(data, primary_outflow=None, *, allow_unresolved=False, 
         end = position(angle, reach)
         lx, ly = end
         if abs(lx - cx) < 25:
-            alignment = 'middle'; ly += -31 - 22 * len(lines) if ly < cy else 31
+            alignment = 'middle'
+            ly += -17 - 22 * (len(lines) - 1) if ly < cy else 31
         else:
-            alignment = 'start' if lx > cx else 'end'; lx += 18 if lx > cx else -18
+            alignment = 'start' if lx > cx else 'end'
+            ly += 7 - 11 * (len(lines) - 1)
         labels.append({'port':port, 'angle':angle, 'end':end, 'x':lx, 'y':ly,
-                       'alignment':alignment, 'lines':lines, 'height':22*(len(lines)+1)})
-    # Separate side columns from both the radial pipes and centered labels.
+                       'alignment':alignment, 'lines':lines, 'height':22*(len(lines)-1)+24})
+    # Keep side labels clear of the pipes and centered labels.
     # A font-size-wide envelope is conservative for system-font glyphs, including
     # CJK/emoji, and is shared exactly with the native renderer.
     middle_width = max((max(map(len, l['lines'])) * 19 for l in labels
                         if l['alignment'] == 'middle'), default=0)
-    column = max(reach + 18, middle_width // 2 + 28)
     for alignment in ('start', 'end'):
-        side = sorted((l for l in labels if l['alignment'] == alignment), key=lambda l:l['y'])
+        side = sorted((l for l in labels if l['alignment'] == alignment), key=lambda l: l['end'][1])
         previous = None
         for label in side:
-            label['x'] = cx + column if alignment == 'start' else cx - column
             if previous:
                 label['y'] = max(label['y'], previous['y'] + previous['height'] + 8)
+            top = label['y'] - 19
+            distance = max(top - cy, cy - (top + label['height']), 0)
+            # Use the widest part of the pipe envelope at the label's height.
+            pipe_edge = math.sqrt(max(0, reach * reach - distance * distance))
+            offset = max(abs(label['end'][0] - cx), pipe_edge, middle_width // 2 + 16) + 12
+            label['x'] = cx + offset if alignment == 'start' else cx - offset
             previous = label
     # Grow symmetrically and shift all geometry so viewBox still starts at x=0.
-    extent = max([cx] + [abs(l['x'] - cx) + max(
-        max(map(len, l['lines'])) * 19, 18 * 14) /
+    extent = max([cx] + [abs(l['x'] - cx) + max(map(len, l['lines'])) * 19 /
         (2 if l['alignment'] == 'middle' else 1) + 16 for l in labels])
     shift = math.ceil(extent) - cx
     cx += shift
@@ -265,12 +270,13 @@ def render_radial_python(data, primary_outflow=None, *, allow_unresolved=False, 
                 output.append(f'<path class="chevron" d="M {mx-ux*4-uy*4:.2f} {my-uy*4+ux*4:.2f} L {mx+ux*3:.2f} {my+uy*3:.2f} L {mx-ux*4+uy*4:.2f} {my-uy*4-ux*4:.2f}"/>')
         lx, ly, alignment = label['x'], label['y'], label['alignment']
         if alignment != 'middle':
-            guide_x = lx - 8 if alignment == 'start' else lx + 8
-            output.append(f'<path class="label-guide" d="M {end[0]:.2f} {end[1]:.2f} L {guide_x:.2f} {end[1]:.2f} L {guide_x:.2f} {ly-6:.2f} L {lx:.2f} {ly-6:.2f}"/>')
+            guide_y = ly + 11 * (len(label['lines']) - 1) - 7
+            if abs(lx - end[0]) > 24 or abs(guide_y - end[1]) > 16:
+                guide_x = lx - 4 if alignment == 'start' else lx + 4
+                output.append(f'<path class="label-guide" d="M {end[0]:.2f} {end[1]:.2f} L {guide_x:.2f} {guide_y:.2f}"/>')
         for index, text in enumerate(label['lines']):
             output.append(f'<text class="name" x="{lx:.2f}" y="{ly+22*index:.2f}" text-anchor="{alignment}">{escape(text)}</text>')
-        label_text = 'Primärer Abfluss' if port is primary else names[kind]
-        output.append(f'<text class="small" x="{lx:.2f}" y="{ly+22*len(label["lines"]):.2f}" text-anchor="{alignment}">{label_text}</text></a>')
+        output.append('</a>')
     output.append('</svg>')
     return '\n'.join(output)
 
