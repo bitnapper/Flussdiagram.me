@@ -1143,15 +1143,23 @@ def unnamed_water_area_model():
 @pytest.mark.parametrize("debug", [False, True])
 def test_unnamed_water_areas_are_events_with_existing_connections(tmp_path, preset, debug):
     output = tmp_path / "unnamed-water.svg"
-    render_svg(unnamed_water_area_model(), output, layout_preset=preset, debug=debug)
+    render_svg(unnamed_water_area_model(), output, layout_preset=preset, debug=debug, legend=True)
     root = ET.parse(output).getroot()
     ns = "{http://www.w3.org/2000/svg}"
+    def check_water_symbol(symbol):
+        assert symbol.get("class") == "event-symbol event-waterbody"
+        assert symbol.find(f"{ns}circle[@class='symbol-backdrop']").get("r") == "12"
+        waves = symbol.find(f"{ns}path[@class='symbol-water']")
+        assert waves.get("d").count("Q ") == 3
+
     for osm_id, count, title in [(60, 1, "Becken"), (61, 2, "Stausee")]:
         passage = root.find(f".//*[@id='passage-way-{osm_id}']")
         assert passage.get("data-osm-way-id") == str(osm_id)
         assert passage.findtext(ns + "title") == title
-        shape = passage.find(ns + "path")
-        assert shape.get("d").count("M ") == count
+        shape = passage.find(f"{ns}g[@class='passage-event']")
+        assert len(shape) == count
+        for symbol in shape:
+            check_water_symbol(symbol)
         label = passage.find(ns + "text")
         if debug:
             assert not (label.text or "").strip()
@@ -1162,6 +1170,11 @@ def test_unnamed_water_areas_are_events_with_existing_connections(tmp_path, pres
     assert root.find(".//*[@id='branch-way-90']") is not None
     for shape_id in ["source-waterbody-shape", "mouth-receiver-shape"]:
         shape = root.find(f".//*[@id='{shape_id}']")
-        assert shape.get("d").count(" A 5 5 ") == 2
+        check_water_symbol(shape)
+    legend = root.find(".//*[@id='legend']")
+    symbols = legend.findall(f"{ns}g[@class='event-symbol event-waterbody']")
+    assert len(symbols) == 4
+    for symbol in symbols:
+        check_water_symbol(symbol)
     for event in ["event-node-1", "event-node-2"]:
         assert root.find(f".//*[@id='{event}']") is not None

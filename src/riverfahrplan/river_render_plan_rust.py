@@ -388,8 +388,29 @@ def validate_branch_geometry(value, model, layout):
                         raise ValueError('invalid native branch flow coordinate') from error
 
 
+def validate_water_area_event(symbol, shape_id=None):
+    from .svg_contract import WATERBODY_EVENT_PATH
+
+    attributes = {'class', 'transform'} | ({'id'} if shape_id is not None else set())
+    number = r'[+-]?[0-9]+\.[0-9]{2}'
+    coordinates = re.fullmatch(rf'translate\(({number}) ({number})\)', symbol.get('transform', ''))
+    if (symbol.tag != 'g' or set(symbol.attrib) != attributes
+            or symbol.get('id') != shape_id or symbol.get('class') != 'event-symbol event-waterbody'
+            or coordinates is None or symbol.text is not None or symbol.tail is not None
+            or len(symbol) != 2):
+        raise ValueError('invalid native water area event')
+    for coordinate in coordinates.groups():
+        finite(float(coordinate))
+    backdrop, waves = symbol
+    if (backdrop.tag != 'circle' or backdrop.attrib != {'class': 'symbol-backdrop', 'r': '12'}
+            or waves.tag != 'path' or waves.attrib != {'class': 'symbol-water', 'd': WATERBODY_EVENT_PATH}
+            or any(len(element) or element.text is not None or element.tail is not None for element in symbol)):
+        raise ValueError('invalid native water area event pictogram')
+
+
 def validate_terminal_geometry(value, model):
-    from .svg_contract import _terminal_geometry_keys, AREA_RECEIVERS, _mouth_confluence_branch
+    from .svg_contract import (_terminal_geometry_keys, AREA_RECEIVERS, _mouth_confluence_branch,
+                               _unnamed_water_area)
     fragments = value['terminal_geometry']
     if type(fragments) is not dict or set(fragments) != _terminal_geometry_keys(model):
         raise ValueError('invalid native terminal geometry schema')
@@ -423,6 +444,11 @@ def validate_terminal_geometry(value, model):
         elif key in {'mouth-co-inflow-path', 'flow-mouth-co-inflow'}:
             if co is None: raise ValueError('unexpected native co-inflow')
             expected_id = key + '-way-' + str(co.way_id)
+        waterbody = {'source-waterbody-shape': model.source_waterbody,
+                     'mouth-receiver-shape': receiver}.get(key)
+        if waterbody is not None and _unnamed_water_area(waterbody.kind, waterbody.name):
+            validate_water_area_event(root, expected_id)
+            continue
         identity = root.find('g') if key.startswith('flow-') else root
         if identity is None or identity.get('id') != expected_id:
             raise ValueError('invalid native terminal identity')
@@ -705,18 +731,13 @@ def validate_passage_shapes(value, model):
         except ElementTree.ParseError as error: raise ValueError('invalid native passage shape XML') from error
         passage = model.passages[index]
         if _unnamed_water_area(passage.kind, passage.label):
-            number = r'[+-]?[0-9]+\.[0-9]{2}'
-            dot = rf'M {number} {number} A 5 5 0 0 1 {number} {number} A 5 5 0 0 1 {number} {number}'
-            path = shape.get('d', '')
             count = 2 if (passage.upstream_km - passage.downstream_km >= 0.25
                           and placement['bottom_y'] - placement['top_y'] >= 28) else 1
-            if (shape.tag != 'path' or len(shape) or shape.text is not None
-                    or set(shape.attrib) != {'class', 'd'}
-                    or shape.get('class') != f'passage-shape passage-shape-{passage.kind} passage-event'
-                    or not re.fullmatch(' '.join([dot] * count), path)):
+            if (shape.tag != 'g' or shape.attrib != {'class': 'passage-event'}
+                    or shape.text is not None or len(shape) != count):
                 raise ValueError('invalid native passage event')
-            for token in re.findall(number, path):
-                finite(float(token))
+            for symbol in shape:
+                validate_water_area_event(symbol)
             continue
         if (shape.tag != 'rect' or len(shape) or shape.text is not None
                 or set(shape.attrib) != {'class', 'x', 'y', 'width', 'height', 'rx'}

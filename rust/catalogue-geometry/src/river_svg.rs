@@ -613,8 +613,7 @@ pub(crate) fn terminals(
     };
     let arc = |id: &str, class: &str, waterbody: &Value, yy: f64, source: bool| {
         if unnamed_water_area(text(waterbody, "kind"), text(waterbody, "name")) {
-            let path = water_area_event_path(xf, yy + if source { -17. } else { 17. });
-            return format!("<path id=\"{id}\" class=\"{class}\" d=\"{path}\"/>");
+            return water_area_event(xf, yy + if source { -17. } else { 17. }, Some(id));
         }
         let rim = yy + if source { -16. } else { 16. };
         let sweep = if source { 0 } else { 1 };
@@ -927,7 +926,7 @@ pub(crate) fn event_symbol(event: &Value, x: &Value, y: f64, prefix: &str) -> St
     let title = event_title(kind);
     let title = escape(title);
     let pictogram = match kind {
-        "waterbody" => "<path class=\"symbol-water\" d=\"M -9 -5 Q -6 -8 -3 -5 T 3 -5 T 9 -5 M -9 1 Q -6 -2 -3 1 T 3 1 T 9 1 M -9 7 Q -6 4 -3 7 T 3 7 T 9 7\"/>",
+        "waterbody" => WATERBODY_PICTOGRAM,
         "waterfall" => "<path class=\"symbol-line\" d=\"M -9 -6 H 9 M -6 -3 V 4 M 0 -3 V 7 M 6 -3 V 4\"/><path class=\"symbol-water\" d=\"M -9 8 H 9\"/>",
         "weir" => "<path class=\"symbol-line\" d=\"M -9 -5 H 9 V -1 L 5 3 L 1 -1 L -3 3 L -7 -1 L -9 1 Z\"/><path class=\"symbol-water\" d=\"M -8 7 H 8\"/>",
         "ford" => "<path class=\"symbol-water\" d=\"M -9 -6 H 9 M -9 6 H 9\"/><circle class=\"symbol-stone\" cx=\"-6\" cy=\"1\" r=\"1.6\"/><circle class=\"symbol-stone\" cx=\"0\" cy=\"-1\" r=\"1.6\"/><circle class=\"symbol-stone\" cx=\"6\" cy=\"1\" r=\"1.6\"/>",
@@ -1084,8 +1083,7 @@ pub(crate) fn legend(model: &Value, plan: &Value) -> Result<Vec<String>, String>
             out.push(format!("<rect class=\"passage-shape passage-shape-{kind}\" x=\"60\" y=\"{}\" width=\"{length}\" height=\"16\" rx=\"8\"/>",raw(yy-8.)));
         }
         if event {
-            let path = water_area_event_path(if area { 110. } else { 70. }, yy);
-            out.push(format!("<path class=\"passage-shape passage-shape-{kind} passage-event\" d=\"{path}\"/>"));
+            out.push(water_area_event(if area { 110. } else { 70. }, yy, None));
         }
         let title = if kind == "rapids" {
             "Stromschnellen"
@@ -1118,8 +1116,7 @@ pub(crate) fn legend(model: &Value, plan: &Value) -> Result<Vec<String>, String>
             text(receiver, "kind")
         };
         if unnamed_water_area(kind, text(receiver, "name")) {
-            let path = water_area_event_path(70., yy);
-            out.push(format!("<path class=\"mouth-receiver-shape receiver-area\" d=\"{path}\"/>"));
+            out.push(water_area_event(70., yy, None));
         } else if ["lake", "pond", "reservoir", "basin", "sea", "water"].contains(&kind) {
             out.push(format!("<rect class=\"mouth-receiver-shape receiver-area\" x=\"60\" y=\"{}\" width=\"55\" height=\"14\" rx=\"7\"/>",raw(yy-7.)));
         } else {
@@ -1158,12 +1155,12 @@ pub(crate) fn legend(model: &Value, plan: &Value) -> Result<Vec<String>, String>
         } else {
             text(waterbody, "kind")
         };
-        let path = if unnamed_water_area(kind, text(waterbody, "name")) {
-            water_area_event_path(70., yy)
+        if unnamed_water_area(kind, text(waterbody, "name")) {
+            out.push(water_area_event(70., yy, None));
         } else {
-            format!("M 60 {} A 27.5 7 0 0 0 115 {}", raw(yy-7.), raw(yy-7.))
-        };
-        out.push(format!("<path class=\"source-waterbody-shape receiver-area\" d=\"{path}\"/>"));
+            let path = format!("M 60 {} A 27.5 7 0 0 0 115 {}", raw(yy-7.), raw(yy-7.));
+            out.push(format!("<path class=\"source-waterbody-shape receiver-area\" d=\"{path}\"/>"));
+        }
         out.push(label(
             yy,
             &format!("Quellgewässer ({})", escape(receiver_title(kind))),
@@ -1432,9 +1429,11 @@ pub(crate) fn unnamed_water_area(kind: &str, name: &str) -> bool {
         && name.trim().is_empty()
 }
 
-fn water_area_event_path(x: f64, y: f64) -> String {
-    let (left, right) = (x - 5., x + 5.);
-    format!("M {left:.2} {y:.2} A 5 5 0 0 1 {right:.2} {y:.2} A 5 5 0 0 1 {left:.2} {y:.2}")
+const WATERBODY_PICTOGRAM: &str = "<path class=\"symbol-water\" d=\"M -9 -5 Q -6 -8 -3 -5 T 3 -5 T 9 -5 M -9 1 Q -6 -2 -3 1 T 3 1 T 9 1 M -9 7 Q -6 4 -3 7 T 3 7 T 9 7\"/>";
+
+fn water_area_event(x: f64, y: f64, id: Option<&str>) -> String {
+    let id = id.map(|id| format!(" id=\"{id}\"")).unwrap_or_default();
+    format!("<g{id} class=\"event-symbol event-waterbody\" transform=\"translate({x:.2} {y:.2})\"><circle class=\"symbol-backdrop\" r=\"12\"/>{WATERBODY_PICTOGRAM}</g>")
 }
 
 /// Surface markup follows the ordered native placements, never object IDs.
@@ -1452,12 +1451,12 @@ pub(crate) fn passage_shape(passage: &Value, placement: &Value, x: f64) -> Resul
             14.
         };
         let span = num(passage, "upstream_km")? - num(passage, "downstream_km")?;
-        let path = if span >= 0.25 && bottom - top >= 28. {
-            format!("{} {}", water_area_event_path(x, top), water_area_event_path(x, bottom))
+        let symbols = if span >= 0.25 && bottom - top >= 28. {
+            format!("{}{}", water_area_event(x, top, None), water_area_event(x, bottom, None))
         } else {
-            water_area_event_path(x, (top + bottom) / 2.)
+            water_area_event(x, (top + bottom) / 2., None)
         };
-        return Ok(format!("<path class=\"passage-shape passage-shape-{} passage-event\" d=\"{path}\"/>", escape(kind)));
+        return Ok(format!("<g class=\"passage-event\">{symbols}</g>"));
     }
     let height = (bottom - top).max(1.);
     let radius = (height / 2.).min(18.);
