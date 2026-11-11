@@ -48,6 +48,10 @@ python3 -m pip install -e '.[dev]'
 riverfahrplan-web-assets dist-germany --waterbody-diagrams
 ```
 
+Der Aufruf verwendet den Rust-Worker aus `BUILD_RUST_COMMAND` (Umgebungsvariable)
+oder standardmäßig `rust/catalogue-geometry/target/release/riverfahrplan-catalogue-geometry`.
+`--rust-command` überschreibt den Pfad.
+
 Dieser Aufruf liest vorhandene Wasserflächen-, Fluss-JSONs und GeoJSONs, erzeugt nur die Kreis-SVGs und aktualisiert Wasserflächendaten, Manifest, Katalog, Web-Index und Website. Es werden keine PBFs geladen und keine Fluss-SVGs neu gerendert. Die Katalogkacheln werden beim Aktualisieren des Webkatalogs ebenfalls abgeglichen. Anschließend den Output wie gewohnt hochladen. `riverfahrplan-web-assets dist-germany` ohne die Option bleibt ein Website-Update ohne Diagrammerzeugung.
 
 ## Faktenabgleich stehender Gewässer

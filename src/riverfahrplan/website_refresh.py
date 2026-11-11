@@ -11,11 +11,11 @@ import shutil
 import subprocess
 import tempfile
 
+from .build_options import DEFAULT_RUST_COMMAND
 from .resources import default_web_dir
 from .web_assets import DEFAULT_SITE_URL, copy_web_assets, build_seo_files
 
 START, END = '<!-- OSM_DATA_START -->', '<!-- OSM_DATA_END -->'
-DEFAULT_RUST_COMMAND = 'rust/catalogue-geometry/target/release/riverfahrplan-catalogue-geometry'
 
 
 def source_section(paths, osmium):

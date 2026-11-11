@@ -16,7 +16,7 @@ Offene Konsistenzpunkte im Faktenabgleich stehen im
 
 Bei stehenden Gewässern wird zusätzlich der Umfang aus der vollständigen OSM-Geometrie geodätisch berechnet, einschließlich Inselufern und aller Teilflächen. Der Faktenabgleich vergleicht ihn mit P2547 und benennt den Berechnungsbezug. Unterschiedlicher Wasserstand, Inseldefinitionen und Kartierungsdetails können Abweichungen verursachen. Der Vergleich ersetzt keine amtliche Messung und verändert keine Wikidata-Aussage.
 
-Nach Installation der neuen Version genügt für vorhandene Builds:
+Nach Installation der neuen Version und mit vorhandenem Rust-Worker genügt für vorhandene Builds:
 
 ```sh
 riverfahrplan-web-assets dist-germany --waterbody-diagrams

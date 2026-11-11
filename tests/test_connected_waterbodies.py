@@ -1,4 +1,6 @@
+from contextlib import nullcontext
 import json
+import os
 from pathlib import Path
 
 import pytest
@@ -162,7 +164,33 @@ def test_geos_error_skips_only_affected_waterbody_and_records_identity(tmp_path,
     assert findings[0]['code'] == 'waterbody_geometry_error'
 
 
-def test_site_update_generates_existing_waterbody_diagrams_without_rerendering_rivers(tmp_path):
+def test_waterbody_cli_uses_one_configured_rust_session(tmp_path, monkeypatch):
+    from riverfahrplan import connected_waterbodies, web_assets, worker_session
+
+    worker = object()
+    calls = []
+
+    def session(command):
+        calls.append(command)
+        return nullcontext(worker)
+
+    def render(output, *, backend, rust_command):
+        assert (output, backend, rust_command) == (tmp_path, "rust", worker)
+        return 1
+
+    monkeypatch.setenv("BUILD_RUST_COMMAND", "configured-worker")
+    monkeypatch.setattr(worker_session, "RustWorkerSession", session)
+    monkeypatch.setattr(connected_waterbodies, "refresh_waterbody_diagrams", render)
+    monkeypatch.setattr(web_assets, "prepare_web_site", lambda *args: ({}, 1))
+    assert web_assets.main([str(tmp_path), "--waterbody-diagrams"]) == 0
+    assert calls == ["configured-worker"]
+
+
+def test_site_update_generates_existing_waterbody_diagrams_without_rerendering_rivers(tmp_path, monkeypatch):
+    worker = os.environ.get("RIVERFAHRPLAN_TEST_RUST_COMMAND")
+    if not worker:
+        pytest.skip("optional Rust worker required")
+    from riverfahrplan import connected_waterbodies
     from riverfahrplan.web_assets import main
     output=tmp_path/'dist'
     build_regional_site(fixture(),output,default_web_dir(),wikidata_ids=['Q1'])
@@ -174,7 +202,12 @@ def test_site_update_generates_existing_waterbody_diagrams_without_rerendering_r
     (output/lake['artifacts'].pop('svg')).unlink()
     lake['diagram_available']=False
     manifest_path.write_text(json.dumps(manifest))
-    assert main([str(output),'--waterbody-diagrams'])==0
+    def forbidden(*args, **kwargs):
+        pytest.fail("Python standing-water geometry or ports were called")
+
+    monkeypatch.setattr(connected_waterbodies, "diagram_data_python", forbidden)
+    monkeypatch.setattr(connected_waterbodies, "_perimeter", forbidden)
+    assert main([str(output), '--waterbody-diagrams', '--rust-command', worker]) == 0
     manifest=json.loads(manifest_path.read_text())
     lake=next(e for e in manifest['rivers'] if e.get('entity_kind')=='waterbody')
     assert lake['diagram_available'] and (output/lake['artifacts']['svg']).is_file()

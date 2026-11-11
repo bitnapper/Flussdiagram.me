@@ -4,12 +4,13 @@ import argparse
 from hashlib import sha256
 from html import escape
 import json
+import os
 from pathlib import Path
 import re
 from urllib.parse import quote, urljoin, urlsplit, urlunsplit
 from xml.sax.saxutils import escape as xml_escape
 
-from .build_options import DEFAULT_SITE_URL
+from .build_options import DEFAULT_RUST_COMMAND, DEFAULT_SITE_URL
 from .resources import default_web_dir
 
 
@@ -566,6 +567,8 @@ def make_parser():
                         help="öffentliche Basis-URL für Canonicals und Sitemap")
     parser.add_argument("--waterbody-diagrams", action="store_true",
                         help="Kreisdiagramme stehender Gewässer aus vorhandenen Build-Artefakten erzeugen (ohne PBF)")
+    parser.add_argument("--rust-command", default=os.environ.get("BUILD_RUST_COMMAND") or DEFAULT_RUST_COMMAND,
+                        help="Rust-Worker für --waterbody-diagrams")
     return parser
 
 
@@ -574,8 +577,10 @@ def main(argv=None):
     try:
         if args.waterbody_diagrams:
             from .connected_waterbodies import refresh_waterbody_diagrams
+            from .worker_session import RustWorkerSession
             print("Gewässerdiagramme: vorhandene Build-Artefakte aufbereiten …", flush=True)
-            diagrams = refresh_waterbody_diagrams(args.output)
+            with RustWorkerSession(args.rust_command) as worker:
+                diagrams = refresh_waterbody_diagrams(args.output, backend="rust", rust_command=worker)
             print(f"Gewässerdiagramme: {diagrams} SVGs erzeugt; Webkatalog aktualisieren …", flush=True)
         _versions, count = prepare_web_site(default_web_dir(), args.output, args.site_url)
     except (OSError, ValueError, json.JSONDecodeError) as exc:
@@ -586,4 +591,4 @@ def main(argv=None):
 
 
 if __name__ == "__main__":
-    main()
+    raise SystemExit(main())
