@@ -293,8 +293,8 @@ pub(super) fn publish(
     let elapsed = SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .map_err(|error| error.to_string())?;
-    let stamp = build_timestamp(elapsed.as_secs());
-    let build = format!("<p>Build-Zeitstempel (UTC): <time datetime=\"{stamp}\">{stamp}</time></p>");
+    let timestamp = build_timestamp(elapsed.as_secs());
+    let build = format!("<p>Build-Zeitstempel (UTC): <time datetime=\"{timestamp}\">{timestamp}</time></p>");
     let legal = inject_source_dates(&legal, &pbf_source_dates(paths, osmium));
     let legal = inject_section(&legal, "<!-- BUILD_TIME_START -->", "<!-- BUILD_TIME_END -->", &build);
     prepared.files.insert("impressum.html".into(), legal.into_bytes());
