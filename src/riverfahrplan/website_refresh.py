@@ -15,6 +15,7 @@ from .resources import default_web_dir
 from .web_assets import DEFAULT_SITE_URL, copy_web_assets, build_seo_files
 
 START, END = '<!-- OSM_DATA_START -->', '<!-- OSM_DATA_END -->'
+DEFAULT_RUST_COMMAND = 'rust/catalogue-geometry/target/release/riverfahrplan-catalogue-geometry'
 
 
 def source_section(paths, osmium):
@@ -37,7 +38,9 @@ def source_section(paths, osmium):
             'nicht das Datum der Diagrammerzeugung:</p><ul>' + ''.join(rows) + '</ul>')
 
 
-def refresh(output, paths=(), *, source=None, osmium='osmium', site_url=DEFAULT_SITE_URL):
+def refresh(output, paths=(), *, source=None, osmium='osmium', site_url=DEFAULT_SITE_URL,
+            rust_command=None):
+    seo_backend = 'rust' if rust_command else 'python'
     output = Path(output)
     if output.is_symlink():
         raise ValueError('Website-Ausgabe darf kein Symlink sein')
@@ -79,7 +82,8 @@ def refresh(output, paths=(), *, source=None, osmium='osmium', site_url=DEFAULT_
                 before, rest = html.split(START, 1)
                 _, after = rest.split(END, 1)
                 legal.write_text(before + START + '\n' + section + '\n' + END + after, encoding='utf-8')
-            count = build_seo_files(stage, versions, site_url)
+            count = build_seo_files(stage, versions, site_url, html_backend=seo_backend,
+                                    sitemap_backend=seo_backend, rust_command=rust_command)
             # Validate every destination before installing any prepared page.
             for path in stage.rglob('*'):
                 relative = path.relative_to(stage)
@@ -106,10 +110,14 @@ def main(argv=None):
     parser.add_argument('--osmium-command', default='osmium')
     parser.add_argument('--site-url', default=DEFAULT_SITE_URL)
     parser.add_argument('--web-assets', type=Path)
+    parser.add_argument('--rust-command', default=os.environ.get('BUILD_RUST_COMMAND') or DEFAULT_RUST_COMMAND,
+                        help='Rust-Worker für HTML, Sitemap und robots.txt')
     args = parser.parse_args(argv)
+    if not args.rust_command:
+        parser.error('--rust-command benötigt einen ausführbaren Rust-Worker')
     try:
         count = refresh(args.output, args.pbf_input, source=args.web_assets,
-                        osmium=args.osmium_command, site_url=args.site_url)
+                        osmium=args.osmium_command, site_url=args.site_url, rust_command=args.rust_command)
     except (OSError, ValueError, subprocess.SubprocessError) as exc:
         print(f'Website-Aktualisierung fehlgeschlagen: {exc}')
         return 1

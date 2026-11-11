@@ -1,5 +1,6 @@
 import fcntl
 from hashlib import sha256
+import os
 from pathlib import Path
 import subprocess
 
@@ -42,6 +43,48 @@ def test_refresh_without_any_model_or_pbf_keeps_data_date(build, monkeypatch):
     assert (site / 'rivers/keep.svg').read_text() == 'unchanged diagram'
     assert (site / 'manifest.json').read_bytes() == manifest
     assert (site / 'sitemap.xml').is_file()
+
+
+@pytest.mark.parametrize('override', [[], ['--rust-command', 'explicit-worker']])
+def test_cli_selects_both_rust_generators(build, monkeypatch, override):
+    root, site, source = build
+    monkeypatch.setenv('BUILD_RUST_COMMAND', 'configured-worker')
+    calls = []
+    original = refresh.build_seo_files
+
+    def generate(stage, versions, site_url, **options):
+        assert stage != site
+        calls.append(options)
+        return original(stage, versions, site_url)
+
+    monkeypatch.setattr(refresh, 'build_seo_files', generate)
+    assert refresh.main(['--output', str(root), '--web-assets', str(source), *override]) == 0
+    assert calls == [{
+        'html_backend': 'rust', 'sitemap_backend': 'rust',
+        'rust_command': 'explicit-worker' if override else 'configured-worker',
+    }]
+
+
+def test_refresh_with_rust_publishes_pages_and_custom_sitemap_url(build, monkeypatch):
+    worker = os.environ.get('RIVERFAHRPLAN_TEST_RUST_COMMAND')
+    if not worker:
+        pytest.skip('optional Rust worker required')
+    from riverfahrplan import web_assets
+
+    def forbidden(*args, **kwargs):
+        pytest.fail('Python SEO generator was called')
+
+    monkeypatch.setattr(web_assets, '_write_seo_html_python', forbidden)
+    monkeypatch.setattr(web_assets, '_write_sitemaps_python', forbidden)
+    root, site, source = build
+    (site / 'manifest.json').write_text('{"rivers":[{"wikidata_id":"Q1","name":"Testfluss"}]}')
+    url = 'https://example.test/subdir/'
+    assert refresh.refresh(root, source=source, site_url=url, rust_command=worker) == 1
+    assert 'saved date' in (site / 'impressum.html').read_text()
+    assert 'Testfluss' in (site / 'rivers/Q1.html').read_text()
+    assert url + 'rivers/Q1.html' in (site / 'sitemap.xml').read_text()
+    assert f'Sitemap: {url}sitemap.xml\n' in (site / 'robots.txt').read_text()
+    assert (site / 'rivers/keep.svg').read_text() == 'unchanged diagram'
 
 
 def test_header_date_is_published_and_only_header_is_read(build, tmp_path, monkeypatch):
