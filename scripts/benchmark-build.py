@@ -18,6 +18,7 @@ import shapely
 
 import riverfahrplan
 from riverfahrplan.build_cache import file_digest, generator_digest, backend_fingerprint
+from riverfahrplan.build_options import validate_python_regional_batch
 
 DEFAULT_IDS = ["Q1644", "Q701512", "Q89992007"]
 ROOT = Path(__file__).resolve().parents[1]
@@ -34,12 +35,8 @@ def measure(args):
         raise ValueError("Python lädt ein anderes Projektpaket; im Checkout pip install -e '.[dev]' ausführen")
     if args.regional_backend == 'native' and args.model_backend != 'native':
         raise ValueError('Native regional selection requires --model-backend native')
-    if (not 0 <= args.native_model_batch_size <= 1024 or
-            (args.native_model_batch_size and (args.regional_backend != 'native' or args.jobs != 1))):
-        raise ValueError('--native-model-batch-size requires 0..1024, native regional backend and jobs=1 when enabled')
-    if (not 1 <= args.native_model_workers <= 32 or
-            (args.native_model_workers > 1 and not args.native_model_batch_size)):
-        raise ValueError('--native-model-workers requires 1..32 and an enabled native model batch')
+    validate_python_regional_batch(args.native_model_batch_size, args.native_model_workers,
+                                  regional_backend=args.regional_backend, jobs=args.jobs)
     if args.native_cache_mib <= 0:
         raise ValueError('Native cache MiB must be positive')
     backend_context = backend_fingerprint({"model":args.model_backend, "structural_qa":args.structural_qa_backend}, args.rust_command)

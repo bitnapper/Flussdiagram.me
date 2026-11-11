@@ -6,6 +6,7 @@ import sys
 import time
 from uuid import uuid4
 
+from .build_options import validate_python_regional_batch
 from .osm import OsmDataset
 from .publication_file_rust import merge_records, read_publication_file
 from .worker_session import RustWorkerSession
@@ -206,14 +207,8 @@ def native_regional_session(function):
         bound.apply_defaults()
         options = bound.arguments
         backend = options['regional_backend']
-        size = options['native_model_batch_size']
-        workers = options['native_model_workers']
-        if (type(workers) is not int or not 1 <= workers <= 32
-                or (workers > 1 and not size)):
-            raise ValueError('native_model_workers requires 1..32 and an enabled native model batch')
-        if (type(size) is not int or not 0 <= size <= 1024
-                or (size and (backend != 'native' or options['jobs'] != 1))):
-            raise ValueError('native_model_batch_size requires 0..1024, native regional backend and jobs=1 when enabled')
+        validate_python_regional_batch(options['native_model_batch_size'], options['native_model_workers'],
+                                      regional_backend=backend, jobs=options['jobs'])
         if backend not in {'python', 'native'}:
             raise ValueError(f'unknown regional backend: {backend}')
         if backend == 'python':
