@@ -1712,18 +1712,28 @@ impl Document<'_> {
         let shapes = arr(self.p, "passage_shapes");
         let interactions = arr(self.p, "passage_interactions");
         let labels = arr(self.p, "passage_labels");
+        let mut passage_events = Vec::new();
         for (i, placement) in arr(self.p, "passage_placements").iter().enumerate() {
+            let index = placement["passage_index"]
+                .as_u64()
+                .ok_or("invalid passage index")? as usize;
+            let passage = &m["passages"][index];
+            let layer = if crate::river_svg::unnamed_water_area(text(passage, "kind"), text(passage, "label")) {
+                &mut passage_events
+            } else {
+                &mut out
+            };
             let parts = containers[i][1]
                 .as_array()
                 .ok_or("invalid passage container")?;
-            out.push(
+            layer.push(
                 parts[0]
                     .as_str()
                     .ok_or("invalid passage opening")?
                     .to_owned(),
             );
-            out.push(parts[1].as_str().ok_or("invalid passage title")?.to_owned());
-            out.push(
+            layer.push(parts[1].as_str().ok_or("invalid passage title")?.to_owned());
+            layer.push(
                 shapes[i][1]
                     .as_str()
                     .ok_or("invalid passage shape")?
@@ -1733,25 +1743,22 @@ impl Document<'_> {
                 .as_array()
                 .ok_or("invalid passage pointers")?
             {
-                out.push(s.as_str().ok_or("invalid passage pointer")?.to_owned());
+                layer.push(s.as_str().ok_or("invalid passage pointer")?.to_owned());
             }
-            out.push(
+            layer.push(
                 labels[i][1]
                     .as_str()
                     .ok_or("invalid passage label")?
                     .to_owned(),
             );
-            out.push(
+            layer.push(
                 parts[2]
                     .as_str()
                     .ok_or("invalid passage closing")?
                     .to_owned(),
             );
             if self.r.debug {
-                let index = placement["passage_index"]
-                    .as_u64()
-                    .ok_or("invalid passage index")? as usize;
-                cards.push(passage_card(&m["passages"][index], self.width())?);
+                cards.push(passage_card(passage, self.width())?);
             }
         }
         out.push("</g>".into());
@@ -1759,6 +1766,7 @@ impl Document<'_> {
             out.push(s.as_str().ok_or("invalid main stem layer")?.to_owned());
         }
         out.push("<g id=\"event-layer\" class=\"svg-layer event-layer\">".into());
+        out.extend(passage_events);
         let containers = arr(self.p, "event_containers");
         let symbols = arr(self.p, "event_symbols");
         let annotations = arr(self.p, "event_annotations");

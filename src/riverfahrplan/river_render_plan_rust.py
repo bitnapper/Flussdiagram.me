@@ -399,13 +399,13 @@ def validate_water_area_event(symbol, shape_id=None):
             or coordinates is None or symbol.text is not None or symbol.tail is not None
             or len(symbol) != 2):
         raise ValueError('invalid native water area event')
-    for coordinate in coordinates.groups():
-        finite(float(coordinate))
+    x, y = (finite(float(coordinate)) for coordinate in coordinates.groups())
     backdrop, waves = symbol
     if (backdrop.tag != 'circle' or backdrop.attrib != {'class': 'symbol-backdrop', 'r': '12'}
             or waves.tag != 'path' or waves.attrib != {'class': 'symbol-water', 'd': WATERBODY_EVENT_PATH}
             or any(len(element) or element.text is not None or element.tail is not None for element in symbol)):
         raise ValueError('invalid native water area event pictogram')
+    return x, y
 
 
 def validate_terminal_geometry(value, model):
@@ -731,13 +731,13 @@ def validate_passage_shapes(value, model):
         except ElementTree.ParseError as error: raise ValueError('invalid native passage shape XML') from error
         passage = model.passages[index]
         if _unnamed_water_area(passage.kind, passage.label):
-            count = 2 if (passage.upstream_km - passage.downstream_km >= 0.25
-                          and placement['bottom_y'] - placement['top_y'] >= 28) else 1
             if (shape.tag != 'g' or shape.attrib != {'class': 'passage-event'}
-                    or shape.text is not None or len(shape) != count):
+                    or shape.text is not None or len(shape) != 1):
                 raise ValueError('invalid native passage event')
-            for symbol in shape:
-                validate_water_area_event(symbol)
+            x, y = validate_water_area_event(shape[0])
+            midpoint = (placement['top_y'] + placement['bottom_y']) / 2
+            if x != value['x'] or abs(y - midpoint) > 0.00501:
+                raise ValueError('native passage event is not centered on the main stem')
             continue
         if (shape.tag != 'rect' or len(shape) or shape.text is not None
                 or set(shape.attrib) != {'class', 'x', 'y', 'width', 'height', 'rx'}

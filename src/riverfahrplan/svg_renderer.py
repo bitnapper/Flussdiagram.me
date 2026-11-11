@@ -1108,11 +1108,8 @@ def _passage_shape_python(placement, x):
     passage = placement["passage"]
     top, bottom = placement["top_y"], placement["bottom_y"]
     if _unnamed_water_area(passage.kind, passage.label):
-        positions = ((top, bottom) if passage.upstream_km - passage.downstream_km >= 0.25
-                     and bottom - top >= 28 else ((top + bottom) / 2,))
-        side = -1 if placement["blocked_sides"] == {1} else 1
-        symbols = "".join(_water_area_event(x + side * 14, y) for y in positions)
-        return f'<g class="passage-event">{symbols}</g>'
+        symbol = _water_area_event(x, (top + bottom) / 2)
+        return f'<g class="passage-event">{symbol}</g>'
     height = max(1, bottom - top)
     width = placement["width"]
     return (f'<rect class="passage-shape passage-shape-{passage.kind}" '
@@ -1197,7 +1194,8 @@ def _passage_containers_python(plan):
 
 def _render_passages(placements, label_sides, label_positions, x, debug, width,
                      label_x_positions=None, passage_shapes=None, passage_interactions=None, passage_labels=None, passage_containers=None):
-    out = []
+    areas = []
+    events = []
     cards = []
     label_x_positions = label_x_positions or {}
     for placement_index, placement in enumerate(placements):
@@ -1218,7 +1216,8 @@ def _render_passages(placements, label_sides, label_positions, x, debug, width,
                                    if passage_containers is None else passage_containers[placement_index])
         leader, hitbox = (_passage_interaction_python(placement, x, sign, label_x, label_y)
                           if passage_interactions is None else passage_interactions[placement_index])
-        out.extend(
+        layer = events if _unnamed_water_area(passage.kind, passage.label) else areas
+        layer.extend(
             [
                 opening,
                 title,
@@ -1230,7 +1229,7 @@ def _render_passages(placements, label_sides, label_positions, x, debug, width,
                 closing,
             ]
         )
-    return out, cards
+    return areas, events, cards
 
 
 def _vertical_geometry(model, visible_branches, visible_events, top, vertical_scale,
@@ -2626,8 +2625,8 @@ def _event_container_python(event):
     return opening, "</g>"
 
 
-def _render_event_layer(model, plan, debug):
-    out = ['<g id="event-layer" class="svg-layer event-layer">']
+def _render_event_layer(model, plan, debug, passage_events=()):
+    out = ['<g id="event-layer" class="svg-layer event-layer">', *passage_events]
     debug_cards = []
 
     for event_index, event in enumerate(plan.visible_events):
@@ -3167,7 +3166,7 @@ def render_svg(
         "</g>",
         '<g id="passage-layer" class="svg-layer passage-layer">',
     ])
-    passage_output, passage_cards = _render_passages(
+    passage_output, passage_events, passage_cards = _render_passages(
         passage_placements,
         flexible_label_sides,
         label_positions,
@@ -3182,7 +3181,7 @@ def render_svg(
     debug_cards.extend(passage_cards)
     out.append("</g>")
     out.extend(_render_main_stem_layer(model, plan))
-    event_output, event_cards = _render_event_layer(model, plan, debug)
+    event_output, event_cards = _render_event_layer(model, plan, debug, passage_events)
     out.extend(event_output)
     debug_cards.extend(event_cards)
 

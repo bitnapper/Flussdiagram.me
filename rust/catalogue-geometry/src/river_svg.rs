@@ -1438,25 +1438,14 @@ fn water_area_event(x: f64, y: f64, id: Option<&str>) -> String {
 
 /// Surface markup follows the ordered native placements, never object IDs.
 pub(crate) fn passage_shape(passage: &Value, placement: &Value, x: f64) -> Result<String, String> {
-    use crate::river_render_plan::{arr, num, text};
+    use crate::river_render_plan::{num, text};
     let width = num(placement, "width")?;
     let top = num(placement, "top_y")?;
     let bottom = num(placement, "bottom_y")?;
     let kind = text(passage, "kind");
     if unnamed_water_area(kind, text(passage, "label")) {
-        let blocked = arr(placement, "blocked_sides");
-        let x = x + if blocked.len() == 1 && blocked[0].as_i64() == Some(1) {
-            -14.
-        } else {
-            14.
-        };
-        let span = num(passage, "upstream_km")? - num(passage, "downstream_km")?;
-        let symbols = if span >= 0.25 && bottom - top >= 28. {
-            format!("{}{}", water_area_event(x, top, None), water_area_event(x, bottom, None))
-        } else {
-            water_area_event(x, (top + bottom) / 2., None)
-        };
-        return Ok(format!("<g class=\"passage-event\">{symbols}</g>"));
+        let symbol = water_area_event(x, (top + bottom) / 2., None);
+        return Ok(format!("<g class=\"passage-event\">{symbol}</g>"));
     }
     let height = (bottom - top).max(1.);
     let radius = (height / 2.).min(18.);

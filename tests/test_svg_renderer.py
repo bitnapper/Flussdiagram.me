@@ -1152,21 +1152,27 @@ def test_unnamed_water_areas_are_events_with_existing_connections(tmp_path, pres
         waves = symbol.find(f"{ns}path[@class='symbol-water']")
         assert waves.get("d").count("Q ") == 3
 
-    for osm_id, count, title in [(60, 1, "Becken"), (61, 2, "Stausee")]:
-        passage = root.find(f".//*[@id='passage-way-{osm_id}']")
+    stem = root.find(".//*[@id='main-stem']")
+    event_layer = root.find(".//*[@id='event-layer']")
+    assert list(root).index(root.find(".//*[@id='main-stem-layer']")) < list(root).index(event_layer)
+    for osm_id, title in [(60, "Becken"), (61, "Stausee")]:
+        passage = event_layer.find(f"./*[@id='passage-way-{osm_id}']")
         assert passage.get("data-osm-way-id") == str(osm_id)
         assert passage.findtext(ns + "title") == title
         shape = passage.find(f"{ns}g[@class='passage-event']")
-        assert len(shape) == count
-        for symbol in shape:
-            check_water_symbol(symbol)
+        assert len(shape) == 1
+        symbol = shape[0]
+        check_water_symbol(symbol)
+        symbol_x, _ = symbol.get("transform").removeprefix("translate(").removesuffix(")").split()
+        assert float(symbol_x) == float(stem.get("x1"))
         label = passage.find(ns + "text")
         if debug:
             assert not (label.text or "").strip()
             assert "ⓘ" in "".join(label.itertext())
         else:
             assert label is None
-    assert root.find(".//*[@id='passage-way-62']").find(ns + "rect") is not None
+    passage_layer = root.find(".//*[@id='passage-layer']")
+    assert passage_layer.find("./*[@id='passage-way-62']").find(ns + "rect") is not None
     assert root.find(".//*[@id='branch-way-90']") is not None
     for shape_id in ["source-waterbody-shape", "mouth-receiver-shape"]:
         shape = root.find(f".//*[@id='{shape_id}']")
