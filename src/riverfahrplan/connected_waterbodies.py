@@ -152,6 +152,11 @@ def refresh_waterbody_diagrams(output_dir, *, backend="python", rust_command=Non
         _write(model_path, model, backend=backend, rust_command=rust_command)
         _write(geometry_path, geojson, backend=backend, rust_command=rust_command)
         count += 1
+    if backend != 'python':
+        from .worker_session import RustWorkerSession
+        if isinstance(rust_command, RustWorkerSession):
+            # Regional catalogue and manifest JSON can exceed the session frame limit.
+            rust_command = rust_command.argv
     _write(output_dir / 'manifest.json', manifest, backend=backend, rust_command=rust_command)
     _write(output_dir / 'catalogue.geojson', catalogue, backend=backend, rust_command=rust_command)
     return count

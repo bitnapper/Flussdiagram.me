@@ -7,6 +7,7 @@ VERTICAL_SCALE_MODES = ("proportional", "uniform")
 WATERWAY_LINK_MODES = ("direct", "host", "none", "standalone")
 LAYOUT_PRESET_NAMES = ("compact", "metro", "wide")
 DEFAULT_SITE_URL = "https://flussdiagram.me/"
+DEFAULT_RUST_COMMAND = "rust/catalogue-geometry/target/release/riverfahrplan-catalogue-geometry"
 
 
 def parse_jobs(value):
