@@ -1,7 +1,7 @@
 //! Complete website finalization inside the owned global snapshot.
 use super::*;
 use serde::Serialize;
-use std::time::UNIX_EPOCH;
+use std::time::{SystemTime, UNIX_EPOCH};
 
 const FONTS: &[&str] = &[
     "fonts/B612-Regular.ttf",
@@ -235,17 +235,37 @@ fn source_dates_html(sources: &[(String, Option<String>)]) -> String {
     html.push_str("</ul>");
     html
 }
-fn inject_source_dates(html: &str, sources: &[(String, Option<String>)]) -> String {
-    const START: &str = "<!-- OSM_DATA_START -->";
-    const END: &str = "<!-- OSM_DATA_END -->";
-    if let Some(start) = html.find(START) {
-        let content = start + START.len();
-        if let Some(end) = html[content..].find(END) {
-            return format!("{}\n{}\n{}", &html[..content], source_dates_html(sources), &html[content+end..]);
+fn inject_section(html: &str, start: &str, end: &str, replacement: &str) -> String {
+    if let Some((before, rest)) = html.split_once(start) {
+        if let Some((_, after)) = rest.split_once(end) {
+            return format!("{before}{start}\n{replacement}\n{end}{after}");
         }
     }
-    // Custom legal templates without the marker remain untouched.
     html.to_owned()
+}
+
+fn inject_source_dates(html: &str, sources: &[(String, Option<String>)]) -> String {
+    inject_section(html, "<!-- OSM_DATA_START -->", "<!-- OSM_DATA_END -->",
+                   &source_dates_html(sources))
+}
+
+fn build_timestamp(epoch_seconds: u64) -> String {
+    let seconds = epoch_seconds % 86_400;
+    let hour = seconds / 3_600;
+    let minute = seconds / 60 % 60;
+    let second = seconds % 60;
+    // Convert Unix days to the Gregorian calendar in March-based 400-year cycles.
+    let days = epoch_seconds / 86_400 + 719_468;
+    let era = days / 146_097;
+    let day_of_era = days % 146_097;
+    let year_of_era = (day_of_era - day_of_era / 1_460 + day_of_era / 36_524
+                       - day_of_era / 146_096) / 365;
+    let day_of_year = day_of_era - (365 * year_of_era + year_of_era / 4 - year_of_era / 100);
+    let march_month = (5 * day_of_year + 2) / 153;
+    let day = day_of_year - (153 * march_month + 2) / 5 + 1;
+    let month = if march_month < 10 { march_month + 3 } else { march_month - 9 };
+    let year = era * 400 + year_of_era + if month <= 2 { 1 } else { 0 };
+    format!("{year:04}-{month:02}-{day:02}T{hour:02}:{minute:02}:{second:02}Z")
 }
 fn pbf_source_dates(paths: &[String], osmium: &str) -> Vec<(String, Option<String>)> {
     paths.iter().map(|path| {
@@ -270,7 +290,14 @@ pub(super) fn publish(
     osmium: &str,
 ) -> Result<Value, String> {
     let legal = text(&prepared.files["impressum.html"])?;
-    prepared.files.insert("impressum.html".into(), inject_source_dates(&legal, &pbf_source_dates(paths, osmium)).into_bytes());
+    let elapsed = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map_err(|error| error.to_string())?;
+    let stamp = build_timestamp(elapsed.as_secs());
+    let build = format!("<p>Build-Zeitstempel (UTC): <time datetime=\"{stamp}\">{stamp}</time></p>");
+    let legal = inject_source_dates(&legal, &pbf_source_dates(paths, osmium));
+    let legal = inject_section(&legal, "<!-- BUILD_TIME_START -->", "<!-- BUILD_TIME_END -->", &build);
+    prepared.files.insert("impressum.html".into(), legal.into_bytes());
     let mut versions = BTreeMap::new();
     for name in FONTS {
         versions.insert(*name, version(&prepared.files[*name]));
@@ -385,6 +412,13 @@ pub(super) fn publish(
 #[cfg(test)]
 mod source_date_tests {
     use super::*;
+    #[test]
+    fn formats_build_timestamp_in_utc() {
+        assert_eq!(build_timestamp(0), "1970-01-01T00:00:00Z");
+        assert_eq!(build_timestamp(1_709_210_096), "2024-02-29T12:34:56Z");
+        assert_eq!(build_timestamp(4_107_542_400), "2100-03-01T00:00:00Z");
+    }
+
     #[test]
     fn validates_header_timestamp_without_build_time_fallback() {
         assert_eq!(source_timestamp("2024-02-29T12:34:56Z\n"), Some("2024-02-29T12:34:56Z"));

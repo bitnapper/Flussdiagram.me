@@ -7,7 +7,8 @@ import subprocess
 import pytest
 
 from riverfahrplan import website_refresh as refresh
-from riverfahrplan.web_assets import FONT_ASSETS, VERSIONED_ASSETS
+from riverfahrplan.web_assets import (BUILD_TIME_MARKERS, FONT_ASSETS, VERSIONED_ASSETS,
+                                    copy_web_assets, read_legal_metadata)
 
 
 @pytest.fixture
@@ -17,7 +18,10 @@ def build(tmp_path):
     site.mkdir(parents=True)
     (root / '.native-build.json').write_text('{}')
     (site / 'manifest.json').write_text('{"rivers":[]}')
-    (site / 'impressum.html').write_text(refresh.START + 'saved date' + refresh.END)
+    build_start, build_end = BUILD_TIME_MARKERS
+    (site / 'impressum.html').write_text(
+        refresh.START + 'saved date' + refresh.END + build_start + 'saved build' + build_end
+    )
     (site / 'rivers').mkdir()
     (site / 'rivers/keep.svg').write_text('unchanged diagram')
     source = tmp_path / 'assets'
@@ -28,9 +32,18 @@ def build(tmp_path):
         path.write_text('asset')
     (source / 'app.css').write_text('\n'.join(f'a{{src:url({name})}}' for name in FONT_ASSETS))
     (source / 'index.html').write_text(''.join(f'<script src="{name}"></script>' for name in VERSIONED_ASSETS))
-    (source / 'impressum.html').write_text('contact' + refresh.START + 'missing' + refresh.END)
+    (source / 'impressum.html').write_text(
+        'contact' + refresh.START + 'missing' + refresh.END + build_start + 'unknown build' + build_end
+    )
     (source / 'datenschutz.html').write_text('privacy')
     return root, site, source
+
+
+def test_copy_assets_preserves_published_dates(build):
+    _, site, source = build
+    copy_web_assets(source, site, legal_metadata=read_legal_metadata(site / 'impressum.html'))
+    legal = (site / 'impressum.html').read_text()
+    assert 'contact' in legal and 'saved date' in legal and 'saved build' in legal
 
 
 def test_refresh_without_any_model_or_pbf_keeps_data_date(build, monkeypatch):
@@ -40,6 +53,7 @@ def test_refresh_without_any_model_or_pbf_keeps_data_date(build, monkeypatch):
     assert refresh.refresh(root, source=source) == 0
     assert 'saved date' in (site / 'impressum.html').read_text()
     assert 'missing' not in (site / 'impressum.html').read_text()
+    assert 'saved build' in (site / 'impressum.html').read_text()
     assert (site / 'rivers/keep.svg').read_text() == 'unchanged diagram'
     assert (site / 'manifest.json').read_bytes() == manifest
     assert (site / 'sitemap.xml').is_file()
@@ -99,6 +113,7 @@ def test_header_date_is_published_and_only_header_is_read(build, tmp_path, monke
     html = (site / 'impressum.html').read_text()
     assert '<time datetime="2026-10-26T21:24:46Z">' in html
     assert 'dach&lt;&amp;.pbf' in html
+    assert 'saved build' in html
 
 
 @pytest.mark.parametrize('stamp', ['2025-02-29T00:00:00Z', '<script>', '2026-10-26T25:00:00Z'])

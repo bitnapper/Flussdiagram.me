@@ -181,7 +181,7 @@ def test_waterbody_cli_uses_one_configured_rust_session(tmp_path, monkeypatch):
     monkeypatch.setenv("BUILD_RUST_COMMAND", "configured-worker")
     monkeypatch.setattr(worker_session, "RustWorkerSession", session)
     monkeypatch.setattr(connected_waterbodies, "refresh_waterbody_diagrams", render)
-    monkeypatch.setattr(web_assets, "prepare_web_site", lambda *args: ({}, 1))
+    monkeypatch.setattr(web_assets, "prepare_web_site", lambda *args, **kwargs: ({}, 1))
     assert web_assets.main([str(tmp_path), "--waterbody-diagrams"]) == 0
     assert calls == ["configured-worker"]
 

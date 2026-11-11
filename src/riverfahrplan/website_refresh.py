@@ -13,9 +13,10 @@ import tempfile
 
 from .build_options import DEFAULT_RUST_COMMAND
 from .resources import default_web_dir
-from .web_assets import DEFAULT_SITE_URL, copy_web_assets, build_seo_files
+from .web_assets import (DEFAULT_SITE_URL, OSM_DATA_MARKERS, build_seo_files,
+                         copy_web_assets, read_legal_metadata)
 
-START, END = '<!-- OSM_DATA_START -->', '<!-- OSM_DATA_END -->'
+START, END = OSM_DATA_MARKERS
 
 
 def source_section(paths, osmium):
@@ -65,23 +66,15 @@ def refresh(output, paths=(), *, source=None, osmium='osmium', site_url=DEFAULT_
                 raise ValueError('Build-Lock darf kein Symlink sein')
             lock = stack.enter_context(lock_path.open('a+b'))
             fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        legal_metadata = read_legal_metadata(site / 'impressum.html')
         if paths:
-            section = source_section(paths, osmium)
-        else:
-            old = (site / 'impressum.html').read_text(encoding='utf-8')
-            if START not in old or END not in old:
-                raise ValueError('Kein gespeicherter Datenstand; ursprüngliche PBF mit --pbf-input angeben')
-            section = old.split(START, 1)[1].split(END, 1)[0]
+            legal_metadata[OSM_DATA_MARKERS] = source_section(paths, osmium)
+        elif OSM_DATA_MARKERS not in legal_metadata:
+            raise ValueError('Kein gespeicherter Datenstand; ursprüngliche PBF mit --pbf-input angeben')
         with tempfile.TemporaryDirectory(prefix='.website-refresh-', dir=root) as temporary:
             stage = Path(temporary)
             shutil.copyfile(site / 'manifest.json', stage / 'manifest.json')
-            versions = copy_web_assets(source, stage)
-            legal = stage / 'impressum.html'
-            html = legal.read_text(encoding='utf-8')
-            if START in html and END in html:
-                before, rest = html.split(START, 1)
-                _, after = rest.split(END, 1)
-                legal.write_text(before + START + '\n' + section + '\n' + END + after, encoding='utf-8')
+            versions = copy_web_assets(source, stage, legal_metadata=legal_metadata)
             count = build_seo_files(stage, versions, site_url, html_backend=seo_backend,
                                     sitemap_backend=seo_backend, rust_command=rust_command)
             # Validate every destination before installing any prepared page.

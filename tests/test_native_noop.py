@@ -116,6 +116,9 @@ def test_mixed_build_reuses_success_errors_and_new_review_baseline(worker, osmiu
 
 
 def test_native_website_can_refresh_without_touching_models(worker, osmium, tmp_path, website_assets):
+    import re
+
+    from riverfahrplan.web_assets import BUILD_TIME_MARKERS, read_legal_metadata
     from riverfahrplan.website_refresh import refresh
     plan, root, source = setup(tmp_path, osmium)
     assets = website_assets[2]
@@ -124,14 +127,21 @@ def test_native_website_can_refresh_without_touching_models(worker, osmium, tmp_
     plan['website'] = {'assets_path': str(assets), 'site_url': 'https://flussdiagram.me/'}
     process = execute(worker, plan)
     assert process.returncode == 0, process.stderr
+    legal_path = root / 'site/impressum.html'
+    legal = legal_path.read_text()
+    build_metadata = read_legal_metadata(legal_path)[BUILD_TIME_MARKERS]
+    assert re.search(r'<time datetime="\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ">', build_metadata)
+    assert source.name in legal
     plan['incremental'] = True
     reused = execute(worker, plan)
     assert reused.returncode == 0, reused.stderr
     assert json.loads(reused.stdout)['cache']['whole_build_reused']
+    assert legal_path.read_text() == legal
     models = {p: p.read_bytes() for p in (root / 'rivers').rglob('*') if p.is_file()}
     diagrams = {p: p.read_bytes() for p in (root / 'site/rivers').rglob('*.svg')}
     refresh(root, [source], source=assets, osmium=osmium)
     assert not (root / '.native-noop-state.json').exists()
     assert all(p.read_bytes() == data for p, data in models.items())
     assert all(p.read_bytes() == data for p, data in diagrams.items())
-    assert 'nicht im PBF-Header angegeben' in (root / 'site/impressum.html').read_text()
+    assert 'nicht im PBF-Header angegeben' in legal_path.read_text()
+    assert read_legal_metadata(legal_path)[BUILD_TIME_MARKERS] == build_metadata

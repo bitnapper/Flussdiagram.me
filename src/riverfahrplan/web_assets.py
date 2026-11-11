@@ -79,18 +79,46 @@ def _read_tree(source, prefix=""):
     return files
 
 
-def copy_web_assets(source, destination):
+OSM_DATA_MARKERS = ("<!-- OSM_DATA_START -->", "<!-- OSM_DATA_END -->")
+BUILD_TIME_MARKERS = ("<!-- BUILD_TIME_START -->", "<!-- BUILD_TIME_END -->")
+
+
+def _legal_section(html, markers):
+    before, start, remaining = html.partition(markers[0])
+    content, end, after = remaining.partition(markers[1])
+    return (before, content.strip(), after) if start and end else None
+
+
+def read_legal_metadata(path):
+    if not path.is_file():
+        return {}
+    html = path.read_text(encoding="utf-8")
+    return {markers: section[1] for markers in (OSM_DATA_MARKERS, BUILD_TIME_MARKERS)
+            if (section := _legal_section(html, markers)) is not None}
+
+
+def copy_web_assets(source, destination, *, legal_metadata=None):
     """Copy the web client and add SHA-256 versions to local asset URLs.
 
     Filenames remain stable so existing deployment scripts and server rules keep
     working. The query value changes automatically whenever the served bytes do.
     Deployment-specific ``config.js`` and generated river artefacts deliberately
     retain stable URLs and must be revalidated by the web server.
+    Callers refreshing an existing site can supply its published legal metadata.
     """
     destination = Path(destination)
     destination.mkdir(parents=True, exist_ok=True)
 
     files = _read_tree(source)
+    if "impressum.html" in files:
+        html = files["impressum.html"].decode("utf-8")
+        for markers, content in (legal_metadata or {}).items():
+            section = _legal_section(html, markers)
+            if section is not None:
+                before, _, after = section
+                start, end = markers
+                html = f"{before}{start}\n{content}\n{end}{after}"
+        files["impressum.html"] = html.encode("utf-8")
 
     versions = {
         asset: content_version(files[asset])
@@ -507,7 +535,8 @@ def _write_object_records(destination, records):
     temporary.replace(cache_path)
 
 
-def prepare_web_site(source, destination, site_url=DEFAULT_SITE_URL, *, object_index_backend="python", sitemap_backend="python", html_backend="python", rust_command=None):
+def prepare_web_site(source, destination, site_url=DEFAULT_SITE_URL, *, object_index_backend="python",
+                     sitemap_backend="python", html_backend="python", rust_command=None, legal_metadata=None):
     """Stage assets and generate every manifest-derived discovery page."""
     destination = Path(destination)
     index = destination / "web-index.json"
@@ -551,7 +580,7 @@ def prepare_web_site(source, destination, site_url=DEFAULT_SITE_URL, *, object_i
         build_object_index(destination, data.get("rivers", []),
             **({} if object_index_backend == "python" else
                {"backend": object_index_backend, "rust_command": rust_command}))
-    versions = copy_web_assets(source, destination)
+    versions = copy_web_assets(source, destination, legal_metadata=legal_metadata)
     river_count = build_seo_files(destination, versions, site_url,
         **({} if sitemap_backend == html_backend == "python" else
            {"sitemap_backend": sitemap_backend, "html_backend": html_backend, "rust_command": rust_command}))
@@ -582,7 +611,9 @@ def main(argv=None):
             with RustWorkerSession(args.rust_command) as worker:
                 diagrams = refresh_waterbody_diagrams(args.output, backend="rust", rust_command=worker)
             print(f"Gewässerdiagramme: {diagrams} SVGs erzeugt; Webkatalog aktualisieren …", flush=True)
-        _versions, count = prepare_web_site(default_web_dir(), args.output, args.site_url)
+        legal_metadata = read_legal_metadata(args.output / "impressum.html")
+        _versions, count = prepare_web_site(default_web_dir(), args.output, args.site_url,
+                                            legal_metadata=legal_metadata)
     except (OSError, ValueError, json.JSONDecodeError) as exc:
         print(f"Fehler: {exc}")
         return 1
