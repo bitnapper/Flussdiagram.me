@@ -1,5 +1,6 @@
 from .svg_contract import (
-    AREA_RECEIVERS, PASSAGE_TITLES, RECEIVER_TITLES, SvgRenderPlan, _event_identity, _event_slug, _mouth_confluence_branch, _terminal_geometry_keys
+    AREA_RECEIVERS, PASSAGE_TITLES, RECEIVER_TITLES, SvgRenderPlan, _event_identity, _event_slug, _mouth_confluence_branch, _terminal_geometry_keys,
+    _unnamed_water_area,
 )
 import math
 import textwrap
@@ -1098,10 +1099,22 @@ def _passage_blocked_sides(placement, branches, branch_signs):
     return blocked
 
 
+def _water_area_event_path(x, y):
+    return (f"M {x - 5:.2f} {y:.2f} A 5 5 0 0 1 {x + 5:.2f} {y:.2f} "
+            f"A 5 5 0 0 1 {x - 5:.2f} {y:.2f}")
+
+
 def _passage_shape_python(placement, x):
     """Reference SVG surface for one already planned passage."""
     passage = placement["passage"]
-    height = max(1, placement["bottom_y"] - placement["top_y"])
+    top, bottom = placement["top_y"], placement["bottom_y"]
+    if _unnamed_water_area(passage.kind, passage.label):
+        positions = ((top, bottom) if passage.upstream_km - passage.downstream_km >= 0.25
+                     and bottom - top >= 28 else ((top + bottom) / 2,))
+        side = -1 if placement["blocked_sides"] == {1} else 1
+        path = " ".join(_water_area_event_path(x + side * 14, y) for y in positions)
+        return f'<path class="passage-shape passage-shape-{passage.kind} passage-event" d="{path}"/>'
+    height = max(1, bottom - top)
     width = placement["width"]
     return (f'<rect class="passage-shape passage-shape-{passage.kind}" '
             f'x="{x - width / 2:.2f}" y="{placement["top_y"]:.2f}" '
@@ -1112,6 +1125,8 @@ def _passage_shape_python(placement, x):
 def _passage_interaction_python(placement, x, sign, label_x, label_y):
     """Reference leader and pointer target for a final passage label."""
     passage = placement["passage"]
+    if _unnamed_water_area(passage.kind, passage.label):
+        return "", ""
     start_x = x + sign * placement["width"] / 2
     middle_y = (placement["top_y"] + placement["bottom_y"]) / 2
     leader = _label_leader(
@@ -1137,7 +1152,10 @@ def _passage_interactions_python(plan):
 
 def _passage_label_python(passage, label_x, label_y, sign, debug):
     """Reference visible passage text, including its optional debug trigger."""
-    label = passage.label or PASSAGE_TITLES.get(passage.kind, passage.kind)
+    unnamed = _unnamed_water_area(passage.kind, passage.label)
+    if unnamed and not debug:
+        return ""
+    label = "" if unnamed else (passage.label or PASSAGE_TITLES.get(passage.kind, passage.kind))
     parts = [escape(label)]
     if debug:
         parts.append(_debug_trigger(f"debug-card-passage-{passage.object_type}-{passage.osm_id}"))
@@ -1529,7 +1547,7 @@ def _render_mouth_receiver(
     if kind in AREA_RECEIVERS:
         out.append(
             _terminal_piece(terminal_geometry, 'mouth-receiver-shape', lambda: f'<path id="mouth-receiver-shape" class="mouth-receiver-shape receiver-area" '
-            f'd="{_terminal_waterbody_arc(x, mouth_y, half_width, source=False)}"/>')
+            f'd="{_terminal_waterbody_path(receiver, x, mouth_y, half_width, source=False)}"/>')
         )
     else:
         if diagonal:
@@ -1618,6 +1636,12 @@ def _terminal_waterbody_arc(x, terminal_y, half_width, *, source):
             f"A {half_width} 16 0 0 {sweep} {x + half_width} {rim_y:.2f}")
 
 
+def _terminal_waterbody_path(waterbody, x, terminal_y, half_width, *, source):
+    if _unnamed_water_area(waterbody.kind, waterbody.name):
+        return _water_area_event_path(x, terminal_y + (-17 if source else 17))
+    return _terminal_waterbody_arc(x, terminal_y, half_width, source=source)
+
+
 def _render_source_waterbody(model, x, source_y, half_width, waterway_link_mode, terminal_geometry=None):
     waterbody = model.source_waterbody
     if waterbody is None:
@@ -1634,7 +1658,7 @@ def _render_source_waterbody(model, x, source_y, half_width, waterway_link_mode,
         _accessible_title(accessible_name),
         _terminal_piece(terminal_geometry, 'source-waterbody-shape', lambda: f'<path id="source-waterbody-shape" '
         f'class="source-waterbody-shape receiver-area" '
-        f'd="{_terminal_waterbody_arc(x, source_y, half_width, source=True)}"/>'),
+        f'd="{_terminal_waterbody_path(waterbody, x, source_y, half_width, source=True)}"/>'),
     ]
     if waterbody.name:
         out.append(
@@ -2006,6 +2030,7 @@ def _build_render_plan_python(
         for placement in passage_placements
     }
     flexible_labels = []
+    flexible_label_sides = {}
     for placement in passage_placements:
         preferred_side = 1 if placement["depth"] % 2 == 0 else -1
         blocked_sides = _passage_blocked_sides(
@@ -2017,6 +2042,10 @@ def _build_render_plan_python(
         allowed_sides = tuple(
             side for side in (-1, 1) if side not in blocked_sides
         ) or (-1, 1)
+        passage = placement["passage"]
+        if not debug and _unnamed_water_area(passage.kind, passage.label):
+            flexible_label_sides[("passage", placement["key"])] = preferred_side
+            continue
         flexible_labels.append(
             (
                 placement["desired_label_y"],
@@ -2042,7 +2071,6 @@ def _build_render_plan_python(
         if event.kind != "mouth":
             preferred_event_side *= -1
 
-    flexible_label_sides = {}
     for desired_y, label_kind, object_key, preferred_side, allowed_sides in sorted(
         flexible_labels,
         key=lambda item: (item[0], item[1], str(item[2])),
@@ -2128,6 +2156,8 @@ def _build_render_plan_python(
             key = ("passage", placement["key"])
             sign = flexible_label_sides[key]
             offset = placement.get("label_offset", placement["width"] / 2 + 12)
+            if _unnamed_water_area(passage.kind, passage.label):
+                continue
             flat.append((key, x + sign * offset, sign, [passage.label or PASSAGE_TITLES.get(passage.kind, passage.kind)]))
         for branch in visible_branches:
             sign = branch_signs[branch.way_id]
@@ -2704,10 +2734,17 @@ def _render_legend_layer_python(model, plan):
     for kind in passage_kinds:
         row += 1
         yy = legend_y + row * 24
-        out.append(
-            f'<rect class="passage-shape passage-shape-{kind}" '
-            f'x="{legend_x}" y="{yy - 8}" width="55" height="16" rx="8"/>'
-        )
+        unnamed = [_unnamed_water_area(p.kind, p.label) for p in model.passages if p.kind == kind]
+        if not all(unnamed):
+            length = 38 if any(unnamed) else 55
+            out.append(
+                f'<rect class="passage-shape passage-shape-{kind}" '
+                f'x="{legend_x}" y="{yy - 8}" width="{length}" height="16" rx="8"/>'
+            )
+        if any(unnamed):
+            event_x = legend_x + (50 if not all(unnamed) else 10)
+            out.append(f'<path class="passage-shape passage-shape-{kind} passage-event" '
+                       f'd="{_water_area_event_path(event_x, yy)}"/>')
         out.append(
             f'<text class="legend-text" x="{legend_x + 70}" y="{yy + 4}">'
             f'Durchflossen: {escape(PASSAGE_TITLES.get(kind, kind))}</text>'
@@ -2727,7 +2764,10 @@ def _render_legend_layer_python(model, plan):
         yy = legend_y + row * 24
         receiver = model.mouth_receiver
         kind = receiver.kind or "unknown"
-        if kind in AREA_RECEIVERS:
+        if _unnamed_water_area(kind, receiver.name):
+            out.append(f'<path class="mouth-receiver-shape receiver-area" '
+                       f'd="{_water_area_event_path(legend_x + 10, yy)}"/>')
+        elif kind in AREA_RECEIVERS:
             out.append(
                 f'<rect class="mouth-receiver-shape receiver-area" x="{legend_x}" '
                 f'y="{yy - 7}" width="55" height="14" rx="7"/>'
@@ -2758,11 +2798,9 @@ def _render_legend_layer_python(model, plan):
         yy = legend_y + row * 24
         waterbody = model.source_waterbody
         kind = waterbody.kind or "unknown"
-        out.append(
-            f'<path class="source-waterbody-shape receiver-area" '
-            f'd="M {legend_x} {yy - 7} A 27.5 7 0 0 0 '
-            f'{legend_x + 55} {yy - 7}"/>'
-        )
+        path = (_water_area_event_path(legend_x + 10, yy) if _unnamed_water_area(kind, waterbody.name)
+                else f"M {legend_x} {yy - 7} A 27.5 7 0 0 0 {legend_x + 55} {yy - 7}")
+        out.append(f'<path class="source-waterbody-shape receiver-area" d="{path}"/>')
         out.append(
             f'<text class="legend-text" x="{legend_x + 70}" y="{yy + 4}">'
             f'Quellgewässer ({escape(RECEIVER_TITLES.get(kind, kind))})</text>'

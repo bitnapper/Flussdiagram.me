@@ -668,6 +668,9 @@ pub(crate) fn run(r: &Request) -> Result<Value, String> {
     }
     for p in result["passage_placements"].as_array().unwrap() {
         let passage = passages[p["passage_index"].as_u64().unwrap() as usize];
+        if crate::river_svg::unnamed_water_area(text(passage, "kind"), text(passage, "label")) {
+            continue;
+        }
         let key = json!(["passage", p["key"]]);
         let sign = get_number(&flex, &key)? as i32;
         let offset = if present(&p["label_offset"]) {

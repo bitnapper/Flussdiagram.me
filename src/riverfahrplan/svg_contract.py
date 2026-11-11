@@ -21,6 +21,10 @@ RECEIVER_TITLES = {
 AREA_RECEIVERS = {"lake", "pond", "reservoir", "basin", "sea", "water"}
 
 
+def _unnamed_water_area(kind, name):
+    return kind in AREA_RECEIVERS and not (name or "").strip()
+
+
 PASSAGE_TITLES = {
     **RECEIVER_TITLES,
     "rapids": "Stromschnellen",

@@ -611,7 +611,11 @@ pub(crate) fn terminals(
     let line = |id: &str, class: &str, yy: f64| {
         format!("<line id=\"{id}\" class=\"{class}\" x1=\"{}\" y1=\"{yy:.2}\" x2=\"{}\" y2=\"{yy:.2}\"/>",x-half,x+half)
     };
-    let arc = |id: &str, class: &str, yy: f64, source: bool| {
+    let arc = |id: &str, class: &str, waterbody: &Value, yy: f64, source: bool| {
+        if unnamed_water_area(text(waterbody, "kind"), text(waterbody, "name")) {
+            let path = water_area_event_path(xf, yy + if source { -17. } else { 17. });
+            return format!("<path id=\"{id}\" class=\"{class}\" d=\"{path}\"/>");
+        }
         let rim = yy + if source { -16. } else { 16. };
         let sweep = if source { 0 } else { 1 };
         format!("<path id=\"{id}\" class=\"{class}\" d=\"M {} {rim:.2} A {half} 16 0 0 {sweep} {} {rim:.2}\"/>",x-half,x+half)
@@ -677,6 +681,7 @@ pub(crate) fn terminals(
                 json!(arc(
                     "mouth-receiver-shape",
                     "mouth-receiver-shape receiver-area",
+                    rec,
                     mouth,
                     false
                 )),
@@ -778,6 +783,7 @@ pub(crate) fn terminals(
             json!(arc(
                 "source-waterbody-shape",
                 "source-waterbody-shape receiver-area",
+                &m["source_waterbody"],
                 source,
                 true
             )),
@@ -1064,7 +1070,23 @@ pub(crate) fn legend(model: &Value, plan: &Value) -> Result<Vec<String>, String>
         row += 1;
         yy = base + row as f64 * 24.;
         let kind = kind.as_str().ok_or("invalid legend passage kind")?;
-        out.push(format!("<rect class=\"passage-shape passage-shape-{kind}\" x=\"60\" y=\"{}\" width=\"55\" height=\"16\" rx=\"8\"/>",raw(yy-8.)));
+        let mut area = false;
+        let mut event = false;
+        for passage in arr(model, "passages").iter().filter(|p| text(p, "kind") == kind) {
+            if unnamed_water_area(kind, text(passage, "label")) {
+                event = true;
+            } else {
+                area = true;
+            }
+        }
+        if area {
+            let length = if event { 38 } else { 55 };
+            out.push(format!("<rect class=\"passage-shape passage-shape-{kind}\" x=\"60\" y=\"{}\" width=\"{length}\" height=\"16\" rx=\"8\"/>",raw(yy-8.)));
+        }
+        if event {
+            let path = water_area_event_path(if area { 110. } else { 70. }, yy);
+            out.push(format!("<path class=\"passage-shape passage-shape-{kind} passage-event\" d=\"{path}\"/>"));
+        }
         let title = if kind == "rapids" {
             "Stromschnellen"
         } else {
@@ -1095,7 +1117,10 @@ pub(crate) fn legend(model: &Value, plan: &Value) -> Result<Vec<String>, String>
         } else {
             text(receiver, "kind")
         };
-        if ["lake", "pond", "reservoir", "basin", "sea", "water"].contains(&kind) {
+        if unnamed_water_area(kind, text(receiver, "name")) {
+            let path = water_area_event_path(70., yy);
+            out.push(format!("<path class=\"mouth-receiver-shape receiver-area\" d=\"{path}\"/>"));
+        } else if ["lake", "pond", "reservoir", "basin", "sea", "water"].contains(&kind) {
             out.push(format!("<rect class=\"mouth-receiver-shape receiver-area\" x=\"60\" y=\"{}\" width=\"55\" height=\"14\" rx=\"7\"/>",raw(yy-7.)));
         } else {
             out.push(format!(
@@ -1133,7 +1158,12 @@ pub(crate) fn legend(model: &Value, plan: &Value) -> Result<Vec<String>, String>
         } else {
             text(waterbody, "kind")
         };
-        out.push(format!("<path class=\"source-waterbody-shape receiver-area\" d=\"M 60 {} A 27.5 7 0 0 0 115 {}\"/>",raw(yy-7.),raw(yy-7.)));
+        let path = if unnamed_water_area(kind, text(waterbody, "name")) {
+            water_area_event_path(70., yy)
+        } else {
+            format!("M 60 {} A 27.5 7 0 0 0 115 {}", raw(yy-7.), raw(yy-7.))
+        };
+        out.push(format!("<path class=\"source-waterbody-shape receiver-area\" d=\"{path}\"/>"));
         out.push(label(
             yy,
             &format!("Quellgewässer ({})", escape(receiver_title(kind))),
@@ -1397,12 +1427,39 @@ pub(crate) fn side_tributary_geometry(
     }
 }
 
+pub(crate) fn unnamed_water_area(kind: &str, name: &str) -> bool {
+    ["lake", "pond", "reservoir", "basin", "sea", "water"].contains(&kind)
+        && name.trim().is_empty()
+}
+
+fn water_area_event_path(x: f64, y: f64) -> String {
+    let (left, right) = (x - 5., x + 5.);
+    format!("M {left:.2} {y:.2} A 5 5 0 0 1 {right:.2} {y:.2} A 5 5 0 0 1 {left:.2} {y:.2}")
+}
+
 /// Surface markup follows the ordered native placements, never object IDs.
 pub(crate) fn passage_shape(passage: &Value, placement: &Value, x: f64) -> Result<String, String> {
-    use crate::river_render_plan::{num, text};
+    use crate::river_render_plan::{arr, num, text};
     let width = num(placement, "width")?;
     let top = num(placement, "top_y")?;
-    let height = (num(placement, "bottom_y")? - top).max(1.);
+    let bottom = num(placement, "bottom_y")?;
+    let kind = text(passage, "kind");
+    if unnamed_water_area(kind, text(passage, "label")) {
+        let blocked = arr(placement, "blocked_sides");
+        let x = x + if blocked.len() == 1 && blocked[0].as_i64() == Some(1) {
+            -14.
+        } else {
+            14.
+        };
+        let span = num(passage, "upstream_km")? - num(passage, "downstream_km")?;
+        let path = if span >= 0.25 && bottom - top >= 28. {
+            format!("{} {}", water_area_event_path(x, top), water_area_event_path(x, bottom))
+        } else {
+            water_area_event_path(x, (top + bottom) / 2.)
+        };
+        return Ok(format!("<path class=\"passage-shape passage-shape-{} passage-event\" d=\"{path}\"/>", escape(kind)));
+    }
+    let height = (bottom - top).max(1.);
     let radius = (height / 2.).min(18.);
     Ok(format!("<rect class=\"passage-shape passage-shape-{}\" x=\"{:.2}\" y=\"{top:.2}\" width=\"{width:.2}\" height=\"{height:.2}\" rx=\"{radius:.2}\"/>",escape(text(passage,"kind")),x-width/2.))
 }
@@ -1436,6 +1493,10 @@ pub(crate) fn passage_interactions(model: &Value, plan: &Value) -> Result<Value,
             .as_u64()
             .ok_or("invalid passage interaction index")? as usize;
         let passage = &model["passages"][index];
+        if unnamed_water_area(text(passage, "kind"), text(passage, "label")) {
+            result.push(json!([index, ["", ""]]));
+            continue;
+        }
         let (sign, lx, ly) = passage_label_coordinates(plan, p)?;
         let x = num(plan, "x")?;
         let width = num(p, "width")?;
@@ -1480,7 +1541,14 @@ pub(crate) fn passage_labels(model: &Value, plan: &Value, debug: bool) -> Result
         } else {
             receiver_title(kind)
         };
-        let label = if text(passage, "label").is_empty() {
+        let unnamed = unnamed_water_area(kind, text(passage, "label"));
+        if unnamed && !debug {
+            result.push(json!([index, ""]));
+            continue;
+        }
+        let label = if unnamed {
+            ""
+        } else if text(passage, "label").is_empty() {
             title
         } else {
             text(passage, "label")
