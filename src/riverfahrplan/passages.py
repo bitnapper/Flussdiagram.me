@@ -666,10 +666,3 @@ def project_way_events(dataset, path, distances, node_events, passages, *, backe
     from .structure_events import project_events
     return project_events(dataset, path, distances, node_events, passages,
                           backend=backend, rust_command=rust_command)
-
-
-def project_structure_relation_events(dataset, path, distances, node_events, *, backend="python", rust_command=None):
-    from .structure_events import project_events
-    return project_events(dataset, path, distances, node_events, (), relations_only=True,
-                          backend=backend, rust_command=rust_command)
-

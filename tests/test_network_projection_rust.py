@@ -10,6 +10,8 @@ import sys
 import networkx as nx
 import pytest
 
+from native_pbf_helpers import read_pbf_graph_rust
+
 from riverfahrplan import network_projection, feature_specs
 from riverfahrplan.graph import GraphResult, build_graph
 from riverfahrplan.hydrology import build_river_model
@@ -157,7 +159,6 @@ def test_shared_rule_extension_applies_to_network_gate_and_semantics(monkeypatch
     ('muehlengraben_terminal_and_lake.json', 'Q89992007'), ('graph_contract_edges.json', 'R100'),
 ])
 def test_existing_pbf_chain_including_projection_matches_python(filename, river_id, worker, osmium, tmp_path):
-    from riverfahrplan.graph_rust import read_pbf_graph_rust
     from riverfahrplan.pbf import load_pbf_dataset, REGIONAL_FILTER_EXPRESSIONS
     source = fixtures.pbf_fixtures.make_pbf(json.loads((fixtures.ROOT / 'tests/fixtures' / filename).read_text()),
                                           tmp_path / 'input.pbf', osmium)
@@ -171,7 +172,6 @@ def test_existing_pbf_chain_including_projection_matches_python(filename, river_
 
 @pytest.mark.parametrize('member_way', [False, True])
 def test_off_path_air_shaft_full_pbf_model(member_way, worker, osmium, tmp_path):
-    from riverfahrplan.graph_rust import read_pbf_graph_rust
     from riverfahrplan.pbf import load_pbf_dataset, REGIONAL_FILTER_EXPRESSIONS
     dataset = reference.load_case('simple_river.json')
     dataset.nodes[50] = OsmNode(50, 10.001, 50.015, {'man_made': 'mineshaft', 'mineshaft_type': 'air', 'disused': 'yes'})

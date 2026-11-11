@@ -10,6 +10,8 @@ import sys
 import networkx as nx
 import pytest
 
+from native_pbf_helpers import read_pbf_graph_rust
+
 from riverfahrplan.graph import build_graph, select_main_path
 from riverfahrplan.hydrology import build_river_model
 from riverfahrplan.osm import OsmNode, OsmRelation, OsmWay
@@ -52,7 +54,6 @@ def test_complete_native_chain_matches_frozen_models(name, filename, river_id, o
     ('muehlengraben_terminal_and_lake.json', 'Q89992007'), ('graph_contract_edges.json', 'R100'),
 ])
 def test_pbf_to_graph_selection_and_positions_match_full_python_model(filename, river_id, worker, osmium, tmp_path):
-    from riverfahrplan.graph_rust import read_pbf_graph_rust
     from riverfahrplan.pbf import load_pbf_dataset, REGIONAL_FILTER_EXPRESSIONS
     source = fixtures.pbf_fixtures.make_pbf(json.loads((fixtures.ROOT / 'tests/fixtures' / filename).read_text()),
                                             tmp_path / 'input.pbf', osmium)

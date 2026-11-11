@@ -9,6 +9,8 @@ import sys
 
 import pytest
 
+from native_pbf_helpers import read_pbf_graph_rust
+
 from riverfahrplan import feature_specs, path_events
 from riverfahrplan.feature_specs import FeatureSpec, FeatureVariant
 from riverfahrplan.graph import build_graph
@@ -49,7 +51,6 @@ def test_full_native_comparison_chain_preserves_frozen_models(name, filename, ri
     ('muehlengraben_terminal_and_lake.json', 'Q89992007'), ('graph_contract_edges.json', 'R100'),
 ])
 def test_pbf_graph_through_point_events_preserves_full_model(filename, river_id, worker, osmium, tmp_path):
-    from riverfahrplan.graph_rust import read_pbf_graph_rust
     from riverfahrplan.pbf import load_pbf_dataset, REGIONAL_FILTER_EXPRESSIONS
     source = fixtures.pbf_fixtures.make_pbf(json.loads((fixtures.ROOT / 'tests/fixtures' / filename).read_text()),
                                             tmp_path / 'input.pbf', osmium)
@@ -143,7 +144,6 @@ def test_features_full_model_and_source_formation_remain_unchanged(worker):
 
 
 def test_all_features_from_actual_pbf_keep_names_kinds_and_positions(worker, osmium, tmp_path):
-    from riverfahrplan.graph_rust import read_pbf_graph_rust
     from riverfahrplan.pbf import load_pbf_dataset, REGIONAL_FILTER_EXPRESSIONS
     source = fixtures.pbf_fixtures.make_pbf(features._feature_dataset().to_overpass_json(), tmp_path / 'features.pbf', osmium)
     dataset = load_pbf_dataset(source, osmium, REGIONAL_FILTER_EXPRESSIONS)

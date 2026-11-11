@@ -8,7 +8,8 @@ import subprocess
 
 import pytest
 
-from riverfahrplan.catalogue_rust import write_pbf_rust_dataset
+from native_pbf_helpers import write_pbf_rust_dataset
+
 from riverfahrplan.osm import OsmDataset
 from riverfahrplan.pbf import BOUNDARY_FILTER_EXPRESSIONS, REGIONAL_FILTER_EXPRESSIONS, load_pbf_dataset
 

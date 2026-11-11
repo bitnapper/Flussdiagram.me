@@ -2,7 +2,6 @@
 import json
 import math
 import os
-from pathlib import Path
 import signal
 import subprocess
 
@@ -138,21 +137,6 @@ def build_graph_rust(dataset, river_id, *, command, timeout=300):
                   "name_key": (w.tags.get("name") or "").strip().casefold()} for w in dataset.ways.values()],
         "relations": [{"id": r.osm_id, "tags": r.tags, "members": r.members} for r in dataset.relations.values()]}
     return _run(command, "--graph", request, timeout)
-
-
-def read_pbf_graph_rust(paths, river_id, *, command, osmium_command="osmium", filters=None, timeout=1800):
-    """Import PBF and construct graph in the same Rust process/dataset."""
-    from .catalogue_rust import unicode_name_contract
-    from .pbf import REGIONAL_FILTER_EXPRESSIONS
-    if os.name != "posix":
-        raise ValueError("Rust-PBF-Graph benötigt POSIX-Prozessgruppen")
-    folds, spaces = unicode_name_contract()
-    request = {"schema_version": 33, "river_id": river_id, "geodesic_runtime":geodesic_runtime_contract(),
-        "paths": [str(Path(p).resolve(strict=True)) for p in paths],
-        "osmium_command": str(osmium_command),
-        "filters": list(REGIONAL_FILTER_EXPRESSIONS if filters is None else filters),
-        "casefold": folds, "whitespace": spaces}
-    return _run(command, "--pbf-graph", request, timeout)
 
 
 def assert_graph_equivalent(expected, actual):

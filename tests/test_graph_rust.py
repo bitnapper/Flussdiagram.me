@@ -12,8 +12,10 @@ from types import SimpleNamespace
 
 import pytest
 
+from native_pbf_helpers import read_pbf_graph_rust
+
 from riverfahrplan.graph import build_graph
-from riverfahrplan.graph_rust import _decode, assert_graph_equivalent, build_graph_rust, read_pbf_graph_rust
+from riverfahrplan.graph_rust import _decode, assert_graph_equivalent, build_graph_rust
 from riverfahrplan.hydrology import build_river_model
 from riverfahrplan.osm import OsmDataset
 from riverfahrplan.pbf import REGIONAL_FILTER_EXPRESSIONS, load_pbf_dataset
