@@ -37,7 +37,7 @@ def run(args, parser, argv):
     if args.quiet and args.verbose:
         parser.error('--quiet und --verbose können nicht kombiniert werden')
     unsupported = {'--model-backend', '--areas-backend', '--structural-qa-backend',
-                   '--regional-backend', '--native-worker-reuse', '--native-model-workers',
+                   '--regional-backend', '--native-model-workers',
                    '--resume', '--standalone-svg', '--stylesheet', '--catchments',
                    '--catchment-cache', '--refresh-catchments', '--catchment-jobs'}
     used = sorted({a.split('=', 1)[0] for a in argv} & unsupported)

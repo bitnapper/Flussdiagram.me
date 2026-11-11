@@ -16,8 +16,7 @@ Die Quelldaten werden einmal in den regionalen Rust-Worker importiert.
 Katalog, QA, Auswahl und Fingerprints laufen im Koordinator wie zuvor.
 Nur kompakte Flussausschnitte und Renderoptionen werden an die Prozesse
 übergeben. Standardmäßig öffnet und schließt jeder neue Flussjob einen eigenen
-Rust-Worker. Optional verwendet `--native-worker-reuse` einen Worker pro
-Poolprozess über mehrere Jobs wieder; siehe [Lebensdauer und Fehlergrenzen](native-worker-reuse.md).
+Rust-Worker.
 Jeder Job liest seine frische Teilmenge direkt aus einer vom Regionalworker
 geschriebenen temporären Datei und führt Modellkomposition und Ausgabe aus. Python serialisiert keinen zweiten OSM-Import für diesen Worker.
 Details: [direkte Übergabe](native-subset-transfer.md).

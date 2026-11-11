@@ -346,9 +346,6 @@ Flüsse: [Publikations-JSON](docs/native-publication-json.md) und
 [JSON-Text ohne Typbaum](docs/native-json-text.md).
 Bei temporären Kachelresten: [Diagnose und Fehlerbericht](docs/native-tile-cleanup.md).
 
-Experimentelle [Wiederverwendung privater Rust-Poolworker](docs/native-worker-reuse.md)
-mit explizitem Schalter, Zustandsprüfung und Neustart nach Fehlern.
-
 Ein separater serieller Modell-Batch ist mit `python -m riverfahrplan.native_batch`
 verfügbar. Er verarbeitet eine Flussliste in Rust und exportiert neutrale Modelle
 mit `batch-report.json`. Im Website-Build ist die Integration experimentell

@@ -168,22 +168,19 @@ def test_worker_change_invalidates_measurement(setup,monkeypatch,tmp_path):
     assert json.loads((output/'benchmark.json').read_text())['status']=='failed'
 
 
-@pytest.mark.parametrize('reuse', [False, True])
 @pytest.mark.parametrize('structural_backend', ['python', 'rust', 'compare'])
 @pytest.mark.parametrize('jobs', ['1', '2'])
-def test_retained_regional_flags_are_recorded_and_forwarded(setup, monkeypatch, tmp_path, structural_backend, jobs, reuse):
+def test_retained_regional_flags_are_recorded_and_forwarded(setup, monkeypatch, tmp_path, structural_backend, jobs):
     _, output, calls, args = setup
     worker = tmp_path/'worker'
     worker.write_text('binary')
     monkeypatch.setattr(benchmark, 'backend_fingerprint', lambda components, command: {'components': components})
     assert benchmark.main([*args, '--model-backend', 'native', '--rust-command', str(worker),
                            '--regional-backend', 'native', '--native-cache-mib', '6144', '--jobs', jobs,
-                           '--structural-qa-backend', structural_backend, *(['--native-worker-reuse'] if reuse else [])]) == 0
+                           '--structural-qa-backend', structural_backend]) == 0
     report = json.loads((output/'benchmark.json').read_text())
     assert report['backends']['regional_backend'] == 'native'
     assert report['options']['native_cache_mib'] == 6144
-    assert report['options']['native_worker_reuse'] == reuse
-    assert all(('--native-worker-reuse' in c) == reuse for c in calls)
     assert report['options']['structural_qa_backend'] == structural_backend
     assert report['options']['jobs'] == (jobs if jobs == 'auto' else int(jobs))
     assert report['backends']['components']['structural_qa'] == structural_backend
@@ -197,12 +194,6 @@ def test_retained_regional_flags_are_recorded_and_forwarded(setup, monkeypatch, 
 def test_invalid_retained_regional_options_do_not_start_build(setup, options):
     _, output, calls, args = setup
     assert benchmark.main([*args, '--regional-backend', 'native', *options]) == 1
-    assert not calls and not output.exists()
-
-
-def test_reuse_requires_native_region(setup):
-    _, output, calls, args = setup
-    assert benchmark.main([*args, '--native-worker-reuse']) == 1
     assert not calls and not output.exists()
 
 

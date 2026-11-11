@@ -40,8 +40,6 @@ def make_parser():
                         help="1–32 Rust-Modellthreads; >1 benötigt aktivierten nativen Modell-Batch (Standard: 1)")
     parser.add_argument("--native-model-batch-size", type=int, default=0,
                         help="experimentell: 1–1024 Modelle je Rust-Batch, benötigt native und jobs=1; 0: aus")
-    parser.add_argument("--native-worker-reuse", action="store_true",
-                        help="experimentell: private Rust-Worker über parallele native Flussjobs wiederverwenden")
     parser.add_argument("--rust-command", type=Path, help="Pfad zum nativen Worker")
     parser.add_argument("--structural-qa-backend", choices=["python", "rust", "compare"], default="python",
                         help="Strukturprüfung; rust ermöglicht native PBF-Vorbereitung ohne vollständige Python-Region")

@@ -11,15 +11,14 @@ from test_graph_rust import worker, osmium, pbf_fixtures
 from test_native_regional_driver import artifacts, boundary, data
 
 
-@pytest.mark.parametrize('reuse', [False, True])
 @pytest.mark.parametrize('direct_pbf', [False, True])
 @pytest.mark.parametrize('jobs', [2, 'auto'])
-def test_spawned_build_matches_serial(reuse, direct_pbf, jobs, worker, osmium, tmp_path, monkeypatch):
+def test_spawned_build_matches_serial(direct_pbf, jobs, worker, osmium, tmp_path, monkeypatch):
     dataset = data()
     options = dict(wikidata_ids=['QOTHER', 'QTEST'], model_backend='native',
                    regional_backend='native', structural_qa_backend='rust',
                    boundary_dataset=boundary(), standalone_svg=True,
-                   available_memory_mib=4096, native_worker_reuse=reuse)
+                   available_memory_mib=4096)
     if direct_pbf:
         source = pbf_fixtures.make_pbf(dataset.to_overpass_json(), tmp_path/'input.pbf', osmium)
         options.update(native_region_pbf_paths=[source], osmium_command=osmium)
@@ -53,14 +52,6 @@ def test_spawned_build_matches_serial(reuse, direct_pbf, jobs, worker, osmium, t
     assert artifacts(tmp_path/'parallel') == artifacts(tmp_path/'serial')
     metrics = json.loads((tmp_path/'parallel/build-metrics.json').read_text())
     assert metrics['jobs'] == 2
-    assert metrics['native_worker_reuse'] == reuse
-    if reuse:
-        assert all(row['native_worker']['reusable_after_job']
-                   and not any(row['native_worker']['retained_after_job'].values())
-                   for row in metrics['rivers'])
-    else:
-        assert all('native_worker' not in row for row in metrics['rivers'])
-    assert all('_native_worker' not in row for row in actual['rivers'])
     assert all('native_import_seconds' not in r['phase_seconds']['model_stages_seconds']
                and r['phase_seconds']['native_subset_import_seconds'] >= 0
                and r['preparation_phase_seconds']['native_subset_transfer_bytes'] > 0
@@ -69,7 +60,7 @@ def test_spawned_build_matches_serial(reuse, direct_pbf, jobs, worker, osmium, t
 
 def test_cache_reused_across_job_counts_without_starting_pool(worker, tmp_path, monkeypatch):
     options = dict(wikidata_ids=['QTEST', 'QOTHER'], model_backend='native',
-                   regional_backend='native', rust_command=worker, incremental=True, native_worker_reuse=True)
+                   regional_backend='native', rust_command=worker, incremental=True)
     target = tmp_path/'site'
     initial = regional.build_regional_site(data(), target, default_web_dir(), jobs=2, **options)
     assert initial['summary']['reused_rivers'] == 0
@@ -101,7 +92,7 @@ def test_parallel_river_failure_and_publication_failure_preserve_caller(worker, 
         session.put('caller', {'keep': 1})
         before = session.stats()
         options = dict(wikidata_ids=['QTEST', 'QMISSING', 'QOTHER'], jobs=2,
-                       model_backend='native', regional_backend='native', rust_command=session, native_worker_reuse=True)
+                       model_backend='native', regional_backend='native', rust_command=session)
         report = regional.build_regional_site(data(), tmp_path/'site', default_web_dir(), **options)
         assert report['summary']['failed_rivers'] == 1
         assert report['summary']['rendered_rivers'] == 2
