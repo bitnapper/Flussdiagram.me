@@ -49,6 +49,16 @@ def osmium():
     return str(Path(command).resolve())
 
 
+@pytest.mark.parametrize("field,intervals", [
+    ("matched_km_range", lambda end: [0.05, end]),
+    ("underground_main_sections", lambda end: [[0.05, end]]),
+])
+def test_reference_comparison_tolerates_rounding_in_kilometer_intervals(field, intervals):
+    expected = {field: intervals(0.85)}
+    assert reference.differences(expected, {field: intervals(0.85 + 5e-10)}) == []
+    assert reference.differences(expected, {field: intervals(0.85 + 2e-9)})
+
+
 @pytest.mark.parametrize("name,filename,river_id,old", reference.CASES)
 def test_native_graph_and_full_model_match_frozen_reference(name, filename, river_id, old, worker):
     dataset = reference.load_case(filename, old)

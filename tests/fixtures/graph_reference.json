@@ -4733,7 +4733,8 @@
             "unresolved_side_stream_components": [],
             "source_waterbody_candidates": [],
             "source_formation_candidates": [],
-            "source_formation_rejected_reason": null
+            "source_formation_rejected_reason": null,
+            "mouth_way_id": 323027052
           },
           "source": {
             "kind": "diversion",
