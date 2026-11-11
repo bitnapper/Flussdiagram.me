@@ -14,6 +14,8 @@ Die Oberfläche zeigt eine aus der vorhandenen OSM-Geometrie geodätisch berechn
 
 Wikidata-Bilder werden beim Öffnen der Ansicht live geladen. `P5252` (Winteransicht) hat im meteorologischen Winter Vorrang vor `P18`: Dezember bis Februar auf der Nordhalbkugel, Juni bis August auf der Südhalbkugel. Maßgeblich ist die Lage des ausgewählten Gewässers, nicht die Lage des Besuchers; der Monat stammt aus dessen Browserzeit. In den Tropen (zwischen den Wendekreisen) oder bei unbekannter Lage wird keine Winterumschaltung angenommen. Wenn keine Winteransicht angegeben oder die Commons-Datei nicht verfügbar ist, wird das normale Bild versucht. Commons-Bildnachweis, Lizenz und Bildunterschrift nutzen die vorhandene Verarbeitung. Ein neuer Build zum Jahreszeitenwechsel ist nicht erforderlich.
 
+Unbenannte Wasserflächen erscheinen im Flussdiagramm als Ereignispunkte. Bei einem modellierten Abschnitt von mindestens 250 Metern und ausreichend Platz im Diagramm markieren zwei Punkte die Grenzen. Quell- und Mündungsgewässer erhalten einen Punkt am jeweiligen Flussende. Gewässertyp und OSM-Identität sind am Symbol abrufbar. Abzweige bleiben an ihren modellierten Anschlüssen.
+
 Die Webseite verknüpft dargestellte Wasserflächen beim Laden des SVG anhand ihrer OSM-Identität mit dem aktuellen Katalog. Das gilt auch für gecachte Diagramme und Wasserflächen ohne Wikidata-ID. Nur eindeutig im Katalog vorhandene Wasserflächen werden verlinkt; fehlende oder mehrdeutige Einträge bleiben normale Diagrammobjekte.
 
 ## Geometriediagnosen

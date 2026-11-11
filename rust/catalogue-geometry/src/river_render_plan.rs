@@ -490,6 +490,7 @@ pub(crate) fn run_request(
     });
     let mut placements = Vec::new();
     let mut flexible = Vec::new();
+    let mut flex_sides = BTreeMap::new();
     for i in passage_order {
         let p = passages[i];
         let lo = num(p, "downstream_km")?;
@@ -534,13 +535,19 @@ pub(crate) fn run_request(
         if allowed.is_empty() {
             allowed = vec![-1, 1];
         }
-        flexible.push(Flexible {
-            y: desired,
-            kind: "passage",
-            object: key.clone(),
-            preferred: if depth % 2 == 0 { 1 } else { -1 },
-            allowed,
-        });
+        let preferred = if depth % 2 == 0 { 1 } else { -1 };
+        if !r.debug && crate::river_svg::unnamed_water_area(text(p, "kind"), text(p, "label")) {
+            let label_key = json!(["passage", key]);
+            flex_sides.insert(key_token(&label_key), (label_key, preferred));
+        } else {
+            flexible.push(Flexible {
+                y: desired,
+                kind: "passage",
+                object: key.clone(),
+                preferred,
+                allowed,
+            });
+        }
         placements.push(json!({"passage_index":i,"key":key,"depth":depth,"width":pw,"top_y":top_y,"bottom_y":bottom_y,"desired_label_y":desired,"blocked_sides":blocked}));
     }
     let mut preferred = -1;
@@ -562,7 +569,6 @@ pub(crate) fn run_request(
             .then_with(|| a.kind.cmp(b.kind))
             .then_with(|| py_repr(&a.object).cmp(&py_repr(&b.object)))
     });
-    let mut flex_sides = BTreeMap::new();
     let mut event_sides = BTreeMap::new();
     for f in &flexible {
         let side = choose(&candidates, f);

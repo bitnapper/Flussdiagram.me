@@ -1122,3 +1122,46 @@ def test_direction_palette_matches_standing_water_and_web():
         assert color in river and color in web and color in lake
     for selector in ('branch-tributary','branch-distributary','source-donor-line','transfer-source','transfer-destination'):
         assert selector in river and selector in web
+
+
+def unnamed_water_area_model():
+    return RiverModel(
+        "Q1", "Testfluss", 1, 2, 10., [1, 2],
+        events=[RiverEvent(1, 0, "mouth", ""), RiverEvent(2, 10, "source", "")],
+        branches=[RiverBranch(90, "distributary", "Ausleitung", 7, 4.05, side="right")],
+        passages=[
+            RiverPassage("way", 60, "basin", None, 6, 7, 4., 4.05),
+            RiverPassage("way", 61, "reservoir", None, 8, 9, 6., 8.),
+            RiverPassage("way", 62, "lake", "Mühlenteich", 10, 11, 2., 3.),
+        ],
+        source_waterbody=MouthReceiver("way", 63, None, "pond"),
+        mouth_receiver=MouthReceiver("relation", 64, None, "lake"),
+    )
+
+
+@pytest.mark.parametrize("preset", ["compact", "wide", "metro"])
+@pytest.mark.parametrize("debug", [False, True])
+def test_unnamed_water_areas_are_events_with_existing_connections(tmp_path, preset, debug):
+    output = tmp_path / "unnamed-water.svg"
+    render_svg(unnamed_water_area_model(), output, layout_preset=preset, debug=debug)
+    root = ET.parse(output).getroot()
+    ns = "{http://www.w3.org/2000/svg}"
+    for osm_id, count, title in [(60, 1, "Becken"), (61, 2, "Stausee")]:
+        passage = root.find(f".//*[@id='passage-way-{osm_id}']")
+        assert passage.get("data-osm-way-id") == str(osm_id)
+        assert passage.findtext(ns + "title") == title
+        shape = passage.find(ns + "path")
+        assert shape.get("d").count("M ") == count
+        label = passage.find(ns + "text")
+        if debug:
+            assert not (label.text or "").strip()
+            assert "ⓘ" in "".join(label.itertext())
+        else:
+            assert label is None
+    assert root.find(".//*[@id='passage-way-62']").find(ns + "rect") is not None
+    assert root.find(".//*[@id='branch-way-90']") is not None
+    for shape_id in ["source-waterbody-shape", "mouth-receiver-shape"]:
+        shape = root.find(f".//*[@id='{shape_id}']")
+        assert shape.get("d").count(" A 5 5 ") == 2
+    for event in ["event-node-1", "event-node-2"]:
+        assert root.find(f".//*[@id='{event}']") is not None

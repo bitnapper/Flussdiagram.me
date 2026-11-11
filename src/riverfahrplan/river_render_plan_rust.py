@@ -165,7 +165,10 @@ def validate(value, model, layout, request):
         known_keys.update(('side_tributary', branch.way_id, c.way_id) for c in branch.side_tributaries)
         known_keys.update(('side_event', branch.way_id, *event_id(e)) for e in branch.side_events)
     positions = {key(k): finite(v) for k, v in value['label_positions']}
-    if not flexible_keys <= set(positions) <= known_keys:
+    from .svg_contract import _unnamed_water_area
+    hidden_passages = {('passage', (p.object_type, p.osm_id)) for p in model.passages
+                       if not request['debug'] and _unnamed_water_area(p.kind, p.label)}
+    if not (flexible_keys - hidden_passages) <= set(positions) <= known_keys:
         raise ValueError('native label position identities do not match model')
     # The reference spreading algorithm can extend dense labels into the
     # footer. Keep those finite baselines byte-identical in this migration.
@@ -600,7 +603,7 @@ def validate_passage_containers(value, model):
 
 
 def validate_passage_labels(value, model, request):
-    from .svg_contract import PASSAGE_TITLES
+    from .svg_contract import PASSAGE_TITLES, _unnamed_water_area
     entries, placements = value['passage_labels'], value['passage_placements']
     if type(entries) is not list or len(entries) != len(placements):
         raise ValueError('invalid native passage label list')
@@ -610,11 +613,16 @@ def validate_passage_labels(value, model, request):
                 or entry[0] != index or type(entry[1]) is not str):
             raise ValueError('invalid native passage label identity/markup')
         markup = entry[1]
+        passage = model.passages[index]
+        unnamed = _unnamed_water_area(passage.kind, passage.label)
+        if unnamed and not request['debug']:
+            if markup:
+                raise ValueError('unexpected unnamed passage label')
+            continue
         if '<!' in markup or '<?' in markup:
             raise ValueError('invalid native passage label declaration')
         try: root = ElementTree.fromstring(markup)
         except ElementTree.ParseError as error: raise ValueError('invalid native passage label XML') from error
-        passage = model.passages[index]
         slug = f'{passage.object_type}-{passage.osm_id}'
         side = next((v for k, v in value['flexible_label_sides'] if k == ['passage', p['key']]), None)
         if (root.tag != 'text' or set(root.attrib) != {'id', 'class', 'x', 'y', 'text-anchor'}
@@ -627,7 +635,7 @@ def validate_passage_labels(value, model, request):
             if not re.fullmatch(r'[+-]?[0-9]+\.[0-9]{2}', text):
                 raise ValueError('invalid native passage label coordinate')
             finite(float(text))
-        label = passage.label or PASSAGE_TITLES.get(passage.kind, passage.kind)
+        label = '' if unnamed else (passage.label or PASSAGE_TITLES.get(passage.kind, passage.kind))
         # XML normalizes literal carriage returns when parsing; output bytes do not.
         label = label.replace('\r\n', '\n').replace('\r', '\n')
         expected_text = label + (' ' if request['debug'] else '')
@@ -645,6 +653,7 @@ def validate_passage_labels(value, model, request):
 
 
 def validate_passage_interactions(value, model):
+    from .svg_contract import _unnamed_water_area
     entries, placements = value['passage_interactions'], value['passage_placements']
     if type(entries) is not list or len(entries) != len(placements):
         raise ValueError('invalid native passage interaction list')
@@ -657,6 +666,10 @@ def validate_passage_interactions(value, model):
             raise ValueError('invalid native passage interaction identity/markup')
         passage = model.passages[index]
         slug = f'{passage.object_type}-{passage.osm_id}'
+        if _unnamed_water_area(passage.kind, passage.label):
+            if entry[1] != ['', '']:
+                raise ValueError('unexpected unnamed passage pointer')
+            continue
         for j, markup in enumerate(entry[1]):
             if j == 0 and markup == '': continue
             if '<!' in markup or '<?' in markup:
@@ -676,6 +689,7 @@ def validate_passage_interactions(value, model):
 
 
 def validate_passage_shapes(value, model):
+    from .svg_contract import _unnamed_water_area
     shapes, placements = value['passage_shapes'], value['passage_placements']
     if type(shapes) is not list or len(shapes) != len(placements):
         raise ValueError('invalid native passage shape list')
@@ -689,6 +703,21 @@ def validate_passage_shapes(value, model):
             raise ValueError('invalid native passage shape declaration')
         try: shape = ElementTree.fromstring(markup)
         except ElementTree.ParseError as error: raise ValueError('invalid native passage shape XML') from error
+        passage = model.passages[index]
+        if _unnamed_water_area(passage.kind, passage.label):
+            number = r'[+-]?[0-9]+\.[0-9]{2}'
+            dot = rf'M {number} {number} A 5 5 0 0 1 {number} {number} A 5 5 0 0 1 {number} {number}'
+            path = shape.get('d', '')
+            count = 2 if (passage.upstream_km - passage.downstream_km >= 0.25
+                          and placement['bottom_y'] - placement['top_y'] >= 28) else 1
+            if (shape.tag != 'path' or len(shape) or shape.text is not None
+                    or set(shape.attrib) != {'class', 'd'}
+                    or shape.get('class') != f'passage-shape passage-shape-{passage.kind} passage-event'
+                    or not re.fullmatch(' '.join([dot] * count), path)):
+                raise ValueError('invalid native passage event')
+            for token in re.findall(number, path):
+                finite(float(token))
+            continue
         if (shape.tag != 'rect' or len(shape) or shape.text is not None
                 or set(shape.attrib) != {'class', 'x', 'y', 'width', 'height', 'rx'}
                 or shape.get('class') != f'passage-shape passage-shape-{model.passages[index].kind}'):

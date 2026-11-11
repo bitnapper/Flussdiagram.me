@@ -117,3 +117,16 @@ def test_invalid_surface_preserves_file(failure, preset, worker, monkeypatch, tm
     with pytest.raises(ValueError):
         svg.render_svg(model, path, layout_preset=preset, backend='compare' if failure=='compare' else 'rust', rust_command=worker)
     assert path.read_bytes() == b'previous'
+
+
+@pytest.mark.parametrize("preset", ["compact", "metro"])
+@pytest.mark.parametrize("debug", [False, True])
+def test_unnamed_passages_and_terminals_match_native(preset, debug, worker, tmp_path):
+    from test_svg_renderer import unnamed_water_area_model
+
+    model = unnamed_water_area_model()
+    opts = dict(layout_preset=preset, debug=debug, legend=True, embedded=True)
+    reference, native_svg = tmp_path / "reference.svg", tmp_path / "native.svg"
+    svg.render_svg(model, reference, **opts)
+    svg.render_svg(model, native_svg, backend="compare", rust_command=worker, **opts)
+    assert native_svg.read_bytes() == reference.read_bytes()
