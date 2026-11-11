@@ -396,11 +396,15 @@ def _write_seo_html_python(destination, entries, versions, site_url):
     return sitemap_urls
 
 
-def _write_robots(destination, site_url):
-    (destination / "robots.txt").write_text(
-        f"User-agent: *\nAllow: /\nSitemap: {urljoin(site_url, 'sitemap.xml')}\n",
-        encoding="utf-8",
+def _robots_text(site_url):
+    return (
+        f"User-agent: *\nAllow: /\nSitemap: {urljoin(site_url, 'sitemap.xml')}\n"
+        "\nUser-Agent: __usage_ai-training\nDisallow: /\n\nUser-Agent: GPTBot\nUser-Agent: ClaudeBot\nDisallow: /\n"
     )
+
+
+def _write_robots(destination, site_url):
+    (destination / "robots.txt").write_text(_robots_text(site_url), encoding="utf-8")
 
 
 def _object_identities(value):
