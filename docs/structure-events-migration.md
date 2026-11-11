@@ -1,6 +1,6 @@
 # Native Ereignisse aus Ways und Bauwerksrelationen
 
-`project_way_events` und `project_structure_relation_events` besitzen eine separat wählbare Rust-Implementierung. `backend="python"` bleibt Standard und expliziter Fallback. `rust` verwendet den Worker, `compare` verlangt exakt gleiche Ereignisse einschließlich Kilometerwerten, Reihenfolge, Trefferintervallen und Herkunft. Ein Workerfehler führt zu einem Fehler; es gibt keinen verdeckten Backendwechsel. Im Referenzprüfer heißt die unabhängige Auswahl `--structure-backend`. Der normale Regional-Build bleibt unverändert.
+`project_way_events` verarbeitet Ways und Bauwerksrelationen mit einem wählbaren Backend. Der gemeinsame Projektor `structure_events.project_events` unterstützt für Vergleichstests auch die ausschließliche Verarbeitung von Relationen. `backend="python"` bleibt Standard und expliziter Fallback. `rust` verwendet den Worker, `compare` verlangt exakt gleiche Ereignisse einschließlich Kilometerwerten, Reihenfolge, Trefferintervallen und Herkunft. Ein Workerfehler führt zu einem Fehler; es gibt keinen verdeckten Backendwechsel. Im Referenzprüfer heißt die unabhängige Auswahl `--structure-backend`. Der normale Regional-Build bleibt unverändert.
 
 ## Vertrag
 

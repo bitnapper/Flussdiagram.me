@@ -35,7 +35,7 @@ Die Antwort bestätigt `schema_version: 1`, `bytes` und `dataset_counts` für No
 | `ways` | `id`, `nodes`, `tags` |
 | `relations` | `id`, `tags`, `members` |
 
-Mitglieder enthalten `type`, `ref` und `role`. Leere Tag-Dictionaries werden ausdrücklich als `{}` ausgegeben. Der Python-Adapter `write_pbf_rust_dataset` ist ein interner Vergleichshelfer: Er validiert die Bestätigung und veröffentlicht erst nach erfolgreichem Import/Export. Bestehende Ausgaben werden abgelehnt. Timeout oder Abbruch beenden die Prozessgruppe einschließlich osmium; temporäre Dateien werden entfernt. Der Katalogadapter nutzt dieselbe Prozessverwaltung.
+Mitglieder enthalten `type`, `ref` und `role`. Leere Tag-Dictionaries werden ausdrücklich als `{}` ausgegeben. Der Testhelfer `write_pbf_rust_dataset` in `tests/native_pbf_helpers.py` validiert die Bestätigung und veröffentlicht erst nach erfolgreichem Import/Export. Bestehende Ausgaben werden abgelehnt. Timeout oder Abbruch beenden die Prozessgruppe einschließlich osmium; temporäre Dateien werden entfernt. Der Katalogadapter nutzt dieselbe Prozessverwaltung.
 
 ## Nachweis und Grenzen
 

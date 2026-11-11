@@ -3,6 +3,8 @@ from copy import deepcopy
 import math
 import random
 import pytest
+
+from native_pbf_helpers import read_pbf_graph_rust
 from riverfahrplan import graph_rust
 from riverfahrplan.graph import GEOD,build_graph,GraphResult
 from riverfahrplan.osm import OsmDataset,OsmNode,OsmWay
@@ -32,7 +34,7 @@ def test_exact_inverse_weights(seed,worker):
 def test_exact_inverse_on_encoded_pbf(worker,osmium,tmp_path):
     d=dataset(count=80);pbf=fixtures.pbf_fixtures.make_pbf(d.to_overpass_json(),tmp_path/"geod.pbf",osmium)
     d=fixtures.load_pbf_dataset(pbf,osmium,fixtures.REGIONAL_FILTER_EXPRESSIONS)
-    expected=build_graph(d,"QTEST");actual=graph_rust.read_pbf_graph_rust([pbf],"QTEST",command=worker,osmium_command=osmium)
+    expected=build_graph(d,"QTEST");actual=read_pbf_graph_rust([pbf],"QTEST",command=worker,osmium_command=osmium)
     graph_rust.assert_graph_equivalent(expected,actual)
     assert all(expected.graph[a][b]["length_m"]==actual.graph[a][b]["length_m"] for a,b in expected.graph.edges)
 

@@ -7,6 +7,8 @@ import random
 import subprocess
 
 import pytest
+
+from native_pbf_helpers import read_pbf_graph_rust
 from riverfahrplan import passages, structure_events, structure_relations
 from riverfahrplan.model import RiverEvent, RiverPassage
 from riverfahrplan.osm import OsmDataset, OsmNode, OsmWay, OsmRelation
@@ -182,7 +184,7 @@ def test_actual_pbf_including_waterbody_and_structure(tmp_path, worker, osmium):
     pbf = tmp_path / 'structures.pbf'; fixtures.pbf_fixtures.make_pbf({'elements': elements}, pbf, osmium)
     loaded = load_pbf_dataset(pbf, osmium_command=osmium, expressions=REGIONAL_FILTER_EXPRESSIONS)
     python_graph = fixtures.build_graph(loaded, 'QTEST')
-    native_graph = fixtures.read_pbf_graph_rust([pbf], 'QTEST', command=worker, osmium_command=osmium)
+    native_graph = read_pbf_graph_rust([pbf], 'QTEST', command=worker, osmium_command=osmium)
     fixtures.assert_graph_equivalent(python_graph, native_graph)
     expected = build_river_model(loaded, python_graph, 'QTEST')
     actual = build_river_model(loaded, native_graph, 'QTEST', path_backend='compare', stem_backend='compare',

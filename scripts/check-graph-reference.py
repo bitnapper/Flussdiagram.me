@@ -88,8 +88,11 @@ def differences(expected, actual, path="", field=None):
     if isinstance(expected, float):
         if not math.isfinite(expected) or not math.isfinite(actual):
             return [f"{path}: non-finite measurement"]
-        tolerance = 1e-6 if field == "length_m" else (
-            1e-9 if field == "km" or (field or "").endswith("_km") else 0)
+        kilometer_measurement = (
+            field in {"km", "matched_km_range", "underground_main_sections"}
+            or (field or "").endswith("_km")
+        )
+        tolerance = 1e-6 if field == "length_m" else (1e-9 if kilometer_measurement else 0)
         if math.isfinite(expected) and math.isfinite(actual) and abs(expected-actual) <= tolerance:
             return []
     return [] if expected == actual else [f"{path}: {expected!r} != {actual!r}"]

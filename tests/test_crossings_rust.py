@@ -6,6 +6,8 @@ import random
 import subprocess
 
 import pytest
+
+from native_pbf_helpers import read_pbf_graph_rust
 from riverfahrplan.crossings import find_crossings, find_crossings_python
 from riverfahrplan.osm import OsmDataset, OsmNode, OsmWay
 
@@ -104,7 +106,7 @@ def test_actual_pbf_crossing_model(tmp_path, worker, osmium):
     loaded = load_pbf_dataset(pbf, osmium_command=osmium, expressions=REGIONAL_FILTER_EXPRESSIONS)
     result = fixtures.build_graph(loaded, 'QTEST')
     expected = build_river_model(loaded, result, 'QTEST').as_dict()
-    native_result = fixtures.read_pbf_graph_rust([pbf], 'QTEST', command=worker, osmium_command=osmium, filters=REGIONAL_FILTER_EXPRESSIONS)
+    native_result = read_pbf_graph_rust([pbf], 'QTEST', command=worker, osmium_command=osmium, filters=REGIONAL_FILTER_EXPRESSIONS)
     fixtures.assert_graph_equivalent(result, native_result)
     actual = build_river_model(loaded, native_result, 'QTEST', path_backend='compare',
                                stem_backend='compare', events_backend='compare', projection_backend='compare',
