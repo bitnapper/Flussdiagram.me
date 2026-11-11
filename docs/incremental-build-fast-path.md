@@ -7,10 +7,15 @@ make website
 ```
 
 Verwendet `BUILD_OUTPUT` aus `build.local.conf` und dessen `site/manifest.json`.
-Aktualisiert Webressourcen, Rechtstexte, Gewässer-HTML-Seiten und Sitemaps.
+Aktualisiert Webressourcen, Rechtstexte, Gewässer-HTML-Seiten, Sitemaps und
+`robots.txt`. HTML, Sitemaps und `robots.txt` verwenden dieselben
+Rust-Generatoren wie der regionale Build. Der Worker kommt aus
+`BUILD_RUST_COMMAND` oder standardmäßig aus
+`rust/catalogue-geometry/target/release/riverfahrplan-catalogue-geometry`.
+`--rust-command` überschreibt den Pfad.
 Keine PBF-Geometrie, kein Gewässermodell, kein SVG und kein GeoJSON wird neu
 berechnet. Der vorhandene Abschnitt zum OSM-Datenstand bleibt erhalten.
-Ein Rust-Neubau ist dafür nicht erforderlich.
+Der vorhandene Rust-Worker kann weiterverwendet werden.
 
 Um ein bisher fehlendes Exportdatum zu ergänzen, ausdrücklich die **ursprünglichen
 PBF-Dateien dieses Builds** angeben, nicht einen inzwischen neueren Download:

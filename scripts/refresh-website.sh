@@ -6,4 +6,5 @@ cd "$repo_root"
 # No PBF is chosen implicitly: it may have been updated since the last build.
 # Without --pbf-input the already published data-date section is preserved.
 PYTHONPATH="$repo_root/src${PYTHONPATH:+:$PYTHONPATH}" \
+    BUILD_RUST_COMMAND="$BUILD_RUST_COMMAND" \
     exec "${PYTHON:-python3}" -m riverfahrplan.website_refresh --output "$BUILD_OUTPUT" "$@"
