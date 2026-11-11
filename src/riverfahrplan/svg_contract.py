@@ -18,6 +18,12 @@ RECEIVER_TITLES = {
 }
 
 
+WATERBODY_EVENT_PATH = (
+    "M -9 -5 Q -6 -8 -3 -5 T 3 -5 T 9 -5 "
+    "M -9 1 Q -6 -2 -3 1 T 3 1 T 9 1 M -9 7 Q -6 4 -3 7 T 3 7 T 9 7"
+)
+
+
 AREA_RECEIVERS = {"lake", "pond", "reservoir", "basin", "sea", "water"}
 
 

@@ -1,6 +1,6 @@
 from .svg_contract import (
     AREA_RECEIVERS, PASSAGE_TITLES, RECEIVER_TITLES, SvgRenderPlan, _event_identity, _event_slug, _mouth_confluence_branch, _terminal_geometry_keys,
-    _unnamed_water_area,
+    _unnamed_water_area, WATERBODY_EVENT_PATH,
 )
 import math
 import textwrap
@@ -345,10 +345,7 @@ def _event_symbol(event, x, yy, css_prefix="event"):
     if event.kind == "fish_pass":
         return _fish_pass_symbol(symbol_id, x, yy, "right", css)
     pictograms = {
-        "waterbody": (
-            '<path class="symbol-water" d="M -9 -5 Q -6 -8 -3 -5 T 3 -5 T 9 -5 '
-            'M -9 1 Q -6 -2 -3 1 T 3 1 T 9 1 M -9 7 Q -6 4 -3 7 T 3 7 T 9 7"/>'
-        ),
+        "waterbody": f'<path class="symbol-water" d="{WATERBODY_EVENT_PATH}"/>',
         "waterfall": (
             '<path class="symbol-line" d="M -9 -6 H 9 M -6 -3 V 4 M 0 -3 V 7 M 6 -3 V 4"/>'
             '<path class="symbol-water" d="M -9 8 H 9"/>'
@@ -1099,9 +1096,11 @@ def _passage_blocked_sides(placement, branches, branch_signs):
     return blocked
 
 
-def _water_area_event_path(x, y):
-    return (f"M {x - 5:.2f} {y:.2f} A 5 5 0 0 1 {x + 5:.2f} {y:.2f} "
-            f"A 5 5 0 0 1 {x - 5:.2f} {y:.2f}")
+def _water_area_event(x, y, *, shape_id=None):
+    identity = f' id="{shape_id}"' if shape_id else ""
+    return (f'<g{identity} class="event-symbol event-waterbody" transform="translate({x:.2f} {y:.2f})">'
+            '<circle class="symbol-backdrop" r="12"/>'
+            f'<path class="symbol-water" d="{WATERBODY_EVENT_PATH}"/></g>')
 
 
 def _passage_shape_python(placement, x):
@@ -1112,8 +1111,8 @@ def _passage_shape_python(placement, x):
         positions = ((top, bottom) if passage.upstream_km - passage.downstream_km >= 0.25
                      and bottom - top >= 28 else ((top + bottom) / 2,))
         side = -1 if placement["blocked_sides"] == {1} else 1
-        path = " ".join(_water_area_event_path(x + side * 14, y) for y in positions)
-        return f'<path class="passage-shape passage-shape-{passage.kind} passage-event" d="{path}"/>'
+        symbols = "".join(_water_area_event(x + side * 14, y) for y in positions)
+        return f'<g class="passage-event">{symbols}</g>'
     height = max(1, bottom - top)
     width = placement["width"]
     return (f'<rect class="passage-shape passage-shape-{passage.kind}" '
@@ -1546,8 +1545,8 @@ def _render_mouth_receiver(
 
     if kind in AREA_RECEIVERS:
         out.append(
-            _terminal_piece(terminal_geometry, 'mouth-receiver-shape', lambda: f'<path id="mouth-receiver-shape" class="mouth-receiver-shape receiver-area" '
-            f'd="{_terminal_waterbody_path(receiver, x, mouth_y, half_width, source=False)}"/>')
+            _terminal_piece(terminal_geometry, 'mouth-receiver-shape',
+                            lambda: _terminal_waterbody_shape(receiver, x, mouth_y, half_width, source=False))
         )
     else:
         if diagonal:
@@ -1636,10 +1635,12 @@ def _terminal_waterbody_arc(x, terminal_y, half_width, *, source):
             f"A {half_width} 16 0 0 {sweep} {x + half_width} {rim_y:.2f}")
 
 
-def _terminal_waterbody_path(waterbody, x, terminal_y, half_width, *, source):
+def _terminal_waterbody_shape(waterbody, x, terminal_y, half_width, *, source):
+    shape_id = "source-waterbody-shape" if source else "mouth-receiver-shape"
     if _unnamed_water_area(waterbody.kind, waterbody.name):
-        return _water_area_event_path(x, terminal_y + (-17 if source else 17))
-    return _terminal_waterbody_arc(x, terminal_y, half_width, source=source)
+        return _water_area_event(x, terminal_y + (-17 if source else 17), shape_id=shape_id)
+    path = _terminal_waterbody_arc(x, terminal_y, half_width, source=source)
+    return f'<path id="{shape_id}" class="{shape_id} receiver-area" d="{path}"/>'
 
 
 def _render_source_waterbody(model, x, source_y, half_width, waterway_link_mode, terminal_geometry=None):
@@ -1656,9 +1657,8 @@ def _render_source_waterbody(model, x, source_y, half_width, waterway_link_mode,
         f'data-osm-{waterbody.object_type}-id="{waterbody.osm_id}" '
         f'{_accessibility_attributes(accessible_name, focusable=not waterbody.wikidata_id or waterway_link_mode == "none")}>',
         _accessible_title(accessible_name),
-        _terminal_piece(terminal_geometry, 'source-waterbody-shape', lambda: f'<path id="source-waterbody-shape" '
-        f'class="source-waterbody-shape receiver-area" '
-        f'd="{_terminal_waterbody_path(waterbody, x, source_y, half_width, source=True)}"/>'),
+        _terminal_piece(terminal_geometry, 'source-waterbody-shape',
+                        lambda: _terminal_waterbody_shape(waterbody, x, source_y, half_width, source=True)),
     ]
     if waterbody.name:
         out.append(
@@ -2743,8 +2743,7 @@ def _render_legend_layer_python(model, plan):
             )
         if any(unnamed):
             event_x = legend_x + (50 if not all(unnamed) else 10)
-            out.append(f'<path class="passage-shape passage-shape-{kind} passage-event" '
-                       f'd="{_water_area_event_path(event_x, yy)}"/>')
+            out.append(_water_area_event(event_x, yy))
         out.append(
             f'<text class="legend-text" x="{legend_x + 70}" y="{yy + 4}">'
             f'Durchflossen: {escape(PASSAGE_TITLES.get(kind, kind))}</text>'
@@ -2765,8 +2764,7 @@ def _render_legend_layer_python(model, plan):
         receiver = model.mouth_receiver
         kind = receiver.kind or "unknown"
         if _unnamed_water_area(kind, receiver.name):
-            out.append(f'<path class="mouth-receiver-shape receiver-area" '
-                       f'd="{_water_area_event_path(legend_x + 10, yy)}"/>')
+            out.append(_water_area_event(legend_x + 10, yy))
         elif kind in AREA_RECEIVERS:
             out.append(
                 f'<rect class="mouth-receiver-shape receiver-area" x="{legend_x}" '
@@ -2798,9 +2796,11 @@ def _render_legend_layer_python(model, plan):
         yy = legend_y + row * 24
         waterbody = model.source_waterbody
         kind = waterbody.kind or "unknown"
-        path = (_water_area_event_path(legend_x + 10, yy) if _unnamed_water_area(kind, waterbody.name)
-                else f"M {legend_x} {yy - 7} A 27.5 7 0 0 0 {legend_x + 55} {yy - 7}")
-        out.append(f'<path class="source-waterbody-shape receiver-area" d="{path}"/>')
+        if _unnamed_water_area(kind, waterbody.name):
+            out.append(_water_area_event(legend_x + 10, yy))
+        else:
+            path = f"M {legend_x} {yy - 7} A 27.5 7 0 0 0 {legend_x + 55} {yy - 7}"
+            out.append(f'<path class="source-waterbody-shape receiver-area" d="{path}"/>')
         out.append(
             f'<text class="legend-text" x="{legend_x + 70}" y="{yy + 4}">'
             f'Quellgewässer ({escape(RECEIVER_TITLES.get(kind, kind))})</text>'
