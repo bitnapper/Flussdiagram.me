@@ -1,8 +1,10 @@
 # Native Builds über Make, Buildscript und Upload
 
 Rust ist der Standard für den regionalen CLI und die operativen Einstiegspunkte.
-Auch bestehende Konfigurationen ohne `BUILD_ENGINE` wählen jetzt Rust. Vor dem
-ersten Build müssen Binary und Laufzeitprofil installiert und konfiguriert sein:
+Auch bestehende Konfigurationen ohne `BUILD_ENGINE` wählen Rust. Vor dem ersten
+Build den Release-Worker bauen oder installieren. Ohne eigene Pfadangaben
+verwendet Make den Worker aus dem Cargo-Release-Verzeichnis und erzeugt bei
+Bedarf `config/native-runtime.json`. Für eine abweichende Installation:
 
 ```sh
 PBF_REGIONS='europe/germany/niedersachsen'
@@ -20,9 +22,9 @@ Installation und Hostprofil beschreibt der [regionale Rust-Modus](native-regiona
 `make incremental CONFIG=...` erhält bestätigte native Checkpoints.
 `--build-engine`, `--rust-command`, `--runtime-config`, `--jobs`,
 `--native-cache-mib` und `--output`
-können die Konfigurationswerte ausdrücklich überschreiben. Fehlende native
-Programme/Hostkonfigurationen und ungültige native Jobgrenzen werden vor dem
-Cleanup abgewiesen. Das normale Cleanup bleibt auf echte `dist-*`-Ordner direkt
+können die Konfigurationswerte ausdrücklich überschreiben. Ein fehlender
+Worker, Fehler beim Erzeugen des Hostprofils und ungültige Jobgrenzen stoppen
+den Start vor dem Cleanup. Das normale Cleanup bleibt auf echte `dist-*`-Ordner direkt
 im Projekt beschränkt. Der externe Review-State wird dabei erhalten.
 
 ## RAM-Budget für größere Regionen
@@ -221,8 +223,9 @@ Das Buildscript reicht die Python-Auswahl ausdrücklich weiter. Vergleichs- und
 Profilierungshelfer wählen ihren bisherigen Python-Steuerungspfad ebenfalls
 explizit; ihre komponentenweisen Rust-/Compare-Optionen bleiben erhalten.
 
-Für Rust `BUILD_RUST_COMMAND` und `BUILD_RUNTIME_CONFIG` konfigurieren. Fehlende
-Voraussetzungen stoppen das Buildscript vor dem Cleanup. Der direkte CLI nennt
+Für abweichende Rust-Pfade `BUILD_RUST_COMMAND` und `BUILD_RUNTIME_CONFIG`
+konfigurieren. Die Prüfung des Workers und die Erzeugung eines fehlenden
+Hostprofils erfolgen vor dem Cleanup. Der direkte CLI nennt
 bei fehlenden Laufzeitoptionen auch den expliziten Python-Rückfall. Python- und
 Rust-Caches bleiben getrennt: einen neuen Ausgabeordner oder einen bewussten
 Neuaufbau verwenden, nicht einen vorhandenen Python-Ordner inkrementell übernehmen.

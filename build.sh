@@ -11,8 +11,8 @@ cd "$repo_root"
 # Usage: ./build.sh [--resume|--incremental] [other regional-build options]
 build_output=$BUILD_OUTPUT
 build_engine=$BUILD_ENGINE
-build_rust_command=$BUILD_RUST_COMMAND
-build_runtime_config=$BUILD_RUNTIME_CONFIG
+build_rust_command=${BUILD_RUST_COMMAND:-rust/catalogue-geometry/target/release/riverfahrplan-catalogue-geometry}
+build_runtime_config=${BUILD_RUNTIME_CONFIG:-config/native-runtime.json}
 build_jobs=$BUILD_JOBS
 build_native_cache_mib=$BUILD_NATIVE_CACHE_MIB
 expect_setting=
@@ -69,8 +69,8 @@ if [ "$build_engine" = rust ]; then
         echo "Fehler: BUILD_NATIVE_CACHE_MIB muss auto oder eine positive MiB-Zahl sein." >&2
         exit 2
     fi
-    if [ ! -x "$build_rust_command" ] || [ ! -s "$build_runtime_config" ]; then
-        echo "Fehler: Rust benötigt BUILD_RUST_COMMAND (ausführbar) und BUILD_RUNTIME_CONFIG (Hostkonfiguration), oder entsprechende CLI-Optionen." >&2
+    if [ ! -f "$build_rust_command" ] || [ ! -x "$build_rust_command" ]; then
+        echo "Fehler: Rust-Worker fehlt oder ist nicht ausführbar: $build_rust_command (BUILD_RUST_COMMAND oder --rust-command)." >&2
         exit 2
     fi
     if [ "$build_jobs" != auto ] && ! printf '%s\n' "$build_jobs" | awk '/^[0-9]+$/ && $0+0 >= 1 && $0+0 <= 32 { valid=1 } END { exit !valid }'; then
@@ -98,6 +98,15 @@ if [ "$explicit_input" = 0 ]; then
         fi
         set -- "$@" --pbf-input "$pbf_input"
     done
+fi
+
+if [ "$build_engine" = rust ] && { [ ! -f "$build_runtime_config" ] || [ ! -s "$build_runtime_config" ]; }; then
+    if [ -z "$build_runtime_config" ]; then
+        echo "Fehler: --runtime-config benötigt einen Dateipfad." >&2
+        exit 2
+    fi
+    PYTHONPATH="$repo_root/src${PYTHONPATH:+:$PYTHONPATH}" \
+        "${PYTHON:-python3}" scripts/create-native-runtime-config.py "$build_runtime_config" || exit 2
 fi
 
 if [ "$clean_output" = 1 ] && { [ -e "$build_output" ] || [ -L "$build_output" ]; }; then

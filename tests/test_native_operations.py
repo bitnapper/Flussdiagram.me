@@ -4,6 +4,7 @@ import os
 from pathlib import Path
 import shutil
 import subprocess
+import sys
 
 import pytest
 
@@ -14,8 +15,9 @@ ROOT = Path(__file__).parents[1]
 def project(tmp_path):
     root = tmp_path/'project'; root.mkdir()
     for relative in ['build.sh', 'upload.sh', 'scripts/project-config.sh', 'scripts/notify-job.sh',
-                     'scripts/native-build-with-catchments.sh']:
-        target = root/relative; target.parent.mkdir(exist_ok=True); shutil.copy2(ROOT/relative, target)
+                     'scripts/native-build-with-catchments.sh', 'scripts/create-native-runtime-config.py',
+                     'src/riverfahrplan/console_progress.py']:
+        target = root/relative; target.parent.mkdir(parents=True, exist_ok=True); shutil.copy2(ROOT/relative, target)
     commands = root/'commands'; commands.mkdir(); log = root/'calls.jsonl'
     program = '''#!/usr/bin/env python3
 import json,os,sys
@@ -31,6 +33,8 @@ if name=='riverfahrplan-regional-build':
  if os.environ.get('MOCK_BUILD_FAIL'):raise SystemExit(7)
  (out/'build-report.json').write_text(json.dumps({'summary':{'rendered_rivers':3,'failed_rivers':0,'requested_rivers':3},'cache':{'reused':2}}))
  (out/'site').mkdir(exist_ok=True)
+ summary=os.environ.get('RIVERFAHRPLAN_BUILD_SUMMARY')
+ if summary:Path(summary).write_text('Build-Abschluss:\\n')
 if name=='riverfahrplan-catchments' and os.environ.get('MOCK_CATCHMENT_FAIL'):raise SystemExit(9)
 '''
     for name in ['riverfahrplan-regional-build', 'riverfahrplan-catchments', 'apprise', 'rsync']:
@@ -93,7 +97,7 @@ def test_explicit_python_configuration_is_preserved(project):
 def test_bad_native_configuration_preserves_existing_output(project, failure):
     configure(project); root, config, source, env, _ = project
     config.write_text(config.read_text().replace('BUILD_ENGINE=rust\n', ''))
-    if failure == 'runtime': (root/'runtime.json').unlink()
+    if failure == 'runtime': (root/'runtime.json').write_text('')
     if failure == 'worker': (root/'worker').chmod(0o644)
     if failure == 'jobs': config.write_text(config.read_text()+'BUILD_JOBS=33\n')
     if failure == 'engine': config.write_text(config.read_text()+'BUILD_ENGINE=other\n')
@@ -101,6 +105,37 @@ def test_bad_native_configuration_preserves_existing_output(project, failure):
     output = root/'dist-test'; output.mkdir(); (output/'build-report.json').write_text('{}'); (output/'keep').write_text('keep')
     result = subprocess.run(['sh', 'build.sh', '--pbf-input', str(source)], cwd=root, env=env, capture_output=True, text=True)
     assert result.returncode == 2 and (output/'keep').read_text() == 'keep' and not calls(project)
+    if failure == 'runtime':
+        assert 'Vorhandenes Hostprofil ist leer' in result.stderr
+
+
+@pytest.mark.parametrize('explicit_runtime', [False, True])
+def test_missing_native_runtime_is_created_once(project, explicit_runtime):
+    root, config, source, env, _ = project
+    worker = root/'rust/catalogue-geometry/target/release/riverfahrplan-catalogue-geometry'
+    worker.parent.mkdir(parents=True)
+    shutil.copy2(root/'worker', worker)
+    (root/'config').mkdir()
+    runtime = 'custom-runtime.json' if explicit_runtime else 'config/native-runtime.json'
+    config.write_text(config.read_text() + "BUILD_CATCHMENTS=none\n")
+    generator = root/'scripts/create-native-runtime-config.py'
+    generator.write_text("import json, sys\nfrom pathlib import Path\n"
+                         "Path(sys.argv[1]).write_text(json.dumps({'schema_version': 1}))\n")
+    command = ['sh', 'build.sh', '--pbf-input', str(source)]
+    if explicit_runtime:
+        command += ['--runtime-config', runtime]
+    env['PYTHON'] = sys.executable
+    first = subprocess.run(command, cwd=root, env=env, capture_output=True, text=True)
+    assert first.returncode == 0, first.stderr
+    assert json.loads((root/runtime).read_text()) == {'schema_version': 1}
+    args = next(a for n, a in calls(project) if n == 'riverfahrplan-regional-build')
+    assert root/args[args.index('--rust-command')+1] == worker
+    assert args[args.index('--runtime-config')+1] == runtime
+
+    generator.write_text("raise SystemExit(99)\n")
+    second = subprocess.run([*command, '--incremental'], cwd=root, env=env, capture_output=True, text=True)
+    assert second.returncode == 0, second.stderr
+    assert json.loads((root/runtime).read_text()) == {'schema_version': 1}
 
 
 @pytest.mark.parametrize('failure', ['build', 'catchment'])

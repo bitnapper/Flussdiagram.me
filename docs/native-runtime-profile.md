@@ -19,7 +19,16 @@ Der Installer kopiert nur das Binary. osmium, GEOS und PROJ werden mit den
 zugehörigen nativen Abhängigkeiten auf dem Ausführungshost installiert. Ihre
 absoluten Bibliothekspfade und exakten Versionen stehen in einer separaten
 Hostkonfiguration; das portable Profil enthält keine Python-Paketpfade.
-Beispiel mit Platzhaltern, die auf den eigenen Host angepasst werden müssen:
+`make build` und `make incremental` erzeugen ein fehlendes Profil automatisch
+vor dem Cleanup. Standard ist `config/native-runtime.json`; `BUILD_RUNTIME_CONFIG`
+oder `--runtime-config` wählen einen anderen Pfad. Die Erkennung bevorzugt
+Systembibliotheken und kann auf die Bibliotheken aus Shapely und PyProj in
+der verwendeten Python-Umgebung zurückgreifen. Vorhandene Profile werden
+weiterverwendet. Wer den Rust-Worker direkt aufruft, kann das Profil vorab mit
+`PYTHONPATH=src python3 scripts/create-native-runtime-config.py config/native-runtime.json`
+anlegen und über `--runtime-config` übergeben.
+
+Beispiel mit Platzhaltern:
 
 ```json
 {
