@@ -4,7 +4,6 @@ from pathlib import Path
 
 from .worker_session import native_pipeline_session
 from .model_diagnostics import report_model_diagnostics as _report_model_diagnostics
-from .geojson import write_river_geojson
 from .model_io import load_river_model_file
 from .osm_acquisition import (
     QUERY_FILES, side_stream_relation_ids, transfer_hint_relation_ids,
@@ -32,6 +31,11 @@ def collect_osm_metadata(*args, **kwargs):
 
 def collect_osm_qa_findings(*args, **kwargs):
     from .qa import collect_osm_qa_findings as implementation
+    return implementation(*args, **kwargs)
+
+
+def write_river_geojson(*args, **kwargs):
+    from .geojson import write_river_geojson as implementation
     return implementation(*args, **kwargs)
 
 

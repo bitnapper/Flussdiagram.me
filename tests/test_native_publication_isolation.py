@@ -11,15 +11,17 @@ import importlib.abc
 import sys
 from contextlib import contextmanager
 from types import SimpleNamespace
+from pathlib import Path
 sys.path.insert(0, sys.argv[1])
 class Guard(importlib.abc.MetaPathFinder):
     def find_spec(self, fullname, path=None, target=None):
         blocked = ('networkx', 'riverfahrplan.graph', 'riverfahrplan.hydrology',
-                   'riverfahrplan.pipeline', 'riverfahrplan.qa', 'riverfahrplan.svg_renderer')
+                   'riverfahrplan.pipeline', 'riverfahrplan.qa', 'riverfahrplan.svg_renderer',
+                   'riverfahrplan.geojson')
         if any(fullname == name or fullname.startswith(name + '.') for name in blocked):
             raise AssertionError('reference import: ' + fullname)
 sys.meta_path.insert(0, Guard())
-from riverfahrplan import native_publication, native_model, json_writer_rust, native_svg
+from riverfahrplan import native_publication, native_model, json_writer_rust, native_svg, river_geojson_rust
 from riverfahrplan.worker_session import RustWorkerSession
 from riverfahrplan.structural_qa_rust import decode
 from riverfahrplan.qa_finding import QaFinding
@@ -58,12 +60,19 @@ def write(model, path, **kwargs):
 def render(model, path, **kwargs):
     assert model is view and kwargs['retained_model_key'] == 'model'
     writes.append(path)
+def collect_geojson(model, dataset, **kwargs):
+    assert model.wikidata_id == 'Q1'
+    assert kwargs['backend'] == 'rust' and kwargs['rust_command'] is worker
+    assert kwargs['retained_model_key'] == 'model' and kwargs['reference'] is None
+    writes.append(kwargs['output_path'])
 json_writer_rust.write_model_json = write
 native_svg.render_retained_svg = render
+river_geojson_rust.collect = collect_geojson
 messages = []
 result = native_publication.process_single('Q1', SimpleNamespace(nodes={},ways={},relations={}),
-    'river.json', 'river.svg', rust_command=worker, progress=messages.append)
-assert result is view and writes == ['river.json', 'river.svg'] and released == [True]
+    'river.json', 'river.svg', rust_command=worker, progress=messages.append, geojson_path='river.geojson')
+assert result is view and writes == ['river.json', Path('river.geojson'), 'river.svg'] and released == [True]
+assert 'GeoJSON: geschrieben nach river.geojson' in messages
 assert any('test finding' in message for message in messages)
 assert any('Name aus OSM-Relation 20' in message for message in messages)
 '''

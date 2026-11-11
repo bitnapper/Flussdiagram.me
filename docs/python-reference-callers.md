@@ -17,6 +17,8 @@ dass sämtliche transitiven Abhängigkeiten bereits entfernbar sind.
 ## Bereits getrennt
 
 - Einzelgewässer-Rohdaten verwenden standardmäßig die gehaltene native Publikation.
+  Der native GeoJSON-Dateiexport ruft seinen Adapter direkt auf. Die Python-
+  Geometrie wird für Referenz- und Vergleichsaufrufe separat geladen.
 - Gespeicherte Modelle verwenden bei Rust/Native einen direkten nativen SVG-Einstieg.
 - Gemeinsame SVG-Verträge liegen in `svg_contract`.
 - Der ausschließlich von Tests benötigte Vollgraph-Batchleser liegt in
