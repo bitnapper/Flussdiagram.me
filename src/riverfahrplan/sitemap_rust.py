@@ -47,7 +47,8 @@ def _expected(urls, site_url, max_urls, max_bytes, max_parts):
         if size > max_bytes:
             raise ValueError('Sitemap index exceeds the XML byte limit')
         expected.append(('sitemap.xml', size, digest.hexdigest()))
-    robots = f"User-agent: *\nAllow: /\nSitemap: {urljoin(site_url, 'sitemap.xml')}\n".encode('utf-8')
+    from .web_assets import _robots_text
+    robots = _robots_text(site_url).encode('utf-8')
     expected.append(('robots.txt', len(robots), hashlib.sha256(robots).hexdigest()))
     if sum(row[1] for row in expected) > LIMIT:
         raise ValueError('sitemap output exceeds aggregate limit')

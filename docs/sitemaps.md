@@ -2,9 +2,19 @@
 
 Dieser Schritt nach #492 verschiebt die Sitemap-Serialisierung in einen nativen
 Auftrag. Er umfasst XML-Escaping, Aufteilung nach URL-Zahl und UTF-8-Bytezahl,
-Sitemapindex und robots.txt. Öffentliche Namen, Reihenfolge und Bytes bleiben
-unverändert. HTML-Seiten, Unicode-casefold-Sortierung, URL-Normalisierung und
+Sitemapindex und robots.txt. Die Migration hat die öffentlichen Namen,
+Reihenfolge und Dateiinhalte beibehalten. HTML-Seiten, Unicode-casefold-Sortierung, URL-Normalisierung und
 Ressourcenversionierung bleiben ausdrücklich Python-Arbeit.
+
+## Trainingspräferenz
+
+Die Website-Erzeugung schreibt `robots.txt` in das öffentliche
+Ausgabeverzeichnis. Die Gruppe `User-Agent: __usage_ai-training` mit
+`Disallow: /` signalisiert für alle Pfade eine Präferenz gegen die Nutzung
+zum Training generativer KI. Eine eigene Crawl-Gruppe bittet GPTBot und
+ClaudeBot, keine Pfade abzurufen. Die allgemeine Crawler-Gruppe erlaubt
+den Zugriff und verweist auf die Sitemap.
+[Internet-Draft, Abschnitt 4](https://datatracker.ietf.org/doc/html/draft-kelley-aipref-training-preference-signal-00#section-4)
 
 ## Auswahl und Grenze
 

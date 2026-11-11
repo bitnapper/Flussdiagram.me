@@ -150,7 +150,10 @@ fn build(r: Request) -> Result<Value, String> {
             r.output_limit_bytes,
         )?);
     }
-    let robots = format!("User-agent: *\nAllow: /\nSitemap: {}\n", r.sitemap_url);
+    let robots = format!(
+        "User-agent: *\nAllow: /\nSitemap: {}\n\nUser-Agent: __usage_ai-training\nDisallow: /\n\nUser-Agent: GPTBot\nUser-Agent: ClaudeBot\nDisallow: /\n",
+        r.sitemap_url
+    );
     files.push(write(
         owned.path(),
         "robots.txt",

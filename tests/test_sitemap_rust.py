@@ -24,6 +24,10 @@ def test_exact_sitemap_and_robots_bytes(backend, session, urls, worker, tmp_path
     expected.mkdir(); actual.mkdir()
     site = 'https://example.test/water/'
     web._write_sitemaps(expected, urls, site); web._write_robots(expected, site)
+    assert (expected / 'robots.txt').read_bytes() == (
+        b'User-agent: *\nAllow: /\nSitemap: https://example.test/water/sitemap.xml\n'
+        b'\nUser-Agent: __usage_ai-training\nDisallow: /\n\nUser-Agent: GPTBot\nUser-Agent: ClaudeBot\nDisallow: /\n'
+    )
     command = RustWorkerSession(worker) if session else worker
     try:
         web._write_sitemaps(actual, iter(urls), site, backend=backend, rust_command=command)
