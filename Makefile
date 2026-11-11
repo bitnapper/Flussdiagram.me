@@ -12,10 +12,10 @@ update-pbf:
 	RIVERFAHRPLAN_CONFIG="$(CONFIG)" sh ./update-pbf.sh $(ARGS)
 
 build:
-	RIVERFAHRPLAN_CONFIG="$(CONFIG)" sh ./build.sh $(ARGS)
+	RIVERFAHRPLAN_CONFIG="$(CONFIG)" PYTHON="$(PYTHON)" sh ./build.sh $(ARGS)
 
 incremental:
-	RIVERFAHRPLAN_CONFIG="$(CONFIG)" sh ./build.sh --incremental $(ARGS)
+	RIVERFAHRPLAN_CONFIG="$(CONFIG)" PYTHON="$(PYTHON)" sh ./build.sh --incremental $(ARGS)
 
 website:
 	RIVERFAHRPLAN_CONFIG="$(CONFIG)" PYTHON="$(PYTHON)" sh ./scripts/refresh-website.sh $(ARGS)

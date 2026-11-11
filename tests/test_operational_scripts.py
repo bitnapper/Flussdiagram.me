@@ -15,6 +15,9 @@ def sandbox(tmp_path, script):
     shutil.copyfile(ROOT / script, repo / script)
     shutil.copyfile(ROOT / "scripts/notify-job.sh", repo / "scripts/notify-job.sh")
     shutil.copyfile(ROOT / "scripts/project-config.sh", repo / "scripts/project-config.sh")
+    progress = Path("src/riverfahrplan/console_progress.py")
+    (repo / progress).parent.mkdir(parents=True)
+    shutil.copyfile(ROOT / progress, repo / progress)
     shutil.copyfile(ROOT / "Makefile", repo / "Makefile")
     regions = ('europe/germany/hamburg europe/germany/niedersachsen '
                'europe/germany/sachsen-anhalt europe/germany/thueringen europe/germany'

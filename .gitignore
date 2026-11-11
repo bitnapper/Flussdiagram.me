@@ -17,6 +17,7 @@ test-output/
 var/
 *-review-state.json
 build.local.conf
+/config/native-runtime.json
 rust/**/target/
 
 # Persistent locks for sequential native build processes.

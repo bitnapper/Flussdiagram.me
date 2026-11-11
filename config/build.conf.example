@@ -10,13 +10,14 @@ BUILD_JOBS=auto
 BUILD_NATIVE_CACHE_MIB=auto
 BUILD_ENGINE=rust
 BUILD_CATCHMENTS=nlwkn
-# Rust is the default; install/configure the runtime before the first build.
+# Rust is the default. Build the release binary before the first build.
+# The build creates a missing GEOS/PROJ host profile automatically.
 # Existing Python installations can keep BUILD_ENGINE=python explicitly.
 # Rust auto budget: available RAM minus 25%, at least 1024 MiB reserve.
 # This is a held-data estimate, not an RSS cap or a DACH memory guarantee.
 # Explicit MiB values remain supported; do not count swap as available RAM.
 # BUILD_RUST_COMMAND=/absolute/prefix/bin/riverfahrplan-catalogue-geometry
-# BUILD_RUNTIME_CONFIG=/absolute/runtime.json
+# BUILD_RUNTIME_CONFIG=config/native-runtime.json
 # BUILD_CATCHMENTS=none  # or nlwkn as a separate Python step after Rust
 # BUILD_CATCHMENT_JOBS=4
 # BUILD_CATCHMENT_CACHE=var/catchments/nlwkn-all.geojson
