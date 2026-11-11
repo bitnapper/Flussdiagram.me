@@ -21,7 +21,7 @@ except ImportError:  # Windows has no resource module.
     resource = None
 
 from .regional_cli import main, make_parser
-from .build_options import parse_jobs as _parse_jobs
+from .build_options import parse_jobs as _parse_jobs, validate_python_regional_batch
 from .system_memory import available_memory_mib as _available_memory_mib
 from . import __version__
 from .worker_session import RustWorkerSession, native_pipeline_session
@@ -817,12 +817,6 @@ def build_regional_site(
         raise ValueError("unknown area backend")
     if areas_backend != "python" and not rust_command:
         raise ValueError("Rust area backend requires --rust-command")
-    if (type(native_model_batch_size) is not int or not 0 <= native_model_batch_size <= 1024
-            or (native_model_batch_size and (regional_backend != "native" or jobs != 1))):
-        raise ValueError("native_model_batch_size requires 0..1024, --regional-backend native and --jobs 1 when enabled")
-    if (type(native_model_workers) is not int or not 1 <= native_model_workers <= 32
-            or (native_model_workers > 1 and not native_model_batch_size)):
-        raise ValueError("native_model_workers requires 1..32 and an enabled native model batch")
     tiles_backend = model_adapter_backend(model_backend) if tiles_backend is None else tiles_backend
     connected_waterbodies_backend = model_adapter_backend(model_backend) if connected_waterbodies_backend is None else connected_waterbodies_backend
     backend_context = backend_fingerprint({"model": model_backend, "areas": areas_backend,
@@ -925,9 +919,11 @@ def build_regional_site(
                            and "compare" not in backend_context["components"].values())
     fingerprint_links = ({wid:identity for wid,identity in index.way_river_ids.items()
                           if identity in requested_id_set} if native_fingerprints else {})
-    from .regional_model_batch import _PREPARE_NATIVE_QA
-    compact_publication = bool(native_fingerprints and native_model_batch_size
-        and _native_region._compact_publication_records and _PREPARE_NATIVE_QA)
+    compact_publication = False
+    if native_model_batch_size:
+        from . import regional_model_batch
+        compact_publication = bool(native_fingerprints and _native_region._compact_publication_records
+                                   and regional_model_batch._PREPARE_NATIVE_QA)
     if _native_region is not None:
         _native_region.compact_publication = compact_publication
     render_options = {"generator": generator_digest(stylesheet_path), "layout": layout_preset,
@@ -1081,8 +1077,7 @@ def build_regional_site(
         )
 
     if native_model_batch_size:
-        from .regional_model_batch import render_regional_model_batches
-        render_regional_model_batches(
+        regional_model_batch.render_regional_model_batches(
             requested_ids, native_model_batch_size, _native_region, workers=native_model_workers,
             prepare=prepare, cached=cached, failed=failed, record=record,
             report_completion=report_completion, progress=progress, names=names,
@@ -1502,12 +1497,11 @@ def _run_python(args, parser):
         parser.error("--structural-qa-backend requires --rust-command")
     if args.regional_backend == "native" and args.model_backend != "native":
         parser.error("--regional-backend native requires --model-backend native")
-    if (not 0 <= args.native_model_batch_size <= 1024 or
-            (args.native_model_batch_size and (args.regional_backend != "native" or args.jobs != 1))):
-        parser.error("--native-model-batch-size requires 0..1024, --regional-backend native and --jobs 1 when enabled")
-    if (not 1 <= args.native_model_workers <= 32 or
-            (args.native_model_workers > 1 and not args.native_model_batch_size)):
-        parser.error("--native-model-workers requires 1..32 and an enabled native model batch")
+    try:
+        validate_python_regional_batch(args.native_model_batch_size, args.native_model_workers,
+                                      regional_backend=args.regional_backend, jobs=args.jobs)
+    except ValueError as error:
+        parser.error(str(error))
     if args.native_cache_mib <= 0:
         parser.error("--native-cache-mib must be positive")
     if args.resume and (args.model_backend != "python" or args.structural_qa_backend != "python" or args.areas_backend not in {None, "python"}):

@@ -120,20 +120,20 @@ def test_failure_cleanup_does_not_drop_caller_handles(failure,worker,tmp_path,mo
 
 
 @pytest.mark.parametrize('size',[-1,1025,True,1.5])
-def test_invalid_sizes_before_region_import(size,worker,tmp_path,monkeypatch):
+def test_invalid_sizes_before_region_import(size,tmp_path,monkeypatch):
     def forbidden(*args,**kwargs):raise AssertionError('Region imported before validation')
     monkeypatch.setattr(RustWorkerSession,'import_dataset',forbidden)
     with pytest.raises(ValueError,match='native_model_batch_size'):
-        build(data(),tmp_path/'site',worker,retained=True,native_model_batch_size=size)
+        build(data(),tmp_path/'site','/absent',retained=True,native_model_batch_size=size)
     assert not (tmp_path/'site').exists()
 
 
 @pytest.mark.parametrize('backend,jobs',[('python',1),('native',2),('native','auto')])
-def test_incompatible_modes_before_region_import(backend,jobs,worker,tmp_path,monkeypatch):
+def test_incompatible_modes_before_region_import(backend,jobs,tmp_path,monkeypatch):
     def forbidden(*args,**kwargs):raise AssertionError('Region imported before validation')
     monkeypatch.setattr(RustWorkerSession,'import_dataset',forbidden)
     with pytest.raises(ValueError,match='native_model_batch_size'):
-        regional.build_regional_site(data(),tmp_path/'site',Path('.'),rust_command=worker,
+        regional.build_regional_site(data(),tmp_path/'site',Path('.'),rust_command='/absent',
             model_backend='native',regional_backend=backend,jobs=jobs,native_model_batch_size=2)
 
 
@@ -188,10 +188,10 @@ def test_deferred_river_never_enters_model_batch(worker,tmp_path,monkeypatch):
     ['--native-model-batch-size','2','--model-backend','native','--regional-backend','native','--jobs','2'],
     ['--native-model-batch-size','2','--model-backend','native','--regional-backend','native','--jobs','auto'],
 ])
-def test_cli_validation_before_pbf_read(flags,worker,tmp_path,monkeypatch):
+def test_cli_validation_before_pbf_read(flags,tmp_path,monkeypatch):
     import sys
     monkeypatch.setattr(sys,'argv',['riverfahrplan-regional-build','--build-engine','python','--pbf-input',str(tmp_path/'absent.pbf'),
-        '--output',str(tmp_path/'site'),'--rust-command',worker,*flags])
+        '--output',str(tmp_path/'site'),'--rust-command','/absent',*flags])
     with pytest.raises(SystemExit) as error:regional.main()
     assert error.value.code==2
     assert not (tmp_path/'site').exists()
