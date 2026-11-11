@@ -12,7 +12,8 @@ import sys
 class Guard(importlib.abc.MetaPathFinder):
     def find_spec(self, fullname, path=None, target=None):
         forbidden = ('networkx', 'riverfahrplan.graph', 'riverfahrplan.hydrology',
-                     'riverfahrplan.qa', 'riverfahrplan.metadata', 'riverfahrplan.svg_renderer')
+                     'riverfahrplan.qa', 'riverfahrplan.metadata', 'riverfahrplan.svg_renderer',
+                     'riverfahrplan.geojson')
         if any(fullname == n or fullname.startswith(n + '.') for n in forbidden):
             raise AssertionError('reference imported: ' + fullname)
 sys.meta_path.insert(0, Guard())

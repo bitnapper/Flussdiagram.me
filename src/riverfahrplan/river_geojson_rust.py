@@ -8,6 +8,19 @@ from .graph_rust import _run
 from .artifact_writes import staged_artifact
 
 
+def write(model, dataset, path, progress=None, *, rust_command, backend="rust", reference=None,
+          retained_model_key=None, prepared_geojson=None):
+    """Write an artifact through the native GeoJSON adapter."""
+    if backend == "python":
+        raise ValueError("GeoJSON file adapter requires a native backend")
+    path = Path(path)
+    collect(model, dataset, backend=backend, rust_command=rust_command, reference=reference,
+            output_path=path, retained_model_key=retained_model_key, prepared_geojson=prepared_geojson)
+    if progress is not None:
+        progress(f"GeoJSON: geschrieben nach {path}")
+    return path
+
+
 def _read_staged_geojson(session, path, river_id, acknowledgement):
     value = acknowledgement
     if (type(value) is not dict or set(value) != {"schema_version", "river_id", "output_path", "bytes"}
