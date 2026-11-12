@@ -1651,6 +1651,52 @@
     return comparisonStatus(status, label);
   }
 
+  function formatFactLength(entry) {
+    if (entry.kilometres === null) {
+      return `${formatNumber(entry.amount)} ${entry.unitQid || "unbekannte Einheit"}`;
+    }
+    return Number.isFinite(entry.kilometres)
+      ? `${formatNumber(entry.kilometres, entry.kilometres < 1 ? 3 : 2)} km`
+      : "—";
+  }
+
+  function lengthFactResult(comparison) {
+    if (comparison.differencePercent !== null) {
+      return `${formatNumber(comparison.differencePercent, 1)} % Unterschied`;
+    }
+    return {
+      missing: "fehlt in Wikidata",
+      unverified: "nicht vergleichbar",
+      unsupported: "Einheit nicht vergleichbar"
+    }[comparison.status];
+  }
+
+  function structuredFactValue(item) {
+    if (item.objectType) {
+      return externalLink(
+        `https://www.openstreetmap.org/${item.objectType}/${item.objectId}`, item.label
+      );
+    }
+    if (item.qid) {
+      return item.url ? externalLink(item.url, item.label) : wikidataLink(item.qid, item.label);
+    }
+    return document.createTextNode(
+      item.kilometres === undefined ? item.label || item.value : formatFactLength(item)
+    );
+  }
+
+  function appendStructuredFactRow(body, row) {
+    if (!row.osm.length && !row.wikidata.length) return;
+    addFactRow(
+      body,
+      row.label,
+      metadataValueList(row.osm, structuredFactValue),
+      metadataValueList(row.wikidata, structuredFactValue),
+      factStatus(row.status, row.labelResult ?? lengthFactResult(row)),
+      row.explanation
+    );
+  }
+
   function addFactRow(body, label, modelValue, wikidataValue, result, explanation = null) {
     label = label.replace(/\s*\(P\d+\)/g, "");
     const row = document.createElement("tr");
@@ -1706,7 +1752,7 @@
         (area) => area.category === "administrative"
       ).length;
       return document.createTextNode(
-        count ? `${count} durchflossene Gebiete erfasst` : "keine Gebiete erfasst"
+        count ? `${count} Gebiete erfasst` : "keine Gebiete erfasst"
       );
     }
     return metadataValueList(matches, (area) => externalLink(
@@ -1731,27 +1777,10 @@
     });
     head.append(headingRow);
     const body = document.createElement("tbody");
-    if (river.entity_kind === "waterbody") {
-      const caption = document.createElement("caption");
-      caption.textContent = "Faktenabgleich";
-      const value = item => item.objectType ? externalLink(
-        `https://www.openstreetmap.org/${item.objectType}/${item.objectId}`, item.label) :
-        item.qid ? (item.url ? externalLink(item.url, item.label) : wikidataLink(item.qid, item.label)) : document.createTextNode(item.label || item.value);
-      metadataApi.waterbodyFactRows(osmRiverNameObjects(river), facts || {}, river).forEach(row => {
-        addFactRow(body, row.label,
-          row.osm.length && row.osm[0].key ? metadataValueList(row.osm, item => document.createTextNode(item.value)) : metadataValueList(row.osm, value),
-          metadataValueList(row.wikidata, value), factStatus(row.status, row.labelResult), row.explanation);
-      });
-      table.append(caption, head, body);
-      return table;
-    }
-
-    const operators = facts?.operators || [];
-    if (operators.length) {
-      addFactRow(body, "Betreiber (P137)", document.createTextNode("—"),
-        metadataValueList(operators, item => item.url ? externalLink(item.url, item.label) : wikidataLink(item.qid, item.label)),
-        factStatus("unverified", "Angabe aus Wikidata"));
-    }
+    const records = osmRiverNameObjects(river);
+    const standing = river.entity_kind === "waterbody";
+    appendStructuredFactRow(body, metadataApi.operatorFactRow(records, facts?.operators || []));
+    appendStructuredFactRow(body, metadataApi.osmLinkFactRow(records, facts || {}));
 
     const administrativeAreas = river.metadata?.traversed_areas || [];
     const administrativeEntities = facts?.administrativeEntities || [];
@@ -1765,45 +1794,78 @@
       missing: "keine P131-Angabe",
       unverified: "P131 nicht zuordenbar"
     };
-    addFactRow(
-      body,
-      "Gebietszuordnung",
-      administrativeAreaCell(
-        administrativeAreas,
-        administrativeComparison.matchedQids
-      ),
-      administrativeEntities.length
-        ? metadataValueList(administrativeEntities, (entity) =>
-          wikidataLink(entity.qid, entity.label)
-        )
-        : document.createTextNode("—"),
-      factStatus(
-        administrativeComparison.status,
-        administrativeLabels[administrativeComparison.status]
-      ),
-      "Wikidata P131 beschreibt eine Gebietszuordnung, nicht alle vom Gewässer durchflossenen Verwaltungsgebiete. Verglichen werden deshalb nur identische Wikidata-IDs; die vollständige OSM-Liste steht in den Gewässerdaten."
-    );
+    if (administrativeAreas.some(area => area.category === "administrative") || administrativeEntities.length) {
+      addFactRow(
+        body,
+        "Gebietszuordnung",
+        administrativeAreaCell(
+          administrativeAreas,
+          administrativeComparison.matchedQids
+        ),
+        administrativeEntities.length
+          ? metadataValueList(administrativeEntities, (entity) =>
+            wikidataLink(entity.qid, entity.label)
+          )
+          : document.createTextNode("—"),
+        factStatus(
+          administrativeComparison.status,
+          administrativeLabels[administrativeComparison.status]
+        ),
+        "Wikidata P131 beschreibt eine Gebietszuordnung, während das OSM-Modell räumliche Überschneidungen mit Verwaltungsgebieten erfasst. Verglichen werden deshalb nur identische Wikidata-IDs; die vollständige OSM-Liste steht in den Gewässerdaten."
+      );
+    }
 
+    const osmWaterbodyIds = osmWaterbodyIdentifiers(river);
+    const wikidataWaterbodyIds = facts?.waterbodyIds || [];
+    const waterbodyIdStatus = metadataApi.compareWaterbodyIds(
+      osmWaterbodyIds,
+      wikidataWaterbodyIds
+    );
+    const waterbodyIdLabels = {
+      exact: "stimmt überein",
+      partial: "teilweise übereinstimmend",
+      different: "abweichend",
+      missing: "fehlt in Wikidata",
+      unverified: "fehlt in OSM"
+    };
+    if (osmWaterbodyIds.length || wikidataWaterbodyIds.length) {
+      addFactRow(
+        body,
+        "LAWA-Gewässerkennzahl",
+        osmWaterbodyIds.length
+          ? waterbodyIdentifierCell(osmWaterbodyIds)
+          : document.createTextNode("—"),
+        waterbodyIdentifierCell(wikidataWaterbodyIds),
+        factStatus(waterbodyIdStatus, waterbodyIdLabels[waterbodyIdStatus])
+      );
+    }
+
+    if (standing) {
+      metadataApi.waterbodyFactRows(records, facts || {}, river).forEach(row =>
+        appendStructuredFactRow(body, row)
+      );
+    } else {
+      appendFlowFactRows(body, river, facts);
+    }
+
+    const details = document.createElement("details");
+    const summary = document.createElement("summary");
+    summary.textContent = "Faktenabgleich";
+    table.setAttribute("aria-label", summary.textContent);
+    table.append(head, body);
+    details.append(summary, table);
+    return details;
+  }
+
+  function appendFlowFactRows(body, river, facts) {
     const lengths = facts?.lengths || [];
     const lengthComparison = metadataApi.compareLength(river.main_length_km, lengths);
-    const lengthLabels = {
-      missing: "fehlt in Wikidata",
-      unverified: "nicht vergleichbar",
-      unsupported: "Einheit nicht vergleichbar"
-    };
-    const lengthResult = lengthComparison.differencePercent === null
-      ? lengthLabels[lengthComparison.status]
-      : `${formatNumber(lengthComparison.differencePercent, 1)} % Unterschied`;
     addFactRow(
       body,
       "Länge",
-      document.createTextNode(`${formatNumber(river.main_length_km)} km`),
-      metadataValueList(lengths, (entry) => document.createTextNode(
-        entry.kilometres === null
-          ? `${formatNumber(entry.amount)} ${entry.unitQid || "unbekannte Einheit"}`
-          : `${formatNumber(entry.kilometres)} km`
-      )),
-      factStatus(lengthComparison.status, lengthResult)
+      document.createTextNode(formatFactLength({kilometres: river.main_length_km})),
+      metadataValueList(lengths, entry => document.createTextNode(formatFactLength(entry))),
+      factStatus(lengthComparison.status, lengthFactResult(lengthComparison))
     );
 
     const entityLabels = {
@@ -1864,29 +1926,6 @@
       unverified: "nicht vergleichbar"
     };
 
-    const osmWaterbodyIds = osmWaterbodyIdentifiers(river);
-    const wikidataWaterbodyIds = facts?.waterbodyIds || [];
-    const waterbodyIdStatus = metadataApi.compareWaterbodyIds(
-      osmWaterbodyIds,
-      wikidataWaterbodyIds
-    );
-    const waterbodyIdLabels = {
-      exact: "stimmt überein",
-      partial: "teilweise übereinstimmend",
-      different: "abweichend",
-      missing: "fehlt in Wikidata",
-      unverified: "fehlt in OSM"
-    };
-    addFactRow(
-      body,
-      "LAWA-Gewässerkennzahl",
-      osmWaterbodyIds.length
-        ? waterbodyIdentifierCell(osmWaterbodyIds)
-        : document.createTextNode("—"),
-      waterbodyIdentifierCell(wikidataWaterbodyIds),
-      factStatus(waterbodyIdStatus, waterbodyIdLabels[waterbodyIdStatus])
-    );
-
     [
       ["Direkte Nebenflüsse", directTributaryCount(river), facts?.tributaries || []],
       [
@@ -1907,14 +1946,6 @@
         factStatus(status, countLabels[status])
       );
     });
-
-    const details = document.createElement("details");
-    const summary = document.createElement("summary");
-    summary.textContent = "Faktenabgleich";
-    table.setAttribute("aria-label", summary.textContent);
-    table.append(head, body);
-    details.append(summary, table);
-    return details;
   }
 
   function renderWikidataIdentifiers(river, facts) {
