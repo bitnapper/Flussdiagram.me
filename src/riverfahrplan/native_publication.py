@@ -111,6 +111,11 @@ def process_single(river_id, dataset, river_json_path, svg_path, *, rust_command
 def process_prepared(river_id, dataset, river_json_path, svg_path, key, session,
                      prepared_metadata, prepared_geojson, prepared_qa, *, progress=None,
                      phase_timings=None, geojson_path=None, **svg_options):
+    """Publish a retained batch model and its prepared artifacts."""
+    if any(value is None for value in (
+        key, prepared_metadata, prepared_geojson, prepared_qa, geojson_path,
+    )):
+        raise ValueError('Compact native publication requires its model, metadata, GeoJSON and QA')
     from .prepared_metadata import read
     from .model_diagnostics import report_model_diagnostics as _report_model_diagnostics
     from .json_writer_rust import write_model_json

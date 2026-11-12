@@ -99,7 +99,7 @@ def test_failure_cleanup_does_not_drop_caller_handles(failure,worker,tmp_path,mo
         session.put('caller',{'keep':True});before=session.stats()
         def fail(*args,**kwargs):raise ValueError('deliberate '+failure)
         if failure=='request':monkeypatch.setattr(session,'dataset_regional_model_batch',fail)
-        elif failure=='render':monkeypatch.setattr(regional,'process',fail)
+        elif failure=='render':monkeypatch.setattr(pipeline,'process',fail)
         elif failure=='record':
             # An ordered record hook failure must unwind all already completed models.
             def progress(message):

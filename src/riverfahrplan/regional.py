@@ -21,7 +21,10 @@ except ImportError:  # Windows has no resource module.
     resource = None
 
 from .regional_cli import main, make_parser
-from .build_options import parse_jobs as _parse_jobs, validate_python_regional_batch
+from .build_options import (
+    DEFAULT_LAYOUT_PRESET, DEFAULT_VERTICAL_SCALE,
+    parse_jobs as _parse_jobs, validate_python_regional_batch,
+)
 from .system_memory import available_memory_mib as _available_memory_mib
 from . import __version__
 from .worker_session import RustWorkerSession, native_pipeline_session
@@ -47,16 +50,9 @@ from .river_identity import relation_river_id, way_only_components
 from .structure_relations import is_waterway_relation, structure_event_kind
 from .osm import OsmDataset
 from .pbf import BOUNDARY_FILTER_EXPRESSIONS, REGIONAL_FILTER_EXPRESSIONS, load_pbf_dataset
-from .pipeline import process, transfer_hint_relation_ids
+from .osm_acquisition import transfer_hint_relation_ids
 from .qa import collect_structural_qa_findings
 from .resources import default_web_dir
-from .svg_renderer import (
-    DEFAULT_LAYOUT_PRESET,
-    DEFAULT_VERTICAL_SCALE,
-    SVG_LAYOUT_PRESETS,
-    VERTICAL_SCALE_MODES,
-    render_svg,
-)
 from .web_assets import DEFAULT_SITE_URL, prepare_web_site
 
 
@@ -258,36 +254,55 @@ def _render_river_case(wikidata_id, river_dataset, case_dir, layout_preset,
     case_dir = Path(case_dir)
     case_dir.mkdir(parents=True, exist_ok=True)
     try:
-        model = process(
-            wikidata_id, river_dataset, case_dir / "river.json",
-            case_dir / f"{wikidata_id}.svg", progress=messages.append,
+        river_json = case_dir / "river.json"
+        svg = case_dir / f"{wikidata_id}.svg"
+        publication_options = dict(
+            progress=messages.append,
             layout_preset=layout_preset, vertical_scale=vertical_scale,
             stylesheet_path=stylesheet_path, embedded=True,
             waterway_link_mode="host",
             geojson_path=case_dir / f"{wikidata_id}.geojson",
             phase_timings=phase_seconds,
-            way_river_ids=way_river_ids,
-            **({} if native_dataset_key is None else {"native_dataset_key": native_dataset_key}),
-            **({} if native_model_key is None else {"native_model_key": native_model_key}),
-            **({} if prepared_qa is None else {"prepared_qa": prepared_qa}),
-            **({} if prepared_geojson is None else {"prepared_geojson": prepared_geojson}),
-            **({} if prepared_metadata is None else {"prepared_metadata": prepared_metadata}),
-            **({"compact_native_publication":True} if compact_native_publication else {}),
-            **({} if model_backend == "python" else
-               {"model_backend": model_backend, "rust_command": rust_command}),
         )
+        if compact_native_publication:
+            if model_backend != "native" or native_dataset_key is not None:
+                raise ValueError("A retained model requires native backend and no retained dataset key")
+            from .native_publication import process_prepared
+            model = process_prepared(
+                wikidata_id, river_dataset, river_json, svg, native_model_key, rust_command,
+                prepared_metadata, prepared_geojson, prepared_qa, **publication_options,
+            )
+        else:
+            from .pipeline import process
+            model = process(
+                wikidata_id, river_dataset, river_json, svg,
+                way_river_ids=way_river_ids,
+                native_dataset_key=native_dataset_key, native_model_key=native_model_key,
+                prepared_qa=prepared_qa, prepared_geojson=prepared_geojson,
+                prepared_metadata=prepared_metadata, model_backend=model_backend,
+                rust_command=rust_command, **publication_options,
+            )
         (case_dir / f"{wikidata_id}-embedded.svg").unlink(missing_ok=True)
         if standalone_svg:
             standalone_started = time.perf_counter()
-            from .native_publication import NativePublicationView
-            render_svg(
-                model, case_dir / f"{wikidata_id}-standalone.svg",
+            standalone = case_dir / f"{wikidata_id}-standalone.svg"
+            standalone_options = dict(
                 layout_preset=layout_preset, vertical_scale=vertical_scale,
                 stylesheet_path=stylesheet_path, waterway_link_mode="standalone",
-                **({'native_publication':True} if isinstance(model, NativePublicationView) else {}),
-                **({} if model_backend == "python" else {"backend": model_adapter_backend(model_backend), "rust_command": rust_command}),
-                **({"retained_model_key": native_model_key} if native_model_key is not None else {}),
             )
+            if compact_native_publication:
+                from .native_svg import render_retained_svg
+                render_retained_svg(
+                    model, standalone, rust_command=rust_command,
+                    retained_model_key=native_model_key, **standalone_options,
+                )
+            else:
+                from .svg_renderer import render_svg
+                render_svg(
+                    model, standalone, backend=model_adapter_backend(model_backend),
+                    rust_command=rust_command, retained_model_key=native_model_key,
+                    **standalone_options,
+                )
             phase_seconds["standalone_svg_seconds"] = round(
                 time.perf_counter() - standalone_started, 3
             )
