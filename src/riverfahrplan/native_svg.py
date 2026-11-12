@@ -1,4 +1,4 @@
-"""Validated SVG publication of a retained Rust model, without Python layout."""
+"""Validated SVG publication through the Rust renderer."""
 from .build_options import DEFAULT_LAYOUT_PRESET, DEFAULT_VERTICAL_SCALE
 from .svg_output import prepare_output
 from .artifact_writes import staged_artifact
@@ -33,8 +33,8 @@ def render_saved_svg(model, output, debug=False, show_unnamed_tributaries=False,
                      vertical_scale=DEFAULT_VERTICAL_SCALE,
                      stylesheet_path=None, stylesheet_reference=None,
                      embedded=False, waterway_link_mode='direct', *,
-                     backend='rust', rust_command=None):
-    """Render a decoded saved model through the native document adapter."""
+                     backend='rust', rust_command=None, retained_model_key=None):
+    """Render a full decoded model, optionally using its held worker model."""
     from dataclasses import replace
     from .backend_selection import validate_backend
     from .river_document_rust import render_planned
@@ -55,5 +55,6 @@ def render_saved_svg(model, output, debug=False, show_unnamed_tributaries=False,
     with staged_artifact(output) as staged:
         render_planned(model, layout, options, rust_command,
             mode=waterway_link_mode, stylesheet=css,
-            stylesheet_reference=stylesheet_reference, output_path=staged)
+            stylesheet_reference=stylesheet_reference, output_path=staged,
+            retained_model_key=retained_model_key)
     return output

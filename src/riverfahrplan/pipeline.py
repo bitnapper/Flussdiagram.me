@@ -226,9 +226,7 @@ def process(
         phase_timings["data_export_seconds"] = round(time.perf_counter() - phase_started, 3)
     phase_started = time.perf_counter()
     progress("SVG: rendere Fahrplan …")
-    render_svg(
-        model,
-        svg_path,
+    svg_options = dict(
         debug=debug,
         show_unnamed_tributaries=show_unnamed_tributaries,
         show_fish_passes=show_fish_passes,
@@ -239,9 +237,20 @@ def process(
         stylesheet_reference=stylesheet_reference,
         embedded=embedded,
         waterway_link_mode=waterway_link_mode,
-        **({} if model_backend == "python" else {"backend": adapter_backend, "rust_command": rust_command}),
-        **({"retained_model_key": native_model_key} if native_model_key is not None else {}),
     )
+    if adapter_backend == "rust":
+        from .native_svg import render_saved_svg
+        render_saved_svg(
+            model, svg_path, rust_command=rust_command,
+            retained_model_key=native_model_key, **svg_options,
+        )
+    else:
+        render_svg(
+            model, svg_path,
+            **({} if model_backend == "python" else {"backend": adapter_backend, "rust_command": rust_command}),
+            **({"retained_model_key": native_model_key} if native_model_key is not None else {}),
+            **svg_options,
+        )
     progress(f"SVG: geschrieben nach {Path(svg_path)}")
     if phase_timings is not None:
         phase_timings["svg_seconds"] = round(time.perf_counter() - phase_started, 3)
