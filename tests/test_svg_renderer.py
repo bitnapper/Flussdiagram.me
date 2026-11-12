@@ -1184,3 +1184,32 @@ def test_unnamed_water_areas_are_events_with_existing_connections(tmp_path, pres
         check_water_symbol(symbol)
     for event in ["event-node-1", "event-node-2"]:
         assert root.find(f".//*[@id='{event}']") is not None
+
+
+@pytest.mark.parametrize("preset", ["compact", "wide", "metro"])
+def test_unlabelled_water_events_share_the_uniform_event_grid(tmp_path, preset):
+    model = RiverModel(
+        "Q1", "Testfluss", 1, 2, 10., [1, 2],
+        events=[
+            RiverEvent(1, 0., "mouth", ""), RiverEvent(2, 10., "source", ""),
+            RiverEvent(3, 2., "weir", ""), RiverEvent(4, 6., "weir", ""),
+        ],
+        passages=[
+            RiverPassage("way", 60, "basin", None, 6, 7, 3., 5.),
+            RiverPassage("way", 61, "pond", None, 8, 9, 7., 9.),
+        ],
+    )
+    output = tmp_path / "uniform-water-events.svg"
+    render_svg(model, output, layout_preset=preset)
+    root = ET.parse(output).getroot()
+    ns = "{http://www.w3.org/2000/svg}"
+    event_y = []
+    for object_id in ["event-symbol-node-3", "passage-way-60", "event-symbol-node-4", "passage-way-61"]:
+        element = root.find(f".//*[@id='{object_id}']")
+        if object_id.startswith("passage-"):
+            element = element.find(f".//{ns}g[@class='event-symbol event-waterbody']")
+        _, y = element.get("transform").removeprefix("translate(").removesuffix(")").split()
+        event_y.append(float(y))
+    gaps = [a - b for a, b in zip(event_y, event_y[1:])]
+    assert gaps[0] > 0
+    assert gaps == pytest.approx([gaps[0]] * 3, abs=0.02)
