@@ -1,7 +1,7 @@
 """Compact single-river facts preserve QA and publication outputs."""
 from pathlib import Path
 import pytest
-from riverfahrplan import native_model, pipeline
+from riverfahrplan import graph_rust, native_model, pipeline
 from riverfahrplan.graph import build_graph
 from riverfahrplan.hydrology import build_river_model
 from riverfahrplan.osm_acquisition import load_dataset_file
@@ -66,7 +66,7 @@ def test_native_output_matches_full_graph_transfer(worker, tmp_path, monkeypatch
     def forbidden(*args, **kwargs):
         raise AssertionError('single-river publication reconstructed a full graph')
 
-    monkeypatch.setattr(native_model, '_decode', forbidden)
+    monkeypatch.setattr(graph_rust, '_decode', forbidden)
     actual = run('compact')
     assert actual.as_dict() == expected.as_dict()
     for name in ('river.json', 'river.geojson', 'river.svg'):
@@ -98,7 +98,7 @@ def test_single_retained_publication_avoids_model_restore(worker, tmp_path, monk
     def forbidden(*args, **kwargs):
         raise AssertionError('full Python model/graph reconstruction')
     monkeypatch.setattr(native_model, '_restore', forbidden)
-    monkeypatch.setattr(native_model, '_decode', forbidden)
+    monkeypatch.setattr(graph_rust, '_decode', forbidden)
     original_get = RustWorkerSession.get
     def guarded_get(self, key, *, pointer='', **kwargs):
         assert pointer == '/model/metadata'
