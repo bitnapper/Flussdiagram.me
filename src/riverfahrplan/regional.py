@@ -296,6 +296,12 @@ def _render_river_case(wikidata_id, river_dataset, case_dir, layout_preset,
                     model, standalone, rust_command=rust_command,
                     retained_model_key=native_model_key, **standalone_options,
                 )
+            elif model_adapter_backend(model_backend) == "rust":
+                from .native_svg import render_saved_svg
+                render_saved_svg(
+                    model, standalone, rust_command=rust_command,
+                    retained_model_key=native_model_key, **standalone_options,
+                )
             else:
                 from .svg_renderer import render_svg
                 render_svg(

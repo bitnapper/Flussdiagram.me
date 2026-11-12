@@ -34,6 +34,23 @@ def test_reference_qa_accepts_compact_facts(damaged):
         assert {'missing_main_relation_members', 'duplicate_main_relation_members'} <= {f.code for f in actual}
 
 
+@pytest.mark.parametrize('held', [False, True])
+def test_full_native_svg_matches_existing_renderer(worker, tmp_path, held):
+    from riverfahrplan.native_svg import render_saved_svg
+    from riverfahrplan.svg_renderer import render_svg
+
+    dataset = load_dataset_file(FIXTURE)
+    options = dict(layout_preset='metro', vertical_scale='proportional', embedded=True,
+                   waterway_link_mode='host', debug=True, legend=True,
+                   stylesheet_reference='custom.css')
+    with native_model.retained_native_model(dataset, 'QTEST', rust_command=worker) as (session, key):
+        _, model = native_model.read_retained_native_publication(session, key, 'QTEST')
+        options.update(rust_command=session, retained_model_key=key if held else None)
+        expected = render_svg(model, tmp_path / 'existing.svg', backend='rust', **options)
+        actual = render_saved_svg(model, tmp_path / 'native.svg', **options)
+    assert actual.read_bytes() == expected.read_bytes()
+
+
 @pytest.mark.parametrize('layout,scale,link_mode,embedded', [
     ('compact', 'uniform', 'direct', False),
     ('wide', 'proportional', 'none', False),
