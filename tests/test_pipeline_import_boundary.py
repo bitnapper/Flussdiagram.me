@@ -113,3 +113,69 @@ assert calls == ['publish', 'standalone']
 assert 'standalone_svg_seconds' in timings
 '''
     _run_isolated(code, str(tmp_path))
+
+
+def test_full_native_pipeline_uses_native_metadata_qa_and_geojson():
+    code = '''
+import importlib.abc
+import sys
+from types import SimpleNamespace
+
+class Guard(importlib.abc.MetaPathFinder):
+    def find_spec(self, fullname, path=None, target=None):
+        if fullname in ('riverfahrplan.metadata', 'riverfahrplan.qa', 'riverfahrplan.geojson'):
+            raise AssertionError('reference imported: ' + fullname)
+
+sys.meta_path.insert(0, Guard())
+from riverfahrplan import json_writer_rust, model_qa_rust, native_model, osm_metadata_rust
+from riverfahrplan import pipeline, river_geojson_rust
+from riverfahrplan.worker_session import RustWorkerSession
+
+session = object.__new__(RustWorkerSession)
+session._closed = True
+dataset = object()
+facts = SimpleNamespace(node_count=2, edge_count=1, main_way_ids={42})
+model = SimpleNamespace(main_length_km=2.0, events=[], branches=[], passages=[],
+                        metadata={}, source_waterbody=None, source_node_id=7)
+calls = []
+
+def collect_metadata(source, view, main_way_ids, **kwargs):
+    assert (source, view, main_way_ids) == (dataset, model, {42})
+    assert kwargs == dict(backend='rust', rust_command=session, reference=None,
+                          retained_model_key=key)
+    calls.append('metadata')
+    return [{'osm_id': 42}]
+
+def collect_qa(source, graph, view, **kwargs):
+    assert (source, graph, view) == (dataset, facts, model)
+    assert kwargs == dict(backend='rust', rust_command=session, reference=None,
+                          retained_model_key=key, prepared_qa=prepared_qa)
+    calls.append('qa')
+    return []
+
+def write_geojson(view, source, path, **kwargs):
+    assert (view, source, path) == (model, dataset, 'river.geojson')
+    assert kwargs['rust_command'] is session and kwargs['retained_model_key'] == key
+    assert kwargs['prepared_geojson'] is prepared_geojson
+    calls.append('geojson')
+
+native_model.native_model_result = lambda *args, **kwargs: (facts, model)
+native_model.read_retained_native_publication = lambda *args: (facts, model)
+osm_metadata_rust.collect = collect_metadata
+model_qa_rust.collect = collect_qa
+river_geojson_rust.write = write_geojson
+json_writer_rust.write_model_json = lambda *args, **kwargs: None
+pipeline.render_svg = lambda *args, **kwargs: None
+
+for key in (None, 'held'):
+    prepared_qa = {'qa': 1} if key else None
+    prepared_geojson = {'geojson': 1} if key else None
+    assert pipeline.process('QTEST', dataset, 'river.json', 'river.svg',
+        model_backend='native', rust_command=session, native_model_key=key,
+        geojson_path='river.geojson', prepared_qa=prepared_qa,
+        prepared_geojson=prepared_geojson) is model
+    assert calls == ['metadata', 'qa', 'geojson']
+    assert model.metadata == {'osm_objects': [{'osm_id': 42}], 'qa_findings': []}
+    calls.clear()
+'''
+    _run_isolated(code)

@@ -158,6 +158,12 @@ def process(
             if json.dumps(metadata, ensure_ascii=False, separators=(',', ':')) != json.dumps(expected, ensure_ascii=False, separators=(',', ':')):
                 raise ValueError('Rust/Python prepared metadata byte mismatch')
         model.metadata = metadata
+    elif metadata_backend == "rust":
+        from .osm_metadata_rust import collect
+        model.metadata["osm_objects"] = collect(
+            dataset, model, result.main_way_ids, backend="rust", rust_command=rust_command,
+            reference=None, retained_model_key=native_model_key,
+        )
     else:
         model.metadata["osm_objects"] = collect_osm_metadata(
             dataset, model, result.main_way_ids,
@@ -172,10 +178,19 @@ def process(
         f"{len(model.passages)} durchflossene Abschnitte"
     )
     qa_started = time.perf_counter()
-    qa_findings = prepared_findings if prepared_findings is not None else collect_osm_qa_findings(dataset, result, model,
-        **({"prepared_qa": prepared_qa} if prepared_qa is not None else {}),
-        **({} if qa_backend == "python" else {"backend": qa_backend, "rust_command": rust_command,
-            **({"retained_model_key": native_model_key} if native_model_key is not None else {})}))
+    if prepared_findings is not None:
+        qa_findings = prepared_findings
+    elif qa_backend == "rust":
+        from .model_qa_rust import collect
+        qa_findings = collect(
+            dataset, result, model, backend="rust", rust_command=rust_command, reference=None,
+            retained_model_key=native_model_key, prepared_qa=prepared_qa,
+        )
+    else:
+        qa_findings = collect_osm_qa_findings(dataset, result, model,
+            **({"prepared_qa": prepared_qa} if prepared_qa is not None else {}),
+            **({} if qa_backend == "python" else {"backend": qa_backend, "rust_command": rust_command,
+                **({"retained_model_key": native_model_key} if native_model_key is not None else {})}))
     if phase_timings is not None:
         phase_timings["qa_seconds"] = round(time.perf_counter() - qa_started, 3)
     model.metadata["qa_findings"] = [
@@ -195,10 +210,17 @@ def process(
     progress(f"River-JSON: geschrieben nach {river_json_path}")
 
     if geojson_path is not None:
-        write_river_geojson(model, dataset, geojson_path, progress=progress,
-            **({"prepared_geojson": prepared_geojson} if prepared_geojson is not None else {}),
-            **({} if geojson_backend == "python" else {"backend": geojson_backend, "rust_command": rust_command,
-                **({"retained_model_key": native_model_key} if native_model_key is not None else {})}))
+        if geojson_backend == "rust":
+            from .river_geojson_rust import write
+            write(
+                model, dataset, geojson_path, progress=progress, rust_command=rust_command,
+                retained_model_key=native_model_key, prepared_geojson=prepared_geojson,
+            )
+        else:
+            write_river_geojson(model, dataset, geojson_path, progress=progress,
+                **({"prepared_geojson": prepared_geojson} if prepared_geojson is not None else {}),
+                **({} if geojson_backend == "python" else {"backend": geojson_backend, "rust_command": rust_command,
+                    **({"retained_model_key": native_model_key} if native_model_key is not None else {})}))
 
     if phase_timings is not None:
         phase_timings["data_export_seconds"] = round(time.perf_counter() - phase_started, 3)
