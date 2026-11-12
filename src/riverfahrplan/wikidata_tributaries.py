@@ -3,11 +3,13 @@ import argparse
 import json
 from collections import deque
 from collections import defaultdict
+from dataclasses import replace
 from datetime import date
 import math
 from pathlib import Path
 from urllib.parse import urlsplit
 
+from .model import RiverBranch
 from .model_io import load_river_model_file
 from .wikidata_export_paths import export_model_path, export_site
 from .wikidata_waterbodies import load_import_model, relation_candidates
@@ -26,9 +28,72 @@ def source_date(value):
     return value
 
 
+def _direct_connections(model, source_coordinates=None):
+    """Yield ordinary tributaries and the upstream branches of a formation."""
+    sources = getattr(model, 'source_branches', ())
+    source_ways = {way for source in sources for way in [source.way_id, *source.way_ids]}
+    source_relations = {source.relation_id for source in sources if source.relation_id is not None}
+    source_ids = {source.wikidata_id for source in sources if source.wikidata_id}
+    for branch in model.branches:
+        if branch.kind != 'tributary':
+            continue
+        if sources and branch.junction_node_id == model.source_node_id and (
+            branch.relation_id in source_relations
+            or branch.wikidata_id in source_ids
+            or source_ways.intersection([branch.way_id, *branch.way_ids])
+        ):
+            continue
+        yield branch, 'P974'
+    if sources:
+        lon, lat = source_coordinates or (None, None)
+        for source in sources:
+            yield RiverBranch(
+                way_id=source.way_id, kind='source', label=source.name,
+                junction_node_id=model.source_node_id, junction_km=model.main_length_km,
+                side=source.side, way_ids=source.way_ids, relation_id=source.relation_id,
+                wikidata_id=source.wikidata_id, waterway_type=source.waterway_type,
+                junction_lon=lon, junction_lat=lat,
+            ), 'P885'
+
+
+def _connection_ids(model, branch):
+    if branch.kind == 'source':
+        # Wikidata on the confluence node describes the location, not the brook.
+        branch = replace(branch, junction_node_id=None)
+    return _existing_wikidata_ids(model, branch)
+
+
 def identities(model):
-    return {qid for branch in model.branches if branch.kind == 'tributary'
-            for qid in _existing_wikidata_ids(model, branch) if QID.fullmatch(qid)}
+    return {qid for branch, _ in _direct_connections(model)
+            for qid in _connection_ids(model, branch) if QID.fullmatch(qid)}
+
+
+def _source_coordinates(model, model_path, *, dist=None, protected_paths=()):
+    """Read a locally published source point, tied to this model by both ends."""
+    if not getattr(model, 'source_branches', ()):
+        return None
+    for name in (f'{model.wikidata_id}.geojson', 'river.geojson'):
+        path = Path(model_path).with_name(name).resolve()
+        if path in protected_paths:
+            raise ValueError('Ausgabe kollidiert mit dem GeoJSON des Quellgewässers')
+        if dist is not None and not path.is_relative_to(dist):
+            continue
+        try:
+            data = json.loads(path.read_text(encoding='utf-8'))
+            stem = data['features'][0]
+            props = stem['properties']
+            geometry = stem['geometry']
+            if (props['feature_type'] == 'main_stem'
+                    and (props.get('river_id') or props.get('wikidata_id')) == model.wikidata_id
+                    and props['source_node_id'] == model.source_node_id
+                    and props['mouth_node_id'] == model.mouth_node_id
+                    and props['coordinate_order'] == 'source_to_mouth'
+                    and geometry['type'] == 'LineString'):
+                lon, lat = geometry['coordinates'][0]
+                return lon, lat
+        except (OSError, ValueError, TypeError, KeyError, IndexError):
+            continue
+    return None
 
 
 def _value(snak):
@@ -175,7 +240,7 @@ def _existing(entity, prop, target, qualifiers, references, *, junction_verified
         # References apply to the whole statement, including its conflicting side.
         # Only a missing distance can be added independently at a verified mouth.
         independent = [item for item in missing if item[0] == 'P2148']
-        if prop == 'P974' and junction_verified and independent and {key for key, _ in conflicts} == {'P3871'}:
+        if prop in {'P974', 'P885'} and junction_verified and independent and {key for key, _ in conflicts} == {'P3871'}:
             return 'ready', 'Teilergänzung: nur P2148; Quellen zurückgehalten; ' + reason, independent, []
         return 'review', reason, [], []
     sources = []
@@ -295,7 +360,7 @@ def build_waterbody_export(model, entities, *, diagram_retrieved=None, osm_retri
 
 
 def build_export(model, entities, *, diagram_retrieved=None, osm_retrieved=None,
-                 site_url=DEFAULT_SITE_URL, _include_basins=True):
+                 site_url=DEFAULT_SITE_URL, source_coordinates=None, _include_basins=True):
     """Return QS lines and review entries; never mutate claims or the model."""
     if getattr(model, "entity_kind", None) == "waterbody":
         lines, rows = build_waterbody_export(model, entities, diagram_retrieved=diagram_retrieved, osm_retrieved=osm_retrieved, site_url=site_url)
@@ -315,25 +380,32 @@ def build_export(model, entities, *, diagram_retrieved=None, osm_retrieved=None,
         raise ValueError('Hauptgewässer benötigt eine gültige Wikidata-ID')
     grouped = defaultdict(list)
     rows, lines = [], []
-    for branch in model.branches:
-        if branch.kind != 'tributary':
-            continue
-        ids = _existing_wikidata_ids(model, branch)
+    for branch, receiver_property in _direct_connections(model, source_coordinates):
+        ids = _connection_ids(model, branch)
         if len(ids) != 1 or any(not QID.fullmatch(qid) for qid in ids):
-            rows.append(dict(name=branch.label, qid=', '.join(sorted(ids)), direction='–',
+            rows.append(dict(name=branch.label, qid=', '.join(sorted(ids)),
+                             direction='Quellgewässer' if receiver_property == 'P885' else '–',
                              status='review', reason='Keine eindeutige gültige bestehende Wikidata-ID'))
         else:
-            grouped[next(iter(ids))].append(branch)
+            grouped[next(iter(ids))].append((branch, receiver_property))
     findings = model.metadata.get('qa_findings', [])
     unsafe_main = any(f.get('code') in {'reversed_main_way', 'mixed_main_way_direction'}
                       or f.get('severity') == 'error' for f in findings)
-    for qid, branches in grouped.items():
-        branch = branches[0]
+    for qid, connections in grouped.items():
+        branch, receiver_property = connections[0]
+        source = receiver_property == 'P885'
+        branches = [item for item, _ in connections]
         problem = None
         if qid == main:
             problem = 'Selbstverknüpfung ausgeschlossen'
+        elif any(prop != receiver_property for _, prop in connections):
+            problem = 'Gewässer sowohl als Quellgewässer als auch als Nebenfluss erfasst'
         elif branch.junction_node_id not in model.main_path:
             problem = 'Anschluss liegt nicht auf dem Hauptlauf'
+        elif source and (len(model.main_path) < 2
+                         or branch.junction_node_id == model.mouth_node_id
+                         or branch.junction_node_id not in (model.main_path[0], model.main_path[-1])):
+            problem = 'Quellknoten liegt nicht am Ende des Hauptlaufs'
         elif len({b.junction_node_id for b in branches}) != 1:
             problem = 'Mehrere unterschiedliche Anschlüsse: manuell prüfen'
         elif any((b.side, b.junction_km, b.junction_lon, b.junction_lat) !=
@@ -362,29 +434,37 @@ def build_export(model, entities, *, diagram_retrieved=None, osm_retrieved=None,
              'osm_node_id': {'property': 'P11693', 'value': str(node)},
              'retrieved': {'property': 'P813', 'value': osm_retrieved}},
         ]
-        # P2148 is stationing on the receiving river and belongs only to its
-        # P974 statement, never to the tributary's P403 mouth statement.
+        # Stationing belongs to the receiving river's P974 or P885 statement.
         bank = orographic_side(model, branch)
         metric_problem = (
             'Hauptlauf-/Richtungs-QA: Kilometer und Seite prüfen' if unsafe_main or branch.qa_flags else
             'Seite oder Hauptlaufrichtung unbekannt' if bank is None else
             'Ungültige Hauptlauf-Entfernung' if not valid_km else None)
         node_problem = ('Verbindungsnode/Koordinaten fehlen oder sind ungültig'
-                        if not valid_coords or isinstance(node, bool)
+                        if (not source and not valid_coords) or isinstance(node, bool)
                         or not isinstance(node, int) or node <= 0 else None)
         metric_qualifiers = []
         if not metric_problem:
             metric_qualifiers += [('P2148', round(branch.junction_km, 2), 'Q828224'),
                            ('P3871', SIDE_ITEMS[bank], None)]
-        specs = [(main, 'P974', qid, node_problem or metric_problem),
+        if source:
+            for claim in entities[main]['claims'].get('P974', []):
+                if _equal(_value(claim.get('mainsnak', {})), qid):
+                    reason = 'Vorhandenes P974 für dieses Quellgewässer prüfen'
+                    if statement_url := _statement_url(claim):
+                        reason += f'; Aussage: {statement_url}'
+                    rows.append(dict(name=branch.label, qid=qid, direction=f'{main} P974 {qid}',
+                                     property='P974', status='review', reason=reason))
+        mouth_qualifiers = [('P625', coordinates, None)] if valid_coords else []
+        specs = [(main, receiver_property, qid, node_problem or (None if source else metric_problem)),
                  (qid, 'P403', main, node_problem)]
         for subject, prop, target, blocked in specs:
-            if prop == 'P974' and not blocked and entities[qid]['claims'].get('P403'):
+            if prop == receiver_property and not blocked and entities[qid]['claims'].get('P403'):
                 mouth_status, mouth_reason, _, _ = _existing(
-                    entities[qid], 'P403', main, [('P625', coordinates, None)], [])
+                    entities[qid], 'P403', main, mouth_qualifiers, [])
                 if mouth_status == 'review':
                     blocked = 'Mündungsabgleich der Gegenrichtung: ' + mouth_reason
-            qualifiers = ([("P625", coordinates, None)] +
+            qualifiers = (mouth_qualifiers +
                           [item for item in metric_qualifiers if item[0] != 'P2148']
                           if prop == 'P403' else metric_qualifiers)
             if blocked:
@@ -392,14 +472,21 @@ def build_export(model, entities, *, diagram_retrieved=None, osm_retrieved=None,
             else:
                 status, reason, additions, sources = _existing(
                     entities[subject], prop, target, qualifiers, references,
-                    junction_verified=_verified_mouth(entities[qid], main, coordinates))
+                        junction_verified=valid_coords and _verified_mouth(entities[qid], main, coordinates))
             row = dict(name=branch.label, qid=qid, direction=f'{subject} {prop} {target}',
                        status=status, reason=reason, qualifiers=qualifiers,
                        references=references, added_qualifiers=additions,
                        added_references=sources)
             row['confluence_url'] = f'https://www.openstreetmap.org/node/{node}'
-            if metric_problem and prop == 'P403':
-                row['warning'] = metric_problem + '; P3871 nicht exportiert'
+            warnings = []
+            if metric_problem and (prop == 'P403' or source):
+                warnings.append(metric_problem)
+                if prop == 'P403':
+                    warnings.append('P3871 nicht exportiert')
+            if source and not valid_coords and prop == 'P403':
+                warnings.append('Quellknoten ohne prüfbare GeoJSON-Koordinaten; P625 nicht exportiert')
+            if warnings:
+                row['warning'] = '; '.join(warnings)
             rows.append(row)
             if status == 'ready':
                 fields = [subject, prop, target]
@@ -415,8 +502,8 @@ def build_export(model, entities, *, diagram_retrieved=None, osm_retrieved=None,
     return list(dict.fromkeys([*lines,*relation_lines])), [*rows,*relation_rows]
 
 
-def recursive_models(root, root_path, dist, protected_paths=()):
-    """Walk locally available direct tributaries, including OSM-only models."""
+def recursive_models(root, root_path, dist, protected_paths=(), *, source_coordinates=None):
+    """Walk locally available tributaries and source branches."""
     dist = Path(dist).resolve()
     manifest_path = dist / 'manifest.json'
     entries = json.loads(manifest_path.read_text(encoding='utf-8')).get('rivers', []) if manifest_path.is_file() else []
@@ -437,10 +524,11 @@ def recursive_models(root, root_path, dist, protected_paths=()):
         model, path = queue.popleft()
         inputs.add(path)
         models.append(model)
-        for branch in model.branches:
-            if branch.kind != 'tributary':
-                continue
-            ids = _existing_wikidata_ids(model, branch)
+        if source_coordinates is not None:
+            source_coordinates[model.wikidata_id] = _source_coordinates(
+                model, path, dist=dist, protected_paths=protected)
+        for branch, _ in _direct_connections(model):
+            ids = _connection_ids(model, branch)
             if len(ids) > 1 or any(not QID.fullmatch(qid) for qid in ids):
                 continue  # existing export produces the identity review entry
             identity = next(iter(ids), None) or branch.river_id or (
@@ -478,7 +566,7 @@ def recursive_models(root, root_path, dist, protected_paths=()):
     return models, rows
 
 
-def export_models(models, entities, **options):
+def export_models(models, entities, *, source_coordinates=None, **options):
     receivers = defaultdict(set)
     for model in models:
         if not isinstance(model.wikidata_id, str) or not QID.fullmatch(model.wikidata_id):
@@ -493,10 +581,12 @@ def export_models(models, entities, **options):
             rows.append(dict(name=model.name, qid=model.wikidata_id, direction='Rekursion',
                              status='review', reason='Keine Wikidata-ID für dieses aufnehmende Gewässer; dessen Nebenflüsse werden trotzdem weiter untersucht'))
             continue
-        current_lines, current_rows = build_export(model, entities, _include_basins=False, **options)
+        current_lines, current_rows = build_export(
+            model, entities, _include_basins=False,
+            source_coordinates=(source_coordinates or {}).get(model.wikidata_id), **options)
         for line in current_lines:
             subject, prop, target = line.split('|')[:3]
-            if (prop == 'P403' and subject in ambiguous) or (prop in {'P974','P200'} and target in ambiguous):
+            if (prop == 'P403' and subject in ambiguous) or (prop in {'P974','P885','P200'} and target in ambiguous):
                 continue
             lines.append(line)
         for row in current_rows:
@@ -582,9 +672,13 @@ def main(argv=None):
         if not isinstance(model.wikidata_id, str) or not QID.fullmatch(model.wikidata_id):
             raise ValueError('Hauptgewässer benötigt eine gültige Wikidata-ID')
         models, traversal_rows = ([model], [])
+        coordinates = {}
         if args.recursive:
             models, traversal_rows = recursive_models(model, args.river_json, args.dist,
-                                                       protected_paths=[args.quickstatements, args.review])
+                protected_paths=paths[1:], source_coordinates=coordinates)
+        else:
+            coordinates[model.wikidata_id] = _source_coordinates(
+                model, args.river_json, dist=args.dist, protected_paths=paths[1:])
         qids = {qid for item in models for qid in identities(item)}
         qids.update(item.wikidata_id for item in models
                     if isinstance(item.wikidata_id, str) and QID.fullmatch(item.wikidata_id))
@@ -593,10 +687,10 @@ def main(argv=None):
         options = dict(diagram_retrieved=args.diagram_retrieved,
                        osm_retrieved=args.osm_retrieved, site_url=args.site_url)
         if args.recursive:
-            lines, rows = export_models(models, entities, **options)
+            lines, rows = export_models(models, entities, source_coordinates=coordinates, **options)
             rows.extend(traversal_rows)
         else:
-            lines, rows = build_export(model, entities, **options)
+            lines, rows = build_export(model, entities, source_coordinates=coordinates[model.wikidata_id], **options)
         _write(args.quickstatements, '\n'.join(lines) + ('\n' if lines else ''))
         _write(args.review, review_markdown(rows))
     except (ValueError, OSError) as exc:

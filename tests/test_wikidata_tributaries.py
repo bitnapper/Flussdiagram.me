@@ -2,7 +2,7 @@ from copy import deepcopy
 
 import pytest
 
-from riverfahrplan.model import RiverBranch, RiverModel
+from riverfahrplan.model import RiverBranch, RiverModel, SourceBranch
 from riverfahrplan.wikidata_tributaries import build_export, main, review_markdown
 
 
@@ -427,6 +427,82 @@ def write_model(root, model, directory=None):
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(json.dumps(model.as_dict()))
     return path
+
+
+def source_formation():
+    model, entities = fixture()
+    model.wikidata_id, model.name = 'Q90675957', 'Tiefenbach'
+    model.source_branches = [
+        SourceBranch('Westlicher Quellbach', 400, wikidata_id='Q400', side='left'),
+        SourceBranch('Östlicher Quellbach', 500, wikidata_id='Q500', side='right'),
+    ]
+    entities.pop('Q100')
+    for qid in ('Q90675957', 'Q400', 'Q500'):
+        entities[qid] = {'id': qid, 'claims': {}}
+    return model, entities
+
+
+@pytest.mark.parametrize('matching_geojson', [True, False])
+def test_source_formation_cli_exports_p885_and_reverse_p403(tmp_path, monkeypatch, matching_geojson):
+    import json
+    from riverfahrplan import wikidata_tributaries
+
+    model, entities = source_formation()
+    # Older data can still carry the same upstream way in the tributary list.
+    model.branches.append(RiverBranch(400, 'tributary', 'Quellbach', 9, 12.5, wikidata_id='Q400'))
+    path = write_model(tmp_path, model)
+    path.with_name('Q90675957.geojson').write_text(json.dumps({'features': [{
+        'properties': {'feature_type': 'main_stem', 'wikidata_id': model.wikidata_id,
+                       'source_node_id': model.source_node_id if matching_geojson else 999,
+                       'mouth_node_id': model.mouth_node_id, 'coordinate_order': 'source_to_mouth'},
+        'geometry': {'type': 'LineString', 'coordinates': [[10.25, 51.5], [10.3, 51.6]]},
+    }]}))
+    entities[model.wikidata_id]['claims']['P974'] = [claim('Q400')]
+
+    def fetch(qids, **kwargs):
+        assert qids == set(entities)
+        return entities
+
+    monkeypatch.setattr(wikidata_tributaries, 'fetch_entities', fetch)
+    qs, review = tmp_path / 'out.qs', tmp_path / 'review.md'
+    assert main(['Q90675957', '--dist', str(tmp_path), '--quickstatements', str(qs),
+                 '--review', str(review)]) == 0
+    lines = qs.read_text().splitlines()
+    assert any(line.startswith('Q90675957|P974|Q300|') for line in lines)
+    assert not any(line.startswith(('Q90675957|P974|Q400', 'Q90675957|P974|Q500')) for line in lines)
+    for qid, side in [('Q400', 'Q27834806'), ('Q500', 'Q25303601')]:
+        origin = [line for line in lines if line.startswith(f'Q90675957|P885|{qid}|')]
+        mouth = [line for line in lines if line.startswith(f'{qid}|P403|Q90675957|')]
+        assert len(origin) == len(mouth) == 2
+        assert all(f'|P2148|+12.50U828224|P3871|{side}|' in line for line in origin)
+        assert all('|P2148|' not in line and f'|P3871|{side}|' in line for line in mouth)
+        assert all(('|P625|@51.5/10.25|' in line) == matching_geojson for line in mouth)
+        assert any('|S11693|"9"|' in line for line in origin)
+        assert any('|S11693|"9"|' in line for line in mouth)
+    report = review.read_text()
+    assert 'Vorhandenes P974 für dieses Quellgewässer prüfen' in report
+    assert ('P625 nicht exportiert' in report) != matching_geojson
+
+
+def test_source_formation_recursion_and_conflicting_receivers(tmp_path):
+    from riverfahrplan.wikidata_tributaries import export_models, recursive_models
+
+    root, entities = source_formation()
+    root.branches.clear()
+    child = deepcopy(root)
+    child.wikidata_id, child.name = 'Q400', 'Westlicher Quellbach'
+    child.source_branches.clear()
+    path = write_model(tmp_path, root)
+    write_model(tmp_path, child)
+    models, _ = recursive_models(root, path, tmp_path)
+    assert [model.wikidata_id for model in models] == ['Q90675957', 'Q400']
+
+    other, other_entities = fixture()
+    other.branches[0].wikidata_id = 'Q400'
+    lines, rows = export_models([*models, other], {**entities, **other_entities})
+    assert any(line.startswith('Q90675957|P885|Q500|') for line in lines)
+    assert all('Q400' not in line for line in lines)
+    assert all(row['status'] == 'review' for row in rows if row['qid'] == 'Q400')
 
 
 def chain():
