@@ -265,3 +265,55 @@ def test_raw_export_failure_preserves_outputs_and_cleans_transport(failure, tmp_
     assert list(tmp_path.glob('catalogue-raw-*')) == []
     if failure == 'existing': assert path.read_text() == 'existing'
     else: assert not path.exists()
+
+
+@pytest.mark.parametrize('valid', [True, False])
+def test_json_catalogue_cli_publishes_only_valid_native_output(valid, tmp_path, monkeypatch):
+    from riverfahrplan import catalogue, catalogue_cli
+    from riverfahrplan.catalogue_contract import CATALOGUE_SCHEMA_VERSION
+
+    manifest = tmp_path / 'manifest.json'
+    manifest.write_text(json.dumps({'rivers': [{'wikidata_id': 'QTEST'}]}))
+    worker = tmp_path / 'worker'
+    worker.touch(mode=0o700)
+    output = tmp_path / 'catalogue.geojson'
+    output.write_text('previous')
+    bbox = [9.9, 49.9, 10.1, 50.1]
+    expected = {
+        'type': 'FeatureCollection',
+        'schema_version': CATALOGUE_SCHEMA_VERSION,
+        'features': [{'properties': {'geometry_complete': True if valid else None}}],
+    }
+
+    def run(command, *, stdin, timeout, **kwargs):
+        assert command[:2] == [str(worker), '--raw-output']
+        assert timeout == 17
+        request = json.load(stdin)
+        assert request['schema_version'] == 3
+        assert request['diagram_ids'] == ['QTEST']
+        assert request['region_bbox'] == bbox
+        assert [relation['id'] for relation in request['relations']] == [900]
+        target = Path(command[2])
+        target.write_text(json.dumps(expected))
+        return SimpleNamespace(returncode=0, stderr='', stdout=json.dumps({
+            'schema_version': 2, 'features': 1, 'bytes': target.stat().st_size,
+        }))
+
+    def forbid_python(*args, **kwargs):
+        pytest.fail('native JSON export called the Python catalogue')
+
+    monkeypatch.setattr(catalogue, 'write_catalogue', forbid_python)
+    monkeypatch.setattr('riverfahrplan.catalogue_rust.subprocess.run', run)
+    status = catalogue_cli.main([
+        '--osm-input', str(FIXTURES / 'simple_river.json'),
+        '--manifest', str(manifest), '--region-bbox', ','.join(map(str, bbox)),
+        '--backend', 'rust', '--rust-command', str(worker), '--rust-timeout', '17',
+        '--output', str(output),
+    ])
+    if valid:
+        assert status == 0
+        assert json.loads(output.read_text()) == expected
+    else:
+        assert status == 1
+        assert output.read_text() == 'previous'
+    assert not list(tmp_path.glob('catalogue-*-*'))
