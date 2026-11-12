@@ -6,6 +6,7 @@ from collections import defaultdict
 from datetime import date
 import math
 from pathlib import Path
+from urllib.parse import urlsplit
 
 from .model_io import load_river_model_file
 from .wikidata_export_paths import export_model_path, export_site
@@ -74,32 +75,46 @@ def _equal(actual, expected, unit=None):
     return isinstance(actual, dict) and actual.get('id') == expected
 
 
-def _reference_present(claim, expected):
-    """All source snaks must be in one group; any valid retrieval date suffices.
-
-    A later export must not add the same source again just to change P813.
-    """
-    required = [(item['property'], item['value']) for item in
-                [expected.get('stated_in'), expected.get('osm_node_id'),
-                 *expected.get('reference_urls', [])] if item]
-    for reference in claim.get('references', []):
-        snaks = reference.get('snaks', {})
-        if not all(any(_equal(_value(snak), value)
-                       if prop == 'P248' else _value(snak) == value
-                       for snak in snaks.get(prop, [])) for prop, value in required):
+def _reference_edits(snaks, expected):
+    """Return edits to a matching reference, or None for a different source."""
+    urls = [_value(snak) for snak in snaks.get('P854', [])]
+    edits = []
+    stated_in = expected.get('stated_in')
+    sources = snaks.get('P248', [])
+    same_source = not stated_in or any(
+        _equal(_value(snak), stated_in['value']) for snak in sources)
+    node = expected.get('osm_node_id')
+    if node:
+        node_id = node['value']
+        node_ids = [_value(snak) for snak in snaks.get('P11693', [])]
+        if not ((same_source or not sources) and node_id in node_ids):
+            node_url = any(
+                f'{scheme}://{host}/node/{node_id}{suffix}' in urls
+                for scheme in ('https', 'http')
+                for host in ('www.openstreetmap.org', 'openstreetmap.org')
+                for suffix in ('', '/')
+            )
+            if node_ids or not node_url or (sources and not same_source):
+                return None
+            edits.append(f'OSM-Knoten {node_id}: P11693 am vorhandenen Beleg ergänzen')
+    elif not same_source:
+        return None
+    for item in expected.get('reference_urls', []):
+        url = item['value']
+        if url in urls:
             continue
-        for snak in snaks.get('P813', []):
-            value = _value(snak)
-            if not isinstance(value, dict) or value.get('precision') != 11:
-                continue
-            try:
-                if value.get('calendarmodel') != 'http://www.wikidata.org/entity/Q1985727':
-                    continue
-                source_date(value['time'][1:11])
-                return True
-            except (ValueError, KeyError):
-                continue
-    return False
+        parts = urlsplit(url)
+        if (parts.path == '/' and parts.fragment.startswith('wikidata=')
+                and parts._replace(path='').geturl() in urls):
+            edits.append(f'P854 am vorhandenen Beleg auf {url} korrigieren')
+        else:
+            return None
+    retrieved = expected.get('retrieved')
+    if retrieved and not any(_value(snak) is not None for snak in snaks.get('P813', [])):
+        label = f'OSM-Knoten {node["value"]}' if node else ', '.join(
+            item['value'] for item in expected.get('reference_urls', []))
+        edits.append(f'{label}: P813={retrieved["value"]} am vorhandenen Beleg ergänzen')
+    return edits
 
 
 def _verified_mouth(entity, target, coordinates):
@@ -108,6 +123,15 @@ def _verified_mouth(entity, target, coordinates):
         return False
     values = claims[0].get('qualifiers', {}).get('P625', [])
     return len(values) == 1 and _equal(_value(values[0]), coordinates)
+
+
+def _statement_url(claim):
+    statement_id = claim.get('id', '')
+    if isinstance(statement_id, str) and '$' in statement_id:
+        owner, guid = statement_id.split('$', 1)
+        if QID.fullmatch(owner):
+            return f'https://www.wikidata.org/wiki/{owner}#{owner}-{guid}'
+    return None
 
 
 def _existing(entity, prop, target, qualifiers, references, *, junction_verified=False):
@@ -139,11 +163,8 @@ def _existing(entity, prop, target, qualifiers, references, *, junction_verified
                                 if isinstance(v, dict) else str(v) for v in actual)
                 new = names.get(bank_names.get(expected), expected)
                 detail += f'; orografische Seite: vorhanden {old}, erwartet {new} (stromabwärts); falschen P3871-Qualifikator nach Prüfung ersetzen, nicht zusätzlich ergänzen'
-                statement_id = matching[0].get('id', '')
-                if isinstance(statement_id, str) and '$' in statement_id:
-                    owner = statement_id.split('$', 1)[0]
-                    if QID.fullmatch(owner):
-                        detail += f'; Aussage: https://www.wikidata.org/wiki/{owner}#' + statement_id.replace('$', '-')
+                if statement_url := _statement_url(matching[0]):
+                    detail += f'; Aussage: {statement_url}'
             if prop_id == 'P625' and len(actual) == 1:
                 comparison = _coordinate_comparison(actual[0], expected)
                 if comparison is not None:
@@ -157,10 +178,28 @@ def _existing(entity, prop, target, qualifiers, references, *, junction_verified
         if prop == 'P974' and junction_verified and independent and {key for key, _ in conflicts} == {'P3871'}:
             return 'ready', 'Teilergänzung: nur P2148; Quellen zurückgehalten; ' + reason, independent, []
         return 'review', reason, [], []
-    sources = [reference for reference in references if not _reference_present(matching[0], reference)]
+    sources = []
+    reference_edits = []
+    for reference in references:
+        candidates = (_reference_edits(group.get('snaks', {}), reference)
+                      for group in matching[0].get('references', []))
+        edits = min((candidate for candidate in candidates if candidate is not None),
+                    key=len, default=None)
+        if edits is None:
+            sources.append(reference)
+        else:
+            reference_edits.extend(edits)
+    reference_note = '; '.join(reference_edits)
+    if reference_note and (statement_url := _statement_url(matching[0])):
+        reference_note += f'; Aussage: {statement_url}'
     if missing or sources:
-        return 'ready', 'Vorhandene Aussage ergänzen: ' + ', '.join(
-            [prop for prop, _, _ in missing] + (['Quellen'] if sources else [])), missing, sources
+        reason = 'Vorhandene Aussage ergänzen: ' + ', '.join(
+            [prop for prop, _, _ in missing] + (['Quellen'] if sources else []))
+        if reference_note:
+            reason += '; ' + reference_note
+        return 'ready', reason, missing, sources
+    if reference_note:
+        return 'review', reference_note, [], []
     return 'existing', 'Aussage, Qualifikatoren und Quellen vorhanden', [], []
 
 
@@ -485,7 +524,7 @@ def review_markdown(rows):
             detail += '; ' + row['warning']
         if row.get('confluence_url'):
             detail += '; Mündung: ' + row['confluence_url']
-        for ref in row.get('references', []):
+        for ref in row.get('added_references', []):
             for key in ('stated_in', 'osm_node_id'):
                 if ref.get(key):
                     detail += f"; {ref[key]['property']}={ref[key]['value']}"

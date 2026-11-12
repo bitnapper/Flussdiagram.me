@@ -304,16 +304,64 @@ def test_enriches_only_missing_parts_of_existing_statements(subject, prop, missi
     assert not export(model, entities)[0]
 
 
-def test_osm_source_must_be_complete_in_a_single_group():
+def test_different_osm_node_does_not_count_as_existing_source():
     model, entities = fixture()
     complete(entities)
     statement = entities['Q300']['claims']['P403'][0]
-    node_snaks = statement['references'][1]['snaks'].pop('P11693')
-    statement['references'].append({'snaks': {'P11693': node_snaks}})
+    osm = statement['references'][1]['snaks']
+    osm['P11693'] = [snak('6')]
+    osm['P854'] = [snak('https://www.openstreetmap.org/node/6')]
     lines, _ = export(model, entities)
     assert len(lines) == 1 and lines[0].startswith('Q300|P403|Q100|S248|Q936|')
     assert '|S11693|"5"|' in lines[0]
     assert '#wikidata=' not in lines[0]  # already complete separate diagram reference
+
+
+@pytest.mark.parametrize('change, hint', [
+    ('missing date', 'P813=2026-09-29 am vorhandenen Beleg ergänzen'),
+    ('diagram URL', 'P854 am vorhandenen Beleg auf https://flussdiagram.me/#wikidata=Q100 korrigieren'),
+    ('OSM URL', 'OSM-Knoten 5: P11693 am vorhandenen Beleg ergänzen'),
+])
+def test_existing_reference_changes_are_reported_without_duplicate_source(change, hint):
+    model, entities = fixture()
+    complete(entities)
+    diagram, osm = [ref['snaks'] for ref in entities['Q300']['claims']['P403'][0]['references']]
+    if change == 'missing date':
+        del diagram['P813']
+    elif change == 'diagram URL':
+        diagram['P854'] = [snak('https://flussdiagram.me#wikidata=Q100')]
+    else:
+        del osm['P11693']
+        del osm['P248']
+
+    before = deepcopy(entities)
+    lines, rows = export(model, entities)
+    assert not lines
+    row = next(row for row in rows if row['direction'] == 'Q300 P403 Q100')
+    assert row['status'] == 'review'
+    report = review_markdown(rows)
+    assert hint in report
+    assert 'https://www.wikidata.org/wiki/Q100#Q100-statement' in report
+    assert 'Datum=' not in report
+    assert entities == before
+
+    if change == 'OSM URL':
+        osm['P11693'] = [snak('5')]
+        del osm['P854']
+        assert not export(model, entities)[0]
+        assert all(row['status'] == 'existing' for row in export(model, entities)[1])
+
+
+def test_existing_reference_repair_allows_missing_qualifier_export():
+    model, entities = fixture()
+    complete(entities)
+    claim = entities['Q300']['claims']['P403'][0]
+    del claim['qualifiers']['P625']
+    del claim['references'][0]['snaks']['P813']
+
+    lines, rows = export(model, entities)
+    assert len(lines) == 1 and '|P625|' in lines[0] and '|S' not in lines[0]
+    assert 'P813=2026-09-29 am vorhandenen Beleg ergänzen' in review_markdown(rows)
 
 
 @pytest.mark.parametrize('mutation', ['node', 'nan', 'range', 'boolean'])
