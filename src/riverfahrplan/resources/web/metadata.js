@@ -451,11 +451,19 @@
     ]) {
       const osm = osmTagValues(records, keys);
       const wd = values.map(v => v[valueKey] === null ? null : v[valueKey] * (valueKey === "kilometres" ? 1000 : 1));
-      const result = compareMeasurements(osm.filter(v => v.key !== "capacity").map(v => parseOsmMeasurement(v.value, kind)), wd);
+      const osmMeasurements = osm.filter(v => v.key !== "capacity").map(v => parseOsmMeasurement(v.value, kind));
+      const lengths = [...new Set(osmMeasurements)];
+      if (valueKey === "kilometres" && lengths.length === 1 && lengths[0] > 0) {
+        const comparison = compareLength(lengths[0] / 1000, values);
+        row(label, [{kilometres: lengths[0] / 1000}], values, comparison,
+          "Länge aus dem OSM-Tag length. Für den Vergleich wird der nächstliegende Wikidata-Wert herangezogen.");
+        continue;
+      }
+      const result = compareMeasurements(osmMeasurements, wd);
       if (kind === "volume" && osm.length && osm.every(v => v.key === "capacity") && values.length) {
         result.label = "nur Kapazität vorhanden – Volumen nicht bestätigt";
       }
-      row(label, osm, values.map(v => ({label:v[valueKey] === null ? `${v.amount} ${v.unitQid || "unbekannte Einheit"}` :
+      row(label, osm, valueKey === "kilometres" ? values : values.map(v => ({label:v[valueKey] === null ? `${v.amount} ${v.unitQid || "unbekannte Einheit"}` :
         `${new Intl.NumberFormat("de", {maximumFractionDigits:6}).format(v[valueKey])} ${unit}`})),
         {status:result.status,labelResult:result.label},
         kind === "volume" ? "Verglichen wird volume; capacity bezeichnet eine Kapazität und wird nicht als gemessenes Wasservolumen übernommen." :
@@ -480,27 +488,34 @@
         {status:comparison.status,labelResult:comparison.label},
         "Berechnete OSM-Wasserfläche einschließlich Aussparung von Inseln. Der Abgleich verwendet ungerundete Werte; Wasserstand und Kartierungsdetails können Abweichungen verursachen.");
     }
-    const operators = facts.operators || [];
-    const operatorIds = osmTagValues(records, ["operator:wikidata"]).flatMap(v => v.value.split(";").map(q => q.trim()).filter(q => /^Q[1-9]\d*$/.test(q)));
-    const operatorStatus = compareEntityIds(operatorIds, operators);
-    const statusLabels = {exact:"stimmt überein",partial:"teilweise übereinstimmend",different:"abweichend",missing:"fehlt in Wikidata",unverified:"Betreiber nicht eindeutig über Wikidata-ID zuordenbar"};
-    row("Betreiber (P137)", osmTagValues(records, ["operator", "operator:wikidata"]), operators,
-      {status:operatorStatus,labelResult:statusLabels[operatorStatus]});
     const heritage = facts.heritageDesignations || [];
     row("Schutzkategorie (P1435)", osmTagValues(records, ["heritage", "heritage:operator", "heritage:ref", "protection_title", "protect_class"]), heritage,
       {status:heritage.length ? "unverified" : "missing",labelResult:heritage.length ? "Schutzsystem und Kategorie prüfen" : "fehlt in Wikidata"},
       "P1435 bezeichnet einen Denkmal-/Schutzstatus. OSM heritage, protect_class und Schutzgebiet-Zugehörigkeit sind keine automatisch gleichwertigen Kategorien.");
+    return rows;
+  }
+
+  function operatorFactRow(records, operators) {
+    const operatorIds = osmTagValues(records, ["operator:wikidata"]).flatMap(v => v.value.split(";").map(q => q.trim()).filter(q => /^Q[1-9]\d*$/.test(q)));
+    const operatorStatus = compareEntityIds(operatorIds, operators);
+    const statusLabels = {exact:"stimmt überein",partial:"teilweise übereinstimmend",different:"abweichend",missing:"fehlt in Wikidata",unverified:"Betreiber nicht eindeutig über Wikidata-ID zuordenbar"};
+    return {label: "Betreiber", osm: osmTagValues(records, ["operator", "operator:wikidata"]),
+      wikidata: operators, status: operatorStatus, labelResult: statusLabels[operatorStatus]};
+  }
+
+  function osmLinkFactRow(records, facts) {
     const relations = facts.osmRelationIds || [];
-    const type = relations.length ? "relation" : "way";
-    const ids = relations.length ? relations : facts.osmWayIds || [];
+    const ways = facts.osmWayIds || [];
+    const type = relations.length || (!ways.length && records.some(record => record.object_type === "relation"))
+      ? "relation" : "way";
+    const ids = type === "relation" ? relations : ways;
     const osm = records.filter(r => r.object_type === type).map(r => ({label:String(r.osm_id),objectType:type,objectId:String(r.osm_id)}));
     const matches = ids.filter(id => osm.some(o => o.objectId === id));
-    row(type === "relation" ? "OSM-Relation (P402)" : "OSM-Way (P10689)", osm,
-      ids.map(id => ({label:id,objectType:type,objectId:id})),
-      {status:!ids.length ? "missing" : !osm.length ? "unverified" : matches.length === ids.length ? "exact" : matches.length ? "partial" : "different",
-       labelResult:!ids.length ? "OSM-Verknüpfung fehlt in Wikidata" : !osm.length ? "OSM-Objekttyp im Build nicht vorhanden" : matches.length === ids.length ? "stimmt überein" : matches.length ? "teilweise übereinstimmend" : "anderes OSM-Objekt verlinkt"},
-      "Eine gültige, nicht zurückgewiesene P402-Relation hat Vorrang. P10689 wird nur ohne nutzbare Relation verwendet.");
-    return rows;
+    return {label: type === "relation" ? "OSM-Relation" : "OSM-Way", osm,
+      wikidata: ids.map(id => ({label:id,objectType:type,objectId:id})),
+      status:!ids.length ? "missing" : !osm.length ? "unverified" : matches.length === ids.length ? "exact" : matches.length ? "partial" : "different",
+      labelResult:!ids.length ? "OSM-Verknüpfung fehlt in Wikidata" : !osm.length ? "OSM-Objekttyp im Build nicht vorhanden" : matches.length === ids.length ? "stimmt überein" : matches.length ? "teilweise übereinstimmend" : "anderes OSM-Objekt verlinkt",
+      explanation: "Eine gültige, nicht zurückgewiesene P402-Relation hat Vorrang. P10689 wird nur ohne nutzbare Relation verwendet."};
   }
 
   function compareLength(osmKilometres, wikidataLengths) {
@@ -1026,6 +1041,8 @@
 
   root.RIVERFAHRPLAN_METADATA = {
     waterbodyFactRows,
+    operatorFactRow,
+    osmLinkFactRow,
     mergeMeasurements,
     parseOsmMeasurement,
     compareMeasurements,
