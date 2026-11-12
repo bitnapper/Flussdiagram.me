@@ -67,7 +67,9 @@ def read_view(session, key, river_id):
 
 
 def process_single(river_id, dataset, river_json_path, svg_path, *, rust_command,
-                   progress=None, geojson_path=None, **svg_options):
+                   progress=None, geojson_path=None, way_river_ids=None,
+                   native_dataset_key=None, phase_timings=None, standalone_svg_path=None,
+                   **svg_options):
     """Publish a single river while its complete model remains in Rust."""
     from .native_model import retained_native_model, restore_native_metadata
     from .osm_metadata_rust import collect as collect_metadata
@@ -77,34 +79,63 @@ def process_single(river_id, dataset, river_json_path, svg_path, *, rust_command
     from .river_geojson_rust import write as write_geojson
     from .native_svg import render_retained_svg
     progress = progress or (lambda message: None)
+    started = time.perf_counter()
+    model_stages = {} if phase_timings is not None else None
     progress('Hydrologie: berechne vollständiges Modell im nativen Worker …')
-    with retained_native_model(dataset, river_id, rust_command=rust_command) as (session, key):
+    with retained_native_model(
+        dataset, river_id, rust_command=rust_command, way_river_ids=way_river_ids,
+        stage_timings=model_stages, retained_dataset_key=native_dataset_key,
+    ) as (session, key):
         view = read_view(session, key, river_id)
         # Only metadata crosses the boundary, not events/branches or the graph.
         model = SimpleNamespace(**vars(view), metadata=restore_native_metadata(
             session.get(key, pointer='/model/metadata')))
+        if phase_timings is not None:
+            phase_timings['native_model_seconds'] = round(time.perf_counter()-started, 3)
+            phase_timings['model_stages_seconds'] = model_stages
         progress(f'Graph: {view.node_count} Knoten, {view.edge_count} Kanten')
+        phase_started = time.perf_counter()
         model.metadata['osm_objects'] = collect_metadata(dataset, model, None,
             backend='rust', rust_command=session, reference=None, retained_model_key=key)
+        if phase_timings is not None:
+            phase_timings['metadata_seconds'] = round(time.perf_counter()-phase_started, 3)
         progress(f'Hydrologie: Hauptlauf {view.main_length_km:.1f} km, {view.event_count} Ereignisse, '
                  f'{view.branch_count} Nebenäste, {view.passage_count} durchflossene Abschnitte')
+        phase_started = time.perf_counter()
         findings = collect_qa(dataset, None, model, backend='rust', rust_command=session,
                               reference=None, retained_model_key=key)
+        if phase_timings is not None:
+            phase_timings['qa_seconds'] = round(time.perf_counter()-phase_started, 3)
         model.metadata['qa_findings'] = [finding.as_dict() for finding in findings]
         for finding in findings:
             progress(f'QA-Hinweis [{finding.code}]: {finding.message}')
         _report_model_diagnostics(view.diagnostic_branches, view.source_waterbody,
                                   view.source_node_id, model.metadata, progress)
+        if phase_timings is not None:
+            phase_timings['model_and_qa_seconds'] = round(time.perf_counter()-started, 3)
+        phase_started = time.perf_counter()
         write_model_json(model, river_json_path, backend='rust', rust_command=session,
                          retained_model_key=key)
         progress(f'River-JSON: geschrieben nach {Path(river_json_path)}')
         if geojson_path is not None:
             write_geojson(model, dataset, geojson_path, progress=progress,
                           rust_command=session, retained_model_key=key)
+        if phase_timings is not None:
+            phase_timings['data_export_seconds'] = round(time.perf_counter()-phase_started, 3)
+        phase_started = time.perf_counter()
         progress('SVG: rendere Fahrplan …')
         render_retained_svg(view, svg_path, rust_command=session,
                    retained_model_key=key, **svg_options)
         progress(f'SVG: geschrieben nach {Path(svg_path)}')
+        if phase_timings is not None:
+            phase_timings['svg_seconds'] = round(time.perf_counter()-phase_started, 3)
+        if standalone_svg_path is not None:
+            phase_started = time.perf_counter()
+            standalone_options = {**svg_options, 'embedded': False, 'waterway_link_mode': 'standalone'}
+            render_retained_svg(view, standalone_svg_path, rust_command=session,
+                                retained_model_key=key, **standalone_options)
+            if phase_timings is not None:
+                phase_timings['standalone_svg_seconds'] = round(time.perf_counter()-phase_started, 3)
         return view
 
 

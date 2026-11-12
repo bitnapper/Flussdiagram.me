@@ -256,6 +256,9 @@ def _render_river_case(wikidata_id, river_dataset, case_dir, layout_preset,
     try:
         river_json = case_dir / "river.json"
         svg = case_dir / f"{wikidata_id}.svg"
+        standalone = case_dir / f"{wikidata_id}-standalone.svg"
+        native_single = (model_backend == "native" and native_model_key is None
+                         and all(value is None for value in (prepared_qa, prepared_geojson, prepared_metadata)))
         publication_options = dict(
             progress=messages.append,
             layout_preset=layout_preset, vertical_scale=vertical_scale,
@@ -272,6 +275,14 @@ def _render_river_case(wikidata_id, river_dataset, case_dir, layout_preset,
                 wikidata_id, river_dataset, river_json, svg, native_model_key, rust_command,
                 prepared_metadata, prepared_geojson, prepared_qa, **publication_options,
             )
+        elif native_single:
+            from .native_publication import process_single
+            model = process_single(
+                wikidata_id, river_dataset, river_json, svg, rust_command=rust_command,
+                way_river_ids=way_river_ids, native_dataset_key=native_dataset_key,
+                standalone_svg_path=standalone if standalone_svg else None,
+                **publication_options,
+            )
         else:
             from .pipeline import process
             model = process(
@@ -283,9 +294,8 @@ def _render_river_case(wikidata_id, river_dataset, case_dir, layout_preset,
                 rust_command=rust_command, **publication_options,
             )
         (case_dir / f"{wikidata_id}-embedded.svg").unlink(missing_ok=True)
-        if standalone_svg:
+        if standalone_svg and not native_single:
             standalone_started = time.perf_counter()
-            standalone = case_dir / f"{wikidata_id}-standalone.svg"
             standalone_options = dict(
                 layout_preset=layout_preset, vertical_scale=vertical_scale,
                 stylesheet_path=stylesheet_path, waterway_link_mode="standalone",
@@ -312,8 +322,8 @@ def _render_river_case(wikidata_id, river_dataset, case_dir, layout_preset,
             phase_seconds["standalone_svg_seconds"] = round(
                 time.perf_counter() - standalone_started, 3
             )
-        else:
-            (case_dir / f"{wikidata_id}-standalone.svg").unlink(missing_ok=True)
+        elif not standalone_svg:
+            standalone.unlink(missing_ok=True)
         result = {"wikidata_id": wikidata_id, "name": model.name, "status": "ok"}
     except Exception as exc:
         messages.append(f"  Fehler: {exc}")

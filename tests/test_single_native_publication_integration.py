@@ -51,6 +51,52 @@ def test_full_native_svg_matches_existing_renderer(worker, tmp_path, held):
     assert actual.read_bytes() == expected.read_bytes()
 
 
+@pytest.mark.parametrize('held_dataset', [False, True])
+def test_regional_single_publication_matches_full_model_pipeline(worker, tmp_path, monkeypatch, held_dataset):
+    from riverfahrplan import regional
+    from riverfahrplan.native_svg import render_saved_svg
+    from riverfahrplan.worker_session import RustWorkerSession
+
+    dataset = load_dataset_file(FIXTURE)
+    expected = tmp_path / 'full'
+    actual = tmp_path / 'native'
+    expected.mkdir()
+    links = {200: 'QOTHER'}
+    dataset_key = 'subset' if held_dataset else None
+    with RustWorkerSession(worker) as session:
+        if dataset_key is not None:
+            session.import_dataset(dataset_key, dataset)
+        before = session.stats()
+        model = pipeline.process(
+            'QTEST', dataset, expected / 'river.json', expected / 'QTEST.svg',
+            geojson_path=expected / 'QTEST.geojson', model_backend='native',
+            rust_command=session, native_dataset_key=dataset_key, way_river_ids=links,
+            layout_preset='wide', vertical_scale='uniform', embedded=True,
+            waterway_link_mode='host',
+        )
+        render_saved_svg(
+            model, expected / 'QTEST-standalone.svg', rust_command=session,
+            layout_preset='wide', vertical_scale='uniform', waterway_link_mode='standalone',
+        )
+
+        def forbidden(*args, **kwargs):
+            raise AssertionError('Regional publication requested a full Python model')
+
+        monkeypatch.setattr(pipeline, 'process', forbidden)
+        monkeypatch.setattr(native_model, '_restore', forbidden)
+        result, _, _, _, timings = regional._render_river_case(
+            'QTEST', dataset, actual, 'wide', 'uniform', None, links, standalone_svg=True,
+            model_backend='native', rust_command=session, native_dataset_key=dataset_key,
+        )
+        assert result['status'] == 'ok', result
+        assert session.stats() == before
+    assert ('native_import_seconds' in timings['model_stages_seconds']) == (not held_dataset)
+    assert {'metadata_seconds', 'qa_seconds', 'data_export_seconds',
+            'svg_seconds', 'standalone_svg_seconds'} <= timings.keys()
+    for path in expected.iterdir():
+        assert (actual / path.name).read_bytes() == path.read_bytes(), path.name
+
+
 @pytest.mark.parametrize('layout,scale,link_mode,embedded', [
     ('compact', 'uniform', 'direct', False),
     ('wide', 'proportional', 'none', False),

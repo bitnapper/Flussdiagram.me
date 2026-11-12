@@ -111,6 +111,25 @@ result, _, _, _, timings = regional._render_river_case('QTEST', None, case, 'wid
 assert result == {'wikidata_id': 'QTEST', 'name': 'Testfluss', 'status': 'ok'}, result
 assert calls == ['publish', 'standalone']
 assert 'standalone_svg_seconds' in timings
+
+def publish_single(river_id, dataset, river_json, svg, **kwargs):
+    assert (river_id, dataset, river_json, svg) == (
+        'QTEST', None, case / 'river.json', case / 'QTEST.svg')
+    assert kwargs['way_river_ids'] == {5: 'QOTHER'}
+    assert kwargs['native_dataset_key'] == 'subset' and kwargs['rust_command'] is session
+    assert kwargs['standalone_svg_path'] == case / 'QTEST-standalone.svg'
+    assert kwargs['embedded'] and kwargs['waterway_link_mode'] == 'host'
+    kwargs['phase_timings']['standalone_svg_seconds'] = 1.0
+    calls.append('single')
+    return view
+
+native_publication.process_single = publish_single
+calls.clear()
+result, _, _, _, timings = regional._render_river_case(
+    'QTEST', None, case, 'wide', 'uniform', None, {5: 'QOTHER'}, standalone_svg=True,
+    model_backend='native', rust_command=session, native_dataset_key='subset')
+assert result == {'wikidata_id': 'QTEST', 'name': 'Testfluss', 'status': 'ok'}, result
+assert calls == ['single'] and timings['standalone_svg_seconds'] == 1.0
 '''
     _run_isolated(code, str(tmp_path))
 
