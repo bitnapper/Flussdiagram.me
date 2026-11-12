@@ -274,6 +274,17 @@ fn spread(c: &[Candidate], low: f64, high: f64) -> Vec<(Value, f64)> {
         .map(|(c, y)| (c.key, y))
         .collect()
 }
+fn passage_display_range(p: &Value) -> Result<(f64, f64), String> {
+    let downstream = num(p, "downstream_km")?;
+    let upstream = num(p, "upstream_km")?;
+    if crate::river_svg::unnamed_water_area(text(p, "kind"), text(p, "label")) {
+        let midpoint = (downstream + upstream) / 2.;
+        Ok((midpoint, midpoint))
+    } else {
+        Ok((downstream, upstream))
+    }
+}
+
 pub(crate) fn anchors(
     r: &Request,
     vb: &[&Value],
@@ -286,7 +297,8 @@ pub(crate) fn anchors(
         anchors.push(num(e, "km")?);
     }
     for p in passages {
-        anchors.extend([num(p, "downstream_km")?, num(p, "upstream_km")?]);
+        let (downstream, upstream) = passage_display_range(p)?;
+        anchors.extend([downstream, upstream]);
     }
     for b in vb {
         anchors.push(num(b, "junction_km")?);
@@ -413,7 +425,12 @@ pub(crate) fn run_request(
     };
     let main = num(m, "main_length_km")?;
     let max_km = main.max(0.001);
-    let reference_plot = 900_f64.max(300. + ve.len() as f64 * 34. + vb.len() as f64 * 16.);
+    let water_events = passages
+        .iter()
+        .filter(|p| crate::river_svg::unnamed_water_area(text(p, "kind"), text(p, "label")))
+        .count();
+    let event_count = ve.len() + water_events;
+    let reference_plot = 900_f64.max(300. + event_count as f64 * 34. + vb.len() as f64 * 16.);
     let anchors = anchors(r, &vb, &ve, &passages, main)?;
     let plot = if r.vertical_scale == "proportional" {
         reference_plot
@@ -506,8 +523,9 @@ pub(crate) fn run_request(
             }
         }
         let pw = 34.max(74 - 14 * depth);
-        let top_y = y(hi);
-        let bottom_y = y(lo);
+        let (downstream, upstream) = passage_display_range(p)?;
+        let top_y = y(upstream);
+        let bottom_y = y(downstream);
         let desired = (top_y + bottom_y) / 2. + 4.;
         let key = json!([p["object_type"], p["osm_id"]]);
         let mut blocked = Vec::new();

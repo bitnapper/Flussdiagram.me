@@ -986,14 +986,20 @@ def _branch_is_visible(
     return True
 
 
+def _passage_display_range(passage):
+    if _unnamed_water_area(passage.kind, passage.label):
+        midpoint = (passage.downstream_km + passage.upstream_km) / 2
+        return midpoint, midpoint
+    return passage.downstream_km, passage.upstream_km
+
+
 def _main_stem_anchor_kms(model, visible_branches, visible_events,
                           show_unnamed_tributaries, show_fish_passes):
     """Return every distinct position that is visibly anchored to the stem."""
     anchors = {0.0, model.main_length_km}
     anchors.update(event.km for event in visible_events)
     for passage in model.passages:
-        anchors.add(passage.downstream_km)
-        anchors.add(passage.upstream_km)
+        anchors.update(_passage_display_range(passage))
     for branch in visible_branches:
         anchors.add(branch.junction_km)
         anchors.update(child.junction_km for child in branch.side_tributaries
@@ -1058,8 +1064,9 @@ def _passage_placements(model, y):
         ),
     ):
         depth = _passage_depth(passage, model.passages)
-        top_y = y(passage.upstream_km)
-        bottom_y = y(passage.downstream_km)
+        downstream, upstream = _passage_display_range(passage)
+        top_y = y(upstream)
+        bottom_y = y(downstream)
         placements.append(
             {
                 "passage": passage,
@@ -1232,6 +1239,13 @@ def _render_passages(placements, label_sides, label_positions, x, debug, width,
     return areas, events, cards
 
 
+def _proportional_plot(model, visible_branches, visible_events):
+    event_count = len(visible_events) + sum(
+        _unnamed_water_area(passage.kind, passage.label) for passage in model.passages
+    )
+    return max(900, 300 + event_count * 34 + len(visible_branches) * 16)
+
+
 def _vertical_geometry(model, visible_branches, visible_events, top, vertical_scale,
                        show_unnamed_tributaries, show_fish_passes):
     if vertical_scale not in VERTICAL_SCALE_MODES:
@@ -1245,7 +1259,7 @@ def _vertical_geometry(model, visible_branches, visible_events, top, vertical_sc
         show_unnamed_tributaries, show_fish_passes,
     )
     if vertical_scale == "proportional":
-        plot = max(900, 300 + len(visible_events) * 34 + len(visible_branches) * 16)
+        plot = _proportional_plot(model, visible_branches, visible_events)
         max_km = max(model.main_length_km, 0.001)
 
         def y(km):
@@ -1978,10 +1992,7 @@ def _build_render_plan_python(
         metro_labels = metro.finalize(metro_labels, x, y)
     else:
         metro_labels = {}
-    proportional_reference_plot = max(
-        900,
-        300 + len(visible_events) * 34 + len(visible_branches) * 16,
-    )
+    proportional_reference_plot = _proportional_plot(model, visible_branches, visible_events)
     max_km = max(model.main_length_km, 0.001)
     height = top + plot + bottom
 
