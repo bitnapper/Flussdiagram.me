@@ -190,7 +190,7 @@ def _write_raw_request(dataset, path, diagram_ids, region_bbox, measured):
 
 def write_raw_rust_catalogue(dataset, path, diagram_wikidata_ids=None, region_bbox=None,
                              *, command, timeout=300, phase_times=None):
-    """Experimental complete Rust catalogue from raw records, benchmark only."""
+    """Write a complete Rust catalogue from a merged OSM dataset."""
     if not command or not _finite_number(timeout) or timeout <= 0:
         raise ValueError('Rust-Katalog benötigt Binary und positiven endlichen Timeout')
     path = Path(path)

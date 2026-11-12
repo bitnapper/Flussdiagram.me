@@ -308,3 +308,33 @@ def test_native_standalone_cli_matches_python_default_filters(native_tools,tmp_p
     assert catalogue.main([*common,'--backend','rust','--rust-command',worker,'--output',str(rust)])==0
     assert json.dumps(json.loads(rust.read_text()),sort_keys=True)==json.dumps(json.loads(python.read_text()),sort_keys=True)
     assert not list(tmp_path.glob('catalogue-cli-*'))
+
+
+def test_native_catalogue_cli_matches_python_for_mixed_inputs(native_tools, tmp_path):
+    from riverfahrplan import catalogue_cli
+
+    worker, osmium = native_tools
+    fixture = FIXTURES / 'simple_river.json'
+    records = json.loads(fixture.read_text())
+    pbf = make_pbf(records, tmp_path / 'input.osm.pbf', osmium)
+    records['elements'][0]['lat'] = 49.5
+    records['elements'].append({
+        'type': 'way', 'id': 700, 'nodes': [1, 5],
+        'tags': {'waterway': 'stream', 'name': 'JSON-Bach', 'wikidata': 'Q700'},
+    })
+    json_input = tmp_path / 'input.json'
+    json_input.write_text(json.dumps(records))
+    python = tmp_path / 'python.geojson'
+    rust = tmp_path / 'rust.geojson'
+    # PBF still overrides overlapping JSON objects even when listed first.
+    common = ['--pbf-input', str(pbf), '--osm-input', str(json_input),
+              '--osmium-command', osmium]
+    assert catalogue_cli.main([*common, '--output', str(python)]) == 0
+    assert catalogue_cli.main([
+        *common, '--backend', 'rust', '--rust-command', worker, '--output', str(rust),
+    ]) == 0
+    expected = json.loads(python.read_text())
+    json_stream = next(feature for feature in expected['features']
+                       if feature['id'] == 'waterway-Q700')
+    assert json_stream['geometry']['coordinates'] == [[10.0, 50.0], [10.01, 50.005]]
+    assert json.loads(rust.read_text()) == expected

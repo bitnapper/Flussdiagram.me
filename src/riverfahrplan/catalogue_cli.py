@@ -1,4 +1,4 @@
-"""Catalogue CLI: select native PBF export before loading reference code."""
+"""Select the catalogue backend before loading reference code."""
 import argparse
 import json
 from pathlib import Path
@@ -43,7 +43,8 @@ def make_parser():
     )
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--backend", choices=["auto", "python", "rust"], default="auto",
-                        help="auto (Standard): Rust für reine PBF-Eingaben, Python für JSON/Mischdaten")
+                        help="auto (Standard): Rust für reine PBF-Eingaben, Python für JSON/Mischdaten; "
+                             "rust: Rust-Katalog auch für JSON/Mischdaten")
     parser.add_argument("--geometry-backend", choices=["python", "rust", "compare"],
                         default="python", help="optionaler Katalogprototyp; Standard Python")
     parser.add_argument("--rust-command", type=Path, help="Worker-Pfad; sonst Release-Binary im Checkout, danach PATH")
@@ -52,14 +53,25 @@ def make_parser():
     return parser
 
 
+def _load_dataset(args, load_pbf_dataset):
+    from .osm import OsmDataset
+
+    dataset = OsmDataset()
+    for path in args.osm_input:
+        dataset.merge_json(json.loads(path.read_text(encoding="utf-8")))
+    for path in args.pbf_input:
+        dataset.merge_dataset(load_pbf_dataset(path, args.osmium_command))
+    return dataset
+
+
 def main(argv=None):
     parser = make_parser()
     args = parser.parse_args(argv)
     if args.backend == "auto":
         args.backend = "rust" if args.pbf_input and not args.osm_input else "python"
     if args.backend == "rust":
-        if not args.pbf_input or args.osm_input:
-            parser.error("--backend rust benötigt reine --pbf-input-Eingaben; für JSON/Mischdaten --backend python verwenden")
+        if not (args.osm_input or args.pbf_input):
+            parser.error("--backend rust benötigt mindestens eine --osm-input- oder --pbf-input-Datei")
         if args.geometry_backend != "python":
             parser.error("--backend rust kann nicht mit --geometry-backend rust/compare kombiniert werden")
         from .cli import resolve_rust_command
@@ -70,20 +82,27 @@ def main(argv=None):
     try:
         available = manifest_wikidata_ids(args.manifest) if args.manifest else None
         if args.backend == "rust":
-            from .catalogue_rust import write_pbf_rust_catalogue
-            from .pbf_filters import OSMIUM_FILTER_EXPRESSIONS
             args.output.parent.mkdir(parents=True, exist_ok=True)
             # Preserve the CLI's overwrite behavior, publish only after success.
             with tempfile.TemporaryDirectory(dir=args.output.parent, prefix="catalogue-cli-") as directory:
                 temporary = Path(directory) / "catalogue.geojson"
-                result = write_pbf_rust_catalogue(
-                    args.pbf_input, temporary, command=args.rust_command.resolve(),
-                    osmium_command=args.osmium_command, filters=OSMIUM_FILTER_EXPRESSIONS,
-                    timeout=args.rust_timeout, diagram_wikidata_ids=available,
-                    region_bbox=args.region_bbox,
-                )
-                # The native worker has exited before the final summary is read.
-                # No Python OSM dataset or second PBF import is constructed.
+                if args.osm_input:
+                    from .catalogue_rust import write_raw_rust_catalogue
+                    from .pbf import load_pbf_dataset
+                    result = write_raw_rust_catalogue(
+                        _load_dataset(args, load_pbf_dataset), temporary,
+                        command=args.rust_command, timeout=args.rust_timeout,
+                        diagram_wikidata_ids=available, region_bbox=args.region_bbox,
+                    )
+                else:
+                    from .catalogue_rust import write_pbf_rust_catalogue
+                    from .pbf_filters import OSMIUM_FILTER_EXPRESSIONS
+                    result = write_pbf_rust_catalogue(
+                        args.pbf_input, temporary, command=args.rust_command.resolve(),
+                        osmium_command=args.osmium_command, filters=OSMIUM_FILTER_EXPRESSIONS,
+                        timeout=args.rust_timeout, diagram_wikidata_ids=available,
+                        region_bbox=args.region_bbox,
+                    )
                 catalogue = json.loads(temporary.read_text(encoding="utf-8"))
                 features = catalogue.get("features") if type(catalogue) is dict else None
                 if (type(catalogue) is not dict
@@ -101,14 +120,8 @@ def main(argv=None):
                 path = args.output
         else:
             from .catalogue import write_catalogue, load_pbf_dataset
-            from .osm import OsmDataset
-            dataset = OsmDataset()
-            for path in args.osm_input:
-                dataset.merge_json(json.loads(path.read_text(encoding="utf-8")))
-            for path in args.pbf_input:
-                dataset.merge_dataset(load_pbf_dataset(path, args.osmium_command))
             path, catalogue = write_catalogue(
-                dataset, args.output, available, args.region_bbox,
+                _load_dataset(args, load_pbf_dataset), args.output, available, args.region_bbox,
                 geometry_backend=args.geometry_backend, rust_command=args.rust_command,
                 rust_timeout=args.rust_timeout,
             )
