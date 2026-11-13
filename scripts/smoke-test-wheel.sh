@@ -75,7 +75,7 @@ for entry in distribution("osm-river-fahrplan").entry_points:
                        stdout=subprocess.DEVNULL)
 Path("empty.json").write_text('{"elements":[]}')
 subprocess.run([str(environment / "bin" / "riverfahrplan-catalogue"),
-                "--osm-input", "empty.json", "--output", "catalogue.json"],
+                "--backend", "python", "--osm-input", "empty.json", "--output", "catalogue.json"],
                check=True, stdout=subprocess.DEVNULL)
 assert Path("catalogue.json").is_file()
 assert f'app.css?v={versions["app.css"]}' in Path("site/index.html").read_text()

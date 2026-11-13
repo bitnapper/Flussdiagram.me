@@ -1,4 +1,4 @@
-"""Run a real regional PBF build through the installed base wheel."""
+"""Exercise the installed Rust workflows without the Python reference extra."""
 import json
 from importlib.util import find_spec
 from pathlib import Path
@@ -9,6 +9,7 @@ from tempfile import TemporaryDirectory
 from xml.etree import ElementTree
 
 from riverfahrplan.native_configuration import model_configuration
+from riverfahrplan.osm import OsmDataset
 
 
 IDENTITY = "Q12345"
@@ -27,6 +28,67 @@ OSM = """<osm version="0.6">
   </relation>
 </osm>
 """
+
+
+def run_cli(work, name, *args):
+    entry = Path(sys.executable).with_name(name)
+    subprocess.run([str(entry), *args], cwd=work, check=True, timeout=120)
+
+
+def check_exports(work, worker, osmium, site, published):
+    dataset = OsmDataset()
+    with (work / "input.osm").open("rb") as source:
+        dataset.merge_xml(source)
+    (work / "input.json").write_text(json.dumps(dataset.to_overpass_json()), encoding="utf-8")
+
+    case = work / "single"
+    run_cli(work, "riverfahrplan", IDENTITY, "--osm-input", "input.json",
+            "--rust-command", str(worker), "--embedded",
+            "--river-json-output", str(case / "river.json"),
+            "--geojson-output", str(case / f"{IDENTITY}.geojson"),
+            "--svg-output", str(case / f"{IDENTITY}.svg"))
+    assert json.loads((case / "river.json").read_bytes())["wikidata_id"] == IDENTITY
+    assert json.loads((case / f"{IDENTITY}.geojson").read_bytes())["features"]
+    assert ElementTree.parse(case / f"{IDENTITY}.svg").getroot().get("data-embedded") == "true"
+
+    run_cli(work, "riverfahrplan-manifest", str(case), "--rust-command", str(worker),
+            "--output", "manifest.json")
+    entries = json.loads((work / "manifest.json").read_bytes())["rivers"]
+    assert [entry["wikidata_id"] for entry in entries] == [IDENTITY]
+    assert entries[0]["artifacts"]["river_json"] == "single/river.json"
+
+    catalogues = []
+    for name, inputs in (
+        ("json", ["--osm-input", "input.json"]),
+        ("pbf", ["--pbf-input", "input.osm.pbf"]),
+        ("mixed", ["--osm-input", "input.json", "--pbf-input", "input.osm.pbf"]),
+    ):
+        output = f"catalogue-{name}.geojson"
+        run_cli(work, "riverfahrplan-catalogue", *inputs, "--rust-command", str(worker),
+                "--osmium-command", osmium, "--manifest", "manifest.json", "--output", output)
+        catalogue = json.loads((work / output).read_bytes())
+        assert catalogue["type"] == "FeatureCollection"
+        assert [feature["id"] for feature in catalogue["features"]] == [f"waterway-{IDENTITY}"]
+        assert catalogue["features"][0]["properties"]["diagram_available"] is True
+        catalogues.append(catalogue)
+    assert catalogues[0] == catalogues[1] == catalogues[2]
+
+    manifest_path = site / "manifest.json"
+    before = manifest_path.read_bytes()
+    river_page = site / "rivers" / f"{IDENTITY}.html"
+    for path in (site / "index.html", river_page, *site.glob("sitemap*.xml")):
+        path.unlink()
+    subprocess.run(
+        [sys.executable, "-m", "riverfahrplan.website_refresh", "--output", "dist",
+         "--rust-command", str(worker)],
+        cwd=work, check=True, timeout=120,
+    )
+    assert (site / "index.html").stat().st_size > 0
+    assert river_page.stat().st_size > 0
+    assert any(IDENTITY in path.read_text(encoding="utf-8") for path in site.glob("sitemap*.xml"))
+    assert manifest_path.read_bytes() == before
+    for path, content in published.items():
+        assert path.read_bytes() == content, path
 
 
 def check_build(worker):
@@ -79,6 +141,7 @@ def check_build(worker):
         assert report["timings"]["import_seconds"] == 0, report["timings"]
         for path, content in published.items():
             assert path.read_bytes() == content, path
+        check_exports(work, worker, osmium, site, published)
 
 
 if __name__ == "__main__":

@@ -22,7 +22,7 @@ jobs:
       - run: cargo +stable clippy --locked --manifest-path rust/catalogue-geometry/Cargo.toml -- -D warnings
       - run: cargo +stable test --locked --manifest-path rust/catalogue-geometry/Cargo.toml
       - run: cargo +stable build --release --locked --manifest-path rust/catalogue-geometry/Cargo.toml
-      - name: Smoke test the base wheel with a native PBF build
+      - name: Smoke test installed Rust workflows without NetworkX
         if: matrix.python-version == '3.12'
         run: bash scripts/smoke-test-wheel.sh
         env:
