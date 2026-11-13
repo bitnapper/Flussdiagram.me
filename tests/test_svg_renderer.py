@@ -189,6 +189,50 @@ def test_label_positions_keep_minimum_gap_and_bounds():
     assert ordered[2] - ordered[1] >= 18
 
 
+@pytest.mark.parametrize("backend", ["python", "rust"])
+@pytest.mark.parametrize("preset", ["compact", "wide", "metro"])
+@pytest.mark.parametrize("lake_name", ["Teststausee", ""])
+def test_event_label_clears_rendered_water_area(tmp_path, backend, preset, lake_name):
+    worker = os.environ.get("RIVERFAHRPLAN_TEST_RUST_COMMAND") if backend == "rust" else None
+    if backend == "rust" and not worker:
+        pytest.skip("optional Rust worker required")
+    model = RiverModel(
+        "Q1", "Testfluss", 1, 2, 10., [1, 3, 4, 2],
+        events=[
+            RiverEvent(1, 0, "mouth", ""),
+            RiverEvent(3, 5, "weir", "Testwehr"),
+            RiverEvent(4, 9, "weir", "Oberes Wehr"),
+            RiverEvent(2, 10, "source", ""),
+        ],
+        passages=[
+            RiverPassage(
+                object_type="way", osm_id=600, kind="reservoir", label=lake_name,
+                downstream_node_id=11, upstream_node_id=12,
+                downstream_km=2, upstream_km=8,
+            ),
+        ],
+    )
+    output = tmp_path / "water-area-event-label.svg"
+    render_svg(model, output, layout_preset=preset, backend=backend, rust_command=worker)
+    root = ET.parse(output).getroot()
+    hitbox = root.find(".//*[@id='event-hitbox-node-3']")
+    stem_x = float(hitbox.attrib["d"].split()[1])
+
+    def offset(node_id):
+        label = root.find(f".//*[@id='event-label-node-{node_id}']")
+        sign = 1 if label.attrib["text-anchor"] == "start" else -1
+        return sign * (float(label.attrib["x"]) - stem_x)
+
+    shape = root.find(".//*[@class='passage-shape passage-shape-reservoir']")
+    if lake_name:
+        assert shape is not None
+        assert offset(3) == float(shape.attrib["width"]) / 2 + 24
+    else:
+        assert shape is None
+        assert offset(3) == 24
+    assert offset(4) == 24
+
+
 def test_global_label_layout_separates_branch_passage_and_event(tmp_path):
     model = RiverModel(
         wikidata_id="QLABELS",

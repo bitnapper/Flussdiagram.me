@@ -569,6 +569,7 @@ pub(crate) fn run(r: &Request) -> Result<Value, String> {
     let mut result = common::run_request(&base_r, Some(&geometry))?;
     let signs = mapping(&result["branch_signs"]);
     let event_sides = mapping(&result["event_label_sides"]);
+    let water_offsets = mapping(&result["event_label_offsets"]);
     let flex = mapping(&result["flexible_label_sides"]);
     let mut label_positions = mapping(&result["label_positions"]);
     let mut occupied: Vec<_> = finalized.iter().map(|l| l.r#box).collect();
@@ -622,6 +623,9 @@ pub(crate) fn run(r: &Request) -> Result<Value, String> {
         } else {
             24.
         };
+        if let Ok(water_offset) = get_number(&water_offsets, &id) {
+            offset = offset.max(water_offset);
+        }
         for b in &vb {
             if text(b, "kind") != "side_stream"
                 || !present(&b["rejoin_km"])

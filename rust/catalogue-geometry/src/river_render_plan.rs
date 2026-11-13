@@ -568,6 +568,39 @@ pub(crate) fn run_request(
         }
         placements.push(json!({"passage_index":i,"key":key,"depth":depth,"width":pw,"top_y":top_y,"bottom_y":bottom_y,"desired_label_y":desired,"blocked_sides":blocked}));
     }
+    let water_placements: Vec<_> = placements
+        .iter()
+        .filter(|placement| {
+            let passage = passages[placement["passage_index"].as_u64().unwrap() as usize];
+            let kind = text(passage, "kind");
+            ["lake", "pond", "reservoir", "basin", "sea", "water"].contains(&kind)
+                && !crate::river_svg::unnamed_water_area(kind, text(passage, "label"))
+        })
+        .collect();
+    let mut event_label_offsets = Vec::new();
+    if !water_placements.is_empty() {
+        for event in &ve {
+            let event_y = y(num(event, "km")?);
+            let half_width = water_placements
+                .iter()
+                .filter(|p| {
+                    p["top_y"].as_f64().unwrap() <= event_y
+                        && event_y <= p["bottom_y"].as_f64().unwrap()
+                })
+                .map(|p| p["width"].as_i64().unwrap() / 2)
+                .max();
+            if let Some(half_width) = half_width {
+                let mut offset = half_width + 24;
+                if (present(&m["source_donor"]) || present(&m["source_waterbody"]))
+                    && text(event, "kind") == "source"
+                    && event["node_id"] == m["source_node_id"]
+                {
+                    offset = offset.max(num(&r.layout, "mouth_receiver_half_width")? as i64 + 16);
+                }
+                event_label_offsets.push((identity(event), offset));
+            }
+        }
+    }
     let mut preferred = -1;
     for e in &ve {
         let mouth = text(e, "kind") == "mouth";
@@ -798,7 +831,7 @@ pub(crate) fn run_request(
         "visible_branches":visible_branches,"visible_events":visible_events,"legend_kinds":legend_kinds,"branch_kinds":branch_kinds,"passage_kinds":passage_kinds,
         "branch_signs":vb.iter().map(|b|json!([b["way_id"],signs[&key_token(&b["way_id"])]] )).collect::<Vec<_>>(),
         "passage_placements":placements,"flexible_label_sides":flex_sides.values().collect::<Vec<_>>(),"event_label_sides":event_sides.values().collect::<Vec<_>>(),"label_positions":positions.values().collect::<Vec<_>>(),"shared_event_km":shared.values().collect::<Vec<_>>(),
-        "passage_shapes":passage_shapes,"side_tributary_geometry":side_tributary_geometry,"side_route_geometry":side_route_geometry,"side_event_symbols":side_event_symbols,"event_symbols":event_symbols,"terminal_geometry":terminal_geometry,"branch_geometry":branch_geometry,"main_stem_layer":main_stem_layer,"metro_labels":[],"event_label_offsets":[],"event_label_lines":[],"label_x_positions":[],
+        "passage_shapes":passage_shapes,"side_tributary_geometry":side_tributary_geometry,"side_route_geometry":side_route_geometry,"side_event_symbols":side_event_symbols,"event_symbols":event_symbols,"terminal_geometry":terminal_geometry,"branch_geometry":branch_geometry,"main_stem_layer":main_stem_layer,"metro_labels":[],"event_label_offsets":event_label_offsets,"event_label_lines":[],"label_x_positions":[],
         "y_values":r.y_queries.iter().map(|&km|json!([km,y(km)])).collect::<Vec<_>>() });
     result["legend_layer"] = if r.legend {
         json!(crate::river_svg::legend(m, &result)?)
