@@ -162,13 +162,42 @@ def test_regional_native_manifest_and_incremental_reuse(worker, tmp_path):
     assert snapshots[0] == snapshots[1]
 
 
-def test_manifest_cli_native_backend(worker, tmp_path, monkeypatch, capsys):
-    import sys
+@pytest.mark.parametrize("backend", [[], ["--backend", "rust"], ["--backend", "compare"]])
+def test_manifest_cli_native_backend(backend, worker, tmp_path, monkeypatch, capsys):
+    from riverfahrplan import cli
+
     directory = complete(tmp_path)
-    monkeypatch.setattr(sys, "argv", ["riverfahrplan-manifest", str(directory), "--output", str(tmp_path / "manifest.json"),
-                                    "--backend", "rust", "--rust-command", str(worker)])
-    assert manifest.main() == 0
+    expected, _ = manifest.write_manifest([directory], tmp_path / "reference.json")
+    output = tmp_path / "manifest.json"
+    if backend != ["--backend", "compare"]:
+        def forbidden(*args, **kwargs):
+            pytest.fail("Python manifest algorithm executed")
+        monkeypatch.setattr(manifest, "build_manifest_python", forbidden)
+    worker_args = ["--rust-command", str(worker)]
+    if not backend:
+        monkeypatch.setattr(cli, "project_root", lambda: tmp_path)
+        release = tmp_path / "rust/catalogue-geometry/target/release/riverfahrplan-catalogue-geometry"
+        release.parent.mkdir(parents=True)
+        release.symlink_to(Path(worker).resolve())
+        worker_args = []
+    assert manifest.main([str(directory), "--output", str(output), *worker_args, *backend]) == 0
+    assert output.read_bytes() == expected.read_bytes()
     assert "1 Flüsse" in capsys.readouterr().out
+
+
+def test_manifest_cli_missing_default_worker_preserves_output(tmp_path, monkeypatch, capsys):
+    from riverfahrplan import cli
+
+    monkeypatch.setattr(cli, "project_root", lambda: tmp_path)
+    monkeypatch.setenv("PATH", str(tmp_path))
+    output = tmp_path / "manifest.json"
+    output.write_bytes(b"existing")
+    assert manifest.main(["--output", str(output)]) == 1
+    assert "--backend python" in capsys.readouterr().out
+    assert output.read_bytes() == b"existing"
+
+    assert manifest.main(["--output", str(output), "--backend", "python"]) == 0
+    assert json.loads(output.read_bytes())["rivers"] == []
 
 
 @pytest.mark.parametrize("corruption", ["schema", "fields", "artifacts", "escape", "generator", "order", "duplicate"])

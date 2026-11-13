@@ -11,6 +11,7 @@ dass sämtliche transitiven Abhängigkeiten bereits entfernbar sind.
 | `pipeline.process` (Bibliotheks-API) | Referenzfunktionen werden erst beim Aufruf geladen; vorbereitete kompakte Native-Publikation bleibt ohne Referenzimporte; Default weiterhin Python | Native API und Referenz-API trennen; bestehende Rückgabeverträge nicht still ändern |
 | `regional.py`, explizite Python-Build-Engine | Graph-Auswahl sowie `pipeline.process` und SVG-Renderer für Referenzläufe. Vorbereitete native Batch-Modelle publizieren River-JSON, GeoJSON und SVG direkt über die nativen Adapter. | Separater Referenzeinstieg; der Rust-Standard von `regional_cli` ist davon getrennt |
 | `catalogue.main` / `riverfahrplan-catalogue` | `auto` wählt Rust für reine PBF-Eingaben und Python für JSON-/Mischeingaben. Mit `--backend rust` bereitet Python die JSON-/Mischeingaben auf und Rust erzeugt den Katalog. | `catalogue.py` bleibt Referenzimplementierung |
+| `riverfahrplan-manifest` | Die CLI nutzt standardmäßig Rust. `--backend python` und `--backend compare` verwenden die Referenzimplementierung. | Die Bibliotheksfunktionen behalten ihre bisherige Standardwahl. |
 | `river_render_plan_rust.equivalent` und `river_document_rust` bei Compare | Python-Layout und SVG-Fragmente für den unabhängigen Vergleich | Vergleichspfad explizit erhalten; nicht mit neutraler Antwortvalidierung verwechseln |
 | `native_model_result` mit vollständigem Graphresultat | `graph_rust._decode` rekonstruiert einen Python-Graphen | Aufrufer der vollständigen API vor einer Entfernung einzeln migrieren |
 
