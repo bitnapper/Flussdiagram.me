@@ -307,7 +307,7 @@ def test_json_catalogue_cli_publishes_only_valid_native_output(valid, tmp_path, 
     status = catalogue_cli.main([
         '--osm-input', str(FIXTURES / 'simple_river.json'),
         '--manifest', str(manifest), '--region-bbox', ','.join(map(str, bbox)),
-        '--backend', 'rust', '--rust-command', str(worker), '--rust-timeout', '17',
+        '--rust-command', str(worker), '--rust-timeout', '17',
         '--output', str(output),
     ])
     if valid:
@@ -317,3 +317,50 @@ def test_json_catalogue_cli_publishes_only_valid_native_output(valid, tmp_path, 
         assert status == 1
         assert output.read_text() == 'previous'
     assert not list(tmp_path.glob('catalogue-*-*'))
+
+
+def test_json_catalogue_cli_default_matches_python(worker, tmp_path):
+    from riverfahrplan import catalogue_cli
+
+    common = ['--osm-input', str(FIXTURES / 'simple_river.json')]
+    reference = tmp_path / 'python.geojson'
+    native = tmp_path / 'native.geojson'
+    assert catalogue_cli.main([*common, '--output', str(reference), '--backend', 'python']) == 0
+    assert catalogue_cli.main([*common, '--output', str(native), '--rust-command', str(worker)]) == 0
+    assert json.loads(native.read_bytes()) == json.loads(reference.read_bytes())
+
+
+def test_json_catalogue_cli_missing_worker_preserves_output(tmp_path, monkeypatch, capsys):
+    from riverfahrplan import catalogue_cli, cli
+
+    monkeypatch.setattr(cli, 'project_root', lambda: tmp_path)
+    monkeypatch.setenv('PATH', str(tmp_path))
+    output = tmp_path / 'catalogue.geojson'
+    output.write_bytes(b'existing')
+    common = ['--osm-input', str(FIXTURES / 'simple_river.json'), '--output', str(output)]
+    with pytest.raises(SystemExit) as error:
+        catalogue_cli.main(common)
+    assert error.value.code == 2
+    assert '--backend python' in capsys.readouterr().err
+    assert output.read_bytes() == b'existing'
+    assert catalogue_cli.main([*common, '--backend', 'python']) == 0
+    assert json.loads(output.read_bytes())['features']
+
+
+def test_catalogue_cli_default_preserves_legacy_geometry_options(tmp_path, monkeypatch):
+    from riverfahrplan import catalogue, catalogue_cli
+
+    output = tmp_path / 'catalogue.geojson'
+    assert catalogue_cli.main(['--output', str(output)]) == 0
+    assert json.loads(output.read_bytes())['features'] == []
+
+    def write(dataset, path, *args, **kwargs):
+        assert dataset.relations and kwargs['geometry_backend'] == 'compare'
+        assert kwargs['rust_command'] == Path('worker')
+        return path, {'features': []}
+
+    monkeypatch.setattr(catalogue, 'write_catalogue', write)
+    assert catalogue_cli.main([
+        '--osm-input', str(FIXTURES / 'simple_river.json'), '--output', str(output),
+        '--geometry-backend', 'compare', '--rust-command', 'worker',
+    ]) == 0
