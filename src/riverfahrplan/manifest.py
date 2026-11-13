@@ -261,15 +261,19 @@ def make_parser():
         required=True,
         help="Zieldatei des Manifests",
     )
-    parser.add_argument("--backend", choices=("python", "rust", "compare"), default="python",
-                        help="Manifest-Backend; Python bleibt Standard")
-    parser.add_argument("--rust-command", help="Pfad zum nativen Worker")
+    parser.add_argument("--backend", choices=("python", "rust", "compare"), default="rust",
+                        help="Manifest-Backend (Standard: rust)")
+    parser.add_argument("--rust-command", type=Path,
+                        help="Worker-Pfad; sonst Release-Binary im Checkout, danach PATH")
     return parser
 
 
-def main():
-    args = make_parser().parse_args()
+def main(argv=None):
+    args = make_parser().parse_args(argv)
     try:
+        if args.backend != "python":
+            from .cli import resolve_rust_command
+            args.rust_command = resolve_rust_command(args.rust_command, python_option="--backend python")
         path, manifest = write_manifest(args.case_dirs, args.output,
                                        backend=args.backend, rust_command=args.rust_command)
         print(f"Manifest: {len(manifest['rivers'])} Flüsse geschrieben nach {path}")
