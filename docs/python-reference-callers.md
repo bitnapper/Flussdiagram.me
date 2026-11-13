@@ -37,6 +37,20 @@ Overpass, Wikidata, GKZ und Betriebshelfer bleiben Python. Aus einem
 referenzfreien nativen CLI-Lauf folgt noch nicht, dass NetworkX oder die
 Geometriebibliotheken aus den Paketabhängigkeiten entfernt werden können.
 
+## Abnahme der Standardinstallation
+
+Der Wheel-Test installiert das gebaute Paket in einer frischen Umgebung
+ohne Extras und prüft, dass NetworkX fehlt. Mit Release-Worker und `osmium`
+führt er einen kleinen PBF-Regionalbuild und dessen inkrementelle Wiederholung,
+den Einzelgewässerexport, den Manifest-Export, den Katalog-Export für JSON,
+PBF und Mischdaten sowie den Website-Refresh aus. Die Testdaten werden
+lokal erzeugt.
+
+```bash
+RIVERFAHRPLAN_TEST_RUST_COMMAND="$PWD/rust/catalogue-geometry/target/release/riverfahrplan-catalogue-geometry" \
+  bash scripts/smoke-test-wheel.sh
+```
+
 ## Abnahme der Pipeline-Importgrenze
 
 Ein frischer Python-Prozess sperrt NetworkX sowie Graph, Hydrologie, QA,
