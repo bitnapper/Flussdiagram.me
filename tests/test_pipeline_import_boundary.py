@@ -130,6 +130,24 @@ result, _, _, _, timings = regional._render_river_case(
     model_backend='native', rust_command=session, native_dataset_key='subset')
 assert result == {'wikidata_id': 'QTEST', 'name': 'Testfluss', 'status': 'ok'}, result
 assert calls == ['single'] and timings['standalone_svg_seconds'] == 1.0
+
+def publish_held(river_id, dataset, river_json, svg, key, worker, **kwargs):
+    assert (river_id, dataset, river_json, svg, key, worker) == (
+        'QTEST', None, case / 'river.json', case / 'QTEST.svg', 'held', session)
+    assert kwargs['prepared_qa'] == {'qa': 1} and kwargs['prepared_geojson'] is None
+    assert kwargs['standalone_svg_path'] == case / 'QTEST-standalone.svg'
+    assert kwargs['embedded'] and kwargs['waterway_link_mode'] == 'host'
+    calls.append('held')
+    return view
+
+native_publication.process_held = publish_held
+calls.clear()
+result, _, _, _, _ = regional._render_river_case(
+    'QTEST', None, case, 'wide', 'uniform', None, standalone_svg=True,
+    model_backend='native', rust_command=session, native_model_key='held',
+    prepared_qa={'qa': 1})
+assert result == {'wikidata_id': 'QTEST', 'name': 'Testfluss', 'status': 'ok'}, result
+assert calls == ['held']
 '''
     _run_isolated(code, str(tmp_path))
 

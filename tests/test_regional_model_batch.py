@@ -4,7 +4,7 @@ import json
 from pathlib import Path
 import pytest
 
-from riverfahrplan import regional, pipeline
+from riverfahrplan import native_model, native_publication, pipeline, regional
 from riverfahrplan.build_cache import STATE_FILE
 from native_model_reference import read_retained_native_model
 from riverfahrplan.native_regional import RetainedRegionalIndex
@@ -37,6 +37,10 @@ def test_complete_publication_parity_and_no_model_recompute(size,source,worker,o
             options['structural_qa_backend']='rust'
     baseline=build(actual_data,tmp_path/'before',worker,retained=True,**options)
     def forbidden(*args,**kwargs):raise AssertionError('Per-river model recomputation executed')
+    def forbidden_transfer(*args, **kwargs):
+        raise AssertionError('Batch publication restored a full Python model')
+    monkeypatch.setattr(native_model, '_restore', forbidden_transfer)
+    monkeypatch.setattr(pipeline, 'process', forbidden_transfer)
     with RustWorkerSession(worker) as session:
         session.put('caller',{'keep':True});before=session.stats()
         calls=[];batch=session.dataset_regional_model_batch
@@ -99,7 +103,7 @@ def test_failure_cleanup_does_not_drop_caller_handles(failure,worker,tmp_path,mo
         session.put('caller',{'keep':True});before=session.stats()
         def fail(*args,**kwargs):raise ValueError('deliberate '+failure)
         if failure=='request':monkeypatch.setattr(session,'dataset_regional_model_batch',fail)
-        elif failure=='render':monkeypatch.setattr(pipeline,'process',fail)
+        elif failure=='render':monkeypatch.setattr(native_publication,'process_held',fail)
         elif failure=='record':
             # An ordered record hook failure must unwind all already completed models.
             def progress(message):
