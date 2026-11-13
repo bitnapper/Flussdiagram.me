@@ -2126,6 +2126,25 @@ def _build_render_plan_python(
         )
 
     event_label_offsets = {}
+    water_placements = [
+        p for p in passage_placements
+        if p["passage"].kind in AREA_RECEIVERS
+        and not _unnamed_water_area(p["passage"].kind, p["passage"].label)
+    ]
+    if water_placements:
+        for event in visible_events:
+            event_y = y(event.km)
+            half_width = max(
+                (p["width"] // 2 for p in water_placements
+                 if p["top_y"] <= event_y <= p["bottom_y"]),
+                default=0,
+            )
+            if half_width:
+                offset = half_width + 24
+                if ((model.source_donor or model.source_waterbody) and event.kind == "source"
+                        and event.node_id == model.source_node_id):
+                    offset = max(offset, layout.mouth_receiver_half_width + 16)
+                event_label_offsets[_event_identity(event)] = offset
     event_label_lines = {}
     label_x_positions = {}
     if layout.diagonal:
@@ -2151,6 +2170,7 @@ def _build_render_plan_python(
             key = ("event", _event_identity(event))
             sign = event_label_sides[_event_identity(event)]
             offset = layout.mouth_receiver_half_width + 16 if (model.source_donor or model.source_waterbody) and event.kind == "source" else 24
+            offset = max(offset, event_label_offsets.get(_event_identity(event), 0))
             for branch in visible_branches:
                 if branch.kind != "side_stream" or branch.rejoin_km is None or branch_signs[branch.way_id] != sign:
                     continue
