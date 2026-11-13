@@ -43,8 +43,8 @@ def make_parser():
     )
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--backend", choices=["auto", "python", "rust"], default="auto",
-                        help="auto (Standard): Rust für reine PBF-Eingaben, Python für JSON/Mischdaten; "
-                             "rust: Rust-Katalog auch für JSON/Mischdaten")
+                        help="auto (Standard): Rust für PBF, JSON und Mischdaten; "
+                             "Python für leere Kataloge und JSON/Mischdaten mit separatem Geometrie-Backend")
     parser.add_argument("--geometry-backend", choices=["python", "rust", "compare"],
                         default="python", help="optionaler Katalogprototyp; Standard Python")
     parser.add_argument("--rust-command", type=Path, help="Worker-Pfad; sonst Release-Binary im Checkout, danach PATH")
@@ -68,7 +68,8 @@ def main(argv=None):
     parser = make_parser()
     args = parser.parse_args(argv)
     if args.backend == "auto":
-        args.backend = "rust" if args.pbf_input and not args.osm_input else "python"
+        use_rust = (args.geometry_backend == "python" if args.osm_input else bool(args.pbf_input))
+        args.backend = "rust" if use_rust else "python"
     if args.backend == "rust":
         if not (args.osm_input or args.pbf_input):
             parser.error("--backend rust benötigt mindestens eine --osm-input- oder --pbf-input-Datei")

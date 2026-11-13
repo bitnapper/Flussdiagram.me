@@ -305,7 +305,7 @@ def test_native_standalone_cli_matches_python_default_filters(native_tools,tmp_p
     assert catalogue.main([*common,'--backend','python','--output',str(python)])==0
     monkeypatch.setattr(catalogue,'load_pbf_dataset',lambda *a,**k:pytest.fail('second PBF import'))
     rust.write_text('previous')
-    assert catalogue.main([*common,'--backend','rust','--rust-command',worker,'--output',str(rust)])==0
+    assert catalogue.main([*common,'--rust-command',worker,'--output',str(rust)])==0
     assert json.dumps(json.loads(rust.read_text()),sort_keys=True)==json.dumps(json.loads(python.read_text()),sort_keys=True)
     assert not list(tmp_path.glob('catalogue-cli-*'))
 
@@ -329,9 +329,9 @@ def test_native_catalogue_cli_matches_python_for_mixed_inputs(native_tools, tmp_
     # PBF still overrides overlapping JSON objects even when listed first.
     common = ['--pbf-input', str(pbf), '--osm-input', str(json_input),
               '--osmium-command', osmium]
-    assert catalogue_cli.main([*common, '--output', str(python)]) == 0
+    assert catalogue_cli.main([*common, '--backend', 'python', '--output', str(python)]) == 0
     assert catalogue_cli.main([
-        *common, '--backend', 'rust', '--rust-command', worker, '--output', str(rust),
+        *common, '--rust-command', worker, '--output', str(rust),
     ]) == 0
     expected = json.loads(python.read_text())
     json_stream = next(feature for feature in expected['features']
