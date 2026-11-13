@@ -259,6 +259,8 @@ def _render_river_case(wikidata_id, river_dataset, case_dir, layout_preset,
         standalone = case_dir / f"{wikidata_id}-standalone.svg"
         native_single = (model_backend == "native" and native_model_key is None
                          and all(value is None for value in (prepared_qa, prepared_geojson, prepared_metadata)))
+        native_held = (model_backend == "native" and native_model_key is not None
+                       and native_dataset_key is None and prepared_metadata is None)
         publication_options = dict(
             progress=messages.append,
             layout_preset=layout_preset, vertical_scale=vertical_scale,
@@ -283,6 +285,14 @@ def _render_river_case(wikidata_id, river_dataset, case_dir, layout_preset,
                 standalone_svg_path=standalone if standalone_svg else None,
                 **publication_options,
             )
+        elif native_held:
+            from .native_publication import process_held
+            model = process_held(
+                wikidata_id, river_dataset, river_json, svg, native_model_key, rust_command,
+                prepared_qa=prepared_qa, prepared_geojson=prepared_geojson,
+                standalone_svg_path=standalone if standalone_svg else None,
+                **publication_options,
+            )
         else:
             from .pipeline import process
             model = process(
@@ -294,7 +304,7 @@ def _render_river_case(wikidata_id, river_dataset, case_dir, layout_preset,
                 rust_command=rust_command, **publication_options,
             )
         (case_dir / f"{wikidata_id}-embedded.svg").unlink(missing_ok=True)
-        if standalone_svg and not native_single:
+        if standalone_svg and (compact_native_publication or not (native_single or native_held)):
             standalone_started = time.perf_counter()
             standalone_options = dict(
                 layout_preset=layout_preset, vertical_scale=vertical_scale,

@@ -59,6 +59,8 @@ def write(model, path, **kwargs):
     writes.append(path)
 def render(model, path, **kwargs):
     assert model is view and kwargs['retained_model_key'] == 'model'
+    if path == 'standalone.svg':
+        assert kwargs['waterway_link_mode'] == 'standalone' and not kwargs['embedded']
     writes.append(path)
 def collect_geojson(model, dataset, **kwargs):
     assert model.wikidata_id == 'Q1'
@@ -75,6 +77,26 @@ assert result is view and writes == ['river.json', Path('river.geojson'), 'river
 assert 'GeoJSON: geschrieben nach river.geojson' in messages
 assert any('test finding' in message for message in messages)
 assert any('Name aus OSM-Relation 20' in message for message in messages)
+
+# A held batch result already belongs to the caller. Reuse prepared QA and
+# GeoJSON and leave the handle alive for the batch's cleanup.
+writes.clear()
+timings = {}
+prepared_qa = worker.model_qa()
+prepared_geojson = object()
+worker.model_qa = lambda *args: (_ for _ in ()).throw(AssertionError('QA recomputed'))
+def collect_prepared_geojson(model, dataset, **kwargs):
+    assert kwargs['prepared_geojson'] is prepared_geojson
+    collect_geojson(model, dataset, **kwargs)
+river_geojson_rust.collect = collect_prepared_geojson
+result = native_publication.process_held('Q1', SimpleNamespace(nodes={},ways={},relations={}),
+    'river.json', 'river.svg', 'model', worker, geojson_path='river.geojson',
+    prepared_qa=prepared_qa, prepared_geojson=prepared_geojson, phase_timings=timings,
+    standalone_svg_path='standalone.svg', embedded=True, waterway_link_mode='host')
+assert result is view and writes == ['river.json', Path('river.geojson'), 'river.svg', 'standalone.svg']
+assert released == [True]
+assert timings['model_stages_seconds'] == {}
+assert 'native_model_decode_seconds' in timings and 'standalone_svg_seconds' in timings
 '''
     result = subprocess.run([sys.executable, '-I', '-S', '-c', code, str(src)],
                             capture_output=True, text=True, timeout=20)
