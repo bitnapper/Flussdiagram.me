@@ -172,24 +172,24 @@ def validate(value, model, layout, request):
         raise ValueError('native label position identities do not match model')
     # The reference spreading algorithm can extend dense labels into the
     # footer. Keep those finite baselines byte-identical in this migration.
-    extra_maps = ('event_label_offsets', 'event_label_lines', 'label_x_positions')
-    for field in extra_maps:
+    metro_maps = ('event_label_lines', 'label_x_positions')
+    for field in ('event_label_offsets', *metro_maps):
         if type(value[field]) is not list:
-            raise ValueError('invalid metro mapping')
+            raise ValueError('invalid native label mapping')
         for pair in value[field]:
             if type(pair) is not list or len(pair) != 2:
-                raise ValueError('invalid metro mapping pair')
+                raise ValueError('invalid native label mapping pair')
             k, v = key(pair[0]), pair[1]
             if field == 'label_x_positions':
                 if k not in known_keys:
                     raise ValueError('unknown metro label identity')
             elif k not in event_ids:
-                raise ValueError('unknown metro event identity')
+                raise ValueError('unknown native event identity')
             if field == 'event_label_lines':
                 if type(v) is not list or any(type(line) is not str for line in v):
                     raise ValueError('invalid metro line text')
             elif finite(v) < 0:
-                raise ValueError('invalid metro offset or position')
+                raise ValueError('invalid native label offset or position')
     if type(value['metro_labels']) is not list:
         raise ValueError('invalid metro labels')
     label_keys = set()
@@ -221,7 +221,7 @@ def validate(value, model, layout, request):
     if layout.diagonal:
         if {k for k in label_keys if k[0] == 'branch'} != {('branch', i) for i in branch_ids}:
             raise ValueError('metro branch identities do not match visibility')
-    elif value['metro_labels'] or any(value[f] for f in extra_maps):
+    elif value['metro_labels'] or any(value[f] for f in metro_maps):
         raise ValueError('metro labels returned for straight layout')
     placements = value['passage_placements']
     if type(placements) is not list or len(placements) != len(model.passages):
