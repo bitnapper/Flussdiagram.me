@@ -3,7 +3,7 @@ from copy import deepcopy
 import json
 import pytest
 
-from riverfahrplan import regional, pipeline
+from riverfahrplan import native_publication, regional, pipeline
 from riverfahrplan.native_model import native_model_result
 from riverfahrplan.osm import OsmDataset, OsmNode, OsmWay, OsmRelation
 from riverfahrplan.resources import default_web_dir
@@ -110,11 +110,12 @@ def test_cleanup_on_build_or_river_failure(failure, worker, tmp_path, monkeypatc
     with RustWorkerSession(worker) as session:
         session.put('caller', {'keep': 1})
         before = session.stats()
-        monkeypatch.setattr(regional, {'catalogue': 'build_catalogue', 'render': 'process', 'postprocess': 'write_manifest'}[failure], broken)
         if failure == 'render':
+            monkeypatch.setattr(native_publication, 'process_single', broken)
             report = build(dataset, tmp_path/'site', session, retained=True)
             assert report['summary']['failed_rivers'] == 2
         else:
+            monkeypatch.setattr(regional, {'catalogue': 'build_catalogue', 'postprocess': 'write_manifest'}[failure], broken)
             with pytest.raises(RuntimeError, match='deliberate failure'):
                 build(dataset, tmp_path/'site', session, retained=True)
         assert session.stats() == before
