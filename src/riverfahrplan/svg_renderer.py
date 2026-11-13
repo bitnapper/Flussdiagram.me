@@ -502,13 +502,21 @@ def _metro_ports(branch, inner_x, outer_x, y):
     ys = [y(port["km"]) for port in ports]
     low, high = min(ys), max(ys)
     delta = min(abs(outer_x - inner_x) * metro.SLOPE, (high - low) / 2)
-    start, end = low + delta, high - delta
+    start_shift = end_shift = delta
+    # Keep the spine continuous through the connections of parallel routes.
+    for route_start, route_end in _side_route_positions(branch, y):
+        for attachment in (route_start, route_end):
+            if low <= attachment <= high:
+                start_shift = min(start_shift, attachment - low)
+                end_shift = min(end_shift, high - attachment)
+    start, end = low + start_shift, high - end_shift
     pieces = [f"M {outer_x:.2f} {start:.2f} L {outer_x:.2f} {end:.2f}"]
     geometry = []
     for port in ports:
         yy = y(port["km"])
         role = port.get("role")
-        outer_y = max(start, min(end, yy + (delta if role == "outlet" else -delta)))
+        shift = start_shift if role == "outlet" else -end_shift
+        outer_y = max(start, min(end, yy + shift))
         pieces.append(f"M {inner_x:.2f} {yy:.2f} L {outer_x:.2f} {outer_y:.2f}")
         geometry.append((port, yy, outer_y))
     # A simple two-port arm has actual joins, rather than three subpaths
@@ -670,62 +678,64 @@ def _render_metro_branch(branch, model, plan, debug, link_mode,
     return out, cards
 
 
+def _side_route_positions(branch, y):
+    if not (branch.side_paths and branch.connections and branch.path_length_km):
+        return
+    ports = {item["role"]: item["km"] for item in branch.connections
+             if item["node_id"] in (branch.path_node_ids[0], branch.path_node_ids[-1])}
+    if "outlet" not in ports or "inlet" not in ports:
+        return
+    outlet, inlet = ports["outlet"], ports["inlet"]
+    for route in branch.side_paths:
+        yield tuple(y(outlet + (inlet - outlet) * route[key] / branch.path_length_km)
+                    for key in ("start_distance_km", "end_distance_km"))
+
+
 def _render_side_route_geometry_python(branch, branch_x, sign, y, metro_labels=None):
     """Reference inner-route paths, chevrons and lane offsets."""
     output = []
     route_offsets = {}
-    if branch.side_paths and branch.connections:
-        ports = {item["role"]: item["km"] for item in branch.connections
-                 if item["node_id"] in (branch.path_node_ids[0],
-                                        branch.path_node_ids[-1])}
-        if "outlet" in ports and "inlet" in ports and branch.path_length_km:
-            for index, route in enumerate(branch.side_paths):
-                start_km = ports["outlet"] + (
-                    ports["inlet"] - ports["outlet"]
-                ) * route["start_distance_km"] / branch.path_length_km
-                end_km = ports["outlet"] + (
-                    ports["inlet"] - ports["outlet"]
-                ) * route["end_distance_km"] / branch.path_length_km
-                start_y, end_y = y(start_km), y(end_km)
-                route_offset = (metro.side_offset(index, abs(end_y - start_y)) if metro_labels is not None
-                                else _side_route_offset(index, start_y, end_y))
-                route_offsets[index] = route_offset
-                outer_x = branch_x + sign * route_offset
-                route_id = f'{branch.way_id}-{index}'
-                way_ids = ",".join(str(way_id) for way_id in route["way_ids"])
-                if metro_labels is not None:
-                    route_path, first_y, last_y = metro.side_port_path(
-                        branch_x, outer_x, start_y, end_y)
-                    output.append(f'<path id="side-route-{route_id}" '
-                                  f'class="branch branch-side-stream side-route" '
-                                  f'data-osm-way-id="{route["way_ids"][0]}" '
-                                  f'data-osm-way-ids="{way_ids}" d="{route_path}"/>')
-                    output.append(_diagonal_flow_indicator(
-                        branch_x, start_y, outer_x, first_y, 5,
-                        f"flow-side-route-{route_id}-outlet", "flow-indicator-branch"))
-                    output.append(_diagonal_flow_indicator(
-                        outer_x, last_y, branch_x, end_y, 5,
-                        f"flow-side-route-{route_id}-inlet", "flow-indicator-branch"))
-                else:
-                    first_y, last_y = start_y, end_y
-                    output.append(
-                        f'<path id="side-route-{route_id}" '
-                        f'class="branch branch-side-stream side-route" '
-                        f'data-osm-way-id="{route["way_ids"][0]}" '
-                        f'data-osm-way-ids="{way_ids}" '
-                        f'd="M {branch_x:.2f} {start_y:.2f} '
-                        f'L {outer_x:.2f} {start_y:.2f} '
-                        f'L {outer_x:.2f} {end_y:.2f} '
-                        f'L {branch_x:.2f} {end_y:.2f}"/>'
-                    )
-                indicator = _vertical_flow_indicator(
-                    outer_x, first_y, last_y,
-                    "down" if end_y > start_y else "up", 5,
-                    f"flow-side-route-{route_id}",
-                    "flow-indicator-branch flow-indicator-side-stream",
-                )
-                if indicator:
-                    output.append(indicator)
+    for index, (start_y, end_y) in enumerate(_side_route_positions(branch, y)):
+        route = branch.side_paths[index]
+        route_offset = (metro.side_offset(index, abs(end_y - start_y)) if metro_labels is not None
+                        else _side_route_offset(index, start_y, end_y))
+        route_offsets[index] = route_offset
+        outer_x = branch_x + sign * route_offset
+        route_id = f'{branch.way_id}-{index}'
+        way_ids = ",".join(str(way_id) for way_id in route["way_ids"])
+        if metro_labels is not None:
+            route_path, first_y, last_y = metro.side_port_path(
+                branch_x, outer_x, start_y, end_y)
+            output.append(f'<path id="side-route-{route_id}" '
+                          f'class="branch branch-side-stream side-route" '
+                          f'data-osm-way-id="{route["way_ids"][0]}" '
+                          f'data-osm-way-ids="{way_ids}" d="{route_path}"/>')
+            output.append(_diagonal_flow_indicator(
+                branch_x, start_y, outer_x, first_y, 5,
+                f"flow-side-route-{route_id}-outlet", "flow-indicator-branch"))
+            output.append(_diagonal_flow_indicator(
+                outer_x, last_y, branch_x, end_y, 5,
+                f"flow-side-route-{route_id}-inlet", "flow-indicator-branch"))
+        else:
+            first_y, last_y = start_y, end_y
+            output.append(
+                f'<path id="side-route-{route_id}" '
+                f'class="branch branch-side-stream side-route" '
+                f'data-osm-way-id="{route["way_ids"][0]}" '
+                f'data-osm-way-ids="{way_ids}" '
+                f'd="M {branch_x:.2f} {start_y:.2f} '
+                f'L {outer_x:.2f} {start_y:.2f} '
+                f'L {outer_x:.2f} {end_y:.2f} '
+                f'L {branch_x:.2f} {end_y:.2f}"/>'
+            )
+        indicator = _vertical_flow_indicator(
+            outer_x, first_y, last_y,
+            "down" if end_y > start_y else "up", 5,
+            f"flow-side-route-{route_id}",
+            "flow-indicator-branch flow-indicator-side-stream",
+        )
+        if indicator:
+            output.append(indicator)
     return output, route_offsets
 
 
