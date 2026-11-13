@@ -417,14 +417,27 @@ pub(crate) fn metro_branch(
         let low = ys.iter().copied().fold(f64::INFINITY, f64::min);
         let high = ys.iter().copied().fold(f64::NEG_INFINITY, f64::max);
         let delta = ((bx - x).abs() * 30_f64.to_radians().tan()).min((high - low) / 2.);
-        first = low + delta;
-        last = high - delta;
+        // Keep the spine continuous through the connections of parallel routes.
+        let (mut start_shift, mut end_shift) = (delta, delta);
+        for route in side_routes(b, true, y)? {
+            for attachment in [route.start, route.end] {
+                if (low..=high).contains(&attachment) {
+                    start_shift = start_shift.min(attachment - low);
+                    end_shift = end_shift.min(high - attachment);
+                }
+            }
+        }
+        first = low + start_shift;
+        last = high - end_shift;
         let mut pieces = vec![format!("M {bx:.2} {first:.2} L {bx:.2} {last:.2}")];
         for (p, py) in input.iter().zip(ys) {
             let role = p["role"].as_str().unwrap_or("").to_string();
-            let outer_y = (py + if role == "outlet" { delta } else { -delta })
-                .min(last)
-                .max(first);
+            let shift = if role == "outlet" {
+                start_shift
+            } else {
+                -end_shift
+            };
+            let outer_y = (py + shift).min(last).max(first);
             pieces.push(format!("M {x:.2} {py:.2} L {bx:.2} {outer_y:.2}"));
             ports.push(MetroPort {
                 role,

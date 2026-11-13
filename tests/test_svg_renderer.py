@@ -1,4 +1,5 @@
 import json
+import os
 from pathlib import Path
 from types import SimpleNamespace
 import xml.etree.ElementTree as ET
@@ -131,6 +132,47 @@ def test_short_inner_side_routes_use_compact_separate_lanes():
     assert _side_route_offset(0, 100, 110) == 16
     assert _side_route_offset(1, 100, 110) == 28
     assert _side_route_offset(0, 100, 300) == 32
+
+
+@pytest.mark.parametrize("backend", ["python", "rust"])
+@pytest.mark.parametrize("side", ["left", "right"])
+@pytest.mark.parametrize("scale", ["uniform", "proportional"])
+def test_metro_short_nested_routes_attach_to_parent_spine(tmp_path, backend, side, scale):
+    worker = os.environ.get("RIVERFAHRPLAN_TEST_RUST_COMMAND") if backend == "rust" else None
+    if backend == "rust" and not worker:
+        pytest.skip("optional Rust worker required")
+
+    parent = RiverBranch(
+        761284815, "side_stream", None, 20, 2., side=side,
+        rejoin_node_id=10, rejoin_km=8.,
+        connections=[{"node_id": 10, "km": 8., "role": "outlet"},
+                     {"node_id": 20, "km": 2., "role": "inlet"}],
+        path_node_ids=[10, 11, 12, 13, 14, 20], path_length_km=6.,
+        side_paths=[
+            {"start_distance_km": 0.01, "end_distance_km": 0.02,
+             "way_ids": [761284814], "start_node_id": 11, "end_node_id": 12, "node_ids": [11, 21, 12]},
+            {"start_distance_km": 5.98, "end_distance_km": 5.99,
+             "way_ids": [900], "start_node_id": 13, "end_node_id": 14, "node_ids": [13, 22, 14]},
+        ],
+    )
+    model = RiverModel("Q1", "Testfluss", 1, 2, 10., [1, 20, 10, 2], branches=[parent])
+    path = tmp_path / "river.svg"
+    render_svg(model, path, layout_preset="metro", vertical_scale=scale,
+               backend=backend, rust_command=worker)
+    elements = {node.get("id"): node for node in ET.parse(path).iter() if node.get("id")}
+
+    def points(element_id):
+        parts = elements[element_id].get("d").split()
+        return [(float(x), float(y)) for x, y in zip(parts[1::3], parts[2::3])]
+
+    (spine_x, top), (bottom_x, bottom), *ports = points("branch-path-way-761284815")
+    assert spine_x == bottom_x
+    assert {ports[1], ports[3]} == {(spine_x, top), (spine_x, bottom)}
+    for index in range(2):
+        start, outer_start, outer_end, end = points(f"side-route-761284815-{index}")
+        assert start[0] == end[0] == spine_x
+        assert top <= start[1] < end[1] <= bottom
+        assert outer_start[0] == outer_end[0] != spine_x
 
 
 def test_label_positions_keep_minimum_gap_and_bounds():
