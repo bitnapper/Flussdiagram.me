@@ -6,6 +6,7 @@ import pytest
 from riverfahrplan import qa
 from riverfahrplan.graph import build_graph
 from riverfahrplan.hydrology import build_river_model
+from riverfahrplan.model import RiverPassage
 from riverfahrplan.osm import OsmNode, OsmWay, OsmRelation
 from test_structural_qa_rust import data
 from test_passage_nodes_rust import fixtures
@@ -110,8 +111,35 @@ def prepared(case):
         if case == "spring_role_osm_only":
             model.wikidata_id = "R20"
             relation.tags.pop("wikidata")
+    if case.startswith("flowline_"):
+        model.main_path = [5, 1, 2, 3, 6]
+        dataset.nodes[5] = OsmNode(5, 9, 50)
+        dataset.nodes[6] = OsmNode(6, 11, 50)
+        dataset.nodes[7] = OsmNode(7, 10, 51)
+        dataset.ways[30] = OsmWay(30, [1, 3, 7, 1], {"natural": "water", "water": "lake"})
+        dataset.ways[10].tags["waterway"] = "flowline"
+        model.passages = [RiverPassage("way", 30, "lake", None, 1, 3, 1., 3.)]
+        if case == "flowline_wrong_type":
+            dataset.ways[10].tags["waterway"] = "stream"
+        if case == "flowline_unsplit":
+            dataset.ways[10].node_ids = [5, 1, 2, 3]
+        if case == "flowline_missing_shore":
+            dataset.ways[30].node_ids = [1, 6, 7, 1]
+        if case in {"flowline_multipolygon", "flowline_incomplete"}:
+            members = [{"type": "way", "ref": 30, "role": "outer"}]
+            if case == "flowline_incomplete":
+                members.append({"type": "way", "ref": 99, "role": "outer"})
+            dataset.relations[31] = OsmRelation(31, {"type": "multipolygon"}, members)
+            model.passages[0].object_type = "relation"
+            model.passages[0].osm_id = 31
+        if case == "flowline_terminal":
+            model.mouth_receiver = NS(object_type="way", osm_id=30, name=None)
     return dataset, result, model
 
+
+FLOWLINE_CASES = ["flowline_valid", "flowline_wrong_type", "flowline_unsplit",
+                  "flowline_missing_shore", "flowline_multipolygon",
+                  "flowline_incomplete", "flowline_terminal"]
 
 SPRING_CASES = ["spring_role_missing", "spring_role_partial", "spring_role_present",
                 "spring_role_wrong_member", "spring_role_ambiguous", "spring_role_osm_only"]
@@ -124,7 +152,7 @@ CASES = ["base", "multiple", "missing", "duplicate", "unsupported", "untyped", "
          "repeated_path", "missing_way", "named", "named_duplicate", "named_multi", "named_qt",
          "named_empty_qt", "named_fish", "named_empty", "named_missing", "named_relation",
          "named_partial", "named_relation_qt", "named_relation_way_qt", "sources", "objects",
-         "diagnostics", "zero_parent", "null_parent", "null_reason", "identity_fallback", *MOUTH_CASES, *SPRING_CASES]
+         "diagnostics", "zero_parent", "null_parent", "null_reason", "identity_fallback", *MOUTH_CASES, *SPRING_CASES, *FLOWLINE_CASES]
 
 
 @pytest.mark.parametrize("case", MOUTH_CASES)
@@ -153,6 +181,20 @@ def test_waterway_spring_members(case):
         assert (finding.severity, finding.object_type, finding.osm_id) == ("warning", "relation", 20)
         expected = [2] if case == "spring_role_partial" else [2, 3]
         assert finding.details == {"spring_node_ids": expected}
+
+
+@pytest.mark.parametrize("case", FLOWLINE_CASES)
+def test_standing_water_passage_flowline(case):
+    dataset, result, model = prepared(case)
+    findings = [f for f in qa.collect_osm_qa_findings(dataset, result, model)
+                if f.code == "standing_water_passage_flowline"]
+    if case in {"flowline_wrong_type", "flowline_unsplit", "flowline_missing_shore"}:
+        finding, = findings
+        assert (finding.severity, finding.object_type, finding.osm_id) == ("warning", "way", 30)
+        assert finding.details == {"endpoint_node_ids": [1, 3],
+                                   "missing_boundary_node_ids": [3] if case == "flowline_missing_shore" else []}
+    else:
+        assert not findings
 
 
 @pytest.mark.parametrize("case", CASES)

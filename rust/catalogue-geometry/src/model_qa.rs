@@ -40,6 +40,11 @@ struct Object {
     name: Option<String>,
     object_type: String,
     osm_id: i64,
+    kind: Option<String>,
+    downstream_node_id: Option<i64>,
+    upstream_node_id: Option<i64>,
+    downstream_km: Option<f64>,
+    upstream_km: Option<f64>,
 }
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -473,6 +478,76 @@ fn build(r: Request) -> Result<Value, String> {
             out.push(finding(code,message,"error",qid,Some("way"),Some(*id),json!({"node_ids":way.nodes.iter().filter(|n|index.contains_key(n)).collect::<Vec<_>>()})));
         }
     }
+    for passage in &m.passages {
+        if !matches!(passage.kind.as_deref(), Some("lake" | "pond" | "reservoir" | "basin" | "water"))
+            || !matches!((passage.downstream_km, passage.upstream_km), (Some(lo), Some(hi)) if hi > lo)
+        {
+            continue;
+        }
+        let (Some(downstream), Some(upstream)) = (passage.downstream_node_id, passage.upstream_node_id) else {
+            continue;
+        };
+        let (Some(&start), Some(&end)) = (index.get(&downstream), index.get(&upstream)) else {
+            continue;
+        };
+        if start >= end || !nodes.contains(&downstream) || !nodes.contains(&upstream)
+            || m.source_waterbody.iter().chain(&m.mouth_receiver).any(|terminal| {
+                terminal.object_type == passage.object_type && terminal.osm_id == passage.osm_id
+            })
+        {
+            continue;
+        }
+        let boundary_ways: Option<Vec<_>> = match passage.object_type.as_str() {
+            "way" => ways.get(&passage.osm_id).map(|way| vec![*way]),
+            "relation" => relations.get(&passage.osm_id).and_then(|relation| {
+                relation.members.iter()
+                    .filter(|member| member.kind.as_deref() == Some("way")
+                        && matches!(member.role.as_deref(), None | Some("" | "outer")))
+                    .map(|member| {
+                        let id = member.reference.as_ref()?.as_i64()?;
+                        ways.get(&id).copied()
+                    })
+                    .collect()
+            }),
+            _ => None,
+        };
+        let Some(boundary_ways) = boundary_ways.filter(|ways| !ways.is_empty()) else {
+            continue;
+        };
+        let boundary_nodes: HashSet<_> = boundary_ways.iter()
+            .flat_map(|way| way.nodes.iter().copied()).collect();
+        if (start == 0 && !boundary_nodes.contains(&downstream))
+            || (end == m.main_path.len() - 1 && !boundary_nodes.contains(&upstream))
+        {
+            continue;
+        }
+        let endpoints = [downstream, upstream];
+        let missing: Vec<_> = endpoints.iter().copied()
+            .filter(|id| !boundary_nodes.contains(id)).collect();
+        let segment = &m.main_path[start..=end];
+        let has_flowline = missing.is_empty() && main_ids.iter().any(|id| {
+            ways.get(id).is_some_and(|way| {
+                raw::tag(&way.tags, "waterway") == "flowline"
+                    && (way.nodes.as_slice() == segment || way.nodes.iter().rev().eq(segment.iter()))
+            })
+        });
+        if !has_flowline {
+            let message = if missing.is_empty() {
+                "eigenen waterway=flowline-Way zwischen den Uferknoten prüfen"
+            } else {
+                "Uferknoten an Ein- und Auslauf prüfen"
+            };
+            out.push(finding(
+                "standing_water_passage_flowline",
+                format!("Durchfluss durch OSM-{} {}: {message}", passage.object_type, passage.osm_id),
+                "warning",
+                qid,
+                Some(&passage.object_type),
+                Some(passage.osm_id),
+                json!({"endpoint_node_ids":endpoints,"missing_boundary_node_ids":missing}),
+            ));
+        }
+    }
     let mut candidates: Vec<(&str, Option<i64>, BTreeSet<i64>)> = Vec::new();
     for b in m.branches.iter().chain(&m.source_branches) {
         if let Some(name) = b
@@ -700,7 +775,12 @@ fn build_dataset(
                 .as_array()
                 .ok_or("invalid retained QA passages")?
                 .iter()
-                .map(|v| object(v, "label"))
+                .map(|v| {
+                    let mut p = project(v, &["object_type", "osm_id", "kind",
+                        "downstream_node_id", "upstream_node_id", "downstream_km", "upstream_km"]);
+                    p["name"] = v["label"].clone();
+                    serde_json::from_value(p).map_err(|e| e.to_string())
+                })
                 .collect::<Result<_, _>>()?,
             source_waterbody: optional_object("source_waterbody")?,
             mouth_receiver: optional_object("mouth_receiver")?,
