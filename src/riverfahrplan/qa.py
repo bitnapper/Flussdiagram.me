@@ -47,6 +47,10 @@ def collect_structural_qa_findings(dataset, wikidata_ids=None, *, backend="pytho
                    reference=lambda: collect_structural_qa_findings_python(dataset, wikidata_ids))
 
 
+def _fgkz_codes(tags):
+    return {code.strip() for code in tags.get("ref:fgkz", "").split(";") if code.strip()}
+
+
 def collect_structural_qa_findings_python(dataset, wikidata_ids=None):
     """Return cheap relation findings that do not require a rendered model."""
     selected_ids = set(wikidata_ids) if wikidata_ids is not None else None
@@ -250,10 +254,46 @@ def collect_structural_qa_findings_python(dataset, wikidata_ids=None):
                 )
             )
 
-        for way_id in sorted({int(member["ref"]) for member in main_way_members}):
+        main_way_ids = sorted({int(member["ref"]) for member in main_way_members})
+        relation_codes = _fgkz_codes(relation.tags)
+        if not relation_codes and main_way_ids and not nested_main_members:
+            first_way = dataset.ways.get(main_way_ids[0])
+            common_codes = _fgkz_codes(first_way.tags) if first_way is not None else set()
+            if len(common_codes) == 1 and all(
+                way_id in dataset.ways and _fgkz_codes(dataset.ways[way_id].tags) == common_codes
+                for way_id in main_way_ids
+            ):
+                code, = common_codes
+                findings.append(
+                    QaFinding(
+                        "move_main_way_fgkz_to_relation",
+                        f"Alle Hauptlauf-Ways von OSM-Relation {relation.osm_id} tragen "
+                        f"ref:fgkz={code}; Kennzahl an der Relation eintragen",
+                        wikidata_id=wikidata_id,
+                        object_type="relation",
+                        osm_id=relation.osm_id,
+                        details={"way_ids": main_way_ids, "fgkz": code},
+                    )
+                )
+
+        for way_id in main_way_ids:
             way = dataset.ways.get(way_id)
             if way is None:
                 continue
+            way_codes = _fgkz_codes(way.tags) if relation_codes else set()
+            if way_codes and way_codes == relation_codes:
+                codes = sorted(way_codes)
+                findings.append(
+                    QaFinding(
+                        "redundant_main_way_fgkz",
+                        f"OSM-Way {way_id} wiederholt ref:fgkz={';'.join(codes)} "
+                        f"aus der Wasserweg-Relation {relation.osm_id}",
+                        wikidata_id=wikidata_id,
+                        object_type="way",
+                        osm_id=way_id,
+                        details={"relation_id": relation.osm_id, "fgkz_codes": codes},
+                    )
+                )
             inherited_type = (
                 untyped_waterway_member(way.tags)
                 and is_flowing_waterway(relation.tags, is_main=True)
