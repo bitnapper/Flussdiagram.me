@@ -1527,7 +1527,7 @@ assert.throws(() => api.normaliseEntity({entities: {Q1: {missing: ''}}}, 'Q1', [
 const existing = {code: 'existing', message: 'Existing QA'};
 const river = {wikidata_id: 'Q1', metadata: {qa_findings: [existing]}};
 const lake = {wikidata_id: 'Q1', entity_kind: 'waterbody'};
-const state = {selectedRiver: river, wikidataQaFindings: [], debugMode: false,
+const state = {selectedRiver: river, wikidataQaFindings: [], wikidataOperators: [], debugMode: false,
   selectedRiverId: 'Q1', manifestByQid: new Map()};
 let renders = 0;
 const stub = () => {};
@@ -1537,7 +1537,7 @@ const context = {
   document: {createElement: () => ({})}, renderDebugFindings: () => { ++renders; },
 };
 for (const name of [
-  'osmNameTags', 'osmRiverNameObjects', 'renderNameSummary', 'renderNameComparison',
+  'osmNameTags', 'renderNameSummary', 'renderNameComparison',
   'renderWikidataIdentifiers', 'loadWikidataImage', 'renderWikidataMeasurements',
   'renderMetadataLinks', 'renderFactComparison',
 ]) context[name] = stub;
@@ -1546,8 +1546,8 @@ function extract(name) {
   return app.slice(start, app.indexOf('\n  function ', start + 10));
 }
 vm.createContext(context);
-vm.runInContext(['riverQaFindings', 'displayedOsmWayIds', 'wikidataWayFinding',
-  'renderWikidataResult'].map(extract).join('\n'), context);
+vm.runInContext(['operatorQaFindings', 'riverQaFindings', 'osmMetadataObjects', 'osmRiverNameObjects',
+  'displayedOsmWayIds', 'wikidataWayFinding', 'renderWikidataResult'].map(extract).join('\n'), context);
 const result = normalise({P31: [claim('Q2')], P17: [claim('Q3')]});
 assert.equal(context.riverQaFindings(river).length, 1);
 context.renderWikidataResult(river, result, 1);
@@ -1581,6 +1581,69 @@ assert.equal(context.riverQaFindings(lake).length, 0);
 state.manifestByQid.get('Q1').osm_relation_ids = [10];
 context.renderWikidataResult(lake, result, 2);
 assert.equal(context.riverQaFindings(lake).length, 0);
+lake.metadata = {osm_objects: [
+  {object_type: 'relation', osm_id: 10, roles: ['main'], tags: {operator: 'Gemeinde'}}
+]};
+context.renderWikidataResult(lake, normalise({P137: [claim('Q7')]}), 2);
+assert.match(context.riverQaFindings(lake)[0].message, /operator:wikidata=Q7\./);
+context.renderWikidataResult(lake, result, 2);
+assert.doesNotMatch(context.riverQaFindings(lake)[0].message, /Q7/);
+console.log(JSON.stringify(true));
+'''
+    assert _run_node(source.replace("__MODULE__", json.dumps(str(METADATA_JS)))
+                           .replace("__APP__", json.dumps(str(APP_JS)))) is True
+
+
+@pytest.mark.skipif(NODE is None, reason="Node.js is not available")
+def test_debug_checks_osm_operator_tags_and_suggests_unique_wikidata_operator():
+    source = r'''
+const assert = require('node:assert/strict');
+const fs = require('node:fs'), vm = require('node:vm');
+require(__MODULE__);
+const api = globalThis.RIVERFAHRPLAN_METADATA;
+const app = fs.readFileSync(__APP__, 'utf8');
+function extract(name) {
+  const start = app.indexOf('  function ' + name + '(');
+  return app.slice(start, app.indexOf('\n  function ', start + 10));
+}
+const record = (id, tags, roles = ['main']) => ({
+  object_type: 'way', osm_id: id, roles, tags
+});
+const river = {metadata: {osm_objects: [
+  record(10, {operator: 'Wasserverband'}),
+  record(11, {operator: 'Wasserverband', 'operator:wikidata': 'Q2'}),
+  record(12, {'operator:wikidata': 'Q3'}),
+  record(13, {}),
+  record(14, {operator: 'Nebenflussverband'}, ['branch'])
+]}};
+const lake = {entity_kind: 'waterbody', metadata: {osm_objects: [
+  record(20, {operator: 'Gemeinde', 'operator:wikidata': ' '})
+]}};
+const state = {selectedRiver: river, wikidataQaFindings: [], wikidataOperators: []};
+const context = {state};
+vm.createContext(context);
+vm.runInContext(['operatorQaFindings', 'riverQaFindings', 'osmMetadataObjects',
+  'osmRiverNameObjects'].map(extract).join('\n'), context);
+
+const finding = context.riverQaFindings(river);
+assert.equal(finding.length, 1);
+assert.equal(finding[0].code, 'missing_operator_wikidata');
+assert.equal(finding[0].object_type, 'way');
+assert.equal(finding[0].osm_id, 10);
+assert.equal(finding[0].message, 'Für „Wasserverband“ fehlt in OSM operator:wikidata.');
+
+const claim = id => ({rank: 'normal', mainsnak: {snaktype: 'value', datavalue: {value: {id}}}});
+function operators(...ids) {
+  return api.normaliseEntity({entities: {Q1: {claims: {P137: ids.map(claim)}}}}, 'Q1', ['de']).facts.operators;
+}
+state.wikidataOperators = operators('Q2', 'Q2');
+assert.match(context.riverQaFindings(river)[0].message, /P137.*operator:wikidata=Q2\./);
+assert.doesNotMatch(context.riverQaFindings(lake)[0].message, /Q2/);
+state.wikidataOperators = operators('Q2', 'Q3');
+assert.equal(context.riverQaFindings(river)[0].message, finding[0].message);
+state.selectedRiver = lake;
+state.wikidataOperators = operators('Q4');
+assert.match(context.riverQaFindings(lake)[0].message, /Gemeinde.*operator:wikidata=Q4\./);
 console.log(JSON.stringify(true));
 '''
     assert _run_node(source.replace("__MODULE__", json.dumps(str(METADATA_JS)))
