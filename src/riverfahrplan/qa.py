@@ -173,6 +173,29 @@ def collect_structural_qa_findings_python(dataset, wikidata_ids=None):
                 )
             )
 
+        tributary_ids = set()
+        for member in members:
+            if member.get("type") != "relation" or member.get("role") != "tributary":
+                continue
+            member_id = int(member["ref"])
+            target = dataset.relations.get(member_id)
+            if target is not None and is_waterway_relation(target):
+                tributary_ids.add(member_id)
+        if tributary_ids:
+            relation_ids = sorted(tributary_ids)
+            findings.append(
+                QaFinding(
+                    "deprecated_waterway_tributary_relation",
+                    f"OSM-Relation {relation.osm_id} enthält Wasserweg-Relationen "
+                    "mit der veralteten Rolle tributary: "
+                    + ", ".join(map(str, relation_ids)),
+                    wikidata_id=wikidata_id,
+                    object_type="relation",
+                    osm_id=relation.osm_id,
+                    details={"relation_ids": relation_ids},
+                )
+            )
+
         identities = [
             (member.get("type"), int(member["ref"])) for member in members
         ]
