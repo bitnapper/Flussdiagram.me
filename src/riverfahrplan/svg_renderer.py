@@ -881,12 +881,10 @@ def _render_side_details(branch, branch_x, sign, y, width, debug, link_mode,
             f'class="event event-object event-object-{event.kind} side-event" '
             f'data-osm-{object_type}-id="{osm_id}">'
         )
+        output.append(_accessible_title(EVENT_TITLES.get(event.kind, event.kind)))
         output.append(_event_symbol(event, attachment_x, yy) if side_event_symbols is None
                       else side_event_symbols[(id(branch), event_index)])
-        label = (event.label or "").strip() if event.kind in {"ford", "weir", "bridge", "named_point", "waterbody"} else (
-            EVENT_TITLES.get(event.kind, event.kind)
-            + (f": {event.label}" if event.label else "")
-        )
+        label = (event.label or "").strip()
         label_parts = [escape(label)] if label else []
         if debug:
             card_id, card = _event_debug_card(event, width)
@@ -2036,7 +2034,7 @@ def _build_render_plan_python(
                 ))
         for event in branch.side_events:
             if (event.kind != "fish_pass" or show_fish_passes) and (
-                event.kind not in {"ford", "weir"} or event.label or debug
+                (event.label or "").strip() or debug
             ):
                 object_type, osm_id = _event_identity(event)
                 label_candidates[sign].append((
@@ -2220,7 +2218,7 @@ def _build_render_plan_python(
                 if key not in label_positions:
                     continue
                 offset = 0 if event.side_route_index is None else 22 + event.side_route_index * 8
-                text = event.label or EVENT_TITLES.get(event.kind, event.kind)
+                text = (event.label or "").strip()
                 label_positions[key] = y(event.km) + 5
                 flat.append((key, x + sign * (layout.branch_length + offset + 18), sign, [text]))
         for key, label_x, sign, lines in sorted(flat, key=lambda item: (label_positions.get(item[0], top), str(item[0]))):
@@ -2692,6 +2690,7 @@ def _render_event_layer(model, plan, debug, passage_events=()):
         opening, closing = (_event_container_python(event) if plan.event_containers is None
                             else plan.event_containers[event_index])
         out.append(opening)
+        out.append(_accessible_title(EVENT_TITLES.get(event.kind, event.kind)))
         out.append(_render_planned_event_symbol(event, plan))
 
         out.extend(_event_annotation_python(event, model, plan, debug)

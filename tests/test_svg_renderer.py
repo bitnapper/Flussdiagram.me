@@ -552,6 +552,42 @@ def test_side_arm_events_and_tributaries_are_labeled_outward_with_spacing(tmp_pa
     assert root.find(".//*[@id='event-label-leader-node-51']") is not None
 
 
+@pytest.mark.parametrize("backend", ["python", "compare"])
+@pytest.mark.parametrize("preset", ["compact", "wide", "metro"])
+def test_event_type_is_a_tooltip_on_main_and_side_arms(tmp_path, backend, preset):
+    worker = os.environ.get("RIVERFAHRPLAN_TEST_RUST_COMMAND") if backend == "compare" else None
+    if backend == "compare" and not worker:
+        pytest.skip("optional Rust worker required")
+
+    model = RiverModel(
+        "Q2125403", "Radau", 1, 2, 10., [1, 3, 2],
+        events=[RiverEvent(3, 2., "bridge", "Talbrücke")],
+        branches=[RiverBranch(
+            20, "side_stream", "Hanggraben", 4, 4., side="right",
+            rejoin_node_id=5, rejoin_km=8.,
+            side_events=[
+                RiverEvent(50, 5., "waterfall", "Radauwasserfall"),
+                RiverEvent(51, 6., "dam", " Talsperrenmauer "),
+                RiverEvent(52, 7., "sluice_gate", ""),
+            ],
+        )],
+    )
+    output = tmp_path / "event-tooltips.svg"
+    render_svg(model, output, layout_preset=preset, backend=backend, rust_command=worker)
+    root = ET.parse(output).getroot()
+
+    for node, title in [(3, "Brücke"), (50, "Wasserfall"), (51, "Staudamm"), (52, "Schütz")]:
+        event = root.find(f".//*[@id='event-node-{node}']")
+        assert event[0].tag.endswith("}title")
+        assert event[0].text == title
+    assert root.find(".//*[@id='event-label-node-50']").text == "Radauwasserfall"
+    assert root.find(".//*[@id='event-label-node-51']").text == "Talsperrenmauer"
+    assert root.find(".//*[@id='event-label-node-52']") is None
+    label = root.find(".//*[@id='event-label-node-3']")
+    assert "Talbrücke" in "".join(label.itertext())
+    assert "Brücke:" not in "".join(label.itertext())
+
+
 def test_ford_and_weir_labels_require_osm_names_and_generic_names_flagged(tmp_path):
     model = RiverModel(
         wikidata_id="QEVENTS", name="Ereignistest",

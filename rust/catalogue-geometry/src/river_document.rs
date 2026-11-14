@@ -381,7 +381,7 @@ impl Document<'_> {
     }
 }
 
-fn strip(s: &str) -> &str {
+pub(super) fn strip(s: &str) -> &str {
     s.trim_matches(|c: char| c.is_whitespace() || matches!(c, '\x1c'..='\x1f'))
 }
 fn event_card(e: &Value, width: i64, model: Option<&Value>) -> Result<String, String> {
@@ -675,6 +675,10 @@ impl Document<'_> {
             let o = id[0].as_str().unwrap_or("node");
             let slug = format!("{o}-{}", raw(&id[1]));
             out.push(format!("<g id=\"event-{slug}\" class=\"event event-object event-object-{} side-event\" data-osm-{o}-id=\"{}\">",text(e,"kind"),raw(&id[1])));
+            out.push(format!(
+                "<title>{}</title>",
+                esc(crate::river_svg::event_title(text(e, "kind")))
+            ));
             let symbol = arr(self.p, "side_event_symbols")
                 .into_iter()
                 .find(|p| p[0].as_u64() == Some(bi as u64) && p[1].as_u64() == Some(ei as u64))
@@ -685,22 +689,11 @@ impl Document<'_> {
                     .ok_or("invalid side event symbol")?
                     .to_owned(),
             );
-            let label = if ["ford", "weir", "bridge", "named_point", "waterbody"]
-                .contains(&text(e, "kind"))
-            {
-                strip(text(e, "label")).to_owned()
-            } else {
-                let base = crate::river_svg::event_title(text(e, "kind"));
-                if text(e, "label").is_empty() {
-                    base.to_owned()
-                } else {
-                    format!("{base}: {}", text(e, "label"))
-                }
-            };
+            let label = strip(text(e, "label"));
             let mut parts = if label.is_empty() {
                 Vec::new()
             } else {
-                vec![esc(&label)]
+                vec![esc(label)]
             };
             if self.r.debug {
                 parts.push(trigger(&format!("debug-card-event-{slug}")));
@@ -1775,6 +1768,11 @@ impl Document<'_> {
                 .as_array()
                 .ok_or("invalid event container")?;
             out.push(parts[0].as_str().ok_or("invalid event opening")?.to_owned());
+            let event = &m["events"][index.as_u64().ok_or("invalid event index")? as usize];
+            out.push(format!(
+                "<title>{}</title>",
+                esc(crate::river_svg::event_title(text(event, "kind")))
+            ));
             out.push(
                 symbols[i][1]
                     .as_str()
@@ -1788,11 +1786,7 @@ impl Document<'_> {
                 out.push(s.as_str().ok_or("invalid event annotation")?.to_owned());
             }
             if self.r.debug {
-                cards.push(event_card(
-                    &m["events"][index.as_u64().ok_or("invalid event index")? as usize],
-                    self.width(),
-                    Some(m),
-                )?);
+                cards.push(event_card(event, self.width(), Some(m))?);
             }
             out.push(parts[1].as_str().ok_or("invalid event closing")?.to_owned());
         }

@@ -216,36 +216,19 @@ fn set(map: &mut Vec<(Value, Value)>, key: Value, value: Value) {
         map.push((key, value));
     }
 }
-fn title(kind: &str, passage: bool) -> &str {
+fn passage_title(kind: &str) -> &str {
     match kind {
-        "river" if passage => "Fluss",
-        "stream" if passage => "Bach",
-        "canal" if passage => "Kanal",
-        "drain" | "ditch" if passage => "Graben",
-        "lake" if passage => "See",
-        "pond" if passage => "Teich",
-        "reservoir" if passage => "Stausee",
-        "basin" if passage => "Becken",
-        "sea" if passage => "Meer",
-        "water" if passage => "Gewässerfläche",
+        "river" => "Fluss",
+        "stream" => "Bach",
+        "canal" => "Kanal",
+        "drain" | "ditch" => "Graben",
+        "lake" => "See",
+        "pond" => "Teich",
+        "reservoir" => "Stausee",
+        "basin" => "Becken",
+        "sea" => "Meer",
+        "water" => "Gewässerfläche",
         "rapids" => "Stromschnellen",
-        "weir" if !passage => "Wehr",
-        "dam" if !passage => "Staudamm",
-        "ford" if !passage => "Furt",
-        "waterfall" if !passage => "Wasserfall",
-        "lock_gate" if !passage => "Schleusentor",
-        "sluice_gate" if !passage => "Schütz",
-        "floodgate" if !passage => "Fluttor",
-        "fish_pass" if !passage => "Fischpass",
-        "spring" | "source" if !passage => "Quelle",
-        "formation" if !passage => "Entstehung",
-        "mouth" if !passage => "Mündung",
-        "named_point" if !passage => "Benannter Punkt",
-        "waterbody" if !passage => "Durchflossenes Gewässer",
-        "bridge" if !passage => "Brücke",
-        "aqueduct" if !passage => "Aquädukt",
-        "air_shaft" if !passage => "Luftschacht",
-        "mine_shaft" if !passage => "Schacht",
         _ => kind,
     }
 }
@@ -685,7 +668,7 @@ pub(crate) fn run(r: &Request) -> Result<Value, String> {
         };
         let mut integer_offset = p["label_offset"].as_i64().is_some();
         let name = if text(passage, "label").is_empty() {
-            title(text(passage, "kind"), true)
+            passage_title(text(passage, "kind"))
         } else {
             text(passage, "label")
         };
@@ -721,11 +704,7 @@ pub(crate) fn run(r: &Request) -> Result<Value, String> {
             } else {
                 0.
             };
-            let name = if text(e, "label").is_empty() {
-                title(text(e, "kind"), false)
-            } else {
-                text(e, "label")
-            };
+            let name = crate::river_document::strip(text(e, "label"));
             set(
                 &mut label_positions,
                 key.clone(),
