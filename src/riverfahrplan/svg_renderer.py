@@ -2198,7 +2198,21 @@ def _build_render_plan_python(
             offset = placement.get("label_offset", placement["width"] / 2 + 12)
             if _unnamed_water_area(passage.kind, passage.label):
                 continue
-            flat.append((key, x + sign * offset, sign, [passage.label or PASSAGE_TITLES.get(passage.kind, passage.kind)]))
+            lines = [passage.label or PASSAGE_TITLES.get(passage.kind, passage.kind)]
+            if passage.kind in AREA_RECEIVERS:
+                desired = placement["desired_label_y"]
+                label_positions[key] = desired
+                preferred_box = metro.text_box(x + sign * offset, desired, 0, sign, lines)
+                alternate_offset = placement["width"] / 2 + 12
+                alternate_box = metro.text_box(x - sign * alternate_offset, desired, 0, -sign, lines)
+                if (
+                    any(metro.overlaps(preferred_box, box) for box in occupied)
+                    and 16 <= alternate_box[0] and alternate_box[2] <= width - 16
+                    and not any(metro.overlaps(alternate_box, box) for box in occupied)
+                ):
+                    sign, offset = -sign, alternate_offset
+                    flexible_label_sides[key] = sign
+            flat.append((key, x + sign * offset, sign, lines))
         for branch in visible_branches:
             sign = branch_signs[branch.way_id]
             for event in branch.side_events:
@@ -2226,14 +2240,18 @@ def _build_render_plan_python(
                         if key[0] == "event":
                             available = candidate_x - 16 if sign < 0 else width - candidate_x - 16
                             characters = max(8, int(available / 10))
-                            actual_lines = []
-                            for line in lines:
-                                if len(line) > characters and " — " in line:
-                                    first, second = line.split(" — ", 1)
-                                    actual_lines.extend(textwrap.wrap(first + " —", width=characters))
-                                    actual_lines.extend(textwrap.wrap(second, width=characters))
-                                else:
-                                    actual_lines.extend(textwrap.wrap(line, width=characters))
+                            while True:
+                                actual_lines = []
+                                for line in lines:
+                                    if metro.text_width(line) > available and " — " in line:
+                                        first, second = line.split(" — ", 1)
+                                        actual_lines.extend(textwrap.wrap(first + " —", width=characters))
+                                        actual_lines.extend(textwrap.wrap(second, width=characters))
+                                    else:
+                                        actual_lines.extend(textwrap.wrap(line, width=characters))
+                                if characters == 8 or all(metro.text_width(line) <= available for line in actual_lines):
+                                    break
+                                characters -= 1
                         box = metro.text_box(candidate_x, baseline, 0, sign, actual_lines)
                         conflicts = [other for other in occupied if metro.overlaps(box, other, gap=8)]
                         if not conflicts:
