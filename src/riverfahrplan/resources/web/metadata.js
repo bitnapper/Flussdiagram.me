@@ -574,6 +574,20 @@
       : "partial";
   }
 
+  function tributarySideCorrection(receiver, facts) {
+    const bank = receiver?.bank;
+    const receiverId = entityId(receiver?.wikidata_id);
+    const mouths = facts?.mouths || [];
+    const sides = facts?.tributarySides || [];
+    if (!["left", "right"].includes(bank) || !receiverId ||
+        mouths.length !== 1 || mouths[0].qid !== receiverId ||
+        !sides.length || !sides.every(({side}) =>
+          side === (bank === "left" ? "right" : "left"))) {
+      return null;
+    }
+    return bank;
+  }
+
   function compareTributarySide(modelSide, wikidataSides) {
     if (!["left", "right"].includes(modelSide)) {
       return "unverified";
@@ -1068,6 +1082,7 @@
     compareLength,
     compareNames,
     compareTributarySide,
+    tributarySideCorrection,
     compareWaterbodyIds,
     choosePreferredImage,
     imageCandidateGroups,

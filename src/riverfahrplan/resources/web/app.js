@@ -1902,6 +1902,7 @@
       modelSide,
       wikidataSides
     );
+    const suggestedSide = metadataApi.tributarySideCorrection(river.mouth_receiver, facts);
     const sideLabels = {
       exact: "stimmt überein",
       partial: "mehrdeutige Wikidata-Angabe",
@@ -1919,7 +1920,9 @@
           : "—"
       ),
       metadataValueList(wikidataSides, tributarySideValue),
-      factStatus(sideStatus, sideLabels[sideStatus]),
+      factStatus(sideStatus, suggestedSide
+        ? `Wikidata-Korrektur (P3871) nach OSM: ${tributarySideLabel(suggestedSide)}`
+        : sideLabels[sideStatus]),
       "Links und rechts beziehen sich auf die Fließrichtung des Mündungsgewässers: flussabwärts blickend mündet der Zufluss auf der linken oder rechten Seite."
     );
 
