@@ -81,6 +81,7 @@
     hoveredDiagramObject: null,
     focusedDiagramObject: null,
     selectedRiver: null,
+    wikidataQaFindings: [],
     selectedGeometry: null,
     selectedObject: null,
     referenceError: null,
@@ -580,6 +581,9 @@
     const findings = Array.isArray(river.metadata?.qa_findings)
       ? river.metadata.qa_findings.slice()
       : [];
+    if (river === state.selectedRiver) {
+      findings.push(...state.wikidataQaFindings);
+    }
     (river.branches || []).forEach((branch) => {
       (branch.qa_flags || []).forEach((code) => {
         findings.push({
@@ -2070,6 +2074,17 @@
   }
 
   function renderWikidataResult(river, data, requestId) {
+    if (river.entity_kind !== "waterbody") {
+      state.wikidataQaFindings = data.missingWaterwayStatements.map(({property, label}) => ({
+        code: "missing_wikidata_statement",
+        severity: "warning",
+        message: `In Wikidata fehlt die Aussage „${label}“ (${property}).`,
+        wikidata_id: data.qid
+      }));
+      if (state.debugMode) {
+        renderDebugFindings(river);
+      }
+    }
     elements.wikidataMetadata.replaceChildren();
     const note = document.createElement("p");
     note.className = "metadata-note";
@@ -2246,6 +2261,12 @@
       const message = document.createElement("p");
       message.textContent = finding.message;
       item.append(header, message);
+      if (finding.code === "missing_wikidata_statement") {
+        const link = document.createElement("a");
+        link.href = `https://www.wikidata.org/wiki/${finding.wikidata_id}`;
+        link.textContent = `Wikidata ${finding.wikidata_id}`;
+        item.append(link);
+      }
 
       const identities = findingIdentities(finding);
       if (identities.length) {
@@ -2441,6 +2462,7 @@
     clearQaLayer();
     state.selectedRiverId = qid;
     state.selectedRiver = null;
+    state.wikidataQaFindings = [];
     state.selectedGeometry = null;
     state.selectedObject = null;
     updateOsmMapLink();
@@ -2527,6 +2549,7 @@
     clearCatchments();
     clearQaLayer();
     state.selectedRiver = null;
+    state.wikidataQaFindings = [];
     state.selectedGeometry = null;
     state.selectedObject = null;
     updateOsmMapLink();
