@@ -1118,6 +1118,14 @@
     );
   }
 
+  function displayedOsmWayIds(entry, river) {
+    if (!entry?.osm_way_ids?.length) return [];
+    if (river.entity_kind === "waterbody") {
+      return entry.osm_relation_ids?.length ? [] : [...new Set(entry.osm_way_ids)];
+    }
+    return entry.river_id?.startsWith("W") ? [Number(entry.river_id.slice(1))] : [];
+  }
+
   function renderRiverMetadata(entry, river) {
     elements.riverIdentifiers.replaceChildren();
     elements.riverMetadata.replaceChildren();
@@ -1132,23 +1140,16 @@
         osmRelationLinks(entry.osm_relation_ids)
       );
     }
-    if (river.entity_kind === "waterbody" && !entry.osm_relation_ids?.length && entry.osm_way_ids?.length) {
+    const wayIds = displayedOsmWayIds(entry, river);
+    if (wayIds.length) {
       const links = document.createDocumentFragment();
-      [...new Set(entry.osm_way_ids)].forEach((wayId, index) => {
+      wayIds.forEach((wayId, index) => {
         if (index) links.append(", ");
         const link = osmObjectLink({ object_type: "way", osm_id: wayId });
         link.textContent = String(wayId);
         links.append(link);
       });
       addMetadataRow(elements.riverIdentifiers, "OSM-Way", links);
-    } else if (river.entity_kind !== "waterbody" && entry.river_id?.startsWith("W") && entry.osm_way_ids?.length) {
-      const wayId = Number(entry.river_id.slice(1));
-      const link = document.createElement("a");
-      link.href = `https://www.openstreetmap.org/way/${wayId}`;
-      link.target = "_blank";
-      link.rel = "noreferrer";
-      link.textContent = String(wayId);
-      addMetadataRow(elements.riverIdentifiers, "OSM-Way", link);
     }
     const osmWaterbodyIds = osmWaterbodyIdentifiers(river);
     if (osmWaterbodyIds.length) {
@@ -1784,7 +1785,8 @@
     const records = osmRiverNameObjects(river);
     const standing = river.entity_kind === "waterbody";
     appendStructuredFactRow(body, metadataApi.operatorFactRow(records, facts?.operators || []));
-    appendStructuredFactRow(body, metadataApi.osmLinkFactRow(records, facts || {}));
+    const relationRow = metadataApi.osmRelationFactRow(records, facts || {});
+    if (relationRow) appendStructuredFactRow(body, relationRow);
 
     const administrativeAreas = river.metadata?.traversed_areas || [];
     const administrativeEntities = facts?.administrativeEntities || [];
@@ -2076,17 +2078,39 @@
     }
   }
 
+  function wikidataWayFinding(wayIds, wikidataWayIds, qid) {
+    if (!wayIds.length) return null;
+    const expected = new Set(wayIds.map(String));
+    if (wikidataWayIds.length === expected.size && wikidataWayIds.every(id => expected.has(id))) {
+      return null;
+    }
+    return {
+      code: "wikidata_osm_way_mismatch",
+      severity: "warning",
+      message: wikidataWayIds.length
+        ? `OSM-Way (P10689) weicht ab. Gewässerdaten: ${wayIds.join(", ")}. Wikidata: ${wikidataWayIds.join(", ")}.`
+        : `In Wikidata fehlt OSM-Way (P10689). Gewässerdaten: ${wayIds.join(", ")}.`,
+      wikidata_id: qid
+    };
+  }
+
   function renderWikidataResult(river, data, requestId) {
-    if (river.entity_kind !== "waterbody") {
-      state.wikidataQaFindings = data.missingWaterwayStatements.map(({property, label}) => ({
+    state.wikidataQaFindings = river.entity_kind === "waterbody" ? [] :
+      data.missingWaterwayStatements.map(({property, label}) => ({
         code: "missing_wikidata_statement",
         severity: "warning",
         message: `In Wikidata fehlt die Aussage „${label}“ (${property}).`,
         wikidata_id: data.qid
       }));
-      if (state.debugMode) {
-        renderDebugFindings(river);
-      }
+    const entry = state.manifestByQid.get(state.selectedRiverId);
+    const wayFinding = wikidataWayFinding(
+      displayedOsmWayIds(entry, river), data.facts.osmWayIds, data.qid
+    );
+    if (wayFinding) {
+      state.wikidataQaFindings.push(wayFinding);
+    }
+    if (state.debugMode) {
+      renderDebugFindings(river);
     }
     elements.wikidataMetadata.replaceChildren();
     const note = document.createElement("p");
@@ -2264,11 +2288,8 @@
       const message = document.createElement("p");
       message.textContent = finding.message;
       item.append(header, message);
-      if (finding.code === "missing_wikidata_statement") {
-        const link = document.createElement("a");
-        link.href = `https://www.wikidata.org/wiki/${finding.wikidata_id}`;
-        link.textContent = `Wikidata ${finding.wikidata_id}`;
-        item.append(link);
+      if (["missing_wikidata_statement", "wikidata_osm_way_mismatch"].includes(finding.code)) {
+        item.append(wikidataLink(finding.wikidata_id, `Wikidata ${finding.wikidata_id}`));
       }
 
       const identities = findingIdentities(finding);
@@ -2528,7 +2549,7 @@
       elements.diagram.replaceChildren(...(svgText ? [sanitiseSvg(svgText)] : []));
       elements.riverLoading.hidden = true;
       renderRiverMetadata(entry, river);
-      if (state.debugMode && river.entity_kind !== "waterbody") {
+      if (state.debugMode) {
         elements.debugSection.hidden = false;
         renderDebugFindings(river);
       }

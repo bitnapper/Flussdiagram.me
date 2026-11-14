@@ -503,19 +503,16 @@
       wikidata: operators, status: operatorStatus, labelResult: statusLabels[operatorStatus]};
   }
 
-  function osmLinkFactRow(records, facts) {
-    const relations = facts.osmRelationIds || [];
-    const ways = facts.osmWayIds || [];
-    const type = relations.length || (!ways.length && records.some(record => record.object_type === "relation"))
-      ? "relation" : "way";
-    const ids = type === "relation" ? relations : ways;
-    const osm = records.filter(r => r.object_type === type).map(r => ({label:String(r.osm_id),objectType:type,objectId:String(r.osm_id)}));
+  function osmRelationFactRow(records, facts) {
+    const ids = facts.osmRelationIds || [];
+    if (!ids.length && facts.osmWayIds?.length) return null;
+    const osm = records.filter(record => record.object_type === "relation")
+      .map(record => ({label: String(record.osm_id), objectType: "relation", objectId: String(record.osm_id)}));
     const matches = ids.filter(id => osm.some(o => o.objectId === id));
-    return {label: type === "relation" ? "OSM-Relation" : "OSM-Way", osm,
-      wikidata: ids.map(id => ({label:id,objectType:type,objectId:id})),
+    return {label: "OSM-Relation", osm,
+      wikidata: ids.map(id => ({label: id, objectType: "relation", objectId: id})),
       status:!ids.length ? "missing" : !osm.length ? "unverified" : matches.length === ids.length ? "exact" : matches.length ? "partial" : "different",
-      labelResult:!ids.length ? "OSM-Verknüpfung fehlt in Wikidata" : !osm.length ? "OSM-Objekttyp im Build nicht vorhanden" : matches.length === ids.length ? "stimmt überein" : matches.length ? "teilweise übereinstimmend" : "anderes OSM-Objekt verlinkt",
-      explanation: "Eine gültige, nicht zurückgewiesene P402-Relation hat Vorrang. P10689 wird nur ohne nutzbare Relation verwendet."};
+      labelResult:!ids.length ? "OSM-Verknüpfung fehlt in Wikidata" : !osm.length ? "OSM-Objekttyp im Build nicht vorhanden" : matches.length === ids.length ? "stimmt überein" : matches.length ? "teilweise übereinstimmend" : "anderes OSM-Objekt verlinkt"};
   }
 
   function compareLength(osmKilometres, wikidataLengths) {
@@ -1072,7 +1069,7 @@
   root.RIVERFAHRPLAN_METADATA = {
     waterbodyFactRows,
     operatorFactRow,
-    osmLinkFactRow,
+    osmRelationFactRow,
     mergeMeasurements,
     parseOsmMeasurement,
     compareMeasurements,

@@ -781,11 +781,13 @@ const context = {
   metadataValueList: () => '—',
   factStatus: (status, label) => label,
   formatNumber: String,
+  osmRiverNameObjects: () => [],
 };
 vm.createContext(context);
 vm.runInContext([
-  'renderRiverMetadata', 'addFactRow', 'directTributaryCount',
+  'displayedOsmWayIds', 'renderRiverMetadata', 'addFactRow', 'directTributaryCount',
   'throughWaterbodyCount', 'administrativeAreaCell', 'renderFactComparison',
+  'appendStructuredFactRow', 'appendFlowFactRows', 'formatFactLength', 'lengthFactResult',
 ].map(extract).join('\n'), context);
 
 const river = {main_length_km: 1, events: [], branches: [], passages: []};
@@ -1202,22 +1204,27 @@ const data=api.normaliseEntity({{entities:{{Q1:{{claims:{{
 const records=[{{object_type:'relation',osm_id:10,tags:{{start_date:'1943',ele:'420 m',length:'1.5 km',volume:'2000 l',operator:'Betrieb', 'operator:wikidata':'Q2',heritage:'2'}}}}];
 const rows=api.waterbodyFactRows(records,data.facts);
 console.log(JSON.stringify({{facts:{{service:data.facts.serviceDates,inception:data.facts.inceptionDates,elevation:data.facts.elevations}},
+ operator:api.operatorFactRow(records,data.facts.operators).status,
+ relation:api.osmRelationFactRow(records,data.facts),
  rows:rows.map(r=>({{label:r.label,status:r.status,result:r.labelResult}}))}}));
 ''')
     assert result['facts']['service'][0]['iso']=='1943'
     assert result['facts']['inception'][0]['iso']=='1942-07'
     assert result['facts']['elevation'][0]['metres']==420
     rows=result['rows']
-    assert len(rows)==8
+    assert len(rows)==6
     assert rows[0]['status']=='unverified' and 'vereinbar' in rows[0]['result']
     assert rows[1]['status']=='different'
-    assert [r['status'] for r in rows[2:6]]==['exact']*4
-    assert rows[6]['status']=='unverified'  # heritage code is not a WD category ID
-    assert rows[7]['label']=='OSM-Relation (P402)' and rows[7]['status']=='exact'
+    assert rows[2]['status']=='exact'
+    assert rows[3]['status']=='close'
+    assert rows[4]['status']=='exact'
+    assert rows[5]['status']=='unverified'  # heritage code is not a WD category ID
+    assert result['operator']=='exact'
+    assert result['relation']['label']=='OSM-Relation' and result['relation']['status']=='exact'
 
 
 @pytest.mark.skipif(NODE is None, reason="Node.js is not available")
-def test_waterbody_deprecated_relation_falls_back_to_way_and_capacity_is_not_volume():
+def test_waterbody_ignores_deprecated_relation_and_capacity_is_not_volume():
     module=json.dumps(str(METADATA_JS))
     result=_run_node(f'''
 require({module});const api=globalThis.RIVERFAHRPLAN_METADATA;
@@ -1225,12 +1232,13 @@ const claim=(value,rank='normal')=>({{rank,mainsnak:{{snaktype:'value',datavalue
 const facts=api.normaliseEntity({{entities:{{Q1:{{claims:{{P402:[claim('10','deprecated')],P10689:[claim('20'),claim('invalid')],
  P2234:[claim({{amount:'+100',unit:'http://www.wikidata.org/entity/Q25517'}})]}}}}}}}},'Q1',['de']).facts;
 const rows=api.waterbodyFactRows([{{object_type:'way',osm_id:20,tags:{{capacity:'100',ele:'~420',operator:'Foo'}}}}],facts);
-console.log(JSON.stringify({{id:rows.at(-1),volume:rows.find(r=>r.label.startsWith('Volumen')),measurements:[
+console.log(JSON.stringify({{relation:api.osmRelationFactRow([],facts),ways:facts.osmWayIds,volume:rows.find(r=>r.label.startsWith('Volumen')),measurements:[
  api.parseOsmMeasurement('12 ft','length'),api.parseOsmMeasurement('3500 l','volume'),api.parseOsmMeasurement('1,000','length'),
  api.compareMeasurements([1,2],[1]),api.compareMeasurements([1],[1,null]),api.compareMeasurements([1],[1,2])
 ]}}));
 ''')
-    assert result['id']['label']=='OSM-Way (P10689)' and result['id']['status']=='exact'
+    assert result['relation'] is None
+    assert result['ways']==['20']
     assert result['volume']['status']=='unverified' and 'Kapazität' in result['volume']['labelResult']
     assert result['volume']['osm'][0]['key']=='capacity'
     assert result['measurements'][:3]==[3.6576000000000004,3.5,None]
@@ -1257,7 +1265,7 @@ client.load('Q1').then(d=>console.log(JSON.stringify({{calls,operators:d.facts.o
 
 
 @pytest.mark.skipif(NODE is None, reason="Node.js is not available")
-def test_waterbody_comparison_table_renders_all_eight_properties_and_safe_links():
+def test_waterbody_comparison_table_renders_facts_without_duplicate_way():
     source=r'''
 const fs=require('node:fs');const vm=require('node:vm');
 require(__MODULE__);
@@ -1280,24 +1288,28 @@ const sandbox={document,metadataApi:globalThis.RIVERFAHRPLAN_METADATA,
  osmRiverNameObjects:r=>r.metadata.osm_objects,
  externalLink:link,wikidataLink:(id,label)=>link('https://www.wikidata.org/wiki/'+id,label),
  osmObjectLink:r=>link('https://www.openstreetmap.org/'+r.object_type+'/'+r.osm_id,String(r.osm_id)),
- factStatus:(status,label)=>new Node('status',label)};
+ factStatus:(status,label)=>new Node('status',label),
+ osmWaterbodyIdentifiers:()=>[],formatNumber:n=>new Intl.NumberFormat('de').format(n)};
 vm.createContext(sandbox);
-vm.runInContext(['metadataValueList','osmComparisonCell','addFactRow','renderFactComparison'].map(extract).join('\n'),sandbox);
+vm.runInContext(['metadataValueList','structuredFactValue','appendStructuredFactRow',
+ 'formatFactLength','lengthFactResult','addFactRow','renderFactComparison'].map(extract).join('\n'),sandbox);
 const facts={serviceDates:[{label:'1943',iso:'1943'}],inceptionDates:[{label:'1942',iso:'1942'}],
  elevations:[{amount:420,unitQid:'Q11573',metres:420}],lengths:[{amount:1.5,unitQid:'Q828224',kilometres:1.5}],
  volumes:[{amount:100,unitQid:'Q25517',cubicMetres:100}],operators:[{qid:'Q2',label:'Betreibername'}],
  heritageDesignations:[{qid:'Q3',label:'Baudenkmal'}],osmRelationIds:[],osmWayIds:['20']};
 const table=sandbox.renderFactComparison({entity_kind:'waterbody',metadata:{osm_objects:[{object_type:'way',osm_id:20,
  tags:{start_date:'1943',ele:'420',length:'1500',volume:'100',operator:'Betreibername','operator:wikidata':'Q2'}}]}},facts);
-const body=table.children.find(n=>n.tag==='tbody');
+const body=table.children[1].children.find(n=>n.tag==='tbody');
 const links=[];function walk(n){if(n.tag==='a')links.push(n.attributes.href);for(const c of n.children||[])if(typeof c!=='string')walk(c);}walk(table);
 console.log(JSON.stringify({rows:body.children.map(r=>r.textContent),links}));
 '''.replace('__MODULE__',json.dumps(str(METADATA_JS))).replace('__APP__',json.dumps(str(APP_JS)))
     result=_run_node(source)
-    assert len(result['rows'])==8
-    assert 'Inbetriebnahme' in result['rows'][0]
-    assert 'Länge' in result['rows'][3] and '1,5 km' in result['rows'][3]
+    assert len(result['rows'])==7
+    assert 'Inbetriebnahme' in result['rows'][1]
+    assert 'Länge' in result['rows'][4] and '1,5 km' in result['rows'][4]
     assert 'https://www.wikidata.org/wiki/Q2' in result['links']
+    assert 'https://www.openstreetmap.org/way/20' not in result['links']
+    assert not any('OSM-Way' in row for row in result['rows'])
     assert not any('P729' in row or 'P2043' in row or 'start_date=' in row or 'way 20' in row for row in result['rows'])
     assert not any('Mündung' in row or 'Quelle' in row for row in result['rows'])
 
@@ -1314,14 +1326,13 @@ const facts=api.normaliseEntity({{entities:{{Q1:{{claims:{{
  P2044:[c({{amount:'+420',unit:'http://www.wikidata.org/entity/Q999'}})]
 }}}}}}}},'Q1',['de']).facts;
 const rows=api.waterbodyFactRows([{{object_type:'way',osm_id:20,tags:{{start_date:'1943',ele:'420'}}}}],facts);
-console.log(JSON.stringify({{date:rows[0],elevation:rows[2],identity:rows.at(-1)}}));
+console.log(JSON.stringify({{date:rows[0],elevation:rows[2],relations:facts.osmRelationIds,ways:facts.osmWayIds}}));
 ''')
     assert result['date']['status']=='unverified' and 'Kalender' in result['date']['labelResult']
     assert 'Q1985786' in result['date']['wikidata'][0]['label']
     assert result['elevation']['status']=='unsupported' and 'Q999' in result['elevation']['wikidata'][0]['label']
-    assert result['identity']['label']=='OSM-Way (P10689)'
-    assert result['identity']['wikidata'][0]['objectId']=='20'
-    assert result['identity']['status']=='exact'
+    assert result['relations']==[]
+    assert result['ways']==['20']
 
 
 @pytest.mark.skipif(NODE is None, reason="Node.js is not available")
@@ -1475,7 +1486,7 @@ const ctx={document,elements:{riverIdentifiers:new Node(),riverMetadata:new Node
  addMetadataRow:(list,label,value)=>rows.push({label,value})};
 vm.createContext(ctx);
 const render=extract('renderRiverMetadata').split('    const osmWaterbodyIds =')[0]+'\n  }';
-vm.runInContext(extract('osmObjectLink')+extract('osmRelationLinks')+render,ctx);
+vm.runInContext(extract('osmObjectLink')+extract('osmRelationLinks')+extract('displayedOsmWayIds')+render,ctx);
 ctx.renderRiverMetadata(__ENTRY__, {entity_kind:__KIND__});
 function links(n){return (n.href?[n]:[]).concat(...n.children.filter(v=>typeof v!=='string').map(links));}
 console.log(JSON.stringify(rows.map(({label,value})=>({label,text:value.textContent,
@@ -1490,7 +1501,7 @@ console.log(JSON.stringify(rows.map(({label,value})=>({label,text:value.textCont
 
 
 @pytest.mark.skipif(NODE is None, reason="Node.js is not available")
-def test_missing_wikidata_waterway_statements_in_debug_view():
+def test_wikidata_statement_and_osm_way_findings_in_debug_view():
     source = r'''
 const assert = require('node:assert/strict');
 const fs = require('node:fs'), vm = require('node:vm');
@@ -1516,7 +1527,8 @@ assert.throws(() => api.normaliseEntity({entities: {Q1: {missing: ''}}}, 'Q1', [
 const existing = {code: 'existing', message: 'Existing QA'};
 const river = {wikidata_id: 'Q1', metadata: {qa_findings: [existing]}};
 const lake = {wikidata_id: 'Q1', entity_kind: 'waterbody'};
-const state = {selectedRiver: river, wikidataQaFindings: [], debugMode: false};
+const state = {selectedRiver: river, wikidataQaFindings: [], debugMode: false,
+  selectedRiverId: 'Q1', manifestByQid: new Map()};
 let renders = 0;
 const stub = () => {};
 const element = {replaceChildren: stub, append: stub};
@@ -1534,7 +1546,8 @@ function extract(name) {
   return app.slice(start, app.indexOf('\n  function ', start + 10));
 }
 vm.createContext(context);
-vm.runInContext(['riverQaFindings', 'renderWikidataResult'].map(extract).join('\n'), context);
+vm.runInContext(['riverQaFindings', 'displayedOsmWayIds', 'wikidataWayFinding',
+  'renderWikidataResult'].map(extract).join('\n'), context);
 const result = normalise({P31: [claim('Q2')], P17: [claim('Q3')]});
 assert.equal(context.riverQaFindings(river).length, 1);
 context.renderWikidataResult(river, result, 1);
@@ -1550,7 +1563,23 @@ assert.equal(renders, 1);
 state.selectedRiver = lake;
 state.wikidataQaFindings = [];
 context.renderWikidataResult(lake, result, 2);
-assert.equal(renders, 1);
+assert.equal(renders, 2);
+assert.equal(context.riverQaFindings(lake).length, 0);
+state.manifestByQid.set('Q1', {river_id: 'Q1', osm_way_ids: [20, 21]});
+context.renderWikidataResult(lake, result, 2);
+const [missing] = context.riverQaFindings(lake);
+assert.equal(missing.code, 'wikidata_osm_way_mismatch');
+assert.equal(missing.wikidata_id, 'Q1');
+assert.match(missing.message, /fehlt.*P10689.*20, 21/);
+const way = value => ({mainsnak: {snaktype: 'value', datavalue: {value}}});
+context.renderWikidataResult(lake, normalise({P10689: [way('20'), way('22')]}), 2);
+assert.match(context.riverQaFindings(lake)[0].message, /weicht ab.*20, 21.*20, 22/);
+context.renderWikidataResult(lake, normalise({P10689: [way('20')]}), 2);
+assert.match(context.riverQaFindings(lake)[0].message, /weicht ab/);
+context.renderWikidataResult(lake, normalise({P10689: [way('21'), way('20')]}), 2);
+assert.equal(context.riverQaFindings(lake).length, 0);
+state.manifestByQid.get('Q1').osm_relation_ids = [10];
+context.renderWikidataResult(lake, result, 2);
 assert.equal(context.riverQaFindings(lake).length, 0);
 console.log(JSON.stringify(true));
 '''
