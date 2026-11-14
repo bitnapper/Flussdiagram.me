@@ -35,6 +35,7 @@ KNOWN_WATERWAY_MEMBER_ROLES = {
     "spring",
     "mouth",
 }
+RELATION_METADATA_KEYS = ("image", "wikimedia_commons", "wikipedia")
 MAIN_STREAM_ROLES = {"", "main_stream"}
 SIDE_STREAM_ROLES = {"side_stream", "anabranch", "tributary", "distributary"}
 
@@ -292,6 +293,25 @@ def collect_structural_qa_findings_python(dataset, wikidata_ids=None):
                         object_type="way",
                         osm_id=way_id,
                         details={"relation_id": relation.osm_id, "fgkz_codes": codes},
+                    )
+                )
+            metadata = {
+                key: value
+                for key in RELATION_METADATA_KEYS
+                if (value := way.tags.get(key, "").strip())
+                and relation.tags.get(key, "").strip() in {"", value}
+            }
+            if metadata:
+                findings.append(
+                    QaFinding(
+                        "main_way_relation_metadata",
+                        f"OSM-Way {way_id} trägt allgemeine Metadaten "
+                        f"({', '.join(metadata)}); Pflege an Wasserweg-Relation "
+                        f"{relation.osm_id} prüfen",
+                        wikidata_id=wikidata_id,
+                        object_type="way",
+                        osm_id=way_id,
+                        details={"relation_id": relation.osm_id, "tags": metadata},
                     )
                 )
             inherited_type = (

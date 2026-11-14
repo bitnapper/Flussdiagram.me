@@ -350,6 +350,29 @@ fn build(r: Request) -> Result<Value, String> {
                     json!({"relation_id":id,"fgkz_codes":codes}),
                 ));
             }
+            let metadata: BTreeMap<_, _> = ["image", "wikimedia_commons", "wikipedia"]
+                .into_iter()
+                .filter_map(|key| {
+                    let value = raw::tag(&way.tags, key).trim();
+                    let relation_value = raw::tag(&rel.tags, key).trim();
+                    (!value.is_empty() && (relation_value.is_empty() || relation_value == value))
+                        .then_some((key, value))
+                })
+                .collect();
+            if !metadata.is_empty() {
+                let keys = metadata.keys().copied().collect::<Vec<_>>().join(", ");
+                out.push(finding(
+                    "main_way_relation_metadata",
+                    format!(
+                        "OSM-Way {way_id} trägt allgemeine Metadaten ({keys}); Pflege an Wasserweg-Relation {id} prüfen"
+                    ),
+                    "warning",
+                    &qid,
+                    Some("way"),
+                    Some(way_id),
+                    json!({"relation_id":id,"tags":metadata}),
+                ));
+            }
             if !raw::flowing(raw::tag(&way.tags, "waterway"))
                 && !(raw::untyped(&way.tags) && raw::flowing(raw::tag(&rel.tags, "waterway")))
             {
