@@ -6,7 +6,7 @@ use std::collections::{BTreeSet, HashMap};
 type Bounds = [f64; 4];
 fn water(tags: &raw::Tags) -> bool {
     (raw::tag(tags, "natural") == "water" || !raw::tag(tags, "water").is_empty())
-        && raw::tag(tags, "water") != "river"
+        && !matches!(raw::tag(tags, "water"), "river" | "stream")
         && raw::tag(tags, "waterway") != "riverbank"
 }
 fn bounds(data: &pbf::Imported, ids: impl Iterator<Item = i64>) -> Option<Bounds> {

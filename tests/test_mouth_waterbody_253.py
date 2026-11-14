@@ -106,6 +106,7 @@ def test_islands_and_incomplete_geometry_do_not_override_river(defect):
 
 @pytest.mark.parametrize('tags', [
     {'natural': 'water', 'water': 'river'},
+    {'natural': 'water', 'water': 'stream'},
     {'natural': 'water', 'waterway': 'riverbank'},
     {'natural': 'wetland', 'wetland': 'swamp'},
 ])

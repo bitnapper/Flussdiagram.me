@@ -70,7 +70,9 @@ struct Ring<'a> {
 fn is_water_area(tags: &HashMap<String, String>) -> bool {
     (tags.get("natural").is_some_and(|s| s == "water")
         || tags.get("water").is_some_and(|s| !s.is_empty()))
-        && !tags.get("water").is_some_and(|s| s == "river")
+        && !tags
+            .get("water")
+            .is_some_and(|s| matches!(s.as_str(), "river" | "stream"))
         && !tags.get("waterway").is_some_and(|s| s == "riverbank")
 }
 fn rings<'a>(ways: &[&'a Way], nodes: &HashMap<i64, Node>) -> Vec<Ring<'a>> {

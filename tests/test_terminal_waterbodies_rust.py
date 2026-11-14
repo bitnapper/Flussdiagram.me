@@ -28,7 +28,7 @@ CASES = ["base", "outside", "boundary", "near_boundary", "beyond_tolerance", "ve
          "main_way", "relation", "hole", "inner_boundary", "inner_contact", "split_outer", "split_reversed",
          "split_inner", "open_outer", "open_inner", "missing_way", "missing_inner", "duplicate_member",
          "missing_ref", "nested_relation", "unknown_role", "unknown_role_contact", "empty_role", "null_role",
-         "wetland", "wetland_subtype", "water_only", "empty_water", "river", "canal", "riverbank", "linear",
+         "wetland", "wetland_subtype", "water_only", "empty_water", "river", "stream", "canal", "riverbank", "linear",
          "coastline", "unnamed", "empty_name", "empty_wikidata", "prefer_name", "prefer_wikidata",
          "prefer_relation", "numeric_tie", "same_id", "large_id", "distinct_coordinate_ids", "extreme_finite"]
 
@@ -84,7 +84,7 @@ def case_data(case):
         if case == "wetland_subtype": d.ways[100].tags["wetland"] = "bog"
     if case == "water_only": d.ways[100].tags = {"water":"lake"}
     if case == "empty_water": d.ways[100].tags = {"water":""}
-    if case in {"river", "canal"}: d.ways[100].tags["water"] = case
+    if case in {"river", "stream", "canal"}: d.ways[100].tags["water"] = case
     if case == "riverbank": d.ways[100].tags["waterway"] = "riverbank"
     if case == "linear": d.ways[100].tags["waterway"] = "stream"
     if case == "coastline": d.ways[100].tags["natural"] = "coastline"
@@ -124,7 +124,10 @@ def select(d, main, mode, backend="python", command=None):
 def test_exact_terminal_selection(case, mode, backend, worker):
     d, main = case_data(case)
     before = deepcopy(d.to_overpass_json())
-    assert select(d, main, mode, backend, worker) == select(d, main, mode)
+    actual = select(d, main, mode, backend, worker)
+    assert actual == select(d, main, mode)
+    if case == "stream":
+        assert actual == ((None, []) if mode == "source" else None)
     assert d.to_overpass_json() == before
 
 

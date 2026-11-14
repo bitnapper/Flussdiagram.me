@@ -22,7 +22,7 @@ def _way_point_event(tags):
 def _is_water_area(tags):
     is_area = tags.get("natural") == "water" or bool(tags.get("water"))
     is_river_area = (
-        tags.get("water") == "river" or tags.get("waterway") == "riverbank"
+        tags.get("water") in {"river", "stream"} or tags.get("waterway") == "riverbank"
     )
     return is_area and not is_river_area
 

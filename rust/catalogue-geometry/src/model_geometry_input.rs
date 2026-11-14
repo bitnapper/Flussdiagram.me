@@ -48,7 +48,7 @@ fn rule_match(tags: &raw::Tags, rules: &[[String; 3]]) -> bool {
 }
 fn water(tags: &raw::Tags) -> bool {
     (raw::tag(tags, "natural") == "water" || !raw::tag(tags, "water").is_empty())
-        && raw::tag(tags, "water") != "river"
+        && !matches!(raw::tag(tags, "water"), "river" | "stream")
         && raw::tag(tags, "waterway") != "riverbank"
 }
 pub(crate) fn passages(
