@@ -72,15 +72,50 @@ def prepared(case):
     if case == "null_parent": model.metadata = {"terminal_connection_diagnostics": [{"reason": "unknown", "relation_id": None}]}
     if case == "null_reason": model.metadata = {"terminal_connection_diagnostics": [{"reason": None, "relation_id": 20}]}
     if case == "identity_fallback": model.wikidata_id = "R20"; dataset.relations[20].tags.pop("wikidata")
+    if case.startswith("mouth_"):
+        model.mouth_node_id = 1
+        relation = dataset.relations[20]
+        if case == "mouth_present":
+            relation.members.append({"type": "node", "ref": "1", "role": "mouth"})
+        if case == "mouth_wrong_member":
+            relation.members.extend([
+                {"type": "node", "ref": 2, "role": "mouth"},
+                {"type": "node", "ref": 1, "role": "spring"},
+                {"type": "way", "ref": 1, "role": "mouth"},
+            ])
+        if case == "mouth_unloaded":
+            model.mouth_node_id = 999
+        if case == "mouth_ambiguous":
+            dataset.relations[21] = OsmRelation(21, dict(relation.tags), list(relation.members))
+        if case == "mouth_osm_only":
+            model.wikidata_id = "R20"
+            relation.tags.pop("wikidata")
     return dataset, result, model
 
+
+MOUTH_CASES = ["mouth_missing", "mouth_present", "mouth_wrong_member",
+               "mouth_unloaded", "mouth_ambiguous", "mouth_osm_only"]
 
 CASES = ["base", "multiple", "missing", "duplicate", "unsupported", "untyped", "empty_type",
          "pressurised", "missing_node", "disconnected", "no_edges", "self_edge", "reversed", "mixed",
          "repeated_path", "missing_way", "named", "named_duplicate", "named_multi", "named_qt",
          "named_empty_qt", "named_fish", "named_empty", "named_missing", "named_relation",
          "named_partial", "named_relation_qt", "named_relation_way_qt", "sources", "objects",
-         "diagnostics", "zero_parent", "null_parent", "null_reason", "identity_fallback"]
+         "diagnostics", "zero_parent", "null_parent", "null_reason", "identity_fallback", *MOUTH_CASES]
+
+
+@pytest.mark.parametrize("case", MOUTH_CASES)
+def test_mouth_role_finding(case):
+    dataset, result, model = prepared(case)
+    findings = [f for f in qa.collect_osm_qa_findings(dataset, result, model)
+                if f.code == "missing_mouth_relation_member"]
+    if case in {"mouth_missing", "mouth_wrong_member", "mouth_osm_only"}:
+        assert len(findings) == 1
+        finding = findings[0]
+        assert (finding.severity, finding.object_type, finding.osm_id) == ("warning", "relation", 20)
+        assert finding.details == {"mouth_node_id": 1}
+    else:
+        assert not findings
 
 
 @pytest.mark.parametrize("case", CASES)
