@@ -95,6 +95,7 @@ fn build(r: Request) -> Result<Value, String> {
     if relation_keys.len() != r.relation_keys.len() {
         return Err("duplicate QA relation key".into());
     }
+    let relation_tags: HashMap<_, _> = r.relations.iter().map(|rel| (rel.id, &rel.tags)).collect();
     let mut relations: Vec<_> = r
         .relations
         .iter()
@@ -201,6 +202,34 @@ fn build(r: Request) -> Result<Value, String> {
                 Some("relation"),
                 Some(id),
                 json!({"roles":unknown}),
+            ));
+        }
+        let tributary_ids: BTreeSet<_> = members
+            .iter()
+            .filter(|m| m.kind.as_deref() == Some("relation") && role(m) == "tributary")
+            .filter_map(|m| m.reference)
+            .filter(|id| {
+                relation_tags.get(id).is_some_and(|tags| {
+                    raw::waterway(&raw::Relation {
+                        id: *id,
+                        tags: (*tags).as_ref().clone(),
+                        members: Vec::new(),
+                    })
+                })
+            })
+            .collect();
+        if !tributary_ids.is_empty() {
+            out.push(finding(
+                "deprecated_waterway_tributary_relation",
+                format!(
+                    "OSM-Relation {id} enthält Wasserweg-Relationen mit der veralteten Rolle tributary: {}",
+                    ids(tributary_ids.iter().copied())
+                ),
+                "warning",
+                &qid,
+                Some("relation"),
+                Some(id),
+                json!({"relation_ids":tributary_ids}),
             ));
         }
         let mut identities: BTreeMap<(Option<&str>, i64), usize> = BTreeMap::new();

@@ -34,6 +34,19 @@ def data(case):
     if case == "untyped_no_parent": d.ways[10].tags = {}; rel.tags["waterway"] = "other"
     if case == "pressurised": d.ways[10].tags["waterway"] = "pressurised"
     if case == "structure": rel.tags["barrier"] = "dam"
+    if case == "deprecated_tributary":
+        for ident, tags in [
+            (23, {"type": "waterway", "waterway": "stream"}),
+            (21, {"type": "waterway", "waterway": "stream"}),
+            (22, {"type": "waterway", "waterway": "dam"}),
+        ]:
+            d.relations[ident] = OsmRelation(ident, tags, [])
+            rel.members.append({"type": "relation", "ref": ident, "role": "tributary"})
+        rel.members.extend([
+            {"type": "relation", "ref": 23, "role": "tributary"},
+            {"type": "way", "ref": 11, "role": "tributary"},
+            {"type": "relation", "ref": 99, "role": "tributary"},
+        ])
     if case == "fallback": rel.tags.pop("wikidata")
     if case == "empty_identity": rel.tags["wikidata"] = ""
     if case == "unicode": rel.tags["wikidata"] = "Fluss 🦦"
@@ -46,7 +59,7 @@ def data(case):
 CASES = ["base", "multiple", "side_only", "nested", "empty", "null_ref", "unknown",
          "duplicate", "missing", "missing_node", "unsupported", "inherited", "untyped_empty",
          "untyped_blocked", "untyped_no_parent", "pressurised", "structure", "fallback",
-         "empty_identity", "unicode", "null_role", "numeric_ref", "unknown_type"]
+         "empty_identity", "unicode", "null_role", "numeric_ref", "unknown_type", "deprecated_tributary"]
 
 
 @pytest.mark.parametrize("case", CASES)
@@ -57,6 +70,16 @@ def test_structural_findings(case, backend, worker):
     actual = qa.collect_structural_qa_findings(dataset, backend=backend, rust_command=worker)
     assert actual == expected
     assert [f.as_dict() for f in actual] == [f.as_dict() for f in expected]
+
+
+def test_deprecated_tributary_relation_warns_with_sorted_waterway_ids():
+    findings = qa.collect_structural_qa_findings(data("deprecated_tributary"), ["Q1"])
+    tributaries = [f for f in findings if f.code == "deprecated_waterway_tributary_relation"]
+    assert len(tributaries) == 1
+    finding = tributaries[0]
+    assert finding.severity == "warning"
+    assert finding.object_type == "relation" and finding.osm_id == 20
+    assert finding.details == {"relation_ids": [21, 23]}
 
 
 @pytest.mark.parametrize("selected", [[], ["Q1"], ["Q0"], ["Q1", "Q0"], ["R20"], ["missing"]])

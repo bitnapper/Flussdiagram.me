@@ -37,6 +37,7 @@ def decode(value):
     from .qa_finding import QaFinding
     codes = {"multiple_main_relations", "waterway_relation_without_main_stream",
              "nested_main_relation_unsupported", "unknown_waterway_member_role",
+             "deprecated_waterway_tributary_relation",
              "duplicate_main_relation_members", "missing_main_relation_members",
              "unsupported_main_waterway_type", "missing_main_way_nodes"}
     fields = {"code", "message", "severity", "wikidata_id", "object_type", "osm_id", "details"}
