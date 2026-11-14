@@ -40,7 +40,8 @@ def decode(value):
              "deprecated_waterway_tributary_relation",
              "duplicate_main_relation_members", "missing_main_relation_members",
              "unsupported_main_waterway_type", "missing_main_way_nodes",
-             "move_main_way_fgkz_to_relation", "redundant_main_way_fgkz", "main_way_relation_metadata"}
+             "move_main_way_fgkz_to_relation", "redundant_main_way_fgkz", "main_way_relation_metadata",
+             "same_name_waterway_continuation"}
     fields = {"code", "message", "severity", "wikidata_id", "object_type", "osm_id", "details"}
 
     if (type(value) is not dict or set(value) != {"schema_version", "findings"}

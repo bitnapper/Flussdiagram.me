@@ -6,6 +6,7 @@ import networkx as nx
 from .graph import is_flowing_waterway, untyped_waterway_member
 from .structure_relations import is_waterway_relation
 from .river_identity import relation_river_id
+from .waterway_selection import CATALOGUE_WATERWAYS
 
 
 def _target_waterway_relations(dataset, wikidata_id):
@@ -52,15 +53,75 @@ def _fgkz_codes(tags):
     return {code.strip() for code in tags.get("ref:fgkz", "").split(";") if code.strip()}
 
 
+def _continuation_ways(dataset, waterway_relations, selected_relations):
+    names = {relation.tags.get("name", "").strip() for relation in selected_relations} - {""}
+    if not names:
+        return {}
+    member_way_ids = set()
+    from .structural_qa_rust import reference_id
+
+    for relation in waterway_relations:
+        member_way_ids.update(
+            ref for member in relation.members if member.get("type") == "way"
+            and type(ref := reference_id(member.get("ref"))) is int
+        )
+    by_name_and_node = {}
+    for way_id, way in dataset.ways.items():
+        if way_id in member_way_ids or way.tags.get("waterway") not in CATALOGUE_WATERWAYS:
+            continue
+        name = way.tags.get("name", "").strip()
+        if name not in names or len(way.node_ids) < 2:
+            continue
+        start, end = way.node_ids[0], way.node_ids[-1]
+        if start != end:
+            by_name_and_node.setdefault((name, start), []).append((way_id, True))
+            by_name_and_node.setdefault((name, end), []).append((way_id, False))
+    return by_name_and_node
+
+
+def _continuation_findings(dataset, relation, river_id, main_way_ids, by_name_and_node):
+    name = relation.tags.get("name", "").strip()
+    if not name or not by_name_and_node:
+        return
+    main_ways = [dataset.ways.get(way_id) for way_id in main_way_ids]
+    if any(way is None or len(way.node_ids) < 2 for way in main_ways):
+        return
+    node_counts = Counter(node_id for way in main_ways for node_id in way.node_ids)
+    connections = {}
+    for way in main_ways:
+        for at_start, node_id in ((True, way.node_ids[0]), (False, way.node_ids[-1])):
+            if node_counts[node_id] != 1 or node_id not in dataset.nodes:
+                continue
+            candidates = [
+                way_id for way_id, candidate_at_start in by_name_and_node.get((name, node_id), ())
+                if candidate_at_start != at_start
+                and (not dataset.ways[way_id].tags.get("wikidata")
+                     or dataset.ways[way_id].tags["wikidata"] == river_id)
+                and all(other == node_id or other not in node_counts
+                        for other in dataset.ways[way_id].node_ids)
+            ]
+            if len(candidates) == 1:
+                connections.setdefault(candidates[0], []).append(node_id)
+    for way_id, node_ids in sorted(connections.items()):
+        yield QaFinding(
+            "same_name_waterway_continuation",
+            f"OSM-Way {way_id} ist eine mögliche gleichnamige Fortsetzung "
+            f"der Wasserweg-Relation {relation.osm_id}",
+            wikidata_id=river_id,
+            object_type="way",
+            osm_id=way_id,
+            details={"relation_id": relation.osm_id, "connection_node_ids": sorted(node_ids)},
+        )
+
+
 def collect_structural_qa_findings_python(dataset, wikidata_ids=None):
     """Return cheap relation findings that do not require a rendered model."""
     selected_ids = set(wikidata_ids) if wikidata_ids is not None else None
-    relations = [
-        relation
-        for relation in dataset.relations.values()
-        if is_waterway_relation(relation)
-        and (selected_ids is None or relation_river_id(relation) in selected_ids)
-    ]
+    waterway_relations = [relation for relation in dataset.relations.values()
+                          if is_waterway_relation(relation)]
+    relations = [relation for relation in waterway_relations
+                 if selected_ids is None or relation_river_id(relation) in selected_ids]
+    continuations = _continuation_ways(dataset, waterway_relations, relations)
     findings = []
     available_by_type = {
         "node": dataset.nodes,
@@ -256,6 +317,10 @@ def collect_structural_qa_findings_python(dataset, wikidata_ids=None):
             )
 
         main_way_ids = sorted({int(member["ref"]) for member in main_way_members})
+        if not nested_main_members:
+            findings.extend(_continuation_findings(
+                dataset, relation, wikidata_id, main_way_ids, continuations,
+            ))
         relation_codes = _fgkz_codes(relation.tags)
         if not relation_codes and main_way_ids and not nested_main_members:
             first_way = dataset.ways.get(main_way_ids[0])
