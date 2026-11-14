@@ -660,6 +660,21 @@
     return anyLabel?.value || fallback;
   }
 
+  function missingWaterwayStatements(entity) {
+    return [
+      ["P31", "Typ"],
+      ["P17", "Staat"],
+      ["P403", "Mündungsgewässer"]
+    ].filter(([property]) => !(entity.claims?.[property] || []).some((statement) => {
+      if (statement.rank === "deprecated") {
+        return false;
+      }
+      const snak = statement.mainsnak;
+      return snak?.snaktype === "novalue" || snak?.snaktype === "somevalue" ||
+        Boolean(entityId(snak?.datavalue?.value));
+    })).map(([property, label]) => ({ property, label }));
+  }
+
   function normaliseEntity(payload, qid, languages) {
     if (payload.error) {
       throw new Error(`Wikidata-Fehler: ${payload.error.code || "unbekannt"}`);
@@ -683,6 +698,7 @@
       qid,
       revision: entity.lastrevid || null,
       names: wikidataNames(entity, languages),
+      missingWaterwayStatements: missingWaterwayStatements(entity),
       wikipedia,
       commons,
       facts: {

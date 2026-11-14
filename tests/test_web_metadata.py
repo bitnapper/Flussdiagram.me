@@ -1487,3 +1487,72 @@ console.log(JSON.stringify(rows.map(({label,value})=>({label,text:value.textCont
     assert result == [dict(label=label, text=text, links=[
         dict(href='https://www.openstreetmap.org/'+path, target='_blank', rel='noreferrer')
         for path in paths.split(',')]) for label, text, paths in expected]
+
+
+@pytest.mark.skipif(NODE is None, reason="Node.js is not available")
+def test_missing_wikidata_waterway_statements_in_debug_view():
+    source = r'''
+const assert = require('node:assert/strict');
+const fs = require('node:fs'), vm = require('node:vm');
+require(__MODULE__);
+const app = fs.readFileSync(__APP__, 'utf8');
+const api = globalThis.RIVERFAHRPLAN_METADATA;
+const claim = (id, rank = 'normal') => ({rank, mainsnak: {snaktype: 'value', datavalue: {value: {id}}}});
+const normalise = claims => api.normaliseEntity({entities: {Q1: {claims}}}, 'Q1', ['de']);
+const properties = claims => normalise(claims).missingWaterwayStatements.map(item => item.property);
+assert.deepEqual(properties({}), ['P31', 'P17', 'P403']);
+assert.deepEqual(properties({
+  P31: [claim('Q2', 'deprecated')],
+  P17: [claim('Q3')],
+  P403: [{rank: 'preferred', mainsnak: {snaktype: 'novalue'}}]
+}), ['P31']);
+assert.deepEqual(properties({
+  P31: [claim('Q2')],
+  P17: [{mainsnak: {snaktype: 'somevalue'}}],
+  P403: [claim('invalid')]
+}), ['P403']);
+assert.throws(() => api.normaliseEntity({entities: {Q1: {missing: ''}}}, 'Q1', ['de']));
+
+const existing = {code: 'existing', message: 'Existing QA'};
+const river = {wikidata_id: 'Q1', metadata: {qa_findings: [existing]}};
+const lake = {wikidata_id: 'Q1', entity_kind: 'waterbody'};
+const state = {selectedRiver: river, wikidataQaFindings: [], debugMode: false};
+let renders = 0;
+const stub = () => {};
+const element = {replaceChildren: stub, append: stub};
+const context = {
+  state, elements: {wikidataMetadata: element, debugNameComparison: element},
+  document: {createElement: () => ({})}, renderDebugFindings: () => { ++renders; },
+};
+for (const name of [
+  'osmNameTags', 'osmRiverNameObjects', 'renderNameSummary', 'renderNameComparison',
+  'renderWikidataIdentifiers', 'loadWikidataImage', 'renderWikidataMeasurements',
+  'renderMetadataLinks', 'renderFactComparison',
+]) context[name] = stub;
+function extract(name) {
+  const start = app.indexOf('  function ' + name + '(');
+  return app.slice(start, app.indexOf('\n  function ', start + 10));
+}
+vm.createContext(context);
+vm.runInContext(['riverQaFindings', 'renderWikidataResult'].map(extract).join('\n'), context);
+const result = normalise({P31: [claim('Q2')], P17: [claim('Q3')]});
+assert.equal(context.riverQaFindings(river).length, 1);
+context.renderWikidataResult(river, result, 1);
+assert.equal(renders, 0);
+const findings = context.riverQaFindings(river);
+assert.equal(findings.length, 2);
+assert.equal(findings[1].code, 'missing_wikidata_statement');
+assert.match(findings[1].message, /Mündungsgewässer.*P403/);
+assert.equal(context.riverQaFindings(lake).length, 0);
+state.debugMode = true;
+context.renderWikidataResult(river, result, 1);
+assert.equal(renders, 1);
+state.selectedRiver = lake;
+state.wikidataQaFindings = [];
+context.renderWikidataResult(lake, result, 2);
+assert.equal(renders, 1);
+assert.equal(context.riverQaFindings(lake).length, 0);
+console.log(JSON.stringify(true));
+'''
+    assert _run_node(source.replace("__MODULE__", json.dumps(str(METADATA_JS)))
+                           .replace("__APP__", json.dumps(str(APP_JS)))) is True
