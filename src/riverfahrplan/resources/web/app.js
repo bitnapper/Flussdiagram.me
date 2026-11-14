@@ -82,6 +82,7 @@
     focusedDiagramObject: null,
     selectedRiver: null,
     wikidataQaFindings: [],
+    wikidataOperators: [],
     selectedGeometry: null,
     selectedObject: null,
     referenceError: null,
@@ -577,6 +578,26 @@
       "Der Anschluss liegt im Inneren eines Ways; die Zu- oder Abflussrichtung ist nicht eindeutig."
   };
 
+  function operatorQaFindings(records, operators) {
+    const suggestedId = operators.length === 1 ? operators[0].qid : null;
+    return records.flatMap((record) => {
+      const operator = record.tags?.operator?.trim();
+      if (!operator || record.tags["operator:wikidata"]?.trim()) {
+        return [];
+      }
+      const candidate = suggestedId
+        ? ` Betreiber laut Wikidata (P137). Vorschlag zur Prüfung: operator:wikidata=${suggestedId}.`
+        : "";
+      return [{
+        code: "missing_operator_wikidata",
+        severity: "warning",
+        message: `Für „${operator}“ fehlt in OSM operator:wikidata.${candidate}`,
+        object_type: record.object_type,
+        osm_id: record.osm_id
+      }];
+    });
+  }
+
   function riverQaFindings(river) {
     const findings = Array.isArray(river.metadata?.qa_findings)
       ? river.metadata.qa_findings.slice()
@@ -584,6 +605,8 @@
     if (river === state.selectedRiver) {
       findings.push(...state.wikidataQaFindings);
     }
+    const operators = river === state.selectedRiver ? state.wikidataOperators : [];
+    findings.push(...operatorQaFindings(osmRiverNameObjects(river), operators));
     (river.branches || []).forEach((branch) => {
       (branch.qa_flags || []).forEach((code) => {
         findings.push({
@@ -2095,6 +2118,7 @@
   }
 
   function renderWikidataResult(river, data, requestId) {
+    state.wikidataOperators = data.facts.operators;
     state.wikidataQaFindings = river.entity_kind === "waterbody" ? [] :
       data.missingWaterwayStatements.map(({property, label}) => ({
         code: "missing_wikidata_statement",
@@ -2487,6 +2511,7 @@
     state.selectedRiverId = qid;
     state.selectedRiver = null;
     state.wikidataQaFindings = [];
+    state.wikidataOperators = [];
     state.selectedGeometry = null;
     state.selectedObject = null;
     updateOsmMapLink();
@@ -2574,6 +2599,7 @@
     clearQaLayer();
     state.selectedRiver = null;
     state.wikidataQaFindings = [];
+    state.wikidataOperators = [];
     state.selectedGeometry = null;
     state.selectedObject = null;
     updateOsmMapLink();
