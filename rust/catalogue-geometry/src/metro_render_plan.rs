@@ -570,7 +570,7 @@ pub(crate) fn run(r: &Request) -> Result<Value, String> {
     let signs = mapping(&result["branch_signs"]);
     let event_sides = mapping(&result["event_label_sides"]);
     let water_offsets = mapping(&result["event_label_offsets"]);
-    let flex = mapping(&result["flexible_label_sides"]);
+    let mut flex = mapping(&result["flexible_label_sides"]);
     let mut label_positions = mapping(&result["label_positions"]);
     let mut occupied: Vec<_> = finalized.iter().map(|l| l.r#box).collect();
     let mut occupied_int = vec![false; occupied.len()];
@@ -676,24 +676,37 @@ pub(crate) fn run(r: &Request) -> Result<Value, String> {
             continue;
         }
         let key = json!(["passage", p["key"]]);
-        let sign = get_number(&flex, &key)? as i32;
-        let offset = if present(&p["label_offset"]) {
+        let mut sign = get_number(&flex, &key)? as i32;
+        let standard_offset = num(p, "width")? / 2. + 12.;
+        let mut offset = if present(&p["label_offset"]) {
             num(p, "label_offset")?
         } else {
-            num(p, "width")? / 2. + 12.
+            standard_offset
         };
+        let mut integer_offset = p["label_offset"].as_i64().is_some();
         let name = if text(passage, "label").is_empty() {
             title(text(passage, "kind"), true)
         } else {
             text(passage, "label")
         };
-        flat.push((
-            key,
-            x + sign as f64 * offset,
-            sign,
-            vec![name.into()],
-            p["label_offset"].as_i64().is_some(),
-        ));
+        let lines = vec![name.into()];
+        if ["lake", "pond", "reservoir", "basin", "sea", "water"].contains(&text(passage, "kind")) {
+            let desired = num(p, "desired_label_y")?;
+            set(&mut label_positions, key.clone(), json!(desired));
+            let preferred = text_box(x + sign as f64 * offset, desired, 0., sign, &lines);
+            let alternate = text_box(x - sign as f64 * standard_offset, desired, 0., -sign, &lines);
+            if occupied.iter().any(|b| overlaps(preferred, *b))
+                && alternate[0] >= 16.
+                && alternate[2] <= width - 16.
+                && !occupied.iter().any(|b| overlaps(alternate, *b))
+            {
+                sign = -sign;
+                offset = standard_offset;
+                integer_offset = false;
+                set(&mut flex, key.clone(), json!(sign));
+            }
+        }
+        flat.push((key, x + sign as f64 * offset, sign, lines, integer_offset));
     }
     for b in &vb {
         let sign = get_number(&signs, &b["way_id"])? as i32;
@@ -760,16 +773,25 @@ pub(crate) fn run(r: &Request) -> Result<Value, String> {
                         } else {
                             width - candidate_x - 16.
                         };
-                        let characters = ((available / 10.) as isize).max(8) as usize;
-                        actual_lines.clear();
-                        for line in &lines {
-                            if line.chars().count() > characters && line.contains(" — ") {
-                                let (first, second) = line.split_once(" — ").unwrap();
-                                actual_lines.extend(wrap(&format!("{first} —"), characters));
-                                actual_lines.extend(wrap(second, characters));
-                            } else {
+                        let mut characters = ((available / 10.) as isize).max(8) as usize;
+                        loop {
+                            actual_lines.clear();
+                            for line in &lines {
+                                if let Some((first, second)) = line.split_once(" — ") {
+                                    if text_width(line) > available {
+                                        actual_lines.extend(wrap(&format!("{first} —"), characters));
+                                        actual_lines.extend(wrap(second, characters));
+                                        continue;
+                                    }
+                                }
                                 actual_lines.extend(wrap(line, characters));
                             }
+                            if characters == 8
+                                || actual_lines.iter().all(|line| text_width(line) <= available)
+                            {
+                                break;
+                            }
+                            characters -= 1;
                         }
                     }
                     bbox = text_box(candidate_x, baseline, 0., sign, &actual_lines);
@@ -866,6 +888,7 @@ pub(crate) fn run(r: &Request) -> Result<Value, String> {
         })
         .collect::<Result<Vec<_>, String>>()?);
     result["label_positions"] = json!(label_positions);
+    result["flexible_label_sides"] = json!(flex);
     let mut children = Vec::new();
     for parent in result["side_route_geometry"].as_array().unwrap() {
         let index = parent[0].as_u64().unwrap() as usize;

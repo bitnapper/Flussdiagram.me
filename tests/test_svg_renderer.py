@@ -233,6 +233,51 @@ def test_event_label_clears_rendered_water_area(tmp_path, backend, preset, lake_
     assert offset(4) == 24
 
 
+@pytest.mark.parametrize("backend", ["python", "compare"])
+@pytest.mark.parametrize("river", ["schlungwasser", "oder"])
+def test_metro_keeps_labels_at_their_feature(tmp_path, backend, river):
+    worker = os.environ.get("RIVERFAHRPLAN_TEST_RUST_COMMAND") if backend == "compare" else None
+    if backend == "compare" and not worker:
+        pytest.skip("optional Rust worker required")
+    if river == "schlungwasser":
+        model = RiverModel(
+            "Q138411722", "Schlungwasser", 1, 2, 5., [1, 3, 2],
+            events=[RiverEvent(3, 2.7, "bridge", "Radweg Windhausen-Laubhütte")],
+        )
+    else:
+        model = RiverModel(
+            "Q445057", "Oder", 1, 2, 56.82, [1, 3, 4, 5, 2],
+            branches=[
+                RiverBranch(185251184, "transfer", "Hühnerbrühe-Graben", 3, 53.04,
+                            side="left", transfer_role="destination"),
+                RiverBranch(1470082795, "transfer", "Königsköpfer Graben", 4, 53.17,
+                            side="right", transfer_role="destination"),
+                RiverBranch(89101329, "tributary", "Rotenbeek", 5, 54.25, side="left"),
+            ],
+            passages=[RiverPassage("way", 896062955, "reservoir", "Oderteich",
+                                   6, 7, 52.96, 54.31)],
+        )
+    output = tmp_path / f"{river}.svg"
+    render_svg(model, output, layout_preset="metro", embedded=True,
+               backend=backend, rust_command=worker)
+    root = ET.parse(output).getroot()
+    if river == "schlungwasser":
+        label = root.find(".//*[@id='event-label-node-3']")
+        hitbox = root.find(".//*[@id='event-hitbox-node-3']")
+        _, start_x, start_y, _, label_x, label_y = hitbox.attrib["d"].split()
+        assert start_y == label_y
+        assert abs(float(start_x) - float(label_x)) == 24
+        assert [line.text for line in label] == ["Radweg Windhausen-Laubhütte —", "2.7 km"]
+    else:
+        label = root.find(".//*[@id='passage-label-way-896062955']")
+        shape = root.find(".//*[@class='passage-shape passage-shape-reservoir']")
+        assert label.attrib["text-anchor"] == "end"
+        assert float(label.attrib["x"]) == float(shape.attrib["x"]) - 12
+        center = float(shape.attrib["y"]) + float(shape.attrib["height"]) / 2
+        assert float(label.attrib["y"]) - 4 == pytest.approx(center, abs=0.02)
+        assert root.find(".//*[@id='passage-label-leader-way-896062955']") is None
+
+
 def test_global_label_layout_separates_branch_passage_and_event(tmp_path):
     model = RiverModel(
         wikidata_id="QLABELS",
