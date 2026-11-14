@@ -475,6 +475,66 @@ def collect_osm_qa_findings(dataset, result, model, *, backend="python", rust_co
                    retained_model_key=retained_model_key, prepared_qa=prepared_qa)
 
 
+def _flowline_findings(dataset, result, model, main_index):
+    """Check the OSM topology of modeled through-passages."""
+    for passage in model.passages:
+        if getattr(passage, "kind", None) not in {"lake", "pond", "reservoir", "basin", "water"}:
+            continue
+        if passage.upstream_km <= passage.downstream_km:
+            continue
+        endpoints = [passage.downstream_node_id, passage.upstream_node_id]
+        start, end = (main_index.get(node_id) for node_id in endpoints)
+        if start is None or end is None or start >= end:
+            continue
+        if passage.object_type == "way":
+            boundary_ways = [dataset.ways.get(passage.osm_id)]
+        elif passage.object_type == "relation" and passage.osm_id in dataset.relations:
+            from .structural_qa_rust import reference_id
+
+            boundary_ways = [
+                dataset.ways.get(ref) if type(ref := reference_id(member.get("ref"))) is int else None
+                for member in dataset.relations[passage.osm_id].members
+                if member.get("type") == "way" and (member.get("role") or "outer") == "outer"
+            ]
+        else:
+            continue
+        if not boundary_ways or any(way is None for way in boundary_ways):
+            continue
+        boundary_nodes = {node_id for way in boundary_ways for node_id in way.node_ids}
+        # A route ending inside the water is not a through-passage.
+        if ((start == 0 and endpoints[0] not in boundary_nodes)
+                or (end == len(model.main_path) - 1 and endpoints[1] not in boundary_nodes)):
+            continue
+        if any(node_id not in dataset.nodes for node_id in endpoints):
+            continue
+        if any(
+            terminal is not None
+            and (terminal.object_type, terminal.osm_id) == (passage.object_type, passage.osm_id)
+            for terminal in (model.source_waterbody, model.mouth_receiver)
+        ):
+            continue
+        segment = model.main_path[start:end + 1]
+        missing = [node_id for node_id in endpoints if node_id not in boundary_nodes]
+        has_flowline = not missing and any(
+            (way := dataset.ways.get(way_id)) is not None
+            and way.tags.get("waterway") == "flowline"
+            and (way.node_ids == segment or way.node_ids == segment[::-1])
+            for way_id in result.main_way_ids
+        )
+        if has_flowline:
+            continue
+        message = ("Uferknoten an Ein- und Auslauf prüfen" if missing else
+                   "eigenen waterway=flowline-Way zwischen den Uferknoten prüfen")
+        yield QaFinding(
+            "standing_water_passage_flowline",
+            f"Durchfluss durch OSM-{passage.object_type} {passage.osm_id}: {message}",
+            wikidata_id=model.wikidata_id,
+            object_type=passage.object_type,
+            osm_id=passage.osm_id,
+            details={"endpoint_node_ids": endpoints, "missing_boundary_node_ids": missing},
+        )
+
+
 def collect_osm_qa_findings_python(dataset, result, model):
     """Return high-confidence OSM topology findings for console reporting."""
     findings = []
@@ -744,5 +804,6 @@ def collect_osm_qa_findings_python(dataset, result, model):
                 )
             )
 
+    findings.extend(_flowline_findings(dataset, result, model, main_index))
     findings.extend(_missing_wikidata_findings(dataset, model))
     return findings

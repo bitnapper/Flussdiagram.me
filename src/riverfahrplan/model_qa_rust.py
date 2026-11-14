@@ -20,6 +20,12 @@ def collect(dataset, result, model, *, backend, rust_command, reference, retaine
     def obj(o, name):
         return None if o is None else {"name": name, "object_type": o.object_type, "osm_id": o.osm_id}
 
+    def passage(p):
+        record = obj(p, p.label)
+        for key in ("kind", "downstream_node_id", "upstream_node_id", "downstream_km", "upstream_km"):
+            record[key] = getattr(p, key, None)
+        return record
+
     dataset_request = None if prepared_qa is not None else {"node_ids": list(dataset.nodes),
                "spring_node_ids": [key for key, node in dataset.nodes.items()
                                    if node.tags.get("natural") == "spring"],
@@ -36,7 +42,7 @@ def collect(dataset, result, model, *, backend, rust_command, reference, retaine
                              "mouth_node_id": getattr(model, "mouth_node_id", None),
                              "branches": [branch(b, b.label) for b in model.branches],
                              "source_branches": [branch(b, b.name) for b in model.source_branches],
-                             "passages": [obj(p, p.label) for p in model.passages],
+                             "passages": [passage(p) for p in model.passages],
                              "source_waterbody": obj(model.source_waterbody, model.source_waterbody.name if model.source_waterbody else None),
                              "mouth_receiver": obj(model.mouth_receiver, model.mouth_receiver.name if model.mouth_receiver else None),
                              "metadata": {key: model.metadata[key] for key in
@@ -48,7 +54,7 @@ def collect(dataset, result, model, *, backend, rust_command, reference, retaine
              "missing_mouth_relation_member", "missing_spring_relation_members",
              "side_network_reversed_canal_way", "side_network_cycle", "side_network_too_large", "side_network_path_limit",
              "uncertain_terminal_parent_connection", "incomplete_side_stream_path", "reversed_main_way",
-             "mixed_main_way_direction", "named_waterway_without_wikidata"}
+             "mixed_main_way_direction", "standing_water_passage_flowline", "named_waterway_without_wikidata"}
 
     def decode(value):
         if (type(value) is not dict or set(value) != {"schema_version", "findings"}
