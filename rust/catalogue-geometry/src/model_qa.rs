@@ -59,6 +59,8 @@ struct Model {
 struct Request {
     schema_version: u32,
     node_ids: Vec<i64>,
+    #[serde(default)]
+    spring_node_ids: HashSet<i64>,
     ways: Vec<Way>,
     relations: Vec<Relation>,
     main_way_ids: Vec<i64>,
@@ -167,21 +169,21 @@ fn build(r: Request) -> Result<Value, String> {
         relation_ids.sort();
         out.push(finding("multiple_main_relations",format!("Mehrere Wasserweg-Relationen tragen {qid}: {}; bitte auf doppelte oder aufgeteilte Relation prüfen",ids(relation_ids.iter().copied())),"warning",qid,None,None,json!({"relation_ids":relation_ids})));
     }
-    if let Some(mouth_id) = m.mouth_node_id.filter(|id| nodes.contains(id)) {
-        let mouth_relation = match target.as_slice() {
-            [rel] => Some(*rel),
-            [] if qid.starts_with('R') => r.relations.iter().find(|rel| {
-                rel.tags.get("wikidata").is_none_or(String::is_empty)
-                    && *qid == format!("R{}", rel.id)
-                    && raw::waterway(&raw::Relation {
-                        id: rel.id,
-                        tags: rel.tags.clone(),
-                        members: Vec::new(),
-                    })
-            }),
-            _ => None,
-        };
-        if let Some(rel) = mouth_relation {
+    let role_relation = match target.as_slice() {
+        [rel] => Some(*rel),
+        [] if qid.starts_with('R') => r.relations.iter().find(|rel| {
+            rel.tags.get("wikidata").is_none_or(String::is_empty)
+                && *qid == format!("R{}", rel.id)
+                && raw::waterway(&raw::Relation {
+                    id: rel.id,
+                    tags: rel.tags.clone(),
+                    members: Vec::new(),
+                })
+        }),
+        _ => None,
+    };
+    if let Some(rel) = role_relation {
+        if let Some(mouth_id) = m.mouth_node_id.filter(|id| nodes.contains(id)) {
             let has_mouth = rel.members.iter().any(|member| {
                 member.kind.as_deref() == Some("node")
                     && member.role.as_deref() == Some("mouth")
@@ -201,6 +203,38 @@ fn build(r: Request) -> Result<Value, String> {
                     json!({"mouth_node_id":mouth_id}),
                 ));
             }
+        }
+        let spring_members: HashSet<_> = rel
+            .members
+            .iter()
+            .filter(|member| {
+                member.kind.as_deref() == Some("node")
+                    && member.role.as_deref() == Some("spring")
+            })
+            .filter_map(|member| member.reference.as_ref().and_then(Value::as_i64))
+            .collect();
+        let missing_springs: BTreeSet<_> = m
+            .main_path
+            .iter()
+            .copied()
+            .filter(|id| {
+                r.spring_node_ids.contains(id) && nodes.contains(id) && !spring_members.contains(id)
+            })
+            .collect();
+        if !missing_springs.is_empty() {
+            out.push(finding(
+                "missing_spring_relation_members",
+                format!(
+                    "OSM-Relation {} führt Quellknoten am Hauptlauf nicht als Mitglieder mit role=spring: {}",
+                    rel.id,
+                    ids(missing_springs.iter().copied())
+                ),
+                "warning",
+                qid,
+                Some("relation"),
+                Some(rel.id),
+                json!({"spring_node_ids":missing_springs}),
+            ));
         }
     }
     for rel in target {
@@ -532,6 +566,8 @@ fn build(r: Request) -> Result<Value, String> {
 #[serde(deny_unknown_fields)]
 struct DatasetRequest {
     node_ids: Vec<i64>,
+    #[serde(default)]
+    spring_node_ids: HashSet<i64>,
     ways: Vec<Way>,
     relations: Vec<Relation>,
 }
@@ -557,6 +593,17 @@ pub(crate) fn build_native(
         .ok_or("missing native QA dataset order")?;
     let dataset = DatasetRequest {
         node_ids: order.nodes.clone(),
+        spring_node_ids: model["main_path"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter_map(Value::as_i64)
+            .filter(|id| {
+                data.node_tags
+                    .get(id)
+                    .is_some_and(|tags| raw::tag(tags, "natural") == "spring")
+            })
+            .collect(),
         ways: order
             .ways
             .iter()
@@ -634,6 +681,7 @@ fn build_dataset(
     build(Request {
         schema_version: 46,
         node_ids: dataset.node_ids,
+        spring_node_ids: dataset.spring_node_ids,
         ways: dataset.ways,
         relations: dataset.relations,
         main_way_ids: serde_json::from_value(graph["main_way_ids"].clone())

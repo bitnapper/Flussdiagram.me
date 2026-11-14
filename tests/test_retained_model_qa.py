@@ -120,7 +120,7 @@ def test_actual_request_frames_shrink_without_model_or_topology(worker):
         assert len(held) < len(legacy)
         packet = json.loads(held)['operation']
         assert packet['op'] == 'model_qa'
-        assert set(packet['dataset']) == {'node_ids', 'ways', 'relations'}
+        assert set(packet['dataset']) == {'node_ids', 'spring_node_ids', 'ways', 'relations'}
         assert json.loads(legacy)['operation']['mode'] == '--model-qa'
 
 

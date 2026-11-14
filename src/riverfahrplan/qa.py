@@ -433,17 +433,18 @@ def collect_osm_qa_findings_python(dataset, result, model):
             )
         )
 
-    mouth_id = getattr(model, "mouth_node_id", None)
-    if mouth_id in dataset.nodes:
+    role_relations = relations
+    if not relations and model.wikidata_id.startswith("R"):
+        role_relations = [
+            relation for relation in dataset.relations.values()
+            if relation_river_id(relation) == model.wikidata_id and is_waterway_relation(relation)
+        ]
+    if len(role_relations) == 1:
         from .structural_qa_rust import reference_id
-        mouth_relations = relations
-        if not relations and model.wikidata_id.startswith("R"):
-            mouth_relations = [
-                relation for relation in dataset.relations.values()
-                if relation_river_id(relation) == model.wikidata_id and is_waterway_relation(relation)
-            ]
-        if len(mouth_relations) == 1:
-            relation = mouth_relations[0]
+
+        relation = role_relations[0]
+        mouth_id = getattr(model, "mouth_node_id", None)
+        if mouth_id in dataset.nodes:
             if not any(
                 member.get("type") == "node"
                 and member.get("role") == "mouth"
@@ -462,6 +463,30 @@ def collect_osm_qa_findings_python(dataset, result, model):
                         details={"mouth_node_id": mouth_id},
                     )
                 )
+
+        spring_members = {
+            node_id for member in relation.members
+            if member.get("type") == "node" and member.get("role") == "spring"
+            and type(node_id := reference_id(member.get("ref"))) is int
+        }
+        missing_springs = sorted({
+            node_id for node_id in model.main_path
+            if node_id in dataset.nodes and dataset.nodes[node_id].tags.get("natural") == "spring"
+            and node_id not in spring_members
+        })
+        if missing_springs:
+            findings.append(
+                QaFinding(
+                    "missing_spring_relation_members",
+                    f"OSM-Relation {relation.osm_id} führt Quellknoten am Hauptlauf "
+                    "nicht als Mitglieder mit role=spring: "
+                    + ", ".join(map(str, missing_springs)),
+                    wikidata_id=model.wikidata_id,
+                    object_type="relation",
+                    osm_id=relation.osm_id,
+                    details={"spring_node_ids": missing_springs},
+                )
+            )
 
     for relation in relations:
         member_way_ids = [

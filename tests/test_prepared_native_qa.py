@@ -40,6 +40,26 @@ def test_native_prepared_findings_match_the_legacy_adapter(workers,name,filename
         assert session.stats()['retained_values']==0
 
 
+def test_prepared_qa_reports_missing_spring_role(worker):
+    dataset = reference.load_case('simple_river.json')
+    dataset.nodes[3].tags['natural'] = 'spring'
+    with RustWorkerSession(worker) as session:
+        index = RetainedRegionalIndex(dataset, session)
+        try:
+            response = session.dataset_regional_model_batch(
+                index.key, [{'river_id': 'QTEST', 'save_as': 'model'}],
+                include_graph=True, prepare_qa=True)
+            row, = response['jobs']
+            assert row['status'] == 'ok', row
+            findings = [finding for finding in row['qa']['findings']
+                        if finding['code'] == 'missing_spring_relation_members']
+            finding, = findings
+            assert finding['details'] == {'spring_node_ids': [3]}
+            session.drop('model')
+        finally:
+            index.close()
+
+
 @pytest.mark.parametrize('workers',[1,2])
 def test_publication_bytes_and_no_second_qa_request(workers,worker,osmium,tmp_path,monkeypatch):
     path=pbf_fixtures.make_pbf(data().to_overpass_json(),tmp_path/'input.pbf',osmium)
