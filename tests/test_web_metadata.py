@@ -1556,3 +1556,47 @@ console.log(JSON.stringify(true));
 '''
     assert _run_node(source.replace("__MODULE__", json.dumps(str(METADATA_JS)))
                            .replace("__APP__", json.dumps(str(APP_JS)))) is True
+
+
+@pytest.mark.skipif(NODE is None, reason="Node.js is not available")
+def test_wikidata_tributary_side_correction_requires_unambiguous_conflict():
+    source = r'''
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+require(__MODULE__);
+const api = globalThis.RIVERFAHRPLAN_METADATA;
+const app = fs.readFileSync(__APP__, 'utf8');
+const receiver = {bank: 'left', wikidata_id: 'Q2'};
+const left = {side: 'left'}, right = {side: 'right'}, unsupported = {side: null};
+const facts = {mouths: [{qid: 'Q2'}], tributarySides: [right]};
+const correction = api.tributarySideCorrection;
+assert.equal(correction(receiver, facts), 'left');
+assert.equal(correction({...receiver, bank: 'right'}, {...facts, tributarySides: [left]}), 'right');
+for (const sides of [[], [left], [left, right], [right, unsupported], [unsupported]]) {
+  assert.equal(correction(receiver, {...facts, tributarySides: sides}), null);
+}
+for (const mouths of [[], [{qid: 'Q3'}], [{qid: 'Q2'}, {qid: 'Q3'}]]) {
+  assert.equal(correction(receiver, {...facts, mouths}), null);
+}
+assert.equal(correction({bank: 'left'}, facts), null);
+assert.equal(correction({...receiver, bank: null}, facts), null);
+
+const start = app.indexOf('    const modelSide = river.mouth_receiver');
+const end = app.indexOf('    const countLabels', start);
+const renderSideRow = new Function('river', 'facts', 'metadataApi', 'document', 'body',
+  'addFactRow', 'metadataValueList', 'tributarySideValue', 'tributarySideLabel', 'factStatus',
+  app.slice(start, end));
+function sideStatus(receiver, facts) {
+  let output;
+  renderSideRow({mouth_receiver: receiver}, facts, api, {createTextNode: value => value}, null,
+    (body, label, osm, wd, status) => { output = status; },
+    values => values, value => value, side => ({left: 'Links', right: 'Rechts'})[side],
+    (status, label) => [status, label]);
+  return output;
+}
+assert.deepEqual(sideStatus(receiver, facts), ['different', 'Wikidata-Korrektur (P3871) nach OSM: Links']);
+assert.deepEqual(sideStatus(receiver, {...facts, mouths: [{qid: 'Q3'}]}), ['different', 'abweichend']);
+console.log(JSON.stringify(true));
+'''
+    assert _run_node(source.replace("__MODULE__", json.dumps(str(METADATA_JS)))
+                           .replace("__APP__", json.dumps(str(APP_JS)))) is True
