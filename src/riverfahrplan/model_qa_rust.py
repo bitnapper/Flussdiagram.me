@@ -24,12 +24,14 @@ def collect(dataset, result, model, *, backend, rust_command, reference, retaine
                "ways": [{"key": key, "nodes": way.node_ids, "tags": way.tags}
                         for key, way in dataset.ways.items()],
                "relations": [{"key": key, "id": rel.osm_id, "tags": rel.tags,
-                              "members": [{"kind": m.get("type"), "reference": reference_id(m.get("ref"))}
+                              "members": [{"kind": m.get("type"), "reference": reference_id(m.get("ref")),
+                                           "role": m.get("role")}
                                           for m in rel.members]} for key, rel in dataset.relations.items()]}
     if retained_model_key is None:
         request = {"schema_version": 46, **dataset_request,
                    "main_way_ids": list(result.main_way_ids), "main_edges": list(result.main_edge_keys),
                    "model": {"wikidata_id": model.wikidata_id, "main_path": model.main_path,
+                             "mouth_node_id": getattr(model, "mouth_node_id", None),
                              "branches": [branch(b, b.label) for b in model.branches],
                              "source_branches": [branch(b, b.name) for b in model.source_branches],
                              "passages": [obj(p, p.label) for p in model.passages],
@@ -41,6 +43,7 @@ def collect(dataset, result, model, *, backend, rust_command, reference, retaine
     fields = {"code", "message", "severity", "wikidata_id", "object_type", "osm_id", "details"}
     codes = {"multiple_main_relations", "missing_main_relation_members", "duplicate_main_relation_members",
              "unsupported_main_waterway_type", "missing_main_way_nodes", "disconnected_main_relation",
+             "missing_mouth_relation_member",
              "side_network_reversed_canal_way", "side_network_cycle", "side_network_too_large", "side_network_path_limit",
              "uncertain_terminal_parent_connection", "incomplete_side_stream_path", "reversed_main_way",
              "mixed_main_way_direction", "named_waterway_without_wikidata"}

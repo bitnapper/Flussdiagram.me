@@ -433,6 +433,36 @@ def collect_osm_qa_findings_python(dataset, result, model):
             )
         )
 
+    mouth_id = getattr(model, "mouth_node_id", None)
+    if mouth_id in dataset.nodes:
+        from .structural_qa_rust import reference_id
+        mouth_relations = relations
+        if not relations and model.wikidata_id.startswith("R"):
+            mouth_relations = [
+                relation for relation in dataset.relations.values()
+                if relation_river_id(relation) == model.wikidata_id and is_waterway_relation(relation)
+            ]
+        if len(mouth_relations) == 1:
+            relation = mouth_relations[0]
+            if not any(
+                member.get("type") == "node"
+                and member.get("role") == "mouth"
+                and member.get("ref") is not None
+                and reference_id(member["ref"]) == mouth_id
+                for member in relation.members
+            ):
+                findings.append(
+                    QaFinding(
+                        "missing_mouth_relation_member",
+                        f"OSM-Relation {relation.osm_id} führt den erkannten "
+                        f"Mündungsknoten {mouth_id} nicht als Mitglied mit role=mouth",
+                        wikidata_id=model.wikidata_id,
+                        object_type="relation",
+                        osm_id=relation.osm_id,
+                        details={"mouth_node_id": mouth_id},
+                    )
+                )
+
     for relation in relations:
         member_way_ids = [
             int(member["ref"])

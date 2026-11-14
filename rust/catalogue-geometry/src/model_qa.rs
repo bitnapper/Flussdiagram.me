@@ -8,6 +8,7 @@ use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 struct Member {
     kind: Option<String>,
     reference: Option<Value>,
+    role: Option<String>,
 }
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -45,6 +46,7 @@ struct Object {
 struct Model {
     wikidata_id: String,
     main_path: Vec<i64>,
+    mouth_node_id: Option<i64>,
     branches: Vec<Branch>,
     source_branches: Vec<Branch>,
     passages: Vec<Object>,
@@ -164,6 +166,42 @@ fn build(r: Request) -> Result<Value, String> {
         let mut relation_ids: Vec<_> = target.iter().map(|rel| rel.id).collect();
         relation_ids.sort();
         out.push(finding("multiple_main_relations",format!("Mehrere Wasserweg-Relationen tragen {qid}: {}; bitte auf doppelte oder aufgeteilte Relation prüfen",ids(relation_ids.iter().copied())),"warning",qid,None,None,json!({"relation_ids":relation_ids})));
+    }
+    if let Some(mouth_id) = m.mouth_node_id.filter(|id| nodes.contains(id)) {
+        let mouth_relation = match target.as_slice() {
+            [rel] => Some(*rel),
+            [] if qid.starts_with('R') => r.relations.iter().find(|rel| {
+                rel.tags.get("wikidata").is_none_or(String::is_empty)
+                    && *qid == format!("R{}", rel.id)
+                    && raw::waterway(&raw::Relation {
+                        id: rel.id,
+                        tags: rel.tags.clone(),
+                        members: Vec::new(),
+                    })
+            }),
+            _ => None,
+        };
+        if let Some(rel) = mouth_relation {
+            let has_mouth = rel.members.iter().any(|member| {
+                member.kind.as_deref() == Some("node")
+                    && member.role.as_deref() == Some("mouth")
+                    && member.reference.as_ref().and_then(Value::as_i64) == Some(mouth_id)
+            });
+            if !has_mouth {
+                out.push(finding(
+                    "missing_mouth_relation_member",
+                    format!(
+                        "OSM-Relation {} führt den erkannten Mündungsknoten {mouth_id} nicht als Mitglied mit role=mouth",
+                        rel.id
+                    ),
+                    "warning",
+                    qid,
+                    Some("relation"),
+                    Some(rel.id),
+                    json!({"mouth_node_id":mouth_id}),
+                ));
+            }
+        }
     }
     for rel in target {
         let member_way_ids = member_ids(rel)?;
@@ -546,6 +584,7 @@ pub(crate) fn build_native(
                         .map(|m| Member {
                             kind: Some(m.kind.clone()),
                             reference: m.r#ref.map(|id| json!(id)),
+                            role: m.role.clone(),
                         })
                         .collect(),
                 }
@@ -603,6 +642,8 @@ fn build_dataset(
             .map_err(|e| e.to_string())?,
         model: Model {
             wikidata_id: river_id.into(),
+            mouth_node_id: serde_json::from_value(model["mouth_node_id"].clone())
+                .map_err(|e| e.to_string())?,
             main_path: serde_json::from_value(model["main_path"].clone())
                 .map_err(|e| e.to_string())?,
             branches: branches(model, "branches", "label")?,
