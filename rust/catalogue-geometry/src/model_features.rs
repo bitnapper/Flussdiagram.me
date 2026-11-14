@@ -11,8 +11,8 @@ use std::collections::{HashMap, HashSet};
 #[serde(deny_unknown_fields)]
 pub(super) struct Configuration {
     schema_version: u32,
-    geos_library: String,
-    geos_version: String,
+    pub(super) geos_library: String,
+    pub(super) geos_version: String,
     feature_specs: Value,
     network_feature_specs: Value,
     way_rules: Value,

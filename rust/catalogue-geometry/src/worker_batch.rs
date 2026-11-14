@@ -206,6 +206,10 @@ impl Store {
                     trace::snapshot(phase, Some(&job.river_id), self);
                 }};
             }
+            let qa_geos = options.prepare_qa.then(|| (
+                config.features.geos_library.clone(),
+                config.features.geos_version.clone(),
+            ));
             stage!("features", model_features, config.features);
             stage!("connections", model_connections, config.connections);
             stage!("transfers", model_transfers, config.transfers);
@@ -221,6 +225,7 @@ impl Store {
                     &state["graph"],
                     &state["model"],
                     &job.river_id,
+                    qa_geos,
                 )?);
                 timings.insert(phase.into(), json!(started.elapsed().as_secs_f64()));
                 trace::snapshot(phase, Some(&job.river_id), self);

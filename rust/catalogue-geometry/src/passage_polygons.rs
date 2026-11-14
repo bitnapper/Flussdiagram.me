@@ -2,7 +2,7 @@
 use crate::geos::{Context, Geometry};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -459,4 +459,56 @@ impl RetainedRoute {
         };
         Ok(json!({"schema_version":1, "geos_version":self.version, "passage":passage}))
     }
+}
+
+pub(crate) fn route_leaves_water(
+    context: &Context,
+    target: Value,
+    route: &[i64],
+    way_nodes: impl Fn(i64) -> Option<Vec<i64>>,
+    coords: impl Fn(i64) -> Option<[f64; 2]>,
+) -> Result<bool, String> {
+    let target: Target = serde_json::from_value(target).map_err(|e| e.to_string())?;
+    let mut ways = HashMap::new();
+    let mut ends = [HashSet::new(), HashSet::new()];
+    for member in &target.members {
+        if member.object_type.as_deref() != Some("way") {
+            return Ok(false);
+        }
+        let group = match member.role.as_deref() {
+            None | Some("" | "outer") => 0,
+            Some("inner") => 1,
+            _ => continue,
+        };
+        let Some(id) = member.reference else {
+            return Ok(false);
+        };
+        let Some(nodes) = way_nodes(id).filter(|nodes| nodes.len() >= 2) else {
+            return Ok(false);
+        };
+        for end in [nodes[0], nodes[nodes.len() - 1]] {
+            if !ends[group].insert(end) {
+                ends[group].remove(&end);
+            }
+        }
+        ways.insert(id, Way { id, nodes });
+    }
+    if ends.iter().any(|group| !group.is_empty()) {
+        return Ok(false);
+    }
+    let mut nodes = HashMap::new();
+    for &id in target.node_ids.iter().chain(ways.values().flat_map(|way| &way.nodes)).chain(route) {
+        let Some([lon, lat]) = coords(id).filter(|p| p.iter().all(|v| v.is_finite())) else {
+            return Ok(false);
+        };
+        nodes.insert(id, Node { id, lon, lat });
+    }
+    let Some(area) = polygon(context, &target, &ways, &nodes)? else {
+        return Ok(false);
+    };
+    if area.empty()? || !area.valid()? {
+        return Ok(false);
+    }
+    let line = context.line(&coordinates(route, &nodes).ok_or("missing QA route coordinates")?)?;
+    Ok(line.difference(&area)?.length()? > 0.)
 }

@@ -1,4 +1,6 @@
 """Native model-dependent QA with exact public finding payloads."""
+import math
+
 from .graph_rust import _run
 from .structural_qa_rust import reference_id
 
@@ -35,6 +37,16 @@ def collect(dataset, result, model, *, backend, rust_command, reference, retaine
                               "members": [{"kind": m.get("type"), "reference": reference_id(m.get("ref")),
                                            "role": m.get("role")}
                                           for m in rel.members]} for key, rel in dataset.relations.items()]}
+    if dataset_request is not None and any(
+        getattr(p, "kind", None) in {"lake", "pond", "reservoir", "basin", "water"}
+        for p in model.passages
+    ):
+        from .passage_polygons import geos_runtime
+        dataset_request["geos_runtime"] = geos_runtime()
+        dataset_request["node_coordinates"] = {
+            node_id: [node.lon, node.lat] for node_id, node in dataset.nodes.items()
+            if math.isfinite(node.lon) and math.isfinite(node.lat)
+        }
     if retained_model_key is None:
         request = {"schema_version": 46, **dataset_request,
                    "main_way_ids": list(result.main_way_ids), "main_edges": list(result.main_edge_keys),
@@ -54,7 +66,7 @@ def collect(dataset, result, model, *, backend, rust_command, reference, retaine
              "missing_mouth_relation_member", "missing_spring_relation_members",
              "side_network_reversed_canal_way", "side_network_cycle", "side_network_too_large", "side_network_path_limit",
              "uncertain_terminal_parent_connection", "incomplete_side_stream_path", "reversed_main_way",
-             "mixed_main_way_direction", "standing_water_passage_flowline", "named_waterway_without_wikidata"}
+             "mixed_main_way_direction", "standing_water_passage_flowline", "standing_water_passage_leaves_water", "named_waterway_without_wikidata"}
 
     def decode(value):
         if (type(value) is not dict or set(value) != {"schema_version", "findings"}
