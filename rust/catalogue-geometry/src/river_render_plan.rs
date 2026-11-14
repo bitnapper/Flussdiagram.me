@@ -481,9 +481,7 @@ pub(crate) fn run_request(
         }
         for e in arr(b, "side_events") {
             if (text(e, "kind") != "fish_pass" || r.show_fish_passes)
-                && (!["ford", "weir"].contains(&text(e, "kind"))
-                    || !text(e, "label").is_empty()
-                    || r.debug)
+                && (!crate::river_document::strip(text(e, "label")).is_empty() || r.debug)
             {
                 let id = identity(e);
                 c.push(Candidate {
