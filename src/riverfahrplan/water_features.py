@@ -2,8 +2,8 @@
 
 
 def is_flowing_water_area(tags):
-    """Water surfaces of rivers/canals are not standing source/receiver lakes."""
-    return tags.get("water") in {"river", "canal"} or tags.get("waterway") == "riverbank"
+    """Recognize mapped water surfaces of flowing watercourses."""
+    return tags.get("water") in {"river", "stream", "canal"} or tags.get("waterway") == "riverbank"
 
 
 def water_kind(tags):

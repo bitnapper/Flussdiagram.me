@@ -22,6 +22,7 @@ def data(case):
     if case=='invalid':d.ways[20].node_ids=[4,6,5,7,4]
     if case=='reservoir':d.ways[20].tags={'landuse':'reservoir','name:de':'Stausee'}
     if case=='flowing_area':d.ways[20].tags['water']='river'
+    if case=='stream_area':d.ways[20].tags['water']='stream'
     if case=='riverbank':d.ways[20].tags['waterway']='riverbank'
     if case=='bad_qid':d.ways[20].tags['wikidata']='Q0'
     if case=='identity_collision':d.ways[20].tags['wikidata']='Q1'
@@ -55,7 +56,7 @@ def snapshot(root):
     return {str(p.relative_to(root)):p.read_bytes() for p in root.rglob('*') if p.is_file()}
 
 
-CASES=['base','nearby','missing_node','nonfinite','invalid','reservoir','flowing_area','riverbank','bad_qid','identity_collision','no_success','no_qid',
+CASES=['base','nearby','missing_node','nonfinite','invalid','reservoir','flowing_area','stream_area','riverbank','bad_qid','identity_collision','no_success','no_qid',
        'relation','island','inside_island','nested','unknown_role','missing_member','split_relation','grouped','separate','overlap','tangent','shared_tangent']
 
 @pytest.mark.parametrize('identity',['Q1','R777','W888'])
@@ -86,6 +87,8 @@ def test_complete_waterbody_publication_matches_reference(case,backend,worker,tm
     for choice in ['python',backend]:
         root=tmp_path/choice;c=build_catalogue(d,ids);m={'rivers':[]};findings=[]
         count=water.publish_connected_waterbodies(d,c,m,root,ids,findings=findings,backend=choice,rust_command=worker)
+        if case == 'stream_area':
+            assert count == 0
         outputs.append((count,json.dumps(c,ensure_ascii=False),json.dumps(m,ensure_ascii=False),findings,snapshot(root)))
     assert outputs[0]==outputs[1]
 

@@ -537,7 +537,8 @@ def test_water_multipolygon_at_source_uses_relation_identity(tmp_path):
     assert source_feature["geometry"]["type"] == "Polygon"
 
 
-def test_river_area_at_source_is_not_a_source_waterbody(tmp_path):
+@pytest.mark.parametrize("water_kind", ["river", "stream"])
+def test_river_area_at_source_is_not_a_source_waterbody(tmp_path, water_kind):
     data = json.loads(FIXTURE.read_text(encoding="utf-8"))
     data["elements"].extend(
         [
@@ -549,7 +550,7 @@ def test_river_area_at_source_is_not_a_source_waterbody(tmp_path):
                 "nodes": [3, 30, 31, 3],
                 "tags": {
                     "natural": "water",
-                    "water": "river",
+                    "water": water_kind,
                     "name": "Flussbett",
                 },
             },
@@ -559,7 +560,7 @@ def test_river_area_at_source_is_not_a_source_waterbody(tmp_path):
                 "tags": {
                     "type": "multipolygon",
                     "natural": "water",
-                    "water": "river",
+                    "water": water_kind,
                     "name": "Flussbett-Relation",
                 },
                 "members": [{"type": "way", "ref": 500, "role": "outer"}],

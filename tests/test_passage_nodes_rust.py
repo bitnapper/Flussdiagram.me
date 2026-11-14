@@ -51,7 +51,7 @@ def relation(data, inner=False):
 @pytest.mark.parametrize("case", [
     "base", "boundary", "relation", "island", "inner_boundary", "open_rings", "missing_ring_node",
     "missing_way", "missing_path_node", "nested_relation", "unknown_role", "empty_role",
-    "duplicate_member", "river_area", "riverbank", "empty_water", "water_only", "unnamed",
+    "duplicate_member", "river_area", "stream_area", "stream_area_relation", "riverbank", "empty_water", "water_only", "unnamed",
     "empty_label", "rapids", "area_rapids", "no_hits", "one_hit", "zero_span", "distance_tie",
     "nonmonotonic_distances", "source_way", "source_relation", "big_ids", "repeated_path",
     "empty_path", "invalid_polygon", "missing_member_ref", "degenerate_ring", "same_id",
@@ -77,6 +77,11 @@ def test_passage_contract(case, backend, worker):
     if case == "empty_role": data.relations[200].members[0]["role"] = ""
     if case == "duplicate_member": data.relations[200].members *= 2
     if case == "river_area": data.ways[100].tags["water"] = "river"
+    if case == "stream_area": data.ways[100].tags["water"] = "stream"
+    if case == "stream_area_relation":
+        relation(data)
+        data.relations[200].tags["water"] = "stream"
+        data.ways[100].tags.clear()
     if case == "riverbank": data.ways[100].tags["waterway"] = "riverbank"
     if case == "empty_water": data.ways[100].tags = {"water": ""}
     if case == "water_only": data.ways[100].tags = {"water": "lake"}
@@ -103,6 +108,8 @@ def test_passage_contract(case, backend, worker):
     expected = passages.find_passages_python(data, path, distances, source)
     actual = passages.find_passages(data, path, distances, source, backend=backend, rust_command=worker)
     assert actual == expected
+    if case in {"stream_area", "stream_area_relation"}:
+        assert not actual
     assert data.to_overpass_json() == before
 
 
@@ -280,6 +287,27 @@ def test_juessee_side_route_uses_native_candidate_stage(worker, monkeypatch):
                for p in calls[1:])
     lake = [e for branch in actual.branches for e in branch.side_events if e.kind == "waterbody"]
     assert len(lake) == 1 and lake[0].osm_id == 72168
+
+
+def test_stream_area_is_ignored_in_retained_model(worker):
+    from riverfahrplan.native_model import build_native_river_model
+
+    data, path, _ = synthetic()
+    data.ways[1] = OsmWay(1, list(reversed(path)), {"waterway": "river", "wikidata": "QTEST"})
+    control = build_native_river_model(data, "QTEST", rust_command=worker)
+    assert any(p.osm_id == 100 for p in control.passages)
+    data.ways[100].tags["water"] = "stream"
+    actual = build_native_river_model(data, "QTEST", rust_command=worker)
+    assert not actual.passages
+
+    data = reference.load_case("muehlengraben_terminal_and_lake.json")
+    control = build_native_river_model(data, "Q89992007", rust_command=worker)
+    assert any(e.kind == "waterbody" and e.osm_id == 72168
+               for branch in control.branches for e in branch.side_events)
+    data.relations[72168].tags["water"] = "stream"
+    actual = build_native_river_model(data, "Q89992007", rust_command=worker)
+    assert all(e.kind != "waterbody" or e.osm_id != 72168
+               for branch in actual.branches for e in branch.side_events)
 
 
 @pytest.mark.parametrize("mode", ["contained", "island", "split_ring", "between_vertices"])
