@@ -6,7 +6,7 @@ import pytest
 from riverfahrplan import qa
 from riverfahrplan.graph import build_graph
 from riverfahrplan.hydrology import build_river_model
-from riverfahrplan.osm import OsmWay, OsmRelation
+from riverfahrplan.osm import OsmNode, OsmWay, OsmRelation
 from test_structural_qa_rust import data
 from test_passage_nodes_rust import fixtures
 
@@ -90,8 +90,31 @@ def prepared(case):
         if case == "mouth_osm_only":
             model.wikidata_id = "R20"
             relation.tags.pop("wikidata")
+    if case.startswith("spring_role_"):
+        relation = dataset.relations[20]
+        dataset.nodes[2].tags["natural"] = "spring"
+        dataset.nodes[3].tags["natural"] = "spring"
+        dataset.nodes[1].tags["natural"] = "hot_spring"
+        dataset.nodes[4] = OsmNode(4, 10, 50, {"natural": "spring"})
+        if case in {"spring_role_partial", "spring_role_present"}:
+            relation.members.append({"type": "node", "ref": "3", "role": "spring"})
+        if case == "spring_role_present":
+            relation.members.append({"type": "node", "ref": 2, "role": "spring"})
+        if case == "spring_role_wrong_member":
+            relation.members.extend([
+                {"type": "node", "ref": 3, "role": "mouth"},
+                {"type": "way", "ref": 2, "role": "spring"},
+            ])
+        if case == "spring_role_ambiguous":
+            dataset.relations[21] = OsmRelation(21, dict(relation.tags), list(relation.members))
+        if case == "spring_role_osm_only":
+            model.wikidata_id = "R20"
+            relation.tags.pop("wikidata")
     return dataset, result, model
 
+
+SPRING_CASES = ["spring_role_missing", "spring_role_partial", "spring_role_present",
+                "spring_role_wrong_member", "spring_role_ambiguous", "spring_role_osm_only"]
 
 MOUTH_CASES = ["mouth_missing", "mouth_present", "mouth_wrong_member",
                "mouth_unloaded", "mouth_ambiguous", "mouth_osm_only"]
@@ -101,7 +124,7 @@ CASES = ["base", "multiple", "missing", "duplicate", "unsupported", "untyped", "
          "repeated_path", "missing_way", "named", "named_duplicate", "named_multi", "named_qt",
          "named_empty_qt", "named_fish", "named_empty", "named_missing", "named_relation",
          "named_partial", "named_relation_qt", "named_relation_way_qt", "sources", "objects",
-         "diagnostics", "zero_parent", "null_parent", "null_reason", "identity_fallback", *MOUTH_CASES]
+         "diagnostics", "zero_parent", "null_parent", "null_reason", "identity_fallback", *MOUTH_CASES, *SPRING_CASES]
 
 
 @pytest.mark.parametrize("case", MOUTH_CASES)
@@ -116,6 +139,20 @@ def test_mouth_role_finding(case):
         assert finding.details == {"mouth_node_id": 1}
     else:
         assert not findings
+
+
+@pytest.mark.parametrize("case", SPRING_CASES)
+def test_waterway_spring_members(case):
+    dataset, result, model = prepared(case)
+    findings = [finding for finding in qa.collect_osm_qa_findings(dataset, result, model)
+                if finding.code == "missing_spring_relation_members"]
+    if case in {"spring_role_present", "spring_role_ambiguous"}:
+        assert not findings
+    else:
+        finding, = findings
+        assert (finding.severity, finding.object_type, finding.osm_id) == ("warning", "relation", 20)
+        expected = [2] if case == "spring_role_partial" else [2, 3]
+        assert finding.details == {"spring_node_ids": expected}
 
 
 @pytest.mark.parametrize("case", CASES)

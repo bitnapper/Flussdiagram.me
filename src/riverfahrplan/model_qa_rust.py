@@ -21,6 +21,8 @@ def collect(dataset, result, model, *, backend, rust_command, reference, retaine
         return None if o is None else {"name": name, "object_type": o.object_type, "osm_id": o.osm_id}
 
     dataset_request = None if prepared_qa is not None else {"node_ids": list(dataset.nodes),
+               "spring_node_ids": [key for key, node in dataset.nodes.items()
+                                   if node.tags.get("natural") == "spring"],
                "ways": [{"key": key, "nodes": way.node_ids, "tags": way.tags}
                         for key, way in dataset.ways.items()],
                "relations": [{"key": key, "id": rel.osm_id, "tags": rel.tags,
@@ -43,7 +45,7 @@ def collect(dataset, result, model, *, backend, rust_command, reference, retaine
     fields = {"code", "message", "severity", "wikidata_id", "object_type", "osm_id", "details"}
     codes = {"multiple_main_relations", "missing_main_relation_members", "duplicate_main_relation_members",
              "unsupported_main_waterway_type", "missing_main_way_nodes", "disconnected_main_relation",
-             "missing_mouth_relation_member",
+             "missing_mouth_relation_member", "missing_spring_relation_members",
              "side_network_reversed_canal_way", "side_network_cycle", "side_network_too_large", "side_network_path_limit",
              "uncertain_terminal_parent_connection", "incomplete_side_stream_path", "reversed_main_way",
              "mixed_main_way_direction", "named_waterway_without_wikidata"}
