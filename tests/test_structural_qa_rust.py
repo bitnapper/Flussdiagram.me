@@ -66,6 +66,18 @@ def data(case):
             del d.ways[11]
         if case == "fgkz_nested":
             rel.members.append({"type": "relation", "ref": 99, "role": "main_stream"})
+    if case == "main_way_metadata":
+        d.ways[10].tags.update({
+            "image": "https://example.org/river.jpg", "wikimedia_commons": "Category:River",
+            "wikipedia": "de:Fluss", "tunnel": "yes", "layer": "-1",
+            "name": "Fluss", "wikidata": "Q1", "operator": "Verband",
+        })
+        rel.tags["wikipedia"] = "de:Fluss"
+        rel.members.append({"type": "way", "ref": 11, "role": "side_stream"})
+        d.ways[11].tags["image"] = "https://example.org/side.jpg"
+    if case == "main_way_metadata_distinct":
+        rel.tags["image"] = "https://example.org/river.jpg"
+        d.ways[10].tags.update({"image": "https://example.org/section.jpg", "wikipedia": " "})
     if case == "fallback": rel.tags.pop("wikidata")
     if case == "empty_identity": rel.tags["wikidata"] = ""
     if case == "unicode": rel.tags["wikidata"] = "Fluss 🦦"
@@ -78,10 +90,12 @@ def data(case):
 FGKZ_CASES = ["fgkz_common", "fgkz_duplicate", "fgkz_distinct", "fgkz_distinct_without_relation",
               "fgkz_list", "fgkz_incomplete", "fgkz_nested", "fgkz_partial"]
 
+METADATA_CASES = ["main_way_metadata", "main_way_metadata_distinct"]
+
 CASES = ["base", "multiple", "side_only", "nested", "empty", "null_ref", "unknown",
          "duplicate", "missing", "missing_node", "unsupported", "inherited", "untyped_empty",
          "untyped_blocked", "untyped_no_parent", "pressurised", "structure", "fallback",
-         "empty_identity", "unicode", "null_role", "numeric_ref", "unknown_type", "deprecated_tributary", *FGKZ_CASES]
+         "empty_identity", "unicode", "null_role", "numeric_ref", "unknown_type", "deprecated_tributary", *FGKZ_CASES, *METADATA_CASES]
 
 
 @pytest.mark.parametrize("case", FGKZ_CASES)
@@ -99,6 +113,22 @@ def test_fgkz_member_findings(case):
         assert finding.details == {"relation_id": 20, "fgkz_codes": codes}
     else:
         assert not findings
+
+
+@pytest.mark.parametrize("case", METADATA_CASES)
+def test_main_way_metadata_finding(case):
+    findings = [f for f in qa.collect_structural_qa_findings(data(case), ["Q1"])
+                if f.code == "main_way_relation_metadata"]
+    if case == "main_way_metadata_distinct":
+        assert not findings
+    else:
+        finding, = findings
+        assert (finding.severity, finding.object_type, finding.osm_id) == ("warning", "way", 10)
+        assert finding.details == {"relation_id": 20, "tags": {
+            "image": "https://example.org/river.jpg",
+            "wikimedia_commons": "Category:River",
+            "wikipedia": "de:Fluss",
+        }}
 
 
 @pytest.mark.parametrize("case", CASES)
