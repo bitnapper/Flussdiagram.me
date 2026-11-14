@@ -84,6 +84,100 @@ fn fgkz_codes(tags: &Tags) -> BTreeSet<&str> {
         .filter(|code| !code.is_empty())
         .collect()
 }
+type WayEndpoints<'a> = HashMap<(&'a str, i64), Vec<(i64, bool)>>;
+
+fn continuation_ways<'a>(
+    ways: &'a [Way<'_>],
+    waterway_relations: &[&Relation<'_>],
+    names: &HashSet<&str>,
+) -> WayEndpoints<'a> {
+    if names.is_empty() {
+        return HashMap::new();
+    }
+    let members: HashSet<_> = waterway_relations
+        .iter()
+        .flat_map(|rel| &rel.members)
+        .filter(|m| m.kind.as_deref() == Some("way"))
+        .filter_map(|m| m.reference.as_ref().and_then(Value::as_i64))
+        .collect();
+    let mut endpoints = WayEndpoints::new();
+    for way in ways {
+        let name = raw::tag(&way.tags, "name").trim();
+        if !names.contains(name) || members.contains(&way.key)
+            || !raw::catalogue(raw::tag(&way.tags, "waterway"))
+        {
+            continue;
+        }
+        if let (Some(&start), Some(&end)) = (way.nodes.first(), way.nodes.last()) {
+            if start != end {
+                endpoints.entry((name, start)).or_default().push((way.key, true));
+                endpoints.entry((name, end)).or_default().push((way.key, false));
+            }
+        }
+    }
+    endpoints
+}
+
+fn continuation_findings(
+    ways: &HashMap<i64, &Way<'_>>,
+    nodes: &HashSet<i64>,
+    main_ids: &BTreeSet<i64>,
+    rel: &Relation<'_>,
+    qid: &str,
+    endpoints: &WayEndpoints<'_>,
+    out: &mut Vec<Value>,
+) {
+    let name = raw::tag(&rel.tags, "name").trim();
+    if name.is_empty() || endpoints.is_empty() {
+        return;
+    }
+    let Some(main_ways) = main_ids.iter().map(|id| {
+        ways.get(id).copied().filter(|way| way.nodes.len() >= 2)
+    }).collect::<Option<Vec<_>>>() else {
+        return;
+    };
+    let mut counts = HashMap::new();
+    for way in &main_ways {
+        for &node in way.nodes.iter() {
+            *counts.entry(node).or_insert(0usize) += 1;
+        }
+    }
+    let mut connections = BTreeMap::<i64, BTreeSet<i64>>::new();
+    for way in main_ways {
+        for (at_start, node) in [(true, way.nodes[0]), (false, way.nodes[way.nodes.len() - 1])] {
+            if counts[&node] != 1 || !nodes.contains(&node) {
+                continue;
+            }
+            let Some(at_node) = endpoints.get(&(name, node)) else {
+                continue;
+            };
+            let mut candidates = at_node.iter().filter(|&&(id, candidate_at_start)| {
+                let candidate = ways[&id];
+                let wikidata = raw::tag(&candidate.tags, "wikidata");
+                candidate_at_start != at_start
+                    && (wikidata.is_empty() || wikidata == qid)
+                    && candidate.nodes.iter().all(|n| *n == node || !counts.contains_key(n))
+            });
+            if let Some(&(id, _)) = candidates.next() {
+                if candidates.next().is_none() {
+                    connections.entry(id).or_default().insert(node);
+                }
+            }
+        }
+    }
+    for (way_id, node_ids) in connections {
+        out.push(finding(
+            "same_name_waterway_continuation",
+            format!("OSM-Way {way_id} ist eine mögliche gleichnamige Fortsetzung der Wasserweg-Relation {}", rel.id),
+            "warning",
+            qid,
+            Some("way"),
+            Some(way_id),
+            json!({"relation_id":rel.id,"connection_node_ids":node_ids}),
+        ));
+    }
+}
+
 fn build(r: Request) -> Result<Value, String> {
     if r.schema_version != 45 {
         return Err("invalid structural QA schema".into());
@@ -103,7 +197,7 @@ fn build(r: Request) -> Result<Value, String> {
         return Err("duplicate QA relation key".into());
     }
     let relation_tags: HashMap<_, _> = r.relations.iter().map(|rel| (rel.id, &rel.tags)).collect();
-    let mut relations: Vec<_> = r
+    let waterway_relations: Vec<_> = r
         .relations
         .iter()
         .filter(|rel| {
@@ -111,12 +205,15 @@ fn build(r: Request) -> Result<Value, String> {
                 id: rel.id,
                 tags: rel.tags.as_ref().clone(),
                 members: Vec::new(),
-            }) && r
-                .selected_ids
-                .as_ref()
-                .is_none_or(|selected| selected.contains(&river(rel)))
+            })
         })
         .collect();
+    let mut relations: Vec<_> = waterway_relations.iter().copied()
+        .filter(|rel| r.selected_ids.as_ref().is_none_or(|selected| selected.contains(&river(rel))))
+        .collect();
+    let names = relations.iter().map(|rel| raw::tag(&rel.tags, "name").trim())
+        .filter(|name| !name.is_empty()).collect();
+    let continuations = continuation_ways(&r.ways, &waterway_relations, &names);
     let mut grouped: BTreeMap<String, Vec<i64>> = BTreeMap::new();
     for rel in &relations {
         grouped.entry(river(rel)).or_default().push(rel.id)
@@ -307,6 +404,9 @@ fn build(r: Request) -> Result<Value, String> {
             ));
         }
         let main_ids: BTreeSet<_> = main.iter().map(|m| m.reference.unwrap()).collect();
+        if nested.is_empty() {
+            continuation_findings(&ways, &nodes, &main_ids, rel, &qid, &continuations, &mut out);
+        }
         let relation_codes = fgkz_codes(&rel.tags);
         if relation_codes.is_empty() && nested.is_empty() {
             if let Some(first_way) = main_ids.first().and_then(|id| ways.get(id)) {

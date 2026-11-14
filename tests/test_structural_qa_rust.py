@@ -78,6 +78,28 @@ def data(case):
     if case == "main_way_metadata_distinct":
         rel.tags["image"] = "https://example.org/river.jpg"
         d.ways[10].tags.update({"image": "https://example.org/section.jpg", "wikipedia": " "})
+    if case.startswith("continuation_"):
+        rel.tags["name"] = "Testbach"
+        d.nodes[4] = OsmNode(4, 10, 51)
+        d.ways[11] = OsmWay(11, [3, 4], {"waterway": "stream", "name": " Testbach "})
+        if case == "continuation_upstream":
+            d.ways[11].node_ids = [4, 1]
+        if case == "continuation_against_flow":
+            d.ways[11].node_ids.reverse()
+        if case == "continuation_inner_contact":
+            d.ways[11].node_ids = [2, 4]
+        if case == "continuation_other_relation":
+            d.relations[21] = OsmRelation(21, {"type": "waterway", "wikidata": "Q2"}, [
+                {"type": "way", "ref": "11", "role": "main_stream"},
+            ])
+        if case == "continuation_other_identity":
+            d.ways[11].tags["wikidata"] = "Q2"
+        if case == "continuation_ambiguous":
+            d.ways[12] = OsmWay(12, [3, 4], dict(d.ways[11].tags))
+        if case == "continuation_incomplete":
+            rel.members.append({"type": "way", "ref": 99, "role": "main_stream"})
+        if case == "continuation_existing_member":
+            rel.members.append({"type": "way", "ref": 11, "role": "side_stream"})
     if case == "fallback": rel.tags.pop("wikidata")
     if case == "empty_identity": rel.tags["wikidata"] = ""
     if case == "unicode": rel.tags["wikidata"] = "Fluss 🦦"
@@ -90,12 +112,18 @@ def data(case):
 FGKZ_CASES = ["fgkz_common", "fgkz_duplicate", "fgkz_distinct", "fgkz_distinct_without_relation",
               "fgkz_list", "fgkz_incomplete", "fgkz_nested", "fgkz_partial"]
 
+CONTINUATION_CASES = [
+    "continuation_downstream", "continuation_upstream", "continuation_against_flow",
+    "continuation_inner_contact", "continuation_other_relation", "continuation_other_identity",
+    "continuation_ambiguous", "continuation_incomplete", "continuation_existing_member",
+]
+
 METADATA_CASES = ["main_way_metadata", "main_way_metadata_distinct"]
 
 CASES = ["base", "multiple", "side_only", "nested", "empty", "null_ref", "unknown",
          "duplicate", "missing", "missing_node", "unsupported", "inherited", "untyped_empty",
          "untyped_blocked", "untyped_no_parent", "pressurised", "structure", "fallback",
-         "empty_identity", "unicode", "null_role", "numeric_ref", "unknown_type", "deprecated_tributary", *FGKZ_CASES, *METADATA_CASES]
+         "empty_identity", "unicode", "null_role", "numeric_ref", "unknown_type", "deprecated_tributary", *FGKZ_CASES, *METADATA_CASES, *CONTINUATION_CASES]
 
 
 @pytest.mark.parametrize("case", FGKZ_CASES)
@@ -129,6 +157,20 @@ def test_main_way_metadata_finding(case):
             "wikimedia_commons": "Category:River",
             "wikipedia": "de:Fluss",
         }}
+
+
+@pytest.mark.parametrize("case", CONTINUATION_CASES)
+def test_continuation_finding(case):
+    findings = qa.collect_structural_qa_findings(data(case), ["Q1"])
+    matches = [finding for finding in findings if finding.code == "same_name_waterway_continuation"]
+    if case in {"continuation_downstream", "continuation_upstream"}:
+        finding, = matches
+        assert (finding.severity, finding.osm_id) == ("warning", 11)
+        assert finding.details == {"relation_id": 20, "connection_node_ids": [
+            3 if case == "continuation_downstream" else 1,
+        ]}
+    else:
+        assert not matches
 
 
 @pytest.mark.parametrize("case", CASES)
