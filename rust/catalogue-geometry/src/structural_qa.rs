@@ -77,6 +77,13 @@ fn river(r: &Relation) -> String {
         .cloned()
         .unwrap_or_else(|| format!("R{}", r.id))
 }
+fn fgkz_codes(tags: &Tags) -> BTreeSet<&str> {
+    raw::tag(tags, "ref:fgkz")
+        .split(';')
+        .map(str::trim)
+        .filter(|code| !code.is_empty())
+        .collect()
+}
 fn build(r: Request) -> Result<Value, String> {
     if r.schema_version != 45 {
         return Err("invalid structural QA schema".into());
@@ -300,10 +307,49 @@ fn build(r: Request) -> Result<Value, String> {
             ));
         }
         let main_ids: BTreeSet<_> = main.iter().map(|m| m.reference.unwrap()).collect();
+        let relation_codes = fgkz_codes(&rel.tags);
+        if relation_codes.is_empty() && nested.is_empty() {
+            if let Some(first_way) = main_ids.first().and_then(|id| ways.get(id)) {
+                let common_codes = fgkz_codes(&first_way.tags);
+                if common_codes.len() == 1
+                    && main_ids.iter().all(|id| {
+                        ways.get(id).is_some_and(|way| fgkz_codes(&way.tags) == common_codes)
+                    })
+                {
+                    let code = common_codes.first().unwrap();
+                    out.push(finding(
+                        "move_main_way_fgkz_to_relation",
+                        format!(
+                            "Alle Hauptlauf-Ways von OSM-Relation {id} tragen ref:fgkz={code}; Kennzahl an der Relation eintragen"
+                        ),
+                        "warning",
+                        &qid,
+                        Some("relation"),
+                        Some(id),
+                        json!({"way_ids":main_ids,"fgkz":code}),
+                    ));
+                }
+            }
+        }
         for way_id in main_ids {
             let Some(way) = ways.get(&way_id) else {
                 continue;
             };
+            if !relation_codes.is_empty() && fgkz_codes(&way.tags) == relation_codes {
+                let codes: Vec<_> = relation_codes.iter().copied().collect();
+                out.push(finding(
+                    "redundant_main_way_fgkz",
+                    format!(
+                        "OSM-Way {way_id} wiederholt ref:fgkz={} aus der Wasserweg-Relation {id}",
+                        codes.join(";")
+                    ),
+                    "warning",
+                    &qid,
+                    Some("way"),
+                    Some(way_id),
+                    json!({"relation_id":id,"fgkz_codes":codes}),
+                ));
+            }
             if !raw::flowing(raw::tag(&way.tags, "waterway"))
                 && !(raw::untyped(&way.tags) && raw::flowing(raw::tag(&rel.tags, "waterway")))
             {

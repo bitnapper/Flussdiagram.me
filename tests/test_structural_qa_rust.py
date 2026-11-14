@@ -47,6 +47,25 @@ def data(case):
             {"type": "way", "ref": 11, "role": "tributary"},
             {"type": "relation", "ref": 99, "role": "tributary"},
         ])
+    if case.startswith("fgkz_"):
+        rel.members.append({"type": "way", "ref": 11, "role": "main_stream"})
+        d.ways[10].tags["ref:fgkz"] = "0012"
+        if case in {"fgkz_common", "fgkz_incomplete", "fgkz_nested"}:
+            d.ways[11].tags["ref:fgkz"] = "0012"
+        if case in {"fgkz_duplicate", "fgkz_distinct"}:
+            rel.tags["ref:fgkz"] = "0012"
+            d.ways[11].tags["ref:fgkz"] = "00120"
+        if case == "fgkz_distinct":
+            d.ways[10].tags["ref:fgkz"] = "0012;0013"
+        if case == "fgkz_distinct_without_relation":
+            d.ways[11].tags["ref:fgkz"] = "00120"
+        if case == "fgkz_list":
+            rel.tags["ref:fgkz"] = " 0013; 0012 "
+            d.ways[10].tags["ref:fgkz"] = "0012;0013"
+        if case == "fgkz_incomplete":
+            del d.ways[11]
+        if case == "fgkz_nested":
+            rel.members.append({"type": "relation", "ref": 99, "role": "main_stream"})
     if case == "fallback": rel.tags.pop("wikidata")
     if case == "empty_identity": rel.tags["wikidata"] = ""
     if case == "unicode": rel.tags["wikidata"] = "Fluss 🦦"
@@ -56,10 +75,30 @@ def data(case):
     return d
 
 
+FGKZ_CASES = ["fgkz_common", "fgkz_duplicate", "fgkz_distinct", "fgkz_distinct_without_relation",
+              "fgkz_list", "fgkz_incomplete", "fgkz_nested", "fgkz_partial"]
+
 CASES = ["base", "multiple", "side_only", "nested", "empty", "null_ref", "unknown",
          "duplicate", "missing", "missing_node", "unsupported", "inherited", "untyped_empty",
          "untyped_blocked", "untyped_no_parent", "pressurised", "structure", "fallback",
-         "empty_identity", "unicode", "null_role", "numeric_ref", "unknown_type", "deprecated_tributary"]
+         "empty_identity", "unicode", "null_role", "numeric_ref", "unknown_type", "deprecated_tributary", *FGKZ_CASES]
+
+
+@pytest.mark.parametrize("case", FGKZ_CASES)
+def test_fgkz_member_findings(case):
+    findings = qa.collect_structural_qa_findings(data(case), ["Q1"])
+    findings = [f for f in findings if f.code in {"move_main_way_fgkz_to_relation", "redundant_main_way_fgkz"}]
+    if case == "fgkz_common":
+        finding, = findings
+        assert (finding.code, finding.osm_id) == ("move_main_way_fgkz_to_relation", 20)
+        assert finding.details == {"way_ids": [10, 11], "fgkz": "0012"}
+    elif case in {"fgkz_duplicate", "fgkz_list"}:
+        finding, = findings
+        assert (finding.code, finding.osm_id) == ("redundant_main_way_fgkz", 10)
+        codes = ["0012", "0013"] if case == "fgkz_list" else ["0012"]
+        assert finding.details == {"relation_id": 20, "fgkz_codes": codes}
+    else:
+        assert not findings
 
 
 @pytest.mark.parametrize("case", CASES)
