@@ -66,6 +66,9 @@ struct Request {
     node_ids: Vec<i64>,
     #[serde(default)]
     spring_node_ids: HashSet<i64>,
+    #[serde(default)]
+    node_coordinates: HashMap<i64, [f64; 2]>,
+    geos_runtime: Option<(String, String)>,
     ways: Vec<Way>,
     relations: Vec<Relation>,
     main_way_ids: Vec<i64>,
@@ -478,6 +481,7 @@ fn build(r: Request) -> Result<Value, String> {
             out.push(finding(code,message,"error",qid,Some("way"),Some(*id),json!({"node_ids":way.nodes.iter().filter(|n|index.contains_key(n)).collect::<Vec<_>>()})));
         }
     }
+    let mut geos = None;
     for passage in &m.passages {
         if !matches!(passage.kind.as_deref(), Some("lake" | "pond" | "reservoir" | "basin" | "water"))
             || !matches!((passage.downstream_km, passage.upstream_km), (Some(lo), Some(hi)) if hi > lo)
@@ -531,6 +535,46 @@ fn build(r: Request) -> Result<Value, String> {
                     && (way.nodes.as_slice() == segment || way.nodes.iter().rev().eq(segment.iter()))
             })
         });
+        if missing.is_empty() {
+            if let Some((library, version)) = &r.geos_runtime {
+                if geos.is_none() {
+                    geos = Some(crate::geos::Context::new(library, version)?);
+                }
+                let target = match passage.object_type.as_str() {
+                    "way" => json!({
+                        "object_type":"way", "osm_id":passage.osm_id, "tags":{},
+                        "node_ids":boundary_ways[0].nodes, "members":[]
+                    }),
+                    _ => {
+                        let members: Vec<_> = relations[&passage.osm_id].members.iter().map(|m| {
+                            json!({"object_type":m.kind,"reference":m.reference,"role":m.role})
+                        }).collect();
+                        json!({
+                            "object_type":"relation", "osm_id":passage.osm_id, "tags":{},
+                            "node_ids":[], "members":members
+                        })
+                    }
+                };
+                if crate::passage_polygons::route_leaves_water(
+                    geos.as_ref().unwrap(), target, segment,
+                    |id| ways.get(&id).map(|way| way.nodes.clone()),
+                    |id| r.node_coordinates.get(&id).copied(),
+                ).unwrap_or(false) {
+                    out.push(finding(
+                        "standing_water_passage_leaves_water",
+                        format!(
+                            "Durchfluss durch OSM-{} {} verlässt zwischen Ein- und Auslauf die Wasserfläche",
+                            passage.object_type, passage.osm_id
+                        ),
+                        "warning",
+                        qid,
+                        Some(&passage.object_type),
+                        Some(passage.osm_id),
+                        json!({"endpoint_node_ids":endpoints}),
+                    ));
+                }
+            }
+        }
         if !has_flowline {
             let message = if missing.is_empty() {
                 "eigenen waterway=flowline-Way zwischen den Uferknoten prüfen"
@@ -643,6 +687,9 @@ struct DatasetRequest {
     node_ids: Vec<i64>,
     #[serde(default)]
     spring_node_ids: HashSet<i64>,
+    #[serde(default)]
+    node_coordinates: HashMap<i64, [f64; 2]>,
+    geos_runtime: Option<(String, String)>,
     ways: Vec<Way>,
     relations: Vec<Relation>,
 }
@@ -661,13 +708,25 @@ pub(crate) fn build_native(
     graph: &Value,
     model: &Value,
     river_id: &str,
+    geos_runtime: Option<(String, String)>,
 ) -> Result<Value, String> {
     let order = data
         .order
         .as_ref()
         .ok_or("missing native QA dataset order")?;
+    let has_water_passage = model["passages"].as_array().is_some_and(|passages| {
+        passages.iter().any(|p| matches!(
+            p["kind"].as_str(), Some("lake" | "pond" | "reservoir" | "basin" | "water")
+        ))
+    });
     let dataset = DatasetRequest {
         node_ids: order.nodes.clone(),
+        node_coordinates: if has_water_passage {
+            data.nodes.iter().map(|(id, n)| (*id, [n.lon, n.lat])).collect()
+        } else {
+            HashMap::new()
+        },
+        geos_runtime,
         spring_node_ids: model["main_path"]
             .as_array()
             .into_iter()
@@ -757,6 +816,8 @@ fn build_dataset(
         schema_version: 46,
         node_ids: dataset.node_ids,
         spring_node_ids: dataset.spring_node_ids,
+        node_coordinates: dataset.node_coordinates,
+        geos_runtime: dataset.geos_runtime,
         ways: dataset.ways,
         relations: dataset.relations,
         main_way_ids: serde_json::from_value(graph["main_way_ids"].clone())

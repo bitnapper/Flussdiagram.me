@@ -134,8 +134,38 @@ def prepared(case):
             model.passages[0].osm_id = 31
         if case == "flowline_terminal":
             model.mouth_receiver = NS(object_type="way", osm_id=30, name=None)
+    if case.startswith("water_geometry_"):
+        model.main_path = [1, 2, 3]
+        for node_id, lon, lat in [
+            (1, 0, 2), (2, 2, 2), (3, 4, 2), (4, 4, 4), (5, 0, 4),
+            (6, 0, 0), (7, 4, 0), (8, 1, 1), (9, 1, 3), (10, 3, 3), (12, 3, 1),
+        ]:
+            dataset.nodes[node_id] = OsmNode(node_id, lon, lat)
+        dataset.ways[30] = OsmWay(30, [1, 6, 7, 3, 4, 5, 1], {"natural": "water", "water": "lake"})
+        dataset.ways[10].tags["waterway"] = "flowline"
+        model.passages = [RiverPassage("way", 30, "lake", None, 1, 3, 0., 4.)]
+        if case == "water_geometry_outside":
+            dataset.nodes[2].lat = 5
+        if case == "water_geometry_boundary_touch":
+            dataset.nodes[2].lat = 4
+        if case == "water_geometry_invalid":
+            dataset.ways[30].node_ids = [1, 7, 4, 3, 6, 5, 1]
+        if case in {"water_geometry_island", "water_geometry_open_inner"}:
+            dataset.ways[31] = OsmWay(31, [8, 9, 10, 12, 8], {})
+            if case == "water_geometry_open_inner":
+                dataset.ways[31].node_ids.pop()
+            dataset.relations[32] = OsmRelation(32, {"type": "multipolygon"}, [
+                {"type": "way", "ref": 30, "role": "outer"},
+                {"type": "way", "ref": 31, "role": "inner"},
+            ])
+            model.passages[0].object_type = "relation"
+            model.passages[0].osm_id = 32
     return dataset, result, model
 
+
+WATER_GEOMETRY_CASES = ["water_geometry_inside", "water_geometry_outside",
+                        "water_geometry_boundary_touch", "water_geometry_island",
+                        "water_geometry_open_inner", "water_geometry_invalid"]
 
 FLOWLINE_CASES = ["flowline_valid", "flowline_wrong_type", "flowline_unsplit",
                   "flowline_missing_shore", "flowline_multipolygon",
@@ -152,7 +182,7 @@ CASES = ["base", "multiple", "missing", "duplicate", "unsupported", "untyped", "
          "repeated_path", "missing_way", "named", "named_duplicate", "named_multi", "named_qt",
          "named_empty_qt", "named_fish", "named_empty", "named_missing", "named_relation",
          "named_partial", "named_relation_qt", "named_relation_way_qt", "sources", "objects",
-         "diagnostics", "zero_parent", "null_parent", "null_reason", "identity_fallback", *MOUTH_CASES, *SPRING_CASES, *FLOWLINE_CASES]
+         "diagnostics", "zero_parent", "null_parent", "null_reason", "identity_fallback", *MOUTH_CASES, *SPRING_CASES, *FLOWLINE_CASES, *WATER_GEOMETRY_CASES]
 
 
 @pytest.mark.parametrize("case", MOUTH_CASES)
@@ -193,6 +223,21 @@ def test_standing_water_passage_flowline(case):
         assert (finding.severity, finding.object_type, finding.osm_id) == ("warning", "way", 30)
         assert finding.details == {"endpoint_node_ids": [1, 3],
                                    "missing_boundary_node_ids": [3] if case == "flowline_missing_shore" else []}
+    else:
+        assert not findings
+
+
+@pytest.mark.parametrize("case", WATER_GEOMETRY_CASES)
+def test_water_geometry_finding(case):
+    dataset, result, model = prepared(case)
+    findings = [f for f in qa.collect_osm_qa_findings(dataset, result, model)
+                if f.code == "standing_water_passage_leaves_water"]
+    if case in {"water_geometry_outside", "water_geometry_island"}:
+        finding, = findings
+        assert finding.severity == "warning"
+        assert finding.details == {"endpoint_node_ids": [1, 3]}
+        assert (finding.object_type, finding.osm_id) == (
+            ("relation", 32) if case == "water_geometry_island" else ("way", 30))
     else:
         assert not findings
 

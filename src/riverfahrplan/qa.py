@@ -475,6 +475,54 @@ def collect_osm_qa_findings(dataset, result, model, *, backend="python", rust_co
                    retained_model_key=retained_model_key, prepared_qa=prepared_qa)
 
 
+def _passage_leaves_water(dataset, passage, segment):
+    from math import isfinite
+
+    from shapely.errors import GEOSException
+    from shapely.geometry import LineString, Polygon
+    from .areas import _relation_polygon
+
+    def coordinates(ids):
+        points = [(dataset.nodes[n].lon, dataset.nodes[n].lat) for n in ids if n in dataset.nodes]
+        if len(points) == len(ids) and all(isfinite(c) for point in points for c in point):
+            return points
+        return None
+
+    route = coordinates(segment)
+    if route is None:
+        return False
+    try:
+        if passage.object_type == "way":
+            ids = dataset.ways[passage.osm_id].node_ids
+            if len(ids) < 4 or ids[0] != ids[-1] or (ring := coordinates(ids)) is None:
+                return False
+            area = Polygon(ring)
+        else:
+            relation = dataset.relations[passage.osm_id]
+            ends = {"outer": Counter(), "inner": Counter()}
+            for member in relation.members:
+                role = member.get("role") or "outer"
+                if member.get("type") != "way":
+                    return False
+                if role not in ends:
+                    continue
+                try:
+                    ref = int(member.get("ref"))
+                except (TypeError, ValueError, OverflowError):
+                    return False
+                way = dataset.ways.get(ref) if type(ref) is int else None
+                if way is None or len(way.node_ids) < 2 or coordinates(way.node_ids) is None:
+                    return False
+                ends[role].update((way.node_ids[0], way.node_ids[-1]))
+            if any(count % 2 for group in ends.values() for count in group.values()):
+                return False
+            area = _relation_polygon(dataset, relation)
+        return bool(area is not None and not area.is_empty and area.is_valid
+                    and LineString(route).difference(area).length > 0)
+    except GEOSException:
+        return False
+
+
 def _flowline_findings(dataset, result, model, main_index):
     """Check the OSM topology of modeled through-passages."""
     for passage in model.passages:
@@ -521,6 +569,16 @@ def _flowline_findings(dataset, result, model, main_index):
             and (way.node_ids == segment or way.node_ids == segment[::-1])
             for way_id in result.main_way_ids
         )
+        if not missing and _passage_leaves_water(dataset, passage, segment):
+            yield QaFinding(
+                "standing_water_passage_leaves_water",
+                f"Durchfluss durch OSM-{passage.object_type} {passage.osm_id} "
+                "verlässt zwischen Ein- und Auslauf die Wasserfläche",
+                wikidata_id=model.wikidata_id,
+                object_type=passage.object_type,
+                osm_id=passage.osm_id,
+                details={"endpoint_node_ids": endpoints},
+            )
         if has_flowline:
             continue
         message = ("Uferknoten an Ein- und Auslauf prüfen" if missing else
