@@ -29,6 +29,34 @@ def _run_node(source):
 
 
 @pytest.mark.skipif(NODE is None, reason="Node.js is not available")
+def test_debug_map_marks_main_stem_without_mouth_receiver_as_error():
+    source = r'''
+const assert = require('node:assert/strict');
+const fs = require('node:fs'), vm = require('node:vm');
+const app = fs.readFileSync(__APP__, 'utf8');
+function extract(name) {
+  const start = app.indexOf('  function ' + name + '(');
+  return app.slice(start, app.indexOf('\n  function ', start + 10));
+}
+const context = {};
+vm.createContext(context);
+vm.runInContext(['featureIdentityKeys', 'findingIdentities', 'qaFeatures'].map(extract).join('\n'), context);
+const stem = {properties: {feature_type: 'main_stem', mouth_node_id: 10}};
+const branch = {properties: {feature_type: 'branch', osm_node_ids: [20]}};
+const geometry = {features: [stem, branch]};
+const problem = {code: 'missing_mouth_receiver', severity: 'error', object_type: 'node', osm_id: 10};
+const features = context.qaFeatures(geometry, [problem]);
+assert.equal(features.length, 1);
+assert.equal(features[0].properties.feature_type, 'main_stem');
+assert.equal(features[0].properties.qa_severity, 'error');
+assert.equal(stem.properties.qa_severity, undefined);
+assert.equal(context.qaFeatures(geometry, []).length, 0);
+console.log(JSON.stringify(true));
+'''
+    assert _run_node(source.replace("__APP__", json.dumps(str(APP_JS)))) is True
+
+
+@pytest.mark.skipif(NODE is None, reason="Node.js is not available")
 def test_osm_only_river_hash_resolves_to_internal_diagram_id():
     module = json.dumps(str(RIVER_IDS_JS))
     result = _run_node(

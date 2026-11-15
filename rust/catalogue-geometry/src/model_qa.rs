@@ -160,6 +160,21 @@ fn build(r: Request) -> Result<Value, String> {
     let m = &r.model;
     let qid = &m.wikidata_id;
     let mut out = Vec::new();
+    if let Some(mouth_id) = m.mouth_node_id.filter(|id| {
+        m.mouth_receiver.is_none() && m.main_path.first() == Some(id) && nodes.contains(id)
+    }) {
+        out.push(finding(
+            "missing_mouth_receiver",
+            format!(
+                "Am Endknoten {mouth_id} wurde im OSM-Extrakt kein Anschluss an ein Fließgewässer, ein stehendes Gewässer oder das Meer erkannt."
+            ),
+            "error",
+            qid,
+            Some("node"),
+            Some(mouth_id),
+            Value::Null,
+        ));
+    }
     let target: Vec<_> = r
         .relations
         .iter()
@@ -865,4 +880,49 @@ fn build_dataset(
 pub fn run() -> Result<Value, String> {
     let request = crate::worker_protocol::read_request().map_err(|e| e.to_string())?;
     build(request)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn missing_mouth_receiver_is_error_at_the_main_path_end() {
+        let mut request = json!({
+            "schema_version": 46,
+            "node_ids": [10, 11],
+            "ways": [{"key":20,"nodes":[11,10],"tags":{"waterway":"stream"}}],
+            "relations": [],
+            "main_way_ids": [20],
+            "main_edges": [[10, 11]],
+            "model": {
+                "wikidata_id": "W20",
+                "main_path": [10, 11],
+                "mouth_node_id": 10,
+                "mouth_receiver": null,
+                "branches": [],
+                "source_branches": [],
+                "passages": [],
+                "metadata": {}
+            }
+        });
+        let qa = |input: &Value| build(serde_json::from_value(input.clone()).unwrap()).unwrap();
+        let result = qa(&request);
+        let findings = result["findings"].as_array().unwrap();
+        assert_eq!(findings.len(), 1);
+        assert_eq!(findings[0]["code"], "missing_mouth_receiver");
+        assert_eq!(findings[0]["severity"], "error");
+        assert_eq!(findings[0]["object_type"], "node");
+        assert_eq!(findings[0]["osm_id"], 10);
+
+        for (object_type, kind) in [("way", "river"), ("relation", "lake"), ("way", "sea")] {
+            request["model"]["mouth_receiver"] =
+                json!({"object_type":object_type,"osm_id":30,"kind":kind});
+            assert_eq!(qa(&request)["findings"], json!([]), "{kind}");
+        }
+
+        request["model"]["mouth_receiver"] = Value::Null;
+        request["model"]["mouth_node_id"] = json!(11);
+        assert_eq!(qa(&request)["findings"], json!([]));
+    }
 }
