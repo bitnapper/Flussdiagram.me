@@ -648,6 +648,7 @@
       "duplicate_main_relation_members",
       "unsupported_main_waterway_type",
       "missing_main_way_nodes",
+      "missing_mouth_receiver",
       "disconnected_main_relation",
       "reversed_main_way",
       "mixed_main_way_direction"
