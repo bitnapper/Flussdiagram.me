@@ -24,12 +24,18 @@ class DomNode {
   closest(selector) { return selector.includes("[role='link']") ? null : this.objectElement || null; }
   querySelector() { return null; }
   contains(node) { return this.children.includes(node); }
+  before(...items) {
+    const siblings = elements.objectMetadata.children;
+    siblings.splice(siblings.indexOf(this), 0, ...items);
+  }
   addEventListener(name, fn) { this.listeners[name]=fn; }
   scrollIntoView() { this.scrolled++; }
 }
 const elements = {objectMetadata:new DomNode('div'), objectSection:new DomNode('section'), diagram:new DomNode('svg')};
 const state = {selectedObject:null,selectedRiver:null,debugMode:false};
-const context = {Node:DomNode,Element:DomNode,document:{createElement:tag=>new DomNode(tag),createDocumentFragment:()=>new DomNode()},
+const context = {Node:DomNode,Element:DomNode,URL,
+  DOMParser:class {parseFromString(text) {return {body:{childNodes:[{nodeType:3,textContent:text}]}};}},
+  document:{createElement:tag=>new DomNode(tag),createDocumentFragment:()=>new DomNode(),createTextNode:text=>text},
   elements,state,metadataApi,diagramObjectSelector:'[data-osm-node-id], [data-osm-way-id], [data-osm-relation-id]',
   updateOsmMapLink:()=>context.mapLinkUpdates++,mapLinkUpdates:0,
   osmEditor:{webEditUrl:()=>null},editPosition:()=>null,
@@ -45,6 +51,8 @@ vm.runInContext([
   section('  function osmObjectLink(', '  function osmObjectLabel('),
   section('  function osmMetadataObjects(', '  function osmRiverNameObjects('),
   section('  function osmRecordsForObject(', '  function renderRiverMetadata('),
+  section('  function externalLink(', '\n  }') + '\n  }',
+  section('  function safeHttpsUrl(', '  async function loadWikidataImage('),
   section('  function objectCandidates(', '  function renderDebugFindings('),
   section('  function diagramObjectFromTarget(', '  function osmIdentityKeys('),
   section('  function showObjectMetadata(', '  function setRiverHash('),
@@ -104,4 +112,57 @@ for (const [index,c] of cases.entries()) {
   state.debugMode=false;
 }
 assert.equal(context.mapLinkUpdates,cases.length*2);
+
+async function verifyImages() {
+  assert.deepEqual(metadataApi.osmImageCandidates([
+    {wikimedia_commons:'File:Wehr_Übung.jpg'},
+    {image:'https://commons.wikimedia.org/wiki/File%3AWehr_%C3%9Cbung.jpg'},
+    {image:'https://commons.wikimedia.org/wiki/Special:FilePath/Stauwehr.jpg'},
+    {image:'https://upload.wikimedia.org/wikipedia/commons/thumb/a/a1/Tor.jpg/300px-Tor.jpg'},
+    {image:'https://commons.wikimedia.org/w/index.php?title=File%3AWeg.jpg'},
+    {wikimedia_commons:'Category:Wehre',image:'https://example.org/Wehr.jpg'},
+    {image:'https://commons.wikimedia.org.example.org/wiki/File:Fake.jpg'},
+    {image:'https://commons.wikimedia.org/wiki/File:%E9.jpg'},
+    {image:'File:Title.jpg|Category:Fake'},
+  ]), ['Wehr Übung.jpg','Stauwehr.jpg','Tor.jpg','Weg.jpg']);
+  const picture = {filename:'Wehr Übung.jpg',width:800,height:600,
+    thumbUrl:'https://upload.wikimedia.org/thumb.jpg',
+    descriptionUrl:'https://commons.wikimedia.org/wiki/File:Wehr_Übung.jpg',
+    artistHtml:'Testfotografin',licenseName:'CC BY-SA 4.0',
+    licenseUrl:'https://creativecommons.org/licenses/by-sa/4.0/'};
+  const pending = [];
+  context.commonsClient = {loadMany(files) {
+    return new Promise((resolve, reject)=>pending.push({files:[...files],resolve,reject}));
+  }};
+  const weir={node_id:1,label:'Testwehr',tags:{image:'File:Objekt.jpg'}};
+  const bridge={node_id:2,label:'Testbrücke'};
+  const river={metadata:{osm_objects:[
+    raw('node',1,{wikimedia_commons:'File:Wehr_Übung.jpg'}),
+    raw('node',2,{image:'https://commons.wikimedia.org/wiki/File:Brücke.jpg'}),
+    raw('node',3,{image:'File:Fremdes Objekt.jpg'})
+  ]}};
+  state.selectedRiver=river;
+  context.showObjectMetadata(bridge,river,false);
+  context.showObjectMetadata(weir,river,false);
+  assert.deepEqual(pending.map(({files})=>files), [['Brücke.jpg'],['Objekt.jpg','Wehr Übung.jpg']]);
+  pending[1].resolve([picture]);
+  pending[0].resolve([{...picture,filename:'Brücke.jpg'}]);
+  await Promise.resolve();
+  const panel=elements.objectMetadata.children;
+  assert.deepEqual(panel.map(node=>node.tag), ['p','dl','figure','details']);
+  const figure=panel[2], [link,caption]=figure.children;
+  const photo=link.children[0];
+  assert.equal(figure.className,'wikidata-image');
+  assert.equal(photo.src,picture.thumbUrl);
+  assert.equal(photo.alt,'Testwehr: Bild aus Wikimedia Commons');
+  assert.equal(photo.referrerPolicy,'no-referrer');
+  assert.equal(link.href,picture.descriptionUrl);
+  assert.match(caption.textContent,/Testfotografin.*CC BY-SA 4\.0.*Wikimedia Commons/);
+  assert.equal(panel[3].children[1].textContent,JSON.stringify(weir,null,2));
+  context.showObjectMetadata(bridge,river,false);
+  pending[2].reject(new Error('Commons unavailable'));
+  await Promise.resolve();
+  assert.deepEqual(elements.objectMetadata.children.map(node=>node.tag), ['p','dl','details']);
+}
+verifyImages().catch(error=>{console.error(error);process.exitCode=1;});
 ''', str(web / 'app.js'), str(web / 'metadata.js')], check=True)
