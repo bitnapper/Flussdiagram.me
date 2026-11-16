@@ -58,7 +58,7 @@
 
   function osmNames(records) {
     return (records || []).flatMap((record) => Object.entries(record.tags || {})
-      .filter(([key, value]) => value && (
+      .filter(([key, value]) => value && !/:source(?:$|:)/.test(key) && (
         nameKeys.includes(key) || key.startsWith("name:")
       ))
       .flatMap(([key, value]) => splitNames(value).map((name) => ({
