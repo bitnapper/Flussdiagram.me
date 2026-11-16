@@ -150,6 +150,11 @@ JOSM is made until the user activates it. JOSM Remote Control must be enabled
 locally. The expert flag is preserved when selecting another river or returning
 to the overview.
 
+When an OSM object is opened, Wikimedia Commons file references in its
+`image` and `wikimedia_commons` tags are loaded through the same Commons
+client. The preview, creator, licence, and source link appear in the object
+panel above its raw attributes.
+
 If Wikidata provides one or more `P18` images, the browser asks the configured
 Commons API for their dimensions plus thumbnail, creator, licence, and
 file-description URL in one request. It prefers the first landscape or square

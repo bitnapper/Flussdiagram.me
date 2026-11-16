@@ -2017,14 +2017,14 @@
     return Boolean(target.textContent.trim());
   }
 
-  function renderWikidataImage(river, imageData) {
+  function renderCommonsImage(subject, imageData) {
     const figure = document.createElement("figure");
     figure.className = "wikidata-image";
     const link = externalLink(imageData.descriptionUrl, imageData.filename);
     link.className = "wikidata-image-link";
     const image = document.createElement("img");
     image.src = imageData.thumbUrl;
-    image.alt = imageData.caption || `${river.name}: Bild aus Wikimedia Commons`;
+    image.alt = imageData.caption || `${subject}: Bild aus Wikimedia Commons`;
     image.loading = "lazy";
     image.decoding = "async";
     image.referrerPolicy = "no-referrer";
@@ -2067,7 +2067,7 @@
         const images = await commonsClient.loadMany(candidates);
         const imageData = metadataApi.choosePreferredImage(images);
         if (imageData && requestId === state.requestId && state.selectedRiver === river) {
-          elements.riverImage.replaceChildren(renderWikidataImage(river, imageData));
+          elements.riverImage.replaceChildren(renderCommonsImage(river.name, imageData));
           return;
         }
       } catch (error) {
@@ -2360,6 +2360,25 @@
     pre.textContent = JSON.stringify(record, null, 2);
     details.append(heading, pre);
     elements.objectMetadata.append(summary, metadata, details);
+    const candidates = metadataApi.osmImageCandidates([
+      record, record.tags, ...osmRecords.map((osmRecord) => osmRecord.tags)
+    ]);
+    if (candidates.length) {
+      commonsClient.loadMany(candidates).then((images) => {
+        if (
+          state.selectedObject !== record || state.selectedRiver !== river ||
+          !elements.objectMetadata.contains(details)
+        ) {
+          return;
+        }
+        const image = metadataApi.choosePreferredImage(images);
+        if (image) {
+          details.before(renderCommonsImage(summary.textContent, image));
+        }
+      }).catch(() => {
+        // Keep the object details available if Commons cannot be reached.
+      });
+    }
     elements.objectSection.hidden = false;
     if (scroll) {
       elements.objectSection.scrollIntoView({ block: "nearest" });

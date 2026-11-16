@@ -811,6 +811,52 @@
       .toLocaleLowerCase("und");
   }
 
+  function commonsFilename(value) {
+    if (typeof value !== "string") {
+      return null;
+    }
+    let reference = value.trim();
+    if (/^https?:\/\//i.test(reference)) {
+      try {
+        const url = new URL(reference);
+        if (url.host === "commons.wikimedia.org") {
+          reference = url.pathname === "/w/index.php"
+            ? url.searchParams.get("title") || ""
+            : decodeURIComponent(url.pathname.match(/^\/wiki\/(.+)$/)?.[1] || "");
+          reference = reference.replace(/^Special:(?:FilePath|Redirect\/file)\//i, "File:");
+        } else if (url.host === "upload.wikimedia.org") {
+          const filename = url.pathname.match(
+            /^\/wikipedia\/commons\/(?:thumb\/)?[a-f0-9]\/[a-f0-9]{2}\/([^/]+)(?:\/[^/]+)?$/
+          )?.[1];
+          reference = filename ? "File:" + decodeURIComponent(filename) : "";
+        } else {
+          return null;
+        }
+      } catch {
+        return null;
+      }
+    }
+    const filename = reference.match(/^(?:File|Image|Datei):(.+)$/i)?.[1]
+      .replace(/_/g, " ").trim();
+    return filename && !/[/\\#<>[\]{}|\p{Cc}]/u.test(filename) ? filename : null;
+  }
+
+  function osmImageCandidates(tagSets) {
+    const files = new Map();
+    for (const tags of tagSets) {
+      for (const key of ["image", "wikimedia_commons"]) {
+        const filename = commonsFilename(tags?.[key]);
+        if (filename) {
+          const normalised = normalisedFilename(filename);
+          if (!files.has(normalised)) {
+            files.set(normalised, filename);
+          }
+        }
+      }
+    }
+    return [...files.values()];
+  }
+
   function imageCandidate(value) {
     if (typeof value === "string") {
       return { filename: value, caption: null };
@@ -1069,6 +1115,7 @@
     normaliseCommonsImage,
     normaliseCommonsImages,
     normaliseEntity,
+    osmImageCandidates,
     osmNames,
     osmWaterbodyIds,
     preferredLanguages
