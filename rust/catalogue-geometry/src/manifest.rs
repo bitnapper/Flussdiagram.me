@@ -226,8 +226,19 @@ fn is_main_osm_object(record: &Value) -> bool {
 
 pub(crate) fn osm_search_names(model: &Value) -> BTreeSet<&str> {
     const KEYS: [&str; 13] = [
-        "name", "name:de", "name:en", "nickname", "full_name", "short_name", "alt_name",
-        "old_name", "official_name", "loc_name", "reg_name", "nat_name", "int_name",
+        "name",
+        "name:de",
+        "name:en",
+        "nickname",
+        "full_name",
+        "short_name",
+        "alt_name",
+        "old_name",
+        "official_name",
+        "loc_name",
+        "reg_name",
+        "nat_name",
+        "int_name",
     ];
     let mut names = BTreeSet::new();
     let primary_name = model["name"].as_str();
