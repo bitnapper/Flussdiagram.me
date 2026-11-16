@@ -206,6 +206,16 @@ def test_osm_map_link_tracks_view_and_selected_object():
     }
 
 
+def test_name_comparison_is_only_in_debug_for_all_waterways():
+    app = APP_JS.read_text(encoding="utf-8")
+    html = (APP_JS.parent / "index.html").read_text(encoding="utf-8")
+
+    assert "river-name-summary" not in html
+    assert html.index('id="debug-section"') < html.index('id="debug-name-comparison"')
+    assert "Abweichende Namen" not in app
+    assert "renderNameComparison(osmEntries, data.names)" in app
+
+
 @pytest.mark.skipif(NODE is None, reason="Node.js is not available")
 def test_metadata_helpers_compare_names_conservatively():
     module = json.dumps(str(METADATA_JS))
@@ -226,8 +236,7 @@ def test_metadata_helpers_compare_names_conservatively():
         console.log(JSON.stringify({{
           languages,
           osmValues: osm.map((entry) => entry.value),
-          statuses: api.compareNames(osm, wikidata).map((group) => group.status),
-          differences: api.differingNames(osm, wikidata)
+          statuses: api.compareNames(osm, wikidata).map((group) => group.status)
         }}));
         """
     )
@@ -236,10 +245,6 @@ def test_metadata_helpers_compare_names_conservatively():
         "languages": ["de-de", "de", "pl", "en"],
         "osmValues": ["Zillier-Bach", "Altfluss", "Alter Fluss"],
         "statuses": ["variant", "osm_only", "osm_only", "wikidata_only"],
-        "differences": {
-            "osm": ["Zillier-Bach", "Altfluss", "Alter Fluss"],
-            "wikidata": ["Zillierbach", "Neufluss"],
-        },
     }
 
 
@@ -791,7 +796,6 @@ class Element {
 const elements = {
   riverIdentifiers: new Element('dl'),
   riverMetadata: new Element('dl'),
-  riverNameSummary: new Element('div'),
 };
 const context = {
   elements,
@@ -1510,7 +1514,7 @@ class Node {
 }
 const document={createElement:()=>new Node(), createDocumentFragment:()=>new Node()};
 const rows=[];
-const ctx={document,elements:{riverIdentifiers:new Node(),riverMetadata:new Node(),riverNameSummary:new Node()},
+const ctx={document,elements:{riverIdentifiers:new Node(),riverMetadata:new Node()},
  addMetadataRow:(list,label,value)=>rows.push({label,value})};
 vm.createContext(ctx);
 const render=extract('renderRiverMetadata').split('    const osmWaterbodyIds =')[0]+'\n  }';
@@ -1559,13 +1563,25 @@ const state = {selectedRiver: river, wikidataQaFindings: [], wikidataOperators: 
   selectedRiverId: 'Q1', manifestByQid: new Map()};
 let renders = 0;
 const stub = () => {};
-const element = {replaceChildren: stub, append: stub};
+const nameTable = {};
+const publicContent = [];
+const debugContent = [];
 const context = {
-  state, elements: {wikidataMetadata: element, debugNameComparison: element},
+  state,
+  elements: {
+    wikidataMetadata: {
+      replaceChildren: () => { publicContent.length = 0; },
+      append: (...nodes) => publicContent.push(...nodes)
+    },
+    debugNameComparison: {
+      replaceChildren: (...nodes) => debugContent.splice(0, debugContent.length, ...nodes)
+    }
+  },
   document: {createElement: () => ({})}, renderDebugFindings: () => { ++renders; },
+  renderNameComparison: () => nameTable,
 };
 for (const name of [
-  'osmNameTags', 'renderNameSummary', 'renderNameComparison',
+  'osmNameTags',
   'renderWikidataIdentifiers', 'loadWikidataImage', 'renderWikidataMeasurements',
   'renderMetadataLinks', 'renderFactComparison',
 ]) context[name] = stub;
@@ -1579,6 +1595,8 @@ vm.runInContext(['operatorQaFindings', 'riverQaFindings', 'osmMetadataObjects', 
 const result = normalise({P31: [claim('Q2')], P17: [claim('Q3')]});
 assert.equal(context.riverQaFindings(river).length, 1);
 context.renderWikidataResult(river, result, 1);
+assert.deepEqual(debugContent, [nameTable]);
+assert.ok(!publicContent.includes(nameTable));
 assert.equal(renders, 0);
 const findings = context.riverQaFindings(river);
 assert.equal(findings.length, 2);
@@ -1591,6 +1609,8 @@ assert.equal(renders, 1);
 state.selectedRiver = lake;
 state.wikidataQaFindings = [];
 context.renderWikidataResult(lake, result, 2);
+assert.deepEqual(debugContent, [nameTable]);
+assert.ok(!publicContent.includes(nameTable));
 assert.equal(renders, 2);
 assert.equal(context.riverQaFindings(lake).length, 0);
 state.manifestByQid.set('Q1', {river_id: 'Q1', osm_way_ids: [20, 21]});
