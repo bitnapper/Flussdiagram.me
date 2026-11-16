@@ -48,7 +48,6 @@
     catchmentView: document.getElementById("catchment-view"),
     riverIdentifiers: document.getElementById("river-identifiers"),
     riverMetadata: document.getElementById("river-metadata"),
-    riverNameSummary: document.getElementById("river-name-summary"),
     wikidataMetadata: document.getElementById("wikidata-metadata"),
     objectSection: document.getElementById("object-section"),
     objectMetadata: document.getElementById("object-metadata"),
@@ -1096,34 +1095,6 @@
     return metadataApi.osmWaterbodyIds(osmMetadataObjects(river));
   }
 
-  function renderNameSummary(osmEntries, wikidataEntries) {
-    elements.riverNameSummary.replaceChildren();
-    const differences = metadataApi.differingNames(osmEntries, wikidataEntries);
-    if (differences.osm.length) {
-      const value = document.createDocumentFragment();
-      value.append(differences.osm.join("; "));
-      if (state.expertMode) {
-        const records = metadataApi.compareNames(osmEntries, wikidataEntries)
-          .filter((group) => group.status !== "exact")
-          .flatMap((group) => group.osm.map((entry) => entry.record));
-        const editLinks = expertNameEditLinks(records);
-        if (editLinks) value.append(" ", editLinks);
-      }
-      addMetadataRow(
-        elements.riverNameSummary,
-        "Abweichende Namen (OSM)",
-        value
-      );
-    }
-    if (differences.wikidata.length) {
-      addMetadataRow(
-        elements.riverNameSummary,
-        "Abweichende Namen (Wikidata)",
-        differences.wikidata.join("; ")
-      );
-    }
-  }
-
   function osmRecordsForObject(river, record) {
     const identities = new Set();
     const add = (type, id) => {
@@ -1153,7 +1124,6 @@
   function renderRiverMetadata(entry, river) {
     elements.riverIdentifiers.replaceChildren();
     elements.riverMetadata.replaceChildren();
-    elements.riverNameSummary.replaceChildren();
     if (river.wikidata_id) {
       addMetadataRow(elements.riverIdentifiers, "Wikidata-ID", wikidataLink(river.wikidata_id));
     }
@@ -1508,6 +1478,10 @@
       result.className = "comparison-result";
       if (group.osm.length) {
         osm.append(osmComparisonCell(group.osm));
+        if (state.expertMode && group.status !== "exact") {
+          const editLinks = expertNameEditLinks(group.osm.map((entry) => entry.record));
+          if (editLinks) osm.append(editLinks);
+        }
       } else {
         osm.textContent = "—";
       }
@@ -2142,7 +2116,6 @@
     note.className = "metadata-note";
     note.textContent = "Wikidata-Daten wurden beim Öffnen dieser Ansicht live geladen.";
     const osmEntries = osmNameTags(osmRiverNameObjects(river));
-    renderNameSummary(osmEntries, data.names);
     elements.debugNameComparison.replaceChildren(
       renderNameComparison(osmEntries, data.names)
     );
