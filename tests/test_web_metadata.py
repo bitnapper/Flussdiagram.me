@@ -1720,3 +1720,32 @@ console.log(JSON.stringify(true));
 '''
     assert _run_node(source.replace("__MODULE__", json.dumps(str(METADATA_JS)))
                            .replace("__APP__", json.dumps(str(APP_JS)))) is True
+
+
+@pytest.mark.skipif(NODE is None, reason="Node.js is not available")
+def test_osm_names_exclude_source_tags():
+    module = json.dumps(str(METADATA_JS))
+    result = _run_node(
+        f"""
+        require({module});
+        const osm = globalThis.RIVERFAHRPLAN_METADATA.osmNames([{{
+          object_type: "way",
+          osm_id: 1,
+          tags: {{
+            name: "Testbach",
+            alt_name: "Alter Bach",
+            "name:en": "Test Brook",
+            "name:source": "Messtischblatt 4129: Bad Harzburg (Auflage 1934).",
+            "name:de:source": "Karte",
+            "name:source:date": "1934",
+            "alt_name:source": "Archiv"
+          }}
+        }}]);
+        console.log(JSON.stringify(osm.map((entry) => [entry.key, entry.value])));
+        """
+    )
+    assert result == [
+        ["name", "Testbach"],
+        ["alt_name", "Alter Bach"],
+        ["name:en", "Test Brook"],
+    ]
