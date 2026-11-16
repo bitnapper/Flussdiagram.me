@@ -118,6 +118,11 @@ fn water_entry(v: &Value) -> String {
             object(&v["artifacts"], &["river_json", "geojson", "svg"]),
         ),
     ]);
+    for key in ["mouth_receiver_name", "search_names"] {
+        if let Some(value) = v.get(key) {
+            fields.push((key, encode(value)));
+        }
+    }
     named_raw(fields)
 }
 fn read(path: &Path, limit: u64) -> Result<String, String> {
@@ -228,7 +233,7 @@ fn prepare(r: &Request, rows: &[Value], base: &str, water: &Value) -> Result<Pre
         .as_ref()
         .map(|w| website::prepare(w, r.file_limit_bytes))
         .transpose()?;
-    let signature = hash(&json!({"schema_version":1,"base":base,"rivers":selected,
+    let signature = hash(&json!({"schema_version":2,"base":base,"rivers":selected,
         "region_bbox":r.publication_bbox.or(r.selection.as_ref().and_then(|s|s.region_bbox)),
         "website":web.as_ref().map(|w|&w.signature),"waterbodies_enabled":r.waterbodies,"waterbody_files":water.get("files")}));
     Ok(Preparation {

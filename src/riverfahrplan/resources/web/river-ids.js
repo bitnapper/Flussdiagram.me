@@ -52,7 +52,7 @@
   }
 
   function entriesFromWebIndex(index) {
-    return index.rivers.map(([qid, name, relations, ways, lawa, directory, kind, connectedRiverIds, diagramAvailable, receiver, mouthWayId]) => ({
+    return index.rivers.map(([qid, name, relations, ways, lawa, directory, kind, connectedRiverIds, diagramAvailable, receiver, mouthWayId, searchNames]) => ({
       wikidata_id: qid.startsWith("Q") ? qid : null,
       ...(qid.startsWith("Q") ? {} : { river_id: qid }),
       ...(kind ? { entity_kind: kind, connected_river_ids: connectedRiverIds || [],
@@ -60,6 +60,7 @@
       name, osm_relation_ids: relations, osm_way_ids: ways, lawa_ids: lawa,
       ...(receiver ? { mouth_receiver_name: receiver } : {}),
       ...(mouthWayId ? { mouth_way_id: mouthWayId } : {}),
+      ...(Array.isArray(searchNames) ? { search_names: searchNames } : {}),
       artifacts: {
         geojson: `${directory || `rivers/${qid}`}/${qid}.geojson`,
         river_json: `${directory || `rivers/${qid}`}/${kind === "waterbody" ? "waterbody.json" : "river.json"}`,
@@ -123,25 +124,39 @@
 
   function searchText(value) {
     return String(value || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "")
-      .toLocaleLowerCase("de").replace(/ß/g, "ss").trim();
+      .toLocaleLowerCase("de").replace(/ß/g, "ss").trim().replace(/\s+/g, " ");
   }
 
   function buildSearchIndex(entries) {
     return entries.slice().sort((a, b) => a.name.localeCompare(b.name, "de"))
       .map((entry) => ({
         entry,
+        name: searchText(entry.name),
+        aliases: (entry.search_names || []).map(searchText),
         text: searchText([entry.name, entry.wikidata_id, ...(entry.lawa_ids || [])].filter(Boolean).join(" ")),
         receiver: searchText(entry.mouth_receiver_name)
       }));
   }
 
   function searchIndex(index, query) {
-    const words = searchText(query).split(/\s+/).filter(Boolean);
-    return index.filter(({ text, receiver }) =>
-      words.every((word) => text.includes(word)) ||
+    const normalized = searchText(query);
+    const words = normalized.split(" ").filter(Boolean);
+    const exactNames = [];
+    const exactAliases = [];
+    const partial = [];
+    const matches = (text, receiver) => words.every((word) => text.includes(word)) ||
       (words.length > 1 && receiver && words.some((word) => text.includes(word)) &&
-        words.every((word) => text.includes(word) || receiver.includes(word)))
-    ).map((record) => record.entry);
+        words.every((word) => text.includes(word) || receiver.includes(word)));
+    for (const { entry, name, aliases, text, receiver } of index) {
+      if (name === normalized) {
+        exactNames.push(entry);
+      } else if (aliases.includes(normalized)) {
+        exactAliases.push(entry);
+      } else if (matches(text, receiver) || aliases.some((alias) => matches(alias, receiver))) {
+        partial.push(entry);
+      }
+    }
+    return exactNames.concat(exactAliases, partial);
   }
 
   const api = {

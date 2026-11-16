@@ -407,8 +407,12 @@ fn build(r: Request) -> Result<Value, String> {
         }
         read_seconds += read_started.elapsed().as_secs_f64();
         let ports_started = std::time::Instant::now();
+        let model_value = value(&model)?;
+        let names = crate::manifest::osm_search_names(&model_value);
+        let search_names = (!names.is_empty()).then(|| json!(names));
+        let connections = model_value["connections"].clone();
         let result = crate::connected_waterbodies::publication_ports(
-            value(&model)?,
+            model_value,
             value(field(feature, "geometry")?)?,
             rivers,
             &ctx,
@@ -453,12 +457,12 @@ fn build(r: Request) -> Result<Value, String> {
         let mut entry = field(feature, "properties")?.clone();
         entry.set("bbox".into(), field(feature, "bbox")?.clone())?;
         entry.set("lawa_ids".into(), scalar(json!([]))?)?;
-        let connections = field(&model, "connections")?
+        let connection_ids = field(&model, "connections")?
             .array()?
             .iter()
             .map(|c| text(field(c, "river_id")?))
             .collect::<Result<Vec<_>, _>>()?;
-        entry.set("connected_river_ids".into(), scalar(json!(connections))?)?;
+        entry.set("connected_river_ids".into(), scalar(json!(connection_ids))?)?;
         let mut artifacts = object(&[
             ("river_json", json!(model_path)),
             ("geojson", json!(geo_path)),
@@ -468,6 +472,21 @@ fn build(r: Request) -> Result<Value, String> {
             artifacts.set("standalone_svg".into(), scalar(json!(standalone))?)?;
         }
         entry.set("artifacts".into(), artifacts)?;
+        if let Some(primary) = result["primary"].as_str() {
+            if let Some(receiver) = connections
+                .as_array()
+                .into_iter()
+                .flatten()
+                .find(|connection| connection["river_id"].as_str() == Some(primary))
+                .and_then(|connection| connection["name"].as_str())
+                .filter(|name| !name.is_empty())
+            {
+                entry.set("mouth_receiver_name".into(), scalar(json!(receiver))?)?;
+            }
+        }
+        if let Some(names) = search_names {
+            entry.set("search_names".into(), scalar(names)?)?;
+        }
         push(
             manifest
                 .get_mut("rivers")

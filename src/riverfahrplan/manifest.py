@@ -7,6 +7,11 @@ from .geojson import GEOJSON_SCHEMA_VERSION
 
 
 MANIFEST_SCHEMA_VERSION = 1
+OSM_SEARCH_NAME_KEYS = (
+    "name", "name:de", "name:en", "nickname", "full_name", "short_name",
+    "alt_name", "old_name", "official_name", "loc_name", "reg_name",
+    "nat_name", "int_name",
+)
 DIAGRAM_IDENTITY_KEYS = (
     "osm_node_ids",
     "osm_way_ids",
@@ -108,6 +113,21 @@ def _main_osm_objects(model):
     )
 
 
+def osm_search_names(model):
+    """Return distinct OSM name variants on the indexed waterway or waterbody."""
+    names = set()
+    for record in _main_osm_objects(model):
+        if record.get("object_type") not in {"way", "relation"}:
+            continue
+        tags = record.get("tags", {})
+        for key in OSM_SEARCH_NAME_KEYS:
+            value = tags.get(key)
+            if isinstance(value, str):
+                names.update(name for part in value.split(";") if (name := part.strip()))
+    names.discard(model.get("name"))
+    return sorted(names)
+
+
 def _lawa_ids(model):
     """Index OSM ref:fgkz values belonging to the main watercourse."""
     values = set()
@@ -194,6 +214,8 @@ def manifest_entry_python(case_dir, base_dir):
         mouth_way = model.get("metadata", {}).get("mouth_way_id")
         if type(mouth_way) is int and mouth_way in entry["osm_way_ids"]:
             entry["mouth_way_id"] = mouth_way
+    if names := osm_search_names(model):
+        entry["search_names"] = names
     return entry
 
 

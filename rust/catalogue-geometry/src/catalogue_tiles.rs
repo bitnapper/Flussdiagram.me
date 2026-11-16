@@ -201,6 +201,10 @@ fn rows(manifest: &Value) -> Result<Vec<Value>, String> {
             row.resize(10, Value::Null);
             row.push(json!(way));
         }
+        if let Some(names) = e["search_names"].as_array().filter(|names| !names.is_empty()) {
+            row.resize(11, Value::Null);
+            row.push(json!(names));
+        }
         rows.push(json!(row));
     }
     Ok(rows)

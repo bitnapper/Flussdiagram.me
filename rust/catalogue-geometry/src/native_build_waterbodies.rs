@@ -245,7 +245,7 @@ pub(super) fn cached(r: &Request, rows: &[Value], base: &str) -> Option<Value> {
         return None;
     }
     let successful = cache::successful_files(rows);
-    let signature = hash(&json!({"schema_version":1,"base":base,"rivers":successful}));
+    let signature = hash(&json!({"schema_version":2,"base":base,"rivers":successful}));
     reused(&r.output_path, &signature, r.file_limit_bytes)
 }
 
@@ -257,7 +257,7 @@ pub(super) fn publish(
     staging: &Path,
 ) -> Result<Value, String> {
     let successful = cache::successful_files(rows);
-    let signature = hash(&json!({"schema_version":1,"base":base_signature,"rivers":successful}));
+    let signature = hash(&json!({"schema_version":2,"base":base_signature,"rivers":successful}));
     if r.incremental {
         if let Some(result) = reused(&r.output_path, &signature, r.file_limit_bytes) {
             return Ok(result);

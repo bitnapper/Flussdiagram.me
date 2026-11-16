@@ -13,6 +13,7 @@ from shapely.ops import unary_union, nearest_points
 
 from .areas import _relation_polygon
 from .graph import GEOD
+from .manifest import osm_search_names
 from .waterbody_radial import connection_ports, choose_primary_outflow
 
 KINDS = {'lake', 'pond', 'reservoir', 'basin', 'water'}
@@ -114,6 +115,17 @@ def write_waterbody_diagram(model, geometry, output_dir, entries, *, fallback_ge
     return f'waterbodies/{identity}/{identity}.svg'
 
 
+def _update_waterbody_search(entry, model):
+    primary = model["diagram"]["primary_outflow_id"]
+    receiver = next((c["name"] for c in model["connections"] if c["river_id"] == primary), None)
+    entry.pop("mouth_receiver_name", None)
+    if receiver:
+        entry["mouth_receiver_name"] = receiver
+    entry.pop("search_names", None)
+    if names := osm_search_names(model):
+        entry["search_names"] = names
+
+
 def refresh_waterbody_diagrams(output_dir, *, backend="python", rust_command=None):
     """Regenerate lake diagrams from a finished build, without loading a PBF."""
     from .backend_selection import validate_backend
@@ -144,6 +156,7 @@ def refresh_waterbody_diagrams(output_dir, *, backend="python", rust_command=Non
         entry['artifacts']['svg'] = write_waterbody_diagram(model, geometry, output_dir, entries, fallback_geometries=fallback,
                                                            standalone_svg=bool(entry['artifacts'].get('standalone_svg')), backend=backend, rust_command=rust_command)
         entry['diagram_available'] = True
+        _update_waterbody_search(entry, model)
         identity = model['river_id']
         if identity in features:
             features[identity]['properties']['diagram_available'] = True
@@ -322,6 +335,7 @@ def _publish_prepared_waterbodies_reference(prepared, catalogue, manifest, outpu
                                                 'geojson': f'waterbodies/{identity}/{identity}.geojson', 'svg':svg}})
         if standalone_svg:
             manifest['rivers'][-1]['artifacts']['standalone_svg'] = f'waterbodies/{identity}/{identity}-standalone.svg'
+        _update_waterbody_search(manifest['rivers'][-1], model)
         catalogue['features'].append(feature)
     _write(output_dir / 'manifest.json', manifest, backend=backend, rust_command=rust_command)
     if prepared['records']:

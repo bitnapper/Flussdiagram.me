@@ -53,6 +53,9 @@ pub(crate) fn artifact_json(manifest: &Value) -> String {
             if let Some(id) = entry.get("mouth_way_id") {
                 fields.push(("mouth_way_id", crate::artifact_json::encode(id)));
             }
+            if let Some(names) = entry.get("search_names") {
+                fields.push(("search_names", crate::artifact_json::encode(names)));
+            }
             crate::artifact_json::named_raw(fields)
         })
         .collect::<Vec<_>>()
@@ -212,6 +215,46 @@ fn relative(path: &Path, base: &Path) -> Result<String, String> {
             )
         })
 }
+fn is_main_osm_object(record: &Value) -> bool {
+    match get(record, "roles") {
+        Value::Array(roles) => roles.iter().any(|role| role == "main"),
+        Value::String(roles) => roles.contains("main"),
+        Value::Object(roles) => roles.contains_key("main"),
+        _ => false,
+    }
+}
+
+pub(crate) fn osm_search_names(model: &Value) -> BTreeSet<&str> {
+    const KEYS: [&str; 13] = [
+        "name", "name:de", "name:en", "nickname", "full_name", "short_name", "alt_name",
+        "old_name", "official_name", "loc_name", "reg_name", "nat_name", "int_name",
+    ];
+    let mut names = BTreeSet::new();
+    let primary_name = model["name"].as_str();
+    if let Some(records) = model["metadata"]["osm_objects"].as_array() {
+        for record in records.iter().filter(|record| is_main_osm_object(record)) {
+            if !matches!(record["object_type"].as_str(), Some("way" | "relation")) {
+                continue;
+            }
+            for key in KEYS {
+                if let Some(value) = record["tags"][key].as_str() {
+                    names.extend(
+                        value
+                            .split(';')
+                            .map(|part| {
+                                part.trim_matches(|c: char| {
+                                    c.is_whitespace() || matches!(c, '\u{1c}'..='\u{1f}')
+                                })
+                            })
+                            .filter(|name| !name.is_empty() && Some(*name) != primary_name),
+                    );
+                }
+            }
+        }
+    }
+    names
+}
+
 fn entry(case: &Path, base: &Path) -> Result<Value, String> {
     let model_path = case.join("river.json");
     if !model_path.is_file() {
@@ -276,14 +319,7 @@ fn entry(case: &Path, base: &Path) -> Result<Value, String> {
     let mut lawa = BTreeSet::new();
     if let Some(records) = records {
         for record in records {
-            let roles = get(record, "roles");
-            let main = match roles {
-                Value::Array(a) => a.iter().any(|v| v == "main"),
-                Value::String(s) => s.contains("main"),
-                Value::Object(o) => o.contains_key("main"),
-                _ => false,
-            };
-            if !main {
+            if !is_main_osm_object(record) {
                 continue;
             }
             let kind = get(record, "object_type")
@@ -338,6 +374,10 @@ fn entry(case: &Path, base: &Path) -> Result<Value, String> {
         {
             result["mouth_way_id"] = json!(way);
         }
+    }
+    let names = osm_search_names(&model);
+    if !names.is_empty() {
+        result["search_names"] = json!(names);
     }
     Ok(result)
 }
