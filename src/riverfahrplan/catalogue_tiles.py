@@ -139,6 +139,10 @@ def write_web_catalogue_python(catalogue, manifest, output_dir):
         if type(mouth_way) is int:
             row.extend([None] * (10 - len(row)))
             row.append(mouth_way)
+        names = entry.get("search_names")
+        if isinstance(names, list) and names:
+            row.extend([None] * (11 - len(row)))
+            row.append(names)
         rivers.append(row)
     index = {
         "schema_version": 1, "bbox": catalogue.get("bbox"),

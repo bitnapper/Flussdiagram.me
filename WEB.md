@@ -114,8 +114,9 @@ directory: nginx would serve it as a file rather than apply it as configuration.
 ## Runtime data flow
 
 The application loads `web-index.json` at startup. Search results show the
-modelled receiving water in parentheses when its name is available, and
-the name can be used to narrow the search. For waterways without Wikidata or
+catalogue name and, in parentheses, the modelled receiving water or the proven
+primary outflow of a standing waterbody when available. The receiving water
+can be used to narrow the search. For waterways without Wikidata or
 an OSM relation, the result shows the Way on the last modelled main-stem
 segment when that Way is unique. The stable diagram identifier and OSM
 aliases continue to resolve as before. From the configured
@@ -319,7 +320,16 @@ Die Matrix- und Mastodon-Logos im Impressum und das Mastodon-Symbol sind lokale 
 
 Bearbeitungslinks übergeben neben der OSM-Kennung auch die Position und Zoomstufe der verfügbaren Objektgeometrie als Query und `#map=…`. Dadurch kann eine zuvor im OSM-Editor gespeicherte Kartenposition die gewünschte Ansicht nicht ersetzen. Die Kartenposition stammt aus der Objektgeometrie, nicht aus dem gerade verschobenen Kartenausschnitt. Bei Hauptlauf-Kennungen dient die Hauptlaufgeometrie als Rückfall. Ohne verfügbare Geometrie bleibt der reine Objektlink erhalten. Der im OSM-Konto gewählte Editor wird weiterhin nicht überschrieben.
 
-Die Übersicht bietet eine lokale Suche über alle verfügbaren Diagramme im Buildgebiet nach Gewässername, Wikidata-QID und LAWA-Kennung. Groß-/Kleinschreibung und Akzente werden ignoriert; mehrere Suchwörter müssen gemeinsam passen. Die Suche verwendet den bereits geladenen kompakten Web-Index, unabhängig von Kartenausschnitt und Zoom, und zeigt höchstens 100 Treffer. Ohne Suchtext zeigt die Liste wieder den Kartenausschnitt. Dafür genügt eine Aktualisierung der Web-Assets, ohne PBF- oder Diagramm-Neubuild.
+Die Übersicht bietet eine lokale Suche über die Fließgewässer und stehenden
+Gewässer im Buildgebiet. Zusätzlich zum Katalognamen, der Wikidata-QID und der
+LAWA-Kennung berücksichtigt sie die OSM-Tags `name`, `name:de`, `name:en`,
+`nickname`, `full_name`, `short_name`, `alt_name`, `old_name`,
+`official_name`, `loc_name`, `reg_name`, `nat_name` und `int_name`.
+Exakte Hauptnamen stehen vor exakten Namensvarianten und Teiltreffern.
+Groß-/Kleinschreibung und Akzente werden ignoriert. Die Suche verwendet den
+geladenen Web-Index unabhängig von Kartenausschnitt und Zoom, zeigt höchstens
+100 Treffer und wechselt bei leerem Suchfeld zur Kartenliste. Für die zusätzlichen
+Namen müssen Manifest und Web-Index aus den Gewässerdaten neu erzeugt werden.
 
 ## Einzugsgebiete
 

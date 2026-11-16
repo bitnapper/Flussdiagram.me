@@ -91,6 +91,7 @@ def test_same_name_without_wikidata_keeps_separate_identities(tmp_path):
 
 def test_full_build_keeps_river_results_and_publishes_connected_lake(tmp_path):
     dataset=fixture()
+    dataset.ways[20].tags.update({'alt_name':'Stausee', 'name:source':'Messtischblatt'})
     messages=[]
     report=build_regional_site(dataset,tmp_path/'dist',default_web_dir(),wikidata_ids=['Q1'],progress=messages.append)
     assert report['summary']['rendered_rivers']==1 and report['summary']['failed_rivers']==0
@@ -99,6 +100,10 @@ def test_full_build_keeps_river_results_and_publishes_connected_lake(tmp_path):
     lake=json.loads((tmp_path/'dist/waterbodies/Q2/waterbody.json').read_text())
     assert {p['direction'] for p in lake['diagram']['ports']}=={'inflow','outflow'}
     assert lake['diagram']['primary_outflow_id']=='Q1'
+    index=json.loads((tmp_path/'dist/web-index.json').read_text())
+    lake_row=next(row for row in index['rivers'] if row[0]=='Q2')
+    assert lake_row[1]=='See' and lake_row[9]=='Bach'
+    assert lake_row[11]==['Stausee']
     assert (tmp_path/'dist/waterbodies/Q2/Q2.svg').is_file()
     river=json.loads((tmp_path/'dist/rivers/Q1/river.json').read_text())
     assert river['main_length_km'] > 0 and river['main_path']

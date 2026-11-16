@@ -40,6 +40,26 @@ def test_manifest_entry_and_file_bytes(case, backend, worker, tmp_path):
     if case == "duplicate_way": model["metadata"]["osm_objects"] *= 2
     if case == "lawa":
         model["mouth_receiver"] = {"name": "Große Aller"}
+        model["metadata"]["osm_objects"] += [
+            {
+                "object_type": "way", "osm_id": 100, "roles": ["main"],
+                "tags": {
+                    "name": model["name"], "name:de": "Testbach",
+                    "name:en": "Test Brook", "nickname": "Kurzbach",
+                    "full_name": "Der Testbach", "short_name": "TB",
+                    "alt_name": " Probebach ; Versuchsbach; Probebach ",
+                    "old_name": "Alter Testbach", "official_name": "Amtlicher Testbach",
+                    "loc_name": "Lokalbach", "reg_name": "Regionalbach",
+                    "nat_name": "Landesbach", "int_name": "International Brook",
+                    "name:source": "Messtischblatt", "name:de:source": "Karte",
+                    "alt_name:source": "Archiv", "name:fr": "Ruisseau",
+                },
+            },
+            {
+                "object_type": "way", "osm_id": 998, "roles": ["branch"],
+                "tags": {"alt_name": "Nebenbach"},
+            },
+        ]
     if case == "missing_optional":
         for key in ["main_length_km", "source_kind"]: model.pop(key, None)
         model.pop("metadata", None)
@@ -62,6 +82,11 @@ def test_manifest_entry_and_file_bytes(case, backend, worker, tmp_path):
     actual = manifest.manifest_entry(directory, root, backend=backend, rust_command=worker)
     if case == "lawa":
         assert expected["mouth_receiver_name"] == "Große Aller"
+        assert expected["search_names"] == [
+            "Alter Testbach", "Amtlicher Testbach", "Der Testbach",
+            "International Brook", "Kurzbach", "Landesbach", "Lokalbach",
+            "Probebach", "Regionalbach", "TB", "Test Brook", "Testbach", "Versuchsbach",
+        ]
     if case == "mouth_way":
         assert expected["mouth_way_id"] == 100
     assert actual == expected

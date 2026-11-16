@@ -13,7 +13,12 @@ const entries=ids.entriesFromWebIndex({rivers:[
  ['R15704005','Eckergraben',[15704005],[],['4842']],
  ['Q999','Oker',[3],[4],['999']],
  ['Q40','Frankenbach',[],[40],[],null,null,null,null,'Rhein'],
- ['R41','Frankenbach',[41],[42],[],null,null,null,null,'Ecker']
+ ['R41','Frankenbach',[41],[42],[],null,null,null,null,'Ecker'],
+ ['Q45','Eckertalsperre',[],[45],[],'waterbodies/Q45','waterbody',[],true,'Ecker',null,['Eckerstausee']],
+ ['Q46','Alte Oder',[],[],[]],
+ ['Q47','Oder',[],[],[]],
+ ['Q48','Oder',[],[],[]],
+ ['Q49','Anderer Fluss',[],[],[],null,null,null,null,null,null,['Oder']]
 ]});
 const index=ids.buildSearchIndex(entries);
 const find=q=>ids.searchIndex(index,q).map(e=>e.river_id || e.wikidata_id).sort();
@@ -31,7 +36,10 @@ assert.deepEqual(find('Frankenbach Rhein'),['Q40']);
 assert.deepEqual(find('Frankenbach Ecker'),['R41']);
 assert.deepEqual(find('Rhein'),[]); // a receiver narrows a river search
 assert.equal(entries[4].artifacts.river_json,'rivers/Q40/river.json');
-assert.equal(find('').length,6);
+assert.deepEqual(find('Eckerstausee'),['Q45']);
+assert.deepEqual(find('Eckerstausee Ecker'),['Q45']);
+assert.deepEqual(ids.searchIndex(index,'  ODER  ').map(e=>e.wikidata_id),['Q47','Q48','Q49','Q46']);
+assert.equal(find('').length,11);
 assert.equal(entries[0].wikidata_id,'Q701512'); // indexing does not mutate entry order
 ''', str(module)], check=True)
 
@@ -52,7 +60,8 @@ const entries=ids.entriesFromWebIndex({rivers:[
  ['Q701512','Oker',[],[],['482'],null,null,null,null,'Aller'],
  ['W10','Testbach',[],[10,20],[],null,null,null,null,null,20],
  ['W30','Altbach',[],[30],[]],
- ['R40','Graben',[40],[50],[],null,null,null,null,null,50]
+ ['R40','Graben',[40],[50],[],null,null,null,null,null,50],
+ ['Q45','Eckertalsperre',[],[45],[],'waterbodies/Q45','waterbody',[],true,'Ecker',null,['Eckerstausee']]
 ]});
 const context={riverIds:ids,config:{catalogueMinZoom:13},
  state:{mode:'overview',catalogue:{},searchIndex:ids.buildSearchIndex(entries),searchQuery:'',searchMatches:[],tileActiveKeys:[],tileCache:new Map()},
@@ -66,6 +75,9 @@ context.renderOverview();
 assert.equal(list.children.length,1);assert.match(hint.textContent,/1 Treffer/);
 assert.equal(list.children[0].children[0].children[0].children[0].textContent,'Oker (Aller)');
 list.children[0].children[0].click();assert.equal(context.selected,'Q701512');
+query.value='Eckerstausee';context.renderOverview();assert.equal(list.children.length,1);
+assert.equal(list.children[0].children[0].children[0].children[0].textContent,'Eckertalsperre (Ecker)');
+list.children[0].children[0].click();assert.equal(context.selected,'Q45');
 query.value='Testbach';context.renderOverview();assert.equal(list.children.length,1);
 const shownId=()=>list.children[0].children[0].children[0].children[1].textContent;
 assert.equal(shownId(),'OSM-Way 20');

@@ -22,7 +22,7 @@ def collect(case_dirs, base_dir, *, mode, backend, rust_command, reference, outp
         fields = ["wikidata_id", "name", "length_km", "source_kind", "bbox", "osm_way_ids", "osm_relation_ids", "lawa_ids", "geojson_schema_version", "artifacts"]
         required = set(fields)
         if (type(value) is not dict or not required <= value.keys()
-                or value.keys() - required - {"river_id", "mouth_receiver_name", "mouth_way_id"}):
+                or value.keys() - required - {"river_id", "mouth_receiver_name", "mouth_way_id", "search_names"}):
             raise ValueError("invalid native manifest entry")
         if "mouth_receiver_name" in value and (
             type(value["mouth_receiver_name"]) is not str or not value["mouth_receiver_name"]
@@ -47,6 +47,13 @@ def collect(case_dirs, base_dir, *, mode, backend, rust_command, reference, outp
                     or way not in value["osm_way_ids"]):
                 raise ValueError("invalid native manifest mouth way")
             result["mouth_way_id"] = way
+        if "search_names" in value:
+            names = value["search_names"]
+            if (type(names) is not list or not names
+                    or any(type(name) is not str or not name for name in names)
+                    or names != sorted(set(names))):
+                raise ValueError("invalid native manifest search names")
+            result["search_names"] = names
         return result
 
     def decode(value):

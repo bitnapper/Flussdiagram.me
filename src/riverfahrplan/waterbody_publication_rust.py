@@ -6,6 +6,7 @@ import os
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
+from .connected_waterbodies import _update_waterbody_search
 from .connected_waterbodies_rust import decode_ports
 from .graph_rust import _run
 from .passage_polygons import geos_runtime
@@ -81,7 +82,8 @@ def publish(prepared, catalogue, manifest, output_dir, *, standalone_svg, rust_c
                 if len(content) != ack['bytes'] or hashlib.sha256(content).hexdigest() != ack['sha256']:
                     raise ValueError('invalid publication file length or hash')
                 actual[name] = content
-            for record, result in zip(records, value['diagrams']):
+            for record, result, entry in zip(records, value['diagrams'],
+                                             expected_manifest['rivers'][len(manifest['rivers']):]):
                 model = record['model']; identity = model['river_id']
                 if (type(result) is not dict or set(result) != {'river_id','data','primary','reason','unavailable'}
                         or result['river_id'] != identity):
@@ -98,6 +100,7 @@ def publish(prepared, catalogue, manifest, output_dir, *, standalone_svg, rust_c
                     'primary_outflow_id':primary,'primary_selection':reason,
                     'unavailable_river_artifacts':unavailable}}
                 finalized.append(expected_model['diagram'])
+                _update_waterbody_search(entry, expected_model)
                 base = f'waterbodies/{identity}'
                 if actual[f'{base}/waterbody.json'] != (_json(expected_model)+'\n').encode():
                     raise ValueError('invalid published waterbody model')
