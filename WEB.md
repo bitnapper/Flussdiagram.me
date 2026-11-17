@@ -151,9 +151,10 @@ locally. The expert flag is preserved when selecting another river or returning
 to the overview.
 
 When an OSM object is opened, Wikimedia Commons file references in its
-`image` and `wikimedia_commons` tags are loaded through the same Commons
-client. The preview, creator, licence, and source link appear in the object
-panel above its raw attributes.
+`image` and `wikimedia_commons` tags are loaded through the Commons client.
+The object photo uses the same preview area as the waterway photo, below the
+diagram and above the waterway metadata. The waterway photo is used when the
+selected object has no available photo.
 
 If Wikidata provides one or more `P18` images, the browser asks the configured
 Commons API for their dimensions plus thumbnail, creator, licence, and

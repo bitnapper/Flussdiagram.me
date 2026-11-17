@@ -84,6 +84,9 @@
     wikidataOperators: [],
     selectedGeometry: null,
     selectedObject: null,
+    waterwayImage: null,
+    objectImage: null,
+    displayedImage: null,
     referenceError: null,
     debugMode: false,
     expertMode: false,
@@ -2017,7 +2020,7 @@
     return Boolean(target.textContent.trim());
   }
 
-  function renderCommonsImage(subject, imageData) {
+  function renderCommonsImage(subject, imageData, onError) {
     const figure = document.createElement("figure");
     figure.className = "wikidata-image";
     const link = externalLink(imageData.descriptionUrl, imageData.filename);
@@ -2028,7 +2031,7 @@
     image.loading = "lazy";
     image.decoding = "async";
     image.referrerPolicy = "no-referrer";
-    image.addEventListener("error", () => figure.remove(), { once: true });
+    image.addEventListener("error", onError, { once: true });
     link.replaceChildren(image);
 
     const caption = document.createElement("figcaption");
@@ -2059,20 +2062,56 @@
     return figure;
   }
 
+  function renderSelectedImage() {
+    const image = state.objectImage || state.waterwayImage;
+    if (image === state.displayedImage) {
+      return;
+    }
+    state.displayedImage = image;
+    if (!image) {
+      elements.riverImage.replaceChildren();
+      return;
+    }
+    elements.riverImage.replaceChildren(renderCommonsImage(image.subject, image.data, () => {
+      if (state.displayedImage === image) {
+        if (state.objectImage === image) {
+          state.objectImage = null;
+        } else {
+          state.waterwayImage = null;
+        }
+        renderSelectedImage();
+      }
+    }));
+  }
+
+  function clearSelectedImages() {
+    state.objectImage = null;
+    state.waterwayImage = null;
+    renderSelectedImage();
+  }
+
+  async function loadCommonsPreview(groups) {
+    for (const candidates of groups) {
+      try {
+        const images = await commonsClient.loadMany(candidates);
+        const image = metadataApi.choosePreferredImage(images);
+        if (image) {
+          return image;
+        }
+      } catch (error) {
+        // A later candidate group may still have a usable picture.
+      }
+    }
+    return null;
+  }
+
   async function loadWikidataImage(river, facts, requestId) {
     const bbox = state.selectedGeometry?.bbox;
     const latitude = bbox?.length === 4 ? (bbox[1] + bbox[3]) / 2 : null;
-    for (const candidates of metadataApi.imageCandidateGroups(facts, latitude)) {
-      try {
-        const images = await commonsClient.loadMany(candidates);
-        const imageData = metadataApi.choosePreferredImage(images);
-        if (imageData && requestId === state.requestId && state.selectedRiver === river) {
-          elements.riverImage.replaceChildren(renderCommonsImage(river.name, imageData));
-          return;
-        }
-      } catch (error) {
-        // Try the ordinary picture if the seasonal Commons image is unavailable.
-      }
+    const image = await loadCommonsPreview(metadataApi.imageCandidateGroups(facts, latitude));
+    if (image && requestId === state.requestId && state.selectedRiver === river) {
+      state.waterwayImage = { subject: river.name, data: image };
+      renderSelectedImage();
     }
   }
 
@@ -2144,7 +2183,6 @@
   }
 
   async function loadWikidataMetadata(river, requestId) {
-    elements.riverImage.replaceChildren();
     if (!river.wikidata_id) {
       elements.wikidataMetadata.replaceChildren();
       elements.debugNameComparison.textContent = "Keine Wikidata-ID vorhanden.";
@@ -2329,6 +2367,10 @@
   }
 
   function showObjectMetadata(record, river, scroll = true) {
+    if (state.selectedObject !== record) {
+      state.objectImage = null;
+      renderSelectedImage();
+    }
     state.selectedObject = record;
     updateOsmMapLink();
     elements.objectMetadata.replaceChildren();
@@ -2363,25 +2405,23 @@
     const candidates = metadataApi.osmImageCandidates([
       record, record.tags, ...osmRecords.map((osmRecord) => osmRecord.tags)
     ]);
-    if (candidates.length) {
-      commonsClient.loadMany(candidates).then((images) => {
-        if (
-          state.selectedObject !== record || state.selectedRiver !== river ||
-          !elements.objectMetadata.contains(details)
-        ) {
-          return;
+    if (candidates.length && !state.objectImage) {
+      const requestId = state.requestId;
+      loadCommonsPreview([candidates]).then((image) => {
+        if (image && requestId === state.requestId && state.selectedRiver === river &&
+            state.selectedObject === record && !state.objectImage) {
+          state.objectImage = { subject: summary.textContent, data: image };
+          renderSelectedImage();
         }
-        const image = metadataApi.choosePreferredImage(images);
-        if (image) {
-          details.before(renderCommonsImage(summary.textContent, image));
-        }
-      }).catch(() => {
-        // Keep the object details available if Commons cannot be reached.
       });
     }
     elements.objectSection.hidden = false;
     if (scroll) {
-      elements.objectSection.scrollIntoView({ block: "nearest" });
+      if (candidates.length) {
+        elements.riverImage.scrollIntoView({ block: "start" });
+      } else {
+        elements.objectSection.scrollIntoView({ block: "nearest" });
+      }
     }
   }
 
@@ -2507,6 +2547,7 @@
     state.wikidataOperators = [];
     state.selectedGeometry = null;
     state.selectedObject = null;
+    clearSelectedImages();
     updateOsmMapLink();
     elements.errorView.hidden = true;
     elements.overviewView.hidden = true;
@@ -2595,6 +2636,7 @@
     state.wikidataOperators = [];
     state.selectedGeometry = null;
     state.selectedObject = null;
+    clearSelectedImages();
     updateOsmMapLink();
     elements.riverView.hidden = true;
     elements.riverLoading.hidden = true;
@@ -2619,6 +2661,7 @@
     clearQaLayer();
     state.selectedGeometry = null;
     state.selectedObject = null;
+    clearSelectedImages();
     updateOsmMapLink();
     elements.overviewView.hidden = true;
     elements.riverView.hidden = true;
