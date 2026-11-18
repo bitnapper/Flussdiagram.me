@@ -156,12 +156,21 @@ The object photo uses the same preview area as the waterway photo, below the
 diagram and above the waterway metadata. The waterway photo is used when the
 selected object has no available photo.
 
-If Wikidata provides one or more `P18` images, the browser asks the configured
-Commons API for their dimensions plus thumbnail, creator, licence, and
-file-description URL in one request. It prefers the first landscape or square
-image and falls back to the first available image if all candidates are
-portrait. A language-matched `P2096` media legend is used as the visible image
-description and alternative text. The preview
+The shared preview is a manually controlled carousel with arrows, selectable
+dots, keyboard navigation and horizontal touch gestures. With more than nine
+images it shows seven nearby dots and a numeric position. A single image has
+no navigation controls. Images retain their aspect ratio in a fixed-height area.
+Wikidata image files from Commons-media properties include ordinary, winter,
+aerial and other views. Deprecated statements and panoramic or spherical
+panoramas (`P4291`, `P4640`) are excluded. Preferred statements precede normal
+statements within each image type, and winter images come first during the
+local winter. OSM image references on the selected waterway are included even
+without a Wikidata ID. Duplicate files appear once.
+
+The browser asks the configured Commons API for dimensions, thumbnail, creator,
+licence and file-description URLs in batches of at most 50 files. Image files
+are fetched when their slide is shown. A language-matched `P2096` media legend
+is used as the visible image description and alternative text. The preview
 appears directly below the diagram with linked creator, licence, and Commons
 source in the caption. Commons HTML metadata is reduced to text and HTTPS links
 before it enters the document; a preview is omitted if its attribution metadata

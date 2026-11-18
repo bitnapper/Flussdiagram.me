@@ -232,16 +232,18 @@
   }
 
   function imageClaims(entity, languages, property = "P18") {
-    return bestStatements(entity, property).slice(0, 50).flatMap((statement) => {
-      const filename = statement.mainsnak.datavalue.value;
-      if (typeof filename !== "string" || !filename) {
-        return [];
-      }
-      return [{
-        filename,
-        caption: preferredMonolingualQualifier(statement, "P2096", languages)
-      }];
-    });
+    return usableStatements(entity, property)
+      .sort((a, b) => Number(b.rank === "preferred") - Number(a.rank === "preferred"))
+      .flatMap((statement) => {
+        const filename = statement.mainsnak.datavalue.value;
+        if (typeof filename !== "string" || !filename) {
+          return [];
+        }
+        return [{
+          filename,
+          caption: preferredMonolingualQualifier(statement, "P2096", languages)
+        }];
+      });
   }
 
   function itemClaims(entity, property) {
@@ -738,6 +740,15 @@
         ),
         images: imageClaims(entity, languages),
         winterImages: imageClaims(entity, languages, "P5252"),
+        otherImages: Object.keys(entity.claims || {})
+          .filter(property => !["P18", "P5252", "P4291", "P4640"].includes(property))
+          .flatMap(property => imageClaims({
+            claims: { [property]: entity.claims[property].filter(statement =>
+              statement.mainsnak?.datatype === "commonsMedia" &&
+              /\.(?:jpe?g|png|gif|webp|svg|tiff?|bmp|avif)$/i.test(statement.mainsnak?.datavalue?.value || "")
+            ) }
+          }, languages, property)),
+        panoramaImages: ["P4291", "P4640"].flatMap(property => imageClaims(entity, languages, property)),
         waterbodyIds: stringClaims(entity, "P3866"),
         drainageCodes: stringClaims(entity, "P1183"),
         residenceTimes: bestStatements(entity, "P3020").flatMap(statement => {
@@ -947,6 +958,23 @@
     ) || images[0];
   }
 
+  function galleryCandidateGroups(facts, latitude, osmImages = [], date = new Date()) {
+    const excluded = new Set((facts?.panoramaImages || []).map(image =>
+      normalisedFilename(image.filename)));
+    const seen = new Set(excluded);
+    return [
+      ...imageCandidateGroups(facts, latitude, date),
+      facts?.winterImages || [],
+      facts?.otherImages || [],
+      osmImages
+    ].map(group => group.map(imageCandidate).filter(image => {
+      const key = normalisedFilename(image.filename);
+      if (!key || seen.has(key)) return false;
+      seen.add(key);
+      return true;
+    })).filter(group => group.length);
+  }
+
   function createCommonsClient(options) {
     const endpoint = options.endpoint;
     const language = options.language || "de";
@@ -1122,6 +1150,7 @@
     compareWaterbodyIds,
     choosePreferredImage,
     imageCandidateGroups,
+    galleryCandidateGroups,
     createClient,
     createCommonsClient,
     normaliseCommonsImage,
