@@ -1395,7 +1395,7 @@ require(__MODULE__);const ctx={metadataApi:globalThis.RIVERFAHRPLAN_METADATA,ele
 addMetadataRow:(node,label,value)=>{for(const text of [label,value]){const child={text,marked:false,classList:{add(){child.marked=true}},remove(){node.children=node.children.filter(n=>n!==child)}};node.children.push(child)}}};
 vm.createContext(ctx);vm.runInContext(app.slice(start,end),ctx);
 const facts={lengths:[{kilometres:2}],residenceTimes:[{amount:3,unitQid:'Q5151'}],depths:[{amount:8,unitQid:'QUNKNOWN',metres:null}],areas:[{squareMetres:10}],volumes:[{cubicMetres:20}]};
-ctx.renderWikidataMeasurements(facts,{main_length_km:7.378987258});ctx.renderWikidataMeasurements(facts,{main_length_km:7.378987258});
+ctx.renderWikidataMeasurements(facts,{main_length_km:7.371});ctx.renderWikidataMeasurements(facts,{main_length_km:7.371});
 console.log(JSON.stringify(target.children.map(n=>n.text)));
 '''.replace('__APP__',json.dumps(str(APP_JS))).replace('__MODULE__',json.dumps(str(METADATA_JS)))
     result=_run_node(source)
@@ -1404,8 +1404,8 @@ console.log(JSON.stringify(target.children.map(n=>n.text)));
     assert '8 QUNKNOWN' in result
     assert 'Wasserfläche' in result and 'Volumen' in result
     assert result.count('Länge') == 1
-    assert any('7.38 km' in value for value in result)
-    assert not any('7.378987258' in value for value in result)
+    assert any('7,38 km' in value for value in result)
+    assert not any('7.371' in value for value in result)
     assert 'Länge des Hauptlaufs' not in APP_JS.read_text()
     assert not any('(' in value for value in result)
 
@@ -1769,3 +1769,26 @@ def test_osm_names_exclude_source_tags():
         ["alt_name", "Alter Bach"],
         ["name:en", "Test Brook"],
     ]
+
+
+@pytest.mark.skipif(NODE is None, reason="Node.js is not available")
+def test_calculated_distances_round_up_consistently_without_changing_comparison():
+    result = _run_node(r'''
+require(__MODULE__);
+const api = globalThis.RIVERFAHRPLAN_METADATA;
+const values = [0, 0.001, 1, 1.23, 1.23001, 7.371, 1.2300000000000002];
+const model = {perimeter_m: 1230.01};
+const facts = {perimeters: [{kilometres: 1.23001}]};
+const row = api.waterbodyFactRows([], facts, model).find(row => row.label === 'Umfang (P2547)');
+console.log(JSON.stringify({
+    labels: values.map(api.formatCalculatedKilometres),
+    invalid: [null, -1, NaN, Infinity].map(api.formatCalculatedKilometres),
+    row,
+    original: model.perimeter_m
+}));
+'''.replace('__MODULE__', json.dumps(str(METADATA_JS))))
+    assert result["labels"] == ["0,00 km", "0,01 km", "1,00 km", "1,23 km", "1,24 km", "7,38 km", "1,23 km"]
+    assert result["invalid"] == ["—"] * 4
+    assert result["row"]["osm"][0]["label"] == "1,24 km"
+    assert result["row"]["status"] == "exact"
+    assert result["original"] == 1230.01

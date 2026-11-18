@@ -1160,7 +1160,7 @@
       addMetadataRow(elements.riverMetadata, "Gewässertyp", sourceKindLabel(river.waterbody_kind));
       const waterArea = formatWaterArea(river.area_m2);
       if (waterArea) addMetadataRow(elements.riverMetadata, "Wasserfläche (OSM-Geometrie)", waterArea);
-      if (Number.isFinite(river.perimeter_m)) addMetadataRow(elements.riverMetadata, "Umfang (OSM-Geometrie)", `${formatNumber(roundUpTwo(river.perimeter_m / 1000), 2)} km`);
+      if (Number.isFinite(river.perimeter_m)) addMetadataRow(elements.riverMetadata, "Umfang (OSM-Geometrie)", metadataApi.formatCalculatedKilometres(river.perimeter_m / 1000));
       const connections = document.createDocumentFragment();
       (river.connections || []).forEach((connection, index) => {
         if (index) connections.append(", ");
@@ -1190,7 +1190,7 @@
       });
       addMetadataRow(elements.riverMetadata, "Verbundene Wasserflächen", links);
     }
-    addMetadataRow(elements.riverMetadata, "Länge", `${river.main_length_km.toFixed(2)} km`);
+    addMetadataRow(elements.riverMetadata, "Länge", metadataApi.formatCalculatedKilometres(river.main_length_km));
     addMetadataRow(elements.riverMetadata, "Quelle", sourceDescription(river));
     addMetadataRow(elements.riverMetadata, "Erfasste Wegpunkte", river.events.length);
     if (river.branches.length) {
@@ -1372,19 +1372,20 @@
   function renderWikidataMeasurements(facts, river) {
     elements.riverMetadata.querySelectorAll(".wikidata-measurement, .water-measurement").forEach(node => node.remove());
     const timeUnits = {Q11574:"s",Q7727:"min",Q25235:"h",Q573:"Tage",Q5151:"Monate",Q577:"Jahre"};
-    const length = entry => entry.kilometres === null ? `${formatNumber(entry.amount)} ${entry.unitQid || "unbekannte Einheit"}` : `${formatNumber(entry.kilometres, 9)} km`;
+    const length = entry => entry.calculated ? metadataApi.formatCalculatedKilometres(entry.kilometres) :
+      entry.kilometres === null ? `${formatNumber(entry.amount)} ${entry.unitQid || "unbekannte Einheit"}` : `${formatNumber(entry.kilometres, 9)} km`;
     const lengths = [...(facts?.lengths || [])];
-    if (river.entity_kind !== "waterbody" && Number.isFinite(river.main_length_km)) lengths.push({kilometres:Number(river.main_length_km.toFixed(2)), resolution:0.01});
+    if (river.entity_kind !== "waterbody" && Number.isFinite(river.main_length_km)) lengths.push({kilometres:river.main_length_km, resolution:0, calculated:true});
     const areas = [...(facts?.areas || [])];
     if (river.entity_kind === "waterbody" && Number.isFinite(river.area_m2) && river.area_m2 > 0) areas.push({squareMetres:river.area_m2,resolution:0});
     const perimeters = [...(facts?.perimeters || [])];
-    if (river.entity_kind === "waterbody" && Number.isFinite(river.perimeter_m)) perimeters.push({kilometres:river.perimeter_m/1000,resolution:0});
+    if (river.entity_kind === "waterbody" && Number.isFinite(river.perimeter_m)) perimeters.push({kilometres:river.perimeter_m/1000,resolution:0,calculated:true});
     const rows = [
       ["Einzugsgebiet", facts?.watershedAreas || [], formatArea, "squareMetres"],
       ["Wassererneuerungszeit", facts?.residenceTimes || [], entry => `${formatNumber(entry.amount)} ${timeUnits[entry.unitQid] || entry.unitQid || "unbekannte Einheit"}`, "amount"],
       ["Länge", lengths, length, "kilometres"],
       ["Vertikale Tiefe", facts?.depths || [], entry => entry.metres === null ? `${formatNumber(entry.amount)} ${entry.unitQid || "unbekannte Einheit"}` : `${formatNumber(entry.metres, 9)} m`, "metres"],
-      ["Umfang", perimeters, entry => entry.kilometres === null ? length(entry) : `${formatNumber(roundUpTwo(entry.kilometres), 2)} km`, "kilometres"],
+      ["Umfang", perimeters, entry => entry.calculated || entry.kilometres === null ? length(entry) : `${formatNumber(roundUpTwo(entry.kilometres), 2)} km`, "kilometres"],
       ["Wasserfläche", areas, entry => Number.isFinite(entry.squareMetres) ? formatWaterArea(entry.squareMetres) || "" : formatArea(entry), "squareMetres"],
       ["Volumen", facts?.volumes || [], formatVolume, "cubicMetres"]
     ];
@@ -1870,7 +1871,7 @@
     addFactRow(
       body,
       "Länge",
-      document.createTextNode(formatFactLength({kilometres: river.main_length_km})),
+      document.createTextNode(metadataApi.formatCalculatedKilometres(river.main_length_km)),
       metadataValueList(lengths, entry => document.createTextNode(formatFactLength(entry))),
       factStatus(lengthComparison.status, lengthFactResult(lengthComparison))
     );
@@ -2616,7 +2617,7 @@
       if (river.entity_kind !== "waterbody") loadCatchments(qid, requestId);
       setStatus(river.entity_kind === "waterbody"
         ? [entry.name, formatWaterArea(river.area_m2)].filter(Boolean).join(" · ")
-        : `${entry.name} · ${river.main_length_km.toFixed(2)} km`);
+        : `${entry.name} · ${metadataApi.formatCalculatedKilometres(river.main_length_km)}`);
     } catch (error) {
       if (requestId === state.requestId) {
         showError(error);

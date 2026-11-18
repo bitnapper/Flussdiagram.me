@@ -307,6 +307,17 @@
     return match ? 10 ** (Number(match[2] || 0) - (match[1]?.length || 0)) : 0;
   }
 
+  function formatCalculatedKilometres(kilometres) {
+    if (!Number.isFinite(kilometres) || kilometres < 0) {
+      return "—";
+    }
+    const rounded = Math.ceil(Number((kilometres * 100).toPrecision(15))) / 100;
+    return new Intl.NumberFormat("de", {
+      minimumFractionDigits: 2,
+      maximumFractionDigits: 2
+    }).format(rounded) + " km";
+  }
+
   function mergeMeasurements(entries, valueKey) {
     const selected = [];
     const ordered = entries.filter(entry => Number.isFinite(entry[valueKey]))
@@ -454,7 +465,7 @@
     if (facts.perimeters?.length || Number.isFinite(model.perimeter_m)) {
       const osm = Number.isFinite(model.perimeter_m) ? [model.perimeter_m] : [];
       const comparison = compareMeasurements(osm, (facts.perimeters || []).map(v => v.kilometres === null ? null : v.kilometres*1000));
-      row("Umfang (P2547)", osm.map(v => ({label:`${new Intl.NumberFormat("de", {maximumFractionDigits:3}).format(v/1000)} km`})),
+      row("Umfang (P2547)", osm.map(v => ({label:formatCalculatedKilometres(v/1000)})),
         (facts.perimeters || []).map(v => ({label:v.kilometres === null ? `${v.amount} ${v.unitQid || "unbekannte Einheit"}` : `${new Intl.NumberFormat("de", {maximumFractionDigits:3}).format(v.kilometres)} km`})),
         {status:comparison.status,labelResult:comparison.label}, "Geodätisch berechnete gesamte Uferlinie einschließlich Inselufern; Kartierungsdetails und Wasserstand können den Umfang beeinflussen.");
     }
@@ -1098,6 +1109,7 @@
     operatorFactRow,
     osmRelationFactRow,
     mergeMeasurements,
+    formatCalculatedKilometres,
     parseOsmMeasurement,
     compareMeasurements,
     compareAdministrativeEntities,
