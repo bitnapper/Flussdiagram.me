@@ -8,9 +8,13 @@ Bevorzugte Wikidata-Aussagen ersetzen normale, wenn vorhanden; zurückgewiesene
 Aussagen werden nie angezeigt. Die Gewässerdaten fassen gleiche Messwerte und
 vereinbare Genauigkeiten zusammen; unterschiedliche Werte stehen nach Größe
 geordnet in getrennten Zeilen. Die berechnete Hauptlauflänge erscheint zusammen
-mit den Längenangaben, höchstens mit zwei Dezimalstellen. Wasserfläche und Umfang
-werden dort nach oben auf höchstens zwei Dezimalstellen gerundet; fehlende oder
-nicht positive Wasserflächen entfallen. Vergleiche verwenden ungerundete Werte.
+mit den Längenangaben. Berechnete Hauptlauflängen und Uferumfänge werden
+einheitlich nach oben auf zwei Nachkommastellen in Kilometern gerundet,
+auch in Statuszeile und Faktenabgleich. Die Formatierung verwendet das deutsche
+Dezimalkomma. Die Zusammenfassung und Vergleiche verwenden die ungerundeten
+Berechnungswerte. Wasserflächen werden nach oben auf höchstens zwei
+Dezimalstellen gerundet; fehlende oder
+nicht positive Wasserflächen entfallen.
 Offene Konsistenzpunkte im Faktenabgleich stehen im
 [aktuellen Review](project-review-2026-10-11.md#letzte-fixes-und-verbleibende-lücken).
 
