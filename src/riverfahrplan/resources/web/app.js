@@ -87,6 +87,7 @@
     waterwayImage: null,
     objectImage: null,
     displayedImage: null,
+    waterwayImageRequest: 0,
     referenceError: null,
     debugMode: false,
     expertMode: false,
@@ -2063,6 +2064,107 @@
     return figure;
   }
 
+  function renderImageCarousel(subject, images, onEmpty) {
+    const carousel = document.createElement("div");
+    carousel.className = "image-carousel";
+    carousel.setAttribute("role", "region");
+    carousel.setAttribute("aria-roledescription", "Karussell");
+    carousel.setAttribute("aria-label", `Bilder von ${subject}`);
+    const slide = document.createElement("div");
+    const controls = document.createElement("div");
+    const dots = document.createElement("div");
+    dots.className = "image-carousel-dots";
+    dots.setAttribute("role", "group");
+    dots.setAttribute("aria-label", "Bild auswählen");
+    const status = document.createElement("span");
+    status.className = "image-carousel-status";
+    status.setAttribute("aria-live", "polite");
+    let index = 0;
+    const move = (position) => {
+      index = (position + images.length) % images.length;
+      render();
+    };
+    const button = (label, text, action, className) => {
+      const control = document.createElement("button");
+      control.type = "button";
+      control.className = className;
+      control.setAttribute("aria-label", label);
+      control.textContent = text;
+      control.addEventListener("click", action);
+      return control;
+    };
+    const previous = button("Vorheriges Bild", "‹", () => move(index - 1),
+      "image-carousel-arrow image-carousel-previous");
+    const next = button("Nächstes Bild", "›", () => move(index + 1),
+      "image-carousel-arrow image-carousel-next");
+    controls.append(previous, next, dots);
+    carousel.append(slide, controls, status);
+    const render = () => {
+      const image = images[index];
+      slide.replaceChildren(renderCommonsImage(subject, image, () => {
+        if (images[index] !== image) return;
+        images.splice(index, 1);
+        if (!images.length) {
+          onEmpty();
+          return;
+        }
+        index %= images.length;
+        render();
+      }));
+      controls.hidden = images.length < 2;
+      status.textContent = `Bild ${index + 1} von ${images.length}`;
+      status.hidden = images.length < 2;
+      status.classList.toggle("image-carousel-status-compact", images.length <= 9);
+      dots.replaceChildren();
+      const start = images.length <= 9 ? 0 : Math.max(0, Math.min(index - 3, images.length - 7));
+      const end = images.length <= 9 ? images.length : start + 7;
+      for (let position = start; position < end; position++) {
+        const dot = button(`Bild ${position + 1} von ${images.length}`, "", () => {
+          move(position);
+          dots.querySelector('[aria-current="true"]')?.focus();
+        }, "image-carousel-dot");
+        dot.setAttribute("aria-current", String(position === index));
+        dots.append(dot);
+      }
+    };
+    carousel.addEventListener("keydown", event => {
+      const positions = {ArrowLeft:index - 1, ArrowRight:index + 1, Home:0, End:images.length - 1};
+      if (Object.hasOwn(positions, event.key) && images.length > 1) {
+        event.preventDefault();
+        const focusDot = dots.contains(document.activeElement);
+        move(positions[event.key]);
+        if (focusDot) dots.querySelector('[aria-current="true"]')?.focus();
+      }
+    });
+    let touchStart = null;
+    slide.addEventListener("touchstart", event => {
+      touchStart = event.touches.length === 1
+        ? { x:event.touches[0].clientX, y:event.touches[0].clientY } : null;
+    }, {passive:true});
+    slide.addEventListener("touchmove", event => {
+      const point = event.touches[0];
+      if (touchStart && point && images.length > 1 &&
+          Math.abs(point.clientX - touchStart.x) > Math.abs(point.clientY - touchStart.y)) {
+        event.preventDefault();
+      }
+    }, {passive:false});
+    slide.addEventListener("touchend", event => {
+      const end = event.changedTouches[0];
+      if (touchStart && end) {
+        const dx = end.clientX - touchStart.x;
+        const dy = end.clientY - touchStart.y;
+        if (images.length > 1 && Math.abs(dx) > 45 && Math.abs(dx) > Math.abs(dy)) {
+          event.preventDefault();
+          move(index + (dx < 0 ? 1 : -1));
+        }
+      }
+      touchStart = null;
+    }, {passive:false});
+    slide.addEventListener("touchcancel", () => { touchStart = null; }, {passive:true});
+    render();
+    return carousel;
+  }
+
   function renderSelectedImage() {
     const image = state.objectImage || state.waterwayImage;
     if (image === state.displayedImage) {
@@ -2073,7 +2175,7 @@
       elements.riverImage.replaceChildren();
       return;
     }
-    elements.riverImage.replaceChildren(renderCommonsImage(image.subject, image.data, () => {
+    elements.riverImage.replaceChildren(renderImageCarousel(image.subject, image.images, () => {
       if (state.displayedImage === image) {
         if (state.objectImage === image) {
           state.objectImage = null;
@@ -2088,30 +2190,43 @@
   function clearSelectedImages() {
     state.objectImage = null;
     state.waterwayImage = null;
+    state.waterwayImageRequest++;
     renderSelectedImage();
   }
 
-  async function loadCommonsPreview(groups) {
+  async function loadCommonsImages(groups) {
+    const result = [];
+    const seen = new Set();
     for (const candidates of groups) {
-      try {
-        const images = await commonsClient.loadMany(candidates);
-        const image = metadataApi.choosePreferredImage(images);
-        if (image) {
-          return image;
+      for (let offset = 0; offset < candidates.length; offset += 50) {
+        try {
+          const images = await commonsClient.loadMany(candidates.slice(offset, offset + 50));
+          for (const image of images) {
+            const key = image.descriptionUrl;
+            if (!seen.has(key)) {
+              seen.add(key);
+              result.push(image);
+            }
+          }
+        } catch (error) {
+          // Other batches may still contain available images.
         }
-      } catch (error) {
-        // A later candidate group may still have a usable picture.
       }
     }
-    return null;
+    return result;
   }
 
   async function loadWikidataImage(river, facts, requestId) {
+    const imageRequest = ++state.waterwayImageRequest;
     const bbox = state.selectedGeometry?.bbox;
     const latitude = bbox?.length === 4 ? (bbox[1] + bbox[3]) / 2 : null;
-    const image = await loadCommonsPreview(metadataApi.imageCandidateGroups(facts, latitude));
-    if (image && requestId === state.requestId && state.selectedRiver === river) {
-      state.waterwayImage = { subject: river.name, data: image };
+    const osmImages = metadataApi.osmImageCandidates(
+      [river, river.tags, ...osmRiverNameObjects(river).map(record => record.tags)]
+    );
+    const images = await loadCommonsImages(metadataApi.galleryCandidateGroups(facts, latitude, osmImages));
+    if (imageRequest === state.waterwayImageRequest &&
+        requestId === state.requestId && state.selectedRiver === river) {
+      state.waterwayImage = images.length ? { subject: river.name, images } : null;
       renderSelectedImage();
     }
   }
@@ -2184,6 +2299,7 @@
   }
 
   async function loadWikidataMetadata(river, requestId) {
+    loadWikidataImage(river, {}, requestId);
     if (!river.wikidata_id) {
       elements.wikidataMetadata.replaceChildren();
       elements.debugNameComparison.textContent = "Keine Wikidata-ID vorhanden.";
@@ -2408,10 +2524,10 @@
     ]);
     if (candidates.length && !state.objectImage) {
       const requestId = state.requestId;
-      loadCommonsPreview([candidates]).then((image) => {
-        if (image && requestId === state.requestId && state.selectedRiver === river &&
+      loadCommonsImages([candidates]).then((images) => {
+        if (images.length && requestId === state.requestId && state.selectedRiver === river &&
             state.selectedObject === record && !state.objectImage) {
-          state.objectImage = { subject: summary.textContent, data: image };
+          state.objectImage = { subject: summary.textContent, images };
           renderSelectedImage();
         }
       });

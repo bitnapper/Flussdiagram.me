@@ -852,6 +852,92 @@ h2 {
   color: var(--river);
 }
 
+.image-carousel {
+  --image-height: clamp(14rem, 32vw, 22rem);
+  position: relative;
+}
+
+.image-carousel .wikidata-image img {
+  height: var(--image-height);
+  max-height: none;
+  object-fit: contain;
+  touch-action: pan-y;
+}
+
+.image-carousel-arrow {
+  position: absolute;
+  top: calc(var(--image-height) / 2 - 1.5rem);
+  width: 2.5rem;
+  height: 3rem;
+  padding: 0;
+  border: 1px solid #ffffff80;
+  border-radius: 0.4rem;
+  background: #102b3cce;
+  color: white;
+  font-size: 2rem;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.image-carousel-previous { left: 0.5rem; }
+.image-carousel-next { right: 0.5rem; }
+
+.image-carousel-dots {
+  position: absolute;
+  top: calc(var(--image-height) - 2.5rem);
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  padding: 0 0.3rem;
+  border-radius: 2rem;
+  background: #102b3cce;
+}
+
+.image-carousel-dot {
+  display: grid;
+  place-items: center;
+  width: 1.8rem;
+  height: 2rem;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+}
+
+.image-carousel-dot::after {
+  content: "";
+  width: 0.45rem;
+  height: 0.45rem;
+  border: 1px solid white;
+  border-radius: 50%;
+}
+
+.image-carousel-dot[aria-current="true"]::after {
+  background: white;
+}
+
+.image-carousel button:focus-visible {
+  outline: 3px solid var(--river);
+  outline-offset: 3px;
+}
+
+.image-carousel-status {
+  display: block;
+  margin-top: 0.4rem;
+  color: var(--muted);
+  font-size: 0.8rem;
+}
+
+.image-carousel-status-compact {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+
+.image-carousel-status[hidden] { display: none; }
+
 .comparison-status-close,
 .comparison-status-exact {
   background: #dceedd;

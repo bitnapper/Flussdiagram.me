@@ -1792,3 +1792,32 @@ console.log(JSON.stringify({
     assert result["row"]["osm"][0]["label"] == "1,24 km"
     assert result["row"]["status"] == "exact"
     assert result["original"] == 1230.01
+
+@pytest.mark.skipif(NODE is None, reason="Node.js is not available")
+def test_gallery_collects_all_image_types_ranks_and_osm_without_panoramas():
+    result = _run_node(r'''
+require(__MODULE__);
+const api=globalThis.RIVERFAHRPLAN_METADATA;
+const claim=(filename,rank='normal',datatype='commonsMedia')=>({
+    rank,mainsnak:{snaktype:'value',datatype,datavalue:{value:filename}}
+});
+const entity={id:'Q1',claims:{
+    P18:[claim('Ordinary.jpg'),claim('Preferred.jpg','preferred'),claim('Rejected.jpg','deprecated')],
+    P5252:[claim('Winter.jpg')],
+    P8592:[claim('Aerial.jpg')],
+    P99999:[claim('Other.png'),claim('Sound.ogg'),claim('Foreign.jpg','normal','string')],
+    P4291:[claim('Panorama.jpg')],
+    P4640:[claim('Sphere.jpg')]
+}};
+const facts=api.normaliseEntity({entities:{Q1:entity}},'Q1',['de']).facts;
+const files=groups=>groups.flat().map(image=>image.filename);
+const osm=['Ordinary.jpg','OSM.jpg','Panorama.jpg','Sphere.jpg'];
+console.log(JSON.stringify({
+    summer:files(api.galleryCandidateGroups(facts,52,osm,new Date(2026,6,1))),
+    winter:files(api.galleryCandidateGroups(facts,52,osm,new Date(2026,11,1))),
+    onlyOsm:files(api.galleryCandidateGroups({},null,['OSM.jpg','OSM.jpg']))
+}));
+'''.replace('__MODULE__',json.dumps(str(METADATA_JS))))
+    assert result["summer"] == ["Preferred.jpg", "Ordinary.jpg", "Winter.jpg", "Aerial.jpg", "Other.png", "OSM.jpg"]
+    assert result["winter"] == ["Winter.jpg", "Preferred.jpg", "Ordinary.jpg", "Aerial.jpg", "Other.png", "OSM.jpg"]
+    assert result["onlyOsm"] == ["OSM.jpg"]

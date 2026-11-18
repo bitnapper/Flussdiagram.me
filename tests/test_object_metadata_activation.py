@@ -16,7 +16,9 @@ const source = fs.readFileSync(process.argv[1], 'utf8');
 require(process.argv[2]);
 const metadataApi = globalThis.RIVERFAHRPLAN_METADATA;
 class DomNode {
-  constructor(tag='fragment') { this.tag=tag; this.children=[]; this.dataset={}; this.listeners={}; this.hidden=true; this.scrolled=0; this.value=''; }
+  constructor(tag='fragment') { this.tag=tag; this.children=[]; this.dataset={}; this.listeners={}; this.hidden=false; this.scrolled=0; this.value=''; this.attributes={}; this.classList={toggle(){}}; }
+  setAttribute(key,value) {this.attributes[key]=value;}
+  focus() {this.focused=true;}
   append(...items) { this.children.push(...items); }
   replaceChildren(...items) { this.children=[...items]; }
   get textContent() { return this.value + this.children.map(n=>typeof n==='string'?n:n.textContent).join(''); }
@@ -30,7 +32,7 @@ class DomNode {
 const elements = {objectMetadata:new DomNode('div'), objectSection:new DomNode('section'),
   diagram:new DomNode('svg'),riverImage:new DomNode('div')};
 const state = {selectedObject:null,selectedRiver:null,debugMode:false,requestId:1,
-  objectImage:null,waterwayImage:null,displayedImage:null};
+  objectImage:null,waterwayImage:null,displayedImage:null,waterwayImageRequest:0};
 const context = {Node:DomNode,Element:DomNode,URL,
   DOMParser:class {parseFromString(text) {return {body:{childNodes:[{nodeType:3,textContent:text}]}};}},
   document:{createElement:tag=>new DomNode(tag),createDocumentFragment:()=>new DomNode(),createTextNode:text=>text},
@@ -48,6 +50,7 @@ vm.runInContext([
   section('  function addMetadataRow(', '  function osmRelationLinks('),
   section('  function osmObjectLink(', '  function osmObjectLabel('),
   section('  function osmMetadataObjects(', '  function osmRiverNameObjects('),
+  section('  function osmRiverNameObjects(', '  function osmWaterbodyIdentifiers('),
   section('  function osmRecordsForObject(', '  function renderRiverMetadata('),
   section('  function externalLink(', '\n  }') + '\n  }',
   section('  function safeHttpsUrl(', '  function wikidataWayFinding('),
@@ -145,14 +148,15 @@ async function verifyImages() {
   context.showObjectMetadata(bridge,river,false);
   context.showObjectMetadata(weir,river);
   assert.equal(elements.riverImage.scrolled,1);
-  assert.deepEqual(pending.map(({files})=>files), [['Fluss.jpg'],['Brücke.jpg'],['Objekt.jpg','Wehr Übung.jpg']]);
+  assert.deepEqual(pending.map(({files})=>files.map(file=>file.filename || file)), [['Fluss.jpg'],['Brücke.jpg'],['Objekt.jpg','Wehr Übung.jpg']]);
   pending[2].resolve([picture]);
   pending[1].resolve([{...picture,filename:'Brücke.jpg'}]);
   await new Promise(setImmediate);
   const panel=elements.objectMetadata.children;
   assert.deepEqual(panel.map(node=>node.tag), ['p','dl','details']);
   assert.equal(elements.riverImage.children.length,1);
-  const figure=elements.riverImage.children[0], [link,caption]=figure.children;
+  const carousel=elements.riverImage.children[0];
+  const figure=carousel.children[0].children[0], [link,caption]=figure.children;
   const photo=link.children[0];
   assert.equal(figure.className,'wikidata-image');
   assert.equal(photo.src,picture.thumbUrl);
@@ -163,8 +167,8 @@ async function verifyImages() {
   assert.equal(panel[2].children[1].textContent,JSON.stringify(weir,null,2));
   pending[0].resolve([waterwayPicture]);
   await pendingWaterway;
-  assert.equal(elements.riverImage.children[0],figure);
-  const shownPhoto=()=>elements.riverImage.children[0]?.children[0].children[0];
+  assert.equal(elements.riverImage.children[0],carousel);
+  const shownPhoto=()=>elements.riverImage.children[0]?.children[0].children[0].children[0].children[0];
   photo.listeners.error();
   assert.equal(shownPhoto().src,waterwayPicture.thumbUrl);
   assert.equal(shownPhoto().alt,'Testfluss: Bild aus Wikimedia Commons');
@@ -181,6 +185,65 @@ async function verifyImages() {
   pending[4].resolve([picture]);
   await new Promise(setImmediate);
   assert.equal(elements.riverImage.children.length,0);
+  const pictures=Array.from({length:12},(_,index)=>({...picture,
+    filename:`Bild${index}.jpg`,caption:`Ansicht ${index + 1}`,
+    descriptionUrl:`https://commons.wikimedia.org/wiki/File:Bild${index}.jpg`,
+    thumbUrl:`https://upload.wikimedia.org/bild${index}.jpg`}));
+  let empty=0;
+  const gallery=context.renderImageCarousel('Testsee',pictures,()=>empty++);
+  const [slide,controls,status]=gallery.children;
+  const [previous,next,dots]=controls.children;
+  const current=()=>slide.children[0].children[0].children[0];
+  assert.equal(dots.children.length,7);
+  assert.equal(status.textContent,'Bild 1 von 12');
+  next.listeners.click();
+  assert.equal(current().src,pictures[1].thumbUrl);
+  assert.match(slide.textContent,/Ansicht 2/);
+  assert.equal(dots.children[1].attributes['aria-current'],'true');
+  previous.listeners.click();
+  previous.listeners.click();
+  assert.equal(current().src,pictures[11].thumbUrl);
+  let prevented=false;
+  gallery.listeners.keydown({key:'Home',preventDefault(){prevented=true;}});
+  assert.ok(prevented);
+  assert.equal(current().src,pictures[0].thumbUrl);
+  dots.children[3].listeners.click();
+  assert.equal(status.textContent,'Bild 4 von 12');
+  slide.listeners.touchstart({touches:[{clientX:200,clientY:30}]});
+  slide.listeners.touchend({changedTouches:[{clientX:100,clientY:35}],preventDefault(){}});
+  assert.equal(status.textContent,'Bild 5 von 12');
+  const stale=current();
+  next.listeners.click();
+  stale.listeners.error();
+  assert.equal(pictures.length,12);
+  current().listeners.error();
+  assert.equal(pictures.length,11);
+  assert.equal(status.textContent,'Bild 6 von 11');
+  while(pictures.length>1) current().listeners.error();
+  assert.equal(controls.hidden,true);
+  current().listeners.error();
+  assert.equal(empty,1);
+  const batches=[];
+  context.commonsClient={loadMany:async candidates=>{
+    batches.push(candidates.length);
+    return candidates.map(candidate=>{
+      const filename=candidate.filename || candidate;
+      return {...picture,filename,descriptionUrl:'https://commons.wikimedia.org/wiki/File:'+filename};
+    });
+  }};
+  const many=Array.from({length:61},(_,index)=>'Batch'+index+'.jpg');
+  const loaded=await context.loadCommonsImages([many,[many[0]]]);
+  assert.deepEqual(batches,[50,11,1]);
+  assert.equal(loaded.length,61);
+  state.selectedRiver=river;
+  await context.loadWikidataImage(river,{images:['Gone.jpg'],panoramaImages:[{filename:'Gone.jpg'}]},state.requestId);
+  assert.equal(state.waterwayImage,null);
+  const main={...river,metadata:{osm_objects:[
+    {...raw('relation',99,{image:'File:Main.jpg'}),roles:['main']}
+  ]}};
+  state.selectedRiver=main;
+  await context.loadWikidataImage(main,{images:[{filename:'Wiki.jpg'}]},state.requestId);
+  assert.deepEqual(Array.from(state.waterwayImage.images,image=>image.filename),['Wiki.jpg','Main.jpg']);
 }
 verifyImages().catch(error=>{console.error(error);process.exitCode=1;});
 ''', str(web / 'app.js'), str(web / 'metadata.js')], check=True)
