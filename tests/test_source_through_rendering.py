@@ -39,7 +39,7 @@ def test_identified_source_keeps_connections_and_one_label(tmp_path, reverse, sc
     for path in paths:
         x1, y1, x2, y2 = map(float, [path[1], path[2], path[4], path[5]])
         assert abs(x2 - x1) == 42
-        assert abs(y2 - y1) == pytest.approx(42, abs=.01)
+        assert abs(y2 - y1) == pytest.approx(42 * metro.SLOPE, abs=.01)
     assert paths[0] == paths[2]
     assert model.as_dict() == original
 
