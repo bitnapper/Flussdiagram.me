@@ -6,6 +6,14 @@ Zuflüsse führen von außen nach unten zum Gewässer, Abflüsse führen nach un
 
 Einzelne Quellflüsse stehen mit einem kurzen waagerechten Anschluss senkrecht auf dem Hauptlauf. Quellgewässer behalten waagerechte Labels: Das gilt für die beiden Gewässer eines Quellzusammenflusses, für Quellflächen, einen ausleitenden Quellfluss und für einzelne einmündende Bäche am Quellknoten. Bauwerke und Kilometerlabels am Hauptlauf bleiben ebenfalls waagerecht. Sie werden zunächst auf Höhe ihres Ereignisses platziert; bei einer Kollision wird freier Platz seitlich genutzt, bevor das Label vertikal verschoben wird.
 
+Läuft dasselbe identifizierte Gewässer am Quellknoten auf gegenüberliegenden
+Seiten ein und aus, stehen seine Anschlüsse beidseitig im Winkel von 45°.
+Es erhält dort eine gemeinsame Beschriftung mit der Kilometerangabe des
+Quellereignisses. Maßgeblich sind der exakte gemeinsame Node und eine gemeinsame
+OSM-Relation oder Gewässerkennung; gleiche Namen oder gerundete Kilometer reichen
+nicht. Alle OSM-Anschlüsse bleiben erhalten. Bei einer unbenannten Quellfläche
+steht deren Wassersymbol am Quellpunkt und ersetzt dort den zusätzlichen Quellkreis.
+
 Seitenarme behalten ihre parallele Linie und erhalten diagonale Ein- und Ausleitungen. Die Beschriftung sitzt außen am oberen Anschluss. Innere Nebenläufe und deren Zuflüsse verwenden kürzere Anschlüsse. Zuflusslabels an Seitenarmen zeigen nur den Namen, ohne den Zusatz „am Seitenarm“. Brücken und benannte Punkte erhalten im Diagramm keinen Typpräfix; die Infobox nennt weiterhin die Objektart. Tunnelumrandungen folgen auch bei Teilabschnitten der tatsächlich gezeichneten Seitenarmlinie einschließlich der schrägen Anschlüsse. Bei kurzen Abschnitten werden die beiden diagonalen Endstücke auf die verfügbare Höhe begrenzt. Mehrere gleichseitige Anschlüsse am selben Knoten benötigen bei Bedarf längere Anschlusslinien, um ihre Labels zu trennen.
 
 Die Layoutplanung reserviert die vollständigen gedrehten Textflächen und zusätzliche Abstände zwischen Ereignissen. Waagerechte Ereignislabels werden gegen diese Flächen geprüft und bei parallelen Seitenarmen nach außen versetzt. Die SVG-Breite umfasst auch lange äußere Labels. Die vorhandene proportionale Skalierung dient als Ausgangsverteilung; für die Beschriftung nötige Mindestabstände können diese Verteilung lokal strecken. Gewässerlängen und Kilometerwerte ändern sich dabei nicht.

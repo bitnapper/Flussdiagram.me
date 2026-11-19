@@ -626,7 +626,7 @@ pub(crate) fn terminals(
     };
     let arc = |id: &str, class: &str, waterbody: &Value, yy: f64, source: bool| {
         if unnamed_water_area(text(waterbody, "kind"), text(waterbody, "name")) {
-            return water_area_event(xf, yy + if source { -17. } else { 17. }, Some(id));
+            return water_area_event(xf, yy + if source { 0. } else { 17. }, Some(id));
         }
         let rim = yy + if source { -16. } else { 16. };
         let sweep = if source { 0 } else { 1 };

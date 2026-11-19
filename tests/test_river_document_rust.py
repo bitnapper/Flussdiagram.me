@@ -9,6 +9,20 @@ from test_metro_render_plan_rust import fixture_model
 from test_side_tributary_svg_rust import child_model
 from test_terminal_svg_rust import model_for
 from test_passage_shape_svg_rust import passage_model
+from test_source_through_rendering import source_through_model
+
+
+@pytest.mark.parametrize('preset', ['compact', 'wide', 'metro'])
+@pytest.mark.parametrize('scale', ['uniform', 'proportional'])
+@pytest.mark.parametrize('debug', [False, True])
+def test_source_through_waterway_and_area(preset, scale, debug, worker, tmp_path):
+    model = source_through_model()
+    a, b = tmp_path / 'python.svg', tmp_path / 'rust.svg'
+    opts = dict(layout_preset=preset, vertical_scale=scale, debug=debug,
+                waterway_link_mode='host', embedded=True)
+    svg.render_svg(model, a, **opts)
+    svg.render_svg(model, b, backend='compare', rust_command=worker, **opts)
+    assert a.read_bytes() == b.read_bytes()
 
 
 def complete_model():

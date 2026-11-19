@@ -272,6 +272,9 @@ fn metro_markup(s: &Value, id: &str, class: &str) -> Result<String, String> {
     let y = num(s, "y")?;
     let angle = num(s, "angle")?;
     let lines = arr(s, "lines");
+    if lines.is_empty() {
+        return Ok(String::new());
+    }
     let mut markup = String::new();
     for (i, line) in lines.iter().enumerate() {
         let dy = if i == 0 {

@@ -1,6 +1,6 @@
 from .svg_contract import (
     AREA_RECEIVERS, PASSAGE_TITLES, RECEIVER_TITLES, SvgRenderPlan, _event_identity, _event_slug, _mouth_confluence_branch, _terminal_geometry_keys,
-    _unnamed_water_area, WATERBODY_EVENT_PATH,
+    _unnamed_water_area, _source_area_replaces_marker, WATERBODY_EVENT_PATH,
 )
 import math
 import textwrap
@@ -1659,7 +1659,7 @@ def _terminal_waterbody_arc(x, terminal_y, half_width, *, source):
 def _terminal_waterbody_shape(waterbody, x, terminal_y, half_width, *, source):
     shape_id = "source-waterbody-shape" if source else "mouth-receiver-shape"
     if _unnamed_water_area(waterbody.kind, waterbody.name):
-        return _water_area_event(x, terminal_y + (-17 if source else 17), shape_id=shape_id)
+        return _water_area_event(x, terminal_y + (0 if source else 17), shape_id=shape_id)
     path = _terminal_waterbody_arc(x, terminal_y, half_width, source=source)
     return f'<path id="{shape_id}" class="{shape_id} receiver-area" d="{path}"/>'
 
@@ -1909,6 +1909,7 @@ def _build_render_plan_python(
     if layout.diagonal:
         fallback = -1
         co_inflow = _mouth_confluence_branch(model)
+        through_owners = metro.source_through_owners(visible_branches, model.source_node_id)
         for branch in visible_branches:
             sign = _side_sign(branch.side, fallback)
             fallback *= -1
@@ -1916,11 +1917,14 @@ def _build_render_plan_python(
                 continue
             side_stream = branch.kind == "side_stream" and branch.rejoin_km is not None
             km = max([branch.junction_km, branch.rejoin_km, *[c["km"] for c in branch.connections]]) if side_stream else branch.junction_km
-            source_connection = branch.junction_node_id == model.source_node_id and not side_stream and not metro.is_outgoing(branch)
+            through = branch.way_id in through_owners
+            source_connection = branch.junction_node_id == model.source_node_id and not side_stream and not metro.is_outgoing(branch) and not through
             metro_labels.append(metro.MetroLabel(
                 ("branch", branch.way_id), km, sign, 0, min(28, layout.branch_length) if source_connection else layout.branch_length,
-                side_stream or metro.is_outgoing(branch), metro.label_lines(branch, sign),
+                side_stream or metro.is_outgoing(branch),
+                [] if through and through_owners[branch.way_id] != branch.way_id else metro.label_lines(branch, sign),
                 horizontal=source_connection,
+                angle=sign * (1 if metro.is_outgoing(branch) else -1) * 45 if through else 0,
             ))
             for child in branch.side_tributaries:
                 if not _branch_is_visible(child, show_unnamed_tributaries, show_fish_passes):
@@ -1934,7 +1938,7 @@ def _build_render_plan_python(
                 ))
         for label in metro_labels:
             label.position()
-        source_extents = [-label.box[1] for label in metro_labels if label.km >= model.main_length_km]
+        source_extents = [-label.box[1] for label in metro_labels if label.lines and label.km >= model.main_length_km]
         top += max([0, *source_extents])
 
     plot, y = _vertical_geometry(
@@ -1991,11 +1995,11 @@ def _build_render_plan_python(
                              metro.text_width(donor.name or "Quellfluss") / 2)
                 box = (-radius, -60, radius, 10)
             terminal_boxes.append((box, model.main_length_km))
-        all_boxes = [label.box for label in metro_labels] + [box for box, _ in terminal_boxes]
+        all_boxes = [label.box for label in metro_labels if label.lines] + [box for box, _ in terminal_boxes]
         left = max([layout.main_x, *[-box[0] + 24 for box in all_boxes]])
         right = max([layout.width - layout.main_x, *[box[2] + 24 for box in all_boxes]])
         x, width = math.ceil(left), math.ceil(left + right)
-        bottom = max(bottom, max([0, *[label.box[3] + 24 for label in metro_labels if label.km <= 0],
+        bottom = max(bottom, max([0, *[label.box[3] + 24 for label in metro_labels if label.lines and label.km <= 0],
                                      *[box[3] + 24 for box, km in terminal_boxes if km == 0]]))
         metro_labels = metro.finalize(metro_labels, x, y)
     else:
@@ -2146,7 +2150,7 @@ def _build_render_plan_python(
     event_label_lines = {}
     label_x_positions = {}
     if layout.diagonal:
-        occupied = [label.box for label in metro_labels.values()]
+        occupied = [label.box for label in metro_labels.values() if label.lines]
         for box, terminal_km in terminal_boxes:
             terminal_y = y(terminal_km)
             occupied.append((box[0] + x, box[1] + terminal_y, box[2] + x, box[3] + terminal_y))
@@ -2595,7 +2599,9 @@ def _side_event_symbol_python(branch, event, plan):
     return _event_symbol(event, attachment_x, y(event.km))
 
 
-def _render_planned_event_symbol(event, plan):
+def _render_planned_event_symbol(event, plan, model):
+    if _source_area_replaces_marker(model, event):
+        return ""
     if plan.event_symbols is not None:
         return plan.event_symbols[id(event)]
     return _event_symbol(event, plan.x, plan.y(event.km))
@@ -2691,7 +2697,7 @@ def _render_event_layer(model, plan, debug, passage_events=()):
                             else plan.event_containers[event_index])
         out.append(opening)
         out.append(_accessible_title(EVENT_TITLES.get(event.kind, event.kind)))
-        out.append(_render_planned_event_symbol(event, plan))
+        out.append(_render_planned_event_symbol(event, plan, model))
 
         out.extend(_event_annotation_python(event, model, plan, debug)
                    if plan.event_annotations is None else plan.event_annotations[event_index])

@@ -870,7 +870,7 @@ def validate_side_event_symbols(value, model, request):
 
 
 def validate_event_symbols(value, model):
-    from .svg_contract import _event_slug
+    from .svg_contract import _event_slug, _source_area_replaces_marker
     symbols = value['event_symbols']
     if type(symbols) is not list or len(symbols) != len(value['visible_events']):
         raise ValueError('invalid native event symbol list')
@@ -878,16 +878,20 @@ def validate_event_symbols(value, model):
              'circle': {'id', 'class', 'cx', 'cy', 'r'},
              'path': {'class', 'd'}, 'ellipse': {'class', 'cx', 'cy', 'rx', 'ry'}}
     for pair, index in zip(symbols, value['visible_events']):
-        if type(pair) is not list or len(pair) != 2 or type(pair[0]) is not int or pair[0] != index or type(pair[1]) is not str or not pair[1]:
+        if type(pair) is not list or len(pair) != 2 or type(pair[0]) is not int or pair[0] != index or type(pair[1]) is not str:
             raise ValueError('invalid native event symbol identity/markup')
         markup = pair[1]
+        event = model.events[index]
+        if not markup:
+            if _source_area_replaces_marker(model, event):
+                continue
+            raise ValueError('missing native event symbol')
         if '<!' in markup or '<?' in markup:
             raise ValueError('invalid declaration in native event symbol')
         try:
             root = ElementTree.fromstring('<g>' + markup + '</g>')
         except ElementTree.ParseError as error:
             raise ValueError('invalid native event symbol XML') from error
-        event = model.events[index]
         objects = [e for e in root.iter() if e.get('id') is not None]
         if len(objects) != 1 or objects[0].get('id') != 'event-symbol-' + _event_slug(event):
             raise ValueError('invalid native event symbol ID')
@@ -1043,9 +1047,9 @@ def equivalent(actual, expected, model):
     from .svg_renderer import _terminal_geometry_python
     if actual.terminal_geometry != _terminal_geometry_python(model, expected):
         raise ValueError("Rust/Python terminal SVG mismatch")
-    from .svg_renderer import _event_symbol
+    from .svg_renderer import _render_planned_event_symbol
     for event in expected.visible_events:
-        if actual.event_symbols[id(event)] != _event_symbol(event, expected.x, expected.y(event.km)):
+        if actual.event_symbols[id(event)] != _render_planned_event_symbol(event, expected, model):
             raise ValueError("Rust/Python event symbol mismatch")
     from .svg_renderer import _side_route_geometry_python
     for branch in expected.visible_branches:
