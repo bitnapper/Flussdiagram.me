@@ -31,6 +31,13 @@ def _unnamed_water_area(kind, name):
     return kind in AREA_RECEIVERS and not (name or "").strip()
 
 
+def _source_area_replaces_marker(model, event):
+    waterbody = getattr(model, "source_waterbody", None)
+    return bool(waterbody and event.kind == "source"
+                and event.node_id == model.source_node_id
+                and _unnamed_water_area(waterbody.kind, waterbody.name))
+
+
 PASSAGE_TITLES = {
     **RECEIVER_TITLES,
     "rapids": "Stromschnellen",

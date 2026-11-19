@@ -53,6 +53,64 @@ fn outgoing(b: &Value) -> bool {
     text(b, "kind") == "distributary"
         || (text(b, "kind") == "transfer" && text(b, "transfer_role") == "source")
 }
+fn source_through_owner(b: &Value, branches: &[&Value], source: &Value) -> Option<Value> {
+    let eligible = |branch: &Value| {
+        &branch["junction_node_id"] == source
+            && !text(branch, "label").is_empty()
+            && (["tributary", "distributary"].contains(&text(branch, "kind"))
+                || (text(branch, "kind") == "transfer"
+                    && ["source", "destination"].contains(&text(branch, "transfer_role"))))
+    };
+    let identity = |branch: &Value| {
+        if present(&branch["relation_id"]) {
+            Some(json!(["relation", branch["relation_id"]]))
+        } else {
+            let id = if !text(branch, "river_id").is_empty() {
+                text(branch, "river_id")
+            } else {
+                text(branch, "wikidata_id")
+            };
+            if id.is_empty() {
+                None
+            } else {
+                Some(json!(["river", id]))
+            }
+        }
+    };
+    if !eligible(b) {
+        return None;
+    }
+    let id = identity(b)?;
+    let group: Vec<_> = branches
+        .iter()
+        .copied()
+        .filter(|branch| {
+            eligible(branch)
+                && identity(branch).as_ref() == Some(&id)
+                && text(branch, "label") == text(b, "label")
+        })
+        .collect();
+    let owner = group.iter().find(|branch| !outgoing(branch))?;
+    let incoming_side = text(owner, "side");
+    let outgoing_side = match incoming_side {
+        "left" => "right",
+        "right" => "left",
+        _ => return None,
+    };
+    if !group.iter().any(|branch| outgoing(branch))
+        || group.iter().any(|branch| {
+            text(branch, "side")
+                != if outgoing(branch) {
+                    outgoing_side
+                } else {
+                    incoming_side
+                }
+        })
+    {
+        return None;
+    }
+    Some(owner["way_id"].clone())
+}
 fn lines(b: &Value, sign: i32) -> Result<Vec<String>, String> {
     let name = text(b, "label");
     if present(&b["side_distance_km"]) {
@@ -131,22 +189,20 @@ impl Label {
         let d = if self.outgoing { 1. } else { -1. };
         self.angle = if self.horizontal {
             0.
+        } else if self.angle != 0. {
+            self.angle
         } else {
             self.sign as f64 * d * 30.
         };
+        let slope = self.angle.abs().to_radians().tan();
         self.outer_x = self.origin_x + self.sign as f64 * self.length;
         self.outer_y = if self.horizontal {
             0.
         } else {
-            d * self.length * slope()
+            d * self.length * slope
         };
         self.x = self.outer_x + self.sign as f64 * 8.;
-        self.y = self.outer_y
-            + if self.horizontal {
-                0.
-            } else {
-                d * 8. * slope()
-            };
+        self.y = self.outer_y + if self.horizontal { 0. } else { d * 8. * slope };
         self.x -= self.angle.to_radians().sin() * self.line_width / 2.;
         self.y += self.angle.to_radians().cos() * self.line_width / 2.;
         self.r#box = text_box(self.x, self.y, self.angle, self.sign, &self.lines);
@@ -268,7 +324,12 @@ pub(crate) fn run(r: &Request) -> Result<Value, String> {
                 km = km.max(num(c, "km")?);
             }
         }
-        let source = b["junction_node_id"] == m["source_node_id"] && !side_stream && !outgoing(b);
+        let owner = source_through_owner(b, &vb, &m["source_node_id"]);
+        let through = owner.is_some();
+        let source = b["junction_node_id"] == m["source_node_id"]
+            && !side_stream
+            && !outgoing(b)
+            && !through;
         let mut label = Label::new(
             json!(["branch", b["way_id"]]),
             km,
@@ -280,9 +341,16 @@ pub(crate) fn run(r: &Request) -> Result<Value, String> {
                 branch_length
             },
             side_stream || outgoing(b),
-            lines(b, sign)?,
+            if through && owner.as_ref() != Some(&b["way_id"]) {
+                Vec::new()
+            } else {
+                lines(b, sign)?
+            },
         );
         label.horizontal = source;
+        if through {
+            label.angle = sign as f64 * if outgoing(b) { 45. } else { -45. };
+        }
         labels.push(label);
         for child in arr(b, "side_tributaries") {
             if !visible(child, r) {
@@ -313,7 +381,7 @@ pub(crate) fn run(r: &Request) -> Result<Value, String> {
     }
     let padding = labels
         .iter()
-        .filter(|l| l.km >= main)
+        .filter(|l| !l.lines.is_empty() && l.km >= main)
         .map(|l| -l.r#box[1])
         .fold(0., f64::max);
     let original_top = num(&base, "top")? + padding;
@@ -331,10 +399,14 @@ pub(crate) fn run(r: &Request) -> Result<Value, String> {
     };
     for i in 0..labels.len() {
         labels[i].position();
-        while labels[..i]
-            .iter()
-            .any(|other| other.km == labels[i].km && overlaps(labels[i].r#box, other.r#box))
-        {
+        if labels[i].lines.is_empty() {
+            continue;
+        }
+        while labels[..i].iter().any(|other| {
+            !other.lines.is_empty()
+                && other.km == labels[i].km
+                && overlaps(labels[i].r#box, other.r#box)
+        }) {
             labels[i].length += 12.;
             labels[i].position();
         }
@@ -344,7 +416,10 @@ pub(crate) fn run(r: &Request) -> Result<Value, String> {
     ordered.sort_by(|a, b| b.total_cmp(a));
     ordered.dedup_by(|a, b| *a == *b);
     let extent = |km: f64| {
-        let row: Vec<_> = labels.iter().filter(|l| l.km == km).collect();
+        let row: Vec<_> = labels
+            .iter()
+            .filter(|l| !l.lines.is_empty() && l.km == km)
+            .collect();
         if row.is_empty() {
             (18., 18., true, true)
         } else {
@@ -487,6 +562,7 @@ pub(crate) fn run(r: &Request) -> Result<Value, String> {
     }
     let all_boxes: Vec<_> = labels
         .iter()
+        .filter(|l| !l.lines.is_empty())
         .map(|l| l.r#box)
         .chain(terminals.iter().map(|(b, _, _)| *b))
         .collect();
@@ -504,7 +580,7 @@ pub(crate) fn run(r: &Request) -> Result<Value, String> {
     let mut bottom_int = true;
     for value in labels
         .iter()
-        .filter(|l| l.km <= 0.)
+        .filter(|l| !l.lines.is_empty() && l.km <= 0.)
         .map(|l| l.r#box[3] + 24.)
         .chain(
             terminals
@@ -555,7 +631,11 @@ pub(crate) fn run(r: &Request) -> Result<Value, String> {
     let water_offsets = mapping(&result["event_label_offsets"]);
     let mut flex = mapping(&result["flexible_label_sides"]);
     let mut label_positions = mapping(&result["label_positions"]);
-    let mut occupied: Vec<_> = finalized.iter().map(|l| l.r#box).collect();
+    let mut occupied: Vec<_> = finalized
+        .iter()
+        .filter(|l| !l.lines.is_empty())
+        .map(|l| l.r#box)
+        .collect();
     let mut occupied_int = vec![false; occupied.len()];
     for (b, km, x_int) in &terminals {
         let y = geometry.y(*km);

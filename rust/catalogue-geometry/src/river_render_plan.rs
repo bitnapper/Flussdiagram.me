@@ -720,7 +720,17 @@ pub(crate) fn run_request(
         .map(|(index, e)| {
             Ok(json!([
                 index,
-                crate::river_svg::event_symbol(e, &json!(x as i64), y(num(e, "km")?), "event")
+                if text(e, "kind") == "source"
+                    && e["node_id"] == m["source_node_id"]
+                    && crate::river_svg::unnamed_water_area(
+                        text(&m["source_waterbody"], "kind"),
+                        text(&m["source_waterbody"], "name")
+                    )
+                {
+                    String::new()
+                } else {
+                    crate::river_svg::event_symbol(e, &json!(x as i64), y(num(e, "km")?), "event")
+                }
             ]))
         })
         .collect::<Result<Vec<_>, String>>()?;

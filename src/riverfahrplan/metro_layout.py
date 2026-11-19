@@ -17,6 +17,40 @@ def is_outgoing(branch):
     )
 
 
+def source_through_owners(branches, source_node_id):
+    """Share one label for a directed, identified waterway at the source.
+
+    Names or rounded kilometres alone never establish a shared connection.
+    Keep every branch and its OSM identity; only consolidate its annotation.
+    """
+    groups = {}
+    for branch in branches:
+        if branch.junction_node_id != source_node_id or not branch.label:
+            continue
+        if branch.kind not in {"tributary", "distributary", "transfer"}:
+            continue
+        if branch.kind == "transfer" and branch.transfer_role not in {"source", "destination"}:
+            continue
+        identity = (("relation", branch.relation_id) if branch.relation_id is not None
+                    else ("river", branch.river_id or branch.wikidata_id))
+        if identity[1] is None:
+            continue
+        groups.setdefault((identity, branch.label), []).append(branch)
+    owners = {}
+    for group in groups.values():
+        incoming = [branch for branch in group if not is_outgoing(branch)]
+        outgoing = [branch for branch in group if is_outgoing(branch)]
+        if not incoming or not outgoing:
+            continue
+        incoming_sides = {branch.side for branch in incoming}
+        outgoing_sides = {branch.side for branch in outgoing}
+        if (len(incoming_sides) != 1 or len(outgoing_sides) != 1
+                or incoming_sides | outgoing_sides != {"left", "right"}):
+            continue
+        owners.update((branch.way_id, incoming[0].way_id) for branch in group)
+    return owners
+
+
 def label_lines(branch, sign):
     if branch.side_distance_km is not None:
         return textwrap.wrap(branch.label or "", width=36, break_long_words=True)
@@ -74,17 +108,21 @@ class MetroLabel:
 
     def position(self):
         direction = 1 if self.outgoing else -1
-        self.angle = 0 if self.horizontal else self.sign * direction * ANGLE
+        # Retain an explicit angle while the collision search extends a ray.
+        self.angle = 0 if self.horizontal else self.angle or self.sign * direction * ANGLE
+        slope = math.tan(math.radians(abs(self.angle)))
         self.outer_x = self.origin_x + self.sign * self.length
-        self.outer_y = 0 if self.horizontal else direction * self.length * SLOPE
+        self.outer_y = direction * self.length * slope
         self.x = self.outer_x + self.sign * 8
-        self.y = self.outer_y + (0 if self.horizontal else direction * 8 * SLOPE)
+        self.y = self.outer_y + direction * 8 * slope
         # Align the baseline with the lower longitudinal edge of the stroke.
         self.x -= math.sin(math.radians(self.angle)) * self.line_width / 2
         self.y += math.cos(math.radians(self.angle)) * self.line_width / 2
         self.box = text_box(self.x, self.y, self.angle, self.sign, self.lines)
 
     def markup(self, object_id, css_class):
+        if not self.lines:
+            return ""
         anchor = "end" if self.sign < 0 else "start"
         lines = "".join(
             f'<tspan x="{self.x:.2f}" dy="{-(len(self.lines) - 1) * 20 if index == 0 else 20}">{escape(line)}</tspan>'
@@ -115,6 +153,8 @@ def prepare(labels, anchors, original_y, original_plot, top):
     rows = {}
     for label in labels:
         label.position()
+        if not label.lines:
+            continue
         others = rows.setdefault(label.km, [])
         # Several connections at the same node fan out along their own ray.
         # Do not move their text away from the associated outer endpoint.
