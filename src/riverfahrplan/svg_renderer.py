@@ -1924,7 +1924,6 @@ def _build_render_plan_python(
                 side_stream or metro.is_outgoing(branch),
                 [] if through and through_owners[branch.way_id] != branch.way_id else metro.label_lines(branch, sign),
                 horizontal=source_connection,
-                angle=sign * (1 if metro.is_outgoing(branch) else -1) * 45 if through else 0,
             ))
             for child in branch.side_tributaries:
                 if not _branch_is_visible(child, show_unnamed_tributaries, show_fish_passes):

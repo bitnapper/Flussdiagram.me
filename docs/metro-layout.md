@@ -7,7 +7,7 @@ Zuflüsse führen von außen nach unten zum Gewässer, Abflüsse führen nach un
 Einzelne Quellflüsse stehen mit einem kurzen waagerechten Anschluss senkrecht auf dem Hauptlauf. Quellgewässer behalten waagerechte Labels: Das gilt für die beiden Gewässer eines Quellzusammenflusses, für Quellflächen, einen ausleitenden Quellfluss und für einzelne einmündende Bäche am Quellknoten. Bauwerke und Kilometerlabels am Hauptlauf bleiben ebenfalls waagerecht. Sie werden zunächst auf Höhe ihres Ereignisses platziert; bei einer Kollision wird freier Platz seitlich genutzt, bevor das Label vertikal verschoben wird.
 
 Läuft dasselbe identifizierte Gewässer am Quellknoten auf gegenüberliegenden
-Seiten ein und aus, stehen seine Anschlüsse beidseitig im Winkel von 45°.
+Seiten ein und aus, stehen seine Anschlüsse beidseitig im üblichen Winkel von 30°.
 Es erhält dort eine gemeinsame Beschriftung mit der Kilometerangabe des
 Quellereignisses. Maßgeblich sind der exakte gemeinsame Node und eine gemeinsame
 OSM-Relation oder Gewässerkennung; gleiche Namen oder gerundete Kilometer reichen

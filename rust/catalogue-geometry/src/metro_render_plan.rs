@@ -348,9 +348,6 @@ pub(crate) fn run(r: &Request) -> Result<Value, String> {
             },
         );
         label.horizontal = source;
-        if through {
-            label.angle = sign as f64 * if outgoing(b) { 45. } else { -45. };
-        }
         labels.push(label);
         for child in arr(b, "side_tributaries") {
             if !visible(child, r) {
