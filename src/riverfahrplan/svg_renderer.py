@@ -2167,18 +2167,24 @@ def _build_render_plan_python(
             occupied.append((min(origin_x, label.outer_x) - 4, min(origin_y, label.outer_y) - 4,
                              max(origin_x, label.outer_x) + 4, max(origin_y, label.outer_y) + 4))
         flat = []
+        event_alternatives = {}
         for event in visible_events:
             key = ("event", _event_identity(event))
             sign = event_label_sides[_event_identity(event)]
             offset = layout.mouth_receiver_half_width + 16 if (model.source_donor or model.source_waterbody) and event.kind == "source" else 24
             offset = max(offset, event_label_offsets.get(_event_identity(event), 0))
+            alternate_offset = offset
             for branch in visible_branches:
-                if branch.kind != "side_stream" or branch.rejoin_km is None or branch_signs[branch.way_id] != sign:
+                if branch.kind != "side_stream" or branch.rejoin_km is None:
                     continue
                 low, high = sorted((branch.junction_km, branch.rejoin_km))
                 if low <= event.km <= high:
-                    offset = max(offset, layout.branch_length + 18 +
-                                 (22 + (len(branch.side_paths) - 1) * 8 if branch.side_paths else 0))
+                    branch_offset = layout.branch_length + 18 + (
+                        22 + (len(branch.side_paths) - 1) * 8 if branch.side_paths else 0)
+                    if branch_signs[branch.way_id] == sign:
+                        offset = max(offset, branch_offset)
+                    else:
+                        alternate_offset = max(alternate_offset, branch_offset)
             event_label_offsets[_event_identity(event)] = offset
             if event.label:
                 first, second = _inside_label_parts(
@@ -2192,6 +2198,13 @@ def _build_render_plan_python(
                     continue
             label_positions[key] = y(event.km) + 5
             flat.append((key, x + sign * offset, sign, [text]))
+            if event.kind != "mouth" and _event_identity(event) not in shared_event_km:
+                alternate_text = text
+                if event.label:
+                    first, second = _inside_label_parts(
+                        event.label, f"{event.km:.1f} km", "start" if sign < 0 else "end")
+                    alternate_text = f"{first} — {second}"
+                event_alternatives[key] = (x - sign * alternate_offset, -sign, [alternate_text])
         for placement in passage_placements:
             passage = placement["passage"]
             key = ("passage", placement["key"])
@@ -2226,6 +2239,17 @@ def _build_render_plan_python(
                 flat.append((key, x + sign * (layout.branch_length + offset + 18), sign, [text]))
         for key, label_x, sign, lines in sorted(flat, key=lambda item: (label_positions.get(item[0], top), str(item[0]))):
             desired = label_positions[key]
+            # Prefer the free side at the event over a long horizontal detour.
+            # Side-network and water-area clearance applies on either side.
+            if key in event_alternatives:
+                alternate_x, alternate_sign, alternate_lines = event_alternatives[key]
+                preferred_box = metro.text_box(label_x, desired, 0, sign, lines)
+                alternate_box = metro.text_box(alternate_x, desired, 0, alternate_sign, alternate_lines)
+                if (any(metro.overlaps(preferred_box, box, gap=8) for box in occupied)
+                        and 16 <= alternate_box[0] and alternate_box[2] <= width - 16
+                        and not any(metro.overlaps(alternate_box, box, gap=8) for box in occupied)):
+                    label_x, sign, lines = alternate_x, alternate_sign, alternate_lines
+                    event_label_sides[key[1]] = sign
             distance = 0
             while True:
                 candidates = [desired] if not distance else [desired + distance, desired - distance]
