@@ -7,7 +7,7 @@ import pytest
 
 from test_operational_scripts import sandbox, fake_command, run
 
-FEED = "https://download.geofabrik.de/europe/dach-updates"
+FEED = "https://download.geofabrik.de/europe/dach/updates"
 
 
 def setup_update(tmp_path, mode="success", feed=FEED, sequence=1):
@@ -71,6 +71,19 @@ def test_diffs_publish_only_complete_update_and_invalidate_http_headers(tmp_path
     assert not Path(env["COMMAND_LOG"] + ".curl").exists()
     assert not list(pbf.parent.glob("*.part.*"))
     assert "1 aktualisiert, 0 unverändert" in Path(env["NOTIFICATION_LOG"]).read_text()
+
+
+@pytest.mark.parametrize("feed", [
+    FEED, FEED + "/", FEED.replace("https:", "http:"),
+    "https://download.geofabrik.de/europe/dach-updates",
+    "http://download.geofabrik.de/europe/dach-updates/",
+])
+def test_current_and_legacy_geofabrik_feed_urls_use_diffs(tmp_path, feed):
+    repo, _, env, pbf = setup_update(tmp_path, feed=feed)
+    result = run(repo, "update-pbf.sh", env)
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert json.loads(pbf.read_text())["seq"] == 2
+    assert not Path(env["COMMAND_LOG"] + ".curl").exists()
 
 
 def test_noop_preserves_pbf_mtime_bytes_and_http_headers(tmp_path):
