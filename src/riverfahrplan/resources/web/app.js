@@ -893,7 +893,7 @@
       const identity = document.createElement("span");
       const name = document.createElement("span");
       name.className = "river-name";
-      const receiver = matching && feature.properties.mouth_receiver_name;
+      const receiver = matching && feature.properties.entity_kind !== "waterbody" && feature.properties.mouth_receiver_name;
       name.textContent = receiver ? `${featureName(feature)} (${receiver})` : featureName(feature);
       const qid = document.createElement("span");
       qid.className = "river-id";
