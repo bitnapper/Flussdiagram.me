@@ -920,6 +920,7 @@
         width: dimension(imageInfo.width),
         height: dimension(imageInfo.height),
         thumbUrl: imageInfo.thumburl,
+        originalUrl: imageInfo.url || imageInfo.thumburl,
         descriptionUrl: imageInfo.descriptionurl,
         artistHtml: value("Artist"),
         creditHtml: value("Credit"),

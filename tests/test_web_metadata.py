@@ -567,6 +567,7 @@ def test_commons_client_loads_attribution_and_caches_requests():
                       width: 1200,
                       height: 800,
                       thumburl: "https://upload.wikimedia.org/thumb.jpg",
+                      url: "https://upload.wikimedia.org/original.jpg",
                       descriptionurl: "https://commons.wikimedia.org/wiki/File:Testfluss.jpg",
                       extmetadata: {{
                         Artist: {{ value: "<a href=\\\"/wiki/User:River\\\">River</a>" }},
@@ -624,6 +625,7 @@ def test_commons_client_loads_attribution_and_caches_requests():
             "width": 1200,
             "height": 800,
             "thumbUrl": "https://upload.wikimedia.org/thumb.jpg",
+            "originalUrl": "https://upload.wikimedia.org/original.jpg",
             "descriptionUrl": (
                 "https://commons.wikimedia.org/wiki/File:Testfluss.jpg"
             ),

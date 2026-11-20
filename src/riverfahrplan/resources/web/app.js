@@ -2022,15 +2022,51 @@
     return Boolean(target.textContent.trim());
   }
 
-  function renderCommonsImage(subject, imageData, onError) {
+  function openImageViewer(subject, imageData, event) {
+    if (event.button > 0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+    const dialog = document.createElement("dialog");
+    if (typeof dialog.showModal !== "function") return;
+    event.preventDefault();
+    const opener = event.currentTarget;
+    dialog.className = "image-viewer";
+    dialog.setAttribute("aria-label", `Großansicht: ${imageData.caption || subject}`);
+    const close = document.createElement("button");
+    close.type = "button";
+    close.className = "image-viewer-close";
+    close.textContent = "×";
+    close.setAttribute("aria-label", "Großansicht schließen");
+    close.autofocus = true;
+    close.addEventListener("click", () => dialog.close());
+    const figure = renderCommonsImage(subject, imageData, () => {
+      figure.querySelector("img").src = imageData.thumbUrl;
+    }, true);
+    dialog.append(close, figure);
+    dialog.addEventListener("click", click => {
+      if (click.target === dialog) dialog.close();
+    });
+    dialog.addEventListener("close", () => {
+      dialog.remove();
+      if (opener.isConnected) opener.focus({ preventScroll: true });
+    }, { once: true });
+    document.body.append(dialog);
+    dialog.showModal();
+  }
+
+  function renderCommonsImage(subject, imageData, onError, expanded = false) {
     const figure = document.createElement("figure");
     figure.className = "wikidata-image";
-    const link = externalLink(imageData.descriptionUrl, imageData.filename);
+    const originalUrl = safeHttpsUrl(imageData.originalUrl) || imageData.thumbUrl;
+    const link = externalLink(expanded ? imageData.descriptionUrl : originalUrl, imageData.filename);
     link.className = "wikidata-image-link";
+    if (!expanded) {
+      link.setAttribute("aria-label", `Bild groß anzeigen: ${imageData.caption || subject}`);
+      link.title = "Bild groß anzeigen";
+      link.addEventListener("click", event => openImageViewer(subject, imageData, event));
+    }
     const image = document.createElement("img");
-    image.src = imageData.thumbUrl;
+    image.src = expanded ? originalUrl : imageData.thumbUrl;
     image.alt = imageData.caption || `${subject}: Bild aus Wikimedia Commons`;
-    image.loading = "lazy";
+    image.loading = expanded ? "eager" : "lazy";
     image.decoding = "async";
     image.referrerPolicy = "no-referrer";
     image.addEventListener("error", onError, { once: true });

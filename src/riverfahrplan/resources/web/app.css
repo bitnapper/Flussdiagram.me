@@ -860,8 +860,39 @@ h2 {
 .image-carousel .wikidata-image img {
   height: var(--image-height);
   max-height: none;
-  object-fit: contain;
+  object-fit: cover;
   touch-action: pan-y;
+}
+
+.image-carousel .wikidata-image-link { cursor: zoom-in; }
+
+.image-viewer {
+  width: min(72rem, calc(100vw - 2rem));
+  max-width: calc(100vw - 2rem);
+  max-height: calc(100dvh - 2rem);
+  padding: 3rem 1rem 1rem;
+  border: 1px solid var(--line);
+  border-radius: 0.5rem;
+  color: var(--ink);
+  background: var(--surface);
+}
+
+.image-viewer::backdrop { background: rgb(0 0 0 / 80%); }
+
+.image-viewer .wikidata-image img {
+  height: auto;
+  max-height: calc(100dvh - 12rem);
+  object-fit: contain;
+}
+
+.image-viewer-close {
+  position: absolute;
+  top: 0.4rem;
+  right: 0.5rem;
+  min-width: 2.5rem;
+  min-height: 2.5rem;
+  font-size: 1.6rem;
+  cursor: pointer;
 }
 
 .image-carousel-arrow {
