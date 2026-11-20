@@ -1596,6 +1596,22 @@ impl Document<'_> {
         } else {
             text(w, "kind")
         };
+        if self.r.layout["diagonal"].as_bool().unwrap_or(false) {
+            let sign = if text(w, "flow_direction") == "left" { -1. } else { 1. };
+            let rise = half * 30_f64.to_radians().tan();
+            let (sx, sy, ex, ey) = (x - sign * half, yy - rise, x + sign * half, yy + rise);
+            let mut spec = crate::metro_render_plan::source_donor_label(w, half);
+            let lx = num(&spec, "x")? + x;
+            let ly = num(&spec, "y")? + yy;
+            spec["x"] = json!(lx);
+            spec["y"] = json!(ly);
+            let markup = metro_markup(&spec, "source-donor-label", "mouth-receiver-label source-donor-label")?;
+            let content = format!("<g id=\"source-donor-{obj}-{id}\" class=\"source-donor receiver-{}\" data-osm-{obj}-id=\"{id}\" {}>{}{}{}{}{markup}</g>",
+                esc(kind), attrs(&name, !truth(&w["wikidata_id"]) || self.mode == "none"), title(&name),
+                self.terminal_piece("source-donor-line")?, self.terminal_piece("flow-source-donor")?,
+                hitbox("source-donor-hitbox", &format!("M {sx:.2} {sy:.2} L {ex:.2} {ey:.2} M {sx:.2} {sy:.2} L {lx:.2} {ly:.2}"), "receiver-hitbox"));
+            return Ok(vec![link(content, &w["wikidata_id"], self.mode, &name)]);
+        }
         let out=[format!("<g id=\"source-donor-{obj}-{id}\" class=\"source-donor receiver-{}\" data-osm-{obj}-id=\"{id}\" {}>",esc(kind),attrs(&name,!truth(&w["wikidata_id"])||self.mode=="none")),title(&name),self.terminal_piece("source-donor-line")?,self.terminal_piece("flow-source-donor")?,hitbox("source-donor-hitbox",&format!("M {:.2} {yy:.2} L {:.2} {yy:.2} M {x:.2} {yy:.2} L {x:.2} {:.2}",x-half,x+half,yy-35.),"receiver-hitbox"),format!("<text id=\"source-donor-label\" class=\"mouth-receiver-label source-donor-label\" x=\"{}\" y=\"{:.2}\" text-anchor=\"middle\">{}</text>",raw(&self.p["x"]),yy-39.,esc(if text(w,"name").is_empty(){"Quellfluss"}else{text(w,"name")})),"</g>".into()];
         Ok(vec![link(
             out.join(""),

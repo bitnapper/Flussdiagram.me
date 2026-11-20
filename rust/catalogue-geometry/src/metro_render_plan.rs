@@ -208,6 +208,14 @@ impl Label {
         self.r#box = text_box(self.x, self.y, self.angle, self.sign, &self.lines);
     }
 }
+pub(crate) fn source_donor_label(donor: &Value, half: f64) -> Value {
+    let sign = if text(donor, "flow_direction") == "left" { 1 } else { -1 };
+    let name = if text(donor, "name").is_empty() { "Quellfluss" } else { text(donor, "name") };
+    let mut label = Label::new(json!(["donor"]), 0., sign, 0., half, false, vec![name.into()]);
+    label.line_width = 8.;
+    label.position();
+    json!(label)
+}
 pub(crate) struct Geometry {
     pub width: f64,
     pub x: f64,
@@ -359,7 +367,7 @@ pub(crate) fn run(r: &Request) -> Result<Value, String> {
                 length = (length * 1.5).max(water_half_width + length / 2.);
             }
         }
-        let mut label = Label::new(
+        let label = Label::new(
             json!(["branch", b["way_id"]]),
             km,
             sign,
@@ -374,7 +382,6 @@ pub(crate) fn run(r: &Request) -> Result<Value, String> {
                 lines(b, sign)?
             },
         );
-        label.horizontal = source;
         labels.push(label);
         for child in arr(b, "side_tributaries") {
             if !visible(child, r) {
@@ -574,16 +581,17 @@ pub(crate) fn run(r: &Request) -> Result<Value, String> {
                 0.,
             ]
         } else {
-            let name = if text(donor, "name").is_empty() {
-                "Quellfluss"
-            } else {
-                text(donor, "name")
-            };
-            let radius = (half + 6.).max(text_width(name) / 2.);
-            [-radius, -60., radius, 10.]
+            serde_json::from_value::<Box4>(source_donor_label(donor, half)["box"].clone())
+                .map_err(|e| e.to_string())?
         };
-        let x_int = text(donor, "connection_kind") == "continuation" || bbox[2] == half + 6.;
+        let x_int = text(donor, "connection_kind") == "continuation";
         terminals.push((bbox, main, x_int));
+        if !x_int {
+            let extra = (-bbox[1] + 24. - top).max(0.);
+            top += extra;
+            if extra > 0. { top_int = false; }
+            shift = Some(shift.unwrap_or(0.) + extra);
+        }
     }
     let all_boxes: Vec<_> = labels
         .iter()
