@@ -76,6 +76,13 @@ def test_unnamed_source_area_replaces_source_marker(tmp_path, preset):
     assert root.find(".//*[@id='event-symbol-node-2']") is None
     area = root.find(".//*[@id='source-waterbody-shape']")
     assert area is not None
+    assert root.find(".//*[@id='branch-layer']").find(".//*[@id='source-waterbody-shape']") is None
+    assert root.find(".//*[@id='event-layer']").find(".//*[@id='source-waterbody-shape']") is area
+    paint_order = list(root.iter())
+    assert paint_order.index(area) > paint_order.index(root.find(".//*[@id='main-stem']"))
+    for branch in model.branches:
+        path = root.find(f".//*[@id='branch-path-way-{branch.way_id}']")
+        assert paint_order.index(area) > paint_order.index(path)
     plan = _build_render_plan(model, SVG_LAYOUT_PRESETS[preset], debug=False, embedded=False,
         legend=False, show_unnamed_tributaries=False, show_fish_passes=False, vertical_scale="uniform")
     assert area.get("transform") == f"translate({plan.x:.2f} {plan.y(model.main_length_km):.2f})"
