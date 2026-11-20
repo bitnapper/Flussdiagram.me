@@ -1060,6 +1060,10 @@ def _passage_depth(passage, passages):
     )
 
 
+def _passage_width(depth):
+    return max(34, 74 - depth * 14)
+
+
 def _passage_placements(model, y):
     """Prepare passage geometry before the global label layout pass."""
     placements = []
@@ -1079,7 +1083,7 @@ def _passage_placements(model, y):
             {
                 "passage": passage,
                 "depth": depth,
-                "width": max(34, 74 - depth * 14),
+                "width": _passage_width(depth),
                 "top_y": top_y,
                 "bottom_y": bottom_y,
                 "desired_label_y": (top_y + bottom_y) / 2 + 4,
@@ -1910,6 +1914,12 @@ def _build_render_plan_python(
         fallback = -1
         co_inflow = _mouth_confluence_branch(model)
         through_owners = metro.source_through_owners(visible_branches, model.source_node_id)
+        water_spans = [
+            (passage.downstream_km, passage.upstream_km,
+             _passage_width(_passage_depth(passage, model.passages)) / 2)
+            for passage in model.passages
+            if passage.kind in AREA_RECEIVERS and not _unnamed_water_area(passage.kind, passage.label)
+        ]
         for branch in visible_branches:
             sign = _side_sign(branch.side, fallback)
             fallback *= -1
@@ -1919,8 +1929,15 @@ def _build_render_plan_python(
             km = max([branch.junction_km, branch.rejoin_km, *[c["km"] for c in branch.connections]]) if side_stream else branch.junction_km
             through = branch.way_id in through_owners
             source_connection = branch.junction_node_id == model.source_node_id and not side_stream and not metro.is_outgoing(branch) and not through
+            length = min(28, layout.branch_length) if source_connection else layout.branch_length
+            if not source_connection and not side_stream:
+                water_half_width = max(
+                    (half for low, high, half in water_spans if low <= km <= high), default=0)
+                if water_half_width:
+                    # Leave a visible connector outside the water surface.
+                    length = max(length * 1.5, water_half_width + length / 2)
             metro_labels.append(metro.MetroLabel(
-                ("branch", branch.way_id), km, sign, 0, min(28, layout.branch_length) if source_connection else layout.branch_length,
+                ("branch", branch.way_id), km, sign, 0, length,
                 side_stream or metro.is_outgoing(branch),
                 [] if through and through_owners[branch.way_id] != branch.way_id else metro.label_lines(branch, sign),
                 horizontal=source_connection,

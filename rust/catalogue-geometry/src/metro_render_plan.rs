@@ -311,6 +311,20 @@ pub(crate) fn run(r: &Request) -> Result<Value, String> {
     let main = num(m, "main_length_km")?;
     let branch_length = num(&r.layout, "branch_length")?;
     let half = num(&r.layout, "mouth_receiver_half_width")?;
+    let mut water_spans = Vec::new();
+    for placement in arr(&base, "passage_placements") {
+        let passage = passages[placement["passage_index"].as_u64().unwrap() as usize];
+        let kind = text(passage, "kind");
+        if ["lake", "pond", "reservoir", "basin", "sea", "water"].contains(&kind)
+            && !crate::river_svg::unnamed_water_area(kind, text(passage, "label"))
+        {
+            water_spans.push((
+                num(passage, "downstream_km")?,
+                num(passage, "upstream_km")?,
+                num(placement, "width")? / 2.,
+            ));
+        }
+    }
     let mut labels = Vec::<Label>::new();
     let mut fallback = -1;
     for b in &vb {
@@ -330,16 +344,27 @@ pub(crate) fn run(r: &Request) -> Result<Value, String> {
             && !side_stream
             && !outgoing(b)
             && !through;
+        let mut length = if source {
+            branch_length.min(28.)
+        } else {
+            branch_length
+        };
+        if !source && !side_stream {
+            let water_half_width = water_spans
+                .iter()
+                .filter(|(low, high, _)| *low <= km && km <= *high)
+                .map(|(_, _, half)| *half)
+                .fold(0., f64::max);
+            if water_half_width > 0. {
+                length = (length * 1.5).max(water_half_width + length / 2.);
+            }
+        }
         let mut label = Label::new(
             json!(["branch", b["way_id"]]),
             km,
             sign,
             0.,
-            if source {
-                branch_length.min(28.)
-            } else {
-                branch_length
-            },
+            length,
             side_stream || outgoing(b),
             if through && owner.as_ref() != Some(&b["way_id"]) {
                 Vec::new()
