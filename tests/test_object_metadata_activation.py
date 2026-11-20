@@ -19,12 +19,15 @@ class DomNode {
   constructor(tag='fragment') { this.tag=tag; this.children=[]; this.dataset={}; this.listeners={}; this.hidden=false; this.scrolled=0; this.value=''; this.attributes={}; this.classList={toggle(){}}; }
   setAttribute(key,value) {this.attributes[key]=value;}
   focus() {this.focused=true;}
-  append(...items) { this.children.push(...items); }
+  append(...items) { this.children.push(...items); items.forEach(n=>{if(n instanceof DomNode)n.parent=this;}); }
+  showModal() {this.open=true;}
+  close() {this.open=false;this.listeners.close?.();}
+  remove() {if(this.parent)this.parent.children=this.parent.children.filter(n=>n!==this);}
   replaceChildren(...items) { this.children=[...items]; }
   get textContent() { return this.value + this.children.map(n=>typeof n==='string'?n:n.textContent).join(''); }
   set textContent(value) { this.value=String(value); this.children=[]; }
   closest(selector) { return selector.includes("[role='link']") ? null : this.objectElement || null; }
-  querySelector() { return null; }
+  querySelector(selector) { return selector==='img' ? this.children.find(n=>n.tag==='img') || this.children.find(n=>n instanceof DomNode && n.querySelector(selector))?.querySelector(selector) : null; }
   contains(node) { return this.children.includes(node); }
   addEventListener(name, fn) { this.listeners[name]=fn; }
   scrollIntoView() { this.scrolled++; }
@@ -35,7 +38,7 @@ const state = {selectedObject:null,selectedRiver:null,debugMode:false,requestId:
   objectImage:null,waterwayImage:null,displayedImage:null,waterwayImageRequest:0};
 const context = {Node:DomNode,Element:DomNode,URL,
   DOMParser:class {parseFromString(text) {return {body:{childNodes:[{nodeType:3,textContent:text}]}};}},
-  document:{createElement:tag=>new DomNode(tag),createDocumentFragment:()=>new DomNode(),createTextNode:text=>text},
+  document:{body:new DomNode('body'),createElement:tag=>new DomNode(tag),createDocumentFragment:()=>new DomNode(),createTextNode:text=>text},
   elements,state,metadataApi,diagramObjectSelector:'[data-osm-node-id], [data-osm-way-id], [data-osm-relation-id]',
   updateOsmMapLink:()=>context.mapLinkUpdates++,mapLinkUpdates:0,
   osmEditor:{webEditUrl:()=>null},editPosition:()=>null,
@@ -128,6 +131,7 @@ async function verifyImages() {
   ]), ['Wehr Übung.jpg','Stauwehr.jpg','Tor.jpg','Weg.jpg']);
   const picture = {filename:'Wehr Übung.jpg',width:800,height:600,
     thumbUrl:'https://upload.wikimedia.org/thumb.jpg',
+    originalUrl:'https://upload.wikimedia.org/original.jpg',
     descriptionUrl:'https://commons.wikimedia.org/wiki/File:Wehr_Übung.jpg',
     artistHtml:'Testfotografin',licenseName:'CC BY-SA 4.0',
     licenseUrl:'https://creativecommons.org/licenses/by-sa/4.0/'};
@@ -162,8 +166,30 @@ async function verifyImages() {
   assert.equal(photo.src,picture.thumbUrl);
   assert.equal(photo.alt,'Testwehr: Bild aus Wikimedia Commons');
   assert.equal(photo.referrerPolicy,'no-referrer');
-  assert.equal(link.href,picture.descriptionUrl);
+  assert.equal(link.href,picture.originalUrl);
+  assert.match(link.attributes['aria-label'],/Bild groß anzeigen/);
   assert.match(caption.textContent,/Testfotografin.*CC BY-SA 4\.0.*Wikimedia Commons/);
+  let enlarged=false;
+  link.isConnected=true;
+  link.listeners.click({button:0,currentTarget:link,preventDefault(){enlarged=true;}});
+  assert.ok(enlarged);
+  const dialog=context.document.body.children[0];
+  assert.equal(dialog.open,true);
+  assert.equal(dialog.attributes['aria-label'],'Großansicht: Testwehr');
+  const [close,largeFigure]=dialog.children;
+  const large=largeFigure.querySelector('img');
+  assert.equal(large.src,picture.originalUrl);
+  assert.equal(large.loading,'eager');
+  assert.equal(photo.src,picture.thumbUrl);
+  assert.equal(largeFigure.children[0].href,picture.descriptionUrl);
+  assert.match(largeFigure.textContent,/Testfotografin.*CC BY-SA 4\.0.*Wikimedia Commons/);
+  large.listeners.error();
+  assert.equal(large.src,picture.thumbUrl);
+  close.listeners.click();
+  assert.equal(context.document.body.children.length,0);
+  assert.equal(link.focused,true);
+  link.listeners.click({button:0,ctrlKey:true,currentTarget:link,preventDefault(){assert.fail('Keep native new-tab behaviour');}});
+  assert.equal(context.document.body.children.length,0);
   assert.equal(panel[2].children[1].textContent,JSON.stringify(weir,null,2));
   pending[0].resolve([waterwayPicture]);
   await pendingWaterway;
