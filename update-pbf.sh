@@ -36,6 +36,7 @@ update_with_diffs() {
     replication=$(osmium fileinfo -g header.option.osmosis_replication_base_url "$name" 2>/dev/null) || return 1
     force_download=1
     case "${replication%/}" in
+        "https://download.geofabrik.de/$region/updates"|"http://download.geofabrik.de/$region/updates"|\
         "https://download.geofabrik.de/$region-updates"|"http://download.geofabrik.de/$region-updates") ;;
         *) echo "Kein passender Geofabrik-Replikationsserver in $name." >&2; return 1 ;;
     esac
