@@ -1473,7 +1473,7 @@ def _terminal_geometry_python(model, plan):
     x, y, half = plan.x, plan.y, plan.layout.mouth_receiver_half_width
     _render_mouth_receiver(model, x, y(0), False, half, 'none', diagonal=plan.layout.diagonal, **args)
     _render_source_waterbody(model, x, y(model.main_length_km), half, 'none', **args)
-    _render_source_donor(model, x, y(model.main_length_km), half, 'none', **args)
+    _render_source_donor(model, x, y(model.main_length_km), half, 'none', diagonal=plan.layout.diagonal, **args)
     _render_source_formation(model, x, y(model.main_length_km), plan.layout.branch_length + 35,
                              'none', diagonal=plan.layout.diagonal, **args)
     return dict(geometry)
@@ -1719,7 +1719,15 @@ def _render_source_waterbody(model, x, source_y, half_width, waterway_link_mode,
     ]
 
 
-def _render_source_donor(model, x, source_y, half_width, link_mode, terminal_geometry=None):
+def _source_donor_metro_label(donor, half_width):
+    sign = 1 if donor.flow_direction == "left" else -1
+    spec = metro.MetroLabel(("donor",), 0, sign, 0, half_width, False,
+                           [donor.name or "Quellfluss"], line_width=8)
+    spec.position()
+    return spec
+
+
+def _render_source_donor(model, x, source_y, half_width, link_mode, terminal_geometry=None, diagonal=False):
     donor = model.source_donor
     if donor is None:
         return []
@@ -1747,6 +1755,30 @@ def _render_source_donor(model, x, source_y, half_width, link_mode, terminal_geo
         )
         return [_waterway_link(content, link_id, link_mode, name)]
     accessible_name = f"Quellfluss: {donor.name}" if donor.name else "Quellfluss"
+    if diagonal:
+        sign = -1 if donor.flow_direction == "left" else 1
+        start_x, start_y = x - sign * half_width, source_y - half_width * metro.SLOPE
+        end_x, end_y = x + sign * half_width, source_y + half_width * metro.SLOPE
+        spec = _source_donor_metro_label(donor, half_width)
+        metro.finalize([spec], x, lambda km: source_y)
+        content = (
+            f'<g id="source-donor-{donor.object_type}-{donor.osm_id}" '
+            f'class="source-donor receiver-{escape(donor.kind or "river", quote=True)}" '
+            f'data-osm-{donor.object_type}-id="{donor.osm_id}" '
+            f'{_accessibility_attributes(accessible_name, focusable=not donor.wikidata_id or link_mode == "none")}>'
+            + _accessible_title(accessible_name)
+            + _terminal_piece(terminal_geometry, "source-donor-line", lambda:
+                f'<path id="source-donor-line" class="mouth-receiver-line source-donor-line" '
+                f'd="M {start_x:.2f} {start_y:.2f} L {end_x:.2f} {end_y:.2f}"/>')
+            + _terminal_piece(terminal_geometry, "flow-source-donor", lambda:
+                _diagonal_flow_indicator(start_x, start_y, end_x, end_y, 8,
+                    "flow-source-donor", "flow-indicator-source-donor") if donor.flow_direction in {"left", "right"} else "")
+            + _interaction_hitbox("source-donor-hitbox",
+                f"M {start_x:.2f} {start_y:.2f} L {end_x:.2f} {end_y:.2f} "
+                f"M {start_x:.2f} {start_y:.2f} L {spec.x:.2f} {spec.y:.2f}", "receiver-hitbox")
+            + spec.markup("source-donor-label", "mouth-receiver-label source-donor-label") + "</g>"
+        )
+        return [_waterway_link(content, donor.wikidata_id, link_mode, accessible_name)]
     out = [
         f'<g id="source-donor-{donor.object_type}-{donor.osm_id}" '
         f'class="source-donor receiver-{escape(donor.kind or "river", quote=True)}" '
@@ -1950,7 +1982,6 @@ def _build_render_plan_python(
                 side_stream or metro.is_outgoing(branch),
                 [] if not show_label or (through and through_owners[branch.way_id] != branch.way_id)
                 else metro.label_lines(branch, sign),
-                horizontal=source_connection,
             ))
             for child in branch.side_tributaries:
                 if not _branch_is_visible(child, show_unnamed_tributaries, show_fish_passes):
@@ -2018,10 +2049,12 @@ def _build_render_plan_python(
                 label = f"{donor.name or 'Quellgewässer'} — {model.main_length_km:.1f} km"
                 box = (0, -40, 20 + metro.text_width(label), 0)
             else:
-                radius = max(layout.mouth_receiver_half_width + 6,
-                             metro.text_width(donor.name or "Quellfluss") / 2)
-                box = (-radius, -60, radius, 10)
+                box = _source_donor_metro_label(donor, layout.mouth_receiver_half_width).box
             terminal_boxes.append((box, model.main_length_km))
+            if donor.connection_kind != "continuation":
+                extra = max(0, -box[1] + 24 - top)
+                top += extra
+                y = lambda km, previous=y, amount=extra: previous(km) + amount
         all_boxes = [label.box for label in metro_labels if label.lines] + [box for box, _ in terminal_boxes]
         left = max([layout.main_x, *[-box[0] + 24 for box in all_boxes]])
         right = max([layout.width - layout.main_x, *[box[2] + 24 for box in all_boxes]])
@@ -3106,7 +3139,7 @@ def render_svg(
     out.extend(
         _render_source_donor(
             model, x, y(model.main_length_km),
-            layout.mouth_receiver_half_width, waterway_link_mode, terminal_geometry=plan.terminal_geometry,
+            layout.mouth_receiver_half_width, waterway_link_mode, terminal_geometry=plan.terminal_geometry, diagonal=layout.diagonal,
         )
     )
     out.extend(

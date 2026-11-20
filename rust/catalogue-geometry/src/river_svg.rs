@@ -815,6 +815,10 @@ pub(crate) fn terminals(
                     xf,
                     source,
                 )
+            } else if diagonal {
+                let sign = if text(donor, "flow_direction") == "left" { -1. } else { 1. };
+                path("source-donor-line", "mouth-receiver-line source-donor-line",
+                    xf - sign * hf, source - hf * slope, xf + sign * hf, source + hf * slope)
             } else {
                 line(
                     "source-donor-line",
@@ -835,6 +839,13 @@ pub(crate) fn terminals(
                     "flow-source-donor",
                     "flow-indicator-source-donor",
                 )
+            } else if diagonal {
+                let direction = text(donor, "flow_direction");
+                if !["left", "right"].contains(&direction) { String::new() } else {
+                    let sign = if direction == "left" { -1. } else { 1. };
+                    diagonal_flow(xf - sign * hf, source - hf * slope,
+                        xf + sign * hf, source + hf * slope, 8., "flow-source-donor", "flow-indicator-source-donor")
+                }
             } else {
                 horizontal8(
                     source,

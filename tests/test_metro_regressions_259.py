@@ -35,7 +35,7 @@ def test_multiline_bottom_baseline_stays_at_attachment():
     assert metro.text_box(label.x, label.y, 0, 1, label.lines)[3] == label.y + 6
 
 
-def test_single_source_waterway_is_short_and_perpendicular(tmp_path):
+def test_single_source_waterway_is_short_and_diagonal(tmp_path):
     model = simple_model()
     model.branches = [RiverBranch(10, "transfer", "Beulenbach", 2, 1,
                                  side="right", transfer_role="destination")]
@@ -43,9 +43,11 @@ def test_single_source_waterway_is_short_and_perpendicular(tmp_path):
     render_svg(model, output, layout_preset="metro")
     root = ET.parse(output).getroot()
     path = root.find(".//*[@id='branch-path-way-10']").get("d").split()
-    assert path[2] == path[5]
-    assert abs(float(path[4]) - float(path[1])) <= 28
-    assert root.find(".//*[@id='branch-label-way-10']").get("transform").startswith("rotate(0.00")
+    dx = abs(float(path[4]) - float(path[1]))
+    dy = abs(float(path[5]) - float(path[2]))
+    assert dx <= 28
+    assert dy / dx == pytest.approx(metro.SLOPE, abs=.001)
+    assert abs(float(root.find(".//*[@id='branch-label-way-10']").get("transform").split()[0][7:])) == 30
 
 
 def test_diagonal_chevrons_use_contained_polygons_instead_of_sheared_strokes():
