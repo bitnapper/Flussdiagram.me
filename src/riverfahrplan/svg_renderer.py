@@ -1936,10 +1936,12 @@ def _build_render_plan_python(
                 if water_half_width:
                     # Leave a visible connector outside the water surface.
                     length = max(length * 1.5, water_half_width + length / 2)
+            show_label = branch.label or branch.kind != "side_stream" or debug
             metro_labels.append(metro.MetroLabel(
                 ("branch", branch.way_id), km, sign, 0, length,
                 side_stream or metro.is_outgoing(branch),
-                [] if through and through_owners[branch.way_id] != branch.way_id else metro.label_lines(branch, sign),
+                [] if not show_label or (through and through_owners[branch.way_id] != branch.way_id)
+                else metro.label_lines(branch, sign),
                 horizontal=source_connection,
             ))
             for child in branch.side_tributaries:
