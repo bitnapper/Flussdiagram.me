@@ -1,0 +1,190 @@
+"""Exercise update transactions and replication progress without external downloads."""
+import json
+import shutil
+from pathlib import Path
+
+import pytest
+
+from test_operational_scripts import sandbox, fake_command, run
+
+FEED = "https://download.geofabrik.de/europe/dach-updates"
+
+
+def setup_update(tmp_path, mode="success", feed=FEED, sequence=1):
+    repo, bin_dir, env = sandbox(tmp_path, "update-pbf.sh")
+    (repo / "build.local.conf").write_text("PBF_REGIONS='europe/dach'\n")
+    folder = repo / "var/pbf"
+    folder.mkdir(parents=True)
+    pbf = folder / "dach-latest.osm.pbf"
+    pbf.write_text(json.dumps({"url": feed, "seq": sequence, "data": "old"}))
+    pbf.with_name(pbf.name + ".http-headers").write_text('HTTP/2 200\nETag: "old"\n')
+    env["DIFF_MODE"] = mode
+    fake_command(bin_dir, "osmium", '''import sys,json
+from pathlib import Path
+value=json.loads(Path(sys.argv[-1]).read_text())
+field=sys.argv[sys.argv.index('-g')+1]
+print(value['url'] if field.endswith('base_url') else value['seq'])
+''')
+    fake_command(bin_dir, "pyosmium-up-to-date", '''import sys,json,os
+from pathlib import Path
+args=sys.argv[1:]
+with Path(os.environ['COMMAND_LOG']).open('a') as f:f.write(json.dumps(args)+'\\n')
+value=json.loads(Path(args[-1]).read_text())
+assert args[args.index('--server')+1] == value['url']
+assert args[args.index('--format')+1] == 'pbf'
+assert '--ignore-osmosis-headers' not in args
+out=Path(args[args.index('--outfile')+1]);assert not out.exists()
+assert Path('dach-latest.osm.pbf').read_text().find('"old"') >= 0
+mode=os.environ['DIFF_MODE']
+if mode=='nochange':sys.exit(0)
+if mode=='missing1':sys.exit(1)
+if mode=='laterfail' and value['seq']>1:sys.exit(3)
+if mode=='empty':out.write_bytes(b'');sys.exit(0)
+if mode=='invalid':out.write_text('broken');sys.exit(0)
+if mode!='stuck':value['seq']+=1
+value['data']='updated'
+if mode=='wrongfeed':value['url']='https://planet.osm.org/replication/hour/'
+out.write_text(json.dumps(value))
+if mode=='signal':sys.exit(130)
+if mode=='fail':sys.exit(3)
+sys.exit(1 if mode in ('chunks','laterfail','stuck') and value['seq']<3 else 0)
+''')
+    fake_command(bin_dir, "curl", '''import sys,os
+from pathlib import Path
+assert '--header' not in sys.argv
+Path(os.environ['COMMAND_LOG']+'.curl').write_text(sys.argv[-1])
+Path(sys.argv[sys.argv.index('--output')+1]).write_bytes(b'full snapshot')
+Path(sys.argv[sys.argv.index('--dump-header')+1]).write_text('HTTP/2 200\\nETag: "new"\\n')
+print('200',end='')
+''')
+    return repo, bin_dir, env, pbf
+
+
+@pytest.mark.parametrize("mode,sequence,calls", [("success", 2, 1), ("chunks", 3, 2)])
+def test_diffs_publish_only_complete_update_and_invalidate_http_headers(tmp_path, mode, sequence, calls):
+    repo, _, env, pbf = setup_update(tmp_path, mode)
+    result = run(repo, "update-pbf.sh", env)
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert json.loads(pbf.read_text())["seq"] == sequence
+    assert len(Path(env["COMMAND_LOG"]).read_text().splitlines()) == calls
+    assert not pbf.with_name(pbf.name + ".http-headers").exists()
+    assert not Path(env["COMMAND_LOG"] + ".curl").exists()
+    assert not list(pbf.parent.glob("*.part.*"))
+    assert "1 aktualisiert, 0 unverändert" in Path(env["NOTIFICATION_LOG"]).read_text()
+
+
+def test_noop_preserves_pbf_mtime_bytes_and_http_headers(tmp_path):
+    repo, _, env, pbf = setup_update(tmp_path, "nochange")
+    previous = pbf.read_bytes(), pbf.stat().st_mtime_ns
+    result = run(repo, "update-pbf.sh", env)
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert (pbf.read_bytes(), pbf.stat().st_mtime_ns) == previous
+    assert '"old"' in pbf.with_name(pbf.name + ".http-headers").read_text()
+    assert not Path(env["COMMAND_LOG"] + ".curl").exists()
+    assert not list(pbf.parent.glob("*.part.*"))
+
+
+@pytest.mark.parametrize("mode", ["fail", "laterfail", "stuck", "empty", "missing1", "invalid", "wrongfeed"])
+def test_unusable_diff_falls_back_to_unconditional_full_download(tmp_path, mode):
+    repo, _, env, pbf = setup_update(tmp_path, mode)
+    result = run(repo, "update-pbf.sh", env)
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert pbf.read_bytes() == b"full snapshot"
+    assert '"new"' in pbf.with_name(pbf.name + ".http-headers").read_text()
+    assert Path(env["COMMAND_LOG"] + ".curl").read_text().endswith('/europe/dach-latest.osm.pbf')
+    assert not list(pbf.parent.glob("*.part.*"))
+
+
+@pytest.mark.parametrize("feed,sequence", [("https://planet.osm.org/replication/hour/", 1),
+    ("https://download.geofabrik.de/europe/germany-updates", 1), ("", 1), (FEED, "")])
+def test_missing_or_wrong_regional_state_never_runs_replication(tmp_path, feed, sequence):
+    repo, _, env, pbf = setup_update(tmp_path, feed=feed, sequence=sequence)
+    result = run(repo, "update-pbf.sh", env)
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert not Path(env["COMMAND_LOG"]).exists()
+    assert pbf.read_bytes() == b"full snapshot"
+
+
+def test_full_option_bypasses_diffs_and_cached_http_validator(tmp_path):
+    repo, _, env, pbf = setup_update(tmp_path)
+    result = run(repo, "update-pbf.sh", env, "--full")
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert not Path(env["COMMAND_LOG"]).exists()
+    assert pbf.read_bytes() == b"full snapshot"
+
+
+def test_missing_tool_retains_conditional_download_fallback(tmp_path):
+    repo, bin_dir, env, pbf = setup_update(tmp_path)
+    (bin_dir / "pyosmium-up-to-date").unlink()
+    for name in ("sh", "bash", "dirname", "mktemp", "rm", "mv", "awk", "tee", "python3", "date", "cat", "tail", "sed", "mkdir"):
+        (bin_dir / name).symlink_to(shutil.which(name))
+    env["PATH"] = str(bin_dir)
+    fake_command(bin_dir, "curl", '''import sys
+assert 'If-None-Match: "old"' in sys.argv
+print('304',end='')
+''')
+    previous = pbf.read_bytes(), pbf.stat().st_mtime_ns
+    result = run(repo, "update-pbf.sh", env)
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert (pbf.read_bytes(), pbf.stat().st_mtime_ns) == previous
+    assert not Path(env["COMMAND_LOG"]).exists()
+
+
+def test_interrupted_update_keeps_original_and_does_not_start_download(tmp_path):
+    repo, _, env, pbf = setup_update(tmp_path, "signal")
+    previous = pbf.read_bytes()
+    result = run(repo, "update-pbf.sh", env)
+    assert result.returncode == 130
+    assert pbf.read_bytes() == previous
+    assert '"old"' in pbf.with_name(pbf.name + ".http-headers").read_text()
+    assert not Path(env["COMMAND_LOG"] + ".curl").exists()
+    assert not list(pbf.parent.glob("*.part.*"))
+
+
+def test_failed_diff_and_full_download_preserve_original(tmp_path):
+    repo, bin_dir, env, pbf = setup_update(tmp_path, "laterfail")
+    previous = pbf.read_bytes()
+    fake_command(bin_dir, "curl", 'import sys\nsys.exit(22)\n')
+    result = run(repo, "update-pbf.sh", env)
+    assert result.returncode == 22
+    assert pbf.read_bytes() == previous
+    assert '"old"' in pbf.with_name(pbf.name + ".http-headers").read_text()
+    assert not list(pbf.parent.glob("*.part.*"))
+
+
+def test_real_pyosmium_applies_diff_and_then_detects_noop(tmp_path):
+    osmium = pytest.importorskip("osmium")
+    import datetime as dt
+    repo, bin_dir, env, pbf = setup_update(tmp_path)
+    header = osmium.io.Header()
+    header.set("osmosis_replication_base_url", FEED)
+    header.set("osmosis_replication_sequence_number", "1")
+    header.set("osmosis_replication_timestamp", dt.datetime.now(dt.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"))
+    with osmium.SimpleWriter(str(pbf), header=header, overwrite=True) as writer:
+        writer.add_node(osmium.osm.mutable.Node(id=1, version=1, location=(10, 51), tags={"name": "old"}))
+    fake_command(bin_dir, "osmium", '''import sys,osmium
+with osmium.io.Reader(sys.argv[-1]) as reader:
+    print(reader.header().get(sys.argv[sys.argv.index('-g')+1].removeprefix('header.option.')))
+''')
+    # Real tool and merge implementation; only the network responses are replaced.
+    fake_command(bin_dir, "pyosmium-up-to-date", '''import sys,gzip,datetime as dt
+from osmium.replication.server import ReplicationServer,OsmosisState
+from osmium.tools.pyosmium_up_to_date import main
+stamp=dt.datetime.now(dt.timezone.utc)
+ReplicationServer.get_state_info=lambda self,seq=None:OsmosisState(seq or 2,stamp)
+xml='<osmChange version="0.6"><modify><node id="1" version="2" lat="52" lon="11"><tag k="name" v="changed"/></node></modify></osmChange>'
+ReplicationServer.get_diff_block=lambda self,seq:gzip.compress(xml.encode())
+sys.exit(main())
+''')
+    result = run(repo, "update-pbf.sh", env)
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert not Path(env["COMMAND_LOG"] + ".curl").exists(), result.stdout + result.stderr
+    with osmium.io.Reader(str(pbf)) as reader:
+        assert reader.header().get("osmosis_replication_sequence_number") == "2"
+    nodes = [(node.id, node.version, node.tags.get("name")) for node in osmium.FileProcessor(str(pbf))]
+    assert nodes == [(1, 2, "changed")]
+    previous = pbf.read_bytes(), pbf.stat().st_mtime_ns
+    result = run(repo, "update-pbf.sh", env)
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert (pbf.read_bytes(), pbf.stat().st_mtime_ns) == previous
+    assert not Path(env["COMMAND_LOG"] + ".curl").exists()

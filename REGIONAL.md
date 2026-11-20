@@ -48,6 +48,14 @@ make upload ARGS="--dry-run"
 make upload
 ```
 
+Existing PBFs are updated from the matching Geofabrik replication feed when
+`pyosmium-up-to-date` and `osmium` are available in PATH. On Arch/CachyOS these
+come from `python-osmium` and `osmium-tool`. Missing tools, unusable replication
+state or unavailable diffs fall back to the full download. A failed update keeps
+the previous PBF until a complete replacement is available. Force a fresh
+snapshot with `make update-pbf ARGS="--full"`. See
+[update details](docs/notifications.md#pbf-updates-mit-geofabrik-diffs).
+
 These are independent actions: upload does not build, and build does not download or upload. Run them separately in the required order. `make build` retains the existing full-build cleanup; `make incremental` preserves output and detects changes using the existing render cache. Missing configured PBFs are rejected before cleanup. The current catchment, layout and notification options in `build.sh` remain in place. This change does not solve separate catchment-output caching or make a worldwide build feasible.
 
 Select several countries by editing only the configuration:

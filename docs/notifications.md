@@ -53,8 +53,44 @@ Falls nginx bereits nach #303 auf `/usr/local/www-deploy/current` umgestellt wur
 
 Build-Benachrichtigungen nennen neu gebaute, wiederverwendete und fehlgeschlagene Gewässer getrennt. Außerdem zeigen sie die langsamste gemessene Build-Phase samt Sekunden aus `build-report.json`, einschließlich PBF-Laden, falls dessen Dauer vorliegt. Ältere Berichte ohne neue Zähler werden weiterhin unterstützt: Neu gebaut entspricht dann erfolgreichen Diagrammen minus vorhandener Wiederverwendungszahl. Eine Phase wird nur angezeigt, wenn sie im Bericht gespeichert ist; es wird keine zusätzliche Metrikdatei eingelesen.
 
-## PBF-Updates bei unveränderten Dateien
+## PBF-Updates mit Geofabrik-Diffs
 
-`./update-pbf.sh` speichert nach jedem erfolgreichen Download die HTTP-Antwortheader neben der PBF als `<name>.osm.pbf.http-headers`. Beim nächsten Aufruf sendet es den ETag als `If-None-Match`; fehlt ein ETag, nutzt es `Last-Modified` als `If-Modified-Since`. Nur die Header der letzten HTTP-Antwort zählen, nicht die einer Weiterleitung. HTTP 304 meldet `Unverändert` und lässt Inhalt, Zeitstempel und gespeicherte Header unverändert. HTTP 200 ersetzt nach erfolgreichem, nicht leerem Download die PBF atomar und speichert die neuen Header. HTTP-Fehler, leere Downloads und unerwartete Statuscodes ersetzen keine vorhandene Datei.
+Bei vorhandenen PBFs versucht `make update-pbf` zuerst ein Diff-Update mit
+`pyosmium-up-to-date` und `osmium fileinfo`. Unter Arch/CachyOS liefern
+`python-osmium` und `osmium-tool` diese Programme; alternativ liefert
+`pip install osmium` das Pyosmium-Tool. Beide Befehle müssen im PATH liegen.
+Fehlen sie, bleibt der bisherige Download verfügbar.
 
-Bestehende PBFs ohne gespeicherte Serverangaben werden beim ersten Aufruf einmal vollständig heruntergeladen. Der bisherige lokale Dateizeitstempel ist kein verlässlicher Serverzeitstempel. Fehlt die PBF oder ist sie leer, wird auch bei vorhandenen Headern unbedingt heruntergeladen. Fehlen beide Validatoren in einer erfolgreichen Serverantwort, lädt der nächste Aufruf ebenfalls unbedingt neu. Die Headerdateien gehören zur lokalen Downloadverwaltung unter `var/pbf`, nicht ins Webverzeichnis. Die Abfrage benötigt kein Parsen der Geofabrik-HTML-Seite. Ein Server- oder Spiegelwechsel mit anderem ETag kann einen erneuten Download auslösen.
+Der PBF-Header muss eine numerische Replikationssequenz und den passenden
+Geofabrik-Feed der ausgewählten Region enthalten. Planet-Feeds und Feeds anderer
+Regionen werden nicht verwendet. Fehlende oder unbrauchbare Angaben führen zum
+Voll-Download. Der Updater prüft auch, ob die benötigten Diffs noch verfügbar sind.
+
+Änderungen werden in ein temporäres Verzeichnis auf demselben Dateisystem
+geschrieben. Rückgabestatus 1 bedeutet einen Zwischenstand; weitere Pakete werden
+angewendet, solange die Sequenz fortschreitet. Erst bei vollständig erfolgreichem
+Abschluss ersetzt die neue PBF die alte Datei. Fehler verwerfen alle temporären
+Zwischenstände und versuchen den Voll-Download; scheitert dieser ebenfalls,
+bleibt die alte PBF erhalten. Abbruchstatus 130/143 startet keinen Rückfall.
+Die ausgewählten Regionen werden weiterhin einzeln aktualisiert.
+
+Ohne neue Änderungen bleiben Bytes und Zeitstempel erhalten. Nach angewendeten
+Diffs wird der bisherige HTTP-Validator entfernt, da er zum alten Download gehört.
+Die Benachrichtigung zählt auch Diff-Updates als aktualisierte Dateien.
+Das spart Downloads, benötigt lokal aber weiterhin das Lesen und Schreiben
+der PBF sowie Platz für temporäre Ausgaben. Der anschließende Build bleibt
+unverändert.
+
+Ein vollständiger, unbedingter Snapshot-Download lässt sich erzwingen:
+
+```sh
+make update-pbf ARGS="--full"
+# oder mit ausdrücklicher Auswahl:
+./update-pbf.sh --full europe/dach
+```
+
+## Download-Rückfall bei unveränderten Dateien
+
+`./update-pbf.sh` speichert nach jedem erfolgreichen Download die HTTP-Antwortheader neben der PBF als `<name>.osm.pbf.http-headers`. Bei späteren Download-Abfragen sendet es den ETag als `If-None-Match`; fehlt ein ETag, nutzt es `Last-Modified` als `If-Modified-Since`. Nur die Header der letzten HTTP-Antwort zählen, nicht die einer Weiterleitung. HTTP 304 meldet `Unverändert` und lässt Inhalt, Zeitstempel und gespeicherte Header unverändert. HTTP 200 ersetzt nach erfolgreichem, nicht leerem Download die PBF atomar und speichert die neuen Header. HTTP-Fehler, leere Downloads und unerwartete Statuscodes ersetzen keine vorhandene Datei.
+
+Im Download-Rückfall werden bestehende PBFs ohne gespeicherte HTTP-Serverangaben beim ersten Aufruf einmal vollständig heruntergeladen. Der bisherige lokale Dateizeitstempel ist kein verlässlicher Serverzeitstempel. Fehlt die PBF oder ist sie leer, wird auch bei vorhandenen Headern unbedingt heruntergeladen. Fehlen beide Validatoren in einer erfolgreichen Serverantwort, lädt der nächste Aufruf ebenfalls unbedingt neu. Die Headerdateien gehören zur lokalen Downloadverwaltung unter `var/pbf`, nicht ins Webverzeichnis. Die Abfrage benötigt kein Parsen der Geofabrik-HTML-Seite. Ein Server- oder Spiegelwechsel mit anderem ETag kann einen erneuten Download auslösen.
