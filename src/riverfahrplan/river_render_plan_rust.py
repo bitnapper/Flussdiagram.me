@@ -92,6 +92,8 @@ def key(value):
     if type(value) is not list or not value or type(value[0]) is not str:
         raise ValueError('invalid render-plan key')
     kind = value[0]
+    if kind == 'receiver' and len(value) == 1:
+        return (kind,)
     if kind in ('event', 'passage') and len(value) == 2 and type(value[1]) is list:
         return kind, key(value[1])
     if kind == 'branch' and len(value) == 2:
@@ -158,7 +160,9 @@ def validate(value, model, layout, request):
         raise ValueError('native flexible-label identities do not match model')
     if not {key(k) for k in value['shared_event_km']} <= event_ids:
         raise ValueError('native shared-km identities do not match events')
-    known_keys = set(flexible_keys)
+    receiver_keys = {('receiver',)} if (layout.diagonal and model.mouth_receiver
+        and model.mouth_receiver.name and model.mouth_receiver.connection_kind == 'continuation') else set()
+    known_keys = flexible_keys | receiver_keys
     for i in value['visible_branches']:
         branch = model.branches[i]
         known_keys.add(('branch', branch.way_id))
@@ -168,7 +172,7 @@ def validate(value, model, layout, request):
     from .svg_contract import _unnamed_water_area
     hidden_passages = {('passage', (p.object_type, p.osm_id)) for p in model.passages
                        if not request['debug'] and _unnamed_water_area(p.kind, p.label)}
-    if not (flexible_keys - hidden_passages) <= set(positions) <= known_keys:
+    if not ((flexible_keys - hidden_passages) | receiver_keys) <= set(positions) <= known_keys:
         raise ValueError('native label position identities do not match model')
     # The reference spreading algorithm can extend dense labels into the
     # footer. Keep those finite baselines byte-identical in this migration.

@@ -297,6 +297,12 @@ fn build(r: Request) -> Result<Value, String> {
             .filter(|w| !main.contains(&w.id) && w.nodes.contains(&mouth) && flowing(&w.tags, true))
             .map(|w| w.id)
             .collect();
+        let outgoing_only = !external.is_empty()
+            && r.ways.iter().filter(|w| external.contains(&w.id)).all(|w| {
+                w.nodes.len() >= 2
+                    && w.nodes.first() == Some(&mouth)
+                    && w.nodes.iter().filter(|n| **n == mouth).count() == 1
+            });
         for w in &r.ways {
             if main.contains(&w.id) {
                 continue;
@@ -346,7 +352,7 @@ fn build(r: Request) -> Result<Value, String> {
                 flow_direction: None,
                 connection_kind: if down
                     && i == 0
-                    && external.len() == 1
+                    && outgoing_only
                     && external.contains(&w.id)
                 {
                     Some("continuation")
@@ -574,6 +580,28 @@ mod tests {
                 );
                 data.order.as_mut().unwrap().nodes.truncate(3);
             }
+        }
+    }
+    #[test]
+    fn only_outgoing_mouth_ports_form_a_continuation() {
+        for (other_nodes, expected) in [
+            (vec![2, 4], Some("continuation")),
+            (vec![4, 2], None),
+            (vec![4, 2, 3], None),
+            (vec![2, 4, 2, 3], None),
+            (vec![2], None),
+        ] {
+            let request = json!({"schema_version":22,"mode":"mouth","path":[2,1],
+                "main_way_ids":[10], "nodes":[
+                    {"id":1,"lon":0.,"lat":1.},{"id":2,"lon":0.,"lat":0.},
+                    {"id":3,"lon":0.,"lat":-1.},{"id":4,"lon":1.,"lat":-1.}],
+                "ways":[{"id":10,"nodes":[1,2],"tags":{"waterway":"stream"}},
+                    {"id":20,"nodes":[2,3],"tags":{"waterway":"stream","name":"A"}},
+                    {"id":30,"nodes":other_nodes,"tags":{"waterway":"stream","name":"B"}}],
+                "relations":[],"relation_index":null,"way_river_ids":[]});
+            let result = build(serde_json::from_value(request).unwrap()).unwrap();
+            assert_eq!(result["receiver"]["osm_id"], 20);
+            assert_eq!(result["receiver"]["connection_kind"].as_str(), expected);
         }
     }
     #[test]

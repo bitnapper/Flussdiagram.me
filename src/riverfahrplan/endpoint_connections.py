@@ -91,9 +91,13 @@ def select_connection(dataset, result, path, relation_index, way_river_ids, mode
                     raise ValueError("invalid directed mouth receiver")
                 if c["bank"] is not None and (not downstream or len(path)<2):
                     raise ValueError("bank without directed receiver")
-                external = {w.osm_id for w in dataset.ways.values() if w.osm_id not in result.main_way_ids
-                            and endpoint in w.node_ids and is_flowing_waterway(w.tags,is_main=True)}
-                expected.update(connection_kind="continuation" if downstream and index==0 and external=={way.osm_id} else None,
+                external = [w for w in dataset.ways.values() if w.osm_id not in result.main_way_ids
+                            and endpoint in w.node_ids and is_flowing_waterway(w.tags,is_main=True)]
+                continuation = (downstream and index == 0
+                    and any(w.osm_id == way.osm_id for w in external)
+                    and all(len(w.node_ids) >= 2 and w.node_ids[0] == endpoint
+                            and w.node_ids.count(endpoint) == 1 for w in external))
+                expected.update(connection_kind="continuation" if continuation else None,
                                 river_id=(qid or f"R{rid}") if rel is not None else way.tags.get("wikidata"))
         if any(c[k] != v for k,v in expected.items()):
             raise ValueError("invalid endpoint receiver metadata provenance")

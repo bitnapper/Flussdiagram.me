@@ -1514,6 +1514,7 @@ def _render_mouth_receiver(
     waterway_link_mode,
     diagonal=False,
     terminal_geometry=None,
+    continuation_label_position=None,
 ):
     receiver = model.mouth_receiver
     if receiver is None:
@@ -1534,6 +1535,12 @@ def _render_mouth_receiver(
     if receiver.connection_kind == "continuation":
         name = "Fortsetzung: " + (receiver.name or "Gewässer")
         end_y = mouth_y + 36
+        label_x, label_y = continuation_label_position or (x + 20, end_y + 2)
+        label_sign = -1 if label_x < x else 1
+        label_anchor = "end" if label_sign < 0 else "start"
+        leader = (_label_leader("mouth-receiver-label-leader", x, end_y,
+                  label_x - label_sign * 4, label_y - 5, "receiver-label-leader")
+                  if abs(label_y - (end_y + 2)) > .5 else "")
         content = (
             f'<g id="mouth-receiver-{receiver.object_type}-{receiver.osm_id}" '
             f'class="mouth-receiver receiver-continuation" '
@@ -1546,10 +1553,11 @@ def _render_mouth_receiver(
                                       "flow-mouth-receiver", "flow-indicator-mouth-receiver"))
             + _interaction_hitbox("mouth-receiver-hitbox",
                                   f"M {x:.2f} {mouth_y:.2f} L {x:.2f} {end_y:.2f} "
-                                  f"L {x + 20:.2f} {end_y - 7:.2f}", "receiver-hitbox")
+                                  f"L {label_x:.2f} {label_y:.2f}", "receiver-hitbox")
+            + leader
             + (f'<text id="mouth-receiver-label" class="mouth-receiver-label" '
-               f'x="{x + 20:.2f}" y="{end_y - 7:.2f}" '
-               f'text-anchor="start">{escape(receiver.name)}</text>' if receiver.name else "")
+               f'x="{label_x:.2f}" y="{label_y:.2f}" '
+               f'text-anchor="{label_anchor}">{escape(receiver.name)}</text>' if receiver.name else "")
             + '</g>'
         )
         return [_waterway_link(content, link_id, waterway_link_mode, name)]
@@ -1977,7 +1985,8 @@ def _build_render_plan_python(
         )
         terminal_boxes = []
         receiver = model.mouth_receiver
-        if receiver and receiver.name and receiver.kind not in AREA_RECEIVERS:
+        if receiver and receiver.name and (receiver.kind not in AREA_RECEIVERS
+                                           or receiver.connection_kind == "continuation"):
             sign = -1 if _receiver_flow_direction(receiver) == "left" else 1
             terminal = metro.MetroLabel(("receiver",), 0, sign, 0, layout.mouth_receiver_half_width, True, [receiver.name], line_width=8)
             terminal.position()
@@ -2169,7 +2178,12 @@ def _build_render_plan_python(
     label_x_positions = {}
     if layout.diagonal:
         occupied = [label.box for label in metro_labels.values() if label.lines]
-        for box, terminal_km in terminal_boxes:
+        continuation = model.mouth_receiver
+        movable_receiver = bool(continuation and continuation.name
+                                and continuation.connection_kind == "continuation")
+        for terminal_index, (box, terminal_km) in enumerate(terminal_boxes):
+            if terminal_index == 0 and movable_receiver:
+                continue  # The receiver text is placed with the other flat labels below.
             terminal_y = y(terminal_km)
             occupied.append((box[0] + x, box[1] + terminal_y, box[2] + x, box[3] + terminal_y))
         for branch in visible_branches:
@@ -2186,7 +2200,7 @@ def _build_render_plan_python(
             occupied.append((min(origin_x, label.outer_x) - 4, min(origin_y, label.outer_y) - 4,
                              max(origin_x, label.outer_x) + 4, max(origin_y, label.outer_y) + 4))
         flat = []
-        event_alternatives = {}
+        flat_alternatives = {}
         for event in visible_events:
             key = ("event", _event_identity(event))
             sign = event_label_sides[_event_identity(event)]
@@ -2223,7 +2237,12 @@ def _build_render_plan_python(
                     first, second = _inside_label_parts(
                         event.label, f"{event.km:.1f} km", "start" if sign < 0 else "end")
                     alternate_text = f"{first} — {second}"
-                event_alternatives[key] = (x - sign * alternate_offset, -sign, [alternate_text])
+                flat_alternatives[key] = (x - sign * alternate_offset, -sign, [alternate_text])
+        if movable_receiver:
+            key = ("receiver",)
+            label_positions[key] = y(0) + 38
+            flat.append((key, x + 20, 1, [continuation.name]))
+            flat_alternatives[key] = (x - 20, -1, [continuation.name])
         for placement in passage_placements:
             passage = placement["passage"]
             key = ("passage", placement["key"])
@@ -2258,17 +2277,18 @@ def _build_render_plan_python(
                 flat.append((key, x + sign * (layout.branch_length + offset + 18), sign, [text]))
         for key, label_x, sign, lines in sorted(flat, key=lambda item: (label_positions.get(item[0], top), str(item[0]))):
             desired = label_positions[key]
-            # Prefer the free side at the event over a long horizontal detour.
+            # Prefer the free side near the object over a long horizontal detour.
             # Side-network and water-area clearance applies on either side.
-            if key in event_alternatives:
-                alternate_x, alternate_sign, alternate_lines = event_alternatives[key]
+            if key in flat_alternatives:
+                alternate_x, alternate_sign, alternate_lines = flat_alternatives[key]
                 preferred_box = metro.text_box(label_x, desired, 0, sign, lines)
                 alternate_box = metro.text_box(alternate_x, desired, 0, alternate_sign, alternate_lines)
                 if (any(metro.overlaps(preferred_box, box, gap=8) for box in occupied)
                         and 16 <= alternate_box[0] and alternate_box[2] <= width - 16
                         and not any(metro.overlaps(alternate_box, box, gap=8) for box in occupied)):
                     label_x, sign, lines = alternate_x, alternate_sign, alternate_lines
-                    event_label_sides[key[1]] = sign
+                    if key[0] == "event":
+                        event_label_sides[key[1]] = sign
             distance = 0
             while True:
                 candidates = [desired] if not distance else [desired + distance, desired - distance]
@@ -3064,6 +3084,9 @@ def render_svg(
             layout.mouth_receiver_half_width,
             waterway_link_mode,
             diagonal=layout.diagonal, terminal_geometry=plan.terminal_geometry,
+            continuation_label_position=(
+                plan.label_x_positions.get(("receiver",), x + 20),
+                plan.label_positions[("receiver",)]) if ("receiver",) in plan.label_positions else None,
         )
     )
     source_waterbody = _render_source_waterbody(
