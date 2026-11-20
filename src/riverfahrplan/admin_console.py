@@ -1,0 +1,213 @@
+"""Local-only console for existing builds, SVG previews and reviewed exports."""
+import argparse
+from collections import Counter
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from importlib.resources import files
+import json
+import math
+import mimetypes
+from pathlib import Path
+import secrets
+import re
+from urllib.parse import parse_qs, unquote, urlsplit
+import webbrowser
+
+from .admin_jobs import JobManager
+from .admin_reports import AdminProject, bounds
+
+
+SEVERITY = {name: index for index, name in enumerate((
+    "error", "conflict", "review_required", "review", "unavailable", "deferred", "ready", "published", "existing"))}
+
+
+def public(row):
+    return {k: v for k, v in row.items() if k not in {'search', 'details'}}
+
+
+class AdminServer(ThreadingHTTPServer):
+    daemon_threads = True
+
+    def __init__(self, project, jobs, port=8765):
+        super().__init__(('127.0.0.1', port), Handler)
+        self.project, self.jobs = project, jobs
+        self.token = secrets.token_urlsafe(32)
+        self.origin = f'http://127.0.0.1:{self.server_port}'
+        self.hosts = {f'127.0.0.1:{self.server_port}', f'localhost:{self.server_port}'}
+
+
+class Handler(BaseHTTPRequestHandler):
+    def log_message(self, *args):
+        pass
+
+    def send(self, code, body, content_type='application/json; charset=utf-8', *, download=None, svg=False):
+        if not isinstance(body, bytes):
+            body = json.dumps(body, ensure_ascii=False).encode() if content_type.startswith('application/json') else body.encode()
+        self.send_response(code)
+        self.send_header('Content-Type', content_type)
+        self.send_header('Content-Length', str(len(body)))
+        self.send_header('Cache-Control', 'no-store')
+        self.send_header('X-Content-Type-Options', 'nosniff')
+        self.send_header('Referrer-Policy', 'no-referrer')
+        self.send_header('Content-Security-Policy', "sandbox; default-src 'none'; style-src 'unsafe-inline'" if svg else
+            "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https://tile.openstreetmap.org; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'")
+        if download:
+            download = re.sub(r'[^A-Za-z0-9._-]', '_', download)
+            self.send_header('Content-Disposition', f'attachment; filename="{download}"')
+        self.end_headers()
+        self.wfile.write(body)
+
+    def allowed_host(self):
+        if self.headers.get('Host') not in self.server.hosts:
+            self.send(403, {'error': 'Nur lokaler Zugriff erlaubt'})
+            return False
+        return True
+
+    def file(self, path, *, tail=False):
+        if tail:
+            with path.open('rb') as stream:
+                stream.seek(max(0, path.stat().st_size - 65536))
+                body = stream.read(65536).decode('utf-8', 'replace')
+            self.send(200, body, 'text/plain; charset=utf-8')
+        else:
+            kind = mimetypes.guess_type(path.name)[0] or 'application/octet-stream'
+            self.send(200, path.read_bytes(), kind, svg=path.suffix == '.svg',
+                      download=None if path.suffix == '.svg' else path.name)
+
+    def do_GET(self):
+        if not self.allowed_host():
+            return
+        path = unquote(urlsplit(self.path).path)
+        query = {k: v[-1] for k, v in parse_qs(urlsplit(self.path).query).items()}
+        project = self.server.project
+        try:
+            if path == '/':
+                page = files('riverfahrplan.resources').joinpath('admin/index.html').read_text(encoding='utf-8')
+                self.send(200, page.replace('__TOKEN__', self.server.token), 'text/html; charset=utf-8')
+            elif path in {'/assets/admin.js', '/assets/admin.css'}:
+                name = path.rsplit('/', 1)[1]
+                body = files('riverfahrplan.resources').joinpath('admin', name).read_bytes()
+                self.send(200, body, 'text/javascript; charset=utf-8' if name.endswith('.js') else 'text/css; charset=utf-8')
+            elif path in {'/vendor/leaflet.js', '/vendor/leaflet.css'}:
+                name = path.rsplit('/', 1)[1]
+                body = files('riverfahrplan.resources').joinpath('web/vendor', name).read_bytes()
+                self.send(200, body, 'text/javascript; charset=utf-8' if name.endswith('.js') else 'text/css; charset=utf-8')
+            elif path == '/api/summary':
+                project.reload()
+                with project.lock:
+                    self.send(200, dict(build=str(project.root), site=str(project.site),
+                        counts=dict(Counter(r['status'] for r in project.rows)),
+                        sources=sorted({r['source'] for r in project.rows}), warnings=project.warnings,
+                        total=len(project.rows), unmapped=sum(not r['bbox'] for r in project.rows)))
+            elif path == '/api/records':
+                rows = project.filtered(query)
+                offset = max(0, int(query.get('offset', '0')))
+                limit = min(200, max(1, int(query.get('limit', '100'))))
+                boxes = [r['bbox'] for r in rows if r['bbox']]
+                extent = [min(b[0] for b in boxes), min(b[1] for b in boxes),
+                          max(b[2] for b in boxes), max(b[3] for b in boxes)] if boxes else None
+                self.send(200, dict(total=len(rows), unmapped=sum(not r['bbox'] for r in rows), bbox=extent,
+                                    rows=[public(r) for r in rows[offset:offset + limit]]))
+            elif path == '/api/map':
+                view = bounds([float(v) for v in query.get('bounds', '-180,-90,180,90').split(',')])
+                if view is None:
+                    raise ValueError('Ungültiger Kartenausschnitt')
+                zoom = float(query.get('zoom', '6'))
+                if not math.isfinite(zoom) or not 0 <= zoom <= 22:
+                    raise ValueError('Ungültige Zoomstufe')
+                cell = 360 / (2 ** min(zoom + 3, 22))
+                groups = {}
+                for row in project.filtered(query):
+                    box = row['bbox']
+                    if not box or box[2] < view[0] or box[0] > view[2] or box[3] < view[1] or box[1] > view[3]:
+                        continue
+                    lon, lat = (box[0] + box[2]) / 2, (box[1] + box[3]) / 2
+                    key = (math.floor(lon / cell), math.floor(lat / cell))
+                    item = groups.setdefault(key, dict(lon=0, lat=0, count=0, key=row['key'], name=row['name'], status=row['status']))
+                    if SEVERITY.get(row['status'], 99) < SEVERITY.get(item['status'], 99):
+                        item.update(key=row['key'], name=row['name'], status=row['status'])
+                    item['lon'] += lon
+                    item['lat'] += lat
+                    item['count'] += 1
+                self.send(200, dict(type='FeatureCollection', features=[dict(type='Feature',
+                    geometry=dict(type='Point', coordinates=[g['lon'] / g['count'], g['lat'] / g['count']]),
+                    properties={k: v for k, v in g.items() if k not in {'lon', 'lat'}}) for g in groups.values()]))
+            elif path == '/api/object':
+                self.send(200, project.detail(query.get('key')))
+            elif path == '/api/jobs':
+                self.send(200, self.server.jobs.listing())
+            elif path.startswith('/artifact/'):
+                _, _, ident, kind = path.split('/')
+                self.file(project.artifact(ident, kind))
+            elif path.startswith('/job/'):
+                _, _, job_id, name = path.split('/')
+                self.file(self.server.jobs.file(job_id, name), tail=name == 'output.log')
+            else:
+                self.send(404, {'error': 'Nicht gefunden'})
+        except (OSError, ValueError, KeyError, TypeError) as exc:
+            self.send(400, {'error': str(exc)})
+
+    def do_POST(self):
+        if not self.allowed_host():
+            return
+        origin = self.headers.get('Origin')
+        allowed_origins = {f'http://{host}' for host in self.server.hosts}
+        if ((origin is not None and origin not in allowed_origins)
+                or not secrets.compare_digest(self.headers.get('X-CSRF-Token', ''), self.server.token)):
+            self.send(403, {'error': 'Ungültiger lokaler Zugriff'})
+            return
+        try:
+            length = int(self.headers.get('Content-Length', '0'))
+            if not 0 < length <= 16384 or self.headers.get_content_type() != 'application/json':
+                raise ValueError('Kleine JSON-Anfrage erforderlich')
+            body = json.loads(self.rfile.read(length))
+            if not isinstance(body, dict):
+                raise ValueError('JSON-Objekt erforderlich')
+            path = urlsplit(self.path).path
+            if path == '/api/jobs':
+                if set(body) - {'action', 'identity', 'options'}:
+                    raise ValueError('Unbekanntes Auftragsfeld')
+                result = self.server.jobs.submit(body.get('action'), body.get('identity'), body.get('options'))
+            elif path == '/api/cancel' and set(body) == {'id'}:
+                self.server.jobs.cancel(body['id'])
+                result = {'ok': True}
+            else:
+                self.send(404, {'error': 'Nicht gefunden'})
+                return
+            self.send(202, result)
+        except (OSError, ValueError, KeyError, TypeError) as exc:
+            self.send(400, {'error': str(exc)})
+
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--output', type=Path, required=True, help='Vorhandener Buildordner, z. B. dist-dach')
+    parser.add_argument('--report', type=Path, action='append', default=[], help='Zusätzliche CSV-/JSON-Prüftabelle; wiederholbar')
+    parser.add_argument('--state-dir', type=Path, help='Aufträge außerhalb des Builds; Standard: <Build>-admin daneben')
+    parser.add_argument('--rust-command', type=Path, help='Rust-Worker für SVG-Vorschauen; sonst normale CLI-Auswahl')
+    parser.add_argument('--port', type=int, default=8765)
+    parser.add_argument('--no-browser', action='store_true')
+    args = parser.parse_args(argv)
+    if not 0 <= args.port <= 65535:
+        parser.error('Ungültiger Port')
+    jobs = server = None
+    try:
+        project = AdminProject(args.output, args.report)
+        jobs = JobManager(project, args.state_dir, args.rust_command)
+        server = AdminServer(project, jobs, args.port)
+        print(f'Lokale Verwaltung: {server.origin}/', flush=True)
+        if not args.no_browser:
+            webbrowser.open(server.origin + '/')
+        server.serve_forever()
+    except KeyboardInterrupt:
+        pass
+    except (OSError, ValueError) as exc:
+        parser.exit(1, f'Fehler: {exc}\n')
+    finally:
+        if server:
+            server.server_close()
+        if jobs:
+            jobs.close()
+
+
+if __name__ == '__main__':
+    main()

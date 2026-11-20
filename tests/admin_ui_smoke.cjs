@@ -1,0 +1,313 @@
+// DOM unit test with fixtures only: no browser, network or frontend build step.
+const assert = require("node:assert/strict"),
+  fs = require("node:fs"),
+  vm = require("node:vm");
+class Element {
+  constructor(tag) {
+    this.tag = tag;
+    this.dataset = {};
+    this.children = [];
+    this.className = "";
+    this._text = "";
+    this.hidden = false;
+    this.disabled = false;
+    this.classList = {
+      toggle: (name, enabled) => {
+        const s = new Set(this.className.split(" ").filter(Boolean));
+        enabled ? s.add(name) : s.delete(name);
+        this.className = [...s].join(" ");
+      },
+    };
+  }
+  append(...items) {
+    this.children.push(...items);
+  }
+  prepend(...items) {
+    this.children.unshift(...items);
+  }
+  replaceChildren(...items) {
+    this.children = [...items];
+    this._text = "";
+  }
+  set textContent(value) {
+    this._text = String(value);
+    this.children = [];
+  }
+  get textContent() {
+    return this._text + this.children.map((c) => c.textContent || "").join("");
+  }
+  set value(value) {
+    this._value = String(value);
+  }
+  get value() {
+    if (this.tag === "select")
+      return this.children.some((c) => c.value === this._value)
+        ? this._value
+        : this.children[0]?.value || "";
+    return this._value || "";
+  }
+  addEventListener(name, fn) {
+    this["on" + name] = fn;
+  }
+}
+const html = fs.readFileSync(process.argv[2], "utf8"),
+  source = fs.readFileSync(process.argv[3], "utf8");
+const ids = new Map(
+  [...html.matchAll(/<([a-z]+)[^>]*\bid="([^"]+)"/g)].map((m) => [
+    m[2],
+    new Element(m[1]),
+  ]),
+);
+class Option extends Element {
+  constructor(text, value) {
+    super("option");
+    this.textContent = text;
+    this.value = value;
+  }
+}
+ids
+  .get("status")
+  .append(new Option("Prüfbedarf", "problems"), new Option("Alle", "all"));
+ids.get("source").append(new Option("Alle", ""));
+const tabs = ["inspect", "jobs"].map((name) => {
+  const e = new Element("button");
+  e.dataset = { tab: name };
+  return e;
+});
+function flatten(e) {
+  return [e, ...e.children.flatMap(flatten)];
+}
+const document = {
+  getElementById: (id) => ids.get(id),
+  createElement: (tag) => new Element(tag),
+  querySelector: () => ({ content: "csrf" }),
+  querySelectorAll: (selector) =>
+    selector === "[data-tab]"
+      ? tabs
+      : [...ids.values()]
+          .flatMap(flatten)
+          .filter((e) => e.className.split(" ").includes("record")),
+};
+const allRows = [
+  {
+    key: "object:Q2",
+    identity: "Q2",
+    name: "Radau",
+    source: "Build",
+    status: "published",
+    reason: "",
+    bbox: [10, 50, 11, 51],
+  },
+  {
+    key: "object:Q3",
+    identity: "Q3",
+    name: "Fehlerfall",
+    source: "Build",
+    status: "error",
+    reason: "Kein Hauptlauf",
+    bbox: null,
+  },
+  {
+    key: "report:0:0",
+    identity: "Q1",
+    name: "Hanggraben <script>",
+    source: "review.csv",
+    status: "review",
+    reason: "Prüfen",
+    bbox: [10, 50, 11, 51],
+  },
+];
+let jobs = [],
+  posted = null,
+  geometryCount = 0;
+const result = (data) => ({
+  ok: true,
+  json: async () => data,
+  text: async () => (typeof data === "string" ? data : JSON.stringify(data)),
+});
+async function fetch(url, options) {
+  const path = new URL(url, "http://test.local");
+  if (path.pathname === "/api/summary")
+    return result({
+      build: "/test/dist",
+      counts: { published: 1, error: 1, review: 1 },
+      sources: ["Build", "review.csv"],
+      warnings: [],
+      total: 3,
+      unmapped: 1,
+    });
+  if (path.pathname === "/api/records") {
+    let rows = allRows.filter(
+      (r) =>
+        (path.searchParams.get("status") === "all" ||
+          r.status !== "published") &&
+        r.name
+          .toLowerCase()
+          .includes((path.searchParams.get("q") || "").toLowerCase()),
+    );
+    return result({
+      total: rows.length,
+      unmapped: rows.filter((r) => !r.bbox).length,
+      rows,
+      bbox: [10, 50, 11, 51],
+    });
+  }
+  if (path.pathname === "/api/map")
+    return result({
+      features: [
+        {
+          geometry: { coordinates: [10.5, 50.5] },
+          properties: {
+            count: 1,
+            key: "report:0:0",
+            name: "Hanggraben",
+            status: "review",
+          },
+        },
+      ],
+    });
+  if (path.pathname === "/api/object")
+    return result({
+      ...allRows[2],
+      entry: { osm_relation_ids: [9] },
+      artifacts: {
+        river_json: "/artifact/Q1/river_json",
+        svg: "/artifact/Q1/svg",
+        geojson: "/artifact/Q1/geojson",
+      },
+    });
+  if (path.pathname === "/api/jobs" && options?.method === "POST") {
+    assert.equal(options.headers["X-CSRF-Token"], "csrf");
+    posted = JSON.parse(options.body);
+    jobs = [
+      {
+        ...posted,
+        id: "a".repeat(32),
+        status: "completed",
+        created: new Date().toISOString(),
+        files: ["preview.svg"],
+      },
+    ];
+    return result(jobs[0]);
+  }
+  if (path.pathname === "/api/jobs") return result(jobs);
+  if (path.pathname.endsWith("output.log")) return result("SVG: geschrieben");
+  if (path.pathname.endsWith("geojson"))
+    return result({ type: "FeatureCollection", features: [] });
+  throw new Error("Unexpected fixture request " + url);
+}
+const map = {
+  setView() {
+    return this;
+  },
+  on() {
+    return this;
+  },
+  getBounds: () => ({
+    getWest: () => 10,
+    getEast: () => 11,
+    getSouth: () => 50,
+    getNorth: () => 51,
+  }),
+  getZoom: () => 9,
+  fitBounds() {
+    return this;
+  },
+  invalidateSize() {},
+};
+const layer = () => ({
+  addTo() {
+    return this;
+  },
+  clearLayers() {
+    return this;
+  },
+  bindTooltip() {
+    return this;
+  },
+  on() {
+    return this;
+  },
+});
+const L = {
+  map: () => map,
+  tileLayer: layer,
+  layerGroup: layer,
+  circleMarker: layer,
+  geoJSON: () => {
+    geometryCount++;
+    return layer();
+  },
+};
+const context = {
+  document,
+  L,
+  fetch,
+  Option,
+  URLSearchParams,
+  setInterval: () => 0,
+  setTimeout: (fn) => setImmediate(fn),
+  clearTimeout: clearImmediate,
+};
+vm.createContext(context);
+vm.runInContext(source, context);
+const pause = () => new Promise((r) => setImmediate(r));
+async function until(predicate) {
+  for (let i = 0; i < 100; i++) {
+    if (predicate()) return;
+    await pause();
+  }
+  throw new Error(
+    "Fixture UI did not reach expected state: " +
+      ids.get("notice").textContent +
+      "; status=" +
+      ids.get("status").value +
+      "; rows=" +
+      ids.get("record-list").children.length,
+  );
+}
+(async () => {
+  await until(() => ids.get("record-list").children.length === 2);
+  assert.match(ids.get("result-count").textContent, /2 Treffer/);
+  const row = ids
+    .get("record-list")
+    .children.find((e) => e.textContent.includes("Hanggraben"));
+  await row.onclick();
+  assert.match(ids.get("detail").textContent, /Hanggraben <script>/);
+  assert.equal(geometryCount, 1);
+  const button = flatten(ids.get("detail")).find(
+    (e) => e.tag === "button" && e.textContent === "SVG-Vorschau zeichnen",
+  );
+  await button.onclick();
+  assert.equal(posted.action, "svg");
+  assert.equal(posted.identity, "Q1");
+  assert.equal(posted.options.layout, "metro");
+  assert.equal(ids.get("jobs").hidden, false);
+  assert.match(
+    ids.get("job-list").textContent,
+    /Fertig/,
+    ids.get("notice").textContent,
+  );
+  await flatten(ids.get("job-list"))
+    .find((e) => e.tag === "button" && e.textContent === "Protokoll")
+    .onclick();
+  await until(() => ids.get("job-log").textContent.includes("SVG"));
+  assert.match(ids.get("job-log").textContent, /SVG/);
+  ids.get("search").value = "Radau";
+  ids.get("search").oninput();
+  await until(() =>
+    ids.get("result-count").textContent.startsWith("0 Treffer"),
+  );
+  ids.get("status").value = "all";
+  ids.get("status").onchange();
+  await until(() =>
+    ids.get("result-count").textContent.startsWith("1 Treffer"),
+  );
+  assert.match(ids.get("record-list").textContent, /Radau/);
+  console.log(
+    "Admin UI fixture flow passed: selection, geometry, preview job, log, filters.",
+  );
+})().catch((e) => {
+  console.error(e);
+  process.exitCode = 1;
+});

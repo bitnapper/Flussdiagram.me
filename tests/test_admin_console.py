@@ -1,0 +1,262 @@
+import hashlib
+from http.client import HTTPConnection
+import io
+import json
+from pathlib import Path
+import sys
+import threading
+import time
+import uuid
+
+import pytest
+
+from riverfahrplan.admin_console import AdminServer
+from riverfahrplan.admin_jobs import JobManager
+from riverfahrplan.admin_reports import AdminProject, JsonStream, catalogue_boxes, safe_file
+
+
+def write(path, data):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(data), encoding='utf-8')
+
+
+@pytest.fixture
+def project(tmp_path):
+    root = tmp_path / 'dist-test'; site = root / 'site'
+    write(site / 'manifest.json', {'rivers': [
+        {'wikidata_id': 'Q1', 'name': 'Testfluss <script>', 'bbox': [10, 50, 11, 51], 'osm_relation_ids': [9],
+         'artifacts': {'river_json': 'rivers/Q1/river.json', 'svg': 'rivers/Q1/Q1.svg', 'geojson': 'rivers/Q1/river.geojson'}},
+        {'river_id': 'W2', 'name': 'Testsee', 'entity_kind': 'waterbody', 'bbox': [12, 52, 13, 53],
+         'artifacts': {'river_json': 'waterbodies/W2/waterbody.json'}}]})
+    write(site / 'rivers/Q1/river.json', {'wikidata_id': 'Q1', 'name': 'Testfluss'})
+    (site / 'rivers/Q1/Q1.svg').write_text('<svg xmlns="http://www.w3.org/2000/svg"/>')
+    write(site / 'rivers/Q1/river.geojson', {'type': 'FeatureCollection', 'features': []})
+    write(site / 'waterbodies/W2/waterbody.json', {'entity_kind': 'waterbody'})
+    write(root / 'build-report.json', {'completed': True, 'rivers': [
+        {'river_id': 'Q1', 'status': 'rendered'},
+        {'river_id': 'Q3', 'name': 'Defekter Bach', 'status': 'error', 'error': {'message': 'Kein Hauptlauf'}},
+        {'river_id': 'Q4', 'name': 'Später prüfen', 'status': 'deferred', 'message': 'Mapping ungeklärt'}]})
+    write(site / 'catalogue.geojson', {'type': 'FeatureCollection', 'features': [
+        {'type': 'Feature', 'id': 'Q3', 'bbox': [9, 49, 10, 50], 'properties': {}, 'geometry': {'type': 'LineString', 'coordinates': [[9, 49], [10, 50]]}}]})
+    return AdminProject(root)
+
+
+def wait_for(predicate):
+    deadline = time.monotonic() + 5
+    while time.monotonic() < deadline:
+        if predicate(): return
+        time.sleep(.02)
+    pytest.fail('Auftragszustand nicht rechtzeitig erreicht')
+
+
+@pytest.fixture
+def manager(project):
+    result = JobManager(project)
+    yield result
+    result.close()
+
+
+def test_report_identity_and_missing_geometry(project, tmp_path):
+    report = tmp_path / 'review.csv'
+    report.write_text('qid,name,status,reason\nQ1,Prüffluss,conflict,Widerspruch\n"Q1,Q2",Unklar,review,Keine eindeutige ID\n', encoding='utf-8')
+    project.add_report(report); rows = project.filtered({'status': 'problems'})
+    assert len(rows) == 4
+    assert next(r for r in rows if r['identity'] == 'Q3')['bbox'] == [9, 49, 10, 50]
+    assert next(r for r in rows if r['identity'] == 'Q4')['bbox'] is None
+    assert next(r for r in rows if r['identity'] == 'Q1')['bbox'] == [10, 50, 11, 51]
+    assert any(r['identity'] is None for r in rows)
+    assert len(project.filtered({'status': 'all', 'q': 'Hauptlauf'})) == 1
+    assert project.detail('object:Q1')['artifacts']['svg'].endswith('/Q1/svg')
+
+
+def test_catalogue_streaming_with_small_chunks_and_nested_metadata(tmp_path):
+    data = {'metadata': {'features': 'escaped "text"'}, 'features': [{'id': 'Q2', 'bbox': [1, 2, 3, 4], 'properties': {}}]}
+    reader = JsonStream(io.StringIO(json.dumps(data)), chunk=1)
+    reader.take('{'); assert reader.value() == 'metadata'; reader.take(':'); assert reader.value() == data['metadata']
+    path = tmp_path / 'catalogue.json'; write(path, data)
+    assert catalogue_boxes(path, {'Q2'}) == {'Q2': [1, 2, 3, 4]}
+
+
+def test_bad_report_is_warning(project, tmp_path):
+    report = tmp_path / 'bad.json'; report.write_text('broken')
+    project.add_report(report); project.reload()
+    assert 'bad.json' in project.warnings[0] and project.entries['Q1']
+
+
+def test_path_escape_and_symlink_rejected(project, tmp_path):
+    secret = tmp_path / 'secret.svg'; secret.write_text('private')
+    project.entries['Q1']['artifacts']['svg'] = '../../secret.svg'
+    with pytest.raises(ValueError): project.artifact('Q1', 'svg')
+    (project.site / 'escape.svg').symlink_to(secret)
+    with pytest.raises(ValueError): safe_file(project.site, 'escape.svg')
+    with pytest.raises(ValueError): safe_file(project.site, str(secret))
+
+
+def test_legacy_and_duplicate_identity(project, tmp_path):
+    legacy = tmp_path / 'legacy'; write(legacy / 'manifest.json', {'rivers': []})
+    assert AdminProject(legacy).site == legacy
+    path = project.site / 'manifest.json'; data = json.loads(path.read_text()); data['rivers'].append(data['rivers'][0]); write(path, data)
+    with pytest.raises(ValueError, match='doppelte'): project.reload()
+
+
+def test_fixed_commands_and_input_validation(manager):
+    for action, ident in [('svg', 'Q1'), ('tributaries', 'Q1'), ('gkz', None)]:
+        job = dict(id=uuid.uuid4().hex, action=action, identity=ident, options={}); (manager.directory / job['id']).mkdir()
+        command = manager.command(job)
+        assert command[:2] == [sys.executable, '-m']
+        if action == 'svg': assert (manager.directory / job['id'] / 'model.json').is_file()
+        if action == 'tributaries': assert '--review-json' in command and '--maxlag' in command
+    for action, ident, options in [('svg', 'Q1; touch /tmp/x', {}), ('svg', 'Q1', {'shell': 'x'}), ('svg', 'W2', {}), ('tributaries', 'W2', {}), ('gkz', 'Q1', {})]:
+        with pytest.raises(ValueError): manager.submit(action, ident, options)
+
+
+def test_real_job_persistence_and_build_unchanged(manager, monkeypatch):
+    before = {str(p): hashlib.sha256(p.read_bytes()).hexdigest() for p in manager.project.root.rglob('*') if p.is_file()}
+    def command(job):
+        path = manager.directory / job['id'] / 'preview.svg'
+        return [sys.executable, '-c', f'from pathlib import Path; Path({str(path)!r}).write_text("<svg/>"); print("done")']
+    monkeypatch.setattr(manager, 'command', command)
+    job = manager.submit('svg', 'Q1'); wait_for(lambda: manager.jobs[job['id']]['status'] == 'completed')
+    assert manager.file(job['id'], 'preview.svg').read_text() == '<svg/>'
+    assert 'done' in manager.file(job['id'], 'output.log').read_text()
+    assert before == {str(p): hashlib.sha256(p.read_bytes()).hexdigest() for p in manager.project.root.rglob('*') if p.is_file()}
+    manager.close(); restored = JobManager(manager.project, manager.directory)
+    try: assert restored.listing()[0]['status'] == 'completed'
+    finally: restored.close()
+
+
+def test_interrupted_job_not_restarted(project, tmp_path):
+    directory = tmp_path / 'old-jobs'; directory.mkdir()
+    job = dict(id=uuid.uuid4().hex, status='running', action='svg', identity='Q1', options={}); (directory / job['id']).mkdir()
+    write(directory / 'jobs.json', {'schema_version': 1, 'build': str(project.root), 'jobs': [job]}); result = JobManager(project, directory)
+    try: assert result.listing()[0]['status'] == 'interrupted'
+    finally: result.close()
+
+
+def test_cancellation_stops_descendants_and_queue(manager, monkeypatch):
+    def command(job):
+        target = manager.directory / job['id'] / 'child.pid'
+        code = ('import subprocess,sys,time; from pathlib import Path; p=subprocess.Popen([sys.executable,"-c","import time; time.sleep(60)"]); '
+                f'Path({str(target)!r}).write_text(str(p.pid)); time.sleep(60)')
+        return [sys.executable, '-c', code]
+    monkeypatch.setattr(manager, 'command', command)
+    first = manager.submit('svg', 'Q1'); second = manager.submit('svg', 'Q1')
+    pid_file = manager.directory / first['id'] / 'child.pid'; wait_for(pid_file.exists)
+    child = int(pid_file.read_text()); manager.cancel(second['id']); manager.cancel(first['id'])
+    wait_for(lambda: manager.jobs[first['id']]['status'] == 'cancelled')
+    assert manager.jobs[second['id']]['status'] == 'cancelled'
+    def stopped():
+        try: return Path(f'/proc/{child}/stat').read_text().split()[2] == 'Z'
+        except FileNotFoundError: return True
+    wait_for(stopped)
+
+
+def test_directory_locks(manager):
+    with pytest.raises(ValueError, match='bereits'): JobManager(manager.project, manager.directory)
+    with pytest.raises(ValueError, match='außerhalb'): JobManager(manager.project, manager.project.root / 'jobs')
+
+
+@pytest.fixture
+def http(manager):
+    server = AdminServer(manager.project, manager, 0); thread = threading.Thread(target=server.serve_forever, daemon=True); thread.start()
+    def call(path, body=None, headers=None):
+        connection = HTTPConnection('127.0.0.1', server.server_port)
+        connection.request('GET' if body is None else 'POST', path, body=json.dumps(body) if body is not None else None, headers=headers or {})
+        response = connection.getresponse(); result = (response.status, dict(response.getheaders()), response.read()); connection.close(); return result
+    yield server, call
+    server.shutdown(); server.server_close(); thread.join()
+
+
+def test_http_api_and_svg_policy(http):
+    server, call = http
+    code, headers, body = call('/'); assert code == 200 and server.token.encode() in body
+    code, _, body = call('/api/records?status=problems&limit=1'); data = json.loads(body)
+    assert code == 200 and data['total'] == 2 and len(data['rows']) == 1
+    code, _, body = call('/api/map?status=problems&bounds=0,40,20,60&zoom=6')
+    assert code == 200 and sum(f['properties']['count'] for f in json.loads(body)['features']) == 1
+    code, headers, _ = call('/artifact/Q1/svg'); assert code == 200 and headers['Content-Security-Policy'].startswith('sandbox;')
+    assert call('/artifact/Q1/../../secret')[0] == 400
+    assert call('/assets/../admin_console.py')[0] == 404
+
+
+def test_http_cross_origin_and_rebinding_rejected(http):
+    server, call = http; body = {'action': 'svg', 'identity': 'Q1'}
+    assert call('/api/summary', headers={'Host': 'attacker.example'})[0] == 403
+    assert call('/api/jobs', body, {'Content-Type': 'application/json'})[0] == 403
+    assert call('/api/jobs', body, {'Content-Type': 'application/json', 'X-CSRF-Token': server.token, 'Origin': 'https://attacker.example'})[0] == 403
+    assert call('/api/jobs', body, {'Content-Type': 'text/plain', 'X-CSRF-Token': server.token})[0] == 400
+
+
+def test_http_authorized_job_and_log(http, monkeypatch):
+    server, call = http; monkeypatch.setattr(server.jobs, 'command', lambda job: [sys.executable, '-c', 'print("ok")'])
+    code, _, body = call('/api/jobs', {'action': 'svg', 'identity': 'Q1'}, {'Content-Type': 'application/json', 'X-CSRF-Token': server.token, 'Origin': server.origin})
+    assert code == 202
+    job = json.loads(body); wait_for(lambda: server.jobs.jobs[job['id']]['status'] == 'completed')
+    code, _, body = call(f'/job/{job["id"]}/output.log'); assert code == 200 and b'ok' in body
+    assert call(f'/job/{job["id"]}/model.json')[0] == 400
+
+
+def test_export_job_registers_machine_readable_review(manager, monkeypatch):
+    def command(job):
+        target = manager.directory / job['id'] / 'review.json'
+        data = json.dumps({'schema_version': 1, 'rows': [{'qid': 'Q1', 'name': 'Prüfung', 'status': 'review', 'reason': 'Neue Prüfung'}]})
+        return [sys.executable, '-c', f'from pathlib import Path; Path({str(target)!r}).write_text({data!r})']
+    monkeypatch.setattr(manager, 'command', command)
+    job = manager.submit('tributaries', 'Q1')
+    wait_for(lambda: manager.jobs[job['id']].get('finished'))
+    assert manager.jobs[job['id']]['status'] == 'completed'
+    rows = manager.project.filtered({'q': 'Neue Prüfung', 'status': 'problems'})
+    assert len(rows) == 1 and rows[0]['bbox'] == [10, 50, 11, 51]
+
+
+def test_native_build_lock_prevents_job_start(manager, monkeypatch):
+    import fcntl
+    path = manager.project.root / '.native-build.lock'
+    with path.open('a+b') as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        monkeypatch.setattr(manager, 'command', lambda job: pytest.fail('Locked build was read'))
+        job = manager.submit('svg', 'Q1')
+        wait_for(lambda: manager.jobs[job['id']].get('finished'))
+        assert manager.jobs[job['id']]['status'] == 'failed'
+        assert 'verändert' in manager.jobs[job['id']]['error']
+
+
+def test_job_history_cannot_be_reused_for_another_build(project, tmp_path):
+    directory = tmp_path / 'wrong-jobs'; directory.mkdir()
+    write(directory / 'jobs.json', {'schema_version': 1, 'build': '/another/build', 'jobs': []})
+    with pytest.raises(ValueError): JobManager(project, directory)
+    write(directory / 'jobs.json', {'schema_version': 1, 'build': str(project.root), 'jobs': []})
+    result = JobManager(project, directory)
+    result.close()
+
+
+def test_unknown_json_report_shape_and_incomplete_build_are_visible(project, tmp_path):
+    report = tmp_path / 'bad.json'; write(report, 'not a report')
+    project.add_report(report); project.reload()
+    assert project.warnings and project.entries
+    write(project.root / 'build-report.json', {'completed': False, 'rivers': []})
+    project.reload()
+    assert any('nicht vollständig' in warning for warning in project.warnings)
+
+
+def test_map_cluster_keeps_highest_severity(http, tmp_path):
+    server, call = http
+    report = tmp_path / 'conflicts.csv'
+    report.write_text('qid,name,status,reason\nQ1,Konflikt,conflict,Widerspruch\n')
+    server.project.add_report(report)
+    code, _, body = call('/api/map?status=all&bounds=0,40,20,60&zoom=6')
+    assert code == 200
+    clusters = [f['properties'] for f in json.loads(body)['features']]
+    assert any(p['count'] == 2 and p['status'] == 'conflict' and p['name'] == 'Konflikt' for p in clusters)
+
+
+def test_partial_job_outputs_are_not_offered_as_finished(manager, monkeypatch):
+    def command(job):
+        path = manager.directory / job['id'] / 'preview.svg'
+        return [sys.executable, '-c', f'from pathlib import Path; import time; Path({str(path)!r}).write_text("partial"); time.sleep(60)']
+    monkeypatch.setattr(manager, 'command', command)
+    job = manager.submit('svg', 'Q1')
+    wait_for(lambda: (manager.directory / job['id'] / 'preview.svg').exists())
+    assert manager.listing()[0]['files'] == []
+    with pytest.raises(ValueError, match='Abschluss'): manager.file(job['id'], 'preview.svg')
+    manager.cancel(job['id'])

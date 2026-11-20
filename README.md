@@ -51,6 +51,15 @@ automatisch. Ein neu gebautes Binary kann bestehende regionale Build-Caches
 invalidieren; für diese reine Python-CLI-Änderung ist bei vorhandenem aktuellem
 Worker kein Neubuild erforderlich.
 
+## Lokale Verwaltungsoberfläche
+
+`riverfahrplan-admin --output dist-dach` öffnet eine nur lokal erreichbare
+Oberfläche für vorhandene Builds: Fehler und Prüfberichte auf Karte und Liste,
+Gewässeransicht, SVG-Vorschauen sowie Wikidata- und GKZ-Exporte mit
+Auftragsprotokollen. Ergebnisse liegen separat; der vorhandene Build bleibt erhalten.
+Zusätzliche Prüftabellen lassen sich mit `--report datei.csv` oder
+`--report datei.json` laden. [Bedienung und Umfang](docs/admin-console.md).
+
 ## Installation und Python-Referenzpfad
 
 Für den nativen Betrieb und die Betriebshelfer genügt `pip install .`
