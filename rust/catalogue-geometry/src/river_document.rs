@@ -1697,7 +1697,15 @@ impl Document<'_> {
             out.insert(2, format!("<style>\n{css}\n</style>"));
         }
         out.extend(self.mouth()?);
-        out.extend(self.source_waterbody()?);
+        let waterbody = &m["source_waterbody"];
+        let source_waterbody_events = if crate::river_svg::unnamed_water_area(
+            text(waterbody, "kind"), text(waterbody, "name"),
+        ) {
+            self.source_waterbody()?
+        } else {
+            out.extend(self.source_waterbody()?);
+            Vec::new()
+        };
         out.extend(self.source_donor()?);
         out.extend(self.formation()?);
         let (branches, mut cards) = self.branches()?;
@@ -1762,6 +1770,7 @@ impl Document<'_> {
             out.push(s.as_str().ok_or("invalid main stem layer")?.to_owned());
         }
         out.push("<g id=\"event-layer\" class=\"svg-layer event-layer\">".into());
+        out.extend(source_waterbody_events);
         out.extend(passage_events);
         let containers = arr(self.p, "event_containers");
         let symbols = arr(self.p, "event_symbols");

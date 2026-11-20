@@ -3023,15 +3023,20 @@ def render_svg(
             diagonal=layout.diagonal, terminal_geometry=plan.terminal_geometry,
         )
     )
-    out.extend(
-        _render_source_waterbody(
-            model,
-            x,
-            y(model.main_length_km),
-            layout.mouth_receiver_half_width,
-            waterway_link_mode, terminal_geometry=plan.terminal_geometry,
+    source_waterbody = _render_source_waterbody(
+        model,
+        x,
+        y(model.main_length_km),
+        layout.mouth_receiver_half_width,
+        waterway_link_mode, terminal_geometry=plan.terminal_geometry,
+    )
+    source_waterbody_is_event = bool(
+        model.source_waterbody and _unnamed_water_area(
+            model.source_waterbody.kind, model.source_waterbody.name,
         )
     )
+    if not source_waterbody_is_event:
+        out.extend(source_waterbody)
     out.extend(
         _render_source_donor(
             model, x, y(model.main_length_km),
@@ -3244,6 +3249,8 @@ def render_svg(
     debug_cards.extend(passage_cards)
     out.append("</g>")
     out.extend(_render_main_stem_layer(model, plan))
+    if source_waterbody_is_event:
+        passage_events = [*source_waterbody, *passage_events]
     event_output, event_cards = _render_event_layer(model, plan, debug, passage_events)
     out.extend(event_output)
     debug_cards.extend(event_cards)
