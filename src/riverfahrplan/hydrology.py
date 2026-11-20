@@ -550,16 +550,18 @@ def _find_mouth_connection_python(dataset, result, path, relation_index=None):
         if not (continues_downstream or is_area or is_coastline):
             continue
         name = way.tags.get("name") or relation_tags.get("name")
-        # A receiver beginning here is a continuation only when no other
-        # external flowing Way reaches this port. A confluence stays lateral.
-        external_ways = {
-            other.osm_id for other in dataset.ways.values()
+        # A single receiver or several outgoing arms may begin here.
+        # An incoming or through-running external Way still means a confluence.
+        external_ways = [
+            other for other in dataset.ways.values()
             if other.osm_id not in result.main_way_ids
             and mouth in other.node_ids
             and is_flowing_waterway(other.tags, is_main=True)
-        } if continues_downstream and index == 0 else set()
+        ] if continues_downstream and index == 0 else []
         continuation = (continues_downstream and index == 0
-                        and external_ways == {way.osm_id})
+                        and any(other.osm_id == way.osm_id for other in external_ways)
+                        and all(len(other.node_ids) >= 2 and other.node_ids[0] == mouth
+                                and other.node_ids.count(mouth) == 1 for other in external_ways))
         priority = 0 if continues_downstream else 1
         candidates.append(
             (

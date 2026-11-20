@@ -495,7 +495,8 @@ pub(crate) fn run(r: &Request) -> Result<Value, String> {
     let receiver = &m["mouth_receiver"];
     if present(receiver)
         && !text(receiver, "name").is_empty()
-        && !["lake", "pond", "reservoir", "basin", "sea", "water"].contains(&text(receiver, "kind"))
+        && (text(receiver, "connection_kind") == "continuation"
+            || !["lake", "pond", "reservoir", "basin", "sea", "water"].contains(&text(receiver, "kind")))
     {
         let sign = if text(receiver, "bank") == "right" {
             -1
@@ -661,7 +662,12 @@ pub(crate) fn run(r: &Request) -> Result<Value, String> {
         .map(|l| l.r#box)
         .collect();
     let mut occupied_int = vec![false; occupied.len()];
-    for (b, km, x_int) in &terminals {
+    let movable_receiver = present(receiver) && !text(receiver, "name").is_empty()
+        && text(receiver, "connection_kind") == "continuation";
+    for (index, (b, km, x_int)) in terminals.iter().enumerate() {
+        if index == 0 && movable_receiver {
+            continue;
+        }
         let y = geometry.y(*km);
         occupied.push([b[0] + x, b[1] + y, b[2] + x, b[3] + y]);
         occupied_int.push(*x_int);
@@ -698,7 +704,7 @@ pub(crate) fn run(r: &Request) -> Result<Value, String> {
     let mut event_lines = Vec::<(Value, Value)>::new();
     let mut label_xs = Vec::<(Value, Value)>::new();
     let mut flat = Vec::<(Value, f64, i32, Vec<String>, bool)>::new();
-    let mut event_alternatives = Vec::<(Value, f64, i32, Vec<String>)>::new();
+    let mut flat_alternatives = Vec::<(Value, f64, i32, Vec<String>)>::new();
     for e in &ve {
         let id = identity(e);
         let key = json!(["event", id]);
@@ -767,7 +773,7 @@ pub(crate) fn run(r: &Request) -> Result<Value, String> {
             } else {
                 format!("{name} — {km:.1} km")
             };
-            event_alternatives.push((
+            flat_alternatives.push((
                 key.clone(),
                 x - sign as f64 * alternate_offset,
                 -sign,
@@ -775,6 +781,13 @@ pub(crate) fn run(r: &Request) -> Result<Value, String> {
             ));
         }
         flat.push((key, x + sign as f64 * offset, sign, vec![line], true));
+    }
+    if movable_receiver {
+        let key = json!(["receiver"]);
+        let lines = vec![text(receiver, "name").to_owned()];
+        set(&mut label_positions, key.clone(), json!(geometry.y(0.) + 38.));
+        flat.push((key.clone(), x + 20., 1, lines.clone(), true));
+        flat_alternatives.push((key, x - 20., -1, lines));
     }
     for p in result["passage_placements"].as_array().unwrap() {
         let passage = passages[p["passage_index"].as_u64().unwrap() as usize];
@@ -851,7 +864,7 @@ pub(crate) fn run(r: &Request) -> Result<Value, String> {
     for (key, mut label_x, mut sign, mut lines, initial_int) in flat {
         let desired = get_number(&label_positions, &key)?;
         if let Some((_, alternate_x, alternate_sign, alternate_lines)) =
-            event_alternatives.iter().find(|(event_key, _, _, _)| *event_key == key)
+            flat_alternatives.iter().find(|(label_key, _, _, _)| *label_key == key)
         {
             let preferred_box = text_box(label_x, desired, 0., sign, &lines);
             let alternate_box = text_box(*alternate_x, desired, 0., *alternate_sign, alternate_lines);
@@ -863,7 +876,9 @@ pub(crate) fn run(r: &Request) -> Result<Value, String> {
                 label_x = *alternate_x;
                 sign = *alternate_sign;
                 lines = alternate_lines.clone();
-                set(&mut event_sides, key[1].clone(), json!(sign));
+                if key[0] == "event" {
+                    set(&mut event_sides, key[1].clone(), json!(sign));
+                }
             }
         }
         let mut distance = 0.;

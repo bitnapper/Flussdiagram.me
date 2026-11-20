@@ -1402,12 +1402,20 @@ impl Document<'_> {
                 }
             );
             let end = yy + 36.;
+            let key = json!(["receiver"]);
+            let lx = self.lookup("label_x_positions", &key).and_then(|v| v.as_f64()).unwrap_or(x + 20.);
+            let ly = self.lookup("label_positions", &key).and_then(|v| v.as_f64()).unwrap_or(end + 2.);
+            let sign = if lx < x { -1. } else { 1. };
+            let anchor = if sign < 0. { "end" } else { "start" };
+            let pointer = if (ly - (end + 2.)).abs() > 0.5 {
+                leader("mouth-receiver-label-leader", (x, end), (lx - sign * 4., ly - 5.), "receiver-label-leader").unwrap_or_default()
+            } else { String::new() };
             let label = if text(r, "name").is_empty() {
                 String::new()
             } else {
-                format!("<text id=\"mouth-receiver-label\" class=\"mouth-receiver-label\" x=\"{:.2}\" y=\"{:.2}\" text-anchor=\"start\">{}</text>",x+20.,end-7.,esc(text(r,"name")))
+                format!("<text id=\"mouth-receiver-label\" class=\"mouth-receiver-label\" x=\"{:.2}\" y=\"{:.2}\" text-anchor=\"{anchor}\">{}</text>",lx,ly,esc(text(r,"name")))
             };
-            let content=format!("<g id=\"mouth-receiver-{obj}-{osm}\" class=\"mouth-receiver receiver-continuation\" data-osm-{obj}-id=\"{osm}\" {}>{}{}{}{}{label}</g>",attrs(&name,!truth(&id)||self.mode=="none"),title(&name),self.terminal_piece("mouth-receiver-line")?,self.terminal_piece("flow-mouth-receiver")?,hitbox("mouth-receiver-hitbox",&format!("M {x:.2} {yy:.2} L {x:.2} {end:.2} L {:.2} {:.2}",x+20.,end-7.),"receiver-hitbox"));
+            let content=format!("<g id=\"mouth-receiver-{obj}-{osm}\" class=\"mouth-receiver receiver-continuation\" data-osm-{obj}-id=\"{osm}\" {}>{}{}{}{}{pointer}{label}</g>",attrs(&name,!truth(&id)||self.mode=="none"),title(&name),self.terminal_piece("mouth-receiver-line")?,self.terminal_piece("flow-mouth-receiver")?,hitbox("mouth-receiver-hitbox",&format!("M {x:.2} {yy:.2} L {x:.2} {end:.2} L {lx:.2} {ly:.2}"),"receiver-hitbox"));
             return Ok(vec![link(content, &id, self.mode, &name)]);
         }
         let branches = arr(m, "branches");
