@@ -366,7 +366,9 @@ pub(crate) fn run(r: &Request) -> Result<Value, String> {
             0.,
             length,
             side_stream || outgoing(b),
-            if through && owner.as_ref() != Some(&b["way_id"]) {
+            if (text(b, "kind") == "side_stream" && text(b, "label").is_empty() && !r.debug)
+                || (through && owner.as_ref() != Some(&b["way_id"]))
+            {
                 Vec::new()
             } else {
                 lines(b, sign)?
