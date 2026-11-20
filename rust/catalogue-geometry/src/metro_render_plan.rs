@@ -624,7 +624,7 @@ pub(crate) fn run(r: &Request) -> Result<Value, String> {
     }
     let mut result = common::run_request(&base_r, Some(&geometry))?;
     let signs = mapping(&result["branch_signs"]);
-    let event_sides = mapping(&result["event_label_sides"]);
+    let mut event_sides = mapping(&result["event_label_sides"]);
     let water_offsets = mapping(&result["event_label_offsets"]);
     let mut flex = mapping(&result["flexible_label_sides"]);
     let mut label_positions = mapping(&result["label_positions"]);
@@ -671,6 +671,7 @@ pub(crate) fn run(r: &Request) -> Result<Value, String> {
     let mut event_lines = Vec::<(Value, Value)>::new();
     let mut label_xs = Vec::<(Value, Value)>::new();
     let mut flat = Vec::<(Value, f64, i32, Vec<String>, bool)>::new();
+    let mut event_alternatives = Vec::<(Value, f64, i32, Vec<String>)>::new();
     for e in &ve {
         let id = identity(e);
         let key = json!(["event", id]);
@@ -686,26 +687,27 @@ pub(crate) fn run(r: &Request) -> Result<Value, String> {
         if let Ok(water_offset) = get_number(&water_offsets, &id) {
             offset = offset.max(water_offset);
         }
+        let mut alternate_offset = offset;
         for b in &vb {
-            if text(b, "kind") != "side_stream"
-                || !present(&b["rejoin_km"])
-                || get_number(&signs, &b["way_id"])? != sign as f64
-            {
+            if text(b, "kind") != "side_stream" || !present(&b["rejoin_km"]) {
                 continue;
             }
             let a = num(b, "junction_km")?;
             let z = num(b, "rejoin_km")?;
             if a.min(z) <= km && km <= a.max(z) {
                 let paths = arr(b, "side_paths").len();
-                offset = offset.max(
-                    branch_length
-                        + 18.
-                        + if paths > 0 {
-                            22. + (paths - 1) as f64 * 8.
-                        } else {
-                            0.
-                        },
-                );
+                let branch_offset = branch_length
+                    + 18.
+                    + if paths > 0 {
+                        22. + (paths - 1) as f64 * 8.
+                    } else {
+                        0.
+                    };
+                if get_number(&signs, &b["way_id"])? == sign as f64 {
+                    offset = offset.max(branch_offset);
+                } else {
+                    alternate_offset = alternate_offset.max(branch_offset);
+                }
             }
         }
         set(&mut offsets, id.clone(), json!(offset as i64));
@@ -728,6 +730,23 @@ pub(crate) fn run(r: &Request) -> Result<Value, String> {
             key.clone(),
             json!(geometry.y(km) + 5.),
         );
+        if text(e, "kind") != "mouth"
+            && !result["shared_event_km"].as_array().unwrap().contains(&id)
+        {
+            let alternate_line = if name.is_empty() {
+                line.clone()
+            } else if sign < 0 {
+                format!("{km:.1} km — {name}")
+            } else {
+                format!("{name} — {km:.1} km")
+            };
+            event_alternatives.push((
+                key.clone(),
+                x - sign as f64 * alternate_offset,
+                -sign,
+                vec![alternate_line],
+            ));
+        }
         flat.push((key, x + sign as f64 * offset, sign, vec![line], true));
     }
     for p in result["passage_placements"].as_array().unwrap() {
@@ -802,8 +821,24 @@ pub(crate) fn run(r: &Request) -> Result<Value, String> {
             .total_cmp(&get_number(&label_positions, &b.0).unwrap_or(top))
             .then_with(|| py_repr(&a.0).cmp(&py_repr(&b.0)))
     });
-    for (key, label_x, sign, lines, initial_int) in flat {
+    for (key, mut label_x, mut sign, mut lines, initial_int) in flat {
         let desired = get_number(&label_positions, &key)?;
+        if let Some((_, alternate_x, alternate_sign, alternate_lines)) =
+            event_alternatives.iter().find(|(event_key, _, _, _)| *event_key == key)
+        {
+            let preferred_box = text_box(label_x, desired, 0., sign, &lines);
+            let alternate_box = text_box(*alternate_x, desired, 0., *alternate_sign, alternate_lines);
+            if occupied.iter().any(|b| overlaps(preferred_box, *b))
+                && 16. <= alternate_box[0]
+                && alternate_box[2] <= width - 16.
+                && !occupied.iter().any(|b| overlaps(alternate_box, *b))
+            {
+                label_x = *alternate_x;
+                sign = *alternate_sign;
+                lines = alternate_lines.clone();
+                set(&mut event_sides, key[1].clone(), json!(sign));
+            }
+        }
         let mut distance = 0.;
         loop {
             let candidates = if distance == 0. {
@@ -973,6 +1008,7 @@ pub(crate) fn run(r: &Request) -> Result<Value, String> {
     }
     result["side_tributary_geometry"] = json!(children);
     result["metro_labels"] = json!(finalized);
+    result["event_label_sides"] = json!(event_sides);
     result["event_label_offsets"] = json!(offsets);
     result["event_label_lines"] = json!(event_lines);
     result["label_x_positions"] = json!(label_xs);
