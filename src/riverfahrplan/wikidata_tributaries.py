@@ -634,6 +634,7 @@ def main(argv=None):
     parser.add_argument('--dist', type=Path, help='Build-Verzeichnis; Standard bei QID: BUILD_OUTPUT')
     parser.add_argument('--quickstatements', type=Path, help='Standard bei QID: <QID>-system.qs')
     parser.add_argument('--review', type=Path, help='Standard bei QID: <QID>-system-review.md')
+    parser.add_argument('--review-json', type=Path, help='Zusätzliche maschinenlesbare Prüftabelle für die lokale Verwaltung')
     parser.add_argument('--diagram-retrieved', help='P813 für die Diagrammquelle (YYYY-MM-DD; Standard: Exportdatum)')
     parser.add_argument('--osm-retrieved', help='P813 für die OSM-Quelle (YYYY-MM-DD; Standard: Exportdatum)')
     parser.add_argument('--site-url', default=DEFAULT_SITE_URL)
@@ -656,15 +657,15 @@ def main(argv=None):
                 args.dist = export_site(args.dist)
         if args.dist is not None and not args.dist.is_dir():
             raise ValueError(f'Build-Verzeichnis existiert nicht: {args.dist}')
-        paths = [p.resolve() for p in (args.river_json, args.quickstatements, args.review)]
-        if len(set(paths)) != 3:
-            raise ValueError('Eingabe und beide Ausgaben müssen unterschiedliche Dateien sein')
+        paths = [p.resolve() for p in (args.river_json, args.quickstatements, args.review, args.review_json) if p is not None]
+        if len(set(paths)) != len(paths):
+            raise ValueError('Eingabe und Ausgaben müssen unterschiedliche Dateien sein')
         if args.qid and (args.dist / 'manifest.json').resolve() in paths[1:]:
             raise ValueError('Ausgaben dürfen das Build-Manifest nicht überschreiben')
         source_date(args.diagram_retrieved)
         source_date(args.osm_retrieved)
         _site_url(args.site_url)
-        model = load_import_model(args.river_json, args.dist, protected_paths=[args.quickstatements,args.review])
+        model = load_import_model(args.river_json, args.dist, protected_paths=paths[1:])
         if args.qid and model.wikidata_id != args.qid:
             raise ValueError(f'River-JSON-Kennung {model.wikidata_id} passt nicht zu {args.qid}')
         if not args.qid and args.dist is not None and not args.recursive and getattr(model, "entity_kind", None) != "waterbody":
@@ -693,6 +694,8 @@ def main(argv=None):
             lines, rows = build_export(model, entities, source_coordinates=coordinates[model.wikidata_id], **options)
         _write(args.quickstatements, '\n'.join(lines) + ('\n' if lines else ''))
         _write(args.review, review_markdown(rows))
+        if args.review_json is not None:
+            _write(args.review_json, json.dumps({'schema_version': 1, 'rows': rows}, ensure_ascii=False, indent=2) + '\n')
     except (ValueError, OSError) as exc:
         parser.exit(1, f'Fehler: {exc}\n')
     print(f'{len(models)} Gewässermodelle geprüft; {len(lines)} QuickStatements; {sum(row["status"] == "review" for row in rows)} Prüfhinweise. Prüfliste: {args.review}')

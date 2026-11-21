@@ -20,6 +20,7 @@ elevation = ["rasterio>=1.3"]
 
 [project.scripts]
 riverfahrplan = "riverfahrplan.cli:main"
+riverfahrplan-admin = "riverfahrplan.admin_console:main"
 riverfahrplan-manifest = "riverfahrplan.manifest:main"
 riverfahrplan-catalogue = "riverfahrplan.catalogue_cli:main"
 riverfahrplan-regional-build = "riverfahrplan.regional_cli:main"
@@ -40,6 +41,7 @@ riverfahrplan = [
     "styles/*.css",
     "resources/queries/*.overpass",
     "resources/web/*",
+    "resources/admin/*",
     "resources/web/fonts/*",
     "resources/web/vendor/*",
     "resources/web/icons/*",

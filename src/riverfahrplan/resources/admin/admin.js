@@ -1,0 +1,541 @@
+"use strict";
+const $ = (id) => document.getElementById(id);
+const state = {
+  offset: 0,
+  total: 0,
+  selected: null,
+  bbox: null,
+  generation: 0,
+  mapGeneration: 0,
+  jobsSignature: null,
+  log: null,
+};
+const labels = {
+  error: "Fehler",
+  deferred: "Zurückgestellt",
+  review_required: "Erneut prüfen",
+  review: "Prüfen",
+  conflict: "Konflikt",
+  unavailable: "Nicht verfügbar",
+  published: "Veröffentlicht",
+  ready: "Exportbereit",
+  existing: "Bereits vorhanden",
+  queued: "Wartend",
+  running: "Läuft",
+  completed: "Fertig",
+  failed: "Fehlgeschlagen",
+  cancelled: "Abgebrochen",
+  interrupted: "Unterbrochen",
+};
+const actionLabels = {
+  svg: "SVG-Vorschau",
+  tributaries: "Wikidata-Export",
+  gkz: "GKZ-Export",
+};
+const number = (value) => new Intl.NumberFormat("de-DE").format(value);
+const make = (tag, text, cls) => {
+  const e = document.createElement(tag);
+  if (text !== undefined) e.textContent = text;
+  if (cls) e.className = cls;
+  return e;
+};
+const badge = (status) =>
+  make(
+    "span",
+    labels[status] || status,
+    `badge ${/^[a-z_]+$/.test(status) ? status : ""}`,
+  );
+function notice(message) {
+  $("notice").textContent = message || "";
+}
+async function request(url, body) {
+  const options =
+    body === undefined
+      ? {}
+      : {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            "X-CSRF-Token": document.querySelector('meta[name="csrf-token"]')
+              .content,
+          },
+          body: JSON.stringify(body),
+        };
+  const response = await fetch(url, options),
+    data = await response.json();
+  if (!response.ok) throw new Error(data.error || `HTTP ${response.status}`);
+  return data;
+}
+function query() {
+  return new URLSearchParams({
+    q: $("search").value,
+    status: $("status").value,
+    source: $("source").value,
+  });
+}
+function link(text, url) {
+  const a = make("a", text);
+  a.href = url;
+  a.target = "_blank";
+  a.rel = "noopener noreferrer";
+  return a;
+}
+const map = L.map("map").setView([51.4, 10.5], 6);
+L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
+  maxZoom: 19,
+  attribution:
+    '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>',
+}).addTo(map);
+const markers = L.layerGroup().addTo(map),
+  geometry = L.layerGroup().addTo(map);
+const colours = {
+  error: "#bc5947",
+  conflict: "#bc5947",
+  deferred: "#6475b4",
+  review_required: "#b38422",
+  review: "#b38422",
+  unavailable: "#b38422",
+  ready: "#208465",
+  published: "#547784",
+};
+async function mapRecords() {
+  const generation = ++state.mapGeneration,
+    b = map.getBounds(),
+    q = query();
+  q.set(
+    "bounds",
+    [
+      b.getWest(),
+      Math.max(-90, b.getSouth()),
+      b.getEast(),
+      Math.min(90, b.getNorth()),
+    ]
+      .map((n, i) => (i % 2 === 0 ? Math.max(-180, Math.min(180, n)) : n))
+      .join(","),
+  );
+  q.set("zoom", String(map.getZoom()));
+  try {
+    const data = await request(`/api/map?${q}`);
+    if (generation !== state.mapGeneration) return;
+    markers.clearLayers();
+    for (const feature of data.features) {
+      const p = feature.properties,
+        [lon, lat] = feature.geometry.coordinates;
+      const marker = L.circleMarker([lat, lon], {
+        radius: Math.min(20, 6 + Math.log2(p.count) * 2),
+        color: "#fff",
+        weight: 2,
+        fillColor: colours[p.status] || "#547784",
+        fillOpacity: 0.9,
+      }).addTo(markers);
+      marker.bindTooltip(
+        make(
+          "span",
+          p.count > 1
+            ? `${number(p.count)} Einträge · zum Vergrößern anklicken`
+            : p.name,
+        ),
+      );
+      marker.on("click", () =>
+        p.count > 1 && map.getZoom() < 18
+          ? map.setView([lat, lon], map.getZoom() + 2)
+          : select(p.key),
+      );
+    }
+  } catch (error) {
+    notice(error.message);
+  }
+}
+map.on("moveend", mapRecords);
+async function summary() {
+  const data = await request("/api/summary");
+  $("build-path").textContent = data.build;
+  const counts = data.counts,
+    problems = Object.entries(counts)
+      .filter(([k]) =>
+        [
+          "error",
+          "deferred",
+          "review_required",
+          "review",
+          "conflict",
+          "unavailable",
+        ].includes(k),
+      )
+      .reduce((s, [, v]) => s + v, 0);
+  $("stats").replaceChildren(
+    ...[
+      [data.total, "Bestands- und Prüfeinträge"],
+      [problems, "Mit Prüfbedarf"],
+      [counts.deferred || 0, "Zurückgestellt"],
+      [data.unmapped, "Ohne bekannte Lage"],
+    ].map(([n, t]) => {
+      const card = make("div", undefined, "stat");
+      card.append(make("strong", number(n)), make("span", t));
+      return card;
+    }),
+  );
+  const old = $("status").value;
+  $("status").replaceChildren(
+    new Option("Prüfbedarf", "problems"),
+    new Option("Alle Einträge", "all"),
+    ...Object.keys(counts)
+      .sort()
+      .map((s) => new Option(labels[s] || s, s)),
+  );
+  $("status").value =
+    ["problems", "all"].includes(old) || Object.hasOwn(counts, old)
+      ? old
+      : "problems";
+  const source = $("source").value;
+  $("source").replaceChildren(
+    new Option("Alle Berichte", ""),
+    ...data.sources.map((s) => new Option(s, s)),
+  );
+  $("source").value = data.sources.includes(source) ? source : "";
+  notice(data.warnings.join(" · "));
+}
+async function records() {
+  const generation = ++state.generation,
+    q = query();
+  q.set("offset", String(state.offset));
+  const data = await request(`/api/records?${q}`);
+  if (generation !== state.generation) return;
+  state.total = data.total;
+  state.bbox = data.bbox || null;
+  $("result-count").textContent =
+    `${number(data.total)} Treffer · ${number(data.unmapped)} ohne bekannte Lage`;
+  $("record-list").replaceChildren(
+    ...data.rows.map((row) => {
+      const button = make(
+        "button",
+        undefined,
+        `record ${row.key === state.selected ? "selected" : ""}`,
+      );
+      button.type = "button";
+      button.dataset.key = row.key;
+      button.append(
+        make("strong", row.name),
+        make(
+          "small",
+          `${row.identity || "Keine eindeutige Kennung"} · ${row.source}`,
+        ),
+        badge(row.status),
+      );
+      if (!row.bbox) button.append(make("span", "Ohne Lage", "badge"));
+      if (row.reason) button.append(make("span", row.reason, "reason"));
+      button.addEventListener("click", () => select(row.key));
+      return button;
+    }),
+  );
+  if (!data.rows.length)
+    $("record-list").append(make("p", "Keine passenden Einträge.", "muted"));
+  $("previous").disabled = state.offset === 0;
+  $("next").disabled = state.offset + 100 >= data.total;
+  $("page-count").textContent = data.total
+    ? `${number(state.offset + 1)}–${number(Math.min(state.offset + 100, data.total))}`
+    : "0";
+  mapRecords();
+}
+async function select(key) {
+  state.selected = key;
+  geometry.clearLayers();
+  try {
+    const row = await request(`/api/object?${new URLSearchParams({ key })}`);
+    if (state.selected !== key) return;
+    const detail = $("detail");
+    detail.replaceChildren(
+      make("p", "OBJEKTANSICHT", "eyebrow"),
+      make("h2", row.name),
+      make("p", row.identity || "Keine eindeutige Kennung", "identifier"),
+      badge(row.status),
+    );
+    if (row.reason) detail.append(make("p", row.reason));
+    const links = make("div", undefined, "links");
+    if (row.identity?.startsWith("Q"))
+      links.append(
+        link("Wikidata", `https://www.wikidata.org/wiki/${row.identity}`),
+      );
+    for (const [kind, ids] of [
+      ["relation", row.entry.osm_relation_ids],
+      ["way", row.entry.osm_way_ids],
+    ])
+      for (const id of (ids || []).slice(0, 8))
+        if (Number.isInteger(id) && id > 0)
+          links.append(
+            link(
+              `OSM ${kind}/${id}`,
+              `https://www.openstreetmap.org/${kind}/${id}`,
+            ),
+          );
+    if (row.artifacts.river_json)
+      links.append(link("Gewässermodell", row.artifacts.river_json));
+    detail.append(links);
+    if (row.bbox)
+      map.fitBounds(
+        [
+          [row.bbox[1], row.bbox[0]],
+          [row.bbox[3], row.bbox[2]],
+        ],
+        { maxZoom: 15, padding: [30, 30] },
+      );
+    else
+      detail.append(
+        make(
+          "p",
+          "Für diesen Eintrag liegt keine verlässliche Lage vor. Er bleibt in der Prüfliste sichtbar.",
+          "muted",
+        ),
+      );
+    if (row.artifacts.river_json && row.entry.entity_kind !== "waterbody") {
+      const actions = make("div", undefined, "actions"),
+        layout = make("select"),
+        scale = make("select");
+      layout.id = "preview-layout";
+      scale.id = "preview-scale";
+      layout.append(
+        new Option("Metro · 30°", "metro"),
+        new Option("Kompakt", "compact"),
+        new Option("Breit", "wide"),
+      );
+      scale.append(
+        new Option("Gleichmäßige Abstände", "uniform"),
+        new Option("Proportionale Abstände", "proportional"),
+      );
+      for (const [name, control] of [
+        ["Layout", layout],
+        ["Abstände", scale],
+      ]) {
+        const field = make("div"),
+          label = make("label", name);
+        label.htmlFor = control.id;
+        field.append(label, control);
+        actions.append(field);
+      }
+      const button = make("button", "SVG-Vorschau zeichnen");
+      button.onclick = () =>
+        submit(button, "svg", row.identity, {
+          layout: layout.value,
+          scale: scale.value,
+        });
+      actions.append(button);
+      detail.append(
+        actions,
+        make(
+          "p",
+          "Zeichnet das vorhandene Modell neu. OSM-Verbindungen werden dabei nicht neu berechnet.",
+          "muted",
+        ),
+      );
+    }
+    if (row.identity?.startsWith("Q") && row.artifacts.river_json) {
+      const actions = make("div", undefined, "actions"),
+        button = make("button", "Wikidata-Export erstellen", "secondary"),
+        check = make("input"),
+        label = make("label", " Direkte Nebenflüsse rekursiv prüfen");
+      check.type = "checkbox";
+      label.prepend(check);
+      button.onclick = () =>
+        submit(button, "tributaries", row.identity, {
+          recursive: check.checked,
+        });
+      actions.append(button, label);
+      detail.append(actions);
+    }
+    if (row.details) {
+      const block = make("details");
+      block.append(
+        make("summary", "Originale Prüfdetails"),
+        make("pre", JSON.stringify(row.details, null, 2)),
+      );
+      detail.append(block);
+    }
+    if (row.artifacts.svg) {
+      detail.append(link("Vorhandenes SVG öffnen", row.artifacts.svg));
+      const frame = make("div", undefined, "preview"),
+        img = make("img");
+      img.src = row.artifacts.svg;
+      img.alt = `Diagramm: ${row.name}`;
+      frame.append(img);
+      detail.append(frame);
+    }
+    if (row.artifacts.geojson) {
+      try {
+        const response = await fetch(row.artifacts.geojson),
+          data = await response.json();
+        if (state.selected === key && response.ok)
+          L.geoJSON(data, {
+            style: { color: "#007b80", weight: 4 },
+            pointToLayer: (_, latlng) => L.circleMarker(latlng, { radius: 5 }),
+          }).addTo(geometry);
+      } catch (error) {
+        notice(`Geometrie konnte nicht geladen werden: ${error.message}`);
+      }
+    }
+    document
+      .querySelectorAll(".record")
+      .forEach((e) => e.classList.toggle("selected", e.dataset.key === key));
+  } catch (error) {
+    notice(error.message);
+  }
+}
+function tab(name) {
+  document
+    .querySelectorAll("[data-tab]")
+    .forEach((b) => b.classList.toggle("active", b.dataset.tab === name));
+  $("inspect").hidden = name !== "inspect";
+  $("jobs").hidden = name !== "jobs";
+  if (name === "inspect") map.invalidateSize();
+}
+async function submit(button, action, identity, options = {}) {
+  button.disabled = true;
+  try {
+    await request("/api/jobs", { action, identity, options });
+    tab("jobs");
+    await jobs();
+  } catch (error) {
+    notice(error.message);
+  } finally {
+    button.disabled = false;
+  }
+}
+async function jobs() {
+  const data = await request("/api/jobs"),
+    signature = JSON.stringify(data);
+  $("job-count").textContent = number(
+    data.filter((j) => ["queued", "running"].includes(j.status)).length,
+  );
+  if (signature !== state.jobsSignature) {
+    const previous = state.jobsSignature;
+    state.jobsSignature = signature;
+    $("job-list").replaceChildren(
+      ...data.map((job) => {
+        const box = make("article", undefined, "job"),
+          heading = make("div", undefined, "job-heading");
+        heading.append(
+          make(
+            "h3",
+            `${actionLabels[job.action]}${job.identity ? ` · ${job.identity}` : ""}`,
+          ),
+          badge(job.status),
+        );
+        box.append(
+          heading,
+          make("p", new Date(job.created).toLocaleString("de-DE"), "muted"),
+        );
+        if (job.error) box.append(make("p", job.error));
+        const actions = make("div", undefined, "links"),
+          log = make("button", "Protokoll", "text-button");
+        log.onclick = () => {
+          state.log = job.id;
+          showLog().catch((e) => notice(e.message));
+        };
+        actions.append(log);
+        if (["queued", "running"].includes(job.status)) {
+          const cancel = make("button", "Abbrechen", "text-button");
+          cancel.onclick = async () => {
+            try {
+              await request("/api/cancel", { id: job.id });
+              await jobs();
+            } catch (error) {
+              notice(error.message);
+            }
+          };
+          actions.append(cancel);
+        }
+        box.append(actions);
+        const downloads = make("div", undefined, "files");
+        for (const file of job.files) {
+          const a = link(file, `/job/${job.id}/${encodeURIComponent(file)}`);
+          if (!file.endsWith(".svg")) a.download = file;
+          downloads.append(a);
+        }
+        box.append(downloads);
+        if (job.files.includes("preview.svg")) {
+          const frame = make("div", undefined, "preview"),
+            img = make("img");
+          img.src = `/job/${job.id}/preview.svg`;
+          img.alt = `Neugerenderte Vorschau ${job.identity}`;
+          frame.append(img);
+          box.append(frame);
+        }
+        return box;
+      }),
+    );
+    if (!data.length)
+      $("job-list").append(
+        make(
+          "p",
+          "Noch keine Aufträge. Wähle ein Gewässer für eine Vorschau oder einen Wikidata-Export.",
+          "muted",
+        ),
+      );
+    if (previous !== null) {
+      await summary();
+      await records();
+    }
+  }
+  if (state.log) await showLog();
+}
+async function showLog() {
+  const response = await fetch(`/job/${state.log}/output.log`);
+  $("log-section").hidden = false;
+  $("job-log").textContent = response.ok
+    ? await response.text()
+    : "Das Programm hat noch kein Protokoll angelegt.";
+}
+let searchTimer;
+$("search").oninput = () => {
+  clearTimeout(searchTimer);
+  searchTimer = setTimeout(() => {
+    state.offset = 0;
+    records().catch((e) => notice(e.message));
+  }, 200);
+};
+for (const id of ["status", "source"])
+  $(id).onchange = () => {
+    state.offset = 0;
+    records().catch((e) => notice(e.message));
+  };
+$("previous").onclick = () => {
+  state.offset = Math.max(0, state.offset - 100);
+  records().catch((e) => notice(e.message));
+};
+$("next").onclick = () => {
+  state.offset += 100;
+  records().catch((e) => notice(e.message));
+};
+$("fit").onclick = () => {
+  if (state.bbox)
+    map.fitBounds(
+      [
+        [state.bbox[1], state.bbox[0]],
+        [state.bbox[3], state.bbox[2]],
+      ],
+      { padding: [25, 25], maxZoom: 15 },
+    );
+};
+$("refresh").onclick = async () => {
+  try {
+    await summary();
+    await records();
+    await jobs();
+  } catch (error) {
+    notice(error.message);
+  }
+};
+$("gkz-export").onclick = () => submit($("gkz-export"), "gkz", null);
+document
+  .querySelectorAll("[data-tab]")
+  .forEach((b) => (b.onclick = () => tab(b.dataset.tab)));
+(async () => {
+  try {
+    await summary();
+    await records();
+    await jobs();
+    if (state.bbox) $("fit").click();
+  } catch (error) {
+    notice(error.message);
+  }
+})();
+setInterval(() => jobs().catch((e) => notice(e.message)), 4000);

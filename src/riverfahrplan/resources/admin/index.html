@@ -1,0 +1,126 @@
+<!doctype html>
+<html lang="de">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <meta name="csrf-token" content="__TOKEN__" />
+    <title>Lokale Verwaltung · Flussdiagram.me</title>
+    <link rel="stylesheet" href="/vendor/leaflet.css" />
+    <link rel="stylesheet" href="/assets/admin.css" />
+    <script src="/vendor/leaflet.js" defer></script>
+    <script src="/assets/admin.js" defer></script>
+  </head>
+  <body>
+    <header>
+      <div class="brand">
+        <span class="brand-mark" aria-hidden="true">↳</span>
+        <div>
+          <strong>Flussdiagram.me</strong><span>Lokale Verwaltung</span>
+        </div>
+      </div>
+      <span class="local"><i></i> Nur auf diesem Rechner</span>
+    </header>
+    <div class="workspace">
+      <div class="page-heading">
+        <div>
+          <p class="eyebrow">PRÜFEN &amp; VORBEREITEN</p>
+          <h1>Dein Gewässerbestand</h1>
+          <p id="build-path">Build wird eingelesen …</p>
+        </div>
+        <button id="refresh" class="secondary">Aktualisieren</button>
+      </div>
+      <div id="notice" role="status" aria-live="polite"></div>
+      <section
+        id="stats"
+        class="stats"
+        aria-label="Bestandsübersicht"
+      ></section>
+      <nav class="tabs" aria-label="Bereiche">
+        <button class="active" data-tab="inspect">Karte &amp; Prüfliste</button
+        ><button data-tab="jobs">Aufträge <span id="job-count">0</span></button>
+      </nav>
+      <main id="inspect" class="inspection">
+        <section class="list-panel" aria-label="Prüfliste">
+          <label for="search">Gewässer oder Prüfgrund suchen</label
+          ><input
+            type="search"
+            id="search"
+            placeholder="Name, Q-Kennung, Fehlermeldung …"
+          />
+          <div class="filters">
+            <div>
+              <label for="status">Status</label
+              ><select id="status">
+                <option value="problems">Prüfbedarf</option>
+                <option value="all">Alle Einträge</option>
+              </select>
+            </div>
+            <div>
+              <label for="source">Quelle</label
+              ><select id="source">
+                <option value="">Alle Berichte</option>
+              </select>
+            </div>
+          </div>
+          <p id="result-count" class="muted"></p>
+          <div id="record-list" class="records"></div>
+          <div class="pager">
+            <button id="previous" class="secondary">Zurück</button
+            ><span id="page-count"></span
+            ><button id="next" class="secondary">Weiter</button>
+          </div>
+        </section>
+        <div class="visual-panel">
+          <section class="map-panel" aria-label="Karte">
+            <div class="map-title">
+              <h2>Prüffälle im Buildgebiet</h2>
+              <button id="fit" class="text-button">Alle Treffer zeigen</button>
+            </div>
+            <div id="map"></div>
+            <p class="map-note">
+              Punkte zeigen die Mitte des bekannten Gewässergebiets. Beim
+              Auswählen wird die vorhandene Geometrie geladen. Hintergrundkarte:
+              OpenStreetMap, Internetzugang erforderlich.
+            </p>
+          </section>
+          <section id="detail" class="detail" aria-live="polite">
+            <p class="eyebrow">OBJEKTANSICHT</p>
+            <h2>Ein Gewässer auswählen</h2>
+            <p>
+              Wähle einen Eintrag in der Liste oder auf der Karte. Auch nicht
+              verortbare Prüffälle bleiben in der Liste verfügbar.
+            </p>
+          </section>
+        </div>
+      </main>
+      <section id="jobs" hidden>
+        <div class="section-heading">
+          <div>
+            <h2>Aufträge &amp; Ergebnisse</h2>
+            <p>
+              Vorschauen und Exporte liegen separat. Dein bestehender Build wird
+              nicht überschrieben.
+            </p>
+          </div>
+          <button id="gkz-export" class="secondary">
+            GKZ-Export erstellen
+          </button>
+        </div>
+        <p class="muted">
+          Wikidata-Exporte benötigen Internetzugang. Sie erzeugen Prüfberichte
+          und QuickStatements-Dateien; es werden keine Aussagen in Wikidata
+          geschrieben.
+        </p>
+        <div id="job-list"></div>
+        <section id="log-section" hidden>
+          <h3>Auftragsprotokoll</h3>
+          <pre id="job-log"></pre>
+        </section>
+      </section>
+      <footer>
+        Lokale Arbeitsoberfläche · Modell-Neuberechnung und Konfigurationseditor
+        folgen in weiteren Ausbaustufen.
+      </footer>
+    </div>
+  </body>
+</html>
