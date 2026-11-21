@@ -3,12 +3,14 @@ import json
 import re
 from datetime import date
 from pathlib import Path
+from .wikidata_redirects import canonical, osm_replacements
 
 import requests
 
 RELATION = re.compile(r'relation/([1-9][0-9]*)')
 FIELDS = ('river_id', 'name', 'wikidata_id', 'relation_ids', 'existing_values',
-          'status', 'reason', 'code_owners', 'source_url', 'checked_at', 'action')
+          'status', 'reason', 'code_owners', 'source_url', 'checked_at', 'action',
+          'explanation', 'canonical_wikidata_id', 'wikidata_redirects', 'osm_replacements')
 
 
 def targets(candidates, output):
@@ -40,6 +42,7 @@ def targets(candidates, output):
                 records = model.get('metadata', {}).get('osm_objects', [])
                 selected = [r for r in records if r.get('object_type') == 'relation'
                             and str(r.get('osm_id')) in ids]
+                t['osm_wikidata_tags'] = [dict(object_type='relation', osm_id=r['osm_id'], value=r.get('tags', {}).get('wikidata', '')) for r in selected]
                 if len(ids) != 1 or len(selected) != 1:
                     t['relation_reason'] = 'ambiguous_osm_relation'
                 elif selected[0].get('tags', {}).get('wikidata') != c.get('wikidata_id'):
@@ -76,9 +79,10 @@ def fetch_owners(ids, session=None):
     return result
 
 
-def review(targets, entities, owners, checked_at=None):
+def review(targets, entities, owners, checked_at=None, *, redirects=None):
     from .wikidata_gkz import QID
     checked_at = checked_at or date.today().isoformat()
+    redirects = redirects or {}
     assignments = {}
     for t in targets:
         qid = t.get('wikidata_id')
@@ -89,11 +93,33 @@ def review(targets, entities, owners, checked_at=None):
     for t in targets:
         qid = t.get('wikidata_id') or ''
         ids = t['relation_ids']
+        target = canonical(qid, redirects)
+        related = {qid, *t.get('osm_wikidata_ids', [])}
+        for rid in ids:
+            related.update(assignments.get(rid, set()) | owners.get(rid, set()))
+        related.update(part.strip() for record in t.get('osm_wikidata_tags', []) for part in record.get('value', '').split(';') if part.strip())
+        changes = {item: canonical(item, redirects) for item in sorted(related, key=str)
+                   if canonical(item, redirects) and canonical(item, redirects) != item}
+        canonical_entity = entities.get(target, {})
+        canonical_claims = canonical_entity.get('claims', {}).get('P402', []) if isinstance(canonical_entity.get('claims'), dict) else None
+        redirect_warning = (len(ids) == 1 and changes and target
+            and t['relation_reason'] in {'', 'conflicting_osm_wikidata_identity', 'unconfirmed_osm_wikidata_link'}
+            and (t['relation_reason'] != 'unconfirmed_osm_wikidata_link'
+                 or any(r.get('value', '').strip() for r in t.get('osm_wikidata_tags', [])))
+            and {canonical(item, redirects) for item in related} == {target}
+            and canonical_entity.get('id') == target and 'missing' not in canonical_entity and 'redirect' not in canonical_entity
+            and isinstance(canonical_claims, list)
+            and all(isinstance(c, dict) and c.get('rank') != 'deprecated'
+                    and c.get('mainsnak', {}).get('snaktype') == 'value'
+                    and c.get('mainsnak', {}).get('datavalue', {}).get('value') == ids[0] for c in canonical_claims))
         row = dict(river_id=t['river_id'], name=t.get('name', ''), wikidata_id=qid,
                    relation_ids=';'.join(ids), existing_values='', status='review',
                    reason=t['relation_reason'], code_owners=';'.join(sorted(set().union(*(owners.get(v, set()) for v in ids)))),
                    source_url=f'https://www.openstreetmap.org/relation/{ids[0]}' if len(ids) == 1 else '',
-                   checked_at=checked_at, action='OSM-Relation und Wikidata-Identität prüfen; keine automatische Änderung.')
+                   checked_at=checked_at, action='OSM-Relation und Wikidata-Identität prüfen; keine automatische Änderung.',
+                   explanation='', canonical_wikidata_id=target or '',
+                   wikidata_redirects=json.dumps(changes, ensure_ascii=False) if changes else '',
+                   osm_replacements=json.dumps(osm_replacements(t.get('osm_wikidata_tags', []), redirects), ensure_ascii=False))
         entity = entities.get(qid, {})
         claims = entity.get('claims', {}).get('P402', []) if isinstance(entity.get('claims'), dict) else []
         if not isinstance(claims, list):
@@ -102,6 +128,12 @@ def review(targets, entities, owners, checked_at=None):
         row['existing_values'] = ';'.join(str(v) if v is not None else '<unknown/no value>' for v in values)
         if not QID.fullmatch(qid):
             row.update(status='no_wikidata', reason='no_valid_wikidata_identity')
+        elif redirect_warning:
+            row.update(status='warning', reason='wikidata_redirect',
+                explanation='Bestätigte Wikidata-Weiterleitung: ' + '; '.join(f'{old} → {new}' for old, new in sorted(changes.items())) + '.')
+            proposals = json.loads(row['osm_replacements'])
+            row['action'] = ' '.join(f'OSM-Relation {p["osm_id"]}: wikidata={p["old_value"]} durch wikidata={p["new_value"]} ersetzen.' for p in proposals)
+            row['action'] += ' OSM-Verweise auf die Weiterleitungsziele prüfen, lokale Gewässerdaten aktualisieren und danach erneut abgleichen; keine automatische P402-Ergänzung.'
         elif t['relation_reason']:
             if t['relation_reason'] == 'no_osm_relation':
                 row.update(status='not_applicable', action='Keine OSM-Relation vorhanden; Ways werden nicht als P402 exportiert.')

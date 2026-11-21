@@ -434,3 +434,22 @@ def test_http_failed_object_exposes_osm_links_and_explanation(http):
     assert detail['entry']['osm_relation_ids'] == [99]
     assert detail['reason'] == 'Kein nutzbarer Hauptlauf gefunden'
     assert detail['technical_reason'] == 'No main-river edges were found'
+
+
+def test_redirect_warning_is_visible_with_exact_osm_object_and_correction(project, tmp_path):
+    path = tmp_path / 'redirect-review.json'
+    write(path, [{'river_id': 'Q89820404', 'wikidata_id': 'Q89820404', 'status': 'warning',
+        'reason': 'wikidata_redirect', 'canonical_wikidata_id': 'Q35654791',
+        'wikidata_redirects': '{"Q89820404":"Q35654791"}',
+        'explanation': 'Bestätigte Wikidata-Weiterleitung: Q89820404 → Q35654791.',
+        'action': 'OSM-Relation 3809684: wikidata=Q89820404 durch wikidata=Q35654791 ersetzen.',
+        'osm_objects': 'relation/3809684'}])
+    project.add_report(path)
+    rows = project.filtered({'status': 'problems'})
+    warning = next(r for r in rows if r['status'] == 'warning')
+    detail = project.detail(warning['key'])
+    assert detail['entry']['osm_relation_ids'] == [3809684]
+    assert 'Q89820404 → Q35654791' in detail['reason']
+    assert 'ersetzen' in detail['reason']
+    assert detail['details']['canonical_wikidata_id'] == 'Q35654791'
+    assert len(project.filtered({'status': 'warning'})) == 1

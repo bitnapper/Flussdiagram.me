@@ -17,6 +17,7 @@ from urllib.parse import urlencode, urlsplit
 import requests
 
 from .wikidata_export_paths import export_site
+from .wikidata_redirects import canonical, osm_replacements
 
 PROPERTY = 'P3866'
 API = 'https://www.wikidata.org/w/api.php'
@@ -28,7 +29,8 @@ FIELDS = ('river_id', 'name', 'wikidata_id', 'gkz', 'existing_values', 'status',
           'reason', 'osm_objects', 'official_name', 'source_url', 'source_retrieved', 'checked_at', 'code_owners',
           'explanation', 'action', 'code_owner_details', 'conflict_categories', 'priority', 'diagnostic_details',
           'osm_codes', 'official_gkz', 'official_gwz', 'official_section', 'official_object_id',
-          'active_values', 'wikidata_values_available')
+          'active_values', 'wikidata_values_available', 'canonical_wikidata_id',
+          'wikidata_redirects', 'osm_replacements')
 
 
 def _retry_delay(response, attempt):
@@ -167,6 +169,9 @@ def build_candidates(collection, river, parent_code):
         candidates.append({
             'name': name or '', 'wikidata_id': qid, 'gkz': proposed,
             'osm_codes': codes, 'osm_objects': _identities(related),
+            'osm_wikidata_ids': sorted(identities),
+            'osm_wikidata_tags': [dict(object_type=r['object_type'], osm_id=r['osm_id'], value=r['tags']['wikidata'])
+                                  for r in related if isinstance(r.get('tags', {}).get('wikidata'), str)],
             'confirmation': 'confirmed' if not reason else 'review',
             'reason': reason or 'exact_osm_code_and_named_official_gwz',
             'official': {k:evidence.get(k) for k in ('objectid', 'gkz', 'gwz', 'gew_name', 'gew_abschn', 'kennung')},
@@ -203,6 +208,28 @@ def load_candidates(output):
                     raise ValueError('Invalid GKZ candidate')
                 rows.append({**candidate, 'river_id':river_id})
     return rows
+
+
+def enrich_osm_tags(candidates, output):
+    """Recover exact tag provenance for older imports; never match objects by name."""
+    output = Path(output).resolve()
+    grouped = {}
+    for candidate in candidates:
+        grouped.setdefault(candidate['river_id'], []).append(candidate)
+    for river_id, rows in grouped.items():
+        path = (output / 'rivers' / river_id / 'river.json').resolve()
+        if not path.is_relative_to(output) or not path.is_file():
+            continue
+        model = json.loads(path.read_text(encoding='utf-8'))
+        objects = model.get('metadata', {}).get('osm_objects', [])
+        for row in rows:
+            selected = set(row.get('osm_objects', []))
+            records = [r for r in objects if f'{r.get("object_type")}/{r.get("osm_id")}' in selected
+                       and isinstance(r.get('tags', {}).get('wikidata'), str)]
+            if records:
+                row['osm_wikidata_tags'] = [dict(object_type=r['object_type'], osm_id=r['osm_id'], value=r['tags']['wikidata']) for r in records]
+                row['osm_wikidata_ids'] = sorted({v.strip() for r in records for v in r['tags']['wikidata'].split(';') if v.strip()})
+    return candidates
 
 
 def fetch_entities(qids, session=None, maxlag=None):
@@ -289,18 +316,44 @@ def fetch_code_owners(codes, session=None):
     return result
 
 
-def review_candidates(candidates, entities, owners, checked_at=None):
+def _redirect_identity(candidate, assignments, canonical_codes, owners, entities, redirects):
+    qid, code = candidate.get('wikidata_id'), candidate.get('gkz', '')
+    target = canonical(qid, redirects)
+    related = {qid, *owners.get(code, set()), *candidate.get('osm_wikidata_ids', [])}
+    related.update(assignments.get(code, set()))
+    changes = {item: canonical(item, redirects) for item in sorted(related, key=str)
+               if canonical(item, redirects) and canonical(item, redirects) != item}
+    codes = canonical_codes.get(target, set())
+    entity = entities.get(target, {})
+    claims = entity.get('claims', {}).get(PROPERTY, []) if isinstance(entity.get('claims'), dict) else None
+    same_identity = bool(target and changes and {canonical(item, redirects) for item in related} == {target})
+    # A redirect is not permission to alter P3866 or bypass other evidence problems.
+    warning = (same_identity and codes == {code}
+               and (_confirmed(candidate) or (candidate.get('reason') == 'conflicting_osm_wikidata_identity'
+                    and _confirmed({**candidate, 'confirmation': 'confirmed'})))
+               and entity.get('id') == target and 'missing' not in entity and 'redirect' not in entity
+               and isinstance(claims, list)
+               and all(isinstance(claim, dict) and claim.get('rank') != 'deprecated'
+                       and claim.get('mainsnak', {}).get('snaktype') == 'value'
+                       and claim.get('mainsnak', {}).get('datavalue', {}).get('value') == code for claim in claims))
+    return target, changes, warning
+
+
+def review_candidates(candidates, entities, owners, checked_at=None, *, redirects=None):
     checked_at = checked_at or date.today().isoformat()
+    redirects = redirects or {}
     # Aggregate conflicts across imports before considering any statement.
-    by_qid, by_code = {}, {}
+    by_qid, by_code, canonical_codes = {}, {}, {}
     for c in candidates:
         qid, code = c.get('wikidata_id'), c.get('gkz')
         if isinstance(qid, str) and QID.fullmatch(qid) and code:
             by_qid.setdefault(qid, set()).add(code)
             by_code.setdefault(code, set()).add(qid)
+            canonical_codes.setdefault(canonical(qid, redirects), set()).add(code)
     rows, lines, emitted = [], [], set()
     for c in candidates:
         qid, code = c.get('wikidata_id'), c.get('gkz', '')
+        target, changes, redirect_warning = _redirect_identity(c, by_code, canonical_codes, owners, entities, redirects)
         row = {'river_id':c['river_id'], 'name':c.get('name', ''), 'wikidata_id':qid or '', 'gkz':code,
                'existing_values':'', 'status':'review', 'reason':c.get('reason', ''),
                'osm_objects':';'.join(c.get('osm_objects', [])),
@@ -314,7 +367,10 @@ def review_candidates(candidates, entities, owners, checked_at=None):
                'official_gwz':c.get('official', {}).get('gwz') or '',
                'official_section':c.get('official', {}).get('gew_abschn') or '',
                'official_object_id':c.get('official', {}).get('objectid') or '',
-               'active_values':'', 'wikidata_values_available':False}
+               'active_values':'', 'wikidata_values_available':False,
+               'canonical_wikidata_id':target or '',
+               'wikidata_redirects':json.dumps(changes, ensure_ascii=False) if changes else '',
+               'osm_replacements':json.dumps(osm_replacements(c.get('osm_wikidata_tags', []), redirects), ensure_ascii=False)}
         # Even a blocked duplicate-code row must show the target's own values.
         entity = entities.get(qid, {})
         current = entity.get('claims', {})
@@ -326,6 +382,8 @@ def review_candidates(candidates, entities, owners, checked_at=None):
                                                for s in current.get(PROPERTY, []))
         if not isinstance(qid, str) or not QID.fullmatch(qid):
             row.update(status='no_wikidata', reason='no_valid_wikidata_identity')
+        elif redirect_warning:
+            row.update(status='warning', reason='wikidata_redirect')
         elif len(by_qid.get(qid, set())) > 1 or len(by_code.get(code, set())) > 1:
             row.update(status='conflict', reason='conflicting_import_assignments')
         elif owners.get(code, set()) - {qid}:
@@ -407,6 +465,7 @@ def fetch_official_names(names, session=None):
 
 
 REASONS = {
+    'wikidata_redirect':'Die unterschiedlichen Wikidata-IDs führen nach bestätigter Weiterleitung auf dasselbe Item.',
     'same_value_already_present':'Die bestätigte Kennzahl ist an diesem Item bereits vorhanden.',
     'confirmed_missing':'Die bestätigte Kennzahl fehlt; Ergänzung ist vorbereitet.',
     'code_already_assigned_to_other_wikidata_item':'Dieselbe Kennzahl steht auch an anderen Wikidata-Items. Das beweist keinen Fehler am betrachteten Gewässer.',
@@ -521,9 +580,20 @@ def explain_rows(rows, candidates, entities, official=None, official_error='', r
         row['code_owner_details'] = json.dumps(details, ensure_ascii=False) if details else ''
         if row['reason'] == 'code_already_assigned_to_other_wikidata_item':
             row['action'] = ' '.join(d['action'] for d in details)
-        if row['status'] in {'conflict', 'review', 'unavailable'}:
+        if row['status'] in {'conflict', 'review', 'unavailable', 'warning'}:
             diagnosis = classify(row, entities, related.get(code, set()) | set(filter(None, row['code_owners'].split(';'))), redirects)
             row.update(conflict_categories=diagnosis['categories'], priority=diagnosis['priority'], diagnostic_details=json.dumps(diagnosis['findings'], ensure_ascii=False))
+        changes = json.loads(row.get('wikidata_redirects') or '{}')
+        if changes:
+            arrows = '; '.join(f'{old} → {target}' for old, target in sorted(changes.items()))
+            note = 'Bestätigte Wikidata-Weiterleitung: ' + arrows + '.'
+            row['explanation'] += ' ' + note
+            proposals = json.loads(row.get('osm_replacements') or '[]')
+            action = ' '.join(f'OSM-{p["object_type"]} {p["osm_id"]}: wikidata={p["old_value"]} durch wikidata={p["new_value"]} ersetzen.' for p in proposals)
+            if not action:
+                action = 'OSM-Verweise auf die weitergeleiteten IDs prüfen und gegebenenfalls durch das angegebene Weiterleitungsziel ersetzen.'
+            action += ' Danach die lokalen Gewässerdaten aktualisieren und den GKZ-Abgleich erneut ausführen; aus diesem Hinweis entsteht keine QuickStatements-Änderung.'
+            row['action'] = action if row['status'] == 'warning' else row['action'] + ' ' + action
         if official_error and row['status'] == 'conflict':
             row['explanation'] += ' Zusätzliche amtliche Namenstreffer konnten nicht geladen werden: ' + official_error
     return rows
@@ -534,7 +604,7 @@ def _conflict_row_report(rows):
         return html.escape(str(text)).replace('|', '\\|').replace('\n', ' ')
     lines = ['# GKZ-Prüfbericht', '',
              'Korrekturvorschläge sind ausschließlich zur manuellen Prüfung. Die QuickStatements-Datei enthält weiterhin nur bestätigte Ergänzungen.', '']
-    issues = [r for r in rows if r['status'] in {'conflict', 'review', 'unavailable'}]
+    issues = [r for r in rows if r['status'] in {'conflict', 'review', 'unavailable', 'warning'}]
     if not issues:
         lines.extend(['Keine blockierenden Konflikte oder ungeklärten Belege gemeldet.', ''])
     for row in issues:
@@ -605,7 +675,7 @@ def conflict_report(rows):
     from .gkz_diagnostics import CATEGORIES
     groups = {}
     for row in rows:
-        if row['status'] in {'conflict', 'review', 'unavailable'}:
+        if row['status'] in {'conflict', 'review', 'unavailable', 'warning'}:
             groups.setdefault(row['gkz'] or 'Kennzahl fehlt', []).append(row)
     lines = ['# GKZ-Prüfbericht', '', 'Kategorien sind Prüfhinweise, keine bewiesenen Fehler. Die QuickStatements-Freigabe bleibt unverändert konservativ.', '',
              f'{sum(map(len, groups.values()))} Prüfzeilen in {len(groups)} GKZ-Gruppen.', '']
@@ -670,7 +740,9 @@ def main():
         if args.audit and args.audit.resolve() in destinations:
             raise ValueError('Der Auditbericht darf nicht überschrieben werden')
         candidates = load_audit_candidates(args.audit) if args.audit else load_candidates(args.output)
-        ids = {c['wikidata_id'] for c in candidates if isinstance(c.get('wikidata_id'), str) and QID.fullmatch(c['wikidata_id'])}
+        enrich_osm_tags([c for c in candidates if c.get('reason') == 'conflicting_osm_wikidata_identity'], args.output)
+        ids = {qid for c in candidates for qid in [c.get('wikidata_id'), *c.get('osm_wikidata_ids', [])]
+               if isinstance(qid, str) and QID.fullmatch(qid)}
         entities = fetch_entities(ids, maxlag=args.maxlag) if args.maxlag is not None else fetch_entities(ids)
         owners = fetch_code_owners({c['gkz'] for c in candidates if _confirmed(c)})
         additional_ids = set().union(*owners.values()) - ids if owners else set()
@@ -678,14 +750,34 @@ def main():
             additional = fetch_entities(additional_ids, maxlag=args.maxlag) if args.maxlag is not None else fetch_entities(additional_ids)
             entities.update(additional)
         redirects = fetch_redirects(entities, maxlag=args.maxlag)
+        if redirects:
+            enrich_osm_tags([c for c in candidates if c.get('wikidata_id') in redirects
+                            or any(qid in redirects for qid in c.get('osm_wikidata_ids', []))], args.output)
+            extra_ids = {qid for c in candidates for qid in c.get('osm_wikidata_ids', [])
+                         if isinstance(qid, str) and QID.fullmatch(qid)} - set(entities)
+            if extra_ids:
+                extra = fetch_entities(extra_ids, maxlag=args.maxlag)
+                entities.update(extra)
+                redirects.update(fetch_redirects(extra, maxlag=args.maxlag))
+        targets = set(redirects.values()) - set(entities)
+        if targets:
+            entities.update(fetch_entities(targets, maxlag=args.maxlag))
         from . import wikidata_relations
         relation_targets = wikidata_relations.targets(candidates, args.output)
         relation_ids = {rid for t in relation_targets if not t['relation_reason']
                         and isinstance(t.get('wikidata_id'), str) and QID.fullmatch(t['wikidata_id'])
                         for rid in t['relation_ids']}
         relation_owners = wikidata_relations.fetch_owners(relation_ids) if relation_ids else {}
-        relation_rows, relation_statements = wikidata_relations.review(relation_targets, entities, relation_owners)
-        rows, statements = review_candidates(candidates, entities, owners)
+        extra_owner_ids = {qid for values in relation_owners.values() for qid in values} - set(entities)
+        if extra_owner_ids:
+            extra = fetch_entities(extra_owner_ids, maxlag=args.maxlag)
+            entities.update(extra)
+            redirects.update(fetch_redirects(extra, maxlag=args.maxlag))
+            extra_targets = set(redirects.values()) - set(entities)
+            if extra_targets:
+                entities.update(fetch_entities(extra_targets, maxlag=args.maxlag))
+        relation_rows, relation_statements = wikidata_relations.review(relation_targets, entities, relation_owners, redirects=redirects)
+        rows, statements = review_candidates(candidates, entities, owners, redirects=redirects)
         statements += relation_statements
         foreign_ids = {owner for row in rows if row['status'] == 'conflict'
                        for owner in row['code_owners'].split(';') if owner and owner != row['wikidata_id']}
