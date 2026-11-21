@@ -122,6 +122,9 @@
           </div>
           <button id="pbf-update" class="secondary" disabled>PBF aktualisieren</button>
         </div>
+        <p id="pbf-status" role="status" aria-live="polite">Auftragsstatus wird geladen …</p>
+        <progress id="pbf-progress" hidden aria-label="PBF-Update ist aktiv"></progress>
+        <pre id="pbf-log" hidden aria-label="Live-Protokoll des PBF-Updates"></pre>
         <section aria-label="Build starten">
           <h3>Bestand neu bauen</h3>
           <p id="build-target" class="muted"></p>

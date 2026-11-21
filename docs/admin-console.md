@@ -323,6 +323,20 @@ riverfahrplan-admin --output /projekt/dist-dach \
   --project-root /projekt --config /projekt/build.local.conf
 ```
 
+Der Startbutton wechselt während eines wartenden oder laufenden Updates zu
+**Abbrechen** und beendet genau den angezeigten Auftrag über die vorhandene
+Auftragssteuerung. Während der Abbruch angefordert bzw. noch nicht bestätigt ist,
+bleibt der Button gesperrt. Erst nach einem Endstatus kann ein neues Update starten.
+
+Status und Live-Protokoll werden alle vier Sekunden aktualisiert, auch wenn sich
+der Auftragsstatus nicht ändert. Eine Aktivitätsanzeige kennzeichnet wartende und
+laufende Updates. Das Protokoll zeigt die tatsächlichen Meldungen des Werkzeugs,
+zum Beispiel Download-Prozente, Replikationssequenzen oder angewendete Änderungen.
+Eine allgemeine Prozentzahl für Download und Diff-Verarbeitung wird nicht geschätzt.
+Bei fehlender Statusverbindung wird die Unsicherheit angezeigt und ein weiterer
+Start gesperrt. Bekannte aktive Aufträge können weiterhin abgebrochen werden.
+Auch nach erneutem Laden der Seite wird ein vorhandenes Update wieder zugeordnet.
+
 Die PBF-Dateien liegen wie bisher in `<Projekt>/var/pbf/`; das Ziel wird in der
 Oberfläche angezeigt. Beim Einreihen wird eine private Kopie der gewählten
 Konfigurationsdatei im Auftragsverzeichnis gespeichert. Änderungen an der Datei
