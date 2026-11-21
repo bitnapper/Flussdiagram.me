@@ -19,6 +19,7 @@ def updates(project, tmp_path):
 set -eu
 . "$RIVERFAHRPLAN_CONFIG"
 printf '%s\\n' "$@"
+printf 'regions=%s\\n' "$PBF_REGIONS"
 printf 'config=%s\\n' "$RIVERFAHRPLAN_CONFIG"
 ''')
     path = root / 'build.local.conf'
@@ -32,16 +33,16 @@ def digest(root):
     return {str(p): hashlib.sha256(p.read_bytes()).hexdigest() for p in root.rglob('*') if p.is_file()}
 
 
-def test_update_uses_existing_script_explicit_regions_and_private_empty_config(updates):
+def test_update_uses_existing_script_and_private_config_snapshot(updates):
     before = digest(updates.project.root)
     job = updates.submit('pbf_update')
     wait_for(lambda: updates.jobs[job['id']]['status'] == 'completed')
     assert job['regions'] == ['europe/dach', 'europe/france']
     log = updates.file(job['id'], 'output.log').read_text()
-    assert log.startswith('--download\neurope/dach\neurope/france\n')
+    assert log.startswith('--download\n--require-regions\nregions=europe/dach europe/france\n')
     config = updates.directory / job['id'] / 'pbf-update.conf'
     assert config.stat().st_mode & 0o777 == 0o600
-    assert 'PBF_REGIONS' not in config.read_text()
+    assert config.read_bytes() == updates.config.path.read_bytes()
     assert updates.listing()[0]['files'] == []
     with pytest.raises(ValueError): updates.file(job['id'], 'pbf-update.conf')
     assert digest(updates.project.root) == before
@@ -54,12 +55,12 @@ def test_queued_selection_survives_configuration_change(updates):
         updates.config.path.write_text("PBF_REGIONS='europe/germany'\n")
         second = updates.submit('pbf_update')
     wait_for(lambda: all(updates.jobs[j['id']]['status'] == 'completed' for j in (first, second)))
-    assert 'europe/dach\neurope/france' in updates.file(first['id'], 'output.log').read_text()
+    assert 'europe/dach europe/france' in updates.file(first['id'], 'output.log').read_text()
     assert 'europe/germany' in updates.file(second['id'], 'output.log').read_text()
 
 
-@pytest.mark.parametrize('content', ["", "PBF_REGIONS='../dach'", "PBF_REGIONS='europe/dach;touch /tmp/no'", "PBF_REGIONS='europe/dach europe/dach'", "PBF_REGIONS=$(printf europe/dach)"])
-def test_invalid_or_dynamic_region_selection_rejected(updates, content):
+@pytest.mark.parametrize('content', ["", "PBF_REGIONS='../dach'", "PBF_REGIONS='europe/dach;touch /tmp/no'", "PBF_REGIONS='europe/dach europe/dach'"])
+def test_invalid_literal_region_selection_rejected(updates, content):
     updates.config.path.write_text(content)
     with pytest.raises(ValueError): updates.submit('pbf_update')
     assert updates.listing() == []
@@ -71,6 +72,51 @@ def test_unrelated_shell_quoted_values_not_executed(updates, tmp_path):
     job = updates.submit('pbf_update')
     wait_for(lambda: updates.jobs[job['id']]['status'] == 'completed')
     assert not marker.exists()
+
+
+@pytest.mark.parametrize('extra', ['BUILD_RUST_COMMAND="$PWD/rust/worker"', 'export SOMETHING="$PWD"', 'if true; then :; fi'])
+def test_readonly_editor_does_not_block_update(updates, extra):
+    updates.config.path.write_text("PBF_REGIONS='europe/dach'\n" + extra + '\n')
+    assert updates.config.snapshot()['read_only']
+    job = updates.submit('pbf_update')
+    wait_for(lambda: updates.jobs[job['id']]['status'] in {'completed', 'failed'})
+    assert updates.jobs[job['id']]['status'] == 'completed'
+    assert 'regions=europe/dach' in updates.file(job['id'], 'output.log').read_text()
+
+
+def test_dynamic_regions_are_resolved_only_when_job_runs(updates, tmp_path):
+    marker = tmp_path / 'executed'
+    updates.config.path.write_text(f'PBF_REGIONS=$(touch "{marker}"; printf europe/dach)\n')
+    with updates.condition:
+        job = updates.submit('pbf_update')
+        assert not marker.exists()
+        updates.config.path.write_text("PBF_REGIONS='europe/france'\n")
+    wait_for(lambda: updates.jobs[job['id']]['status'] in {'completed', 'failed'})
+    assert updates.jobs[job['id']]['status'] == 'completed'
+    assert marker.exists()
+    assert 'regions=europe/dach' in updates.file(job['id'], 'output.log').read_text()
+
+
+def test_real_console_update_handles_readonly_config_and_applies_diffs(project, tmp_path, monkeypatch):
+    import json
+    from test_pbf_diff_updates import setup_update
+    root, _, env, pbf = setup_update(tmp_path)
+    config = root / 'build.local.conf'
+    config.write_text("PBF_REGIONS='europe/dach'\nBUILD_RUST_COMMAND=\"$PWD/rust/worker\"\n")
+    for key in ('PATH', 'DIFF_MODE', 'COMMAND_LOG', 'NOTIFICATION_LOG'):
+        monkeypatch.setenv(key, env[key])
+    manager = JobManager(project, project_root=root, config=ConfigEditor(config, project.root))
+    try:
+        assert manager.config.snapshot()['read_only']
+        job = manager.submit('pbf_update')
+        wait_for(lambda: manager.jobs[job['id']]['status'] in {'completed', 'failed'})
+        log = manager.file(job['id'], 'output.log').read_text()
+        assert manager.jobs[job['id']]['status'] == 'completed', log
+        assert 'PBF-Auswahl: europe/dach' in log
+        assert json.loads(pbf.read_text())['seq'] == 2
+        assert not Path(env['COMMAND_LOG'] + '.curl').exists()
+    finally:
+        manager.close()
 
 
 def test_options_and_object_identity_not_accepted(updates):

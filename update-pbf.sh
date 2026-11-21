@@ -10,6 +10,11 @@ if [ "${1-}" != "--download" ]; then
 fi
 
 shift
+require_regions=0
+if [ "${1-}" = "--require-regions" ]; then
+    require_regions=1
+    shift
+fi
 update_mode=auto
 if [ "${1-}" = "--full" ]; then
     update_mode=full
@@ -17,10 +22,11 @@ if [ "${1-}" = "--full" ]; then
 fi
 if [ "$#" -gt 0 ]; then
     PBF_REGIONS="$*"
-else
+elif [ "$require_regions" = 0 ]; then
     : "${PBF_REGIONS=europe/dach}"
 fi
 validate_pbf_regions
+printf 'PBF-Auswahl: %s\n' "$PBF_REGIONS"
 
 mkdir -p var/pbf
 cd var/pbf

@@ -243,17 +243,20 @@ class JobManager:
         return bool(self.config and self.project_root and (self.project_root / 'update-pbf.sh').is_file()
                     and (self.project_root / 'scripts/project-config.sh').is_file())
 
-    def pbf_regions(self):
-        from .admin_config import effective, validate
-        snapshot = self.config.snapshot()
-        if snapshot['read_only']:
-            raise ValueError('PBF-Update benötigt einfache PBF_REGIONS in der Build-Konfiguration')
-        value = next(field['value'] for field in snapshot['fields'] if field['key'] == 'PBF_REGIONS')
-        validate(effective({'PBF_REGIONS': value}))
-        regions = value.split()
-        if not regions:
-            raise ValueError('Zuerst PBF_REGIONS unter Build-Einstellungen speichern')
-        return regions
+    def pbf_configuration(self):
+        from .admin_config import effective, parse, validate
+        raw, _, _ = self.config.read()
+        _, values, _, warnings = parse(raw.decode('utf-8'))
+        regions = None
+        if not warnings:
+            value = values.get('PBF_REGIONS', '')
+            validate(effective({'PBF_REGIONS': value}))
+            regions = value.split()
+            if not regions:
+                raise ValueError('Zuerst PBF_REGIONS unter Build-Einstellungen speichern')
+        # Shell configuration is evaluated only by the explicitly started updater,
+        # never when reading the form. Read-only in the editor is not an execution ban.
+        return raw, regions
 
     @property
     def rebuild_enabled(self):
@@ -265,7 +268,7 @@ class JobManager:
         if not isinstance(options, dict):
             raise ValueError('Ungültige Optionen')
         self.validate(action, ident, options)
-        regions = self.pbf_regions() if action == 'pbf_update' else None
+        configuration, regions = self.pbf_configuration() if action == 'pbf_update' else (None, None)
         settings = self.build_settings(options['mode']) if action == 'build' else None
         with self.condition:
             if self.stopping or sum(j['status'] in {'queued', 'running'} for j in self.jobs.values()) >= 20:
@@ -276,7 +279,12 @@ class JobManager:
                 job['regions'] = regions
             if settings is not None:
                 job['build_settings'] = settings
-            (self.directory / job['id']).mkdir(mode=0o700)
+            directory = self.directory / job['id']
+            directory.mkdir(mode=0o700)
+            if configuration is not None:
+                with (directory / 'pbf-update.conf').open('xb') as stream:
+                    os.fchmod(stream.fileno(), 0o600)
+                    stream.write(configuration)
             self.jobs[job['id']] = job
             self._save()
             self.condition.notify()
@@ -300,18 +308,8 @@ class JobManager:
             if options['mode'] == 'incremental':
                 command.append('--incremental')
         elif action == 'pbf_update':
-            from .admin_config import effective, validate
-            regions = job.get('regions')
-            if not isinstance(regions, list) or not regions or not all(isinstance(r, str) and len(r.split()) == 1 for r in regions):
-                raise ValueError('Ungültige PBF-Extrakte im Auftrag')
-            validate(effective({'PBF_REGIONS': ' '.join(regions)}))
-            # The original script sources this empty config, then uses explicit region argv.
-            # No shell instructions or unrelated secrets from the editor file are executed.
-            path = directory / 'pbf-update.conf'
-            with path.open('x', encoding='utf-8') as stream:
-                os.chmod(path, 0o600)
-                stream.write('# Region selection is fixed in the queued job.\n')
-            command = ['sh', str(self.project_root / 'update-pbf.sh'), '--download', *regions]
+            safe_file(directory, 'pbf-update.conf')
+            command = ['sh', str(self.project_root / 'update-pbf.sh'), '--download', '--require-regions']
         elif action in {'rebuild', 'publish'}:
             command = [sys.executable, '-m', 'riverfahrplan.admin_rebuild', '--output', str(self.project.root),
                        '--job-dir', str(directory), '--river-id', ident, '--rust-command', self.rust_command]
