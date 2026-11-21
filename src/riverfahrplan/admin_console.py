@@ -99,7 +99,8 @@ class Handler(BaseHTTPRequestHandler):
                     self.send(200, dict(build=str(project.root), site=str(project.site),
                         counts=dict(Counter(r['status'] for r in project.rows)),
                         sources=sorted({r['source'] for r in project.rows}), warnings=project.warnings,
-                        total=len(project.rows), unmapped=sum(not r['bbox'] for r in project.rows)))
+                        total=len(project.rows), unmapped=sum(not r['bbox'] for r in project.rows),
+                        rebuild_enabled=self.server.jobs.rebuild_enabled))
             elif path == '/api/records':
                 rows = project.filtered(query)
                 offset = max(0, int(query.get('offset', '0')))
@@ -186,6 +187,10 @@ def main(argv=None):
     parser.add_argument('--report', type=Path, action='append', default=[], help='Zusätzliche CSV-/JSON-Prüftabelle; wiederholbar')
     parser.add_argument('--state-dir', type=Path, help='Aufträge außerhalb des Builds; Standard: <Build>-admin daneben')
     parser.add_argument('--rust-command', type=Path, help='Rust-Worker für SVG-Vorschauen; sonst normale CLI-Auswahl')
+    parser.add_argument('--pbf-input', type=Path, action='append', default=[], help='Lokale PBF für gezielte Neuberechnungen; wiederholbar')
+    parser.add_argument('--runtime-config', type=Path, help='Native GEOS-/PROJ-Konfiguration für Neuberechnungen')
+    parser.add_argument('--osmium-command', default='osmium')
+    parser.add_argument('--native-cache-mib', default='auto', help='Speicherbudget der Neuberechnung: auto oder MiB')
     parser.add_argument('--port', type=int, default=8765)
     parser.add_argument('--no-browser', action='store_true')
     args = parser.parse_args(argv)
@@ -193,8 +198,15 @@ def main(argv=None):
         parser.error('Ungültiger Port')
     jobs = server = None
     try:
+        from .admin_rebuild import build_lock, journal_path, recover
+        root = args.output.resolve(strict=True)
+        if journal_path(root).exists():
+            with build_lock(root, exclusive=True):
+                recover(root)
         project = AdminProject(args.output, args.report)
-        jobs = JobManager(project, args.state_dir, args.rust_command)
+        jobs = JobManager(project, args.state_dir, args.rust_command, pbf_inputs=args.pbf_input,
+                          runtime_config=args.runtime_config, osmium_command=args.osmium_command,
+                          native_cache_mib=args.native_cache_mib)
         server = AdminServer(project, jobs, args.port)
         print(f'Lokale Verwaltung: {server.origin}/', flush=True)
         if not args.no_browser:

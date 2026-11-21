@@ -1,5 +1,5 @@
 """Bounded local jobs; outputs are staged outside the published build."""
-from contextlib import contextmanager, ExitStack
+from contextlib import contextmanager, ExitStack, nullcontext
 from datetime import datetime, timezone
 import fcntl
 from hashlib import sha256
@@ -38,9 +38,27 @@ def build_read_lock(root):
 
 
 class JobManager:
-    def __init__(self, project, directory=None, rust_command=None):
+    def __init__(self, project, directory=None, rust_command=None, *, pbf_inputs=(), runtime_config=None,
+                 osmium_command='osmium', native_cache_mib='auto'):
         self.project = project
+        self.pbf_inputs = [str(Path(p).resolve(strict=True)) for p in pbf_inputs]
+        self.runtime_config = str(Path(runtime_config).resolve(strict=True)) if runtime_config else None
+        from .native_memory import parse_budget
+        try:
+            self.native_cache_mib = str(parse_budget(native_cache_mib))
+        except Exception as exc:
+            raise ValueError('Speicherbudget muss auto oder eine positive MiB-Zahl sein') from exc
+        self.osmium_command = osmium_command
         self.rust_command = str(Path(rust_command).resolve(strict=True)) if rust_command else None
+        if self.runtime_config and self.pbf_inputs and not self.rust_command:
+            from .cli import resolve_rust_command
+            self.rust_command = str(resolve_rust_command())
+        from .admin_rebuild import build_lock, journal_path, recover
+        if journal_path(project.root).exists():
+            with build_lock(project.root, exclusive=True):
+                recover(project.root)
+            project.stamp = None
+            project.reload()
         self.directory = Path(directory or project.root.parent / (project.root.name + '-admin')).resolve()
         if self.directory.is_relative_to(project.root):
             raise ValueError('Auftragsverzeichnis muss außerhalb des Builds liegen')
@@ -74,6 +92,20 @@ class JobManager:
                     self.jobs[job['id']] = job
                     if job['status'] == 'completed':
                         self._reports(job)
+                from .admin_reports import read_json
+                updates = {u.get('preview_job'): u for u in read_json(project.root / 'build-report.json').get('admin_updates', [])
+                           if isinstance(u, dict)} if (project.root / 'build-report.json').is_file() else {}
+                for job in self.jobs.values():
+                    if job['action'] != 'publish':
+                        continue
+                    source_id = job.get('options', {}).get('source_job')
+                    source = self.jobs.get(source_id)
+                    applied = updates.get(source_id)
+                    if source and applied:
+                        job.update(status='completed', error=None, finished=job.get('finished') or applied['published'])
+                        source['published'] = applied['published']
+                    elif source and job['status'] == 'completed':
+                        source['published'] = source.get('published') or job.get('finished') or now()
             self._save()
         except Exception:
             self.file_lock.close()
@@ -94,14 +126,29 @@ class JobManager:
 
     def validate(self, action, ident, options):
         self.project.reload()
-        if action not in {'svg', 'tributaries', 'gkz'}:
+        if action not in {'svg', 'tributaries', 'gkz', 'rebuild', 'publish'}:
             raise ValueError('Unbekannte Aktion')
-        if set(options) - {'layout', 'scale', 'recursive'}:
+        if set(options) - ({'source_job'} if action == 'publish' else {'layout', 'scale', 'recursive'}):
             raise ValueError('Unbekannte Auftragsoption')
         if options.get('layout', 'metro') not in {'metro', 'compact', 'wide'} or options.get('scale', 'uniform') not in {'uniform', 'proportional'}:
             raise ValueError('Ungültige Darstellung')
         if type(options.get('recursive', False)) is not bool:
             raise ValueError('Ungültige Rekursionsoption')
+        if action == 'publish':
+            if not self.rust_command:
+                raise ValueError('Übernahme benötigt einen Rust-Worker; --rust-command beim Konsolenstart angeben')
+            source = self.jobs.get(options.get('source_job')) if self.valid_id(options.get('source_job')) else None
+            if (not source or source['status'] != 'completed' or source['action'] != 'rebuild'
+                    or source['identity'] != ident or source.get('published')):
+                raise ValueError('Erfolgreiche, noch nicht übernommene Neuberechnung erforderlich')
+            safe_file(self.directory / source['id'], 'rebuild.json')
+            return
+        if action == 'rebuild':
+            if not self.rebuild_enabled or identity(ident) is None:
+                raise ValueError('Neuberechnung benötigt --pbf-input, --runtime-config und einen nativen Build')
+            if not any(r['identity'] == ident and r.get('entity_kind') != 'waterbody' for r in self.project.rows):
+                raise ValueError('Fließgewässer nicht im Build oder Fehlerbericht gefunden')
+            return
         if action != 'gkz':
             if identity(ident) is None:
                 raise ValueError('Gültige Gewässerkennung erforderlich')
@@ -112,6 +159,11 @@ class JobManager:
                 raise ValueError('Wikidata-Export benötigt eine Q-Kennung')
         elif ident is not None:
             raise ValueError('Der GKZ-Export prüft den gesamten Build')
+
+    @property
+    def rebuild_enabled(self):
+        return bool(self.pbf_inputs and self.runtime_config and self.rust_command
+                    and (self.project.root / '.native-build.json').is_file())
 
     def submit(self, action, ident=None, options=None):
         options = options or {}
@@ -133,7 +185,18 @@ class JobManager:
         directory = self.directory / job['id']
         action, ident, options = job['action'], job['identity'], job['options']
         self.validate(action, ident, options)
-        if action == 'svg':
+        if action in {'rebuild', 'publish'}:
+            command = [sys.executable, '-m', 'riverfahrplan.admin_rebuild', '--output', str(self.project.root),
+                       '--job-dir', str(directory), '--river-id', ident, '--rust-command', self.rust_command]
+            if action == 'publish':
+                command += ['--publish-from', str(self.directory / options['source_job'])]
+            else:
+                command += ['--runtime-config', self.runtime_config, '--osmium-command', self.osmium_command,
+                            '--native-cache-mib', self.native_cache_mib, '--layout', options.get('layout', 'metro'),
+                            '--scale', options.get('scale', 'uniform')]
+                for path in self.pbf_inputs:
+                    command += ['--pbf-input', path]
+        elif action == 'svg':
             source = self.project.artifact(ident, 'river_json')
             shutil.copyfile(source, directory / 'model.json')
             command = [sys.executable, '-m', 'riverfahrplan.cli', '--river-json-input', str(directory / 'model.json'),
@@ -172,7 +235,7 @@ class JobManager:
                 self.current = job['id']
                 self._save()
             try:
-                with build_read_lock(self.project.root):
+                with (nullcontext() if job['action'] == 'publish' else build_read_lock(self.project.root)):
                     command = self.command(job)
                     with (self.directory / job['id'] / 'output.log').open('wb') as log:
                         with self.condition:
@@ -185,6 +248,18 @@ class JobManager:
                         job.update(returncode=code, status='cancelled' if job.get('cancel_requested') else 'completed' if code == 0 else 'failed')
                         if code and not job.get('cancel_requested'):
                             job['error'] = f'Programm beendet mit Status {code}; siehe Protokoll.'
+                    if job['action'] == 'publish':
+                        from .admin_rebuild import build_lock, recover
+                        from .admin_reports import read_json
+                        with build_lock(self.project.root, exclusive=True):
+                            recover(self.project.root)
+                            updates = read_json(self.project.root / 'build-report.json').get('admin_updates', [])
+                            applied = next((u for u in updates if u.get('preview_job') == job['options']['source_job']), None)
+                        if applied:
+                            with self.condition:
+                                job.update(status='completed', error=None)
+                                self.jobs[job['options']['source_job']]['published'] = applied['published']
+                                self.project.stamp = None
                     if job['status'] == 'completed':
                         self._reports(job)
             except Exception as exc:
@@ -228,6 +303,8 @@ class JobManager:
                 item = dict(job)
                 directory = self.directory / job['id']
                 item['files'] = []
+                item['can_publish'] = bool(self.rust_command and job['action'] == 'rebuild' and job['status'] == 'completed'
+                    and not job.get('published') and (directory / 'rebuild.json').is_file())
                 for path in sorted(directory.iterdir()) if directory.is_dir() and job['status'] == 'completed' else []:
                     if path.name != 'model.json' and path.suffix in {'.svg', '.csv', '.json', '.md', '.qs'}:
                         try:
