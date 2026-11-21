@@ -79,9 +79,9 @@ def test_unrelated_shell_quoted_values_not_executed(updates, tmp_path):
 
 
 @pytest.mark.parametrize('extra', ['BUILD_RUST_COMMAND="$PWD/rust/worker"', 'export SOMETHING="$PWD"', 'if true; then :; fi'])
-def test_readonly_editor_does_not_block_update(updates, extra):
+def test_shell_editor_does_not_block_update(updates, extra):
     updates.config.path.write_text("PBF_REGIONS='europe/dach'\n" + extra + '\n')
-    assert updates.config.snapshot()['read_only']
+    assert not updates.config.snapshot()['read_only']
     job = updates.submit('pbf_update')
     wait_for(lambda: updates.jobs[job['id']]['status'] in {'completed', 'failed'})
     assert updates.jobs[job['id']]['status'] == 'completed'
@@ -111,7 +111,7 @@ def test_real_console_update_handles_readonly_config_and_applies_diffs(project, 
         monkeypatch.setenv(key, env[key])
     manager = JobManager(project, project_root=root, config=ConfigEditor(config, project.root))
     try:
-        assert manager.config.snapshot()['read_only']
+        assert not manager.config.snapshot()['read_only']
         job = manager.submit('pbf_update')
         wait_for(lambda: manager.jobs[job['id']]['status'] in {'completed', 'failed'})
         log = manager.file(job['id'], 'output.log').read_text()

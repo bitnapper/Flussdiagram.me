@@ -231,7 +231,7 @@ def shell_configuration(builds, extra=''):
 def test_shell_config_is_resolved_once_inside_job_and_preserves_environment(builds, mode):
     marker = builds.project_root / 'evaluated'
     shell_configuration(builds, f'printf x >> {shlex.quote(str(marker))}\necho config-banner\nEXTRA_SETTING=preserved\n')
-    assert builds.config.snapshot()['read_only'] and not marker.exists()
+    assert not builds.config.snapshot()['read_only'] and not marker.exists()
     with (builds.project_root / 'build.sh').open('a') as stream:
         stream.write('printf "extra=%s\\nworker=%s\\n" "$EXTRA_SETTING" "$BUILD_RUST_COMMAND"\n')
     with builds.condition:
@@ -286,3 +286,14 @@ def test_shell_exit_zero_does_not_report_an_unstarted_build_as_completed(builds)
     job=builds.submit('build',options={'mode':'incremental'})
     wait_for(lambda: builds.jobs[job['id']]['status']=='failed')
     assert 'Build wurde nicht gestartet' in builds.file(job['id'],'output.log').read_text()
+
+
+def test_form_override_of_dynamic_config_is_used_by_next_build(builds):
+    shell_configuration(builds)
+    saved=builds.config.save(builds.config.snapshot()['revision'],{'BUILD_JOBS':'3'})
+    assert not saved['read_only']
+    job=builds.submit('build',options={'mode':'incremental'})
+    wait_for(lambda: builds.jobs[job['id']]['status'] in {'completed','failed'})
+    log=builds.file(job['id'],'output.log').read_text()
+    assert builds.jobs[job['id']]['status']=='completed', log
+    assert 'jobs=3' in log

@@ -7,6 +7,7 @@ from pathlib import Path
 import re
 import shlex
 import stat
+import subprocess
 import tempfile
 import threading
 
@@ -28,6 +29,8 @@ KEYS = {field['key'] for field in FIELDS}
 ASSIGNMENT = re.compile(r'(?P<prefix>[ \t]*(?:export[ \t]+)?)(?P<key>[A-Za-z_][A-Za-z0-9_]*)=(?P<value>.*)\Z')
 REGION = re.compile(r'[a-z0-9]+(?:-[a-z0-9]+)*(?:/[a-z0-9]+(?:-[a-z0-9]+)*)+\Z')
 LIMIT = 128 * 1024
+OVERRIDE_BEGIN = '# BEGIN RIVERFAHRPLAN ADMIN SETTINGS'
+OVERRIDE_END = '# END RIVERFAHRPLAN ADMIN SETTINGS'
 
 
 class ConfigConflict(ValueError):
@@ -95,6 +98,70 @@ def parse(content):
         except ValueError as exc:
             warnings.append(f'Zeile {index + 1}: {exc}. Datei im Texteditor bearbeiten.')
     return lines, values, positions, warnings
+
+
+def shell_syntax_valid(content):
+    """Parse only; never source a configuration or run its substitutions."""
+    if content.rstrip().endswith('\\'):
+        return False
+    try:
+        def parses(source):
+            result = subprocess.run(['sh', '-n'], input=source.encode('utf-8'),
+                stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, timeout=5)
+            return result.returncode == 0 and not result.stderr
+        # Some POSIX shells silently accept an unfinished heredoc at EOF.
+        # A complete top-level file must reject this deliberately invalid trailer.
+        return parses(content) and not parses(content + '\n)\n')
+    except (OSError, subprocess.TimeoutExpired):
+        return False
+
+
+def editor_state(content):
+    lines, values, positions, warnings = parse(content)
+    prefix, overrides = content, {}
+    # Recognize only a complete, literal, known-key block at EOF. Never consume
+    # similarly named comments within an unfinished quote, conditional or heredoc.
+    if lines and lines[-1].rstrip('\r\n') == OVERRIDE_END:
+        for index in range(len(lines) - 2, -1, -1):
+            if lines[index].rstrip('\r\n') != OVERRIDE_BEGIN:
+                continue
+            candidate = ''.join(lines[:index])
+            body = ''.join(lines[index + 1:-1])
+            _, block_values, _, block_warnings = parse(body)
+            known = all(ASSIGNMENT.fullmatch(line.rstrip('\r\n')) and
+                ASSIGNMENT.fullmatch(line.rstrip('\r\n'))['key'] in KEYS
+                for line in lines[index + 1:-1])
+            if block_values and not block_warnings and known and shell_syntax_valid(candidate):
+                prefix, overrides = candidate, block_values
+            break
+    complex_file = bool(warnings or overrides)
+    dynamic = set()
+    if complex_file:
+        _, values, _, _ = parse(prefix)
+        counts, opaque = {}, False
+        for line in prefix.splitlines():
+            if not line.strip() or line.lstrip().startswith('#'):
+                continue
+            match = ASSIGNMENT.fullmatch(line)
+            if match is None:
+                opaque = True
+                continue
+            key = match['key']
+            if key in KEYS:
+                counts[key] = counts.get(key, 0) + 1
+                try: literal(match['value'])
+                except ValueError: dynamic.add(key)
+        dynamic.update(key for key, count in counts.items() if count > 1)
+        if opaque: dynamic.update(KEYS)
+        for key in dynamic: values.pop(key, None)
+        values.update(overrides)
+        dynamic.difference_update(overrides)
+    read_only = complex_file and not shell_syntax_valid(content)
+    notices = (['Shell-Syntax ungültig oder unvollständig; Datei im Texteditor korrigieren.'] if read_only else
+        ['Shell-Konfiguration wird nicht ausgeführt. Änderungen werden am Dateiende als feste Werte ergänzt.'] if complex_file else [])
+    return dict(lines=lines, values=values, positions=positions, dynamic=dynamic,
+        override_mode=complex_file, prefix=prefix, overrides=overrides,
+        read_only=read_only, warnings=notices)
 
 
 def effective(values):
@@ -174,17 +241,19 @@ class ConfigEditor:
         with self.lock:
             raw, revision, _ = self.read()
             try:
-                _, values, _, warnings = parse(raw.decode('utf-8'))
+                state = editor_state(raw.decode('utf-8'))
             except UnicodeDecodeError:
                 raise ValueError('Build-Konfiguration muss UTF-8 verwenden') from None
-            current = effective(values)
-            problems = list(warnings)
+            current = effective(state['values'])
+            problems = list(state['warnings'])
             try:
-                validate(current)
+                validate({**current, 'BUILD_ENGINE': 'python'} if 'BUILD_ENGINE' in state['dynamic'] else current)
             except ValueError as exc:
                 problems.append(str(exc))
-            return dict(path=str(self.path), revision=revision, read_only=bool(warnings), warnings=problems,
-                        fields=[{**field, 'value': current[field['key']], 'explicit': field['key'] in values} for field in FIELDS])
+            return dict(path=str(self.path), revision=revision, read_only=state['read_only'], warnings=problems,
+                        fields=[{**field, 'value': '' if field['key'] in state['dynamic'] else current[field['key']],
+                            'dynamic': field['key'] in state['dynamic'],
+                            'explicit': field['key'] in state['values'] or field['key'] in state['dynamic']} for field in FIELDS])
 
     @contextmanager
     def exclusive(self):
@@ -207,15 +276,21 @@ class ConfigEditor:
             if revision != current_revision:
                 raise ConfigConflict('Konfiguration wurde zwischenzeitlich geändert. Neu laden und Änderungen erneut prüfen.')
             try:
-                lines, current, positions, warnings = parse(raw.decode('utf-8'))
+                state = editor_state(raw.decode('utf-8'))
             except UnicodeDecodeError:
                 raise ValueError('Build-Konfiguration muss UTF-8 verwenden') from None
-            if warnings:
-                raise ValueError('Komplexe Shell-Konfiguration kann nur im Texteditor bearbeitet werden')
+            if state['read_only']:
+                raise ValueError('Ungültige oder unvollständige Shell-Syntax; Datei im Texteditor korrigieren')
+            lines, current, positions = state['lines'], state['values'], state['positions']
             values = {**current, **updates}
-            validate(effective(values))
+            checked = effective(values)
+            if 'BUILD_ENGINE' in state['dynamic'] and 'BUILD_ENGINE' not in updates:
+                # Its actual value is unknown until execution; don't apply the
+                # Rust-only worker limit to a potentially Python configuration.
+                checked['BUILD_ENGINE'] = 'python'
+            validate(checked)
             newline = '\r\n' if b'\r\n' in raw else '\n'
-            for field in FIELDS:
+            for field in ([] if state['override_mode'] else FIELDS):
                 key = field['key']
                 if key not in updates or updates[key] == current.get(key):
                     continue
@@ -227,7 +302,20 @@ class ConfigEditor:
                     if lines and not lines[-1].endswith(('\n', '\r')):
                         lines[-1] += newline
                     lines.append(assignment + newline)
-            content = ''.join(lines).encode('utf-8')
+            if state['override_mode']:
+                changed = {key:value for key,value in updates.items()
+                    if key in state['dynamic'] or value != current.get(key)}
+                overrides = {**state['overrides'], **changed}
+                if overrides == state['overrides']:
+                    content = raw
+                else:
+                    prefix = state['prefix']
+                    if prefix and not prefix.endswith(('\n', '\r')): prefix += newline
+                    block = newline.join([OVERRIDE_BEGIN,
+                        *(key + '=' + shlex.quote(value) for key,value in sorted(overrides.items())), OVERRIDE_END]) + newline
+                    content = (prefix + block).encode('utf-8')
+            else:
+                content = ''.join(lines).encode('utf-8')
             if len(content) > LIMIT:
                 raise ValueError('Die gespeicherte Konfiguration würde zu groß werden')
             if content == raw:

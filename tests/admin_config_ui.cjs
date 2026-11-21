@@ -25,7 +25,8 @@ async function fetch(url, options = {}) {
     const body = JSON.parse(options.body); posts.push(body);
     if (reject) return {ok: false, status: 409, json: async () => ({error: 'Datei wurde geändert. Neu laden.'})};
     assert.equal(body.revision, data.revision);
-    data = {...data, revision: 'r2', saved: true, backup: '/repo/config.backup', fields: data.fields.map(f => ({...f, value: body.updates[f.key] ?? f.value}))};
+    data = {...data, revision: 'r2', saved: true, backup: '/repo/config.backup', fields: data.fields.map(f =>
+      Object.hasOwn(body.updates,f.key) ? {...f, value:body.updates[f.key], dynamic:false} : f)};
   } else gets++;
   return {ok: true, json: async () => structuredClone(data)};
 }
@@ -48,11 +49,30 @@ const save = () => ids.get('config-form').onsubmit({preventDefault() {}});
   await save();
   assert.match(ids.get('config-notice').textContent, /Datei wurde geändert/);
   assert.equal(input('BUILD_OUTPUT').value, 'dist-draft'); assert.equal(ids.get('config-save').disabled, false);
-  data = {...data, read_only: true, warnings: ['Komplexe Shell-Datei']};
+  reject = false;
+  data = {...data, read_only:false, warnings:['Shell-Konfiguration wird nicht ausgeführt.'], fields:[
+    {key:'BUILD_OUTPUT',label:'Ausgabe',value:'dist-dach'},
+    {key:'BUILD_ENGINE',label:'Engine',value:'',dynamic:true,choices:['rust','python']},
+    {key:'BUILD_RUST_COMMAND',label:'Worker',value:'',dynamic:true},
+  ]};
+  await ids.get('config-reload').onclick();
+  assert.equal(input('BUILD_OUTPUT').disabled,false);
+  assert.equal(input('BUILD_ENGINE').value,'');
+  assert.match(ids.get('config-fields').textContent,/nicht ausgewertet/);
+  const unchanged = posts.length;
+  await save(); assert.equal(posts.length,unchanged);
+  input('BUILD_ENGINE').value='python'; input('BUILD_ENGINE').onchange();
+  input('BUILD_ENGINE').value=''; input('BUILD_ENGINE').onchange();
+  await save(); assert.equal(posts.length,unchanged);
+  input('BUILD_OUTPUT').value='dist-edited';
+  await save(); assert.deepEqual(posts.at(-1).updates,{BUILD_OUTPUT:'dist-edited'});
+  input('BUILD_RUST_COMMAND').oninput();
+  await save(); assert.deepEqual(posts.at(-1).updates,{BUILD_RUST_COMMAND:''});
+  data = {...data, read_only: true, warnings: ['Ungültige Shell-Syntax']};
   await ids.get('config-reload').onclick();
   assert.equal(ids.get('config-save').disabled, true);
   assert.equal(input('BUILD_OUTPUT').disabled, true);
   const count = posts.length; await save(); assert.equal(posts.length, count);
-  assert.match(ids.get('config-notice').textContent, /Komplexe Shell-Datei/);
+  assert.match(ids.get('config-notice').textContent, /Ungültige Shell-Syntax/);
   console.log('Configuration UI workflow passed.');
 })().catch(error => {console.error(error); process.exitCode = 1;});

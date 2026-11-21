@@ -56,17 +56,81 @@ def test_new_file_and_noop_do_not_make_extra_backups(tmp_path):
 
 @pytest.mark.parametrize('source', [
     'BUILD_OUTPUT=$(touch marker)', 'BUILD_OUTPUT="$HOME/dist"', '. other.conf',
-    'if true; then', 'BUILD_OUTPUT=dist-x; touch marker', 'BUILD_OUTPUT= dist-x',
+    'if true; then BUILD_OUTPUT=dist-x; fi', 'BUILD_OUTPUT=dist-x; touch marker', 'BUILD_OUTPUT= dist-x',
     'BUILD_OUTPUT=~/dist-x', 'BUILD_OUTPUT=one\nBUILD_OUTPUT=two',
     'BUILD_OUTPUT="multiline\nvalue"',
 ])
-def test_complex_config_is_readonly_and_never_executed(tmp_path, source):
+def test_complex_config_can_be_edited_without_executing_shell(tmp_path, source):
     path = tmp_path / 'local.conf'; path.write_text(source + '\n')
     editor = ConfigEditor(path, tmp_path / 'dist')
     snapshot = editor.snapshot()
-    assert snapshot['read_only'] and snapshot['warnings']
-    with pytest.raises(ValueError): editor.save(snapshot['revision'], {'BUILD_JOBS': '2'})
-    assert path.read_text() == source + '\n' and not (tmp_path / 'marker').exists()
+    assert not snapshot['read_only'] and snapshot['warnings']
+    editor.save(snapshot['revision'], {'BUILD_JOBS': '2'})
+    assert path.read_text().startswith(source + '\n') and not (tmp_path / 'marker').exists()
+    assert 'BUILD_JOBS=2' in path.read_text()
+
+
+@pytest.mark.parametrize('source', ['if true; then', 'BUILD_OUTPUT="unclosed', 'BUILD_JOBS=$(unclosed', 'cat <<END\ntext'])
+def test_incomplete_shell_syntax_cannot_be_changed_by_appending_settings(tmp_path, source):
+    path=tmp_path/'local.conf'; path.write_text(source+'\n')
+    editor=ConfigEditor(path,tmp_path/'dist')
+    snapshot=editor.snapshot()
+    assert snapshot['read_only']
+    with pytest.raises(ValueError): editor.save(snapshot['revision'],{'BUILD_JOBS':'2'})
+    assert path.read_text()==source+'\n'
+
+
+def test_dynamic_fields_are_preserved_and_overrides_replace_one_managed_block(tmp_path):
+    path=tmp_path/'local.conf'; marker=tmp_path/'marker'
+    original=("# original\nPBF_REGIONS='europe/dach'\nBUILD_OUTPUT=\"$PWD/dist-dach\"\n"
+        'BUILD_RUST_COMMAND="$PWD/rust/worker"\n'
+        f'BUILD_JOBS=$(printf x >> {shlex.quote(str(marker))}; printf 4)\n')
+    path.write_text(original)
+    editor=ConfigEditor(path,tmp_path/'dist')
+    snapshot=editor.snapshot(); fields={f['key']:f for f in snapshot['fields']}
+    assert fields['BUILD_RUST_COMMAND']['dynamic'] and fields['BUILD_RUST_COMMAND']['value']==''
+    assert not fields['PBF_REGIONS']['dynamic'] and fields['PBF_REGIONS']['value']=='europe/dach'
+    saved=editor.save(snapshot['revision'],{'BUILD_JOBS':'2','BUILD_OUTPUT':'dist-user'})
+    assert path.read_text().startswith(original) and not marker.exists()
+    assert Path(saved['backup']).read_text()==original
+    saved=editor.save(saved['revision'],{'BUILD_JOBS':'3'})
+    assert path.read_text().count('# BEGIN RIVERFAHRPLAN ADMIN SETTINGS')==1
+    assert 'BUILD_JOBS=2\n' not in path.read_text()
+    assert not marker.exists()
+    fields={f['key']:f for f in saved['fields']}
+    assert fields['BUILD_RUST_COMMAND']['dynamic'] and fields['BUILD_JOBS']['value']=='3'
+    same=editor.save(saved['revision'],{'BUILD_JOBS':'3'})
+    assert not same['saved'] and same['backup'] is None
+    result=subprocess.run(['sh','-c','. "$1"; printf "%s|%s|%s" "$BUILD_JOBS" "$BUILD_OUTPUT" "$BUILD_RUST_COMMAND"',
+        'sh',str(path)],cwd=tmp_path,text=True,capture_output=True,check=True)
+    assert result.stdout==f'3|dist-user|{tmp_path}/rust/worker'
+    assert marker.read_text()=='x'
+
+
+def test_marker_text_in_a_heredoc_is_not_replaced(tmp_path):
+    source="cat <<'# END RIVERFAHRPLAN ADMIN SETTINGS'\n# BEGIN RIVERFAHRPLAN ADMIN SETTINGS\nBUILD_JOBS=99\n# END RIVERFAHRPLAN ADMIN SETTINGS\n"
+    path=tmp_path/'local.conf'; path.write_text(source)
+    editor=ConfigEditor(path,tmp_path/'dist')
+    editor.save(editor.snapshot()['revision'],{'BUILD_JOBS':'2'})
+    assert path.read_text().startswith(source)
+
+
+def test_unknown_engine_does_not_apply_rust_worker_limit_before_evaluation(tmp_path):
+    path=tmp_path/'local.conf'; path.write_text('BUILD_ENGINE=$(printf python)\nBUILD_JOBS=64\n')
+    editor=ConfigEditor(path,tmp_path/'dist')
+    snapshot=editor.snapshot()
+    assert not any('32 Worker' in w for w in snapshot['warnings'])
+    saved=editor.save(snapshot['revision'],{'BUILD_NATIVE_CACHE_MIB':'6144'})
+    with pytest.raises(ValueError): editor.save(saved['revision'],{'BUILD_ENGINE':'rust'})
+
+
+def test_complex_edit_preserves_crlf(tmp_path):
+    path=tmp_path/'local.conf'; original=b'BUILD_OUTPUT="$PWD/dist-x"\r\n# keep\r\n'; path.write_bytes(original)
+    editor=ConfigEditor(path,tmp_path/'dist')
+    editor.save(editor.snapshot()['revision'],{'BUILD_JOBS':'2'})
+    content=path.read_bytes()
+    assert content.startswith(original) and b'BUILD_JOBS=2\r\n' in content
+    assert b'\n' not in content.replace(b'\r\n',b'')
 
 
 @pytest.mark.parametrize('value', ['a b', "a'b", '$(touch marker)', '`touch marker`', '$HOME', 'foo#bar', 'foo #bar', 'a\\b', '~'])

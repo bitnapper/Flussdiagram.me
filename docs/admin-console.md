@@ -345,12 +345,22 @@ im Formular erhalten. **Datei neu laden** verwirft den Entwurf ausdrücklich und
 liest den aktuellen Stand.
 
 Die Konfiguration wird beim Lesen und Speichern nicht als Shell-Code ausgeführt.
-Bearbeitbar sind einfache, einzeilige Zuweisungen mit optionalem `export`,
-Anführungszeichen und Kommentaren. Bei Variablenberechnungen, eingebundenen
-Dateien, mehrzeiligen Shell-Ausdrücken oder mehrfachen Zuweisungen derselben
-Formulareinstellung bleibt die Datei im Formular schreibgeschützt. Die
-betroffenen Zeilennummern werden genannt; solche Konfigurationen weiterhin im
-Texteditor bearbeiten. Unbekannte Einstellungen werden nicht im Browser offengelegt.
+Einfache, einzeilige Zuweisungen mit optionalem `export`, Anführungszeichen und
+Kommentaren werden direkt geändert. Auch gültige Shell-Konfigurationen mit
+Variablen, Berechnungen, eingebundenen Dateien oder mehrfachen Zuweisungen lassen
+sich bearbeiten: Geänderte Formulareinstellungen stehen dann als sichere Literale
+in einem verwalteten Block am Dateiende. Weitere Änderungen aktualisieren diesen
+Block; der ursprüngliche Inhalt einschließlich Kommentaren bleibt erhalten.
+Die ursprünglichen Berechnungen laufen beim späteren Build weiterhin; danach
+überschreibt der Block die ausgewählten Werte.
+
+Nicht statisch bestimmbare Werte sind ausdrücklich als dynamisch markiert und
+bleiben im Eingabefeld leer. Unberührte Felder werden nicht gespeichert. Eine
+bewusste Eingabe setzt einen festen Wert; auch ein absichtlich geleerter
+Worker-/Runtime-Pfad kann so wieder die Skript-Standards wählen. Nur ungültige
+oder unvollständige Shell-Syntax bleibt schreibgeschützt und muss im Texteditor
+korrigiert werden. Die Prüfung mit `sh -n` wertet keine Ausdrücke aus.
+Unbekannte Einstellungen werden nicht im Browser offengelegt.
 
 Speichern startet keinen Build und ändert weder den ausgewählten Gewässerbestand
 noch die Startparameter laufender Neuberechnungen. Die Datei gilt für die folgenden
@@ -371,8 +381,8 @@ wird stattdessen die ursprüngliche Konfigurationsdatei privat kopiert. Erst der
 ausdrücklich gestartete Auftrag wertet diese Kopie im Projektverzeichnis mit den
 vorhandenen Skript-Defaults aus, etwa `BUILD_RUST_COMMAND="$PWD/rust/worker"` oder
 `BUILD_JOBS=$(printf 2)`. Lesen der Einstellungen und Einreihen führen keinen
-Shell-Code aus. Die Datei kann im Formular weiterhin schreibgeschützt sein;
-das verhindert keinen Build-Start.
+Shell-Code aus. Dynamische Werte müssen dafür nicht durch feste Formularwerte
+ersetzt werden.
 
 Nach der Auswertung werden die effektiven Einstellungen einschließlich des
 Ausgabeordners geprüft, bevor `build.sh` starten oder bereinigen darf. Die
@@ -443,8 +453,8 @@ Beim ausdrücklich gestarteten Update wertet das vorhandene Shell-Skript diese
 Konfiguration wie beim normalen CLI-Aufruf aus. Daher verhindern beispielsweise
 `BUILD_RUST_COMMAND="$PWD/rust/worker"` oder andere Shell-Anweisungen nicht mehr
 die Verwendung von `PBF_REGIONS='europe/dach'`. Auch dynamische Extraktauswahlen
-werden vom Skript aufgelöst und geprüft. Der Formular-Editor bleibt bei solchen
-Dateien schreibgeschützt; bloßes Anzeigen der Einstellungen führt keinen Shell-Code aus.
+werden vom Skript aufgelöst und geprüft. Der Formular-Editor kann einzelne
+Einstellungen am Dateiende überschreiben; bloßes Anzeigen führt keinen Shell-Code aus.
 Die ausgewertete Auswahl erscheint im Auftragsprotokoll. Eine fehlende oder
 ungültige Auswahl bricht vor dem Update ab; der Konsolenauftrag fällt nicht auf
 den Standardextrakt zurück. Separat eingebundene Dateien und Umgebungsvariablen
