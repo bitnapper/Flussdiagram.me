@@ -7,6 +7,7 @@ import json
 import os
 from pathlib import Path
 import shutil
+import shlex
 import signal
 import subprocess
 import sys
@@ -39,7 +40,7 @@ def build_read_lock(root):
 
 @contextmanager
 def pbf_update_lock(root):
-    """Serialize update jobs from consoles using different build/state directories."""
+    """Serialize builds/updates from consoles sharing PBF files."""
     path = root / 'var/pbf'
     path.mkdir(parents=True, exist_ok=True)
     fd = os.open(path / '.admin-update.lock', os.O_RDWR | os.O_CREAT | os.O_NOFOLLOW | os.O_NONBLOCK, 0o600)
@@ -47,7 +48,7 @@ def pbf_update_lock(root):
         try:
             fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
         except BlockingIOError:
-            raise ValueError('PBF-Update läuft bereits in einer anderen Konsole') from None
+            raise ValueError('Build oder PBF-Update läuft bereits in einer anderen Konsole') from None
         yield
 
 
@@ -144,8 +145,16 @@ class JobManager:
 
     def validate(self, action, ident, options):
         self.project.reload()
-        if action not in {'svg', 'tributaries', 'gkz', 'rebuild', 'publish', 'pbf_update'}:
+        if action not in {'svg', 'tributaries', 'gkz', 'rebuild', 'publish', 'pbf_update', 'build'}:
             raise ValueError('Unbekannte Aktion')
+        if action == 'build':
+            if ident is not None or set(options) - {'mode', 'replace'} or options.get('mode') not in {'full', 'incremental'}:
+                raise ValueError('Build benötigt full oder incremental, ohne Objektkennung oder zusätzliche Optionen')
+            if type(options.get('replace', False)) is not bool or (options['mode'] == 'full' and options.get('replace') is not True):
+                raise ValueError('Vollständigen Build einschließlich Bereinigung des Zielordners ausdrücklich auswählen')
+            if not self.build_enabled:
+                raise ValueError('Build benötigt --project-root mit build.sh und eine Build-Konfiguration')
+            return
         if action == 'pbf_update':
             if ident is not None or options:
                 raise ValueError('PBF-Update akzeptiert keine Objektkennung oder Auftragsoptionen')
@@ -185,6 +194,34 @@ class JobManager:
             raise ValueError('Der GKZ-Export prüft den gesamten Build')
 
     @property
+    def build_enabled(self):
+        return bool(self.config and self.project_root and (self.project_root / 'build.sh').is_file()
+                    and (self.project_root / 'scripts/project-config.sh').is_file())
+
+    def build_settings(self, mode):
+        snapshot = self.config.snapshot()
+        if snapshot['read_only']:
+            raise ValueError('Build benötigt einfache Zuweisungen in der Build-Konfiguration')
+        values = {field['key']: field['value'] for field in snapshot['fields']}
+        self.check_build_settings(values, mode)
+        values['BUILD_OUTPUT'] = str(self.project.root)
+        return values
+
+    def check_build_settings(self, values, mode):
+        from .admin_config import KEYS, validate
+        if not isinstance(values, dict) or set(values) != KEYS:
+            raise ValueError('Ungültige Build-Einstellungen')
+        validate(values)
+        output = Path(values['BUILD_OUTPUT'])
+        output = (self.project_root / output).resolve()
+        if output != self.project.root:
+            raise ValueError('BUILD_OUTPUT muss dem geöffneten Build entsprechen; Konfiguration oder --output anpassen')
+        if not values['PBF_REGIONS'].split():
+            raise ValueError('Zuerst PBF_REGIONS unter Build-Einstellungen speichern')
+        if mode == 'full' and (output.parent != self.project_root or not output.name.startswith('dist-') or output.name == 'dist-'):
+            raise ValueError('Vollständiger Build benötigt einen dist-*-Ordner direkt im Projekt-Checkout')
+
+    @property
     def pbf_update_enabled(self):
         return bool(self.config and self.project_root and (self.project_root / 'update-pbf.sh').is_file()
                     and (self.project_root / 'scripts/project-config.sh').is_file())
@@ -212,6 +249,7 @@ class JobManager:
             raise ValueError('Ungültige Optionen')
         self.validate(action, ident, options)
         regions = self.pbf_regions() if action == 'pbf_update' else None
+        settings = self.build_settings(options['mode']) if action == 'build' else None
         with self.condition:
             if self.stopping or sum(j['status'] in {'queued', 'running'} for j in self.jobs.values()) >= 20:
                 raise ValueError('Die Auftragswarteschlange ist voll oder wird beendet')
@@ -219,6 +257,8 @@ class JobManager:
                        status='queued', created=now(), error=None, returncode=None)
             if regions is not None:
                 job['regions'] = regions
+            if settings is not None:
+                job['build_settings'] = settings
             (self.directory / job['id']).mkdir(mode=0o700)
             self.jobs[job['id']] = job
             self._save()
@@ -229,7 +269,16 @@ class JobManager:
         directory = self.directory / job['id']
         action, ident, options = job['action'], job['identity'], job['options']
         self.validate(action, ident, options)
-        if action == 'pbf_update':
+        if action == 'build':
+            settings = job.get('build_settings')
+            self.check_build_settings(settings, options['mode'])
+            with (directory / 'build.conf').open('x', encoding='utf-8') as stream:
+                os.fchmod(stream.fileno(), 0o600)
+                stream.write(''.join(key + '=' + shlex.quote(value) + '\n' for key, value in sorted(settings.items())))
+            command = ['sh', str(self.project_root / 'build.sh')]
+            if options['mode'] == 'incremental':
+                command.append('--incremental')
+        elif action == 'pbf_update':
             from .admin_config import effective, validate
             regions = job.get('regions')
             if not isinstance(regions, list) or not regions or not all(isinstance(r, str) and len(r.split()) == 1 for r in regions):
@@ -292,8 +341,12 @@ class JobManager:
                 self.current = job['id']
                 self._save()
             try:
-                with (nullcontext() if job['action'] == 'publish' else build_read_lock(self.project.root)), \
-                     (pbf_update_lock(self.project_root) if job['action'] == 'pbf_update' else nullcontext()):
+                with (nullcontext() if job['action'] in {'publish', 'build'} else build_read_lock(self.project.root)), \
+                     (pbf_update_lock(self.project_root) if job['action'] in {'pbf_update', 'build'} else nullcontext()):
+                    if job['action'] == 'build':
+                        # Preflight only: the native child must acquire its own exclusive locks.
+                        with build_read_lock(self.project.root):
+                            pass
                     command = self.command(job)
                     with (self.directory / job['id'] / 'output.log').open('wb') as log:
                         with self.condition:
@@ -302,6 +355,8 @@ class JobManager:
                             extra = {}
                             if job['action'] == 'pbf_update':
                                 extra['env'] = dict(os.environ, RIVERFAHRPLAN_CONFIG=str(self.directory / job['id'] / 'pbf-update.conf'))
+                            elif job['action'] == 'build':
+                                extra['env'] = dict(os.environ, RIVERFAHRPLAN_CONFIG=str(self.directory / job['id'] / 'build.conf'))
                             self.process = subprocess.Popen(command, stdout=log, stderr=subprocess.STDOUT,
                                 stdin=subprocess.DEVNULL, start_new_session=True, **extra)
                         code = self.process.wait()
@@ -322,6 +377,11 @@ class JobManager:
                                 self.jobs[job['options']['source_job']]['published'] = applied['published']
                                 self.project.stamp = None
                     if job['status'] == 'completed':
+                        if job['action'] == 'build':
+                            self.project.stamp = None
+                            self.project.reload()
+                            if not (self.project.site / 'manifest.json').is_file():
+                                raise ValueError('Build ohne Manifest beendet; siehe Auftragsprotokoll')
                         self._reports(job)
             except Exception as exc:
                 with self.condition:

@@ -13,6 +13,9 @@ Die Konsole öffnet `http://127.0.0.1:8765/` im Browser und bleibt im Terminal a
 `Strg+C` beendet die Konsole und bricht ihre laufenden/wartenden Aufträge ab.
 Native Builds mit `site/manifest.json` und ältere Builds mit `manifest.json`
 werden unterstützt. Als `--output` den Buildordner angeben, nicht dessen `site/`.
+Ein fehlender Buildordner wird angelegt; auch ein leerer oder nach Abbruch
+unvollständiger Ordner kann geöffnet werden. Ohne Manifest bleibt die Bestandsansicht leer; Einstellungen,
+Aufträge und Protokolle stehen weiterhin zur Verfügung.
 
 ## Karte, Liste und Objektansicht
 
@@ -118,7 +121,10 @@ Webressourcen; `make website`/Upload kopieren ihn nicht in die öffentliche Seit
 
 ## Weitere Ausbaustufen
 
-Noch offen sind die vollständige Buildsteuerung und der Upload. Der
+SVG-Rendering aus vorhandenen Daten bleibt als eigener offener Punkt in #691.
+Einzelne Fließgewässer-SVGs sind bereits als Vorschau verfügbar; dieser Punkt wird
+dadurch nicht pauschal als erledigt betrachtet. Upload ist zurückgestellt und wird
+zuletzt umgesetzt. Vollständige und inkrementelle Builds, der
 Konfigurationseditor, PBF-Updates sowie die gezielte Neuberechnung eines
 Fließgewässers aus PBF mit separater Vorschau und geprüfter Übernahme sind implementiert.
 
@@ -232,7 +238,41 @@ Texteditor bearbeiten. Unbekannte Einstellungen werden nicht im Browser offengel
 
 Speichern startet keinen Build und ändert weder den ausgewählten Gewässerbestand
 noch die Startparameter laufender Neuberechnungen. Die Datei gilt für die folgenden
-Aufrufe der Betriebsskripte; neue PBF-Update-Aufträge lesen ihre Extraktauswahl daraus.
+Aufrufe der Betriebsskripte; neue Gesamtbuilds und PBF-Updates lesen ihre
+Einstellungen daraus.
+
+## Vollständige und inkrementelle Builds
+
+Unter **Aufträge → Bestand neu bauen** kann zwischen **Inkrementell** und
+**Vollständig** gewählt werden. Beide verwenden das vorhandene `build.sh` aus
+`--project-root` (Standard: aktuelles Arbeitsverzeichnis). Rust und die ausdrücklich
+konfigurierte Python-Engine behalten ihren bisherigen Skriptablauf einschließlich
+des optionalen Einzugsgebietsimports. Es wird kein PBF-Download vorgeschaltet.
+
+Die bekannten Build-Einstellungen werden beim Einreihen geprüft und als private
+Konfiguration im Auftragsverzeichnis festgehalten. Änderungen im Formular wirken
+sich erst auf folgende Aufträge aus. Shell-Ausdrücke und beliebige zusätzliche
+Kommandozeilenargumente werden nicht ausgeführt. PBF-Extrakte stammen aus
+`PBF_REGIONS` im Checkout; Startparameter für Einzelgewässer-Neuberechnungen
+überschreiben diese Gesamtbuild-Einstellungen nicht.
+
+`BUILD_OUTPUT` muss auf den in der Konsole geöffneten Ordner zeigen. Der Zielordner
+wird in der Oberfläche und im Auftrag angezeigt. Ein vollständiger Build ist nur
+für einen `dist-*`-Ordner direkt im gewählten Projekt-Checkout verfügbar und benötigt
+die ausdrückliche Auswahl der Bereinigung im Formular. Das Skript prüft wie bisher
+Werkzeuge und PBF-Eingaben vor dem Cleanup. Anschließend entfernt es den bisherigen
+Buildinhalt und baut vollständig neu. Bei Abbruch oder Fehler nach der Bereinigung
+kann der Bestand unvollständig bleiben; es gibt keine automatische Rücknahme.
+Ein inkrementeller Build erhält die bisherigen Ergebnisse und prüft ihre
+Wiederverwendbarkeit. `--resume` wird nicht angeboten.
+
+Beide Varianten laufen in der Auftragswarteschlange mit Status, Protokoll und
+Prozessgruppen-Abbruch. Builds und PBF-Updates aus Konsolen desselben Checkouts
+werden gegeneinander gesperrt. Vorhandene native Build-Sperren werden vor dem Start
+geprüft; der Unterprozess erwirbt seine nativen Sperren selbst. Externe Skriptaufrufe
+verwenden das zusätzliche Konsolenschloss nicht und dürfen nicht parallel gestartet
+werden. Nach Abschluss wird der Bestand neu eingelesen. Ohne Manifest bleiben
+Auftragsliste und Neustartmöglichkeit erreichbar.
 
 ## PBF-Updates
 

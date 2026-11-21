@@ -69,6 +69,7 @@ ids
   .get("status")
   .append(new Option("Prüfbedarf", "problems"), new Option("Alle", "all"));
 ids.get("source").append(new Option("Alle", ""));
+ids.get("build-mode").append(new Option("Inkrementell", "incremental"), new Option("Vollständig", "full"));
 const tabs = ["inspect", "jobs"].map((name) => {
   const e = new Element("button");
   e.dataset = { tab: name };
@@ -136,6 +137,7 @@ async function fetch(url, options) {
       total: 3,
       unmapped: 1,
       rebuild_enabled: true,
+      build_enabled: true,
       pbf_update_enabled: true,
       pbf_directory: "/test/var/pbf",
     });
@@ -344,6 +346,24 @@ async function until(predicate) {
   assert.equal(posted.identity, null);
   assert.deepEqual(posted.options, {});
   assert.match(ids.get("job-list").textContent, /PBF aktualisieren · europe\/dach/);
+  assert.equal(ids.get("build-start").disabled, false);
+  await ids.get("build-start").onclick();
+  assert.equal(posted.action, "build");
+  assert.equal(posted.options.mode, "incremental");
+  ids.get("build-mode").value = "full";
+  ids.get("build-mode").onchange();
+  assert.equal(ids.get("build-start").disabled, true);
+  const beforeFull = posted;
+  await ids.get("build-start").onclick();
+  assert.equal(posted, beforeFull);
+  ids.get("build-replace").checked = true;
+  ids.get("build-replace").onchange();
+  await ids.get("build-start").onclick();
+  assert.equal(posted.options.mode, "full");
+  assert.equal(posted.options.replace, true);
+  assert.equal(ids.get("build-replace").checked, false);
+  assert.equal(ids.get("build-start").disabled, true);
+  assert.match(ids.get("job-list").textContent, /Vollständiger Build/);
   console.log(
     "Admin UI fixture flow passed: selection, geometry, preview job, log, filters.",
   );

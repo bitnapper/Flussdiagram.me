@@ -35,6 +35,7 @@ const actionLabels = {
   tributaries: "Wikidata-Export",
   gkz: "GKZ-Export",
   pbf_update: "PBF aktualisieren",
+  build: "Gesamtbuild",
 };
 const number = (value) => new Intl.NumberFormat("de-DE").format(value);
 const make = (tag, text, cls) => {
@@ -155,6 +156,11 @@ async function summary() {
   const data = await request("/api/summary");
   $("build-path").textContent = data.build;
   state.rebuildEnabled = data.rebuild_enabled === true;
+  state.buildEnabled = data.build_enabled === true;
+  buildControls();
+  $("build-target").textContent = data.build_enabled
+    ? `Buildordner: ${data.build}`
+    : "Nicht verfügbar: Konsole im Projekt-Checkout starten oder --project-root angeben.";
   $("pbf-update").disabled = data.pbf_update_enabled !== true;
   $("pbf-target").textContent = data.pbf_update_enabled
     ? `PBF-Verzeichnis: ${data.pbf_directory}`
@@ -477,7 +483,7 @@ async function jobs() {
         heading.append(
           make(
             "h3",
-            `${actionLabels[job.action]}${job.identity ? ` · ${job.identity}` : ""}${job.regions ? ` · ${job.regions.join(", ")}` : ""}`,
+            `${job.action === "build" ? (job.options.mode === "full" ? "Vollständiger Build" : "Inkrementeller Build") : actionLabels[job.action]}${job.identity ? ` · ${job.identity}` : ""}${job.regions ? ` · ${job.regions.join(", ")}` : ""}`,
           ),
           badge(job.status),
         );
@@ -486,6 +492,7 @@ async function jobs() {
           make("p", new Date(job.created).toLocaleString("de-DE"), "muted"),
         );
         if (job.error) box.append(make("p", job.error));
+        if (job.build_settings) box.append(make("p", `${job.build_settings.BUILD_OUTPUT} · ${job.build_settings.BUILD_ENGINE} · ${job.build_settings.PBF_REGIONS}`, "muted"));
         const actions = make("div", undefined, "links"),
           log = make("button", "Protokoll", "text-button");
         log.onclick = () => {
@@ -595,6 +602,20 @@ $("refresh").onclick = async () => {
 };
 $("gkz-export").onclick = () => submit($("gkz-export"), "gkz", null);
 $("pbf-update").onclick = () => submit($("pbf-update"), "pbf_update", null);
+function buildControls() {
+  const full = $("build-mode").value === "full";
+  $("build-replace-row").hidden = !full;
+  $("build-start").disabled = !state.buildEnabled || (full && !$("build-replace").checked);
+}
+$("build-mode").onchange = () => { $("build-replace").checked = false; buildControls(); };
+$("build-replace").onchange = buildControls;
+$("build-start").onclick = async () => {
+  const mode = $("build-mode").value;
+  if (!state.buildEnabled || (mode === "full" && !$("build-replace").checked)) return;
+  await submit($("build-start"), "build", null, { mode, replace: mode === "full" });
+  $("build-replace").checked = false;
+  buildControls();
+};
 document
   .querySelectorAll("[data-tab]")
   .forEach((b) => (b.onclick = () => tab(b.dataset.tab)));
