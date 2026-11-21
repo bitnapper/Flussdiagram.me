@@ -73,6 +73,97 @@ def test_exact_direct_tributaries_and_osm_only_candidates():
     assert qs.count('\n')==1
 
 
+@pytest.mark.parametrize('branch', [False, True])
+def test_missing_model_qid_uses_unique_exact_osm_tag(branch):
+    raw, river = fixture()
+    if branch:
+        river['branches'] = [dict(kind='tributary', label='Oker', way_ids=[20], relation_id=1)]
+        river['metadata']['osm_objects'][0]['roles'] = ['branch']
+    else:
+        river['wikidata_id'] = None
+    c = g.build_candidates(raw, river, '482')[int(branch)]
+    assert c['wikidata_id'] == 'Q701512'
+    assert c['confirmation'] == 'confirmed'
+
+
+@pytest.mark.parametrize('value', ['Q1;Q2', 'Q1;invalid', 'invalid'])
+def test_ambiguous_or_invalid_osm_identity_is_not_selected(value):
+    raw, river = fixture()
+    river['wikidata_id'] = None
+    river['metadata']['osm_objects'][0]['tags']['wikidata'] = value
+    c = g.build_candidates(raw, river, '482')[0]
+    assert c['wikidata_id'] is None and c['confirmation'] == 'review'
+
+
+def test_other_objects_and_existing_model_identity_are_not_overwritten():
+    raw, river = fixture()
+    river['metadata']['osm_objects'].append(dict(object_type='relation', osm_id=2,
+        roles=['branch'], tags={'wikidata': 'Q99'}))
+    river['wikidata_id'] = None
+    assert g.build_candidates(raw, river, '482')[0]['wikidata_id'] == 'Q701512'
+    river['wikidata_id'] = 'Q88'
+    c = g.build_candidates(raw, river, '482')[0]
+    assert c['wikidata_id'] == 'Q88' and c['reason'] == 'conflicting_osm_wikidata_identity'
+
+
+def test_old_rotenbeek_candidate_is_enriched_before_both_exports(tmp_path, monkeypatch):
+    from riverfahrplan import wikidata_relations as relations
+    raw, river = fixture()
+    raw['features'][0]['properties'].update(gkz='4882612', gwz='4882612', gew_name='Rotenbeek')
+    river.update(name='Rotenbeek', wikidata_id=None)
+    record = river['metadata']['osm_objects'][0]
+    record.update(osm_id=2404100)
+    record['tags'].update(wikidata='Q28530458', **{'ref:fgkz': '4882612'})
+    c = {**g.build_candidates(raw, river, '4882612')[0], 'river_id': 'Q445057',
+         'wikidata_id': None, 'confirmation': 'review', 'reason': 'conflicting_osm_wikidata_identity'}
+    c.pop('osm_wikidata_ids'); c.pop('osm_wikidata_tags')
+    output = tmp_path / 'dist'
+    saved = publish_catchment(output, 'Q445057', {'gkz_candidates': [c]})
+    before = saved.read_bytes()
+    path = output / 'rivers/Q445057/river.json'; path.parent.mkdir(parents=True)
+    river['metadata']['osm_objects'].append(dict(object_type='relation', osm_id=99,
+        roles=['main'], tags={'wikidata': 'Q445057', 'ref:fgkz': '488'}))
+    path.write_text(json.dumps(river))
+    calls = []
+    def entities(ids):
+        calls.append(set(ids))
+        return entity('Q28530458')
+    monkeypatch.setattr(g, 'fetch_entities', entities)
+    monkeypatch.setattr(g, 'fetch_code_owners', lambda codes: {})
+    monkeypatch.setattr(relations, 'fetch_owners', lambda ids: {})
+    review = tmp_path / 'review.csv'; qs = tmp_path / 'statements.qs'
+    monkeypatch.setattr('sys.argv', ['export', '--output', str(output), '--review', str(review),
+                                   '--quickstatements', str(qs)])
+    g.main()
+    assert calls == [{'Q28530458'}]
+    for report in (review, review.with_suffix('.relations.csv')):
+        row = list(csv.DictReader(io.StringIO(report.read_text())))[0]
+        assert row['wikidata_id'] == 'Q28530458' and row['status'] == 'ready'
+    assert 'Q28530458|P3866|"4882612"' in qs.read_text()
+    assert 'Q28530458|P402|"2404100"' in qs.read_text()
+    assert saved.read_bytes() == before
+
+
+@pytest.mark.parametrize('change', ['code', 'name', 'ambiguous', 'absent', 'other_object', 'existing_qid'])
+def test_recovered_identity_keeps_uncertain_evidence_blocked(tmp_path, change):
+    raw, river = fixture()
+    c = {**candidate(), 'wikidata_id': None, 'confirmation': 'review',
+         'reason': 'conflicting_osm_wikidata_identity'}
+    if change == 'code': river['metadata']['osm_objects'][0]['tags']['ref:fgkz'] = '999'
+    if change == 'name': c['official']['gew_name'] = 'Other'
+    if change == 'ambiguous': river['metadata']['osm_objects'][0]['tags']['wikidata'] = 'Q1;Q2'
+    if change == 'other_object': river['metadata']['osm_objects'][0]['osm_id'] = 2
+    if change == 'existing_qid': c['wikidata_id'] = 'Q99'
+    path = tmp_path / 'rivers/Q701512/river.json'; path.parent.mkdir(parents=True)
+    if change != 'absent': path.write_text(json.dumps(river))
+    g.enrich_osm_tags([c], tmp_path)
+    rows, qs = g.review_candidates([c], entity(), {})
+    assert rows[0]['status'] != 'ready' and not qs
+    if change == 'existing_qid': assert c['wikidata_id'] == 'Q99'
+    elif change in {'code', 'name'}: assert c['wikidata_id'] == 'Q701512'
+    else: assert c['wikidata_id'] is None
+
+
 @pytest.mark.parametrize('claims,status', [
     ([claim()], 'existing'),
     ([claim('4822')], 'conflict'),

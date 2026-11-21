@@ -98,6 +98,20 @@ def _identities(records):
                    if r.get('object_type') in {'way', 'relation'} and isinstance(r.get('osm_id'), int)})
 
 
+def _wikidata_ids(records):
+    return {value.strip() for record in records
+            for value in str(record.get('tags', {}).get('wikidata', '')).split(';') if value.strip()}
+
+
+def _resolve_missing_identity(qid, identities):
+    """Only an unambiguous exact OSM tag can fill an absent model identity."""
+    if qid in (None, '') and len(identities) == 1:
+        value = next(iter(identities))
+        if QID.fullmatch(value):
+            return value
+    return qid
+
+
 def _source_valid(source):
     try:
         target = urlsplit(source['url'])
@@ -134,7 +148,8 @@ def build_candidates(collection, river, parent_code):
         codes = _codes(related)
         proposed = selected or (codes[0] if len(codes) == 1 else '')
         # Conflicting identities on any exact member require review as well.
-        identities = {v.strip() for r in related for v in str(r.get('tags', {}).get('wikidata', '')).split(';') if v.strip()}
+        identities = _wikidata_ids(related)
+        qid = _resolve_missing_identity(qid, identities)
         reason = ''
         if len(codes) != 1 or codes[0] != proposed or not GKZ.fullmatch(proposed):
             reason = 'missing_or_conflicting_osm_code'
@@ -224,11 +239,22 @@ def enrich_osm_tags(candidates, output):
         objects = model.get('metadata', {}).get('osm_objects', [])
         for row in rows:
             selected = set(row.get('osm_objects', []))
-            records = [r for r in objects if f'{r.get("object_type")}/{r.get("osm_id")}' in selected
-                       and isinstance(r.get('tags', {}).get('wikidata'), str)]
+            exact = [r for r in objects if f'{r.get("object_type")}/{r.get("osm_id")}' in selected]
+            records = [r for r in exact if isinstance(r.get('tags', {}).get('wikidata'), str)]
             if records:
                 row['osm_wikidata_tags'] = [dict(object_type=r['object_type'], osm_id=r['osm_id'], value=r['tags']['wikidata']) for r in records]
-                row['osm_wikidata_ids'] = sorted({v.strip() for r in records for v in r['tags']['wikidata'].split(';') if v.strip()})
+                identities = _wikidata_ids(records)
+                row['osm_wikidata_ids'] = sorted(identities)
+                qid = _resolve_missing_identity(row.get('wikidata_id'), identities)
+                if qid and not row.get('wikidata_id'):
+                    row['wikidata_id'] = qid
+                    # Recovering a QID must not make stale code evidence exportable.
+                    if set(_identities(exact)) != selected or _codes(exact) != row.get('osm_codes'):
+                        row.update(confirmation='review', reason='missing_or_conflicting_osm_code')
+                    elif row.get('reason') == 'conflicting_osm_wikidata_identity':
+                        checked = {**row, 'confirmation': 'confirmed'}
+                        if _confirmed(checked):
+                            row.update(confirmation='confirmed', reason='exact_osm_code_and_named_official_gwz')
     return candidates
 
 
@@ -740,7 +766,8 @@ def main():
         if args.audit and args.audit.resolve() in destinations:
             raise ValueError('Der Auditbericht darf nicht überschrieben werden')
         candidates = load_audit_candidates(args.audit) if args.audit else load_candidates(args.output)
-        enrich_osm_tags([c for c in candidates if c.get('reason') == 'conflicting_osm_wikidata_identity'], args.output)
+        enrich_osm_tags([c for c in candidates if not c.get('wikidata_id')
+                        or c.get('reason') == 'conflicting_osm_wikidata_identity'], args.output)
         ids = {qid for c in candidates for qid in [c.get('wikidata_id'), *c.get('osm_wikidata_ids', [])]
                if isinstance(qid, str) and QID.fullmatch(qid)}
         entities = fetch_entities(ids, maxlag=args.maxlag) if args.maxlag is not None else fetch_entities(ids)
