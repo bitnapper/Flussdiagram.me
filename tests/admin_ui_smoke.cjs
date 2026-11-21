@@ -415,6 +415,12 @@ async function until(predicate) {
   const lakeSvg = flatten(ids.get("detail")).find(e => e.tag === "button" && e.textContent === "SVG-Vorschau zeichnen");
   assert.ok(lakeSvg);
   assert.ok(!flatten(ids.get("detail")).some(e => e.tag === "label" && e.textContent === "Layout"));
+  const lakeRebuild = flatten(ids.get("detail")).find(e => e.tag === "button" && e.textContent === "Aus PBF neu berechnen");
+  assert.ok(lakeRebuild);
+  await lakeRebuild.onclick();
+  assert.equal(posted.action, "rebuild");
+  assert.equal(posted.identity, "waterbody:Q1");
+  assert.deepEqual(posted.options, {});
   await lakeSvg.onclick();
   assert.equal(posted.action, "svg");
   assert.equal(posted.identity, "waterbody:Q1");

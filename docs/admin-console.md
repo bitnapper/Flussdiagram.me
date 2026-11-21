@@ -159,9 +159,8 @@ Webressourcen; `make website`/Upload kopieren ihn nicht in die öffentliche Seit
 
 ## Weitere Ausbaustufen
 
-Einzel-SVGs beider Gewässertypen lassen sich aus vorhandenen Daten neu rendern
-und nach Prüfung übernehmen. Eigenständige PBF-Neuberechnungen stehender Gewässer
-bleiben offen; bisher werden sie im Rahmen eines Fließgewässers aktualisiert.
+Einzel-SVGs und PBF-Neuberechnungen beider Gewässertypen lassen sich separat
+prüfen und anschließend übernehmen.
 Upload ist zurückgestellt und wird zuletzt umgesetzt. Vollständige und inkrementelle Builds, der
 Konfigurationseditor, PBF-Updates sowie die gezielte Neuberechnung eines
 Fließgewässers aus PBF mit separater Vorschau und geprüfter Übernahme sind implementiert.
@@ -196,11 +195,13 @@ zum Beispiel `--native-cache-mib 6144` setzt ein ausdrückliches MiB-Budget.
 Nach OSM-Korrekturen zuerst bei Bedarf die lokalen PBF-Dateien aktualisieren,
 beispielsweise mit dem PBF-Update im Bereich **Aufträge**.
 
-1. Ein Fließgewässer auswählen, auch einen Fehlerfall ohne veröffentlichtes Modell.
+1. Ein Fließgewässer oder eine veröffentlichte Wasserfläche auswählen. Bei
+   Fließgewässern sind auch Fehlerfälle ohne veröffentlichtes Modell möglich.
 2. **Aus PBF neu berechnen** starten. Die vollständigen konfigurierten PBFs werden
    eingelesen, aber nur dieses Q-/R-/W-Gewässer wird neu modelliert. Dabei gelten
    die gewählten Layout- und Abstandsoptionen. Verbundene Wasserflächen werden
-   ebenfalls für die spätere Zuordnung vorbereitet.
+   ebenfalls für die spätere Zuordnung vorbereitet. Für Wasserflächen gilt der
+   unten beschriebene Ablauf ohne Fluss-Layoutoptionen.
 3. Unter **Aufträge** SVG, Modell, GeoJSON und Protokoll prüfen. Alle Ergebnisse
    liegen separat im Auftragsverzeichnis; `dist-dach/site/` bleibt unverändert.
 4. **Geprüftes Ergebnis übernehmen** startet einen eigenen Übernahmeauftrag.
@@ -235,9 +236,42 @@ berechneten Flusses werden ungültig gemacht, sodass der nächste reguläre Buil
 diesen Stand erneut prüft. Die ursprünglichen vollständigen Build-Einstellungen
 bleiben unverändert.
 
-Dieser Ablauf gilt zunächst für Fließgewässer. Stehende Gewässer werden als
-abhängige Objekte aktualisiert, besitzen aber noch keinen eigenen PBF-
-Neuberechnungsauftrag. Hochladen und vollständige Builds bleiben separate Schritte.
+### Eigenständige Wasserflächen-Neuberechnung
+
+Bei einer Wasserfläche werden ihre gespeicherten OSM-Ways und -Relationen exakt
+im aktuellen PBF gesucht. `osmium getid -r` liefert die aktuelle Ausdehnung aus
+den referenzierten Knoten, auch wenn sich die Fläche seit dem letzten Build
+verschoben oder vergrößert hat. Dazu wird das CLI-Programm `osmium-tool` benötigt.
+Es werden keine PBF-Dateien heruntergeladen.
+
+Der vorhandene native Regionalbuilder berechnet die Wasserfläche und die
+Fließgewässer in ihrem Bereich als getrennten Kandidatenbestand. Daraus entstehen
+neue Anschlüsse, Flächengeometrie, Modell und radiales Diagramm. Die Vorschau
+enthält `waterbody.json`, `waterbody.geojson` und `preview.svg`. Die spätere
+Übernahme ersetzt ausschließlich die ausgewählte Wasserfläche; veröffentlichte
+Flussmodelle, GeoJSONs und SVGs bleiben erhalten. Suche, Kartenkacheln,
+Objektindex und Gewässerseiten werden im gemeinsamen Snapshot aktualisiert.
+Der Bericht ergänzt `admin_updates`, ohne die Ergebnisse des letzten vollständigen
+Fließgewässer-Builds umzuschreiben.
+
+Die Auswahl verwendet intern `waterbody:<Kennung>` und bleibt damit von einem
+gleich benannten bzw. gleich gekennzeichneten Fließgewässer getrennt. Der
+bisherige öffentliche Schlüssel wird erhalten. Namensähnlichkeit und räumliche
+Nähe werden nicht zur Identitätszuordnung verwendet.
+
+Fehlende oder auf mehrere neue Flächen verteilte OSM-Objekte, geänderte
+Wikidata-Zuordnungen, fehlgeschlagene Flussberechnungen im Flächenbereich und
+Anschlüsse an noch nicht veröffentlichte Fließgewässer verhindern die Übernahme.
+In diesen Fällen den gesamten Bestand neu bauen. Der vorhandene native
+Wasserflächenpfad benötigt belegte Fließgewässer-Anschlüsse; ein Ergebnis ohne
+solche Anschlüsse wird deshalb ebenfalls abgelehnt.
+
+Zusätzlich zu Manifest, PBFs und Werkzeugen werden die bisherigen Modell-,
+Geometrie- und SVG-Dateien der Wasserfläche gegen Änderungen seit der Vorschau
+geprüft. Das gemeinsame Übernahmejournal stellt nach einem Abbruch den vorherigen
+Stand wieder her. Schnellstart- und Wasserflächen-Cache werden ungültig gemacht,
+damit der nächste reguläre Build die Wasserfläche erneut prüft.
+Hochladen und vollständige Builds bleiben separate Schritte.
 
 
 ## Build-Einstellungen bearbeiten

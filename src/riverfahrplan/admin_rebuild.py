@@ -65,9 +65,35 @@ def build_lock(root, exclusive=False):
         yield
 
 
+def subject(ident):
+    if isinstance(ident, str) and ident.startswith('waterbody:') and identity(ident.split(':', 1)[1]):
+        return 'waterbody', ident.split(':', 1)[1]
+    if identity(ident):
+        return 'river', ident
+    raise ValueError('Ungültige Gewässerkennung')
+
+
+def publication_targets(ident):
+    kind, canonical = subject(ident)
+    if kind == 'waterbody':
+        return ['site', 'build-report.json', '.native-noop-state.json', 'waterbodies/.native-waterbodies-state.json']
+    return ['site', f'rivers/{canonical}', 'build-report.json', '.native-noop-state.json']
+
+
 def candidate(directory, ident):
+    kind, canonical = subject(ident)
     output = directory / 'candidate'
     report = read_json(safe_file(output, 'build-report.json'))
+    if kind == 'waterbody':
+        if not report.get('completed'):
+            raise ValueError('Wasserflächen-Neuberechnung nicht vollständig abgeschlossen')
+        manifest = read_json(safe_file(output, 'site/manifest.json'))
+        entries = [entry for entry in manifest['rivers'] if entry_key(entry) == ident]
+        if len(entries) != 1:
+            raise ValueError('Neuberechnung benötigt genau eine zugeordnete Wasserfläche')
+        for artifact in ('river_json', 'geojson', 'svg'):
+            safe_file(output / 'site', entries[0]['artifacts'][artifact])
+        return output, manifest, entries[0], dict(river_id=canonical, entity_kind='waterbody', name=entries[0]['name'], status='ok')
     rows = [r for r in report.get('rivers', []) if (r.get('river_id') or r.get('wikidata_id')) == ident]
     if len(rows) != 1 or rows[0].get('status') != 'ok' or not report.get('completed'):
         reason = (rows[0].get('error') or rows[0].get('message')) if rows else 'Gewässer fehlt im Ergebnis'
@@ -84,12 +110,15 @@ def candidate(directory, ident):
 def rebuild(root, directory, ident, paths, command, runtime, *, osmium='osmium', budget='auto', layout='metro', scale='uniform'):
     from .native_memory import parse_budget, resolve_budget
     from .system_memory import available_memory_mib
-    if identity(ident) is None:
-        raise ValueError('Ungültige Gewässerkennung')
+    kind, _ = subject(ident)
     if not (root / '.native-build.json').is_file():
         raise ValueError('Neuberechnung benötigt einen vorhandenen nativen Build')
     if not paths:
         raise ValueError('PBF-Dateien beim Konsolenstart mit --pbf-input angeben')
+    if kind == 'waterbody':
+        from .admin_waterbody_rebuild import rebuild as rebuild_waterbody
+        return rebuild_waterbody(root, directory, ident, paths, command, runtime,
+                                 osmium=osmium, budget=budget)
     mib, _ = resolve_budget(parse_budget(budget), available_memory_mib() if budget == 'auto' else None)
     before = base_state(root)
     tools = {str(Path(p).resolve(strict=True)): digest(Path(p)) for p in (command, runtime)}
@@ -199,6 +228,8 @@ def prepare_snapshot(root, preview, stage, ident, command):
     from .catalogue_tiles import write_web_catalogue
     from .web_assets import build_object_index, build_seo_files, content_version, DEFAULT_SITE_URL
     output, fresh_manifest, fresh_entry, row = candidate(preview, ident)
+    entity_kind, canonical_id = subject(ident)
+    group = 'waterbodies' if entity_kind == 'waterbody' else 'rivers'
     old_site, site, fresh_site = root / 'site', stage / 'new/site', output / 'site'
     if old_site.is_symlink():
         raise ValueError('Website-Ausgabe darf kein Symlink sein')
@@ -208,19 +239,19 @@ def prepare_snapshot(root, preview, stage, ident, command):
     fresh_catalogue = read_json(fresh_site / 'catalogue.geojson')
     # Reject unexpected artifact layouts before touching any published file.
     for kind, relative in fresh_entry['artifacts'].items():
-        if safe_file(fresh_site, relative).parent != (fresh_site / 'rivers' / ident).resolve():
+        if safe_file(fresh_site, relative).parent != (fresh_site / group / canonical_id).resolve():
             raise ValueError('Unerwarteter Artefaktpfad in der Neuberechnung')
-    target = site / 'rivers' / ident
+    target = site / group / canonical_id
     if target.exists():
         shutil.rmtree(target)
-    shutil.copytree(fresh_site / 'rivers' / ident, target)
+    shutil.copytree(fresh_site / group / canonical_id, target)
     manifest['rivers'] = [e for e in manifest['rivers'] if entry_key(e) != ident] + [fresh_entry]
     replacement = [f for f in fresh_catalogue['features'] if entry_key(f.get('properties', {})) == ident]
     if len(replacement) != 1:
         raise ValueError('Neuberechnung enthält keine eindeutige Kataloggeometrie')
     catalogue['features'] = [f for f in catalogue['features'] if entry_key(f.get('properties', {})) != ident] + replacement
-    affected = refresh_waterbodies(site, old_site, fresh_site, manifest, fresh_manifest,
-                                   catalogue, fresh_catalogue, ident, command)
+    affected = ([ident] if entity_kind == 'waterbody' else refresh_waterbodies(site, old_site, fresh_site, manifest, fresh_manifest,
+                                   catalogue, fresh_catalogue, ident, command))
     boxes = [f['bbox'] for f in catalogue['features'] if f.get('bbox')]
     if boxes:
         catalogue['bbox'] = [min(b[0] for b in boxes), min(b[1] for b in boxes), max(b[2] for b in boxes), max(b[3] for b in boxes)]
@@ -265,17 +296,20 @@ def prepare_snapshot(root, preview, stage, ident, command):
     write_web_catalogue(catalogue, manifest, site, backend='rust', rust_command=command, input_files=True)
     build_object_index(site, manifest['rivers'], backend='rust', rust_command=command)
     build_seo_files(site, versions, origin, html_backend='rust', sitemap_backend='rust', rust_command=command)
-    shutil.copytree(output / 'rivers' / ident, stage / 'new/rivers' / ident)
-    # A one-target cache signature has different link scope. Force the normal build to recheck it.
-    (stage / 'new/rivers' / ident / '.native-build-state.json').unlink(missing_ok=True)
+    if entity_kind == 'river':
+        shutil.copytree(output / 'rivers' / ident, stage / 'new/rivers' / ident)
+        # A one-target cache signature has different link scope. Force the normal build to recheck it.
+        (stage / 'new/rivers' / ident / '.native-build-state.json').unlink(missing_ok=True)
     report = read_json(root / 'build-report.json')
-    report['rivers'] = [r for r in report.get('rivers', []) if (r.get('river_id') or r.get('wikidata_id')) != ident] + [row]
+    if entity_kind == 'river':
+        report['rivers'] = [r for r in report.get('rivers', []) if (r.get('river_id') or r.get('wikidata_id')) != ident] + [row]
     update = dict(identity=ident, waterbodies=affected, preview_job=preview.name, published=datetime.now(timezone.utc).isoformat(),
                   inputs=read_json(preview / 'rebuild.json')['inputs'])
     report.setdefault('admin_updates', []).append(update)
-    report['summary']['requested'] = len(report['rivers'])
-    report['summary']['rendered'] = sum(r.get('status') == 'ok' for r in report['rivers'])
-    report['summary']['failed'] = sum(r.get('status') == 'error' for r in report['rivers'])
+    if entity_kind == 'river':
+        report['summary']['requested'] = len(report['rivers'])
+        report['summary']['rendered'] = sum(r.get('status') == 'ok' for r in report['rivers'])
+        report['summary']['failed'] = sum(r.get('status') == 'error' for r in report['rivers'])
     write_json(stage / 'new/build-report.json', report)
     return update
 
@@ -301,8 +335,8 @@ def recover(root):
     data = read_json(journal)
     ident = data.get('identity')
     stage = Path(data.get('stage', ''))
-    allowed = ['site', f'rivers/{ident}', 'build-report.json', '.native-noop-state.json']
-    if (data.get('root') != str(root) or identity(ident) is None or data.get('targets') != allowed
+    allowed = publication_targets(ident)
+    if (data.get('root') != str(root) or data.get('targets') != allowed
             or stage.parent != root.parent or not stage.name.startswith(f'.{root.name}-admin-stage-')
             or stage.is_symlink()):
         raise ValueError('Ungültiger Übernahmebestand; keine Dateien verändert')
@@ -319,7 +353,7 @@ def recover(root):
 
 
 def install(root, stage, ident):
-    targets = ['site', f'rivers/{ident}', 'build-report.json', '.native-noop-state.json']
+    targets = publication_targets(ident)
     for relative in targets:
         target = root / relative
         if target.is_symlink() or not target.resolve().is_relative_to(root):
@@ -348,6 +382,9 @@ def verify_preview(root, preview, ident, command):
         raise ValueError('Vorschau gehört nicht zu diesem Build und Gewässer')
     if proof['base'] != base_state(root):
         raise ValueError('Ausgangsbuild seit der Vorschau geändert; Gewässer erneut berechnen')
+    for name, expected in proof.get('subject_files', {}).items():
+        if digest(safe_file(root, name)) != expected:
+            raise ValueError('Wasserflächen-Daten seit der Vorschau geändert; erneut berechnen')
     if proof['inputs'] != input_state([v[0] for v in proof['inputs']]):
         raise ValueError('PBF seit der Vorschau geändert; Gewässer erneut berechnen')
     if str(Path(command).resolve()) not in proof.get('tools', {}):
@@ -365,7 +402,7 @@ def publish(root, preview, ident, command):
         recover(root)
         proof = verify_preview(root, preview, ident, command)
         stage = Path(tempfile.mkdtemp(prefix=f'.{root.name}-admin-stage-', dir=root.parent))
-        targets = ['site', f'rivers/{ident}', 'build-report.json', '.native-noop-state.json']
+        targets = publication_targets(ident)
         try:
             write_json(journal_path(root), dict(root=str(root), stage=str(stage), identity=ident, targets=targets,
                        original=[r for r in targets if (root / r).exists()], phase='preparing'))
