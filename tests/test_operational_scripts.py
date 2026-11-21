@@ -21,9 +21,9 @@ def sandbox(tmp_path, script):
     shutil.copyfile(ROOT / "Makefile", repo / "Makefile")
     regions = ('europe/germany/hamburg europe/germany/niedersachsen '
                'europe/germany/sachsen-anhalt europe/germany/thueringen europe/germany'
-               if script == 'update-pbf.sh' else 'europe/germany')
+               if script == 'scripts/update-pbf.sh' else 'europe/germany')
     (repo / 'build.local.conf').write_text(f"PBF_REGIONS='{regions}'\nBUILD_ENGINE=python\n")
-    if script == 'build.sh':
+    if script == 'scripts/build.sh':
         (repo / 'var/pbf').mkdir(parents=True)
         (repo / 'var/pbf/germany-latest.osm.pbf').write_bytes(b'fixture')
     bin_dir = tmp_path / "bin"
@@ -49,20 +49,20 @@ def run(repo, script, env, *args):
 
 
 def test_upload_reports_missing_build_without_starting_rsync(tmp_path):
-    repo, bin_dir, env = sandbox(tmp_path, "upload.sh")
+    repo, bin_dir, env = sandbox(tmp_path, "scripts/upload.sh")
     fake_command(bin_dir, "rsync", 'raise RuntimeError("must not be called")\n')
-    result = run(repo, "upload.sh", env)
+    result = run(repo, "scripts/upload.sh", env)
     assert result.returncode == 1
     assert "keinen vorbereiteten Build" in result.stdout
     assert "Upload fehlgeschlagen" in Path(env["NOTIFICATION_LOG"]).read_text()
 
 
 def test_upload_forwards_dry_run_and_keeps_existing_destination(tmp_path):
-    repo, bin_dir, env = sandbox(tmp_path, "upload.sh")
+    repo, bin_dir, env = sandbox(tmp_path, "scripts/upload.sh")
     (repo / "dist-germany/rivers").mkdir(parents=True)
     (repo / "dist-germany/web-index.json").write_text('{}')
     fake_command(bin_dir, "rsync", "import json,os,sys\nfrom pathlib import Path\nPath(os.environ['COMMAND_LOG']).write_text(json.dumps(sys.argv[1:]))\n")
-    result = run(repo, "upload.sh", env, "--dry-run")
+    result = run(repo, "scripts/upload.sh", env, "--dry-run")
     assert result.returncode == 0
     args=json.loads(Path(env['COMMAND_LOG']).read_text())
     assert args[-2]=='./dist-germany/'
@@ -72,7 +72,7 @@ def test_upload_forwards_dry_run_and_keeps_existing_destination(tmp_path):
 
 
 def test_failed_pbf_download_keeps_previous_file_and_cleans_partial(tmp_path):
-    repo, bin_dir, env = sandbox(tmp_path, "update-pbf.sh")
+    repo, bin_dir, env = sandbox(tmp_path, "scripts/update-pbf.sh")
     pbf_dir = repo / "var/pbf"
     pbf_dir.mkdir(parents=True)
     original = pbf_dir / "hamburg-latest.osm.pbf"
@@ -85,7 +85,7 @@ assert '--fail' in sys.argv
 Path(sys.argv[sys.argv.index('--output')+1]).write_bytes(b'partial download')
 sys.exit(22)
 ''')
-    result = run(repo, "update-pbf.sh", env)
+    result = run(repo, "scripts/update-pbf.sh", env)
     assert result.returncode == 22
     assert original.read_bytes() == b"previous data"
     assert '"old"' in validator.read_text()
@@ -94,14 +94,14 @@ sys.exit(22)
 
 
 def test_successful_pbf_update_promotes_all_downloads(tmp_path):
-    repo, bin_dir, env = sandbox(tmp_path, "update-pbf.sh")
+    repo, bin_dir, env = sandbox(tmp_path, "scripts/update-pbf.sh")
     fake_command(bin_dir, "curl", '''import sys
 from pathlib import Path
 Path(sys.argv[sys.argv.index('--output')+1]).write_bytes(b'new data')
 Path(sys.argv[sys.argv.index('--dump-header')+1]).write_text('HTTP/1.1 200 OK\\r\\nETag: \"v1\"\\r\\n')
 print('200', end='')
 ''')
-    result = run(repo, "update-pbf.sh", env)
+    result = run(repo, "scripts/update-pbf.sh", env)
     assert result.returncode == 0
     assert len(list((repo / "var/pbf").glob("*.osm.pbf"))) == 5
     assert not list((repo / "var/pbf").glob("*.part.*"))
@@ -109,7 +109,7 @@ print('200', end='')
 
 
 def test_build_resume_is_explicit_and_summary_is_reported(tmp_path):
-    repo, bin_dir, env = sandbox(tmp_path, "build.sh")
+    repo, bin_dir, env = sandbox(tmp_path, "scripts/build.sh")
     fake_command(bin_dir, "riverfahrplan-regional-build", '''import json,os,sys
 from pathlib import Path
 Path(os.environ['COMMAND_LOG']).write_text(json.dumps(sys.argv[1:]))
@@ -118,33 +118,33 @@ output.mkdir(exist_ok=True)
 (output / 'build-report.json').write_text(json.dumps({'summary': {
     'rendered_rivers': 4, 'failed_rivers': 0, 'requested_rivers': 4}}))
 ''')
-    result = run(repo, "build.sh", env)
+    result = run(repo, "scripts/build.sh", env)
     assert result.returncode == 0
     assert "--resume" not in json.loads(Path(env["COMMAND_LOG"]).read_text())
     assert "4 neu gebaut, 0 wiederverwendet" in Path(env["NOTIFICATION_LOG"]).read_text()
-    result = run(repo, "build.sh", env, "--resume")
+    result = run(repo, "scripts/build.sh", env, "--resume")
     assert result.returncode == 0
     assert "--resume" in json.loads(Path(env["COMMAND_LOG"]).read_text())
-    result = run(repo, "build.sh", env, "--output", "dist-other")
+    result = run(repo, "scripts/build.sh", env, "--output", "dist-other")
     assert result.returncode == 0
     assert (repo / "dist-other/build-report.json").is_file()
     assert "Build erfolgreich" in Path(env["NOTIFICATION_LOG"]).read_text()
 
 
 def test_upload_preserves_rsync_failure_in_notification(tmp_path):
-    repo, bin_dir, env = sandbox(tmp_path, 'upload.sh')
+    repo, bin_dir, env = sandbox(tmp_path, 'scripts/upload.sh')
     (repo / 'dist-harz/rivers').mkdir(parents=True)
     (repo / 'dist-harz/web-index.json').write_text(json.dumps({'schema_version':1,'rivers':[],'tiles':[]}))
     (repo / 'dist-harz/index.html').write_text('site')
     fake_command(bin_dir, 'rsync', 'import sys\nsys.exit(7)\n')
-    result = run(repo, 'upload.sh', env, '--source', 'dist-harz')
+    result = run(repo, 'scripts/upload.sh', env, '--source', 'dist-harz')
     assert result.returncode == 7
     assert 'Upload fehlgeschlagen (Exit 7)' in Path(env['NOTIFICATION_LOG']).read_text()
 
 
 
 def test_conditional_pbf_download_skips_only_existing_validated_files(tmp_path):
-    repo, bin_dir, env = sandbox(tmp_path, 'update-pbf.sh')
+    repo, bin_dir, env = sandbox(tmp_path, 'scripts/update-pbf.sh')
     pbf_dir = repo / 'var/pbf'
     pbf_dir.mkdir(parents=True)
     for region in ['hamburg', 'niedersachsen', 'sachsen-anhalt', 'thueringen', 'germany']:
@@ -171,7 +171,7 @@ Path(sys.argv[sys.argv.index('--dump-header')+1]).write_text('HTTP/2 '+str(statu
 if status == 200: Path(sys.argv[sys.argv.index('--output')+1]).write_bytes(b'new data')
 print(status, end='')
 ''')
-    result = run(repo, 'update-pbf.sh', env)
+    result = run(repo, 'scripts/update-pbf.sh', env)
     assert result.returncode == 0, result.stdout + result.stderr
     assert result.stdout.count('Unverändert:') == 2
     assert result.stdout.count('Aktualisiert:') == 3
@@ -187,25 +187,25 @@ def test_unexpected_or_empty_pbf_response_keeps_old_data_and_validator(tmp_path)
     for status in ['200', '304', '206']:
         case = tmp_path / status
         case.mkdir()
-        repo, bin_dir, env = sandbox(case, 'update-pbf.sh')
+        repo, bin_dir, env = sandbox(case, 'scripts/update-pbf.sh')
         pbf_dir = repo / 'var/pbf'
         pbf_dir.mkdir(parents=True)
         original = pbf_dir / 'hamburg-latest.osm.pbf'
         original.write_bytes(b'previous data')
         # No validator: an unsolicited 304 must not count as success.
         fake_command(bin_dir, 'curl', f"print('{status}', end='')\n")
-        result = run(repo, 'update-pbf.sh', env)
+        result = run(repo, 'scripts/update-pbf.sh', env)
         assert result.returncode != 0
         assert original.read_bytes() == b'previous data'
         assert not list(pbf_dir.glob('*.part.*'))
 
 
 def test_upload_excludes_diagnostics_before_option_terminator(tmp_path):
-    repo, bin_dir, env = sandbox(tmp_path, 'upload.sh')
+    repo, bin_dir, env = sandbox(tmp_path, 'scripts/upload.sh')
     (repo / 'dist-germany/rivers').mkdir(parents=True)
     (repo / 'dist-germany/web-index.json').write_text('{}')
     fake_command(bin_dir, 'rsync', "import json,os,sys\nfrom pathlib import Path\nPath(os.environ['COMMAND_LOG']).write_text(json.dumps(sys.argv[1:]))\n")
-    result = run(repo, 'upload.sh', env, '--dry-run')
+    result = run(repo, 'scripts/upload.sh', env, '--dry-run')
     assert result.returncode == 0, result.stdout + result.stderr
     args = json.loads(Path(env['COMMAND_LOG']).read_text())
     split = args.index('--')
@@ -220,32 +220,32 @@ def test_upload_excludes_diagnostics_before_option_terminator(tmp_path):
 
 
 def test_build_cleanup_removes_stale_and_hidden_files_only_in_output(tmp_path):
-    repo, bin_dir, env = sandbox(tmp_path, 'build.sh')
+    repo, bin_dir, env = sandbox(tmp_path, 'scripts/build.sh')
     output = repo / 'dist-custom'
     (output / 'rivers/old').mkdir(parents=True)
     (output / 'build-report.json').write_text('{}')
     (output / '.render-state.json').write_text('old')
     (repo / 'keep.txt').write_text('keep')
     fake_command(bin_dir, 'riverfahrplan-regional-build', "import json,os\nfrom pathlib import Path\np=Path('dist-custom')\nassert list(p.iterdir()) == []\nPath(os.environ['COMMAND_LOG']).write_text('started')\n(p / 'build-report.json').write_text('{\"summary\":{\"rendered_rivers\":0,\"requested_rivers\":0,\"failed_rivers\":0}}')\n")
-    result = run(repo, 'build.sh', env, '--output=dist-custom')
+    result = run(repo, 'scripts/build.sh', env, '--output=dist-custom')
     assert result.returncode == 0, result.stdout + result.stderr
     assert (repo / 'keep.txt').read_text() == 'keep'
     assert Path(env['COMMAND_LOG']).read_text() == 'started'
 
 
 def test_build_cleanup_preserves_resume_and_incremental_artifacts(tmp_path):
-    repo, bin_dir, env = sandbox(tmp_path, 'build.sh')
+    repo, bin_dir, env = sandbox(tmp_path, 'scripts/build.sh')
     output = repo / 'dist-germany'
     output.mkdir()
     (output / 'old.txt').write_text('keep')
     fake_command(bin_dir, 'riverfahrplan-regional-build', "from pathlib import Path\nimport json,time\nassert Path('dist-germany/old.txt').read_text() == 'keep'\nPath('dist-germany/build-report.json').write_text(json.dumps({'stamp':time.time_ns(),'summary':{'rendered_rivers':0,'requested_rivers':0,'failed_rivers':0}}))\n")
     for flag in ['--resume', '--incremental']:
-        result = run(repo, 'build.sh', env, flag)
+        result = run(repo, 'scripts/build.sh', env, flag)
         assert result.returncode == 0, result.stdout + result.stderr
 
 
 def test_build_cleanup_rejects_unsafe_and_unrecognized_targets(tmp_path):
-    repo, bin_dir, env = sandbox(tmp_path, 'build.sh')
+    repo, bin_dir, env = sandbox(tmp_path, 'scripts/build.sh')
     outside = tmp_path / 'dist-outside'
     outside.mkdir()
     (outside / 'build-report.json').write_text('{}')
@@ -254,13 +254,13 @@ def test_build_cleanup_rejects_unsafe_and_unrecognized_targets(tmp_path):
     (repo / 'dist-unknown/precious').write_text('keep')
     fake_command(bin_dir, 'riverfahrplan-regional-build', 'raise RuntimeError("must not start")\n')
     for target in ['.', '/', str(outside), 'dist-link', 'dist-link/', 'dist-unknown']:
-        result = run(repo, 'build.sh', env, '--output', target)
+        result = run(repo, 'scripts/build.sh', env, '--output', target)
         assert result.returncode == 2, (target, result.stdout, result.stderr)
     assert (outside / 'build-report.json').read_text() == '{}'
     assert (repo / 'dist-unknown/precious').read_text() == 'keep'
     assert not Path(env['COMMAND_LOG']).exists()
-    assert run(repo, 'build.sh', env, '--output').returncode == 2
-    assert run(repo, 'build.sh', env, '--output=').returncode == 2
+    assert run(repo, 'scripts/build.sh', env, '--output').returncode == 2
+    assert run(repo, 'scripts/build.sh', env, '--output=').returncode == 2
 
 
 def fake_download(bin_dir):
@@ -275,7 +275,7 @@ print('200', end='')
 
 
 def test_configured_germany_update_downloads_only_germany(tmp_path):
-    repo, bin_dir, env = sandbox(tmp_path, 'update-pbf.sh')
+    repo, bin_dir, env = sandbox(tmp_path, 'scripts/update-pbf.sh')
     (repo / 'build.local.conf').write_text("PBF_REGIONS='europe/germany'\n")
     fake_download(bin_dir)
     result = subprocess.run(['make', 'update-pbf'], cwd=repo, env=env,
@@ -288,9 +288,9 @@ def test_configured_germany_update_downloads_only_germany(tmp_path):
 
 
 def test_explicit_download_selection_overrides_config_and_supports_other_countries(tmp_path):
-    repo, bin_dir, env = sandbox(tmp_path, 'update-pbf.sh')
+    repo, bin_dir, env = sandbox(tmp_path, 'scripts/update-pbf.sh')
     fake_download(bin_dir)
-    result = run(repo, 'update-pbf.sh', env, 'europe/france', 'europe/denmark')
+    result = run(repo, 'scripts/update-pbf.sh', env, 'europe/france', 'europe/denmark')
     assert result.returncode == 0, result.stdout + result.stderr
     urls = [json.loads(line) for line in Path(env['COMMAND_LOG']).read_text().splitlines()]
     assert urls == ['https://download.geofabrik.de/europe/france-latest.osm.pbf',
@@ -298,41 +298,41 @@ def test_explicit_download_selection_overrides_config_and_supports_other_countri
 
 
 def test_missing_configuration_uses_only_default_dach_extract(tmp_path):
-    repo, bin_dir, env = sandbox(tmp_path, 'update-pbf.sh')
+    repo, bin_dir, env = sandbox(tmp_path, 'scripts/update-pbf.sh')
     fake_download(bin_dir)
     (repo / 'build.local.conf').unlink()
-    result = run(repo, 'update-pbf.sh', env)
+    result = run(repo, 'scripts/update-pbf.sh', env)
     assert result.returncode == 0, result.stdout + result.stderr
     urls = [json.loads(line) for line in Path(env['COMMAND_LOG']).read_text().splitlines()]
     assert urls == ['https://download.geofabrik.de/europe/dach-latest.osm.pbf']
 
 
 def test_empty_invalid_and_colliding_selections_never_download(tmp_path):
-    repo, bin_dir, env = sandbox(tmp_path, 'update-pbf.sh')
+    repo, bin_dir, env = sandbox(tmp_path, 'scripts/update-pbf.sh')
     fake_download(bin_dir)
     for regions in ['', '  ', '../germany', 'europe/germany europe/germany',
                     'asia/georgia north-america/us/georgia', 'europe/*', 'europe//germany']:
         (repo / 'build.local.conf').write_text(f"PBF_REGIONS='{regions}'\nBUILD_ENGINE=python\n")
-        result = run(repo, 'update-pbf.sh', env)
+        result = run(repo, 'scripts/update-pbf.sh', env)
         assert result.returncode == 2, (regions, result.stdout, result.stderr)
     assert not Path(env['COMMAND_LOG']).exists()
 
 
 def test_missing_configured_pbf_preserves_existing_build(tmp_path):
-    repo, bin_dir, env = sandbox(tmp_path, 'build.sh')
+    repo, bin_dir, env = sandbox(tmp_path, 'scripts/build.sh')
     (repo / 'var/pbf/germany-latest.osm.pbf').unlink()
     output = repo / 'dist-germany'
     output.mkdir()
     (output / 'build-report.json').write_text('keep')
     fake_command(bin_dir, 'riverfahrplan-regional-build', 'raise AssertionError("must not run")\n')
-    result = run(repo, 'build.sh', env)
+    result = run(repo, 'scripts/build.sh', env)
     assert result.returncode == 2
     assert 'PBF fehlt' in result.stderr
     assert (output / 'build-report.json').read_text() == 'keep'
 
 
 def test_make_build_inputs_match_update_selection_and_incremental_flag(tmp_path):
-    repo, bin_dir, env = sandbox(tmp_path, 'build.sh')
+    repo, bin_dir, env = sandbox(tmp_path, 'scripts/build.sh')
     (repo / 'build.local.conf').write_text("PBF_REGIONS='europe/france europe/denmark'\nBUILD_ENGINE=python\nBUILD_OUTPUT='dist-europe'\nBUILD_JOBS=3\n")
     for region in ['france', 'denmark']:
         (repo / f'var/pbf/{region}-latest.osm.pbf').write_bytes(b'fixture')
@@ -357,14 +357,14 @@ output=Path(args[args.index('--output')+1]);output.mkdir(exist_ok=True)
 
 
 def test_explicit_build_inputs_do_not_add_configured_germany(tmp_path):
-    repo, bin_dir, env = sandbox(tmp_path, 'build.sh')
+    repo, bin_dir, env = sandbox(tmp_path, 'scripts/build.sh')
     fake_command(bin_dir, 'riverfahrplan-regional-build', '''import json,os,sys
 from pathlib import Path
 Path(os.environ['COMMAND_LOG']).write_text(json.dumps(sys.argv[1:]))
 Path('dist-germany').mkdir(exist_ok=True)
 Path('dist-germany/build-report.json').write_text(json.dumps({'summary':{'rendered_rivers':0,'requested_rivers':0,'failed_rivers':0}}))
 ''')
-    result = run(repo, 'build.sh', env, '--pbf-input', 'other.osm.pbf')
+    result = run(repo, 'scripts/build.sh', env, '--pbf-input', 'other.osm.pbf')
     assert result.returncode == 0, result.stdout + result.stderr
     args = json.loads(Path(env['COMMAND_LOG']).read_text())
     assert args.count('--pbf-input') == 1
@@ -372,7 +372,7 @@ Path('dist-germany/build-report.json').write_text(json.dumps({'summary':{'render
 
 
 def test_make_upload_uses_configured_output_without_build_or_update(tmp_path):
-    repo, bin_dir, env = sandbox(tmp_path, 'upload.sh')
+    repo, bin_dir, env = sandbox(tmp_path, 'scripts/upload.sh')
     (repo / 'build.local.conf').write_text("BUILD_OUTPUT='dist-europe'\nBUILD_ENGINE=python\n")
     (repo / 'dist-europe/rivers').mkdir(parents=True)
     (repo / 'dist-europe/web-index.json').write_text('{}')
@@ -388,19 +388,19 @@ def test_make_upload_uses_configured_output_without_build_or_update(tmp_path):
 
 
 def test_invalid_configured_jobs_or_output_does_not_cleanup(tmp_path):
-    repo, bin_dir, env = sandbox(tmp_path, 'build.sh')
+    repo, bin_dir, env = sandbox(tmp_path, 'scripts/build.sh')
     output = repo / 'dist-germany'
     output.mkdir()
     (output / 'build-report.json').write_text('keep')
     for settings in ["BUILD_OUTPUT=''", "BUILD_JOBS=''", "BUILD_JOBS=0", "BUILD_JOBS=invalid"]:
         (repo / 'build.local.conf').write_text("PBF_REGIONS='europe/germany'\nBUILD_ENGINE=python\n" + settings + '\n')
-        result = run(repo, 'build.sh', env)
+        result = run(repo, 'scripts/build.sh', env)
         assert result.returncode == 2, (settings, result.stdout, result.stderr)
         assert (output / 'build-report.json').read_text() == 'keep'
 
 
 def test_make_rejects_missing_selected_config(tmp_path):
-    repo, bin_dir, env = sandbox(tmp_path, 'update-pbf.sh')
+    repo, bin_dir, env = sandbox(tmp_path, 'scripts/update-pbf.sh')
     fake_download(bin_dir)
     result = subprocess.run(['make', 'update-pbf', 'CONFIG=absent.conf'], cwd=repo,
                             env=env, capture_output=True, text=True)

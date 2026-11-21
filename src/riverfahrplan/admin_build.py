@@ -50,7 +50,7 @@ exec "$2" -c "$6" --resolved --project-root "$1" --output "$4" --job-dir "$3" --
             os.fchmod(stream.fileno(), 0o600)
             stream.write(''.join(key + '=' + shlex.quote(value) + '\n' for key, value in sorted(values.items())))
         print(f'Build-Konfiguration geprüft: {output} · {values["BUILD_ENGINE"]} · {values["PBF_REGIONS"]}', flush=True)
-        command = ['sh', str(root / 'build.sh')]
+        command = ['sh', str(root / 'scripts/build.sh')]
         if args.mode == 'incremental':
             command.append('--incremental')
         os.execve('/bin/sh', command, dict(os.environ, RIVERFAHRPLAN_CONFIG=str(target)))

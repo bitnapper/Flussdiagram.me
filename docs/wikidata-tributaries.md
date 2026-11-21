@@ -9,7 +9,7 @@ riverfahrplan-wikidata-tributaries-export Q701512
 ```
 
 Vom Projektverzeichnis aus liest der Kurzaufruf `BUILD_OUTPUT` aus
-`build.local.conf`. Mit `RIVERFAHRPLAN_CONFIG` lässt sich eine andere
+`config/build.local.conf`. Mit `RIVERFAHRPLAN_CONFIG` lässt sich eine andere
 Build-Konfiguration wählen. Für native Builds wird der veröffentlichte
 `site/`-Ordner automatisch erkannt. Die QID wird über `manifest.json`
 aufgelöst. Standardausgaben im Arbeitsverzeichnis sind

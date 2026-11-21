@@ -14,7 +14,7 @@ ROOT = Path(__file__).parents[1]
 @pytest.fixture
 def project(tmp_path):
     root = tmp_path/'project'; root.mkdir()
-    for relative in ['build.sh', 'upload.sh', 'scripts/project-config.sh', 'scripts/notify-job.sh',
+    for relative in ['scripts/build.sh', 'scripts/upload.sh', 'scripts/project-config.sh', 'scripts/notify-job.sh',
                      'scripts/native-build-with-catchments.sh', 'scripts/create-native-runtime-config.py',
                      'src/riverfahrplan/console_progress.py']:
         target = root/relative; target.parent.mkdir(parents=True, exist_ok=True); shutil.copy2(ROOT/relative, target)
@@ -68,7 +68,7 @@ def test_native_operational_build_routes_correctly(project, incremental, catchme
         config.write_text(config.read_text().replace('BUILD_ENGINE=rust\n', ''))
     output = root/'dist-override'; output.mkdir(); (output/'build-report.json').write_text('{}'); (output/'old').write_text('old')
     review = root/'dist-override-review-state.json'; review.write_text('preserve')
-    result = subprocess.run(['sh', 'build.sh', '--pbf-input', str(source),
+    result = subprocess.run(['sh', 'scripts/build.sh', '--pbf-input', str(source),
                              *(['--output=dist-override'] if equals_output else ['--output', 'dist-override']),
                              *(['--incremental'] if incremental else [])], cwd=root, env=env, capture_output=True, text=True)
     assert result.returncode == 0, result.stderr
@@ -86,7 +86,7 @@ def test_native_operational_build_routes_correctly(project, incremental, catchme
 def test_explicit_python_configuration_is_preserved(project):
     configure(project, engine='python', catchments='nlwkn')
     root, _, source, env, _ = project
-    result = subprocess.run(['sh', 'build.sh', '--pbf-input', str(source)], cwd=root, env=env, capture_output=True, text=True)
+    result = subprocess.run(['sh', 'scripts/build.sh', '--pbf-input', str(source)], cwd=root, env=env, capture_output=True, text=True)
     assert result.returncode == 0, result.stderr
     args = next(a for n,a in calls(project) if n == 'riverfahrplan-regional-build')
     assert '--catchments' in args and args[args.index('--catchments')+1] == 'nlwkn'
@@ -103,7 +103,7 @@ def test_bad_native_configuration_preserves_existing_output(project, failure):
     if failure == 'engine': config.write_text(config.read_text()+'BUILD_ENGINE=other\n')
     if failure == 'catchments': config.write_text(config.read_text()+'BUILD_CATCHMENTS=other\n')
     output = root/'dist-test'; output.mkdir(); (output/'build-report.json').write_text('{}'); (output/'keep').write_text('keep')
-    result = subprocess.run(['sh', 'build.sh', '--pbf-input', str(source)], cwd=root, env=env, capture_output=True, text=True)
+    result = subprocess.run(['sh', 'scripts/build.sh', '--pbf-input', str(source)], cwd=root, env=env, capture_output=True, text=True)
     assert result.returncode == 2 and (output/'keep').read_text() == 'keep' and not calls(project)
     if failure == 'runtime':
         assert 'Vorhandenes Hostprofil ist leer' in result.stderr
@@ -121,7 +121,7 @@ def test_missing_native_runtime_is_created_once(project, explicit_runtime):
     generator = root/'scripts/create-native-runtime-config.py'
     generator.write_text("import json, sys\nfrom pathlib import Path\n"
                          "Path(sys.argv[1]).write_text(json.dumps({'schema_version': 1}))\n")
-    command = ['sh', 'build.sh', '--pbf-input', str(source)]
+    command = ['sh', 'scripts/build.sh', '--pbf-input', str(source)]
     if explicit_runtime:
         command += ['--runtime-config', runtime]
     env['PYTHON'] = sys.executable
@@ -142,7 +142,7 @@ def test_missing_native_runtime_is_created_once(project, explicit_runtime):
 def test_native_stage_errors_propagate(project, failure):
     configure(project, catchments='nlwkn'); root, _, source, env, _ = project
     env['MOCK_BUILD_FAIL' if failure == 'build' else 'MOCK_CATCHMENT_FAIL'] = '1'
-    result = subprocess.run(['sh', 'build.sh', '--pbf-input', str(source)], cwd=root, env=env, capture_output=True, text=True)
+    result = subprocess.run(['sh', 'scripts/build.sh', '--pbf-input', str(source)], cwd=root, env=env, capture_output=True, text=True)
     assert result.returncode == (7 if failure == 'build' else 9)
     invocations = calls(project)
     assert bool([c for c in invocations if c[0] == 'riverfahrplan-catchments']) == (failure != 'build')
@@ -158,7 +158,7 @@ def test_upload_uses_public_directory_and_excludes_native_state(project, engine,
         config.write_text(config.read_text().replace('BUILD_ENGINE=None\n', ''))
     expected = 'custom' if explicit else ('dist-test' if engine == 'python' else 'dist-test/site')
     public = root/expected; public.mkdir(parents=True); (public/'web-index.json').write_text('{}'); (public/'rivers').mkdir()
-    result = subprocess.run(['sh', 'upload.sh', '--dry-run', *(['--source', expected] if explicit else [])], cwd=root, env=env, capture_output=True, text=True)
+    result = subprocess.run(['sh', 'scripts/upload.sh', '--dry-run', *(['--source', expected] if explicit else [])], cwd=root, env=env, capture_output=True, text=True)
     assert result.returncode == 0, result.stderr
     args = next(a for n,a in calls(project) if n == 'rsync')
     assert args[-2] == './'+expected+'/' and '--dry-run' in args
@@ -169,14 +169,14 @@ def test_upload_uses_public_directory_and_excludes_native_state(project, engine,
 def test_native_upload_never_falls_back_to_private_root(project):
     configure(project); root, _, _, env, _ = project
     private = root/'dist-test'; private.mkdir(); (private/'web-index.json').write_text('{}'); (private/'rivers').mkdir()
-    result = subprocess.run(['sh', 'upload.sh', '--dry-run'], cwd=root, env=env, capture_output=True, text=True)
+    result = subprocess.run(['sh', 'scripts/upload.sh', '--dry-run'], cwd=root, env=env, capture_output=True, text=True)
     assert result.returncode != 0 and not any(n == 'rsync' for n,a in calls(project))
 
 
 def test_cli_engine_override_is_honored(project):
     configure(project, engine='python')
     root, _, source, env, _ = project
-    result = subprocess.run(['sh','build.sh','--build-engine=rust','--rust-command',str(root/'worker'),
+    result = subprocess.run(['sh','scripts/build.sh','--build-engine=rust','--rust-command',str(root/'worker'),
         '--runtime-config='+str(root/'runtime.json'),'--pbf-input',str(source),'--jobs=2'], cwd=root, env=env, capture_output=True, text=True)
     assert result.returncode == 0, result.stderr
     args = next(a for n,a in calls(project) if n == 'riverfahrplan-regional-build')
@@ -187,7 +187,7 @@ def test_cli_python_override_does_not_require_native_runtime(project):
     root, _, source, env, _ = project
     (root/'worker').unlink()
     (root/'runtime.json').unlink()
-    result = subprocess.run(['sh', 'build.sh', '--build-engine', 'python',
+    result = subprocess.run(['sh', 'scripts/build.sh', '--build-engine', 'python',
                              '--pbf-input', str(source)], cwd=root, env=env,
                             capture_output=True, text=True)
     assert result.returncode == 0, result.stderr
@@ -200,7 +200,7 @@ def test_default_rust_jobs_and_memory_are_automatic(project):
     configure(project)
     root, config, source, env, _ = project
     config.write_text(config.read_text().replace('BUILD_JOBS=auto\n', ''))
-    result = subprocess.run(['sh', 'build.sh', '--pbf-input', str(source)], cwd=root,
+    result = subprocess.run(['sh', 'scripts/build.sh', '--pbf-input', str(source)], cwd=root,
                             env=env, capture_output=True, text=True)
     assert result.returncode == 0, result.stderr
     args = next(a for n, a in calls(project) if n == 'riverfahrplan-regional-build')
@@ -216,7 +216,7 @@ def test_bad_memory_budget_stops_before_cleanup(project, value):
     output.mkdir()
     (output/'build-report.json').write_text('{}')
     (output/'keep').write_text('existing')
-    result = subprocess.run(['sh', 'build.sh', '--pbf-input', str(source)], cwd=root,
+    result = subprocess.run(['sh', 'scripts/build.sh', '--pbf-input', str(source)], cwd=root,
                             env=env, capture_output=True, text=True)
     assert result.returncode == 2 and not calls(project)
     assert (output/'keep').read_text() == 'existing'
@@ -226,7 +226,7 @@ def test_bad_memory_budget_stops_before_cleanup(project, value):
 def test_memory_config_and_cli_override(project, override):
     configure(project, extra='BUILD_NATIVE_CACHE_MIB=16384\n')
     root, _, source, env, _ = project
-    result = subprocess.run(['sh', 'build.sh', '--pbf-input', str(source), *override], cwd=root,
+    result = subprocess.run(['sh', 'scripts/build.sh', '--pbf-input', str(source), *override], cwd=root,
                             env=env, capture_output=True, text=True)
     assert result.returncode == 0, result.stderr
     args = next(a for n, a in calls(project) if n == 'riverfahrplan-regional-build')
@@ -249,7 +249,7 @@ def test_explicit_upload_accepts_native_root_and_site(project, engine, absolute,
     (build/'web-index.json').write_text('{}')
     source = public if direct else build
     source = str(source if absolute else source.relative_to(root))
-    result = subprocess.run(['sh', 'upload.sh', '--source', source, '--dry-run'],
+    result = subprocess.run(['sh', 'scripts/upload.sh', '--source', source, '--dry-run'],
                             cwd=root, env=env, capture_output=True, text=True)
     assert result.returncode == 0, result.stdout + result.stderr
     args = next(a for n, a in calls(project) if n == 'rsync')
@@ -268,7 +268,7 @@ def test_explicit_native_root_never_uploads_private_or_stale_files(project, part
     (build/'.native-build.json').write_text('{}')
     if partial_site:
         (build/'site').mkdir()
-    result = subprocess.run(['sh', 'upload.sh', '--source', 'native', '--dry-run'],
+    result = subprocess.run(['sh', 'scripts/upload.sh', '--source', 'native', '--dry-run'],
                             cwd=root, env=env, capture_output=True, text=True)
     assert result.returncode != 0
     assert not any(n == 'rsync' for n, _ in calls(project))

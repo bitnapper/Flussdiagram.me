@@ -6,7 +6,7 @@
 make website
 ```
 
-Verwendet `BUILD_OUTPUT` aus `build.local.conf` und dessen `site/manifest.json`.
+Verwendet `BUILD_OUTPUT` aus `config/build.local.conf` und dessen `site/manifest.json`.
 Aktualisiert Webressourcen, Rechtstexte, Gewässer-HTML-Seiten, Sitemaps und
 `robots.txt`. HTML, Sitemaps und `robots.txt` verwenden dieselben
 Rust-Generatoren wie der regionale Build. Der Worker kommt aus

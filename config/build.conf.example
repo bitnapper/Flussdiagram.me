@@ -1,4 +1,4 @@
-# Copy to build.local.conf. This is trusted POSIX shell configuration.
+# Copy to config/build.local.conf. This is trusted POSIX shell configuration.
 # Select only the extracts you need; no implicit country/continent expansion.
 PBF_REGIONS='europe/dach'
 # DACH covers Germany, Austria and Switzerland in one extract.

@@ -2,7 +2,7 @@
 
 ## Reproduzierbare Python-Baseline vor Rust
 
-Mit vorhandenen PBFs und der bestehenden `build.local.conf` vom Repository aus:
+Mit vorhandenen PBFs und der bestehenden `config/build.local.conf` vom Repository aus:
 
 ```sh
 .venv/bin/python -m pip install -e '.[dev]'
@@ -30,7 +30,7 @@ Gewässerauswahl macht den PBF-Import und dessen RAM-Bedarf nicht klein.
 Jeder Lauf erhält einen eigenen Ordner `run-01`, `run-02`, `run-03` und nutzt
 weder `--resume` noch `--incremental`. Einzugsgebietsimporte und zusätzliche
 Standalone-SVGs sind für diese Kernmessung ausgeschaltet. Damit ist dies eine
-Pipeline-Baseline, keine Messung des vollständigen `build.sh` mit NLWKN-Import.
+Pipeline-Baseline, keine Messung des vollständigen `scripts/build.sh` mit NLWKN-Import.
 Andere Auswahl, Workerzahl oder Optionen erfordern getrennte Vergleichsreihen.
 
 Das kompakte Ergebnis liegt im Beispiel unter:

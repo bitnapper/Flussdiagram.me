@@ -168,7 +168,7 @@ Fließgewässers aus PBF mit separater Vorschau und geprüfter Übernahme sind i
 ## Website hochladen
 
 Unter **Aufträge → Website hochladen** verwendet **Upload prüfen** das vorhandene
-`upload.sh` mit `--dry-run --itemize-changes`. Es zeigt die geplanten Änderungen
+`scripts/upload.sh` mit `--dry-run --itemize-changes`. Es zeigt die geplanten Änderungen
 und Löschungen, überträgt aber keine Dateien. **Website hochladen** startet die
 tatsächliche rsync-Synchronisierung. Beide Aufträge erscheinen mit Status,
 Protokoll und Abbrechen in derselben Liste wie Builds und Exporte. Das geöffnete
@@ -176,7 +176,7 @@ Protokoll wird während des Laufs regelmäßig nachgeladen; rsync meldet Fortsch
 und zum Abschluss seine Statistik.
 
 Die Konsole muss im Projekt-Checkout laufen oder mit `--project-root /pfad/zum/checkout`
-gestartet werden. Erforderlich sind `upload.sh`, `scripts/project-config.sh`,
+gestartet werden. Erforderlich sind `scripts/upload.sh`, `scripts/project-config.sh`,
 rsync und ein bereits funktionierender SSH-Zugang. Ziel und Ausschlussregeln
 stammen aus dem bestehenden Skript; aktuell ist das Ziel
 `burnus.net:/jails/flussdiagramme/usr/local/www/`. Die SSH-Konfiguration und
@@ -190,7 +190,7 @@ Hochgeladen wird ausschließlich der öffentliche Ordner des geöffneten Builds,
 bei nativen Builds also `dist-dach/site/`. Er muss Manifest, Webindex und
 Flussverzeichnis enthalten. Spätere Änderungen an `BUILD_OUTPUT` beeinflussen
 diese Auswahl nicht. Die Konsole übergibt eine private minimale Konfiguration;
-sie führt beim Upload keine dynamischen Zuweisungen aus `build.local.conf` aus.
+sie führt beim Upload keine dynamischen Zuweisungen aus `config/build.local.conf` aus.
 Das Skript verwendet weiterhin Prüfsummen, verzögerte Dateiübernahme und seine
 bestehenden Lösch- und Ausschlussregeln. Lokale Admin-Auftragsdateien liegen
 außerhalb dieses Ordners.
@@ -320,9 +320,11 @@ Hochladen und vollständige Builds bleiben separate Schritte.
 
 ## Build-Einstellungen bearbeiten
 
-Der Reiter **Build-Einstellungen** liest standardmäßig `build.local.conf` im
-Arbeitsverzeichnis. `RIVERFAHRPLAN_CONFIG` wird wie bei den Betriebsskripten als
-Dateiauswahl verwendet; mit `--config /pfad/build.local.conf` kann die Datei beim
+Der Reiter **Build-Einstellungen** liest standardmäßig `config/build.local.conf` im
+Projektverzeichnis (`--project-root`, sonst aktuelles Arbeitsverzeichnis). Fehlt
+diese Datei, wird eine vorhandene `build.local.conf` im Projektverzeichnis
+weiterhin gelesen. `RIVERFAHRPLAN_CONFIG` wird wie bei den Betriebsskripten als
+Dateiauswahl verwendet; mit `--config /pfad/config/build.local.conf` kann die Datei beim
 Konsolenstart ausdrücklich gewählt werden. Der Browser darf keinen anderen
 Dateipfad zum Schreiben auswählen. Die Konfiguration muss außerhalb des
 Build-Ausgabeordners liegen.
@@ -370,7 +372,7 @@ Einstellungen daraus.
 ## Vollständige und inkrementelle Builds
 
 Unter **Aufträge → Bestand neu bauen** kann zwischen **Inkrementell** und
-**Vollständig** gewählt werden. Beide verwenden das vorhandene `build.sh` aus
+**Vollständig** gewählt werden. Beide verwenden das vorhandene `scripts/build.sh` aus
 `--project-root` (Standard: aktuelles Arbeitsverzeichnis). Rust und die ausdrücklich
 konfigurierte Python-Engine behalten ihren bisherigen Skriptablauf einschließlich
 des optionalen Einzugsgebietsimports. Es wird kein PBF-Download vorgeschaltet.
@@ -385,7 +387,7 @@ Shell-Code aus. Dynamische Werte müssen dafür nicht durch feste Formularwerte
 ersetzt werden.
 
 Nach der Auswertung werden die effektiven Einstellungen einschließlich des
-Ausgabeordners geprüft, bevor `build.sh` starten oder bereinigen darf. Die
+Ausgabeordners geprüft, bevor `scripts/build.sh` starten oder bereinigen darf. Die
 geprüften Werte werden als Shell-Literale festgehalten, sodass Ausdrücke nicht
 zweimal ausgeführt werden. Zusätzliche Einstellungen bleiben im Auftragsprozess
 verfügbar. Ausgaben und Shell-Fehler erscheinen im Protokoll; auch die Auswertung
@@ -415,13 +417,13 @@ Auftragsliste und Neustartmöglichkeit erreichbar.
 
 ## PBF-Updates
 
-Unter **Aufträge → PBF aktualisieren** wird das vorhandene `update-pbf.sh` aus
+Unter **Aufträge → PBF aktualisieren** wird das vorhandene `scripts/update-pbf.sh` aus
 dem Projekt-Checkout aufgerufen. Standardmäßig sucht die Konsole im aktuellen
-Arbeitsverzeichnis. Von einem anderen Ort aus ausdrücklich beide Pfade angeben:
+Arbeitsverzeichnis. Von einem anderen Ort aus das Projektverzeichnis angeben:
 
 ```sh
 riverfahrplan-admin --output /projekt/dist-dach \
-  --project-root /projekt --config /projekt/build.local.conf
+  --project-root /projekt
 ```
 
 Der Startbutton wechselt während eines wartenden oder laufenden Updates zu

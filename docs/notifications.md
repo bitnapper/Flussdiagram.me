@@ -4,7 +4,7 @@
 
 ## Regional-Build
 
-Das eingecheckte `build.sh` verwendet den Wrapper bereits. `./build.sh` berechnet die Gewässer neu; `./build.sh --resume` übernimmt bestehende Ausgaben nur auf ausdrücklichen Wunsch. Der folgende Ausschnitt verwendet dieselben PBFs und denselben Ausgabeordner wie der bisherige Build; `--resume` nur bei unverändertem Datenstand verwenden:
+Das eingecheckte `scripts/build.sh` verwendet den Wrapper bereits. `scripts/build.sh` berechnet die Gewässer neu; `scripts/build.sh --resume` übernimmt bestehende Ausgaben nur auf ausdrücklichen Wunsch. Der folgende Ausschnitt verwendet dieselben PBFs und denselben Ausgabeordner wie der bisherige Build; `--resume` nur bei unverändertem Datenstand verwenden:
 
 ```sh
 #!/bin/sh
@@ -30,17 +30,17 @@ Für einen einzelnen Transferbefehl gilt das gleiche Muster:
 bash scripts/notify-job.sh --label Upload -- rsync [bisherige Optionen und Ziele]
 ```
 
-Das eingecheckte `upload.sh` verwendet den Wrapper, prüft vor dem Transfer Web-Index und Gewässerordner und behält das bestehende Ziel `/jails/flussdiagramme/usr/local/www/` auf `burnus.net`. Standardquelle ist `BUILD_OUTPUT` aus `build.local.conf`, ohne Konfiguration weiterhin `dist-germany`. Fehlgeschlagene Transfers werden als Fehler gemeldet.
+Das eingecheckte `scripts/upload.sh` verwendet den Wrapper, prüft vor dem Transfer Web-Index und Gewässerordner und behält das bestehende Ziel `/jails/flussdiagramme/usr/local/www/` auf `burnus.net`. Standardquelle ist `BUILD_OUTPUT` aus `config/build.local.conf`, ohne Konfiguration weiterhin `dist-germany`. Fehlgeschlagene Transfers werden als Fehler gemeldet.
 
-`update-pbf.sh` verwendet ebenfalls den Wrapper und lädt nur die in `PBF_REGIONS` ausgewählten Geofabrik-Extrakte (oder ausdrücklich als Argumente übergebenen Regionen). Die gemeinsame Einrichtung für Makefile, Download, Build und Upload ist in [REGIONAL.md](../REGIONAL.md#download-build-and-publication-entry-points) beschrieben. Jeder Download erfolgt mit HTTP-Fehlerprüfung in eine temporäre Datei; nur ein erfolgreicher, nicht leerer Download ersetzt die vorherige PBF. Bei Abbruch oder Fehler wird die temporäre Datei entfernt und der Fehlerstatus beibehalten. Bereits erfolgreich aktualisierte PBFs bleiben erhalten; die ausdrücklich ausgewählten Downloads bilden keine gemeinsame Transaktion.
+`scripts/update-pbf.sh` verwendet ebenfalls den Wrapper und lädt nur die in `PBF_REGIONS` ausgewählten Geofabrik-Extrakte (oder ausdrücklich als Argumente übergebenen Regionen). Die gemeinsame Einrichtung für Makefile, Download, Build und Upload ist in [REGIONAL.md](../REGIONAL.md#download-build-and-publication-entry-points) beschrieben. Jeder Download erfolgt mit HTTP-Fehlerprüfung in eine temporäre Datei; nur ein erfolgreicher, nicht leerer Download ersetzt die vorherige PBF. Bei Abbruch oder Fehler wird die temporäre Datei entfernt und der Fehlerstatus beibehalten. Bereits erfolgreich aktualisierte PBFs bleiben erhalten; die ausdrücklich ausgewählten Downloads bilden keine gemeinsame Transaktion.
 
 ## Einfacher inkrementeller Upload
 
 ```sh
-./upload.sh --dry-run
-./upload.sh
+scripts/upload.sh --dry-run
+scripts/upload.sh
 # Abweichenden Buildordner auswählen:
-./upload.sh --source dist-harz --dry-run
+scripts/upload.sh --source dist-harz --dry-run
 ```
 
 `--checksum` vergleicht Inhalte statt nur Größe und Zeitstempel. Identische Dateien werden nicht erneut übertragen, auch wenn der Build sie neu geschrieben hat. Dafür müssen lokale und entfernte Dateiinhalte gelesen werden. `--delay-updates` hält aktualisierte Dateien bis zum Ende des Transfers zurück; `--delete-delay` verschiebt Löschungen auf dessen Ende. `--stats` zeigt den Transferumfang. `--dry-run` verbindet sich mit dem bisherigen Server und zeigt geplante Änderungen und Löschungen, ohne Dateien zu ändern. Interne `.render-state.json`-Dateien werden nicht hochgeladen.
@@ -86,11 +86,11 @@ Ein vollständiger, unbedingter Snapshot-Download lässt sich erzwingen:
 ```sh
 make update-pbf ARGS="--full"
 # oder mit ausdrücklicher Auswahl:
-./update-pbf.sh --full europe/dach
+scripts/update-pbf.sh --full europe/dach
 ```
 
 ## Download-Rückfall bei unveränderten Dateien
 
-`./update-pbf.sh` speichert nach jedem erfolgreichen Download die HTTP-Antwortheader neben der PBF als `<name>.osm.pbf.http-headers`. Bei späteren Download-Abfragen sendet es den ETag als `If-None-Match`; fehlt ein ETag, nutzt es `Last-Modified` als `If-Modified-Since`. Nur die Header der letzten HTTP-Antwort zählen, nicht die einer Weiterleitung. HTTP 304 meldet `Unverändert` und lässt Inhalt, Zeitstempel und gespeicherte Header unverändert. HTTP 200 ersetzt nach erfolgreichem, nicht leerem Download die PBF atomar und speichert die neuen Header. HTTP-Fehler, leere Downloads und unerwartete Statuscodes ersetzen keine vorhandene Datei.
+`scripts/update-pbf.sh` speichert nach jedem erfolgreichen Download die HTTP-Antwortheader neben der PBF als `<name>.osm.pbf.http-headers`. Bei späteren Download-Abfragen sendet es den ETag als `If-None-Match`; fehlt ein ETag, nutzt es `Last-Modified` als `If-Modified-Since`. Nur die Header der letzten HTTP-Antwort zählen, nicht die einer Weiterleitung. HTTP 304 meldet `Unverändert` und lässt Inhalt, Zeitstempel und gespeicherte Header unverändert. HTTP 200 ersetzt nach erfolgreichem, nicht leerem Download die PBF atomar und speichert die neuen Header. HTTP-Fehler, leere Downloads und unerwartete Statuscodes ersetzen keine vorhandene Datei.
 
 Im Download-Rückfall werden bestehende PBFs ohne gespeicherte HTTP-Serverangaben beim ersten Aufruf einmal vollständig heruntergeladen. Der bisherige lokale Dateizeitstempel ist kein verlässlicher Serverzeitstempel. Fehlt die PBF oder ist sie leer, wird auch bei vorhandenen Headern unbedingt heruntergeladen. Fehlen beide Validatoren in einer erfolgreichen Serverantwort, lädt der nächste Aufruf ebenfalls unbedingt neu. Die Headerdateien gehören zur lokalen Downloadverwaltung unter `var/pbf`, nicht ins Webverzeichnis. Die Abfrage benötigt kein Parsen der Geofabrik-HTML-Seite. Ein Server- oder Spiegelwechsel mit anderem ETag kann einen erneuten Download auslösen.

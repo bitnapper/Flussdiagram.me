@@ -1,6 +1,10 @@
 # Shared local configuration for the operational entry points (POSIX shell).
 # The configuration is trusted shell code owned by the operator.
-project_config=${RIVERFAHRPLAN_CONFIG:-build.local.conf}
+project_config=${RIVERFAHRPLAN_CONFIG:-config/build.local.conf}
+# Keep existing checkouts usable while their private configuration is moved.
+if [ -z "${RIVERFAHRPLAN_CONFIG-}" ] && [ ! -f "$repo_root/config/build.local.conf" ] && [ -f "$repo_root/build.local.conf" ]; then
+    project_config=build.local.conf
+fi
 case "$project_config" in /*) ;; *) project_config=$repo_root/$project_config ;; esac
 if [ -f "$project_config" ]; then
     . "$project_config"
@@ -24,7 +28,7 @@ fi
 
 validate_pbf_regions() {
     if [ -z "${PBF_REGIONS-}" ]; then
-        echo "Fehler: Keine PBF-Auswahl. build.local.conf aus config/build.conf.example anlegen oder Extrakte ausdrücklich angeben." >&2
+        echo "Fehler: Keine PBF-Auswahl. config/build.local.conf aus config/build.conf.example anlegen oder Extrakte ausdrücklich angeben." >&2
         return 2
     fi
     selection_names=' '

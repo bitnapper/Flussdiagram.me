@@ -21,7 +21,7 @@ def builds(project, tmp_path):
     output = root / 'dist-test'; shutil.copytree(project.root, output)
     (root / 'scripts').mkdir()
     (root / 'scripts/project-config.sh').write_text('# fixture\n')
-    (root / 'build.sh').write_text('set -eu\n. "$RIVERFAHRPLAN_CONFIG"\nprintf "args=%s\\noutput=%s\\njobs=%s\\n" "$*" "$BUILD_OUTPUT" "$BUILD_JOBS"\n')
+    (root / 'scripts/build.sh').write_text('set -eu\n. "$RIVERFAHRPLAN_CONFIG"\nprintf "args=%s\\noutput=%s\\njobs=%s\\n" "$*" "$BUILD_OUTPUT" "$BUILD_JOBS"\n')
     config = root / 'build.local.conf'
     config.write_text("PBF_REGIONS='europe/dach'\nBUILD_OUTPUT='dist-test'\nBUILD_ENGINE=python\nBUILD_CATCHMENTS=none\n")
     manager = JobManager(AdminProject(output, allow_missing=True), config=ConfigEditor(config, output), project_root=root)
@@ -74,7 +74,7 @@ def test_console_reloads_new_manifest_after_full_build(builds):
     script = ('import json; from pathlib import Path; '
         f'p=Path({str(builds.project.site / "manifest.json")!r}); '
         'p.write_text(json.dumps({"rivers":[]}))')
-    (builds.project_root / 'build.sh').write_text(f'{shlex.quote(sys.executable)} -c {shlex.quote(script)}\n')
+    (builds.project_root / 'scripts/build.sh').write_text(f'{shlex.quote(sys.executable)} -c {shlex.quote(script)}\n')
     job = builds.submit('build', options={'mode': 'full', 'replace': True})
     wait_for(lambda: builds.jobs[job['id']]['status'] == 'completed')
     assert not builds.project.entries
@@ -84,7 +84,7 @@ def test_build_child_can_acquire_its_native_lock(builds):
     script = ('import fcntl; '
         f'p=open({str(builds.project.root / ".native-build.lock")!r},"a+b"); '
         'fcntl.flock(p,fcntl.LOCK_EX|fcntl.LOCK_NB); print("exclusive lock acquired")')
-    (builds.project_root / 'build.sh').write_text(f'{shlex.quote(sys.executable)} -c {shlex.quote(script)}\n')
+    (builds.project_root / 'scripts/build.sh').write_text(f'{shlex.quote(sys.executable)} -c {shlex.quote(script)}\n')
     job = builds.submit('build', options={'mode': 'incremental'})
     wait_for(lambda: builds.jobs[job['id']]['status'] == 'completed')
     assert 'exclusive lock acquired' in builds.file(job['id'], 'output.log').read_text()
@@ -107,7 +107,7 @@ def test_pbf_update_lock_blocks_build(builds):
 
 def test_cancel_build_preserves_log_and_console_without_manifest(builds):
     script = f'echo started; rm {shlex.quote(str(builds.project.site / "manifest.json"))}; sleep 30\n'
-    (builds.project_root / 'build.sh').write_text(script)
+    (builds.project_root / 'scripts/build.sh').write_text(script)
     job = builds.submit('build', options={'mode': 'full', 'replace': True})
     wait_for(lambda: not (builds.project.site / 'manifest.json').exists())
     builds.cancel(job['id'])
@@ -134,7 +134,7 @@ def test_real_build_script_cleanup_and_modes_with_fake_backend(builds, monkeypat
     # Execute the unmodified operational script, substituting only the expensive backend.
     repo = Path(__file__).parents[1]
     root = builds.project_root
-    for relative in ('build.sh', 'scripts/project-config.sh'):
+    for relative in ('scripts/build.sh', 'scripts/project-config.sh'):
         shutil.copyfile(repo / relative, root / relative)
     (root / 'scripts/notify-job.sh').write_text('while [ "$1" != -- ]; do shift; done; shift; exec "$@"\n')
     binary = root / 'fake-bin'; binary.mkdir()
@@ -171,8 +171,8 @@ print('BACKEND',*sys.argv[1:])
 def test_full_build_rejects_output_outside_checkout(builds):
     builds.project_root = builds.project_root.parent
     # Keep capability detection available, but make the cleanup location invalid.
-    (builds.project_root / 'build.sh').write_text('# fixture\n')
-    (builds.project_root / 'scripts').mkdir()
+    (builds.project_root / 'scripts').mkdir(exist_ok=True)
+    (builds.project_root / 'scripts/build.sh').write_text('# fixture\n')
     (builds.project_root / 'scripts/project-config.sh').write_text('# fixture\n')
     builds.config.path.write_text(f"PBF_REGIONS='europe/dach'\nBUILD_OUTPUT='{builds.project.root}'\n")
     with pytest.raises(ValueError, match='direkt im Projekt'):
@@ -181,7 +181,7 @@ def test_full_build_rejects_output_outside_checkout(builds):
 
 def test_real_full_build_keeps_old_files_when_pbf_is_missing(builds):
     repo = Path(__file__).parents[1]
-    for relative in ('build.sh', 'scripts/project-config.sh'):
+    for relative in ('scripts/build.sh', 'scripts/project-config.sh'):
         shutil.copyfile(repo / relative, builds.project_root / relative)
     marker = builds.project.root / 'keep.txt'; marker.write_text('old build')
     job = builds.submit('build', options={'mode': 'full', 'replace': True})
@@ -195,7 +195,7 @@ def test_snapshot_values_are_shell_literals(builds, tmp_path):
     value = f'$(touch {marker})'
     with builds.config.path.open('a') as stream:
         stream.write('BUILD_CATCHMENT_CACHE=' + shlex.quote(value) + '\n')
-    (builds.project_root / 'build.sh').write_text('. "$RIVERFAHRPLAN_CONFIG"; printf "%s" "$BUILD_CATCHMENT_CACHE"\n')
+    (builds.project_root / 'scripts/build.sh').write_text('. "$RIVERFAHRPLAN_CONFIG"; printf "%s" "$BUILD_CATCHMENT_CACHE"\n')
     job = builds.submit('build', options={'mode': 'incremental'})
     wait_for(lambda: builds.jobs[job['id']]['status'] == 'completed')
     assert builds.file(job['id'], 'output.log').read_text() == value
@@ -214,7 +214,7 @@ def test_console_can_start_with_missing_output_directory(tmp_path, monkeypatch):
 
 
 def test_zero_exit_without_manifest_is_not_reported_as_completed(builds):
-    (builds.project_root / 'build.sh').write_text(f'rm {shlex.quote(str(builds.project.site / "manifest.json"))}\n')
+    (builds.project_root / 'scripts/build.sh').write_text(f'rm {shlex.quote(str(builds.project.site / "manifest.json"))}\n')
     job = builds.submit('build', options={'mode': 'full', 'replace': True})
     wait_for(lambda: builds.jobs[job['id']]['status'] == 'failed')
     assert 'ohne Manifest' in builds.jobs[job['id']]['error']
@@ -232,7 +232,7 @@ def test_shell_config_is_resolved_once_inside_job_and_preserves_environment(buil
     marker = builds.project_root / 'evaluated'
     shell_configuration(builds, f'printf x >> {shlex.quote(str(marker))}\necho config-banner\nEXTRA_SETTING=preserved\n')
     assert not builds.config.snapshot()['read_only'] and not marker.exists()
-    with (builds.project_root / 'build.sh').open('a') as stream:
+    with (builds.project_root / 'scripts/build.sh').open('a') as stream:
         stream.write('printf "extra=%s\\nworker=%s\\n" "$EXTRA_SETTING" "$BUILD_RUST_COMMAND"\n')
     with builds.condition:
         job=builds.submit('build',options={'mode':mode,'replace':mode=='full'})
@@ -256,7 +256,7 @@ def test_shell_output_mismatch_fails_before_build_or_cleanup(builds, mode):
     shell_configuration(builds, 'target=dist-other\nBUILD_OUTPUT="$target"\n')
     marker=builds.project.root/'keep'; marker.write_text('old build')
     started=builds.project_root/'started'
-    (builds.project_root/'build.sh').write_text(f'touch {shlex.quote(str(started))}\n')
+    (builds.project_root/'scripts/build.sh').write_text(f'touch {shlex.quote(str(started))}\n')
     job=builds.submit('build',options={'mode':mode,'replace':mode=='full'})
     wait_for(lambda: builds.jobs[job['id']]['status']=='failed')
     assert marker.read_text()=='old build' and not started.exists()

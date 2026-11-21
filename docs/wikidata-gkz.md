@@ -5,7 +5,7 @@
 ## Ablauf
 
 `riverfahrplan-wikidata-gkz-export` liest standardmäßig `BUILD_OUTPUT`
-aus `build.local.conf` oder aus der über `RIVERFAHRPLAN_CONFIG` gewählten
+aus `config/build.local.conf` oder aus der über `RIVERFAHRPLAN_CONFIG` gewählten
 Konfiguration. Es verwendet den gesamten importierten Bestand und schreibt
 `gkz-review.csv` und `gkz.qs` im Arbeitsverzeichnis. Die Pfade lassen sich
 wie im Beispiel unten ausdrücklich setzen.

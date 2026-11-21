@@ -154,7 +154,7 @@ class JobManager:
             if ident is not None or set(options) != {'dry_run'} or type(options['dry_run']) is not bool:
                 raise ValueError('Upload benötigt dry_run als Wahrheitswert, ohne Objektkennung oder weitere Optionen')
             if not self.upload_enabled:
-                raise ValueError('Upload benötigt --project-root mit upload.sh und scripts/project-config.sh')
+                raise ValueError('Upload benötigt --project-root mit scripts/upload.sh und scripts/project-config.sh')
             if self.project.site.is_symlink() or not self.project.site.resolve().is_relative_to(self.project.root):
                 raise ValueError('Öffentlicher Uploadordner muss innerhalb des gewählten Builds liegen')
             safe_file(self.project.site, 'manifest.json')
@@ -168,13 +168,13 @@ class JobManager:
             if type(options.get('replace', False)) is not bool or (options['mode'] == 'full' and options.get('replace') is not True):
                 raise ValueError('Vollständigen Build einschließlich Bereinigung des Zielordners ausdrücklich auswählen')
             if not self.build_enabled:
-                raise ValueError('Build benötigt --project-root mit build.sh und eine Build-Konfiguration')
+                raise ValueError('Build benötigt --project-root mit scripts/build.sh und eine Build-Konfiguration')
             return
         if action == 'pbf_update':
             if ident is not None or options:
                 raise ValueError('PBF-Update akzeptiert keine Objektkennung oder Auftragsoptionen')
             if not self.pbf_update_enabled:
-                raise ValueError('PBF-Update benötigt --project-root mit update-pbf.sh und eine Build-Konfiguration')
+                raise ValueError('PBF-Update benötigt --project-root mit scripts/update-pbf.sh und eine Build-Konfiguration')
             return
         if set(options) - ({'source_job'} if action in {'publish', 'publish_svg'} else {'layout', 'scale', 'recursive'}):
             raise ValueError('Unbekannte Auftragsoption')
@@ -230,12 +230,12 @@ class JobManager:
 
     @property
     def upload_enabled(self):
-        return bool(self.project_root and (self.project_root / 'upload.sh').is_file()
+        return bool(self.project_root and (self.project_root / 'scripts/upload.sh').is_file()
                     and (self.project_root / 'scripts/project-config.sh').is_file())
 
     @property
     def build_enabled(self):
-        return bool(self.config and self.project_root and (self.project_root / 'build.sh').is_file()
+        return bool(self.config and self.project_root and (self.project_root / 'scripts/build.sh').is_file()
                     and (self.project_root / 'scripts/project-config.sh').is_file())
 
     def build_configuration(self, mode):
@@ -244,7 +244,7 @@ class JobManager:
         _, values, _, warnings = parse(raw.decode('utf-8'))
         if warnings:
             # Reading/queueing must never evaluate trusted shell code. Resolve it
-            # in the explicit job, then check the actual output before build.sh.
+            # in the explicit job, then check the actual output before scripts/build.sh.
             return None, raw
         values = effective(values)
         self.check_build_settings(values, mode)
@@ -257,7 +257,7 @@ class JobManager:
 
     @property
     def pbf_update_enabled(self):
-        return bool(self.config and self.project_root and (self.project_root / 'update-pbf.sh').is_file()
+        return bool(self.config and self.project_root and (self.project_root / 'scripts/update-pbf.sh').is_file()
                     and (self.project_root / 'scripts/project-config.sh').is_file())
 
     def pbf_configuration(self):
@@ -328,7 +328,7 @@ class JobManager:
             with (directory / 'upload.conf').open('x', encoding='utf-8') as stream:
                 os.fchmod(stream.fileno(), 0o600)
                 stream.write('BUILD_ENGINE=python\nBUILD_OUTPUT=' + shlex.quote(str(self.project.site)) + '\n')
-            command = ['sh', str(self.project_root / 'upload.sh'), '--transfer', '--source',
+            command = ['sh', str(self.project_root / 'scripts/upload.sh'), '--transfer', '--source',
                        str(self.project.site), '--non-interactive']
             if options['dry_run']:
                 command.append('--dry-run')
@@ -343,12 +343,12 @@ class JobManager:
             with (directory / 'build.conf').open('x', encoding='utf-8') as stream:
                 os.fchmod(stream.fileno(), 0o600)
                 stream.write(''.join(key + '=' + shlex.quote(value) + '\n' for key, value in sorted(settings.items())))
-            command = ['sh', str(self.project_root / 'build.sh')]
+            command = ['sh', str(self.project_root / 'scripts/build.sh')]
             if options['mode'] == 'incremental':
                 command.append('--incremental')
         elif action == 'pbf_update':
             safe_file(directory, 'pbf-update.conf')
-            command = ['sh', str(self.project_root / 'update-pbf.sh'), '--download', '--require-regions']
+            command = ['sh', str(self.project_root / 'scripts/update-pbf.sh'), '--download', '--require-regions']
         elif action in {'rebuild', 'publish'}:
             command = [sys.executable, '-m', 'riverfahrplan.admin_rebuild', '--output', str(self.project.root),
                        '--job-dir', str(directory), '--river-id', ident, '--rust-command', self.rust_command]

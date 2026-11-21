@@ -199,8 +199,8 @@ class Handler(BaseHTTPRequestHandler):
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--output', type=Path, required=True, help='Buildordner, z. B. dist-dach; wird bei Bedarf angelegt')
-    parser.add_argument('--config', type=Path, default=Path(os.environ.get('RIVERFAHRPLAN_CONFIG') or 'build.local.conf'),
-                        help='Build-Konfiguration für das Formular; Standard: RIVERFAHRPLAN_CONFIG oder build.local.conf')
+    parser.add_argument('--config', type=Path,
+                        help='Build-Konfiguration; Standard: RIVERFAHRPLAN_CONFIG oder config/build.local.conf im Projekt-Checkout')
     parser.add_argument('--project-root', type=Path, default=Path.cwd(),
                         help='Checkout mit Build-, PBF-Update- und Upload-Skripten; Standard: aktuelles Arbeitsverzeichnis')
     parser.add_argument('--report', type=Path, action='append', default=[], help='Zusätzliche CSV-/JSON-Prüftabelle; wiederholbar')
@@ -224,7 +224,8 @@ def main(argv=None):
             with build_lock(root, exclusive=True):
                 recover(root)
         project = AdminProject(args.output, args.report, allow_missing=True)
-        config = ConfigEditor(args.config, project.root)
+        from .project_paths import default_config_path
+        config = ConfigEditor(args.config or os.environ.get('RIVERFAHRPLAN_CONFIG') or default_config_path(args.project_root), project.root)
         jobs = JobManager(project, args.state_dir, args.rust_command, pbf_inputs=args.pbf_input,
                           runtime_config=args.runtime_config, osmium_command=args.osmium_command,
                           native_cache_mib=args.native_cache_mib, config=config, project_root=args.project_root)

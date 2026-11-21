@@ -22,3 +22,8 @@ rust/**/target/
 
 # Persistent locks for sequential native build processes.
 .native-run-*.lock
+
+# Private operational configuration and its editor backups/locks.
+/config/build.local.conf
+/config/build.local.conf.admin*
+/build.local.conf.admin*

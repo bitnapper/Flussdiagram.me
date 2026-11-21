@@ -36,7 +36,7 @@ Repeat `--pbf-input` for multiple original inputs. Use a new output directory an
 plan filename for each comparison. The 18830 MiB value is an example from the
 DACH measurements; use a budget appropriate for the available RAM. It is an
 internal estimate budget, not an operating-system RSS limit. The helper does not
-read `build.local.conf`; pass any custom `--osmium-command`, `--web-assets` and
+read `config/build.local.conf`; pass any custom `--osmium-command`, `--web-assets` and
 `--site-url` explicitly. Its default PBF filters are the normal regional filters.
 For nonstandard filters, use an explicitly prepared JSON request matching the
 source build.

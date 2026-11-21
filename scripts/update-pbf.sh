@@ -2,7 +2,7 @@
 set -eu
 set -f
 
-repo_root=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
+repo_root=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
 cd "$repo_root"
 . "$repo_root/scripts/project-config.sh"
 if [ "${1-}" != "--download" ]; then

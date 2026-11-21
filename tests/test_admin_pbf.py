@@ -15,7 +15,7 @@ def updates(project, tmp_path):
     root = tmp_path / 'checkout'; root.mkdir()
     (root / 'scripts').mkdir()
     (root / 'scripts/project-config.sh').write_text('# fixture\n')
-    (root / 'update-pbf.sh').write_text('''#!/bin/sh
+    (root / 'scripts/update-pbf.sh').write_text('''#!/bin/sh
 set -eu
 . "$RIVERFAHRPLAN_CONFIG"
 printf '%s\\n' "$@"
@@ -137,7 +137,7 @@ def test_unavailable_checkout_rejected(project):
 
 
 def test_update_failure_keeps_log_and_returncode(updates):
-    (updates.project_root / 'update-pbf.sh').write_text('echo "fixture failure" >&2; exit 7\n')
+    (updates.project_root / 'scripts/update-pbf.sh').write_text('echo "fixture failure" >&2; exit 7\n')
     job = updates.submit('pbf_update')
     wait_for(lambda: updates.jobs[job['id']]['status'] == 'failed')
     assert updates.jobs[job['id']]['returncode'] == 7
@@ -145,7 +145,7 @@ def test_update_failure_keeps_log_and_returncode(updates):
 
 
 def test_cancel_update_process_group(updates):
-    (updates.project_root / 'update-pbf.sh').write_text('echo started; sleep 30\n')
+    (updates.project_root / 'scripts/update-pbf.sh').write_text('echo started; sleep 30\n')
     job = updates.submit('pbf_update')
     wait_for(lambda: updates.process is not None)
     updates.cancel(job['id'])
@@ -168,7 +168,7 @@ def test_update_respects_native_build_lock(updates):
 
 
 def test_running_and_cancelling_update_block_further_submissions(updates):
-    script = updates.project_root / 'update-pbf.sh'
+    script = updates.project_root / 'scripts/update-pbf.sh'
     original = script.read_text()
     script.write_text('echo started; sleep 30\n')
     first = updates.submit('pbf_update')
@@ -190,7 +190,7 @@ def test_running_and_cancelling_update_block_further_submissions(updates):
 
 
 def test_failed_update_allows_new_submission(updates):
-    script = updates.project_root / 'update-pbf.sh'
+    script = updates.project_root / 'scripts/update-pbf.sh'
     original = script.read_text()
     script.write_text('exit 7\n')
     first = updates.submit('pbf_update')
@@ -205,7 +205,7 @@ def test_simultaneous_submissions_accept_exactly_one_update(updates):
     from threading import Barrier
     import shlex
     marker = updates.project_root / 'release-update'
-    script = updates.project_root / 'update-pbf.sh'
+    script = updates.project_root / 'scripts/update-pbf.sh'
     script.write_text(script.read_text() + 'while [ ! -f ' + shlex.quote(str(marker)) + ' ]; do sleep 0.05; done\n')
     barrier = Barrier(8)
     def submit():
