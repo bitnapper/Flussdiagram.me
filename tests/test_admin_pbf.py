@@ -49,12 +49,16 @@ def test_update_uses_existing_script_and_private_config_snapshot(updates):
 
 
 def test_queued_selection_survives_configuration_change(updates):
-    # Block the worker until both submissions and the config edit have completed.
+    # A queued update blocks a second submission, even after changing the selection.
     with updates.condition:
         first = updates.submit('pbf_update')
         updates.config.path.write_text("PBF_REGIONS='europe/germany'\n")
-        second = updates.submit('pbf_update')
-    wait_for(lambda: all(updates.jobs[j['id']]['status'] == 'completed' for j in (first, second)))
+        with pytest.raises(ValueError, match='PBF-Update wartet bereits'):
+            updates.submit('pbf_update')
+        assert len(updates.jobs) == 1
+    wait_for(lambda: updates.jobs[first['id']]['status'] == 'completed')
+    second = updates.submit('pbf_update')
+    wait_for(lambda: updates.jobs[second['id']]['status'] == 'completed')
     assert 'europe/dach europe/france' in updates.file(first['id'], 'output.log').read_text()
     assert 'europe/germany' in updates.file(second['id'], 'output.log').read_text()
 
@@ -161,3 +165,63 @@ def test_update_respects_native_build_lock(updates):
         job = updates.submit('pbf_update')
         wait_for(lambda: updates.jobs[job['id']]['status'] == 'failed')
         assert 'Build wird gerade' in updates.jobs[job['id']]['error']
+
+
+def test_running_and_cancelling_update_block_further_submissions(updates):
+    script = updates.project_root / 'update-pbf.sh'
+    original = script.read_text()
+    script.write_text('echo started; sleep 30\n')
+    first = updates.submit('pbf_update')
+    try:
+        wait_for(lambda: updates.process is not None)
+        with pytest.raises(ValueError, match='PBF-Update wartet bereits'):
+            updates.submit('pbf_update')
+        with updates.condition:
+            updates.jobs[first['id']]['cancel_requested'] = True
+            with pytest.raises(ValueError, match='PBF-Update wartet bereits'):
+                updates.submit('pbf_update')
+        assert len(updates.jobs) == 1
+    finally:
+        updates.cancel(first['id'])
+    wait_for(lambda: updates.jobs[first['id']]['status'] == 'cancelled')
+    script.write_text(original)
+    second = updates.submit('pbf_update')
+    wait_for(lambda: updates.jobs[second['id']]['status'] == 'completed')
+
+
+def test_failed_update_allows_new_submission(updates):
+    script = updates.project_root / 'update-pbf.sh'
+    original = script.read_text()
+    script.write_text('exit 7\n')
+    first = updates.submit('pbf_update')
+    wait_for(lambda: updates.jobs[first['id']]['status'] == 'failed')
+    script.write_text(original)
+    second = updates.submit('pbf_update')
+    wait_for(lambda: updates.jobs[second['id']]['status'] == 'completed')
+
+
+def test_simultaneous_submissions_accept_exactly_one_update(updates):
+    from concurrent.futures import ThreadPoolExecutor
+    from threading import Barrier
+    import shlex
+    marker = updates.project_root / 'release-update'
+    script = updates.project_root / 'update-pbf.sh'
+    script.write_text(script.read_text() + 'while [ ! -f ' + shlex.quote(str(marker)) + ' ]; do sleep 0.05; done\n')
+    barrier = Barrier(8)
+    def submit():
+        barrier.wait(timeout=5)
+        try:
+            return updates.submit('pbf_update')
+        except ValueError as exc:
+            return str(exc)
+    try:
+        with ThreadPoolExecutor(max_workers=8) as pool:
+            results = list(pool.map(lambda _: submit(), range(8)))
+        assert sum(isinstance(result, dict) for result in results) == 1
+        assert sum(isinstance(result, str) and 'PBF-Update wartet bereits' in result for result in results) == 7
+        assert len(updates.jobs) == 1
+        assert len([path for path in updates.directory.iterdir() if path.is_dir()]) == 1
+    finally:
+        marker.touch()
+    job = next(result for result in results if isinstance(result, dict))
+    wait_for(lambda: updates.jobs[job['id']]['status'] == 'completed')
