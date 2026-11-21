@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="description" content="Interaktive Übersicht und schematische Darstellung von Fließgewässern">
   <meta name="robots" content="index,follow,max-image-preview:large">
-  <meta name="fediverse:creator" content="@Ogmios@en.osm.town" />
+  <meta name="fediverse:creator" content="@Ogmios@en.osm.town">
   <meta property="og:type" content="website">
   <meta property="og:site_name" content="Flussdiagram.me – World Wide Waterways">
   <meta property="og:title" content="Flussdiagram.me – World Wide Waterways">
@@ -36,10 +36,10 @@
         <span aria-hidden="true">·</span>
         <a href="https://www.wikidata.org/">Wikidata</a>
       </p>
-      <a class="site-title" href="https://flussdiagram.me/">
+      <h1 class="site-heading"><a class="site-title" href="https://flussdiagram.me/">
         <span class="site-tagline">World Wide Waterways:</span>
         Flussdiagram.me
-      </a>
+      </a></h1>
     </div>
     <div class="header-meta">
       <p id="app-status" class="app-status" role="status" aria-live="polite">Daten werden geladen …</p>
@@ -69,7 +69,7 @@
       <section id="overview-view">
         <header class="panel-header">
           <p class="section-label">Kartenausschnitt</p>
-          <h1>Gewässer</h1>
+          <h2 class="view-heading">Gewässer</h2>
           <p class="overview-intro">Erkunde Flüsse auf der Karte: Zoome näher heran und wähle ein Gewässer aus, um sein Flussdiagramm und seine Daten zu sehen.</p>
           <p id="overview-hint" class="panel-hint">Zoome in die Karte, um Gewässer auszuwählen.</p>
         </header>
@@ -78,7 +78,7 @@
           Gewässerdaten werden geladen …
         </p>
         <section id="example-rivers" class="example-rivers" aria-labelledby="example-heading" hidden>
-          <h2 id="example-heading">Zum Ausprobieren</h2>
+          <h3 id="example-heading">Zum Ausprobieren</h3>
           <div id="example-river-links" class="example-river-links"></div>
         </section>
         <div class="river-search">
@@ -92,7 +92,7 @@
 
       <section id="river-view" hidden>
         <header class="river-header">
-          <h1 id="river-name"></h1>
+          <h2 id="river-name" class="view-heading">Gewässer</h2>
           <div class="river-actions">
             <button id="debug-button" class="debug-button" type="button"
                     aria-pressed="false" title="Debug- und QA-Ansicht umschalten">Debug</button>
@@ -106,28 +106,28 @@
           Flussdaten und Diagramm werden geladen …
         </p>
 
-        <div id="diagram" class="diagram" aria-label="Flussdiagramm"></div>
+        <div id="diagram" class="diagram" role="region" aria-label="Flussdiagramm"></div>
         <section id="catchment-section" class="metadata-section" aria-labelledby="catchment-heading" hidden>
-          <h2 id="catchment-heading">Einzugsgebiet und Teilgebiete</h2>
+          <h3 id="catchment-heading">Einzugsgebiet und Teilgebiete</h3>
           <div id="catchment-view"></div>
         </section>
         <div id="river-image" class="river-image" aria-live="polite"></div>
 
         <section class="metadata-section" aria-labelledby="river-data-heading">
-          <h2 id="river-data-heading">Gewässerdaten</h2>
+          <h3 id="river-data-heading">Gewässerdaten</h3>
           <dl id="river-identifiers" class="metadata-list river-identifiers"></dl>
           <dl id="river-metadata" class="metadata-list"></dl>
           <div id="wikidata-metadata" class="wikidata-metadata" aria-live="polite"></div>
         </section>
 
         <section id="object-section" class="metadata-section" aria-labelledby="object-data-heading" hidden>
-          <h2 id="object-data-heading">Ausgewähltes Objekt</h2>
+          <h3 id="object-data-heading">Ausgewähltes Objekt</h3>
           <div id="object-metadata"></div>
         </section>
 
         <section id="debug-section" class="metadata-section debug-section"
                  aria-labelledby="debug-heading" hidden>
-          <h2 id="debug-heading">Debug und QA</h2>
+          <h3 id="debug-heading">Debug und QA</h3>
           <p class="metadata-note">
             Automatisch erkannte Hinweise zur Prüfung; sie verändern weder
             Geometrie noch Klassifikation.
@@ -139,7 +139,7 @@
       </section>
 
       <section id="error-view" class="error-view" role="alert" hidden>
-        <h1>Daten konnten nicht geladen werden</h1>
+        <h2 class="view-heading">Daten konnten nicht geladen werden</h2>
         <p id="error-message"></p>
       </section>
     </aside>
