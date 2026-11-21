@@ -47,7 +47,9 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header('Content-Length', str(len(body)))
         self.send_header('Cache-Control', 'no-store')
         self.send_header('X-Content-Type-Options', 'nosniff')
-        self.send_header('Referrer-Policy', 'no-referrer')
+        # OSM browser tile requests require a Referer; cross-origin sends only the origin.
+        # https://operations.osmfoundation.org/policies/tiles/
+        self.send_header('Referrer-Policy', 'no-referrer' if svg else 'strict-origin-when-cross-origin')
         self.send_header('Content-Security-Policy', "sandbox; default-src 'none'; style-src 'unsafe-inline'" if svg else
             "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https://tile.openstreetmap.org; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'")
         if download:
