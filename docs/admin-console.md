@@ -80,6 +80,19 @@ riverfahrplan-admin --output dist-dach \
 ```
 
 Dies ist eine SVG-Neuausgabe des vorhandenen Modells, keine neue OSM-Auswertung.
+Die Integrationstests können beide SVG-Aufträge mit einem echten Rust-Worker
+prüfen. Dazu den Pfad auf das vorhandene Binary setzen:
+
+```sh
+RIVERFAHRPLAN_TEST_RUST_COMMAND="$PWD/rust/catalogue-geometry/target/release/riverfahrplan-catalogue-geometry" \
+  python -m pytest -q tests/test_admin_svg.py
+```
+
+Die beiden nativen Fälle verwenden gespeicherte Testmodelle für ein Fließgewässer
+und eine Wasserfläche mit derselben Q-Kennung. Sie durchlaufen die Auftragsliste,
+prüfen die erzeugten SVGs und den unveränderten Buildbestand. Ohne diese
+Umgebungsvariable werden nur diese beiden Fälle übersprungen. Es werden keine
+PBF-Dateien benötigt oder Regionalbuilds gestartet.
 Ein Auftrag kopiert sein Eingabemodell in sein eigenes Arbeitsverzeichnis und
 schreibt dort `preview.svg`. Das veröffentlichte SVG sowie Manifest und
 Build-Cache werden nicht ersetzt. Vorhandene Diagramme stehender Gewässer sind

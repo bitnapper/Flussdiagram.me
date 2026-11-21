@@ -1,7 +1,9 @@
 """Saved SVG previews use exact typed artifacts and leave the build unchanged."""
 import hashlib
 import json
+import os
 from pathlib import Path
+import time
 from xml.etree import ElementTree
 
 import pytest
@@ -124,3 +126,37 @@ def test_native_render_uses_saved_ports_and_geometric_center(tmp_path, monkeypat
     assert data['center'] == [10.5, 50.5]
     assert primary == 'Q10' and path == output
     assert options == {'allow_unresolved':True, 'backend':'rust', 'rust_command':worker}
+
+
+@pytest.mark.skipif(not os.environ.get('RIVERFAHRPLAN_TEST_RUST_COMMAND'),
+                    reason='RIVERFAHRPLAN_TEST_RUST_COMMAND must point to a real native worker')
+@pytest.mark.parametrize('kind', ['river', 'waterbody'])
+def test_svg_job_with_real_native_worker(lake, kind):
+    """Exercise the actual subprocess and XML output, without a mock or PBF."""
+    from riverfahrplan.model import RiverModel
+    if kind == 'river':
+        model = RiverModel(wikidata_id='Q1', name='Testfluss', mouth_node_id=1,
+                           source_node_id=2, main_length_km=1, main_path=[1, 2])
+        (lake.site / 'rivers/Q1/river.json').write_text(json.dumps(model.as_dict()))
+    before = {str(p): hashlib.sha256(p.read_bytes()).hexdigest()
+              for p in lake.root.rglob('*') if p.is_file()}
+    manager = JobManager(lake, rust_command=Path(os.environ['RIVERFAHRPLAN_TEST_RUST_COMMAND']))
+    try:
+        identity = 'waterbody:Q1' if kind == 'waterbody' else 'Q1'
+        job = manager.submit('svg', identity)
+        deadline = time.monotonic() + 30
+        while time.monotonic() < deadline and manager.jobs[job['id']]['status'] in {'queued', 'running'}:
+            time.sleep(.02)
+        result = manager.jobs[job['id']]
+        log = (manager.directory / job['id'] / 'output.log')
+        assert result['status'] == 'completed', (result['error'], log.read_text() if log.exists() else '')
+        svg = ElementTree.fromstring(manager.file(job['id'], 'preview.svg').read_text())
+        ns = '{http://www.w3.org/2000/svg}'
+        title = svg.findtext(ns + 'title')
+        assert ('Testsee' if kind == 'waterbody' else 'Testfluss') in title
+        if kind == 'waterbody':
+            assert len(svg.findall(ns + 'a')) == 2
+        assert before == {str(p): hashlib.sha256(p.read_bytes()).hexdigest()
+                          for p in lake.root.rglob('*') if p.is_file()}
+    finally:
+        manager.close()
