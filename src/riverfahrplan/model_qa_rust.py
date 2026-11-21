@@ -61,7 +61,7 @@ def collect(dataset, result, model, *, backend, rust_command, reference, retaine
                                           ("unresolved_side_stream_components", "terminal_connection_diagnostics", "incomplete_side_stream_paths")
                                           if key in model.metadata}}}
     fields = {"code", "message", "severity", "wikidata_id", "object_type", "osm_id", "details"}
-    codes = {"multiple_main_relations", "missing_main_relation_members", "duplicate_main_relation_members",
+    codes = {"missing_mouth_receiver", "multiple_main_relations", "missing_main_relation_members", "duplicate_main_relation_members",
              "unsupported_main_waterway_type", "missing_main_way_nodes", "disconnected_main_relation",
              "missing_mouth_relation_member", "missing_spring_relation_members",
              "side_network_reversed_canal_way", "side_network_cycle", "side_network_too_large", "side_network_path_limit",
@@ -87,7 +87,8 @@ def collect(dataset, result, model, *, backend, rust_command, reference, retaine
                     or type(f["severity"]) is not str or f["severity"] not in {"warning", "error"}
                     or f["wikidata_id"] != model.wikidata_id
                     or f["object_type"] is not None and type(f["object_type"]) is not str
-                    or f["object_type"] not in {None, "way", "relation"}
+                    or f["object_type"] not in {None, "way", "relation", "node"}
+                    or (f["object_type"] == "node") != (f["code"] == "missing_mouth_receiver")
                     or f["osm_id"] is not None and type(f["osm_id"]) is not int
                     or f["details"] is not None and type(f["details"]) is not dict):
                 raise ValueError("invalid model QA finding")
