@@ -263,6 +263,15 @@ async function select(key) {
         make("p", row.entity_kind === "waterbody" ? "Stehendes Gewässer" : "Fließgewässer", "muted"),
       );
     if (row.reason) detail.append(make("p", row.reason));
+    if (row.explanation) {
+      detail.append(make("p", row.explanation));
+      const technical = make("details");
+      technical.append(
+        make("summary", "Technische Fehlermeldung"),
+        make("pre", row.technical_reason),
+      );
+      detail.append(technical);
+    }
     const links = make("div", undefined, "links");
     if (row.identity?.startsWith("Q"))
       links.append(
@@ -270,6 +279,7 @@ async function select(key) {
       );
     for (const [kind, ids] of [
       ["relation", row.entry.osm_relation_ids],
+      ["node", row.entry.osm_node_ids],
       ["way", row.entry.osm_way_ids],
     ])
       for (const id of (ids || []).slice(0, 8))
@@ -280,6 +290,13 @@ async function select(key) {
               `https://www.openstreetmap.org/${kind}/${id}`,
             ),
           );
+    if (
+      ![row.entry.osm_relation_ids, row.entry.osm_way_ids, row.entry.osm_node_ids]
+        .some(ids => ids?.length)
+    )
+      detail.append(
+        make("p", "Im vorhandenen Build sind diesem Eintrag keine OSM-Objekte zugeordnet.", "muted"),
+      );
     if (row.artifacts.river_json)
       links.append(link("Gewässermodell", row.artifacts.river_json));
     detail.append(links);

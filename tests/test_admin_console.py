@@ -349,3 +349,88 @@ def test_http_artifacts_with_same_osm_identity(http):
     assert code == 200 and json.loads(body)['entity_kind'] == 'waterbody'
     code, _, body = call('/artifact/Q1/river_json')
     assert code == 200 and json.loads(body)['name'] == 'Testfluss'
+
+
+
+def test_failed_qid_uses_catalogue_osm_objects_even_with_known_bounds(project):
+    # Synthetic fixture for the Q20826111 failure shape; no published model exists.
+    write(project.root / 'build-report.json', {'rivers': [{
+        'river_id': 'Q20826111', 'status': 'error', 'bbox': [1, 2, 3, 4],
+        'facts': {'osm_way_ids': [101]},
+        'error': {'phase': 'main_path', 'message': 'No main-river edges were found'},
+        'diagnostics': {'selected_main_way_ids': [101]}}]})
+    write(project.site / 'catalogue.geojson', {'features': [{
+        'id': 'Q20826111', 'properties': {
+            'wikidata_id': 'Q20826111', 'name': 'Prüfbach',
+            'osm_relation_ids': [99, 99, -1, True, 'invalid'],
+            'osm_way_ids': [102]}}]})
+    project.reload()
+    detail = project.detail('object:Q20826111')
+    assert detail['entry']['osm_relation_ids'] == [99]
+    assert detail['entry']['osm_way_ids'] == [101, 102]
+    assert detail['bbox'] == [1, 2, 3, 4]
+    assert detail['name'] == 'Prüfbach'
+    assert detail['artifacts'] == {}
+    assert detail['reason'] == 'Kein nutzbarer Hauptlauf gefunden'
+    assert 'geladenen Daten' in detail['explanation']
+    assert detail['technical_reason'] == 'No main-river edges were found'
+    assert detail['details']['diagnostics']['selected_main_way_ids'] == [101]
+    assert project.filtered({'q': 'No main-river edges', 'status': 'problems'})
+
+
+def test_failed_osm_only_identity_links_without_manifest_or_catalogue(project):
+    write(project.root / 'build-report.json', {'rivers': [
+        {'river_id': 'R987', 'status': 'error', 'message': 'Unbekannter Fehler'},
+        {'river_id': 'W654', 'status': 'error', 'facts': {'osm_node_ids': [12, 12, 0]}}]})
+    (project.site / 'catalogue.geojson').unlink()
+    project.reload()
+    relation = project.detail('object:R987')
+    assert relation['entry']['osm_relation_ids'] == [987]
+    assert relation['reason'] == 'Unbekannter Fehler'
+    assert relation['explanation'] is None
+    way = project.detail('object:W654')
+    assert way['entry']['osm_way_ids'] == [654]
+    assert way['entry']['osm_node_ids'] == [12]
+
+
+def test_qid_never_becomes_an_osm_id(project):
+    project.reload()
+    detail = project.detail('object:Q4')
+    assert all(detail['entry'][key] == [] for key in ('osm_relation_ids', 'osm_way_ids', 'osm_node_ids'))
+
+
+def test_catalogue_osm_objects_keep_waterbody_namespace(project, tmp_path):
+    write(project.site / 'catalogue.geojson', {'features': [
+        {'id': 'Q3', 'bbox': [1, 2, 3, 4], 'properties': {'osm_relation_ids': [123]}},
+        {'id': 'Q3', 'properties': {'entity_kind': 'waterbody', 'osm_relation_ids': [456]}}]})
+    project.reload()
+    assert project.detail('object:Q3')['entry']['osm_relation_ids'] == [123]
+    report = tmp_path / 'water-review.json'
+    write(report, [{'river_id': 'Q3', 'entity_kind': 'waterbody', 'reason': 'Prüfen'}])
+    project.add_report(report); project.reload()
+    assert project.detail('report:0:0')['entry']['osm_relation_ids'] == [456]
+
+
+def test_review_ids_merge_build_facts_and_explicit_csv_fields(project, tmp_path):
+    write(project.root / 'build-report.json', {'rivers': [
+        {'river_id': 'Q3', 'status': 'error', 'facts': {'osm_relation_ids': [44]}}]})
+    report = tmp_path / 'objects.csv'
+    report.write_text('qid,osm_way_ids,reason\nQ3,"[55, 55, -1]",Prüfen\n', encoding='utf-8')
+    project.add_report(report); project.reload()
+    detail = project.detail('report:0:0')
+    assert detail['entry']['osm_relation_ids'] == [44]
+    assert detail['entry']['osm_way_ids'] == [55]
+
+
+def test_http_failed_object_exposes_osm_links_and_explanation(http):
+    server, call = http
+    write(server.project.root / 'build-report.json', {'rivers': [{
+        'river_id': 'Q20826111', 'status': 'error',
+        'osm_relation_ids': [99],
+        'message': 'No main-river edges were found'}]})
+    code, _, body = call('/api/object?key=object:Q20826111')
+    detail = json.loads(body)
+    assert code == 200
+    assert detail['entry']['osm_relation_ids'] == [99]
+    assert detail['reason'] == 'Kein nutzbarer Hauptlauf gefunden'
+    assert detail['technical_reason'] == 'No main-river edges were found'
