@@ -1,6 +1,11 @@
 """Shared OSM water feature classification and relation selection."""
 
 
+def water_area_event_kind(water):
+    """Area subtypes represented as an event rather than a standing-water span."""
+    return {"fish_pass": "fish_pass"}.get(water)
+
+
 def is_flowing_water_area(tags):
     """Recognize mapped water surfaces of flowing watercourses."""
     return tags.get("water") in {"river", "stream", "canal"} or tags.get("waterway") == "riverbank"

@@ -520,10 +520,10 @@ fn finish(r: Finish) -> Result<Value, String> {
                     osm_id: Some(p.osm_id),
                 };
                 if assigned.contains(&identity)
-                    || !matches!(
+                    || (!matches!(
                         p.kind.as_str(),
                         "lake" | "pond" | "reservoir" | "basin" | "water"
-                    )
+                    ) && crate::raw::area_event_kind(&p.kind).is_none())
                     || p.upstream_km <= p.downstream_km
                 {
                     continue;
@@ -542,15 +542,18 @@ fn finish(r: Finish) -> Result<Value, String> {
                     let span = side.end_distance_km - start;
                     start + middle * 1000. / route.total_m * span
                 };
-                let label = p
-                    .label
-                    .as_ref()
-                    .filter(|s| !s.is_empty())
-                    .map_or(p.kind.as_str(), String::as_str);
+                let label = p.label.as_ref().filter(|s| !s.is_empty()).map_or(
+                    if crate::raw::area_event_kind(&p.kind).is_some() {
+                        ""
+                    } else {
+                        p.kind.as_str()
+                    },
+                    String::as_str,
+                );
                 let mut event = point(
                     None,
                     project(side_km, f.total_m, f.outlet_km, f.inlet_km),
-                    "waterbody",
+                    crate::raw::area_event_kind(&p.kind).unwrap_or("waterbody"),
                     label,
                     &p.object_type,
                     Some(p.osm_id),

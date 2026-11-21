@@ -66,6 +66,12 @@ pub(super) fn catalogue(value: &str) -> bool {
 pub(super) fn flowing_area(water: &str, waterway: &str) -> bool {
     matches!(water, "river" | "stream" | "canal") || waterway == "riverbank"
 }
+pub(super) fn area_event_kind(water: &str) -> Option<&'static str> {
+    match water {
+        "fish_pass" => Some("fish_pass"),
+        _ => None,
+    }
+}
 pub(super) fn waterway(r: &Relation) -> bool {
     !matches!(tag(&r.tags, "waterway"), "weir" | "dam" | "security_lock")
         && !matches!(tag(&r.tags, "barrier"), "weir" | "dam")

@@ -48,6 +48,28 @@ fn event(raw: &Value, node: Value, object_type: &str, osm: Value, method: Value)
     }
     value
 }
+fn split_area_passages(passages: Vec<Value>) -> Result<(Vec<Value>, Vec<Value>), String> {
+    let (mut waters, mut events) = (Vec::new(), Vec::new());
+    for p in passages {
+        if let Some(kind) = crate::raw::area_event_kind(p["kind"].as_str().unwrap_or("")) {
+            let mut raw = p.clone();
+            raw["km"] = json!((number(&p["downstream_km"])? + number(&p["upstream_km"])?) / 2.);
+            raw["kind"] = json!(kind);
+            raw["label"] = json!(p["label"].as_str().unwrap_or(""));
+            raw["matched_km_range"] = json!([p["downstream_km"], p["upstream_km"]]);
+            events.push(event(
+                &raw,
+                Value::Null,
+                p["object_type"].as_str().ok_or("missing area type")?,
+                p["osm_id"].clone(),
+                p["match_method"].clone(),
+            ));
+        } else {
+            waters.push(p);
+        }
+    }
+    Ok((waters, events))
+}
 pub(super) fn build(
     data: &pbf::Imported,
     state: &Value,
@@ -150,6 +172,7 @@ pub(super) fn build(
     // Polygon plans and GEOS route state are no longer needed by later stages.
     drop(plans);
     drop(polygon_route);
+    let (passages, area_events) = split_area_passages(passages)?;
     let edges: HashMap<_, _> = array(&state["graph"]["edges"])?
         .iter()
         .map(|e| {
@@ -191,6 +214,7 @@ pub(super) fn build(
             )
         })
         .collect();
+    projected.extend(area_events);
     let short_segments: Vec<_> = segments
         .iter()
         .map(|s| json!({"nodes":s["nodes"],"start_distance_m":s["start_distance_m"]}))

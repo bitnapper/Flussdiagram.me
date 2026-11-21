@@ -21,6 +21,7 @@ from .passages import (
     find_passages,
     project_way_events,
     snap_dams_to_passage_boundaries,
+    split_area_passages,
 )
 from .side_networks import (
     branch_side,
@@ -36,7 +37,7 @@ from .path_events import main_path_events
 from .network_projection import project_network_node_features as _project_network_node_features
 from .transfers import find_transfers
 from .water_features import (
-    water_kind, waterway_relation_for_ways, waterway_relation_index,
+    water_kind, water_area_event_kind, waterway_relation_for_ways, waterway_relation_index,
 )
 
 
@@ -374,7 +375,8 @@ def _attach_side_features_python(dataset, result, branches, main_nodes, main_eve
                 backend=passages_backend, polygons_backend=polygons_backend, rust_command=rust_command,
             ):
                 identity = (passage.object_type, passage.osm_id)
-                if (identity in assigned_events or passage.kind not in {"lake", "pond", "reservoir", "basin", "water"}
+                area_event_kind = water_area_event_kind(passage.kind)
+                if (identity in assigned_events or (passage.kind not in {"lake", "pond", "reservoir", "basin", "water"} and not area_event_kind)
                         or passage.upstream_km <= passage.downstream_km):
                     continue
                 # Convert true route distances into the existing side-spine
@@ -390,8 +392,8 @@ def _attach_side_features_python(dataset, result, branches, main_nodes, main_eve
                 else:
                     side_km = middle
                 parent.side_events.append(RiverEvent(
-                    node_id=None, km=project(side_km), kind="waterbody",
-                    label=passage.label or passage.kind,
+                    node_id=None, km=project(side_km), kind=area_event_kind or "waterbody",
+                    label=passage.label or ('' if area_event_kind else passage.kind),
                     object_type=passage.object_type, osm_id=passage.osm_id,
                     match_method=passage.match_method,
                     matched_node_ids=passage.matched_node_ids,
@@ -736,6 +738,7 @@ def build_river_model(dataset, result, wikidata_id, stage_timings=None,
     mark("source_waterbody_seconds")
     passages = find_passages(dataset, path, distances, source_waterbody,
                              backend=passages_backend, polygons_backend=polygons_backend, rust_command=rust_command)
+    passages, area_events = split_area_passages(passages)
     mark("passages_seconds")
     if stage_timings is not None:
         stage_timings["waterbodies_and_passages_seconds"] = round(
@@ -749,6 +752,7 @@ def build_river_model(dataset, result, wikidata_id, stage_timings=None,
         events,
         backend=projection_backend, rust_command=rust_command,
     )
+    projected_events.extend(area_events)
     projected_events.extend(project_way_events(
         dataset,
         path,
