@@ -302,7 +302,15 @@ def test_watercourse_and_waterbody_sharing_identity(project, tmp_path, ident, wa
         (jobs.directory / job['id']).mkdir()
         jobs.command(job)
         assert json.loads((jobs.directory / job['id'] / 'model.json').read_text())['kind'] == 'river'
-        with pytest.raises(ValueError): jobs.validate('svg', 'waterbody:' + ident, {})
+        water_job = dict(id=uuid.uuid4().hex, action='svg', identity='waterbody:' + ident, options={})
+        (jobs.directory / water_job['id']).mkdir()
+        command = jobs.command(water_job)
+        assert 'riverfahrplan.admin_svg' in command
+        assert 'riverfahrplan.cli' not in command
+        directory = jobs.directory / water_job['id']
+        assert json.loads((directory / 'model.json').read_text())['kind'] == 'waterbody'
+        assert json.loads((directory / 'geometry.geojson').read_text())['kind'] == 'waterbody'
+        assert json.loads((jobs.directory / job['id'] / 'model.json').read_text())['kind'] == 'river'
     finally:
         jobs.close()
 
