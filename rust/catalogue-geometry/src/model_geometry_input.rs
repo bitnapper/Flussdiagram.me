@@ -48,8 +48,7 @@ fn rule_match(tags: &raw::Tags, rules: &[[String; 3]]) -> bool {
 }
 fn water(tags: &raw::Tags) -> bool {
     (raw::tag(tags, "natural") == "water" || !raw::tag(tags, "water").is_empty())
-        && !matches!(raw::tag(tags, "water"), "river" | "stream")
-        && raw::tag(tags, "waterway") != "riverbank"
+        && !raw::flowing_area(raw::tag(tags, "water"), raw::tag(tags, "waterway"))
 }
 pub(crate) fn passages(
     data: &pbf::Imported,
@@ -204,4 +203,75 @@ pub(crate) fn crossings(
     packet["nodes"] = Value::Array(nodes(data, &selected_nodes));
     packet["ways"] = Value::Array(ways);
     Ok(packet)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn retained_passage_packet_excludes_canal_beds_but_keeps_lakes() {
+        for kind in ["river", "stream", "canal", "lake", "pond", "reservoir"] {
+            let tags = raw::Tags::from([
+                ("natural".into(), "water".into()),
+                ("water".into(), kind.into()),
+            ]);
+            let data = pbf::Imported {
+                nodes: Default::default(),
+                ways: [(
+                    100,
+                    raw::RawWay {
+                        id: 100,
+                        nodes: vec![1, 2, 3, 1],
+                        tags: tags.clone(),
+                        name_key: String::new(),
+                    },
+                )]
+                .into(),
+                relations: [(
+                    200,
+                    raw::Relation {
+                        id: 200,
+                        tags: tags
+                            .into_iter()
+                            .chain([("type".into(), "multipolygon".into())])
+                            .collect(),
+                        members: vec![raw::Member {
+                            kind: "way".into(),
+                            r#ref: Some(100),
+                            role: Some("outer".into()),
+                        }],
+                    },
+                )]
+                .into(),
+                node_tags: Default::default(),
+                tag_orders: None,
+                order: Some(pbf::DatasetOrder {
+                    nodes: vec![],
+                    ways: vec![100],
+                    relations: vec![200],
+                }),
+            };
+            let kept = usize::from(matches!(kind, "lake" | "pond" | "reservoir"));
+            for relation in [false, true] {
+                let packet = passages(
+                    &data,
+                    &[],
+                    if relation { &[200] } else { &[] },
+                    &[100],
+                    &HashSet::new(),
+                )
+                .unwrap();
+                assert_eq!(
+                    packet["ways"].as_array().unwrap().len(),
+                    kept,
+                    "{kind} relation={relation}"
+                );
+                assert_eq!(
+                    packet["relations"].as_array().unwrap().len(),
+                    if relation { kept } else { 0 }
+                );
+            }
+        }
+    }
 }

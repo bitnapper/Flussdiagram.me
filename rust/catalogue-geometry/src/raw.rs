@@ -62,6 +62,10 @@ pub(super) fn flowing(value: &str) -> bool {
 pub(super) fn catalogue(value: &str) -> bool {
     flowing(value) && value != "fish_pass"
 }
+/// Watercourse surfaces are riverbeds, not standing-water passages or terminals.
+pub(super) fn flowing_area(water: &str, waterway: &str) -> bool {
+    matches!(water, "river" | "stream" | "canal") || waterway == "riverbank"
+}
 pub(super) fn waterway(r: &Relation) -> bool {
     !matches!(tag(&r.tags, "waterway"), "weir" | "dam" | "security_lock")
         && !matches!(tag(&r.tags, "barrier"), "weir" | "dam")
