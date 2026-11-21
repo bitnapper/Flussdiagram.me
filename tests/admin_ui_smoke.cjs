@@ -118,6 +118,7 @@ const allRows = [
     bbox: [10, 50, 11, 51],
   },
 ];
+allRows.push({key: "object:waterbody:Q1", identity: "Q1", entry_id: "waterbody:Q1", name: "Testsee", entity_kind: "waterbody", status: "published", source: "Build", reason: "", bbox: [10,50,11,51]});
 let jobs = [],
   posted = null,
   geometryCount = 0;
@@ -131,10 +132,10 @@ async function fetch(url, options) {
   if (path.pathname === "/api/summary")
     return result({
       build: "/test/dist",
-      counts: { published: 1, error: 1, review: 1 },
+      counts: { published: 2, error: 1, review: 1 },
       sources: ["Build", "review.csv"],
       warnings: [],
-      total: 3,
+      total: 4,
       unmapped: 1,
       rebuild_enabled: true,
       build_enabled: true,
@@ -180,6 +181,10 @@ async function fetch(url, options) {
       entry: { osm_relation_ids: [99], osm_way_ids: [101], osm_node_ids: [42] },
       artifacts: {},
     });
+  if (path.pathname === "/api/object" && path.searchParams.get("key") === "object:waterbody:Q1")
+    return result({...allRows[3], entry: {entity_kind: "waterbody"}, artifacts: {
+      river_json: "/artifact/waterbody:Q1/river_json", geojson: "/artifact/waterbody:Q1/geojson"
+    }});
   if (path.pathname === "/api/object")
     return result({
       ...allRows[2],
@@ -364,6 +369,17 @@ async function until(predicate) {
   assert.equal(ids.get("build-replace").checked, false);
   assert.equal(ids.get("build-start").disabled, true);
   assert.match(ids.get("job-list").textContent, /Vollständiger Build/);
+  ids.get("search").value = "";
+  ids.get("search").oninput();
+  await until(() => ids.get("record-list").children.length === 4);
+  await ids.get("record-list").children.find(e => e.textContent.includes("Testsee")).onclick();
+  const lakeSvg = flatten(ids.get("detail")).find(e => e.tag === "button" && e.textContent === "SVG-Vorschau zeichnen");
+  assert.ok(lakeSvg);
+  assert.ok(!flatten(ids.get("detail")).some(e => e.tag === "label" && e.textContent === "Layout"));
+  await lakeSvg.onclick();
+  assert.equal(posted.action, "svg");
+  assert.equal(posted.identity, "waterbody:Q1");
+  assert.deepEqual(posted.options, {});
   console.log(
     "Admin UI fixture flow passed: selection, geometry, preview job, log, filters.",
   );
