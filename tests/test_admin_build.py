@@ -60,12 +60,11 @@ def test_invalid_build_requests_rejected(builds, ident, options):
     with pytest.raises(ValueError): builds.submit('build', ident, options)
 
 
-@pytest.mark.parametrize('change', ['different_output', 'missing_regions', 'dynamic'])
+@pytest.mark.parametrize('change', ['different_output', 'missing_regions'])
 def test_unusable_config_rejected_before_queueing(builds, change):
     text = builds.config.path.read_text()
     if change == 'different_output': text = text.replace('dist-test', 'dist-other')
     if change == 'missing_regions': text = text.replace('europe/dach', '')
-    if change == 'dynamic': text += 'BUILD_JOBS=$(echo 2)\n'
     builds.config.path.write_text(text)
     with pytest.raises(ValueError): builds.submit('build', options={'mode': 'incremental'})
     assert not builds.listing()
@@ -130,7 +129,8 @@ def test_empty_build_directory_can_switch_to_native_site(tmp_path):
 
 @pytest.mark.parametrize('mode', ['full', 'incremental'])
 @pytest.mark.parametrize('engine', ['python', 'rust'])
-def test_real_build_script_cleanup_and_modes_with_fake_backend(builds, monkeypatch, mode, engine):
+@pytest.mark.parametrize('shell', [False,True])
+def test_real_build_script_cleanup_and_modes_with_fake_backend(builds, monkeypatch, mode, engine, shell):
     # Execute the unmodified operational script, substituting only the expensive backend.
     repo = Path(__file__).parents[1]
     root = builds.project_root
@@ -153,6 +153,9 @@ print('BACKEND',*sys.argv[1:])
         stream.write(f'BUILD_RUST_COMMAND={worker}\nBUILD_RUNTIME_CONFIG={runtime}\n')
     text = builds.config.path.read_text().replace('BUILD_ENGINE=python', f'BUILD_ENGINE={engine}')
     builds.config.path.write_text(text)
+    if shell:
+        with builds.config.path.open('a') as stream:
+            stream.write('BUILD_JOBS=$(printf 2)\nBUILD_RUST_COMMAND="$PWD/fake-worker"\n')
     pbf = root / 'var/pbf/dach-latest.osm.pbf'; pbf.parent.mkdir(parents=True); pbf.write_bytes(b'fixture')
     old = builds.project.root / 'old.txt'; old.write_text('previous build')
     monkeypatch.setenv('PATH', str(binary) + os.pathsep + os.environ['PATH'])
@@ -215,3 +218,71 @@ def test_zero_exit_without_manifest_is_not_reported_as_completed(builds):
     job = builds.submit('build', options={'mode': 'full', 'replace': True})
     wait_for(lambda: builds.jobs[job['id']]['status'] == 'failed')
     assert 'ohne Manifest' in builds.jobs[job['id']]['error']
+
+
+def shell_configuration(builds, extra=''):
+    shutil.copyfile(Path(__file__).parents[1] / 'scripts/project-config.sh',
+                    builds.project_root / 'scripts/project-config.sh')
+    with builds.config.path.open('a') as stream:
+        stream.write('BUILD_JOBS=$(printf 2)\nBUILD_RUST_COMMAND="$PWD/bin/worker"\n' + extra)
+
+
+@pytest.mark.parametrize('mode', ['full','incremental'])
+def test_shell_config_is_resolved_once_inside_job_and_preserves_environment(builds, mode):
+    marker = builds.project_root / 'evaluated'
+    shell_configuration(builds, f'printf x >> {shlex.quote(str(marker))}\necho config-banner\nEXTRA_SETTING=preserved\n')
+    assert builds.config.snapshot()['read_only'] and not marker.exists()
+    with (builds.project_root / 'build.sh').open('a') as stream:
+        stream.write('printf "extra=%s\\nworker=%s\\n" "$EXTRA_SETTING" "$BUILD_RUST_COMMAND"\n')
+    with builds.condition:
+        job=builds.submit('build',options={'mode':mode,'replace':mode=='full'})
+        assert not marker.exists()
+        builds.config.path.write_text('exit 73\n')
+    wait_for(lambda: builds.jobs[job['id']]['status'] in {'completed','failed'})
+    assert builds.jobs[job['id']]['status']=='completed', builds.jobs[job['id']]
+    assert marker.read_text()=='x'
+    log=builds.file(job['id'],'output.log').read_text()
+    assert 'config-banner' in log and 'jobs=2' in log
+    assert 'extra=preserved' in log and f'worker={builds.project_root}/bin/worker' in log
+    assert ('args=--incremental\n' if mode=='incremental' else 'args=\n') in log
+    for name in ('build-source.conf','build.conf'):
+        path=builds.directory / job['id'] / name
+        assert path.stat().st_mode & 0o777 == 0o600
+        with pytest.raises(ValueError): builds.file(job['id'],name)
+
+
+@pytest.mark.parametrize('mode', ['full','incremental'])
+def test_shell_output_mismatch_fails_before_build_or_cleanup(builds, mode):
+    shell_configuration(builds, 'target=dist-other\nBUILD_OUTPUT="$target"\n')
+    marker=builds.project.root/'keep'; marker.write_text('old build')
+    started=builds.project_root/'started'
+    (builds.project_root/'build.sh').write_text(f'touch {shlex.quote(str(started))}\n')
+    job=builds.submit('build',options={'mode':mode,'replace':mode=='full'})
+    wait_for(lambda: builds.jobs[job['id']]['status']=='failed')
+    assert marker.read_text()=='old build' and not started.exists()
+    assert 'BUILD_OUTPUT muss dem geöffneten Build entsprechen' in builds.file(job['id'],'output.log').read_text()
+
+
+def test_shell_errors_are_visible_in_job_log(builds):
+    shell_configuration(builds,'echo configuration-failed >&2\nexit 17\n')
+    job=builds.submit('build',options={'mode':'incremental'})
+    wait_for(lambda: builds.jobs[job['id']]['status']=='failed')
+    assert builds.jobs[job['id']]['returncode']==17
+    assert 'configuration-failed' in builds.file(job['id'],'output.log').read_text()
+
+
+def test_shell_config_resolution_can_be_cancelled_before_build(builds):
+    shell_configuration(builds,'echo evaluation-started\nsleep 30\n')
+    job=builds.submit('build',options={'mode':'incremental'})
+    log=builds.directory/job['id']/'output.log'
+    wait_for(lambda: log.exists() and 'evaluation-started' in log.read_text())
+    builds.cancel(job['id'])
+    wait_for(lambda: builds.jobs[job['id']]['status']=='cancelled')
+    assert not (builds.directory/job['id']/'build.conf').exists()
+
+
+def test_shell_exit_zero_does_not_report_an_unstarted_build_as_completed(builds):
+    shell_configuration(builds,'exit 0\n')
+    job=builds.submit('build',options={'mode':'incremental'})
+    wait_for(lambda: builds.jobs[job['id']]['status']=='failed')
+    assert 'Build wurde nicht gestartet' in builds.file(job['id'],'output.log').read_text()

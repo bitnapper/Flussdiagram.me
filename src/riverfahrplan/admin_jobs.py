@@ -238,28 +238,22 @@ class JobManager:
         return bool(self.config and self.project_root and (self.project_root / 'build.sh').is_file()
                     and (self.project_root / 'scripts/project-config.sh').is_file())
 
-    def build_settings(self, mode):
-        snapshot = self.config.snapshot()
-        if snapshot['read_only']:
-            raise ValueError('Build benötigt einfache Zuweisungen in der Build-Konfiguration')
-        values = {field['key']: field['value'] for field in snapshot['fields']}
+    def build_configuration(self, mode):
+        from .admin_config import effective, parse
+        raw, _, _ = self.config.read()
+        _, values, _, warnings = parse(raw.decode('utf-8'))
+        if warnings:
+            # Reading/queueing must never evaluate trusted shell code. Resolve it
+            # in the explicit job, then check the actual output before build.sh.
+            return None, raw
+        values = effective(values)
         self.check_build_settings(values, mode)
         values['BUILD_OUTPUT'] = str(self.project.root)
-        return values
+        return values, None
 
     def check_build_settings(self, values, mode):
-        from .admin_config import KEYS, validate
-        if not isinstance(values, dict) or set(values) != KEYS:
-            raise ValueError('Ungültige Build-Einstellungen')
-        validate(values)
-        output = Path(values['BUILD_OUTPUT'])
-        output = (self.project_root / output).resolve()
-        if output != self.project.root:
-            raise ValueError('BUILD_OUTPUT muss dem geöffneten Build entsprechen; Konfiguration oder --output anpassen')
-        if not values['PBF_REGIONS'].split():
-            raise ValueError('Zuerst PBF_REGIONS unter Build-Einstellungen speichern')
-        if mode == 'full' and (output.parent != self.project_root or not output.name.startswith('dist-') or output.name == 'dist-'):
-            raise ValueError('Vollständiger Build benötigt einen dist-*-Ordner direkt im Projekt-Checkout')
+        from .admin_config import validate_build_settings
+        validate_build_settings(values, mode, self.project_root, self.project.root)
 
     @property
     def pbf_update_enabled(self):
@@ -292,7 +286,7 @@ class JobManager:
             raise ValueError('Ungültige Optionen')
         self.validate(action, ident, options)
         configuration, regions = self.pbf_configuration() if action == 'pbf_update' else (None, None)
-        settings = self.build_settings(options['mode']) if action == 'build' else None
+        settings, build_source = self.build_configuration(options['mode']) if action == 'build' else (None, None)
         with self.condition:
             if action in {'pbf_update', 'upload'} and any(j['action'] == action and j['status'] in {'queued', 'running'}
                                               for j in self.jobs.values()):
@@ -308,6 +302,10 @@ class JobManager:
                 job['build_settings'] = settings
             directory = self.directory / job['id']
             directory.mkdir(mode=0o700)
+            if build_source is not None:
+                with (directory / 'build-source.conf').open('xb') as stream:
+                    os.fchmod(stream.fileno(), 0o600)
+                    stream.write(build_source)
             if configuration is not None:
                 with (directory / 'pbf-update.conf').open('xb') as stream:
                     os.fchmod(stream.fileno(), 0o600)
@@ -335,6 +333,11 @@ class JobManager:
             if options['dry_run']:
                 command.append('--dry-run')
         elif action == 'build':
+            if (directory / 'build-source.conf').exists():
+                safe_file(directory, 'build-source.conf')
+                return [sys.executable, '-m', 'riverfahrplan.admin_build',
+                        '--project-root', str(self.project_root), '--output', str(self.project.root),
+                        '--job-dir', str(directory), '--mode', options['mode']]
             settings = job.get('build_settings')
             self.check_build_settings(settings, options['mode'])
             with (directory / 'build.conf').open('x', encoding='utf-8') as stream:

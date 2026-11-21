@@ -365,10 +365,23 @@ Unter **Aufträge → Bestand neu bauen** kann zwischen **Inkrementell** und
 konfigurierte Python-Engine behalten ihren bisherigen Skriptablauf einschließlich
 des optionalen Einzugsgebietsimports. Es wird kein PBF-Download vorgeschaltet.
 
-Die bekannten Build-Einstellungen werden beim Einreihen geprüft und als private
-Konfiguration im Auftragsverzeichnis festgehalten. Änderungen im Formular wirken
-sich erst auf folgende Aufträge aus. Shell-Ausdrücke und beliebige zusätzliche
-Kommandozeilenargumente werden nicht ausgeführt. PBF-Extrakte stammen aus
+Einfache Build-Einstellungen werden beim Einreihen geprüft und als private
+Konfiguration im Auftragsverzeichnis festgehalten. Bei komplexer Shell-Konfiguration
+wird stattdessen die ursprüngliche Konfigurationsdatei privat kopiert. Erst der
+ausdrücklich gestartete Auftrag wertet diese Kopie im Projektverzeichnis mit den
+vorhandenen Skript-Defaults aus, etwa `BUILD_RUST_COMMAND="$PWD/rust/worker"` oder
+`BUILD_JOBS=$(printf 2)`. Lesen der Einstellungen und Einreihen führen keinen
+Shell-Code aus. Die Datei kann im Formular weiterhin schreibgeschützt sein;
+das verhindert keinen Build-Start.
+
+Nach der Auswertung werden die effektiven Einstellungen einschließlich des
+Ausgabeordners geprüft, bevor `build.sh` starten oder bereinigen darf. Die
+geprüften Werte werden als Shell-Literale festgehalten, sodass Ausdrücke nicht
+zweimal ausgeführt werden. Zusätzliche Einstellungen bleiben im Auftragsprozess
+verfügbar. Ausgaben und Shell-Fehler erscheinen im Protokoll; auch die Auswertung
+kann abgebrochen werden. Änderungen der ursprünglichen Datei wirken sich erst auf
+spätere Aufträge aus; eingebundene weitere Dateien werden beim Auftrag gelesen.
+Beliebige zusätzliche Kommandozeilenargumente werden nicht angeboten. PBF-Extrakte stammen aus
 `PBF_REGIONS` im Checkout; Startparameter für Einzelgewässer-Neuberechnungen
 überschreiben diese Gesamtbuild-Einstellungen nicht.
 

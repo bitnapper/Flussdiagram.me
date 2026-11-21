@@ -132,6 +132,20 @@ def validate(values):
         raise ValueError('BUILD_CATCHMENT_CACHE darf nicht leer sein')
 
 
+def validate_build_settings(values, mode, project_root, build_root):
+    """Validate resolved settings before the operational script can clean output."""
+    if not isinstance(values, dict) or set(values) != KEYS:
+        raise ValueError('Ungültige Build-Einstellungen')
+    validate(values)
+    output = (project_root / values['BUILD_OUTPUT']).resolve()
+    if output != build_root:
+        raise ValueError('BUILD_OUTPUT muss dem geöffneten Build entsprechen; Konfiguration oder --output anpassen')
+    if not values['PBF_REGIONS'].split():
+        raise ValueError('Zuerst PBF_REGIONS unter Build-Einstellungen speichern')
+    if mode == 'full' and (output.parent != project_root or not output.name.startswith('dist-') or output.name == 'dist-'):
+        raise ValueError('Vollständiger Build benötigt einen dist-*-Ordner direkt im Projekt-Checkout')
+
+
 class ConfigEditor:
     def __init__(self, path, build_root):
         path = Path(path).absolute()
