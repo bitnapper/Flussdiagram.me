@@ -166,6 +166,15 @@ async function fetch(url, options) {
         },
       ],
     });
+  if (path.pathname === "/api/object" && path.searchParams.get("key") === "object:Q3")
+    return result({
+      ...allRows[1],
+      reason: "Kein nutzbarer Hauptlauf gefunden",
+      explanation: "In den geladenen Daten wurde kein nutzbarer Linienabschnitt gefunden.",
+      technical_reason: "No main-river edges were found",
+      entry: { osm_relation_ids: [99], osm_way_ids: [101], osm_node_ids: [42] },
+      artifacts: {},
+    });
   if (path.pathname === "/api/object")
     return result({
       ...allRows[2],
@@ -269,6 +278,13 @@ async function until(predicate) {
 (async () => {
   await until(() => ids.get("record-list").children.length === 2);
   assert.match(ids.get("result-count").textContent, /2 Treffer/);
+  const failed = ids.get("record-list").children.find(e => e.textContent.includes("Fehlerfall"));
+  await failed.onclick();
+  assert.match(ids.get("detail").textContent, /Kein nutzbarer Hauptlauf gefunden/);
+  assert.match(ids.get("detail").textContent, /No main-river edges were found/);
+  for (const path of ["relation/99", "way/101", "node/42"])
+    assert.ok(flatten(ids.get("detail")).some(e => e.href === "https://www.openstreetmap.org/" + path));
+  assert.ok(!flatten(ids.get("detail")).some(e => e.textContent === "SVG-Vorschau zeichnen"));
   const row = ids
     .get("record-list")
     .children.find((e) => e.textContent.includes("Hanggraben"));

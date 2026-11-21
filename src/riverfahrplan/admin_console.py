@@ -21,7 +21,7 @@ SEVERITY = {name: index for index, name in enumerate((
 
 
 def public(row):
-    return {k: v for k, v in row.items() if k not in {'search', 'details'}}
+    return {k: v for k, v in row.items() if k not in {'search', 'details', 'osm'}}
 
 
 class AdminServer(ThreadingHTTPServer):

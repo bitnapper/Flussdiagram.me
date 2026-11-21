@@ -80,7 +80,36 @@ class JsonStream:
                 size = min(size * 2, 4 * 1024 * 1024)
 
 
-def catalogue_boxes(path, wanted):
+def osm_ids(*records, ident=None):
+    """Only explicit, positive OSM identities; never derive an OSM ID from a QID."""
+    result = {}
+    for kind in ('node', 'way', 'relation'):
+        key = f'osm_{kind}_ids'
+        values = set()
+        for record in records:
+            if not isinstance(record, dict):
+                continue
+            candidates = record.get(key, [])
+            if isinstance(candidates, str):
+                try:
+                    candidates = json.loads(candidates)
+                except ValueError:
+                    candidates = []
+            if isinstance(candidates, list):
+                values.update(v for v in candidates if type(v) is int and 0 < v <= 2**53 - 1)
+            for singular in (f'osm_{kind}_id', f'{kind}_id'):
+                value = record.get(singular)
+                if type(value) is int and 0 < value <= 2**53 - 1:
+                    values.add(value)
+        if identity(ident) and ident.startswith({'relation': 'R', 'way': 'W'}.get(kind, '!')):
+            value = int(ident[1:])
+            if value <= 2**53 - 1:
+                values.add(value)
+        result[key] = sorted(values)
+    return result
+
+
+def catalogue_records(path, wanted):
     found = {}
     with path.open(encoding='utf-8') as stream:
         reader = JsonStream(stream)
@@ -99,8 +128,13 @@ def catalogue_boxes(path, wanted):
                         raise ValueError('Ungültige Katalogattribute')
                     key_id = entry_key({**properties, 'river_id': properties.get('river_id')
                                         or properties.get('wikidata_id') or feature.get('id')})
-                    if key_id in wanted and bounds(feature.get('bbox')):
-                        found[key_id] = feature['bbox']
+                    if key_id in wanted:
+                        previous = found.get(key_id, {})
+                        found[key_id] = dict(
+                            name=properties.get('name') or previous.get('name'),
+                            bbox=bounds(feature.get('bbox')) or previous.get('bbox'),
+                            **osm_ids(previous, properties))
+
                     if reader.peek() == ',':
                         reader.take(',')
                     elif reader.peek() != ']':
@@ -114,6 +148,11 @@ def catalogue_boxes(path, wanted):
                 raise ValueError('Ungültiger GeoJSON-Katalog')
         reader.take('}')
     return found
+
+
+def catalogue_boxes(path, wanted):
+    return {key: record['bbox'] for key, record in catalogue_records(path, wanted).items()
+            if record['bbox']}
 
 
 def read_json(path):
@@ -162,7 +201,7 @@ class AdminProject:
                     raise ValueError(f'Manifest enthält doppelte Gewässerkennung: {key} (Eintrag {number})')
                 entries[key] = entry
                 rows['object:' + key] = self.record('object:' + key, ident, entry.get('name'), 'published', 'Build', '',
-                    entry.get('bbox'), entry_id=key, entity_kind=entry.get('entity_kind') or 'river')
+                    entry.get('bbox'), entry_id=key, entity_kind=entry.get('entity_kind') or 'river', osm=entry)
             if paths[1].is_file():
                 report = read_json(paths[1])
                 if not isinstance(report, dict) or not isinstance(report.get('rivers', []), list):
@@ -187,7 +226,10 @@ class AdminProject:
                     rows['object:' + key] = self.record('object:' + key, ident,
                         row.get('name') or facts.get('name') or previous.get('name'), status, 'Build', str(error),
                         row.get('bbox') or facts.get('bbox') or previous.get('bbox'), entry_id=key,
-                        entity_kind=previous.get('entity_kind') or row.get('entity_kind') or 'river')
+                        entity_kind=previous.get('entity_kind') or row.get('entity_kind') or 'river',
+                        osm=osm_ids(previous.get('osm'), row, facts, ident=ident))
+                    if status in PROBLEMS or row.get('diagnostics'):
+                        rows['object:' + key]['details'] = row
             for index, path in enumerate(self.report_paths):
                 try:
                     if path.suffix.lower() == '.csv':
@@ -210,29 +252,44 @@ class AdminProject:
                             row.get('status') or 'review',
                             (path.parent.name[:8] + '/' + path.name) if len(path.parent.name) == 32 else path.name, str(row.get('reason') or row.get('message') or ''),
                             row.get('bbox') or entry.get('bbox'), entry_id=reference,
-                            entity_kind=entry.get('entity_kind') or ('river' if entry else row.get('entity_kind')))
+                            entity_kind=entry.get('entity_kind') or ('river' if entry else row.get('entity_kind')),
+                            osm=osm_ids(entry, rows.get('object:' + str(reference), {}).get('osm'), row, row.get('facts'), ident=key))
                         record['details'] = row
                         rows[record['key']] = record
                 except (OSError, ValueError, csv.Error) as exc:
                     warnings.append(f'{path.name}: {exc}')
-            wanted = {r['entry_id'] for r in rows.values() if r['entry_id'] and not r['bbox']}
+            wanted = {r['entry_id'] for r in rows.values() if r['entry_id']
+                      and (r['status'] in PROBLEMS or not r['bbox'] or not any(r['osm'].values()))}
             if wanted and paths[2].is_file():
                 try:
-                    boxes = catalogue_boxes(paths[2], wanted)
+                    catalogue = catalogue_records(paths[2], wanted)
                     for row in rows.values():
-                        row['bbox'] = row['bbox'] or boxes.get(row['entry_id'])
+                        found = catalogue.get(row['entry_id'], {})
+                        row['bbox'] = row['bbox'] or found.get('bbox')
+                        row['osm'] = osm_ids(row['osm'], found, ident=row['identity'])
+                        if row['name'] == row['identity'] and found.get('name'):
+                            row['name'] = str(found['name'])
                 except (OSError, ValueError) as exc:
                     warnings.append(f'Katalog: {exc}')
             for row in rows.values():
-                row['search'] = ' '.join(str(row.get(k) or '') for k in ('identity', 'name', 'reason', 'source', 'status', 'entity_kind')).casefold()
+                row['search'] = ' '.join(str(row.get(k) or '') for k in ('identity', 'name', 'reason', 'technical_reason', 'source', 'status', 'entity_kind')).casefold()
             self.entries, self.rows, self.warnings = entries, list(rows.values()), warnings
             self.stamp = stamp
 
     @staticmethod
-    def record(key, ident, name, status, source, reason, bbox, *, entry_id=None, entity_kind=None):
+    def record(key, ident, name, status, source, reason, bbox, *, entry_id=None, entity_kind=None, osm=None):
+        technical_reason = reason
+        explanation = None
+        if reason.strip().rstrip('.') == 'No main-river edges were found':
+            reason = 'Kein nutzbarer Hauptlauf gefunden'
+            explanation = ('In den geladenen Daten wurde für dieses Gewässer kein nutzbarer Linienabschnitt '
+                           'des Hauptlaufs gefunden. Bitte die OSM-Ways, ihre Rollen in der Relation und '
+                           'die Vollständigkeit der Ways und Knoten im verwendeten PBF prüfen. '
+                           'Die Meldung allein belegt noch keinen OSM-Datenfehler.')
         return dict(key=key, identity=ident, name=str(name or ident or 'Ohne eindeutige Kennung'),
                     status=str(status), source=source, reason=reason, bbox=bounds(bbox),
-                    entry_id=entry_id or ident, entity_kind=entity_kind)
+                    technical_reason=technical_reason, explanation=explanation,
+                    entry_id=entry_id or ident, entity_kind=entity_kind, osm=osm_ids(osm, ident=ident))
 
     def filtered(self, query):
         self.reload()
@@ -258,7 +315,8 @@ class AdminProject:
                 raise ValueError('Eintrag nicht gefunden')
             result = {k: v for k, v in row.items() if k != 'search'}
             entry = self.entries.get(row['entry_id'], {})
-            result['entry'] = {k: entry.get(k) for k in ('entity_kind', 'length_km', 'osm_relation_ids', 'osm_way_ids')}
+            result['entry'] = {k: entry.get(k) for k in ('entity_kind', 'length_km')}
+            result['entry'].update(osm_ids(entry, row['osm'], ident=row['identity']))
             result['artifacts'] = {}
             for kind in ('river_json', 'svg', 'geojson'):
                 try:

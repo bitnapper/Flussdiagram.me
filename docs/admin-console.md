@@ -27,6 +27,12 @@ seitenweise abrufbar; die Karte fasst räumlich benachbarte Einträge zusammen.
 Punkte stehen für die Mitte der bekannten Bounding Box, nicht für eine exakt
 lokalisierte Fehlerstelle. Bei Objektauswahl wird vorhandenes GeoJSON nachgeladen.
 
+Auch bei fehlgeschlagenen Gewässern werden OSM-Relationen, Ways und Nodes aus
+Build-Bericht, Manifest und vorhandenem `catalogue.geojson` zugeordnet und verlinkt.
+Bei R-/W-Kennungen ist die OSM-Identität bereits durch die Kennung gegeben;
+aus einer Q-Kennung wird keine OSM-ID abgeleitet. Fehlende Zuordnungen werden
+ausdrücklich angezeigt. Fließgewässer und Wasserflächen bleiben dabei getrennt.
+
 Für Fehlerfälle ohne Manifest-Eintrag wird eine Bounding Box aus dem vorhandenen
 `catalogue.geojson` gesucht. Der Katalog wird Feature für Feature gelesen; seine
 vollständigen Geometrien werden dafür nicht im Speicher gehalten. Nicht
@@ -116,3 +122,13 @@ Noch offen sind der Formular-Editor für die Shell-Buildkonfiguration, vollstän
 Buildsteuerung sowie die gezielte Neuberechnung eines Modells aus PBF inklusive
 konsistenter Übernahme in einen bestehenden Build. Dafür darf die Konsole nicht
 einfach einen regionalen Einobjekt-Build über den vorhandenen Katalog schreiben.
+
+## Fehlermeldungen verstehen
+
+„Kein nutzbarer Hauptlauf gefunden“ erläutert die technische Meldung
+`No main-river edges were found`: In den geladenen Daten gibt es keinen nutzbaren
+Linienabschnitt des Hauptlaufs. Zu prüfen sind die zugeordneten Ways, ihre Rollen
+in der Relation und die Vollständigkeit der Ways und Knoten im verwendeten PBF.
+Die Meldung allein unterscheidet diese Ursachen nicht und belegt noch keinen
+OSM-Datenfehler. Die technische Originalmeldung und vorhandene Build-Diagnosen
+bleiben in der Objektansicht aufklappbar.
