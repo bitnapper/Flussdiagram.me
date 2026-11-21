@@ -164,8 +164,8 @@ async function summary() {
   state.uploadEnabled = data.upload_enabled === true;
   uploadControls();
   $("upload-target").textContent = state.uploadEnabled
-    ? `Öffentlicher Ordner: ${data.upload_source} · Ziel aus upload.sh`
-    : "Nicht verfügbar: Konsole im Projekt-Checkout starten oder --project-root mit upload.sh angeben.";
+    ? `Öffentlicher Ordner: ${data.upload_source} · Ziel aus scripts/upload.sh`
+    : "Nicht verfügbar: Konsole im Projekt-Checkout starten oder --project-root mit scripts/upload.sh angeben.";
   buildControls();
   $("build-target").textContent = data.build_enabled
     ? `Buildordner: ${data.build}`

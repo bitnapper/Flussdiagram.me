@@ -51,5 +51,5 @@ jobs:
       - run: bash scripts/smoke-test-wheel.sh
       - run: |
           for script in scripts/*.sh; do bash -n "$script"; done
-          for script in build.sh upload.sh update-pbf.sh; do sh -n "$script"; done
+          for script in scripts/build.sh scripts/upload.sh scripts/update-pbf.sh; do sh -n "$script"; done
 

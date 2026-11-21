@@ -16,7 +16,7 @@ from test_admin_console import project, wait_for
 def uploads(project, tmp_path, monkeypatch):
     root = tmp_path / 'checkout'; (root / 'scripts').mkdir(parents=True)
     repo = Path(__file__).parents[1]
-    for name in ('upload.sh', 'scripts/project-config.sh'):
+    for name in ('scripts/upload.sh', 'scripts/project-config.sh'):
         shutil.copyfile(repo / name, root / name)
     # The console must choose its opened site even with a different operator config.
     (root / 'build.local.conf').write_text('echo WRONG_CONFIG; exit 73\n')

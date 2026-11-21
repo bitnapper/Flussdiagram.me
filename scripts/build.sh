@@ -2,13 +2,13 @@
 set -eu
 set -f
 
-repo_root=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
+repo_root=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
 cd "$repo_root"
 . "$repo_root/scripts/project-config.sh"
 
 # Resume is opt-in: it does not detect changed PBF data or render options.
 # Normal builds clear the output first; resume/incremental builds retain it.
-# Usage: ./build.sh [--resume|--incremental] [other regional-build options]
+# Usage: scripts/build.sh [--resume|--incremental] [other regional-build options]
 build_output=$BUILD_OUTPUT
 build_engine=$BUILD_ENGINE
 build_rust_command=${BUILD_RUST_COMMAND:-rust/catalogue-geometry/target/release/riverfahrplan-catalogue-geometry}

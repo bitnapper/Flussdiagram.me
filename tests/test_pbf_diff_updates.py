@@ -11,7 +11,7 @@ FEED = "https://download.geofabrik.de/europe/dach/updates"
 
 
 def setup_update(tmp_path, mode="success", feed=FEED, sequence=1):
-    repo, bin_dir, env = sandbox(tmp_path, "update-pbf.sh")
+    repo, bin_dir, env = sandbox(tmp_path, "scripts/update-pbf.sh")
     (repo / "build.local.conf").write_text("PBF_REGIONS='europe/dach'\n")
     folder = repo / "var/pbf"
     folder.mkdir(parents=True)
@@ -64,7 +64,7 @@ print('200',end='')
 def test_configured_update_accepts_shell_config_and_still_uses_diffs(tmp_path, selection):
     repo, _, env, pbf = setup_update(tmp_path)
     (repo / 'build.local.conf').write_text(selection + '\nBUILD_RUST_COMMAND="$PWD/rust/worker"\n')
-    result = run(repo, 'update-pbf.sh', env, '--download', '--require-regions')
+    result = run(repo, 'scripts/update-pbf.sh', env, '--download', '--require-regions')
     assert result.returncode == 0, result.stdout + result.stderr
     assert 'PBF-Auswahl: europe/dach' in result.stdout
     assert json.loads(pbf.read_text())['seq'] == 2
@@ -76,7 +76,7 @@ def test_required_regions_never_fall_back_to_default_extract(tmp_path):
     env.pop('PBF_REGIONS', None)
     (repo / 'build.local.conf').write_text('BUILD_RUST_COMMAND="$PWD/rust/worker"\n')
     before = pbf.read_bytes()
-    result = run(repo, 'update-pbf.sh', env, '--download', '--require-regions')
+    result = run(repo, 'scripts/update-pbf.sh', env, '--download', '--require-regions')
     assert result.returncode != 0
     assert 'Keine PBF-Auswahl' in result.stderr
     assert pbf.read_bytes() == before
@@ -87,7 +87,7 @@ def test_required_regions_never_fall_back_to_default_extract(tmp_path):
 @pytest.mark.parametrize("mode,sequence,calls", [("success", 2, 1), ("chunks", 3, 2)])
 def test_diffs_publish_only_complete_update_and_invalidate_http_headers(tmp_path, mode, sequence, calls):
     repo, _, env, pbf = setup_update(tmp_path, mode)
-    result = run(repo, "update-pbf.sh", env)
+    result = run(repo, "scripts/update-pbf.sh", env)
     assert result.returncode == 0, result.stdout + result.stderr
     assert json.loads(pbf.read_text())["seq"] == sequence
     assert len(Path(env["COMMAND_LOG"]).read_text().splitlines()) == calls
@@ -104,7 +104,7 @@ def test_diffs_publish_only_complete_update_and_invalidate_http_headers(tmp_path
 ])
 def test_current_and_legacy_geofabrik_feed_urls_use_diffs(tmp_path, feed):
     repo, _, env, pbf = setup_update(tmp_path, feed=feed)
-    result = run(repo, "update-pbf.sh", env)
+    result = run(repo, "scripts/update-pbf.sh", env)
     assert result.returncode == 0, result.stdout + result.stderr
     assert json.loads(pbf.read_text())["seq"] == 2
     assert not Path(env["COMMAND_LOG"] + ".curl").exists()
@@ -113,7 +113,7 @@ def test_current_and_legacy_geofabrik_feed_urls_use_diffs(tmp_path, feed):
 def test_noop_preserves_pbf_mtime_bytes_and_http_headers(tmp_path):
     repo, _, env, pbf = setup_update(tmp_path, "nochange")
     previous = pbf.read_bytes(), pbf.stat().st_mtime_ns
-    result = run(repo, "update-pbf.sh", env)
+    result = run(repo, "scripts/update-pbf.sh", env)
     assert result.returncode == 0, result.stdout + result.stderr
     assert (pbf.read_bytes(), pbf.stat().st_mtime_ns) == previous
     assert '"old"' in pbf.with_name(pbf.name + ".http-headers").read_text()
@@ -124,7 +124,7 @@ def test_noop_preserves_pbf_mtime_bytes_and_http_headers(tmp_path):
 @pytest.mark.parametrize("mode", ["fail", "laterfail", "stuck", "empty", "missing1", "invalid", "wrongfeed"])
 def test_unusable_diff_falls_back_to_unconditional_full_download(tmp_path, mode):
     repo, _, env, pbf = setup_update(tmp_path, mode)
-    result = run(repo, "update-pbf.sh", env)
+    result = run(repo, "scripts/update-pbf.sh", env)
     assert result.returncode == 0, result.stdout + result.stderr
     assert pbf.read_bytes() == b"full snapshot"
     assert '"new"' in pbf.with_name(pbf.name + ".http-headers").read_text()
@@ -136,7 +136,7 @@ def test_unusable_diff_falls_back_to_unconditional_full_download(tmp_path, mode)
     ("https://download.geofabrik.de/europe/germany-updates", 1), ("", 1), (FEED, "")])
 def test_missing_or_wrong_regional_state_never_runs_replication(tmp_path, feed, sequence):
     repo, _, env, pbf = setup_update(tmp_path, feed=feed, sequence=sequence)
-    result = run(repo, "update-pbf.sh", env)
+    result = run(repo, "scripts/update-pbf.sh", env)
     assert result.returncode == 0, result.stdout + result.stderr
     assert not Path(env["COMMAND_LOG"]).exists()
     assert pbf.read_bytes() == b"full snapshot"
@@ -144,7 +144,7 @@ def test_missing_or_wrong_regional_state_never_runs_replication(tmp_path, feed, 
 
 def test_full_option_bypasses_diffs_and_cached_http_validator(tmp_path):
     repo, _, env, pbf = setup_update(tmp_path)
-    result = run(repo, "update-pbf.sh", env, "--full")
+    result = run(repo, "scripts/update-pbf.sh", env, "--full")
     assert result.returncode == 0, result.stdout + result.stderr
     assert not Path(env["COMMAND_LOG"]).exists()
     assert pbf.read_bytes() == b"full snapshot"
@@ -161,7 +161,7 @@ assert 'If-None-Match: "old"' in sys.argv
 print('304',end='')
 ''')
     previous = pbf.read_bytes(), pbf.stat().st_mtime_ns
-    result = run(repo, "update-pbf.sh", env)
+    result = run(repo, "scripts/update-pbf.sh", env)
     assert result.returncode == 0, result.stdout + result.stderr
     assert (pbf.read_bytes(), pbf.stat().st_mtime_ns) == previous
     assert not Path(env["COMMAND_LOG"]).exists()
@@ -170,7 +170,7 @@ print('304',end='')
 def test_interrupted_update_keeps_original_and_does_not_start_download(tmp_path):
     repo, _, env, pbf = setup_update(tmp_path, "signal")
     previous = pbf.read_bytes()
-    result = run(repo, "update-pbf.sh", env)
+    result = run(repo, "scripts/update-pbf.sh", env)
     assert result.returncode == 130
     assert pbf.read_bytes() == previous
     assert '"old"' in pbf.with_name(pbf.name + ".http-headers").read_text()
@@ -182,7 +182,7 @@ def test_failed_diff_and_full_download_preserve_original(tmp_path):
     repo, bin_dir, env, pbf = setup_update(tmp_path, "laterfail")
     previous = pbf.read_bytes()
     fake_command(bin_dir, "curl", 'import sys\nsys.exit(22)\n')
-    result = run(repo, "update-pbf.sh", env)
+    result = run(repo, "scripts/update-pbf.sh", env)
     assert result.returncode == 22
     assert pbf.read_bytes() == previous
     assert '"old"' in pbf.with_name(pbf.name + ".http-headers").read_text()
@@ -213,7 +213,7 @@ xml='<osmChange version="0.6"><modify><node id="1" version="2" lat="52" lon="11"
 ReplicationServer.get_diff_block=lambda self,seq:gzip.compress(xml.encode())
 sys.exit(main())
 ''')
-    result = run(repo, "update-pbf.sh", env)
+    result = run(repo, "scripts/update-pbf.sh", env)
     assert result.returncode == 0, result.stdout + result.stderr
     assert not Path(env["COMMAND_LOG"] + ".curl").exists(), result.stdout + result.stderr
     with osmium.io.Reader(str(pbf)) as reader:
@@ -221,7 +221,7 @@ sys.exit(main())
     nodes = [(node.id, node.version, node.tags.get("name")) for node in osmium.FileProcessor(str(pbf))]
     assert nodes == [(1, 2, "changed")]
     previous = pbf.read_bytes(), pbf.stat().st_mtime_ns
-    result = run(repo, "update-pbf.sh", env)
+    result = run(repo, "scripts/update-pbf.sh", env)
     assert result.returncode == 0, result.stdout + result.stderr
     assert (pbf.read_bytes(), pbf.stat().st_mtime_ns) == previous
     assert not Path(env["COMMAND_LOG"] + ".curl").exists()

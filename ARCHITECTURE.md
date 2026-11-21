@@ -126,7 +126,7 @@ Debug-Ausgaben und die komplette Testserie bleiben unter `build/` oder
 Das Upload-Skript schließt Build-Reports, Metriken, Renderzustand und private
 Einzugsgebiets-Prüfdateien aus. Diese Dateien bleiben lokal für Betrieb und QA;
 sie gehören nicht zur Browser-Anwendung. Die genaue Ausschlussliste steht in
-`upload.sh`.
+`scripts/upload.sh`.
 `manifest.json` verbindet Namen, QID, Artefaktpfade, Bounding Box sowie
 Generator- und Schemaversion; die Webseite darf Dateipfade nicht aus Namen
 erraten. Der Generator schreibt Pfade relativ zum Manifest und nimmt nur

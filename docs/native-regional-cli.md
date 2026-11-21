@@ -47,7 +47,7 @@ Installation und Hostkonfiguration: [nativer Einstieg](native-runtime-profile.md
 Der öffentliche Ordner ist **`dist-region/site/`**. Der übergeordnete Ordner
 enthält native Checkpoints und den Build-Report und wird nicht als Website
 ausgeliefert. `--build-engine python` wählt den Python-Referenz-/Fallbackpfad
-ausdrücklich. Für `build.sh`, Make und Upload ist `BUILD_ENGINE=rust` ebenfalls
+ausdrücklich. Für `scripts/build.sh`, Make und Upload ist `BUILD_ENGINE=rust` ebenfalls
 Standard; `BUILD_ENGINE=python` erhält den bisherigen Python-Betrieb. Fehlende
 native Laufzeitoptionen führen zu einem Fehler, nicht zu einem stillen Fallback.
 

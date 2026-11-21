@@ -84,7 +84,7 @@ def run(args, parser, argv):
     if args.incremental:
         command += ['--incremental']
     try:
-        # build.sh cleanup leaves an empty directory. Never remove populated output.
+        # scripts/build.sh cleanup leaves an empty directory. Never remove populated output.
         if not args.incremental and output.is_dir() and not any(output.iterdir()):
             output.rmdir()
         if not args.quiet:

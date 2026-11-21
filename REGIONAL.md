@@ -35,10 +35,29 @@ The browser and the destination web server do not need `osmium-tool`.
 The Makefile delegates to the existing scripts. Create the local configuration once:
 
 ```sh
-cp config/build.conf.example build.local.conf
+cp config/build.conf.example config/build.local.conf
 ```
 
-The example selects **only** `europe/dach` (Germany, Austria and Switzerland), retains `var/pbf/dach-latest.osm.pbf`, uses 14 render jobs and writes `dist-germany`. `build.local.conf` is ignored by Git and is trusted POSIX shell configuration. No configuration is generated or overwritten automatically. When no PBF selection is configured, `update-pbf.sh` defaults to the single DACH extract. An explicitly configured selection or command-line selection overrides this default; an explicitly empty selection remains an error. Build still requires a configured selection. Existing local configuration is not changed.
+The operational entry points live in `scripts/`: `scripts/build.sh`,
+`scripts/update-pbf.sh` and `scripts/upload.sh`. Make and the admin console
+use these same scripts.
+
+For an existing checkout, move your private configuration without overwriting a
+configuration already present at the new location:
+
+```sh
+mkdir -p config
+mv -n -- build.local.conf config/build.local.conf
+```
+
+The default is `config/build.local.conf` relative to the project root. If that
+file is absent, an existing root-level `build.local.conf` remains a fallback.
+An explicit `RIVERFAHRPLAN_CONFIG`, Make `CONFIG`, or admin `--config` takes
+precedence. Other relative paths inside the configuration still refer to the
+project root. Pytest stores its cache in `var/cache/pytest/`; existing caches
+and private files are not moved automatically.
+
+The example selects **only** `europe/dach` (Germany, Austria and Switzerland), retains `var/pbf/dach-latest.osm.pbf`, uses 14 render jobs and writes `dist-germany`. `config/build.local.conf` is ignored by Git and is trusted POSIX shell configuration. No configuration is generated or overwritten automatically. When no PBF selection is configured, `scripts/update-pbf.sh` defaults to the single DACH extract. An explicitly configured selection or command-line selection overrides this default; an explicitly empty selection remains an error. Build still requires a configured selection. Existing local configuration is not changed.
 
 ```sh
 make update-pbf
@@ -56,7 +75,7 @@ the previous PBF until a complete replacement is available. Force a fresh
 snapshot with `make update-pbf ARGS="--full"`. See
 [update details](docs/notifications.md#pbf-updates-mit-geofabrik-diffs).
 
-These are independent actions: upload does not build, and build does not download or upload. Run them separately in the required order. `make build` retains the existing full-build cleanup; `make incremental` preserves output and detects changes using the existing render cache. Missing configured PBFs are rejected before cleanup. The current catchment, layout and notification options in `build.sh` remain in place. This change does not solve separate catchment-output caching or make a worldwide build feasible.
+These are independent actions: upload does not build, and build does not download or upload. Run them separately in the required order. `make build` retains the existing full-build cleanup; `make incremental` preserves output and detects changes using the existing render cache. Missing configured PBFs are rejected before cleanup. The current catchment, layout and notification options in `scripts/build.sh` remain in place. This change does not solve separate catchment-output caching or make a worldwide build feasible.
 
 Select several countries by editing only the configuration:
 
@@ -74,11 +93,11 @@ Other configurations and one-off overrides are explicit:
 make update-pbf CONFIG=private/europe.conf
 make build CONFIG=private/europe.conf ARGS="--jobs 6 --output dist-check"
 make upload CONFIG=private/europe.conf ARGS="--source dist-check --dry-run"
-./update-pbf.sh europe/france europe/denmark
-./build.sh --pbf-input var/pbf/france-latest.osm.pbf --output dist-check
+scripts/update-pbf.sh europe/france europe/denmark
+scripts/build.sh --pbf-input var/pbf/france-latest.osm.pbf --output dist-check
 ```
 
-Explicit download region arguments replace the configured region list. Explicit build `--pbf-input` arguments replace configured inputs rather than append Germany. Build `--output` and upload `--source` remain explicit overrides; choose matching paths for a one-off build/upload. Direct script calls load `build.local.conf` when present; `RIVERFAHRPLAN_CONFIG` selects another file and rejects a missing file. `make help` lists entry points without requiring a configuration. Activate the existing Python virtual environment before build commands as usual.
+Explicit download region arguments replace the configured region list. Explicit build `--pbf-input` arguments replace configured inputs rather than append Germany. Build `--output` and upload `--source` remain explicit overrides; choose matching paths for a one-off build/upload. Direct script calls load `config/build.local.conf` when present; `RIVERFAHRPLAN_CONFIG` selects another file and rejects a missing file. `make help` lists entry points without requiring a configuration. Activate the existing Python virtual environment before build commands as usual.
 
 ## Full regional build
 
@@ -259,7 +278,7 @@ generated artefacts.
 Use `--incremental` for content-checked reuse after PBF updates:
 
 ```sh
-./build.sh --incremental
+scripts/build.sh --incremental
 ```
 
 The direct `riverfahrplan-regional-build` command accepts the same flag alongside the usual PBF, output and jobs options. This mode compares the actual per-river analysis subset: node coordinates and tags, ordered way nodes, relation members and tags, nearby waterways and structures, and the link identities selected for this build. Adding or removing a dependency changes the subset fingerprint. A changed connected waterway invalidates every diagram whose analysis subset uses it. PBF file names, timestamps and OSM version numbers are not the criterion; unchanged contents can be reused after downloading a new extract.
@@ -272,7 +291,7 @@ PBF loading, Catalogue discovery, structural QA and subset/index construction st
 
 `reused_rivers` and per-river `reused` entries in `build-report.json` and `build-metrics-details.json.gz` show which work was skipped. The first run against old output performs the normal rendering and establishes the records; the next unchanged run should reuse successful diagrams. A Germany-wide performance estimate still requires measurement on the actual PBFs and machine.
 
-`--resume` reuses complete existing artefact sets. It does **not** compare PBF object changes, source-file hashes, generator versions, stylesheets or render options. Use it only with unchanged inputs and configuration. After a data or renderer update, use `--incremental` or run without reuse; for display-only changes, re-render existing `river.json` models. The root `build.sh` now makes resume opt-in (`./build.sh --resume`).
+`--resume` reuses complete existing artefact sets. It does **not** compare PBF object changes, source-file hashes, generator versions, stylesheets or render options. Use it only with unchanged inputs and configuration. After a data or renderer update, use `--incremental` or run without reuse; for display-only changes, re-render existing `river.json` models. The root `scripts/build.sh` now makes resume opt-in (`scripts/build.sh --resume`).
 
 The browser starts with `web-index.json` and loads visible Catalogue tiles and selected river files on demand. Full `manifest.json` and `catalogue.geojson` remain build/tool artefacts. Each river has one web SVG by default; `--standalone-svg` additionally creates `<ID>-standalone.svg`. SEO pages and bounded Sitemaps are regenerated during site preparation.
 

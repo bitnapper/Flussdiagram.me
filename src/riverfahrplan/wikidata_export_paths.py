@@ -3,13 +3,14 @@ import json
 import os
 from pathlib import Path
 import subprocess
+from .project_paths import default_config_path
 
 
 def export_site(dist=None):
     """Use the build's trusted shell configuration unless a path was supplied."""
     if dist is None:
         configured = os.environ.get("RIVERFAHRPLAN_CONFIG")
-        config = Path(configured or "build.local.conf").absolute()
+        config = Path(configured or default_config_path()).absolute()
         if config.is_file() or configured:
             result = subprocess.run(
                 ["sh", "-ec", 'repo_root=$PWD; . "$1" >&2; printf "%s" "${BUILD_OUTPUT-dist-germany}"',

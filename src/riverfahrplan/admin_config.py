@@ -12,7 +12,7 @@ import tempfile
 import threading
 
 
-# Match scripts/project-config.sh and build.sh; empty worker/runtime use script defaults.
+# Match scripts/project-config.sh and scripts/build.sh; empty worker/runtime use script defaults.
 FIELDS = [
     dict(key='PBF_REGIONS', label='Geofabrik-Extrakte', default='', placeholder='europe/dach', help='Durch Leerzeichen trennen. Pflicht, wenn PBF-Dateien nicht per --pbf-input angegeben werden.'),
     dict(key='BUILD_OUTPUT', label='Ausgabeordner', default='dist-germany'),
@@ -216,7 +216,7 @@ def validate_build_settings(values, mode, project_root, build_root):
 class ConfigEditor:
     def __init__(self, path, build_root):
         path = Path(path).absolute()
-        self.path = path.parent.resolve(strict=True) / path.name
+        self.path = path.parent.resolve() / path.name
         if self.path.resolve().is_relative_to(build_root.resolve()):
             raise ValueError('Build-Konfiguration muss außerhalb des Ausgabeordners liegen')
         self.lock = threading.RLock()
@@ -257,6 +257,7 @@ class ConfigEditor:
 
     @contextmanager
     def exclusive(self):
+        self.path.parent.mkdir(parents=True, exist_ok=True)
         path = self.path.with_name(self.path.name + '.admin.lock')
         fd = os.open(path, os.O_RDWR | os.O_CREAT | os.O_NOFOLLOW | os.O_NONBLOCK, 0o600)
         with os.fdopen(fd, 'a+b') as lock:

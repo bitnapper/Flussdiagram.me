@@ -50,3 +50,6 @@ riverfahrplan = [
     "resources/web/errors/images/*.png",
     "resources/web/.well-known/*",
 ]
+
+[tool.pytest.ini_options]
+cache_dir = "var/cache/pytest"

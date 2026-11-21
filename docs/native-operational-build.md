@@ -67,7 +67,7 @@ wenn die ältere Zusammenfassung kein eigenes `reused_rivers` enthält.
 
 Bei `BUILD_ENGINE=rust` verwendet `make upload CONFIG=...` ausschließlich
 `BUILD_OUTPUT/site/`; Python verwendet weiterhin `BUILD_OUTPUT/`.
-Ein explizites `upload.sh --source ORDNER` akzeptiert den Buildordner
+Ein explizites `scripts/upload.sh --source ORDNER` akzeptiert den Buildordner
 (z. B. `dist-dach`) oder direkt den öffentlichen Ordner (`dist-dach/site`).
 Enthält die Quelle ein `site/`-Verzeichnis oder den nativen Marker
 `.native-build.json`, wird ausschließlich `site/` verwendet. Auch bei fehlender
@@ -218,7 +218,7 @@ Python-Referenz/Fallback und geeignete Helfer bleiben bewusst erhalten.
 
 Ohne Engine-Angabe wählen CLI, Make/Buildscript und Upload jetzt Rust. Für den
 weiteren Python-Betrieb vor dem nächsten Lauf `BUILD_ENGINE=python` in
-`build.local.conf` eintragen; beim direkten CLI `--build-engine python` setzen.
+`config/build.local.conf` eintragen; beim direkten CLI `--build-engine python` setzen.
 Das Buildscript reicht die Python-Auswahl ausdrücklich weiter. Vergleichs- und
 Profilierungshelfer wählen ihren bisherigen Python-Steuerungspfad ebenfalls
 explizit; ihre komponentenweisen Rust-/Compare-Optionen bleiben erhalten.
