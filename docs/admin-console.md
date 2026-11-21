@@ -61,9 +61,17 @@ für die Kartenansicht ist die strukturierte Tabelle maßgeblich.
 
 ## SVG-Vorschauen
 
-In der Objektansicht lassen sich Fließgewässer mit vorhandenem River-JSON neu
-zeichnen: Metro/Kompakt/Breit und gleichmäßige/proportionale Abstände. Die
-Vorschau nutzt die bestehende CLI und den nativen Rust-Renderer. Falls der Worker
+In der Objektansicht lassen sich Fließgewässer und stehende Gewässer aus ihren
+vorhandenen Modelldaten als separate SVG-Vorschau neu zeichnen. Für Fließgewässer
+stehen Metro/Kompakt/Breit und gleichmäßige/proportionale Abstände zur Verfügung;
+diese nutzen weiterhin die bestehende CLI. Stehende Gewässer nutzen den radialen
+Rust-Renderer mit den gespeicherten Anschlüssen, ihrer Uferreihenfolge und dem
+bereits bestimmten Hauptabfluss. Fluss-Layoutoptionen werden dafür nicht angeboten.
+Die gespeicherte Wasserflächen-Geometrie liefert den Mittelpunkt; neue Anschlüsse
+werden nicht berechnet. Fehlen gespeicherte Anschlüsse, nennt das Protokoll den
+notwendigen Modell-Neubau. Die Vorschau ersetzt keine veröffentlichten Dateien.
+Gewässertypen bleiben auch bei gleicher OSM-/Wikidata-Kennung getrennt.
+Beide Renderpfade verwenden standardmäßig den nativen Rust-Renderer. Falls der Worker
 nicht über die normale CLI-Suche erreichbar ist:
 
 ```sh
@@ -122,7 +130,7 @@ Webressourcen; `make website`/Upload kopieren ihn nicht in die öffentliche Seit
 ## Weitere Ausbaustufen
 
 SVG-Rendering aus vorhandenen Daten bleibt als eigener offener Punkt in #691.
-Einzelne Fließgewässer-SVGs sind bereits als Vorschau verfügbar; dieser Punkt wird
+Einzel-SVGs beider Gewässertypen sind als Vorschau verfügbar; dieser Punkt wird
 dadurch nicht pauschal als erledigt betrachtet. Upload ist zurückgestellt und wird
 zuletzt umgesetzt. Vollständige und inkrementelle Builds, der
 Konfigurationseditor, PBF-Updates sowie die gezielte Neuberechnung eines

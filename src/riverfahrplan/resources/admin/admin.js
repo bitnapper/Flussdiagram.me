@@ -338,7 +338,9 @@ async function select(key) {
       );
     const canRebuild = state.rebuildEnabled && row.identity &&
       (row.entity_kind || row.entry.entity_kind) !== "waterbody";
-    if ((row.artifacts.river_json && row.entry.entity_kind !== "waterbody") || canRebuild) {
+    const waterbody = (row.entity_kind || row.entry.entity_kind) === "waterbody";
+    const canSvg = row.artifacts.river_json && (!waterbody || row.artifacts.geojson);
+    if (canSvg || canRebuild) {
       const actions = make("div", undefined, "actions"),
         layout = make("select"),
         scale = make("select");
@@ -361,11 +363,11 @@ async function select(key) {
           label = make("label", name);
         label.htmlFor = control.id;
         field.append(label, control);
-        actions.append(field);
+        if (!waterbody) actions.append(field);
       }
-      if (row.artifacts.river_json) {
+      if (canSvg) {
         const button = make("button", "SVG-Vorschau zeichnen");
-        button.onclick = () => submit(button, "svg", row.identity, {
+        button.onclick = () => submit(button, "svg", row.entry_id || row.identity, waterbody ? {} : {
           layout: layout.value, scale: scale.value,
         });
         actions.append(button);

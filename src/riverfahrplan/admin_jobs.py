@@ -182,12 +182,18 @@ class JobManager:
             if not any(r['identity'] == ident and r.get('entity_kind') != 'waterbody' for r in self.project.rows):
                 raise ValueError('Fließgewässer nicht im Build oder Fehlerbericht gefunden')
             return
+        if action == 'svg' and isinstance(ident, str) and ident.startswith('waterbody:'):
+            if identity(ident.removeprefix('waterbody:')) is None or ident not in self.project.entries:
+                raise ValueError('Gültige Kennung eines stehenden Gewässers erforderlich')
+            if options:
+                raise ValueError('Radiale SVGs verwenden keine Fluss-Layout- oder Abstandsoptionen')
+            self.project.artifact(ident, 'river_json')
+            self.project.artifact(ident, 'geojson')
+            return
         if action != 'gkz':
             if identity(ident) is None:
                 raise ValueError('Gültige Gewässerkennung erforderlich')
             self.project.artifact(ident, 'river_json')
-            if action == 'svg' and self.project.entries[ident].get('entity_kind') == 'waterbody':
-                raise ValueError('Diese SVG-Vorschau unterstützt zunächst Fließgewässer')
             if action == 'tributaries' and not ident.startswith('Q'):
                 raise ValueError('Wikidata-Export benötigt eine Q-Kennung')
         elif ident is not None:
@@ -305,9 +311,16 @@ class JobManager:
         elif action == 'svg':
             source = self.project.artifact(ident, 'river_json')
             shutil.copyfile(source, directory / 'model.json')
-            command = [sys.executable, '-m', 'riverfahrplan.cli', '--river-json-input', str(directory / 'model.json'),
-                       '--svg-output', str(directory / 'preview.svg'), '--layout-preset', options.get('layout', 'metro'),
-                       '--vertical-scale', options.get('scale', 'uniform'), '--waterway-link-mode', 'none']
+            if self.project.entries[ident].get('entity_kind') == 'waterbody':
+                shutil.copyfile(self.project.artifact(ident, 'geojson'), directory / 'geometry.geojson')
+                command = [sys.executable, '-m', 'riverfahrplan.admin_svg',
+                           '--model-input', str(directory / 'model.json'),
+                           '--geojson-input', str(directory / 'geometry.geojson'),
+                           '--svg-output', str(directory / 'preview.svg')]
+            else:
+                command = [sys.executable, '-m', 'riverfahrplan.cli', '--river-json-input', str(directory / 'model.json'),
+                           '--svg-output', str(directory / 'preview.svg'), '--layout-preset', options.get('layout', 'metro'),
+                           '--vertical-scale', options.get('scale', 'uniform'), '--waterway-link-mode', 'none']
             if self.rust_command:
                 command += ['--rust-command', self.rust_command]
         elif action == 'tributaries':
