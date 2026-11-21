@@ -455,7 +455,7 @@ mod cached_finalization_tests {
             "files":[file(&water_index,"waterbodies/index.json",r.file_limit_bytes).unwrap()],
             "phase_seconds":{"total":1.0},"plan_estimated_bytes":1});
         let water_signature =
-            hash(&json!({"schema_version":1,"base":"fixture","rivers":successful}));
+            hash(&json!({"schema_version":2,"base":"fixture","rivers":successful}));
         fs::write(water_root.join(".native-waterbodies-state.json"), json!({
             "schema_version":1,"signature":water_signature,"result_sha256":hash(&water),"result":water}).to_string()).unwrap();
         let site = output.join("site");
@@ -465,7 +465,7 @@ mod cached_finalization_tests {
         let publication = json!({"enabled":true,"cache_status":"published",
             "files":[file(&index,"site/index.html",r.file_limit_bytes).unwrap()],
             "phase_seconds":{"total":1.0},"estimated_plan_bytes":1});
-        let publication_signature = hash(&json!({"schema_version":1,"base":"fixture",
+        let publication_signature = hash(&json!({"schema_version":2,"base":"fixture",
             "rivers":successful,"region_bbox":null,"website":null,
             "waterbodies_enabled":true,"waterbody_files":water["files"]}));
         fs::write(

@@ -80,8 +80,10 @@ fn present(value: Option<&str>) -> bool {
     value.is_some_and(|v| !v.is_empty())
 }
 fn flowing(tags: &Tags) -> bool {
-    matches!(tag(tags, "water"), Some("river" | "stream" | "canal"))
-        || tag(tags, "waterway") == Some("riverbank")
+    crate::raw::flowing_area(
+        tag(tags, "water").unwrap_or(""),
+        tag(tags, "waterway").unwrap_or(""),
+    )
 }
 fn area(tags: &Tags, source: bool) -> bool {
     (tag(tags, "natural") == Some("water")

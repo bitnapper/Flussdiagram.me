@@ -11,6 +11,7 @@ from .model import RiverEvent, RiverPassage
 from .graph import GEOD
 from .crossings import _intersection
 from .structure_relations import structure_event_kind, event_kind_from_rules, WAY_EVENT_RULES
+from .water_features import is_flowing_water_area
 
 
 def _way_point_event(tags):
@@ -21,10 +22,7 @@ def _way_point_event(tags):
 
 def _is_water_area(tags):
     is_area = tags.get("natural") == "water" or bool(tags.get("water"))
-    is_river_area = (
-        tags.get("water") in {"river", "stream"} or tags.get("waterway") == "riverbank"
-    )
-    return is_area and not is_river_area
+    return is_area and not is_flowing_water_area(tags)
 
 
 def _main_hits(node_ids, main_index):
