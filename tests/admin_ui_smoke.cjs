@@ -199,14 +199,16 @@ async function fetch(url, options) {
     assert.equal(options.headers["X-CSRF-Token"], "csrf");
     posted = JSON.parse(options.body);
     const id = String.fromCharCode(97 + jobs.length).repeat(32);
-    if (posted.action === "publish") {
+    if (["publish", "publish_svg"].includes(posted.action)) {
       const source = jobs.find(j => j.id === posted.options.source_job);
       source.published = new Date().toISOString();
       source.can_publish = false;
+      source.can_publish_svg = false;
     }
     jobs.unshift({
       ...posted, id, status: "completed", created: new Date().toISOString(),
       can_publish: posted.action === "rebuild",
+      can_publish_svg: posted.action === "svg",
       regions: posted.action === "pbf_update" ? ["europe/dach"] : undefined,
       files: posted.action === "publish" ? ["published.json"] : ["preview.svg"],
     });
@@ -380,6 +382,11 @@ async function until(predicate) {
   assert.equal(posted.action, "svg");
   assert.equal(posted.identity, "waterbody:Q1");
   assert.deepEqual(posted.options, {});
+  const svgAdopt = flatten(ids.get("job-list")).find(e => e.tag === "button" && e.textContent === "Geprüftes SVG übernehmen");
+  assert.ok(svgAdopt);
+  await svgAdopt.onclick();
+  assert.equal(posted.action, "publish_svg");
+  assert.equal(posted.identity, "waterbody:Q1");
   console.log(
     "Admin UI fixture flow passed: selection, geometry, preview job, log, filters.",
   );

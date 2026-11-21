@@ -32,6 +32,7 @@ const actionLabels = {
   svg: "SVG-Vorschau",
   rebuild: "Aus PBF neu berechnen",
   publish: "Geprüftes Ergebnis übernehmen",
+  publish_svg: "Geprüftes SVG übernehmen",
   tributaries: "Wikidata-Export",
   gkz: "GKZ-Export",
   pbf_update: "PBF aktualisieren",
@@ -507,6 +508,12 @@ async function jobs() {
           adopt.onclick = () => submit(adopt, "publish", job.identity, { source_job: job.id });
           actions.append(adopt);
           box.append(make("p", "Nach Prüfung der Vorschau übernehmen: ersetzt dieses Gewässer und aktualisiert verbundene Wasserflächen, Karten- und Suchdaten im bestehenden Build.", "muted"));
+        }
+        if (job.can_publish_svg) {
+          const adopt = make("button", "Geprüftes SVG übernehmen", "secondary");
+          adopt.onclick = () => submit(adopt, "publish_svg", job.identity, { source_job: job.id });
+          actions.append(adopt);
+          box.append(make("p", "Ersetzt das Diagramm dieses Gewässers durch die geprüfte Vorschau. Die Modelldaten bleiben erhalten.", "muted"));
         }
         if (job.published) box.append(make("p", "In den Build übernommen.", "muted"));
         if (["queued", "running"].includes(job.status)) {

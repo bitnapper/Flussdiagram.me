@@ -69,7 +69,8 @@ Rust-Renderer mit den gespeicherten Anschlüssen, ihrer Uferreihenfolge und dem
 bereits bestimmten Hauptabfluss. Fluss-Layoutoptionen werden dafür nicht angeboten.
 Die gespeicherte Wasserflächen-Geometrie liefert den Mittelpunkt; neue Anschlüsse
 werden nicht berechnet. Fehlen gespeicherte Anschlüsse, nennt das Protokoll den
-notwendigen Modell-Neubau. Die Vorschau ersetzt keine veröffentlichten Dateien.
+notwendigen Modell-Neubau. Die Vorschau ersetzt keine veröffentlichten Dateien;
+ihre Übernahme ist ein eigener Auftrag.
 Gewässertypen bleiben auch bei gleicher OSM-/Wikidata-Kennung getrennt.
 Beide Renderpfade verwenden standardmäßig den nativen Rust-Renderer. Falls der Worker
 nicht über die normale CLI-Suche erreichbar ist:
@@ -85,18 +86,34 @@ prüfen. Dazu den Pfad auf das vorhandene Binary setzen:
 
 ```sh
 RIVERFAHRPLAN_TEST_RUST_COMMAND="$PWD/rust/catalogue-geometry/target/release/riverfahrplan-catalogue-geometry" \
-  python -m pytest -q tests/test_admin_svg.py
+  python -m pytest -q tests/test_admin_svg.py tests/test_admin_svg_publish.py
 ```
 
-Die beiden nativen Fälle verwenden gespeicherte Testmodelle für ein Fließgewässer
-und eine Wasserfläche mit derselben Q-Kennung. Sie durchlaufen die Auftragsliste,
-prüfen die erzeugten SVGs und den unveränderten Buildbestand. Ohne diese
-Umgebungsvariable werden nur diese beiden Fälle übersprungen. Es werden keine
-PBF-Dateien benötigt oder Regionalbuilds gestartet.
+Die nativen Fälle verwenden gespeicherte Testmodelle für ein Fließgewässer und
+eine Wasserfläche mit derselben Q-Kennung. Sie durchlaufen Vorschau und Übernahme
+über die Auftragsliste und prüfen erzeugte SVGs sowie unveränderte Modelldateien.
+Ohne diese Umgebungsvariable werden die nativen Fälle übersprungen. Es werden
+keine PBF-Dateien benötigt oder Regionalbuilds gestartet.
+
 Ein Auftrag kopiert sein Eingabemodell in sein eigenes Arbeitsverzeichnis und
-schreibt dort `preview.svg`. Das veröffentlichte SVG sowie Manifest und
-Build-Cache werden nicht ersetzt. Vorhandene Diagramme stehender Gewässer sind
-anzeigbar; deren radiale Neuberechnung ist noch nicht Teil dieser Ausbaustufe.
+schreibt dort `preview.svg`. Nach Prüfung kann **Geprüftes SVG übernehmen**
+gestartet werden. Dieser eigene Auftrag ersetzt atomar genau das im Manifest
+zugeordnete Diagramm; das bisherige SVG liegt anschließend als `previous.svg`
+im Übernahmeauftrag. Modell, Geometrie und Manifest werden nicht verändert.
+Das gilt auch für Fließgewässer und Wasserflächen mit derselben Kennung.
+
+Die Übernahme ist nur bei einem vorhandenen, eindeutig zugeordneten Ziel-SVG
+verfügbar. Seit der Vorschau geänderte Modelle, Wasserflächen-Geometrien,
+Manifeste, Ziel-SVGs oder Vorschau-Dateien verhindern die Übernahme. In diesem
+Fall eine neue Vorschau rendern. Einbettungs- und Linkmodus des Ziel-SVGs bleiben
+erhalten. Die Vorschau ist erst nach abgeschlossener Eingabeprüfung als fertig
+markiert. Interne Prüfdaten werden nicht als Auftragsdownloads angeboten.
+
+Native Build-Sperren schützen den Dateiaustausch. Ein Abbruch vor dem atomaren
+Austausch lässt das alte SVG bestehen. Wurde das SVG bereits ausgetauscht, wird
+der Auftrag anhand seines Übernahmebelegs auch nach einem Neustart als übernommen
+erkannt. Ein Folge-Build bestimmt Darstellung und Layout wieder anhand seiner
+eigenen Einstellungen. SVG-Neuausgaben ersetzen keinen PBF-/Modell-Neubau.
 
 ## Wikidata-Exporte
 
@@ -142,10 +159,10 @@ Webressourcen; `make website`/Upload kopieren ihn nicht in die öffentliche Seit
 
 ## Weitere Ausbaustufen
 
-SVG-Rendering aus vorhandenen Daten bleibt als eigener offener Punkt in #691.
-Einzel-SVGs beider Gewässertypen sind als Vorschau verfügbar; dieser Punkt wird
-dadurch nicht pauschal als erledigt betrachtet. Upload ist zurückgestellt und wird
-zuletzt umgesetzt. Vollständige und inkrementelle Builds, der
+Einzel-SVGs beider Gewässertypen lassen sich aus vorhandenen Daten neu rendern
+und nach Prüfung übernehmen. Eigenständige PBF-Neuberechnungen stehender Gewässer
+bleiben offen; bisher werden sie im Rahmen eines Fließgewässers aktualisiert.
+Upload ist zurückgestellt und wird zuletzt umgesetzt. Vollständige und inkrementelle Builds, der
 Konfigurationseditor, PBF-Updates sowie die gezielte Neuberechnung eines
 Fließgewässers aus PBF mit separater Vorschau und geprüfter Übernahme sind implementiert.
 

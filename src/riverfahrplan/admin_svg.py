@@ -6,7 +6,7 @@ from pathlib import Path
 from .cli import resolve_rust_command
 
 
-def render_saved_waterbody(model_path, geojson_path, output, *, backend='rust', rust_command=None):
+def render_saved_waterbody(model_path, geojson_path, output, *, backend='rust', rust_command=None, embedded=True):
     from shapely.geometry import shape
     from .radial_svg_rust import write
 
@@ -39,7 +39,7 @@ def render_saved_waterbody(model_path, geojson_path, output, *, backend='rust', 
         rust_command = resolve_rust_command(rust_command, python_option='--backend python')
     Path(output).parent.mkdir(parents=True, exist_ok=True)
     write(data, diagram.get('primary_outflow_id'), Path(output), allow_unresolved=True,
-          backend=backend, rust_command=rust_command)
+          backend=backend, rust_command=rust_command, embedded=embedded)
 
 
 def main(argv=None):
@@ -49,10 +49,11 @@ def main(argv=None):
     parser.add_argument('--svg-output', type=Path, required=True)
     parser.add_argument('--rust-command', type=Path)
     parser.add_argument('--backend', choices=['rust', 'python'], default='rust')
+    parser.add_argument('--standalone', action='store_true')
     args = parser.parse_args(argv)
     try:
         render_saved_waterbody(args.model_input, args.geojson_input, args.svg_output,
-                               backend=args.backend, rust_command=args.rust_command)
+                               backend=args.backend, rust_command=args.rust_command, embedded=not args.standalone)
         print(f'SVG: geschrieben nach {args.svg_output}', flush=True)
     except (OSError, ValueError, KeyError, TypeError) as exc:
         parser.exit(1, f'Fehler: {exc}\n')
