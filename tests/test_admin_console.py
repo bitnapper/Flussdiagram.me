@@ -170,11 +170,14 @@ def http(manager):
 def test_http_api_and_svg_policy(http):
     server, call = http
     code, headers, body = call('/'); assert code == 200 and server.token.encode() in body
+    assert headers['Referrer-Policy'] == 'strict-origin-when-cross-origin'
+    assert 'img-src \'self\' data: https://tile.openstreetmap.org' in headers['Content-Security-Policy']
     code, _, body = call('/api/records?status=problems&limit=1'); data = json.loads(body)
     assert code == 200 and data['total'] == 2 and len(data['rows']) == 1
     code, _, body = call('/api/map?status=problems&bounds=0,40,20,60&zoom=6')
     assert code == 200 and sum(f['properties']['count'] for f in json.loads(body)['features']) == 1
     code, headers, _ = call('/artifact/Q1/svg'); assert code == 200 and headers['Content-Security-Policy'].startswith('sandbox;')
+    assert headers['Referrer-Policy'] == 'no-referrer'
     assert call('/artifact/Q1/../../secret')[0] == 400
     assert call('/assets/../admin_console.py')[0] == 404
 
