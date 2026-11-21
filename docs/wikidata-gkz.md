@@ -68,6 +68,22 @@ Der Export liest die aktuellen Aussagen der Kandidaten über die Wikibase-API in
 
 Gewässer ohne Wikidata-ID werden nicht automatisch neu angelegt. Für die bestehende umfassendere Kandidatenliste fehlender Nebenflüsse bleibt `riverfahrplan-wikidata-import` zuständig; die GKZ-Prüftabelle kann über die OSM-Identitäten damit abgeglichen werden. Seitenläufe, Transfers und Unternebenflüsse werden nicht als zusätzliche Kandidaten eingesammelt.
 
+Eine fehlende Modell-ID wird beim Import aus den `wikidata`-Tags der exakt
+zugeordneten OSM-Objekte ergänzt, wenn diese genau eine gültige Q-Kennung ergeben.
+Eine vorhandene Modell-ID wird nicht überschrieben; widersprüchliche oder
+ungültige Tags bleiben Prüffälle. Namen oder räumliche Nähe dienen nicht zur
+Ermittlung einer Wikidata-ID.
+
+Beim erneuten Export wird diese Ergänzung auch für ältere Kandidaten ohne ID
+anhand des gespeicherten `rivers/<ID>/river.json` nachgeholt. Dabei werden nur
+die im Kandidaten aufgeführten OSM-Objekte gelesen, auch bei Zuflüssen innerhalb
+eines anderen Hauptgewässers. Die ergänzte ID gilt für GKZ- und Relationsprüfung.
+Ein alter Identitätskonflikt wird nur aufgehoben, wenn die exakte OSM-Zuordnung,
+die gespeicherte Kennzahl und sämtliche amtlichen Belege weiterhin passen.
+Fehlende amtliche Belege werden dadurch nicht ersetzt. Die gespeicherten
+Importdateien bleiben unverändert; bei vorhandenem Modell genügt ein erneuter
+Export, ein PBF-Neubuild ist dafür nicht nötig.
+
 Der Export benötigt Netzwerkzugriff auf die Wikibase-API und den Wikidata Query Service. Amtliche Pflichtbelege für Ergänzungen stammen aus dem gespeicherten Import. Zusätzliche Namensabfragen für den Konfliktbericht sind unten beschrieben. Fehlende oder unvollständige API-Antworten werden nie als „Kennzahl fehlt“ interpretiert.
 
 ## Vorübergehende Wikidata-Auslastung
