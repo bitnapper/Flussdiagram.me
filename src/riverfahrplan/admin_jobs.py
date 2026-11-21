@@ -148,8 +148,20 @@ class JobManager:
 
     def validate(self, action, ident, options):
         self.project.reload()
-        if action not in {'svg', 'tributaries', 'gkz', 'rebuild', 'publish', 'publish_svg', 'pbf_update', 'build'}:
+        if action not in {'svg', 'tributaries', 'gkz', 'rebuild', 'publish', 'publish_svg', 'pbf_update', 'build', 'upload'}:
             raise ValueError('Unbekannte Aktion')
+        if action == 'upload':
+            if ident is not None or set(options) != {'dry_run'} or type(options['dry_run']) is not bool:
+                raise ValueError('Upload benötigt dry_run als Wahrheitswert, ohne Objektkennung oder weitere Optionen')
+            if not self.upload_enabled:
+                raise ValueError('Upload benötigt --project-root mit upload.sh und scripts/project-config.sh')
+            if self.project.site.is_symlink() or not self.project.site.resolve().is_relative_to(self.project.root):
+                raise ValueError('Öffentlicher Uploadordner muss innerhalb des gewählten Builds liegen')
+            safe_file(self.project.site, 'manifest.json')
+            index = safe_file(self.project.site, 'web-index.json')
+            if not index.stat().st_size or not (self.project.site / 'rivers').is_dir():
+                raise ValueError('Kein vorbereiteter Website-Build für den Upload vorhanden')
+            return
         if action == 'build':
             if ident is not None or set(options) - {'mode', 'replace'} or options.get('mode') not in {'full', 'incremental'}:
                 raise ValueError('Build benötigt full oder incremental, ohne Objektkennung oder zusätzliche Optionen')
@@ -217,6 +229,11 @@ class JobManager:
             raise ValueError('Der GKZ-Export prüft den gesamten Build')
 
     @property
+    def upload_enabled(self):
+        return bool(self.project_root and (self.project_root / 'upload.sh').is_file()
+                    and (self.project_root / 'scripts/project-config.sh').is_file())
+
+    @property
     def build_enabled(self):
         return bool(self.config and self.project_root and (self.project_root / 'build.sh').is_file()
                     and (self.project_root / 'scripts/project-config.sh').is_file())
@@ -277,9 +294,10 @@ class JobManager:
         configuration, regions = self.pbf_configuration() if action == 'pbf_update' else (None, None)
         settings = self.build_settings(options['mode']) if action == 'build' else None
         with self.condition:
-            if action == 'pbf_update' and any(j['action'] == 'pbf_update' and j['status'] in {'queued', 'running'}
+            if action in {'pbf_update', 'upload'} and any(j['action'] == action and j['status'] in {'queued', 'running'}
                                               for j in self.jobs.values()):
-                raise ValueError('Ein PBF-Update wartet bereits oder läuft noch. Erst nach Abschluss erneut starten.')
+                label = 'PBF-Update' if action == 'pbf_update' else 'Upload'
+                raise ValueError(f'Ein {label} wartet bereits oder läuft noch. Erst nach Abschluss erneut starten.')
             if self.stopping or sum(j['status'] in {'queued', 'running'} for j in self.jobs.values()) >= 20:
                 raise ValueError('Die Auftragswarteschlange ist voll oder wird beendet')
             job = dict(id=uuid.uuid4().hex, action=action, identity=ident, options=options,
@@ -307,6 +325,15 @@ class JobManager:
             command = [sys.executable, '-m', 'riverfahrplan.admin_svg_publish', '--output', str(self.project.root),
                        '--source-dir', str(self.directory / options['source_job']), '--job-dir', str(directory),
                        '--identity', ident]
+        elif action == 'upload':
+            # Upload exactly the selected public tree, independent of later config edits.
+            with (directory / 'upload.conf').open('x', encoding='utf-8') as stream:
+                os.fchmod(stream.fileno(), 0o600)
+                stream.write('BUILD_ENGINE=python\nBUILD_OUTPUT=' + shlex.quote(str(self.project.site)) + '\n')
+            command = ['sh', str(self.project_root / 'upload.sh'), '--transfer', '--source',
+                       str(self.project.site), '--non-interactive']
+            if options['dry_run']:
+                command.append('--dry-run')
         elif action == 'build':
             settings = job.get('build_settings')
             self.check_build_settings(settings, options['mode'])
@@ -385,7 +412,9 @@ class JobManager:
                 self.current = job['id']
                 self._save()
             try:
-                with (nullcontext() if job['action'] in {'publish', 'publish_svg', 'build'} else build_read_lock(self.project.root)), \
+                from .admin_rebuild import build_lock
+                with (build_lock(self.project.root) if job['action'] == 'upload' else
+                      nullcontext() if job['action'] in {'publish', 'publish_svg', 'build'} else build_read_lock(self.project.root)), \
                      (pbf_update_lock(self.project_root) if job['action'] in {'pbf_update', 'build'} else nullcontext()):
                     if job['action'] == 'build':
                         # Preflight only: the native child must acquire its own exclusive locks.
@@ -401,6 +430,8 @@ class JobManager:
                                 extra['env'] = dict(os.environ, RIVERFAHRPLAN_CONFIG=str(self.directory / job['id'] / 'pbf-update.conf'))
                             elif job['action'] == 'build':
                                 extra['env'] = dict(os.environ, RIVERFAHRPLAN_CONFIG=str(self.directory / job['id'] / 'build.conf'))
+                            elif job['action'] == 'upload':
+                                extra['env'] = dict(os.environ, RIVERFAHRPLAN_CONFIG=str(self.directory / job['id'] / 'upload.conf'))
                             self.process = subprocess.Popen(command, stdout=log, stderr=subprocess.STDOUT,
                                 stdin=subprocess.DEVNULL, start_new_session=True, **extra)
                         code = self.process.wait()

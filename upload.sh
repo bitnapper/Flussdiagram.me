@@ -18,6 +18,7 @@ case "$BUILD_ENGINE" in
     *) echo "Fehler: BUILD_ENGINE muss python oder rust sein." >&2; exit 2 ;;
 esac
 dry_run=false
+non_interactive=false
 while [ "$#" -gt 0 ]; do
     case "$1" in
         --source)
@@ -26,7 +27,8 @@ while [ "$#" -gt 0 ]; do
             shift 2
             ;;
         --dry-run) dry_run=true; shift ;;
-        *) echo "Usage: $0 [--source BUILDODERWEBORDNER] [--dry-run]" >&2; exit 2 ;;
+        --non-interactive) non_interactive=true; shift ;;
+        *) echo "Usage: $0 [--source BUILDODERWEBORDNER] [--dry-run] [--non-interactive]" >&2; exit 2 ;;
     esac
 done
 
@@ -45,7 +47,11 @@ case "$source_dir" in
     /*) ;;
     *) source_dir=./$source_dir ;;
 esac
-set -- -a -e ssh --checksum --delay-updates --delete-delay --stats \
+remote_shell=ssh
+if [ "$non_interactive" = true ]; then
+    remote_shell='ssh -o BatchMode=yes -o StrictHostKeyChecking=yes'
+fi
+set -- -a -e "$remote_shell" --checksum --delay-updates --delete-delay --stats \
     --exclude='.render-state.json' \
     --exclude='/.native-publication-state.json' \
     --exclude='/build-metrics-details.json.gz' \
@@ -58,6 +64,9 @@ set -- -a -e ssh --checksum --delay-updates --delete-delay --stats \
     --exclude='/fonts/README.md' \
     --exclude='/icons/README.md' \
     --delete-excluded
+if [ "$non_interactive" = true ]; then
+    set -- "$@" --info=progress2
+fi
 if [ "$dry_run" = true ]; then
     set -- "$@" --dry-run --itemize-changes
 fi

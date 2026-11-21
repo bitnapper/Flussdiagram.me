@@ -142,6 +142,8 @@ async function fetch(url, options) {
       unmapped: 1,
       rebuild_enabled: true,
       build_enabled: true,
+      upload_enabled: true,
+      upload_source: "/test/dist/site",
       pbf_update_enabled: true,
       pbf_directory: "/test/var/pbf",
     });
@@ -430,6 +432,26 @@ async function until(predicate) {
   await svgAdopt.onclick();
   assert.equal(posted.action, "publish_svg");
   assert.equal(posted.identity, "waterbody:Q1");
+
+  await ids.get("upload-check").onclick();
+  assert.equal(posted.action, "upload");
+  assert.equal(posted.identity, null);
+  assert.deepEqual(posted.options, {dry_run:true});
+  await ids.get("upload-start").onclick();
+  assert.deepEqual(posted.options, {dry_run:false});
+  const activeUpload = {id:"e".repeat(32),action:"upload",identity:null,options:{dry_run:false},
+    status:"running",created:new Date().toISOString(),files:[]};
+  jobs.unshift(activeUpload);
+  await pollJobs();
+  assert.equal(ids.get("upload-start").disabled,true);
+  assert.equal(ids.get("upload-check").disabled,true);
+  assert.match(ids.get("upload-status").textContent,/Läuft/);
+  const beforeUpload = posted;
+  await ids.get("upload-start").onclick();
+  assert.equal(posted,beforeUpload);
+  activeUpload.status = "completed";
+  await pollJobs();
+  assert.equal(ids.get("upload-start").disabled,false);
 
   // Restore an already queued update and retain the cancel control across summary refreshes.
   controlledPbf = true;

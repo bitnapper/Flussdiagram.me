@@ -39,6 +39,7 @@ const actionLabels = {
   gkz: "GKZ-Export",
   pbf_update: "PBF aktualisieren",
   build: "Gesamtbuild",
+  upload: "Website hochladen",
 };
 const number = (value) => new Intl.NumberFormat("de-DE").format(value);
 const make = (tag, text, cls) => {
@@ -160,6 +161,11 @@ async function summary() {
   $("build-path").textContent = data.build;
   state.rebuildEnabled = data.rebuild_enabled === true;
   state.buildEnabled = data.build_enabled === true;
+  state.uploadEnabled = data.upload_enabled === true;
+  uploadControls();
+  $("upload-target").textContent = state.uploadEnabled
+    ? `Öffentlicher Ordner: ${data.upload_source} · Ziel aus upload.sh`
+    : "Nicht verfügbar: Konsole im Projekt-Checkout starten oder --project-root mit upload.sh angeben.";
   buildControls();
   $("build-target").textContent = data.build_enabled
     ? `Buildordner: ${data.build}`
@@ -463,7 +469,8 @@ function tab(name) {
 async function submit(button, action, identity, options = {}) {
   button.disabled = true;
   try {
-    await request("/api/jobs", { action, identity, options });
+    const job = await request("/api/jobs", { action, identity, options });
+    if (action === "upload") state.log = job.id;
     tab("jobs");
     await jobs();
   } catch (error) {
@@ -481,6 +488,7 @@ async function jobs() {
     if (generation === state.jobsGeneration) {
       state.pbf.pollError = true;
       pbfControls();
+      uploadControls();
     }
     throw error;
   }
@@ -488,6 +496,9 @@ async function jobs() {
   const signature = JSON.stringify(data);
   state.pbf.loaded = true;
   state.pbf.pollError = false;
+  state.uploadJob = data.find(j => j.action === "upload" && ["queued", "running"].includes(j.status))
+    || data.find(j => j.action === "upload") || null;
+  uploadControls();
   state.pbf.job = data.find(j => j.action === "pbf_update" && j.status === "running")
     || data.find(j => j.action === "pbf_update" && j.status === "queued")
     || data.find(j => j.action === "pbf_update") || null;
@@ -507,7 +518,7 @@ async function jobs() {
         heading.append(
           make(
             "h3",
-            `${job.action === "build" ? (job.options.mode === "full" ? "Vollständiger Build" : "Inkrementeller Build") : actionLabels[job.action]}${job.identity ? ` · ${job.identity}` : ""}${job.regions ? ` · ${job.regions.join(", ")}` : ""}`,
+            `${job.action === "build" ? (job.options.mode === "full" ? "Vollständiger Build" : "Inkrementeller Build") : job.action === "upload" && job.options.dry_run ? "Upload prüfen (Testlauf)" : actionLabels[job.action]}${job.identity ? ` · ${job.identity}` : ""}${job.regions ? ` · ${job.regions.join(", ")}` : ""}`,
           ),
           badge(job.status),
         );
@@ -716,6 +727,28 @@ $("pbf-update").onclick = async () => {
     pbfControls();
   }
 };
+function uploadControls() {
+  const job = state.uploadJob, active = job && ["queued", "running"].includes(job.status);
+  for (const id of ["upload-check", "upload-start"])
+    $(id).disabled = !state.uploadEnabled || !state.pbf.loaded || state.pbf.pollError || !!state.uploadPending || !!active;
+  $("upload-status").textContent = state.pbf.pollError ? "Auftragsstatus derzeit unbekannt. Neuer Versuch folgt."
+    : job ? `${job.options.dry_run ? "Upload-Testlauf" : "Upload"}: ${job.cancel_requested && active ? "wird abgebrochen …" : labels[job.status] || job.status}. Protokoll und Abbrechen stehen beim Auftrag.`
+    : state.pbf.loaded ? "Kein Upload aktiv." : "Auftragsstatus wird geladen …";
+}
+for (const [id, dryRun] of [["upload-check", true], ["upload-start", false]]) {
+  $(id).onclick = async () => {
+    uploadControls();
+    if ($(id).disabled) return;
+    state.uploadPending = true;
+    uploadControls();
+    try {
+      await submit($(id), "upload", null, { dry_run: dryRun });
+    } finally {
+      state.uploadPending = false;
+      uploadControls();
+    }
+  };
+}
 function buildControls() {
   const full = $("build-mode").value === "full";
   $("build-replace-row").hidden = !full;

@@ -140,6 +140,17 @@
             Den angezeigten Buildordner vor dem vollständigen Neubau bereinigen.</label></p>
           <button id="build-start" class="secondary" disabled>Build starten</button>
         </section>
+        <section aria-label="Website hochladen">
+          <h3>Website hochladen</h3>
+          <p id="upload-target" class="muted"></p>
+          <p>Verwendet das Ziel aus upload.sh und den vorhandenen SSH-Zugang.
+            „Upload prüfen“ zeigt die geplanten Änderungen ohne Übertragung.
+            „Website hochladen“ synchronisiert den öffentlichen Ordner einschließlich
+            der Löschung entfallener Dateien auf dem Server.</p>
+          <button id="upload-check" class="secondary" disabled>Upload prüfen</button>
+          <button id="upload-start" class="secondary" disabled>Website hochladen</button>
+          <p id="upload-status" role="status" aria-live="polite">Auftragsstatus wird geladen …</p>
+        </section>
         <div id="job-list"></div>
         <section id="log-section" hidden>
           <h3>Auftragsprotokoll</h3>

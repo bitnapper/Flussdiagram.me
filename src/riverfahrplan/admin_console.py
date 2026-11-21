@@ -104,6 +104,8 @@ class Handler(BaseHTTPRequestHandler):
                         total=len(project.rows), unmapped=sum(not r['bbox'] for r in project.rows),
                         rebuild_enabled=self.server.jobs.rebuild_enabled,
                         build_enabled=self.server.jobs.build_enabled,
+                        upload_enabled=self.server.jobs.upload_enabled,
+                        upload_source=str(project.site),
                         pbf_update_enabled=self.server.jobs.pbf_update_enabled,
                         pbf_directory=str(self.server.jobs.project_root / 'var/pbf') if self.server.jobs.project_root else None))
             elif path == '/api/records':
@@ -200,7 +202,7 @@ def main(argv=None):
     parser.add_argument('--config', type=Path, default=Path(os.environ.get('RIVERFAHRPLAN_CONFIG') or 'build.local.conf'),
                         help='Build-Konfiguration für das Formular; Standard: RIVERFAHRPLAN_CONFIG oder build.local.conf')
     parser.add_argument('--project-root', type=Path, default=Path.cwd(),
-                        help='Checkout mit update-pbf.sh; Standard: aktuelles Arbeitsverzeichnis')
+                        help='Checkout mit Build-, PBF-Update- und Upload-Skripten; Standard: aktuelles Arbeitsverzeichnis')
     parser.add_argument('--report', type=Path, action='append', default=[], help='Zusätzliche CSV-/JSON-Prüftabelle; wiederholbar')
     parser.add_argument('--state-dir', type=Path, help='Aufträge außerhalb des Builds; Standard: <Build>-admin daneben')
     parser.add_argument('--rust-command', type=Path, help='Rust-Worker für SVG-Vorschauen; sonst normale CLI-Auswahl')

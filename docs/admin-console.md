@@ -161,9 +161,53 @@ Webressourcen; `make website`/Upload kopieren ihn nicht in die öffentliche Seit
 
 Einzel-SVGs und PBF-Neuberechnungen beider Gewässertypen lassen sich separat
 prüfen und anschließend übernehmen.
-Upload ist zurückgestellt und wird zuletzt umgesetzt. Vollständige und inkrementelle Builds, der
+Der Upload ist als letzter Funktionspunkt ergänzt. Vollständige und inkrementelle Builds, der
 Konfigurationseditor, PBF-Updates sowie die gezielte Neuberechnung eines
 Fließgewässers aus PBF mit separater Vorschau und geprüfter Übernahme sind implementiert.
+
+## Website hochladen
+
+Unter **Aufträge → Website hochladen** verwendet **Upload prüfen** das vorhandene
+`upload.sh` mit `--dry-run --itemize-changes`. Es zeigt die geplanten Änderungen
+und Löschungen, überträgt aber keine Dateien. **Website hochladen** startet die
+tatsächliche rsync-Synchronisierung. Beide Aufträge erscheinen mit Status,
+Protokoll und Abbrechen in derselben Liste wie Builds und Exporte. Das geöffnete
+Protokoll wird während des Laufs regelmäßig nachgeladen; rsync meldet Fortschritt
+und zum Abschluss seine Statistik.
+
+Die Konsole muss im Projekt-Checkout laufen oder mit `--project-root /pfad/zum/checkout`
+gestartet werden. Erforderlich sind `upload.sh`, `scripts/project-config.sh`,
+rsync und ein bereits funktionierender SSH-Zugang. Ziel und Ausschlussregeln
+stammen aus dem bestehenden Skript; aktuell ist das Ziel
+`burnus.net:/jails/flussdiagramme/usr/local/www/`. Die SSH-Konfiguration und
+ein vorhandener SSH-Agent werden verwendet. Schlüssel und Hosteinträge werden
+nicht über die Konsole eingerichtet. Der zusätzliche Skriptparameter
+`--non-interactive` setzt SSH `BatchMode=yes` und `StrictHostKeyChecking=yes`:
+fehlende Zugangsdaten oder unbekannte Hosts führen zu einem protokollierten
+Fehler statt zu einer unsichtbaren Rückfrage.
+
+Hochgeladen wird ausschließlich der öffentliche Ordner des geöffneten Builds,
+bei nativen Builds also `dist-dach/site/`. Er muss Manifest, Webindex und
+Flussverzeichnis enthalten. Spätere Änderungen an `BUILD_OUTPUT` beeinflussen
+diese Auswahl nicht. Die Konsole übergibt eine private minimale Konfiguration;
+sie führt beim Upload keine dynamischen Zuweisungen aus `build.local.conf` aus.
+Das Skript verwendet weiterhin Prüfsummen, verzögerte Dateiübernahme und seine
+bestehenden Lösch- und Ausschlussregeln. Lokale Admin-Auftragsdateien liegen
+außerhalb dieses Ordners.
+
+Nur ein Upload oder Upload-Testlauf darf gleichzeitig warten oder laufen.
+Beide Startknöpfe bleiben währenddessen gesperrt; der laufende Auftrag kann in
+der Liste abgebrochen werden. Eine gemeinsame Lesesperre schützt die lokalen
+Dateien während der Übertragung vor einem regulären nativen Build oder einer
+geprüften Übernahme. Wartende Aufträge laufen nacheinander; ein Upload nach einem
+Build verwendet den dann vorhandenen Stand. Der Testlauf bindet keinen späteren
+Dateistand und ersetzt keine Prüfung nach weiteren Änderungen.
+
+Ein Abbruch beendet die lokale Prozessgruppe einschließlich rsync/SSH. Bereits
+auf dem Server übernommene Dateien werden nicht zurückgerollt; rsync veröffentlicht
+keinen atomaren Gesamt-Snapshot. Ein erneuter Upload gleicht den Bestand wieder ab.
+Nach einem Konsolen-Neustart werden unterbrochene Uploads nicht automatisch neu
+gestartet.
 
 ## Fehlermeldungen verstehen
 
