@@ -60,6 +60,30 @@ print('200',end='')
     return repo, bin_dir, env, pbf
 
 
+@pytest.mark.parametrize('selection', ["PBF_REGIONS='europe/dach'", "PBF_REGIONS=$(printf europe/dach)"])
+def test_configured_update_accepts_shell_config_and_still_uses_diffs(tmp_path, selection):
+    repo, _, env, pbf = setup_update(tmp_path)
+    (repo / 'build.local.conf').write_text(selection + '\nBUILD_RUST_COMMAND="$PWD/rust/worker"\n')
+    result = run(repo, 'update-pbf.sh', env, '--download', '--require-regions')
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert 'PBF-Auswahl: europe/dach' in result.stdout
+    assert json.loads(pbf.read_text())['seq'] == 2
+    assert not Path(env['COMMAND_LOG'] + '.curl').exists()
+
+
+def test_required_regions_never_fall_back_to_default_extract(tmp_path):
+    repo, _, env, pbf = setup_update(tmp_path)
+    env.pop('PBF_REGIONS', None)
+    (repo / 'build.local.conf').write_text('BUILD_RUST_COMMAND="$PWD/rust/worker"\n')
+    before = pbf.read_bytes()
+    result = run(repo, 'update-pbf.sh', env, '--download', '--require-regions')
+    assert result.returncode != 0
+    assert 'Keine PBF-Auswahl' in result.stderr
+    assert pbf.read_bytes() == before
+    assert not Path(env['COMMAND_LOG']).exists()
+    assert not Path(env['COMMAND_LOG'] + '.curl').exists()
+
+
 @pytest.mark.parametrize("mode,sequence,calls", [("success", 2, 1), ("chunks", 3, 2)])
 def test_diffs_publish_only_complete_update_and_invalidate_http_headers(tmp_path, mode, sequence, calls):
     repo, _, env, pbf = setup_update(tmp_path, mode)

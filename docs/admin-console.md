@@ -324,10 +324,21 @@ riverfahrplan-admin --output /projekt/dist-dach \
 ```
 
 Die PBF-Dateien liegen wie bisher in `<Projekt>/var/pbf/`; das Ziel wird in der
-Oberfläche angezeigt. Die Konfiguration muss einfache, gültige `PBF_REGIONS`
-enthalten. Die beim Einreihen gespeicherte Extraktauswahl bleibt für den Auftrag
-fest, auch wenn die Konfiguration während der Wartezeit verändert wird. Andere
-Shell-Einstellungen der Konfigurationsdatei werden dabei nicht ausgeführt.
+Oberfläche angezeigt. Beim Einreihen wird eine private Kopie der gewählten
+Konfigurationsdatei im Auftragsverzeichnis gespeichert. Änderungen an der Datei
+beeinflussen einen bereits wartenden Auftrag nicht. Die Kopie wird nicht als
+Download angeboten und erhält Dateirechte 0600.
+
+Beim ausdrücklich gestarteten Update wertet das vorhandene Shell-Skript diese
+Konfiguration wie beim normalen CLI-Aufruf aus. Daher verhindern beispielsweise
+`BUILD_RUST_COMMAND="$PWD/rust/worker"` oder andere Shell-Anweisungen nicht mehr
+die Verwendung von `PBF_REGIONS='europe/dach'`. Auch dynamische Extraktauswahlen
+werden vom Skript aufgelöst und geprüft. Der Formular-Editor bleibt bei solchen
+Dateien schreibgeschützt; bloßes Anzeigen der Einstellungen führt keinen Shell-Code aus.
+Die ausgewertete Auswahl erscheint im Auftragsprotokoll. Eine fehlende oder
+ungültige Auswahl bricht vor dem Update ab; der Konsolenauftrag fällt nicht auf
+den Standardextrakt zurück. Separat eingebundene Dateien und Umgebungsvariablen
+werden zur Laufzeit gelesen und sind nicht Bestandteil der Dateikopie.
 
 Das Skript nutzt vorhandene Geofabrik-Diffs mit `pyosmium-up-to-date` aus
 python-osmium und `osmium` aus osmium-tool. Fehlen geeignete Ausgangsdaten,
