@@ -136,6 +136,8 @@ async function fetch(url, options) {
       total: 3,
       unmapped: 1,
       rebuild_enabled: true,
+      pbf_update_enabled: true,
+      pbf_directory: "/test/var/pbf",
     });
   if (path.pathname === "/api/records") {
     let rows = allRows.filter(
@@ -198,6 +200,7 @@ async function fetch(url, options) {
     jobs.unshift({
       ...posted, id, status: "completed", created: new Date().toISOString(),
       can_publish: posted.action === "rebuild",
+      regions: posted.action === "pbf_update" ? ["europe/dach"] : undefined,
       files: posted.action === "publish" ? ["published.json"] : ["preview.svg"],
     });
     return result(jobs[0]);
@@ -333,6 +336,14 @@ async function until(predicate) {
     ids.get("result-count").textContent.startsWith("1 Treffer"),
   );
   assert.match(ids.get("record-list").textContent, /Radau/);
+  // The update action uses the same queue and log UI without client-supplied regions.
+  assert.equal(ids.get("pbf-update").disabled, false);
+  assert.match(ids.get("pbf-target").textContent, /\/test\/var\/pbf/);
+  await ids.get("pbf-update").onclick();
+  assert.equal(posted.action, "pbf_update");
+  assert.equal(posted.identity, null);
+  assert.deepEqual(posted.options, {});
+  assert.match(ids.get("job-list").textContent, /PBF aktualisieren · europe\/dach/);
   console.log(
     "Admin UI fixture flow passed: selection, geometry, preview job, log, filters.",
   );

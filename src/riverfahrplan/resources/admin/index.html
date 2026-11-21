@@ -8,6 +8,7 @@
     <link rel="stylesheet" href="/vendor/leaflet.css" />
     <link rel="stylesheet" href="/assets/admin.css" />
     <script src="/vendor/leaflet.js" defer></script>
+    <script src="/assets/admin-config.js" defer></script>
     <script src="/assets/admin.js" defer></script>
   </head>
   <body>
@@ -38,6 +39,7 @@
       <nav class="tabs" aria-label="Bereiche">
         <button class="active" data-tab="inspect">Karte &amp; Prüfliste</button
         ><button data-tab="jobs">Aufträge <span id="job-count">0</span></button>
+        <button data-tab="config">Build-Einstellungen</button>
       </nav>
       <main id="inspect" class="inspection">
         <section class="list-panel" aria-label="Prüfliste">
@@ -98,8 +100,8 @@
           <div>
             <h2>Aufträge &amp; Ergebnisse</h2>
             <p>
-              Vorschauen und Exporte liegen separat. Dein bestehender Build wird
-              nicht überschrieben.
+              Vorschauen und Exporte liegen separat. Erst eine geprüfte Übernahme
+              aktualisiert den bestehenden Build.
             </p>
           </div>
           <button id="gkz-export" class="secondary">
@@ -111,16 +113,38 @@
           und QuickStatements-Dateien; es werden keine Aussagen in Wikidata
           geschrieben.
         </p>
+        <div class="section-heading">
+          <div><h3>PBF-Daten aktualisieren</h3>
+            <p id="pbf-target" class="muted"></p>
+            <p>Verwendet die gespeicherten Geofabrik-Extrakte aus den Build-Einstellungen.
+              Das Update-Skript nutzt Diffs, soweit verfügbar; andernfalls kann es einen vollständigen Extrakt laden.
+              Der bestehende Build wird erst durch eine anschließende Neuberechnung aktualisiert.</p>
+          </div>
+          <button id="pbf-update" class="secondary" disabled>PBF aktualisieren</button>
+        </div>
         <div id="job-list"></div>
         <section id="log-section" hidden>
           <h3>Auftragsprotokoll</h3>
           <pre id="job-log"></pre>
         </section>
       </section>
-      <footer>
-        Lokale Arbeitsoberfläche · Modell-Neuberechnung und Konfigurationseditor
-        folgen in weiteren Ausbaustufen.
-      </footer>
+      <section id="config" hidden aria-label="Build-Einstellungen">
+        <div class="section-heading">
+          <div><h2>Build-Einstellungen</h2><p id="config-path" class="muted"></p></div>
+          <button id="config-reload" class="secondary" type="button">Datei neu laden</button>
+        </div>
+        <p>Gespeicherte Einstellungen gelten für folgende Aufrufe der Build-Skripte.
+          Neuberechnungen verwenden weiterhin die Startparameter der Konsole. Neue PBF-Updates
+          übernehmen die dann gespeicherte Extraktauswahl.</p>
+        <p class="muted">Nicht gesetzte Werte zeigen die Skript-Standards. Umgebungsvariablen
+          und spätere Kommandozeilenargumente können diese Vorgaben verändern.</p>
+        <p id="config-notice" role="status" aria-live="polite"></p>
+        <form id="config-form">
+          <div id="config-fields" class="config-fields"></div>
+          <button id="config-save" type="submit" disabled>Änderungen speichern</button>
+        </form>
+      </section>
+      <footer>Lokale Arbeitsoberfläche · Vollständige Buildsteuerung und Upload folgen.</footer>
     </div>
   </body>
 </html>

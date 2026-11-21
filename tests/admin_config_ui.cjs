@@ -1,0 +1,58 @@
+// DOM workflow test: settings load, draft preservation, saving, conflicts and read-only files.
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const vm = require('node:vm');
+class Element {
+  constructor(tag) { this.tag = tag; this.children = []; this._text = ''; this.value = ''; }
+  append(...items) { this.children.push(...items); }
+  replaceChildren(...items) { this.children = items; this._text = ''; }
+  set textContent(value) { this._text = String(value); this.children = []; }
+  get textContent() { return this._text + this.children.map(c => c.textContent || '').join(''); }
+}
+const html = fs.readFileSync(process.argv[2], 'utf8');
+const ids = new Map([...html.matchAll(/<([a-z]+)[^>]*\bid="([^"]+)"/g)].map(m => [m[2], new Element(m[1])]));
+const document = { getElementById: id => ids.get(id), createElement: tag => new Element(tag), querySelector: () => ({content: 'csrf'}) };
+const flatten = element => [element, ...element.children.flatMap(flatten)];
+let data = { path: '/repo/build.local.conf', revision: 'r1', read_only: false, warnings: [], fields: [
+  {key: 'BUILD_OUTPUT', label: 'Ausgabe', value: 'dist-dach'},
+  {key: 'BUILD_ENGINE', label: 'Engine', value: 'rust', choices: ['rust', 'python']},
+]};
+let posts = [], gets = 0, reject = false;
+async function fetch(url, options = {}) {
+  assert.equal(url, '/api/config');
+  if (options.method === 'POST') {
+    assert.equal(options.headers['X-CSRF-Token'], 'csrf');
+    const body = JSON.parse(options.body); posts.push(body);
+    if (reject) return {ok: false, status: 409, json: async () => ({error: 'Datei wurde geändert. Neu laden.'})};
+    assert.equal(body.revision, data.revision);
+    data = {...data, revision: 'r2', saved: true, backup: '/repo/config.backup', fields: data.fields.map(f => ({...f, value: body.updates[f.key] ?? f.value}))};
+  } else gets++;
+  return {ok: true, json: async () => structuredClone(data)};
+}
+const context = { document, fetch, console };
+vm.createContext(context);
+vm.runInContext(fs.readFileSync(process.argv[3], 'utf8'), context);
+const input = key => flatten(ids.get('config-fields')).find(e => e.name === key);
+const save = () => ids.get('config-form').onsubmit({preventDefault() {}});
+(async () => {
+  await context.RIVERFAHRPLAN_ADMIN_CONFIG.open();
+  assert.equal(gets, 1); assert.equal(input('BUILD_OUTPUT').value, 'dist-dach');
+  input('BUILD_OUTPUT').value = 'dist-$(literal)';
+  await context.RIVERFAHRPLAN_ADMIN_CONFIG.open();
+  assert.equal(gets, 1); assert.equal(input('BUILD_OUTPUT').value, 'dist-$(literal)');
+  await save();
+  assert.deepEqual(posts[0], {revision: 'r1', updates: {BUILD_OUTPUT: 'dist-$(literal)'}});
+  assert.match(ids.get('config-notice').textContent, /Gespeichert.*Sicherung/);
+  await save(); assert.equal(posts.length, 1); assert.match(ids.get('config-notice').textContent, /Keine Änderungen/);
+  input('BUILD_OUTPUT').value = 'dist-draft'; reject = true;
+  await save();
+  assert.match(ids.get('config-notice').textContent, /Datei wurde geändert/);
+  assert.equal(input('BUILD_OUTPUT').value, 'dist-draft'); assert.equal(ids.get('config-save').disabled, false);
+  data = {...data, read_only: true, warnings: ['Komplexe Shell-Datei']};
+  await ids.get('config-reload').onclick();
+  assert.equal(ids.get('config-save').disabled, true);
+  assert.equal(input('BUILD_OUTPUT').disabled, true);
+  const count = posts.length; await save(); assert.equal(posts.length, count);
+  assert.match(ids.get('config-notice').textContent, /Komplexe Shell-Datei/);
+  console.log('Configuration UI workflow passed.');
+})().catch(error => {console.error(error); process.exitCode = 1;});

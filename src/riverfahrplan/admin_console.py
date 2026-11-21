@@ -6,6 +6,7 @@ from importlib.resources import files
 import json
 import math
 import mimetypes
+import os
 from pathlib import Path
 import secrets
 import re
@@ -14,6 +15,7 @@ import webbrowser
 
 from .admin_jobs import JobManager
 from .admin_reports import AdminProject, bounds
+from .admin_config import ConfigEditor, ConfigConflict
 
 
 SEVERITY = {name: index for index, name in enumerate((
@@ -27,9 +29,9 @@ def public(row):
 class AdminServer(ThreadingHTTPServer):
     daemon_threads = True
 
-    def __init__(self, project, jobs, port=8765):
+    def __init__(self, project, jobs, port=8765, *, config=None):
         super().__init__(('127.0.0.1', port), Handler)
-        self.project, self.jobs = project, jobs
+        self.project, self.jobs, self.config = project, jobs, config
         self.token = secrets.token_urlsafe(32)
         self.origin = f'http://127.0.0.1:{self.server_port}'
         self.hosts = {f'127.0.0.1:{self.server_port}', f'localhost:{self.server_port}'}
@@ -85,7 +87,7 @@ class Handler(BaseHTTPRequestHandler):
             if path == '/':
                 page = files('riverfahrplan.resources').joinpath('admin/index.html').read_text(encoding='utf-8')
                 self.send(200, page.replace('__TOKEN__', self.server.token), 'text/html; charset=utf-8')
-            elif path in {'/assets/admin.js', '/assets/admin.css'}:
+            elif path in {'/assets/admin.js', '/assets/admin.css', '/assets/admin-config.js'}:
                 name = path.rsplit('/', 1)[1]
                 body = files('riverfahrplan.resources').joinpath('admin', name).read_bytes()
                 self.send(200, body, 'text/javascript; charset=utf-8' if name.endswith('.js') else 'text/css; charset=utf-8')
@@ -100,7 +102,9 @@ class Handler(BaseHTTPRequestHandler):
                         counts=dict(Counter(r['status'] for r in project.rows)),
                         sources=sorted({r['source'] for r in project.rows}), warnings=project.warnings,
                         total=len(project.rows), unmapped=sum(not r['bbox'] for r in project.rows),
-                        rebuild_enabled=self.server.jobs.rebuild_enabled))
+                        rebuild_enabled=self.server.jobs.rebuild_enabled,
+                        pbf_update_enabled=self.server.jobs.pbf_update_enabled,
+                        pbf_directory=str(self.server.jobs.project_root / 'var/pbf') if self.server.jobs.project_root else None))
             elif path == '/api/records':
                 rows = project.filtered(query)
                 offset = max(0, int(query.get('offset', '0')))
@@ -136,6 +140,8 @@ class Handler(BaseHTTPRequestHandler):
                     properties={k: v for k, v in g.items() if k not in {'lon', 'lat'}}) for g in groups.values()]))
             elif path == '/api/object':
                 self.send(200, project.detail(query.get('key')))
+            elif path == '/api/config':
+                self.send(200, self.server.config.snapshot() if self.server.config else {'enabled': False})
             elif path == '/api/jobs':
                 self.send(200, self.server.jobs.listing())
             elif path.startswith('/artifact/'):
@@ -166,7 +172,11 @@ class Handler(BaseHTTPRequestHandler):
             if not isinstance(body, dict):
                 raise ValueError('JSON-Objekt erforderlich')
             path = urlsplit(self.path).path
-            if path == '/api/jobs':
+            if path == '/api/config':
+                if not self.server.config or set(body) != {'revision', 'updates'}:
+                    raise ValueError('Build-Konfiguration ist nicht verfügbar oder Anfrage ungültig')
+                result = self.server.config.save(body['revision'], body['updates'])
+            elif path == '/api/jobs':
                 if set(body) - {'action', 'identity', 'options'}:
                     raise ValueError('Unbekanntes Auftragsfeld')
                 result = self.server.jobs.submit(body.get('action'), body.get('identity'), body.get('options'))
@@ -176,7 +186,9 @@ class Handler(BaseHTTPRequestHandler):
             else:
                 self.send(404, {'error': 'Nicht gefunden'})
                 return
-            self.send(202, result)
+            self.send(200 if path == '/api/config' else 202, result)
+        except ConfigConflict as exc:
+            self.send(409, {'error': str(exc)})
         except (OSError, ValueError, KeyError, TypeError) as exc:
             self.send(400, {'error': str(exc)})
 
@@ -184,6 +196,10 @@ class Handler(BaseHTTPRequestHandler):
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--output', type=Path, required=True, help='Vorhandener Buildordner, z. B. dist-dach')
+    parser.add_argument('--config', type=Path, default=Path(os.environ.get('RIVERFAHRPLAN_CONFIG') or 'build.local.conf'),
+                        help='Build-Konfiguration für das Formular; Standard: RIVERFAHRPLAN_CONFIG oder build.local.conf')
+    parser.add_argument('--project-root', type=Path, default=Path.cwd(),
+                        help='Checkout mit update-pbf.sh; Standard: aktuelles Arbeitsverzeichnis')
     parser.add_argument('--report', type=Path, action='append', default=[], help='Zusätzliche CSV-/JSON-Prüftabelle; wiederholbar')
     parser.add_argument('--state-dir', type=Path, help='Aufträge außerhalb des Builds; Standard: <Build>-admin daneben')
     parser.add_argument('--rust-command', type=Path, help='Rust-Worker für SVG-Vorschauen; sonst normale CLI-Auswahl')
@@ -204,10 +220,11 @@ def main(argv=None):
             with build_lock(root, exclusive=True):
                 recover(root)
         project = AdminProject(args.output, args.report)
+        config = ConfigEditor(args.config, project.root)
         jobs = JobManager(project, args.state_dir, args.rust_command, pbf_inputs=args.pbf_input,
                           runtime_config=args.runtime_config, osmium_command=args.osmium_command,
-                          native_cache_mib=args.native_cache_mib)
-        server = AdminServer(project, jobs, args.port)
+                          native_cache_mib=args.native_cache_mib, config=config, project_root=args.project_root)
+        server = AdminServer(project, jobs, args.port, config=config)
         print(f'Lokale Verwaltung: {server.origin}/', flush=True)
         if not args.no_browser:
             webbrowser.open(server.origin + '/')
