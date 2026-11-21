@@ -103,6 +103,7 @@ class Handler(BaseHTTPRequestHandler):
                         sources=sorted({r['source'] for r in project.rows}), warnings=project.warnings,
                         total=len(project.rows), unmapped=sum(not r['bbox'] for r in project.rows),
                         rebuild_enabled=self.server.jobs.rebuild_enabled,
+                        build_enabled=self.server.jobs.build_enabled,
                         pbf_update_enabled=self.server.jobs.pbf_update_enabled,
                         pbf_directory=str(self.server.jobs.project_root / 'var/pbf') if self.server.jobs.project_root else None))
             elif path == '/api/records':
@@ -195,7 +196,7 @@ class Handler(BaseHTTPRequestHandler):
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--output', type=Path, required=True, help='Vorhandener Buildordner, z. B. dist-dach')
+    parser.add_argument('--output', type=Path, required=True, help='Buildordner, z. B. dist-dach; wird bei Bedarf angelegt')
     parser.add_argument('--config', type=Path, default=Path(os.environ.get('RIVERFAHRPLAN_CONFIG') or 'build.local.conf'),
                         help='Build-Konfiguration für das Formular; Standard: RIVERFAHRPLAN_CONFIG oder build.local.conf')
     parser.add_argument('--project-root', type=Path, default=Path.cwd(),
@@ -215,11 +216,12 @@ def main(argv=None):
     jobs = server = None
     try:
         from .admin_rebuild import build_lock, journal_path, recover
+        args.output.mkdir(parents=True, exist_ok=True)
         root = args.output.resolve(strict=True)
         if journal_path(root).exists():
             with build_lock(root, exclusive=True):
                 recover(root)
-        project = AdminProject(args.output, args.report)
+        project = AdminProject(args.output, args.report, allow_missing=True)
         config = ConfigEditor(args.config, project.root)
         jobs = JobManager(project, args.state_dir, args.rust_command, pbf_inputs=args.pbf_input,
                           runtime_config=args.runtime_config, osmium_command=args.osmium_command,

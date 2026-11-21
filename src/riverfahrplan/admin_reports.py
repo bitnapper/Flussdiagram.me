@@ -169,10 +169,13 @@ def read_json(path):
 
 
 class AdminProject:
-    def __init__(self, output, reports=()):
+    def __init__(self, output, reports=(), *, allow_missing=False):
         self.root = Path(output).resolve(strict=True)
+        if not self.root.is_dir():
+            raise ValueError('Build-Ausgabe muss ein Verzeichnis sein')
+        self.allow_missing = allow_missing
         self.site = self.root / 'site' if (self.root / 'site/manifest.json').is_file() else self.root
-        if not (self.site / 'manifest.json').is_file():
+        if not allow_missing and not (self.site / 'manifest.json').is_file():
             raise ValueError('Kein Build mit manifest.json gefunden')
         self.report_paths = [Path(p).resolve(strict=True) for p in reports]
         self.lock = threading.RLock()
@@ -188,6 +191,13 @@ class AdminProject:
 
     def reload(self):
         with self.lock:
+            if self.allow_missing:
+                self.site = self.root / 'site' if (self.root / 'site/manifest.json').is_file() else self.root
+                if not (self.site / 'manifest.json').exists():
+                    self.entries, self.rows = {}, []
+                    self.warnings = ['Noch kein vollständiges Manifest vorhanden. Build starten oder Auftragsprotokoll prüfen.']
+                    self.stamp = None
+                    return
             paths = [self.site / 'manifest.json', self.root / 'build-report.json',
                      self.site / 'catalogue.geojson', *self.report_paths]
             stamp = [(str(p), p.stat().st_mtime_ns, p.stat().st_size) if p.is_file() else (str(p), None) for p in paths]

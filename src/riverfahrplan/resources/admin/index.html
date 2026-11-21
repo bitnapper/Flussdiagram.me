@@ -100,8 +100,8 @@
           <div>
             <h2>Aufträge &amp; Ergebnisse</h2>
             <p>
-              Vorschauen und Exporte liegen separat. Erst eine geprüfte Übernahme
-              aktualisiert den bestehenden Build.
+              Vorschauen und Exporte liegen separat. Gesamtbuilds und geprüfte
+              Übernahmen aktualisieren den bestehenden Build.
             </p>
           </div>
           <button id="gkz-export" class="secondary">
@@ -122,6 +122,21 @@
           </div>
           <button id="pbf-update" class="secondary" disabled>PBF aktualisieren</button>
         </div>
+        <section aria-label="Build starten">
+          <h3>Bestand neu bauen</h3>
+          <p id="build-target" class="muted"></p>
+          <p>Verwendet die gespeicherten Build-Einstellungen und vorhandenen PBF-Dateien.
+            Ein vollständiger Build bereinigt den Zielordner vor dem Neubau. Bei Abbruch
+            oder Fehler kann der Bestand unvollständig bleiben.</p>
+          <label for="build-mode">Build-Art</label>
+          <select id="build-mode">
+            <option value="incremental">Inkrementell – unveränderte Ergebnisse wiederverwenden</option>
+            <option value="full">Vollständig – Zielordner bereinigen und alles neu bauen</option>
+          </select>
+          <p id="build-replace-row" hidden><label><input id="build-replace" type="checkbox" />
+            Den angezeigten Buildordner vor dem vollständigen Neubau bereinigen.</label></p>
+          <button id="build-start" class="secondary" disabled>Build starten</button>
+        </section>
         <div id="job-list"></div>
         <section id="log-section" hidden>
           <h3>Auftragsprotokoll</h3>
@@ -134,8 +149,8 @@
           <button id="config-reload" class="secondary" type="button">Datei neu laden</button>
         </div>
         <p>Gespeicherte Einstellungen gelten für folgende Aufrufe der Build-Skripte.
-          Neuberechnungen verwenden weiterhin die Startparameter der Konsole. Neue PBF-Updates
-          übernehmen die dann gespeicherte Extraktauswahl.</p>
+          Einzelne Neuberechnungen verwenden weiterhin die Startparameter der Konsole.
+          Neue Gesamtbuilds und PBF-Updates übernehmen die dann gespeicherten Einstellungen.</p>
         <p class="muted">Nicht gesetzte Werte zeigen die Skript-Standards. Umgebungsvariablen
           und spätere Kommandozeilenargumente können diese Vorgaben verändern.</p>
         <p id="config-notice" role="status" aria-live="polite"></p>
@@ -144,7 +159,7 @@
           <button id="config-save" type="submit" disabled>Änderungen speichern</button>
         </form>
       </section>
-      <footer>Lokale Arbeitsoberfläche · Vollständige Buildsteuerung und Upload folgen.</footer>
+      <footer>Lokale Arbeitsoberfläche · Builds, Vorschauen und Prüfberichte</footer>
     </div>
   </body>
 </html>
