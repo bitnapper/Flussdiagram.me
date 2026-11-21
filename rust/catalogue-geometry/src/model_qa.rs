@@ -640,6 +640,29 @@ fn build(r: Request) -> Result<Value, String> {
             _ => {}
         }
     }
+    // Only identity-bearing memberships count: a tributary/distributary is a
+    // different waterway, even when the connected parent has Wikidata.
+    let identified_members: HashSet<_> = r
+        .relations
+        .iter()
+        .filter(|rel| {
+            !raw::tag(&rel.tags, "wikidata").is_empty()
+                && raw::waterway(&raw::Relation {
+                    id: rel.id,
+                    tags: rel.tags.clone(),
+                    members: Vec::new(),
+                })
+        })
+        .flat_map(|rel| &rel.members)
+        .filter(|member| {
+            member.kind.as_deref() == Some("way")
+                && matches!(
+                    member.role.as_deref().unwrap_or(""),
+                    "" | "main_stream" | "side_stream" | "anabranch"
+                )
+        })
+        .filter_map(|member| member.reference.as_ref().and_then(Value::as_i64))
+        .collect();
     let mut seen_relations = HashSet::new();
     let mut seen_ways = HashSet::new();
     for (name, relation_id, way_ids) in candidates {
@@ -670,7 +693,8 @@ fn build(r: Request) -> Result<Value, String> {
                 || !seen_ways.insert(loaded.clone())
                 || loaded
                     .iter()
-                    .any(|id| !raw::tag(&ways[id].tags, "wikidata").is_empty())
+                    .any(|id| !raw::tag(&ways[id].tags, "wikidata").is_empty()
+                        || identified_members.contains(id))
             {
                 continue;
             }

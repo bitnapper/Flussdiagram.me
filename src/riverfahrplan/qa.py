@@ -458,6 +458,16 @@ def _named_waterway_candidates(model):
 def _missing_wikidata_findings(dataset, model):
     findings = []
     seen = set()
+    # A main/side stream is identified by its waterway relation. Tributary and
+    # distributary memberships describe connections to a different waterway.
+    identified_members = {
+        int(member["ref"])
+        for relation in dataset.relations.values()
+        if relation.tags.get("wikidata") and is_waterway_relation(relation)
+        for member in relation.members
+        if member.get("type") == "way" and member.get("ref") is not None
+        and (member.get("role") or "") in {"", "main_stream", "side_stream", "anabranch"}
+    }
     for name, relation_id, way_ids in _named_waterway_candidates(model):
         relation = (
             dataset.relations.get(relation_id)
@@ -493,7 +503,7 @@ def _missing_wikidata_findings(dataset, model):
                 continue
             seen.add(identity)
             if any(
-                dataset.ways[way_id].tags.get("wikidata")
+                dataset.ways[way_id].tags.get("wikidata") or way_id in identified_members
                 for way_id in loaded_way_ids
             ):
                 continue
