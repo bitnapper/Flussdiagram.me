@@ -7,6 +7,7 @@
     return node;
   };
   const controls = new Map();
+  const touched = new Set();
   let snapshot = null;
   let loading = null;
   async function request(body) {
@@ -24,6 +25,7 @@
   function render(data) {
     snapshot = data;
     controls.clear();
+    touched.clear();
     $("config-path").textContent = data.path || "Kein Konfigurationseditor verfügbar.";
     $("config-fields").replaceChildren();
     for (const field of data.fields || []) {
@@ -34,13 +36,18 @@
       input.name = field.key;
       label.htmlFor = input.id;
       if (field.choices) {
+        if (field.dynamic) {
+          const option = make("option", "Aus Shell-Konfiguration (unverändert)");
+          option.value = "";
+          input.append(option);
+        }
         for (const choice of field.choices) {
           const option = make("option", choice);
           option.value = choice;
           input.append(option);
         }
         // Preserve unsupported existing values so saving another field cannot silently reset them.
-        if (!field.choices.includes(field.value)) {
+        if (!field.choices.includes(field.value) && !field.dynamic) {
           const option = make("option", field.value);
           option.value = field.value;
           input.append(option);
@@ -52,8 +59,14 @@
       }
       input.value = field.value;
       input.disabled = data.read_only === true;
+      input.oninput = input.onchange = () => touched.add(field.key);
       controls.set(field.key, input);
       box.append(label, input);
+      if (field.dynamic) {
+        const help = make("p", "Wert wird durch Shell-Code bestimmt und hier nicht ausgewertet. Eine Eingabe überschreibt dessen Ergebnis am Dateiende; der ursprüngliche Ausdruck bleibt erhalten.");
+        help.className = "muted";
+        box.append(help);
+      }
       if (field.help) {
         const help = make("p", field.help);
         help.className = "muted";
@@ -80,7 +93,7 @@
     const updates = {};
     for (const field of snapshot.fields) {
       const value = controls.get(field.key).value;
-      if (snapshot.revision === null || value !== field.value) updates[field.key] = value;
+      if (snapshot.revision === null || value !== field.value || field.dynamic && !field.choices && touched.has(field.key)) updates[field.key] = value;
     }
     if (!Object.keys(updates).length) {
       $("config-notice").textContent = "Keine Änderungen.";
