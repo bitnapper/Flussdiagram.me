@@ -5,6 +5,7 @@ import math
 from .graph_rust import _run
 from .model import RiverEvent, RiverBranch
 from .path_events import feature_rules
+from .water_features import water_area_event_kind
 
 
 def schema(v, keys):
@@ -133,7 +134,11 @@ def native(dataset,result,branches,main_nodes,main_events,relation_index,main_pa
         allowed[i]={(e['object_type'],e['osm_id']) for e in f['point_events']}|{(p['object_type'],p['osm_id']) for route in waters for p in route}|{(e.object_type,e.osm_id) for e in projected}
         allowed_kinds[i]={};allowed_labels[i]={}
         evidence=[(e['object_type'],e['osm_id'],e['kind'],e['label']) for e in f['point_events']]
-        evidence.extend((p['object_type'],p['osm_id'],'waterbody',p['label'] or p['kind']) for route in waters for p in route if p['kind'] in {'lake','pond','reservoir','basin','water'} and p['upstream_km']>p['downstream_km'])
+        evidence.extend((p['object_type'],p['osm_id'],water_area_event_kind(p['kind']) or 'waterbody',
+            p['label'] or ('' if water_area_event_kind(p['kind']) else p['kind']))
+            for route in waters for p in route
+            if (p['kind'] in {'lake','pond','reservoir','basin','water'} or water_area_event_kind(p['kind']))
+            and p['upstream_km']>p['downstream_km'])
         evidence.extend((e.object_type,e.osm_id,e.kind,e.label) for e in projected)
         for t,oid,kind,label in evidence:
             allowed_kinds[i].setdefault((t,oid),set()).add(kind)

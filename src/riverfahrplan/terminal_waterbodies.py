@@ -1,7 +1,7 @@
 """Strict proof boundary for source/mouth area selection; no geometry handoff."""
 from .graph_rust import _run
 from .model import MouthReceiver
-from .water_features import is_flowing_water_area, water_kind
+from .water_features import is_flowing_water_area, water_kind, water_area_event_kind
 
 
 def select_waterbody(dataset, node_id, main_way_ids, mode, *, backend, rust_command, reference):
@@ -45,6 +45,7 @@ def select_waterbody(dataset, node_id, main_way_ids, mode, *, backend, rust_comm
             eligible = ((tags.get("natural") == "water" or bool(tags.get("water"))
                          or (mode == "source" and tags.get("natural") == "wetland"))
                         and not is_flowing_water_area(tags)
+                        and not water_area_event_kind(tags.get('water'))
                         and (mode == "source" or tags.get("waterway") not in {"river", "stream", "canal", "ditch", "drain"}))
             if (not eligible or (c["object_type"] == "relation" and tags.get("type") != "multipolygon")
                     or (c["object_type"] == "way" and (len(obj.node_ids) < 4 or obj.node_ids[0] != obj.node_ids[-1]

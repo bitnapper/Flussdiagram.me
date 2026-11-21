@@ -90,6 +90,7 @@ fn area(tags: &Tags, source: bool) -> bool {
         || present(tag(tags, "water"))
         || (source && tag(tags, "natural") == Some("wetland")))
         && !flowing(tags)
+        && crate::raw::area_event_kind(tag(tags, "water").unwrap_or("")).is_none()
         && (source
             || !matches!(
                 tag(tags, "waterway"),

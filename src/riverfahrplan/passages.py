@@ -11,7 +11,22 @@ from .model import RiverEvent, RiverPassage
 from .graph import GEOD
 from .crossings import _intersection
 from .structure_relations import structure_event_kind, event_kind_from_rules, WAY_EVENT_RULES
-from .water_features import is_flowing_water_area
+from .water_features import is_flowing_water_area, water_area_event_kind
+
+
+def split_area_passages(passages):
+    """Reuse proven polygon intersections for point-like area events."""
+    waters, events = [], []
+    for passage in passages:
+        kind = water_area_event_kind(passage.kind)
+        if kind is None:
+            waters.append(passage)
+            continue
+        events.append(RiverEvent(None, (passage.downstream_km + passage.upstream_km) / 2,
+            kind, passage.label or '', object_type=passage.object_type, osm_id=passage.osm_id,
+            match_method=passage.match_method, matched_node_ids=list(passage.matched_node_ids),
+            matched_km_range=[passage.downstream_km, passage.upstream_km]))
+    return waters, events
 
 
 def _way_point_event(tags):
