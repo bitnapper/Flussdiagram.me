@@ -125,6 +125,9 @@ class JobManager:
                         source['published'] = applied['published']
                     elif source and job['status'] == 'completed':
                         source['published'] = source.get('published') or job.get('finished') or now()
+            for job in self.jobs.values():
+                if job['action'] == 'publish_svg':
+                    self._svg_receipt(job)
             self._save()
         except Exception:
             self.file_lock.close()
@@ -145,7 +148,7 @@ class JobManager:
 
     def validate(self, action, ident, options):
         self.project.reload()
-        if action not in {'svg', 'tributaries', 'gkz', 'rebuild', 'publish', 'pbf_update', 'build'}:
+        if action not in {'svg', 'tributaries', 'gkz', 'rebuild', 'publish', 'publish_svg', 'pbf_update', 'build'}:
             raise ValueError('Unbekannte Aktion')
         if action == 'build':
             if ident is not None or set(options) - {'mode', 'replace'} or options.get('mode') not in {'full', 'incremental'}:
@@ -161,12 +164,20 @@ class JobManager:
             if not self.pbf_update_enabled:
                 raise ValueError('PBF-Update benötigt --project-root mit update-pbf.sh und eine Build-Konfiguration')
             return
-        if set(options) - ({'source_job'} if action == 'publish' else {'layout', 'scale', 'recursive'}):
+        if set(options) - ({'source_job'} if action in {'publish', 'publish_svg'} else {'layout', 'scale', 'recursive'}):
             raise ValueError('Unbekannte Auftragsoption')
         if options.get('layout', 'metro') not in {'metro', 'compact', 'wide'} or options.get('scale', 'uniform') not in {'uniform', 'proportional'}:
             raise ValueError('Ungültige Darstellung')
         if type(options.get('recursive', False)) is not bool:
             raise ValueError('Ungültige Rekursionsoption')
+        if action == 'publish_svg':
+            source = self.jobs.get(options.get('source_job')) if self.valid_id(options.get('source_job')) else None
+            if (not source or source['status'] != 'completed' or source['action'] != 'svg'
+                    or source['identity'] != ident or source.get('published')):
+                raise ValueError('Erfolgreiche, noch nicht übernommene SVG-Vorschau erforderlich')
+            safe_file(self.directory / source['id'], 'svg-review.json')
+            self.project.artifact(ident, 'svg')
+            return
         if action == 'publish':
             if not self.rust_command:
                 raise ValueError('Übernahme benötigt einen Rust-Worker; --rust-command beim Konsolenstart angeben')
@@ -275,7 +286,11 @@ class JobManager:
         directory = self.directory / job['id']
         action, ident, options = job['action'], job['identity'], job['options']
         self.validate(action, ident, options)
-        if action == 'build':
+        if action == 'publish_svg':
+            command = [sys.executable, '-m', 'riverfahrplan.admin_svg_publish', '--output', str(self.project.root),
+                       '--source-dir', str(self.directory / options['source_job']), '--job-dir', str(directory),
+                       '--identity', ident]
+        elif action == 'build':
             settings = job.get('build_settings')
             self.check_build_settings(settings, options['mode'])
             with (directory / 'build.conf').open('x', encoding='utf-8') as stream:
@@ -311,16 +326,25 @@ class JobManager:
         elif action == 'svg':
             source = self.project.artifact(ident, 'river_json')
             shutil.copyfile(source, directory / 'model.json')
+            from .admin_svg_publish import prepare
+            context = prepare(self.project, ident, directory)
             if self.project.entries[ident].get('entity_kind') == 'waterbody':
                 shutil.copyfile(self.project.artifact(ident, 'geojson'), directory / 'geometry.geojson')
                 command = [sys.executable, '-m', 'riverfahrplan.admin_svg',
                            '--model-input', str(directory / 'model.json'),
                            '--geojson-input', str(directory / 'geometry.geojson'),
                            '--svg-output', str(directory / 'preview.svg')]
+                if context.get('data-embedded') == 'false':
+                    command.append('--standalone')
             else:
                 command = [sys.executable, '-m', 'riverfahrplan.cli', '--river-json-input', str(directory / 'model.json'),
                            '--svg-output', str(directory / 'preview.svg'), '--layout-preset', options.get('layout', 'metro'),
                            '--vertical-scale', options.get('scale', 'uniform'), '--waterway-link-mode', 'none']
+                if context.get('data-embedded') == 'true':
+                    command.append('--embedded')
+                mode = context.get('data-waterway-link-mode')
+                if mode in {'direct', 'host', 'none'}:
+                    command[command.index('--waterway-link-mode') + 1] = mode
             if self.rust_command:
                 command += ['--rust-command', self.rust_command]
         elif action == 'tributaries':
@@ -354,7 +378,7 @@ class JobManager:
                 self.current = job['id']
                 self._save()
             try:
-                with (nullcontext() if job['action'] in {'publish', 'build'} else build_read_lock(self.project.root)), \
+                with (nullcontext() if job['action'] in {'publish', 'publish_svg', 'build'} else build_read_lock(self.project.root)), \
                      (pbf_update_lock(self.project_root) if job['action'] in {'pbf_update', 'build'} else nullcontext()):
                     if job['action'] == 'build':
                         # Preflight only: the native child must acquire its own exclusive locks.
@@ -374,6 +398,11 @@ class JobManager:
                                 stdin=subprocess.DEVNULL, start_new_session=True, **extra)
                         code = self.process.wait()
                     with self.condition:
+                        job['returncode'] = code
+                    if code == 0 and job['action'] == 'svg' and not job.get('cancel_requested'):
+                        from .admin_svg_publish import finish
+                        finish(self.project, job['identity'], self.directory / job['id'])
+                    with self.condition:
                         job.update(returncode=code, status='cancelled' if job.get('cancel_requested') else 'completed' if code == 0 else 'failed')
                         if code and not job.get('cancel_requested'):
                             job['error'] = f'Programm beendet mit Status {code}; siehe Protokoll.'
@@ -389,6 +418,8 @@ class JobManager:
                                 job.update(status='completed', error=None)
                                 self.jobs[job['options']['source_job']]['published'] = applied['published']
                                 self.project.stamp = None
+                    if job['action'] == 'publish_svg':
+                        self._svg_receipt(job)
                     if job['status'] == 'completed':
                         if job['action'] == 'build':
                             self.project.stamp = None
@@ -430,6 +461,19 @@ class JobManager:
             except ProcessLookupError:
                 pass
 
+    def _svg_receipt(self, job):
+        from .admin_svg_publish import applied
+        source_id = job['options']['source_job']
+        source = self.jobs.get(source_id)
+        if not source or source.get('published'):
+            return
+        timestamp = applied(self.project.root, self.directory / source_id,
+                            self.directory / job['id'], job['identity'])
+        if timestamp:
+            with self.condition:
+                job.update(status='completed', error=None)
+                source['published'] = timestamp
+
     def listing(self):
         with self.condition:
             result = []
@@ -439,8 +483,10 @@ class JobManager:
                 item['files'] = []
                 item['can_publish'] = bool(self.rust_command and job['action'] == 'rebuild' and job['status'] == 'completed'
                     and not job.get('published') and (directory / 'rebuild.json').is_file())
+                item['can_publish_svg'] = bool(job['action'] == 'svg' and job['status'] == 'completed'
+                    and not job.get('published') and (directory / 'svg-review.json').is_file())
                 for path in sorted(directory.iterdir()) if directory.is_dir() and job['status'] == 'completed' else []:
-                    if path.name != 'model.json' and path.suffix in {'.svg', '.csv', '.json', '.md', '.qs'}:
+                    if path.name not in {'model.json', 'svg-source.json', 'svg-review.json'} and path.suffix in {'.svg', '.csv', '.json', '.md', '.qs'}:
                         try:
                             safe_file(directory, path.name)
                             item['files'].append(path.name)
@@ -451,7 +497,7 @@ class JobManager:
 
     def file(self, job_id, name):
         with self.condition:
-            if job_id not in self.jobs or name == 'model.json' or Path(name).name != name:
+            if job_id not in self.jobs or name in {'model.json', 'svg-source.json', 'svg-review.json'} or Path(name).name != name:
                 raise ValueError('Datei nicht gefunden')
             if name != 'output.log' and self.jobs[job_id]['status'] != 'completed':
                 raise ValueError('Ergebnis ist erst nach erfolgreichem Abschluss verfügbar')

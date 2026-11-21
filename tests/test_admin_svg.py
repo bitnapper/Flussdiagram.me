@@ -125,7 +125,7 @@ def test_native_render_uses_saved_ports_and_geometric_center(tmp_path, monkeypat
     assert data['ports'] == saved_waterbody()['diagram']['ports']
     assert data['center'] == [10.5, 50.5]
     assert primary == 'Q10' and path == output
-    assert options == {'allow_unresolved':True, 'backend':'rust', 'rust_command':worker}
+    assert options == {'allow_unresolved':True, 'backend':'rust', 'rust_command':worker, 'embedded':True}
 
 
 @pytest.mark.skipif(not os.environ.get('RIVERFAHRPLAN_TEST_RUST_COMMAND'),
