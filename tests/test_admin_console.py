@@ -260,3 +260,89 @@ def test_partial_job_outputs_are_not_offered_as_finished(manager, monkeypatch):
     assert manager.listing()[0]['files'] == []
     with pytest.raises(ValueError, match='Abschluss'): manager.file(job['id'], 'preview.svg')
     manager.cancel(job['id'])
+
+
+@pytest.mark.parametrize('ident', ['W53045699', 'R42', 'Q42'])
+@pytest.mark.parametrize('waterbody_first', [False, True])
+def test_watercourse_and_waterbody_sharing_identity(project, tmp_path, ident, waterbody_first):
+    """Native publication appends waterbodies to the river manifest (Schloßgraben)."""
+    river = {'river_id': ident, 'name': 'Schloßgraben', 'bbox': [12, 51, 13, 52],
+             'artifacts': {kind: f'rivers/{ident}/{kind}.json' for kind in ('river_json', 'svg', 'geojson')}}
+    water = {'river_id': ident, 'name': 'Schloßgraben', 'entity_kind': 'waterbody',
+             'bbox': [12, 51, 12.5, 51.5],
+             'artifacts': {kind: f'waterbodies/{ident}/{kind}.json' for kind in ('river_json', 'svg', 'geojson')}}
+    write(project.site / 'manifest.json', {'rivers': [water, river] if waterbody_first else [river, water]})
+    write(project.root / 'build-report.json', {'rivers': [{'river_id': ident, 'status': 'error', 'message': 'Flussfehler'}]})
+    for entry in (river, water):
+        for kind, relative in entry['artifacts'].items():
+            write(project.site / relative, {'kind': entry.get('entity_kind', 'river'), 'artifact': kind})
+    project.reload()
+    river_detail = project.detail('object:' + ident)
+    water_detail = project.detail('object:waterbody:' + ident)
+    assert len(project.rows) == 2
+    assert river_detail['identity'] == water_detail['identity'] == ident
+    assert river_detail['status'] == 'error' and water_detail['status'] == 'published'
+    assert river_detail['bbox'] == river['bbox'] and water_detail['bbox'] == water['bbox']
+    for detail, kind in ((river_detail, 'river'), (water_detail, 'waterbody')):
+        for artifact, url in detail['artifacts'].items():
+            reference = url.split('/')[2]
+            assert json.loads(project.artifact(reference, artifact).read_text())['kind'] == kind
+    report = tmp_path / 'typed-review.json'
+    write(report, [{'river_id': ident, 'reason': 'Flussprüfung'},
+                   {'river_id': ident, 'entity_kind': 'waterbody', 'reason': 'Seeprüfung'}])
+    project.add_report(report); project.reload()
+    assert project.detail('report:0:0')['artifacts'] == river_detail['artifacts']
+    assert project.detail('report:0:1')['artifacts'] == water_detail['artifacts']
+    jobs = JobManager(project)
+    try:
+        job = dict(id=uuid.uuid4().hex, action='svg', identity=ident, options={})
+        (jobs.directory / job['id']).mkdir()
+        jobs.command(job)
+        assert json.loads((jobs.directory / job['id'] / 'model.json').read_text())['kind'] == 'river'
+        with pytest.raises(ValueError): jobs.validate('svg', 'waterbody:' + ident, {})
+    finally:
+        jobs.close()
+
+
+def test_waterbody_catalogue_and_review_keep_their_type(project, tmp_path):
+    path = project.site / 'manifest.json'; data = json.loads(path.read_text())
+    data['rivers'][1].pop('bbox'); write(path, data)
+    write(project.site / 'catalogue.geojson', {'features': [
+        {'id': 'W2', 'bbox': [1, 2, 3, 4], 'properties': {}},
+        {'id': 'W2', 'bbox': [5, 6, 7, 8], 'properties': {'entity_kind': 'waterbody'}}]})
+    report = tmp_path / 'review.json'; write(report, [{'river_id': 'W2', 'reason': 'Nur See vorhanden'}])
+    project.add_report(report); project.reload()
+    assert project.detail('object:waterbody:W2')['bbox'] == [5, 6, 7, 8]
+    assert project.detail('report:0:0')['bbox'] == [5, 6, 7, 8]
+    assert project.detail('report:0:0')['artifacts']['river_json'] == '/artifact/waterbody:W2/river_json'
+
+
+@pytest.mark.parametrize('kind', ['river', 'waterbody'])
+def test_duplicate_same_type_has_specific_error(project, kind):
+    entry = {'river_id': 'W53045699', 'entity_kind': kind, 'artifacts': {}}
+    write(project.site / 'manifest.json', {'rivers': [entry, entry]})
+    with pytest.raises(ValueError, match=r'doppelte Gewässerkennung.*W53045699.*Eintrag 2'):
+        project.reload()
+
+
+def test_invalid_manifest_identity_has_specific_error(project):
+    write(project.site / 'manifest.json', {'rivers': [{'river_id': 'invalid', 'artifacts': {}}]})
+    with pytest.raises(ValueError, match=r'Eintrag 1.*invalid'):
+        project.reload()
+
+
+def test_http_artifacts_with_same_osm_identity(http):
+    server, call = http; project = server.project
+    path = project.site / 'manifest.json'; data = json.loads(path.read_text())
+    data['rivers'].append({'river_id': 'Q1', 'entity_kind': 'waterbody',
+        'name': 'See', 'artifacts': {'river_json': 'waterbodies/Q1/waterbody.json'}})
+    write(path, data); write(project.site / 'waterbodies/Q1/waterbody.json', {'entity_kind': 'waterbody'})
+    code, _, body = call('/api/records?status=all')
+    assert code == 200 and len([r for r in json.loads(body)['rows'] if r['identity'] == 'Q1']) == 2
+    code, _, body = call('/api/object?key=object:waterbody:Q1')
+    assert code == 200
+    water = json.loads(body)
+    code, _, body = call(water['artifacts']['river_json'])
+    assert code == 200 and json.loads(body)['entity_kind'] == 'waterbody'
+    code, _, body = call('/artifact/Q1/river_json')
+    assert code == 200 and json.loads(body)['name'] == 'Testfluss'

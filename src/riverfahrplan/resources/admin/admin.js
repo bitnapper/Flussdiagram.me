@@ -218,7 +218,15 @@ async function records() {
         make("strong", row.name),
         make(
           "small",
-          `${row.identity || "Keine eindeutige Kennung"} · ${row.source}`,
+          [
+            row.identity || "Keine eindeutige Kennung",
+            row.entity_kind === "waterbody"
+              ? "Stehendes Gewässer"
+              : row.entity_kind === "river"
+                ? "Fließgewässer"
+                : null,
+            row.source,
+          ].filter(Boolean).join(" · "),
         ),
         badge(row.status),
       );
@@ -250,6 +258,10 @@ async function select(key) {
       make("p", row.identity || "Keine eindeutige Kennung", "identifier"),
       badge(row.status),
     );
+    if (row.entity_kind)
+      detail.append(
+        make("p", row.entity_kind === "waterbody" ? "Stehendes Gewässer" : "Fließgewässer", "muted"),
+      );
     if (row.reason) detail.append(make("p", row.reason));
     const links = make("div", undefined, "links");
     if (row.identity?.startsWith("Q"))
@@ -328,7 +340,11 @@ async function select(key) {
         ),
       );
     }
-    if (row.identity?.startsWith("Q") && row.artifacts.river_json) {
+    if (
+      row.identity?.startsWith("Q") &&
+      row.artifacts.river_json &&
+      row.entry.entity_kind !== "waterbody"
+    ) {
       const actions = make("div", undefined, "actions"),
         button = make("button", "Wikidata-Export erstellen", "secondary"),
         check = make("input"),
