@@ -119,6 +119,9 @@ const allRows = [
   },
 ];
 allRows.push({key: "object:waterbody:Q1", identity: "Q1", entry_id: "waterbody:Q1", name: "Testsee", entity_kind: "waterbody", status: "published", source: "Build", reason: "", bbox: [10,50,11,51]});
+let holdJobsOnce = false, releaseJobs = null, holdLogFor = null, releaseLog = null;
+let pollJobs, failJobs = false, controlledPbf = false, releaseStart = null, releaseCancel = null,
+  holdStart = false, holdCancel = false, loseStartResponse = false, pbfPosts = 0, cancelIds = [], pbfText = "Sequenz 1";
 let jobs = [],
   posted = null,
   geometryCount = 0;
@@ -195,9 +198,26 @@ async function fetch(url, options) {
         geojson: "/artifact/Q1/geojson",
       },
     });
+  if (path.pathname === "/api/cancel" && options?.method === "POST") {
+    assert.equal(options.headers["X-CSRF-Token"], "csrf");
+    const id = JSON.parse(options.body).id;
+    cancelIds.push(id);
+    if (holdCancel) await new Promise(resolve => { releaseCancel = resolve; });
+    jobs.find(job => job.id === id).cancel_requested = true;
+    return result({ok:true});
+  }
   if (path.pathname === "/api/jobs" && options?.method === "POST") {
     assert.equal(options.headers["X-CSRF-Token"], "csrf");
     posted = JSON.parse(options.body);
+    if (posted.action === "pbf_update" && controlledPbf) {
+      ++pbfPosts;
+      if (holdStart) await new Promise(resolve => { releaseStart = resolve; });
+      const job = {...posted, id: String(1000 + pbfPosts).padStart(32, "0"),
+        status: "queued", created: new Date().toISOString(), files: []};
+      jobs.unshift(job);
+      if (loseStartResponse) { loseStartResponse = false; throw new Error("lost POST response"); }
+      return result(job);
+    }
     const id = String.fromCharCode(97 + jobs.length).repeat(32);
     if (["publish", "publish_svg"].includes(posted.action)) {
       const source = jobs.find(j => j.id === posted.options.source_job);
@@ -214,7 +234,24 @@ async function fetch(url, options) {
     });
     return result(jobs[0]);
   }
-  if (path.pathname === "/api/jobs") return result(jobs);
+  if (path.pathname === "/api/jobs") {
+    if (failJobs) throw new Error("fixture status unavailable");
+    if (holdJobsOnce) {
+      holdJobsOnce = false;
+      const snapshot = JSON.parse(JSON.stringify(jobs));
+      await new Promise(resolve => { releaseJobs = resolve; });
+      return result(snapshot);
+    }
+    return result(jobs);
+  }
+  if (path.pathname.endsWith("output.log") && controlledPbf) {
+    const body = pbfText;
+    if (holdLogFor && path.pathname.includes(holdLogFor)) {
+      holdLogFor = null;
+      await new Promise(resolve => { releaseLog = resolve; });
+    }
+    return result(body);
+  }
   if (path.pathname.endsWith("output.log")) return result("SVG: geschrieben");
   if (path.pathname.endsWith("geojson"))
     return result({ type: "FeatureCollection", features: [] });
@@ -269,7 +306,7 @@ const context = {
   fetch,
   Option,
   URLSearchParams,
-  setInterval: () => 0,
+  setInterval: fn => { pollJobs = fn; return 0; },
   setTimeout: (fn) => setImmediate(fn),
   clearTimeout: clearImmediate,
 };
@@ -387,6 +424,107 @@ async function until(predicate) {
   await svgAdopt.onclick();
   assert.equal(posted.action, "publish_svg");
   assert.equal(posted.identity, "waterbody:Q1");
+
+  // Restore an already queued update and retain the cancel control across summary refreshes.
+  controlledPbf = true;
+  const queued = {id:"f".repeat(32), action:"pbf_update", identity:null, options:{}, status:"queued",
+    created:new Date().toISOString(), files:[]};
+  jobs.unshift(queued);
+  await pollJobs();
+  assert.equal(ids.get("pbf-update").textContent, "Abbrechen");
+  assert.equal(ids.get("pbf-update").disabled, false);
+  assert.match(ids.get("pbf-status").textContent, /wartet/);
+  assert.equal(ids.get("pbf-progress").hidden, false);
+  queued.status = "running";
+  pbfText = "20% geladen\r21% geladen\nSequenz 42";
+  await pollJobs();
+  assert.match(ids.get("pbf-status").textContent, /läuft/);
+  assert.match(ids.get("pbf-log").textContent, /21% geladen/);
+  pbfText = "Sequenz 43";
+  await pollJobs(); // unchanged job JSON still refreshes the live log
+  assert.match(ids.get("pbf-log").textContent, /Sequenz 43/);
+  const liveLog = ids.get("pbf-log");
+  liveLog.scrollHeight = 500; liveLog.clientHeight = 100; liveLog.scrollTop = 400;
+  pbfText = "Sequenz 44"; await pollJobs();
+  assert.equal(liveLog.scrollTop, 500); // follow the latest output while at the end
+  liveLog.scrollTop = 20; pbfText = "Sequenz 45"; await pollJobs();
+  assert.equal(liveLog.scrollTop, 20); // preserve the user's earlier reading position
+  assert.equal(ids.get("pbf-update").textContent, "Abbrechen");
+
+  holdCancel = true;
+  const cancelling = ids.get("pbf-update").onclick();
+  await until(() => releaseCancel !== null);
+  assert.equal(ids.get("pbf-update").disabled, true);
+  assert.match(ids.get("pbf-update").textContent, /Abbruch/);
+  await ids.get("pbf-update").onclick();
+  assert.deepEqual(cancelIds, [queued.id]);
+  releaseCancel(); await cancelling;
+  assert.equal(ids.get("pbf-update").disabled, true);
+  assert.match(ids.get("pbf-status").textContent, /Abbruch angefordert/);
+  queued.status = "cancelled";
+  await pollJobs();
+  assert.equal(ids.get("pbf-update").disabled, false);
+  assert.equal(ids.get("pbf-update").textContent, "PBF aktualisieren");
+  assert.match(ids.get("pbf-status").textContent, /Abgebrochen/);
+  assert.equal(ids.get("pbf-progress").hidden, true);
+
+  // Double clicks cannot create duplicate jobs while the first POST is pending.
+  holdStart = true;
+  const starting = ids.get("pbf-update").onclick();
+  await until(() => releaseStart !== null);
+  await ids.get("pbf-update").onclick();
+  assert.equal(pbfPosts, 1);
+  assert.equal(ids.get("pbf-update").disabled, true);
+  releaseStart(); await starting; holdStart = false;
+  const active = jobs[0];
+  assert.equal(ids.get("pbf-update").textContent, "Abbrechen");
+  assert.equal(ids.get("pbf-update").disabled, false);
+  failJobs = true; await pollJobs();
+  assert.equal(ids.get("pbf-update").textContent, "Abbrechen");
+  assert.match(ids.get("pbf-status").textContent, /nicht abrufbar/);
+  failJobs = false;
+  for (const status of ["completed", "failed", "interrupted"]) {
+    active.status = status; await pollJobs();
+    assert.equal(ids.get("pbf-update").disabled, false);
+    assert.equal(ids.get("pbf-progress").hidden, true);
+    assert.match(ids.get("pbf-status").textContent, new RegExp(
+      status === "completed" ? "Fertig" : status === "failed" ? "Fehlgeschlagen" : "Unterbrochen"));
+  }
+  // Unknown idle status must not allow another start until reconciliation succeeds.
+  failJobs = true; await pollJobs();
+  assert.equal(ids.get("pbf-update").disabled, true);
+  failJobs = false; await pollJobs();
+  loseStartResponse = true;
+  await ids.get("pbf-update").onclick();
+  assert.equal(pbfPosts, 2);
+  assert.equal(ids.get("pbf-update").textContent, "Abbrechen");
+  assert.equal(ids.get("pbf-update").disabled, false);
+
+
+  // A late earlier status response cannot undo a newer completed state.
+  jobs[0].status = "running"; await pollJobs();
+  holdJobsOnce = true;
+  const oldPoll = pollJobs();
+  await until(() => releaseJobs !== null);
+  jobs[0].status = "completed"; await pollJobs();
+  assert.equal(ids.get("pbf-update").textContent, "PBF aktualisieren");
+  releaseJobs(); await oldPoll;
+  assert.equal(ids.get("pbf-update").textContent, "PBF aktualisieren");
+
+  // A late log response for a previous job cannot replace the current job's log.
+  jobs[0].status = "running";
+  holdLogFor = jobs[0].id; pbfText = "old job progress";
+  const oldLogPoll = pollJobs();
+  await until(() => releaseLog !== null);
+  jobs[0].status = "completed";
+  const newest = {...queued, id:"e".repeat(32), status:"running", cancel_requested:false};
+  jobs.unshift(newest); pbfText = "new job progress";
+  await pollJobs();
+  assert.match(ids.get("pbf-log").textContent, /new job progress/);
+  releaseLog(); await oldLogPoll;
+  assert.match(ids.get("pbf-log").textContent, /new job progress/);
+  assert.equal(ids.get("pbf-update").textContent, "Abbrechen");
+
   console.log(
     "Admin UI fixture flow passed: selection, geometry, preview job, log, filters.",
   );

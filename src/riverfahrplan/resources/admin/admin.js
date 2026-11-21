@@ -9,6 +9,8 @@ const state = {
   mapGeneration: 0,
   jobsSignature: null,
   log: null,
+  jobsGeneration: 0,
+  pbf: { enabled: false, loaded: false, job: null, pending: null, pollError: false, logGeneration: 0, logKey: null, logJob: null },
 };
 const labels = {
   error: "Fehler",
@@ -162,7 +164,8 @@ async function summary() {
   $("build-target").textContent = data.build_enabled
     ? `Buildordner: ${data.build}`
     : "Nicht verfügbar: Konsole im Projekt-Checkout starten oder --project-root angeben.";
-  $("pbf-update").disabled = data.pbf_update_enabled !== true;
+  state.pbf.enabled = data.pbf_update_enabled === true;
+  pbfControls();
   $("pbf-target").textContent = data.pbf_update_enabled
     ? `PBF-Verzeichnis: ${data.pbf_directory}`
     : "Nicht verfügbar: Konsole im Projekt-Checkout starten oder --project-root angeben.";
@@ -471,8 +474,27 @@ async function submit(button, action, identity, options = {}) {
   }
 }
 async function jobs() {
-  const data = await request("/api/jobs"),
-    signature = JSON.stringify(data);
+  const generation = ++state.jobsGeneration;
+  let data;
+  try {
+    data = await request("/api/jobs");
+  } catch (error) {
+    if (generation === state.jobsGeneration) {
+      state.pbf.pollError = true;
+      pbfControls();
+    }
+    throw error;
+  }
+  if (generation !== state.jobsGeneration) return;
+  const signature = JSON.stringify(data);
+  state.pbf.loaded = true;
+  state.pbf.pollError = false;
+  state.pbf.job = data.find(j => j.action === "pbf_update" && j.status === "running")
+    || data.find(j => j.action === "pbf_update" && j.status === "queued")
+    || data.find(j => j.action === "pbf_update") || null;
+  pbfControls();
+  await pbfLog();
+  if (generation !== state.jobsGeneration) return;
   $("job-count").textContent = number(
     data.filter((j) => ["queued", "running"].includes(j.status)).length,
   );
@@ -610,7 +632,89 @@ $("refresh").onclick = async () => {
   }
 };
 $("gkz-export").onclick = () => submit($("gkz-export"), "gkz", null);
-$("pbf-update").onclick = () => submit($("pbf-update"), "pbf_update", null);
+function pbfActive() {
+  return state.pbf.job && ["queued", "running"].includes(state.pbf.job.status);
+}
+function pbfControls() {
+  const pbf = state.pbf, job = pbf.job, active = pbfActive(), button = $("pbf-update");
+  button.textContent = pbf.pending === "start" ? "Update wird gestartet …"
+    : pbf.pending === "cancel" || (active && job.cancel_requested) ? "Abbruch läuft …"
+    : active ? "Abbrechen" : "PBF aktualisieren";
+  button.disabled = Boolean(pbf.pending || (active && job.cancel_requested)
+    || (!active && (!pbf.enabled || !pbf.loaded || pbf.pollError)));
+  $("pbf-progress").hidden = !active;
+  $("pbf-status").textContent = pbf.pollError
+    ? "Status derzeit nicht abrufbar. Die Anzeige wird erneut aktualisiert."
+    : pbf.pending === "start" ? "PBF-Update wird angefordert."
+    : active && (job.cancel_requested || pbf.pending === "cancel") ? "Abbruch angefordert. Der Prozess wird beendet."
+    : job?.status === "queued" ? "PBF-Update wartet in der Auftragsliste."
+    : job?.status === "running" ? "PBF-Update läuft."
+    : job ? `PBF-Update: ${labels[job.status] || job.status}.${job.error ? " " + job.error : ""}`
+    : pbf.loaded ? "Kein PBF-Update aktiv." : "Auftragsstatus wird geladen …";
+  $("pbf-log").hidden = !job;
+}
+async function pbfLog() {
+  const pbf = state.pbf, job = pbf.job;
+  if (!job) {
+    ++pbf.logGeneration;
+    pbf.logKey = null;
+    pbf.logJob = null;
+    $("pbf-log").textContent = "";
+    return;
+  }
+  const key = `${job.id}:${job.status}`;
+  if (!pbfActive() && pbf.logKey === key) return;
+  const generation = ++pbf.logGeneration;
+  try {
+    const response = await fetch(`/job/${job.id}/output.log`);
+    const body = response.ok ? await response.text() : "Das Programm hat noch kein Protokoll angelegt.";
+    if (generation !== pbf.logGeneration || state.pbf.job?.id !== job.id) return;
+    // Tools may report byte counts, replication sequences or download percentages.
+    // Show their actual output; there is no reliable overall percentage across phases.
+    const log = $("pbf-log"), position = log.scrollTop;
+    const follow = pbf.logJob !== job.id || log.scrollHeight - position - log.clientHeight < 24;
+    log.textContent = body.replace(/\r/g, "\n").slice(-16384);
+    log.scrollTop = follow ? log.scrollHeight : position;
+    pbf.logKey = key;
+    pbf.logJob = job.id;
+  } catch (error) {
+    if (generation === pbf.logGeneration && state.pbf.job?.id === job.id)
+      $("pbf-log").textContent = "Protokoll derzeit nicht abrufbar. Neuer Versuch folgt.";
+  }
+}
+$("pbf-update").onclick = async () => {
+  const pbf = state.pbf;
+  if (pbf.pending || (pbfActive() && pbf.job.cancel_requested)) return;
+  if (!pbfActive() && (!pbf.enabled || !pbf.loaded || pbf.pollError)) return;
+  pbf.pending = pbfActive() ? "cancel" : "start";
+  pbfControls();
+  try {
+    if (pbf.pending === "cancel") {
+      const job = pbf.job;
+      await request("/api/cancel", { id: job.id });
+      job.cancel_requested = true;
+    } else {
+      pbf.job = await request("/api/jobs", { action: "pbf_update", identity: null, options: {} });
+      pbf.loaded = true;
+      pbf.logKey = null;
+      $("pbf-log").textContent = "Auftrag angenommen. Warte auf Programmausgabe …";
+      pbfControls();
+      tab("jobs");
+    }
+    ++state.jobsGeneration;
+    notice();
+    await jobs();
+  } catch (error) {
+    // A lost POST response may still have created/cancelled a job. Resync before allowing another start.
+    pbf.pollError = true;
+    ++state.jobsGeneration;
+    try { await jobs(); } catch (_) { /* Keep status unknown until a later poll succeeds. */ }
+    notice(error.message);
+  } finally {
+    pbf.pending = null;
+    pbfControls();
+  }
+};
 function buildControls() {
   const full = $("build-mode").value === "full";
   $("build-replace-row").hidden = !full;
