@@ -340,9 +340,8 @@ async function select(key) {
           "muted",
         ),
       );
-    const canRebuild = state.rebuildEnabled && row.identity &&
-      (row.entity_kind || row.entry.entity_kind) !== "waterbody";
     const waterbody = (row.entity_kind || row.entry.entity_kind) === "waterbody";
+    const canRebuild = state.rebuildEnabled && row.identity && (!waterbody || row.artifacts.river_json);
     const canSvg = row.artifacts.river_json && (!waterbody || row.artifacts.geojson);
     if (canSvg || canRebuild) {
       const actions = make("div", undefined, "actions"),
@@ -378,7 +377,7 @@ async function select(key) {
       }
       if (canRebuild) {
         const button = make("button", "Aus PBF neu berechnen", "secondary");
-        button.onclick = () => submit(button, "rebuild", row.identity, {
+        button.onclick = () => submit(button, "rebuild", row.entry_id || row.identity, waterbody ? {} : {
           layout: layout.value, scale: scale.value,
         });
         actions.append(button);
@@ -412,7 +411,7 @@ async function select(key) {
       actions.append(button, label);
       detail.append(actions);
     }
-    if (!state.rebuildEnabled && row.identity && (row.entity_kind || row.entry.entity_kind) !== "waterbody")
+    if (!state.rebuildEnabled && row.identity)
       detail.append(make("p", "Für Neuberechnungen die Konsole mit --pbf-input und --runtime-config starten. Bereits erzeugte SVG-Vorschauen benötigen diese Angaben nicht.", "muted"));
     if (row.details) {
       const block = make("details");
@@ -529,7 +528,9 @@ async function jobs() {
           const adopt = make("button", "Geprüftes Ergebnis übernehmen", "secondary");
           adopt.onclick = () => submit(adopt, "publish", job.identity, { source_job: job.id });
           actions.append(adopt);
-          box.append(make("p", "Nach Prüfung der Vorschau übernehmen: ersetzt dieses Gewässer und aktualisiert verbundene Wasserflächen, Karten- und Suchdaten im bestehenden Build.", "muted"));
+          box.append(make("p", job.identity?.startsWith("waterbody:")
+            ? "Nach Prüfung der Vorschau übernehmen: ersetzt diese Wasserfläche und aktualisiert Karten- und Suchdaten im bestehenden Build."
+            : "Nach Prüfung der Vorschau übernehmen: ersetzt dieses Gewässer und aktualisiert verbundene Wasserflächen, Karten- und Suchdaten im bestehenden Build.", "muted"));
         }
         if (job.can_publish_svg) {
           const adopt = make("button", "Geprüftes SVG übernehmen", "secondary");

@@ -188,8 +188,14 @@ class JobManager:
             safe_file(self.directory / source['id'], 'rebuild.json')
             return
         if action == 'rebuild':
-            if not self.rebuild_enabled or identity(ident) is None:
+            body = isinstance(ident, str) and ident.startswith('waterbody:')
+            if not self.rebuild_enabled or identity(ident.split(':', 1)[1] if body else ident) is None:
                 raise ValueError('Neuberechnung benötigt --pbf-input, --runtime-config und einen nativen Build')
+            if body:
+                if options:
+                    raise ValueError('Wasserflächen verwenden keine Fluss-Layoutoptionen')
+                self.project.artifact(ident, 'river_json')
+                return
             if not any(r['identity'] == ident and r.get('entity_kind') != 'waterbody' for r in self.project.rows):
                 raise ValueError('Fließgewässer nicht im Build oder Fehlerbericht gefunden')
             return
