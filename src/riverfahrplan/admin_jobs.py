@@ -271,6 +271,9 @@ class JobManager:
         configuration, regions = self.pbf_configuration() if action == 'pbf_update' else (None, None)
         settings = self.build_settings(options['mode']) if action == 'build' else None
         with self.condition:
+            if action == 'pbf_update' and any(j['action'] == 'pbf_update' and j['status'] in {'queued', 'running'}
+                                              for j in self.jobs.values()):
+                raise ValueError('Ein PBF-Update wartet bereits oder läuft noch. Erst nach Abschluss erneut starten.')
             if self.stopping or sum(j['status'] in {'queued', 'running'} for j in self.jobs.values()) >= 20:
                 raise ValueError('Die Auftragswarteschlange ist voll oder wird beendet')
             job = dict(id=uuid.uuid4().hex, action=action, identity=ident, options=options,
