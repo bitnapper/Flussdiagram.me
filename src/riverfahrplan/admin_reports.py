@@ -14,6 +14,14 @@ def identity(value):
     return value if isinstance(value, str) and IDENTITY.fullmatch(value) else None
 
 
+def entry_key(record):
+    """Keep a watercourse and waterbody sharing an OSM identity distinct."""
+    ident = identity(record.get('river_id') or record.get('wikidata_id'))
+    if ident and record.get('entity_kind') == 'waterbody':
+        return 'waterbody:' + ident
+    return ident
+
+
 def safe_file(root, relative):
     if not isinstance(relative, str) or not relative or Path(relative).is_absolute():
         raise ValueError('Ungültiger Dateipfad')
@@ -89,7 +97,8 @@ def catalogue_boxes(path, wanted):
                     properties = feature.get('properties') or {}
                     if not isinstance(properties, dict):
                         raise ValueError('Ungültige Katalogattribute')
-                    key_id = identity(properties.get('river_id') or properties.get('wikidata_id') or feature.get('id'))
+                    key_id = entry_key({**properties, 'river_id': properties.get('river_id')
+                                        or properties.get('wikidata_id') or feature.get('id')})
                     if key_id in wanted and bounds(feature.get('bbox')):
                         found[key_id] = feature['bbox']
                     if reader.peek() == ',':
@@ -141,14 +150,19 @@ class AdminProject:
             if not isinstance(manifest, dict) or not isinstance(manifest.get('rivers'), list):
                 raise ValueError('Ungültiges Manifest')
             entries, rows, warnings = {}, {}, []
-            for entry in manifest['rivers']:
+            for number, entry in enumerate(manifest['rivers'], 1):
                 if not isinstance(entry, dict) or not isinstance(entry.get('artifacts', {}), dict):
                     raise ValueError('Ungültiger Manifest-Eintrag')
-                key = identity(entry.get('river_id') or entry.get('wikidata_id'))
-                if key is None or key in entries:
-                    raise ValueError('Fehlende oder doppelte Gewässerkennung im Manifest')
+                ident = identity(entry.get('river_id') or entry.get('wikidata_id'))
+                key = entry_key(entry)
+                if key is None:
+                    raise ValueError(f'Ungültige oder fehlende Gewässerkennung im Manifest, Eintrag {number}: '
+                                     f'{str(entry.get("river_id") or entry.get("wikidata_id"))[:120]!r}')
+                if key in entries:
+                    raise ValueError(f'Manifest enthält doppelte Gewässerkennung: {key} (Eintrag {number})')
                 entries[key] = entry
-                rows['object:' + key] = self.record('object:' + key, key, entry.get('name'), 'published', 'Build', '', entry.get('bbox'))
+                rows['object:' + key] = self.record('object:' + key, ident, entry.get('name'), 'published', 'Build', '',
+                    entry.get('bbox'), entry_id=key, entity_kind=entry.get('entity_kind') or 'river')
             if paths[1].is_file():
                 report = read_json(paths[1])
                 if not isinstance(report, dict) or not isinstance(report.get('rivers', []), list):
@@ -158,7 +172,8 @@ class AdminProject:
                 for row in report.get('rivers', []):
                     if not isinstance(row, dict):
                         raise ValueError('Ungültiger Build-Eintrag')
-                    key = identity(row.get('river_id') or row.get('wikidata_id'))
+                    ident = identity(row.get('river_id') or row.get('wikidata_id'))
+                    key = entry_key(row)
                     if not key:
                         continue
                     facts = row.get('facts') or {}
@@ -169,9 +184,10 @@ class AdminProject:
                     status = row.get('status') or 'unknown'
                     if status in {'rendered', 'reused', 'success', 'published'}:
                         status = 'published'
-                    rows['object:' + key] = self.record('object:' + key, key,
+                    rows['object:' + key] = self.record('object:' + key, ident,
                         row.get('name') or facts.get('name') or previous.get('name'), status, 'Build', str(error),
-                        row.get('bbox') or facts.get('bbox') or previous.get('bbox'))
+                        row.get('bbox') or facts.get('bbox') or previous.get('bbox'), entry_id=key,
+                        entity_kind=previous.get('entity_kind') or row.get('entity_kind') or 'river')
             for index, path in enumerate(self.report_paths):
                 try:
                     if path.suffix.lower() == '.csv':
@@ -186,32 +202,37 @@ class AdminProject:
                         if not isinstance(row, dict):
                             raise ValueError('Ungültige Prüfzeile')
                         key = identity(row.get('river_id') or row.get('qid') or row.get('wikidata_id'))
-                        entry = entries.get(key, {})
+                        reference = entry_key({**row, 'river_id': key})
+                        if key and reference == key and key not in entries and row.get('entity_kind') is None:
+                            reference = 'waterbody:' + key if 'waterbody:' + key in entries else key
+                        entry = entries.get(reference, {})
                         record = self.record(f'report:{index}:{number}', key, row.get('name') or entry.get('name'),
                             row.get('status') or 'review',
                             (path.parent.name[:8] + '/' + path.name) if len(path.parent.name) == 32 else path.name, str(row.get('reason') or row.get('message') or ''),
-                            row.get('bbox') or entry.get('bbox'))
+                            row.get('bbox') or entry.get('bbox'), entry_id=reference,
+                            entity_kind=entry.get('entity_kind') or ('river' if entry else row.get('entity_kind')))
                         record['details'] = row
                         rows[record['key']] = record
                 except (OSError, ValueError, csv.Error) as exc:
                     warnings.append(f'{path.name}: {exc}')
-            wanted = {r['identity'] for r in rows.values() if r['identity'] and not r['bbox']}
+            wanted = {r['entry_id'] for r in rows.values() if r['entry_id'] and not r['bbox']}
             if wanted and paths[2].is_file():
                 try:
                     boxes = catalogue_boxes(paths[2], wanted)
                     for row in rows.values():
-                        row['bbox'] = row['bbox'] or boxes.get(row['identity'])
+                        row['bbox'] = row['bbox'] or boxes.get(row['entry_id'])
                 except (OSError, ValueError) as exc:
                     warnings.append(f'Katalog: {exc}')
             for row in rows.values():
-                row['search'] = ' '.join(str(row.get(k) or '') for k in ('identity', 'name', 'reason', 'source', 'status')).casefold()
+                row['search'] = ' '.join(str(row.get(k) or '') for k in ('identity', 'name', 'reason', 'source', 'status', 'entity_kind')).casefold()
             self.entries, self.rows, self.warnings = entries, list(rows.values()), warnings
             self.stamp = stamp
 
     @staticmethod
-    def record(key, ident, name, status, source, reason, bbox):
+    def record(key, ident, name, status, source, reason, bbox, *, entry_id=None, entity_kind=None):
         return dict(key=key, identity=ident, name=str(name or ident or 'Ohne eindeutige Kennung'),
-                    status=str(status), source=source, reason=reason, bbox=bounds(bbox))
+                    status=str(status), source=source, reason=reason, bbox=bounds(bbox),
+                    entry_id=entry_id or ident, entity_kind=entity_kind)
 
     def filtered(self, query):
         self.reload()
@@ -236,13 +257,13 @@ class AdminProject:
             if row is None:
                 raise ValueError('Eintrag nicht gefunden')
             result = {k: v for k, v in row.items() if k != 'search'}
-            entry = self.entries.get(row['identity'], {})
+            entry = self.entries.get(row['entry_id'], {})
             result['entry'] = {k: entry.get(k) for k in ('entity_kind', 'length_km', 'osm_relation_ids', 'osm_way_ids')}
             result['artifacts'] = {}
             for kind in ('river_json', 'svg', 'geojson'):
                 try:
-                    self.artifact(row['identity'], kind)
-                    result['artifacts'][kind] = f'/artifact/{row["identity"]}/{kind}'
+                    self.artifact(row['entry_id'], kind)
+                    result['artifacts'][kind] = f'/artifact/{row["entry_id"]}/{kind}'
                 except ValueError:
                     pass
             return result

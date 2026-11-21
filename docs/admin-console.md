@@ -17,6 +17,11 @@ werden unterstützt. Als `--output` den Buildordner angeben, nicht dessen `site/
 ## Karte, Liste und Objektansicht
 
 Die Übersicht verbindet Manifest, `build-report.json` und zusätzliche Prüftabellen.
+Fließgewässer und stehende Gewässer werden getrennt geführt, auch wenn beide
+dieselbe OSM- oder Wikidata-Kennung haben. Ihre Modelle, Diagramme und Geometrien
+bleiben dem jeweiligen Gewässertyp zugeordnet. Build-Berichte ohne Gewässertyp
+beziehen sich auf Fließgewässer; zusätzliche Prüftabellen können mit
+`entity_kind=waterbody` ausdrücklich eine Wasserfläche auswählen.
 Filter berücksichtigen Name, Kennung, Status, Quelle und Prüfgrund. Die Liste ist
 seitenweise abrufbar; die Karte fasst räumlich benachbarte Einträge zusammen.
 Punkte stehen für die Mitte der bekannten Bounding Box, nicht für eine exakt
