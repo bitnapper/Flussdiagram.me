@@ -29,6 +29,8 @@ const labels = {
 };
 const actionLabels = {
   svg: "SVG-Vorschau",
+  rebuild: "Aus PBF neu berechnen",
+  publish: "Geprüftes Ergebnis übernehmen",
   tributaries: "Wikidata-Export",
   gkz: "GKZ-Export",
 };
@@ -150,6 +152,7 @@ map.on("moveend", mapRecords);
 async function summary() {
   const data = await request("/api/summary");
   $("build-path").textContent = data.build;
+  state.rebuildEnabled = data.rebuild_enabled === true;
   const counts = data.counts,
     problems = Object.entries(counts)
       .filter(([k]) =>
@@ -316,7 +319,9 @@ async function select(key) {
           "muted",
         ),
       );
-    if (row.artifacts.river_json && row.entry.entity_kind !== "waterbody") {
+    const canRebuild = state.rebuildEnabled && row.identity &&
+      (row.entity_kind || row.entry.entity_kind) !== "waterbody";
+    if ((row.artifacts.river_json && row.entry.entity_kind !== "waterbody") || canRebuild) {
       const actions = make("div", undefined, "actions"),
         layout = make("select"),
         scale = make("select");
@@ -341,18 +346,27 @@ async function select(key) {
         field.append(label, control);
         actions.append(field);
       }
-      const button = make("button", "SVG-Vorschau zeichnen");
-      button.onclick = () =>
-        submit(button, "svg", row.identity, {
-          layout: layout.value,
-          scale: scale.value,
+      if (row.artifacts.river_json) {
+        const button = make("button", "SVG-Vorschau zeichnen");
+        button.onclick = () => submit(button, "svg", row.identity, {
+          layout: layout.value, scale: scale.value,
         });
-      actions.append(button);
+        actions.append(button);
+      }
+      if (canRebuild) {
+        const button = make("button", "Aus PBF neu berechnen", "secondary");
+        button.onclick = () => submit(button, "rebuild", row.identity, {
+          layout: layout.value, scale: scale.value,
+        });
+        actions.append(button);
+      }
       detail.append(
         actions,
         make(
           "p",
-          "Zeichnet das vorhandene Modell neu. OSM-Verbindungen werden dabei nicht neu berechnet.",
+          canRebuild
+            ? "SVG-Vorschau zeichnet das vorhandene Modell. Neuberechnung liest die vollständigen konfigurierten PBF-Dateien, berechnet daraus dieses Gewässer und legt ein separates Ergebnis zur Prüfung an."
+            : "Zeichnet das vorhandene Modell neu. OSM-Verbindungen werden dabei nicht neu berechnet.",
           "muted",
         ),
       );
@@ -375,6 +389,8 @@ async function select(key) {
       actions.append(button, label);
       detail.append(actions);
     }
+    if (!state.rebuildEnabled && row.identity && (row.entity_kind || row.entry.entity_kind) !== "waterbody")
+      detail.append(make("p", "Für Neuberechnungen die Konsole mit --pbf-input und --runtime-config starten. Bereits erzeugte SVG-Vorschauen benötigen diese Angaben nicht.", "muted"));
     if (row.details) {
       const block = make("details");
       block.append(
@@ -464,6 +480,13 @@ async function jobs() {
           showLog().catch((e) => notice(e.message));
         };
         actions.append(log);
+        if (job.can_publish) {
+          const adopt = make("button", "Geprüftes Ergebnis übernehmen", "secondary");
+          adopt.onclick = () => submit(adopt, "publish", job.identity, { source_job: job.id });
+          actions.append(adopt);
+          box.append(make("p", "Nach Prüfung der Vorschau übernehmen: ersetzt dieses Gewässer und aktualisiert verbundene Wasserflächen, Karten- und Suchdaten im bestehenden Build.", "muted"));
+        }
+        if (job.published) box.append(make("p", "In den Build übernommen.", "muted"));
         if (["queued", "running"].includes(job.status)) {
           const cancel = make("button", "Abbrechen", "text-button");
           cancel.onclick = async () => {

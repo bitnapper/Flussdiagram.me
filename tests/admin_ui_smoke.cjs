@@ -135,6 +135,7 @@ async function fetch(url, options) {
       warnings: [],
       total: 3,
       unmapped: 1,
+      rebuild_enabled: true,
     });
   if (path.pathname === "/api/records") {
     let rows = allRows.filter(
@@ -188,15 +189,17 @@ async function fetch(url, options) {
   if (path.pathname === "/api/jobs" && options?.method === "POST") {
     assert.equal(options.headers["X-CSRF-Token"], "csrf");
     posted = JSON.parse(options.body);
-    jobs = [
-      {
-        ...posted,
-        id: "a".repeat(32),
-        status: "completed",
-        created: new Date().toISOString(),
-        files: ["preview.svg"],
-      },
-    ];
+    const id = String.fromCharCode(97 + jobs.length).repeat(32);
+    if (posted.action === "publish") {
+      const source = jobs.find(j => j.id === posted.options.source_job);
+      source.published = new Date().toISOString();
+      source.can_publish = false;
+    }
+    jobs.unshift({
+      ...posted, id, status: "completed", created: new Date().toISOString(),
+      can_publish: posted.action === "rebuild",
+      files: posted.action === "publish" ? ["published.json"] : ["preview.svg"],
+    });
     return result(jobs[0]);
   }
   if (path.pathname === "/api/jobs") return result(jobs);
@@ -285,6 +288,16 @@ async function until(predicate) {
   for (const path of ["relation/99", "way/101", "node/42"])
     assert.ok(flatten(ids.get("detail")).some(e => e.href === "https://www.openstreetmap.org/" + path));
   assert.ok(!flatten(ids.get("detail")).some(e => e.textContent === "SVG-Vorschau zeichnen"));
+  const recalculate = flatten(ids.get("detail")).find(e => e.tag === "button" && e.textContent === "Aus PBF neu berechnen");
+  await recalculate.onclick();
+  assert.equal(posted.action, "rebuild");
+  assert.equal(posted.identity, "Q3");
+  const adopt = flatten(ids.get("job-list")).find(e => e.tag === "button" && e.textContent === "Geprüftes Ergebnis übernehmen");
+  assert.ok(adopt);
+  await adopt.onclick();
+  assert.equal(posted.action, "publish");
+  assert.equal(posted.options.source_job, "a".repeat(32));
+  assert.match(ids.get("job-list").textContent, /In den Build übernommen/);
   const row = ids
     .get("record-list")
     .children.find((e) => e.textContent.includes("Hanggraben"));

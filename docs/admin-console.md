@@ -118,10 +118,9 @@ Webressourcen; `make website`/Upload kopieren ihn nicht in die öffentliche Seit
 
 ## Weitere Ausbaustufen
 
-Noch offen sind der Formular-Editor für die Shell-Buildkonfiguration, vollständige
-Buildsteuerung sowie die gezielte Neuberechnung eines Modells aus PBF inklusive
-konsistenter Übernahme in einen bestehenden Build. Dafür darf die Konsole nicht
-einfach einen regionalen Einobjekt-Build über den vorhandenen Katalog schreiben.
+Noch offen sind der Formular-Editor für die Shell-Buildkonfiguration und die
+vollständige Buildsteuerung. Die gezielte Neuberechnung eines Fließgewässers aus
+PBF mit separater Vorschau und geprüfter Übernahme ist implementiert.
 
 ## Fehlermeldungen verstehen
 
@@ -132,3 +131,66 @@ in der Relation und die Vollständigkeit der Ways und Knoten im verwendeten PBF.
 Die Meldung allein unterscheidet diese Ursachen nicht und belegt noch keinen
 OSM-Datenfehler. Die technische Originalmeldung und vorhandene Build-Diagnosen
 bleiben in der Objektansicht aufklappbar.
+
+
+## Einzelnes Gewässer aus PBF neu berechnen
+
+Die Konsole dafür mit denselben lokalen PBF-Dateien, dem Rust-Worker und der
+Runtime-Konfiguration wie beim regionalen Build starten. Mehrere PBF-Dateien
+werden durch wiederholtes `--pbf-input` angegeben:
+
+```sh
+riverfahrplan-admin --output dist-dach \
+  --pbf-input /pfad/dach-latest.osm.pbf \
+  --runtime-config /pfad/native-runtime.json \
+  --rust-command /pfad/riverfahrplan-catalogue-geometry
+```
+
+`--osmium-command` wählt gegebenenfalls einen anderen Pfad zu `osmium-tool`.
+`--native-cache-mib auto` verwendet die vorhandene Speicherbudgetberechnung;
+zum Beispiel `--native-cache-mib 6144` setzt ein ausdrückliches MiB-Budget.
+Die Konsole lädt keine neuen OSM-Daten herunter. Nach OSM-Korrekturen zuerst
+bei Bedarf die lokalen PBF-Dateien aktualisieren.
+
+1. Ein Fließgewässer auswählen, auch einen Fehlerfall ohne veröffentlichtes Modell.
+2. **Aus PBF neu berechnen** starten. Die vollständigen konfigurierten PBFs werden
+   eingelesen, aber nur dieses Q-/R-/W-Gewässer wird neu modelliert. Dabei gelten
+   die gewählten Layout- und Abstandsoptionen. Verbundene Wasserflächen werden
+   ebenfalls für die spätere Zuordnung vorbereitet.
+3. Unter **Aufträge** SVG, Modell, GeoJSON und Protokoll prüfen. Alle Ergebnisse
+   liegen separat im Auftragsverzeichnis; `dist-dach/site/` bleibt unverändert.
+4. **Geprüftes Ergebnis übernehmen** startet einen eigenen Übernahmeauftrag.
+
+Die Übernahme ergänzt bzw. ersetzt ausschließlich diesen Flusslauf und dessen
+betroffene Wasserflächen. Andere veröffentlichte Flussmodelle, SVGs und GeoJSONs
+werden nicht neu berechnet. Bei betroffenen Seen bleiben die Anschlüsse der
+anderen Gewässer erhalten; ihre radialen Diagramme werden aus den zusammengeführten
+Modellen neu erzeugt. Entfallene Anschlüsse des neu berechneten Flusses werden
+entfernt. Mehrdeutige Zuordnungen von Wasserflächen brechen die Übernahme ab.
+
+Manifest, Kataloggeometrie, Browser-Suchindex, Katalogkacheln, OSM-Objektindex,
+Gewässerseiten und Sitemaps werden gemeinsam in einem vorbereiteten Website-
+Snapshot aktualisiert. Der Build-Bericht erhält die neue Gewässerzeile sowie
+`admin_updates` mit den Quelldateien und dem Zeitpunkt der Teilaktualisierung.
+Die übrigen Laufzeitmessungen bleiben Angaben des ursprünglichen Gesamtbuilds.
+Amtliche Einzugsgebiete/GKZ werden dabei nicht erneut importiert.
+
+Die Übernahme benötigt exklusiven Zugriff auf denselben Build wie der native
+Builder. Sie prüft, ob Ausgangsmanifest, Katalog oder Build-Bericht, PBF-Dateien,
+Rust-Worker, Runtime-Konfiguration oder Ergebnisdateien seit der Vorschau geändert
+wurden. Bei Änderungen muss eine neue Vorschau erstellt werden. Ein vollständiger
+Snapshot benötigt zusätzliche Verzeichniseinträge und Platz für neue Dateien;
+unveränderte Dateien werden über Hardlinks eingebunden. Die temporäre Vorbereitung
+liegt neben dem Build und benötigt dasselbe Dateisystem.
+
+Ein dauerhaftes Übernahmejournal ermöglicht bei einem Prozessabbruch die
+Wiederherstellung des vorherigen Stands. Beim Konsolenstart wird es vor dem Laden
+des Manifests geprüft; eine bereits vollständig abgeschlossene Übernahme wird
+nur noch aufgeräumt. Der globale Schnellstart-Cache und der Einzelcache des neu
+berechneten Flusses werden ungültig gemacht, sodass der nächste reguläre Build
+diesen Stand erneut prüft. Die ursprünglichen vollständigen Build-Einstellungen
+bleiben unverändert.
+
+Dieser Ablauf gilt zunächst für Fließgewässer. Stehende Gewässer werden als
+abhängige Objekte aktualisiert, besitzen aber noch keinen eigenen PBF-
+Neuberechnungsauftrag. Hochladen und vollständige Builds bleiben separate Schritte.
