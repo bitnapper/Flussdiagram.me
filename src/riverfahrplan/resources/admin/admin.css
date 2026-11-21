@@ -522,3 +522,15 @@ footer {
     margin-left: auto;
   }
 }
+
+.config-fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 22rem), 1fr));
+  gap: 1.2rem 2rem;
+  margin: 1.5rem 0;
+}
+.config-fields label { display: block; margin-bottom: .35rem; }
+.config-fields input, .config-fields select { width: 100%; }
+.config-fields .muted { margin: .35rem 0 0; }
+#config { max-width: 65rem; padding: 1.5rem; background: var(--panel, #fff); border-radius: 1rem; }
+#config-notice { white-space: pre-line; }

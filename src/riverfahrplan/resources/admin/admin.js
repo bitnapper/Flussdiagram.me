@@ -33,6 +33,7 @@ const actionLabels = {
   publish: "Geprüftes Ergebnis übernehmen",
   tributaries: "Wikidata-Export",
   gkz: "GKZ-Export",
+  pbf_update: "PBF aktualisieren",
 };
 const number = (value) => new Intl.NumberFormat("de-DE").format(value);
 const make = (tag, text, cls) => {
@@ -153,6 +154,10 @@ async function summary() {
   const data = await request("/api/summary");
   $("build-path").textContent = data.build;
   state.rebuildEnabled = data.rebuild_enabled === true;
+  $("pbf-update").disabled = data.pbf_update_enabled !== true;
+  $("pbf-target").textContent = data.pbf_update_enabled
+    ? `PBF-Verzeichnis: ${data.pbf_directory}`
+    : "Nicht verfügbar: Konsole im Projekt-Checkout starten oder --project-root angeben.";
   const counts = data.counts,
     problems = Object.entries(counts)
       .filter(([k]) =>
@@ -434,6 +439,8 @@ function tab(name) {
     .forEach((b) => b.classList.toggle("active", b.dataset.tab === name));
   $("inspect").hidden = name !== "inspect";
   $("jobs").hidden = name !== "jobs";
+  $("config").hidden = name !== "config";
+  if (name === "config") globalThis.RIVERFAHRPLAN_ADMIN_CONFIG?.open();
   if (name === "inspect") map.invalidateSize();
 }
 async function submit(button, action, identity, options = {}) {
@@ -464,7 +471,7 @@ async function jobs() {
         heading.append(
           make(
             "h3",
-            `${actionLabels[job.action]}${job.identity ? ` · ${job.identity}` : ""}`,
+            `${actionLabels[job.action]}${job.identity ? ` · ${job.identity}` : ""}${job.regions ? ` · ${job.regions.join(", ")}` : ""}`,
           ),
           badge(job.status),
         );
@@ -581,6 +588,7 @@ $("refresh").onclick = async () => {
   }
 };
 $("gkz-export").onclick = () => submit($("gkz-export"), "gkz", null);
+$("pbf-update").onclick = () => submit($("pbf-update"), "pbf_update", null);
 document
   .querySelectorAll("[data-tab]")
   .forEach((b) => (b.onclick = () => tab(b.dataset.tab)));

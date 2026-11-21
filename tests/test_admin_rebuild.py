@@ -337,7 +337,7 @@ def test_console_recovers_missing_site_before_loading_project(build, tmp_path, m
     write(rebuild.journal_path(build), dict(root=str(build), stage=str(stage), identity='Q1',
         targets=targets, original=targets, phase='installing'))
     os.replace(build / 'site', stage / 'old/site')
-    def stop(*_): raise KeyboardInterrupt
+    def stop(*_, **__): raise KeyboardInterrupt
     monkeypatch.setattr(admin_console, 'AdminServer', stop)
     admin_console.main(['--output', str(build), '--no-browser'])
     assert (build / 'site/manifest.json').is_file()

@@ -118,9 +118,9 @@ Webressourcen; `make website`/Upload kopieren ihn nicht in die öffentliche Seit
 
 ## Weitere Ausbaustufen
 
-Noch offen sind der Formular-Editor für die Shell-Buildkonfiguration und die
-vollständige Buildsteuerung. Die gezielte Neuberechnung eines Fließgewässers aus
-PBF mit separater Vorschau und geprüfter Übernahme ist implementiert.
+Noch offen sind die vollständige Buildsteuerung und der Upload. Der
+Konfigurationseditor, PBF-Updates sowie die gezielte Neuberechnung eines
+Fließgewässers aus PBF mit separater Vorschau und geprüfter Übernahme sind implementiert.
 
 ## Fehlermeldungen verstehen
 
@@ -149,8 +149,8 @@ riverfahrplan-admin --output dist-dach \
 `--osmium-command` wählt gegebenenfalls einen anderen Pfad zu `osmium-tool`.
 `--native-cache-mib auto` verwendet die vorhandene Speicherbudgetberechnung;
 zum Beispiel `--native-cache-mib 6144` setzt ein ausdrückliches MiB-Budget.
-Die Konsole lädt keine neuen OSM-Daten herunter. Nach OSM-Korrekturen zuerst
-bei Bedarf die lokalen PBF-Dateien aktualisieren.
+Nach OSM-Korrekturen zuerst bei Bedarf die lokalen PBF-Dateien aktualisieren,
+beispielsweise mit dem PBF-Update im Bereich **Aufträge**.
 
 1. Ein Fließgewässer auswählen, auch einen Fehlerfall ohne veröffentlichtes Modell.
 2. **Aus PBF neu berechnen** starten. Die vollständigen konfigurierten PBFs werden
@@ -194,3 +194,74 @@ bleiben unverändert.
 Dieser Ablauf gilt zunächst für Fließgewässer. Stehende Gewässer werden als
 abhängige Objekte aktualisiert, besitzen aber noch keinen eigenen PBF-
 Neuberechnungsauftrag. Hochladen und vollständige Builds bleiben separate Schritte.
+
+
+## Build-Einstellungen bearbeiten
+
+Der Reiter **Build-Einstellungen** liest standardmäßig `build.local.conf` im
+Arbeitsverzeichnis. `RIVERFAHRPLAN_CONFIG` wird wie bei den Betriebsskripten als
+Dateiauswahl verwendet; mit `--config /pfad/build.local.conf` kann die Datei beim
+Konsolenstart ausdrücklich gewählt werden. Der Browser darf keinen anderen
+Dateipfad zum Schreiben auswählen. Die Konfiguration muss außerhalb des
+Build-Ausgabeordners liegen.
+
+Das Formular unterstützt die in `config/build.conf.example` verwendeten
+Einstellungen: Geofabrik-Extrakte, Ausgabeordner, Build-Engine, Workerzahl,
+natives Speicherbudget, Rust-Worker, Runtime-Konfiguration sowie den optionalen
+Import amtlicher Einzugsgebiete einschließlich Workerzahl und Cachepfad.
+Nicht gesetzte Werte zeigen die Skript-Standards; Umgebungsvariablen und spätere
+CLI-Argumente können sie beeinflussen. Insbesondere gilt ohne explizite Workerzahl
+für Python der bisherige Standard 14 und für Rust `auto`.
+
+**Änderungen speichern** prüft Werte und Kombinationen, schreibt geänderte
+Zuweisungen als sicher zitierte Shell-Werte und erhält Kommentare sowie zusätzliche
+Einstellungen. Bevor eine bestehende Datei ersetzt wird, wird daneben eine
+Sicherung mit dem Präfix `<Dateiname>.admin-backup-` und privaten Leserechten
+angelegt. Neue Konfigurationen erhalten ebenfalls private Dateirechte.
+Zwischenzeitliche Dateiänderungen führen zu einem Konflikt; der Entwurf bleibt
+im Formular erhalten. **Datei neu laden** verwirft den Entwurf ausdrücklich und
+liest den aktuellen Stand.
+
+Die Konfiguration wird beim Lesen und Speichern nicht als Shell-Code ausgeführt.
+Bearbeitbar sind einfache, einzeilige Zuweisungen mit optionalem `export`,
+Anführungszeichen und Kommentaren. Bei Variablenberechnungen, eingebundenen
+Dateien, mehrzeiligen Shell-Ausdrücken oder mehrfachen Zuweisungen derselben
+Formulareinstellung bleibt die Datei im Formular schreibgeschützt. Die
+betroffenen Zeilennummern werden genannt; solche Konfigurationen weiterhin im
+Texteditor bearbeiten. Unbekannte Einstellungen werden nicht im Browser offengelegt.
+
+Speichern startet keinen Build und ändert weder den ausgewählten Gewässerbestand
+noch die Startparameter laufender Neuberechnungen. Die Datei gilt für die folgenden
+Aufrufe der Betriebsskripte; neue PBF-Update-Aufträge lesen ihre Extraktauswahl daraus.
+
+## PBF-Updates
+
+Unter **Aufträge → PBF aktualisieren** wird das vorhandene `update-pbf.sh` aus
+dem Projekt-Checkout aufgerufen. Standardmäßig sucht die Konsole im aktuellen
+Arbeitsverzeichnis. Von einem anderen Ort aus ausdrücklich beide Pfade angeben:
+
+```sh
+riverfahrplan-admin --output /projekt/dist-dach \
+  --project-root /projekt --config /projekt/build.local.conf
+```
+
+Die PBF-Dateien liegen wie bisher in `<Projekt>/var/pbf/`; das Ziel wird in der
+Oberfläche angezeigt. Die Konfiguration muss einfache, gültige `PBF_REGIONS`
+enthalten. Die beim Einreihen gespeicherte Extraktauswahl bleibt für den Auftrag
+fest, auch wenn die Konfiguration während der Wartezeit verändert wird. Andere
+Shell-Einstellungen der Konfigurationsdatei werden dabei nicht ausgeführt.
+
+Das Skript nutzt vorhandene Geofabrik-Diffs mit `pyosmium-up-to-date` aus
+python-osmium und `osmium` aus osmium-tool. Fehlen geeignete Ausgangsdaten,
+Replikationsinformationen oder Werkzeuge, gilt der bisherige Rückfall auf einen
+vollständigen Download. Ein vollständiger Download wird nicht ausdrücklich
+erzwungen. Status, Abbruch und Protokoll nutzen dieselbe Auftragsliste wie Exporte
+und Vorschauen. Ein zusätzliches Schloss verhindert gleichzeitige PBF-Updates
+aus mehreren Konsolen mit demselben PBF-Verzeichnis. Externe Skriptaufrufe verwenden
+dieses Konsolenschloss nicht; diese nicht parallel starten.
+
+Das Update verändert den vorhandenen Build nicht. Anschließend einzelne
+Fließgewässer aus den aktualisierten PBF-Dateien neu berechnen oder regulär
+`make incremental` ausführen. Die beim Konsolenstart mit `--pbf-input` gewählten
+Dateipfade bleiben maßgeblich; für Neuberechnungen müssen sie auf die aktualisierten
+Extrakte zeigen.

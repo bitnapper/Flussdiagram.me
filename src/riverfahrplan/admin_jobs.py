@@ -37,10 +37,28 @@ def build_read_lock(root):
         yield
 
 
+@contextmanager
+def pbf_update_lock(root):
+    """Serialize update jobs from consoles using different build/state directories."""
+    path = root / 'var/pbf'
+    path.mkdir(parents=True, exist_ok=True)
+    fd = os.open(path / '.admin-update.lock', os.O_RDWR | os.O_CREAT | os.O_NOFOLLOW | os.O_NONBLOCK, 0o600)
+    with os.fdopen(fd, 'a+b') as lock:
+        try:
+            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            raise ValueError('PBF-Update läuft bereits in einer anderen Konsole') from None
+        yield
+
+
 class JobManager:
     def __init__(self, project, directory=None, rust_command=None, *, pbf_inputs=(), runtime_config=None,
-                 osmium_command='osmium', native_cache_mib='auto'):
+                 osmium_command='osmium', native_cache_mib='auto', config=None, project_root=None):
         self.project = project
+        self.config = config
+        self.project_root = Path(project_root).resolve(strict=True) if project_root else None
+        if self.project_root and (self.project_root / 'var/pbf').resolve().is_relative_to(project.root):
+            raise ValueError('PBF-Verzeichnis muss außerhalb des Builds liegen')
         self.pbf_inputs = [str(Path(p).resolve(strict=True)) for p in pbf_inputs]
         self.runtime_config = str(Path(runtime_config).resolve(strict=True)) if runtime_config else None
         from .native_memory import parse_budget
@@ -126,8 +144,14 @@ class JobManager:
 
     def validate(self, action, ident, options):
         self.project.reload()
-        if action not in {'svg', 'tributaries', 'gkz', 'rebuild', 'publish'}:
+        if action not in {'svg', 'tributaries', 'gkz', 'rebuild', 'publish', 'pbf_update'}:
             raise ValueError('Unbekannte Aktion')
+        if action == 'pbf_update':
+            if ident is not None or options:
+                raise ValueError('PBF-Update akzeptiert keine Objektkennung oder Auftragsoptionen')
+            if not self.pbf_update_enabled:
+                raise ValueError('PBF-Update benötigt --project-root mit update-pbf.sh und eine Build-Konfiguration')
+            return
         if set(options) - ({'source_job'} if action == 'publish' else {'layout', 'scale', 'recursive'}):
             raise ValueError('Unbekannte Auftragsoption')
         if options.get('layout', 'metro') not in {'metro', 'compact', 'wide'} or options.get('scale', 'uniform') not in {'uniform', 'proportional'}:
@@ -161,6 +185,23 @@ class JobManager:
             raise ValueError('Der GKZ-Export prüft den gesamten Build')
 
     @property
+    def pbf_update_enabled(self):
+        return bool(self.config and self.project_root and (self.project_root / 'update-pbf.sh').is_file()
+                    and (self.project_root / 'scripts/project-config.sh').is_file())
+
+    def pbf_regions(self):
+        from .admin_config import effective, validate
+        snapshot = self.config.snapshot()
+        if snapshot['read_only']:
+            raise ValueError('PBF-Update benötigt einfache PBF_REGIONS in der Build-Konfiguration')
+        value = next(field['value'] for field in snapshot['fields'] if field['key'] == 'PBF_REGIONS')
+        validate(effective({'PBF_REGIONS': value}))
+        regions = value.split()
+        if not regions:
+            raise ValueError('Zuerst PBF_REGIONS unter Build-Einstellungen speichern')
+        return regions
+
+    @property
     def rebuild_enabled(self):
         return bool(self.pbf_inputs and self.runtime_config and self.rust_command
                     and (self.project.root / '.native-build.json').is_file())
@@ -170,11 +211,14 @@ class JobManager:
         if not isinstance(options, dict):
             raise ValueError('Ungültige Optionen')
         self.validate(action, ident, options)
+        regions = self.pbf_regions() if action == 'pbf_update' else None
         with self.condition:
             if self.stopping or sum(j['status'] in {'queued', 'running'} for j in self.jobs.values()) >= 20:
                 raise ValueError('Die Auftragswarteschlange ist voll oder wird beendet')
             job = dict(id=uuid.uuid4().hex, action=action, identity=ident, options=options,
                        status='queued', created=now(), error=None, returncode=None)
+            if regions is not None:
+                job['regions'] = regions
             (self.directory / job['id']).mkdir(mode=0o700)
             self.jobs[job['id']] = job
             self._save()
@@ -185,7 +229,20 @@ class JobManager:
         directory = self.directory / job['id']
         action, ident, options = job['action'], job['identity'], job['options']
         self.validate(action, ident, options)
-        if action in {'rebuild', 'publish'}:
+        if action == 'pbf_update':
+            from .admin_config import effective, validate
+            regions = job.get('regions')
+            if not isinstance(regions, list) or not regions or not all(isinstance(r, str) and len(r.split()) == 1 for r in regions):
+                raise ValueError('Ungültige PBF-Extrakte im Auftrag')
+            validate(effective({'PBF_REGIONS': ' '.join(regions)}))
+            # The original script sources this empty config, then uses explicit region argv.
+            # No shell instructions or unrelated secrets from the editor file are executed.
+            path = directory / 'pbf-update.conf'
+            with path.open('x', encoding='utf-8') as stream:
+                os.chmod(path, 0o600)
+                stream.write('# Region selection is fixed in the queued job.\n')
+            command = ['sh', str(self.project_root / 'update-pbf.sh'), '--download', *regions]
+        elif action in {'rebuild', 'publish'}:
             command = [sys.executable, '-m', 'riverfahrplan.admin_rebuild', '--output', str(self.project.root),
                        '--job-dir', str(directory), '--river-id', ident, '--rust-command', self.rust_command]
             if action == 'publish':
@@ -235,14 +292,18 @@ class JobManager:
                 self.current = job['id']
                 self._save()
             try:
-                with (nullcontext() if job['action'] == 'publish' else build_read_lock(self.project.root)):
+                with (nullcontext() if job['action'] == 'publish' else build_read_lock(self.project.root)), \
+                     (pbf_update_lock(self.project_root) if job['action'] == 'pbf_update' else nullcontext()):
                     command = self.command(job)
                     with (self.directory / job['id'] / 'output.log').open('wb') as log:
                         with self.condition:
                             if job.get('cancel_requested'):
                                 raise ValueError('Auftrag abgebrochen')
+                            extra = {}
+                            if job['action'] == 'pbf_update':
+                                extra['env'] = dict(os.environ, RIVERFAHRPLAN_CONFIG=str(self.directory / job['id'] / 'pbf-update.conf'))
                             self.process = subprocess.Popen(command, stdout=log, stderr=subprocess.STDOUT,
-                                stdin=subprocess.DEVNULL, start_new_session=True)
+                                stdin=subprocess.DEVNULL, start_new_session=True, **extra)
                         code = self.process.wait()
                     with self.condition:
                         job.update(returncode=code, status='cancelled' if job.get('cancel_requested') else 'completed' if code == 0 else 'failed')
