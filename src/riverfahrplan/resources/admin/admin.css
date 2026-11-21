@@ -303,6 +303,7 @@ select {
   background: #eef1fc;
   color: #5c67a3;
 }
+.badge.warning,
 .badge.review,
 .badge.review_required,
 .badge.unavailable {

@@ -7,7 +7,7 @@ import re
 import threading
 
 IDENTITY = re.compile(r'[QRW][1-9][0-9]*\Z')
-PROBLEMS = {'error', 'deferred', 'review_required', 'review', 'conflict', 'unavailable'}
+PROBLEMS = {'error', 'deferred', 'review_required', 'review', 'conflict', 'unavailable', 'warning'}
 
 
 def identity(value):
@@ -97,6 +97,14 @@ def osm_ids(*records, ident=None):
                     candidates = []
             if isinstance(candidates, list):
                 values.update(v for v in candidates if type(v) is int and 0 < v <= 2**53 - 1)
+            objects = record.get('osm_objects', [])
+            if isinstance(objects, str):
+                objects = objects.split(';')
+            if isinstance(objects, list):
+                for obj in objects:
+                    match = re.fullmatch(r'(node|way|relation)/([1-9][0-9]*)', obj) if isinstance(obj, str) else None
+                    if match and match[1] == kind and int(match[2]) <= 2**53 - 1:
+                        values.add(int(match[2]))
             for singular in (f'osm_{kind}_id', f'{kind}_id'):
                 value = record.get(singular)
                 if type(value) is int and 0 < value <= 2**53 - 1:
@@ -250,7 +258,8 @@ class AdminProject:
                         entry = entries.get(reference, {})
                         record = self.record(f'report:{index}:{number}', key, row.get('name') or entry.get('name'),
                             row.get('status') or 'review',
-                            (path.parent.name[:8] + '/' + path.name) if len(path.parent.name) == 32 else path.name, str(row.get('reason') or row.get('message') or ''),
+                            (path.parent.name[:8] + '/' + path.name) if len(path.parent.name) == 32 else path.name, ' '.join(str(v) for v in (row.get('explanation'), row.get('action')) if v)
+                            or str(row.get('reason') or row.get('message') or ''),
                             row.get('bbox') or entry.get('bbox'), entry_id=reference,
                             entity_kind=entry.get('entity_kind') or ('river' if entry else row.get('entity_kind')),
                             osm=osm_ids(entry, rows.get('object:' + str(reference), {}).get('osm'), row, row.get('facts'), ident=key))

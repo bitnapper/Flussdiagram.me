@@ -144,3 +144,40 @@ Jeder Prüfobjekt-Abschnitt im Markdown-Bericht enthält eine Tabelle mit gespei
 Die CSV ergänzt dieselben Angaben als `osm_codes`, `official_gkz`, `official_gwz`, `official_section`, `official_object_id` und `active_values`. `wikidata_values_available` unterscheidet eine vollständig gelesene Aussagegruppe von einem nicht verfügbaren Item. `existing_values` behält weiterhin auch veraltete Aussagen; `active_values` enthält ausschließlich nicht veraltete Aussagen, auch unbekannte beziehungsweise ausdrücklich fehlende Werte als Prüfhinweis.
 
 Fehlende gespeicherte Attribute werden ausdrücklich gekennzeichnet. Ein leerer Abschnitt wird als „nicht angegeben / nicht gespeichert“ dargestellt. Bei Altimporten lässt sich ein verlorenes Attribut nur durch erneuten Import der amtlichen Rohdaten wiederherstellen. Für vorhandene vollständige Belege genügt ein neuer GKZ-Export nach Aktualisierung der Installation; kein PBF-Neubuild nötig. Die Tabellen ändern weder Konfliktstatus noch QuickStatements-Freigabe.
+
+
+## Wikidata-Weiterleitungen und OSM-Korrekturvorschläge
+
+Der Live-Abgleich löst weitergeleitete IDs über `wbgetentities` mit
+`redirects=yes` auf und lädt die Aussagen des kanonischen Ziel-Items nach.
+Führen die importierte Kennung, weitere OSM-Wikidata-Tags und die gefundenen
+Kennzahl-/Relationszuordnungen nachweislich auf dieselbe Identität, erscheint
+`warning` mit dem Grund `wikidata_redirect` statt eines allein durch die
+verschiedenen Schreibweisen ausgelösten Konflikts. Beispiel: Abbe,
+`Q89820404 → Q35654791`.
+
+Die Warnung erhält die ursprüngliche ID und nennt das Weiterleitungsziel.
+Soweit ein konkreter OSM-Tag in den gespeicherten Gewässerdaten nachgewiesen ist,
+enthält sie den Vorschlag mit OSM-Objekttyp, ID, Tag, altem und neuem Wert:
+`relation/3809684: wikidata=Q89820404 → wikidata=Q35654791`.
+Semikolonlisten können auf das gemeinsame kanonische Ziel reduziert werden.
+Bei älteren Importen wird diese Tag-Provenienz gezielt aus den exakt zugeordneten
+OSM-Objekten im vorhandenen Modell ergänzt; Namen dienen nicht zur Zuordnung.
+
+Die CSV-Dateien enthalten zusätzlich `canonical_wikidata_id`,
+`wikidata_redirects` und `osm_replacements`. Der zugehörige P402-Relationsabgleich
+berücksichtigt die Weiterleitung ebenfalls. Die Admin-Konsole zeigt die Zeilen
+als **Warnung** unter **Prüfbedarf** an, einschließlich Korrekturtext,
+OSM-Verknüpfungen und Link zum Weiterleitungsziel.
+
+Weiterleitungen werden ausschließlich für diesen Online-Abgleich aufgelöst;
+OSM-Tags, Modell-/Katalogkennungen und Wikidata werden nicht automatisch geändert.
+Es entstehen dafür keine QuickStatements. Unterschiedliche kanonische Items,
+widersprüchliche Kennzahlen/Aussagen, nicht verfügbare Ziel-Items oder unzureichende
+sonstige Belege behalten ihren bisherigen blockierenden Status. Zyklen und
+ungültige Weiterleitungsziele gelten nicht als Identitätsnachweis.
+
+Zum Erzeugen der Warnungen genügt ein neuer GKZ-Prüflauf; ein PBF-Neubuild ist
+dafür nicht erforderlich. Bereits erzeugte CSV-Berichte werden nicht rückwirkend
+umgeschrieben. Nach einer manuellen OSM-Korrektur die lokalen Gewässerdaten
+aktualisieren und anschließend erneut abgleichen.

@@ -16,6 +16,7 @@ const labels = {
   review_required: "Erneut prüfen",
   review: "Prüfen",
   conflict: "Konflikt",
+  warning: "Warnung",
   unavailable: "Nicht verfügbar",
   published: "Veröffentlicht",
   ready: "Exportbereit",
@@ -167,6 +168,7 @@ async function summary() {
           "review_required",
           "review",
           "conflict",
+          "warning",
           "unavailable",
         ].includes(k),
       )
@@ -285,6 +287,10 @@ async function select(key) {
       links.append(
         link("Wikidata", `https://www.wikidata.org/wiki/${row.identity}`),
       );
+    const canonical = row.details?.canonical_wikidata_id;
+    if (/^Q[1-9]\d*$/.test(canonical || "") &&
+        canonical !== row.details?.wikidata_id && row.details?.wikidata_redirects)
+      links.append(link(`Weiterleitungsziel ${canonical}`, `https://www.wikidata.org/wiki/${canonical}`));
     for (const [kind, ids] of [
       ["relation", row.entry.osm_relation_ids],
       ["node", row.entry.osm_node_ids],

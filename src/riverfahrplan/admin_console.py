@@ -19,7 +19,7 @@ from .admin_config import ConfigEditor, ConfigConflict
 
 
 SEVERITY = {name: index for index, name in enumerate((
-    "error", "conflict", "review_required", "review", "unavailable", "deferred", "ready", "published", "existing"))}
+    "error", "conflict", "review_required", "review", "unavailable", "deferred", "warning", "ready", "published", "existing"))}
 
 
 def public(row):
