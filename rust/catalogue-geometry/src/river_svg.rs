@@ -23,6 +23,13 @@ fn diagonal_flow(
     id: &str,
     classes: &str,
 ) -> String {
+    diagonal_flow_phase(x1, y1, x2, y2, width, id, classes, 0.)
+}
+#[allow(clippy::too_many_arguments)]
+fn diagonal_flow_phase(
+    x1: f64, y1: f64, x2: f64, y2: f64, width: f64,
+    id: &str, classes: &str, phase: f64,
+) -> String {
     let length = (x2 - x1).hypot(y2 - y1);
     if length <= 0. {
         return String::new();
@@ -33,7 +40,7 @@ fn diagonal_flow(
     let clip = format!("{id}-clip");
     let mut bands = String::new();
     for index in -1..=(length / 20.).ceil() as i64 {
-        let position = (index * 20 + 8) as f64;
+        let position = (index * 20 + 8) as f64 - phase;
         let points = [
             (position, -half),
             (position + tip, 0.),
@@ -52,6 +59,9 @@ fn diagonal_flow(
         ));
     }
     format!("<g class=\"flow-indicator-transform\" transform=\"translate({x1:.2} {y1:.2}) rotate({angle:.4})\"><g id=\"{id}\" class=\"flow-indicator {classes} flow-indicator-diagonal\"><clipPath id=\"{clip}\"><rect x=\"0\" y=\"{:.2}\" width=\"{length:.2}\" height=\"{width:.2}\"/></clipPath><g clip-path=\"url(#{clip})\">{bands}</g></g></g>",-half)
+}
+pub(crate) fn flow_line(x1: f64, y1: f64, x2: f64, y2: f64, width: f64, id: &str) -> String {
+    diagonal_flow(x1, y1, x2, y2, width, id, "flow-indicator-radial")
 }
 pub(crate) fn main_stem(
     model: &Value,
@@ -558,20 +568,18 @@ pub(crate) fn metro_branch(
         } else {
             (bx, label.1, x + label.2, yy)
         };
-        out.push(diagonal_flow(
-            a,
-            c,
-            d,
-            e,
-            5.,
-            &format!("flow-branch-way-{id}"),
-            "flow-indicator-branch",
+        let diagonal_length = (bx - x - label.2).hypot(label.1 - yy);
+        let phase = if label.2 != 0. || !draw_bus_flow {
+            (if outgoing { label.2.abs() } else { -diagonal_length - label.2.abs() }).rem_euclid(20.)
+        } else { 0. };
+        out.push(diagonal_flow_phase(
+            a, c, d, e, 5., &format!("flow-branch-way-{id}"), "flow-indicator-branch", phase,
         ));
         if draw_bus_flow && label.2 != 0. {
             let (start, end) = if outgoing { (x, x + label.2) } else { (x + label.2, x) };
-            out.push(diagonal_flow(
+            out.push(diagonal_flow_phase(
                 start, yy, end, yy, 5., &format!("flow-branch-bus-way-{id}"),
-                "flow-indicator-branch",
+                "flow-indicator-branch", if outgoing { 0. } else { (-label.2.abs()).rem_euclid(20.) },
             ));
         }
         if kind == "waterway_contact" {

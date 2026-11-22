@@ -3,7 +3,7 @@ use crate::artifact_json;
 use serde::Deserialize;
 use serde_json::{json, Value};
 use std::{collections::VecDeque, path::PathBuf, sync::LazyLock};
-const CSS: &str = r##"svg.waterbody-diagram text{font-family:system-ui,sans-serif;fill:#183344}svg.waterbody-diagram .small{font-size:14px;fill:#506678}svg.waterbody-diagram .name{font-size:19px;font-weight:600}svg.waterbody-diagram a:hover .name{text-decoration:underline}svg.waterbody-diagram .inflow{stroke:#21875b}svg.waterbody-diagram .outflow{stroke:#b76814}svg.waterbody-diagram .main-flow{stroke:#087ea0}svg.waterbody-diagram .unknown{stroke:#66737c;stroke-dasharray:5 5}svg.waterbody-diagram .pipe{fill:none;stroke-width:9;stroke-linecap:round}svg.waterbody-diagram .chevron{fill:none;stroke:#fff;stroke-width:3;stroke-linejoin:round}svg.waterbody-diagram .label-guide{fill:none;stroke:#8ca3ae;stroke-width:1}@media(prefers-color-scheme:dark){svg.waterbody-diagram .background{fill:#12232e}svg.waterbody-diagram text{fill:#e7f3f7}svg.waterbody-diagram .small{fill:#b7cad4}svg.waterbody-diagram .lake{fill:#153f52;stroke:#4dc4dd}svg.waterbody-diagram .inflow{stroke:#83dbab}svg.waterbody-diagram .outflow{stroke:#ffc26d}svg.waterbody-diagram .main-flow{stroke:#52cbe7}svg.waterbody-diagram .chevron{stroke:#12232e}}"##;
+const CSS: &str = r##"svg.waterbody-diagram text{font-family:system-ui,sans-serif;fill:#183344}svg.waterbody-diagram .small{font-size:14px;fill:#506678}svg.waterbody-diagram .name{font-size:19px;font-weight:600}svg.waterbody-diagram a:hover .name{text-decoration:underline}svg.waterbody-diagram .inflow{stroke:#21875b}svg.waterbody-diagram .outflow{stroke:#b76814}svg.waterbody-diagram .main-flow{stroke:#087ea0}svg.waterbody-diagram .unknown{stroke:#66737c;stroke-dasharray:5 5}svg.waterbody-diagram .pipe{fill:none;stroke-width:9;stroke-linecap:round}svg.waterbody-diagram .flow-chevron{fill:#fff;stroke:none}svg.waterbody-diagram .label-guide{fill:none;stroke:#8ca3ae;stroke-width:1}@media(prefers-color-scheme:dark){svg.waterbody-diagram .background{fill:#12232e}svg.waterbody-diagram text{fill:#e7f3f7}svg.waterbody-diagram .small{fill:#b7cad4}svg.waterbody-diagram .lake{fill:#153f52;stroke:#4dc4dd}svg.waterbody-diagram .inflow{stroke:#83dbab}svg.waterbody-diagram .outflow{stroke:#ffc26d}svg.waterbody-diagram .main-flow{stroke:#52cbe7}svg.waterbody-diagram .flow-chevron{fill:#12232e}}"##;
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Request {
@@ -523,7 +523,7 @@ fn render(r: &Request) -> Result<String, String> {
         r##"<text x="{cx}" y="{}" text-anchor="middle" class="small">{kind}</text>"##,
         cy + 51
     ));
-    for label in &labels {
+    for (flow_index, label) in labels.iter().enumerate() {
         let port = &ports[label.port];
         let start = position(label.angle, radius as f64, cx as f64, cy as f64);
         let end = label.end;
@@ -558,28 +558,8 @@ fn render(r: &Request) -> Result<String, String> {
             start.0, start.1, end.0, end.1
         ));
         if direction != "unknown" {
-            let dx = end.0 - start.0;
-            let dy = end.1 - start.1;
-            let length = dx.hypot(dy);
-            let mut ux = dx / length;
-            let mut uy = dy / length;
-            if direction == "inflow" {
-                ux = -ux;
-                uy = -uy;
-            }
-            for fraction in [0.38, 0.7] {
-                let mx = start.0 + dx * fraction;
-                let my = start.1 + dy * fraction;
-                out.push(format!(
-                    r##"<path class="chevron" d="M {:.2} {:.2} L {:.2} {:.2} L {:.2} {:.2}"/>"##,
-                    mx - ux * 4. - uy * 4.,
-                    my - uy * 4. + ux * 4.,
-                    mx + ux * 3.,
-                    my + uy * 3.,
-                    mx - ux * 4. + uy * 4.,
-                    my - uy * 4. - ux * 4.
-                ));
-            }
+            let (first, last) = if direction == "inflow" { (end, start) } else { (start, end) };
+            out.push(crate::river_svg::flow_line(first.0, first.1, last.0, last.1, 9., &format!("flow-radial-{flow_index}")));
         }
         let x = label.x;
         let y = label.y;
@@ -604,7 +584,7 @@ fn render(r: &Request) -> Result<String, String> {
         out.push("</a>".into());
     }
     out.push("</svg>".into());
-    Ok(out.join("\n"))
+    crate::svg_reuse::compact(&out.join("\n"))
 }
 pub(super) fn publication_svg(
     data: &Value,

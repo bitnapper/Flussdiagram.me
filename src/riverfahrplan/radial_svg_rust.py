@@ -43,6 +43,8 @@ def _validate_svg(svg, data, embedded):
             raise ValueError('invalid native radial SVG bounds')
     except (KeyError, TypeError) as error:
         raise ValueError('invalid native radial SVG bounds') from error
+    from .svg_reuse import validate_references
+    validate_references(root)
     return svg
 
 

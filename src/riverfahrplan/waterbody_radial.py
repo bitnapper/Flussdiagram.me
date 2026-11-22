@@ -228,11 +228,11 @@ def render_radial_python(data, primary_outflow=None, *, allow_unresolved=False, 
            '.name{font-size:19px;font-weight:600}a:hover .name{text-decoration:underline}'
            '.inflow{stroke:#21875b}.outflow{stroke:#b76814}.main-flow{stroke:#087ea0}'
            '.unknown{stroke:#66737c;stroke-dasharray:5 5}.pipe{fill:none;stroke-width:9;stroke-linecap:round}'
-           '.chevron{fill:none;stroke:#fff;stroke-width:3;stroke-linejoin:round}'
+           '.flow-chevron{fill:#fff;stroke:none}'
            '.label-guide{fill:none;stroke:#8ca3ae;stroke-width:1}'
            '@media(prefers-color-scheme:dark){.background{fill:#12232e}text{fill:#e7f3f7}'
            '.small{fill:#b7cad4}.lake{fill:#153f52;stroke:#4dc4dd}.inflow{stroke:#83dbab}'
-           '.outflow{stroke:#ffc26d}.main-flow{stroke:#52cbe7}.chevron{stroke:#12232e}}')
+           '.outflow{stroke:#ffc26d}.main-flow{stroke:#52cbe7}.flow-chevron{fill:#12232e}}')
     css = re.sub(r'(^|[{}])([^{}@]+)\{',
                  lambda match: match[1] + 'svg.waterbody-diagram ' + match[2] + '{', css)
     output = [f'<svg class="waterbody-diagram" xmlns="http://www.w3.org/2000/svg" width="{width}" height="{height}" viewBox="0 {top} {width} {height}" data-embedded="{str(embedded).lower()}" role="img" aria-labelledby="waterbody-title waterbody-description">',
@@ -250,7 +250,7 @@ def render_radial_python(data, primary_outflow=None, *, allow_unresolved=False, 
     if area_text:
         output.append(f'<text x="{cx}" y="{cy+23}" text-anchor="middle" font-size="18">{area_text} km² Wasserfläche</text>')
     output.append(f'<text x="{cx}" y="{cy+51}" text-anchor="middle" class="small">{kind_text}</text>')
-    for label in labels:
+    for flow_index, label in enumerate(labels):
         port = label['port']
         start = position(label['angle'], radius)
         end = label['end']
@@ -261,13 +261,9 @@ def render_radial_python(data, primary_outflow=None, *, allow_unresolved=False, 
         output.append(f'<a href="https://flussdiagram.me/#{hash_value}" data-river-id="{escape(qid, quote=True)}" role="link" tabindex="0" class="waterway-link waterway-link-hosted"><title>{escape(port["name"])} – {names[kind]}{shore}</title>')
         output.append(f'<path class="pipe {kind}{role}" d="M {start[0]:.2f} {start[1]:.2f} L {end[0]:.2f} {end[1]:.2f}"/>')
         if kind != 'unknown':
-            dx, dy = end[0] - start[0], end[1] - start[1]
-            length = math.hypot(dx, dy)
-            ux, uy = dx / length, dy / length
-            if kind == 'inflow': ux, uy = -ux, -uy
-            for fraction in (.38, .7):
-                mx, my = start[0] + dx * fraction, start[1] + dy * fraction
-                output.append(f'<path class="chevron" d="M {mx-ux*4-uy*4:.2f} {my-uy*4+ux*4:.2f} L {mx+ux*3:.2f} {my+uy*3:.2f} L {mx-ux*4+uy*4:.2f} {my-uy*4-ux*4:.2f}"/>')
+            from .svg_renderer import _diagonal_flow_indicator
+            first, last = (end, start) if kind == 'inflow' else (start, end)
+            output.append(_diagonal_flow_indicator(*first, *last, 9, f'flow-radial-{flow_index}', 'flow-indicator-radial'))
         lx, ly, alignment = label['x'], label['y'], label['alignment']
         if alignment != 'middle':
             guide_y = ly + 11 * (len(label['lines']) - 1) - 7
@@ -278,7 +274,8 @@ def render_radial_python(data, primary_outflow=None, *, allow_unresolved=False, 
             output.append(f'<text class="name" x="{lx:.2f}" y="{ly+22*index:.2f}" text-anchor="{alignment}">{escape(text)}</text>')
         output.append('</a>')
     output.append('</svg>')
-    return '\n'.join(output)
+    from .svg_reuse import compact_svg
+    return compact_svg('\n'.join(output))
 
 
 def render_radial(data, primary_outflow=None, *, allow_unresolved=False, embedded=True, backend="python", rust_command=None):

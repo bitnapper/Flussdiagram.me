@@ -615,8 +615,14 @@ def _render_metro_branch_geometry_python(branch, plan):
     else:
         points = (bend_x, yy, branch_x, spec.outer_y) if metro.is_outgoing(branch) else (
             branch_x, spec.outer_y, bend_x, yy)
+        fan_span = max((abs(other.origin_x) for other in plan.metro_labels.values()
+                        if other.key[0] == "branch" and other.km == spec.km
+                        and other.sign == spec.sign and other.outgoing == spec.outgoing), default=0)
+        diagonal_length = math.hypot(branch_x - bend_x, spec.outer_y - yy)
+        phase = ((abs(spec.origin_x) if metro.is_outgoing(branch) else
+                  -diagonal_length - abs(spec.origin_x)) % 20) if fan_span else 0
         out.append(_diagonal_flow_indicator(
-            *points, 5, f"flow-branch-way-{branch.way_id}", "flow-indicator-branch"))
+            *points, 5, f"flow-branch-way-{branch.way_id}", "flow-indicator-branch", phase))
         # The final, outermost lane redraws the whole shared bus. Paint its
         # chevrons once, after all shorter bus strokes, so none get covered.
         if spec.origin_x and not any(
@@ -627,7 +633,7 @@ def _render_metro_branch_geometry_python(branch, plan):
             start, end = (x, bend_x) if metro.is_outgoing(branch) else (bend_x, x)
             out.append(_diagonal_flow_indicator(
                 start, yy, end, yy, 5, f"flow-branch-bus-way-{branch.way_id}",
-                "flow-indicator-branch"))
+                "flow-indicator-branch", 0 if metro.is_outgoing(branch) else (-abs(spec.origin_x)) % 20))
         if branch.kind == "waterway_contact":
             out.append(_diagonal_flow_indicator(
                 x, yy, opposite_x, opposite_y, 5,
@@ -1358,7 +1364,7 @@ def _vertical_flow_indicator(
 
 
 def _diagonal_flow_indicator(
-    x1, y1, x2, y2, line_width, object_id, css_classes,
+    x1, y1, x2, y2, line_width, object_id, css_classes, phase=0,
 ):
     """Paint contained Chevron bands, avoiding independently sheared halves."""
     length = math.hypot(x2 - x1, y2 - y1)
@@ -1370,7 +1376,7 @@ def _diagonal_flow_indicator(
     clip_id = f"{object_id}-clip"
     bands = []
     for index in range(-1, math.ceil(length / 20) + 1):
-        position = index * 20 + 8
+        position = index * 20 + 8 - phase
         points = ((position, -half), (position + tip, 0), (position, half),
                   (position + 4, half), (position + tip + 4, 0), (position + 4, -half))
         coordinates = " ".join(f"{px:.2f},{py:.2f}" for px, py in points)
@@ -3385,5 +3391,6 @@ def render_svg(
 
     out.append("</svg>")
     output.parent.mkdir(parents=True, exist_ok=True)
-    output.write_text("\n".join(out), encoding="utf-8")
+    from .svg_reuse import compact_svg
+    output.write_text(compact_svg("\n".join(out)), encoding="utf-8")
     return output

@@ -41,7 +41,7 @@ def validate(value, model, plan, *, embedded, mode, scale):
             or (title.text or '') != _xml_text(model.name)):
         raise ValueError('invalid native SVG document title')
     allowed = {ns+tag for tag in ('g', 'text', 'tspan', 'a', 'title', 'style', 'rect', 'circle',
-                                 'ellipse', 'path', 'line', 'clipPath', 'polygon')}
+                                 'ellipse', 'path', 'line', 'clipPath', 'polygon', 'defs', 'pattern', 'symbol', 'use')}
     for element in root.iter():
         if element is root:
             continue
@@ -69,6 +69,8 @@ def validate(value, model, plan, *, embedded, mode, scale):
                     raise ValueError('invalid native SVG document geometry')
                 if any(not math.isfinite(float(token)) for token in re.findall(number, value)):
                     raise ValueError('invalid native SVG document geometry coordinate')
+    from .svg_reuse import validate_references
+    validate_references(root)
     layers = [(child.get('id'), child.get('class')) for child in root if child.tag == ns+'g']
     expected = [('branch-layer', 'svg-layer branch-layer'), ('passage-layer', 'svg-layer passage-layer'),
                 ('main-stem-layer', 'svg-layer main-stem-layer'), ('event-layer', 'svg-layer event-layer')]
