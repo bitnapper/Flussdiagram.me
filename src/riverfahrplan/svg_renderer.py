@@ -2238,6 +2238,8 @@ def _build_render_plan_python(
     label_x_positions = {}
     if layout.diagonal:
         occupied = [label.box for label in metro_labels.values() if label.lines]
+        occupied.extend((x - p["width"] / 2, p["top_y"],
+                         x + p["width"] / 2, p["bottom_y"]) for p in water_placements)
         continuation = model.mouth_receiver
         movable_receiver = bool(continuation and continuation.name
                                 and continuation.connection_kind == "continuation")
@@ -2254,11 +2256,21 @@ def _build_render_plan_python(
                 for index, route in enumerate(branch.side_paths):
                     rx = bx + branch_signs[branch.way_id] * (22 + index * 8)
                     occupied.append((rx - 6, low, rx + 6, high))
+        line_obstacles = []
         for label in metro_labels.values():
-            origin_x = x if label.key[0] == "branch" else x + label.origin_x
+            origin_x = x + label.origin_x
             origin_y = y(label.km)
-            occupied.append((min(origin_x, label.outer_x) - 4, min(origin_y, label.outer_y) - 4,
-                             max(origin_x, label.outer_x) + 4, max(origin_y, label.outer_y) + 4))
+            if label.key[0] == "branch" and origin_x != x:
+                line_obstacles.append((x, origin_y, origin_x, origin_y))
+            line_obstacles.append((origin_x, origin_y, label.outer_x, label.outer_y))
+
+        def label_conflicts(box):
+            obstacles = [other for other in occupied if metro.overlaps(box, other)]
+            for line in line_obstacles:
+                other = metro.line_obstacle(line, box)
+                if other is not None and metro.overlaps(box, other):
+                    obstacles.append(other)
+            return obstacles
         flat = []
         flat_alternatives = {}
         for event in visible_events:
@@ -2318,12 +2330,14 @@ def _build_render_plan_python(
                 alternate_offset = placement["width"] / 2 + 12
                 alternate_box = metro.text_box(x - sign * alternate_offset, desired, 0, -sign, lines)
                 if (
-                    any(metro.overlaps(preferred_box, box) for box in occupied)
+                    label_conflicts(preferred_box)
                     and 16 <= alternate_box[0] and alternate_box[2] <= width - 16
-                    and not any(metro.overlaps(alternate_box, box) for box in occupied)
+                    and not label_conflicts(alternate_box)
                 ):
                     sign, offset = -sign, alternate_offset
                     flexible_label_sides[key] = sign
+            if passage.kind in AREA_RECEIVERS:
+                flat_alternatives[key] = (x - sign * (placement["width"] / 2 + 12), -sign, lines)
             flat.append((key, x + sign * offset, sign, lines))
         for branch in visible_branches:
             sign = branch_signs[branch.way_id]
@@ -2343,12 +2357,14 @@ def _build_render_plan_python(
                 alternate_x, alternate_sign, alternate_lines = flat_alternatives[key]
                 preferred_box = metro.text_box(label_x, desired, 0, sign, lines)
                 alternate_box = metro.text_box(alternate_x, desired, 0, alternate_sign, alternate_lines)
-                if (any(metro.overlaps(preferred_box, box, gap=8) for box in occupied)
+                if (label_conflicts(preferred_box)
                         and 16 <= alternate_box[0] and alternate_box[2] <= width - 16
-                        and not any(metro.overlaps(alternate_box, box, gap=8) for box in occupied)):
+                        and not label_conflicts(alternate_box)):
                     label_x, sign, lines = alternate_x, alternate_sign, alternate_lines
                     if key[0] == "event":
                         event_label_sides[key[1]] = sign
+                    elif key[0] == "passage":
+                        flexible_label_sides[key] = sign
             distance = 0
             while True:
                 candidates = [desired] if not distance else [desired + distance, desired - distance]
@@ -2359,7 +2375,7 @@ def _build_render_plan_python(
                     candidate_x = label_x
                     # Move past a nearby obstacle horizontally before detaching
                     # the label from its event by many rows.
-                    for _ in range(len(occupied) + 1):
+                    for _ in range(len(occupied) + len(line_obstacles) + 1):
                         actual_lines = lines
                         if key[0] == "event":
                             available = candidate_x - 16 if sign < 0 else width - candidate_x - 16
@@ -2377,7 +2393,7 @@ def _build_render_plan_python(
                                     break
                                 characters -= 1
                         box = metro.text_box(candidate_x, baseline, 0, sign, actual_lines)
-                        conflicts = [other for other in occupied if metro.overlaps(box, other, gap=8)]
+                        conflicts = label_conflicts(box)
                         if not conflicts:
                             break
                         candidate_x = (max(other[2] for other in conflicts) + 9 if sign > 0

@@ -123,11 +123,11 @@ def test_point_labels_avoid_rotated_labels():
     assert not metro.overlaps(box, plan.metro_labels[("branch", 101)].box)
 
 
-def test_single_source_waterway_keeps_horizontal_label():
+def test_single_source_waterway_uses_inflow_angle():
     branch = RiverBranch(101, "transfer", "Quellbach", 2, 10,
                          side="right", transfer_role="destination")
     plan = plan_for(model_with([branch]))
-    assert plan.metro_labels[("branch", 101)].angle == 0
+    assert plan.metro_labels[("branch", 101)].angle == -metro.ANGLE
 
 
 def test_point_labels_move_outside_a_parallel_side_spine():
