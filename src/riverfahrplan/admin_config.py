@@ -27,7 +27,7 @@ FIELDS = [
 ]
 KEYS = {field['key'] for field in FIELDS}
 ASSIGNMENT = re.compile(r'(?P<prefix>[ \t]*(?:export[ \t]+)?)(?P<key>[A-Za-z_][A-Za-z0-9_]*)=(?P<value>.*)\Z')
-REGION = re.compile(r'[a-z0-9]+(?:-[a-z0-9]+)*(?:/[a-z0-9]+(?:-[a-z0-9]+)*)+\Z')
+REGION = re.compile(r'[a-z0-9]+(?:-[a-z0-9]+)*(?:/[a-z0-9]+(?:-[a-z0-9]+)*)*\Z')
 LIMIT = 128 * 1024
 OVERRIDE_BEGIN = '# BEGIN RIVERFAHRPLAN ADMIN SETTINGS'
 OVERRIDE_END = '# END RIVERFAHRPLAN ADMIN SETTINGS'
@@ -220,6 +220,26 @@ class ConfigEditor:
         if self.path.resolve().is_relative_to(build_root.resolve()):
             raise ValueError('Build-Konfiguration muss außerhalb des Ausgabeordners liegen')
         self.lock = threading.RLock()
+
+    def initialize(self, build_root):
+        """Create startup defaults once, never replacing an existing configuration."""
+        if self.read()[1] is not None:
+            return False
+        with self.lock, self.exclusive():
+            if self.read()[1] is not None:
+                return False
+            values = effective({'PBF_REGIONS': 'europe/dach', 'BUILD_OUTPUT': str(Path(build_root).resolve())})
+            validate(values)
+            content = '# Build-Einstellungen; bearbeitbar in riverfahrplan-admin.\n' + ''.join(
+                field['key'] + '=' + shlex.quote(values[field['key']]) + '\n' for field in FIELDS)
+            with tempfile.NamedTemporaryFile(dir=self.path.parent) as stream:
+                stream.write(content.encode('utf-8')); stream.flush(); os.fsync(stream.fileno())
+                try:
+                    # Unlike replace(), this also preserves files created by an external editor meanwhile.
+                    os.link(stream.name, self.path)
+                except FileExistsError:
+                    return False
+            return True
 
     def read(self):
         if self.path.is_symlink():

@@ -35,7 +35,7 @@ validate_pbf_regions() {
     selection_count=0
     for selection_region in $PBF_REGIONS; do
         if ! printf '%s\n' "$selection_region" | awk '
-            /^[a-z0-9]+(-[a-z0-9]+)*(\/[a-z0-9]+(-[a-z0-9]+)*)+$/ { valid=1 }
+            /^[a-z0-9]+(-[a-z0-9]+)*(\/[a-z0-9]+(-[a-z0-9]+)*)*$/ { valid=1 }
             END { exit !valid }'; then
             echo "Fehler: Ungültiger Geofabrik-Extrakt: $selection_region (z. B. europe/germany)." >&2
             return 2

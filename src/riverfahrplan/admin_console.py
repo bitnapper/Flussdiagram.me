@@ -16,6 +16,7 @@ import webbrowser
 from .admin_jobs import JobManager
 from .admin_reports import AdminProject, bounds
 from .admin_config import ConfigEditor, ConfigConflict
+from .admin_regions import GeofabrikRegions
 
 
 SEVERITY = {name: index for index, name in enumerate((
@@ -32,6 +33,8 @@ class AdminServer(ThreadingHTTPServer):
     def __init__(self, project, jobs, port=8765, *, config=None):
         super().__init__(('127.0.0.1', port), Handler)
         self.project, self.jobs, self.config = project, jobs, config
+        self.regions = GeofabrikRegions((getattr(jobs, 'project_root', None) or project.root.parent)
+                                       / 'var/cache/geofabrik-regions.json')
         self.token = secrets.token_urlsafe(32)
         self.origin = f'http://127.0.0.1:{self.server_port}'
         self.hosts = {f'127.0.0.1:{self.server_port}', f'localhost:{self.server_port}'}
@@ -145,6 +148,8 @@ class Handler(BaseHTTPRequestHandler):
                 self.send(200, project.detail(query.get('key')))
             elif path == '/api/config':
                 self.send(200, self.server.config.snapshot() if self.server.config else {'enabled': False})
+            elif path == '/api/regions':
+                self.send(200, self.server.regions.listing(refresh=query.get('refresh') == '1'))
             elif path == '/api/jobs':
                 self.send(200, self.server.jobs.listing())
             elif path.startswith('/artifact/'):
@@ -226,6 +231,8 @@ def main(argv=None):
         project = AdminProject(args.output, args.report, allow_missing=True)
         from .project_paths import default_config_path
         config = ConfigEditor(args.config or os.environ.get('RIVERFAHRPLAN_CONFIG') or default_config_path(args.project_root), project.root)
+        if config.initialize(project.root):
+            print(f'Build-Konfiguration angelegt: {config.path}', flush=True)
         jobs = JobManager(project, args.state_dir, args.rust_command, pbf_inputs=args.pbf_input,
                           runtime_config=args.runtime_config, osmium_command=args.osmium_command,
                           native_cache_mib=args.native_cache_mib, config=config, project_root=args.project_root)

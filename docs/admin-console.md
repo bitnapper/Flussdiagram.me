@@ -330,6 +330,21 @@ Konsolenstart ausdrücklich gewählt werden. Der Browser darf keinen anderen
 Dateipfad zum Schreiben auswählen. Die Konfiguration muss außerhalb des
 Build-Ausgabeordners liegen.
 
+Fehlt die ausgewählte Datei, legt die Konsole sie bereits beim Start mit privaten
+Dateirechten an. `BUILD_OUTPUT` verweist dabei auf den mit `--output` geöffneten
+Ordner; `PBF_REGIONS` startet mit `europe/dach`. Vorhandene Dateien, auch leere,
+werden nicht überschrieben.
+
+Bei den Geofabrik-Extrakten bietet ein filterbares Dropdown die verfügbaren
+Bereiche aus `https://download.geofabrik.de/index-v1.json` an. **Hinzufügen**
+übernimmt einen Bereich in die durch Leerzeichen getrennte Auswahl; erst
+**Änderungen speichern** schreibt diese in die Konfiguration. Mehrere Bereiche,
+ganze Kontinente und manuelle Eingaben bleiben möglich. Die Liste wird beim Öffnen
+des Formulars geladen und für 24 Stunden unter `var/cache/geofabrik-regions.json`
+zwischengespeichert. **Bereiche aktualisieren** lädt sie erneut. Ohne Netz bleibt
+eine vorhandene Liste verfügbar; die manuelle Eingabe funktioniert auch ohne Cache.
+Das Laden der Liste und die Auswahl starten keinen PBF-Download oder Build.
+
 Das Formular unterstützt die in `config/build.conf.example` verwendeten
 Einstellungen: Geofabrik-Extrakte, Ausgabeordner, Build-Engine, Workerzahl,
 natives Speicherbudget, Rust-Worker, Runtime-Konfiguration sowie den optionalen
