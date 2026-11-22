@@ -30,7 +30,9 @@ async function fetch(url, options = {}) {
     const body = JSON.parse(options.body); posts.push(body);
     if (reject) return {ok: false, status: 409, json: async () => ({error: 'Datei wurde geändert. Neu laden.'})};
     assert.equal(body.revision, data.revision);
-    data = {...data, revision: 'r2', saved: true, backup: '/repo/config.backup', fields: data.fields.map(f =>
+    const creating = data.revision === null;
+    data = {...data, revision: 'r2', saved: creating || Object.keys(body.updates).length > 0,
+      backup: creating ? null : '/repo/config.backup', fields: data.fields.map(f =>
       Object.hasOwn(body.updates,f.key) ? {...f, value:body.updates[f.key], dynamic:false} : f)};
   } else gets++;
   return {ok: true, json: async () => structuredClone(data)};
@@ -49,7 +51,8 @@ const save = () => ids.get('config-form').onsubmit({preventDefault() {}});
   await save();
   assert.deepEqual(posts[0], {revision: 'r1', updates: {BUILD_OUTPUT: 'dist-$(literal)'}});
   assert.match(ids.get('config-notice').textContent, /Gespeichert.*Sicherung/);
-  await save(); assert.equal(posts.length, 1); assert.match(ids.get('config-notice').textContent, /Keine Änderungen/);
+  await save(); assert.equal(posts.length, 2); assert.deepEqual(posts.at(-1).updates,{});
+  assert.match(ids.get('config-notice').textContent, /Keine Änderungen.*Datei: \/repo\/build.local.conf/);
   input('BUILD_OUTPUT').value = 'dist-draft'; reject = true;
   await save();
   assert.match(ids.get('config-notice').textContent, /Datei wurde geändert/);
@@ -65,10 +68,10 @@ const save = () => ids.get('config-form').onsubmit({preventDefault() {}});
   assert.equal(input('BUILD_ENGINE').value,'');
   assert.match(ids.get('config-fields').textContent,/nicht ausgewertet/);
   const unchanged = posts.length;
-  await save(); assert.equal(posts.length,unchanged);
+  await save(); assert.equal(posts.length,unchanged+1); assert.deepEqual(posts.at(-1).updates,{});
   input('BUILD_ENGINE').value='python'; input('BUILD_ENGINE').onchange();
   input('BUILD_ENGINE').value=''; input('BUILD_ENGINE').onchange();
-  await save(); assert.equal(posts.length,unchanged);
+  await save(); assert.equal(posts.length,unchanged+2); assert.deepEqual(posts.at(-1).updates,{});
   input('BUILD_OUTPUT').value='dist-edited';
   await save(); assert.deepEqual(posts.at(-1).updates,{BUILD_OUTPUT:'dist-edited'});
   input('BUILD_RUST_COMMAND').oninput();
@@ -93,6 +96,12 @@ const save = () => ids.get('config-form').onsubmit({preventDefault() {}});
   assert.equal(input('PBF_REGIONS').disabled,false);
   input('PBF_REGIONS').value='europe';
   await save(); assert.deepEqual(posts.at(-1).updates,{PBF_REGIONS:'europe'});
+  data = {...data, path:'/repo/config/build.local.conf', revision:null,
+    fields:[{key:'BUILD_OUTPUT',label:'Ausgabe',value:'dist-dach'}, {key:'PBF_REGIONS',label:'Extrakte',value:'europe/dach'}]};
+  await ids.get('config-reload').onclick();
+  await save();
+  assert.deepEqual(posts.at(-1),{revision:null,updates:{BUILD_OUTPUT:'dist-dach',PBF_REGIONS:'europe/dach'}});
+  assert.match(ids.get('config-notice').textContent,/Gespeichert: \/repo\/config\/build.local.conf/);
   data = {...data, fields:[{key:'BUILD_OUTPUT',label:'Ausgabe',value:'dist-dach'}]};
   data = {...data, read_only: true, warnings: ['Ungültige Shell-Syntax']};
   await ids.get('config-reload').onclick();

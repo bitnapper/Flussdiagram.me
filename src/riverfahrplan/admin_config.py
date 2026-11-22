@@ -219,6 +219,7 @@ class ConfigEditor:
         self.path = path.parent.resolve() / path.name
         if self.path.resolve().is_relative_to(build_root.resolve()):
             raise ValueError('Build-Konfiguration muss außerhalb des Ausgabeordners liegen')
+        self.creation_values = effective({'PBF_REGIONS': 'europe/dach', 'BUILD_OUTPUT': str(build_root.resolve())})
         self.lock = threading.RLock()
 
     def initialize(self, build_root):
@@ -264,7 +265,7 @@ class ConfigEditor:
                 state = editor_state(raw.decode('utf-8'))
             except UnicodeDecodeError:
                 raise ValueError('Build-Konfiguration muss UTF-8 verwenden') from None
-            current = effective(state['values'])
+            current = self.creation_values.copy() if revision is None else effective(state['values'])
             problems = list(state['warnings'])
             try:
                 validate({**current, 'BUILD_ENGINE': 'python'} if 'BUILD_ENGINE' in state['dynamic'] else current)
@@ -296,6 +297,10 @@ class ConfigEditor:
             raw, current_revision, mode = self.read()
             if revision != current_revision:
                 raise ConfigConflict('Konfiguration wurde zwischenzeitlich geändert. Neu laden und Änderungen erneut prüfen.')
+            if current_revision is None:
+                # Saving is also an explicit request to create the file, including
+                # displayed defaults even when no individual setting was changed.
+                updates = {**self.creation_values, **updates}
             try:
                 state = editor_state(raw.decode('utf-8'))
             except UnicodeDecodeError:
@@ -354,7 +359,13 @@ class ConfigEditor:
                     stream.write(content); stream.flush(); os.fsync(stream.fileno())
                 if self.read()[1] != current_revision:
                     raise ConfigConflict('Konfiguration während des Speicherns geändert. Neu laden.')
-                os.replace(temporary, self.path)
+                if current_revision is None:
+                    try:
+                        os.link(temporary, self.path)
+                    except FileExistsError:
+                        raise ConfigConflict('Konfiguration während des Speicherns angelegt. Neu laden.') from None
+                else:
+                    os.replace(temporary, self.path)
             finally:
                 if temporary:
                     temporary.unlink(missing_ok=True)

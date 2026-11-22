@@ -101,6 +101,34 @@ def test_new_file_and_noop_do_not_make_extra_backups(tmp_path):
     assert not again['saved'] and again['backup'] is None
 
 
+def test_saving_missing_file_without_changes_writes_displayed_defaults(tmp_path):
+    path = tmp_path / 'config/build.local.conf'
+    output = tmp_path / 'dist-dach'
+    editor = ConfigEditor(path, output)
+    snapshot = editor.snapshot()
+    shown = {field['key']: field['value'] for field in snapshot['fields']}
+    assert snapshot['revision'] is None
+    assert shown['BUILD_OUTPUT'] == str(output)
+    result = editor.save(snapshot['revision'], {})
+    assert result['saved'] and result['backup'] is None and path.is_file()
+    assert parse(path.read_text())[1] == shown
+    assert stat_mode(path) == 0o600
+    before = path.stat().st_mtime_ns
+    assert not editor.save(result['revision'], {})['saved']
+    assert path.stat().st_mtime_ns == before
+
+
+def test_creating_config_while_saving_preserves_external_file(tmp_path, monkeypatch):
+    editor = ConfigEditor(tmp_path / 'config/build.local.conf', tmp_path / 'dist-dach')
+    link = os.link
+    def competing_writer(source, target):
+        Path(target).write_text('# externe Konfiguration\n')
+        link(source, target)
+    monkeypatch.setattr(os, 'link', competing_writer)
+    with pytest.raises(ConfigConflict): editor.save(None, {})
+    assert editor.path.read_text() == '# externe Konfiguration\n'
+
+
 @pytest.mark.parametrize('source', [
     'BUILD_OUTPUT=$(touch marker)', 'BUILD_OUTPUT="$HOME/dist"', '. other.conf',
     'if true; then BUILD_OUTPUT=dist-x; fi', 'BUILD_OUTPUT=dist-x; touch marker', 'BUILD_OUTPUT= dist-x',
@@ -259,6 +287,14 @@ def test_http_config_has_csrf_gate_and_conflict_response(config):
         assert call(body, server.token)[0] == 200
         assert call(body, server.token)[0] == 409
         assert call({**body, 'path': '/tmp/other'}, server.token)[0] == 400
+        config.path.unlink()
+        code, missing = call()
+        assert code == 200 and missing['revision'] is None
+        code, created = call({'revision': None, 'updates': {}}, server.token)
+        assert code == 200 and created['saved']
+        assert config.path.is_file() and created['path'] == str(config.path)
+        assert parse(config.path.read_text())[1] == {
+            field['key']: field['value'] for field in missing['fields']}
     finally:
         server.shutdown(); server.server_close(); worker.join()
 
