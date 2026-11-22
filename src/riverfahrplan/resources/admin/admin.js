@@ -487,6 +487,7 @@ async function jobs() {
   } catch (error) {
     if (generation === state.jobsGeneration) {
       state.pbf.pollError = true;
+      state.jobsError = `/api/jobs: ${error.message}`;
       pbfControls();
       uploadControls();
     }
@@ -496,6 +497,7 @@ async function jobs() {
   const signature = JSON.stringify(data);
   state.pbf.loaded = true;
   state.pbf.pollError = false;
+  state.jobsError = null;
   state.uploadJob = data.find(j => j.action === "upload" && ["queued", "running"].includes(j.status))
     || data.find(j => j.action === "upload") || null;
   uploadControls();
@@ -656,7 +658,7 @@ function pbfControls() {
     || (!active && (!pbf.enabled || !pbf.loaded || pbf.pollError)));
   $("pbf-progress").hidden = !active;
   $("pbf-status").textContent = pbf.pollError
-    ? "Status derzeit nicht abrufbar. Die Anzeige wird erneut aktualisiert."
+    ? `Status derzeit nicht abrufbar. ${jobStatusError()}Die Anzeige wird erneut aktualisiert.`
     : pbf.pending === "start" ? "PBF-Update wird angefordert."
     : active && (job.cancel_requested || pbf.pending === "cancel") ? "Abbruch angefordert. Der Prozess wird beendet."
     : job?.status === "queued" ? "PBF-Update wartet in der Auftragsliste."
@@ -727,11 +729,14 @@ $("pbf-update").onclick = async () => {
     pbfControls();
   }
 };
+function jobStatusError() {
+  return state.jobsError ? `${state.jobsError}. ` : "";
+}
 function uploadControls() {
   const job = state.uploadJob, active = job && ["queued", "running"].includes(job.status);
   for (const id of ["upload-check", "upload-start"])
     $(id).disabled = !state.uploadEnabled || !state.pbf.loaded || state.pbf.pollError || !!state.uploadPending || !!active;
-  $("upload-status").textContent = state.pbf.pollError ? "Auftragsstatus derzeit unbekannt. Neuer Versuch folgt."
+  $("upload-status").textContent = state.pbf.pollError ? `Auftragsstatus derzeit unbekannt. ${jobStatusError()}Neuer Versuch folgt.`
     : job ? `${job.options.dry_run ? "Upload-Testlauf" : "Upload"}: ${job.cancel_requested && active ? "wird abgebrochen …" : labels[job.status] || job.status}. Protokoll und Abbrechen stehen beim Auftrag.`
     : state.pbf.loaded ? "Kein Upload aktiv." : "Auftragsstatus wird geladen …";
 }
