@@ -1,5 +1,6 @@
 """Edit literal operational shell assignments without evaluating configuration code."""
 from contextlib import contextmanager
+from datetime import datetime, timezone
 from hashlib import sha256
 import fcntl
 import os
@@ -37,6 +38,10 @@ class ConfigConflict(ValueError):
     pass
 
 
+def pbf_revision(info):
+    return f'{info.st_dev}:{info.st_ino}:{info.st_size}:{info.st_mtime_ns}'
+
+
 def pbf_inventory(directory):
     """Inspect complete local downloads without reading their potentially huge contents."""
     rows = []
@@ -46,7 +51,7 @@ def pbf_inventory(directory):
         except FileNotFoundError:
             continue
         if stat.S_ISREG(info.st_mode):
-            rows.append(dict(name=path.name, bytes=info.st_size, modified=info.st_mtime))
+            rows.append(dict(name=path.name, bytes=info.st_size, modified=info.st_mtime, revision=pbf_revision(info)))
     return rows
 
 
@@ -310,6 +315,17 @@ class ConfigEditor:
                 raise ConfigConflict('Konfiguration wird gerade bearbeitet. Später erneut versuchen.') from None
             yield
 
+    def trim_backups(self):
+        prefix = self.path.name + '.admin-backup-'
+        candidates = []
+        for path in self.path.parent.iterdir():
+            if path.name.startswith(prefix):
+                info = path.lstat()
+                if stat.S_ISREG(info.st_mode):
+                    candidates.append((info.st_mtime_ns, path.name, path))
+        for _, _, path in sorted(candidates, reverse=True)[3:]:
+            path.unlink()
+
     def save(self, revision, updates):
         if not isinstance(updates, dict) or set(updates) - KEYS:
             raise ValueError('Unbekannte Build-Einstellung')
@@ -370,7 +386,8 @@ class ConfigEditor:
                 return {**self.snapshot(), 'saved': False, 'backup': None}
             backup = None
             if current_revision is not None:
-                with tempfile.NamedTemporaryFile(prefix=self.path.name + '.admin-backup-', dir=self.path.parent, delete=False) as stream:
+                stamp = datetime.now(timezone.utc).isoformat(timespec='microseconds').replace('+00:00', 'Z')
+                with tempfile.NamedTemporaryFile(prefix=self.path.name + '.admin-backup-' + stamp + '-', dir=self.path.parent, delete=False) as stream:
                     backup = Path(stream.name)
                     stream.write(raw); stream.flush(); os.fsync(stream.fileno())
             temporary = None
@@ -391,4 +408,10 @@ class ConfigEditor:
             finally:
                 if temporary:
                     temporary.unlink(missing_ok=True)
-            return {**self.snapshot(), 'saved': True, 'backup': str(backup) if backup else None}
+            result = {**self.snapshot(), 'saved': True, 'backup': str(backup) if backup else None}
+            if backup:
+                try:
+                    self.trim_backups()
+                except OSError as exc:
+                    result['warnings'].append(f'Gespeichert; alte Sicherungen konnten nicht entfernt werden: {exc}')
+            return result

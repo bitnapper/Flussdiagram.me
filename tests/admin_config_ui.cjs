@@ -19,11 +19,19 @@ let data = { path: '/repo/build.local.conf', revision: 'r1', read_only: false, w
   {key: 'BUILD_ENGINE', label: 'Engine', value: 'rust', choices: ['rust', 'python']},
 ]};
 let posts = [], gets = 0, reject = false;
-let regionFailure = false;
+let regionFailure = false, confirmDeletion = true, rejectDelete = false;
+let deletions = [];
 async function fetch(url, options = {}) {
   if (url.startsWith('/api/regions')) return {ok:true, json:async () => regionFailure
     ? {regions:[], warning:'Geofabrik offline. Manuelle Eingabe bleibt möglich.'}
     : {regions:[{value:'europe',label:'europe — Europe'}, {value:'europe/dach',label:'europe/dach — Germany, Austria, Switzerland'}]}};
+  if (url === '/api/pbf/delete') {
+    assert.equal(options.headers['X-CSRF-Token'],'csrf');
+    const body=JSON.parse(options.body); deletions.push(body);
+    if (rejectDelete) return {ok:false,status:400,json:async()=>({error:'PBF-Dateien erst nach Abschluss aller Aufträge löschen'})};
+    data={...data,pbf_files:[]};
+    return {ok:true,json:async()=>({pbf_files:[]})};
+  }
   assert.equal(url, '/api/config');
   if (options.method === 'POST') {
     assert.equal(options.headers['X-CSRF-Token'], 'csrf');
@@ -37,7 +45,7 @@ async function fetch(url, options = {}) {
   } else gets++;
   return {ok: true, json: async () => structuredClone(data)};
 }
-const context = { document, fetch, console };
+const context = { document, fetch, console, confirm:()=>confirmDeletion };
 vm.createContext(context);
 vm.runInContext(fs.readFileSync(process.argv[3], 'utf8'), context);
 const input = key => flatten(ids.get('config-fields')).find(e => e.name === key);
@@ -76,7 +84,7 @@ const save = () => ids.get('config-form').onsubmit({preventDefault() {}});
   await save(); assert.deepEqual(posts.at(-1).updates,{BUILD_OUTPUT:'dist-edited'});
   input('BUILD_RUST_COMMAND').oninput();
   await save(); assert.deepEqual(posts.at(-1).updates,{BUILD_RUST_COMMAND:''});
-  data = {...data, pbf_directory:'/repo/var/pbf',pbf_files:[{name:'dach-latest.osm.pbf',bytes:1048576}],
+  data = {...data, pbf_directory:'/repo/var/pbf',pbf_files:[{name:'dach-latest.osm.pbf',bytes:1048576,revision:'file-1'}],
     fields:[{key:'PBF_REGIONS',label:'Extrakte',value:'custom/region',dynamic:false}]};
   await ids.get('config-reload').onclick();
   await new Promise(setImmediate);
@@ -93,6 +101,27 @@ const save = () => ids.get('config-form').onsubmit({preventDefault() {}});
   assert.match(ids.get('config-fields').textContent,/europe\/dach: lokal vorhanden/);
   await save(); assert.deepEqual(posts.at(-1).updates,{PBF_REGIONS:'custom/region europe/dach'});
   await new Promise(setImmediate);
+
+  const deleteButton = () => flatten(ids.get('pbf-files-list')).find(e=>e.tag==='button');
+  assert.equal(deleteButton().disabled,true);
+  await deleteButton().onclick(); assert.equal(deletions.length,0);
+  context.RIVERFAHRPLAN_ADMIN_CONFIG.setBusy(false);
+  assert.equal(deleteButton().disabled,false);
+  input('PBF_REGIONS').value='europe/france'; input('PBF_REGIONS').oninput();
+  confirmDeletion=false;
+  await deleteButton().onclick(); assert.equal(deletions.length,0);
+  confirmDeletion=true; rejectDelete=true;
+  await deleteButton().onclick();
+  assert.match(ids.get('pbf-delete-status').textContent,/Abschluss/);
+  assert.equal(input('PBF_REGIONS').value,'europe/france');
+  rejectDelete=false;
+  await deleteButton().onclick();
+  assert.deepEqual(deletions.at(-1),{name:'dach-latest.osm.pbf',revision:'file-1'});
+  assert.equal(input('PBF_REGIONS').value,'europe/france');
+  assert.match(ids.get('pbf-files-list').textContent,/Keine lokalen PBF-Dateien/);
+  assert.match(ids.get('pbf-delete-status').textContent,/Gelöscht/);
+  assert.doesNotMatch(ids.get('config-fields').textContent,/lokal vorhanden/);
+
   regionFailure = true;
   await button('Bereiche aktualisieren').onclick();
   assert.match(ids.get('config-fields').textContent,/offline.*Manuelle Eingabe/);

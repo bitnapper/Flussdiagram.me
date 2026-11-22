@@ -11,6 +11,12 @@
   let snapshot = null;
   let loading = null;
   let regionsRequest = null;
+  let maintenanceBusy = true;
+  let deletePending = false;
+  const deleteButtons = new Map();
+  function updateDeleteButtons() {
+    for (const [button, revision] of deleteButtons) button.disabled = maintenanceBusy || deletePending || !revision;
+  }
   function regionPicker(box, input, data) {
     const files = data.pbf_files || [];
     const present = new Set(files.filter(file => file.bytes > 0).map(file => file.name));
@@ -93,20 +99,62 @@
     options();
     loadRegions();
   }
-  async function request(body) {
+  async function request(body, url = "/api/config") {
     const options = body === undefined ? {} : {
       method: "POST",
       headers: { "Content-Type": "application/json",
         "X-CSRF-Token": document.querySelector('meta[name="csrf-token"]').content },
       body: JSON.stringify(body),
     };
-    const response = await fetch("/api/config", options);
+    const response = await fetch(url, options);
     const data = await response.json();
     if (!response.ok) throw new Error(data.error || `HTTP ${response.status}`);
     return data;
   }
+
+  function renderLocalFiles(data) {
+    const list = $("pbf-files-list");
+    list.replaceChildren();
+    deleteButtons.clear();
+    for (const file of data.pbf_files || []) {
+      const row = make("li", `${file.name} (${(file.bytes / 1048576).toLocaleString("de-DE", {maximumFractionDigits: 2})} MiB) `);
+      const remove = make("button", "Löschen");
+      remove.type = "button";
+      remove.className = "secondary";
+      deleteButtons.set(remove, file.revision);
+      remove.onclick = async () => {
+        if (maintenanceBusy || deletePending || !file.revision) return;
+        if (!confirm(`${file.name} dauerhaft aus var/pbf löschen? Ein späteres PBF-Update lädt die Datei erneut.`)) return;
+        deletePending = true;
+        updateDeleteButtons();
+        try {
+          const result = await request({name:file.name, revision:file.revision}, "/api/pbf/delete");
+          // Refresh the inventory and region markers without discarding an unsaved draft.
+          const draft = new Map([...controls].map(([key, input]) => [key, input.value]));
+          const dirty = new Set(touched);
+          render({...snapshot, pbf_files:result.pbf_files});
+          for (const [key, value] of draft) controls.get(key).value = value;
+          controls.get("PBF_REGIONS")?.oninput();
+          touched.clear();
+          for (const key of dirty) touched.add(key);
+          $("pbf-delete-status").textContent = `Gelöscht: ${file.name}`;
+        } catch (error) {
+          $("pbf-delete-status").textContent = error.message;
+        } finally {
+          deletePending = false;
+          updateDeleteButtons();
+        }
+      };
+      row.append(remove);
+      list.append(row);
+    }
+    if (!list.children.length) list.append(make("li", "Keine lokalen PBF-Dateien vorhanden."));
+    updateDeleteButtons();
+  }
+
   function render(data) {
     snapshot = data;
+    renderLocalFiles(data);
     controls.clear();
     touched.clear();
     $("config-path").textContent = data.path || "Kein Konfigurationseditor verfügbar.";
@@ -193,6 +241,7 @@
       $("config-notice").textContent = result.saved
         ? `Gespeichert: ${result.path}.${result.backup ? ` Sicherung: ${result.backup}` : ""}`
         : `Keine Änderungen. Datei: ${result.path}`;
+      if (result.warnings?.length) $("config-notice").textContent += "\n" + result.warnings.join("\n");
     } catch (error) {
       // Keep the draft after validation errors or an external edit.
       $("config-notice").textContent = error.message;
@@ -200,5 +249,8 @@
       $("config-save").disabled = snapshot.read_only === true;
     }
   };
-  globalThis.RIVERFAHRPLAN_ADMIN_CONFIG = { open: () => snapshot ? Promise.resolve() : load() };
+  globalThis.RIVERFAHRPLAN_ADMIN_CONFIG = {
+    open: () => snapshot ? Promise.resolve() : load(),
+    setBusy: busy => { maintenanceBusy = Boolean(busy); updateDeleteButtons(); },
+  };
 }());
