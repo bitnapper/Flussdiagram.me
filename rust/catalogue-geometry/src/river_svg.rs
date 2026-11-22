@@ -379,7 +379,7 @@ pub(crate) fn metro_branch(
     layout: &Value,
     x: f64,
     sign: f64,
-    label: (f64, f64),
+    label: (f64, f64, f64),
     y: &impl Fn(f64) -> f64,
 ) -> Result<Vec<String>, String> {
     let number = |v: &Value| {
@@ -472,7 +472,10 @@ pub(crate) fn metro_branch(
             2. * yy - label.1
         )
     } else {
-        format!("M {x:.2} {yy:.2} L {bx:.2} {:.2}", label.1)
+        let bend = if label.2 != 0. {
+            format!(" L {:.2} {yy:.2}", x + label.2)
+        } else { String::new() };
+        format!("M {x:.2} {yy:.2}{bend} L {bx:.2} {:.2}", label.1)
     };
     let mut out = Vec::new();
     if b["underground"].as_bool() == Some(true) {
@@ -550,9 +553,9 @@ pub(crate) fn metro_branch(
         let outgoing =
             kind == "distributary" || (kind == "transfer" && b["transfer_role"] == "source");
         let (a, c, d, e) = if outgoing {
-            (x, yy, bx, label.1)
+            (x + label.2, yy, bx, label.1)
         } else {
-            (bx, label.1, x, yy)
+            (bx, label.1, x + label.2, yy)
         };
         out.push(diagonal_flow(
             a,

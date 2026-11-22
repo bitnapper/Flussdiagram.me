@@ -87,6 +87,36 @@ def overlaps(first, second, gap=8):
                 or first[3] + gap <= second[1] or second[3] + gap <= first[1])
 
 
+def fan_connections(groups):
+    """Give coincident connections parallel 30° lanes joined by a short bus."""
+    for group in groups:
+        if len(group) < 2:
+            continue
+        height = max((len(label.lines) - 1) * 20 + 24 for label in group)
+        step = (height + 8) / math.sin(math.radians(ANGLE))
+        for index, label in enumerate(group[1:], 1):
+            label.origin_x += label.sign * index * step
+
+
+def labels_overlap(first, second, gap=8):
+    # Parallel fan lanes have overlapping axis-aligned boxes even when their
+    # rotated text footprints are separate. Test their common local axes.
+    if not (first.key[0] == second.key[0] == "branch"
+            and first.km == second.km and first.sign == second.sign
+            and first.outgoing == second.outgoing
+            and first.origin_x != second.origin_x and first.angle == second.angle):
+        return overlaps(first.box, second.box, gap)
+    cosine, sine = math.cos(math.radians(first.angle)), math.sin(math.radians(first.angle))
+    dx, dy = second.x - first.x, second.y - first.y
+    du, dv = dx * cosine + dy * sine, -dx * sine + dy * cosine
+    def bounds(label, u, v):
+        width = max(map(text_width, label.lines), default=0)
+        return (u - width if label.sign < 0 else u,
+                v - (len(label.lines) - 1) * 20 - 18,
+                u if label.sign < 0 else u + width, v + 6)
+    return overlaps(bounds(first, 0, 0), bounds(second, du, dv), gap)
+
+
 @dataclass
 class MetroLabel:
     key: tuple
@@ -158,7 +188,7 @@ def prepare(labels, anchors, original_y, original_plot, top):
         others = rows.setdefault(label.km, [])
         # Several connections at the same node fan out along their own ray.
         # Do not move their text away from the associated outer endpoint.
-        while any(overlaps(label.box, other.box) for other in others):
+        while any(labels_overlap(label, other) for other in others):
             label.length += 12
             label.position()
         others.append(label)

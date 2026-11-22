@@ -208,6 +208,25 @@ impl Label {
         self.r#box = text_box(self.x, self.y, self.angle, self.sign, &self.lines);
     }
 }
+fn labels_overlap(first: &Label, second: &Label) -> bool {
+    if !(first.key[0] == "branch" && second.key[0] == "branch"
+        && first.km == second.km && first.sign == second.sign
+        && first.outgoing == second.outgoing && first.origin_x != second.origin_x
+        && first.angle == second.angle)
+    {
+        return overlaps(first.r#box, second.r#box);
+    }
+    let (sine, cosine) = first.angle.to_radians().sin_cos();
+    let (dx, dy) = (second.x - first.x, second.y - first.y);
+    let (du, dv) = (dx * cosine + dy * sine, -dx * sine + dy * cosine);
+    let bounds = |label: &Label, u: f64, v: f64| {
+        let width = label.lines.iter().map(|line| text_width(line)).fold(0., f64::max);
+        [if label.sign < 0 { u - width } else { u },
+         v - (label.lines.len() as f64 - 1.) * 20. - 18.,
+         if label.sign < 0 { u } else { u + width }, v + 6.]
+    };
+    overlaps(bounds(first, 0., 0.), bounds(second, du, dv))
+}
 pub(crate) fn source_donor_label(donor: &Value, half: f64) -> Value {
     let sign = if text(donor, "flow_direction") == "left" { 1 } else { -1 };
     let name = if text(donor, "name").is_empty() { "Quellfluss" } else { text(donor, "name") };
@@ -334,6 +353,7 @@ pub(crate) fn run(r: &Request) -> Result<Value, String> {
         }
     }
     let mut labels = Vec::<Label>::new();
+    let mut coincident_connections = std::collections::BTreeMap::<(String, i32, bool), Vec<usize>>::new();
     let mut fallback = -1;
     for b in &vb {
         let sign = side(b, fallback);
@@ -382,6 +402,10 @@ pub(crate) fn run(r: &Request) -> Result<Value, String> {
                 lines(b, sign)?
             },
         );
+        if !side_stream && !through && text(b, "kind") != "waterway_contact" && !label.lines.is_empty() {
+            coincident_connections.entry((format!("{}:{km:?}", b["junction_node_id"]), sign, outgoing(b)))
+                .or_default().push(labels.len());
+        }
         labels.push(label);
         for child in arr(b, "side_tributaries") {
             if !visible(child, r) {
@@ -405,6 +429,14 @@ pub(crate) fn run(r: &Request) -> Result<Value, String> {
                 outgoing(child),
                 lines(child, sign)?,
             ));
+        }
+    }
+    for group in coincident_connections.values().filter(|group| group.len() > 1) {
+        let height = group.iter().map(|&i| (labels[i].lines.len() as f64 - 1.) * 20. + 24.)
+            .fold(0., f64::max);
+        let step = (height + 8.) / 30_f64.to_radians().sin();
+        for (index, &i) in group.iter().enumerate().skip(1) {
+            labels[i].origin_x += labels[i].sign as f64 * index as f64 * step;
         }
     }
     for l in &mut labels {
@@ -436,7 +468,7 @@ pub(crate) fn run(r: &Request) -> Result<Value, String> {
         while labels[..i].iter().any(|other| {
             !other.lines.is_empty()
                 && other.km == labels[i].km
-                && overlaps(labels[i].r#box, other.r#box)
+                && labels_overlap(&labels[i], other)
         }) {
             labels[i].length += 12.;
             labels[i].position();
@@ -698,7 +730,7 @@ pub(crate) fn run(r: &Request) -> Result<Value, String> {
         }
     }
     for l in &finalized {
-        let ox = x + l.origin_x;
+        let ox = if l.key[0] == "branch" { x } else { x + l.origin_x };
         let oy = geometry.y(l.km);
         occupied.push([
             ox.min(l.outer_x) - 4.,
@@ -1022,7 +1054,7 @@ pub(crate) fn run(r: &Request) -> Result<Value, String> {
                 &r.layout,
                 x,
                 get_number(&signs, &b["way_id"])?,
-                (label.outer_x, label.outer_y),
+                (label.outer_x, label.outer_y, label.origin_x),
                 &|km| geometry.y(km),
             )?;
             Ok(json!([b["way_id"], lines]))
