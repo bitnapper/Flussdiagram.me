@@ -162,16 +162,13 @@
       const value = controls.get(field.key).value;
       if (snapshot.revision === null || value !== field.value || field.dynamic && !field.choices && touched.has(field.key)) updates[field.key] = value;
     }
-    if (!Object.keys(updates).length) {
-      $("config-notice").textContent = "Keine Änderungen.";
-      return;
-    }
     $("config-save").disabled = true;
     try {
       const result = await request({ revision: snapshot.revision, updates });
       render(result);
       $("config-notice").textContent = result.saved
-        ? `Gespeichert.${result.backup ? ` Sicherung: ${result.backup}` : ""}` : "Keine Änderungen.";
+        ? `Gespeichert: ${result.path}.${result.backup ? ` Sicherung: ${result.backup}` : ""}`
+        : `Keine Änderungen. Datei: ${result.path}`;
     } catch (error) {
       // Keep the draft after validation errors or an external edit.
       $("config-notice").textContent = error.message;
