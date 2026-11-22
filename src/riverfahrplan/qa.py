@@ -671,6 +671,17 @@ def _flowline_findings(dataset, result, model, main_index):
 def collect_osm_qa_findings_python(dataset, result, model):
     """Return high-confidence OSM topology findings for console reporting."""
     findings = []
+    mouth_id = getattr(model, "mouth_node_id", None)
+    if (mouth_id is not None and model.mouth_receiver is None
+            and model.main_path and model.main_path[0] == mouth_id
+            and mouth_id in dataset.nodes):
+        findings.append(QaFinding(
+            "missing_mouth_receiver",
+            f"Am Endknoten {mouth_id} wurde im OSM-Extrakt kein Anschluss an ein "
+            "Fließgewässer, ein stehendes Gewässer oder das Meer erkannt.",
+            severity="error", wikidata_id=model.wikidata_id,
+            object_type="node", osm_id=mouth_id,
+        ))
     relations = _target_waterway_relations(dataset, model.wikidata_id)
 
     if len(relations) > 1:

@@ -73,6 +73,18 @@ def prepared(case):
     if case == "null_parent": model.metadata = {"terminal_connection_diagnostics": [{"reason": "unknown", "relation_id": None}]}
     if case == "null_reason": model.metadata = {"terminal_connection_diagnostics": [{"reason": None, "relation_id": 20}]}
     if case == "identity_fallback": model.wikidata_id = "R20"; dataset.relations[20].tags.pop("wikidata")
+    if case.startswith("receiver_"):
+        model.mouth_node_id = 3
+        if case == "receiver_present":
+            model.mouth_receiver = NS(name="Receiver", object_type="way", osm_id=11)
+        if case == "receiver_unloaded":
+            del dataset.nodes[3]
+        if case == "receiver_not_endpoint":
+            model.mouth_node_id = 2
+        if case == "receiver_empty_path":
+            model.main_path = []
+        if case == "receiver_unset":
+            model.mouth_node_id = None
     if case.startswith("mouth_"):
         model.mouth_node_id = 1
         relation = dataset.relations[20]
@@ -177,12 +189,32 @@ SPRING_CASES = ["spring_role_missing", "spring_role_partial", "spring_role_prese
 MOUTH_CASES = ["mouth_missing", "mouth_present", "mouth_wrong_member",
                "mouth_unloaded", "mouth_ambiguous", "mouth_osm_only"]
 
-CASES = ["base", "multiple", "missing", "duplicate", "unsupported", "untyped", "empty_type",
+RECEIVER_CASES = ["receiver_missing", "receiver_present", "receiver_unloaded",
+                  "receiver_not_endpoint", "receiver_empty_path", "receiver_unset"]
+
+CASES = [*RECEIVER_CASES, "base", "multiple", "missing", "duplicate", "unsupported", "untyped", "empty_type",
          "pressurised", "missing_node", "disconnected", "no_edges", "self_edge", "reversed", "mixed",
          "repeated_path", "missing_way", "named", "named_duplicate", "named_multi", "named_qt",
          "named_empty_qt", "named_fish", "named_empty", "named_missing", "named_relation",
          "named_partial", "named_relation_qt", "named_relation_way_qt", "sources", "objects",
          "diagnostics", "zero_parent", "null_parent", "null_reason", "identity_fallback", *MOUTH_CASES, *SPRING_CASES, *FLOWLINE_CASES, *WATER_GEOMETRY_CASES]
+
+
+@pytest.mark.parametrize("case", RECEIVER_CASES)
+def test_mouth_receiver_finding(case):
+    dataset, result, model = prepared(case)
+    findings = [f for f in qa.collect_osm_qa_findings(dataset, result, model)
+                if f.code == "missing_mouth_receiver"]
+    if case == "receiver_missing":
+        assert len(findings) == 1
+        assert findings[0].as_dict() == {
+            "code": "missing_mouth_receiver", "severity": "error", "wikidata_id": "Q1",
+            "object_type": "node", "osm_id": 3,
+            "message": "Am Endknoten 3 wurde im OSM-Extrakt kein Anschluss an ein "
+                       "Fließgewässer, ein stehendes Gewässer oder das Meer erkannt.",
+        }
+    else:
+        assert not findings
 
 
 @pytest.mark.parametrize("case", MOUTH_CASES)
@@ -280,7 +312,7 @@ def test_default_and_invalid_backends():
         qa.collect_osm_qa_findings(dataset, result, model, backend="invalid")
 
 
-@pytest.mark.parametrize("corruption", ["schema", "code", "message", "severity", "river", "identity", "details", "extra"])
+@pytest.mark.parametrize("corruption", ["schema", "code", "message", "severity", "river", "identity", "node_type", "receiver_type", "details", "extra"])
 def test_invalid_worker_responses(corruption, monkeypatch):
     from riverfahrplan import model_qa_rust
     dataset, result, model = prepared("missing")
@@ -293,6 +325,8 @@ def test_invalid_worker_responses(corruption, monkeypatch):
     if corruption == "severity": finding["severity"] = "fatal"
     if corruption == "river": finding["wikidata_id"] = "unknown"
     if corruption == "identity": finding["osm_id"] = True
+    if corruption == "node_type": finding["object_type"] = "node"
+    if corruption == "receiver_type": finding["code"] = "missing_mouth_receiver"
     if corruption == "details": finding["details"] = []
     if corruption == "extra": finding["extra"] = 1
     def fake(command, flag, payload, timeout, *, decoder): return decoder(response)
