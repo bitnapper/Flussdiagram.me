@@ -87,6 +87,24 @@ def overlaps(first, second, gap=8):
                 or first[3] + gap <= second[1] or second[3] + gap <= first[1])
 
 
+def line_obstacle(line, box, padding=4, gap=8):
+    """Only reserve the part of a connector crossing a label's vertical band."""
+    x1, y1, x2, y2 = line
+    low, high = box[1] - gap - padding, box[3] + gap + padding
+    if y1 == y2:
+        if not low <= y1 <= high:
+            return None
+        start, end = 0, 1
+    else:
+        start, end = sorted(((low - y1) / (y2 - y1), (high - y1) / (y2 - y1)))
+        start, end = max(0, start), min(1, end)
+        if start > end:
+            return None
+    points = [(x1 + (x2 - x1) * t, y1 + (y2 - y1) * t) for t in (start, end)]
+    return (min(p[0] for p in points) - padding, min(p[1] for p in points) - padding,
+            max(p[0] for p in points) + padding, max(p[1] for p in points) + padding)
+
+
 def fan_connections(groups):
     """Give coincident connections parallel 30° lanes joined by a short bus."""
     for group in groups:

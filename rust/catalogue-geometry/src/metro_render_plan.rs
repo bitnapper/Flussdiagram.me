@@ -49,6 +49,35 @@ fn text_box(x: f64, y: f64, angle: f64, sign: i32, lines: &[String]) -> Box4 {
 fn overlaps(a: Box4, b: Box4) -> bool {
     !(a[2] + 8. <= b[0] || b[2] + 8. <= a[0] || a[3] + 8. <= b[1] || b[3] + 8. <= a[1])
 }
+fn line_obstacle(line: Box4, bbox: Box4) -> Option<Box4> {
+    let [x1, y1, x2, y2] = line;
+    let low = bbox[1] - 12.;
+    let high = bbox[3] + 12.;
+    let (start, end) = if y1 == y2 {
+        if y1 < low || y1 > high { return None; }
+        (0., 1.)
+    } else {
+        let a = (low - y1) / (y2 - y1);
+        let b = (high - y1) / (y2 - y1);
+        let start = a.min(b).max(0.);
+        let end = a.max(b).min(1.);
+        if start > end { return None; }
+        (start, end)
+    };
+    let a = (x1 + (x2 - x1) * start, y1 + (y2 - y1) * start);
+    let b = (x1 + (x2 - x1) * end, y1 + (y2 - y1) * end);
+    Some([a.0.min(b.0) - 4., a.1.min(b.1) - 4., a.0.max(b.0) + 4., a.1.max(b.1) + 4.])
+}
+fn label_conflicts(bbox: Box4, occupied: &[Box4], integer: &[bool], lines: &[Box4]) -> Vec<(Box4, bool)> {
+    let mut result: Vec<_> = occupied.iter().zip(integer).filter(|(b, _)| overlaps(bbox, **b))
+        .map(|(b, i)| (*b, *i)).collect();
+    for line in lines {
+        if let Some(other) = line_obstacle(*line, bbox) {
+            if overlaps(bbox, other) { result.push((other, false)); }
+        }
+    }
+    result
+}
 fn outgoing(b: &Value) -> bool {
     text(b, "kind") == "distributary"
         || (text(b, "kind") == "transfer" && text(b, "transfer_role") == "source")
@@ -702,6 +731,16 @@ pub(crate) fn run(r: &Request) -> Result<Value, String> {
         .map(|l| l.r#box)
         .collect();
     let mut occupied_int = vec![false; occupied.len()];
+    for p in result["passage_placements"].as_array().unwrap() {
+        let passage = passages[p["passage_index"].as_u64().unwrap() as usize];
+        if ["lake", "pond", "reservoir", "basin", "sea", "water"].contains(&text(passage, "kind"))
+            && !crate::river_svg::unnamed_water_area(text(passage, "kind"), text(passage, "label"))
+        {
+            let half = num(p, "width")? / 2.;
+            occupied.push([x - half, num(p, "top_y")?, x + half, num(p, "bottom_y")?]);
+            occupied_int.push(false);
+        }
+    }
     let movable_receiver = present(receiver) && !text(receiver, "name").is_empty()
         && text(receiver, "connection_kind") == "continuation";
     for (index, (b, km, x_int)) in terminals.iter().enumerate() {
@@ -729,16 +768,14 @@ pub(crate) fn run(r: &Request) -> Result<Value, String> {
             }
         }
     }
+    let mut line_obstacles = Vec::<Box4>::new();
     for l in &finalized {
-        let ox = if l.key[0] == "branch" { x } else { x + l.origin_x };
+        let ox = x + l.origin_x;
         let oy = geometry.y(l.km);
-        occupied.push([
-            ox.min(l.outer_x) - 4.,
-            oy.min(l.outer_y) - 4.,
-            ox.max(l.outer_x) + 4.,
-            oy.max(l.outer_y) + 4.,
-        ]);
-        occupied_int.push(true);
+        if l.key[0] == "branch" && ox != x {
+            line_obstacles.push([x, oy, ox, oy]);
+        }
+        line_obstacles.push([ox, oy, l.outer_x, l.outer_y]);
     }
     let mut offsets = Vec::<(Value, Value)>::new();
     let mut event_lines = Vec::<(Value, Value)>::new();
@@ -854,16 +891,19 @@ pub(crate) fn run(r: &Request) -> Result<Value, String> {
             set(&mut label_positions, key.clone(), json!(desired));
             let preferred = text_box(x + sign as f64 * offset, desired, 0., sign, &lines);
             let alternate = text_box(x - sign as f64 * standard_offset, desired, 0., -sign, &lines);
-            if occupied.iter().any(|b| overlaps(preferred, *b))
+            if !label_conflicts(preferred, &occupied, &occupied_int, &line_obstacles).is_empty()
                 && alternate[0] >= 16.
                 && alternate[2] <= width - 16.
-                && !occupied.iter().any(|b| overlaps(alternate, *b))
+                && label_conflicts(alternate, &occupied, &occupied_int, &line_obstacles).is_empty()
             {
                 sign = -sign;
                 offset = standard_offset;
                 integer_offset = false;
                 set(&mut flex, key.clone(), json!(sign));
             }
+        }
+        if ["lake", "pond", "reservoir", "basin", "sea", "water"].contains(&text(passage, "kind")) {
+            flat_alternatives.push((key.clone(), x - sign as f64 * standard_offset, -sign, lines.clone()));
         }
         flat.push((key, x + sign as f64 * offset, sign, lines, integer_offset));
     }
@@ -901,23 +941,26 @@ pub(crate) fn run(r: &Request) -> Result<Value, String> {
             .total_cmp(&get_number(&label_positions, &b.0).unwrap_or(top))
             .then_with(|| py_repr(&a.0).cmp(&py_repr(&b.0)))
     });
-    for (key, mut label_x, mut sign, mut lines, initial_int) in flat {
+    for (key, mut label_x, mut sign, mut lines, mut initial_int) in flat {
         let desired = get_number(&label_positions, &key)?;
         if let Some((_, alternate_x, alternate_sign, alternate_lines)) =
             flat_alternatives.iter().find(|(label_key, _, _, _)| *label_key == key)
         {
             let preferred_box = text_box(label_x, desired, 0., sign, &lines);
             let alternate_box = text_box(*alternate_x, desired, 0., *alternate_sign, alternate_lines);
-            if occupied.iter().any(|b| overlaps(preferred_box, *b))
+            if !label_conflicts(preferred_box, &occupied, &occupied_int, &line_obstacles).is_empty()
                 && 16. <= alternate_box[0]
                 && alternate_box[2] <= width - 16.
-                && !occupied.iter().any(|b| overlaps(alternate_box, *b))
+                && label_conflicts(alternate_box, &occupied, &occupied_int, &line_obstacles).is_empty()
             {
                 label_x = *alternate_x;
                 sign = *alternate_sign;
                 lines = alternate_lines.clone();
                 if key[0] == "event" {
                     set(&mut event_sides, key[1].clone(), json!(sign));
+                } else if key[0] == "passage" {
+                    set(&mut flex, key.clone(), json!(sign));
+                    initial_int = false;
                 }
             }
         }
@@ -938,7 +981,7 @@ pub(crate) fn run(r: &Request) -> Result<Value, String> {
                 let mut actual_lines = lines.clone();
                 let mut bbox = [0.; 4];
                 let mut conflicts = Vec::new();
-                for _ in 0..=occupied.len() {
+                for _ in 0..=occupied.len() + line_obstacles.len() {
                     actual_lines = lines.clone();
                     if key[0] == "event" {
                         let available = if sign < 0 {
@@ -968,12 +1011,7 @@ pub(crate) fn run(r: &Request) -> Result<Value, String> {
                         }
                     }
                     bbox = text_box(candidate_x, baseline, 0., sign, &actual_lines);
-                    conflicts = occupied
-                        .iter()
-                        .zip(&occupied_int)
-                        .filter(|(b, _)| overlaps(bbox, **b))
-                        .map(|(b, i)| (*b, *i))
-                        .collect();
+                    conflicts = label_conflicts(bbox, &occupied, &occupied_int, &line_obstacles);
                     if conflicts.is_empty() {
                         break;
                     }
