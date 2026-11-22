@@ -69,6 +69,7 @@ mod source_classification;
 mod stem;
 mod structural_qa;
 mod structure_events;
+mod svg_reuse;
 mod terminal_context;
 mod terminal_waterbodies;
 mod transfer_donor;

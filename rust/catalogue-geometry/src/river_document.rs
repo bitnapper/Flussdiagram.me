@@ -1838,7 +1838,7 @@ impl Document<'_> {
             out.push("</g>".into());
         }
         out.push("</svg>".into());
-        Ok(out.join("\n"))
+        crate::svg_reuse::compact(&out.join("\n"))
     }
 }
 
