@@ -453,6 +453,23 @@ async function until(predicate) {
   await pollJobs();
   assert.equal(ids.get("upload-start").disabled,false);
 
+  // A failed status request blocks uploads, shows its actual cause and recovers
+  // on the next successful poll even when the completed job list is unchanged.
+  failJobs = true;
+  await pollJobs();
+  assert.equal(ids.get("upload-start").disabled, true);
+  assert.equal(ids.get("upload-check").disabled, true);
+  assert.match(ids.get("upload-status").textContent, /\/api\/jobs: fixture status unavailable/);
+  assert.match(ids.get("pbf-status").textContent, /\/api\/jobs: fixture status unavailable/);
+  const beforeUnknownUpload = posted;
+  await ids.get("upload-start").onclick();
+  assert.equal(posted, beforeUnknownUpload);
+  failJobs = false;
+  await pollJobs();
+  assert.equal(ids.get("upload-start").disabled, false);
+  assert.equal(ids.get("upload-check").disabled, false);
+  assert.doesNotMatch(ids.get("upload-status").textContent, /fixture status unavailable/);
+
   // Restore an already queued update and retain the cancel control across summary refreshes.
   controlledPbf = true;
   const queued = {id:"f".repeat(32), action:"pbf_update", identity:null, options:{}, status:"queued",
