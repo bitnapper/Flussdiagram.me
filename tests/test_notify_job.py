@@ -51,15 +51,17 @@ def test_pbf_notification_bounds_file_list_and_handles_unknown_failure(tmp_path)
     assert 'region-19' not in notification
 
 
-def run_notified(tmp_path, arguments):
+def run_notified(tmp_path, arguments, *, apprise_status=0, merged=False):
     mock = tmp_path / "apprise"
-    mock.write_text('#!/bin/sh\nprintf "%s\\n" "$@" > "$NOTIFICATION_LOG"\n')
+    mock.write_text('#!/bin/sh\nprintf "%s\\n" "$@" > "$NOTIFICATION_LOG"\n'
+                    + f'exit {apprise_status}\n')
     mock.chmod(0o755)
     notification = tmp_path / "notification.txt"
     env = {**os.environ, "PATH": f"{tmp_path}:{os.environ['PATH']}",
            "NOTIFICATION_LOG": str(notification)}
     result = subprocess.run(
-        ["bash", str(SCRIPT), *arguments], env=env, capture_output=True, text=True,
+        ["bash", str(SCRIPT), *arguments], env=env, stdout=subprocess.PIPE,
+        stderr=subprocess.STDOUT if merged else subprocess.PIPE, text=True,
     )
     return result, notification.read_text() if notification.exists() else ""
 
@@ -103,6 +105,7 @@ def test_notifier_requires_a_fresh_report_and_mentions_partial_build(tmp_path):
     )
     assert fresh.returncode == 0
     assert "Build mit 2 Gewässerfehlern" in notification
+    assert fresh.stdout.splitlines()[-1] == "Abschluss: Build mit 2 Gewässerfehlern"
     assert "3 neu gebaut, 0 wiederverwendet" in notification
 
 
@@ -142,7 +145,8 @@ def test_progress_is_rewritten_through_notification_pipeline(tmp_path):
         text = b''.join(chunks).decode()
         assert result.returncode == 0
         assert '\rGKZ-Prüfung: 1000/3000' in text and '\rGKZ-Prüfung: 2000/3000' in text
-        assert text.count('\n') == 2  # one completed progress line, then Fertig
+        assert text.count('\n') == 3  # progress, Fertig, final job result
+        assert text.rstrip().endswith('Abschluss: Build erfolgreich')
     finally:
         os.close(master)
         if slave is not None:
@@ -188,3 +192,22 @@ def test_curl_progress_rewrites_terminal_line():
     writer('Aktualisiert: dach-latest.osm.pbf')
     assert stream.getvalue().count('\n') == 2
     assert '\r  1' in stream.getvalue() and '\r  2' in stream.getvalue()
+
+
+def test_notification_failure_keeps_command_status_and_final_log_result(tmp_path):
+    # Match the admin's combined stdout/stderr log; a notification warning must
+    # never replace or falsify the actual job result at its end.
+    for command_status in (0, 7):
+        for notification_status in (0, 13, 127):
+            result, _ = run_notified(tmp_path, [
+                '--label', 'Build', '--', sys.executable, '-c',
+                f'import sys; print("command finished"); sys.exit({command_status})',
+            ], apprise_status=notification_status, merged=True)
+            assert result.returncode == command_status
+            outcome = 'erfolgreich' if command_status == 0 else 'fehlgeschlagen (Exit 7)'
+            assert result.stdout.splitlines()[-1] == f'Abschluss: Build {outcome}'
+            if notification_status:
+                assert f'Apprise-Benachrichtigung fehlgeschlagen (Exit {notification_status})' in result.stdout
+                assert 'Auftragsstatus unverändert.' in result.stdout
+            else:
+                assert 'Apprise-Benachrichtigung fehlgeschlagen' not in result.stdout

@@ -127,7 +127,12 @@ fi
 
 # Keep notification bodies bounded even if a command prints a long traceback.
 body=${body:0:1800}
-if ! apprise --title "$title" --body "$body"; then
-  echo "Warnung: Apprise-Benachrichtigung fehlgeschlagen" >&2
+if apprise --title "$title" --body "$body"; then
+  :
+else
+  notification_status=$?
+  printf 'Warnung: Apprise-Benachrichtigung fehlgeschlagen (Exit %s); Auftragsstatus unverändert.\n' "$notification_status" >&2
 fi
+# Keep the actual result visible as the last line, including in the admin log.
+printf 'Abschluss: %s\n' "$title"
 exit "$status"
