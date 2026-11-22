@@ -10,7 +10,9 @@ Auftrag. Auch die Admin-Konsole verwendet dessen Exit-Status.
 
 `Warnung: Apprise-Benachrichtigung fehlgeschlagen (Exit …); Auftragsstatus
 unverändert.` betrifft ausschließlich den Versand. Die konkrete Apprise-Ausgabe
-steht unmittelbar davor; der Rückgabestatus allein benennt keine Fehlerursache.
+steht unmittelbar davor. Der Wrapper aktiviert mit `--verbose` auch Apprise-
+Warnungen, die Apprise sonst standardmäßig ausblendet; Debug-Protokollierung
+wird nicht aktiviert. Der Rückgabestatus allein benennt keine Fehlerursache.
 Die Benachrichtigungen werden durch diese Warnung nicht automatisch deaktiviert.
 
 ## Regional-Build

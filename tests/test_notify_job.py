@@ -73,6 +73,7 @@ def test_notifier_reports_success_and_failure_without_losing_exit_status(tmp_pat
     )
     assert success.returncode == 0
     assert "Upload erfolgreich" in notification
+    assert "--verbose" in notification.splitlines()
     assert "3 files transferred" in notification
 
     failure, notification = run_notified(

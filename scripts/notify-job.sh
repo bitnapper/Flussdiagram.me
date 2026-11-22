@@ -127,7 +127,8 @@ fi
 
 # Keep notification bodies bounded even if a command prints a long traceback.
 body=${body:0:1800}
-if apprise --title "$title" --body "$body"; then
+# Apprise hides warnings by default; include them for failed-delivery diagnosis.
+if apprise --verbose --title "$title" --body "$body"; then
   :
 else
   notification_status=$?
