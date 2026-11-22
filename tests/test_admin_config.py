@@ -13,6 +13,53 @@ from riverfahrplan.admin_config import ConfigEditor, ConfigConflict, effective, 
 from riverfahrplan.admin_console import AdminServer
 
 
+@pytest.mark.parametrize('selection', ['default', 'explicit', 'environment', 'legacy'])
+def test_console_initializes_selected_config_before_serving(tmp_path, monkeypatch, selection):
+    from riverfahrplan import admin_console
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.delenv('RIVERFAHRPLAN_CONFIG', raising=False)
+    output = tmp_path / 'dist-dach'
+    path = tmp_path / 'config/build.local.conf'
+    extra = []
+    if selection == 'explicit':
+        path = tmp_path / 'private/custom.conf'
+        extra = ['--config', str(path)]
+    elif selection == 'environment':
+        path = tmp_path / 'private/environment.conf'
+        monkeypatch.setenv('RIVERFAHRPLAN_CONFIG', str(path))
+    elif selection == 'legacy':
+        path = tmp_path / 'build.local.conf'
+        path.write_text('# Bestehende Konfiguration bleibt erhalten\nBUILD_OUTPUT=dist-custom\n')
+    before = path.read_bytes() if path.exists() else None
+    def stop(project, jobs, *args, config, **kwargs):
+        assert config.path == path
+        fields = {field['key']: field['value'] for field in config.snapshot()['fields']}
+        if before is None:
+            assert fields['PBF_REGIONS'] == 'europe/dach'
+            assert fields['BUILD_OUTPUT'] == str(output)
+            assert stat_mode(path) == 0o600
+        else:
+            assert path.read_bytes() == before
+        raise KeyboardInterrupt
+    monkeypatch.setattr(admin_console, 'AdminServer', stop)
+    admin_console.main(['--output', 'dist-dach', '--no-browser', *extra])
+
+
+def test_initialization_never_replaces_existing_or_racing_files(tmp_path, monkeypatch):
+    editor = ConfigEditor(tmp_path / 'config/build.local.conf', tmp_path / 'dist-dach')
+    link = os.link
+    def competing_writer(source, target):
+        Path(target).write_text('# externe Änderung\n')
+        link(source, target)
+    monkeypatch.setattr(os, 'link', competing_writer)
+    assert not editor.initialize(tmp_path / 'dist-dach')
+    assert editor.path.read_text() == '# externe Änderung\n'
+    assert not editor.initialize(tmp_path / 'dist-dach')
+    editor.path.write_bytes(b'')
+    assert not editor.initialize(tmp_path / 'dist-dach')
+    assert editor.path.read_bytes() == b''
+
+
 @pytest.fixture
 def config(tmp_path):
     path = tmp_path / 'build.local.conf'
@@ -199,6 +246,13 @@ def test_http_config_has_csrf_gate_and_conflict_response(config):
         client.request('GET' if body is None else 'POST', '/api/config', body=json.dumps(body) if body is not None else None, headers=headers)
         response = client.getresponse(); result = response.status, json.loads(response.read()); client.close(); return result
     try:
+        server.regions.fetcher = lambda: [{'value': 'europe/dach', 'label': 'DACH'}]
+        client = HTTPConnection('127.0.0.1', server.server_port)
+        client.request('GET', '/api/regions')
+        response = client.getresponse()
+        assert response.status == 200
+        assert json.loads(response.read())['regions'] == [{'value': 'europe/dach', 'label': 'DACH'}]
+        client.close()
         code, data = call(); assert code == 200
         body = {'revision': data['revision'], 'updates': {'BUILD_JOBS': '2'}}
         assert call(body)[0] == 403

@@ -10,6 +10,72 @@
   const touched = new Set();
   let snapshot = null;
   let loading = null;
+  let regionsRequest = null;
+  function regionPicker(box, input) {
+    const filter = make("input");
+    filter.type = "search";
+    filter.placeholder = "Geofabrik-Bereiche filtern";
+    filter.id = "region-filter";
+    const filterLabel = make("label", "Bereich suchen");
+    filterLabel.htmlFor = filter.id;
+    const select = make("select");
+    select.id = "region-select";
+    const label = make("label", "Verfügbare Geofabrik-Bereiche");
+    label.htmlFor = select.id;
+    const add = make("button", "Hinzufügen");
+    const reload = make("button", "Bereiche aktualisieren");
+    add.type = reload.type = "button";
+    const status = make("p", "Geofabrik-Verzeichnis wird geladen …");
+    status.className = "muted";
+    status.setAttribute("role", "status");
+    let rows = [];
+    function options() {
+      const previous = select.value;
+      select.replaceChildren();
+      const choices = rows.filter(row => row.label.toLocaleLowerCase().includes(filter.value.toLocaleLowerCase()));
+      for (const row of choices) {
+        const option = make("option", row.label);
+        option.value = row.value;
+        select.append(option);
+      }
+      select.value = choices.some(row => row.value === previous) ? previous : choices[0]?.value || "";
+      select.disabled = input.disabled || !choices.length;
+      add.disabled = select.disabled;
+    }
+    async function loadRegions(refresh = false) {
+      reload.disabled = true;
+      status.textContent = "Geofabrik-Verzeichnis wird geladen …";
+      try {
+        if (!regionsRequest || refresh) regionsRequest = (async () => {
+          const response = await fetch(`/api/regions${refresh ? "?refresh=1" : ""}`);
+          const data = await response.json();
+          if (!response.ok) throw new Error(data.error || `HTTP ${response.status}`);
+          return data;
+        })();
+        const data = await regionsRequest;
+        rows = data.regions || [];
+        status.textContent = data.warning || `${rows.length} Bereiche verfügbar. Auswahl hinzufügen und anschließend speichern.`;
+      } catch (error) {
+        regionsRequest = null;
+        status.textContent = `Bereiche konnten nicht geladen werden: ${error.message}. Manuelle Eingabe bleibt möglich.`;
+      } finally {
+        options();
+        reload.disabled = false;
+      }
+    }
+    filter.oninput = options;
+    add.onclick = () => {
+      if (add.disabled || !select.value) return;
+      const values = input.value.split(/\s+/).filter(Boolean);
+      if (!values.includes(select.value)) values.push(select.value);
+      input.value = values.join(" ");
+      touched.add("PBF_REGIONS");
+    };
+    reload.onclick = () => loadRegions(true);
+    box.append(filterLabel, filter, label, select, add, reload, status);
+    options();
+    loadRegions();
+  }
   async function request(body) {
     const options = body === undefined ? {} : {
       method: "POST",
@@ -62,6 +128,7 @@
       input.oninput = input.onchange = () => touched.add(field.key);
       controls.set(field.key, input);
       box.append(label, input);
+      if (field.key === "PBF_REGIONS") regionPicker(box, input);
       if (field.dynamic) {
         const help = make("p", "Wert wird durch Shell-Code bestimmt und hier nicht ausgewertet. Eine Eingabe überschreibt dessen Ergebnis am Dateiende; der ursprüngliche Ausdruck bleibt erhalten.");
         help.className = "muted";

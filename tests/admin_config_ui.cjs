@@ -6,6 +6,7 @@ class Element {
   constructor(tag) { this.tag = tag; this.children = []; this._text = ''; this.value = ''; }
   append(...items) { this.children.push(...items); }
   replaceChildren(...items) { this.children = items; this._text = ''; }
+  setAttribute(name, value) { this[name] = value; }
   set textContent(value) { this._text = String(value); this.children = []; }
   get textContent() { return this._text + this.children.map(c => c.textContent || '').join(''); }
 }
@@ -18,7 +19,11 @@ let data = { path: '/repo/build.local.conf', revision: 'r1', read_only: false, w
   {key: 'BUILD_ENGINE', label: 'Engine', value: 'rust', choices: ['rust', 'python']},
 ]};
 let posts = [], gets = 0, reject = false;
+let regionFailure = false;
 async function fetch(url, options = {}) {
+  if (url.startsWith('/api/regions')) return {ok:true, json:async () => regionFailure
+    ? {regions:[], warning:'Geofabrik offline. Manuelle Eingabe bleibt möglich.'}
+    : {regions:[{value:'europe',label:'europe — Europe'}, {value:'europe/dach',label:'europe/dach — Germany, Austria, Switzerland'}]}};
   assert.equal(url, '/api/config');
   if (options.method === 'POST') {
     assert.equal(options.headers['X-CSRF-Token'], 'csrf');
@@ -68,6 +73,27 @@ const save = () => ids.get('config-form').onsubmit({preventDefault() {}});
   await save(); assert.deepEqual(posts.at(-1).updates,{BUILD_OUTPUT:'dist-edited'});
   input('BUILD_RUST_COMMAND').oninput();
   await save(); assert.deepEqual(posts.at(-1).updates,{BUILD_RUST_COMMAND:''});
+  data = {...data, fields:[{key:'PBF_REGIONS',label:'Extrakte',value:'custom/region',dynamic:false}]};
+  await ids.get('config-reload').onclick();
+  await new Promise(setImmediate);
+  const find = id => flatten(ids.get('config-fields')).find(e => e.id === id);
+  const button = text => flatten(ids.get('config-fields')).find(e => e.tag === 'button' && e.textContent === text);
+  assert.equal(input('PBF_REGIONS').value,'custom/region');
+  assert.equal(find('region-select').children.length,2);
+  find('region-filter').value='switzerland'; find('region-filter').oninput();
+  assert.equal(find('region-select').children.length,1);
+  button('Hinzufügen').onclick(); button('Hinzufügen').onclick();
+  assert.equal(input('PBF_REGIONS').value,'custom/region europe/dach');
+  await save(); assert.deepEqual(posts.at(-1).updates,{PBF_REGIONS:'custom/region europe/dach'});
+  await new Promise(setImmediate);
+  regionFailure = true;
+  await button('Bereiche aktualisieren').onclick();
+  assert.match(ids.get('config-fields').textContent,/offline.*Manuelle Eingabe/);
+  assert.equal(button('Hinzufügen').disabled,true);
+  assert.equal(input('PBF_REGIONS').disabled,false);
+  input('PBF_REGIONS').value='europe';
+  await save(); assert.deepEqual(posts.at(-1).updates,{PBF_REGIONS:'europe'});
+  data = {...data, fields:[{key:'BUILD_OUTPUT',label:'Ausgabe',value:'dist-dach'}]};
   data = {...data, read_only: true, warnings: ['Ungültige Shell-Syntax']};
   await ids.get('config-reload').onclick();
   assert.equal(ids.get('config-save').disabled, true);
