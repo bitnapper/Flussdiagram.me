@@ -244,6 +244,10 @@ fn build(r: Request, retained: bool) -> Result<Value, String> {
             }
             let mut best: Option<BoundaryMatch> = None;
             for (i, p) in r.passages.iter().enumerate() {
+                // A receiving lake's shoreline alone cannot attach its remote dam.
+                if r.path.first().is_some_and(|n| n.id == p.downstream_node_id) {
+                    continue;
+                }
                 let boundary_ids: Vec<_> = if p.object_type == "way" {
                     vec![p.osm_id]
                 } else {

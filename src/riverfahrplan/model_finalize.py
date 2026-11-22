@@ -4,6 +4,50 @@ from .graph_rust import _run
 from .model import MouthReceiver, RiverSource
 
 
+def through_source_indices_python(branches, source_node_id):
+    """Require a unique identified, directed waterway through the source node."""
+    groups = {}
+    for i, b in enumerate(branches):
+        if b.junction_node_id != source_node_id or b.relation_id is None or not b.label:
+            continue
+        if b.kind not in {"tributary", "distributary", "transfer"}:
+            continue
+        if b.kind == "transfer" and b.transfer_role not in {"source", "destination"}:
+            continue
+        groups.setdefault(b.relation_id, []).append(i)
+    candidates = []
+    for group in groups.values():
+        incoming = [i for i in group if branches[i].kind == "tributary" or
+                    (branches[i].kind == "transfer" and branches[i].transfer_role == "destination")]
+        outgoing = [i for i in group if i not in incoming]
+        if not incoming or not outgoing or len({branches[i].label for i in group}) != 1:
+            continue
+        ins, outs = ({branches[i].side for i in part} for part in (incoming, outgoing))
+        if len(ins) == len(outs) == 1 and ins | outs == {"left", "right"}:
+            candidates.append((outgoing[0], group))
+    return candidates[0] if len(candidates) == 1 else (None, [])
+
+
+def through_source_indices(branches, source_node_id, *, backend="python", rust_command=None):
+    _backend(backend)
+    expected = through_source_indices_python(branches, source_node_id)
+    if backend == "python":
+        return expected
+    request = {"schema_version":35, "mode":"through-source", "source_node_id":source_node_id,
+               "branches":[{k:getattr(b,k) for k in
+                   ("kind","relation_id","label","junction_node_id","side","transfer_role")} for b in branches]}
+    def decode(value):
+        if (type(value) is not dict or set(value) != {"schema_version","donor_index","consumed_indices"}
+                or type(value["schema_version"]) is not int or value["schema_version"] != 1
+                or (value["donor_index"] is not None and type(value["donor_index"]) is not int)
+                or type(value["consumed_indices"]) is not list
+                or any(type(i) is not int for i in value["consumed_indices"])
+                or value["donor_index"] != expected[0] or value["consumed_indices"] != expected[1]):
+            raise ValueError("invalid through-source selection or topology")
+        return value["donor_index"], value["consumed_indices"]
+    return _run(rust_command, "--model-finalize", request, 300, decoder=decode)
+
+
 def donor_python(branch):
     return MouthReceiver(object_type="relation", osm_id=branch.relation_id,
         name=branch.label, kind=branch.waterway_type or "river", bank=None,

@@ -822,10 +822,17 @@ def build_river_model(dataset, result, wikidata_id, stage_timings=None,
             events[path[-1]].kind = "formation"
 
     source_donor = None
+    if not source_branches and not terminal_context:
+        from .model_finalize import through_source_indices, donor_receiver
+        donor_index, consumed_indices = through_source_indices(
+            branches, path[-1], backend=finalize_backend, rust_command=rust_command)
+        if donor_index is not None:
+            source_donor = donor_receiver(branches[donor_index], backend=finalize_backend, rust_command=rust_command)
+            branches = [b for i, b in enumerate(branches) if i not in consumed_indices]
     if terminal_context and source_waterbody is None:
         source_donor = terminal_context_receiver(dataset, path, terminal_context, parent_way_ids, "source",
                                                   backend=context_backend, rust_command=rust_command)
-    if source_waterbody is None and not source_branches and not terminal_context:
+    if source_donor is None and source_waterbody is None and not source_branches and not terminal_context:
         donor_branch = terminal_diversion_donor(
             branches, path[-1], path[0], mouth_receiver, name,
             backend=donor_backend, rust_command=rust_command,

@@ -70,9 +70,13 @@ def _passage_boundary_way_ids(dataset, passage):
     }
 
 
-def _dam_waterbody_boundary_match(dataset, way, passages):
+def _dam_waterbody_boundary_match(dataset, way, passages, mouth_node_id=None):
     candidates = []
     for passage in passages:
+        # Entering a receiving lake does not prove that its remote dam lies on
+        # this watercourse. Direct intersections are handled before this fallback.
+        if passage.downstream_node_id == mouth_node_id:
+            continue
         boundary_way_ids = _passage_boundary_way_ids(dataset, passage)
         boundary_nodes = {
             node_id
@@ -125,7 +129,7 @@ def project_way_events_python(dataset, path, distances, node_events, passages):
         hits = _main_hits(way.node_ids, main_index)
         if not hits:
             boundary_match = (
-                _dam_waterbody_boundary_match(dataset, way, passages)
+                _dam_waterbody_boundary_match(dataset, way, passages, path[0] if path else None)
                 if kind == "dam"
                 else None
             )

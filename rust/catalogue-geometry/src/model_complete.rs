@@ -143,7 +143,32 @@ pub(crate) fn build(
     } else {
         Value::Null
     };
-    if waterbody.is_null() && !has_formation && context.is_null() {
+    if !has_formation && context.is_null() {
+        let through = execute(
+            "--model-finalize",
+            json!({"schema_version":35,"mode":"through-source",
+            "source_node_id":source,"branches":branches.iter().map(|b|fields(b,
+                &["kind","relation_id","label","junction_node_id","side","transfer_role"])).collect::<Vec<_>>()}),
+        )?;
+        if let Some(index) = through["donor_index"].as_u64() {
+            let b = branches
+                .get(index as usize)
+                .ok_or("invalid through-source donor index")?;
+            donor = execute(
+                "--model-finalize",
+                json!({"schema_version":35,"mode":"donor",
+                "branch":fields(b,&["relation_id","label","waterway_type","wikidata_id","side"])}),
+            )?["receiver"]
+                .clone();
+            let consumed = array(&through["consumed_indices"])?;
+            branches = branches
+                .into_iter()
+                .enumerate()
+                .filter_map(|(i, b)| (!consumed.contains(&json!(i))).then_some(b))
+                .collect();
+        }
+    }
+    if donor.is_null() && waterbody.is_null() && !has_formation && context.is_null() {
         let donor_branches = branches
             .iter()
             .map(|b| {

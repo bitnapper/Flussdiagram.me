@@ -21,6 +21,79 @@ struct DonorRequest {
 }
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
+struct ThroughBranch {
+    kind: String,
+    relation_id: Option<i64>,
+    label: Option<String>,
+    junction_node_id: i64,
+    side: Option<String>,
+    transfer_role: Option<String>,
+}
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct ThroughRequest {
+    schema_version: u32,
+    mode: String,
+    source_node_id: i64,
+    branches: Vec<ThroughBranch>,
+}
+fn through_source(r: ThroughRequest) -> Result<Value, String> {
+    if r.schema_version != 35 || r.mode != "through-source" {
+        return Err("invalid through-source schema".into());
+    }
+    let mut groups: BTreeMap<i64, Vec<usize>> = BTreeMap::new();
+    for (i, b) in r.branches.iter().enumerate() {
+        if b.junction_node_id != r.source_node_id
+            || !truthy(&b.label)
+            || !matches!(b.kind.as_str(), "tributary" | "distributary" | "transfer")
+            || (b.kind == "transfer"
+                && !matches!(b.transfer_role.as_deref(), Some("source" | "destination")))
+        {
+            continue;
+        }
+        if let Some(id) = b.relation_id {
+            groups.entry(id).or_default().push(i);
+        }
+    }
+    let mut candidates = Vec::new();
+    for group in groups.values() {
+        let (incoming, outgoing): (Vec<_>, Vec<_>) = group.iter().copied().partition(|&i| {
+            let b = &r.branches[i];
+            b.kind == "tributary"
+                || (b.kind == "transfer" && b.transfer_role.as_deref() == Some("destination"))
+        });
+        if incoming.is_empty()
+            || outgoing.is_empty()
+            || group
+                .iter()
+                .any(|&i| r.branches[i].label != r.branches[group[0]].label)
+        {
+            continue;
+        }
+        let ins: BTreeSet<_> = incoming
+            .iter()
+            .map(|&i| r.branches[i].side.as_deref())
+            .collect();
+        let outs: BTreeSet<_> = outgoing
+            .iter()
+            .map(|&i| r.branches[i].side.as_deref())
+            .collect();
+        if ins.len() == 1
+            && outs.len() == 1
+            && ins.union(&outs).copied().collect::<BTreeSet<_>>()
+                == BTreeSet::from([Some("left"), Some("right")])
+        {
+            candidates.push((outgoing[0], group.clone()));
+        }
+    }
+    Ok(if candidates.len() == 1 {
+        json!({"schema_version":1,"donor_index":candidates[0].0,"consumed_indices":candidates[0].1})
+    } else {
+        json!({"schema_version":1,"donor_index":null,"consumed_indices":[]})
+    })
+}
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
 struct Receiver {
     object_type: String,
     osm_id: i64,
@@ -278,6 +351,9 @@ fn build(r: Request) -> Result<Value, String> {
 pub fn run() -> Result<Value, String> {
     let v: Value = crate::worker_protocol::read_request().map_err(|e| e.to_string())?;
     match v.get("mode").and_then(Value::as_str) {
+        Some("through-source") => {
+            through_source(serde_json::from_value(v).map_err(|e| e.to_string())?)
+        }
         Some("donor") => donor(serde_json::from_value(v).map_err(|e| e.to_string())?),
         Some("finalize") => build(serde_json::from_value(v).map_err(|e| e.to_string())?),
         Some("filter") => filter(serde_json::from_value(v).map_err(|e| e.to_string())?),
