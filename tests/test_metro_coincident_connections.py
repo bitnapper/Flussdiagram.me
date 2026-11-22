@@ -58,6 +58,20 @@ def test_same_node_connections_keep_short_parallel_rays(backend, side, kind, sca
                    show_unnamed_tributaries=False, show_fish_passes=False,
                    backend=backend, rust_command=worker)
     root = ET.parse(output).getroot()
+    # Shared straight segments get one complete chevron band, painted by the
+    # outermost lane after the shorter overlapping strokes. Cover both flow
+    # directions and avoid doubled patterns where several lanes share the bus.
+    owner = max(zip(model.branches, specs), key=lambda item: abs(item[1].origin_x))
+    bus_id = f'flow-branch-bus-way-{owner[0].way_id}'
+    bands = [element for element in root.iter()
+             if element.get('id', '').startswith('flow-branch-bus-way-')
+             and 'clip' not in element.get('id', '')]
+    assert len(bands) == 1 and bands[0].get('id') == bus_id
+    clip = bands[0].find('.//{http://www.w3.org/2000/svg}rect')
+    assert float(clip.get('width')) == pytest.approx(abs(owner[1].origin_x), abs=.01)
+    parents = {child: parent for parent in root.iter() for child in parent}
+    angle = 0 if (side == 'right') == (kind == 'distributary') else 180
+    assert parents[bands[0]].get('transform').endswith(f'rotate({angle:.4f})')
     for branch,spec in zip(model.branches, specs):
         labels = root.findall(f".//*[@id='branch-label-way-{branch.way_id}']")
         assert len(labels) == 1 and branch.label in ' '.join(labels[0].itertext())
