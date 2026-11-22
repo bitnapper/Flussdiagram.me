@@ -1,4 +1,4 @@
-"""Preserve the donor and place an extra source inflow 30 degrees to the stem (#741)."""
+"""Preserve the donor and place an extra source inflow 90 degrees to the stem (#741)."""
 from copy import deepcopy
 import math
 import os
@@ -40,10 +40,10 @@ def text_footprint(x, y, angle, sign, lines):
 def donor_and_inflow_assertions(root, plan, model, incoming):
     branch = plan.metro_labels[('branch', incoming.way_id)]
     sign = 1 if model.source_donor.flow_direction == 'left' else -1
-    assert branch.sign == sign and branch.angle == sign * 60
+    assert branch.sign == sign and branch.angle == 0 and branch.horizontal
     dx, dy = branch.outer_x - plan.x, branch.outer_y - plan.y(model.main_length_km)
-    assert dy > 0  # Below the Wipper, in the sector towards the downstream main stem.
-    assert math.degrees(math.atan2(abs(dx), dy)) == pytest.approx(30)
+    assert dy == pytest.approx(0)  # Horizontal: below the donor, perpendicular to the stem.
+    assert math.degrees(math.atan2(abs(dx), dy)) == pytest.approx(90)
     label = root.find(".//*[@id='source-donor-label']")
     angle = float(label.get('transform').split()[0][7:])
     assert angle == -sign * 30
@@ -64,7 +64,7 @@ def donor_and_inflow_assertions(root, plan, model, incoming):
     parents = {child: parent for parent in root.iter() for child in parent}
     transform = parents[flow].get('transform')
     flow_angle = float(re.search(r'rotate\(([^)]+)\)', transform)[1])
-    assert flow_angle == pytest.approx(math.degrees(math.atan2(-dy, -dx)), abs=.001)
+    assert math.remainder(flow_angle - math.degrees(math.atan2(-dy, -dx)), 360) == pytest.approx(0, abs=.001)
 
 
 @pytest.mark.parametrize('direction', ['left', 'right'])
@@ -111,7 +111,8 @@ def test_explicitly_visible_unnamed_inflow_is_also_separated():
     opts['show_unnamed_tributaries'] = True
     plan = _build_render_plan(model, SVG_LAYOUT_PRESETS['metro'], **opts)
     spec = plan.metro_labels[('branch', 200)]
-    assert spec.angle == -60 and spec.outer_y > plan.y(model.main_length_km)
+    assert spec.angle == 0 and spec.horizontal
+    assert spec.outer_y == pytest.approx(plan.y(model.main_length_km))
 
 
 @pytest.mark.parametrize('scale', ['uniform', 'proportional'])

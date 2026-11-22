@@ -11,15 +11,13 @@ ANGLE = 30
 SLOPE = math.tan(math.radians(ANGLE))
 
 
-def source_inflow_angle(model, branch, sign):
+def source_inflow_horizontal(model, branch, sign):
     """Place an extra source inflow between its through donor and the main stem."""
     donor = model.source_donor
-    if (donor is not None and donor.connection_kind != "continuation"
+    return (donor is not None and donor.connection_kind != "continuation"
             and branch.junction_node_id == model.source_node_id
             and branch.kind in {"tributary", "transfer"} and not is_outgoing(branch)
-            and sign == (1 if donor.flow_direction == "left" else -1)):
-        return sign * (90 - ANGLE)
-    return 0
+            and sign == (1 if donor.flow_direction == "left" else -1))
 
 
 def is_outgoing(branch):
@@ -179,6 +177,8 @@ class MetroLabel:
         # Align the baseline with the lower longitudinal edge of the stroke.
         self.x -= math.sin(math.radians(self.angle)) * self.line_width / 2
         self.y += math.cos(math.radians(self.angle)) * self.line_width / 2
+        if self.horizontal and self.key[0] == "branch":
+            self.y += 26 + max(0, len(self.lines) - 1) * 20
         self.box = text_box(self.x, self.y, self.angle, self.sign, self.lines)
 
     def markup(self, object_id, css_class):

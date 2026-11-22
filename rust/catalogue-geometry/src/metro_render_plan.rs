@@ -237,6 +237,9 @@ impl Label {
         self.y = self.outer_y + if self.horizontal { 0. } else { d * 8. * slope };
         self.x -= self.angle.to_radians().sin() * self.line_width / 2.;
         self.y += self.angle.to_radians().cos() * self.line_width / 2.;
+        if self.horizontal && self.key[0] == "branch" {
+            self.y += 26. + (self.lines.len().saturating_sub(1) * 20) as f64;
+        }
         self.r#box = text_box(self.x, self.y, self.angle, self.sign, &self.lines);
     }
 }
@@ -259,13 +262,13 @@ fn labels_overlap(first: &Label, second: &Label) -> bool {
     };
     overlaps(bounds(first, 0., 0.), bounds(second, du, dv))
 }
-fn source_inflow_angle(model: &Value, branch: &Value, sign: i32) -> f64 {
+fn source_inflow_horizontal(model: &Value, branch: &Value, sign: i32) -> bool {
     let donor = &model["source_donor"];
-    if present(donor) && text(donor, "connection_kind") != "continuation"
+    let upstream_side = if text(donor, "flow_direction") == "left" { 1 } else { -1 };
+    present(donor) && text(donor, "connection_kind") != "continuation"
         && branch["junction_node_id"] == model["source_node_id"]
         && ["tributary", "transfer"].contains(&text(branch, "kind")) && !outgoing(branch)
-        && sign == if text(donor, "flow_direction") == "left" { 1 } else { -1 }
-    { sign as f64 * 60. } else { 0. }
+        && sign == upstream_side
 }
 pub(crate) fn source_donor_label(donor: &Value, half: f64) -> Value {
     let sign = if text(donor, "flow_direction") == "left" { 1 } else { -1 };
@@ -443,7 +446,7 @@ pub(crate) fn run(r: &Request) -> Result<Value, String> {
             },
         );
         if source {
-            label.angle = source_inflow_angle(m, b, sign);
+            label.horizontal = source_inflow_horizontal(m, b, sign);
         }
         if !side_stream && !through && text(b, "kind") != "waterway_contact" && !label.lines.is_empty() {
             coincident_connections.entry((format!("{}:{km:?}", b["junction_node_id"]), sign, outgoing(b)))
