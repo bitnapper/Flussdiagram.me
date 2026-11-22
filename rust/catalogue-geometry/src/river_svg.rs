@@ -380,6 +380,7 @@ pub(crate) fn metro_branch(
     x: f64,
     sign: f64,
     label: (f64, f64, f64),
+    draw_bus_flow: bool,
     y: &impl Fn(f64) -> f64,
 ) -> Result<Vec<String>, String> {
     let number = |v: &Value| {
@@ -566,6 +567,13 @@ pub(crate) fn metro_branch(
             &format!("flow-branch-way-{id}"),
             "flow-indicator-branch",
         ));
+        if draw_bus_flow && label.2 != 0. {
+            let (start, end) = if outgoing { (x, x + label.2) } else { (x + label.2, x) };
+            out.push(diagonal_flow(
+                start, yy, end, yy, 5., &format!("flow-branch-bus-way-{id}"),
+                "flow-indicator-branch",
+            ));
+        }
         if kind == "waterway_contact" {
             out.push(diagonal_flow(
                 x,

@@ -1055,6 +1055,11 @@ pub(crate) fn run(r: &Request) -> Result<Value, String> {
                 x,
                 get_number(&signs, &b["way_id"])?,
                 (label.outer_x, label.outer_y, label.origin_x),
+                !finalized.iter().any(|other| {
+                    other.key[0] == "branch" && other.km == label.km
+                        && other.sign == label.sign && other.outgoing == label.outgoing
+                        && other.origin_x.abs() > label.origin_x.abs()
+                }),
                 &|km| geometry.y(km),
             )?;
             Ok(json!([b["way_id"], lines]))

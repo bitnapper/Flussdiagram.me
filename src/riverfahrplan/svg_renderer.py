@@ -617,6 +617,17 @@ def _render_metro_branch_geometry_python(branch, plan):
             branch_x, spec.outer_y, bend_x, yy)
         out.append(_diagonal_flow_indicator(
             *points, 5, f"flow-branch-way-{branch.way_id}", "flow-indicator-branch"))
+        # The final, outermost lane redraws the whole shared bus. Paint its
+        # chevrons once, after all shorter bus strokes, so none get covered.
+        if spec.origin_x and not any(
+                other.key[0] == "branch" and other.km == spec.km
+                and other.sign == spec.sign and other.outgoing == spec.outgoing
+                and abs(other.origin_x) > abs(spec.origin_x)
+                for other in plan.metro_labels.values()):
+            start, end = (x, bend_x) if metro.is_outgoing(branch) else (bend_x, x)
+            out.append(_diagonal_flow_indicator(
+                start, yy, end, yy, 5, f"flow-branch-bus-way-{branch.way_id}",
+                "flow-indicator-branch"))
         if branch.kind == "waterway_contact":
             out.append(_diagonal_flow_indicator(
                 x, yy, opposite_x, opposite_y, 5,
