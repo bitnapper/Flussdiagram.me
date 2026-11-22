@@ -11,23 +11,15 @@ ANGLE = 30
 SLOPE = math.tan(math.radians(ANGLE))
 
 
-def source_donor_angle(model, branches, half_width):
-    """Separate a through donor from an incoming branch on the same source bank."""
+def source_inflow_angle(model, branch, sign):
+    """Place an extra source inflow between its through donor and the main stem."""
     donor = model.source_donor
-    if donor is None or donor.connection_kind == "continuation":
-        return ANGLE
-    upstream_side = 1 if donor.flow_direction == "left" else -1
-    fallback = -1
-    angle = ANGLE
-    for branch in branches:
-        sign = {"left": -1, "right": 1}.get(branch.side, fallback)
-        fallback *= -1
-        if (branch.junction_node_id == model.source_node_id and sign == upstream_side
-                and branch.kind in {"tributary", "transfer"} and not is_outgoing(branch)):
-            height = len(label_lines(branch, sign)) * 20 + 4
-            rise = half_width * SLOPE + height + 24
-            angle = max(angle, 2 * ANGLE, math.degrees(math.atan2(rise, half_width)))
-    return angle
+    if (donor is not None and donor.connection_kind != "continuation"
+            and branch.junction_node_id == model.source_node_id
+            and branch.kind in {"tributary", "transfer"} and not is_outgoing(branch)
+            and sign == (1 if donor.flow_direction == "left" else -1)):
+        return sign * (90 - ANGLE)
+    return 0
 
 
 def is_outgoing(branch):
@@ -177,6 +169,8 @@ class MetroLabel:
         direction = 1 if self.outgoing else -1
         # Retain an explicit angle while the collision search extends a ray.
         self.angle = 0 if self.horizontal else self.angle or self.sign * direction * ANGLE
+        if not self.horizontal:
+            direction = 1 if self.angle * self.sign > 0 else -1
         slope = math.tan(math.radians(abs(self.angle)))
         self.outer_x = self.origin_x + self.sign * self.length
         self.outer_y = direction * self.length * slope

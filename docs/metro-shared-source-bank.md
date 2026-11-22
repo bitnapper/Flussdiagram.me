@@ -1,31 +1,31 @@
 # Mehrere Quellzuflüsse auf derselben Seite
 
 Beim Triebwerksgraben Königsmühle Wippra (OSM Way 352108685, #741) treffen Wipper
-und Hasselbach am selben Quellknoten ein. Der Hasselbach ist links eingeordnet;
-auch der obere Abschnitt des durchgehenden Quellflusses Wipper liegt links.
-Zwei identische 30°-Richtungen überlagerten deshalb Linien und Beschriftungen.
+und Hasselbach am selben Quellknoten ein. Beide liegen auf derselben Uferseite.
+Zwei identische Anschlussrichtungen überlagerten Linien und Beschriftungen.
 
-Die Metro-Darstellung verwendet für den durchgehenden Quellfluss mindestens 60°, wenn am
-selben Quellknoten auf dessen Zulaufseite ein weiterer sichtbarer
-Zufluss eintritt. Dieser Zufluss bleibt bei 30° und liegt dadurch unter dem
-Hauptquellfluss. Die Regel ist gespiegelt für beide Fließrichtungen identisch;
-sie verwendet keine Gewässernamen, QIDs oder fest eingebauten OSM-Kennungen.
-Bei mehrzeiligen Zuflusslabels wächst der Winkel anhand ihrer Textblockhöhe
-und der vorhandenen Anschlussbreite weiter, damit auch lange Namen getrennt bleiben.
+Der durchgehende Quellfluss Wipper behält seine ursprüngliche Darstellung bei
+30° zur Waagerechten. Der zusätzliche Hasselbach wird darunter zwischen Wipper
+und dem senkrecht abgehenden Graben platziert: 30° zur Grabenachse, entsprechend
+60° zur Waagerechten. Seine Anschlusslinie reicht auf der bisherigen Uferseite
+schräg nach unten; die Fließrichtung bleibt vom Zufluss zum Quellknoten gerichtet.
 
-Ohne diesen Konflikt bleiben Quellflüsse bei 30°. Fortsetzungen entlang des
-Hauptlaufs, ausgeblendete Fischpässe, Ausleitungen und Zuflüsse an anderen
-Knoten lösen die Regel nicht aus. Kompakte und breite Layouts bleiben unverändert.
-OSM-Identitäten, Uferseiten und die hydrologische Modellierung werden nicht
-verändert. Die größere Höhe wird in Canvas, Textposition, Interaktionsfläche,
-Linie und Fließrichtungsmuster berücksichtigt; Python und Rust verwenden
-dieselbe Regel.
+Die Regel gilt gespiegelt für beide Uferseiten, ohne Namen oder OSM-/Wikidata-IDs
+fest einzubauen. Sie greift nur für tatsächlich sichtbare zusätzliche Zuflüsse
+am Quellknoten auf der Zulaufseite eines durchgehenden Quellgewässers. Zuflüsse
+an anderen Knoten, andere Uferseiten, Ausleitungen, ausgeblendete Objekte und
+Fortsetzungen entlang des Hauptlaufs behalten ihre bisherige Geometrie.
+
+Der Winkel des Quellgewässers wird nicht angepasst, auch nicht für lange Namen.
+Explizite Labelwinkel bestimmen die geometrische Richtung des Anschlusses;
+Ereignisart und Fließrichtung werden davon unabhängig beibehalten. Python und
+Rust verwenden dieselbe Regel. Modell, Identitäten und Uferseiten bleiben erhalten.
 
 `tests/fixtures/koenigsmuehle_wippra_source.json` enthält das am 22. November 2026
-von `https://flussdiagram.me/rivers/W352108685/river.json` geladene Modell als
-reproduzierbare Regression. Die Tests prüfen zusätzlich Spiegelung, beide
-Skalierungen, eigenständige/eingebettete SVGs, lange Namen und die tatsächlichen
-gedrehten Textflächen statt nur ihrer umschließenden Rechtecke.
+von `https://flussdiagram.me/rivers/W352108685/river.json` geladene Modell. Tests
+prüfen beide Skalierungen, Spiegelung, lange Namen, Canvasgrenzen, getrennte
+Textflächen, den unveränderten Quellfluss und die zum Quellknoten gerichteten
+Fließrichtungspfeile.
 
 ```sh
 RIVERFAHRPLAN_TEST_RUST_COMMAND=rust/catalogue-geometry/target/debug/riverfahrplan-catalogue-geometry \

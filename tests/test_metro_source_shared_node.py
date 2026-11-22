@@ -1,8 +1,9 @@
-"""Keep a donor and another incoming source branch on their actual banks (#741)."""
+"""Preserve the donor and place an extra source inflow 30 degrees to the stem (#741)."""
 from copy import deepcopy
 import math
 import os
 from pathlib import Path
+import re
 import xml.etree.ElementTree as ET
 
 import pytest
@@ -36,11 +37,41 @@ def text_footprint(x, y, angle, sign, lines):
                     for u, v in [(low, top), (high, top), (high, 6), (low, 6)]])
 
 
+def donor_and_inflow_assertions(root, plan, model, incoming):
+    branch = plan.metro_labels[('branch', incoming.way_id)]
+    sign = 1 if model.source_donor.flow_direction == 'left' else -1
+    assert branch.sign == sign and branch.angle == sign * 60
+    dx, dy = branch.outer_x - plan.x, branch.outer_y - plan.y(model.main_length_km)
+    assert dy > 0  # Below the Wipper, in the sector towards the downstream main stem.
+    assert math.degrees(math.atan2(abs(dx), dy)) == pytest.approx(30)
+    label = root.find(".//*[@id='source-donor-label']")
+    angle = float(label.get('transform').split()[0][7:])
+    assert angle == -sign * 30
+    donor_shape = text_footprint(float(label.get('x')), float(label.get('y')),
+                                 angle, sign, [model.source_donor.name])
+    branch_shape = text_footprint(branch.x, branch.y, branch.angle, sign, branch.lines)
+    assert donor_shape.distance(branch_shape) >= 8
+    x1, y1, x2, y2 = [float(v) for v in root.find(".//*[@id='source-donor-line']").get('d').split() if v not in {'M', 'L'}]
+    half = plan.layout.mouth_receiver_half_width
+    assert (x1, x2) == pytest.approx((plan.x + sign * half, plan.x - sign * half), abs=.01)
+    assert (y1, y2) == pytest.approx((plan.y(model.main_length_km) - half * metro.SLOPE,
+                                    plan.y(model.main_length_km) + half * metro.SLOPE), abs=.01)
+    for shape in [donor_shape, branch_shape]:
+        low_x, low_y, high_x, high_y = shape.bounds
+        assert low_x >= 0 and low_y >= 0 and high_x <= plan.width and high_y <= plan.height
+    # Arrow geometry still runs from the incoming branch towards the source node.
+    flow = root.find(f".//*[@id='flow-branch-way-{incoming.way_id}']")
+    parents = {child: parent for parent in root.iter() for child in parent}
+    transform = parents[flow].get('transform')
+    flow_angle = float(re.search(r'rotate\(([^)]+)\)', transform)[1])
+    assert flow_angle == pytest.approx(math.degrees(math.atan2(-dy, -dx)), abs=.001)
+
+
 @pytest.mark.parametrize('direction', ['left', 'right'])
 @pytest.mark.parametrize('scale', ['uniform', 'proportional'])
 @pytest.mark.parametrize('embedded', [False, True])
 @pytest.mark.parametrize('long_names', [False, True])
-def test_same_source_bank_separates_angles_without_changing_side(tmp_path, direction, scale, embedded, long_names):
+def test_extra_source_inflow_is_between_unchanged_donor_and_stem(tmp_path, direction, scale, embedded, long_names):
     model = same_bank_model(direction)
     if long_names:
         model.source_donor.name = 'Ein langer Quellflussname ' * 8
@@ -48,32 +79,14 @@ def test_same_source_bank_separates_angles_without_changing_side(tmp_path, direc
     before = deepcopy(model.as_dict())
     opts = options(scale, embedded)
     plan = _build_render_plan(model, SVG_LAYOUT_PRESETS['metro'], **opts)
-    branch = plan.metro_labels[('branch', 200)]
-    sign = 1 if direction == 'left' else -1
-    assert branch.sign == sign and abs(branch.angle) == 30
     path = tmp_path / 'source.svg'
     render_svg(model, path, layout_preset='metro', waterway_link_mode='host', **opts)
-    root = ET.parse(path).getroot()
-    label = root.find(".//*[@id='source-donor-label']")
-    angle = float(label.get('transform').split()[0][7:])
-    expected_angle = metro.source_donor_angle(model, plan.visible_branches, plan.layout.mouth_receiver_half_width)
-    assert angle == pytest.approx(-sign * expected_angle, abs=.005)
-    assert abs(angle) >= 60
-    box = metro.text_box(float(label.get('x')), float(label.get('y')), angle, sign, [model.source_donor.name])
-    donor_shape = text_footprint(float(label.get('x')), float(label.get('y')), angle, sign, [model.source_donor.name])
-    branch_shape = text_footprint(branch.x, branch.y, branch.angle, branch.sign, branch.lines)
-    assert donor_shape.distance(branch_shape) >= 8
-    assert box[0] >= 0 and box[1] >= 0 and box[2] <= plan.width and box[3] <= plan.height
-    coords = [float(v) for v in root.find(".//*[@id='source-donor-line']").get('d').split() if v not in {'M', 'L'}]
-    x1, y1, x2, y2 = coords
-    assert (x1 + x2) / 2 == pytest.approx(plan.x, abs=.01)
-    assert (y1 + y2) / 2 == pytest.approx(plan.y(model.main_length_km), abs=.01)
-    assert abs((y2 - y1) / (x2 - x1)) == pytest.approx(math.tan(math.radians(expected_angle)), abs=.001)
+    donor_and_inflow_assertions(ET.parse(path).getroot(), plan, model, model.branches[0])
     assert model.as_dict() == before
 
 
 @pytest.mark.parametrize('case', ['opposite_bank', 'different_node', 'outgoing', 'hidden_fish_pass', 'hidden_unnamed', 'continuation'])
-def test_unrelated_source_branches_keep_normal_angle(case):
+def test_unrelated_source_branches_keep_normal_geometry(case):
     model = same_bank_model('right')
     branch = model.branches[0]
     if case == 'opposite_bank': branch.side = 'right'
@@ -83,7 +96,12 @@ def test_unrelated_source_branches_keep_normal_angle(case):
     elif case == 'hidden_unnamed': branch.label = None
     else: model.source_donor.connection_kind = 'continuation'
     plan = _build_render_plan(model, SVG_LAYOUT_PRESETS['metro'], **options())
-    assert metro.source_donor_angle(model, plan.visible_branches, plan.layout.mouth_receiver_half_width) == 30
+    if case in {'hidden_fish_pass', 'hidden_unnamed'}:
+        assert ('branch', 200) not in plan.metro_labels
+    else:
+        spec = plan.metro_labels[('branch', 200)]
+        assert abs(spec.angle) == 30
+        assert spec.outer_y < plan.y(model.main_length_km) if case != 'outgoing' else spec.outer_y > plan.y(model.main_length_km)
 
 
 def test_explicitly_visible_unnamed_inflow_is_also_separated():
@@ -92,7 +110,8 @@ def test_explicitly_visible_unnamed_inflow_is_also_separated():
     opts = options()
     opts['show_unnamed_tributaries'] = True
     plan = _build_render_plan(model, SVG_LAYOUT_PRESETS['metro'], **opts)
-    assert metro.source_donor_angle(model, plan.visible_branches, plan.layout.mouth_receiver_half_width) == 60
+    spec = plan.metro_labels[('branch', 200)]
+    assert spec.angle == -60 and spec.outer_y > plan.y(model.main_length_km)
 
 
 @pytest.mark.parametrize('scale', ['uniform', 'proportional'])
@@ -103,21 +122,11 @@ def test_koenigsmuehle_actual_source_model(tmp_path, scale, native):
     model = load_river_model_file(Path(__file__).with_name('fixtures') / 'koenigsmuehle_wippra_source.json')
     opts = options(scale)
     plan = _build_render_plan(model, SVG_LAYOUT_PRESETS['metro'], **opts)
-    donor_sign = -1
-    donor = model.source_donor
-    assert donor.name == 'Wipper' and donor.flow_direction == 'right'
+    assert model.source_donor.name == 'Wipper'
     incoming = next(branch for branch in model.branches if branch.label == 'Hasselbach')
-    label = plan.metro_labels[('branch', incoming.way_id)]
-    assert label.sign == donor_sign and label.angle == 30
-    assert metro.source_donor_angle(model, plan.visible_branches, plan.layout.mouth_receiver_half_width) == 60
     a = tmp_path / 'python.svg'
     render_svg(model, a, layout_preset='metro', **opts)
-    root = ET.parse(a).getroot()
-    source_label = root.find(".//*[@id='source-donor-label']")
-    donor_shape = text_footprint(float(source_label.get('x')), float(source_label.get('y')),
-        60, donor_sign, [donor.name])
-    branch_shape = text_footprint(label.x, label.y, label.angle, label.sign, label.lines)
-    assert donor_shape.distance(branch_shape) >= 8
+    donor_and_inflow_assertions(ET.parse(a).getroot(), plan, model, incoming)
     if native:
         from test_river_render_plan_rust import assert_plan
         assert_plan(model, SVG_LAYOUT_PRESETS['metro'], worker, opts)
