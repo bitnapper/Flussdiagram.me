@@ -338,7 +338,7 @@ async function until(predicate) {
   assert.match(ids.get("detail").textContent, /No main-river edges were found/);
   for (const path of ["relation/99", "way/101", "node/42"])
     assert.ok(flatten(ids.get("detail")).some(e => e.href === "https://www.openstreetmap.org/" + path));
-  assert.ok(!flatten(ids.get("detail")).some(e => e.textContent === "SVG-Vorschau zeichnen"));
+  assert.ok(!flatten(ids.get("detail")).some(e => e.textContent === "SVG neu erzeugen (Vorschau)"));
   const recalculate = flatten(ids.get("detail")).find(e => e.tag === "button" && e.textContent === "Aus PBF neu berechnen");
   await recalculate.onclick();
   assert.equal(posted.action, "rebuild");
@@ -356,7 +356,7 @@ async function until(predicate) {
   assert.match(ids.get("detail").textContent, /Hanggraben <script>/);
   assert.equal(geometryCount, 1);
   const button = flatten(ids.get("detail")).find(
-    (e) => e.tag === "button" && e.textContent === "SVG-Vorschau zeichnen",
+    (e) => e.tag === "button" && e.textContent === "SVG neu erzeugen (Vorschau)",
   );
   await button.onclick();
   assert.equal(posted.action, "svg");
@@ -414,7 +414,7 @@ async function until(predicate) {
   ids.get("search").oninput();
   await until(() => ids.get("record-list").children.length === 4);
   await ids.get("record-list").children.find(e => e.textContent.includes("Testsee")).onclick();
-  const lakeSvg = flatten(ids.get("detail")).find(e => e.tag === "button" && e.textContent === "SVG-Vorschau zeichnen");
+  const lakeSvg = flatten(ids.get("detail")).find(e => e.tag === "button" && e.textContent === "SVG neu erzeugen (Vorschau)");
   assert.ok(lakeSvg);
   assert.ok(!flatten(ids.get("detail")).some(e => e.tag === "label" && e.textContent === "Layout"));
   const lakeRebuild = flatten(ids.get("detail")).find(e => e.tag === "button" && e.textContent === "Aus PBF neu berechnen");
@@ -427,7 +427,7 @@ async function until(predicate) {
   assert.equal(posted.action, "svg");
   assert.equal(posted.identity, "waterbody:Q1");
   assert.deepEqual(posted.options, {});
-  const svgAdopt = flatten(ids.get("job-list")).find(e => e.tag === "button" && e.textContent === "Geprüftes SVG übernehmen");
+  const svgAdopt = flatten(ids.get("job-list")).find(e => e.tag === "button" && e.textContent === "SVG in Build übernehmen");
   assert.ok(svgAdopt);
   await svgAdopt.onclick();
   assert.equal(posted.action, "publish_svg");

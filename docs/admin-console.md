@@ -61,7 +61,7 @@ für die Kartenansicht ist die strukturierte Tabelle maßgeblich.
 
 ## SVG-Vorschauen
 
-In der Objektansicht lassen sich Fließgewässer und stehende Gewässer aus ihren
+Mit **SVG neu erzeugen (Vorschau)** lassen sich Fließgewässer und stehende Gewässer aus ihren
 vorhandenen Modelldaten als separate SVG-Vorschau neu zeichnen. Für Fließgewässer
 stehen Metro/Kompakt/Breit und gleichmäßige/proportionale Abstände zur Verfügung;
 diese nutzen weiterhin die bestehende CLI. Stehende Gewässer nutzen den radialen
@@ -70,7 +70,8 @@ bereits bestimmten Hauptabfluss. Fluss-Layoutoptionen werden dafür nicht angebo
 Die gespeicherte Wasserflächen-Geometrie liefert den Mittelpunkt; neue Anschlüsse
 werden nicht berechnet. Fehlen gespeicherte Anschlüsse, nennt das Protokoll den
 notwendigen Modell-Neubau. Die Vorschau ersetzt keine veröffentlichten Dateien;
-ihre Übernahme ist ein eigener Auftrag.
+ihre Übernahme ist ein eigener Auftrag (**SVG in Build übernehmen**). Online
+erscheint das übernommene Diagramm erst nach dem Upload.
 Gewässertypen bleiben auch bei gleicher OSM-/Wikidata-Kennung getrennt.
 Beide Renderpfade verwenden standardmäßig den nativen Rust-Renderer. Falls der Worker
 nicht über die normale CLI-Suche erreichbar ist:
@@ -96,7 +97,7 @@ Ohne diese Umgebungsvariable werden die nativen Fälle übersprungen. Es werden
 keine PBF-Dateien benötigt oder Regionalbuilds gestartet.
 
 Ein Auftrag kopiert sein Eingabemodell in sein eigenes Arbeitsverzeichnis und
-schreibt dort `preview.svg`. Nach Prüfung kann **Geprüftes SVG übernehmen**
+schreibt dort `preview.svg`. Nach Prüfung kann **SVG in Build übernehmen**
 gestartet werden. Dieser eigene Auftrag ersetzt atomar genau das im Manifest
 zugeordnete Diagramm; das bisherige SVG liegt anschließend als `previous.svg`
 im Übernahmeauftrag. Modell, Geometrie und Manifest werden nicht verändert.

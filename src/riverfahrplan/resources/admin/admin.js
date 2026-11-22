@@ -31,10 +31,10 @@ const labels = {
   interrupted: "Unterbrochen",
 };
 const actionLabels = {
-  svg: "SVG-Vorschau",
+  svg: "SVG neu erzeugen (Vorschau)",
   rebuild: "Aus PBF neu berechnen",
   publish: "Geprüftes Ergebnis übernehmen",
-  publish_svg: "Geprüftes SVG übernehmen",
+  publish_svg: "SVG in Build übernehmen",
   tributaries: "Wikidata-Export",
   gkz: "GKZ-Export",
   pbf_update: "PBF aktualisieren",
@@ -375,7 +375,7 @@ async function select(key) {
         if (!waterbody) actions.append(field);
       }
       if (canSvg) {
-        const button = make("button", "SVG-Vorschau zeichnen");
+        const button = make("button", "SVG neu erzeugen (Vorschau)");
         button.onclick = () => submit(button, "svg", row.entry_id || row.identity, waterbody ? {} : {
           layout: layout.value, scale: scale.value,
         });
@@ -392,9 +392,10 @@ async function select(key) {
         actions,
         make(
           "p",
-          canRebuild
-            ? "SVG-Vorschau zeichnet das vorhandene Modell. Neuberechnung liest die vollständigen konfigurierten PBF-Dateien, berechnet daraus dieses Gewässer und legt ein separates Ergebnis zur Prüfung an."
-            : "Zeichnet das vorhandene Modell neu. OSM-Verbindungen werden dabei nicht neu berechnet.",
+          "Erzeugt zunächst eine SVG-Vorschau aus dem gespeicherten Modell. "
+            + "„SVG in Build übernehmen“ ersetzt danach das Diagramm im lokalen Build. "
+            + "Online erscheint es nach dem Upload."
+            + (canRebuild ? " Für aktualisierte OSM-Verbindungen „Aus PBF neu berechnen“ verwenden." : ""),
           "muted",
         ),
       );
@@ -546,7 +547,7 @@ async function jobs() {
             : "Nach Prüfung der Vorschau übernehmen: ersetzt dieses Gewässer und aktualisiert verbundene Wasserflächen, Karten- und Suchdaten im bestehenden Build.", "muted"));
         }
         if (job.can_publish_svg) {
-          const adopt = make("button", "Geprüftes SVG übernehmen", "secondary");
+          const adopt = make("button", "SVG in Build übernehmen", "secondary");
           adopt.onclick = () => submit(adopt, "publish_svg", job.identity, { source_job: job.id });
           actions.append(adopt);
           box.append(make("p", "Ersetzt das Diagramm dieses Gewässers durch die geprüfte Vorschau. Die Modelldaten bleiben erhalten.", "muted"));
