@@ -2,6 +2,19 @@
 
 `scripts/notify-job.sh` führt einen beliebigen Befehl aus, zeigt dessen Ausgabe weiterhin im Terminal und versendet danach eine Apprise-Nachricht. Bei einem Fehler bleiben der Exit-Status und die letzten Ausgabezeilen erhalten. Eine fehlgeschlagene Apprise-Nachricht ändert den Exit-Status des eigentlichen Befehls nicht. Der Wrapper benötigt Bash und eine bereits eingerichtete `apprise`-Installation.
 
+Nach dem Benachrichtigungsversuch lautet die letzte Protokollzeile `Abschluss: <Auftrag> erfolgreich`,
+`Abschluss: <Auftrag> fehlgeschlagen (Exit …)` oder bei einem erfolgreichen
+Buildprozess mit einzelnen Gewässerfehlern `Abschluss: Build mit … Gewässerfehlern`.
+Sie steht nach dem Benachrichtigungsversuch und beschreibt den eigentlichen
+Auftrag. Auch die Admin-Konsole verwendet dessen Exit-Status.
+
+`Warnung: Apprise-Benachrichtigung fehlgeschlagen (Exit …); Auftragsstatus
+unverändert.` betrifft ausschließlich den Versand. Die konkrete Apprise-Ausgabe
+steht unmittelbar davor. Der Wrapper aktiviert mit `--verbose` auch Apprise-
+Warnungen, die Apprise sonst standardmäßig ausblendet; Debug-Protokollierung
+wird nicht aktiviert. Der Rückgabestatus allein benennt keine Fehlerursache.
+Die Benachrichtigungen werden durch diese Warnung nicht automatisch deaktiviert.
+
 ## Regional-Build
 
 Das eingecheckte `scripts/build.sh` verwendet den Wrapper bereits. `scripts/build.sh` berechnet die Gewässer neu; `scripts/build.sh --resume` übernimmt bestehende Ausgaben nur auf ausdrücklichen Wunsch. Der folgende Ausschnitt verwendet dieselben PBFs und denselben Ausgabeordner wie der bisherige Build; `--resume` nur bei unverändertem Datenstand verwenden:
