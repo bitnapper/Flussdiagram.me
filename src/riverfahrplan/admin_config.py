@@ -37,6 +37,19 @@ class ConfigConflict(ValueError):
     pass
 
 
+def pbf_inventory(directory):
+    """Inspect complete local downloads without reading their potentially huge contents."""
+    rows = []
+    for path in sorted(Path(directory).glob('*.osm.pbf')):
+        try:
+            info = path.lstat()
+        except FileNotFoundError:
+            continue
+        if stat.S_ISREG(info.st_mode):
+            rows.append(dict(name=path.name, bytes=info.st_size, modified=info.st_mtime))
+    return rows
+
+
 def literal(source):
     """A single shell word and optional comment, allowing quotes/escaped literals."""
     quote, escaped, comment, boundary = None, False, '', False
@@ -214,12 +227,13 @@ def validate_build_settings(values, mode, project_root, build_root):
 
 
 class ConfigEditor:
-    def __init__(self, path, build_root):
+    def __init__(self, path, build_root, *, project_root=None):
         path = Path(path).absolute()
         self.path = path.parent.resolve() / path.name
         if self.path.resolve().is_relative_to(build_root.resolve()):
             raise ValueError('Build-Konfiguration muss außerhalb des Ausgabeordners liegen')
         self.creation_values = effective({'PBF_REGIONS': 'europe/dach', 'BUILD_OUTPUT': str(build_root.resolve())})
+        self.pbf_directory = Path(project_root or build_root.parent).resolve() / 'var/pbf'
         self.lock = threading.RLock()
 
     def initialize(self, build_root):
@@ -265,13 +279,19 @@ class ConfigEditor:
                 state = editor_state(raw.decode('utf-8'))
             except UnicodeDecodeError:
                 raise ValueError('Build-Konfiguration muss UTF-8 verwenden') from None
-            current = self.creation_values.copy() if revision is None else effective(state['values'])
+            current = self.creation_values.copy() if revision is None else effective({
+                'BUILD_OUTPUT': self.creation_values['BUILD_OUTPUT'], **state['values']})
             problems = list(state['warnings'])
             try:
                 validate({**current, 'BUILD_ENGINE': 'python'} if 'BUILD_ENGINE' in state['dynamic'] else current)
             except ValueError as exc:
                 problems.append(str(exc))
+            if ('BUILD_OUTPUT' not in state['dynamic'] and
+                    (self.pbf_directory.parent.parent / current['BUILD_OUTPUT']).resolve() != Path(self.creation_values['BUILD_OUTPUT'])):
+                problems.append('BUILD_OUTPUT passt nicht zum geöffneten Build. Ausgabeordner aus --output übernehmen oder Konsole mit passendem --output starten.')
             return dict(path=str(self.path), revision=revision, read_only=state['read_only'], warnings=problems,
+                        build_output=self.creation_values['BUILD_OUTPUT'],
+                        pbf_directory=str(self.pbf_directory), pbf_files=pbf_inventory(self.pbf_directory),
                         fields=[{**field, 'value': '' if field['key'] in state['dynamic'] else current[field['key']],
                             'dynamic': field['key'] in state['dynamic'],
                             'explicit': field['key'] in state['values'] or field['key'] in state['dynamic']} for field in FIELDS])
@@ -307,6 +327,8 @@ class ConfigEditor:
                 raise ValueError('Build-Konfiguration muss UTF-8 verwenden') from None
             if state['read_only']:
                 raise ValueError('Ungültige oder unvollständige Shell-Syntax; Datei im Texteditor korrigieren')
+            if 'BUILD_OUTPUT' not in state['values'] and 'BUILD_OUTPUT' not in state['dynamic']:
+                updates = {'BUILD_OUTPUT': self.creation_values['BUILD_OUTPUT'], **updates}
             lines, current, positions = state['lines'], state['values'], state['positions']
             values = {**current, **updates}
             checked = effective(values)

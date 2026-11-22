@@ -11,7 +11,22 @@
   let snapshot = null;
   let loading = null;
   let regionsRequest = null;
-  function regionPicker(box, input) {
+  function regionPicker(box, input, data) {
+    const files = data.pbf_files || [];
+    const present = new Set(files.filter(file => file.bytes > 0).map(file => file.name));
+    const filename = region => `${region.split('/').at(-1)}-latest.osm.pbf`;
+    const inventory = make("p", `PBF-Verzeichnis: ${data.pbf_directory || "unbekannt"}. Vorhanden: ${files.length
+      ? files.map(file => `${file.name} (${(file.bytes / 1048576).toLocaleString("de-DE", {maximumFractionDigits: 2})} MiB)`).join(", ")
+      : "keine PBF-Dateien"}.`);
+    inventory.className = "muted";
+    const selection = make("p");
+    selection.className = "muted";
+    function selectedFiles() {
+      selection.textContent = input.value.split(/\s+/).filter(Boolean).map(region =>
+        `${region}: ${present.has(filename(region)) ? "lokal vorhanden" : "fehlt; wird beim Update heruntergeladen"}`).join(" · ");
+    }
+    const changed = input.oninput;
+    input.oninput = input.onchange = () => { changed(); selectedFiles(); };
     const filter = make("input");
     filter.type = "search";
     filter.placeholder = "Geofabrik-Bereiche filtern";
@@ -34,7 +49,7 @@
       select.replaceChildren();
       const choices = rows.filter(row => row.label.toLocaleLowerCase().includes(filter.value.toLocaleLowerCase()));
       for (const row of choices) {
-        const option = make("option", row.label);
+        const option = make("option", row.label + (present.has(filename(row.value)) ? " · lokal vorhanden" : ""));
         option.value = row.value;
         select.append(option);
       }
@@ -70,9 +85,11 @@
       if (!values.includes(select.value)) values.push(select.value);
       input.value = values.join(" ");
       touched.add("PBF_REGIONS");
+      selectedFiles();
     };
     reload.onclick = () => loadRegions(true);
-    box.append(filterLabel, filter, label, select, add, reload, status);
+    box.append(inventory, selection, filterLabel, filter, label, select, add, reload, status);
+    selectedFiles();
     options();
     loadRegions();
   }
@@ -128,7 +145,14 @@
       input.oninput = input.onchange = () => touched.add(field.key);
       controls.set(field.key, input);
       box.append(label, input);
-      if (field.key === "PBF_REGIONS") regionPicker(box, input);
+      if (field.key === "PBF_REGIONS") regionPicker(box, input, data);
+      if (field.key === "BUILD_OUTPUT" && data.build_output) {
+        const adopt = make("button", "Ausgabeordner aus --output übernehmen");
+        adopt.type = "button";
+        adopt.disabled = input.disabled;
+        adopt.onclick = () => { input.value = data.build_output; touched.add(field.key); };
+        box.append(adopt);
+      }
       if (field.dynamic) {
         const help = make("p", "Wert wird durch Shell-Code bestimmt und hier nicht ausgewertet. Eine Eingabe überschreibt dessen Ergebnis am Dateiende; der ursprüngliche Ausdruck bleibt erhalten.");
         help.className = "muted";
