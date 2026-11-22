@@ -154,6 +154,8 @@ class Handler(BaseHTTPRequestHandler):
                 self.send(200, self.server.regions.listing(refresh=query.get('refresh') == '1'))
             elif path == '/api/jobs':
                 self.send(200, self.server.jobs.listing())
+            elif path == '/api/settings':
+                self.send(200, self.server.jobs.settings())
             elif path.startswith('/artifact/'):
                 _, _, ident, kind = path.split('/')
                 self.file(project.artifact(ident, kind))
@@ -188,6 +190,8 @@ class Handler(BaseHTTPRequestHandler):
                 result = self.server.config.save(body['revision'], body['updates'])
             elif path == '/api/pbf/delete' and set(body) == {'name', 'revision'}:
                 result = self.server.jobs.delete_pbf(body['name'], body['revision'])
+            elif path == '/api/settings' and set(body) == {'retention_days'}:
+                result = self.server.jobs.save_settings(body['retention_days'])
             elif path == '/api/shutdown' and not body:
                 self.server.jobs.prepare_shutdown()
                 self.send(200, {'ok': True})
@@ -203,7 +207,7 @@ class Handler(BaseHTTPRequestHandler):
             else:
                 self.send(404, {'error': 'Nicht gefunden'})
                 return
-            self.send(200 if path in {'/api/config', '/api/pbf/delete'} else 202, result)
+            self.send(200 if path in {'/api/config', '/api/pbf/delete', '/api/settings'} else 202, result)
         except ConfigConflict as exc:
             self.send(409, {'error': str(exc)})
         except (OSError, ValueError, KeyError, TypeError) as exc:
