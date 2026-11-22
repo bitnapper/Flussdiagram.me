@@ -112,5 +112,13 @@ def test_area_event_uses_fish_symbol_and_existing_visibility_option(tmp_path, ba
     model=build_river_model(data,build_graph(data,'Q1'),'Q1')
     output=tmp_path/'fish.svg'
     render_svg(model,output,show_fish_passes=shown,backend=backend,rust_command=worker)
-    symbols=[e for e in ET.parse(output).getroot().iter() if 'fish-pass-symbol' in e.get('class','').split()]
+    def visible_elements(element):
+        # Definitions are shared resources, not an additional visible event.
+        if element.tag == '{http://www.w3.org/2000/svg}defs':
+            return
+        yield element
+        for child in element:
+            yield from visible_elements(child)
+    symbols=[e for e in visible_elements(ET.parse(output).getroot())
+             if 'fish-pass-symbol' in e.get('class','').split()]
     assert len(symbols)==int(shown)
