@@ -496,11 +496,14 @@ function jobTitle(job) {
   return `${action}${job.identity ? ` · ${job.identity}` : ""}${job.regions ? ` · ${job.regions.join(", ")}` : ""}`;
 }
 function taskMonitor() {
+  if (state.stopped) return;
   const active = state.jobs.filter(activeJob);
-  const signature = JSON.stringify([state.jobsError, state.pbf.loaded,
+  const signature = JSON.stringify([state.jobsError, state.pbf.loaded, state.stopPending,
     active.map(job => [job.id, job.status, job.cancel_requested, jobTitle(job)])]);
   if (signature === state.monitorSignature) return;
   state.monitorSignature = signature;
+  globalThis.RIVERFAHRPLAN_ADMIN_CONFIG?.setBusy(!!state.jobsError || !state.pbf.loaded || active.length > 0);
+  $("console-stop").disabled = !!state.stopPending || !!state.jobsError || !state.pbf.loaded || active.length > 0;
   $("task-status").textContent = state.jobsError ? "Auftragsstatus unbekannt"
     : active.length ? `${active.length} ${active.length === 1 ? "Auftrag aktiv" : "Aufträge aktiv"}`
     : state.pbf.loaded ? "Keine laufenden Aufträge" : "Auftragsstatus wird geladen …";
@@ -522,6 +525,7 @@ function selectLog(job, reveal = false) {
 }
 
 async function jobs() {
+  if (state.stopped) return;
   const generation = ++state.jobsGeneration;
   let data;
   try {
@@ -848,6 +852,29 @@ $("build-start").onclick = async () => {
   await submit($("build-start"), "build", null, { mode, replace: mode === "full" });
   $("build-replace").checked = false;
   buildControls();
+};
+
+$("console-stop").onclick = async () => {
+  if (state.stopped || state.stopPending || $("console-stop").disabled) return;
+  if (!confirm("Lokale Admin-Konsole beenden? Die Webseite kann danach geschlossen werden.")) return;
+  state.stopPending = true;
+  taskMonitor();
+  try {
+    await request("/api/shutdown", {});
+    state.stopped = true;
+    ++state.jobsGeneration;
+    $("task-status").textContent = "Konsole beendet";
+    $("active-tasks").replaceChildren();
+    $("console-stop").disabled = true;
+    $("refresh").disabled = true;
+    for (const button of document.querySelectorAll("[data-tab]")) button.disabled = true;
+    for (const id of ["inspect", "jobs", "config"]) $(id).hidden = true;
+    notice("Admin-Konsole beendet. Du kannst dieses Browser-Tab schließen.");
+  } catch (error) {
+    state.stopPending = false;
+    taskMonitor();
+    notice(error.message);
+  }
 };
 document
   .querySelectorAll("[data-tab]")

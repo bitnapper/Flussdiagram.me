@@ -377,7 +377,7 @@ für Python der bisherige Standard 14 und für Rust `auto`.
 **Änderungen speichern** prüft Werte und Kombinationen, schreibt geänderte
 Zuweisungen als sicher zitierte Shell-Werte und erhält Kommentare sowie zusätzliche
 Einstellungen. Bevor eine bestehende Datei ersetzt wird, wird daneben eine
-Sicherung mit dem Präfix `<Dateiname>.admin-backup-` und privaten Leserechten
+datierte Sicherung mit dem Präfix `<Dateiname>.admin-backup-` und privaten Leserechten
 angelegt. Neue Konfigurationen erhalten ebenfalls private Dateirechte.
 Zwischenzeitliche Dateiänderungen führen zu einem Konflikt; der Entwurf bleibt
 im Formular erhalten. **Datei neu laden** verwirft den Entwurf ausdrücklich und
@@ -532,3 +532,28 @@ unterbrochenen und abgeschlossenen Aufgaben. Fehlgeschlagene und unterbrochene
 Aufträge sind rot markiert; laufende und wartende blau. Die Statuswörter bleiben
 zusätzlich sichtbar. Die Darstellung ändert weder Auftragsausführung noch
 Abbruch- oder Übernahmefunktionen.
+
+## Lokale Wartung
+
+Unter **Build-Einstellungen → Lokale PBF-Dateien** lässt sich eine einzelne Datei
+nach Bestätigung dauerhaft entfernen. Der Dateistand wird vor dem Löschen erneut
+geprüft. Geänderte Dateien, Symlinks, beliebige Pfade sowie laufende oder wartende
+Aufträge sperren den Vorgang. Die gemeinsame PBF-Sperre schützt zusätzlich vor
+gleichzeitigen Builds und Updates anderer Admin-Konsolen. Konfiguration und Build
+werden nicht verändert; ein späteres PBF-Update kann den Extrakt erneut laden.
+Ungespeicherte Formulareingaben bleiben beim Aktualisieren der Dateiliste erhalten.
+
+**Konsole beenden** im Header beendet nach Bestätigung den lokalen HTTP-Server
+und die Auftragsverwaltung. Während Aufgaben laufen, warten oder der Status
+unbekannt ist, bleibt der Button gesperrt. Auch der Server prüft die Warteschlange
+erneut und weist das Beenden bei aktiven Aufgaben ab. Laufende Aufgaben werden
+dadurch nicht automatisch abgebrochen. Nach erfolgreichem Beenden kann das
+Browser-Tab geschlossen werden.
+
+Konfigurationsänderungen sichern den vorherigen Inhalt unter
+`<Dateiname>.admin-backup-<ISO-8601-Zeitpunkt-in-UTC>-<Kennung>` mit privaten
+Dateirechten. Nach erfolgreichem Speichern bleiben die drei neuesten regulären
+Admin-Sicherungen erhalten; ältere werden entfernt, einschließlich der bisherigen
+undatierten Admin-Sicherungen. Symlinks und andere Dateien bleiben erhalten.
+Scheitert das Entfernen alter Sicherungen, meldet das Formular dies ausdrücklich;
+die Konfiguration ist dann trotzdem gespeichert.

@@ -125,7 +125,7 @@ let pollJobs, failJobs = false, controlledPbf = false, releaseStart = null, rele
 let jobs = [],
   posted = null,
   geometryCount = 0;
-let rejectPbfStart = false;
+let rejectPbfStart = false, confirmStop = true, rejectStop = false, shutdownPosts = 0;
 const result = (data) => ({
   ok: true,
   json: async () => data,
@@ -133,6 +133,12 @@ const result = (data) => ({
 });
 async function fetch(url, options) {
   const path = new URL(url, "http://test.local");
+  if (path.pathname === "/api/shutdown") {
+    ++shutdownPosts;
+    assert.equal(options.headers["X-CSRF-Token"],"csrf");
+    assert.deepEqual(JSON.parse(options.body),{});
+    return rejectStop ? {ok:false,status:400,json:async()=>({error:"Konsole nicht beendet: Zuerst Aufträge abschließen"})} : result({ok:true});
+  }
   if (path.pathname === "/api/summary")
     return result({
       build: "/test/dist",
@@ -308,6 +314,7 @@ const L = {
 };
 const context = {
   document,
+  confirm: () => confirmStop,
   L,
   fetch,
   Option,
@@ -604,6 +611,8 @@ async function until(predicate) {
   jobs.unshift(buildTask,uploadTask,failedTask);
   await pollJobs();
   assert.match(ids.get("task-status").textContent,/2 Aufträge aktiv/);
+  assert.equal(ids.get("console-stop").disabled,true);
+  await ids.get("console-stop").onclick(); assert.equal(shutdownPosts,0);
   assert.match(ids.get("active-tasks").textContent,/Inkrementeller Build.*Läuft/);
   assert.match(ids.get("active-tasks").textContent,/Upload prüfen.*Wartend/);
   assert.match(ids.get("job-list").textContent,/Laufend & wartend/);
@@ -639,6 +648,24 @@ async function until(predicate) {
   await pollJobs();
   assert.match(ids.get("task-status").textContent,/Keine laufenden Aufträge/);
   assert.equal(ids.get("active-tasks").children.length,0);
+
+
+  assert.equal(ids.get("console-stop").disabled,false);
+  confirmStop=false; await ids.get("console-stop").onclick();
+  assert.equal(shutdownPosts,0);
+  confirmStop=true; rejectStop=true;
+  await ids.get("console-stop").onclick();
+  assert.match(ids.get("notice").textContent,/Zuerst Aufträge/);
+  assert.equal(ids.get("console-stop").disabled,false);
+  rejectStop=false;
+  await ids.get("console-stop").onclick();
+  assert.equal(shutdownPosts,2);
+  assert.match(ids.get("task-status").textContent,/Konsole beendet/);
+  assert.equal(ids.get("console-stop").disabled,true);
+  assert.equal(ids.get("jobs").hidden,true);
+  assert.equal(ids.get("inspect").hidden,true);
+  await pollJobs();
+  assert.match(ids.get("task-status").textContent,/Konsole beendet/);
 
   console.log(
     "Admin UI fixture flow passed: selection, geometry, preview job, log, filters.",

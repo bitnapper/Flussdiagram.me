@@ -23,6 +23,7 @@
         <strong id="task-status">Auftragsstatus wird geladen …</strong>
         <div id="active-tasks"></div>
       </div>
+      <button id="console-stop" class="secondary" type="button" disabled>Konsole beenden</button>
       <span class="local"><i></i> Nur auf diesem Rechner</span>
     </header>
     <div class="workspace">
@@ -175,6 +176,12 @@
         <p class="muted">Nicht gesetzte Werte zeigen die Skript-Standards. Umgebungsvariablen
           und spätere Kommandozeilenargumente können diese Vorgaben verändern.</p>
         <p id="config-notice" role="status" aria-live="polite"></p>
+        <section aria-label="Lokale PBF-Dateien verwalten">
+          <h3>Lokale PBF-Dateien</h3>
+          <p class="muted">Löschen entfernt nur die ausgewählte lokale Datei. Ein späteres Update lädt sie erneut. Während Aufträge laufen oder warten ist Löschen gesperrt.</p>
+          <ul id="pbf-files-list"></ul>
+          <p id="pbf-delete-status" role="status" aria-live="polite"></p>
+        </section>
         <form id="config-form">
           <div id="config-fields" class="config-fields"></div>
           <button id="config-save" type="submit" disabled>Änderungen speichern</button>

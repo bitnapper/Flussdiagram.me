@@ -9,6 +9,8 @@ from pathlib import Path
 import shutil
 import shlex
 import signal
+import stat
+import re
 import subprocess
 import sys
 import tempfile
@@ -545,6 +547,35 @@ class JobManager:
             if name != 'output.log' and Path(name).suffix not in {'.svg', '.csv', '.json', '.md', '.qs'}:
                 raise ValueError('Dateityp nicht freigegeben')
             return safe_file(self.directory / job_id, name)
+
+    def delete_pbf(self, name, revision):
+        from .admin_config import pbf_inventory, pbf_revision
+        if (not isinstance(name, str) or not re.fullmatch(r'[A-Za-z0-9][A-Za-z0-9._-]*[.]osm[.]pbf', name)
+                or not isinstance(revision, str) or len(revision) > 256):
+            raise ValueError('Gültiger PBF-Dateiname und Dateistand erforderlich')
+        if not self.project_root:
+            raise ValueError('PBF-Verzeichnis benötigt --project-root')
+        with self.condition:
+            if self.stopping or any(j['status'] in {'queued', 'running'} for j in self.jobs.values()):
+                raise ValueError('PBF-Dateien erst nach Abschluss aller Aufträge löschen')
+            with pbf_update_lock(self.project_root):
+                directory = self.project_root / 'var/pbf'
+                fd = os.open(directory, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+                try:
+                    info = os.stat(name, dir_fd=fd, follow_symlinks=False)
+                    if not stat.S_ISREG(info.st_mode) or pbf_revision(info) != revision:
+                        raise ValueError('PBF-Datei wurde geändert. Dateiliste neu laden und erneut prüfen.')
+                    os.unlink(name, dir_fd=fd)
+                finally:
+                    os.close(fd)
+                return dict(pbf_files=pbf_inventory(directory))
+
+    def prepare_shutdown(self):
+        with self.condition:
+            if any(j['status'] in {'queued', 'running'} for j in self.jobs.values()):
+                raise ValueError('Konsole nicht beendet: Zuerst laufende und wartende Aufträge abschließen oder abbrechen.')
+            self.stopping = True
+            self.condition.notify_all()
 
     def close(self):
         with self.condition:

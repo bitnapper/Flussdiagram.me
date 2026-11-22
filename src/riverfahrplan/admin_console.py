@@ -9,6 +9,7 @@ import mimetypes
 import os
 from pathlib import Path
 import secrets
+import threading
 import re
 from urllib.parse import parse_qs, unquote, urlsplit
 import webbrowser
@@ -185,6 +186,13 @@ class Handler(BaseHTTPRequestHandler):
                 if not self.server.config or set(body) != {'revision', 'updates'}:
                     raise ValueError('Build-Konfiguration ist nicht verfügbar oder Anfrage ungültig')
                 result = self.server.config.save(body['revision'], body['updates'])
+            elif path == '/api/pbf/delete' and set(body) == {'name', 'revision'}:
+                result = self.server.jobs.delete_pbf(body['name'], body['revision'])
+            elif path == '/api/shutdown' and not body:
+                self.server.jobs.prepare_shutdown()
+                self.send(200, {'ok': True})
+                threading.Thread(target=self.server.shutdown, name='admin-shutdown', daemon=True).start()
+                return
             elif path == '/api/jobs':
                 if set(body) - {'action', 'identity', 'options'}:
                     raise ValueError('Unbekanntes Auftragsfeld')
@@ -195,7 +203,7 @@ class Handler(BaseHTTPRequestHandler):
             else:
                 self.send(404, {'error': 'Nicht gefunden'})
                 return
-            self.send(200 if path == '/api/config' else 202, result)
+            self.send(200 if path in {'/api/config', '/api/pbf/delete'} else 202, result)
         except ConfigConflict as exc:
             self.send(409, {'error': str(exc)})
         except (OSError, ValueError, KeyError, TypeError) as exc:

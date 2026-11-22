@@ -356,3 +356,37 @@ def test_change_during_save_keeps_external_file(config, monkeypatch):
     monkeypatch.setattr(config, 'read', concurrent_edit)
     with pytest.raises(ConfigConflict): config.save(revision, {'BUILD_JOBS': '2'})
     assert config.path.read_text() == 'BUILD_OUTPUT=dist-external\n'
+
+
+def test_dated_backup_rotation_keeps_three_private_versions(config):
+    import re
+    legacy = config.path.with_name(config.path.name + '.admin-backup-legacy')
+    legacy.write_text('old backup')
+    os.utime(legacy, (0, 0))
+    target = config.path.parent / 'unrelated.txt'
+    target.write_text('keep')
+    link = config.path.with_name(config.path.name + '.admin-backup-link')
+    link.symlink_to(target)
+    for value in range(2, 7):
+        config.save(config.snapshot()['revision'], {'BUILD_JOBS': str(value)})
+    backups = [p for p in config.path.parent.iterdir()
+               if p.name.startswith(config.path.name + '.admin-backup-') and not p.is_symlink()]
+    assert len(backups) == 3 and not legacy.exists()
+    assert link.is_symlink() and target.read_text() == 'keep'
+    assert sorted(parse(p.read_text())[1]['BUILD_JOBS'] for p in backups) == ['3', '4', '5']
+    for backup in backups:
+        assert stat_mode(backup) == 0o600
+        assert re.search(r'T[0-9]{2}:[0-9]{2}:[0-9]{2}[.][0-9]{6}Z-', backup.name)
+    names = {p.name for p in backups}
+    assert not config.save(config.snapshot()['revision'], {})['saved']
+    assert names == {p.name for p in config.path.parent.iterdir()
+                     if p.name.startswith(config.path.name + '.admin-backup-') and not p.is_symlink()}
+
+
+def test_backup_cleanup_failure_reports_saved_file_with_warning(config, monkeypatch):
+    def fail():
+        raise OSError('fixture cleanup failure')
+    monkeypatch.setattr(config, 'trim_backups', fail)
+    result = config.save(config.snapshot()['revision'], {'BUILD_JOBS': '2'})
+    assert result['saved'] and parse(config.path.read_text())[1]['BUILD_JOBS'] == '2'
+    assert any('fixture cleanup failure' in warning for warning in result['warnings'])
