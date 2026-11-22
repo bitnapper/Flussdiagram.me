@@ -162,6 +162,19 @@
           <button id="upload-start" class="secondary" disabled>Website hochladen</button>
           <p id="upload-status" role="status" aria-live="polite">Auftragsstatus wird geladen …</p>
         </section>
+        <section aria-label="Aufbewahrung der Aufträge">
+          <h3>Aufbewahrung</h3>
+          <p>Abgeschlossene Aufträge samt Protokollen, Vorschauen und Exporten werden nach dieser Frist automatisch gelöscht.
+            Laufende und wartende Aufträge sowie ihre benötigten Ergebnisse bleiben erhalten.
+            Änderungen gelten sofort, auch für bisherige Aufträge.</p>
+          <p id="job-directory" class="muted"></p>
+          <form id="job-retention-form">
+            <label for="job-retention-days">Aufbewahrungszeit in Tagen</label>
+            <input id="job-retention-days" type="number" min="1" max="3650" step="1" value="6" required disabled />
+            <button id="job-retention-save" type="submit" class="secondary" disabled>Aufbewahrung speichern</button>
+          </form>
+          <p id="job-retention-notice" role="status" aria-live="polite"></p>
+        </section>
         <div id="job-list"></div>
 
       </section>

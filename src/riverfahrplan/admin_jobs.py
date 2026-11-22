@@ -1,6 +1,6 @@
 """Bounded local jobs; outputs are staged outside the published build."""
 from contextlib import contextmanager, ExitStack, nullcontext
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 import fcntl
 from hashlib import sha256
 import json
@@ -15,7 +15,7 @@ import subprocess
 import sys
 import tempfile
 import threading
-import uuid
+import time
 
 from .admin_reports import identity, safe_file
 
@@ -98,6 +98,9 @@ class JobManager:
         self.current = None
         self.stopping = False
         self.jobs = {}
+        self.retention_days = 6
+        self.cleanup_error = None
+        self.next_cleanup = 0
         state = self.directory / 'jobs.json'
         try:
             if state.exists():
@@ -105,6 +108,7 @@ class JobManager:
                 if (data.get('schema_version') != 1 or data.get('build') != str(project.root)
                         or not isinstance(data.get('jobs'), list)):
                     raise ValueError('Ungültiger Auftragsbestand')
+                self.retention_days = self.validate_retention(data.get('retention_days', 6))
                 for job in data['jobs']:
                     if not isinstance(job, dict) or not self.valid_id(job.get('id')):
                         raise ValueError('Ungültige Auftragskennung')
@@ -131,6 +135,7 @@ class JobManager:
                 if job['action'] == 'publish_svg':
                     self._svg_receipt(job)
             self._save()
+            self.cleanup(force=True)
         except Exception:
             self.file_lock.close()
             raise
@@ -139,10 +144,105 @@ class JobManager:
 
     @staticmethod
     def valid_id(value):
-        return isinstance(value, str) and len(value) == 32 and all(c in '0123456789abcdef' for c in value)
+        if not isinstance(value, str):
+            return False
+        if re.fullmatch(r'[0-9a-f]{32}', value):
+            return True  # Existing job folders and saved source references remain valid.
+        if not re.fullmatch(r'\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{6}Z', value):
+            return False
+        try:
+            datetime.fromisoformat(value.replace('Z', '+00:00'))
+            return True
+        except ValueError:
+            return False
+
+    def new_id(self):
+        stamp = datetime.now(timezone.utc)
+        while True:
+            ident = stamp.isoformat(timespec='microseconds').replace('+00:00', 'Z')
+            path = self.directory / ident
+            if ident not in self.jobs and not path.exists() and not path.is_symlink():
+                return ident
+            stamp += timedelta(microseconds=1)
+
+    @staticmethod
+    def validate_retention(days):
+        if type(days) is not int or not 1 <= days <= 3650:
+            raise ValueError('Aufbewahrungszeit muss zwischen 1 und 3650 ganzen Tagen liegen')
+        return days
+
+    def settings(self):
+        with self.condition:
+            return dict(retention_days=self.retention_days, directory=str(self.directory), cleanup_error=self.cleanup_error)
+
+    def save_settings(self, days):
+        days = self.validate_retention(days)
+        with self.condition:
+            previous, self.retention_days = self.retention_days, days
+            try:
+                self._save()
+            except OSError:
+                self.retention_days = previous
+                raise
+            self.cleanup(force=True)
+            self.condition.notify_all()
+            return self.settings()
+
+    def cleanup(self, *, force=False):
+        """Expire finished jobs only; keep active jobs and their source chain."""
+        with self.condition:
+            if not force and time.monotonic() < self.next_cleanup:
+                return
+            self.next_cleanup = time.monotonic() + 3600
+            protected = {ident for ident, job in self.jobs.items() if job['status'] in {'queued', 'running'}}
+            if self.current:
+                protected.add(self.current)
+            pending = list(protected)
+            while pending:
+                source = self.jobs.get(pending.pop(), {}).get('options', {}).get('source_job')
+                if source in self.jobs and source not in protected:
+                    protected.add(source)
+                    pending.append(source)
+            cutoff = datetime.now(timezone.utc) - timedelta(days=self.retention_days)
+            removed, errors = [], []
+            for ident, job in list(self.jobs.items()):
+                if ident in protected or not self.valid_id(ident):
+                    continue
+                directory = self.directory / ident
+                if directory.is_symlink():
+                    errors.append(f'{ident}: Auftragsordner ist ein Symlink')
+                    continue
+                if directory.exists():
+                    try:
+                        value = job.get('finished') or job['created']
+                        if not isinstance(value, str):
+                            continue
+                        finished = datetime.fromisoformat(value.replace('Z', '+00:00'))
+                        if finished.tzinfo is None or finished >= cutoff:
+                            continue
+                    except (ValueError, KeyError, TypeError):
+                        continue
+                    try:
+                        shutil.rmtree(directory)
+                    except OSError as exc:
+                        errors.append(f'{ident}: {exc}')
+                        continue
+                removed.append(directory)
+                del self.jobs[ident]
+            self.cleanup_error = '; '.join(errors) or None
+            if removed:
+                with self.project.lock:
+                    self.project.report_paths = [p for p in self.project.report_paths
+                        if not any(p.is_relative_to(directory) for directory in removed)]
+                    self.project.stamp = None
+                try:
+                    self._save()
+                except OSError as exc:
+                    self.cleanup_error = '; '.join([*errors, f'Auftragsbestand nicht gespeichert: {exc}'])
 
     def _save(self):
-        content = json.dumps({'schema_version': 1, 'build': str(self.project.root), 'jobs': list(self.jobs.values())}, ensure_ascii=False)
+        content = json.dumps({'schema_version': 1, 'build': str(self.project.root), 'retention_days': self.retention_days,
+                              'jobs': list(self.jobs.values())}, ensure_ascii=False)
         with tempfile.NamedTemporaryFile(mode='w', encoding='utf-8', dir=self.directory, delete=False) as stream:
             temporary = Path(stream.name)
             stream.write(content)
@@ -296,7 +396,7 @@ class JobManager:
                 raise ValueError(f'Ein {label} wartet bereits oder läuft noch. Erst nach Abschluss erneut starten.')
             if self.stopping or sum(j['status'] in {'queued', 'running'} for j in self.jobs.values()) >= 20:
                 raise ValueError('Die Auftragswarteschlange ist voll oder wird beendet')
-            job = dict(id=uuid.uuid4().hex, action=action, identity=ident, options=options,
+            job = dict(id=self.new_id(), action=action, identity=ident, options=options,
                        status='queued', created=now(), error=None, returncode=None)
             if regions is not None:
                 job['regions'] = regions
@@ -409,9 +509,12 @@ class JobManager:
     def _worker(self):
         while True:
             with self.condition:
-                self.condition.wait_for(lambda: self.stopping or any(j['status'] == 'queued' for j in self.jobs.values()))
+                self.condition.wait_for(lambda: self.stopping or any(j['status'] == 'queued' for j in self.jobs.values()), timeout=3600)
                 if self.stopping:
                     return
+                self.cleanup()
+                if not any(j['status'] == 'queued' for j in self.jobs.values()):
+                    continue
                 job = next(j for j in self.jobs.values() if j['status'] == 'queued')
                 job.update(status='running', started=now())
                 self.current = job['id']

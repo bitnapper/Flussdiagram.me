@@ -133,6 +133,15 @@ const result = (data) => ({
 });
 async function fetch(url, options) {
   const path = new URL(url, "http://test.local");
+  if (path.pathname === "/api/settings") {
+    const settings = {retention_days:6,directory:"/test/dist-admin",cleanup_error:null};
+    if (options?.method === "POST") {
+      assert.equal(options.headers["X-CSRF-Token"],"csrf");
+      assert.deepEqual(JSON.parse(options.body),{retention_days:12});
+      settings.retention_days = 12;
+    }
+    return result(settings);
+  }
   if (path.pathname === "/api/shutdown") {
     ++shutdownPosts;
     assert.equal(options.headers["X-CSRF-Token"],"csrf");
@@ -342,6 +351,14 @@ async function until(predicate) {
 }
 (async () => {
   await until(() => ids.get("record-list").children.length === 2);
+  tabs.find(e => e.dataset.tab === "jobs").onclick();
+  await until(() => ids.get("job-retention-days").value === "6");
+  assert.equal(ids.get("job-retention-days").value,"6");
+  assert.match(ids.get("job-directory").textContent,/dist-admin/);
+  ids.get("job-retention-days").value = "12";
+  await ids.get("job-retention-form").onsubmit({preventDefault(){}});
+  assert.equal(ids.get("job-retention-days").value,"12");
+  assert.match(ids.get("job-retention-notice").textContent,/gespeichert/);
   assert.match(ids.get("result-count").textContent, /2 Treffer/);
   const failed = ids.get("record-list").children.find(e => e.textContent.includes("Fehlerfall"));
   await failed.onclick();

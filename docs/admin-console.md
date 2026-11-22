@@ -144,6 +144,34 @@ innerhalb des Builds wird abgelehnt. Dieses Verzeichnis gehört genau einem
 Build und wird gegen eine zweite Konsole gesperrt. Aufträge werden nacheinander
 ausgeführt; maximal 20 können gleichzeitig warten oder laufen.
 
+### Auftragsordner und Aufbewahrung
+
+Neue Aufträge verwenden ISO-8601-Zeitstempel in UTC als Ordnernamen und Kennung,
+zum Beispiel `2026-11-22T19:45:12.123456Z`. Damit sind die Unterordner zeitlich
+sortierbar. Bestehende Hash-Kennungen bleiben gültig, damit gespeicherte
+Übernahmebezüge erhalten bleiben.
+
+Unter **Aufträge → Aufbewahrung** lässt sich die Aufbewahrungszeit einstellen.
+Standard sind **6 Tage**, zulässig sind 1 bis 3650 ganze Tage. Die Einstellung
+wird im jeweiligen Admin-Auftragsordner in `jobs.json` gespeichert und bleibt
+bei einem Neustart erhalten. Sie ist unabhängig von der Build-Konfiguration.
+
+Die Frist beginnt mit dem Auftragsabschluss; bei älteren Beständen ohne
+Abschlusszeit wird die Erstellungszeit verwendet. Abgelaufene abgeschlossene,
+fehlgeschlagene, abgebrochene und unterbrochene Aufträge werden samt Protokollen,
+Vorschauen, Exporten, SVG-Sicherungen und Historieneintrag gelöscht. Auch noch
+nicht übernommene Vorschauen unterliegen dieser Frist. Laufende und wartende
+Aufträge sowie ihre transitiv benötigten Quellaufträge sind geschützt.
+
+Die Bereinigung erfolgt beim Start, beim Speichern der Aufbewahrungszeit sowie
+im Leerlauf stündlich und vor weiteren Aufträgen, höchstens einmal pro Stunde.
+Eine verkürzte Frist gilt beim Speichern sofort, auch für bisherige Hash-Ordner.
+Manuell gelöschte Auftragsordner werden beim nächsten Bereinigen auch aus der
+Historie entfernt. Unbekannte Ordner und Symlink-Ordner werden nicht verfolgt
+oder gelöscht; Löschfehler werden in den Aufbewahrungseinstellungen angezeigt.
+Die veröffentlichten Builddaten, PBF-Dateien und Build-Konfigurationssicherungen
+werden durch diese Aufbewahrung nicht verändert.
+
 Browser schließen oder neu laden beendet keinen Auftrag. Abbrechen beendet die
 Prozessgruppe einschließlich des Rust-Unterprozesses. Bestehende native
 Build-Sperren werden beim Auftrag berücksichtigt. Nach unerwartetem Ende stehen
