@@ -15,7 +15,7 @@ import webbrowser
 
 from .admin_jobs import JobManager
 from .admin_reports import AdminProject, bounds
-from .admin_config import ConfigEditor, ConfigConflict
+from .admin_config import ConfigEditor, ConfigConflict, pbf_inventory
 from .admin_regions import GeofabrikRegions
 
 
@@ -110,6 +110,7 @@ class Handler(BaseHTTPRequestHandler):
                         upload_enabled=self.server.jobs.upload_enabled,
                         upload_source=str(project.site),
                         pbf_update_enabled=self.server.jobs.pbf_update_enabled,
+                        pbf_files=pbf_inventory(self.server.jobs.project_root / 'var/pbf') if self.server.jobs.project_root else [],
                         pbf_directory=str(self.server.jobs.project_root / 'var/pbf') if self.server.jobs.project_root else None))
             elif path == '/api/records':
                 rows = project.filtered(query)
@@ -230,7 +231,8 @@ def main(argv=None):
                 recover(root)
         project = AdminProject(args.output, args.report, allow_missing=True)
         from .project_paths import default_config_path
-        config = ConfigEditor(args.config or os.environ.get('RIVERFAHRPLAN_CONFIG') or default_config_path(args.project_root), project.root)
+        config = ConfigEditor(args.config or os.environ.get('RIVERFAHRPLAN_CONFIG') or default_config_path(args.project_root), project.root,
+                              project_root=args.project_root)
         if config.initialize(project.root):
             print(f'Build-Konfiguration angelegt: {config.path}', flush=True)
         jobs = JobManager(project, args.state_dir, args.rust_command, pbf_inputs=args.pbf_input,

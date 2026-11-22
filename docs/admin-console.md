@@ -335,6 +335,12 @@ Dateirechten an. `BUILD_OUTPUT` verweist dabei auf den mit `--output` geöffnete
 Ordner; `PBF_REGIONS` startet mit `europe/dach`. Vorhandene Dateien, auch leere,
 werden nicht überschrieben.
 
+Auch bei bestehenden Konfigurationen ohne `BUILD_OUTPUT` zeigt das Formular den
+mit `--output` geöffneten Ordner und schreibt ihn beim Speichern ausdrücklich fest.
+Ein bereits eingetragener, abweichender Ausgabeordner bleibt erhalten und wird
+als Abweichung angezeigt. **Ausgabeordner aus --output übernehmen** übernimmt den
+geöffneten Ordner in den Entwurf; anschließend **Änderungen speichern** klicken.
+
 Bei den Geofabrik-Extrakten bietet ein filterbares Dropdown die verfügbaren
 Bereiche aus `https://download.geofabrik.de/index-v1.json` an. **Hinzufügen**
 übernimmt einen Bereich in die durch Leerzeichen getrennte Auswahl; erst
@@ -344,6 +350,21 @@ des Formulars geladen und für 24 Stunden unter `var/cache/geofabrik-regions.jso
 zwischengespeichert. **Bereiche aktualisieren** lädt sie erneut. Ohne Netz bleibt
 eine vorhandene Liste verfügbar; die manuelle Eingabe funktioniert auch ohne Cache.
 Das Laden der Liste und die Auswahl starten keinen PBF-Download oder Build.
+
+Das Formular zeigt außerdem die unter `<Projektverzeichnis>/var/pbf` vorhandenen
+PBF-Dateien mit ihrer Größe. Im Dropdown werden passende lokale Dateinamen
+markiert; unter der Auswahl steht, welche gewählten Extrakte lokal vorhanden sind
+und welche beim Update erst heruntergeladen werden. Leere Dateien zählen nicht
+als vorhandener Download; temporäre Download-Dateien und Symlinks werden nicht
+als lokale Extrakte angeboten. Die Anzeige prüft Dateinamen und Größe, nicht den
+Inhalt oder die Aktualität der PBF. **Datei neu laden** aktualisiert diese Ansicht.
+Auch der Auftragsbereich zeigt den lokalen PBF-Bestand.
+
+Wird eine PBF-Update-Anfrage abgelehnt, bleibt die konkrete Fehlermeldung am
+Update-Button sichtbar, auch wenn spätere Statusabfragen erfolgreich sind.
+Erst eine neue Start- oder Abbruchanfrage setzt diesen Hinweis zurück. Eine
+verlorene Antwort wird weiterhin mit der Auftragsliste abgeglichen, bevor ein
+erneuter Start zugelassen wird.
 
 Das Formular unterstützt die in `config/build.conf.example` verwendeten
 Einstellungen: Geofabrik-Extrakte, Ausgabeordner, Build-Engine, Workerzahl,

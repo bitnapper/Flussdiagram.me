@@ -173,7 +173,7 @@ async function summary() {
   state.pbf.enabled = data.pbf_update_enabled === true;
   pbfControls();
   $("pbf-target").textContent = data.pbf_update_enabled
-    ? `PBF-Verzeichnis: ${data.pbf_directory}`
+    ? `PBF-Verzeichnis: ${data.pbf_directory}. Vorhanden: ${(data.pbf_files || []).map(file => file.name).join(", ") || "keine PBF-Dateien"}.`
     : "Nicht verfügbar: Konsole im Projekt-Checkout starten oder --project-root angeben.";
   const counts = data.counts,
     problems = Object.entries(counts)
@@ -660,12 +660,14 @@ function pbfControls() {
   $("pbf-progress").hidden = !active;
   $("pbf-status").textContent = pbf.pollError
     ? `Status derzeit nicht abrufbar. ${jobStatusError()}Die Anzeige wird erneut aktualisiert.`
+    : pbf.error && !active ? `PBF-Aktion fehlgeschlagen: ${pbf.error}`
     : pbf.pending === "start" ? "PBF-Update wird angefordert."
     : active && (job.cancel_requested || pbf.pending === "cancel") ? "Abbruch angefordert. Der Prozess wird beendet."
     : job?.status === "queued" ? "PBF-Update wartet in der Auftragsliste."
     : job?.status === "running" ? "PBF-Update läuft."
     : job ? `PBF-Update: ${labels[job.status] || job.status}.${job.error ? " " + job.error : ""}`
     : pbf.loaded ? "Kein PBF-Update aktiv." : "Auftragsstatus wird geladen …";
+  if (pbf.error && active) $("pbf-status").textContent += ` Letzte Anfrage: ${pbf.error}`;
   $("pbf-log").hidden = !job;
 }
 async function pbfLog() {
@@ -702,6 +704,7 @@ $("pbf-update").onclick = async () => {
   if (pbf.pending || (pbfActive() && pbf.job.cancel_requested)) return;
   if (!pbfActive() && (!pbf.enabled || !pbf.loaded || pbf.pollError)) return;
   pbf.pending = pbfActive() ? "cancel" : "start";
+  pbf.error = null;
   pbfControls();
   try {
     if (pbf.pending === "cancel") {
@@ -721,6 +724,7 @@ $("pbf-update").onclick = async () => {
     await jobs();
   } catch (error) {
     // A lost POST response may still have created/cancelled a job. Resync before allowing another start.
+    pbf.error = error.message;
     pbf.pollError = true;
     ++state.jobsGeneration;
     try { await jobs(); } catch (_) { /* Keep status unknown until a later poll succeeds. */ }

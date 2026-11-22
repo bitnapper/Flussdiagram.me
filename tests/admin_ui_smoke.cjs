@@ -125,6 +125,7 @@ let pollJobs, failJobs = false, controlledPbf = false, releaseStart = null, rele
 let jobs = [],
   posted = null,
   geometryCount = 0;
+let rejectPbfStart = false;
 const result = (data) => ({
   ok: true,
   json: async () => data,
@@ -146,6 +147,7 @@ async function fetch(url, options) {
       upload_source: "/test/dist/site",
       pbf_update_enabled: true,
       pbf_directory: "/test/var/pbf",
+      pbf_files: [{name:"dach-latest.osm.pbf",bytes:1048576}],
     });
   if (path.pathname === "/api/records") {
     let rows = allRows.filter(
@@ -211,6 +213,8 @@ async function fetch(url, options) {
   if (path.pathname === "/api/jobs" && options?.method === "POST") {
     assert.equal(options.headers["X-CSRF-Token"], "csrf");
     posted = JSON.parse(options.body);
+    if (posted.action === "pbf_update" && rejectPbfStart)
+      return {ok:false,status:400,json:async () => ({error:"Zuerst PBF_REGIONS unter Build-Einstellungen speichern"})};
     if (posted.action === "pbf_update" && controlledPbf) {
       ++pbfPosts;
       if (holdStart) await new Promise(resolve => { releaseStart = resolve; });
@@ -387,6 +391,7 @@ async function until(predicate) {
   // The update action uses the same queue and log UI without client-supplied regions.
   assert.equal(ids.get("pbf-update").disabled, false);
   assert.match(ids.get("pbf-target").textContent, /\/test\/var\/pbf/);
+  assert.match(ids.get("pbf-target").textContent, /dach-latest.osm.pbf/);
   await ids.get("pbf-update").onclick();
   assert.equal(posted.action, "pbf_update");
   assert.equal(posted.identity, null);
@@ -569,6 +574,23 @@ async function until(predicate) {
   releaseLog(); await oldLogPoll;
   assert.match(ids.get("pbf-log").textContent, /new job progress/);
   assert.equal(ids.get("pbf-update").textContent, "Abbrechen");
+
+  // A rejected start must retain its actionable error across successful idle polls.
+  for (const job of jobs) if (job.action === "pbf_update") job.status = "completed";
+  await pollJobs();
+  rejectPbfStart = true;
+  const startsBefore = pbfPosts;
+  await ids.get("pbf-update").onclick();
+  assert.equal(pbfPosts,startsBefore);
+  assert.match(ids.get("pbf-status").textContent,/fehlgeschlagen.*PBF_REGIONS/);
+  await pollJobs();
+  assert.match(ids.get("pbf-status").textContent,/fehlgeschlagen.*PBF_REGIONS/);
+  assert.doesNotMatch(ids.get("pbf-status").textContent,/Kein PBF-Update aktiv/);
+  rejectPbfStart = false;
+  await ids.get("pbf-update").onclick();
+  assert.match(ids.get("pbf-status").textContent,/wartet|läuft/);
+  assert.doesNotMatch(ids.get("pbf-status").textContent,/PBF_REGIONS/);
+  assert.equal(ids.get("pbf-update").textContent,"Abbrechen");
 
   console.log(
     "Admin UI fixture flow passed: selection, geometry, preview job, log, filters.",

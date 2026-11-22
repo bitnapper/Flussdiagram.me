@@ -303,7 +303,46 @@ def test_edit_with_crlf_keeps_line_endings_and_inline_comments(tmp_path):
     path = tmp_path / 'local.conf'; path.write_bytes(b'# comment\r\nexport BUILD_JOBS=auto # workers\r\n')
     editor = ConfigEditor(path, tmp_path / 'dist')
     editor.save(editor.snapshot()['revision'], {'BUILD_JOBS': '2'})
-    assert path.read_bytes() == b'# comment\r\nexport BUILD_JOBS=2 # workers\r\n'
+    assert path.read_bytes() == (b'# comment\r\nexport BUILD_JOBS=2 # workers\r\n'
+        + f'BUILD_OUTPUT={shlex.quote(str(tmp_path / "dist"))}\r\n'.encode())
+
+
+def test_existing_config_without_output_uses_open_build_and_saves_it(tmp_path):
+    path = tmp_path / 'build.local.conf'
+    path.write_text('PBF_REGIONS=europe/dach\n')
+    editor = ConfigEditor(path, tmp_path / 'dist-dach')
+    snapshot = editor.snapshot()
+    field = next(field for field in snapshot['fields'] if field['key'] == 'BUILD_OUTPUT')
+    assert field['value'] == str(tmp_path / 'dist-dach') and not field['explicit']
+    editor.save(snapshot['revision'], {})
+    assert parse(path.read_text())[1]['BUILD_OUTPUT'] == str(tmp_path / 'dist-dach')
+
+
+def test_explicit_mismatched_output_is_preserved_and_reported(tmp_path):
+    path = tmp_path / 'build.local.conf'
+    path.write_text('PBF_REGIONS=europe/dach\nBUILD_OUTPUT=dist-germany\n')
+    editor = ConfigEditor(path, tmp_path / 'dist-dach')
+    snapshot = editor.snapshot()
+    assert any('passt nicht' in warning for warning in snapshot['warnings'])
+    assert snapshot['build_output'] == str(tmp_path / 'dist-dach')
+    assert next(field for field in snapshot['fields'] if field['key'] == 'BUILD_OUTPUT')['value'] == 'dist-germany'
+    assert not editor.save(snapshot['revision'], {})['saved']
+
+
+def test_pbf_inventory_uses_project_root_and_excludes_partial_and_symlink(tmp_path):
+    checkout = tmp_path / 'checkout'
+    directory = checkout / 'var/pbf'
+    directory.mkdir(parents=True)
+    (directory / 'dach-latest.osm.pbf').write_bytes(b'local PBF')
+    (directory / 'france-latest.osm.pbf').touch()
+    (directory / 'germany-latest.osm.pbf.part.abc').write_bytes(b'partial')
+    (directory / 'linked.osm.pbf').symlink_to(directory / 'dach-latest.osm.pbf')
+    (directory / 'directory.osm.pbf').mkdir()
+    editor = ConfigEditor(tmp_path / 'private/local.conf', tmp_path / 'dist-dach', project_root=checkout)
+    snapshot = editor.snapshot()
+    assert snapshot['pbf_directory'] == str(directory)
+    assert [(row['name'], row['bytes']) for row in snapshot['pbf_files']] == [
+        ('dach-latest.osm.pbf', 9), ('france-latest.osm.pbf', 0)]
 
 
 def test_change_during_save_keeps_external_file(config, monkeypatch):
