@@ -2004,7 +2004,7 @@ def _build_render_plan_python(
                 side_stream or metro.is_outgoing(branch),
                 [] if not show_label or (through and through_owners[branch.way_id] != branch.way_id)
                 else metro.label_lines(branch, sign),
-                angle=metro.source_inflow_angle(model, branch, sign) if source_connection else 0,
+                horizontal=source_connection and metro.source_inflow_horizontal(model, branch, sign),
             ))
             if (not side_stream and not through and branch.kind != "waterway_contact"
                     and metro_labels[-1].lines):
