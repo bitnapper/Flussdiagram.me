@@ -617,6 +617,7 @@ pub(crate) fn terminals(
     source: f64,
     mouth: f64,
     diagonal: bool,
+    source_angle: f64,
 ) -> Result<Value, String> {
     use crate::river_render_plan::{arr, co_inflow, num, present, text};
     use serde_json::json;
@@ -822,6 +823,7 @@ pub(crate) fn terminals(
     }
     let donor = &m["source_donor"];
     if present(donor) {
+        let donor_slope = source_angle.to_radians().tan();
         let continuation = text(donor, "connection_kind") == "continuation";
         out.insert(
             "source-donor-line".into(),
@@ -837,7 +839,7 @@ pub(crate) fn terminals(
             } else if diagonal {
                 let sign = if text(donor, "flow_direction") == "left" { -1. } else { 1. };
                 path("source-donor-line", "mouth-receiver-line source-donor-line",
-                    xf - sign * hf, source - hf * slope, xf + sign * hf, source + hf * slope)
+                    xf - sign * hf, source - hf * donor_slope, xf + sign * hf, source + hf * donor_slope)
             } else {
                 line(
                     "source-donor-line",
@@ -862,8 +864,8 @@ pub(crate) fn terminals(
                 let direction = text(donor, "flow_direction");
                 if !["left", "right"].contains(&direction) { String::new() } else {
                     let sign = if direction == "left" { -1. } else { 1. };
-                    diagonal_flow(xf - sign * hf, source - hf * slope,
-                        xf + sign * hf, source + hf * slope, 8., "flow-source-donor", "flow-indicator-source-donor")
+                    diagonal_flow(xf - sign * hf, source - hf * donor_slope,
+                        xf + sign * hf, source + hf * donor_slope, 8., "flow-source-donor", "flow-indicator-source-donor")
                 }
             } else {
                 horizontal8(

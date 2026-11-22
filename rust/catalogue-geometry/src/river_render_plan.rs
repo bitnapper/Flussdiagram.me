@@ -813,7 +813,8 @@ pub(crate) fn run_request(
         })
         .collect::<Result<Vec<_>, String>>()?;
     let terminal_geometry =
-        crate::river_svg::terminals(m, &r.layout, x as i64, y(main), y(0.), geometry.is_some())?;
+        crate::river_svg::terminals(m, &r.layout, x as i64, y(main), y(0.), geometry.is_some(),
+            crate::metro_render_plan::source_donor_angle(m, &vb, num(&r.layout, "mouth_receiver_half_width")?)?)?;
     let main_stem_layer = crate::river_svg::main_stem(m, x as i64, y)?;
     let branch_geometry = if geometry.is_none() {
         Some(

@@ -256,11 +256,31 @@ fn labels_overlap(first: &Label, second: &Label) -> bool {
     };
     overlaps(bounds(first, 0., 0.), bounds(second, du, dv))
 }
-pub(crate) fn source_donor_label(donor: &Value, half: f64) -> Value {
+pub(crate) fn source_donor_angle(model: &Value, branches: &[&Value], half: f64) -> Result<f64, String> {
+    let donor = &model["source_donor"];
+    if !present(donor) || text(donor, "connection_kind") == "continuation" { return Ok(30.); }
+    let upstream_side = if text(donor, "flow_direction") == "left" { 1 } else { -1 };
+    let mut fallback = -1;
+    let mut angle = 30_f64;
+    for branch in branches {
+        let sign = match text(branch, "side") { "left" => -1, "right" => 1, _ => fallback };
+        fallback *= -1;
+        if branch["junction_node_id"] == model["source_node_id"] && sign == upstream_side
+            && ["tributary", "transfer"].contains(&text(branch, "kind")) && !outgoing(branch)
+        {
+            let height = lines(branch, sign)?.len() as f64 * 20. + 4.;
+            let rise = half * slope() + height + 24.;
+            angle = angle.max(60.).max(rise.atan2(half).to_degrees());
+        }
+    }
+    Ok(angle)
+}
+pub(crate) fn source_donor_label(donor: &Value, half: f64, angle: f64) -> Value {
     let sign = if text(donor, "flow_direction") == "left" { 1 } else { -1 };
     let name = if text(donor, "name").is_empty() { "Quellfluss" } else { text(donor, "name") };
     let mut label = Label::new(json!(["donor"]), 0., sign, 0., half, false, vec![name.into()]);
     label.line_width = 8.;
+    label.angle = -(sign as f64) * angle;
     label.position();
     json!(label)
 }
@@ -642,7 +662,7 @@ pub(crate) fn run(r: &Request) -> Result<Value, String> {
                 0.,
             ]
         } else {
-            serde_json::from_value::<Box4>(source_donor_label(donor, half)["box"].clone())
+            serde_json::from_value::<Box4>(source_donor_label(donor, half, source_donor_angle(m, &vb, half)?)["box"].clone())
                 .map_err(|e| e.to_string())?
         };
         let x_int = text(donor, "connection_kind") == "continuation";
