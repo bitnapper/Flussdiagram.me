@@ -577,7 +577,9 @@ def _render_metro_branch_geometry_python(branch, plan):
         path, first_y, last_y, ports = _metro_ports(branch, x, branch_x, y)
     else:
         branch_x = spec.outer_x
-        path = f"M {x:.2f} {yy:.2f} L {branch_x:.2f} {spec.outer_y:.2f}"
+        bend_x = x + spec.origin_x
+        bend = f" L {bend_x:.2f} {yy:.2f}" if spec.origin_x else ""
+        path = f"M {x:.2f} {yy:.2f}{bend} L {branch_x:.2f} {spec.outer_y:.2f}"
         if branch.kind == "waterway_contact":
             opposite_x = 2 * x - branch_x
             opposite_y = 2 * yy - spec.outer_y
@@ -611,8 +613,8 @@ def _render_metro_branch_geometry_python(branch, plan):
             branch_x, first_y, last_y, direction, 5,
             f"flow-side-stream-way-{branch.way_id}-spine", "flow-indicator-branch"))
     else:
-        points = (x, yy, branch_x, spec.outer_y) if metro.is_outgoing(branch) else (
-            branch_x, spec.outer_y, x, yy)
+        points = (bend_x, yy, branch_x, spec.outer_y) if metro.is_outgoing(branch) else (
+            branch_x, spec.outer_y, bend_x, yy)
         out.append(_diagonal_flow_indicator(
             *points, 5, f"flow-branch-way-{branch.way_id}", "flow-indicator-branch"))
         if branch.kind == "waterway_contact":
@@ -647,7 +649,9 @@ def _render_metro_branch(branch, model, plan, debug, link_mode,
         path, first_y, last_y, ports = _metro_ports(branch, x, branch_x, y)
     else:
         branch_x = spec.outer_x
-        path = f"M {x:.2f} {yy:.2f} L {branch_x:.2f} {spec.outer_y:.2f}"
+        bend_x = x + spec.origin_x
+        bend = f" L {bend_x:.2f} {yy:.2f}" if spec.origin_x else ""
+        path = f"M {x:.2f} {yy:.2f}{bend} L {branch_x:.2f} {spec.outer_y:.2f}"
         if branch.kind == "waterway_contact":
             opposite_x = 2 * x - branch_x
             opposite_y = 2 * yy - spec.outer_y
@@ -1952,6 +1956,7 @@ def _build_render_plan_python(
     metro_labels = []
     if layout.diagonal:
         fallback = -1
+        coincident_connections = {}
         co_inflow = _mouth_confluence_branch(model)
         through_owners = metro.source_through_owners(visible_branches, model.source_node_id)
         water_spans = [
@@ -1983,6 +1988,10 @@ def _build_render_plan_python(
                 [] if not show_label or (through and through_owners[branch.way_id] != branch.way_id)
                 else metro.label_lines(branch, sign),
             ))
+            if (not side_stream and not through and branch.kind != "waterway_contact"
+                    and metro_labels[-1].lines):
+                group = (branch.junction_node_id, km, sign, metro.is_outgoing(branch))
+                coincident_connections.setdefault(group, []).append(metro_labels[-1])
             for child in branch.side_tributaries:
                 if not _branch_is_visible(child, show_unnamed_tributaries, show_fish_passes):
                     continue
@@ -1993,6 +2002,7 @@ def _build_render_plan_python(
                     30 if child.side_route_index is None else 20,
                     metro.is_outgoing(child), metro.label_lines(child, sign),
                 ))
+        metro.fan_connections(coincident_connections.values())
         for label in metro_labels:
             label.position()
         source_extents = [-label.box[1] for label in metro_labels if label.lines and label.km >= model.main_length_km]
@@ -2228,7 +2238,7 @@ def _build_render_plan_python(
                     rx = bx + branch_signs[branch.way_id] * (22 + index * 8)
                     occupied.append((rx - 6, low, rx + 6, high))
         for label in metro_labels.values():
-            origin_x = x + label.origin_x
+            origin_x = x if label.key[0] == "branch" else x + label.origin_x
             origin_y = y(label.km)
             occupied.append((min(origin_x, label.outer_x) - 4, min(origin_y, label.outer_y) - 4,
                              max(origin_x, label.outer_x) + 4, max(origin_y, label.outer_y) + 4))

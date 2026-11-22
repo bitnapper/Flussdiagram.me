@@ -1,0 +1,103 @@
+{
+  "wikidata_id": "Q663709",
+  "name": "Wipper",
+  "mouth_node_id": 1706096530,
+  "source_node_id": 2582641398,
+  "main_length_km": 85.86300007154365,
+  "main_path": [
+    1706096530,
+    2582641398
+  ],
+  "branches": [
+    {
+      "way_id": 319603455,
+      "kind": "tributary",
+      "label": "Ostertalbach",
+      "junction_node_id": 3260290891,
+      "junction_km": 78.61447628608327,
+      "side": "right",
+      "rejoin_node_id": null,
+      "rejoin_km": null,
+      "waterway_type": "stream",
+      "ref": null,
+      "way_ids": [
+        319603455
+      ],
+      "relation_id": null,
+      "wikidata_id": null,
+      "river_id": "W319598552",
+      "path_node_ids": [
+        3260335779,
+        11598528275,
+        11336096821,
+        11598528276,
+        13657065787,
+        3260290891
+      ],
+      "path_length_km": null,
+      "connections": [],
+      "name_source": "way",
+      "qa_flags": [],
+      "underground": false,
+      "side_distance_km": null,
+      "side_route_index": null,
+      "side_tributaries": [],
+      "side_events": [],
+      "side_paths": [],
+      "underground_sections": [],
+      "junction_lon": 11.1345854,
+      "junction_lat": 51.5779312,
+      "junction_areas": [],
+      "transfer_role": null,
+      "transfer_connections": []
+    },
+    {
+      "way_id": 1266038391,
+      "kind": "tributary",
+      "label": "Hüttebergbach",
+      "junction_node_id": 3260290891,
+      "junction_km": 78.61447628608327,
+      "side": "right",
+      "rejoin_node_id": null,
+      "rejoin_km": null,
+      "waterway_type": "stream",
+      "ref": null,
+      "way_ids": [
+        1266038391
+      ],
+      "relation_id": null,
+      "wikidata_id": null,
+      "river_id": "W1266038391",
+      "path_node_ids": [
+        13657065779,
+        11760503375,
+        13657065781,
+        11760503369,
+        13657065780,
+        11760503374,
+        13657065782,
+        11760503373,
+        11760503372,
+        13657065783,
+        11760503371,
+        3260290891
+      ],
+      "path_length_km": null,
+      "connections": [],
+      "name_source": "way",
+      "qa_flags": [],
+      "underground": false,
+      "side_distance_km": null,
+      "side_route_index": null,
+      "side_tributaries": [],
+      "side_events": [],
+      "side_paths": [],
+      "underground_sections": [],
+      "junction_lon": 11.1345854,
+      "junction_lat": 51.5779312,
+      "junction_areas": [],
+      "transfer_role": null,
+      "transfer_connections": []
+    }
+  ]
+}
