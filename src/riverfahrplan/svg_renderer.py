@@ -1494,8 +1494,7 @@ def _terminal_geometry_python(model, plan):
     x, y, half = plan.x, plan.y, plan.layout.mouth_receiver_half_width
     _render_mouth_receiver(model, x, y(0), False, half, 'none', diagonal=plan.layout.diagonal, **args)
     _render_source_waterbody(model, x, y(model.main_length_km), half, 'none', **args)
-    _render_source_donor(model, x, y(model.main_length_km), half, 'none', diagonal=plan.layout.diagonal,
-                         angle=metro.source_donor_angle(model, plan.visible_branches, half), **args)
+    _render_source_donor(model, x, y(model.main_length_km), half, 'none', diagonal=plan.layout.diagonal, **args)
     _render_source_formation(model, x, y(model.main_length_km), plan.layout.branch_length + 35,
                              'none', diagonal=plan.layout.diagonal, **args)
     return dict(geometry)
@@ -1741,15 +1740,15 @@ def _render_source_waterbody(model, x, source_y, half_width, waterway_link_mode,
     ]
 
 
-def _source_donor_metro_label(donor, half_width, angle=metro.ANGLE):
+def _source_donor_metro_label(donor, half_width):
     sign = 1 if donor.flow_direction == "left" else -1
     spec = metro.MetroLabel(("donor",), 0, sign, 0, half_width, False,
-                           [donor.name or "Quellfluss"], line_width=8, angle=-sign * angle)
+                           [donor.name or "Quellfluss"], line_width=8)
     spec.position()
     return spec
 
 
-def _render_source_donor(model, x, source_y, half_width, link_mode, terminal_geometry=None, diagonal=False, angle=metro.ANGLE):
+def _render_source_donor(model, x, source_y, half_width, link_mode, terminal_geometry=None, diagonal=False):
     donor = model.source_donor
     if donor is None:
         return []
@@ -1779,10 +1778,9 @@ def _render_source_donor(model, x, source_y, half_width, link_mode, terminal_geo
     accessible_name = f"Quellfluss: {donor.name}" if donor.name else "Quellfluss"
     if diagonal:
         sign = -1 if donor.flow_direction == "left" else 1
-        rise = half_width * math.tan(math.radians(angle))
-        start_x, start_y = x - sign * half_width, source_y - rise
-        end_x, end_y = x + sign * half_width, source_y + rise
-        spec = _source_donor_metro_label(donor, half_width, angle)
+        start_x, start_y = x - sign * half_width, source_y - half_width * metro.SLOPE
+        end_x, end_y = x + sign * half_width, source_y + half_width * metro.SLOPE
+        spec = _source_donor_metro_label(donor, half_width)
         metro.finalize([spec], x, lambda km: source_y)
         content = (
             f'<g id="source-donor-{donor.object_type}-{donor.osm_id}" '
@@ -2006,6 +2004,7 @@ def _build_render_plan_python(
                 side_stream or metro.is_outgoing(branch),
                 [] if not show_label or (through and through_owners[branch.way_id] != branch.way_id)
                 else metro.label_lines(branch, sign),
+                angle=metro.source_inflow_angle(model, branch, sign) if source_connection else 0,
             ))
             if (not side_stream and not through and branch.kind != "waterway_contact"
                     and metro_labels[-1].lines):
@@ -2078,8 +2077,7 @@ def _build_render_plan_python(
                 label = f"{donor.name or 'Quellgewässer'} — {model.main_length_km:.1f} km"
                 box = (0, -40, 20 + metro.text_width(label), 0)
             else:
-                box = _source_donor_metro_label(donor, layout.mouth_receiver_half_width,
-                    metro.source_donor_angle(model, visible_branches, layout.mouth_receiver_half_width)).box
+                box = _source_donor_metro_label(donor, layout.mouth_receiver_half_width).box
             terminal_boxes.append((box, model.main_length_km))
             if donor.connection_kind != "continuation":
                 extra = max(0, -box[1] + 24 - top)
@@ -3186,7 +3184,6 @@ def render_svg(
         _render_source_donor(
             model, x, y(model.main_length_km),
             layout.mouth_receiver_half_width, waterway_link_mode, terminal_geometry=plan.terminal_geometry, diagonal=layout.diagonal,
-            angle=metro.source_donor_angle(model, visible_branches, layout.mouth_receiver_half_width),
         )
     )
     out.extend(

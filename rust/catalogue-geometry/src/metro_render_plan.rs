@@ -215,7 +215,7 @@ impl Label {
         }
     }
     fn position(&mut self) {
-        let d = if self.outgoing { 1. } else { -1. };
+        let mut d = if self.outgoing { 1. } else { -1. };
         self.angle = if self.horizontal {
             0.
         } else if self.angle != 0. {
@@ -223,6 +223,9 @@ impl Label {
         } else {
             self.sign as f64 * d * 30.
         };
+        if !self.horizontal {
+            d = if self.angle * self.sign as f64 > 0. { 1. } else { -1. };
+        }
         let slope = self.angle.abs().to_radians().tan();
         self.outer_x = self.origin_x + self.sign as f64 * self.length;
         self.outer_y = if self.horizontal {
@@ -256,31 +259,19 @@ fn labels_overlap(first: &Label, second: &Label) -> bool {
     };
     overlaps(bounds(first, 0., 0.), bounds(second, du, dv))
 }
-pub(crate) fn source_donor_angle(model: &Value, branches: &[&Value], half: f64) -> Result<f64, String> {
+fn source_inflow_angle(model: &Value, branch: &Value, sign: i32) -> f64 {
     let donor = &model["source_donor"];
-    if !present(donor) || text(donor, "connection_kind") == "continuation" { return Ok(30.); }
-    let upstream_side = if text(donor, "flow_direction") == "left" { 1 } else { -1 };
-    let mut fallback = -1;
-    let mut angle = 30_f64;
-    for branch in branches {
-        let sign = match text(branch, "side") { "left" => -1, "right" => 1, _ => fallback };
-        fallback *= -1;
-        if branch["junction_node_id"] == model["source_node_id"] && sign == upstream_side
-            && ["tributary", "transfer"].contains(&text(branch, "kind")) && !outgoing(branch)
-        {
-            let height = lines(branch, sign)?.len() as f64 * 20. + 4.;
-            let rise = half * slope() + height + 24.;
-            angle = angle.max(60.).max(rise.atan2(half).to_degrees());
-        }
-    }
-    Ok(angle)
+    if present(donor) && text(donor, "connection_kind") != "continuation"
+        && branch["junction_node_id"] == model["source_node_id"]
+        && ["tributary", "transfer"].contains(&text(branch, "kind")) && !outgoing(branch)
+        && sign == if text(donor, "flow_direction") == "left" { 1 } else { -1 }
+    { sign as f64 * 60. } else { 0. }
 }
-pub(crate) fn source_donor_label(donor: &Value, half: f64, angle: f64) -> Value {
+pub(crate) fn source_donor_label(donor: &Value, half: f64) -> Value {
     let sign = if text(donor, "flow_direction") == "left" { 1 } else { -1 };
     let name = if text(donor, "name").is_empty() { "Quellfluss" } else { text(donor, "name") };
     let mut label = Label::new(json!(["donor"]), 0., sign, 0., half, false, vec![name.into()]);
     label.line_width = 8.;
-    label.angle = -(sign as f64) * angle;
     label.position();
     json!(label)
 }
@@ -436,7 +427,7 @@ pub(crate) fn run(r: &Request) -> Result<Value, String> {
                 length = (length * 1.5).max(water_half_width + length / 2.);
             }
         }
-        let label = Label::new(
+        let mut label = Label::new(
             json!(["branch", b["way_id"]]),
             km,
             sign,
@@ -451,6 +442,9 @@ pub(crate) fn run(r: &Request) -> Result<Value, String> {
                 lines(b, sign)?
             },
         );
+        if source {
+            label.angle = source_inflow_angle(m, b, sign);
+        }
         if !side_stream && !through && text(b, "kind") != "waterway_contact" && !label.lines.is_empty() {
             coincident_connections.entry((format!("{}:{km:?}", b["junction_node_id"]), sign, outgoing(b)))
                 .or_default().push(labels.len());
@@ -662,7 +656,7 @@ pub(crate) fn run(r: &Request) -> Result<Value, String> {
                 0.,
             ]
         } else {
-            serde_json::from_value::<Box4>(source_donor_label(donor, half, source_donor_angle(m, &vb, half)?)["box"].clone())
+            serde_json::from_value::<Box4>(source_donor_label(donor, half)["box"].clone())
                 .map_err(|e| e.to_string())?
         };
         let x_int = text(donor, "connection_kind") == "continuation";

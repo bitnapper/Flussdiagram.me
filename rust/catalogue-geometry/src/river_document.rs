@@ -1598,13 +1598,9 @@ impl Document<'_> {
         };
         if self.r.layout["diagonal"].as_bool().unwrap_or(false) {
             let sign = if text(w, "flow_direction") == "left" { -1. } else { 1. };
-            let all_branches = arr(&self.r.model, "branches");
-            let visible_branches: Vec<_> = arr(self.p, "visible_branches").iter()
-                .map(|index| all_branches[index.as_u64().unwrap() as usize]).collect();
-            let angle = crate::metro_render_plan::source_donor_angle(&self.r.model, &visible_branches, half)?;
-            let rise = half * angle.to_radians().tan();
+            let rise = half * 30_f64.to_radians().tan();
             let (sx, sy, ex, ey) = (x - sign * half, yy - rise, x + sign * half, yy + rise);
-            let mut spec = crate::metro_render_plan::source_donor_label(w, half, angle);
+            let mut spec = crate::metro_render_plan::source_donor_label(w, half);
             let lx = num(&spec, "x")? + x;
             let ly = num(&spec, "y")? + yy;
             spec["x"] = json!(lx);
