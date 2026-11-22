@@ -592,6 +592,54 @@ async function until(predicate) {
   assert.doesNotMatch(ids.get("pbf-status").textContent,/PBF_REGIONS/);
   assert.equal(ids.get("pbf-update").textContent,"Abbrechen");
 
+
+  // Header exposes all active tasks on every tab; failures are a separate group.
+  for (const job of jobs) job.status = "completed";
+  const buildTask = {id:"1".repeat(32),action:"build",options:{mode:"incremental"},
+    status:"running",created:new Date().toISOString(),files:[]};
+  const uploadTask = {id:"2".repeat(32),action:"upload",options:{dry_run:true},
+    status:"queued",created:new Date().toISOString(),files:[]};
+  const failedTask = {id:"3".repeat(32),action:"build",options:{mode:"full"},
+    status:"failed",error:"fixture build failed",created:new Date().toISOString(),files:[]};
+  jobs.unshift(buildTask,uploadTask,failedTask);
+  await pollJobs();
+  assert.match(ids.get("task-status").textContent,/2 Aufträge aktiv/);
+  assert.match(ids.get("active-tasks").textContent,/Inkrementeller Build.*Läuft/);
+  assert.match(ids.get("active-tasks").textContent,/Upload prüfen.*Wartend/);
+  assert.match(ids.get("job-list").textContent,/Laufend & wartend/);
+  assert.match(ids.get("job-list").textContent,/Fehlgeschlagen & unterbrochen/);
+  const failedCard = flatten(ids.get("job-list")).find(e => e.tag === "article" && e.className.includes("failed"));
+  assert.match(failedCard.textContent,/fixture build failed/);
+  assert.ok(flatten(failedCard).some(e => e.className === "badge failed"));
+
+  // A late response for another selected task cannot overwrite the current log.
+  holdLogFor = buildTask.id;
+  releaseLog = null;
+  pbfText = "old build output";
+  ids.get("active-tasks").children[0].onclick();
+  await until(() => releaseLog !== null);
+  pbfText = "new upload output";
+  ids.get("active-tasks").children[1].onclick();
+  await until(() => ids.get("job-log").textContent.includes("new upload output"));
+  assert.equal(ids.get("jobs").hidden,false);
+  assert.match(ids.get("log-title").textContent,/Upload prüfen/);
+  releaseLog(); await pause();
+  assert.match(ids.get("job-log").textContent,/new upload output/);
+
+  // Polls keep the reader's scroll position and expose unknown state without claiming idle.
+  const selectedLog = ids.get("job-log");
+  selectedLog.scrollHeight=500; selectedLog.clientHeight=100; selectedLog.scrollTop=20;
+  pbfText="continued upload output"; await pollJobs();
+  assert.equal(selectedLog.scrollTop,20);
+  assert.match(selectedLog.textContent,/continued upload output/);
+  failJobs=true; await pollJobs();
+  assert.match(ids.get("task-status").textContent,/unbekannt/);
+  assert.match(ids.get("active-tasks").textContent,/Inkrementeller Build/);
+  failJobs=false; buildTask.status="completed"; uploadTask.status="completed";
+  await pollJobs();
+  assert.match(ids.get("task-status").textContent,/Keine laufenden Aufträge/);
+  assert.equal(ids.get("active-tasks").children.length,0);
+
   console.log(
     "Admin UI fixture flow passed: selection, geometry, preview job, log, filters.",
   );

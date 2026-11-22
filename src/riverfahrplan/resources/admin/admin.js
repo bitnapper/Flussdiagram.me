@@ -9,6 +9,10 @@ const state = {
   mapGeneration: 0,
   jobsSignature: null,
   log: null,
+  logManual: false,
+  logGeneration: 0,
+  logJob: null,
+  jobs: [],
   jobsGeneration: 0,
   pbf: { enabled: false, loaded: false, job: null, pending: null, pollError: false, logGeneration: 0, logKey: null, logJob: null },
 };
@@ -471,7 +475,8 @@ async function submit(button, action, identity, options = {}) {
   button.disabled = true;
   try {
     const job = await request("/api/jobs", { action, identity, options });
-    if (action === "upload") state.log = job.id;
+    state.log = job.id;
+    state.logManual = true;
     tab("jobs");
     await jobs();
   } catch (error) {
@@ -480,6 +485,42 @@ async function submit(button, action, identity, options = {}) {
     button.disabled = false;
   }
 }
+
+function activeJob(job) {
+  return ["queued", "running"].includes(job.status);
+}
+function jobTitle(job) {
+  const action = job.action === "build"
+    ? (job.options.mode === "full" ? "Vollständiger Build" : "Inkrementeller Build")
+    : job.action === "upload" && job.options.dry_run ? "Upload prüfen (Testlauf)" : actionLabels[job.action] || job.action;
+  return `${action}${job.identity ? ` · ${job.identity}` : ""}${job.regions ? ` · ${job.regions.join(", ")}` : ""}`;
+}
+function taskMonitor() {
+  const active = state.jobs.filter(activeJob);
+  const signature = JSON.stringify([state.jobsError, state.pbf.loaded,
+    active.map(job => [job.id, job.status, job.cancel_requested, jobTitle(job)])]);
+  if (signature === state.monitorSignature) return;
+  state.monitorSignature = signature;
+  $("task-status").textContent = state.jobsError ? "Auftragsstatus unbekannt"
+    : active.length ? `${active.length} ${active.length === 1 ? "Auftrag aktiv" : "Aufträge aktiv"}`
+    : state.pbf.loaded ? "Keine laufenden Aufträge" : "Auftragsstatus wird geladen …";
+  $("task-monitor").className = `task-monitor${state.jobsError ? " unknown" : active.length ? " busy" : ""}`;
+  $("active-tasks").replaceChildren(...active.map(job => {
+    const button = make("button", `${jobTitle(job)} · ${job.cancel_requested ? "Abbruch angefordert" : labels[job.status]}`, "task-link");
+    button.type = "button";
+    button.onclick = () => selectLog(job, true);
+    return button;
+  }));
+}
+function selectLog(job, reveal = false) {
+  state.log = job.id;
+  state.logManual = true;
+  tab("jobs");
+  showLog().then(() => {
+    if (reveal && state.log === job.id) $("log-section").scrollIntoView?.({block: "start"});
+  }).catch(error => notice(error.message));
+}
+
 async function jobs() {
   const generation = ++state.jobsGeneration;
   let data;
@@ -489,6 +530,7 @@ async function jobs() {
     if (generation === state.jobsGeneration) {
       state.pbf.pollError = true;
       state.jobsError = `/api/jobs: ${error.message}`;
+      taskMonitor();
       pbfControls();
       uploadControls();
     }
@@ -499,6 +541,12 @@ async function jobs() {
   state.pbf.loaded = true;
   state.pbf.pollError = false;
   state.jobsError = null;
+  state.jobs = data;
+  taskMonitor();
+  if (!state.logManual) {
+    const live = data.find(job => job.status === "running") || data.find(activeJob);
+    if (live) state.log = live.id;
+  }
   state.uploadJob = data.find(j => j.action === "upload" && ["queued", "running"].includes(j.status))
     || data.find(j => j.action === "upload") || null;
   uploadControls();
@@ -516,12 +564,12 @@ async function jobs() {
     state.jobsSignature = signature;
     $("job-list").replaceChildren(
       ...data.map((job) => {
-        const box = make("article", undefined, "job"),
+        const box = make("article", undefined, `job ${/^[a-z_]+$/.test(job.status) ? job.status : ""}`),
           heading = make("div", undefined, "job-heading");
         heading.append(
           make(
             "h3",
-            `${job.action === "build" ? (job.options.mode === "full" ? "Vollständiger Build" : "Inkrementeller Build") : job.action === "upload" && job.options.dry_run ? "Upload prüfen (Testlauf)" : actionLabels[job.action]}${job.identity ? ` · ${job.identity}` : ""}${job.regions ? ` · ${job.regions.join(", ")}` : ""}`,
+            jobTitle(job),
           ),
           badge(job.status),
         );
@@ -533,10 +581,7 @@ async function jobs() {
         if (job.build_settings) box.append(make("p", `${job.build_settings.BUILD_OUTPUT} · ${job.build_settings.BUILD_ENGINE} · ${job.build_settings.PBF_REGIONS}`, "muted"));
         const actions = make("div", undefined, "links"),
           log = make("button", "Protokoll", "text-button");
-        log.onclick = () => {
-          state.log = job.id;
-          showLog().catch((e) => notice(e.message));
-        };
+        log.onclick = () => selectLog(job, true);
         actions.append(log);
         if (job.can_publish) {
           const adopt = make("button", "Geprüftes Ergebnis übernehmen", "secondary");
@@ -584,6 +629,20 @@ async function jobs() {
         return box;
       }),
     );
+    const cards = Array.from($("job-list").children);
+    const groups = [];
+    for (const [title, matches] of [
+      ["Laufend & wartend", job => activeJob(job)],
+      ["Fehlgeschlagen & unterbrochen", job => ["failed", "interrupted"].includes(job.status)],
+      ["Abgeschlossen", job => !activeJob(job) && !["failed", "interrupted"].includes(job.status)],
+    ]) {
+      const members = cards.filter((_, index) => matches(data[index]));
+      if (!members.length) continue;
+      const group = make("section", undefined, "job-group");
+      group.append(make("h3", title), ...members);
+      groups.push(group);
+    }
+    $("job-list").replaceChildren(...groups);
     if (!data.length)
       $("job-list").append(
         make(
@@ -600,11 +659,26 @@ async function jobs() {
   if (state.log) await showLog();
 }
 async function showLog() {
-  const response = await fetch(`/job/${state.log}/output.log`);
+  const id = state.log;
+  if (!id) return;
+  const generation = ++state.logGeneration;
+  const job = state.jobs.find(job => job.id === id);
   $("log-section").hidden = false;
-  $("job-log").textContent = response.ok
-    ? await response.text()
-    : "Das Programm hat noch kein Protokoll angelegt.";
+  $("log-title").textContent = job ? `Protokoll: ${jobTitle(job)}` : "Auftragsprotokoll";
+  $("log-status").textContent = job
+    ? `${labels[job.status] || job.status}${job.cancel_requested ? " · Abbruch angefordert" : ""}${job.error ? ` · ${job.error}` : ""}`
+    : "";
+  $("log-status").className = job && ["failed", "interrupted"].includes(job.status) ? "log-error" : "muted";
+  const log = $("job-log");
+  if (state.logJob !== id) log.textContent = "Protokoll wird geladen …";
+  const response = await fetch(`/job/${id}/output.log`);
+  const body = response.ok ? await response.text() : "Das Programm hat noch kein Protokoll angelegt.";
+  if (generation !== state.logGeneration || state.log !== id) return;
+  const position = log.scrollTop;
+  const follow = state.logJob !== id || log.scrollHeight - position - log.clientHeight < 24;
+  log.textContent = body.replace(/\r/g, "\n").slice(-65536);
+  log.scrollTop = follow ? log.scrollHeight : position;
+  state.logJob = id;
 }
 let searchTimer;
 $("search").oninput = () => {
@@ -714,6 +788,8 @@ $("pbf-update").onclick = async () => {
     } else {
       pbf.job = await request("/api/jobs", { action: "pbf_update", identity: null, options: {} });
       pbf.loaded = true;
+      state.log = pbf.job.id;
+      state.logManual = true;
       pbf.logKey = null;
       $("pbf-log").textContent = "Auftrag angenommen. Warte auf Programmausgabe …";
       pbfControls();
