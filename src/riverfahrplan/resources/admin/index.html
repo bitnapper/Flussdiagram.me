@@ -19,6 +19,10 @@
           <strong>Flussdiagram.me</strong><span>Lokale Verwaltung</span>
         </div>
       </div>
+      <div id="task-monitor" class="task-monitor" role="status" aria-live="polite">
+        <strong id="task-status">Auftragsstatus wird geladen …</strong>
+        <div id="active-tasks"></div>
+      </div>
       <span class="local"><i></i> Nur auf diesem Rechner</span>
     </header>
     <div class="workspace">
@@ -108,6 +112,12 @@
             GKZ-Export erstellen
           </button>
         </div>
+        <section id="log-section" class="job-log-panel" hidden aria-label="Ausgewähltes Auftragsprotokoll">
+          <h3 id="log-title">Auftragsprotokoll</h3>
+          <p id="log-status" class="muted"></p>
+          <p class="muted">Laufende Aufträge werden automatisch angezeigt. Mit „Protokoll“ oder einem Auftrag im Header wählst du ein anderes Protokoll.</p>
+          <pre id="job-log" tabindex="0" aria-label="Protokollausgabe"></pre>
+        </section>
         <p class="muted">
           Wikidata-Exporte benötigen Internetzugang. Sie erzeugen Prüfberichte
           und QuickStatements-Dateien; es werden keine Aussagen in Wikidata
@@ -152,10 +162,7 @@
           <p id="upload-status" role="status" aria-live="polite">Auftragsstatus wird geladen …</p>
         </section>
         <div id="job-list"></div>
-        <section id="log-section" hidden>
-          <h3>Auftragsprotokoll</h3>
-          <pre id="job-log"></pre>
-        </section>
+
       </section>
       <section id="config" hidden aria-label="Build-Einstellungen">
         <div class="section-heading">

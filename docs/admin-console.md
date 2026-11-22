@@ -513,3 +513,22 @@ Fließgewässer aus den aktualisierten PBF-Dateien neu berechnen oder regulär
 `make incremental` ausführen. Die beim Konsolenstart mit `--pbf-input` gewählten
 Dateipfade bleiben maßgeblich; für Neuberechnungen müssen sie auf die aktualisierten
 Extrakte zeigen.
+
+## Aufgaben und Protokolle verfolgen
+
+Der dauerhaft sichtbare Header zeigt laufende und wartende Aufgaben mit ihrer
+Bezeichnung und ihrem Status. Ein Klick öffnet das zugehörige Protokoll im
+Auftragsbereich. Bei einer fehlgeschlagenen Statusabfrage zeigt der Header
+„Auftragsstatus unbekannt“; zuletzt bekannte aktive Aufgaben bleiben sichtbar.
+
+Im Auftragsbereich steht das ausgewählte Protokoll vor den Start-Steuerelementen.
+Ohne ausdrückliche Auswahl wird ein aktiver Auftrag angezeigt. Ein neuer Auftrag
+aus der Oberfläche öffnet sein Protokoll; eine Auswahl über „Protokoll“ oder den
+Header bleibt danach erhalten. Neue Ausgabe folgt automatisch, solange man am
+Protokollende liest. Beim Zurückscrollen bleibt die Leseposition erhalten.
+
+Die Auftragskarten stehen getrennt nach laufenden/wartenden, fehlgeschlagenen/
+unterbrochenen und abgeschlossenen Aufgaben. Fehlgeschlagene und unterbrochene
+Aufträge sind rot markiert; laufende und wartende blau. Die Statuswörter bleiben
+zusätzlich sichtbar. Die Darstellung ändert weder Auftragsausführung noch
+Abbruch- oder Übernahmefunktionen.

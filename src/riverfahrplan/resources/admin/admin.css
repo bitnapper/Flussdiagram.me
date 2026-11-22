@@ -535,3 +535,24 @@ footer {
 .config-fields .muted { margin: .35rem 0 0; }
 #config { max-width: 65rem; padding: 1.5rem; background: var(--panel, #fff); border-radius: 1rem; }
 #config-notice { white-space: pre-line; }
+
+/* Task state stays visible while reviewing the map or build settings. */
+header { position: sticky; top: 0; z-index: 1100; height: auto; min-height: 88px; gap: 20px; padding-top: 12px; padding-bottom: 12px; }
+.task-monitor { max-width: 55%; min-width: 0; padding: 8px 12px; border: 1px solid var(--line); border-radius: 8px; font-size: 12px; }
+.task-monitor.busy { background: #edf7ff; border-color: #4487b7; color: #174f77; }
+.task-monitor.unknown { background: #fff5de; border-color: #b88620; color: #78540e; }
+#active-tasks { display: flex; flex-wrap: wrap; gap: 6px; }
+button.task-link { background: #fff; color: #174f77; border-color: #96bfdc; font-size: 12px; text-align: left; padding: 5px 8px; overflow-wrap: anywhere; }
+.job-group { margin: 26px 0; padding-top: 16px; border-top: 2px solid var(--line); }
+.job.running, .job.queued { border-left: 5px solid #367eae; }
+.job.failed, .job.interrupted { border-left: 5px solid #b3261e; }
+.badge.failed, .badge.interrupted { background: #ffebe9; color: #a51e16; }
+.badge.running, .badge.queued { background: #e4f2ff; color: #175781; }
+.job-log-panel { background: #fff; border: 2px solid #4487b7; border-radius: 10px; padding: 20px; margin: 20px 0 28px; scroll-margin-top: 150px; }
+.job-log-panel pre { min-height: 220px; max-height: 55vh; margin-bottom: 0; }
+.log-error { color: #a51e16; font-weight: 650; }
+@media (max-width: 900px) {
+  header { flex-wrap: wrap; }
+  .task-monitor { order: 3; flex-basis: 100%; max-width: 100%; }
+  .job-log-panel { padding: 12px; scroll-margin-top: 230px; }
+}
