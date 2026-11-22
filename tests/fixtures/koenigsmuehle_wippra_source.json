@@ -1,0 +1,356 @@
+{
+  "wikidata_id": null,
+  "name": "Triebwerksgraben Königsmühle Wippra",
+  "mouth_node_id": 5025657340,
+  "source_node_id": 3578767259,
+  "main_length_km": 0.5336066722369248,
+  "main_path": [
+    5025657340,
+    5025657339,
+    5025657338,
+    12484135928,
+    5025657337,
+    13599481254,
+    5025657336,
+    5025657341,
+    5025657335,
+    13599481255,
+    3578753446,
+    13599481256,
+    3578753450,
+    3578753451,
+    3578753462,
+    3578753460,
+    3578753454,
+    13599481258,
+    3578753465,
+    11192588263,
+    3578753442,
+    3578753437,
+    12451902433,
+    3578753467,
+    13599481259,
+    3578753443,
+    3578753448,
+    3578753445,
+    11192588261,
+    11192588260,
+    3578753447,
+    3578753449,
+    3578753452,
+    3578753461,
+    3578753456,
+    12451902421,
+    13599481260,
+    13599481261,
+    13599481262,
+    3578767251,
+    3578767252,
+    13599481266,
+    13599481265,
+    13599481264,
+    5025657001,
+    3578767259
+  ],
+  "events": [
+    {
+      "node_id": 5025657340,
+      "km": 0.0,
+      "kind": "mouth",
+      "label": "",
+      "object_type": "node",
+      "osm_id": 5025657340,
+      "match_method": null,
+      "matched_node_ids": [],
+      "matched_km_range": [],
+      "boundary_object_type": null,
+      "boundary_osm_id": null,
+      "side_distance_km": null,
+      "side_route_index": null
+    },
+    {
+      "node_id": 3578767259,
+      "km": 0.5336066722369248,
+      "kind": "source",
+      "label": "",
+      "object_type": "node",
+      "osm_id": 3578767259,
+      "match_method": null,
+      "matched_node_ids": [],
+      "matched_km_range": [],
+      "boundary_object_type": null,
+      "boundary_osm_id": null,
+      "side_distance_km": null,
+      "side_route_index": null
+    }
+  ],
+  "branches": [
+    {
+      "way_id": 1483354149,
+      "kind": "tributary",
+      "label": "Hasselbach",
+      "junction_node_id": 3578767259,
+      "junction_km": 0.5336066722369248,
+      "side": "left",
+      "rejoin_node_id": null,
+      "rejoin_km": null,
+      "waterway_type": "stream",
+      "ref": null,
+      "way_ids": [
+        1483354149
+      ],
+      "relation_id": null,
+      "wikidata_id": null,
+      "river_id": "W514189715",
+      "path_node_ids": [
+        13602262432,
+        5024070289,
+        3578767259
+      ],
+      "path_length_km": null,
+      "connections": [],
+      "name_source": "way",
+      "qa_flags": [],
+      "underground": false,
+      "side_distance_km": null,
+      "side_route_index": null,
+      "side_tributaries": [],
+      "side_events": [],
+      "side_paths": [],
+      "underground_sections": [],
+      "junction_lon": 11.2677892,
+      "junction_lat": 51.5711959,
+      "junction_areas": [],
+      "transfer_role": null,
+      "transfer_connections": []
+    }
+  ],
+  "mouth_receiver": {
+    "object_type": "relation",
+    "osm_id": 410342,
+    "name": "Wipper",
+    "kind": "river",
+    "bank": "right",
+    "wikidata_id": "Q663709",
+    "flow_direction": null,
+    "connection_kind": null,
+    "river_id": null
+  },
+  "source_waterbody": null,
+  "source_donor": {
+    "object_type": "relation",
+    "osm_id": 410342,
+    "name": "Wipper",
+    "kind": "river",
+    "bank": null,
+    "wikidata_id": "Q663709",
+    "flow_direction": "right",
+    "connection_kind": null,
+    "river_id": null
+  },
+  "source_kind": "diversion",
+  "source_branches": [],
+  "passages": [],
+  "metadata": {
+    "main_way_count": 9,
+    "terminal_parent_connection": {
+      "relation_id": 410342,
+      "source_node_id": 3578767259,
+      "mouth_node_id": 5025657340
+    },
+    "terminal_connection_diagnostics": [],
+    "underground_main_sections": [],
+    "node_count": 8934,
+    "edge_count": 8953,
+    "suppressed_mouth_way_ids": [],
+    "unresolved_side_stream_components": [],
+    "source_waterbody_candidates": [],
+    "source_formation_candidates": [],
+    "source_formation_rejected_reason": null,
+    "mouth_way_id": 514398989,
+    "osm_objects": [
+      {
+        "object_type": "node",
+        "osm_id": 3578767259,
+        "roles": [
+          "branch_junction",
+          "event",
+          "main"
+        ],
+        "tags": {}
+      },
+      {
+        "object_type": "node",
+        "osm_id": 5025657340,
+        "roles": [
+          "event",
+          "main"
+        ],
+        "tags": {}
+      },
+      {
+        "object_type": "relation",
+        "osm_id": 410342,
+        "roles": [
+          "mouth_receiver",
+          "source_donor"
+        ],
+        "tags": {
+          "destination": "Saale",
+          "name": "Wipper",
+          "ref:fgkz": "5676",
+          "type": "waterway",
+          "waterway": "river",
+          "wikidata": "Q663709",
+          "wikipedia": "de:Wipper (Saale)"
+        }
+      },
+      {
+        "object_type": "way",
+        "osm_id": 352108685,
+        "roles": [
+          "main"
+        ],
+        "tags": {
+          "alt_name": "Mühlbach",
+          "name": "Triebwerksgraben Königsmühle Wippra",
+          "waterway": "stream"
+        }
+      },
+      {
+        "object_type": "way",
+        "osm_id": 514398984,
+        "roles": [
+          "main"
+        ],
+        "tags": {
+          "alt_name": "Mühlgraben",
+          "layer": "-1",
+          "name": "Triebwerksgraben Königsmühle Wippra",
+          "tunnel": "culvert",
+          "waterway": "stream"
+        }
+      },
+      {
+        "object_type": "way",
+        "osm_id": 514398985,
+        "roles": [
+          "main"
+        ],
+        "tags": {
+          "alt_name": "Mühlgraben",
+          "name": "Triebwerksgraben Königsmühle Wippra",
+          "waterway": "canal"
+        }
+      },
+      {
+        "object_type": "way",
+        "osm_id": 514398986,
+        "roles": [
+          "main"
+        ],
+        "tags": {
+          "layer": "-1",
+          "name": "Triebwerksgraben Königsmühle Wippra",
+          "tunnel": "building_passage",
+          "waterway": "stream"
+        }
+      },
+      {
+        "object_type": "way",
+        "osm_id": 514398987,
+        "roles": [
+          "main"
+        ],
+        "tags": {
+          "alt_name": "Mühlgraben",
+          "name": "Triebwerksgraben Königsmühle Wippra",
+          "waterway": "stream"
+        }
+      },
+      {
+        "object_type": "way",
+        "osm_id": 514398988,
+        "roles": [
+          "main"
+        ],
+        "tags": {
+          "alt_name": "Mühlgraben",
+          "layer": "-1",
+          "name": "Triebwerksgraben Königsmühle Wippra",
+          "tunnel": "yes",
+          "waterway": "stream"
+        }
+      },
+      {
+        "object_type": "way",
+        "osm_id": 514398989,
+        "roles": [
+          "main"
+        ],
+        "tags": {
+          "alt_name": "Mühlgraben",
+          "name": "Triebwerksgraben Königsmühle Wippra",
+          "waterway": "stream"
+        }
+      },
+      {
+        "object_type": "way",
+        "osm_id": 661660377,
+        "roles": [
+          "main"
+        ],
+        "tags": {
+          "alt_name": "Mühlbach",
+          "layer": "-1",
+          "name": "Triebwerksgraben Königsmühle Wippra",
+          "tunnel": "culvert",
+          "waterway": "stream"
+        }
+      },
+      {
+        "object_type": "way",
+        "osm_id": 661660378,
+        "roles": [
+          "main"
+        ],
+        "tags": {
+          "alt_name": "Mühlbach",
+          "name": "Triebwerksgraben Königsmühle Wippra",
+          "waterway": "stream"
+        }
+      },
+      {
+        "object_type": "way",
+        "osm_id": 1483354149,
+        "roles": [
+          "branch"
+        ],
+        "tags": {
+          "name": "Hasselbach",
+          "waterway": "stream"
+        }
+      }
+    ],
+    "qa_findings": [
+      {
+        "code": "named_waterway_without_wikidata",
+        "severity": "warning",
+        "message": "Benanntes Gewässer 'Hasselbach' (OSM-Way 1483354149) besitzt kein wikidata=*; möglicher Wikidata-Kandidat",
+        "wikidata_id": "W352108685",
+        "object_type": "way",
+        "osm_id": 1483354149
+      }
+    ],
+    "traversed_areas": []
+  },
+  "source": {
+    "kind": "diversion",
+    "object_type": "relation",
+    "osm_id": 410342,
+    "name": "Wipper",
+    "subtype": null,
+    "wikidata_id": "Q663709"
+  },
+  "river_id": "W352108685"
+}

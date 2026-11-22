@@ -11,6 +11,25 @@ ANGLE = 30
 SLOPE = math.tan(math.radians(ANGLE))
 
 
+def source_donor_angle(model, branches, half_width):
+    """Separate a through donor from an incoming branch on the same source bank."""
+    donor = model.source_donor
+    if donor is None or donor.connection_kind == "continuation":
+        return ANGLE
+    upstream_side = 1 if donor.flow_direction == "left" else -1
+    fallback = -1
+    angle = ANGLE
+    for branch in branches:
+        sign = {"left": -1, "right": 1}.get(branch.side, fallback)
+        fallback *= -1
+        if (branch.junction_node_id == model.source_node_id and sign == upstream_side
+                and branch.kind in {"tributary", "transfer"} and not is_outgoing(branch)):
+            height = len(label_lines(branch, sign)) * 20 + 4
+            rise = half_width * SLOPE + height + 24
+            angle = max(angle, 2 * ANGLE, math.degrees(math.atan2(rise, half_width)))
+    return angle
+
+
 def is_outgoing(branch):
     return branch.kind == "distributary" or (
         branch.kind == "transfer" and branch.transfer_role == "source"
