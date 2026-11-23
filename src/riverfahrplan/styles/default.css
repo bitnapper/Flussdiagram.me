@@ -34,8 +34,8 @@ text{font-family:sans-serif;fill:#111;font-weight:normal;stroke:none}
 .flow-indicator-transfer{}
 .flow-indicator-source-branch{}
 .flow-indicator-mouth-receiver{}
-/* In stroke-dasharray, the first value is the width of var(--flow-chevron) and the
-   second value is the width of var(--flow-main). */
+/* Chevrons repeat through an SVG pattern; .flow-chevron controls their fill.
+   Shape and repeat spacing are set by the renderer, not stroke-dasharray. */
 /* To render the main stem without flow texture, use:
    .flow-indicator-main-stem{display:none} */
 .branch-label{font-size:13px;font-weight:normal;stroke:none}
