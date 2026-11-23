@@ -1,6 +1,6 @@
 from .svg_contract import (
     AREA_RECEIVERS, PASSAGE_TITLES, RECEIVER_TITLES, SvgRenderPlan, _event_identity, _event_slug, _mouth_confluence_branch, _terminal_geometry_keys,
-    _unnamed_water_area, _source_area_replaces_marker, WATERBODY_EVENT_PATH,
+    _unnamed_water_area, _source_area_replaces_marker,
 )
 import math
 import textwrap
@@ -40,7 +40,6 @@ EVENT_TITLES = {
 }
 
 
-FLOW_CHEVRON_ANGLE = 35
 
 BRANCH_TITLES = {
     "tributary": "Zufluss",
@@ -344,81 +343,22 @@ def _event_symbol(event, x, yy, css_prefix="event"):
     symbol_id = f"{css_prefix}-symbol-{_event_slug(event)}"
     if event.kind == "fish_pass":
         return _fish_pass_symbol(symbol_id, x, yy, "right", css)
-    pictograms = {
-        "waterbody": f'<path class="symbol-water" d="{WATERBODY_EVENT_PATH}"/>',
-        "waterfall": (
-            '<path class="symbol-line" d="M -9 -6 H 9 M -6 -3 V 4 M 0 -3 V 7 M 6 -3 V 4"/>'
-            '<path class="symbol-water" d="M -9 8 H 9"/>'
-        ),
-        "weir": (
-            '<path class="symbol-line" d="M -9 -5 H 9 V -1 L 5 3 L 1 -1 L -3 3 L -7 -1 L -9 1 Z"/>'
-            '<path class="symbol-water" d="M -8 7 H 8"/>'
-        ),
-        "ford": (
-            '<path class="symbol-water" d="M -9 -6 H 9 M -9 6 H 9"/>'
-            '<circle class="symbol-stone" cx="-6" cy="1" r="1.6"/>'
-            '<circle class="symbol-stone" cx="0" cy="-1" r="1.6"/>'
-            '<circle class="symbol-stone" cx="6" cy="1" r="1.6"/>'
-        ),
-        "bridge": (
-            '<path class="symbol-line" d="M -10 -5 H 10 M -9 -5 V 6 '
-            'M 9 -5 V 6 M -9 6 Q 0 -4 9 6"/>'
-        ),
-        "dam": (
-            '<path class="symbol-solid" d="M -9 -6 H 9 L 7 6 H -7 Z"/>'
-            '<path class="symbol-spill" d="M 0 -4 V 4"/>'
-        ),
-        "aqueduct": (
-            '<path class="symbol-line" d="M -10 -6 V 0 H 10 V -6 '
-            'M -9 7 Q 0 -4 9 7 M -9 0 V 7 M 9 0 V 7"/>'
-            '<path class="symbol-water" d="M -8 -3 Q -5 -5 -2 -3 '
-            'T 4 -3 T 10 -3"/>'
-        ),
-        "air_shaft": (
-            '<path class="symbol-line" d="M -6 7 V -3 H 6 V 7 '
-            'M -9 -3 H 9 M -4 -7 V -11 M 0 -7 V -12 M 4 -7 V -11"/>'
-        ),
-        "mine_shaft": (
-            '<path class="symbol-line" d="M -6 7 V -3 H 6 V 7 '
-            'M -9 -3 H 9 M -5 -7 H 5"/>'
-        ),
-    }
-    if event.kind in pictograms:
-        return (
-            f'<g id="{symbol_id}" class="{css}" '
-            f'transform="translate({x} {yy:.2f})">'
-            f'<title>{title}</title>'
-            '<circle class="symbol-backdrop" r="12"/>'
-            f'{pictograms[event.kind]}</g>'
-        )
-    if event.kind == "ford":
-        points = f"{x},{yy - 7:.2f} {x + 7},{yy:.2f} {x},{yy + 7:.2f} {x - 7},{yy:.2f}"
-        shape = f'<polygon id="{symbol_id}" class="{css}" points="{points}"/>'
-    elif event.kind == "weir":
-        shape = f'<rect id="{symbol_id}" class="{css}" x="{x - 10}" y="{yy - 4:.2f}" width="20" height="8"/>'
-    elif event.kind == "dam":
-        shape = f'<rect id="{symbol_id}" class="{css}" x="{x - 13}" y="{yy - 5:.2f}" width="26" height="10" rx="2"/>'
-    elif event.kind in {"mouth", "source", "formation"}:
-        radius = 9 if event.kind == "mouth" else 7
-        shape = f'<circle id="{symbol_id}" class="{css}" cx="{x}" cy="{yy:.2f}" r="{radius}"/>'
-    else:
-        shape = f'<circle id="{symbol_id}" class="{css}" cx="{x}" cy="{yy:.2f}" r="5"/>'
-    return f'<title>{title}</title>{shape}'
+    from .svg_reuse import symbol_use, is_pictogram
+    if is_pictogram(event.kind):
+        return (f'<g id="{symbol_id}" class="{css}" transform="translate({x} {yy:.2f})">'
+                f'<title>{title}</title>{symbol_use(event.kind)}</g>')
+    return (f'<title>{title}</title><g id="{symbol_id}" class="{css}" '
+            f'transform="translate({x} {yy:.2f})">{symbol_use(event.kind)}</g>')
 
 
 def _fish_pass_symbol(symbol_id, x, y, direction, css_class=""):
     """Render a small vector fish; flow chevrons still carry the direction."""
     angle = {"right": 0, "down": 90, "left": 180, "up": -90}.get(direction, 0)
     css = f"fish-pass-symbol {css_class}".strip()
-    return (
-        f'<g id="{symbol_id}" class="{css}" '
-        f'transform="translate({x:.2f} {y:.2f}) rotate({angle})">'
-        '<title>Fischpass</title>'
-        '<path class="fish-pass-symbol-tail" d="M -7 0 L -13 -6 L -13 6 Z"/>'
-        '<ellipse class="fish-pass-symbol-body" cx="1" cy="0" rx="9" ry="5"/>'
-        '<circle class="fish-pass-symbol-eye" cx="5" cy="-1.5" r="1"/>'
-        '</g>'
-    )
+    from .svg_reuse import symbol_use
+    return (f'<g id="{symbol_id}" class="{css}" '
+            f'transform="translate({x:.2f} {y:.2f}) rotate({angle})">'
+            f'<title>Fischpass</title>{symbol_use("fish_pass")}</g>')
 
 
 def _branch_label(
@@ -1138,9 +1078,9 @@ def _passage_blocked_sides(placement, branches, branch_signs):
 
 def _water_area_event(x, y, *, shape_id=None):
     identity = f' id="{shape_id}"' if shape_id else ""
+    from .svg_reuse import symbol_use
     return (f'<g{identity} class="event-symbol event-waterbody" transform="translate({x:.2f} {y:.2f})">'
-            '<circle class="symbol-backdrop" r="12"/>'
-            f'<path class="symbol-water" d="{WATERBODY_EVENT_PATH}"/></g>')
+            f'{symbol_use("waterbody")}</g>')
 
 
 def _passage_shape_python(placement, x):
@@ -1372,22 +1312,16 @@ def _diagonal_flow_indicator(
         return ""
     angle = math.degrees(math.atan2(y2 - y1, x2 - x1))
     half = line_width / 2
-    tip = half * math.tan(math.radians(FLOW_CHEVRON_ANGLE))
+    from .svg_reuse import pattern_band
     clip_id = f"{object_id}-clip"
-    bands = []
-    for index in range(-1, math.ceil(length / 20) + 1):
-        position = index * 20 + 8 - phase
-        points = ((position, -half), (position + tip, 0), (position, half),
-                  (position + 4, half), (position + tip + 4, 0), (position + 4, -half))
-        coordinates = " ".join(f"{px:.2f},{py:.2f}" for px, py in points)
-        bands.append(f'<polygon class="flow-chevron" points="{coordinates}"/>')
+    band = pattern_band(length, line_width, phase)
     return (
         f'<g class="flow-indicator-transform" '
         f'transform="translate({x1:.2f} {y1:.2f}) rotate({angle:.4f})">'
         f'<g id="{object_id}" class="flow-indicator {css_classes} flow-indicator-diagonal">'
         f'<clipPath id="{clip_id}"><rect x="0" y="{-half:.2f}" '
         f'width="{length:.2f}" height="{line_width:.2f}"/></clipPath>'
-        f'<g clip-path="url(#{clip_id})">{"".join(bands)}</g></g></g>'
+        f'<g clip-path="url(#{clip_id})">{band}</g></g></g>'
     )
 
 
@@ -3408,6 +3342,6 @@ def render_svg(
 
     out.append("</svg>")
     output.parent.mkdir(parents=True, exist_ok=True)
-    from .svg_reuse import compact_svg
-    output.write_text(compact_svg("\n".join(out)), encoding="utf-8")
+    from .svg_reuse import complete_svg
+    output.write_text(complete_svg("\n".join(out)), encoding="utf-8")
     return output

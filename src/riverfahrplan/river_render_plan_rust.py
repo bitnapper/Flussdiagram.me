@@ -276,6 +276,37 @@ def validate(value, model, layout, request):
     return value
 
 
+def paint_attributes(attributes, *, symbols=False):
+    result = {**attributes, 'rect': attributes.get('rect', set()) | {'class','fill','transform'}}
+    if symbols:
+        result['use'] = {'href','x','y','width','height'}
+    return result
+
+
+def validate_paint_fragment(root):
+    from .svg_reuse import known_symbol_attributes
+    for element in root.iter('use'):
+        if not known_symbol_attributes(element.attrib) or len(element) or element.text is not None:
+            raise ValueError('invalid native paint symbol reference')
+    for element in root.iter('rect'):
+        if element.get('class') != 'flow-pattern':
+            if 'fill' in element.attrib:
+                raise ValueError('unexpected native paint fill')
+            continue
+        attrs = {'class','x','y','width','height','fill'} | ({'transform'} if 'transform' in element.attrib else set())
+        if set(element.attrib) != attrs or len(element) or element.text is not None:
+            raise ValueError('invalid native pattern rectangle')
+        try:
+            x,y,width,height = (finite(float(element.get(k))) for k in ('x','y','width','height'))
+        except (ValueError,TypeError) as error:
+            raise ValueError('invalid native pattern coordinate') from error
+        ident = 'rfp-chevron-'+f'{height:.2f}'.replace('.', 'p')
+        transform = f'translate({-x:.2f} 0)' if x else None
+        if (not 0 <= x < 20 or width < 0 or height <= 0 or abs(y+height/2) > .00501
+                or element.get('fill') != f'url(#{ident})' or element.get('transform') != transform):
+            raise ValueError('invalid native pattern reference or phase')
+
+
 def validate_main_stem(value, model):
     lines = value['main_stem_layer']
     if type(lines) is not list or not lines or any(type(s) is not str for s in lines):
@@ -293,6 +324,8 @@ def validate_main_stem(value, model):
                   'line': {'id', 'class', 'x1', 'y1', 'x2', 'y2'},
                   'clipPath': {'id'}, 'rect': {'x', 'y', 'width', 'height'},
                   'polygon': {'class', 'points'}}
+    attributes = paint_attributes(attributes)
+    validate_paint_fragment(root)
     if any(e.tag not in attributes or not set(e.attrib) <= attributes[e.tag] for e in root.iter()):
         raise ValueError('invalid native main-stem SVG element/attribute')
     stem_lines = root.findall("line")
@@ -318,6 +351,7 @@ def validate_branch_geometry(value, model, layout):
                   'rect': {'x', 'y', 'width', 'height'}, 'polygon': {'class', 'points'},
                   'title': set(), 'ellipse': {'class', 'cx', 'cy', 'rx', 'ry'},
                   'circle': {'class', 'cx', 'cy', 'r'}}
+    attributes = paint_attributes(attributes, symbols=True)
     for pair, index in zip(fragments, value['visible_branches']):
         branch = model.branches[index]
         if type(pair) is not list or len(pair) != 2 or identifier(pair[0]) != branch.way_id:
@@ -332,6 +366,7 @@ def validate_branch_geometry(value, model, layout):
             root = ElementTree.fromstring('<g>' + markup + '</g>')
         except ElementTree.ParseError as error:
             raise ValueError('invalid native branch geometry XML') from error
+        validate_paint_fragment(root)
         for element in root.iter():
             if element.tag not in attributes or not set(element.attrib) <= attributes[element.tag]:
                 raise ValueError('invalid native branch geometry element/attribute')
@@ -340,11 +375,9 @@ def validate_branch_geometry(value, model, layout):
             raise ValueError('invalid native branch fish symbol count')
         if fish:
             glyph = fish[0]
-            expected_children = [
-                ('title', {}, 'Fischpass'),
-                ('path', {'class': 'fish-pass-symbol-tail', 'd': 'M -7 0 L -13 -6 L -13 6 Z'}, None),
-                ('ellipse', {'class': 'fish-pass-symbol-body', 'cx': '1', 'cy': '0', 'rx': '9', 'ry': '5'}, None),
-                ('circle', {'class': 'fish-pass-symbol-eye', 'cx': '5', 'cy': '-1.5', 'r': '1'}, None)]
+            from .svg_reuse import symbol_attributes
+            expected_children = [('title', {}, 'Fischpass'),
+                ('use', symbol_attributes('fish_pass'), None)]
             if (glyph.get('id') != f'fish-pass-symbol-way-{branch.way_id}'
                     or glyph.get('class') != 'fish-pass-symbol'
                     or [(e.tag, e.attrib, e.text) for e in glyph] != expected_children
@@ -352,7 +385,7 @@ def validate_branch_geometry(value, model, layout):
                     or not re.fullmatch(r'translate\([+-]?[0-9]+\.[0-9]{2} [+-]?[0-9]+\.[0-9]{2}\) rotate\((?:0|90|180|-90)\)', glyph.get('transform', ''))):
                 raise ValueError('invalid native branch fish symbol')
         for element in root.iter():
-            if element.tag in {'title', 'ellipse', 'circle'} and (not fish or element not in list(fish[0])):
+            if element.tag in {'title', 'ellipse', 'circle', 'use'} and (not fish or element not in list(fish[0])):
                 raise ValueError('invalid native branch fish element placement')
         paths = root.findall('path')
         side = branch.kind == 'side_stream' and branch.rejoin_km is not None
@@ -371,7 +404,7 @@ def validate_branch_geometry(value, model, layout):
                     number = r'[+-]?(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?'
                     if name == 'd' and not (text == '' and layout.diagonal and element.get('id', '').startswith('underground-branch-way-')) and not re.fullmatch(rf'(?:[ML]\s+{number}\s+{number}\s*)+', text):
                         raise ValueError('invalid native branch path grammar')
-                    if name == 'transform' and not re.fullmatch(rf'translate\({number} {number}\) rotate\({number}\)', text):
+                    if name == 'transform' and not re.fullmatch(rf'translate\({number} {number}\)(?: rotate\({number}\))?', text):
                         raise ValueError('invalid native branch flow transform')
                     if name == 'points' and not re.fullmatch(rf'(?:{number},{number}\s*){{6}}', text):
                         raise ValueError('invalid native branch flow polygon')
@@ -393,23 +426,21 @@ def validate_branch_geometry(value, model, layout):
 
 
 def validate_water_area_event(symbol, shape_id=None):
-    from .svg_contract import WATERBODY_EVENT_PATH
-
+    from .svg_reuse import symbol_attributes
     attributes = {'class', 'transform'} | ({'id'} if shape_id is not None else set())
     number = r'[+-]?[0-9]+\.[0-9]{2}'
     coordinates = re.fullmatch(rf'translate\(({number}) ({number})\)', symbol.get('transform', ''))
     if (symbol.tag != 'g' or set(symbol.attrib) != attributes
             or symbol.get('id') != shape_id or symbol.get('class') != 'event-symbol event-waterbody'
             or coordinates is None or symbol.text is not None or symbol.tail is not None
-            or len(symbol) != 2):
+            or len(symbol) != 1):
         raise ValueError('invalid native water area event')
-    x, y = (finite(float(coordinate)) for coordinate in coordinates.groups())
-    backdrop, waves = symbol
-    if (backdrop.tag != 'circle' or backdrop.attrib != {'class': 'symbol-backdrop', 'r': '12'}
-            or waves.tag != 'path' or waves.attrib != {'class': 'symbol-water', 'd': WATERBODY_EVENT_PATH}
-            or any(len(element) or element.text is not None or element.tail is not None for element in symbol)):
+    expected = symbol_attributes('waterbody')
+    use = symbol[0]
+    if (use.tag != 'use' or use.attrib != expected or len(use)
+            or use.text is not None or use.tail is not None):
         raise ValueError('invalid native water area event pictogram')
-    return x, y
+    return tuple(finite(float(coordinate)) for coordinate in coordinates.groups())
 
 
 def validate_terminal_geometry(value, model):
@@ -433,6 +464,7 @@ def validate_terminal_geometry(value, model):
     attrs = {'g': {'id', 'class', 'transform', 'clip-path'}, 'path': {'id', 'class', 'd'},
              'line': {'id', 'class', 'x1', 'y1', 'x2', 'y2'}, 'clipPath': {'id'},
              'rect': {'x', 'y', 'width', 'height'}, 'polygon': {'class', 'points'}}
+    attrs = paint_attributes(attrs)
     for key, markup in fragments.items():
         if type(markup) is not str or (key in required and not markup) or '<!' in markup or '<?' in markup:
             raise ValueError('invalid native terminal markup')
@@ -456,6 +488,7 @@ def validate_terminal_geometry(value, model):
         identity = root.find('g') if key.startswith('flow-') else root
         if identity is None or identity.get('id') != expected_id:
             raise ValueError('invalid native terminal identity')
+        validate_paint_fragment(root)
         for element in root.iter():
             if element.tag not in attrs or not set(element.attrib) <= attrs[element.tag]:
                 raise ValueError('invalid native terminal element/attribute')
@@ -464,7 +497,7 @@ def validate_terminal_geometry(value, model):
                     number = r'[+-]?(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?'
                     if name == 'd' and not re.fullmatch(rf'(?:(?:[ML]\s+{number}\s+{number}|A(?:\s+{number}){{7}})\s*)+', text):
                         raise ValueError('invalid native terminal path')
-                    if name == 'transform' and not re.fullmatch(rf'translate\({number} {number}\) rotate\({number}\)', text):
+                    if name == 'transform' and not re.fullmatch(rf'translate\({number} {number}\)(?: rotate\({number}\))?', text):
                         raise ValueError('invalid native terminal transform')
                     if name == 'points' and not re.fullmatch(rf'(?:{number},{number}\s*){{6}}', text):
                         raise ValueError('invalid native terminal polygon')
@@ -794,6 +827,7 @@ def validate_side_route_geometry(value, model, request):
     attrs = {'g': {'id', 'class', 'transform', 'clip-path'}, 'clipPath': {'id'},
              'rect': {'x', 'y', 'width', 'height'}, 'polygon': {'class', 'points'},
              'path': {'id', 'class', 'd', 'data-osm-way-id', 'data-osm-way-ids'}}
+    attrs = paint_attributes(attrs)
     number = r'[+-]?(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?'
     for entry, i in zip(entries, expected):
         if type(entry) is not list or len(entry) != 3 or type(entry[0]) is not int or entry[0] != i:
@@ -832,6 +866,7 @@ def validate_side_route_geometry(value, model, request):
         if len(ids) != len(set(ids)):
             raise ValueError('duplicate native side route identity')
         clips = {e.get('id') for e in root.iter('clipPath')}
+        validate_paint_fragment(root)
         for element in root.iter():
             if element.tag not in attrs or not set(element.attrib) <= attrs[element.tag]:
                 raise ValueError('invalid native side route element/attribute')
@@ -844,7 +879,7 @@ def validate_side_route_geometry(value, model, request):
                 if name in {'d', 'points', 'transform'}:
                     grammar = {'d': rf'(?:[ML]\s+{number}\s+{number}\s*)+',
                                'points': rf'(?:{number},{number}\s*){{6}}',
-                               'transform': rf'translate\({number} {number}\) rotate\({number}\)'}[name]
+                               'transform': rf'translate\({number} {number}\)(?: rotate\({number}\))?'}[name]
                     if not re.fullmatch(grammar, text): raise ValueError('invalid native side route grammar')
                     for token in re.findall(number, text): finite(float(token))
                 elif name == 'clip-path' and text not in {f'url(#{c})' for c in clips}:
@@ -881,6 +916,7 @@ def validate_event_symbols(value, model):
     attrs = {'g': {'id', 'class', 'transform'}, 'title': set(),
              'circle': {'id', 'class', 'cx', 'cy', 'r'},
              'path': {'class', 'd'}, 'ellipse': {'class', 'cx', 'cy', 'rx', 'ry'}}
+    attrs = paint_attributes(attrs, symbols=True)
     for pair, index in zip(symbols, value['visible_events']):
         if type(pair) is not list or len(pair) != 2 or type(pair[0]) is not int or pair[0] != index or type(pair[1]) is not str:
             raise ValueError('invalid native event symbol identity/markup')
@@ -899,7 +935,12 @@ def validate_event_symbols(value, model):
         objects = [e for e in root.iter() if e.get('id') is not None]
         if len(objects) != 1 or objects[0].get('id') != 'event-symbol-' + _event_slug(event):
             raise ValueError('invalid native event symbol ID')
+        from .svg_reuse import symbol_attributes
+        uses = list(root.iter('use'))
+        if len(uses) != 1 or uses[0].attrib != symbol_attributes(event.kind):
+            raise ValueError('invalid native event glyph reference')
         number = r'[+-]?(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?'
+        validate_paint_fragment(root)
         for element in root.iter():
             if element.tag not in attrs or not set(element.attrib) <= attrs[element.tag]:
                 raise ValueError('invalid native event symbol element/attribute')
@@ -949,10 +990,12 @@ def validate_legend_layer(value, model, request):
              'rect': {'class', 'x', 'y', 'width', 'height', 'rx'},
              'ellipse': {'class', 'cx', 'cy', 'rx', 'ry'}, 'clipPath': {'id'},
              'polygon': {'class', 'points'}}
+    attrs = paint_attributes(attrs, symbols=True)
     ids = [e.get('id') for e in root.iter() if e.get('id') is not None]
     if len(ids) != len(set(ids)) or any(i != 'legend' and not i.startswith('legend-') for i in ids):
         raise ValueError('invalid native legend object IDs')
     number = r'[+-]?(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?'
+    validate_paint_fragment(root)
     for element in root.iter():
         if element.tag not in attrs or not set(element.attrib) <= attrs[element.tag]:
             raise ValueError('invalid native legend element/attribute')

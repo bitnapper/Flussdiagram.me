@@ -58,8 +58,12 @@ def test_diagonal_chevrons_use_contained_polygons_instead_of_sheared_strokes():
     clip = root.find(".//clipPath/rect")
     assert clip.get("height") == "5.00"
     assert root.find(".//g[@clip-path='url(#flow-clip)']") is not None
-    polygons = root.findall(".//polygon")
-    assert polygons
+    assert not root.findall(".//polygon")
+    assert root.find('.//rect[@class="flow-pattern"]').get('fill') == 'url(#rfp-chevron-5p00)'
+    from riverfahrplan.svg_reuse import complete_svg
+    complete = ET.fromstring(complete_svg('<svg xmlns="http://www.w3.org/2000/svg">'+svg+'</svg>'))
+    polygons = complete.findall('.//{http://www.w3.org/2000/svg}pattern/{http://www.w3.org/2000/svg}polygon')
+    assert len(polygons) == 1
     assert all(abs(float(point.split(",")[1])) <= 2.5
                for polygon in polygons for point in polygon.get("points").split())
 
