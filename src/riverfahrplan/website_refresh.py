@@ -41,7 +41,7 @@ def source_section(paths, osmium):
 
 def refresh(output, paths=(), *, source=None, osmium='osmium', site_url=DEFAULT_SITE_URL,
             rust_command=None):
-    seo_backend = 'rust' if rust_command else 'python'
+    seo_backend = 'rust'
     output = Path(output)
     if output.is_symlink():
         raise ValueError('Website-Ausgabe darf kein Symlink sein')

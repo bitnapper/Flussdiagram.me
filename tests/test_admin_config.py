@@ -191,12 +191,12 @@ def test_marker_text_in_a_heredoc_is_not_replaced(tmp_path):
 
 
 def test_unknown_engine_does_not_apply_rust_worker_limit_before_evaluation(tmp_path):
-    path=tmp_path/'local.conf'; path.write_text('BUILD_ENGINE=$(printf python)\nBUILD_JOBS=64\n')
+    path=tmp_path/'local.conf'; path.write_text('BUILD_ENGINE=$(printf rust)\nBUILD_JOBS=4\n')
     editor=ConfigEditor(path,tmp_path/'dist')
     snapshot=editor.snapshot()
     assert not any('32 Worker' in w for w in snapshot['warnings'])
     saved=editor.save(snapshot['revision'],{'BUILD_NATIVE_CACHE_MIB':'6144'})
-    with pytest.raises(ValueError): editor.save(saved['revision'],{'BUILD_ENGINE':'rust'})
+    with pytest.raises(ValueError): editor.save(saved['revision'],{'BUILD_JOBS':'64'})
 
 
 def test_complex_edit_preserves_crlf(tmp_path):
@@ -240,9 +240,9 @@ def test_invalid_values_never_change_file(config, updates):
     assert config.path.read_bytes() == before
 
 
-def test_python_jobs_default_and_engine_constraints():
-    assert effective({'BUILD_ENGINE': 'python'})['BUILD_JOBS'] == '14'
-    validate(effective({'BUILD_ENGINE': 'python', 'BUILD_JOBS': '64'}))
+def test_only_native_engine_and_worker_limit():
+    assert effective({})['BUILD_JOBS'] == 'auto'
+    with pytest.raises(ValueError): validate(effective({'BUILD_ENGINE': 'python'}))
     with pytest.raises(ValueError): validate(effective({'BUILD_ENGINE': 'rust', 'BUILD_JOBS': '64'}))
 
 

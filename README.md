@@ -44,12 +44,10 @@ das Binary in `PATH` installieren oder den Pfad explizit angeben:
 riverfahrplan Q445057 --rust-command "$PWD/rust/catalogue-geometry/target/release/riverfahrplan-catalogue-geometry"
 ```
 
-Ohne Worker bricht die CLI vor dem Download ab. Die Python-Referenz bleibt
-mit `--model-backend python` verfügbar; `compare` und `rust` sind weiterhin
-explizit wählbar. Hilfe funktioniert ohne Worker. Die CLI kompiliert nicht
-automatisch. Ein neu gebautes Binary kann bestehende regionale Build-Caches
-invalidieren; für diese reine Python-CLI-Änderung ist bei vorhandenem aktuellem
-Worker kein Neubuild erforderlich.
+Ohne Worker bricht die CLI vor dem Download ab. Hilfe funktioniert ohne Worker.
+Graphaufbau, Hydrologie, Layout und Veröffentlichung laufen ausschließlich in Rust.
+Die früheren Python-/Compare-Backends wurden entfernt; die CLI kompiliert den
+Worker nicht automatisch.
 
 ## Lokale Verwaltungsoberfläche
 
@@ -60,19 +58,13 @@ Auftragsprotokollen. Ergebnisse liegen separat; der vorhandene Build bleibt erha
 Zusätzliche Prüftabellen lassen sich mit `--report datei.csv` oder
 `--report datei.json` laden. [Bedienung und Umfang](docs/admin-console.md).
 
-## Installation und Python-Referenzpfad
+## Installation der Betriebshelfer
 
-Für den nativen Betrieb und die Betriebshelfer genügt `pip install .`
-im Checkout. Der Rust-Worker wird separat bereitgestellt. NetworkX ist
-nur für Pfade mit Python-Flussgraph nötig, darunter
-`--model-backend python`, `compare` und `rust` für Rohdaten,
-`--build-engine python` und Bibliotheksaufrufe mit vollständigem Graphresultat.
-Dafür `pip install '.[reference]'` verwenden. Das Extra `dev` enthält
-NetworkX bereits für die Vergleichstests.
-
-Die Python-Helfer bleiben Teil der Standardinstallation: `requests` für
-Overpass und Wikidata, `pyproj` für Geodäsie und Höhenwerkzeuge sowie
-Shapely für GKZ und Geometrieverarbeitung.
+`pip install .` installiert CLI, Admin-Oberfläche sowie Overpass-, Wikidata-,
+GKZ- und Höhenwerkzeuge. Der Rust-Worker wird separat gebaut und bereitgestellt.
+Das Paket enthält keinen Python-Flussgraphen und keinen Python-Renderer.
+NetworkX ist ausschließlich im Entwicklungs-Extra für synthetische Testdaten
+enthalten und wird für den Betrieb nicht installiert.
 
 ## Development installation
 
@@ -229,8 +221,7 @@ catalogue, so this step does not add another Overpass request.
 For a regional catalogue, a local `.osm.pbf` extract can be processed with
 `osmium-tool` instead. PBF-only input now selects Rust automatically; the worker
 must be available in the checkout release directory, on PATH, or through
-`--rust-command`. JSON/mixed inputs continue to select Python. Use
-`--backend python` for the explicit reference path. This avoids an area-wide
+`--rust-command`. JSON/mixed inputs also use Rust. This avoids an area-wide
 series of Overpass requests:
 
 ```bash
@@ -316,9 +307,8 @@ riverfahrplan-regional-build \
 
 Rust is the default. Install the [native runtime](docs/native-runtime-profile.md)
 and provide its GEOS/PROJ configuration before building. Publish only `dist/site/`.
-Use `--build-engine python` explicitly for the Python reference/fallback; its
-public output remains `dist/`. Make uses the same default through `BUILD_ENGINE`;
-existing Python configurations should set `BUILD_ENGINE=python`.
+Make and the Admin interface use this same Rust build. Set `BUILD_ENGINE=rust`
+in existing configurations; backend selectors for Python and Compare were removed.
 
 Individual failures are recorded in `dist/build-report.json` without stopping
 the remaining rivers. A smaller validation run can repeat `--wikidata-id` for
@@ -502,34 +492,18 @@ Die Fließmarkierung ist von der eigentlichen Gewässerlinie getrennt und besitz
 
 Alle übrigen Fließmarkierungen lassen sich entsprechend über `.flow-indicator`, `.flow-indicator-tributary`, `.flow-indicator-distributary`, `.flow-indicator-side-stream` und `.flow-indicator-mouth-receiver` anpassen. Seitennetze besitzen zusätzlich `.flow-indicator-side-stream-outlet`, `.flow-indicator-side-stream-inlet` und `.flow-indicator-side-stream-spine`.
 
-Die Richtungspalette wird in `src/riverfahrplan/styles/default.css` über CSS-Variablen festgelegt: Blau für den Hauptlauf, Grün für Zuflüsse und Quellgewässer sowie Ocker für Abflüsse und Mündungsgewässer. Fließgewässer und stehende Gewässer verwenden dieselbe Palette. Die vollständige Zuordnung beschreibt [Farben der Gewässerdiagramme](docs/diagram-colors.md).
-
-Eigene Stylesheets können die Farben für Hell- und Dunkelmodus überschreiben:
+Farben und Abschnittsbreiten des Musters werden zentral im CSS festgelegt:
 
 ```css
-:root {
-    --flow-main: #087ea0;
-    --flow-inflow: #21875b;
-    --flow-outflow: #b76814;
-    --flow-chevron: #fff;
+.river,.branch,.mouth-receiver-line {
+    stroke: #1769aa; /* erste Farbe */
 }
 
-@media (prefers-color-scheme: dark) {
-    :root {
-        --flow-main: #52cbe7;
-        --flow-inflow: #83dbab;
-        --flow-outflow: #ffc26d;
-        --flow-chevron: #12232e;
-    }
-}
-
-.flow-chevron {
-    fill: var(--flow-chevron);
-    stroke: none;
+.flow-chevron-band {
+    stroke: #8fd0ee;          /* zweite Farbe */
+    stroke-dasharray: 4 16;   /* Breite zweite Farbe, Breite erste Farbe */
 }
 ```
-
-Die Chevrons werden als SVG-`pattern` wiederholt. Ihre Form und ihr Wiederholungsabstand entstehen im Renderer; `stroke-dasharray` steuert das Chevronmuster nicht. Einzelheiten stehen unter [Wiederverwendete SVG-Grafiken](docs/svg-paint-reuse.md).
 
 Die überlagerte zweite Farbe wird auf exakt dieselbe Linienbreite wie das jeweilige Gewässer begrenzt. Dadurch bleibt das Muster bei Hauptlauf, Zu- und Abflüssen sowie beim linearen Mündungsgewässer randlos.
 
@@ -705,21 +679,13 @@ Für später ist außerdem Internationalisierung vorgesehen: Zahlenformat und De
 
 Alle CLI-Programme erläutern ihre Optionen mit `--help`; separate Manpages werden nicht mehr erzeugt oder installiert. [REGIONAL.md](REGIONAL.md) beschreibt den PBF-Build und die Grenzen von `--resume`, [WEB.md](WEB.md) die Veröffentlichung. Weitere Themen: [Katalogkacheln](docs/catalogue-tiles.md), [Build-Größe](docs/build-size.md), [Benachrichtigungen](docs/notifications.md), [Metro-Layout](docs/metro-layout.md), [Projektprüfung vom 11. Oktober 2026](docs/project-review-2026-10-11.md), [Rust-Kern-Roadmap](docs/rust-core-roadmap.md) und [Einzugsgebiete](docs/catchments.md).
 
-### Rust-Standard und Python-Referenz
+### Ein Build in Rust
 
-`riverfahrplan` verwendet standardmäßig `--model-backend native`. Die
-Einzelgewässer-CLI beschafft die OSM-Daten in Python. Der Rust-Worker
-berechnet das Modell und erzeugt die Ausgabe. Die Python-Referenz wählt
-man mit `--model-backend python`. Die Fachadapter `rust` und `compare`
-sind ebenfalls verfügbar.
+Die ursprünglichen Referenzimplementierungen sind entfernt. Die Python-CLI
+beschafft bei Einzelgewässern OSM-Daten und übergibt sie an den nativen Worker.
+Der regionale Build verarbeitet die PBFs direkt in Rust. Gespeichertes River-JSON
+wird ebenfalls durch den Rust-Renderer ausgegeben.
 
-`riverfahrplan-regional-build` verwendet standardmäßig `--build-engine rust`.
-Auch `make build` und `make incremental` wählen ohne Engine-Konfiguration
-Rust. Der Rust-Build verarbeitet lokale PBFs bis zum fertigen `site/`-Snapshot.
-Den regionalen Python-Referenzpfad wählt man ausdrücklich mit
-`--build-engine python` beziehungsweise mit `BUILD_ENGINE=python` für Make.
-Der optionale GKZ-Import bleibt ein separater Python-Schritt.
-
-Weitere Details stehen in der [Anleitung zur regionalen Rust-CLI](docs/native-regional-cli.md)
-und der [Übersicht der Python-Referenzpfade](docs/python-reference-callers.md).
-Die Dataset-/PBF-APIs beschreibt der [native Modelleinstieg](docs/native-model-entry-migration.md).
+Tests verwenden feste Topologie-Erwartungen und fachliche Assertions gegen die
+nativen Ergebnisse. Es gibt keinen zweiten produktiven Build für Vergleichsläufe.
+Historische Migrationsberichte beschreiben frühere Zustände.

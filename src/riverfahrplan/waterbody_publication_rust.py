@@ -8,8 +8,8 @@ from tempfile import TemporaryDirectory
 
 from .connected_waterbodies import _update_waterbody_search
 from .connected_waterbodies_rust import decode_ports
-from .graph_rust import _run
-from .passage_polygons import geos_runtime
+from .native_transport import _run
+from .native_transport import geos_runtime
 from .radial_svg_rust import _validate_svg
 
 

@@ -24,7 +24,7 @@ def verify():
  for p,s in manifest.items():
   b=(ROOT/p).read_bytes();assert hashlib.sha1(b'blob '+str(len(b)).encode()+b'\0'+b).hexdigest()==s,p
  assert sha(pbf.read_bytes())==prev['input']['sha256'];assert sha(worker.read_bytes())==worker_sha and sha(osmium.read_bytes())==osmium_sha
-cmd=[sys.executable,'-m','riverfahrplan.regional','--build-engine','rust','--rust-command',str(worker),'--runtime-config',str(config),'--pbf-input',str(pbf),'--osmium-command',str(osmium),'--output',str(out),'--jobs','2','--native-cache-mib','6144','--layout-preset','metro']
+cmd=[sys.executable,'-m','riverfahrplan.regional_cli','--build-engine','rust','--rust-command',str(worker),'--runtime-config',str(config),'--pbf-input',str(pbf),'--osmium-command',str(osmium),'--output',str(out),'--jobs','2','--native-cache-mib','6144','--layout-preset','metro']
 env={**os.environ,'PATH':str(guards),'PYTHONPATH':str(package)}
 proof=dict(driver_sha256=sha(Path(__file__).read_bytes()),schema_version=1,completed=False,implementation_commit=args.implementation_commit,main_commit=args.main_commit,input=prev['input'],worker_sha256=worker_sha,osmium_sha256=osmium_sha,source_test_blobs=manifest,tracked_source_test_blobs_verified=len(manifest),requested_count=len(ids),selection='Complete source catalogue, no IDs and no bounding box; Niedersachsen extract only.',runs=[],scope='Full-extract functional acceptance, cache and repair. No controlled Python/Rust speed or RSS claim.')
 def save(): (WORK/'proof.json').write_text(json.dumps(proof,ensure_ascii=False,indent=2)+'\n')

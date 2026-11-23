@@ -1,7 +1,7 @@
 """Shared native model configuration, separate from worker execution.
 
 Portable defaults encode the accepted native contracts without importing host
-geometry libraries. Executable reference plans still validate and bind them.
+geometry libraries. Host bindings are resolved only for calls to the native worker.
 """
 from .feature_specs import feature_rules, NETWORK_NODE_SCOPE
 from .model_rules import MIN_UNDERGROUND_KM, WAY_EVENT_RULES, STRUCTURE_EVENT_RULES
@@ -13,21 +13,21 @@ STAGES = ('start', 'features', 'connections', 'transfers', 'side_networks', 'bra
 def _ordering(portable):
     if portable:
         return ID_ORDER_CONTRACT
-    from .main_path_rust import id_order_contract
+    from .native_transport import id_order_contract
     return id_order_contract()
 
 
 def _geodesic_runtime(portable):
     if portable:
         return {'library': None, 'version': None, 'a': WGS84_A, 'f': WGS84_F}
-    from .graph_rust import geodesic_runtime_contract
+    from .native_transport import geodesic_runtime_contract
     return geodesic_runtime_contract()
 
 
 def _geos_runtime(portable):
     if portable:
         return None, None
-    from .passage_polygons import geos_runtime
+    from .native_transport import geos_runtime
     return geos_runtime()
 
 

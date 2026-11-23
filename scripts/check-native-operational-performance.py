@@ -186,7 +186,7 @@ def main():
                 (output.parent/(output.name+'-review-state.json')).write_bytes(baseline)
                 for incremental in (False, True):
                     name = f'{repeat+1}-{engine}-'+('incremental' if incremental else 'fresh')
-                    command = [sys.executable, '-m', 'riverfahrplan.regional', *common,
+                    command = [sys.executable, '-m', 'riverfahrplan.regional_cli', *common,
                                '--output', str(output), *(native if engine == 'rust' else ['--build-engine', 'python']),
                                *(['--incremental'] if incremental else [])]
                     execute(name, command, output, engine, incremental, measure=True)

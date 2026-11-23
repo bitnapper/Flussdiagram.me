@@ -52,7 +52,7 @@ def geos():
         return path, version().decode("ascii")
     except (AttributeError, OSError) as error:
         try:
-            from riverfahrplan.passage_polygons import geos_runtime
+            from riverfahrplan.native_transport import geos_runtime
 
             library, version = geos_runtime()
             path = Path(library)
@@ -73,7 +73,7 @@ def proj():
         return path, info.version.decode("ascii")
     except (AttributeError, OSError, ValueError) as error:
         try:
-            from riverfahrplan.underground_flags import proj_runtime
+            from riverfahrplan.native_transport import proj_runtime
 
             library, version = proj_runtime()
             if version.startswith("9."):

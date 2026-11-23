@@ -12,21 +12,6 @@ def _finite_number(value):
     return type(value) in (int, float) and math.isfinite(value)
 
 
-def _request(dataset, groups):
-    """Transport only grouped Ways and their referenced nodes, once per catalogue."""
-    way_ids = set().union(*(group['way_ids'] for group in groups.values())) if groups else set()
-    node_ids = {node_id for way_id in way_ids if way_id in dataset.ways
-                for node_id in dataset.ways[way_id].node_ids}
-    return {
-        'schema_version': 1,
-        'nodes': [{'id': node_id, 'lon': dataset.nodes[node_id].lon,
-                   'lat': dataset.nodes[node_id].lat}
-                  for node_id in sorted(node_ids) if node_id in dataset.nodes],
-        'ways': [{'id': way_id, 'nodes': dataset.ways[way_id].node_ids}
-                 for way_id in sorted(way_ids) if way_id in dataset.ways],
-        'groups': [{'id': ident, 'way_ids': sorted(group['way_ids'])}
-                   for ident, group in sorted(groups.items())],
-    }
 
 
 def _run(request, command, timeout, extra_args=(), phase_times=None):
@@ -58,97 +43,8 @@ def _run(request, command, timeout, extra_args=(), phase_times=None):
     return response
 
 
-def rust_geometries(dataset, groups, command, timeout):
-    response = _run(_request(dataset, groups), command, timeout)
-    if (type(response) is not dict or set(response) != {'schema_version', 'groups'}
-            or type(response['schema_version']) is not int or response['schema_version'] != 1
-            or type(response['groups']) is not list
-            or len(response['groups']) != len(groups)):
-        raise ValueError("Rust-Katalog liefert eine inkompatible Antwort")
-    result = {}
-    for expected_id, output in zip(sorted(groups), response['groups']):
-        if (type(output) is not dict or set(output) != {
-                'id', 'segments', 'missing_way_ids', 'missing_node_ids', 'bbox'}
-                or output['id'] != expected_id):
-            raise ValueError("Rust-Katalog verändert Gruppen oder deren Reihenfolge")
-        for field in ('missing_way_ids', 'missing_node_ids'):
-            values = output[field]
-            if (type(values) is not list or any(type(v) is not int for v in values)
-                    or values != sorted(set(values))):
-                raise ValueError(f"Rust-Katalog liefert ungültige {field}")
-        segments = output['segments']
-        if (type(segments) is not list or any(type(s) is not list or len(s) < 2
-                or any(type(p) is not list or len(p) != 2
-                       or not all(_finite_number(v) for v in p) for p in s) for s in segments)):
-            raise ValueError("Rust-Katalog liefert ungültige Segmente")
-        bbox = output['bbox']
-        if not segments:
-            valid_bbox = bbox is None
-        else:
-            valid_bbox = (type(bbox) is list and len(bbox) == 4
-                          and all(_finite_number(v) for v in bbox)
-                          and bbox[0] <= bbox[2] and bbox[1] <= bbox[3])
-        if not valid_bbox:
-            raise ValueError("Rust-Katalog liefert eine ungültige Bounding Box")
-        result[expected_id] = output
-    return result
 
 
-def write_rust_catalogue(dataset, path, diagram_wikidata_ids=None, region_bbox=None,
-                        *, command, timeout=300, phase_times=None):
-    """Experimental file export: coordinates do not return through stdout.
-
-    Used only by the explicit comparison benchmark, not the regional publisher.
-    """
-    from . import __version__
-    from .catalogue import _catalogue_groups, _group_properties
-    started = time.perf_counter()
-    groups = _catalogue_groups(dataset)
-    if phase_times is not None:
-        phase_times['grouping_seconds'] = time.perf_counter() - started
-    started = time.perf_counter()
-    request = _request(dataset, groups)
-    request['schema_version'] = 2
-    request['generator'] = {'name':'osm-river-fahrplan', 'version':__version__}
-    request['region_bbox'] = region_bbox
-    for entry in request['groups']:
-        group = groups[entry['id']]
-        entry['properties'] = _group_properties(entry['id'], group, diagram_wikidata_ids,
-                                                not group['missing_relation_ids'])
-    if phase_times is not None:
-        phase_times['request_preparation_seconds'] = time.perf_counter() - started
-        request['measure_phases'] = True
-    path = Path(path)
-    if path.exists():
-        raise ValueError('Rust-Katalogausgabe existiert bereits')
-    path.parent.mkdir(parents=True, exist_ok=True)
-    with tempfile.TemporaryDirectory(dir=path.parent, prefix='catalogue-rust-') as directory:
-        temporary = Path(directory)/'catalogue.geojson'
-        if phase_times is None:
-            result = _run(request, command, timeout, ('--output', temporary))
-        else:
-            result = _run(request, command, timeout, ('--output', temporary), phase_times)
-        started = time.perf_counter()
-        expected = {'schema_version','features','bytes'}
-        if phase_times is not None:
-            expected.add('phase_seconds')
-        if (type(result) is not dict or set(result) != expected
-                or type(result['schema_version']) is not int or result['schema_version'] != 2
-                or type(result['features']) is not int or not 0 <= result['features'] <= len(groups)
-                or type(result['bytes']) is not int or not temporary.is_file()
-                or result['bytes'] != temporary.stat().st_size or result['bytes'] <= 0):
-            raise ValueError('Rust-Katalog liefert eine ungültige Exportbestätigung')
-        if phase_times is not None:
-            timings = result['phase_seconds']
-            if (type(timings) is not dict or set(timings) != {
-                    'rust_receive_seconds', 'rust_geometry_seconds', 'rust_file_seconds'}
-                    or any(not _finite_number(v) or v < 0 for v in timings.values())):
-                raise ValueError('Rust-Katalog liefert ungültige Phasenzeiten')
-            phase_times.update(timings)
-        temporary.replace(path)
-        if phase_times is not None:
-            phase_times['export_finalize_seconds'] = time.perf_counter() - started
-    return result
 
 
 def _write_raw_request(dataset, path, diagram_ids, region_bbox, measured):

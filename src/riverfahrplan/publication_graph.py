@@ -1,6 +1,6 @@
 """Topology facts needed by publication; no reconstructed NetworkX graph."""
 from dataclasses import dataclass
-from .graph_rust import _restore_main_way_ids
+from .native_transport import _restore_main_way_ids
 
 
 @dataclass(frozen=True,slots=True)

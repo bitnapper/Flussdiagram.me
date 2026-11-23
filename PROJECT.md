@@ -1,3 +1,9 @@
+> Aktueller Architekturentscheid: Der Build läuft ausschließlich in Rust.
+> Python-/Compare-Backends und die doppelten Graph-, Hydrologie-, Layout- und
+> Publikationsimplementierungen sind entfernt. Python bleibt für Erfassung,
+> Verwaltung, Wikidata, GKZ, Höhen- und Betriebshelfer. Aussagen über eine
+> dauerhafte Python-Referenz weiter unten sind historische Übergaben.
+
 > Für den aktuellen Betrieb gelten [README.md](README.md), [REGIONAL.md](REGIONAL.md) und [ARCHITECTURE.md](ARCHITECTURE.md). Die [Projektprüfung vom 11. Oktober 2026](docs/project-review-2026-10-11.md) und der [ursprüngliche Rust-Migrationsplan](docs/rust-migration.md) dokumentieren frühere Projektstände. Frühere Designüberlegungen in dieser Übergabe sind keine Liste offener Implementierungsaufgaben.
 
 # Projektübergabe: OSM River Fahrplan

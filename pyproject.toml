@@ -14,7 +14,7 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
-reference = ["networkx>=3.2"]
+# NetworkX is used only to construct synthetic test fixtures.
 dev = ["pytest>=8", "networkx>=3.2"]
 elevation = ["rasterio>=1.3"]
 

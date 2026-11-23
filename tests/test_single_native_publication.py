@@ -52,8 +52,8 @@ for stage in ('start', 'features', 'connections', 'transfers', 'side_networks', 
 class SingleNativePublicationTests(unittest.TestCase):
     def test_publication_never_fetches_or_decodes_full_graph(self):
         worker = Worker()
-        with patch.object(native_model, '_decode', side_effect=AssertionError('graph decoded')):
-            graph, model = native_model.native_model_result(None, 'Q1', rust_command=worker,
+        self.assertFalse(hasattr(native_model, '_decode'))
+        graph, model = native_model.native_model_result(None, 'Q1', rust_command=worker,
                                                            publication_graph=True)
         self.assertEqual((graph.node_count, graph.edge_count), (2, 1))
         self.assertEqual(graph.main_way_ids, {10})
@@ -96,11 +96,8 @@ class SingleNativePublicationTests(unittest.TestCase):
 
     def test_full_graph_api_remains_available(self):
         worker = Worker()
-        sentinel = object()
-        with patch.object(native_model, '_decode', return_value=sentinel) as decode:
-            graph, model = native_model.native_model_result(None, 'Q1', rust_command=worker)
-        self.assertIs(graph, sentinel)
-        decode.assert_called_once()
+        graph, model = native_model.native_model_result(None, 'Q1', rust_command=worker)
+        self.assertEqual(graph, worker.response['graph'])
         self.assertEqual([c[1] for c in worker.calls if c[0] == 'get'], ['/graph', '/model'])
 
     def test_model_only_api_still_omits_graph(self):

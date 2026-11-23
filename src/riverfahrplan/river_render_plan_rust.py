@@ -1,10 +1,10 @@
-"""Native river planning for all presets; SVG fragments are native; Python assembles the document."""
+"""Transport and validation of native render plans; no Python layout or renderer."""
 from dataclasses import asdict, fields
 import math
 import re
 from xml.etree import ElementTree
 
-from .graph_rust import _run
+from .native_transport import _run
 from .shared_data import PAINT
 
 
@@ -1055,7 +1055,7 @@ def decode(result, model, layout, options, command, request):
         p['blocked_sides'] = set(p['blocked_sides'])
         placements.append(p)
     mapping = lambda field: {(identifier if field == 'branch_signs' else key)(k): v for k, v in result[field]}
-    from .metro_layout import MetroLabel
+    from .svg_contract import MetroLabel
     metro_labels = {}
     for raw in result['metro_labels']:
         label = {**raw, 'key': key(raw['key']), 'box': tuple(raw['box'])}
@@ -1085,72 +1085,3 @@ def decode(result, model, layout, options, command, request):
         branch_geometry=None if result['branch_geometry'] is None else {id(model.branches[i]): tuple(pair[1]) for i, pair in zip(result['visible_branches'], result['branch_geometry'])})
 
 
-def equivalent(actual, expected, model):
-    from .svg_renderer import _render_main_stem_layer_python, _render_branch_geometry_python, _render_metro_branch_geometry_python
-    if actual.main_stem_layer != tuple(_render_main_stem_layer_python(model, expected)):
-        raise ValueError("Rust/Python main-stem SVG mismatch")
-    if actual.branch_geometry is not None:
-        for branch in expected.visible_branches:
-            if actual.branch_geometry[id(branch)] != tuple((_render_metro_branch_geometry_python if expected.layout.diagonal else _render_branch_geometry_python)(branch, expected)):
-                raise ValueError("Rust/Python branch SVG mismatch")
-    from .svg_renderer import _terminal_geometry_python
-    if actual.terminal_geometry != _terminal_geometry_python(model, expected):
-        raise ValueError("Rust/Python terminal SVG mismatch")
-    from .svg_renderer import _render_planned_event_symbol
-    for event in expected.visible_events:
-        if actual.event_symbols[id(event)] != _render_planned_event_symbol(event, expected, model):
-            raise ValueError("Rust/Python event symbol mismatch")
-    from .svg_renderer import _side_route_geometry_python
-    for branch in expected.visible_branches:
-        if id(branch) in actual.side_route_geometry:
-            lines, offsets = _side_route_geometry_python(branch, expected)
-            native_lines, native_offsets = actual.side_route_geometry[id(branch)]
-            if native_lines != tuple(lines) or native_offsets != offsets or any(type(native_offsets[i]) is not type(v) for i, v in offsets.items()):
-                raise ValueError("Rust/Python side route geometry mismatch")
-    from .svg_renderer import _side_tributary_geometry_python
-    for branch in expected.visible_branches:
-        for j, child in enumerate(branch.side_tributaries):
-            cache_key = (id(branch), j)
-            if cache_key in actual.side_tributary_geometry and actual.side_tributary_geometry[cache_key] != tuple(_side_tributary_geometry_python(branch, child, expected)):
-                raise ValueError("Rust/Python side tributary geometry mismatch")
-    from .svg_renderer import _passage_shape_python
-    if actual.passage_shapes != tuple(_passage_shape_python(p, expected.x) for p in expected.passage_placements):
-        raise ValueError("Rust/Python passage shape mismatch")
-    from .svg_renderer import _passage_interactions_python
-    if actual.passage_interactions != _passage_interactions_python(expected):
-        raise ValueError("Rust/Python passage interaction mismatch")
-    from .svg_renderer import _event_container_python
-    if actual.event_containers != tuple(_event_container_python(e) for e in expected.visible_events):
-        raise ValueError('Rust/Python event container mismatch')
-    from .svg_renderer import _event_annotation_python
-    if actual.event_annotations != tuple(_event_annotation_python(e, model, expected, expected.debug)
-                                         for e in expected.visible_events):
-        raise ValueError('Rust/Python event annotation mismatch')
-    from .svg_renderer import _passage_containers_python
-    if actual.passage_containers != _passage_containers_python(expected):
-        raise ValueError('native passage container mismatch')
-    from .svg_renderer import _passage_labels_python
-    if actual.passage_labels != _passage_labels_python(expected, expected.debug):
-        raise ValueError("Rust/Python passage label mismatch")
-    from .svg_renderer import _side_event_symbol_python
-    for branch in expected.visible_branches:
-        for j, event in enumerate(branch.side_events):
-            cache_key = (id(branch), j)
-            if cache_key in actual.side_event_symbols and actual.side_event_symbols[cache_key] != _side_event_symbol_python(branch, event, expected):
-                raise ValueError("Rust/Python side event symbol mismatch")
-    from .svg_renderer import _render_legend_layer_python
-    if actual.legend_layer and actual.legend_layer != tuple(_render_legend_layer_python(model, expected)):
-        raise ValueError("Rust/Python legend SVG mismatch")
-    for field in fields(expected):
-        if field.name not in ('y', 'main_stem_layer', 'branch_geometry', 'terminal_geometry', 'event_symbols', 'legend_layer', 'side_event_symbols', 'side_route_geometry', 'side_tributary_geometry', 'passage_shapes', 'passage_interactions', 'passage_labels', 'passage_containers', 'event_annotations', 'event_containers') and getattr(actual, field.name) != getattr(expected, field.name):
-            raise ValueError(f'Rust/Python river render-plan mismatch: {field.name}')
-    for name in ('width', 'x', 'top', 'plot', 'bottom', 'height'):
-        if type(getattr(actual, name)) is not type(getattr(expected, name)):
-            raise ValueError(f'Rust/Python render-plan number spelling mismatch: {name}')
-    for k, v in actual.event_label_offsets.items():
-        if type(v) is not type(expected.event_label_offsets[k]):
-            raise ValueError(f'Rust/Python event offset spelling mismatch: {k}')
-    for km in queries(model):
-        a, b = actual.y(km), expected.y(km)
-        if a != b or (a == 0 and math.copysign(1, a) != math.copysign(1, b)):
-            raise ValueError(f'Rust/Python river projection mismatch: {km}')

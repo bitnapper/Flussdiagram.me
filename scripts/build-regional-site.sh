@@ -37,7 +37,7 @@ elif command -v riverfahrplan-catalogue >/dev/null 2>&1; then
   catalogue_runner=(env "PYTHONPATH=$repo_root/src${PYTHONPATH:+:$PYTHONPATH}" riverfahrplan-catalogue)
   web_runner=(env "PYTHONPATH=$repo_root/src${PYTHONPATH:+:$PYTHONPATH}" python3 -m riverfahrplan.web_assets)
 else
-  catalogue_runner=(env "PYTHONPATH=$repo_root/src${PYTHONPATH:+:$PYTHONPATH}" python -m riverfahrplan.catalogue)
+  catalogue_runner=(env "PYTHONPATH=$repo_root/src${PYTHONPATH:+:$PYTHONPATH}" python -m riverfahrplan.catalogue_cli)
   web_runner=(env "PYTHONPATH=$repo_root/src${PYTHONPATH:+:$PYTHONPATH}" python -m riverfahrplan.web_assets)
 fi
 

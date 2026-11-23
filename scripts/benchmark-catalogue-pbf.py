@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Compare complete PBF import and catalogue export, with independent Python reference."""
+"""Measure native PBF import and catalogue export."""
 import argparse
 import gc
 import hashlib
@@ -17,7 +17,6 @@ import unicodedata
 
 import riverfahrplan
 from riverfahrplan.build_cache import file_digest, generator_digest
-from riverfahrplan.catalogue import write_catalogue
 from riverfahrplan.catalogue_rust import unicode_name_contract, write_pbf_rust_catalogue
 from riverfahrplan.osm import OsmDataset
 from riverfahrplan.pbf import load_pbf_dataset, REGIONAL_FILTER_EXPRESSIONS
@@ -27,19 +26,11 @@ def run_backend(backend, paths, path, binary, osmium_command, rust_timeout):
     """Keep validation outside both timing and the measured process tree."""
     phases={}
     started=time.perf_counter()
-    if backend=='python':
-        dataset=OsmDataset()
-        for source in paths:
-            dataset.merge_dataset(load_pbf_dataset(source,osmium_command,REGIONAL_FILTER_EXPRESSIONS))
-        phases['pbf_import_seconds']=time.perf_counter()-started
-        counts={'nodes':len(dataset.nodes),'ways':len(dataset.ways),'relations':len(dataset.relations)}
-        _,catalogue=write_catalogue(dataset,path,phase_times=phases)
-        features=len(catalogue['features'])
-        del catalogue,dataset
-    else:
-        result=write_pbf_rust_catalogue(paths,path,command=binary,
-            osmium_command=osmium_command,timeout=rust_timeout,phase_times=phases)
-        counts=result['dataset_counts'];features=result['features']
+    if backend != 'rust':
+        raise ValueError('Only Rust catalogue benchmarks remain')
+    result=write_pbf_rust_catalogue(paths,path,command=binary,
+        osmium_command=osmium_command,timeout=rust_timeout,phase_times=phases)
+    counts=result['dataset_counts'];features=result['features']
     return {'seconds':time.perf_counter()-started,'phase_seconds':phases,
             'dataset_counts':counts,'features':features}
 
@@ -175,7 +166,7 @@ def main(argv=None):
         expected=None
         expected_counts=None
         for run in range(1,args.runs+1):
-            for backend in (('python','rust') if run%2 else ('rust','python')):
+            for backend in ('rust',):
                 print(f'PBF-Import und Katalog {run}/{args.runs}: {backend} …',flush=True)
                 gc.collect()  # Outside measurement; no previous reference dataset retained.
                 with tempfile.TemporaryDirectory(dir=args.output.parent,prefix='catalogue-pbf-benchmark-') as folder:

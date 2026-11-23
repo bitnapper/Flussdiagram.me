@@ -60,8 +60,7 @@ def native_model_result(dataset,river_id,*,rust_command,way_river_ids=None,stage
             return read_retained_native_publication(session, model_key, river_id)
         graph = None
         if include_graph:
-            from .graph_rust import _decode
-            graph = _decode(session.get(model_key, pointer='/graph'))
+            graph = session.get(model_key, pointer='/graph')
         return graph, _restore(session.get(model_key, pointer='/model'))
 
 

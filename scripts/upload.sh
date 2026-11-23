@@ -11,12 +11,7 @@ fi
 shift
 
 # Local configuration selects the build; preserve the existing server path.
-source_dir=$BUILD_OUTPUT
-case "$BUILD_ENGINE" in
-    rust) source_dir=$BUILD_OUTPUT/site ;;
-    python) ;;
-    *) echo "Fehler: BUILD_ENGINE muss python oder rust sein." >&2; exit 2 ;;
-esac
+source_dir=$BUILD_OUTPUT/site
 dry_run=false
 non_interactive=false
 while [ "$#" -gt 0 ]; do

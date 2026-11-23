@@ -12,7 +12,7 @@ BUILD_ENGINE=rust
 BUILD_CATCHMENTS=nlwkn
 # Rust is the default. Build the release binary before the first build.
 # The build creates a missing GEOS/PROJ host profile automatically.
-# Existing Python installations can keep BUILD_ENGINE=python explicitly.
+# The build engine is Rust; old Python/compare modes have been removed.
 # Rust auto budget: available RAM minus 25%, at least 1024 MiB reserve.
 # This is a held-data estimate, not an RSS cap or a DACH memory guarantee.
 # Explicit MiB values remain supported; do not count swap as available RAM.

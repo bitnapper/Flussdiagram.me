@@ -53,8 +53,8 @@ if [ -n "$expect_setting" ] || [ -z "$build_output" ]; then
 fi
 
 case "$build_engine" in
-    python|rust) ;;
-    *) echo "Fehler: BUILD_ENGINE muss python oder rust sein." >&2; exit 2 ;;
+    rust) ;;
+    *) echo "Fehler: BUILD_ENGINE muss rust sein; der Python-Build wurde entfernt." >&2; exit 2 ;;
 esac
 case "$BUILD_CATCHMENTS" in
     none|nlwkn) ;;
@@ -143,12 +143,5 @@ if [ "$build_engine" = rust ]; then
         set -- sh scripts/native-build-with-catchments.sh "$build_output" \
             "$BUILD_CATCHMENT_CACHE" "$BUILD_CATCHMENT_JOBS" -- "$@"
     fi
-else
-    if [ "$BUILD_CATCHMENTS" = nlwkn ]; then
-        set -- --catchments nlwkn --catchment-jobs "$BUILD_CATCHMENT_JOBS" \
-            --catchment-cache "$BUILD_CATCHMENT_CACHE" "$@"
-    fi
-    set -- riverfahrplan-regional-build --build-engine python --jobs "$BUILD_JOBS" \
-        --layout-preset metro --output "$BUILD_OUTPUT" "$@"
 fi
 exec bash scripts/notify-job.sh --label Build --report "$build_output/build-report.json" -- "$@"

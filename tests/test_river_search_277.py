@@ -76,7 +76,7 @@ assert.equal(list.children.length,1);assert.match(hint.textContent,/1 Treffer/);
 assert.equal(list.children[0].children[0].children[0].children[0].textContent,'Oker (Aller)');
 list.children[0].children[0].click();assert.equal(context.selected,'Q701512');
 query.value='Eckerstausee';context.renderOverview();assert.equal(list.children.length,1);
-assert.equal(list.children[0].children[0].children[0].children[0].textContent,'Eckertalsperre (Ecker)');
+assert.equal(list.children[0].children[0].children[0].children[0].textContent,'Eckertalsperre');
 list.children[0].children[0].click();assert.equal(context.selected,'Q45');
 query.value='Testbach';context.renderOverview();assert.equal(list.children.length,1);
 const shownId=()=>list.children[0].children[0].children[0].children[1].textContent;

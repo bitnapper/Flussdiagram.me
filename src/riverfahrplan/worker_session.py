@@ -249,7 +249,7 @@ class RustWorkerSession:
 
     def dataset_regional_index(self,key,*,timeout=300):
         """Prepare reusable selection indexes for one retained region."""
-        from .passage_polygons import geos_runtime
+        from .native_transport import geos_runtime
         library,version=geos_runtime()
         return self.operation({'op':'dataset_regional_index','key':key,'geos_library':library,'geos_version':version},timeout=timeout)
 
@@ -307,12 +307,12 @@ class RustWorkerSession:
             timeout=timeout)
 
     def dataset_graph(self,key,river_id,*,save_as=None,return_result=True,timeout=300):
-        from .graph_rust import geodesic_runtime_contract
+        from .native_transport import geodesic_runtime_contract
         return self.operation({'op':'dataset_graph','key':key,'river_id':river_id,'geodesic_runtime':geodesic_runtime_contract(),
                                'save_as':save_as,'return_result':return_result},timeout=timeout)
 
     def graph_main_path(self,graph_key,*,save_as=None,return_result=True,timeout=300):
-        from .main_path_rust import id_order_contract
+        from .native_transport import id_order_contract
         return self.call('--graph-main-path',{'schema_version':74,'graph':None,
             'ordering':id_order_contract(),
             'sum_mode':'compensated' if sum([1e16,1.0,1.0])==1e16+2.0 else 'plain'},
@@ -358,20 +358,4 @@ class RustWorkerSession:
         if hasattr(self,'_closed') and not self._closed:self._abort()
 
 
-def native_pipeline_session(function):
-    """Reuse one explicitly selected worker across a model/render operation."""
-    import inspect
-    from functools import wraps
-    signature=inspect.signature(function)
-    @wraps(function)
-    def wrapped(*args,**kwargs):
-        from .backend_selection import validate_model_backend
-        bound=signature.bind_partial(*args,**kwargs)
-        backend=bound.arguments.get('model_backend','python');command=bound.arguments.get('rust_command')
-        validate_model_backend(backend,command)
-        if backend=='python' or isinstance(command,RustWorkerSession):return function(*args,**kwargs)
-        with RustWorkerSession(command) as session:
-            bound.arguments['rust_command']=session
-            return function(*bound.args,**bound.kwargs)
-    return wrapped
 

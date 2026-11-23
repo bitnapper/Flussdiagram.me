@@ -17,7 +17,7 @@ import threading
 FIELDS = [
     dict(key='PBF_REGIONS', label='Geofabrik-Extrakte', default='', placeholder='europe/dach', help='Durch Leerzeichen trennen. Pflicht, wenn PBF-Dateien nicht per --pbf-input angegeben werden.'),
     dict(key='BUILD_OUTPUT', label='Ausgabeordner', default='dist-germany'),
-    dict(key='BUILD_ENGINE', label='Build-Engine', default='rust', choices=['rust', 'python']),
+    dict(key='BUILD_ENGINE', label='Build-Engine', default='rust', choices=['rust']),
     dict(key='BUILD_JOBS', label='Parallele Worker', default='auto', help='auto oder positive Ganzzahl; für Rust höchstens 32.'),
     dict(key='BUILD_NATIVE_CACHE_MIB', label='Natives Speicherbudget in MiB', default='auto', help='auto oder positive MiB-Zahl; keine Begrenzung des gesamten Prozessspeichers.'),
     dict(key='BUILD_RUST_COMMAND', label='Rust-Worker', default='', placeholder='rust/catalogue-geometry/target/release/riverfahrplan-catalogue-geometry'),
@@ -185,8 +185,6 @@ def editor_state(content):
 def effective(values):
     result = {field['key']: field['default'] for field in FIELDS}
     result.update(values)
-    if 'BUILD_JOBS' not in values and result['BUILD_ENGINE'] == 'python':
-        result['BUILD_JOBS'] = '14'
     return result
 
 
@@ -288,7 +286,7 @@ class ConfigEditor:
                 'BUILD_OUTPUT': self.creation_values['BUILD_OUTPUT'], **state['values']})
             problems = list(state['warnings'])
             try:
-                validate({**current, 'BUILD_ENGINE': 'python'} if 'BUILD_ENGINE' in state['dynamic'] else current)
+                validate({**current, 'BUILD_ENGINE': 'rust'} if 'BUILD_ENGINE' in state['dynamic'] else current)
             except ValueError as exc:
                 problems.append(str(exc))
             if ('BUILD_OUTPUT' not in state['dynamic'] and
@@ -350,8 +348,8 @@ class ConfigEditor:
             checked = effective(values)
             if 'BUILD_ENGINE' in state['dynamic'] and 'BUILD_ENGINE' not in updates:
                 # Its actual value is unknown until execution; don't apply the
-                # Rust-only worker limit to a potentially Python configuration.
-                checked['BUILD_ENGINE'] = 'python'
+                # native worker limit until execution.
+                checked['BUILD_ENGINE'] = 'rust'
             validate(checked)
             newline = '\r\n' if b'\r\n' in raw else '\n'
             for field in ([] if state['override_mode'] else FIELDS):
