@@ -228,7 +228,7 @@ pub(super) fn build(
         let w = &data.ways[wid];
         let main = result.main_way_ids.contains(wid);
         let waterway = tag(&w.tags, "waterway");
-        if !((raw::flowing(waterway) && (waterway != "pressurised" || main))
+        if !(crate::shared_data::flowing_kind(waterway,main)
             || (main && inferred.contains(wid)))
         {
             continue;

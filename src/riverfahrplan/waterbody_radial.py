@@ -1,12 +1,12 @@
 """Radial SVGs from evidenced standing-water connection ports."""
 import math
 from decimal import Decimal, ROUND_CEILING
-import re
 from html import escape
 from textwrap import wrap
 
 from shapely.geometry import LineString, Point, shape
 from shapely.ops import nearest_points
+from .shared_data import PAINT, RADIAL_CSS
 
 
 def _rank_shore_ports(polygon, ports):
@@ -161,7 +161,7 @@ def render_radial_python(data, primary_outflow=None, *, allow_unresolved=False, 
     reach = radius + 72
     cx, cy = reach + 290, reach + 190
     labels = []
-    names = {'inflow':'Zufluss', 'outflow':'Abfluss', 'unknown':'Richtung ungeklärt'}
+    names = PAINT['radial_directions']
 
     def position(angle, distance):
         theta = math.radians(angle)
@@ -223,24 +223,15 @@ def render_radial_python(data, primary_outflow=None, *, allow_unresolved=False, 
     area_m2 = data.get('area_m2')
     area = float((Decimal(str(area_m2)) / Decimal('1000000')).quantize(Decimal('0.01'), rounding=ROUND_CEILING)) if isinstance(area_m2, (int, float)) and math.isfinite(area_m2) and area_m2 > 0 else 0
     area_text = f"{area:.2f}".rstrip("0").rstrip(".").replace(".", ",") if area > 0 else None
-    kind_text = {'reservoir':'Stausee','lake':'See','pond':'Teich','basin':'Becken'}.get(data.get('waterbody_kind'), 'Wasserfläche')
-    css = ('text{font-family:system-ui,sans-serif;fill:#183344}.small{font-size:14px;fill:#506678}'
-           '.name{font-size:19px;font-weight:600}a:hover .name{text-decoration:underline}'
-           '.inflow{stroke:#21875b}.outflow{stroke:#b76814}.main-flow{stroke:#087ea0}'
-           '.unknown{stroke:#66737c;stroke-dasharray:5 5}.pipe{fill:none;stroke-width:9;stroke-linecap:round}'
-           '.flow-chevron{fill:#fff;stroke:none}'
-           '.label-guide{fill:none;stroke:#8ca3ae;stroke-width:1}'
-           '@media(prefers-color-scheme:dark){.background{fill:#12232e}text{fill:#e7f3f7}'
-           '.small{fill:#b7cad4}.lake{fill:#153f52;stroke:#4dc4dd}.inflow{stroke:#83dbab}'
-           '.outflow{stroke:#ffc26d}.main-flow{stroke:#52cbe7}.flow-chevron{fill:#12232e}}')
-    css = re.sub(r'(^|[{}])([^{}@]+)\{',
-                 lambda match: match[1] + 'svg.waterbody-diagram ' + match[2] + '{', css)
+    kind_text = (PAINT['receivers'][data['waterbody_kind']] if data.get('waterbody_kind') in PAINT['radial_water_kinds'] else 'Wasserfläche')
+    css = RADIAL_CSS
+    surface = PAINT["radial_surface"]
     output = [f'<svg class="waterbody-diagram" xmlns="http://www.w3.org/2000/svg" width="{width}" height="{height}" viewBox="0 {top} {width} {height}" data-embedded="{str(embedded).lower()}" role="img" aria-labelledby="waterbody-title waterbody-description">',
               f'<title id="waterbody-title">{escape(data["name"])} – Anschlussdiagramm</title>',
               f'<desc id="waterbody-description">Schematisches Anschlussdiagramm. Anschlüsse gleichmäßig verteilt und senkrecht zur Kreislinie. Chevrons zeigen belegte Fließrichtungen.{shore_note}</desc>',
               f'<style>{css}</style>',
-              f'<rect class="background" y="{top}" width="{width}" height="{height}" fill="#f6fafc"/>',
-              f'<circle class="lake" cx="{cx}" cy="{cy}" r="{radius}" fill="#d9eff5" stroke="#087ea0" stroke-width="6"/>']
+              f'<rect class="background" y="{top}" width="{width}" height="{height}" fill="{surface["background_fill"]}"/>',
+              f'<circle class="lake" cx="{cx}" cy="{cy}" r="{radius}" fill="{surface["lake_fill"]}" stroke="{surface["lake_stroke"]}" stroke-width="{surface["lake_stroke_width"]}"/>']
     if not embedded:
         output.append('<text class="heading" x="60" y="60" font-size="15" letter-spacing="2">STEHENDES GEWÄSSER</text>')
         for index, text in enumerate(heading_lines):

@@ -106,21 +106,7 @@ fn kind(t: &Tags) -> Option<String> {
     }
 }
 fn flowing(t: &Tags, main: bool) -> bool {
-    matches!(
-        get(t, "waterway"),
-        Some(
-            "river"
-                | "stream"
-                | "canal"
-                | "drain"
-                | "ditch"
-                | "tidal_channel"
-                | "fairway"
-                | "fish_pass"
-                | "wadi"
-                | "flowline"
-        )
-    ) || (main && get(t, "waterway") == Some("pressurised"))
+    crate::shared_data::flowing_kind(t.get("waterway").map(String::as_str).unwrap_or(""),main)
 }
 fn relation_for<'a>(
     w: &Way,

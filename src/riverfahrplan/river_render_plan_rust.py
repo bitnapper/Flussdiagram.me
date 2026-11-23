@@ -5,6 +5,7 @@ import re
 from xml.etree import ElementTree
 
 from .graph_rust import _run
+from .shared_data import PAINT
 
 
 FIELDS = {'schema_version', 'width', 'x', 'top', 'bottom', 'plot', 'height',
@@ -285,6 +286,7 @@ def paint_attributes(attributes, *, symbols=False):
 
 def validate_paint_fragment(root):
     from .svg_reuse import known_symbol_attributes
+    from .shared_data import PAINT
     for element in root.iter('use'):
         if not known_symbol_attributes(element.attrib) or len(element) or element.text is not None:
             raise ValueError('invalid native paint symbol reference')
@@ -302,7 +304,7 @@ def validate_paint_fragment(root):
             raise ValueError('invalid native pattern coordinate') from error
         ident = 'rfp-chevron-'+f'{height:.2f}'.replace('.', 'p')
         transform = f'translate({-x:.2f} 0)' if x else None
-        if (not 0 <= x < 20 or width < 0 or height <= 0 or abs(y+height/2) > .00501
+        if (not 0 <= x < PAINT["pattern"]["pitch"] or width < 0 or height <= 0 or abs(y+height/2) > .00501
                 or element.get('fill') != f'url(#{ident})' or element.get('transform') != transform):
             raise ValueError('invalid native pattern reference or phase')
 
@@ -376,7 +378,7 @@ def validate_branch_geometry(value, model, layout):
         if fish:
             glyph = fish[0]
             from .svg_reuse import symbol_attributes
-            expected_children = [('title', {}, 'Fischpass'),
+            expected_children = [('title', {}, PAINT['events']['fish_pass']),
                 ('use', symbol_attributes('fish_pass'), None)]
             if (glyph.get('id') != f'fish-pass-symbol-way-{branch.way_id}'
                     or glyph.get('class') != 'fish-pass-symbol'

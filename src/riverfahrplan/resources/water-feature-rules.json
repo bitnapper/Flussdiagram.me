@@ -1,0 +1,92 @@
+{
+  "schema_version": 1,
+  "flowing": [
+    "canal",
+    "ditch",
+    "drain",
+    "fairway",
+    "fish_pass",
+    "flowline",
+    "river",
+    "stream",
+    "tidal_channel",
+    "wadi"
+  ],
+  "main_connectors": [
+    "pressurised"
+  ],
+  "catalogue_excluded": [
+    "fish_pass"
+  ],
+  "non_waterway_keys": [
+    "aeroway",
+    "area",
+    "barrier",
+    "boundary",
+    "building",
+    "highway",
+    "landuse",
+    "natural",
+    "power",
+    "railway",
+    "water"
+  ],
+  "flowing_areas": [
+    "river",
+    "stream",
+    "canal"
+  ],
+  "riverbank": "riverbank",
+  "area_events": {
+    "fish_pass": "fish_pass"
+  },
+  "way_events": [
+    [
+      "waterway",
+      "dam",
+      "dam"
+    ],
+    [
+      "waterway",
+      "weir",
+      "weir"
+    ],
+    [
+      "barrier",
+      "dam",
+      "dam"
+    ],
+    [
+      "barrier",
+      "weir",
+      "weir"
+    ]
+  ],
+  "structure_events": [
+    [
+      "waterway",
+      "dam",
+      "dam"
+    ],
+    [
+      "waterway",
+      "weir",
+      "weir"
+    ],
+    [
+      "waterway",
+      "security_lock",
+      "weir"
+    ],
+    [
+      "barrier",
+      "dam",
+      "dam"
+    ],
+    [
+      "barrier",
+      "weir",
+      "weir"
+    ]
+  ]
+}

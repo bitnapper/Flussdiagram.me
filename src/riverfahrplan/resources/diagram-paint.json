@@ -1,0 +1,97 @@
+{
+  "schema_version": 1,
+  "events": {
+    "weir": "Wehr",
+    "dam": "Staudamm",
+    "ford": "Furt",
+    "waterfall": "Wasserfall",
+    "rapids": "Stromschnellen",
+    "lock_gate": "Schleusentor",
+    "sluice_gate": "Schütz",
+    "floodgate": "Fluttor",
+    "fish_pass": "Fischpass",
+    "spring": "Quelle",
+    "source": "Quelle",
+    "formation": "Entstehung",
+    "mouth": "Mündung",
+    "named_point": "Benannter Punkt",
+    "waterbody": "Durchflossenes Gewässer",
+    "bridge": "Brücke",
+    "aqueduct": "Aquädukt",
+    "air_shaft": "Luftschacht",
+    "mine_shaft": "Schacht"
+  },
+  "receivers": {
+    "river": "Fluss",
+    "stream": "Bach",
+    "canal": "Kanal",
+    "drain": "Graben",
+    "ditch": "Graben",
+    "lake": "See",
+    "pond": "Teich",
+    "reservoir": "Stausee",
+    "basin": "Becken",
+    "sea": "Meer",
+    "water": "Gewässerfläche"
+  },
+  "branches": {
+    "tributary": "Zufluss",
+    "distributary": "Abfluss",
+    "waterway_contact": "Durchlaufendes Gewässer",
+    "side_stream": "Seitennetz"
+  },
+  "passage_extras": {
+    "rapids": "Stromschnellen"
+  },
+  "radial_water_kinds": [
+    "reservoir",
+    "lake",
+    "pond",
+    "basin"
+  ],
+  "waterbody_path": "M -9 -5 Q -6 -8 -3 -5 T 3 -5 T 9 -5 M -9 1 Q -6 -2 -3 1 T 3 1 T 9 1 M -9 7 Q -6 4 -3 7 T 3 7 T 9 7",
+  "pictograms": {
+    "waterfall": "<path class=\"symbol-line\" d=\"M -9 -6 H 9 M -6 -3 V 4 M 0 -3 V 7 M 6 -3 V 4\"/><path class=\"symbol-water\" d=\"M -9 8 H 9\"/>",
+    "weir": "<path class=\"symbol-line\" d=\"M -9 -5 H 9 V -1 L 5 3 L 1 -1 L -3 3 L -7 -1 L -9 1 Z\"/><path class=\"symbol-water\" d=\"M -8 7 H 8\"/>",
+    "ford": "<path class=\"symbol-water\" d=\"M -9 -6 H 9 M -9 6 H 9\"/><circle class=\"symbol-stone\" cx=\"-6\" cy=\"1\" r=\"1.6\"/><circle class=\"symbol-stone\" cx=\"0\" cy=\"-1\" r=\"1.6\"/><circle class=\"symbol-stone\" cx=\"6\" cy=\"1\" r=\"1.6\"/>",
+    "bridge": "<path class=\"symbol-line\" d=\"M -10 -5 H 10 M -9 -5 V 6 M 9 -5 V 6 M -9 6 Q 0 -4 9 6\"/>",
+    "dam": "<path class=\"symbol-solid\" d=\"M -9 -6 H 9 L 7 6 H -7 Z\"/><path class=\"symbol-spill\" d=\"M 0 -4 V 4\"/>",
+    "aqueduct": "<path class=\"symbol-line\" d=\"M -10 -6 V 0 H 10 V -6 M -9 7 Q 0 -4 9 7 M -9 0 V 7 M 9 0 V 7\"/><path class=\"symbol-water\" d=\"M -8 -3 Q -5 -5 -2 -3 T 4 -3 T 10 -3\"/>",
+    "air_shaft": "<path class=\"symbol-line\" d=\"M -6 7 V -3 H 6 V 7 M -9 -3 H 9 M -4 -7 V -11 M 0 -7 V -12 M 4 -7 V -11\"/>",
+    "mine_shaft": "<path class=\"symbol-line\" d=\"M -6 7 V -3 H 6 V 7 M -9 -3 H 9 M -5 -7 H 5\"/>"
+  },
+  "fish": "<path class=\"fish-pass-symbol-tail\" d=\"M -7 0 L -13 -6 L -13 6 Z\"/><ellipse class=\"fish-pass-symbol-body\" cx=\"1\" cy=\"0\" rx=\"9\" ry=\"5\"/><circle class=\"fish-pass-symbol-eye\" cx=\"5\" cy=\"-1.5\" r=\"1\"/>",
+  "circle_radii": {
+    "source": 7,
+    "formation": 7,
+    "mouth": 9,
+    "point": 5
+  },
+  "pattern": {
+    "pitch": 20,
+    "start": 8,
+    "thickness": 4,
+    "angle_degrees": 35
+  },
+  "radial_surface": {
+    "background_fill": "#f6fafc",
+    "lake_fill": "#d9eff5",
+    "lake_stroke": "#087ea0",
+    "lake_stroke_width": "6"
+  },
+  "symbol_backdrop": "<circle class=\"symbol-backdrop\" r=\"12\"/>",
+  "symbol_origin": -14,
+  "symbol_size": 28,
+  "legend_branches": {
+    "tributary": "Zufluss",
+    "distributary": "Abfluss",
+    "waterway_contact": "Durchlaufendes Gewässer",
+    "side_stream": "Seitenarm",
+    "fish_pass": "Fischpass"
+  },
+  "radial_directions": {
+    "inflow": "Zufluss",
+    "outflow": "Abfluss",
+    "unknown": "Richtung ungeklärt"
+  }
+}

@@ -30,9 +30,8 @@ def through_source_indices_python(branches, source_node_id):
 
 def through_source_indices(branches, source_node_id, *, backend="python", rust_command=None):
     _backend(backend)
-    expected = through_source_indices_python(branches, source_node_id)
     if backend == "python":
-        return expected
+        return through_source_indices_python(branches, source_node_id)
     request = {"schema_version":35, "mode":"through-source", "source_node_id":source_node_id,
                "branches":[{k:getattr(b,k) for k in
                    ("kind","relation_id","label","junction_node_id","side","transfer_role")} for b in branches]}
@@ -41,11 +40,37 @@ def through_source_indices(branches, source_node_id, *, backend="python", rust_c
                 or type(value["schema_version"]) is not int or value["schema_version"] != 1
                 or (value["donor_index"] is not None and type(value["donor_index"]) is not int)
                 or type(value["consumed_indices"]) is not list
-                or any(type(i) is not int for i in value["consumed_indices"])
-                or value["donor_index"] != expected[0] or value["consumed_indices"] != expected[1]):
+                or any(type(i) is not int or not 0 <= i < len(branches) for i in value["consumed_indices"])
+                or value["consumed_indices"] != sorted(set(value["consumed_indices"]))):
             raise ValueError("invalid through-source selection or topology")
-        return value["donor_index"], value["consumed_indices"]
-    return _run(rust_command, "--model-finalize", request, 300, decoder=decode)
+        index, consumed = value["donor_index"], value["consumed_indices"]
+        if index is None:
+            if consumed:
+                raise ValueError("unexpected consumed through-source branches")
+            return None, []
+        if not 0 <= index < len(branches) or index not in consumed:
+            raise ValueError("invalid through-source donor index")
+        donor = branches[index]
+        if donor.relation_id is None or not donor.label:
+            raise ValueError("missing through-source relation or name")
+        def member(b):
+            return (b.relation_id == donor.relation_id and b.junction_node_id == source_node_id and b.label
+                    and (b.kind in {'tributary','distributary'} or
+                         (b.kind == 'transfer' and b.transfer_role in {'source','destination'})))
+        if consumed != [i for i,b in enumerate(branches) if member(b)]:
+            raise ValueError("invalid through-source membership")
+        incoming = [i for i in consumed if branches[i].kind == 'tributary' or
+                    (branches[i].kind == 'transfer' and branches[i].transfer_role == 'destination')]
+        outgoing = [i for i in consumed if i not in incoming]
+        ins, outs = ({branches[i].side for i in group} for group in (incoming,outgoing))
+        if (not outgoing or index != outgoing[0] or len(ins) != 1 or len(outs) != 1
+                or ins | outs != {'left','right'} or any(branches[i].label != donor.label for i in consumed)):
+            raise ValueError("invalid through-source directed evidence")
+        return index, consumed
+    actual = _run(rust_command, "--model-finalize", request, 300, decoder=decode)
+    if backend == 'compare' and actual != through_source_indices_python(branches, source_node_id):
+        raise ValueError('Rust/Python through-source selection mismatch')
+    return actual
 
 
 def donor_python(branch):

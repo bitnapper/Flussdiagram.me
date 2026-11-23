@@ -1,14 +1,17 @@
 """Shared OSM water feature classification and relation selection."""
+from .shared_data import WATER_RULES
+
+_FLOWING_AREAS = frozenset(WATER_RULES["flowing_areas"])
 
 
 def water_area_event_kind(water):
     """Area subtypes represented as an event rather than a standing-water span."""
-    return {"fish_pass": "fish_pass"}.get(water)
+    return WATER_RULES["area_events"].get(water)
 
 
 def is_flowing_water_area(tags):
     """Recognize mapped water surfaces of flowing watercourses."""
-    return tags.get("water") in {"river", "stream", "canal"} or tags.get("waterway") == "riverbank"
+    return tags.get("water") in _FLOWING_AREAS or tags.get("waterway") == WATER_RULES["riverbank"]
 
 
 def water_kind(tags):

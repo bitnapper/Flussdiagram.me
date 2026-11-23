@@ -52,7 +52,8 @@ def backend_fingerprint(components, rust_command=None):
 
 def generator_digest(stylesheet_path=None):
     root = Path(__file__).parent
-    files = sorted(root.glob('*.py')) + sorted((root / 'styles').rglob('*.css'))
+    files = (sorted(root.glob('*.py')) + sorted((root / 'styles').rglob('*.css'))
+             + sorted((root / 'resources').glob('*.json')))
     return digest({'code': [(str(p.relative_to(root)), file_digest(p)) for p in files],
                    'stylesheet': file_digest(stylesheet_path) if stylesheet_path else None})
 

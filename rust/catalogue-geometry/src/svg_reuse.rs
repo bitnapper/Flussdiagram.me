@@ -16,59 +16,34 @@ fn key(value: &str) -> String {
     format!("{:x}", Sha256::digest(value.as_bytes()))[..16].into()
 }
 
-const WATERBODY_PICTOGRAM: &str = "<path class=\"symbol-water\" d=\"M -9 -5 Q -6 -8 -3 -5 T 3 -5 T 9 -5 M -9 1 Q -6 -2 -3 1 T 3 1 T 9 1 M -9 7 Q -6 4 -3 7 T 3 7 T 9 7\"/>";
-
-fn pictogram(kind: &str) -> &'static str {
-    match kind {
-        "waterbody" => WATERBODY_PICTOGRAM,
-        "waterfall" => "<path class=\"symbol-line\" d=\"M -9 -6 H 9 M -6 -3 V 4 M 0 -3 V 7 M 6 -3 V 4\"/><path class=\"symbol-water\" d=\"M -9 8 H 9\"/>",
-        "weir" => "<path class=\"symbol-line\" d=\"M -9 -5 H 9 V -1 L 5 3 L 1 -1 L -3 3 L -7 -1 L -9 1 Z\"/><path class=\"symbol-water\" d=\"M -8 7 H 8\"/>",
-        "ford" => "<path class=\"symbol-water\" d=\"M -9 -6 H 9 M -9 6 H 9\"/><circle class=\"symbol-stone\" cx=\"-6\" cy=\"1\" r=\"1.6\"/><circle class=\"symbol-stone\" cx=\"0\" cy=\"-1\" r=\"1.6\"/><circle class=\"symbol-stone\" cx=\"6\" cy=\"1\" r=\"1.6\"/>",
-        "bridge" => "<path class=\"symbol-line\" d=\"M -10 -5 H 10 M -9 -5 V 6 M 9 -5 V 6 M -9 6 Q 0 -4 9 6\"/>",
-        "dam" => "<path class=\"symbol-solid\" d=\"M -9 -6 H 9 L 7 6 H -7 Z\"/><path class=\"symbol-spill\" d=\"M 0 -4 V 4\"/>",
-        "aqueduct" => "<path class=\"symbol-line\" d=\"M -10 -6 V 0 H 10 V -6 M -9 7 Q 0 -4 9 7 M -9 0 V 7 M 9 0 V 7\"/><path class=\"symbol-water\" d=\"M -8 -3 Q -5 -5 -2 -3 T 4 -3 T 10 -3\"/>",
-        "air_shaft" => "<path class=\"symbol-line\" d=\"M -6 7 V -3 H 6 V 7 M -9 -3 H 9 M -4 -7 V -11 M 0 -7 V -12 M 4 -7 V -11\"/>",
-        "mine_shaft" => "<path class=\"symbol-line\" d=\"M -6 7 V -3 H 6 V 7 M -9 -3 H 9 M -5 -7 H 5\"/>",
-        _ => "",
-    }
-}
-
-static SYMBOLS: LazyLock<BTreeMap<&'static str, (String, String)>> = LazyLock::new(|| {
+static SYMBOLS: LazyLock<BTreeMap<String, (String, String)>> = LazyLock::new(|| {
     let mut result = BTreeMap::new();
-    for kind in [
-        "waterbody",
-        "waterfall",
-        "weir",
-        "ford",
-        "bridge",
-        "dam",
-        "aqueduct",
-        "air_shaft",
-        "mine_shaft",
-        "fish_pass",
-        "source",
-        "formation",
-        "mouth",
-        "point",
-    ] {
+    let origin = crate::shared_data::PAINT.symbol_origin;
+    let size = crate::shared_data::PAINT.symbol_size;
+    let kinds = crate::shared_data::PICTOGRAMS
+        .keys()
+        .chain(crate::shared_data::PAINT.circle_radii.keys())
+        .map(String::as_str)
+        .chain(std::iter::once("fish_pass"));
+    for kind in kinds {
         let (geometry, css) = if kind == "fish_pass" {
-            ("<path class=\"fish-pass-symbol-tail\" d=\"M -7 0 L -13 -6 L -13 6 Z\"/><ellipse class=\"fish-pass-symbol-body\" cx=\"1\" cy=\"0\" rx=\"9\" ry=\"5\"/><circle class=\"fish-pass-symbol-eye\" cx=\"5\" cy=\"-1.5\" r=\"1\"/>".to_owned(),"fish-pass-symbol".to_owned())
-        } else if !pictogram(kind).is_empty() {
+            (
+                crate::shared_data::PAINT.fish.clone(),
+                "fish-pass-symbol".to_owned(),
+            )
+        } else if !crate::shared_data::pictogram(kind).is_empty() {
             let mut classes = ["event-symbol".to_owned(), format!("event-{kind}")];
             classes.sort();
             (
                 format!(
-                    "<circle class=\"symbol-backdrop\" r=\"12\"/>{}",
-                    pictogram(kind)
+                    "{}{}",
+                    crate::shared_data::PAINT.symbol_backdrop,
+                    crate::shared_data::pictogram(kind)
                 ),
                 classes.join(" "),
             )
         } else {
-            let radius = match kind {
-                "mouth" => 9,
-                "source" | "formation" => 7,
-                _ => 5,
-            };
+            let radius = crate::shared_data::PAINT.circle_radii[kind];
             (format!("<circle r=\"{radius}\"/>"), String::new())
         };
         let id = format!("rfp-symbol-{}", key(&format!("{css}|{geometry}")));
@@ -77,10 +52,10 @@ static SYMBOLS: LazyLock<BTreeMap<&'static str, (String, String)>> = LazyLock::n
         } else {
             format!(" class=\"{css}\"")
         };
-        let definition = format!("<symbol id=\"{id}\"{style} viewBox=\"-14 -14 28 28\" overflow=\"visible\">{geometry}</symbol>");
+        let definition = format!("<symbol id=\"{id}\"{style} viewBox=\"{origin} {origin} {size} {size}\" overflow=\"visible\">{geometry}</symbol>");
         let instance =
-            format!("<use href=\"#{id}\" x=\"-14\" y=\"-14\" width=\"28\" height=\"28\"/>");
-        result.insert(kind, (instance, definition));
+            format!("<use href=\"#{id}\" x=\"{origin}\" y=\"{origin}\" width=\"{size}\" height=\"{size}\"/>");
+        result.insert(kind.to_owned(), (instance, definition));
     }
     result
 });
@@ -90,15 +65,18 @@ pub(crate) fn symbol_use(kind: &str) -> &'static str {
 }
 
 pub(crate) fn is_pictogram(kind: &str) -> bool {
-    !pictogram(kind).is_empty()
+    !crate::shared_data::pictogram(kind).is_empty()
 }
 
 pub(crate) fn pattern_band(length: f64, width: f64, phase: f64) -> String {
+    let pattern = &crate::shared_data::PAINT.pattern;
     let height = format!("{width:.2}");
     let id = format!("rfp-chevron-{}", height.replace('.', "p"));
-    let first = format!("{:.2}", -12. - phase).parse::<f64>().unwrap();
-    let mut phase = (8. - first).rem_euclid(20.);
-    if phase.abs() < 0.005 || (phase - 20.).abs() < 0.005 {
+    let first = format!("{:.2}", pattern.start - pattern.pitch as f64 - phase)
+        .parse::<f64>()
+        .unwrap();
+    let mut phase = (pattern.start - first).rem_euclid(pattern.pitch as f64);
+    if phase.abs() < 0.005 || (phase - pattern.pitch as f64).abs() < 0.005 {
         phase = 0.;
     }
     let transform = if phase == 0. {
@@ -120,22 +98,24 @@ fn pattern_definition(id: &str) -> Result<String, String> {
     if !width.is_finite() || width <= 0. {
         return Err("invalid SVG pattern width".into());
     }
+    let pattern = &crate::shared_data::PAINT.pattern;
     let half = width / 2.;
     let y = format!("{:.2}", -half);
-    let tip = half * 35_f64.to_radians().tan();
+    let tip = half * pattern.angle_degrees.to_radians().tan();
     let points = [
-        (8., -half),
-        (8. + tip, 0.),
-        (8., half),
-        (12., half),
-        (12. + tip, 0.),
-        (12., -half),
+        (pattern.start, -half),
+        (pattern.start + tip, 0.),
+        (pattern.start, half),
+        (pattern.start + pattern.thickness, half),
+        (pattern.start + pattern.thickness + tip, 0.),
+        (pattern.start + pattern.thickness, -half),
     ]
     .iter()
     .map(|(x, y)| format!("{x:.2},{y:.2}"))
     .collect::<Vec<_>>()
     .join(" ");
-    Ok(format!("<pattern id=\"{id}\" patternUnits=\"userSpaceOnUse\" x=\"0\" y=\"{y}\" width=\"20\" height=\"{height}\" viewBox=\"0 {y} 20 {height}\"><polygon class=\"flow-chevron\" points=\"{points}\"/></pattern>"))
+    let pitch = pattern.pitch;
+    Ok(format!("<pattern id=\"{id}\" patternUnits=\"userSpaceOnUse\" x=\"0\" y=\"{y}\" width=\"{pitch}\" height=\"{height}\" viewBox=\"0 {y} {pitch} {height}\"><polygon class=\"flow-chevron\" points=\"{points}\"/></pattern>"))
 }
 
 /// Include referenced catalogue definitions; fragment geometry is never rewritten.

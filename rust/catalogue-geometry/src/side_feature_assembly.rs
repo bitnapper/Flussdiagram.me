@@ -1,5 +1,5 @@
 //! Physical side-route distances, feature association and stable assembly.
-use crate::{main_path, path_events, raw, transfer_donor};
+use crate::{main_path, path_events, transfer_donor};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use std::collections::{HashMap, HashSet};
@@ -376,8 +376,7 @@ fn prepare(r: Prepare) -> Result<Value, String> {
             if main_ways.contains(&w.id)
                 || side_ways.contains(&w.id)
                 || assigned_ways.contains(&w.id)
-                || !raw::flowing(tag(&w.tags, "waterway"))
-                || tag(&w.tags, "waterway") == "pressurised"
+                || !crate::shared_data::flowing_kind(tag(&w.tags, "waterway"),false)
                 || w.nodes.iter().any(|n| main_nodes.contains(n))
             {
                 continue;

@@ -12,4 +12,10 @@ Die Hellmodus-Farben sind `#087ea0`, `#21875b` und `#b76814`; im Darkmode `#52cb
 
 Fluss-SVGs verwenden die CSS-Variablen `--flow-main`, `--flow-inflow`, `--flow-outflow` und `--flow-chevron` in `styles/default.css`; eigene Stylesheets können diese überschreiben. Die Website verwendet dieselben Werte, ebenso die Wasserflächen-SVGs.
 
+Das radiale Stylesheet liegt einmal in `src/riverfahrplan/styles/radial.css`;
+Python liest diese Paketressource, Rust bettet dieselbe Datei ein. Die radialen
+Grundfarben der Zeichenfläche und des Sees stehen in `resources/diagram-paint.json`.
+Die Trennung zwischen gemeinsamen Daten und unabhängigen Renderern beschreibt
+[Gemeinsame Datenquellen](shared-resources.md).
+
 Für vorhandene Fluss-SVGs sind die neuen Linienfarben nach `riverfahrplan-web-assets DIST` bereits in der Website sichtbar. Für aktualisierte herunterladbare Fluss-SVGs muss das jeweilige SVG neu gerendert werden.

@@ -1,27 +1,13 @@
 """Shared SVG plan records and identity rules for native validation and rendering."""
 from dataclasses import dataclass
 from .svg_layout import SvgLayout
+from .shared_data import PAINT
 
 
-RECEIVER_TITLES = {
-    "river": "Fluss",
-    "stream": "Bach",
-    "canal": "Kanal",
-    "drain": "Graben",
-    "ditch": "Graben",
-    "lake": "See",
-    "pond": "Teich",
-    "reservoir": "Stausee",
-    "basin": "Becken",
-    "sea": "Meer",
-    "water": "Gewässerfläche",
-}
+RECEIVER_TITLES = PAINT['receivers']
 
 
-WATERBODY_EVENT_PATH = (
-    "M -9 -5 Q -6 -8 -3 -5 T 3 -5 T 9 -5 "
-    "M -9 1 Q -6 -2 -3 1 T 3 1 T 9 1 M -9 7 Q -6 4 -3 7 T 3 7 T 9 7"
-)
+WATERBODY_EVENT_PATH = PAINT['waterbody_path']
 
 
 AREA_RECEIVERS = {"lake", "pond", "reservoir", "basin", "sea", "water"}
@@ -38,10 +24,7 @@ def _source_area_replaces_marker(model, event):
                 and _unnamed_water_area(waterbody.kind, waterbody.name))
 
 
-PASSAGE_TITLES = {
-    **RECEIVER_TITLES,
-    "rapids": "Stromschnellen",
-}
+PASSAGE_TITLES = {**RECEIVER_TITLES, **PAINT['passage_extras']}
 
 
 @dataclass(frozen=True)
