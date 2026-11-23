@@ -584,7 +584,7 @@ fn render(r: &Request) -> Result<String, String> {
         out.push("</a>".into());
     }
     out.push("</svg>".into());
-    crate::svg_reuse::compact(&out.join("\n"))
+    crate::svg_reuse::complete(&out.join("\n"))
 }
 pub(super) fn publication_svg(
     data: &Value,

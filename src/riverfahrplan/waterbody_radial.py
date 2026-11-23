@@ -274,8 +274,8 @@ def render_radial_python(data, primary_outflow=None, *, allow_unresolved=False, 
             output.append(f'<text class="name" x="{lx:.2f}" y="{ly+22*index:.2f}" text-anchor="{alignment}">{escape(text)}</text>')
         output.append('</a>')
     output.append('</svg>')
-    from .svg_reuse import compact_svg
-    return compact_svg('\n'.join(output))
+    from .svg_reuse import complete_svg
+    return complete_svg('\n'.join(output))
 
 
 def render_radial(data, primary_outflow=None, *, allow_unresolved=False, embedded=True, backend="python", rust_command=None):

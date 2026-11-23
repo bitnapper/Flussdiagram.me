@@ -1,95 +1,130 @@
-"""Compact generated SVG paint into local, deterministic reusable definitions.
+"""Direct reusable SVG paint: fragments contain references, never expanded glyphs.
 
-This operates on our serializer's fixed markup, after fragment validation. It
-leaves instance IDs, titles, links and all positioning attributes intact.
+The immutable symbol catalogue is built once per process. Document assembly
+includes only referenced definitions; it does not rewrite render fragments.
 """
 from hashlib import sha256
+from functools import lru_cache
 import math
 import re
 
-_GROUP = re.compile(r'<g(?P<attrs>[^>]*)>(?P<body>(?:<title>[^<]*</title>|<(?:path|circle|ellipse|polygon|rect)\b[^>]*/>)*)</g>')
-_ATTR = re.compile(r'([\w:-]+)="([^"]*)"')
-_TITLE = re.compile(r'<title>[^<]*</title>')
-_CIRCLE = re.compile(r'<circle(?P<attrs>[^>]*)/>')
-_CLIP = re.compile(r'<clipPath id="([^"]+)"><rect x="0" y="([^"]+)" width="([^"]+)" height="([^"]+)"/></clipPath>')
-_BANDS = re.compile(r'<g clip-path="url\(#([^"]+)\)">((?:<polygon class="flow-chevron" points="[^"]+"/>)+)</g>')
-_POLYGON = re.compile(r'<polygon class="flow-chevron" points="([^"]+)"/>')
+from .svg_contract import WATERBODY_EVENT_PATH
+
+_PICTOGRAMS = {'waterbody': f'<path class="symbol-water" d="{WATERBODY_EVENT_PATH}"/>',
+ 'waterfall': '<path class="symbol-line" d="M -9 -6 H 9 M -6 -3 V 4 M 0 -3 V 7 M 6 -3 V 4"/><path '
+              'class="symbol-water" d="M -9 8 H 9"/>',
+ 'weir': '<path class="symbol-line" d="M -9 -5 H 9 V -1 L 5 3 L 1 -1 L -3 3 L -7 -1 L -9 1 '
+         'Z"/><path class="symbol-water" d="M -8 7 H 8"/>',
+ 'ford': '<path class="symbol-water" d="M -9 -6 H 9 M -9 6 H 9"/><circle class="symbol-stone" '
+         'cx="-6" cy="1" r="1.6"/><circle class="symbol-stone" cx="0" cy="-1" r="1.6"/><circle '
+         'class="symbol-stone" cx="6" cy="1" r="1.6"/>',
+ 'bridge': '<path class="symbol-line" d="M -10 -5 H 10 M -9 -5 V 6 M 9 -5 V 6 M -9 6 Q 0 -4 9 6"/>',
+ 'dam': '<path class="symbol-solid" d="M -9 -6 H 9 L 7 6 H -7 Z"/><path class="symbol-spill" d="M '
+        '0 -4 V 4"/>',
+ 'aqueduct': '<path class="symbol-line" d="M -10 -6 V 0 H 10 V -6 M -9 7 Q 0 -4 9 7 M -9 0 V 7 M 9 '
+             '0 V 7"/><path class="symbol-water" d="M -8 -3 Q -5 -5 -2 -3 T 4 -3 T 10 -3"/>',
+ 'air_shaft': '<path class="symbol-line" d="M -6 7 V -3 H 6 V 7 M -9 -3 H 9 M -4 -7 V -11 M 0 -7 V '
+              '-12 M 4 -7 V -11"/>',
+ 'mine_shaft': '<path class="symbol-line" d="M -6 7 V -3 H 6 V 7 M -9 -3 H 9 M -5 -7 H 5"/>'}
+
+_FISH = ('<path class="fish-pass-symbol-tail" d="M -7 0 L -13 -6 L -13 6 Z"/>'
+         '<ellipse class="fish-pass-symbol-body" cx="1" cy="0" rx="9" ry="5"/>'
+         '<circle class="fish-pass-symbol-eye" cx="5" cy="-1.5" r="1"/>')
 _USE = ' x="-14" y="-14" width="28" height="28"'
+_REFERENCES = re.compile(r'(?:href="#|fill="url\(#)(rfp-(?:symbol|chevron)-[^"\)]+)')
+_PATTERN = re.compile(r'rfp-chevron-([0-9]+)p([0-9]{2})')
 
 
-def compact_svg(document):
-    definitions = {}
-
-    def symbol(geometry, css):
-        key = sha256((css + '|' + geometry).encode()).hexdigest()[:16]
-        ident = 'rfp-symbol-' + key
+def _catalogue():
+    by_kind, definitions, hrefs = {}, {}, {}
+    geometries = {kind: ('<circle class="symbol-backdrop" r="12"/>'+path,
+                         ' '.join(sorted(('event-symbol', 'event-'+kind))))
+                  for kind, path in _PICTOGRAMS.items()}
+    geometries['fish_pass'] = (_FISH, 'fish-pass-symbol')
+    for kind, radius in [('source',7),('formation',7),('mouth',9),('point',5)]:
+        geometries[kind] = (f'<circle r="{radius}"/>', '')
+    for kind, (geometry, css) in geometries.items():
+        ident = 'rfp-symbol-'+sha256((css+'|'+geometry).encode()).hexdigest()[:16]
         style = f' class="{css}"' if css else ''
         definitions[ident] = (f'<symbol id="{ident}"{style} viewBox="-14 -14 28 28" '
                               f'overflow="visible">{geometry}</symbol>')
-        return f'<use href="#{ident}"{_USE}/>'
+        by_kind[kind] = f'<use href="#{ident}"{_USE}/>'
+        hrefs[kind] = '#'+ident
+    return by_kind, definitions, hrefs
 
-    def group(match):
-        attrs, body = match['attrs'], match['body']
-        classes = dict(_ATTR.findall(attrs)).get('class', '').split()
-        if not ({'event-symbol', 'fish-pass-symbol'} & set(classes)):
-            return match[0]
-        geometry = _TITLE.sub('', body)
-        if not geometry:
-            return match[0]
-        css = ('fish-pass-symbol' if 'fish-pass-symbol' in classes else
-               ' '.join(sorted(set(c for c in classes if c == 'event-symbol' or c.startswith('event-')))))
-        return '<g' + attrs + '>' + ''.join(_TITLE.findall(body)) + symbol(geometry, css) + '</g>'
 
-    result = _GROUP.sub(group, document)
+_SYMBOL_USES, _SYMBOL_DEFINITIONS, _SYMBOL_HREFS = _catalogue()
 
-    def circle(match):
-        attrs = dict(_ATTR.findall(match['attrs']))
-        if 'event-symbol' not in attrs.get('class', '').split() or not {'cx', 'cy', 'r'} <= attrs.keys():
-            return match[0]
-        # The definition inherits per-event fill/stroke from its use instance.
-        geometry = f'<circle r="{attrs["r"]}"/>'
-        retained = ''.join(f' {key}="{value}"' for key, value in attrs.items() if key not in {'cx', 'cy', 'r'})
-        return (f'<g{retained} transform="translate({attrs["cx"]} {attrs["cy"]})">'
-                + symbol(geometry, '') + '</g>')
 
-    result = _CIRCLE.sub(circle, result)
-    clips = {ident: (y, width, height) for ident, y, width, height in _CLIP.findall(result)}
+def is_pictogram(kind):
+    return kind in _PICTOGRAMS
 
-    def bands(match):
-        if match[1] not in clips:
-            return match[0]
-        y, width, height = clips[match[1]]
-        # Legacy bands differ only by a 20-unit translation. Keep one unit cell
-        # and let SVG repeat it, independent of total river/segment length.
-        numbers = [float(v) for v in re.split(r'[ ,]+', _POLYGON.search(match[2])[1])]
-        first = numbers[0]
-        half = float(height) / 2
-        tip = half * math.tan(math.radians(35))
-        unit = ((8, -half), (8 + tip, 0), (8, half),
-                (12, half), (12 + tip, 0), (12, -half))
-        points = ' '.join(f'{x:.2f},{y:.2f}' for x, y in unit)
-        geometry = f'<polygon class="flow-chevron" points="{points}"/>'
-        key = sha256((height + '|' + geometry).encode()).hexdigest()[:16]
-        ident = 'rfp-chevron-' + key
-        definitions[ident] = (f'<pattern id="{ident}" patternUnits="userSpaceOnUse" '
-                              f'x="0" y="{y}" width="20" height="{height}" viewBox="0 {y} 20 {height}">{geometry}</pattern>')
-        phase = (8 - first) % 20
-        if abs(phase) < .005 or abs(phase - 20) < .005:
-            phase = 0.
-        transform = f' transform="translate({-phase:.2f} 0)"' if phase else ''
-        return (f'<g clip-path="url(#{match[1]})"><rect class="flow-pattern" '
-                f'x="{phase:.2f}" y="{y}" width="{width}" height="{height}"'
-                f'{transform} fill="url(#{ident})"/></g>')
 
-    result = _BANDS.sub(bands, result)
+def symbol_use(kind):
+    return _SYMBOL_USES.get(kind, _SYMBOL_USES['point'])
+
+
+def symbol_attributes(kind):
+    return dict(href=_SYMBOL_HREFS.get(kind, _SYMBOL_HREFS['point']),
+                x='-14', y='-14', width='28', height='28')
+
+
+def known_symbol_attributes(attributes):
+    return (attributes.get('href') in _SYMBOL_HREFS.values() and attributes ==
+            dict(href=attributes['href'], x='-14', y='-14', width='28', height='28'))
+
+
+def pattern_band(length, line_width, phase=0):
+    """Constant-size band, independent of the number of visible chevrons."""
+    height = f'{line_width:.2f}'
+    ident = 'rfp-chevron-'+height.replace('.', 'p')
+    # Keep the established centi-unit phase rounding across connected segments.
+    first = float(f'{-12-phase:.2f}')
+    phase = (8-first) % 20
+    if abs(phase) < .005 or abs(phase-20) < .005:
+        phase = 0.
+    transform = f' transform="translate({-phase:.2f} 0)"' if phase else ''
+    return (f'<rect class="flow-pattern" x="{phase:.2f}" y="{-line_width/2:.2f}" '
+            f'width="{length:.2f}" height="{height}"{transform} fill="url(#{ident})"/>')
+
+
+@lru_cache(maxsize=128)
+def _pattern_definition(ident):
+    match = _PATTERN.fullmatch(ident)
+    if match is None:
+        raise ValueError('Unknown SVG pattern reference')
+    height = match[1]+'.'+match[2]
+    width = float(height)
+    if not math.isfinite(width) or width <= 0:
+        raise ValueError('Invalid SVG pattern width')
+    half = width/2
+    y = f'{-half:.2f}'
+    tip = half*math.tan(math.radians(35))
+    points = ' '.join(f'{x:.2f},{v:.2f}' for x,v in
+        ((8,-half),(8+tip,0),(8,half),(12,half),(12+tip,0),(12,-half)))
+    return (f'<pattern id="{ident}" patternUnits="userSpaceOnUse" '
+            f'x="0" y="{y}" width="20" height="{height}" viewBox="0 {y} 20 {height}">'
+            f'<polygon class="flow-chevron" points="{points}"/></pattern>')
+
+
+def complete_svg(document):
+    """Assemble used catalogue definitions without transforming body geometry."""
+    definitions = []
+    for ident in sorted(set(_REFERENCES.findall(document))):
+        if f'id="{ident}"' in document:
+            continue
+        definition = (_pattern_definition(ident) if ident.startswith('rfp-chevron-') else
+                      _SYMBOL_DEFINITIONS.get(ident))
+        if definition is None:
+            raise ValueError('Unknown SVG symbol reference')
+        definitions.append(definition)
     if not definitions:
-        return result
-    start = result.find('<svg ')
-    end = result.find('>', start)
+        return document
+    start = document.find('<svg ')
+    end = document.find('>', start)
     if start < 0 or end < 0:
         raise ValueError('Reusable SVG definitions require a document root')
-    content = ''.join(definitions[key] for key in sorted(definitions))
-    return result[:end+1] + '<defs>' + content + '</defs>' + result[end+1:]
+    return document[:end+1]+'<defs>'+''.join(definitions)+'</defs>'+document[end+1:]
 
 
 def validate_references(root):
@@ -116,6 +151,6 @@ def validate_references(root):
                 raise ValueError('Nested SVG symbol reference')
         if element.get('class') == 'flow-pattern':
             fill = element.get('fill', '')
-            match = re.fullmatch(r'url\(#(rfp-chevron-[a-f0-9]+)\)', fill)
+            match = re.fullmatch(r'url\(#(rfp-chevron-(?:[a-f0-9]+|[0-9]+p[0-9]{2}))\)', fill)
             if not match or match[1] not in targets or targets[match[1]].tag != ns+'pattern':
                 raise ValueError('Invalid SVG pattern reference')

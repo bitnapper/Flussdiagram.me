@@ -72,7 +72,8 @@ def test_all_chevrons_use_one_contained_polygon_pattern(direction):
     helper = _horizontal_flow_indicator if direction in {"left", "right"} else _vertical_flow_indicator
     svg = helper(0, 100, 50, direction, 5, "flow", "test")
     root = ET.fromstring(svg)
-    assert root.findall(".//polygon")
+    assert not root.findall(".//polygon")
+    assert root.find('.//rect[@class="flow-pattern"]').get('fill') == 'url(#rfp-chevron-5p00)' 
     assert "skew" not in svg
     assert "flow-chevron-band" not in svg
     assert root.find(".//clipPath/rect").get("height") == "5.00"

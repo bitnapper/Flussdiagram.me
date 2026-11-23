@@ -27,8 +27,14 @@ fn diagonal_flow(
 }
 #[allow(clippy::too_many_arguments)]
 fn diagonal_flow_phase(
-    x1: f64, y1: f64, x2: f64, y2: f64, width: f64,
-    id: &str, classes: &str, phase: f64,
+    x1: f64,
+    y1: f64,
+    x2: f64,
+    y2: f64,
+    width: f64,
+    id: &str,
+    classes: &str,
+    phase: f64,
 ) -> String {
     let length = (x2 - x1).hypot(y2 - y1);
     if length <= 0. {
@@ -36,29 +42,9 @@ fn diagonal_flow_phase(
     }
     let angle = (y2 - y1).atan2(x2 - x1).to_degrees();
     let half = width / 2.;
-    let tip = half * 35_f64.to_radians().tan();
     let clip = format!("{id}-clip");
-    let mut bands = String::new();
-    for index in -1..=(length / 20.).ceil() as i64 {
-        let position = (index * 20 + 8) as f64 - phase;
-        let points = [
-            (position, -half),
-            (position + tip, 0.),
-            (position, half),
-            (position + 4., half),
-            (position + tip + 4., 0.),
-            (position + 4., -half),
-        ];
-        let coords = points
-            .iter()
-            .map(|(x, y)| format!("{x:.2},{y:.2}"))
-            .collect::<Vec<_>>()
-            .join(" ");
-        bands.push_str(&format!(
-            "<polygon class=\"flow-chevron\" points=\"{coords}\"/>"
-        ));
-    }
-    format!("<g class=\"flow-indicator-transform\" transform=\"translate({x1:.2} {y1:.2}) rotate({angle:.4})\"><g id=\"{id}\" class=\"flow-indicator {classes} flow-indicator-diagonal\"><clipPath id=\"{clip}\"><rect x=\"0\" y=\"{:.2}\" width=\"{length:.2}\" height=\"{width:.2}\"/></clipPath><g clip-path=\"url(#{clip})\">{bands}</g></g></g>",-half)
+    let band = crate::svg_reuse::pattern_band(length, width, phase);
+    format!("<g class=\"flow-indicator-transform\" transform=\"translate({x1:.2} {y1:.2}) rotate({angle:.4})\"><g id=\"{id}\" class=\"flow-indicator {classes} flow-indicator-diagonal\"><clipPath id=\"{clip}\"><rect x=\"0\" y=\"{:.2}\" width=\"{length:.2}\" height=\"{width:.2}\"/></clipPath><g clip-path=\"url(#{clip})\">{band}</g></g></g>",-half)
 }
 pub(crate) fn flow_line(x1: f64, y1: f64, x2: f64, y2: f64, width: f64, id: &str) -> String {
     diagonal_flow(x1, y1, x2, y2, width, id, "flow-indicator-radial")
@@ -163,7 +149,7 @@ fn fish_symbol(id: &str, x: f64, y: f64, direction: &str, css: &str) -> String {
         _ => 0,
     };
     let class = format!("fish-pass-symbol {css}");
-    format!("<g id=\"{id}\" class=\"{}\" transform=\"translate({x:.2} {y:.2}) rotate({angle})\"><title>Fischpass</title><path class=\"fish-pass-symbol-tail\" d=\"M -7 0 L -13 -6 L -13 6 Z\"/><ellipse class=\"fish-pass-symbol-body\" cx=\"1\" cy=\"0\" rx=\"9\" ry=\"5\"/><circle class=\"fish-pass-symbol-eye\" cx=\"5\" cy=\"-1.5\" r=\"1\"/></g>",class.trim())
+    format!("<g id=\"{id}\" class=\"{}\" transform=\"translate({x:.2} {y:.2}) rotate({angle})\"><title>Fischpass</title>{}</g>",class.trim(),crate::svg_reuse::symbol_use("fish_pass"))
 }
 
 pub(crate) fn flat_branch(
@@ -968,27 +954,11 @@ pub(crate) fn event_symbol(event: &Value, x: &Value, y: f64, prefix: &str) -> St
     }
     let title = event_title(kind);
     let title = escape(title);
-    let pictogram = match kind {
-        "waterbody" => WATERBODY_PICTOGRAM,
-        "waterfall" => "<path class=\"symbol-line\" d=\"M -9 -6 H 9 M -6 -3 V 4 M 0 -3 V 7 M 6 -3 V 4\"/><path class=\"symbol-water\" d=\"M -9 8 H 9\"/>",
-        "weir" => "<path class=\"symbol-line\" d=\"M -9 -5 H 9 V -1 L 5 3 L 1 -1 L -3 3 L -7 -1 L -9 1 Z\"/><path class=\"symbol-water\" d=\"M -8 7 H 8\"/>",
-        "ford" => "<path class=\"symbol-water\" d=\"M -9 -6 H 9 M -9 6 H 9\"/><circle class=\"symbol-stone\" cx=\"-6\" cy=\"1\" r=\"1.6\"/><circle class=\"symbol-stone\" cx=\"0\" cy=\"-1\" r=\"1.6\"/><circle class=\"symbol-stone\" cx=\"6\" cy=\"1\" r=\"1.6\"/>",
-        "bridge" => "<path class=\"symbol-line\" d=\"M -10 -5 H 10 M -9 -5 V 6 M 9 -5 V 6 M -9 6 Q 0 -4 9 6\"/>",
-        "dam" => "<path class=\"symbol-solid\" d=\"M -9 -6 H 9 L 7 6 H -7 Z\"/><path class=\"symbol-spill\" d=\"M 0 -4 V 4\"/>",
-        "aqueduct" => "<path class=\"symbol-line\" d=\"M -10 -6 V 0 H 10 V -6 M -9 7 Q 0 -4 9 7 M -9 0 V 7 M 9 0 V 7\"/><path class=\"symbol-water\" d=\"M -8 -3 Q -5 -5 -2 -3 T 4 -3 T 10 -3\"/>",
-        "air_shaft" => "<path class=\"symbol-line\" d=\"M -6 7 V -3 H 6 V 7 M -9 -3 H 9 M -4 -7 V -11 M 0 -7 V -12 M 4 -7 V -11\"/>",
-        "mine_shaft" => "<path class=\"symbol-line\" d=\"M -6 7 V -3 H 6 V 7 M -9 -3 H 9 M -5 -7 H 5\"/>",
-        _ => "",
-    };
-    if !pictogram.is_empty() {
-        return format!("<g id=\"{symbol_id}\" class=\"{css}\" transform=\"translate({x} {y:.2})\"><title>{title}</title><circle class=\"symbol-backdrop\" r=\"12\"/>{pictogram}</g>");
+    let instance = crate::svg_reuse::symbol_use(kind);
+    if crate::svg_reuse::is_pictogram(kind) {
+        return format!("<g id=\"{symbol_id}\" class=\"{css}\" transform=\"translate({x} {y:.2})\"><title>{title}</title>{instance}</g>");
     }
-    let radius = match kind {
-        "mouth" => 9,
-        "source" | "formation" => 7,
-        _ => 5,
-    };
-    format!("<title>{title}</title><circle id=\"{symbol_id}\" class=\"{css}\" cx=\"{x}\" cy=\"{y:.2}\" r=\"{radius}\"/>")
+    format!("<title>{title}</title><g id=\"{symbol_id}\" class=\"{css}\" transform=\"translate({x} {y:.2})\">{instance}</g>")
 }
 
 fn receiver_title(kind: &str) -> &str {
@@ -1472,11 +1442,9 @@ pub(crate) fn unnamed_water_area(kind: &str, name: &str) -> bool {
         && name.trim().is_empty()
 }
 
-const WATERBODY_PICTOGRAM: &str = "<path class=\"symbol-water\" d=\"M -9 -5 Q -6 -8 -3 -5 T 3 -5 T 9 -5 M -9 1 Q -6 -2 -3 1 T 3 1 T 9 1 M -9 7 Q -6 4 -3 7 T 3 7 T 9 7\"/>";
-
 fn water_area_event(x: f64, y: f64, id: Option<&str>) -> String {
     let id = id.map(|id| format!(" id=\"{id}\"")).unwrap_or_default();
-    format!("<g{id} class=\"event-symbol event-waterbody\" transform=\"translate({x:.2} {y:.2})\"><circle class=\"symbol-backdrop\" r=\"12\"/>{WATERBODY_PICTOGRAM}</g>")
+    format!("<g{id} class=\"event-symbol event-waterbody\" transform=\"translate({x:.2} {y:.2})\">{}</g>",crate::svg_reuse::symbol_use("waterbody"))
 }
 
 /// Surface markup follows the ordered native placements, never object IDs.
