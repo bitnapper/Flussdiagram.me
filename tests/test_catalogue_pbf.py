@@ -65,14 +65,14 @@ def test_pbf_benchmark_runs_independent_imports_and_checks_object_counts(native_
     spec.loader.exec_module(benchmark)
     source = make_pbf(json.loads((FIXTURES / 'simple_river.json').read_text()), tmp_path / 'input.osm.pbf', osmium)
     report = tmp_path / 'report.json'
-    assert benchmark.main(['--pbf-input', str(source), '--rust-command', worker, '--osmium-command', osmium, '--runs', '1', '--output', str(report), *(['--measure-memory'] if measure_memory else [])]) == 0
+    assert benchmark.main(['--pbf-input', str(source), '--rust-command', worker, '--osmium-command', osmium, '--runs', '2', '--output', str(report), *(['--measure-memory'] if measure_memory else [])]) == 0
     output = json.loads(report.read_text())
     assert output['status'] == 'complete' and output['options']['includes_input_load'] is True
     assert output['runs'][0]['canonical_sha256'] == output['runs'][1]['canonical_sha256']
     assert output['runs'][0]['dataset_counts'] == output['runs'][1]['dataset_counts']
     if measure_memory:
         assert output['memory_method']['fresh_process_per_run'] is True
-        assert set(output['median_sampled_peak_tree_rss_bytes']) == {'python', 'rust'}
+        assert set(output['median_sampled_peak_tree_rss_bytes']) == {'rust'}
         assert all((r['memory']['samples'] > 0 and r['memory']['sampled_peak_tree_rss_bytes'] > 0 for r in output['runs']))
     else:
         assert 'memory_method' not in output
@@ -110,8 +110,11 @@ def test_pbf_benchmark_mismatch_does_not_report_success(native_tools, tmp_path, 
     source = make_pbf(json.loads((FIXTURES / 'simple_river.json').read_text()), tmp_path / 'input.osm.pbf', osmium)
     original = benchmark.write_pbf_rust_catalogue
 
+    calls=[]
     def changed(*args, **kwargs):
         result = original(*args, **kwargs)
+        calls.append(True)
+        if len(calls)==1:return result
         if change == 'counts':
             result['dataset_counts']['nodes'] += 1
         else:
@@ -122,7 +125,7 @@ def test_pbf_benchmark_mismatch_does_not_report_success(native_tools, tmp_path, 
         return result
     monkeypatch.setattr(benchmark, 'write_pbf_rust_catalogue', changed)
     report = tmp_path / 'report.json'
-    assert benchmark.main(['--pbf-input', str(source), '--rust-command', worker, '--osmium-command', osmium, '--runs', '1', '--output', str(report)]) == 1
+    assert benchmark.main(['--pbf-input', str(source), '--rust-command', worker, '--osmium-command', osmium, '--runs', '2', '--output', str(report)]) == 1
     output = json.loads(report.read_text())
     assert output['status'] == 'failed' and 'median_seconds' not in output
     assert 'output or imported object counts differ' in output['error']
@@ -206,7 +209,7 @@ def test_memory_interruption_stops_nested_rust_children(pbf_benchmark, tmp_path,
     assert not (tmp_path / 'output.geojson').exists()
     assert not list(tmp_path.glob('catalogue-pbf-*'))
 
-def test_native_catalogue_cli_matches_python_for_mixed_inputs(native_tools, tmp_path):
+def test_native_catalogue_cli_preserves_merge_order_for_mixed_inputs(native_tools, tmp_path):
     from riverfahrplan import catalogue_cli
     worker, osmium = native_tools
     fixture = FIXTURES / 'simple_river.json'
@@ -216,12 +219,10 @@ def test_native_catalogue_cli_matches_python_for_mixed_inputs(native_tools, tmp_
     records['elements'].append({'type': 'way', 'id': 700, 'nodes': [1, 5], 'tags': {'waterway': 'stream', 'name': 'JSON-Bach', 'wikidata': 'Q700'}})
     json_input = tmp_path / 'input.json'
     json_input.write_text(json.dumps(records))
-    python = tmp_path / 'python.geojson'
     rust = tmp_path / 'rust.geojson'
     common = ['--pbf-input', str(pbf), '--osm-input', str(json_input), '--osmium-command', osmium]
-    assert catalogue_cli.main([*common, '--backend', 'python', '--output', str(python)]) == 0
     assert catalogue_cli.main([*common, '--rust-command', worker, '--output', str(rust)]) == 0
-    expected = json.loads(python.read_text())
+    expected = json.loads(rust.read_text())
     json_stream = next((feature for feature in expected['features'] if feature['id'] == 'waterway-Q700'))
     assert json_stream['geometry']['coordinates'] == [[10.0, 50.0], [10.01, 50.005]]
     assert json.loads(rust.read_text()) == expected

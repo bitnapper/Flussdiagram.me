@@ -194,16 +194,16 @@ def main(argv=None):
             raise ValueError('input changed during measurement')
         if file_digest(binary)!=report['rust']['sha256'] or generator_digest()!=report['generator_sha256']:
             raise ValueError('code or Rust binary changed during measurement')
-        report['median_seconds']={b:statistics.median(r['seconds'] for r in report['runs'] if r['backend']==b) for b in ('python','rust')}
+        report['median_seconds']={b:statistics.median(r['seconds'] for r in report['runs'] if r['backend']==b) for b in ('rust',)}
         report['median_phase_seconds']={}
-        for backend in ('python','rust'):
+        for backend in ('rust',):
             runs=[r['phase_seconds'] for r in report['runs'] if r['backend']==backend]
             keys=set.intersection(*(set(r) for r in runs))
             report['median_phase_seconds'][backend]={k:statistics.median(r[k] for r in runs) for k in sorted(keys)}
         if args.measure_memory:
             report['median_sampled_peak_tree_rss_bytes']={b:statistics.median(
                 r['memory']['sampled_peak_tree_rss_bytes'] for r in report['runs'] if r['backend']==b)
-                for b in ('python','rust')}
+                for b in ('rust',)}
         report.update(status='complete',inputs_verified=True)
         save()
         print(f'Bericht: {args.output}; identische Kataloge und Objektzahlen',flush=True)
