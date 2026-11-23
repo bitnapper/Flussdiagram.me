@@ -4,6 +4,12 @@ Fließgewässer und stehende Gewässer verwenden dieselbe Richtungspalette: Blau
 
 Die Hellmodus-Farben sind `#087ea0`, `#21875b` und `#b76814`; im Darkmode `#52cbe7`, `#83dbab` und `#ffc26d`. Chevrons sind hell im Hellmodus und dunkel im Darkmode. Beschriftungen behalten ihre normale Textfarbe. Farben ändern weder Anschlussklassifikation noch Fließrichtung.
 
+| Bedeutung | Hellmodus | Dunkelmodus |
+|---|---|---|
+| Hauptlauf / primärer Abfluss        | `#087ea0` | `#52cbe7` |
+| Zuflüsse / Quellgewässer            | `#21875b` | `#83dbab` |
+| Weitere Abflüsse / Mündungsgewässer | `#b76814` | `#ffc26d` |
+
 Fluss-SVGs verwenden die CSS-Variablen `--flow-main`, `--flow-inflow`, `--flow-outflow` und `--flow-chevron` in `styles/default.css`; eigene Stylesheets können diese überschreiben. Die Website verwendet dieselben Werte, ebenso die Wasserflächen-SVGs.
 
 Für vorhandene Fluss-SVGs sind die neuen Linienfarben nach `riverfahrplan-web-assets DIST` bereits in der Website sichtbar. Für aktualisierte herunterladbare Fluss-SVGs muss das jeweilige SVG neu gerendert werden.
