@@ -39,6 +39,7 @@ where = ["src"]
 [tool.setuptools.package-data]
 riverfahrplan = [
     "styles/*.css",
+    "resources/*.json",
     "resources/queries/*.overpass",
     "resources/web/*",
     "resources/admin/*",

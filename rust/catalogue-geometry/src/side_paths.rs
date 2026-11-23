@@ -142,21 +142,7 @@ fn build_graph(r: Request) -> Result<Value, String> {
             return Err("duplicate way".into());
         }
         if excluded.contains(&w.id)
-            || !matches!(
-                w.waterway.as_deref(),
-                Some(
-                    "river"
-                        | "stream"
-                        | "canal"
-                        | "drain"
-                        | "ditch"
-                        | "tidal_channel"
-                        | "fairway"
-                        | "fish_pass"
-                        | "wadi"
-                        | "flowline"
-                )
-            )
+            || !crate::shared_data::flowing_kind(w.waterway.as_deref().unwrap_or(""),false)
         {
             continue;
         }

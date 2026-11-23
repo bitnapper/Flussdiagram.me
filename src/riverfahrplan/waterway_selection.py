@@ -4,15 +4,13 @@ These rules are shared by acquisition and the reference graph builder. They
 select OSM records only; they do not infer flow direction or compute geometry.
 """
 from .structure_relations import is_waterway_relation
+from .shared_data import WATER_RULES
 from .river_identity import matching_relation, OSM_WAY_ID, way_only_components
 
-FLOWING_WATERWAYS=frozenset({"river","stream","canal","drain","ditch","tidal_channel","fairway","fish_pass","wadi","flowline"})
-MAIN_CONNECTOR_WATERWAYS=frozenset({"pressurised"})
-CATALOGUE_WATERWAYS=FLOWING_WATERWAYS.difference({"fish_pass"})|MAIN_CONNECTOR_WATERWAYS
-NON_WATERWAY_GEOMETRY_KEYS=frozenset({
- "highway","railway","aeroway","building","barrier","natural", "landuse",
- "area","water","power","boundary",
-})
+FLOWING_WATERWAYS = frozenset(WATER_RULES['flowing'])
+MAIN_CONNECTOR_WATERWAYS = frozenset(WATER_RULES['main_connectors'])
+CATALOGUE_WATERWAYS = (FLOWING_WATERWAYS | MAIN_CONNECTOR_WATERWAYS).difference(WATER_RULES['catalogue_excluded'])
+NON_WATERWAY_GEOMETRY_KEYS = frozenset(WATER_RULES['non_waterway_keys'])
 def is_flowing_waterway(tags,is_main=False):
  return tags.get("waterway") in FLOWING_WATERWAYS or (is_main and tags.get("waterway") in MAIN_CONNECTOR_WATERWAYS)
 

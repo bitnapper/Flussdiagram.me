@@ -149,7 +149,8 @@ fn fish_symbol(id: &str, x: f64, y: f64, direction: &str, css: &str) -> String {
         _ => 0,
     };
     let class = format!("fish-pass-symbol {css}");
-    format!("<g id=\"{id}\" class=\"{}\" transform=\"translate({x:.2} {y:.2}) rotate({angle})\"><title>Fischpass</title>{}</g>",class.trim(),crate::svg_reuse::symbol_use("fish_pass"))
+    let title = escape(crate::shared_data::label("events","fish_pass"));
+    format!("<g id=\"{id}\" class=\"{}\" transform=\"translate({x:.2} {y:.2}) rotate({angle})\"><title>{title}</title>{}</g>",class.trim(),crate::svg_reuse::symbol_use("fish_pass"))
 }
 
 pub(crate) fn flat_branch(
@@ -556,7 +557,7 @@ pub(crate) fn metro_branch(
         };
         let diagonal_length = (bx - x - label.2).hypot(label.1 - yy);
         let phase = if label.2 != 0. || !draw_bus_flow {
-            (if outgoing { label.2.abs() } else { -diagonal_length - label.2.abs() }).rem_euclid(20.)
+            (if outgoing { label.2.abs() } else { -diagonal_length - label.2.abs() }).rem_euclid(crate::shared_data::PAINT.pattern.pitch as f64)
         } else { 0. };
         out.push(diagonal_flow_phase(
             a, c, d, e, 5., &format!("flow-branch-way-{id}"), "flow-indicator-branch", phase,
@@ -565,7 +566,7 @@ pub(crate) fn metro_branch(
             let (start, end) = if outgoing { (x, x + label.2) } else { (x + label.2, x) };
             out.push(diagonal_flow_phase(
                 start, yy, end, yy, 5., &format!("flow-branch-bus-way-{id}"),
-                "flow-indicator-branch", if outgoing { 0. } else { (-label.2.abs()).rem_euclid(20.) },
+                "flow-indicator-branch", if outgoing { 0. } else { (-label.2.abs()).rem_euclid(crate::shared_data::PAINT.pattern.pitch as f64) },
             ));
         }
         if kind == "waterway_contact" {
@@ -914,28 +915,7 @@ pub(crate) fn terminals(
 }
 
 pub(crate) fn event_title(kind: &str) -> &str {
-    match kind {
-        "weir" => "Wehr",
-        "dam" => "Staudamm",
-        "ford" => "Furt",
-        "waterfall" => "Wasserfall",
-        "rapids" => "Stromschnellen",
-        "lock_gate" => "Schleusentor",
-        "sluice_gate" => "Schütz",
-        "floodgate" => "Fluttor",
-        "fish_pass" => "Fischpass",
-        "spring" => "Quelle",
-        "source" => "Quelle",
-        "formation" => "Entstehung",
-        "mouth" => "Mündung",
-        "named_point" => "Benannter Punkt",
-        "waterbody" => "Durchflossenes Gewässer",
-        "bridge" => "Brücke",
-        "aqueduct" => "Aquädukt",
-        "air_shaft" => "Luftschacht",
-        "mine_shaft" => "Schacht",
-        _ => kind,
-    }
+    crate::shared_data::label("events",kind)
 }
 
 /// Main-course event pictograms, including identity-preserving fallback circles.
@@ -962,20 +942,7 @@ pub(crate) fn event_symbol(event: &Value, x: &Value, y: f64, prefix: &str) -> St
 }
 
 fn receiver_title(kind: &str) -> &str {
-    match kind {
-        "river" => "Fluss",
-        "stream" => "Bach",
-        "canal" => "Kanal",
-        "drain" => "Graben",
-        "ditch" => "Graben",
-        "lake" => "See",
-        "pond" => "Teich",
-        "reservoir" => "Stausee",
-        "basin" => "Becken",
-        "sea" => "Meer",
-        "water" => "Gewässerfläche",
-        _ => kind,
-    }
+    crate::shared_data::label("receivers",kind)
 }
 
 /// Serialize the complete legend from native kind ordering and final dimensions.
@@ -1068,14 +1035,7 @@ pub(crate) fn legend(model: &Value, plan: &Value) -> Result<Vec<String>, String>
         }
         out.push(label(
             yy,
-            match kind {
-                "tributary" => "Zufluss",
-                "distributary" => "Abfluss",
-                "waterway_contact" => "Durchlaufendes Gewässer",
-                "side_stream" => "Seitenarm",
-                "fish_pass" => "Fischpass",
-                _ => kind,
-            },
+            crate::shared_data::label("legend_branches",kind),
         ));
     }
     for kind in arr(plan, "passage_kinds") {
@@ -1098,11 +1058,7 @@ pub(crate) fn legend(model: &Value, plan: &Value) -> Result<Vec<String>, String>
         if event {
             out.push(water_area_event(if area { 110. } else { 70. }, yy, None));
         }
-        let title = if kind == "rapids" {
-            "Stromschnellen"
-        } else {
-            receiver_title(kind)
-        };
+        let title = crate::shared_data::label("passages",kind);
         out.push(label(yy, &format!("Durchflossen: {}", escape(title))));
     }
     for kind in arr(plan, "legend_kinds") {
@@ -1535,11 +1491,7 @@ pub(crate) fn passage_labels(model: &Value, plan: &Value, debug: bool) -> Result
         let passage = &model["passages"][index];
         let (sign, lx, ly) = passage_label_coordinates(plan, p)?;
         let kind = text(passage, "kind");
-        let title = if kind == "rapids" {
-            "Stromschnellen"
-        } else {
-            receiver_title(kind)
-        };
+        let title = crate::shared_data::label("passages",kind);
         let unnamed = unnamed_water_area(kind, text(passage, "label"));
         if unnamed && !debug {
             result.push(json!([index, ""]));
@@ -1584,11 +1536,7 @@ pub(crate) fn passage_containers(model: &Value, plan: &Value) -> Result<Value, S
         let passage = &model["passages"][index];
         let (sign, _, _) = passage_label_coordinates(plan, p)?;
         let kind = text(passage, "kind");
-        let base = match kind {
-            "rapids" => "Stromschnellen",
-            "" => "Gewässer",
-            _ => receiver_title(kind),
-        };
+        let base = if kind.is_empty() { "Gewässer" } else { crate::shared_data::label("passages",kind) };
         let label = text(passage, "label");
         let name = if label.is_empty() {
             base.to_owned()

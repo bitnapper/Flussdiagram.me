@@ -343,20 +343,7 @@ fn set(map: &mut Vec<(Value, Value)>, key: Value, value: Value) {
     }
 }
 fn passage_title(kind: &str) -> &str {
-    match kind {
-        "river" => "Fluss",
-        "stream" => "Bach",
-        "canal" => "Kanal",
-        "drain" | "ditch" => "Graben",
-        "lake" => "See",
-        "pond" => "Teich",
-        "reservoir" => "Stausee",
-        "basin" => "Becken",
-        "sea" => "Meer",
-        "water" => "Gewässerfläche",
-        "rapids" => "Stromschnellen",
-        _ => kind,
-    }
+    crate::shared_data::label("passages",kind)
 }
 pub(crate) fn run(r: &Request) -> Result<Value, String> {
     let mut base_r = r.clone();

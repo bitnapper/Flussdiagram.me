@@ -1,5 +1,5 @@
 //! Ordered direct main-stem branch selection and metadata/QA assembly.
-use crate::{branch_geometry, branch_topology, raw, way_metadata};
+use crate::{branch_geometry, branch_topology, way_metadata};
 use serde::Deserialize;
 use serde_json::{json, Value};
 use std::collections::{BTreeSet, HashMap, HashSet};
@@ -116,7 +116,7 @@ fn build(r: Request) -> Result<Value, String> {
             return Err("duplicate direct way".into());
         }
         let kind_tag = w.tags.get("waterway").map_or("", String::as_str);
-        if excluded.contains(&w.id) || !raw::flowing(kind_tag) || kind_tag == "pressurised" {
+        if excluded.contains(&w.id) || !crate::shared_data::flowing_kind(kind_tag,false) {
             continue;
         }
         let mut route = vec![];

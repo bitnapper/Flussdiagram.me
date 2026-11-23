@@ -36,29 +36,10 @@ fn choose<'a>(a: &'a Value, b: &'a Value) -> &'a Value {
     }
 }
 fn branch_title(kind: &str) -> &str {
-    match kind {
-        "tributary" => "Zufluss",
-        "distributary" => "Abfluss",
-        "waterway_contact" => "Durchlaufendes Gewässer",
-        "side_stream" => "Seitennetz",
-        _ => kind,
-    }
+    crate::shared_data::label("branches",kind)
 }
 fn water_title(kind: &str) -> &str {
-    match kind {
-        "rapids" => "Stromschnellen",
-        "river" => "Fluss",
-        "stream" => "Bach",
-        "canal" => "Kanal",
-        "drain" | "ditch" => "Graben",
-        "lake" => "See",
-        "pond" => "Teich",
-        "reservoir" => "Stausee",
-        "basin" => "Becken",
-        "sea" => "Meer",
-        "water" => "Gewässerfläche",
-        _ => kind,
-    }
+    crate::shared_data::label("passages",kind)
 }
 fn accessible(kind: &str, name: &str, branch: bool) -> String {
     let base = if branch {

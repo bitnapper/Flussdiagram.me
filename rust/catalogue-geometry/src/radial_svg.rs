@@ -3,7 +3,7 @@ use crate::artifact_json;
 use serde::Deserialize;
 use serde_json::{json, Value};
 use std::{collections::VecDeque, path::PathBuf, sync::LazyLock};
-const CSS: &str = r##"svg.waterbody-diagram text{font-family:system-ui,sans-serif;fill:#183344}svg.waterbody-diagram .small{font-size:14px;fill:#506678}svg.waterbody-diagram .name{font-size:19px;font-weight:600}svg.waterbody-diagram a:hover .name{text-decoration:underline}svg.waterbody-diagram .inflow{stroke:#21875b}svg.waterbody-diagram .outflow{stroke:#b76814}svg.waterbody-diagram .main-flow{stroke:#087ea0}svg.waterbody-diagram .unknown{stroke:#66737c;stroke-dasharray:5 5}svg.waterbody-diagram .pipe{fill:none;stroke-width:9;stroke-linecap:round}svg.waterbody-diagram .flow-chevron{fill:#fff;stroke:none}svg.waterbody-diagram .label-guide{fill:none;stroke:#8ca3ae;stroke-width:1}@media(prefers-color-scheme:dark){svg.waterbody-diagram .background{fill:#12232e}svg.waterbody-diagram text{fill:#e7f3f7}svg.waterbody-diagram .small{fill:#b7cad4}svg.waterbody-diagram .lake{fill:#153f52;stroke:#4dc4dd}svg.waterbody-diagram .inflow{stroke:#83dbab}svg.waterbody-diagram .outflow{stroke:#ffc26d}svg.waterbody-diagram .main-flow{stroke:#52cbe7}svg.waterbody-diagram .flow-chevron{fill:#12232e}}"##;
+use crate::shared_data::RADIAL_CSS as CSS;
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Request {
@@ -239,11 +239,8 @@ fn position(angle: f64, distance: f64, cx: f64, cy: f64) -> (f64, f64) {
     (cx + theta.sin() * distance, cy - theta.cos() * distance)
 }
 fn role(direction: &str) -> &'static str {
-    match direction {
-        "inflow" => "Zufluss",
-        "outflow" => "Abfluss",
-        _ => "Richtung ungeklärt",
-    }
+    let names = &crate::shared_data::PAINT.radial_directions;
+    names.get(direction).unwrap_or(&names["unknown"]).as_str()
 }
 // ceil(Decimal(shortest input) / 1000000, 2 places), before float display.
 fn area_text(decimal: Option<&str>) -> Result<Option<String>, String> {
@@ -490,12 +487,17 @@ fn render(r: &Request) -> Result<String, String> {
     } else {
         py(height)
     };
+    let surface = &crate::shared_data::PAINT.radial_surface;
+    let background_fill = &surface["background_fill"];
+    let lake_fill = &surface["lake_fill"];
+    let lake_stroke = &surface["lake_stroke"];
+    let lake_stroke_width = &surface["lake_stroke_width"];
     let mut out=vec![format!(r##"<svg class="waterbody-diagram" xmlns="http://www.w3.org/2000/svg" width="{width}" height="{height_s}" viewBox="0 {top_s} {width} {height_s}" data-embedded="{}" role="img" aria-labelledby="waterbody-title waterbody-description">"##,r.embedded),
         format!("<title id=\"waterbody-title\">{} – Anschlussdiagramm</title>",esc(&data.name)),
         format!("<desc id=\"waterbody-description\">Schematisches Anschlussdiagramm. Anschlüsse gleichmäßig verteilt und senkrecht zur Kreislinie. Chevrons zeigen belegte Fließrichtungen.{shore_note}</desc>"),
         format!("<style>{CSS}</style>"),
-        format!(r##"<rect class="background" y="{top_s}" width="{width}" height="{height_s}" fill="#f6fafc"/>"##),
-        format!(r##"<circle class="lake" cx="{cx}" cy="{cy}" r="{radius}" fill="#d9eff5" stroke="#087ea0" stroke-width="6"/>"##)];
+        format!(r##"<rect class="background" y="{top_s}" width="{width}" height="{height_s}" fill="{background_fill}"/>"##),
+        format!(r##"<circle class="lake" cx="{cx}" cy="{cy}" r="{radius}" fill="{lake_fill}" stroke="{lake_stroke}" stroke-width="{lake_stroke_width}"/>"##)];
     if !r.embedded {
         out.push(r##"<text class="heading" x="60" y="60" font-size="15" letter-spacing="2">STEHENDES GEWÄSSER</text>"##.into());
         for (index, text) in heading_lines.iter().enumerate() {
@@ -512,13 +514,10 @@ fn render(r: &Request) -> Result<String, String> {
     if let Some(area) = area_text(r.area_decimal.as_deref())? {
         out.push(format!(r##"<text x="{cx}" y="{}" text-anchor="middle" font-size="18">{area} km² Wasserfläche</text>"##,cy+23));
     }
-    let kind = match data.waterbody_kind.as_deref() {
-        Some("reservoir") => "Stausee",
-        Some("lake") => "See",
-        Some("pond") => "Teich",
-        Some("basin") => "Becken",
-        _ => "Wasserfläche",
-    };
+    let raw_kind = data.waterbody_kind.as_deref().unwrap_or("");
+    let kind = if crate::shared_data::PAINT.radial_water_kinds.contains(raw_kind) {
+        crate::shared_data::label("receivers",raw_kind)
+    } else { "Wasserfläche" };
     out.push(format!(
         r##"<text x="{cx}" y="{}" text-anchor="middle" class="small">{kind}</text>"##,
         cy + 51

@@ -1,4 +1,5 @@
 //! One versioned catalogue-geometry request per process; diagnostics on stderr.
+mod shared_data;
 mod area_json;
 mod areas;
 mod artifact_json;

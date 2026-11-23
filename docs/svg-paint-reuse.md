@@ -25,7 +25,10 @@ Streckenlänge aus einem Rechteck mit Musterfüllung und seinem Clip; es gibt
 keine Schleife mehr, die einzelne Pfeilpolygone entlang der Strecke erzeugt.
 Ereignisinstanzen enthalten ihre Position, Identität und ihren Titel sowie
 einen `use`-Verweis. Die Symbolgeometrien entstehen einmal im gemeinsamen
-Definitionskatalog, nicht bei jedem Ereignis erneut.
+Definitionskatalog, nicht bei jedem Ereignis erneut. Pfade, Kreisradien,
+Musterparameter und Bezeichnungen stammen für beide Sprachen aus derselben
+Paketressource `resources/diagram-paint.json`; Rust bettet sie beim Kompilieren
+ein. Details: [Gemeinsame Datenquellen](shared-resources.md).
 
 Beim Zusammensetzen des Dokuments werden nur die tatsächlich referenzierten
 Definitionen in `defs` eingefügt. Der Zeicheninhalt der Fragmente wird dabei

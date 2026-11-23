@@ -8,45 +8,34 @@ from functools import lru_cache
 import math
 import re
 
-from .svg_contract import WATERBODY_EVENT_PATH
+from .shared_data import PAINT
 
-_PICTOGRAMS = {'waterbody': f'<path class="symbol-water" d="{WATERBODY_EVENT_PATH}"/>',
- 'waterfall': '<path class="symbol-line" d="M -9 -6 H 9 M -6 -3 V 4 M 0 -3 V 7 M 6 -3 V 4"/><path '
-              'class="symbol-water" d="M -9 8 H 9"/>',
- 'weir': '<path class="symbol-line" d="M -9 -5 H 9 V -1 L 5 3 L 1 -1 L -3 3 L -7 -1 L -9 1 '
-         'Z"/><path class="symbol-water" d="M -8 7 H 8"/>',
- 'ford': '<path class="symbol-water" d="M -9 -6 H 9 M -9 6 H 9"/><circle class="symbol-stone" '
-         'cx="-6" cy="1" r="1.6"/><circle class="symbol-stone" cx="0" cy="-1" r="1.6"/><circle '
-         'class="symbol-stone" cx="6" cy="1" r="1.6"/>',
- 'bridge': '<path class="symbol-line" d="M -10 -5 H 10 M -9 -5 V 6 M 9 -5 V 6 M -9 6 Q 0 -4 9 6"/>',
- 'dam': '<path class="symbol-solid" d="M -9 -6 H 9 L 7 6 H -7 Z"/><path class="symbol-spill" d="M '
-        '0 -4 V 4"/>',
- 'aqueduct': '<path class="symbol-line" d="M -10 -6 V 0 H 10 V -6 M -9 7 Q 0 -4 9 7 M -9 0 V 7 M 9 '
-             '0 V 7"/><path class="symbol-water" d="M -8 -3 Q -5 -5 -2 -3 T 4 -3 T 10 -3"/>',
- 'air_shaft': '<path class="symbol-line" d="M -6 7 V -3 H 6 V 7 M -9 -3 H 9 M -4 -7 V -11 M 0 -7 V '
-              '-12 M 4 -7 V -11"/>',
- 'mine_shaft': '<path class="symbol-line" d="M -6 7 V -3 H 6 V 7 M -9 -3 H 9 M -5 -7 H 5"/>'}
+_PITCH = PAINT["pattern"]["pitch"]
+_START = PAINT["pattern"]["start"]
+_THICKNESS = PAINT["pattern"]["thickness"]
 
-_FISH = ('<path class="fish-pass-symbol-tail" d="M -7 0 L -13 -6 L -13 6 Z"/>'
-         '<ellipse class="fish-pass-symbol-body" cx="1" cy="0" rx="9" ry="5"/>'
-         '<circle class="fish-pass-symbol-eye" cx="5" cy="-1.5" r="1"/>')
-_USE = ' x="-14" y="-14" width="28" height="28"'
+_PICTOGRAMS = {'waterbody': f'<path class="symbol-water" d="{PAINT["waterbody_path"]}"/>', **PAINT['pictograms']}
+
+_FISH = PAINT['fish']
+_ORIGIN, _SIZE = PAINT['symbol_origin'], PAINT['symbol_size']
+_USE_COORDINATES = dict(x=str(_ORIGIN), y=str(_ORIGIN), width=str(_SIZE), height=str(_SIZE))
+_USE = ''.join(f' {key}="{value}"' for key,value in _USE_COORDINATES.items())
 _REFERENCES = re.compile(r'(?:href="#|fill="url\(#)(rfp-(?:symbol|chevron)-[^"\)]+)')
 _PATTERN = re.compile(r'rfp-chevron-([0-9]+)p([0-9]{2})')
 
 
 def _catalogue():
     by_kind, definitions, hrefs = {}, {}, {}
-    geometries = {kind: ('<circle class="symbol-backdrop" r="12"/>'+path,
+    geometries = {kind: (PAINT['symbol_backdrop']+path,
                          ' '.join(sorted(('event-symbol', 'event-'+kind))))
                   for kind, path in _PICTOGRAMS.items()}
     geometries['fish_pass'] = (_FISH, 'fish-pass-symbol')
-    for kind, radius in [('source',7),('formation',7),('mouth',9),('point',5)]:
+    for kind, radius in PAINT['circle_radii'].items():
         geometries[kind] = (f'<circle r="{radius}"/>', '')
     for kind, (geometry, css) in geometries.items():
         ident = 'rfp-symbol-'+sha256((css+'|'+geometry).encode()).hexdigest()[:16]
         style = f' class="{css}"' if css else ''
-        definitions[ident] = (f'<symbol id="{ident}"{style} viewBox="-14 -14 28 28" '
+        definitions[ident] = (f'<symbol id="{ident}"{style} viewBox="{_ORIGIN} {_ORIGIN} {_SIZE} {_SIZE}" '
                               f'overflow="visible">{geometry}</symbol>')
         by_kind[kind] = f'<use href="#{ident}"{_USE}/>'
         hrefs[kind] = '#'+ident
@@ -66,12 +55,12 @@ def symbol_use(kind):
 
 def symbol_attributes(kind):
     return dict(href=_SYMBOL_HREFS.get(kind, _SYMBOL_HREFS['point']),
-                x='-14', y='-14', width='28', height='28')
+                **_USE_COORDINATES)
 
 
 def known_symbol_attributes(attributes):
     return (attributes.get('href') in _SYMBOL_HREFS.values() and attributes ==
-            dict(href=attributes['href'], x='-14', y='-14', width='28', height='28'))
+            dict(href=attributes['href'], **_USE_COORDINATES))
 
 
 def pattern_band(length, line_width, phase=0):
@@ -79,9 +68,9 @@ def pattern_band(length, line_width, phase=0):
     height = f'{line_width:.2f}'
     ident = 'rfp-chevron-'+height.replace('.', 'p')
     # Keep the established centi-unit phase rounding across connected segments.
-    first = float(f'{-12-phase:.2f}')
-    phase = (8-first) % 20
-    if abs(phase) < .005 or abs(phase-20) < .005:
+    first = float(f'{_START-_PITCH-phase:.2f}')
+    phase = (_START-first) % _PITCH
+    if abs(phase) < .005 or abs(phase-_PITCH) < .005:
         phase = 0.
     transform = f' transform="translate({-phase:.2f} 0)"' if phase else ''
     return (f'<rect class="flow-pattern" x="{phase:.2f}" y="{-line_width/2:.2f}" '
@@ -99,11 +88,11 @@ def _pattern_definition(ident):
         raise ValueError('Invalid SVG pattern width')
     half = width/2
     y = f'{-half:.2f}'
-    tip = half*math.tan(math.radians(35))
+    tip = half*math.tan(math.radians(PAINT['pattern']['angle_degrees']))
     points = ' '.join(f'{x:.2f},{v:.2f}' for x,v in
-        ((8,-half),(8+tip,0),(8,half),(12,half),(12+tip,0),(12,-half)))
+        ((_START,-half),(_START+tip,0),(_START,half),(_START+_THICKNESS,half),(_START+tip+_THICKNESS,0),(_START+_THICKNESS,-half)))
     return (f'<pattern id="{ident}" patternUnits="userSpaceOnUse" '
-            f'x="0" y="{y}" width="20" height="{height}" viewBox="0 {y} 20 {height}">'
+            f'x="0" y="{y}" width="{_PITCH}" height="{height}" viewBox="0 {y} {_PITCH} {height}">'
             f'<polygon class="flow-chevron" points="{points}"/></pattern>')
 
 

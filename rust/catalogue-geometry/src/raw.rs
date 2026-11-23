@@ -44,47 +44,26 @@ pub(super) fn tag<'a>(tags: &'a Tags, key: &str) -> &'a str {
     tags.get(key).map(String::as_str).unwrap_or("")
 }
 pub(super) fn flowing(value: &str) -> bool {
-    matches!(
-        value,
-        "river"
-            | "stream"
-            | "canal"
-            | "drain"
-            | "ditch"
-            | "tidal_channel"
-            | "fairway"
-            | "fish_pass"
-            | "wadi"
-            | "flowline"
-            | "pressurised"
-    )
+    crate::shared_data::flowing_kind(value,true)
 }
 pub(super) fn catalogue(value: &str) -> bool {
-    flowing(value) && value != "fish_pass"
+    flowing(value) && !crate::shared_data::WATER_RULES.catalogue_excluded.contains(value)
 }
 /// Watercourse surfaces are riverbeds, not standing-water passages or terminals.
 pub(super) fn flowing_area(water: &str, waterway: &str) -> bool {
-    matches!(water, "river" | "stream" | "canal") || waterway == "riverbank"
+    let rules = &crate::shared_data::WATER_RULES;
+    rules.flowing_areas.contains(water) || waterway == rules.riverbank
 }
 pub(super) fn area_event_kind(water: &str) -> Option<&'static str> {
-    match water {
-        "fish_pass" => Some("fish_pass"),
-        _ => None,
-    }
+    crate::shared_data::WATER_RULES.area_events.get(water).map(String::as_str)
 }
 pub(super) fn waterway(r: &Relation) -> bool {
-    !matches!(tag(&r.tags, "waterway"), "weir" | "dam" | "security_lock")
-        && !matches!(tag(&r.tags, "barrier"), "weir" | "dam")
-        && (tag(&r.tags, "type") == "waterway" || r.tags.contains_key("waterway"))
+    !crate::shared_data::WATER_RULES.structure_events.iter().any(|[key,value,_]|r.tags.get(key) == Some(value))
+        && (tag(&r.tags,"type") == "waterway" || r.tags.contains_key("waterway"))
 }
 pub(super) fn untyped(tags: &Tags) -> bool {
-    tag(tags, "waterway").is_empty()
-        && ![
-            "highway", "railway", "aeroway", "building", "barrier", "natural", "landuse", "area",
-            "water", "power", "boundary",
-        ]
-        .iter()
-        .any(|k| tags.contains_key(*k))
+    tag(tags,"waterway").is_empty()
+        && !crate::shared_data::WATER_RULES.non_waterway_keys.iter().any(|key|tags.contains_key(key))
 }
 pub(super) fn walk(
     root: i64,

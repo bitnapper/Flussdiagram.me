@@ -1,3 +1,4 @@
+from .shared_data import PAINT
 from .svg_contract import (
     AREA_RECEIVERS, PASSAGE_TITLES, RECEIVER_TITLES, SvgRenderPlan, _event_identity, _event_slug, _mouth_confluence_branch, _terminal_geometry_keys,
     _unnamed_water_area, _source_area_replaces_marker,
@@ -17,36 +18,11 @@ from . import metro_layout as metro
 from .svg_layout import DEFAULT_STYLESHEET, SVG_LAYOUT_PRESETS, SvgLayout
 
 
-EVENT_TITLES = {
-    "weir": "Wehr",
-    "dam": "Staudamm",
-    "ford": "Furt",
-    "waterfall": "Wasserfall",
-    "rapids": "Stromschnellen",
-    "lock_gate": "Schleusentor",
-    "sluice_gate": "Schütz",
-    "floodgate": "Fluttor",
-    "fish_pass": "Fischpass",
-    "spring": "Quelle",
-    "source": "Quelle",
-    "formation": "Entstehung",
-    "mouth": "Mündung",
-    "named_point": "Benannter Punkt",
-    "waterbody": "Durchflossenes Gewässer",
-    "bridge": "Brücke",
-    "aqueduct": "Aquädukt",
-    "air_shaft": "Luftschacht",
-    "mine_shaft": "Schacht",
-}
+EVENT_TITLES = PAINT['events']
 
 
 
-BRANCH_TITLES = {
-    "tributary": "Zufluss",
-    "distributary": "Abfluss",
-    "waterway_contact": "Durchlaufendes Gewässer",
-    "side_stream": "Seitennetz",
-}
+BRANCH_TITLES = PAINT['branches']
 
 
 
@@ -358,7 +334,7 @@ def _fish_pass_symbol(symbol_id, x, y, direction, css_class=""):
     from .svg_reuse import symbol_use
     return (f'<g id="{symbol_id}" class="{css}" '
             f'transform="translate({x:.2f} {y:.2f}) rotate({angle})">'
-            f'<title>Fischpass</title>{symbol_use("fish_pass")}</g>')
+            f'<title>{escape(EVENT_TITLES["fish_pass"])}</title>{symbol_use("fish_pass")}</g>')
 
 
 def _branch_label(
@@ -560,7 +536,7 @@ def _render_metro_branch_geometry_python(branch, plan):
                         and other.sign == spec.sign and other.outgoing == spec.outgoing), default=0)
         diagonal_length = math.hypot(branch_x - bend_x, spec.outer_y - yy)
         phase = ((abs(spec.origin_x) if metro.is_outgoing(branch) else
-                  -diagonal_length - abs(spec.origin_x)) % 20) if fan_span else 0
+                  -diagonal_length - abs(spec.origin_x)) % PAINT["pattern"]["pitch"]) if fan_span else 0
         out.append(_diagonal_flow_indicator(
             *points, 5, f"flow-branch-way-{branch.way_id}", "flow-indicator-branch", phase))
         # The final, outermost lane redraws the whole shared bus. Paint its
@@ -573,7 +549,7 @@ def _render_metro_branch_geometry_python(branch, plan):
             start, end = (x, bend_x) if metro.is_outgoing(branch) else (bend_x, x)
             out.append(_diagonal_flow_indicator(
                 start, yy, end, yy, 5, f"flow-branch-bus-way-{branch.way_id}",
-                "flow-indicator-branch", 0 if metro.is_outgoing(branch) else (-abs(spec.origin_x)) % 20))
+                "flow-indicator-branch", 0 if metro.is_outgoing(branch) else (-abs(spec.origin_x)) % PAINT["pattern"]["pitch"]))
         if branch.kind == "waterway_contact":
             out.append(_diagonal_flow_indicator(
                 x, yy, opposite_x, opposite_y, 5,
@@ -2816,13 +2792,8 @@ def _render_legend_layer_python(model, plan):
         f'<text class="legend-text" x="{legend_x + 70}" y="{yy + 4}">Hauptlauf</text>'
     )
 
-    branch_names = {
-        "tributary": "Zufluss",
-        "distributary": "Abfluss",
-        "waterway_contact": "Durchlaufendes Gewässer",
-        "side_stream": "Seitenarm",
-        "fish_pass": "Fischpass",
-    }
+    branch_names = PAINT['legend_branches']
+
     for kind in branch_kinds:
         row += 1
         yy = legend_y + row * 24

@@ -130,21 +130,7 @@ fn unique(ids: &[i64]) -> Result<HashSet<i64>, String> {
     Ok(set)
 }
 fn flowing(tags: &HashMap<String, String>) -> bool {
-    matches!(
-        tags.get("waterway").map(String::as_str),
-        Some(
-            "river"
-                | "stream"
-                | "canal"
-                | "drain"
-                | "ditch"
-                | "tidal_channel"
-                | "fairway"
-                | "fish_pass"
-                | "wadi"
-                | "flowline"
-        )
-    )
+    crate::shared_data::flowing_kind(tags.get("waterway").map(String::as_str).unwrap_or(""),false)
 }
 fn river(tags: &HashMap<String, String>) -> bool {
     matches!(

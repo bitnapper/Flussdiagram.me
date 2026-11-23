@@ -652,7 +652,7 @@ impl Index {
                 continue;
             };
             let kind = raw::tag(&w.tags, "waterway");
-            if !raw::flowing(kind) || kind == "pressurised" {
+            if !crate::shared_data::flowing_kind(kind,false) {
                 continue;
             }
             let (touches, leaves) = main_contact(&w.nodes, &main_nodes);
