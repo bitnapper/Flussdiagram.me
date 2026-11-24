@@ -21,6 +21,8 @@ import sys
 import zipfile
 with zipfile.ZipFile(sys.argv[1]) as wheel:
     names = wheel.namelist()
+    retired = ('graph', 'graph_rust', 'hydrology', 'regional', 'pipeline', 'svg_renderer', 'waterbody_radial')
+    assert not any('riverfahrplan/'+module+'.py' in names for module in retired), names
     assert not any("share/man/" in name or name.endswith(".1") for name in names), names
     assert not any("LibertinusSerif" in name and name.endswith(".ttf") for name in names), names
 PY
@@ -73,11 +75,6 @@ for entry in distribution("osm-river-fahrplan").entry_points:
     if entry.group == "console_scripts":
         subprocess.run([str(environment / "bin" / entry.name), "--help"], check=True,
                        stdout=subprocess.DEVNULL)
-Path("empty.json").write_text('{"elements":[]}')
-subprocess.run([str(environment / "bin" / "riverfahrplan-catalogue"),
-                "--backend", "python", "--osm-input", "empty.json", "--output", "catalogue.json"],
-               check=True, stdout=subprocess.DEVNULL)
-assert Path("catalogue.json").is_file()
 assert f'app.css?v={versions["app.css"]}' in Path("site/index.html").read_text()
 assert f'app.css?v={versions["app.css"]}' in Path("site/impressum.html").read_text()
 assert f'app.css?v={versions["app.css"]}' in Path("site/datenschutz.html").read_text()

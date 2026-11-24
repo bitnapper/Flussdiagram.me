@@ -429,7 +429,7 @@ class JobManager:
             # Upload exactly the selected public tree, independent of later config edits.
             with (directory / 'upload.conf').open('x', encoding='utf-8') as stream:
                 os.fchmod(stream.fileno(), 0o600)
-                stream.write('BUILD_ENGINE=python\nBUILD_OUTPUT=' + shlex.quote(str(self.project.site)) + '\n')
+                stream.write('BUILD_OUTPUT=' + shlex.quote(str(self.project.site)) + '\n')
             command = ['sh', str(self.project_root / 'scripts/upload.sh'), '--transfer', '--source',
                        str(self.project.site), '--non-interactive']
             if options['dry_run']:

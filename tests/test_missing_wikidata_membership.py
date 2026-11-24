@@ -2,12 +2,9 @@
 from pathlib import Path
 import os
 from types import SimpleNamespace as NS
-
 import pytest
-
-from riverfahrplan import qa
+import native_test_api as qa
 from riverfahrplan.osm import OsmDataset, OsmNode, OsmWay, OsmRelation
-
 
 @pytest.fixture(params=['python', 'rust', 'compare'])
 def backend(request):
@@ -15,7 +12,6 @@ def backend(request):
     if request.param != 'python' and (not worker or not Path(worker).is_file()):
         pytest.skip('set RIVERFAHRPLAN_TEST_RUST_COMMAND to the compiled worker')
     return request.param, worker
-
 
 def candidate(tags=None, role='main_stream', member_type='way'):
     dataset = OsmDataset()
@@ -32,12 +28,10 @@ def candidate(tags=None, role='main_stream', member_type='way'):
     result = NS(main_way_ids={10}, main_edge_keys={(1, 2)})
     return dataset, result, model
 
-
 def warnings(args, backend):
     mode, worker = backend
     return [f for f in qa.collect_osm_qa_findings(*args, backend=mode, rust_command=worker)
             if f.code == 'named_waterway_without_wikidata']
-
 
 @pytest.mark.parametrize('role', [None, '', 'main_stream', 'side_stream', 'anabranch'])
 @pytest.mark.parametrize('kind', ['branch', 'source', 'passage'])
@@ -50,7 +44,6 @@ def test_members_of_identified_waterways_are_not_candidates(backend, role, kind)
         model.passages = [NS(label='Röthenbach', object_type='way', osm_id=1233490694)]
     assert not warnings((dataset, result, model), backend)
     assert 'wikidata' not in dataset.ways[1233490694].tags
-
 
 @pytest.mark.parametrize('tags,role,member_type', [
     ({'type': 'waterway', 'waterway': 'stream'}, 'main_stream', 'way'),
@@ -67,7 +60,6 @@ def test_unrelated_relation_does_not_hide_missing_identity(backend, tags, role, 
     findings = warnings(candidate(tags, role, member_type), backend)
     assert len(findings) == 1
     assert findings[0].object_type == 'way' and findings[0].osm_id == 1233490694
-
 
 def test_only_actual_members_are_covered(backend):
     dataset, result, model = candidate()

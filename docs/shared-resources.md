@@ -1,48 +1,19 @@
-# Gemeinsame Datenquellen für Python und Rust
+# Deklarative Ressourcen
 
-Die produktiven Rust-Algorithmen und die unabhängigen Python-Referenzalgorithmen
-bleiben getrennt. Deklarative Daten werden hingegen gemeinsam gepflegt:
+Der Build und die Renderer sind ausschließlich in Rust implementiert. Es gibt
+keine dauerhafte Python-Referenz und keinen Compare-Build.
 
-| Quelle | Inhalt | Verbraucher |
-| --- | --- | --- |
-| `src/riverfahrplan/resources/diagram-paint.json` | Symbolpfade, Kreisradien, Musterparameter, Ereignis-/Gewässer-/Astbezeichnungen und radiale Grundfarben | Python-SVG-Verträge und Renderer; Rust-SVG-/Layoutmodule |
-| `src/riverfahrplan/styles/radial.css` | Radiales Stylesheet einschließlich Hell-/Dunkelfarben | Python- und Rust-Radialrenderer |
-| `src/riverfahrplan/resources/water-feature-rules.json` | Fließgewässertypen, Hauptlauf-Connectoren, Katalogausschlüsse, Ausschluss-Tags für ungetaggte Geometrie, Fließgewässerflächen und Bauwerksregeln | Python-Auswahl/Klassifikation; native Auswahl, Graph-, Anschluss- und Seitennetzklassifikation |
+| Quelle | Verwendung |
+| --- | --- |
+| `resources/diagram-paint.json` | SVG-Symbole, Musterparameter und Bezeichnungen für Rust sowie die Validierung nativer Antworten |
+| `styles/radial.css` | Stylesheet des nativen Wasserflächen-Renderers |
+| `resources/water-feature-rules.json` | Native Klassifikation und die OSM-Erfassungshelfer |
 
-Python lädt diese Paketressourcen über `importlib.resources`. Die JSON-Dateien
-und das radiale CSS sind Bestandteil des Wheels; es werden dafür keine
-Graph- oder Referenzrenderer-Module importiert. Rust liest dieselben Dateien
-über `include_str!` beim Kompilieren ein. Das installierte Binary benötigt
-weder diese Quelldateien noch Python zur Laufzeit. Es gibt keine separat
-handgepflegten Rust-Kopien der Tabellen.
+Rust bettet diese Dateien beim Kompilieren ein. Python liest Paketressourcen
+nur für Hilfsaufgaben und Antwortvalidierung; es berechnet keine parallele
+Hydrologie oder SVG-Geometrie.
 
-Die Strukturregeln und weitere bestehende Standardkonfigurationen werden
-weiterhin mit `scripts/export-native-defaults.py` in `native-defaults.json`
-exportiert. Das ist ein abgeleiteter Installations-Snapshot, keine zweite
-manuell zu pflegende Quelle. Nach Änderungen an den exportierten Regeln muss
-dieser Snapshot neu erzeugt werden. Für Änderungen an eingebetteten Ressourcen
-ist ein Rust-Neubau erforderlich. Die Fluss-Standardfarben bleiben in
-`styles/default.css`; auch dieses CSS geht in den generierten Snapshot ein.
-Die gemeinsamen JSON-Ressourcen sind außerdem Teil des Python-Generator-
-Fingerprints, damit Änderungen daran inkrementelle Ergebnisse invalidieren.
-
-## Grenzen der Zusammenführung
-
-Gemeinsame Daten bedeuten nicht gemeinsame Entscheidungsalgorithmen:
-`python` bleibt Referenz, `compare` vergleicht beide Implementierungen und
-der native Build läuft vollständig in Rust. Insbesondere bleiben Graphaufbau,
-Hydrologie, Layout und Publikation getrennt prüfbar. Unterschiedliche Kontexte
-werden ausdrücklich abgebildet: Ein Druckrohr ist nur als Hauptlauf-Connector
-zulässig; Fischpässe gehören nicht in den Fließgewässerkatalog. Ein radiales
-Diagramm verwendet nur für seine bisher unterstützten vier Wasserflächentypen
-eine spezielle Typbezeichnung.
-
-`model_finalize.through_source_indices` führt im Backend `rust` keine
-Python-Referenzauswahl mehr aus. Der Adapter prüft Antwortschema, Indizes,
-vollständige Zugehörigkeit der ausgewählten Relation, Namen und gerichtete
-Anschlüsse. Auswahl und Mehrdeutigkeit entscheidet Rust. Erst `compare` führt
-zusätzlich die unabhängige Python-Auswahl aus.
-
-Die Umstellung verändert keine Gewässerklassifikation, Farbwerte, Symbolgeometrien
-oder öffentlichen SVG-Identitäten. Die vorhandenen Referenzfunktionen und
-Backend-Optionen bleiben verfügbar.
+`scripts/export-native-defaults.py` exportiert deklarative Standardverträge nach
+`rust/catalogue-geometry/native-defaults.json`. Das ist eine Entwicklungs- und
+Paketierungsaufgabe. Der installierte regionale Rust-Build startet kein Python.
+Änderungen an eingebetteten Ressourcen erfordern einen Rust-Neubau.

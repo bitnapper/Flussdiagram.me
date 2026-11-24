@@ -4,12 +4,9 @@ Coordinates and shared IDs are from the user-provided OSM-derived models.
 Intermediate geometry is omitted; this is not a complete OSM extract.
 """
 import pytest
-
-from riverfahrplan.graph import build_graph
-from riverfahrplan.hydrology import build_river_model
+from native_test_api import build_graph
+from native_test_api import build_river_model
 from riverfahrplan.osm import OsmDataset
-
-
 COORDS = {
     1069202529: (10.4564866, 51.7660483),
     389688060: (10.4449697, 51.7626997),
@@ -21,7 +18,6 @@ COORDS = {
     283406048: (10.4238324, 51.7734961),
     389712715: (10.4231917, 51.7758594),
 }
-
 
 def dataset(spillways_in_relation=False, connected=True):
     coords = dict(COORDS)
@@ -58,10 +54,8 @@ def dataset(spillways_in_relation=False, connected=True):
     ]})
     return data
 
-
 def model(data, qid='Q89827788'):
     return build_river_model(data, build_graph(data, qid), qid)
-
 
 def test_independent_spillways_do_not_become_named_canal_side_network():
     data = dataset()
@@ -79,13 +73,11 @@ def test_independent_spillways_do_not_become_named_canal_side_network():
         assert [e.km for e in river.events] == sorted(e.km for e in river.events)
         assert all(0 <= e.km <= river.main_length_km for e in river.events)
 
-
 def test_genuine_relation_side_network_remains_visible():
     result = model(dataset(spillways_in_relation=True))
     branch = next(b for b in result.branches if b.kind == 'side_stream' and b.relation_id == 534579)
     assert branch.label == 'Morgenbrodtstaler Graben'
     assert {c['node_id'] for c in branch.connections} == {389688060, 6455080747, 1069202595}
-
 
 def test_same_coordinates_without_shared_node_do_not_join_waterways():
     result = model(dataset(connected=False))

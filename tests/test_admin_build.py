@@ -23,7 +23,7 @@ def builds(project, tmp_path):
     (root / 'scripts/project-config.sh').write_text('# fixture\n')
     (root / 'scripts/build.sh').write_text('set -eu\n. "$RIVERFAHRPLAN_CONFIG"\nprintf "args=%s\\noutput=%s\\njobs=%s\\n" "$*" "$BUILD_OUTPUT" "$BUILD_JOBS"\n')
     config = root / 'build.local.conf'
-    config.write_text("PBF_REGIONS='europe/dach'\nBUILD_OUTPUT='dist-test'\nBUILD_ENGINE=python\nBUILD_CATCHMENTS=none\n")
+    config.write_text("PBF_REGIONS='europe/dach'\nBUILD_OUTPUT='dist-test'\nBUILD_ENGINE=rust\nBUILD_CATCHMENTS=none\n")
     manager = JobManager(AdminProject(output, allow_missing=True), config=ConfigEditor(config, output), project_root=root)
     yield manager
     manager.close()
@@ -35,7 +35,7 @@ def test_build_modes_use_private_snapshot_and_fixed_script(builds, mode):
     wait_for(lambda: builds.jobs[job['id']]['status'] == 'completed')
     log = builds.file(job['id'], 'output.log').read_text()
     assert ('args=--incremental\n' if mode == 'incremental' else 'args=\n') in log
-    assert f'output={builds.project.root}\n' in log and 'jobs=14\n' in log
+    assert f'output={builds.project.root}\n' in log and 'jobs=auto\n' in log
     config = builds.directory / job['id'] / 'build.conf'
     assert config.stat().st_mode & 0o777 == 0o600
     with pytest.raises(ValueError): builds.file(job['id'], 'build.conf')
@@ -47,7 +47,7 @@ def test_build_snapshot_survives_queued_config_edit(builds):
         with builds.config.path.open('a') as stream: stream.write('BUILD_JOBS=7\n')
         second = builds.submit('build', options={'mode': 'incremental'})
     wait_for(lambda: all(builds.jobs[j['id']]['status'] == 'completed' for j in (first, second)))
-    assert 'jobs=14' in builds.file(first['id'], 'output.log').read_text()
+    assert 'jobs=auto' in builds.file(first['id'], 'output.log').read_text()
     assert 'jobs=7' in builds.file(second['id'], 'output.log').read_text()
 
 
@@ -128,7 +128,7 @@ def test_empty_build_directory_can_switch_to_native_site(tmp_path):
 
 
 @pytest.mark.parametrize('mode', ['full', 'incremental'])
-@pytest.mark.parametrize('engine', ['python', 'rust'])
+@pytest.mark.parametrize('engine', ['rust'])
 @pytest.mark.parametrize('shell', [False,True])
 def test_real_build_script_cleanup_and_modes_with_fake_backend(builds, monkeypatch, mode, engine, shell):
     # Execute the unmodified operational script, substituting only the expensive backend.
@@ -151,7 +151,7 @@ print('BACKEND',*sys.argv[1:])
     runtime = root / 'runtime.json'; runtime.write_text('{}')
     with builds.config.path.open('a') as stream:
         stream.write(f'BUILD_RUST_COMMAND={worker}\nBUILD_RUNTIME_CONFIG={runtime}\n')
-    text = builds.config.path.read_text().replace('BUILD_ENGINE=python', f'BUILD_ENGINE={engine}')
+    text = builds.config.path.read_text().replace('BUILD_ENGINE=rust', f'BUILD_ENGINE={engine}')
     builds.config.path.write_text(text)
     if shell:
         with builds.config.path.open('a') as stream:
@@ -183,6 +183,9 @@ def test_real_full_build_keeps_old_files_when_pbf_is_missing(builds):
     repo = Path(__file__).parents[1]
     for relative in ('scripts/build.sh', 'scripts/project-config.sh'):
         shutil.copyfile(repo / relative, builds.project_root / relative)
+    worker=builds.project_root/'worker';worker.write_text('#!/bin/sh\nexit 0\n');worker.chmod(0o700)
+    runtime=builds.project_root/'runtime.json';runtime.write_text('{}')
+    with builds.config.path.open('a') as stream:stream.write(f'BUILD_RUST_COMMAND={worker}\nBUILD_RUNTIME_CONFIG={runtime}\n')
     marker = builds.project.root / 'keep.txt'; marker.write_text('old build')
     job = builds.submit('build', options={'mode': 'full', 'replace': True})
     wait_for(lambda: builds.jobs[job['id']]['status'] == 'failed')

@@ -6,9 +6,8 @@ import subprocess
 import sys
 import pytest
 from riverfahrplan.model import RiverModel
-from riverfahrplan.svg_renderer import render_svg
+from native_test_api import render_svg
 from test_graph_rust import worker
-
 
 @pytest.mark.parametrize('layout', ['compact', 'wide', 'metro'])
 @pytest.mark.parametrize('mode', ['direct', 'host', 'none', 'standalone'])

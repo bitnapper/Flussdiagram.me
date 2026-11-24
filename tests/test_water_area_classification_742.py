@@ -1,16 +1,12 @@
 """Watercourse/fish-pass surfaces remain distinct throughout model and catalogue (#742)."""
 import json
 import os
-
 import pytest
-
-from riverfahrplan.connected_waterbodies import prepare_waterbodies_python
 from riverfahrplan.connected_waterbodies_rust import prepare
-from riverfahrplan.graph import build_graph
-from riverfahrplan.hydrology import build_river_model
+from native_test_api import build_graph
+from native_test_api import build_river_model
 from riverfahrplan.worker_session import RustWorkerSession
 from test_fish_pass_areas import dataset
-
 
 def area_dataset(kind, relation=False, location='middle'):
     data = dataset(location, relation)
@@ -18,7 +14,6 @@ def area_dataset(kind, relation=False, location='middle'):
     if relation:
         data.relations[200].tags.update(water=kind, name='Testfläche')
     return data
-
 
 @pytest.mark.parametrize('location', ['middle', 'source', 'mouth', 'contained', 'side'])
 @pytest.mark.parametrize('relation', [False, True])
@@ -47,26 +42,3 @@ def test_canal_surface_never_becomes_a_standing_water_model(location, relation):
                 assert not any(event['kind'] in {'waterbody', 'fish_pass'}
                                for branch in session.get('model', pointer='/branches')
                                for event in branch['side_events'])
-
-
-@pytest.mark.parametrize('kind', ['canal', 'fish_pass', 'lake'])
-@pytest.mark.parametrize('relation', [False, True])
-def test_catalogue_excludes_special_surfaces_but_keeps_real_lakes(kind, relation):
-    data = area_dataset(kind, relation)
-    catalogue = dict(type='FeatureCollection', features=[dict(type='Feature', bbox=[0, 0, 0, .003],
-        properties=dict(river_id='Q1', wikidata_id='Q1', name='Testfluss', osm_way_ids=[10]),
-        geometry=dict(type='LineString', coordinates=[[0, 0], [0, .003]]))])
-    expected = prepare_waterbodies_python(data, catalogue, {'Q1'})
-    normalized = json.loads(json.dumps(expected))  # JSON transport normalizes coordinate tuples.
-    assert len(expected['records']) == int(kind == 'lake')
-    worker = os.environ.get('RIVERFAHRPLAN_TEST_RUST_COMMAND')
-    if worker:
-        assert prepare(data, catalogue, {'Q1'}, backend='compare', rust_command=worker,
-                       reference=lambda: expected) == normalized
-        # Retained preparation receives the full dataset, including excluded tags;
-        # the native classifier must enforce the rule without Python prefiltering.
-        with RustWorkerSession(worker) as session:
-            session.import_dataset('data', data)
-            actual = prepare(data, catalogue, {'Q1'}, backend='rust', rust_command=session,
-                             native_dataset_key='data', reference=lambda: expected)
-            assert actual == normalized

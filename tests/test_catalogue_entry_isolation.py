@@ -43,7 +43,7 @@ def test_invalid_native_inputs_before_reference_import(tmp_path):
 
 
 @pytest.mark.parametrize('bbox', [None, '9.9,49.9,10.1,50.1'])
-def test_native_pbf_isolated_matches_reference(native_tools, tmp_path, bbox):
+def test_native_pbf_isolated_matches_json_input(native_tools, tmp_path, bbox):
     from riverfahrplan import catalogue_cli
     worker, osmium = native_tools
     data = json.loads((Path(__file__).parent/'fixtures/simple_river.json').read_text())
@@ -53,13 +53,18 @@ def test_native_pbf_isolated_matches_reference(native_tools, tmp_path, bbox):
     expected, actual = tmp_path/'expected.json', tmp_path/'actual.json'
     common = ['--pbf-input', str(source), '--osmium-command', osmium, '--manifest', str(manifest)]
     if bbox: common += ['--region-bbox', bbox]
-    assert catalogue_cli.main([*common, '--backend', 'python', '--output', str(expected)]) == 0
+    from riverfahrplan.pbf import load_pbf_dataset
+    filtered=tmp_path/'filtered.json'
+    filtered.write_text(json.dumps(load_pbf_dataset(source,osmium).to_overpass_json()))
+    json_args=['--osm-input',str(filtered),'--manifest',str(manifest)]
+    if bbox:json_args+=['--region-bbox',bbox]
+    assert catalogue_cli.main([*json_args,'--rust-command',worker,'--output',str(expected)]) == 0
     result = isolated(*common, '--rust-command', worker, '--output', actual)
     assert result.returncode == 0, result.stdout + result.stderr
     assert json.loads(actual.read_text()) == json.loads(expected.read_text())
 
 
-def test_mixed_inputs_keep_python_support(native_tools, tmp_path):
+def test_mixed_inputs_match_json_input(native_tools, tmp_path):
     from riverfahrplan import catalogue_cli
     worker, osmium = native_tools
     fixture = Path(__file__).parent/'fixtures/simple_river.json'

@@ -8,14 +8,13 @@ import time
 from concurrent.futures import ThreadPoolExecutor
 import pytest
 from riverfahrplan.worker_session import RustWorkerSession
-from riverfahrplan import worker_session,pipeline,svg_renderer as svg,river_render_plan_rust as plans
-from riverfahrplan.graph import build_graph
-from riverfahrplan.graph_rust import _decode,assert_graph_equivalent
+from riverfahrplan import worker_session, river_render_plan_rust as plans
+import native_test_api as svg
+from native_test_api import build_graph
 from riverfahrplan.pbf import load_pbf_dataset,REGIONAL_FILTER_EXPRESSIONS
-from test_graph_rust import worker,osmium,pbf_fixtures,ROOT,reference
+from test_graph_rust import worker, osmium, pbf_fixtures, reference
 from test_terminal_svg_rust import model_for
 from test_river_render_plan_rust import options
-
 
 def test_retained_values_limits_and_error_recovery(worker):
     with RustWorkerSession(worker,cache_limit_bytes=128) as session:
@@ -31,7 +30,6 @@ def test_retained_values_limits_and_error_recovery(worker):
     assert session.process.poll()==0
     with pytest.raises(ValueError,match='closed'):session.stats()
 
-
 @pytest.mark.parametrize('preset',['compact','wide','metro'])
 def test_native_retained_requests_and_results(worker,preset):
     packet=plans.packet(model_for('formation_many'),svg.SVG_LAYOUT_PRESETS[preset],options())
@@ -45,54 +43,14 @@ def test_native_retained_requests_and_results(worker,preset):
         assert session.call('--river-render-plan',packet)['result']==session.get('plan')
         assert session.stats()['retained_values']==2
 
-
-@pytest.mark.parametrize('name,filename,identity,old',reference.CASES)
-@pytest.mark.parametrize('backend',['rust','compare'])
-def test_complete_pipeline_uses_one_native_process(name,filename,identity,old,backend,worker,monkeypatch,tmp_path):
-    data=reference.load_case(filename,old);a,b=tmp_path/'python',tmp_path/backend;a.mkdir();b.mkdir()
-    pipeline.process(identity,data,a/'river.json',a/'river.svg',geojson_path=a/'river.geojson')
-    started=[];original=worker_session.subprocess.Popen
-    def recording(argv,*args,**kwargs):
-        if '--serve' in argv:started.append(argv)
-        return original(argv,*args,**kwargs)
-    monkeypatch.setattr(worker_session.subprocess,'Popen',recording)
-    pipeline.process(identity,data,b/'river.json',b/'river.svg',geojson_path=b/'river.geojson',model_backend=backend,rust_command=worker)
-    assert len(started)==1
-    for name in ['river.json','river.svg','river.geojson']:assert (a/name).read_bytes()==(b/name).read_bytes()
-
-
-@pytest.mark.parametrize('filename,identity',[
- ('simple_river.json','QTEST'),('multiway_side_stream.json','QTEST'),('multiway_side_stream.json','R901'),
- ('rhumekanal_terminal_connections.json','Q141637948'),('muehlengraben_terminal_and_lake.json','Q89992007'),('graph_contract_edges.json','R100')])
-def test_retained_native_pbf_builds_graph_without_dataset_json(filename,identity,worker,osmium,tmp_path):
-    path=pbf_fixtures.make_pbf(json.loads((ROOT/'tests/fixtures'/filename).read_text()),tmp_path/'input.pbf',osmium)
-    data=load_pbf_dataset(path,osmium,REGIONAL_FILTER_EXPRESSIONS);expected=build_graph(data,identity)
-    with RustWorkerSession(worker) as session:
-        result=session.import_pbf('region',[path],osmium_command=osmium)
-        assert set(result)=={'key','dataset_counts','estimated_bytes'}
-        assert result['dataset_counts']['nodes']==len(data.nodes) and result['estimated_bytes']>0
-        pid=session.stats()['pid']
-        for _ in range(2):
-            response=session.dataset_graph('region',identity,save_as='graph',return_result=False)
-            assert set(response)=={'retained'}
-            assert_graph_equivalent(expected,_decode(session.get('graph')))
-        assert session.stats()['pid']==pid and session.stats()['retained_datasets']==1
-        with pytest.raises(ValueError,match='dataset'):session.put('region',{})
-        session.drop('region')
-        assert session.stats()['retained_dataset_estimated_bytes']==0
-        with pytest.raises(ValueError,match='unknown'):session.dataset_graph('region',identity)
-
-
 def test_calls_from_threads_are_serialized(worker):
     with RustWorkerSession(worker) as session:
         with ThreadPoolExecutor(max_workers=4) as pool:results=list(pool.map(lambda _:session.stats()['pid'],range(20)))
         assert len(set(results))==1
 
-
 def fake_worker(tmp_path,body):
     path=tmp_path/'fake.py';path.write_text('import sys,json,time,subprocess,os\n'+body)
     return [sys.executable,str(path)]
-
 
 @pytest.mark.parametrize('failure',['schema','id','extra','malformed','large','exit'])
 def test_invalid_responses_close_session(failure,tmp_path):
@@ -102,7 +60,6 @@ def test_invalid_responses_close_session(failure,tmp_path):
         with pytest.raises(ValueError):session.stats()
         with pytest.raises(ValueError,match='closed'):session.stats()
     assert session.process.poll() is not None
-
 
 @pytest.mark.skipif(os.name!='posix',reason='process group lifecycle')
 def test_timeout_terminates_worker_and_child(tmp_path):
@@ -118,7 +75,6 @@ def test_timeout_terminates_worker_and_child(tmp_path):
             time.sleep(.01)
         else:pytest.fail('worker child is still running')
 
-
 def test_native_session_rejects_reuse_after_fork(worker,monkeypatch):
     with RustWorkerSession(worker) as session:
         original=os.getpid
@@ -126,7 +82,6 @@ def test_native_session_rejects_reuse_after_fork(worker,monkeypatch):
             patch.setattr(worker_session.os,'getpid',lambda:original()+1)
             with pytest.raises(ValueError,match='fork'):session.stats()
         assert session.stats()['pid']>0
-
 
 @pytest.mark.parametrize('failure',['schema','boolean','extra','missing','mode','malformed','order'])
 def test_native_frame_errors_keep_protocol_synchronized(failure,worker):

@@ -5,7 +5,7 @@ import re
 import os
 import hashlib
 from pathlib import Path
-from .graph_rust import _run
+from .native_transport import _run
 from .river_render_plan_rust import packet
 
 
@@ -108,11 +108,11 @@ def _read_staged_svg(command, path, river_id, value):
         raise ValueError('invalid SVG file UTF-8') from error
 
 
-def render_planned(model, layout, options, command, *, mode, stylesheet, stylesheet_reference, compare=False,
+def render_planned(model, layout, options, command, *, mode, stylesheet, stylesheet_reference,
                    output_path=None, retained_model_key=None, native_publication=False):
     """Plan once in Rust and validate that plan alongside its complete document."""
-    from .river_render_plan_rust import decode, equivalent
-    if native_publication and (retained_model_key is None or compare):
+    from .river_render_plan_rust import decode
+    if native_publication and retained_model_key is None:
         raise ValueError('native publication SVG requires its held model and native file path')
     if retained_model_key is not None:
         from .worker_session import RustWorkerSession
@@ -122,7 +122,7 @@ def render_planned(model, layout, options, command, *, mode, stylesheet, stylesh
         plan_request = {'schema_version': 73, 'layout': asdict(layout), **options}
     else:
         plan_request = packet(model, layout, options)
-    schema = 125 if native_publication else (121 if compare else 122) if retained_model_key is not None else (94 if output_path is None else 95)
+    schema = 125 if native_publication else 122 if retained_model_key is not None else (94 if output_path is None else 95)
     request = {'schema_version': schema, 'plan_request': plan_request,
                'waterway_link_mode': mode, 'component': 'document', 'stylesheet': stylesheet,
                'stylesheet_reference': None if stylesheet_reference is None else str(stylesheet_reference)}
@@ -162,9 +162,6 @@ def render_planned(model, layout, options, command, *, mode, stylesheet, stylesh
             from .river_render_plan_rust import queries
             validation_request = {**plan_request, 'y_queries': queries(model)}
         plan = decode(value['plan'], model, layout, options, command, validation_request)
-        if compare:
-            from .svg_renderer import _build_render_plan_python
-            equivalent(plan, _build_render_plan_python(model, layout, **options), model)
         content = value['svg'] if schema == 94 else _read_staged_svg(command, output_path, model.wikidata_id, value)
         return validate({'schema_version': 1, 'svg': content}, model, plan,
                         embedded=options['embedded'], mode=mode, scale=options['vertical_scale'])

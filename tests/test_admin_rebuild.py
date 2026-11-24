@@ -105,7 +105,9 @@ def preview(tmp_path, build):
 
 @pytest.fixture
 def reference_generators(monkeypatch):
-    # Exercise the existing Python reference implementations, without needing a Rust binary.
+    worker = os.environ.get('RIVERFAHRPLAN_TEST_RUST_COMMAND')
+    if not worker: pytest.skip('Rust worker required')
+    # Keep filesystem transaction tests on the real native generators.
     import riverfahrplan.catalogue_tiles as tiles
     import riverfahrplan.web_assets as web
     import riverfahrplan.connected_waterbodies as bodies
@@ -114,8 +116,8 @@ def reference_generators(monkeypatch):
         original = getattr(module, name)
         def reference(*args, _original=original, **kwargs):
             for key in ('backend', 'html_backend', 'sitemap_backend'):
-                if key in kwargs: kwargs[key] = 'python'
-            kwargs.pop('rust_command', None)
+                if key in kwargs: kwargs[key] = 'rust'
+            kwargs['rust_command'] = worker
             return _original(*args, **kwargs)
         monkeypatch.setattr(module, name, reference)
 

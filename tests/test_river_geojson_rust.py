@@ -4,15 +4,12 @@ import json
 import random
 import subprocess
 import pytest
-from riverfahrplan import geojson
-from riverfahrplan.graph import build_graph
-from riverfahrplan.hydrology import build_river_model
+from native_test_api import build_graph
+from native_test_api import build_river_model
 from riverfahrplan.osm import OsmDataset, OsmNode, OsmWay, OsmRelation
 from test_passage_nodes_rust import fixtures
-
 worker = fixtures.worker
 reference = fixtures.reference
-
 
 def prepared(case):
     d = OsmDataset()
@@ -74,121 +71,8 @@ def prepared(case):
     if case == "duplicate_property": d.relations[21] = OsmRelation(20, dict(d.relations[20].tags), [])
     if case == "signed_zero": d.nodes[1].lon = -0.0; d.nodes[2].lat = -0.0; m.main_length_km = -0.0
     return d, m
-
-
 CASES = ["base", "polygon", "mixed", "multi", "nested", "missing_node", "missing_way", "empty_way", "one_node",
          "line_area", "area_yes", "empty_water", "null_water", "event_fallback", "event_missing", "duplicate_events",
          "side", "objects", "source_relation", "fallback_relation", "numeric_ref", "identity_R", "identity_W",
          "identity_other", "main_structure", "empty_type", "property_id", "duplicate_property", "signed_zero"]
 
-
-@pytest.mark.parametrize("case", CASES)
-@pytest.mark.parametrize("backend", ["rust", "compare"])
-def test_geojson_contract(case, backend, worker):
-    dataset, model = prepared(case)
-    expected = geojson.river_geojson(model, dataset)
-    actual = geojson.river_geojson(model, dataset, backend=backend, rust_command=worker)
-    assert actual == expected
-    assert json.dumps(actual, ensure_ascii=False, separators=(",", ":")) == json.dumps(expected, ensure_ascii=False, separators=(",", ":"))
-
-
-@pytest.mark.parametrize("name,filename,identity,old", reference.CASES)
-@pytest.mark.parametrize("backend", ["rust", "compare"])
-def test_frozen_geojson(name, filename, identity, old, backend, worker):
-    dataset = reference.load_case(filename, old)
-    if name == "equal_paths": del dataset.ways[13]
-    model = build_river_model(dataset, build_graph(dataset, identity), identity)
-    expected = geojson.river_geojson(model, dataset)
-    actual = geojson.river_geojson(model, dataset, backend=backend, rust_command=worker)
-    assert json.dumps(actual, ensure_ascii=False) == json.dumps(expected, ensure_ascii=False)
-
-
-def test_float_roundtrip_and_coordinate_number_types(worker, tmp_path):
-    dataset, model = prepared("base")
-    rng = random.Random(47)
-    for ident in range(100, 2148): dataset.nodes[ident] = OsmNode(ident, rng.uniform(-180, 180), rng.uniform(-90, 90))
-    model.main_path = list(dataset.nodes)
-    model.events = []; model.branches = []
-    expected = geojson.write_river_geojson(model, dataset, tmp_path / "python.geojson")
-    actual = geojson.write_river_geojson(model, dataset, tmp_path / "rust.geojson", backend="rust", rust_command=worker)
-    assert actual.read_bytes() == expected.read_bytes()
-
-
-def test_native_does_not_use_python_geometry_assembly(worker, monkeypatch):
-    dataset, model = prepared("nested")
-    expected = geojson.river_geojson(model, dataset)
-    def forbidden(*args, **kwargs): raise AssertionError("Python GeoJSON assembly executed")
-    for name in ["river_geojson_python", "_node_coordinates", "_way_geometry", "_ways_geometry", "_object_geometry", "_diagram_features", "relation_way_ids"]:
-        monkeypatch.setattr(geojson, name, forbidden)
-    assert geojson.river_geojson(model, dataset, backend="rust", rust_command=worker) == expected
-
-
-@pytest.mark.parametrize("case", ["missing", "many_missing", "short"])
-@pytest.mark.parametrize("backend", ["python", "rust"])
-def test_rejects_incomplete_main_path(case, backend, worker):
-    dataset, model = prepared("base")
-    model.main_path = [999, 1] if case == "missing" else list(range(100, 112)) if case == "many_missing" else [1]
-    with pytest.raises(ValueError, match="Koordinaten fehlen|mindestens zwei"):
-        geojson.river_geojson(model, dataset, backend=backend, rust_command=worker)
-
-
-@pytest.mark.parametrize("corruption", ["schema", "collection", "bbox", "main_id", "order", "coordinate", "kind", "identities", "geometry", "extra"])
-def test_rejects_invalid_responses(corruption, monkeypatch):
-    from riverfahrplan import river_geojson_rust
-    dataset, model = prepared("base")
-    response = {"schema_version": 1, "geojson": geojson.river_geojson(model, dataset)}
-    data = response["geojson"]
-    if corruption == "schema": response["schema_version"] = True
-    if corruption == "collection": data["type"] = "Other"
-    if corruption == "bbox": data["bbox"][0] = 99
-    if corruption == "main_id": data["features"][0]["id"] = "river-unknown"
-    if corruption == "order": data["features"][0]["geometry"]["coordinates"].reverse()
-    if corruption == "coordinate": data["features"][1]["geometry"]["coordinates"] = [99, 99]
-    if corruption == "kind": data["features"][1]["properties"]["diagram_object_type"] = "unknown"
-    if corruption == "identities": data["features"][1]["properties"]["osm_node_ids"] = [True]
-    if corruption == "geometry": data["features"][1]["geometry"]["type"] = "MultiPoint"
-    if corruption == "extra": response["extra"] = True
-    def fake(command, flag, payload, timeout, *, decoder): return decoder(response)
-    monkeypatch.setattr(river_geojson_rust, "_run", fake)
-    with pytest.raises(ValueError):
-        geojson.river_geojson(model, dataset, backend="rust", rust_command="unused")
-
-
-@pytest.mark.parametrize("corruption", ["schema", "node", "way", "relation", "extra", "coordinate", "length", "reference"])
-def test_rejects_invalid_requests(corruption, worker, monkeypatch):
-    from riverfahrplan import river_geojson_rust
-    dataset, model = prepared("nested")
-    payload = {}
-    def capture(command, flag, request_data, timeout, *, decoder): payload.update(request_data); return {}
-    monkeypatch.setattr(river_geojson_rust, "_run", capture)
-    geojson.river_geojson(model, dataset, backend="rust", rust_command=worker)
-    if corruption == "schema": payload["schema_version"] = 46
-    if corruption == "node": payload["nodes"].append(payload["nodes"][0])
-    if corruption == "way": payload["ways"].append(payload["ways"][0])
-    if corruption == "relation": payload["relations"].append(payload["relations"][0])
-    if corruption == "extra": payload["extra"] = True
-    if corruption == "coordinate": payload["nodes"][0]["lon"] = "unknown"
-    if corruption == "length": payload["model"]["main_length_km"] = None
-    if corruption == "reference": payload["relations"][0]["members"][0]["reference"] = "invalid"
-    result = subprocess.run([str(worker), "--river-geojson"], input=json.dumps(payload), text=True, capture_output=True)
-    assert result.returncode != 0
-
-
-def test_pipeline_native_outputs(worker, tmp_path):
-    from riverfahrplan.pipeline import load_dataset_file, process
-    dataset = load_dataset_file(fixtures.ROOT / "tests/fixtures/simple_river.json")
-    files = []
-    for backend in ["python", "rust"]:
-        target = tmp_path / (backend + ".geojson")
-        process("QTEST", dataset, tmp_path / (backend + ".json"), tmp_path / (backend + ".svg"),
-                geojson_path=target, geojson_backend=backend, qa_backend=backend,
-                metadata_backend=backend, rust_command=worker)
-        files.append(target.read_bytes())
-    assert files[0] == files[1]
-
-
-def test_explicit_backends():
-    dataset, model = prepared("base")
-    assert geojson.river_geojson(model, dataset, rust_command="missing")
-    with pytest.raises(ValueError, match="backend"):
-        geojson.river_geojson(model, dataset, backend="invalid")

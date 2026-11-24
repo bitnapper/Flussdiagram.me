@@ -1,17 +1,12 @@
 import json
 import shutil
 import subprocess
-
 import pytest
-
 from riverfahrplan.catalogue_tiles import write_web_catalogue
-from riverfahrplan.pipeline import load_dataset_file, load_river_model_file
-from riverfahrplan.regional import build_regional_site
 from riverfahrplan.resources import default_web_dir
-from riverfahrplan.svg_renderer import render_svg
+from native_test_api import render_svg
 from riverfahrplan.web_assets import prepare_web_site
 from pathlib import Path
-
 
 def test_crossing_line_is_clipped_and_deduplicable_across_tiles(tmp_path):
     catalogue = {
@@ -43,7 +38,6 @@ def test_crossing_line_is_clipped_and_deduplicable_across_tiles(tmp_path):
         assert x * 0.25 <= feature["bbox"][0] <= feature["bbox"][2] <= (x + 1) * 0.25
     assert ids == {"waterway-Q1"}
 
-
 def test_rebuild_removes_obsolete_tiles(tmp_path):
     manifest = {"rivers": []}
     catalogue = {"bbox": [0, 0, 0.1, 0.1], "features": [{
@@ -63,29 +57,6 @@ def test_rebuild_removes_obsolete_tiles(tmp_path):
     assert new_tile.exists()
     write_web_catalogue({"bbox": None, "features": []}, manifest, tmp_path)
     assert not list((tmp_path / "catalogue-tiles").glob("*.geojson"))
-
-
-def test_site_only_update_migrates_old_svg_layout(tmp_path):
-    dataset = load_dataset_file(Path(__file__).parent / "fixtures" / "simple_river.json")
-    output = tmp_path / "dist"
-    build_regional_site(dataset, output, default_web_dir(), wikidata_ids=["QTEST"])
-    web_svg = output / "rivers" / "QTEST" / "QTEST.svg"
-    legacy = web_svg.with_name("QTEST-embedded.svg")
-    web_svg.replace(legacy)
-    render_svg(load_river_model_file(web_svg.parent / "river.json"), web_svg)
-    manifest_path = output / "manifest.json"
-    manifest = json.loads(manifest_path.read_text())
-    manifest["rivers"][0]["artifacts"]["embedded_svg"] = "rivers/QTEST/QTEST-embedded.svg"
-    manifest_path.write_text(json.dumps(manifest))
-    (output / "web-index.json").unlink()
-
-    prepare_web_site(default_web_dir(), output)
-
-    assert b'data-embedded="true"' in web_svg.read_bytes()
-    assert not legacy.exists()
-    assert "embedded_svg" not in json.loads(manifest_path.read_text())["rivers"][0]["artifacts"]
-    assert (output / "web-index.json").exists()
-
 
 @pytest.mark.skipif(shutil.which("node") is None, reason="Node.js unavailable")
 def test_web_index_resolves_direct_links_without_catalogue():

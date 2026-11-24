@@ -1,12 +1,9 @@
 """Invisible side-arm labels must not push visible neighbouring connections."""
 from copy import deepcopy
 import xml.etree.ElementTree as ET
-
 import pytest
-
 from riverfahrplan.model import RiverBranch, RiverEvent, RiverModel
-from riverfahrplan.svg_renderer import SVG_LAYOUT_PRESETS, _build_render_plan, render_svg
-
+from native_test_api import SVG_LAYOUT_PRESETS, _build_render_plan, render_svg
 
 def shared_side_connection(side="right", label=None, reverse=False):
     branches = [
@@ -19,12 +16,10 @@ def shared_side_connection(side="right", label=None, reverse=False):
     return RiverModel("QTEST", "Testfluss", 1, 2, 2, [1, 3, 4, 2], branches=branches,
         events=[RiverEvent(1, 0, "mouth", ""), RiverEvent(2, 2, "source", "")])
 
-
 def plan_for(model, scale="uniform", debug=False):
     return _build_render_plan(model, SVG_LAYOUT_PRESETS["metro"], debug=debug,
         embedded=True, legend=False, show_unnamed_tributaries=False,
         show_fish_passes=False, vertical_scale=scale)
-
 
 @pytest.mark.parametrize("side", ["left", "right"])
 @pytest.mark.parametrize("scale", ["uniform", "proportional"])
@@ -51,7 +46,6 @@ def test_hidden_side_label_does_not_extend_visible_outlet(tmp_path, side, scale,
     assert abs(float(path[4]) - float(path[1])) == 42
     assert model.as_dict() == original
 
-
 @pytest.mark.parametrize("label,debug", [(None, True), ("Seitenarm", False), ("Seitenarm", True)])
 @pytest.mark.parametrize("side", ["left", "right"])
 def test_displayed_side_labels_still_reserve_space(tmp_path, label, debug, side):
@@ -64,7 +58,6 @@ def test_displayed_side_labels_still_reserve_space(tmp_path, label, debug, side)
     render_svg(model, output, embedded=True, layout_preset="metro", debug=debug)
     root = ET.parse(output).getroot()
     assert root.find(".//*[@id='branch-label-way-10']") is not None
-
 
 def test_unnamed_outlet_retains_its_kilometre_label():
     model = shared_side_connection()

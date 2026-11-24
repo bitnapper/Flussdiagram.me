@@ -6,7 +6,8 @@ from pathlib import Path
 import re
 from types import SimpleNamespace
 import pytest
-from riverfahrplan import svg_renderer as svg, river_document_rust as document
+from riverfahrplan import river_document_rust as document
+import native_test_api as svg
 from riverfahrplan import river_render_plan_rust as planning
 from riverfahrplan.worker_session import RustWorkerSession
 from test_graph_rust import worker, reference
@@ -15,47 +16,6 @@ from riverfahrplan.native_model import read_retained_native_publication
 from test_retained_model_svg import native_model_fixture, request_for
 from test_retained_model_geojson import retained
 from test_svg_single_plan import options
-
-
-@pytest.mark.parametrize('case', ['full', 'oxbow', 'aliases', 'relation', 'way'])
-@pytest.mark.parametrize('preset', ['compact', 'wide', 'metro'])
-@pytest.mark.parametrize('scale', ['uniform', 'proportional'])
-def test_compact_svg_matches_independent_compare_without_plan_decode(case, preset, scale, worker, monkeypatch, tmp_path):
-    model = native_model_fixture()
-    if case == 'oxbow':
-        model.passages.append(replace(model.passages[0], kind='oxbow'))
-        model.mouth_receiver = replace(model.mouth_receiver, kind='oxbow')
-        model.source_waterbody = replace(model.source_waterbody, kind='oxbow')
-    elif case == 'aliases':
-        model.events.extend([model.events[0], model.events[0]])
-        model.passages.extend([model.passages[0], model.passages[0]])
-    elif case == 'relation': model.wikidata_id = 'R901'
-    elif case == 'way': model.wikidata_id = 'W901'
-    opts = dict(options(scale), layout_preset=preset, waterway_link_mode='host')
-    expected = tmp_path/'reference.svg'; actual = tmp_path/'compact.svg'
-    with RustWorkerSession(worker) as session:
-        session.put('held', retained(model)); before = session.stats()
-        svg.render_svg(model, expected, backend='compare', rust_command=session, retained_model_key='held', **opts)
-        original = session.model_svg_file; responses = []
-        def measured(key, identity, request):
-            assert request['schema_version'] == 122
-            assert 'model' not in request['plan_request'] and 'y_queries' not in request['plan_request']
-            response = original(key, identity, request); responses.append(response)
-            return response
-        def forbidden(*args, **kwargs): raise AssertionError('compact SVG reconstructed or validated a Python plan')
-        monkeypatch.setattr(session, 'model_svg_file', measured)
-        monkeypatch.setattr(planning, 'decode', forbidden)
-        monkeypatch.setattr(planning, 'queries', forbidden)
-        monkeypatch.setattr(planning, 'packet', forbidden)
-        monkeypatch.setattr(document, 'packet', forbidden)
-        svg.render_svg(model, actual, backend='rust', rust_command=session, retained_model_key='held', **opts)
-        assert actual.read_bytes() == expected.read_bytes()
-        assert len(responses) == 1 and set(responses[0]) == {
-            'schema_version', 'key', 'river_id', 'output_path', 'bytes', 'sha256', 'dimensions'}
-        assert responses[0]['sha256'] == hashlib.sha256(actual.read_bytes()).hexdigest()
-        assert session.stats() == before and session.get('held') == retained(model)
-    assert not list(tmp_path.glob('.riverfahrplan-*'))
-
 
 @pytest.mark.parametrize('failure', ['schema', 'bool_schema', 'key', 'owner', 'path', 'length', 'bool_bytes',
                                     'hash_format', 'hash', 'width', 'bool_width', 'height', 'nan_height',
@@ -98,7 +58,6 @@ def test_corrupt_compact_ack_or_file_keeps_target_and_owner(failure, worker, mon
         assert session.stats() == before and session.get('held') == retained(model)
     assert target.read_bytes() == b'previous' and not list(tmp_path.glob('.riverfahrplan-*'))
 
-
 def test_compact_file_validator_needs_no_model_event_or_branch_fields(worker, tmp_path):
     model = native_model_fixture(); layout = svg.SVG_LAYOUT_PRESETS['metro']
     # Tokens still describe Python aliases, but no event/branch fields are
@@ -110,23 +69,6 @@ def test_compact_file_validator_needs_no_model_event_or_branch_fields(worker, tm
         content = document.render_planned(view, layout, options(), session, mode='none', stylesheet='',
                                          stylesheet_reference=None, output_path=tmp_path/'river.svg', retained_model_key='held')
     assert content.endswith('</svg>')
-
-
-@pytest.mark.parametrize('case', reference.CASES)
-@pytest.mark.parametrize('preset', ['compact', 'wide', 'metro'])
-def test_compact_native_batch_matches_independent_reference(case, preset, worker, tmp_path):
-    name, filename, identity, old = case
-    with RustWorkerSession(worker) as session:
-        prepare(session, reference.load_case(filename, old))
-        row = session.dataset_regional_model_batch('region', [job(identity)], include_graph=True, workers=2)['jobs'][0]
-        assert row['status'] == 'ok'
-        _, model = read_retained_native_publication(session, 'result', identity); before = session.stats()
-        expected = tmp_path/'reference.svg'; actual = tmp_path/'native.svg'
-        svg.render_svg(model, expected, backend='compare', rust_command=session, layout_preset=preset, debug=True)
-        svg.render_svg(model, actual, backend='rust', rust_command=session, layout_preset=preset, debug=True,
-                       retained_model_key='result')
-        assert actual.read_bytes() == expected.read_bytes() and session.stats() == before
-
 
 @pytest.mark.parametrize('failure', ['queries', 'model', 'outer_schema', 'inner_schema', 'tokens', 'extra'])
 def test_invalid_compact_request_does_not_write(failure, worker, tmp_path):

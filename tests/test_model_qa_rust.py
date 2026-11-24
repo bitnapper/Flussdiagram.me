@@ -3,17 +3,15 @@ from types import SimpleNamespace as NS
 import json
 import subprocess
 import pytest
-from riverfahrplan import qa
-from riverfahrplan.graph import build_graph
-from riverfahrplan.hydrology import build_river_model
+import native_test_api as qa
+from native_test_api import build_graph
+from native_test_api import build_river_model
 from riverfahrplan.model import RiverPassage
 from riverfahrplan.osm import OsmNode, OsmWay, OsmRelation
 from test_structural_qa_rust import data
 from test_passage_nodes_rust import fixtures
-
 worker = fixtures.worker
 reference = fixtures.reference
-
 
 def prepared(case):
     dataset = data("base")
@@ -173,32 +171,24 @@ def prepared(case):
             model.passages[0].object_type = "relation"
             model.passages[0].osm_id = 32
     return dataset, result, model
-
-
 WATER_GEOMETRY_CASES = ["water_geometry_inside", "water_geometry_outside",
                         "water_geometry_boundary_touch", "water_geometry_island",
                         "water_geometry_open_inner", "water_geometry_invalid"]
-
 FLOWLINE_CASES = ["flowline_valid", "flowline_wrong_type", "flowline_unsplit",
                   "flowline_missing_shore", "flowline_multipolygon",
                   "flowline_incomplete", "flowline_terminal"]
-
 SPRING_CASES = ["spring_role_missing", "spring_role_partial", "spring_role_present",
                 "spring_role_wrong_member", "spring_role_ambiguous", "spring_role_osm_only"]
-
 MOUTH_CASES = ["mouth_missing", "mouth_present", "mouth_wrong_member",
                "mouth_unloaded", "mouth_ambiguous", "mouth_osm_only"]
-
 RECEIVER_CASES = ["receiver_missing", "receiver_present", "receiver_unloaded",
                   "receiver_not_endpoint", "receiver_empty_path", "receiver_unset"]
-
 CASES = [*RECEIVER_CASES, "base", "multiple", "missing", "duplicate", "unsupported", "untyped", "empty_type",
          "pressurised", "missing_node", "disconnected", "no_edges", "self_edge", "reversed", "mixed",
          "repeated_path", "missing_way", "named", "named_duplicate", "named_multi", "named_qt",
          "named_empty_qt", "named_fish", "named_empty", "named_missing", "named_relation",
          "named_partial", "named_relation_qt", "named_relation_way_qt", "sources", "objects",
          "diagnostics", "zero_parent", "null_parent", "null_reason", "identity_fallback", *MOUTH_CASES, *SPRING_CASES, *FLOWLINE_CASES, *WATER_GEOMETRY_CASES]
-
 
 @pytest.mark.parametrize("case", RECEIVER_CASES)
 def test_mouth_receiver_finding(case):
@@ -216,7 +206,6 @@ def test_mouth_receiver_finding(case):
     else:
         assert not findings
 
-
 @pytest.mark.parametrize("case", MOUTH_CASES)
 def test_mouth_role_finding(case):
     dataset, result, model = prepared(case)
@@ -229,7 +218,6 @@ def test_mouth_role_finding(case):
         assert finding.details == {"mouth_node_id": 1}
     else:
         assert not findings
-
 
 @pytest.mark.parametrize("case", SPRING_CASES)
 def test_waterway_spring_members(case):
@@ -244,7 +232,6 @@ def test_waterway_spring_members(case):
         expected = [2] if case == "spring_role_partial" else [2, 3]
         assert finding.details == {"spring_node_ids": expected}
 
-
 @pytest.mark.parametrize("case", FLOWLINE_CASES)
 def test_standing_water_passage_flowline(case):
     dataset, result, model = prepared(case)
@@ -257,7 +244,6 @@ def test_standing_water_passage_flowline(case):
                                    "missing_boundary_node_ids": [3] if case == "flowline_missing_shore" else []}
     else:
         assert not findings
-
 
 @pytest.mark.parametrize("case", WATER_GEOMETRY_CASES)
 def test_water_geometry_finding(case):
@@ -273,44 +259,11 @@ def test_water_geometry_finding(case):
     else:
         assert not findings
 
-
-@pytest.mark.parametrize("case", CASES)
-@pytest.mark.parametrize("backend", ["rust", "compare"])
-def test_complete_model_qa(case, backend, worker):
-    dataset, result, model = prepared(case)
-    expected = qa.collect_osm_qa_findings(dataset, result, model)
-    actual = qa.collect_osm_qa_findings(dataset, result, model, backend=backend, rust_command=worker)
-    assert actual == expected
-    assert [f.as_dict() for f in actual] == [f.as_dict() for f in expected]
-
-
-@pytest.mark.parametrize("name,filename,identity,old", reference.CASES)
-@pytest.mark.parametrize("backend", ["rust", "compare"])
-def test_frozen_model_qa(name, filename, identity, old, backend, worker):
-    dataset = reference.load_case(filename, old)
-    if name == "equal_paths": del dataset.ways[13]
-    result = build_graph(dataset, identity)
-    model = build_river_model(dataset, result, identity)
-    expected = qa.collect_osm_qa_findings(dataset, result, model)
-    assert qa.collect_osm_qa_findings(dataset, result, model, backend=backend, rust_command=worker) == expected
-
-
-def test_native_qa_does_not_execute_python_rules(worker, monkeypatch):
-    dataset, result, model = prepared("named_relation")
-    expected = qa.collect_osm_qa_findings(dataset, result, model)
-    def forbidden(*args, **kwargs): raise AssertionError("Python model QA executed")
-    for name in ["collect_osm_qa_findings_python", "_target_waterway_relations", "_named_waterway_candidates", "_missing_wikidata_findings", "is_flowing_waterway"]:
-        monkeypatch.setattr(qa, name, forbidden)
-    monkeypatch.setattr(qa.nx, "Graph", forbidden)
-    assert qa.collect_osm_qa_findings(dataset, result, model, backend="rust", rust_command=worker) == expected
-
-
-def test_default_and_invalid_backends():
-    dataset, result, model = prepared("missing")
-    assert qa.collect_osm_qa_findings(dataset, result, model, rust_command="missing")
-    with pytest.raises(ValueError, match="backend"):
-        qa.collect_osm_qa_findings(dataset, result, model, backend="invalid")
-
+def test_default_and_invalid_backends(worker):
+    dataset, result, model = prepared('missing')
+    assert qa.collect_osm_qa_findings(dataset, result, model, rust_command=worker)
+    with pytest.raises(ValueError, match='backend'):
+        __import__('riverfahrplan.model_qa_rust',fromlist=['collect']).collect(dataset,result,model,backend='invalid',rust_command=worker)
 
 @pytest.mark.parametrize("corruption", ["schema", "code", "message", "severity", "river", "identity", "node_type", "receiver_type", "details", "extra"])
 def test_invalid_worker_responses(corruption, monkeypatch):
@@ -333,23 +286,6 @@ def test_invalid_worker_responses(corruption, monkeypatch):
     monkeypatch.setattr(model_qa_rust, "_run", fake)
     with pytest.raises(ValueError):
         qa.collect_osm_qa_findings(dataset, result, model, backend="rust", rust_command="unused")
-
-
-def test_pipeline_native_qa_and_metadata(worker, tmp_path):
-    from riverfahrplan.pipeline import load_dataset_file, process
-    dataset = load_dataset_file(fixtures.ROOT / "tests/fixtures/simple_river.json")
-    outputs = []
-    messages = []
-    for backend in ["python", "rust"]:
-        progress = []
-        target = tmp_path / (backend + ".json")
-        process("QTEST", dataset, target, tmp_path / (backend + ".svg"),
-                qa_backend=backend, metadata_backend=backend, rust_command=worker, progress=progress.append)
-        stored = json.loads(target.read_text())
-        outputs.append((stored["metadata"]["qa_findings"], stored["metadata"]["osm_objects"]))
-        messages.append([m for m in progress if m.startswith("QA-Hinweis")])
-    assert outputs[0] == outputs[1]
-    assert messages[0] == messages[1]
 
 
 @pytest.mark.parametrize("corruption", ["schema", "node", "way", "relation", "extra", "diagnostic", "diagnostic_type", "reference"])

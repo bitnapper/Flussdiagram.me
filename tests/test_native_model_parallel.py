@@ -3,15 +3,12 @@ from copy import deepcopy
 import gzip
 import json
 import pytest
-
 from riverfahrplan.worker_session import RustWorkerSession
 from riverfahrplan.native_batch import main as batch_main
-from riverfahrplan import regional
 from test_graph_rust import worker, osmium, pbf_fixtures, reference
 from test_native_regional_batch import prepare, job, STAGES
-from test_native_regional_driver import data, build, boundary
-from test_regional_model_batch import public_files, semantic
-
+from test_native_regional_driver import data, boundary
+from test_regional_model_batch import semantic
 
 @pytest.mark.parametrize('name,filename,identity,old',reference.CASES)
 @pytest.mark.parametrize('workers',[2,4])
@@ -39,7 +36,6 @@ def test_parallel_results_equal_serial(name,filename,identity,old,workers,graph,
         assert s.stats()==before
         assert s.get('caller')=={'keep':True}
 
-
 def test_actual_overlap_weighted_shares_and_error_order(worker):
     with RustWorkerSession(worker) as s:
         before=prepare(s,data())
@@ -64,7 +60,6 @@ def test_actual_overlap_weighted_shares_and_error_order(worker):
         for key in ('a','b','c'):s.drop(key)
         assert s.stats()==before
 
-
 @pytest.mark.parametrize('stage',STAGES)
 def test_parallel_phase_errors_clean_all_lanes(stage,worker):
     with RustWorkerSession(worker) as s:
@@ -79,7 +74,6 @@ def test_parallel_phase_errors_clean_all_lanes(stage,worker):
         assert s.stats()==before
         assert s.dataset_regional_model_batch('region',[job()],workers=2)['jobs'][0]['status']=='ok'
         s.drop('result');assert s.stats()==before
-
 
 def test_tight_parallel_partitions_are_deterministic_and_serial_still_works(worker):
     with RustWorkerSession(worker) as s:
@@ -104,7 +98,6 @@ def test_tight_parallel_partitions_are_deterministic_and_serial_still_works(work
         assert row['status']=='ok'
         s.drop('result');assert s.stats()==before
 
-
 @pytest.mark.parametrize('workers',[0,33,-1,True,1.5])
 def test_invalid_workers_before_request(workers,worker):
     with RustWorkerSession(worker) as s:
@@ -112,7 +105,6 @@ def test_invalid_workers_before_request(workers,worker):
         with pytest.raises(ValueError,match='workers'):
             s.dataset_regional_model_batch('region',[job()],workers=workers)
         assert s.stats()==before
-
 
 @pytest.mark.parametrize('workers,schema',[(0,86),(33,86),(2,85),(1,86)])
 def test_raw_packet_preflight_preserves_foreign_handles(workers,schema,worker):
@@ -124,7 +116,6 @@ def test_raw_packet_preflight_preserves_foreign_handles(workers,schema,worker):
         with pytest.raises(ValueError):s.operation(packet)
         assert s.stats()==before
 
-
 def test_parallel_empty_batch(worker):
     with RustWorkerSession(worker) as s:
         before=prepare(s,data())
@@ -132,32 +123,6 @@ def test_parallel_empty_batch(worker):
         assert result['jobs']==[] and result['parallel']['max_active_workers']==0
         assert result['parallel']['threads_started']==0
         assert s.stats()==before
-
-
-@pytest.mark.parametrize('workers,size',[(2,4),(4,4),(2,1)])
-@pytest.mark.parametrize('pbf',[False,True])
-def test_website_parallel_parity_and_cache(workers,size,pbf,worker,osmium,tmp_path):
-    dataset=data();original=deepcopy(dataset.to_overpass_json());options={'boundary_dataset':boundary(),'standalone_svg':True}
-    if pbf:
-        source=pbf_fixtures.make_pbf(dataset.to_overpass_json(),tmp_path/'input.pbf',osmium)
-        options.update(native_region_pbf_paths=[source],osmium_command=osmium,structural_qa_backend='rust')
-        dataset=None
-    expected=build(dataset,tmp_path/'serial',worker,retained=True,native_model_batch_size=size,**options)
-    with RustWorkerSession(worker) as s:
-        s.put('caller',{'keep':True});before=s.stats()
-        actual=build(dataset,tmp_path/'parallel',s,retained=True,native_model_batch_size=size,
-            native_model_workers=workers,incremental=True,**options)
-        assert s.stats()==before
-        details=json.loads(gzip.decompress((tmp_path/'parallel/build-metrics-details.json.gz').read_bytes()))
-        assert details['native_model_threads_started']==2
-        def forbidden(*a,**k):raise AssertionError('Cached parallel models recomputed')
-        s.dataset_regional_model_batch=forbidden
-        assert build(dataset,tmp_path/'parallel',s,retained=True,native_model_batch_size=size,
-            native_model_workers=workers,incremental=True,**options)['summary']['reused_rivers']==2
-    assert semantic(expected)==semantic(actual)
-    assert public_files(tmp_path/'serial')==public_files(tmp_path/'parallel')
-    assert data().to_overpass_json()==original
-
 
 def test_parallel_cli_export_and_report(worker,osmium,tmp_path):
     source=pbf_fixtures.make_pbf(data().to_overpass_json(),tmp_path/'input.pbf',osmium)
@@ -171,24 +136,6 @@ def test_parallel_cli_export_and_report(worker,osmium,tmp_path):
     assert report['summary']=={'ok':2,'error':1}
     assert all(v==0 for v in report['retained_after_export'].values())
 
-
-@pytest.mark.parametrize('workers,size',[(0,2),(33,2),(True,2),(1.5,2),(2,0)])
-def test_regional_worker_validation_before_source(workers,size,worker,tmp_path):
-    with pytest.raises(ValueError,match='native_model_workers'):
-        build(data(),tmp_path/'site',worker,retained=True,native_model_batch_size=size,native_model_workers=workers)
-    assert not (tmp_path/'site').exists()
-
-
-@pytest.mark.parametrize('workers,size',[('0','2'),('33','2'),('2','0')])
-def test_regional_cli_threads_checked_before_input(workers,size,worker,tmp_path,monkeypatch):
-    import sys
-    monkeypatch.setattr(sys,'argv',['regional','--build-engine','python','--rust-command',worker,'--model-backend','native',
-        '--regional-backend','native','--jobs','1','--pbf-input',str(tmp_path/'missing.pbf'),
-        '--output',str(tmp_path/'site'),'--native-model-workers',workers,'--native-model-batch-size',size])
-    with pytest.raises(SystemExit) as exc:regional.main()
-    assert exc.value.code==2 and not (tmp_path/'site').exists()
-
-
 def test_parallel_timeout_has_no_retry(worker,monkeypatch):
     import queue
     with RustWorkerSession(worker) as s:
@@ -198,7 +145,6 @@ def test_parallel_timeout_has_no_retry(worker,monkeypatch):
         with pytest.raises(ValueError,match='timed out'):
             s.dataset_regional_model_batch('region',[job(),job(key='second')],workers=2)
         assert s.process.poll() is not None
-
 
 def test_repeated_concurrent_proj_version_reads(worker):
     # proj_info rewrites shared version storage; repeated small jobs exercise
@@ -213,7 +159,6 @@ def test_repeated_concurrent_proj_version_reads(worker):
                 assert all(row['status']=='ok' for row in rows),rows
                 for row in rows:s.drop(row['retained']['key'])
                 assert s.stats()==before
-
 
 @pytest.mark.parametrize('reverse',[False,True])
 def test_large_dataset_uses_more_than_equal_share_without_retry(reverse,worker):
@@ -252,7 +197,6 @@ def test_large_dataset_uses_more_than_equal_share_without_retry(reverse,worker):
             assert s.stats()==before
         assert signatures[0]==signatures[1]
 
-
 def test_oversized_selection_does_not_reserve_budget_or_block_later_job(worker):
     dataset=data()
     for way in dataset.ways.values():
@@ -275,7 +219,6 @@ def test_oversized_selection_does_not_reserve_budget_or_block_later_job(worker):
             s.drop('small');s.drop('later')
             assert s.drop('large')['dropped'] is False
             assert s.stats()==before
-
 
 @pytest.mark.parametrize('workers',[2,4])
 def test_threads_reused_after_item_errors_but_joined_between_requests(workers,worker):
@@ -306,7 +249,6 @@ def test_threads_reused_after_item_errors_but_joined_between_requests(workers,wo
                     s.drop(row['retained']['key'])
             assert s.get('caller')=={'keep':True}
             assert s.stats()==before
-
 
 def test_all_selection_rejections_start_no_threads(worker):
     with RustWorkerSession(worker) as s:

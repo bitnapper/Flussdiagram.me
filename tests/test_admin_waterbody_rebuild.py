@@ -17,10 +17,12 @@ from test_admin_rebuild import build, dataset, reference_generators, tree_hashes
 
 @pytest.fixture
 def reference_radial(monkeypatch):
+    worker=os.environ.get('RIVERFAHRPLAN_TEST_RUST_COMMAND')
+    if not worker:pytest.skip('Rust worker required')
     import riverfahrplan.admin_svg as svg
     original = svg.render_saved_waterbody
     def render(*args, **kwargs):
-        kwargs.update(backend='python', rust_command=None)
+        kwargs.update(backend='rust', rust_command=worker)
         return original(*args, **kwargs)
     monkeypatch.setattr(svg, 'render_saved_waterbody', render)
 

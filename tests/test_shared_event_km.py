@@ -1,12 +1,9 @@
 """One km per actual main-path position; stylesheet must respect label plans."""
 from pathlib import Path
 import xml.etree.ElementTree as ET
-
 import pytest
-
 from riverfahrplan.model import RiverModel, RiverEvent, MouthReceiver, RiverBranch
-from riverfahrplan.svg_renderer import render_svg, SVG_LAYOUT_PRESETS
-
+from native_test_api import render_svg, SVG_LAYOUT_PRESETS
 
 def model():
     return RiverModel('Q2138905', 'Rehberger Graben', 1, 3, 7.233960179260175, [1, 2, 3],
@@ -17,10 +14,8 @@ def model():
         mouth_receiver=MouthReceiver('way', 127948762, 'Gesehr Wasserlauf', 'drain',
                                      connection_kind='continuation'))
 
-
 def texts(root):
     return [e for e in root.iter() if e.tag.endswith('text') and 'event-label' in e.get('class', '')]
-
 
 @pytest.mark.parametrize('preset', list(SVG_LAYOUT_PRESETS))
 @pytest.mark.parametrize('scale', ['uniform', 'proportional'])
@@ -40,7 +35,6 @@ def test_source_and_dam_share_km_without_losing_symbols(tmp_path, preset, scale)
     # The embedded stylesheet cannot silently override these SVG attributes.
     assert '.event-label-mouth{text-anchor:middle}' not in target.read_text()
 
-
 @pytest.mark.parametrize('preset', list(SVG_LAYOUT_PRESETS))
 def test_named_objects_keep_their_names_but_one_km(tmp_path, preset):
     river = model()
@@ -53,7 +47,6 @@ def test_named_objects_keep_their_names_but_one_km(tmp_path, preset):
     assert 'Staumauer' in combined and 'Quellanschluss' in combined
     assert combined.count('7.2 km') == 1
 
-
 def test_equal_display_values_at_distinct_positions_are_not_deduplicated(tmp_path):
     river = model()
     river.events[-1].km = 7.21
@@ -61,7 +54,6 @@ def test_equal_display_values_at_distinct_positions_are_not_deduplicated(tmp_pat
     render_svg(river, target)
     labels = texts(ET.fromstring(target.read_text()))
     assert sum('7.2 km' in ''.join(e.itertext()) for e in labels) == 2
-
 
 def test_branch_owned_km_is_shared_by_all_events_at_that_port(tmp_path):
     river = model()

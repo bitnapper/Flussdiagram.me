@@ -1,28 +1,11 @@
 """Helpers for exercising the native PBF graph and dataset proof commands."""
-
 import json
 import os
 from pathlib import Path
 import tempfile
-
-from riverfahrplan import graph_rust
 from riverfahrplan.catalogue_rust import _finite_number, _run_pbf_worker
 from riverfahrplan.native_contracts import unicode_name_contract
 from riverfahrplan.pbf import REGIONAL_FILTER_EXPRESSIONS
-
-
-def read_pbf_graph_rust(paths, river_id, *, command, osmium_command="osmium", filters=None, timeout=1800):
-    """Import PBF and construct graph in the same Rust process/dataset."""
-    if os.name != "posix":
-        raise ValueError("Rust-PBF-Graph benötigt POSIX-Prozessgruppen")
-    folds, spaces = unicode_name_contract()
-    request = {"schema_version": 33, "river_id": river_id, "geodesic_runtime":graph_rust.geodesic_runtime_contract(),
-        "paths": [str(Path(p).resolve(strict=True)) for p in paths],
-        "osmium_command": str(osmium_command),
-        "filters": list(REGIONAL_FILTER_EXPRESSIONS if filters is None else filters),
-        "casefold": folds, "whitespace": spaces}
-    return graph_rust._run(command, "--pbf-graph", request, timeout)
-
 
 def write_pbf_rust_dataset(paths, path, *, command, osmium_command='osmium',
                            filters=None, timeout=1800):

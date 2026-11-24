@@ -1,41 +1,28 @@
 # Architektur und Konsolidierungsstand
 
-Stand: 11. Oktober 2026. Dieses Dokument hält die technischen Grenzen fest, an
+Stand: 23. November 2026. Dieses Dokument hält die technischen Grenzen fest, an
 denen weitere Funktionen und die Karten-Webseite ansetzen.
 `README.md` bleibt die Nutzungsanleitung, `PROJECT.md` die ausführliche fachliche
 Übergabe und `SONDERFAELLE.md` die Sammlung hydrologischer Sonderfälle.
 
 ## Datenfluss
 
-```text
-Overpass, gespeicherte OSM-Rohdaten oder regionaler PBF-Extrakt
-                  |
-                  v
-             OsmDataset
-                  |
-          Graph und Hydrologie
-                  |
-                  v
-             RiverModel
-            /     |      \
-           v      v       v
-         SVG   River-JSON GeoJSON
-```
+Der regionale Rust-Einstieg liest PBFs direkt, hält die indizierte Region und
+berechnet Gewässermodelle, Flächenzuordnung und Veröffentlichungen im selben
+nativen Build. Python konstruiert dabei kein regionales `OsmDataset` und kein
+paralleles Gewässermodell.
 
-Das `OsmDataset` ist die normalisierte Rohdatenebene mit Nodes, Ways,
-Relationen und Koordinaten. Das `RiverModel` enthält die fachlich ausgewertete,
-von der Darstellung unabhängige Flusssicht. SVG und GeoJSON sind gleichrangige
-Ausgabeformate und dürfen keine voneinander abweichenden hydrologischen
-Entscheidungen treffen.
+Für Einzelgewässer können Python-Helfer Overpass- oder gespeicherte OSM-Daten
+beschaffen und normalisieren. Diese Rohdaten gehen an den Rust-Worker; Graph,
+Hydrologie, Layout und alle Diagramm-/GeoJSON-Ausgaben entstehen dort.
+Gespeichertes River-JSON kann ohne OSM-Erfassung im Rust-Renderer erneut als
+SVG ausgegeben werden.
 
-Verbundene stehende Gewässer bilden einen zweiten Ausgabepfad:
-`connected_waterbodies.py` verbindet vollständige Wasserflächen mit gerichteten
-Flussgeometrien, `waterbody_radial.py` erzeugt daraus Anschlussmodelle und SVGs.
-Sie erhalten eigene Identitäten, `waterbody.json`, GeoJSON und Diagramme unter
-`waterbodies/<ID>/`. Manifest, Web-Index und Katalogkacheln ermöglichen dieselbe
-Suche, Kartenauswahl und Detailansicht wie bei Fließgewässern. Der Kreis ist
-schematisch, ohne Kilometerachse; belegte Anschlüsse behalten ihre Richtung.
-Details: [Verbundene Wasserflächen](docs/connected-waterbodies.md).
+Auch Modelle, Anschlussbestimmung und radiale Diagramme stehender Gewässer
+entstehen in Rust. `connected_waterbodies.py` ist nur noch ein Verwaltungshelfer
+für vorhandene Artefakte und die Anbindung des nativen Workers. Es gibt keinen
+zweiten Python-Radialrenderer. Gewässer behalten eigene Identitäten und
+Artefakte unter `waterbodies/<ID>/`.
 
 ## Stabil zu haltende Verträge
 
@@ -253,85 +240,17 @@ Relation dienen, aber nicht als räumliche Such- oder Massendatenquelle. Ein
 PBF-Gebietsextrakt muss mit Puffer verarbeitet werden, damit Flüsse an der
 Gebietsgrenze nicht abgeschnitten werden.
 
-## Reviewbefund und Folgearbeiten
+## Einzige Build-Implementierung
 
-Aktueller Befund: [Projektprüfung vom 11. Oktober](docs/project-review-2026-10-11.md).
-Die [schrittweise Rust-Migration](docs/rust-migration.md) ist ein Plan; keine
-Komponente wurde dadurch umgestellt. Python bleibt Referenz und Fallback.
-`--incremental` prüft Eingabeinhalte, Code, Optionen und Artefakte; `--resume`
-prüft nur vorhandene Artefakte. Details: [Regional-Build](REGIONAL.md#reusing-output).
+Rust verantwortet Graphaufbau, Hydrologie, Flächenzuordnung, Layout, SVG,
+GeoJSON, Katalog und native Veröffentlichung einschließlich inkrementeller
+Wiederverwendung. Python enthält keine unabhängigen Referenzalgorithmen mehr.
 
-The September 2026 review found a simple, acyclic module dependency graph and
-no reason for a framework rewrite. The pipeline remains the orchestrator and
-the browser client should stay dependency-light and framework-free. The review did identify the
-following concrete pressure points:
+Python übernimmt OSM-/Overpass-Erfassung für Einzelgewässer, die lokale
+Admin-Oberfläche, Wikidata-/GKZ- und Höhenwerkzeuge sowie Betriebshelfer.
+Native Adapter transportieren Daten und prüfen Antwortschemata und Artefakte;
+sie berechnen kein zweites Gewässermodell oder Layout.
 
-- `svg_renderer.py` now builds an explicit `SvgRenderPlan` before serialisation.
-  Visibility, geometry and global label placement are therefore separated from
-  markup emission. Main-stem and event layers have small serializers; the
-  remaining branch and legend emission still lives in `render_svg()`.
-- passage detection and the closely coupled projection of dam and weir Ways now
-  live in `passages.py`. `hydrology.py` retains orchestration and calls the
-  internal `find_passages()`, `project_way_events()` and
-  `snap_dams_to_passage_boundaries()` interfaces.
-- named-headwater formation now lives in `sources.py`. It consumes the already
-  classified first-order branches and returns source branches, consumed branch
-  identities, curation candidates and an explicit rejection reason without
-  changing main-stem selection.
-- source-waterbody detection now also lives in `sources.py`. The shared,
-  tag-only `water_kind()` classifier and shared waterway-relation selection
-  live in `water_features.py`; source and mouth recognition retain separate
-  selection logic.
-- directed side-network recognition now lives in `side_networks.py`. It
-  preserves OSM Way order as flow direction and returns classified branches,
-  consumed Way identities and compatibility metadata to the hydrology
-  orchestrator.
-- the former 2,678-line `tests/test_project.py` has been split without changing
-  its test bodies. CLI/pipeline, graph/hydrology, SVG, GeoJSON/manifest/web and
-  regional QA now have separate modules; shared fixture JSON remains under
-  `tests/fixtures/`.
-- default queries and the static web client now live below
-  `riverfahrplan.resources` and are package data. `importlib.resources` keeps
-  both normal wheels and editable source installations independent of assumed
-  repository-relative paths. A wheel smoke test installs the built artefact in
-  a fresh environment, loads a query, prepares the content-versioned web tree
-  and invokes the relevant CLI entry points outside the checkout.
-- manifest construction now strictly validates River-GeoJSON schema 2,
-  including main-stem position, diagram-object structure and complete,
-  positive, duplicate-free OSM identity arrays.
-- `relation_members.py` provides the cycle-safe nested-relation walk used by
-  River-GeoJSON and Catalogue geometry. It preserves first-seen Way order and
-  reports missing nested relations. Catalogue retains its own `tributary`
-  exclusion through a consumer-specific member predicate.
-- `resources/web/app.js` previously toggled the obsolete `river-selected` body
-  class. The dead state path has been removed; `state.manifest` remains required
-  for hash resolution, name lookup and initial selection.
-
-Similar-looking helpers must not be merged without checking their semantics.
-For example, regional extraction deliberately accepts a broader set of water
-areas than hydrological passage detection, and QA deliberately inspects direct
-relation members where geometry exports traverse nested relations. Naming
-those intents more explicitly should precede any deduplication.
-
-Recommended follow-up packages, each independently reviewable and protected by
-unchanged output tests, are:
-
-1. Continue the established SVG seam only when a concrete renderer change
-   benefits from another small layer serializer; do not reorganise markup for
-   its own sake.
-2. Only split `resources/web/app.js` when a concrete feature benefits from a
-   few plain modules.
-3. Extend the existing private Wikidata proposal export only where needed, separate from public `dist/`, for structural
-   OSM QA, unlinked named-waterway candidates and graph-derived Wikidata
-   tributary candidates. Preserve OSM identity, confluence node, river
-   kilometre, geometry and provenance, and keep all write operations outside
-   the renderer.
-
-The compatibility aliases `--input-json`, `--save-osm-json` and
-`--json-output` remain documented and tested; they are not dead paths and
-should only be removed through an explicit deprecation policy. Broad
-per-river exception handling in the regional build likewise remains deliberate
-failure isolation.
-
-Do not combine these packages into one large rewrite. The existing domain
-regressions are the safety net for each small module boundary.
+Die früheren Migrationspläne und Paritätsberichte dokumentieren historische
+Zwischenstände. Tests prüfen feste Topologien, konkrete Gewässereigenschaften,
+SVG-Struktur und native Integrationen statt Python/Rust-Parität.

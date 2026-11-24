@@ -83,14 +83,12 @@ def test_native_operational_build_routes_correctly(project, incremental, catchme
     assert '1 neu gebaut, 2 wiederverwendet' in notification[notification.index('--body')+1]
 
 
-def test_explicit_python_configuration_is_preserved(project):
-    configure(project, engine='python', catchments='nlwkn')
-    root, _, source, env, _ = project
-    result = subprocess.run(['sh', 'scripts/build.sh', '--pbf-input', str(source)], cwd=root, env=env, capture_output=True, text=True)
-    assert result.returncode == 0, result.stderr
-    args = next(a for n,a in calls(project) if n == 'riverfahrplan-regional-build')
-    assert '--catchments' in args and args[args.index('--catchments')+1] == 'nlwkn'
-    assert args[args.index('--build-engine')+1] == 'python'
+def test_removed_python_engine_is_rejected_before_build(project):
+    configure(project,engine='python')
+    root,_,source,env,_=project
+    result=subprocess.run(['sh','scripts/build.sh','--pbf-input',str(source)],cwd=root,env=env,capture_output=True,text=True)
+    assert result.returncode==2 and 'Python-Build wurde entfernt' in result.stderr
+    assert not calls(project)
 
 
 @pytest.mark.parametrize('failure', ['runtime', 'worker', 'jobs', 'engine', 'catchments'])
@@ -146,10 +144,10 @@ def test_native_stage_errors_propagate(project, failure):
     assert result.returncode == (7 if failure == 'build' else 9)
     invocations = calls(project)
     assert bool([c for c in invocations if c[0] == 'riverfahrplan-catchments']) == (failure != 'build')
-    assert 'Build fehlgeschlagen' in next(a for n,a in invocations if n == 'apprise')[1]
+    assert 'Build fehlgeschlagen' in ' '.join(next(a for n,a in invocations if n == 'apprise'))
 
 
-@pytest.mark.parametrize('engine', ['python', 'rust', None])
+@pytest.mark.parametrize('engine', ['rust', None])
 @pytest.mark.parametrize('explicit', [False, True])
 def test_upload_uses_public_directory_and_excludes_native_state(project, engine, explicit):
     configure(project, engine=engine); root, _, _, env, _ = project
@@ -183,17 +181,6 @@ def test_cli_engine_override_is_honored(project):
     assert '--build-engine=rust' in args and '--jobs=2' in args and '--catchments' not in args
 
 
-def test_cli_python_override_does_not_require_native_runtime(project):
-    root, _, source, env, _ = project
-    (root/'worker').unlink()
-    (root/'runtime.json').unlink()
-    result = subprocess.run(['sh', 'scripts/build.sh', '--build-engine', 'python',
-                             '--pbf-input', str(source)], cwd=root, env=env,
-                            capture_output=True, text=True)
-    assert result.returncode == 0, result.stderr
-    args = next(a for n, a in calls(project) if n == 'riverfahrplan-regional-build')
-    assert args[args.index('--build-engine')+1] == 'python'
-    assert '--catchments' in args
 
 
 def test_default_rust_jobs_and_memory_are_automatic(project):

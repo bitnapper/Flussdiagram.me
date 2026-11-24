@@ -1,12 +1,9 @@
 """Keep point labels near their events when the opposite side has room."""
 from copy import deepcopy
 import xml.etree.ElementTree as ET
-
 import pytest
-
 from riverfahrplan.model import RiverBranch, RiverEvent, RiverModel
-from riverfahrplan.svg_renderer import SVG_LAYOUT_PRESETS, _build_render_plan, render_svg
-
+from native_test_api import SVG_LAYOUT_PRESETS, _build_render_plan, render_svg
 
 def model_with_obstructed_event(side="left", name=""):
     return RiverModel("QTEST", "Test", 1, 2, 2, [1, 2], branches=[
@@ -14,7 +11,6 @@ def model_with_obstructed_event(side="left", name=""):
                     side=side, rejoin_node_id=4, rejoin_km=.5),
     ], events=[RiverEvent(1, 0, "mouth", ""), RiverEvent(3, 1.5, "weir", name),
                RiverEvent(2, 2, "source", "")])
-
 
 @pytest.mark.parametrize("side", ["left", "right"])
 @pytest.mark.parametrize("name", ["", "Testwehr"])

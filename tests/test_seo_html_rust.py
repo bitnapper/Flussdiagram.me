@@ -2,13 +2,10 @@
 import hashlib
 import json
 from pathlib import Path
-
 import pytest
-
 from riverfahrplan import web_assets as web, seo_html_rust as native
 from riverfahrplan.worker_session import RustWorkerSession
 from test_catalogue_tiles_rust import worker
-
 VERSIONS = {'app.css': 'abc&"<>', 'favicon.svg': 'xyz&"<>'}
 SPECIAL = "A & <B> '\" ,: </script>\u2028\u2029\x00\t\n\r\b\f 🦖"
 CASES = [[], [{'wikidata_id':'Q1','name':SPECIAL,'length_km':2.675}],
@@ -22,7 +19,6 @@ CASES = [[], [{'wikidata_id':'Q1','name':SPECIAL,'length_km':2.675}],
     [{'wikidata_id':'Q1','name':'Lake','entity_kind':'waterbody','length_km':12.5}],
 ]
 
-
 def setup(root, entries):
     root.mkdir(parents=True,exist_ok=True)
     for name in native.TEMPLATES:
@@ -33,56 +29,42 @@ def setup(root, entries):
     (root/'rivers/manual.html').write_text('manual page')
     (root/'rivers/Q777.html').mkdir(exist_ok=True)
 
-
 def published(root):
     return {p.relative_to(root).as_posix():p.read_bytes() for p in root.rglob('*') if p.is_file() and not p.is_symlink()}
 
-
-@pytest.mark.parametrize('entries',CASES)
-@pytest.mark.parametrize('backend',['rust','compare'])
-@pytest.mark.parametrize('session',[False,True])
-def test_exact_html_sitemap_and_robots(entries,backend,session,worker,tmp_path):
-    command=RustWorkerSession(worker) if session else worker
-    try:
-        results=[]
-        for choice in ['python',backend]:
-            root=tmp_path/choice;setup(root,entries)
-            assert web.build_seo_files(root,VERSIONS,'https://example.test/ä/water/',html_backend=choice,rust_command=command)==len(entries)
-            results.append(published(root))
-            assert not (root/'rivers/Q999.html').exists()
-            assert (root/'rivers/Q777.html').is_dir()
-            assert not list(root.rglob('.riverfahrplan-*'))
-        assert results[0]==results[1]
-    finally:
-        if session:command.close()
-
-
-@pytest.mark.parametrize('site',['HTTP://EXAMPLE.test/base//','https://test/;params/','https://test/'])
-def test_site_urls_and_local_asset_versions(site,worker,tmp_path):
-    entries=[{'wikidata_id':'Q123','name':'Name'}];results=[]
-    for mode in ['python','rust']:
-        root=tmp_path/mode;setup(root,entries)
-        versions=web.copy_web_assets(web.default_web_dir(),root)
-        web.build_seo_files(root,versions,site,html_backend=mode,rust_command=worker)
+@pytest.mark.parametrize('site', ['HTTP://EXAMPLE.test/base//', 'https://test/;params/', 'https://test/'])
+def test_site_urls_and_local_asset_versions(site, worker, tmp_path):
+    entries = [{'wikidata_id': 'Q123', 'name': 'Name'}]
+    results = []
+    for mode in ['rust']:
+        root = tmp_path / mode
+        setup(root, entries)
+        versions = web.copy_web_assets(web.default_web_dir(), root)
+        web.build_seo_files(root, versions, site, html_backend=mode, rust_command=worker)
         results.append(published(root))
-    assert results[0]==results[1]
+    assert results and (tmp_path/'rust/sitemap.xml').is_file()
 
+def test_one_native_job_does_not_render_reference_html(worker, tmp_path, monkeypatch):
+    entries = [{'river_id': 'R1', 'name': 'River', 'length_km': 12.345}]
+    setup(tmp_path, entries)
+    calls = []
+    run = native._run
 
-def test_one_native_job_does_not_render_reference_html(worker,tmp_path,monkeypatch):
-    entries=[{'river_id':'R1','name':'River','length_km':12.345}];setup(tmp_path,entries)
-    calls=[];run=native._run
-    def measured(command,mode,request,timeout,*,decoder):
-        assert len(request['records'])==1 and len(request['templates'])==3
-        assert all(set(t)=={'name','path','bytes','mtime_ns','sha256'} for t in request['templates'])
-        calls.append(mode);return run(command,mode,request,timeout,decoder=decoder)
-    def forbidden(*a,**kw):raise AssertionError('Python reference HTML executed')
-    monkeypatch.setattr(native,'_run',measured)
-    for name in ['_river_page','_description','_json_ld','_write_seo_html_python']:monkeypatch.setattr(web,name,forbidden)
+    def measured(command, mode, request, timeout, *, decoder):
+        assert len(request['records']) == 1 and len(request['templates']) == 3
+        assert all((set(t) == {'name', 'path', 'bytes', 'mtime_ns', 'sha256'} for t in request['templates']))
+        calls.append(mode)
+        return run(command, mode, request, timeout, decoder=decoder)
+
+    def forbidden(*a, **kw):
+        raise AssertionError('Python reference HTML executed')
+    monkeypatch.setattr(native, '_run', measured)
+    for name in ['_river_page', '_description', '_json_ld', '_write_seo_html_python']:
+        assert not hasattr(web, name)
     with RustWorkerSession(worker) as command:
-        web.build_seo_files(tmp_path,VERSIONS,html_backend='rust',rust_command=command)
-    assert calls==['--seo-html']
-    assert '12.35 km' in (tmp_path/'rivers/R1.html').read_text()
-
+        web.build_seo_files(tmp_path, VERSIONS, html_backend='rust', rust_command=command)
+    assert calls == ['--seo-html']
+    assert '12.35 km' in (tmp_path / 'rivers/R1.html').read_text()
 
 @pytest.mark.parametrize('failure',['schema','boolean_schema','records','boolean_records','pages','boolean_pages',
     'missing','order','path','bytes','boolean_bytes','hash','content','extra','extra_directory',
@@ -121,28 +103,6 @@ def test_bad_reply_preserves_html_generation(failure,worker,tmp_path,monkeypatch
     assert published(tmp_path)==before
     assert not list(tmp_path.rglob('.riverfahrplan-*'))
 
-
-def test_compare_detects_rehashed_semantic_difference(worker,tmp_path,monkeypatch):
-    entries=[{'river_id':'R1','name':'River'}];setup(tmp_path,entries);before=published(tmp_path);run=native._run
-    def corrupting(command,mode,request,timeout,*,decoder):
-        def corrupt(value):
-            p=Path(request['staging_root'])/'result/rivers/R1.html';data=p.read_bytes().replace(b'River',b'Other');p.write_bytes(data)
-            row=next(r for r in value['files'] if r['path']=='rivers/R1.html');row.update(bytes=len(data),sha256=hashlib.sha256(data).hexdigest())
-            return decoder(value)
-        return run(command,mode,request,timeout,decoder=corrupt)
-    monkeypatch.setattr(native,'_run',corrupting)
-    with pytest.raises(ValueError,match='byte mismatch'):web.build_seo_files(tmp_path,VERSIONS,html_backend='compare',rust_command=worker)
-    assert published(tmp_path)==before
-
-
-def test_compare_adopts_reference_files(worker,tmp_path,monkeypatch):
-    entries=[{'river_id':'R1','name':'River'}];setup(tmp_path,entries);replace=native.os.replace;paths=[]
-    def adopting(source,target):paths.append(Path(source));return replace(source,target)
-    monkeypatch.setattr(native.os,'replace',adopting)
-    web.build_seo_files(tmp_path,VERSIONS,html_backend='compare',rust_command=worker)
-    assert len(paths)==5 and all('reference' in p.parts for p in paths)
-
-
 @pytest.mark.parametrize('failure',['schema','relative_root','relative_stage','nonempty','template_count','template_order',
     'template_path','template_hash','template_size','template_mtime','unknown','id','relative_url','length','wikidata_url','quota','input_limit'])
 def test_native_request_errors_clean_stage(failure,worker,tmp_path,monkeypatch):
@@ -171,7 +131,6 @@ def test_native_request_errors_clean_stage(failure,worker,tmp_path,monkeypatch):
     assert published(tmp_path)==before
     assert not list(tmp_path.rglob('.riverfahrplan-*'))
 
-
 @pytest.mark.parametrize('kind',['template','directory'])
 def test_output_symlinks_rejected_before_publication(kind,worker,tmp_path):
     setup(tmp_path,[]);outside=tmp_path.parent/(tmp_path.name+'-outside');outside.mkdir();(outside/'index.html').write_text('external')
@@ -182,7 +141,6 @@ def test_output_symlinks_rejected_before_publication(kind,worker,tmp_path):
         shutil.rmtree(tmp_path/'rivers');(tmp_path/'rivers').symlink_to(outside,target_is_directory=True)
     with pytest.raises(ValueError):web.build_seo_files(tmp_path,VERSIONS,html_backend='rust',rust_command=worker)
     assert (outside/'index.html').read_text()=='external'
-
 
 @pytest.mark.parametrize('entry',[{'river_id':'../bad','name':'X'},{'river_id':'R0','name':'X'},{'wikidata_id':'Q1'}])
 def test_invalid_manifest_preserves_html_before_worker(entry,worker,tmp_path):

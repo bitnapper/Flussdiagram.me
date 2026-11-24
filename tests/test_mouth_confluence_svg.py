@@ -1,6 +1,5 @@
 from riverfahrplan.model import MouthReceiver, RiverBranch, RiverEvent, RiverModel
-from riverfahrplan.svg_renderer import render_svg
-
+from native_test_api import render_svg
 
 def mouth_model(incoming_role="destination"):
     return RiverModel(
@@ -24,7 +23,6 @@ def mouth_model(incoming_role="destination"):
         ],
     )
 
-
 def test_shared_mouth_has_separate_directed_arms(tmp_path):
     output = tmp_path / "mouth.svg"
     render_svg(mouth_model(), output)
@@ -35,7 +33,6 @@ def test_shared_mouth_has_separate_directed_arms(tmp_path):
     assert 'id="branch-path-way-20"' not in svg
     assert 'id="branch-path-way-10"' not in svg
     assert "Schwarzenbach" in svg and "Röthenbach" in svg
-
 
 def test_outgoing_transfer_is_not_a_co_inflow(tmp_path):
     output = tmp_path / "normal.svg"

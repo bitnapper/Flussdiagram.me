@@ -3,19 +3,15 @@ import hashlib
 import json
 from copy import deepcopy
 from pathlib import Path
-
 import pytest
-
 from riverfahrplan import catalogue_tiles, catalogue_tiles_rust as native
 from riverfahrplan.worker_session import RustWorkerSession
 from test_catalogue_tiles_rust import data, snapshot, worker
-
 
 def inputs(root, catalogue, manifest):
     root.mkdir(parents=True, exist_ok=True)
     for name, value in [('catalogue.geojson', catalogue), ('manifest.json', manifest)]:
         (root / name).write_text(json.dumps(value, ensure_ascii=False, separators=(',', ':')) + '\n', encoding='utf-8')
-
 
 @pytest.mark.parametrize('value', [{}, {'features': [], 'bbox': None},
     {'features': [{'id': 9007199254740993, 'coordinates': [[-0.0, 1e-6]], 'name': 'See 🦖'}], 'tail': True},
@@ -23,27 +19,24 @@ def inputs(root, catalogue, manifest):
 def test_record_chunks_keep_exact_python_json(value):
     assert ''.join(native._input_chunks(value)) == json.dumps(value, ensure_ascii=False, allow_nan=False, separators=(',', ':'))
 
-
-@pytest.mark.parametrize('case', ['line', 'boundary', 'signed_zero', 'multipart', 'collection',
-                                 'polygon', 'island', 'multipolygon', 'empty', 'missing_geometry'])
+@pytest.mark.parametrize('case', ['line', 'boundary', 'signed_zero', 'multipart', 'collection', 'polygon', 'island', 'multipolygon', 'empty', 'missing_geometry'])
 @pytest.mark.parametrize('session', [False, True])
 def test_file_transport_matches_inline_and_python(case, session, worker, tmp_path):
     catalogue, manifest = data(case)
     expected = None
-    for backend in ['python', 'inline', 'files']:
+    for backend in ['inline', 'files']:
         root = tmp_path / backend
         inputs(root, catalogue, manifest)
         command = RustWorkerSession(worker) if session else worker
         try:
-            catalogue_tiles.write_web_catalogue(catalogue, manifest, root,
-                backend='python' if backend == 'python' else 'rust', rust_command=command,
-                input_files=backend == 'files')
+            catalogue_tiles.write_web_catalogue(catalogue, manifest, root, backend='rust', rust_command=command, input_files=backend == 'files')
         finally:
-            if session: command.close()
+            if session:
+                command.close()
         result = snapshot(root)
-        if expected is None: expected = result
+        if expected is None:
+            expected = result
         assert result == expected
-
 
 @pytest.mark.parametrize('failure', ['missing', 'changed', 'whitespace', 'order', 'symlink', 'limit', 'nonfinite', 'unicode'])
 def test_python_rejects_inconsistent_input_before_worker(failure, worker, monkeypatch, tmp_path):
@@ -66,7 +59,6 @@ def test_python_rejects_inconsistent_input_before_worker(failure, worker, monkey
         catalogue_tiles.write_web_catalogue(catalogue, manifest, tmp_path, backend='rust', rust_command=worker, input_files=True)
     assert snapshot(tmp_path) == before
     assert not list(tmp_path.glob('.riverfahrplan-*'))
-
 
 @pytest.mark.parametrize('failure', ['hash', 'bytes', 'limit', 'zero', 'schema', 'relative',
                                     'directory', 'symlink', 'missing', 'mutated', 'json', 'unknown'])
@@ -108,22 +100,6 @@ def test_native_revalidates_inputs_before_publishing(failure, worker, monkeypatc
     after = snapshot(tmp_path)
     assert all(after[name] == content for name, content in before.items())
     assert not list(tmp_path.glob('.riverfahrplan-*'))
-
-
-def test_file_compare_and_generation_retention(worker, tmp_path):
-    catalogue, manifest = data('island')
-    for iteration in range(4):
-        current = deepcopy(catalogue) if iteration < 2 else {'bbox': None, 'features': []}
-        if iteration == 1: current['features'][0]['properties']['name'] = 'Neu'
-        results = []
-        for backend in ['python', 'compare']:
-            root = tmp_path / backend
-            inputs(root, current, manifest)
-            catalogue_tiles.write_web_catalogue(current, manifest, root, backend=backend,
-                rust_command=worker, input_files=backend == 'compare')
-            results.append(snapshot(root))
-        assert results[0] == results[1]
-
 
 def test_large_published_input_does_not_consume_request_frame_budget(worker, tmp_path):
     catalogue, manifest = data('empty')

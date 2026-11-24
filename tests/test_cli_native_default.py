@@ -4,26 +4,17 @@ import sys
 import pytest
 from riverfahrplan import cli
 
-
 def executable(path):
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text('#!/bin/sh\nexit 0\n')
     path.chmod(0o755)
     return path.resolve()
 
-
 @pytest.fixture
 def checkout(tmp_path, monkeypatch):
     monkeypatch.setattr(cli, 'project_root', lambda: tmp_path)
     monkeypatch.setenv('PATH', str(tmp_path/'bin'))
     return tmp_path
-
-
-def test_native_default_and_explicit_backends():
-    assert cli.make_parser().parse_args([]).model_backend == 'native'
-    for backend in ('python', 'rust', 'compare', 'native'):
-        assert cli.make_parser().parse_args(['--model-backend', backend]).model_backend == backend
-
 
 def test_resolution_precedence(checkout):
     installed = executable(checkout/'bin/riverfahrplan-catalogue-geometry')
@@ -33,23 +24,19 @@ def test_resolution_precedence(checkout):
     explicit = executable(checkout/'chosen-worker')
     assert cli.resolve_rust_command(explicit) == explicit
 
-
 def test_explicit_command_name_on_path(checkout):
     expected = executable(checkout/'bin/custom-worker')
     assert cli.resolve_rust_command(Path('custom-worker')) == expected
-
 
 def test_relative_path_resolved_before_worker_start(checkout, monkeypatch):
     expected = executable(checkout/'worker')
     monkeypatch.chdir(checkout)
     assert cli.resolve_rust_command(Path('worker')) == expected
 
-
 def test_invalid_explicit_path_does_not_use_default(checkout):
     executable(checkout/'bin/riverfahrplan-catalogue-geometry')
     with pytest.raises(ValueError, match='nicht ausführbar'):
         cli.resolve_rust_command(checkout/'missing')
-
 
 def test_non_executable_is_rejected(checkout):
     path = checkout/'worker'
@@ -58,24 +45,21 @@ def test_non_executable_is_rejected(checkout):
     with pytest.raises(ValueError, match='nicht ausführbar'):
         cli.resolve_rust_command(path)
 
-
 def test_missing_worker_fails_before_acquisition(checkout, monkeypatch, capsys):
-    monkeypatch.setattr(sys, 'argv', ['riverfahrplan', '--osm-input', str(checkout/'absent.json')])
+    monkeypatch.setattr(sys, 'argv', ['riverfahrplan', '--osm-input', str(checkout / 'absent.json')])
     with pytest.raises(SystemExit) as exc:
         cli.main()
     assert exc.value.code == 2
     message = capsys.readouterr().err
     assert 'Rust-Worker fehlt' in message
-    assert '--model-backend python' in message
-    assert not (checkout/'river.json').exists()
-
+    assert 'Rust-Worker fehlt' in message
+    assert not (checkout / 'river.json').exists()
 
 def test_help_does_not_require_worker(checkout, monkeypatch):
     monkeypatch.setattr(sys, 'argv', ['riverfahrplan', '--help'])
     with pytest.raises(SystemExit) as exc:
         cli.main()
     assert exc.value.code == 0
-
 
 def test_default_raw_input_routes_to_native_publication(checkout, monkeypatch):
     from types import SimpleNamespace

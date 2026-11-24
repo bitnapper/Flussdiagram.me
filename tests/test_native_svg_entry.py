@@ -8,7 +8,6 @@ import pytest
 from riverfahrplan.native_svg import render_retained_svg
 from riverfahrplan.worker_session import RustWorkerSession
 
-
 class Worker(RustWorkerSession):
     def __init__(self, broken=False):
         self._closed = True
@@ -33,27 +32,22 @@ class Worker(RustWorkerSession):
                     sha256='0'*64 if self.broken else hashlib.sha256(data).hexdigest(),
                     dimensions={'width': width, 'height': 300})
 
-
 @pytest.mark.parametrize('layout', ['compact', 'wide', 'metro'])
 @pytest.mark.parametrize('mode', ['direct', 'host', 'none', 'standalone'])
 def test_native_entry_options_and_legacy_compatibility(tmp_path, layout, mode):
-    from riverfahrplan.svg_renderer import render_svg
+    from native_test_api import render_svg
     model = SimpleNamespace(wikidata_id='Q1', name='Test')
-    options = dict(layout_preset=layout, waterway_link_mode=mode, vertical_scale='proportional',
-        embedded=True, debug=True, legend=True, show_fish_passes=True,
-        show_unnamed_tributaries=True, stylesheet_reference='custom.css', retained_model_key='held')
+    options = dict(layout_preset=layout, waterway_link_mode=mode, vertical_scale='proportional', embedded=True, debug=True, legend=True, show_fish_passes=True, show_unnamed_tributaries=True, stylesheet_reference='custom.css', retained_model_key='held')
     worker = Worker()
-    target = tmp_path/'native.svg'
+    target = tmp_path / 'native.svg'
     assert render_retained_svg(model, target, rust_command=worker, **options) == target
-    render_svg(model, tmp_path/'legacy.svg', backend='rust', native_publication=True,
-               rust_command=worker, **options)
-    assert target.read_bytes() == (tmp_path/'legacy.svg').read_bytes()
+    render_svg(model, tmp_path / 'legacy.svg', backend='rust', native_publication=True, rust_command=worker, **options)
+    assert target.read_bytes() == (tmp_path / 'legacy.svg').read_bytes()
     request = worker.requests[0]
     assert request['schema_version'] == 125
     assert request['stylesheet'] is None and request['stylesheet_reference'] == 'custom.css'
     for name in ('embedded', 'debug', 'legend', 'show_fish_passes', 'show_unnamed_tributaries'):
         assert request['plan_request'][name] is True
-
 
 def test_css_and_failed_validation_preserve_existing_output(tmp_path):
     model = SimpleNamespace(wikidata_id='Q1', name='Test')
@@ -72,7 +66,6 @@ def test_css_and_failed_validation_preserve_existing_output(tmp_path):
                             stylesheet_path=css, stylesheet_reference='other.css')
     assert len(worker.requests) == 1
     assert target.read_text() == 'previous'
-
 
 def test_native_svg_does_not_import_reference_renderer(tmp_path):
     # Run the actual adapter and its file/hash/XML validation under an import guard.

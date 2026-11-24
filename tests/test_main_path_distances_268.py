@@ -1,12 +1,9 @@
 """Main-path order must survive a shorter, separately mapped side channel."""
-
 import pytest
-
-from riverfahrplan.graph import build_graph
-from riverfahrplan.hydrology import build_river_model
+from native_test_api import build_graph
+from native_test_api import build_river_model
 from riverfahrplan.osm import OsmDataset
-from riverfahrplan.svg_renderer import render_svg
-
+from native_test_api import render_svg
 
 def case(shortcut):
     dataset = OsmDataset()
@@ -39,7 +36,6 @@ def case(shortcut):
         ]})
     result = build_graph(dataset, 'QTEST')
     return dataset, result, build_river_model(dataset, result, 'QTEST')
-
 
 def test_short_side_channel_cannot_change_main_length_order_or_reservoir(tmp_path):
     _, _, baseline = case(False)

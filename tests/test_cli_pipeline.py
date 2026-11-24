@@ -2,9 +2,7 @@ import json
 from pathlib import Path
 import subprocess
 import sys
-
 import pytest
-
 from riverfahrplan.cache import JsonCache
 from riverfahrplan.cli import (
     default_cache_dir,
@@ -12,25 +10,21 @@ from riverfahrplan.cli import (
     main,
     make_parser,
 )
-from riverfahrplan.graph import build_graph
-from riverfahrplan.hydrology import build_river_model
+from native_test_api import build_graph
+from native_test_api import build_river_model
 from riverfahrplan.overpass import DEFAULT_ENDPOINTS
-from riverfahrplan.pipeline import load_dataset_file, load_river_model_file
 from riverfahrplan.query_loader import QueryLoader
 from riverfahrplan.resources import default_query_dir
-from riverfahrplan.svg_renderer import render_svg
-
+from native_test_api import render_svg
 FIXTURE = Path(__file__).parent / "fixtures" / "simple_river.json"
 QUERY_DIR = default_query_dir()
 TEST_SERIES_SCRIPT = Path(__file__).parents[1] / "scripts" / "render-test-series.sh"
 WHEEL_SMOKE_SCRIPT = Path(__file__).parents[1] / "scripts" / "smoke-test-wheel.sh"
 NGINX_CACHE_CONFIG = Path(__file__).parents[1] / "deploy" / "nginx-cache.conf"
 
-
 def test_query_template(tmp_path):
     (tmp_path / "q.overpass").write_text("{{WIKIDATA_ID}}", encoding="utf-8")
     assert QueryLoader(tmp_path).render("q.overpass", WIKIDATA_ID="Q445057") == "Q445057"
-
 
 def test_default_queries_are_packaged_resources():
     query = QueryLoader(QUERY_DIR).render(
@@ -39,10 +33,8 @@ def test_default_queries_are_packaged_resources():
     assert "Q445057" in query
     assert "{{WIKIDATA_ID}}" not in query
 
-
 def test_development_cache_default_stays_in_checkout():
     assert default_cache_dir() == Path(__file__).parents[1] / "cache"
-
 
 def test_render_test_series_script_is_valid_and_has_ten_cases():
     subprocess.run(["bash", "-n", TEST_SERIES_SCRIPT], check=True)
@@ -83,7 +75,6 @@ def test_render_test_series_script_is_valid_and_has_ten_cases():
     assert 'unlinked --waterway-link-mode none' in script
     assert "$case_dir/$mode.json" not in script
 
-
 def test_wheel_smoke_script_checks_installed_resources():
     subprocess.run(["bash", "-n", WHEEL_SMOKE_SCRIPT], check=True)
     script = WHEEL_SMOKE_SCRIPT.read_text(encoding="utf-8")
@@ -98,7 +89,6 @@ def test_wheel_smoke_script_checks_installed_resources():
     assert "module_path.is_relative_to(repository)" in script
     assert "module_path.is_relative_to(environment)" in script
 
-
 def test_nginx_cache_config_separates_versioned_assets_from_runtime_data():
     config = NGINX_CACHE_CONFIG.read_text(encoding="utf-8")
     assert "etag on;" in config
@@ -108,33 +98,14 @@ def test_nginx_cache_config_separates_versioned_assets_from_runtime_data():
     assert "css|js|otf|ttf|woff2" in config
     assert 'Cache-Control "public, max-age=31536000, immutable"' in config
 
-
 def test_cache_roundtrip(tmp_path):
     cache = JsonCache(tmp_path)
     data = {"elements": []}
     cache.save("Q1", "q", "abc", data)
     assert cache.load("Q1", "q", "abc") == data
 
-
-def test_river_model_json_roundtrip_can_be_rendered_without_osm(tmp_path):
-    dataset = load_dataset_file(FIXTURE)
-    model = build_river_model(dataset, build_graph(dataset, "QTEST"), "QTEST")
-    model_path = tmp_path / "river.json"
-    model_path.write_text(
-        json.dumps(model.as_dict(), ensure_ascii=False),
-        encoding="utf-8",
-    )
-
-    restored = load_river_model_file(model_path)
-    assert restored == model
-    output = tmp_path / "debug.svg"
-    render_svg(restored, output, debug=True)
-    assert 'id="debug-card-layer"' in output.read_text(encoding="utf-8")
-
-
 def test_overpass_api_de_is_first_endpoint():
     assert DEFAULT_ENDPOINTS[0] == "https://overpass-api.de/api/interpreter"
-
 
 def test_cli_presentation_options_default_off():
     args = make_parser().parse_args(["QTEST"])
@@ -186,7 +157,6 @@ def test_cli_presentation_options_default_off():
             ]
         )
 
-
 def test_cli_json_names_are_explicit_and_old_names_remain_aliases():
     explicit = make_parser().parse_args(
         [
@@ -227,7 +197,6 @@ def test_cli_json_names_are_explicit_and_old_names_remain_aliases():
     assert rendered.river_json_input == Path("river.json")
     assert rendered.svg_output == Path("debug.svg")
 
-
 def test_default_svg_names_use_wikidata_id_and_render_mode():
     assert default_svg_output("Q1234") == Path("Q1234.svg")
     assert default_svg_output("Q1234", debug=True) == Path("Q1234-debug.svg")
@@ -238,48 +207,19 @@ def test_default_svg_names_use_wikidata_id_and_render_mode():
         "Q1234-unlinked.svg"
     )
 
-
-def test_cli_uses_model_wikidata_id_for_default_svg_name(tmp_path, monkeypatch):
+def test_cli_uses_model_wikidata_id_for_default_svg_name(tmp_path, monkeypatch, worker):
     monkeypatch.chdir(tmp_path)
-    monkeypatch.setattr(
-        sys,
-        "argv",
-        [
-            "riverfahrplan",
-            "--model-backend", "python",
-            "QTEST",
-            "--osm-input",
-            str(FIXTURE),
-            "--quiet",
-        ],
-    )
+    monkeypatch.setattr(sys, 'argv', ['riverfahrplan', 'QTEST', '--osm-input', str(FIXTURE), '--quiet'])
     assert main() == 0
-    assert (tmp_path / "QTEST.svg").exists()
-    assert (tmp_path / "river.json").exists()
-
-    monkeypatch.setattr(
-        sys,
-        "argv",
-        [
-            "riverfahrplan",
-            "--model-backend", "python",
-            "--river-json-input",
-            "river.json",
-            "--embedded",
-            "--quiet",
-        ],
-    )
+    assert (tmp_path / 'QTEST.svg').exists()
+    assert (tmp_path / 'river.json').exists()
+    monkeypatch.setattr(sys, 'argv', ['riverfahrplan', '--river-json-input', 'river.json', '--embedded', '--quiet'])
     assert main() == 0
-    embedded = tmp_path / "QTEST-embedded.svg"
+    embedded = tmp_path / 'QTEST-embedded.svg'
     assert embedded.exists()
-    svg = embedded.read_text(encoding="utf-8")
+    svg = embedded.read_text(encoding='utf-8')
     assert 'data-embedded="true"' in svg
     assert 'data-waterway-link-mode="host"' in svg
     assert 'id="river-title"' not in svg
 
-
-def test_load_dataset_file_reports_progress():
-    messages = []
-    dataset = load_dataset_file(FIXTURE, progress=messages.append)
-    assert dataset.nodes
-    assert any("OSM-Rohdaten:" in message for message in messages)
+from test_graph_rust import worker

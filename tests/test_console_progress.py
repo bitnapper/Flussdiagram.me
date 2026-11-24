@@ -55,7 +55,7 @@ def test_tee_updates_terminal_but_logs_plain_lines(tmp_path, monkeypatch):
     monkeypatch.setenv('TERM', 'xterm')
     stream = Terminal()
     lines = 'GKZ-Prüfung: 1/10 Gewässer …\nGKZ-Prüfung: 2/10 Gewässer …\nDone\n'
-    monkeypatch.setattr('sys.stdin', io.StringIO(lines))
+    monkeypatch.setattr('sys.stdin', io.TextIOWrapper(io.BytesIO(lines.encode('utf-8')),encoding='utf-8'))
     monkeypatch.setattr('sys.stdout', stream)
     log = tmp_path/'log'
     tee(log)

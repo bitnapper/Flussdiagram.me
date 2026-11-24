@@ -1,13 +1,9 @@
 """Through contacts must not depend on arbitrary way subdivision."""
 import re
 import xml.etree.ElementTree as ET
-
 import pytest
-
 from test_side_identity_272 import dataset, model
-from riverfahrplan.hydrology import classify_branch
-from riverfahrplan.svg_renderer import render_svg, SVG_LAYOUT_PRESETS
-
+from native_test_api import render_svg, SVG_LAYOUT_PRESETS
 
 @pytest.mark.parametrize('qid,relation,side', [
     ('Q89827788', 534579, 'right'),
@@ -32,12 +28,6 @@ def test_single_interior_contact_continues_across_main(qid, relation, side, tmp_
         assert abs(coords[2] - coords[0]) > 50
         assert 'Durchlaufendes Gewässer' in target.read_text()
 
-
-def test_endpoint_contacts_keep_flow_roles():
-    assert classify_branch([8, 9, 2], {1, 2, 3}, {1: 0, 2: 1, 3: 2}) == ('tributary', 2, None)
-    assert classify_branch([2, 9, 8], {1, 2, 3}, {1: 0, 2: 1, 3: 2}) == ('distributary', 2, None)
-
-
 def test_same_bank_interior_contact_does_not_claim_crossing():
     data = dataset()
     # Move the canal's outgoing neighbor beside its incoming neighbor.
@@ -48,7 +38,6 @@ def test_same_bank_interior_contact_does_not_claim_crossing():
     river = model(data)
     contact = next(b for b in river.branches if b.relation_id == 534579)
     assert contact.kind != 'waterway_contact'
-
 
 def test_way_node_density_does_not_choose_contact_flow_role():
     data = dataset()

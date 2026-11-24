@@ -10,19 +10,6 @@ DEFAULT_SITE_URL = "https://flussdiagram.me/"
 DEFAULT_RUST_COMMAND = "rust/catalogue-geometry/target/release/riverfahrplan-catalogue-geometry"
 
 
-def validate_python_regional_batch(size, workers, *, regional_backend, jobs):
-    if type(size) is not int or not 0 <= size <= 1024 or (
-            size and (regional_backend != "native" or jobs != 1)):
-        raise ValueError(
-            "native_model_batch_size (--native-model-batch-size) requires 0..1024, "
-            "--regional-backend native and --jobs 1 when enabled"
-        )
-    if type(workers) is not int or not 1 <= workers <= 32 or (workers > 1 and not size):
-        raise ValueError(
-            "native_model_workers (--native-model-workers) requires 1..32 and an enabled native model batch"
-        )
-
-
 def parse_jobs(value):
     if value == "auto":
         return value

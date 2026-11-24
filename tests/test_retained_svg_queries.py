@@ -4,12 +4,11 @@ from dataclasses import asdict
 import math
 import pytest
 from riverfahrplan import river_render_plan_rust as planning
-from riverfahrplan import svg_renderer as svg
+import native_test_api as svg
 from riverfahrplan.worker_session import RustWorkerSession
 from test_graph_rust import worker
 from test_retained_model_svg import native_model_fixture, request_for
 from test_retained_model_geojson import retained
-
 
 def reference_queries(model):
     values = {0., float(model.main_length_km)}
@@ -27,7 +26,6 @@ def reference_queries(model):
     visit(data)
     return sorted(values)
 
-
 def test_reference_walk_ignores_metadata_and_does_not_copy_model(monkeypatch):
     model = native_model_fixture()
     model.metadata.update(ignored={'km': float('nan')}, underground_main_sections=[[1, 2.75]])
@@ -36,7 +34,6 @@ def test_reference_walk_ignores_metadata_and_does_not_copy_model(monkeypatch):
     def forbidden(*args, **kwargs): raise AssertionError('copied complete model')
     monkeypatch.setattr(planning, 'asdict', forbidden)
     assert planning.queries(model) == expected
-
 
 def test_retained_render_does_not_copy_model_or_send_queries(worker, monkeypatch, tmp_path):
     model = native_model_fixture()
@@ -49,7 +46,6 @@ def test_retained_render_does_not_copy_model_or_send_queries(worker, monkeypatch
                        retained_model_key='held', layout_preset='metro')
         assert session.stats() == before
     assert (tmp_path/'native.svg').read_bytes().endswith(b'</svg>')
-
 
 @pytest.mark.parametrize('preset', ['compact', 'wide', 'metro'])
 def test_native_queries_equal_legacy_and_preserve_owner(preset, worker, tmp_path):
@@ -70,7 +66,6 @@ def test_native_queries_equal_legacy_and_preserve_owner(preset, worker, tmp_path
         assert new['plan'] == old['plan']
         assert (tmp_path/'native.svg').read_bytes() == (tmp_path/'legacy.svg').read_bytes()
         assert session.stats() == before and session.get('held') == retained(model)
-
 
 @pytest.mark.parametrize('failure', ['queries', 'outer_schema', 'inner_schema', 'model', 'length'])
 def test_invalid_native_query_contract_does_not_write(failure, worker, tmp_path):

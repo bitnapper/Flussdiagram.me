@@ -9,7 +9,6 @@ from riverfahrplan import catalogue_tiles, catalogue_tiles_rust
 from test_passage_nodes_rust import fixtures
 worker = fixtures.worker
 
-
 def data(case):
     line={'type':'LineString','coordinates':[[-.1,.1],[.6,.1]]}
     props={'wikidata_id':'Q1','name':'Grenzfluss 🦖','diagram_available':True,'osm_relation_ids':[9007199254740993]}
@@ -33,56 +32,33 @@ def data(case):
     if case == 'missing_geometry': catalogue['features'][0]['geometry']=None
     return catalogue, manifest
 
-
 def snapshot(path):
     return {str(p.relative_to(path)):p.read_bytes() for p in path.rglob('*') if p.is_file()}
 
+def test_native_clipping_without_python_geometry_or_artifact_writers(worker, monkeypatch, tmp_path):
+    catalogue, manifest = data('island')
+    catalogue_tiles.write_web_catalogue(catalogue, manifest, tmp_path / 'python')
+    expected = snapshot(tmp_path / 'python')
 
-@pytest.mark.parametrize('case',['line','boundary','signed_zero','multipart','collection','polygon','island','multipolygon','empty','missing_geometry'])
-@pytest.mark.parametrize('backend',['rust','compare'])
-def test_index_and_tile_files_match_python(case,backend,worker,tmp_path):
-    catalogue,manifest=data(case)
-    outputs=[]
-    for choice in ['python',backend]:
-        path=tmp_path/choice
-        catalogue_tiles.write_web_catalogue(catalogue,manifest,path,backend=choice,rust_command=worker)
-        outputs.append(snapshot(path))
-    assert outputs[0]==outputs[1]
+    def forbidden(*a, **k):
+        raise AssertionError('Python tile geometry or artifact writer executed')
+    pass
+    assert not hasattr(catalogue_tiles, 'shape')
+    monkeypatch.setattr(Path, 'write_bytes', forbidden)
+    monkeypatch.setattr(Path, 'write_text', forbidden)
+    catalogue_tiles.write_web_catalogue(catalogue, manifest, tmp_path / 'rust', backend='rust', rust_command=worker)
+    assert snapshot(tmp_path / 'rust') == expected
 
-
-def test_native_clipping_without_python_geometry_or_artifact_writers(worker,monkeypatch,tmp_path):
-    catalogue,manifest=data('island')
-    catalogue_tiles.write_web_catalogue(catalogue,manifest,tmp_path/'python')
-    expected=snapshot(tmp_path/'python')
-    def forbidden(*a,**k): raise AssertionError('Python tile geometry or artifact writer executed')
-    monkeypatch.setattr(catalogue_tiles,'_tile_features',forbidden)
-    monkeypatch.setattr(catalogue_tiles,'shape',forbidden)
-    monkeypatch.setattr(Path,'write_bytes',forbidden)
-    monkeypatch.setattr(Path,'write_text',forbidden)
-    catalogue_tiles.write_web_catalogue(catalogue,manifest,tmp_path/'rust',backend='rust',rust_command=worker)
-    assert snapshot(tmp_path/'rust')==expected
-
-
-def test_retains_previous_tile_generation_and_removes_older_files(worker,tmp_path):
-    catalogue,manifest=data('line')
-    for choice in ['python','rust']:
-        root=tmp_path/choice
-        for i in range(4):
-            version=deepcopy(catalogue) if i < 2 else {'bbox':None,'features':[]}
-            if i==1: version['features'][0]['properties']['name']='New'
-            catalogue_tiles.write_web_catalogue(version,manifest,root,backend=choice,rust_command=worker)
-            if choice=='python': (tmp_path/f'expected-{i}.json').write_text(json.dumps({k:v.hex() for k,v in snapshot(root).items()}))
-            else: assert {k:v.hex() for k,v in snapshot(root).items()}==json.loads((tmp_path/f'expected-{i}.json').read_text())
-
-
-def test_generated_clipping_geometries_match(worker,tmp_path):
-    rng=random.Random(53)
-    catalogue,manifest=data('line');catalogue['features']=[]
-    for i in range(40):
-        points=[[rng.uniform(-1,1),rng.uniform(-1,1)] for _ in range(3)]
-        g={'type':'LineString','coordinates':points}
-        catalogue['features'].append({'type':'Feature','id':f'line-{i}','properties':{'name':f'Flow {i}'},'geometry':g,'bbox':list(shape(g).bounds)})
-    catalogue_tiles.write_web_catalogue(catalogue,manifest,tmp_path/'compare',backend='compare',rust_command=worker)
+def test_retains_previous_tile_generation_and_removes_older_files(worker, tmp_path):
+    catalogue, manifest = data('line')
+    root=tmp_path/'native'
+    for i in range(4):
+        version=deepcopy(catalogue) if i<2 else {'bbox':None,'features':[]}
+        if i==1:version['features'][0]['properties']['name']='New'
+        catalogue_tiles.write_web_catalogue(version,manifest,root,rust_command=worker)
+        assert (root/'web-index.json').is_file()
+    index=json.loads((root/'web-index.json').read_bytes())
+    assert index['tiles']==[]
 
 
 @pytest.mark.parametrize('failure',['hash','identity','response','timeout'])

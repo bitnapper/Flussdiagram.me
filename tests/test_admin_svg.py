@@ -40,12 +40,12 @@ def lake(project):
     return project
 
 
-def test_saved_ports_render_without_modifying_inputs(tmp_path):
+def test_saved_ports_render_without_modifying_inputs(tmp_path, worker):
     model = tmp_path / 'model.json'; model.write_text(json.dumps(saved_waterbody()))
     geometry = tmp_path / 'geometry.geojson'; geometry.write_text(json.dumps(saved_geometry()))
     before = model.read_bytes(), geometry.read_bytes()
     output = tmp_path / 'preview.svg'
-    render_saved_waterbody(model, geometry, output, backend='python')
+    render_saved_waterbody(model, geometry, output, backend='rust')
     svg = ElementTree.fromstring(output.read_text())
     ns = '{http://www.w3.org/2000/svg}'
     assert svg.findtext(ns + 'title') == 'Testsee – Anschlussdiagramm'
@@ -58,7 +58,7 @@ def test_missing_ports_are_not_recomputed(tmp_path):
     data = saved_waterbody(); data.pop('diagram')
     model.write_text(json.dumps(data))
     with pytest.raises(ValueError, match='Anschlüsse fehlen'):
-        render_saved_waterbody(model, tmp_path / 'absent.geojson', tmp_path / 'preview.svg', backend='python')
+        render_saved_waterbody(model, tmp_path / 'absent.geojson', tmp_path / 'preview.svg', backend='rust')
     assert not (tmp_path / 'preview.svg').exists()
 
 
@@ -71,10 +71,10 @@ def test_missing_or_ambiguous_polygon_rejected(tmp_path, geometry):
     model = tmp_path / 'model.json'; model.write_text(json.dumps(saved_waterbody()))
     geo = tmp_path / 'geometry.geojson'; geo.write_text(json.dumps(geometry))
     with pytest.raises(ValueError, match='Geometrie erforderlich'):
-        render_saved_waterbody(model, geo, tmp_path / 'preview.svg', backend='python')
+        render_saved_waterbody(model, geo, tmp_path / 'preview.svg', backend='rust')
 
 
-def test_typed_job_keeps_same_qid_watercourse_and_waterbody_separate(lake, monkeypatch):
+def test_typed_job_keeps_same_qid_watercourse_and_waterbody_separate(lake, monkeypatch, worker):
     manager = JobManager(lake)
     try:
         original = manager.command
@@ -82,7 +82,7 @@ def test_typed_job_keeps_same_qid_watercourse_and_waterbody_separate(lake, monke
             command = original(job)
             assert 'riverfahrplan.admin_svg' in command
             assert json.loads((manager.directory / job['id'] / 'model.json').read_text())['entity_kind'] == 'waterbody'
-            return command + ['--backend', 'python']
+            return command
         monkeypatch.setattr(manager, 'command', reference)
         before = {str(p): hashlib.sha256(p.read_bytes()).hexdigest()
                   for p in lake.root.rglob('*') if p.is_file()}
@@ -160,3 +160,5 @@ def test_svg_job_with_real_native_worker(lake, kind):
                           for p in lake.root.rglob('*') if p.is_file()}
     finally:
         manager.close()
+
+from test_graph_rust import worker

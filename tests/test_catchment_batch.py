@@ -2,14 +2,10 @@ import copy
 from datetime import date
 import json
 from pathlib import Path
-
 import pytest
 from shapely.geometry import box, mapping
-
-from riverfahrplan import catchment_batch as batch, catchments, regional, wikidata_gkz as g
-from riverfahrplan.pipeline import load_dataset_file
+from riverfahrplan import catchment_batch as batch, catchments, wikidata_gkz as g
 from riverfahrplan.resources import default_web_dir
-
 
 def dataset():
     source={**catchments.SOURCE,'retrieved':date.today().isoformat()}
@@ -18,13 +14,11 @@ def dataset():
         features.append({'type':'Feature','properties':{'gkz':code,'gwz':code,'gew_name':name,'objectid':ident},'geometry':mapping(polygon)})
     return {'type':'FeatureCollection','source':source,'selection':{'where':'1=1','geometry':True},'features':features}
 
-
 def model(qid='Q1',name='Oker',code='482'):
     tags={'ref:fgkz':code} if code is not None else {}
     if qid.startswith('Q'):tags['wikidata']=qid
     return {'wikidata_id':qid if qid.startswith('Q') else None,'river_id':qid if not qid.startswith('Q') else None,'name':name,
             'metadata':{'osm_objects':[{'object_type':'relation','osm_id':1,'roles':['main'],'tags':tags}]},'branches':[]}
-
 
 def build(tmp_path,models):
     output=tmp_path/'dist';output.mkdir()
@@ -37,10 +31,8 @@ def build(tmp_path,models):
     path=output/'rivers'/'Q999'/'river.json';path.parent.mkdir(parents=True);path.write_text(json.dumps(model('Q999')))
     return output
 
-
 def raw_file(tmp_path):
     raw=tmp_path/'raw.geojson';raw.write_text(json.dumps(dataset()));return raw
-
 
 def test_attribute_audit_covers_official_inventory_without_writing_map_data(tmp_path):
     output=build(tmp_path,{'Q1':model(),'Q2':model('Q2','Bach',None),'Q3':model('Q3','Out','999')})
@@ -57,7 +49,6 @@ def test_attribute_audit_covers_official_inventory_without_writing_map_data(tmp_
     assert rows[0]['status']=='ready'
     assert qs.count('\n')==1
 
-
 @pytest.mark.parametrize('jobs',[1,2])
 def test_serial_and_parallel_import_publish_all_without_index_races(tmp_path,jobs):
     output=build(tmp_path,{'Q1':model(),'R2':model('R2','Bach','4821')})
@@ -67,7 +58,6 @@ def test_serial_and_parallel_import_publish_all_without_index_races(tmp_path,job
     assert report['summary']=={'imported':2}
     assert report['coverage_summary']=={'complete':2}
     assert all(json.loads((output/path).read_text())['import_mode']=='batch_nlwkn' for path in index['rivers'].values())
-
 
 def test_name_mismatch_and_duplicate_code_are_not_imported(tmp_path):
     output=build(tmp_path,{'Q1':model(),'Q2':model('Q2'),'Q3':model('Q3','Wrong','4821')})
@@ -80,13 +70,11 @@ def test_name_mismatch_and_duplicate_code_are_not_imported(tmp_path):
     assert mismatch['source_url']
     assert not (output/'catchments-index.json').exists()
 
-
 def test_invalid_or_missing_model_does_not_hide_other_results(tmp_path):
     output=build(tmp_path,{'Q1':model(),'Q2':model('Q2','Bach','4821')})
     (output/'rivers'/'Q2'/'river.json').write_text('broken')
     report=batch.run_batch(output,input_path=raw_file(tmp_path),audit_only=True)
     assert report['summary']=={'confirmed':1,'error':1}
-
 
 def test_obsolete_automatic_import_unpublished_manual_import_preserved(tmp_path):
     output=build(tmp_path,{'Q1':model(),'Q2':model('Q2','Bach','4821')})
@@ -102,7 +90,6 @@ def test_obsolete_automatic_import_unpublished_manual_import_preserved(tmp_path)
     assert set(index['rivers'])=={'Q2'}
     assert {r['previous_import'] for r in report['rivers']}=={'unpublished','manual_import_retained'}
 
-
 def test_geometry_cache_reused_for_inventory_and_refresh_keeps_provenance(tmp_path,monkeypatch):
     cache=tmp_path/'cache.geojson';calls=[]
     def download(**kwargs):calls.append(kwargs['geometry']);return dataset()
@@ -114,14 +101,12 @@ def test_geometry_cache_reused_for_inventory_and_refresh_keeps_provenance(tmp_pa
     batch.cached_data(cache,True,True,lambda x:None)
     assert calls==[True,True]
 
-
 def test_download_failure_does_not_replace_existing_cache(tmp_path,monkeypatch):
     cache=tmp_path/'cache.geojson';cache.write_text(json.dumps(dataset()));before=cache.read_bytes()
     def fail(**kwargs):raise ValueError('failed')
     monkeypatch.setattr(batch,'download_nlwkn',fail)
     with pytest.raises(ValueError):batch.cached_data(cache,True,True,lambda x:None)
     assert cache.read_bytes()==before
-
 
 def test_all_attributes_download_uses_global_query_and_pagination():
     class Session:
@@ -137,7 +122,6 @@ def test_all_attributes_download_uses_global_query_and_pagination():
     assert data['selection']=={'where':'1=1','geometry':False}
     assert data['features'][0]['properties']['gwz']=='482'
 
-
 def test_audit_cli_and_argument_validation(tmp_path,monkeypatch):
     output=build(tmp_path,{'Q1':model()});raw=raw_file(tmp_path)
     monkeypatch.setattr('sys.argv',['catchments','--output',str(output),'--all','--input',str(raw),'--audit-only'])
@@ -147,7 +131,6 @@ def test_audit_cli_and_argument_validation(tmp_path,monkeypatch):
     with pytest.raises(SystemExit):catchments.main()
     with pytest.raises(ValueError):batch.run_batch(output,input_path=raw,jobs=0)
     with pytest.raises(ValueError):batch.run_batch(output,cache=output/'cache.geojson',audit_only=True)
-
 
 @pytest.mark.parametrize('mode,visible', [('--quiet', False), ('--verbose', True)])
 def test_batch_cli_progress_modes(tmp_path, monkeypatch, capsys, mode, visible):
@@ -162,40 +145,6 @@ def test_batch_cli_progress_modes(tmp_path, monkeypatch, capsys, mode, visible):
     assert ('1000/3000' in text) == visible
     assert ('2000/3000' in text) == visible
 
-
-def test_regional_optional_import_records_report_and_metrics(tmp_path,monkeypatch):
-    fixture=Path(__file__).parent/'fixtures'/'simple_river.json'
-    ds=load_dataset_file(fixture)
-    ds.relations[900].tags.update(wikidata='Q1',name='Oker',**{'ref:fgkz':'482'})
-    ds.ways[100].tags['name']='Oker'
-    monkeypatch.setattr(batch,'cached_data',lambda *args:dataset())
-    out=tmp_path/'dist'
-    report=regional.build_regional_site(ds,out,default_web_dir(),wikidata_ids=['Q1'],catchments='nlwkn',catchment_jobs=2)
-    assert report['catchments']['summary']=={'imported':1}
-    assert (out/'catchments-index.json').exists()
-    assert 'catchments_seconds' in json.loads((out/'build-metrics.json').read_text())
-    assert json.loads((out/'build-report.json').read_text())['catchments']['status']=='completed'
-
-
-def test_optional_source_failure_keeps_diagrams_and_invalidates_old_audit(tmp_path,monkeypatch):
-    fixture=Path(__file__).parent/'fixtures'/'simple_river.json';ds=load_dataset_file(fixture)
-    def fail(*args,**kwargs):raise ValueError('NLWKN unavailable')
-    monkeypatch.setattr(batch,'run_batch',fail)
-    out=tmp_path/'dist';out.mkdir();(out/'catchments-report.json').write_text(json.dumps({'schema_version':1,'gkz_candidates':[]}))
-    report=regional.build_regional_site(ds,out,default_web_dir(),wikidata_ids=['QTEST'],catchments='nlwkn')
-    assert report['summary']['rendered_rivers']==1
-    assert report['catchments']['status']=='error'
-    with pytest.raises(ValueError):g.load_audit_candidates(out/'catchments-report.json')
-
-
-def test_regional_default_does_not_call_import(tmp_path,monkeypatch):
-    fixture=Path(__file__).parent/'fixtures'/'simple_river.json';ds=load_dataset_file(fixture)
-    def fail(*args,**kwargs):raise AssertionError('unexpected optional import')
-    monkeypatch.setattr(batch,'run_batch',fail)
-    report=regional.build_regional_site(ds,tmp_path/'dist',default_web_dir(),wikidata_ids=['QTEST'])
-    assert 'catchments' not in report
-
-
 def test_unchanged_import_reused_and_changed_metadata_or_source_recomputed(tmp_path):
     output=build(tmp_path,{'Q1':model()});raw=raw_file(tmp_path)
     assert batch.run_batch(output,input_path=raw)['summary']=={'imported':1}
@@ -205,7 +154,6 @@ def test_unchanged_import_reused_and_changed_metadata_or_source_recomputed(tmp_p
     data=json.loads(raw.read_text());data['source']['name']+=' updated';raw.write_text(json.dumps(data))
     assert batch.run_batch(output,input_path=raw)['summary']=={'imported':1}
 
-
 def test_modified_output_and_implementation_invalidate_reuse(tmp_path,monkeypatch):
     output=build(tmp_path,{'Q1':model()});raw=raw_file(tmp_path)
     batch.run_batch(output,input_path=raw)
@@ -214,14 +162,12 @@ def test_modified_output_and_implementation_invalidate_reuse(tmp_path,monkeypatc
     monkeypatch.setattr(batch,'_implementation_hash',lambda:'new implementation')
     assert batch.run_batch(output,input_path=raw)['summary']=={'imported':1}
 
-
 def test_invalid_official_codes_are_reported_without_aborting_valid_work(tmp_path):
     output=build(tmp_path,{'Q1':model()});raw=raw_file(tmp_path)
     data=json.loads(raw.read_text());data['features'].append({'properties':{'gkz':None,'gwz':None,'objectid':99,'gew_name':'Unknown'}});raw.write_text(json.dumps(data))
     report=batch.run_batch(output,input_path=raw,audit_only=True)
     assert report['summary']=={'confirmed':1}
     assert report['source_issues'][0]['objectid']==99
-
 
 def test_audit_does_not_depend_on_or_change_published_index_state(tmp_path):
     output=build(tmp_path,{'Q1':model()});raw=raw_file(tmp_path)
@@ -231,7 +177,6 @@ def test_audit_does_not_depend_on_or_change_published_index_state(tmp_path):
     assert report['summary']=={'confirmed':1}
     assert (output/'catchments-state.json').read_text()=='broken'
     assert (output/'catchments-index.json').read_text()=='broken'
-
 
 def test_wikidata_cli_consumes_audit_without_imported_polygons(tmp_path,monkeypatch):
     output=build(tmp_path,{'Q1':model()});raw=raw_file(tmp_path)
@@ -248,7 +193,6 @@ def test_wikidata_cli_consumes_audit_without_imported_polygons(tmp_path,monkeypa
     assert qs.read_text().startswith('Q1|P3866|"482"')
     assert not (output/'catchments-index.json').exists()
     assert review.with_suffix('.conflicts.md').exists()
-
 
 def test_malformed_audit_id_is_rejected(tmp_path):
     p=tmp_path/'audit.json';p.write_text(json.dumps({'schema_version':1,'gkz_candidates':[{'river_id':'../bad'}]}))

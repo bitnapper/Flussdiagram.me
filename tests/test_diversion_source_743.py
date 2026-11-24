@@ -4,17 +4,13 @@ import os
 import json
 from pathlib import Path
 import xml.etree.ElementTree as ET
-
 import pytest
-
-from riverfahrplan.graph import build_graph
-from riverfahrplan.hydrology import build_river_model
+from native_test_api import build_graph
+from native_test_api import build_river_model
 from riverfahrplan.model import RiverBranch
-from riverfahrplan.model_finalize import through_source_indices
 from riverfahrplan.native_model import build_native_river_model
 from riverfahrplan.osm import OsmDataset, OsmNode, OsmRelation, OsmWay
-from riverfahrplan.svg_renderer import render_svg
-
+from native_test_api import render_svg
 
 def diversion_data(basin=True, direct_dam=False):
     data = OsmDataset()
@@ -34,7 +30,6 @@ def diversion_data(basin=True, direct_dam=False):
     data.ways[200] = OsmWay(200,[201,202,203,204,201],dict(natural='water',water='reservoir',name='Stausee'))
     data.ways[300] = OsmWay(300,[201,1,202] if direct_dam else [201,202],dict(waterway='dam'))
     return data
-
 
 @pytest.mark.parametrize('basin',[False,True])
 @pytest.mark.parametrize('direct_dam',[False,True])
@@ -60,36 +55,10 @@ def test_full_model_and_native_diversion(basin,direct_dam,tmp_path):
         assert not root.findall(".//*[@data-osm-way-id='21']")
         assert root.find(".//*[@id='passage-way-200']") is not None  # Receiving lake remains visible.
 
-
 def branches():
     return [RiverBranch(20,'tributary','Quellfluss',4,1,relation_id=60,side='right'),
             RiverBranch(21,'distributary','Quellfluss',4,1,relation_id=60,side='left'),
             RiverBranch(22,'distributary','Quellfluss',4,1,relation_id=60,side='left')]
-
-
-@pytest.mark.parametrize('case',['base','same_name_only','same_bank','wrong_node','incoming_only',
-                                  'different_name','ambiguous','transfer','unknown_transfer'])
-def test_through_source_requires_identity_direction_and_unique_candidate(case):
-    items = branches()
-    valid = case in {'base','transfer'}
-    if case == 'same_name_only':
-        for b in items: b.relation_id = None
-    elif case == 'same_bank': items[0].side = 'left'
-    elif case == 'wrong_node': items[0].junction_node_id = 999
-    elif case == 'incoming_only': items = items[:1]
-    elif case == 'different_name': items[0].label = 'Anderer Fluss'
-    elif case == 'ambiguous':
-        extra = deepcopy(items)
-        for b in extra: b.relation_id = 61
-        items += extra
-    elif case in {'transfer','unknown_transfer'}:
-        items[0].kind = 'transfer'
-        items[0].transfer_role = 'destination' if case == 'transfer' else None
-    expected = (1,[0,1,2]) if valid else (None,[])
-    assert through_source_indices(items,4) == expected
-    worker = os.environ.get('RIVERFAHRPLAN_TEST_RUST_COMMAND')
-    if worker: assert through_source_indices(items,4,backend='compare',rust_command=worker) == expected
-
 
 def test_sperrlutter_real_osm_regression(tmp_path):
     data = OsmDataset()

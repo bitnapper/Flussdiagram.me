@@ -55,9 +55,8 @@ else:
     graph, model = native_model.native_model_result(
         ["input"], "QTEST", rust_command="worker", include_graph=mode == "full")
     if mode == "full":
-        from riverfahrplan.graph import GraphResult
-        assert isinstance(graph, GraphResult)
-        assert len(graph.graph) == 0
+        assert isinstance(graph, dict)
+        assert graph['edges'] == []
     else:
         assert graph is None
 assert isinstance(model, RiverModel)

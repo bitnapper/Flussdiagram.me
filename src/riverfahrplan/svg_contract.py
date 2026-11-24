@@ -115,3 +115,24 @@ def _terminal_geometry_keys(model):
         for i in range(len(model.source_branches)):
             keys.update({f'source-branch-path-{i}', f'flow-source-branch-{i}'})
     return keys
+
+
+@dataclass
+class MetroLabel:
+    key: tuple
+    km: float
+    sign: int
+    origin_x: float
+    length: float
+    outgoing: bool
+    lines: list
+    horizontal: bool = False
+    line_width: float = 5
+    # Relative to the main stem's x and the attachment's y until finalization.
+    outer_x: float = 0
+    outer_y: float = 0
+    x: float = 0
+    y: float = 0
+    angle: float = 0
+    box: tuple = ()
+

@@ -4,23 +4,18 @@ from dataclasses import asdict
 import json
 import subprocess
 import sys
-
 import pytest
-
-from riverfahrplan import hydrology, transfer_donor
+import native_test_api as hydrology
 from riverfahrplan.model import MouthReceiver, RiverBranch
 from riverfahrplan.osm import OsmDataset, OsmNode, OsmWay, OsmRelation
 from test_passage_nodes_rust import fixtures
-
 worker, osmium, reference = fixtures.worker, fixtures.osmium, fixtures.reference
-
 CASES=["base","empty","no_receiver","relation_receiver","unnamed_receiver","empty_receiver_name","same_node",
        "wrong_kind","no_relation","unnamed_branch","empty_label","target_name","receiver_name","case_sensitive",
        "whitespace_name","wrong_junction","wrong_rejoin","missing_receiver_way","empty_path","wrong_path_end",
        "reverse_path","no_connections","reverse_roles","missing_outlet","missing_inlet","wrong_role_case",
        "duplicate_roles","intermediate_role","string_node","float_node","boolean_node","null_node","large_ids",
        "duplicate_object","duplicate_value","two_donors","invalid_before","invalid_after","oversized_node"]
-
 
 def case_data(case):
     source,mouth=1,2;receiver=MouthReceiver("way",100,"Oker","river");name="Eckergraben"
@@ -73,90 +68,6 @@ def case_data(case):
         branches=[other,b] if case=="invalid_before" else [b,other]
     return branches,source,mouth,receiver,name
 
-
-def select(args,backend="python",command=None):
-    return hydrology.terminal_diversion_donor(*args,backend=backend,rust_command=command)
-
-
-@pytest.mark.parametrize("case",CASES)
-@pytest.mark.parametrize("backend",["rust","compare"])
-def test_exact_donor_identity(case,backend,worker):
-    args=case_data(case);before=deepcopy([[asdict(b) for b in args[0]],asdict(args[3]) if args[3] else None])
-    assert select(args,backend,worker) is select(args)
-    assert [[asdict(b) for b in args[0]],asdict(args[3]) if args[3] else None]==before
-
-
-def test_native_keeps_original_branch_and_all_unserialized_fields(worker,monkeypatch):
-    args=case_data("invalid_before");branch=args[0][1]
-    branch.side_tributaries=[RiverBranch(99,"tributary","Nebenbach",5,1.)]
-    branch.qa_flags=["keep"];branch.river_id="QKEEP"
-    def forbidden(*args,**kwargs):raise AssertionError("Python donor classifier executed")
-    monkeypatch.setattr(hydrology,"terminal_diversion_donor_python",forbidden)
-    actual=select(args,"rust",worker)
-    assert actual is branch and actual.side_tributaries is branch.side_tributaries
-    assert actual.qa_flags==["keep"] and actual.river_id=="QKEEP"
-
-
-def capture_request(monkeypatch):
-    captured=[]
-    def capture(command,mode,r,timeout,**kwargs):captured.append(deepcopy(r));return None
-    monkeypatch.setattr(transfer_donor,"_run",capture);select(case_data("base"),"rust","mock")
-    return captured[0]
-
-
-@pytest.mark.parametrize("change",["schema","extra","bool_id","branch_extra","receiver_extra","role_type","node_array"])
-def test_request_rejection(change,worker,monkeypatch):
-    r=capture_request(monkeypatch)
-    if change=="schema":r["schema_version"]=0
-    if change=="extra":r["extra"]=1
-    if change=="bool_id":r["source_node_id"]=True
-    if change=="branch_extra":r["branches"][0]["extra"]=1
-    if change=="receiver_extra":r["mouth_receiver"]["extra"]=1
-    if change=="role_type":r["branches"][0]["connections"][0]["role"]=True
-    if change=="node_array":r["branches"][0]["connections"][0]["node_id"]=[1]
-    p=subprocess.run([worker,"--transfer-donor"],input=json.dumps(r),text=True,capture_output=True)
-    assert p.returncode!=0 and not p.stdout
-
-
-@pytest.mark.parametrize("change",["schema","bool_schema","extra","not_list","out_of_range","negative","bool_candidate",
-                                   "duplicate","unordered","bool_donor","mismatched_donor","ambiguous_selection","unsupported_evidence"])
-def test_response_rejection(change,monkeypatch):
-    args=case_data("invalid_before");response={"schema_version":1,"candidate_indices":[1],"donor_index":1}
-    if change=="schema":response["schema_version"]=0
-    if change=="bool_schema":response["schema_version"]=True
-    if change=="extra":response["extra"]=1
-    if change=="not_list":response["candidate_indices"]={}
-    if change=="out_of_range":response["candidate_indices"]=[9]
-    if change=="negative":response["candidate_indices"]=[-1]
-    if change=="bool_candidate":response["candidate_indices"]=[True]
-    if change=="duplicate":response["candidate_indices"]=[1,1]
-    if change=="unordered":args=case_data("duplicate_object");response["candidate_indices"]=[1,0]
-    if change=="bool_donor":response["donor_index"]=True
-    if change=="mismatched_donor":response["donor_index"]=None
-    if change=="ambiguous_selection":args=case_data("duplicate_object");response["candidate_indices"]=[0,1]
-    if change=="unsupported_evidence":response={"schema_version":1,"candidate_indices":[0],"donor_index":0}
-    def corrupt(command,mode,r,timeout,*,decoder):return decoder(response)
-    monkeypatch.setattr(transfer_donor,"_run",corrupt)
-    with pytest.raises(ValueError):select(args,"rust","mock")
-
-
-def test_compare_detects_missing_match_without_mutation(monkeypatch):
-    args=case_data("base");before=deepcopy(asdict(args[0][0]))
-    def corrupt(command,mode,r,timeout,*,decoder):return decoder({"schema_version":1,"candidate_indices":[],"donor_index":None})
-    monkeypatch.setattr(transfer_donor,"_run",corrupt)
-    with pytest.raises(ValueError,match="mismatch"):select(args,"compare","mock")
-    assert asdict(args[0][0])==before
-
-
-def test_python_default_and_native_failure(monkeypatch):
-    args=case_data("base")
-    def forbidden(*args,**kwargs):raise AssertionError("unexpected native execution")
-    monkeypatch.setattr(transfer_donor,"_run",forbidden);assert select(args) is args[0][0]
-    monkeypatch.undo()
-    for backend,command in [("unknown",None),("rust","/nonexistent/worker")]:
-        with pytest.raises(ValueError):select(args,backend,command)
-
-
 def full_dataset(case="base"):
     d=OsmDataset()
     for n,(x,y) in {1:(10.,51.01),2:(10.,51.),10:(10.01,51.005),11:(10.,50.99)}.items():d.nodes[n]=OsmNode(n,x,y)
@@ -168,41 +79,3 @@ def full_dataset(case="base"):
     if case=="same_name":d.relations[900].tags["name"]="Überleitung"
     return d
 
-
-@pytest.mark.parametrize("case",["base","reversed","same_name"])
-def test_real_pbf_full_model(case,worker,osmium,tmp_path):
-    d=full_dataset(case)
-    pbf=fixtures.pbf_fixtures.make_pbf(d.to_overpass_json(),tmp_path/"donor.pbf",osmium)
-    loaded=fixtures.load_pbf_dataset(pbf,osmium,fixtures.REGIONAL_FILTER_EXPRESSIONS)
-    graph=fixtures.build_graph(loaded,"QMAIN");expected=fixtures.build_river_model(loaded,graph,"QMAIN")
-    if case=="base":assert expected.source_donor.object_type=="relation" and expected.source_donor.osm_id==900
-    for backend in ["rust","compare"]:
-        actual=fixtures.build_river_model(loaded,graph,"QMAIN",donor_backend=backend,rust_command=worker)
-        assert actual.as_dict()==expected.as_dict()
-
-
-def test_full_model_without_python_donor_classifier(worker,monkeypatch):
-    d=full_dataset();graph=fixtures.build_graph(d,"QMAIN");expected=fixtures.build_river_model(d,graph,"QMAIN")
-    assert expected.source_donor.osm_id==900 and not expected.branches
-    def forbidden(*args,**kwargs):raise AssertionError("Python donor classifier executed")
-    monkeypatch.setattr(hydrology,"terminal_diversion_donor_python",forbidden)
-    actual=fixtures.build_river_model(d,graph,"QMAIN",donor_backend="rust",rust_command=worker)
-    assert actual.as_dict()==expected.as_dict()
-
-
-@pytest.mark.parametrize("name,filename,rid,old",reference.CASES)
-@pytest.mark.parametrize("backend",["rust","compare"])
-def test_frozen_models(name,filename,rid,old,backend,worker):
-    d=reference.load_case(filename,old)
-    if name=="equal_paths":del d.ways[13]
-    frozen=json.loads((fixtures.ROOT/"tests/fixtures/graph_reference.json").read_text())
-    actual=reference.snapshot(d,rid,donor_backend=backend,rust_command=worker)
-    assert reference.differences(frozen["cases"][name]["output"],actual)==[]
-
-
-@pytest.mark.parametrize("case",["no_command","record"])
-def test_reference_cli_guard(case,tmp_path):
-    path=tmp_path/"ref.json";args=["--check",str(fixtures.ROOT/"tests/fixtures/graph_reference.json"),"--donor-backend","rust"]
-    if case=="record":args=["--record",str(path),"--donor-backend","compare","--rust-command","unused"]
-    p=subprocess.run([sys.executable,str(fixtures.ROOT/"scripts/check-graph-reference.py"),*args],text=True,capture_output=True)
-    assert p.returncode==2 and not path.exists()

@@ -4,16 +4,14 @@ Die [operativen Einstiegspunkte](native-operational-build.md) beschreiben die
 Konfiguration für `make build`, `make incremental` und den öffentlichen Upload
 sowie den separaten Python-Catchment-Schritt.
 
-`riverfahrplan-regional-build` verwendet standardmäßig Rust und verbindet den bestehenden
-CLI-Einstieg mit dem zusammenhängenden Rust-Build. Python übersetzt Optionen
+`riverfahrplan-regional-build` verbindet den bestehenden CLI-Einstieg mit dem
+Rust-Build. Python übersetzt Optionen
 und liest den Abschlussbericht; PBF-Import, Auswahl, Index, Fingerprints,
 Review-State, Modelle und vollständige Website-Veröffentlichung laufen in Rust.
 Der installierte Einstieg verwendet `regional_cli.main`. Parser und gemeinsame
-Optionswerte liegen unabhängig vom alten Build in `regional_cli.py` und
-`build_options.py`; die Host-/cgroup-RAM-Erkennung liegt in `system_memory.py`.
-Der Rust-Modus importiert weder `regional.py` noch Python-Graph, Hydrologie,
-Pipeline, Renderer, NetworkX, Shapely oder PyProj. Sein CLI-Adapter benötigt nur
-die Python-Standardbibliothek und startet den vorhandenen nativen Worker.
+Optionswerte liegen in `regional_cli.py` und `build_options.py`. Die Host- und
+cgroup-RAM-Erkennung liegt in `system_memory.py`. Der CLI-Adapter benötigt die
+Python-Standardbibliothek und startet den nativen Worker.
 
 Nach Übernahme der neuen Konsolen-Zuordnung die bestehende Installation einmal
 aktualisieren (in derselben virtuellen Umgebung wie bisher):
@@ -22,17 +20,8 @@ aktualisieren (in derselben virtuellen Umgebung wie bisher):
 python -m pip install -e .
 ```
 
-Ein Rust-Neubau ist nicht erforderlich; native Gewässer-Checkpoints bleiben
-gültig. Als Moduleinstieg steht auch `python -m riverfahrplan.regional_cli` bereit.
-`regional.main`, `regional.make_parser` und die bisherigen privaten RAM-/Jobs-
-Hilfsnamen bleiben als Kompatibilitätsimporte erhalten. Ein ausdrücklicher Import
-des alten Moduls lädt weiterhin dessen Abhängigkeiten.
-
-Erst `--build-engine python` lädt den bisherigen Regional-Build. Seine
-Verarbeitung und Optionen bleiben erhalten. Die Python-Algorithmen und die
-gemeinsamen Paketabhängigkeiten werden in diesem Schritt nicht entfernt:
-Referenzpfade und geeignete Helfer verwenden sie weiterhin. Die Entkopplung ist
-kein Nachweis einer zusätzlichen Beschleunigung des eigentlichen Rust-Builds.
+Build und Installation des Workers beschreibt das [Laufzeitprofil](native-runtime-profile.md).
+Als Moduleinstieg steht auch `python -m riverfahrplan.regional_cli` bereit.
 
 ```sh
 riverfahrplan-regional-build --build-engine rust \
@@ -46,10 +35,8 @@ riverfahrplan-regional-build --build-engine rust \
 Installation und Hostkonfiguration: [nativer Einstieg](native-runtime-profile.md).
 Der öffentliche Ordner ist **`dist-region/site/`**. Der übergeordnete Ordner
 enthält native Checkpoints und den Build-Report und wird nicht als Website
-ausgeliefert. `--build-engine python` wählt den Python-Referenz-/Fallbackpfad
-ausdrücklich. Für `scripts/build.sh`, Make und Upload ist `BUILD_ENGINE=rust` ebenfalls
-Standard; `BUILD_ENGINE=python` erhält den bisherigen Python-Betrieb. Fehlende
-native Laufzeitoptionen führen zu einem Fehler, nicht zu einem stillen Fallback.
+ausgeliefert. In bestehenden Konfigurationen mit einer expliziten Build-Engine
+`BUILD_ENGINE=rust` setzen. Fehlende native Laufzeitoptionen führen zu einem Fehler.
 
 Mehrere PBFs und `--wikidata-id` mit Q-, R- oder W-Kennungen sind wie bisher möglich.
 Explizite IDs überstimmen die automatische Zielauswahl; eine zusätzlich
@@ -75,7 +62,6 @@ zusätzlich Speicher. `retained dataset byte estimate limit exceeded` meldet die
 interne Schätzgrenze, keinen nachgewiesenen Betriebssystem-Speichermangel.
 Die Automatik ersetzt die für DACH zu kleine feste 2048-MiB-Vorgabe; ein vollständiger
 DACH-Build auf einem 30-GiB-Rechner ist damit noch nicht abgenommen.
-Im Python-Steuerungspfad bedeutet `auto` weiterhin 2048 MiB je nativem Worker.
 Der direkte Rust-Binary-Aufruf behält seine numerische Vorgabe von 6144 MiB;
 die hier beschriebene Automatik gehört zum regionalen CLI und Make.
 
@@ -97,10 +83,9 @@ immer Fehler. Der direkte Rust-Aufruf verwendet weiterhin seinen Exit-2-Vertrag.
 Standard ist dieselbe externe Datei wie bisher:
 `dist-region-review-state.json` neben dem Ausgabeordner. `--review-state` kann
 einen anderen expliziten Pfad wählen. Die Datei muss außerhalb des nativen
-Ausgabeordners liegen; Symlinks werden abgewiesen. Native Schreiber sperren eine
-benachbarte `.lock`-Datei. Python- und Rust-Builds dürfen denselben Prüfstand
-nicht gleichzeitig schreiben; die bisherige Python-Klasse verwendet diese
-native Sperre nicht.
+Ausgabeordners liegen. Für bestehende Prüfstände akzeptiert der CLI reguläre
+Dateien und weist Symlinks ab. Rust sperrt beim Schreiben eine benachbarte
+`.lock`-Datei.
 
 Die bestehenden Entscheidungen aus `build_deferrals.DEFERRALS` werden durch
 den Entwicklungs-Exporter in das native Profil aufgenommen. Im regionalen
@@ -109,8 +94,8 @@ mit `--review-state DATEI`. Ohne diese Option bleibt sein bisheriger Vertrag
 erhalten. Schema-127-Pläne können ein optionales `review`-Objekt mit
 `state_path` und einer `decisions`-Map aus Kategorie und Begründung tragen.
 
-Der Datenfingerprint ist identisch zu `DatasetFingerprints.signature` auf dem
-indizierten Teildatensatz mit leeren Links und `{"review_schema":1}`.
+Rust berechnet den Datenfingerprint aus dem indizierten Teildatensatz mit
+leeren Links und `{"review_schema":1}`.
 Bestehende Schema-1-Baselines werden unverändert gelesen. Eine erste Baseline
 wird atomar gespeichert, bevor der Build fortfährt. Eine Datenänderung ergibt
 `review_required` und überschreibt die bestätigte Baseline nicht. Unveränderte
@@ -137,10 +122,9 @@ Im direkten nativen Aufruf ist `--jobs` alternativ zu `--workers` möglich.
 Ohne `--jobs` bleibt dessen bisheriger Standard unverändert.
 `--publication-bbox` ergänzt dort den Katalogfilter für explizite IDs.
 
-Der native Bericht enthält native Stufenzeiten; die bisherigen Python-
-`build-metrics.json`-Dateien werden in diesem Modus nicht erzeugt. Vollständige
-regionale Betriebsabnahme, Umschaltung der operativen Standardkonfiguration und
-kontrollierter Gesamtzeit-/Speichervergleich bleiben anschließende Arbeit.
+Der Build-Report enthält die nativen Stufenzeiten. Die operative Abnahme und
+die historischen Vergleichsmessungen sind unter
+[Build und Upload](native-operational-build.md) dokumentiert.
 
 ## Abnahme vom 21. Oktober 2026
 
@@ -195,7 +179,8 @@ zusätzliche Python-Unterprozesse sind im nativen Ablauf per PATH gesperrt.
 Die Zeiten sind einzelne Funktionsläufe, kein allgemeiner Performance-/RSS-
 Nachweis. Linux ist geprüft; eine FreeBSD-Betriebsabnahme ist nicht erfolgt.
 
-Reproduktion: `PYTHONPATH=src python scripts/check-native-regional-cli.py --help`.
+Die damalige Reproduktion verwendete `scripts/check-native-regional-cli.py`
+aus dem oben genannten Abnahmestand.
 
 ## Große automatische Auswahlen und laufende Diagnose
 

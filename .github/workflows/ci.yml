@@ -47,7 +47,8 @@ jobs:
           riverfahrplan-manifest --help
           riverfahrplan-catalogue --help
           riverfahrplan-regional-build --help
-      - run: python -m pytest -q
+      # Functional tests run above with Rust on every supported Python version.
+      # This job checks packaging and CLI help without a Rust installation.
       - run: bash scripts/smoke-test-wheel.sh
       - run: |
           for script in scripts/*.sh; do bash -n "$script"; done

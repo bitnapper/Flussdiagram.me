@@ -14,11 +14,7 @@ elif [ -n "${RIVERFAHRPLAN_CONFIG-}" ]; then
 fi
 : "${BUILD_OUTPUT=dist-germany}"
 : "${BUILD_ENGINE=rust}"
-if [ "$BUILD_ENGINE" = rust ]; then
-    : "${BUILD_JOBS=auto}"
-else
-    : "${BUILD_JOBS=14}"
-fi
+: "${BUILD_JOBS=auto}"
 : "${BUILD_NATIVE_CACHE_MIB=auto}"
 : "${BUILD_RUST_COMMAND=}"
 : "${BUILD_RUNTIME_CONFIG=}"
