@@ -10,11 +10,11 @@ from test_river_render_plan_rust import options
 VARIANTS = ['plain', 'nested', 'tiny', 'equal_span', 'same_id', 'crowded', 'branch_left', 'branch_right', 'shared']
 
 def interaction_model(variant):
-    model = passage_model('nested' if variant == 'crowded' else 'plain' if variant.startswith('branch_') or variant == 'shared' else variant)
+    model = passage_model('nested' if variant == 'crowded' else 'plain' if variant.startswith('branch_') or variant=='shared' else variant)
     if variant == 'crowded':
-        model.events = [RiverEvent(800 + i, 3.0 + i * 0.25, 'weir', 'Sehr langer Ereignisname MW 🦕 & Name ' * 3) for i in range(12)]
+        model.events = [RiverEvent(800+i, 3.+i*.25, 'weir', 'Sehr langer Ereignisname MW 🦕 & Name '*3) for i in range(12)]
     if variant.startswith('branch_'):
-        model.branches = [RiverBranch(700, 'tributary', 'Zufluss', 701, 4.0, side=variant.removeprefix('branch_'))]
+        model.branches = [RiverBranch(700, 'tributary', 'Zufluss', 701, 4., side=variant.removeprefix('branch_'))]
     if variant == 'shared':
         model.passages.extend([model.passages[0], deepcopy(model.passages[0])])
     return model

@@ -11,12 +11,8 @@ from test_area_file_enrichment import encoded
 from test_retained_area_index import threads
 
 class ForbiddenNodes:
-
-    def __contains__(self, key):
-        raise AssertionError('Python coordinate lookup')
-
-    def __getitem__(self, key):
-        raise AssertionError('Python coordinate lookup')
+    def __contains__(self, key): raise AssertionError('Python coordinate lookup')
+    def __getitem__(self, key): raise AssertionError('Python coordinate lookup')
 
 def import_nodes(session, dataset):
     session.import_dataset('source', OsmDataset(nodes=deepcopy(dataset.nodes)))

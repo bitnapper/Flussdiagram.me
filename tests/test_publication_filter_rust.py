@@ -7,4 +7,5 @@ worker = fixtures.worker
 reference = fixtures.reference
 
 def branch():
-    return RiverBranch(10, 'side_stream', 'Canal', 1, 0.0, rejoin_node_id=3, relation_id=20, connections=[{'node_id': 1}, {'node_id': 3}])
+    return RiverBranch(10, "side_stream", "Canal", 1, 0., rejoin_node_id=3,
+                       relation_id=20, connections=[{"node_id": 1}, {"node_id": 3}])

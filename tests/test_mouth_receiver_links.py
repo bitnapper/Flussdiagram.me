@@ -6,7 +6,13 @@ from riverfahrplan.model import RiverBranch, MouthReceiver, RiverModel
 from native_test_api import SVG_LAYOUT_PRESETS, render_svg
 
 def receiver_model():
-    return RiverModel(wikidata_id='Q2138905', name='Rehberger Graben', mouth_node_id=2356937194, source_node_id=1, main_length_km=7.23, main_path=[2356937194, 1], mouth_receiver=MouthReceiver('way', 127948762, 'Gesehr Wasserlauf', 'drain', 'right'), branches=[RiverBranch(way_id=127948762, kind='transfer', label='Gesehr Wasserlauf', junction_node_id=2356937194, junction_km=0, side='left', relation_id=3019351, river_id='R3019351', path_node_ids=[2356937194, 2], transfer_role='source')])
+    return RiverModel(wikidata_id='Q2138905', name='Rehberger Graben',
+        mouth_node_id=2356937194, source_node_id=1, main_length_km=7.23,
+        main_path=[2356937194, 1],
+        mouth_receiver=MouthReceiver('way', 127948762, 'Gesehr Wasserlauf', 'drain', 'right'),
+        branches=[RiverBranch(way_id=127948762, kind='transfer', label='Gesehr Wasserlauf',
+            junction_node_id=2356937194, junction_km=0, side='left', relation_id=3019351,
+            river_id='R3019351', path_node_ids=[2356937194, 2], transfer_role='source')])
 
 @pytest.mark.parametrize('preset', list(SVG_LAYOUT_PRESETS))
 @pytest.mark.parametrize('mode', ['host', 'direct', 'standalone', 'none'])
@@ -19,10 +25,11 @@ def test_osm_receiver_link_preserved_without_duplicate_arm(tmp_path, preset, mod
     render_svg(model, target, layout_preset=preset, waterway_link_mode=mode)
     svg = target.read_text()
     root = ET.fromstring(svg)
-    groups = [element for element in root.iter() if element.get('data-wikidata-id' if river_id.startswith('Q') else 'data-river-id') == river_id and 'waterway-link' in element.get('class', '')]
+    groups = [element for element in root.iter() if element.get('data-wikidata-id' if river_id.startswith('Q') else 'data-river-id') == river_id
+              and 'waterway-link' in element.get('class', '')]
     assert len(groups) == (0 if mode == 'none' else 1)
     if groups:
-        assert any((e.get('id') == 'mouth-receiver-line' for e in groups[0].iter()))
+        assert any(e.get('id') == 'mouth-receiver-line' for e in groups[0].iter())
         if mode in {'direct', 'standalone'}:
             suffix = '-standalone' if mode == 'standalone' else ''
             assert groups[0].get('href') == f'{river_id}{suffix}.svg'
@@ -57,7 +64,7 @@ def test_do_not_guess_receiver_links(tmp_path, mismatch):
     target = tmp_path / 'river.svg'
     render_svg(model, target, waterway_link_mode='host')
     root = ET.fromstring(target.read_text())
-    receiver = next((e for e in root.iter() if e.get('id') == 'mouth-receiver-way-127948762'))
+    receiver = next(e for e in root.iter() if e.get('id') == 'mouth-receiver-way-127948762')
     parents = {child: parent for parent in root.iter() for child in parent}
     assert 'waterway-link' not in parents[receiver].get('class', '')
 
@@ -103,6 +110,7 @@ def test_receiver_identity_works_without_retained_branch(tmp_path):
     model = receiver_model()
     model.mouth_receiver.river_id = 'R3019351'
     model.branches.clear()
+    # New metadata survives JSON; old JSON without added fields stays readable.
     model = RiverModel.from_dict(model.as_dict())
     target = tmp_path / 'river.svg'
     render_svg(model, target, waterway_link_mode='host')

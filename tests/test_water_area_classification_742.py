@@ -22,8 +22,9 @@ def test_canal_surface_never_becomes_a_standing_water_model(location, relation):
     model = build_river_model(data, build_graph(data, 'Q1'), 'Q1')
     assert model.source_waterbody is None and model.mouth_receiver is None
     assert model.passages == []
-    assert not any((event.kind in {'waterbody', 'fish_pass'} for event in model.events))
-    assert not any((event.kind in {'waterbody', 'fish_pass'} for branch in model.branches for event in branch.side_events))
+    assert not any(event.kind in {'waterbody', 'fish_pass'} for event in model.events)
+    assert not any(event.kind in {'waterbody', 'fish_pass'}
+                   for branch in model.branches for event in branch.side_events)
     worker = os.environ.get('RIVERFAHRPLAN_TEST_RUST_COMMAND')
     if worker:
         with RustWorkerSession(worker) as session:
@@ -33,8 +34,11 @@ def test_canal_surface_never_becomes_a_standing_water_model(location, relation):
             assert session.get('model', pointer='/source_waterbody') is None
             assert session.get('model', pointer='/mouth_waterbody') is None
             assert session.get('model', pointer='/passages') == []
-            assert not any((event['kind'] in {'waterbody', 'fish_pass'} for event in session.get('model', pointer='/projected_events')))
+            assert not any(event['kind'] in {'waterbody', 'fish_pass'}
+                           for event in session.get('model', pointer='/projected_events'))
             if location == 'side':
                 for stage in ['connections', 'transfers', 'side_networks', 'branches']:
                     getattr(session, 'dataset_model_' + stage)('data', 'model', save_as='model')
-                assert not any((event['kind'] in {'waterbody', 'fish_pass'} for branch in session.get('model', pointer='/branches') for event in branch['side_events']))
+                assert not any(event['kind'] in {'waterbody', 'fish_pass'}
+                               for branch in session.get('model', pointer='/branches')
+                               for event in branch['side_events'])

@@ -15,8 +15,7 @@ from riverfahrplan.osm import OsmDataset, OsmNode, OsmWay, OsmRelation
 
 def module(name, filename):
     spec = importlib.util.spec_from_file_location(name, Path(__file__).with_name(filename))
-    result = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(result)
+    result = importlib.util.module_from_spec(spec); spec.loader.exec_module(result)
     return result
 fixtures = module('projection_graph_fixtures', 'test_graph_rust.py')
 reference = fixtures.reference

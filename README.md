@@ -492,18 +492,34 @@ Die Fließmarkierung ist von der eigentlichen Gewässerlinie getrennt und besitz
 
 Alle übrigen Fließmarkierungen lassen sich entsprechend über `.flow-indicator`, `.flow-indicator-tributary`, `.flow-indicator-distributary`, `.flow-indicator-side-stream` und `.flow-indicator-mouth-receiver` anpassen. Seitennetze besitzen zusätzlich `.flow-indicator-side-stream-outlet`, `.flow-indicator-side-stream-inlet` und `.flow-indicator-side-stream-spine`.
 
-Farben und Abschnittsbreiten des Musters werden zentral im CSS festgelegt:
+Die Richtungspalette wird in `src/riverfahrplan/styles/default.css` über CSS-Variablen festgelegt: Blau für den Hauptlauf, Grün für Zuflüsse und Quellgewässer sowie Ocker für Abflüsse und Mündungsgewässer. Fließgewässer und stehende Gewässer verwenden dieselbe Palette. Die vollständige Zuordnung beschreibt [Farben der Gewässerdiagramme](docs/diagram-colors.md).
+
+Eigene Stylesheets können die Farben für Hell- und Dunkelmodus überschreiben:
 
 ```css
-.river,.branch,.mouth-receiver-line {
-    stroke: #1769aa; /* erste Farbe */
+:root {
+    --flow-main: #087ea0;
+    --flow-inflow: #21875b;
+    --flow-outflow: #b76814;
+    --flow-chevron: #fff;
 }
 
-.flow-chevron-band {
-    stroke: #8fd0ee;          /* zweite Farbe */
-    stroke-dasharray: 4 16;   /* Breite zweite Farbe, Breite erste Farbe */
+@media (prefers-color-scheme: dark) {
+    :root {
+        --flow-main: #52cbe7;
+        --flow-inflow: #83dbab;
+        --flow-outflow: #ffc26d;
+        --flow-chevron: #12232e;
+    }
+}
+
+.flow-chevron {
+    fill: var(--flow-chevron);
+    stroke: none;
 }
 ```
+
+Die Chevrons werden als SVG-`pattern` wiederholt. Ihre Form und ihr Wiederholungsabstand entstehen im Renderer; `stroke-dasharray` steuert das Chevronmuster nicht. Einzelheiten stehen unter [Wiederverwendete SVG-Grafiken](docs/svg-paint-reuse.md).
 
 Die überlagerte zweite Farbe wird auf exakt dieselbe Linienbreite wie das jeweilige Gewässer begrenzt. Dadurch bleibt das Muster bei Hauptlauf, Zu- und Abflüssen sowie beim linearen Mündungsgewässer randlos.
 

@@ -9,7 +9,10 @@ from riverfahrplan import radial_svg_rust as native
 from test_graph_rust import worker
 
 def body(count=1):
-    return {'name': 'See', 'river_id': 'W1', 'center': [10.0, 51.0], 'area_m2': 100, 'waterbody_kind': 'lake', 'ports': [{'name': f'Gewässer {i}', 'river_id': f'R{i + 1}', 'direction': 'unknown', 'lon': 10 + i * 0.003, 'lat': 51 + i % 3 * 0.002} for i in range(count)]}
+    return {'name': 'See', 'river_id': 'W1', 'center': [10., 51.], 'area_m2': 100,
+            'waterbody_kind': 'lake', 'ports': [
+                {'name': f'Gewässer {i}', 'river_id': f'R{i+1}', 'direction': 'unknown',
+                 'lon': 10 + i * .003, 'lat': 51 + (i % 3) * .002} for i in range(count)]}
 
 @pytest.mark.parametrize('control', ['\x00', '\x0b', '\x0c', '\x1f'])
 def test_invalid_xml_text_cannot_replace_existing_svg(control, worker, tmp_path):

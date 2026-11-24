@@ -9,7 +9,13 @@ from riverfahrplan.osm import OsmDataset, OsmNode, OsmWay, OsmRelation
 from native_test_api import SVG_LAYOUT_PRESETS, render_svg
 
 def dataset():
-    return OsmDataset(nodes={1: OsmNode(1, 10, 51), 2: OsmNode(2, 10, 50.999), 3: OsmNode(3, 10, 50.998), 4: OsmNode(4, 10.001, 50.999)}, ways={10: OsmWay(10, [1, 2], {'waterway': 'canal', 'name': 'Rehberger Graben', 'wikidata': 'Q2138905'}), 20: OsmWay(20, [2, 3], {'waterway': 'drain', 'name': 'Gesehr Wasserlauf', 'wikidata': 'Q141638649'})}, relations={534574: OsmRelation(534574, {'type': 'waterway', 'waterway': 'canal', 'wikidata': 'Q2138905'}, [{'type': 'way', 'ref': 10}])})
+    return OsmDataset(
+        nodes={1: OsmNode(1, 10, 51), 2: OsmNode(2, 10, 50.999),
+               3: OsmNode(3, 10, 50.998), 4: OsmNode(4, 10.001, 50.999)},
+        ways={10: OsmWay(10, [1, 2], {'waterway': 'canal', 'name': 'Rehberger Graben', 'wikidata': 'Q2138905'}),
+              20: OsmWay(20, [2, 3], {'waterway': 'drain', 'name': 'Gesehr Wasserlauf', 'wikidata': 'Q141638649'})},
+        relations={534574: OsmRelation(534574, {'type': 'waterway', 'waterway': 'canal', 'wikidata': 'Q2138905'},
+                                      [{'type': 'way', 'ref': 10}])})
 
 def test_both_directions_use_the_same_continuation_port_without_changing_mainflow():
     ds = dataset()
@@ -74,12 +80,16 @@ def test_zero_km_is_beside_the_continuation(tmp_path, preset):
 
 @pytest.mark.parametrize('preset', list(SVG_LAYOUT_PRESETS))
 def test_source_junction_km_is_shared_only_with_a_visible_named_inflow(tmp_path, preset):
-    river = RiverModel('Q1', 'Kanal', 1, 2, 1.2, [1, 2], events=[RiverEvent(node_id=2, kind='source', km=1.2, label='')], branches=[RiverBranch(way_id=10, kind='tributary', label='Quellbach', junction_node_id=2, junction_km=1.2, side='left')])
+    river = RiverModel('Q1', 'Kanal', 1, 2, 1.2, [1, 2],
+        events=[RiverEvent(node_id=2, kind='source', km=1.2, label='')],
+        branches=[RiverBranch(way_id=10, kind='tributary', label='Quellbach',
+                             junction_node_id=2, junction_km=1.2, side='left')])
     output = tmp_path / 'river.svg'
     render_svg(river, output, layout_preset=preset)
     root = ET.fromstring(output.read_text())
-    assert not any((e.get('id') == 'event-label-node-2' for e in root.iter()))
-    assert any(('1.2 km' in ''.join(e.itertext()) for e in root.iter() if e.get('id') == 'branch-label-way-10'))
+    assert not any(e.get('id') == 'event-label-node-2' for e in root.iter())
+    assert any('1.2 km' in ''.join(e.itertext()) for e in root.iter()
+               if e.get('id') == 'branch-label-way-10')
     river.branches[0].label = None
     render_svg(river, output, layout_preset=preset)
     assert 'id="event-label-node-2"' in output.read_text()

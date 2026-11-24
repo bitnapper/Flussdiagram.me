@@ -21,16 +21,12 @@ def test_manifest_cli_missing_default_worker_preserves_output(tmp_path, monkeypa
     with pytest.raises(SystemExit):manifest.main(['--output', str(output), '--backend', 'python'])
     assert output.read_bytes()==b'existing'
 
-@pytest.mark.parametrize('corruption', ['schema', 'mode', 'entry_count', 'extra'])
+@pytest.mark.parametrize("corruption", ["schema", "mode", "entry_count", "extra"])
 def test_invalid_worker_requests(corruption, worker, tmp_path):
-    payload = {'schema_version': 48, 'mode': 'build', 'case_dirs': [], 'base_dir': str(tmp_path), 'generator_version': '0.1.0'}
-    if corruption == 'schema':
-        payload['schema_version'] = 47
-    if corruption == 'mode':
-        payload['mode'] = 'invalid'
-    if corruption == 'entry_count':
-        payload['mode'] = 'entry'
-    if corruption == 'extra':
-        payload['extra'] = True
-    result = subprocess.run([str(worker), '--manifest'], input=json.dumps(payload), text=True, capture_output=True)
+    payload = {"schema_version": 48, "mode": "build", "case_dirs": [], "base_dir": str(tmp_path), "generator_version": "0.1.0"}
+    if corruption == "schema": payload["schema_version"] = 47
+    if corruption == "mode": payload["mode"] = "invalid"
+    if corruption == "entry_count": payload["mode"] = "entry"
+    if corruption == "extra": payload["extra"] = True
+    result = subprocess.run([str(worker), "--manifest"], input=json.dumps(payload), text=True, capture_output=True)
     assert result.returncode != 0

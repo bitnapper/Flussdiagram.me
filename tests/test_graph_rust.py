@@ -29,5 +29,5 @@ def osmium():
     return value
 import test_catalogue_pbf as pbf_fixtures
 
-ROOT=Path(__file__).parents[1]
+ROOT = Path(__file__).parents[1]
 from native_test_api import build_graph,build_river_model

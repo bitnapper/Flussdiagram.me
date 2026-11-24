@@ -11,15 +11,17 @@ from riverfahrplan.resources import default_web_dir
 
 def fixture():
     dataset = OsmDataset()
-    for ident, (lon, lat) in enumerate([(10, 51), (10.01, 51), (10.02, 51), (10.004, 50.999), (10.016, 50.999), (10.016, 51.001), (10.004, 51.001)], 1):
-        dataset.nodes[ident] = OsmNode(ident, lon, lat)
-    dataset.ways[10] = OsmWay(10, [1, 2, 3], {'waterway': 'stream', 'name': 'Bach', 'wikidata': 'Q1'})
-    dataset.ways[20] = OsmWay(20, [4, 5, 6, 7, 4], {'natural': 'water', 'water': 'lake', 'name': 'See', 'wikidata': 'Q2'})
+    for ident, (lon,lat) in enumerate([(10,51),(10.01,51),(10.02,51),
+                                     (10.004,50.999),(10.016,50.999),(10.016,51.001),(10.004,51.001)],1):
+        dataset.nodes[ident] = OsmNode(ident,lon,lat)
+    dataset.ways[10] = OsmWay(10,[1,2,3],{'waterway':'stream','name':'Bach','wikidata':'Q1'})
+    dataset.ways[20] = OsmWay(20,[4,5,6,7,4],{'natural':'water','water':'lake','name':'See','wikidata':'Q2'})
     return dataset
 
 
 def test_waterbody_cli_uses_one_configured_rust_session(tmp_path, monkeypatch):
     from riverfahrplan import connected_waterbodies, web_assets, worker_session
+
     worker = object()
     calls = []
 
@@ -28,14 +30,15 @@ def test_waterbody_cli_uses_one_configured_rust_session(tmp_path, monkeypatch):
         return nullcontext(worker)
 
     def render(output, *, backend, rust_command):
-        assert (output, backend, rust_command) == (tmp_path, 'rust', worker)
+        assert (output, backend, rust_command) == (tmp_path, "rust", worker)
         return 1
-    monkeypatch.setenv('BUILD_RUST_COMMAND', 'configured-worker')
-    monkeypatch.setattr(worker_session, 'RustWorkerSession', session)
-    monkeypatch.setattr(connected_waterbodies, 'refresh_waterbody_diagrams', render)
-    monkeypatch.setattr(web_assets, 'prepare_web_site', lambda *args, **kwargs: ({}, 1))
-    assert web_assets.main([str(tmp_path), '--waterbody-diagrams']) == 0
-    assert calls == ['configured-worker']
+
+    monkeypatch.setenv("BUILD_RUST_COMMAND", "configured-worker")
+    monkeypatch.setattr(worker_session, "RustWorkerSession", session)
+    monkeypatch.setattr(connected_waterbodies, "refresh_waterbody_diagrams", render)
+    monkeypatch.setattr(web_assets, "prepare_web_site", lambda *args, **kwargs: ({}, 1))
+    assert web_assets.main([str(tmp_path), "--waterbody-diagrams"]) == 0
+    assert calls == ["configured-worker"]
 
 def test_geodesic_perimeter_includes_island_shores(worker):
     from shapely.geometry import Polygon, MultiPolygon

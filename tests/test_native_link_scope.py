@@ -4,8 +4,8 @@ import pytest
 from test_native_river_build import execute, worker, osmium, pbf_fixtures, reference
 
 def branch(output):
-    river = json.loads((output / 'rivers/QTEST/river.json').read_bytes())
-    return next((b for b in river['branches'] if b['way_id'] == 200))
+    river = json.loads((output/'rivers/QTEST/river.json').read_bytes())
+    return next(b for b in river['branches'] if b['way_id'] == 200)
 
 def run(worker, plan):
     result = execute(worker, plan)

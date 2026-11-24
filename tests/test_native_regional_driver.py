@@ -15,7 +15,7 @@ def data():
     for item in second['elements']:
         item['id'] += 100000
         if item['type'] == 'node':
-            item['lon'] += 0.1
+            item['lon'] += .1
         if 'nodes' in item:
             item['nodes'] = [node + 100000 for node in item['nodes']]
         for member in item.get('members', []):
@@ -34,7 +34,9 @@ def boundary():
     return result
 
 def artifacts(root):
-    return {str(p.relative_to(root)): p.read_bytes() for p in root.rglob('*') if p.is_file() and (p.name in {'river.json', 'manifest.json', 'catalogue.geojson'} or p.suffix in {'.svg', '.geojson'})}
+    return {str(p.relative_to(root)): p.read_bytes() for p in root.rglob('*')
+            if p.is_file() and (p.name in {'river.json', 'manifest.json', 'catalogue.geojson'}
+                               or p.suffix in {'.svg', '.geojson'})}
 
 def test_retained_model_preserves_source_on_success_and_failure(worker):
     dataset = data()

@@ -14,6 +14,7 @@ from test_retained_model_qa import Writes
 def retained(model):
     value = json.loads(json.dumps(model, default=vars))
     if value['wikidata_id'].startswith(('R', 'W')):
-        value['river_id'] = value['wikidata_id']
-        value['wikidata_id'] = None
-    return {'model': value, 'graph': {'schema_version': 1, 'node_order': [], 'edges': [], 'directed_votes': [], 'main_way_ids': [], 'main_way_parts': None, 'main_edge_keys': [], 'main_edge_order': []}}
+        value['river_id'] = value['wikidata_id']; value['wikidata_id'] = None
+    return {'model': value, 'graph': {'schema_version': 1, 'node_order': [], 'edges': [],
+        'directed_votes': [], 'main_way_ids': [], 'main_way_parts': None,
+        'main_edge_keys': [], 'main_edge_order': []}}

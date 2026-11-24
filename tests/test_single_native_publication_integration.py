@@ -9,4 +9,5 @@ from test_graph_rust import worker
 FIXTURE = Path(__file__).parent / 'fixtures/simple_river.json'
 
 def facts(graph):
-    return PublicationGraph(graph.graph.number_of_nodes(), graph.graph.number_of_edges(), graph.main_way_ids, graph.main_edge_keys)
+    return PublicationGraph(graph.graph.number_of_nodes(), graph.graph.number_of_edges(),
+                            graph.main_way_ids, graph.main_edge_keys)

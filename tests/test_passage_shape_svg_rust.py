@@ -10,45 +10,24 @@ from test_river_render_plan_rust import options
 VARIANTS = ['plain', 'zero', 'tiny', 'reversed', 'outside', 'nested', 'equal_span', 'touching', 'huge', 'same_id']
 
 def passage_model(variant='plain', kind='lake'):
-    p = RiverPassage('way', 123, kind, 'Gewässer MW 🦕 & <Name>', 1, 2, 2.0, 8.0)
-    model = RiverModel('Q1', 'Passagen', 1, 2, 10.0, [], passages=[p])
-    if variant == 'zero':
-        p.upstream_km = p.downstream_km
-    if variant == 'tiny':
-        p.upstream_km = p.downstream_km + 1e-05
-    if variant == 'reversed':
-        p.upstream_km, p.downstream_km = (p.downstream_km, p.upstream_km)
-    if variant == 'outside':
-        p.downstream_km = -2.0
-        p.upstream_km = 12.0
+    p = RiverPassage('way', 123, kind, 'Gewässer MW 🦕 & <Name>', 1, 2, 2., 8.)
+    model = RiverModel('Q1', 'Passagen', 1, 2, 10., [], passages=[p])
+    if variant == 'zero': p.upstream_km = p.downstream_km
+    if variant == 'tiny': p.upstream_km = p.downstream_km + .00001
+    if variant == 'reversed': p.upstream_km, p.downstream_km = p.downstream_km, p.upstream_km
+    if variant == 'outside': p.downstream_km = -2.; p.upstream_km = 12.
     if variant == 'nested':
         for i in range(7):
-            other = deepcopy(p)
-            other.osm_id += i + 1
-            other.downstream_km += (i + 1) * 0.2
-            other.upstream_km -= (i + 1) * 0.2
-            other.label += ' sehr langer Name ' * 3
-            model.passages.append(other)
+            other = deepcopy(p); other.osm_id += i+1
+            other.downstream_km += (i+1)*.2; other.upstream_km -= (i+1)*.2
+            other.label += ' sehr langer Name ' * 3; model.passages.append(other)
     if variant == 'equal_span':
-        other = deepcopy(p)
-        other.osm_id = 99
-        other.object_type = 'relation'
-        model.passages.append(other)
+        other = deepcopy(p); other.osm_id = 99; other.object_type = 'relation'; model.passages.append(other)
     if variant == 'touching':
-        other = deepcopy(p)
-        other.osm_id = 99
-        other.downstream_km = 0.0
-        other.upstream_km = 2.0
-        model.passages.append(other)
-    if variant == 'huge':
-        p.osm_id = 2 ** 90
-        p.object_type = 'relation'
+        other = deepcopy(p); other.osm_id = 99; other.downstream_km = 0.; other.upstream_km = 2.; model.passages.append(other)
+    if variant == 'huge': p.osm_id = 2**90; p.object_type = 'relation'
     if variant == 'same_id':
-        other = deepcopy(p)
-        other.downstream_km = 3.0
-        other.upstream_km = 5.0
-        other.kind = 'pond'
-        model.passages.append(other)
+        other = deepcopy(p); other.downstream_km = 3.; other.upstream_km = 5.; other.kind = 'pond'; model.passages.append(other)
     return model
 
 @pytest.mark.parametrize('preset', ['compact', 'wide', 'metro'])

@@ -8,167 +8,132 @@ from riverfahrplan import catchment_batch as batch, catchments, wikidata_gkz as 
 from riverfahrplan.resources import default_web_dir
 
 def dataset():
-    source = {**catchments.SOURCE, 'retrieved': date.today().isoformat()}
-    features = []
-    for code, name, polygon, ident in [('482', 'Oker', box(10, 51, 12, 52), 1), ('4821', 'Bach', box(10, 51, 11, 52), 2), ('4822', 'Other', box(11, 51, 12, 52), 3)]:
-        features.append({'type': 'Feature', 'properties': {'gkz': code, 'gwz': code, 'gew_name': name, 'objectid': ident}, 'geometry': mapping(polygon)})
-    return {'type': 'FeatureCollection', 'source': source, 'selection': {'where': '1=1', 'geometry': True}, 'features': features}
+    source={**catchments.SOURCE,'retrieved':date.today().isoformat()}
+    features=[]
+    for code,name,polygon,ident in [('482','Oker',box(10,51,12,52),1),('4821','Bach',box(10,51,11,52),2),('4822','Other',box(11,51,12,52),3)]:
+        features.append({'type':'Feature','properties':{'gkz':code,'gwz':code,'gew_name':name,'objectid':ident},'geometry':mapping(polygon)})
+    return {'type':'FeatureCollection','source':source,'selection':{'where':'1=1','geometry':True},'features':features}
 
-def model(qid='Q1', name='Oker', code='482'):
-    tags = {'ref:fgkz': code} if code is not None else {}
-    if qid.startswith('Q'):
-        tags['wikidata'] = qid
-    return {'wikidata_id': qid if qid.startswith('Q') else None, 'river_id': qid if not qid.startswith('Q') else None, 'name': name, 'metadata': {'osm_objects': [{'object_type': 'relation', 'osm_id': 1, 'roles': ['main'], 'tags': tags}]}, 'branches': []}
+def model(qid='Q1',name='Oker',code='482'):
+    tags={'ref:fgkz':code} if code is not None else {}
+    if qid.startswith('Q'):tags['wikidata']=qid
+    return {'wikidata_id':qid if qid.startswith('Q') else None,'river_id':qid if not qid.startswith('Q') else None,'name':name,
+            'metadata':{'osm_objects':[{'object_type':'relation','osm_id':1,'roles':['main'],'tags':tags}]},'branches':[]}
 
-def build(tmp_path, models):
-    output = tmp_path / 'dist'
-    output.mkdir()
-    entries = []
-    for qid, m in models.items():
-        path = output / 'rivers' / qid / 'river.json'
-        path.parent.mkdir(parents=True)
-        path.write_text(json.dumps(m))
-        entries.append({'wikidata_id': qid})
-    (output / 'manifest.json').write_text(json.dumps({'rivers': entries}))
-    path = output / 'rivers' / 'Q999' / 'river.json'
-    path.parent.mkdir(parents=True)
-    path.write_text(json.dumps(model('Q999')))
+def build(tmp_path,models):
+    output=tmp_path/'dist';output.mkdir()
+    entries=[]
+    for qid,m in models.items():
+        path=output/'rivers'/qid/'river.json';path.parent.mkdir(parents=True);path.write_text(json.dumps(m))
+        entries.append({'wikidata_id':qid})
+    (output/'manifest.json').write_text(json.dumps({'rivers':entries}))
+    # Unlisted stale files must not be scanned.
+    path=output/'rivers'/'Q999'/'river.json';path.parent.mkdir(parents=True);path.write_text(json.dumps(model('Q999')))
     return output
 
 def raw_file(tmp_path):
-    raw = tmp_path / 'raw.geojson'
-    raw.write_text(json.dumps(dataset()))
-    return raw
+    raw=tmp_path/'raw.geojson';raw.write_text(json.dumps(dataset()));return raw
 
 def test_attribute_audit_covers_official_inventory_without_writing_map_data(tmp_path):
-    output = build(tmp_path, {'Q1': model(), 'Q2': model('Q2', 'Bach', None), 'Q3': model('Q3', 'Out', '999')})
-    report = batch.run_batch(output, input_path=raw_file(tmp_path), audit_only=True)
-    assert report['summary'] == {'confirmed': 1, 'review': 1, 'not_covered': 1}
-    official = {r['gkz']: r for r in report['official_rivers']}
-    assert official['482']['build_ids'] == ['Q1']
-    assert official['4821']['status'] == 'review'
-    assert official['4822']['status'] == 'not_in_build'
-    assert not (output / 'catchments-index.json').exists()
-    assert not (output / 'catchments').exists()
-    assert {c['river_id'] for c in g.load_audit_candidates(output / 'catchments-report.json')} == {'Q1', 'Q2'}
-    rows, qs = g.review_candidates(g.load_audit_candidates(output / 'catchments-report.json'), {'Q1': {'id': 'Q1', 'claims': {}}}, {})
-    assert rows[0]['status'] == 'ready'
-    assert qs.count('\n') == 1
+    output=build(tmp_path,{'Q1':model(),'Q2':model('Q2','Bach',None),'Q3':model('Q3','Out','999')})
+    report=batch.run_batch(output,input_path=raw_file(tmp_path),audit_only=True)
+    assert report['summary']=={'confirmed':1,'review':1,'not_covered':1}
+    official={r['gkz']:r for r in report['official_rivers']}
+    assert official['482']['build_ids']==['Q1']
+    assert official['4821']['status']=='review'
+    assert official['4822']['status']=='not_in_build'
+    assert not (output/'catchments-index.json').exists()
+    assert not (output/'catchments').exists()
+    assert {c['river_id'] for c in g.load_audit_candidates(output/'catchments-report.json')}=={'Q1','Q2'}
+    rows,qs=g.review_candidates(g.load_audit_candidates(output/'catchments-report.json'),{'Q1':{'id':'Q1','claims':{}}},{})
+    assert rows[0]['status']=='ready'
+    assert qs.count('\n')==1
 
-@pytest.mark.parametrize('jobs', [1, 2])
-def test_serial_and_parallel_import_publish_all_without_index_races(tmp_path, jobs):
-    output = build(tmp_path, {'Q1': model(), 'R2': model('R2', 'Bach', '4821')})
-    report = batch.run_batch(output, input_path=raw_file(tmp_path), jobs=jobs)
-    index = json.loads((output / 'catchments-index.json').read_text())
-    assert set(index['rivers']) == {'Q1', 'R2'}
-    assert report['summary'] == {'imported': 2}
-    assert report['coverage_summary'] == {'complete': 2}
-    assert all((json.loads((output / path).read_text())['import_mode'] == 'batch_nlwkn' for path in index['rivers'].values()))
+@pytest.mark.parametrize('jobs',[1,2])
+def test_serial_and_parallel_import_publish_all_without_index_races(tmp_path,jobs):
+    output=build(tmp_path,{'Q1':model(),'R2':model('R2','Bach','4821')})
+    report=batch.run_batch(output,input_path=raw_file(tmp_path),jobs=jobs)
+    index=json.loads((output/'catchments-index.json').read_text())
+    assert set(index['rivers'])=={'Q1','R2'}
+    assert report['summary']=={'imported':2}
+    assert report['coverage_summary']=={'complete':2}
+    assert all(json.loads((output/path).read_text())['import_mode']=='batch_nlwkn' for path in index['rivers'].values())
 
 def test_name_mismatch_and_duplicate_code_are_not_imported(tmp_path):
-    output = build(tmp_path, {'Q1': model(), 'Q2': model('Q2'), 'Q3': model('Q3', 'Wrong', '4821')})
-    report = batch.run_batch(output, input_path=raw_file(tmp_path))
-    assert report['summary'] == {'review': 3}
-    assert {r['reason'] for r in report['rivers']} == {'multiple_build_rivers_for_one_code', 'official_name_mismatch'}
-    mismatch = next((r for r in report['rivers'] if r['river_id'] == 'Q3'))
-    assert mismatch['official_name'] == 'Bach'
+    output=build(tmp_path,{'Q1':model(),'Q2':model('Q2'),'Q3':model('Q3','Wrong','4821')})
+    report=batch.run_batch(output,input_path=raw_file(tmp_path))
+    assert report['summary']=={'review':3}
+    assert {r['reason'] for r in report['rivers']}=={'multiple_build_rivers_for_one_code','official_name_mismatch'}
+    mismatch=next(r for r in report['rivers'] if r['river_id']=='Q3')
+    assert mismatch['official_name']=='Bach'
     assert 'Diagramm: Wrong' in mismatch['explanation']
     assert mismatch['source_url']
-    assert not (output / 'catchments-index.json').exists()
+    assert not (output/'catchments-index.json').exists()
 
 def test_invalid_or_missing_model_does_not_hide_other_results(tmp_path):
-    output = build(tmp_path, {'Q1': model(), 'Q2': model('Q2', 'Bach', '4821')})
-    (output / 'rivers' / 'Q2' / 'river.json').write_text('broken')
-    report = batch.run_batch(output, input_path=raw_file(tmp_path), audit_only=True)
-    assert report['summary'] == {'confirmed': 1, 'error': 1}
+    output=build(tmp_path,{'Q1':model(),'Q2':model('Q2','Bach','4821')})
+    (output/'rivers'/'Q2'/'river.json').write_text('broken')
+    report=batch.run_batch(output,input_path=raw_file(tmp_path),audit_only=True)
+    assert report['summary']=={'confirmed':1,'error':1}
 
 def test_obsolete_automatic_import_unpublished_manual_import_preserved(tmp_path):
-    output = build(tmp_path, {'Q1': model(), 'Q2': model('Q2', 'Bach', '4821')})
-    raw = raw_file(tmp_path)
-    batch.run_batch(output, input_path=raw)
-    index = json.loads((output / 'catchments-index.json').read_text())
-    path = output / index['rivers']['Q2']
-    manual = json.loads(path.read_text())
-    manual.pop('import_mode')
-    catchments.publish_catchment(output, 'Q2', manual)
-    for qid in ('Q1', 'Q2'):
-        p = output / 'rivers' / qid / 'river.json'
-        m = json.loads(p.read_text())
-        m['metadata']['osm_objects'][0]['tags'].pop('ref:fgkz')
-        p.write_text(json.dumps(m))
-    report = batch.run_batch(output, input_path=raw)
-    index = json.loads((output / 'catchments-index.json').read_text())
-    assert set(index['rivers']) == {'Q2'}
-    assert {r['previous_import'] for r in report['rivers']} == {'unpublished', 'manual_import_retained'}
+    output=build(tmp_path,{'Q1':model(),'Q2':model('Q2','Bach','4821')})
+    raw=raw_file(tmp_path)
+    batch.run_batch(output,input_path=raw)
+    index=json.loads((output/'catchments-index.json').read_text())
+    path=output/index['rivers']['Q2'];manual=json.loads(path.read_text());manual.pop('import_mode')
+    catchments.publish_catchment(output,'Q2',manual)
+    for qid in ('Q1','Q2'):
+        p=output/'rivers'/qid/'river.json';m=json.loads(p.read_text());m['metadata']['osm_objects'][0]['tags'].pop('ref:fgkz');p.write_text(json.dumps(m))
+    report=batch.run_batch(output,input_path=raw)
+    index=json.loads((output/'catchments-index.json').read_text())
+    assert set(index['rivers'])=={'Q2'}
+    assert {r['previous_import'] for r in report['rivers']}=={'unpublished','manual_import_retained'}
 
-def test_geometry_cache_reused_for_inventory_and_refresh_keeps_provenance(tmp_path, monkeypatch):
-    cache = tmp_path / 'cache.geojson'
-    calls = []
+def test_geometry_cache_reused_for_inventory_and_refresh_keeps_provenance(tmp_path,monkeypatch):
+    cache=tmp_path/'cache.geojson';calls=[]
+    def download(**kwargs):calls.append(kwargs['geometry']);return dataset()
+    monkeypatch.setattr(batch,'download_nlwkn',download)
+    assert batch.cached_data(cache,True,False,lambda x:None)['source']==dataset()['source']
+    assert batch.cached_data(cache,False,False,lambda x:None)['selection']['geometry'] is False
+    assert batch.cached_data(cache,True,False,lambda x:None)
+    assert calls==[True]
+    batch.cached_data(cache,True,True,lambda x:None)
+    assert calls==[True,True]
 
-    def download(**kwargs):
-        calls.append(kwargs['geometry'])
-        return dataset()
-    monkeypatch.setattr(batch, 'download_nlwkn', download)
-    assert batch.cached_data(cache, True, False, lambda x: None)['source'] == dataset()['source']
-    assert batch.cached_data(cache, False, False, lambda x: None)['selection']['geometry'] is False
-    assert batch.cached_data(cache, True, False, lambda x: None)
-    assert calls == [True]
-    batch.cached_data(cache, True, True, lambda x: None)
-    assert calls == [True, True]
-
-def test_download_failure_does_not_replace_existing_cache(tmp_path, monkeypatch):
-    cache = tmp_path / 'cache.geojson'
-    cache.write_text(json.dumps(dataset()))
-    before = cache.read_bytes()
-
-    def fail(**kwargs):
-        raise ValueError('failed')
-    monkeypatch.setattr(batch, 'download_nlwkn', fail)
-    with pytest.raises(ValueError):
-        batch.cached_data(cache, True, True, lambda x: None)
-    assert cache.read_bytes() == before
+def test_download_failure_does_not_replace_existing_cache(tmp_path,monkeypatch):
+    cache=tmp_path/'cache.geojson';cache.write_text(json.dumps(dataset()));before=cache.read_bytes()
+    def fail(**kwargs):raise ValueError('failed')
+    monkeypatch.setattr(batch,'download_nlwkn',fail)
+    with pytest.raises(ValueError):batch.cached_data(cache,True,True,lambda x:None)
+    assert cache.read_bytes()==before
 
 def test_all_attributes_download_uses_global_query_and_pagination():
-
     class Session:
-
-        def __init__(self):
-            self.calls = []
-
-        def get(self, url, **kwargs):
-            self.calls.append(kwargs['params'])
-            return self
-
-        def raise_for_status(self):
-            pass
-
+        def __init__(self):self.calls=[]
+        def get(self,url,**kwargs):self.calls.append(kwargs['params']);return self
+        def raise_for_status(self):pass
         def json(self):
-            return {'features': [{'attributes': {'objectid': len(self.calls), 'gkz': '482', 'gwz': '482'}}] if len(self.calls) == 1 else [], 'exceededTransferLimit': len(self.calls) == 1}
-    s = Session()
-    data = catchments.download_nlwkn(session=s, geometry=False)
-    assert len(s.calls) == 2
-    assert [p['resultOffset'] for p in s.calls] == [0, 1]
-    assert all((p['where'] == '1=1' and p['returnGeometry'] == 'false' for p in s.calls))
-    assert data['selection'] == {'where': '1=1', 'geometry': False}
-    assert data['features'][0]['properties']['gwz'] == '482'
+            return {'features':[{'attributes':{'objectid':len(self.calls),'gkz':'482','gwz':'482'}}] if len(self.calls)==1 else [],'exceededTransferLimit':len(self.calls)==1}
+    s=Session();data=catchments.download_nlwkn(session=s,geometry=False)
+    assert len(s.calls)==2
+    assert [p['resultOffset'] for p in s.calls]==[0,1]
+    assert all(p['where']=='1=1' and p['returnGeometry']=='false' for p in s.calls)
+    assert data['selection']=={'where':'1=1','geometry':False}
+    assert data['features'][0]['properties']['gwz']=='482'
 
-def test_audit_cli_and_argument_validation(tmp_path, monkeypatch):
-    output = build(tmp_path, {'Q1': model()})
-    raw = raw_file(tmp_path)
-    monkeypatch.setattr('sys.argv', ['catchments', '--output', str(output), '--all', '--input', str(raw), '--audit-only'])
-    assert catchments.main() == 0
-    assert (output / 'catchments-official.csv').exists()
-    monkeypatch.setattr('sys.argv', ['catchments', '--output', str(output), '--all', '--input', str(raw), '--gkz', '482'])
-    with pytest.raises(SystemExit):
-        catchments.main()
-    with pytest.raises(ValueError):
-        batch.run_batch(output, input_path=raw, jobs=0)
-    with pytest.raises(ValueError):
-        batch.run_batch(output, cache=output / 'cache.geojson', audit_only=True)
+def test_audit_cli_and_argument_validation(tmp_path,monkeypatch):
+    output=build(tmp_path,{'Q1':model()});raw=raw_file(tmp_path)
+    monkeypatch.setattr('sys.argv',['catchments','--output',str(output),'--all','--input',str(raw),'--audit-only'])
+    assert catchments.main()==0
+    assert (output/'catchments-official.csv').exists()
+    monkeypatch.setattr('sys.argv',['catchments','--output',str(output),'--all','--input',str(raw),'--gkz','482'])
+    with pytest.raises(SystemExit):catchments.main()
+    with pytest.raises(ValueError):batch.run_batch(output,input_path=raw,jobs=0)
+    with pytest.raises(ValueError):batch.run_batch(output,cache=output/'cache.geojson',audit_only=True)
 
 @pytest.mark.parametrize('mode,visible', [('--quiet', False), ('--verbose', True)])
 def test_batch_cli_progress_modes(tmp_path, monkeypatch, capsys, mode, visible):
-
     def run(*args, progress, **kwargs):
         progress('GKZ-Prüfung: 1000/3000 Gewässer …')
         progress('GKZ-Prüfung: 2000/3000 Gewässer …')
@@ -181,72 +146,54 @@ def test_batch_cli_progress_modes(tmp_path, monkeypatch, capsys, mode, visible):
     assert ('2000/3000' in text) == visible
 
 def test_unchanged_import_reused_and_changed_metadata_or_source_recomputed(tmp_path):
-    output = build(tmp_path, {'Q1': model()})
-    raw = raw_file(tmp_path)
-    assert batch.run_batch(output, input_path=raw)['summary'] == {'imported': 1}
-    assert batch.run_batch(output, input_path=raw)['summary'] == {'reused': 1}
-    path = output / 'rivers' / 'Q1' / 'river.json'
-    m = json.loads(path.read_text())
-    m['metadata']['osm_objects'][0]['osm_id'] = 123
-    path.write_text(json.dumps(m))
-    assert batch.run_batch(output, input_path=raw)['summary'] == {'imported': 1}
-    data = json.loads(raw.read_text())
-    data['source']['name'] += ' updated'
-    raw.write_text(json.dumps(data))
-    assert batch.run_batch(output, input_path=raw)['summary'] == {'imported': 1}
+    output=build(tmp_path,{'Q1':model()});raw=raw_file(tmp_path)
+    assert batch.run_batch(output,input_path=raw)['summary']=={'imported':1}
+    assert batch.run_batch(output,input_path=raw)['summary']=={'reused':1}
+    path=output/'rivers'/'Q1'/'river.json';m=json.loads(path.read_text());m['metadata']['osm_objects'][0]['osm_id']=123;path.write_text(json.dumps(m))
+    assert batch.run_batch(output,input_path=raw)['summary']=={'imported':1}
+    data=json.loads(raw.read_text());data['source']['name']+=' updated';raw.write_text(json.dumps(data))
+    assert batch.run_batch(output,input_path=raw)['summary']=={'imported':1}
 
-def test_modified_output_and_implementation_invalidate_reuse(tmp_path, monkeypatch):
-    output = build(tmp_path, {'Q1': model()})
-    raw = raw_file(tmp_path)
-    batch.run_batch(output, input_path=raw)
-    index = json.loads((output / 'catchments-index.json').read_text())
-    path = output / index['rivers']['Q1']
-    path.write_text('broken')
-    assert batch.run_batch(output, input_path=raw)['summary'] == {'imported': 1}
-    monkeypatch.setattr(batch, '_implementation_hash', lambda: 'new implementation')
-    assert batch.run_batch(output, input_path=raw)['summary'] == {'imported': 1}
+def test_modified_output_and_implementation_invalidate_reuse(tmp_path,monkeypatch):
+    output=build(tmp_path,{'Q1':model()});raw=raw_file(tmp_path)
+    batch.run_batch(output,input_path=raw)
+    index=json.loads((output/'catchments-index.json').read_text());path=output/index['rivers']['Q1'];path.write_text('broken')
+    assert batch.run_batch(output,input_path=raw)['summary']=={'imported':1}
+    monkeypatch.setattr(batch,'_implementation_hash',lambda:'new implementation')
+    assert batch.run_batch(output,input_path=raw)['summary']=={'imported':1}
 
 def test_invalid_official_codes_are_reported_without_aborting_valid_work(tmp_path):
-    output = build(tmp_path, {'Q1': model()})
-    raw = raw_file(tmp_path)
-    data = json.loads(raw.read_text())
-    data['features'].append({'properties': {'gkz': None, 'gwz': None, 'objectid': 99, 'gew_name': 'Unknown'}})
-    raw.write_text(json.dumps(data))
-    report = batch.run_batch(output, input_path=raw, audit_only=True)
-    assert report['summary'] == {'confirmed': 1}
-    assert report['source_issues'][0]['objectid'] == 99
+    output=build(tmp_path,{'Q1':model()});raw=raw_file(tmp_path)
+    data=json.loads(raw.read_text());data['features'].append({'properties':{'gkz':None,'gwz':None,'objectid':99,'gew_name':'Unknown'}});raw.write_text(json.dumps(data))
+    report=batch.run_batch(output,input_path=raw,audit_only=True)
+    assert report['summary']=={'confirmed':1}
+    assert report['source_issues'][0]['objectid']==99
 
 def test_audit_does_not_depend_on_or_change_published_index_state(tmp_path):
-    output = build(tmp_path, {'Q1': model()})
-    raw = raw_file(tmp_path)
-    (output / 'catchments-state.json').write_text('broken')
-    (output / 'catchments-index.json').write_text('broken')
-    report = batch.run_batch(output, input_path=raw, audit_only=True)
-    assert report['summary'] == {'confirmed': 1}
-    assert (output / 'catchments-state.json').read_text() == 'broken'
-    assert (output / 'catchments-index.json').read_text() == 'broken'
+    output=build(tmp_path,{'Q1':model()});raw=raw_file(tmp_path)
+    (output/'catchments-state.json').write_text('broken')
+    (output/'catchments-index.json').write_text('broken')
+    report=batch.run_batch(output,input_path=raw,audit_only=True)
+    assert report['summary']=={'confirmed':1}
+    assert (output/'catchments-state.json').read_text()=='broken'
+    assert (output/'catchments-index.json').read_text()=='broken'
 
-def test_wikidata_cli_consumes_audit_without_imported_polygons(tmp_path, monkeypatch):
-    output = build(tmp_path, {'Q1': model()})
-    raw = raw_file(tmp_path)
-    batch.run_batch(output, input_path=raw, audit_only=True)
-    review = tmp_path / 'review.csv'
-    qs = tmp_path / 'qs.txt'
-    monkeypatch.setattr('sys.argv', ['export', '--output', str(output), '--audit', str(output / 'catchments-report.json'), '--review', str(review), '--quickstatements', str(qs)])
-    monkeypatch.setattr(g, 'fetch_entities', lambda ids: {'Q1': {'id': 'Q1', 'claims': {}}})
-    monkeypatch.setattr(g, 'fetch_code_owners', lambda codes: {})
-    monkeypatch.setattr('riverfahrplan.wikidata_relations.fetch_owners', lambda ids: {})
-
+def test_wikidata_cli_consumes_audit_without_imported_polygons(tmp_path,monkeypatch):
+    output=build(tmp_path,{'Q1':model()});raw=raw_file(tmp_path)
+    batch.run_batch(output,input_path=raw,audit_only=True)
+    review=tmp_path/'review.csv';qs=tmp_path/'qs.txt'
+    monkeypatch.setattr('sys.argv',['export','--output',str(output),'--audit',str(output/'catchments-report.json'),'--review',str(review),'--quickstatements',str(qs)])
+    monkeypatch.setattr(g,'fetch_entities',lambda ids:{'Q1':{'id':'Q1','claims':{}}})
+    monkeypatch.setattr(g,'fetch_code_owners',lambda codes:{})
+    monkeypatch.setattr('riverfahrplan.wikidata_relations.fetch_owners',lambda ids:{})
     def unexpected_network(*args, **kwargs):
         pytest.fail('unexpected real network call in offline audit export test')
     monkeypatch.setattr('requests.sessions.Session.request', unexpected_network)
     g.main()
     assert qs.read_text().startswith('Q1|P3866|"482"')
-    assert not (output / 'catchments-index.json').exists()
+    assert not (output/'catchments-index.json').exists()
     assert review.with_suffix('.conflicts.md').exists()
 
 def test_malformed_audit_id_is_rejected(tmp_path):
-    p = tmp_path / 'audit.json'
-    p.write_text(json.dumps({'schema_version': 1, 'gkz_candidates': [{'river_id': '../bad'}]}))
-    with pytest.raises(ValueError):
-        g.load_audit_candidates(p)
+    p=tmp_path/'audit.json';p.write_text(json.dumps({'schema_version':1,'gkz_candidates':[{'river_id':'../bad'}]}))
+    with pytest.raises(ValueError):g.load_audit_candidates(p)

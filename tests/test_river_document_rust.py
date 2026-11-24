@@ -15,7 +15,7 @@ from test_source_through_rendering import source_through_model
 def complete_model():
     model = child_model('many')
     model.passages = passage_model('nested').passages
-    model.events = [RiverEvent(99, 3.0, 'weir', 'Wehr'), RiverEvent(100, 3.0, 'bridge', 'A & <B>\r\nName')]
+    model.events = [RiverEvent(99, 3., 'weir', 'Wehr'), RiverEvent(100, 3., 'bridge', 'A & <B>\r\nName')]
     terminals = model_for('formation_many')
     model.source_branches = terminals.source_branches
     model.source_donor = model_for('source_continuation').source_donor
@@ -23,9 +23,7 @@ def complete_model():
     model.mouth_receiver = model_for('receiver_left').mouth_receiver
     for branch in [*model.branches, *model.branches[0].side_tributaries]:
         branch.wikidata_id = 'Q123'
-        branch.ref = 'A & B'
-        branch.name_source = 'relation'
-        branch.qa_flags = ['flag & <value>']
+        branch.ref = 'A & B'; branch.name_source = 'relation'; branch.qa_flags = ['flag & <value>']
     return model
 
 @pytest.mark.parametrize('preset', ['compact', 'wide', 'metro'])

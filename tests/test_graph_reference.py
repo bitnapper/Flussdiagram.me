@@ -4,10 +4,11 @@ import json
 from pathlib import Path
 from test_graph_rust import worker,reference as corpus
 import pytest
-SPEC = importlib.util.spec_from_file_location('graph_reference', Path(__file__).parents[1] / 'scripts/check-graph-reference.py')
+SPEC = importlib.util.spec_from_file_location(
+    "graph_reference", Path(__file__).parents[1] / "scripts/check-graph-reference.py")
 reference = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(reference)
-BASELINE = Path(__file__).parent / 'fixtures/graph_reference.json'
+BASELINE = Path(__file__).parent / "fixtures/graph_reference.json"
 
 def test_graph_contract_keeps_ids_votes_and_excludes_invalid_segments(worker):
     dataset = reference.load_case('graph_contract_edges.json')
@@ -27,18 +28,18 @@ def test_graph_contract_keeps_ids_votes_and_excludes_invalid_segments(worker):
     assert next((v['votes'] for v in votes if v['nodes'] == [9007199254740993, 5])) == 2
 
 def test_comparison_does_not_tolerate_changed_identity_order_or_roles():
-    assert reference.differences({'node_id': 9007199254740993}, {'node_id': 9007199254740994})
-    assert reference.differences({'main_path': [1, 2, 3]}, {'main_path': [3, 2, 1]})
-    assert reference.differences({'kind': 'tributary'}, {'kind': 'side_stream'})
-    assert reference.differences({'node_id': 1}, {'node_id': 1.0})
-    assert reference.differences({'value': None}, {})
+    assert reference.differences({"node_id": 9007199254740993}, {"node_id": 9007199254740994})
+    assert reference.differences({"main_path": [1, 2, 3]}, {"main_path": [3, 2, 1]})
+    assert reference.differences({"kind": "tributary"}, {"kind": "side_stream"})
+    assert reference.differences({"node_id": 1}, {"node_id": 1.0})
+    assert reference.differences({"value": None}, {})
 
 def test_length_tolerance_is_absolute_and_limited_to_named_measurements():
-    assert not reference.differences({'length_m': 100.0}, {'length_m': 100.0000005})
-    assert reference.differences({'length_m': 100.0}, {'length_m': 100.000002})
-    assert reference.differences({'coordinate': 10.0}, {'coordinate': 10.000000001})
-    assert reference.differences({'km': 1.0}, {'km': float('nan')})
-    assert reference.differences({'km': float('inf')}, {'km': float('inf')})
+    assert not reference.differences({"length_m": 100.0}, {"length_m": 100.0000005})
+    assert reference.differences({"length_m": 100.0}, {"length_m": 100.000002})
+    assert reference.differences({"coordinate": 10.0}, {"coordinate": 10.000000001})
+    assert reference.differences({"km": 1.0}, {"km": float("nan")})
+    assert reference.differences({"km": float("inf")}, {"km": float("inf")})
 
 @pytest.mark.parametrize('name,filename,identity,old',corpus.CASES)
 def test_frozen_topology_and_main_path(name,filename,identity,old,worker):

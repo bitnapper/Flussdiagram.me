@@ -4,34 +4,40 @@ from riverfahrplan.model import RiverBranch, RiverModel, SourceBranch
 from riverfahrplan.wikidata_tributaries import build_export, main, review_markdown
 
 def fixture():
-    model = RiverModel(wikidata_id='Q100', name='Hauptfluss', source_node_id=9, mouth_node_id=1, main_length_km=12.5, main_path=[9, 5, 1], branches=[RiverBranch(way_id=300, kind='tributary', label='Bach', wikidata_id='Q300', junction_node_id=5, junction_km=3.4567, side='right', junction_lon=10.25, junction_lat=51.5)])
+    model = RiverModel(wikidata_id='Q100', name='Hauptfluss', source_node_id=9,
+                       mouth_node_id=1, main_length_km=12.5, main_path=[9, 5, 1],
+                       branches=[RiverBranch(way_id=300, kind='tributary', label='Bach',
+                                             wikidata_id='Q300', junction_node_id=5,
+                                             junction_km=3.4567, side='right',
+                                             junction_lon=10.25, junction_lat=51.5)])
     entities = {qid: {'id': qid, 'claims': {}} for qid in ('Q100', 'Q300')}
-    return (model, entities)
+    return model, entities
 
 @pytest.mark.parametrize('stored,expected', [('left', 'Q25303601'), ('right', 'Q27834806')])
 def test_upstream_model_side_is_converted_for_both_statements(stored, expected):
     model, entities = fixture()
-    model.main_path = [1, 5, 9]
+    model.main_path = [1, 5, 9]  # actual builder order: mouth -> source
     model.branches[0].side = stored
     before = deepcopy(model)
     lines, _ = export(model, entities)
     assert len(lines) == 4
-    assert all((f'|P3871|{expected}|' in line for line in lines))
-    assert model == before
+    assert all(f'|P3871|{expected}|' in line for line in lines)
+    assert model == before  # SVG still needs the path-relative side
 
 def test_old_inverted_imports_are_detected_in_both_directions():
     model, entities = fixture()
-    complete(entities)
+    complete(entities)  # old exporter wrote right, same as the stored side
     model.main_path = [1, 5, 9]
     before = deepcopy(entities)
     lines, rows = export(model, entities)
     assert not lines
-    assert len(rows) == 2 and all((row['status'] == 'review' for row in rows))
+    assert len(rows) == 2 and all(row['status'] == 'review' for row in rows)
     for row in rows:
         assert 'vorhanden rechts, erwartet links' in row['reason']
         assert 'ersetzen, nicht zusätzlich ergänzen' in row['reason']
         assert 'https://www.wikidata.org/wiki/Q100#Q100-statement' in row['reason']
     assert entities == before
+    # After manual correction, rerunning must not add duplicate qualifiers.
     for entity in entities.values():
         for claims in entity['claims'].values():
             for statement in claims:
@@ -43,24 +49,37 @@ def test_unknown_path_direction_never_exports_a_bank(path):
     model, entities = fixture()
     model.main_path = path
     lines, rows = export(model, entities)
-    assert all(('|P3871|' not in line for line in lines))
-    assert any((row['status'] == 'review' for row in rows))
+    assert all('|P3871|' not in line for line in lines)
+    assert any(row['status'] == 'review' for row in rows)
 
 def export(model, entities, **kw):
-    return build_export(model, entities, **{'diagram_retrieved': '2026-09-29', 'osm_retrieved': '2026-09-28'} | kw)
+    return build_export(model, entities, **({'diagram_retrieved': '2026-09-29',
+                                           'osm_retrieved': '2026-09-28'} | kw))
 
 def snak(value):
     return {'snaktype': 'value', 'datavalue': {'value': value}}
 
 def claim(target, qualifiers=None):
-    return {'id': 'Q100$statement', 'rank': 'normal', 'mainsnak': snak({'id': target}), 'qualifiers': qualifiers or {}}
+    return {'id': 'Q100$statement', 'rank': 'normal', 'mainsnak': snak({'id': target}),
+            'qualifiers': qualifiers or {}}
 
 def reference_snaks():
-    timestamp = snak({'time': '+2026-09-28T00:00:00Z', 'precision': 11, 'calendarmodel': 'http://www.wikidata.org/entity/Q1985727'})
-    return [{'snaks': {'P854': [snak('https://flussdiagram.me/#wikidata=Q100')], 'P813': [deepcopy(timestamp)]}}, {'snaks': {'P248': [snak({'id': 'Q936'})], 'P11693': [snak('5')], 'P854': [snak('https://www.openstreetmap.org/node/5')], 'P813': [deepcopy(timestamp)]}}]
+    timestamp = snak({'time': '+2026-09-28T00:00:00Z', 'precision': 11,
+                      'calendarmodel': 'http://www.wikidata.org/entity/Q1985727'})
+    return [
+        {'snaks': {'P854': [snak('https://flussdiagram.me/#wikidata=Q100')],
+                   'P813': [deepcopy(timestamp)]}},
+        {'snaks': {'P248': [snak({'id': 'Q936'})], 'P11693': [snak('5')],
+                   'P854': [snak('https://www.openstreetmap.org/node/5')],
+                   'P813': [deepcopy(timestamp)]}},
+    ]
 
 def complete(entities):
-    qualifiers = {'P2148': [snak({'amount': '+3.457', 'unit': 'http://www.wikidata.org/entity/Q828224'})], 'P3871': [snak({'id': 'Q25303601'})], 'P625': [snak({'latitude': 51.5, 'longitude': 10.25, 'globe': 'http://www.wikidata.org/entity/Q2'})]}
+    qualifiers = {
+        'P2148': [snak({'amount': '+3.457', 'unit': 'http://www.wikidata.org/entity/Q828224'})],
+        'P3871': [snak({'id': 'Q25303601'})],
+        'P625': [snak({'latitude': 51.5, 'longitude': 10.25,
+                       'globe': 'http://www.wikidata.org/entity/Q2'})]}
     for subject, prop, target in [('Q100', 'P974', 'Q300'), ('Q300', 'P403', 'Q100')]:
         applicable = deepcopy(qualifiers)
         if prop == 'P974':
@@ -82,8 +101,8 @@ def test_both_links_with_separate_sources_and_qualifiers():
         assert ('S248|Q936' in line) != ('flussdiagram.me' in line)
         assert 'UQ' not in line
     assert 'S813|+2026-09-28' in lines[3]
-    assert all(('openstreetmap.org/node/' not in line for line in lines))
-    assert all(('CREATE' not in line for line in lines))
+    assert all('openstreetmap.org/node/' not in line for line in lines)
+    assert all('CREATE' not in line for line in lines)
     assert (model, entities) == before
     assert 'keine amtliche Stationierung' in review_markdown(rows)
 
@@ -123,7 +142,7 @@ def test_conflicts_do_not_overwrite(mutation):
         elif mutation == 'multiple':
             entities['Q100']['claims']['P974'].append(deepcopy(c))
     lines, rows = export(model, entities)
-    assert not lines and any((r['status'] == 'review' for r in rows))
+    assert not lines and any(r['status'] == 'review' for r in rows)
 
 @pytest.mark.parametrize('mutation', ['missing', 'redirect', 'self', 'two_nodes', 'ambiguous'])
 def test_invalid_identity_or_junction(mutation):
@@ -154,7 +173,7 @@ def test_incomplete_evidence_blocks_only_affected_direction(mutation):
     else:
         model.branches[0].junction_km = float('inf')
     lines, rows = export(model, entities, **kwargs)
-    assert len(lines) == 2 and any((row['status'] == 'review' for row in rows))
+    assert len(lines) == 2 and any(row['status'] == 'review' for row in rows)
     assert lines[0].startswith('Q300|P403|Q100|P625|')
     assert '|P2148|' not in lines[0] and '|P3871|' not in lines[0]
     assert 'nicht exportiert' in review_markdown(rows)
@@ -173,7 +192,7 @@ def test_missing_both_dates_and_invalid_date():
     from datetime import date
     lines = export(model, entities, diagram_retrieved=None, osm_retrieved=None)[0]
     assert len(lines) == 4
-    assert all((f'S813|+{date.today().isoformat()}T00:00:00Z/11' in line for line in lines))
+    assert all(f'S813|+{date.today().isoformat()}T00:00:00Z/11' in line for line in lines)
     with pytest.raises(ValueError):
         export(model, entities, osm_retrieved='2026-02-30')
 
@@ -199,11 +218,10 @@ def test_api_failure_preserves_outputs(tmp_path, monkeypatch):
     import riverfahrplan.wikidata_tributaries as module
     model, _ = fixture()
     monkeypatch.setattr(module, 'load_import_model', lambda *args, **kwargs: model)
-
     def fail(*args, **kwargs):
         raise ValueError('maxlag')
     monkeypatch.setattr(module, 'fetch_entities', fail)
-    qs, review = (tmp_path / 'out.qs', tmp_path / 'review.md')
+    qs, review = tmp_path / 'out.qs', tmp_path / 'review.md'
     qs.write_text('previous QS')
     review.write_text('previous review')
     with pytest.raises(SystemExit):
@@ -229,9 +247,9 @@ def test_enriches_only_missing_parts_of_existing_statements(subject, prop, missi
     if missing == 'P2148' and prop == 'P403':
         assert not lines and entities == before
         return
-    assert len(lines) == (2 if missing == 'sources' else 1) and lines[0].startswith(f'{subject}|{prop}|')
+    assert len(lines) == (2 if missing == "sources" else 1) and lines[0].startswith(f'{subject}|{prop}|')
     if missing == 'sources':
-        assert '|P625|' not in lines[0] and '|P2148|' not in lines[0] and ('|P3871|' not in lines[0])
+        assert '|P625|' not in lines[0] and '|P2148|' not in lines[0] and '|P3871|' not in lines[0]
         assert '|S854|' in lines[0] and '|S248|Q936|S11693|"5"|' in lines[1]
     else:
         assert f'|{missing}|' in lines[0]
@@ -239,6 +257,7 @@ def test_enriches_only_missing_parts_of_existing_statements(subject, prop, missi
             assert f'|{other}|' not in lines[0]
         assert '|S' not in lines[0]
     assert entities == before
+    # API snapshot after import: the same source with an older date is sufficient.
     complete(entities)
     assert not export(model, entities)[0]
 
@@ -252,9 +271,13 @@ def test_different_osm_node_does_not_count_as_existing_source():
     lines, _ = export(model, entities)
     assert len(lines) == 1 and lines[0].startswith('Q300|P403|Q100|S248|Q936|')
     assert '|S11693|"5"|' in lines[0]
-    assert '#wikidata=' not in lines[0]
+    assert '#wikidata=' not in lines[0]  # already complete separate diagram reference
 
-@pytest.mark.parametrize('change, hint', [('missing date', 'P813=2026-09-29 am vorhandenen Beleg ergänzen'), ('diagram URL', 'P854 am vorhandenen Beleg auf https://flussdiagram.me/#wikidata=Q100 korrigieren'), ('OSM URL', 'OSM-Knoten 5: P11693 am vorhandenen Beleg ergänzen')])
+@pytest.mark.parametrize('change, hint', [
+    ('missing date', 'P813=2026-09-29 am vorhandenen Beleg ergänzen'),
+    ('diagram URL', 'P854 am vorhandenen Beleg auf https://flussdiagram.me/#wikidata=Q100 korrigieren'),
+    ('OSM URL', 'OSM-Knoten 5: P11693 am vorhandenen Beleg ergänzen'),
+])
 def test_existing_reference_changes_are_reported_without_duplicate_source(change, hint):
     model, entities = fixture()
     complete(entities)
@@ -266,21 +289,23 @@ def test_existing_reference_changes_are_reported_without_duplicate_source(change
     else:
         del osm['P11693']
         del osm['P248']
+
     before = deepcopy(entities)
     lines, rows = export(model, entities)
     assert not lines
-    row = next((row for row in rows if row['direction'] == 'Q300 P403 Q100'))
+    row = next(row for row in rows if row['direction'] == 'Q300 P403 Q100')
     assert row['status'] == 'review'
     report = review_markdown(rows)
     assert hint in report
     assert 'https://www.wikidata.org/wiki/Q100#Q100-statement' in report
     assert 'Datum=' not in report
     assert entities == before
+
     if change == 'OSM URL':
         osm['P11693'] = [snak('5')]
         del osm['P854']
         assert not export(model, entities)[0]
-        assert all((row['status'] == 'existing' for row in export(model, entities)[1]))
+        assert all(row['status'] == 'existing' for row in export(model, entities)[1])
 
 def test_existing_reference_repair_allows_missing_qualifier_export():
     model, entities = fixture()
@@ -288,8 +313,9 @@ def test_existing_reference_repair_allows_missing_qualifier_export():
     claim = entities['Q300']['claims']['P403'][0]
     del claim['qualifiers']['P625']
     del claim['references'][0]['snaks']['P813']
+
     lines, rows = export(model, entities)
-    assert len(lines) == 1 and '|P625|' in lines[0] and ('|S' not in lines[0])
+    assert len(lines) == 1 and '|P625|' in lines[0] and '|S' not in lines[0]
     assert 'P813=2026-09-29 am vorhandenen Beleg ergänzen' in review_markdown(rows)
 
 @pytest.mark.parametrize('mutation', ['node', 'nan', 'range', 'boolean'])
@@ -306,7 +332,7 @@ def test_invalid_junction_evidence_blocks_both_directions(mutation):
     else:
         branch.junction_lat = True
     lines, rows = export(model, entities)
-    assert not lines and all((row['status'] == 'review' for row in rows))
+    assert not lines and all(row['status'] == 'review' for row in rows)
 
 def test_cli_uses_export_date_when_no_dates_given(tmp_path, monkeypatch):
     from datetime import date
@@ -314,8 +340,9 @@ def test_cli_uses_export_date_when_no_dates_given(tmp_path, monkeypatch):
     model, entities = fixture()
     monkeypatch.setattr(module, 'load_import_model', lambda *args, **kwargs: model)
     monkeypatch.setattr(module, 'fetch_entities', lambda *args, **kwargs: entities)
-    qs, review = (tmp_path / 'out.qs', tmp_path / 'review.md')
-    assert main(['--river-json', str(tmp_path / 'river.json'), '--quickstatements', str(qs), '--review', str(review)]) == 0
+    qs, review = tmp_path / 'out.qs', tmp_path / 'review.md'
+    assert main(['--river-json', str(tmp_path / 'river.json'), '--quickstatements', str(qs),
+                 '--review', str(review)]) == 0
     assert len(qs.read_text().splitlines()) == 4
     assert qs.read_text().count('S813|+' + date.today().isoformat()) == 4
     assert 'P248=Q936' in review.read_text() and 'P11693=5' in review.read_text()
@@ -325,7 +352,8 @@ def test_existing_tributary_coordinate_is_neither_required_nor_changed():
     complete(entities)
     assert not export(model, entities)[0]
     statement = entities['Q100']['claims']['P974'][0]
-    statement['qualifiers']['P625'] = [snak({'latitude': 40, 'longitude': 20, 'globe': 'http://www.wikidata.org/entity/Q2'})]
+    statement['qualifiers']['P625'] = [snak({'latitude': 40, 'longitude': 20,
+                                           'globe': 'http://www.wikidata.org/entity/Q2'})]
     before = deepcopy(entities)
     assert not export(model, entities)[0]
     assert entities == before
@@ -352,75 +380,89 @@ def write_model(root, model, directory=None):
 
 def source_formation():
     model, entities = fixture()
-    model.wikidata_id, model.name = ('Q90675957', 'Tiefenbach')
-    model.source_branches = [SourceBranch('Westlicher Quellbach', 400, wikidata_id='Q400', side='left'), SourceBranch('Östlicher Quellbach', 500, wikidata_id='Q500', side='right')]
+    model.wikidata_id, model.name = 'Q90675957', 'Tiefenbach'
+    model.source_branches = [
+        SourceBranch('Westlicher Quellbach', 400, wikidata_id='Q400', side='left'),
+        SourceBranch('Östlicher Quellbach', 500, wikidata_id='Q500', side='right'),
+    ]
     entities.pop('Q100')
     for qid in ('Q90675957', 'Q400', 'Q500'):
         entities[qid] = {'id': qid, 'claims': {}}
-    return (model, entities)
+    return model, entities
 
 @pytest.mark.parametrize('matching_geojson', [True, False])
 def test_source_formation_cli_exports_p885_and_reverse_p403(tmp_path, monkeypatch, matching_geojson):
     import json
     from riverfahrplan import wikidata_tributaries
+
     model, entities = source_formation()
+    # Older data can still carry the same upstream way in the tributary list.
     model.branches.append(RiverBranch(400, 'tributary', 'Quellbach', 9, 12.5, wikidata_id='Q400'))
     path = write_model(tmp_path, model)
-    path.with_name('Q90675957.geojson').write_text(json.dumps({'features': [{'properties': {'feature_type': 'main_stem', 'wikidata_id': model.wikidata_id, 'source_node_id': model.source_node_id if matching_geojson else 999, 'mouth_node_id': model.mouth_node_id, 'coordinate_order': 'source_to_mouth'}, 'geometry': {'type': 'LineString', 'coordinates': [[10.25, 51.5], [10.3, 51.6]]}}]}))
+    path.with_name('Q90675957.geojson').write_text(json.dumps({'features': [{
+        'properties': {'feature_type': 'main_stem', 'wikidata_id': model.wikidata_id,
+                       'source_node_id': model.source_node_id if matching_geojson else 999,
+                       'mouth_node_id': model.mouth_node_id, 'coordinate_order': 'source_to_mouth'},
+        'geometry': {'type': 'LineString', 'coordinates': [[10.25, 51.5], [10.3, 51.6]]},
+    }]}))
     entities[model.wikidata_id]['claims']['P974'] = [claim('Q400')]
 
     def fetch(qids, **kwargs):
         assert qids == set(entities)
         return entities
+
     monkeypatch.setattr(wikidata_tributaries, 'fetch_entities', fetch)
-    qs, review = (tmp_path / 'out.qs', tmp_path / 'review.md')
-    assert main(['Q90675957', '--dist', str(tmp_path), '--quickstatements', str(qs), '--review', str(review)]) == 0
+    qs, review = tmp_path / 'out.qs', tmp_path / 'review.md'
+    assert main(['Q90675957', '--dist', str(tmp_path), '--quickstatements', str(qs),
+                 '--review', str(review)]) == 0
     lines = qs.read_text().splitlines()
-    assert any((line.startswith('Q90675957|P974|Q300|') for line in lines))
-    assert not any((line.startswith(('Q90675957|P974|Q400', 'Q90675957|P974|Q500')) for line in lines))
+    assert any(line.startswith('Q90675957|P974|Q300|') for line in lines)
+    assert not any(line.startswith(('Q90675957|P974|Q400', 'Q90675957|P974|Q500')) for line in lines)
     for qid, side in [('Q400', 'Q27834806'), ('Q500', 'Q25303601')]:
         origin = [line for line in lines if line.startswith(f'Q90675957|P885|{qid}|')]
         mouth = [line for line in lines if line.startswith(f'{qid}|P403|Q90675957|')]
         assert len(origin) == len(mouth) == 2
-        assert all((f'|P2148|+12.50U828224|P3871|{side}|' in line for line in origin))
-        assert all(('|P2148|' not in line and f'|P3871|{side}|' in line for line in mouth))
-        assert all((('|P625|@51.5/10.25|' in line) == matching_geojson for line in mouth))
-        assert any(('|S11693|"9"|' in line for line in origin))
-        assert any(('|S11693|"9"|' in line for line in mouth))
+        assert all(f'|P2148|+12.50U828224|P3871|{side}|' in line for line in origin)
+        assert all('|P2148|' not in line and f'|P3871|{side}|' in line for line in mouth)
+        assert all(('|P625|@51.5/10.25|' in line) == matching_geojson for line in mouth)
+        assert any('|S11693|"9"|' in line for line in origin)
+        assert any('|S11693|"9"|' in line for line in mouth)
     report = review.read_text()
     assert 'Vorhandenes P974 für dieses Quellgewässer prüfen' in report
     assert ('P625 nicht exportiert' in report) != matching_geojson
 
 def test_source_formation_recursion_and_conflicting_receivers(tmp_path):
     from riverfahrplan.wikidata_tributaries import export_models, recursive_models
+
     root, entities = source_formation()
     root.branches.clear()
     child = deepcopy(root)
-    child.wikidata_id, child.name = ('Q400', 'Westlicher Quellbach')
+    child.wikidata_id, child.name = 'Q400', 'Westlicher Quellbach'
     child.source_branches.clear()
     path = write_model(tmp_path, root)
     write_model(tmp_path, child)
     models, _ = recursive_models(root, path, tmp_path)
     assert [model.wikidata_id for model in models] == ['Q90675957', 'Q400']
+
     other, other_entities = fixture()
     other.branches[0].wikidata_id = 'Q400'
     lines, rows = export_models([*models, other], {**entities, **other_entities})
-    assert any((line.startswith('Q90675957|P885|Q500|') for line in lines))
-    assert all(('Q400' not in line for line in lines))
-    assert all((row['status'] == 'review' for row in rows if row['qid'] == 'Q400'))
+    assert any(line.startswith('Q90675957|P885|Q500|') for line in lines)
+    assert all('Q400' not in line for line in lines)
+    assert all(row['status'] == 'review' for row in rows if row['qid'] == 'Q400')
 
 def chain():
     root, entities = fixture()
     child = deepcopy(root)
-    child.wikidata_id, child.name = ('Q300', 'Bach')
+    child.wikidata_id, child.name = 'Q300', 'Bach'
     child.main_length_km = 8
     child.branches[0].wikidata_id = 'Q400'
     child.branches[0].junction_km = 1.25
     child.branches[0].side = 'left'
     grandchild = deepcopy(child)
-    grandchild.wikidata_id, grandchild.name, grandchild.branches = ('Q400', 'Quellbach', [])
+    grandchild.wikidata_id, grandchild.name, grandchild.branches = 'Q400', 'Quellbach', []
     entities['Q400'] = {'id': 'Q400', 'claims': {}}
-    return (root, child, grandchild, entities)
+    return root, child, grandchild, entities
 
 def test_recursive_chain_uses_each_receivers_own_distance_and_bank(tmp_path):
     from riverfahrplan.wikidata_tributaries import recursive_models, export_models
@@ -433,9 +475,9 @@ def test_recursive_chain_uses_each_receivers_own_distance_and_bank(tmp_path):
     assert not findings
     lines, rows = export_models(models, entities)
     assert len(lines) == 8
-    assert any((line.startswith('Q300|P974|Q400|P2148|+1.25U828224|P3871|Q27834806|') for line in lines))
-    assert any((line.startswith('Q400|P403|Q300|P625|') and '|P2148|' not in line for line in lines))
-    assert any((row['name'].startswith('Bach →') for row in rows))
+    assert any(line.startswith('Q300|P974|Q400|P2148|+1.25U828224|P3871|Q27834806|') for line in lines)
+    assert any(line.startswith('Q400|P403|Q300|P625|') and '|P2148|' not in line for line in lines)
+    assert any(row['name'].startswith('Bach →') for row in rows)
 
 def test_recursive_cycle_and_duplicate_branch_are_visited_once(tmp_path):
     from riverfahrplan.wikidata_tributaries import recursive_models
@@ -447,7 +489,7 @@ def test_recursive_cycle_and_duplicate_branch_are_visited_once(tmp_path):
     write_model(tmp_path, child)
     write_model(tmp_path, grandchild)
     models, findings = recursive_models(root, path, tmp_path)
-    assert len(models) == 3 and (not findings)
+    assert len(models) == 3 and not findings
 
 def test_recursive_missing_child_is_reported_without_losing_parent(tmp_path):
     from riverfahrplan.wikidata_tributaries import recursive_models, export_models
@@ -463,9 +505,7 @@ def test_recursive_traverses_osm_only_models_and_ignores_side_channels(tmp_path)
     root.branches[0].wikidata_id = None
     root.branches[0].river_id = 'W300'
     child.wikidata_id = 'W300'
-    side = deepcopy(root.branches[0])
-    side.kind = 'side_channel'
-    side.river_id = 'W999'
+    side = deepcopy(root.branches[0]); side.kind = 'side_channel'; side.river_id = 'W999'
     root.branches.append(side)
     path = write_model(tmp_path, root)
     write_model(tmp_path, child)
@@ -474,7 +514,7 @@ def test_recursive_traverses_osm_only_models_and_ignores_side_channels(tmp_path)
     assert [m.wikidata_id for m in models] == ['Q100', 'W300', 'Q400']
     assert not findings
     lines, rows = export_models(models, entities)
-    assert not lines and any(('Keine Wikidata-ID für dieses aufnehmende' in row['reason'] for row in rows))
+    assert not lines and any('Keine Wikidata-ID für dieses aufnehmende' in row['reason'] for row in rows)
 
 def test_recursive_manifest_paths_and_output_protection(tmp_path):
     import json
@@ -482,60 +522,57 @@ def test_recursive_manifest_paths_and_output_protection(tmp_path):
     root, child, _, _ = chain()
     path = write_model(tmp_path, root)
     child_path = write_model(tmp_path, child, 'custom/Q300')
-    (tmp_path / 'manifest.json').write_text(json.dumps({'rivers': [{'wikidata_id': 'Q300', 'artifacts': {'river_json': 'custom/Q300/river.json'}}]}))
+    (tmp_path / 'manifest.json').write_text(json.dumps({'rivers':[
+        {'wikidata_id':'Q300', 'artifacts':{'river_json':'custom/Q300/river.json'}}]}))
     assert len(recursive_models(root, path, tmp_path)[0]) == 2
     with pytest.raises(ValueError, match='Ausgabedatei'):
         recursive_models(root, path, tmp_path, [child_path])
-    (tmp_path / 'manifest.json').write_text(json.dumps({'rivers': [{'wikidata_id': 'Q300', 'artifacts': {'river_json': '../outside.json'}}]}))
+    (tmp_path / 'manifest.json').write_text(json.dumps({'rivers':[
+        {'wikidata_id':'Q300', 'artifacts':{'river_json':'../outside.json'}}]}))
     assert 'außerhalb' in recursive_models(root, path, tmp_path)[1][0]['reason']
 
 def test_recursive_cli_fetches_union_once(tmp_path, monkeypatch):
     import riverfahrplan.wikidata_tributaries as module
     root, child, grandchild, entities = chain()
     path = write_model(tmp_path, root)
-    write_model(tmp_path, child)
-    write_model(tmp_path, grandchild)
+    write_model(tmp_path, child); write_model(tmp_path, grandchild)
     calls = []
-
     def fetch(ids, **kwargs):
         calls.append(ids)
         return entities
     monkeypatch.setattr(module, 'fetch_entities', fetch)
-    qs, review = (tmp_path / 'export.qs', tmp_path / 'review.md')
-    assert main(['--river-json', str(path), '--dist', str(tmp_path), '--recursive', '--quickstatements', str(qs), '--review', str(review)]) == 0
-    assert calls == [{'Q100', 'Q300', 'Q400'}]
+    qs, review = tmp_path / 'export.qs', tmp_path / 'review.md'
+    assert main(['--river-json', str(path), '--dist', str(tmp_path), '--recursive',
+                 '--quickstatements', str(qs), '--review', str(review)]) == 0
+    assert calls == [{'Q100','Q300','Q400'}]
     assert len(qs.read_text().splitlines()) == 8
 
 @pytest.mark.parametrize('flag', ['--recursive', '--dist'])
 def test_recursive_cli_rejects_incomplete_options(tmp_path, flag):
     options = [flag] + ([str(tmp_path)] if flag == '--dist' else [])
     with pytest.raises(SystemExit) as error:
-        main(['--river-json', str(tmp_path / 'river.json'), '--quickstatements', str(tmp_path / 'out'), '--review', str(tmp_path / 'review'), *options])
+        main(['--river-json', str(tmp_path / 'river.json'), '--quickstatements', str(tmp_path / 'out'),
+              '--review', str(tmp_path / 'review'), *options])
     assert error.value.code == 1
 
 def test_recursive_multiple_receivers_do_not_generate_conflicting_links():
     from riverfahrplan.wikidata_tributaries import export_models
     root, entities = fixture()
-    other = deepcopy(root)
-    other.wikidata_id = 'Q200'
-    other.name = 'Anderer Fluss'
-    entities['Q200'] = {'id': 'Q200', 'claims': {}}
+    other = deepcopy(root); other.wikidata_id = 'Q200'; other.name = 'Anderer Fluss'
+    entities['Q200'] = {'id':'Q200','claims':{}}
     lines, rows = export_models([root, other], entities)
     assert not lines
-    assert all((row['status'] == 'review' and 'Mehrere aufnehmende' in row['reason'] for row in rows))
+    assert all(row['status'] == 'review' and 'Mehrere aufnehmende' in row['reason'] for row in rows)
 
 def test_recursive_exports_deeper_wikidata_children_after_osm_only_parent(tmp_path):
     from riverfahrplan.wikidata_tributaries import recursive_models, export_models
     root, child, grandchild, entities = chain()
-    root.branches[0].wikidata_id = None
-    root.branches[0].river_id = 'W300'
+    root.branches[0].wikidata_id = None; root.branches[0].river_id = 'W300'
     child.wikidata_id = 'W300'
     grandchild.branches = [deepcopy(child.branches[0])]
     grandchild.branches[0].wikidata_id = 'Q500'
-    leaf = deepcopy(grandchild)
-    leaf.wikidata_id = 'Q500'
-    leaf.branches = []
-    entities['Q500'] = {'id': 'Q500', 'claims': {}}
+    leaf = deepcopy(grandchild); leaf.wikidata_id = 'Q500'; leaf.branches = []
+    entities['Q500'] = {'id':'Q500','claims':{}}
     path = write_model(tmp_path, root)
     for model in (child, grandchild, leaf):
         write_model(tmp_path, model)
@@ -544,19 +581,24 @@ def test_recursive_exports_deeper_wikidata_children_after_osm_only_parent(tmp_pa
     assert len(lines) == 4
     assert lines[0].startswith('Q400|P974|Q500|')
     assert lines[2].startswith('Q500|P403|Q400|')
-    assert any((row['status'] == 'review' for row in rows))
+    assert any(row['status'] == 'review' for row in rows)
 
 def test_known_name_variants_do_not_block_identity_but_conflicting_qids_do():
     model, entities = fixture()
     branch = model.branches[0]
     branch.label = 'Sachsengraben'
     branch.relation_id = 3824516
-    model.metadata['osm_objects'] = [{'object_type': 'way', 'osm_id': 300, 'tags': {'name': 'Sachsengraben', 'alt_name': 'Uffe', 'wikidata': 'Q300'}}, {'object_type': 'relation', 'osm_id': 3824516, 'tags': {'name': 'Uffe', 'alt_name': 'Sachsengraben', 'wikidata': 'Q300'}}]
+    model.metadata['osm_objects'] = [
+        {'object_type': 'way', 'osm_id': 300,
+         'tags': {'name': 'Sachsengraben', 'alt_name': 'Uffe', 'wikidata': 'Q300'}},
+        {'object_type': 'relation', 'osm_id': 3824516,
+         'tags': {'name': 'Uffe', 'alt_name': 'Sachsengraben', 'wikidata': 'Q300'}},
+    ]
     before = deepcopy((model, entities))
     assert len([line for line in export(model, entities)[0] if '|P974|' in line or '|P403|' in line]) == 4
     assert (model, entities) == before
     model.metadata['osm_objects'][0]['tags']['wikidata'] = 'Q400'
-    assert not any(('|P974|' in line or '|P403|' in line for line in export(model, entities)[0]))
+    assert not any('|P974|' in line or '|P403|' in line for line in export(model, entities)[0])
 
 @pytest.mark.parametrize('prop,subject', [('P974', 'Q100'), ('P403', 'Q300')])
 def test_side_conflict_allows_only_missing_distance_at_verified_mouth(prop, subject):
@@ -571,17 +613,19 @@ def test_side_conflict_allows_only_missing_distance_at_verified_mouth(prop, subj
     target = 'Q300' if prop == 'P974' else 'Q100'
     if prop == 'P403':
         assert not lines and entities == before
-        assert any((row['status'] == 'review' for row in rows))
+        assert any(row['status'] == 'review' for row in rows)
         return
     assert lines == [f'{subject}|{prop}|{target}|P2148|+3.46U828224']
-    row = next((row for row in rows if row['direction'] == f'{subject} {prop} {target}'))
+    row = next(row for row in rows if row['direction'] == f'{subject} {prop} {target}')
     assert 'Teilergänzung' in row['reason'] and 'P3871 weicht ab' in row['reason']
     assert row['added_references'] == []
     assert entities == before
-    statement['qualifiers']['P2148'] = [snak({'amount': '+3.46', 'unit': 'http://www.wikidata.org/entity/Q828224'})]
+    statement['qualifiers']['P2148'] = [snak({
+        'amount': '+3.46', 'unit': 'http://www.wikidata.org/entity/Q828224'})]
     repeated_lines, repeated_rows = export(model, entities)
     assert not repeated_lines
-    assert any((row['status'] == 'review' and 'P3871 weicht ab' in row['reason'] for row in repeated_rows))
+    assert any(row['status'] == 'review' and 'P3871 weicht ab' in row['reason']
+               for row in repeated_rows)
 
 @pytest.mark.parametrize('mouth', ['missing', 'far', 'duplicate', 'deprecated', 'unknown', 'other_receiver'])
 def test_side_conflict_needs_unambiguous_matching_mouth(mouth):
@@ -595,7 +639,7 @@ def test_side_conflict_needs_unambiguous_matching_mouth(mouth):
     if mouth == 'missing':
         reverse['qualifiers'].pop('P625')
     elif mouth == 'far':
-        coords[0]['datavalue']['value']['longitude'] += 0.1
+        coords[0]['datavalue']['value']['longitude'] += .1
     elif mouth == 'duplicate':
         coords.append(deepcopy(coords[0]))
     elif mouth == 'deprecated':
@@ -605,10 +649,15 @@ def test_side_conflict_needs_unambiguous_matching_mouth(mouth):
     else:
         reverse['mainsnak'] = snak({'id': 'Q400'})
     lines, rows = export(model, entities)
-    assert not any((line.startswith('Q100|P974') for line in lines))
+    assert not any(line.startswith('Q100|P974') for line in lines)
     assert rows[0]['status'] == 'review'
 
-@pytest.mark.parametrize('offset,precision,accepted', [(1e-06, 1e-05, True), (1e-06, None, False), (0.001, 1.0, False), (0.0001, 0.001, False)])
+@pytest.mark.parametrize('offset,precision,accepted', [
+    (.000001, .00001, True),  # rounding within stated precision
+    (.000001, None, False),  # no invented accuracy
+    (.001, 1., False),       # coarse precision cannot license a distant mouth
+    (.0001, .001, False),    # cap at five metres
+])
 def test_coordinate_precision_and_review_details(offset, precision, accepted):
     model, entities = fixture()
     complete(entities)
@@ -622,7 +671,7 @@ def test_coordinate_precision_and_review_details(offset, precision, accepted):
     lines, rows = export(model, entities)
     if accepted:
         assert len(lines) == 1 and lines[0].startswith('Q100|P974|Q300|')
-        assert all(('|P2148|' in line and '|P625|' not in line for line in lines))
+        assert all('|P2148|' in line and '|P625|' not in line for line in lines)
     else:
         assert not lines
         report = review_markdown(rows)
@@ -633,7 +682,9 @@ def test_coordinate_precision_and_review_details(offset, precision, accepted):
 @pytest.mark.parametrize('value', [True, float('nan'), float('inf'), 91])
 def test_invalid_coordinates_never_match(value):
     from riverfahrplan.wikidata_tributaries import _equal
-    assert not _equal({'latitude': value, 'longitude': 10.25, 'globe': 'http://www.wikidata.org/entity/Q2', 'precision': 1}, {'latitude': 51.5, 'longitude': 10.25})
+    assert not _equal({'latitude': value, 'longitude': 10.25,
+                       'globe': 'http://www.wikidata.org/entity/Q2', 'precision': 1},
+                      {'latitude': 51.5, 'longitude': 10.25})
 
 @pytest.mark.parametrize('reverse_distance', [None, '+3.46', '+999'])
 def test_missing_receiving_river_distance_is_never_written_to_mouth(reverse_distance):
@@ -644,38 +695,43 @@ def test_missing_receiving_river_distance_is_never_written_to_mouth(reverse_dist
     forward['qualifiers'].pop('P2148')
     reverse['qualifiers'].pop('P2148')
     if reverse_distance is not None:
-        reverse['qualifiers']['P2148'] = [snak({'amount': reverse_distance, 'unit': 'http://www.wikidata.org/entity/Q828224'})]
+        reverse['qualifiers']['P2148'] = [snak({
+            'amount': reverse_distance, 'unit': 'http://www.wikidata.org/entity/Q828224'})]
+    # Missing reverse references must not cause stationing to be reintroduced.
     reverse['references'] = []
     before = deepcopy(entities)
     lines, rows = export(model, entities)
     assert lines[0] == 'Q100|P974|Q300|P2148|+3.46U828224'
-    assert all(('|P2148|' not in line for line in lines if line.startswith('Q300|P403|')))
-    reverse_row = next((row for row in rows if row['direction'] == 'Q300 P403 Q100'))
-    assert all((item[0] != 'P2148' for item in reverse_row['qualifiers']))
-    assert all((item[0] != 'P2148' for item in reverse_row['added_qualifiers']))
+    assert all('|P2148|' not in line for line in lines if line.startswith('Q300|P403|'))
+    reverse_row = next(row for row in rows if row['direction'] == 'Q300 P403 Q100')
+    assert all(item[0] != 'P2148' for item in reverse_row['qualifiers'])
+    assert all(item[0] != 'P2148' for item in reverse_row['added_qualifiers'])
     assert entities == before
 
 def test_qid_cli_uses_configured_native_site_and_keeps_recursion_optional(tmp_path, monkeypatch):
     import json
     import riverfahrplan.wikidata_tributaries as module
+
     root, child, grandchild, entities = chain()
-    site = tmp_path / 'build with spaces' / 'site'
-    write_model(site, root, 'custom/Q100')
+    site = tmp_path / "build with spaces" / "site"
+    write_model(site, root, "custom/Q100")
     write_model(site, child)
     write_model(site, grandchild)
-    (site / 'manifest.json').write_text(json.dumps({'rivers': [{'wikidata_id': 'Q100', 'artifacts': {'river_json': 'custom/Q100/river.json'}}]}))
-    (tmp_path / 'other.conf').write_text('suffix=\'with spaces\'\nBUILD_OUTPUT="build $suffix"\n')
+    (site / "manifest.json").write_text(json.dumps({"rivers": [
+        {"wikidata_id": "Q100", "artifacts": {"river_json": "custom/Q100/river.json"}},
+    ]}))
+    (tmp_path / "other.conf").write_text("suffix='with spaces'\nBUILD_OUTPUT=\"build $suffix\"\n")
     monkeypatch.chdir(tmp_path)
-    monkeypatch.setenv('RIVERFAHRPLAN_CONFIG', 'other.conf')
+    monkeypatch.setenv("RIVERFAHRPLAN_CONFIG", "other.conf")
     calls = []
-
     def fetch(ids, **kwargs):
         calls.append(ids)
         return entities
-    monkeypatch.setattr(module, 'fetch_entities', fetch)
-    assert main(['Q100']) == 0
-    assert (tmp_path / 'Q100-system.qs').is_file()
-    assert (tmp_path / 'Q100-system-review.md').is_file()
-    assert main(['Q100', '--recursive', '--quickstatements', 'explicit.qs']) == 0
-    assert (tmp_path / 'explicit.qs').is_file()
-    assert calls == [{'Q100', 'Q300'}, {'Q100', 'Q300', 'Q400'}]
+    monkeypatch.setattr(module, "fetch_entities", fetch)
+
+    assert main(["Q100"]) == 0
+    assert (tmp_path / "Q100-system.qs").is_file()
+    assert (tmp_path / "Q100-system-review.md").is_file()
+    assert main(["Q100", "--recursive", "--quickstatements", "explicit.qs"]) == 0
+    assert (tmp_path / "explicit.qs").is_file()
+    assert calls == [{"Q100", "Q300"}, {"Q100", "Q300", "Q400"}]

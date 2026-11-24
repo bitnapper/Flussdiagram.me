@@ -10,58 +10,41 @@ from test_object_index_rust import worker
 def files(root):
     return {p.name: p.read_bytes() for p in root.iterdir() if p.is_file()}
 
-@pytest.mark.parametrize('failure', ['schema', 'boolean_schema', 'count', 'boolean_count', 'missing', 'order', 'path', 'bytes', 'boolean_bytes', 'hash', 'content', 'extra', 'symlink', 'result_symlink', 'bound_url'])
+@pytest.mark.parametrize('failure', ['schema', 'boolean_schema', 'count', 'boolean_count', 'missing',
+    'order', 'path', 'bytes', 'boolean_bytes', 'hash', 'content', 'extra', 'symlink', 'result_symlink', 'bound_url'])
 def test_bad_ack_preserves_published_files(failure, worker, tmp_path, monkeypatch):
     (tmp_path / 'sitemap.xml').write_text('previous sitemap')
     (tmp_path / 'robots.txt').write_text('previous robots')
     (tmp_path / 'sitemap-0001.xml').write_text('previous part')
     before = files(tmp_path)
     run = native._run
-
     def corrupted(command, mode, request, timeout, *, decoder):
-
         def corrupt(value):
             result = Path(request['staging_root']) / 'result'
-            if failure == 'schema':
-                value['schema_version'] = 114
-            elif failure == 'boolean_schema':
-                value['schema_version'] = True
-            elif failure == 'count':
-                value['urls'] += 1
-            elif failure == 'boolean_count':
-                value['urls'] = True
-            elif failure == 'missing':
-                value['files'].pop()
-            elif failure == 'order':
-                value['files'].reverse()
-            elif failure == 'path':
-                value['files'][0]['path'] = '../sitemap.xml'
-            elif failure == 'bytes':
-                value['files'][0]['bytes'] += 1
-            elif failure == 'boolean_bytes':
-                value['files'][0]['bytes'] = True
-            elif failure == 'hash':
-                value['files'][0]['sha256'] = '0' * 64
-            elif failure == 'content':
-                (result / 'sitemap.xml').write_bytes(b'x' * value['files'][0]['bytes'])
-            elif failure == 'extra':
-                (result / 'extra').write_text('extra')
+            if failure == 'schema': value['schema_version'] = 114
+            elif failure == 'boolean_schema': value['schema_version'] = True
+            elif failure == 'count': value['urls'] += 1
+            elif failure == 'boolean_count': value['urls'] = True
+            elif failure == 'missing': value['files'].pop()
+            elif failure == 'order': value['files'].reverse()
+            elif failure == 'path': value['files'][0]['path'] = '../sitemap.xml'
+            elif failure == 'bytes': value['files'][0]['bytes'] += 1
+            elif failure == 'boolean_bytes': value['files'][0]['bytes'] = True
+            elif failure == 'hash': value['files'][0]['sha256'] = '0'*64
+            elif failure == 'content': (result / 'sitemap.xml').write_bytes(b'x' * value['files'][0]['bytes'])
+            elif failure == 'extra': (result / 'extra').write_text('extra')
             elif failure == 'symlink':
-                (result / 'sitemap.xml').unlink()
-                (result / 'sitemap.xml').symlink_to(tmp_path / 'sitemap.xml')
+                (result / 'sitemap.xml').unlink(); (result / 'sitemap.xml').symlink_to(tmp_path / 'sitemap.xml')
             elif failure == 'result_symlink':
-                result.rename(result.with_name('other'))
-                result.symlink_to(result.with_name('other'), target_is_directory=True)
+                result.rename(result.with_name('other')); result.symlink_to(result.with_name('other'), target_is_directory=True)
             elif failure == 'bound_url':
-                p = result / 'sitemap.xml'
-                content = p.read_bytes().replace(b'/abc', b'/xyz')
-                p.write_bytes(content)
-                value['files'][0].update(bytes=len(content), sha256=hashlib.sha256(content).hexdigest())
+                p = result / 'sitemap.xml'; content = p.read_bytes().replace(b'/abc', b'/xyz'); p.write_bytes(content)
+                value['files'][0].update(bytes=len(content),sha256=hashlib.sha256(content).hexdigest())
             return decoder(value)
         return run(command, mode, request, timeout, decoder=corrupt)
     monkeypatch.setattr(native, '_run', corrupted)
     with pytest.raises(ValueError):
-        web._write_sitemaps(tmp_path, ['https://test/abc'], 'https://test/', backend='rust', rust_command=worker)
+        web._write_sitemaps(tmp_path, ['https://test/abc'], 'https://test/',backend='rust',rust_command=worker)
     assert files(tmp_path) == before
     assert not list(tmp_path.glob('.riverfahrplan-*'))
 
@@ -69,21 +52,16 @@ def test_bad_ack_preserves_published_files(failure, worker, tmp_path, monkeypatc
 def test_limits_preserve_old_generation(case, worker, tmp_path, monkeypatch):
     (tmp_path / 'sitemap.xml').write_text('previous')
     urls = ['https://test/' + str(i) for i in range(4)]
-    if case == 'long':
-        urls = ['🦖' * 2048]
-    elif case == 'bytes':
-        monkeypatch.setattr(web, 'SITEMAP_MAX_BYTES', 140)
+    if case == 'long': urls = ['🦖' * 2048]
+    elif case == 'bytes': monkeypatch.setattr(web,'SITEMAP_MAX_BYTES',140)
     elif case == 'parts':
-        monkeypatch.setattr(web, 'SITEMAP_MAX_URLS', 1)
-        monkeypatch.setattr(web, 'SITEMAP_INDEX_MAX_ENTRIES', 2)
+        monkeypatch.setattr(web,'SITEMAP_MAX_URLS',1); monkeypatch.setattr(web,'SITEMAP_INDEX_MAX_ENTRIES',2)
     elif case == 'index':
-        monkeypatch.setattr(web, 'SITEMAP_MAX_URLS', 1)
-        monkeypatch.setattr(web, 'SITEMAP_MAX_BYTES', 200)
-    else:
-        monkeypatch.setattr(native, 'LIMIT', 200)
+        monkeypatch.setattr(web,'SITEMAP_MAX_URLS',1); monkeypatch.setattr(web,'SITEMAP_MAX_BYTES',200)
+    else: monkeypatch.setattr(native,'LIMIT',200)
     with pytest.raises(ValueError):
-        web._write_sitemaps(tmp_path, urls, 'https://test/', backend='rust', rust_command=worker)
-    assert files(tmp_path) == {'sitemap.xml': b'previous'}
+        web._write_sitemaps(tmp_path,urls,'https://test/',backend='rust',rust_command=worker)
+    assert files(tmp_path) == {'sitemap.xml':b'previous'}
     assert not list(tmp_path.glob('.riverfahrplan-*'))
 
 def test_native_path_does_not_invoke_reference_writer(worker, tmp_path, monkeypatch):
@@ -95,42 +73,28 @@ def test_native_path_does_not_invoke_reference_writer(worker, tmp_path, monkeypa
     web._write_sitemaps(tmp_path, ['https://test/'], 'https://test/', backend='rust', rust_command=worker)
     assert set(files(tmp_path)) == {'sitemap.xml', 'robots.txt'}
 
-@pytest.mark.parametrize('change', ['schema', 'relative_root', 'relative_stage', 'outside', 'nonempty', 'max_urls', 'max_bytes', 'max_parts', 'quota', 'long', 'unknown', 'entry_bytes', 'parts', 'index', 'root_stage'])
-def test_native_request_rejection_cleans_stage(change, worker, tmp_path):
-    stage = tmp_path / 'private'
-    stage.mkdir()
-    r = dict(schema_version=115, root=str(tmp_path), staging_root=str(stage), urls=['https://test/'], part_url_prefix='https://test/sitemap-', sitemap_url='https://test/sitemap.xml', max_urls=50000, max_bytes=52428800, max_parts=50000, output_limit_bytes=native.LIMIT)
-    if change == 'schema':
-        r['schema_version'] = 114
-    elif change == 'relative_root':
-        r['root'] = '.'
-    elif change == 'relative_stage':
-        r['staging_root'] = 'private'
-    elif change == 'outside':
-        r['root'] = str(tmp_path / 'other')
-        Path(r['root']).mkdir()
-    elif change == 'nonempty':
-        (stage / 'existing').write_text('keep')
-    elif change in {'max_urls', 'max_bytes', 'max_parts'}:
-        r[change] = 0
-    elif change == 'quota':
-        r.update(output_limit_bytes=300, max_urls=1, urls=['https://test/1', 'https://test/2'])
-    elif change == 'entry_bytes':
-        r['max_bytes'] = 140
-    elif change == 'parts':
-        r.update(max_urls=1, max_parts=2, urls=['https://test/' + str(i) for i in range(4)])
-    elif change == 'index':
-        r.update(max_urls=1, max_bytes=200, urls=['https://test/' + str(i) for i in range(4)])
-    elif change == 'root_stage':
-        r['root'] = str(stage)
-    elif change == 'long':
-        r['urls'] = ['🦖' * 2048]
-    else:
-        r['extra'] = True
-    with pytest.raises(ValueError):
-        native._run(worker, '--sitemap', r, 10, decoder=lambda v: v)
-    assert not (stage / 'result').exists()
-    assert {p.name for p in stage.iterdir()} == ({'existing'} if change == 'nonempty' else set())
+@pytest.mark.parametrize('change', ['schema','relative_root','relative_stage','outside','nonempty','max_urls','max_bytes','max_parts','quota','long','unknown','entry_bytes','parts','index','root_stage'])
+def test_native_request_rejection_cleans_stage(change,worker,tmp_path):
+    stage=tmp_path/'private';stage.mkdir()
+    r=dict(schema_version=115,root=str(tmp_path),staging_root=str(stage),urls=['https://test/'],
+           part_url_prefix='https://test/sitemap-',sitemap_url='https://test/sitemap.xml',
+           max_urls=50000,max_bytes=52428800,max_parts=50000,output_limit_bytes=native.LIMIT)
+    if change == 'schema':r['schema_version']=114
+    elif change == 'relative_root':r['root']='.'
+    elif change == 'relative_stage':r['staging_root']='private'
+    elif change == 'outside':r['root']=str(tmp_path/'other');Path(r['root']).mkdir()
+    elif change == 'nonempty':(stage/'existing').write_text('keep')
+    elif change in {'max_urls','max_bytes','max_parts'}:r[change]=0
+    elif change == 'quota':r.update(output_limit_bytes=300,max_urls=1,urls=['https://test/1','https://test/2'])
+    elif change == 'entry_bytes':r['max_bytes']=140
+    elif change == 'parts':r.update(max_urls=1,max_parts=2,urls=['https://test/'+str(i) for i in range(4)])
+    elif change == 'index':r.update(max_urls=1,max_bytes=200,urls=['https://test/'+str(i) for i in range(4)])
+    elif change == 'root_stage':r['root']=str(stage)
+    elif change == 'long':r['urls']=['🦖'*2048]
+    else:r['extra']=True
+    with pytest.raises(ValueError):native._run(worker,'--sitemap',r,10,decoder=lambda v:v)
+    assert not (stage/'result').exists()
+    assert {p.name for p in stage.iterdir()} == ({'existing'} if change=='nonempty' else set())
 
 def test_python_default_requires_no_worker(tmp_path):
     web._write_sitemaps(tmp_path, [], 'https://test/')

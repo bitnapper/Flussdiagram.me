@@ -11,12 +11,12 @@ from riverfahrplan.relation_members import relation_way_ids
 from riverfahrplan.resources import default_web_dir
 from native_test_api import render_svg
 from riverfahrplan.web_assets import copy_web_assets, prepare_web_site
-FIXTURE = Path(__file__).parent / 'fixtures' / 'simple_river.json'
-MULTIWAY_FIXTURE = Path(__file__).parent / 'fixtures' / 'multiway_side_stream.json'
+FIXTURE = Path(__file__).parent / "fixtures" / "simple_river.json"
+MULTIWAY_FIXTURE = Path(__file__).parent / "fixtures" / "multiway_side_stream.json"
 WEB_DIR = default_web_dir()
 
 def _rewrite_json(path, data):
-    path.write_text(json.dumps(data), encoding='utf-8')
+    path.write_text(json.dumps(data), encoding="utf-8")
 
 def test_static_web_app_uses_local_oss_assets_and_generated_indexes():
     html = (WEB_DIR / 'index.html').read_text(encoding='utf-8')
@@ -236,40 +236,64 @@ def test_static_web_app_uses_local_oss_assets_and_generated_indexes():
 
 def test_web_asset_copy_adds_content_versions(tmp_path):
     versions = copy_web_assets(WEB_DIR, tmp_path)
-    html = (tmp_path / 'index.html').read_text(encoding='utf-8')
-    css = (tmp_path / 'app.css').read_text(encoding='utf-8')
-    imprint = (tmp_path / 'impressum.html').read_text(encoding='utf-8')
-    privacy = (tmp_path / 'datenschutz.html').read_text(encoding='utf-8')
-    for asset in ('favicon.svg', 'vendor/leaflet.css', 'app.css', 'vendor/leaflet.js', 'metadata.js', 'osm-map-link.js', 'osm-editor.js', 'river-ids.js', 'app.js'):
+    html = (tmp_path / "index.html").read_text(encoding="utf-8")
+    css = (tmp_path / "app.css").read_text(encoding="utf-8")
+    imprint = (tmp_path / "impressum.html").read_text(encoding="utf-8")
+    privacy = (tmp_path / "datenschutz.html").read_text(encoding="utf-8")
+
+    for asset in (
+        "favicon.svg",
+        "vendor/leaflet.css",
+        "app.css",
+        "vendor/leaflet.js",
+        "metadata.js",
+        "osm-map-link.js",
+        "osm-editor.js",
+        "river-ids.js",
+        "app.js",
+    ):
         assert f'{asset}?v={versions[asset]}' in html
-        assert re.fullmatch('[0-9a-f]{12}', versions[asset])
-    for font in ('fonts/B612-Regular.ttf', 'fonts/B612-Bold.ttf', 'fonts/LibertinusSerif-Regular.otf', 'fonts/LibertinusSerif-Semibold.otf', 'fonts/LibertinusSerif-Bold.otf'):
+        assert re.fullmatch(r"[0-9a-f]{12}", versions[asset])
+
+    for font in (
+        "fonts/B612-Regular.ttf",
+        "fonts/B612-Bold.ttf",
+        "fonts/LibertinusSerif-Regular.otf",
+        "fonts/LibertinusSerif-Semibold.otf",
+        "fonts/LibertinusSerif-Bold.otf",
+    ):
         assert f'{font}?v={versions[font]}' in css
-        assert re.fullmatch('[0-9a-f]{12}', versions[font])
+        assert re.fullmatch(r"[0-9a-f]{12}", versions[font])
+
     assert 'src="config.js"' in html
     assert 'src="config.js?v=' not in html
-    assert f"app.css?v={versions['app.css']}" in imprint
-    assert f"app.css?v={versions['app.css']}" in privacy
-    assert 'app.css?v=110' not in imprint
-    assert 'app.css?v=110' not in privacy
-    assert (tmp_path / 'vendor' / 'leaflet.js').read_bytes() == (WEB_DIR / 'vendor' / 'leaflet.js').read_bytes()
+    assert f'app.css?v={versions["app.css"]}' in imprint
+    assert f'app.css?v={versions["app.css"]}' in privacy
+    assert "app.css?v=110" not in imprint
+    assert "app.css?v=110" not in privacy
+    assert (tmp_path / "vendor" / "leaflet.js").read_bytes() == (
+        WEB_DIR / "vendor" / "leaflet.js"
+    ).read_bytes()
 
 def test_darkmode_chevrons_use_a_dedicated_high_contrast_colour():
-    css = (WEB_DIR / 'app.css').read_text(encoding='utf-8')
-    svg_css = (Path(__file__).parents[1] / 'src' / 'riverfahrplan' / 'styles' / 'default.css').read_text(encoding='utf-8')
+    css = (WEB_DIR / "app.css").read_text(encoding="utf-8")
+    svg_css = (Path(__file__).parents[1] / "src" / "riverfahrplan" / "styles" / "default.css").read_text(encoding="utf-8")
     for stylesheet in (css, svg_css):
-        assert '--flow-main:#087ea0' in stylesheet
-        assert '--flow-chevron:#fff' in stylesheet
-        assert '--flow-main:#52cbe7' in stylesheet
-        assert '--flow-chevron:#12232e' in stylesheet
-        assert 'prefers-color-scheme:dark' in stylesheet
-        assert 'fill:var(--flow-chevron)' in stylesheet
+        assert "--flow-main:#087ea0" in stylesheet
+        assert "--flow-chevron:#fff" in stylesheet
+        assert "--flow-main:#52cbe7" in stylesheet
+        assert "--flow-chevron:#12232e" in stylesheet
+        assert "prefers-color-scheme:dark" in stylesheet
+        assert "fill:var(--flow-chevron)" in stylesheet
 
 def test_darkmode_underground_outline_uses_a_high_contrast_colour():
-    css = (WEB_DIR / 'app.css').read_text(encoding='utf-8')
-    svg_css = (Path(__file__).parents[1] / 'src' / 'riverfahrplan' / 'styles' / 'default.css').read_text(encoding='utf-8')
-    assert '--diagram-underground-outline: #273744' in css
-    assert '--diagram-underground-outline: #d9e5ea' in css
-    assert '--underground-outline: var(--diagram-underground-outline)' in css
-    assert 'stroke: var(--diagram-underground-outline)' in css
-    assert 'stroke:var(--underground-outline,#273744)' in svg_css
+    css = (WEB_DIR / "app.css").read_text(encoding="utf-8")
+    svg_css = (
+        Path(__file__).parents[1]
+        / "src" / "riverfahrplan" / "styles" / "default.css"
+    ).read_text(encoding="utf-8")
+    assert "--diagram-underground-outline: #273744" in css
+    assert "--diagram-underground-outline: #d9e5ea" in css
+    assert "--underground-outline: var(--diagram-underground-outline)" in css
+    assert "stroke: var(--diagram-underground-outline)" in css
+    assert "stroke:var(--underground-outline,#273744)" in svg_css

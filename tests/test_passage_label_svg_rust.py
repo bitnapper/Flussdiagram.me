@@ -6,10 +6,13 @@ import native_test_api as svg
 from test_graph_rust import worker
 from test_passage_shape_svg_rust import passage_model
 from test_passage_interaction_svg_rust import interaction_model
-LABELS = {'empty': '', 'none': None, 'entities': 'A & B < C > D "E" \'F\' &amp;', 'unicode': 'Gewässer ÄÖÜ ß 東京 😺 🦕', 'multiline': 'Erste Zeile\nZweite\tZeile', 'carriage': 'Erste\r\nZweite\rDritte', 'literal_markup': '<a href="https://example.invalid">Text</a>', 'whitespace': '  \t \n ', 'long': 'MW sehr langer Gewässername ' * 12}
+LABELS = {'empty': '', 'none': None, 'entities': 'A & B < C > D "E" \'F\' &amp;',
+          'unicode': 'Gewässer ÄÖÜ ß 東京 😺 🦕', 'multiline': 'Erste Zeile\nZweite\tZeile',
+          'carriage': 'Erste\r\nZweite\rDritte', 'literal_markup': '<a href="https://example.invalid">Text</a>',
+          'whitespace': '  \t \n ', 'long': 'MW sehr langer Gewässername ' * 12}
 
 def assert_svg(model, preset, scale, debug, worker, tmp_path):
-    a, b = (tmp_path / 'python.svg', tmp_path / 'rust.svg')
+    a, b = tmp_path/'python.svg', tmp_path/'rust.svg'
     opts = dict(layout_preset=preset, vertical_scale=scale, debug=debug, legend=True)
     svg.render_svg(model, a, **opts)
     svg.render_svg(model, b, backend='compare', rust_command=worker, **opts)
@@ -20,8 +23,7 @@ def assert_svg(model, preset, scale, debug, worker, tmp_path):
 @pytest.mark.parametrize('scale', ['uniform', 'proportional'])
 @pytest.mark.parametrize('debug', [False, True])
 def test_label_text_and_escaping(label, preset, scale, debug, worker, tmp_path):
-    model = passage_model()
-    model.passages[0].label = LABELS[label]
+    model = passage_model(); model.passages[0].label = LABELS[label]
     assert_svg(model, preset, scale, debug, worker, tmp_path)
 
 @pytest.mark.parametrize('variant', ['nested', 'shared', 'same_id', 'crowded', 'branch_left', 'branch_right'])

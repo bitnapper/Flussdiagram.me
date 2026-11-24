@@ -9,4 +9,4 @@ from test_graph_rust import worker, osmium, pbf_fixtures
 from test_native_regional_driver import data, boundary
 
 def semantic(report):
-    return {key: value for key, value in report.items() if key not in {'slowest_phase'}}
+    return {key:value for key,value in report.items() if key not in {'slowest_phase'}}

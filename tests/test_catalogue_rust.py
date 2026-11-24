@@ -6,8 +6,8 @@ from types import SimpleNamespace
 import pytest
 from riverfahrplan.catalogue_rust import write_raw_rust_catalogue
 from riverfahrplan.osm import OsmDataset
-FIXTURES = Path(__file__).parent / 'fixtures'
-CASES = json.loads((FIXTURES / 'catalogue_reference.json').read_text())['cases']
+FIXTURES = Path(__file__).parent/'fixtures'
+CASES = json.loads((FIXTURES/'catalogue_reference.json').read_text())['cases']
 
 @pytest.fixture
 def worker():
@@ -19,7 +19,7 @@ def worker():
 
 def load(filename='simple_river.json'):
     dataset = OsmDataset()
-    dataset.merge_json(json.loads((FIXTURES / filename).read_text()))
+    dataset.merge_json(json.loads((FIXTURES/filename).read_text()))
     return dataset
 
 @pytest.mark.parametrize('case', CASES)
@@ -38,25 +38,21 @@ def test_raw_rust_export_matches_frozen_catalogue(case, worker, tmp_path, monkey
     assert all((type(v) is float and v >= 0 for v in phases.values()))
     assert not list(tmp_path.glob('catalogue-raw-*'))
 
-@pytest.mark.parametrize('failure', ['existing', 'timeout', 'exit', 'confirmation'])
+@pytest.mark.parametrize('failure', ['existing','timeout','exit','confirmation'])
 def test_raw_export_failure_preserves_outputs_and_cleans_transport(failure, tmp_path, monkeypatch):
-    path = tmp_path / 'output.geojson'
-    if failure == 'existing':
-        path.write_text('existing')
-
+    path = tmp_path/'output.geojson'
+    if failure == 'existing': path.write_text('existing')
     def run(command, **kwargs):
-        if failure == 'timeout':
-            raise subprocess.TimeoutExpired('worker', 1)
+        if failure == 'timeout': raise subprocess.TimeoutExpired('worker',1)
         Path(command[2]).write_text('partial')
-        return SimpleNamespace(returncode=1 if failure == 'exit' else 0, stdout='{}', stderr='failed')
-    monkeypatch.setattr('riverfahrplan.catalogue_rust.subprocess.run', run)
+        return SimpleNamespace(returncode=1 if failure == 'exit' else 0,
+            stdout='{}',stderr='failed')
+    monkeypatch.setattr('riverfahrplan.catalogue_rust.subprocess.run',run)
     with pytest.raises(ValueError, match='Rust-Katalog'):
-        write_raw_rust_catalogue(load(), path, command='worker', phase_times={})
+        write_raw_rust_catalogue(load(),path,command='worker',phase_times={})
     assert list(tmp_path.glob('catalogue-raw-*')) == []
-    if failure == 'existing':
-        assert path.read_text() == 'existing'
-    else:
-        assert not path.exists()
+    if failure == 'existing': assert path.read_text() == 'existing'
+    else: assert not path.exists()
 
 def test_json_catalogue_cli_uses_native_fixed_fixture(worker,tmp_path):
     from riverfahrplan import catalogue_cli

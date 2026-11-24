@@ -7,7 +7,16 @@ from riverfahrplan import web_assets as web, object_index_rust as native
 from riverfahrplan.worker_session import RustWorkerSession
 from test_catalogue_tiles_rust import worker
 
-CASES = [None, [], True, 3, 'See 🦖', {'node_id': 2, 'way_id': 3, 'relation_id': 4}, {'extension': 10 ** 400, 'node_ids': [10 ** 400, -10 ** 400, 2]}, {'object_type': 'relation', 'osm_id': 20, 'nested': [{'object_type': 'way', 'osm_id': 30}]}, {'node_ids': [True, False, None, 0, -1, 1.0, 2, 2, 9007199254740991, 9007199254740992]}, {'node_ids': {'nested': {'way_id': 9}}, 'way_ids': '12', 'relation_ids': False}, {'node_ids': 0, 'way_ids': -0.0, 'relation_ids': None}, {'node_ids': [{'object_type': 'node', 'osm_id': 42}], 'way_id': '55'}, {'events': [{'object_type': ['node'], 'osm_id': 33}, {'node_ids': [10, 2, 100]}]}]
+CASES = [None, [], True, 3, 'See 🦖',
+    {'node_id': 2, 'way_id': 3, 'relation_id': 4},
+    {'extension': 10**400, 'node_ids': [10**400, -10**400, 2]},
+    {'object_type': 'relation', 'osm_id': 20, 'nested': [{'object_type': 'way', 'osm_id': 30}]},
+    {'node_ids': [True, False, None, 0, -1, 1.0, 2, 2, 9007199254740991, 9007199254740992]},
+    {'node_ids': {'nested': {'way_id': 9}}, 'way_ids': '12', 'relation_ids': False},
+    {'node_ids': 0, 'way_ids': -0.0, 'relation_ids': None},
+    {'node_ids': [{'object_type': 'node', 'osm_id': 42}], 'way_id': '55'},
+    {'events': [{'object_type': ['node'], 'osm_id': 33}, {'node_ids': [10, 2, 100]}]},
+]
 
 def models(root, values):
     root.mkdir(parents=True, exist_ok=True)
@@ -16,14 +25,13 @@ def models(root, values):
         path = root / f'{index}.json'
         path.write_text(json.dumps(value, ensure_ascii=False, allow_nan=False), encoding='utf-8')
         os.utime(path, ns=(1700000000000000000, 1700000000000000000))
-        entries.append({'river_id': f'R{index + 1}', 'artifacts': {'river_json': path.name}})
+        entries.append({'river_id': f'R{index+1}', 'artifacts': {'river_json': path.name}})
     return entries
 
 def published(root):
     files = {p.name: p.read_bytes() for p in (root / 'object-index').glob('*.json')}
     cache = root.parent / f'.{root.name}-object-index-cache.json'
-    if cache.exists():
-        files['cache'] = cache.read_bytes()
+    if cache.exists(): files['cache'] = cache.read_bytes()
     return files
 
 def test_bounded_batches_read_models_without_python_json_or_identity_scan(worker, monkeypatch, tmp_path):
@@ -81,11 +89,9 @@ def test_warm_cache_reuse_rebuild_and_removal_match_reference(worker, monkeypatc
 @pytest.mark.parametrize('content', ['{', '{"node_ids":true}', '{"way_ids":7}', '{"node_id":NaN}', '"\\ud800"'])
 def test_invalid_model_inputs_adopt_no_index_files(content, worker, tmp_path):
     entries = models(tmp_path, [{'node_id': 2}])
-    web.build_object_index(tmp_path, entries)
-    before = published(tmp_path)
+    web.build_object_index(tmp_path, entries); before = published(tmp_path)
     (tmp_path / '0.json').write_text(content)
-    with pytest.raises(ValueError):
-        web.build_object_index(tmp_path, entries, backend='rust', rust_command=worker)
+    with pytest.raises(ValueError): web.build_object_index(tmp_path, entries, backend='rust', rust_command=worker)
     assert published(tmp_path) == before
 
 def test_python_size_guard_precedes_native_call(worker, monkeypatch, tmp_path):

@@ -9,14 +9,8 @@ from test_metro_render_plan_rust import fixture_model
 from test_river_render_plan_rust import options
 
 def event_model(kind, identity='node'):
-    event = RiverEvent(123, 4.0, kind, 'Name MW 🦕 & <Objekt>')
-    if identity == 'way':
-        event.object_type = 'way'
-        event.osm_id = 2 ** 80
-    if identity == 'relation':
-        event.object_type = 'relation'
-        event.osm_id = 2 ** 80 + 1
-    if identity == 'none':
-        event.object_type = None
-        event.node_id = None
-    return RiverModel('Q1', 'Test', 1, 2, 10.0, [], events=[event])
+    event = RiverEvent(123, 4., kind, 'Name MW 🦕 & <Objekt>')
+    if identity == 'way': event.object_type = 'way'; event.osm_id = 2**80
+    if identity == 'relation': event.object_type = 'relation'; event.osm_id = 2**80+1
+    if identity == 'none': event.object_type = None; event.node_id = None
+    return RiverModel('Q1', 'Test', 1, 2, 10., [], events=[event])

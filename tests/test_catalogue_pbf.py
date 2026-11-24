@@ -9,51 +9,46 @@ import pytest
 from riverfahrplan.catalogue_rust import write_pbf_rust_catalogue, unicode_name_contract
 from riverfahrplan.osm import OsmDataset
 from riverfahrplan.pbf import load_pbf_dataset, REGIONAL_FILTER_EXPRESSIONS
-FIXTURES = Path(__file__).parent / 'fixtures'
+FIXTURES=Path(__file__).parent/'fixtures'
 
 @pytest.fixture
 def native_tools():
-    worker = os.environ.get('RIVERFAHRPLAN_TEST_RUST_COMMAND')
-    osmium = os.environ.get('RIVERFAHRPLAN_TEST_OSMIUM_COMMAND') or shutil.which('osmium')
-    if not worker or not osmium:
-        pytest.skip('optional Rust worker and osmium required')
+    worker=os.environ.get('RIVERFAHRPLAN_TEST_RUST_COMMAND')
+    osmium=os.environ.get('RIVERFAHRPLAN_TEST_OSMIUM_COMMAND') or shutil.which('osmium')
+    if not worker or not osmium: pytest.skip('optional Rust worker and osmium required')
     assert Path(worker).is_file()
-    return (str(Path(worker).resolve()), str(Path(osmium).resolve()))
+    return str(Path(worker).resolve()),str(Path(osmium).resolve())
 
-def make_pbf(data, path, osmium):
-    root = ET.Element('osm', version='0.6')
-    for record in sorted(data['elements'], key=lambda e: ({'node': 0, 'way': 1, 'relation': 2}[e['type']], int(e['id']))):
-        attrs = {'id': str(record['id']), 'version': '1'}
-        if record['type'] == 'node':
-            attrs.update(lon=str(record['lon']), lat=str(record['lat']))
-        element = ET.SubElement(root, record['type'], attrs)
-        for node in record.get('nodes', []):
-            ET.SubElement(element, 'nd', ref=str(node))
-        for member in record.get('members', []):
+def make_pbf(data,path,osmium):
+    root=ET.Element('osm',version='0.6')
+    for record in sorted(data['elements'],key=lambda e:({'node':0,'way':1,'relation':2}[e['type']],int(e['id']))):
+        attrs={'id':str(record['id']),'version':'1'}
+        if record['type']=='node': attrs.update(lon=str(record['lon']),lat=str(record['lat']))
+        element=ET.SubElement(root,record['type'],attrs)
+        for node in record.get('nodes',[]): ET.SubElement(element,'nd',ref=str(node))
+        for member in record.get('members',[]):
             if member.get('ref') is not None:
-                ET.SubElement(element, 'member', type=member['type'], ref=str(member['ref']), role=member.get('role') or '')
-        for key, value in record.get('tags', {}).items():
-            ET.SubElement(element, 'tag', k=key, v=value)
-    xml = path.with_suffix('.osm')
-    ET.ElementTree(root).write(xml, encoding='utf-8', xml_declaration=True)
-    subprocess.run([osmium, 'cat', str(xml), '-o', str(path)], check=True, capture_output=True)
+                ET.SubElement(element,'member',type=member['type'],ref=str(member['ref']),role=member.get('role') or '')
+        for key,value in record.get('tags',{}).items(): ET.SubElement(element,'tag',k=key,v=value)
+    xml=path.with_suffix('.osm')
+    ET.ElementTree(root).write(xml,encoding='utf-8',xml_declaration=True)
+    subprocess.run([osmium,'cat',str(xml),'-o',str(path)],check=True,capture_output=True)
     return path
 
-def test_missing_or_corrupt_pbf_is_not_published(native_tools, tmp_path):
-    worker, osmium = native_tools
-    source = tmp_path / 'broken.osm.pbf'
-    source.write_bytes(b'not a PBF')
-    target = tmp_path / 'output.geojson'
-    with pytest.raises(ValueError, match='Rust-PBF-Katalog'):
-        write_pbf_rust_catalogue([source], target, command=worker, osmium_command=osmium)
+def test_missing_or_corrupt_pbf_is_not_published(native_tools,tmp_path):
+    worker,osmium=native_tools
+    source=tmp_path/'broken.osm.pbf';source.write_bytes(b'not a PBF')
+    target=tmp_path/'output.geojson'
+    with pytest.raises(ValueError,match='Rust-PBF-Katalog'):
+        write_pbf_rust_catalogue([source],target,command=worker,osmium_command=osmium)
     assert not target.exists()
     assert not list(tmp_path.glob('catalogue-pbf-*'))
 
 def test_unicode_contract_covers_expansion_sigma_and_python_whitespace():
-    folds, spaces = unicode_name_contract()
-    assert folds['ß'] == 'ss' and folds['ς'] == 'σ'
-    assert '\x1c' in spaces
-    assert ''.join((folds.get(c, c) for c in 'Straße Σς')) == 'Straße Σς'.casefold()
+    folds,spaces=unicode_name_contract()
+    assert folds['ß']=='ss' and folds['ς']=='σ'
+    assert '\u001c' in spaces
+    assert ''.join(folds.get(c,c) for c in 'Straße Σς')=='Straße Σς'.casefold()
 
 @pytest.mark.parametrize('measure_memory', [False, True])
 def test_pbf_benchmark_runs_independent_imports_and_checks_object_counts(native_tools, tmp_path, measure_memory):
@@ -80,21 +75,22 @@ def test_pbf_benchmark_runs_independent_imports_and_checks_object_counts(native_
 
 def test_native_timeout_kills_osmium_descendants_and_cleans_output(tmp_path):
     import sys
-    if os.name != 'posix' or not Path('/proc').is_dir():
-        pytest.skip('POSIX/Linux process cleanup')
-    worker = tmp_path / 'worker'
-    pidfile = tmp_path / 'child.pid'
-    child_code = 'from pathlib import Path; import time; ' + f'Path({str(pidfile)!r}).write_text(Path("/proc/self/stat").read_text().split(" ",1)[0]); time.sleep(20)'
-    worker.write_text('#!' + sys.executable + '\n' + 'import sys,subprocess\nsys.stdin.read()\n' + f'child=subprocess.Popen([sys.executable,"-c",{child_code!r}])\nchild.wait()\n')
-    worker.chmod(448)
-    source = tmp_path / 'input.osm.pbf'
-    source.write_bytes(b'fixture')
-    path = tmp_path / 'output.geojson'
-    with pytest.raises(ValueError, match='Rust-PBF-Katalog'):
-        write_pbf_rust_catalogue([source], path, command=worker, timeout=1)
-    assert not path.exists() and (not list(tmp_path.glob('catalogue-pbf-*')))
+    if os.name != 'posix' or not Path('/proc').is_dir(): pytest.skip('POSIX/Linux process cleanup')
+    worker=tmp_path/'worker'
+    pidfile=tmp_path/'child.pid'
+    child_code='from pathlib import Path; import time; '+f'Path({str(pidfile)!r}).write_text(Path("/proc/self/stat").read_text().split(" ",1)[0]); time.sleep(20)'
+    worker.write_text('#!'+sys.executable+'\n'+
+        'import sys,subprocess\nsys.stdin.read()\n'+
+        f'child=subprocess.Popen([sys.executable,"-c",{child_code!r}])\nchild.wait()\n')
+    worker.chmod(0o700)
+    source=tmp_path/'input.osm.pbf';source.write_bytes(b'fixture')
+    path=tmp_path/'output.geojson'
+    with pytest.raises(ValueError,match='Rust-PBF-Katalog'):
+        write_pbf_rust_catalogue([source],path,command=worker,timeout=1)
+    assert not path.exists() and not list(tmp_path.glob('catalogue-pbf-*'))
     assert pidfile.is_file()
-    stat = Path('/proc') / pidfile.read_text() / 'stat'
+    stat=Path('/proc')/pidfile.read_text()/'stat'
+    # A killed orphan can remain a zombie until the container's init reaps it.
     try:
         state = stat.read_text().rsplit(')', 1)[1].split()[0]
     except (FileNotFoundError, ProcessLookupError):
@@ -131,82 +127,80 @@ def test_pbf_benchmark_mismatch_does_not_report_success(native_tools, tmp_path, 
     assert 'output or imported object counts differ' in output['error']
 
 def test_pbf_benchmark_existing_report_is_preserved(tmp_path):
-    spec = importlib.util.spec_from_file_location('pbf_benchmark_existing', Path(__file__).parents[1] / 'scripts/benchmark-catalogue-pbf.py')
-    benchmark = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(benchmark)
-    report = tmp_path / 'report.json'
-    report.write_text('previous report')
+    spec=importlib.util.spec_from_file_location('pbf_benchmark_existing',Path(__file__).parents[1]/'scripts/benchmark-catalogue-pbf.py')
+    benchmark=importlib.util.module_from_spec(spec);spec.loader.exec_module(benchmark)
+    report=tmp_path/'report.json';report.write_text('previous report')
     with pytest.raises(SystemExit):
-        benchmark.main(['--pbf-input', 'unused.pbf', '--rust-command', 'unused', '--output', str(report)])
-    assert report.read_text() == 'previous report'
+        benchmark.main(['--pbf-input','unused.pbf','--rust-command','unused', '--output',str(report)])
+    assert report.read_text()=='previous report'
 
 @pytest.fixture
 def pbf_benchmark():
-    spec = importlib.util.spec_from_file_location('pbf_memory_benchmark', Path(__file__).parents[1] / 'scripts/benchmark-catalogue-pbf.py')
-    benchmark = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(benchmark)
+    spec=importlib.util.spec_from_file_location('pbf_memory_benchmark',Path(__file__).parents[1]/'scripts/benchmark-catalogue-pbf.py')
+    benchmark=importlib.util.module_from_spec(spec);spec.loader.exec_module(benchmark)
     return benchmark
 
-def test_memory_snapshot_includes_descendants_but_not_unrelated_processes(pbf_benchmark, tmp_path):
-    for pid, parent, pages in [(102, 101, 5), (999, 1, 100), (100, 1, 3), (101, 100, 7)]:
-        folder = tmp_path / str(pid)
-        folder.mkdir()
-        (folder / 'stat').write_text(f'{pid} (name with ) spaces) S {parent} 0 0')
-        (folder / 'statm').write_text(f'100 {pages} 0')
-    page_size = os.sysconf('SC_PAGE_SIZE')
-    assert pbf_benchmark.process_tree_rss(100, tmp_path) == {100: 3 * page_size, 101: 7 * page_size, 102: 5 * page_size}
-    assert pbf_benchmark.process_tree_rss(123, tmp_path) == {}
+def test_memory_snapshot_includes_descendants_but_not_unrelated_processes(pbf_benchmark,tmp_path):
+    # Names containing ')' must not shift the stat fields; descendants can be
+    # discovered before their parents in the directory listing.
+    for pid,parent,pages in [(102,101,5),(999,1,100),(100,1,3),(101,100,7)]:
+        folder=tmp_path/str(pid);folder.mkdir()
+        (folder/'stat').write_text(f'{pid} (name with ) spaces) S {parent} 0 0')
+        (folder/'statm').write_text(f'100 {pages} 0')
+    page_size=os.sysconf('SC_PAGE_SIZE')
+    assert pbf_benchmark.process_tree_rss(100,tmp_path)=={100:3*page_size,101:7*page_size,102:5*page_size}
+    assert pbf_benchmark.process_tree_rss(123,tmp_path)=={}
 
-def test_memory_sampling_measures_concurrent_child_allocation(pbf_benchmark, tmp_path, monkeypatch):
+def test_memory_sampling_measures_concurrent_child_allocation(pbf_benchmark,tmp_path,monkeypatch):
     import sys
-    if sys.platform != 'linux':
-        pytest.skip('Linux /proc required')
-    worker = tmp_path / 'memory-worker.py'
-    worker.write_text('import json,subprocess,sys\nfrom pathlib import Path\n' + 'Path(sys.argv[2]).with_suffix(".pid").write_text(Path("/proc/self/stat").read_text().split(" ",1)[0])\n' + 'root=bytearray(8*1024*1024)\n' + 'child=subprocess.Popen([sys.executable,"-c","import time; data=bytearray(32*1024*1024); time.sleep(0.4)"])\n' + 'child.wait()\n' + 'Path(sys.argv[3]).write_text(json.dumps({"seconds":0.4,"phase_seconds":{},"features":1,"dataset_counts":{}}))\n')
-    monkeypatch.setattr(pbf_benchmark, '__file__', str(worker))
-    result = pbf_benchmark.run_with_memory({}, tmp_path)
-    assert result['memory']['sampled_peak_tree_rss_bytes'] >= 40 * 1024 * 1024
-    assert result['memory']['samples'] >= 2
+    if sys.platform!='linux': pytest.skip('Linux /proc required')
+    worker=tmp_path/'memory-worker.py'
+    worker.write_text('import json,subprocess,sys\nfrom pathlib import Path\n'+
+        'Path(sys.argv[2]).with_suffix(".pid").write_text(Path("/proc/self/stat").read_text().split(" ",1)[0])\n'+
+        'root=bytearray(8*1024*1024)\n'+
+        'child=subprocess.Popen([sys.executable,"-c","import time; data=bytearray(32*1024*1024); time.sleep(0.4)"])\n'+
+        'child.wait()\n'+
+        'Path(sys.argv[3]).write_text(json.dumps({"seconds":0.4,"phase_seconds":{},"features":1,"dataset_counts":{}}))\n')
+    monkeypatch.setattr(pbf_benchmark,'__file__',str(worker))
+    result=pbf_benchmark.run_with_memory({},tmp_path)
+    assert result['memory']['sampled_peak_tree_rss_bytes']>=40*1024*1024
+    assert result['memory']['samples']>=2
 
-def test_memory_worker_failure_is_reported(pbf_benchmark, tmp_path, monkeypatch):
+def test_memory_worker_failure_is_reported(pbf_benchmark,tmp_path,monkeypatch):
     import sys
-    if sys.platform != 'linux':
-        pytest.skip('Linux /proc required')
-    worker = tmp_path / 'failed-worker.py'
+    if sys.platform!='linux': pytest.skip('Linux /proc required')
+    worker=tmp_path/'failed-worker.py'
     worker.write_text('import sys\nsys.stderr.write("import failed")\nsys.exit(7)\n')
-    monkeypatch.setattr(pbf_benchmark, '__file__', str(worker))
-    with pytest.raises(ValueError, match='memory worker failed.*Exit 7.*import failed'):
-        pbf_benchmark.run_with_memory({}, tmp_path)
+    monkeypatch.setattr(pbf_benchmark,'__file__',str(worker))
+    with pytest.raises(ValueError,match='memory worker failed.*Exit 7.*import failed'):
+        pbf_benchmark.run_with_memory({},tmp_path)
 
-def test_memory_interruption_stops_nested_rust_children(pbf_benchmark, tmp_path, monkeypatch):
+def test_memory_interruption_stops_nested_rust_children(pbf_benchmark,tmp_path,monkeypatch):
     import sys
-    if sys.platform != 'linux':
-        pytest.skip('Linux /proc required')
-    source = tmp_path / 'input.osm.pbf'
-    source.write_bytes(b'fixture')
-    pidfile = tmp_path / 'child-proc.pid'
-    child_code = 'from pathlib import Path; import time; ' + f'Path({str(pidfile)!r}).write_text(Path("/proc/self/stat").read_text().split(" ",1)[0]); time.sleep(20)'
-    worker = tmp_path / 'rust-worker'
-    worker.write_text('#!' + sys.executable + '\nimport sys,subprocess\nsys.stdin.read()\n' + f'child=subprocess.Popen([sys.executable,"-c",{child_code!r}])\nchild.wait()\n')
-    worker.chmod(448)
-    sample = pbf_benchmark.process_tree_rss
-
+    if sys.platform!='linux': pytest.skip('Linux /proc required')
+    source=tmp_path/'input.osm.pbf';source.write_bytes(b'fixture')
+    pidfile=tmp_path/'child-proc.pid'
+    child_code='from pathlib import Path; import time; '+f'Path({str(pidfile)!r}).write_text(Path("/proc/self/stat").read_text().split(" ",1)[0]); time.sleep(20)'
+    worker=tmp_path/'rust-worker'
+    worker.write_text('#!'+sys.executable+'\nimport sys,subprocess\nsys.stdin.read()\n'+
+        f'child=subprocess.Popen([sys.executable,"-c",{child_code!r}])\nchild.wait()\n')
+    worker.chmod(0o700)
+    sample=pbf_benchmark.process_tree_rss
     def interrupted(root_pid):
-        if pidfile.exists():
-            raise KeyboardInterrupt()
+        if pidfile.exists(): raise KeyboardInterrupt()
         return sample(root_pid)
-    monkeypatch.setattr(pbf_benchmark, 'process_tree_rss', interrupted)
-    request = {'backend': 'rust', 'paths': [str(source)], 'path': str(tmp_path / 'output.geojson'), 'binary': str(worker), 'osmium_command': 'unused', 'rust_timeout': 10}
-    with pytest.raises(KeyboardInterrupt):
-        pbf_benchmark.run_with_memory(request, tmp_path)
+    monkeypatch.setattr(pbf_benchmark,'process_tree_rss',interrupted)
+    request={'backend':'rust','paths':[str(source)],'path':str(tmp_path/'output.geojson'),
+        'binary':str(worker),'osmium_command':'unused','rust_timeout':10}
+    with pytest.raises(KeyboardInterrupt): pbf_benchmark.run_with_memory(request,tmp_path)
     assert pidfile.is_file()
-    stat = Path('/proc') / pidfile.read_text() / 'stat'
+    stat=Path('/proc')/pidfile.read_text()/'stat'
     try:
         state = stat.read_text().rsplit(')', 1)[1].split()[0]
     except (FileNotFoundError, ProcessLookupError):
         state = None
     assert state in {None, 'Z'}
-    assert not (tmp_path / 'output.geojson').exists()
+    assert not (tmp_path/'output.geojson').exists()
     assert not list(tmp_path.glob('catalogue-pbf-*'))
 
 def test_native_catalogue_cli_preserves_merge_order_for_mixed_inputs(native_tools, tmp_path):

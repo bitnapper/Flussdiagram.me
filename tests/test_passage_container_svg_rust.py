@@ -13,18 +13,15 @@ from test_river_render_plan_rust import options
 @pytest.mark.parametrize('preset', ['compact', 'wide', 'metro'])
 @pytest.mark.parametrize('debug', [False, True])
 def test_accessible_name_preserves_text(label, preset, debug, worker, tmp_path):
-    model = passage_model()
-    model.passages[0].label = LABELS[label]
+    model = passage_model(); model.passages[0].label = LABELS[label]
     assert_svg(model, preset, 'uniform', debug, worker, tmp_path)
 
 @pytest.mark.parametrize('variant', VARIANTS + ['shared', 'empty'])
 @pytest.mark.parametrize('preset', ['compact', 'wide', 'metro'])
 def test_container_depth_identity_and_final_side(variant, preset, worker, tmp_path):
     model = passage_model(variant)
-    if variant == 'shared':
-        model.passages += [model.passages[0]]
-    if variant == 'empty':
-        model.passages.clear()
+    if variant == 'shared': model.passages += [model.passages[0]]
+    if variant == 'empty': model.passages.clear()
     assert_svg(model, preset, 'proportional', True, worker, tmp_path)
 
 @pytest.mark.parametrize('preset', ['compact', 'wide', 'metro'])

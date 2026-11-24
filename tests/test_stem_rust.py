@@ -25,21 +25,14 @@ osmium = fixtures.osmium
 
 @pytest.mark.parametrize('change', ['schema', 'duplicate', 'length', 'negative', 'mouth', 'overflow', 'extra'])
 def test_invalid_native_position_requests_fail_visibly(change, worker):
-    request = {'schema_version': 11, 'path': [1, 2, 3], 'edge_lengths_m': [1.0, 2.0], 'terminal_mouth_node_id': None}
-    if change == 'schema':
-        request['schema_version'] = 10
-    if change == 'duplicate':
-        request['path'] = [1, 2, 1]
-    if change == 'length':
-        request['edge_lengths_m'] = [1.0]
-    if change == 'negative':
-        request['edge_lengths_m'] = [-1.0, 2.0]
-    if change == 'mouth':
-        request['terminal_mouth_node_id'] = 2
-    if change == 'overflow':
-        request['edge_lengths_m'] = [1e+308, 1e+308]
-    if change == 'extra':
-        request['unexpected'] = True
+    request = {'schema_version': 11, 'path': [1, 2, 3], 'edge_lengths_m': [1., 2.], 'terminal_mouth_node_id': None}
+    if change == 'schema': request['schema_version'] = 10
+    if change == 'duplicate': request['path'] = [1, 2, 1]
+    if change == 'length': request['edge_lengths_m'] = [1.]
+    if change == 'negative': request['edge_lengths_m'] = [-1., 2.]
+    if change == 'mouth': request['terminal_mouth_node_id'] = 2
+    if change == 'overflow': request['edge_lengths_m'] = [1e308, 1e308]
+    if change == 'extra': request['unexpected'] = True
     result = subprocess.run([worker, '--stem-positions'], input=json.dumps(request), text=True, capture_output=True, timeout=10)
     assert result.returncode == 1 and result.stdout == '' and result.stderr
 

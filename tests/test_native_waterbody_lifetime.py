@@ -12,4 +12,5 @@ from test_native_regional_driver import boundary
 from test_retained_area_index import threads
 
 def public_files(root):
-    return {str(p.relative_to(root)): p.read_bytes() for p in root.rglob('*') if p.is_file() and (not p.name.startswith(('.', 'build-')))}
+    return {str(p.relative_to(root)): p.read_bytes() for p in root.rglob('*')
+            if p.is_file() and not p.name.startswith(('.', 'build-'))}
