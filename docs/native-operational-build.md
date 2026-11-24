@@ -1,8 +1,7 @@
 # Native Builds über Make, Buildscript und Upload
 
-Rust ist der Standard für den regionalen CLI und die operativen Einstiegspunkte.
-Auch bestehende Konfigurationen ohne `BUILD_ENGINE` wählen Rust. Vor dem ersten
-Build den Release-Worker bauen oder installieren. Ohne eigene Pfadangaben
+Der regionale CLI und die operativen Einstiegspunkte verwenden Rust. Vor dem
+ersten Build den Release-Worker bauen oder installieren. Ohne eigene Pfadangaben
 verwendet Make den Worker aus dem Cargo-Release-Verzeichnis und erzeugt bei
 Bedarf `config/native-runtime.json`. Für eine abweichende Installation:
 
@@ -32,8 +31,7 @@ im Projekt beschränkt. Der externe Review-State wird dabei erhalten.
 Rust verwendet ohne konfigurierte Vorgaben `BUILD_JOBS=auto` und
 `BUILD_NATIVE_CACHE_MIB=auto`. Bestehende explizite Einstellungen, etwa
 `BUILD_JOBS=14`, bleiben wirksam; für die automatische Parallelität diese Zeile
-in der lokalen Konfiguration auf `auto` ändern. Python behält ohne Jobvorgabe
-seinen bisherigen Buildscript-Standard von 14.
+in der lokalen Konfiguration auf `auto` ändern.
 
 Das automatische Datenbudget verwendet verfügbaren RAM mit 25 % Reserve
 (mindestens 1024 MiB); Einzelheiten und Grenzen stehen im
@@ -57,16 +55,14 @@ sind `var/catchments/nlwkn-all.geojson` und vier Helferprozesse.
 vollständig offline durchgeführten Kern-Build.
 
 Schlägt der Rust-Aufruf fehl, startet der Import nicht. Ein Fehler des
-separaten Imports ergibt im neuen Rust-Betriebsablauf einen Fehlerstatus,
-obwohl die native Kern-Website bereits erfolgreich erzeugt sein kann.
-Die bestehende Python-Buildroute behält ihren integrierten Import.
+separaten Imports ergibt einen Fehlerstatus. Die Kern-Website kann zu diesem
+Zeitpunkt bereits erfolgreich erzeugt sein.
 Der Benachrichtigungshelfer übernimmt native Cache-Treffer aus `cache.reused`,
 wenn die ältere Zusammenfassung kein eigenes `reused_rivers` enthält.
 
 ## Öffentlichen Ordner hochladen
 
-Bei `BUILD_ENGINE=rust` verwendet `make upload CONFIG=...` ausschließlich
-`BUILD_OUTPUT/site/`; Python verwendet weiterhin `BUILD_OUTPUT/`.
+`make upload CONFIG=...` verwendet `BUILD_OUTPUT/site/`.
 Ein explizites `scripts/upload.sh --source ORDNER` akzeptiert den Buildordner
 (z. B. `dist-dach`) oder direkt den öffentlichen Ordner (`dist-dach/site`).
 Enthält die Quelle ein `site/`-Verzeichnis oder den nativen Marker
@@ -92,8 +88,7 @@ Die öffentliche `.well-known/security.txt` bleibt übertragbar.
 
 Build und Upload bleiben getrennte Aktionen. Die Entwicklungstests ersetzen
 rsync und Apprise durch lokale Testprogramme; sie veröffentlichen keine Daten
-und senden keine Nachrichten. Die Standardumschaltung erfolgt nach der unten
-dokumentierten Betriebsabnahme und dem kontrollierten Vergleich.
+und senden keine Nachrichten.
 
 
 ## Validierung vom 21. Oktober 2026
@@ -135,7 +130,14 @@ Review-State bleibt bytegleich, und die Benachrichtigungen melden korrekt
 27 neue beziehungsweise 27 wiederverwendete Gewässer. Apprise wird ausschließlich
 durch ein lokales Aufzeichnungsprogramm ersetzt; Catchments sind abgeschaltet.
 
-Reproduktion: `scripts/check-native-operational-performance.py --phase make --help`.
+`scripts/check-native-operational-performance.py --phase make --help` zeigt
+den Aufruf für die Make-Prüfung gegen einen festgelegten Snapshot.
+`--phase benchmark` misst den Rust-Build in Paaren aus Neuaufbau und
+inkrementellem Lauf. Beide Modi prüfen die öffentlichen Datei-Hashes und den
+Review-State. Für den Hash von `impressum.html` wird der bei jedem Lauf neu
+gesetzte Build-Zeitstempel normalisiert. Referenz-Hashes aus aktuellen Builds
+müssen dieselbe Normalisierung verwenden. Die verlinkten Abnahmen binden ihre
+Referenzdateien an den jeweiligen historischen Buildstand.
 
 ## Auswahlabhängige Links: Korrektur vor der Zeitmessung
 
@@ -210,29 +212,17 @@ ergänzt die abschließenden Nachweise. Die beiden neueren Impressumsänderungen
 auf `main` bleiben erhalten; die Messartefakte gehören ausdrücklich zum oben
 gebundenen Quellstand.
 
-Der produktive Rust-Kern und seine expliziten Betriebseinstiege sind damit
-implementiert und für diese Abnahme geprüft. Die anschließende Standardumschaltung ist unten beschrieben;
-Python-Referenz/Fallback und geeignete Helfer bleiben bewusst erhalten.
+Für die Reproduktion des historischen Python-/Rust-Vergleichs gilt der im
+Messnachweis gebundene Quellstand.
 
 ## Umstellung bestehender Installationen
 
-Ohne Engine-Angabe wählen CLI, Make/Buildscript und Upload jetzt Rust. Für den
-weiteren Python-Betrieb vor dem nächsten Lauf `BUILD_ENGINE=python` in
-`config/build.local.conf` eintragen; beim direkten CLI `--build-engine python` setzen.
-Das Buildscript reicht die Python-Auswahl ausdrücklich weiter. Vergleichs- und
-Profilierungshelfer wählen ihren bisherigen Python-Steuerungspfad ebenfalls
-explizit; ihre komponentenweisen Rust-/Compare-Optionen bleiben erhalten.
+In bestehenden Konfigurationen mit `BUILD_ENGINE=python` den Wert auf
+`rust` ändern oder die Zeile entfernen. Für abweichende Rust-Pfade
+`BUILD_RUST_COMMAND` und `BUILD_RUNTIME_CONFIG` konfigurieren. Die Prüfung des
+Workers und die Erzeugung eines fehlenden Hostprofils erfolgen vor dem Cleanup.
 
-Für abweichende Rust-Pfade `BUILD_RUST_COMMAND` und `BUILD_RUNTIME_CONFIG`
-konfigurieren. Die Prüfung des Workers und die Erzeugung eines fehlenden
-Hostprofils erfolgen vor dem Cleanup. Der direkte CLI nennt
-bei fehlenden Laufzeitoptionen auch den expliziten Python-Rückfall. Python- und
-Rust-Caches bleiben getrennt: einen neuen Ausgabeordner oder einen bewussten
-Neuaufbau verwenden, nicht einen vorhandenen Python-Ordner inkrementell übernehmen.
-`make upload` erwartet nun standardmäßig `BUILD_OUTPUT/site/`; für alte Python-
-Ausgaben `BUILD_ENGINE=python` oder einen ausdrücklichen `--source` verwenden.
-Es wird kein Ausgabeordner automatisch erkannt oder umgedeutet.
-
-Diese Änderung schaltet die Standardwerte im Quellcode um. Sie installiert keine
-Laufzeit auf einem Produktionsserver und löst keinen Build oder Upload dort aus.
-Python bleibt Referenz, ausdrücklicher Fallback und Sprache geeigneter Helfer.
+Für die Umstellung eines alten Python-Builds ist ein frischer Rust-Build in
+einem neuen Ausgabeordner möglich. `make incremental` setzt native Checkpoints
+voraus. Für den Upload bereits vorhandener öffentlicher Dateien aus einem alten
+Build kann der Ordner explizit mit `--source` angegeben werden.

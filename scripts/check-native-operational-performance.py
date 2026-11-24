@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Check real Make routing, or compare installed Python/Rust CLIs on fixed input."""
+"""Check Make routing or benchmark the installed Rust build on fixed input."""
 import argparse
 import base64
 import hashlib
@@ -8,12 +8,20 @@ import json
 import os
 import platform
 from pathlib import Path
+import re
 import shlex
 import statistics
 import subprocess
 import sys
 import time
 import zlib
+
+
+BUILD_TIMESTAMP = re.compile(
+    rb'(<!-- BUILD_TIME_START -->\n<p>Build-Zeitstempel \(UTC\): <time datetime=")'
+    rb'(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z)">\2'
+    rb'(</time></p>\n<!-- BUILD_TIME_END -->)'
+)
 
 
 def digest(path):
@@ -32,8 +40,17 @@ def save(path, value):
 
 def public_files(output):
     private = {'build-report.json', 'build-metrics.json', 'build-metrics-details.json.gz'}
-    return {p.relative_to(output).as_posix(): digest(p) for p in output.rglob('*')
-            if p.is_file() and not p.name.startswith('.') and p.name not in private}
+    hashes = {}
+    for path in output.rglob('*'):
+        if not path.is_file() or path.name.startswith('.') or path.name in private:
+            continue
+        name = path.relative_to(output).as_posix()
+        if name == 'impressum.html':
+            content = BUILD_TIMESTAMP.sub(rb'\g<1>UTC">UTC\g<3>', path.read_bytes(), count=1)
+            hashes[name] = hashlib.sha256(content).hexdigest()
+        else:
+            hashes[name] = digest(path)
+    return hashes
 
 
 def main():
@@ -63,7 +80,7 @@ def main():
     installed_package = Path(riverfahrplan.__file__).parent
     assert pbf.stat().st_size == reference['input']['bytes']
     assert digest(pbf) == reference['input']['sha256']
-    assert len(reference['river_ids']) == 28 and len(expected) == 494
+    assert len(reference['river_ids']) == 28 and expected
     environment = {**os.environ, 'PYTHONPATH': ''}
     proof = dict(schema_version=1, completed=False, phase=args.phase,
                  implementation_commit=args.implementation_commit, bindings=bindings,
@@ -101,7 +118,7 @@ def main():
     module = importlib.util.spec_from_file_location('rss_sampler', root/'scripts/benchmark-catalogue-pbf.py')
     sampler = importlib.util.module_from_spec(module); module.loader.exec_module(sampler)
 
-    def execute(name, command, output, engine, incremental, measure=False):
+    def execute(name, command, output, incremental, measure=False):
         verify(); print('starting', name, flush=True)
         pid_path = work/(name+'.pid')
         if measure:
@@ -123,7 +140,7 @@ def main():
                 except subprocess.TimeoutExpired:
                     pass
         seconds = time.perf_counter() - started
-        row = dict(name=name, engine=engine, incremental=incremental, command=command,
+        row = dict(name=name, engine='rust', incremental=incremental, command=command,
                    exit_code=process.returncode, seconds=seconds,
                    sampled_peak_tree_rss_bytes=peak if measure else None, samples=samples)
         proof['runs'].append(row); save(proof_path, proof)
@@ -138,7 +155,7 @@ def main():
         reused = report.get('cache', {}).get('reused', summary.get('reused_rivers', 0))
         assert reused == (27 if incremental else 0)
         row['reused'] = reused
-        actual = public_files(output/'site' if engine == 'rust' else output)
+        actual = public_files(output/'site')
         row['public_files'] = len(actual)
         row['file_mismatches'] = sorted(k for k in set(actual) | set(expected) if actual.get(k) != expected.get(k))
         row['public_snapshot_sha256'] = hashlib.sha256(json.dumps(actual, sort_keys=True, separators=(',', ':')).encode()).hexdigest()
@@ -170,7 +187,7 @@ def main():
             target = 'incremental' if incremental else 'build'
             execute(target, ['make', target, 'CONFIG='+str(config),
                              'ARGS='+shlex.join(common+['--native-cache-mib', '6144'])],
-                    output, 'rust', incremental)
+                    output, incremental)
             assert not (output/'cleanup-marker').exists()
             notifications = [json.loads(line) for line in (work/'notifications.jsonl').read_text().splitlines()]
             last = notifications[-1]
@@ -180,21 +197,18 @@ def main():
         proof['notifications'] = notifications
     else:
         for repeat in range(args.repetitions):
-            order = ['python', 'rust'] if repeat % 2 == 0 else ['rust', 'python']
-            for engine in order:
-                output = work/(str(repeat+1)+'-'+engine)
-                (output.parent/(output.name+'-review-state.json')).write_bytes(baseline)
-                for incremental in (False, True):
-                    name = f'{repeat+1}-{engine}-'+('incremental' if incremental else 'fresh')
-                    command = [sys.executable, '-m', 'riverfahrplan.regional_cli', *common,
-                               '--output', str(output), *(native if engine == 'rust' else ['--build-engine', 'python']),
-                               *(['--incremental'] if incremental else [])]
-                    execute(name, command, output, engine, incremental, measure=True)
-        proof['medians'] = {engine: {mode: {
-            key: statistics.median(r[key] for r in proof['runs'] if r['engine'] == engine and r['incremental'] == incremental)
+            output = work/f'{repeat+1}-rust'
+            (output.parent/(output.name+'-review-state.json')).write_bytes(baseline)
+            for incremental in (False, True):
+                mode = 'incremental' if incremental else 'fresh'
+                command = [sys.executable, '-m', 'riverfahrplan.regional_cli', *common,
+                           '--output', str(output), *native,
+                           *(['--incremental'] if incremental else [])]
+                execute(f'{output.name}-{mode}', command, output, incremental, measure=True)
+        proof['medians'] = {'rust': {mode: {
+            key: statistics.median(r[key] for r in proof['runs'] if r['incremental'] == incremental)
             for key in ('seconds', 'sampled_peak_tree_rss_bytes')}
-            for mode, incremental in [('fresh', False), ('incremental', True)]}
-            for engine in ('python', 'rust')}
+            for mode, incremental in [('fresh', False), ('incremental', True)]}}
     proof['completed'] = True; save(proof_path, proof)
 
 

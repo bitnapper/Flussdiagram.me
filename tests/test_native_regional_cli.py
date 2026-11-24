@@ -4,7 +4,6 @@ from pathlib import Path
 import shutil
 import sys
 import pytest
-from riverfahrplan.build_deferrals import BuildDeferrals, DEFERRALS
 from test_native_river_build import worker, osmium, pbf_fixtures, data, execute
 from test_native_runtime_profile import call
 
