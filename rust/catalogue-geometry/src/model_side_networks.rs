@@ -114,6 +114,25 @@ pub(super) fn build(
         "main_nodes":path.iter().copied().collect::<BTreeSet<_>>()}),
     )?;
     let candidates = array(&plans["candidates"])?;
+    let finish = |branches, consumed: BTreeSet<i64>| {
+        let mut diagnostics = array(&plans["diagnostics"])?.clone();
+        diagnostics.extend(direction_diagnostics);
+        Ok(crate::worker_protocol::model_fields([
+            ("side_network_branches", Value::Array(branches)),
+            ("side_stream_way_ids", json!(consumed)),
+            (
+                "unresolved_side_stream_components",
+                Value::Array(diagnostics),
+            ),
+            (
+                "side_network_graph",
+                json!({"node_order":graph.order,"edges":edges,"adjacency":adjacency}),
+            ),
+        ]))
+    };
+    if candidates.is_empty() {
+        return finish(Vec::new(), BTreeSet::new());
+    }
     let groups = execute(
         "--side-groups",
         json!({"schema_version":27,"candidate_nodes":candidates.iter().map(|c|&c["nodes"]).collect::<Vec<_>>()}),
@@ -321,18 +340,5 @@ pub(super) fn build(
             "path_length_km":representative["length_m"].as_f64().ok_or("invalid representative length")?/1000.,"side_paths":route["side_paths"],
             "connections":route["connections"],"name_source":metadata["name_source"]}));
     }
-    let mut diagnostics = array(&plans["diagnostics"])?.clone();
-    diagnostics.extend(direction_diagnostics);
-    Ok(crate::worker_protocol::model_fields([
-        ("side_network_branches", Value::Array(branches)),
-        ("side_stream_way_ids", json!(consumed)),
-        (
-            "unresolved_side_stream_components",
-            Value::Array(diagnostics),
-        ),
-        (
-            "side_network_graph",
-            json!({"node_order":graph.order,"edges":edges,"adjacency":adjacency}),
-        ),
-    ]))
+    finish(branches, consumed)
 }
