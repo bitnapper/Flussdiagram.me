@@ -53,6 +53,14 @@ pub(crate) fn orient(
     sum_mode: &str,
 ) -> Result<Vec<Value>, String> {
     let order = data.order.as_ref().ok_or("missing native dataset order")?;
+    // Canal candidates start from a way tagged as a canal at the main path.
+    if !data
+        .ways
+        .values()
+        .any(|way| crate::raw::tag(&way.tags, "waterway") == "canal")
+    {
+        return Ok(Vec::new());
+    }
     let ways: Vec<_> = order
         .ways
         .iter()
