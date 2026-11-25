@@ -20,6 +20,25 @@ def topology_data(case):
         for wid in attrs['way_ids']:d.ways[wid]=OsmWay(wid,[a,b],{'waterway':'stream','name':'Side'})
     return d
 
+
+def test_no_side_candidates_preserves_graph(worker, osmium, tmp_path):
+    source = pbf_fixtures.make_pbf(
+        topology_data("no_path").to_overpass_json(), tmp_path / "input.pbf", osmium
+    )
+    with RustWorkerSession(worker) as session:
+        session.import_pbf("data", [source], osmium_command=osmium)
+        session.dataset_model_start("data", "QMAIN", save_as="prefix")
+        session.dataset_model_transfers("data", "prefix", save_as="transfers")
+        session.dataset_model_side_networks("data", "transfers", save_as="sides")
+
+        assert session.get("sides", pointer="/side_network_branches") == []
+        assert session.get("sides", pointer="/side_stream_way_ids") == []
+        assert session.get("sides", pointer="/unresolved_side_stream_components") == []
+        graph = session.get("sides", pointer="/side_network_graph")
+        assert graph["node_order"] == [1, 10, 11, 2]
+        assert [(edge["a"], edge["b"]) for edge in graph["edges"]] == [(1, 10), (11, 2)]
+
+
 @pytest.mark.parametrize('failure',['replace','missing_dataset','missing_model','schema','ordering','sum','collision','bad_state','missing_transfers'])
 def test_errors_preserve_existing_handles(failure,worker,osmium,tmp_path):
     source=pbf_fixtures.make_pbf(canal_data('correct').to_overpass_json(),tmp_path/'input.pbf',osmium)
