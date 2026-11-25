@@ -57,7 +57,7 @@ pub(crate) fn orient(
     if !data
         .ways
         .values()
-        .any(|way| raw::tag(&way.tags, "waterway") == "canal")
+        .any(|way| crate::raw::tag(&way.tags, "waterway") == "canal")
     {
         return Ok(Vec::new());
     }
