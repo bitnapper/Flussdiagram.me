@@ -64,6 +64,27 @@ def test_preflight_never_modifies_caller_objects(jobs, worker):
         assert s.stats() == before
         assert s.get('existing') == {'keep':True}
 
+def test_branch_feature_rules_are_validated_without_side_stream(worker):
+    with RustWorkerSession(worker) as session:
+        before = prepare(session, data())
+        valid = session.dataset_regional_model_batch('region', [job()])['jobs'][0]
+        assert valid['status'] == 'ok'
+        session.drop('result')
+
+        operation = session.operation
+
+        def invalid_specs(packet, **kwargs):
+            packet['configuration']['branches']['feature_specs'][0]['kind'] = ''
+            return operation(packet, **kwargs)
+
+        session.operation = invalid_specs
+        invalid = session.dataset_regional_model_batch('region', [job()])['jobs'][0]
+        session.operation = operation
+        assert invalid['status'] == 'error'
+        assert invalid['error'] == {'phase': 'branches', 'message': 'empty feature kind'}
+        assert session.stats() == before
+
+
 def test_empty_and_missing_index_and_bad_packet(worker):
     with RustWorkerSession(worker) as s:
         s.import_dataset('region',data())
