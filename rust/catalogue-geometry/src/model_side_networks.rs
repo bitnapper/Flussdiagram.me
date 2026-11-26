@@ -3,7 +3,7 @@ use crate::{
     id_order::IdSet,
     main_path::SumMode,
     pbf, raw,
-    side_paths::{self, Edge, Graph},
+    side_paths::{self, Edge},
     worker_protocol::execute,
 };
 use serde::Deserialize;
@@ -71,7 +71,8 @@ pub(super) fn build(
     let name = state["river_name"]
         .as_str()
         .ok_or("side networks require transfer composition")?;
-    let mut excluded: BTreeSet<_> = ids(&state["transfer_way_ids"])?.into_iter().collect();
+    let mut excluded: HashSet<_> = ids(&state["transfer_way_ids"])?.into_iter().collect();
+    excluded.extend(ids(&state["graph"]["main_way_ids"])?);
     let context = &state["terminal_context"];
     if !context.is_null() {
         excluded.extend(ids(context
@@ -79,38 +80,29 @@ pub(super) fn build(
             .unwrap_or(&context["way_ids"]))?);
     }
     let order = data.order.as_ref().ok_or("missing native dataset order")?;
-    let ways: Vec<_> = order
-        .ways
+    let ways = order.ways.iter().map(|id| {
+        let way = &data.ways[id];
+        (*id, way.nodes.as_slice(), raw::tag(&way.tags, "waterway"))
+    });
+    let original_edges = array(&state["graph"]["edges"])?
         .iter()
-        .map(|id| {
-            let w = &data.ways[id];
-            json!({"id":id,"nodes":w.nodes,"waterway":w.tags.get("waterway")})
+        .map(|edge| {
+            Ok(Edge {
+                a: id(&edge["nodes"][0])?,
+                b: id(&edge["nodes"][1])?,
+                length_m: edge["length_m"].as_f64().ok_or("invalid side edge")?,
+                way_ids: ids(&edge["way_ids"])?,
+            })
         })
-        .collect();
-    let original_edges:Vec<_>=array(&state["graph"]["edges"] )?.iter().map(|e|json!({"a":e["nodes"][0],"b":e["nodes"][1],"length_m":e["length_m"],"way_ids":e["way_ids"]})).collect();
-    let mut graph_request = json!({"schema_version":25,"mode":"graph","sum_mode":config.sum_mode,
-        "main_way_ids":state["graph"]["main_way_ids"],"excluded_way_ids":excluded,
-        "node_order":[],"adjacency":[],"main_nodes":[]});
-    graph_request["ways"] = Value::Array(ways);
-    graph_request["edges"] = Value::Array(original_edges);
-    let mut prepared = execute("--side-paths", graph_request)?;
-    let mut graph = Graph {
-        sum_mode: if config.sum_mode == "compensated" {
-            SumMode::Compensated
-        } else {
-            SumMode::Plain
-        },
-        ..Graph::default()
+        .collect::<Result<Vec<_>, String>>()?;
+    side_paths::validate_edges(&original_edges)?;
+    let mut graph = side_paths::graph_from_ways(ways, &original_edges, &excluded)?;
+    drop(original_edges);
+    graph.sum_mode = if config.sum_mode == "compensated" {
+        SumMode::Compensated
+    } else {
+        SumMode::Plain
     };
-    for node in ids(&prepared["node_order"])? {
-        graph.node(node);
-    }
-    let edges: Vec<Edge> =
-        serde_json::from_value(prepared["edge_order"].take()).map_err(|e| e.to_string())?;
-    for edge in edges {
-        graph.add(edge);
-    }
-    drop(prepared);
     let direction_diagnostics =
         crate::model_canals::orient(data, state, &path, &mut graph, &config.sum_mode)?;
     let plans = side_paths::retained_paths(&graph, &path)?;
