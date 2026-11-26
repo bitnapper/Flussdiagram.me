@@ -435,7 +435,13 @@ fn paths(r: Request) -> Result<Value, String> {
     if audit.len() != g.order.len() {
         return Err("missing adjacency".into());
     }
-    let main: HashSet<_> = r.main_nodes.into_iter().collect();
+    find_paths(&g, r.main_nodes.into_iter().collect())
+}
+pub(crate) fn retained_paths(graph: &Graph, main_nodes: &[i64]) -> Result<Value, String> {
+    validate_edges(&graph.edges)?;
+    find_paths(graph, main_nodes.iter().copied().collect())
+}
+fn find_paths(g: &Graph, main: HashSet<i64>) -> Result<Value, String> {
     let interior: HashSet<_> = g
         .order
         .iter()
@@ -448,7 +454,7 @@ fn paths(r: Request) -> Result<Value, String> {
     for &a in &g.order {
         for &b in &g.succ[&a] {
             match (main.contains(&a), main.contains(&b)) {
-                (true, true) => candidates.push(candidate(&g, vec![a, b])),
+                (true, true) => candidates.push(candidate(g, vec![a, b])),
                 (true, false) => outlets.push((a, b)),
                 (false, true) => inlets.push((a, b)),
                 _ => (),
@@ -460,13 +466,13 @@ fn paths(r: Request) -> Result<Value, String> {
             let middle = if start == end {
                 Some(vec![start])
             } else {
-                shortest(&g, &interior, start, end)?
+                shortest(g, &interior, start, end)?
             };
             if let Some(middle) = middle {
                 let mut nodes = vec![outlet];
                 nodes.extend(middle);
                 nodes.push(inlet);
-                candidates.push(candidate(&g, nodes));
+                candidates.push(candidate(g, nodes));
             }
         }
     }
@@ -498,11 +504,11 @@ fn paths(r: Request) -> Result<Value, String> {
             .collect();
         let relevant: HashSet<_> = starts
             .iter()
-            .flat_map(|s| reachable(&g, *s, &interior, false))
+            .flat_map(|s| reachable(g, *s, &interior, false))
             .collect();
         let backwards: HashSet<_> = ends
             .iter()
-            .flat_map(|s| reachable(&g, *s, &interior, true))
+            .flat_map(|s| reachable(g, *s, &interior, true))
             .collect();
         let inner: HashSet<_> = relevant.intersection(&backwards).copied().collect();
         let mut nodes: Vec<_> = inner.iter().copied().chain([c.outlet, c.inlet]).collect();
@@ -524,7 +530,7 @@ fn paths(r: Request) -> Result<Value, String> {
             diagnostics.push(diagnostic);
             continue;
         }
-        if !acyclic(&g, &inner) {
+        if !acyclic(g, &inner) {
             diagnostic["reason"] = json!("cycle");
             diagnostics.push(diagnostic);
             continue;
@@ -537,7 +543,7 @@ fn paths(r: Request) -> Result<Value, String> {
                     continue;
                 }
                 if alternatives(
-                    &g,
+                    g,
                     &inner,
                     start,
                     end,

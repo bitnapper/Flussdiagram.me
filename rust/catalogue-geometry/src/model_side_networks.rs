@@ -1,8 +1,9 @@
 //! Retained side-network graph, proven canal edits and complete branch assembly.
 use crate::{
     id_order::IdSet,
+    main_path::SumMode,
     pbf, raw,
-    side_paths::{Edge, Graph},
+    side_paths::{self, Edge, Graph},
     worker_protocol::execute,
 };
 use serde::Deserialize;
@@ -93,7 +94,14 @@ pub(super) fn build(
     graph_request["ways"] = Value::Array(ways);
     graph_request["edges"] = Value::Array(original_edges);
     let mut prepared = execute("--side-paths", graph_request)?;
-    let mut graph = Graph::default();
+    let mut graph = Graph {
+        sum_mode: if config.sum_mode == "compensated" {
+            SumMode::Compensated
+        } else {
+            SumMode::Plain
+        },
+        ..Graph::default()
+    };
     for node in ids(&prepared["node_order"])? {
         graph.node(node);
     }
@@ -105,14 +113,9 @@ pub(super) fn build(
     drop(prepared);
     let direction_diagnostics =
         crate::model_canals::orient(data, state, &path, &mut graph, &config.sum_mode)?;
+    let plans = side_paths::retained_paths(&graph, &path)?;
     let edges = graph.ordered_edges();
     let adjacency:Vec<_>=graph.order.iter().map(|node|json!({"node":node,"successors":graph.succ[node],"predecessors":graph.pred[node]})).collect();
-    let plans = execute(
-        "--side-paths",
-        json!({"schema_version":25,"mode":"paths","sum_mode":config.sum_mode,
-        "main_way_ids":[],"excluded_way_ids":[],"ways":[],"edges":edges,"node_order":graph.order,"adjacency":adjacency,
-        "main_nodes":path.iter().copied().collect::<BTreeSet<_>>()}),
-    )?;
     let candidates = array(&plans["candidates"])?;
     let finish = |branches, consumed: BTreeSet<i64>| {
         let mut diagnostics = array(&plans["diagnostics"])?.clone();
