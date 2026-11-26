@@ -107,7 +107,7 @@ impl Graph {
 fn unique(v: &[i64]) -> bool {
     v.iter().copied().collect::<HashSet<_>>().len() == v.len()
 }
-fn validate_edges(edges: &[Edge]) -> Result<(), String> {
+pub(super) fn validate_edges(edges: &[Edge]) -> Result<(), String> {
     for e in edges {
         if !e.length_m.is_finite()
             || e.length_m < 0.0
@@ -128,8 +128,23 @@ fn build_graph(r: Request) -> Result<Value, String> {
         .into_iter()
         .chain(r.main_way_ids)
         .collect();
+    let ways = r.ways.iter().map(|way| {
+        (
+            way.id,
+            way.nodes.as_slice(),
+            way.waterway.as_deref().unwrap_or(""),
+        )
+    });
+    let graph = graph_from_ways(ways, &r.edges, &excluded)?;
+    Ok(json!({"schema_version":1,"node_order":graph.order,"edge_order":graph.edges}))
+}
+pub(super) fn graph_from_ways<'a>(
+    ways: impl IntoIterator<Item = (i64, &'a [i64], &'a str)>,
+    edges: &[Edge],
+    excluded: &HashSet<i64>,
+) -> Result<Graph, String> {
     let mut lengths = HashMap::new();
-    for e in r.edges {
+    for e in edges {
         let key = (e.a.min(e.b), e.a.max(e.b));
         if lengths.insert(key, e.length_m).is_some() {
             return Err("duplicate undirected edge".into());
@@ -137,27 +152,25 @@ fn build_graph(r: Request) -> Result<Value, String> {
     }
     let mut graph = Graph::default();
     let mut ids = HashSet::new();
-    for w in r.ways {
-        if !ids.insert(w.id) {
+    for (id, nodes, waterway) in ways {
+        if !ids.insert(id) {
             return Err("duplicate way".into());
         }
-        if excluded.contains(&w.id)
-            || !crate::shared_data::flowing_kind(w.waterway.as_deref().unwrap_or(""),false)
-        {
+        if excluded.contains(&id) || !crate::shared_data::flowing_kind(waterway, false) {
             continue;
         }
-        for p in w.nodes.windows(2) {
+        for p in nodes.windows(2) {
             if let Some(&length) = lengths.get(&(p[0].min(p[1]), p[0].max(p[1]))) {
                 graph.add(Edge {
                     a: p[0],
                     b: p[1],
                     length_m: length,
-                    way_ids: vec![w.id],
+                    way_ids: vec![id],
                 });
             }
         }
     }
-    Ok(json!({"schema_version":1,"node_order":graph.order,"edge_order":graph.edges}))
+    Ok(graph)
 }
 #[derive(Clone)]
 struct Queue {
