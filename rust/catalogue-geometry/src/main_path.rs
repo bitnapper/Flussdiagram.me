@@ -396,7 +396,7 @@ fn select(input: PathRequest) -> Result<PathResponse, String> {
 }
 
 #[derive(Deserialize)]
-enum IdOrdering {
+pub(super) enum IdOrdering {
     #[serde(rename = "cpython_64_networkx_filtered_v1")]
     Cpython64NetworkxFilteredV1,
 }
@@ -417,13 +417,16 @@ struct GraphSelection {
     graph_node_count: usize,
     graph_edge_count: usize,
 }
-fn from_graph(input: GraphPathRequest) -> Result<GraphSelection, String> {
+fn from_graph(
+    data: &crate::graph::GraphResponse,
+    ordering: IdOrdering,
+    sum_mode: SumMode,
+) -> Result<GraphSelection, String> {
     use crate::id_order::IdSet;
-    if input.schema_version != 74 || input.graph.schema_version != 1 {
+    if data.schema_version != 1 {
         return Err("graph main path requires schema_version 74 and graph schema 1".into());
     }
-    let IdOrdering::Cpython64NetworkxFilteredV1 = input.ordering;
-    let data = input.graph;
+    let IdOrdering::Cpython64NetworkxFilteredV1 = ordering;
     let mut edges = HashMap::new();
     let mut node_order = Vec::new();
     let mut nodes = HashSet::new();
@@ -479,7 +482,7 @@ fn from_graph(input: GraphPathRequest) -> Result<GraphSelection, String> {
     }
     let mut graph = Graph::default();
     // set(main_edge_order), then the original NetworkX main-graph insertion.
-    for [a, b] in IdSet::from_iter(data.main_edge_order).iter() {
+    for [a, b] in IdSet::from_iter(data.main_edge_order.iter().copied()).iter() {
         graph.edge(a, b, edges[&[a, b]])?;
     }
     if graph.ids.is_empty() {
@@ -528,13 +531,13 @@ fn from_graph(input: GraphPathRequest) -> Result<GraphSelection, String> {
         components: components.clone(),
         directed_votes: data
             .directed_votes
-            .into_iter()
+            .iter()
             .map(|v| Vote {
                 nodes: v.nodes,
                 votes: v.votes as u64,
             })
             .collect(),
-        sum_mode: input.sum_mode,
+        sum_mode,
         forced_mouth: None,
     })?;
     // The selected subgraph's copy inserts undirected edges in node/neighbor
@@ -565,9 +568,20 @@ fn from_graph(input: GraphPathRequest) -> Result<GraphSelection, String> {
         graph_edge_count: data.edges.len(),
     })
 }
+pub(super) fn retained_graph(
+    graph: &crate::graph::GraphResponse,
+    ordering: IdOrdering,
+    sum_mode: SumMode,
+) -> Result<Value, String> {
+    serde_json::to_value(from_graph(graph, ordering, sum_mode)?).map_err(|e| e.to_string())
+}
 pub(super) fn run_graph() -> Result<Value, String> {
-    let input = crate::worker_protocol::read_request().map_err(|e| e.to_string())?;
-    serde_json::to_value(from_graph(input)?).map_err(|e| e.to_string())
+    let input: GraphPathRequest =
+        crate::worker_protocol::read_request().map_err(|e| e.to_string())?;
+    if input.schema_version != 74 {
+        return Err("graph main path requires schema_version 74 and graph schema 1".into());
+    }
+    retained_graph(&input.graph, input.ordering, input.sum_mode)
 }
 pub(super) fn run(components: bool) -> Result<Value, String> {
     if components {
