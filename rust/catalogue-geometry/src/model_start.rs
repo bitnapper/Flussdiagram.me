@@ -1,6 +1,6 @@
 //! First composed model phases from an already imported native dataset.
 //! The full graph and intermediate results stay in the worker's retained state.
-use crate::{graph, id_order::IdSet, pbf, raw, worker_protocol::execute};
+use crate::{graph, id_order::IdSet, main_path, pbf, raw, worker_protocol::execute};
 use serde::Deserialize;
 use serde_json::{json, Value};
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
@@ -11,8 +11,8 @@ pub(super) struct Configuration {
     schema_version: u32,
     river_id: String,
     geodesic_runtime: crate::proj_geod::Runtime,
-    ordering: String,
-    sum_mode: String,
+    ordering: main_path::IdOrdering,
+    sum_mode: main_path::SumMode,
     feature_specs: Value,
 }
 fn integers(value: &Value) -> Result<Vec<i64>, String> {
@@ -141,11 +141,7 @@ pub(super) fn build(data: &pbf::Imported, config: Configuration) -> Result<Value
         return Err("dataset model start requires schema_version 75".into());
     }
     let graph = graph::build(data, &config.river_id, Some(&config.geodesic_runtime))?;
-    let main = execute(
-        "--graph-main-path",
-        json!({"schema_version":74,
-        "graph":graph,"ordering":config.ordering,"sum_mode":config.sum_mode}),
-    )?;
+    let main = main_path::retained_graph(&graph, config.ordering, config.sum_mode)?;
     let path = integers(&main["selection"]["path_node_ids"])?;
     let (context, diagnostics) = prove_terminal(data, &graph, &main, &path)?;
     let area = |node, mode| terminal_area(data, &graph.main_way_ids, node, mode);
