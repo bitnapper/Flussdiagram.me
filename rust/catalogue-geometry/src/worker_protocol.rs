@@ -1293,7 +1293,12 @@ pub(crate) fn serve(limit: usize) -> Result<(), String> {
                                         &model_key,
                                         save_as,
                                         |data, state| {
-                                            crate::model_branches::build(data, state, configuration)
+                                            crate::model_branches::build(
+                                                data,
+                                                state,
+                                                configuration,
+                                                crate::model_branches::ModelInput::CallerSupplied,
+                                            )
                                         },
                                     ),
                                     Operation::DatasetModelSideNetworks {
