@@ -97,10 +97,16 @@ pub(crate) fn memberships(data: &pbf::Imported) -> Result<BTreeMap<i64, Vec<i64>
     }
     Ok(index)
 }
+pub(crate) enum ModelInput {
+    CallerSupplied,
+    BuildBatch,
+}
+
 pub(crate) fn build(
     data: &pbf::Imported,
     state: &Value,
     c: Configuration,
+    input: ModelInput,
 ) -> Result<Value, String> {
     if c.schema_version != 80
         || c.ordering != "cpython_64_networkx_filtered_v1"
@@ -192,7 +198,22 @@ pub(crate) fn build(
         b["underground"] = json!(flagger.branch(id(&b["way_id"])?, b["relation_id"].as_i64())?);
         branches.push(b);
     }
-    crate::model_side_features::attach(data, state, &c, &mut branches, &mut flagger)?;
+    // The batch assembles its own model state. The caller-facing operation
+    // still validates the full side-feature input, including inactive branches.
+    if matches!(input, ModelInput::BuildBatch)
+        && !branches.iter().any(|branch| {
+            branch["kind"] == "side_stream"
+                && branch["path_node_ids"]
+                    .as_array()
+                    .is_none_or(|path| path.len() >= 3)
+        })
+    {
+        let specs: Vec<crate::path_events::Spec> =
+            serde_json::from_value(c.feature_specs.clone()).map_err(|e| e.to_string())?;
+        crate::path_events::validate_specs(&specs)?;
+    } else {
+        crate::model_side_features::attach(data, state, &c, &mut branches, &mut flagger)?;
+    }
     let mut main_runs = underground(None)?;
     Ok(crate::worker_protocol::model_fields([
         ("branches", Value::Array(branches)),

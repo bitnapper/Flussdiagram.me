@@ -193,14 +193,14 @@ impl Store {
             timings.insert(phase.into(), json!(started.elapsed().as_secs_f64()));
             trace::snapshot(phase, Some(&job.river_id), self);
             macro_rules! stage {
-                ($name:literal, $module:ident, $config:expr) => {{
+                ($name:literal, $module:ident, $config:expr $(, $argument:expr)?) => {{
                     phase = $name;
                     started = Instant::now();
                     self.with_model(
                         &dataset_key,
                         &job.save_as,
                         job.save_as.clone(),
-                        |data, state| crate::$module::build(data, state, $config),
+                        |data, state| crate::$module::build(data, state, $config $(, $argument)?),
                     )?;
                     timings.insert(phase.into(), json!(started.elapsed().as_secs_f64()));
                     trace::snapshot(phase, Some(&job.river_id), self);
@@ -214,7 +214,12 @@ impl Store {
             stage!("connections", model_connections, config.connections);
             stage!("transfers", model_transfers, config.transfers);
             stage!("side_networks", model_side_networks, config.side_networks);
-            stage!("branches", model_branches, config.branches);
+            stage!(
+                "branches",
+                model_branches,
+                config.branches,
+                crate::model_branches::ModelInput::BuildBatch
+            );
             stage!("finalize", model_complete, config.finalize);
             if options.prepare_qa {
                 phase = "qa";
