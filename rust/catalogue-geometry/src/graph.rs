@@ -84,63 +84,62 @@ fn matches_relation(r: &Relation, id: &str) -> bool {
         id == wd
     }
 }
+fn way_component(data: &pbf::Imported, id: &str) -> BTreeSet<i64> {
+    let Ok(root) = id[1..].parse::<i64>() else {
+        return BTreeSet::new();
+    };
+    let eligible = |way: &RawWay| {
+        tag(&way.tags, "wikidata").is_empty()
+            && raw::catalogue(tag(&way.tags, "waterway"))
+            && !way.name_key.is_empty()
+            && way.nodes.len() >= 2
+    };
+    let Some(target) = data.ways.get(&root).filter(|way| eligible(way)) else {
+        return BTreeSet::new();
+    };
+    let related: HashSet<_> = data
+        .relations
+        .values()
+        .filter(|r| raw::waterway(r))
+        .flat_map(|r| raw::walk(r.id, &data.relations, false).0)
+        .collect();
+    if related.contains(&root) {
+        return BTreeSet::new();
+    }
+    let mut ports: HashMap<i64, Vec<i64>> = HashMap::new();
+    for (&way_id, way) in &data.ways {
+        if way.name_key != target.name_key || !eligible(way) || related.contains(&way_id) {
+            continue;
+        }
+        for &node in &way.nodes {
+            ports.entry(node).or_default().push(way_id);
+        }
+    }
+    let mut component = BTreeSet::from([root]);
+    let mut pending = vec![root];
+    while let Some(way_id) = pending.pop() {
+        for node in &data.ways[&way_id].nodes {
+            for connected in ports.remove(node).into_iter().flatten() {
+                // A W identity names the smallest Way ID in its component.
+                if connected < root {
+                    return BTreeSet::new();
+                }
+                if component.insert(connected) {
+                    pending.push(connected);
+                }
+            }
+        }
+    }
+    component
+}
+
 pub(crate) fn main_ids(
     data: &pbf::Imported,
     id: &str,
     order: &pbf::DatasetOrder,
 ) -> (BTreeSet<i64>, Option<MainWayParts>) {
     if way_identity(id) {
-        let related: HashSet<_> = data
-            .relations
-            .values()
-            .filter(|r| raw::waterway(r))
-            .flat_map(|r| raw::walk(r.id, &data.relations, false).0)
-            .collect();
-        let candidates: HashMap<_, _> = data
-            .ways
-            .iter()
-            .filter(|(wid, w)| {
-                !related.contains(wid)
-                    && tag(&w.tags, "wikidata").is_empty()
-                    && raw::catalogue(tag(&w.tags, "waterway"))
-                    && !w.name_key.is_empty()
-                    && w.nodes.len() >= 2
-            })
-            .map(|(wid, w)| (*wid, w))
-            .collect();
-        let mut ports: HashMap<(&str, i64), Vec<i64>> = HashMap::new();
-        for (wid, w) in &candidates {
-            for n in &w.nodes {
-                ports.entry((&w.name_key, *n)).or_default().push(*wid);
-            }
-        }
-        let mut visited = HashSet::new();
-        for wid in candidates.keys() {
-            if visited.contains(wid) {
-                continue;
-            }
-            let mut pending = vec![*wid];
-            let mut component = BTreeSet::new();
-            while let Some(wid) = pending.pop() {
-                if !visited.insert(wid) {
-                    continue;
-                }
-                component.insert(wid);
-                let w = candidates[&wid];
-                for n in &w.nodes {
-                    pending.extend(
-                        ports[&(w.name_key.as_str(), *n)]
-                            .iter()
-                            .copied()
-                            .filter(|w| !visited.contains(w)),
-                    );
-                }
-            }
-            if id == format!("W{}", component.first().unwrap()) {
-                return (component, None);
-            }
-        }
-        return (BTreeSet::new(), None);
+        return (way_component(data, id), None);
     }
     let mut parts = MainWayParts {
         direct: order
