@@ -93,7 +93,10 @@ def test_nginx_cache_config_separates_versioned_assets_from_runtime_data():
     config = NGINX_CACHE_CONFIG.read_text(encoding="utf-8")
     assert "etag on;" in config
     assert "location = /config.js" in config
-    assert "html|json|geojson|svg|xml" in config
+    waterway_rule = r"location ~* ^/(?:rivers|waterbodies)/.*\.(?:svg|json|geojson)$"
+    fallback_rule = r"location ~* \.(?:html|json|geojson|svg|xml)$"
+    assert config.index(waterway_rule) < config.index(fallback_rule)
+    assert 'Cache-Control "public, max-age=300"' in config.split(waterway_rule)[1].split("}")[0]
     assert 'Cache-Control "no-cache"' in config
     assert "css|js|otf|ttf|woff2" in config
     assert 'Cache-Control "public, max-age=31536000, immutable"' in config
