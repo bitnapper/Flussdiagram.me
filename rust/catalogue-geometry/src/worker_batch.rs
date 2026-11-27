@@ -190,7 +190,7 @@ impl Store {
             let mut state = crate::model_start::build(
                 data,
                 config.start,
-                crate::model_start::MainPathOutput::Omit,
+                crate::model_start::ModelInput::BuildBatch,
             )?;
             state["dataset_snapshot"] = json!({"key":dataset_key,"revision":revision});
             self.put(job.save_as.clone(), state)?;
