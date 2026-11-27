@@ -1315,7 +1315,7 @@ pub(crate) fn serve(limit: usize) -> Result<(), String> {
                                                 data,
                                                 state,
                                                 configuration,
-                                                crate::model_side_networks::DiagnosticGraph::Include,
+                                                crate::model_side_networks::ModelInput::CallerSupplied,
                                             )
                                         },
                                     ),
