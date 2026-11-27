@@ -9,7 +9,7 @@ _USE_COORDINATES=dict(x=str(_ORIGIN),y=str(_ORIGIN),width=str(_SIZE),height=str(
 def _symbol_hrefs():
     pictograms={'waterbody':f'<path class="symbol-water" d="{PAINT["waterbody_path"]}"/>',**PAINT['pictograms']}
     geometries={kind:(PAINT['symbol_backdrop']+path,' '.join(sorted(('event-symbol','event-'+kind)))) for kind,path in pictograms.items()}
-    geometries['fish_pass']=(PAINT['fish'],'fish-pass-symbol')
+    geometries['fish_pass']=(PAINT['symbol_backdrop']+PAINT['fish'],'event-symbol fish-pass-symbol')
     geometries.update({kind:(f'<circle r="{radius}"/>','') for kind,radius in PAINT['circle_radii'].items()})
     return {kind:'#rfp-symbol-'+sha256((css+'|'+geometry).encode()).hexdigest()[:16] for kind,(geometry,css) in geometries.items()}
 

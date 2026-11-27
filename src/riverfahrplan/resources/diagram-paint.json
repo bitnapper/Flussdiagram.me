@@ -51,16 +51,17 @@
   ],
   "waterbody_path": "M -9 -5 Q -6 -8 -3 -5 T 3 -5 T 9 -5 M -9 1 Q -6 -2 -3 1 T 3 1 T 9 1 M -9 7 Q -6 4 -3 7 T 3 7 T 9 7",
   "pictograms": {
-    "waterfall": "<path class=\"symbol-line\" d=\"M -9 -6 H 9 M -6 -3 V 4 M 0 -3 V 7 M 6 -3 V 4\"/><path class=\"symbol-water\" d=\"M -9 8 H 9\"/>",
-    "weir": "<path class=\"symbol-line\" d=\"M -9 -5 H 9 V -1 L 5 3 L 1 -1 L -3 3 L -7 -1 L -9 1 Z\"/><path class=\"symbol-water\" d=\"M -8 7 H 8\"/>",
+    "waterfall": "<path class=\"symbol-line\" d=\"M-8-6h8v4 M-4-3v6 M0 1v5 M4 2v4\"/><path class=\"symbol-water\" d=\"M-7 8h14\"/>",
+    "weir": "<path class=\"symbol-line\" d=\"M-8-3h9v5h7 M-5 2v4\"/><path class=\"symbol-water\" d=\"M-8-6h9\"/>",
     "ford": "<path class=\"symbol-water\" d=\"M -9 -6 H 9 M -9 6 H 9\"/><circle class=\"symbol-stone\" cx=\"-6\" cy=\"1\" r=\"1.6\"/><circle class=\"symbol-stone\" cx=\"0\" cy=\"-1\" r=\"1.6\"/><circle class=\"symbol-stone\" cx=\"6\" cy=\"1\" r=\"1.6\"/>",
-    "bridge": "<path class=\"symbol-line\" d=\"M -10 -5 H 10 M -9 -5 V 6 M 9 -5 V 6 M -9 6 Q 0 -4 9 6\"/>",
-    "dam": "<path class=\"symbol-solid\" d=\"M -9 -6 H 9 L 7 6 H -7 Z\"/><path class=\"symbol-spill\" d=\"M 0 -4 V 4\"/>",
+    "bridge": "<path class=\"symbol-line\" d=\"M-9-4h18 M-7 6v-1a7 7 0 0 1 14 0v1\"/>",
+    "dam": "<path class=\"symbol-solid\" d=\"M-3.5-7h7L9 6h-18Z\"/>",
+    "lock_gate": "<path class=\"symbol-line\" d=\"M-8-7v14 M8-7v14 M-8-3.5l6 3.5-6 3.5m16-7-6 3.5 6 3.5\"/>",
     "aqueduct": "<path class=\"symbol-line\" d=\"M -10 -6 V 0 H 10 V -6 M -9 7 Q 0 -4 9 7 M -9 0 V 7 M 9 0 V 7\"/><path class=\"symbol-water\" d=\"M -8 -3 Q -5 -5 -2 -3 T 4 -3 T 10 -3\"/>",
     "air_shaft": "<path class=\"symbol-line\" d=\"M -6 7 V -3 H 6 V 7 M -9 -3 H 9 M -4 -7 V -11 M 0 -7 V -12 M 4 -7 V -11\"/>",
     "mine_shaft": "<path class=\"symbol-line\" d=\"M -6 7 V -3 H 6 V 7 M -9 -3 H 9 M -5 -7 H 5\"/>"
   },
-  "fish": "<path class=\"fish-pass-symbol-tail\" d=\"M -7 0 L -13 -6 L -13 6 Z\"/><ellipse class=\"fish-pass-symbol-body\" cx=\"1\" cy=\"0\" rx=\"9\" ry=\"5\"/><circle class=\"fish-pass-symbol-eye\" cx=\"5\" cy=\"-1.5\" r=\"1\"/>",
+  "fish": "<path class=\"symbol-solid\" d=\"M-9-4.5l5 2.7a6 4.5 0 0 1 12 1.8 6 4.5 0 0 1-12 1.8l-5 2.7 2-4.5Z\"/>",
   "circle_radii": {
     "source": 7,
     "formation": 7,

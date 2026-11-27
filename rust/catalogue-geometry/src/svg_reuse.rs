@@ -28,8 +28,12 @@ static SYMBOLS: LazyLock<BTreeMap<String, (String, String)>> = LazyLock::new(|| 
     for kind in kinds {
         let (geometry, css) = if kind == "fish_pass" {
             (
-                crate::shared_data::PAINT.fish.clone(),
-                "fish-pass-symbol".to_owned(),
+                format!(
+                    "{}{}",
+                    crate::shared_data::PAINT.symbol_backdrop,
+                    crate::shared_data::PAINT.fish
+                ),
+                "event-symbol fish-pass-symbol".to_owned(),
             )
         } else if !crate::shared_data::pictogram(kind).is_empty() {
             let mut classes = ["event-symbol".to_owned(), format!("event-{kind}")];
