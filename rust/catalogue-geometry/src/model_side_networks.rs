@@ -44,10 +44,17 @@ fn position(v: &Value) -> Result<usize, String> {
 fn candidate(c: &Value) -> Value {
     json!({"nodes":c["nodes"],"outlet":c["outlet"],"inlet":c["inlet"],"length_m":c["length_m"]})
 }
+/// The standalone operation exposes the side graph as a diagnostic field.
+pub(crate) enum DiagnosticGraph {
+    Include,
+    Omit,
+}
+
 pub(super) fn build(
     data: &pbf::Imported,
     state: &Value,
     config: Configuration,
+    diagnostic_graph: DiagnosticGraph,
 ) -> Result<Value, String> {
     if config.schema_version != 79
         || config.ordering != "cpython_64_networkx_filtered_v1"
@@ -106,24 +113,36 @@ pub(super) fn build(
     let direction_diagnostics =
         crate::model_canals::orient(data, state, &path, &mut graph, &config.sum_mode)?;
     let plans = side_paths::retained_paths(&graph, &path)?;
-    let edges = graph.ordered_edges();
-    let adjacency:Vec<_>=graph.order.iter().map(|node|json!({"node":node,"successors":graph.succ[node],"predecessors":graph.pred[node]})).collect();
     let candidates = array(&plans["candidates"])?;
+    let include_diagnostic_graph = matches!(diagnostic_graph, DiagnosticGraph::Include);
+    let edges = if include_diagnostic_graph || !candidates.is_empty() {
+        graph.ordered_edges()
+    } else {
+        Vec::new()
+    };
     let finish = |branches, consumed: BTreeSet<i64>| {
         let mut diagnostics = array(&plans["diagnostics"])?.clone();
         diagnostics.extend(direction_diagnostics);
-        Ok(crate::worker_protocol::model_fields([
+        let mut updates = crate::worker_protocol::model_fields([
             ("side_network_branches", Value::Array(branches)),
             ("side_stream_way_ids", json!(consumed)),
             (
                 "unresolved_side_stream_components",
                 Value::Array(diagnostics),
             ),
-            (
-                "side_network_graph",
-                json!({"node_order":graph.order,"edges":edges,"adjacency":adjacency}),
-            ),
-        ]))
+        ]);
+        if include_diagnostic_graph {
+            let adjacency: Vec<_> = graph
+                .order
+                .iter()
+                .map(|node| {
+                    json!({"node":node,"successors":graph.succ[node],"predecessors":graph.pred[node]})
+                })
+                .collect();
+            updates["side_network_graph"] =
+                json!({"node_order":graph.order,"edges":edges,"adjacency":adjacency});
+        }
+        Ok(updates)
     };
     if candidates.is_empty() {
         return finish(Vec::new(), BTreeSet::new());
