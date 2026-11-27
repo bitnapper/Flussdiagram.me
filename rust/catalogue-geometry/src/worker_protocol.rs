@@ -1363,8 +1363,11 @@ pub(crate) fn serve(limit: usize) -> Result<(), String> {
                                             .get(&key)
                                             .ok_or_else(|| "unknown retained dataset".to_string())
                                             .and_then(|(data, _, revision)| {
-                                                let mut state =
-                                                    crate::model_start::build(data, configuration)?;
+                                                let mut state = crate::model_start::build(
+                                                    data,
+                                                    configuration,
+                                                    crate::model_start::MainPathOutput::Include,
+                                                )?;
                                                 state["dataset_snapshot"] =
                                                     json!({"key":key,"revision":revision});
                                                 Ok(state)

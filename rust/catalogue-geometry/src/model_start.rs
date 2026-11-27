@@ -136,7 +136,16 @@ pub(crate) fn terminal_area(
     crate::terminal_waterbodies::retained(data, main_way_ids, node, mode)
 }
 
-pub(super) fn build(data: &pbf::Imported, config: Configuration) -> Result<Value, String> {
+pub(crate) enum MainPathOutput {
+    Include,
+    Omit,
+}
+
+pub(super) fn build(
+    data: &pbf::Imported,
+    config: Configuration,
+    main_path_output: MainPathOutput,
+) -> Result<Value, String> {
     if config.schema_version != 75 {
         return Err("dataset model start requires schema_version 75".into());
     }
@@ -186,10 +195,12 @@ pub(super) fn build(data: &pbf::Imported, config: Configuration) -> Result<Value
     let mouth_candidates = mouth_areas["candidates"]
         .as_array()
         .ok_or("missing mouth candidates")?;
-    Ok(
-        json!({"schema_version":1,"river_id":config.river_id,"geodesic_runtime":config.geodesic_runtime,"graph":graph,"main":main,
+    let mut state = json!({"schema_version":1,"river_id":config.river_id,"geodesic_runtime":config.geodesic_runtime,"graph":graph,
         "terminal_context":context,"terminal_diagnostics":diagnostics,"positions":positions,
         "events":events["events"],"source_waterbody":source_candidates.first(),
-        "source_waterbody_candidates":source_candidates,"mouth_waterbody":mouth_candidates.first()}),
-    )
+        "source_waterbody_candidates":source_candidates,"mouth_waterbody":mouth_candidates.first()});
+    if matches!(main_path_output, MainPathOutput::Include) {
+        state["main"] = main;
+    }
+    Ok(state)
 }

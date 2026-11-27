@@ -187,7 +187,11 @@ impl Store {
         let mut metadata = None;
         let result = (|| -> Result<Value, String> {
             let (data, _, revision) = &self.datasets[&dataset_key];
-            let mut state = crate::model_start::build(data, config.start)?;
+            let mut state = crate::model_start::build(
+                data,
+                config.start,
+                crate::model_start::MainPathOutput::Omit,
+            )?;
             state["dataset_snapshot"] = json!({"key":dataset_key,"revision":revision});
             self.put(job.save_as.clone(), state)?;
             timings.insert(phase.into(), json!(started.elapsed().as_secs_f64()));
