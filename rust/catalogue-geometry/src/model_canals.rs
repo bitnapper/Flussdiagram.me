@@ -45,6 +45,32 @@ fn forced(main: &Value, mouth: i64, sum_mode: &str) -> Result<Vec<i64>, String> 
     )?;
     ids(&value["path_node_ids"])
 }
+fn has_canal(data: &pbf::Imported) -> bool {
+    data.ways
+        .values()
+        .any(|way| crate::raw::tag(&way.tags, "waterway") == "canal")
+}
+
+pub(super) fn has_adjacent_canal(
+    data: &pbf::Imported,
+    path: &[i64],
+    main_way_ids: &[i64],
+    edges: &[Edge],
+) -> bool {
+    if !has_canal(data) {
+        return false;
+    }
+    let main_nodes: HashSet<_> = path.iter().copied().collect();
+    let main_ways: HashSet<_> = main_way_ids.iter().copied().collect();
+    edges.iter().any(|edge| {
+        (main_nodes.contains(&edge.a) || main_nodes.contains(&edge.b))
+            && edge
+                .way_ids
+                .iter()
+                .any(|id| crate::canal_orientation::is_non_main_canal(data, &main_ways, *id))
+    })
+}
+
 pub(crate) fn orient(
     data: &pbf::Imported,
     state: &Value,
@@ -54,11 +80,7 @@ pub(crate) fn orient(
 ) -> Result<Vec<Value>, String> {
     let order = data.order.as_ref().ok_or("missing native dataset order")?;
     // Canal candidates start from a way tagged as a canal at the main path.
-    if !data
-        .ways
-        .values()
-        .any(|way| crate::raw::tag(&way.tags, "waterway") == "canal")
-    {
+    if !has_canal(data) {
         return Ok(Vec::new());
     }
     let ways: Vec<_> = order
