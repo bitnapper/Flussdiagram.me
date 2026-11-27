@@ -26,6 +26,18 @@ fn identity(r: &raw::Relation) -> String {
         .cloned()
         .unwrap_or_else(|| format!("R{}", r.id))
 }
+pub(crate) fn is_non_main_canal(
+    data: &pbf::Imported,
+    main_ways: &HashSet<i64>,
+    way_id: i64,
+) -> bool {
+    !main_ways.contains(&way_id)
+        && data
+            .ways
+            .get(&way_id)
+            .is_some_and(|way| raw::tag(&way.tags, "waterway") == "canal")
+}
+
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Prepare {
@@ -86,13 +98,11 @@ fn prepare(r: Prepare) -> Result<Value, String> {
             return Err("invalid result edge".into());
         }
         if nodes.contains(&e.a) || nodes.contains(&e.b) {
-            adjacent.extend(e.way_ids.into_iter().filter(|id| {
-                !main.contains(id)
-                    && data
-                        .ways
-                        .get(id)
-                        .is_some_and(|w| raw::tag(&w.tags, "waterway") == "canal")
-            }));
+            adjacent.extend(
+                e.way_ids
+                    .into_iter()
+                    .filter(|id| is_non_main_canal(&data, &main, *id)),
+            );
         }
     }
     let mut targets = BTreeSet::new();

@@ -44,17 +44,16 @@ fn position(v: &Value) -> Result<usize, String> {
 fn candidate(c: &Value) -> Value {
     json!({"nodes":c["nodes"],"outlet":c["outlet"],"inlet":c["inlet"],"length_m":c["length_m"]})
 }
-/// The standalone operation exposes the side graph as a diagnostic field.
-pub(crate) enum DiagnosticGraph {
-    Include,
-    Omit,
+pub(crate) enum ModelInput {
+    CallerSupplied,
+    BuildBatch,
 }
 
 pub(super) fn build(
     data: &pbf::Imported,
     state: &Value,
     config: Configuration,
-    diagnostic_graph: DiagnosticGraph,
+    input: ModelInput,
 ) -> Result<Value, String> {
     if config.schema_version != 79
         || config.ordering != "cpython_64_networkx_filtered_v1"
@@ -79,7 +78,8 @@ pub(super) fn build(
         .as_str()
         .ok_or("side networks require transfer composition")?;
     let mut excluded: HashSet<_> = ids(&state["transfer_way_ids"])?.into_iter().collect();
-    excluded.extend(ids(&state["graph"]["main_way_ids"])?);
+    let main_way_ids = ids(&state["graph"]["main_way_ids"])?;
+    excluded.extend(main_way_ids.iter().copied());
     let context = &state["terminal_context"];
     if !context.is_null() {
         excluded.extend(ids(context
@@ -104,18 +104,24 @@ pub(super) fn build(
         .collect::<Result<Vec<_>, String>>()?;
     side_paths::validate_edges(&original_edges)?;
     let mut graph = side_paths::graph_from_ways(ways, &original_edges, &excluded)?;
+    let caller_supplied = matches!(input, ModelInput::CallerSupplied);
+    // The standalone operation still validates its caller-supplied model state.
+    let orient_canals = caller_supplied
+        || crate::model_canals::has_adjacent_canal(data, &path, &main_way_ids, &original_edges);
     drop(original_edges);
     graph.sum_mode = if config.sum_mode == "compensated" {
         SumMode::Compensated
     } else {
         SumMode::Plain
     };
-    let direction_diagnostics =
-        crate::model_canals::orient(data, state, &path, &mut graph, &config.sum_mode)?;
+    let direction_diagnostics = if orient_canals {
+        crate::model_canals::orient(data, state, &path, &mut graph, &config.sum_mode)?
+    } else {
+        Vec::new()
+    };
     let plans = side_paths::retained_paths(&graph, &path)?;
     let candidates = array(&plans["candidates"])?;
-    let include_diagnostic_graph = matches!(diagnostic_graph, DiagnosticGraph::Include);
-    let edges = if include_diagnostic_graph || !candidates.is_empty() {
+    let edges = if caller_supplied || !candidates.is_empty() {
         graph.ordered_edges()
     } else {
         Vec::new()
@@ -131,7 +137,7 @@ pub(super) fn build(
                 Value::Array(diagnostics),
             ),
         ]);
-        if include_diagnostic_graph {
+        if caller_supplied {
             let adjacency: Vec<_> = graph
                 .order
                 .iter()

@@ -217,7 +217,7 @@ impl Store {
                 "side_networks",
                 model_side_networks,
                 config.side_networks,
-                crate::model_side_networks::DiagnosticGraph::Omit
+                crate::model_side_networks::ModelInput::BuildBatch
             );
             stage!(
                 "branches",
