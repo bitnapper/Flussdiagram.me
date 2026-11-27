@@ -46,7 +46,7 @@ remote_shell=ssh
 if [ "$non_interactive" = true ]; then
     remote_shell='ssh -o BatchMode=yes -o StrictHostKeyChecking=yes'
 fi
-set -- -a -e "$remote_shell" --checksum --delay-updates --delete-delay --stats \
+set -- -a -e "$remote_shell" --delay-updates --delete-delay --stats \
     --exclude='.render-state.json' \
     --exclude='/.native-publication-state.json' \
     --exclude='/build-metrics-details.json.gz' \
@@ -59,11 +59,10 @@ set -- -a -e "$remote_shell" --checksum --delay-updates --delete-delay --stats \
     --exclude='/fonts/README.md' \
     --exclude='/icons/README.md' \
     --delete-excluded
-if [ "$non_interactive" = true ]; then
-    set -- "$@" --info=progress2
-fi
 if [ "$dry_run" = true ]; then
     set -- "$@" --dry-run --itemize-changes
+else
+    set -- "$@" --info=progress2
 fi
 exec rsync "$@" -- "$source_dir/" \
     burnus.net:/jails/flussdiagramme/usr/local/www/
