@@ -29,10 +29,33 @@ pub(crate) fn prove_terminal(
     main: &Value,
     path: &[i64],
 ) -> Result<(Value, Value), String> {
-    if path.is_empty() {
+    terminal_proof(data, graph, main, path, ModelInput::CallerSupplied)
+}
+
+fn terminal_proof(
+    data: &pbf::Imported,
+    graph: &graph::GraphResponse,
+    main: &Value,
+    path: &[i64],
+    input: ModelInput,
+) -> Result<(Value, Value), String> {
+    let (Some(&first), Some(&last)) = (path.first(), path.last()) else {
         return Err("empty terminal proof path".into());
-    }
+    };
     let order = data.order.as_ref().ok_or("missing native dataset order")?;
+    let endpoints = [first, last];
+    let mut terminals = [BTreeSet::new(), BTreeSet::new()];
+    for edge in &graph.edges {
+        for (ways, node) in terminals.iter_mut().zip(endpoints) {
+            if edge.nodes.contains(&node) {
+                ways.extend(edge.way_ids.difference(&graph.main_way_ids).copied());
+            }
+        }
+    }
+    // A shared parent relation must have a connecting Way at each end.
+    if matches!(input, ModelInput::BuildBatch) && terminals.iter().any(BTreeSet::is_empty) {
+        return Ok((Value::Null, json!([])));
+    }
     let main_nodes = integers(&main["node_order"])?;
     let mut seen = HashSet::new();
     let mut main_edges = Vec::new();
@@ -45,17 +68,6 @@ pub(crate) fn prove_terminal(
             let other = neighbor["node"].as_i64().ok_or("missing native neighbor")?;
             if seen.insert([(*node).min(other), (*node).max(other)]) {
                 main_edges.push([*node, other]);
-            }
-        }
-    }
-    let mut terminals = [BTreeSet::new(), BTreeSet::new()];
-    for edge in &graph.edges {
-        for (index, node) in [path[0], *path.last().ok_or("empty native main path")?]
-            .into_iter()
-            .enumerate()
-        {
-            if edge.nodes.contains(&node) {
-                terminals[index].extend(edge.way_ids.difference(&graph.main_way_ids).copied());
             }
         }
     }
@@ -112,7 +124,7 @@ pub(crate) fn prove_terminal(
     let mut diagnostics = terminal["diagnostics"].clone();
     let area = |node, mode| terminal_area(data, &graph.main_way_ids, node, mode);
     if terminal["has_candidates"] == true {
-        for node in [path[0], *path.last().unwrap()] {
+        for node in endpoints {
             if !area(node, "mouth")?["candidates"]
                 .as_array()
                 .ok_or("missing area candidates")?
@@ -136,15 +148,16 @@ pub(crate) fn terminal_area(
     crate::terminal_waterbodies::retained(data, main_way_ids, node, mode)
 }
 
-pub(crate) enum MainPathOutput {
-    Include,
-    Omit,
+#[derive(Clone, Copy)]
+pub(crate) enum ModelInput {
+    CallerSupplied,
+    BuildBatch,
 }
 
 pub(super) fn build(
     data: &pbf::Imported,
     config: Configuration,
-    main_path_output: MainPathOutput,
+    input: ModelInput,
 ) -> Result<Value, String> {
     if config.schema_version != 75 {
         return Err("dataset model start requires schema_version 75".into());
@@ -152,7 +165,7 @@ pub(super) fn build(
     let graph = graph::build(data, &config.river_id, Some(&config.geodesic_runtime))?;
     let main = main_path::retained_graph(&graph, config.ordering, config.sum_mode)?;
     let path = integers(&main["selection"]["path_node_ids"])?;
-    let (context, diagnostics) = prove_terminal(data, &graph, &main, &path)?;
+    let (context, diagnostics) = terminal_proof(data, &graph, &main, &path, input)?;
     let area = |node, mode| terminal_area(data, &graph.main_way_ids, node, mode);
     let edge_lengths: HashMap<_, _> = graph
         .edges
@@ -199,7 +212,7 @@ pub(super) fn build(
         "terminal_context":context,"terminal_diagnostics":diagnostics,"positions":positions,
         "events":events["events"],"source_waterbody":source_candidates.first(),
         "source_waterbody_candidates":source_candidates,"mouth_waterbody":mouth_candidates.first()});
-    if matches!(main_path_output, MainPathOutput::Include) {
+    if matches!(input, ModelInput::CallerSupplied) {
         state["main"] = main;
     }
     Ok(state)
