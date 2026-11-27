@@ -13,6 +13,7 @@ class Terminal(io.StringIO):
 @pytest.mark.parametrize('lines', [
     ('GKZ-Prüfung: 45000/122729 Gewässer …', 'GKZ-Prüfung: 46000/122729 Gewässer …'),
     ('NLWKN: 1000 Datensätze geladen …', 'NLWKN: 2000 Datensätze geladen …'),
+    ('        1,234   1%    2.50MB/s    0:00:25', '       12,345  12%    3.00MB/s    0:00:20'),
 ])
 def test_terminal_replaces_line_and_finishes_before_normal_output(monkeypatch, lines):
     monkeypatch.setenv('TERM', 'xterm')
@@ -61,6 +62,22 @@ def test_tee_updates_terminal_but_logs_plain_lines(tmp_path, monkeypatch):
     tee(log)
     assert log.read_text() == lines
     assert '\r' in stream.getvalue() and stream.getvalue().count('\n') == 2
+
+
+def test_tee_handles_rsync_carriage_returns(tmp_path, monkeypatch):
+    lines = [
+        '        1,234   1%    2.50MB/s    0:00:25',
+        '       12,345  12%    3.00MB/s    0:00:20',
+        '       23,456  23%    3.00MB/s    0:00:03 (xfr#2, to-chk=0/4)',
+    ]
+    raw = ('\r' + '\r'.join(lines) + '\r\nDone\n').encode()
+    stream = io.StringIO()
+    monkeypatch.setattr('sys.stdin', io.TextIOWrapper(io.BytesIO(raw)))
+    monkeypatch.setattr('sys.stdout', stream)
+    log = tmp_path / 'log'
+    tee(log)
+    assert log.read_text().splitlines() == [*lines, 'Done']
+    assert stream.getvalue().splitlines() == [lines[0], lines[-1], 'Done']
 
 
 @pytest.mark.parametrize('options', [{'verbose': True}, {'relay': True}])
