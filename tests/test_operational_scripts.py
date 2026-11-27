@@ -70,7 +70,15 @@ def test_upload_forwards_dry_run_and_keeps_existing_destination(tmp_path):
     args=json.loads(Path(env['COMMAND_LOG']).read_text())
     assert args[-2]=='./dist-germany/site/'
     assert args[-1]=='burnus.net:/jails/flussdiagramme/usr/local/www/'
-    assert all(flag in args for flag in ['--checksum','--delay-updates','--delete-delay','--dry-run','--stats','--exclude=.render-state.json'])
+    assert all(flag in args for flag in ['--delay-updates','--delete-delay','--dry-run','--stats','--exclude=.render-state.json'])
+    assert '--checksum' not in args and '--info=progress2' not in args
+    for options in ((), ('--non-interactive',)):
+        result = run(repo, "scripts/upload.sh", env, *options)
+        assert result.returncode == 0, result.stdout + result.stderr
+        args = json.loads(Path(env['COMMAND_LOG']).read_text())
+        assert '--info=progress2' in args and '--checksum' not in args
+        assert '--dry-run' not in args
+        assert ('BatchMode=yes' in args[args.index('-e') + 1]) == bool(options)
     assert 'Upload erfolgreich' in Path(env['NOTIFICATION_LOG']).read_text()
 
 
