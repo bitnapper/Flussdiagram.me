@@ -213,7 +213,12 @@ impl Store {
             stage!("features", model_features, config.features);
             stage!("connections", model_connections, config.connections);
             stage!("transfers", model_transfers, config.transfers);
-            stage!("side_networks", model_side_networks, config.side_networks);
+            stage!(
+                "side_networks",
+                model_side_networks,
+                config.side_networks,
+                crate::model_side_networks::DiagnosticGraph::Omit
+            );
             stage!(
                 "branches",
                 model_branches,
