@@ -23,7 +23,8 @@ class ProgressWriter:
         message = message.rstrip('\n')
         match = re.match(r'^(GKZ-Prüfung:|Rust: processed|NLWKN:) (\d+)(?:/(\d+))?\b', message)
         curl_progress = re.match(r'^\s*\d+\s+\S+\s+\d+\s+\S+\s+\d+\s+', message)
-        if (match or curl_progress) and not self.verbose:
+        rsync_progress = re.match(r'^\s*\S+\s+\d+%\s+\S+/s\s+\S+', message)
+        if (match or curl_progress or rsync_progress) and not self.verbose:
             if self.terminal:
                 # Leave one column free to avoid wrapping the progress line.
                 text = message[:max(1, shutil.get_terminal_size().columns - 1)]
@@ -32,8 +33,9 @@ class ProgressWriter:
                 self.stream.flush()
                 return
             now = self.clock()
-            key = match[1] if match else 'curl'
-            complete = bool(match and match[2] == match[3])
+            key = match[1] if match else 'rsync' if rsync_progress else 'curl'
+            complete = bool((match and match[2] == match[3])
+                            or (rsync_progress and 'to-chk=0/' in message))
             previous = self.last.get(key)
             if not self.relay and previous is not None and now - previous < 60 and not complete:
                 return
