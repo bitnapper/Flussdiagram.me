@@ -81,7 +81,7 @@ let overflowY = "auto";
 const state = { selectedRiver: {} };
 const elements = {
   diagram: { querySelector: selector => nodes.get(selector) ?? null },
-  riverJumps: nav, riverDataHeading: rect(4600)
+  riverJumps: nav, riverDataHeading: rect(4600), legendButton: { hidden: true }
 };
 const ctx = {
   elements, state,
@@ -121,4 +121,66 @@ click(source);
 assert.deepEqual(calls, []);
 click(data);
 assert.deepEqual(calls.pop(), ["page", 4460]);
+''', str(web / 'app.js')], check=True)
+
+
+def test_river_legend_uses_only_symbols_present_in_the_loaded_diagram():
+    web = Path(__file__).parents[1] / 'src/riverfahrplan/resources/web'
+    document = Document((web / 'index.html').read_text())
+    button = next(attrs for _, attrs, _ in document.elements if attrs.get('id') == 'legend-button')
+    assert button['aria-controls'] == 'river-legend' and button['aria-expanded'] == 'false'
+    subprocess.run(['node', '-e', r'''
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const vm = require('node:vm');
+const source = fs.readFileSync(process.argv[1], 'utf8');
+const start = source.indexOf('  function setRiverLegendOpen(');
+const end = source.indexOf('  function diagramJumpTargets(', start);
+function node(name) {
+  return {name, children: [], attrs: {},
+    append(...nodes) { this.children.push(...nodes); },
+    replaceChildren() { this.children.length = 0; },
+    get childElementCount() { return this.children.length; },
+    setAttribute(key, value) { this.attrs[key] = value; }
+  };
+}
+const legend = node('legend'), toggle = node('button');
+const local = '#rfp-symbol-0123456789abcdef';
+function glyph(label, href, inlineTitle = true, excluded = false) {
+  const title = {localName: 'title', textContent: label};
+  return {
+    classList: ['event-symbol', 'event-weir'], closest: () => excluded,
+    previousElementSibling: inlineTitle ? null : title,
+    querySelector: selector => selector.endsWith('title') ? (inlineTitle ? title : null)
+      : {getAttribute: () => href}
+  };
+}
+const svg = {
+  querySelector: selector => selector.startsWith('#main-stem-layer') || selector === 'defs > symbol' + local,
+  querySelectorAll: () => [
+    glyph('Wehr', local), glyph('Wehr', local), glyph('Quelle', local, false),
+    glyph('Extern', 'https://example.com/icon.svg#weir'),
+    glyph('Totholz', '#rfp-symbol-ffffffffffffffff'),
+    glyph('Debug', local, true, true)
+  ]
+};
+const ctx = {elements: {riverLegend: legend, legendButton: toggle},
+  document: {createElement: node, createElementNS: (_, name) => node(name)}};
+vm.createContext(ctx);
+vm.runInContext(source.slice(start, end), ctx);
+ctx.renderRiverLegend(svg);
+const groups = () => legend.children.map(g => [g.children[0].textContent,
+  g.children[1].children.map(li => li.children[1].textContent)]);
+assert.deepEqual(groups(), [['Linien', ['Hauptlauf · Fließrichtung']], ['Symbole', ['Quelle', 'Wehr']]]);
+const ref = legend.children[1].children[1].children[0].children[0].children[0].children[0];
+assert.equal(ref.attrs.href, local);
+assert.equal(toggle.hidden, false);
+assert.equal(legend.hidden, true);
+ctx.setRiverLegendOpen(true);
+assert.equal(legend.hidden, false);
+assert.equal(toggle.attrs['aria-expanded'], 'true');
+ctx.renderRiverLegend(null);
+assert.deepEqual(groups(), []);
+assert.equal(toggle.hidden, true);
+assert.equal(toggle.attrs['aria-expanded'], 'false');
 ''', str(web / 'app.js')], check=True)

@@ -94,6 +94,8 @@
         <header class="river-header">
           <h2 id="river-name" class="view-heading">Gewässer</h2>
           <div class="river-actions">
+            <button id="legend-button" class="debug-button" type="button" aria-expanded="false"
+                    aria-controls="river-legend" hidden>Legende</button>
             <button id="debug-button" class="debug-button" type="button"
                     aria-pressed="false" title="Debug- und QA-Ansicht umschalten">Debug</button>
             <button id="overview-button" class="close-button" type="button"
@@ -104,6 +106,7 @@
             <button type="button" data-jump="mouth" hidden>Mündung</button>
             <button type="button" data-jump="data">Gewässerdaten</button>
           </nav>
+          <section id="river-legend" class="river-legend" aria-label="Legende" tabindex="0" hidden></section>
         </header>
 
         <p id="river-loading" class="loading-state" role="status" hidden>

@@ -41,6 +41,8 @@
     errorMessage: document.getElementById("error-message"),
     overviewButton: document.getElementById("overview-button"),
     debugButton: document.getElementById("debug-button"),
+    legendButton: document.getElementById("legend-button"),
+    riverLegend: document.getElementById("river-legend"),
     riverName: document.getElementById("river-name"),
     riverJumps: document.getElementById("river-jumps"),
     riverDataHeading: document.getElementById("river-data-heading"),
@@ -2692,6 +2694,75 @@
     }
   }
 
+  function setRiverLegendOpen(open) {
+    elements.riverLegend.hidden = !open;
+    elements.legendButton.setAttribute("aria-expanded", String(open));
+  }
+
+  function renderRiverLegend(svg) {
+    const legend = elements.riverLegend;
+    setRiverLegendOpen(false);
+    legend.replaceChildren();
+    elements.legendButton.hidden = true;
+    if (!svg) return;
+
+    function addGroup(title, entries) {
+      if (!entries.length) return;
+      const group = document.createElement("div");
+      const heading = document.createElement("h3");
+      heading.textContent = title;
+      const list = document.createElement("ul");
+      for (const [label, graphic] of entries) {
+        const item = document.createElement("li");
+        const text = document.createElement("span");
+        text.textContent = label;
+        item.append(graphic, text);
+        list.append(item);
+      }
+      group.append(heading, list);
+      legend.append(group);
+    }
+
+    const lines = [
+      ["#main-stem-layer .main-stem", "Hauptlauf · Fließrichtung", "main"],
+      [".branch-tributary, .source-branch, .transfer-destination > .branch", "Zufluss", "inflow"],
+      [".branch-distributary, .transfer-source > .branch", "Abfluss", "outflow"],
+    ].filter(([selector]) => svg.querySelector(selector)).map(([, label, kind]) => {
+      const swatch = document.createElement("span");
+      swatch.className = `legend-line legend-line-${kind}`;
+      swatch.setAttribute("aria-hidden", "true");
+      return [label, swatch];
+    });
+    addGroup("Linien", lines);
+
+    const symbols = new Map();
+    const namespace = "http://www.w3.org/2000/svg";
+    for (const glyph of svg.querySelectorAll("g.event-symbol, g.fish-pass-symbol")) {
+      if (glyph.closest("#legend, .debug")) continue;
+      const title = glyph.querySelector(":scope > title");
+      const previous = glyph.previousElementSibling;
+      const label = (title || (previous?.localName === "title" ? previous : null))?.textContent.trim();
+      const href = glyph.querySelector(":scope > use")?.getAttribute("href");
+      if (!label || symbols.has(label) || !/^#rfp-symbol-[a-f0-9]{16}$/.test(href || "")) continue;
+      if (!svg.querySelector(`defs > symbol${href}`)) continue;
+      const sample = document.createElementNS(namespace, "svg");
+      sample.setAttribute("viewBox", "-14 -14 28 28");
+      sample.setAttribute("aria-hidden", "true");
+      const group = document.createElementNS(namespace, "g");
+      const kind = Array.from(glyph.classList).find(name => /^event-[a-z_]+$/.test(name) && name !== "event-symbol");
+      group.setAttribute("class", kind ? `event-symbol ${kind}` : "event-symbol");
+      const use = document.createElementNS(namespace, "use");
+      for (const [name, value] of Object.entries({ href, x: "-14", y: "-14", width: "28", height: "28" })) {
+        use.setAttribute(name, value);
+      }
+      group.append(use);
+      sample.append(group);
+      symbols.set(label, sample);
+    }
+    addGroup("Symbole", [...symbols].sort(([a], [b]) => a.localeCompare(b, "de")));
+    elements.legendButton.hidden = !legend.childElementCount;
+  }
+
   function diagramJumpTargets(river) {
     const targets = { data: elements.riverDataHeading };
     if (river.entity_kind !== "waterbody") {
@@ -2718,6 +2789,7 @@
     if (!button || button.hidden || elements.riverJumps.hidden || !state.selectedRiver) return;
     const target = diagramJumpTargets(state.selectedRiver)[button.dataset.jump];
     if (!target) return;
+    if (!elements.legendButton.hidden && !elements.riverLegend.hidden) setRiverLegendOpen(false);
 
     const header = elements.riverJumps.closest(".river-header");
     const panel = header.closest(".side-panel");
@@ -2760,6 +2832,7 @@
     elements.overviewLoading.hidden = true;
     elements.riverLoading.hidden = false;
     elements.riverJumps.hidden = true;
+    renderRiverLegend(null);
     elements.objectSection.hidden = true;
     elements.debugSection.hidden = true;
     elements.debugNameComparison.textContent = "Namensabgleich wird geladen …";
@@ -2811,7 +2884,9 @@
 
       updateOsmMapLink();
       elements.diagram.hidden = !svgText;
-      elements.diagram.replaceChildren(...(svgText ? [sanitiseSvg(svgText)] : []));
+      const svg = svgText ? sanitiseSvg(svgText) : null;
+      elements.diagram.replaceChildren(...(svg ? [svg] : []));
+      renderRiverLegend(svg);
       elements.riverLoading.hidden = true;
       renderRiverMetadata(entry, river);
       showRiverJumps(river);
@@ -2984,6 +3059,13 @@
     setDebugMode(!state.debugMode)
   );
   elements.riverJumps.addEventListener("click", jumpWithinRiver);
+  elements.legendButton.addEventListener("click", () => setRiverLegendOpen(elements.riverLegend.hidden));
+  elements.riverLegend.closest(".river-header").addEventListener("keydown", event => {
+    if (event.key === "Escape" && !elements.riverLegend.hidden) {
+      setRiverLegendOpen(false);
+      elements.legendButton.focus();
+    }
+  });
   elements.diagram.addEventListener("click", diagramActivation);
   elements.diagram.addEventListener("pointerover", (event) => {
     const objectElement = diagramObjectFromTarget(event.target);
