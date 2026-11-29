@@ -42,6 +42,8 @@
     overviewButton: document.getElementById("overview-button"),
     debugButton: document.getElementById("debug-button"),
     riverName: document.getElementById("river-name"),
+    riverJumps: document.getElementById("river-jumps"),
+    riverDataHeading: document.getElementById("river-data-heading"),
     diagram: document.getElementById("diagram"),
     riverImage: document.getElementById("river-image"),
     catchmentSection: document.getElementById("catchment-section"),
@@ -2680,6 +2682,43 @@
     }
   }
 
+  function diagramJumpTargets(river) {
+    const targets = { data: elements.riverDataHeading };
+    if (river.entity_kind !== "waterbody") {
+      const diagram = elements.diagram;
+      targets.source = diagram.querySelector("#event-layer .event-source")
+        || diagram.querySelector(".source-waterbody, .source-donor, #source-waterbody-shape");
+      targets.mouth = diagram.querySelector("#event-layer .event-mouth")
+        || diagram.querySelector(".mouth-receiver");
+    }
+    return targets;
+  }
+
+  function showRiverJumps(river) {
+    const targets = diagramJumpTargets(river);
+    for (const button of elements.riverJumps.querySelectorAll("button")) {
+      button.hidden = !targets[button.dataset.jump];
+      button.removeAttribute("aria-current");
+    }
+    elements.riverJumps.hidden = false;
+  }
+
+  function jumpWithinRiver(event) {
+    const button = event.target.closest("button[data-jump]");
+    if (!button || button.hidden || elements.riverJumps.hidden || !state.selectedRiver) return;
+    const target = diagramJumpTargets(state.selectedRiver)[button.dataset.jump];
+    if (!target) return;
+
+    const header = elements.riverJumps.closest(".river-header");
+    const panel = header.closest(".side-panel");
+    const panelScrolls = getComputedStyle(panel).overflowY === "auto";
+    const panelTop = panelScrolls ? panel.getBoundingClientRect().top + panel.clientTop : 0;
+    const offset = target.getBoundingClientRect().top - panelTop - header.offsetHeight - 12;
+    (panelScrolls ? panel : window).scrollBy({ top: offset });
+    elements.riverJumps.querySelector("[aria-current]")?.removeAttribute("aria-current");
+    button.setAttribute("aria-current", "location");
+  }
+
   async function selectRiver(qid, updateHistory, identity = null) {
     const entry = state.manifestByQid.get(qid);
     if (!entry) {
@@ -2707,6 +2746,7 @@
     elements.riverView.hidden = false;
     elements.overviewLoading.hidden = true;
     elements.riverLoading.hidden = false;
+    elements.riverJumps.hidden = true;
     elements.objectSection.hidden = true;
     elements.debugSection.hidden = true;
     elements.debugNameComparison.textContent = "Namensabgleich wird geladen …";
@@ -2761,6 +2801,7 @@
       elements.diagram.replaceChildren(...(svgText ? [sanitiseSvg(svgText)] : []));
       elements.riverLoading.hidden = true;
       renderRiverMetadata(entry, river);
+      showRiverJumps(river);
       if (state.debugMode) {
         elements.debugSection.hidden = false;
         renderDebugFindings(river);
@@ -2920,6 +2961,7 @@
   elements.debugButton.addEventListener("click", () =>
     setDebugMode(!state.debugMode)
   );
+  elements.riverJumps.addEventListener("click", jumpWithinRiver);
   elements.diagram.addEventListener("click", diagramActivation);
   elements.diagram.addEventListener("pointerover", (event) => {
     const objectElement = diagramObjectFromTarget(event.target);

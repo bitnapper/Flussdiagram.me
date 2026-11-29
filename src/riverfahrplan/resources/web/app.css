@@ -404,6 +404,32 @@ h3 {
   overflow-wrap: anywhere;
 }
 
+.river-jumps:not([hidden]) {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.river-jumps button {
+  min-height: 2.75rem;
+  padding: 0.35rem 0.75rem;
+  color: var(--ink);
+  background: var(--surface-soft);
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  font: inherit;
+  font-size: 0.875rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.river-jumps button:hover,
+.river-jumps button[aria-current="location"] {
+  background: var(--river-pale);
+  border-color: var(--river);
+}
+
 .river-actions {
   display: flex;
   align-items: center;
