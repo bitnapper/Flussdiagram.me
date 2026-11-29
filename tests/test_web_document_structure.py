@@ -2,6 +2,7 @@
 from html.parser import HTMLParser
 from pathlib import Path
 import re
+import subprocess
 
 
 class Document(HTMLParser):
@@ -35,3 +36,89 @@ def test_initial_document_has_one_nonempty_top_heading_and_named_diagram_region(
     assert diagram['role']=='region' and diagram['aria-label']=='Flussdiagramm'
     voids={'area','base','br','col','embed','hr','img','input','link','meta','param','source','track','wbr'}
     assert all(not text.rstrip().endswith('/>') for tag,_,text in document.elements if tag in voids)
+
+
+def test_river_jumps_use_existing_targets_and_scroll_only_the_active_container():
+    web = Path(__file__).parents[1] / 'src/riverfahrplan/resources/web'
+    document = Document((web / 'index.html').read_text())
+    assert [a['data-jump'] for tag, a, _ in document.elements if tag == 'button' and 'data-jump' in a] == [
+        'source', 'mouth', 'data',
+    ]
+    subprocess.run(['node', '-e', r'''
+const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const vm = require("node:vm");
+const app = fs.readFileSync(process.argv[1], "utf8");
+const from = app.indexOf("  function diagramJumpTargets(");
+const to = app.indexOf("  async function selectRiver(", from);
+assert(from >= 0 && to > from);
+function button(jump) {
+  return {
+    dataset: { jump },
+    current: null,
+    setAttribute(name, value) { assert.equal(name, "aria-current"); this.current = value; },
+    removeAttribute(name) { assert.equal(name, "aria-current"); this.current = null; },
+    closest(selector) { assert.equal(selector, "button[data-jump]"); return this; }
+  };
+}
+const source = button("source"), mouth = button("mouth"), data = button("data");
+const buttons = [source, mouth, data];
+const calls = [];
+const rect = top => ({ getBoundingClientRect: () => ({ top }) });
+const panel = { ...rect(72), clientTop: 1, scrollBy: options => calls.push(["panel", options.top]) };
+const header = { offsetHeight: 128, closest: selector => selector === ".side-panel" ? panel : null };
+const nav = {
+  hidden: true,
+  querySelectorAll: () => buttons,
+  querySelector: () => buttons.find(button => button.current),
+  closest: selector => selector === ".river-header" ? header : null
+};
+const nodes = new Map([
+  ["#event-layer .event-source", rect(555)],
+  ["#event-layer .event-mouth", rect(4450)]
+]);
+let overflowY = "auto";
+const state = { selectedRiver: {} };
+const elements = {
+  diagram: { querySelector: selector => nodes.get(selector) ?? null },
+  riverJumps: nav, riverDataHeading: rect(4600)
+};
+const ctx = {
+  elements, state,
+  window: { scrollBy: options => calls.push(["page", options.top]) },
+  getComputedStyle: () => ({ overflowY }),
+};
+vm.createContext(ctx);
+vm.runInContext(app.slice(from, to), ctx);
+const click = target => ctx.jumpWithinRiver({ target });
+click(source);
+assert.deepEqual(calls, []);
+ctx.showRiverJumps(state.selectedRiver);
+assert.equal(nav.hidden, false);
+assert(buttons.every(button => !button.hidden));
+click(source);
+assert.deepEqual(calls.pop(), ["panel", 342]);
+assert.equal(source.current, "location");
+
+overflowY = "visible";
+click(mouth);
+assert.deepEqual(calls.pop(), ["page", 4310]);
+assert.equal(source.current, null);
+assert.equal(mouth.current, "location");
+
+nodes.clear();
+nodes.set(".source-waterbody, .source-donor, #source-waterbody-shape", rect(580));
+ctx.showRiverJumps(state.selectedRiver);
+assert(!source.hidden && mouth.hidden && !data.hidden);
+assert(buttons.every(button => button.current === null));
+click(source);
+assert.deepEqual(calls.pop(), ["page", 440]);
+
+state.selectedRiver = { entity_kind: "waterbody" };
+ctx.showRiverJumps(state.selectedRiver);
+assert(source.hidden && mouth.hidden && !data.hidden);
+click(source);
+assert.deepEqual(calls, []);
+click(data);
+assert.deepEqual(calls.pop(), ["page", 4460]);
+''', str(web / 'app.js')], check=True)
