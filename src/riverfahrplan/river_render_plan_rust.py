@@ -404,13 +404,18 @@ def validate_branch_geometry(value, model, layout):
                         continue
                     text = element.attrib[name]
                     number = r'[+-]?(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?'
-                    if name == 'd' and not (text == '' and layout.diagonal and element.get('id', '').startswith('underground-branch-way-')) and not re.fullmatch(rf'(?:[ML]\s+{number}\s+{number}\s*)+', text):
-                        raise ValueError('invalid native branch path grammar')
+                    if name == 'd':
+                        point = rf'\s+{number}\s+{number}'
+                        segment = rf'(?:L{point}|Q{point}{point})' if layout.diagonal else rf'L{point}'
+                        empty_tunnel = (not text and layout.diagonal
+                                        and element.get('id', '').startswith('underground-branch-way-'))
+                        if not empty_tunnel and not re.fullmatch(rf'(?:M{point}(?:\s+{segment})+\s*)+', text):
+                            raise ValueError('invalid native branch path grammar')
                     if name == 'transform' and not re.fullmatch(rf'translate\({number} {number}\)(?: rotate\({number}\))?', text):
                         raise ValueError('invalid native branch flow transform')
                     if name == 'points' and not re.fullmatch(rf'(?:{number},{number}\s*){{6}}', text):
                         raise ValueError('invalid native branch flow polygon')
-                    numeric = re.sub(r'translate|rotate|[ML]', '', text)
+                    numeric = re.sub(r'translate|rotate|[MLQ]', '', text)
                     if re.search(r'[^0-9eE+.,()\s-]', numeric):
                         raise ValueError('invalid native branch geometry numeric markup')
                     for token in re.findall(r'[+-]?(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?', numeric):

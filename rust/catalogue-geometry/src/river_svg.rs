@@ -331,6 +331,52 @@ struct MetroPort {
     y: f64,
     outer_y: f64,
 }
+
+type Point = (f64, f64);
+
+fn segment_length(start: Point, end: Point) -> f64 {
+    (end.0 - start.0).hypot(end.1 - start.1)
+}
+
+fn along(start: Point, end: Point, distance: f64) -> Point {
+    if distance == 0. {
+        return start;
+    }
+    let t = distance / segment_length(start, end);
+    (start.0 + t * (end.0 - start.0), start.1 + t * (end.1 - start.1))
+}
+
+// Leave a straight section on both sides, including between two close bends.
+fn bend_trim(before: Point, corner: Point, after: Point) -> f64 {
+    let trim = 9_f64
+        .min(segment_length(before, corner) / 3.)
+        .min(segment_length(corner, after) / 3.);
+    if trim < 0.02 { 0. } else { trim }
+}
+
+fn rounded_bend(before: Point, corner: Point, after: Point, trim: f64) -> String {
+    let (x, y) = corner;
+    if trim == 0. {
+        return format!(" L {x:.2} {y:.2}");
+    }
+    let (a, b) = along(corner, before, trim);
+    let (c, d) = along(corner, after, trim);
+    format!(" L {a:.2} {b:.2} Q {x:.2} {y:.2} {c:.2} {d:.2}")
+}
+
+fn metro_flow(
+    start: Point,
+    end: Point,
+    (trim_start, trim_end): (f64, f64),
+    id: &str,
+    classes: &str,
+    phase: f64,
+) -> String {
+    let (x1, y1) = along(start, end, trim_start);
+    let (x2, y2) = along(end, start, trim_end);
+    diagonal_flow_phase(x1, y1, x2, y2, 5., id, classes, phase + trim_start)
+}
+
 fn metro_tunnel(x: f64, bx: f64, span: (f64, f64), ports: &[MetroPort], a: f64, z: f64) -> String {
     let (first, last) = span;
     let (low, high) = (a.min(z), a.max(z));
@@ -398,6 +444,9 @@ pub(crate) fn metro_branch(
     };
     let (mut first, mut last) = (0., 0.);
     let mut ports = Vec::new();
+    let mut side_trims = [0.; 2];
+    let mut spine_trims = (0., 0.);
+    let mut branch_trim = 0.;
     let path = if side {
         let fallback = vec![
             serde_json::json!({"km":b["junction_km"],"role":"outlet"}),
@@ -449,16 +498,25 @@ pub(crate) fn metro_branch(
                 .as_array()
                 .is_none_or(|a| a.is_empty())
         {
-            let (p, q) = if ports[0].outer_y <= ports[1].outer_y {
-                (&ports[0], &ports[1])
+            let (i, j) = if ports[0].outer_y <= ports[1].outer_y {
+                (0, 1)
             } else {
-                (&ports[1], &ports[0])
+                (1, 0)
             };
+            let (p, q) = (&ports[i], &ports[j]);
             if (p.outer_y - first).abs() < 1e-9 && (q.outer_y - last).abs() < 1e-9 {
-                pieces = vec![format!(
-                    "M {x:.2} {:.2} L {bx:.2} {:.2} L {bx:.2} {:.2} L {x:.2} {:.2}",
-                    p.y, p.outer_y, q.outer_y, q.y
-                )];
+                let (a, b1, b2, z) = ((x, p.y), (bx, first), (bx, last), (x, q.y));
+                // Partial tunnel outlines are independently clipped to the straight spine.
+                if b["underground_sections"].as_array().is_none_or(|sections| sections.is_empty())
+                    || b["underground"] == true
+                {
+                    side_trims[i] = bend_trim(a, b1, b2);
+                    side_trims[j] = bend_trim(b1, b2, z);
+                }
+                spine_trims = (side_trims[i], side_trims[j]);
+                let start = rounded_bend(a, b1, b2, side_trims[i]);
+                let end = rounded_bend(b1, b2, z, side_trims[j]);
+                pieces = vec![format!("M {x:.2} {:.2}{start}{end} L {x:.2} {:.2}", p.y, q.y)];
             }
         }
         pieces.join(" ")
@@ -471,7 +529,12 @@ pub(crate) fn metro_branch(
         )
     } else {
         let bend = if label.2 != 0. {
-            format!(" L {:.2} {yy:.2}", x + label.2)
+            let (a, corner, z) = ((x, yy), (x + label.2, yy), (bx, label.1));
+            // The shared horizontal segment must still reach the inner branches.
+            if draw_bus_flow && (label.1 - yy).abs() > 0.02 {
+                branch_trim = bend_trim(a, corner, z);
+            }
+            rounded_bend(a, corner, z, branch_trim)
         } else { String::new() };
         format!("M {x:.2} {yy:.2}{bend} L {bx:.2} {:.2}", label.1)
     };
@@ -517,14 +580,14 @@ pub(crate) fn metro_branch(
             } else {
                 (bx, p.outer_y, x, p.y)
             };
-            out.push(diagonal_flow(
-                a,
-                c,
-                d,
-                e,
-                5.,
+            let trim = side_trims.get(i).copied().unwrap_or(0.);
+            out.push(metro_flow(
+                (a, c),
+                (d, e),
+                if p.role == "outlet" { (0., trim) } else { (trim, 0.) },
                 &format!("flow-side-stream-way-{id}-port-{i}"),
                 "flow-indicator-branch flow-indicator-side-stream",
+                0.,
             ));
         }
         let direction = spine(b, connections, y);
@@ -536,14 +599,13 @@ pub(crate) fn metro_branch(
             } else {
                 (last, first)
             };
-            diagonal_flow(
-                bx,
-                a,
-                bx,
-                z,
-                5.,
+            metro_flow(
+                (bx, a),
+                (bx, z),
+                if direction == "down" { spine_trims } else { (spine_trims.1, spine_trims.0) },
                 &format!("flow-side-stream-way-{id}-spine"),
                 &format!("flow-indicator-vertical flow-{direction} flow-indicator-branch"),
+                0.,
             )
         };
         out.push(flow);
@@ -559,13 +621,15 @@ pub(crate) fn metro_branch(
         let phase = if label.2 != 0. || !draw_bus_flow {
             (if outgoing { label.2.abs() } else { -diagonal_length - label.2.abs() }).rem_euclid(crate::shared_data::PAINT.pattern.pitch as f64)
         } else { 0. };
-        out.push(diagonal_flow_phase(
-            a, c, d, e, 5., &format!("flow-branch-way-{id}"), "flow-indicator-branch", phase,
+        out.push(metro_flow(
+            (a, c), (d, e), if outgoing { (branch_trim, 0.) } else { (0., branch_trim) },
+            &format!("flow-branch-way-{id}"), "flow-indicator-branch", phase,
         ));
         if draw_bus_flow && label.2 != 0. {
             let (start, end) = if outgoing { (x, x + label.2) } else { (x + label.2, x) };
-            out.push(diagonal_flow_phase(
-                start, yy, end, yy, 5., &format!("flow-branch-bus-way-{id}"),
+            out.push(metro_flow(
+                (start, yy), (end, yy), if outgoing { (0., branch_trim) } else { (branch_trim, 0.) },
+                &format!("flow-branch-bus-way-{id}"),
                 "flow-indicator-branch", if outgoing { 0. } else { (-label.2.abs()).rem_euclid(crate::shared_data::PAINT.pattern.pitch as f64) },
             ));
         }
