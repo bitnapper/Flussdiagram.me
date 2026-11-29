@@ -72,6 +72,7 @@
     searchIndex: [],
     searchQuery: "",
     searchMatches: [],
+    overviewOrigin: null,
     manifestByQid: new Map(),
     riverGeometryByQid: new Map(),
     overviewLayer: null,
@@ -859,6 +860,7 @@
       properties: { ...entry, diagram_available: entry.entity_kind !== "waterbody" || entry.diagram_available,
         detail_available: entry.entity_kind === "waterbody" }
     })) : [...new Map(features.map((feature) => [feature.id, feature])).values()];
+    const focusedRiver = document.activeElement?.dataset?.overviewRiver;
     elements.riverList.replaceChildren();
 
     if (matching) {
@@ -888,8 +890,10 @@
       const control = document.createElement(available ? "button" : "div");
       control.className = available ? "river-button" : "river-unavailable";
       if (available) {
+        const riverId = feature.properties.river_id || feature.properties.wikidata_id;
         control.type = "button";
-        control.addEventListener("click", () => selectRiver(feature.properties.river_id || feature.properties.wikidata_id, true));
+        control.dataset.overviewRiver = riverId;
+        control.addEventListener("click", () => selectRiver(riverId, true, null, true));
       }
 
       const identity = document.createElement("span");
@@ -901,18 +905,24 @@
       qid.className = "river-id";
       const { wikidata_id, river_id, osm_relation_ids, mouth_way_id } = feature.properties;
       const relation = river_id?.startsWith("R") ? river_id.slice(1) : osm_relation_ids?.[0];
-      qid.textContent = wikidata_id || (relation
+      const identifier = wikidata_id || (relation
         ? `OSM-Relation ${relation}`
         : `OSM-Way ${mouth_way_id ?? river_id?.slice(1)}`);
+      const standingWater = feature.properties.entity_kind === "waterbody";
+      qid.textContent = matching
+        ? `${standingWater ? "Stehendes Gewässer" : "Fließgewässer"} · ${identifier}`
+        : identifier;
       identity.append(name, qid);
 
       const badge = document.createElement("span");
       badge.className = "availability";
-      badge.textContent = feature.properties.entity_kind === "waterbody" ? "Gewässerdaten" :
-        available ? "Diagramm" : "noch ohne Diagramm";
+      badge.textContent = standingWater ? "Gewässerdaten" : available ? "Diagramm" : "noch ohne Diagramm";
       control.append(identity, badge);
       item.append(control);
       elements.riverList.append(item);
+      if (focusedRiver && focusedRiver === control.dataset.overviewRiver) {
+        control.focus({ preventScroll: true });
+      }
     }
 
     if (state.overviewLayer) {
@@ -2719,7 +2729,7 @@
     button.setAttribute("aria-current", "location");
   }
 
-  async function selectRiver(qid, updateHistory, identity = null) {
+  async function selectRiver(qid, updateHistory, identity = null, fromOverviewList = false) {
     const entry = state.manifestByQid.get(qid);
     if (!entry) {
       setStatus(`Für ${qid} ist noch kein Diagramm verfügbar.`);
@@ -2727,6 +2737,9 @@
     }
 
     const requestId = ++state.requestId;
+    if (fromOverviewList || state.mode === "overview") {
+      state.overviewOrigin = fromOverviewList ? qid : null;
+    }
     cancelTileLoads();
     state.referenceError = null;
     state.mode = "river";
@@ -2819,7 +2832,9 @@
   }
 
   function showOverview(updateHistory) {
-    ++state.requestId;
+    const requestId = ++state.requestId;
+    const origin = state.overviewOrigin;
+    state.overviewOrigin = null;
     state.referenceError = null;
     state.mode = "overview";
     resetDiagramInteraction();
@@ -2844,7 +2859,14 @@
     if (updateHistory) {
       clearRiverHash();
     }
-    refreshMapLayout(renderOverview);
+    refreshMapLayout(() => {
+      if (state.requestId !== requestId) return;
+      renderOverview();
+      if (!origin) return;
+      const button = Array.from(elements.riverList.querySelectorAll("button[data-overview-river]"))
+        .find(item => item.dataset.overviewRiver === origin);
+      (button || elements.riverSearch).focus();
+    });
     setStatus("Übersicht");
   }
 
