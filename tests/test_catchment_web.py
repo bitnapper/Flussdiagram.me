@@ -25,20 +25,21 @@ assert.equal(api.normalise(data).total,100);
 for(const value of [0,-1,NaN,Infinity]){const bad=structuredClone(data);bad.features[0].properties.area_km2=value;assert.throws(()=>api.normalise(bad));}
 const duplicate=structuredClone(data);duplicate.features[1].properties.part_id='1';assert.throws(()=>api.normalise(duplicate));
 const malformed=structuredClone(data);malformed.features[0].geometry.coordinates=[[[NaN,52]]];assert.throws(()=>api.normalise(malformed));
-const layers=[];const L={geoJSON(){const layer={events:{},addTo(){layers.push(this);return this},bringToBack(){},bindTooltip(n){assert(n instanceof Node);this.tooltip=n},on(k,f){this.events[k]=f},setStyle(s){this.style=s},remove(){this.removed=true},getBounds(){return {isValid:()=>true}}};return layer}};
-let selected=null,fit=0;const container=new Node('div');
-const view=api.create({container,map:{fitBounds(){fit++}},L,data,onSelect:keys=>selected=keys});
+const layers=[];const L={geoJSON(feature,options){const layer={events:{},style:options?.style,addTo(){layers.push(this);return this},bringToBack(){},bindTooltip(n){assert(n instanceof Node);this.tooltip=n},on(k,f){this.events[k]=f},setStyle(s){this.style=s},remove(){this.removed=true},getBounds(){return {feature,isValid:()=>true}}};return layer}};
+let selected=null,fit=[];const container=new Node('div');
+const view=api.create({container,map:{fitBounds(bounds){fit.push(bounds.feature)}},L,data,onSelect:keys=>selected=keys});
 const [grid,detail,fitButton,coverage]=container.children;
 const [svg,list]=grid.children;
 assert.match(coverage.textContent,/Unvollständige/);
+assert.equal(layers[0].style.fillOpacity,.34);
 list.children[0].events.click();assert.deepEqual(selected,['way/123','relation/321']);
 assert.match(detail.textContent,/30 km².*30 %/);assert.equal(list.children[0].attrs['aria-pressed'],'true');
-assert.equal(layers[0].style.fillOpacity,.4);assert.equal(layers[1].style.fillOpacity,.12);
+assert.equal(layers[0].style.fillOpacity,.58);assert.equal(layers[1].style.fillOpacity,.16);
 assert.equal(layers[0].tooltip.textContent,'Bach <script> · 30 km²');assert.equal(layers[0].tooltip.children.length,0);
 layers[1].events.click();assert.equal(list.children[1].attrs['aria-pressed'],'true');
-view.highlightFor(['relation/321']);assert.equal(layers[0].style.fillOpacity,.4);
-view.highlightFor([]);assert.equal(layers[1].style.fillOpacity,.4);
-fitButton.events.click();assert.equal(fit,1);
+view.highlightFor(['relation/321']);assert.equal(layers[0].style.fillOpacity,.58);
+view.highlightFor([]);assert.equal(layers[1].style.fillOpacity,.58);
+fitButton.events.click();assert.deepEqual(fit,[data.features[0],data.features[1],data]);
 view.destroy();assert(layers.every(l=>l.removed));assert.equal(container.children.length,0);
 ''',str(WEB/'catchments.js')],check=True)
 
