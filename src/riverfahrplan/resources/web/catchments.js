@@ -1,6 +1,9 @@
 (function (root) {
   'use strict';
   const palette = Array.from({length:6}, (_, i) => `var(--catchment-${i+1})`);
+  const overviewStyle = {weight: 2, opacity: 0.9, fillOpacity: 0.34};
+  const selectedStyle = {weight: 3, opacity: 1, fillOpacity: 0.58};
+  const backgroundStyle = {weight: 1, opacity: 0.55, fillOpacity: 0.16};
   const NS = 'http://www.w3.org/2000/svg';
   function normalise(data) {
     if (data?.schema_version !== 1 || data.type !== 'FeatureCollection' || !data.features?.length ||
@@ -96,12 +99,15 @@
       button.setAttribute('aria-pressed', 'false');
       const swatch = make('span', undefined, 'catchment-swatch'); swatch.style.backgroundColor = part.color; swatch.setAttribute('aria-hidden', 'true');
       button.append(swatch, make('span', part.name || part.part_id), make('span', `${format(part.area_km2)} km² · ${format(fraction*100)} %`, 'catchment-value'));
-      button.addEventListener('click', () => select(part, true));
+      button.addEventListener('click', () => select(part));
       buttons.set(part.part_id, button); list.append(button);
-      const layer = L.geoJSON(part.feature, {style: {color:part.color, weight:1, fillColor:part.color, fillOpacity:0.12}}).addTo(map);
+      const layer = L.geoJSON(part.feature, {
+        className: 'catchment-map-part',
+        style: {...overviewStyle, color: part.color, fillColor: part.color}
+      }).addTo(map);
       layer.bringToBack();
       layer.bindTooltip(make('span', `${part.name || part.part_id} · ${format(part.area_km2)} km²`));
-      layer.on('click', () => select(part, true)); layers.set(part.part_id, layer);
+      layer.on('click', () => select(part)); layers.set(part.part_id, layer);
     }
     svgNode('text', {x:110,y:108,'text-anchor':'middle',class:'catchment-total'}, format(model.total));
     svgNode('text', {x:110,y:132,'text-anchor':'middle',class:'catchment-unit'}, 'km² vorliegend');
@@ -110,18 +116,19 @@
         const chosen = selected?.part_id === part.part_id;
         buttons.get(part.part_id).setAttribute('aria-pressed', String(chosen));
         sectors.get(part.part_id).setAttribute('opacity', selected && !chosen ? '0.3' : '1');
-        layers.get(part.part_id).setStyle({weight:chosen ? 3 : 1, fillOpacity:chosen ? 0.4 : 0.12});
+        layers.get(part.part_id).setStyle(chosen ? selectedStyle : selected ? backgroundStyle : overviewStyle);
       }
     }
-    function select(part, notify) {
+    function select(part) {
       active = part; paint(part);
       detail.textContent = `${part.name || part.part_id} · ${format(part.area_km2)} km² · ${format(part.area_km2/model.total*100)} % der vorliegenden Fläche`;
-      if (notify) onSelect?.(keys(part));
+      fitTo(layers.get(part.part_id).getBounds());
+      onSelect?.(keys(part));
     }
-    fit.addEventListener('click', () => {
-      const bounds = L.geoJSON(data).getBounds();
-      if (bounds.isValid()) map.fitBounds(bounds, {padding:[24,24]});
-    });
+    function fitTo(bounds) {
+      if (bounds.isValid()) map.fitBounds(bounds, {padding: [24, 24]});
+    }
+    fit.addEventListener('click', () => fitTo(L.geoJSON(data).getBounds()));
     return {
       highlightFor(identities) {
         const match = model.parts.find(part => keys(part).some(key => identities.includes(key)));
