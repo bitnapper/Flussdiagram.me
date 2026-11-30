@@ -384,6 +384,32 @@ pub(crate) fn run(r: &Request) -> Result<Value, String> {
     }
     let mut labels = Vec::<Label>::new();
     let mut coincident_connections = std::collections::BTreeMap::<(String, i32, bool), Vec<usize>>::new();
+    let mut terminal_ports = std::collections::BTreeSet::new();
+    for (index, b) in vb.iter().enumerate() {
+        if text(b, "kind") != "side_stream" || !present(&b["rejoin_km"]) {
+            continue;
+        }
+        let sign = side(b, if index % 2 == 0 { -1 } else { 1 });
+        let ports = arr(b, "connections");
+        if ports.is_empty() {
+            if num(b, "junction_km")? > num(b, "rejoin_km")? {
+                terminal_ports.insert((b["junction_node_id"].to_string(), sign, true));
+                terminal_ports.insert((b["rejoin_node_id"].to_string(), sign, false));
+            }
+            continue;
+        }
+        let positions: Vec<f64> = ports.iter().map(|port| num(port, "km")).collect::<Result<_, _>>()?;
+        let lowest = positions.iter().copied().fold(f64::INFINITY, f64::min);
+        let highest = positions.iter().copied().fold(f64::NEG_INFINITY, f64::max);
+        if lowest < highest {
+            for (port, km) in ports.iter().zip(positions) {
+                let role = text(port, "role");
+                if (role == "outlet" && km == highest) || (role == "inlet" && km == lowest) {
+                    terminal_ports.insert((port["node_id"].to_string(), sign, role == "outlet"));
+                }
+            }
+        }
+    }
     let mut fallback = -1;
     for b in &vb {
         let sign = side(b, fallback);
@@ -434,6 +460,13 @@ pub(crate) fn run(r: &Request) -> Result<Value, String> {
         );
         if source {
             label.horizontal = source_inflow_horizontal(m, b, sign);
+        }
+        // Lead a separate branch past the spine before turning it. Giving both
+        // branches the same diagonal otherwise paints one on top of the other.
+        if !side_stream && !through && text(b, "kind") != "waterway_contact"
+            && terminal_ports.contains(&(b["junction_node_id"].to_string(), sign, outgoing(b)))
+        {
+            label.origin_x = sign as f64 * (branch_length + 12.);
         }
         if !side_stream && !through && text(b, "kind") != "waterway_contact" && !label.lines.is_empty() {
             coincident_connections.entry((format!("{}:{km:?}", b["junction_node_id"]), sign, outgoing(b)))
