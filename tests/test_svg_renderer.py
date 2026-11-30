@@ -49,9 +49,19 @@ def test_metro_short_nested_routes_attach_to_parent_spine(tmp_path, backend, sid
         parts = elements[element_id].get("d").split()
         return [(float(x), float(y)) for x, y in zip(parts[1::3], parts[2::3])]
 
-    (spine_x, top), (bottom_x, bottom), *ports = points("branch-path-way-761284815")
-    assert spine_x == bottom_x
-    assert {ports[1], ports[3]} == {(spine_x, top), (spine_x, bottom)}
+    # The two nearby route attachments leave no room to round the ends.
+    # Assert where each segment joins, independent of SVG subpath ordering.
+    parent_path = elements["branch-path-way-761284815"].get("d")
+    assert " Q " not in parent_path
+    subpaths = [
+        [(float(x), float(y)) for x, y in zip(tokens[1::3], tokens[2::3])]
+        for subpath in parent_path.split("M ")[1:]
+        for tokens in [("M " + subpath).split()]
+    ]
+    segments = [(a, b) for subpath in subpaths for a, b in zip(subpath, subpath[1:])]
+    ((spine_x, top), (_, bottom)), = [(a, b) for a, b in segments if a[0] == b[0]]
+    port_ends = {point for a, b in segments if a[0] != b[0] for point in (a, b) if point[0] == spine_x}
+    assert port_ends == {(spine_x, top), (spine_x, bottom)}
     for index in range(2):
         start, outer_start, outer_end, end = points(f"side-route-761284815-{index}")
         assert start[0] == end[0] == spine_x
