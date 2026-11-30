@@ -102,3 +102,30 @@ def test_metro_rounds_only_terminal_ports_and_reuses_curves_for_tunnels(side, re
     assert all(' Q ' not in inner and inner.count(' L ') == 1 for inner in (inner1, inner2))
     assert path('underground-branch-way-123-0') == branch_path
     assert ' Q ' not in path('underground-branch-way-123-1')
+
+
+@pytest.mark.parametrize('side', ['left', 'right'])
+def test_metro_separates_a_direct_outlet_from_a_side_arm_at_the_same_node(side, tmp_path):
+    side_arm = RiverBranch(10, 'side_stream', None, 3, 2., side=side, rejoin_node_id=4,
+                           rejoin_km=1., connections=[
+                               {'node_id': 3, 'km': 2., 'role': 'outlet'},
+                               {'node_id': 4, 'km': 1., 'role': 'inlet'},
+                           ])
+    outlet = RiverBranch(11, 'distributary', 'Ausleitung', 3, 2., side=side)
+    model = RiverModel('Q1', 'Fluss', 1, 2, 3., [1, 4, 3, 2], branches=[side_arm, outlet])
+    path = tmp_path / 'river.svg'
+    svg.render_svg(model, path, layout_preset='metro')
+    root = ET.parse(path).getroot()
+    def branch_path(way):
+        return root.find(f'.//*[@id="branch-path-way-{way}"]').get('d').split()
+    arm = branch_path(10)
+    direct = branch_path(11)
+    origin = tuple(map(float, arm[1:3]))
+    assert tuple(map(float, direct[1:3])) == origin
+    assert float(direct[5]) == origin[1]
+    assert 'Q' in direct
+    assert abs(float(direct[4]) - origin[0]) > 42
+    suffix = direct[direct.index('Q') + 3:]
+    tangent_x, tangent_y, _, end_x, end_y = suffix
+    assert math.degrees(math.atan2(float(end_y) - float(tangent_y),
+                                  abs(float(end_x) - float(tangent_x)))) == pytest.approx(30, abs=.03)
