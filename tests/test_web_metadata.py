@@ -173,7 +173,7 @@ def test_osm_editor_links_validate_objects_and_only_build_click_targets():
         "webRelation": "https://www.openstreetmap.org/edit?relation=456",
         "josmWay": "http://127.0.0.1:8111/load_object?objects=w123",
         "josmRelation": (
-            "http://127.0.0.1:8111/load_object?objects=r456&relation_members=true"
+            "http://127.0.0.1:8111/load_object?objects=r456&relation_members=false"
         ),
         "invalidType": None,
         "invalidId": None,
