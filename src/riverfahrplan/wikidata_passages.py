@@ -38,7 +38,28 @@ def water_qid(way):
     return value if QID.fullmatch(value) else None
 
 
-def passage_evidence(model, passage, way, position, repeated, findings):
+def pressure_outlet_ids(model):
+    return {obj['osm_id'] for obj in model.metadata.get('osm_objects', [])
+            if obj.get('object_type') == 'way' and 'main' in obj.get('roles', [])
+            and obj.get('tags', {}).get('waterway') == 'pressurised'}
+
+
+def pressure_outlet(main, ways, candidates, outlet, next_node):
+    matches = []
+    for ident in candidates:
+        way = ways.get(ident, {})
+        tags = way.get('tags', {})
+        if (way.get('nodes', [])[:2] == [outlet, next_node]
+                and tags.get('wikidata') == main
+                and tags.get('waterway') == 'pressurised'
+                and tags.get('location') == 'underground'
+                and tags.get('usage') == 'penstock'
+                and type(way.get('version')) is int and way['version'] > 0):
+            matches.append(ident)
+    return matches[0] if len(matches) == 1 else None
+
+
+def passage_evidence(model, passage, way, position, repeated, findings, outlet_way):
     if passage.object_type != 'way':
         return 'Uferknoten von Multipolygon-Relationen werden in diesem Export noch nicht geprüft'
     if way is None:
@@ -51,7 +72,7 @@ def passage_evidence(model, passage, way, position, repeated, findings):
     if not water_qid(way):
         return 'Keine eindeutige Wikidata-ID am OSM-Gewässerumriss'
     inlet, outlet = passage.upstream_node_id, passage.downstream_node_id
-    if any(node not in nodes for node in (inlet, outlet)):
+    if inlet not in nodes or (outlet not in nodes and outlet_way is None):
         return 'Ein- oder Auslaufknoten fehlt am OSM-Gewässerumriss'
     lower, upper = position.get(outlet, -1), position.get(inlet, -1)
     if (inlet in repeated or outlet in repeated or not 0 < lower < upper < len(model.main_path) - 1
@@ -74,6 +95,7 @@ def build_passage_export(model, ways, entities, *, retrieved):
     repeated = {node for node, count in counts.items() if count > 1}
     position = {node: index for index, node in enumerate(model.main_path)}
     findings = model.metadata.get('qa_findings', [])
+    pressure_ids = pressure_outlet_ids(model)
     main = model.wikidata_id
     if not isinstance(main, str) or not QID.fullmatch(main):
         raise ValueError('Flussmodell benötigt eine Wikidata-ID')
@@ -88,7 +110,12 @@ def build_passage_export(model, ways, entities, *, retrieved):
             continue
         way = ways.get(passage.osm_id) if passage.object_type == 'way' else None
         target = water_qid(way) if way is not None else None
-        reason = passage_evidence(model, passage, way, position, repeated, findings)
+        outlet_way = None
+        outlet = passage.downstream_node_id
+        downstream = position.get(outlet, 0)
+        if way and downstream > 0 and outlet not in way.get('nodes', []):
+            outlet_way = pressure_outlet(main, ways, pressure_ids, outlet, model.main_path[downstream - 1])
+        reason = passage_evidence(model, passage, way, position, repeated, findings, outlet_way)
         status = 'review'
         sources = []
         matching = [claim for claim, value in zip(existing, values)
@@ -114,13 +141,19 @@ def build_passage_export(model, ways, entities, *, retrieved):
                                             'value': f'{OSM}/way/{passage.osm_id}/history/{way["version"]}'}],
                         'retrieved': {'property': 'P813', 'value': retrieved},
                     }]
+                    if outlet_way is not None:
+                        reason = 'P469 fehlt; der Hauptlauf verlässt den Stausee über eine belegte Druckleitung'
+                        sources[0]['reference_urls'].append({
+                            'property': 'P854', 'value': f'{OSM}/way/{outlet_way}/history/{ways[outlet_way]["version"]}',
+                        })
                     commands.extend(_quickstatements_source_lines([main, 'P469', target], sources))
         rows.append(dict(
             river_id=main, target_wikidata_id=target, property='P469',
             name=passage.label or f'OSM-{passage.object_type} {passage.osm_id}',
             status=status, reason=reason, references=sources,
             wikidata_p469_ranks=[claim.get('rank') for claim in matching],
-            osm_objects=[f'{passage.object_type}/{passage.osm_id}'],
+            osm_objects=[f'{passage.object_type}/{passage.osm_id}']
+            + ([f'way/{outlet_way}'] if outlet_way is not None else []),
             osm_node_ids=[passage.upstream_node_id, passage.downstream_node_id],
             upstream_km=passage.upstream_km, downstream_km=passage.downstream_km,
         ))
@@ -140,9 +173,10 @@ def main(argv=None):
         if not isinstance(model.wikidata_id, str) or not QID.fullmatch(model.wikidata_id):
             raise ValueError('Flussmodell benötigt eine Wikidata-ID')
         with requests.Session() as session:
-            ways = fetch_water_ways((p.osm_id for p in model.passages
-                                    if p.object_type == 'way' and p.kind in WATER_KINDS), session)
-            entities = fetch_entities({model.wikidata_id} | {qid for w in ways.values() if (qid := water_qid(w))},
+            water_ids = {p.osm_id for p in model.passages if p.object_type == 'way' and p.kind in WATER_KINDS}
+            ways = fetch_water_ways(water_ids | pressure_outlet_ids(model), session)
+            entities = fetch_entities({model.wikidata_id} | {qid for ident in water_ids
+                                      if ident in ways and (qid := water_qid(ways[ident]))},
                                       session=session, maxlag=5)
         lines, rows = build_passage_export(model, ways, entities, retrieved=date.today().isoformat())
         _write(args.review_json, json.dumps({'schema_version': 1, 'rows': rows}, ensure_ascii=False, indent=2) + '\n')

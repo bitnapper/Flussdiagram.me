@@ -22,3 +22,10 @@ veraltete passende Aussagen und ein widersprechender Wikidata-Mündungseintrag
 kommen zur Prüfung. Weitere unterschiedliche Werte sind bei P469 zulässig.
 Eine bereits vorhandene passende aktive Aussage erzeugt keine Exportzeile.
 Der Befehl führt nur Lesezugriffe auf OSM und Wikidata aus.
+
+Bei einem untergetauchten Auslauf kann eine eindeutig dem Hauptlauf
+zugeordnete unterirdische Druckleitung mit `usage=penstock` den
+Uferknoten ersetzen. Der aktuelle OSM-Weg muss dieselbe Wikidata-ID tragen
+und genau am Auslauf mit dem nächsten Hauptlaufknoten beginnen. Einlauf
+und durchgehender Hauptlauf bleiben Pflicht. Die Referenz enthält die
+OSM-Versionen des Gewässerumrisses und der Druckleitung.
