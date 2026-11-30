@@ -73,3 +73,32 @@ def test_short_metro_side_arm_keeps_straight_spine_and_ports(side, tmp_path):
 def test_previously_generated_svg_references_remain_valid():
     root = ET.parse(Path(__file__).with_name('fixtures')/'svg-paint-before-direct.svg').getroot()
     validate_references(root)
+
+
+@pytest.mark.parametrize('side', ['left', 'right'])
+@pytest.mark.parametrize('reverse', [False, True])
+def test_metro_rounds_only_terminal_ports_and_reuses_curves_for_tunnels(side, reverse, tmp_path):
+    connections = [
+        {'node_id': 20, 'km': 2., 'role': 'inlet'},
+        {'node_id': 30, 'km': 4., 'role': 'inlet'},
+        {'node_id': 40, 'km': 6., 'role': 'inlet'},
+        {'node_id': 10, 'km': 8., 'role': 'outlet'},
+    ]
+    if reverse:
+        connections.reverse()
+    branch = RiverBranch(123, 'side_stream', 'Nebenarm', 10, 8., side=side,
+                         rejoin_node_id=20, rejoin_km=2., connections=connections,
+                         path_node_ids=[10, 20], underground_sections=[[8., 2.], [3., 6.]])
+    model = RiverModel('Q1', 'Fluss', 1, 2, 10., [], branches=[branch])
+    output = tmp_path / 'side-network.svg'
+    svg.render_svg(model, output, layout_preset='metro', vertical_scale='proportional')
+    root = ET.parse(output).getroot()
+    def path(identifier):
+        return root.find(f'.//*[@id="{identifier}"]').get('d')
+
+    branch_path = path('branch-path-way-123')
+    main, inner1, inner2 = branch_path.split(' M ')
+    assert main.count(' Q ') == 2
+    assert all(' Q ' not in inner and inner.count(' L ') == 1 for inner in (inner1, inner2))
+    assert path('underground-branch-way-123-0') == branch_path
+    assert ' Q ' not in path('underground-branch-way-123-1')

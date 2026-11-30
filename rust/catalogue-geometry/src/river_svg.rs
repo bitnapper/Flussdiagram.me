@@ -377,46 +377,80 @@ fn metro_flow(
     diagonal_flow_phase(x1, y1, x2, y2, 5., id, classes, phase + trim_start)
 }
 
-fn metro_tunnel(x: f64, bx: f64, span: (f64, f64), ports: &[MetroPort], a: f64, z: f64) -> String {
-    let (first, last) = span;
-    let (low, high) = (a.min(z), a.max(z));
-    let mut segments = vec![(bx, first, bx, last)];
-    segments.extend(ports.iter().map(|p| (x, p.y, bx, p.outer_y)));
-    if ports.len() == 2 {
-        let (p, q) = if ports[0].outer_y <= ports[1].outer_y {
-            (&ports[0], &ports[1])
-        } else {
-            (&ports[1], &ports[0])
-        };
-        if (p.outer_y - first).abs() < 1e-9 && (q.outer_y - last).abs() < 1e-9 {
-            segments = vec![
-                (x, p.y, bx, p.outer_y),
-                (bx, first, bx, last),
-                (bx, q.outer_y, x, q.y),
-            ];
+#[derive(Clone, Copy)]
+struct MetroSegment {
+    start: Point,
+    end: Point,
+    control: Option<Point>,
+}
+
+impl MetroSegment {
+    fn line(start: Point, end: Point) -> Self {
+        Self { start, end, control: None }
+    }
+
+    fn at(self, t: f64) -> Point {
+        match self.control {
+            Some(c) => mix(mix(self.start, c, t), mix(c, self.end, t), t),
+            None => mix(self.start, self.end, t),
         }
     }
+
+    fn t_at_y(self, y: f64) -> f64 {
+        if self.control.is_none() {
+            return ((y - self.start.1) / (self.end.1 - self.start.1)).clamp(0., 1.);
+        }
+        // Terminal curves are monotone in y, including at their tangents.
+        let increasing = self.start.1 < self.end.1;
+        let (mut low, mut high) = (0., 1.);
+        for _ in 0..40 {
+            let middle = (low + high) / 2.;
+            if (self.at(middle).1 < y) == increasing {
+                low = middle;
+            } else {
+                high = middle;
+            }
+        }
+        (low + high) / 2.
+    }
+
+    fn clip(self, low: f64, high: f64) -> Option<Self> {
+        let low = low.max(self.start.1.min(self.end.1));
+        let high = high.min(self.start.1.max(self.end.1));
+        if low >= high {
+            return None;
+        }
+        let (a, z) = if self.start.1 < self.end.1 { (low, high) } else { (high, low) };
+        let t0 = if a == self.start.1 { 0. } else { self.t_at_y(a) };
+        let t1 = if z == self.end.1 { 1. } else { self.t_at_y(z) };
+        // De Casteljau trimming keeps the outline on the original curve.
+        let control = self.control.map(|c| {
+            mix(mix(self.start, c, t0), mix(c, self.end, t0), t1)
+        });
+        Some(Self { start: self.at(t0), end: self.at(t1), control })
+    }
+}
+
+fn mix(a: Point, b: Point, t: f64) -> Point {
+    (a.0 + (b.0 - a.0) * t, a.1 + (b.1 - a.1) * t)
+}
+
+fn metro_path(segments: impl IntoIterator<Item = MetroSegment>) -> String {
     let mut pieces = Vec::new();
-    let mut previous: Option<(f64, f64)> = None;
-    for (x1, y1, x2, y2) in segments {
-        if y1 == y2 {
-            continue;
-        }
-        let (a, z) = ((low - y1) / (y2 - y1), (high - y1) / (y2 - y1));
-        let (t1, t2) = (a.min(z).max(0.), a.max(z).min(1.));
-        if t1 >= t2 {
-            continue;
-        }
-        let start = (x1 + (x2 - x1) * t1, y1 + (y2 - y1) * t1);
-        let end = (x1 + (x2 - x1) * t2, y1 + (y2 - y1) * t2);
-        if !previous.is_some_and(|p| (p.0 - start.0).abs() < 1e-9 && (p.1 - start.1).abs() < 1e-9) {
+    let mut previous = None;
+    for MetroSegment { start, end, control } in segments {
+        if !previous.is_some_and(|p| segment_length(p, start) < 1e-9) {
             pieces.push(format!("M {:.2} {:.2}", start.0, start.1));
         }
-        pieces.push(format!("L {:.2} {:.2}", end.0, end.1));
+        pieces.push(match control {
+            Some((x, y)) => format!("Q {x:.2} {y:.2} {:.2} {:.2}", end.0, end.1),
+            None => format!("L {:.2} {:.2}", end.0, end.1),
+        });
         previous = Some(end);
     }
     pieces.join(" ")
 }
+
 pub(crate) fn metro_branch(
     b: &Value,
     layout: &Value,
@@ -444,7 +478,8 @@ pub(crate) fn metro_branch(
     };
     let (mut first, mut last) = (0., 0.);
     let mut ports = Vec::new();
-    let mut side_trims = [0.; 2];
+    let mut side_trims = Vec::new();
+    let mut side_segments = Vec::new();
     let mut spine_trims = (0., 0.);
     let mut branch_trim = 0.;
     let path = if side {
@@ -466,7 +501,8 @@ pub(crate) fn metro_branch(
         let delta = ((bx - x).abs() * 30_f64.to_radians().tan()).min((high - low) / 2.);
         // Keep the spine continuous through the connections of parallel routes.
         let (mut start_shift, mut end_shift) = (delta, delta);
-        for route in side_routes(b, true, y)? {
+        let routes = side_routes(b, true, y)?;
+        for route in &routes {
             for attachment in [route.start, route.end] {
                 if (low..=high).contains(&attachment) {
                     start_shift = start_shift.min(attachment - low);
@@ -476,7 +512,6 @@ pub(crate) fn metro_branch(
         }
         first = low + start_shift;
         last = high - end_shift;
-        let mut pieces = vec![format!("M {bx:.2} {first:.2} L {bx:.2} {last:.2}")];
         for (p, py) in input.iter().zip(ys) {
             let role = p["role"].as_str().unwrap_or("").to_string();
             let shift = if role == "outlet" {
@@ -485,41 +520,83 @@ pub(crate) fn metro_branch(
                 -end_shift
             };
             let outer_y = (py + shift).min(last).max(first);
-            pieces.push(format!("M {x:.2} {py:.2} L {bx:.2} {outer_y:.2}"));
             ports.push(MetroPort {
                 role,
                 y: py,
                 outer_y,
             });
         }
-        if ports.len() == 2
-            && b["side_paths"].as_array().is_none_or(|a| a.is_empty())
-            && b["side_tributaries"]
-                .as_array()
-                .is_none_or(|a| a.is_empty())
-        {
-            let (i, j) = if ports[0].outer_y <= ports[1].outer_y {
-                (0, 1)
-            } else {
-                (1, 0)
-            };
-            let (p, q) = (&ports[i], &ports[j]);
-            if (p.outer_y - first).abs() < 1e-9 && (q.outer_y - last).abs() < 1e-9 {
-                let (a, b1, b2, z) = ((x, p.y), (bx, first), (bx, last), (x, q.y));
-                // Partial tunnel outlines are independently clipped to the straight spine.
-                if b["underground_sections"].as_array().is_none_or(|sections| sections.is_empty())
-                    || b["underground"] == true
-                {
-                    side_trims[i] = bend_trim(a, b1, b2);
-                    side_trims[j] = bend_trim(b1, b2, z);
-                }
-                spine_trims = (side_trims[i], side_trims[j]);
-                let start = rounded_bend(a, b1, b2, side_trims[i]);
-                let end = rounded_bend(b1, b2, z, side_trims[j]);
-                pieces = vec![format!("M {x:.2} {:.2}{start}{end} L {x:.2} {:.2}", p.y, q.y)];
+        side_trims.resize(ports.len(), 0.);
+        let unique_terminal = |edge: f64, upper: bool| {
+            let mut matches = ports.iter().enumerate().filter(|(_, p)| (p.outer_y - edge).abs() < 1e-9);
+            let (i, port) = matches.next()?;
+            (matches.next().is_none() && if upper { port.y < edge } else { port.y > edge })
+                .then_some(i)
+        };
+        let top = unique_terminal(first, true);
+        let bottom = unique_terminal(last, false);
+        let mut clearance = (last - first, last - first);
+        let mut reserve = |position: f64| {
+            if (first..=last).contains(&position) {
+                clearance.0 = clearance.0.min(position - first);
+                clearance.1 = clearance.1.min(last - position);
+            }
+        };
+        for (i, p) in ports.iter().enumerate() {
+            if Some(i) != top && Some(i) != bottom {
+                reserve(p.outer_y);
             }
         }
-        pieces.join(" ")
+        for route in routes {
+            reserve(route.start);
+            reserve(route.end);
+        }
+        for (field, distance) in [("side_tributaries", "junction_km"), ("side_events", "km")] {
+            for object in crate::river_render_plan::arr(b, field) {
+                if object["side_route_index"].is_null() {
+                    reserve(y(number(&object[distance])?));
+                }
+            }
+        }
+        let corners = ((bx, first), (bx, last));
+        let mut spine_start = corners.0;
+        let mut spine_end = corners.1;
+        if let Some(i) = top {
+            let port = (x, ports[i].y);
+            let trim = bend_trim(port, corners.0, corners.1).min(clearance.0 / 2.);
+            if trim >= 0.02 {
+                side_trims[i] = trim;
+                spine_trims.0 = trim;
+                spine_start = along(corners.0, corners.1, trim);
+                let tangent = along(corners.0, port, trim);
+                side_segments.push(MetroSegment::line(port, tangent));
+                side_segments.push(MetroSegment { start: tangent, end: spine_start, control: Some(corners.0) });
+            } else {
+                side_segments.push(MetroSegment::line(port, corners.0));
+            }
+        }
+        if let Some(i) = bottom {
+            let port = (x, ports[i].y);
+            let trim = bend_trim(corners.0, corners.1, port).min(clearance.1 / 2.);
+            if trim >= 0.02 {
+                side_trims[i] = trim;
+                spine_trims.1 = trim;
+                spine_end = along(corners.1, corners.0, trim);
+            }
+        }
+        side_segments.push(MetroSegment::line(spine_start, spine_end));
+        if let Some(i) = bottom {
+            let port = (x, ports[i].y);
+            let trim = side_trims[i];
+            let tangent = along(corners.1, port, trim);
+            if trim > 0. {
+                side_segments.push(MetroSegment { start: spine_end, end: tangent, control: Some(corners.1) });
+            }
+            side_segments.push(MetroSegment::line(tangent, port));
+        }
+        side_segments.extend(ports.iter().enumerate().filter(|(i, _)| Some(*i) != top && Some(*i) != bottom)
+            .map(|(_, p)| MetroSegment::line((x, p.y), (bx, p.outer_y))));
+        metro_path(side_segments.iter().copied())
     } else if kind == "waterway_contact" {
         format!(
             "M {bx:.2} {:.2} L {:.2} {:.2}",
@@ -552,14 +629,9 @@ pub(crate) fn metro_branch(
                 .as_array()
                 .filter(|a| a.len() == 2)
                 .ok_or("invalid metro tunnel interval")?;
-            let path = metro_tunnel(
-                x,
-                bx,
-                (first, last),
-                &ports,
-                y(number(&pair[0])?),
-                y(number(&pair[1])?),
-            );
+            let a = y(number(&pair[0])?);
+            let z = y(number(&pair[1])?);
+            let path = metro_path(side_segments.iter().filter_map(|segment| segment.clip(a.min(z), a.max(z))));
             out.push(format!("<path id=\"underground-branch-way-{id}-{i}\" class=\"underground-outline underground-branch\" d=\"{path}\"/>"));
         }
     }
