@@ -45,7 +45,7 @@
       objects: `${objectPrefixes[object.objectType]}${object.objectId}`
     });
     if (object.objectType === "relation") {
-      params.set("relation_members", "true");
+      params.set("relation_members", "false");
     }
     return `http://127.0.0.1:8111/load_object?${params}`;
   }
