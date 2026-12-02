@@ -107,3 +107,28 @@ def test_small_boundary_sliver_is_removed_and_reported():
 def test_non_wgs84_or_nonpolygon_data_are_rejected(geometry):
     raw=data();raw['features'][1]['geometry']=geometry
     with pytest.raises(ValueError):prepare_catchment(raw,{},'482')
+
+
+def test_catchment_de_repairs_area_preserving_ring_and_records_change():
+    from shapely.geometry import Polygon
+    from riverfahrplan import catchment_de
+    from riverfahrplan.catchments import area_km2
+
+    square = box(10, 51, 10.01, 51.01)
+    # A retraced spur gives a GeometryCollection with the original area and a line.
+    spiked = Polygon([(10, 51), (10.01, 51), (10.01, 51.01), (10.005, 51.01),
+                      (10.005, 51.02), (10.005, 51.01), (10, 51.01), (10, 51)])
+    assert not spiked.is_valid
+    item = feature('4821', spiked)
+    item['properties']['official_area_km2'] = round(area_km2(square), 3)
+    collapsed = feature('4822', Polygon([(10, 51), (10.01, 51), (10.02, 51), (10, 51)]))
+    collapsed['properties']['official_area_km2'] = 0
+    dataset = {'source': catchment_de.SOURCE, 'features': [item, collapsed]}
+    result = prepare_catchment(dataset, {}, '482')
+    assert result['total_area_km2'] == pytest.approx(area_km2(square), abs=1e-5)
+    assert result['geometry_repairs'] == {'repaired': 1, 'skipped_zero_area': 1}
+    assert 'Geometrien repariert' in result['source']['changes']
+
+    item['properties']['official_area_km2'] *= 2
+    with pytest.raises(ValueError, match='changes area beyond tolerance'):
+        prepare_catchment(dataset, {}, '482')

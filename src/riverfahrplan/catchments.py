@@ -3,11 +3,13 @@ import argparse
 from datetime import date
 from hashlib import sha256
 import json
+import math
 from pathlib import Path
 import re
 
 from pyproj import Geod
 import requests
+from shapely import make_valid
 from shapely.geometry import shape, mapping
 from shapely.ops import unary_union
 from shapely.strtree import STRtree
@@ -77,7 +79,7 @@ def download_nlwkn(code=None, session=None, geometry=True, progress=None):
             'source': {**SOURCE, 'retrieved': date.today().isoformat()}}
 
 
-def _polygon(feature):
+def _polygon(feature, *, repair_bfg=False):
     raw = feature.get('geometry')
     if not isinstance(raw, dict) or raw.get('type') not in {'Polygon', 'MultiPolygon'}:
         raise ValueError('Catchment geometry must be Polygon/MultiPolygon')
@@ -87,11 +89,37 @@ def _polygon(feature):
         raise ValueError('Invalid catchment coordinates') from error
     if geometry.has_z:
         raise ValueError('Catchment coordinates must have two dimensions')
-    if geometry.geom_type not in {'Polygon', 'MultiPolygon'} or geometry.is_empty or not geometry.is_valid:
+    if geometry.is_empty:
+        if repair_bfg and feature['properties'].get('official_area_km2') == 0:
+            return None
         raise ValueError('Catchments require valid, nonempty Polygon/MultiPolygon geometry')
     lo, la, hi, ha = geometry.bounds
     if not (-180 <= lo <= hi <= 180 and -90 <= la <= ha <= 90):
         raise ValueError('Catchment input must use WGS84 longitude/latitude')
+    if not geometry.is_valid:
+        if not repair_bfg:
+            raise ValueError('Catchments require valid, nonempty Polygon/MultiPolygon geometry')
+        geometry = _repair_bfg_polygon(geometry, feature['properties'])
+    return geometry
+
+
+def _repair_bfg_polygon(original, properties):
+    repaired = make_valid(original)
+    parts = repaired.geoms if repaired.geom_type == 'GeometryCollection' else [repaired]
+    polygons = [part for part in parts if part.geom_type in {'Polygon', 'MultiPolygon'} and not part.is_empty]
+    reference = properties.get('official_area_km2')
+    if not polygons and reference == 0 and original.area == 0:
+        return None
+    if not polygons or not isinstance(reference, (int, float)) or not math.isfinite(reference) or reference < 0:
+        raise ValueError('Catchment-DE repair requires polygonal area and a finite official reference')
+    geometry = unary_union(polygons)
+    measured = area_km2(geometry)
+    # AREA_CALC is rounded to 0.001 km². Allow small projection differences
+    # while bounding the absolute change from the original polygon.
+    if (not geometry.is_valid or measured <= 0 or
+            abs(measured - reference) > max(0.001, reference * 0.001) or
+            abs(measured - area_km2(original)) > 0.01):
+        raise ValueError('Catchment-DE repair changes area beyond tolerance')
     return geometry
 
 
@@ -156,7 +184,20 @@ def prepare_catchment(collection, river, code):
             raise ValueError(f'No catchment polygons for {code}')
     else:
         leaves, outline = leaf_basins(collection, code)
-    geometries = [_polygon(f) for f in leaves]
+    geometries = []
+    retained = []
+    repaired = skipped = 0
+    for feature in leaves:
+        geometry = _polygon(feature, repair_bfg=is_bfg)
+        if geometry is None:
+            skipped += 1
+            continue
+        if is_bfg and not shape(feature['geometry']).is_valid:
+            repaired += 1
+        geometries.append(geometry)
+        retained.append(feature)
+    if not geometries:
+        raise ValueError(f'No catchment polygons for {code}')
     tree = STRtree(geometries)
     removed_overlap = 0.0
     for i, geometry in enumerate(geometries):
@@ -177,7 +218,7 @@ def prepare_catchment(collection, river, code):
     if any(a != b and a.startswith(b) for a in branches for b in branches):
         raise ValueError('Nested direct tributary catchment codes are ambiguous')
     groups = {}
-    for feature, geometry in zip(leaves, geometries):
+    for feature, geometry in zip(retained, geometries):
         key = _code(feature['properties']['gkz'])
         matches = [c for c in branches if key.startswith(c)]
         part = max(matches, key=len) if matches else 'other'
@@ -199,7 +240,12 @@ def prepare_catchment(collection, river, code):
     if outline:
         reference = _polygon(outline)
         complete = reference.symmetric_difference(union).area <= reference.area * 1e-5
+    if repaired or skipped:
+        changes = source.get('changes')
+        repair_note = f'{repaired} Geometrien repariert, {skipped} flächenlose Geometrien ausgelassen'
+        source = {**source, 'changes': ' · '.join(filter(None, (changes, repair_note)))}
     return {'type': 'FeatureCollection', 'schema_version': 1, 'source': source,
+            **({'geometry_repairs': {'repaired': repaired, 'skipped_zero_area': skipped}} if repaired or skipped else {}),
             **({'coverage_note': 'Dargestellt sind die vorhandenen amtlichen Teilflächen. Die vollständige Abdeckung wurde nicht unabhängig geprüft.'} if is_bfg else {}),
             'coverage': 'complete' if complete else 'partial', 'gkz': code,
             'gkz_candidates': [] if is_bfg else build_candidates(collection, river, code),
@@ -298,3 +344,4 @@ def main():
 
 if __name__ == '__main__':
     raise SystemExit(main())
+
