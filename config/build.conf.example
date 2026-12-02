@@ -9,7 +9,7 @@ BUILD_OUTPUT='dist-germany'
 BUILD_JOBS=auto
 BUILD_NATIVE_CACHE_MIB=auto
 BUILD_ENGINE=rust
-BUILD_CATCHMENTS=nlwkn
+BUILD_CATCHMENTS=catchment-de
 # Rust is the default. Build the release binary before the first build.
 # The build creates a missing GEOS/PROJ host profile automatically.
 # The build engine is Rust; old Python/compare modes have been removed.
@@ -18,6 +18,6 @@ BUILD_CATCHMENTS=nlwkn
 # Explicit MiB values remain supported; do not count swap as available RAM.
 # BUILD_RUST_COMMAND=/absolute/prefix/bin/riverfahrplan-catalogue-geometry
 # BUILD_RUNTIME_CONFIG=config/native-runtime.json
-# BUILD_CATCHMENTS=none  # or nlwkn as a separate Python step after Rust
+# BUILD_CATCHMENTS=none  # or catchment-de as a separate Python step after Rust
 # BUILD_CATCHMENT_JOBS=4
-# BUILD_CATCHMENT_CACHE=var/catchments/nlwkn-all.geojson
+# BUILD_CATCHMENT_CACHE=var/catchments/catchment-de.zip

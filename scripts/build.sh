@@ -57,10 +57,10 @@ case "$build_engine" in
     *) echo "Fehler: BUILD_ENGINE muss rust sein; der Python-Build wurde entfernt." >&2; exit 2 ;;
 esac
 case "$BUILD_CATCHMENTS" in
-    none|nlwkn) ;;
-    *) echo "Fehler: BUILD_CATCHMENTS muss none oder nlwkn sein." >&2; exit 2 ;;
+    none|catchment-de|nlwkn) ;;
+    *) echo "Fehler: BUILD_CATCHMENTS muss none oder catchment-de sein." >&2; exit 2 ;;
 esac
-if [ "$BUILD_CATCHMENTS" = nlwkn ] && ! printf '%s\n' "$BUILD_CATCHMENT_JOBS" | awk '/^[0-9]+$/ && $0+0 >= 1 && $0+0 <= 32 { valid=1 } END { exit !valid }'; then
+if [ "$BUILD_CATCHMENTS" != none ] && ! printf '%s\n' "$BUILD_CATCHMENT_JOBS" | awk '/^[0-9]+$/ && $0+0 >= 1 && $0+0 <= 32 { valid=1 } END { exit !valid }'; then
     echo "Fehler: BUILD_CATCHMENT_JOBS muss zwischen 1 und 32 liegen." >&2
     exit 2
 fi
@@ -139,7 +139,7 @@ if [ "$build_engine" = rust ]; then
         --rust-command "$build_rust_command" --runtime-config "$build_runtime_config" \
         --native-cache-mib "$build_native_cache_mib" \
         --jobs "$BUILD_JOBS" --layout-preset metro --output "$BUILD_OUTPUT" "$@"
-    if [ "$BUILD_CATCHMENTS" = nlwkn ]; then
+    if [ "$BUILD_CATCHMENTS" != none ]; then
         set -- sh scripts/native-build-with-catchments.sh "$build_output" \
             "$BUILD_CATCHMENT_CACHE" "$BUILD_CATCHMENT_JOBS" -- "$@"
     fi

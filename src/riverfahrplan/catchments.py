@@ -13,6 +13,7 @@ from shapely.ops import unary_union
 from shapely.strtree import STRtree
 
 from .wikidata_gkz import build_candidates
+from . import catchment_de
 
 GEOD = Geod(ellps='WGS84')
 NLWKN = 'https://www.umweltkarten-niedersachsen.de/arcgis/rest/services/Hydro_wms/MapServer/13'
@@ -146,7 +147,15 @@ def prepare_catchment(collection, river, code):
     source = collection.get('source', {})
     if not source.get('name') or not source.get('url') or not source.get('license'):
         raise ValueError('Source name, URL and license are required')
-    leaves, outline = leaf_basins(collection, code)
+    is_bfg = source['url'] == catchment_de.FEED
+    if is_bfg:
+        # GEB_KZ values may occur more than once or be prefixes of other
+        # records. Every polygon is an elementary area in this layer.
+        leaves, outline = collection['features'], None
+        if not leaves:
+            raise ValueError(f'No catchment polygons for {code}')
+    else:
+        leaves, outline = leaf_basins(collection, code)
     geometries = [_polygon(f) for f in leaves]
     tree = STRtree(geometries)
     removed_overlap = 0.0
@@ -191,8 +200,9 @@ def prepare_catchment(collection, river, code):
         reference = _polygon(outline)
         complete = reference.symmetric_difference(union).area <= reference.area * 1e-5
     return {'type': 'FeatureCollection', 'schema_version': 1, 'source': source,
+            **({'coverage_note': 'Dargestellt sind die vorhandenen amtlichen Teilflächen. Die vollständige Abdeckung wurde nicht unabhängig geprüft.'} if is_bfg else {}),
             'coverage': 'complete' if complete else 'partial', 'gkz': code,
-            'gkz_candidates': build_candidates(collection, river, code),
+            'gkz_candidates': [] if is_bfg else build_candidates(collection, river, code),
             'removed_overlap_km2': round(removed_overlap, 9),
             'total_area_km2': round(sum(f['properties']['area_km2'] for f in features), 6),
             'features': features}
@@ -232,10 +242,11 @@ def main():
     target.add_argument('--all', action='store_true', help='alle aktuellen Gewässer des Buildordners gegen NLWKN prüfen/importieren')
     parser.add_argument('--gkz', help='bestätigte amtliche Gebietskennzahl, z.B. 482 für Oker; nur Einzelimport')
     source = parser.add_mutually_exclusive_group()
-    source.add_argument('--nlwkn', action='store_true', help='amtliche niedersächsische Daten abrufen (Standard ohne --input)')
-    source.add_argument('--input', type=Path, help='gespeicherte WGS84-GeoJSON-Basiseinzugsgebiete mit gkz und Quellenangaben')
+    source.add_argument('--catchment-de', action='store_true', help='bundesweite BfG-Daten verwenden (Standard)')
+    source.add_argument('--nlwkn', action='store_true', help='bisherige niedersächsische Quelle ausdrücklich verwenden')
+    source.add_argument('--input', type=Path, help='Catchment-DE-ZIP oder bisheriger NLWKN-GeoJSON-Export')
     parser.add_argument('--save-input', type=Path, help='abgerufene Quelldaten für spätere Offline-Imports speichern')
-    parser.add_argument('--cache', type=Path, default=Path('var/catchments/nlwkn-all.geojson'), help='gemeinsamer Cache für --all; Attribute liegen daneben als .inventory.json')
+    parser.add_argument('--cache', type=Path, help='Pfad zum Quellcache außerhalb der Website')
     parser.add_argument('--refresh', action='store_true', help='gemeinsamen NLWKN-Cache erneut herunterladen')
     parser.add_argument('--audit-only', action='store_true', help='mit --all nur Kennzahlen und Zuordnungen prüfen, keine Polygone importieren')
     parser.add_argument('--jobs', type=int, default=1, help='parallele Vorbereitungen im Gesamtlauf, 1 bis 32')
@@ -243,8 +254,9 @@ def main():
     mode.add_argument('--quiet', action='store_true', help='laufende Meldungen unterdrücken')
     mode.add_argument('-v', '--verbose', action='store_true', help='jeden Fortschritt als eigene Zeile ausgeben')
     args = parser.parse_args()
-    if not args.input:
-        args.nlwkn = True
+    use_bfg = not args.nlwkn and (not args.input or args.input.suffix.lower() == '.zip')
+    if args.cache is None:
+        args.cache = Path(catchment_de.DEFAULT_CACHE if use_bfg else 'var/catchments/nlwkn-all.geojson')
     try:
         if args.all:
             if args.gkz or args.save_input:
@@ -253,7 +265,8 @@ def main():
             from .console_progress import ProgressWriter
             with ProgressWriter(quiet=args.quiet, verbose=args.verbose) as progress:
                 report = run_batch(args.output, cache=args.cache, refresh=args.refresh,
-                                   input_path=args.input, audit_only=args.audit_only, jobs=args.jobs, progress=progress)
+                                   input_path=args.input, audit_only=args.audit_only, jobs=args.jobs, progress=progress,
+                                   use_bfg=use_bfg)
             return int(report['summary'].get('error', 0) > 0)
         if not args.gkz or args.audit_only or args.refresh:
             raise ValueError('Einzelimport benötigt --gkz; --audit-only und --refresh gelten nur mit --all')
@@ -262,7 +275,18 @@ def main():
         river = json.loads((args.output / 'rivers' / args.river_id / 'river.json').read_text())
         if (river.get('river_id') or river.get('wikidata_id')) != args.river_id:
             raise ValueError('River identity does not match the requested diagram')
-        data = download_nlwkn(args.gkz) if args.nlwkn else json.loads(args.input.read_text())
+        if use_bfg:
+            if args.save_input:
+                raise ValueError('Catchment-DE: das Quellarchiv liegt im Cache; --save-input ist für NLWKN')
+            cache = args.input or catchment_de.archive_path(args.cache)
+            if cache.resolve().is_relative_to(args.output.resolve()):
+                raise ValueError('Catchment-DE cache must be outside the published build directory')
+            if not args.input and not cache.exists():
+                catchment_de.download_archive(cache, print)
+            data = {'source': catchment_de.source_for(cache),
+                    'features': list(catchment_de.read_polygons(cache, {_code(args.gkz)}))}
+        else:
+            data = json.loads(args.input.read_text()) if args.input else download_nlwkn(args.gkz)
         if args.save_input:
             _write_json(args.save_input, data)
         result = prepare_catchment(data, river, _code(args.gkz))
