@@ -1,6 +1,9 @@
 (function (root) {
   'use strict';
   const palette = Array.from({length:6}, (_, i) => `var(--catchment-${i+1})`);
+  const overviewStyle = {weight: 2, opacity: 0.9, fillOpacity: 0.34};
+  const selectedStyle = {weight: 3, opacity: 1, fillOpacity: 0.58};
+  const backgroundStyle = {weight: 1, opacity: 0.55, fillOpacity: 0.16};
   const NS = 'http://www.w3.org/2000/svg';
   function normalise(data) {
     if (data?.schema_version !== 1 || data.type !== 'FeatureCollection' || !data.features?.length ||
@@ -53,8 +56,9 @@
     grid.append(ring);
     const list = make('div', undefined, 'catchment-parts');
     grid.append(list);
-    const detail = make('p', 'Teilgebiet auswählen', 'catchment-detail');
+    const detail = make('p', '', 'catchment-detail');
     detail.setAttribute('aria-live', 'polite');
+    detail.hidden = true;
     const coverage = make('p', data.coverage_note || (model.coverage === 'complete'
       ? 'Die Teilgebiete decken die importierte Gesamtgebietsgrenze ab.'
       : 'Unvollständige Gebietsabdeckung. Prozentwerte beziehen sich nur auf die vorliegende Fläche.'), 'metadata-note');
@@ -66,12 +70,25 @@
         const a = make('a', label); a.href = target.href; a.target = '_blank'; a.rel = 'noreferrer'; return a;
       } catch (_) { return make('span', label); }
     }
-    source.append(link(model.source.name, model.source.url), ' · ', link(model.source.license, model.source.license_url));
+    const provider = link(model.source.name, model.source.url);
+    if (model.source.name.startsWith('NLWKN / ')) {
+      const abbreviation = make('abbr', 'NLWKN');
+      abbreviation.setAttribute('title', 'Niedersächsischer Landesbetrieb für Wasserwirtschaft, Küsten- und Naturschutz');
+      provider.replaceChildren(abbreviation, model.source.name.slice('NLWKN'.length));
+    }
+    const licenseName = model.source.license_url === 'https://www.govdata.de/dl-de/by-2-0'
+      ? 'dl-de/by-2-0' : model.source.license;
+    source.append(provider, ' · ', link(licenseName, model.source.license_url));
     if (model.source.changes) source.append(` · ${model.source.changes}`);
     if (model.source.retrieved) source.append(` · Abruf ${model.source.retrieved}`);
-    const fit = make('button', 'Gesamtes Einzugsgebiet auf der Karte');
+    const fit = make('button', undefined, 'catchment-part');
     fit.type = 'button';
-    container.append(grid, detail, fit, coverage, source);
+    fit.setAttribute('aria-pressed', 'true');
+    const totalSwatch = make('span', undefined, 'catchment-swatch');
+    totalSwatch.setAttribute('aria-hidden', 'true');
+    fit.append(totalSwatch, make('span', 'Gesamtes Einzugsgebiet auf der Karte'),
+      make('span', `${format(model.total)} km²`, 'catchment-value'));
+    container.append(grid, detail, coverage, source);
     if (data.removed_overlap_km2 > 0) {
       container.append(make('p', `Kleine Grenzüberlappungen bereinigt: ${data.removed_overlap_km2.toLocaleString('de-DE', {maximumFractionDigits:6})} km².`, 'metadata-note'));
     }
@@ -97,38 +114,48 @@
       button.setAttribute('aria-pressed', 'false');
       const swatch = make('span', undefined, 'catchment-swatch'); swatch.style.backgroundColor = part.color; swatch.setAttribute('aria-hidden', 'true');
       button.append(swatch, make('span', part.name || part.part_id), make('span', `${format(part.area_km2)} km² · ${format(fraction*100)} %`, 'catchment-value'));
-      button.addEventListener('click', () => select(part, true));
+      button.addEventListener('click', () => select(part));
       buttons.set(part.part_id, button); list.append(button);
-      const layer = L.geoJSON(part.feature, {style: {color:part.color, weight:1, fillColor:part.color, fillOpacity:0.12}}).addTo(map);
+      const layer = L.geoJSON(part.feature, {
+        className: 'catchment-map-part',
+        style: {...overviewStyle, color: part.color, fillColor: part.color}
+      }).addTo(map);
       layer.bringToBack();
       layer.bindTooltip(make('span', `${part.name || part.part_id} · ${format(part.area_km2)} km²`));
-      layer.on('click', () => select(part, true)); layers.set(part.part_id, layer);
+      layer.on('click', () => select(part)); layers.set(part.part_id, layer);
     }
+    list.append(fit);
     svgNode('text', {x:110,y:108,'text-anchor':'middle',class:'catchment-total'}, format(model.total));
     svgNode('text', {x:110,y:132,'text-anchor':'middle',class:'catchment-unit'}, 'km² vorliegend');
     function paint(selected) {
+      fit.setAttribute('aria-pressed', String(!selected));
+      detail.hidden = !selected;
+      detail.textContent = selected ? `${selected.name || selected.part_id} · ${format(selected.area_km2)} km² · ${format(selected.area_km2/model.total*100)} % der vorliegenden Fläche` : '';
       for (const part of model.parts) {
         const chosen = selected?.part_id === part.part_id;
         buttons.get(part.part_id).setAttribute('aria-pressed', String(chosen));
         sectors.get(part.part_id).setAttribute('opacity', selected && !chosen ? '0.3' : '1');
-        layers.get(part.part_id).setStyle({weight:chosen ? 3 : 1, fillOpacity:chosen ? 0.4 : 0.12});
+        layers.get(part.part_id).setStyle(chosen ? selectedStyle : selected ? backgroundStyle : overviewStyle);
       }
     }
-    function select(part, notify) {
+    function select(part) {
       active = part; paint(part);
-      detail.textContent = `${part.name || part.part_id} · ${format(part.area_km2)} km² · ${format(part.area_km2/model.total*100)} % der vorliegenden Fläche`;
-      if (notify) onSelect?.(keys(part));
+      fitTo(layers.get(part.part_id).getBounds());
+      onSelect?.(keys(part));
+    }
+    function fitTo(bounds) {
+      if (bounds.isValid()) map.fitBounds(bounds, {padding: [24, 24]});
     }
     fit.addEventListener('click', () => {
-      const bounds = L.geoJSON(data).getBounds();
-      if (bounds.isValid()) map.fitBounds(bounds, {padding:[24,24]});
+      active = null;
+      paint(null);
+      onSelect?.([]);
+      fitTo(L.geoJSON(data).getBounds());
     });
     return {
       highlightFor(identities) {
         const match = model.parts.find(part => keys(part).some(key => identities.includes(key)));
-        const part = match || active;
-        paint(part);
-        detail.textContent = part ? `${part.name || part.part_id} · ${format(part.area_km2)} km² · ${format(part.area_km2/model.total*100)} % der vorliegenden Fläche` : 'Teilgebiet auswählen';
+        paint(match || active);
       },
       destroy() { layers.forEach(layer => layer.remove()); container.replaceChildren(); }
     };
