@@ -28,8 +28,12 @@ const malformed=structuredClone(data);malformed.features[0].geometry.coordinates
 const layers=[];const L={geoJSON(feature,options){const layer={events:{},style:options?.style,addTo(){layers.push(this);return this},bringToBack(){},bindTooltip(n){assert(n instanceof Node);this.tooltip=n},on(k,f){this.events[k]=f},setStyle(s){this.style=s},remove(){this.removed=true},getBounds(){return {feature,isValid:()=>true}}};return layer}};
 let selected=null,fit=[];const container=new Node('div');
 const view=api.create({container,map:{fitBounds(bounds){fit.push(bounds.feature)}},L,data,onSelect:keys=>selected=keys});
-const [grid,detail,fitButton,coverage]=container.children;
+const [grid,detail,coverage]=container.children;
 const [svg,list]=grid.children;
+const fitButton=list.children.at(-1);
+assert.equal(fitButton.className,'catchment-part');
+assert.equal(fitButton.attrs['aria-pressed'],'true');
+assert.equal(detail.textContent,'');
 assert.match(coverage.textContent,/Unvollständige/);
 assert.equal(layers[0].style.fillOpacity,.34);
 list.children[0].events.click();assert.deepEqual(selected,['way/123','relation/321']);
@@ -40,6 +44,13 @@ layers[1].events.click();assert.equal(list.children[1].attrs['aria-pressed'],'tr
 view.highlightFor(['relation/321']);assert.equal(layers[0].style.fillOpacity,.58);
 view.highlightFor([]);assert.equal(layers[1].style.fillOpacity,.58);
 fitButton.events.click();assert.deepEqual(fit,[data.features[0],data.features[1],data]);
+assert.deepEqual(selected,[]);
+assert.equal(fitButton.attrs['aria-pressed'],'true');
+assert(list.children.slice(0,-1).every(button=>button.attrs['aria-pressed']==='false'));
+assert.equal(svg.children[0].attrs.opacity,'1');
+assert(layers.every(layer=>layer.style.fillOpacity===.34));
+assert.equal(detail.hidden,true);
+view.highlightFor([]);assert(layers.every(layer=>layer.style.fillOpacity===.34));
 view.destroy();assert(layers.every(l=>l.removed));assert.equal(container.children.length,0);
 ''',str(WEB/'catchments.js')],check=True)
 
@@ -51,16 +62,16 @@ const assert=require('assert/strict'),fs=require('fs'),vm=require('vm');
 const source=fs.readFileSync(process.argv[1],'utf8');
 const start=source.indexOf('  function clearCatchments() {');
 const end=source.indexOf('  function updateDiagramHighlight()',start);
-const section={hidden:true};let created=0,destroyed=0,resolveData;
+const section={hidden:true};const jump={hidden:true,removeAttribute(){}};let created=0,destroyed=0,resolveData;
 const state={mode:'river',requestId:1,catchmentIndexPromise:null,catchmentView:null};
 const path='catchments/Q1-0123456789abcdef.geojson';
-const context={state,config:{catchmentsIndexUrl:'catchments-index.json'},elements:{catchmentSection:section,catchmentView:{replaceChildren(){}},diagram:{querySelectorAll:()=>[]}},map:{},L:{},window:{RIVERFAHRPLAN_CATCHMENTS:{create(){created++;return {destroy(){destroyed++}}}}},fetchJson:url=>url.endsWith('index.json')?Promise.resolve({schema_version:1,rivers:{Q1:path}}):new Promise(r=>resolveData=r)};
+const context={state,config:{catchmentsIndexUrl:'catchments-index.json'},elements:{catchmentSection:section,catchmentJump:jump,catchmentView:{replaceChildren(){}},diagram:{querySelectorAll:()=>[]}},map:{},L:{},window:{RIVERFAHRPLAN_CATCHMENTS:{create(){created++;return {destroy(){destroyed++}}}}},fetchJson:url=>url.endsWith('index.json')?Promise.resolve({schema_version:1,rivers:{Q1:path}}):new Promise(r=>resolveData=r)};
 vm.createContext(context);vm.runInContext(source.slice(start,end),context);
 (async()=>{
  const old=context.loadCatchments('Q1',1);await new Promise(setImmediate);
  state.requestId=2;state.mode='overview';context.clearCatchments();resolveData({});await old;assert.equal(created,0);assert(section.hidden);
- state.requestId=3;state.mode='river';context.fetchJson=()=>Promise.resolve({});await context.loadCatchments('Q1',3);assert.equal(created,1);assert(!section.hidden);
- context.clearCatchments();assert.equal(destroyed,1);assert(section.hidden);
+ state.requestId=3;state.mode='river';context.fetchJson=()=>Promise.resolve({});await context.loadCatchments('Q1',3);assert.equal(created,1);assert(!section.hidden);assert(!jump.hidden);
+ context.clearCatchments();assert.equal(destroyed,1);assert(section.hidden);assert(jump.hidden);
  state.catchmentIndexPromise=null;context.fetchJson=()=>Promise.reject(Error('404'));await context.loadCatchments('Q1',3);assert(section.hidden);assert.equal(created,1);
 })().catch(error=>{console.error(error);process.exitCode=1});
 ''',str(WEB/'app.js')],check=True)

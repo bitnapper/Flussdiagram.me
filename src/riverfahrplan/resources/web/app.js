@@ -48,6 +48,7 @@
     riverDataHeading: document.getElementById("river-data-heading"),
     diagram: document.getElementById("diagram"),
     riverImage: document.getElementById("river-image"),
+    catchmentJump: document.getElementById("catchment-jump"),
     catchmentSection: document.getElementById("catchment-section"),
     catchmentView: document.getElementById("catchment-view"),
     riverIdentifiers: document.getElementById("river-identifiers"),
@@ -761,6 +762,8 @@
     state.catchmentView?.destroy();
     state.catchmentView = null;
     elements.catchmentSection.hidden = true;
+    elements.catchmentJump.hidden = true;
+    elements.catchmentJump.removeAttribute("aria-current");
     elements.catchmentView.replaceChildren();
     elements.diagram.querySelectorAll(".catchment-selected").forEach(node => node.classList.remove("catchment-selected"));
   }
@@ -784,6 +787,7 @@
         }
       });
       elements.catchmentSection.hidden = false;
+      elements.catchmentJump.hidden = false;
     } catch (error) {
       if (requestId !== state.requestId) return;
       elements.catchmentSection.hidden = false;
@@ -2765,6 +2769,7 @@
 
   function diagramJumpTargets(river) {
     const targets = { data: elements.riverDataHeading };
+    if (state.catchmentView) targets.catchment = elements.catchmentSection;
     if (river.entity_kind !== "waterbody") {
       const diagram = elements.diagram;
       targets.source = diagram.querySelector("#event-layer .event-source")
