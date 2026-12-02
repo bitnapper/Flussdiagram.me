@@ -93,12 +93,13 @@ def read_polygons(path, selected):
         for start in range(0, len(codes), 800)
     ]
     for start in range(0, len(criteria), 6):
-        sql = f'SELECT GEB_KZ, SHAPE FROM {LAYER} WHERE ' + ' OR '.join(criteria[start:start + 6])
+        sql = f'SELECT GEB_KZ, AREA_CALC, SHAPE FROM {LAYER} WHERE ' + ' OR '.join(criteria[start:start + 6])
         for feature in _records(path, sql, True):
-            feature['properties'] = {'gkz': str(feature['properties']['GEB_KZ']).strip()}
+            feature['properties'] = {'gkz': str(feature['properties']['GEB_KZ']).strip(), 'official_area_km2': feature['properties'].get('AREA_CALC')}
             yield feature
 
 
 def source_for(path):
     return {**SOURCE, 'retrieved': datetime.fromtimestamp(path.stat().st_mtime).date().isoformat(),
             'changes': 'Teilflächen nach Gebietskennzahl zusammengefasst'}
+
