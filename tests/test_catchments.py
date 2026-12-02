@@ -132,3 +132,19 @@ def test_catchment_de_repairs_area_preserving_ring_and_records_change():
     item['properties']['official_area_km2'] *= 2
     with pytest.raises(ValueError, match='changes area beyond tolerance'):
         prepare_catchment(dataset, {}, '482')
+
+
+
+def test_catchment_de_unions_only_within_the_same_displayed_part():
+    from riverfahrplan import catchment_de
+    from riverfahrplan.catchments import area_km2
+
+    polygon = box(10, 51, 10.02, 51.01)
+    dataset = {'source': catchment_de.SOURCE,
+               'features': [feature('4821', polygon), feature('4822', polygon)]}
+    result = prepare_catchment(dataset, {}, '482')
+    assert result['total_area_km2'] == pytest.approx(area_km2(polygon), abs=1e-6)
+    assert result['within_part_overlap_km2'] == pytest.approx(area_km2(polygon), abs=1e-6)
+
+    with pytest.raises(ValueError, match='overlap between displayed parts 4822 and other'):
+        prepare_catchment(dataset, river(), '482')
