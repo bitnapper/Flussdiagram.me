@@ -18,9 +18,9 @@ fi
 : "${BUILD_NATIVE_CACHE_MIB=auto}"
 : "${BUILD_RUST_COMMAND=}"
 : "${BUILD_RUNTIME_CONFIG=}"
-: "${BUILD_CATCHMENTS=nlwkn}"
+: "${BUILD_CATCHMENTS=catchment-de}"
 : "${BUILD_CATCHMENT_JOBS=4}"
-: "${BUILD_CATCHMENT_CACHE=var/catchments/nlwkn-all.geojson}"
+: "${BUILD_CATCHMENT_CACHE=var/catchments/catchment-de.zip}"
 
 validate_pbf_regions() {
     if [ -z "${PBF_REGIONS-}" ]; then

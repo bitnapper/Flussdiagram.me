@@ -59,9 +59,9 @@
     const detail = make('p', '', 'catchment-detail');
     detail.setAttribute('aria-live', 'polite');
     detail.hidden = true;
-    const coverage = make('p', model.coverage === 'complete'
+    const coverage = make('p', data.coverage_note || (model.coverage === 'complete'
       ? 'Die Teilgebiete decken die importierte Gesamtgebietsgrenze ab.'
-      : 'Unvollständige Gebietsabdeckung. Prozentwerte beziehen sich nur auf die vorliegende Fläche.', 'metadata-note');
+      : 'Unvollständige Gebietsabdeckung. Prozentwerte beziehen sich nur auf die vorliegende Fläche.'), 'metadata-note');
     const source = make('p', undefined, 'metadata-note catchment-source');
     function link(label, url) {
       try {
@@ -79,6 +79,7 @@
     const licenseName = model.source.license_url === 'https://www.govdata.de/dl-de/by-2-0'
       ? 'dl-de/by-2-0' : model.source.license;
     source.append(provider, ' · ', link(licenseName, model.source.license_url));
+    if (model.source.changes) source.append(` · ${model.source.changes}`);
     if (model.source.retrieved) source.append(` · Abruf ${model.source.retrieved}`);
     const fit = make('button', undefined, 'catchment-part');
     fit.type = 'button';

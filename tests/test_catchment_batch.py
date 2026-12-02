@@ -197,3 +197,35 @@ def test_wikidata_cli_consumes_audit_without_imported_polygons(tmp_path,monkeypa
 def test_malformed_audit_id_is_rejected(tmp_path):
     p=tmp_path/'audit.json';p.write_text(json.dumps({'schema_version':1,'gkz_candidates':[{'river_id':'../bad'}]}))
     with pytest.raises(ValueError):g.load_audit_candidates(p)
+
+
+def test_catchment_de_replaces_automatic_nlwkn_and_reuses_result(tmp_path, monkeypatch):
+    output = build(tmp_path, {'Q1': model(), 'Q2': model('Q2', 'Bach', '4821')})
+    batch.run_batch(output, input_path=raw_file(tmp_path))
+    archive = tmp_path / 'catchment-de.zip'
+    archive.write_bytes(b'cached source')
+    polygons = dataset()['features'][1:]
+    # BfG can supply multiple disjoint polygons with the same GEB_KZ.
+    for feature in polygons:
+        feature['properties']['gkz'] = '48219'
+    inventory = [{'properties': {'gkz': '482', 'gwz': '482', 'gew_name': 'Oker'}}]
+    monkeypatch.setattr(batch.catchment_de, 'read_inventory', lambda path: inventory)
+    queries = []
+
+    def read_polygons(path, selected):
+        if selected:
+            queries.append(selected)
+            yield from polygons
+
+    monkeypatch.setattr(batch.catchment_de, 'read_polygons', read_polygons)
+    report = batch.run_batch(output, cache=archive)
+    assert report['summary'] == {'imported': 1, 'not_covered': 1}
+    assert report['gkz_candidates'] == []
+    index = json.loads((output / 'catchments-index.json').read_text())
+    assert set(index['rivers']) == {'Q1'}
+    result = json.loads((output / index['rivers']['Q1']).read_text())
+    assert result['import_mode'] == 'batch_catchment_de'
+    assert result['source']['url'] == batch.catchment_de.FEED
+    assert result['total_area_km2'] > catchments.area_km2(box(10, 51, 11, 52))
+    assert batch.run_batch(output, cache=archive)['summary'] == {'reused': 1, 'not_covered': 1}
+    assert queries == [{'482'}]

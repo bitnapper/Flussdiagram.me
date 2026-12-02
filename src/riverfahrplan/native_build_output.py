@@ -201,7 +201,7 @@ def with_catchments(argv):
         if native_status == 0:
             catchments_started = time.monotonic()
             command = ['riverfahrplan-catchments', '--output', str(Path(output)/'site'),
-                       '--all', '--nlwkn', '--cache', cache, '--jobs', jobs]
+                       '--all', '--catchment-de', '--cache', cache, '--jobs', jobs]
             if '--quiet' in argv[4:]:
                 command.append('--quiet')
             elif '-v' in argv[4:] or '--verbose' in argv[4:]:
