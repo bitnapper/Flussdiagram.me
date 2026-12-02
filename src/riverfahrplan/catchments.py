@@ -198,6 +198,24 @@ def prepare_catchment(collection, river, code):
         retained.append(feature)
     if not geometries:
         raise ValueError(f'No catchment polygons for {code}')
+    branches = branch_codes(river, code)
+    if any(a != b and a.startswith(b) for a in branches for b in branches):
+        raise ValueError('Nested direct tributary catchment codes are ambiguous')
+    part_ids = []
+    for feature in retained:
+        key = _code(feature['properties']['gkz'])
+        matches = [c for c in branches if key.startswith(c)]
+        part_ids.append(max(matches, key=len) if matches else 'other')
+    within_overlap = 0.0
+    if is_bfg:
+        groups = {}
+        for part, geometry in zip(part_ids, geometries):
+            groups.setdefault(part, []).append(geometry)
+        part_ids = sorted(groups)
+        merged_groups = [unary_union(groups[part]) for part in part_ids]
+        within_overlap = sum(max(0.0, sum(area_km2(g) for g in groups[part]) - area_km2(merged))
+                             for part, merged in zip(part_ids, merged_groups))
+        geometries = merged_groups
     tree = STRtree(geometries)
     removed_overlap = 0.0
     for i, geometry in enumerate(geometries):
@@ -209,24 +227,21 @@ def prepare_catchment(collection, river, code):
                     overlap = sum(area_km2(p) for p in polygons if p.geom_type in {'Polygon', 'MultiPolygon'})
                     share = intersection.area / min(geometry.area, geometries[j].area)
                     if overlap > 0.01 or share > 0.005:
+                        if is_bfg:
+                            raise ValueError(f'Catchment-DE overlap between displayed parts {part_ids[i]} and {part_ids[j]} '
+                                             f'({overlap:.6f} km²)')
                         raise ValueError('Overlapping leaf basins would double-count catchment area')
                     # Resolve only small boundary slivers, in stable code order.
                     # Record the correction instead of silently counting twice.
                     geometries[j] = geometries[j].difference(geometry)
                     removed_overlap += overlap
-    branches = branch_codes(river, code)
-    if any(a != b and a.startswith(b) for a in branches for b in branches):
-        raise ValueError('Nested direct tributary catchment codes are ambiguous')
     groups = {}
-    for feature, geometry in zip(retained, geometries):
-        key = _code(feature['properties']['gkz'])
-        matches = [c for c in branches if key.startswith(c)]
-        part = max(matches, key=len) if matches else 'other'
+    for part, geometry in zip(part_ids, geometries):
         groups.setdefault(part, []).append(geometry)
     features = []
     for key, items in sorted(groups.items()):
         branch = branches.get(key)
-        merged = unary_union(items)
+        merged = items[0] if is_bfg else unary_union(items)
         properties = {
             'part_id': key, 'name': branch.get('label') if branch else 'Hauptlauf / nicht zugeordnete Teilgebiete',
             'area_km2': round(area_km2(merged), 6), 'role': 'tributary' if branch else 'other',
@@ -235,16 +250,20 @@ def prepare_catchment(collection, river, code):
             'junction_node_id': branch.get('junction_node_id') if branch else None,
         }
         features.append({'type': 'Feature', 'id': key, 'properties': properties, 'geometry': mapping(merged)})
-    union = unary_union(geometries)
     complete = False
     if outline:
+        union = unary_union(geometries)
         reference = _polygon(outline)
         complete = reference.symmetric_difference(union).area <= reference.area * 1e-5
     if repaired or skipped:
         changes = source.get('changes')
         repair_note = f'{repaired} Geometrien repariert, {skipped} flächenlose Geometrien ausgelassen'
         source = {**source, 'changes': ' · '.join(filter(None, (changes, repair_note)))}
+    if within_overlap >= 0.000001:
+        note = 'Überlappungen innerhalb eines angezeigten Teilgebiets durch Vereinigung bereinigt'
+        source = {**source, 'changes': ' · '.join(filter(None, (source.get('changes'), note)))}
     return {'type': 'FeatureCollection', 'schema_version': 1, 'source': source,
+            **({'within_part_overlap_km2': round(within_overlap, 9)} if is_bfg else {}),
             **({'geometry_repairs': {'repaired': repaired, 'skipped_zero_area': skipped}} if repaired or skipped else {}),
             **({'coverage_note': 'Dargestellt sind die vorhandenen amtlichen Teilflächen. Die vollständige Abdeckung wurde nicht unabhängig geprüft.'} if is_bfg else {}),
             'coverage': 'complete' if complete else 'partial', 'gkz': code,
@@ -344,4 +363,5 @@ def main():
 
 if __name__ == '__main__':
     raise SystemExit(main())
+
 
