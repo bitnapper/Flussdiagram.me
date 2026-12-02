@@ -60,6 +60,9 @@ Zusätzliche Prüftabellen lassen sich mit `--report datei.csv` oder
 
 ## Installation der Betriebshelfer
 
+Die [Werkzeugübersicht](docs/werkzeuge.md) nennt die Voraussetzungen für Build,
+Datenaufbereitung, Tests und Veröffentlichung.
+
 `pip install .` installiert CLI, Admin-Oberfläche sowie Overpass-, Wikidata-,
 GKZ- und Höhenwerkzeuge. Der Rust-Worker wird separat gebaut und bereitgestellt.
 Das Paket enthält keinen Python-Flussgraphen und keinen Python-Renderer.
