@@ -10,6 +10,7 @@ import re
 from pyproj import Geod
 import requests
 from shapely import make_valid
+from shapely.errors import GEOSException
 from shapely.geometry import shape, mapping
 from shapely.ops import unary_union
 from shapely.strtree import STRtree
@@ -104,7 +105,12 @@ def _polygon(feature, *, repair_bfg=False):
 
 
 def _repair_bfg_polygon(original, properties):
-    repaired = make_valid(original)
+    try:
+        repaired = make_valid(original)
+    except GEOSException:
+        # Some invalid multipart geometries fail GEOS linework repair.
+        # Apply the same area checks to the polygon-only fallback below.
+        repaired = original.buffer(0)
     parts = repaired.geoms if repaired.geom_type == 'GeometryCollection' else [repaired]
     polygons = [part for part in parts if part.geom_type in {'Polygon', 'MultiPolygon'} and not part.is_empty]
     reference = properties.get('official_area_km2')
@@ -214,8 +220,17 @@ def prepare_catchment(collection, river, code):
     if any(a != b and a.startswith(b) for a in branches for b in branches):
         raise ValueError('Nested direct tributary catchment codes are ambiguous')
     part_ids = []
+    fallback_count = 0
     for feature in retained:
-        key = _code(feature['properties']['gkz'])
+        properties = feature['properties']
+        raw_code = properties['gkz']
+        if is_bfg and re.fullmatch(r'[1-9][0-9]{0,14}!', raw_code):
+            key = _code(properties.get('official_watercourse_code'))
+            if not key.startswith(code) or not raw_code.startswith(key):
+                raise ValueError(f'Invalid catchment code: {raw_code!r}')
+            fallback_count += 1
+        else:
+            key = _code(raw_code)
         matches = [c for c in branches if key.startswith(c)]
         part_ids.append(max(matches, key=len) if matches else 'other')
     within_overlap = 0.0
@@ -273,6 +288,9 @@ def prepare_catchment(collection, river, code):
         changes = source.get('changes')
         repair_note = f'{repaired} Geometrien repariert, {skipped} flächenlose Geometrien ausgelassen'
         source = {**source, 'changes': ' · '.join(filter(None, (changes, repair_note)))}
+    if fallback_count:
+        note = f'{fallback_count} Teilflächen mit fehlerhafter Gebietskennzahl über die amtliche Gewässerkennzahl zugeordnet'
+        source = {**source, 'changes': ' · '.join(filter(None, (source.get('changes'), note)))}
     if within_overlap >= 0.000001:
         note = 'Überlappungen innerhalb eines angezeigten Teilgebiets durch Vereinigung bereinigt'
         source = {**source, 'changes': ' · '.join(filter(None, (source.get('changes'), note)))}
@@ -377,6 +395,7 @@ def main():
 
 if __name__ == '__main__':
     raise SystemExit(main())
+
 
 
 

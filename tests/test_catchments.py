@@ -167,3 +167,40 @@ def test_same_osm_relation_at_two_junctions_has_one_catchment():
     assert parts[0]['junction_node_ids'] == [3, 4]
     assert 'junction_node_ids' not in branch
 
+
+
+
+def test_catchment_de_repairs_when_geos_linework_fails(monkeypatch):
+    from shapely.errors import GEOSException
+    from shapely.geometry import Polygon
+    from riverfahrplan import catchment_de, catchments
+
+    polygon = Polygon([(10, 51), (10.01, 51), (10.01, 51.01), (10.005, 51.01),
+                       (10.005, 51.02), (10.005, 51.01), (10, 51.01), (10, 51)])
+    item = feature('4821', polygon)
+    area = catchments.area_km2(polygon)
+    item['properties']['official_area_km2'] = round(area, 3)
+
+    def fail(_):
+        raise GEOSException('Overlay input is mixed-dimension')
+
+    monkeypatch.setattr(catchments, 'make_valid', fail)
+    dataset = {'source': catchment_de.SOURCE, 'features': [item]}
+    result = prepare_catchment(dataset, {}, '482')
+    assert result['geometry_repairs']['repaired'] == 1
+    assert result['total_area_km2'] == pytest.approx(area, abs=1e-5)
+
+
+def test_catchment_de_uses_official_watercourse_code_for_marked_basin():
+    from riverfahrplan import catchment_de
+
+    item = feature('48229!', box(10, 51, 10.01, 51.01))
+    item['properties']['official_watercourse_code'] = '4822'
+    dataset = {'source': catchment_de.SOURCE, 'features': [item]}
+    result = prepare_catchment(dataset, river(), '482')
+    assert result['features'][0]['id'] == '4822'
+    assert 'fehlerhafter Gebietskennzahl' in result['source']['changes']
+
+    item['properties']['official_watercourse_code'] = '4823'
+    with pytest.raises(ValueError, match='Invalid catchment code'):
+        prepare_catchment(dataset, river(), '482')
