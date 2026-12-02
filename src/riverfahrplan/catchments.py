@@ -164,9 +164,21 @@ def branch_codes(river, parent_code):
         if len(codes) != 1:
             continue
         code = codes.pop()
-        if code in result:
+        if code not in result:
+            result[code] = branch
+            continue
+        previous = result[code]
+        relation = branch.get('relation_id')
+        if type(relation) is not int or relation <= 0 or relation != previous.get('relation_id'):
             raise ValueError(f'Ambiguous tributary catchment code {code}')
-        result[code] = branch
+        previous_ways = previous.get('way_ids') or [previous.get('way_id')]
+        junctions = set(previous.get('junction_node_ids') or [previous.get('junction_node_id')])
+        junctions.add(branch.get('junction_node_id'))
+        result[code] = {
+            **previous,
+            'way_ids': sorted({way for way in ways.union(previous_ways) if type(way) is int and way > 0}),
+            'junction_node_ids': sorted(node for node in junctions if type(node) is int and node > 0),
+        }
     return result
 
 
@@ -249,6 +261,8 @@ def prepare_catchment(collection, river, code):
             'osm_relation_ids': [branch['relation_id']] if branch and branch.get('relation_id') else [],
             'junction_node_id': branch.get('junction_node_id') if branch else None,
         }
+        if branch and branch.get('junction_node_ids'):
+            properties['junction_node_ids'] = branch['junction_node_ids']
         features.append({'type': 'Feature', 'id': key, 'properties': properties, 'geometry': mapping(merged)})
     complete = False
     if outline:
@@ -363,5 +377,6 @@ def main():
 
 if __name__ == '__main__':
     raise SystemExit(main())
+
 
 

@@ -60,8 +60,12 @@ def test_polygon_holes_reduce_area():
 
 
 def test_ambiguous_code_does_not_choose_a_tributary():
-    model=river();model['branches']*=2
-    with pytest.raises(ValueError,match='Ambiguous'):prepare_catchment(data(),model,'482')
+    model = river()
+    model['branches'].append({**model['branches'][0], 'relation_id': 21})
+    model['metadata']['osm_objects'].append(
+        {'object_type': 'relation', 'osm_id': 21, 'tags': {'ref:fgkz': '4822'}})
+    with pytest.raises(ValueError, match='Ambiguous tributary catchment code 4822'):
+        prepare_catchment(data(), model, '482')
 
 
 def test_side_stream_codes_are_not_counted_as_independent_tributaries():
@@ -148,3 +152,18 @@ def test_catchment_de_unions_only_within_the_same_displayed_part():
 
     with pytest.raises(ValueError, match='overlap between displayed parts 4822 and other'):
         prepare_catchment(dataset, river(), '482')
+
+
+
+def test_same_osm_relation_at_two_junctions_has_one_catchment():
+    model = river()
+    branch = model['branches'][0]
+    model['branches'].append({**branch, 'way_id': 11, 'way_ids': [11], 'junction_node_id': 4})
+    result = prepare_catchment(data(), model, '482')
+    parts = [f['properties'] for f in result['features'] if f['properties']['role'] == 'tributary']
+    assert len(parts) == 1
+    assert parts[0]['osm_relation_ids'] == [20]
+    assert parts[0]['osm_way_ids'] == [10, 11]
+    assert parts[0]['junction_node_ids'] == [3, 4]
+    assert 'junction_node_ids' not in branch
+
