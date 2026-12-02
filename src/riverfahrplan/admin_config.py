@@ -22,9 +22,9 @@ FIELDS = [
     dict(key='BUILD_NATIVE_CACHE_MIB', label='Natives Speicherbudget in MiB', default='auto', help='auto oder positive MiB-Zahl; keine Begrenzung des gesamten Prozessspeichers.'),
     dict(key='BUILD_RUST_COMMAND', label='Rust-Worker', default='', placeholder='rust/catalogue-geometry/target/release/riverfahrplan-catalogue-geometry'),
     dict(key='BUILD_RUNTIME_CONFIG', label='Native Runtime-Konfiguration', default='', placeholder='config/native-runtime.json'),
-    dict(key='BUILD_CATCHMENTS', label='Amtliche Einzugsgebiete', default='nlwkn', choices=['nlwkn', 'none']),
+    dict(key='BUILD_CATCHMENTS', label='Amtliche Einzugsgebiete', default='catchment-de', choices=['catchment-de', 'nlwkn', 'none']),
     dict(key='BUILD_CATCHMENT_JOBS', label='Worker für Einzugsgebiete', default='4'),
-    dict(key='BUILD_CATCHMENT_CACHE', label='Einzugsgebiets-Cache', default='var/catchments/nlwkn-all.geojson'),
+    dict(key='BUILD_CATCHMENT_CACHE', label='Einzugsgebiets-Cache', default='var/catchments/catchment-de.zip'),
 ]
 KEYS = {field['key'] for field in FIELDS}
 ASSIGNMENT = re.compile(r'(?P<prefix>[ \t]*(?:export[ \t]+)?)(?P<key>[A-Za-z_][A-Za-z0-9_]*)=(?P<value>.*)\Z')

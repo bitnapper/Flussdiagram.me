@@ -1,5 +1,34 @@
 # Einzugsgebiete und Teilgebiete
 
+## Standardquelle Catchment-DE
+
+Regionale Builds und `riverfahrplan-catchments --all` verwenden den
+bundesweiten Datensatz [Catchment-DE](https://geoportal.bafg.de/inspire/download/HY/catchment/datasetfeed.xml)
+von WasserBLIcK, BfG und den zuständigen Landesbehörden unter
+[CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Der Import benötigt
+`ogr2ogr` aus GDAL (`sudo pacman -S gdal` auf CachyOS und Arch Linux).
+Er lädt die File-Geodatabase beim ersten Lauf und hält das ZIP außerhalb der
+Website im Cache.
+
+Die automatische Zuordnung verlangt eine eindeutige OSM-Kennzahl
+(`ref:fgkz`) und einen passenden amtlichen Namen zur Gewässerkennzahl
+(`GEW_KZ`). Die Gebietskennzahl (`GEB_KZ`) bestimmt, welche Teilflächen
+zusammengefasst werden. Gleiche Gebietskennzahlen können mehrere Teilflächen
+enthalten. Die Karte lädt die Gebiete beim ausgewählten Fluss.
+
+Einen bestehenden Website-Ordner kannst du ohne PBF-Neuimport aktualisieren:
+
+```bash
+riverfahrplan-catchments --all --output dist-dach/site --jobs 4
+```
+
+Der Lauf ersetzt die automatisch erzeugten NLWKN-Einträge durch bestätigte
+Catchment-DE-Zuordnungen. Ein `--audit-only` liest nur die Attribute und ändert
+keine Karteneinträge. `--refresh` lädt ein neues Archiv, und
+`--input /pfad/zur/HY-P-Catchment-DE_GDB.zip` verwendet eine vorhandene Datei.
+Die folgenden NLWKN-Beispiele gelten für den expliziten Altimport und
+dessen Wikidata-Export.
+
 Die Gewässerseite kann ein Ringdiagramm der vorliegenden Einzugsgebietsflächen anzeigen. Dieselben Teilgebiete werden als echte geografische Polygone auf der vorhandenen Karte dargestellt. Auswahl per Liste oder Kartenfläche hebt das Teilgebiet und den eindeutig zugeordneten Nebenfluss im Fahrplan hervor. Hover und Tastaturfokus im Fahrplan heben das zugehörige Teilgebiet hervor. Die Schaltfläche „Gesamtes Einzugsgebiet auf der Karte“ stellt den Kartenausschnitt ein.
 
 Die Daten sind ein optionaler, vom OSM-Hauptpfad unabhängiger Zusatz. Es werden weder Höhenraster benötigt noch Abflussmengen aus Flächen abgeleitet. Hauptlauf, Längen und Ereignisreihenfolge ändern sich nicht. Ohne importierte Daten bleibt der Abschnitt verborgen; ein Fehler in diesem Zusatz verhindert das Laden eines Flussdiagramms nicht.
@@ -61,4 +90,4 @@ Der Import erhält zusätzlich die Belege für eindeutig zugeordnete amtliche Ge
 
 ## Automatischer Gesamtlauf und separate GKZ-Prüfung
 
-`riverfahrplan-catchments --all` verarbeitet alle aktuellen Gewässer eines bestehenden Buildordners. `--audit-only` prüft zunächst nur Attribute und liefert zusätzlich eine Übersicht aller amtlichen Gewässerkennzahlen. Der Wikidata-Export kann diesen Bericht direkt über `--audit` verwenden. Im regionalen Build aktiviert `--catchments nlwkn` denselben Import nach dem Rendering. Vollständige Befehle, Cache-Regeln und Berichte stehen in [catchment-batch.md](catchment-batch.md).
+`riverfahrplan-catchments --all --nlwkn` verarbeitet alle aktuellen Gewässer eines bestehenden Buildordners mit der bisherigen Quelle. `--audit-only` prüft zunächst nur Attribute und liefert zusätzlich eine Übersicht aller amtlichen Gewässerkennzahlen. Der Wikidata-Export kann diesen Bericht direkt über `--audit` verwenden. Vollständige Befehle, Cache-Regeln und Berichte stehen in [catchment-batch.md](catchment-batch.md).

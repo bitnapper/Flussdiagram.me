@@ -1,4 +1,4 @@
-"""Whole-build NLWKN audits/imports, independent of PBFs and rendering."""
+"""Whole-build official catchment audits/imports, independent of PBFs and rendering."""
 from collections import Counter, defaultdict
 from concurrent.futures import ThreadPoolExecutor, wait, FIRST_COMPLETED
 import csv
@@ -12,7 +12,8 @@ import time
 from shapely.errors import GEOSException
 
 from .catchments import download_nlwkn, prepare_catchment, publish_catchment, _code, _write_json, NLWKN
-from .wikidata_gkz import build_candidates, _codes, _name, _source_valid, REASONS
+from .wikidata_gkz import build_candidates, _codes, _name, _source_valid, _wikidata_ids, REASONS
+from . import catchment_de
 
 
 def _file_hash(path):
@@ -25,7 +26,7 @@ def _file_hash(path):
 
 def _implementation_hash():
     return sha256(''.join(_file_hash(Path(__file__).with_name(name)) for name in
-                          ('catchments.py','catchment_batch.py','wikidata_gkz.py')).encode()).hexdigest()
+                          ('catchments.py','catchment_batch.py','wikidata_gkz.py','catchment_de.py')).encode()).hexdigest()
 
 
 def _input_hash(model, code, source_hash, implementation):
@@ -113,8 +114,8 @@ def _csv(rows, fields):
     return buffer.getvalue()
 
 
-def run_batch(output, cache='var/catchments/nlwkn-all.geojson', refresh=False, input_path=None,
-              audit_only=False, jobs=1, progress=None):
+def run_batch(output, cache=catchment_de.DEFAULT_CACHE, refresh=False, input_path=None,
+              audit_only=False, jobs=1, progress=None, use_bfg=None):
     """Audit all official codes and all manifest rivers; import only exact matches.
 
     Workers prepare polygons; the parent alone publishes and updates the index.
@@ -124,11 +125,22 @@ def run_batch(output, cache='var/catchments/nlwkn-all.geojson', refresh=False, i
     if not isinstance(jobs, int) or not 1 <= jobs <= 32:
         raise ValueError('Catchment jobs must be between 1 and 32')
     output = Path(output)
-    if Path(cache).resolve().is_relative_to(output.resolve()):
-        raise ValueError('NLWKN cache must be outside the published build directory')
+    if use_bfg is None:
+        use_bfg = input_path is None
+    archive = catchment_de.archive_path(cache) if use_bfg else None
+    if Path(archive or cache).resolve().is_relative_to(output.resolve()):
+        raise ValueError('Catchment cache must be outside the published build directory')
     ids = _model_ids(output)
     started = time.perf_counter()
-    if input_path:
+    if use_bfg:
+        if input_path:
+            archive = Path(input_path)
+        elif refresh or not archive.exists():
+            catchment_de.download_archive(archive, progress)
+        progress(f'Catchment-DE: verwende {archive}')
+        data = {'features': catchment_de.read_inventory(archive), 'source': catchment_de.source_for(archive),
+                '_cache_hash': _file_hash(archive)}
+    elif input_path:
         data = _validate_data(json.loads(Path(input_path).read_text(encoding='utf-8')), not audit_only)
         data['_cache_hash'] = _file_hash(input_path)
     else:
@@ -170,7 +182,7 @@ def run_batch(output, cache='var/catchments/nlwkn-all.geojson', refresh=False, i
             candidate_source = {'source':data['source'], 'features':[]}
             if len(codes) == 1:
                 candidate_source['features'] = by_code.get(codes[0], [])
-            if row['name_candidates'] or candidate_source['features']:
+            if not use_bfg and (row['name_candidates'] or candidate_source['features']):
                 candidate = build_candidates(candidate_source, {**model, 'branches':[]}, codes[0] if len(codes) == 1 else '')[0]
                 candidates[river_id] = {**candidate, 'river_id':river_id}
                 row['official_name'] = candidate['official'].get('gew_name') or ''
@@ -189,9 +201,23 @@ def run_batch(output, cache='var/catchments/nlwkn-all.geojson', refresh=False, i
                     else:
                         minimal['features'] = by_code[codes[0]]
                         target = {**model, 'branches':[]}
-                        evidence = build_candidates(minimal, target, codes[0])[0]
-                        row['reason'] = evidence['reason']
-                        if evidence['confirmation'] == 'confirmed':
+                        if use_bfg:
+                            matching_names = {item['properties']['gew_name'] for item in minimal['features']}
+                            identities = _wikidata_ids(records)
+                            if identities and (len(identities) > 1 or
+                                               (model.get('wikidata_id') and identities != {model['wikidata_id']})):
+                                reason = 'conflicting_osm_wikidata_identity'
+                            elif not _name(row['name']) or _name(row['name']) not in {_name(name) for name in matching_names}:
+                                reason = 'official_name_mismatch'
+                            else:
+                                reason = 'exact_osm_code_and_named_official_gwz'
+                            row.update(official_name=' / '.join(sorted(matching_names)), source_url=catchment_de.FEED)
+                            confirmed = reason == 'exact_osm_code_and_named_official_gwz'
+                        else:
+                            evidence = build_candidates(minimal, target, codes[0])[0]
+                            reason, confirmed = evidence['reason'], evidence['confirmation'] == 'confirmed'
+                        row['reason'] = reason
+                        if confirmed:
                             row.update(status='confirmed')
                             if not audit_only:
                                 row['input_fingerprint'] = _input_hash(model, codes[0], data.get('_cache_hash', ''), implementation)
@@ -210,7 +236,8 @@ def run_batch(output, cache='var/catchments/nlwkn-all.geojson', refresh=False, i
         if len(items) > 1:
             for row in items:
                 row.update(status='review', reason='multiple_build_rivers_for_one_code')
-                candidates[row['river_id']].update(confirmation='review', reason='multiple_build_rivers_for_one_code')
+                if row['river_id'] in candidates:
+                    candidates[row['river_id']].update(confirmation='review', reason='multiple_build_rivers_for_one_code')
     eligible = [(row['river_id'], row['gkz']) for row in rows if row['status'] == 'confirmed']
     if not audit_only:
         for row in rows:
@@ -231,7 +258,8 @@ def run_batch(output, cache='var/catchments/nlwkn-all.geojson', refresh=False, i
         eligible = [(row['river_id'], row['gkz']) for row in rows if row['status'] == 'confirmed']
         selected = {code for _, code in eligible}
         features = defaultdict(list)
-        for feature in data['features']:
+        polygons = catchment_de.read_polygons(archive, selected) if use_bfg else data['features']
+        for feature in polygons:
             code = str(feature['properties']['gkz'])
             for end in range(1, len(code) + 1):
                 if code[:end] in selected:
@@ -243,7 +271,7 @@ def run_batch(output, cache='var/catchments/nlwkn-all.geojson', refresh=False, i
                 model = _read_model(output, river_id)
                 subset = {'type':'FeatureCollection', 'source':data['source'], 'features':features[code]}
                 result = prepare_catchment(subset, model, code)
-                result['import_mode'] = 'batch_nlwkn'
+                result['import_mode'] = 'batch_catchment_de' if use_bfg else 'batch_nlwkn'
                 return river_id, result, None
             except (OSError, ValueError, TypeError, KeyError, GEOSException) as error:
                 return river_id, None, str(error)
@@ -294,7 +322,7 @@ def run_batch(output, cache='var/catchments/nlwkn-all.geojson', refresh=False, i
                 if not prior_path.resolve().is_relative_to(output.resolve()):
                     raise ValueError('Prior catchment path escapes output directory')
                 prior = json.loads(prior_path.read_text(encoding='utf-8'))
-                if prior.get('import_mode') == 'batch_nlwkn':
+                if prior.get('import_mode') in {'batch_nlwkn', 'batch_catchment_de'}:
                     del index['rivers'][river_id]
                     row['previous_import'] = 'unpublished'
                     state['rivers'].pop(river_id, None)
@@ -315,7 +343,7 @@ def run_batch(output, cache='var/catchments/nlwkn-all.geojson', refresh=False, i
         official_rows.append({'gkz':code, 'names':names, 'build_ids':matches[code], 'name_candidates':suggestions,
                               'status':'matched' if matches[code] else ('review' if suggestions else 'not_in_build')})
     report = {'schema_version':1, 'status':'completed', 'source':data['source'],
-              'scope':'whole_nlwkn_layer' if data.get('selection', {}).get('where') == '1=1' else 'provided_file',
+              'scope':'catchment_de' if use_bfg else 'whole_nlwkn_layer' if data.get('selection', {}).get('where') == '1=1' else 'provided_file',
               'audit_only':audit_only, 'jobs':jobs, 'seconds':round(time.perf_counter() - started, 3),
               'summary':dict(Counter(row['status'] for row in rows)),
               'coverage_summary':dict(Counter(row['coverage'] for row in rows if row['status'] in {'imported','reused'})),

@@ -45,12 +45,16 @@ keine Garantie für den gesamten Prozessverbrauch. Eine DACH-Abnahme unter
 
 ## Catchments bleiben ein eigener Python-Schritt
 
-`BUILD_CATCHMENTS=nlwkn` erhält den offiziellen Datenimport als separaten
+`BUILD_CATCHMENTS=catchment-de` erhält den offiziellen Datenimport als separaten
 Schritt nach erfolgreichem Rust-Build. Der native PBF-/Modellpfad erhält keine
 Catchment-Optionen und führt keinen Python-Datentransfer aus. Der Helfer
-`riverfahrplan-catchments --all --nlwkn` arbeitet auf `OUTPUT/site/`.
+`riverfahrplan-catchments --all --catchment-de` arbeitet auf `OUTPUT/site/`.
 `BUILD_CATCHMENT_CACHE` und `BUILD_CATCHMENT_JOBS` konfigurieren ihn; Standard
-sind `var/catchments/nlwkn-all.geojson` und vier Helferprozesse.
+sind `var/catchments/catchment-de.zip` und vier Helferthreads.
+Der Import benötigt `ogr2ogr` aus GDAL. Bestehende Konfigurationen mit
+`BUILD_CATCHMENTS=nlwkn` aktivieren ebenfalls Catchment-DE. Ein alter
+Cachepfad mit `.geojson` verwendet eine separate Datei mit der Endung `.zip`.
+Siehe [Einzugsgebiete](catchments.md).
 `BUILD_CATCHMENTS=none` schaltet diesen Schritt aus, beispielsweise für einen
 vollständig offline durchgeführten Kern-Build.
 
