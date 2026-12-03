@@ -91,3 +91,21 @@ Der Import erhält zusätzlich die Belege für eindeutig zugeordnete amtliche Ge
 ## Automatischer Gesamtlauf und separate GKZ-Prüfung
 
 `riverfahrplan-catchments --all --nlwkn` verarbeitet alle aktuellen Gewässer eines bestehenden Buildordners mit der bisherigen Quelle. `--audit-only` prüft zunächst nur Attribute und liefert zusätzlich eine Übersicht aller amtlichen Gewässerkennzahlen. Der Wikidata-Export kann diesen Bericht direkt über `--audit` verwenden. Vollständige Befehle, Cache-Regeln und Berichte stehen in [catchment-batch.md](catchment-batch.md).
+
+## Räumliche Vorprüfung bei fehlendem amtlichem Namen
+
+Bei Catchment-DE kann der Importbericht auch räumliche Prüfvorschläge für
+Gewässer ohne amtlichen Namen (`NNN`) enthalten. Für eine Prüfung der
+bestehenden Website ohne Änderungen an der veröffentlichten Einzugsgebietskarte:
+
+```sh
+make catchments ARGS="--audit-only --spatial-review"
+```
+
+Der Lauf aktualisiert die Prüfberichte. Als Vorschlag gilt ein Gewässer mit
+einmalig belegter Kennzahl, wenn die Mündung höchstens 50 m vom Gebietsrand
+entfernt liegt und mindestens 95 % des Hauptlaufs sowie 80 % der letzten 250 m
+innerhalb der amtlichen Fläche liegen. Mehrfach belegte Kennzahlen bleiben
+ungeprüft. Ein Abstand von mehr als 1 km zum Gebiet wird gesondert angezeigt.
+Die Admin-Konsole zeigt beides im Filter **Quelle** unter **Einzugsgebiete**.
+Ein Prüfvorschlag übernimmt keine Fläche in den Kartenindex.

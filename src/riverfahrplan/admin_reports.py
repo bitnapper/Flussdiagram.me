@@ -44,6 +44,10 @@ def catchment_findings(data):
             else:
                 category = 'Sonstiger Importfehler'
             yield row, 'error', category
+        elif row.get('spatial_review', {}).get('status') == 'candidate':
+            yield row, 'review', 'Räumlicher Prüfvorschlag (amtlicher Name fehlt)'
+        elif row.get('spatial_review', {}).get('status') == 'far_from_basin':
+            yield row, 'review', 'Mündung weit vom amtlichen Gebiet entfernt'
         elif reason in CATCHMENT_REASONS:
             # The common absence of an OSM code is coverage information.
             if reason == 'missing_or_conflicting_osm_code' and len(codes) < 2:
@@ -302,6 +306,12 @@ class AdminProject:
                             reason += ' OSM-Kennzahl: ' + ', '.join(codes) + '.'
                         if row.get('official_name') and row['official_name'] not in reason:
                             reason += ' Amtlicher Name: ' + row['official_name'] + '.'
+                        evidence = row.get('spatial_review', {})
+                        if evidence.get('status') in {'candidate', 'far_from_basin'}:
+                            reason += (f' Mündung zum Gebiet: {evidence["mouth_distance_m"]:g} m, '
+                                       f'zum Gebietsrand: {evidence["boundary_distance_m"]:g} m. '
+                                       f'Hauptlauf im Gebiet: {evidence["course_inside_percent"]:g} %, '
+                                       f'Mündungsabschnitt: {evidence["terminal_inside_percent"]:g} %.')
                         key = f'catchment:{number}:{ident}'
                         record = self.record(key, ident, row.get('name') or entry.get('name'), status,
                             'Einzugsgebiete · ' + category, reason, entry.get('bbox'),
