@@ -181,7 +181,7 @@ def run_batch(output, cache=catchment_de.DEFAULT_CACHE, refresh=False, input_pat
             if use_bfg:
                 normalized = sorted({value[3:] if re.fullmatch(r'DE:[1-9][0-9]{0,14}', value) else value
                                      for value in codes})
-                if normalized != codes:
+                if normalized != codes or len(codes) > 1:
                     row['original_osm_codes'] = codes
                 codes = normalized
             row['name_candidates'] = sorted(by_name.get(_name(row['name']), set()))

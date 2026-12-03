@@ -461,3 +461,28 @@ def test_redirect_warning_is_visible_with_exact_osm_object_and_correction(projec
     assert 'ersetzen' in detail['reason']
     assert detail['details']['canonical_wikidata_id'] == 'Q35654791'
     assert len(project.filtered({'status': 'warning'})) == 1
+
+
+def test_loads_and_groups_catchment_findings_without_requiring_manual_report(project):
+    report = project.site / 'catchments-report.json'
+    write(report, {'schema_version': 1, 'rivers': [
+        {'river_id': 'Q1', 'status': 'review', 'reason': 'official_name_mismatch',
+         'gkz': '482', 'original_osm_codes': ['DE:482'], 'official_name': 'Anderer Bach'},
+        {'river_id': 'Q5', 'status': 'error', 'reason': 'Geometry error'},
+        {'river_id': 'Q6', 'status': 'review', 'reason': 'missing_or_conflicting_osm_code'},
+        {'river_id': 'Q7', 'status': 'review', 'reason': 'missing_or_conflicting_osm_code',
+         'original_osm_codes': ['DE:11', '22']},
+        {'river_id': 'Q8', 'status': 'imported', 'reason': 'exact_osm_code_and_named_official_gwz',
+         'gkz': '4821', 'original_osm_codes': ['DE:4821']},
+    ]})
+    rows = {r['identity']: r for r in project.filtered({'status': 'problems'})
+            if r['source'].startswith('Einzugsgebiete')}
+    assert set(rows) == {'Q1', 'Q5', 'Q7', 'Q8'}
+    assert rows['Q1']['source'] == 'Einzugsgebiete · Name weicht vom amtlichen Bestand ab'
+    assert 'DE:482' in rows['Q1']['reason']
+    assert rows['Q1']['osm']['osm_relation_ids'] == [9]
+    assert project.filtered({'source': rows['Q5']['source']}) == [rows['Q5']]
+    assert project.detail(rows['Q1']['key'])['details']['official_name'] == 'Anderer Bach'
+    assert rows['Q8']['status'] == 'warning'
+    report.unlink()
+    assert not project.filtered({'source': rows['Q5']['source']})

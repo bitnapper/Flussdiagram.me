@@ -10,6 +10,47 @@ IDENTITY = re.compile(r'[QRW][1-9][0-9]*\Z')
 PROBLEMS = {'error', 'deferred', 'review_required', 'review', 'conflict', 'unavailable', 'warning'}
 
 
+CATCHMENT_REASONS = {
+    'invalid_osm_code': 'Ungültige OSM-Kennzahl',
+    'official_name_mismatch': 'Name weicht vom amtlichen Bestand ab',
+    'no_exact_official_watercourse_record': 'Kennzahl fehlt im amtlichen Bestand',
+    'multiple_build_rivers_for_one_code': 'Kennzahl mehrfach zugeordnet',
+    'conflicting_osm_wikidata_identity': 'Widersprüchliche Wikidata-IDs in OSM',
+    'missing_or_conflicting_osm_code': 'Widersprüchliche OSM-Kennzahlen',
+}
+
+
+def catchment_findings(data):
+    if (not isinstance(data, dict) or data.get('schema_version') != 1
+            or not isinstance(data.get('rivers'), list)):
+        raise ValueError('Ungültiger Einzugsgebietsbericht')
+    for row in data['rivers']:
+        if not isinstance(row, dict):
+            raise ValueError('Ungültige Einzugsgebiets-Prüfzeile')
+        status, reason = row.get('status'), row.get('reason')
+        codes = row.get('original_osm_codes') or []
+        if status in {'imported', 'reused', 'confirmed'}:
+            if not any(code.startswith('DE:') for code in codes):
+                continue
+            yield row, 'warning', 'OSM-Präfix beim Abgleich berücksichtigt'
+        elif status == 'error':
+            message = str(reason or '').casefold()
+            if 'overlap' in message:
+                category = 'Überlappende Teilflächen'
+            elif 'geometry' in message or 'polygon' in message or 'overlay' in message:
+                category = 'Geometriefehler'
+            elif 'tributary catchment code' in message:
+                category = 'Mehrdeutige Zuflusskennzahl'
+            else:
+                category = 'Sonstiger Importfehler'
+            yield row, 'error', category
+        elif reason in CATCHMENT_REASONS:
+            # The common absence of an OSM code is coverage information.
+            if reason == 'missing_or_conflicting_osm_code' and len(codes) < 2:
+                continue
+            yield row, 'review', CATCHMENT_REASONS[reason]
+
+
 def identity(value):
     return value if isinstance(value, str) and IDENTITY.fullmatch(value) else None
 
@@ -199,7 +240,7 @@ class AdminProject:
                     self.stamp = None
                     return
             paths = [self.site / 'manifest.json', self.root / 'build-report.json',
-                     self.site / 'catalogue.geojson', *self.report_paths]
+                     self.site / 'catalogue.geojson', self.site / 'catchments-report.json', *self.report_paths]
             stamp = [(str(p), p.stat().st_mtime_ns, p.stat().st_size) if p.is_file() else (str(p), None) for p in paths]
             if stamp == self.stamp:
                 return
@@ -248,6 +289,27 @@ class AdminProject:
                         osm=osm_ids(previous.get('osm'), row, facts, ident=ident))
                     if status in PROBLEMS or row.get('diagnostics'):
                         rows['object:' + key]['details'] = row
+            if paths[3].is_file():
+                try:
+                    for number, (row, status, category) in enumerate(catchment_findings(read_json(paths[3]))):
+                        ident = identity(row.get('river_id'))
+                        if not ident:
+                            continue
+                        entry = entries.get(ident, {})
+                        reason = row.get('explanation') or row.get('reason') or category
+                        codes = row.get('original_osm_codes') or ([row['gkz']] if row.get('gkz') else [])
+                        if codes:
+                            reason += ' OSM-Kennzahl: ' + ', '.join(codes) + '.'
+                        if row.get('official_name') and row['official_name'] not in reason:
+                            reason += ' Amtlicher Name: ' + row['official_name'] + '.'
+                        key = f'catchment:{number}:{ident}'
+                        record = self.record(key, ident, row.get('name') or entry.get('name'), status,
+                            'Einzugsgebiete · ' + category, reason, entry.get('bbox'),
+                            entity_kind='river', osm=entries.get(ident))
+                        record['details'] = row
+                        rows[key] = record
+                except (OSError, ValueError, TypeError) as exc:
+                    warnings.append(f'{paths[3].name}: {exc}')
             for index, path in enumerate(self.report_paths):
                 try:
                     if path.suffix.lower() == '.csv':
