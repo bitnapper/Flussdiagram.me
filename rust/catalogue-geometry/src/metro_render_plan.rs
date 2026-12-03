@@ -384,7 +384,7 @@ pub(crate) fn run(r: &Request) -> Result<Value, String> {
     }
     let mut labels = Vec::<Label>::new();
     let mut coincident_connections = std::collections::BTreeMap::<(String, i32, bool), Vec<usize>>::new();
-    let mut terminal_ports = std::collections::BTreeSet::new();
+    let mut side_stream_ports = std::collections::BTreeSet::new();
     for (index, b) in vb.iter().enumerate() {
         if text(b, "kind") != "side_stream" || !present(&b["rejoin_km"]) {
             continue;
@@ -393,20 +393,15 @@ pub(crate) fn run(r: &Request) -> Result<Value, String> {
         let ports = arr(b, "connections");
         if ports.is_empty() {
             if num(b, "junction_km")? > num(b, "rejoin_km")? {
-                terminal_ports.insert((b["junction_node_id"].to_string(), sign, true));
-                terminal_ports.insert((b["rejoin_node_id"].to_string(), sign, false));
+                side_stream_ports.insert((b["junction_node_id"].to_string(), sign, true));
+                side_stream_ports.insert((b["rejoin_node_id"].to_string(), sign, false));
             }
             continue;
         }
-        let positions: Vec<f64> = ports.iter().map(|port| num(port, "km")).collect::<Result<_, _>>()?;
-        let lowest = positions.iter().copied().fold(f64::INFINITY, f64::min);
-        let highest = positions.iter().copied().fold(f64::NEG_INFINITY, f64::max);
-        if lowest < highest {
-            for (port, km) in ports.iter().zip(positions) {
-                let role = text(port, "role");
-                if (role == "outlet" && km == highest) || (role == "inlet" && km == lowest) {
-                    terminal_ports.insert((port["node_id"].to_string(), sign, role == "outlet"));
-                }
+        for port in ports {
+            let role = text(port, "role");
+            if present(&port["node_id"]) && matches!(role, "outlet" | "inlet") {
+                side_stream_ports.insert((port["node_id"].to_string(), sign, role == "outlet"));
             }
         }
     }
@@ -464,7 +459,7 @@ pub(crate) fn run(r: &Request) -> Result<Value, String> {
         // Lead a separate branch past the spine before turning it. Giving both
         // branches the same diagonal otherwise paints one on top of the other.
         if !side_stream && !through && text(b, "kind") != "waterway_contact"
-            && terminal_ports.contains(&(b["junction_node_id"].to_string(), sign, outgoing(b)))
+            && side_stream_ports.contains(&(b["junction_node_id"].to_string(), sign, outgoing(b)))
         {
             label.origin_x = sign as f64 * (branch_length + 12.);
         }
@@ -822,7 +817,7 @@ pub(crate) fn run(r: &Request) -> Result<Value, String> {
     for e in &ve {
         let id = identity(e);
         let key = json!(["event", id]);
-        let sign = get_number(&event_sides, &id)? as i32;
+        let mut sign = get_number(&event_sides, &id)? as i32;
         let km = num(e, "km")?;
         let mut offset = if (present(&m["source_donor"]) || present(&m["source_waterbody"]))
             && text(e, "kind") == "source"
@@ -834,6 +829,7 @@ pub(crate) fn run(r: &Request) -> Result<Value, String> {
         if let Ok(water_offset) = get_number(&water_offsets, &id) {
             offset = offset.max(water_offset);
         }
+        let (mut blocked, mut alternate_blocked) = (false, false);
         let mut alternate_offset = offset;
         for b in &vb {
             if text(b, "kind") != "side_stream" || !present(&b["rejoin_km"]) {
@@ -841,7 +837,13 @@ pub(crate) fn run(r: &Request) -> Result<Value, String> {
             }
             let a = num(b, "junction_km")?;
             let z = num(b, "rejoin_km")?;
-            if a.min(z) <= km && km <= a.max(z) {
+            let (mut low, mut high) = (a.min(z), a.max(z));
+            for port in arr(b, "connections") {
+                let port_km = num(port, "km")?;
+                low = low.min(port_km);
+                high = high.max(port_km);
+            }
+            if low <= km && km <= high {
                 let paths = arr(b, "side_paths").len();
                 let branch_offset = branch_length
                     + 18.
@@ -851,11 +853,20 @@ pub(crate) fn run(r: &Request) -> Result<Value, String> {
                         0.
                     };
                 if get_number(&signs, &b["way_id"])? == sign as f64 {
+                    blocked = true;
                     offset = offset.max(branch_offset);
                 } else {
+                    alternate_blocked = true;
                     alternate_offset = alternate_offset.max(branch_offset);
                 }
             }
+        }
+        // Prefer the side without a parallel route, even when the far side
+        // of the route has enough room for the label.
+        if text(e, "kind") != "mouth" && blocked && !alternate_blocked {
+            sign = -sign;
+            std::mem::swap(&mut offset, &mut alternate_offset);
+            set(&mut event_sides, id.clone(), json!(sign));
         }
         set(&mut offsets, id.clone(), json!(offset as i64));
         let name = text(e, "label");
