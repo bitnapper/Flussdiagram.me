@@ -1,10 +1,6 @@
 # Shared local configuration for the operational entry points (POSIX shell).
 # The configuration is trusted shell code owned by the operator.
 project_config=${RIVERFAHRPLAN_CONFIG:-config/build.local.conf}
-# Keep existing checkouts usable while their private configuration is moved.
-if [ -z "${RIVERFAHRPLAN_CONFIG-}" ] && [ ! -f "$repo_root/config/build.local.conf" ] && [ -f "$repo_root/build.local.conf" ]; then
-    project_config=build.local.conf
-fi
 case "$project_config" in /*) ;; *) project_config=$repo_root/$project_config ;; esac
 if [ -f "$project_config" ]; then
     . "$project_config"

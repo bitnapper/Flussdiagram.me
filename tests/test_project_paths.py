@@ -22,7 +22,7 @@ def test_config_selection_agrees_for_shell_python_and_exports(tmp_path, monkeypa
     if preferred:
         (tmp_path / 'config').mkdir()
         (tmp_path / 'config/build.local.conf').write_text('BUILD_OUTPUT=new-output\n')
-    expected = tmp_path / ('build.local.conf' if legacy and not preferred else 'config/build.local.conf')
+    expected = tmp_path / 'config/build.local.conf'
     assert default_config_path(tmp_path) == expected
     command = 'repo_root=$1; . "$2"; printf "%s" "$project_config"'
     result = subprocess.run(['sh', '-ec', command, 'test', str(tmp_path), str(ROOT / 'scripts/project-config.sh')],
@@ -31,7 +31,7 @@ def test_config_selection_agrees_for_shell_python_and_exports(tmp_path, monkeypa
     make = subprocess.run(['make', '-n', '-f', str(ROOT / 'Makefile'), 'build'],
                           capture_output=True, text=True, check=True)
     assert f'RIVERFAHRPLAN_CONFIG="{expected.relative_to(tmp_path)}"' in make.stdout
-    assert export_site() == tmp_path / ('new-output' if preferred else 'old-output' if legacy else 'dist-germany')
+    assert export_site() == tmp_path / ('new-output' if preferred else 'dist-germany')
 
 
 def test_new_default_directory_created_only_on_save(tmp_path):

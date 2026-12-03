@@ -681,7 +681,8 @@ def test_cli_defaults_use_configured_catchments(tmp_path, monkeypatch):
     site = tmp_path / "dist" / "site"
     publish_catchment(site, "Q701512", {"gkz_candidates": [candidate()]})
     (site / "manifest.json").write_text('{"rivers":[]}')
-    (tmp_path / "build.local.conf").write_text("BUILD_OUTPUT=dist\n")
+    (tmp_path / 'config').mkdir(exist_ok=True)
+    (tmp_path / "config/build.local.conf").write_text("BUILD_OUTPUT=dist\n")
     monkeypatch.chdir(tmp_path)
     monkeypatch.delenv("RIVERFAHRPLAN_CONFIG", raising=False)
     monkeypatch.setattr("sys.argv", ["riverfahrplan-wikidata-gkz-export"])

@@ -15,7 +15,7 @@ Native Builds mit `site/manifest.json` und ältere Builds mit `manifest.json`
 werden unterstützt. Ohne `--output` öffnet die Konsole den in `BUILD_OUTPUT`
 eingestellten Ordner relativ zum Projekt-Checkout. Die Einstellungen stammen
 aus `--config`, `RIVERFAHRPLAN_CONFIG` oder der lokalen
-`config/build.local.conf` beziehungsweise `build.local.conf`.
+`config/build.local.conf`.
 Ein explizites `--output dist-dach` hat Vorrang. Gib dabei den Buildordner
 oberhalb von `site/` an.
 Ein fehlender Buildordner wird angelegt; auch ein leerer oder nach Abbruch
@@ -355,9 +355,10 @@ Hochladen und vollständige Builds bleiben separate Schritte.
 ## Build-Einstellungen bearbeiten
 
 Der Reiter **Build-Einstellungen** liest standardmäßig `config/build.local.conf` im
-Projektverzeichnis (`--project-root`, sonst aktuelles Arbeitsverzeichnis). Fehlt
-diese Datei, wird eine vorhandene `build.local.conf` im Projektverzeichnis
-weiterhin gelesen. `RIVERFAHRPLAN_CONFIG` wird wie bei den Betriebsskripten als
+Projektverzeichnis (`--project-root`, sonst aktuelles Arbeitsverzeichnis).
+Eine bestehende `build.local.conf` aus dem Hauptverzeichnis kann mit
+`mv -n build.local.conf config/build.local.conf` verschoben werden.
+`RIVERFAHRPLAN_CONFIG` wird wie bei den Betriebsskripten als
 Dateiauswahl verwendet; mit `--config /pfad/config/build.local.conf` kann die Datei beim
 Konsolenstart ausdrücklich gewählt werden. Der Browser darf keinen anderen
 Dateipfad zum Schreiben auswählen. Die Konfiguration muss außerhalb des
