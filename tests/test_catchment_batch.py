@@ -257,7 +257,7 @@ def test_catchment_de_normalizes_de_prefix_before_matching(tmp_path, monkeypatch
 
 
 def test_spatial_review_reports_candidates_without_publishing(tmp_path, monkeypatch):
-    cases = {'Q1': ('4821', 10), 'Q2': ('4822', 11), 'Q3': ('4823', 10), 'Q4': ('4823', 10)}
+    cases = {'Q1': ('4821', 10), 'Q2': ('4822', 11), 'Q3': ('4823', 10), 'Q4': ('4823', 10), 'Q5': ('4824', 11)}
     output = build(tmp_path, {qid: {**model(qid, 'Bach', code), 'mouth_node_id': 123}
                              for qid, (code, _) in cases.items()})
     for qid, (_, west) in cases.items():
@@ -270,6 +270,8 @@ def test_spatial_review_reports_candidates_without_publishing(tmp_path, monkeypa
     archive.write_bytes(b'cached source')
     monkeypatch.setattr(batch.catchment_de, 'read_inventory', lambda path: [
         {'properties': {'gkz': code, 'gwz': code, 'gew_name': 'NNN'}} for code in ('4821', '4822', '4823')
+    ] + [
+        {'properties': {'gkz': '4824', 'gwz': '4824', 'gew_name': 'Bach'}}
     ])
 
     def polygons(path, selected):
@@ -279,7 +281,14 @@ def test_spatial_review_reports_candidates_without_publishing(tmp_path, monkeypa
 
     monkeypatch.setattr(batch.catchment_de, 'read_polygons', polygons)
     report = batch.run_batch(output, cache=archive, spatial_review=True, audit_only=True)
-    assert report['summary'] == {'review': 4}
+    assert report['summary'] == {'review': 4, 'confirmed': 1}
+    rows = {row['river_id']: row for row in report['rivers']}
+    assert rows['Q2']['reason'] == 'official_name_mismatch'
+    assert rows['Q2']['gkz'] == '4822'
+    assert rows['Q2']['spatial_review']['mouth_distance_m'] > 1000
+    assert rows['Q5']['gkz'] == '4824'
+    assert 'spatial_review' not in rows['Q5']
+    assert report['gkz_candidates'] == []
     assert report['spatial_review_summary'] == {'candidate': 1, 'far_from_basin': 1, 'shared_code': 2}
     assert not (output / 'catchments-index.json').exists()
     assert not (output / 'catchments').exists()
