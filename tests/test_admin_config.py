@@ -13,7 +13,7 @@ from riverfahrplan.admin_config import ConfigEditor, ConfigConflict, effective, 
 from riverfahrplan.admin_console import AdminServer
 
 
-@pytest.mark.parametrize('selection', ['default', 'explicit', 'environment', 'legacy'])
+@pytest.mark.parametrize('selection', ['default', 'explicit', 'environment', 'existing'])
 def test_console_initializes_selected_config_before_serving(tmp_path, monkeypatch, selection):
     from riverfahrplan import admin_console
     monkeypatch.chdir(tmp_path)
@@ -27,8 +27,8 @@ def test_console_initializes_selected_config_before_serving(tmp_path, monkeypatc
     elif selection == 'environment':
         path = tmp_path / 'private/environment.conf'
         monkeypatch.setenv('RIVERFAHRPLAN_CONFIG', str(path))
-    elif selection == 'legacy':
-        path = tmp_path / 'build.local.conf'
+    elif selection == 'existing':
+        path.parent.mkdir()
         path.write_text('# Bestehende Konfiguration bleibt erhalten\nBUILD_OUTPUT=dist-custom\n')
     before = path.read_bytes() if path.exists() else None
     def stop(project, jobs, *args, config, **kwargs):
@@ -392,7 +392,7 @@ def test_backup_cleanup_failure_reports_saved_file_with_warning(config, monkeypa
     assert any('fixture cleanup failure' in warning for warning in result['warnings'])
 
 
-@pytest.mark.parametrize('selection', ['default', 'legacy', 'explicit', 'environment'])
+@pytest.mark.parametrize('selection', ['default', 'explicit', 'environment'])
 def test_console_uses_configured_output_when_flag_omitted(tmp_path, monkeypatch, selection):
     from riverfahrplan import admin_console
 
@@ -400,9 +400,7 @@ def test_console_uses_configured_output_when_flag_omitted(tmp_path, monkeypatch,
     root = tmp_path / 'checkout'
     config_path = root / 'config/build.local.conf'
     args = ['--project-root', str(root), '--no-browser']
-    if selection == 'legacy':
-        config_path = root / 'build.local.conf'
-    elif selection == 'explicit':
+    if selection == 'explicit':
         config_path = tmp_path / 'custom.conf'
         args += ['--config', str(config_path)]
     elif selection == 'environment':
@@ -426,7 +424,8 @@ def test_console_requests_explicit_output_for_dynamic_config(tmp_path, monkeypat
 
     monkeypatch.chdir(tmp_path)
     monkeypatch.delenv('RIVERFAHRPLAN_CONFIG', raising=False)
-    Path('build.local.conf').write_text('BUILD_OUTPUT="$(touch executed; echo dist-dach)"\n')
+    Path('config').mkdir()
+    Path('config/build.local.conf').write_text('BUILD_OUTPUT="$(touch executed; echo dist-dach)"\n')
     with pytest.raises(SystemExit) as exc:
         admin_console.main(['--no-browser'])
     assert exc.value.code == 1

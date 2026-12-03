@@ -12,7 +12,8 @@ FEED = "https://download.geofabrik.de/europe/dach/updates"
 
 def setup_update(tmp_path, mode="success", feed=FEED, sequence=1):
     repo, bin_dir, env = sandbox(tmp_path, "scripts/update-pbf.sh")
-    (repo / "build.local.conf").write_text("PBF_REGIONS='europe/dach'\n")
+    (repo / 'config').mkdir(exist_ok=True)
+    (repo / "config/build.local.conf").write_text("PBF_REGIONS='europe/dach'\n")
     folder = repo / "var/pbf"
     folder.mkdir(parents=True)
     pbf = folder / "dach-latest.osm.pbf"
@@ -63,7 +64,8 @@ print('200',end='')
 @pytest.mark.parametrize('selection', ["PBF_REGIONS='europe/dach'", "PBF_REGIONS=$(printf europe/dach)"])
 def test_configured_update_accepts_shell_config_and_still_uses_diffs(tmp_path, selection):
     repo, _, env, pbf = setup_update(tmp_path)
-    (repo / 'build.local.conf').write_text(selection + '\nBUILD_RUST_COMMAND="$PWD/rust/worker"\n')
+    (repo / 'config').mkdir(exist_ok=True)
+    (repo / 'config/build.local.conf').write_text(selection + '\nBUILD_RUST_COMMAND="$PWD/rust/worker"\n')
     result = run(repo, 'scripts/update-pbf.sh', env, '--download', '--require-regions')
     assert result.returncode == 0, result.stdout + result.stderr
     assert 'PBF-Auswahl: europe/dach' in result.stdout
@@ -74,7 +76,8 @@ def test_configured_update_accepts_shell_config_and_still_uses_diffs(tmp_path, s
 def test_required_regions_never_fall_back_to_default_extract(tmp_path):
     repo, _, env, pbf = setup_update(tmp_path)
     env.pop('PBF_REGIONS', None)
-    (repo / 'build.local.conf').write_text('BUILD_RUST_COMMAND="$PWD/rust/worker"\n')
+    (repo / 'config').mkdir(exist_ok=True)
+    (repo / 'config/build.local.conf').write_text('BUILD_RUST_COMMAND="$PWD/rust/worker"\n')
     before = pbf.read_bytes()
     result = run(repo, 'scripts/update-pbf.sh', env, '--download', '--require-regions')
     assert result.returncode != 0

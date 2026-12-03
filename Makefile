@@ -1,5 +1,5 @@
 # Thin entry points; no download/build/upload dependencies.
-CONFIG ?= $(if $(RIVERFAHRPLAN_CONFIG),$(RIVERFAHRPLAN_CONFIG),$(firstword $(wildcard config/build.local.conf build.local.conf) config/build.local.conf))
+CONFIG ?= $(if $(RIVERFAHRPLAN_CONFIG),$(RIVERFAHRPLAN_CONFIG),config/build.local.conf)
 ARGS ?=
 PYTHON ?= python3
 

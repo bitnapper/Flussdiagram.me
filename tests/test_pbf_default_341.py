@@ -25,13 +25,15 @@ print('200',end='')
     env['PATH']=str(bin_path)+os.pathsep+env['PATH']
     subprocess.run(['sh','scripts/update-pbf.sh','--download'],cwd=tmp_path,env=env,check=True,capture_output=True)
     assert (tmp_path/'var/pbf/dach-latest.osm.pbf').is_file()
-    (tmp_path/'build.local.conf').write_text("PBF_REGIONS='europe/germany'\n")
+    (tmp_path / 'config').mkdir(exist_ok=True)
+    (tmp_path/'config/build.local.conf').write_text("PBF_REGIONS='europe/germany'\n")
     subprocess.run(['sh','scripts/update-pbf.sh','--download'],cwd=tmp_path,env=env,check=True,capture_output=True)
     subprocess.run(['sh','scripts/update-pbf.sh','--download','europe/france'],cwd=tmp_path,env=env,check=True,capture_output=True)
     assert (tmp_path/'var/pbf/urls.txt').read_text().splitlines()==[
         'https://download.geofabrik.de/europe/dach-latest.osm.pbf',
         'https://download.geofabrik.de/europe/germany-latest.osm.pbf',
         'https://download.geofabrik.de/europe/france-latest.osm.pbf']
-    (tmp_path/'build.local.conf').write_text("PBF_REGIONS=''\n")
+    (tmp_path / 'config').mkdir(exist_ok=True)
+    (tmp_path/'config/build.local.conf').write_text("PBF_REGIONS=''\n")
     result=subprocess.run(['sh','scripts/update-pbf.sh','--download'],cwd=tmp_path,env=env,capture_output=True)
     assert result.returncode != 0

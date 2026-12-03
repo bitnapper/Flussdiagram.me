@@ -271,7 +271,8 @@ def test_cli_qid_defaults_to_json_proposal(tmp_path, monkeypatch):
     directory = tmp_path / "dist" / "rivers" / model.wikidata_id
     directory.mkdir(parents=True)
     (directory / "river.json").write_text(json.dumps(model.as_dict()))
-    (tmp_path / "build.local.conf").write_text("BUILD_OUTPUT=dist\n")
+    (tmp_path / "config").mkdir()
+    (tmp_path / "config/build.local.conf").write_text("BUILD_OUTPUT=dist\n")
     monkeypatch.chdir(tmp_path)
     monkeypatch.delenv("RIVERFAHRPLAN_CONFIG", raising=False)
     monkeypatch.setattr("riverfahrplan.wikidata_import.fetch_entities", lambda *args, **kwargs: {})
