@@ -346,12 +346,16 @@ def main():
     parser.add_argument('--cache', type=Path, help='Pfad zum Quellcache außerhalb der Website')
     parser.add_argument('--refresh', action='store_true', help='gemeinsamen NLWKN-Cache erneut herunterladen')
     parser.add_argument('--audit-only', action='store_true', help='mit --all nur Kennzahlen und Zuordnungen prüfen, keine Polygone importieren')
+    parser.add_argument('--spatial-review', action='store_true',
+                        help='mit --all räumliche Prüfvorschläge für Catchment-DE-Fälle ohne amtlichen Namen erzeugen')
     parser.add_argument('--jobs', type=int, default=1, help='parallele Vorbereitungen im Gesamtlauf, 1 bis 32')
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument('--quiet', action='store_true', help='laufende Meldungen unterdrücken')
     mode.add_argument('-v', '--verbose', action='store_true', help='jeden Fortschritt als eigene Zeile ausgeben')
     args = parser.parse_args()
     use_bfg = not args.nlwkn and (not args.input or args.input.suffix.lower() == '.zip')
+    if args.spatial_review and not (args.all and use_bfg):
+        parser.error('--spatial-review benötigt --all und Catchment-DE')
     if args.cache is None:
         args.cache = Path(catchment_de.DEFAULT_CACHE if use_bfg else 'var/catchments/nlwkn-all.geojson')
     try:
@@ -363,7 +367,7 @@ def main():
             with ProgressWriter(quiet=args.quiet, verbose=args.verbose) as progress:
                 report = run_batch(args.output, cache=args.cache, refresh=args.refresh,
                                    input_path=args.input, audit_only=args.audit_only, jobs=args.jobs, progress=progress,
-                                   use_bfg=use_bfg)
+                                   use_bfg=use_bfg, spatial_review=args.spatial_review)
             return int(report['summary'].get('error', 0) > 0)
         if not args.gkz or args.audit_only or args.refresh:
             raise ValueError('Einzelimport benötigt --gkz; --audit-only und --refresh gelten nur mit --all')

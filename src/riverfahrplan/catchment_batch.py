@@ -115,7 +115,7 @@ def _csv(rows, fields):
 
 
 def run_batch(output, cache=catchment_de.DEFAULT_CACHE, refresh=False, input_path=None,
-              audit_only=False, jobs=1, progress=None, use_bfg=None):
+              audit_only=False, jobs=1, progress=None, use_bfg=None, spatial_review=False):
     """Audit all official codes and all manifest rivers; import only exact matches.
 
     Workers prepare polygons; the parent alone publishes and updates the index.
@@ -127,6 +127,8 @@ def run_batch(output, cache=catchment_de.DEFAULT_CACHE, refresh=False, input_pat
     output = Path(output)
     if use_bfg is None:
         use_bfg = input_path is None
+    if spatial_review and not use_bfg:
+        raise ValueError('Die räumliche Vorprüfung erfordert Catchment-DE')
     archive = catchment_de.archive_path(cache) if use_bfg else None
     if Path(archive or cache).resolve().is_relative_to(output.resolve()):
         raise ValueError('Catchment cache must be outside the published build directory')
@@ -342,6 +344,12 @@ def run_batch(output, cache=catchment_de.DEFAULT_CACHE, refresh=False, input_pat
     for row in rows:
         if row['status'] in {'confirmed','imported','reused'}:
             matches[row['gkz']].append(row['river_id'])
+    spatial_summary = None
+    if spatial_review:
+        from .catchment_spatial_review import add_spatial_review
+        progress('Catchment-DE: prüfe die Mündungslage bei fehlenden amtlichen Namen …')
+        spatial_summary = add_spatial_review(output, archive, rows)
+        progress(f'Räumliche Vorprüfung: {spatial_summary}')
     official_rows = []
     for code, items in sorted(by_code.items()):
         names = sorted({str(f['properties'].get('gew_name') or '') for f in items})
@@ -358,6 +366,8 @@ def run_batch(output, cache=catchment_de.DEFAULT_CACHE, refresh=False, input_pat
               'source_issues':source_issues,
               'source_issue_count':len(source_issues),
               'gkz_candidates':list(candidates.values())}
+    if spatial_summary is not None:
+        report['spatial_review_summary'] = spatial_summary
     messages = {
         'multiple_build_rivers_for_one_code':'Mehrere Build-Gewässer tragen dieselbe GKZ; Zuordnung prüfen.',
         'no_exact_official_watercourse_record':'Kein passender amtlicher Gewässerkennzahl-Datensatz im Abruf; keine Aussage über die tatsächliche Landeszugehörigkeit.',

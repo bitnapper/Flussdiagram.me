@@ -254,3 +254,39 @@ def test_catchment_de_normalizes_de_prefix_before_matching(tmp_path, monkeypatch
     assert by_id['Q5']['reason'] == 'missing_or_conflicting_osm_code'
     assert by_id['Q6']['reason'] == 'invalid_osm_code'
     assert report['gkz_candidates'] == []
+
+
+def test_spatial_review_reports_candidates_without_publishing(tmp_path, monkeypatch):
+    cases = {'Q1': ('4821', 10), 'Q2': ('4822', 11), 'Q3': ('4823', 10), 'Q4': ('4823', 10)}
+    output = build(tmp_path, {qid: {**model(qid, 'Bach', code), 'mouth_node_id': 123}
+                             for qid, (code, _) in cases.items()})
+    for qid, (_, west) in cases.items():
+        feature = {'type': 'Feature',
+                   'properties': {'feature_type': 'main_stem', 'coordinate_order': 'source_to_mouth',
+                                  'mouth_node_id': 123},
+                   'geometry': {'type': 'LineString', 'coordinates': [[west + .005, 51.005], [west + .01, 51.005]]}}
+        (output / 'rivers' / qid / f'{qid}.geojson').write_text(json.dumps({'features': [feature]}))
+    archive = tmp_path / 'catchment-de.zip'
+    archive.write_bytes(b'cached source')
+    monkeypatch.setattr(batch.catchment_de, 'read_inventory', lambda path: [
+        {'properties': {'gkz': code, 'gwz': code, 'gew_name': 'NNN'}} for code in ('4821', '4822', '4823')
+    ])
+
+    def polygons(path, selected):
+        assert selected == {'4821', '4822'}
+        for code in sorted(selected):
+            yield {'properties': {'gkz': code}, 'geometry': mapping(box(10, 51, 10.01, 51.01))}
+
+    monkeypatch.setattr(batch.catchment_de, 'read_polygons', polygons)
+    report = batch.run_batch(output, cache=archive, spatial_review=True, audit_only=True)
+    assert report['summary'] == {'review': 4}
+    assert report['spatial_review_summary'] == {'candidate': 1, 'far_from_basin': 1, 'shared_code': 2}
+    assert not (output / 'catchments-index.json').exists()
+    assert not (output / 'catchments').exists()
+
+    from riverfahrplan.admin_reports import AdminProject
+    project = AdminProject(output)
+    records = {row['identity']: row for row in project.filtered({'status': 'problems'})}
+    assert records['Q1']['source'] == 'Einzugsgebiete · Räumlicher Prüfvorschlag (amtlicher Name fehlt)'
+    assert 'Mündung zum Gebiet:' in records['Q1']['reason']
+    assert records['Q2']['source'] == 'Einzugsgebiete · Mündung weit vom amtlichen Gebiet entfernt'
