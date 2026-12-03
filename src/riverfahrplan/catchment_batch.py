@@ -178,6 +178,12 @@ def run_batch(output, cache=catchment_de.DEFAULT_CACHE, refresh=False, input_pat
             records = [r for r in model.get('metadata', {}).get('osm_objects', [])
                        if r.get('object_type') in {'way','relation'} and 'main' in r.get('roles', [])]
             codes = _codes(records)
+            if use_bfg:
+                normalized = sorted({value[3:] if re.fullmatch(r'DE:[1-9][0-9]{0,14}', value) else value
+                                     for value in codes})
+                if normalized != codes:
+                    row['original_osm_codes'] = codes
+                codes = normalized
             row['name_candidates'] = sorted(by_name.get(_name(row['name']), set()))
             candidate_source = {'source':data['source'], 'features':[]}
             if len(codes) == 1:
@@ -365,9 +371,10 @@ def run_batch(output, cache=catchment_de.DEFAULT_CACHE, refresh=False, input_pat
         if row['name_candidates'] and row['status'] in {'review','not_covered'}:
             row['explanation'] += ' Amtliche Namenstreffer zur Prüfung: ' + ', '.join(row['name_candidates']) + '; keine bestätigte Zuordnung.'
     _write_json(output / 'catchments-report.json', report)
-    (output / 'catchments-audit.csv').write_text(_csv(rows, ['river_id','name','gkz','status','reason','explanation','official_name','source_url','coverage','name_candidates','source_retrieved']), encoding='utf-8')
+    (output / 'catchments-audit.csv').write_text(_csv(rows, ['river_id','name','gkz','status','reason','explanation','official_name','source_url','coverage','name_candidates','source_retrieved','original_osm_codes']), encoding='utf-8')
     (output / 'catchments-official.csv').write_text(_csv(official_rows, ['gkz','names','status','build_ids','name_candidates']), encoding='utf-8')
     progress('GKZ-Prüfung: ' + ', '.join(f'{key}={value}' for key, value in sorted(report['summary'].items())))
     progress(f'Amtlicher Bestand: {len(official_rows)} Gewässerkennzahlen; {len(source_issues)} Datensätze ohne verwendbare Gebietskennzahl')
     progress(f'Berichte: {output / "catchments-report.json"}, catchments-audit.csv, catchments-official.csv')
     return report
+

@@ -229,3 +229,28 @@ def test_catchment_de_replaces_automatic_nlwkn_and_reuses_result(tmp_path, monke
     assert result['total_area_km2'] > catchments.area_km2(box(10, 51, 11, 52))
     assert batch.run_batch(output, cache=archive)['summary'] == {'reused': 1, 'not_covered': 1}
     assert queries == [{'482'}]
+
+
+
+def test_catchment_de_normalizes_de_prefix_before_matching(tmp_path, monkeypatch):
+    output = build(tmp_path, {
+        'Q1': model(code='DE:482;482'),
+        'Q2': model('Q2', 'Bach', '4821'),
+        'Q3': model('Q3', 'Bach', 'DE:4821'),
+        'Q4': model('Q4', 'Wrong name', 'DE:4822'),
+        'Q5': model('Q5', 'Other', 'DE:4822;4823'),
+        'Q6': model('Q6', 'Other', 'DE:04822'),
+    })
+    archive = tmp_path / 'catchment-de.zip'
+    archive.write_bytes(b'cached source')
+    monkeypatch.setattr(batch.catchment_de, 'read_inventory', lambda path: dataset()['features'])
+    report = batch.run_batch(output, cache=archive, audit_only=True)
+    by_id = {row['river_id']: row for row in report['rivers']}
+    assert by_id['Q1']['status'] == 'confirmed'
+    assert by_id['Q1']['gkz'] == '482'
+    assert by_id['Q1']['original_osm_codes'] == ['482', 'DE:482']
+    assert by_id['Q2']['reason'] == by_id['Q3']['reason'] == 'multiple_build_rivers_for_one_code'
+    assert by_id['Q4']['reason'] == 'official_name_mismatch'
+    assert by_id['Q5']['reason'] == 'missing_or_conflicting_osm_code'
+    assert by_id['Q6']['reason'] == 'invalid_osm_code'
+    assert report['gkz_candidates'] == []
