@@ -5,14 +5,19 @@ Sie benötigt keinen neuen PBF-Build, keinen Frontend-Build und keinen zusätzli
 Serverdienst. Nach Aktualisierung der Python-Installation starten:
 
 ```sh
-riverfahrplan-admin --output dist-dach
+riverfahrplan-admin
 ```
 
 Die Konsole öffnet `http://127.0.0.1:8765/` im Browser und bleibt im Terminal aktiv.
 `--no-browser` unterdrückt das Öffnen; `--port 8766` wählt einen anderen Port.
 `Strg+C` beendet die Konsole und bricht ihre laufenden/wartenden Aufträge ab.
 Native Builds mit `site/manifest.json` und ältere Builds mit `manifest.json`
-werden unterstützt. Als `--output` den Buildordner angeben, nicht dessen `site/`.
+werden unterstützt. Ohne `--output` öffnet die Konsole den in `BUILD_OUTPUT`
+eingestellten Ordner relativ zum Projekt-Checkout. Die Einstellungen stammen
+aus `--config`, `RIVERFAHRPLAN_CONFIG` oder der lokalen
+`config/build.local.conf` beziehungsweise `build.local.conf`.
+Ein explizites `--output dist-dach` hat Vorrang. Gib dabei den Buildordner
+oberhalb von `site/` an.
 Ein fehlender Buildordner wird angelegt; auch ein leerer oder nach Abbruch
 unvollständiger Ordner kann geöffnet werden. Ohne Manifest bleibt die Bestandsansicht leer; Einstellungen,
 Aufträge und Protokolle stehen weiterhin zur Verfügung.

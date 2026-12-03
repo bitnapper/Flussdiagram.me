@@ -16,7 +16,7 @@ import webbrowser
 
 from .admin_jobs import JobManager
 from .admin_reports import AdminProject, bounds
-from .admin_config import ConfigEditor, ConfigConflict, pbf_inventory
+from .admin_config import ConfigEditor, ConfigConflict, editor_state, effective, pbf_inventory
 from .admin_regions import GeofabrikRegions
 
 
@@ -216,7 +216,7 @@ class Handler(BaseHTTPRequestHandler):
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--output', type=Path, required=True, help='Buildordner, z. B. dist-dach; wird bei Bedarf angelegt')
+    parser.add_argument('--output', type=Path, help='Buildordner; Standard: BUILD_OUTPUT aus der Build-Konfiguration')
     parser.add_argument('--config', type=Path,
                         help='Build-Konfiguration; Standard: RIVERFAHRPLAN_CONFIG oder config/build.local.conf im Projekt-Checkout')
     parser.add_argument('--project-root', type=Path, default=Path.cwd(),
@@ -236,15 +236,29 @@ def main(argv=None):
     jobs = server = None
     try:
         from .admin_rebuild import build_lock, journal_path, recover
+        from .project_paths import default_config_path
+        config_path = Path(args.config or os.environ.get('RIVERFAHRPLAN_CONFIG')
+                           or default_config_path(args.project_root))
+        if args.output is None:
+            try:
+                content = config_path.read_text(encoding='utf-8')
+            except FileNotFoundError:
+                content = ''
+            state = editor_state(content)
+            if state['read_only'] or 'BUILD_OUTPUT' in state['dynamic']:
+                raise ValueError(f'BUILD_OUTPUT kann aus {config_path} nicht eindeutig gelesen werden. '
+                                 'Bitte einen festen Wert setzen oder --output angeben.')
+            output = effective(state['values'])['BUILD_OUTPUT']
+            if not output.strip() or os.path.normpath(output) in ('/', '.', '..'):
+                raise ValueError('BUILD_OUTPUT muss ein eigener Build-Ausgabeordner sein')
+            args.output = args.project_root / output
         args.output.mkdir(parents=True, exist_ok=True)
         root = args.output.resolve(strict=True)
         if journal_path(root).exists():
             with build_lock(root, exclusive=True):
                 recover(root)
         project = AdminProject(args.output, args.report, allow_missing=True)
-        from .project_paths import default_config_path
-        config = ConfigEditor(args.config or os.environ.get('RIVERFAHRPLAN_CONFIG') or default_config_path(args.project_root), project.root,
-                              project_root=args.project_root)
+        config = ConfigEditor(config_path, project.root, project_root=args.project_root)
         if config.initialize(project.root):
             print(f'Build-Konfiguration angelegt: {config.path}', flush=True)
         jobs = JobManager(project, args.state_dir, args.rust_command, pbf_inputs=args.pbf_input,

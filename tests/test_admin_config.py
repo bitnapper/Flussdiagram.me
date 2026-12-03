@@ -390,3 +390,46 @@ def test_backup_cleanup_failure_reports_saved_file_with_warning(config, monkeypa
     result = config.save(config.snapshot()['revision'], {'BUILD_JOBS': '2'})
     assert result['saved'] and parse(config.path.read_text())[1]['BUILD_JOBS'] == '2'
     assert any('fixture cleanup failure' in warning for warning in result['warnings'])
+
+
+@pytest.mark.parametrize('selection', ['default', 'legacy', 'explicit', 'environment'])
+def test_console_uses_configured_output_when_flag_omitted(tmp_path, monkeypatch, selection):
+    from riverfahrplan import admin_console
+
+    monkeypatch.delenv('RIVERFAHRPLAN_CONFIG', raising=False)
+    root = tmp_path / 'checkout'
+    config_path = root / 'config/build.local.conf'
+    args = ['--project-root', str(root), '--no-browser']
+    if selection == 'legacy':
+        config_path = root / 'build.local.conf'
+    elif selection == 'explicit':
+        config_path = tmp_path / 'custom.conf'
+        args += ['--config', str(config_path)]
+    elif selection == 'environment':
+        config_path = tmp_path / 'environment.conf'
+        monkeypatch.setenv('RIVERFAHRPLAN_CONFIG', str(config_path))
+    config_path.parent.mkdir(parents=True, exist_ok=True)
+    config_path.write_text("BUILD_OUTPUT='dist configured'\n", encoding='utf-8')
+
+    def stop(project, jobs, *args, config, **kwargs):
+        assert config.path == config_path
+        assert project.root == root / 'dist configured'
+        raise KeyboardInterrupt
+
+    monkeypatch.setattr(admin_console, 'AdminServer', stop)
+    admin_console.main(args)
+    assert (root / 'dist configured').is_dir()
+
+
+def test_console_requests_explicit_output_for_dynamic_config(tmp_path, monkeypatch, capsys):
+    from riverfahrplan import admin_console
+
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.delenv('RIVERFAHRPLAN_CONFIG', raising=False)
+    Path('build.local.conf').write_text('BUILD_OUTPUT="$(touch executed; echo dist-dach)"\n')
+    with pytest.raises(SystemExit) as exc:
+        admin_console.main(['--no-browser'])
+    assert exc.value.code == 1
+    assert '--output angeben' in capsys.readouterr().err
+    assert not Path('executed').exists()
+    assert not Path('dist-germany').exists()
