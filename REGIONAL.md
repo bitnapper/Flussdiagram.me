@@ -12,10 +12,19 @@ Wikidata, GKZ und Höhenwerkzeuge.
 - `osmium-tool` mit dem Programm `osmium`; `python-osmium` ersetzt dieses Programm nicht.
 - GEOS-/PROJ-Laufzeitprofil gemäß [nativer Laufzeitkonfiguration](docs/native-runtime-profile.md).
 
-## Konfiguration und PBF-Updates
+## Einrichtung im Checkout
 
-`config/build.local.conf` enthält die lokale Konfiguration. Die
-Admin-Oberfläche kann diese Datei anlegen und bearbeiten. Für DACH etwa:
+```sh
+git clone git@github.com:bitnapper/Flussdiagram.me.git
+cd Flussdiagram.me
+python3 -m venv .venv
+. .venv/bin/activate
+python -m pip install .
+cargo build --release --locked --manifest-path rust/catalogue-geometry/Cargo.toml
+test -e config/build.local.conf || cp config/build.conf.example config/build.local.conf
+```
+
+Öffne anschließend `config/build.local.conf`. Für DACH sind diese Werte ein Ausgangspunkt. Wenn der Catchment-DE-Import aktiviert ist, installiere auch `ogr2ogr` aus GDAL.
 
 ```sh
 PBF_REGIONS='europe/dach'
@@ -28,7 +37,6 @@ BUILD_NATIVE_CACHE_MIB=auto
 ```sh
 make update-pbf
 make build
-make incremental
 ```
 
 `make update-pbf` nutzt vorhandene PBFs und Geofabrik-Replikationsdaten, soweit
@@ -36,7 +44,8 @@ deren Zustand ein inkrementelles Update zulässt. Ein vollständiger Download
 bleibt für fehlende oder unbrauchbare Ausgangsdateien erforderlich.
 
 `make build` ersetzt den ausgewählten `dist-*`-Build nach den vorhandenen
-Pfad- und Eingabeprüfungen. `make incremental` behält unveränderte Ergebnisse.
+Pfad- und Eingabeprüfungen. Für Folgeläufe nach einem Daten- oder Codeupdate behält `make incremental`
+unveränderte Ergebnisse. Führe die Make-Ziele mit aktivierter Python-Umgebung aus.
 Der Rust-Build verwaltet Wiederverwendung und Abhängigkeiten. Der frühere
 Python-Rendercache und `--resume` wurden entfernt.
 
@@ -75,7 +84,8 @@ Die Wrapper `make build` und `make incremental` können anschließend den
 konfigurierten GKZ-Import ausführen. Dieser Import bleibt ein Python-Helfer
 und gehört nicht zum doppelten Gewässermodell- oder Renderprozess.
 
-Die Admin-Oberfläche (`riverfahrplan-admin --output dist-dach`) kann vollständige
+Die Admin-Oberfläche (`riverfahrplan-admin`) übernimmt `BUILD_OUTPUT` aus der
+lokalen Konfiguration. Mit `--output` lässt sich der Pfad überschreiben. Sie kann vollständige
 und inkrementelle Builds sowie gezielte Neuberechnungen starten. SVG-Ausgaben
 aus gespeicherten Modellen laufen ebenfalls über Rust.
 
