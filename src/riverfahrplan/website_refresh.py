@@ -53,7 +53,7 @@ def refresh(output, paths=(), *, source=None, osmium='osmium', site_url=DEFAULT_
         raise ValueError('Website-Ausgabe darf kein Symlink sein')
     source = source or default_web_dir()
     reserved = {'rivers', 'waterbodies', 'object-index', 'catalogue-tiles', 'catchments',
-                'manifest.json', 'catalogue.geojson', 'web-index.json', 'rivers.html', 'robots.txt'}
+                'manifest.json', 'catalogue.geojson', 'web-index.json', 'rivers.html', 'statistik.html', 'robots.txt'}
     for item in source.iterdir():
         if (item.name in reserved or item.name.startswith(('sitemap', 'catchments-'))
                 or (item.name.startswith('.') and item.name != '.well-known')):
@@ -76,7 +76,7 @@ def refresh(output, paths=(), *, source=None, osmium='osmium', site_url=DEFAULT_
             shutil.copyfile(site / 'manifest.json', stage / 'manifest.json')
             versions = copy_web_assets(source, stage, legal_metadata=legal_metadata)
             count = build_seo_files(stage, versions, site_url, html_backend=seo_backend,
-                                    sitemap_backend=seo_backend, rust_command=rust_command)
+                                    sitemap_backend=seo_backend, rust_command=rust_command, model_root=site)
             # Validate every destination before installing any prepared page.
             for path in stage.rglob('*'):
                 relative = path.relative_to(stage)
