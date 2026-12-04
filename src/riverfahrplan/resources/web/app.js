@@ -98,6 +98,8 @@
     debugMode: false,
     expertMode: false,
     catchmentView: null,
+    catchmentArea: null,
+    wikidataAreaMissing: false,
     catchmentHoverKeys: null,
     catchmentIndexPromise: null,
     requestId: 0
@@ -619,6 +621,20 @@
       : [];
     if (river === state.selectedRiver) {
       findings.push(...state.wikidataQaFindings);
+      const area = state.catchmentArea;
+      if (river.entity_kind !== "waterbody" && river.wikidata_id && state.wikidataAreaMissing &&
+          Number.isFinite(area?.total_area_km2) && area.total_area_km2 > 0) {
+        const extent = area.coverage === "complete"
+          ? "Fläche der importierten Gebietsgrenze"
+          : "Summe der vorliegenden Teilflächen, Gesamtabdeckung ungeprüft";
+        const source = area.source?.name || "Einzugsgebietsimport";
+        findings.push({
+          code: "missing_wikidata_watershed_area",
+          severity: "warning",
+          message: `In Wikidata fehlt die Einzugsgebietsfläche (P2053). ${source}: ${formatNumber(area.total_area_km2)} km² (${extent}). Vor einer Übernahme Gesamtfläche und Lizenz der Quelle prüfen.`,
+          wikidata_id: river.wikidata_id
+        });
+      }
     }
     const operators = river === state.selectedRiver ? state.wikidataOperators : [];
     findings.push(...operatorQaFindings(osmRiverNameObjects(river), operators));
@@ -767,6 +783,7 @@
   function clearCatchments() {
     state.catchmentView?.destroy();
     state.catchmentView = null;
+    state.catchmentArea = null;
     if (state.catchmentHoverKeys !== null && state.catchmentHoverKeys !== undefined) {
       state.catchmentHoverKeys = null;
       clearDiagramHighlight();
@@ -802,6 +819,8 @@
       });
       elements.catchmentSection.hidden = false;
       elements.catchmentJump.hidden = false;
+      state.catchmentArea = data;
+      if (state.debugMode && state.selectedRiver) renderDebugFindings(state.selectedRiver);
     } catch (error) {
       if (requestId !== state.requestId) return;
       elements.catchmentSection.hidden = false;
@@ -2355,6 +2374,7 @@
 
   function renderWikidataResult(river, data, requestId) {
     state.wikidataOperators = data.facts.operators;
+    state.wikidataAreaMissing = data.facts.watershedAreas?.length === 0;
     state.wikidataQaFindings = river.entity_kind === "waterbody" ? [] :
       data.missingWaterwayStatements.map(({property, label}) => ({
         code: "missing_wikidata_statement",
@@ -2551,7 +2571,7 @@
       const message = document.createElement("p");
       message.textContent = finding.message;
       item.append(header, message);
-      if (["missing_wikidata_statement", "wikidata_osm_way_mismatch"].includes(finding.code)) {
+      if (["missing_wikidata_statement", "wikidata_osm_way_mismatch", "missing_wikidata_watershed_area"].includes(finding.code)) {
         item.append(wikidataLink(finding.wikidata_id, `Wikidata ${finding.wikidata_id}`));
       }
 
@@ -2882,6 +2902,7 @@
     state.selectedRiverId = qid;
     state.selectedRiver = null;
     state.wikidataQaFindings = [];
+    state.wikidataAreaMissing = false;
     state.wikidataOperators = [];
     state.selectedGeometry = null;
     state.selectedObject = null;
@@ -2978,6 +2999,7 @@
     clearQaLayer();
     state.selectedRiver = null;
     state.wikidataQaFindings = [];
+    state.wikidataAreaMissing = false;
     state.wikidataOperators = [];
     state.selectedGeometry = null;
     state.selectedObject = null;
