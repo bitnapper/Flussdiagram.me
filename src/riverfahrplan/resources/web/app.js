@@ -1424,15 +1424,50 @@
     return `${formatNumber(entry.cubicMetres, 3)} m³`;
   }
 
+  function valueWithSource(value, label, url) {
+    const content = document.createDocumentFragment();
+    const source = url ? externalLink(url, label) : document.createElement("span");
+    source.textContent = label;
+    source.className = "metadata-source";
+    content.append(value, " ", source);
+    return content;
+  }
+
+  function wikidataStatementUrl(qid, property, statementId) {
+    const fragment = typeof statementId === "string" && statementId.startsWith(qid + "$")
+      ? statementId : property;
+    return `https://www.wikidata.org/wiki/${qid}#${fragment}`;
+  }
+
   function renderRiverElevations(river, facts) {
     elements.riverMetadata.querySelectorAll(".river-elevation").forEach(node => node.remove());
     const {source, mouth, difference, gradient} = metadataApi.riverElevations(river, facts);
-    const altitude = value => value ? `${formatNumber(value.metres)} m · ${value.source}` : null;
+    const altitude = (value, node, property) => value ? valueWithSource(
+      `${formatNumber(value.metres)} m`, value.source, value.source === "OSM"
+        ? `https://www.openstreetmap.org/node/${node}`
+        : wikidataStatementUrl(river.wikidata_id, property)
+    ) : null;
+    const note = document.createElement("p");
+    note.className = "metadata-note";
+    note.id = "river-elevation-note";
+    note.tabIndex = -1;
+    note.textContent = "¹ Aus Quell- und Mündungshöhe berechnet. Für das mittlere Gefälle dient der Hauptlauf als Bezugsstrecke.";
+    const calculated = (value, unit) => {
+      if (value === null) return null;
+      const content = valueWithSource(`${formatNumber(value)} ${unit}`, "berechnet¹", "#river-elevation-note");
+      const link = content.lastChild;
+      link.removeAttribute("target");
+      link.addEventListener("click", event => {
+        event.preventDefault();
+        note.focus();
+      });
+      return content;
+    };
     const rows = [
-      ["Quellhöhe", altitude(source)],
-      ["Mündungshöhe", altitude(mouth)],
-      ["Höhenunterschied", difference === null ? null : `${formatNumber(difference)} m`],
-      ["Mittleres Gefälle", gradient === null ? null : `${formatNumber(gradient)} ‰`]
+      ["Quellhöhe", altitude(source, river.source_node_id, "P885")],
+      ["Mündungshöhe", altitude(mouth, river.mouth_node_id, "P403")],
+      ["Höhenunterschied", calculated(difference, "m")],
+      ["Mittleres Gefälle", calculated(gradient, "‰")]
     ];
     for (const [label, value] of rows) {
       if (value === null) continue;
@@ -1440,6 +1475,7 @@
       elements.riverMetadata.lastElementChild.classList.add("river-elevation");
       elements.riverMetadata.lastElementChild.previousElementSibling.classList.add("river-elevation");
     }
+    if (difference !== null) elements.riverMetadata.lastElementChild.append(note);
   }
 
   async function renderDrainageChain(river, data, requestId) {
@@ -1448,10 +1484,19 @@
     const chain = await wikidataClient.loadDrainage(data.qid, data.facts.mouths, isCurrent);
     if (!isCurrent() || !chain.length) return;
     const links = document.createDocumentFragment();
-    chain.forEach(({label, url}, index) => {
+    chain.forEach(({qid, label, url}, index) => {
       if (index) links.append(" → ");
-      links.append(externalLink(url, label));
+      if (state.manifestByQid.has(qid)) {
+        const link = document.createElement("a");
+        link.href = "#" + riverIds.wikidataHash(qid);
+        link.textContent = label;
+        links.append(link);
+      } else {
+        links.append(externalLink(url, label));
+      }
     });
+    links.append(" ", externalLink(wikidataStatementUrl(data.qid, "P403"), "Wikidata"));
+    links.lastChild.className = "metadata-source";
     addMetadataRow(elements.riverMetadata, "Abfluss über", links);
     elements.riverMetadata.lastElementChild.classList.add("drainage-chain");
     elements.riverMetadata.lastElementChild.previousElementSibling.classList.add("drainage-chain");
@@ -1469,9 +1514,9 @@
     const perimeters = [...(facts?.perimeters || [])];
     if (river.entity_kind === "waterbody" && Number.isFinite(river.perimeter_m)) perimeters.push({kilometres:river.perimeter_m/1000,resolution:0,calculated:true});
     const rows = [
-      ["Einzugsgebiet", facts?.watershedAreas || [], formatArea, "squareMetres"],
+      ["Einzugsgebiet", facts?.watershedAreas || [], formatArea, "squareMetres", "P2053"],
       ["Abflussmenge", (facts?.discharges || []).filter(value => Number.isFinite(value.cubicMetresPerSecond) && value.cubicMetresPerSecond >= 0),
-        value => `${formatNumber(value.cubicMetresPerSecond, 3)} m³/s`, "cubicMetresPerSecond"],
+        value => `${formatNumber(value.cubicMetresPerSecond, 3)} m³/s`, null, "P2225"],
       ["Wassererneuerungszeit", facts?.residenceTimes || [], entry => `${formatNumber(entry.amount)} ${timeUnits[entry.unitQid] || entry.unitQid || "unbekannte Einheit"}`, "amount"],
       ["Länge", lengths, length, "kilometres"],
       ["Vertikale Tiefe", facts?.depths || [], entry => entry.metres === null ? `${formatNumber(entry.amount)} ${entry.unitQid || "unbekannte Einheit"}` : `${formatNumber(entry.metres, 9)} m`, "metres"],
@@ -1479,10 +1524,19 @@
       ["Wasserfläche", areas, entry => Number.isFinite(entry.squareMetres) ? formatWaterArea(entry.squareMetres) || "" : formatArea(entry), "squareMetres"],
       ["Volumen", facts?.volumes || [], formatVolume, "cubicMetres"]
     ];
-    for (const [label, values, format, key] of rows) {
+    for (const [label, values, format, key, property] of rows) {
       if (!values.length) continue;
       const before = elements.riverMetadata.children.length;
-      addMetadataRow(elements.riverMetadata, label, metadataValueList(key ? metadataApi.mergeMeasurements(values, key) : values, entry => document.createTextNode(format(entry))));
+      addMetadataRow(elements.riverMetadata, label, metadataValueList(key ? metadataApi.mergeMeasurements(values, key) : values, entry => {
+        if (!property) return document.createTextNode(format(entry));
+        const value = valueWithSource(format(entry), "Wikidata",
+          wikidataStatementUrl(river.wikidata_id, property, entry.statementId));
+        for (const place of entry.places || []) value.append(" · ", wikidataLink(place.qid, place.label));
+        for (const date of entry.dates || []) value.append(` · ${date}`);
+        if (entry.starts?.length) value.append(` · ab ${entry.starts.join(", ")}`);
+        if (entry.ends?.length) value.append(` · bis ${entry.ends.join(", ")}`);
+        return value;
+      }));
       Array.from(elements.riverMetadata.children).slice(before).forEach(node => node.classList.add("wikidata-measurement"));
     }
   }
