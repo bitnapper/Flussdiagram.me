@@ -806,6 +806,7 @@ const context = {
   metadataApi: globalThis.RIVERFAHRPLAN_METADATA,
   addMetadataRow: (list, label, value) => list.append([label, value]),
   sourceDescription: () => '',
+  renderRiverElevations: () => {},
   osmWaterbodyIdentifiers: () => [],
   waterbodyIdentifierCell: () => '—',
   modelSourceFacts: () => [],
@@ -1585,6 +1586,7 @@ const context = {
 for (const name of [
   'osmNameTags',
   'renderWikidataIdentifiers', 'loadWikidataImage', 'renderWikidataMeasurements',
+  'renderRiverElevations', 'renderDrainageChain',
   'renderMetadataLinks', 'renderFactComparison',
 ]) context[name] = stub;
 function extract(name) {
@@ -1823,3 +1825,51 @@ console.log(JSON.stringify({
     assert result["summer"] == ["Preferred.jpg", "Ordinary.jpg", "Winter.jpg", "Aerial.jpg", "Other.png", "OSM.jpg"]
     assert result["winter"] == ["Winter.jpg", "Preferred.jpg", "Ordinary.jpg", "Aerial.jpg", "Other.png", "OSM.jpg"]
     assert result["onlyOsm"] == ["OSM.jpg"]
+
+
+@pytest.mark.skipif(NODE is None, reason="Node.js is not available")
+def test_river_elevations_discharge_and_drainage_chain():
+    source = r'''
+require(__MODULE__);
+const assert = require('node:assert/strict');
+const api = globalThis.RIVERFAHRPLAN_METADATA;
+const item = id => ({datavalue: {value: {id}}});
+const quantity = (amount, unit) => ({datavalue: {value: {amount, unit}}});
+const claim = mainsnak => ({rank: 'normal', mainsnak});
+const entity = {claims: {
+  P885: [{...claim(item('Q2')), qualifiers:{P2044:[quantity('+800','Q11573')]}}],
+  P403: [{...claim(item('Q3')), qualifiers:{P2044:[quantity('+200','Q11573')]}}],
+  P2225: [claim(quantity('+3.4','Q794261'))]
+}};
+const data = api.normaliseEntity({entities:{Q1:entity}}, 'Q1', ['de']);
+assert.equal(data.facts.discharges[0].cubicMetresPerSecond, 3.4);
+const river = {source_node_id:11,mouth_node_id:12,main_length_km:50};
+assert.deepEqual(api.riverElevations(river, data.facts), {
+  source:{metres:800,source:'Wikidata'}, mouth:{metres:200,source:'Wikidata'},
+  difference:600, gradient:12
+});
+river.metadata = {osm_objects:[{object_type:'node',osm_id:11,tags:{ele:'900 m'}}]};
+assert.equal(api.riverElevations(river, data.facts).source.metres, 900);
+assert.equal(api.riverElevations(river).gradient, null);
+
+const receivers = {
+  Q3:{labels:{de:{value:'Rhume'}},sitelinks:{dewiki:{title:'Rhume'}},claims:{P403:[claim(item('Q4'))]}},
+  Q4:{labels:{de:{value:'Leine'}},claims:{P403:[claim(item('Q1'))]}}
+};
+let requests = 0;
+const client = api.createClient({endpoint:'https://example.test',languages:['de'],fetchImpl:async url => {
+  ++requests;
+  const id = url.searchParams.get('ids');
+  return {ok:true,json:async () => ({entities:{[id]:receivers[id]}})};
+}});
+(async () => {
+  const chain = await client.loadDrainage('Q1', data.facts.mouths);
+  assert.deepEqual(chain.map(item => item.label), ['Rhume','Leine']);
+  assert.equal(chain[0].url, 'https://de.wikipedia.org/wiki/Rhume');
+  await client.loadDrainage('Q1', data.facts.mouths);
+  assert.equal(requests, 2);
+  assert.deepEqual(await client.loadDrainage('Q1', [{qid:'Q3'},{qid:'Q4'}]), []);
+  console.log(JSON.stringify(true));
+})().catch(error => { console.error(error); process.exitCode = 1; });
+'''
+    assert _run_node(source.replace("__MODULE__", json.dumps(str(METADATA_JS))))
