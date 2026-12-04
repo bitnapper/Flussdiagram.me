@@ -55,7 +55,7 @@ def _read_json(session, url, params):
     """At most three attempts for explicit temporary service rejections."""
     for attempt in range(3):
         response = session.get(url, params=params,
-            headers={'User-Agent':'osm-river-fahrplan/0.1 (https://github.com/bitnapper/osm-river-fahrplan)'}, timeout=30)
+            headers={'User-Agent':'osm-river-fahrplan/0.1 (https://github.com/bitnapper/Flussdiagram.me)'}, timeout=30)
         status = getattr(response, 'status_code', 200)
         headers = getattr(response, 'headers', {})
         # Do not repeat expensive queries after generic proxy/query timeouts.
