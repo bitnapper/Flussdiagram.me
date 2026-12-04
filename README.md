@@ -7,15 +7,13 @@ Die veröffentlichte Kartenanwendung heißt **Flussdiagram.me – World Wide Wat
 Die technischen Modulgrenzen, Ausgabeformate und die Vorbereitung der
 Karten-Webseite sind in [`ARCHITECTURE.md`](ARCHITECTURE.md) festgehalten.
 
-## Installation for normal CLI use
+## Installation für einzelne Gewässer
 
-`pipx` is the preferred installation method when the commands should be
-available to the current user without maintaining a project virtual
-environment:
+Für eine benutzerweite Installation der CLI eignet sich `pipx`. Für die Diagrammerzeugung brauchst du zusätzlich den unten beschriebenen Rust-Worker.
 
 ```bash
 git clone git@github.com:bitnapper/Flussdiagram.me.git
-cd osm-river-fahrplan
+cd Flussdiagram.me
 pipx install .
 ```
 
@@ -51,7 +49,9 @@ Worker nicht automatisch.
 
 ## Lokale Verwaltungsoberfläche
 
-`riverfahrplan-admin --output dist-dach` öffnet eine nur lokal erreichbare
+`riverfahrplan-admin` liest den Buildordner aus `config/build.local.conf`.
+Mit `riverfahrplan-admin --output dist-dach` kannst du ihn ausdrücklich angeben.
+Der Befehl öffnet eine nur lokal erreichbare
 Oberfläche für vorhandene Builds: Fehler und Prüfberichte auf Karte und Liste,
 Gewässeransicht, SVG-Vorschauen sowie Wikidata- und GKZ-Exporte mit
 Auftragsprotokollen. Ergebnisse liegen separat; der vorhandene Build bleibt erhalten.
@@ -69,21 +69,22 @@ Das Paket enthält keinen Python-Flussgraphen und keinen Python-Renderer.
 NetworkX ist ausschließlich im Entwicklungs-Extra für synthetische Testdaten
 enthalten und wird für den Betrieb nicht installiert.
 
-## Development installation
+## Installation für die Entwicklung
 
 ```bash
 git clone git@github.com:bitnapper/Flussdiagram.me.git
-cd osm-river-fahrplan
+cd Flussdiagram.me
 
 python -m venv .venv
 . .venv/bin/activate
 pip install -e '.[dev]'
 ```
 
-Danach kann das Programm direkt mit `riverfahrplan` aufgerufen werden.
+Baue für Diagramme und native Integrationstests zusätzlich den oben beschriebenen Rust-Worker.
 
-`osmium-tool` is an additional system package required only for PBF and
-regional builds. `python-osmium` does not replace its `osmium` executable.
+## Regionalen Build einrichten
+
+Die vollständige Einrichtung mit Python-Umgebung, Rust-Worker, lokaler Konfiguration und PBF-Download steht in [REGIONAL.md](REGIONAL.md#einrichtung-im-checkout).
 
 ## Nutzung
 
@@ -696,7 +697,7 @@ Für später ist außerdem Internationalisierung vorgesehen: Zahlenformat und De
 
 ## Dokumentation und Wartung
 
-Alle CLI-Programme erläutern ihre Optionen mit `--help`; separate Manpages werden nicht mehr erzeugt oder installiert. [REGIONAL.md](REGIONAL.md) beschreibt den PBF-Build und die Grenzen von `--resume`, [WEB.md](WEB.md) die Veröffentlichung. Weitere Themen: [Katalogkacheln](docs/catalogue-tiles.md), [Build-Größe](docs/build-size.md), [Benachrichtigungen](docs/notifications.md), [Metro-Layout](docs/metro-layout.md), [Projektprüfung vom 11. Oktober 2026](docs/project-review-2026-10-11.md), [Rust-Kern-Roadmap](docs/rust-core-roadmap.md) und [Einzugsgebiete](docs/catchments.md).
+Alle CLI-Programme erläutern ihre Optionen mit `--help`; separate Manpages werden nicht mehr erzeugt oder installiert. [REGIONAL.md](REGIONAL.md) beschreibt die Einrichtung und den inkrementellen PBF-Build, [WEB.md](WEB.md) die Veröffentlichung. Weitere Themen: [Katalogkacheln](docs/catalogue-tiles.md), [Build-Größe](docs/build-size.md), [Benachrichtigungen](docs/notifications.md), [Metro-Layout](docs/metro-layout.md), [Projektprüfung vom 11. Oktober 2026](docs/project-review-2026-10-11.md), [Rust-Kern-Roadmap](docs/rust-core-roadmap.md) und [Einzugsgebiete](docs/catchments.md).
 
 ### Ein Build in Rust
 
