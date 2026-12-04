@@ -6,7 +6,7 @@ PYTHON ?= python3
 .PHONY: help update-pbf build incremental website catchments upload benchmark
 help:
 	@printf '%s\n' 'make website      Refresh website from existing manifest (no rendering)'
-	@printf '%s\n' 'Setup: cp config/build.conf.example config/build.local.conf' 'make update-pbf   Update explicitly selected PBF extracts' 'make build        Full build with output cleanup' 'make incremental  Reuse unchanged river outputs' 'make catchments   Import official catchments for existing OUTPUT/site/' 'make upload       Publish existing public output (Rust: OUTPUT/site/)' 'make benchmark    Measure isolated repeated Python builds' 'Engine: BUILD_ENGINE=python|rust in CONFIG (see docs/native-operational-build.md)' 'Options: CONFIG=other.conf ARGS="..."'
+	@printf '%s\n' 'Setup: cp config/build.conf.example config/build.local.conf' 'make update-pbf   Update explicitly selected PBF extracts' 'make build        Full build with output cleanup' 'make incremental  Reuse unchanged river outputs' 'make catchments   Import official catchments for existing OUTPUT/site/' 'make upload       Publish existing public output (Rust: OUTPUT/site/)' 'make benchmark    Measure isolated repeated builds' 'Engine: Rust (see REGIONAL.md)' 'Options: CONFIG=other.conf ARGS="..."'
 
 update-pbf:
 	RIVERFAHRPLAN_CONFIG="$(CONFIG)" sh scripts/update-pbf.sh $(ARGS)
