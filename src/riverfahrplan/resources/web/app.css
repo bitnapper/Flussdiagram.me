@@ -1433,3 +1433,8 @@ h3 {
 .view-heading {
   letter-spacing: normal;
 }
+
+.metadata-source {
+  font-size: .85em;
+  white-space: nowrap;
+}

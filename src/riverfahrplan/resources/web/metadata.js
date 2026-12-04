@@ -365,6 +365,7 @@
         amount,
         unitQid,
         resolution: quantityResolution(value.amount) * (factor === undefined ? 1 : factor),
+        ...(statement.id ? {statementId: statement.id} : {}),
         [valueKey]: factor === undefined ? null : amount * factor
       }];
     });
@@ -743,8 +744,16 @@
         elevations: measurementClaims(entity, "P2044", elevationUnits, "metres"),
         sourceElevations: endpointElevations(entity, "P885"),
         mouthElevations: endpointElevations(entity, "P403"),
-        discharges: measurementClaims(entity, "P2225",
-          {Q794261: 1, Q5196162: .3048 ** 3, Q61996348: .001}, "cubicMetresPerSecond"),
+        discharges: bestStatements(entity, "P2225").flatMap(statement => {
+          const qualified = (property, parse) => parse({
+            claims: {[property]: (statement.qualifiers?.[property] || []).map(mainsnak => ({mainsnak}))}
+          }, property);
+          const dates = property => qualified(property, timeClaims).map(value => value.label);
+          return measurementClaims({claims: {P2225: [statement]}}, "P2225",
+            {Q794261: 1, Q5196162: .3048 ** 3, Q61996348: .001}, "cubicMetresPerSecond")
+            .map(value => ({...value, places: qualified("P276", itemFacts),
+              dates: dates("P585"), starts: dates("P580"), ends: dates("P582")}));
+        }),
         operators: itemFacts(entity, "P137"),
         heritageDesignations: itemFacts(entity, "P1435"),
         osmRelationIds: osmIdClaims(entity, "P402"),
@@ -801,6 +810,7 @@
     return Array.from(new Set([
       ...(data.facts?.sources || []).map((item) => item.qid),
       ...(data.facts?.mouths || []).map((item) => item.qid),
+      ...(data.facts?.discharges || []).flatMap(value => value.places.map(place => place.qid)),
       ...(data.facts?.administrativeEntities || []).map((item) => item.qid),
       ...(data.facts?.operators || []).map((item) => item.qid),
       ...(data.facts?.heritageDesignations || []).map((item) => item.qid)
@@ -848,6 +858,7 @@
         ...data.facts,
         sources: labelItems(data.facts.sources),
         mouths: labelItems(data.facts.mouths),
+        discharges: (data.facts.discharges || []).map(value => ({...value, places: labelItems(value.places)})),
         administrativeEntities: labelItems(
           data.facts.administrativeEntities
         ),
@@ -1178,7 +1189,7 @@
         const {qid: receiver, label} = candidates[0];
         if (!/^Q[1-9]\d*$/.test(receiver) || visited.has(receiver)) break;
         visited.add(receiver);
-        const item = {label, url: `https://www.wikidata.org/wiki/${receiver}`};
+        const item = {qid: receiver, label, url: `https://www.wikidata.org/wiki/${receiver}`};
         chain.push(item);
         if (!receivers.has(receiver)) {
           const request = requestJson(requestUrl([receiver], "labels|claims|sitelinks/urls"))
