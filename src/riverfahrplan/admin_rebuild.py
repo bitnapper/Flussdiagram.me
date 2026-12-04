@@ -265,7 +265,7 @@ def prepare_snapshot(root, preview, stage, ident, command):
     for directory in ('rivers', 'waterbodies'):
         for path in (site / directory).glob('*.html'):
             path.unlink()
-    for path in [site / 'rivers.html', site / 'robots.txt', *site.glob('sitemap*.xml')]:
+    for path in [site / 'rivers.html', site / 'statistik.html', site / 'robots.txt', *site.glob('sitemap*.xml')]:
         path.unlink(missing_ok=True)
     for name in ('index.html', 'impressum.html', 'datenschutz.html'):
         path = site / name

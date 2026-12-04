@@ -1,6 +1,8 @@
 """Prepare Python scalar semantics, validate and adopt native SEO HTML files."""
 from .backend_selection import validate_backend
 import hashlib
+import json
+import math
 import os
 from pathlib import Path
 import re
@@ -34,35 +36,50 @@ def _template(root, name):
         raise ValueError('SEO HTML template changed while reading')
     return dict(name=name, path=os.fspath(path), bytes=before.st_size, mtime_ns=before.st_mtime_ns, sha256=digest.hexdigest())
 
-def _records(entries, root, site_url):
+def _finite_number(value):
+    return value if type(value) in (int, float) and math.isfinite(value) else None
+
+
+def _records(entries, root, site_url, model_root=None):
     from .web_assets import _river_page_path
     records = []
     for entry in entries:
         path = _river_page_path(entry, root)
         qid = path.stem
+        waterbody = entry.get('entity_kind') == 'waterbody'
+        area = None
+        if waterbody:
+            try:
+                base = (model_root or root).resolve()
+                model = (base / 'waterbodies' / qid / 'waterbody.json').resolve()
+                if model.is_relative_to(base) and model.stat().st_size <= INPUT_LIMIT:
+                    area = json.loads(model.read_bytes()).get('area_m2')
+            except (OSError, ValueError, AttributeError):
+                pass
+        numeric_length = _finite_number(entry.get('length_km'))
         length = entry.get('length_km')
         length = f'{length:.2f}' if isinstance(length, (int, float)) and (not isinstance(length, bool)) else None
         relative = f'rivers/{quote(qid)}.html'
         osm_type = 'relation' if qid.startswith('R') else 'way'
-        records.append(dict(river_id=qid, name=str(entry['name']), waterbody=entry.get('entity_kind') == 'waterbody', length=length, canonical=urljoin(site_url, relative), app_url=urljoin(site_url, f'#wikidata={quote(qid)}' if entry.get('wikidata_id') else f'#osm={osm_type}/{qid[1:]}'), wikidata_url=f'https://www.wikidata.org/wiki/{quote(qid)}' if entry.get('wikidata_id') else None, relative_url=relative))
+        records.append(dict(river_id=qid, name=str(entry['name']), waterbody=waterbody, length=length, length_km=numeric_length, area_m2=_finite_number(area), canonical=urljoin(site_url, relative), app_url=urljoin(site_url, f'#wikidata={quote(qid)}' if entry.get('wikidata_id') else f'#osm={osm_type}/{qid[1:]}'), wikidata_url=f'https://www.wikidata.org/wiki/{quote(qid)}' if entry.get('wikidata_id') else None, relative_url=relative))
     return records
 
-def publish(destination, entries, versions, site_url, *, backend='rust', rust_command, reference=None):
+def publish(destination, entries, versions, site_url, *, backend='rust', rust_command, reference=None, model_root=None):
     validate_backend(backend, rust_command)
     root = Path(destination).resolve()
     if (root / 'rivers').is_symlink() or ((root / 'rivers').exists() and (not (root / 'rivers').is_dir())):
         raise ValueError('invalid SEO HTML river directory')
-    records = _records(entries, root, site_url)
+    records = _records(entries, root, site_url, model_root)
     if len(records) > 1000000:
         raise ValueError('SEO HTML record limit exceeded')
     templates = [_template(root, name) for name in TEMPLATES]
-    expected = sorted([*TEMPLATES, 'rivers.html', *{r['relative_url'] for r in records}])
+    expected = sorted([*TEMPLATES, 'rivers.html', 'statistik.html', *{r['relative_url'] for r in records}])
     with tempfile.TemporaryDirectory(prefix='.riverfahrplan-seo-', dir=root) as temporary:
         stage = Path(temporary)
         request = dict(schema_version=116, root=os.fspath(root), staging_root=os.fspath(stage), input_limit_bytes=INPUT_LIMIT, output_limit_bytes=LIMIT, site_url=site_url, index_url=urljoin(site_url, 'rivers.html'), stylesheet=f"../app.css?v={versions['app.css']}", favicon=f"../favicon.svg?v={versions['favicon.svg']}", css_version=str(versions['app.css']), favicon_version=str(versions['favicon.svg']), templates=templates, records=records)
 
         def decode(value):
-            if type(value) is not dict or set(value) != {'schema_version', 'records', 'pages', 'files'} or type(value['schema_version']) is not int or (value['schema_version'] != 116) or (type(value['records']) is not int) or (value['records'] != len(records)) or (type(value['pages']) is not int) or (value['pages'] != len(expected) - 4) or (type(value['files']) is not list) or (len(value['files']) != len(expected)):
+            if type(value) is not dict or set(value) != {'schema_version', 'records', 'pages', 'files'} or type(value['schema_version']) is not int or (value['schema_version'] != 116) or (type(value['records']) is not int) or (value['records'] != len(records)) or (type(value['pages']) is not int) or (value['pages'] != len(expected) - 5) or (type(value['files']) is not list) or (len(value['files']) != len(expected)):
                 raise ValueError('invalid SEO HTML acknowledgement')
             result = stage / 'result'
             if result.is_symlink() or not result.is_dir():
@@ -104,4 +121,4 @@ def publish(destination, entries, versions, site_url, *, backend='rust', rust_co
         for old in river_dir.glob('*.html'):
             if re.fullmatch('(?:Q[0-9A-Za-z_-]+|[RW][1-9][0-9]*)\\.html', old.name) and old.name not in generated and old.is_file():
                 old.unlink()
-    return [site_url, *(urljoin(site_url, name) for name in ('rivers.html', 'impressum.html', 'datenschutz.html')), *(record['canonical'] for record in records)]
+    return [site_url, *(urljoin(site_url, name) for name in ('rivers.html', 'statistik.html', 'impressum.html', 'datenschutz.html')), *(record['canonical'] for record in records)]

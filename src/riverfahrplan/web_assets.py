@@ -121,7 +121,7 @@ def _write_sitemaps(destination, urls, site_url, *, backend='rust', rust_command
     from .sitemap_rust import publish
     return publish(destination, urls, site_url, backend=backend, rust_command=rust_command, max_urls=SITEMAP_MAX_URLS, max_bytes=SITEMAP_MAX_BYTES, max_parts=SITEMAP_INDEX_MAX_ENTRIES)
 
-def build_seo_files(destination, versions, site_url=DEFAULT_SITE_URL, *, sitemap_backend='rust', html_backend='rust', rust_command=None):
+def build_seo_files(destination, versions, site_url=DEFAULT_SITE_URL, *, sitemap_backend='rust', html_backend='rust', rust_command=None, model_root=None):
     """Create crawlable pages and discovery files from an existing manifest."""
     destination = Path(destination)
     manifest_path = destination / 'manifest.json'
@@ -133,17 +133,17 @@ def build_seo_files(destination, versions, site_url=DEFAULT_SITE_URL, *, sitemap
         raise ValueError(f'Manifest has no river list: {manifest_path}')
     site_url = _site_url(site_url)
     entries = _seo_entries(rivers)
-    sitemap_urls = _write_seo_html(destination, entries, versions, site_url, **{'backend': html_backend, 'rust_command': rust_command})
+    sitemap_urls = _write_seo_html(destination, entries, versions, site_url, **{'backend': html_backend, 'rust_command': rust_command, 'model_root': model_root})
     _write_sitemaps(destination, sitemap_urls, site_url, **{'backend': sitemap_backend, 'rust_command': rust_command})
     return len(entries)
 
 def _seo_entries(rivers):
     return sorted(rivers, key=lambda item: (str(item.get('name', '')).casefold(), item.get('river_id') or item.get('wikidata_id') or ''))
 
-def _write_seo_html(destination, entries, versions, site_url, *, backend='rust', rust_command=None):
+def _write_seo_html(destination, entries, versions, site_url, *, backend='rust', rust_command=None, model_root=None):
     validate_backend(backend, rust_command)
     from .seo_html_rust import publish
-    return publish(destination, entries, versions, site_url, backend=backend, rust_command=rust_command)
+    return publish(destination, entries, versions, site_url, backend=backend, rust_command=rust_command, model_root=model_root)
 
 def _robots_text(site_url):
     return f"User-agent: *\nAllow: /\nSitemap: {urljoin(site_url, 'sitemap.xml')}\n\nUser-Agent: __usage_ai-training\nDisallow: /\n\nUser-Agent: GPTBot\nUser-Agent: ClaudeBot\nDisallow: /\n"

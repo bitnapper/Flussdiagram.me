@@ -25,6 +25,8 @@ struct Record {
     name: String,
     waterbody: bool,
     length: Option<String>,
+    length_km: Option<f64>,
+    area_m2: Option<f64>,
     canonical: String,
     app_url: String,
     wikidata_url: Option<String>,
@@ -225,6 +227,100 @@ fn index(r: &Request, links: &[String]) -> String {
         v4 = links.join("\n")
     )
 }
+fn german_number(value: f64, decimals: usize) -> String {
+    let formatted = format!("{value:.decimals$}");
+    let (whole, fraction) = formatted.split_once('.').unwrap_or((&formatted, ""));
+    let mut result = String::new();
+    for (index, digit) in whole.chars().enumerate() {
+        if index > 0 && (whole.len() - index) % 3 == 0 {
+            result.push('.');
+        }
+        result.push(digit);
+    }
+    if !fraction.is_empty() {
+        result.push(',');
+        result.push_str(fraction);
+    }
+    result
+}
+
+fn statistics(r: &Request, records: impl Iterator<Item = usize>, legal: &str) -> String {
+    let (mut rivers, mut waters) = (0, 0);
+    let (mut lengths, mut areas) = (Vec::new(), Vec::new());
+    for index in records {
+        let record = &r.records[index];
+        let (measurements, value) = if record.waterbody {
+            waters += 1;
+            (&mut areas, record.area_m2.map(|area| area / 1_000_000.))
+        } else {
+            rivers += 1;
+            (&mut lengths, record.length_km.or_else(|| record.length.as_ref()?.parse().ok()))
+        };
+        if let Some(value) = value.filter(|value| value.is_finite() && *value > 0.) {
+            measurements.push((record, value));
+        }
+    }
+    let metric = |rows: &[(&Record, f64)], unit| {
+        if rows.is_empty() { "Keine Angaben".into() }
+        else { format!("{} {unit}", german_number(rows.iter().map(|(_, value)| value).sum(), 1)) }
+    };
+    let length = metric(&lengths, "km");
+    let area = metric(&areas, "km²");
+    let ranking = |mut rows: Vec<(&Record, f64)>, unit| {
+        rows.sort_by(|(a, x), (b, y)| y.total_cmp(x).then_with(|| a.river_id.cmp(&b.river_id)));
+        if rows.is_empty() { return "<p>Keine Angaben.</p>".into(); }
+        let items: String = rows.iter().take(5).map(|(record, value)| format!(
+            "<li><a href=\"{}\">{}</a> <span>{} {unit}</span></li>",
+            html(&record.app_url), html(&record.name), german_number(*value, 1)
+        )).collect();
+        format!("<ol>{items}</ol>")
+    };
+    let section = |start, end| legal.split_once(start)
+        .and_then(|(_, tail)| tail.split_once(end))
+        .map_or("", |(body, _)| body);
+    let source_dates = section("<!-- OSM_DATA_START -->", "<!-- OSM_DATA_END -->");
+    let build_date = section("<!-- BUILD_TIME_START -->", "<!-- BUILD_TIME_END -->");
+    let area_count = german_number(areas.len() as f64, 0);
+    let river_count = german_number(rivers as f64, 0);
+    let water_count = german_number(waters as f64, 0);
+    let top_rivers = ranking(lengths, "km");
+    let top_waters = ranking(areas, "km²");
+    let site_url = html(&r.site_url);
+    format!(r#"<!doctype html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Statistik zum veröffentlichten Gewässerkatalog von Flussdiagram.me">
+  <link rel="canonical" href="{site_url}statistik.html">
+  <link rel="icon" href="favicon.svg?v={favicon}">
+  <link rel="stylesheet" href="app.css?v={css}">
+  <title>Flussdiagram.me in Zahlen</title>
+</head>
+<body class="legal-page">
+  <main class="legal-content">
+    <p class="eyebrow"><a href="{site_url}">Flussdiagram.me</a></p>
+    <h1>Flussdiagram.me in Zahlen</h1>
+    <dl class="site-statistics">
+      <div><dt>Fließgewässer</dt><dd>{river_count}</dd></div>
+      <div><dt>Stehende Gewässer</dt><dd>{water_count}</dd></div>
+      <div><dt>Kartierte Flusskilometer</dt><dd>{length}</dd></div>
+      <div><dt>Erfasste Wasserfläche</dt><dd>{area}<small>Flächenangaben für {area_count} von {water_count} stehenden Gewässern</small></dd></div>
+    </dl>
+    <p class="metadata-note">Die Flusskilometer summieren die veröffentlichten Hauptlauflängen. Gemeinsame Abschnitte können mehrfach enthalten sein.</p>
+    <div class="site-statistics-lists">
+      <section><h2>Längste Fließgewässer</h2>{top_rivers}</section>
+      <section><h2>Größte Wasserflächen</h2>{top_waters}</section>
+    </div>
+    {source_dates}
+    {build_date}
+    <p><a href="rivers.html">Gewässerverzeichnis</a> · <a href="impressum.html">Impressum</a></p>
+  </main>
+</body>
+</html>
+"#, favicon = html(&r.favicon_version), css = html(&r.css_version))
+}
+
 fn stamp(metadata: &std::fs::Metadata) -> Result<i64, String> {
     let value = metadata.modified().map_err(|e| e.to_string())?;
     let ns = match value.duration_since(std::time::UNIX_EPOCH) {
@@ -282,6 +378,7 @@ fn build(r: Request) -> Result<Value, String> {
     std::fs::create_dir(owned.path().join("rivers")).map_err(|e| e.to_string())?;
     let mut files = Vec::new();
     let mut total = 0;
+    let mut legal = String::new();
     for (name, input) in ["index.html", "impressum.html", "datenschutz.html"]
         .into_iter()
         .zip(&r.templates)
@@ -316,6 +413,9 @@ fn build(r: Request) -> Result<Value, String> {
             .replace("\r\n", "\n")
             .replace('\r', "\n")
             .replace(ORIGIN, &r.site_url);
+        if name == "impressum.html" {
+            legal.clone_from(&text);
+        }
         files.push(write(
             owned.path(),
             name,
@@ -377,6 +477,13 @@ fn build(r: Request) -> Result<Value, String> {
         owned.path(),
         "rivers.html",
         &index(&r, &links),
+        &mut total,
+        r.output_limit_bytes,
+    )?);
+    files.push(write(
+        owned.path(),
+        "statistik.html",
+        &statistics(&r, last.values().copied(), &legal),
         &mut total,
         r.output_limit_bytes,
     )?);

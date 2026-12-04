@@ -147,3 +147,30 @@ def test_invalid_manifest_preserves_html_before_worker(entry,worker,tmp_path):
     setup(tmp_path,[entry]);before=published(tmp_path)
     with pytest.raises((ValueError,KeyError)):web.build_seo_files(tmp_path,VERSIONS,html_backend='rust',rust_command=worker)
     assert published(tmp_path)==before
+
+
+def test_public_statistics_counts_covered_waterbodies_and_links_rankings(worker, tmp_path):
+    root = tmp_path / 'stage'
+    entries = [
+        {'wikidata_id': 'Q1', 'name': 'Langer Fluss', 'length_km': 1000.25},
+        {'river_id': 'R2', 'name': 'Bach', 'length_km': 0.25},
+        {'wikidata_id': 'Q3', 'name': 'See & Teich', 'entity_kind': 'waterbody'},
+        {'river_id': 'W4', 'name': 'Teich', 'entity_kind': 'waterbody'},
+    ]
+    setup(root, entries)
+    models = tmp_path / 'published'
+    model = models / 'waterbodies/Q3/waterbody.json'
+    model.parent.mkdir(parents=True)
+    model.write_text(json.dumps({'area_m2': 2_500_000}))
+    (root / 'impressum.html').write_text(
+        '<!-- OSM_DATA_START --><h2>OSM-Datenstand</h2><!-- OSM_DATA_END -->'
+        '<!-- BUILD_TIME_START --><p>Build-Zeitstempel</p><!-- BUILD_TIME_END -->'
+    )
+    web.build_seo_files(root, VERSIONS, 'https://test/', rust_command=worker, model_root=models)
+    page = (root / 'statistik.html').read_text()
+    assert '1.000,5 km' in page
+    assert '2,5 km²' in page
+    assert 'Flächenangaben für 1 von 2 stehenden Gewässern' in page
+    assert 'href="https://test/#wikidata=Q3">See &amp; Teich</a>' in page
+    assert 'OSM-Datenstand' in page and 'Build-Zeitstempel' in page
+    assert 'https://test/statistik.html' in (root / 'sitemap.xml').read_text()
