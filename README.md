@@ -14,7 +14,7 @@ available to the current user without maintaining a project virtual
 environment:
 
 ```bash
-git clone git@github.com:bitnapper/osm-river-fahrplan.git
+git clone git@github.com:bitnapper/Flussdiagram.me.git
 cd osm-river-fahrplan
 pipx install .
 ```
@@ -72,7 +72,7 @@ enthalten und wird für den Betrieb nicht installiert.
 ## Development installation
 
 ```bash
-git clone git@github.com:bitnapper/osm-river-fahrplan.git
+git clone git@github.com:bitnapper/Flussdiagram.me.git
 cd osm-river-fahrplan
 
 python -m venv .venv
