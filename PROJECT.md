@@ -212,7 +212,7 @@ Die Web-SVGs werden inline in einem DIV neben einem Kartenhintergrund verwendet.
 
 Darstellung, Identität und Navigation bleiben deshalb getrennt. Interaktive Gewässerobjekte tragen stabile Wikidata-Kennungen in `data-*`-Attributen; vorhandene OSM-Identitäten bleiben ebenfalls maschinenlesbar. Das SVG enthält weder Kartenbibliothek noch Kartenlogik oder vollständige Karten-Geometrien. `--waterway-link-mode direct` erzeugt relative `href`-Links auf `Q1234.svg`, `host` erzeugt datenbasierte Interaktionsziele ohne direkte Navigation und `none` schaltet Gewässerverlinkungen vollständig ab. `--embedded` blendet die sichtbare Überschrift aus und wählt ohne expliziten Linkmodus automatisch `host`. Das Wurzel-`<title>` bleibt in allen Modi erhalten.
 
-Der bevorzugte Einbindungsweg ist inline in das DOM eingesetztes SVG. Bei `<img>` sind die internen Objekte für die Elternseite nicht interaktiv; `<object>` erfordert eine gesonderte Ereignisbehandlung. Issue [#26](https://github.com/bitnapper/osm-river-fahrplan/issues/26) dokumentiert die Vorgabe und ihre Abnahmekriterien.
+Der bevorzugte Einbindungsweg ist inline in das DOM eingesetztes SVG. Bei `<img>` sind die internen Objekte für die Elternseite nicht interaktiv; `<object>` erfordert eine gesonderte Ereignisbehandlung. Issue [#26](https://github.com/bitnapper/Flussdiagram.me/issues/26) dokumentiert die Vorgabe und ihre Abnahmekriterien.
 
 ## 2. Zentrale fachliche Prinzipien
 
@@ -997,7 +997,7 @@ Für die weitere Zusammenarbeit besonders wichtig:
 
 Ein neuer Chat kann mit etwa folgendem Auftrag beginnen:
 
-> Wir arbeiten am Repo `bitnapper/osm-river-fahrplan` weiter. Lies zuerst `PROJECT.md`. Das GitHub-Repo ist die technische Source of Truth. `SONDERFAELLE.md` ist Referenzmaterial, kein pauschaler Implementierungsauftrag. Lies vor Änderungen die betroffenen aktuellen Dateien und ändere nur das, was ich ausdrücklich beauftrage.
+> Wir arbeiten am Repo `bitnapper/Flussdiagram.me` weiter. Lies zuerst `PROJECT.md`. Das GitHub-Repo ist die technische Source of Truth. `SONDERFAELLE.md` ist Referenzmaterial, kein pauschaler Implementierungsauftrag. Lies vor Änderungen die betroffenen aktuellen Dateien und ändere nur das, was ich ausdrücklich beauftrage.
 
 Danach zuerst den aktuellen visuellen Oder-Stand beurteilen, insbesondere die Chevron-Darstellung auf Hauptlauf, Zu-/Abflüssen und linearem Mündungsgewässer.
 
