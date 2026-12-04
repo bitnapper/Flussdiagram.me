@@ -78,6 +78,7 @@ fn walk(
                     | "catalogue.geojson"
                     | "web-index.json"
                     | "rivers.html"
+                    | "statistik.html"
                     | "robots.txt"
             )
             || first.starts_with("sitemap")
@@ -362,6 +363,7 @@ pub(super) fn publish(
     let mut urls = vec![
         r.site_url.clone(),
         format!("{}rivers.html", r.site_url),
+        format!("{}statistik.html", r.site_url),
         format!("{}impressum.html", r.site_url),
         format!("{}datenschutz.html", r.site_url),
     ];
@@ -369,7 +371,15 @@ pub(super) fn publish(
         let id=id(entry);let relative=format!("rivers/{id}.html");let canonical=format!("{}{relative}",r.site_url);urls.push(canonical.clone());
         let wikidata=entry["wikidata_id"].as_str().is_some_and(|s|!s.is_empty());
         let app_url=if wikidata {format!("{}#wikidata={id}",r.site_url)} else {format!("{}#osm={}/{}",r.site_url,if id.starts_with('R') {"relation"} else {"way"},&id[1..])};
-        json!({"river_id":id,"name":entry["name"],"waterbody":entry["entity_kind"]=="waterbody","length":entry["length_km"].as_f64().map(|n|format!("{n:.2}")),"canonical":canonical,"app_url":app_url,"wikidata_url":if wikidata {Some(format!("https://www.wikidata.org/wiki/{id}"))} else {None},"relative_url":relative})
+        let waterbody = entry["entity_kind"] == "waterbody";
+        let area = if waterbody {
+            let model = root.join(format!("waterbodies/{id}/waterbody.json"));
+            fs::metadata(&model).ok().filter(|metadata| metadata.len() <= limit.min(16 * 1024 * 1024))
+                .and_then(|_| fs::read(model).ok())
+                .and_then(|bytes| serde_json::from_slice::<Value>(&bytes).ok())
+                .and_then(|model| model["area_m2"].as_f64())
+        } else { None };
+        json!({"river_id":id,"name":entry["name"],"waterbody":waterbody,"area_m2":area,"length_km":entry["length_km"].as_f64(),"length":entry["length_km"].as_f64().map(|n|format!("{n:.2}")),"canonical":canonical,"app_url":app_url,"wikidata_url":if wikidata {Some(format!("https://www.wikidata.org/wiki/{id}"))} else {None},"relative_url":relative})
     }).collect::<Vec<_>>();
     let templates=["index.html","impressum.html","datenschutz.html"].iter().map(|name| {
         let path=root.join(name);let bytes=fs::read(&path).map_err(|e|e.to_string())?;
