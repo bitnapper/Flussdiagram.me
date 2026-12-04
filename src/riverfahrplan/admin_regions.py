@@ -37,7 +37,7 @@ def parse_regions(catalogue):
 
 
 def fetch_regions():
-    request = Request(INDEX_URL, headers={'User-Agent': 'riverfahrplan-admin (https://github.com/bitnapper/osm-river-fahrplan)'})
+    request = Request(INDEX_URL, headers={'User-Agent': 'riverfahrplan-admin (https://github.com/bitnapper/Flussdiagram.me)'})
     with urlopen(request, timeout=15) as response:
         raw = response.read(MAX_BYTES + 1)
     if len(raw) > MAX_BYTES:
