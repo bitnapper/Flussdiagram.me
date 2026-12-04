@@ -13,9 +13,10 @@ Installiere die Werkzeuge für die Aufgaben, die du auf diesem Rechner ausführs
 | Build-Benachrichtigungen verschicken | `bash` und eingerichtetes `apprise`. Siehe [Benachrichtigungen](notifications.md). |
 | Tests ausführen | `python -m pip install -e '.[dev]'`. JavaScript-Tests benötigen zusätzlich `node`. |
 | Höhenwerkzeuge mit Rasterdaten verwenden | `python -m pip install '.[elevation]'` installiert Rasterio. |
+| Amtliche Einzugsgebiete aus Catchment-DE importieren | `ogr2ogr` aus GDAL für `make catchments` und Builds mit aktiviertem Catchment-DE-Import. |
 | HydroBASINS-Shapefile für die Einzugsgebietsprüfung nach GeoJSON exportieren | `ogr2ogr` aus GDAL und `unzip` zum Entpacken. |
 
-Für den Regionalbuild siehe [Betrieblicher Rust-Build](native-operational-build.md).
+Die [Einrichtung des Regionalbuilds](../REGIONAL.md#einrichtung-im-checkout) führt die Werkzeuge in der benötigten Reihenfolge zusammen.
 
 ## HydroBASINS-Export auf CachyOS und Arch Linux
 
