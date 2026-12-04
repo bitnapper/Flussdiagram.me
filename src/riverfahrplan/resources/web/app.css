@@ -1438,3 +1438,27 @@ h3 {
   font-size: .85em;
   white-space: nowrap;
 }
+
+.site-statistics, .site-statistics-lists {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr));
+  gap: 1rem;
+}
+.site-statistics > div {
+  padding: .85rem;
+  border: 1px solid currentColor;
+  border-radius: .5rem;
+}
+.site-statistics dd {
+  margin: .25rem 0 0;
+  font-size: 1.5rem;
+  font-weight: bold;
+}
+.site-statistics small {
+  display: block;
+  font-size: .85rem;
+  font-weight: normal;
+}
+.site-statistics-lists li span {
+  white-space: nowrap;
+}
