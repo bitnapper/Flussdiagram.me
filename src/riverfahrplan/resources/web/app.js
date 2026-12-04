@@ -98,6 +98,7 @@
     debugMode: false,
     expertMode: false,
     catchmentView: null,
+    catchmentHoverKeys: null,
     catchmentIndexPromise: null,
     requestId: 0
   };
@@ -518,6 +519,11 @@
       ["osm_relation_ids", "relation"]
     ];
     for (const feature of collection.features || []) {
+      if (feature.properties?.feature_type === "main_stem") {
+        const main = index.get("main_stem") || [];
+        main.push(feature);
+        index.set("main_stem", main);
+      }
       if (feature.properties?.feature_type !== "diagram_object") {
         continue;
       }
@@ -761,6 +767,10 @@
   function clearCatchments() {
     state.catchmentView?.destroy();
     state.catchmentView = null;
+    if (state.catchmentHoverKeys !== null && state.catchmentHoverKeys !== undefined) {
+      state.catchmentHoverKeys = null;
+      clearDiagramHighlight();
+    }
     elements.catchmentSection.hidden = true;
     elements.catchmentJump.hidden = true;
     elements.catchmentJump.removeAttribute("aria-current");
@@ -780,6 +790,10 @@
       if (requestId !== state.requestId || state.mode !== "river") return;
       state.catchmentView = window.RIVERFAHRPLAN_CATCHMENTS.create({
         container: elements.catchmentView, map, L, data,
+        onHover(keys) {
+          state.catchmentHoverKeys = keys;
+          updateDiagramHighlight();
+        },
         onSelect(keys) {
           elements.diagram.querySelectorAll(diagramObjectSelector).forEach(node => {
             node.classList.toggle("catchment-selected", osmIdentityKeys(node).some(key => keys.includes(key)));
@@ -797,15 +811,17 @@
 
   function updateDiagramHighlight() {
     clearDiagramHighlight();
-    state.catchmentView?.highlightFor([]);
     const objectElement = state.hoveredDiagramObject || state.focusedDiagramObject;
-    if (!objectElement || state.mode !== "river") {
+    const diagramKeys = osmIdentityKeys(objectElement);
+    state.catchmentView?.highlightFor(diagramKeys);
+    if (state.mode !== "river") {
       return;
     }
-    state.catchmentView?.highlightFor(osmIdentityKeys(objectElement));
     const features = [];
-    for (const key of osmIdentityKeys(objectElement)) {
+    const catchmentKeys = state.catchmentHoverKeys;
+    for (const key of catchmentKeys ?? diagramKeys) {
       for (const feature of state.diagramFeatureIndex.get(key) || []) {
+        if (catchmentKeys && !["LineString", "MultiLineString"].includes(feature.geometry?.type)) continue;
         if (!features.includes(feature)) {
           features.push(feature);
         }

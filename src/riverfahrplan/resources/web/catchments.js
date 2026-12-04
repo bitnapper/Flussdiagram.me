@@ -38,7 +38,7 @@
     ...(part.osm_way_ids || []).map(id => `way/${id}`),
     ...(part.osm_relation_ids || []).map(id => `relation/${id}`)
   ];
-  function create({container, map, L, data, onSelect}) {
+  function create({container, map, L, data, onSelect, onHover}) {
     const model = normalise(data);
     container.replaceChildren();
     const format = value => value.toLocaleString('de-DE', {maximumFractionDigits: 1});
@@ -92,7 +92,8 @@
     if (data.removed_overlap_km2 > 0) {
       container.append(make('p', `Kleine Grenzüberlappungen bereinigt: ${data.removed_overlap_km2.toLocaleString('de-DE', {maximumFractionDigits:6})} km².`, 'metadata-note'));
     }
-    let active = null;
+    let active = null, hovered = null, focused = null, diagramPart = null;
+    const preview = () => hovered?.part || focused;
     const layers = new Map(), buttons = new Map(), sectors = new Map();
     const svgNode = (tag, attrs, text) => {
       const node = document.createElementNS(NS, tag);
@@ -114,6 +115,18 @@
       button.setAttribute('aria-pressed', 'false');
       const swatch = make('span', undefined, 'catchment-swatch'); swatch.style.backgroundColor = part.color; swatch.setAttribute('aria-hidden', 'true');
       button.append(swatch, make('span', part.name || part.part_id), make('span', `${format(part.area_km2)} km² · ${format(fraction*100)} %`, 'catchment-value'));
+      function bindHover(target, listen, enter, leave) {
+        listen(enter, () => { hovered = {target, part}; paintPreview(); });
+        listen(leave, () => {
+          if (hovered?.target !== target) return;
+          hovered = null;
+          paintPreview();
+        });
+      }
+      bindHover(button, button.addEventListener.bind(button), 'pointerenter', 'pointerleave');
+      bindHover(sector, sector.addEventListener.bind(sector), 'pointerenter', 'pointerleave');
+      button.addEventListener('focus', () => { focused = part; paintPreview(); });
+      button.addEventListener('blur', () => { focused = null; paintPreview(); });
       button.addEventListener('click', () => select(part));
       buttons.set(part.part_id, button); list.append(button);
       const layer = L.geoJSON(part.feature, {
@@ -122,6 +135,7 @@
       }).addTo(map);
       layer.bringToBack();
       layer.bindTooltip(make('span', `${part.name || part.part_id} · ${format(part.area_km2)} km²`));
+      bindHover(layer, layer.on.bind(layer), 'mouseover', 'mouseout');
       layer.on('click', () => select(part)); layers.set(part.part_id, layer);
     }
     list.append(fit);
@@ -131,12 +145,19 @@
       fit.setAttribute('aria-pressed', String(!selected));
       detail.hidden = !selected;
       detail.textContent = selected ? `${selected.name || selected.part_id} · ${format(selected.area_km2)} km² · ${format(selected.area_km2/model.total*100)} % der vorliegenden Fläche` : '';
+      const highlighted = preview() || selected;
       for (const part of model.parts) {
         const chosen = selected?.part_id === part.part_id;
         buttons.get(part.part_id).setAttribute('aria-pressed', String(chosen));
-        sectors.get(part.part_id).setAttribute('opacity', selected && !chosen ? '0.3' : '1');
-        layers.get(part.part_id).setStyle(chosen ? selectedStyle : selected ? backgroundStyle : overviewStyle);
+        const emphasized = highlighted?.part_id === part.part_id;
+        sectors.get(part.part_id).setAttribute('opacity', highlighted && !emphasized ? '0.3' : '1');
+        layers.get(part.part_id).setStyle(emphasized ? selectedStyle : highlighted ? backgroundStyle : overviewStyle);
       }
+    }
+    function paintPreview() {
+      const part = preview();
+      paint(diagramPart || active);
+      onHover?.(part ? (part.role === 'other' ? ['main_stem'] : keys(part)) : null);
     }
     function select(part) {
       active = part; paint(part);
@@ -155,7 +176,8 @@
     return {
       highlightFor(identities) {
         const match = model.parts.find(part => keys(part).some(key => identities.includes(key)));
-        paint(match || active);
+        diagramPart = match || null;
+        paint(diagramPart || active);
       },
       destroy() { layers.forEach(layer => layer.remove()); container.replaceChildren(); }
     };
