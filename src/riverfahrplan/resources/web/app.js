@@ -1227,6 +1227,7 @@
     }
     addMetadataRow(elements.riverMetadata, "Länge", metadataApi.formatCalculatedKilometres(river.main_length_km));
     addMetadataRow(elements.riverMetadata, "Quelle", sourceDescription(river));
+    renderRiverElevations(river);
     addMetadataRow(elements.riverMetadata, "Erfasste Wegpunkte", river.events.length);
     if (river.branches.length) {
       const sides = { left: 0, right: 0, unknown: 0 };
@@ -1404,6 +1405,39 @@
     return `${formatNumber(entry.cubicMetres, 3)} m³`;
   }
 
+  function renderRiverElevations(river, facts) {
+    elements.riverMetadata.querySelectorAll(".river-elevation").forEach(node => node.remove());
+    const {source, mouth, difference, gradient} = metadataApi.riverElevations(river, facts);
+    const altitude = value => value ? `${formatNumber(value.metres)} m · ${value.source}` : null;
+    const rows = [
+      ["Quellhöhe", altitude(source)],
+      ["Mündungshöhe", altitude(mouth)],
+      ["Höhenunterschied", difference === null ? null : `${formatNumber(difference)} m`],
+      ["Mittleres Gefälle", gradient === null ? null : `${formatNumber(gradient)} ‰`]
+    ];
+    for (const [label, value] of rows) {
+      if (value === null) continue;
+      addMetadataRow(elements.riverMetadata, label, value);
+      elements.riverMetadata.lastElementChild.classList.add("river-elevation");
+      elements.riverMetadata.lastElementChild.previousElementSibling.classList.add("river-elevation");
+    }
+  }
+
+  async function renderDrainageChain(river, data, requestId) {
+    elements.riverMetadata.querySelectorAll(".drainage-chain").forEach(node => node.remove());
+    const isCurrent = () => requestId === state.requestId && state.selectedRiver === river;
+    const chain = await wikidataClient.loadDrainage(data.qid, data.facts.mouths, isCurrent);
+    if (!isCurrent() || !chain.length) return;
+    const links = document.createDocumentFragment();
+    chain.forEach(({label, url}, index) => {
+      if (index) links.append(" → ");
+      links.append(externalLink(url, label));
+    });
+    addMetadataRow(elements.riverMetadata, "Abfluss über", links);
+    elements.riverMetadata.lastElementChild.classList.add("drainage-chain");
+    elements.riverMetadata.lastElementChild.previousElementSibling.classList.add("drainage-chain");
+  }
+
   function renderWikidataMeasurements(facts, river) {
     elements.riverMetadata.querySelectorAll(".wikidata-measurement, .water-measurement").forEach(node => node.remove());
     const timeUnits = {Q11574:"s",Q7727:"min",Q25235:"h",Q573:"Tage",Q5151:"Monate",Q577:"Jahre"};
@@ -1417,6 +1451,8 @@
     if (river.entity_kind === "waterbody" && Number.isFinite(river.perimeter_m)) perimeters.push({kilometres:river.perimeter_m/1000,resolution:0,calculated:true});
     const rows = [
       ["Einzugsgebiet", facts?.watershedAreas || [], formatArea, "squareMetres"],
+      ["Abflussmenge", (facts?.discharges || []).filter(value => Number.isFinite(value.cubicMetresPerSecond) && value.cubicMetresPerSecond >= 0),
+        value => `${formatNumber(value.cubicMetresPerSecond, 3)} m³/s`, "cubicMetresPerSecond"],
       ["Wassererneuerungszeit", facts?.residenceTimes || [], entry => `${formatNumber(entry.amount)} ${timeUnits[entry.unitQid] || entry.unitQid || "unbekannte Einheit"}`, "amount"],
       ["Länge", lengths, length, "kilometres"],
       ["Vertikale Tiefe", facts?.depths || [], entry => entry.metres === null ? `${formatNumber(entry.amount)} ${entry.unitQid || "unbekannte Einheit"}` : `${formatNumber(entry.metres, 9)} m`, "metres"],
@@ -2347,6 +2383,10 @@
     renderWikidataIdentifiers(river, data.facts);
     loadWikidataImage(river, data.facts, requestId);
     renderWikidataMeasurements(data.facts, river);
+    if (river.entity_kind !== "waterbody") {
+      renderRiverElevations(river, data.facts);
+      void renderDrainageChain(river, data, requestId);
+    }
     elements.wikidataMetadata.append(
       note,
       renderMetadataLinks(data),

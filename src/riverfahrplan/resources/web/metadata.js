@@ -370,6 +370,36 @@
     });
   }
 
+  const elevationUnits = {Q11573: 1, Q828224: 1000, Q3710: .3048};
+
+  function endpointElevations(entity, property) {
+    const qualifiers = bestStatements(entity, property).flatMap(statement =>
+      statement.qualifiers?.P2044 || []);
+    return measurementClaims({claims: {P2044: qualifiers.map(mainsnak => ({mainsnak}))}},
+      "P2044", elevationUnits, "metres").map(value => value.metres);
+  }
+
+  function riverElevations(river, facts = {}) {
+    function endpoint(id, alternatives) {
+      const records = (river.metadata?.osm_objects || []).filter(record =>
+        record.object_type === "node" && record.osm_id === id);
+      const osm = [...new Set(records.map(record =>
+        parseOsmMeasurement(record.tags?.ele, "length")).filter(Number.isFinite))];
+      if (osm.length === 1) return {metres: osm[0], source: "OSM"};
+      if (osm.length > 1) return null;
+      const wikidata = [...new Set(alternatives.filter(Number.isFinite))];
+      return wikidata.length === 1 ? {metres: wikidata[0], source: "Wikidata"} : null;
+    }
+    const source = endpoint(river.source_node_id, facts.sourceElevations || []);
+    const mouth = endpoint(river.mouth_node_id, facts.mouthElevations || []);
+    const difference = source && mouth && source.metres >= mouth.metres
+      ? source.metres - mouth.metres : null;
+    const length = river.main_length_km;
+    const gradient = difference !== null && Number.isFinite(length) && length > 0
+      ? difference / length : null;
+    return {source, mouth, difference, gradient};
+  }
+
   function osmIdClaims(entity, property) {
     const valid = bestStatements(entity, property).filter(statement =>
       typeof statement.mainsnak.datavalue.value === "string" &&
@@ -710,7 +740,11 @@
         lengths: quantityClaims(entity, "P2043"),
         serviceDates: timeClaims(entity, "P729"),
         inceptionDates: timeClaims(entity, "P571"),
-        elevations: measurementClaims(entity, "P2044", {Q11573:1,Q828224:1000,Q3710:.3048}, "metres"),
+        elevations: measurementClaims(entity, "P2044", elevationUnits, "metres"),
+        sourceElevations: endpointElevations(entity, "P885"),
+        mouthElevations: endpointElevations(entity, "P403"),
+        discharges: measurementClaims(entity, "P2225",
+          {Q794261: 1, Q5196162: .3048 ** 3, Q61996348: .001}, "cubicMetresPerSecond"),
         operators: itemFacts(entity, "P137"),
         heritageDesignations: itemFacts(entity, "P1435"),
         osmRelationIds: osmIdClaims(entity, "P402"),
@@ -1065,7 +1099,7 @@
     const endpoint = options.endpoint;
     const languages = options.languages;
     const fetchImpl = options.fetchImpl || root.fetch.bind(root);
-    const cache = new Map();
+    const cache = new Map(), receivers = new Map();
 
     function requestUrl(ids, props) {
       const url = new URL(endpoint);
@@ -1115,6 +1149,12 @@
               relatedIds,
               "labels|claims|info|sitelinks/urls"
             ));
+            for (const mouth of data.facts.mouths) {
+              const entity = payload.entities?.[mouth.qid];
+              if (entity && !Object.hasOwn(entity, "missing") && !receivers.has(mouth.qid)) {
+                receivers.set(mouth.qid, Promise.resolve(entity));
+              }
+            }
             return applyRelatedEntities(data, payload, languages, options.browserLanguages || languages);
           } catch (error) {
             return data;
@@ -1130,7 +1170,39 @@
       return request;
     }
 
-    return { load, languages };
+    async function loadDrainage(qid, mouths, isCurrent = () => true) {
+      const visited = new Set([qid]);
+      const chain = [];
+      let candidates = mouths;
+      while (chain.length < 20 && candidates.length === 1 && isCurrent()) {
+        const {qid: receiver, label} = candidates[0];
+        if (!/^Q[1-9]\d*$/.test(receiver) || visited.has(receiver)) break;
+        visited.add(receiver);
+        const item = {label, url: `https://www.wikidata.org/wiki/${receiver}`};
+        chain.push(item);
+        if (!receivers.has(receiver)) {
+          const request = requestJson(requestUrl([receiver], "labels|claims|sitelinks/urls"))
+            .then(payload => {
+              const entity = payload.entities?.[receiver];
+              if (!entity || Object.hasOwn(entity, "missing")) throw new Error("Unbekanntes Mündungsgewässer");
+              return entity;
+            })
+            .catch(error => { receivers.delete(receiver); throw error; });
+          receivers.set(receiver, request);
+        }
+        try {
+          const entity = await receivers.get(receiver);
+          item.label = preferredLabel(entity, languages, receiver);
+          item.url = operatorUrl(entity, receiver, languages);
+          candidates = itemFacts(entity, "P403");
+        } catch {
+          break;
+        }
+      }
+      return chain;
+    }
+
+    return { load, loadDrainage, languages };
   }
 
   root.RIVERFAHRPLAN_METADATA = {
@@ -1138,6 +1210,7 @@
     operatorFactRow,
     osmRelationFactRow,
     mergeMeasurements,
+    riverElevations,
     formatCalculatedKilometres,
     parseOsmMeasurement,
     compareMeasurements,
