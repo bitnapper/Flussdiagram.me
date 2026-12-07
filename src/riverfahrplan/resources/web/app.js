@@ -87,6 +87,7 @@
     focusedDiagramObject: null,
     selectedRiver: null,
     wikidataQaFindings: [],
+    wikidataDibavodIds: null,
     wikidataOperators: [],
     selectedGeometry: null,
     selectedObject: null,
@@ -1213,6 +1214,7 @@
     for (const { name, entries } of osmSwissWaterbodyIdentifiers(river)) {
       addMetadataRow(elements.riverIdentifiers, `${name} · OSM`, waterbodyIdentifierCell(entries));
     }
+    renderDibavodIdentifier(river, null);
     if (river.entity_kind === "waterbody") {
       addMetadataRow(elements.riverMetadata, "Gewässertyp", sourceKindLabel(river.waterbody_kind));
       const waterArea = formatWaterArea(river.area_m2);
@@ -1555,6 +1557,35 @@
       list.append(item);
     });
     return list;
+  }
+
+  function dibavodComparison(river, wikidataIds) {
+    // Older Wikidata imports stored integer IDs with a decimal zero suffix.
+    const normalize = value => value.trim().replace(/^(\d+)\.0+$/, "$1");
+    const entries = osmMetadataObjects(river, "main")
+      .filter(record => ["way", "relation"].includes(record.object_type))
+      .flatMap(record => (record.tags?.["dibavod:id"] || "").split(";")
+        .map(value => value.trim()).filter(Boolean)
+        .map(value => ({ key: "dibavod:id", value, record })));
+    const osm = new Set(entries.map(({ value }) => normalize(value)));
+    const wikidata = new Set((wikidataIds || []).map(normalize).filter(Boolean));
+    const values = [...new Set([...osm, ...wikidata])].map(value => ({
+      value, osm: osm.has(value), wikidata: wikidata.has(value)
+    }));
+    return { entries, values };
+  }
+
+  function renderDibavodIdentifier(river, wikidataIds) {
+    const list = elements.riverIdentifiers;
+    list.querySelectorAll(".dibavod-identifier").forEach(node => node.remove());
+    const { values } = dibavodComparison(river, wikidataIds);
+    if (!values.length) return;
+    const valueList = metadataValueList(values, entry => document.createTextNode(
+      `${entry.value} (${[entry.osm && "OSM", entry.wikidata && "Wikidata"].filter(Boolean).join(" / ")})`
+    ));
+    const start = list.children.length;
+    addMetadataRow(list, "DIBAVOD-ID (Tschechien)", valueList);
+    Array.from(list.children).slice(start).forEach(node => node.classList.add("dibavod-identifier"));
   }
 
   function osmSwissWaterbodyIdentifiers(river) {
@@ -2444,6 +2475,7 @@
 
   function renderWikidataResult(river, data, requestId) {
     state.wikidataOperators = data.facts.operators;
+    state.wikidataDibavodIds = data.facts.dibavodIds || [];
     state.wikidataAreaMissing = data.facts.watershedAreas?.length === 0;
     state.wikidataQaFindings = river.entity_kind === "waterbody" ? [] :
       data.missingWaterwayStatements.map(({property, label}) => ({
@@ -2471,6 +2503,7 @@
       renderNameComparison(osmEntries, data.names)
     );
     renderWikidataIdentifiers(river, data.facts);
+    renderDibavodIdentifier(river, state.wikidataDibavodIds);
     loadWikidataImage(river, data.facts, requestId);
     renderWikidataMeasurements(data.facts, river);
     if (river.entity_kind !== "waterbody") {
@@ -2616,6 +2649,26 @@
       const heading = document.createElement("h4");
       heading.textContent = name;
       elements.debugFindings.append(heading, osmComparisonCell(entries));
+    }
+    const dibavod = dibavodComparison(river, state.wikidataDibavodIds);
+    if (dibavod.values.length) {
+      const heading = document.createElement("h4");
+      heading.textContent = "DIBAVOD-ID (Tschechien)";
+      const status = document.createElement("p");
+      const hasOsm = dibavod.entries.length > 0;
+      const hasWikidata = dibavod.values.some(entry => entry.wikidata);
+      status.textContent = state.wikidataDibavodIds === null
+        ? "Wikidata-Abgleich fehlt"
+        : !hasOsm ? "Nur in Wikidata" : !hasWikidata ? "Nur in OSM"
+          : dibavod.values.every(entry => entry.osm && entry.wikidata)
+            ? "OSM und Wikidata stimmen überein" : "OSM und Wikidata weichen ab";
+      elements.debugFindings.append(heading, status);
+      if (hasOsm) elements.debugFindings.append(osmComparisonCell(dibavod.entries));
+      if (hasWikidata) {
+        const link = wikidataLink(river.wikidata_id, `P7227: ${state.wikidataDibavodIds.join(", ")}`);
+        link.href += "#P7227";
+        elements.debugFindings.append(link);
+      }
     }
     if (!findings.length) {
       const empty = document.createElement("p");
@@ -2981,6 +3034,7 @@
     state.selectedRiverId = qid;
     state.selectedRiver = null;
     state.wikidataQaFindings = [];
+    state.wikidataDibavodIds = null;
     state.wikidataAreaMissing = false;
     state.wikidataOperators = [];
     state.selectedGeometry = null;
@@ -3078,6 +3132,7 @@
     clearQaLayer();
     state.selectedRiver = null;
     state.wikidataQaFindings = [];
+    state.wikidataDibavodIds = null;
     state.wikidataAreaMissing = false;
     state.wikidataOperators = [];
     state.selectedGeometry = null;
