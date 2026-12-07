@@ -821,6 +821,7 @@ const context = {
 vm.createContext(context);
 vm.runInContext([
   'displayedOsmWayIds', 'renderRiverMetadata', 'addFactRow', 'directTributaryCount',
+  'osmMetadataObjects', 'osmSwissWaterbodyIdentifiers',
   'throughWaterbodyCount', 'administrativeAreaCell', 'renderFactComparison',
   'appendStructuredFactRow', 'appendFlowFactRows', 'formatFactLength', 'lengthFactResult',
 ].map(extract).join('\n'), context);
@@ -833,6 +834,17 @@ function branchRow(branches) {
 assert.equal(branchRow([]), undefined);
 assert.deepEqual(branchRow([{side: 'left'}, {}]),
                  ['Nebengewässer', '2 (links: 1, rechts: 0, Seite unbekannt: 1)']);
+
+context.waterbodyIdentifierCell = entries => Array.from(new Set(entries.map(entry => entry.value))).join(', ');
+context.renderRiverMetadata({}, {...river, metadata: {osm_objects: [
+  {object_type: 'way', roles: ['main'], tags: {'ref:gewiss': '001;002'}},
+  {object_type: 'relation', roles: ['main'], tags: {'ref:gewiss': '001', 'ref:gwlnr': 'CH0000010000'}},
+  {object_type: 'way', roles: ['tributary'], tags: {'ref:gewiss': '999'}},
+]}});
+assert.deepEqual(elements.riverIdentifiers.children, [
+  ['GEWISS (Schweiz) · OSM', '001, 002'],
+  ['GWLNR (Schweiz) · OSM', 'CH0000010000'],
+]);
 
 function countRows(model, facts) {
   const comparison = context.renderFactComparison(model, facts);

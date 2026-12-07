@@ -1210,6 +1210,9 @@
         waterbodyIdentifierCell(osmWaterbodyIds)
       );
     }
+    for (const { name, entries } of osmSwissWaterbodyIdentifiers(river)) {
+      addMetadataRow(elements.riverIdentifiers, `${name} · OSM`, waterbodyIdentifierCell(entries));
+    }
     if (river.entity_kind === "waterbody") {
       addMetadataRow(elements.riverMetadata, "Gewässertyp", sourceKindLabel(river.waterbody_kind));
       const waterArea = formatWaterArea(river.area_m2);
@@ -1552,6 +1555,18 @@
       list.append(item);
     });
     return list;
+  }
+
+  function osmSwissWaterbodyIdentifiers(river) {
+    const records = osmMetadataObjects(river, "main").filter(record =>
+      ["way", "relation"].includes(record.object_type));
+    return [["ref:gewiss", "GEWISS (Schweiz)"], ["ref:gwlnr", "GWLNR (Schweiz)"]]
+      .map(([key, name]) => ({
+        name,
+        entries: records.flatMap(record => (record.tags?.[key] || "").split(";")
+          .map(value => value.trim()).filter(Boolean).map(value => ({ key, value, record })))
+      }))
+      .filter(({ entries }) => entries.length);
   }
 
   function waterbodyIdentifierCell(identifiers) {
@@ -2597,16 +2612,10 @@
   function renderDebugFindings(river) {
     const findings = riverQaFindings(river);
     elements.debugFindings.replaceChildren();
-    const records = osmMetadataObjects(river, "main").filter(record =>
-      ["way", "relation"].includes(record.object_type));
-    for (const [key, name] of [["ref:gewiss", "GEWISS (Schweiz)"], ["ref:gwlnr", "GWLNR (Schweiz)"]]) {
-      const entries = records.flatMap(record => (record.tags?.[key] || "").split(";")
-        .map(value => value.trim()).filter(Boolean).map(value => ({key, value, record})));
-      if (entries.length) {
-        const heading = document.createElement("h4");
-        heading.textContent = name;
-        elements.debugFindings.append(heading, osmComparisonCell(entries));
-      }
+    for (const { name, entries } of osmSwissWaterbodyIdentifiers(river)) {
+      const heading = document.createElement("h4");
+      heading.textContent = name;
+      elements.debugFindings.append(heading, osmComparisonCell(entries));
     }
     if (!findings.length) {
       const empty = document.createElement("p");
