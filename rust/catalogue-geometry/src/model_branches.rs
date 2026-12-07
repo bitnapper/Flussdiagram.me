@@ -97,6 +97,56 @@ pub(crate) fn memberships(data: &pbf::Imported) -> Result<BTreeMap<i64, Vec<i64>
     }
     Ok(index)
 }
+// Preserve the connector between a tributary of a side stream and its
+// separately mapped downstream reach at the main stem.
+fn retain_culvert_connections(data: &pbf::Imported, branches: &mut [Value]) {
+    let contacts: HashSet<_> = branches.iter()
+        .filter(|branch| branch["kind"] == "side_stream")
+        .filter_map(|branch| branch["side_tributaries"].as_array())
+        .flatten()
+        .filter(|child| child["kind"] == "tributary")
+        .filter_map(|child| Some((child["relation_id"].as_i64()?, child["junction_node_id"].as_i64()?)))
+        .collect();
+    if contacts.is_empty() {
+        return;
+    }
+    for branch in branches.iter_mut().filter(|branch| branch["kind"] == "tributary") {
+        let Some(relation_id) = branch["relation_id"].as_i64() else { continue };
+        let Some(relation) = data.relations.get(&relation_id) else { continue };
+        let Some(path) = branch["path_node_ids"].as_array() else { continue };
+        let Some(mouth) = branch["junction_node_id"].as_i64() else { continue };
+        let mut path = path.clone();
+        if path.first().and_then(Value::as_i64) == Some(mouth) {
+            path.reverse();
+        }
+        let Some(upstream) = path.first().and_then(Value::as_i64) else { continue };
+        if path.last().and_then(Value::as_i64) != Some(mouth) || upstream == mouth {
+            continue;
+        }
+        let candidates: std::collections::BTreeSet<_> = relation.members.iter()
+            .filter(|member| member.kind == "way" && matches!(member.role.as_deref().unwrap_or(""), "" | "main_stream"))
+            .filter_map(|member| member.r#ref)
+            .filter(|id| data.ways.get(id).is_some_and(|way| {
+                raw::tag(&way.tags, "tunnel") == "culvert"
+                    && way.nodes.first().is_some_and(|node| contacts.contains(&(relation_id, *node)))
+                    && way.nodes.last() == Some(&upstream)
+            }))
+            .collect();
+        if let Some(connector) = candidates.first().filter(|_| candidates.len() == 1) {
+            let prefix = &data.ways[connector].nodes;
+            if prefix[..prefix.len() - 1].iter().any(|node| path.contains(&json!(node))) {
+                continue;
+            }
+            let mut extended: Vec<_> = prefix[..prefix.len() - 1].iter().map(|node| json!(node)).collect();
+            extended.extend(path);
+            branch["path_node_ids"] = json!(extended);
+            if let Some(ways) = branch["way_ids"].as_array_mut() {
+                ways.push(json!(connector));
+            }
+        }
+    }
+}
+
 pub(crate) enum ModelInput {
     CallerSupplied,
     BuildBatch,
@@ -214,6 +264,7 @@ pub(crate) fn build(
     } else {
         crate::model_side_features::attach(data, state, &c, &mut branches, &mut flagger)?;
     }
+    retain_culvert_connections(data, &mut branches);
     let mut main_runs = underground(None)?;
     Ok(crate::worker_protocol::model_fields([
         ("branches", Value::Array(branches)),
@@ -227,4 +278,39 @@ pub(crate) fn build(
         ),
         ("underground_main_sections", main_runs["sections"].take()),
     ]))
+}
+
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn keeps_only_the_culvert_linking_same_relation_at_side_stream() {
+        let data = pbf::Imported {
+            nodes: Default::default(),
+            ways: [(10, serde_json::from_value(json!({
+                "id": 10, "nodes": [1, 2, 3], "tags": {"tunnel": "culvert"}, "name_key": ""
+            })).unwrap())].into(),
+            relations: [(20, serde_json::from_value(json!({
+                "id": 20, "tags": {}, "members": [{"type": "way", "ref": 10, "role": "main_stream"}]
+            })).unwrap())].into(),
+            node_tags: Default::default(),
+            tag_orders: None,
+            order: None,
+        };
+        let mut branches = [
+            json!({"kind":"side_stream","side_tributaries":[
+                {"kind":"tributary","relation_id":20,"junction_node_id":1}
+            ]}),
+            json!({"kind":"tributary","relation_id":20,"junction_node_id":4,
+                "path_node_ids":[3,4],"way_ids":[11]}),
+            json!({"kind":"tributary","relation_id":21,"junction_node_id":4,
+                "path_node_ids":[3,4],"way_ids":[12]}),
+        ];
+        retain_culvert_connections(&data, &mut branches);
+        assert_eq!(branches[1]["path_node_ids"], json!([1, 2, 3, 4]));
+        assert_eq!(branches[1]["way_ids"], json!([11, 10]));
+        assert_eq!(branches[2]["path_node_ids"], json!([3, 4]));
+    }
 }

@@ -365,6 +365,21 @@ pub(crate) fn run(r: &Request) -> Result<Value, String> {
         .iter()
         .map(|i| all_e[i.as_u64().unwrap() as usize])
         .collect();
+    let continuations: Vec<_> = vb.iter().map(|branch| {
+        let relation = &branch["relation_id"];
+        let upstream = arr(branch, "path_node_ids").first().copied();
+        if text(branch, "kind") != "tributary" || relation.is_null() || upstream.is_none() {
+            return None;
+        }
+        let mut matches = vb.iter().enumerate()
+            .filter(|(_, parent)| text(parent, "kind") == "side_stream" && present(&parent["rejoin_km"]))
+            .flat_map(|(index, parent)| arr(parent, "side_tributaries").into_iter().map(move |child| (index, child)))
+            .filter(|(_, child)| text(child, "kind") == "tributary" && &child["relation_id"] == relation
+                && upstream == Some(&child["junction_node_id"]) && child["side_route_index"].is_null()
+                && visible(child, r));
+        let target = matches.next();
+        target.filter(|_| matches.next().is_none())
+    }).collect();
     let main = num(m, "main_length_km")?;
     let branch_length = num(&r.layout, "branch_length")?;
     let half = num(&r.layout, "mouth_receiver_half_width")?;
@@ -406,7 +421,7 @@ pub(crate) fn run(r: &Request) -> Result<Value, String> {
         }
     }
     let mut fallback = -1;
-    for b in &vb {
+    for (index, b) in vb.iter().enumerate() {
         let sign = side(b, fallback);
         fallback *= -1;
         let side_stream = text(b, "kind") == "side_stream" && present(&b["rejoin_km"]);
@@ -447,6 +462,7 @@ pub(crate) fn run(r: &Request) -> Result<Value, String> {
             side_stream || outgoing(b),
             if (text(b, "kind") == "side_stream" && text(b, "label").is_empty() && !r.debug)
                 || (through && owner.as_ref() != Some(&b["way_id"]))
+                || continuations[index].is_some()
             {
                 Vec::new()
             } else {
@@ -1130,17 +1146,24 @@ pub(crate) fn run(r: &Request) -> Result<Value, String> {
     );
     result["branch_geometry"] = json!(vb
         .iter()
-        .map(|b| {
+        .zip(&continuations)
+        .map(|(b, continuation)| {
             let label = finalized
                 .iter()
                 .find(|l| l.key == json!(["branch", b["way_id"]]))
                 .ok_or("missing native branch label")?;
+            let endpoint = if let Some((parent, child)) = continuation {
+                let sign = get_number(&signs, &vb[*parent]["way_id"])?;
+                (x + sign * branch_length, geometry.y(num(child, "junction_km")?), 0.)
+            } else {
+                (label.outer_x, label.outer_y, label.origin_x)
+            };
             let lines = crate::river_svg::metro_branch(
                 b,
                 &r.layout,
                 x,
                 get_number(&signs, &b["way_id"])?,
-                (label.outer_x, label.outer_y, label.origin_x),
+                endpoint,
                 !finalized.iter().any(|other| {
                     other.key[0] == "branch" && other.km == label.km
                         && other.sign == label.sign && other.outgoing == label.outgoing
