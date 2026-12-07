@@ -1164,6 +1164,7 @@ pub(crate) fn run(r: &Request) -> Result<Value, String> {
                 x,
                 get_number(&signs, &b["way_id"])?,
                 endpoint,
+                continuation.is_some(),
                 !finalized.iter().any(|other| {
                     other.key[0] == "branch" && other.km == label.km
                         && other.sign == label.sign && other.outgoing == label.outgoing
