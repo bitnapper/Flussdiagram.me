@@ -451,12 +451,29 @@ fn metro_path(segments: impl IntoIterator<Item = MetroSegment>) -> String {
     pieces.join(" ")
 }
 
+// Keep the incoming slope on both ends even when the junction rows are
+// farther apart than a single diagonal can span.
+fn continuation_points(main: Point, side: Point) -> [Point; 4] {
+    let slope = 30_f64.to_radians().tan();
+    let half_width = (side.0 - main.0).abs() / 2.;
+    let rise = main.1 - side.1;
+    let run = if rise > 0. {
+        half_width.min(rise / (2. * slope))
+    } else {
+        half_width
+    };
+    let dx = run.copysign(side.0 - main.0);
+    let dy = run * slope;
+    [main, (main.0 + dx, main.1 - dy), (side.0 - dx, side.1 + dy), side]
+}
+
 pub(crate) fn metro_branch(
     b: &Value,
     layout: &Value,
     x: f64,
     sign: f64,
     label: (f64, f64, f64),
+    continuation: bool,
     draw_bus_flow: bool,
     y: &impl Fn(f64) -> f64,
 ) -> Result<Vec<String>, String> {
@@ -482,7 +499,12 @@ pub(crate) fn metro_branch(
     let mut side_segments = Vec::new();
     let mut spine_trims = (0., 0.);
     let mut branch_trim = 0.;
-    let path = if side {
+    let continuation_path = continuation.then(|| continuation_points((x, yy), (bx, label.1)));
+    let path = if let Some([a, b, c, d]) = continuation_path {
+        let first = rounded_bend(a, b, c, bend_trim(a, b, c));
+        let second = rounded_bend(b, c, d, bend_trim(b, c, d));
+        format!("M {:.2} {:.2}{first}{second} L {:.2} {:.2}", a.0, a.1, d.0, d.1)
+    } else if side {
         let fallback = vec![
             serde_json::json!({"km":b["junction_km"],"role":"outlet"}),
             serde_json::json!({"km":b["rejoin_km"],"role":"inlet"}),
@@ -642,7 +664,24 @@ pub(crate) fn metro_branch(
         ""
     };
     out.push(format!("<path id=\"branch-path-way-{id}\" class=\"branch branch-{} {network} {fish}\" d=\"{path}\"/>",escape(kind)));
-    if side {
+    if let Some([a, b, c, d]) = continuation_path {
+        let first = bend_trim(a, b, c);
+        let second = bend_trim(b, c, d);
+        let mut phase = 0.;
+        for (i, (start, end, trims)) in [
+            (d, c, (0., second)),
+            (c, b, (second, first)),
+            (b, a, (first, 0.)),
+        ].into_iter().enumerate() {
+            if segment_length(start, end) > 0.02 {
+                out.push(metro_flow(
+                    start, end, trims, &format!("flow-branch-way-{id}-continuation-{i}"),
+                    "flow-indicator-branch", phase,
+                ));
+                phase += segment_length(start, end);
+            }
+        }
+    } else if side {
         for (i, p) in ports.iter().enumerate() {
             if !["inlet", "outlet"].contains(&p.role.as_str()) {
                 continue;
@@ -1837,4 +1876,25 @@ pub(crate) fn event_containers(model: &Value, plan: &Value) -> Result<Value, Str
         result.push(json!([index, [opening, "</g>".to_owned()]]));
     }
     Ok(json!(result))
+}
+
+#[cfg(test)]
+mod continuation_tests {
+    use super::*;
+
+    #[test]
+    fn continuation_uses_standard_inflow_angle_on_both_banks() {
+        let main = (100., 100.);
+        let slope = 30_f64.to_radians().tan();
+        for x in [44., 156.] {
+            for y in [20., 80., 100., 120.] {
+                let side = (x, y);
+                let [a, b, c, d] = continuation_points(main, side);
+                assert_eq!((a, d), (main, side));
+                assert!(((a.1 - b.1) / (b.0 - a.0).abs() - slope).abs() < 1e-12);
+                assert!(((c.1 - d.1) / (d.0 - c.0).abs() - slope).abs() < 1e-12);
+                assert!((b.0 - c.0).abs() < 1e-12 || (b.1 - c.1).abs() < 1e-12);
+            }
+        }
+    }
 }
