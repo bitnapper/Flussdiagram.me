@@ -63,9 +63,9 @@ def identifier_groups(site, qids=()):
             yield identity_fields, rows
 
 
-def dibavod_values(entity):
+def claim_values(entity, property_id):
     values = set()
-    claims = [claim for claim in entity.get("claims", {}).get(PROPERTY, [])
+    claims = [claim for claim in entity.get("claims", {}).get(property_id, [])
               if claim.get("rank") != "deprecated"]
     preferred = [claim for claim in claims if claim.get("rank") == "preferred"]
     for claim in preferred or claims:
@@ -96,7 +96,19 @@ def identifier_rows(site, *, compare=False, qids=()):
         dibavod_rows = [row for row in rows if row["tag"] == DIBAVOD]
         yield from (row for row in rows if row["tag"] != DIBAVOD)
         entity = entities.get(qid)
-        values = dibavod_values(entity) if entity and "missing" not in entity else set()
+        if not entity or "missing" in entity:
+            entity = None
+        if entity:
+            idvt = claim_values(entity, "P12163")
+            if idvt:
+                yield {
+                    **identity, "country": "CZ", "scheme": "IDVT",
+                    "wikidata_property": "P12163",
+                    "wikidata_values": ";".join(sorted(idvt)),
+                    "wikidata_url": f"https://www.wikidata.org/wiki/{qid}#P12163",
+                    "comparison": "not_comparable",
+                }
+        values = claim_values(entity, PROPERTY) if entity else set()
         if not dibavod_rows and not values:
             continue
         osm = {normalize_dibavod(row["value"]) for row in dibavod_rows}
@@ -126,7 +138,7 @@ def identifier_rows(site, *, compare=False, qids=()):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--output", type=Path, help="Build- oder Site-Ordner, standardmäßig BUILD_OUTPUT")
-    parser.add_argument("--wikidata", action="store_true", help="DIBAVOD-Kennungen mit Wikidata abgleichen")
+    parser.add_argument("--wikidata", action="store_true", help="DIBAVOD mit Wikidata abgleichen und vorhandene IDVT ausgeben")
     parser.add_argument("--qid", action="append", default=[], help="Nur dieses Gewässer prüfen (wiederholbar)")
     args = parser.parse_args()
     writer = csv.DictWriter(sys.stdout, FIELDS)
