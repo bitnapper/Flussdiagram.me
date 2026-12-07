@@ -2597,6 +2597,17 @@
   function renderDebugFindings(river) {
     const findings = riverQaFindings(river);
     elements.debugFindings.replaceChildren();
+    const records = osmMetadataObjects(river, "main").filter(record =>
+      ["way", "relation"].includes(record.object_type));
+    for (const [key, name] of [["ref:gewiss", "GEWISS (Schweiz)"], ["ref:gwlnr", "GWLNR (Schweiz)"]]) {
+      const entries = records.flatMap(record => (record.tags?.[key] || "").split(";")
+        .map(value => value.trim()).filter(Boolean).map(value => ({key, value, record})));
+      if (entries.length) {
+        const heading = document.createElement("h4");
+        heading.textContent = name;
+        elements.debugFindings.append(heading, osmComparisonCell(entries));
+      }
+    }
     if (!findings.length) {
       const empty = document.createElement("p");
       empty.className = "debug-empty";
