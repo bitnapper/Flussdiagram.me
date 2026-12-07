@@ -793,6 +793,7 @@
           }, languages, property)),
         panoramaImages: ["P4291", "P4640"].flatMap(property => imageClaims(entity, languages, property)),
         waterbodyIds: stringClaims(entity, "P3866"),
+        dibavodIds: stringClaims(entity, "P7227"),
         drainageCodes: stringClaims(entity, "P1183"),
         residenceTimes: bestStatements(entity, "P3020").flatMap(statement => {
           const value = statement.mainsnak.datavalue.value;

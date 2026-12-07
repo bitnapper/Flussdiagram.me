@@ -807,6 +807,7 @@ const context = {
   addMetadataRow: (list, label, value) => list.append([label, value]),
   sourceDescription: () => '',
   renderRiverElevations: () => {},
+  renderDibavodIdentifier: () => {},
   osmWaterbodyIdentifiers: () => [],
   waterbodyIdentifierCell: () => '—',
   modelSourceFacts: () => [],
@@ -821,7 +822,7 @@ const context = {
 vm.createContext(context);
 vm.runInContext([
   'displayedOsmWayIds', 'renderRiverMetadata', 'addFactRow', 'directTributaryCount',
-  'osmMetadataObjects', 'osmSwissWaterbodyIdentifiers',
+  'osmMetadataObjects', 'osmSwissWaterbodyIdentifiers', 'dibavodComparison',
   'throughWaterbodyCount', 'administrativeAreaCell', 'renderFactComparison',
   'appendStructuredFactRow', 'appendFlowFactRows', 'formatFactLength', 'lengthFactResult',
 ].map(extract).join('\n'), context);
@@ -844,6 +845,16 @@ context.renderRiverMetadata({}, {...river, metadata: {osm_objects: [
 assert.deepEqual(elements.riverIdentifiers.children, [
   ['GEWISS (Schweiz) · OSM', '001, 002'],
   ['GWLNR (Schweiz) · OSM', 'CH0000010000'],
+]);
+
+const czechRiver = {metadata: {osm_objects: [
+  {object_type: 'way', roles: ['main'], tags: {'dibavod:id': '405600000100'}},
+  {object_type: 'way', roles: ['tributary'], tags: {'dibavod:id': '001'}},
+]}};
+const dibavod = context.dibavodComparison(czechRiver, ['405600000100.0', '00042']);
+assert.deepEqual(JSON.parse(JSON.stringify(dibavod.values)), [
+  {value: '405600000100', osm: true, wikidata: true},
+  {value: '00042', osm: false, wikidata: true},
 ]);
 
 function countRows(model, facts) {
@@ -1597,7 +1608,7 @@ const context = {
 };
 for (const name of [
   'osmNameTags',
-  'renderWikidataIdentifiers', 'loadWikidataImage', 'renderWikidataMeasurements',
+  'renderWikidataIdentifiers', 'renderDibavodIdentifier', 'loadWikidataImage', 'renderWikidataMeasurements',
   'renderRiverElevations', 'renderDrainageChain',
   'renderMetadataLinks', 'renderFactComparison',
 ]) context[name] = stub;
