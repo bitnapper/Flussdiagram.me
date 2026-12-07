@@ -1212,7 +1212,8 @@
       );
     }
     for (const { name, entries } of osmSwissWaterbodyIdentifiers(river)) {
-      addMetadataRow(elements.riverIdentifiers, `${name} · OSM`, waterbodyIdentifierCell(entries));
+      const label = entries[0].key === "ref:gwlnr" ? name : `${name} · OSM`;
+      addMetadataRow(elements.riverIdentifiers, label, waterbodyIdentifierCell(entries));
     }
     renderDibavodIdentifier(river, null);
     if (river.entity_kind === "waterbody") {
