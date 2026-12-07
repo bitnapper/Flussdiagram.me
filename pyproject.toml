@@ -19,6 +19,7 @@ dev = ["pytest>=8", "networkx>=3.2"]
 elevation = ["rasterio>=1.3"]
 
 [project.scripts]
+riverfahrplan-waterbody-ids-export = "riverfahrplan.waterbody_ids_export:main"
 riverfahrplan = "riverfahrplan.cli:main"
 riverfahrplan-admin = "riverfahrplan.admin_console:main"
 riverfahrplan-manifest = "riverfahrplan.manifest:main"
