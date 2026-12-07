@@ -684,6 +684,43 @@ h3 {
   cursor: pointer;
 }
 
+.river-data-section > summary {
+  display: flex;
+  align-items: baseline;
+  gap: .65rem;
+  cursor: pointer;
+}
+
+.river-data-section > summary::before {
+  content: "";
+  flex: 0 0 .45rem;
+  height: .45rem;
+  border: solid currentColor;
+  border-width: 0 2px 2px 0;
+  transform: rotate(-45deg);
+}
+
+.river-data-section[open] > summary::before {
+  transform: rotate(45deg);
+}
+
+.river-data-section > summary::-webkit-details-marker {
+  display: none;
+}
+
+.river-data-section > summary:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 3px;
+}
+
+.river-data-section > summary h3 {
+  margin: 0;
+}
+
+.river-data-section[open] > summary {
+  margin-bottom: 1rem;
+}
+
 .metadata-section + .metadata-section {
   border-top: 1px solid var(--line);
 }
