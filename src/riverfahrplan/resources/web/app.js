@@ -2002,6 +2002,7 @@
 
     const details = document.createElement("details");
     const summary = document.createElement("summary");
+    details.className = "metadata-fact-comparison";
     summary.textContent = "Faktenabgleich";
     table.setAttribute("aria-label", summary.textContent);
     table.append(head, body);
