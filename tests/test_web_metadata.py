@@ -844,7 +844,7 @@ context.renderRiverMetadata({}, {...river, metadata: {osm_objects: [
 ]}});
 assert.deepEqual(elements.riverIdentifiers.children, [
   ['GEWISS (Schweiz) · OSM', '001, 002'],
-  ['GWLNR (Schweiz) · OSM', 'CH0000010000'],
+  ['GWLNR (Schweiz)', 'CH0000010000'],
 ]);
 
 const czechRiver = {metadata: {osm_objects: [
