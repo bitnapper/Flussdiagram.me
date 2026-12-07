@@ -697,7 +697,7 @@ Für später ist außerdem Internationalisierung vorgesehen: Zahlenformat und De
 
 ## Dokumentation und Wartung
 
-Alle CLI-Programme erläutern ihre Optionen mit `--help`; separate Manpages werden nicht mehr erzeugt oder installiert. [REGIONAL.md](REGIONAL.md) beschreibt die Einrichtung und den inkrementellen PBF-Build, [WEB.md](WEB.md) die Veröffentlichung. Weitere Themen: [Katalogkacheln](docs/catalogue-tiles.md), [Build-Größe](docs/build-size.md), [Benachrichtigungen](docs/notifications.md), [Metro-Layout](docs/metro-layout.md), [Projektprüfung vom 11. Oktober 2026](docs/project-review-2026-10-11.md), [Rust-Kern-Roadmap](docs/rust-core-roadmap.md) und [Einzugsgebiete](docs/catchments.md).
+Alle CLI-Programme erläutern ihre Optionen mit `--help`; separate Manpages werden nicht mehr erzeugt oder installiert. [REGIONAL.md](REGIONAL.md) beschreibt die Einrichtung und den inkrementellen PBF-Build, [WEB.md](WEB.md) die Veröffentlichung. Weitere Themen: [Katalogkacheln](docs/catalogue-tiles.md), [Build-Größe](docs/build-size.md), [Benachrichtigungen](docs/notifications.md), [Metro-Layout](docs/metro-layout.md), [Projektprüfung vom 11. Oktober 2026](docs/project-review-2026-10-11.md), [Rust-Kern-Roadmap](docs/rust-core-roadmap.md), [Einzugsgebiete](docs/catchments.md) und [Gewässerkennungen](docs/waterbody-identifiers.md).
 
 ### Ein Build in Rust
 
