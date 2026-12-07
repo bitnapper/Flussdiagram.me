@@ -2925,6 +2925,10 @@
     if (!button || button.hidden || elements.riverJumps.hidden || !state.selectedRiver) return;
     const target = diagramJumpTargets(state.selectedRiver)[button.dataset.jump];
     if (!target) return;
+    if (button.dataset.jump === "data") {
+      const section = target.closest("details");
+      if (section) section.open = true;
+    }
     if (!elements.legendButton.hidden && !elements.riverLegend.hidden) setRiverLegendOpen(false);
 
     const header = elements.riverJumps.closest(".river-header");
