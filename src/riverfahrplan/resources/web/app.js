@@ -88,6 +88,7 @@
     selectedRiver: null,
     wikidataQaFindings: [],
     wikidataDibavodIds: null,
+    wikidataIdvtIds: [],
     wikidataOperators: [],
     selectedGeometry: null,
     selectedObject: null,
@@ -2152,11 +2153,16 @@
   }
 
   function renderWikidataIdentifiers(river, facts) {
-    elements.riverIdentifiers.querySelectorAll(".wikidata-drainage-code").forEach(node => node.remove());
+    elements.riverIdentifiers.querySelectorAll(".wikidata-drainage-code, .wikidata-idvt").forEach(node => node.remove());
     if (facts?.drainageCodes?.length) {
       const before = elements.riverIdentifiers.children.length;
       addMetadataRow(elements.riverIdentifiers, "Gewässerkennzahl (Wikidata, P1183)", waterbodyIdentifierCell(facts.drainageCodes));
       Array.from(elements.riverIdentifiers.children).slice(before).forEach(node => node.classList.add("wikidata-drainage-code"));
+    }
+    if (facts?.idvtIds?.length) {
+      const before = elements.riverIdentifiers.children.length;
+      addMetadataRow(elements.riverIdentifiers, "IDVT (Tschechien) · Wikidata", waterbodyIdentifierCell(facts.idvtIds));
+      Array.from(elements.riverIdentifiers.children).slice(before).forEach(node => node.classList.add("wikidata-idvt"));
     }
     const identifiers = facts?.waterbodyIds || [];
     if (!identifiers.length || osmWaterbodyIdentifiers(river).length) {
@@ -2477,6 +2483,7 @@
   function renderWikidataResult(river, data, requestId) {
     state.wikidataOperators = data.facts.operators;
     state.wikidataDibavodIds = data.facts.dibavodIds || [];
+    state.wikidataIdvtIds = data.facts.idvtIds || [];
     state.wikidataAreaMissing = data.facts.watershedAreas?.length === 0;
     state.wikidataQaFindings = river.entity_kind === "waterbody" ? [] :
       data.missingWaterwayStatements.map(({property, label}) => ({
@@ -2650,6 +2657,15 @@
       const heading = document.createElement("h4");
       heading.textContent = name;
       elements.debugFindings.append(heading, osmComparisonCell(entries));
+    }
+    if (state.wikidataIdvtIds.length) {
+      const heading = document.createElement("h4");
+      heading.textContent = "IDVT (Tschechien)";
+      const link = wikidataLink(river.wikidata_id, `P12163: ${state.wikidataIdvtIds.join(", ")}`);
+      link.href += "#P12163";
+      const status = document.createElement("p");
+      status.textContent = "OSM-Zuordnung fehlt · kein Abgleich";
+      elements.debugFindings.append(heading, link, status);
     }
     const dibavod = dibavodComparison(river, state.wikidataDibavodIds);
     if (dibavod.values.length) {
@@ -3036,6 +3052,7 @@
     state.selectedRiver = null;
     state.wikidataQaFindings = [];
     state.wikidataDibavodIds = null;
+    state.wikidataIdvtIds = [];
     state.wikidataAreaMissing = false;
     state.wikidataOperators = [];
     state.selectedGeometry = null;
@@ -3134,6 +3151,7 @@
     state.selectedRiver = null;
     state.wikidataQaFindings = [];
     state.wikidataDibavodIds = null;
+    state.wikidataIdvtIds = [];
     state.wikidataAreaMissing = false;
     state.wikidataOperators = [];
     state.selectedGeometry = null;
