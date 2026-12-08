@@ -1582,9 +1582,12 @@
     list.querySelectorAll(".dibavod-identifier").forEach(node => node.remove());
     const { values } = dibavodComparison(river, wikidataIds);
     if (!values.length) return;
-    const valueList = metadataValueList(values, entry => document.createTextNode(
-      `${entry.value} (${[entry.osm && "OSM", entry.wikidata && "Wikidata"].filter(Boolean).join(" / ")})`
-    ));
+    const valueList = metadataValueList(values, entry => {
+      const value = entry.osm ? valueWithSource(entry.value, "OSM") : entry.value;
+      return entry.wikidata
+        ? valueWithSource(value, "Wikidata", `https://www.wikidata.org/wiki/${river.wikidata_id}#P7227`)
+        : value;
+    });
     const start = list.children.length;
     addMetadataRow(list, "DIBAVOD-ID (Tschechien)", valueList);
     Array.from(list.children).slice(start).forEach(node => node.classList.add("dibavod-identifier"));
@@ -2161,7 +2164,9 @@
     }
     if (facts?.idvtIds?.length) {
       const before = elements.riverIdentifiers.children.length;
-      addMetadataRow(elements.riverIdentifiers, "IDVT (Tschechien) · Wikidata", waterbodyIdentifierCell(facts.idvtIds));
+      const values = metadataValueList([...new Set(facts.idvtIds)], value =>
+        valueWithSource(value, "Wikidata", `https://www.wikidata.org/wiki/${river.wikidata_id}#P12163`));
+      addMetadataRow(elements.riverIdentifiers, "IDVT (Tschechien)", values);
       Array.from(elements.riverIdentifiers.children).slice(before).forEach(node => node.classList.add("wikidata-idvt"));
     }
     const identifiers = facts?.waterbodyIds || [];
