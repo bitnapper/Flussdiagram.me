@@ -298,8 +298,22 @@ fn statistics(r: &Request, records: impl Iterator<Item = usize>, legal: &str) ->
   <title>Flussdiagram.me in Zahlen</title>
 </head>
 <body class="legal-page">
+  <header class="site-header">
+    <div>
+      <p class="eyebrow">Privates, nicht-kommerzielles Projekt</p>
+      <a class="site-title" href="./">
+        <span class="site-tagline">World Wide Waterways:</span>
+        Flussdiagram.me
+      </a>
+    </div>
+    <nav class="legal-nav" aria-label="Seitennavigation">
+      <a href="rivers.html">Gewässerverzeichnis</a>
+      <a href="statistik.html" aria-current="page">Statistik</a>
+      <a href="impressum.html">Impressum</a>
+      <a href="datenschutz.html">Datenschutz</a>
+    </nav>
+  </header>
   <main class="legal-content">
-    <p class="eyebrow"><a href="{site_url}">Flussdiagram.me</a></p>
     <h1>Flussdiagram.me in Zahlen</h1>
     <dl class="site-statistics">
       <div><dt>Fließgewässer</dt><dd>{river_count}</dd></div>
@@ -314,7 +328,6 @@ fn statistics(r: &Request, records: impl Iterator<Item = usize>, legal: &str) ->
     </div>
     {source_dates}
     {build_date}
-    <p><a href="rivers.html">Gewässerverzeichnis</a> · <a href="impressum.html">Impressum</a></p>
   </main>
 </body>
 </html>
