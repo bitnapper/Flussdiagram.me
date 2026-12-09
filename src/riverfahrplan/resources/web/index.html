@@ -117,11 +117,15 @@
         </p>
 
         <div id="diagram" class="diagram" role="region" aria-label="Flussdiagramm"></div>
-        <section id="catchment-section" class="metadata-section" aria-labelledby="catchment-heading" hidden>
-          <h3 id="catchment-heading">Einzugsgebiet und Teilgebiete</h3>
+        <details id="catchment-section" class="metadata-section river-data-section" open hidden>
+          <summary><h3 id="catchment-heading">Einzugsgebiet und Teilgebiete</h3></summary>
           <div id="catchment-view"></div>
-        </section>
-        <div id="river-image" class="river-image" aria-live="polite"></div>
+        </details>
+
+        <details id="river-image-section" class="metadata-section river-data-section" open hidden>
+          <summary><h3>Bildergalerie</h3></summary>
+          <div id="river-image" aria-live="polite"></div>
+        </details>
 
         <details class="metadata-section river-data-section" open>
           <summary><h3 id="river-data-heading">Gewässerdaten</h3></summary>
