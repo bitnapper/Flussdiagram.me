@@ -48,6 +48,7 @@
     riverDataHeading: document.getElementById("river-data-heading"),
     diagram: document.getElementById("diagram"),
     riverImage: document.getElementById("river-image"),
+    riverImageSection: document.getElementById("river-image-section"),
     catchmentJump: document.getElementById("catchment-jump"),
     catchmentSection: document.getElementById("catchment-section"),
     catchmentView: document.getElementById("catchment-view"),
@@ -2409,6 +2410,7 @@
       return;
     }
     state.displayedImage = image;
+    elements.riverImageSection.hidden = !image;
     if (!image) {
       elements.riverImage.replaceChildren();
       return;
@@ -2814,8 +2816,9 @@
     }
     elements.objectSection.hidden = false;
     if (scroll) {
-      if (candidates.length) {
-        elements.riverImage.scrollIntoView({ block: "start" });
+      if (candidates.length && !elements.riverImageSection.hidden) {
+        elements.riverImageSection.open = true;
+        elements.riverImageSection.scrollIntoView({ block: "start" });
       } else {
         elements.objectSection.scrollIntoView({ block: "nearest" });
       }
@@ -3020,7 +3023,7 @@
     if (!button || button.hidden || elements.riverJumps.hidden || !state.selectedRiver) return;
     const target = diagramJumpTargets(state.selectedRiver)[button.dataset.jump];
     if (!target) return;
-    if (button.dataset.jump === "data") {
+    if (button.dataset.jump === "data" || button.dataset.jump === "catchment") {
       const section = target.closest("details");
       if (section) section.open = true;
     }
