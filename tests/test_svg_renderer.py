@@ -1,4 +1,5 @@
 import json
+from math import atan2, degrees
 import os
 from pathlib import Path
 from types import SimpleNamespace
@@ -878,3 +879,40 @@ def test_unlabelled_water_events_share_the_uniform_event_grid(tmp_path, preset):
     gaps = [a - b for a, b in zip(event_y, event_y[1:])]
     assert gaps[0] > 0
     assert gaps == pytest.approx([gaps[0]] * 3, abs=0.02)
+
+
+@pytest.mark.parametrize("side", ["left", "right"])
+def test_tributary_crosses_side_stream_at_one_30_degree_junction(tmp_path, side):
+    # Wiesenbeek crosses the Hüttengraben before joining the Oder (#798).
+    model = RiverModel(
+        wikidata_id="Q1", name="Oder", mouth_node_id=1, source_node_id=2,
+        main_length_km=10, main_path=[1, 6, 2],
+        events=[RiverEvent(1, 0, "mouth", ""), RiverEvent(2, 10, "source", "")],
+        branches=[
+            RiverBranch(
+                way_id=20, kind="side_stream", label="Hüttengraben", side=side,
+                junction_node_id=3, junction_km=8, rejoin_node_id=4, rejoin_km=2,
+                side_tributaries=[RiverBranch(
+                    way_id=30, kind="tributary", label="Wiesenbeek",
+                    junction_node_id=5, junction_km=6, relation_id=40,
+                )],
+            ),
+            RiverBranch(
+                way_id=31, kind="tributary", label="Wiesenbeek", side=side,
+                junction_node_id=6, junction_km=4, relation_id=40, path_node_ids=[5, 6],
+            ),
+        ],
+    )
+    output = tmp_path / "wiesenbeek.svg"
+    render_svg(model, output, layout_preset="metro")
+    root = ET.parse(output).getroot()
+    upstream = root.find(".//*[@id='branch-path-way-30']").get("d").split()
+    downstream = root.find(".//*[@id='branch-path-way-31']").get("d").split()
+    assert downstream[-2:] == upstream[1:3]
+    assert root.find(".//*[@id='branch-label-way-30']") is not None
+    assert root.find(".//*[@id='branch-label-way-31']") is None
+    x, y = map(float, upstream[1:3])
+    upstream_x, upstream_y = map(float, upstream[-2:])
+    downstream_x, downstream_y = map(float, downstream[-5:-3])
+    assert degrees(atan2(y - upstream_y, abs(x - upstream_x))) == pytest.approx(30, abs=.1)
+    assert degrees(atan2(downstream_y - y, abs(downstream_x - x))) == pytest.approx(30, abs=.1)
