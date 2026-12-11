@@ -17,7 +17,7 @@ import tempfile
 import threading
 import time
 
-from .admin_reports import identity, safe_file
+from .admin_reports import identity, report_source, safe_file
 
 
 def now():
@@ -652,6 +652,9 @@ class JobManager:
                             item['files'].append(path.name)
                         except ValueError:
                             pass
+                review = {'tributaries': 'review.json', 'gkz': 'review.csv'}.get(job['action'])
+                if review in item['files']:
+                    item['review_source'] = report_source(directory / review)
                 result.append(item)
             return result
 
