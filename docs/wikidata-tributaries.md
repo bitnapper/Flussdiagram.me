@@ -63,6 +63,10 @@ Rückwärtssuche ist `--confirm-missing` nicht nötig.
 riverfahrplan-wikidata-tributaries-export Q1974915 --dist dist-dach --confirm-missing
 ```
 
+Eine Neuanlage setzt einen eindeutigen `name=*`-Wert direkt an der OSM-Relation
+oder am OSM-Weg des Zuflusses voraus. Ersatzbeschriftungen aus dem Diagramm
+und Alternativnamen reichen dafür nicht aus.
+
 Ohne OSM-ID hinter `--confirm-missing` schreibt der Befehl vorhandene
 Ergänzungen und alle anlegbaren direkten Zuflüsse ohne Wikidata-ID in
 `Q1974915-system.qs`. Vorhandene Wikidata-Verknüpfungen zu OSM-Relationen
