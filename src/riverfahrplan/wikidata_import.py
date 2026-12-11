@@ -179,7 +179,8 @@ def _area_reference(retrieved, osm, area):
     )
 
 
-def build_import_proposal(model, retrieved, language="de", entities=None):
+def build_import_proposal(model, retrieved, language="de", entities=None, *,
+                          site_url="https://flussdiagram.me/", diagram_retrieved=None):
     """Build a review-only proposal for direct tributaries without a QID."""
     retrieved = date.fromisoformat(str(retrieved)).isoformat()
     is_waterbody = getattr(model, "entity_kind", None) == "waterbody"
@@ -390,8 +391,8 @@ def build_import_proposal(model, retrieved, language="de", entities=None):
             ),
         })
 
-        diagram_reference = {"reference_urls":[{"property":"P854","value":f"https://flussdiagram.me/#wikidata={model.wikidata_id}"}],
-                             "retrieved":{"property":"P813","value":retrieved}}
+        diagram_reference = {"reference_urls":[{"property":"P854","value":f"{site_url}#wikidata={model.wikidata_id}"}],
+                             "retrieved":{"property":"P813","value":diagram_retrieved or retrieved}}
         for operation in operations:
             if operation.get("property") in {"P403", "P974", "P200"}:
                 operation["references"] = [base_reference, diagram_reference]
@@ -585,6 +586,19 @@ def write_import_proposal(model, output, retrieved=None, language="de", entities
     return output, proposal
 
 
+def _osm_confirmation(value):
+    if not re.fullmatch(r"(relation|way)/[1-9][0-9]*", value):
+        raise argparse.ArgumentTypeError("relation/ID oder way/ID erwartet")
+    return value
+
+
+def add_confirm_missing_argument(parser):
+    parser.add_argument(
+        "--confirm-missing", action="append", type=_osm_confirmation, default=[], metavar="relation/ID|way/ID",
+        help="Zufluss nach manueller Wikidata-Suche zur Anlage freigeben (wiederholbar)",
+    )
+
+
 def make_parser():
     parser = argparse.ArgumentParser(
         description="Privaten, prüfbaren Wikidata-Importvorschlag erzeugen"
@@ -604,10 +618,7 @@ def make_parser():
             "noch nicht als bestätigt markiert ist"
         ),
     )
-    parser.add_argument(
-        "--confirm-missing", action="append", default=[], metavar="relation/ID|way/ID",
-        help="Zufluss nach manueller Wikidata-Suche zur Anlage freigeben (wiederholbar)",
-    )
+    add_confirm_missing_argument(parser)
     parser.add_argument("--language", default="de")
     parser.add_argument("--dist", type=Path, help="Build-Verzeichnis für Wasserflächen (sonst aus dem Standardpfad abgeleitet)")
     parser.add_argument("--maxlag", type=int)
@@ -622,8 +633,6 @@ def make_parser():
 def main():
     parser = make_parser()
     args = parser.parse_args()
-    if any(not re.fullmatch(r"(relation|way)/[1-9][0-9]*", value) for value in args.confirm_missing):
-        parser.error("--confirm-missing erwartet relation/ID oder way/ID")
     if args.confirm_missing and args.allow_unverified_new_items:
         parser.error("--confirm-missing und --allow-unverified-new-items sind nicht kombinierbar")
     source = Path(args.source)
