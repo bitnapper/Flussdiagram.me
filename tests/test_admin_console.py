@@ -486,3 +486,24 @@ def test_loads_and_groups_catchment_findings_without_requiring_manual_report(pro
     assert rows['Q8']['status'] == 'warning'
     report.unlink()
     assert not project.filtered({'source': rows['Q5']['source']})
+
+
+def test_tributary_export_job_passes_confirm_missing_and_source_dates(manager):
+    options = {
+        'recursive': True,
+        'confirm_missing': True,
+        'osm_retrieved': '2026-12-10',
+        'diagram_retrieved': '2026-12-11',
+    }
+    manager.validate('tributaries', 'Q1', options)
+    command = manager.command(dict(id=uuid.uuid4().hex, action='tributaries',
+                                   identity='Q1', options=options))
+    assert '--recursive' in command
+    assert command[-1] == '--confirm-missing'
+    assert command[command.index('--osm-retrieved') + 1] == '2026-12-10'
+    assert command[command.index('--diagram-retrieved') + 1] == '2026-12-11'
+    for invalid in ({'confirm_missing': 'yes'}, {'osm_retrieved': '2026-02-29'}):
+        with pytest.raises(ValueError):
+            manager.validate('tributaries', 'Q1', invalid)
+    with pytest.raises(ValueError):
+        manager.validate('gkz', None, {'confirm_missing': True})
