@@ -89,7 +89,7 @@ fn or(a: Option<&str>, b: Option<&str>) -> Option<String> {
     }
 }
 fn kind(t: &Tags) -> Option<String> {
-    if get(t, "natural") == Some("coastline") {
+    if crate::raw::marine(get(t, "natural").unwrap_or(""), get(t, "water").unwrap_or("")) {
         Some("sea".into())
     } else if get(t, "natural") == Some("water") {
         Some(
@@ -115,6 +115,9 @@ fn relation_for<'a>(
 ) -> Option<&'a Relation> {
     let mut counts: HashMap<i64, usize> = HashMap::new();
     for id in index.get(&w.id).into_iter().flatten() {
+        if get(&relations[id].tags, "waterway") == Some("fairway") {
+            continue;
+        }
         *counts.entry(*id).or_default() += 1;
     }
     counts
@@ -290,7 +293,7 @@ fn build(r: Request) -> Result<Value, String> {
                     && w.nodes.iter().filter(|n| **n == mouth).count() == 1
             });
         for w in &r.ways {
-            if main.contains(&w.id) {
+            if main.contains(&w.id) || get(&w.tags, "waterway") == Some("fairway") {
                 continue;
             }
             let Some(i) = w.nodes.iter().position(|n| *n == mouth) else {
@@ -357,7 +360,8 @@ fn build(r: Request) -> Result<Value, String> {
             r.relations
                 .iter()
                 .find(|rel| {
-                    (get(&rel.tags, "natural") == Some("water") || truth(get(&rel.tags, "water")))
+                    get(&rel.tags, "waterway") != Some("fairway")
+                        && (get(&rel.tags, "natural") == Some("water") || truth(get(&rel.tags, "water")))
                         && rel
                             .members
                             .iter()
@@ -457,6 +461,20 @@ pub fn run() -> Result<Value, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn fairway_at_the_mouth_does_not_hide_the_sea() {
+        let request = json!({"schema_version":22,"mode":"mouth","path":[1,2],
+            "main_way_ids":[10],"nodes":[{"id":1,"lon":0.,"lat":0.},
+                {"id":2,"lon":1.,"lat":1.},{"id":3,"lon":2.,"lat":0.}],
+            "ways":[{"id":10,"nodes":[2,1],"tags":{"waterway":"river"}},
+                {"id":11,"nodes":[1,3],"tags":{"waterway":"fairway","name":"Fahrrinne"}},
+                {"id":12,"nodes":[1,3],"tags":{"natural":"coastline"}}],
+            "relations":[],"way_river_ids":[]});
+        let result = build(serde_json::from_value(request).unwrap()).unwrap();
+        assert_eq!(result["receiver"]["kind"], "sea");
+        assert_eq!(result["receiver"]["osm_id"], 12);
+    }
+
     #[test]
     fn retained_matches_json_for_modes_metadata_missing_members_and_validation() {
         let source = json!({"schema_version":22,"mode":"mouth","path":[1,2],
