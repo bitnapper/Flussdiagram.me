@@ -16,7 +16,7 @@ from .wikidata_export_paths import export_model_path, export_site
 from .wikidata_waterbodies import load_import_model, relation_candidates
 from .web_assets import DEFAULT_SITE_URL, _site_url
 from .wikidata_gkz import QID, _write, fetch_entities
-from .wikidata_import import (SIDE_ITEMS, orographic_side, _existing_wikidata_ids,
+from .wikidata_import import (SIDE_ITEMS, orographic_side, osm_identity, _existing_wikidata_ids,
                               _quickstatements_reference, _quickstatements_value, _quickstatements_source_lines)
 
 
@@ -306,6 +306,22 @@ def _usable_entity(entities, qid):
             and 'missing' not in entity and 'redirect' not in entity)
 
 
+def _connection_review(model, branch, property_id, qids, reason):
+    osm = osm_identity(branch)
+    name = branch.label or f'OSM {osm["object_type"]}/{osm["osm_id"]}'
+    direction = {'P974': 'Zufluss', 'P885': 'Quellgewässer', 'P200': 'Zufluss zum See'}[property_id]
+    return dict(name=name, qid=', '.join(sorted(qids)),
+                direction=f'{direction} ({property_id}) · {model.wikidata_id}',
+                property=property_id, status='review', reason=reason, osm=osm,
+                confluence_url=osm['confluence_url'])
+
+
+def _missing_connection_identity(model, branch, property_id, qids):
+    reason = ('Keine Wikidata-ID im Gewässermodell' if not qids else
+              'Keine eindeutige gültige Wikidata-ID; Zuordnungen prüfen')
+    return _connection_review(model, branch, property_id, qids, reason)
+
+
 def build_waterbody_export(model, entities, *, diagram_retrieved=None, osm_retrieved=None, site_url=DEFAULT_SITE_URL):
     main = model.wikidata_id
     if not isinstance(main, str) or not QID.fullmatch(main):
@@ -322,11 +338,12 @@ def build_waterbody_export(model, entities, *, diagram_retrieved=None, osm_retri
     for branch in model.branches:
         ids = _existing_wikidata_ids(model, branch)
         if len(ids) != 1 or not all(QID.fullmatch(q) for q in ids):
-            rows.append(dict(name=branch.label,qid=', '.join(sorted(ids)),direction='Zufluss',status='review',reason='Keine eindeutige bestehende Wikidata-ID'))
+            rows.append(_missing_connection_identity(model, branch, 'P200', ids))
             continue
         qid = next(iter(ids))
         if qid == main or not all(_usable_entity(entities, q) for q in (main,qid)):
-            rows.append(dict(name=branch.label,qid=qid,direction='Zufluss',status='review',reason='Selbstverknüpfung oder Wikidata-Objekt nicht prüfbar'))
+            rows.append(_connection_review(model, branch, 'P200', {qid},
+                                           'Selbstverknüpfung oder Wikidata-Objekt nicht prüfbar'))
             continue
         refs = [{'reference_urls':[{'property':'P854','value':f'{origin}#wikidata={main}'}],
                  'retrieved':{'property':'P813','value':diagram_retrieved}},
@@ -444,9 +461,7 @@ def build_export(model, entities, *, diagram_retrieved=None, osm_retrieved=None,
     for branch, receiver_property in _direct_connections(model, source_coordinates):
         ids = _connection_ids(model, branch)
         if len(ids) != 1 or any(not QID.fullmatch(qid) for qid in ids):
-            rows.append(dict(name=branch.label, qid=', '.join(sorted(ids)),
-                             direction='Quellgewässer' if receiver_property == 'P885' else '–',
-                             status='review', reason='Keine eindeutige gültige bestehende Wikidata-ID'))
+            rows.append(_missing_connection_identity(model, branch, receiver_property, ids))
         else:
             grouped[next(iter(ids))].append((branch, receiver_property))
     findings = model.metadata.get('qa_findings', [])
@@ -484,7 +499,7 @@ def build_export(model, entities, *, diagram_retrieved=None, osm_retrieved=None,
                  or not isinstance(entities[item].get('claims'), dict) for item in (main, qid)):
             problem = 'Wikidata-Objekt fehlt, ist umgeleitet oder enthält keine prüfbaren Aussagen'
         if problem:
-            rows.append(dict(name=branch.label, qid=qid, direction='–', status='review', reason=problem))
+            rows.append(_connection_review(model, branch, receiver_property, {qid}, problem))
             continue
         node = branch.junction_node_id
         coordinates = {'latitude': branch.junction_lat, 'longitude': branch.junction_lon}
@@ -677,8 +692,13 @@ def review_markdown(rows):
             detail += f'; {prop}={value}' + ({'Q11573': ' m', 'Q828224': ' km'}.get(unit, ''))
         if row.get('warning'):
             detail += '; ' + row['warning']
-        if row.get('confluence_url'):
-            detail += '; Mündung: ' + row['confluence_url']
+        osm = row.get('osm') or {}
+        if osm.get('url'):
+            detail += '; OSM: ' + osm['url']
+        confluence_url = row.get('confluence_url') or osm.get('confluence_url')
+        if confluence_url:
+            label = 'Anschluss' if row.get('property') == 'P885' else 'Mündung'
+            detail += f'; {label}: {confluence_url}'
         for ref in row.get('added_references', []):
             for key in ('stated_in', 'osm_node_id'):
                 if ref.get(key):
