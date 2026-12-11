@@ -150,6 +150,15 @@ def osm_ids(*records, ident=None):
                     match = re.fullmatch(r'(node|way|relation)/([1-9][0-9]*)', obj) if isinstance(obj, str) else None
                     if match and match[1] == kind and int(match[2]) <= 2**53 - 1:
                         values.add(int(match[2]))
+            connection = record.get('osm')
+            if isinstance(connection, dict):
+                object_id = connection.get('osm_id')
+                if connection.get('object_type') == kind and type(object_id) is int and 0 < object_id <= 2**53 - 1:
+                    values.add(object_id)
+                candidates = (connection.get('way_ids') if kind == 'way' else
+                              [connection.get('confluence_node_id')] if kind == 'node' else [])
+                if isinstance(candidates, list):
+                    values.update(v for v in candidates if type(v) is int and 0 < v <= 2**53 - 1)
             for singular in (f'osm_{kind}_id', f'{kind}_id'):
                 value = record.get(singular)
                 if type(value) is int and 0 < value <= 2**53 - 1:
