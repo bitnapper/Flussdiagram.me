@@ -434,6 +434,13 @@ pre {
   justify-content: space-between;
   gap: 12px;
 }
+.qs-result textarea {
+  box-sizing: border-box;
+  width: 100%;
+  margin: .5rem 0;
+  font-family: monospace;
+}
+
 .job .files {
   display: flex;
   flex-wrap: wrap;
